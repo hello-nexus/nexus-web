@@ -37,9 +37,6 @@ const MAX_RESULTS = 40;
 const CLOSE_DELAY = 280;
 const MAX_SUGGESTIONS = 8;
 const MAX_RECENTS = 5;
-// Below this length a query reads as noise rather than a real question -
-// matches the floor buildParamEntries uses for its own trigger words.
-const MIN_ASK_QUERY_LENGTH = 3;
 const ASK_ENTRY_ID = 'ai:ask';
 
 /**
@@ -170,10 +167,9 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
         run: () => { try { void navigator.clipboard?.writeText(calc.value); } catch { /* clipboard blocked */ } },
       });
     }
-    // The AI entry only offers itself when the query isn't already a more
-    // confident synthesized interpretation (a calculation or a value-setting
-    // command) - those two win over asking the assistant the same text.
-    if (wingmanUsable && q.length >= MIN_ASK_QUERY_LENGTH && !calc && paramEntries.length === 0) {
+    // Any typed text can go to Wingman; a calculation or value-setting command
+    // still leads the default highlight (see defaultActive), the ask row stays one ArrowUp away.
+    if (wingmanUsable && q.length > 0) {
       synthesized.unshift({
         id: ASK_ENTRY_ID, kind: 'action',
         title: t('search.ai.ask.title'), subtitle: t('search.ai.ask.subtitle', { query: q }),
@@ -421,7 +417,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
           )}
           {showWingmanBanner && (
             <WingmanBanner
-              onOpen={openWingmanPage}
+              onOpen={() => { bannerHint.dismiss(); openWingmanPage(); }}
               onDismiss={bannerHint.dismiss}
             />
           )}

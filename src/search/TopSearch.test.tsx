@@ -164,14 +164,36 @@ describe('TopSearch - AI assistant entry', () => {
     expect(input.closest(`.${styles.pill}`)?.className).not.toContain(styles.pillAi);
   });
 
-  it('does not offer the ask entry for a query shorter than the minimum length', async () => {
+  it('offers the ask entry for any typed text, including one character, and never alters what was typed', async () => {
     vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
     renderSearch();
     const input = openPalette();
     await waitFor(() => expect(fetchWingmanStatus).toHaveBeenCalled());
 
-    fireEvent.change(input, { target: { value: 'ab' } });
-    expect(screen.queryByText('search.ai.ask.title')).not.toBeInTheDocument();
+    fireEvent.change(input, { target: { value: 'h' } });
+    expect(await screen.findByText('search.ai.ask.title')).toBeInTheDocument();
+
+    const free = 'turn my fans up, what is my gpu temp? 12 + 5 / "x"';
+    fireEvent.change(input, { target: { value: free } });
+    expect(input).toHaveValue(free);
+    expect(screen.getByText('search.ai.ask.title')).toBeInTheDocument();
+  });
+
+  it('keeps the ask entry beside a calculation: Enter still copies the result, ArrowUp then Enter asks Wingman', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockResolvedValue(ok());
+    renderSearch();
+    const input = openPalette();
+
+    fireEvent.change(input, { target: { value: '12+5' } });
+    await screen.findByText('search.ai.ask.title');
+    await waitFor(() => {
+      expect(screen.getByText('17').closest('[role="option"]')).toHaveAttribute('aria-selected', 'true');
+    });
+
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(askWingman).toHaveBeenCalledWith('12+5');
   });
 
   it('adds the glow modifier class to the pill once usable, independent of the typed query', async () => {
@@ -319,7 +341,7 @@ describe('TopSearch - Wingman answer panel', () => {
 });
 
 describe('TopSearch - Wingman banner', () => {
-  it('shows while Wingman is not set up and the hint is open, and opens the page from its body', async () => {
+  it('shows while Wingman is not set up and the hint is open; clicking its body opens the page and counts as engaging (dismisses)', async () => {
     vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false }));
     const navigate = vi.fn();
     renderSearch(navigate);
@@ -327,6 +349,7 @@ describe('TopSearch - Wingman banner', () => {
 
     fireEvent.click(await screen.findByText('wingman.banner.tagline'));
     expect(navigate).toHaveBeenCalledWith('system', 'wingman', null);
+    expect(hint.dismiss).toHaveBeenCalledTimes(1);
   });
 
   it('dismisses through the onboarding hint from the X without opening the page', async () => {
