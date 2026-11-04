@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrivacyTab } from './PrivacyTab';
 import { fetchNexus2Status } from '../../../api/migration';
-import { getDefaultSettings } from '../../../lib/settings';
 import type { Nexus2StatusResponse } from '../../../api/migration';
 
 vi.mock('../../../api/service', () => ({
@@ -24,10 +23,6 @@ vi.mock('../../../lib/i18n', () => ({
 
 vi.mock('../ScreenTimeBrowse/ScreenTimeDataControl', () => ({
   ScreenTimeDataControl: () => null,
-}));
-
-vi.mock('./AiIntegrationSection', () => ({
-  AiIntegrationSection: () => null,
 }));
 
 // Records the props the shared ImportDialog was rendered with, so this suite
@@ -56,7 +51,7 @@ function status(overrides: Partial<Nexus2StatusResponse> = {}): Nexus2StatusResp
 }
 
 function renderTab(serviceOnline = true) {
-  return render(<PrivacyTab settings={getDefaultSettings()} serviceOnline={serviceOnline} />);
+  return render(<PrivacyTab serviceOnline={serviceOnline} />);
 }
 
 beforeEach(() => {

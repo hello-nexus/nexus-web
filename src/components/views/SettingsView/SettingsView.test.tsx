@@ -78,12 +78,12 @@ describe('SettingsView', () => {
     expect(screen.getByRole('tab', { name: 'settings.tab.privacyData' })).toBeInTheDocument();
   });
 
-  it('renders exactly 6 tabs, with no Advanced tab', () => {
+  it('renders exactly 7 tabs, with no Advanced tab', () => {
     render(
       <SettingsView serviceOnline connectionState="online" platform="windows" tab="general" onTabChange={() => {}} />,
     );
 
-    expect(screen.getAllByRole('tab')).toHaveLength(6);
+    expect(screen.getAllByRole('tab')).toHaveLength(7);
     expect(screen.queryByRole('tab', { name: 'settings.tab.advanced' })).not.toBeInTheDocument();
   });
 
@@ -163,12 +163,17 @@ describe('SettingsView', () => {
     rerender(
       <SettingsView serviceOnline connectionState="online" platform="windows" tab="privacy" onTabChange={() => {}} />,
     );
-    // AI Integration moved here from the dissolved Advanced tab (its own
-    // section only mounts once the server status resolves; see
-    // AiIntegrationSection.test.tsx for that behavior).
     expect(screen.getByText('settings.screentime.title')).toBeInTheDocument();
     expect(screen.queryByText('settings.features.lighting.label')).not.toBeInTheDocument();
     expect(screen.queryByText('settings.dangerZone')).not.toBeInTheDocument();
+  });
+
+  it('lists the Wingman tab last in the strip', () => {
+    render(
+      <SettingsView serviceOnline connectionState="online" platform="windows" tab="general" onTabChange={() => {}} />,
+    );
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs[tabs.length - 1]).toHaveTextContent('wingman.title');
   });
 
   it('shows update settings off Windows only when the service can install updates', async () => {

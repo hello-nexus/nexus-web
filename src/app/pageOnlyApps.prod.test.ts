@@ -34,4 +34,10 @@ describe('page-only apps without dev tools', () => {
     expect(isPinnableAppKey('frames')).toBe(true);
     expect(sanitizePinnedTail(['frames'])).toEqual(['frames']);
   });
+
+  it('leaves wingman unregistered and unpinnable: it is a dev-tools page', () => {
+    expect(isPageOnlyAppKey('wingman')).toBe(false);
+    expect(isPinnableAppKey('wingman')).toBe(false);
+    expect(listSidebarAppKeys()).not.toContain('wingman');
+  });
 });

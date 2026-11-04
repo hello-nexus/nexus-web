@@ -298,13 +298,14 @@
 .langGlyph { opacity: 0.85; }
 
 // ── Assistant panel ──────────────────────────────────────────────────────────
-// Replaces the result list while a submitted query is loading/answered/errored.
+// Sits below the result list once a Wingman ask is loading/answered/errored.
 
 .assistantPanel {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: var(--space-sm);
   padding: 0.6rem 0.65rem;
+  border-top: var(--border-width) solid var(--border);
 }
 
 .assistantLoading {
@@ -315,17 +316,9 @@
   font-size: var(--type-small);
 }
 
-.assistantAnswer {
-  @include text-body;
-  color: var(--text);
-  margin: 0;
-  white-space: pre-wrap;
-}
-
-.assistantTools {
-  @include text-button;
-  color: var(--text-dim);
-  margin: 0;
+.assistantFooter {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .assistantError {

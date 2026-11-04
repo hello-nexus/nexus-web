@@ -8,8 +8,7 @@
 //
 // It also carries the local AI assistant client surface: a managed Ollama
 // runtime + model catalog the service downloads and runs in-process, driven
-// through /ai/assistant/* (GET status, POST runtime/model mutations, POST
-// query) plus the `aiAssistant` multiplex WS topic for live download/pull
+// through /ai/assistant/* (GET status, POST runtime/model mutations) plus the `aiAssistant` multiplex WS topic for live download/pull
 // progress.
 
 import { fetchService, postService } from './service';
@@ -108,16 +107,6 @@ export interface AiAssistantProgressFrame {
   pull: AssistantPullProgress | null;
 }
 
-export interface AssistantToolRun {
-  name: string;
-  ok: boolean;
-}
-
-export interface AiAssistantQueryResponse {
-  answer: string;
-  toolsRun: AssistantToolRun[];
-}
-
 export const fetchAssistantStatus = () =>
   fetchService<AiAssistantStatus>('/ai/assistant/status');
 
@@ -138,6 +127,3 @@ export const removeModel = (model: string) =>
 
 export const selectModel = (model: string) =>
   postService<AiAssistantStatus>('/ai/assistant/model/select', { model });
-
-export const runAssistantQuery = (prompt: string, signal?: AbortSignal) =>
-  postService<AiAssistantQueryResponse>('/ai/assistant/query', { prompt }, signal);

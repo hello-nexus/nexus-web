@@ -1,0 +1,112 @@
+@use '../../../styles/text' as *;
+@use '../../../styles/scrollbar' as *;
+
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  max-width: var(--page-content-max);
+  gap: var(--space-md);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.headerEnd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.totalCost {
+  @include text-numeric;
+  color: var(--text-dim);
+}
+
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.pickerSelect {
+  min-width: 10rem;
+}
+
+.stream {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  @include scrollbar-visible;
+  // Newest first in the DOM so the browser holds the view at the newest end as exchanges arrive.
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--space-lg);
+  padding-bottom: var(--space-xl);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  color: var(--text-dim);
+  @include text-caption;
+}
+
+.exchange {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.question {
+  @include text-body;
+  margin: 0;
+  align-self: flex-end;
+  max-width: 85%;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--accent-soft);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.meta {
+  @include text-caption;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-md);
+  color: var(--text-dim);
+}
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding-bottom: var(--space-sm);
+}
+
+.inputRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.inputField {
+  flex: 1;
+  min-width: 0;
+}

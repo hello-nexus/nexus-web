@@ -12,6 +12,8 @@ import { LightingCoolingTab } from './LightingCoolingTab';
 import { MonitoringTab } from './MonitoringTab';
 import { PrivacyTab } from './PrivacyTab';
 import { HotkeysTab } from './HotkeysTab';
+import { WingmanTab } from './WingmanTab';
+import { WingmanIcon } from '../../icons/WingmanIcon';
 import type { DeckEditorTarget } from '../../../panel/widgets/deck/deckOpenEditorNav';
 import styles from './SettingsView.module.scss';
 
@@ -25,7 +27,7 @@ interface SettingsViewProps {
   onOpenDeckEditor?: (target: DeckEditorTarget) => void;
 }
 
-export type SettingsTabKey = 'general' | 'appearance' | 'lighting-cooling' | 'monitoring' | 'hotkeys' | 'privacy';
+export type SettingsTabKey = 'general' | 'appearance' | 'lighting-cooling' | 'monitoring' | 'hotkeys' | 'privacy' | 'wingman';
 
 // Single source of truth for the settings tab strip - key, translated label,
 // icon, and tab validity (isValidTab below) all derive from this list so they
@@ -38,6 +40,7 @@ const TAB_DEFS: readonly { key: SettingsTabKey; labelKey: string; icon: ReactNod
   { key: 'monitoring', labelKey: 'settings.tab.monitoringDiagnostics', icon: <Activity size={14} /> },
   { key: 'hotkeys', labelKey: 'settings.tab.hotkeys', icon: <Keyboard size={14} /> },
   { key: 'privacy', labelKey: 'settings.tab.privacyData', icon: <ShieldCheck size={14} /> },
+  { key: 'wingman', labelKey: 'wingman.title', icon: <WingmanIcon size={14} /> },
 ];
 
 function isValidTab(key: string): key is SettingsTabKey {
@@ -140,7 +143,9 @@ export function SettingsView({ serviceOnline, connectionState, platform, tab: ur
       case 'hotkeys':
         return <HotkeysTab serviceOnline={serviceOnline} onOpenDeckEditor={onOpenDeckEditor} />;
       case 'privacy':
-        return <PrivacyTab settings={settings} serviceOnline={serviceOnline} />;
+        return <PrivacyTab serviceOnline={serviceOnline} />;
+      case 'wingman':
+        return <WingmanTab settings={settings} serviceOnline={serviceOnline} />;
       case 'general':
       default:
         return <GeneralTab settings={settings} updateGeneral={updateGeneral} serviceOnline={serviceOnline} platform={platform} />;

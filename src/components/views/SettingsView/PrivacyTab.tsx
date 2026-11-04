@@ -5,7 +5,6 @@ import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { SettingRow, SettingToggle } from '../../common/SettingRow/SettingRow';
 import { ImportDialog } from '../../common/ImportCenter/ImportDialog';
 import type { ImportSourceId } from '../../common/ImportCenter/ImportCenter';
-import { AiIntegrationSection } from './AiIntegrationSection';
 import { DiscordPresenceSection } from './DiscordPresenceSection';
 import { SentrySection } from './SentrySection';
 import { LocalDataStoreSection } from './LocalDataStoreSection';
@@ -14,11 +13,9 @@ import { fetchNexus2Status } from '../../../api/migration';
 import { useTranslation } from '../../../lib/i18n';
 import { buildTelemetryConsentDescription } from '../../../lib/telemetryConsent';
 import { HeartBurst, useHeartBurstTrigger } from '../../common/HeartBurst/HeartBurst';
-import type { NexusSettings } from '../../../lib/settings';
 import styles from './SettingsView.module.scss';
 
 export interface PrivacyTabProps {
-  settings: NexusSettings;
   serviceOnline: boolean;
 }
 
@@ -26,7 +23,7 @@ export interface PrivacyTabProps {
 // the same dialog with their own sources.
 const NEXUS2_ONLY: ImportSourceId[] = ['nexus2'];
 
-export function PrivacyTab({ settings, serviceOnline }: PrivacyTabProps) {
+export function PrivacyTab({ serviceOnline }: PrivacyTabProps) {
   const { t } = useTranslation();
   // Telemetry consent is server-authoritative (the service gates sending), so
   // it's fetched/written directly like auto-start, not via the local UI store.
@@ -128,8 +125,6 @@ export function PrivacyTab({ settings, serviceOnline }: PrivacyTabProps) {
       <DiscordPresenceSection serviceOnline={serviceOnline} />
 
       <SentrySection serviceOnline={serviceOnline} />
-
-      <AiIntegrationSection serviceOnline={serviceOnline} numberFormat={settings.general.numberFormat} />
     </div>
   );
 }

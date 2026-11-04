@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TopSearch } from './TopSearch';
 import { CommandPaletteProvider } from './CommandPaletteProvider';
-import { fetchAssistantStatus, runAssistantQuery, type AiAssistantStatus, type AiAssistantQueryResponse } from '../api/aiIntegration';
+import { fetchWingmanStatus, askWingman, type WingmanStatus, type WingmanExchange, type WingmanAskResult } from '../api/wingman';
 import { buildEntries } from './providers';
 import { emitRadialBloomFromElement } from '../lib/backgroundEffects';
 import type { SearchEntry } from './types';
@@ -18,9 +18,9 @@ vi.mock('../lib/i18n', () => ({
   }),
 }));
 
-vi.mock('../api/aiIntegration', () => ({
-  fetchAssistantStatus: vi.fn(),
-  runAssistantQuery: vi.fn(),
+vi.mock('../api/wingman', () => ({
+  fetchWingmanStatus: vi.fn(),
+  askWingman: vi.fn(),
 }));
 
 vi.mock('../hooks/useUiSettings', () => ({
@@ -70,28 +70,42 @@ vi.mock('../lib/backgroundEffects', () => ({
 const build = vi.hoisted(() => ({ devTools: true }));
 vi.mock('../lib/devTools', () => ({ get DEV_TOOLS() { return build.devTools; } }));
 
-function makeAssistantStatus(overrides: Partial<AiAssistantStatus> = {}): AiAssistantStatus {
+function makeStatus(overrides: Partial<WingmanStatus> = {}): WingmanStatus {
   return {
-    runtimeState: 'notInstalled',
-    systemOllamaDetected: false,
-    downloadProgress: null,
-    installedModels: [],
-    activeModel: '',
-    catalog: [],
-    busy: null,
+    available: false,
+    busy: false,
+    provider: 'local',
+    model: 'qwen',
+    effort: 'medium',
+    providers: [],
     ...overrides,
   };
 }
 
-const READY_STATUS = makeAssistantStatus({
-  runtimeState: 'running',
-  installedModels: [{ id: 'qwen3.5:4b', sizeBytes: 1 }],
-  activeModel: 'qwen3.5:4b',
-});
+function makeExchange(overrides: Partial<WingmanExchange> = {}): WingmanExchange {
+  return {
+    id: 'ex-1',
+    ts: '2026-11-04T10:00:00Z',
+    question: 'q',
+    answer: 'Done.',
+    provider: 'local',
+    model: 'qwen',
+    effort: 'medium',
+    actions: [],
+    usage: null,
+    error: null,
+    durationMs: 1200,
+    ...overrides,
+  };
+}
 
-function renderSearch() {
+const ok = (overrides: Partial<WingmanExchange> = {}): WingmanAskResult => ({ kind: 'ok', exchange: makeExchange(overrides) });
+
+const READY_STATUS = makeStatus({ available: true });
+
+function renderSearch(navigate = vi.fn()) {
   render(
-    <CommandPaletteProvider navigate={vi.fn()} onPairPhone={vi.fn()}>
+    <CommandPaletteProvider navigate={navigate} onPairPhone={vi.fn()}>
       <TopSearch pageTitle="Dashboard" online platform="windows" />
     </CommandPaletteProvider>,
   );
@@ -111,20 +125,20 @@ beforeEach(() => {
 describe('TopSearch - AI assistant entry', () => {
   it('never asks the assistant in a release build: no status fetch, no ask entry, no glow', async () => {
     build.devTools = false;
-    vi.mocked(fetchAssistantStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
     renderSearch();
     const input = openPalette();
 
     fireEvent.change(input, { target: { value: 'how do I change my rgb colors' } });
     expect(await screen.findByText('search.noresults query=how do I change my rgb colors')).toBeInTheDocument();
 
-    expect(fetchAssistantStatus).not.toHaveBeenCalled();
+    expect(fetchWingmanStatus).not.toHaveBeenCalled();
     expect(screen.queryByText('search.ai.ask.title')).not.toBeInTheDocument();
     expect(input.closest(`.${styles.pill}`)?.className).not.toContain(styles.pillAi);
   });
 
   it('offers the ask entry once the assistant reports a ready runtime + active installed model', async () => {
-    vi.mocked(fetchAssistantStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
     renderSearch();
     const input = openPalette();
 
@@ -133,11 +147,11 @@ describe('TopSearch - AI assistant entry', () => {
   });
 
   it('does not offer the ask entry, and does not glow, when the assistant is not usable', async () => {
-    vi.mocked(fetchAssistantStatus).mockResolvedValue(makeAssistantStatus({ runtimeState: 'notInstalled' }));
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false }));
     renderSearch();
     const input = openPalette();
 
-    await waitFor(() => expect(fetchAssistantStatus).toHaveBeenCalled());
+    await waitFor(() => expect(fetchWingmanStatus).toHaveBeenCalled());
     fireEvent.change(input, { target: { value: 'how do I change my rgb colors' } });
 
     expect(screen.queryByText('search.ai.ask.title')).not.toBeInTheDocument();
@@ -145,27 +159,27 @@ describe('TopSearch - AI assistant entry', () => {
   });
 
   it('does not offer the ask entry for a query shorter than the minimum length', async () => {
-    vi.mocked(fetchAssistantStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
     renderSearch();
     const input = openPalette();
-    await waitFor(() => expect(fetchAssistantStatus).toHaveBeenCalled());
+    await waitFor(() => expect(fetchWingmanStatus).toHaveBeenCalled());
 
     fireEvent.change(input, { target: { value: 'ab' } });
     expect(screen.queryByText('search.ai.ask.title')).not.toBeInTheDocument();
   });
 
   it('adds the glow modifier class to the pill once usable, independent of the typed query', async () => {
-    vi.mocked(fetchAssistantStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
     renderSearch();
     const input = openPalette();
 
     await waitFor(() => expect(input.closest(`.${styles.pill}`)?.className).toContain(styles.pillAi));
   });
 
-  it('submits the ask entry on Enter, shows a loading state, then renders the answer and a ran: tools line', async () => {
-    vi.mocked(fetchAssistantStatus).mockResolvedValue(READY_STATUS);
-    let resolveQuery!: (v: AiAssistantQueryResponse | null) => void;
-    vi.mocked(runAssistantQuery).mockImplementation(() => new Promise((resolve) => { resolveQuery = resolve; }));
+  it('submits the ask entry on Enter, shows a loading state, then renders the answer, its actions and the open-page button', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    let resolveQuery!: (v: WingmanAskResult) => void;
+    vi.mocked(askWingman).mockImplementation(() => new Promise((resolve) => { resolveQuery = resolve; }));
     renderSearch();
     const input = openPalette();
 
@@ -173,21 +187,26 @@ describe('TopSearch - AI assistant entry', () => {
     await screen.findByText('search.ai.ask.title');
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(runAssistantQuery).toHaveBeenCalledWith('turn my lighting off', expect.any(AbortSignal));
+    expect(askWingman).toHaveBeenCalledWith('turn my lighting off');
     expect(await screen.findByText('search.ai.thinking')).toBeInTheDocument();
     // The input keeps its text while the query is in flight.
     expect(input).toHaveValue('turn my lighting off');
 
-    resolveQuery({ answer: 'Lighting is now off.', toolsRun: [{ name: 'set_lighting_mode', ok: true }] });
+    resolveQuery(ok({
+      answer: 'Lighting is now off.',
+      actions: [{ tool: 'set_lighting_mode', args: {}, ok: true, summary: 'Lighting off', ts: '2026-11-04T10:00:01Z' }],
+    }));
 
     expect(await screen.findByText('Lighting is now off.')).toBeInTheDocument();
-    expect(screen.getByText(/search\.ai\.toolsRun/)).toHaveTextContent('set_lighting_mode');
+    expect(screen.getByText('set_lighting_mode')).toBeInTheDocument();
+    expect(screen.getByText('Lighting off')).toBeInTheDocument();
+    expect(screen.getByText('wingman.openPage')).toBeInTheDocument();
     expect(screen.queryByText('search.ai.thinking')).not.toBeInTheDocument();
   });
 
   it('shows an error line when the query fails', async () => {
-    vi.mocked(fetchAssistantStatus).mockResolvedValue(READY_STATUS);
-    vi.mocked(runAssistantQuery).mockResolvedValue(null);
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'error' });
     renderSearch();
     const input = openPalette();
 
@@ -199,8 +218,8 @@ describe('TopSearch - AI assistant entry', () => {
   });
 
   it('recovers to the error state when the query request rejects, instead of staying stuck loading', async () => {
-    vi.mocked(fetchAssistantStatus).mockResolvedValue(READY_STATUS);
-    vi.mocked(runAssistantQuery).mockRejectedValue(new Error('bad response'));
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockRejectedValue(new Error('bad response'));
     renderSearch();
     const input = openPalette();
 
@@ -213,8 +232,8 @@ describe('TopSearch - AI assistant entry', () => {
   });
 
   it('ignores a second Enter while a query is already in flight', async () => {
-    vi.mocked(fetchAssistantStatus).mockResolvedValue(READY_STATUS);
-    vi.mocked(runAssistantQuery).mockImplementation(() => new Promise(() => {}));
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockImplementation(() => new Promise(() => {}));
     renderSearch();
     const input = openPalette();
 
@@ -224,12 +243,12 @@ describe('TopSearch - AI assistant entry', () => {
     await screen.findByText('search.ai.thinking');
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(runAssistantQuery).toHaveBeenCalledTimes(1);
+    expect(askWingman).toHaveBeenCalledTimes(1);
   });
 
-  it('editing the query after an answer drops the answer and returns to normal search', async () => {
-    vi.mocked(fetchAssistantStatus).mockResolvedValue(READY_STATUS);
-    vi.mocked(runAssistantQuery).mockResolvedValue({ answer: 'Done.', toolsRun: [] });
+  it('editing the query after an answer drops the answer but keeps the normal results', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockResolvedValue(ok());
     renderSearch();
     const input = openPalette();
 
@@ -243,12 +262,62 @@ describe('TopSearch - AI assistant entry', () => {
   });
 });
 
+describe('TopSearch - Wingman answer panel', () => {
+  it('keeps the normal results visible beneath the answer and opens the Wingman page from the button', async () => {
+    const realEntry: SearchEntry = { id: 'nav:lighting', title: 'Lighting', kind: 'navigate', run: vi.fn() };
+    vi.mocked(buildEntries).mockReturnValue([realEntry]);
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockResolvedValue(ok({ answer: '**Done** with `lighting`.' }));
+    const navigate = vi.fn();
+    renderSearch(navigate);
+    const input = openPalette();
+
+    fireEvent.change(input, { target: { value: 'lighting' } });
+    await screen.findByText('search.ai.ask.title');
+    fireEvent.click(screen.getByText('search.ai.ask.title'));
+
+    expect(await screen.findByText('Done')).toBeInTheDocument();
+    expect(screen.getByText('lighting', { selector: 'code' })).toBeInTheDocument();
+    expect(screen.getByText('Lighting')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('wingman.openPage'));
+    expect(navigate).toHaveBeenCalledWith('system', 'wingman', null);
+  });
+
+  it('shows the busy message when the service is already answering another ask', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'busy' });
+    renderSearch();
+    const input = openPalette();
+
+    fireEvent.change(input, { target: { value: 'do something' } });
+    await screen.findByText('search.ai.ask.title');
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(await screen.findByText('wingman.busy')).toBeInTheDocument();
+  });
+
+  it('renders markdown as text nodes: raw HTML in an answer is never injected', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockResolvedValue(ok({ answer: '<img src=x onerror=alert(1)>' }));
+    renderSearch();
+    const input = openPalette();
+
+    fireEvent.change(input, { target: { value: 'do something' } });
+    await screen.findByText('search.ai.ask.title');
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(await screen.findByText('<img src=x onerror=alert(1)>')).toBeInTheDocument();
+    expect(document.querySelector('img')).toBeNull();
+  });
+});
+
 describe('TopSearch - AI ask default highlight', () => {
   it('keeps the ask entry visible but defaults to the first real match, so Enter navigates instead of asking', async () => {
     const run = vi.fn();
     const realEntry: SearchEntry = { id: 'nav:lighting', title: 'Lighting', kind: 'navigate', run };
     vi.mocked(buildEntries).mockReturnValue([realEntry]);
-    vi.mocked(fetchAssistantStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
     renderSearch();
     const input = openPalette();
 
@@ -267,15 +336,15 @@ describe('TopSearch - AI ask default highlight', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(run).toHaveBeenCalledTimes(1);
-    expect(runAssistantQuery).not.toHaveBeenCalled();
+    expect(askWingman).not.toHaveBeenCalled();
   });
 
   it('still lets arrowing to the ask row and pressing Enter submit the assistant query', async () => {
     const run = vi.fn();
     const realEntry: SearchEntry = { id: 'nav:lighting', title: 'Lighting', kind: 'navigate', run };
     vi.mocked(buildEntries).mockReturnValue([realEntry]);
-    vi.mocked(fetchAssistantStatus).mockResolvedValue(READY_STATUS);
-    vi.mocked(runAssistantQuery).mockResolvedValue({ answer: 'Done.', toolsRun: [] });
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockResolvedValue(ok());
     renderSearch();
     const input = openPalette();
 
@@ -292,14 +361,14 @@ describe('TopSearch - AI ask default highlight', () => {
 
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(runAssistantQuery).toHaveBeenCalledWith('lighting', expect.any(AbortSignal));
+    expect(askWingman).toHaveBeenCalledWith('lighting');
     expect(run).not.toHaveBeenCalled();
   });
 
   it('defaults to the ask entry, so Enter asks the assistant, when there is no real match', async () => {
     vi.mocked(buildEntries).mockReturnValue([]);
-    vi.mocked(fetchAssistantStatus).mockResolvedValue(READY_STATUS);
-    vi.mocked(runAssistantQuery).mockResolvedValue({ answer: 'Done.', toolsRun: [] });
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockResolvedValue(ok());
     renderSearch();
     const input = openPalette();
 
@@ -310,13 +379,13 @@ describe('TopSearch - AI ask default highlight', () => {
 
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(runAssistantQuery).toHaveBeenCalledWith('how do rgb effects work', expect.any(AbortSignal));
+    expect(askWingman).toHaveBeenCalledWith('how do rgb effects work');
   });
 });
 
 describe('TopSearch - radial bloom', () => {
   beforeEach(() => {
-    vi.mocked(fetchAssistantStatus).mockResolvedValue(makeAssistantStatus());
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus());
   });
 
   it('blooms when an action entry is selected', async () => {

@@ -150,7 +150,8 @@ const SETTINGS_TABS: { tab: string; labelKey: string; keywords: string[] }[] = [
   { tab: 'lighting-cooling', labelKey: 'settings.lightingCooling.title', keywords: ['lighting', 'cooling', 'rgb', 'led', 'fans', 'render gpu', 'sleep blackout'] },
   { tab: 'monitoring',       labelKey: 'settings.tab.monitoringDiagnostics', keywords: ['temperature', 'celsius', 'fahrenheit', 'sensors', 'diagnostics', 'health'] },
   { tab: 'hotkeys',          labelKey: 'settings.tab.hotkeys',           keywords: ['hotkey', 'shortcut', 'keyboard', 'global', 'keybind', 'key combo', 'deck'] },
-  { tab: 'privacy',          labelKey: 'settings.tab.privacyData',       keywords: ['telemetry', 'screen time', 'data', 'ai'] },
+  { tab: 'privacy',          labelKey: 'settings.tab.privacyData',       keywords: ['telemetry', 'screen time', 'data'] },
+  { tab: 'wingman',          labelKey: 'wingman.title',                  keywords: ['ai', 'assistant', 'agent', 'mcp', 'llm', 'model'] },
 ];
 
 // Individual settings, indexed by their real label so "tray" finds the actual
@@ -213,15 +214,15 @@ const SETTINGS_ITEMS: { tab: string; tabLabelKey: string; labelKey: string; sect
   { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'settings.telemetry.label',  anchor: 'set-telemetry',  keywords: ['telemetry', 'privacy', 'anonymous', 'data', 'consent'] },
   { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'discord.presence.enable', anchor: 'set-discord-presence', keywords: ['discord', 'rich presence', 'status', 'profile', 'presence'] },
   { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'discord.presence.status', sectionKey: 'discord.presence.title', anchor: 'set-discord-status', keywords: ['discord', 'rich presence', 'status', 'preset', 'message', 'activity'] },
-  { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'settings.ai.master.label',     anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'model context protocol', 'assistant', 'agent', 'integration', 'token'] },
-  { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'settings.ai.token.label',  sectionKey: 'settings.ai.title', anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'token', 'key', 'secret', 'copy', 'connect', 'endpoint'] },
-  { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'settings.ai.rotate.label', sectionKey: 'settings.ai.title', anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'token', 'rotate', 'regenerate', 'reset', 'revoke'] },
+  { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.master.label',     anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'model context protocol', 'assistant', 'agent', 'integration', 'token'] },
+  { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.token.label',  sectionKey: 'settings.ai.title', anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'token', 'key', 'secret', 'copy', 'connect', 'endpoint'] },
+  { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.rotate.label', sectionKey: 'settings.ai.title', anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'token', 'rotate', 'regenerate', 'reset', 'revoke'] },
   ...(['telemetry', 'cooling', 'lighting', 'profiles', 'history'] as const).map(key => (
-    { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: `settings.ai.capability.${key}.label`, sectionKey: 'settings.ai.title', anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'capability', 'permission', 'access', 'allow', key] }
+    { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: `settings.ai.capability.${key}.label`, sectionKey: 'settings.ai.title', anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'capability', 'permission', 'access', 'allow', key] }
   )),
-  { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'settings.ai.assistant.runtime.label',           sectionKey: 'settings.ai.title', anchor: 'set-ai-integration', keywords: ['ai', 'assistant', 'local', 'runtime', 'ollama', 'install', 'llm'], devTools: true },
-  { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'settings.ai.assistant.runtime.useSystem.label', sectionKey: 'settings.ai.title', anchor: 'set-ai-integration', keywords: ['ai', 'assistant', 'ollama', 'system', 'installed', 'existing'], devTools: true },
-  { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'settings.ai.assistant.model.label',             sectionKey: 'settings.ai.title', anchor: 'set-ai-integration', keywords: ['ai', 'assistant', 'model', 'llm', 'ollama', 'download'], devTools: true },
+  { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.assistant.runtime.label',           sectionKey: 'settings.ai.title', anchor: 'set-ai-integration', keywords: ['ai', 'assistant', 'local', 'runtime', 'ollama', 'install', 'llm'], devTools: true },
+  { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.assistant.runtime.useSystem.label', sectionKey: 'settings.ai.title', anchor: 'set-ai-integration', keywords: ['ai', 'assistant', 'ollama', 'system', 'installed', 'existing'], devTools: true },
+  { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.assistant.model.label',             sectionKey: 'settings.ai.title', anchor: 'set-ai-integration', keywords: ['ai', 'assistant', 'model', 'llm', 'ollama', 'download'], devTools: true },
   { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'nexus2Welcome.settingsEntry.rowLabel', anchor: 'set-nexus2-import', keywords: ['nexus 2', 'hyte', 'import', 'migration', 'personalization'] },
 ];
 
