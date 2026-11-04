@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { wingmanAskFinished, wingmanAskStarted } from '../lib/wingmanActivity';
 import { askWingman, type WingmanAskResult, type WingmanExchange } from '../api/wingman';
 
 export type WingmanAskState = 'idle' | 'loading' | 'success' | 'busy' | 'error';
@@ -31,12 +32,14 @@ export function useWingmanAsk(): WingmanAsk {
     setQuestion(text);
     setExchange(null);
     let result: WingmanAskResult;
+    wingmanAskStarted();
     try {
       result = await askWingman(text);
     } catch {
       result = { kind: 'error' };
     }
     inFlight.current = false;
+    wingmanAskFinished();
     if (mounted.current) {
       if (result.kind === 'ok') {
         setExchange(result.exchange);

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Send, Trash2 } from 'lucide-react';
 import type { ConnectionState } from '../../../hooks/useServiceStatus';
 import { useTranslation } from '../../../lib/i18n';
 import { useWingmanStatus } from '../../../hooks/useWingmanStatus';
+import { getWingmanActivity, subscribeWingmanActivity } from '../../../lib/wingmanActivity';
 import { useWingmanAsk } from '../../../hooks/useWingmanAsk';
 import { clearWingmanStream, fetchWingmanStream, type WingmanExchange } from '../../../api/wingman';
 import { Button } from '../../common/Button/Button';
@@ -43,14 +44,23 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const [confirmClear, setConfirmClear] = useState(false);
 
   const scrollerRef = useRef<HTMLDivElement>(null);
+  // Bumped by Clear so an older-page fetch that resolves afterwards is dropped.
+  const generation = useRef(0);
+  const activity = useSyncExternalStore(subscribeWingmanActivity, getWingmanActivity);
 
   useEffect(() => {
     if (!serviceOnline) return;
     let cancelled = false;
+    const gen = generation.current;
     fetchWingmanStream().then((page) => {
       if (cancelled) return;
+      if (gen !== generation.current) {
+        setLoading(false);
+        return;
+      }
       if (page) {
-        setExchanges(page.exchanges);
+        setLoadFailed(false);
+        setExchanges((cur) => prependOlder(cur, page.exchanges));
         setHasMore(page.hasMore);
       } else {
         setLoadFailed(true);
@@ -67,13 +77,17 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const loadOlder = useCallback(async () => {
     const oldest = exchanges[0];
     if (!oldest || !hasMore || loadingOlder) return;
+    const gen = generation.current;
     setLoadingOlder(true);
     const page = await fetchWingmanStream(oldest.id).catch(() => null);
+    if (gen !== generation.current) return;
     setLoadingOlder(false);
     setOlderFailed(!page);
     if (!page) return;
+    const loaded = new Set(exchanges.map((e) => e.id));
+    const added = page.exchanges.some((e) => !loaded.has(e.id));
     setExchanges((cur) => prependOlder(cur, page.exchanges));
-    setHasMore(page.hasMore);
+    setHasMore(added && page.hasMore);
   }, [exchanges, hasMore, loadingOlder]);
 
   // The stream is column-reverse: scrollTop is 0 at the newest end and negative going up.
@@ -93,10 +107,21 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   }, [exchanges, hasMore, loadingOlder, olderFailed, loadOlder]);
 
   const catchUp = useCallback(async () => {
+    const gen = generation.current;
     const page = await fetchWingmanStream().catch(() => null);
-    if (!page) return;
+    if (!page || gen !== generation.current) return;
+    setLoadFailed(false);
     setExchanges((cur) => page.exchanges.reduce(appendExchange, cur));
   }, []);
+
+  // An ask from any surface (the search bar) ending means the stream has a new exchange.
+  const finishedSeen = useRef(activity.finished);
+  useEffect(() => {
+    if (activity.finished === finishedSeen.current) return;
+    finishedSeen.current = activity.finished;
+    void catchUp();
+    void refresh();
+  }, [activity.finished, catchUp, refresh]);
 
   // Another surface (the search bar) may be mid-ask: poll until it finishes, then pick up its exchange.
   const serviceBusy = status?.busy === true;
@@ -130,7 +155,11 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
 
   const clearStream = async () => {
     setConfirmClear(false);
+    generation.current += 1;
     if (await clearWingmanStream()) {
+      generation.current += 1;
+      setLoadingOlder(false);
+      setOlderFailed(false);
       setExchanges([]);
       setHasMore(false);
       asker.reset();
@@ -150,7 +179,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const asking = asker.state === 'loading';
   const busy = asker.state === 'busy' || (serviceBusy && !asking);
   const unavailable = status !== null && !status.available;
-  const inputDisabled = asking || busy || unavailable || status === null;
+  const inputDisabled = asking || activity.active > 0 || busy || unavailable || status === null;
 
   return (
     <div className={styles.page}>

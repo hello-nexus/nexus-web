@@ -1,10 +1,8 @@
 import { createLucideIcon } from 'lucide-react';
 
-// Wingman glyph: a side wing facing right, rounded root on the left and three
-// feather tiers stepping down and shortening.
+// Wingman glyph: a closed up-swept wedge pointing left with two inner feather lines.
 export const WingmanIcon = createLucideIcon('Wingman', [
-  ['path', { d: 'M5 9c-2.5 3-2.5 8 0 11', key: 'root' }],
-  ['path', { d: 'M5 9c5 0 12-1 16-5', key: 'tier1' }],
-  ['path', { d: 'M5 14.5c4 0 9-1 12-4', key: 'tier2' }],
-  ['path', { d: 'M5 20c3 0 6-1 8-3.5', key: 'tier3' }],
+  ['path', { d: 'M19 8L2 3L4 8.1L7 9L9 14.1L11.5 14.8L13.5 19.9L17 20.9C19.5 21.5 21 19.5 21 17V10.5C21 9.3 20.2 8.4 19 8Z', key: 'wedge' }],
+  ['path', { d: 'M17 11.9L7 9', key: 'tier1' }],
+  ['path', { d: 'M17 16.4L11.5 14.8', key: 'tier2' }],
 ]);

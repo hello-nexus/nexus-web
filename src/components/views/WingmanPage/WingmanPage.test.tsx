@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WingmanPage } from './WingmanPage';
+import { wingmanAskFinished, wingmanAskStarted } from '../../../lib/wingmanActivity';
 import {
   askWingman, clearWingmanStream, fetchWingmanStatus, fetchWingmanStream, postWingmanConfig,
   type WingmanExchange, type WingmanStatus,
@@ -195,5 +196,85 @@ describe('WingmanPage', () => {
     render(<WingmanPage serviceOnline={false} />);
     expect(screen.getByText('service-required')).toBeInTheDocument();
     expect(fetchWingmanStream).not.toHaveBeenCalled();
+  });
+
+  it('picks up an exchange added by an ask from another surface once it finishes, and blocks input meanwhile', async () => {
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    vi.mocked(fetchWingmanStream).mockResolvedValue({
+      exchanges: [makeExchange('e1'), makeExchange('e2'), makeExchange('e9', { question: 'from search' })],
+      hasMore: false,
+    });
+
+    act(() => { wingmanAskStarted(); });
+    expect(screen.getByRole('textbox', { name: 'wingman.input.placeholder' })).toBeDisabled();
+    act(() => { wingmanAskFinished(); });
+
+    expect(await screen.findByText('from search')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'wingman.input.placeholder' })).not.toBeDisabled();
+  });
+
+  it('does not resurrect history when an older page resolves after Clear stream', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(1000);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    let resolveOlder!: (v: { exchanges: WingmanExchange[]; hasMore: boolean }) => void;
+    vi.mocked(fetchWingmanStream)
+      .mockResolvedValueOnce({ exchanges: [makeExchange('e3')], hasMore: true })
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveOlder = resolve; }));
+    vi.mocked(clearWingmanStream).mockResolvedValue(true);
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e3');
+    const stream = screen.getByRole('log');
+    stream.scrollTop = -690;
+    fireEvent.scroll(stream);
+    await waitFor(() => expect(fetchWingmanStream).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(screen.getByRole('button', { name: /wingman\.clear\.button/ }));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'wingman.clear.button')!);
+    await waitFor(() => expect(screen.queryByText('question e3')).not.toBeInTheDocument());
+
+    await act(async () => { resolveOlder({ exchanges: [makeExchange('e1'), makeExchange('e2')], hasMore: true }); });
+    expect(screen.queryByText('question e1')).not.toBeInTheDocument();
+  });
+
+  it('keeps an exchange that finished before a slow first load resolved', async () => {
+    let resolveFirst!: (v: { exchanges: WingmanExchange[]; hasMore: boolean }) => void;
+    vi.mocked(fetchWingmanStream).mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }));
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'ok', exchange: makeExchange('e5', { question: 'fast one', answer: 'fast answer' }) });
+    render(<WingmanPage serviceOnline />);
+    await waitFor(() => expect(fetchWingmanStatus).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'wingman.input.placeholder' })).not.toBeDisabled());
+
+    const input = screen.getByRole('textbox', { name: 'wingman.input.placeholder' });
+    fireEvent.input(input, { target: { value: 'fast one' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(await screen.findByText('fast answer')).toBeInTheDocument();
+
+    await act(async () => { resolveFirst({ exchanges: [makeExchange('e1'), makeExchange('e2')], hasMore: false }); });
+    expect(screen.getByText('fast answer')).toBeInTheDocument();
+    expect(screen.getByText('question e1')).toBeInTheDocument();
+  });
+
+  it('stops fetching older pages when one adds nothing new, instead of looping', async () => {
+    vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [makeExchange('e1')], hasMore: true });
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+
+    expect(vi.mocked(fetchWingmanStream).mock.calls.length).toBeLessThanOrEqual(3);
+  });
+
+  it('clears the load error after a later successful load', async () => {
+    vi.mocked(fetchWingmanStream).mockResolvedValueOnce(null);
+    render(<WingmanPage serviceOnline />);
+    expect(await screen.findByText('wingman.error.load')).toBeInTheDocument();
+
+    vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [makeExchange('e1')], hasMore: false });
+    act(() => { wingmanAskStarted(); });
+    act(() => { wingmanAskFinished(); });
+
+    await screen.findByText('question e1');
+    expect(screen.queryByText('wingman.error.load')).not.toBeInTheDocument();
   });
 });
