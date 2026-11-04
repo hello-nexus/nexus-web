@@ -20,6 +20,8 @@ import { tryCalc } from './calc';
 import { useWingmanStatus } from '../hooks/useWingmanStatus';
 import { useWingmanAsk } from '../hooks/useWingmanAsk';
 import { WingmanMarkdown } from '../components/views/WingmanPage/WingmanMarkdown';
+import { useOnboardingHint } from '../hooks/useOnboardingHint';
+import { WingmanBanner, WINGMAN_BANNER_HINT_ID, shouldShowWingmanBanner } from './WingmanBanner';
 import { WingmanIcon } from '../components/icons/WingmanIcon';
 import { WingmanActions } from '../components/views/WingmanPage/WingmanActions';
 import { DEV_TOOLS } from '../lib/devTools';
@@ -60,6 +62,8 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
   const wingman = useWingmanAsk();
   const resetWingman = wingman.reset;
   const wingmanUsable = DEV_TOOLS && online && wingmanStatus?.available === true;
+  const bannerHint = useOnboardingHint(WINGMAN_BANNER_HINT_ID, DEV_TOOLS && isOpen && online);
+  const showWingmanBanner = shouldShowWingmanBanner({ devTools: DEV_TOOLS, online, available: wingmanStatus?.available, dismissed: bannerHint.dismissed });
 
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -414,6 +418,12 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
                 </>
               )}
             </div>
+          )}
+          {showWingmanBanner && (
+            <WingmanBanner
+              onOpen={openWingmanPage}
+              onDismiss={bannerHint.dismiss}
+            />
           )}
         </div>
       )}

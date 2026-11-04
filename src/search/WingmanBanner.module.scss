@@ -1,0 +1,67 @@
+@use './../styles/text' as *;
+
+// Pinned to the bottom edge of the dropdown so it never moves the results above it.
+.banner {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 4.5rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--accent-soft);
+  border-top: var(--border-width) solid var(--border);
+}
+
+.body {
+  @include text-button;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.icon {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title {
+  @include text-body;
+  color: var(--text);
+}
+
+.tagline {
+  @include text-caption;
+  color: var(--text-dim);
+}
+
+.dismiss {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  cursor: pointer;
+
+  &:hover { color: var(--text); background: var(--surface-hover); }
+}

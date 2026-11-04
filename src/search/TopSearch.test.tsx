@@ -23,6 +23,11 @@ vi.mock('../api/wingman', () => ({
   askWingman: vi.fn(),
 }));
 
+const hint = vi.hoisted(() => ({ dismissed: false as boolean | null, dismiss: vi.fn() }));
+vi.mock('../hooks/useOnboardingHint', () => ({
+  useOnboardingHint: () => ({ dismissed: hint.dismissed, dismiss: hint.dismiss }),
+}));
+
 vi.mock('../hooks/useUiSettings', () => ({
   useUiSettings: () => ({ settings: {}, update: vi.fn() }),
 }));
@@ -119,6 +124,7 @@ function openPalette() {
 beforeEach(() => {
   vi.clearAllMocks();
   build.devTools = true;
+  hint.dismissed = false;
   vi.mocked(buildEntries).mockReturnValue([]);
 });
 
@@ -309,6 +315,57 @@ describe('TopSearch - Wingman answer panel', () => {
 
     expect(await screen.findByText('<img src=x onerror=alert(1)>')).toBeInTheDocument();
     expect(document.querySelector('img')).toBeNull();
+  });
+});
+
+describe('TopSearch - Wingman banner', () => {
+  it('shows while Wingman is not set up and the hint is open, and opens the page from its body', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false }));
+    const navigate = vi.fn();
+    renderSearch(navigate);
+    openPalette();
+
+    fireEvent.click(await screen.findByText('wingman.banner.tagline'));
+    expect(navigate).toHaveBeenCalledWith('system', 'wingman', null);
+  });
+
+  it('dismisses through the onboarding hint from the X without opening the page', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false }));
+    const navigate = vi.fn();
+    renderSearch(navigate);
+    openPalette();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.banner.dismiss' }));
+    expect(hint.dismiss).toHaveBeenCalledTimes(1);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('stays hidden once dismissed', async () => {
+    hint.dismissed = true;
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false }));
+    renderSearch();
+    openPalette();
+    await waitFor(() => expect(fetchWingmanStatus).toHaveBeenCalled());
+
+    expect(screen.queryByText('wingman.banner.tagline')).not.toBeInTheDocument();
+  });
+
+  it('is hidden once Wingman is set up', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    renderSearch();
+    openPalette();
+    await waitFor(() => expect(fetchWingmanStatus).toHaveBeenCalled());
+
+    expect(screen.queryByText('wingman.banner.tagline')).not.toBeInTheDocument();
+  });
+
+  it('never shows in a release build', async () => {
+    build.devTools = false;
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false }));
+    renderSearch();
+    openPalette();
+
+    expect(screen.queryByText('wingman.banner.tagline')).not.toBeInTheDocument();
   });
 });
 

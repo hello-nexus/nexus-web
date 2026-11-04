@@ -26,6 +26,10 @@ vi.mock('../../../api/wingman', () => ({
   clearWingmanStream: vi.fn(),
 }));
 
+vi.mock('./WingmanSetup', () => ({
+  WingmanSetup: () => <div>setup-screen</div>,
+}));
+
 vi.mock('../ServiceRequired', () => ({ ServiceRequired: () => <div>service-required</div> }));
 
 function makeStatus(overrides: Partial<WingmanStatus> = {}): WingmanStatus {
@@ -276,5 +280,30 @@ describe('WingmanPage', () => {
 
     await screen.findByText('question e1');
     expect(screen.queryByText('wingman.error.load')).not.toBeInTheDocument();
+  });
+
+  it('shows the setup choice instead of the empty stream while no provider is available', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false }));
+    vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [], hasMore: false });
+    render(<WingmanPage serviceOnline />);
+
+    expect(await screen.findByText('setup-screen')).toBeInTheDocument();
+    expect(screen.queryByRole('log')).not.toBeInTheDocument();
+  });
+
+  it('shows the stream, not setup, once a provider is available', async () => {
+    vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [], hasMore: false });
+    render(<WingmanPage serviceOnline />);
+
+    expect(await screen.findByRole('log')).toBeInTheDocument();
+    expect(screen.queryByText('setup-screen')).not.toBeInTheDocument();
+  });
+
+  it('keeps existing history visible when the provider is unavailable', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false }));
+    render(<WingmanPage serviceOnline />);
+
+    expect(await screen.findByText('question e1')).toBeInTheDocument();
+    expect(screen.queryByText('setup-screen')).not.toBeInTheDocument();
   });
 });

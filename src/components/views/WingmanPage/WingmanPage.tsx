@@ -16,6 +16,7 @@ import { useToastSafe } from '../../common/Toast/Toast';
 import { ServiceRequired } from '../ServiceRequired';
 import { WingmanExchangeView } from './WingmanExchangeView';
 import { WingmanPicker } from './WingmanPicker';
+import { WingmanSetup } from './WingmanSetup';
 import { appendExchange, formatCostUsd, prependOlder, totalCostUsd } from './wingmanUtils';
 import styles from './WingmanPage.module.scss';
 
@@ -179,77 +180,91 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const asking = asker.state === 'loading';
   const busy = asker.state === 'busy' || (serviceBusy && !asking);
   const unavailable = status !== null && !status.available;
+  const showSetup = !loading && !loadFailed && status !== null && !status.available && exchanges.length === 0 && !asking;
   const inputDisabled = asking || activity.active > 0 || busy || unavailable || status === null;
 
   return (
     <div className={styles.page}>
-      <div className={styles.header}>
-        {status && <WingmanPicker status={status} disabled={asking} onChange={(patch) => { void setConfig(patch); }} />}
-        <div className={styles.headerEnd}>
-          {exchanges.length > 0 && (
-            <span className={styles.totalCost}>{t('wingman.cost.total', { cost: formatCostUsd(totalCostUsd(exchanges)) })}</span>
+      {!showSetup && (
+        <div className={styles.header}>
+          {status && <WingmanPicker status={status} disabled={asking} onChange={(patch) => { void setConfig(patch); }} />}
+          <div className={styles.headerEnd}>
+            {exchanges.length > 0 && (
+              <span className={styles.totalCost}>{t('wingman.cost.total', { cost: formatCostUsd(totalCostUsd(exchanges)) })}</span>
+            )}
+            <Button size="sm" icon={<Trash2 size={14} />} onClick={() => setConfirmClear(true)} disabled={asking || exchanges.length === 0}>
+              {t('wingman.clear.button')}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {showSetup && status ? (
+        <WingmanSetup
+          status={status}
+          serviceOnline={serviceOnline}
+          onLocalReady={() => { void refresh(); }}
+          onChooseProvider={(patch) => { void setConfig(patch); }}
+        />
+      ) : (
+        <>
+        <div
+          className={styles.stream}
+          ref={scrollerRef}
+          onScroll={onScroll}
+          role="log"
+          aria-label={t('wingman.stream.label')}
+        >
+          {asking && asker.question && (
+            <article className={styles.exchange}>
+              <p className={styles.question}>{asker.question}</p>
+              <div className={styles.status} role="status">
+                <Spinner size={16} />
+                <span>{t('search.ai.thinking')}</span>
+              </div>
+            </article>
           )}
-          <Button size="sm" icon={<Trash2 size={14} />} onClick={() => setConfirmClear(true)} disabled={asking || exchanges.length === 0}>
-            {t('wingman.clear.button')}
-          </Button>
-        </div>
-      </div>
-
-      <div
-        className={styles.stream}
-        ref={scrollerRef}
-        onScroll={onScroll}
-        role="log"
-        aria-label={t('wingman.stream.label')}
-      >
-        {asking && asker.question && (
-          <article className={styles.exchange}>
-            <p className={styles.question}>{asker.question}</p>
+          {exchanges.slice().reverse().map((exchange) => <WingmanExchangeView key={exchange.id} exchange={exchange} />)}
+          {loadingOlder && (
             <div className={styles.status} role="status">
-              <Spinner size={16} />
-              <span>{t('search.ai.thinking')}</span>
+              <Spinner size={14} />
+              <span>{t('wingman.loadOlder')}</span>
             </div>
-          </article>
-        )}
-        {exchanges.slice().reverse().map((exchange) => <WingmanExchangeView key={exchange.id} exchange={exchange} />)}
-        {loadingOlder && (
-          <div className={styles.status} role="status">
-            <Spinner size={14} />
-            <span>{t('wingman.loadOlder')}</span>
-          </div>
-        )}
-        {loading && <div className={styles.status}><Spinner size={16} /></div>}
-        {loadFailed && <Notice tone="critical" role="alert">{t('wingman.error.load')}</Notice>}
-        {!loading && !loadFailed && exchanges.length === 0 && !asking && (
-          <EmptyState title={t('wingman.empty')} compact />
-        )}
-      </div>
-
-      <div className={styles.composer}>
-        {busy && <Notice tone="info" role="status">{t('wingman.busy')}</Notice>}
-        {asker.state === 'error' && <Notice tone="critical" role="alert">{t('search.ai.error')}</Notice>}
-        {unavailable && <Notice tone="warning" role="status">{t('wingman.unavailable')}</Notice>}
-        <div className={styles.inputRow}>
-          <div className={styles.inputField}>
-            <TextInput
-              value={draft}
-              placeholder={t('wingman.input.placeholder')}
-              ariaLabel={t('wingman.input.placeholder')}
-              disabled={inputDisabled}
-              onInput={setDraft}
-              onSubmit={() => { void send(); }}
-            />
-          </div>
-          <Button
-            tone="accent"
-            icon={<Send size={14} />}
-            onClick={() => { void send(); }}
-            disabled={inputDisabled || draft.trim() === ''}
-          >
-            {t('wingman.input.send')}
-          </Button>
+          )}
+          {loading && <div className={styles.status}><Spinner size={16} /></div>}
+          {loadFailed && <Notice tone="critical" role="alert">{t('wingman.error.load')}</Notice>}
+          {!loading && !loadFailed && exchanges.length === 0 && !asking && (
+            <EmptyState title={t('wingman.empty')} compact />
+          )}
         </div>
-      </div>
+
+        <div className={styles.composer}>
+          {busy && <Notice tone="info" role="status">{t('wingman.busy')}</Notice>}
+          {asker.state === 'error' && <Notice tone="critical" role="alert">{t('search.ai.error')}</Notice>}
+          {unavailable && <Notice tone="warning" role="status">{t('wingman.unavailable')}</Notice>}
+          <div className={styles.inputRow}>
+            <div className={styles.inputField}>
+              <TextInput
+                value={draft}
+                placeholder={t('wingman.input.placeholder')}
+                ariaLabel={t('wingman.input.placeholder')}
+                disabled={inputDisabled}
+                onInput={setDraft}
+                onSubmit={() => { void send(); }}
+              />
+            </div>
+            <Button
+              tone="accent"
+              icon={<Send size={14} />}
+              onClick={() => { void send(); }}
+              disabled={inputDisabled || draft.trim() === ''}
+            >
+              {t('wingman.input.send')}
+            </Button>
+          </div>
+        </div>
+        </>
+      )}
 
       <ConfirmModal
         open={confirmClear}
