@@ -70,7 +70,8 @@ export function WingmanTypingExchange({ question }: { question: string }) {
       <div className={classNames(styles.userBubble, SELECTABLE)}>{question}</div>
       <div className={styles.replyRow}>
         <WingmanIcon size={22} className={styles.avatar} aria-hidden />
-        <div className={styles.replyBubble} role="status" aria-label={t('wingman.typing')}>
+        <div className={styles.replyBubble} role="status">
+          <span className={styles.srOnly}>{t('wingman.typing')}</span>
           <span className={styles.typing} aria-hidden>
             <span /><span /><span />
           </span>

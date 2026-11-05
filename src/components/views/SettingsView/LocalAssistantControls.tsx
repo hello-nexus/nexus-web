@@ -78,7 +78,12 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
     setAssistantMutating(true);
     setAssistantActionError(false);
     try {
-      const resp = await request();
+      let resp: AiAssistantStatus | null = null;
+      try {
+        resp = await request();
+      } catch {
+        resp = null;
+      }
       setAssistant(resp ?? await fetchAssistantStatus());
       // A null response means the request itself failed - the section
       // still reconciles to the server's actual state above, but a silent
@@ -207,7 +212,11 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
     && (runtimeState === 'running' || runtimeState === 'installed')
     && assistant.activeModel !== ''
     && assistant.installedModels.some(m => m.id === assistant.activeModel);
-  useEffect(() => { onReadyChange?.(modelReady); }, [modelReady, onReadyChange]);
+  // The callback rides a ref so an unstable identity never re-fires the effect;
+  // only the not-ready to ready edge is reported.
+  const onReadyChangeRef = useRef(onReadyChange);
+  useEffect(() => { onReadyChangeRef.current = onReadyChange; });
+  useEffect(() => { onReadyChangeRef.current?.(modelReady); }, [modelReady]);
   const runtimeUp = runtimeState === 'running' || runtimeState === 'installed';
   const stage: 'runtime' | 'model' | 'ready' = modelReady ? 'ready' : runtimeUp ? 'model' : 'runtime';
   useEffect(() => { onStageChange?.(stage); }, [stage, onStageChange]);
@@ -293,7 +302,7 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
                         {formatBytes(model.downloadBytes, numberFormat)} - {model.ramHint}
                       </span>
                       {needsGpu && !isInstalled && (
-                        <span className={styles.modelMeta} role="alert">
+                        <span className={styles.modelMeta}>
                           {t('settings.ai.assistant.model.needsGpu', { gb: String(model.requiredGpuMemoryGb) })}
                         </span>
                       )}

@@ -59,15 +59,20 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
   const live = useSearchLiveState(isOpen && online);
   // Wingman is a dev-tools surface; a release build never asks.
   const wingman = useWingmanAsk();
-  const { adopt: adoptWingman, ask: askWingmanHook } = wingman;
+  const { adopt: adoptWingman, ask: askWingmanHook, reset: resetWingman } = wingman;
   const wingmanState = wingman.state;
+  const wingmanStateRef = useRef(wingmanState);
+  useEffect(() => { wingmanStateRef.current = wingmanState; });
+  // The other surface's ask just finished: drop the busy notice it caused and
+  // show the answer it produced.
   const adoptLatest = useCallback(() => {
-    if (wingmanState !== 'idle') return;
+    if (wingmanState === 'busy') resetWingman();
+    else if (wingmanState !== 'idle') return;
     void fetchWingmanStream(undefined, 1).then((page) => {
       const latest = page?.exchanges[page.exchanges.length - 1];
       if (latest) adoptWingman(latest);
     }).catch(() => {});
-  }, [wingmanState, adoptWingman]);
+  }, [wingmanState, adoptWingman, resetWingman]);
   const { status: wingmanStatus, pending: wingmanPending } = useWingmanStatus(DEV_TOOLS && isOpen && online, adoptLatest);
   const [lastAnswerOpen, setLastAnswerOpen] = useState(false);
   const wingmanUsable = DEV_TOOLS && online && wingmanStatus?.available === true;
@@ -120,12 +125,13 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
     if (!isOpen) return;
     setQuery('');
     setActive(0);
+    if (wingmanStateRef.current === 'error' || wingmanStateRef.current === 'busy') resetWingman();
     setOptimistic({});
     setTriggered(null);
     setSnap({ map: snapshotFrecency(), now: Date.now() });
     const id = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(id);
-  }, [isOpen]);
+  }, [isOpen, resetWingman]);
 
   const devices = useMemo<PaletteDevice[]>(
     () => unified
@@ -202,9 +208,10 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
   // Row Enter acts on with nothing manually chosen yet. A synthesized ASK
   // entry (when present) always sits at index 0, but any real match takes
   // the default so Enter keeps navigating/acting exactly as it did before
-  // the assistant entry existed; ASK becomes the default only when it is the
-  // sole result, so Enter then asks it.
-  const defaultActive = results.length > 1 && results[0]?.id === ASK_ENTRY_ID ? 1 : 0;
+  // the assistant entry existed; ASK becomes the default when it is the sole
+  // result, or while following up on an answer on screen (typed text then
+  // continues that conversation instead of running a fuzzy match).
+  const defaultActive = !hasAnswer && results.length > 1 && results[0]?.id === ASK_ENTRY_ID ? 1 : 0;
 
   useEffect(() => { setActive((i) => (i >= results.length ? defaultActive : i)); }, [results.length, defaultActive]);
   useEffect(() => { setActive(defaultActive); }, [query, defaultActive]);
@@ -227,10 +234,11 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
 
   // Ask Wingman; once its answer lands the field clears (unless the user typed something else meanwhile).
   const askWingmanText = useCallback(async (text: string) => {
-    if (wingmanPending) return;
+    // While another surface has an ask running the service refuses with busy,
+    // which the busy panel reports.
     const result = await askWingmanHook(text);
     if (result?.kind === 'ok') setQuery((q) => (q.trim() === text ? '' : q));
-  }, [wingmanPending, askWingmanHook]);
+  }, [askWingmanHook]);
 
   // Select a result (row click outside the switch, or Enter). Actions flash the
   // row briefly so the change registers, then close; navigations close at once.
@@ -308,6 +316,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
             onChange={(e) => {
               setQuery(e.target.value);
               setLastAnswerOpen(false);
+              if (wingmanState === 'error' || wingmanState === 'busy') resetWingman();
             }}
             onKeyDown={onKeyDown}
             placeholder={hasAnswer && query === '' ? t('search.ai.followUp') : t('search.placeholder')}
@@ -315,8 +324,8 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
             autoComplete="off"
             spellCheck={false}
             role="combobox"
-            aria-expanded
-            aria-controls="top-search-list"
+            aria-expanded={!hideResults}
+            aria-controls={hideResults ? undefined : 'top-search-list'}
           />
           {/* eslint-disable-next-line i18next/no-literal-string -- keyboard keycap label */}
           <kbd className={styles.escHint}>esc</kbd>

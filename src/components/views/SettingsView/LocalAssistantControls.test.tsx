@@ -107,4 +107,38 @@ describe('LocalAssistantControls', () => {
     expect(await findByText('settings.ai.assistant.model.needsGpu gb=32')).toBeInTheDocument();
     expect(getByRole('button', { name: /downloadAria model=C/ })).toBeDisabled();
   });
+  it('reports readiness once on the edge, not again when the callback identity changes', async () => {
+    vi.mocked(fetchAssistantStatus).mockResolvedValue(status({ installedModels: [{ id: 'm', sizeBytes: 1 }], activeModel: 'm' }));
+    const first = vi.fn();
+    const { rerender } = render(<LocalAssistantControls enabled serviceOnline onReadyChange={first} />);
+    await waitFor(() => expect(first).toHaveBeenCalledWith(true));
+
+    const second = vi.fn();
+    rerender(<LocalAssistantControls enabled serviceOnline onReadyChange={second} />);
+    rerender(<LocalAssistantControls enabled serviceOnline onReadyChange={vi.fn()} />);
+    expect(second).not.toHaveBeenCalled();
+    expect(first.mock.calls.filter(([r]) => r === true)).toHaveLength(1);
+  });
+
+  it('shows the action error, without an unhandled rejection, when a pull request throws', async () => {
+    vi.mocked(fetchAssistantStatus).mockResolvedValue(status({ catalog: catalog.map(m => ({ ...m, fitsGpu: null })) }));
+    vi.mocked(pullModel).mockRejectedValue(new Error('network down'));
+    const { findByRole, findByText } = render(<LocalAssistantControls enabled serviceOnline />);
+
+    fireEvent.click(await findByRole('button', { name: /downloadAria model=C/ }));
+
+    expect(await findByText('settings.ai.assistant.actionError')).toBeInTheDocument();
+  });
+
+  it('shows a busy refusal as an ordinary error with no needs-GPU state', async () => {
+    const unknown = catalog.map(m => ({ ...m, fitsGpu: null }));
+    vi.mocked(fetchAssistantStatus).mockResolvedValue(status({ catalog: unknown }));
+    vi.mocked(pullModel).mockResolvedValue(null);
+    const { findByRole, findByText, queryByText } = render(<LocalAssistantControls enabled serviceOnline />);
+
+    fireEvent.click(await findByRole('button', { name: /downloadAria model=C/ }));
+
+    expect(await findByText('settings.ai.assistant.actionError')).toBeInTheDocument();
+    expect(queryByText(/needsGpu/)).not.toBeInTheDocument();
+  });
 });

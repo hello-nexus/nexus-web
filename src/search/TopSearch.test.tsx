@@ -392,6 +392,82 @@ describe('TopSearch - Wingman answer panel', () => {
     expect(await screen.findByText('wingman.busy')).toBeInTheDocument();
   });
 
+  it('clears the busy message when the user types again', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'busy' });
+    renderSearch();
+    const input = openPalette();
+
+    fireEvent.change(input, { target: { value: 'do something' } });
+    await screen.findByText('search.ai.ask.title');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await screen.findByText('wingman.busy');
+
+    fireEvent.change(input, { target: { value: 'do something else' } });
+    expect(screen.queryByText('wingman.busy')).not.toBeInTheDocument();
+  });
+
+  it('clears the error message when the user types again', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'error' });
+    renderSearch();
+    const input = openPalette();
+
+    fireEvent.change(input, { target: { value: 'do something' } });
+    await screen.findByText('search.ai.ask.title');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await screen.findByText('search.ai.error');
+
+    fireEvent.change(input, { target: { value: 'do something else' } });
+    expect(screen.queryByText('search.ai.error')).not.toBeInTheDocument();
+  });
+
+  it('clears a stale error when search is closed and reopened', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'error' });
+    renderSearch();
+    const input = openPalette();
+
+    fireEvent.change(input, { target: { value: 'do something' } });
+    await screen.findByText('search.ai.ask.title');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await screen.findByText('search.ai.error');
+
+    fireEvent.keyDown(input, { key: 'Escape' });
+    openPalette();
+    expect(screen.queryByText('search.ai.error')).not.toBeInTheDocument();
+  });
+
+  it('shows the busy message on Enter while another surface has an ask pending', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: true, pending: { question: 'other', startedAt: '2026-11-04T10:00:00Z' } }));
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'busy' });
+    renderSearch();
+    const input = openPalette();
+
+    fireEvent.change(input, { target: { value: 'do something' } });
+    await screen.findByText('search.ai.ask.title');
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(await screen.findByText('wingman.busy')).toBeInTheDocument();
+  });
+
+  it('drops aria-controls and reports collapsed while the answer replaces the listbox', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockResolvedValue(ok());
+    renderSearch();
+    const input = openPalette();
+    expect(input).toHaveAttribute('aria-controls', 'top-search-list');
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.change(input, { target: { value: 'do something' } });
+    await screen.findByText('search.ai.ask.title');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await screen.findByText('Done.');
+
+    expect(input).not.toHaveAttribute('aria-controls');
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('renders markdown as text nodes: raw HTML in an answer is never injected', async () => {
     vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
     vi.mocked(askWingman).mockResolvedValue(ok({ answer: '<img src=x onerror=alert(1)>' }));
@@ -506,6 +582,32 @@ describe('TopSearch - AI ask default highlight', () => {
     const askRow = screen.getByText('search.ai.ask.title').closest('[role="option"]');
     expect(askRow).toHaveAttribute('aria-selected', 'true');
 
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(askWingman).toHaveBeenCalledWith('lighting');
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('defaults to the ask entry while following up on an answer, even when the text matches a real entry', async () => {
+    const run = vi.fn();
+    const realEntry: SearchEntry = { id: 'nav:lighting', title: 'Lighting', kind: 'navigate', run };
+    vi.mocked(buildEntries).mockReturnValue([realEntry]);
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockResolvedValue(ok());
+    renderSearch();
+    const input = openPalette();
+
+    fireEvent.change(input, { target: { value: 'how do rgb effects work' } });
+    await screen.findByText('search.ai.ask.title');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await screen.findByText('Done.');
+    vi.mocked(askWingman).mockClear();
+
+    fireEvent.change(input, { target: { value: 'lighting' } });
+    await waitFor(() => {
+      const askRow = screen.getByText('search.ai.ask.title').closest('[role="option"]');
+      expect(askRow).toHaveAttribute('aria-selected', 'true');
+    });
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(askWingman).toHaveBeenCalledWith('lighting');

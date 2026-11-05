@@ -199,7 +199,7 @@ describe('WingmanPage', () => {
     const first = render(<WingmanPage serviceOnline />);
 
     expect(await screen.findByText('still working?')).toBeInTheDocument();
-    expect(screen.getByRole('status', { name: 'wingman.typing' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('wingman.typing');
     expect(screen.getByRole('textbox', { name: 'wingman.input.placeholder' })).toBeDisabled();
     expect(screen.queryByText('wingman.busy')).not.toBeInTheDocument();
     first.unmount();

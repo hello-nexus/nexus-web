@@ -15,9 +15,9 @@ export function WingmanOptions({ options, disabled, onPick }: WingmanOptionsProp
   const { t } = useTranslation();
   if (options.length === 0) return null;
   return (
-    <div className={styles.options} role="group" aria-label={t('wingman.title')}>
-      {options.slice(0, 4).map((option) => (
-        <Button key={option.label} size="lg" tone="accent" block disabled={disabled} onClick={() => onPick(option.prompt)}>
+    <div className={styles.options} role="group" aria-label={t('wingman.options')}>
+      {options.slice(0, 4).map((option, i) => (
+        <Button key={`${i}-${option.label}`} size="lg" tone="accent" block disabled={disabled} onClick={() => onPick(option.prompt)}>
           {option.label}
         </Button>
       ))}

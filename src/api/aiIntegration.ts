@@ -1,15 +1,15 @@
 // AI Integration (MCP) settings API client. The local service hosts a
 // separate MCP endpoint that AI agents connect to (loopback by default, all
-// interfaces while allowRemote is on); this module
-// is the dashboard's control surface for it (GET /ai/status, POST
-// /ai/config, POST /ai/token/rotate). All three endpoints return the same
-// AiStatusResponse envelope so a caller can always apply the response
-// straight back onto local state without a follow-up GET.
+// interfaces while allowRemote is on); this module is the dashboard's
+// control surface for it (GET /ai/status, POST /ai/config, POST
+// /ai/token/rotate). All three endpoints return the same AiStatusResponse
+// envelope so a caller can always apply the response straight back onto
+// local state without a follow-up GET.
 //
 // It also carries the local AI assistant client surface: a managed Ollama
 // runtime + model catalog the service downloads and runs in-process, driven
-// through /ai/assistant/* (GET status, POST runtime/model mutations) plus the `aiAssistant` multiplex WS topic for live download/pull
-// progress.
+// through /ai/assistant/* (GET status, POST runtime/model mutations) plus
+// the `aiAssistant` multiplex WS topic for live download/pull progress.
 
 import { authFetchWithStatus, fetchService, postService } from './service';
 
@@ -124,14 +124,31 @@ export const installRuntime = () =>
 export const removeRuntime = () =>
   postService<AiAssistantStatus>('/ai/assistant/runtime/remove', {});
 
+async function readJson(response: Response | null): Promise<unknown> {
+  if (!response) return null;
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
 export const NEEDS_MORE_GPU_MEMORY = 'needs_more_gpu_memory';
 
-/** Resolves to NEEDS_MORE_GPU_MEMORY when the service refuses a model the GPU cannot hold. */
+/**
+ * Resolves to NEEDS_MORE_GPU_MEMORY only for the service's machine-readable
+ * GPU refusal. Any other failure (including a 409 for a busy or blocked
+ * runtime) resolves to null.
+ */
 export async function pullModel(model: string): Promise<AiAssistantStatus | typeof NEEDS_MORE_GPU_MEMORY | null> {
   const { response, status } = await authFetchWithStatus('/ai/assistant/model/pull', { method: 'POST', body: { model } });
-  if (status === 409) return NEEDS_MORE_GPU_MEMORY;
+  if (status === 409) {
+    const body = await readJson(response);
+    const refusal = body && typeof body === 'object' ? (body as { error?: unknown }).error : null;
+    return refusal === NEEDS_MORE_GPU_MEMORY ? NEEDS_MORE_GPU_MEMORY : null;
+  }
   if (!response || !response.ok) return null;
-  return (await response.json()) as AiAssistantStatus;
+  return (await readJson(response)) as AiAssistantStatus | null;
 }
 
 export const removeModel = (model: string) =>

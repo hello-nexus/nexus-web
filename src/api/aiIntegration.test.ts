@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchAiStatus, postAiConfig, rotateAiToken } from './aiIntegration';
+import { fetchAiStatus, postAiConfig, pullModel, rotateAiToken, NEEDS_MORE_GPU_MEMORY } from './aiIntegration';
 import { setActiveTransport } from './service';
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -105,5 +105,39 @@ describe('rotateAiToken', () => {
     expect(url).toContain('/ai/token/rotate');
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body as string)).toEqual({});
+  });
+});
+
+describe('pullModel', () => {
+  const stubPull = (response: Response) => vi.stubGlobal('fetch', vi.fn(async () => response));
+
+  it('maps only the machine-readable GPU refusal on a 409 to NEEDS_MORE_GPU_MEMORY', async () => {
+    stubPull(jsonResponse(409, { error: 'needs_more_gpu_memory' }));
+
+    expect(await pullModel('m')).toBe(NEEDS_MORE_GPU_MEMORY);
+  });
+
+  it('treats a busy or blocked 409 (the ApiResponse envelope) as an ordinary failure', async () => {
+    stubPull(jsonResponse(409, { error: true, msg: 'A model download is already running.' }));
+
+    expect(await pullModel('m')).toBeNull();
+  });
+
+  it('resolves null, never rejects, when a 409 body is not JSON', async () => {
+    stubPull({ ok: false, status: 409, json: async () => { throw new SyntaxError('bad json'); } } as unknown as Response);
+
+    expect(await pullModel('m')).toBeNull();
+  });
+
+  it('resolves null, never rejects, when a 200 body is not JSON', async () => {
+    stubPull({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad json'); } } as unknown as Response);
+
+    expect(await pullModel('m')).toBeNull();
+  });
+
+  it('resolves the status payload on success', async () => {
+    stubPull(jsonResponse(200, { runtimeState: 'running' }));
+
+    expect(await pullModel('m')).toEqual({ runtimeState: 'running' });
   });
 });

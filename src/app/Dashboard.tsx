@@ -28,7 +28,7 @@ const GalleryPage = lazy(() => import('../panel/widgets/gallery/page/GalleryPage
 const ScreentimePage = lazy(() => import('../panel/widgets/screentime/ScreentimePage').then(m => ({ default: m.ScreentimePage })));
 const BenchmarkPage = lazy(() => import('../panel/widgets/benchmark/BenchmarkPage').then(m => ({ default: m.BenchmarkPage })));
 const DiagnosticsPage = lazy(() => import('../panel/widgets/diagnostics/DiagnosticsPage').then(m => ({ default: m.DiagnosticsPage })));
-const WingmanPage = (import.meta.env.DEV || __DEV_TOOLS__)
+const WingmanPage = DEV_TOOLS
   ? lazy(() => import('../components/views/WingmanPage/WingmanPage').then(m => ({ default: m.WingmanPage })))
   : null;
 const FramesPage = lazy(() => import('../panel/widgets/frames/FramesPage').then(m => ({ default: m.FramesPage })));
