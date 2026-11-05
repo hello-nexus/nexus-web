@@ -110,6 +110,7 @@ import { IncomingPairModal } from './IncomingPairModal';
 import { ToastProvider } from '../components/common/Toast/Toast';
 import { TransferToasts } from './TransferToasts';
 import { MappingAppliedToasts } from './MappingAppliedToasts';
+import { StudioCompileResponder } from '../panel/widgets/lighting/studio/StudioCompileResponder';
 import { AppAutoInstalledToasts } from './AppAutoInstalledToasts';
 import { SyncConflictGate } from './SyncConflictGate';
 import { useMonitoringStoreBridge } from './monitoringBridge';
@@ -1286,6 +1287,8 @@ export function Dashboard() {
         <TransferToasts />
         {/* Community-layout auto-apply announcements with Undo, active regardless of view. */}
         <MappingAppliedToasts />
+        {/* Compiles Studio recipes the service sends (AI-authored effects). */}
+        <StudioCompileResponder />
         {/* Announces an app the service installed for attached hardware, active regardless of view. */}
         <AppAutoInstalledToasts />
         {/* Steam-cloud-style profile sync conflict prompt, active regardless of view. */}
