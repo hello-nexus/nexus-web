@@ -6348,6 +6348,7 @@
   "wingman.model.none": "未加载模型",
   "wingman.model.starting": "本地运行时正在启动。Wingman 即将就绪。",
   "wingman.model.unload": "卸载",
+  "wingman.model.unreachable": "本地运行时没有响应。",
   "wingman.off": "Wingman 已关闭。",
   "wingman.openPage": "打开 Wingman",
   "wingman.options": "建议的回复",

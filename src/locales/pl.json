@@ -6400,6 +6400,7 @@
   "wingman.model.none": "Brak załadowanego modelu",
   "wingman.model.starting": "Lokalne środowisko uruchamia się. Wingman będzie za chwilę gotowy.",
   "wingman.model.unload": "Zwolnij",
+  "wingman.model.unreachable": "Lokalne środowisko nie odpowiada.",
   "wingman.off": "Wingman jest wyłączony.",
   "wingman.openPage": "Otwórz Wingmana",
   "wingman.options": "Sugerowane odpowiedzi",

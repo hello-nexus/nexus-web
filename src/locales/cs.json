@@ -6400,6 +6400,7 @@
   "wingman.model.none": "Není načten žádný model",
   "wingman.model.starting": "Místní běhové prostředí se spouští. Wingman bude za okamžik připraven.",
   "wingman.model.unload": "Uvolnit",
+  "wingman.model.unreachable": "Místní běhové prostředí neodpovídá.",
   "wingman.off": "Wingman je vypnutý.",
   "wingman.openPage": "Otevřít Wingmana",
   "wingman.options": "Navrhované odpovědi",

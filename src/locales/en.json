@@ -6348,6 +6348,7 @@
   "wingman.model.none": "No model loaded",
   "wingman.model.starting": "The local runtime is starting. Wingman will be ready in a moment.",
   "wingman.model.unload": "Unload",
+  "wingman.model.unreachable": "The local runtime is not responding.",
   "wingman.off": "Wingman is off.",
   "wingman.openPage": "Open Wingman",
   "wingman.options": "Suggested replies",

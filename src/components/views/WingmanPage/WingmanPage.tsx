@@ -195,8 +195,11 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   // No installed, usable model means no chat: the setup shows instead, with the live download progress.
   // Setup shows while the selected model is not installed, a runtime install or model download runs, or the runtime
   // failed. A runtime that is only starting, or a model that is loading, keeps the chat and shows a notice.
-  const setupResuming = localSetup !== null && (localSetup.inFlight || localSetup.runtimeError);
-  const localSetupOpen = localSetup !== null && (setupResuming || !localSetup.hasModel);
+  const setupResuming = status?.reason === 'model_not_installed' || (localSetup !== null && (localSetup.inFlight || localSetup.runtimeError));
+  // A selected model that is gone while another is installed still needs the setup rows to download or pick one.
+  const needsModel = localSelected && (status?.reason === 'model_not_installed' || status?.reason === 'no_model');
+  const localSetupOpen = needsModel || (localSetup !== null && (setupResuming || !localSetup.hasModel));
+  const runtimeUnreachable = localSelected && status?.reason === 'runtime_unreachable';
   const noticeKind = modelNoticeKind(localSetup, status);
   const modelPending = noticeKind !== null;
   const showSetup = status !== null && (choosing || localSetupOpen || (!loading && !loadFailed && !status.available && exchanges.length === 0 && !asking));
@@ -245,7 +248,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
           {debug && exchanges.length > 0 && (
             <span className={styles.totalCost}>{t('wingman.cost.total', { cost: formatCostUsd(totalCostUsd(exchanges)) })}</span>
           )}
-          {assistant && <WingmanModelControl assistant={assistant} serviceOnline={serviceOnline} onStatus={applyAssistant} />}
+          {assistant && <WingmanModelControl assistant={assistant} serviceOnline={serviceOnline} onStatus={applyAssistant} askPending={asking} />}
           {DEV_TOOLS && (
             <label className={styles.debugToggle}>
               <span>{t('wingman.debug')}</span>
@@ -310,6 +313,11 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
               {unavailable && status?.enabled === false && (
                 <Notice tone="warning" role="status" actions={<Button size="sm" tone="accent" onClick={() => { void ensureEnabled(); }}>{t('wingman.turnOn')}</Button>}>
                   {t('wingman.off')}
+                </Notice>
+              )}
+              {status?.enabled !== false && runtimeUnreachable && (
+                <Notice tone="critical" role="alert" actions={<Button size="sm" onClick={() => setChoosing(true)}>{t('wingman.mode.change')}</Button>}>
+                  {t('wingman.model.unreachable')}
                 </Notice>
               )}
               {status?.enabled !== false && noticeKind !== null && (

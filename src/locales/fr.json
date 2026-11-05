@@ -6348,6 +6348,7 @@
   "wingman.model.none": "Aucun modèle chargé",
   "wingman.model.starting": "L'environnement local démarre. Wingman sera prêt dans un instant.",
   "wingman.model.unload": "Décharger",
+  "wingman.model.unreachable": "L'environnement local ne répond pas.",
   "wingman.off": "Wingman est désactivé.",
   "wingman.openPage": "Ouvrir Wingman",
   "wingman.options": "Réponses suggérées",

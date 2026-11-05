@@ -6348,6 +6348,7 @@
   "wingman.model.none": "불러온 모델 없음",
   "wingman.model.starting": "로컬 런타임을 시작하고 있습니다. 곧 Wingman을 사용할 수 있습니다.",
   "wingman.model.unload": "내리기",
+  "wingman.model.unreachable": "로컬 런타임이 응답하지 않습니다.",
   "wingman.off": "Wingman이 꺼져 있습니다.",
   "wingman.openPage": "Wingman 열기",
   "wingman.options": "추천 답변",

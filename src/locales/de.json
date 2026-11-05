@@ -6348,6 +6348,7 @@
   "wingman.model.none": "Kein Modell geladen",
   "wingman.model.starting": "Die lokale Laufzeit startet. Wingman ist gleich bereit.",
   "wingman.model.unload": "Entladen",
+  "wingman.model.unreachable": "Die lokale Laufzeit antwortet nicht.",
   "wingman.off": "Wingman ist aus.",
   "wingman.openPage": "Wingman öffnen",
   "wingman.options": "Vorgeschlagene Antworten",

@@ -449,6 +449,11 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
               </div>
             </div>
           )}
+          {localSelected && wingmanStatus?.reason === 'runtime_unreachable' && (
+            <div className={styles.assistantPanel} role="region" aria-label={t('wingman.title')}>
+              <p className={styles.assistantError}>{t('wingman.model.unreachable')}</p>
+            </div>
+          )}
           {noticeKind !== null && (
             <div className={styles.assistantPanel} role="region" aria-live="polite" aria-label={t('wingman.title')}>
               <WingmanModelNotice progress={localSetup?.progress ?? null} kind={noticeKind} />

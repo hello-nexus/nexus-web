@@ -3,21 +3,29 @@ import { Badge } from '../../common/Badge/Badge';
 import { Button } from '../../common/Button/Button';
 import { Select } from '../../common/Select/Select';
 import { UsageBar } from '../../common/UsageBar/UsageBar';
-import { loadModel, selectModel, unloadModel, type AiAssistantStatus } from '../../../api/aiIntegration';
+import { loadModel, selectActiveModel, unloadModel, type AiAssistantStatus, type ModelActionResult } from '../../../api/aiIntegration';
 import { useToastSafe } from '../../common/Toast/Toast';
 import { useTranslation } from '../../../lib/i18n';
 import { formatDecimal } from './wingmanUtils';
 import styles from './WingmanModelControl.module.scss';
+
+const FAILURE_KEYS = {
+  busy: 'wingman.busy',
+  unreachable: 'wingman.model.unreachable',
+  error: 'wingman.model.changeFailed',
+} as const;
 
 interface WingmanModelControlProps {
   assistant: AiAssistantStatus;
   serviceOnline: boolean;
   /** Takes the status a mutation returned. */
   onStatus: (next: AiAssistantStatus) => void;
+  /** An ask is running; the service refuses model changes while one holds the lock. */
+  askPending?: boolean;
 }
 
 /** GPU memory bar with the loaded model's share, the loaded-model indicator, Load/Unload and the installed-model picker. */
-export function WingmanModelControl({ assistant, serviceOnline, onStatus }: WingmanModelControlProps) {
+export function WingmanModelControl({ assistant, serviceOnline, onStatus, askPending = false }: WingmanModelControlProps) {
   const { t } = useTranslation();
   const { push } = useToastSafe();
   const [mutating, setMutating] = useState(false);
@@ -29,15 +37,15 @@ export function WingmanModelControl({ assistant, serviceOnline, onStatus }: Wing
   const target = assistant.activeModel;
   const installedIds = assistant.installedModels.map((m) => m.id);
   const options = installedIds.map((id) => ({ value: id, label: labelOf(id) }));
-  const locked = !serviceOnline || mutating || assistant.busy != null;
+  const locked = !serviceOnline || mutating || askPending || assistant.busy != null;
 
-  const run = async (request: () => Promise<AiAssistantStatus | null>) => {
+  const run = async (request: () => Promise<ModelActionResult>) => {
     if (mutating) return;
     setMutating(true);
     try {
-      const next = await request().catch(() => null);
-      if (next) onStatus(next);
-      else push({ title: t('wingman.model.changeFailed') });
+      const result = await request().catch((): ModelActionResult => ({ kind: 'error' }));
+      if (result.kind === 'ok') onStatus(result.status);
+      else push({ title: t(FAILURE_KEYS[result.kind]) });
     } finally {
       setMutating(false);
     }
@@ -52,7 +60,7 @@ export function WingmanModelControl({ assistant, serviceOnline, onStatus }: Wing
         {installedIds.length > 0 && (
           <Select
             value={target}
-            onChange={(model) => { if (model !== target) void run(() => selectModel(model)); }}
+            onChange={(model) => { if (model !== target) void run(() => selectActiveModel(model)); }}
             options={options}
             disabled={locked}
             ariaLabel={t('wingman.picker.model')}

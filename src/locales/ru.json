@@ -6400,6 +6400,7 @@
   "wingman.model.none": "Модель не загружена",
   "wingman.model.starting": "Локальная среда запускается. Wingman будет готов через мгновение.",
   "wingman.model.unload": "Выгрузить",
+  "wingman.model.unreachable": "Локальная среда не отвечает.",
   "wingman.off": "Wingman выключен.",
   "wingman.openPage": "Открыть Wingman",
   "wingman.options": "Предлагаемые ответы",

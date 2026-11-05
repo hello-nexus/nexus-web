@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WingmanModelControl } from './WingmanModelControl';
-import { loadModel, unloadModel, selectModel, type AiAssistantStatus } from '../../../api/aiIntegration';
+import { loadModel, unloadModel, selectActiveModel, type AiAssistantStatus } from '../../../api/aiIntegration';
 
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({
@@ -12,7 +12,9 @@ vi.mock('../../../lib/i18n', () => ({
     },
   }),
 }));
-vi.mock('../../../api/aiIntegration', () => ({ loadModel: vi.fn(), unloadModel: vi.fn(), selectModel: vi.fn() }));
+const toast = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock('../../common/Toast/Toast', () => ({ useToastSafe: () => toast }));
+vi.mock('../../../api/aiIntegration', () => ({ loadModel: vi.fn(), unloadModel: vi.fn(), selectActiveModel: vi.fn() }));
 
 function make(overrides: Partial<AiAssistantStatus> = {}): AiAssistantStatus {
   return {
@@ -27,7 +29,7 @@ beforeEach(() => { vi.clearAllMocks(); });
 describe('WingmanModelControl', () => {
   it('shows the empty state and loads the selected model, applying the returned status', async () => {
     const loaded = make({ loadedModel: { id: 'qwen', vramGb: 4, sizeGb: 3 } });
-    vi.mocked(loadModel).mockResolvedValue(loaded);
+    vi.mocked(loadModel).mockResolvedValue({ kind: 'ok', status: loaded });
     const onStatus = vi.fn();
     render(<WingmanModelControl assistant={make()} serviceOnline onStatus={onStatus} />);
 
@@ -39,7 +41,7 @@ describe('WingmanModelControl', () => {
   });
 
   it('names the loaded model and unloads it', async () => {
-    vi.mocked(unloadModel).mockResolvedValue(make());
+    vi.mocked(unloadModel).mockResolvedValue({ kind: 'ok', status: make() });
     const onStatus = vi.fn();
     render(<WingmanModelControl assistant={make({ loadedModel: { id: 'qwen', vramGb: 4, sizeGb: 3 } })} serviceOnline onStatus={onStatus} />);
 
@@ -49,7 +51,7 @@ describe('WingmanModelControl', () => {
   });
 
   it('changes the model through the select route', async () => {
-    vi.mocked(selectModel).mockResolvedValue(make({ activeModel: 'b' }));
+    vi.mocked(selectActiveModel).mockResolvedValue({ kind: 'ok', status: make({ activeModel: 'b' }) });
     const assistant = make({
       installedModels: [{ id: 'qwen', sizeBytes: 1 }, { id: 'b', sizeBytes: 1 }],
       catalog: [
@@ -61,6 +63,23 @@ describe('WingmanModelControl', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'wingman.picker.model' }));
     fireEvent.click(await screen.findByRole('option', { name: 'Bee' }));
-    await waitFor(() => expect(selectModel).toHaveBeenCalledWith('b'));
+    await waitFor(() => expect(selectActiveModel).toHaveBeenCalledWith('b'));
+  });
+
+  it('toasts the existing busy message on 409 and the runtime message on 503, not the generic failure', async () => {
+    vi.mocked(loadModel).mockResolvedValueOnce({ kind: 'busy' }).mockResolvedValueOnce({ kind: 'unreachable' });
+    render(<WingmanModelControl assistant={make()} serviceOnline onStatus={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.model.load' }));
+    await waitFor(() => expect(toast.push).toHaveBeenCalledWith({ title: 'wingman.busy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.model.load' }));
+    await waitFor(() => expect(toast.push).toHaveBeenCalledWith({ title: 'wingman.model.unreachable' }));
+  });
+
+  it('disables load, unload and the picker while an ask is pending', () => {
+    render(<WingmanModelControl assistant={make()} serviceOnline onStatus={vi.fn()} askPending />);
+
+    expect(screen.getByRole('button', { name: 'wingman.model.load' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'wingman.picker.model' })).toBeDisabled();
   });
 });

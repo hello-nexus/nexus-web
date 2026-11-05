@@ -6348,6 +6348,7 @@
   "wingman.model.none": "Geen model geladen",
   "wingman.model.starting": "De lokale runtime wordt gestart. Wingman is zo klaar.",
   "wingman.model.unload": "Ontladen",
+  "wingman.model.unreachable": "De lokale runtime reageert niet.",
   "wingman.off": "Wingman staat uit.",
   "wingman.openPage": "Wingman openen",
   "wingman.options": "Voorgestelde antwoorden",

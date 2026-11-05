@@ -165,12 +165,34 @@ export async function pullModel(model: string): Promise<AiAssistantStatus | type
 export const removeModel = (model: string) =>
   postService<AiAssistantStatus>('/ai/assistant/model/remove', { model });
 
-/** 409 while another assistant operation runs, 400 for an unknown or not installed model; null on any failure. */
-export const loadModel = (model: string) =>
-  postService<AiAssistantStatus>('/ai/assistant/model/load', { model });
+export type ModelActionResult =
+  | { kind: 'ok'; status: AiAssistantStatus }
+  /** 409: an ask, an action re-run or another load holds the lock. */
+  | { kind: 'busy' }
+  /** 503: the runtime is running but not answering. */
+  | { kind: 'unreachable' }
+  | { kind: 'error' };
 
-export const unloadModel = () =>
-  postService<AiAssistantStatus>('/ai/assistant/model/unload', {});
+async function modelAction(path: string, body: Record<string, unknown>): Promise<ModelActionResult> {
+  const { response, status } = await authFetchWithStatus(path, { method: 'POST', body });
+  if (status === 409) return { kind: 'busy' };
+  if (status === 503) return { kind: 'unreachable' };
+  if (!response || !response.ok) return { kind: 'error' };
+  try {
+    return { kind: 'ok', status: (await response.json()) as AiAssistantStatus };
+  } catch {
+    return { kind: 'error' };
+  }
+}
+
+/** Loads the model into GPU memory and makes it the active one. 400 for an unknown or not installed model. */
+export const loadModel = (model: string) => modelAction('/ai/assistant/model/load', { model });
+
+/** Frees GPU memory. Never refused; does nothing when nothing is loaded. */
+export const unloadModel = () => modelAction('/ai/assistant/model/unload', {});
+
+/** Selects the active model without loading it; the service unloads a different loaded one. */
+export const selectActiveModel = (model: string) => modelAction('/ai/assistant/model/select', { model });
 
 export const selectModel = (model: string) =>
   postService<AiAssistantStatus>('/ai/assistant/model/select', { model });

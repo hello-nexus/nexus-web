@@ -6348,6 +6348,7 @@
   "wingman.model.none": "モデルは読み込まれていません",
   "wingman.model.starting": "ローカルのランタイムを起動しています。まもなく Wingman が使えるようになります。",
   "wingman.model.unload": "解放",
+  "wingman.model.unreachable": "ローカルのランタイムが応答しません。",
   "wingman.off": "Wingman はオフです。",
   "wingman.openPage": "Wingman を開く",
   "wingman.options": "返信の候補",

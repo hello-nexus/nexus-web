@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WingmanPage } from './WingmanPage';
 import styles from './WingmanPage.module.scss';
@@ -38,7 +38,7 @@ vi.mock('./WingmanSetup', () => ({
   WingmanSetup: ({ resumeLocal }: { resumeLocal?: boolean }) => <div>{resumeLocal ? 'setup-screen-local' : 'setup-screen'}</div>,
 }));
 
-vi.mock('../../../api/aiIntegration', () => ({ fetchAssistantStatus: vi.fn(), loadModel: vi.fn(), unloadModel: vi.fn(), selectModel: vi.fn() }));
+vi.mock('../../../api/aiIntegration', () => ({ fetchAssistantStatus: vi.fn(), loadModel: vi.fn(), unloadModel: vi.fn(), selectModel: vi.fn(), selectActiveModel: vi.fn() }));
 vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopic: () => null }));
 
 vi.mock('../ServiceRequired', () => ({ ServiceRequired: () => <div>service-required</div> }));
@@ -542,6 +542,24 @@ describe('WingmanPage', () => {
       render(<WingmanPage serviceOnline />);
       expect(await screen.findByText('setup-screen-local')).toBeInTheDocument();
       expect(screen.queryByRole('log')).not.toBeInTheDocument();
+    });
+
+    it('reopens the local screen when the selected model is gone but another is installed', async () => {
+      vi.mocked(fetchWingmanStatus).mockResolvedValue({ ...localStatus(), available: false, reason: 'model_not_installed' });
+      vi.mocked(fetchAssistantStatus).mockResolvedValue(makeAssistant({ activeModel: 'qwen', installedModels: [{ id: 'other', sizeBytes: 1 }] }));
+      render(<WingmanPage serviceOnline />);
+
+      expect(await screen.findByText('setup-screen-local')).toBeInTheDocument();
+    });
+
+    it('shows an error notice with a way to the setup when the runtime is unreachable', async () => {
+      vi.mocked(fetchWingmanStatus).mockResolvedValue({ ...localStatus(), available: false, reason: 'runtime_unreachable' });
+      vi.mocked(fetchAssistantStatus).mockResolvedValue(makeAssistant({ installedModels: [{ id: 'qwen', sizeBytes: 1 }] }));
+      render(<WingmanPage serviceOnline />);
+
+      expect(await screen.findByText('wingman.model.unreachable')).toBeInTheDocument();
+      fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'wingman.mode.change' }));
+      expect(await screen.findByText('setup-screen')).toBeInTheDocument();
     });
 
     it('shows the chooser, not the chat and not the local screen, for a fresh install with nothing in progress', async () => {

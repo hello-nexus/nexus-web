@@ -6348,6 +6348,7 @@
   "wingman.model.none": "Yüklü model yok",
   "wingman.model.starting": "Yerel çalışma zamanı başlatılıyor. Wingman birazdan hazır olacak.",
   "wingman.model.unload": "Kaldır",
+  "wingman.model.unreachable": "Yerel çalışma zamanı yanıt vermiyor.",
   "wingman.off": "Wingman kapalı.",
   "wingman.openPage": "Wingman'ı aç",
   "wingman.options": "Önerilen yanıtlar",

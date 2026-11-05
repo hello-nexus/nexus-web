@@ -6348,6 +6348,7 @@
   "wingman.model.none": "Nessun modello caricato",
   "wingman.model.starting": "Il runtime locale si sta avviando. Wingman sarà pronto tra un momento.",
   "wingman.model.unload": "Scarica dalla memoria",
+  "wingman.model.unreachable": "Il runtime locale non risponde.",
   "wingman.off": "Wingman è disattivato.",
   "wingman.openPage": "Apri Wingman",
   "wingman.options": "Risposte suggerite",
