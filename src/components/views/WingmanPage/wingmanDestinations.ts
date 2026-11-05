@@ -12,7 +12,6 @@ export interface WingmanDestination {
 /**
  * Destination ids a Wingman option may open, and the in-app route behind each.
  * The service owns the id list; an id missing here renders no button.
- * `games` is deliberately absent: no page in this app is named for games.
  */
 const DESTINATIONS: Readonly<Record<string, WingmanDestination>> = {
   'lighting': { view: 'lighting' },
@@ -21,6 +20,7 @@ const DESTINATIONS: Readonly<Record<string, WingmanDestination>> = {
   'monitoring': { view: 'monitoring' },
   'diagnostics': { view: 'diagnostics' },
   'profiles': { view: 'profiles' },
+  'frames': { view: 'frames' },
   'settings.wingman': { view: 'settings', subtab: 'wingman' },
 };
 

@@ -38,6 +38,13 @@ describe('WingmanOptions', () => {
     expect(fireSearchSignal).toHaveBeenCalledWith('open-studio');
   });
 
+  it('opens the Frames page for frames', () => {
+    renderOptions([{ label: 'Open frames', open: 'frames' }]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open frames' }));
+    expect(goView).toHaveBeenCalledWith('frames', null);
+  });
+
   it('renders no button for an unknown destination id', () => {
     renderOptions([{ label: 'Open games', open: 'games' }, { label: 'Open nowhere', open: 'nowhere' }]);
 
