@@ -25,12 +25,15 @@ beforeEach(() => {
 });
 
 describe('WingmanSetup', () => {
-  it('renders both choices with their bullets and keeps the local controls hidden until chosen', () => {
+  it('renders both choices with six paired comparison rows and keeps the local controls hidden until chosen', () => {
     render(<WingmanSetup status={status([])} serviceOnline onEnable={vi.fn().mockResolvedValue(true)} onLocalReady={vi.fn()} onChooseProvider={vi.fn()} />);
 
     expect(screen.getByText('wingman.setup.local.title')).toBeInTheDocument();
     expect(screen.getByText('wingman.setup.premium.title')).toBeInTheDocument();
-    expect(screen.getAllByRole('listitem')).toHaveLength(6);
+    for (let n = 1; n <= 6; n++) {
+      expect(screen.getByText(`wingman.setup.row${n}.local`)).toBeInTheDocument();
+      expect(screen.getByText(`wingman.setup.row${n}.local`).nextElementSibling).toBe(screen.getByText(`wingman.setup.row${n}.premium`));
+    }
     expect(screen.queryByText('local-controls')).not.toBeInTheDocument();
   });
 

@@ -1,10 +1,10 @@
-import { Cloud, HardDrive } from 'lucide-react';
+import { Cloud, Cpu } from 'lucide-react';
+import classNames from 'classnames';
 import { useTranslation } from '../../../lib/i18n';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { WingmanConfigPatch, WingmanStatus } from '../../../api/wingman';
 import { Badge } from '../../common/Badge/Badge';
 import { Button } from '../../common/Button/Button';
-import { Card } from '../../common/Card/Card';
 import { LocalAssistantControls } from '../SettingsView/LocalAssistantControls';
 import { premiumProvider } from './premiumProvider';
 import styles from './WingmanSetup.module.scss';
@@ -19,8 +19,15 @@ interface WingmanSetupProps {
   onChooseProvider: (patch: WingmanConfigPatch) => void;
 }
 
-const LOCAL_BULLETS = ['wingman.setup.local.bullet1', 'wingman.setup.local.bullet2', 'wingman.setup.local.bullet3'] as const;
-const PREMIUM_BULLETS = ['wingman.setup.premium.bullet1', 'wingman.setup.premium.bullet2', 'wingman.setup.premium.bullet3'] as const;
+// One comparison per line; both columns share a grid row so the pairs line up.
+const ROWS = [
+  { local: 'wingman.setup.row1.local', premium: 'wingman.setup.row1.premium' },
+  { local: 'wingman.setup.row2.local', premium: 'wingman.setup.row2.premium' },
+  { local: 'wingman.setup.row3.local', premium: 'wingman.setup.row3.premium' },
+  { local: 'wingman.setup.row4.local', premium: 'wingman.setup.row4.premium' },
+  { local: 'wingman.setup.row5.local', premium: 'wingman.setup.row5.premium' },
+  { local: 'wingman.setup.row6.local', premium: 'wingman.setup.row6.premium' },
+] as const;
 
 /** Shown in place of the stream while no Wingman provider is available. */
 export function WingmanSetup({ status, serviceOnline, onEnable, onLocalReady, onChooseProvider }: WingmanSetupProps) {
@@ -46,41 +53,40 @@ export function WingmanSetup({ status, serviceOnline, onEnable, onLocalReady, on
 
   return (
     <div className={styles.setup}>
-      <div className={styles.choices}>
-        <Card title={t('wingman.setup.local.title')} icon={<HardDrive size={18} />} actions={<Badge label={t('wingman.setup.local.badge')} color="var(--good)" />} className={styles.choice}>
-          <ul className={styles.bullets}>
-            {LOCAL_BULLETS.map((key) => <li key={key}>{t(key)}</li>)}
-          </ul>
-          {localOpen ? (
-            <div className={styles.localControls}>
-              <LocalAssistantControls
-                enabled
-                serviceOnline={serviceOnline}
-                onReadyChange={(ready) => { if (ready) onLocalReady(); }}
-              />
-            </div>
-          ) : (
-            <div className={styles.action}>
-              <Button tone="accent" loading={starting} onClick={() => { void startLocal(); }}>{t('wingman.setup.local.action')}</Button>
-            </div>
-          )}
-        </Card>
-
-        <Card title={t('wingman.setup.premium.title')} icon={<Cloud size={18} />} actions={<Badge label={t('wingman.setup.premium.badge')} color="var(--accent)" uppercase={false} />} className={styles.choice}>
-          <ul className={styles.bullets}>
-            {PREMIUM_BULLETS.map((key) => <li key={key}>{t(key)}</li>)}
-          </ul>
-          <div className={styles.action}>
-            <Button
-              tone="accent"
-              disabled={!premium}
-              loading={starting}
-              onClick={() => { void choosePremium(); }}
-            >
-              {premium ? t('wingman.setup.premium.action') : t('wingman.setup.premium.soon')}
-            </Button>
+      <div className={styles.grid}>
+        <div className={classNames(styles.cell, styles.left, styles.first, styles.header)}>
+          <Cpu size={48} aria-hidden />
+          <h2 className={styles.title}>{t('wingman.setup.local.title')}</h2>
+          <Badge label={t('wingman.setup.local.badge')} color="var(--good)" />
+        </div>
+        <div className={classNames(styles.cell, styles.right, styles.first, styles.header)}>
+          <Cloud size={48} aria-hidden />
+          <h2 className={styles.title}>{t('wingman.setup.premium.title')}</h2>
+          <Badge label={t('wingman.setup.premium.badge')} color="var(--accent)" uppercase={false} />
+        </div>
+        {ROWS.map((row) => (
+          <Fragment key={row.local}>
+            <div className={classNames(styles.cell, styles.left, styles.row)}>{t(row.local)}</div>
+            <div className={classNames(styles.cell, styles.right, styles.row)}>{t(row.premium)}</div>
+          </Fragment>
+        ))}
+        <div className={classNames(styles.cell, styles.left, styles.last, styles.action)}>
+          {!localOpen && <Button tone="accent" size="lg" block loading={starting} onClick={() => { void startLocal(); }}>{t('wingman.setup.local.action')}</Button>}
+        </div>
+        <div className={classNames(styles.cell, styles.right, styles.last, styles.action)}>
+          <Button tone="accent" size="lg" block disabled={!premium} loading={starting} onClick={() => { void choosePremium(); }}>
+            {premium ? t('wingman.setup.premium.action') : t('wingman.setup.premium.soon')}
+          </Button>
+        </div>
+        {localOpen && (
+          <div className={styles.controls}>
+            <LocalAssistantControls
+              enabled
+              serviceOnline={serviceOnline}
+              onReadyChange={(ready) => { if (ready) onLocalReady(); }}
+            />
           </div>
-        </Card>
+        )}
       </div>
     </div>
   );

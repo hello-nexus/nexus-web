@@ -1,42 +1,75 @@
 @use '../../../styles/text' as *;
 
+// Centered in the page. One grid shared by both choices keeps each comparison row level across the
+// two columns (no subgrid on Chromium 83); the cells are the card backgrounds.
 .setup {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-lg);
   flex: 1;
   min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.choices {
+.grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-lg);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-xl);
+  width: min(56rem, 100%);
 }
 
-.choice {
-  height: 100%;
+.cell {
+  background: var(--surface);
+  padding: var(--space-md) var(--space-xl);
 }
 
-.bullets {
-  @include text-body;
-  margin: 0;
-  padding-left: var(--space-lg);
+.first {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.last {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+.header {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
-  flex: 1;
+  align-items: center;
+  gap: var(--space-sm);
+  padding-top: var(--space-xl);
+  padding-bottom: var(--space-lg);
+  color: var(--accent);
+}
+
+.title {
+  @include text-heading;
+  margin: 0;
+  color: var(--text);
+}
+
+.row {
+  @include text-body;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 3.5rem;
+  border-top: var(--border-width) solid var(--border);
 }
 
 .action {
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
-  margin-top: var(--space-md);
+  padding-top: var(--space-lg);
+  padding-bottom: var(--space-xl);
+  border-top: var(--border-width) solid var(--border);
 }
 
-.localControls {
+.controls {
+  grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
-  margin-top: var(--space-md);
+  margin-top: var(--space-lg);
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: var(--space-md);
 }
