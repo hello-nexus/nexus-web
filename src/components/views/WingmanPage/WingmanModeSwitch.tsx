@@ -1,3 +1,4 @@
+import { Cloud, Cpu } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import type { WingmanConfigPatch, WingmanStatus } from '../../../api/wingman';
@@ -25,9 +26,9 @@ export function WingmanModeSwitch({ status, disabled, onChange }: WingmanModeSwi
     <ChipGroup
       options={[
         // eslint-disable-next-line i18next/no-literal-string -- mode enum value
-        { key: 'local', label: t('wingman.mode.local'), disabled: disabled || !local },
+        { key: 'local', label: <><Cpu size={14} aria-hidden />{t('wingman.mode.local')}</>, disabled: disabled || !local },
         // eslint-disable-next-line i18next/no-literal-string -- mode enum value
-        { key: 'cloud', label: t('wingman.mode.cloud'), disabled: disabled || !cloud },
+        { key: 'cloud', label: <><Cloud size={14} aria-hidden />{t('wingman.mode.cloud')}</>, disabled: disabled || !cloud },
       ]}
       activeKey={mode}
       onChange={pick}

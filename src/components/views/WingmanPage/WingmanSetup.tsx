@@ -6,7 +6,8 @@ import { Fragment, useEffect, useState } from 'react';
 import type { WingmanConfigPatch, WingmanStatus } from '../../../api/wingman';
 import { Badge } from '../../common/Badge/Badge';
 import { Button } from '../../common/Button/Button';
-import { AiIntegrationSection } from '../SettingsView/AiIntegrationSection';
+import { LocalAssistantControls } from '../SettingsView/LocalAssistantControls';
+import { WingmanLocalModelEffort } from '../SettingsView/WingmanLocalModelEffort';
 import { premiumProvider } from './premiumProvider';
 import styles from './WingmanSetup.module.scss';
 
@@ -15,6 +16,10 @@ interface WingmanSetupProps {
   serviceOnline: boolean;
   /** Turns the Wingman switch on with all permissions when it is off; resolves false on failure. */
   onEnable: () => Promise<boolean>;
+  /** Choosing Local: turns Wingman on with every permission and selects the local provider; resolves false on failure. */
+  onChooseLocal: () => Promise<boolean>;
+  /** Applies a config change (effort) from the local screen. */
+  onConfigChange: (patch: WingmanConfigPatch) => void;
   /** Called once a local model is active, so the page re-reads status. */
   onLocalReady: () => void;
   onChooseProvider: (patch: WingmanConfigPatch) => void;
@@ -33,17 +38,20 @@ const ROWS = [
 ] as const;
 
 /** Shown in place of the stream while no Wingman provider is available. */
-export function WingmanSetup({ status, serviceOnline, onEnable, onLocalReady, onChooseProvider, onCancel, resumeLocal = false }: WingmanSetupProps) {
+export function WingmanSetup({ status, serviceOnline, onEnable, onChooseLocal, onConfigChange, onLocalReady, onChooseProvider, onCancel, resumeLocal = false }: WingmanSetupProps) {
   const { t } = useTranslation();
   const [localOpen, setLocalOpen] = useState(resumeLocal);
   const [stage, setStage] = useState<'runtime' | 'model' | 'ready'>('runtime');
   useEffect(() => { if (resumeLocal) setLocalOpen(true); }, [resumeLocal]);
+  // Coming back to the local screen (a resumed download) must never leave models showing with Wingman off.
+  const switchedOff = status.enabled === false;
+  useEffect(() => { if (localOpen && switchedOff) void onEnable(); }, [localOpen, switchedOff, onEnable]);
   const premium = premiumProvider(status);
   const [starting, setStarting] = useState(false);
 
   const startLocal = async () => {
     setStarting(true);
-    const ok = await onEnable();
+    const ok = await onChooseLocal();
     setStarting(false);
     if (ok) setLocalOpen(true);
   };
@@ -80,11 +88,21 @@ export function WingmanSetup({ status, serviceOnline, onEnable, onLocalReady, on
               </li>
             ))}
           </ol>
-          <AiIntegrationSection
+          <LocalAssistantControls
+            enabled
             serviceOnline={serviceOnline}
-            showMcp={false}
-            onLocalReadyChange={(ready) => { if (ready) onLocalReady(); }}
-            onLocalStageChange={setStage}
+            sectionTitle={t('settings.ai.local.title')}
+            renderExtraRows={(assistant, apply) => (
+              <WingmanLocalModelEffort
+                assistant={assistant}
+                serviceOnline={serviceOnline}
+                onStatus={apply}
+                effort={status.effort}
+                onEffort={(effort) => onConfigChange({ effort })}
+              />
+            )}
+            onReadyChange={(ready) => { if (ready) onLocalReady(); }}
+            onStageChange={setStage}
           />
         </div>
       </div>

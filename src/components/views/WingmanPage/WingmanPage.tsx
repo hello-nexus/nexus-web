@@ -28,7 +28,7 @@ import { WingmanModeSwitch } from './WingmanModeSwitch';
 import { WingmanModelControl } from './WingmanModelControl';
 import { WingmanModelNotice } from './WingmanModelNotice';
 import { LOCAL_PROVIDER_IDS } from './premiumProvider';
-import { appendExchange, formatCostUsd, modelNoticeKind, prependOlder, totalCostUsd } from './wingmanUtils';
+import { appendExchange, formatCostUsd, modelForProvider, modelNoticeKind, prependOlder, totalCostUsd } from './wingmanUtils';
 import styles from './WingmanPage.module.scss';
 
 const LOAD_OLDER_THRESHOLD_PX = 80;
@@ -218,6 +218,18 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     if (!inputDisabled && hasMouse && !showSetup) inputWrapRef.current?.querySelector('input')?.focus();
   }, [inputDisabled, hasMouse, showSetup]);
 
+  // Choosing Local turns everything on: master, every permission, and the local provider.
+  const chooseLocal = async (): Promise<boolean> => {
+    const ok = await enableWingmanWithAllPermissions().catch(() => null);
+    if (ok === null) return false;
+    if (localProvider && status && status.provider !== localProvider.id) {
+      await setConfig({ provider: localProvider.id, model: modelForProvider(localProvider, status.model) });
+    } else {
+      await refresh();
+    }
+    return true;
+  };
+
   const switchToLocal = async () => {
     if (localProvider && status && status.provider !== localProvider.id) await setConfig({ provider: localProvider.id, model: localProvider.models[0]?.id });
     else await refresh();
@@ -264,6 +276,8 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
           status={status}
           serviceOnline={serviceOnline}
           onEnable={ensureEnabled}
+          onChooseLocal={chooseLocal}
+          onConfigChange={(patch) => { void setConfig(patch); }}
           onLocalReady={() => { void refreshLocalSetup(); void switchToLocal(); }}
           resumeLocal={setupResuming}
           onChooseProvider={(patch) => { void setConfig(patch).then(() => setChoosing(false)); }}

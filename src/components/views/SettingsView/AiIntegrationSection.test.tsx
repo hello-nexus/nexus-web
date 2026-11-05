@@ -124,19 +124,16 @@ describe('AiIntegrationSection', () => {
     expect(screen.queryByText('secret-token')).not.toBeInTheDocument();
   });
 
-  it('groups the controls into master, Access, MCP and Wingman Local sections, in that order, and can omit MCP', async () => {
+  it('groups the controls into master, Access, MCP and Wingman Local sections, in that order', async () => {
     vi.mocked(fetchAiStatus).mockResolvedValue(makeStatus({ enabled: true }));
     vi.mocked(fetchAssistantStatus).mockResolvedValue(null);
-    const { container, rerender } = render(<AiIntegrationSection serviceOnline />);
+    const { container } = render(<AiIntegrationSection serviceOnline />);
 
     await screen.findByText('settings.ai.mcp.title');
     const titles = Array.from(container.querySelectorAll('section')).map(sec => sec.textContent ?? '');
     const order = ['settings.ai.title', 'settings.ai.access.title', 'settings.ai.mcp.title'].map(k => titles.findIndex(x => x.includes(k)));
     expect(order).toEqual([0, 1, 2]);
 
-    rerender(<AiIntegrationSection serviceOnline showMcp={false} />);
-    expect(screen.queryByText('settings.ai.mcp.title')).not.toBeInTheDocument();
-    expect(screen.getByText('settings.ai.access.title')).toBeInTheDocument();
   });
 
   it('renders the AI Integration guide link with the docs URL when enabled', async () => {

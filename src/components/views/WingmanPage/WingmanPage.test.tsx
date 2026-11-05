@@ -35,7 +35,12 @@ vi.mock('../../../api/wingman', () => ({
 }));
 
 vi.mock('./WingmanSetup', () => ({
-  WingmanSetup: ({ resumeLocal }: { resumeLocal?: boolean }) => <div>{resumeLocal ? 'setup-screen-local' : 'setup-screen'}</div>,
+  WingmanSetup: ({ resumeLocal, onChooseLocal }: { resumeLocal?: boolean; onChooseLocal: () => Promise<boolean> }) => (
+    <div>
+      {resumeLocal ? 'setup-screen-local' : 'setup-screen'}
+      <button type="button" onClick={() => { void onChooseLocal(); }}>choose-local</button>
+    </div>
+  ),
 }));
 
 vi.mock('../../../api/aiIntegration', () => ({ fetchAssistantStatus: vi.fn(), loadModel: vi.fn(), unloadModel: vi.fn(), selectModel: vi.fn(), selectActiveModel: vi.fn() }));
@@ -558,6 +563,25 @@ describe('WingmanPage', () => {
       expect(await screen.findByText('wingman.model.unreachable')).toBeInTheDocument();
       fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'wingman.mode.change' }));
       expect(await screen.findByText('setup-screen')).toBeInTheDocument();
+    });
+
+    it('choosing Local turns on the master and every permission and selects the local provider', async () => {
+      vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({
+        available: false,
+        enabled: false,
+        providers: [
+          { id: 'anthropic', label: 'Anthropic', available: true, models: [{ id: 'm1', label: 'Model 1' }] },
+          { id: 'ollama', label: 'Local', available: true, models: [{ id: 'qwen', label: 'Qwen' }] },
+        ],
+      }));
+      vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [], hasMore: false });
+      vi.mocked(enableWingmanWithAllPermissions).mockResolvedValue({} as never);
+      vi.mocked(postWingmanConfig).mockResolvedValue(localStatus());
+      render(<WingmanPage serviceOnline />);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'choose-local' }));
+      await waitFor(() => expect(enableWingmanWithAllPermissions).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(postWingmanConfig).toHaveBeenCalledWith({ provider: 'ollama', model: 'qwen' }));
     });
 
     it('shows the chooser, not the chat and not the local screen, for a fresh install with nothing in progress', async () => {

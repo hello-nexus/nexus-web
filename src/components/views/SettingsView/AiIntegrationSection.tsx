@@ -24,15 +24,10 @@ export interface AiIntegrationSectionProps {
   numberFormat?: NumberFormat;
   /** Sections shown after the integration sections, independent of the master switch. */
   children?: ReactNode;
-  /** False hides the MCP section, for surfaces that only set up Wingman itself. Defaults to shown. */
-  showMcp?: boolean;
   /** Rows directly under the master switch, shown while it is on. */
   afterMaster?: ReactNode;
   /** Extra rows at the end of the Wingman Local section. */
   renderLocalExtra?: ComponentProps<typeof LocalAssistantControls>['renderExtraRows'];
-  /** Forwarded to the Wingman Local controls. */
-  onLocalReadyChange?: (ready: boolean) => void;
-  onLocalStageChange?: (stage: 'runtime' | 'model' | 'ready') => void;
 }
 
 const CAPABILITY_KEYS = ['telemetry', 'cooling', 'lighting', 'profiles', 'history'] as const;
@@ -84,7 +79,7 @@ function buildAiHint(t: TFunction): ReactNode {
  * checked before a response is applied, so a request can never write state
  * for a mutation attempt other than the one that issued it.
  */
-export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUMBER_FORMAT, children, showMcp = true, afterMaster, renderLocalExtra, onLocalReadyChange, onLocalStageChange }: AiIntegrationSectionProps) {
+export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUMBER_FORMAT, children, afterMaster, renderLocalExtra }: AiIntegrationSectionProps) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<AiStatusResponse | null>(null);
   const [mutating, setMutating] = useState(false);
@@ -234,7 +229,6 @@ export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUM
             ))}
           </SettingsSection>
 
-          {showMcp && (
           <SettingsSection title={t('settings.ai.mcp.title')}>
             <SettingToggle
               label={t('settings.ai.remote.label')}
@@ -307,7 +301,6 @@ export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUM
             </InfoList>
             <p className={styles.note}>{buildAiHint(t)}</p>
           </SettingsSection>
-          )}
 
           <LocalAssistantControls
             enabled={assistantEnabled}
@@ -315,8 +308,6 @@ export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUM
             numberFormat={numberFormat}
             sectionTitle={t('settings.ai.local.title')}
             renderExtraRows={renderLocalExtra}
-            onReadyChange={onLocalReadyChange}
-            onStageChange={onLocalStageChange}
           />
         </>
       )}

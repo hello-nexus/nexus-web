@@ -1,5 +1,6 @@
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { SettingRow } from '../../common/SettingRow/SettingRow';
+import { WingmanIcon } from '../../icons/WingmanIcon';
 import { WingmanPicker } from '../WingmanPage/WingmanPicker';
 import { WingmanModeSwitch } from '../WingmanPage/WingmanModeSwitch';
 import { LOCAL_PROVIDER_IDS } from '../WingmanPage/premiumProvider';
@@ -30,7 +31,7 @@ export function WingmanTab({ settings, serviceOnline }: WingmanTabProps) {
         serviceOnline={serviceOnline}
         numberFormat={settings.general.numberFormat}
         afterMaster={DEV_TOOLS && status && (
-          <SettingRow label={t('wingman.picker.provider')} stackOnNarrow>
+          <SettingRow label={t('wingman.picker.provider')} icon={<WingmanIcon />} iconLeading="subtle" stackOnNarrow>
             <WingmanModeSwitch status={status} onChange={(patch) => { void setConfig(patch); }} />
           </SettingRow>
         )}
