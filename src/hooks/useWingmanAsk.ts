@@ -8,6 +8,10 @@ export interface WingmanAsk {
   state: WingmanAskState;
   question: string | null;
   exchange: WingmanExchange | null;
+  /** Epoch ms the running ask began, null when none. */
+  startedAt: number | null;
+  /** Show an exchange that finished elsewhere as this surface's answer. */
+  adopt: (exchange: WingmanExchange) => void;
   /** Single-flight: a call while one is running resolves to null without sending. */
   ask: (text: string) => Promise<WingmanAskResult | null>;
   /** Back to idle; ignored while a request is in flight. */
@@ -18,6 +22,7 @@ export function useWingmanAsk(): WingmanAsk {
   const [state, setState] = useState<WingmanAskState>('idle');
   const [question, setQuestion] = useState<string | null>(null);
   const [exchange, setExchange] = useState<WingmanExchange | null>(null);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
   const inFlight = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -31,6 +36,7 @@ export function useWingmanAsk(): WingmanAsk {
     setState('loading');
     setQuestion(text);
     setExchange(null);
+    setStartedAt(Date.now());
     let result: WingmanAskResult;
     wingmanAskStarted();
     try {
@@ -41,6 +47,7 @@ export function useWingmanAsk(): WingmanAsk {
     inFlight.current = false;
     wingmanAskFinished();
     if (mounted.current) {
+      setStartedAt(null);
       if (result.kind === 'ok') {
         setExchange(result.exchange);
         setState('success');
@@ -58,5 +65,12 @@ export function useWingmanAsk(): WingmanAsk {
     setExchange(null);
   }, []);
 
-  return { state, question, exchange, ask, reset };
+  const adopt = useCallback((next: WingmanExchange) => {
+    if (inFlight.current) return;
+    setQuestion(next.question);
+    setExchange(next);
+    setState('success');
+  }, []);
+
+  return { state, question, exchange, startedAt, adopt, ask, reset };
 }

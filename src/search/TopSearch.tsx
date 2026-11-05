@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { ArrowUpRight, Calculator, Search, Sparkles, Zap } from 'lucide-react';
+import { ArrowUpRight, Calculator, ChevronRight, Search, Zap } from 'lucide-react';
 import classNames from 'classnames';
 import { useTranslation } from '../lib/i18n';
 import { useUiSettings } from '../hooks/useUiSettings';
@@ -24,6 +24,9 @@ import { useOnboardingHint } from '../hooks/useOnboardingHint';
 import { WingmanBanner, WINGMAN_BANNER_HINT_ID, shouldShowWingmanBanner } from './WingmanBanner';
 import { WingmanIcon } from '../components/icons/WingmanIcon';
 import { WingmanActions } from '../components/views/WingmanPage/WingmanActions';
+import { WingmanOptions } from '../components/views/WingmanPage/WingmanOptions';
+import { useElapsedSeconds } from '../hooks/useElapsedSeconds';
+import { fetchWingmanStream } from '../api/wingman';
 import { DEV_TOOLS } from '../lib/devTools';
 import { emitRadialBloomFromElement } from '../lib/backgroundEffects';
 import { HelloGreeting } from './HelloGreeting';
@@ -55,15 +58,30 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
   const panel = usePanelToggles(isOpen);
   const live = useSearchLiveState(isOpen && online);
   // Wingman is a dev-tools surface; a release build never asks.
-  const { status: wingmanStatus } = useWingmanStatus(DEV_TOOLS && isOpen && online);
   const wingman = useWingmanAsk();
-  const resetWingman = wingman.reset;
+  const { adopt: adoptWingman, ask: askWingmanHook } = wingman;
+  const wingmanState = wingman.state;
+  const adoptLatest = useCallback(() => {
+    if (wingmanState !== 'idle') return;
+    void fetchWingmanStream(undefined, 1).then((page) => {
+      const latest = page?.exchanges[page.exchanges.length - 1];
+      if (latest) adoptWingman(latest);
+    }).catch(() => {});
+  }, [wingmanState, adoptWingman]);
+  const { status: wingmanStatus, pending: wingmanPending } = useWingmanStatus(DEV_TOOLS && isOpen && online, adoptLatest);
+  const [lastAnswerOpen, setLastAnswerOpen] = useState(false);
   const wingmanUsable = DEV_TOOLS && online && wingmanStatus?.available === true;
   const bannerHint = useOnboardingHint(WINGMAN_BANNER_HINT_ID, DEV_TOOLS && isOpen && online);
   const showWingmanBanner = shouldShowWingmanBanner({ devTools: DEV_TOOLS, online, available: wingmanStatus?.available, dismissed: bannerHint.dismissed });
 
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
+  const hasAnswer = wingman.state === 'success' && wingman.exchange !== null;
+  const asking = wingman.state === 'loading' || (wingmanPending !== null && wingman.state === 'idle');
+  // An empty field with an answer (or a pending ask) on screen shows that instead of the suggestions.
+  const hideResults = query.trim() === '' && (hasAnswer || asking);
+  const pendingStartedMs = wingmanPending ? Date.parse(wingmanPending.startedAt) : NaN;
+  const elapsed = useElapsedSeconds(wingman.state === 'loading' ? wingman.startedAt : Number.isNaN(pendingStartedMs) ? null : pendingStartedMs);
   // Optimistic toggle states (id → on/off), so a switch reflects clicks without
   // waiting for a refetch - and clicking the switch keeps search open.
   const [optimistic, setOptimistic] = useState<Record<string, boolean>>({});
@@ -102,13 +120,12 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
     if (!isOpen) return;
     setQuery('');
     setActive(0);
-    resetWingman();
     setOptimistic({});
     setTriggered(null);
     setSnap({ map: snapshotFrecency(), now: Date.now() });
     const id = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(id);
-  }, [isOpen, resetWingman]);
+  }, [isOpen]);
 
   const devices = useMemo<PaletteDevice[]>(
     () => unified
@@ -173,7 +190,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
       synthesized.unshift({
         id: ASK_ENTRY_ID, kind: 'action',
         title: t('search.ai.ask.title'), subtitle: t('search.ai.ask.subtitle', { query: q }),
-        icon: <Sparkles size={18} />,
+        icon: <WingmanIcon size={18} />,
         // Submitting is handled by runEntry special-casing ASK_ENTRY_ID - it
         // keeps the palette open and streams the answer, unlike a plain run().
         run: () => {},
@@ -208,13 +225,20 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
     setOptimistic((m) => ({ ...m, [entry.id]: next }));
   }, [toggleState]);
 
+  // Ask Wingman; once its answer lands the field clears (unless the user typed something else meanwhile).
+  const askWingmanText = useCallback(async (text: string) => {
+    if (wingmanPending) return;
+    const result = await askWingmanHook(text);
+    if (result?.kind === 'ok') setQuery((q) => (q.trim() === text ? '' : q));
+  }, [wingmanPending, askWingmanHook]);
+
   // Select a result (row click outside the switch, or Enter). Actions flash the
   // row briefly so the change registers, then close; navigations close at once.
   const runEntry = useCallback((entry: SearchEntry) => {
     // The ask entry submits a query and streams the answer in place - it must
     // not flash/close like a normal action.
     if (entry.id === ASK_ENTRY_ID) {
-      void wingman.ask(query.trim());
+      void askWingmanText(query.trim());
       return;
     }
     recordUse(entry.id);
@@ -229,7 +253,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
       entry.run();
       close();
     }
-  }, [close, applyToggle, wingman, query]);
+  }, [close, applyToggle, askWingmanText, query]);
 
   // Mouse directly on the switch: flip in place, no flash, search stays open.
   const switchToggle = useCallback((entry: SearchEntry) => {
@@ -243,6 +267,8 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
       close();
       return;
     }
+    // With the answer on screen in place of the results there is nothing to move through or run.
+    if (hideResults) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setActive((i) => (results.length ? (i + 1) % results.length : 0));
@@ -258,7 +284,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
     } else if (e.key === 'End') {
       setActive(Math.max(0, results.length - 1));
     }
-  }, [results, active, runEntry, close]);
+  }, [results, active, runEntry, close, hideResults]);
 
   const openWingmanPage = useCallback(() => {
     host.goView('wingman');
@@ -281,13 +307,11 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
-              // A finished answer no longer describes the edited query; an
-              // in-flight ask is left running (reset ignores it).
-              wingman.reset();
+              setLastAnswerOpen(false);
             }}
             onKeyDown={onKeyDown}
-            placeholder={t('search.placeholder')}
-            aria-label={t('search.placeholder')}
+            placeholder={hasAnswer && query === '' ? t('search.ai.followUp') : t('search.placeholder')}
+            aria-label={hasAnswer && query === '' ? t('search.ai.followUp') : t('search.placeholder')}
             autoComplete="off"
             spellCheck={false}
             role="combobox"
@@ -320,100 +344,116 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
 
       {isOpen && (
         <div className={styles.dropdown} ref={listRef}>
-          <div role="listbox" id="top-search-list">
-            {sectionLabel && <div className={styles.sectionLabel}>{sectionLabel}</div>}
-            {results.length === 0 ? (
-              <div className={styles.empty}>{t('search.noresults', { query })}</div>
-            ) : (
-              results.map((entry, idx) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  data-idx={idx}
-                  role="option"
-                  aria-selected={idx === active}
-                  className={classNames(styles.row, {
-                    [styles.rowActive]: idx === active,
-                    [styles.rowFlash]: triggered === entry.id,
-                  })}
-                  onMouseMove={() => setActive(idx)}
-                  onClick={(e) => {
-                    // Clicking the switch itself flips it and keeps search open (no
-                    // flash); anywhere else on the row selects (flash + close).
-                    if (entry.toggle !== undefined && (e.target as HTMLElement).closest('[data-switch]')) {
-                      switchToggle(entry);
-                    } else {
-                      runEntry(entry);
-                    }
-                  }}
-                >
-                  <span className={styles.rowIcon}>{entry.icon}</span>
-                  <span className={styles.rowText}>
-                    <span className={styles.rowTitle}>{entry.title}</span>
-                    {entry.subtitle && <span className={styles.rowSubtitle}>{entry.subtitle}</span>}
-                  </span>
-                  {entry.toggle !== undefined ? (
-                    // The on/off control itself: a switch in the current state.
-                    // Clicking it flips in place (search stays open).
-                    <span
-                      data-switch
-                      role="switch"
-                      aria-checked={toggleState(entry)}
-                      className={classNames(styles.switch, { [styles.switchOn]: toggleState(entry) })}
-                    >
-                      <span className={styles.switchKnob} />
+          {!hideResults && (
+            <div role="listbox" id="top-search-list">
+              {sectionLabel && <div className={styles.sectionLabel}>{sectionLabel}</div>}
+              {results.length === 0 ? (
+                <div className={styles.empty}>{t('search.noresults', { query })}</div>
+              ) : (
+                results.map((entry, idx) => (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    data-idx={idx}
+                    role="option"
+                    aria-selected={idx === active}
+                    className={classNames(styles.row, {
+                      [styles.rowActive]: idx === active,
+                      [styles.rowFlash]: triggered === entry.id,
+                    })}
+                    onMouseMove={() => setActive(idx)}
+                    onClick={(e) => {
+                      // Clicking the switch itself flips it and keeps search open (no
+                      // flash); anywhere else on the row selects (flash + close).
+                      if (entry.toggle !== undefined && (e.target as HTMLElement).closest('[data-switch]')) {
+                        switchToggle(entry);
+                      } else {
+                        runEntry(entry);
+                      }
+                    }}
+                  >
+                    <span className={styles.rowIcon}>{entry.icon}</span>
+                    <span className={styles.rowText}>
+                      <span className={styles.rowTitle}>{entry.title}</span>
+                      {entry.subtitle && <span className={styles.rowSubtitle}>{entry.subtitle}</span>}
                     </span>
-                  ) : (
-                    <>
-                      {entry.hint && <span className={styles.rowHint}>{entry.hint}</span>}
-                      {/* Action vs navigation cue: ⚡ applies now, ↗ opens a page.
-                          The focused row spells it out with a verb. */}
-                      <span className={classNames(styles.rowKind, {
-                        [styles.rowKindAction]: entry.kind === 'action',
-                        [styles.rowKindShown]: idx === active,
-                      })}>
-                        {idx === active && (
-                          <span className={styles.rowVerb}>
-                            {entry.kind === 'action' ? t('search.kind.apply') : t('search.kind.open')}
-                          </span>
-                        )}
-                        {entry.kind === 'action'
-                          ? <Zap size={14} aria-hidden />
-                          : <ArrowUpRight size={14} aria-hidden />}
+                    {entry.toggle !== undefined ? (
+                      // The on/off control itself: a switch in the current state.
+                      // Clicking it flips in place (search stays open).
+                      <span
+                        data-switch
+                        role="switch"
+                        aria-checked={toggleState(entry)}
+                        className={classNames(styles.switch, { [styles.switchOn]: toggleState(entry) })}
+                      >
+                        <span className={styles.switchKnob} />
                       </span>
-                    </>
-                  )}
-                </button>
-              ))
-            )}
-          </div>
-          {wingman.state !== 'idle' && (
-            <div className={styles.assistantPanel} role="region" aria-live="polite" aria-label={t('wingman.title')}>
-              {wingman.state === 'loading' && (
-                <div className={styles.assistantLoading}>
-                  <Spinner size={16} />
-                  <span>{t('search.ai.thinking')}</span>
-                </div>
-              )}
-              {wingman.state === 'error' && (
-                <p className={styles.assistantError}>{t('search.ai.error')}</p>
-              )}
-              {wingman.state === 'busy' && (
-                <p className={styles.assistantError}>{t('wingman.busy')}</p>
-              )}
-              {wingman.state === 'success' && wingman.exchange && (
-                <>
-                  {wingman.exchange.error && <p className={styles.assistantError}>{wingman.exchange.error}</p>}
-                  {wingman.exchange.answer && <WingmanMarkdown text={wingman.exchange.answer} />}
-                  <WingmanActions actions={wingman.exchange.actions} />
-                  <div className={styles.assistantFooter}>
-                    <Button size="sm" icon={<WingmanIcon size={14} />} onClick={openWingmanPage}>
-                      {t('wingman.openPage')}
-                    </Button>
-                  </div>
-                </>
+                    ) : (
+                      <>
+                        {entry.hint && <span className={styles.rowHint}>{entry.hint}</span>}
+                        {/* Action vs navigation cue: ⚡ applies now, ↗ opens a page.
+                            The focused row spells it out with a verb. */}
+                        <span className={classNames(styles.rowKind, {
+                          [styles.rowKindAction]: entry.kind === 'action',
+                          [styles.rowKindShown]: idx === active,
+                        })}>
+                          {idx === active && (
+                            <span className={styles.rowVerb}>
+                              {entry.kind === 'action' ? t('search.kind.apply') : t('search.kind.open')}
+                            </span>
+                          )}
+                          {entry.kind === 'action'
+                            ? <Zap size={14} aria-hidden />
+                            : <ArrowUpRight size={14} aria-hidden />}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                ))
               )}
             </div>
+          )}
+          {asking && (
+            <div className={styles.assistantPanel} role="region" aria-live="polite" aria-label={t('wingman.title')}>
+              <div className={styles.assistantLoading}>
+                <Spinner size={16} />
+                <span>{t('wingman.usage.duration', { seconds: elapsed })}</span>
+              </div>
+            </div>
+          )}
+          {wingman.state === 'error' && (
+            <div className={styles.assistantPanel} role="region" aria-label={t('wingman.title')}>
+              <p className={styles.assistantError}>{t('search.ai.error')}</p>
+            </div>
+          )}
+          {wingman.state === 'busy' && (
+            <div className={styles.assistantPanel} role="region" aria-label={t('wingman.title')}>
+              <p className={styles.assistantError}>{t('wingman.busy')}</p>
+            </div>
+          )}
+          {hasAnswer && wingman.exchange && (hideResults || lastAnswerOpen) && (
+            <div className={styles.assistantPanel} role="region" aria-live="polite" aria-label={t('wingman.title')}>
+              <p className={classNames(styles.assistantQuestion, 'selectable')}>{wingman.exchange.question}</p>
+              {wingman.exchange.error && <p className={classNames(styles.assistantError, 'selectable')}>{wingman.exchange.error}</p>}
+              {wingman.exchange.answer && <WingmanMarkdown text={wingman.exchange.answer} />}
+              <WingmanActions actions={wingman.exchange.actions} />
+              <WingmanOptions
+                options={wingman.exchange.options ?? []}
+                disabled={asking}
+                onPick={(prompt) => { void askWingmanText(prompt); }}
+              />
+              <div className={styles.assistantFooter}>
+                <Button size="sm" icon={<WingmanIcon size={14} />} onClick={openWingmanPage}>
+                  {t('wingman.openPage')}
+                </Button>
+              </div>
+            </div>
+          )}
+          {hasAnswer && wingman.exchange && !hideResults && !lastAnswerOpen && (
+            <button type="button" className={styles.lastAnswer} onClick={() => setLastAnswerOpen(true)}>
+              <ChevronRight size={14} aria-hidden />
+              <span className={styles.lastAnswerText}>{wingman.exchange.question}</span>
+            </button>
           )}
           {showWingmanBanner && (
             <WingmanBanner

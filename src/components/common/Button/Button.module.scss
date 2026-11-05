@@ -53,6 +53,14 @@
   padding: 0 var(--space-xl);
 }
 
+// Full-width, wrapping label: a stacked list of large choices.
+.block {
+  display: flex;
+  width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
 // Icon-only sizes are square: width = height = size token; padding zero to
 // center the icon.
 .iconOnly {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { askWingman, clearWingmanStream, fetchWingmanStatus, fetchWingmanStream, postWingmanConfig, type WingmanExchange, type WingmanStatus } from './wingman';
+import { askWingman, clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanStatus, fetchWingmanStream, postWingmanConfig, type WingmanExchange, type WingmanStatus } from './wingman';
 import { setActiveTransport } from './service';
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -119,5 +119,21 @@ describe('clearWingmanStream', () => {
   it('reports failure on a non-ok answer', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(500, {})));
     expect(await clearWingmanStream()).toBe(false);
+  });
+});
+
+describe('enableWingmanWithAllPermissions', () => {
+  it('POSTs /ai/config turning the switch on with all five permissions', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(200, {}));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await enableWingmanWithAllPermissions();
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toContain('/ai/config');
+    expect(JSON.parse(init.body as string)).toEqual({
+      enabled: true,
+      capabilities: { telemetry: true, cooling: true, lighting: true, profiles: true, history: true },
+    });
   });
 });

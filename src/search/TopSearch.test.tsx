@@ -216,20 +216,25 @@ describe('TopSearch - AI assistant entry', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(askWingman).toHaveBeenCalledWith('turn my lighting off');
-    expect(await screen.findByText('search.ai.thinking')).toBeInTheDocument();
+    expect(await screen.findByText(/wingman\.usage\.duration/)).toBeInTheDocument();
     // The input keeps its text while the query is in flight.
     expect(input).toHaveValue('turn my lighting off');
 
     resolveQuery(ok({
+      question: 'turn my lighting off',
       answer: 'Lighting is now off.',
-      actions: [{ tool: 'set_lighting_mode', args: {}, ok: true, summary: 'Lighting off', ts: '2026-11-04T10:00:01Z' }],
+      actions: [
+        { tool: 'get_lighting_state', args: { raw: 1 }, ok: true, summary: '', ts: '2026-11-04T10:00:00Z' },
+        { tool: 'stop_lighting', args: {}, ok: true, summary: '', ts: '2026-11-04T10:00:01Z' },
+      ],
     }));
 
     expect(await screen.findByText('Lighting is now off.')).toBeInTheDocument();
-    expect(screen.getByText('set_lighting_mode')).toBeInTheDocument();
-    expect(screen.getByText('Lighting off')).toBeInTheDocument();
+    expect(screen.getByText('turn my lighting off', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /wingman\.actions\.count/ })).toHaveTextContent('count=1');
+    expect(screen.queryByText('get_lighting_state')).not.toBeInTheDocument();
+    expect(screen.queryByText(/raw/)).not.toBeInTheDocument();
     expect(screen.getByText('wingman.openPage')).toBeInTheDocument();
-    expect(screen.queryByText('search.ai.thinking')).not.toBeInTheDocument();
   });
 
   it('shows an error line when the query fails', async () => {
@@ -268,13 +273,13 @@ describe('TopSearch - AI assistant entry', () => {
     fireEvent.change(input, { target: { value: 'do something' } });
     await screen.findByText('search.ai.ask.title');
     fireEvent.keyDown(input, { key: 'Enter' });
-    await screen.findByText('search.ai.thinking');
+    await screen.findByText(/wingman\.usage\.duration/);
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(askWingman).toHaveBeenCalledTimes(1);
   });
 
-  it('editing the query after an answer drops the answer but keeps the normal results', async () => {
+  it('typing after an answer collapses it out of the way and brings the ask row back', async () => {
     vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
     vi.mocked(askWingman).mockResolvedValue(ok());
     renderSearch();
@@ -287,29 +292,91 @@ describe('TopSearch - AI assistant entry', () => {
 
     fireEvent.change(input, { target: { value: 'do something else' } });
     expect(screen.queryByText('Done.')).not.toBeInTheDocument();
+    expect(screen.getByText('search.ai.ask.title')).toBeInTheDocument();
   });
 });
 
 describe('TopSearch - Wingman answer panel', () => {
-  it('keeps the normal results visible beneath the answer and opens the Wingman page from the button', async () => {
-    const realEntry: SearchEntry = { id: 'nav:lighting', title: 'Lighting', kind: 'navigate', run: vi.fn() };
-    vi.mocked(buildEntries).mockReturnValue([realEntry]);
+  it('clears the field when the answer lands, shows the question as a header and a follow-up placeholder, and opens the page from the button', async () => {
     vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
-    vi.mocked(askWingman).mockResolvedValue(ok({ answer: '**Done** with `lighting`.' }));
+    vi.mocked(askWingman).mockResolvedValue(ok({ question: 'more yellow', answer: '**Done** with `lighting`.' }));
     const navigate = vi.fn();
     renderSearch(navigate);
     const input = openPalette();
+    expect(input).toHaveAttribute('placeholder', 'search.placeholder');
 
-    fireEvent.change(input, { target: { value: 'lighting' } });
+    fireEvent.change(input, { target: { value: 'more yellow' } });
     await screen.findByText('search.ai.ask.title');
-    fireEvent.click(screen.getByText('search.ai.ask.title'));
+    fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(await screen.findByText('Done')).toBeInTheDocument();
     expect(screen.getByText('lighting', { selector: 'code' })).toBeInTheDocument();
-    expect(screen.getByText('Lighting')).toBeInTheDocument();
+    expect(screen.getByText('more yellow', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText('more yellow', { selector: 'p' })).toHaveClass('selectable');
+    expect(screen.getByText('Done').closest('div')).toHaveClass('selectable');
+    expect(input).toHaveValue('');
+    expect(input).toHaveAttribute('placeholder', 'search.ai.followUp');
 
     fireEvent.click(screen.getByText('wingman.openPage'));
     expect(navigate).toHaveBeenCalledWith('system', 'wingman', null);
+  });
+
+  it('keeps the last answer when the user types again: normal results and the ask row return, the answer collapses to one line that expands on click', async () => {
+    const realEntry: SearchEntry = { id: 'nav:lighting', title: 'Lighting', kind: 'navigate', run: vi.fn() };
+    vi.mocked(buildEntries).mockReturnValue([realEntry]);
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockResolvedValue(ok({ question: 'more yellow', answer: 'Yellow it is.' }));
+    renderSearch();
+    const input = openPalette();
+    fireEvent.change(input, { target: { value: 'more yellow' } });
+    await screen.findByText('search.ai.ask.title');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await screen.findByText('Yellow it is.');
+
+    fireEvent.change(input, { target: { value: 'lighting' } });
+
+    expect(screen.getByText('Lighting')).toBeInTheDocument();
+    expect(screen.getByText('search.ai.ask.title')).toBeInTheDocument();
+    expect(screen.queryByText('Yellow it is.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('more yellow'));
+    expect(screen.getByText('Yellow it is.')).toBeInTheDocument();
+  });
+
+  it('still shows the last answer, with the follow-up placeholder, when the search is closed and reopened before typing', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockResolvedValue(ok({ question: 'more yellow', answer: 'Yellow it is.' }));
+    renderSearch();
+    const input = openPalette();
+    fireEvent.change(input, { target: { value: 'more yellow' } });
+    await screen.findByText('search.ai.ask.title');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await screen.findByText('Yellow it is.');
+
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(screen.queryByText('Yellow it is.')).not.toBeInTheDocument();
+    const reopened = openPalette();
+
+    expect(await screen.findByText('Yellow it is.')).toBeInTheDocument();
+    expect(reopened).toHaveValue('');
+    expect(reopened).toHaveAttribute('placeholder', 'search.ai.followUp');
+  });
+
+  it('sends a tapped option prompt as the next ask and clears the field', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman)
+      .mockResolvedValueOnce(ok({ question: 'more yellow', answer: 'Yellow it is.', options: [{ label: 'Even brighter', prompt: 'make it brighter' }] }))
+      .mockResolvedValueOnce(ok({ question: 'make it brighter', answer: 'Brighter now.' }));
+    renderSearch();
+    const input = openPalette();
+    fireEvent.change(input, { target: { value: 'more yellow' } });
+    await screen.findByText('search.ai.ask.title');
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Even brighter' }));
+
+    expect(await screen.findByText('Brighter now.')).toBeInTheDocument();
+    expect(askWingman).toHaveBeenLastCalledWith('make it brighter');
+    expect(input).toHaveValue('');
   });
 
   it('shows the busy message when the service is already answering another ask', async () => {

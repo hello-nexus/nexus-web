@@ -31,7 +31,7 @@ function renderInline(nodes: readonly InlineNode[]): ReactNode {
 export function WingmanMarkdown({ text }: { text: string }) {
   const blocks = parseMarkdown(text);
   return (
-    <div className={styles.markdown}>
+    <div className={`${styles.markdown} selectable`}>
       {blocks.map((block, i) => {
         switch (block.type) {
           case 'heading': {

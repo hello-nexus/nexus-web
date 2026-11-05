@@ -1360,6 +1360,7 @@ function PreviewButtonMatrix() {
       </div>
       <div className={styles.previewRow}>
         <Button pill>Pill</Button>
+        <Button block size="lg">Block</Button>
         <Button pill tone="accent">Active</Button>
         <Button loading>Saving</Button>
         <Button loading loadingHidesLabel tone="danger">End task</Button>

@@ -11,6 +11,8 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   size?: ButtonSize;
   tone?: ButtonTone;
   pill?: boolean;
+  // Stretches to the container width and wraps a long label, for a stacked list of choices.
+  block?: boolean;
   // Icon-only buttons render square; otherwise icon sits to the leading edge.
   // There is no trailing slot: every button in the app puts its icon first.
   icon?: ReactNode;
@@ -46,6 +48,7 @@ export function Button({
   size = 'md',
   tone = 'neutral',
   pill = false,
+  block = false,
   icon,
   status,
   loading = false,
@@ -69,6 +72,7 @@ export function Button({
     styles[`size-${size}`],
     styles[`tone-${tone}`],
     pill && styles.pill,
+    block && styles.block,
     isIconOnly && styles.iconOnly,
     hideLabel && styles.hidesLabel,
     className,

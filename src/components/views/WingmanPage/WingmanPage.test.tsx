@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WingmanPage } from './WingmanPage';
+import styles from './WingmanPage.module.scss';
 import { wingmanAskFinished, wingmanAskStarted } from '../../../lib/wingmanActivity';
 import {
-  askWingman, clearWingmanStream, fetchWingmanStatus, fetchWingmanStream, postWingmanConfig,
+  askWingman, clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanStatus, fetchWingmanStream,
   type WingmanExchange, type WingmanStatus,
 } from '../../../api/wingman';
 
@@ -17,8 +18,13 @@ vi.mock('../../../lib/i18n', () => ({
   }),
 }));
 
+const build = vi.hoisted(() => ({ devTools: true, mouse: false }));
+vi.mock('../../../lib/devTools', () => ({ get DEV_TOOLS() { return build.devTools; } }));
+vi.mock('../../../lib/pointerKind', () => ({ useHasMousePointer: () => build.mouse }));
+
 vi.mock('../../../api/wingman', () => ({
   STREAM_PAGE_SIZE: 50,
+  enableWingmanWithAllPermissions: vi.fn(),
   fetchWingmanStatus: vi.fn(),
   postWingmanConfig: vi.fn(),
   fetchWingmanStream: vi.fn(),
@@ -67,30 +73,206 @@ afterEach(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  build.devTools = true;
+  build.mouse = false;
+  localStorage.clear();
+  Element.prototype.scrollIntoView = vi.fn();
   vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus());
   vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [makeExchange('e1'), makeExchange('e2')], hasMore: false });
 });
 
 describe('WingmanPage', () => {
-  it('renders the stream newest-first in the DOM (painted newest at the bottom) with actions, readouts and the total cost', async () => {
+  it('renders chat bubbles by role, newest first in the DOM so the newest paints at the bottom', async () => {
+    render(<WingmanPage serviceOnline />);
+
+    const question = await screen.findByText('question e1');
+    const answer = screen.getByText('answer e1');
+    expect(question.className).toContain(styles.userBubble);
+    expect(answer.closest(`.${styles.replyBubble}`)).not.toBeNull();
+    expect(answer.closest(`.${styles.replyRow}`)?.querySelector('svg')).not.toBeNull();
+    const stream = screen.getByRole('log');
+    expect(stream.textContent!.indexOf('question e2')).toBeLessThan(stream.textContent!.indexOf('question e1'));
+  });
+
+  it('opts chat text into selection: user bubble, Wingman bubble and debug text carry the selectable class', async () => {
+    localStorage.setItem('nexus.wingman.debug', 'true');
+    render(<WingmanPage serviceOnline />);
+
+    expect((await screen.findByText('question e1'))).toHaveClass('selectable');
+    expect(screen.getByText('answer e1').closest(`.${styles.replyBubble}`)).toHaveClass('selectable');
+    expect(screen.getAllByText(/anthropic m1/)[0].parentElement).toHaveClass('selectable');
+  });
+
+  it('never shows tool names, args, provider, model, tokens or cost without debug', async () => {
+    vi.mocked(fetchWingmanStream).mockResolvedValue({
+      exchanges: [makeExchange('e1', { actions: [{ tool: 'get_lighting_state', args: { zone: 'a' }, ok: true, summary: 's', ts: '2026-11-04T10:00:01Z' }] })],
+      hasMore: false,
+    });
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+
+    for (const hidden of ['get_lighting_state', 'anthropic', 'm1', /wingman\.usage\.tokens/, /wingman\.usage\.cost/, /wingman\.cost\.total/]) {
+      expect(screen.queryByText(hidden)).not.toBeInTheDocument();
+    }
+    expect(screen.queryByText(/anthropic m1/)).not.toBeInTheDocument();
+  });
+
+  it('shows muted debug text under Wingman bubbles and the total cost only with DEV_TOOLS and the toggle on', async () => {
+    vi.mocked(fetchWingmanStream).mockResolvedValue({
+      exchanges: [makeExchange('e1', { actions: [{ tool: 'get_lighting_state', args: { zone: 'a' }, ok: true, summary: 's', ts: '2026-11-04T10:00:01Z' }] })],
+      hasMore: false,
+    });
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+
+    fireEvent.click(screen.getByRole('switch', { name: 'wingman.debug' }));
+
+    expect(await screen.findByText('get_lighting_state({"zone":"a"})')).toBeInTheDocument();
+    expect(screen.getByText(/anthropic m1/)).toBeInTheDocument();
+    expect(screen.getByText(/wingman\.usage\.tokens input=100 output=20/)).toBeInTheDocument();
+    expect(screen.getByText(/wingman\.cost\.total cost=.*0\.50/)).toBeInTheDocument();
+    expect(localStorage.getItem('nexus.wingman.debug')).toBe('true');
+  });
+
+  it('keeps debug hidden in a build without dev tools even when the preference is on, and offers no toggle', async () => {
+    build.devTools = false;
+    localStorage.setItem('nexus.wingman.debug', 'true');
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+
+    expect(screen.queryByRole('switch', { name: 'wingman.debug' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/anthropic m1/)).not.toBeInTheDocument();
+  });
+
+  it('has no provider, model or effort picker on the page', async () => {
+    localStorage.setItem('nexus.wingman.debug', 'true');
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+
+    expect(screen.queryByRole('radio', { name: 'wingman.effort.high' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'wingman.picker.provider' })).not.toBeInTheDocument();
+  });
+
+  it('lists only successful changing actions in the side panel, newest first, with timestamps', async () => {
     vi.mocked(fetchWingmanStream).mockResolvedValue({
       exchanges: [
-        makeExchange('e1', { actions: [{ tool: 'set_fan', args: {}, ok: false, summary: 'Fan not found', ts: '2026-11-04T10:00:01Z' }] }),
-        makeExchange('e2'),
+        makeExchange('e1', { actions: [
+          { tool: 'get_lighting_state', args: {}, ok: true, summary: '', ts: '2026-11-04T10:00:01Z' },
+          { tool: 'set_static_color', args: { color: '#ffff00' }, ok: true, summary: '', ts: '2026-11-04T10:00:02Z' },
+        ] }),
+        makeExchange('e2', { actions: [
+          { tool: 'set_brightness', args: { percent: 40 }, ok: false, summary: '', ts: '2026-11-04T11:00:00Z' },
+          { tool: 'apply_profile', args: { profile: 'Gaming' }, ok: true, summary: '', ts: '2026-11-04T11:00:01Z' },
+        ] }),
       ],
       hasMore: false,
     });
     render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
 
-    expect(await screen.findByText('question e1')).toBeInTheDocument();
-    expect(screen.getByText('answer e2')).toBeInTheDocument();
-    expect(screen.getByText('set_fan')).toBeInTheDocument();
-    expect(screen.getByText('Fan not found')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'wingman.action.failed' })).toBeInTheDocument();
-    expect(screen.getAllByText('wingman.usage.tokens input=100 output=20')).toHaveLength(2);
-    expect(screen.getByText(/wingman\.cost\.total cost=.*1\.00/)).toBeInTheDocument();
-    const stream = screen.getByRole('log');
-    expect(stream.textContent!.indexOf('question e2')).toBeLessThan(stream.textContent!.indexOf('question e1'));
+    const panel = screen.getByRole('complementary', { name: 'wingman.history.title' });
+    const entries = Array.from(panel.querySelectorAll('li button'));
+    expect(entries.map((b) => b.querySelector('span')?.textContent)).toEqual([
+      'wingman.history.profile profile=Gaming',
+      'wingman.history.lightingColor color=#ffff00',
+    ]);
+    expect(entries[0].querySelector('time')?.getAttribute('dateTime')).toBe('2026-11-04T11:00:01Z');
+  });
+
+  it('scrolls the chat to the exchange behind a history entry', async () => {
+    vi.mocked(fetchWingmanStream).mockResolvedValue({
+      exchanges: [makeExchange('e1', { actions: [{ tool: 'stop_lighting', args: {}, ok: true, summary: '', ts: '2026-11-04T10:00:02Z' }] }), makeExchange('e2')],
+      hasMore: false,
+    });
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+
+    fireEvent.click(screen.getByRole('button', { name: /wingman\.history\.lightingStop/ }));
+
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.instances[0]).toBe(document.querySelector('[data-exchange-id="e1"]'));
+  });
+
+  it('shows the pending question with a typing indicator from the service status, across a remount', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ pending: { question: 'still working?', startedAt: '2026-11-04T10:00:00Z' } }));
+    const first = render(<WingmanPage serviceOnline />);
+
+    expect(await screen.findByText('still working?')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'wingman.typing' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'wingman.input.placeholder' })).toBeDisabled();
+    expect(screen.queryByText('wingman.busy')).not.toBeInTheDocument();
+    first.unmount();
+
+    render(<WingmanPage serviceOnline />);
+    expect(await screen.findByText('still working?')).toBeInTheDocument();
+  });
+
+  it('refetches the stream and re-enables input once the service clears the pending ask', async () => {
+    vi.mocked(fetchWingmanStatus)
+      .mockResolvedValueOnce(makeStatus({ pending: { question: 'in flight', startedAt: '2026-11-04T10:00:00Z' } }))
+      .mockResolvedValue(makeStatus());
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('in flight');
+    vi.mocked(fetchWingmanStream).mockResolvedValue({
+      exchanges: [makeExchange('e1'), makeExchange('e2'), makeExchange('e3', { question: 'in flight', answer: 'finished answer' })],
+      hasMore: false,
+    });
+
+    expect(await screen.findByText('finished answer', undefined, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'wingman.input.placeholder' })).not.toBeDisabled();
+  });
+
+  it('offers option buttons only under the latest exchange and sends the tapped prompt', async () => {
+    vi.mocked(fetchWingmanStream).mockResolvedValue({
+      exchanges: [
+        makeExchange('e1', { options: [{ label: 'Old option', prompt: 'old prompt' }] }),
+        makeExchange('e2', { options: [{ label: 'Make it blue', prompt: 'set the lighting to blue' }, { label: 'Dim it', prompt: 'dim the lighting' }] }),
+      ],
+      hasMore: false,
+    });
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'ok', exchange: makeExchange('e3', { question: 'set the lighting to blue', answer: 'done blue' }) });
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+
+    expect(screen.queryByRole('button', { name: 'Old option' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Make it blue' }));
+
+    expect(await screen.findByText('done blue')).toBeInTheDocument();
+    expect(askWingman).toHaveBeenCalledWith('set the lighting to blue');
+    expect(screen.queryByRole('button', { name: 'Make it blue' })).not.toBeInTheDocument();
+  });
+
+  it('focuses the ask field once the page is ready and again after an ask, but never on touch-only surfaces', async () => {
+    build.mouse = true;
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'ok', exchange: makeExchange('e3', { answer: 'another' }) });
+    const { unmount } = render(<WingmanPage serviceOnline />);
+    const input = await screen.findByRole('textbox', { name: 'wingman.input.placeholder' });
+    await waitFor(() => expect(input).toHaveFocus());
+
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.input(input, { target: { value: 'next' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await screen.findByText('another');
+    await waitFor(() => expect(input).toHaveFocus());
+    unmount();
+
+    build.mouse = false;
+    render(<WingmanPage serviceOnline />);
+    const touchInput = await screen.findByRole('textbox', { name: 'wingman.input.placeholder' });
+    await waitFor(() => expect(touchInput).not.toBeDisabled());
+    expect(touchInput).not.toHaveFocus();
+  });
+
+  it('offers Turn on Wingman when the master switch is off and turns it on with all permissions', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ enabled: false, available: false }));
+    vi.mocked(enableWingmanWithAllPermissions).mockResolvedValue(null as never);
+    render(<WingmanPage serviceOnline />);
+
+    expect(await screen.findByText('wingman.off')).toBeInTheDocument();
+    expect(screen.queryByText('wingman.unavailable')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.turnOn' }));
+    await waitFor(() => expect(enableWingmanWithAllPermissions).toHaveBeenCalled());
   });
 
   it('shows an exchange error as an alert and renders answer HTML as text', async () => {
@@ -159,21 +341,15 @@ describe('WingmanPage', () => {
     expect(screen.queryByText('question again')).not.toBeInTheDocument();
   });
 
-  it('applies an effort change immediately and takes the status the service returns', async () => {
-    vi.mocked(postWingmanConfig).mockResolvedValue(makeStatus({ effort: 'high' }));
-    render(<WingmanPage serviceOnline />);
-    await screen.findByText('question e1');
-
-    fireEvent.click(screen.getByRole('radio', { name: 'wingman.effort.high' }));
-
-    await waitFor(() => expect(postWingmanConfig).toHaveBeenCalledWith({ effort: 'high' }));
-    await waitFor(() => expect(screen.getByRole('radio', { name: 'wingman.effort.high' })).toBeChecked());
-  });
-
-  it('clears the stream only after the confirm dialog, with Cancel leaving it intact', async () => {
+  it('clears history only after the confirm dialog, emptying both the chat and the action panel', async () => {
     vi.mocked(clearWingmanStream).mockResolvedValue(true);
+    vi.mocked(fetchWingmanStream).mockResolvedValue({
+      exchanges: [makeExchange('e1', { actions: [{ tool: 'stop_lighting', args: {}, ok: true, summary: '', ts: '2026-11-04T10:00:02Z' }] }), makeExchange('e2')],
+      hasMore: false,
+    });
     render(<WingmanPage serviceOnline />);
     await screen.findByText('question e1');
+    expect(screen.getByRole('button', { name: /wingman\.history\.lightingStop/ })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /wingman\.clear\.button/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'confirm.cancel' }));
@@ -186,6 +362,8 @@ describe('WingmanPage', () => {
 
     await waitFor(() => expect(clearWingmanStream).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByText('question e1')).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /wingman\.history\.lightingStop/ })).not.toBeInTheDocument();
+    expect(screen.getByText('wingman.history.empty')).toBeInTheDocument();
   });
 
   it('disables the input and explains when Wingman is unavailable', async () => {

@@ -316,6 +316,36 @@
   font-size: var(--type-small);
 }
 
+.assistantQuestion {
+  @include text-caption;
+  margin: 0;
+  color: var(--text-dim);
+}
+
+.lastAnswer {
+  @include text-caption;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  background: none;
+  border: 0;
+  border-top: var(--border-width) solid var(--border);
+  color: var(--text-dim);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover { color: var(--text); }
+}
+
+.lastAnswerText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .assistantFooter {
   display: flex;
   justify-content: flex-end;

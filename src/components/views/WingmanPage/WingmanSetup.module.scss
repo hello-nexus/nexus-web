@@ -8,11 +8,6 @@
   min-height: 0;
 }
 
-.heading {
-  @include text-heading;
-  margin: 0;
-}
-
 .choices {
   display: grid;
   grid-template-columns: 1fr 1fr;

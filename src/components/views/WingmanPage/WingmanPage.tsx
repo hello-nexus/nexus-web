@@ -1,27 +1,31 @@
+import classNames from 'classnames';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Send, Trash2 } from 'lucide-react';
+import { History, Send, Trash2 } from 'lucide-react';
 import type { ConnectionState } from '../../../hooks/useServiceStatus';
 import { useTranslation } from '../../../lib/i18n';
 import { useWingmanStatus } from '../../../hooks/useWingmanStatus';
 import { getWingmanActivity, subscribeWingmanActivity } from '../../../lib/wingmanActivity';
 import { useWingmanAsk } from '../../../hooks/useWingmanAsk';
-import { clearWingmanStream, fetchWingmanStream, type WingmanExchange } from '../../../api/wingman';
+import { clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanStream, type WingmanExchange } from '../../../api/wingman';
 import { Button } from '../../common/Button/Button';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { Notice } from '../../common/Notice/Notice';
 import { Spinner } from '../../common/Spinner/Spinner';
+import { Toggle } from '../../common/Toggle/Toggle';
+import { useWingmanDebug } from '../../../hooks/useWingmanDebug';
+import { DEV_TOOLS } from '../../../lib/devTools';
+import { useHasMousePointer } from '../../../lib/pointerKind';
 import { TextInput } from '../../common/TextInput/TextInput';
 import { useToastSafe } from '../../common/Toast/Toast';
 import { ServiceRequired } from '../ServiceRequired';
-import { WingmanExchangeView } from './WingmanExchangeView';
-import { WingmanPicker } from './WingmanPicker';
+import { WingmanExchangeView, WingmanTypingExchange } from './WingmanExchangeView';
+import { WingmanHistoryPanel } from './WingmanHistoryPanel';
 import { WingmanSetup } from './WingmanSetup';
 import { appendExchange, formatCostUsd, prependOlder, totalCostUsd } from './wingmanUtils';
 import styles from './WingmanPage.module.scss';
 
 const LOAD_OLDER_THRESHOLD_PX = 80;
-const BUSY_POLL_MS = 3000;
 
 interface WingmanPageProps {
   serviceOnline: boolean;
@@ -32,8 +36,13 @@ interface WingmanPageProps {
 export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps) {
   const { t } = useTranslation();
   const { push } = useToastSafe();
-  const { status, refresh, setConfig } = useWingmanStatus(serviceOnline);
+  const catchUpRef = useRef<() => Promise<void>>(undefined);
+  const { status, pending, refresh, setConfig } = useWingmanStatus(serviceOnline, () => { void catchUpRef.current?.(); });
   const asker = useWingmanAsk();
+  const { debug, enabled: debugOn, setEnabled: setDebugOn } = useWingmanDebug();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const inputWrapRef = useRef<HTMLDivElement>(null);
+  const hasMouse = useHasMousePointer();
 
   const [exchanges, setExchanges] = useState<WingmanExchange[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -114,6 +123,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     setLoadFailed(false);
     setExchanges((cur) => page.exchanges.reduce(appendExchange, cur));
   }, []);
+  useEffect(() => { catchUpRef.current = catchUp; }, [catchUp]);
 
   // An ask from any surface (the search bar) ending means the stream has a new exchange.
   const finishedSeen = useRef(activity.finished);
@@ -124,28 +134,22 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     void refresh();
   }, [activity.finished, catchUp, refresh]);
 
-  // Another surface (the search bar) may be mid-ask: poll until it finishes, then pick up its exchange.
-  const serviceBusy = status?.busy === true;
+  // An ask starting anywhere makes the service report it as pending; read that so the page shows and polls it.
   useEffect(() => {
-    if (!serviceBusy || asker.state === 'loading') return;
-    const id = window.setInterval(() => {
-      void refresh().then((next) => { if (next && !next.busy) void catchUp(); });
-    }, BUSY_POLL_MS);
-    return () => window.clearInterval(id);
-  }, [serviceBusy, asker.state, refresh, catchUp]);
+    if (activity.active > 0) void refresh();
+  }, [activity.active, refresh]);
 
-  const send = async () => {
-    const text = draft.trim();
-    if (!text || asker.state === 'loading') return;
-    setDraft('');
+  const send = async (override?: string) => {
+    const text = (override ?? draft).trim();
+    if (!text || asker.state === 'loading' || pending) return;
+    if (override === undefined) setDraft('');
     const result = await asker.ask(text);
     if (!result) return;
     if (result.kind === 'ok') {
       setExchanges((cur) => appendExchange(cur, result.exchange));
       asker.reset();
     } else if (result.kind === 'busy') {
-      setDraft(text);
-      asker.reset();
+      if (override === undefined) setDraft(text);
       await refresh();
       return;
     } else {
@@ -169,6 +173,31 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     }
   };
 
+  const ownAsking = asker.state === 'loading';
+  const asking = ownAsking || pending !== null;
+  const pendingQuestion = ownAsking ? asker.question : pending?.question ?? null;
+  const busy = asker.state === 'busy' && pending === null;
+  const unavailable = status !== null && !status.available;
+  const showSetup = !loading && !loadFailed && status !== null && !status.available && exchanges.length === 0 && !asking;
+  const inputDisabled = asking || activity.active > 0 || unavailable || status === null;
+
+  const ensureEnabled = async (): Promise<boolean> => {
+    if (status?.enabled !== false) return true;
+    const ok = await enableWingmanWithAllPermissions().catch(() => null);
+    await refresh();
+    return ok !== null;
+  };
+
+  // Focus the field whenever it becomes usable (page ready, ask done, option tapped); never on touch-only surfaces.
+  useEffect(() => {
+    if (!inputDisabled && hasMouse && !showSetup) inputWrapRef.current?.querySelector('input')?.focus();
+  }, [inputDisabled, hasMouse, showSetup]);
+
+  const scrollToExchange = (exchangeId: string) => {
+    scrollerRef.current?.querySelector(`[data-exchange-id="${exchangeId}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setDrawerOpen(false);
+  };
+
   if (!serviceOnline) {
     return (
       <div className={styles.page}>
@@ -177,25 +206,23 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     );
   }
 
-  const asking = asker.state === 'loading';
-  const busy = asker.state === 'busy' || (serviceBusy && !asking);
-  const unavailable = status !== null && !status.available;
-  const showSetup = !loading && !loadFailed && status !== null && !status.available && exchanges.length === 0 && !asking;
-  const inputDisabled = asking || activity.active > 0 || busy || unavailable || status === null;
-
   return (
     <div className={styles.page}>
       {!showSetup && (
-        <div className={styles.header}>
-          {status && <WingmanPicker status={status} disabled={asking} onChange={(patch) => { void setConfig(patch); }} />}
-          <div className={styles.headerEnd}>
-            {exchanges.length > 0 && (
-              <span className={styles.totalCost}>{t('wingman.cost.total', { cost: formatCostUsd(totalCostUsd(exchanges)) })}</span>
-            )}
-            <Button size="sm" icon={<Trash2 size={14} />} onClick={() => setConfirmClear(true)} disabled={asking || exchanges.length === 0}>
-              {t('wingman.clear.button')}
-            </Button>
-          </div>
+        <div className={styles.topBar}>
+          {debug && exchanges.length > 0 && (
+            <span className={styles.totalCost}>{t('wingman.cost.total', { cost: formatCostUsd(totalCostUsd(exchanges)) })}</span>
+          )}
+          {DEV_TOOLS && (
+            <label className={styles.debugToggle}>
+              <span>{t('wingman.debug')}</span>
+              <Toggle checked={debugOn} onChange={setDebugOn} ariaLabel={t('wingman.debug')} size="sm" />
+            </label>
+          )}
+          <Button size="sm" className={styles.drawerToggle} icon={<History size={14} />} title={t('wingman.history.title')} aria-label={t('wingman.history.title')} aria-pressed={drawerOpen} onClick={() => setDrawerOpen((o) => !o)} />
+          <Button size="sm" icon={<Trash2 size={14} />} onClick={() => setConfirmClear(true)} disabled={asking || exchanges.length === 0}>
+            {t('wingman.clear.button')}
+          </Button>
         </div>
       )}
 
@@ -203,67 +230,77 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
         <WingmanSetup
           status={status}
           serviceOnline={serviceOnline}
+          onEnable={ensureEnabled}
           onLocalReady={() => { void refresh(); }}
           onChooseProvider={(patch) => { void setConfig(patch); }}
         />
       ) : (
-        <>
-        <div
-          className={styles.stream}
-          ref={scrollerRef}
-          onScroll={onScroll}
-          role="log"
-          aria-label={t('wingman.stream.label')}
-        >
-          {asking && asker.question && (
-            <article className={styles.exchange}>
-              <p className={styles.question}>{asker.question}</p>
-              <div className={styles.status} role="status">
-                <Spinner size={16} />
-                <span>{t('search.ai.thinking')}</span>
-              </div>
-            </article>
-          )}
-          {exchanges.slice().reverse().map((exchange) => <WingmanExchangeView key={exchange.id} exchange={exchange} />)}
-          {loadingOlder && (
-            <div className={styles.status} role="status">
-              <Spinner size={14} />
-              <span>{t('wingman.loadOlder')}</span>
-            </div>
-          )}
-          {loading && <div className={styles.status}><Spinner size={16} /></div>}
-          {loadFailed && <Notice tone="critical" role="alert">{t('wingman.error.load')}</Notice>}
-          {!loading && !loadFailed && exchanges.length === 0 && !asking && (
-            <EmptyState title={t('wingman.empty')} compact />
-          )}
-        </div>
-
-        <div className={styles.composer}>
-          {busy && <Notice tone="info" role="status">{t('wingman.busy')}</Notice>}
-          {asker.state === 'error' && <Notice tone="critical" role="alert">{t('search.ai.error')}</Notice>}
-          {unavailable && <Notice tone="warning" role="status">{t('wingman.unavailable')}</Notice>}
-          <div className={styles.inputRow}>
-            <div className={styles.inputField}>
-              <TextInput
-                value={draft}
-                placeholder={t('wingman.input.placeholder')}
-                ariaLabel={t('wingman.input.placeholder')}
-                disabled={inputDisabled}
-                onInput={setDraft}
-                onSubmit={() => { void send(); }}
-              />
-            </div>
-            <Button
-              tone="accent"
-              icon={<Send size={14} />}
-              onClick={() => { void send(); }}
-              disabled={inputDisabled || draft.trim() === ''}
+        <div className={styles.body}>
+          <div className={styles.chat}>
+            <div
+              className={styles.stream}
+              ref={scrollerRef}
+              onScroll={onScroll}
+              role="log"
+              aria-label={t('wingman.stream.label')}
             >
-              {t('wingman.input.send')}
-            </Button>
+              {asking && pendingQuestion && <WingmanTypingExchange question={pendingQuestion} />}
+              {exchanges.slice().reverse().map((exchange, i) => (
+                <WingmanExchangeView
+                  key={exchange.id}
+                  exchange={exchange}
+                  latest={i === 0}
+                  optionsDisabled={inputDisabled}
+                  onOption={(prompt) => { void send(prompt); }}
+                />
+              ))}
+              {loadingOlder && (
+                <div className={styles.status} role="status">
+                  <Spinner size={14} />
+                  <span>{t('wingman.loadOlder')}</span>
+                </div>
+              )}
+              {loading && <div className={styles.status}><Spinner size={16} /></div>}
+              {loadFailed && <Notice tone="critical" role="alert">{t('wingman.error.load')}</Notice>}
+              {!loading && !loadFailed && exchanges.length === 0 && !asking && (
+                <EmptyState title={t('wingman.empty')} compact />
+              )}
+            </div>
+
+            <div className={styles.composer}>
+              {busy && <Notice tone="info" role="status">{t('wingman.busy')}</Notice>}
+              {asker.state === 'error' && <Notice tone="critical" role="alert">{t('search.ai.error')}</Notice>}
+              {unavailable && status?.enabled === false && (
+                <Notice tone="warning" role="status" actions={<Button size="sm" tone="accent" onClick={() => { void ensureEnabled(); }}>{t('wingman.turnOn')}</Button>}>
+                  {t('wingman.off')}
+                </Notice>
+              )}
+              {unavailable && status?.enabled !== false && <Notice tone="warning" role="status">{t('wingman.unavailable')}</Notice>}
+              <div className={styles.inputRow}>
+                <div className={styles.inputField} ref={inputWrapRef}>
+                  <TextInput
+                    value={draft}
+                    placeholder={t('wingman.input.placeholder')}
+                    ariaLabel={t('wingman.input.placeholder')}
+                    disabled={inputDisabled}
+                    onInput={setDraft}
+                    onSubmit={() => { void send(); }}
+                  />
+                </div>
+                <Button
+                  tone="accent"
+                  icon={<Send size={14} />}
+                  onClick={() => { void send(); }}
+                  disabled={inputDisabled || draft.trim() === ''}
+                  aria-label={t('wingman.input.send')}
+                />
+              </div>
+            </div>
+          </div>
+          <div className={classNames(styles.side, drawerOpen && styles.sideOpen)}>
+            <WingmanHistoryPanel exchanges={exchanges} onNearEnd={() => { void loadOlder(); }} onSelect={scrollToExchange} />
           </div>
         </div>
-        </>
       )}
 
       <ConfirmModal

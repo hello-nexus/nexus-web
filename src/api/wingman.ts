@@ -2,6 +2,7 @@
 // routes exist only in DEV_TOOLS service builds.
 
 import { authFetchWithStatus, fetchService, postService } from './service';
+import { postAiConfig } from './aiIntegration';
 
 export type WingmanEffort = 'low' | 'medium' | 'high';
 
@@ -17,13 +18,27 @@ export interface WingmanProvider {
   models: WingmanModel[];
 }
 
+export interface WingmanPending {
+  question: string;
+  startedAt: string;
+}
+
+export interface WingmanOption {
+  label: string;
+  prompt: string;
+}
+
 export interface WingmanStatus {
+  /** The Wingman master switch (AiIntegrationSettings.Enabled); available is false while it is off. */
+  enabled?: boolean;
   available: boolean;
   busy: boolean;
   provider: string;
   model: string;
   effort: WingmanEffort;
   providers: WingmanProvider[];
+  /** The ask the service is working on right now, set until it finishes. */
+  pending?: WingmanPending | null;
 }
 
 export interface WingmanConfigPatch {
@@ -60,6 +75,8 @@ export interface WingmanExchange {
   usage: WingmanUsage | null;
   error: string | null;
   durationMs: number;
+  /** Suggested follow-up asks, 0 to 4. Absent on a service that predates them. */
+  options?: WingmanOption[];
 }
 
 export interface WingmanStreamPage {
@@ -103,3 +120,7 @@ export async function clearWingmanStream(): Promise<boolean> {
   const { response } = await authFetchWithStatus('/wingman/stream', { method: 'DELETE' });
   return !!response && response.ok;
 }
+
+/** Turns the Wingman master switch on and grants all five permissions, as onboarding does. */
+export const enableWingmanWithAllPermissions = () =>
+  postAiConfig({ enabled: true, capabilities: { telemetry: true, cooling: true, lighting: true, profiles: true, history: true } });
