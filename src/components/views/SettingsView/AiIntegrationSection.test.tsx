@@ -581,9 +581,11 @@ describe('AiIntegrationSection - assistant', () => {
       render(<AiIntegrationSection serviceOnline />);
 
       const downloadName = `settings.ai.assistant.model.downloadAria model=${QWEN_4B.label}`;
-      await vi.waitFor(() => expect(screen.getByRole('button', { name: downloadName })).toBeDisabled());
+      // While the pull is busy the row shows a persistent working state instead of a Download button.
+      await vi.waitFor(() => expect(screen.getByText('settings.ai.assistant.progress.starting')).toBeInTheDocument());
+      expect(screen.queryByRole('button', { name: downloadName })).not.toBeInTheDocument();
 
-      await vi.advanceTimersByTimeAsync(4000);
+      await vi.advanceTimersByTimeAsync(1000);
       await vi.waitFor(() => expect(screen.getByRole('button', { name: downloadName })).not.toBeDisabled());
     } finally {
       vi.useRealTimers();

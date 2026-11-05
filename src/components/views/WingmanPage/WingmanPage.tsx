@@ -22,6 +22,7 @@ import { ServiceRequired } from '../ServiceRequired';
 import { WingmanExchangeView, WingmanTypingExchange } from './WingmanExchangeView';
 import { WingmanHistoryPanel } from './WingmanHistoryPanel';
 import { WingmanSetup } from './WingmanSetup';
+import { LOCAL_PROVIDER_IDS } from './premiumProvider';
 import { appendExchange, formatCostUsd, prependOlder, totalCostUsd } from './wingmanUtils';
 import styles from './WingmanPage.module.scss';
 
@@ -41,6 +42,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const asker = useWingmanAsk();
   const { debug, enabled: debugOn, setEnabled: setDebugOn } = useWingmanDebug();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const inputWrapRef = useRef<HTMLDivElement>(null);
   const hasMouse = useHasMousePointer();
 
@@ -178,7 +180,9 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const pendingQuestion = ownAsking ? asker.question : pending?.question ?? null;
   const busy = asker.state === 'busy' && pending === null;
   const unavailable = status !== null && !status.available;
-  const showSetup = !loading && !loadFailed && status !== null && !status.available && exchanges.length === 0 && !asking;
+  const showSetup = status !== null && (choosing || (!loading && !loadFailed && !status.available && exchanges.length === 0 && !asking));
+  const localProvider = status?.providers.find((p) => LOCAL_PROVIDER_IDS.includes(p.id));
+  const mode = status && localProvider?.id === status.provider ? 'local' : 'cloud';
   const inputDisabled = asking || activity.active > 0 || unavailable || status === null;
 
   const ensureEnabled = async (): Promise<boolean> => {
@@ -192,6 +196,12 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   useEffect(() => {
     if (!inputDisabled && hasMouse && !showSetup) inputWrapRef.current?.querySelector('input')?.focus();
   }, [inputDisabled, hasMouse, showSetup]);
+
+  const switchToLocal = async () => {
+    if (localProvider && status && status.provider !== localProvider.id) await setConfig({ provider: localProvider.id, model: localProvider.models[0]?.id });
+    else await refresh();
+    setChoosing(false);
+  };
 
   const scrollToExchange = (exchangeId: string) => {
     scrollerRef.current?.querySelector(`[data-exchange-id="${exchangeId}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -210,6 +220,10 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     <div className={styles.page}>
       {!showSetup && (
         <div className={styles.topBar}>
+          <div className={styles.modeSwitch}>
+            <span>{t(mode === 'local' ? 'wingman.mode.local' : 'wingman.mode.cloud')}</span>
+            <Button size="sm" onClick={() => setChoosing(true)}>{t('wingman.mode.change')}</Button>
+          </div>
           {debug && exchanges.length > 0 && (
             <span className={styles.totalCost}>{t('wingman.cost.total', { cost: formatCostUsd(totalCostUsd(exchanges)) })}</span>
           )}
@@ -231,8 +245,9 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
           status={status}
           serviceOnline={serviceOnline}
           onEnable={ensureEnabled}
-          onLocalReady={() => { void refresh(); }}
-          onChooseProvider={(patch) => { void setConfig(patch); }}
+          onLocalReady={() => { void switchToLocal(); }}
+          onChooseProvider={(patch) => { void setConfig(patch).then(() => setChoosing(false)); }}
+          onCancel={choosing && status.available ? () => setChoosing(false) : undefined}
         />
       ) : (
         <div className={styles.body}>

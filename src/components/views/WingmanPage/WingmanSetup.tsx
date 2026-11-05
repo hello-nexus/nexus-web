@@ -1,4 +1,4 @@
-import { Cloud, Cpu } from 'lucide-react';
+import { ArrowLeft, Cloud, Cpu } from 'lucide-react';
 import classNames from 'classnames';
 import { useTranslation } from '../../../lib/i18n';
 import { Fragment, useState } from 'react';
@@ -17,6 +17,8 @@ interface WingmanSetupProps {
   /** Called once a local model is active, so the page re-reads status. */
   onLocalReady: () => void;
   onChooseProvider: (patch: WingmanConfigPatch) => void;
+  /** Present when Wingman already works and the user came here to switch: returns to the chat. */
+  onCancel?: () => void;
 }
 
 // One comparison per line; both columns share a grid row so the pairs line up.
@@ -24,15 +26,13 @@ const ROWS = [
   { local: 'wingman.setup.row1.local', premium: 'wingman.setup.row1.premium' },
   { local: 'wingman.setup.row2.local', premium: 'wingman.setup.row2.premium' },
   { local: 'wingman.setup.row3.local', premium: 'wingman.setup.row3.premium' },
-  { local: 'wingman.setup.row4.local', premium: 'wingman.setup.row4.premium' },
-  { local: 'wingman.setup.row5.local', premium: 'wingman.setup.row5.premium' },
-  { local: 'wingman.setup.row6.local', premium: 'wingman.setup.row6.premium' },
 ] as const;
 
 /** Shown in place of the stream while no Wingman provider is available. */
-export function WingmanSetup({ status, serviceOnline, onEnable, onLocalReady, onChooseProvider }: WingmanSetupProps) {
+export function WingmanSetup({ status, serviceOnline, onEnable, onLocalReady, onChooseProvider, onCancel }: WingmanSetupProps) {
   const { t } = useTranslation();
   const [localOpen, setLocalOpen] = useState(false);
+  const [stage, setStage] = useState<'runtime' | 'model' | 'ready'>('runtime');
   const premium = premiumProvider(status);
   const [starting, setStarting] = useState(false);
 
@@ -51,18 +51,62 @@ export function WingmanSetup({ status, serviceOnline, onEnable, onLocalReady, on
     if (ok) onChooseProvider({ provider: premium.id, model: premium.models[0]?.id });
   };
 
+  if (localOpen) {
+    const steps = [
+      { key: 'runtime', label: t('wingman.setup.step.runtime') },
+      { key: 'model', label: t('wingman.setup.step.model') },
+    ] as const;
+    const activeIndex = stage === 'runtime' ? 0 : 1;
+    return (
+      <div className={styles.setup}>
+        <div className={styles.localScreen}>
+          <Button size="sm" tone="ghost" icon={<ArrowLeft size={14} />} className={styles.back} onClick={() => setLocalOpen(false)}>
+            {t('wingman.setup.back')}
+          </Button>
+          <div className={styles.localHeader}>
+            <Cpu size={48} aria-hidden />
+            <h2 className={styles.title}>{t('wingman.mode.local')}</h2>
+          </div>
+          <ol className={styles.steps}>
+            {steps.map((step, i) => (
+              <li key={step.key} className={classNames(styles.step, i === activeIndex && styles.stepActive, i < activeIndex && styles.stepDone)} aria-current={i === activeIndex ? 'step' : undefined}>
+                <span className={styles.stepNumber}>{String(i + 1)}</span>
+                <span>{step.label}</span>
+              </li>
+            ))}
+          </ol>
+          <div className={styles.controls}>
+            <LocalAssistantControls
+              enabled
+              serviceOnline={serviceOnline}
+              onReadyChange={(ready) => { if (ready) onLocalReady(); }}
+              onStageChange={setStage}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.setup}>
+      {onCancel && (
+        <Button size="sm" tone="ghost" icon={<ArrowLeft size={14} />} className={styles.back} onClick={onCancel}>
+          {t('wingman.setup.back')}
+        </Button>
+      )}
       <div className={styles.grid}>
         <div className={classNames(styles.cell, styles.left, styles.first, styles.header)}>
           <Cpu size={48} aria-hidden />
-          <h2 className={styles.title}>{t('wingman.setup.local.title')}</h2>
+          <h2 className={styles.title}>{t('wingman.mode.local')}</h2>
           <Badge label={t('wingman.setup.local.badge')} color="var(--good)" />
+          <p className={styles.summary}>{t('wingman.setup.local.summary')}</p>
         </div>
         <div className={classNames(styles.cell, styles.right, styles.first, styles.header)}>
           <Cloud size={48} aria-hidden />
-          <h2 className={styles.title}>{t('wingman.setup.premium.title')}</h2>
+          <h2 className={styles.title}>{t('wingman.mode.cloud')}</h2>
           <Badge label={t('wingman.setup.premium.badge')} color="var(--accent)" uppercase={false} />
+          <p className={styles.summary}>{t('wingman.setup.premium.summary')}</p>
         </div>
         {ROWS.map((row) => (
           <Fragment key={row.local}>
@@ -71,22 +115,13 @@ export function WingmanSetup({ status, serviceOnline, onEnable, onLocalReady, on
           </Fragment>
         ))}
         <div className={classNames(styles.cell, styles.left, styles.last, styles.action)}>
-          {!localOpen && <Button tone="accent" size="lg" block loading={starting} onClick={() => { void startLocal(); }}>{t('wingman.setup.local.action')}</Button>}
+          <Button tone="accent" size="lg" block loading={starting} onClick={() => { void startLocal(); }}>{t('wingman.setup.choose')}</Button>
         </div>
         <div className={classNames(styles.cell, styles.right, styles.last, styles.action)}>
           <Button tone="accent" size="lg" block disabled={!premium} loading={starting} onClick={() => { void choosePremium(); }}>
-            {premium ? t('wingman.setup.premium.action') : t('wingman.setup.premium.soon')}
+            {premium ? t('wingman.setup.choose') : t('wingman.setup.premium.soon')}
           </Button>
         </div>
-        {localOpen && (
-          <div className={styles.controls}>
-            <LocalAssistantControls
-              enabled
-              serviceOnline={serviceOnline}
-              onReadyChange={(ready) => { if (ready) onLocalReady(); }}
-            />
-          </div>
-        )}
       </div>
     </div>
   );

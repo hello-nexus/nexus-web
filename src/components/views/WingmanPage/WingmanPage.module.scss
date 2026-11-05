@@ -26,6 +26,14 @@
   margin-right: auto;
 }
 
+.modeSwitch {
+  @include text-caption;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--text-dim);
+}
+
 .debugToggle {
   @include text-caption;
   display: inline-flex;

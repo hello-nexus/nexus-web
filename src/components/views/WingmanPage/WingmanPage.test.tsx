@@ -484,4 +484,27 @@ describe('WingmanPage', () => {
     expect(await screen.findByText('question e1')).toBeInTheDocument();
     expect(screen.queryByText('setup-screen')).not.toBeInTheDocument();
   });
+
+  it('shows the current mode next to Change and returns to the two-card choice, in place of the chat, when Change is clicked', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({
+      provider: 'ollama',
+      providers: [{ id: 'ollama', label: 'Local', available: true, models: [{ id: 'q', label: 'Q' }] }, { id: 'cloud-x', label: 'Cloud', available: true, models: [{ id: 'm', label: 'M' }] }],
+    }));
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+
+    expect(screen.getByText('wingman.mode.local')).toBeInTheDocument();
+    expect(screen.queryByText('wingman.mode.cloud')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.mode.change' }));
+
+    expect(await screen.findByText('setup-screen')).toBeInTheDocument();
+    expect(screen.queryByRole('log')).not.toBeInTheDocument();
+  });
+
+  it('labels a cloud provider as Wingman Cloud', async () => {
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+
+    expect(screen.getByText('wingman.mode.cloud')).toBeInTheDocument();
+  });
 });

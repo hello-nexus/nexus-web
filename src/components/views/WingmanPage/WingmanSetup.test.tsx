@@ -25,15 +25,18 @@ beforeEach(() => {
 });
 
 describe('WingmanSetup', () => {
-  it('renders both choices with six paired comparison rows and keeps the local controls hidden until chosen', () => {
+  it('renders both choices with three paired comparison rows and an emphasized summary under each title and keeps the local controls hidden until chosen', () => {
     render(<WingmanSetup status={status([])} serviceOnline onEnable={vi.fn().mockResolvedValue(true)} onLocalReady={vi.fn()} onChooseProvider={vi.fn()} />);
 
-    expect(screen.getByText('wingman.setup.local.title')).toBeInTheDocument();
-    expect(screen.getByText('wingman.setup.premium.title')).toBeInTheDocument();
-    for (let n = 1; n <= 6; n++) {
+    expect(screen.getByText('wingman.mode.local')).toBeInTheDocument();
+    expect(screen.getByText('wingman.mode.cloud')).toBeInTheDocument();
+    for (let n = 1; n <= 3; n++) {
       expect(screen.getByText(`wingman.setup.row${n}.local`)).toBeInTheDocument();
       expect(screen.getByText(`wingman.setup.row${n}.local`).nextElementSibling).toBe(screen.getByText(`wingman.setup.row${n}.premium`));
     }
+    expect(screen.getByText('wingman.setup.local.summary')).toBeInTheDocument();
+    expect(screen.getByText('wingman.setup.premium.summary')).toBeInTheDocument();
+    expect(screen.queryByText('wingman.setup.row4.local')).not.toBeInTheDocument();
     expect(screen.queryByText('local-controls')).not.toBeInTheDocument();
   });
 
@@ -41,8 +44,12 @@ describe('WingmanSetup', () => {
     const onLocalReady = vi.fn();
     render(<WingmanSetup status={status([])} serviceOnline onEnable={vi.fn().mockResolvedValue(true)} onLocalReady={onLocalReady} onChooseProvider={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'wingman.setup.local.action' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'wingman.setup.choose' })[0]);
     expect(await screen.findByText('local-controls')).toBeInTheDocument();
+    // The local setup screen replaces the two cards: no comparison, no Cloud card.
+    expect(screen.queryByText('wingman.setup.row1.local')).not.toBeInTheDocument();
+    expect(screen.queryByText('wingman.setup.premium.summary')).not.toBeInTheDocument();
+    expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('wingman.setup.step.runtime');
     ready.cb?.(false);
     expect(onLocalReady).not.toHaveBeenCalled();
     ready.cb?.(true);
@@ -59,7 +66,7 @@ describe('WingmanSetup', () => {
     const onEnable = vi.fn().mockResolvedValue(true);
     render(<WingmanSetup status={status([{ id: 'cloud-x', label: 'Cloud', available: true, models: [{ id: 'm1', label: 'M1' }] }])} serviceOnline onEnable={onEnable} onLocalReady={vi.fn()} onChooseProvider={onChoose} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'wingman.setup.premium.action' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'wingman.setup.choose' })[1]);
     await waitFor(() => expect(onChoose).toHaveBeenCalledWith({ provider: 'cloud-x', model: 'm1' }));
     expect(onEnable).toHaveBeenCalledTimes(1);
   });
