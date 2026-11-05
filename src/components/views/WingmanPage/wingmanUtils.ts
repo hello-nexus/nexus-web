@@ -42,3 +42,21 @@ export function modelForProvider(provider: WingmanProvider, currentModel: string
   if (provider.models.some((m) => m.id === currentModel)) return currentModel;
   return provider.models[0]?.id;
 }
+
+const MODEL_PENDING_REASONS = ['model_downloading', 'runtime_starting', 'runtime_installing'];
+
+/** The single place the service's reason for an unavailable Wingman is read. */
+export function unavailableReason(status: WingmanStatus | null): string | null {
+  return status?.reason ?? null;
+}
+
+/** True while the unavailability is a download or runtime start that will resolve by itself. */
+export function isModelPendingReason(status: WingmanStatus | null): boolean {
+  const reason = unavailableReason(status);
+  return reason !== null && MODEL_PENDING_REASONS.includes(reason);
+}
+
+/** One decimal at most, in the viewer's locale. */
+export function formatDecimal(n: number): string {
+  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(n);
+}

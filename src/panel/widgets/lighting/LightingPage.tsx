@@ -18,6 +18,7 @@ import {
 import { groupNamesOf, type DeviceGroup } from '../../../lib/deviceGroups';
 import { matchesAllWords } from '../../../search/match';
 import { takeLightingEffect } from '../../../lib/lightingIntent';
+import { useSearchSignal } from '../../../search/signals';
 import { lightingDeviceAnchor } from '../../../lib/pageAnchors';
 import { RailSearchButton, RailSearchField, useRailSearch } from '../../../components/common/RailSearch/RailSearch';
 import { useUndoRedo } from '../../../hooks/useUndoRedo';
@@ -1282,6 +1283,9 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const customEntryFor = (key: string | null) =>
     (isCustomEffectKey(key) ? customEffects.find(e => e.id === customEffectId(key)) : undefined);
   const activeCustom = customEntryFor(activeEffect);
+  // Wingman's "open the Studio" option lands here: the same target the Studio button opens.
+  const activeCustomId = activeCustom?.id ?? null;
+  useSearchSignal('open-studio', useCallback(() => setStudioTarget({ id: activeCustomId }), [activeCustomId]));
   // A saved effect matching the search keeps the browser's no-matches hint away.
   const savedMatch = viewMode === 'animate' && effectQuery.trim() !== ''
     && customEffects.some(e => matchesAllWords(effectQuery, [e.name]));

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { wingmanAskFinished, wingmanAskStarted } from '../lib/wingmanActivity';
 import { askWingman, type WingmanAskResult, type WingmanExchange } from '../api/wingman';
 
-export type WingmanAskState = 'idle' | 'loading' | 'success' | 'busy' | 'error';
+export type WingmanAskState = 'idle' | 'loading' | 'success' | 'busy' | 'unavailable' | 'tooLong' | 'error';
 
 export interface WingmanAsk {
   state: WingmanAskState;

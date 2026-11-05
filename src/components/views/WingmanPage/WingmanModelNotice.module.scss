@@ -1,0 +1,13 @@
+@use '../../../styles/text' as *;
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 12rem;
+}
+
+.percent {
+  @include text-caption;
+  color: var(--text-dim);
+}

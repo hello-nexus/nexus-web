@@ -23,9 +23,11 @@ export interface WingmanPending {
   startedAt: string;
 }
 
+/** Exactly one of prompt (sent as the next ask) or open (a destination id to navigate to) is set. */
 export interface WingmanOption {
   label: string;
-  prompt: string;
+  prompt?: string;
+  open?: string;
 }
 
 export interface WingmanStatus {
@@ -39,6 +41,8 @@ export interface WingmanStatus {
   providers: WingmanProvider[];
   /** The ask the service is working on right now, set until it finishes. */
   pending?: WingmanPending | null;
+  /** Why available is false (disabled, provider_unavailable, runtime_not_installed, runtime_installing, runtime_starting, runtime_error, model_downloading, no_model); null when available. */
+  reason?: string | null;
 }
 
 export interface WingmanConfigPatch {
@@ -87,6 +91,10 @@ export interface WingmanStreamPage {
 export type WingmanAskResult =
   | { kind: 'ok'; exchange: WingmanExchange }
   | { kind: 'busy' }
+  /** The service refused because Wingman is not ready; reason is its machine-readable code. */
+  | { kind: 'unavailable'; reason: string }
+  /** The question exceeded the length limit (400). */
+  | { kind: 'tooLong' }
   | { kind: 'error' };
 
 export const STREAM_PAGE_SIZE = 50;
@@ -106,11 +114,37 @@ export const fetchWingmanStream = (before?: string, limit: number = STREAM_PAGE_
 /** Blocks until Wingman finishes (up to ~3 min); the service answers 409 while another ask runs. */
 export async function askWingman(text: string, signal?: AbortSignal): Promise<WingmanAskResult> {
   const { response, status } = await authFetchWithStatus('/wingman/ask', { method: 'POST', body: { text }, signal });
-  if (status === 409) return { kind: 'busy' };
+  if (status === 409) {
+    // Busy carries no reason; a not-ready refusal does.
+    const body = (await response?.json().catch(() => null)) as { reason?: string } | null;
+    return body?.reason ? { kind: 'unavailable', reason: body.reason } : { kind: 'busy' };
+  }
+  if (status === 400) return { kind: 'tooLong' };
   if (!response || !response.ok) return { kind: 'error' };
   try {
     const body = (await response.json()) as { exchange?: WingmanExchange };
     return body.exchange ? { kind: 'ok', exchange: body.exchange } : { kind: 'error' };
+  } catch {
+    return { kind: 'error' };
+  }
+}
+
+export type WingmanRunResult = { kind: 'ok' | 'failed'; summary: string } | { kind: 'notFound' | 'notAllowed' | 'disabled' | 'busy' } | { kind: 'error' };
+
+/** Re-runs one recorded action. A tool error still answers 200 with ok false. */
+export async function runWingmanAction(exchangeId: string, index: number): Promise<WingmanRunResult> {
+  const { response, status } = await authFetchWithStatus('/wingman/actions/run', { method: 'POST', body: { exchangeId, index } });
+  if (status === 404) return { kind: 'notFound' };
+  if (status === 400) return { kind: 'notAllowed' };
+  if (status === 409) {
+    // Only the disabled refusal carries a reason; without one an ask or another run is in flight.
+    const body = (await response?.json().catch(() => null)) as { reason?: string } | null;
+    return { kind: body?.reason === 'disabled' ? 'disabled' : 'busy' };
+  }
+  if (!response || !response.ok) return { kind: 'error' };
+  try {
+    const body = (await response.json()) as { ok?: boolean; summary?: string };
+    return { kind: body.ok ? 'ok' : 'failed', summary: body.summary ?? '' };
   } catch {
     return { kind: 'error' };
   }

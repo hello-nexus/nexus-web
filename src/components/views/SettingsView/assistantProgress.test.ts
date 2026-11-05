@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { isAssistantTransient, progressPercent } from './assistantProgress';
-import type { AssistantPullProgress } from '../../../api/aiIntegration';
+import { isAssistantTransient, localSetupState, progressPercent } from './assistantProgress';
+import type { AiAssistantStatus, AssistantPullProgress } from '../../../api/aiIntegration';
 
 function pull(overrides: Partial<AssistantPullProgress> = {}): AssistantPullProgress {
   return { model: 'qwen3.5:4b', status: 'pulling manifest', received: 0, total: 0, ...overrides };
@@ -48,5 +48,23 @@ describe('progressPercent', () => {
 
   it('never goes negative', () => {
     expect(progressPercent(-5, 100)).toBe(0);
+  });
+});
+
+describe('localSetupState', () => {
+  const base: AiAssistantStatus = {
+    runtimeState: 'running', downloadProgress: null, installedModels: [], activeModel: 'm',
+    catalog: [], gpuMemoryGb: null, busy: null,
+  };
+
+  it('is in flight with a fraction while a pull runs, and not ready until the model is installed', () => {
+    const state = localSetupState({ ...base, busy: { kind: 'pullingModel', model: 'm' }, pull: { model: 'm', status: 'pulling', received: 25, total: 100 } }, null);
+    expect(state).toEqual({ inFlight: true, modelReady: false, progress: 0.25 });
+  });
+
+  it('is ready only once the active model is installed and the runtime is up', () => {
+    expect(localSetupState({ ...base, installedModels: [{ id: 'm', sizeBytes: 1 }] }, null))
+      .toEqual({ inFlight: false, modelReady: true, progress: null });
+    expect(localSetupState({ ...base, runtimeState: 'notInstalled', installedModels: [{ id: 'm', sizeBytes: 1 }] }, null).modelReady).toBe(false);
   });
 });

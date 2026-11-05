@@ -1,7 +1,10 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { CornerDownRight, Loader2 } from 'lucide-react';
+import { Card } from '../../common/Card/Card';
 import { useTranslation } from '../../../lib/i18n';
-import type { WingmanExchange } from '../../../api/wingman';
-import { describeAction, historyEntries } from './actionHistory';
+import { runWingmanAction, type WingmanExchange } from '../../../api/wingman';
+import { useToastSafe } from '../../common/Toast/Toast';
+import { describeAction, historyEntries, type HistoryEntry } from './actionHistory';
 import styles from './WingmanHistoryPanel.module.scss';
 
 const NEAR_END_PX = 80;
@@ -16,11 +19,22 @@ interface WingmanHistoryPanelProps {
 /** Changes Wingman made, newest first; a click jumps the chat to the exchange behind it. */
 export function WingmanHistoryPanel({ exchanges, onNearEnd, onSelect }: WingmanHistoryPanelProps) {
   const { t } = useTranslation();
+  const { push } = useToastSafe();
+  const [running, setRunning] = useState<string | null>(null);
   const entries = useMemo(() => historyEntries(exchanges), [exchanges]);
   const formatter = useMemo(() => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }), []);
+  const run = async (entry: HistoryEntry) => {
+    if (running) return;
+    setRunning(entry.key);
+    const result = await runWingmanAction(entry.exchangeId, entry.index).catch((): { kind: 'error' } => ({ kind: 'error' }));
+    setRunning(null);
+    if (result.kind === 'ok') push({ title: result.summary || t('wingman.history.runOk') });
+    else if (result.kind === 'failed') push({ title: t('wingman.history.runFailed'), body: result.summary || undefined });
+    else push({ title: t(`wingman.history.run.${result.kind}`) });
+  };
+
   return (
-    <aside className={styles.panel} aria-label={t('wingman.history.title')}>
-      <h2 className={styles.title}>{t('wingman.history.title')}</h2>
+    <Card title={t('wingman.history.title')} fillHeight role="complementary" ariaLabel={t('wingman.history.title')}>
       <ul
         className={styles.list}
         onScroll={(e) => {
@@ -30,14 +44,30 @@ export function WingmanHistoryPanel({ exchanges, onNearEnd, onSelect }: WingmanH
       >
         {entries.length === 0 && <li className={styles.empty}>{t('wingman.history.empty')}</li>}
         {entries.map((entry) => (
-          <li key={entry.key}>
-            <button type="button" className={styles.entry} onClick={() => onSelect(entry.exchangeId)}>
+          <li key={entry.key} className={styles.item}>
+            <button
+              type="button"
+              className={styles.entry}
+              disabled={running !== null}
+              aria-busy={running === entry.key}
+              aria-label={t('wingman.history.runAria', { action: describeAction(t, entry.action) })}
+              onClick={() => { void run(entry); }}
+            >
               <span className={styles.what}>{describeAction(t, entry.action)}</span>
               <time className={styles.when} dateTime={entry.ts}>{formatter.format(new Date(entry.ts))}</time>
+            </button>
+            {running === entry.key && <Loader2 size={14} className={styles.spin} role="img" aria-label={t('wingman.history.running')} />}
+            <button
+              type="button"
+              className={styles.jump}
+              aria-label={t('wingman.history.jump')}
+              onClick={() => onSelect(entry.exchangeId)}
+            >
+              <CornerDownRight size={14} aria-hidden />
             </button>
           </li>
         ))}
       </ul>
-    </aside>
+    </Card>
   );
 }

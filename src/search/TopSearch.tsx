@@ -27,6 +27,10 @@ import { WingmanActions } from '../components/views/WingmanPage/WingmanActions';
 import { WingmanOptions } from '../components/views/WingmanPage/WingmanOptions';
 import { useElapsedSeconds } from '../hooks/useElapsedSeconds';
 import { fetchWingmanStream } from '../api/wingman';
+import { useLocalAssistantSetup } from '../hooks/useLocalAssistantSetup';
+import { WingmanModelNotice } from '../components/views/WingmanPage/WingmanModelNotice';
+import { LOCAL_PROVIDER_IDS } from '../components/views/WingmanPage/premiumProvider';
+import { isModelPendingReason } from '../components/views/WingmanPage/wingmanUtils';
 import { DEV_TOOLS } from '../lib/devTools';
 import { emitRadialBloomFromElement } from '../lib/backgroundEffects';
 import { HelloGreeting } from './HelloGreeting';
@@ -34,6 +38,9 @@ import { dismissHelloGreeting, useHelloGreetingPending } from './helloGreetingSt
 import { Spinner } from '../components/common/Spinner/Spinner';
 import { Button } from '../components/common/Button/Button';
 import styles from './TopSearch.module.scss';
+
+/** Ask outcomes that sit on screen until the user edits the field or reopens search. */
+const isResettable = (state: string) => state === 'error' || state === 'busy' || state === 'tooLong';
 
 const MAX_RESULTS = 40;
 // Beat after an action fires so the row flash / switch flip is seen before close.
@@ -73,9 +80,20 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
       if (latest) adoptWingman(latest);
     }).catch(() => {});
   }, [wingmanState, adoptWingman, resetWingman]);
-  const { status: wingmanStatus, pending: wingmanPending } = useWingmanStatus(DEV_TOOLS && isOpen && online, adoptLatest);
+  const { status: wingmanStatus, pending: wingmanPending, refresh: refreshWingman } = useWingmanStatus(DEV_TOOLS && isOpen && online, adoptLatest);
+  // A refusal because Wingman is not ready is explained by the status, not an error of its own: re-read it and clear.
+  useEffect(() => {
+    if (wingmanState !== 'unavailable') return;
+    void refreshWingman();
+    resetWingman();
+  }, [wingmanState, refreshWingman, resetWingman]);
   const [lastAnswerOpen, setLastAnswerOpen] = useState(false);
-  const wingmanUsable = DEV_TOOLS && online && wingmanStatus?.available === true;
+  const localSelected = wingmanStatus !== null && LOCAL_PROVIDER_IDS.includes(wingmanStatus.provider);
+  const { setup: localSetup } = useLocalAssistantSetup(DEV_TOOLS && isOpen && online && localSelected);
+  // A local model that is not installed and ready (or still arriving) means no ask: say so instead of failing.
+  const modelPending = isModelPendingReason(wingmanStatus) || localSetup?.inFlight === true;
+  const modelNotReady = modelPending || (localSetup !== null && !localSetup.modelReady);
+  const wingmanUsable = DEV_TOOLS && online && wingmanStatus?.available === true && !modelNotReady;
   const bannerHint = useOnboardingHint(WINGMAN_BANNER_HINT_ID, DEV_TOOLS && isOpen && online);
   const showWingmanBanner = shouldShowWingmanBanner({ devTools: DEV_TOOLS, online, available: wingmanStatus?.available, dismissed: bannerHint.dismissed });
 
@@ -125,7 +143,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
     if (!isOpen) return;
     setQuery('');
     setActive(0);
-    if (wingmanStateRef.current === 'error' || wingmanStateRef.current === 'busy') resetWingman();
+    if (isResettable(wingmanStateRef.current)) resetWingman();
     setOptimistic({});
     setTriggered(null);
     setSnap({ map: snapshotFrecency(), now: Date.now() });
@@ -316,7 +334,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
             onChange={(e) => {
               setQuery(e.target.value);
               setLastAnswerOpen(false);
-              if (wingmanState === 'error' || wingmanState === 'busy') resetWingman();
+              if (isResettable(wingmanState)) resetWingman();
             }}
             onKeyDown={onKeyDown}
             placeholder={hasAnswer && query === '' ? t('search.ai.followUp') : t('search.placeholder')}
@@ -430,9 +448,19 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
               </div>
             </div>
           )}
-          {wingman.state === 'error' && (
+          {modelPending && (
+            <div className={styles.assistantPanel} role="region" aria-live="polite" aria-label={t('wingman.title')}>
+              <WingmanModelNotice progress={localSetup?.progress ?? null} starting={wingmanStatus?.reason === 'runtime_starting'} />
+            </div>
+          )}
+          {wingman.state === 'error' && !modelPending && (
             <div className={styles.assistantPanel} role="region" aria-label={t('wingman.title')}>
               <p className={styles.assistantError}>{t('search.ai.error')}</p>
+            </div>
+          )}
+          {wingman.state === 'tooLong' && (
+            <div className={styles.assistantPanel} role="region" aria-label={t('wingman.title')}>
+              <p className={styles.assistantError}>{t('wingman.error.tooLong')}</p>
             </div>
           )}
           {wingman.state === 'busy' && (
@@ -450,6 +478,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
                 options={wingman.exchange.options ?? []}
                 disabled={asking}
                 onPick={(prompt) => { void askWingmanText(prompt); }}
+                onOpened={close}
               />
               <div className={styles.assistantFooter}>
                 <Button size="sm" icon={<WingmanIcon size={14} />} onClick={openWingmanPage}>

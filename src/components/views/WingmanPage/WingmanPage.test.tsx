@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WingmanPage } from './WingmanPage';
 import styles from './WingmanPage.module.scss';
 import { wingmanAskFinished, wingmanAskStarted } from '../../../lib/wingmanActivity';
+import { fetchAssistantStatus, type AiAssistantStatus } from '../../../api/aiIntegration';
 import {
   askWingman, clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanStatus, fetchWingmanStream,
   type WingmanExchange, type WingmanStatus,
@@ -30,11 +31,15 @@ vi.mock('../../../api/wingman', () => ({
   fetchWingmanStream: vi.fn(),
   askWingman: vi.fn(),
   clearWingmanStream: vi.fn(),
+  runWingmanAction: vi.fn(),
 }));
 
 vi.mock('./WingmanSetup', () => ({
-  WingmanSetup: () => <div>setup-screen</div>,
+  WingmanSetup: ({ resumeLocal }: { resumeLocal?: boolean }) => <div>{resumeLocal ? 'setup-screen-local' : 'setup-screen'}</div>,
 }));
+
+vi.mock('../../../api/aiIntegration', () => ({ fetchAssistantStatus: vi.fn(), loadModel: vi.fn(), unloadModel: vi.fn(), selectModel: vi.fn() }));
+vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopic: () => null }));
 
 vi.mock('../ServiceRequired', () => ({ ServiceRequired: () => <div>service-required</div> }));
 
@@ -78,8 +83,16 @@ beforeEach(() => {
   localStorage.clear();
   Element.prototype.scrollIntoView = vi.fn();
   vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus());
+  vi.mocked(fetchAssistantStatus).mockResolvedValue(makeAssistant());
   vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [makeExchange('e1'), makeExchange('e2')], hasMore: false });
 });
+
+function makeAssistant(overrides: Partial<AiAssistantStatus> = {}): AiAssistantStatus {
+  return {
+    runtimeState: 'running', pull: null, downloadProgress: null, installedModels: [{ id: 'qwen', sizeBytes: 1 }], activeModel: 'qwen',
+    catalog: [], gpuMemoryGb: null, busy: null, ...overrides,
+  };
+}
 
 describe('WingmanPage', () => {
   it('renders chat bubbles by role, newest first in the DOM so the newest paints at the bottom', async () => {
@@ -171,7 +184,7 @@ describe('WingmanPage', () => {
     await screen.findByText('question e1');
 
     const panel = screen.getByRole('complementary', { name: 'wingman.history.title' });
-    const entries = Array.from(panel.querySelectorAll('li button'));
+    const entries = Array.from(panel.querySelectorAll('li > button:first-of-type'));
     expect(entries.map((b) => b.querySelector('span')?.textContent)).toEqual([
       'wingman.history.profile profile=Gaming',
       'wingman.history.lightingColor color=#ffff00',
@@ -187,7 +200,7 @@ describe('WingmanPage', () => {
     render(<WingmanPage serviceOnline />);
     await screen.findByText('question e1');
 
-    fireEvent.click(screen.getByRole('button', { name: /wingman\.history\.lightingStop/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.history.jump' }));
 
     const scroll = vi.mocked(Element.prototype.scrollIntoView);
     expect(scroll).toHaveBeenCalledTimes(1);
@@ -506,5 +519,61 @@ describe('WingmanPage', () => {
     await screen.findByText('question e1');
 
     expect(screen.getByText('wingman.mode.cloud')).toBeInTheDocument();
+  });
+
+  describe('local setup across a remount', () => {
+    const localStatus = () => makeStatus({
+      provider: 'ollama',
+      model: 'qwen',
+      providers: [{ id: 'ollama', label: 'Local', available: true, models: [{ id: 'qwen', label: 'Qwen' }] }],
+    });
+
+    it('shows the setup, not the chat, when the page remounts while the selected model is still downloading', async () => {
+      vi.mocked(fetchWingmanStatus).mockResolvedValue(localStatus());
+      vi.mocked(fetchAssistantStatus).mockResolvedValue(makeAssistant({
+        installedModels: [],
+        busy: { kind: 'pullingModel', model: 'qwen' },
+        pull: { model: 'qwen', status: 'pulling', received: 10, total: 100 },
+      }));
+      const first = render(<WingmanPage serviceOnline />);
+      expect(await screen.findByText('setup-screen-local')).toBeInTheDocument();
+      first.unmount();
+
+      render(<WingmanPage serviceOnline />);
+      expect(await screen.findByText('setup-screen-local')).toBeInTheDocument();
+      expect(screen.queryByRole('log')).not.toBeInTheDocument();
+    });
+
+    it('shows the setup, not the chat, when no model is installed even with history', async () => {
+      vi.mocked(fetchWingmanStatus).mockResolvedValue(localStatus());
+      vi.mocked(fetchAssistantStatus).mockResolvedValue(makeAssistant({ installedModels: [], activeModel: '' }));
+      render(<WingmanPage serviceOnline />);
+
+      expect(await screen.findByText('setup-screen-local')).toBeInTheDocument();
+      expect(screen.queryByRole('log')).not.toBeInTheDocument();
+    });
+
+    it('shows the GPU model control and the Chat card header once the model is ready', async () => {
+      vi.mocked(fetchWingmanStatus).mockResolvedValue(localStatus());
+      vi.mocked(fetchAssistantStatus).mockResolvedValue(makeAssistant({
+        installedModels: [{ id: 'qwen' } as AiAssistantStatus['installedModels'][number]],
+        loadedModel: { id: 'qwen', vramGb: 4, sizeGb: 3 },
+      }));
+      render(<WingmanPage serviceOnline />);
+
+      expect(await screen.findByText('wingman.model.loaded model=qwen')).toBeInTheDocument();
+      expect(screen.getByText('wingman.chat.title')).toBeInTheDocument();
+    });
+
+    it('shows the chat once the selected model is installed', async () => {
+      vi.mocked(fetchWingmanStatus).mockResolvedValue(localStatus());
+      vi.mocked(fetchAssistantStatus).mockResolvedValue(makeAssistant({
+        installedModels: [{ id: 'qwen' } as AiAssistantStatus['installedModels'][number]],
+      }));
+      render(<WingmanPage serviceOnline />);
+
+      expect(await screen.findByRole('log')).toBeInTheDocument();
+      expect(screen.queryByText('setup-screen-local')).not.toBeInTheDocument();
+    });
   });
 });

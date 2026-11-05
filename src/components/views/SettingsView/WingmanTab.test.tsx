@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WingmanTab } from './WingmanTab';
@@ -17,7 +18,7 @@ vi.mock('../../../api/wingman', () => ({
 }));
 
 vi.mock('./AiIntegrationSection', () => ({
-  AiIntegrationSection: () => <div>mcp-section</div>,
+  AiIntegrationSection: ({ children }: { children?: ReactNode }) => <div>mcp-section{children}</div>,
 }));
 
 const STATUS: WingmanStatus = {
@@ -40,7 +41,8 @@ describe('WingmanTab', () => {
     vi.mocked(postWingmanConfig).mockResolvedValue({ ...STATUS, effort: 'low' });
     render(<WingmanTab settings={getDefaultSettings()} serviceOnline />);
 
-    expect(screen.getByText('mcp-section')).toBeInTheDocument();
+    expect(screen.getByText('mcp-section', { exact: false })).toBeInTheDocument();
+    expect(await screen.findByText('settings.ai.cloud.title')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('radio', { name: 'wingman.effort.low' }));
 
     await waitFor(() => expect(postWingmanConfig).toHaveBeenCalledWith({ effort: 'low' }));
@@ -50,7 +52,8 @@ describe('WingmanTab', () => {
     build.devTools = false;
     render(<WingmanTab settings={getDefaultSettings()} serviceOnline />);
 
-    expect(screen.getByText('mcp-section')).toBeInTheDocument();
+    expect(screen.getByText('mcp-section', { exact: false })).toBeInTheDocument();
+    expect(screen.queryByText('settings.ai.cloud.title')).not.toBeInTheDocument();
     expect(screen.queryByText('wingman.picker.title')).not.toBeInTheDocument();
     expect(fetchWingmanStatus).not.toHaveBeenCalled();
   });

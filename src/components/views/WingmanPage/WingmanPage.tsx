@@ -8,6 +8,7 @@ import { getWingmanActivity, subscribeWingmanActivity } from '../../../lib/wingm
 import { useWingmanAsk } from '../../../hooks/useWingmanAsk';
 import { clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanStream, type WingmanExchange } from '../../../api/wingman';
 import { Button } from '../../common/Button/Button';
+import { Card } from '../../common/Card/Card';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { Notice } from '../../common/Notice/Notice';
@@ -21,9 +22,12 @@ import { useToastSafe } from '../../common/Toast/Toast';
 import { ServiceRequired } from '../ServiceRequired';
 import { WingmanExchangeView, WingmanTypingExchange } from './WingmanExchangeView';
 import { WingmanHistoryPanel } from './WingmanHistoryPanel';
+import { useLocalAssistantSetup } from '../../../hooks/useLocalAssistantSetup';
 import { WingmanSetup } from './WingmanSetup';
+import { WingmanModelControl } from './WingmanModelControl';
+import { WingmanModelNotice } from './WingmanModelNotice';
 import { LOCAL_PROVIDER_IDS } from './premiumProvider';
-import { appendExchange, formatCostUsd, prependOlder, totalCostUsd } from './wingmanUtils';
+import { appendExchange, formatCostUsd, isModelPendingReason, prependOlder, totalCostUsd } from './wingmanUtils';
 import styles from './WingmanPage.module.scss';
 
 const LOAD_OLDER_THRESHOLD_PX = 80;
@@ -150,7 +154,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     if (result.kind === 'ok') {
       setExchanges((cur) => appendExchange(cur, result.exchange));
       asker.reset();
-    } else if (result.kind === 'busy') {
+    } else if (result.kind === 'busy' || result.kind === 'tooLong' || result.kind === 'unavailable') {
       if (override === undefined) setDraft(text);
       await refresh();
       return;
@@ -180,9 +184,16 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const pendingQuestion = ownAsking ? asker.question : pending?.question ?? null;
   const busy = asker.state === 'busy' && pending === null;
   const unavailable = status !== null && !status.available;
-  const showSetup = status !== null && (choosing || (!loading && !loadFailed && !status.available && exchanges.length === 0 && !asking));
   const localProvider = status?.providers.find((p) => LOCAL_PROVIDER_IDS.includes(p.id));
   const mode = status && localProvider?.id === status.provider ? 'local' : 'cloud';
+  const localSelected = status !== null && localProvider?.id === status.provider;
+  // The service calls Wingman available once the local runtime is up, even before any model is installed or
+  // while one downloads, so setup-vs-chat follows the assistant status instead.
+  const { assistant, setup: localSetup, refresh: refreshLocalSetup, apply: applyAssistant } = useLocalAssistantSetup(serviceOnline && localSelected);
+  // No installed, usable model means no chat: the setup shows instead, with the live download progress.
+  const localSetupOpen = localSetup !== null && !localSetup.modelReady;
+  const modelPending = isModelPendingReason(status) || localSetup?.inFlight === true;
+  const showSetup = status !== null && (choosing || localSetupOpen || (!loading && !loadFailed && !status.available && exchanges.length === 0 && !asking));
   const inputDisabled = asking || activity.active > 0 || unavailable || status === null;
 
   const ensureEnabled = async (): Promise<boolean> => {
@@ -227,6 +238,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
           {debug && exchanges.length > 0 && (
             <span className={styles.totalCost}>{t('wingman.cost.total', { cost: formatCostUsd(totalCostUsd(exchanges)) })}</span>
           )}
+          {assistant && <WingmanModelControl assistant={assistant} serviceOnline={serviceOnline} onStatus={applyAssistant} />}
           {DEV_TOOLS && (
             <label className={styles.debugToggle}>
               <span>{t('wingman.debug')}</span>
@@ -245,12 +257,14 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
           status={status}
           serviceOnline={serviceOnline}
           onEnable={ensureEnabled}
-          onLocalReady={() => { void switchToLocal(); }}
+          onLocalReady={() => { void refreshLocalSetup(); void switchToLocal(); }}
+          resumeLocal={localSetupOpen}
           onChooseProvider={(patch) => { void setConfig(patch).then(() => setChoosing(false)); }}
           onCancel={choosing && status.available ? () => setChoosing(false) : undefined}
         />
       ) : (
         <div className={styles.body}>
+          <Card title={t('wingman.chat.title')} className={styles.chatCard} fillHeight>
           <div className={styles.chat}>
             <div
               className={styles.stream}
@@ -284,13 +298,17 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
 
             <div className={styles.composer}>
               {busy && <Notice tone="info" role="status">{t('wingman.busy')}</Notice>}
-              {asker.state === 'error' && <Notice tone="critical" role="alert">{t('search.ai.error')}</Notice>}
+              {asker.state === 'tooLong' && <Notice tone="warning" role="alert">{t('wingman.error.tooLong')}</Notice>}
+              {asker.state === 'error' && !modelPending && <Notice tone="critical" role="alert">{t('search.ai.error')}</Notice>}
               {unavailable && status?.enabled === false && (
                 <Notice tone="warning" role="status" actions={<Button size="sm" tone="accent" onClick={() => { void ensureEnabled(); }}>{t('wingman.turnOn')}</Button>}>
                   {t('wingman.off')}
                 </Notice>
               )}
-              {unavailable && status?.enabled !== false && <Notice tone="warning" role="status">{t('wingman.unavailable')}</Notice>}
+              {unavailable && status?.enabled !== false && modelPending && (
+                <WingmanModelNotice progress={localSetup?.progress ?? null} starting={status?.reason === 'runtime_starting'} />
+              )}
+              {unavailable && status?.enabled !== false && !modelPending && <Notice tone="warning" role="status">{t('wingman.unavailable')}</Notice>}
               <div className={styles.inputRow}>
                 <div className={styles.inputField} ref={inputWrapRef}>
                   <TextInput
@@ -298,7 +316,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
                     placeholder={t('wingman.input.placeholder')}
                     ariaLabel={t('wingman.input.placeholder')}
                     disabled={inputDisabled}
-                    onInput={setDraft}
+                    onInput={(value) => { setDraft(value); if (asker.state === 'tooLong') asker.reset(); }}
                     onSubmit={() => { void send(); }}
                   />
                 </div>
@@ -312,6 +330,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
               </div>
             </div>
           </div>
+          </Card>
           <div className={classNames(styles.side, drawerOpen && styles.sideOpen)}>
             <WingmanHistoryPanel exchanges={exchanges} onNearEnd={() => { void loadOlder(); }} onSelect={scrollToExchange} />
           </div>

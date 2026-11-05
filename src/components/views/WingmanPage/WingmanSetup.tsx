@@ -2,11 +2,11 @@ import { ArrowLeft, Cloud, Cpu } from 'lucide-react';
 import { WingmanIcon } from '../../icons/WingmanIcon';
 import classNames from 'classnames';
 import { useTranslation } from '../../../lib/i18n';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { WingmanConfigPatch, WingmanStatus } from '../../../api/wingman';
 import { Badge } from '../../common/Badge/Badge';
 import { Button } from '../../common/Button/Button';
-import { LocalAssistantControls } from '../SettingsView/LocalAssistantControls';
+import { AiIntegrationSection } from '../SettingsView/AiIntegrationSection';
 import { premiumProvider } from './premiumProvider';
 import styles from './WingmanSetup.module.scss';
 
@@ -20,6 +20,8 @@ interface WingmanSetupProps {
   onChooseProvider: (patch: WingmanConfigPatch) => void;
   /** Present when Wingman already works and the user came here to switch: returns to the chat. */
   onCancel?: () => void;
+  /** The service reports a local install or download in flight or unfinished: open the local screen straight away. */
+  resumeLocal?: boolean;
 }
 
 // One comparison per line; both columns share a grid row so the pairs line up.
@@ -31,10 +33,11 @@ const ROWS = [
 ] as const;
 
 /** Shown in place of the stream while no Wingman provider is available. */
-export function WingmanSetup({ status, serviceOnline, onEnable, onLocalReady, onChooseProvider, onCancel }: WingmanSetupProps) {
+export function WingmanSetup({ status, serviceOnline, onEnable, onLocalReady, onChooseProvider, onCancel, resumeLocal = false }: WingmanSetupProps) {
   const { t } = useTranslation();
-  const [localOpen, setLocalOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(resumeLocal);
   const [stage, setStage] = useState<'runtime' | 'model' | 'ready'>('runtime');
+  useEffect(() => { if (resumeLocal) setLocalOpen(true); }, [resumeLocal]);
   const premium = premiumProvider(status);
   const [starting, setStarting] = useState(false);
 
@@ -77,14 +80,12 @@ export function WingmanSetup({ status, serviceOnline, onEnable, onLocalReady, on
               </li>
             ))}
           </ol>
-          <div className={styles.controls}>
-            <LocalAssistantControls
-              enabled
-              serviceOnline={serviceOnline}
-              onReadyChange={(ready) => { if (ready) onLocalReady(); }}
-              onStageChange={setStage}
-            />
-          </div>
+          <AiIntegrationSection
+            serviceOnline={serviceOnline}
+            showMcp={false}
+            onLocalReadyChange={(ready) => { if (ready) onLocalReady(); }}
+            onLocalStageChange={setStage}
+          />
         </div>
       </div>
     );

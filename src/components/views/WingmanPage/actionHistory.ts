@@ -18,6 +18,8 @@ const MUTATING_TOOLS: ReadonlySet<string> = new Set([
 export interface HistoryEntry {
   key: string;
   exchangeId: string;
+  /** Index of the action in its exchange, as the run route expects. */
+  index: number;
   ts: string;
   action: WingmanAction;
 }
@@ -32,7 +34,7 @@ export function historyEntries(exchanges: readonly WingmanExchange[]): HistoryEn
   const out: HistoryEntry[] = [];
   for (const exchange of exchanges) {
     exchange.actions.forEach((action, i) => {
-      if (isHistoryAction(action)) out.push({ key: `${exchange.id}:${i}`, exchangeId: exchange.id, ts: action.ts, action });
+      if (isHistoryAction(action)) out.push({ key: `${exchange.id}:${i}`, exchangeId: exchange.id, index: i, ts: action.ts, action });
     });
   }
   return out.sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));

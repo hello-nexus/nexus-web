@@ -70,17 +70,19 @@
   gap: var(--space-lg);
 }
 
+.chatCard {
+  min-width: 0;
+  overflow: hidden;
+}
+
 .chat {
   display: flex;
   flex-direction: column;
+  height: 100%;
   min-height: 0;
   min-width: 0;
   gap: var(--space-md);
-  // Same surface as the Lighting page's centre block.
   overflow: hidden;
-  padding: 0.85rem 1rem;
-  border-radius: var(--radius);
-  background: var(--surface);
 }
 
 .side {

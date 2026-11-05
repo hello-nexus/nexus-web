@@ -90,7 +90,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
-  width: min(40rem, 100%);
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .localHeader {
@@ -107,7 +109,8 @@
   padding: 0;
   display: flex;
   justify-content: center;
-  gap: var(--space-xl);
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-xl);
 }
 
 .step {
@@ -134,12 +137,4 @@
   height: 1.5rem;
   border-radius: var(--radius-pill);
   border: var(--border-width) solid currentColor;
-}
-
-.controls {
-  display: flex;
-  flex-direction: column;
-  background: var(--surface);
-  border-radius: var(--radius-lg);
-  padding: var(--space-md);
 }

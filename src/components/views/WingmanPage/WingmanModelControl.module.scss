@@ -1,0 +1,34 @@
+@use '../../../styles/text' as *;
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+  max-width: 100%;
+  width: 22rem;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+}
+
+.select {
+  min-width: 8rem;
+}
+
+.memory {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.caption {
+  @include text-caption;
+  color: var(--text-dim);
+  text-align: right;
+}

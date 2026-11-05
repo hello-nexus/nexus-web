@@ -13,20 +13,21 @@ interface WingmanTabProps {
   serviceOnline: boolean;
 }
 
-/** All AI settings: the MCP server everywhere, the Wingman provider picker (and the local assistant inside AiIntegrationSection) in dev-tools builds. */
+/** All AI settings, top to bottom: master, Access, MCP, Wingman Local (dev-tools builds), then the Wingman Cloud provider picker (dev-tools builds). */
 export function WingmanTab({ settings, serviceOnline }: WingmanTabProps) {
   const { t } = useTranslation();
   const { status, setConfig } = useWingmanStatus(DEV_TOOLS && serviceOnline);
   return (
     <div className={styles.tabPanel}>
-      {DEV_TOOLS && status && (
-        <SettingsSection title={t('wingman.title')}>
-          <SettingRow label={t('wingman.picker.title')} stackOnNarrow>
-            <WingmanPicker status={status} onChange={(patch) => { void setConfig(patch); }} />
-          </SettingRow>
-        </SettingsSection>
-      )}
-      <AiIntegrationSection serviceOnline={serviceOnline} numberFormat={settings.general.numberFormat} />
+      <AiIntegrationSection serviceOnline={serviceOnline} numberFormat={settings.general.numberFormat}>
+        {DEV_TOOLS && status && (
+          <SettingsSection title={t('settings.ai.cloud.title')}>
+            <SettingRow label={t('wingman.picker.title')} stackOnNarrow>
+              <WingmanPicker status={status} onChange={(patch) => { void setConfig(patch); }} />
+            </SettingRow>
+          </SettingsSection>
+        )}
+      </AiIntegrationSection>
     </div>
   );
 }

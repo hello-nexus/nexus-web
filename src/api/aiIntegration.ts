@@ -84,7 +84,7 @@ export interface AssistantCatalogModel {
   fitsGpu: boolean | null;
 }
 
-export type AssistantBusyKind = 'installingRuntime' | 'removingRuntime' | 'pullingModel' | 'removingModel';
+export type AssistantBusyKind = 'installingRuntime' | 'removingRuntime' | 'pullingModel' | 'removingModel' | 'loadingModel';
 
 export interface AssistantBusy {
   kind: AssistantBusyKind;
@@ -106,6 +106,17 @@ export interface AiAssistantStatus {
   /** Detected GPU memory in GB; null when unknown. */
   gpuMemoryGb: number | null;
   busy: AssistantBusy | null;
+  /** GPU memory in use across all processes, in GB; null when unknown. */
+  gpuMemoryUsedGb?: number | null;
+  /** The model currently resident in GPU memory; null when none is loaded. */
+  loadedModel?: AssistantLoadedModel | null;
+}
+
+export interface AssistantLoadedModel {
+  id: string;
+  /** GPU memory the loaded model holds, in GB. */
+  vramGb: number;
+  sizeGb: number;
 }
 
 /** Live progress frame broadcast on the `aiAssistant` multiplex WS topic. */
@@ -153,6 +164,13 @@ export async function pullModel(model: string): Promise<AiAssistantStatus | type
 
 export const removeModel = (model: string) =>
   postService<AiAssistantStatus>('/ai/assistant/model/remove', { model });
+
+/** 409 while another assistant operation runs, 400 for an unknown or not installed model; null on any failure. */
+export const loadModel = (model: string) =>
+  postService<AiAssistantStatus>('/ai/assistant/model/load', { model });
+
+export const unloadModel = () =>
+  postService<AiAssistantStatus>('/ai/assistant/model/unload', {});
 
 export const selectModel = (model: string) =>
   postService<AiAssistantStatus>('/ai/assistant/model/select', { model });

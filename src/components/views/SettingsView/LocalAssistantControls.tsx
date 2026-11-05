@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Box, Brain } from 'lucide-react';
 import { Button } from '../../common/Button/Button';
+import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { SettingRow, type SettingState } from '../../common/SettingRow/SettingRow';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { Badge } from '../../common/Badge/Badge';
@@ -22,6 +23,8 @@ interface LocalAssistantControlsProps {
   enabled: boolean;
   serviceOnline: boolean;
   numberFormat?: NumberFormat;
+  /** Wraps the rows in a titled settings section; omitted where the host supplies its own container. */
+  sectionTitle?: string;
   /** Reports whether an installed model is selected and the runtime is up. */
   onReadyChange?: (ready: boolean) => void;
   /** Where the setup stands: runtime still to get, model still to pick, or done. */
@@ -34,7 +37,7 @@ interface LocalAssistantControlsProps {
  * by Settings > Wingman and by the Wingman onboarding card, so both behave and
  * look the same.
  */
-export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnline, numberFormat = DEFAULT_NUMBER_FORMAT, onReadyChange, onStageChange }: LocalAssistantControlsProps) {
+export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnline, numberFormat = DEFAULT_NUMBER_FORMAT, sectionTitle, onReadyChange, onStageChange }: LocalAssistantControlsProps) {
   const { t } = useTranslation();
   // ── Local AI assistant ──
   const [assistant, setAssistant] = useState<AiAssistantStatus | null>(null);
@@ -223,7 +226,7 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
 
   if (assistant === null) return null;
 
-  return (
+  const rows = (
     <>
           <SettingRow
             label={t('settings.ai.assistant.runtime.label')}
@@ -360,6 +363,12 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
               })}
             </div>
           </SettingRow>
+    </>
+  );
+
+  return (
+    <>
+    {sectionTitle !== undefined ? <SettingsSection title={sectionTitle}>{rows}</SettingsSection> : rows}
 
     <ConfirmModal
       open={removeRuntimeConfirmOpen}

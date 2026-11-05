@@ -12,7 +12,8 @@ export type SearchSignal =
   | 'add-widget'
   | 'devices-connected'
   | 'devices-supported'
-  | 'conflict-apps';
+  | 'conflict-apps'
+  | 'open-studio';
 
 type Handler = () => void;
 

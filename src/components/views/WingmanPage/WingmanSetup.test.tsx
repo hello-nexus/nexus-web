@@ -8,10 +8,10 @@ vi.mock('../../../lib/i18n', () => ({
 }));
 
 const ready = vi.hoisted(() => ({ cb: null as null | ((r: boolean) => void) }));
-vi.mock('../SettingsView/LocalAssistantControls', () => ({
-  LocalAssistantControls: (p: { onReadyChange?: (r: boolean) => void }) => {
-    ready.cb = p.onReadyChange ?? null;
-    return <div>local-controls</div>;
+vi.mock('../SettingsView/AiIntegrationSection', () => ({
+  AiIntegrationSection: (p: { onLocalReadyChange?: (r: boolean) => void; showMcp?: boolean }) => {
+    ready.cb = p.onLocalReadyChange ?? null;
+    return <div>{p.showMcp === false ? 'local-controls' : 'local-controls-with-mcp'}</div>;
   },
 }));
 
@@ -60,6 +60,13 @@ describe('WingmanSetup', () => {
     expect(onLocalReady).not.toHaveBeenCalled();
     ready.cb?.(true);
     expect(onLocalReady).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the local screen straight away when the service reports a setup in progress', () => {
+    render(<WingmanSetup status={status([])} serviceOnline onEnable={vi.fn()} onLocalReady={vi.fn()} onChooseProvider={vi.fn()} resumeLocal />);
+
+    expect(screen.getByText('local-controls')).toBeInTheDocument();
+    expect(screen.queryByText('wingman.setup.premium.summary')).not.toBeInTheDocument();
   });
 
   it('shows Premium as coming soon and disabled when no cloud provider is listed', () => {
