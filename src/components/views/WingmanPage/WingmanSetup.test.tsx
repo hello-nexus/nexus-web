@@ -25,11 +25,17 @@ beforeEach(() => {
 });
 
 describe('WingmanSetup', () => {
-  it('renders both choices with three paired comparison rows and an emphasized summary under each title and keeps the local controls hidden until chosen', () => {
+  it('renders both choices with three paired rows with the emphasized summary last, and keeps the local controls hidden until chosen', () => {
     render(<WingmanSetup status={status([])} serviceOnline onEnable={vi.fn().mockResolvedValue(true)} onLocalReady={vi.fn()} onChooseProvider={vi.fn()} />);
 
     expect(screen.getByText('wingman.mode.local')).toBeInTheDocument();
     expect(screen.getByText('wingman.mode.cloud')).toBeInTheDocument();
+    // The emphasized summary is the last paired row, not a header line.
+    const localSummary = screen.getByText('wingman.setup.local.summary');
+    expect(localSummary.tagName).toBe('STRONG');
+    expect(localSummary.parentElement?.nextElementSibling).toBe(screen.getByText('wingman.setup.premium.summary').parentElement);
+    expect(localSummary.parentElement?.previousElementSibling).toBe(screen.getByText('wingman.setup.row3.premium'));
+    expect(screen.getAllByText('+')).toHaveLength(2);
     for (let n = 1; n <= 3; n++) {
       expect(screen.getByText(`wingman.setup.row${n}.local`)).toBeInTheDocument();
       expect(screen.getByText(`wingman.setup.row${n}.local`).nextElementSibling).toBe(screen.getByText(`wingman.setup.row${n}.premium`));

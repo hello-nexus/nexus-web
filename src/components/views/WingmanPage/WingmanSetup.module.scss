@@ -46,11 +46,17 @@
   color: var(--text);
 }
 
-.summary {
-  @include text-heading;
-  margin: var(--space-sm) 0 0;
-  text-align: center;
-  color: var(--text);
+.iconPair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-md);
+}
+
+.plus {
+  @include text-display;
+  color: var(--text-dim);
+  opacity: 0.5;
 }
 
 .row {

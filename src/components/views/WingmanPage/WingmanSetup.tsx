@@ -1,4 +1,5 @@
 import { ArrowLeft, Cloud, Cpu } from 'lucide-react';
+import { WingmanIcon } from '../../icons/WingmanIcon';
 import classNames from 'classnames';
 import { useTranslation } from '../../../lib/i18n';
 import { Fragment, useState } from 'react';
@@ -26,6 +27,7 @@ const ROWS = [
   { local: 'wingman.setup.row1.local', premium: 'wingman.setup.row1.premium' },
   { local: 'wingman.setup.row2.local', premium: 'wingman.setup.row2.premium' },
   { local: 'wingman.setup.row3.local', premium: 'wingman.setup.row3.premium' },
+  { local: 'wingman.setup.local.summary', premium: 'wingman.setup.premium.summary', emphasized: true },
 ] as const;
 
 /** Shown in place of the stream while no Wingman provider is available. */
@@ -97,21 +99,27 @@ export function WingmanSetup({ status, serviceOnline, onEnable, onLocalReady, on
       )}
       <div className={styles.grid}>
         <div className={classNames(styles.cell, styles.left, styles.first, styles.header)}>
-          <Cpu size={48} aria-hidden />
+          <div className={styles.iconPair} aria-hidden>
+            <WingmanIcon size={48} />
+            <span className={styles.plus}>+</span>
+            <Cpu size={48} />
+          </div>
           <h2 className={styles.title}>{t('wingman.mode.local')}</h2>
           <Badge label={t('wingman.setup.local.badge')} color="var(--good)" />
-          <p className={styles.summary}>{t('wingman.setup.local.summary')}</p>
         </div>
         <div className={classNames(styles.cell, styles.right, styles.first, styles.header)}>
-          <Cloud size={48} aria-hidden />
+          <div className={styles.iconPair} aria-hidden>
+            <WingmanIcon size={48} />
+            <span className={styles.plus}>+</span>
+            <Cloud size={48} />
+          </div>
           <h2 className={styles.title}>{t('wingman.mode.cloud')}</h2>
           <Badge label={t('wingman.setup.premium.badge')} color="var(--accent)" uppercase={false} />
-          <p className={styles.summary}>{t('wingman.setup.premium.summary')}</p>
         </div>
         {ROWS.map((row) => (
           <Fragment key={row.local}>
-            <div className={classNames(styles.cell, styles.left, styles.row)}>{t(row.local)}</div>
-            <div className={classNames(styles.cell, styles.right, styles.row)}>{t(row.premium)}</div>
+            <div className={classNames(styles.cell, styles.left, styles.row)}>{'emphasized' in row ? <strong>{t(row.local)}</strong> : t(row.local)}</div>
+            <div className={classNames(styles.cell, styles.right, styles.row)}>{'emphasized' in row ? <strong>{t(row.premium)}</strong> : t(row.premium)}</div>
           </Fragment>
         ))}
         <div className={classNames(styles.cell, styles.left, styles.last, styles.action)}>
