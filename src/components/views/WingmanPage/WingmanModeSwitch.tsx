@@ -1,0 +1,37 @@
+import { useTranslation } from '../../../lib/i18n';
+import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
+import type { WingmanConfigPatch, WingmanStatus } from '../../../api/wingman';
+import { LOCAL_PROVIDER_IDS } from './premiumProvider';
+import { modelForProvider } from './wingmanUtils';
+
+interface WingmanModeSwitchProps {
+  status: WingmanStatus;
+  disabled?: boolean;
+  onChange: (patch: WingmanConfigPatch) => void;
+}
+
+/** Local or Cloud: the one provider choice, used by the Wingman page and Settings so both write the same setting. */
+export function WingmanModeSwitch({ status, disabled, onChange }: WingmanModeSwitchProps) {
+  const { t } = useTranslation();
+  const local = status.providers.find((p) => LOCAL_PROVIDER_IDS.includes(p.id));
+  const cloud = status.providers.find((p) => !LOCAL_PROVIDER_IDS.includes(p.id) && p.available && p.models.length > 0);
+  const mode = local && local.id === status.provider ? 'local' : 'cloud';
+  const pick = (key: string) => {
+    const provider = key === 'local' ? local : cloud;
+    if (!provider || key === mode) return;
+    onChange({ provider: provider.id, model: modelForProvider(provider, status.model) });
+  };
+  return (
+    <ChipGroup
+      options={[
+        // eslint-disable-next-line i18next/no-literal-string -- mode enum value
+        { key: 'local', label: t('wingman.mode.local'), disabled: disabled || !local },
+        // eslint-disable-next-line i18next/no-literal-string -- mode enum value
+        { key: 'cloud', label: t('wingman.mode.cloud'), disabled: disabled || !cloud },
+      ]}
+      activeKey={mode}
+      onChange={pick}
+      ariaLabel={t('wingman.picker.provider')}
+    />
+  );
+}

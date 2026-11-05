@@ -24,6 +24,7 @@ import { WingmanExchangeView, WingmanTypingExchange } from './WingmanExchangeVie
 import { WingmanHistoryPanel } from './WingmanHistoryPanel';
 import { useLocalAssistantSetup } from '../../../hooks/useLocalAssistantSetup';
 import { WingmanSetup } from './WingmanSetup';
+import { WingmanModeSwitch } from './WingmanModeSwitch';
 import { WingmanModelControl } from './WingmanModelControl';
 import { WingmanModelNotice } from './WingmanModelNotice';
 import { LOCAL_PROVIDER_IDS } from './premiumProvider';
@@ -185,7 +186,6 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const busy = asker.state === 'busy' && pending === null;
   const unavailable = status !== null && !status.available;
   const localProvider = status?.providers.find((p) => LOCAL_PROVIDER_IDS.includes(p.id));
-  const mode = status && localProvider?.id === status.provider ? 'local' : 'cloud';
   const localSelected = status !== null && localProvider?.id === status.provider;
   // The service calls Wingman available once the local runtime is up, even before any model is installed or
   // while one downloads, so setup-vs-chat follows the assistant status instead.
@@ -241,10 +241,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     <div className={styles.page}>
       {!showSetup && (
         <div className={styles.topBar}>
-          <div className={styles.modeSwitch}>
-            <span>{t(mode === 'local' ? 'wingman.mode.local' : 'wingman.mode.cloud')}</span>
-            <Button size="sm" onClick={() => setChoosing(true)}>{t('wingman.mode.change')}</Button>
-          </div>
+          {status && <WingmanModeSwitch status={status} onChange={(patch) => { void setConfig(patch); }} />}
           {debug && exchanges.length > 0 && (
             <span className={styles.totalCost}>{t('wingman.cost.total', { cost: formatCostUsd(totalCostUsd(exchanges)) })}</span>
           )}

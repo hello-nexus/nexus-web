@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Activity, Bot, Eye, EyeOff, Fan, Globe, History, IdCard, KeyRound, Lightbulb, RefreshCcwDot } from 'lucide-react';
 import { Button } from '../../common/Button/Button';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
@@ -26,6 +26,10 @@ export interface AiIntegrationSectionProps {
   children?: ReactNode;
   /** False hides the MCP section, for surfaces that only set up Wingman itself. Defaults to shown. */
   showMcp?: boolean;
+  /** Rows directly under the master switch, shown while it is on. */
+  afterMaster?: ReactNode;
+  /** Extra rows at the end of the Wingman Local section. */
+  renderLocalExtra?: ComponentProps<typeof LocalAssistantControls>['renderExtraRows'];
   /** Forwarded to the Wingman Local controls. */
   onLocalReadyChange?: (ready: boolean) => void;
   onLocalStageChange?: (stage: 'runtime' | 'model' | 'ready') => void;
@@ -80,7 +84,7 @@ function buildAiHint(t: TFunction): ReactNode {
  * checked before a response is applied, so a request can never write state
  * for a mutation attempt other than the one that issued it.
  */
-export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUMBER_FORMAT, children, showMcp = true, onLocalReadyChange, onLocalStageChange }: AiIntegrationSectionProps) {
+export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUMBER_FORMAT, children, showMcp = true, afterMaster, renderLocalExtra, onLocalReadyChange, onLocalStageChange }: AiIntegrationSectionProps) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<AiStatusResponse | null>(null);
   const [mutating, setMutating] = useState(false);
@@ -209,6 +213,7 @@ export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUM
             onChange={toggleMaster}
             disabled={!serviceOnline || mutating}
           />
+          {status.enabled && afterMaster}
         </SettingsSection>
       )}
 
@@ -309,6 +314,7 @@ export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUM
             serviceOnline={serviceOnline}
             numberFormat={numberFormat}
             sectionTitle={t('settings.ai.local.title')}
+            renderExtraRows={renderLocalExtra}
             onReadyChange={onLocalReadyChange}
             onStageChange={onLocalStageChange}
           />

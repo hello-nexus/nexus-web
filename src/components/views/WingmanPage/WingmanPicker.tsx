@@ -2,10 +2,28 @@ import { useTranslation } from '../../../lib/i18n';
 import { Select } from '../../common/Select/Select';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import type { WingmanConfigPatch, WingmanEffort, WingmanStatus } from '../../../api/wingman';
-import { modelForProvider, modelsFor } from './wingmanUtils';
+import { modelsFor } from './wingmanUtils';
 import styles from './WingmanPage.module.scss';
 
 const EFFORTS: readonly WingmanEffort[] = ['low', 'medium', 'high'];
+
+/** Low, medium and high; shared by the cloud picker and the local row so both read the same. */
+export function WingmanEffortChips({ effort, onChange }: { effort: WingmanEffort; onChange: (effort: WingmanEffort) => void }) {
+  const { t } = useTranslation();
+  const labels: Record<WingmanEffort, string> = {
+    low: t('wingman.effort.low'),
+    medium: t('wingman.effort.medium'),
+    high: t('wingman.effort.high'),
+  };
+  return (
+    <ChipGroup
+      options={EFFORTS.map((key) => ({ key, label: labels[key] }))}
+      activeKey={effort}
+      onChange={(key) => { if (key !== effort) onChange(key as WingmanEffort); }}
+      ariaLabel={t('wingman.picker.effort')}
+    />
+  );
+}
 
 interface WingmanPickerProps {
   status: WingmanStatus;
@@ -14,39 +32,12 @@ interface WingmanPickerProps {
   onChange: (patch: WingmanConfigPatch) => void;
 }
 
-/** Dev readout: provider, model and effort. Every change applies immediately. */
+/** Model and effort of the active provider, whatever it is. The provider itself is chosen by the mode switch. */
 export function WingmanPicker({ status, disabled, onChange }: WingmanPickerProps) {
   const { t } = useTranslation();
-  const effortLabels: Record<WingmanEffort, string> = {
-    low: t('wingman.effort.low'),
-    medium: t('wingman.effort.medium'),
-    high: t('wingman.effort.high'),
-  };
-
-  const providerOptions = status.providers.map((p) => ({
-    value: p.id,
-    label: p.available ? p.label : t('wingman.provider.unavailable', { label: p.label }),
-    disabled: !p.available,
-  }));
   const modelOptions = modelsFor(status, status.provider).map((m) => ({ value: m.id, label: m.label }));
-
-  const pickProvider = (id: string) => {
-    if (id === status.provider) return;
-    const provider = status.providers.find((p) => p.id === id);
-    if (!provider) return;
-    onChange({ provider: id, model: modelForProvider(provider, status.model) });
-  };
-
   return (
     <div className={styles.picker}>
-      <Select
-        value={status.provider}
-        onChange={pickProvider}
-        options={providerOptions}
-        disabled={disabled}
-        ariaLabel={t('wingman.picker.provider')}
-        className={styles.pickerSelect}
-      />
       <Select
         value={status.model}
         onChange={(model) => { if (model !== status.model) onChange({ model }); }}
@@ -55,12 +46,7 @@ export function WingmanPicker({ status, disabled, onChange }: WingmanPickerProps
         ariaLabel={t('wingman.picker.model')}
         className={styles.pickerSelect}
       />
-      <ChipGroup
-        options={EFFORTS.map((key) => ({ key, label: effortLabels[key] }))}
-        activeKey={status.effort}
-        onChange={(key) => { if (key !== status.effort) onChange({ effort: key as WingmanEffort }); }}
-        ariaLabel={t('wingman.picker.effort')}
-      />
+      <WingmanEffortChips effort={status.effort} onChange={(effort) => onChange({ effort })} />
     </div>
   );
 }

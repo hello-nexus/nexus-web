@@ -5,7 +5,7 @@ import styles from './WingmanPage.module.scss';
 import { wingmanAskFinished, wingmanAskStarted } from '../../../lib/wingmanActivity';
 import { fetchAssistantStatus, type AiAssistantStatus } from '../../../api/aiIntegration';
 import {
-  askWingman, clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanStatus, fetchWingmanStream,
+  askWingman, clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanStatus, fetchWingmanStream, postWingmanConfig,
   type WingmanExchange, type WingmanStatus,
 } from '../../../api/wingman';
 
@@ -498,27 +498,25 @@ describe('WingmanPage', () => {
     expect(screen.queryByText('setup-screen')).not.toBeInTheDocument();
   });
 
-  it('shows the current mode next to Change and returns to the two-card choice, in place of the chat, when Change is clicked', async () => {
+  it('shows the Local or Cloud switch on the top row and writes the provider when Cloud is picked', async () => {
     vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({
       provider: 'ollama',
       providers: [{ id: 'ollama', label: 'Local', available: true, models: [{ id: 'q', label: 'Q' }] }, { id: 'cloud-x', label: 'Cloud', available: true, models: [{ id: 'm', label: 'M' }] }],
     }));
+    vi.mocked(postWingmanConfig).mockResolvedValue(makeStatus({ provider: 'cloud-x' }));
     render(<WingmanPage serviceOnline />);
-    await screen.findByText('question e1');
+    await screen.findByRole('radiogroup', { name: 'wingman.picker.provider' });
 
-    expect(screen.getByText('wingman.mode.local')).toBeInTheDocument();
-    expect(screen.queryByText('wingman.mode.cloud')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'wingman.mode.change' }));
-
-    expect(await screen.findByText('setup-screen')).toBeInTheDocument();
-    expect(screen.queryByRole('log')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'wingman.mode.local' })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: 'wingman.mode.cloud' }));
+    await waitFor(() => expect(postWingmanConfig).toHaveBeenCalledWith({ provider: 'cloud-x', model: 'm' }));
   });
 
-  it('labels a cloud provider as Wingman Cloud', async () => {
+  it('marks a cloud provider as the selected mode', async () => {
     render(<WingmanPage serviceOnline />);
     await screen.findByText('question e1');
 
-    expect(screen.getByText('wingman.mode.cloud')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'wingman.mode.cloud' })).toBeChecked();
   });
 
   describe('local setup across a remount', () => {

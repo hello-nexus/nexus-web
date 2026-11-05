@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Box, Brain } from 'lucide-react';
 import { Button } from '../../common/Button/Button';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
@@ -25,6 +25,8 @@ interface LocalAssistantControlsProps {
   numberFormat?: NumberFormat;
   /** Wraps the rows in a titled settings section; omitted where the host supplies its own container. */
   sectionTitle?: string;
+  /** Extra rows after the model list; gets the current status and a way to apply one a mutation returned. */
+  renderExtraRows?: (assistant: AiAssistantStatus, apply: (next: AiAssistantStatus) => void) => ReactNode;
   /** Reports whether an installed model is selected and the runtime is up. */
   onReadyChange?: (ready: boolean) => void;
   /** Where the setup stands: runtime still to get, model still to pick, or done. */
@@ -37,7 +39,7 @@ interface LocalAssistantControlsProps {
  * by Settings > Wingman and by the Wingman onboarding card, so both behave and
  * look the same.
  */
-export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnline, numberFormat = DEFAULT_NUMBER_FORMAT, sectionTitle, onReadyChange, onStageChange }: LocalAssistantControlsProps) {
+export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnline, numberFormat = DEFAULT_NUMBER_FORMAT, sectionTitle, renderExtraRows, onReadyChange, onStageChange }: LocalAssistantControlsProps) {
   const { t } = useTranslation();
   // ── Local AI assistant ──
   const [assistant, setAssistant] = useState<AiAssistantStatus | null>(null);
@@ -372,6 +374,7 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
               })}
             </div>
           </SettingRow>
+          {renderExtraRows?.(assistant, setAssistant)}
     </>
   );
 

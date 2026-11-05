@@ -18,7 +18,7 @@ vi.mock('../../../api/wingman', () => ({
 }));
 
 vi.mock('./AiIntegrationSection', () => ({
-  AiIntegrationSection: ({ children }: { children?: ReactNode }) => <div>mcp-section{children}</div>,
+  AiIntegrationSection: ({ children, afterMaster }: { children?: ReactNode; afterMaster?: ReactNode }) => <div>mcp-section{afterMaster}{children}</div>,
 }));
 
 const STATUS: WingmanStatus = {
@@ -27,7 +27,10 @@ const STATUS: WingmanStatus = {
   provider: 'anthropic',
   model: 'm1',
   effort: 'medium',
-  providers: [{ id: 'anthropic', label: 'Anthropic', available: true, models: [{ id: 'm1', label: 'Model 1' }] }],
+  providers: [
+    { id: 'anthropic', label: 'Anthropic', available: true, models: [{ id: 'm1', label: 'Model 1' }] },
+    { id: 'ollama', label: 'Local', available: true, models: [{ id: 'q', label: 'Q' }] },
+  ],
 };
 
 beforeEach(() => {
@@ -46,6 +49,17 @@ describe('WingmanTab', () => {
     fireEvent.click(await screen.findByRole('radio', { name: 'wingman.effort.low' }));
 
     await waitFor(() => expect(postWingmanConfig).toHaveBeenCalledWith({ effort: 'low' }));
+  });
+
+  it('shows the Local or Cloud switch under the master and writes the provider; the Cloud section only while Cloud is selected', async () => {
+    vi.mocked(postWingmanConfig).mockResolvedValue({ ...STATUS, provider: 'ollama', model: 'q' });
+    render(<WingmanTab settings={getDefaultSettings()} serviceOnline />);
+
+    expect(await screen.findByText('settings.ai.cloud.title')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'wingman.mode.local' }));
+    await waitFor(() => expect(postWingmanConfig).toHaveBeenCalledWith({ provider: 'ollama', model: 'q' }));
+    await waitFor(() => expect(screen.queryByText('settings.ai.cloud.title')).not.toBeInTheDocument());
+    expect(screen.getByRole('radio', { name: 'wingman.mode.local' })).toBeChecked();
   });
 
   it('in a release build holds only the AI integration section and never asks for Wingman status', () => {
