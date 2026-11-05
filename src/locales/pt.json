@@ -5405,6 +5405,7 @@
   "settings.ai.assistant.model.download": "Transferir",
   "settings.ai.assistant.model.downloadAria": "Transferir {model}",
   "settings.ai.assistant.model.label": "Modelo",
+  "settings.ai.assistant.model.needsGpu": "Requer {gb} GB de memória da GPU",
   "settings.ai.assistant.model.recommended": "Recomendado",
   "settings.ai.assistant.model.remove": "Remover",
   "settings.ai.assistant.model.removeAria": "Remover {model}",

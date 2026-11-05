@@ -5451,6 +5451,7 @@
   "settings.ai.assistant.model.download": "Stáhnout",
   "settings.ai.assistant.model.downloadAria": "Stáhnout {model}",
   "settings.ai.assistant.model.label": "Model",
+  "settings.ai.assistant.model.needsGpu": "Vyžaduje {gb} GB paměti GPU",
   "settings.ai.assistant.model.recommended": "Doporučeno",
   "settings.ai.assistant.model.remove": "Odebrat",
   "settings.ai.assistant.model.removeAria": "Odebrat {model}",

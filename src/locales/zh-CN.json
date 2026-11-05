@@ -5405,6 +5405,7 @@
   "settings.ai.assistant.model.download": "下载",
   "settings.ai.assistant.model.downloadAria": "下载 {model}",
   "settings.ai.assistant.model.label": "模型",
+  "settings.ai.assistant.model.needsGpu": "需要 {gb} GB GPU 显存",
   "settings.ai.assistant.model.recommended": "推荐",
   "settings.ai.assistant.model.remove": "移除",
   "settings.ai.assistant.model.removeAria": "移除 {model}",

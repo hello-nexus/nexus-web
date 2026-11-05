@@ -7,7 +7,7 @@ import { Badge } from '../../common/Badge/Badge';
 import { UsageBar } from '../../common/UsageBar/UsageBar';
 import {
   fetchAssistantStatus, installRuntime, removeRuntime,
-  pullModel, removeModel, selectModel,
+  pullModel, removeModel, selectModel, NEEDS_MORE_GPU_MEMORY,
   type AiAssistantStatus, type AiAssistantProgressFrame,
 } from '../../../api/aiIntegration';
 import { useTopic } from '../../../hooks/useMultiplexSocket';
@@ -42,6 +42,7 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
   const [removeRuntimeConfirmOpen, setRemoveRuntimeConfirmOpen] = useState(false);
   const [removeModelConfirmId, setRemoveModelConfirmId] = useState<string | null>(null);
   const [assistantActionError, setAssistantActionError] = useState(false);
+  const [gpuRefusedId, setGpuRefusedId] = useState<string | null>(null);
   const wasTransientRef = useRef(false);
 
   const assistantProgress = useTopic<AiAssistantProgressFrame>('aiAssistant', assistantEnabled);
@@ -96,7 +97,15 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
     setRemoveRuntimeConfirmOpen(false);
   };
 
-  const doPullModel = (modelId: string) => void runAssistantMutation(() => pullModel(modelId));
+  const doPullModel = (modelId: string) => void runAssistantMutation(async () => {
+    setGpuRefusedId(null);
+    const resp = await pullModel(modelId);
+    if (resp === NEEDS_MORE_GPU_MEMORY) {
+      setGpuRefusedId(modelId);
+      return fetchAssistantStatus();
+    }
+    return resp;
+  });
 
   const doRemoveModel = async (modelId: string) => {
     await runAssistantMutation(() => removeModel(modelId));
@@ -267,6 +276,7 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
                 const isActive = assistant.activeModel === model.id;
                 const pullText = modelPullText(model.id);
                 const isPulling = pullText !== null;
+                const needsGpu = model.fitsGpu === false || gpuRefusedId === model.id;
                 return (
                   <div key={model.id} className={styles.modelRow}>
                     <div className={styles.modelInfo}>
@@ -282,6 +292,11 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
                       <span className={styles.modelMeta}>
                         {formatBytes(model.downloadBytes, numberFormat)} - {model.ramHint}
                       </span>
+                      {needsGpu && !isInstalled && (
+                        <span className={styles.modelMeta} role="alert">
+                          {t('settings.ai.assistant.model.needsGpu', { gb: String(model.requiredGpuMemoryGb) })}
+                        </span>
+                      )}
                       {isPulling && (
                         <div className={styles.modelProgress}>
                           <div className={styles.progressTrack}>
@@ -299,7 +314,7 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
                             tone="accent"
                             size="sm"
                             onClick={() => doPullModel(model.id)}
-                            disabled={!serviceOnline || assistantBusy}
+                            disabled={!serviceOnline || assistantBusy || needsGpu}
                             aria-label={t('settings.ai.assistant.model.downloadAria', { model: model.label })}
                           >
                             {t('settings.ai.assistant.model.download')}

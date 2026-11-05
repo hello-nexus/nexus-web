@@ -1,7 +1,7 @@
-import { render, waitFor } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { LocalAssistantControls } from './LocalAssistantControls';
-import { fetchAssistantStatus, type AiAssistantStatus } from '../../../api/aiIntegration';
+import { fetchAssistantStatus, pullModel, type AiAssistantStatus, type AssistantCatalogModel } from '../../../api/aiIntegration';
 
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({
@@ -12,12 +12,13 @@ vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopic: () => null }));
 vi.mock('../../../api/aiIntegration', () => ({
   fetchAssistantStatus: vi.fn(),
   installRuntime: vi.fn(), removeRuntime: vi.fn(),
+  NEEDS_MORE_GPU_MEMORY: 'needs_more_gpu_memory',
   pullModel: vi.fn(), removeModel: vi.fn(), selectModel: vi.fn(),
 }));
 
 const status = (o: Partial<AiAssistantStatus>): AiAssistantStatus => ({
   runtimeState: 'running', downloadProgress: null,
-  installedModels: [], activeModel: '', catalog: [{ id: 'm', label: 'M', downloadBytes: 1, ramHint: 'x', recommended: true }], busy: null, ...o,
+  installedModels: [], activeModel: '', catalog: [{ id: 'm', label: 'M', downloadBytes: 1, ramHint: 'x', recommended: true, requiredGpuMemoryGb: 16, fitsGpu: true }], gpuMemoryGb: null, busy: null, ...o,
 });
 
 describe('LocalAssistantControls', () => {
@@ -66,5 +67,44 @@ describe('LocalAssistantControls', () => {
     expect(await findByText('settings.ai.assistant.progress.queued')).toBeInTheDocument();
     expect(await findByText('settings.ai.assistant.error reason=network down')).toBeInTheDocument();
     expect(queryByRole('button', { name: /settings\.ai\.assistant\.model\.downloadAria/ })).not.toBeInTheDocument();
+  });
+
+  const catalog: AssistantCatalogModel[] = [
+    { id: 'a', label: 'A', downloadBytes: 1, ramHint: 'x', recommended: false, requiredGpuMemoryGb: 16, fitsGpu: true },
+    { id: 'b', label: 'B', downloadBytes: 1, ramHint: 'x', recommended: true, requiredGpuMemoryGb: 16, fitsGpu: true },
+    { id: 'c', label: 'C', downloadBytes: 1, ramHint: 'x', recommended: false, requiredGpuMemoryGb: 32, fitsGpu: false },
+  ];
+
+  it('lists every catalog model, badges only the recommended one, and disables the ones that do not fit', async () => {
+    vi.mocked(fetchAssistantStatus).mockResolvedValue(status({ catalog, gpuMemoryGb: 16 }));
+    const { findByRole, getAllByText, getByText, getByRole } = render(<LocalAssistantControls enabled serviceOnline />);
+
+    expect(await findByRole('button', { name: /downloadAria model=A/ })).toBeEnabled();
+    expect(getByRole('button', { name: /downloadAria model=B/ })).toBeEnabled();
+    expect(getByRole('button', { name: /downloadAria model=C/ })).toBeDisabled();
+    expect(getAllByText('settings.ai.assistant.model.recommended')).toHaveLength(1);
+    expect(getByText('settings.ai.assistant.model.needsGpu gb=32')).toBeInTheDocument();
+  });
+
+  it('shows no GPU warning and allows installs when GPU memory is unknown', async () => {
+    const unknown = catalog.map(m => ({ ...m, fitsGpu: null }));
+    vi.mocked(fetchAssistantStatus).mockResolvedValue(status({ catalog: unknown }));
+    const { findByRole, getByRole, queryByText } = render(<LocalAssistantControls enabled serviceOnline />);
+
+    expect(await findByRole('button', { name: /downloadAria model=A/ })).toBeEnabled();
+    expect(getByRole('button', { name: /downloadAria model=C/ })).toBeEnabled();
+    expect(queryByText(/needsGpu/)).not.toBeInTheDocument();
+  });
+
+  it('shows the needs-GPU message when the pull is refused with a 409', async () => {
+    const unknown = catalog.map(m => ({ ...m, fitsGpu: null }));
+    vi.mocked(fetchAssistantStatus).mockResolvedValue(status({ catalog: unknown }));
+    vi.mocked(pullModel).mockResolvedValue('needs_more_gpu_memory');
+    const { findByRole, findByText, getByRole } = render(<LocalAssistantControls enabled serviceOnline />);
+
+    fireEvent.click(await findByRole('button', { name: /downloadAria model=C/ }));
+
+    expect(await findByText('settings.ai.assistant.model.needsGpu gb=32')).toBeInTheDocument();
+    expect(getByRole('button', { name: /downloadAria model=C/ })).toBeDisabled();
   });
 });

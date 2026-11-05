@@ -5405,6 +5405,7 @@
   "settings.ai.assistant.model.download": "Herunterladen",
   "settings.ai.assistant.model.downloadAria": "{model} herunterladen",
   "settings.ai.assistant.model.label": "Modell",
+  "settings.ai.assistant.model.needsGpu": "Benötigt {gb} GB GPU-Speicher",
   "settings.ai.assistant.model.recommended": "Empfohlen",
   "settings.ai.assistant.model.remove": "Entfernen",
   "settings.ai.assistant.model.removeAria": "{model} entfernen",

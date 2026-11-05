@@ -5405,6 +5405,7 @@
   "settings.ai.assistant.model.download": "İndir",
   "settings.ai.assistant.model.downloadAria": "{model} indir",
   "settings.ai.assistant.model.label": "Model",
+  "settings.ai.assistant.model.needsGpu": "{gb} GB GPU belleği gerekir",
   "settings.ai.assistant.model.recommended": "Önerilen",
   "settings.ai.assistant.model.remove": "Kaldır",
   "settings.ai.assistant.model.removeAria": "{model} kaldır",

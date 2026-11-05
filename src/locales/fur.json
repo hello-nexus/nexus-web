@@ -5405,6 +5405,7 @@
   "settings.ai.assistant.model.download": "Discjame",
   "settings.ai.assistant.model.downloadAria": "Discjame {model}",
   "settings.ai.assistant.model.label": "Model",
+  "settings.ai.assistant.model.needsGpu": "Al covente {gb} GB di memorie GPU",
   "settings.ai.assistant.model.recommended": "Conseât",
   "settings.ai.assistant.model.remove": "Gjave",
   "settings.ai.assistant.model.removeAria": "Gjave {model}",

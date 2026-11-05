@@ -11,7 +11,7 @@
 // through /ai/assistant/* (GET status, POST runtime/model mutations) plus the `aiAssistant` multiplex WS topic for live download/pull
 // progress.
 
-import { fetchService, postService } from './service';
+import { authFetchWithStatus, fetchService, postService } from './service';
 
 export interface AiCapabilities {
   telemetry: boolean;
@@ -78,6 +78,10 @@ export interface AssistantCatalogModel {
   /** Free-form RAM guidance string from the service, rendered as-is. */
   ramHint: string;
   recommended: boolean;
+  /** GPU memory this model needs, in GB. */
+  requiredGpuMemoryGb: number;
+  /** Whether the detected GPU memory fits the model; null when it is unknown. */
+  fitsGpu: boolean | null;
 }
 
 export type AssistantBusyKind = 'installingRuntime' | 'removingRuntime' | 'pullingModel' | 'removingModel';
@@ -99,6 +103,8 @@ export interface AiAssistantStatus {
   installedModels: AssistantInstalledModel[];
   activeModel: string;
   catalog: AssistantCatalogModel[];
+  /** Detected GPU memory in GB; null when unknown. */
+  gpuMemoryGb: number | null;
   busy: AssistantBusy | null;
 }
 
@@ -118,8 +124,15 @@ export const installRuntime = () =>
 export const removeRuntime = () =>
   postService<AiAssistantStatus>('/ai/assistant/runtime/remove', {});
 
-export const pullModel = (model: string) =>
-  postService<AiAssistantStatus>('/ai/assistant/model/pull', { model });
+export const NEEDS_MORE_GPU_MEMORY = 'needs_more_gpu_memory';
+
+/** Resolves to NEEDS_MORE_GPU_MEMORY when the service refuses a model the GPU cannot hold. */
+export async function pullModel(model: string): Promise<AiAssistantStatus | typeof NEEDS_MORE_GPU_MEMORY | null> {
+  const { response, status } = await authFetchWithStatus('/ai/assistant/model/pull', { method: 'POST', body: { model } });
+  if (status === 409) return NEEDS_MORE_GPU_MEMORY;
+  if (!response || !response.ok) return null;
+  return (await response.json()) as AiAssistantStatus;
+}
 
 export const removeModel = (model: string) =>
   postService<AiAssistantStatus>('/ai/assistant/model/remove', { model });

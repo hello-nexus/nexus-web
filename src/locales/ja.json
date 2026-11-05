@@ -5405,6 +5405,7 @@
   "settings.ai.assistant.model.download": "ダウンロード",
   "settings.ai.assistant.model.downloadAria": "{model} をダウンロード",
   "settings.ai.assistant.model.label": "モデル",
+  "settings.ai.assistant.model.needsGpu": "{gb} GB の GPU メモリが必要です",
   "settings.ai.assistant.model.recommended": "推奨",
   "settings.ai.assistant.model.remove": "削除",
   "settings.ai.assistant.model.removeAria": "{model} を削除",

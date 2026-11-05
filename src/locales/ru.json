@@ -5451,6 +5451,7 @@
   "settings.ai.assistant.model.download": "Скачать",
   "settings.ai.assistant.model.downloadAria": "Скачать {model}",
   "settings.ai.assistant.model.label": "Модель",
+  "settings.ai.assistant.model.needsGpu": "Требуется {gb} ГБ памяти GPU",
   "settings.ai.assistant.model.recommended": "Рекомендуется",
   "settings.ai.assistant.model.remove": "Удалить",
   "settings.ai.assistant.model.removeAria": "Удалить {model}",

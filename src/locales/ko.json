@@ -5405,6 +5405,7 @@
   "settings.ai.assistant.model.download": "다운로드",
   "settings.ai.assistant.model.downloadAria": "{model} 다운로드",
   "settings.ai.assistant.model.label": "모델",
+  "settings.ai.assistant.model.needsGpu": "GPU 메모리 {gb}GB 필요",
   "settings.ai.assistant.model.recommended": "권장",
   "settings.ai.assistant.model.remove": "제거",
   "settings.ai.assistant.model.removeAria": "{model} 제거",

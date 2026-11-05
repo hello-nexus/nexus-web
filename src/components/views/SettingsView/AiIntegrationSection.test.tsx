@@ -24,6 +24,7 @@ vi.mock('../../../api/aiIntegration', () => ({
   fetchAssistantStatus: vi.fn(),
   installRuntime: vi.fn(),
   removeRuntime: vi.fn(),
+  NEEDS_MORE_GPU_MEMORY: 'needs_more_gpu_memory',
   pullModel: vi.fn(),
   removeModel: vi.fn(),
   selectModel: vi.fn(),
@@ -60,10 +61,10 @@ function makeStatus(overrides: Partial<AiStatusResponse> = {}): AiStatusResponse
 const ONE_GIB = 1024 * 1024 * 1024;
 
 const QWEN_4B: AssistantCatalogModel = {
-  id: 'qwen3.5:4b', label: 'Qwen3.5 4B', downloadBytes: ONE_GIB, ramHint: '~4-5 GB RAM', recommended: true,
+  id: 'qwen3.5:4b', label: 'Qwen3.5 4B', downloadBytes: ONE_GIB, ramHint: '~4-5 GB RAM', recommended: true, requiredGpuMemoryGb: 16, fitsGpu: true,
 };
 const QWEN_08B: AssistantCatalogModel = {
-  id: 'qwen3.5:0.8b', label: 'Qwen3.5 0.8B', downloadBytes: ONE_GIB, ramHint: '~1-2 GB RAM', recommended: false,
+  id: 'qwen3.5:0.8b', label: 'Qwen3.5 0.8B', downloadBytes: ONE_GIB, ramHint: '~1-2 GB RAM', recommended: false, requiredGpuMemoryGb: 16, fitsGpu: true,
 };
 
 function makeAssistantStatus(overrides: Partial<AiAssistantStatus> = {}): AiAssistantStatus {
@@ -73,6 +74,7 @@ function makeAssistantStatus(overrides: Partial<AiAssistantStatus> = {}): AiAssi
     installedModels: [],
     activeModel: '',
     catalog: [],
+    gpuMemoryGb: null,
     busy: null,
     ...overrides,
   };
