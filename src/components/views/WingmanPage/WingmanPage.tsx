@@ -8,7 +8,7 @@ import { getWingmanActivity, subscribeWingmanActivity } from '../../../lib/wingm
 import { useWingmanAsk } from '../../../hooks/useWingmanAsk';
 import { clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanStream, type WingmanExchange } from '../../../api/wingman';
 import { Button } from '../../common/Button/Button';
-import { Card } from '../../common/Card/Card';
+import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { Notice } from '../../common/Notice/Notice';
@@ -274,8 +274,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
         />
       ) : (
         <div className={styles.body}>
-          <Card title={t('wingman.chat.title')} className={styles.chatCard} fillHeight>
-          <div className={styles.chat}>
+          <SettingsSection title={t('wingman.chat.title')} fill flush className={styles.chatSection} boxClassName={styles.chat}>
             <div
               className={styles.stream}
               ref={scrollerRef}
@@ -344,8 +343,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
                 />
               </div>
             </div>
-          </div>
-          </Card>
+          </SettingsSection>
           <div className={classNames(styles.side, drawerOpen && styles.sideOpen)}>
             <WingmanHistoryPanel exchanges={exchanges} onNearEnd={() => { void loadOlder(); }} onSelect={scrollToExchange} />
           </div>

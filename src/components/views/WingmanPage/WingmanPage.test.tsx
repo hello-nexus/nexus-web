@@ -183,7 +183,7 @@ describe('WingmanPage', () => {
     render(<WingmanPage serviceOnline />);
     await screen.findByText('question e1');
 
-    const panel = screen.getByRole('complementary', { name: 'wingman.history.title' });
+    const panel = screen.getByRole('region', { name: 'wingman.history.title' });
     const entries = Array.from(panel.querySelectorAll('li > button:first-of-type'));
     expect(entries.map((b) => b.querySelector('span')?.textContent)).toEqual([
       'wingman.history.profile profile=Gaming',

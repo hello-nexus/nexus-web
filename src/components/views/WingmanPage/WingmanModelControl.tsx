@@ -53,7 +53,12 @@ export function WingmanModelControl({ assistant, serviceOnline, onStatus, askPen
 
   return (
     <div className={styles.root}>
-      <div className={styles.row}>
+      {total !== null && total > 0 && used !== null && (
+        <div className={styles.memory}>
+          <UsageBar value={used / total} partValue={loaded ? loaded.vramGb / total : undefined} />
+          <span className={styles.caption}>{t('wingman.model.memory', { used: formatDecimal(used), total: formatDecimal(total) })}</span>
+        </div>
+      )}
         {loaded
           ? <Badge label={t('wingman.model.loaded', { model: labelOf(loaded.id) })} color="var(--good)" uppercase={false} />
           : <Badge label={t('wingman.model.none')} uppercase={false} />}
@@ -74,13 +79,6 @@ export function WingmanModelControl({ assistant, serviceOnline, onStatus, askPen
             {t('wingman.model.load')}
           </Button>
         )}
-      </div>
-      {total !== null && total > 0 && used !== null && (
-        <div className={styles.memory}>
-          <UsageBar value={used / total} partValue={loaded ? loaded.vramGb / total : undefined} />
-          <span className={styles.caption}>{t('wingman.model.memory', { used: formatDecimal(used), total: formatDecimal(total) })}</span>
-        </div>
-      )}
     </div>
   );
 }

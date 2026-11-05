@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { CornerDownRight, Loader2, RotateCw } from 'lucide-react';
 import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
-import { Card } from '../../common/Card/Card';
+import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { useTranslation } from '../../../lib/i18n';
 import { runWingmanAction, type WingmanExchange } from '../../../api/wingman';
 import { useToastSafe } from '../../common/Toast/Toast';
@@ -37,13 +37,14 @@ export function WingmanHistoryPanel({ exchanges, onNearEnd, onSelect }: WingmanH
     setRunning(entry.key);
     const result = await runWingmanAction(entry.exchangeId, entry.index).catch((): { kind: 'error' } => ({ kind: 'error' }));
     setRunning(null);
-    if (result.kind === 'ok') push({ title: result.summary || t('wingman.history.runOk') });
-    else if (result.kind === 'failed') push({ title: t('wingman.history.runFailed'), body: result.summary || undefined });
-    else push({ title: t(RUN_ERROR_KEYS[result.kind]) });
+    // The service summary is the tool's raw result and can be JSON, so toasts never show it.
+    const action = describeAction(t, entry.action);
+    if (result.kind === 'ok') push({ title: t('wingman.history.runDone', { action }) });
+    else push({ title: t('wingman.history.runFailedAction', { action }), body: result.kind === 'failed' ? undefined : t(RUN_ERROR_KEYS[result.kind]) });
   };
 
   return (
-    <Card title={t('wingman.history.title')} fillHeight role="complementary" ariaLabel={t('wingman.history.title')}>
+    <SettingsSection title={t('wingman.history.title')} fill flush ariaLabel={t('wingman.history.title')} boxClassName={styles.panelBox}>
       <ul
         className={styles.list}
         onScroll={(e) => {
@@ -82,6 +83,6 @@ export function WingmanHistoryPanel({ exchanges, onNearEnd, onSelect }: WingmanH
           </li>
         ))}
       </ul>
-    </Card>
+    </SettingsSection>
   );
 }
