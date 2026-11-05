@@ -11,12 +11,12 @@ vi.mock('../../../lib/i18n', () => ({
 vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopic: () => null }));
 vi.mock('../../../api/aiIntegration', () => ({
   fetchAssistantStatus: vi.fn(),
-  installRuntime: vi.fn(), removeRuntime: vi.fn(), setUseSystemOllama: vi.fn(),
+  installRuntime: vi.fn(), removeRuntime: vi.fn(),
   pullModel: vi.fn(), removeModel: vi.fn(), selectModel: vi.fn(),
 }));
 
 const status = (o: Partial<AiAssistantStatus>): AiAssistantStatus => ({
-  runtimeState: 'running', systemOllamaDetected: false, useSystemOllama: false, downloadProgress: null,
+  runtimeState: 'running', downloadProgress: null,
   installedModels: [], activeModel: '', catalog: [{ id: 'm', label: 'M', downloadBytes: 1, ramHint: 'x', recommended: true }], busy: null, ...o,
 });
 
@@ -40,17 +40,6 @@ describe('LocalAssistantControls', () => {
     vi.mocked(fetchAssistantStatus).mockClear();
     rerender(<LocalAssistantControls enabled={false} serviceOnline onReadyChange={onReadyChange} />);
     expect(fetchAssistantStatus).not.toHaveBeenCalled();
-  });
-
-  it('says persistently when no system Ollama was found and shows the adopted state when one was', async () => {
-    vi.mocked(fetchAssistantStatus).mockResolvedValue(status({ useSystemOllama: true, systemOllamaState: 'notFound' }));
-    const { findByText, rerender } = render(<LocalAssistantControls enabled serviceOnline />);
-    expect(await findByText('settings.ai.assistant.runtime.useSystem.notFound')).toBeInTheDocument();
-
-    vi.mocked(fetchAssistantStatus).mockResolvedValue(status({ useSystemOllama: true, systemOllamaState: 'adopted', systemOllamaDetected: true }));
-    rerender(<LocalAssistantControls enabled={false} serviceOnline />);
-    rerender(<LocalAssistantControls enabled serviceOnline />);
-    expect(await findByText('settings.ai.assistant.runtime.useSystem.found')).toBeInTheDocument();
   });
 
   it('shows the model download from the status pull field with a percent, and the pull error inline', async () => {

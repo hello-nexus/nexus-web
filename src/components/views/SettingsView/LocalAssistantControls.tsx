@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Box, Brain, Server } from 'lucide-react';
+import { Box, Brain } from 'lucide-react';
 import { Button } from '../../common/Button/Button';
-import { SettingRow, SettingToggle, type SettingState } from '../../common/SettingRow/SettingRow';
+import { SettingRow, type SettingState } from '../../common/SettingRow/SettingRow';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { Badge } from '../../common/Badge/Badge';
 import { UsageBar } from '../../common/UsageBar/UsageBar';
 import {
-  fetchAssistantStatus, installRuntime, removeRuntime, setUseSystemOllama,
+  fetchAssistantStatus, installRuntime, removeRuntime,
   pullModel, removeModel, selectModel,
   type AiAssistantStatus, type AiAssistantProgressFrame,
 } from '../../../api/aiIntegration';
@@ -29,8 +29,8 @@ interface LocalAssistantControlsProps {
 }
 
 /**
- * The local (Ollama) assistant rows: runtime download and removal, system
- * Ollama opt-in, and the model catalog with pull, select and remove. Rendered
+ * The local (Ollama) assistant rows: runtime download and removal, and the
+ * model catalog with pull, select and remove. Rendered
  * by Settings > Wingman and by the Wingman onboarding card, so both behave and
  * look the same.
  */
@@ -90,8 +90,6 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
   };
 
   const doInstallRuntime = () => void runAssistantMutation(installRuntime);
-
-  const doSetUseSystemOllama = (enabled: boolean) => void runAssistantMutation(() => setUseSystemOllama(enabled));
 
   const doRemoveRuntime = async () => {
     await runAssistantMutation(removeRuntime);
@@ -158,14 +156,10 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
     return () => clearInterval(id);
   }, [assistantEnabled, transientNow]);
 
-  // The row's state chip is the one-word state; the sentence cases (a system
-  // Ollama in use, download progress) stay as text beside it. A system Ollama
-  // that has since errored out must still surface as an error, not linger on
-  // "using the system installation".
-  const usingSystemOllama = !!assistant?.systemOllamaDetected && runtimeState !== 'error';
+  // The row's state chip is the one-word state; download progress stays as
+  // text beside it.
   const runtimeChip = (): SettingState => {
     if (runtimeState === 'error') return { label: t('settings.ai.assistant.runtime.status.error'), tone: 'warn' };
-    if (usingSystemOllama) return { label: t('settings.ai.assistant.runtime.status.running'), tone: 'good' };
     if (runtimeState === 'downloading') return { label: t('settings.ai.assistant.runtime.status.downloading'), tone: 'accent' };
     if (runtimeState === 'running' || runtimeState === 'installed') {
       return { label: t(`settings.ai.assistant.runtime.status.${runtimeState}`), tone: 'good' };
@@ -173,9 +167,6 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
     return { label: t('settings.ai.assistant.runtime.status.notInstalled'), tone: 'neutral' };
   };
   const runtimeStatusText = (): string | null => {
-    if (usingSystemOllama) {
-      return t('settings.ai.assistant.runtime.status.systemDetected');
-    }
     if (runtimeState === 'downloading' && downloadProgress && downloadProgress.total > 0) {
       return t('settings.ai.assistant.progress.downloading', {
         percent: String(progressPercent(downloadProgress.received, downloadProgress.total)),
@@ -214,13 +205,6 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
 
   if (assistant === null) return null;
 
-  const sysState = assistant.systemOllamaState;
-  const systemNote = sysState === 'notFound' ? t('settings.ai.assistant.runtime.useSystem.notFound')
-    : sysState === 'adopted' ? t('settings.ai.assistant.runtime.useSystem.found')
-    : sysState === undefined && assistant.useSystemOllama
-      ? (assistant.systemOllamaDetected ? t('settings.ai.assistant.runtime.useSystem.found') : t('settings.ai.assistant.runtime.useSystem.notFound'))
-      : null;
-
   return (
     <>
           <SettingRow
@@ -241,7 +225,7 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
               )}
               {/* 'error' offers both: retry the install, or clear
                   whatever is on disk and start over. */}
-              {!assistant.systemOllamaDetected && (runtimeState === 'notInstalled' || runtimeState === 'error') && (
+              {(runtimeState === 'notInstalled' || runtimeState === 'error') && (
                 <Button
                   type="button"
                   tone="accent"
@@ -252,8 +236,7 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
                   {t('settings.ai.assistant.runtime.download')}
                 </Button>
               )}
-              {!assistant.systemOllamaDetected
-                && (runtimeState === 'installed' || runtimeState === 'running' || runtimeState === 'error') && (
+              {(runtimeState === 'installed' || runtimeState === 'running' || runtimeState === 'error') && (
                 <Button
                   type="button"
                   tone="danger"
@@ -266,16 +249,6 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
               )}
             </div>
           </SettingRow>
-          <SettingToggle
-            label={t('settings.ai.assistant.runtime.useSystem.label')}
-            icon={<Server />}
-            iconLeading="subtle"
-            description={t('settings.ai.assistant.runtime.useSystem.description')}
-            checked={assistant.useSystemOllama}
-            onChange={doSetUseSystemOllama}
-            disabled={!serviceOnline || assistantBusy}
-          />
-          {systemNote && <p className={styles.note} role="status">{systemNote}</p>}
           {assistant.lastError && <p className={styles.note} role="alert">{t('settings.ai.assistant.error', { reason: assistant.lastError })}</p>}
           {assistantActionError && <p className={styles.note}>{t('settings.ai.assistant.actionError')}</p>}
 

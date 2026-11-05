@@ -89,18 +89,12 @@ export interface AssistantBusy {
 
 export interface AiAssistantStatus {
   runtimeState: AssistantRuntimeState;
-  systemOllamaDetected: boolean;
-  /** Whether a system Ollama was looked for and found; absent on a service that predates it. */
-  systemOllamaState?: 'off' | 'unchecked' | 'notFound' | 'adopted' | null;
   /** The model download in flight, with its percent source. */
   pull?: AssistantPullProgress | null;
   /** Why the last model download failed; cleared when the next pull starts. */
   pullError?: string | null;
   /** Why the runtime install or start failed. */
   lastError?: string | null;
-  // User opt-in: an Ollama already listening on the default port is only
-  // detected/adopted while this is true.
-  useSystemOllama: boolean;
   downloadProgress: AssistantDownloadProgress | null;
   installedModels: AssistantInstalledModel[];
   activeModel: string;
@@ -120,9 +114,6 @@ export const fetchAssistantStatus = () =>
 
 export const installRuntime = () =>
   postService<AiAssistantStatus>('/ai/assistant/runtime/install', {});
-
-export const setUseSystemOllama = (enabled: boolean) =>
-  postService<AiAssistantStatus>('/ai/assistant/runtime/use-system', { enabled });
 
 export const removeRuntime = () =>
   postService<AiAssistantStatus>('/ai/assistant/runtime/remove', {});

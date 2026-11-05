@@ -221,7 +221,6 @@ const SETTINGS_ITEMS: { tab: string; tabLabelKey: string; labelKey: string; sect
     { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: `settings.ai.capability.${key}.label`, sectionKey: 'settings.ai.title', anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'capability', 'permission', 'access', 'allow', key] }
   )),
   { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.assistant.runtime.label',           sectionKey: 'settings.ai.title', anchor: 'set-ai-integration', keywords: ['ai', 'assistant', 'local', 'runtime', 'ollama', 'install', 'llm'], devTools: true },
-  { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.assistant.runtime.useSystem.label', sectionKey: 'settings.ai.title', anchor: 'set-ai-integration', keywords: ['ai', 'assistant', 'ollama', 'system', 'installed', 'existing'], devTools: true },
   { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.assistant.model.label',             sectionKey: 'settings.ai.title', anchor: 'set-ai-integration', keywords: ['ai', 'assistant', 'model', 'llm', 'ollama', 'download'], devTools: true },
   { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'nexus2Welcome.settingsEntry.rowLabel', anchor: 'set-nexus2-import', keywords: ['nexus 2', 'hyte', 'import', 'migration', 'personalization'] },
 ];
