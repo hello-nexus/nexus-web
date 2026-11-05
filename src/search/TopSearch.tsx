@@ -30,7 +30,7 @@ import { fetchWingmanStream } from '../api/wingman';
 import { useLocalAssistantSetup } from '../hooks/useLocalAssistantSetup';
 import { WingmanModelNotice } from '../components/views/WingmanPage/WingmanModelNotice';
 import { LOCAL_PROVIDER_IDS } from '../components/views/WingmanPage/premiumProvider';
-import { isModelPendingReason } from '../components/views/WingmanPage/wingmanUtils';
+import { modelNoticeKind } from '../components/views/WingmanPage/wingmanUtils';
 import { DEV_TOOLS } from '../lib/devTools';
 import { emitRadialBloomFromElement } from '../lib/backgroundEffects';
 import { HelloGreeting } from './HelloGreeting';
@@ -91,7 +91,8 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
   const localSelected = wingmanStatus !== null && LOCAL_PROVIDER_IDS.includes(wingmanStatus.provider);
   const { setup: localSetup } = useLocalAssistantSetup(DEV_TOOLS && isOpen && online && localSelected);
   // A local model that is not installed and ready (or still arriving) means no ask: say so instead of failing.
-  const modelPending = isModelPendingReason(wingmanStatus) || localSetup?.inFlight === true;
+  const noticeKind = modelNoticeKind(localSetup, wingmanStatus);
+  const modelPending = noticeKind !== null;
   const modelNotReady = modelPending || (localSetup !== null && !localSetup.modelReady);
   const wingmanUsable = DEV_TOOLS && online && wingmanStatus?.available === true && !modelNotReady;
   const bannerHint = useOnboardingHint(WINGMAN_BANNER_HINT_ID, DEV_TOOLS && isOpen && online);
@@ -448,9 +449,9 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
               </div>
             </div>
           )}
-          {modelPending && (
+          {noticeKind !== null && (
             <div className={styles.assistantPanel} role="region" aria-live="polite" aria-label={t('wingman.title')}>
-              <WingmanModelNotice progress={localSetup?.progress ?? null} starting={wingmanStatus?.reason === 'runtime_starting'} />
+              <WingmanModelNotice progress={localSetup?.progress ?? null} kind={noticeKind} />
             </div>
           )}
           {wingman.state === 'error' && !modelPending && (

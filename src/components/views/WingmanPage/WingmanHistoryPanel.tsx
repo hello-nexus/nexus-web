@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { CornerDownRight, Loader2 } from 'lucide-react';
+import { CornerDownRight, Loader2, RotateCw } from 'lucide-react';
+import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { Card } from '../../common/Card/Card';
 import { useTranslation } from '../../../lib/i18n';
 import { runWingmanAction, type WingmanExchange } from '../../../api/wingman';
@@ -8,6 +9,14 @@ import { describeAction, historyEntries, type HistoryEntry } from './actionHisto
 import styles from './WingmanHistoryPanel.module.scss';
 
 const NEAR_END_PX = 80;
+
+const RUN_ERROR_KEYS = {
+  notFound: 'wingman.history.run.notFound',
+  notAllowed: 'wingman.history.run.notAllowed',
+  disabled: 'wingman.history.run.disabled',
+  busy: 'wingman.history.run.busy',
+  error: 'wingman.history.run.error',
+} as const;
 
 interface WingmanHistoryPanelProps {
   exchanges: readonly WingmanExchange[];
@@ -30,7 +39,7 @@ export function WingmanHistoryPanel({ exchanges, onNearEnd, onSelect }: WingmanH
     setRunning(null);
     if (result.kind === 'ok') push({ title: result.summary || t('wingman.history.runOk') });
     else if (result.kind === 'failed') push({ title: t('wingman.history.runFailed'), body: result.summary || undefined });
-    else push({ title: t(`wingman.history.run.${result.kind}`) });
+    else push({ title: t(RUN_ERROR_KEYS[result.kind]) });
   };
 
   return (
@@ -45,17 +54,22 @@ export function WingmanHistoryPanel({ exchanges, onNearEnd, onSelect }: WingmanH
         {entries.length === 0 && <li className={styles.empty}>{t('wingman.history.empty')}</li>}
         {entries.map((entry) => (
           <li key={entry.key} className={styles.item}>
-            <button
-              type="button"
-              className={styles.entry}
-              disabled={running !== null}
-              aria-busy={running === entry.key}
-              aria-label={t('wingman.history.runAria', { action: describeAction(t, entry.action) })}
-              onClick={() => { void run(entry); }}
-            >
-              <span className={styles.what}>{describeAction(t, entry.action)}</span>
-              <time className={styles.when} dateTime={entry.ts}>{formatter.format(new Date(entry.ts))}</time>
-            </button>
+            <HoverTooltip body={t('wingman.history.runHint')}>
+              <button
+                type="button"
+                className={styles.entry}
+                disabled={running !== null}
+                aria-busy={running === entry.key}
+                aria-label={t('wingman.history.runAria', { action: describeAction(t, entry.action) })}
+                onClick={() => { void run(entry); }}
+              >
+                <span className={styles.what}>
+                  <RotateCw size={14} className={styles.runIcon} aria-hidden />
+                  {describeAction(t, entry.action)}
+                </span>
+                <time className={styles.when} dateTime={entry.ts}>{formatter.format(new Date(entry.ts))}</time>
+              </button>
+            </HoverTooltip>
             {running === entry.key && <Loader2 size={14} className={styles.spin} role="img" aria-label={t('wingman.history.running')} />}
             <button
               type="button"

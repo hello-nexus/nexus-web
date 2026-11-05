@@ -70,9 +70,17 @@
 
 .what {
   @include text-body;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
 }
 
 .when {
   @include text-caption;
+  color: var(--text-dim);
+}
+
+.runIcon {
+  flex: none;
   color: var(--text-dim);
 }

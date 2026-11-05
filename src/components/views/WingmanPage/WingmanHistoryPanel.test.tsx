@@ -39,6 +39,14 @@ describe('WingmanHistoryPanel', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it('toasts a network failure with its own message, not a raw key', async () => {
+    vi.mocked(runWingmanAction).mockResolvedValue({ kind: 'error' });
+    render(<WingmanHistoryPanel exchanges={[exchange]} onNearEnd={vi.fn()} onSelect={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /wingman\.history\.runAria/ }));
+    await waitFor(() => expect(toast.push).toHaveBeenCalledWith({ title: 'wingman.history.run.error' }));
+  });
+
   it('toasts a failure and keeps the jump control separate', async () => {
     vi.mocked(runWingmanAction).mockResolvedValue({ kind: 'disabled' });
     const onSelect = vi.fn();

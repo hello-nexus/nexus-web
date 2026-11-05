@@ -62,7 +62,7 @@ export function WingmanModelControl({ assistant, serviceOnline, onStatus }: Wing
         {loaded ? (
           <Button size="sm" onClick={() => { void run(unloadModel); }} disabled={locked}>{t('wingman.model.unload')}</Button>
         ) : (
-          <Button size="sm" tone="accent" onClick={() => { void run(() => loadModel(target)); }} disabled={locked || target === '' || !installedIds.includes(target)}>
+          <Button size="sm" tone="accent" onClick={() => { void run(() => loadModel(target)); }} disabled={locked || assistant.runtimeState !== 'running' || target === '' || !installedIds.includes(target)}>
             {t('wingman.model.load')}
           </Button>
         )}

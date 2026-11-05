@@ -20,7 +20,7 @@ export function UsageBar({ value, color, partValue }: UsageBarProps) {
         />
       )}
       {partValue !== undefined && partValue > 0 && (
-        <div className={styles.part} style={{ width: `${Math.min(1, partValue) * 100}%` }} />
+        <div className={styles.part} style={{ width: `${Math.min(Math.max(0, value), Math.min(1, partValue)) * 100}%` }} />
       )}
     </div>
   );

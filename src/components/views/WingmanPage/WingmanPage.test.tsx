@@ -544,13 +544,45 @@ describe('WingmanPage', () => {
       expect(screen.queryByRole('log')).not.toBeInTheDocument();
     });
 
-    it('shows the setup, not the chat, when no model is installed even with history', async () => {
+    it('shows the chooser, not the chat and not the local screen, for a fresh install with nothing in progress', async () => {
       vi.mocked(fetchWingmanStatus).mockResolvedValue(localStatus());
-      vi.mocked(fetchAssistantStatus).mockResolvedValue(makeAssistant({ installedModels: [], activeModel: '' }));
+      vi.mocked(fetchAssistantStatus).mockResolvedValue(makeAssistant({ runtimeState: 'notInstalled', installedModels: [], activeModel: '' }));
+      render(<WingmanPage serviceOnline />);
+
+      expect(await screen.findByText('setup-screen')).toBeInTheDocument();
+      expect(screen.queryByText('setup-screen-local')).not.toBeInTheDocument();
+      expect(screen.queryByRole('log')).not.toBeInTheDocument();
+    });
+
+    it('reopens the local screen for a runtime install in progress', async () => {
+      vi.mocked(fetchWingmanStatus).mockResolvedValue(localStatus());
+      vi.mocked(fetchAssistantStatus).mockResolvedValue(makeAssistant({ runtimeState: 'downloading', installedModels: [], activeModel: '', busy: { kind: 'installingRuntime' } }));
       render(<WingmanPage serviceOnline />);
 
       expect(await screen.findByText('setup-screen-local')).toBeInTheDocument();
-      expect(screen.queryByRole('log')).not.toBeInTheDocument();
+    });
+
+    it('keeps the chat and shows a starting notice while the runtime starts with a model installed', async () => {
+      vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ ...localStatus(), available: false, reason: 'runtime_starting' }));
+      vi.mocked(fetchAssistantStatus).mockResolvedValue(makeAssistant({ runtimeState: 'starting', installedModels: [{ id: 'qwen', sizeBytes: 1 }] }));
+      render(<WingmanPage serviceOnline />);
+
+      expect(await screen.findByRole('log')).toBeInTheDocument();
+      expect(await screen.findByText('wingman.model.starting')).toBeInTheDocument();
+      expect(screen.queryByText(/setup-screen/)).not.toBeInTheDocument();
+    });
+
+    it('says the model is loading, not downloading, while it loads, and ignores a pull of another model', async () => {
+      vi.mocked(fetchWingmanStatus).mockResolvedValue(localStatus());
+      vi.mocked(fetchAssistantStatus).mockResolvedValue(makeAssistant({ busy: { kind: 'loadingModel', model: 'qwen' } }));
+      const first = render(<WingmanPage serviceOnline />);
+      expect(await screen.findByText('wingman.model.loading')).toBeInTheDocument();
+      first.unmount();
+
+      vi.mocked(fetchAssistantStatus).mockResolvedValue(makeAssistant({ busy: { kind: 'pullingModel', model: 'other' }, pull: { model: 'other', status: 'pulling', received: 1, total: 10 } }));
+      render(<WingmanPage serviceOnline />);
+      expect(await screen.findByRole('log')).toBeInTheDocument();
+      expect(screen.queryByText('wingman.model.downloadingWait')).not.toBeInTheDocument();
     });
 
     it('shows the GPU model control and the Chat card header once the model is ready', async () => {

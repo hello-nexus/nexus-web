@@ -27,7 +27,7 @@ import { WingmanSetup } from './WingmanSetup';
 import { WingmanModelControl } from './WingmanModelControl';
 import { WingmanModelNotice } from './WingmanModelNotice';
 import { LOCAL_PROVIDER_IDS } from './premiumProvider';
-import { appendExchange, formatCostUsd, isModelPendingReason, prependOlder, totalCostUsd } from './wingmanUtils';
+import { appendExchange, formatCostUsd, modelNoticeKind, prependOlder, totalCostUsd } from './wingmanUtils';
 import styles from './WingmanPage.module.scss';
 
 const LOAD_OLDER_THRESHOLD_PX = 80;
@@ -189,11 +189,18 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const localSelected = status !== null && localProvider?.id === status.provider;
   // The service calls Wingman available once the local runtime is up, even before any model is installed or
   // while one downloads, so setup-vs-chat follows the assistant status instead.
-  const { assistant, setup: localSetup, refresh: refreshLocalSetup, apply: applyAssistant } = useLocalAssistantSetup(serviceOnline && localSelected);
+  // While setup shows, the Wingman Local rows poll the same endpoint themselves; this page stays quiet.
+  const setupShownRef = useRef(false);
+  const { assistant, setup: localSetup, refresh: refreshLocalSetup, apply: applyAssistant } = useLocalAssistantSetup(serviceOnline && localSelected, setupShownRef);
   // No installed, usable model means no chat: the setup shows instead, with the live download progress.
-  const localSetupOpen = localSetup !== null && !localSetup.modelReady;
-  const modelPending = isModelPendingReason(status) || localSetup?.inFlight === true;
+  // Setup shows while the selected model is not installed, a runtime install or model download runs, or the runtime
+  // failed. A runtime that is only starting, or a model that is loading, keeps the chat and shows a notice.
+  const setupResuming = localSetup !== null && (localSetup.inFlight || localSetup.runtimeError);
+  const localSetupOpen = localSetup !== null && (setupResuming || !localSetup.hasModel);
+  const noticeKind = modelNoticeKind(localSetup, status);
+  const modelPending = noticeKind !== null;
   const showSetup = status !== null && (choosing || localSetupOpen || (!loading && !loadFailed && !status.available && exchanges.length === 0 && !asking));
+  useEffect(() => { setupShownRef.current = showSetup; }, [showSetup]);
   const inputDisabled = asking || activity.active > 0 || unavailable || status === null;
 
   const ensureEnabled = async (): Promise<boolean> => {
@@ -258,7 +265,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
           serviceOnline={serviceOnline}
           onEnable={ensureEnabled}
           onLocalReady={() => { void refreshLocalSetup(); void switchToLocal(); }}
-          resumeLocal={localSetupOpen}
+          resumeLocal={setupResuming}
           onChooseProvider={(patch) => { void setConfig(patch).then(() => setChoosing(false)); }}
           onCancel={choosing && status.available ? () => setChoosing(false) : undefined}
         />
@@ -305,8 +312,8 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
                   {t('wingman.off')}
                 </Notice>
               )}
-              {unavailable && status?.enabled !== false && modelPending && (
-                <WingmanModelNotice progress={localSetup?.progress ?? null} starting={status?.reason === 'runtime_starting'} />
+              {status?.enabled !== false && noticeKind !== null && (
+                <WingmanModelNotice progress={localSetup?.progress ?? null} kind={noticeKind} />
               )}
               {unavailable && status?.enabled !== false && !modelPending && <Notice tone="warning" role="status">{t('wingman.unavailable')}</Notice>}
               <div className={styles.inputRow}>

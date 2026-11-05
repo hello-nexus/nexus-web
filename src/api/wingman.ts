@@ -93,7 +93,7 @@ export type WingmanAskResult =
   | { kind: 'busy' }
   /** The service refused because Wingman is not ready; reason is its machine-readable code. */
   | { kind: 'unavailable'; reason: string }
-  /** The question exceeded the length limit (400). */
+  /** The question exceeded the length limit; decided client side, never from a response. */
   | { kind: 'tooLong' }
   | { kind: 'error' };
 
@@ -119,7 +119,6 @@ export async function askWingman(text: string, signal?: AbortSignal): Promise<Wi
     const body = (await response?.json().catch(() => null)) as { reason?: string } | null;
     return body?.reason ? { kind: 'unavailable', reason: body.reason } : { kind: 'busy' };
   }
-  if (status === 400) return { kind: 'tooLong' };
   if (!response || !response.ok) return { kind: 'error' };
   try {
     const body = (await response.json()) as { exchange?: WingmanExchange };

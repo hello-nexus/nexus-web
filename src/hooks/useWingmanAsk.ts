@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { wingmanAskFinished, wingmanAskStarted } from '../lib/wingmanActivity';
+import { MAX_ASK_CHARS } from '../components/views/WingmanPage/wingmanUtils';
 import { askWingman, type WingmanAskResult, type WingmanExchange } from '../api/wingman';
 
 export type WingmanAskState = 'idle' | 'loading' | 'success' | 'busy' | 'unavailable' | 'tooLong' | 'error';
@@ -32,6 +33,10 @@ export function useWingmanAsk(): WingmanAsk {
 
   const ask = useCallback(async (text: string) => {
     if (inFlight.current) return null;
+    if (text.trim().length > MAX_ASK_CHARS) {
+      setState('tooLong');
+      return { kind: 'tooLong' } as const;
+    }
     inFlight.current = true;
     setState('loading');
     setQuestion(text);

@@ -56,15 +56,28 @@ describe('localSetupState', () => {
     runtimeState: 'running', downloadProgress: null, installedModels: [], activeModel: 'm',
     catalog: [], gpuMemoryGb: null, busy: null,
   };
+  const installed = [{ id: 'm', sizeBytes: 1 }];
 
-  it('is in flight with a fraction while a pull runs, and not ready until the model is installed', () => {
+  it('is in flight with a fraction while the selected model downloads', () => {
     const state = localSetupState({ ...base, busy: { kind: 'pullingModel', model: 'm' }, pull: { model: 'm', status: 'pulling', received: 25, total: 100 } }, null);
-    expect(state).toEqual({ inFlight: true, modelReady: false, progress: 0.25 });
+    expect(state).toMatchObject({ inFlight: true, modelReady: false, progress: 0.25 });
+  });
+
+  it('ignores a download of another model, a removal, and reports a load separately', () => {
+    expect(localSetupState({ ...base, installedModels: installed, busy: { kind: 'pullingModel', model: 'other' } }, null).inFlight).toBe(false);
+    expect(localSetupState({ ...base, installedModels: installed, busy: { kind: 'removingModel', model: 'other' } }, null).inFlight).toBe(false);
+    expect(localSetupState({ ...base, installedModels: installed, busy: { kind: 'loadingModel', model: 'm' } }, null))
+      .toMatchObject({ inFlight: false, loading: true, modelReady: true });
+  });
+
+  it('counts a runtime install, and a runtime start with an installed model keeps the model', () => {
+    expect(localSetupState({ ...base, runtimeState: 'notInstalled', busy: { kind: 'installingRuntime' } }, null).inFlight).toBe(true);
+    expect(localSetupState({ ...base, runtimeState: 'starting', installedModels: installed }, null))
+      .toMatchObject({ starting: true, hasModel: true, modelReady: false, inFlight: false });
   });
 
   it('is ready only once the active model is installed and the runtime is up', () => {
-    expect(localSetupState({ ...base, installedModels: [{ id: 'm', sizeBytes: 1 }] }, null))
-      .toEqual({ inFlight: false, modelReady: true, progress: null });
-    expect(localSetupState({ ...base, runtimeState: 'notInstalled', installedModels: [{ id: 'm', sizeBytes: 1 }] }, null).modelReady).toBe(false);
+    expect(localSetupState({ ...base, installedModels: installed }, null)).toMatchObject({ inFlight: false, modelReady: true, progress: null });
+    expect(localSetupState({ ...base, runtimeState: 'notInstalled', installedModels: installed }, null).modelReady).toBe(false);
   });
 });

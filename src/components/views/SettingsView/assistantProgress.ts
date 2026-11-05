@@ -26,8 +26,15 @@ export function progressPercent(received: number, total: number): number {
 }
 
 export interface LocalSetupState {
-  /** A runtime install/start or a model download is queued or running. */
+  /** A runtime install, or a download of the selected model, is queued or running. Nothing else counts. */
   inFlight: boolean;
+  /** The selected model is being loaded into GPU memory. */
+  loading: boolean;
+  /** The runtime is starting. */
+  starting: boolean;
+  runtimeError: boolean;
+  /** The selected model is installed, whether or not the runtime is up. */
+  hasModel: boolean;
   /** The runtime is up and the selected model is installed. */
   modelReady: boolean;
   /** Fraction in [0, 1] of the download in flight; null when none reports a size. */
@@ -37,21 +44,32 @@ export interface LocalSetupState {
 /**
  * Where the local assistant setup stands, from the service status plus the
  * latest live frame. A frame only wins while it reports something in flight,
- * the same rule the Wingman Local controls use for their rows.
+ * the same rule the Wingman Local controls use for their rows. A removal or a
+ * download of a model other than the selected one is not part of the setup.
  */
 export function localSetupState(assistant: AiAssistantStatus, frame: AiAssistantProgressFrame | null): LocalSetupState {
   const frameTransient = frame !== null && isAssistantTransient(frame.runtimeState, frame.pull);
   const runtimeState = frameTransient && frame ? frame.runtimeState : assistant.runtimeState;
   const pull = frameTransient && frame ? frame.pull : assistant.pull ?? null;
   const runtimeUp = runtimeState === 'running' || runtimeState === 'installed';
-  const byteProgress = pull && pull.total > 0
-    ? pull
-    : frameTransient && frame?.downloadProgress && frame.downloadProgress.total > 0 ? frame.downloadProgress
-    : assistant.downloadProgress && assistant.downloadProgress.total > 0 && runtimeState === 'downloading' ? assistant.downloadProgress
-    : null;
+  const active = assistant.activeModel;
+  // Before a model is selected, the download in flight is the one being set up.
+  const forSelected = (model: string | undefined) => active === '' || model === active;
+  const pulling = (assistant.busy?.kind === 'pullingModel' && forSelected(assistant.busy.model))
+    || (pull !== null && pull.status !== 'success' && forSelected(pull.model));
+  const installing = runtimeState === 'downloading' || assistant.busy?.kind === 'installingRuntime';
+  const selectedPull = pull !== null && forSelected(pull.model) && pull.total > 0 ? pull : null;
+  const byteProgress = selectedPull
+    ?? (frameTransient && frame?.downloadProgress && frame.downloadProgress.total > 0 ? frame.downloadProgress : null)
+    ?? (assistant.downloadProgress && assistant.downloadProgress.total > 0 && runtimeState === 'downloading' ? assistant.downloadProgress : null);
+  const hasModel = active !== '' && assistant.installedModels.some(m => m.id === active);
   return {
     progress: byteProgress ? Math.max(0, Math.min(1, byteProgress.received / byteProgress.total)) : null,
-    inFlight: assistant.busy != null || isAssistantTransient(runtimeState, pull),
-    modelReady: runtimeUp && assistant.activeModel !== '' && assistant.installedModels.some(m => m.id === assistant.activeModel),
+    inFlight: pulling || installing,
+    loading: assistant.busy?.kind === 'loadingModel',
+    starting: runtimeState === 'starting',
+    runtimeError: runtimeState === 'error',
+    hasModel,
+    modelReady: runtimeUp && hasModel,
   };
 }

@@ -47,6 +47,8 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
   const [assistantActionError, setAssistantActionError] = useState(false);
   const [gpuRefusedId, setGpuRefusedId] = useState<string | null>(null);
   const wasTransientRef = useRef(false);
+  const pollingRef = useRef(false);
+  const statusSeqRef = useRef(0);
 
   const assistantProgress = useTopic<AiAssistantProgressFrame>('aiAssistant', assistantEnabled);
 
@@ -87,6 +89,7 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
       } catch {
         resp = null;
       }
+      statusSeqRef.current += 1;
       setAssistant(resp ?? await fetchAssistantStatus());
       // A null response means the request itself failed - the section
       // still reconciles to the server's actual state above, but a silent
@@ -168,7 +171,13 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
   useEffect(() => {
     if (!assistantEnabled || !transientNow) return;
     const id = setInterval(() => {
-      fetchAssistantStatus().then(data => { if (data) setAssistant(data); });
+      // One poll at a time, and a response that a mutation outdated is dropped.
+      if (pollingRef.current) return;
+      pollingRef.current = true;
+      const seq = statusSeqRef.current;
+      fetchAssistantStatus()
+        .then(data => { if (data && statusSeqRef.current === seq) setAssistant(data); })
+        .finally(() => { pollingRef.current = false; });
     }, 1000);
     return () => clearInterval(id);
   }, [assistantEnabled, transientNow]);

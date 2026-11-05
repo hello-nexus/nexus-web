@@ -1283,9 +1283,18 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const customEntryFor = (key: string | null) =>
     (isCustomEffectKey(key) ? customEffects.find(e => e.id === customEffectId(key)) : undefined);
   const activeCustom = customEntryFor(activeEffect);
-  // Wingman's "open the Studio" option lands here: the same target the Studio button opens.
+  // Wingman's "open the Studio" option lands here. It waits for the custom effects list so the Studio
+  // opens on the active custom effect, the same target the Studio button uses, not a blank one.
   const activeCustomId = activeCustom?.id ?? null;
-  useSearchSignal('open-studio', useCallback(() => setStudioTarget({ id: activeCustomId }), [activeCustomId]));
+  const [studioRequested, setStudioRequested] = useState(false);
+  useSearchSignal('open-studio', useCallback(() => {
+    void (customEffectsLoaded() ? Promise.resolve() : refreshCustomEffects()).then(() => setStudioRequested(true));
+  }, []));
+  useEffect(() => {
+    if (!studioRequested) return;
+    setStudioRequested(false);
+    setStudioTarget({ id: activeCustomId });
+  }, [studioRequested, activeCustomId]);
   // A saved effect matching the search keeps the browser's no-matches hint away.
   const savedMatch = viewMode === 'animate' && effectQuery.trim() !== ''
     && customEffects.some(e => matchesAllWords(effectQuery, [e.name]));

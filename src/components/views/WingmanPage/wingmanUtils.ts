@@ -1,3 +1,4 @@
+import type { LocalSetupState } from '../SettingsView/assistantProgress';
 import type { WingmanExchange, WingmanModel, WingmanProvider, WingmanStatus } from '../../../api/wingman';
 
 export function totalCostUsd(exchanges: readonly WingmanExchange[]): number {
@@ -43,18 +44,27 @@ export function modelForProvider(provider: WingmanProvider, currentModel: string
   return provider.models[0]?.id;
 }
 
+export type ModelNoticeKind = 'downloading' | 'starting' | 'loading';
+
+/** What the local model is doing that makes Wingman wait, or null when nothing is. Drives the non-error notice. */
+export function modelNoticeKind(setup: LocalSetupState | null, status: WingmanStatus | null): ModelNoticeKind | null {
+  if (setup?.loading) return 'loading';
+  if (setup?.inFlight) return 'downloading';
+  if (setup?.starting || status?.reason === 'runtime_starting') return 'starting';
+  if (isModelPendingReason(status)) return 'downloading';
+  return null;
+}
+
 const MODEL_PENDING_REASONS = ['model_downloading', 'runtime_starting', 'runtime_installing'];
 
-/** The single place the service's reason for an unavailable Wingman is read. */
-export function unavailableReason(status: WingmanStatus | null): string | null {
-  return status?.reason ?? null;
-}
-
-/** True while the unavailability is a download or runtime start that will resolve by itself. */
+/** True while the service says Wingman is unavailable for a download or runtime start that will resolve by itself. */
 export function isModelPendingReason(status: WingmanStatus | null): boolean {
-  const reason = unavailableReason(status);
+  const reason = status?.reason ?? null;
   return reason !== null && MODEL_PENDING_REASONS.includes(reason);
 }
+
+/** Longest question the service accepts, in characters. */
+export const MAX_ASK_CHARS = 1200;
 
 /** One decimal at most, in the viewer's locale. */
 export function formatDecimal(n: number): string {
