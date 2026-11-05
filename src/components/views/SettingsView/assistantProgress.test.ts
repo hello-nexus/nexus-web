@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { isAssistantTransient, localSetupState, progressPercent } from './assistantProgress';
-import type { AiAssistantStatus, AssistantPullProgress } from '../../../api/aiIntegration';
+import type { AiAssistantProgressFrame, AiAssistantStatus, AssistantPullProgress } from '../../../api/aiIntegration';
 
 function pull(overrides: Partial<AssistantPullProgress> = {}): AssistantPullProgress {
   return { model: 'qwen3.5:4b', status: 'pulling manifest', received: 0, total: 0, ...overrides };
@@ -68,6 +68,13 @@ describe('localSetupState', () => {
     expect(localSetupState({ ...base, installedModels: installed, busy: { kind: 'removingModel', model: 'other' } }, null).inFlight).toBe(false);
     expect(localSetupState({ ...base, installedModels: installed, busy: { kind: 'loadingModel', model: 'm' } }, null))
       .toMatchObject({ inFlight: false, loading: true, modelReady: true });
+  });
+
+  it('survives a live runtime-install frame that carries no pull', () => {
+    // The service omits `pull` from frames sent while the runtime downloads.
+    const frame = { runtimeState: 'downloading', downloadProgress: { received: 5, total: 10 } } as unknown as AiAssistantProgressFrame;
+    expect(localSetupState({ ...base, runtimeState: 'notInstalled', busy: { kind: 'installingRuntime' } }, frame))
+      .toMatchObject({ inFlight: true, progress: 0.5 });
   });
 
   it('counts a runtime install, and a runtime start with an installed model keeps the model', () => {

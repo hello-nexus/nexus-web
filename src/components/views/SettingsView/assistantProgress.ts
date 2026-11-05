@@ -50,7 +50,7 @@ export interface LocalSetupState {
 export function localSetupState(assistant: AiAssistantStatus, frame: AiAssistantProgressFrame | null): LocalSetupState {
   const frameTransient = frame !== null && isAssistantTransient(frame.runtimeState, frame.pull);
   const runtimeState = frameTransient && frame ? frame.runtimeState : assistant.runtimeState;
-  const pull = frameTransient && frame ? frame.pull : assistant.pull ?? null;
+  const pull = (frameTransient && frame ? frame.pull : assistant.pull) ?? null;
   const runtimeUp = runtimeState === 'running' || runtimeState === 'installed';
   const active = assistant.activeModel;
   // Before a model is selected, the download in flight is the one being set up.
