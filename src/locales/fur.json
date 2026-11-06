@@ -6389,6 +6389,7 @@
   "wingman.turnOn": "Impiche Wingman",
   "wingman.typing": "Wingman al sta scrivint",
   "wingman.unavailable": "Wingman nol è disponibil. Sielç un altri furnidôr.",
+  "wingman.usage.cache": "Cache {read} leûts, {write} scrits",
   "wingman.usage.cost": "Cost {cost}",
   "wingman.usage.duration": "{seconds}s",
   "wingman.usage.tokens": "Token {input} in jentrade, {output} in jessude"

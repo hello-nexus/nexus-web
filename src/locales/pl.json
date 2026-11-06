@@ -6441,6 +6441,7 @@
   "wingman.turnOn": "Włącz Wingmana",
   "wingman.typing": "Wingman pisze",
   "wingman.unavailable": "Wingman jest niedostępny. Wybierz innego dostawcę.",
+  "wingman.usage.cache": "Pamięć podręczna: {read} odczyt, {write} zapis",
   "wingman.usage.cost": "Koszt {cost}",
   "wingman.usage.duration": "{seconds} s",
   "wingman.usage.tokens": "Tokeny: {input} wejście, {output} wyjście"

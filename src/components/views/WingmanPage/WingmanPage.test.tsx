@@ -71,7 +71,7 @@ function makeExchange(id: string, overrides: Partial<WingmanExchange> = {}): Win
     model: 'm1',
     effort: 'medium',
     actions: [],
-    usage: { inputTokens: 100, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0.5 },
+    usage: { inputTokens: 100, outputTokens: 20, cacheReadTokens: 4000, cacheWriteTokens: 500, costUsd: 0.5 },
     error: null,
     durationMs: 2500,
     ...overrides,
@@ -130,7 +130,7 @@ describe('WingmanPage', () => {
     render(<WingmanPage serviceOnline />);
     await screen.findByText('question e1');
 
-    for (const hidden of ['get_lighting_state', 'anthropic', 'm1', /wingman\.usage\.tokens/, /wingman\.usage\.cost/, /wingman\.cost\.total/]) {
+    for (const hidden of ['get_lighting_state', 'anthropic', 'm1', /wingman\.usage\.tokens/, /wingman\.usage\.cache/, /wingman\.usage\.cost/, /wingman\.cost\.total/]) {
       expect(screen.queryByText(hidden)).not.toBeInTheDocument();
     }
     expect(screen.queryByText(/anthropic m1/)).not.toBeInTheDocument();
@@ -149,6 +149,7 @@ describe('WingmanPage', () => {
     expect(await screen.findByText('get_lighting_state({"zone":"a"})')).toBeInTheDocument();
     expect(screen.getByText(/anthropic m1/)).toBeInTheDocument();
     expect(screen.getByText(/wingman\.usage\.tokens input=100 output=20/)).toBeInTheDocument();
+    expect(screen.getByText(/wingman\.usage\.cache read=4[,.\s]?000 write=500/)).toBeInTheDocument();
     expect(screen.getByText(/wingman\.cost\.total cost=.*0\.50/)).toBeInTheDocument();
     expect(localStorage.getItem('nexus.wingman.debug')).toBe('true');
   });

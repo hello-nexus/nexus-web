@@ -6389,6 +6389,7 @@
   "wingman.turnOn": "Wingman をオンにする",
   "wingman.typing": "Wingman が入力中",
   "wingman.unavailable": "Wingman は利用できません。別のプロバイダーを選んでください。",
+  "wingman.usage.cache": "キャッシュ 読み取り {read}、書き込み {write}",
   "wingman.usage.cost": "コスト {cost}",
   "wingman.usage.duration": "{seconds} 秒",
   "wingman.usage.tokens": "トークン 入力 {input}、出力 {output}"

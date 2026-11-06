@@ -6389,6 +6389,7 @@
   "wingman.turnOn": "Wingman 켜기",
   "wingman.typing": "Wingman이 입력 중",
   "wingman.unavailable": "Wingman을 사용할 수 없습니다. 다른 제공자를 선택하세요.",
+  "wingman.usage.cache": "캐시 읽기 {read}, 쓰기 {write}",
   "wingman.usage.cost": "비용 {cost}",
   "wingman.usage.duration": "{seconds}초",
   "wingman.usage.tokens": "토큰 입력 {input}, 출력 {output}"

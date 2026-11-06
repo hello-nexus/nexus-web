@@ -6389,6 +6389,7 @@
   "wingman.turnOn": "Attiva Wingman",
   "wingman.typing": "Wingman sta scrivendo",
   "wingman.unavailable": "Wingman non è disponibile. Scegli un altro provider.",
+  "wingman.usage.cache": "Cache {read} letti, {write} scritti",
   "wingman.usage.cost": "Costo {cost}",
   "wingman.usage.duration": "{seconds}s",
   "wingman.usage.tokens": "Token {input} in ingresso, {output} in uscita"

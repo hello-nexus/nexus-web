@@ -6441,6 +6441,7 @@
   "wingman.turnOn": "Zapnout Wingmana",
   "wingman.typing": "Wingman píše",
   "wingman.unavailable": "Wingman není dostupný. Vyberte jiného poskytovatele.",
+  "wingman.usage.cache": "Mezipaměť: {read} načteno, {write} zapsáno",
   "wingman.usage.cost": "Náklady {cost}",
   "wingman.usage.duration": "{seconds} s",
   "wingman.usage.tokens": "Tokeny: {input} vstup, {output} výstup"

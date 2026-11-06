@@ -53,6 +53,9 @@ export function WingmanExchangeView({ exchange, latest, optionsDisabled, onOptio
                 {usage && (
                   <div>{`${t('wingman.usage.tokens', { input: formatCount(usage.inputTokens), output: formatCount(usage.outputTokens) })} ${t('wingman.usage.cost', { cost: formatCostUsd(usage.costUsd) })}`}</div>
                 )}
+                {usage && (usage.cacheReadTokens > 0 || usage.cacheWriteTokens > 0) && (
+                  <div>{t('wingman.usage.cache', { read: formatCount(usage.cacheReadTokens), write: formatCount(usage.cacheWriteTokens) })}</div>
+                )}
                 <div>{t('wingman.usage.duration', { seconds: formatSeconds(exchange.durationMs) })}</div>
               </div>
             )}

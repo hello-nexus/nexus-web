@@ -6389,6 +6389,7 @@
   "wingman.turnOn": "Wingman'ı aç",
   "wingman.typing": "Wingman yazıyor",
   "wingman.unavailable": "Wingman kullanılamıyor. Başka bir sağlayıcı seçin.",
+  "wingman.usage.cache": "Önbellek {read} okuma, {write} yazma",
   "wingman.usage.cost": "Maliyet {cost}",
   "wingman.usage.duration": "{seconds} sn",
   "wingman.usage.tokens": "Token {input} giriş, {output} çıkış"

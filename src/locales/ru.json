@@ -6441,6 +6441,7 @@
   "wingman.turnOn": "Включить Wingman",
   "wingman.typing": "Wingman печатает",
   "wingman.unavailable": "Wingman недоступен. Выберите другого поставщика.",
+  "wingman.usage.cache": "Кэш: {read} прочитано, {write} записано",
   "wingman.usage.cost": "Стоимость {cost}",
   "wingman.usage.duration": "{seconds} с",
   "wingman.usage.tokens": "Токены: {input} на входе, {output} на выходе"
