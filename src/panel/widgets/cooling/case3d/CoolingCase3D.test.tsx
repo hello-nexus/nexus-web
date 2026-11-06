@@ -1,21 +1,23 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FanChannel } from '../../../../api/cooling';
 import type { CoolingLayout } from '../../../../api/coolingLayout';
 import { onOpenBuild } from '../../../../components/views/BuildPage/buildNav';
 import { VISUAL_TIME_SCALE } from '../../../../lib/cooling/flow/flowParams';
 import { CoolingCase3D } from './CoolingCase3D';
 import { createCaseRenderer, type PickHandler } from './coolingCaseRenderer';
+import { SETTLING_NOTICE_DELAY_MS, SETTLING_NOTICE_MIN_SHOWN_MS } from './useSettlingNotice';
 
 const h = vi.hoisted(() => ({
   flowSupported: true,
   setup: { record: null as unknown, loaded: false },
   layout: { layout: { directions: {}, bindings: [], tests: [] } as unknown, settled: false, failed: false, edit: vi.fn() },
   devTools: true,
+  settlingOnAttach: false,
   patch: vi.fn(),
   pick: { current: null as null | ((key: string | null, x: number, y: number, mods?: { toggle: boolean; add: boolean }) => void) },
   drag: { current: null as null | (() => void) },
-  renderers: [] as { setState: ReturnType<typeof vi.fn>; setTemps: ReturnType<typeof vi.fn>; setAnchors: ReturnType<typeof vi.fn>; setSpanListener: ReturnType<typeof vi.fn>; resize: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn>; flowSupported: boolean }[],
+  renderers: [] as { setState: ReturnType<typeof vi.fn>; setTemps: ReturnType<typeof vi.fn>; setAnchors: ReturnType<typeof vi.fn>; setSpanListener: ReturnType<typeof vi.fn>; setSettlingListener: ReturnType<typeof vi.fn>; resize: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn>; flowSupported: boolean }[],
 }));
 
 vi.mock('../../../../lib/devTools', () => ({ get DEV_TOOLS() { return h.devTools; } }));
@@ -26,7 +28,7 @@ vi.mock('./coolingCaseRenderer', () => ({
   createCaseRenderer: vi.fn((_canvas: HTMLCanvasElement, onPick: PickHandler, onDrag?: () => void) => {
     h.pick.current = onPick;
     h.drag.current = onDrag ?? null;
-    const r = { setState: vi.fn(), setTemps: vi.fn(), setAnchors: vi.fn(), setSpanListener: vi.fn(), resize: vi.fn(), dispose: vi.fn(), get flowSupported() { return h.flowSupported; } };
+    const r = { setState: vi.fn(), setTemps: vi.fn(), setAnchors: vi.fn(), setSpanListener: vi.fn(), setSettlingListener: vi.fn((l: ((s: boolean) => void) | null) => { if (l && h.settlingOnAttach) l(true); }), resize: vi.fn(), dispose: vi.fn(), get flowSupported() { return h.flowSupported; } };
     h.renderers.push(r);
     return r;
   }),
@@ -598,7 +600,7 @@ describe('CoolingCase3D airflow controls', () => {
     expect(state.flow.fanCfm['front:120:0']).toBeGreaterThan(0);
     expect(state.flow.fanCfm['rear:120:0']).toBeGreaterThan(0);
     expect(new Set(state.simulated)).toEqual(new Set(['front:120:0', 'rear:120:0']));
-    expect(state.flowOptions).toEqual({ particles: true, collisions: false, heat: false, speed: 0.6, timeScale: VISUAL_TIME_SCALE });
+    expect(state.flowOptions).toEqual({ particles: true, collisions: false, grid: false, heat: false, speed: 0.6, timeScale: VISUAL_TIME_SCALE });
   });
 
   it('keeps the flow input when a setup ping changes nothing it reads', () => {
@@ -625,18 +627,7 @@ describe('CoolingCase3D airflow controls', () => {
   it('has no speed slider and a fixed normal speed', () => {
     mountReady();
     expect(screen.queryByRole('slider')).toBeNull();
-    expect(lastState().flowOptions).toEqual({ particles: true, collisions: false, heat: false, speed: 0.6, timeScale: VISUAL_TIME_SCALE });
-  });
-
-  it('slow mo scales the particle step to a quarter without re-solving', () => {
-    mountReady();
-    const flow = lastState().flow;
-    fireEvent.click(screen.getByRole('switch', { name: 'cooling.case3d.flow.slowMo' }));
-    expect(lastState().flowOptions.speed).toBe(0.15);
-    expect(lastState().flowOptions.timeScale).toBeCloseTo(VISUAL_TIME_SCALE * 0.25, 10);
-    expect(lastState().flow).toBe(flow);
-    fireEvent.click(screen.getByRole('switch', { name: 'cooling.case3d.flow.slowMo' }));
-    expect(lastState().flowOptions.speed).toBe(0.6);
+    expect(lastState().flowOptions).toEqual({ particles: true, collisions: false, grid: false, heat: false, speed: 0.6, timeScale: VISUAL_TIME_SCALE });
   });
 
   it('switches between case and airflow, and reports the choice to be remembered', () => {
@@ -650,7 +641,6 @@ describe('CoolingCase3D airflow controls', () => {
     pick('cooling.case3d.flow.mode.case');
     expect(lastState().showCase).toBe(true);
     expect(lastState().flowOptions.particles).toBe(false);
-    expect(screen.queryByRole('switch', { name: 'cooling.case3d.flow.slowMo' })).toBeNull();
     pick('cooling.case3d.flow.mode.airflow');
     expect(lastState().showCase).toBe(false);
     expect(lastState().flowOptions.particles).toBe(true);
@@ -686,7 +676,7 @@ describe('CoolingCase3D airflow controls', () => {
     }
   });
 
-  it('puts the heat volume toggle then the info button inside the frame, top right, with dev tools off', () => {
+  it('puts the heat volume pill beside the legend, then the info button, inside the frame with dev tools off', () => {
     h.devTools = false;
     h.setup = { record: record(), loaded: true };
     setLayout({ settled: true });
@@ -696,7 +686,10 @@ describe('CoolingCase3D airflow controls', () => {
     const info = within(frame).getByRole('button', { name: 'cooling.case3d.hint.label' });
     expect(frame.contains(heat)).toBe(true);
     expect(heat.compareDocumentPosition(info) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(heat.closest('[class*="legendActions"]')).toBe(info.closest('[class*="legendActions"]'));
+    const legend = screen.getByRole('group', { name: /cooling\.case3d\.flow\.legend/ });
+    expect(legend.parentElement!.contains(heat)).toBe(true);
+    expect(legend.compareDocumentPosition(heat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(heat.closest('[class*="legendActions"]')).toBeNull();
   });
 
   it('opens in the remembered mode', () => {
@@ -943,9 +936,19 @@ describe('CoolingCase3D Build link', () => {
     expect(build.textContent).toContain('cooling.case3d.build.customize');
     expect(within(build).getByRole('img', { name: 'panel.widget.build.badge', hidden: true })).toBeTruthy();
     const controls = screen.getByRole('group', { name: 'cooling.case3d.flow.controls' });
-    expect(build.parentElement?.contains(controls)).toBe(true);
+    expect(build.parentElement?.parentElement?.contains(controls)).toBe(true);
     expect(controls.contains(build)).toBe(false);
     expect(build.parentElement?.contains(screen.getByRole('button', { name: 'cooling.case3d.hint.label' }))).toBe(false);
+  });
+
+  it('captions the view as a model, with the detail behind an info button, beside the Build button', () => {
+    h.setup = { record: record(), loaded: true };
+    setLayout({ settled: true });
+    render(ui());
+    const build = screen.getByRole('button', { name: 'cooling.case3d.build.customize' });
+    const note = screen.getByText('cooling.case3d.model.note');
+    expect(note.parentElement).toBe(build.parentElement);
+    expect(note.contains(screen.getByRole('button', { name: 'cooling.case3d.model.label' }))).toBe(true);
   });
 });
 
@@ -1361,7 +1364,7 @@ describe('CoolingCase3D renderer creation', () => {
 });
 
 describe('CoolingCase3D dev-tools flow controls', () => {
-  const names = ['cooling.case3d.flow.heat', 'cooling.case3d.flow.slowMo', 'cooling.case3d.flow.collisions'];
+  const names = ['cooling.case3d.flow.heat', 'cooling.case3d.flow.collisions', 'cooling.case3d.flow.grid'];
   const devOnly = names.slice(1);
   const mount = () => {
     h.setup = { record: record(), loaded: true };
@@ -1369,26 +1372,117 @@ describe('CoolingCase3D dev-tools flow controls', () => {
     return render(<CoolingCase3D channels={channels} selectedChannelId={null} onSelectChannel={vi.fn()} />);
   };
 
-  it('renders heat volume, slow mo and collision shapes with dev tools on', () => {
+  it('renders heat volume, collision shapes and show grid with dev tools on', () => {
     mount();
     for (const name of names) expect(screen.getByRole('switch', { name })).toBeTruthy();
   });
 
-  it('hides slow mo and collision shapes but keeps heat volume with dev tools off', () => {
+  it('hides collision shapes and show grid but keeps heat volume with dev tools off', () => {
     h.devTools = false;
     mount();
     for (const name of devOnly) expect(screen.queryByRole('switch', { name })).toBeNull();
     expect(screen.getByRole('switch', { name: names[0] })).toBeTruthy();
   });
 
-  it('runs at normal speed with dev tools off even when slow mo was switched on', () => {
+  it('lays the toggles out as pills after the legend: heat volume first, then the dev toggles, none in the bottom bar', () => {
     mount();
-    fireEvent.click(screen.getByRole('switch', { name: 'cooling.case3d.flow.slowMo' }));
-    expect(lastState().flowOptions.speed).toBe(0.15);
+    const legend = screen.getByRole('group', { name: /cooling.case3d.flow.legend/ });
+    const row = legend.parentElement!;
+    const order = [...row.querySelectorAll('[role="switch"]')].map(el => el.getAttribute('aria-label'));
+    expect(order[0]).toBe(names[0]);
+    expect([...order].sort()).toEqual([...names].sort());
+    const bar = screen.getByRole('group', { name: 'cooling.case3d.flow.controls' });
+    expect(bar.querySelector('[role="switch"]')).toBeNull();
+  });
+
+  it('turns the grid view on only with dev tools on', () => {
+    mount();
+    expect(lastState().flowOptions.grid).toBe(false);
+    fireEvent.click(screen.getByRole('switch', { name: 'cooling.case3d.flow.grid' }));
+    expect(lastState().flowOptions.grid).toBe(true);
     h.devTools = false;
     const pick = (name: string) => fireEvent.click(within(screen.getByRole('radiogroup', { name: 'cooling.case3d.flow.mode.label' })).getByText(name));
     pick('cooling.case3d.flow.mode.case');
-    expect(lastState().flowOptions.speed).toBe(0.6);
-    expect(lastState().flowOptions.timeScale).toBe(VISUAL_TIME_SCALE);
+    expect(lastState().flowOptions.grid).toBe(false);
+  });
+});
+
+describe('CoolingCase3D settling notice', () => {
+  const NOTICE = 'cooling.case3d.flow.settling';
+  const emit = (settling: boolean) => act(() => { h.renderers[0].setSettlingListener.mock.calls.at(-1)![0](settling); });
+  const mounted = () => {
+    h.setup = { record: record(), loaded: true };
+    setLayout({ settled: true });
+    render(ui());
+  };
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); h.settlingOnAttach = false; });
+
+  it('stays hidden until the solve has run for 1.5 s', () => {
+    mounted();
+    emit(true);
+    act(() => { vi.advanceTimersByTime(SETTLING_NOTICE_DELAY_MS - 1); });
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(screen.getByText(NOTICE)).toBeTruthy();
+  });
+
+  it('never flashes for a solve that settles first', () => {
+    mounted();
+    emit(true);
+    act(() => { vi.advanceTimersByTime(SETTLING_NOTICE_DELAY_MS - 1); });
+    emit(false);
+    act(() => { vi.advanceTimersByTime(SETTLING_NOTICE_DELAY_MS * 2); });
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it('hides as soon as the solve is steady', () => {
+    mounted();
+    emit(true);
+    act(() => { vi.advanceTimersByTime(SETTLING_NOTICE_DELAY_MS + SETTLING_NOTICE_MIN_SHOWN_MS); });
+    expect(screen.getByText(NOTICE)).toBeTruthy();
+    emit(false);
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it('keeps the notice for a minimum time when the solve settles just after it shows', () => {
+    mounted();
+    emit(true);
+    act(() => { vi.advanceTimersByTime(SETTLING_NOTICE_DELAY_MS); });
+    emit(false);
+    expect(screen.getByText(NOTICE)).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(SETTLING_NOTICE_MIN_SHOWN_MS - 1); });
+    expect(screen.getByText(NOTICE)).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it('hides at once when the notice has already been shown past the minimum', () => {
+    mounted();
+    emit(true);
+    act(() => { vi.advanceTimersByTime(SETTLING_NOTICE_DELAY_MS + SETTLING_NOTICE_MIN_SHOWN_MS); });
+    emit(false);
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it('shows the notice for a solve already settling when the listener attaches', () => {
+    h.setup = { record: record(), loaded: true };
+    setLayout({ settled: true });
+    h.settlingOnAttach = true;
+    render(ui());
+    act(() => { vi.advanceTimersByTime(SETTLING_NOTICE_DELAY_MS); });
+    expect(screen.getByText(NOTICE)).toBeTruthy();
+  });
+
+  it('waits the delay again on a re-solve', () => {
+    mounted();
+    emit(true);
+    act(() => { vi.advanceTimersByTime(SETTLING_NOTICE_DELAY_MS + SETTLING_NOTICE_MIN_SHOWN_MS); });
+    emit(false);
+    emit(true);
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    act(() => { vi.advanceTimersByTime(SETTLING_NOTICE_DELAY_MS); });
+    expect(screen.getByText(NOTICE)).toBeTruthy();
   });
 });

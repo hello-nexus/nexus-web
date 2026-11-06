@@ -42,6 +42,7 @@ import type { FlowOptions } from '../../../../lib/cooling/flow/flowLayer';
 import type { AutoResolveState } from './CoolingAutoResolve';
 import { createCaseRenderer, type CaseSceneRenderer, type PickHandler } from './coolingCaseRenderer';
 import { CaseTempLabels } from './CaseTempLabels';
+import { useSettlingNotice } from './useSettlingNotice';
 import { BuildLogo } from '../../../../components/common/BuildLogo/BuildLogo';
 import { PRESSURE_COLOR } from './pressureColor';
 import styles from './CoolingCase3D.module.scss';
@@ -80,9 +81,8 @@ const POSITION_KEYS: Record<string, string> = {
   psu: 'cooling.case3d.position.psu',
 };
 
-/** Particle speed multiplier, and the share of it that Slow mo keeps. */
+/** Particle speed multiplier. */
 const NORMAL_SPEED = 0.6;
-const SLOW_MO_FACTOR = 0.25;
 const VENT_KEY = '#vent';
 const SIM_HEADER = '#sim-group';
 const SIM_VALUE = '#sim';
@@ -137,9 +137,9 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const [renderer, setRenderer] = useState<CaseSceneRenderer | null>(null);
   const [flowMode, setFlowMode] = useState<CoolingFlowMode>(savedFlowMode ?? DEFAULT_COOLING_FLOW_MODE);
-  const [slowMo, setSlowMo] = useState(false);
   const [collisions, setCollisions] = useState(DEV_TOOLS && (savedCollisions ?? false));
   const [heatVolume, setHeatVolume] = useState(false);
+  const [gridCells, setGridCells] = useState(false);
   const [spanK, setSpanK] = useState<number | null>(null);
   // The saved choices can change after mount (the settings load, or another window edits them), so the view follows them.
   useEffect(() => { setFlowMode(savedFlowMode ?? DEFAULT_COOLING_FLOW_MODE); }, [savedFlowMode]);
@@ -221,9 +221,8 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flowKey]);
   const flowOptions = useMemo<FlowOptions>(() => {
-    const slow = DEV_TOOLS && slowMo;
-    return { particles, collisions: DEV_TOOLS && collisions && showCase, heat: heatVolume, speed: slow ? NORMAL_SPEED * SLOW_MO_FACTOR : NORMAL_SPEED, timeScale: slow ? VISUAL_TIME_SCALE * SLOW_MO_FACTOR : VISUAL_TIME_SCALE };
-  }, [particles, collisions, heatVolume, showCase, slowMo]);
+    return { particles, collisions: DEV_TOOLS && collisions && showCase, grid: DEV_TOOLS && gridCells, heat: heatVolume, speed: NORMAL_SPEED, timeScale: VISUAL_TIME_SCALE };
+  }, [particles, collisions, gridCells, heatVolume, showCase]);
 
   const selectedKey = (selectedChannelIds ?? (selectedChannelId ? [selectedChannelId] : [])).join('\n');
   const highlighted = useMemo(() => new Set((selectedKey ? selectedKey.split('\n') : []).flatMap(id => slotsOfChannel(bindings, id))), [bindings, selectedKey]);
@@ -241,6 +240,7 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
 
   // The legend ends are the real air temperatures: room temperature, and room plus the color span the renderer measured.
   useEffect(() => { renderer?.setSpanListener(setSpanK); return () => renderer?.setSpanListener(null); }, [renderer]);
+  const settling = useSettlingNotice(renderer);
   const { monitoringTempUnit, numberFormat } = useUnitPrefs();
   const legendTemp = (celsius: number) => `${formatNumber(convertTemperature(celsius, monitoringTempUnit), numberFormat, { maximumFractionDigits: 1 })} ${tempUnitSymbol(monitoringTempUnit)}`;
   const legendFrom = legendTemp(ROOM_TEMP_C);
@@ -432,13 +432,25 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
                 <span>{legendTo}</span>
               </div>
             )}
+            {flowSupported && (
+              <label className={`${styles.legend} ${styles.control}`}>
+                <Toggle size="sm" checked={heatVolume} onChange={setHeatVolume} ariaLabel={t('cooling.case3d.flow.heat')} />
+                <span>{t('cooling.case3d.flow.heat')}</span>
+              </label>
+            )}
+            {DEV_TOOLS && (
+              <label className={`${styles.legend} ${styles.control}`}>
+                <Toggle size="sm" checked={gridCells} onChange={setGridCells} ariaLabel={t('cooling.case3d.flow.grid')} />
+                <span>{t('cooling.case3d.flow.grid')}</span>
+              </label>
+            )}
+            {DEV_TOOLS && showCase && (
+              <label className={`${styles.legend} ${styles.control}`}>
+                <Toggle size="sm" checked={collisions} onChange={on => { setCollisions(on); onCollisionShapesChange?.(on); }} ariaLabel={t('cooling.case3d.flow.collisions')} />
+                <span>{t('cooling.case3d.flow.collisions')}</span>
+              </label>
+            )}
             <div className={styles.legendActions}>
-              {flowSupported && (
-                <label className={styles.legendToggle}>
-                  <Toggle size="sm" checked={heatVolume} onChange={setHeatVolume} ariaLabel={t('cooling.case3d.flow.heat')} />
-                  <span>{t('cooling.case3d.flow.heat')}</span>
-                </label>
-              )}
               <span className={styles.legendInfo}>
                 <InfoTooltip side="left" ariaLabel={t('cooling.case3d.hint.label')} message={selectedName ? t('cooling.case3d.hint.bind', { name: selectedName }) : t('cooling.case3d.hint.select')} />
               </span>
@@ -447,6 +459,7 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
         </div>
         <div className={`${styles.overlay} ${styles.overlayBottom}`}>
           <div className={styles.bottomMain}>
+            <span className={styles.settling} role="status">{settling ? t('cooling.case3d.flow.settling') : null}</span>
             <div className={styles.flowBar} role="group" aria-label={t('cooling.case3d.flow.controls')}>
               <ChipGroup
                 className={styles.control}
@@ -460,21 +473,15 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
                   if (mode === 'airflow') setActive(null);
                 }}
               />
-              {DEV_TOOLS && showCase && (
-                <label className={`${styles.flowToggle} ${styles.control}`}>
-                  <Toggle checked={collisions} onChange={on => { setCollisions(on); onCollisionShapesChange?.(on); }} ariaLabel={t('cooling.case3d.flow.collisions')} />
-                  <span>{t('cooling.case3d.flow.collisions')}</span>
-                </label>
-              )}
-              {DEV_TOOLS && particles && (
-                <label className={`${styles.flowToggle} ${styles.control}`}>
-                  <Toggle checked={slowMo} onChange={setSlowMo} ariaLabel={t('cooling.case3d.flow.slowMo')} />
-                  <span>{t('cooling.case3d.flow.slowMo')}</span>
-                </label>
-              )}
             </div>
           </div>
-          <Button className={styles.control} size="sm" tone="accent" icon={<span aria-hidden="true"><BuildLogo className={styles.buildLogo} fontSize={9} /></span>} onClick={() => requestOpenBuild('/builder')}>{t('cooling.case3d.build.customize')}</Button>
+          <div className={styles.buildColumn}>
+            <span className={`${styles.modelNote} ${styles.control}`}>
+              {t('cooling.case3d.model.note')}
+              <InfoTooltip side="top" ariaLabel={t('cooling.case3d.model.label')} message={t('cooling.case3d.model.detail')} />
+            </span>
+            <Button className={styles.control} size="sm" tone="accent" icon={<span aria-hidden="true"><BuildLogo className={styles.buildLogo} fontSize={9} /></span>} onClick={() => requestOpenBuild('/builder')}>{t('cooling.case3d.build.customize')}</Button>
+          </div>
         </div>
         <div ref={anchorRef} className={styles.anchor} style={{ left: anchor.x, top: anchor.y }} />
         {radiatorPicked && !activeSlot && (

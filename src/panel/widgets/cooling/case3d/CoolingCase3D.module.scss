@@ -95,14 +95,6 @@
   gap: 0.4rem 1.2rem;
 }
 
-.flowToggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  @include text-button;
-  color: var(--text);
-}
-
 // Strips over the canvas: dark and translucent so their text reads over the scene; a press on one is not a press on empty canvas.
 .overlay {
   position: absolute;
@@ -136,10 +128,51 @@
   gap: 0.3rem;
   flex: 1 1 0;
   min-width: 0;
+  position: relative;
 }
 
 .control {
   pointer-events: auto;
+}
+
+// Shown while the airflow is still settling: bottom left, above the display chips, in the weight of a caption. Out of the flex flow, so the always-mounted live region leaves no gap while empty.
+.settling {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  margin-bottom: 0.3rem;
+  @include text-caption;
+  color: var(--text-dim);
+  pointer-events: none;
+
+  // Sits over the scene rather than inside the strip, so it carries the strip's backdrop to stay legible.
+  &:not(:empty) {
+    padding: 0.2rem 0.5rem;
+    border-radius: var(--radius-sm);
+    background: rgb(0 0 0 / var(--alpha-strong));
+    backdrop-filter: blur(var(--blur-backdrop));
+    color: #fff;
+  }
+}
+
+// The model caption sits right-aligned above the Build button; the column keeps both at the strip's right edge.
+.buildColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.3rem;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 55%;
+}
+
+.modelNote {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  text-align: right;
+  @include text-caption;
+  color: var(--text-dim);
 }
 
 // The logo takes the button's ink so it reads in the enabled, hover and disabled states.
@@ -168,12 +201,14 @@
 
 .legendRow {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.5rem;
   align-items: center;
   align-self: stretch;
   padding: 0 0.75rem;
 }
 
-// Heat volume toggle then the info button, at the far right of the legend's row.
+// The info button, at the far right of the legend's row.
 .legendActions {
   display: flex;
   align-items: center;
@@ -185,17 +220,6 @@
   display: inline-flex;
   align-items: center;
   margin-left: 0.5rem;
-}
-
-.legendToggle {
-  display: inline-flex;
-  align-items: center;
-  @include text-caption;
-  color: var(--text-dim);
-
-  > span {
-    margin-left: 0.4rem;
-  }
 }
 
 .legend {
