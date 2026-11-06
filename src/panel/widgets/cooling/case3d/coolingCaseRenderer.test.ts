@@ -39,7 +39,7 @@ import y70 from '../../../../lib/cooling/__fixtures__/y70-case-layout.json';
 import { parseCaseLayout } from '../../../../lib/cooling/caseLayout';
 import { buildCase, coolingPalette, scenePalette, type SceneLayout } from '../../../../lib/scene/pcScene';
 import { sceneSignature } from '../../../../lib/scene/pcSceneSignature';
-import { createCaseRenderer, ringFaceShift, ringMaterial } from './coolingCaseRenderer';
+import { AIRFLOW_DIM, CASE_ONLY_DIM, createCaseRenderer, ringFaceShift, ringMaterial, rotorMaterial } from './coolingCaseRenderer';
 
 const layout: CaseLayout = {
   size: [450, 230, 470],
@@ -102,6 +102,35 @@ describe('camera across rebuilds', () => {
   });
 });
 
+describe('fan dimming while devices are selected in the list', () => {
+  const ringOpacities = (filtering: boolean | undefined, highlighted: string[]) => {
+    const r = createCaseRenderer(document.createElement('canvas'), () => {});
+    r.setState({ layout, directions: {}, highlighted: new Set(highlighted), filtering, bound: new Set(), simulated: new Set(), showCase: true, active: null, flow: null, flowOptions: { particles: true, collisions: false, speed: 1 } });
+    const found: number[] = [];
+    const walk = (node: unknown) => {
+      const n = node as { type?: string; material?: { opacity: number }; children?: unknown[] };
+      if (n.type === 'LineLoop' && n.material) found.push(n.material.opacity);
+      n.children?.forEach(walk);
+    };
+    walk(layers.host?.parent);
+    r.dispose();
+    return found;
+  };
+
+  it('dims every fan when the selected devices light no slot', () => {
+    const idle = ringOpacities(undefined, []);
+    const none = ringOpacities(true, []);
+    expect(idle.length).toBeGreaterThan(0);
+    expect(Math.max(...none)).toBeLessThan(Math.min(...idle.filter(o => o === 1)));
+  });
+
+  it('lights only the highlighted slot', () => {
+    const one = ringOpacities(true, ['front:120:0']);
+    expect(one.filter(o => o === 1)).toHaveLength(2);
+    expect(Math.min(...one)).toBeLessThan(1);
+  });
+});
+
 describe('ringFaceShift', () => {
   it('moves a card fan ring from the middle of the card to the face the air enters through', () => {
     expect(ringFaceShift('gpu:fan:0', 40, 1)).toBe(-20);
@@ -110,6 +139,13 @@ describe('ringFaceShift', () => {
 
   it('leaves case, cooler and radiator fan rings on their own box', () => {
     for (const key of ['fan:front:0', 'cpu:fan:0', 'rad:fan:0']) expect(ringFaceShift(key, 25, 1)).toBe(0);
+  });
+});
+
+describe('rotorMaterial', () => {
+  it('dots the blades of a simulated fan only', () => {
+    expect(rotorMaterial(new Color('#fff'), false, 800, true).uniforms.uDotted.value).toBe(1);
+    expect(rotorMaterial(new Color('#fff'), false, 800, false).uniforms.uDotted.value).toBe(0);
   });
 });
 
@@ -173,10 +209,77 @@ describe('the case is Build\'s scene', () => {
     const [D, W, H] = parsed.size;
     const expected = new Group();
     expected.position.set(D / 2, H / 2, W / 2);
-    // Build's call for a still view of a case; the fan boxes and rings are this view's interactive overlay, so they are the one thing left out.
-    expected.add(buildCase({ lines: [], ...y70 } as SceneLayout, coolingPalette(canvas), [], [], [], true, false, true, true));
+    // Build's call for a still view of a case, with the Cooling view's own treatment: solid outlines, drawn back while the airflow runs. The fan boxes and rings are this view's interactive overlay, so they are the one thing left out.
+    expected.add(buildCase({ lines: [], ...y70 } as SceneLayout, coolingPalette(canvas), [], [], [], true, false, true, true, true, AIRFLOW_DIM));
     expect(staticGroup.children).toHaveLength(1);
     expect(sceneSignature(staticGroup.children[0])).toEqual(sceneSignature(expected));
+    r.dispose();
+    vi.unstubAllGlobals();
+  });
+
+  it('draws the case on its own brighter than behind the airflow, still through the shared scene module', () => {
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 1; });
+    drawn.length = 0;
+    const canvas = document.createElement('canvas');
+    const r = createCaseRenderer(canvas, () => {});
+    const parsed = parseCaseLayout(y70)!;
+    r.setState({ layout: parsed, directions: {}, highlighted: new Set(), bound: new Set(), simulated: new Set(), showCase: true, active: null, flow: null, flowOptions: { particles: false, collisions: false, speed: 1 } });
+    // The scene's first child is the case group; its one child holds Build's case, centered as Build centers it.
+    const staticGroup = drawn.at(-1)!.children[0] as Group;
+    const [D, W, H] = parsed.size;
+    const expected = new Group();
+    expected.position.set(D / 2, H / 2, W / 2);
+    // Build's call for a still view of a case, with the Cooling view's own treatment: solid outlines, drawn back while the airflow runs. The fan boxes and rings are this view's interactive overlay, so they are the one thing left out.
+    expected.add(buildCase({ lines: [], ...y70 } as SceneLayout, coolingPalette(canvas), [], [], [], true, false, true, true, true, CASE_ONLY_DIM));
+    expect(staticGroup.children).toHaveLength(1);
+    expect(sceneSignature(staticGroup.children[0])).toEqual(sceneSignature(expected));
+    r.dispose();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('frame rate with only rotors moving', () => {
+  it('draws spinning rotors at the reduced rate once the camera is still and no air is drawn', () => {
+    const queued: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { queued.push(cb); return queued.length; });
+    const canvas = document.createElement('canvas');
+    const r = createCaseRenderer(canvas, () => {});
+    const parsed = parseCaseLayout(y70)!;
+    const key = parsed.fanSlots[0].key;
+    r.setState({ layout: parsed, directions: {}, highlighted: new Set(), bound: new Set(), simulated: new Set([key]), rotors: new Map([[key, 500]]), showCase: true, active: null, flow: null, flowOptions: { particles: false, collisions: false, speed: 1 } });
+    const frames = (from: number, to: number) => {
+      drawn.length = 0;
+      for (let t = from; t <= to; t += 4) { const cb = queued.shift(); if (!cb) break; cb(t); }
+      return drawn.length;
+    };
+    // Frame times share performance.now()'s clock, which camera interaction is stamped with.
+    const base = performance.now() + 1000;
+    frames(base, base + 600);
+    const idle = frames(base + 1000, base + 1500);
+    expect(idle).toBeGreaterThan(0);
+    expect(idle).toBeLessThanOrEqual(Math.ceil(500 / (1000 / 30)) + 1);
+    r.dispose();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('presses on the canvas', () => {
+  it('reports a drag past a click\'s slop and not a plain click', () => {
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 1; });
+    const canvas = document.createElement('canvas');
+    // jsdom has no pointer capture, which the orbit controls ask for.
+    canvas.setPointerCapture = vi.fn();
+    canvas.releasePointerCapture = vi.fn();
+    const onPick = vi.fn();
+    const onDrag = vi.fn();
+    const r = createCaseRenderer(canvas, onPick, onDrag);
+    const press = (type: string, x: number, y: number) => canvas.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true }));
+    press('pointerdown', 10, 10);
+    press('pointerup', 30, 30);
+    expect(onDrag).toHaveBeenCalledTimes(1);
+    press('pointerdown', 10, 10);
+    press('pointerup', 11, 11);
+    expect(onDrag).toHaveBeenCalledTimes(1);
     r.dispose();
     vi.unstubAllGlobals();
   });
