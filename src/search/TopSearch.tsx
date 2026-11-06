@@ -101,6 +101,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const hasAnswer = wingman.state === 'success' && wingman.exchange !== null;
+  const stopId = wingman.state === 'loading' ? wingman.askId : wingmanPending?.id ?? null;
   const asking = wingman.state === 'loading' || (wingmanPending !== null && wingman.state === 'idle');
   // One cancel per ask: a repeat could land on a later ask.
   const [stopping, setStopping] = useState(false);
@@ -451,7 +452,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
               <div className={styles.assistantLoading}>
                 <Spinner size={16} />
                 <span>{t('wingman.usage.duration', { seconds: elapsed })}</span>
-                <Button size="sm" icon={<Square size={12} />} disabled={stopping} onClick={() => { setStopping(true); void cancelWingmanAsk(); }}>
+                <Button size="sm" icon={<Square size={12} />} disabled={stopping || !stopId} onClick={() => { if (stopId) { setStopping(true); void cancelWingmanAsk(stopId).then((ok) => { if (!ok) setStopping(false); }, () => setStopping(false)); } }}>
                   {t('wingman.input.stop')}
                 </Button>
               </div>

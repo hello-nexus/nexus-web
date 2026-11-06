@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { wingmanAskFinished, wingmanAskStarted } from '../lib/wingmanActivity';
 import { MAX_ASK_CHARS } from '../components/views/WingmanPage/wingmanUtils';
+import { newWingmanAskId } from '../lib/wingmanAskId';
 import { askWingman, type WingmanAskResult, type WingmanExchange } from '../api/wingman';
 
 export type WingmanAskState = 'idle' | 'loading' | 'success' | 'busy' | 'unavailable' | 'tooLong' | 'error';
@@ -11,6 +12,8 @@ export interface WingmanAsk {
   exchange: WingmanExchange | null;
   /** Epoch ms the running ask began, null when none. */
   startedAt: number | null;
+  /** The running ask's id (what cancelWingmanAsk needs), null when none. */
+  askId: string | null;
   /** Show an exchange that finished elsewhere as this surface's answer. */
   adopt: (exchange: WingmanExchange) => void;
   /** Single-flight: a call while one is running resolves to null without sending. */
@@ -24,6 +27,7 @@ export function useWingmanAsk(): WingmanAsk {
   const [question, setQuestion] = useState<string | null>(null);
   const [exchange, setExchange] = useState<WingmanExchange | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [askId, setAskId] = useState<string | null>(null);
   const inFlight = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -42,10 +46,12 @@ export function useWingmanAsk(): WingmanAsk {
     setQuestion(text);
     setExchange(null);
     setStartedAt(Date.now());
+    const id = newWingmanAskId();
+    setAskId(id);
     let result: WingmanAskResult;
     wingmanAskStarted();
     try {
-      result = await askWingman(text);
+      result = await askWingman(text, id);
     } catch {
       result = { kind: 'error' };
     }
@@ -53,6 +59,7 @@ export function useWingmanAsk(): WingmanAsk {
     wingmanAskFinished();
     if (mounted.current) {
       setStartedAt(null);
+      setAskId(null);
       if (result.kind === 'ok') {
         setExchange(result.exchange);
         setState('success');
@@ -77,5 +84,5 @@ export function useWingmanAsk(): WingmanAsk {
     setState('success');
   }, []);
 
-  return { state, question, exchange, startedAt, adopt, ask, reset };
+  return { state, question, exchange, startedAt, askId, adopt, ask, reset };
 }

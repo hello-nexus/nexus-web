@@ -194,7 +194,7 @@ describe('TopSearch - AI assistant entry', () => {
 
     fireEvent.keyDown(input, { key: 'ArrowUp' });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(askWingman).toHaveBeenCalledWith('12+5');
+    expect(askWingman).toHaveBeenCalledWith('12+5', expect.any(String));
   });
 
   it('adds the glow modifier class to the pill once usable, independent of the typed query', async () => {
@@ -216,7 +216,7 @@ describe('TopSearch - AI assistant entry', () => {
     await screen.findByText('search.ai.ask.title');
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(askWingman).toHaveBeenCalledWith('turn my lighting off');
+    expect(askWingman).toHaveBeenCalledWith('turn my lighting off', expect.any(String));
     expect(await screen.findByText(/wingman\.usage\.duration/)).toBeInTheDocument();
     // The input keeps its text while the query is in flight.
     expect(input).toHaveValue('turn my lighting off');
@@ -251,9 +251,23 @@ describe('TopSearch - AI assistant entry', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     fireEvent.click(await screen.findByRole('button', { name: 'wingman.input.stop' }));
     expect(cancelWingmanAsk).toHaveBeenCalledTimes(1);
+    const sentId = vi.mocked(askWingman).mock.calls[0][1];
+    expect(sentId).toEqual(expect.any(String));
+    expect(cancelWingmanAsk).toHaveBeenCalledWith(sentId);
 
     resolveQuery(ok({ question: 'dim it', answer: '', stopped: true }));
     expect(await screen.findByText('wingman.stopped')).toBeInTheDocument();
+  });
+
+  it('Stop on an ask started elsewhere cancels the id the status reports', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: true, pending: { id: 'from-page', question: 'other', startedAt: '2026-11-04T10:00:00Z' } }));
+    vi.mocked(cancelWingmanAsk).mockResolvedValue(true);
+    renderSearch();
+    openPalette();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.input.stop' }));
+
+    expect(cancelWingmanAsk).toHaveBeenCalledWith('from-page');
   });
 
   it('shows an error line when the query fails', async () => {
@@ -394,7 +408,7 @@ describe('TopSearch - Wingman answer panel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Even brighter' }));
 
     expect(await screen.findByText('Brighter now.')).toBeInTheDocument();
-    expect(askWingman).toHaveBeenLastCalledWith('make it brighter');
+    expect(askWingman).toHaveBeenLastCalledWith('make it brighter', expect.any(String));
     expect(input).toHaveValue('');
   });
 
@@ -603,7 +617,7 @@ describe('TopSearch - AI ask default highlight', () => {
 
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(askWingman).toHaveBeenCalledWith('lighting');
+    expect(askWingman).toHaveBeenCalledWith('lighting', expect.any(String));
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -629,7 +643,7 @@ describe('TopSearch - AI ask default highlight', () => {
     });
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(askWingman).toHaveBeenCalledWith('lighting');
+    expect(askWingman).toHaveBeenCalledWith('lighting', expect.any(String));
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -647,7 +661,7 @@ describe('TopSearch - AI ask default highlight', () => {
 
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(askWingman).toHaveBeenCalledWith('how do rgb effects work');
+    expect(askWingman).toHaveBeenCalledWith('how do rgb effects work', expect.any(String));
   });
 });
 

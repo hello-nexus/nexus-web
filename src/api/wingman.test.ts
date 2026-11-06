@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { askWingman, clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanStatus, fetchWingmanStream, postWingmanConfig, type WingmanExchange, type WingmanStatus } from './wingman';
+import { askWingman, cancelWingmanAsk, clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanStatus, fetchWingmanStream, postWingmanConfig, type WingmanExchange, type WingmanStatus } from './wingman';
 import { setActiveTransport } from './service';
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -80,6 +80,24 @@ describe('fetchWingmanStream', () => {
   });
 });
 
+describe('cancelWingmanAsk', () => {
+  it('POSTs the id of the ask to stop', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(200, { error: false, msg: '' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await cancelWingmanAsk('ask-7')).toBe(true);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toContain('/wingman/ask/cancel');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toEqual({ askId: 'ask-7' });
+  });
+
+  it('is false when the service is unreachable', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('network down'); }));
+    expect(await cancelWingmanAsk('ask-7')).toBe(false);
+  });
+});
+
 describe('askWingman', () => {
   it('POSTs the text and resolves the exchange', async () => {
     const fetchMock = vi.fn(async () => jsonResponse(200, { exchange: EXCHANGE }));
@@ -90,6 +108,15 @@ describe('askWingman', () => {
     expect(url).toContain('/wingman/ask');
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body as string)).toEqual({ text: 'hello' });
+  });
+
+  it('sends the ask id so the ask can be cancelled by name', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(200, { exchange: EXCHANGE }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await askWingman('hello', 'ask-7');
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({ text: 'hello', askId: 'ask-7' });
   });
 
   it('maps a 409 to busy', async () => {

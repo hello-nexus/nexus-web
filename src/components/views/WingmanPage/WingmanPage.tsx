@@ -215,9 +215,12 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     if (!working) setStopping(false);
   }, [working]);
 
+  // Own ask: the id sent with it. An ask from another surface: the id the status reports. Unknown yet: Stop stays disabled.
+  const stopId = asker.state === 'loading' ? asker.askId : pending?.id ?? null;
   const stop = async () => {
+    if (!stopId) return;
     setStopping(true);
-    if (!(await cancelWingmanAsk().catch(() => false))) setStopping(false);
+    if (!(await cancelWingmanAsk(stopId).catch(() => false))) setStopping(false);
   };
 
   const ensureEnabled = async (): Promise<boolean> => {
@@ -364,7 +367,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
                   tone="accent"
                   icon={working ? <Square size={14} /> : <Send size={14} />}
                   onClick={() => { void (working ? stop() : send()); }}
-                  disabled={working ? stopping : inputLocked || draft.trim() === ''}
+                  disabled={working ? stopping || !stopId : inputLocked || draft.trim() === ''}
                 >
                   {working ? t('wingman.input.stop') : t('wingman.input.send')}
                 </Button>

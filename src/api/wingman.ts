@@ -19,6 +19,8 @@ export interface WingmanProvider {
 }
 
 export interface WingmanPending {
+  /** The ask's id, which a cancel must name. Absent on a service that predates it. */
+  id?: string;
   question: string;
   startedAt: string;
 }
@@ -113,9 +115,9 @@ export const fetchWingmanStream = (before?: string, limit: number = STREAM_PAGE_
   return fetchService<WingmanStreamPage>(`/wingman/stream?${params.toString()}`);
 };
 
-/** Blocks until Wingman finishes (up to ~3 min); the service answers 409 while another ask runs. */
-export async function askWingman(text: string, signal?: AbortSignal): Promise<WingmanAskResult> {
-  const { response, status } = await authFetchWithStatus('/wingman/ask', { method: 'POST', body: { text }, signal });
+/** Blocks until Wingman finishes (up to ~3 min); the service answers 409 while another ask runs. askId names this ask for cancelWingmanAsk. */
+export async function askWingman(text: string, askId?: string, signal?: AbortSignal): Promise<WingmanAskResult> {
+  const { response, status } = await authFetchWithStatus('/wingman/ask', { method: 'POST', body: { text, askId }, signal });
   if (status === 409) {
     // Busy carries no reason; a not-ready refusal does.
     const body = (await response?.json().catch(() => null)) as { reason?: string } | null;
@@ -130,9 +132,9 @@ export async function askWingman(text: string, signal?: AbortSignal): Promise<Wi
   }
 }
 
-/** Cancels the ask in flight, from any surface. The service answers 200 whether or not one runs; the ask itself returns the stopped exchange. */
-export async function cancelWingmanAsk(): Promise<boolean> {
-  const { response } = await authFetchWithStatus('/wingman/ask/cancel', { method: 'POST' });
+/** Cancels one ask, from any surface: askId is the id the asking surface sent, or the pending ask's id from the status. The service answers 200 whether or not that ask still runs (a late cancel never stops a different ask); the ask itself returns the stopped exchange. */
+export async function cancelWingmanAsk(askId: string): Promise<boolean> {
+  const { response } = await authFetchWithStatus('/wingman/ask/cancel', { method: 'POST', body: { askId } });
   return !!response && response.ok;
 }
 

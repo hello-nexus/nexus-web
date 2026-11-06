@@ -227,6 +227,16 @@ describe('WingmanPage', () => {
     expect(await screen.findByText('still working?')).toBeInTheDocument();
   });
 
+  it('Stop on an ask started on another surface cancels the id the status reports', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ pending: { id: 'from-search', question: 'still working?', startedAt: '2026-11-04T10:00:00Z' } }));
+    vi.mocked(cancelWingmanAsk).mockResolvedValue(true);
+    render(<WingmanPage serviceOnline />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.input.stop' }));
+
+    expect(cancelWingmanAsk).toHaveBeenCalledWith('from-search');
+  });
+
   it('refetches the stream and re-enables input once the service clears the pending ask', async () => {
     vi.mocked(fetchWingmanStatus)
       .mockResolvedValueOnce(makeStatus({ pending: { question: 'in flight', startedAt: '2026-11-04T10:00:00Z' } }))
@@ -258,7 +268,7 @@ describe('WingmanPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Make it blue' }));
 
     expect(await screen.findByText('done blue')).toBeInTheDocument();
-    expect(askWingman).toHaveBeenCalledWith('set the lighting to blue');
+    expect(askWingman).toHaveBeenCalledWith('set the lighting to blue', expect.any(String));
     expect(screen.queryByRole('button', { name: 'Make it blue' })).not.toBeInTheDocument();
   });
 
@@ -343,7 +353,7 @@ describe('WingmanPage', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(await screen.findByText('fresh answer')).toBeInTheDocument();
-    expect(askWingman).toHaveBeenCalledWith('new one');
+    expect(askWingman).toHaveBeenCalledWith('new one', expect.any(String));
   });
 
   it('shows the busy notice on a 409 and keeps the text for a retry', async () => {
@@ -443,13 +453,14 @@ describe('WingmanPage', () => {
 
     expect(await screen.findByText('wingman.stopped')).toBeInTheDocument();
     expect(cancelWingmanAsk).toHaveBeenCalledTimes(1);
+    expect(cancelWingmanAsk).toHaveBeenCalledWith(vi.mocked(askWingman).mock.calls[0][1]);
     const send = await screen.findByRole('button', { name: 'wingman.input.send' });
     expect(input).toHaveValue('send me next');
 
     vi.mocked(askWingman).mockResolvedValue({ kind: 'ok', exchange: makeExchange('e4', { question: 'send me next', answer: 'second answer' }) });
     fireEvent.click(send);
     expect(await screen.findByText('second answer')).toBeInTheDocument();
-    expect(askWingman).toHaveBeenLastCalledWith('send me next');
+    expect(askWingman).toHaveBeenLastCalledWith('send me next', expect.any(String));
   });
 
   it('renders the service-required state offline without fetching', () => {
