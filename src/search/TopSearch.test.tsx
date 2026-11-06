@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TopSearch } from './TopSearch';
 import { CommandPaletteProvider } from './CommandPaletteProvider';
-import { fetchWingmanStatus, askWingman, type WingmanStatus, type WingmanExchange, type WingmanAskResult } from '../api/wingman';
+import { fetchWingmanStatus, askWingman, cancelWingmanAsk, type WingmanStatus, type WingmanExchange, type WingmanAskResult } from '../api/wingman';
 import { buildEntries } from './providers';
 import { emitRadialBloomFromElement } from '../lib/backgroundEffects';
 import type { SearchEntry } from './types';
@@ -21,6 +21,7 @@ vi.mock('../lib/i18n', () => ({
 vi.mock('../api/wingman', () => ({
   fetchWingmanStatus: vi.fn(),
   askWingman: vi.fn(),
+  cancelWingmanAsk: vi.fn(),
 }));
 
 const hint = vi.hoisted(() => ({ dismissed: false as boolean | null, dismiss: vi.fn() }));
@@ -235,6 +236,24 @@ describe('TopSearch - AI assistant entry', () => {
     expect(screen.queryByText('get_lighting_state')).not.toBeInTheDocument();
     expect(screen.queryByText(/raw/)).not.toBeInTheDocument();
     expect(screen.getByText('wingman.openPage')).toBeInTheDocument();
+  });
+
+  it('offers Stop while asking and shows a muted note for a stopped exchange', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    let resolveQuery!: (v: WingmanAskResult) => void;
+    vi.mocked(askWingman).mockImplementation(() => new Promise((resolve) => { resolveQuery = resolve; }));
+    vi.mocked(cancelWingmanAsk).mockResolvedValue(true);
+    renderSearch();
+    const input = openPalette();
+
+    fireEvent.change(input, { target: { value: 'dim it' } });
+    await screen.findByText('search.ai.ask.title');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.input.stop' }));
+    expect(cancelWingmanAsk).toHaveBeenCalledTimes(1);
+
+    resolveQuery(ok({ question: 'dim it', answer: '', stopped: true }));
+    expect(await screen.findByText('wingman.stopped')).toBeInTheDocument();
   });
 
   it('shows an error line when the query fails', async () => {

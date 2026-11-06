@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { ArrowUpRight, Calculator, ChevronRight, Search, Zap } from 'lucide-react';
+import { ArrowUpRight, Calculator, ChevronRight, Search, Square, Zap } from 'lucide-react';
 import classNames from 'classnames';
 import { useTranslation } from '../lib/i18n';
 import { useUiSettings } from '../hooks/useUiSettings';
@@ -26,7 +26,7 @@ import { WingmanIcon } from '../components/icons/WingmanIcon';
 import { WingmanActions } from '../components/views/WingmanPage/WingmanActions';
 import { WingmanOptions } from '../components/views/WingmanPage/WingmanOptions';
 import { useElapsedSeconds } from '../hooks/useElapsedSeconds';
-import { fetchWingmanStream } from '../api/wingman';
+import { cancelWingmanAsk, fetchWingmanStream } from '../api/wingman';
 import { useLocalAssistantSetup } from '../hooks/useLocalAssistantSetup';
 import { WingmanModelNotice } from '../components/views/WingmanPage/WingmanModelNotice';
 import { LOCAL_PROVIDER_IDS } from '../components/views/WingmanPage/premiumProvider';
@@ -102,6 +102,11 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
   const [active, setActive] = useState(0);
   const hasAnswer = wingman.state === 'success' && wingman.exchange !== null;
   const asking = wingman.state === 'loading' || (wingmanPending !== null && wingman.state === 'idle');
+  // One cancel per ask: a repeat could land on a later ask.
+  const [stopping, setStopping] = useState(false);
+  useEffect(() => {
+    if (!asking) setStopping(false);
+  }, [asking]);
   // An empty field with an answer (or a pending ask) on screen shows that instead of the suggestions.
   const hideResults = query.trim() === '' && (hasAnswer || asking);
   const pendingStartedMs = wingmanPending ? Date.parse(wingmanPending.startedAt) : NaN;
@@ -446,6 +451,9 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
               <div className={styles.assistantLoading}>
                 <Spinner size={16} />
                 <span>{t('wingman.usage.duration', { seconds: elapsed })}</span>
+                <Button size="sm" icon={<Square size={12} />} disabled={stopping} onClick={() => { setStopping(true); void cancelWingmanAsk(); }}>
+                  {t('wingman.input.stop')}
+                </Button>
               </div>
             </div>
           )}
@@ -479,6 +487,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
               <p className={classNames(styles.assistantQuestion, 'selectable')}>{wingman.exchange.question}</p>
               {wingman.exchange.error && <p className={classNames(styles.assistantError, 'selectable')}>{wingman.exchange.error}</p>}
               {wingman.exchange.answer && <WingmanMarkdown text={wingman.exchange.answer} />}
+              {wingman.exchange.stopped && <p className={styles.stoppedNote}>{t('wingman.stopped')}</p>}
               <WingmanActions actions={wingman.exchange.actions} />
               <WingmanOptions
                 options={wingman.exchange.options ?? []}

@@ -34,13 +34,14 @@ export function WingmanExchangeView({ exchange, latest, optionsDisabled, onOptio
   return (
     <article className={styles.exchange} data-exchange-id={exchange.id}>
       <div className={classNames(styles.userBubble, SELECTABLE)}>{exchange.question}</div>
-      {(exchange.answer || exchange.error) && (
+      {(exchange.answer || exchange.error || exchange.stopped) && (
         <div className={styles.replyRow}>
           <WingmanIcon size={22} className={styles.avatar} aria-hidden />
           <div className={styles.replyColumn}>
             <div className={classNames(styles.replyBubble, SELECTABLE)}>
               {exchange.error && <Notice tone="critical" role="alert">{exchange.error}</Notice>}
               {exchange.answer && <WingmanMarkdown text={exchange.answer} />}
+              {exchange.stopped && <span className={styles.stoppedNote}>{t('wingman.stopped')}</span>}
             </div>
             {onOption && <WingmanOptions options={options} disabled={optionsDisabled} onPick={onOption} />}
             {debug && (

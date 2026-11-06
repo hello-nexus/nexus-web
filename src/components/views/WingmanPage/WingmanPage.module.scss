@@ -231,6 +231,17 @@
   gap: var(--space-sm);
 }
 
+.stoppedNote {
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.sendButton {
+  // Send and Stop share one footprint so swapping them never shifts the row.
+  min-width: 5.5rem;
+  justify-content: center;
+}
+
 .inputField {
   flex: 1;
   min-width: 0;

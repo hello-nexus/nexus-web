@@ -1,12 +1,12 @@
 import classNames from 'classnames';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { History, Send, Trash2 } from 'lucide-react';
+import { History, Send, Square, Trash2 } from 'lucide-react';
 import type { ConnectionState } from '../../../hooks/useServiceStatus';
 import { useTranslation } from '../../../lib/i18n';
 import { useWingmanStatus } from '../../../hooks/useWingmanStatus';
 import { getWingmanActivity, subscribeWingmanActivity } from '../../../lib/wingmanActivity';
 import { useWingmanAsk } from '../../../hooks/useWingmanAsk';
-import { clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanStream, type WingmanExchange } from '../../../api/wingman';
+import { cancelWingmanAsk, clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanStream, type WingmanExchange } from '../../../api/wingman';
 import { Button } from '../../common/Button/Button';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
@@ -59,6 +59,8 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const [olderFailed, setOlderFailed] = useState(false);
   const [draft, setDraft] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
+  // A cancel is on its way; the Stop button holds until the ask returns its stopped exchange.
+  const [stopping, setStopping] = useState(false);
 
   const scrollerRef = useRef<HTMLDivElement>(null);
   // Bumped by Clear so an older-page fetch that resolves afterwards is dropped.
@@ -148,7 +150,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
 
   const send = async (override?: string) => {
     const text = (override ?? draft).trim();
-    if (!text || asker.state === 'loading' || pending) return;
+    if (!text || asker.state === 'loading' || pending || activity.active > 0) return;
     if (override === undefined) setDraft('');
     const result = await asker.ask(text);
     if (!result) return;
@@ -204,7 +206,19 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const modelPending = noticeKind !== null;
   const showSetup = status !== null && (choosing || localSetupOpen || (!loading && !loadFailed && !status.available && exchanges.length === 0 && !asking));
   useEffect(() => { setupShownRef.current = showSetup; }, [showSetup]);
-  const inputDisabled = asking || activity.active > 0 || unavailable || status === null;
+  const working = asking || activity.active > 0;
+  // The field stays editable while Wingman works; only an unusable Wingman locks it.
+  const inputLocked = unavailable || status === null;
+  const interactionBlocked = working || inputLocked;
+
+  useEffect(() => {
+    if (!working) setStopping(false);
+  }, [working]);
+
+  const stop = async () => {
+    setStopping(true);
+    if (!(await cancelWingmanAsk().catch(() => false))) setStopping(false);
+  };
 
   const ensureEnabled = async (): Promise<boolean> => {
     if (status?.enabled !== false) return true;
@@ -215,8 +229,8 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
 
   // Focus the field whenever it becomes usable (page ready, ask done, option tapped); never on touch-only surfaces.
   useEffect(() => {
-    if (!inputDisabled && hasMouse && !showSetup) inputWrapRef.current?.querySelector('input')?.focus();
-  }, [inputDisabled, hasMouse, showSetup]);
+    if (!interactionBlocked && hasMouse && !showSetup) inputWrapRef.current?.querySelector('input')?.focus();
+  }, [interactionBlocked, hasMouse, showSetup]);
 
   // Choosing Local turns everything on: master, every permission, and the local provider.
   const chooseLocal = async (): Promise<boolean> => {
@@ -299,7 +313,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
                   key={exchange.id}
                   exchange={exchange}
                   latest={i === 0}
-                  optionsDisabled={inputDisabled}
+                  optionsDisabled={interactionBlocked}
                   onOption={(prompt) => { void send(prompt); }}
                 />
               ))}
@@ -316,7 +330,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
               )}
             </div>
 
-            <div className={styles.composer}>
+            <div className={styles.composer} data-settings-aside>
               {busy && <Notice tone="info" role="status">{t('wingman.busy')}</Notice>}
               {asker.state === 'tooLong' && <Notice tone="warning" role="alert">{t('wingman.error.tooLong')}</Notice>}
               {asker.state === 'error' && !modelPending && <Notice tone="critical" role="alert">{t('search.ai.error')}</Notice>}
@@ -340,18 +354,20 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
                     value={draft}
                     placeholder={t('wingman.input.placeholder')}
                     ariaLabel={t('wingman.input.placeholder')}
-                    disabled={inputDisabled}
+                    disabled={inputLocked}
                     onInput={(value) => { setDraft(value); if (asker.state === 'tooLong') asker.reset(); }}
                     onSubmit={() => { void send(); }}
                   />
                 </div>
                 <Button
+                  className={styles.sendButton}
                   tone="accent"
-                  icon={<Send size={14} />}
-                  onClick={() => { void send(); }}
-                  disabled={inputDisabled || draft.trim() === ''}
-                  aria-label={t('wingman.input.send')}
-                />
+                  icon={working ? <Square size={14} /> : <Send size={14} />}
+                  onClick={() => { void (working ? stop() : send()); }}
+                  disabled={working ? stopping : inputLocked || draft.trim() === ''}
+                >
+                  {working ? t('wingman.input.stop') : t('wingman.input.send')}
+                </Button>
               </div>
             </div>
           </SettingsSection>

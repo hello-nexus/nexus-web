@@ -5,7 +5,7 @@ import styles from './WingmanPage.module.scss';
 import { wingmanAskFinished, wingmanAskStarted } from '../../../lib/wingmanActivity';
 import { fetchAssistantStatus, type AiAssistantStatus } from '../../../api/aiIntegration';
 import {
-  askWingman, clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanStatus, fetchWingmanStream, postWingmanConfig,
+  askWingman, cancelWingmanAsk, clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanStatus, fetchWingmanStream, postWingmanConfig,
   type WingmanExchange, type WingmanStatus,
 } from '../../../api/wingman';
 
@@ -30,6 +30,7 @@ vi.mock('../../../api/wingman', () => ({
   postWingmanConfig: vi.fn(),
   fetchWingmanStream: vi.fn(),
   askWingman: vi.fn(),
+  cancelWingmanAsk: vi.fn(),
   clearWingmanStream: vi.fn(),
   runWingmanAction: vi.fn(),
 }));
@@ -218,7 +219,7 @@ describe('WingmanPage', () => {
 
     expect(await screen.findByText('still working?')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('wingman.typing');
-    expect(screen.getByRole('textbox', { name: 'wingman.input.placeholder' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'wingman.input.placeholder' })).not.toBeDisabled();
     expect(screen.queryByText('wingman.busy')).not.toBeInTheDocument();
     first.unmount();
 
@@ -392,13 +393,72 @@ describe('WingmanPage', () => {
     expect(screen.getByRole('textbox', { name: 'wingman.input.placeholder' })).toBeDisabled();
   });
 
+  it('has no separator above the composer: it is marked as a section aside', async () => {
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+
+    const input = screen.getByRole('textbox', { name: 'wingman.input.placeholder' });
+    expect(input.closest('[data-settings-aside]')).not.toBeNull();
+  });
+
+  it('keeps the input editable while Wingman works, does not send on Enter, and swaps Send for Stop', async () => {
+    let finish: (v: Awaited<ReturnType<typeof askWingman>>) => void = () => {};
+    vi.mocked(askWingman).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    const input = screen.getByRole('textbox', { name: 'wingman.input.placeholder' });
+
+    fireEvent.input(input, { target: { value: 'first' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await screen.findByRole('button', { name: 'wingman.input.stop' });
+
+    expect(screen.queryByRole('button', { name: 'wingman.input.send' })).not.toBeInTheDocument();
+    expect(input).not.toBeDisabled();
+    fireEvent.input(input, { target: { value: 'second draft' } });
+    expect(input).toHaveValue('second draft');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(askWingman).toHaveBeenCalledTimes(1);
+    expect(input).toHaveValue('second draft');
+
+    await act(async () => { finish({ kind: 'ok', exchange: makeExchange('e3', { question: 'first', answer: 'done' }) }); });
+    expect(await screen.findByRole('button', { name: 'wingman.input.send' })).toBeInTheDocument();
+    expect(input).toHaveValue('second draft');
+  });
+
+  it('Stop cancels the ask, renders the stopped exchange with a muted note, and the draft can be sent at once', async () => {
+    let finish: (v: Awaited<ReturnType<typeof askWingman>>) => void = () => {};
+    vi.mocked(askWingman).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    vi.mocked(cancelWingmanAsk).mockImplementation(async () => {
+      finish({ kind: 'ok', exchange: makeExchange('e3', { question: 'first', answer: '', usage: null, stopped: true }) });
+      return true;
+    });
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    const input = screen.getByRole('textbox', { name: 'wingman.input.placeholder' });
+
+    fireEvent.input(input, { target: { value: 'first' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.input(input, { target: { value: 'send me next' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.input.stop' }));
+
+    expect(await screen.findByText('wingman.stopped')).toBeInTheDocument();
+    expect(cancelWingmanAsk).toHaveBeenCalledTimes(1);
+    const send = await screen.findByRole('button', { name: 'wingman.input.send' });
+    expect(input).toHaveValue('send me next');
+
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'ok', exchange: makeExchange('e4', { question: 'send me next', answer: 'second answer' }) });
+    fireEvent.click(send);
+    expect(await screen.findByText('second answer')).toBeInTheDocument();
+    expect(askWingman).toHaveBeenLastCalledWith('send me next');
+  });
+
   it('renders the service-required state offline without fetching', () => {
     render(<WingmanPage serviceOnline={false} />);
     expect(screen.getByText('service-required')).toBeInTheDocument();
     expect(fetchWingmanStream).not.toHaveBeenCalled();
   });
 
-  it('picks up an exchange added by an ask from another surface once it finishes, and blocks input meanwhile', async () => {
+  it('picks up an exchange added by an ask from another surface once it finishes, and swaps Send for Stop meanwhile', async () => {
     render(<WingmanPage serviceOnline />);
     await screen.findByText('question e1');
     vi.mocked(fetchWingmanStream).mockResolvedValue({
@@ -407,7 +467,8 @@ describe('WingmanPage', () => {
     });
 
     act(() => { wingmanAskStarted(); });
-    expect(screen.getByRole('textbox', { name: 'wingman.input.placeholder' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'wingman.input.stop' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'wingman.input.send' })).not.toBeInTheDocument();
     act(() => { wingmanAskFinished(); });
 
     expect(await screen.findByText('from search')).toBeInTheDocument();

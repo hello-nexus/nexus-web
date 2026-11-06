@@ -79,6 +79,8 @@ export interface WingmanExchange {
   usage: WingmanUsage | null;
   error: string | null;
   durationMs: number;
+  /** The user cancelled the ask: no answer or error; actions that already ran stay listed. Absent on a service that predates it. */
+  stopped?: boolean;
   /** Suggested follow-up asks, 0 to 4. Absent on a service that predates them. */
   options?: WingmanOption[];
 }
@@ -126,6 +128,12 @@ export async function askWingman(text: string, signal?: AbortSignal): Promise<Wi
   } catch {
     return { kind: 'error' };
   }
+}
+
+/** Cancels the ask in flight, from any surface. The service answers 200 whether or not one runs; the ask itself returns the stopped exchange. */
+export async function cancelWingmanAsk(): Promise<boolean> {
+  const { response } = await authFetchWithStatus('/wingman/ask/cancel', { method: 'POST' });
+  return !!response && response.ok;
 }
 
 export type WingmanRunResult = { kind: 'ok' | 'failed'; summary: string } | { kind: 'notFound' | 'notAllowed' | 'disabled' | 'busy' } | { kind: 'error' };
