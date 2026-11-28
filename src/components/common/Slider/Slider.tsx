@@ -55,6 +55,8 @@ export interface SliderProps {
   onCommit?: (v: number) => void;
   onPointerDown?: PointerEventHandler<HTMLInputElement>;
   onPointerCancel?: PointerEventHandler<HTMLInputElement>;
+  /** Commits a release that followed no change too. Off by default: an unmoved click or a stray key-up commits nothing. */
+  commitUnchanged?: boolean;
   disabled?: boolean;
   trackFill?: boolean | number;
   /** Pointer drawn at this value (in [min, max]) on the track, marking a
@@ -104,7 +106,7 @@ export const NATIVE_KNOB_PX = 14;
 export function Slider({
   label = '', info, value, min, max, step = 1,
   orientation = 'inline', editable = false, zeroMarker = false, showRange = false,
-  formatValue, entryMap, onChange, onCommit, onPointerDown, onPointerCancel,
+  formatValue, entryMap, onChange, onCommit, onPointerDown, onPointerCancel, commitUnchanged,
   disabled, trackFill, marker, markerLabel, markerTooltip, band, fillCap, fillColor, thumbNode, thumbInk, marks, ariaLabel, className, labelAction, mixed = false, mixedLabel, valueText,
 }: SliderProps) {
   const rangeId = useId();
@@ -206,6 +208,8 @@ export function Slider({
   // Set by an input change, cleared by a commit: a release that follows no change (a click that
   // moved nothing, a Tab or Cmd+Z key coming up) commits nothing.
   const changedSinceCommitRef = useRef(false);
+  const commitUnchangedRef = useRef(commitUnchanged);
+  commitUnchangedRef.current = commitUnchanged;
   const handleChange = (next: number, commit = false) => {
     latestInputValueRef.current = next;
     changedSinceCommitRef.current = !commit;
@@ -262,7 +266,7 @@ export function Slider({
     // last previewed slider value, not the stale DOM value from pointer-up.
     commitTimerRef.current = setTimeout(() => {
       commitTimerRef.current = null;
-      if (!changedSinceCommitRef.current) return;
+      if (!changedSinceCommitRef.current && !commitUnchangedRef.current) return;
       changedSinceCommitRef.current = false;
       onCommitRef.current?.(latestInputValueRef.current);
     }, 0);
