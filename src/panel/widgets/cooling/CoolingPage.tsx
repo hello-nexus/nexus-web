@@ -571,6 +571,8 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const extrasRef = useRef<() => HistoryExtras>(() => ({ layout: null, radiatorMount: undefined, fanOrder: [], fanGroups: [], showUncontrolled: true }));
   const applyExtrasRef = useRef<(snap: CoolingHistorySnapshot) => Promise<void>>(async () => {});
   const railPendingRef = useRef<CoolingHistorySnapshot | null>(null);
+  // A press that had to wait for the airflow state; any later edit cancels it, so it never undoes work made after the press.
+  const retryHistoryRef = useRef<'undo' | 'redo' | null>(null);
   // The airflow state lives in AirflowHost; it mounts once the view is shown (or an entry needs it) and stays for the page's life.
   const airflowRef = useRef<AirflowHistoryApi | null>(null);
   const [airflowWanted, setAirflowWanted] = useState(() => settings.coolingView3d || historyTouchesAirflow());
@@ -612,6 +614,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const runExclusiveRef = useRef<ReturnType<typeof useUndoRedo<CoolingHistorySnapshot>>['runExclusive']>(async () => false);
   const pushHistoryRef = useRef<((s: CoolingHistorySnapshot) => void) | null>(null);
   const recordHistory = useCallback((groups: HistoryGroup[], ids: string[] | null) => {
+    retryHistoryRef.current = null;
     const touched = entryGroups(groups);
     if (touched.some(g => AIRFLOW_GROUPS.includes(g))) setAirflowWanted(true);
     const snap = captureHistory(touched, ids);
@@ -625,7 +628,10 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   /** An entry about specific fans: undo and redo leave every other fan as it is. */
   const pushHistoryFor = useCallback((ids: string[], ...groups: HistoryGroup[]) => recordHistory(groups, ids), [recordHistory]);
   const pushHistoryGestureRef = useRef<((s: CoolingHistorySnapshot) => void) | null>(null);
-  const pushHistoryGesture = useCallback(() => { pushHistoryGestureRef.current?.(captureHistory(['config'])); }, [captureHistory]);
+  const pushHistoryGesture = useCallback(() => {
+    retryHistoryRef.current = null;
+    pushHistoryGestureRef.current?.(captureHistory(['config']));
+  }, [captureHistory]);
 
   // Mode first (it rewrites assignments), then the curve library and
   // assignments the snapshot actually recorded, then the per-fan values.
@@ -703,7 +709,6 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   }, [refreshCoolingConfig]);
 
   // Restores run through the hook's runExclusive: while one runs, undo, redo and pushes are dropped and the toolbar buttons are disabled.
-  const retryHistoryRef = useRef<'undo' | 'redo' | null>(null);
 
   const runHistory = useCallback(async (direction: 'undo' | 'redo') => {
     const stacks = coolingHistoryStore.read();

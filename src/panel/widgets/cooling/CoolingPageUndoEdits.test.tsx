@@ -427,6 +427,25 @@ describe('CoolingPage review follow-ups', () => {
     await waitFor(() => expect(svc.directions).toEqual({ 'front:120:0': 'exhaust' }), { timeout: 5000 });
   }, 30000);
 
+  it('cancels a waiting airflow press when a new edit is made, so the edit stays', async () => {
+    const first = renderPage({ coolingView3d: true });
+    await screen.findByTestId('case3d');
+    fireEvent.click(screen.getByText('flip'));
+    await waitFor(() => expect(svc.directions).toEqual({ 'front:120:0': 'exhaust' }));
+    first.unmount();
+    svc.delayLayout = true;
+    svc.layoutReady = false;
+    renderPage({ coolingView3d: false });
+    await waitFor(() => expect(undoBtn()).not.toBeDisabled(), { timeout: 5000 });
+    fireEvent.click(undoBtn());
+    fireEvent.click(await screen.findByRole('button', { name: /cooling\.curves\.add/ }));
+    await waitFor(() => expect(savedCurveCount()).toBe(2));
+    await waitFor(() => expect(svc.layoutReady).toBe(true), { timeout: 5000 });
+    await act(async () => { await new Promise(r => setTimeout(r, 100)); });
+    expect(svc.directions).toEqual({ 'front:120:0': 'exhaust' });
+    expect(savedCurveCount()).toBe(2);
+  }, 30000);
+
   it('pops an airflow entry whose state failed to load, so it never blocks the older entries', async () => {
     const first = renderPage();
     await ready();
