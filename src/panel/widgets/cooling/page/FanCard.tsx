@@ -63,7 +63,7 @@ export const FanCard = memo(function FanCard({
   hubMode, hubSupportsFirmware,
   hubSupportsBios = true,
   nubRef, cardRef: cardRefProp, onWirePointerDown, onWireHover,
-  onSetMode, onCreateCurve, onRename, onSpeedChange, onTogglePin, onToggleControlled, onHideUnresponsive, onSetRole, onClearOffset, drag,
+  onSetMode, onCreateCurve, onRename, onSpeedChange, onSpeedGestureEnd, onTogglePin, onToggleControlled, onHideUnresponsive, onSetRole, onClearOffset, drag,
   onSelectOnly, bulk, groupMove, hazard,
 }: {
   channel: FanChannel;
@@ -111,6 +111,8 @@ export const FanCard = memo(function FanCard({
   onCreateCurve: () => void;
   onRename: (id: string, name: string) => void;
   onSpeedChange: (id: string, speed: number) => void;
+  /** The duty bar gesture is over: the page closes the one history entry its steps shared. */
+  onSpeedGestureEnd?: () => void;
   onTogglePin: (id: string, pinned: boolean) => void;
   /** Nexus Control on/off for this channel. Off releases it to the motherboard
    *  and keeps every preset apply off it. Absent on surfaces that cannot set it. */
@@ -275,6 +277,7 @@ export const FanCard = memo(function FanCard({
   };
 
   const onBarPointerUp = () => {
+    const wasDragging = draggingRef.current;
     draggingRef.current = false;
     if (speedTimerRef.current) {
       clearTimeout(speedTimerRef.current);
@@ -284,6 +287,7 @@ export const FanCard = memo(function FanCard({
       onSpeedChange(channel.id, pendingSpeedRef.current);
       pendingSpeedRef.current = null;
     }
+    if (wasDragging) onSpeedGestureEnd?.();
   };
 
   const dragClasses = [
@@ -595,6 +599,7 @@ export const FanCard = memo(function FanCard({
             onPointerDown={onBarPointerDown}
             onPointerMove={onBarPointerMove}
             onPointerUp={onBarPointerUp}
+            onPointerCancel={onBarPointerUp}
           >
             {/* Wire nub lives inside the duty bar so its vertical center
                 tracks the bar's center automatically. Gated on hardware

@@ -45,11 +45,11 @@ function makeChannel(overrides: Partial<FanChannel> = {}): FanChannel {
 
 const manualState: FanState = { softwareControl: true, curveId: null };
 
-function renderCard(ch: FanChannel, state: FanState | undefined, onSpeedChange = vi.fn()) {
+function renderCard(ch: FanChannel, state: FanState | undefined, onSpeedChange = vi.fn(), onSpeedGestureEnd = vi.fn()) {
   const fixed = {
     curves: [],
     onSetMode: () => {}, onCreateCurve: () => {},
-    onRename: () => {}, onSpeedChange, onTogglePin: () => {}, onSetRole: () => {},
+    onRename: () => {}, onSpeedChange, onSpeedGestureEnd, onTogglePin: () => {}, onSetRole: () => {},
   };
   const utils = render(<FanCard channel={ch} state={state} {...fixed} />);
   const rerenderCard = (nextCh: FanChannel, nextState: FanState | undefined) =>
@@ -87,6 +87,24 @@ describe('FanCard manual level display', () => {
     // snap back to it.
     rerenderCard(makeChannel({ dutyPercent: 37 }), manualState);
     expect(knobLeft(container)).toBe('80%');
+  });
+
+  it('reports the end of a drag even when no step is left to flush', () => {
+    vi.useFakeTimers();
+    try {
+      const onSpeedChange = vi.fn();
+      const onSpeedGestureEnd = vi.fn();
+      const { container } = renderCard(makeChannel(), manualState, onSpeedChange, onSpeedGestureEnd);
+      const bar = container.querySelector('[class*="fanDutyBarManual"]')!;
+      fireEvent.pointerDown(bar, { pointerId: 1, clientX: 80, clientY: 5 });
+      act(() => { vi.advanceTimersByTime(150); });
+      expect(onSpeedChange).toHaveBeenCalledTimes(1);
+      fireEvent.pointerUp(bar, { pointerId: 1 });
+      expect(onSpeedChange).toHaveBeenCalledTimes(1);
+      expect(onSpeedGestureEnd).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a preset phase clears local intent so the restored manual duty shows on return', async () => {
