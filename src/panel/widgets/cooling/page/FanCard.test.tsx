@@ -116,6 +116,25 @@ describe('FanCard manual level display', () => {
     expect(onSpeedGestureEnd).toHaveBeenCalledTimes(1);
   });
 
+  it('lands the step still waiting and cancels its timer when the card unmounts mid-drag', () => {
+    vi.useFakeTimers();
+    try {
+      const onSpeedChange = vi.fn();
+      const onSpeedGestureEnd = vi.fn();
+      const { container, unmount } = renderCard(makeChannel(), manualState, onSpeedChange, onSpeedGestureEnd);
+      fireEvent.pointerDown(container.querySelector('[class*="fanDutyBarManual"]')!, { pointerId: 1, clientX: 80, clientY: 5 });
+      unmount();
+      expect(onSpeedChange).toHaveBeenCalledTimes(1);
+      expect(onSpeedChange).toHaveBeenCalledWith('fan1', 80);
+      expect(onSpeedGestureEnd).toHaveBeenCalledTimes(1);
+      expect(onSpeedChange.mock.invocationCallOrder[0]).toBeLessThan(onSpeedGestureEnd.mock.invocationCallOrder[0]);
+      act(() => { vi.advanceTimersByTime(500); });
+      expect(onSpeedChange).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('closes the gesture once when the pointer capture is lost, not again on the release', () => {
     const onSpeedGestureEnd = vi.fn();
     const { container } = renderCard(makeChannel(), manualState, vi.fn(), onSpeedGestureEnd);

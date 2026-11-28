@@ -278,8 +278,20 @@ export const FanCard = memo(function FanCard({
 
   const onSpeedGestureEndRef = useRef(onSpeedGestureEnd);
   onSpeedGestureEndRef.current = onSpeedGestureEnd;
-  // A card that unmounts mid-drag never sees its pointer up; closing here keeps the open gesture from swallowing the next drag.
+  const onSpeedChangeRef = useRef(onSpeedChange);
+  onSpeedChangeRef.current = onSpeedChange;
+  const channelIdRef = useRef(channel.id);
+  channelIdRef.current = channel.id;
+  // A card that unmounts mid-drag never sees its pointer up: land the step still waiting, then close the gesture so it cannot swallow the next drag.
   useEffect(() => () => {
+    if (speedTimerRef.current) {
+      clearTimeout(speedTimerRef.current);
+      speedTimerRef.current = null;
+    }
+    if (pendingSpeedRef.current !== null) {
+      onSpeedChangeRef.current(channelIdRef.current, pendingSpeedRef.current);
+      pendingSpeedRef.current = null;
+    }
     if (draggingRef.current) onSpeedGestureEndRef.current?.();
   }, []);
 

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UiSettingsProvider } from '../../../hooks/useUiSettings';
 import type { ServiceState } from '../../../types/service';
@@ -13,6 +13,11 @@ allowSlowAsyncUtils();
 const svc = vi.hoisted(() => ({
   fan: { id: 'fan-cpu', name: 'CPU Fan', dutyPercent: 42, rpm: 1180, mode: 'Manual', classification: 'Controllable', calibrated: true, offset: 10 } as Record<string, unknown>,
   second: false,
+  coolingCb: null as null | (() => void),
+  gpuPinned: false,
+  groups: [] as unknown[],
+  delayLayout: false,
+  directions: {} as Record<string, string>,
   mount: 'top' as string | null,
   curves: [] as unknown[],
   patch: vi.fn(),
@@ -24,7 +29,7 @@ vi.mock('../../../api/cooling', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../../api/cooling')>();
   return {
     ...original,
-    fetchFanChannels: vi.fn(async () => ({ channels: [{ ...svc.fan }, ...(svc.second ? [{ id: 'fan-gpu', name: 'GPU Fan', dutyPercent: 30, rpm: 900, mode: 'Auto', classification: 'Controllable', calibrated: true, deviceId: 'np50:X', deviceName: 'NP50' }] : [])] })),
+    fetchFanChannels: vi.fn(async () => ({ channels: [{ ...svc.fan }, ...(svc.second ? [{ id: 'fan-gpu', name: 'GPU Fan', dutyPercent: 30, rpm: 900, mode: 'Auto', classification: 'Controllable', calibrated: true, deviceId: 'np50:X', deviceName: 'NP50', pinned: svc.gpuPinned }] : [])], groups: svc.groups })),
     fetchTemperatureSources: vi.fn(async () => ({ sources: [{ id: 'cpu-package', name: 'CPU Package', category: 'CPU', value: 52 }] })),
     fetchCurves: vi.fn(async () => ({ globalSpeedModifier: 1, curves: svc.curves })),
     fetchProfiles: vi.fn(async () => ({ profiles: [], active: 'custom' })),
@@ -34,12 +39,17 @@ vi.mock('../../../api/cooling', async (importOriginal) => {
     releaseFanAuto: vi.fn(async () => undefined),
     setFanSpeed: vi.fn(async () => undefined),
     setFanPin: vi.fn(async (_id: string, pinned: boolean) => { svc.fan.pinned = pinned; return undefined; }),
-    setFanControlled: vi.fn(async (_id: string, controlled: boolean) => { svc.fan.controlled = controlled; return undefined; }),
+    setFanControlled: vi.fn(async (_id: string, controlled: boolean) => {
+      svc.fan.controlled = controlled;
+      // The service detaches a released fan from its curves.
+      if (!controlled) svc.curves = (svc.curves as { outputs: unknown[] }[]).map(c => ({ ...c, outputs: [] }));
+      return undefined;
+    }),
     setFanRole: vi.fn(async (_id: string, role: string) => { svc.fan.role = role; return undefined; }),
     setFanOffset: vi.fn(async (_id: string, offset: number) => { svc.fan.offset = offset; return undefined; }),
     fetchCoolingPresets: vi.fn(async () => ({ presets: [], activeId: null })),
     updateCoolingPreset: vi.fn(async () => undefined),
-    saveFanGroups: vi.fn(async () => undefined),
+    saveFanGroups: vi.fn(async (next: unknown[]) => { svc.groups = next; return undefined; }),
     renameFan: vi.fn(async (_id: string, name: string) => {
       if (name === '') { svc.fan.name = svc.fan.originalName ?? svc.fan.name; delete svc.fan.originalName; return undefined; }
       svc.fan.originalName ??= svc.fan.name;
@@ -49,14 +59,24 @@ vi.mock('../../../api/cooling', async (importOriginal) => {
   };
 });
 
+vi.mock('../../../hooks/useMultiplexSocket', async importOriginal => {
+  const original = await importOriginal<typeof import('../../../hooks/useMultiplexSocket')>();
+  return { ...original, useTopicCallback: (topic: string, active: boolean, cb: () => void) => { if (topic === 'cooling') svc.coolingCb = cb; return original.useTopicCallback(topic, active, cb as never); } };
+});
 vi.mock('../../../api/pcSetup', async importOriginal => ({ ...(await importOriginal<typeof import('../../../api/pcSetup')>()), patchPcSetupRadiator: (...args: unknown[]) => svc.patch(...args) }));
 vi.mock('../../../hooks/usePcSetupRecord', () => ({ usePcSetupRecord: () => ({ record: { rev: 1, setup: { version: 1, case: { radiatorMount: svc.mount }, items: [], resolved: { objects: [], caseLayout: null } } }, loaded: true }) }));
 // A stateful stand-in for the service-backed layout store, so a restore is observable.
 vi.mock('../../../hooks/useCoolingLayout', () => ({
   useCoolingLayout: () => {
     svc.layoutMounts++;
-    const [layout, set] = useState({ directions: {} as Record<string, string>, bindings: [] as unknown[], tests: [] as unknown[] });
-    return { layout, settled: true, failed: false, edit: (m: (l: typeof layout) => typeof layout) => { svc.edits(); set(cur => m(cur)); } };
+    const [layout, set] = useState({ directions: { ...svc.directions } as Record<string, string>, bindings: [] as unknown[], tests: [] as unknown[] });
+    const [ready, setReady] = useState(!svc.delayLayout);
+    useEffect(() => {
+      if (ready) return undefined;
+      const id = setTimeout(() => setReady(true), 400);
+      return () => clearTimeout(id);
+    }, [ready]);
+    return { layout, settled: ready, failed: false, edit: (m: (l: typeof layout) => typeof layout) => { svc.edits(); set(cur => { const next = m(cur); svc.directions = next.directions; return next; }); } };
   },
 }));
 
@@ -113,6 +133,11 @@ beforeEach(() => {
   resetCoolingHistoryForTests();
   localStorage.clear();
   svc.layoutMounts = 0;
+  svc.coolingCb = null;
+  svc.gpuPinned = false;
+  svc.groups = [];
+  svc.delayLayout = false;
+  svc.directions = {};
   svc.second = false;
   svc.mount = 'top';
   svc.fan = { id: 'fan-cpu', name: 'CPU Fan', dutyPercent: 42, rpm: 1180, mode: 'Manual', classification: 'Controllable', calibrated: true, offset: 10 };
@@ -310,6 +335,83 @@ describe('CoolingPage entries restore only what they touched', () => {
     await ready();
     expect(svc.layoutMounts).toBe(0);
   }, 20000);
+});
+
+describe('CoolingPage review follow-ups', () => {
+  const rerenderWith = (view: ReturnType<typeof renderPage>, calibrationState: string) => view.rerender(
+    <UiSettingsProvider><CoolingPage serviceOnline serviceState={{ cooling: { calibrating: false, calibrationState } } as unknown as ServiceState} /></UiSettingsProvider>,
+  );
+  const refetch = async (view: ReturnType<typeof renderPage>) => {
+    const reads = vi.mocked(fetchFanChannels).mock.calls.length;
+    rerenderWith(view, 'running');
+    rerenderWith(view, 'complete');
+    await waitFor(() => expect(vi.mocked(fetchFanChannels).mock.calls.length).toBeGreaterThan(reads));
+    await act(async () => {});
+  };
+
+  it('undoes turning control off back onto the fan\'s curve', async () => {
+    svc.curves = [{ id: 'curve-a', name: 'Alpha', type: 'Flat', input: { id: 'cpu-package', type: 'Temperature', device: '' }, outputs: [{ id: 'fan-cpu', type: 'Fan' }], flat: { speed: 40 } }];
+    renderPage();
+    await ready();
+    fireEvent.contextMenu(screen.getByText('CPU Fan'));
+    fireEvent.click(await screen.findByText('cooling.fan.menuControlOff'));
+    await waitFor(() => expect(setFanControlled).toHaveBeenCalledWith('fan-cpu', false));
+    await undoOnce();
+    await waitFor(() => expect(setFanControlled).toHaveBeenLastCalledWith('fan-cpu', true));
+    await waitFor(() => {
+      const body = vi.mocked(saveCurves).mock.calls.at(-1)?.[0] as { curves: { id: string; outputs: { id: string }[] }[] };
+      expect(body.curves.find(c => c.id === 'curve-a')?.outputs.map(o => o.id)).toEqual(['fan-cpu']);
+    });
+  }, 20000);
+
+  it('undoes a pin on one fan without touching a pin set on another elsewhere', async () => {
+    svc.second = true;
+    const view = renderPage();
+    await screen.findByText('GPU Fan');
+    await ready();
+    fireEvent.contextMenu(screen.getByText('CPU Fan'));
+    fireEvent.click(await screen.findByText('cooling.pin.pin'));
+    await waitFor(() => expect(setFanPin).toHaveBeenCalledWith('fan-cpu', true));
+    svc.gpuPinned = true;
+    await refetch(view);
+    await undoOnce();
+    await waitFor(() => expect(setFanPin).toHaveBeenLastCalledWith('fan-cpu', false));
+    expect(setFanPin).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(setFanPin).mock.calls.some(c => c[0] === 'fan-gpu')).toBe(false);
+  }, 20000);
+
+  it('leaves a rail that changed elsewhere alone when an earlier rail edit is undone', async () => {
+    renderPage();
+    await ready();
+    fireEvent.click(screen.getByText('cooling.fan.groupAdd'));
+    await waitFor(() => expect(saveFanGroups).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    svc.groups = [...(svc.groups as unknown[]), { id: 'other', name: 'Elsewhere', members: [] }];
+    const reads = vi.mocked(fetchFanChannels).mock.calls.length;
+    act(() => { svc.coolingCb?.(); });
+    await waitFor(() => expect(vi.mocked(fetchFanChannels).mock.calls.length).toBeGreaterThan(reads));
+    await act(async () => {});
+    await undoOnce();
+    await waitFor(() => expect(undoBtn()).toBeDisabled());
+    expect(saveFanGroups).toHaveBeenCalledTimes(1);
+  }, 20000);
+
+  it('waits for the airflow state to load before undoing an airflow entry, and keeps a real redo', async () => {
+    const first = renderPage({ coolingView3d: true });
+    await screen.findByTestId('case3d');
+    fireEvent.click(screen.getByText('flip'));
+    await waitFor(() => expect(svc.directions).toEqual({ 'front:120:0': 'exhaust' }));
+    first.unmount();
+    // Back on the page in 2D with the layout still loading.
+    svc.delayLayout = true;
+    renderPage({ coolingView3d: false });
+    await waitFor(() => expect(undoBtn()).not.toBeDisabled(), { timeout: 5000 });
+    fireEvent.click(undoBtn());
+    await waitFor(() => expect(svc.directions).toEqual({}), { timeout: 5000 });
+    await waitFor(() => expect(redoBtn()).not.toBeDisabled());
+    fireEvent.click(redoBtn());
+    await waitFor(() => expect(svc.directions).toEqual({ 'front:120:0': 'exhaust' }), { timeout: 5000 });
+  }, 30000);
 });
 
 describe('CoolingPage airflow history', () => {

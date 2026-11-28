@@ -31,12 +31,16 @@ export function AirflowHost({ apiRef, children }: {
   const layout = useCoolingLayout(true);
   const setup = usePcSetupRecord(true);
   const radiator = useRadiatorMove(setup.record);
-  apiRef.current = {
+  const api: AirflowHistoryApi = {
     layout: layout.settled && !layout.failed ? { directions: layout.layout.directions, bindings: layout.layout.bindings } : null,
     edit: layout.edit,
     mount: setup.record ? radiator.mountChoice : undefined,
     move: radiator.move,
   };
-  useEffect(() => () => { apiRef.current = null; }, [apiRef]);
+  // Published after commit, and re-published after every one, so a StrictMode mount, cleanup and remount never leaves it empty.
+  useEffect(() => {
+    apiRef.current = api;
+    return () => { apiRef.current = null; };
+  });
   return children ? <>{children({ layout, setup, radiator })}</> : null;
 }
