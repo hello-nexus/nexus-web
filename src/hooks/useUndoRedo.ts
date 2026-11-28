@@ -202,17 +202,22 @@ export function useUndoRedo<T>(opts: UseUndoRedoOptions<T> = {}): UseUndoRedoRes
     const onDown = () => { pointerDown = true; };
     const onPointerEnd = () => { pointerDown = false; later(); };
     const onKeyUp = () => { if (!pointerDown) later(); };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') onPointerEnd(); };
     window.addEventListener('pointerdown', onDown, true);
     window.addEventListener('pointerup', onPointerEnd, true);
     window.addEventListener('pointercancel', onPointerEnd, true);
+    window.addEventListener('lostpointercapture', onPointerEnd, true);
     window.addEventListener('blur', onPointerEnd);
     window.addEventListener('keyup', onKeyUp, true);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('pointerup', onPointerEnd, true);
       window.removeEventListener('pointercancel', onPointerEnd, true);
+      window.removeEventListener('lostpointercapture', onPointerEnd, true);
       window.removeEventListener('blur', onPointerEnd);
       window.removeEventListener('keyup', onKeyUp, true);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [closeOnRelease, closeGesture]);
 

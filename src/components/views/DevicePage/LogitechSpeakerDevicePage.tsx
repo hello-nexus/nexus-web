@@ -23,7 +23,10 @@ import { Spinner } from '../../common/Spinner/Spinner';
 import { Stepper } from '../../common/Stepper/Stepper';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
 import { useLogitechSpeaker } from './useLogitechSpeaker';
-import { speakerRestoreSteps, speakerSnapshot, type SpeakerHistorySnapshot, type SpeakerRestoreStep } from './speakerHistory';
+import {
+  applyEntry, entryParts, pickEntry, speakerRestoreSteps, speakerSnapshot,
+  type SpeakerField, type SpeakerHistoryEntry, type SpeakerHistorySnapshot, type SpeakerRestoreStep,
+} from './speakerHistory';
 import {
   SPEAKER_FACING, SPEAKER_POS, builtInPresetLabelKey, currentPreset, dbLabel, hzLabel, isFlat, testOrder, volMax, volOf,
 } from './speakerUtils';
@@ -47,7 +50,10 @@ const TEST_GAP_MS = 1600;
 const ICON_PX = 20;
 
 // Module scope so the history survives leaving the page, as the lighting and cooling ones do.
-const speakerHistoryStore = createHistorySessionStore<SpeakerHistorySnapshot>();
+const speakerHistoryStore = createHistorySessionStore<SpeakerHistoryEntry>();
+
+/** What an edit asks of the speaker: the fields it sets, plus the user presets and channels it touches by name or index. */
+type SpeakerEdit = Partial<SpeakerHistorySnapshot> & { touchedPresets?: string[]; touchedChannels?: number[] };
 
 interface SpeakerHistoryControls { canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void }
 
@@ -59,7 +65,7 @@ interface TabProps {
    * Takes the undo entry for the edit about to be made and notes what it asks the speaker for.
    * With a `gestureKey` the entry stays open, per control, until the pointer or key is released.
    */
-  record: (patch: Partial<SpeakerHistorySnapshot>, gestureKey?: string) => void;
+  record: (patch: SpeakerEdit, gestureKey?: string) => void;
 }
 
 // Bands sit on a fixed grid, one column each; the axis runs half a column past the first and last.
@@ -265,7 +271,7 @@ function SpeakerPresets({ state, change, report, record, history }: TabProps & {
       reservedNames={builtIns.map(p => p.name)}
       onCreate={async name => {
         const trimmed = name.trim();
-        record({ userPresets: [...ownList, { name: trimmed, bands: [...state.bands] }], preset: trimmed });
+        record({ userPresets: [...ownList, { name: trimmed, bands: [...state.bands] }], preset: trimmed, touchedPresets: [trimmed] });
         if (!(await change(() => saveSpeakerPreset(trimmed, state.bands)))) return { error: true, msg: t(`${P}failed`) };
         await change(() => setSpeakerEq({ preset: trimmed }));
         return { error: false };
@@ -276,7 +282,7 @@ function SpeakerPresets({ state, change, report, record, history }: TabProps & {
         if (!preset || trimmed === id) return;
         // The service matches names without case, so a case-only rename is a replace and must not delete.
         const sameName = trimmed.toLowerCase() === id.toLowerCase();
-        record({ userPresets: ownList.map(p => (p.name === id ? { name: trimmed, bands: [...p.bands] } : p)), preset: trimmed });
+        record({ userPresets: ownList.map(p => (p.name === id ? { name: trimmed, bands: [...p.bands] } : p)), preset: trimmed, touchedPresets: [id, trimmed] });
         void (async () => {
           if (!(await change(() => saveSpeakerPreset(trimmed, preset.bands)))) return;
           const removed = sameName || await change(() => deleteSpeakerPreset(id));
@@ -286,7 +292,7 @@ function SpeakerPresets({ state, change, report, record, history }: TabProps & {
         })();
       }}
       onDelete={id => {
-        record({ userPresets: ownList.filter(p => p.name !== id), preset: state.preset === id ? undefined : state.preset });
+        record({ userPresets: ownList.filter(p => p.name !== id), preset: state.preset === id ? undefined : state.preset, touchedPresets: [id] });
         void change(() => deleteSpeakerPreset(id));
       }}
     />
@@ -343,7 +349,7 @@ function SurroundTab({ state, change, report, record, history }: TabProps & { hi
 
   const setVol = (index: number, vol: number) => {
     setPending(prev => ({ ...prev, [index]: vol }));
-    record({ channelGains: state.channelGains.map((g, i) => (i === index ? vol / 10 : g)) }, `ch:${index}`);
+    record({ channelGains: state.channelGains.map((g, i) => (i === index ? vol / 10 : g)), touchedChannels: [index] }, `ch:${index}`);
     void change(() => setSpeakerChannel(index, vol / 10)).then(() => {
       if (!alive.current) return;
       // A newer step on the same speaker keeps showing until its own answer.
@@ -403,7 +409,7 @@ function SurroundTab({ state, change, report, record, history }: TabProps & { hi
         action={(
           <div className={styles.actions}>
             <Button size="sm" icon={<Volume2 size={14} />} disabled={testingAll} onClick={() => { void testAll(); }}>{t(`${P}testAll`)}</Button>
-            <Button size="sm" onClick={() => { record({ channelGains: state.channelGains.map(() => 1) }); setPending({}); void change(() => resetSpeakerChannels()); }}>{t(`${P}reset`)}</Button>
+            <Button size="sm" onClick={() => { record({ channelGains: state.channelGains.map(() => 1), touchedChannels: state.channelGains.map((_, i) => i) }); setPending({}); void change(() => resetSpeakerChannels()); }}>{t(`${P}reset`)}</Button>
           </div>
         )}
       >
@@ -440,7 +446,7 @@ export function LogitechSpeakerDevicePage() {
     try { return await rawChange(call); } finally { inflightRef.current -= 1; }
   }, [rawChange]);
   const stepRef = useRef<{ undo: () => void; redo: () => void }>({ undo: () => {}, redo: () => {} });
-  const history = useUndoRedo<SpeakerHistorySnapshot>({
+  const history = useUndoRedo<SpeakerHistoryEntry>({
     store: speakerHistoryStore,
     enabled: !!state?.present,
     closeGesturesOnRelease: true,
@@ -448,11 +454,14 @@ export function LogitechSpeakerDevicePage() {
     onRedo: () => stepRef.current.redo(),
   });
   const { push: pushHistory, pushGesture: pushHistoryGesture, runExclusive } = history;
-  const record = useCallback((patch: Partial<SpeakerHistorySnapshot>, gestureKey?: string) => {
+  const record = useCallback((edit: SpeakerEdit, gestureKey?: string) => {
     const s = stateRef.current;
     const base = intendedRef.current ?? (s?.present ? speakerSnapshot(s) : null);
     if (!base) return;
-    const entry = () => ({ ...base, bands: [...base.bands] });
+    const { touchedPresets, touchedChannels, ...patch } = edit;
+    // Only what this edit sets goes into the entry, so undoing it never reaches anything else.
+    const fields = Object.keys(patch).filter(k => k !== 'userPresets' && k !== 'channelGains') as SpeakerField[];
+    const entry = () => pickEntry(base, fields, touchedPresets, touchedChannels);
     if (gestureKey === undefined) pushHistory(entry);
     else pushHistoryGesture(entry, { key: gestureKey });
     intendedRef.current = { ...base, ...patch };
@@ -460,12 +469,18 @@ export function LogitechSpeakerDevicePage() {
   const stepHistory = (direction: 'undo' | 'redo') => {
     void runExclusive(async h => {
       const s = stateRef.current;
-      const current = intendedRef.current ?? (s?.present ? speakerSnapshot(s) : null);
-      if (!s?.present || !current) return;
-      const restored = (direction === 'undo' ? h.undo : h.redo)(current);
+      const full = intendedRef.current ?? (s?.present ? speakerSnapshot(s) : null);
+      if (!s?.present || !full) return;
+      // The entry redo needs: the same parts as the one being restored, as they are now.
+      let current: SpeakerHistoryEntry = {};
+      const restored = (direction === 'undo' ? h.undo : h.redo)(r => {
+        const { fields, presetNames, channelIndexes } = entryParts(r);
+        current = pickEntry(full, fields, presetNames, channelIndexes);
+        return current;
+      });
       if (!restored) return;
-      intendedRef.current = restored;
-      const names = [...s.presets.filter(p => p.builtIn).map(p => p.name), ...restored.userPresets.map(p => p.name)];
+      intendedRef.current = applyEntry(full, restored);
+      const names = [...s.presets.map(p => p.name), ...Object.entries(restored.presets ?? {}).flatMap(([n, b]) => (b ? [n] : []))];
       for (const step of speakerRestoreSteps(current, restored, names)) {
         if (!(await change(() => runStep(step)))) return;
       }

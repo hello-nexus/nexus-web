@@ -325,6 +325,8 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const captureLookRef = useRef<(touch: LookTouch) => LookParts>(() => ({}));
   const lookHistoryRef = useRef<LookHistoryHooks>({ push: () => {}, gesture: () => {}, gestureParts: () => {}, end: () => {} });
   const stacksLoadedRef = useRef(false);
+  // The tuning modal's last write, which may still be in flight when it closes.
+  const tuningWriteRef = useRef<Promise<void>>(Promise.resolve());
   // A restore may drag a pin write or an effect start behind it; these let it replace what is still queued.
   const colorQueueCancelRef = useRef<() => Promise<void>>(async () => {});
   // Told to the brightness slider, whose own copy of the value would otherwise ignore a restore for a moment.
@@ -2178,6 +2180,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       // The tuning modal holds values the page has not refetched, so the entry redo needs is read from the service.
       const adjustIds = Object.keys(restored.look?.adjusts ?? {});
       if (adjustIds.length > 0 && current.look) {
+        await tuningWriteRef.current;
         const [adj, list] = await Promise.all([
           fetchLightingColorAdjust().catch(() => null),
           fetchLightingDevices().catch(() => null),
@@ -2244,9 +2247,17 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       const d = devicesRef.current.find(x => x.id === id);
       return d ? { ...(colorAdjustsRef.current[id] ?? NEUTRAL_COLOR_ADJUST), brightness: d.brightness ?? 100 } : null;
     },
+    // The service keeps one name per id, and a rename lands on the card, the group or the device that id
+    // names (DevicePanel passes any of the three), so the name replaced is whichever of them is set.
     nameOf: id => {
-      const d = devicesRef.current.find(x => x.id === id);
-      return d ? (d.originalName !== undefined ? d.name : '') : null;
+      const devs = devicesRef.current;
+      const card = devs.find(x => x.id === id);
+      const members = devs.filter(x => x.parentDeviceId === id || x.deviceId === id);
+      if (!card && members.length === 0) return null;
+      if (card?.originalName !== undefined) return card.name;
+      return members.find(x => x.parentDeviceId === id && x.parentName != null)?.parentName
+        ?? members.find(x => x.deviceId === id && x.deviceName != null)?.deviceName
+        ?? '';
     },
   });
   useEffect(() => {
@@ -3686,7 +3697,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
           onEditStart={(before, key) => lookHistoryRef.current.gestureParts(() => ({ adjusts: before() }), `tuning:${key}`)}
           devices={tunableDevices}
           deviceIds={colorTuningIds}
-          onClose={lastWrite => { setColorTuningIds(null); void lastWrite.then(refreshDevices); }}
+          onClose={lastWrite => { tuningWriteRef.current = lastWrite; setColorTuningIds(null); void lastWrite.then(refreshDevices); }}
         />
       )}
       {keyReactionsId && keyReactionsDevice && (

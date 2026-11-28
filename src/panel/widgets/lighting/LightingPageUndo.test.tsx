@@ -110,6 +110,8 @@ vi.mock('./page/DevicePanel', () => ({
     >
       <button type="button" onClick={() => onSetPin?.(['a'], !pins?.a)}>toggle</button>
       <button type="button" onClick={() => onRenameDevice?.('a', 'Desk fan')}>rename-a</button>
+      <button type="button" onClick={() => onRenameDevice?.('g1', 'New group')}>rename-group</button>
+      <button type="button" onClick={() => onRenameDevice?.('dev1', 'New device')}>rename-device</button>
       <button type="button" onClick={() => onSetSelection(new Set(['a']), 'a')}>select-a</button>
       <button type="button" onClick={() => onSetSelection(new Set(['a', 'b']), 'a')}>select-ab</button>
       <button type="button" onClick={() => onSetSelection(new Set(['b', 'a']), 'b')}>select-ba</button>
@@ -398,5 +400,31 @@ describe('LightingPage undo', () => {
     await waitFor(() => expect(undoButton()).toBeEnabled());
     fireEvent.click(undoButton());
     await waitFor(() => expect(renameLightingDevice).toHaveBeenLastCalledWith('a', ''));
+  });
+
+  it('a group rename and a device rename are each undone to the name they replaced, even when a card id equals the device id', async () => {
+    vi.mocked(fetchLightingDevices).mockImplementation(() => Promise.resolve({
+      isInit: true,
+      devices: [
+        device('a', 'Fan A'),
+        { ...device('b', 'Fan B'), parentDeviceId: 'g1', parentName: 'Old group' },
+        { ...device('dev1', 'Strip'), deviceId: 'dev1', deviceName: 'Old device' },
+      ],
+    }) as never);
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('rail')).toBeInTheDocument());
+    await waitFor(() => expect(vi.mocked(fetchLightingDevices)).toHaveBeenCalled());
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+
+    fireEvent.click(screen.getByText('rename-group'));
+    await waitFor(() => expect(undoButton()).toBeEnabled());
+    fireEvent.click(undoButton());
+    await waitFor(() => expect(renameLightingDevice).toHaveBeenLastCalledWith('g1', 'Old group'));
+
+    fireEvent.click(screen.getByText('rename-device'));
+    await waitFor(() => expect(renameLightingDevice).toHaveBeenLastCalledWith('dev1', 'New device'));
+    await waitFor(() => expect(undoButton()).toBeEnabled());
+    fireEvent.click(undoButton());
+    await waitFor(() => expect(renameLightingDevice).toHaveBeenLastCalledWith('dev1', 'Old device'));
   });
 });

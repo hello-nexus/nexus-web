@@ -394,4 +394,24 @@ describe('closeGesturesOnRelease', () => {
     act(() => { result.current.pushGesture(2, { key: 'a' }); });
     expect(undoAll(result)).toEqual([1, null, null]);
   });
+
+  it.each([
+    ['pointercancel', () => window.dispatchEvent(new Event('pointercancel'))],
+    ['lostpointercapture', () => window.dispatchEvent(new Event('lostpointercapture'))],
+    ['the page being hidden', () => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    }],
+  ])('a pointer-up that never arrives does not leave key-ups ignored: %s', async (_name, lose) => {
+    const { result } = renderHook(() => useUndoRedo<number>({ closeGesturesOnRelease: true }));
+    act(() => { window.dispatchEvent(new Event('pointerdown')); });
+    act(() => { lose(); });
+    await settle();
+    act(() => { result.current.pushGesture(1, { key: 'a' }); });
+    act(() => { window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight' })); });
+    await settle();
+    act(() => { result.current.pushGesture(2, { key: 'a' }); });
+    expect(undoAll(result)).toEqual([2, 1, null]);
+  });
 });

@@ -598,5 +598,24 @@ describe('LogitechSpeakerDevicePage', () => {
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'cooling.presets.undo' })); await vi.advanceTimersByTimeAsync(0); });
       expect(api.setSpeakerChannel).toHaveBeenLastCalledWith(1, 1);
     });
+
+    it('a band undo leaves a volume changed elsewhere, and keeps a preset created in G HUB since', async () => {
+      let server = state();
+      await mount(state());
+      api.fetchSpeaker.mockImplementation(async () => server);
+      api.setSpeakerEq.mockImplementation(async (patch: { bands?: number[] }) => { server = { ...server, bands: patch.bands ?? server.bands, preset: undefined }; return server; });
+      await act(async () => { fireEvent.keyDown(point('125Hz'), { key: 'ArrowDown' }); await vi.advanceTimersByTimeAsync(0); });
+      await act(async () => { fireEvent.keyUp(point('125Hz'), { key: 'ArrowDown' }); await vi.advanceTimersByTimeAsync(10); });
+      // Elsewhere: the mixer moves the volume, and G HUB saves a preset.
+      server = { ...server, volume: 0.9, presets: [...server.presets, { name: 'From G HUB', bands: [2, 2, 2, 0, 0, 0, 0, 0, 0, 0], builtIn: false }] };
+      await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
+      await act(async () => { bar().onUndo?.(); await vi.advanceTimersByTimeAsync(0); });
+      expect(api.setSpeakerEq).toHaveBeenLastCalledWith({ bands: FLAT });
+      expect(api.setSpeakerVolume).not.toHaveBeenCalled();
+      expect(api.setSpeakerSubwoofer).not.toHaveBeenCalled();
+      expect(api.setSpeakerChannel).not.toHaveBeenCalled();
+      expect(api.deleteSpeakerPreset).not.toHaveBeenCalled();
+      expect(api.saveSpeakerPreset).not.toHaveBeenCalled();
+    });
   });
 });
