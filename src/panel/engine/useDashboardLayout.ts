@@ -6,6 +6,10 @@ import { defaultLayoutForDashboard } from './defaultLayout';
 import { broadcastLayoutChanged, onLayoutChanged } from './panelSync';
 import { normalizePanelLayout } from './usePanelLayout';
 import { useAppsChangedSync } from './useAppsChangedSync';
+import { createHistoryStore, layoutEditsDiffer, useEditHistory } from './editHistory';
+
+// Module scope so the dashboard's history survives the tab unmounting on navigation; session only.
+const dashboardHistoryStore = createHistoryStore<PanelLayout>();
 
 // Dashboard is single-page by design: keep page 0, drop everything after.
 // Applied on read so the renderer never sees a multi-page layout, and on
@@ -30,6 +34,10 @@ export interface UseDashboardLayoutResult {
    * over the new one.
    */
   replaceFromService: <T>(op: () => Promise<T>) => Promise<T>;
+  canUndo: boolean;
+  canRedo: boolean;
+  undo: () => void;
+  redo: () => void;
 }
 
 function saveLayout(layout: PanelLayout): Promise<void> {
@@ -41,6 +49,9 @@ function saveLayout(layout: PanelLayout): Promise<void> {
 export function useDashboardLayout(): UseDashboardLayoutResult {
   const [layout, setLayoutState] = useState<PanelLayout>(() => defaultLayoutForDashboard());
   const [loaded, setLoaded] = useState(false);
+  // The layout an edit is measured against: the last one applied, which a render has not caught up with yet.
+  const latestLayout = useRef(layout);
+  const recordEditRef = useRef<((before: PanelLayout) => void) | null>(null);
   const writeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingWrite = useRef<PanelLayout | null>(null);
   const lastSave = useRef<Promise<void>>(Promise.resolve());
@@ -54,7 +65,9 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
     return fetchPreferences().then(prefs => {
       if (generation !== fetchGeneration.current) return;
       const next = prefs?.panel?.dashboardLayout ?? defaultLayoutForDashboard();
-      setLayoutState(collapseToSinglePage(normalizePanelLayout(next, 'desktop')));
+      const fetched = collapseToSinglePage(normalizePanelLayout(next, 'desktop'));
+      latestLayout.current = fetched;
+      setLayoutState(fetched);
       setLoaded(true);
     }).catch(() => {
       setLoaded(true);
@@ -71,9 +84,11 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
   // bake-in app here), and setLayout persists whatever normalize returned.
   useAppsChangedSync(fetchLayout);
 
-  const setLayout = useCallback((next: PanelLayout) => {
+  const commitLayout = useCallback((next: PanelLayout, recordEdit: boolean) => {
     if (replacing.current > 0) return;
     const normalized = collapseToSinglePage(normalizePanelLayout(next, 'desktop'));
+    if (recordEdit && layoutEditsDiffer(latestLayout.current, normalized)) recordEditRef.current?.(latestLayout.current);
+    latestLayout.current = normalized;
     setLayoutState(normalized);
     pendingWrite.current = normalized;
     if (writeTimer.current) clearTimeout(writeTimer.current);
@@ -83,6 +98,17 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
       lastSave.current = saveLayout(normalized);
     }, 250);
   }, []);
+
+  // Every user edit goes through setLayout; an undo or redo commits without recording.
+  const setLayout = useCallback((next: PanelLayout) => commitLayout(next, true), [commitLayout]);
+  const history = useEditHistory<PanelLayout>({
+    store: dashboardHistoryStore,
+    enabled: loaded,
+    capture: () => latestLayout.current,
+    apply: snapshot => commitLayout(snapshot, false),
+  });
+  recordEditRef.current = history.record;
+  const { reset: resetHistory } = history;
 
   const flush = useCallback(async () => {
     const pending = pendingWrite.current;
@@ -101,13 +127,15 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
       await flush();
       const result = await op();
       await fetchLayout();
+      // The service replaced the whole layout, so earlier states are not this one's past.
+      resetHistory();
       return result;
     } finally {
       replacing.current--;
     }
-  }, [flush, fetchLayout]);
+  }, [flush, fetchLayout, resetHistory]);
 
   useEffect(() => () => { void flush(); }, [flush]);
 
-  return { layout, loaded, setLayout, flush, replaceFromService };
+  return { layout, loaded, setLayout, flush, replaceFromService, canUndo: history.canUndo, canRedo: history.canRedo, undo: history.undo, redo: history.redo };
 }

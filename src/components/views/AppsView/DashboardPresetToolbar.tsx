@@ -16,7 +16,7 @@ interface DashboardPresetToolbarProps {
 }
 
 export function DashboardPresetToolbar({ layoutState }: DashboardPresetToolbarProps) {
-  const { flush, replaceFromService } = layoutState;
+  const { flush, replaceFromService, canUndo, canRedo, undo, redo } = layoutState;
   const [state, setState] = useState<DashboardPresetsResponse | null>(null);
 
   const apply = useCallback((res: DashboardPresetsResponse | null) => {
@@ -35,7 +35,10 @@ export function DashboardPresetToolbar({ layoutState }: DashboardPresetToolbarPr
   return (
     <PresetToolbar
       rail
-      showHistory={false}
+      canUndo={canUndo}
+      canRedo={canRedo}
+      onUndo={undo}
+      onRedo={redo}
       presets={presets}
       activeId={state?.activeId ?? null}
       presetCount={presets.length}

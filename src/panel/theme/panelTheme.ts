@@ -32,7 +32,8 @@ import {
 } from '../background/panelBackground';
 import { useAnimateTemplates } from '../../hooks/useAnimateTemplates';
 import { chooseBackgroundMode, pickSkin, selectBackgroundEffect } from './skinBackgroundSwitch';
-import { gaugeGradientEquals, normalizeGaugeGradient, type GaugeGradientStop } from './gaugeGradient';
+import { themePatchFromState } from './themePatch';
+import { normalizeGaugeGradient, type GaugeGradientStop } from './gaugeGradient';
 import { normalizeTextColorMode, type TextColorMode } from './textColor';
 import { normalizePanelFont, panelFontVars, type PanelFont } from './panelFont';
 import { applyPanelSkin, normalizeStoredSkin, panelSkinVars } from './panelSkin';
@@ -314,6 +315,7 @@ export function usePanelTheme(
   deviceId: string | null | undefined,
   enabled = true,
   persist = true,
+  onBeforePersist?: (before: PanelThemeState) => void,
 ) {
   const { record, loaded: recordLoaded } = recordState;
   const prefs = usePanelPreferences(enabled);
@@ -330,7 +332,16 @@ export function usePanelTheme(
   const resolvedModeRef = useRef<ResolvedPanelThemeMode>(resolvedMode);
   useEffect(() => { resolvedModeRef.current = resolvedMode; }, [resolvedMode]);
   const themeRef = useRef(theme);
-  useEffect(() => { themeRef.current = theme; }, [theme]);
+  // The theme as last committed or loaded, kept apart from themeRef because a
+  // live preview moves themeRef before the commit that an undo must undo.
+  const settledRef = useRef(theme);
+  const previewingRef = useRef(false);
+  const onBeforePersistRef = useRef(onBeforePersist);
+  onBeforePersistRef.current = onBeforePersist;
+  useEffect(() => {
+    themeRef.current = theme;
+    if (!previewingRef.current) settledRef.current = theme;
+  }, [theme]);
 
   // Universal preset source for the background. The wallpaper renders the global
   // Templates slot for the per-panel selection, and editing a background preset
@@ -345,6 +356,7 @@ export function usePanelTheme(
 
   useEffect(() => {
     if (!recordLoaded) return;
+    previewingRef.current = false;
     setTheme(buildPanelTheme(prefs, record));
   }, [prefs, record, recordLoaded]);
 
@@ -353,6 +365,8 @@ export function usePanelTheme(
   // record only.
   const persistPatch = useCallback((patch: PanelDevicePatch) => {
     if (!persist || !deviceId) return;
+    onBeforePersistRef.current?.(settledRef.current);
+    previewingRef.current = false;
     patchPanelDevice(deviceId, patch)
       .then(() => broadcastLayoutChanged())
       .catch(() => {});
@@ -578,13 +592,41 @@ export function usePanelTheme(
     persistPatch(change.patch);
   }, [persistPatch]);
 
-  const previewGaugeGradient = useCallback((stops: readonly GaugeGradientStop[]) => {
-    setTheme(prev => ({ ...prev, gaugeGradient: normalizeGaugeGradient(stops) }));
+  // A live edit that has not committed yet: it must not become the settled theme.
+  const previewTheme = useCallback((update: (prev: PanelThemeState) => PanelThemeState) => {
+    previewingRef.current = true;
+    setTheme(update);
   }, []);
+
+  const previewGaugeGradient = useCallback((stops: readonly GaugeGradientStop[]) => {
+    previewTheme(prev => ({ ...prev, gaugeGradient: normalizeGaugeGradient(stops) }));
+  }, [previewTheme]);
+
+  // Puts a stored theme back and writes it. The desktop-sourced fields stay as
+  // they are now: they come from preferences, not from this panel's record.
+  const restoreTheme = useCallback((snapshot: PanelThemeState) => {
+    const cur = themeRef.current;
+    const next: PanelThemeState = {
+      ...snapshot,
+      appThemeMode: cur.appThemeMode,
+      appResolvedThemeMode: cur.appResolvedThemeMode,
+      appAccentColor: cur.appAccentColor,
+    };
+    previewingRef.current = false;
+    setDraftBackgroundState(null);
+    setTheme(next);
+    if (persist && deviceId) {
+      patchPanelDevice(deviceId, themePatchFromState(next))
+        .then(() => broadcastLayoutChanged())
+        .catch(() => {});
+    }
+  }, [persist, deviceId]);
+
+  const getSettledTheme = useCallback(() => settledRef.current, []);
 
   const commitGaugeGradient = useCallback((stops: readonly GaugeGradientStop[]) => {
     const next = normalizeGaugeGradient(stops);
-    setTheme(prev => (gaugeGradientEquals(prev.gaugeGradient, next) ? prev : { ...prev, gaugeGradient: next }));
+    setTheme(prev => ({ ...prev, gaugeGradient: next }));
     persistPatch({ gaugeGradient: next });
   }, [persistPatch]);
 
@@ -599,9 +641,11 @@ export function usePanelTheme(
     commitThemeMode,
     commitThemeModePinned,
     commitAccentSync,
-    previewAccent: (hex: string) => setTheme(prev => (prev.skin ? { ...prev, skinOverrides: { ...prev.skinOverrides, [prev.skin]: { ...prev.skinOverrides[prev.skin], accent: hex } } } : { ...prev, accentColor: hex })),
+    restoreTheme,
+    getSettledTheme,
+    previewAccent: (hex: string) => previewTheme(prev => (prev.skin ? { ...prev, skinOverrides: { ...prev.skinOverrides, [prev.skin]: { ...prev.skinOverrides[prev.skin], accent: hex } } } : { ...prev, accentColor: hex })),
     commitAccent,
-    previewBackground: (hex: string) => setTheme(prev => (
+    previewBackground: (hex: string) => previewTheme(prev => (
       resolvedModeRef.current === 'light'
         ? { ...prev, backgroundColorLight: hex }
         : { ...prev, backgroundColor: hex }
@@ -613,29 +657,29 @@ export function usePanelTheme(
     commitBackgroundTemplate,
     previewBackgroundEffectState: (state: EffectState) => setDraftBackgroundState(state),
     commitBackgroundEffectState,
-    previewBackgroundOpacity: (opacity: number) => setTheme(prev => (
+    previewBackgroundOpacity: (opacity: number) => previewTheme(prev => (
       { ...prev, backgroundOpacity: normalizePanelBackgroundOpacity(opacity) }
     )),
     commitBackgroundOpacity,
     commitBackgroundMedia,
     commitBackgroundSlideshow,
     commitBackgroundMediaOrder,
-    previewBackgroundFrost: (percent: number) => setTheme(prev => (
+    previewBackgroundFrost: (percent: number) => previewTheme(prev => (
       { ...prev, backgroundFrost: normalizePanelBackgroundFrost(percent) }
     )),
     commitBackgroundFrost,
     commitImmersiveBackdrop,
-    previewWidgetOpacity: (opacity: number) => setTheme(prev => (
+    previewWidgetOpacity: (opacity: number) => previewTheme(prev => (
       { ...prev, widgetOpacity: normalizePanelWidgetOpacity(opacity) }
     )),
     commitWidgetOpacity,
     commitWidgetLabels,
-    previewWidgetPadding: (percent: number) => setTheme(prev => (
+    previewWidgetPadding: (percent: number) => previewTheme(prev => (
       { ...prev, widgetPadding: normalizePanelWidgetPadding(percent) }
     )),
     commitWidgetPadding,
     commitTextColorMode,
-    previewTextColor: (hex: string) => setTheme(prev => ({ ...prev, textColor: hex })),
+    previewTextColor: (hex: string) => previewTheme(prev => ({ ...prev, textColor: hex })),
     commitTextColor,
     commitFont,
     commitSkin,

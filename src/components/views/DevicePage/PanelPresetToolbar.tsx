@@ -16,11 +16,13 @@ import {
 
 interface PanelPresetToolbarProps {
   deviceId: string;
+  /** The page's edit history. A preset load or delete replaces the whole look, so it calls `onReplaced`. */
+  history?: { canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void; onReplaced: () => void };
 }
 
 /** One panel's presets: load, save as new, rename, delete, and the apps
  *  whose focus loads a preset. */
-export function PanelPresetToolbar({ deviceId }: PanelPresetToolbarProps) {
+export function PanelPresetToolbar({ deviceId, history }: PanelPresetToolbarProps) {
   const { t } = useTranslation();
   const [state, setState] = useState<PanelPresetsResponse>({ presets: [], activeId: null });
   const [appsTarget, setAppsTarget] = useState<PanelPreset | null>(null);
@@ -56,11 +58,15 @@ export function PanelPresetToolbar({ deviceId }: PanelPresetToolbarProps) {
     <>
       <PresetToolbar
         rail
-        showHistory={false}
+        showHistory={!!history}
+        canUndo={history?.canUndo}
+        canRedo={history?.canRedo}
+        onUndo={history?.onUndo}
+        onRedo={history?.onRedo}
         presets={state.presets.map(p => ({ id: p.id, name: p.name, hasApps: p.apps.length > 0 }))}
         activeId={state.activeId}
         presetCount={state.presets.length}
-        onLoad={id => { void activatePanelPreset(deviceId, id).then(apply); }}
+        onLoad={id => { void activatePanelPreset(deviceId, id).then(res => { if (res) history?.onReplaced(); apply(res); }); }}
         onCreate={async (name, { fresh }) => {
           const res = await createPanelPreset(deviceId, name, fresh);
           if (!res) return { error: true };
@@ -68,7 +74,7 @@ export function PanelPresetToolbar({ deviceId }: PanelPresetToolbarProps) {
           return { error: false };
         }}
         onRename={(id, name) => { void renamePanelPreset(deviceId, id, name).then(apply); }}
-        onDelete={id => { void deletePanelPreset(deviceId, id).then(apply); }}
+        onDelete={id => { void deletePanelPreset(deviceId, id).then(res => { if (res) history?.onReplaced(); apply(res); }); }}
         onManageApps={() => {
           const preset = state.presets.find(p => p.id === state.activeId);
           if (preset) setAppsTarget(preset);

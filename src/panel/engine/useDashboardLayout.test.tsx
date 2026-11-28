@@ -192,3 +192,132 @@ describe('useDashboardLayout', () => {
     expect(result.current.layout.pages[0].widgets[0].type).toBe('calendar');
   });
 });
+
+describe('useDashboardLayout history', () => {
+  type Hook = typeof import('./useDashboardLayout').useDashboardLayout;
+  let useLayout: Hook;
+
+  // The history store is module scope, so each test gets a fresh module.
+  beforeEach(async () => {
+    vi.resetModules();
+    useLayout = (await import('./useDashboardLayout')).useDashboardLayout;
+    savePreferencesMock.mockResolvedValue({ error: false, msg: 'ok' });
+  });
+
+  const widget = (id: string, col: number, size = '4x4', config?: Record<string, string>) => (
+    { id, type: 'clock', size, col, row: 0, ...(config ? { config } : {}) }
+  );
+  const layoutOf = (...pages: Array<{ id: string; widgets: ReturnType<typeof widget>[] }>): PanelLayout => ({
+    layoutSchemaVersion: 2,
+    surface: 'desktop',
+    pages,
+    activePageId: pages[0].id,
+  } as PanelLayout);
+  const ids = (l: PanelLayout) => l.pages.map(p => p.widgets.map(w => w.id));
+
+  async function load(initial: PanelLayout) {
+    fetchPreferencesMock.mockResolvedValue({ panel: { dashboardLayout: initial } });
+    const hook = renderHook(() => useLayout());
+    await waitFor(() => expect(hook.result.current.loaded).toBe(true));
+    return hook;
+  }
+  // Past the coalescing window, so the next edit is its own entry.
+  const nextGesture = () => act(async () => { await vi.advanceTimersByTimeAsync(500); });
+
+  it('records widget add, remove, move and resize as separate entries and undoes them in order', async () => {
+    const base = layoutOf({ id: 'p1', widgets: [widget('a', 0)] });
+    const { result } = await load(base);
+    const added = layoutOf({ id: 'p1', widgets: [widget('a', 0), widget('b', 4)] });
+    const moved = layoutOf({ id: 'p1', widgets: [widget('a', 4), widget('b', 0)] });
+    const resized = layoutOf({ id: 'p1', widgets: [widget('a', 4, '4x2'), widget('b', 0)] });
+    const removed = layoutOf({ id: 'p1', widgets: [widget('a', 4, '4x2')] });
+
+    for (const next of [added, moved, resized, removed]) {
+      act(() => { result.current.setLayout(next); });
+      await nextGesture();
+    }
+    expect(result.current.canUndo).toBe(true);
+
+    act(() => { result.current.undo(); });
+    expect(ids(result.current.layout)).toEqual([['a', 'b']]);
+    act(() => { result.current.undo(); });
+    expect(result.current.layout.pages[0].widgets.find(w => w.id === 'a')?.size).toBe('4x4');
+    act(() => { result.current.undo(); });
+    expect(result.current.layout.pages[0].widgets.find(w => w.id === 'a')?.col).toBe(0);
+    act(() => { result.current.undo(); });
+    expect(ids(result.current.layout)).toEqual([['a']]);
+    expect(result.current.canUndo).toBe(false);
+    expect(result.current.canRedo).toBe(true);
+  });
+
+  it('redo reapplies an undone edit and a new edit clears redo', async () => {
+    const { result } = await load(layoutOf({ id: 'p1', widgets: [widget('a', 0)] }));
+    act(() => { result.current.setLayout(layoutOf({ id: 'p1', widgets: [widget('a', 0), widget('b', 4)] })); });
+    await nextGesture();
+    act(() => { result.current.undo(); });
+    expect(ids(result.current.layout)).toEqual([['a']]);
+    act(() => { result.current.redo(); });
+    expect(ids(result.current.layout)).toEqual([['a', 'b']]);
+    act(() => { result.current.undo(); });
+    act(() => { result.current.setLayout(layoutOf({ id: 'p1', widgets: [widget('a', 0), widget('c', 4)] })); });
+    expect(result.current.canRedo).toBe(false);
+  });
+
+  it('records a per-widget settings change', async () => {
+    const { result } = await load(layoutOf({ id: 'p1', widgets: [widget('a', 0, '4x4', { mode: 'x' })] }));
+    act(() => { result.current.setLayout(layoutOf({ id: 'p1', widgets: [widget('a', 0, '4x4', { mode: 'y' })] })); });
+    act(() => { result.current.undo(); });
+    expect(result.current.layout.pages[0].widgets[0].config).toEqual({ mode: 'x' });
+  });
+
+  it('records page add and remove', async () => {
+    const one = layoutOf({ id: 'p1', widgets: [widget('a', 0)] });
+    const { result } = await load(one);
+    act(() => { result.current.setLayout(layoutOf({ id: 'p1', widgets: [widget('a', 0)] }, { id: 'p2', widgets: [] })); });
+    // The dashboard is single page, so a second page never lands and there is nothing to record.
+    expect(result.current.canUndo).toBe(false);
+  });
+
+  it('writes the restored layout through the saver', async () => {
+    const { result } = await load(layoutOf({ id: 'p1', widgets: [widget('a', 0)] }));
+    act(() => { result.current.setLayout(layoutOf({ id: 'p1', widgets: [widget('a', 0), widget('b', 4)] })); });
+    await nextGesture();
+    savePreferencesMock.mockClear();
+    act(() => { result.current.undo(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    const saved = savePreferencesMock.mock.calls.at(-1)?.[0] as { panel: { dashboardLayout: PanelLayout } };
+    expect(ids(saved.panel.dashboardLayout)).toEqual([['a']]);
+  });
+
+  it('does not record an undo, a no-op write or a page switch', async () => {
+    const { result } = await load(layoutOf({ id: 'p1', widgets: [widget('a', 0)] }));
+    act(() => { result.current.setLayout(layoutOf({ id: 'p1', widgets: [widget('a', 0)] })); });
+    act(() => { result.current.setLayout({ ...layoutOf({ id: 'p1', widgets: [widget('a', 0)] }), activePageId: 'other' }); });
+    expect(result.current.canUndo).toBe(false);
+    act(() => { result.current.setLayout(layoutOf({ id: 'p1', widgets: [widget('a', 0), widget('b', 4)] })); });
+    await nextGesture();
+    act(() => { result.current.undo(); });
+    expect(result.current.canUndo).toBe(false);
+  });
+
+  it('folds rapid writes into one entry', async () => {
+    const { result } = await load(layoutOf({ id: 'p1', widgets: [widget('a', 0, '4x4', { v: '1' })] }));
+    for (const v of ['2', '3', '4']) {
+      act(() => { result.current.setLayout(layoutOf({ id: 'p1', widgets: [widget('a', 0, '4x4', { v })] })); });
+    }
+    act(() => { result.current.undo(); });
+    expect(result.current.layout.pages[0].widgets[0].config).toEqual({ v: '1' });
+    expect(result.current.canUndo).toBe(false);
+  });
+
+  it('keeps the history across a remount, and clears it when the service replaces the layout', async () => {
+    const hook = await load(layoutOf({ id: 'p1', widgets: [widget('a', 0)] }));
+    act(() => { hook.result.current.setLayout(layoutOf({ id: 'p1', widgets: [widget('a', 0), widget('b', 4)] })); });
+    hook.unmount();
+    const again = renderHook(() => useLayout());
+    await waitFor(() => expect(again.result.current.loaded).toBe(true));
+    expect(again.result.current.canUndo).toBe(true);
+    await act(async () => { await again.result.current.replaceFromService(async () => undefined); });
+    expect(again.result.current.canUndo).toBe(false);
+  });
+});

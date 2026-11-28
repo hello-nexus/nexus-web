@@ -91,4 +91,22 @@ describe('PanelPresetToolbar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'lighting.layoutPresets.duplicateCurrent' }));
     await waitFor(() => expect(api.createPanelPreset).toHaveBeenCalledWith('q60', 'Copy', false));
   });
+  it('shows no history buttons without a history, and wires them with one', async () => {
+    const { unmount } = render(<PanelPresetToolbar deviceId="q60" />);
+    await screen.findByTestId('preset-select');
+    expect(screen.queryByRole('button', { name: 'lighting.layoutPresets.undo' })).toBeNull();
+    unmount();
+
+    const history = { canUndo: true, canRedo: false, onUndo: vi.fn(), onRedo: vi.fn(), onReplaced: vi.fn() };
+    api.activatePanelPreset.mockResolvedValue({ ...PRESETS, activeId: 'game' });
+    render(<PanelPresetToolbar deviceId="q60" history={history} />);
+    const select = await screen.findByTestId('preset-select') as HTMLSelectElement;
+    fireEvent.click(screen.getByRole('button', { name: 'lighting.layoutPresets.undo' }));
+    expect(history.onUndo).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'lighting.layoutPresets.redo' })).toBeDisabled();
+
+    await waitFor(() => expect(select.value).toBe('desk'));
+    fireEvent.change(select, { target: { value: 'game' } });
+    await waitFor(() => expect(history.onReplaced).toHaveBeenCalledTimes(1));
+  });
 });
