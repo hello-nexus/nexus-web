@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTopicCallback } from '../../hooks/useMultiplexSocket';
 import { useTranslation } from '../../lib/i18n';
 import {
@@ -40,12 +40,32 @@ import { applyPanelSkin, normalizeStoredSkin, panelSkinVars } from './panelSkin'
 import { skinDef, type PanelSkinId } from '../skins/skins';
 import { normalizeSkinOverrides, resetSkinOverride, setSkinBackground, setSkinOverride } from '../skins/skinOverrides';
 import { saveAnimateTemplates } from '../../api/lighting';
-import type { EffectState } from '../../types/lighting';
+import type { EffectState, EffectTemplateBundle } from '../../types/lighting';
 import type { PanelSlideshowSettings, PanelThemeSettingsState, ResolvedPanelThemeMode } from '../editor/PanelThemeSettings';
 import { isSingleWidgetSurface, panelLayoutSurface, surfaceDefaultsToAnimatedBackground, type PanelSurface } from '../types';
 import { supportsDesktopWallpaper } from '../device/wiredPanel';
 
 export type PanelThemeState = PanelThemeSettingsState;
+
+/** Runs `send` for one value at a time; values that arrive meanwhile merge into one that follows. Failures are dropped. */
+function serialSender<T>(send: (value: T) => Promise<unknown>, merge: (queued: T, next: T) => T): (value: T) => void {
+  let busy = false;
+  let queued: { value: T } | null = null;
+  const run = (value: T): void => {
+    busy = true;
+    send(value).catch(() => {}).finally(() => {
+      busy = false;
+      if (!queued) return;
+      const next = queued.value;
+      queued = null;
+      run(next);
+    });
+  };
+  return value => {
+    if (busy) queued = { value: queued ? merge(queued.value, value) : value };
+    else run(value);
+  };
+}
 
 /**
  * Whether `now` holds everything `ours` does, whatever the key order and whatever defaults it adds: the global
@@ -403,6 +423,29 @@ export function usePanelTheme(
   // `persist=false` (e.g. simulator) or a missing deviceId keeps changes
   // local-only (preview reacts, no write). Writes go to THIS panel's device
   // record only.
+  // One theme write at a time, the latest queued (patches merged), so the record ends on the last value even when
+  // requests would otherwise arrive out of order.
+  const sendThemePatch = useMemo(() => (deviceId
+    ? serialSender<PanelDevicePatch>(
+      patch => {
+        themeWritesInFlight.current++;
+        return patchPanelDevice(deviceId, patch)
+          .then(() => broadcastLayoutChanged())
+          .finally(() => { themeWritesInFlight.current--; });
+      },
+      (queued, next) => ({ ...queued, ...next }),
+    )
+    : () => {}), [deviceId]);
+  // Each save carries the whole preset dict, so the ref the next one builds on takes what was saved at once: the
+  // lighting refresh that confirms it lands later, and a second write built on the old dict would undo the first.
+  const saveTemplates = useMemo(() => {
+    const send = serialSender<Record<string, EffectTemplateBundle>>(next => saveAnimateTemplates(next), (_queued, next) => next);
+    return (next: Record<string, EffectTemplateBundle>) => {
+      globalTemplatesRef.current = next;
+      send(next);
+    };
+  }, []);
+
   const persistPatch = useCallback((patch: PanelDevicePatch) => {
     if (!persist || !deviceId) return;
     const settled = settledRef.current;
@@ -413,12 +456,8 @@ export function usePanelTheme(
       historyRef.current?.beforePersist(settled, keys);
     }
     previewingRef.current = false;
-    themeWritesInFlight.current++;
-    patchPanelDevice(deviceId, patch)
-      .then(() => broadcastLayoutChanged())
-      .catch(() => {})
-      .finally(() => { themeWritesInFlight.current--; });
-  }, [persist, deviceId]);
+    sendThemePatch(patch);
+  }, [persist, deviceId, sendThemePatch]);
 
   const commitThemeSync = useCallback((synced: boolean) => {
     setTheme(prev => ({ ...prev, themeSyncWithDesktop: synced }));
@@ -565,8 +604,8 @@ export function usePanelTheme(
     noteTemplateWrite(effect, index, before, state);
     slots[index] = state;
     setDraftBackgroundState(state);
-    saveAnimateTemplates({ ...gt, [effect]: { ...bundle, slots } }).catch(() => {});
-  }, [noteTemplateWrite]);
+    saveTemplates({ ...gt, [effect]: { ...bundle, slots } });
+  }, [noteTemplateWrite, saveTemplates]);
 
   const commitBackgroundOpacity = useCallback((opacity: number) => {
     const nextOpacity = normalizePanelBackgroundOpacity(opacity);
@@ -691,13 +730,9 @@ export function usePanelTheme(
     if (persist && deviceId) {
       const all = themePatchFromState(next) as Record<string, unknown>;
       const patch = Object.fromEntries(keys.filter(key => key in all).map(key => [key, all[key]])) as PanelDevicePatch;
-      themeWritesInFlight.current++;
-      patchPanelDevice(deviceId, patch)
-        .then(() => broadcastLayoutChanged())
-        .catch(() => {})
-        .finally(() => { themeWritesInFlight.current--; });
+      sendThemePatch(patch);
     }
-  }, [persist, deviceId]);
+  }, [persist, deviceId, sendThemePatch]);
 
   // The global preset slot `slot` names, put back as it was; the same write the edit made.
   const restoreTemplate = useCallback((slot: TemplateSlotEdit) => {
@@ -708,8 +743,8 @@ export function usePanelTheme(
     noteTemplateWrite(slot.effect, slot.index, getTemplateState(slot.effect, slot.index) ?? slot.state, slot.state);
     slots[slot.index] = slot.state;
     setDraftBackgroundState(slot.state);
-    saveAnimateTemplates({ ...gt, [slot.effect]: { ...bundle, slots } }).catch(() => {});
-  }, [noteTemplateWrite, getTemplateState]);
+    saveTemplates({ ...gt, [slot.effect]: { ...bundle, slots } });
+  }, [noteTemplateWrite, getTemplateState, saveTemplates]);
 
   const getSettledTheme = useCallback(() => settledRef.current, []);
 

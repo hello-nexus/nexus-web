@@ -40,6 +40,7 @@ vi.mock('../../api/lighting', async importOriginal => ({ ...(await importOrigina
 vi.mock('../engine/panelSync', () => ({ broadcastLayoutChanged: vi.fn(), onLayoutChanged: () => () => {} }));
 
 import { usePanelRecord } from '../engine/usePanelRecord';
+import { saveAnimateTemplates } from '../../api/lighting';
 import { stateCovers, usePanelTheme, type PanelThemeHistory, type PanelThemeState, type TemplateSlotEdit } from './panelTheme';
 import { themePatchFromState } from './themePatch';
 
@@ -169,6 +170,24 @@ describe('usePanelTheme history hooks', () => {
     expect(reads.slice(1).every(r => !r.first)).toBe(true);
   });
 
+  it('sends theme writes one at a time, so the record ends on the last value', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.recordState.loaded).toBe(true));
+    store.latency = [120, 5];
+    store.n = 0;
+    const sent = store.patches.length;
+    act(() => result.current.panelTheme.commitBackgroundFrost(60));
+    act(() => result.current.panelTheme.commitBackgroundFrost(70));
+    act(() => result.current.panelTheme.commitBackgroundOpacity(0.5));
+    await act(async () => { await wait(40); });
+    // Still waiting on the first; nothing else has gone out.
+    expect(store.patches.length).toBe(sent + 1);
+    await waitFor(() => expect(store.patches.length).toBe(sent + 2));
+    await waitFor(() => expect(store.inflight).toBe(0));
+    expect(store.patches[sent + 1]).toEqual({ backgroundFrostLevel: 70, backgroundOpacity: 0.5 });
+    expect(store.record.backgroundFrostLevel).toBe(70);
+  });
+
   it('ignores a record read that lands while its own write is in flight', async () => {
     const { result } = mount();
     await waitFor(() => expect(result.current.recordState.loaded).toBe(true));
@@ -210,6 +229,18 @@ describe('usePanelTheme history hooks', () => {
       tpl.templates = bundles(slot(0), slot(1), slot(5));
       rerender();
       expect(replaced).toBe(1);
+    });
+
+    it('composes two quick restores of different slots, though the presets have not refreshed between them', async () => {
+      tpl.templates = bundles(slot(0), slot(1), slot(2));
+      const { result } = mount();
+      await waitFor(() => expect(result.current.recordState.loaded).toBe(true));
+      vi.mocked(saveAnimateTemplates).mockClear();
+      act(() => result.current.panelTheme.restoreTemplate({ effect: 'aurora', index: 0, state: slot(10) }));
+      act(() => result.current.panelTheme.restoreTemplate({ effect: 'aurora', index: 2, state: slot(12) }));
+      await waitFor(() => expect(vi.mocked(saveAnimateTemplates).mock.calls.length).toBeGreaterThanOrEqual(2));
+      const last = vi.mocked(saveAnimateTemplates).mock.calls.at(-1)![0] as unknown as { aurora: { slots: unknown[] } };
+      expect(last.aurora.slots).toEqual([slot(10), slot(1), slot(12)]);
     });
 
     it('knows its own write in the read-back with keys reordered and defaults added', async () => {
