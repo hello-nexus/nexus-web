@@ -1,4 +1,4 @@
-import { useEffect, type MutableRefObject, type ReactNode } from 'react';
+import { useEffect, useRef, type MutableRefObject, type ReactNode } from 'react';
 import type { CoolingLayout } from '../../../../api/coolingLayout';
 import type { PcSetupRecord } from '../../../../api/pcSetup';
 import { useCoolingLayout, type CoolingLayoutApi } from '../../../../hooks/useCoolingLayout';
@@ -16,6 +16,8 @@ export interface AirflowHistoryApi {
   layout: Pick<CoolingLayout, 'directions' | 'bindings'> | null;
   edit: CoolingLayoutApi['edit'];
   mount: string | null | undefined;
+  /** Both reads have answered, with a state or without one: a failed read is settled, not pending. */
+  settled: boolean;
   move: RadiatorMoveApi['move'];
 }
 
@@ -24,8 +26,10 @@ export interface AirflowHistoryApi {
  * Its re-renders stay here and in the view it feeds; the page itself never re-renders on a ping or a pending move.
  * The page mounts it only once the view is shown or an entry needs it, so a user who never opens Airflow pays nothing.
  */
-export function AirflowHost({ apiRef, children }: {
+export function AirflowHost({ apiRef, onSettled, children }: {
   apiRef: MutableRefObject<AirflowHistoryApi | null>;
+  /** Fires once both reads have answered, so a history press that had to wait can run. */
+  onSettled?: () => void;
   children: ((shared: AirflowShared) => ReactNode) | null;
 }) {
   const layout = useCoolingLayout(true);
@@ -35,6 +39,7 @@ export function AirflowHost({ apiRef, children }: {
     layout: layout.settled && !layout.failed ? { directions: layout.layout.directions, bindings: layout.layout.bindings } : null,
     edit: layout.edit,
     mount: setup.record ? radiator.mountChoice : undefined,
+    settled: layout.settled && setup.loaded,
     move: radiator.move,
   };
   // Published after commit, and re-published after every one, so a StrictMode mount, cleanup and remount never leaves it empty.
@@ -42,5 +47,9 @@ export function AirflowHost({ apiRef, children }: {
     apiRef.current = api;
     return () => { apiRef.current = null; };
   });
+  // After the publish above, so a press that waited sees the settled state.
+  const onSettledRef = useRef(onSettled);
+  onSettledRef.current = onSettled;
+  useEffect(() => { if (api.settled) onSettledRef.current?.(); }, [api.settled]);
   return children ? <>{children({ layout, setup, radiator })}</> : null;
 }

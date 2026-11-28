@@ -18,6 +18,7 @@ const svc = vi.hoisted(() => ({
   groups: [] as unknown[],
   delayLayout: false,
   layoutReady: true,
+  failLayout: false,
   directions: {} as Record<string, string>,
   mount: 'top' as string | null,
   curves: [] as unknown[],
@@ -81,7 +82,7 @@ vi.mock('../../../hooks/useCoolingLayout', () => ({
       const id = setTimeout(() => { svc.layoutReady = true; setReady(true); }, 400);
       return () => clearTimeout(id);
     }, [ready]);
-    return { layout, settled: ready, failed: false, edit: (m: (l: typeof layout) => typeof layout) => { svc.edits(); set(cur => { const next = m(cur); svc.directions = next.directions; return next; }); } };
+    return { layout, settled: ready, failed: svc.failLayout, edit: (m: (l: typeof layout) => typeof layout) => { svc.edits(); set(cur => { const next = m(cur); svc.directions = next.directions; return next; }); } };
   },
 }));
 
@@ -138,6 +139,7 @@ beforeEach(() => {
   resetCoolingHistoryForTests();
   localStorage.clear();
   svc.layoutMounts = 0;
+  svc.failLayout = false;
   svc.coolingCb = null;
   svc.gpuPinned = false;
   svc.groups = [];
@@ -401,7 +403,7 @@ describe('CoolingPage review follow-ups', () => {
     expect(saveFanGroups).toHaveBeenCalledTimes(1);
   }, 20000);
 
-  it('refuses an airflow entry until its state has loaded, leaving it on the stack, then restores it', async () => {
+  it('refuses an airflow entry until its state has loaded, leaving it on the stack, then restores it on its own', async () => {
     const first = renderPage({ coolingView3d: true });
     await screen.findByTestId('case3d');
     fireEvent.click(screen.getByText('flip'));
@@ -416,13 +418,31 @@ describe('CoolingPage review follow-ups', () => {
     await act(async () => {});
     expect(svc.directions).toEqual({ 'front:120:0': 'exhaust' });
     expect(undoBtn()).not.toBeDisabled();
-    await waitFor(() => expect(svc.layoutReady).toBe(true), { timeout: 5000 });
-    await act(async () => {});
-    fireEvent.click(undoBtn());
+    // No second press: the restore runs by itself once the load settles.
     await waitFor(() => expect(svc.directions).toEqual({}), { timeout: 5000 });
     await waitFor(() => expect(redoBtn()).not.toBeDisabled());
     fireEvent.click(redoBtn());
     await waitFor(() => expect(svc.directions).toEqual({ 'front:120:0': 'exhaust' }), { timeout: 5000 });
+  }, 30000);
+
+  it('pops an airflow entry whose state failed to load, so it never blocks the older entries', async () => {
+    const first = renderPage();
+    await ready();
+    fireEvent.click(await screen.findByRole('button', { name: /cooling\.curves\.add/ }));
+    await waitFor(() => expect(savedCurveCount()).toBe(2));
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'cooling.case3d.viewSwitch' })).getAllByRole('radio')[1]);
+    await screen.findByTestId('case3d');
+    fireEvent.click(screen.getByText('flip'));
+    await waitFor(() => expect(svc.directions).toEqual({ 'front:120:0': 'exhaust' }));
+    first.unmount();
+    svc.failLayout = true;
+    renderPage({ coolingView3d: false });
+    await waitFor(() => expect(undoBtn()).not.toBeDisabled(), { timeout: 5000 });
+    fireEvent.click(undoBtn());
+    await waitFor(() => expect(redoBtn()).not.toBeDisabled(), { timeout: 5000 });
+    await waitFor(() => expect(undoBtn()).not.toBeDisabled());
+    fireEvent.click(undoBtn());
+    await waitFor(() => expect(savedCurveCount()).toBe(1), { timeout: 5000 });
   }, 30000);
 
   it('restores only the slots an airflow entry touched', async () => {

@@ -173,9 +173,9 @@ const HIDDEN_FANS_HINT_SELECTOR = UNRESPONSIVE_HINT_SELECTOR;
 // Session-only; assumes one mounted CoolingPage, as the lighting page does.
 let coolingHistoryStacks: { undo: CoolingHistorySnapshot[]; redo: CoolingHistorySnapshot[] } | null = null;
 export const resetCoolingHistoryForTests = () => { coolingHistoryStacks = null; };
-/** Whether the airflow state an entry restores has loaded; an entry that touches none of it is always ready. */
+/** Whether the airflow reads an entry needs have answered. A failed read counts as answered: its entry is then popped and its airflow part skipped, rather than blocking the stack. */
 const airflowReady = (air: AirflowHistoryApi | null, touched: HistoryGroup[]) => (
-  (!touched.includes('layout') || !!air?.layout) && (!touched.includes('mount') || air?.mount !== undefined)
+  !touched.some(g => AIRFLOW_GROUPS.includes(g)) || !!air?.settled
 );
 const historyTouchesAirflow = () => !!coolingHistoryStacks && [...coolingHistoryStacks.undo, ...coolingHistoryStacks.redo].some(e => e.touched.some(g => AIRFLOW_GROUPS.includes(g)));
 const coolingHistoryStore = {
@@ -704,7 +704,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   }, [refreshCoolingConfig]);
 
   // One restore at a time: while one runs, further undo and redo are no-ops and the toolbar buttons are disabled.
-  // Kept local and small so it is easy to swap for the hook's own busy guard.
+  const retryHistoryRef = useRef<'undo' | 'redo' | null>(null);
   const historyBusyRef = useRef(false);
   const [historyBusy, setHistoryBusy] = useState(false);
 
@@ -715,11 +715,14 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     const stacks = coolingHistoryStore.read();
     const next = direction === 'undo' ? stacks?.undo.at(-1) : stacks?.redo.at(-1);
     if (!next) return;
-    // An airflow entry popped before its state loads would restore nothing and leave an empty redo, so it stays on the stack and the load is started.
+    // An airflow entry popped before its reads answer would restore nothing and leave an empty redo, so it stays on the stack,
+    // the load is started, and the press runs once the host reports it has settled.
     if (!airflowReady(airflowRef.current, next.touched)) {
+      retryHistoryRef.current = direction;
       setAirflowWanted(true);
       return;
     }
+    retryHistoryRef.current = null;
     historyBusyRef.current = true;
     setHistoryBusy(true);
     try {
@@ -737,6 +740,13 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   }, [captureHistory, applyHistory]);
   const handleUndo = useCallback(() => runHistory('undo'), [runHistory]);
   const handleRedo = useCallback(() => runHistory('redo'), [runHistory]);
+  const runHistoryRef = useRef(runHistory);
+  runHistoryRef.current = runHistory;
+  const onAirflowSettled = useCallback(() => {
+    const waiting = retryHistoryRef.current;
+    retryHistoryRef.current = null;
+    if (waiting) void runHistoryRef.current(waiting);
+  }, []);
 
   const {
     push: pushHistorySnapshot,
@@ -2357,7 +2367,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
         </aside>
         <div className={styles.curveCol}>
           {airflowWanted && (
-            <AirflowHost apiRef={airflowRef}>
+            <AirflowHost apiRef={airflowRef} onSettled={onAirflowSettled}>
               {view3d ? shared => (
             <ErrorBoundary label={t('cooling.view.airflow')} resetKey={VIEW_3D} fallback={null} onError={() => setCase3dFailed(true)}>
             <Suspense fallback={null}>
