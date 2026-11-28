@@ -98,7 +98,9 @@ export function slotMatchesDefault(
   slot: EffectState,
   defaults: Record<string, EffectTemplateBundle> | null | undefined,
 ): boolean {
-  const def = defaults?.[effectKey]?.slots[slotIndex];
+  const defSlots = defaults?.[effectKey]?.slots;
+  // A bundle with fewer default slots (the simple fills ship one) resolves the rest to its last, as the service does.
+  const def = defSlots && defSlots.length > 0 ? defSlots[Math.min(slotIndex, defSlots.length - 1)] : undefined;
   if (!def) return true;
   const eps = 1e-4;
   if (Math.abs(slot.speed - def.speed) > eps) return false;
@@ -134,8 +136,10 @@ export function templateUserDelta(
   for (const [key, bundle] of Object.entries(templates)) {
     const def = defaults[key];
     if (!def || !def.slots || def.slots.length === 0) { out[key] = bundle; continue; }
-    const slots = bundle.slots.map((slot, i) => (slotMatchesDefault(key, i, slot, defaults) ? null : slot));
-    if (slots.every(s => s === null) && bundle.selected === (def.selected ?? 0)) continue;
+    // A stored dict is sparse: a null slot already means the default.
+    const slots = (bundle.slots as (EffectState | null)[]).map((slot, i) => (slot === null || slotMatchesDefault(key, i, slot, defaults) ? null : slot));
+    // The service reads an absent bundle as selected 0.
+    if (slots.every(s => s === null) && bundle.selected === 0) continue;
     out[key] = { selected: bundle.selected, slots };
   }
   return out;

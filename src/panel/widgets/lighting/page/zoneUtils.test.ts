@@ -746,7 +746,7 @@ describe('snapshotMatchesSaved', () => {
   const led = (index: number, u: number, v: number, disabled = false): EditorLed => ({
     segment: 0, ledIndex: index, index, u, v, disabled, zoneId: 'z', isCustom: false,
   });
-  const saved = new Map([[0, { u: 0.1, v: 0.2, disabled: false }], [1, { u: 0.5, v: 0.5, disabled: false }]]);
+  const saved = new Map([[0, { u: 0.1, v: 0.2, disabled: false, isCustom: false }], [1, { u: 0.5, v: 0.5, disabled: false, isCustom: false }]]);
   const snap = (leds: EditorLed[], over: Partial<EditorSnapshot> = {}): EditorSnapshot => ({
     leds, rectRatio: 1.5, partition: null, chain: null, structure: null, received: new Map(), ...over,
   });
@@ -755,6 +755,7 @@ describe('snapshotMatchesSaved', () => {
     expect(snapshotMatchesSaved(snap([led(0, 0.1, 0.2), led(1, 0.5, 0.5)]), saved, 1.5)).toBe(true);
     expect(snapshotMatchesSaved(snap([led(0, 0.3, 0.2), led(1, 0.5, 0.5)]), saved, 1.5)).toBe(false);
     expect(snapshotMatchesSaved(snap([led(0, 0.1, 0.2), led(1, 0.5, 0.5, true)]), saved, 1.5)).toBe(false);
+    expect(snapshotMatchesSaved(snap([{ ...led(0, 0.1, 0.2), isCustom: true }, led(1, 0.5, 0.5)]), saved, 1.5)).toBe(false);
   });
 
   it('is dirty with a staged partition or chain, a changed ratio, or a different LED count', () => {

@@ -626,7 +626,7 @@ export function redoHistory(
  */
 export function snapshotMatchesSaved(
   snap: EditorSnapshot,
-  saved: ReadonlyMap<number, { u: number; v: number; disabled: boolean }>,
+  saved: ReadonlyMap<number, { u: number; v: number; disabled: boolean; isCustom: boolean }>,
   loadedRatio: number,
 ): boolean {
   if (snap.partition !== null || snap.chain !== null) return false;
@@ -635,7 +635,7 @@ export function snapshotMatchesSaved(
   for (const l of snap.leds) {
     const s = saved.get(l.index);
     if (!s) return false;
-    if (Math.abs(l.u - s.u) > 0.0001 || Math.abs(l.v - s.v) > 0.0001 || l.disabled !== s.disabled) return false;
+    if (Math.abs(l.u - s.u) > 0.0001 || Math.abs(l.v - s.v) > 0.0001 || l.disabled !== s.disabled || l.isCustom !== s.isCustom) return false;
   }
   return true;
 }
