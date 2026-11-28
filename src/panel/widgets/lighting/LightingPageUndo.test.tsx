@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchAnimateSettings, fetchLightingDevices, fetchPins, fetchStaticSettings, saveAnimateTemplates, setPins, startAnimate, startStatic, type Pin } from '../../../api/lighting';
 import { UiSettingsProvider } from '../../../hooks/useUiSettings';
-import { loadSettings } from '../../../lib/settings';
 import { LightingPage } from './LightingPage';
 import { clearHistorySessionStoresForTests } from './page/historySessionStore';
 
@@ -200,9 +199,6 @@ const renderPage = (platform = '') => render(
   </UiSettingsProvider>,
 );
 
-// The rail stub shows device a's pin once the pins have loaded.
-const pinsLoaded = () => waitFor(() => expect(screen.getByTestId('rail').dataset.pin).not.toBe(''));
-
 // An edit or preset pick is a no-op until the animate settings fetch has landed
 // and hydrated the effect bundles. Awaits that fetch, then one macrotask turn so
 // the hydrate's own promise chain has drained.
@@ -216,10 +212,6 @@ const withDevices = (...ids: string[]) => vi.mocked(fetchLightingDevices).mockIm
   () => Promise.resolve({ isInit: true, devices: ids.map(id => device(id, `Fan ${id.toUpperCase()}`)) }) as never,
 );
 
-const pinOf = () => {
-  const raw = screen.getByTestId('rail').dataset.pin;
-  return raw ? JSON.parse(raw) as Pin : null;
-};
 const lastPinsCall = () => vi.mocked(setPins).mock.calls.at(-1) as unknown as [string[], Pin | null];
 
 // The service keeps what was saved, so a refetch after an edit returns it instead of the defaults.
