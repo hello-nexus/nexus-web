@@ -16,7 +16,7 @@ interface DashboardPresetToolbarProps {
 }
 
 export function DashboardPresetToolbar({ layoutState }: DashboardPresetToolbarProps) {
-  const { flush, replaceFromService, canUndo, canRedo, undo, redo } = layoutState;
+  const { flush, replaceFromService, resetHistory, canUndo, canRedo, undo, redo } = layoutState;
   const [state, setState] = useState<DashboardPresetsResponse | null>(null);
 
   const apply = useCallback((res: DashboardPresetsResponse | null) => {
@@ -47,6 +47,8 @@ export function DashboardPresetToolbar({ layoutState }: DashboardPresetToolbarPr
         await flush();
         const res = await createDashboardPreset(name, fresh);
         if (!res) return { error: true };
+        // A fresh preset replaces the layout; a copy leaves it as it is.
+        if (fresh) resetHistory();
         setState(res);
         return { error: false };
       }}

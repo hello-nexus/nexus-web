@@ -5,7 +5,7 @@ import type { UseDashboardLayoutResult } from '../../../panel/engine/useDashboar
 vi.mock('../../../api/dashboardPresets', () => ({
   fetchDashboardPresets: vi.fn().mockResolvedValue({ presets: [{ id: 'a', name: 'A' }], activeId: 'a' }),
   activateDashboardPreset: vi.fn(),
-  createDashboardPreset: vi.fn(),
+  createDashboardPreset: vi.fn().mockResolvedValue({ presets: [{ id: 'a', name: 'A' }], activeId: 'a' }),
   deleteDashboardPreset: vi.fn(),
   renameDashboardPreset: vi.fn(),
 }));
@@ -19,7 +19,7 @@ import { DashboardPresetToolbar } from './DashboardPresetToolbar';
 function state(over: Partial<UseDashboardLayoutResult>): UseDashboardLayoutResult {
   return {
     layout: {} as never, loaded: true, setLayout: vi.fn(), flush: vi.fn(), replaceFromService: vi.fn(),
-    canUndo: false, canRedo: false, undo: vi.fn(), redo: vi.fn(), ...over,
+    canUndo: false, canRedo: false, undo: vi.fn(), redo: vi.fn(), setLayoutQuiet: vi.fn(), resetHistory: vi.fn(), ...over,
   };
 }
 

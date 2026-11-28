@@ -33,7 +33,7 @@ import {
 import { useAnimateTemplates } from '../../hooks/useAnimateTemplates';
 import { chooseBackgroundMode, pickSkin, selectBackgroundEffect } from './skinBackgroundSwitch';
 import { themePatchFromState } from './themePatch';
-import { normalizeGaugeGradient, type GaugeGradientStop } from './gaugeGradient';
+import { gaugeGradientEquals, normalizeGaugeGradient, type GaugeGradientStop } from './gaugeGradient';
 import { normalizeTextColorMode, type TextColorMode } from './textColor';
 import { normalizePanelFont, panelFontVars, type PanelFont } from './panelFont';
 import { applyPanelSkin, normalizeStoredSkin, panelSkinVars } from './panelSkin';
@@ -46,6 +46,22 @@ import { isSingleWidgetSurface, panelLayoutSurface, surfaceDefaultsToAnimatedBac
 import { supportsDesktopWallpaper } from '../device/wiredPanel';
 
 export type PanelThemeState = PanelThemeSettingsState;
+
+/** One global preset slot of a background effect, as it was before an edit of its parameters. */
+export interface TemplateSlotEdit {
+  effect: string;
+  index: number;
+  state: EffectState;
+}
+
+/** What a page that keeps an undo history of the theme listens for. */
+export interface PanelThemeHistory {
+  /** A commit is about to write `keys` of the record; `before` is the theme as last settled. Not called when nothing would change. */
+  beforePersist: (before: PanelThemeState, keys: string[]) => void;
+  beforeTemplate: (slot: TemplateSlotEdit) => void;
+  /** The record was read again: `first` for the load, else a read that may have been replaced from outside. */
+  recordRead: (next: PanelThemeState, first: boolean) => void;
+}
 
 export function normalizePanelThemeMode(value?: string | null): ThemeMode {
   return THEME_MODES.includes(value as ThemeMode) ? value as ThemeMode : 'system';
@@ -315,7 +331,7 @@ export function usePanelTheme(
   deviceId: string | null | undefined,
   enabled = true,
   persist = true,
-  onBeforePersist?: (before: PanelThemeState) => void,
+  history?: PanelThemeHistory,
 ) {
   const { record, loaded: recordLoaded } = recordState;
   const prefs = usePanelPreferences(enabled);
@@ -336,8 +352,9 @@ export function usePanelTheme(
   // live preview moves themeRef before the commit that an undo must undo.
   const settledRef = useRef(theme);
   const previewingRef = useRef(false);
-  const onBeforePersistRef = useRef(onBeforePersist);
-  onBeforePersistRef.current = onBeforePersist;
+  const historyRef = useRef(history);
+  historyRef.current = history;
+  const recordReadOnce = useRef(false);
   useEffect(() => {
     themeRef.current = theme;
     if (!previewingRef.current) settledRef.current = theme;
@@ -357,7 +374,10 @@ export function usePanelTheme(
   useEffect(() => {
     if (!recordLoaded) return;
     previewingRef.current = false;
-    setTheme(buildPanelTheme(prefs, record));
+    const rebuilt = buildPanelTheme(prefs, record);
+    historyRef.current?.recordRead(rebuilt, !recordReadOnce.current);
+    recordReadOnce.current = true;
+    setTheme(rebuilt);
   }, [prefs, record, recordLoaded]);
 
   // `persist=false` (e.g. simulator) or a missing deviceId keeps changes
@@ -365,7 +385,13 @@ export function usePanelTheme(
   // record only.
   const persistPatch = useCallback((patch: PanelDevicePatch) => {
     if (!persist || !deviceId) return;
-    onBeforePersistRef.current?.(settledRef.current);
+    const settled = settledRef.current;
+    const was = themePatchFromState(settled) as Record<string, unknown>;
+    const keys = Object.keys(patch);
+    // A commit that writes what is already there is no edit to undo.
+    if (keys.some(key => JSON.stringify((patch as Record<string, unknown>)[key]) !== JSON.stringify(was[key]))) {
+      historyRef.current?.beforePersist(settled, keys);
+    }
     previewingRef.current = false;
     patchPanelDevice(deviceId, patch)
       .then(() => broadcastLayoutChanged())
@@ -490,7 +516,9 @@ export function usePanelTheme(
     const bundle = gt[effect];
     if (!bundle) return;
     const slots = bundle.slots.slice();
-    slots[Math.min(Math.max(template, 0), slots.length - 1)] = state;
+    const index = Math.min(Math.max(template, 0), slots.length - 1);
+    historyRef.current?.beforeTemplate({ effect, index, state: slots[index] });
+    slots[index] = state;
     setDraftBackgroundState(state);
     saveAnimateTemplates({ ...gt, [effect]: { ...bundle, slots } }).catch(() => {});
   }, []);
@@ -602,9 +630,9 @@ export function usePanelTheme(
     previewTheme(prev => ({ ...prev, gaugeGradient: normalizeGaugeGradient(stops) }));
   }, [previewTheme]);
 
-  // Puts a stored theme back and writes it. The desktop-sourced fields stay as
-  // they are now: they come from preferences, not from this panel's record.
-  const restoreTheme = useCallback((snapshot: PanelThemeState) => {
+  // Puts a stored theme back and writes the fields `keys` name. The desktop-sourced fields stay as they are now:
+  // they come from preferences, not from this panel's record.
+  const restoreTheme = useCallback((snapshot: PanelThemeState, keys: readonly string[]) => {
     const cur = themeRef.current;
     const next: PanelThemeState = {
       ...snapshot,
@@ -616,18 +644,35 @@ export function usePanelTheme(
     setDraftBackgroundState(null);
     setTheme(next);
     if (persist && deviceId) {
-      patchPanelDevice(deviceId, themePatchFromState(next))
+      const all = themePatchFromState(next) as Record<string, unknown>;
+      const patch = Object.fromEntries(keys.filter(key => key in all).map(key => [key, all[key]])) as PanelDevicePatch;
+      patchPanelDevice(deviceId, patch)
         .then(() => broadcastLayoutChanged())
         .catch(() => {});
     }
   }, [persist, deviceId]);
 
+  // The global preset slot `slot` names, put back as it was; the same write the edit made.
+  const restoreTemplate = useCallback((slot: TemplateSlotEdit) => {
+    const gt = globalTemplatesRef.current;
+    const bundle = gt[slot.effect];
+    if (!bundle) return;
+    const slots = bundle.slots.slice();
+    slots[slot.index] = slot.state;
+    setDraftBackgroundState(slot.state);
+    saveAnimateTemplates({ ...gt, [slot.effect]: { ...bundle, slots } }).catch(() => {});
+  }, []);
+  const getTemplateState = useCallback((effect: string, index: number) => globalTemplatesRef.current[effect]?.slots[index], []);
+
   const getSettledTheme = useCallback(() => settledRef.current, []);
 
   const commitGaugeGradient = useCallback((stops: readonly GaugeGradientStop[]) => {
     const next = normalizeGaugeGradient(stops);
-    setTheme(prev => ({ ...prev, gaugeGradient: next }));
+    const unchanged = gaugeGradientEquals(themeRef.current.gaugeGradient, next);
+    if (!unchanged) setTheme(prev => ({ ...prev, gaugeGradient: next }));
     persistPatch({ gaugeGradient: next });
+    // A preview already showed it: nothing re-renders, so the settled theme is taken here, after the history read the old one.
+    if (unchanged) settledRef.current = themeRef.current;
   }, [persistPatch]);
 
   // The background's live render state: a draft while editing, else the global
@@ -642,6 +687,8 @@ export function usePanelTheme(
     commitThemeModePinned,
     commitAccentSync,
     restoreTheme,
+    restoreTemplate,
+    getTemplateState,
     getSettledTheme,
     previewAccent: (hex: string) => previewTheme(prev => (prev.skin ? { ...prev, skinOverrides: { ...prev.skinOverrides, [prev.skin]: { ...prev.skinOverrides[prev.skin], accent: hex } } } : { ...prev, accentColor: hex })),
     commitAccent,

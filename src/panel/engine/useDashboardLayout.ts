@@ -6,10 +6,13 @@ import { defaultLayoutForDashboard } from './defaultLayout';
 import { broadcastLayoutChanged, onLayoutChanged } from './panelSync';
 import { normalizePanelLayout } from './usePanelLayout';
 import { useAppsChangedSync } from './useAppsChangedSync';
-import { createHistoryStore, layoutEditsDiffer, useEditHistory } from './editHistory';
+import { configEditKey, createHistoryStore, layoutEditsDiffer, useEditHistory } from './editHistory';
 
 // Module scope so the dashboard's history survives the tab unmounting on navigation; session only.
-const dashboardHistoryStore = createHistoryStore<PanelLayout>();
+interface DashboardEdit { layout: PanelLayout }
+const dashboardHistoryStore = createHistoryStore<DashboardEdit>();
+// Where the last visit left the layout, so an edit made elsewhere while the tab was closed ends the history.
+let dashboardEnd: PanelLayout | null = null;
 
 // Dashboard is single-page by design: keep page 0, drop everything after.
 // Applied on read so the renderer never sees a multi-page layout, and on
@@ -34,6 +37,10 @@ export interface UseDashboardLayoutResult {
    * over the new one.
    */
   replaceFromService: <T>(op: () => Promise<T>) => Promise<T>;
+  /** Writes a change the user did not make (a seed), so it is not an entry of the history. */
+  setLayoutQuiet: (next: PanelLayout) => void;
+  /** Ends the history: the layout was replaced from outside, so earlier states are not its past. */
+  resetHistory: () => void;
   canUndo: boolean;
   canRedo: boolean;
   undo: () => void;
@@ -51,7 +58,11 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
   const [loaded, setLoaded] = useState(false);
   // The layout an edit is measured against: the last one applied, which a render has not caught up with yet.
   const latestLayout = useRef(layout);
-  const recordEditRef = useRef<((before: PanelLayout) => void) | null>(null);
+  const recordEditRef = useRef<((before: DashboardEdit, key?: string) => void) | null>(null);
+  const resetHistoryRef = useRef<() => void>(() => undefined);
+  const firstFetch = useRef(true);
+  // A save in flight or waiting: a read that lands meanwhile shows the layout from before it, which is not a replacement.
+  const saving = useRef(0);
   const writeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingWrite = useRef<PanelLayout | null>(null);
   const lastSave = useRef<Promise<void>>(Promise.resolve());
@@ -66,7 +77,12 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
       if (generation !== fetchGeneration.current) return;
       const next = prefs?.panel?.dashboardLayout ?? defaultLayoutForDashboard();
       const fetched = collapseToSinglePage(normalizePanelLayout(next, 'desktop'));
+      // A layout that is not the one this history ended on was written by something else: the service, another window, the app.
+      const against = firstFetch.current ? dashboardEnd : latestLayout.current;
+      firstFetch.current = false;
+      if (against && pendingWrite.current === null && saving.current === 0 && layoutEditsDiffer(against, fetched)) resetHistoryRef.current();
       latestLayout.current = fetched;
+      dashboardEnd = fetched;
       setLayoutState(fetched);
       setLoaded(true);
     }).catch(() => {
@@ -87,28 +103,34 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
   const commitLayout = useCallback((next: PanelLayout, recordEdit: boolean) => {
     if (replacing.current > 0) return;
     const normalized = collapseToSinglePage(normalizePanelLayout(next, 'desktop'));
-    if (recordEdit && layoutEditsDiffer(latestLayout.current, normalized)) recordEditRef.current?.(latestLayout.current);
+    if (recordEdit && layoutEditsDiffer(latestLayout.current, normalized)) {
+      recordEditRef.current?.({ layout: latestLayout.current }, configEditKey(latestLayout.current, normalized) ?? undefined);
+    }
     latestLayout.current = normalized;
+    dashboardEnd = normalized;
     setLayoutState(normalized);
     pendingWrite.current = normalized;
     if (writeTimer.current) clearTimeout(writeTimer.current);
     writeTimer.current = setTimeout(() => {
       writeTimer.current = null;
       pendingWrite.current = null;
-      lastSave.current = saveLayout(normalized);
+      saving.current++;
+      lastSave.current = saveLayout(normalized).finally(() => { saving.current--; });
     }, 250);
   }, []);
 
   // Every user edit goes through setLayout; an undo or redo commits without recording.
   const setLayout = useCallback((next: PanelLayout) => commitLayout(next, true), [commitLayout]);
-  const history = useEditHistory<PanelLayout>({
+  const setLayoutQuiet = useCallback((next: PanelLayout) => commitLayout(next, false), [commitLayout]);
+  const history = useEditHistory<DashboardEdit>({
     store: dashboardHistoryStore,
     enabled: loaded,
-    capture: () => latestLayout.current,
-    apply: snapshot => commitLayout(snapshot, false),
+    counterpart: () => ({ layout: latestLayout.current }),
+    apply: entry => commitLayout(entry.layout, false),
   });
   recordEditRef.current = history.record;
   const { reset: resetHistory } = history;
+  resetHistoryRef.current = resetHistory;
 
   const flush = useCallback(async () => {
     const pending = pendingWrite.current;
@@ -116,7 +138,8 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
       clearTimeout(writeTimer.current);
       writeTimer.current = null;
       pendingWrite.current = null;
-      lastSave.current = saveLayout(pending);
+      saving.current++;
+      lastSave.current = saveLayout(pending).finally(() => { saving.current--; });
     }
     await lastSave.current;
   }, []);
@@ -137,5 +160,5 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
 
   useEffect(() => () => { void flush(); }, [flush]);
 
-  return { layout, loaded, setLayout, flush, replaceFromService, canUndo: history.canUndo, canRedo: history.canRedo, undo: history.undo, redo: history.redo };
+  return { layout, loaded, setLayout, setLayoutQuiet, resetHistory, flush, replaceFromService, canUndo: history.canUndo, canRedo: history.canRedo, undo: history.undo, redo: history.redo };
 }

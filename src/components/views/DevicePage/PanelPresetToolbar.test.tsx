@@ -109,4 +109,22 @@ describe('PanelPresetToolbar', () => {
     fireEvent.change(select, { target: { value: 'game' } });
     await waitFor(() => expect(history.onReplaced).toHaveBeenCalledTimes(1));
   });
+
+  it('ends the history for a fresh preset, and keeps it for a copy', async () => {
+    const history = { canUndo: true, canRedo: false, onUndo: vi.fn(), onRedo: vi.fn(), onReplaced: vi.fn() };
+    api.createPanelPreset.mockResolvedValue(PRESETS);
+    render(<PanelPresetToolbar deviceId="q60" history={history} />);
+    const select = await screen.findByTestId('preset-select') as HTMLSelectElement;
+    await waitFor(() => expect(select.value).toBe('desk'));
+    fireEvent.change(select, { target: { value: '__create__' } });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Copy' } });
+    fireEvent.click(screen.getByRole('button', { name: 'lighting.layoutPresets.duplicateCurrent' }));
+    await waitFor(() => expect(api.createPanelPreset).toHaveBeenCalledWith('q60', 'Copy', false));
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    expect(history.onReplaced).not.toHaveBeenCalled();
+    fireEvent.change(select, { target: { value: '__create__' } });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Fresh' } });
+    fireEvent.click(screen.getByRole('button', { name: 'lighting.layoutPresets.new' }));
+    await waitFor(() => expect(history.onReplaced).toHaveBeenCalledTimes(1));
+  });
 });

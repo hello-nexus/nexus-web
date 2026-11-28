@@ -12,8 +12,9 @@ vi.mock('../../api/profiles', () => ({
   savePreferences: (...args: unknown[]) => savePreferencesMock(...args),
 }));
 
+const topics = vi.hoisted(() => ({ prefs: null as null | (() => void) }));
 vi.mock('../../hooks/useMultiplexSocket', () => ({
-  useTopicCallback: () => {},
+  useTopicCallback: (topic: string, _enabled: boolean, cb: () => void) => { if (topic === 'prefs') topics.prefs = cb; },
 }));
 
 vi.mock('./panelSync', () => ({
@@ -300,7 +301,7 @@ describe('useDashboardLayout history', () => {
     expect(result.current.canUndo).toBe(false);
   });
 
-  it('folds rapid writes into one entry', async () => {
+  it('folds the repeated saves of one widget setting into one entry', async () => {
     const { result } = await load(layoutOf({ id: 'p1', widgets: [widget('a', 0, '4x4', { v: '1' })] }));
     for (const v of ['2', '3', '4']) {
       act(() => { result.current.setLayout(layoutOf({ id: 'p1', widgets: [widget('a', 0, '4x4', { v })] })); });
@@ -310,14 +311,66 @@ describe('useDashboardLayout history', () => {
     expect(result.current.canUndo).toBe(false);
   });
 
+  it('makes quick edits of different things separate entries', async () => {
+    const { result } = await load(layoutOf({ id: 'p1', widgets: [widget('a', 0)] }));
+    act(() => { result.current.setLayout(layoutOf({ id: 'p1', widgets: [widget('a', 0), widget('b', 4)] })); });
+    act(() => { result.current.setLayout(layoutOf({ id: 'p1', widgets: [widget('a', 4), widget('b', 0)] })); });
+    act(() => { result.current.undo(); });
+    expect(ids(result.current.layout)).toEqual([['a', 'b']]);
+    expect(result.current.layout.pages[0].widgets[0].col).toBe(0);
+    act(() => { result.current.undo(); });
+    expect(ids(result.current.layout)).toEqual([['a']]);
+  });
+
+  it('keeps a quiet write, such as a seed, out of the history', async () => {
+    const { result } = await load(layoutOf({ id: 'p1', widgets: [widget('a', 0)] }));
+    act(() => { result.current.setLayoutQuiet(layoutOf({ id: 'p1', widgets: [widget('a', 0), widget('seed', 4)] })); });
+    expect(ids(result.current.layout)).toEqual([['a', 'seed']]);
+    expect(result.current.canUndo).toBe(false);
+  });
+
+  it('ends the history when a read finds a layout written from outside, not for the echo of its own save', async () => {
+    const { result } = await load(layoutOf({ id: 'p1', widgets: [widget('a', 0)] }));
+    const mine = layoutOf({ id: 'p1', widgets: [widget('a', 0), widget('b', 4)] });
+    act(() => { result.current.setLayout(mine); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    fetchPreferencesMock.mockResolvedValue({ panel: { dashboardLayout: mine } });
+    await act(async () => { topics.prefs?.(); await vi.advanceTimersByTimeAsync(50); });
+    expect(result.current.canUndo).toBe(true);
+    fetchPreferencesMock.mockResolvedValue({ panel: { dashboardLayout: layoutOf({ id: 'p1', widgets: [widget('z', 4)] }) } });
+    await act(async () => { topics.prefs?.(); await vi.advanceTimersByTimeAsync(50); });
+    expect(ids(result.current.layout)).toEqual([['z']]);
+    expect(result.current.canUndo).toBe(false);
+  });
+
+  it('resetHistory ends the history', async () => {
+    const { result } = await load(layoutOf({ id: 'p1', widgets: [widget('a', 0)] }));
+    act(() => { result.current.setLayout(layoutOf({ id: 'p1', widgets: [widget('a', 0), widget('b', 4)] })); });
+    act(() => { result.current.resetHistory(); });
+    expect(result.current.canUndo).toBe(false);
+  });
+
   it('keeps the history across a remount, and clears it when the service replaces the layout', async () => {
     const hook = await load(layoutOf({ id: 'p1', widgets: [widget('a', 0)] }));
-    act(() => { hook.result.current.setLayout(layoutOf({ id: 'p1', widgets: [widget('a', 0), widget('b', 4)] })); });
+    const edited = layoutOf({ id: 'p1', widgets: [widget('a', 0), widget('b', 4)] });
+    act(() => { hook.result.current.setLayout(edited); });
     hook.unmount();
+    // The service holds what the unmount saved.
+    fetchPreferencesMock.mockResolvedValue({ panel: { dashboardLayout: edited } });
     const again = renderHook(() => useLayout());
     await waitFor(() => expect(again.result.current.loaded).toBe(true));
     expect(again.result.current.canUndo).toBe(true);
     await act(async () => { await again.result.current.replaceFromService(async () => undefined); });
+    expect(again.result.current.canUndo).toBe(false);
+  });
+
+  it('ends a kept history when the layout was written while the tab was closed', async () => {
+    const hook = await load(layoutOf({ id: 'p1', widgets: [widget('a', 0)] }));
+    act(() => { hook.result.current.setLayout(layoutOf({ id: 'p1', widgets: [widget('a', 0), widget('b', 4)] })); });
+    hook.unmount();
+    fetchPreferencesMock.mockResolvedValue({ panel: { dashboardLayout: layoutOf({ id: 'p1', widgets: [widget('z', 4)] }) } });
+    const again = renderHook(() => useLayout());
+    await waitFor(() => expect(again.result.current.loaded).toBe(true));
     expect(again.result.current.canUndo).toBe(false);
   });
 });

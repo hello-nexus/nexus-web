@@ -39,7 +39,7 @@ vi.mock('../../api/lighting', async importOriginal => ({ ...(await importOrigina
 vi.mock('../engine/panelSync', () => ({ broadcastLayoutChanged: vi.fn(), onLayoutChanged: () => () => {} }));
 
 import { usePanelRecord } from '../engine/usePanelRecord';
-import { usePanelTheme, type PanelThemeState } from './panelTheme';
+import { usePanelTheme, type PanelThemeHistory, type PanelThemeState, type TemplateSlotEdit } from './panelTheme';
 import { themePatchFromState } from './themePatch';
 
 const AURORA = { backgroundMode: 'shader', backgroundEffect: 'aurora', backgroundTemplate: 2, backgroundTemplates: { aurora: 2, fire: 1 }, backgroundFrostLevel: 30, backgroundOpacity: 0.4, backdrop: 'theme' };
@@ -55,11 +55,19 @@ beforeEach(() => {
 
 
 const before: PanelThemeState[] = [];
+const keysSeen: string[][] = [];
+const templates: TemplateSlotEdit[] = [];
+const reads: Array<{ first: boolean; key: string }> = [];
+const history: PanelThemeHistory = {
+  beforePersist: (t, keys) => { before.push(t); keysSeen.push(keys); },
+  beforeTemplate: slot => { templates.push(slot); },
+  recordRead: (next, first) => { reads.push({ first, key: JSON.stringify(themePatchFromState(next)) }); },
+};
 
 function mount() {
   return renderHook(() => {
     const recordState = usePanelRecord('dev1');
-    return { panelTheme: usePanelTheme(recordState, 'dev1', true, true, t => { before.push(t); }), recordState };
+    return { panelTheme: usePanelTheme(recordState, 'dev1', true, true, history), recordState };
   });
 }
 
@@ -75,7 +83,7 @@ async function run(result: Hook, fn: (t: Hook['current']['panelTheme']) => void)
 const stored = (result: Hook) => themePatchFromState(result.current.panelTheme.theme);
 
 describe('usePanelTheme history hooks', () => {
-  beforeEach(() => { before.length = 0; });
+  beforeEach(() => { before.length = 0; keysSeen.length = 0; templates.length = 0; reads.length = 0; });
 
   const edits: Array<[string, (t: Hook['current']['panelTheme']) => void]> = [
     ['accent', t => t.commitAccent('#aa0000')],
@@ -84,7 +92,7 @@ describe('usePanelTheme history hooks', () => {
     ['background opacity', t => t.commitBackgroundOpacity(0.9)],
     ['frost', t => t.commitBackgroundFrost(80)],
     ['widget opacity', t => t.commitWidgetOpacity(0.2)],
-    ['widget labels', t => t.commitWidgetLabels(false)],
+    ['widget labels', t => t.commitWidgetLabels(true)],
     ['text color', t => t.commitTextColor('#abcdef')],
     ['skin', t => t.commitSkin('pixel')],
   ];
@@ -97,9 +105,25 @@ describe('usePanelTheme history hooks', () => {
     expect(before).toHaveLength(1);
     expect(themePatchFromState(before[0])).toEqual(original);
 
-    await run(result, t => t.restoreTheme(before[0]));
+    await run(result, t => t.restoreTheme(before[0], keysSeen[0]));
     await waitFor(() => expect(stored(result)).toEqual(original));
     expect(before).toHaveLength(1);
+  });
+
+  it('writes only the fields the edit wrote when it restores', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.recordState.loaded).toBe(true));
+    await run(result, t => t.commitBackgroundFrost(80));
+    expect(keysSeen[0]).toEqual(['backgroundFrostLevel']);
+    await run(result, t => t.restoreTheme(before[0], keysSeen[0]));
+    expect(Object.keys(store.patches.at(-1)!)).toEqual(['backgroundFrostLevel']);
+  });
+
+  it('reports no entry for a commit that writes what is already there', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.recordState.loaded).toBe(true));
+    await run(result, t => t.commitBackgroundFrost(30));
+    expect(before).toHaveLength(0);
   });
 
   it('reports the theme from before a live preview, not the previewed value', async () => {
@@ -113,11 +137,32 @@ describe('usePanelTheme history hooks', () => {
     expect(themePatchFromState(before[0])).toEqual(original);
   });
 
+  it('keeps the settled theme right when a gradient preview already showed the committed value', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.recordState.loaded).toBe(true));
+    const stops = [{ at: 0, color: '#112233' }, { at: 1, color: '#445566' }];
+    act(() => result.current.panelTheme.previewGaugeGradient(stops));
+    await run(result, t => t.commitGaugeGradient(stops));
+    expect(before).toHaveLength(1);
+    expect(result.current.panelTheme.getSettledTheme().gaugeGradient).toEqual(stops);
+    await run(result, t => t.commitBackgroundFrost(80));
+    expect(before[1].gaugeGradient).toEqual(stops);
+  });
+
   it('does not report a restore', async () => {
     const { result } = mount();
     await waitFor(() => expect(result.current.recordState.loaded).toBe(true));
     await run(result, t => t.commitBackgroundFrost(80));
-    await run(result, t => t.restoreTheme(before[0]));
+    await run(result, t => t.restoreTheme(before[0], keysSeen[0]));
     expect(before).toHaveLength(1);
+  });
+
+  it('reports the record read, the first as such', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.recordState.loaded).toBe(true));
+    expect(reads[0].first).toBe(true);
+    await run(result, t => t.commitBackgroundFrost(80));
+    await waitFor(() => expect(reads.length).toBeGreaterThan(1));
+    expect(reads.slice(1).every(r => !r.first)).toBe(true);
   });
 });

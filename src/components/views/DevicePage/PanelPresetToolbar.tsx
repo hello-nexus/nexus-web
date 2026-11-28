@@ -70,6 +70,8 @@ export function PanelPresetToolbar({ deviceId, history }: PanelPresetToolbarProp
         onCreate={async (name, { fresh }) => {
           const res = await createPanelPreset(deviceId, name, fresh);
           if (!res) return { error: true };
+          // A fresh preset replaces the layout and theme; a copy leaves them as they are.
+          if (fresh) history?.onReplaced();
           setState(res);
           return { error: false };
         }}

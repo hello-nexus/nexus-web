@@ -48,8 +48,8 @@ import { normalizePanelWidgetPadding } from '../../../panel/background/panelBack
 import { isLocalPanelClient, panelAudioReactiveAllowed } from '../../../panel/background/panelAudio';
 import { panelSystemFontsAvailable } from '../../../panel/theme/panelFont';
 import { normalizePanelLayout } from '../../../panel/engine/usePanelLayout';
-import { keyedHistoryStore, layoutEditsDiffer, useEditHistory } from '../../../panel/engine/editHistory';
-import { themeEditsDiffer } from '../../../panel/theme/themePatch';
+import { configEditKey, keyedHistoryStore, layoutEditsDiffer, useEditHistory } from '../../../panel/engine/editHistory';
+import { themeEditsDiffer, themePatchFromState } from '../../../panel/theme/themePatch';
 import { useAppsChangedSync } from '../../../panel/engine/useAppsChangedSync';
 import { useMarketplaceRegistryRefresh } from '../../../panel/engine/useMarketplaceRegistryRefresh';
 import { firstPageView, heldPages, repaginatePanelLayout, withHeldPages } from '../../../panel/engine/paginate';
@@ -141,7 +141,7 @@ import { usePanelRecord } from '../../../panel/engine/usePanelRecord';
 import { syncedAppThemeMode } from '../../../lib/settings';
 import { useSkinStyles } from '../../../panel/skins/skinLoader';
 import { applyPanelSkin, panelSkinScopeAttrs } from '../../../panel/theme/panelSkin';
-import { buildPanelThemeVars, panelAccentColor, usePanelTheme, useResolvedPanelThemeMode, type PanelThemeState } from '../../../panel/theme/panelTheme';
+import { buildPanelThemeVars, panelAccentColor, usePanelTheme, useResolvedPanelThemeMode, type PanelThemeHistory, type PanelThemeState, type TemplateSlotEdit } from '../../../panel/theme/panelTheme';
 import { resolveGaugeGradient } from '../../../panel/theme/gaugeGradient';
 import { PanelThemeSettings } from '../../../panel/editor/PanelThemeSettings';
 import { lookupApp, sizesForSurface } from '../../../panel/widgets/registry';
@@ -172,13 +172,17 @@ function isLandscapeCanvas(canvas?: { width?: number | null; height?: number | n
 }
 
 
+// An entry holds only what its edit touched, so an undo writes nothing else.
 interface PanelEditSnapshot {
-  layout: PanelLayout;
-  theme: PanelThemeState;
+  layout?: PanelLayout;
+  theme?: { state: PanelThemeState; keys: string[] };
+  template?: TemplateSlotEdit;
 }
 
 // Module scope so a panel's history survives the page unmounting on navigation; session only.
 const panelEditHistory = new Map<string, { undo: PanelEditSnapshot[]; redo: PanelEditSnapshot[] }>();
+// The record's layout and theme as this page last knew them, so a change made while it was closed ends the history.
+const panelEnd = new Map<string, { layout?: PanelLayout; theme?: string }>();
 
 interface PanelDevicePageProps {
   device: PanelDevice;
@@ -340,7 +344,15 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
   // The layout an edit is measured against; updateLayout moves it ahead of the render.
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
-  const recordEditRef = useRef<((before: PanelEditSnapshot) => void) | null>(null);
+  const recordEditRef = useRef<((before: PanelEditSnapshot, key?: string) => void) | null>(null);
+  const resetHistoryRef = useRef<() => void>(() => undefined);
+  // The record's layout as last read or written; one that differs on a later read was written by something else.
+  const knownLayoutRef = useRef<PanelLayout | null>(null);
+  const themeKnownRef = useRef<string | null>(null);
+  const setKnownLayout = useCallback((known: PanelLayout) => {
+    knownLayoutRef.current = known;
+    panelEnd.set(device.id, { ...panelEnd.get(device.id), layout: known });
+  }, [device.id]);
   const [editingDeviceId, setEditingDeviceId] = useState<string | null>(null);
   // Live canvas size reported by the kiosk's SPA via capabilities. Overrides
   // the hardcoded profile (which assumes a single Y70 model) so the simulator
@@ -676,12 +688,27 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
   // Theme and layout read and write the panel record for simulators and hardware alike;
   // a simulator has no display or cooler, so its hardware controls are off.
   const panelRecord = usePanelRecord(editingDeviceId);
-  const recordThemeEdit = useCallback((before: PanelThemeState) => {
-    recordEditRef.current?.({ layout: layoutRef.current, theme: before });
-  }, []);
-  const panelTheme = usePanelTheme(panelRecord, editingDeviceId, true, true, recordThemeEdit);
+  const themeKey = (state: PanelThemeState) => JSON.stringify(themePatchFromState(state));
+  const themeHistory = useMemo<PanelThemeHistory>(() => ({
+    beforePersist: (before, keys) => recordEditRef.current?.({ theme: { state: before, keys } }),
+    beforeTemplate: slot => recordEditRef.current?.({ template: slot }),
+    recordRead: (next, first) => {
+      const key = themeKey(next);
+      const prior = first ? panelEnd.get(device.id)?.theme : themeKnownRef.current ?? undefined;
+      if (prior !== undefined && prior !== key) resetHistoryRef.current();
+      themeKnownRef.current = key;
+      panelEnd.set(device.id, { ...panelEnd.get(device.id), theme: key });
+    },
+  }), [device.id]);
+  const panelTheme = usePanelTheme(panelRecord, editingDeviceId, true, true, themeHistory);
   const theme = panelTheme.theme;
-  const { getSettledTheme, restoreTheme } = panelTheme;
+  const { getSettledTheme, restoreTheme, restoreTemplate, getTemplateState } = panelTheme;
+  // Our own commits move the settled theme; the read that echoes them must not look like someone else's.
+  useEffect(() => {
+    if (themeKnownRef.current === null) return;
+    themeKnownRef.current = themeKey(getSettledTheme());
+    panelEnd.set(device.id, { ...panelEnd.get(device.id), theme: themeKnownRef.current });
+  }, [theme, getSettledTheme, device.id]);
   const widgetSizeStops = useMemo(() => {
     const options = panelWidgetSizeOptions(glassSurface, recordFamily);
     return options ? widgetSizeStops_(options, densitySlots) : [];
@@ -796,6 +823,12 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       setRecordTouch(match?.capabilities?.touch);
       const loaded = layoutSurfaceOf(match, match?.capabilities?.touch ?? device?.capabilities.touch);
       const savedLayout = match?.layout ?? defaultLayoutForSurface(loaded.surface);
+      if (match?.layout) {
+        // A layout written while this page was closed is not the one the kept history ended on.
+        const ended = panelEnd.get(device.id)?.layout;
+        if (ended && layoutEditsDiffer(ended, match.layout)) resetHistoryRef.current();
+        setKnownLayout(match.layout);
+      }
       setLayout(normalizePanelLayout(savedLayout, loaded.surface, loaded.touch, loaded.forcedGrid, !!match?.displayId, loaded.transposedTile));
       if (prefs) {
         setAutoLaunch(prefs.panel?.autoLaunch ?? true);
@@ -808,7 +841,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       if (!isXeneonEdgePanel) setResettingHardware(false);
     }).catch(() => { if (!cancelled) { setLoaded(true); setResettingHardware(false); } });
     return () => { cancelled = true; };
-  }, [glassSurface, layoutSurfaceOf, supportsDisplayControls, isQSeries, isXeneonEdgePanel, boundRecordId, isSimulated, device?.capabilities.touch, settingsRefreshNonce]);
+  }, [glassSurface, layoutSurfaceOf, supportsDisplayControls, isQSeries, isXeneonEdgePanel, boundRecordId, isSimulated, device?.capabilities.touch, settingsRefreshNonce, device.id, setKnownLayout]);
 
   const pushBrightness = (value: number) => {
     setBrightness(value);
@@ -964,9 +997,12 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       // Widget size is written with the layout, so it goes stale the same way.
       setRecordWidgetSize(recordWidgetSizeOf(record, glassSurface) ?? null);
       const synced = layoutSurfaceOf(record, record.capabilities?.touch ?? glassTouch);
+      // A layout that is not the one this page last read or wrote came from the service, the panel or another window.
+      if (record.layout && knownLayoutRef.current && layoutEditsDiffer(knownLayoutRef.current, record.layout)) resetHistoryRef.current();
+      if (record.layout) setKnownLayout(record.layout);
       setLayout(normalizePanelLayout(record.layout ?? defaultLayoutForSurface(synced.surface), synced.surface, synced.touch, synced.forcedGrid, !!record.displayId, synced.transposedTile));
     }).catch(() => {});
-  }, [editingDeviceId, glassSurface, glassTouch, layoutSurfaceOf]);
+  }, [editingDeviceId, glassSurface, glassTouch, layoutSurfaceOf, setKnownLayout]);
 
   // Every broadcast-driven read goes through this. A write of ours in flight
   // must defer rather than apply, or the echo reverts a controlled field
@@ -1000,6 +1036,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       .then(saved => {
         broadcastLayoutChanged();
         if (saved === null) reportWriteFailed();
+        else if (saved.layout) setKnownLayout(saved.layout);
       })
       .catch(reportWriteFailed)
       .finally(() => {
@@ -1009,7 +1046,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
           refetchDeviceRecord();
         }
       });
-  }, [refetchDeviceRecord, reportWriteFailed]);
+  }, [refetchDeviceRecord, reportWriteFailed, setKnownLayout]);
 
   const toggleRestricted = useCallback(() => {
     if (!editingDeviceId) return;
@@ -1045,7 +1082,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       ? { ...normalized, activePageId: normalized.pages[0].id }
       : normalized;
     if (recordEdit && layoutEditsDiffer(layoutRef.current, stored)) {
-      recordEditRef.current?.({ layout: layoutRef.current, theme: getSettledTheme() });
+      recordEditRef.current?.({ layout: layoutRef.current }, configEditKey(layoutRef.current, stored) ?? undefined);
     }
     layoutRef.current = stored;
     setLayout(stored);
@@ -1067,7 +1104,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
         return persist(record.id);
       }
     }).finally(() => { allocatingRef.current = false; });
-  }, [editingDeviceId, simulatorId, surface, glassSurface, registryTouch, forcedGrid, transposedTile, isMonitorPanel, editorCapacity, editorCapacityDerived, genericOnePage, writeRecordPatch, getSettledTheme]);
+  }, [editingDeviceId, simulatorId, surface, glassSurface, registryTouch, forcedGrid, transposedTile, isMonitorPanel, editorCapacity, editorCapacityDerived, genericOnePage, writeRecordPatch]);
 
   // Every user edit goes through updateLayout; an undo or redo commits without recording.
   const updateLayout = useCallback((next: PanelLayout) => commitLayout(next, true), [commitLayout]);
@@ -1075,12 +1112,18 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
   const editHistory = useEditHistory<PanelEditSnapshot>({
     store: panelHistoryStore,
     enabled: loaded && !!editingDeviceId,
-    capture: () => ({ layout: layoutRef.current, theme: getSettledTheme() }),
-    apply: snapshot => {
-      if (layoutEditsDiffer(layoutRef.current, snapshot.layout)) commitLayout(snapshot.layout, false);
-      if (themeEditsDiffer(getSettledTheme(), snapshot.theme)) restoreTheme(snapshot.theme);
+    counterpart: entry => ({
+      ...(entry.layout ? { layout: layoutRef.current } : {}),
+      ...(entry.theme ? { theme: { state: getSettledTheme(), keys: entry.theme.keys } } : {}),
+      ...(entry.template ? { template: { ...entry.template, state: getTemplateState(entry.template.effect, entry.template.index) ?? entry.template.state } } : {}),
+    }),
+    apply: entry => {
+      if (entry.layout && layoutEditsDiffer(layoutRef.current, entry.layout)) commitLayout(entry.layout, false);
+      if (entry.theme && themeEditsDiffer(getSettledTheme(), entry.theme.state)) restoreTheme(entry.theme.state, entry.theme.keys);
+      if (entry.template) restoreTemplate(entry.template);
     },
   });
+  resetHistoryRef.current = editHistory.reset;
   recordEditRef.current = editHistory.record;
 
   // Reverse sync: when the physical panel (or another editor) saves a layout,

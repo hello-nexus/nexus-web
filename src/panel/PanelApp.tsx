@@ -285,6 +285,8 @@ export interface PanelLayoutState {
   // kiosk's usePanelLayout reports it.
   hydrated?: boolean;
   setLayout: (next: PanelLayout) => void;
+  // Writes a change that is not a user edit (the dashboard keeps an undo history; the others have none).
+  setLayoutQuiet?: (next: PanelLayout) => void;
 }
 
 
@@ -1218,11 +1220,16 @@ export function PanelContent({
   // Places the OEM bake-in app's widget + sidebar pin for a profile that
   // predates the service reporting it - the embedded desktop dashboard is
   // the only surface that owns dashboardLayout writes.
+  // The seed is not an edit of the user's, so it stays out of the dashboard's undo history.
+  const seedLayout = useCallback((next: PanelLayout) => {
+    if (layoutState.setLayoutQuiet) layoutState.setLayoutQuiet(next);
+    else setLayout(next);
+  }, [layoutState, setLayout]);
   useOemAppSeed({
     enabled: embedded && surface === 'desktop',
     layoutLoaded: loaded,
     layout: paginatedLayout,
-    setLayout,
+    setLayout: seedLayout,
     capacity,
     uiHydrated,
     uiSettings,

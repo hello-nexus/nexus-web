@@ -8,10 +8,14 @@ import type { PanelLayout } from '../../../panel/types';
 
 const fetchPanelDevicesMock = vi.fn();
 const patchPanelDeviceMock = vi.fn();
+// A stand-in for the service's record: a patch writes it, a read returns it.
+const service = vi.hoisted(() => ({ layout: null as unknown, topic: null as ((raw: unknown) => void) | null }));
 const themeApi = vi.hoisted(() => ({
   settled: { backgroundColor: '#000001' } as Record<string, unknown>,
-  onBeforePersist: null as ((t: unknown) => void) | null,
+  history: null as null | { beforePersist: (t: unknown, keys: string[]) => void; beforeTemplate: (s: unknown) => void; recordRead: (t: unknown, first: boolean) => void },
   restore: vi.fn(),
+  restoreTemplate: vi.fn(),
+  template: undefined as unknown,
 }));
 const embed = vi.hoisted(() => ({ onLayoutChange: null as ((l: unknown) => void) | null }));
 
@@ -41,23 +45,25 @@ vi.mock('./PanelPresetToolbar', () => ({
 vi.mock('../../../api/panel', () => ({
   fetchPanelDeviceWithStatus: vi.fn().mockResolvedValue({ found: false, status: 404 }),
   allocatePanelDevice: vi.fn().mockResolvedValue({ id: 'dev1' }),
-  fetchPanelDevice: vi.fn().mockResolvedValue(null),
+  fetchPanelDevice: vi.fn(async () => ({ id: 'dev1', capabilities: { surface: 'y70', touch: true }, layout: service.layout })),
   fetchPanelDevices: (...a: unknown[]) => fetchPanelDevicesMock(...a),
   patchPanelDevice: (...a: unknown[]) => patchPanelDeviceMock(...a),
 }));
 vi.mock('../../../hooks/useMultiplexSocket', () => ({
-  useTopicCallback: () => {},
+  useTopicCallback: (topic: string, _on: boolean, cb: (raw: unknown) => void) => { if (topic === 'panel/device') service.topic = cb; },
   useMultiplex: () => ({ connected: true }),
 }));
 vi.mock('../../../panel/engine/panelSync', () => ({
   broadcastLayoutChanged: vi.fn(),
 }));
 vi.mock('../../../panel/theme/panelTheme', () => ({
-  usePanelTheme: (_r: unknown, _d: unknown, _e: unknown, _p: unknown, onBeforePersist: (t: unknown) => void) => {
-    themeApi.onBeforePersist = onBeforePersist;
+  usePanelTheme: (_r: unknown, _d: unknown, _e: unknown, _p: unknown, history: typeof themeApi.history) => {
+    themeApi.history = history;
     return {
       getSettledTheme: () => themeApi.settled,
       restoreTheme: themeApi.restore,
+      restoreTemplate: themeApi.restoreTemplate,
+      getTemplateState: () => themeApi.template,
       theme: { themeSyncWithDesktop: false, themeMode: 'dark', appThemeMode: 'dark', appResolvedThemeMode: 'dark', gaugeGradient: [] },
     };
   },
@@ -118,12 +124,18 @@ const lastPatchedLayout = () => (patchPanelDeviceMock.mock.calls.at(-1)?.[1] as 
 
 beforeEach(() => {
   localStorage.setItem('nexus_simulated_panel_records', JSON.stringify({ y70: 'dev1' }));
-  patchPanelDeviceMock.mockReset().mockResolvedValue({ ok: true });
-  themeApi.restore.mockReset();
-  themeApi.settled = { backgroundColor: '#000001' };
-  fetchPanelDevicesMock.mockReset().mockResolvedValue({
-    devices: [{ id: 'dev1', capabilities: { surface: 'y70', touch: true }, layout: layoutOf(widget('a', 0)), reserveMonitor: true }],
+  service.layout = layoutOf(widget('a', 0));
+  patchPanelDeviceMock.mockReset().mockImplementation(async (_id: string, patch: { layout?: PanelLayout }) => {
+    if (patch.layout) service.layout = patch.layout;
+    return { id: 'dev1', layout: service.layout };
   });
+  themeApi.restore.mockReset();
+  themeApi.restoreTemplate.mockReset();
+  themeApi.template = undefined;
+  themeApi.settled = { backgroundColor: '#000001' };
+  fetchPanelDevicesMock.mockReset().mockImplementation(async () => ({
+    devices: [{ id: 'dev1', capabilities: { surface: 'y70', touch: true }, layout: service.layout, reserveMonitor: true }],
+  }));
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -135,6 +147,11 @@ describe('PanelDevicePage edit history', () => {
     await waitFor(() => expect(screen.getByTestId('undo')).toBeTruthy());
     return view;
   }
+  const press = async (init: KeyboardEventInit = {}, prevent = false) => {
+    const e = new KeyboardEvent('keydown', { code: 'KeyZ', ctrlKey: true, bubbles: true, cancelable: true, ...init });
+    if (prevent) window.addEventListener('keydown', ev => ev.preventDefault(), { once: true });
+    await act(async () => { window.dispatchEvent(e); await new Promise(r => setTimeout(r, 5)); });
+  };
 
   it('records widget add, move and remove as separate entries and undoes them, writing each restore', async () => {
     await mount();
@@ -157,9 +174,37 @@ describe('PanelDevicePage edit history', () => {
     expect(ids()).toBe('a@0,b@2');
   });
 
-  it('records nothing for an echo that changes no content, and never records an undo', async () => {
+  it('makes quick edits of different things separate entries', async () => {
+    await mount();
+    await act(async () => {
+      embed.onLayoutChange?.(layoutOf(widget('a', 0), widget('b', 2)));
+      embed.onLayoutChange?.(layoutOf(widget('a', 2), widget('b', 0)));
+      embed.onLayoutChange?.(layoutOf(widget('a', 2)));
+    });
+    await click('undo');
+    expect(ids()).toBe('a@2,b@0');
+    await click('undo');
+    expect(ids()).toBe('a@0,b@2');
+    await click('undo');
+    expect(ids()).toBe('a@0');
+  });
+
+  it('folds the repeated saves of one widget setting into one entry', async () => {
+    await mount();
+    const withConfig = (v: number) => ({ ...layoutOf(widget('a', 0)), pages: [{ id: 'p1', widgets: [{ ...widget('a', 0), config: { v } }] }] });
+    await act(async () => {
+      embed.onLayoutChange?.(withConfig(1));
+      embed.onLayoutChange?.(withConfig(2));
+      embed.onLayoutChange?.(withConfig(3));
+    });
+    await click('undo');
+    expect(screen.getByTestId('undo')).toBeDisabled();
+  });
+
+  it('records nothing for an echo or a page switch, and never records an undo', async () => {
     await mount();
     await edit(layoutOf(widget('a', 0)));
+    await edit({ ...layoutOf(widget('a', 0)), activePageId: 'other' });
     expect(screen.getByTestId('undo')).toBeDisabled();
     await edit(layoutOf(widget('a', 0), widget('b', 2)));
     await click('undo');
@@ -167,23 +212,57 @@ describe('PanelDevicePage edit history', () => {
     expect(screen.getByTestId('redo')).not.toBeDisabled();
   });
 
-  it('folds writes inside one gesture into a single entry', async () => {
+  it('does not count a playlist step as an edit', async () => {
     await mount();
-    await act(async () => {
-      embed.onLayoutChange?.(layoutOf(widget('a', 1)));
-      embed.onLayoutChange?.(layoutOf(widget('a', 2)));
-      embed.onLayoutChange?.(layoutOf(widget('a', 3)));
-    });
+    const stepped = (at: number) => ({ ...layoutOf(widget('a', 0)), widgetPlaylist: { enabled: true, interval: 15, shuffle: false, types: ['cooling'], order: ['cooling'], cursor: { type: 'cooling', at } } } as PanelLayout);
+    await edit(stepped(1));
+    await edit(stepped(2));
+    await edit(stepped(3));
+    // At most the entry that added the playlist, however many steps followed.
     await click('undo');
-    expect(ids()).toBe('a@0');
     expect(screen.getByTestId('undo')).toBeDisabled();
   });
 
-  it('records a theme edit and restores the theme it replaced', async () => {
+  it('records a theme edit as its own entry, restores only the fields it wrote, and leaves the layout alone', async () => {
     await mount();
-    await act(async () => { themeApi.onBeforePersist?.({ backgroundColor: '#000001' }); });
+    await edit(layoutOf(widget('a', 0), widget('b', 2)));
+    await act(async () => { themeApi.history?.beforePersist({ backgroundColor: '#000001' }, ['backgroundColor']); });
     themeApi.settled = { backgroundColor: '#000002' };
     await click('undo');
-    expect(themeApi.restore).toHaveBeenCalledWith({ backgroundColor: '#000001' });
+    expect(themeApi.restore).toHaveBeenCalledWith({ backgroundColor: '#000001' }, ['backgroundColor']);
+    expect(ids()).toBe('a@0,b@2');
+    await click('undo');
+    expect(ids()).toBe('a@0');
+  });
+
+  it('records an edit of a global background preset slot and puts the slot back', async () => {
+    await mount();
+    await act(async () => { themeApi.history?.beforeTemplate({ effect: 'plasma', index: 1, state: { speed: 1 } }); });
+    themeApi.template = { speed: 5 };
+    await click('undo');
+    expect(themeApi.restoreTemplate).toHaveBeenCalledWith({ effect: 'plasma', index: 1, state: { speed: 1 } });
+    themeApi.template = { speed: 1 };
+    await click('redo');
+    expect(themeApi.restoreTemplate).toHaveBeenLastCalledWith({ effect: 'plasma', index: 1, state: { speed: 5 } });
+  });
+
+  it('ends the history when the layout is replaced from outside, but not for the echo of its own write', async () => {
+    await mount();
+    await edit(layoutOf(widget('a', 0), widget('b', 2)));
+    await act(async () => { service.topic?.({ deviceId: 'dev1' }); });
+    await waitFor(() => expect(patchPanelDeviceMock).toHaveBeenCalled());
+    expect(screen.getByTestId('undo')).not.toBeDisabled();
+    service.layout = layoutOf(widget('z', 4));
+    await act(async () => { service.topic?.({ deviceId: 'dev1' }); });
+    await waitFor(() => expect(screen.getByTestId('undo')).toBeDisabled());
+  });
+
+  it('leaves the key to a nested editor that took it, so one press undoes one thing', async () => {
+    await mount();
+    await edit(layoutOf(widget('a', 0), widget('b', 2)));
+    await press({}, true);
+    expect(ids()).toBe('a@0,b@2');
+    await press();
+    expect(ids()).toBe('a@0');
   });
 });
