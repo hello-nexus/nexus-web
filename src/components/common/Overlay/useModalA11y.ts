@@ -19,6 +19,8 @@ export interface UseModalA11yOptions {
    *  the container itself - for surfaces whose first focusable is a
    *  tooltip-bearing decoration that would pop its tooltip and focus ring. */
   autoFocus?: 'first' | 'container';
+  /** Tags the stack entry so a history scoped to this surface stays live while it is on top. */
+  historyScope?: string;
 }
 
 /**
@@ -37,6 +39,7 @@ export function useModalA11y({
   lockBackground: shouldLockBackground = true,
   restoreFocus = true,
   autoFocus = 'first',
+  historyScope,
 }: UseModalA11yOptions): void {
   const id = useId();
   const latestRef = useRef({ onClose, onEnter, noEscDismiss });
@@ -57,6 +60,7 @@ export function useModalA11y({
       id,
       containerRef,
       trapFocus,
+      historyScope,
       onEscape: () => {
         if (latestRef.current.noEscDismiss) return false;
         latestRef.current.onClose();

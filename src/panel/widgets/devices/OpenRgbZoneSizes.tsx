@@ -94,6 +94,7 @@ export function OpenRgbZoneSizes({
                 mixed={unset}
                 mixedLabel={String(value)}
                 valueText={unset ? t('devices.openrgb.zoneUnset', { value }) : undefined}
+                commitUnchanged
                 onPointerDown={e => { if (e.button === 0) pointered.current.add(zone.index); }}
                 onPointerCancel={() => { pointered.current.delete(zone.index); }}
                 onChange={(v, typedEdit) => {
