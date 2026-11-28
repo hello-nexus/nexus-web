@@ -21,6 +21,7 @@ import { takeLightingEffect } from '../../../lib/lightingIntent';
 import { lightingDeviceAnchor } from '../../../lib/pageAnchors';
 import { RailSearchButton, RailSearchField, useRailSearch } from '../../../components/common/RailSearch/RailSearch';
 import { useUndoRedo } from '../../../hooks/useUndoRedo';
+import { createHistorySessionStore } from './page/historySessionStore';
 import { diffLook, mergeTemplateKeys, type LookSnapshot } from './page/lookHistory';
 import { useShaderParams } from '../../../hooks/useShaderParams';
 import { SensorSignalProvider } from '../../../hooks/SensorSignalProvider';
@@ -201,14 +202,7 @@ type ScopedTarget =
   | { kind: 'mixed' }
   | { kind: 'pin'; pin: Pin; key: string; slot: number; hex: string };
 
-// Module scope so the layout undo/redo history survives LightingPage's unmount
-// on navigation. Session-only; not persisted to storage. Assumes one mounted
-// LightingPage - two concurrent instances would share and clobber this history.
-let layoutHistoryStacks: { undo: LayoutHistorySnapshot[]; redo: LayoutHistorySnapshot[] } | null = null;
-const layoutHistoryStore = {
-  read: () => layoutHistoryStacks,
-  write: (s: { undo: LayoutHistorySnapshot[]; redo: LayoutHistorySnapshot[] }) => { layoutHistoryStacks = s; },
-};
+const layoutHistoryStore = createHistorySessionStore<LayoutHistorySnapshot>();
 
 // How long the rail keeps saying a scan is running when none was ever reported.
 const DISCOVERY_GRACE_MS = 4000;
@@ -2052,7 +2046,10 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
           setActiveEffect(key);
           animateEffectRef.current = key;
           setGlobalColor('');
-          await startAnimate(key, state.speed, state.intensity, state.hue, state.colorize, state.saturation, state.contrast, state.params, true, state.sensors, simpleDashboard);
+          // Through the same throttle as a drag's writes, so one still waiting there is replaced instead of landing after this.
+          throttleAnimate(() => {
+            startAnimate(key, state.speed, state.intensity, state.hue, state.colorize, state.saturation, state.contrast, state.params, true, state.sensors, simpleDashboard).catch(() => {});
+          });
           publishControlSync({ domain: 'lighting', mode: 'animate', rawSync: key, effect: key });
         } else if (target.mode === 'static') {
           if (key) { setActiveEffect(key); staticEffectRef.current = key; }
@@ -2075,7 +2072,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       brightnessRef.current = target.brightness;
       await setGlobalBrightness(target.brightness / 100).catch(() => {});
     }
-  }, [applyPinsRaw, setMode, setRawSync, setGlobalColor, setPausedState, simpleDashboard]);
+  }, [applyPinsRaw, setMode, setRawSync, setGlobalColor, setPausedState, simpleDashboard, throttleAnimate]);
 
   // Takes the page to `restored` and writes only what differs from `current`.
   const applySnapshot = useCallback(async (restored: LayoutHistorySnapshot, current: LayoutHistorySnapshot) => {
