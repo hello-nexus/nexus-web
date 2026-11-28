@@ -5,6 +5,7 @@ import { UiSettingsProvider } from '../../../hooks/useUiSettings';
 import type { ServiceState } from '../../../types/service';
 import { CoolingPage, resetCoolingHistoryForTests } from './CoolingPage';
 import { allowSlowAsyncUtils } from '../../../__tests__/slowAsyncUtils';
+import { pushModalStackEntry, removeModalStackEntry, resetModalStackForTests } from '../../../components/common/Overlay/modalStack';
 
 // Rendered outside I18nProvider, so t() falls back to raw keys.
 
@@ -135,6 +136,7 @@ async function undoOnce() {
 const savedCurveCount = () => (vi.mocked(saveCurves).mock.calls.at(-1)?.[0] as { curves: unknown[] }).curves.length;
 
 beforeEach(() => {
+  resetModalStackForTests();
   vi.clearAllMocks();
   resetCoolingHistoryForTests();
   localStorage.clear();
@@ -508,6 +510,49 @@ describe('CoolingPage review follow-ups', () => {
     await act(async () => {});
     await undoOnce();
     await waitFor(() => expect(saveFanGroups).toHaveBeenLastCalledWith([]));
+  }, 20000);
+});
+
+describe('CoolingPage history and the shared core', () => {
+  const press = (shift = false) => fireEvent.keyDown(window, { code: 'KeyZ', metaKey: true, ctrlKey: true, shiftKey: shift });
+
+  it('keeps Cmd/Ctrl+Z live in the inline Airflow view', async () => {
+    renderPage({ coolingView3d: true });
+    await screen.findByTestId('case3d');
+    fireEvent.click(screen.getByText('flip'));
+    await waitFor(() => expect(svc.directions).toEqual({ 'front:120:0': 'exhaust' }));
+    press();
+    await waitFor(() => expect(svc.directions).toEqual({}));
+    press(true);
+    await waitFor(() => expect(svc.directions).toEqual({ 'front:120:0': 'exhaust' }));
+  }, 20000);
+
+  it('mutes the shortcut while a modal is open', async () => {
+    renderPage();
+    await ready();
+    fireEvent.click(await screen.findByRole('button', { name: /cooling\.curves\.add/ }));
+    await waitFor(() => expect(savedCurveCount()).toBe(2));
+    await waitFor(() => expect(undoBtn()).not.toBeDisabled());
+    pushModalStackEntry({ id: 'm', containerRef: { current: document.createElement('div') }, trapFocus: false, onEscape: () => true, onEnter: () => true });
+    press();
+    await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+    expect(savedCurveCount()).toBe(2);
+    removeModalStackEntry('m');
+    press();
+    await waitFor(() => expect(savedCurveCount()).toBe(1));
+  }, 20000);
+
+  it('clears the history when the profile changes', async () => {
+    const page = (id: string) => (
+      <UiSettingsProvider><CoolingPage serviceOnline serviceState={serviceState} activeProfileId={id} /></UiSettingsProvider>
+    );
+    localStorage.setItem('nexus_settings', JSON.stringify({ general: { coolingDashboardMode: 'advanced', lightingDashboardMode: 'advanced' } }));
+    const view = render(page('p1'));
+    await ready();
+    fireEvent.click(await screen.findByRole('button', { name: /cooling\.curves\.add/ }));
+    await waitFor(() => expect(undoBtn()).not.toBeDisabled());
+    view.rerender(page('p2'));
+    await waitFor(() => expect(undoBtn()).toBeDisabled());
   }, 20000);
 });
 

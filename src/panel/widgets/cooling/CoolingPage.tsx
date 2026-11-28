@@ -172,7 +172,9 @@ const HIDDEN_FANS_HINT_SELECTOR = UNRESPONSIVE_HINT_SELECTOR;
 // Module scope so the history survives CoolingPage's unmount on navigation.
 // Session-only; assumes one mounted CoolingPage, as the lighting page does.
 let coolingHistoryStacks: { undo: CoolingHistorySnapshot[]; redo: CoolingHistorySnapshot[] } | null = null;
-export const resetCoolingHistoryForTests = () => { coolingHistoryStacks = null; };
+// The profile the stored history belongs to; null until a page has mounted.
+let historyProfile: string | null = null;
+export const resetCoolingHistoryForTests = () => { coolingHistoryStacks = null; historyProfile = null; };
 /** Whether the airflow reads an entry needs have answered. A failed read counts as answered: its entry is then popped and its airflow part skipped, rather than blocking the stack. */
 const airflowReady = (air: AirflowHistoryApi | null, touched: HistoryGroup[]) => (
   !touched.some(g => AIRFLOW_GROUPS.includes(g)) || !!air?.settled
@@ -607,10 +609,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const pushCurvesRef = useRef<((d: CurveDef[], st: Record<string, FanState>) => Promise<unknown>) | null>(null);
   const saveActivePresetRef = useRef<(() => Promise<void>) | null>(null);
 
-  const undoRedoRef = useRef<{
-    undo: (c: CoolingHistorySnapshot) => CoolingHistorySnapshot | null;
-    redo: (c: CoolingHistorySnapshot) => CoolingHistorySnapshot | null;
-  }>({ undo: () => null, redo: () => null });
+  const runExclusiveRef = useRef<ReturnType<typeof useUndoRedo<CoolingHistorySnapshot>>['runExclusive']>(async () => false);
   const pushHistoryRef = useRef<((s: CoolingHistorySnapshot) => void) | null>(null);
   const recordHistory = useCallback((groups: HistoryGroup[], ids: string[] | null) => {
     const touched = entryGroups(groups);
@@ -703,15 +702,10 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     void saveActivePresetRef.current?.();
   }, [refreshCoolingConfig]);
 
-  // One restore at a time: while one runs, further undo and redo are no-ops and the toolbar buttons are disabled.
+  // Restores run through the hook's runExclusive: while one runs, undo, redo and pushes are dropped and the toolbar buttons are disabled.
   const retryHistoryRef = useRef<'undo' | 'redo' | null>(null);
-  const historyBusyRef = useRef(false);
-  const [historyBusy, setHistoryBusy] = useState(false);
 
-  // The entry that lands on the opposite stack must restore the same fans and groups and expect the rail this one restores to,
-  // so it takes them from the entry just popped. The stack holds the object by reference, which is what lets them be set after the pop.
   const runHistory = useCallback(async (direction: 'undo' | 'redo') => {
-    if (historyBusyRef.current) return;
     const stacks = coolingHistoryStore.read();
     const next = direction === 'undo' ? stacks?.undo.at(-1) : stacks?.redo.at(-1);
     if (!next) return;
@@ -723,20 +717,16 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
       return;
     }
     retryHistoryRef.current = null;
-    historyBusyRef.current = true;
-    setHistoryBusy(true);
-    try {
-      const current = captureHistory();
-      const restored = direction === 'undo' ? undoRedoRef.current.undo(current) : undoRedoRef.current.redo(current);
-      if (!restored) return;
-      current.touched = restored.touched;
-      current.ids = restored.ids;
-      current.railAfter = { groups: restored.extras.fanGroups, order: restored.extras.fanOrder };
-      await applyHistory(restored);
-    } finally {
-      historyBusyRef.current = false;
-      setHistoryBusy(false);
-    }
+    await runExclusiveRef.current(async h => {
+      // The entry that lands on the opposite stack must restore the same fans and groups and expect the rail this one restores to,
+      // so it is built from the entry being popped.
+      const leaving = (restored: CoolingHistorySnapshot): CoolingHistorySnapshot => ({
+        ...captureHistory(restored.touched, restored.ids),
+        railAfter: { groups: restored.extras.fanGroups, order: restored.extras.fanOrder },
+      });
+      const restored = direction === 'undo' ? h.undo(leaving) : h.redo(leaving);
+      if (restored) await applyHistory(restored);
+    });
   }, [captureHistory, applyHistory]);
   const handleUndo = useCallback(() => runHistory('undo'), [runHistory]);
   const handleRedo = useCallback(() => runHistory('redo'), [runHistory]);
@@ -752,8 +742,9 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     push: pushHistorySnapshot,
     pushGesture: pushHistoryGestureSnapshot,
     endGesture: endHistoryGesture,
-    undo: undoHistory,
-    redo: redoHistory,
+    runExclusive,
+    busy: historyBusy,
+    reset: resetHistory,
     canUndo,
     canRedo,
   } = useUndoRedo<CoolingHistorySnapshot>({
@@ -761,8 +752,15 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     onUndo: handleUndo,
     onRedo: handleRedo,
     store: coolingHistoryStore,
+    closeGesturesOnRelease: true,
   });
-  undoRedoRef.current = { undo: undoHistory, redo: redoHistory };
+  runExclusiveRef.current = runExclusive;
+
+  // History holds a profile's curves and fan state, so it does not carry across a profile switch.
+  useEffect(() => {
+    if (historyProfile !== null && historyProfile !== (activeProfileId ?? '')) resetHistory();
+    historyProfile = activeProfileId ?? '';
+  }, [activeProfileId, resetHistory]);
   pushHistoryRef.current = pushHistorySnapshot;
   pushHistoryGestureRef.current = pushHistoryGestureSnapshot;
 
