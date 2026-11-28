@@ -118,6 +118,29 @@ export function slotMatchesDefault(
   return true;
 }
 
+/**
+ * The user-delta view of a template dict, for the whole-dict save: an effect whose
+ * slots all match their defaults and whose selection is the default is left out, and
+ * in a kept effect a default-matching slot is sent as null. The service sanitizes what
+ * it receives before pruning, so a back-filled default it clamps (an out-of-range
+ * default param) would otherwise persist as a phantom override of an untouched effect.
+ * An effect with no canonical default has nothing to compare against and is kept whole.
+ */
+export function templateUserDelta(
+  templates: Record<string, EffectTemplateBundle>,
+  defaults: Record<string, EffectTemplateBundle>,
+): Record<string, { selected: number; slots: (EffectState | null)[] }> {
+  const out: Record<string, { selected: number; slots: (EffectState | null)[] }> = {};
+  for (const [key, bundle] of Object.entries(templates)) {
+    const def = defaults[key];
+    if (!def || !def.slots || def.slots.length === 0) { out[key] = bundle; continue; }
+    const slots = bundle.slots.map((slot, i) => (slotMatchesDefault(key, i, slot, defaults) ? null : slot));
+    if (slots.every(s => s === null) && bundle.selected === (def.selected ?? 0)) continue;
+    out[key] = { selected: bundle.selected, slots };
+  }
+  return out;
+}
+
 /** Upper bound on colorize selectable via the PaletteRing. Full range so
  *  the user can collapse the arc all the way to a single point (pure mono)
  *  or expand it to the full rainbow. Default SIGNATURE values for mono

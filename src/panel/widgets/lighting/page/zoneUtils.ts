@@ -619,6 +619,27 @@ export function redoHistory(
   };
 }
 
+/**
+ * True when a snapshot is exactly the saved state: no staged partition or chain, the
+ * loaded aspect ratio, and every LED where the last load or save left it. An undo or
+ * redo that lands here leaves nothing to save.
+ */
+export function snapshotMatchesSaved(
+  snap: EditorSnapshot,
+  saved: ReadonlyMap<number, { u: number; v: number; disabled: boolean }>,
+  loadedRatio: number,
+): boolean {
+  if (snap.partition !== null || snap.chain !== null) return false;
+  if (Math.abs(snap.rectRatio - loadedRatio) > 0.0001) return false;
+  if (snap.leds.length !== saved.size) return false;
+  for (const l of snap.leds) {
+    const s = saved.get(l.index);
+    if (!s) return false;
+    if (Math.abs(l.u - s.u) > 0.0001 || Math.abs(l.v - s.v) > 0.0001 || l.disabled !== s.disabled) return false;
+  }
+  return true;
+}
+
 /** How long an identify blink runs, on the hardware and on the card readout. */
 export const IDENTIFY_MS = 2000;
 

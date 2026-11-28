@@ -8,6 +8,7 @@ import { visibleLightingCards } from '../lib/lightingVisibility';
 import { parseShaderParams, type ShaderParamSpec } from '../lib/shaderParams';
 import { parseSensorUniforms, type SensorBinding, type SensorUniform } from '../lib/sensorBinding';
 import type { EffectState } from '../types/lighting';
+import { templateUserDelta } from '../types/lightingTemplates';
 
 export async function lightingOutputUrl(): Promise<string> {
   return resolveAuthWs('/lighting/output');
@@ -177,7 +178,9 @@ export const saveAnimateTemplates = (templates: Record<string, AnimateEffectTemp
   // persisted. Edits still drive the LEDs via startAnimate, and the next
   // hydrate retries the defaults fetch.
   if (!animateDefaultsCache) return Promise.reject(new Error('animate defaults unavailable; template save skipped'));
-  return postService('/lighting/animate/templates', { templates });
+  // Only the user's deltas go over: the dict carries every effect merged with its defaults, and the
+  // service sanitizes what it receives before pruning, so a clamped default would persist as an override.
+  return postService('/lighting/animate/templates', { templates: templateUserDelta(templates, animateDefaultsCache) });
 };
 
 // --- Canonical default template bundles ---

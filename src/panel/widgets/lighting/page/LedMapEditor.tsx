@@ -38,7 +38,7 @@ import {
   GRID_COLS, GRID_ROWS,
   pushHistory, redoHistory, relabelLedZones, reorderChainEntries, segmentOffsets,
   selectionCenter, selectionSnapAdjust, settleLed,
-  splitStagedZones,
+  snapshotMatchesSaved, splitStagedZones,
   liveLedSources, splitZone, stagedZoneId, toZoneLocalIndices, undoHistory, zoneDeviceIndices,
   zoneEnabledCounts, zoneLedCount,
   SAME_POSITION_EPSILON, type BaselineEntry, type EditorHistory, type EditorLed, type EditorSnapshot, type ReceivedLed, type StagedPartition,
@@ -173,6 +173,8 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
   // that made the current one stored). What diverges from it is LED work a
   // chain preview would replace.
   const receivedLedsRef = useRef<Map<number, ReceivedLed>>(new Map());
+  const savedLedsMapRef = useRef(savedLedsMap);
+  savedLedsMapRef.current = savedLedsMap;
   const [loading, setLoading] = useState(true);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -510,7 +512,8 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
       setSelected(new Set());
       reconcileZoneSelection(restored.partition?.zones ?? structure?.zones ?? []);
     }
-    setDirty(true);
+    // Back at the saved state is clean again, so Save disables and Close does not prompt.
+    setDirty(!snapshotMatchesSaved(restored, savedLedsMapRef.current, loadedRatioRef.current));
   };
 
   // Both hold while a preview is in flight: the optimistic row order on

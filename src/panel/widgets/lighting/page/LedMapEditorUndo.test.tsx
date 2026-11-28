@@ -1,6 +1,6 @@
 // Undo history of the LED map editor: when an entry is recorded, how repeats coalesce, and
 // when the shortcut is live.
-import { act, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { pushModalStackEntry, removeModalStackEntry, resetModalStackForTests } from '../../../../components/common/Overlay/modalStack';
 import { LedMapEditor } from './LedMapEditor';
@@ -106,6 +106,20 @@ describe('LedMapEditor undo history', () => {
     act(() => { undoButton().click(); });
     expect(undoButton()).toBeDisabled();
     expect(redoButton()).toBeEnabled();
+  });
+
+  it('an undo back to the saved state leaves the editor clean, and a redo makes it dirty again', async () => {
+    await open();
+    const save = () => screen.getByRole('button', { name: 'lighting.ledMap.save' });
+    expect(save()).toBeDisabled();
+    press(led(7), 100, 100);
+    move(130, 100);
+    release(130, 100);
+    expect(save()).toBeEnabled();
+    act(() => { undoButton().click(); });
+    expect(save()).toBeDisabled();
+    act(() => { redoButton().click(); });
+    expect(save()).toBeEnabled();
   });
 
   it('arrow repeats until the key comes up are one entry', async () => {
