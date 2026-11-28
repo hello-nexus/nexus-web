@@ -1659,7 +1659,7 @@ describe('CoolingCase3D history hook', () => {
     act(() => h.pick.current?.('front:120:0', 10, 10));
     fireEvent.click(screen.getByRole('radio', { name: 'cooling.case3d.direction.exhaust' }));
     expect(before).toHaveBeenCalledTimes(1);
-    expect(before).toHaveBeenCalledWith('layout');
+    expect(before).toHaveBeenCalledWith('layout', ['front:120:0']);
     expect(h.layout.edit).toHaveBeenCalledTimes(1);
     const intake = screen.getByRole('radio', { name: 'cooling.case3d.direction.intake' });
     expect(intake.getAttribute('aria-checked')).toBe('true');
@@ -1677,6 +1677,7 @@ describe('CoolingCase3D history hook', () => {
     fireEvent.click(screen.getByRole('button', { name: 'cooling.case3d.device.label' }));
     fireEvent.click(screen.getByRole('option', { name: /Fan A/ }));
     expect(before).toHaveBeenCalledTimes(1);
+    expect(before.mock.calls[0][1]).toEqual(['front:120:0', 'rear:120:0']);
     expect(h.layout.edit).toHaveBeenCalledTimes(1);
   });
 
@@ -1690,6 +1691,6 @@ describe('CoolingCase3D history hook', () => {
     expect(before).not.toHaveBeenCalled();
     fireEvent.keyUp(slider);
     await waitFor(() => expect(before).toHaveBeenCalledTimes(1));
-    expect(before).toHaveBeenCalledWith('layout');
+    expect(before).toHaveBeenCalledWith('layout', ['front:120:0']);
   });
 });

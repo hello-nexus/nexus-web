@@ -74,8 +74,8 @@ export interface CoolingCase3DProps {
   autoResolve?: AutoResolveState;
   /** State the page owns so its history can restore it from either view. */
   shared?: AirflowShared;
-  /** Called before each user edit that changes something lands, with what it changes, so the page records one history entry for it. */
-  onBeforeEdit?: (group: 'layout' | 'mount') => void;
+  /** Called before each user edit that changes something lands, with what it changes (and, for the layout, which fan slots), so the page records one history entry for it. */
+  onBeforeEdit?: (group: 'layout' | 'mount', slotKeys?: string[]) => void;
 }
 
 const POSITION_KEYS: Record<string, string> = {
@@ -264,7 +264,7 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
   // One edit carries every chosen fan, so a shared change is one update, not one per fan.
   const setDirections = useCallback((slots: readonly { key: string; position: string }[], direction: FanDirection) => {
     // History records only a change; the edit itself always goes through.
-    if (slots.some(slot => !isPsuSlotKey(slot.key) && directions[slot.key] !== direction)) onBeforeEdit?.('layout');
+    if (slots.some(slot => !isPsuSlotKey(slot.key) && directions[slot.key] !== direction)) onBeforeEdit?.('layout', slots.map(slot => slot.key));
     // A PSU fan always draws into its box, so no direction is stored for it.
     edit(l => ({ ...l, directions: slots.filter(slot => !isPsuSlotKey(slot.key)).reduce((d, slot) => withDirection(d, slot, direction), l.directions) }));
   }, [edit, directions, onBeforeEdit]);
@@ -273,7 +273,8 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
   // Choosing a device links it to these fans: each fan's earlier device is replaced, and the device keeps its other fans. Unlinking a fan that has a derived default (GPU, AIO and installed case fans) stores the `none` marker instead of letting the default return.
   const linkChannels = useCallback((channelId: string, keys: readonly string[]) => {
     if (keys.length === 0) return;
-    onBeforeEdit?.('layout');
+    // Stored bindings name the shown slot of a collapsed mount, so history scopes to both spellings.
+    onBeforeEdit?.('layout', [...new Set(keys.flatMap(k => (canonOf ? [k, canonOf(k)] : [k])))]);
     edit(l => ({ ...l, bindings: linkChannelToSlots(canonOf ? normalizeBindings(l.bindings, canonOf) : l.bindings, channelId, keys, (b, id, key) => linkChannelToSlot(b, id, key, hasDerivedLink(key) || installedKeys.has(key))) }));
   }, [edit, canonOf, installedKeys, onBeforeEdit]);
   const linkChannel = useCallback((channelId: string, key: string) => linkChannels(channelId, [key]), [linkChannels]);

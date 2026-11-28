@@ -60,6 +60,7 @@ import { Notice } from '../../../components/common/Notice/Notice';
 import { ErrorBoundary } from '../../../components/common/ErrorBoundary/ErrorBoundary';
 import { useUndoRedo } from '../../../hooks/useUndoRedo';
 import { AirflowHost, type AirflowHistoryApi } from './case3d/AirflowHost';
+import { restoreSlots, sameGroups } from './historyCompare';
 import { ConfirmModal } from '../../../components/common/ConfirmModal/ConfirmModal';
 import { FirmwareRecoveryBanner } from '../../../components/common/FirmwareRecoveryBanner/FirmwareRecoveryBanner';
 import { useFirmwareRecoveryFlow } from '../../../hooks/useFirmwareRecovery';
@@ -138,7 +139,7 @@ interface CoolingHistorySnapshot {
   /** Page-level edits, held by refs the page assigns below the state they read. */
   extras: HistoryExtras;
   touched: HistoryGroup[];
-  /** Fans (and device blocks, for names) the entry is about; flags, names and offsets restore only these. Null means every one. */
+  /** Fans (device blocks for names, fan slots for the layout) the entry is about; the groups it records restore only these, and a control toggle's config restore covers only these fans' curve membership and duty. Null means every one. */
   ids: string[] | null;
   /** The rail as it should read when this entry is applied. A rail that has moved on since is left alone, not reverted. */
   railAfter?: { groups: DeviceGroup[]; order: string[] };
@@ -172,11 +173,10 @@ const HIDDEN_FANS_HINT_SELECTOR = UNRESPONSIVE_HINT_SELECTOR;
 // Session-only; assumes one mounted CoolingPage, as the lighting page does.
 let coolingHistoryStacks: { undo: CoolingHistorySnapshot[]; redo: CoolingHistorySnapshot[] } | null = null;
 export const resetCoolingHistoryForTests = () => { coolingHistoryStacks = null; };
-/** Airflow entries wait for the airflow state to load: popping one before its fetches land would restore nothing and leave an empty redo. */
-const waitForAirflow = async (apiRef: { current: AirflowHistoryApi | null }, touched: HistoryGroup[]) => {
-  const loaded = () => (!touched.includes('layout') || !!apiRef.current?.layout) && (!touched.includes('mount') || apiRef.current?.mount !== undefined);
-  for (let i = 0; i < 100 && !loaded(); i++) await new Promise(resolve => setTimeout(resolve, 50));
-};
+/** Whether the airflow state an entry restores has loaded; an entry that touches none of it is always ready. */
+const airflowReady = (air: AirflowHistoryApi | null, touched: HistoryGroup[]) => (
+  (!touched.includes('layout') || !!air?.layout) && (!touched.includes('mount') || air?.mount !== undefined)
+);
 const historyTouchesAirflow = () => !!coolingHistoryStacks && [...coolingHistoryStacks.undo, ...coolingHistoryStacks.redo].some(e => e.touched.some(g => AIRFLOW_GROUPS.includes(g)));
 const coolingHistoryStore = {
   read: () => coolingHistoryStacks,
@@ -669,11 +669,26 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
         publishControlSync({ domain: 'cooling', activePreset: snap.mode });
         await applyProfile(snap.mode, 'undo');
       }
-      setCurves(snap.curves);
-      setFanStates(snap.fanStates);
-      await pushCurvesRef.current?.(snap.curves, snap.fanStates);
-      for (const [fanId, duty] of Object.entries(snap.manualSpeeds)) {
-        await setFanSpeed(fanId, duty, { source: 'undo' });
+      if (snap.ids) {
+        // A control toggle: only these fans' curve membership and manual duty come back, against the curves as they are now.
+        const nextStates = { ...fanStatesRef.current };
+        for (const id of snap.ids) {
+          const was = snap.fanStates[id];
+          if (was && (was.curveId === null || curvesRef.current.some(c => c.id === was.curveId))) nextStates[id] = was;
+          else delete nextStates[id];
+        }
+        setFanStates(nextStates);
+        await pushCurvesRef.current?.(curvesRef.current, nextStates);
+        for (const id of snap.ids) {
+          if (id in snap.manualSpeeds) await setFanSpeed(id, snap.manualSpeeds[id], { source: 'undo' });
+        }
+      } else {
+        setCurves(snap.curves);
+        setFanStates(snap.fanStates);
+        await pushCurvesRef.current?.(snap.curves, snap.fanStates);
+        for (const [fanId, duty] of Object.entries(snap.manualSpeeds)) {
+          await setFanSpeed(fanId, duty, { source: 'undo' });
+        }
       }
     }
     if (has('offsets')) {
@@ -688,23 +703,40 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     void saveActivePresetRef.current?.();
   }, [refreshCoolingConfig]);
 
+  // One restore at a time: while one runs, further undo and redo are no-ops and the toolbar buttons are disabled.
+  // Kept local and small so it is easy to swap for the hook's own busy guard.
+  const historyBusyRef = useRef(false);
+  const [historyBusy, setHistoryBusy] = useState(false);
+
   // The entry that lands on the opposite stack must restore the same fans and groups and expect the rail this one restores to,
   // so it takes them from the entry just popped. The stack holds the object by reference, which is what lets them be set after the pop.
-  const runHistory = useCallback(async (step: (c: CoolingHistorySnapshot) => CoolingHistorySnapshot | null) => {
-    const current = captureHistory();
-    const restored = step(current);
-    if (!restored) return;
-    current.touched = restored.touched;
-    current.ids = restored.ids;
-    current.railAfter = { groups: restored.extras.fanGroups, order: restored.extras.fanOrder };
-    if (restored.touched.some(g => AIRFLOW_GROUPS.includes(g))) {
-      await waitForAirflow(airflowRef, restored.touched);
-      current.extras = structuredClone(extrasRef.current());
+  const runHistory = useCallback(async (direction: 'undo' | 'redo') => {
+    if (historyBusyRef.current) return;
+    const stacks = coolingHistoryStore.read();
+    const next = direction === 'undo' ? stacks?.undo.at(-1) : stacks?.redo.at(-1);
+    if (!next) return;
+    // An airflow entry popped before its state loads would restore nothing and leave an empty redo, so it stays on the stack and the load is started.
+    if (!airflowReady(airflowRef.current, next.touched)) {
+      setAirflowWanted(true);
+      return;
     }
-    await applyHistory(restored);
+    historyBusyRef.current = true;
+    setHistoryBusy(true);
+    try {
+      const current = captureHistory();
+      const restored = direction === 'undo' ? undoRedoRef.current.undo(current) : undoRedoRef.current.redo(current);
+      if (!restored) return;
+      current.touched = restored.touched;
+      current.ids = restored.ids;
+      current.railAfter = { groups: restored.extras.fanGroups, order: restored.extras.fanOrder };
+      await applyHistory(restored);
+    } finally {
+      historyBusyRef.current = false;
+      setHistoryBusy(false);
+    }
   }, [captureHistory, applyHistory]);
-  const handleUndo = useCallback(() => runHistory(c => undoRedoRef.current.undo(c)), [runHistory]);
-  const handleRedo = useCallback(() => runHistory(c => undoRedoRef.current.redo(c)), [runHistory]);
+  const handleUndo = useCallback(() => runHistory('undo'), [runHistory]);
+  const handleRedo = useCallback(() => runHistory('redo'), [runHistory]);
 
   const {
     push: pushHistorySnapshot,
@@ -1530,20 +1562,25 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const railMatches = (after: CoolingHistorySnapshot['railAfter']) => {
     if (!after) return true;
     const inBoth = (a: string[], b: string[]) => a.filter(id => b.includes(id));
-    return JSON.stringify(after.groups) === JSON.stringify(fanGroupsState)
+    return sameGroups(after.groups, fanGroupsState)
       && JSON.stringify(inBoth(after.order, fanOrder)) === JSON.stringify(inBoth(fanOrder, after.order));
   };
   applyExtrasRef.current = async snap => {
     const { extras: want, touched } = snap;
     const json = JSON.stringify;
     const air = airflowRef.current;
-    if (touched.includes('layout') && air?.layout && want.layout && json(want.layout) !== json(air.layout)) {
-      air.edit(l => ({ ...l, directions: want.layout!.directions, bindings: want.layout!.bindings }));
+    if (touched.includes('layout') && air?.layout && want.layout) {
+      // Only the slots the entry touched, replayed on whatever the layout is by then.
+      const keys = snap.ids ?? [];
+      const next = restoreSlots(air.layout, want.layout, keys);
+      if (json(next) !== json({ directions: air.layout.directions, bindings: air.layout.bindings })) {
+        air.edit(l => ({ ...l, ...restoreSlots(l, want.layout!, keys) }));
+      }
     }
     if (touched.includes('mount') && air && air.mount !== undefined && want.radiatorMount !== undefined && want.radiatorMount !== air.mount) await air.move(want.radiatorMount);
     if (touched.includes('rail') && railMatches(snap.railAfter)) {
       // Awaited so the refresh that follows reads the restored groups.
-      if (json(want.fanGroups) !== json(fanGroupsState)) await writeFanGroups(want.fanGroups);
+      if (!sameGroups(want.fanGroups, fanGroupsState)) await writeFanGroups(want.fanGroups);
       if (want.fanOrder.length > 0 && json(want.fanOrder) !== json(fanOrder)) {
         setFanOrder(want.fanOrder);
         if (serviceOnline) updateUiSettings({ fanChannelOrder: want.fanOrder });
@@ -1859,8 +1896,8 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                   activeId={activePresetId}
                   presetCount={presets.length}
                   showHistory
-                  canUndo={canUndo}
-                  canRedo={canRedo}
+                  canUndo={canUndo && !historyBusy}
+                  canRedo={canRedo && !historyBusy}
                   onUndo={() => { void handleUndo(); }}
                   onRedo={() => { void handleRedo(); }}
                   translationPrefix="cooling.presets"
@@ -2339,7 +2376,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                 onSelectChannel={id => setSelectedFanIds(new Set([id]))}
                 onClearSelection={() => setSelectedFanIds(new Set())}
                 shared={shared}
-                onBeforeEdit={group => pushHistory(group)}
+                onBeforeEdit={(group, slotKeys) => (slotKeys ? pushHistoryFor(slotKeys, group) : pushHistory(group))}
               />
             </Suspense>
               )}

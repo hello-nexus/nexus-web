@@ -17,6 +17,7 @@ const svc = vi.hoisted(() => ({
   gpuPinned: false,
   groups: [] as unknown[],
   delayLayout: false,
+  layoutReady: true,
   directions: {} as Record<string, string>,
   mount: 'top' as string | null,
   curves: [] as unknown[],
@@ -39,17 +40,21 @@ vi.mock('../../../api/cooling', async (importOriginal) => {
     releaseFanAuto: vi.fn(async () => undefined),
     setFanSpeed: vi.fn(async () => undefined),
     setFanPin: vi.fn(async (_id: string, pinned: boolean) => { svc.fan.pinned = pinned; return undefined; }),
-    setFanControlled: vi.fn(async (_id: string, controlled: boolean) => {
+    setFanControlled: vi.fn(async (id: string, controlled: boolean) => {
       svc.fan.controlled = controlled;
       // The service detaches a released fan from its curves.
-      if (!controlled) svc.curves = (svc.curves as { outputs: unknown[] }[]).map(c => ({ ...c, outputs: [] }));
+      if (!controlled) svc.curves = (svc.curves as { outputs: { id: string }[] }[]).map(c => ({ ...c, outputs: c.outputs.filter(o => o.id !== id) }));
       return undefined;
     }),
     setFanRole: vi.fn(async (_id: string, role: string) => { svc.fan.role = role; return undefined; }),
     setFanOffset: vi.fn(async (_id: string, offset: number) => { svc.fan.offset = offset; return undefined; }),
     fetchCoolingPresets: vi.fn(async () => ({ presets: [], activeId: null })),
     updateCoolingPreset: vi.fn(async () => undefined),
-    saveFanGroups: vi.fn(async (next: unknown[]) => { svc.groups = next; return undefined; }),
+    // The service echoes groups with null fields dropped and keys in its own order.
+    saveFanGroups: vi.fn(async (next: { id: string; name: string; members: string[]; after?: string | null; parent?: string | null }[]) => {
+      svc.groups = next.map(g => ({ members: g.members, name: g.name, id: g.id, ...(g.after != null ? { after: g.after } : {}), ...(g.parent != null ? { parent: g.parent } : {}) }));
+      return undefined;
+    }),
     renameFan: vi.fn(async (_id: string, name: string) => {
       if (name === '') { svc.fan.name = svc.fan.originalName ?? svc.fan.name; delete svc.fan.originalName; return undefined; }
       svc.fan.originalName ??= svc.fan.name;
@@ -73,7 +78,7 @@ vi.mock('../../../hooks/useCoolingLayout', () => ({
     const [ready, setReady] = useState(!svc.delayLayout);
     useEffect(() => {
       if (ready) return undefined;
-      const id = setTimeout(() => setReady(true), 400);
+      const id = setTimeout(() => { svc.layoutReady = true; setReady(true); }, 400);
       return () => clearTimeout(id);
     }, [ready]);
     return { layout, settled: ready, failed: false, edit: (m: (l: typeof layout) => typeof layout) => { svc.edits(); set(cur => { const next = m(cur); svc.directions = next.directions; return next; }); } };
@@ -94,13 +99,13 @@ vi.mock('../../../components/common/SortableList/GroupedSortableList', () => ({
 }));
 
 vi.mock('./case3d/CoolingCase3D', () => ({
-  CoolingCase3D: (p: { shared: Shared; onBeforeEdit: (g: string) => void }) => (
+  CoolingCase3D: (p: { shared: Shared; onBeforeEdit: (g: string, keys?: string[]) => void }) => (
     <div data-testid="case3d">
       <span data-testid="dirs">{JSON.stringify(p.shared.layout.layout.directions)}</span>
       <span data-testid="mount">{p.shared.radiator.mountChoice}</span>
-      <button onClick={() => { p.onBeforeEdit('layout'); p.shared.layout.edit(l => ({ ...(l as object), directions: { 'front:120:0': 'exhaust' } }) as never); }}>flip</button>
+      <button onClick={() => { p.onBeforeEdit('layout', ['front:120:0']); p.shared.layout.edit(l => ({ ...(l as { directions: object }), directions: { ...(l as { directions: object }).directions, 'front:120:0': 'exhaust' } }) as never); }}>flip</button>
+      <button onClick={() => { p.shared.layout.edit(l => ({ ...(l as { directions: object }), directions: { ...(l as { directions: object }).directions, 'rear:120:0': 'exhaust' } }) as never); }}>flipRearUnrecorded</button>
       <button onClick={() => { p.onBeforeEdit('mount'); p.shared.radiator.move('right'); }}>move</button>
-      <button onClick={() => { p.onBeforeEdit('layout'); p.onBeforeEdit('mount'); }}>noop</button>
     </div>
   ),
 }));
@@ -396,7 +401,7 @@ describe('CoolingPage review follow-ups', () => {
     expect(saveFanGroups).toHaveBeenCalledTimes(1);
   }, 20000);
 
-  it('waits for the airflow state to load before undoing an airflow entry, and keeps a real redo', async () => {
+  it('refuses an airflow entry until its state has loaded, leaving it on the stack, then restores it', async () => {
     const first = renderPage({ coolingView3d: true });
     await screen.findByTestId('case3d');
     fireEvent.click(screen.getByText('flip'));
@@ -404,14 +409,86 @@ describe('CoolingPage review follow-ups', () => {
     first.unmount();
     // Back on the page in 2D with the layout still loading.
     svc.delayLayout = true;
+    svc.layoutReady = false;
     renderPage({ coolingView3d: false });
     await waitFor(() => expect(undoBtn()).not.toBeDisabled(), { timeout: 5000 });
+    fireEvent.click(undoBtn());
+    await act(async () => {});
+    expect(svc.directions).toEqual({ 'front:120:0': 'exhaust' });
+    expect(undoBtn()).not.toBeDisabled();
+    await waitFor(() => expect(svc.layoutReady).toBe(true), { timeout: 5000 });
+    await act(async () => {});
     fireEvent.click(undoBtn());
     await waitFor(() => expect(svc.directions).toEqual({}), { timeout: 5000 });
     await waitFor(() => expect(redoBtn()).not.toBeDisabled());
     fireEvent.click(redoBtn());
     await waitFor(() => expect(svc.directions).toEqual({ 'front:120:0': 'exhaust' }), { timeout: 5000 });
   }, 30000);
+
+  it('restores only the slots an airflow entry touched', async () => {
+    renderPage({ coolingView3d: true });
+    await screen.findByTestId('case3d');
+    fireEvent.click(screen.getByText('flip'));
+    fireEvent.click(screen.getByText('flipRearUnrecorded'));
+    await waitFor(() => expect(svc.directions).toEqual({ 'front:120:0': 'exhaust', 'rear:120:0': 'exhaust' }));
+    await undoOnce();
+    await waitFor(() => expect(svc.directions).toEqual({ 'rear:120:0': 'exhaust' }));
+  }, 20000);
+
+  it('runs one restore at a time: a second undo while one runs does nothing', async () => {
+    renderPage();
+    await ready();
+    fireEvent.click(await screen.findByRole('button', { name: /cooling\.curves\.add/ }));
+    await waitFor(() => expect(savedCurveCount()).toBe(2));
+    await waitFor(() => expect(undoBtn()).not.toBeDisabled());
+    fireEvent.click(screen.getByRole('button', { name: /cooling\.curves\.add/ }));
+    await waitFor(() => expect(savedCurveCount()).toBe(3));
+    const press = () => fireEvent.keyDown(window, { code: 'KeyZ', metaKey: true, ctrlKey: true });
+    press();
+    press();
+    expect(undoBtn()).toBeDisabled();
+    await waitFor(() => expect(savedCurveCount()).toBe(2));
+    await waitFor(() => expect(undoBtn()).not.toBeDisabled());
+    await act(async () => {});
+    expect(savedCurveCount()).toBe(2);
+  }, 20000);
+
+  it('undoes a control toggle for that fan only, leaving another fan\'s curve change from elsewhere', async () => {
+    svc.second = true;
+    const cur = (id: string, fan: string) => ({ id, name: id, type: 'Flat', input: { id: 'cpu-package', type: 'Temperature', device: '' }, outputs: [{ id: fan, type: 'Fan' }], flat: { speed: 40 } });
+    svc.curves = [cur('curve-a', 'fan-cpu'), cur('curve-b', 'fan-gpu')];
+    renderPage();
+    await screen.findByText('GPU Fan');
+    await ready();
+    fireEvent.contextMenu(screen.getByText('CPU Fan'));
+    fireEvent.click(await screen.findByText('cooling.fan.menuControlOff'));
+    await waitFor(() => expect(setFanControlled).toHaveBeenCalledWith('fan-cpu', false));
+    // Elsewhere the GPU fan leaves its curve; the page re-reads.
+    svc.curves = (svc.curves as { id: string; outputs: unknown[] }[]).map(c => (c.id === 'curve-b' ? { ...c, outputs: [] } : c));
+    const reads = vi.mocked(fetchFanChannels).mock.calls.length;
+    act(() => { svc.coolingCb?.(); });
+    await waitFor(() => expect(vi.mocked(fetchFanChannels).mock.calls.length).toBeGreaterThan(reads));
+    await act(async () => {});
+    await undoOnce();
+    await waitFor(() => {
+      const body = vi.mocked(saveCurves).mock.calls.at(-1)?.[0] as { curves: { id: string; outputs: { id: string }[] }[] };
+      expect(body.curves.find(c => c.id === 'curve-a')?.outputs.map(o => o.id)).toEqual(['fan-cpu']);
+      expect(body.curves.find(c => c.id === 'curve-b')?.outputs).toEqual([]);
+    });
+  }, 20000);
+
+  it('undoes a group add after the service echo replaced the stored groups', async () => {
+    renderPage();
+    await ready();
+    fireEvent.click(screen.getByText('cooling.fan.groupAdd'));
+    await waitFor(() => expect(saveFanGroups).toHaveBeenCalledTimes(1));
+    const reads = vi.mocked(fetchFanChannels).mock.calls.length;
+    act(() => { svc.coolingCb?.(); });
+    await waitFor(() => expect(vi.mocked(fetchFanChannels).mock.calls.length).toBeGreaterThan(reads));
+    await act(async () => {});
+    await undoOnce();
+    await waitFor(() => expect(saveFanGroups).toHaveBeenLastCalledWith([]));
+  }, 20000);
 });
 
 describe('CoolingPage airflow history', () => {
