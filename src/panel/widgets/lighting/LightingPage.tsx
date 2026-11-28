@@ -11,7 +11,7 @@ import {
   fetchCurrentSync, fetchAvailableMappings,
   setLightingPaused,
   resetDeviceLayouts, applyDeviceLayouts, setActiveLayoutPreset, updateLayoutPreset, identifyLightingDevice,
-  fetchLightingColorAdjust,
+  fetchLightingColorAdjust, setGlobalBrightness,
   type LightingDevice, type LightingColorAdjust, type LedMapEntry, type Pin, type PostProcessSettings,
   type DeviceLayoutDto, type PresetApp,
 } from '../../../api/lighting';
@@ -21,6 +21,7 @@ import { takeLightingEffect } from '../../../lib/lightingIntent';
 import { lightingDeviceAnchor } from '../../../lib/pageAnchors';
 import { RailSearchButton, RailSearchField, useRailSearch } from '../../../components/common/RailSearch/RailSearch';
 import { useUndoRedo } from '../../../hooks/useUndoRedo';
+import { diffLook, mergeTemplateKeys, type LookSnapshot } from './page/lookHistory';
 import { useShaderParams } from '../../../hooks/useShaderParams';
 import { SensorSignalProvider } from '../../../hooks/SensorSignalProvider';
 import { useLayoutPresets, devicesToLayouts, devicesToPower } from './page/useLayoutPresets';
@@ -171,6 +172,17 @@ interface LayoutHistorySnapshot {
   /** Device ids whose power this action changed; empty for layout-only edits.
    *  Scopes power reconciliation on undo/redo to exactly the touched devices. */
   powerIds: string[];
+  /** Effect, colors, speed, pins, stacks, post-process and brightness at that moment. Absent on entries recorded before it existed. */
+  look?: LookSnapshot;
+}
+
+/** Entry points the page's handlers call, wired once the history hook exists. */
+interface LookHistoryHooks {
+  /** One entry for an instant edit. */
+  push: () => void;
+  /** One entry for a whole drag: only the first call of the gesture records. */
+  gesture: () => void;
+  end: () => void;
 }
 
 const PIN_HINT_SELECTOR = `[data-coachmark="${LIGHTING_PIN_HINT_ID}"]`;
@@ -305,6 +317,9 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   deviceStacksRef.current = deviceStacks;
   const deviceDraggingRef = useRef(false);
   const pushLayoutRef = useRef<((snap: LayoutHistorySnapshot) => void) | null>(null);
+  const captureSnapshotRef = useRef<(powerIds: string[]) => LayoutHistorySnapshot>(() => ({ layouts: {}, power: {}, activeId: null, powerIds: [] }));
+  const lookHistoryRef = useRef<LookHistoryHooks>({ push: () => {}, gesture: () => {}, end: () => {} });
+  const brightnessRef = useRef<number | null>(null);
   const layoutActiveIdRef = useRef<string | null>(null);
   const handleDragActiveChange = useCallback((active: boolean) => {
     deviceDraggingRef.current = active;
@@ -382,7 +397,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     setPrimaryDeviceId(primary);
   }, [setPrimaryDeviceId]);
   const handleBeforeLayoutSave = useCallback(() => {
-    pushLayoutRef.current?.({ layouts: devicesToLayouts(devicesRef.current), power: devicesToPower(devicesRef.current), activeId: layoutActiveIdRef.current, powerIds: [] });
+    pushLayoutRef.current?.(captureSnapshotRef.current([]));
   }, []);
 
   // Wired hubs whose active mode is not 'custom': a firmware animation overrides the per-LED engine.
@@ -507,18 +522,24 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
 
   // Pinned devices, keyed by device id. The service owns them; this is its
   // copy plus the optimistic edits made here, re-read on every lighting frame.
-  const { pins, loaded: pinsLoaded, refresh: refreshPins, applyPins: writePins, recordPins } = usePins();
+  const { pins, pinsRef, loaded: pinsLoaded, refresh: refreshPins, applyPins: writePins, recordPins } = usePins();
   // First-pin coachmark: the devices a pin the user made this session went to.
   // Pins restored from the service or set elsewhere never reach it.
   const pinHint = useOnboardingHint(LIGHTING_PIN_HINT_ID);
   const [pinHintIds, setPinHintIds] = useState<ReadonlySet<string> | null>(null);
   // The card the bubble points at, reported by the rail; its pin names the title.
   const [pinHintTargetId, setPinHintTargetId] = useState<string | null>(null);
-  const applyPins = useCallback(async (ids: readonly string[], pin: Pin | null, record?: boolean): Promise<boolean> => {
+  // Raw: no history entry. A gesture or a compound action records its own.
+  const applyPinsRaw = useCallback(async (ids: readonly string[], pin: Pin | null, record?: boolean): Promise<boolean> => {
     const ok = await writePins(ids, pin, record);
     if (ok && pin && ids.length > 0) setPinHintIds(prev => prev ?? new Set(ids));
     return ok;
   }, [writePins]);
+  // One user pin edit, one history entry.
+  const applyPins = useCallback(async (ids: readonly string[], pin: Pin | null, record?: boolean): Promise<boolean> => {
+    if (ids.length > 0) lookHistoryRef.current.push();
+    return applyPinsRaw(ids, pin, record);
+  }, [applyPinsRaw]);
   // Collapsing the effect dock hands its space to the canvas and the browser.
   // The preset toolbar keeps its width either way - it lives in row 1, which
   // sizes itself.
@@ -528,6 +549,8 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const [customStaticColor, setCustomStaticColor] = usePersistentState('nexus.lighting.customColor', '');
   // The exact flat color the global Static look is, from the service; '' when it is an effect.
   const [globalColor, setGlobalColor, readGlobalColor] = useGlobalColor();
+  const globalColorRef = useRef(globalColor);
+  globalColorRef.current = globalColor;
   // Which way simple mode's sweeps travel. Browser-local, like the picks:
   // the service stores only the resulting speed sign.
   const [simpleReversed, setSimpleReversed] = usePersistentState('nexus.lighting.simpleReversed', false);
@@ -1177,9 +1200,10 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   // renders THIS effect for the device rather than approximating it with a
   // swatch color. The pin records the slot it was made against, so a later
   // repoint of some other device leaves this one alone.
-  const pinStaticLook = useCallback((key: string, slot: number, ids: string[], state?: EffectState) => {
-    void applyPins(ids, staticLookPin(key, slot, state ?? stateOf(key, slot)));
-  }, [applyPins, stateOf]);
+  // `inGesture`: the caller already recorded the history entry for this edit.
+  const pinStaticLook = useCallback((key: string, slot: number, ids: string[], state?: EffectState, inGesture = false) => {
+    void (inGesture ? applyPinsRaw : applyPins)(ids, staticLookPin(key, slot, state ?? stateOf(key, slot)));
+  }, [applyPins, applyPinsRaw, stateOf]);
 
   const handleEffectSelect = useCallback((key: string) => {
     // With devices selected a pick pins them to it, replacing whatever they
@@ -1191,6 +1215,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       const startMode = viewMode === 'static' ? 'static' : 'animate';
       const valid = startMode === 'static' ? isStaticEffect(key) : ANIMATE_EFFECTS.some(e => e.key === key) || isCustomEffectKey(key);
       setSelectionTab(null);
+      lookHistoryRef.current.push();
       void resumeLightingRef.current(startMode, valid ? key : undefined);
       return;
     }
@@ -1203,6 +1228,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       }
       return;
     }
+    if (activeEffect !== key || (modeRef.current === 'static' && globalColorRef.current)) lookHistoryRef.current.push();
     // Picking an effect clears a global flat color (the service does the same).
     if (modeRef.current === 'static') setGlobalColor('');
     if (activeEffect !== key) {
@@ -1224,7 +1250,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
 
   // Paces the pin writes a color drag produces; the local copy is recorded
   // per move, the write follows when the previous one lands.
-  const queueColorWrite = useColorWriteQueue(useCallback((ids: string[], pin: Pin) => applyPins(ids, pin, false), [applyPins]));
+  const queueColorWrite = useColorWriteQueue(useCallback((ids: string[], pin: Pin) => applyPinsRaw(ids, pin, false), [applyPinsRaw]));
 
   const handleCustomSelect = useCallback((hex: string) => {
     // Off: a pin would not restart the stopped engine, so the color starts Static globally.
@@ -1232,6 +1258,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       setCustomStaticColor(hex);
       setSelectionTab(null);
       recordColor(hex);
+      lookHistoryRef.current.push();
       void resumeLightingRef.current('static').then(() => {
         setGlobalColor(hex, startStatic(DEFAULT_STATIC_EFFECT, 1, 0, 0, 1, 1, {}, true, hex));
       });
@@ -1243,14 +1270,18 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     // Nothing selected: the color is the exact global flat color.
     if (ids.length === 0) {
       recordColor(hex);
+      lookHistoryRef.current.push();
       setGlobalColor(hex, startStatic(DEFAULT_STATIC_EFFECT, 1, 0, 0, 1, 1, {}, true, hex));
       return;
     }
     // Record without pushing and queue the write, so the commit cannot race a
     // preview still in flight and leave the hardware on the older colour.
+    // The drag's previews already opened the history entry; a plain click opens and closes it here.
     const pin = colorPin(hex);
+    lookHistoryRef.current.gesture();
     recordPins(ids, pin);
     queueColorWrite(pin, ids);
+    lookHistoryRef.current.end();
   }, [queueColorWrite, recordPins, selectedDeviceIds, setCustomStaticColor, setGlobalColor, detachedTab, flashScope, recordColor, setSelectionTab]);
 
   // Records as well as writes: the marks and the device cards read the pin, so
@@ -1261,6 +1292,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     const ids = [...selectedDeviceIds];
     if (ids.length === 0) return;
     const pin = colorPin(hex);
+    lookHistoryRef.current.gesture();
     recordPins(ids, pin);
     queueColorWrite(pin, ids);
   }, [queueColorWrite, recordPins, selectedDeviceIds]);
@@ -1366,6 +1398,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     const bundle = effectTemplates[target];
     if (!bundle) return;
     if (idx === bundle.selected) return;
+    lookHistoryRef.current.push();
     localAnimateEditUntilRef.current = Date.now() + 1500;
     const clamped = Math.min(Math.max(idx, 0), bundle.slots.length - 1);
     const nextBundle: EffectTemplateBundle = { ...bundle, selected: clamped };
@@ -1394,6 +1427,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     localAnimateEditUntilRef.current = Date.now() + 1500;
     const bundle = effectTemplates[dockEffect];
     if (!bundle) return;
+    lookHistoryRef.current.gesture();
     const idx = Math.min(Math.max(dockSlot, 0), bundle.slots.length - 1);
     const nextSlot: EffectState = { ...dockState, ...patch };
     const nextSlots = bundle.slots.slice();
@@ -1408,11 +1442,12 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       staticPinEdit || pinnedElsewhere ? null : dockEffect,
       commit,
     );
+    if (commit) lookHistoryRef.current.end();
     if (pinnedElsewhere) return;
     if (staticPinEdit) {
       const pin = staticLookPin(dockEffect, idx, nextSlot);
       recordPins(focusIds, pin);
-      if (commit) void applyPins(focusIds, pin, false);
+      if (commit) void applyPinsRaw(focusIds, pin, false);
       return;
     }
     publishControlSync({
@@ -1426,9 +1461,10 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       templateIndex: idx,
       effectState: nextSlot,
     });
-  }, [applyPins, dockEffect, dockSlot, dockState, effectTemplates, pinnedElsewhere, recordPins, focusIds, staticPinEdit, writeTemplates]);
+  }, [applyPinsRaw, dockEffect, dockSlot, dockState, effectTemplates, pinnedElsewhere, recordPins, focusIds, staticPinEdit, writeTemplates]);
 
   const handleStateCommit = useCallback(() => {
+    lookHistoryRef.current.end();
     if (!dockEffect) return;
     const freshTemplates = effectTemplatesRef.current;
     const bundle = freshTemplates[dockEffect];
@@ -1445,7 +1481,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     // running on the canvas - restarting the global effect here would swap it
     // out from under every unselected device.
     if (staticPinEdit) {
-      pinStaticLook(dockEffect, idx, focusIds, latest);
+      pinStaticLook(dockEffect, idx, focusIds, latest, true);
       return;
     }
     if (pinnedElsewhere) return;
@@ -1458,6 +1494,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     const bundle = effectTemplates[dockEffect];
     if (!bundle) return;
     const idx = Math.min(Math.max(dockSlot, 0), bundle.slots.length - 1);
+    lookHistoryRef.current.push();
     const nextSlots = bundle.slots.slice();
     nextSlots[idx] = defaults.slots[idx];
     const nextBundle: EffectTemplateBundle = { ...bundle, slots: nextSlots };
@@ -1465,7 +1502,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     writeTemplates(nextTemplates, staticPinEdit || pinnedElsewhere ? null : dockEffect, true)
       .then(() => {
         setCommittedTemplates(nextTemplates);
-        if (staticPinEdit) pinStaticLook(dockEffect, idx, focusIds, nextBundle.slots[idx]);
+        if (staticPinEdit) pinStaticLook(dockEffect, idx, focusIds, nextBundle.slots[idx], true);
       });
   }, [animateDefaults, dockEffect, dockSlot, effectTemplates, pinStaticLook, pinnedElsewhere, focusIds, staticPinEdit, writeTemplates]);
 
@@ -1523,6 +1560,10 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
 
   // Writes the ref first: a typed slider edit commits in the same tick.
   const handlePostProcessChange = useCallback((patch: Partial<PostProcessState>, commit: boolean) => {
+    if (ppMode === 'screen' || ppMode === 'gif') {
+      lookHistoryRef.current.gesture();
+      if (commit) lookHistoryRef.current.end();
+    }
     if (ppMode === 'screen') {
       const next = { ...postProcessRef.current.screen, ...patch };
       postProcessRef.current = { ...postProcessRef.current, screen: next };
@@ -1537,12 +1578,14 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   }, [ppMode, applyPostProcess]);
 
   const handlePostProcessCommit = useCallback(() => {
+    lookHistoryRef.current.end();
     const snapshot = postProcessRef.current;
     if (ppMode === 'screen') setScreenEffect(snapshot.screen, true).catch(() => {});
     else if (ppMode === 'gif') setMediaEffect(snapshot.media, true).catch(() => {});
   }, [ppMode]);
 
   const handlePostProcessReset = useCallback(() => {
+    if (ppMode === 'screen' || ppMode === 'gif') lookHistoryRef.current.push();
     if (ppMode === 'screen') {
       const next = { ...screenPP, hue: 0, colorize: 0, saturation: 1, contrast: 1, reactivity: 0.5, intensity: 0.5 };
       setScreenPP(next);
@@ -1965,71 +2008,133 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const undoRedoRef = useRef<{
     undo: (current: LayoutHistorySnapshot) => LayoutHistorySnapshot | null;
     redo: (current: LayoutHistorySnapshot) => LayoutHistorySnapshot | null;
-  }>({ undo: () => null, redo: () => null });
+    runExclusive: (fn: () => Promise<void>) => Promise<boolean>;
+  }>({ undo: () => null, redo: () => null, runExclusive: async fn => { await fn(); return true; } });
+
+  // Puts the page's look back through the raw writers: nothing here records a history
+  // entry, and only the parts that differ from `current` are written.
+  const applyLook = useCallback(async (target: LookSnapshot, current: LookSnapshot) => {
+    const d = diffLook(current, target);
+    for (const group of d.pinGroups) await applyPinsRaw(group.ids, group.pin);
+    if (d.stacks) {
+      deviceStacksRef.current = target.stacks;
+      setDeviceStacks(target.stacks);
+      saveLightingStacks(target.stacks).catch(() => { /* 3s poll reconciles */ });
+    }
+    if (d.screenPP) {
+      postProcessRef.current = { ...postProcessRef.current, screen: target.screenPP };
+      setScreenPP(target.screenPP);
+      await setScreenEffect(target.screenPP, true).catch(() => {});
+    }
+    if (d.mediaPP) {
+      postProcessRef.current = { ...postProcessRef.current, media: target.mediaPP };
+      setMediaPP(target.mediaPP);
+      await setMediaEffect(target.mediaPP, true).catch(() => {});
+    }
+    let templates = effectTemplatesRef.current;
+    if (d.templateKeys.length > 0) {
+      templates = mergeTemplateKeys(templates, target.templates, d.templateKeys);
+      localAnimateEditUntilRef.current = Date.now() + 1500;
+      effectTemplatesRef.current = templates;
+      setEffectTemplates(templates);
+      setCommittedTemplates(templates);
+      await saveAnimateTemplates(templates).catch(() => { /* best-effort */ });
+    }
+    if (d.running) {
+      const key = target.activeEffect;
+      const bundle = templates[key];
+      const state = bundle?.slots[Math.min(Math.max(bundle.selected, 0), bundle.slots.length - 1)] ?? defaultStateFor(key);
+      setMode(target.mode);
+      setPausedState(false);
+      setRawSync(target.mode === 'animate' ? key : target.mode);
+      try {
+        if (target.mode === 'animate' && key) {
+          setActiveEffect(key);
+          animateEffectRef.current = key;
+          setGlobalColor('');
+          await startAnimate(key, state.speed, state.intensity, state.hue, state.colorize, state.saturation, state.contrast, state.params, true, state.sensors, simpleDashboard);
+          publishControlSync({ domain: 'lighting', mode: 'animate', rawSync: key, effect: key });
+        } else if (target.mode === 'static') {
+          if (key) { setActiveEffect(key); staticEffectRef.current = key; }
+          if (target.globalColor) {
+            setGlobalColor(target.globalColor, startStatic(DEFAULT_STATIC_EFFECT, 1, 0, 0, 1, 1, {}, true, target.globalColor));
+          } else if (key) {
+            setGlobalColor('');
+            await startStatic(key, state.intensity, state.hue, state.colorize, state.saturation, state.contrast, state.params, true);
+          }
+          publishControlSync({ domain: 'lighting', mode: 'static', rawSync: 'static', effect: key });
+        } else if (target.mode === 'screen') {
+          await startScreenMirror(target.screenPP.saturation, target.screenPP.contrast, undefined, target.screenPP.hue, target.screenPP.colorize);
+          publishControlSync({ domain: 'lighting', mode: 'screen', rawSync: 'screen' });
+        } else {
+          await resumeLightingRef.current(target.mode);
+        }
+      } catch { /* the sync poll reconciles */ }
+    }
+    if (d.brightness && target.brightness !== null) {
+      brightnessRef.current = target.brightness;
+      await setGlobalBrightness(target.brightness / 100).catch(() => {});
+    }
+  }, [applyPinsRaw, setMode, setRawSync, setGlobalColor, setPausedState, simpleDashboard]);
+
+  // Takes the page to `restored` and writes only what differs from `current`.
+  const applySnapshot = useCallback(async (restored: LayoutHistorySnapshot, current: LayoutHistorySnapshot) => {
+    const layoutsChanged = !restored.look || JSON.stringify(restored.layouts) !== JSON.stringify(current.layouts);
+    if (layoutsChanged) await applyDeviceLayouts(restored.layouts);
+    const powerIds = restored.powerIds ?? [];
+    const powerChanges = powerIds.filter(id => {
+      const dev = devicesRef.current.find(d => d.id === id);
+      return dev !== undefined && restored.power[id] !== undefined && dev.ledsOn !== restored.power[id];
+    });
+    if (powerChanges.length > 0) {
+      const changeSet = new Set(powerChanges);
+      setDevices(prev => prev.map(d => changeSet.has(d.id) ? { ...d, ledsOn: restored.power[d.id] } : d));
+      await Promise.all(powerChanges.map(id => setLightingDevicePower(id, restored.power[id]).catch(() => { /* 3s poll reconciles */ })));
+    }
+    const activeChanged = restored.activeId !== layoutActiveIdRef.current;
+    if (activeChanged) {
+      await setActiveLayoutPreset(restored.activeId);
+    }
+    if (restored.activeId && (layoutsChanged || activeChanged || powerChanges.length > 0)) {
+      await updateLayoutPreset(restored.activeId, { saveCurrent: true, saveDeviceLooks: false });
+    }
+    if (restored.look && current.look) await applyLook(restored.look, current.look);
+    await loadPresets();
+    await refreshDevices();
+  }, [applyLook, loadPresets, refreshDevices]);
 
   const handleUndoLayout = useCallback(async () => {
-    const current: LayoutHistorySnapshot = { layouts: devicesToLayouts(devicesRef.current), power: devicesToPower(devicesRef.current), activeId: layoutActiveIdRef.current, powerIds: [] };
-    const restored = undoRedoRef.current.undo(current);
-    if (!restored) return;
-    // The entry now on the redo stack must reconcile the same ids when redone.
-    // setStacks stored a reference to current, so this mutation updates the stored entry.
-    current.powerIds = restored.powerIds;
-    await applyDeviceLayouts(restored.layouts);
-    const powerIds = restored.powerIds ?? [];
-    const powerChanges = powerIds.filter(id => {
-      const dev = devicesRef.current.find(d => d.id === id);
-      return dev !== undefined && restored.power[id] !== undefined && dev.ledsOn !== restored.power[id];
+    await undoRedoRef.current.runExclusive(async () => {
+      const current = captureSnapshotRef.current([]);
+      const restored = undoRedoRef.current.undo(current);
+      if (!restored) return;
+      // The entry now on the redo stack must reconcile the same ids when redone.
+      // setStacks stored a reference to current, so this mutation updates the stored entry.
+      current.powerIds = restored.powerIds;
+      await applySnapshot(restored, current);
     });
-    if (powerChanges.length > 0) {
-      const changeSet = new Set(powerChanges);
-      setDevices(prev => prev.map(d => changeSet.has(d.id) ? { ...d, ledsOn: restored.power[d.id] } : d));
-      await Promise.all(powerChanges.map(id => setLightingDevicePower(id, restored.power[id]).catch(() => { /* 3s poll reconciles */ })));
-    }
-    if (restored.activeId !== layoutActiveIdRef.current) {
-      await setActiveLayoutPreset(restored.activeId);
-    }
-    if (restored.activeId) {
-      await updateLayoutPreset(restored.activeId, { saveCurrent: true, saveDeviceLooks: false });
-    }
-    await loadPresets();
-    await refreshDevices();
-  }, [loadPresets, refreshDevices]);
+  }, [applySnapshot]);
 
   const handleRedoLayout = useCallback(async () => {
-    const current: LayoutHistorySnapshot = { layouts: devicesToLayouts(devicesRef.current), power: devicesToPower(devicesRef.current), activeId: layoutActiveIdRef.current, powerIds: [] };
-    const restored = undoRedoRef.current.redo(current);
-    if (!restored) return;
-    // The entry now on the undo stack must reconcile the same ids when undone.
-    // setStacks stored a reference to current, so this mutation updates the stored entry.
-    current.powerIds = restored.powerIds;
-    await applyDeviceLayouts(restored.layouts);
-    const powerIds = restored.powerIds ?? [];
-    const powerChanges = powerIds.filter(id => {
-      const dev = devicesRef.current.find(d => d.id === id);
-      return dev !== undefined && restored.power[id] !== undefined && dev.ledsOn !== restored.power[id];
+    await undoRedoRef.current.runExclusive(async () => {
+      const current = captureSnapshotRef.current([]);
+      const restored = undoRedoRef.current.redo(current);
+      if (!restored) return;
+      current.powerIds = restored.powerIds;
+      await applySnapshot(restored, current);
     });
-    if (powerChanges.length > 0) {
-      const changeSet = new Set(powerChanges);
-      setDevices(prev => prev.map(d => changeSet.has(d.id) ? { ...d, ledsOn: restored.power[d.id] } : d));
-      await Promise.all(powerChanges.map(id => setLightingDevicePower(id, restored.power[id]).catch(() => { /* 3s poll reconciles */ })));
-    }
-    if (restored.activeId !== layoutActiveIdRef.current) {
-      await setActiveLayoutPreset(restored.activeId);
-    }
-    if (restored.activeId) {
-      await updateLayoutPreset(restored.activeId, { saveCurrent: true, saveDeviceLooks: false });
-    }
-    await loadPresets();
-    await refreshDevices();
-  }, [loadPresets, refreshDevices]);
+  }, [applySnapshot]);
 
   const {
     push: pushLayout,
+    pushGesture: pushLayoutGesture,
+    endGesture: endLayoutGesture,
     undo: undoLayout,
     redo: redoLayout,
     canUndo: canUndoLayout,
     canRedo: canRedoLayout,
-    reset: resetLayoutHistory,
+    busy: historyBusy,
+    runExclusive,
   } = useUndoRedo<LayoutHistorySnapshot>({
     maxDepth: 50,
     // Off while the LED map editor or Shader Studio is open: each has its own
@@ -2041,18 +2146,40 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     store: layoutHistoryStore,
   });
 
-  undoRedoRef.current = { undo: undoLayout, redo: redoLayout };
+  undoRedoRef.current = { undo: undoLayout, redo: redoLayout, runExclusive };
   pushLayoutRef.current = pushLayout;
+  captureSnapshotRef.current = (powerIds: string[]) => ({
+    layouts: devicesToLayouts(devicesRef.current),
+    power: devicesToPower(devicesRef.current),
+    activeId: layoutActiveIdRef.current,
+    powerIds,
+    look: {
+      mode: modeRef.current,
+      activeEffect: activeEffectRef.current,
+      templates: effectTemplatesRef.current,
+      globalColor: globalColorRef.current,
+      pins: pinsRef.current,
+      stacks: deviceStacksRef.current,
+      screenPP: postProcessRef.current.screen,
+      mediaPP: postProcessRef.current.media,
+      brightness: brightnessRef.current,
+    },
+  });
+  lookHistoryRef.current = {
+    push: () => pushLayout(captureSnapshotRef.current([])),
+    gesture: () => pushLayoutGesture(captureSnapshotRef.current([])),
+    end: endLayoutGesture,
+  };
 
   const handlePresetLoadWithHistory = useCallback(async (id: string) => {
-    pushLayout({ layouts: devicesToLayouts(devicesRef.current), power: devicesToPower(devicesRef.current), activeId: layoutActiveIdRef.current, powerIds: devicesRef.current.map(d => d.id) });
+    pushLayout(captureSnapshotRef.current(devicesRef.current.map(d => d.id)));
     await handlePresetLoad(id);
     await refreshDevices();
     await refreshPins();
   }, [pushLayout, handlePresetLoad, refreshDevices, refreshPins]);
 
   const handleResetWithHistory = useCallback(async () => {
-    resetLayoutHistory();
+    pushLayout(captureSnapshotRef.current([]));
     await resetDeviceLayouts();
     const id = layoutActiveIdRef.current;
     if (id) {
@@ -2062,7 +2189,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     }
     await loadPresets();
     await refreshDevices();
-  }, [resetLayoutHistory, loadPresets, refreshDevices]);
+  }, [pushLayout, loadPresets, refreshDevices]);
 
   const handleLayoutCommit = useCallback(async () => {
     const id = layoutActiveIdRef.current;
@@ -2076,6 +2203,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   // The stacks save first: a layout save's broadcast must not refetch the old
   // list and drop the badge until the second lands.
   const handleStacksChange = useCallback((next: DeviceStack[]) => {
+    handleBeforeLayoutSave();
     const before = deviceStacksRef.current;
     setDeviceStacks(next);
     deviceStacksRef.current = next;
@@ -2083,7 +2211,6 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     saveLightingStacks(next).catch(() => { /* 3s poll reconciles */ });
     const fresh = next.filter(s => !before.some(b => b.id === s.id));
     if (fresh.length > 0) {
-      handleBeforeLayoutSave();
       const rect = new Map<string, { x: number; y: number; w: number; h: number; r: number }>();
       for (const stack of fresh) {
         const lead = devicesRef.current.find(d => stack.members.includes(d.id));
@@ -2146,12 +2273,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const handleSetDevicesPower = useCallback(async (ids: string[], on: boolean) => {
     if (ids.length === 0) return;
     const idSet = new Set(ids);
-    pushLayoutRef.current?.({
-      layouts: devicesToLayouts(devicesRef.current),
-      power: devicesToPower(devicesRef.current),
-      activeId: layoutActiveIdRef.current,
-      powerIds: ids,
-    });
+    pushLayoutRef.current?.(captureSnapshotRef.current(ids));
     setDevices(prev => prev.map(d => idSet.has(d.id) ? { ...d, ledsOn: on } : d));
     await Promise.all(ids.map(id => setLightingDevicePower(id, on).catch(() => { /* 3s poll reconciles */ })));
     const presetId = layoutActiveIdRef.current;
@@ -2250,12 +2372,12 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   // every pin, the same way it claims; arriving and Off leave pins alone.
   const unpinAll = useCallback(() => {
     const ids = Object.keys(pins);
-    if (ids.length > 0) void applyPins(ids, null);
+    if (ids.length > 0) void applyPinsRaw(ids, null);
     // An empty selection means all devices, so the next pick pins none of them again.
     setSelectedDeviceIds(new Set());
     setPrimaryDeviceId(null);
     setCanvasFocus(null);
-  }, [applyPins, pins, setSelectedDeviceIds, setPrimaryDeviceId, setCanvasFocus]);
+  }, [applyPinsRaw, pins, setSelectedDeviceIds, setPrimaryDeviceId, setCanvasFocus]);
 
   // Over visibleDevices, which the show-uncontrolled filter does not touch, so
   // hidden uncontrolled cards count; zero-LED and device-page cards do not.
@@ -2323,7 +2445,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
         icon={controlAllIconOnly ? <ListChecks /> : undefined}
         aria-label={controlAllIconOnly ? controlAllLabel : undefined}
         title={controlAllIconOnly ? controlAllLabel : undefined}
-        onClick={() => { claimAllDevices(); if (simpleDashboard) unpinAll(); }}
+        onClick={() => { if (simpleDashboard) lookHistoryRef.current.push(); claimAllDevices(); if (simpleDashboard) unpinAll(); }}
       >
         {controlAllIconOnly ? undefined : controlAllLabel}
       </Button>
@@ -2409,6 +2531,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   // One shared shader for every device, so starting Animate is the whole
   // assignment - there is no per-device write to make.
   const handleSimpleAnimationSelect = useCallback(async (key: string) => {
+    lookHistoryRef.current.push();
     const seq = ++simpleSeqRef.current;
     const slot0 = await selectSimpleSlot(key, seq);
     if (!slot0 || seq !== simpleSeqRef.current) return;
@@ -2456,6 +2579,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const handleSimpleReverse = useCallback(async (next: boolean) => {
     setSimpleReversed(next);
     if (!simpleAnimation) return;
+    lookHistoryRef.current.push();
     const seq = ++simpleSeqRef.current;
     const slot0 = await selectSimpleSlot(simpleAnimation, seq);
     if (!slot0 || seq !== simpleSeqRef.current) return;
@@ -2527,6 +2651,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       // Already off: asking again would re-issue the stop.
       if (synced && mode === 'none') return;
       pulseCards(pressReach(visibleDevices, pins, selectedDeviceIds, true));
+      lookHistoryRef.current.push();
       void handleModeChange('none');
     },
     onModeChange: setDashboardMode,
@@ -2661,6 +2786,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       return;
     }
     setSelectionTab(null);
+    lookHistoryRef.current.push();
     void handleModeChange(key as LightingMode);
   };
 
@@ -2949,7 +3075,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
                       total: claimableDevices.length,
                     })}
                   action={!simpleOff && !anyUncontrolled && controlledCount < claimableDevices.length ? (
-                    <Button size="sm" pill onClick={() => { claimAllDevices(); unpinAll(); }}>
+                    <Button size="sm" pill onClick={() => { lookHistoryRef.current.push(); claimAllDevices(); unpinAll(); }}>
                       {t('lighting.simple.controlAll')}
                     </Button>
                   ) : undefined}
@@ -2962,7 +3088,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
             <SectionHeader className={styles.simpleSectionHeader}>{t('lighting.mode.static')}</SectionHeader>
             <StaticPalette
               selectedId={simplePaletteId}
-              onSelect={color => { claimAllDevices(false); unpinAll(); void handleSimplePaletteSelect(color); }}
+              onSelect={color => { lookHistoryRef.current.push(); claimAllDevices(false); unpinAll(); void handleSimplePaletteSelect(color); }}
             />
           </div>
           <div className={styles.simpleSection}>
@@ -3016,8 +3142,8 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
                   presets={presetOptions}
                   activeId={layoutActiveId}
                   presetCount={presetCount}
-                  canUndo={canUndoLayout}
-                  canRedo={canRedoLayout}
+                  canUndo={canUndoLayout && !historyBusy}
+                  canRedo={canRedoLayout && !historyBusy}
                   onLoad={handlePresetLoadWithHistory}
                   onCreate={handlePresetCreate}
                   onRename={handlePresetRename}
@@ -3356,7 +3482,12 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
         {!dockCollapsed && (
         <div className={styles.rightPane}>
           <div className={styles.dockBrightness}>
-            <GlobalBrightnessSlider serviceOnline={serviceOnline} />
+            <GlobalBrightnessSlider
+              serviceOnline={serviceOnline}
+              onValue={v => { brightnessRef.current = v; }}
+              onEditStart={() => lookHistoryRef.current.gesture()}
+              onEditEnd={() => lookHistoryRef.current.end()}
+            />
           </div>
             <div
               className={`${styles.effectTabBody} ${mixedSelection ? styles.effectTabBodyLocked : ''}`}

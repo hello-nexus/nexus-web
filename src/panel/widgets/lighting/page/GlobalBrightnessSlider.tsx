@@ -25,8 +25,19 @@ import styles from '../LightingPage.module.scss';
  * Renders as a labelled stacked slider so it reads as the first control in the
  * effect dock's stack rather than a separate widget.
  */
-export function GlobalBrightnessSlider({ serviceOnline }: { serviceOnline: boolean }) {
+export function GlobalBrightnessSlider({ serviceOnline, onValue, onEditStart, onEditEnd }: {
+  serviceOnline: boolean;
+  /** Every value the slider learns of, from the service or from an edit. */
+  onValue?: (percent: number) => void;
+  /** Before an edit changes the value, so a history can record the one it replaces. Repeats within one drag. */
+  onEditStart?: () => void;
+  /** The edit was committed. */
+  onEditEnd?: () => void;
+}) {
   const { binding, modal } = useLightingScheduleBinding(serviceOnline);
+  // Read through refs so an inline callback from the parent does not retrigger the fetch effect.
+  const hooksRef = useRef({ onValue, onEditStart, onEditEnd });
+  hooksRef.current = { onValue, onEditStart, onEditEnd };
   // Null until the first fetch resolves, to avoid flashing 100% on
   // mount when the persisted value is anything else.
   const [percent, setPercent] = useState<number | null>(null);
@@ -40,7 +51,9 @@ export function GlobalBrightnessSlider({ serviceOnline }: { serviceOnline: boole
     if (Date.now() < localEditUntilRef.current) return;
     fetchGlobalBrightness().then(data => {
       if (!data) return;
-      setPercent(Math.round(Math.max(0, Math.min(1, data.value)) * 100));
+      const next = Math.round(Math.max(0, Math.min(1, data.value)) * 100);
+      setPercent(next);
+      hooksRef.current.onValue?.(next);
     }).catch(() => { /* best-effort */ });
   }, []);
 
@@ -58,14 +71,19 @@ export function GlobalBrightnessSlider({ serviceOnline }: { serviceOnline: boole
   }, []);
 
   const handleChange = useCallback((value: number) => {
+    hooksRef.current.onEditStart?.();
     localEditUntilRef.current = Date.now() + 1500;
     setPercent(value);
+    hooksRef.current.onValue?.(value);
     throttle(() => sendValue(value));
   }, [sendValue, throttle]);
 
   const handleCommit = useCallback((value: number) => {
+    hooksRef.current.onEditStart?.();
     localEditUntilRef.current = Date.now() + 1500;
+    hooksRef.current.onValue?.(value);
     sendValue(value);
+    hooksRef.current.onEditEnd?.();
   }, [sendValue]);
 
   return (
