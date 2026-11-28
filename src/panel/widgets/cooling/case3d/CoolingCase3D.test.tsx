@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FanChannel } from '../../../../api/cooling';
 import type { CoolingLayout } from '../../../../api/coolingLayout';
@@ -464,6 +464,7 @@ describe('CoolingCase3D radiator position', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'cooling.case3d.position.right' }));
     await act(async () => {});
     expect(before).toHaveBeenCalledTimes(1);
+    expect(before).toHaveBeenCalledWith('mount');
   });
 
   it('retries once on a stale rev with the returned rev', async () => {
@@ -1658,10 +1659,13 @@ describe('CoolingCase3D history hook', () => {
     act(() => h.pick.current?.('front:120:0', 10, 10));
     fireEvent.click(screen.getByRole('radio', { name: 'cooling.case3d.direction.exhaust' }));
     expect(before).toHaveBeenCalledTimes(1);
+    expect(before).toHaveBeenCalledWith('layout');
     expect(h.layout.edit).toHaveBeenCalledTimes(1);
     const intake = screen.getByRole('radio', { name: 'cooling.case3d.direction.intake' });
     expect(intake.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(intake);
+    // The edit still lands (it stores an explicit override); only the history entry is skipped.
+    expect(h.layout.edit).toHaveBeenCalledTimes(2);
     expect(before).toHaveBeenCalledTimes(1);
   });
 
@@ -1685,7 +1689,7 @@ describe('CoolingCase3D history hook', () => {
     fireEvent.change(slider, { target: { value: '2100' } });
     expect(before).not.toHaveBeenCalled();
     fireEvent.keyUp(slider);
-    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
-    expect(before).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(before).toHaveBeenCalledTimes(1));
+    expect(before).toHaveBeenCalledWith('layout');
   });
 });

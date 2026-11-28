@@ -107,6 +107,25 @@ describe('FanCard manual level display', () => {
     }
   });
 
+  it('closes the gesture when the card unmounts mid-drag', () => {
+    const onSpeedGestureEnd = vi.fn();
+    const { container, unmount } = renderCard(makeChannel(), manualState, vi.fn(), onSpeedGestureEnd);
+    fireEvent.pointerDown(container.querySelector('[class*="fanDutyBarManual"]')!, { pointerId: 1, clientX: 80, clientY: 5 });
+    expect(onSpeedGestureEnd).not.toHaveBeenCalled();
+    unmount();
+    expect(onSpeedGestureEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the gesture once when the pointer capture is lost, not again on the release', () => {
+    const onSpeedGestureEnd = vi.fn();
+    const { container } = renderCard(makeChannel(), manualState, vi.fn(), onSpeedGestureEnd);
+    const bar = container.querySelector('[class*="fanDutyBarManual"]')!;
+    fireEvent.pointerDown(bar, { pointerId: 1, clientX: 80, clientY: 5 });
+    fireEvent.lostPointerCapture(bar, { pointerId: 1 });
+    fireEvent.pointerUp(bar, { pointerId: 1 });
+    expect(onSpeedGestureEnd).toHaveBeenCalledTimes(1);
+  });
+
   it('a preset phase clears local intent so the restored manual duty shows on return', async () => {
     const { container, rerenderCard } = renderCard(makeChannel(), manualState);
     const bar = container.querySelector('[class*="fanDutyBarManual"]')!;

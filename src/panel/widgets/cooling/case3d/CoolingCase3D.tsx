@@ -17,9 +17,9 @@ import { EmptyState } from '../../../../components/common/EmptyState/EmptyState'
 import { isFullySupportedCase } from '../../../../lib/cooling/supportedCases';
 import { requestOpenBuild } from '../../../../components/views/BuildPage/buildNav';
 import { COOLING_FLOW_MODES, DEFAULT_COOLING_FLOW_MODE, type CoolingFlowMode } from '../../../../lib/settings';
-import { useCoolingLayout, type CoolingLayoutApi } from '../../../../hooks/useCoolingLayout';
-import { useRadiatorMove, type RadiatorMoveApi } from '../../../../hooks/useRadiatorMove';
-import type { PcSetupRecord } from '../../../../api/pcSetup';
+import { useCoolingLayout } from '../../../../hooks/useCoolingLayout';
+import { useRadiatorMove } from '../../../../hooks/useRadiatorMove';
+import type { AirflowShared } from './AirflowHost';
 import { usePcSetupRecord } from '../../../../hooks/usePcSetupRecord';
 import { useComponentTemps } from '../../../../hooks/useComponentTemps';
 import { useEasedFlow } from '../../../../hooks/useEasedFlow';
@@ -73,9 +73,9 @@ export interface CoolingCase3DProps {
   /** Where the invisible Build resolve that fills a missing or out-of-date layout stands; absent when nothing resolves one. */
   autoResolve?: AutoResolveState;
   /** State the page owns so its history can restore it from either view. */
-  shared?: { layout: CoolingLayoutApi; setup: { record: PcSetupRecord | null; loaded: boolean }; radiator: RadiatorMoveApi };
-  /** Called before each user edit lands, so the page records one history entry for it. */
-  onBeforeEdit?: () => void;
+  shared?: AirflowShared;
+  /** Called before each user edit that changes something lands, with what it changes, so the page records one history entry for it. */
+  onBeforeEdit?: (group: 'layout' | 'mount') => void;
 }
 
 const POSITION_KEYS: Record<string, string> = {
@@ -263,8 +263,8 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
 
   // One edit carries every chosen fan, so a shared change is one update, not one per fan.
   const setDirections = useCallback((slots: readonly { key: string; position: string }[], direction: FanDirection) => {
-    if (slots.every(slot => isPsuSlotKey(slot.key) || directions[slot.key] === direction)) return;
-    onBeforeEdit?.();
+    // History records only a change; the edit itself always goes through.
+    if (slots.some(slot => !isPsuSlotKey(slot.key) && directions[slot.key] !== direction)) onBeforeEdit?.('layout');
     // A PSU fan always draws into its box, so no direction is stored for it.
     edit(l => ({ ...l, directions: slots.filter(slot => !isPsuSlotKey(slot.key)).reduce((d, slot) => withDirection(d, slot, direction), l.directions) }));
   }, [edit, directions, onBeforeEdit]);
@@ -273,7 +273,7 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
   // Choosing a device links it to these fans: each fan's earlier device is replaced, and the device keeps its other fans. Unlinking a fan that has a derived default (GPU, AIO and installed case fans) stores the `none` marker instead of letting the default return.
   const linkChannels = useCallback((channelId: string, keys: readonly string[]) => {
     if (keys.length === 0) return;
-    onBeforeEdit?.();
+    onBeforeEdit?.('layout');
     edit(l => ({ ...l, bindings: linkChannelToSlots(canonOf ? normalizeBindings(l.bindings, canonOf) : l.bindings, channelId, keys, (b, id, key) => linkChannelToSlot(b, id, key, hasDerivedLink(key) || installedKeys.has(key))) }));
   }, [edit, canonOf, installedKeys, onBeforeEdit]);
   const linkChannel = useCallback((channelId: string, key: string) => linkChannels(channelId, [key]), [linkChannels]);
@@ -356,7 +356,7 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
       ariaLabel={t('cooling.case3d.radiator.label')}
       options={caseLayout.radiatorOptions.map(o => ({ key: o.mount, label: positionName(o.mount) }))}
       activeKey={caseLayout.radiatorMount ?? ''}
-      onChange={next => { if (next !== caseLayout.radiatorMount) { onBeforeEdit?.(); void radiator.move(next); } }}
+      onChange={next => { if (next !== caseLayout.radiatorMount) { onBeforeEdit?.('mount'); void radiator.move(next); } }}
     />
   ) : null;
   const activeOwnerId = activeSlot ? channelOfSlot(bindings, activeSlot.key) : null;

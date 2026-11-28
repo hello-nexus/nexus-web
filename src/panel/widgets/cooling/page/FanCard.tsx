@@ -276,6 +276,13 @@ export const FanCard = memo(function FanCard({
     commitSpeed(pctFromEvent(e));
   };
 
+  const onSpeedGestureEndRef = useRef(onSpeedGestureEnd);
+  onSpeedGestureEndRef.current = onSpeedGestureEnd;
+  // A card that unmounts mid-drag never sees its pointer up; closing here keeps the open gesture from swallowing the next drag.
+  useEffect(() => () => {
+    if (draggingRef.current) onSpeedGestureEndRef.current?.();
+  }, []);
+
   const onBarPointerUp = () => {
     const wasDragging = draggingRef.current;
     draggingRef.current = false;
@@ -600,6 +607,7 @@ export const FanCard = memo(function FanCard({
             onPointerMove={onBarPointerMove}
             onPointerUp={onBarPointerUp}
             onPointerCancel={onBarPointerUp}
+            onLostPointerCapture={onBarPointerUp}
           >
             {/* Wire nub lives inside the duty bar so its vertical center
                 tracks the bar's center automatically. Gated on hardware

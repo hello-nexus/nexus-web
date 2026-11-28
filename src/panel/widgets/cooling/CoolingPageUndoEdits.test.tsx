@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useState } from 'react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UiSettingsProvider } from '../../../hooks/useUiSettings';
 import type { ServiceState } from '../../../types/service';
@@ -12,16 +12,19 @@ allowSlowAsyncUtils();
 
 const svc = vi.hoisted(() => ({
   fan: { id: 'fan-cpu', name: 'CPU Fan', dutyPercent: 42, rpm: 1180, mode: 'Manual', classification: 'Controllable', calibrated: true, offset: 10 } as Record<string, unknown>,
+  second: false,
+  mount: 'top' as string | null,
   curves: [] as unknown[],
   patch: vi.fn(),
   edits: vi.fn(),
+  layoutMounts: 0,
 }));
 
 vi.mock('../../../api/cooling', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../../api/cooling')>();
   return {
     ...original,
-    fetchFanChannels: vi.fn(async () => ({ channels: [{ ...svc.fan }] })),
+    fetchFanChannels: vi.fn(async () => ({ channels: [{ ...svc.fan }, ...(svc.second ? [{ id: 'fan-gpu', name: 'GPU Fan', dutyPercent: 30, rpm: 900, mode: 'Auto', classification: 'Controllable', calibrated: true, deviceId: 'np50:X', deviceName: 'NP50' }] : [])] })),
     fetchTemperatureSources: vi.fn(async () => ({ sources: [{ id: 'cpu-package', name: 'CPU Package', category: 'CPU', value: 52 }] })),
     fetchCurves: vi.fn(async () => ({ globalSpeedModifier: 1, curves: svc.curves })),
     fetchProfiles: vi.fn(async () => ({ profiles: [], active: 'custom' })),
@@ -36,32 +39,53 @@ vi.mock('../../../api/cooling', async (importOriginal) => {
     setFanOffset: vi.fn(async (_id: string, offset: number) => { svc.fan.offset = offset; return undefined; }),
     fetchCoolingPresets: vi.fn(async () => ({ presets: [], activeId: null })),
     updateCoolingPreset: vi.fn(async () => undefined),
+    saveFanGroups: vi.fn(async () => undefined),
+    renameFan: vi.fn(async (_id: string, name: string) => {
+      if (name === '') { svc.fan.name = svc.fan.originalName ?? svc.fan.name; delete svc.fan.originalName; return undefined; }
+      svc.fan.originalName ??= svc.fan.name;
+      svc.fan.name = name;
+      return undefined;
+    }),
   };
 });
 
 vi.mock('../../../api/pcSetup', async importOriginal => ({ ...(await importOriginal<typeof import('../../../api/pcSetup')>()), patchPcSetupRadiator: (...args: unknown[]) => svc.patch(...args) }));
-vi.mock('../../../hooks/usePcSetupRecord', () => ({ usePcSetupRecord: () => ({ record: { rev: 1, setup: { version: 1, case: { radiatorMount: 'top' }, items: [], resolved: { objects: [], caseLayout: null } } }, loaded: true }) }));
+vi.mock('../../../hooks/usePcSetupRecord', () => ({ usePcSetupRecord: () => ({ record: { rev: 1, setup: { version: 1, case: { radiatorMount: svc.mount }, items: [], resolved: { objects: [], caseLayout: null } } }, loaded: true }) }));
 // A stateful stand-in for the service-backed layout store, so a restore is observable.
 vi.mock('../../../hooks/useCoolingLayout', () => ({
   useCoolingLayout: () => {
+    svc.layoutMounts++;
     const [layout, set] = useState({ directions: {} as Record<string, string>, bindings: [] as unknown[], tests: [] as unknown[] });
     return { layout, settled: true, failed: false, edit: (m: (l: typeof layout) => typeof layout) => { svc.edits(); set(cur => m(cur)); } };
   },
 }));
 
 type Shared = { layout: { layout: { directions: Record<string, string> }; edit: (m: (l: never) => unknown) => void }; radiator: { mountChoice: string | null; move: (m: string) => void } };
-vi.mock('./case3d/CoolingCase3D', () => ({
-  CoolingCase3D: (p: { shared: Shared; onBeforeEdit: () => void }) => (
-    <div data-testid="case3d">
-      <span data-testid="dirs">{JSON.stringify(p.shared.layout.layout.directions)}</span>
-      <span data-testid="mount">{p.shared.radiator.mountChoice}</span>
-      <button onClick={() => { p.onBeforeEdit(); p.shared.layout.edit(l => ({ ...(l as object), directions: { 'front:120:0': 'exhaust' } }) as never); }}>flip</button>
-      <button onClick={() => { p.onBeforeEdit(); p.shared.radiator.move('right'); }}>move</button>
+// dnd-kit is out of scope: the stand-in lists the rows and offers one reversing drop.
+vi.mock('../../../components/common/SortableList/GroupedSortableList', () => ({
+  GroupedSortableList: (p: { arrangement: { rowIds: string[]; groupMembers: Record<string, string[]> }; nestGroups?: boolean; onArrange: (a: unknown) => void; renderBlock: (id: string, args: unknown) => ReactNode }) => (
+    <div>
+      <button onClick={() => p.onArrange({ rowIds: [...p.arrangement.rowIds].reverse(), groupMembers: p.arrangement.groupMembers })}>arrange</button>
+      {p.arrangement.rowIds.map(id => (
+        <div key={id} data-testid={p.nestGroups ? 'top-row' : 'row'}>{p.renderBlock(id, { ref: () => {}, style: {}, attributes: {}, listeners: undefined, isDragging: false, placeholderClassName: '' })}</div>
+      ))}
     </div>
   ),
 }));
 
-import { saveCurves, setFanOffset, setFanPin, setFanSpeed } from '../../../api/cooling';
+vi.mock('./case3d/CoolingCase3D', () => ({
+  CoolingCase3D: (p: { shared: Shared; onBeforeEdit: (g: string) => void }) => (
+    <div data-testid="case3d">
+      <span data-testid="dirs">{JSON.stringify(p.shared.layout.layout.directions)}</span>
+      <span data-testid="mount">{p.shared.radiator.mountChoice}</span>
+      <button onClick={() => { p.onBeforeEdit('layout'); p.shared.layout.edit(l => ({ ...(l as object), directions: { 'front:120:0': 'exhaust' } }) as never); }}>flip</button>
+      <button onClick={() => { p.onBeforeEdit('mount'); p.shared.radiator.move('right'); }}>move</button>
+      <button onClick={() => { p.onBeforeEdit('layout'); p.onBeforeEdit('mount'); }}>noop</button>
+    </div>
+  ),
+}));
+
+import { fetchFanChannels, renameFan, saveCurves, saveFanGroups, setFanControlled, setFanOffset, setFanPin, setFanRole, setFanSpeed } from '../../../api/cooling';
 
 const serviceState = { cooling: { calibrating: false } } as unknown as ServiceState;
 const undoBtn = () => screen.getByRole('button', { name: /cooling\.presets\.undo/ });
@@ -88,6 +112,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetCoolingHistoryForTests();
   localStorage.clear();
+  svc.layoutMounts = 0;
+  svc.second = false;
+  svc.mount = 'top';
   svc.fan = { id: 'fan-cpu', name: 'CPU Fan', dutyPercent: 42, rpm: 1180, mode: 'Manual', classification: 'Controllable', calibrated: true, offset: 10 };
   svc.curves = [{ id: 'curve-a', name: 'Alpha', type: 'Flat', input: { id: 'cpu-package', type: 'Temperature', device: '' }, outputs: [], flat: { speed: 40 } }];
 });
@@ -164,6 +191,124 @@ describe('CoolingPage newly recorded edits', () => {
     expect(screen.getByLabelText('cooling.hidden.show')).toBeInTheDocument();
     await undoOnce();
     await waitFor(() => expect(screen.getByLabelText('cooling.hidden.hide')).toBeInTheDocument());
+  }, 20000);
+});
+
+describe('CoolingPage more newly recorded edits', () => {
+  it('undoes a role change by writing the old role back', async () => {
+    renderPage();
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: 'cooling.fanRole.picker' }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'cooling.label.cpu' }));
+    await waitFor(() => expect(setFanRole).toHaveBeenCalledWith('fan-cpu', 'cpu'));
+    await undoOnce();
+    await waitFor(() => expect(setFanRole).toHaveBeenLastCalledWith('fan-cpu', 'none'));
+  }, 20000);
+
+  it('undoes turning Nexus Control off', async () => {
+    renderPage();
+    await ready();
+    fireEvent.contextMenu(screen.getByText('CPU Fan'));
+    fireEvent.click(await screen.findByText('cooling.fan.menuControlOff'));
+    await waitFor(() => expect(setFanControlled).toHaveBeenCalledWith('fan-cpu', false));
+    await undoOnce();
+    await waitFor(() => expect(setFanControlled).toHaveBeenLastCalledWith('fan-cpu', true));
+  }, 20000);
+
+  it('undoes create-and-assign as one entry: the new curve and its binding go together', async () => {
+    renderPage();
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: 'cooling.card.mode' }));
+    fireEvent.click(await screen.findByRole('option', { name: /cooling\.card\.createCurve/ }));
+    await waitFor(() => expect(savedCurveCount()).toBe(2));
+    await undoOnce();
+    await waitFor(() => expect(savedCurveCount()).toBe(1));
+    await waitFor(() => expect(undoBtn()).toBeDisabled());
+  }, 20000);
+
+  it('undoes a fan rename and restores the hardware name exactly', async () => {
+    renderPage();
+    await ready();
+    fireEvent.contextMenu(screen.getByText('CPU Fan'));
+    fireEvent.click(await screen.findByText('cooling.fan.rename'));
+    const input = await screen.findByDisplayValue('CPU Fan');
+    fireEvent.change(input, { target: { value: 'Intake' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(renameFan).toHaveBeenCalledWith('fan-cpu', 'Intake'));
+    await waitFor(() => expect(screen.getByText('Intake')).toBeInTheDocument());
+    await undoOnce();
+    await waitFor(() => expect(renameFan).toHaveBeenLastCalledWith('fan-cpu', ''));
+    await waitFor(() => expect(screen.getByText('CPU Fan')).toBeInTheDocument());
+    fireEvent.click(redoBtn());
+    await waitFor(() => expect(renameFan).toHaveBeenLastCalledWith('fan-cpu', 'Intake'));
+  }, 20000);
+
+  it('undoes adding a fan group, writing the old groups before the refresh', async () => {
+    renderPage();
+    await ready();
+    fireEvent.click(screen.getByText('cooling.fan.groupAdd'));
+    await waitFor(() => expect(saveFanGroups).toHaveBeenCalledTimes(1));
+    await undoOnce();
+    await waitFor(() => expect(saveFanGroups).toHaveBeenLastCalledWith([]));
+    const save = vi.mocked(saveFanGroups).mock.invocationCallOrder.at(-1)!;
+    const refetch = vi.mocked(fetchFanChannels).mock.invocationCallOrder.at(-1)!;
+    expect(save).toBeLessThan(refetch);
+  }, 20000);
+
+  it('undoes a fan order change', async () => {
+    svc.second = true;
+    renderPage();
+    await screen.findByText('GPU Fan');
+    await ready();
+    const names = () => screen.getAllByTestId('top-row').map(r => (r.textContent?.includes('GPU Fan') ? 'gpu' : 'cpu'));
+    expect(names()).toEqual(['cpu', 'gpu']);
+    fireEvent.click(screen.getAllByText('arrange')[0]);
+    await waitFor(() => expect(names()).toEqual(['gpu', 'cpu']));
+    await undoOnce();
+    await waitFor(() => expect(names()).toEqual(['cpu', 'gpu']));
+  }, 20000);
+});
+
+describe('CoolingPage entries restore only what they touched', () => {
+  const rerenderWith = (view: ReturnType<typeof renderPage>, calibrationState: string) => view.rerender(
+    <UiSettingsProvider><CoolingPage serviceOnline serviceState={{ cooling: { calibrating: false, calibrationState } } as unknown as ServiceState} /></UiSettingsProvider>,
+  );
+
+  it('leaves a pin changed elsewhere alone when a curve edit is undone', async () => {
+    const view = renderPage();
+    await ready();
+    fireEvent.click(await screen.findByRole('button', { name: /cooling\.curves\.add/ }));
+    await waitFor(() => expect(savedCurveCount()).toBe(2));
+    // The pin lands from another window; a finished calibration makes the page re-read the fans.
+    svc.fan.pinned = true;
+    const reads = vi.mocked(fetchFanChannels).mock.calls.length;
+    rerenderWith(view, 'running');
+    rerenderWith(view, 'complete');
+    await waitFor(() => expect(vi.mocked(fetchFanChannels).mock.calls.length).toBeGreaterThan(reads));
+    await act(async () => {});
+    await undoOnce();
+    await waitFor(() => expect(savedCurveCount()).toBe(1));
+    expect(setFanPin).not.toHaveBeenCalled();
+  }, 20000);
+
+  it('leaves a radiator mount set elsewhere alone when a curve edit is undone', async () => {
+    const view = renderPage({ coolingView3d: true });
+    await screen.findByTestId('case3d');
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'cooling.case3d.viewSwitch' })).getAllByRole('radio')[0]);
+    fireEvent.click(await screen.findByRole('button', { name: /cooling\.curves\.add/ }));
+    await waitFor(() => expect(savedCurveCount()).toBe(2));
+    svc.mount = 'right';
+    rerenderWith(view, 'running');
+    await act(async () => {});
+    await undoOnce();
+    await waitFor(() => expect(savedCurveCount()).toBe(1));
+    expect(svc.patch).not.toHaveBeenCalled();
+  }, 20000);
+
+  it('mounts no airflow state until the view is shown', async () => {
+    renderPage();
+    await ready();
+    expect(svc.layoutMounts).toBe(0);
   }, 20000);
 });
 
