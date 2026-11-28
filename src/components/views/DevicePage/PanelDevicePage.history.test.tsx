@@ -149,8 +149,8 @@ describe('PanelDevicePage edit history', () => {
   }
   const press = async (init: KeyboardEventInit = {}, prevent = false) => {
     const e = new KeyboardEvent('keydown', { code: 'KeyZ', ctrlKey: true, bubbles: true, cancelable: true, ...init });
-    if (prevent) window.addEventListener('keydown', ev => ev.preventDefault(), { once: true });
-    await act(async () => { window.dispatchEvent(e); await new Promise(r => setTimeout(r, 5)); });
+    if (prevent) document.addEventListener('keydown', ev => ev.preventDefault(), { once: true });
+    await act(async () => { document.body.dispatchEvent(e); });
   };
 
   it('records widget add, move and remove as separate entries and undoes them, writing each restore', async () => {

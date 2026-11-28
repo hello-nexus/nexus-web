@@ -1039,10 +1039,15 @@ export function PanelContent({
     [gridColumns, pageRows],
   );
   const latestLayoutRef = useRef<PanelLayout | null>(null);
+  // What reaches storage for a layout the view drew: squeezed positions go back to where they were.
+  const toStoredLayout = useCallback(
+    (next: PanelLayout) => (fittedLayout !== layout ? restoreOverflowPositions(next, layout, fittedLayout) : next),
+    [fittedLayout, layout],
+  );
   const setLayout = useCallback((next: PanelLayout) => {
     latestLayoutRef.current = next;
-    setStoredLayout(fittedLayout !== layout ? restoreOverflowPositions(next, layout, fittedLayout) : next);
-  }, [fittedLayout, layout, setStoredLayout]);
+    setStoredLayout(toStoredLayout(next));
+  }, [toStoredLayout, setStoredLayout]);
 
   // Two-stage drag state, declared early so dragLayout/allFiltered can fold
   // the phantom page into the rendered shape.
@@ -1222,9 +1227,13 @@ export function PanelContent({
   // the only surface that owns dashboardLayout writes.
   // The seed is not an edit of the user's, so it stays out of the dashboard's undo history.
   const seedLayout = useCallback((next: PanelLayout) => {
-    if (layoutState.setLayoutQuiet) layoutState.setLayoutQuiet(next);
-    else setLayout(next);
-  }, [layoutState, setLayout]);
+    if (!layoutState.setLayoutQuiet) {
+      setLayout(next);
+      return;
+    }
+    latestLayoutRef.current = next;
+    layoutState.setLayoutQuiet(toStoredLayout(next));
+  }, [layoutState, setLayout, toStoredLayout]);
   useOemAppSeed({
     enabled: embedded && surface === 'desktop',
     layoutLoaded: loaded,

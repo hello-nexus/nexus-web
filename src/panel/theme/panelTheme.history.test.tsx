@@ -34,7 +34,8 @@ vi.mock('../../hooks/useMultiplexSocket', () => ({
   },
 }));
 vi.mock('../../api/profiles', () => ({ fetchPreferences: vi.fn(async () => ({ panel: {}, theme: {} })) }));
-vi.mock('../../hooks/useAnimateTemplates', () => ({ useAnimateTemplates: () => ({ templates: {} }) }));
+const tpl = vi.hoisted(() => ({ templates: {} as Record<string, unknown> }));
+vi.mock('../../hooks/useAnimateTemplates', () => ({ useAnimateTemplates: () => ({ templates: tpl.templates }) }));
 vi.mock('../../api/lighting', async importOriginal => ({ ...(await importOriginal<typeof import('../../api/lighting')>()), saveAnimateTemplates: vi.fn(async () => {}) }));
 vi.mock('../engine/panelSync', () => ({ broadcastLayoutChanged: vi.fn(), onLayoutChanged: () => () => {} }));
 
@@ -58,9 +59,11 @@ const before: PanelThemeState[] = [];
 const keysSeen: string[][] = [];
 const templates: TemplateSlotEdit[] = [];
 const reads: Array<{ first: boolean; key: string }> = [];
+let replaced = 0;
 const history: PanelThemeHistory = {
   beforePersist: (t, keys) => { before.push(t); keysSeen.push(keys); },
   beforeTemplate: slot => { templates.push(slot); },
+  templateReplaced: () => { replaced++; },
   recordRead: (next, first) => { reads.push({ first, key: JSON.stringify(themePatchFromState(next)) }); },
 };
 
@@ -83,7 +86,7 @@ async function run(result: Hook, fn: (t: Hook['current']['panelTheme']) => void)
 const stored = (result: Hook) => themePatchFromState(result.current.panelTheme.theme);
 
 describe('usePanelTheme history hooks', () => {
-  beforeEach(() => { before.length = 0; keysSeen.length = 0; templates.length = 0; reads.length = 0; });
+  beforeEach(() => { before.length = 0; keysSeen.length = 0; templates.length = 0; reads.length = 0; replaced = 0; tpl.templates = {}; });
 
   const edits: Array<[string, (t: Hook['current']['panelTheme']) => void]> = [
     ['accent', t => t.commitAccent('#aa0000')],
@@ -164,5 +167,49 @@ describe('usePanelTheme history hooks', () => {
     await run(result, t => t.commitBackgroundFrost(80));
     await waitFor(() => expect(reads.length).toBeGreaterThan(1));
     expect(reads.slice(1).every(r => !r.first)).toBe(true);
+  });
+
+  it('ignores a record read that lands while its own write is in flight', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.recordState.loaded).toBe(true));
+    const seen = reads.length;
+    store.latency = [200];
+    store.n = 0;
+    act(() => result.current.panelTheme.commitBackgroundFrost(80));
+    act(() => publish());
+    await act(async () => { await wait(60); });
+    expect(reads.length).toBe(seen);
+    await waitFor(() => expect(store.inflight).toBe(0));
+    await waitFor(() => expect(reads.length).toBeGreaterThan(seen));
+  });
+
+  describe('a background preset slot', () => {
+    const slot = (n: number) => ({ n }) as never;
+    const bundles = (...slots: unknown[]) => ({ aurora: { slots } });
+
+    it('records the slot before an edit, and offers what was written to a redo before the presets refresh', async () => {
+      tpl.templates = bundles(slot(0), slot(1), slot(2));
+      const { result } = mount();
+      await waitFor(() => expect(result.current.recordState.loaded).toBe(true));
+      act(() => result.current.panelTheme.commitBackgroundEffectState(slot(9)));
+      expect(templates).toEqual([{ effect: 'aurora', index: 2, state: slot(2) }]);
+      // The global presets still show the old slot: the state written is what an undo's counterpart must read.
+      expect(result.current.panelTheme.getTemplateState('aurora', 2)).toEqual(slot(9));
+      act(() => result.current.panelTheme.restoreTemplate(templates[0]));
+      expect(result.current.panelTheme.getTemplateState('aurora', 2)).toEqual(slot(2));
+    });
+
+    it('ends the history when the slot is changed from outside, not for the refresh of our own write', async () => {
+      tpl.templates = bundles(slot(0), slot(1), slot(2));
+      const { result, rerender } = mount();
+      await waitFor(() => expect(result.current.recordState.loaded).toBe(true));
+      act(() => result.current.panelTheme.commitBackgroundEffectState(slot(9)));
+      tpl.templates = bundles(slot(0), slot(1), slot(9));
+      rerender();
+      expect(replaced).toBe(0);
+      tpl.templates = bundles(slot(0), slot(1), slot(5));
+      rerender();
+      expect(replaced).toBe(1);
+    });
   });
 });

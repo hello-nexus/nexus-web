@@ -692,6 +692,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
   const themeHistory = useMemo<PanelThemeHistory>(() => ({
     beforePersist: (before, keys) => recordEditRef.current?.({ theme: { state: before, keys } }),
     beforeTemplate: slot => recordEditRef.current?.({ template: slot }),
+    templateReplaced: () => resetHistoryRef.current(),
     recordRead: (next, first) => {
       const key = themeKey(next);
       const prior = first ? panelEnd.get(device.id)?.theme : themeKnownRef.current ?? undefined;

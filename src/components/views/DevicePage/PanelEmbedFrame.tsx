@@ -324,7 +324,7 @@ export function PanelEmbedFrame({
       if (e.defaultPrevented || e.code !== 'KeyZ' || !(e.metaKey || e.ctrlKey)) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-      window.dispatchEvent(new KeyboardEvent('keydown', { code: e.code, metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, bubbles: true, cancelable: true }));
+      document.dispatchEvent(new KeyboardEvent('keydown', { code: e.code, metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, bubbles: true, cancelable: true }));
     };
     win.addEventListener('keydown', relay);
     return () => win.removeEventListener('keydown', relay);

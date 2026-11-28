@@ -61,6 +61,8 @@ export interface PanelThemeHistory {
   beforeTemplate: (slot: TemplateSlotEdit) => void;
   /** The record was read again: `first` for the load, else a read that may have been replaced from outside. */
   recordRead: (next: PanelThemeState, first: boolean) => void;
+  /** A preset slot this page wrote was changed by something else (Lighting, another panel). */
+  templateReplaced: () => void;
 }
 
 export function normalizePanelThemeMode(value?: string | null): ThemeMode {
@@ -355,6 +357,11 @@ export function usePanelTheme(
   const historyRef = useRef(history);
   historyRef.current = history;
   const recordReadOnce = useRef(false);
+  // Theme writes of ours that have not come back: a record read meanwhile still shows the theme from before them.
+  const themeWritesInFlight = useRef(0);
+  // The preset slots this page wrote: the state written (the global presets show it only after their refresh), and
+  // every state that is ours, so a different one at the slot is a change from outside.
+  const templateWrites = useRef(new Map<string, { written: EffectState; ours: Set<string> }>());
   useEffect(() => {
     themeRef.current = theme;
     if (!previewingRef.current) settledRef.current = theme;
@@ -375,7 +382,7 @@ export function usePanelTheme(
     if (!recordLoaded) return;
     previewingRef.current = false;
     const rebuilt = buildPanelTheme(prefs, record);
-    historyRef.current?.recordRead(rebuilt, !recordReadOnce.current);
+    if (themeWritesInFlight.current === 0 || !recordReadOnce.current) historyRef.current?.recordRead(rebuilt, !recordReadOnce.current);
     recordReadOnce.current = true;
     setTheme(rebuilt);
   }, [prefs, record, recordLoaded]);
@@ -393,9 +400,11 @@ export function usePanelTheme(
       historyRef.current?.beforePersist(settled, keys);
     }
     previewingRef.current = false;
+    themeWritesInFlight.current++;
     patchPanelDevice(deviceId, patch)
       .then(() => broadcastLayoutChanged())
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => { themeWritesInFlight.current--; });
   }, [persist, deviceId]);
 
   const commitThemeSync = useCallback((synced: boolean) => {
@@ -507,6 +516,29 @@ export function usePanelTheme(
     persistPatch({ backgroundTemplate: nextTemplate, backgroundTemplates: nextTemplates });
   }, [persistPatch]);
 
+  const noteTemplateWrite = useCallback((effect: string, index: number, before: EffectState, written: EffectState) => {
+    const key = `${effect}:${index}`;
+    const ours = templateWrites.current.get(key)?.ours ?? new Set<string>();
+    ours.add(JSON.stringify(before));
+    ours.add(JSON.stringify(written));
+    templateWrites.current.set(key, { written, ours });
+  }, []);
+  // The slot as this page left it, which the global presets show only after their refresh.
+  const getTemplateState = useCallback((effect: string, index: number) => (
+    templateWrites.current.get(`${effect}:${index}`)?.written ?? globalTemplatesRef.current[effect]?.slots[index]
+  ), []);
+  // A slot of ours that now holds a state we never wrote was edited from outside: undoing our edit would undo theirs.
+  useEffect(() => {
+    for (const [key, { ours }] of templateWrites.current) {
+      const [effect, index] = [key.slice(0, key.lastIndexOf(':')), Number(key.slice(key.lastIndexOf(':') + 1))];
+      const now = globalTemplates[effect]?.slots[index];
+      if (now && !ours.has(JSON.stringify(now))) {
+        templateWrites.current.delete(key);
+        historyRef.current?.templateReplaced();
+      }
+    }
+  }, [globalTemplates]);
+
   // Editing the background preset's params writes the UNIVERSAL slot (global
   // Templates) - so it also moves the LEDs when this is the live preset. The
   // draft shows it live until the global refresh lands.
@@ -517,11 +549,13 @@ export function usePanelTheme(
     if (!bundle) return;
     const slots = bundle.slots.slice();
     const index = Math.min(Math.max(template, 0), slots.length - 1);
-    historyRef.current?.beforeTemplate({ effect, index, state: slots[index] });
+    const before = templateWrites.current.get(`${effect}:${index}`)?.written ?? slots[index];
+    historyRef.current?.beforeTemplate({ effect, index, state: before });
+    noteTemplateWrite(effect, index, before, state);
     slots[index] = state;
     setDraftBackgroundState(state);
     saveAnimateTemplates({ ...gt, [effect]: { ...bundle, slots } }).catch(() => {});
-  }, []);
+  }, [noteTemplateWrite]);
 
   const commitBackgroundOpacity = useCallback((opacity: number) => {
     const nextOpacity = normalizePanelBackgroundOpacity(opacity);
@@ -646,9 +680,11 @@ export function usePanelTheme(
     if (persist && deviceId) {
       const all = themePatchFromState(next) as Record<string, unknown>;
       const patch = Object.fromEntries(keys.filter(key => key in all).map(key => [key, all[key]])) as PanelDevicePatch;
+      themeWritesInFlight.current++;
       patchPanelDevice(deviceId, patch)
         .then(() => broadcastLayoutChanged())
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => { themeWritesInFlight.current--; });
     }
   }, [persist, deviceId]);
 
@@ -658,11 +694,11 @@ export function usePanelTheme(
     const bundle = gt[slot.effect];
     if (!bundle) return;
     const slots = bundle.slots.slice();
+    noteTemplateWrite(slot.effect, slot.index, getTemplateState(slot.effect, slot.index) ?? slot.state, slot.state);
     slots[slot.index] = slot.state;
     setDraftBackgroundState(slot.state);
     saveAnimateTemplates({ ...gt, [slot.effect]: { ...bundle, slots } }).catch(() => {});
-  }, []);
-  const getTemplateState = useCallback((effect: string, index: number) => globalTemplatesRef.current[effect]?.slots[index], []);
+  }, [noteTemplateWrite, getTemplateState]);
 
   const getSettledTheme = useCallback(() => settledRef.current, []);
 

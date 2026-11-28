@@ -33,6 +33,9 @@ export function configEditKey(a: PanelLayout, b: PanelLayout): string | null {
       const wb = pb.widgets[w];
       if (JSON.stringify(wa) === JSON.stringify(wb)) continue;
       if (wa.id !== wb.id || JSON.stringify({ ...wa, config: undefined }) !== JSON.stringify({ ...wb, config: undefined }) || changed) return null;
+      // A repeated save is a slider or typing; a switch flipped twice is two edits.
+      const flags = Object.keys({ ...wa.config, ...wb.config }).every(k => typeof (wa.config ?? {})[k] === 'boolean' || typeof (wb.config ?? {})[k] === 'boolean' || JSON.stringify((wa.config ?? {})[k]) === JSON.stringify((wb.config ?? {})[k]));
+      if (flags) return null;
       changed = `config:${wa.id}`;
     }
   }
@@ -109,19 +112,18 @@ export function useEditHistory<T extends object>({ store, enabled, counterpart, 
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
-  // Acts after every other key listener has run: a nested editor with a history of its own (a Deck instance, the LED
-  // map) takes the key and calls preventDefault, and then this page's history must not undo a second thing.
+  // A nested editor with a history of its own (an open Deck) listens on `document`, which the key reaches before this
+  // window listener, and takes it with preventDefault: then this page's history must not undo a second thing.
   useEffect(() => {
     const mac = isApplePlatform();
     const onKey = (e: KeyboardEvent) => {
       if (!enabledRef.current || e.code !== 'KeyZ' || !(mac ? e.metaKey : e.ctrlKey)) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-      setTimeout(() => {
-        if (e.defaultPrevented) return;
-        if (e.shiftKey) redo();
-        else undo();
-      }, 0);
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      if (e.shiftKey) redo();
+      else undo();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

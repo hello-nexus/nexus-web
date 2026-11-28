@@ -6,6 +6,7 @@ import {
 } from '../../../api/deck';
 import { useMultiplex, useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { useUndoRedo } from '../../../hooks/useUndoRedo';
+import { isApplePlatform } from '../../../lib/platform';
 import { makePresetDeckTarget, type DeckTarget } from './deckTarget';
 import { AUTO_SAVE_DEBOUNCE_MS, emptyDeck, normalizeDeckConfig } from './deckLayout';
 import type { DeckConfig } from './types';
@@ -242,12 +243,24 @@ function useOwnDeckInstance(
 
   const undoRef = useRef<() => void>(() => {});
   const redoRef = useRef<() => void>(() => {});
-  const undoRedo = useUndoRedo<DeckConfig>({
-    maxDepth: MAX_UNDO_DEPTH,
-    enabled: editing,
-    onUndo: () => undoRef.current(),
-    onRedo: () => redoRef.current(),
-  });
+  // The keys are taken below, on `document`, so a page history around this editor (a window listener) can see
+  // synchronously that the key is spoken for. Only a deck that is open in an editor takes them.
+  const undoRedo = useUndoRedo<DeckConfig>({ maxDepth: MAX_UNDO_DEPTH, enabled: false });
+  const takesKeys = editing && instanceId !== null;
+  useEffect(() => {
+    if (!takesKeys) return undefined;
+    const mac = isApplePlatform();
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      if (e.code !== 'KeyZ' || !(mac ? e.metaKey : e.ctrlKey)) return;
+      e.preventDefault();
+      if (e.shiftKey) redoRef.current();
+      else undoRef.current();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [takesKeys]);
 
   const commitDeck = useCallback((next: DeckConfig) => {
     const current = presetRef.current;

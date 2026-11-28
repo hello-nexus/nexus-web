@@ -27,6 +27,10 @@ describe('configEditKey', () => {
   it('names the one widget whose config alone changed', () => {
     expect(configEditKey(layout('p1', 'a', { v: 1 }), layout('p1', 'a', { v: 2 }))).toBe('config:a');
   });
+  it('does not name a switch flipped back and forth, which is two edits', () => {
+    const flag = (on: boolean) => layout('p1', 'a', { on } as never);
+    expect(configEditKey(flag(false), flag(true))).toBeNull();
+  });
   it('is null for any other edit', () => {
     expect(configEditKey(layout('p1', 'a'), layout('p1', 'b'))).toBeNull();
     const moved = layout('p1', 'a', { v: 1 });
@@ -122,10 +126,11 @@ describe('useEditHistory', () => {
   });
 
   describe('the keyboard', () => {
-    const press = (init: KeyboardEventInit, target: EventTarget = window, prevent = false) => {
+    // Events start at the body, so a nested editor's listener on `document` sees them before this one on `window`.
+    const press = (init: KeyboardEventInit, target: EventTarget = document.body, prevent = false) => {
       const e = new KeyboardEvent('keydown', { code: 'KeyZ', ctrlKey: true, bubbles: true, cancelable: true, ...init });
-      if (prevent) window.addEventListener('keydown', ev => ev.preventDefault(), { once: true });
-      act(() => { target.dispatchEvent(e); vi.advanceTimersByTime(1); });
+      if (prevent) document.addEventListener('keydown', ev => ev.preventDefault(), { once: true });
+      act(() => { target.dispatchEvent(e); });
     };
 
     it('undoes on Ctrl+Z, redoes on Ctrl+Shift+Z, and leaves text fields alone', () => {
@@ -148,7 +153,7 @@ describe('useEditHistory', () => {
       press({});
       expect(t.state.a).toBe(1);
       t.hook.rerender({ enabled: true });
-      press({}, window, true);
+      press({}, document.body, true);
       expect(t.state.a).toBe(1);
       press({});
       expect(t.state.a).toBe(0);
