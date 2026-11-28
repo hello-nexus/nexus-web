@@ -209,7 +209,8 @@ export function Slider({
   // moved nothing, a Tab or Cmd+Z key coming up) commits nothing.
   const changedSinceCommitRef = useRef(false);
   const commitUnchangedRef = useRef(commitUnchanged);
-  commitUnchangedRef.current = commitUnchanged;
+  // A mixed slider's click unifies its devices at the shown value, so a release commits there too.
+  commitUnchangedRef.current = commitUnchanged || mixed;
   const handleChange = (next: number, commit = false) => {
     latestInputValueRef.current = next;
     changedSinceCommitRef.current = !commit;

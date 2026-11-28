@@ -60,6 +60,12 @@ export interface UseUndoRedoOptions<T = unknown> {
   scopeRef?: RefObject<HTMLElement | null>;
   /** See `HistoryShortcutOptions.scopeTag`. */
   scopeTag?: string;
+  /**
+   * Ends the open gesture when the pointer or key that drove it is let go, wherever that is: a
+   * control disabled or unmounted mid-drag cannot leave it open. Key-ups are ignored while a pointer
+   * is down. The end is deferred so a control's own release handling still sees the gesture.
+   */
+  closeGesturesOnRelease?: boolean;
 }
 
 /** A snapshot, or a function building it: the function runs only when the entry is actually recorded. */
@@ -187,6 +193,28 @@ export function useUndoRedo<T>(opts: UseUndoRedoOptions<T> = {}): UseUndoRedoRes
     closeGesture();
     setStacks({ undo: [], redo: [] });
   }, [closeGesture]);
+
+  const closeOnRelease = opts.closeGesturesOnRelease === true;
+  useEffect(() => {
+    if (!closeOnRelease) return undefined;
+    let pointerDown = false;
+    const later = () => { setTimeout(() => setTimeout(closeGesture, 0), 0); };
+    const onDown = () => { pointerDown = true; };
+    const onPointerEnd = () => { pointerDown = false; later(); };
+    const onKeyUp = () => { if (!pointerDown) later(); };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointerup', onPointerEnd, true);
+    window.addEventListener('pointercancel', onPointerEnd, true);
+    window.addEventListener('blur', onPointerEnd);
+    window.addEventListener('keyup', onKeyUp, true);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointerup', onPointerEnd, true);
+      window.removeEventListener('pointercancel', onPointerEnd, true);
+      window.removeEventListener('blur', onPointerEnd);
+      window.removeEventListener('keyup', onKeyUp, true);
+    };
+  }, [closeOnRelease, closeGesture]);
 
   useHistoryShortcut(() => onUndoRef.current?.(), () => onRedoRef.current?.(), { enabled, scopeRef: opts.scopeRef, scopeTag: opts.scopeTag });
 

@@ -1,4 +1,4 @@
-import type { Pin } from '../../../../api/lighting';
+import type { LightingColorAdjust, Pin } from '../../../../api/lighting';
 import type { EffectTemplateBundle, LightingMode } from '../../../../types/lighting';
 import type { PostProcessState } from '../effecteditor/types';
 import type { DeviceStack } from './deviceStacks';
@@ -8,7 +8,12 @@ export interface RunningLook {
   mode: LightingMode;
   activeEffect: string;
   globalColor: string;
+  /** Simple mode's reverse switch: browser-local, and the sign of the running speed. */
+  reversed: boolean;
 }
+
+/** A device's color trim and its brightness (0..100), which the tuning modal writes together. */
+export type DeviceTuning = LightingColorAdjust & { brightness: number };
 
 /**
  * What an edit is about to change. An entry records, and undo/redo restores, only these
@@ -24,6 +29,10 @@ export interface LookTouch {
   screenPP?: boolean;
   mediaPP?: boolean;
   brightness?: boolean;
+  /** Device ids whose color trim or brightness the edit changes. */
+  adjustIds?: readonly string[];
+  /** Device ids the edit renames. */
+  nameIds?: readonly string[];
 }
 
 /** The touched parts as they were. A part that had not loaded when captured is absent, so restoring never invents it. */
@@ -37,6 +46,9 @@ export interface LookParts {
   mediaPP?: PostProcessState;
   /** Master brightness percent. */
   brightness?: number;
+  adjusts?: Record<string, DeviceTuning>;
+  /** The custom name a device wore; '' for none. */
+  names?: Record<string, string>;
 }
 
 /** What was loaded when the parts were captured. */
@@ -51,6 +63,10 @@ export interface LookSources {
   screenPP: PostProcessState;
   mediaPP: PostProcessState;
   brightness: number | null;
+  /** Trim and brightness of a device, null when its card has not loaded. */
+  tuningOf: (id: string) => DeviceTuning | null;
+  /** The custom name a device wears ('' for none), null when its card has not loaded. */
+  nameOf: (id: string) => string | null;
 }
 
 export function captureParts(touch: LookTouch, src: LookSources): LookParts {
@@ -68,6 +84,16 @@ export function captureParts(touch: LookTouch, src: LookSources): LookParts {
   if (touch.screenPP) parts.screenPP = src.screenPP;
   if (touch.mediaPP) parts.mediaPP = src.mediaPP;
   if (touch.brightness && src.brightness !== null) parts.brightness = src.brightness;
+  if (touch.adjustIds?.length) {
+    const adjusts: Record<string, DeviceTuning> = {};
+    for (const id of touch.adjustIds) { const t = src.tuningOf(id); if (t) adjusts[id] = t; }
+    if (Object.keys(adjusts).length > 0) parts.adjusts = adjusts;
+  }
+  if (touch.nameIds?.length) {
+    const names: Record<string, string> = {};
+    for (const id of touch.nameIds) { const n = src.nameOf(id); if (n !== null) names[id] = n; }
+    if (Object.keys(names).length > 0) parts.names = names;
+  }
   return parts;
 }
 
@@ -81,6 +107,8 @@ export function touchOf(parts: LookParts): LookTouch {
     screenPP: parts.screenPP !== undefined,
     mediaPP: parts.mediaPP !== undefined,
     brightness: parts.brightness !== undefined,
+    adjustIds: parts.adjusts ? Object.keys(parts.adjusts) : undefined,
+    nameIds: parts.names ? Object.keys(parts.names) : undefined,
   };
 }
 
@@ -98,6 +126,10 @@ export interface LookDiff {
   templateKeys: string[];
   running: boolean;
   brightness: boolean;
+  /** Trim writes, one group per distinct target tuning. */
+  adjustGroups: { ids: string[]; tuning: DeviceTuning }[];
+  /** Devices to rename, with the name to give ('' clears it). */
+  renames: { id: string; name: string }[];
 }
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -111,7 +143,19 @@ export function diffParts(current: LookParts, target: LookParts): LookDiff {
     const group = groups.get(key);
     if (group) group.ids.push(id); else groups.set(key, { ids: [id], pin: want });
   }
+  const adjustGroups = new Map<string, { ids: string[]; tuning: DeviceTuning }>();
+  for (const [id, want] of Object.entries(target.adjusts ?? {})) {
+    if (same(current.adjusts?.[id], want)) continue;
+    const key = JSON.stringify(want);
+    const group = adjustGroups.get(key);
+    if (group) group.ids.push(id); else adjustGroups.set(key, { ids: [id], tuning: want });
+  }
+  const renames = Object.entries(target.names ?? {})
+    .filter(([id, name]) => current.names?.[id] !== name)
+    .map(([id, name]) => ({ id, name }));
   return {
+    adjustGroups: [...adjustGroups.values()],
+    renames,
     pinGroups: [...groups.values()],
     stacks: target.stacks !== undefined && !same(current.stacks, target.stacks),
     screenPP: target.screenPP !== undefined && !same(current.screenPP, target.screenPP),

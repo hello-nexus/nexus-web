@@ -357,3 +357,41 @@ describe('enforced busy guard, gesture kinds and keys, lazy snapshots', () => {
     resetModalStackForTests();
   });
 });
+
+describe('closeGesturesOnRelease', () => {
+  const settle = () => act(async () => { await new Promise(r => setTimeout(r, 20)); });
+  const undoAll = (result: { current: ReturnType<typeof useUndoRedo<number>> }) => {
+    const out: (number | null)[] = [];
+    for (let i = 0; i < 3; i++) act(() => { out.push(result.current.undo(9)); });
+    return out;
+  };
+
+  it('ends the gesture when the pointer is let go anywhere, so the next edit records', async () => {
+    const { result } = renderHook(() => useUndoRedo<number>({ closeGesturesOnRelease: true }));
+    act(() => { result.current.pushGesture(1, { key: 'a' }); });
+    act(() => { window.dispatchEvent(new Event('pointerdown')); window.dispatchEvent(new Event('pointerup')); });
+    await settle();
+    act(() => { result.current.pushGesture(2, { key: 'a' }); });
+    expect(undoAll(result)).toEqual([2, 1, null]);
+  });
+
+  it('ignores a key-up while a pointer is down, but not after it is released', async () => {
+    const { result } = renderHook(() => useUndoRedo<number>({ closeGesturesOnRelease: true }));
+    act(() => { result.current.pushGesture(1, { key: 'a' }); });
+    act(() => { window.dispatchEvent(new Event('pointerdown')); window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift' })); });
+    await settle();
+    act(() => { result.current.pushGesture(2, { key: 'a' }); });
+    expect(undoAll(result)).toEqual([1, null, null]);
+    act(() => { window.dispatchEvent(new Event('pointerup')); });
+    await settle();
+  });
+
+  it('does nothing without the option', async () => {
+    const { result } = renderHook(() => useUndoRedo<number>());
+    act(() => { result.current.pushGesture(1, { key: 'a' }); });
+    act(() => { window.dispatchEvent(new Event('pointerup')); });
+    await settle();
+    act(() => { result.current.pushGesture(2, { key: 'a' }); });
+    expect(undoAll(result)).toEqual([1, null, null]);
+  });
+});

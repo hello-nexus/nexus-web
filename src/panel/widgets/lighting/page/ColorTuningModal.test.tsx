@@ -217,3 +217,26 @@ describe('ColorTuningModal', () => {
     expect(screen.queryByRole('button', { name: 'lighting.schedule.marker.title' })).toBeNull();
   });
 });
+
+describe('ColorTuningModal history hook', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    schedule.binding = null;
+    schedule.multiplier = false;
+    fetchAdjust.mockResolvedValue({ adjustments: {} });
+    setAdjust.mockResolvedValue(null);
+  });
+
+  it('reports every scoped device as it was, before the control it is about to change', async () => {
+    let seen: Record<string, unknown> = {};
+    const onEditStart = vi.fn((before: () => Record<string, unknown>) => { seen = before(); });
+    await act(async () => {
+      render(<ColorTuningModal devices={DEVICES} deviceIds={['a', 'b']} onClose={vi.fn()} onEditStart={onEditStart} />);
+    });
+    fireEvent.change(sliderFor('lighting.devices.brightness'), { target: { value: '40' } });
+    expect(onEditStart).toHaveBeenCalledTimes(1);
+    expect(onEditStart.mock.calls[0][1]).toBe('brightness');
+    expect(seen).toMatchObject({ a: { brightness: 100, red: 1 }, b: { brightness: 60 } });
+  });
+});
+

@@ -419,10 +419,11 @@ export function LogitechSpeakerDevicePage() {
   const history = useUndoRedo<SpeakerHistorySnapshot>({
     store: speakerHistoryStore,
     enabled: !!state?.present,
+    closeGesturesOnRelease: true,
     onUndo: () => stepRef.current.undo(),
     onRedo: () => stepRef.current.redo(),
   });
-  const { push: pushHistory, pushGesture: pushHistoryGesture, endGesture: endHistoryGesture, runExclusive } = history;
+  const { push: pushHistory, pushGesture: pushHistoryGesture, runExclusive } = history;
   const record = useCallback((patch: Partial<SpeakerHistorySnapshot>, gestureKey?: string) => {
     const s = stateRef.current;
     const base = intendedRef.current ?? (s?.present ? speakerSnapshot(s) : null);
@@ -432,13 +433,6 @@ export function LogitechSpeakerDevicePage() {
     else pushHistoryGesture(entry, { key: gestureKey });
     intendedRef.current = { ...base, ...patch };
   }, [pushHistory, pushHistoryGesture]);
-  // A band drag or held arrow key is one entry from press to release.
-  useEffect(() => {
-    const close = () => { setTimeout(() => setTimeout(endHistoryGesture, 0), 0); };
-    const events = ['pointerup', 'pointercancel', 'keyup', 'blur'] as const;
-    for (const e of events) window.addEventListener(e, close);
-    return () => { for (const e of events) window.removeEventListener(e, close); };
-  }, [endHistoryGesture]);
   const stepHistory = (direction: 'undo' | 'redo') => {
     void runExclusive(async h => {
       const s = stateRef.current;

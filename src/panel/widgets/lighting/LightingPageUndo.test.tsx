@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchAnimateSettings, fetchLightingDevices, fetchPins, fetchStaticSettings, saveAnimateTemplates, setPins, startAnimate, startStatic, type Pin } from '../../../api/lighting';
+import { renameLightingDevice, fetchAnimateSettings, fetchLightingDevices, fetchPins, fetchStaticSettings, saveAnimateTemplates, setPins, startAnimate, startStatic, type Pin } from '../../../api/lighting';
 import { UiSettingsProvider } from '../../../hooks/useUiSettings';
 import { LightingPage } from './LightingPage';
 import { clearHistorySessionStoresForTests } from '../../../hooks/historySessionStore';
@@ -88,7 +88,8 @@ vi.mock('./page/StaticPickerCanvas', () => ({
 // The stub exposes what the pins ride on: the pins the rail is handed, the
 // source a press pins to, the disabled reason, and the callbacks.
 vi.mock('./page/DevicePanel', () => ({
-  DevicePanel: ({ pins, pinSource, pinDisabledReason, pinTargetName, onSetPin, onSetSelection, pickTargetIds, pulse }: {
+  DevicePanel: ({ pins, pinSource, pinDisabledReason, pinTargetName, onSetPin, onSetSelection, pickTargetIds, pulse, onRenameDevice }: {
+    onRenameDevice?: (id: string, name: string) => void;
     pins?: Record<string, Pin>;
     pinSource?: string | null;
     pinDisabledReason?: string;
@@ -108,6 +109,7 @@ vi.mock('./page/DevicePanel', () => ({
       data-disabled={pinDisabledReason ?? ''}
     >
       <button type="button" onClick={() => onSetPin?.(['a'], !pins?.a)}>toggle</button>
+      <button type="button" onClick={() => onRenameDevice?.('a', 'Desk fan')}>rename-a</button>
       <button type="button" onClick={() => onSetSelection(new Set(['a']), 'a')}>select-a</button>
       <button type="button" onClick={() => onSetSelection(new Set(['a', 'b']), 'a')}>select-ab</button>
       <button type="button" onClick={() => onSetSelection(new Set(['b', 'a']), 'b')}>select-ba</button>
@@ -186,6 +188,7 @@ vi.mock('../../../api/lighting', async importOriginal => {
     startScreenMirror: vi.fn(() => Promise.resolve(null)),
     stopLighting: vi.fn(() => Promise.resolve(null)),
     setMusicReactive: vi.fn(() => Promise.resolve(null)),
+    renameLightingDevice: vi.fn(() => Promise.resolve(null)),
     setPins: vi.fn(() => Promise.resolve(true)),
     fetchPins: vi.fn(() => Promise.resolve({})),
   };
@@ -341,8 +344,11 @@ describe('LightingPage undo', () => {
     renderPage();
     await hydrated();
     fireEvent.click(screen.getByText('drag-a'));
-    fireEvent.pointerUp(window);
-    await new Promise(r => setTimeout(r, 30));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fireEvent.pointerUp(window);
+      await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    } finally { vi.useRealTimers(); }
     fireEvent.click(screen.getByText('drag-b'));
     fireEvent.click(screen.getByText('release'));
     fireEvent.click(undoButton());
@@ -382,5 +388,15 @@ describe('LightingPage undo', () => {
     fireEvent.click(undoButton());
     await waitFor(() => expect(setPins).toHaveBeenCalled());
     expect(vi.mocked(setPins).mock.calls.every(c => (c[0] as string[]).join() === 'a')).toBe(true);
+  });
+
+  it('a device rename is undone by clearing the custom name it replaced', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('rail')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('rename-a'));
+    expect(renameLightingDevice).toHaveBeenLastCalledWith('a', 'Desk fan');
+    await waitFor(() => expect(undoButton()).toBeEnabled());
+    fireEvent.click(undoButton());
+    await waitFor(() => expect(renameLightingDevice).toHaveBeenLastCalledWith('a', ''));
   });
 });

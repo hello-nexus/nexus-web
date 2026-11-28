@@ -9,7 +9,7 @@ const bundle = (intensity: number): EffectTemplateBundle => ({
 });
 const pp = { hue: 0, colorize: 0, saturation: 1, contrast: 1 };
 const sources = (over: Partial<LookSources> = {}): LookSources => ({
-  running: { mode: 'animate', activeEffect: 'fire', globalColor: '' },
+  running: { mode: 'animate', activeEffect: 'fire', globalColor: '', reversed: false },
   templates: { fire: bundle(1), rainbow: bundle(1) },
   templatesLoaded: true,
   pins: { a: { kind: 'mirror' }, b: { kind: 'media' } },
@@ -19,6 +19,8 @@ const sources = (over: Partial<LookSources> = {}): LookSources => ({
   screenPP: pp,
   mediaPP: pp,
   brightness: 80,
+  tuningOf: id => (id === 'a' ? { red: 1, green: 1, blue: 1, temperature: 0, saturation: 1, colorOrder: 'RGB', brightness: 100 } as never : null),
+  nameOf: id => (id === 'a' ? '' : null),
   ...over,
 });
 
@@ -49,7 +51,7 @@ describe('captureParts', () => {
 describe('diffParts', () => {
   it('reports nothing for equal parts', () => {
     const a = captureParts({ running: true, templateKeys: ['fire'], pinIds: ['a'], brightness: true }, sources());
-    expect(diffParts(a, a)).toEqual({ pinGroups: [], stacks: false, screenPP: false, mediaPP: false, templateKeys: [], running: false, brightness: false });
+    expect(diffParts(a, a)).toEqual({ pinGroups: [], stacks: false, screenPP: false, mediaPP: false, templateKeys: [], running: false, brightness: false, adjustGroups: [], renames: [] });
   });
 
   it('groups pin writes by target, and unpins an id the target did not wear', () => {
@@ -72,10 +74,30 @@ describe('diffParts', () => {
 
   it('flags a running, post-process or brightness change only when that part is held', () => {
     const target = captureParts({ running: true, brightness: true }, sources());
-    const current = captureParts({ running: true, brightness: true }, sources({ running: { mode: 'static', activeEffect: 'checker', globalColor: '#f00' }, brightness: 20 }));
+    const current = captureParts({ running: true, brightness: true }, sources({ running: { mode: 'static', activeEffect: 'checker', globalColor: '#f00', reversed: false }, brightness: 20 }));
     const d = diffParts(current, target);
     expect(d.running).toBe(true);
     expect(d.brightness).toBe(true);
     expect(d.screenPP).toBe(false);
+  });
+});
+
+describe('reverse, tuning and names', () => {
+  it('a change of the reverse switch alone is a running change', () => {
+    const target = captureParts({ running: true }, sources());
+    const current = captureParts({ running: true }, sources({ running: { mode: 'animate', activeEffect: 'fire', globalColor: '', reversed: true } }));
+    expect(diffParts(current, target).running).toBe(true);
+  });
+
+  it('captures tuning and names only for loaded cards, and diffs them per device', () => {
+    const parts = captureParts({ adjustIds: ['a', 'zz'], nameIds: ['a', 'zz'] }, sources());
+    expect(Object.keys(parts.adjusts!)).toEqual(['a']);
+    expect(parts.names).toEqual({ a: '' });
+    const dimmer = { ...parts, adjusts: { a: { ...parts.adjusts!.a, brightness: 30 } }, names: { a: 'Mine' } };
+    const d = diffParts(dimmer, parts);
+    expect(d.adjustGroups).toEqual([{ ids: ['a'], tuning: parts.adjusts!.a }]);
+    expect(d.renames).toEqual([{ id: 'a', name: '' }]);
+    expect(diffParts(parts, parts)).toMatchObject({ adjustGroups: [], renames: [] });
+    expect(touchOf(parts)).toMatchObject({ adjustIds: ['a'], nameIds: ['a'] });
   });
 });

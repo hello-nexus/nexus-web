@@ -11,7 +11,7 @@ import {
   fetchCurrentSync, fetchAvailableMappings,
   setLightingPaused,
   resetDeviceLayouts, applyDeviceLayouts, setActiveLayoutPreset, updateLayoutPreset, identifyLightingDevice,
-  fetchLightingColorAdjust, setGlobalBrightness,
+  fetchLightingColorAdjust, setGlobalBrightness, setLightingColorAdjust, NEUTRAL_COLOR_ADJUST,
   type LightingDevice, type LightingColorAdjust, type LedMapEntry, type Pin, type PostProcessSettings,
   type DeviceLayoutDto, type PresetApp,
 } from '../../../api/lighting';
@@ -23,7 +23,7 @@ import { RailSearchButton, RailSearchField, useRailSearch } from '../../../compo
 import { useUndoRedo, type RestoreHandle } from '../../../hooks/useUndoRedo';
 import { createHistorySessionStore } from '../../../hooks/historySessionStore';
 import { LIGHTING_DRAWER_HISTORY_SCOPE } from './page/historyScopes';
-import { captureParts, diffParts, isEmptyParts, mergeTemplateKeys, touchOf, type LookParts, type LookTouch } from './page/lookHistory';
+import { captureParts, diffParts, isEmptyParts, mergeTemplateKeys, touchOf, type DeviceTuning, type LookParts, type LookTouch } from './page/lookHistory';
 import { useShaderParams } from '../../../hooks/useShaderParams';
 import { SensorSignalProvider } from '../../../hooks/SensorSignalProvider';
 import { useLayoutPresets, devicesToLayouts, devicesToPower } from './page/useLayoutPresets';
@@ -189,6 +189,8 @@ interface LookHistoryHooks {
   push: (touch: LookTouch) => void;
   /** One entry for a whole drag of the control named `key`: only the first call of the gesture records. */
   gesture: (touch: LookTouch, key: string) => void;
+  /** Like `gesture`, for parts only the caller knows as they were (a modal holding values the page has not refetched). */
+  gestureParts: (parts: () => LookParts, key: string) => void;
   end: () => void;
 }
 
@@ -321,7 +323,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const pushLayoutRef = useRef<((snap: LayoutHistorySnapshot) => void) | null>(null);
   const captureLayoutRef = useRef<(powerIds: string[]) => LayoutPart>(() => ({ layouts: {}, power: {}, activeId: null, powerIds: [] }));
   const captureLookRef = useRef<(touch: LookTouch) => LookParts>(() => ({}));
-  const lookHistoryRef = useRef<LookHistoryHooks>({ push: () => {}, gesture: () => {}, end: () => {} });
+  const lookHistoryRef = useRef<LookHistoryHooks>({ push: () => {}, gesture: () => {}, gestureParts: () => {}, end: () => {} });
   const stacksLoadedRef = useRef(false);
   // A restore may drag a pin write or an effect start behind it; these let it replace what is still queued.
   const colorQueueCancelRef = useRef<() => Promise<void>>(async () => {});
@@ -1650,7 +1652,8 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     saveLightingGroups(next).catch(() => { /* 3s poll reconciles */ });
   }, []);
 
-  const handleRenameDevice = useCallback((id: string, name: string) => {
+  // Raw: no history entry (a restore, or the handler below, which records one first).
+  const renameDeviceRaw = useCallback((id: string, name: string) => {
     renameLightingDevice(id, name).catch(() => { /* 3s poll reconciles */ });
     setDevices(prev => prev.map(d => {
       if (d.id === id) {
@@ -1676,6 +1679,11 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       return d;
     }));
   }, []);
+
+  const handleRenameDevice = useCallback((id: string, name: string) => {
+    lookHistoryRef.current.push({ nameIds: [id] });
+    renameDeviceRaw(id, name);
+  }, [renameDeviceRaw]);
 
   // Device list ordering: HTML5 drag/drop on ZoneCard, persisted to
   // localStorage. Mirrors the fan-card reorder pattern, but local-only -
@@ -1805,6 +1813,8 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   // no topic, so this refetches with the device list and once the modal's last
   // write lands. Only the newest request's answer is kept.
   const [colorAdjusts, setColorAdjusts] = useState<Record<string, LightingColorAdjust>>({});
+  const colorAdjustsRef = useRef(colorAdjusts);
+  colorAdjustsRef.current = colorAdjusts;
   const colorAdjustSeqRef = useRef(0);
   const refreshColorAdjust = useCallback(async () => {
     const seq = ++colorAdjustSeqRef.current;
@@ -2024,7 +2034,8 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   // history entry, and only what differs from `current` is written, for only the ids and
   // effect keys the entry holds.
   const applyLook = useCallback(async (target: LookParts, current: LookParts) => {
-    await colorQueueCancelRef.current();
+    // Only a restore that writes pins can be overtaken by a color drag's queued write.
+    if (Object.keys(target.pins ?? {}).length > 0) await colorQueueCancelRef.current();
     const d = diffParts(current, target);
     for (const group of d.pinGroups) await applyPinsRaw(group.ids, group.pin);
     if (d.stacks && target.stacks) {
@@ -2060,14 +2071,18 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     const runningMode = target.running?.mode ?? modeRef.current;
     const runningKey = target.running?.activeEffect ?? activeEffectRef.current;
     // Through the same throttle as a drag's writes, so one still waiting there is replaced instead of landing after this.
-    const startAnimateLook = (key: string) => {
-      const state = startState(key);
+    const startAnimateLook = (key: string, reversed: boolean) => {
+      const bundle = templates[key];
+      // A Simple-mode animation runs its first preset, and reverse is the sign of its speed.
+      const simple = simpleDashboard && isSimpleAnimation(key) && bundle?.selected === SIMPLE_SLOT;
+      const state = simple ? simpleAnimationState(bundle.slots[SIMPLE_SLOT], reversed) : startState(key);
       throttleAnimate(() => {
         startAnimate(key, state.speed, state.intensity, state.hue, state.colorize, state.saturation, state.contrast, state.params, true, state.sensors, simpleDashboard).catch(() => {});
       });
     };
     if (d.running && target.running) {
-      const { mode: m, activeEffect: key, globalColor } = target.running;
+      const { mode: m, activeEffect: key, globalColor, reversed } = target.running;
+      setSimpleReversed(reversed);
       setMode(m);
       setPausedState(false);
       setRawSync(m === 'animate' ? key : m);
@@ -2076,7 +2091,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
           setActiveEffect(key);
           animateEffectRef.current = key;
           setGlobalColor('');
-          startAnimateLook(key);
+          startAnimateLook(key, reversed);
           publishControlSync({ domain: 'lighting', mode: 'animate', rawSync: key, effect: key });
         } else if (m === 'static') {
           if (key) { setActiveEffect(key); staticEffectRef.current = key; }
@@ -2099,9 +2114,9 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
           await resumeLightingRef.current(m);
         }
       } catch { /* the sync poll reconciles */ }
-    } else if (d.templateKeys.includes(activeEffectRef.current) && !target.running) {
+    } else if (d.templateKeys.includes(activeEffectRef.current) && !d.running) {
       // The running effect's own preset changed: it plays the restored values.
-      if (runningMode === 'animate') startAnimateLook(runningKey);
+      if (runningMode === 'animate') startAnimateLook(runningKey, simpleReversedRef.current);
       else if (runningMode === 'static' && !globalColorRef.current) {
         const state = startState(runningKey);
         throttleAnimate(() => {
@@ -2109,12 +2124,15 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
         });
       }
     }
+    for (const group of d.adjustGroups) await setLightingColorAdjust(group.ids, group.tuning).catch(() => { /* best-effort */ });
+    for (const { id, name } of d.renames) renameDeviceRaw(id, name);
+    if (d.adjustGroups.length > 0) await refreshDevices();
     if (d.brightness && target.brightness !== undefined) {
       brightnessRef.current = target.brightness;
       setBrightnessSync(prev => ({ percent: target.brightness!, nonce: (prev?.nonce ?? 0) + 1 }));
       await setGlobalBrightness(target.brightness / 100).catch(() => {});
     }
-  }, [applyPinsRaw, setMode, setRawSync, setGlobalColor, setPausedState, simpleDashboard, throttleAnimate]);
+  }, [applyPinsRaw, refreshDevices, renameDeviceRaw, setMode, setRawSync, setGlobalColor, setPausedState, setSimpleReversed, simpleDashboard, throttleAnimate]);
 
   // Takes the page to `restored`, writing only the halves and parts the entry holds that differ from `current`.
   const applySnapshot = useCallback(async (restored: LayoutHistorySnapshot, current: LayoutHistorySnapshot) => {
@@ -2157,6 +2175,23 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       let current: LayoutHistorySnapshot = {};
       const restored = (direction === 'undo' ? h.undo : h.redo)(r => { current = currentFor(r); return current; });
       if (!restored) return;
+      // The tuning modal holds values the page has not refetched, so the entry redo needs is read from the service.
+      const adjustIds = Object.keys(restored.look?.adjusts ?? {});
+      if (adjustIds.length > 0 && current.look) {
+        const [adj, list] = await Promise.all([
+          fetchLightingColorAdjust().catch(() => null),
+          fetchLightingDevices().catch(() => null),
+        ]);
+        if (adj && list) {
+          const fresh: Record<string, DeviceTuning> = {};
+          for (const id of adjustIds) {
+            const dev = list.devices?.find(x => x.id === id);
+            if (dev) fresh[id] = { ...(adj.adjustments?.[id] ?? NEUTRAL_COLOR_ADJUST), brightness: dev.brightness ?? 100 };
+          }
+          // The redo stack holds this same object.
+          current.look.adjusts = fresh;
+        }
+      }
       await applySnapshot(restored, current);
     });
   }, [applySnapshot, currentFor]);
@@ -2180,6 +2215,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     enabled: editorTarget === null && studioTarget === null,
     // The fullscreen effect drawer is part of this page's editing surface.
     scopeTag: LIGHTING_DRAWER_HISTORY_SCOPE,
+    closeGesturesOnRelease: true,
     onUndo: handleUndoLayout,
     onRedo: handleRedoLayout,
     store: layoutHistoryStore,
@@ -2194,7 +2230,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     powerIds,
   });
   captureLookRef.current = (touch: LookTouch) => captureParts(touch, {
-    running: { mode: modeRef.current, activeEffect: activeEffectRef.current, globalColor: globalColorRef.current },
+    running: { mode: modeRef.current, activeEffect: activeEffectRef.current, globalColor: globalColorRef.current, reversed: simpleReversedRef.current },
     templates: effectTemplatesRef.current,
     templatesLoaded: Object.keys(effectTemplatesRef.current).length > 0,
     pins: pinsRef.current,
@@ -2204,21 +2240,19 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     screenPP: postProcessRef.current.screen,
     mediaPP: postProcessRef.current.media,
     brightness: brightnessRef.current,
+    tuningOf: id => {
+      const d = devicesRef.current.find(x => x.id === id);
+      return d ? { ...(colorAdjustsRef.current[id] ?? NEUTRAL_COLOR_ADJUST), brightness: d.brightness ?? 100 } : null;
+    },
+    nameOf: id => {
+      const d = devicesRef.current.find(x => x.id === id);
+      return d ? (d.originalName !== undefined ? d.name : '') : null;
+    },
   });
   useEffect(() => {
     if (layoutHistoryProfile !== null && layoutHistoryProfile !== activeProfileKey) resetLayoutHistory();
     layoutHistoryProfile = activeProfileKey;
   }, [activeProfileKey, resetLayoutHistory]);
-
-  // A drag ends where the pointer or key is let go, whichever control owned it, so a gesture whose
-  // control vanished or was disabled mid-drag cannot stay open and swallow later edits. Two
-  // deferrals let a control's own release handling (which may still read the gesture) run first.
-  useEffect(() => {
-    const close = () => { setTimeout(() => setTimeout(() => lookHistoryRef.current.end(), 0), 0); };
-    const events = ['pointerup', 'pointercancel', 'keyup', 'blur'] as const;
-    for (const e of events) window.addEventListener(e, close);
-    return () => { for (const e of events) window.removeEventListener(e, close); };
-  }, []);
 
   lookHistoryRef.current = {
     push: touch => {
@@ -2226,6 +2260,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       if (!isEmptyParts(look)) pushLayout({ look });
     },
     gesture: (touch, key) => pushLayoutGesture(() => ({ look: captureLookRef.current(touch) }), { key }),
+    gestureParts: (parts, key) => pushLayoutGesture(() => ({ look: parts() }), { key }),
     end: endLayoutGesture,
   };
 
@@ -3648,6 +3683,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       )}
       {colorTuningIds && (
         <ColorTuningModal
+          onEditStart={(before, key) => lookHistoryRef.current.gestureParts(() => ({ adjusts: before() }), `tuning:${key}`)}
           devices={tunableDevices}
           deviceIds={colorTuningIds}
           onClose={lastWrite => { setColorTuningIds(null); void lastWrite.then(refreshDevices); }}
