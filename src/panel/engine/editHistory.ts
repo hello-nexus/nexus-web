@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { isApplePlatform } from '../../lib/platform';
-import { useUndoRedo, type UndoRedoStore } from '../../hooks/useUndoRedo';
+import { useHistoryShortcut, useUndoRedo, type UndoRedoStore } from '../../hooks/useUndoRedo';
+import { PANEL_EDITOR_SHEET_HISTORY_SCOPE } from '../editor/sheetHistoryScope';
 import type { PanelLayout } from '../types';
 
 /** A repeated edit of one thing (a slider saving its widget's config on every move) closes after this much quiet. */
@@ -71,8 +71,6 @@ export function useEditHistory<T extends object>({ store, enabled, counterpart, 
   counterpartRef.current = counterpart;
   const applyRef = useRef(apply);
   applyRef.current = apply;
-  const enabledRef = useRef(enabled);
-  enabledRef.current = enabled;
   const apiRef = useRef<{ undo: (c: T) => T | null; redo: (c: T) => T | null } | null>(null);
   const lastKey = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -112,22 +110,9 @@ export function useEditHistory<T extends object>({ store, enabled, counterpart, 
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
-  // A nested editor with a history of its own (an open Deck) listens on `document`, which the key reaches before this
-  // window listener, and takes it with preventDefault: then this page's history must not undo a second thing.
-  useEffect(() => {
-    const mac = isApplePlatform();
-    const onKey = (e: KeyboardEvent) => {
-      if (!enabledRef.current || e.code !== 'KeyZ' || !(mac ? e.metaKey : e.ctrlKey)) return;
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-      if (e.defaultPrevented) return;
-      e.preventDefault();
-      if (e.shiftKey) redo();
-      else undo();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [undo, redo]);
+  // Page-level: any open modal mutes it, except a surface tagged for this history. A nested editor with a history of
+  // its own (an open Deck) listens on `document` and takes the key first; the shortcut hook then sees it taken.
+  useHistoryShortcut(undo, redo, { enabled, scopeTag: PANEL_EDITOR_SHEET_HISTORY_SCOPE });
 
   return { record, undo, redo, reset, canUndo: history.canUndo, canRedo: history.canRedo };
 }

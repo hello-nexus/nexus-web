@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PanelLayout } from '../types';
+import { pushModalStackEntry, removeModalStackEntry } from '../../components/common/Overlay/modalStack';
 import { configEditKey, createHistoryStore, EDIT_REPEAT_IDLE_MS, keyedHistoryStore, layoutEditsDiffer, useEditHistory } from './editHistory';
 
 const layout = (activePageId: string, widgetId = 'a', config: Record<string, number> = {}, extra: Partial<PanelLayout> = {}): PanelLayout => ({
@@ -145,6 +146,41 @@ describe('useEditHistory', () => {
       press({ shiftKey: true });
       expect(t.state.a).toBe(1);
       field.remove();
+    });
+
+    const modal = (historyScope?: string) => pushModalStackEntry({ id: 'm', containerRef: { current: document.createElement('div') }, trapFocus: false, historyScope, onEscape: () => false, onEnter: () => false });
+    afterEach(() => removeModalStackEntry('m'));
+
+    it('is muted by an open modal, and live over the editor sheet it is tagged for', () => {
+      const t = setup();
+      act(() => { t.hook.result.current.record({ a: 0 }); t.state.a = 1; });
+      modal();
+      press({});
+      expect(t.state.a).toBe(1);
+      removeModalStackEntry('m');
+      modal('panel-editor-sheet');
+      press({});
+      expect(t.state.a).toBe(0);
+    });
+
+    it('stays live with focus on a range, checkbox, radio or button, but not a text field', () => {
+      const t = setup();
+      const redoable = () => { act(() => { t.hook.result.current.record({ a: 0 }); t.state.a = 1; }); };
+      for (const type of ['range', 'checkbox', 'radio', 'button']) {
+        redoable();
+        const input = document.createElement('input');
+        input.type = type;
+        document.body.appendChild(input);
+        press({}, input);
+        expect(t.state.a).toBe(0);
+        input.remove();
+      }
+      redoable();
+      const text = document.createElement('input');
+      document.body.appendChild(text);
+      press({}, text);
+      expect(t.state.a).toBe(1);
+      text.remove();
     });
 
     it('stays out when disabled, or when another listener already took the key', () => {

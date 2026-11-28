@@ -25,8 +25,21 @@ import styles from '../LightingPage.module.scss';
  * Renders as a labelled stacked slider so it reads as the first control in the
  * effect dock's stack rather than a separate widget.
  */
-export function GlobalBrightnessSlider({ serviceOnline }: { serviceOnline: boolean }) {
+export function GlobalBrightnessSlider({ serviceOnline, onValue, onEditStart, onEditEnd, syncTo }: {
+  serviceOnline: boolean;
+  /** Every value the slider learns of, from the service or from an edit. */
+  onValue?: (percent: number) => void;
+  /** Before an edit changes the value, so a history can record the one it replaces. Repeats within one drag. */
+  onEditStart?: () => void;
+  /** The edit was committed. */
+  onEditEnd?: () => void;
+  /** A value set from outside (an undo): shown at once, ahead of the post-edit refetch hold. A new `nonce` applies it. */
+  syncTo?: { percent: number; nonce: number };
+}) {
   const { binding, modal } = useLightingScheduleBinding(serviceOnline);
+  // Read through refs so an inline callback from the parent does not retrigger the fetch effect.
+  const hooksRef = useRef({ onValue, onEditStart, onEditEnd });
+  hooksRef.current = { onValue, onEditStart, onEditEnd };
   // Null until the first fetch resolves, to avoid flashing 100% on
   // mount when the persisted value is anything else.
   const [percent, setPercent] = useState<number | null>(null);
@@ -40,7 +53,9 @@ export function GlobalBrightnessSlider({ serviceOnline }: { serviceOnline: boole
     if (Date.now() < localEditUntilRef.current) return;
     fetchGlobalBrightness().then(data => {
       if (!data) return;
-      setPercent(Math.round(Math.max(0, Math.min(1, data.value)) * 100));
+      const next = Math.round(Math.max(0, Math.min(1, data.value)) * 100);
+      setPercent(next);
+      hooksRef.current.onValue?.(next);
     }).catch(() => { /* best-effort */ });
   }, []);
 
@@ -48,6 +63,14 @@ export function GlobalBrightnessSlider({ serviceOnline }: { serviceOnline: boole
     if (!serviceOnline) return;
     refresh();
   }, [serviceOnline, refresh]);
+
+  const syncNonce = syncTo?.nonce;
+  const syncPercent = syncTo?.percent;
+  useEffect(() => {
+    if (syncNonce === undefined || syncPercent === undefined) return;
+    localEditUntilRef.current = 0;
+    setPercent(syncPercent);
+  }, [syncNonce, syncPercent]);
 
   // Stay in sync if another client (or a profile load) mutates the global
   // brightness. Every /lighting/* mutation publishes a `lighting` frame.
@@ -57,15 +80,24 @@ export function GlobalBrightnessSlider({ serviceOnline }: { serviceOnline: boole
     setGlobalBrightness(Math.max(0, Math.min(1, next / 100))).catch(() => { /* best-effort */ });
   }, []);
 
+  // True from the first change of a drag until its commit; a commit with none is a typed edit.
+  const draggingRef = useRef(false);
   const handleChange = useCallback((value: number) => {
+    draggingRef.current = true;
+    hooksRef.current.onEditStart?.();
     localEditUntilRef.current = Date.now() + 1500;
     setPercent(value);
+    hooksRef.current.onValue?.(value);
     throttle(() => sendValue(value));
   }, [sendValue, throttle]);
 
   const handleCommit = useCallback((value: number) => {
+    if (!draggingRef.current) hooksRef.current.onEditStart?.();
+    draggingRef.current = false;
     localEditUntilRef.current = Date.now() + 1500;
+    hooksRef.current.onValue?.(value);
     sendValue(value);
+    hooksRef.current.onEditEnd?.();
   }, [sendValue]);
 
   return (

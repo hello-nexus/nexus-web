@@ -6,7 +6,6 @@ import {
 } from '../../../api/deck';
 import { useMultiplex, useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { useUndoRedo } from '../../../hooks/useUndoRedo';
-import { isApplePlatform } from '../../../lib/platform';
 import { makePresetDeckTarget, type DeckTarget } from './deckTarget';
 import { AUTO_SAVE_DEBOUNCE_MS, emptyDeck, normalizeDeckConfig } from './deckLayout';
 import type { DeckConfig } from './types';
@@ -106,16 +105,20 @@ export const DeckInstanceProvider = DeckInstanceContext.Provider;
  * When a `DeckInstanceProvider` ancestor holds a value for this same
  * `instanceId`, that shared instance is returned directly and this call's
  * own fetch/subscribe/auto-save never runs.
+ *
+ * `historyScopeTag`: Cmd/Ctrl+Z is muted while any modal is open unless the top
+ * modal carries this `historyScope` tag, so an editor hosted in a sheet passes the sheet's.
  */
 export function useDeckInstance(
   instanceId: string | null,
   kind: 'physical' | 'widget',
   instanceGrid: { cols: number; rows: number; dials?: number },
   editing = false,
+  historyScopeTag?: string,
 ): UseDeckInstanceResult {
   const shared = useContext(DeckInstanceContext);
   const usesShared = !!shared && !!instanceId && shared.instanceId === instanceId;
-  const own = useOwnDeckInstance(usesShared ? null : instanceId, kind, instanceGrid, editing);
+  const own = useOwnDeckInstance(usesShared ? null : instanceId, kind, instanceGrid, editing, historyScopeTag);
   return usesShared ? shared!.value : own;
 }
 
@@ -124,6 +127,7 @@ function useOwnDeckInstance(
   kind: 'physical' | 'widget',
   instanceGrid: { cols: number; rows: number; dials?: number },
   editing: boolean,
+  historyScopeTag?: string,
 ): UseDeckInstanceResult {
   const [instance, setInstance] = useState<DeckInstance | null>(null);
   const [preset, setPreset] = useState<DeckPresetFull | null>(null);
@@ -243,24 +247,16 @@ function useOwnDeckInstance(
 
   const undoRef = useRef<() => void>(() => {});
   const redoRef = useRef<() => void>(() => {});
-  // The keys are taken below, on `document`, so a page history around this editor (a window listener) can see
-  // synchronously that the key is spoken for. Only a deck that is open in an editor takes them.
-  const undoRedo = useUndoRedo<DeckConfig>({ maxDepth: MAX_UNDO_DEPTH, enabled: false });
-  const takesKeys = editing && instanceId !== null;
-  useEffect(() => {
-    if (!takesKeys) return undefined;
-    const mac = isApplePlatform();
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-      if (e.code !== 'KeyZ' || !(mac ? e.metaKey : e.ctrlKey)) return;
-      e.preventDefault();
-      if (e.shiftKey) redoRef.current();
-      else undoRef.current();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [takesKeys]);
+  // Only a deck that is open in an editor takes the keys, and on `document`, which they reach before a page history's
+  // window listener, so one press undoes one thing. A modal over the editor (an icon picker, a confirm) mutes it.
+  const undoRedo = useUndoRedo<DeckConfig>({
+    maxDepth: MAX_UNDO_DEPTH,
+    enabled: editing && instanceId !== null,
+    scopeTag: historyScopeTag,
+    shortcutTarget: 'document',
+    onUndo: () => undoRef.current(),
+    onRedo: () => redoRef.current(),
+  });
 
   const commitDeck = useCallback((next: DeckConfig) => {
     const current = presetRef.current;

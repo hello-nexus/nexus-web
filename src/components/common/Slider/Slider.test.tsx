@@ -124,9 +124,9 @@ describe('Slider', () => {
   describe('end-of-drag commit', () => {
     afterEach(() => { vi.useRealTimers(); });
 
-    const mountSlider = () => {
+    const mountSlider = (extra: { commitUnchanged?: boolean } = {}) => {
       const onCommit = vi.fn();
-      render(<Slider value={10} min={0} max={100} ariaLabel="Level" onChange={() => {}} onCommit={onCommit} />);
+      render(<Slider value={10} min={0} max={100} ariaLabel="Level" onChange={() => {}} onCommit={onCommit} {...extra} />);
       return { onCommit, range: screen.getByRole('slider') };
     };
 
@@ -169,10 +169,43 @@ describe('Slider', () => {
       vi.useFakeTimers();
       const { onCommit, range } = mountSlider();
       fireEvent.pointerDown(range);
+      fireEvent.change(range, { target: { value: '7' } });
       fireEvent.pointerUp(range);
       vi.runAllTimers();
       expect(onCommit).toHaveBeenCalledTimes(1);
       fireEvent.pointerUp(document.body);
+      vi.runAllTimers();
+      expect(onCommit).toHaveBeenCalledTimes(1);
+    });
+
+    it('commits nothing for a release or key-up that followed no change', () => {
+      vi.useFakeTimers();
+      const { onCommit, range } = mountSlider();
+      fireEvent.pointerDown(range);
+      fireEvent.pointerUp(range);
+      fireEvent.keyUp(range, { key: 'Tab' });
+      fireEvent.keyUp(range, { code: 'KeyZ', ctrlKey: true, metaKey: true });
+      vi.runAllTimers();
+      expect(onCommit).not.toHaveBeenCalled();
+    });
+
+    it('commitUnchanged commits a plain release, but still not a Cmd+Z key-up', () => {
+      vi.useFakeTimers();
+      const { onCommit, range } = mountSlider({ commitUnchanged: true });
+      fireEvent.keyUp(range, { code: 'KeyZ', ctrlKey: true, metaKey: true });
+      vi.runAllTimers();
+      expect(onCommit).not.toHaveBeenCalled();
+      fireEvent.pointerDown(range);
+      fireEvent.pointerUp(range);
+      vi.runAllTimers();
+      expect(onCommit).toHaveBeenCalledTimes(1);
+    });
+
+    it('commits once for a keyboard step, on its key-up', () => {
+      vi.useFakeTimers();
+      const { onCommit, range } = mountSlider();
+      fireEvent.change(range, { target: { value: '7' } });
+      fireEvent.keyUp(range, { key: 'ArrowRight' });
       vi.runAllTimers();
       expect(onCommit).toHaveBeenCalledTimes(1);
     });

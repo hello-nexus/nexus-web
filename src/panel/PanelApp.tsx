@@ -207,6 +207,7 @@ import {
 } from './theme/panelTheme';
 import { useFocusStaticBackground, withStaticBackground } from './background/focusStaticBackground';
 import { PanelEditorSheet, type SheetMode } from './editor/PanelEditorSheet';
+import { PANEL_EDITOR_SHEET_HISTORY_SCOPE } from './editor/sheetHistoryScope';
 import { OverlayScaleContext } from '../components/common/Overlay/overlayScale';
 import { Overlay } from '../components/common/Overlay/Overlay';
 import { IncomingPairCard } from '../app/IncomingPairModal';
@@ -1458,7 +1459,7 @@ export function PanelContent({
   const isEditingDeckWidget = sheetMode === 'settings' && editingWidget?.type === 'deck';
   const editingDeckInstanceId = isEditingDeckWidget ? `widget:${editingWidget!.id}` : null;
   const editingDeckInstanceGrid = isEditingDeckWidget ? innerGridForSize(editingWidget!.size) : { cols: 0, rows: 0 };
-  const sharedDeckInstance = useDeckInstance(editingDeckInstanceId, 'widget', editingDeckInstanceGrid, true);
+  const sharedDeckInstance = useDeckInstance(editingDeckInstanceId, 'widget', editingDeckInstanceGrid, true, PANEL_EDITOR_SHEET_HISTORY_SCOPE);
   const editingImmersiveOnLoadAvailable =
     canMarkImmersiveOnLoad(paginatedLayout, editingWidget, surface, isLandscape, deviceTouch);
   const editingImmersiveOnLoad = editingWidget !== null
