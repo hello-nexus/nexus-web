@@ -4,7 +4,7 @@ import type { SpeakerState } from '../../../api/logitechSpeaker';
 import { speakerRestoreSteps, speakerSnapshot, type SpeakerHistorySnapshot } from './speakerHistory';
 
 const snap = (over: Partial<SpeakerHistorySnapshot> = {}): SpeakerHistorySnapshot => ({
-  eqEnabled: true, bands: [0, 0, 0], surroundEnabled: false, room: 'gaming', ...over,
+  eqEnabled: true, bands: [0, 0, 0], userPresets: [], surroundEnabled: false, room: 'gaming', channelGains: [1, 1], ...over,
 });
 
 describe('speakerRestoreSteps', () => {
@@ -34,9 +34,43 @@ describe('speakerRestoreSteps', () => {
 
 describe('speakerSnapshot', () => {
   it('copies the bands so a later edit cannot reach the entry', () => {
-    const state = { eqEnabled: true, bands: [1, 2], surroundEnabled: false, room: 'gaming' } as SpeakerState;
+    const state = { eqEnabled: true, bands: [1, 2], presets: [], surroundEnabled: false, room: 'gaming', channelGains: [1] } as unknown as SpeakerState;
     const s = speakerSnapshot(state);
     state.bands[0] = 9;
     expect(s.bands).toEqual([1, 2]);
+  });
+});
+
+describe('levels, channels and user presets', () => {
+  it('restores only the levels and channel gains that differ', () => {
+    const current = snap({ volume: 0.2, subwooferLevel: 40, channelGains: [1, 1.5] });
+    const target = snap({ volume: 0.6, subwooferLevel: 40, channelGains: [1, 1] });
+    expect(speakerRestoreSteps(current, target, [])).toEqual([
+      { kind: 'volume', level: 0.6 },
+      { kind: 'channel', index: 1, gain: 1 },
+    ]);
+  });
+
+  it('undoing a create deletes the preset; undoing a delete saves it back before it is selected', () => {
+    const mine = { name: 'Mine', bands: [1, 1, 1] };
+    expect(speakerRestoreSteps(snap({ userPresets: [mine], preset: 'Mine', bands: [1, 1, 1] }), snap(), ['Flat'])).toEqual([
+      { kind: 'deletePreset', name: 'Mine' },
+      { kind: 'eq', patch: { bands: [0, 0, 0] } },
+    ]);
+    expect(speakerRestoreSteps(snap(), snap({ userPresets: [mine], preset: 'Mine', bands: [1, 1, 1] }), ['Mine'])).toEqual([
+      { kind: 'savePreset', name: 'Mine', bands: [1, 1, 1] },
+      { kind: 'eq', patch: { preset: 'Mine' } },
+    ]);
+  });
+
+  it('a rename is undone by saving the old name and deleting the new; a case-only rename never deletes', () => {
+    const old = { name: 'Mine', bands: [1, 1, 1] };
+    expect(speakerRestoreSteps(snap({ userPresets: [{ name: 'Yours', bands: [1, 1, 1] }] }), snap({ userPresets: [old] }), [])).toEqual([
+      { kind: 'savePreset', name: 'Mine', bands: [1, 1, 1] },
+      { kind: 'deletePreset', name: 'Yours' },
+    ]);
+    expect(speakerRestoreSteps(snap({ userPresets: [{ name: 'MINE', bands: [1, 1, 1] }] }), snap({ userPresets: [old] }), [])).toEqual([
+      { kind: 'savePreset', name: 'Mine', bands: [1, 1, 1] },
+    ]);
   });
 });

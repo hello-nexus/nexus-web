@@ -531,5 +531,72 @@ describe('LogitechSpeakerDevicePage', () => {
       await act(async () => { release(); await vi.advanceTimersByTimeAsync(0); });
       expect(bar().canUndo).toBe(true);
     });
+
+    // The same speaker, now also keeping levels, channel gains and user presets.
+    const keepAllWrites = () => {
+      let server = state();
+      api.fetchSpeaker.mockImplementation(async () => server);
+      api.setSpeakerVolume.mockImplementation(async (level: number) => { server = { ...server, volume: level }; return server; });
+      api.setSpeakerSubwoofer.mockImplementation(async (level: number) => { server = { ...server, subwooferLevel: level }; return server; });
+      api.setSpeakerChannel.mockImplementation(async (channel: number, gain: number) => {
+        server = { ...server, channelGains: server.channelGains.map((g, i) => (i === channel ? gain : g)) };
+        return server;
+      });
+      api.saveSpeakerPreset.mockImplementation(async (name: string, bands: number[]) => {
+        server = { ...server, presets: [...server.presets.filter(p => p.name !== name), { name, bands, builtIn: false }] };
+        return server;
+      });
+      api.deleteSpeakerPreset.mockImplementation(async (name: string) => {
+        server = { ...server, presets: server.presets.filter(p => p.name !== name) };
+        return server;
+      });
+      api.setSpeakerEq.mockImplementation(async (patch: { enabled?: boolean; bands?: number[]; preset?: string }) => {
+        const preset = patch.preset ? server.presets.find(p => p.name === patch.preset) : undefined;
+        server = { ...server, eqEnabled: patch.enabled ?? server.eqEnabled, bands: preset ? [...preset.bands] : (patch.bands ?? server.bands), preset: patch.preset };
+        return server;
+      });
+    };
+
+    it('a volume drag is one entry and undo restores the level', async () => {
+      keepAllWrites();
+      await mount(state());
+      const volume = screen.getByRole('slider', { name: `${P}volume` });
+      await act(async () => { fireEvent.change(volume, { target: { value: '30' } }); fireEvent.change(volume, { target: { value: '35' } }); await vi.advanceTimersByTimeAsync(0); });
+      await act(async () => { fireEvent.keyUp(volume); await vi.advanceTimersByTimeAsync(10); });
+      expect(bar().canUndo).toBe(true);
+      await undo();
+      expect(api.setSpeakerVolume).toHaveBeenLastCalledWith(0.5);
+      expect(bar().canUndo).toBe(false);
+    });
+
+    it('deleting a user preset is undone by saving it back', async () => {
+      keepAllWrites();
+      await mount(state());
+      await act(async () => { bar().onDelete('Mine'); await vi.advanceTimersByTimeAsync(0); });
+      expect(api.deleteSpeakerPreset).toHaveBeenCalledWith('Mine');
+      await undo();
+      expect(api.saveSpeakerPreset).toHaveBeenLastCalledWith('Mine', [1, 1, 1, 0, 0, 0, 0, 0, 0, 0]);
+    });
+
+    it('creating a preset is undone by deleting it', async () => {
+      keepAllWrites();
+      await mount(state());
+      await act(async () => { await bar().onCreate('Fresh', { fresh: true }); await vi.advanceTimersByTimeAsync(0); });
+      expect(api.saveSpeakerPreset).toHaveBeenCalledWith('Fresh', FLAT);
+      await undo();
+      expect(api.deleteSpeakerPreset).toHaveBeenLastCalledWith('Fresh');
+    });
+
+    it('offers the same Undo and Redo on the Surround tab, and a speaker step is undone there', async () => {
+      keepAllWrites();
+      await mount(state());
+      surround();
+      expect(screen.getByRole('button', { name: 'cooling.presets.undo' })).toBeDisabled();
+      const group = screen.getByRole('group', { name: `${P}volumeOf:{"speaker":"${P}channel.frontRight"}` });
+      await act(async () => { fireEvent.click(group.querySelector('button[aria-label="common.increment"]') as HTMLElement); await vi.advanceTimersByTimeAsync(0); });
+      expect(screen.getByRole('button', { name: 'cooling.presets.undo' })).toBeEnabled();
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'cooling.presets.undo' })); await vi.advanceTimersByTimeAsync(0); });
+      expect(api.setSpeakerChannel).toHaveBeenLastCalledWith(1, 1);
+    });
   });
 });

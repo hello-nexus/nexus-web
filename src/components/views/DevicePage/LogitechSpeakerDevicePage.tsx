@@ -14,6 +14,7 @@ import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { Notice } from '../../common/Notice/Notice';
 import { PresetToolbar } from '../../common/PresetToolbar/PresetToolbar';
+import { HistoryButtons } from '../../common/PresetToolbar/HistoryButtons';
 import { SettingRow, SettingSlider, SettingToggle } from '../../common/SettingRow/SettingRow';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { CurveGraph } from '../../../panel/widgets/cooling/page/CurveEditor';
@@ -22,7 +23,7 @@ import { Spinner } from '../../common/Spinner/Spinner';
 import { Stepper } from '../../common/Stepper/Stepper';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
 import { useLogitechSpeaker } from './useLogitechSpeaker';
-import { speakerRestoreSteps, speakerSnapshot, type SpeakerHistorySnapshot } from './speakerHistory';
+import { speakerRestoreSteps, speakerSnapshot, type SpeakerHistorySnapshot, type SpeakerRestoreStep } from './speakerHistory';
 import {
   SPEAKER_FACING, SPEAKER_POS, builtInPresetLabelKey, currentPreset, dbLabel, hzLabel, isFlat, testOrder, volMax, volOf,
 } from './speakerUtils';
@@ -188,8 +189,8 @@ function AcousticsTab({ state, change, report, record, history }: TabProps & { h
           min={0}
           max={100}
           value={volume ?? Math.round((state.volume ?? 0) * 100)}
-          onChange={v => setVolume(v)}
-          onCommit={v => { void change(() => setSpeakerVolume(v / 100)).then(() => setVolume(cur => (cur === v ? null : cur))); }}
+          onChange={v => { record({ volume: v / 100 }, 'volume'); setVolume(v); }}
+          onCommit={v => { record({ volume: v / 100 }, 'volume'); void change(() => setSpeakerVolume(v / 100)).then(() => setVolume(cur => (cur === v ? null : cur))); }}
         />
         <SettingSlider
           label={t(`${P}subwoofer`)}
@@ -199,8 +200,8 @@ function AcousticsTab({ state, change, report, record, history }: TabProps & { h
           max={100}
           disabled={state.subwooferLevel === undefined}
           value={sub ?? state.subwooferLevel ?? 0}
-          onChange={v => setSub(v)}
-          onCommit={v => { void change(() => setSpeakerSubwoofer(Math.round(v))).then(() => setSub(cur => (cur === v ? null : cur))); }}
+          onChange={v => { record({ subwooferLevel: Math.round(v) }, 'subwoofer'); setSub(v); }}
+          onCommit={v => { record({ subwooferLevel: Math.round(v) }, 'subwoofer'); void change(() => setSpeakerSubwoofer(Math.round(v))).then(() => setSub(cur => (cur === v ? null : cur))); }}
         />
       </SettingsSection>
 
@@ -234,6 +235,7 @@ function SpeakerPresets({ state, change, report, record, history }: TabProps & {
   const current = eqOn ? currentPreset(state.presets, state.preset) : undefined;
   const manual = eqOn && !current;
   const own = state.presets.filter(p => !p.builtIn);
+  const ownList = own.map(p => ({ name: p.name, bands: [...p.bands] }));
   const builtIns = state.presets.filter(p => p.builtIn);
   const { t } = useTranslation();
   const select = (preset: string) => {
@@ -263,6 +265,7 @@ function SpeakerPresets({ state, change, report, record, history }: TabProps & {
       reservedNames={builtIns.map(p => p.name)}
       onCreate={async name => {
         const trimmed = name.trim();
+        record({ userPresets: [...ownList, { name: trimmed, bands: [...state.bands] }], preset: trimmed });
         if (!(await change(() => saveSpeakerPreset(trimmed, state.bands)))) return { error: true, msg: t(`${P}failed`) };
         await change(() => setSpeakerEq({ preset: trimmed }));
         return { error: false };
@@ -273,6 +276,7 @@ function SpeakerPresets({ state, change, report, record, history }: TabProps & {
         if (!preset || trimmed === id) return;
         // The service matches names without case, so a case-only rename is a replace and must not delete.
         const sameName = trimmed.toLowerCase() === id.toLowerCase();
+        record({ userPresets: ownList.map(p => (p.name === id ? { name: trimmed, bands: [...p.bands] } : p)), preset: trimmed });
         void (async () => {
           if (!(await change(() => saveSpeakerPreset(trimmed, preset.bands)))) return;
           const removed = sameName || await change(() => deleteSpeakerPreset(id));
@@ -281,12 +285,27 @@ function SpeakerPresets({ state, change, report, record, history }: TabProps & {
           if (!removed) report(`${P}renameIncomplete`);
         })();
       }}
-      onDelete={id => { void change(() => deleteSpeakerPreset(id)); }}
+      onDelete={id => {
+        record({ userPresets: ownList.filter(p => p.name !== id), preset: state.preset === id ? undefined : state.preset });
+        void change(() => deleteSpeakerPreset(id));
+      }}
     />
   );
 }
 
-function SurroundTab({ state, change, report, record }: TabProps) {
+const runStep = (step: SpeakerRestoreStep) => {
+  switch (step.kind) {
+    case 'eq': return setSpeakerEq(step.patch);
+    case 'surround': return setSpeakerSurround(step.patch);
+    case 'savePreset': return saveSpeakerPreset(step.name, step.bands);
+    case 'deletePreset': return deleteSpeakerPreset(step.name);
+    case 'volume': return setSpeakerVolume(step.level);
+    case 'subwoofer': return setSpeakerSubwoofer(step.level);
+    case 'channel': return setSpeakerChannel(step.index, step.gain);
+  }
+};
+
+function SurroundTab({ state, change, report, record, history }: TabProps & { history: SpeakerHistoryControls }) {
   const { t } = useTranslation();
   const [lit, setLit] = useState<number | null>(null);
   const [testingAll, setTestingAll] = useState(false);
@@ -324,6 +343,7 @@ function SurroundTab({ state, change, report, record }: TabProps) {
 
   const setVol = (index: number, vol: number) => {
     setPending(prev => ({ ...prev, [index]: vol }));
+    record({ channelGains: state.channelGains.map((g, i) => (i === index ? vol / 10 : g)) }, `ch:${index}`);
     void change(() => setSpeakerChannel(index, vol / 10)).then(() => {
       if (!alive.current) return;
       // A newer step on the same speaker keeps showing until its own answer.
@@ -356,7 +376,11 @@ function SurroundTab({ state, change, report, record }: TabProps) {
 
   return (
     <>
-      <SettingsSection title={t(`${P}surround`)} boxClassName={styles.box}>
+      <SettingsSection
+        title={t(`${P}surround`)}
+        boxClassName={styles.box}
+        action={<HistoryButtons canUndo={history.canUndo} canRedo={history.canRedo} onUndo={history.undo} onRedo={history.redo} undoLabel={t('cooling.presets.undo')} redoLabel={t('cooling.presets.redo')} />}
+      >
         <SettingToggle
           label={t(`${P}dts`)}
           checked={state.surroundEnabled}
@@ -379,7 +403,7 @@ function SurroundTab({ state, change, report, record }: TabProps) {
         action={(
           <div className={styles.actions}>
             <Button size="sm" icon={<Volume2 size={14} />} disabled={testingAll} onClick={() => { void testAll(); }}>{t(`${P}testAll`)}</Button>
-            <Button size="sm" onClick={() => { setPending({}); void change(() => resetSpeakerChannels()); }}>{t(`${P}reset`)}</Button>
+            <Button size="sm" onClick={() => { record({ channelGains: state.channelGains.map(() => 1) }); setPending({}); void change(() => resetSpeakerChannels()); }}>{t(`${P}reset`)}</Button>
           </div>
         )}
       >
@@ -441,9 +465,9 @@ export function LogitechSpeakerDevicePage() {
       const restored = (direction === 'undo' ? h.undo : h.redo)(current);
       if (!restored) return;
       intendedRef.current = restored;
-      for (const step of speakerRestoreSteps(current, restored, s.presets.map(p => p.name))) {
-        const ok = await change(() => (step.kind === 'eq' ? setSpeakerEq(step.patch) : setSpeakerSurround(step.patch)));
-        if (!ok) return;
+      const names = [...s.presets.filter(p => p.builtIn).map(p => p.name), ...restored.userPresets.map(p => p.name)];
+      for (const step of speakerRestoreSteps(current, restored, names)) {
+        if (!(await change(() => runStep(step)))) return;
       }
     });
   };
@@ -474,7 +498,7 @@ export function LogitechSpeakerDevicePage() {
         {state?.present && (
           <div className={styles.tab}>
             {tab === 'surround'
-              ? <SurroundTab state={state} change={change} report={report} record={record} />
+              ? <SurroundTab state={state} change={change} report={report} record={record} history={historyControls} />
               : <AcousticsTab state={state} change={change} report={report} record={record} history={historyControls} />}
           </div>
         )}

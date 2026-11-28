@@ -1,17 +1,15 @@
 import { useState, type ReactNode } from 'react';
-import { RotateCcw, Undo2, Redo2, Pencil, Trash2, Plus, Import, AppWindow, Download, Upload, Sparkles } from 'lucide-react';
+import { RotateCcw, Pencil, Trash2, Plus, Import, AppWindow, Download, Upload, Sparkles } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
-import { isApplePlatform } from '../../../lib/platform';
 import { isNameTaken } from '../../../lib/nameCollision';
 import { Button } from '../Button/Button';
+import { HistoryButtons } from './HistoryButtons';
 import { Select } from '../Select/Select';
 import { ConfirmModal } from '../ConfirmModal/ConfirmModal';
 import { PromptModal } from '../PromptModal/PromptModal';
 import styles from './PresetToolbar.module.scss';
 
 export const PRESET_CAP = 10;
-
-const isMac = isApplePlatform();
 
 /** A non-preset dropdown entry: a built-in mode. */
 export interface PresetToolbarEntry {
@@ -233,9 +231,6 @@ export function PresetToolbar({
 
   const canDuplicate = promptMode === 'create' && !!activePreset && !activeBuiltinId;
 
-  const undoTitle = `${t(key('undo'))} (${isMac ? 'Cmd' : 'Ctrl'}+Z)`;
-  const redoTitle = `${t(key('redo'))} (${isMac ? 'Cmd' : 'Ctrl'}+Shift+Z)`;
-
   return (
     <div className={rail ? `${styles.toolbar} ${styles.toolbarRail}` : styles.toolbar}>
       <Select
@@ -270,23 +265,13 @@ export function PresetToolbar({
               <div className={styles.sep} aria-hidden="true" />
             </>
           )}
-          <Button
-            tone="ghost"
-            size="sm"
-            icon={<Undo2 size={14} />}
-            title={undoTitle}
-            aria-label={t(key('undo'))}
-            onClick={onUndo}
-            disabled={!canUndo}
-          />
-          <Button
-            tone="ghost"
-            size="sm"
-            icon={<Redo2 size={14} />}
-            title={redoTitle}
-            aria-label={t(key('redo'))}
-            onClick={onRedo}
-            disabled={!canRedo}
+          <HistoryButtons
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onUndo={onUndo}
+            onRedo={onRedo}
+            undoLabel={t(key('undo'))}
+            redoLabel={t(key('redo'))}
           />
         </>
       )}
