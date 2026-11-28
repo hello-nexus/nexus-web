@@ -147,6 +147,18 @@ export function isTopmostModalStackEntry(id: string): boolean {
   return topEntry()?.id === id;
 }
 
+/**
+ * True when no modal is open, or `el` sits inside the topmost modal. A page-level
+ * history passes no element, so any open modal mutes it; an editor inside a modal
+ * passes its own root and stays live only while that modal is on top.
+ */
+export function isActiveHistoryScope(el?: HTMLElement | null): boolean {
+  const top = topEntry();
+  if (!top) return true;
+  const container = top.containerRef.current;
+  return !!el && !!container && container.contains(el);
+}
+
 export function modalStackSize(): number {
   return stack.length;
 }

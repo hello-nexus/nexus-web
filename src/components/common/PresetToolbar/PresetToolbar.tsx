@@ -100,7 +100,7 @@ interface PresetToolbarProps {
   allowDelete?: boolean;
   /** Built-in entries listed before the presets (e.g. a mode that is not a preset).
    *  While one is active (`activeBuiltinId`), the per-preset actions (rename,
-   *  apps, export, delete) and the history controls are not offered. */
+   *  apps, export, delete) and Reset are not offered; Undo/Redo stay. */
   builtins?: PresetToolbarEntry[];
   activeBuiltinId?: string | null;
   onSelectBuiltin?: (id: string) => void;
@@ -255,9 +255,9 @@ export function PresetToolbar({
           {inlineSave.label}
         </Button>
       )}
-      {showHistory && !activeBuiltinId && (
+      {showHistory && (
         <>
-          {onReset && (
+          {onReset && !activeBuiltinId && (
             <>
               <Button
                 tone="ghost"

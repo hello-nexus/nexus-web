@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { pushModalStackEntry, removeModalStackEntry, resetModalStackForTests } from '../components/common/Overlay/modalStack';
 import { useUndoRedo } from './useUndoRedo';
 
 describe('useUndoRedo', () => {
@@ -185,5 +186,104 @@ describe('useUndoRedo', () => {
       act(() => { restored = result.current.undo(2); });
       expect(restored).toBe(1);
     });
+  });
+});
+
+describe('history shortcut', () => {
+  const press = (target: EventTarget, shift = false) => {
+    const e = new KeyboardEvent('keydown', { code: 'KeyZ', ctrlKey: true, metaKey: true, shiftKey: shift, bubbles: true, cancelable: true });
+    target.dispatchEvent(e);
+    return e;
+  };
+  afterEach(() => { resetModalStackForTests(); document.body.innerHTML = ''; });
+
+  const setup = (scopeRef?: { current: HTMLElement | null }) => {
+    const onUndo = vi.fn();
+    const onRedo = vi.fn();
+    renderHook(() => useUndoRedo<number>({ onUndo, onRedo, scopeRef }));
+    return { onUndo, onRedo };
+  };
+
+  it('fires undo and redo from the window', () => {
+    const { onUndo, onRedo } = setup();
+    press(document.body);
+    press(document.body, true);
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    expect(onRedo).toHaveBeenCalledTimes(1);
+  });
+
+  it('fires from range and checkbox inputs but not text inputs or textareas', () => {
+    const { onUndo } = setup();
+    const range = document.createElement('input'); range.type = 'range';
+    const check = document.createElement('input'); check.type = 'checkbox';
+    const text = document.createElement('input'); text.type = 'text';
+    const area = document.createElement('textarea');
+    document.body.append(range, check, text, area);
+    press(range); press(check);
+    expect(onUndo).toHaveBeenCalledTimes(2);
+    press(text); press(area);
+    expect(onUndo).toHaveBeenCalledTimes(2);
+  });
+
+  it('a page-level history is muted while any modal is open', () => {
+    const { onUndo } = setup();
+    const modal = document.createElement('div');
+    document.body.append(modal);
+    pushModalStackEntry({ id: 'm', containerRef: { current: modal }, trapFocus: false, onEscape: () => false, onEnter: () => false });
+    press(document.body);
+    expect(onUndo).not.toHaveBeenCalled();
+    removeModalStackEntry('m');
+    press(document.body);
+    expect(onUndo).toHaveBeenCalledTimes(1);
+  });
+
+  it('a scoped history stays live only while its own modal is on top', () => {
+    const own = document.createElement('div');
+    const other = document.createElement('div');
+    document.body.append(own, other);
+    const { onUndo } = setup({ current: own });
+    pushModalStackEntry({ id: 'own', containerRef: { current: own }, trapFocus: false, onEscape: () => false, onEnter: () => false });
+    press(document.body);
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    pushModalStackEntry({ id: 'other', containerRef: { current: other }, trapFocus: false, onEscape: () => false, onEnter: () => false });
+    press(document.body);
+    expect(onUndo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('idle gesture close and busy guard', () => {
+  it('closes a gesture after the idle window so the next burst records again', () => {
+    vi.useFakeTimers();
+    try {
+      const { result } = renderHook(() => useUndoRedo<number>());
+      act(() => { result.current.pushGesture(1, 600); });
+      act(() => { vi.advanceTimersByTime(300); result.current.pushGesture(2, 600); });
+      act(() => { vi.advanceTimersByTime(300); result.current.pushGesture(3, 600); });
+      act(() => { vi.advanceTimersByTime(700); });
+      act(() => { result.current.pushGesture(4, 600); });
+      let restored: number | null = null;
+      act(() => { restored = result.current.undo(5); });
+      expect(restored).toBe(4);
+      act(() => { restored = result.current.undo(4); });
+      expect(restored).toBe(1);
+      act(() => { restored = result.current.undo(1); });
+      expect(restored).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('runExclusive drops a second request while the first restore runs', async () => {
+    const { result } = renderHook(() => useUndoRedo<number>());
+    let release: () => void = () => {};
+    const gate = new Promise<void>(r => { release = r; });
+    const second = vi.fn();
+    let first!: Promise<boolean>;
+    act(() => { first = result.current.runExclusive(() => gate); });
+    expect(result.current.busy).toBe(true);
+    let ran = true;
+    await act(async () => { ran = await result.current.runExclusive(second); });
+    expect(ran).toBe(false);
+    expect(second).not.toHaveBeenCalled();
+    await act(async () => { release(); await first; });
+    expect(result.current.busy).toBe(false);
   });
 });
