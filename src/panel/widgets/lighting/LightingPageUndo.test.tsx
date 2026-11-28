@@ -336,4 +336,51 @@ describe('LightingPage undo', () => {
     fireEvent.keyDown(window, { code: 'KeyZ', ctrlKey: true, metaKey: true });
     await waitFor(() => expect(screen.getByTestId('intensity').textContent).toBe(before));
   });
+
+  it('a drag whose control never sees its release is closed by the window, so the next edit records', async () => {
+    renderPage();
+    await hydrated();
+    fireEvent.click(screen.getByText('drag-a'));
+    fireEvent.pointerUp(window);
+    await new Promise(r => setTimeout(r, 30));
+    fireEvent.click(screen.getByText('drag-b'));
+    fireEvent.click(screen.getByText('release'));
+    fireEvent.click(undoButton());
+    await waitFor(() => expect(screen.getByTestId('intensity').textContent).toBe('0.2'));
+    await waitFor(() => expect(undoButton()).toBeEnabled());
+    fireEvent.click(undoButton());
+    await waitFor(() => expect(screen.getByTestId('intensity').textContent).toBe('1'));
+  });
+
+  it('switching profile drops the kept history', async () => {
+    const view = render(
+      <UiSettingsProvider>
+        <LightingPage serviceOnline serviceState={serviceState} activeProfileId="p1" />
+      </UiSettingsProvider>,
+    );
+    await hydrated();
+    fireEvent.click(screen.getByText('type'));
+    await waitFor(() => expect(undoButton()).toBeEnabled());
+    view.rerender(
+      <UiSettingsProvider>
+        <LightingPage serviceOnline serviceState={serviceState} activeProfileId="p2" />
+      </UiSettingsProvider>,
+    );
+    await waitFor(() => expect(undoButton()).toBeDisabled());
+  });
+
+  it('a color undo unpins only the devices that color drag touched, not a pin made elsewhere', async () => {
+    syncState.mode = 'static';
+    syncState.rawSync = 'static';
+    withDevices('a', 'b');
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('grid-effect').textContent).toBe('checker'));
+    fireEvent.click(screen.getByText('select-a'));
+    fireEvent.click(screen.getByText('pick-green'));
+    await waitFor(() => expect(undoButton()).toBeEnabled());
+    vi.mocked(setPins).mockClear();
+    fireEvent.click(undoButton());
+    await waitFor(() => expect(setPins).toHaveBeenCalled());
+    expect(vi.mocked(setPins).mock.calls.every(c => (c[0] as string[]).join() === 'a')).toBe(true);
+  });
 });

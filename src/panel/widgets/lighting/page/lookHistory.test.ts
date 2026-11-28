@@ -1,61 +1,81 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { EffectTemplateBundle } from '../../../../types/lighting';
-import { diffLook, mergeTemplateKeys, type LookSnapshot } from './lookHistory';
+import { captureParts, diffParts, isEmptyParts, mergeTemplateKeys, touchOf, type LookSources } from './lookHistory';
 
 const bundle = (intensity: number): EffectTemplateBundle => ({
   selected: 0,
   slots: [{ speed: 1, intensity, hue: 0, colorize: 0, saturation: 1, contrast: 1, params: {}, sensors: [] }],
 });
-
 const pp = { hue: 0, colorize: 0, saturation: 1, contrast: 1 };
-const look = (over: Partial<LookSnapshot> = {}): LookSnapshot => ({
-  mode: 'animate',
-  activeEffect: 'fire',
+const sources = (over: Partial<LookSources> = {}): LookSources => ({
+  running: { mode: 'animate', activeEffect: 'fire', globalColor: '' },
   templates: { fire: bundle(1), rainbow: bundle(1) },
-  globalColor: '',
-  pins: {},
+  templatesLoaded: true,
+  pins: { a: { kind: 'mirror' }, b: { kind: 'media' } },
+  pinsLoaded: true,
   stacks: [],
+  stacksLoaded: true,
   screenPP: pp,
   mediaPP: pp,
   brightness: 80,
   ...over,
 });
 
-describe('diffLook', () => {
-  it('reports nothing for equal looks', () => {
-    const d = diffLook(look(), look());
-    expect(d).toEqual({ pinGroups: [], stacks: false, screenPP: false, mediaPP: false, templateKeys: [], running: false, brightness: false });
+describe('captureParts', () => {
+  it('captures only what the edit touches, and only the named ids and keys', () => {
+    const parts = captureParts({ templateKeys: ['fire'], pinIds: ['a', 'c'] }, sources());
+    expect(Object.keys(parts).sort()).toEqual(['pins', 'templates']);
+    expect(Object.keys(parts.templates!)).toEqual(['fire']);
+    expect(parts.pins).toEqual({ a: { kind: 'mirror' }, c: null });
   });
 
-  it('groups pins by target and unpins ids the target lacks', () => {
-    const current = look({ pins: { a: { kind: 'mirror' }, b: { kind: 'media' }, c: { kind: 'media' } } });
-    const target = look({ pins: { a: { kind: 'mirror' }, b: { kind: 'mirror' }, c: { kind: 'mirror' } } });
-    expect(diffLook(current, target).pinGroups).toEqual([{ ids: ['b', 'c'], pin: { kind: 'mirror' } }]);
-    expect(diffLook(look({ pins: { a: { kind: 'mirror' } } }), look()).pinGroups).toEqual([{ ids: ['a'], pin: null }]);
+  it('leaves out a part that had not loaded, so a restore can never wipe it', () => {
+    const parts = captureParts(
+      { running: true, templateKeys: ['fire'], pinIds: ['a'], stacks: true, brightness: true },
+      sources({ templatesLoaded: false, pinsLoaded: false, stacksLoaded: false, brightness: null }),
+    );
+    expect(Object.keys(parts)).toEqual(['running']);
+    expect(isEmptyParts(captureParts({ pinIds: ['a'] }, sources({ pinsLoaded: false })))).toBe(true);
   });
 
-  it('flags a running restart only when the running effect itself changed', () => {
-    const edited = look({ templates: { fire: bundle(0.4), rainbow: bundle(1) } });
-    expect(diffLook(edited, look()).running).toBe(true);
-    const otherEdited = look({ templates: { fire: bundle(1), rainbow: bundle(0.4) } });
-    const d = diffLook(otherEdited, look());
-    expect(d.templateKeys).toEqual(['rainbow']);
-    expect(d.running).toBe(false);
-  });
-
-  it('flags a mode or flat color change, and ignores an unloaded brightness', () => {
-    expect(diffLook(look({ mode: 'static' }), look()).running).toBe(true);
-    expect(diffLook(look({ globalColor: '#ff0000' }), look()).running).toBe(true);
-    expect(diffLook(look({ brightness: null }), look()).brightness).toBe(false);
-    expect(diffLook(look({ brightness: 20 }), look()).brightness).toBe(true);
+  it('skips a template key with no bundle, and touchOf captures the same parts again', () => {
+    expect(captureParts({ templateKeys: ['nope'] }, sources()).templates).toBeUndefined();
+    const parts = captureParts({ running: true, templateKeys: ['fire'], pinIds: ['a'], screenPP: true }, sources());
+    expect(touchOf(parts)).toMatchObject({ running: true, templateKeys: ['fire'], pinIds: ['a'], screenPP: true, mediaPP: false });
   });
 });
 
-describe('mergeTemplateKeys', () => {
-  it('takes only the named bundles from the target and keeps edits made elsewhere', () => {
-    const current = { fire: bundle(0.4), rainbow: bundle(0.2) };
-    const target = { fire: bundle(1), rainbow: bundle(1) };
-    expect(mergeTemplateKeys(current, target, ['fire'])).toEqual({ fire: bundle(1), rainbow: bundle(0.2) });
+describe('diffParts', () => {
+  it('reports nothing for equal parts', () => {
+    const a = captureParts({ running: true, templateKeys: ['fire'], pinIds: ['a'], brightness: true }, sources());
+    expect(diffParts(a, a)).toEqual({ pinGroups: [], stacks: false, screenPP: false, mediaPP: false, templateKeys: [], running: false, brightness: false });
+  });
+
+  it('groups pin writes by target, and unpins an id the target did not wear', () => {
+    const current = captureParts({ pinIds: ['a', 'b', 'c'] }, sources({ pins: { a: { kind: 'media' }, b: { kind: 'media' }, c: { kind: 'media' } } }));
+    const target = captureParts({ pinIds: ['a', 'b', 'c'] }, sources({ pins: { a: { kind: 'mirror' }, b: { kind: 'mirror' } } }));
+    expect(diffParts(current, target).pinGroups).toEqual([
+      { ids: ['a', 'b'], pin: { kind: 'mirror' } },
+      { ids: ['c'], pin: null },
+    ]);
+  });
+
+  it('restores only the keys it holds: an edit to another effect is never written over', () => {
+    const target = captureParts({ templateKeys: ['fire'] }, sources());
+    const current = captureParts({ templateKeys: ['fire'] }, sources({ templates: { fire: bundle(0.4), rainbow: bundle(0.2) } }));
+    const d = diffParts(current, target);
+    expect(d.templateKeys).toEqual(['fire']);
+    const merged = mergeTemplateKeys({ fire: bundle(0.4), rainbow: bundle(0.2), added: bundle(0.9) }, target.templates!, d.templateKeys);
+    expect(merged).toEqual({ fire: bundle(1), rainbow: bundle(0.2), added: bundle(0.9) });
+  });
+
+  it('flags a running, post-process or brightness change only when that part is held', () => {
+    const target = captureParts({ running: true, brightness: true }, sources());
+    const current = captureParts({ running: true, brightness: true }, sources({ running: { mode: 'static', activeEffect: 'checker', globalColor: '#f00' }, brightness: 20 }));
+    const d = diffParts(current, target);
+    expect(d.running).toBe(true);
+    expect(d.brightness).toBe(true);
+    expect(d.screenPP).toBe(false);
   });
 });

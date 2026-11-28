@@ -72,9 +72,12 @@ export interface GestureOptions {
   key?: string;
 }
 
+/** The state being left, or a function building it from the entry being restored (when what to capture depends on the entry). */
+export type CurrentSource<T> = T | ((restored: T) => T);
+
 export interface RestoreHandle<T> {
-  undo: (current: T) => T | null;
-  redo: (current: T) => T | null;
+  undo: (current: CurrentSource<T>) => T | null;
+  redo: (current: CurrentSource<T>) => T | null;
 }
 
 export interface UseUndoRedoResult<T> {
@@ -84,8 +87,8 @@ export interface UseUndoRedoResult<T> {
   /** Closes the open gesture so the next pushGesture records again. */
   endGesture: () => void;
   /** No-op (null) while a restore runs. */
-  undo: (current: T) => T | null;
-  redo: (current: T) => T | null;
+  undo: (current: CurrentSource<T>) => T | null;
+  redo: (current: CurrentSource<T>) => T | null;
   canUndo: boolean;
   canRedo: boolean;
   reset: () => void;
@@ -156,20 +159,21 @@ export function useUndoRedo<T>(opts: UseUndoRedoOptions<T> = {}): UseUndoRedoRes
 
   const endGesture = closeGesture;
 
-  const step = useCallback((direction: 'undo' | 'redo', current: T): T | null => {
+  const step = useCallback((direction: 'undo' | 'redo', source: CurrentSource<T>): T | null => {
     closeGesture();
     const s = stacksRef.current;
     const from = direction === 'undo' ? s.undo : s.redo;
     if (from.length === 0) return null;
     const restored = from[from.length - 1];
+    const current = typeof source === 'function' ? (source as (r: T) => T)(restored) : source;
     setStacks(direction === 'undo'
       ? { undo: s.undo.slice(0, -1), redo: [...s.redo, current] }
       : { undo: [...s.undo, current], redo: s.redo.slice(0, -1) });
     return restored;
   }, [closeGesture]);
 
-  const undo = useCallback((current: T) => (busyRef.current ? null : step('undo', current)), [step]);
-  const redo = useCallback((current: T) => (busyRef.current ? null : step('redo', current)), [step]);
+  const undo = useCallback((current: CurrentSource<T>) => (busyRef.current ? null : step('undo', current)), [step]);
+  const redo = useCallback((current: CurrentSource<T>) => (busyRef.current ? null : step('redo', current)), [step]);
 
   const runExclusive = useCallback(async (fn: (h: RestoreHandle<T>) => Promise<void> | void) => {
     if (busyRef.current) return false;

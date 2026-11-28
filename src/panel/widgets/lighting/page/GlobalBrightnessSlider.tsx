@@ -25,7 +25,7 @@ import styles from '../LightingPage.module.scss';
  * Renders as a labelled stacked slider so it reads as the first control in the
  * effect dock's stack rather than a separate widget.
  */
-export function GlobalBrightnessSlider({ serviceOnline, onValue, onEditStart, onEditEnd }: {
+export function GlobalBrightnessSlider({ serviceOnline, onValue, onEditStart, onEditEnd, syncTo }: {
   serviceOnline: boolean;
   /** Every value the slider learns of, from the service or from an edit. */
   onValue?: (percent: number) => void;
@@ -33,6 +33,8 @@ export function GlobalBrightnessSlider({ serviceOnline, onValue, onEditStart, on
   onEditStart?: () => void;
   /** The edit was committed. */
   onEditEnd?: () => void;
+  /** A value set from outside (an undo): shown at once, ahead of the post-edit refetch hold. A new `nonce` applies it. */
+  syncTo?: { percent: number; nonce: number };
 }) {
   const { binding, modal } = useLightingScheduleBinding(serviceOnline);
   // Read through refs so an inline callback from the parent does not retrigger the fetch effect.
@@ -62,6 +64,14 @@ export function GlobalBrightnessSlider({ serviceOnline, onValue, onEditStart, on
     refresh();
   }, [serviceOnline, refresh]);
 
+  const syncNonce = syncTo?.nonce;
+  const syncPercent = syncTo?.percent;
+  useEffect(() => {
+    if (syncNonce === undefined || syncPercent === undefined) return;
+    localEditUntilRef.current = 0;
+    setPercent(syncPercent);
+  }, [syncNonce, syncPercent]);
+
   // Stay in sync if another client (or a profile load) mutates the global
   // brightness. Every /lighting/* mutation publishes a `lighting` frame.
   useTopicCallback('lighting', serviceOnline, refresh);
@@ -70,7 +80,10 @@ export function GlobalBrightnessSlider({ serviceOnline, onValue, onEditStart, on
     setGlobalBrightness(Math.max(0, Math.min(1, next / 100))).catch(() => { /* best-effort */ });
   }, []);
 
+  // True from the first change of a drag until its commit; a commit with none is a typed edit.
+  const draggingRef = useRef(false);
   const handleChange = useCallback((value: number) => {
+    draggingRef.current = true;
     hooksRef.current.onEditStart?.();
     localEditUntilRef.current = Date.now() + 1500;
     setPercent(value);
@@ -79,7 +92,8 @@ export function GlobalBrightnessSlider({ serviceOnline, onValue, onEditStart, on
   }, [sendValue, throttle]);
 
   const handleCommit = useCallback((value: number) => {
-    hooksRef.current.onEditStart?.();
+    if (!draggingRef.current) hooksRef.current.onEditStart?.();
+    draggingRef.current = false;
     localEditUntilRef.current = Date.now() + 1500;
     hooksRef.current.onValue?.(value);
     sendValue(value);

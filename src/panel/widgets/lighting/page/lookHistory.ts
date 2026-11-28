@@ -1,21 +1,91 @@
 import type { Pin } from '../../../../api/lighting';
 import type { EffectTemplateBundle, LightingMode } from '../../../../types/lighting';
 import type { PostProcessState } from '../effecteditor/types';
-import type { Pins } from '../pins';
 import type { DeviceStack } from './deviceStacks';
 
-/** Everything the Lighting page's undo history records beyond layouts and power. */
-export interface LookSnapshot {
+/** The running look: what the global mode is playing. */
+export interface RunningLook {
   mode: LightingMode;
   activeEffect: string;
-  templates: Record<string, EffectTemplateBundle>;
   globalColor: string;
-  pins: Pins;
+}
+
+/**
+ * What an edit is about to change. An entry records, and undo/redo restores, only these
+ * parts, so an edit made elsewhere to anything else is never written over.
+ */
+export interface LookTouch {
+  running?: boolean;
+  /** Effect keys whose template bundle the edit changes. */
+  templateKeys?: readonly string[];
+  /** Device ids whose pin the edit changes. */
+  pinIds?: readonly string[];
+  stacks?: boolean;
+  screenPP?: boolean;
+  mediaPP?: boolean;
+  brightness?: boolean;
+}
+
+/** The touched parts as they were. A part that had not loaded when captured is absent, so restoring never invents it. */
+export interface LookParts {
+  running?: RunningLook;
+  templates?: Record<string, EffectTemplateBundle>;
+  /** Null: the device wore no pin. */
+  pins?: Record<string, Pin | null>;
+  stacks?: DeviceStack[];
+  screenPP?: PostProcessState;
+  mediaPP?: PostProcessState;
+  /** Master brightness percent. */
+  brightness?: number;
+}
+
+/** What was loaded when the parts were captured. */
+export interface LookSources {
+  running: RunningLook;
+  templates: Record<string, EffectTemplateBundle>;
+  templatesLoaded: boolean;
+  pins: Readonly<Record<string, Pin>>;
+  pinsLoaded: boolean;
   stacks: DeviceStack[];
+  stacksLoaded: boolean;
   screenPP: PostProcessState;
   mediaPP: PostProcessState;
-  /** Master brightness percent; null while it has not loaded. */
   brightness: number | null;
+}
+
+export function captureParts(touch: LookTouch, src: LookSources): LookParts {
+  const parts: LookParts = {};
+  if (touch.running) parts.running = { ...src.running };
+  if (touch.templateKeys?.length && src.templatesLoaded) {
+    const templates: Record<string, EffectTemplateBundle> = {};
+    for (const k of touch.templateKeys) if (src.templates[k]) templates[k] = src.templates[k];
+    if (Object.keys(templates).length > 0) parts.templates = templates;
+  }
+  if (touch.pinIds?.length && src.pinsLoaded) {
+    parts.pins = Object.fromEntries(touch.pinIds.map(id => [id, src.pins[id] ?? null]));
+  }
+  if (touch.stacks && src.stacksLoaded) parts.stacks = src.stacks;
+  if (touch.screenPP) parts.screenPP = src.screenPP;
+  if (touch.mediaPP) parts.mediaPP = src.mediaPP;
+  if (touch.brightness && src.brightness !== null) parts.brightness = src.brightness;
+  return parts;
+}
+
+/** The touch that captures the same parts again, for the entry redo needs. */
+export function touchOf(parts: LookParts): LookTouch {
+  return {
+    running: parts.running !== undefined,
+    templateKeys: parts.templates ? Object.keys(parts.templates) : undefined,
+    pinIds: parts.pins ? Object.keys(parts.pins) : undefined,
+    stacks: parts.stacks !== undefined,
+    screenPP: parts.screenPP !== undefined,
+    mediaPP: parts.mediaPP !== undefined,
+    brightness: parts.brightness !== undefined,
+  };
+}
+
+export function isEmptyParts(parts: LookParts): boolean {
+  return Object.keys(parts).length === 0;
 }
 
 export interface LookDiff {
@@ -24,40 +94,31 @@ export interface LookDiff {
   stacks: boolean;
   screenPP: boolean;
   mediaPP: boolean;
-  /** Effect keys whose template bundle differs. */
+  /** Effect keys whose bundle differs. */
   templateKeys: string[];
-  /** The running mode, effect or flat color differs, or the running effect's own preset does. */
   running: boolean;
   brightness: boolean;
 }
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
-/** What has to be written to take `current` to `target`; an unchanged part is left alone. */
-export function diffLook(current: LookSnapshot, target: LookSnapshot): LookDiff {
+/** What has to be written to take `current` to `target`; both hold the same touched parts, and an unchanged part is left alone. */
+export function diffParts(current: LookParts, target: LookParts): LookDiff {
   const groups = new Map<string, { ids: string[]; pin: Pin | null }>();
-  for (const id of new Set([...Object.keys(current.pins), ...Object.keys(target.pins)])) {
-    const want = target.pins[id] ?? null;
-    if (same(current.pins[id] ?? null, want)) continue;
+  for (const [id, want] of Object.entries(target.pins ?? {})) {
+    if (same(current.pins?.[id] ?? null, want)) continue;
     const key = JSON.stringify(want);
     const group = groups.get(key);
     if (group) group.ids.push(id); else groups.set(key, { ids: [id], pin: want });
   }
-  const templateKeys = [...new Set([...Object.keys(current.templates), ...Object.keys(target.templates)])]
-    .filter(k => !same(current.templates[k], target.templates[k]));
-  const runningKey = target.activeEffect;
-  const modeRuns = target.mode === 'animate' || target.mode === 'static';
   return {
     pinGroups: [...groups.values()],
-    stacks: !same(current.stacks, target.stacks),
-    screenPP: !same(current.screenPP, target.screenPP),
-    mediaPP: !same(current.mediaPP, target.mediaPP),
-    templateKeys,
-    running: current.mode !== target.mode
-      || current.activeEffect !== target.activeEffect
-      || current.globalColor !== target.globalColor
-      || (modeRuns && templateKeys.includes(runningKey)),
-    brightness: current.brightness !== null && target.brightness !== null && current.brightness !== target.brightness,
+    stacks: target.stacks !== undefined && !same(current.stacks, target.stacks),
+    screenPP: target.screenPP !== undefined && !same(current.screenPP, target.screenPP),
+    mediaPP: target.mediaPP !== undefined && !same(current.mediaPP, target.mediaPP),
+    templateKeys: Object.keys(target.templates ?? {}).filter(k => !same(current.templates?.[k], target.templates?.[k])),
+    running: target.running !== undefined && !same(current.running, target.running),
+    brightness: target.brightness !== undefined && current.brightness !== target.brightness,
   };
 }
 
@@ -68,8 +129,6 @@ export function mergeTemplateKeys(
   keys: readonly string[],
 ): Record<string, EffectTemplateBundle> {
   const next = { ...current };
-  for (const k of keys) {
-    if (k in target) next[k] = target[k]; else delete next[k];
-  }
+  for (const k of keys) if (k in target) next[k] = target[k];
   return next;
 }
