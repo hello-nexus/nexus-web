@@ -1,4 +1,4 @@
-import type { UndoRedoStore } from '../../../../hooks/useUndoRedo';
+import type { UndoRedoStore } from './useUndoRedo';
 
 const stores = new Set<{ clear: () => void }>();
 

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchAnimateSettings, fetchLightingDevices, fetchPins, fetchStaticSettings, saveAnimateTemplates, setPins, startAnimate, startStatic, type Pin } from '../../../api/lighting';
 import { UiSettingsProvider } from '../../../hooks/useUiSettings';
 import { LightingPage } from './LightingPage';
-import { clearHistorySessionStoresForTests } from './page/historySessionStore';
+import { clearHistorySessionStoresForTests } from '../../../hooks/historySessionStore';
 
 const topicHandlers = vi.hoisted(() => ({ lighting: [] as (() => void)[] }));
 const syncState = vi.hoisted(() => ({ mode: 'animate', rawSync: 'fire', setMode: () => {}, setRawSync: () => {} }));

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Music, Radio, Speaker, User, Volume2 } from 'lucide-react';
 import {
   deleteSpeakerPreset, resetSpeakerChannels, saveSpeakerPreset, setSpeakerChannel, setSpeakerEq,
@@ -6,6 +6,8 @@ import {
   type SpeakerRoom, type SpeakerState,
 } from '../../../api/logitechSpeaker';
 import { useTranslation } from '../../../lib/i18n';
+import { createHistorySessionStore } from '../../../hooks/historySessionStore';
+import { useUndoRedo } from '../../../hooks/useUndoRedo';
 import { Button } from '../../common/Button/Button';
 import { ChannelLayout, type ChannelNode } from '../../common/ChannelLayout/ChannelLayout';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
@@ -20,6 +22,7 @@ import { Spinner } from '../../common/Spinner/Spinner';
 import { Stepper } from '../../common/Stepper/Stepper';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
 import { useLogitechSpeaker } from './useLogitechSpeaker';
+import { speakerRestoreSteps, speakerSnapshot, type SpeakerHistorySnapshot } from './speakerHistory';
 import {
   SPEAKER_FACING, SPEAKER_POS, builtInPresetLabelKey, currentPreset, dbLabel, hzLabel, isFlat, testOrder, volMax, volOf,
 } from './speakerUtils';
@@ -42,7 +45,20 @@ const TEST_LIT_MS = 1300;
 const TEST_GAP_MS = 1600;
 const ICON_PX = 20;
 
-interface TabProps { state: SpeakerState; change: Change; report: (key: string) => void }
+// Key repeats and quick band drags inside this window stay one undo entry.
+const BAND_UNDO_IDLE_MS = 500;
+// Module scope so the history survives leaving the page, as the lighting and cooling ones do.
+const speakerHistoryStore = createHistorySessionStore<SpeakerHistorySnapshot>();
+
+interface SpeakerHistoryControls { canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void }
+
+interface TabProps {
+  state: SpeakerState;
+  change: Change;
+  report: (key: string) => void;
+  /** Takes the undo entry for the edit about to be made; `idleMs` lets repeats join one entry. */
+  record: (idleMs?: number) => void;
+}
 
 // Bands sit on a fixed grid, one column each; the axis runs half a column past the first and last.
 const GRAPH_H = 230;
@@ -50,7 +66,7 @@ const KEY_STEP_DB = 0.5;
 const DB_STEP = 0.5;
 const EASING = 'smooth';
 
-function EqBands({ state, change }: TabProps) {
+function EqBands({ state, change, record }: TabProps) {
   const { t } = useTranslation();
   const [live, setLive] = useState<Record<number, number>>({});
   const eqOn = state.eqEnabled;
@@ -86,6 +102,7 @@ function EqBands({ state, change }: TabProps) {
   }, [eqOn]);
 
   const commit = (index: number, db: number) => {
+    record(BAND_UNDO_IDLE_MS);
     open.current.delete(index);
     wanted.current = wanted.current.map((b, i) => (i === index ? db : b));
     // Shown until the service answers, so the next step starts from here and not from the old band.
@@ -154,7 +171,7 @@ function EqBands({ state, change }: TabProps) {
   );
 }
 
-function AcousticsTab({ state, change, report }: TabProps) {
+function AcousticsTab({ state, change, report, record, history }: TabProps & { history: SpeakerHistoryControls }) {
   const { t } = useTranslation();
   const [volume, setVolume] = useState<number | null>(null);
   const [sub, setSub] = useState<number | null>(null);
@@ -190,7 +207,7 @@ function AcousticsTab({ state, change, report }: TabProps) {
         title={t(`${P}equalizer`)}
         boxClassName={styles.box}
         action={(
-          <Button size="sm" disabled={!eqOn || isFlat(state.bands)} onClick={() => { void change(() => setSpeakerEq({ preset: 'Flat' })); }}>
+          <Button size="sm" disabled={!eqOn || isFlat(state.bands)} onClick={() => { record(); void change(() => setSpeakerEq({ preset: 'Flat' })); }}>
             {t(`${P}flat`)}
           </Button>
         )}
@@ -198,19 +215,19 @@ function AcousticsTab({ state, change, report }: TabProps) {
         <SettingToggle
           label={t(`${P}advancedEq`)}
           checked={eqOn}
-          onChange={on => { void change(() => setSpeakerEq({ enabled: on })); }}
+          onChange={on => { record(); void change(() => setSpeakerEq({ enabled: on })); }}
         />
         <SettingRow label={t(`${P}preset`)}>
-          <SpeakerPresets state={state} change={change} report={report} />
+          <SpeakerPresets state={state} change={change} report={report} record={record} history={history} />
         </SettingRow>
-        <EqBands state={state} change={change} report={report} />
+        <EqBands state={state} change={change} report={report} record={record} />
       </SettingsSection>
     </>
   );
 }
 
 /** The EQ presets as the shared preset dropdown: G HUB's own first, then the user's, with new, rename and delete. */
-function SpeakerPresets({ state, change, report }: TabProps) {
+function SpeakerPresets({ state, change, report, record, history }: TabProps & { history: SpeakerHistoryControls }) {
   // With Advanced EQ off nothing is selected and saving is off; on, an unmatched curve is Manual.
   const eqOn = state.eqEnabled;
   const current = eqOn ? currentPreset(state.presets, state.preset) : undefined;
@@ -218,13 +235,16 @@ function SpeakerPresets({ state, change, report }: TabProps) {
   const own = state.presets.filter(p => !p.builtIn);
   const builtIns = state.presets.filter(p => p.builtIn);
   const { t } = useTranslation();
-  const select = (preset: string) => { void change(() => setSpeakerEq({ preset })); };
+  const select = (preset: string) => { record(); void change(() => setSpeakerEq({ preset })); };
   // Only a built-in's label is translated; the id and the wire value stay its English name.
   const labelOf = (name: string) => { const key = builtInPresetLabelKey(name); return key ? t(key) : name; };
 
   return (
     <PresetToolbar
-      showHistory={false}
+      canUndo={history.canUndo}
+      canRedo={history.canRedo}
+      onUndo={history.undo}
+      onRedo={history.redo}
       translationPrefix="cooling.presets"
       cap={PRESET_LIMIT}
       presetCount={own.length}
@@ -262,7 +282,7 @@ function SpeakerPresets({ state, change, report }: TabProps) {
   );
 }
 
-function SurroundTab({ state, change, report }: TabProps) {
+function SurroundTab({ state, change, report, record }: TabProps) {
   const { t } = useTranslation();
   const [lit, setLit] = useState<number | null>(null);
   const [testingAll, setTestingAll] = useState(false);
@@ -336,14 +356,14 @@ function SurroundTab({ state, change, report }: TabProps) {
         <SettingToggle
           label={t(`${P}dts`)}
           checked={state.surroundEnabled}
-          onChange={on => { void change(() => setSpeakerSurround({ enabled: on })); }}
+          onChange={on => { record(); void change(() => setSpeakerSurround({ enabled: on })); }}
         />
         <SettingRow label={t(`${P}mode`)} disabled={!state.surroundEnabled}>
           <ChipGroup
             ariaLabel={t(`${P}mode`)}
             options={ROOMS.map(room => ({ key: room, label: t(`${P}${room}`), disabled: !state.surroundEnabled }))}
             activeKey={state.room}
-            onChange={room => { void change(() => setSpeakerSurround({ room: room as SpeakerRoom })); }}
+            onChange={room => { record(); void change(() => setSpeakerSurround({ room: room as SpeakerRoom })); }}
           />
         </SettingRow>
       </SettingsSection>
@@ -378,6 +398,42 @@ export function LogitechSpeakerDevicePage() {
   const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>('acoustics');
   const { state, loadFailed, failure, report, change } = useLogitechSpeaker();
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const stepRef = useRef<{ undo: () => void; redo: () => void }>({ undo: () => {}, redo: () => {} });
+  const history = useUndoRedo<SpeakerHistorySnapshot>({
+    store: speakerHistoryStore,
+    enabled: !!state?.present,
+    onUndo: () => stepRef.current.undo(),
+    onRedo: () => stepRef.current.redo(),
+  });
+  const { push: pushHistory, pushGesture: pushHistoryGesture, runExclusive } = history;
+  const record = useCallback((idleMs?: number) => {
+    const s = stateRef.current;
+    if (!s?.present) return;
+    if (idleMs === undefined) pushHistory(speakerSnapshot(s));
+    else pushHistoryGesture(speakerSnapshot(s), idleMs);
+  }, [pushHistory, pushHistoryGesture]);
+  const stepHistory = (direction: 'undo' | 'redo') => {
+    void runExclusive(async () => {
+      const s = stateRef.current;
+      if (!s?.present) return;
+      const current = speakerSnapshot(s);
+      const restored = direction === 'undo' ? history.undo(current) : history.redo(current);
+      if (!restored) return;
+      for (const step of speakerRestoreSteps(current, restored, s.presets.map(p => p.name))) {
+        const ok = await change(() => (step.kind === 'eq' ? setSpeakerEq(step.patch) : setSpeakerSurround(step.patch)));
+        if (!ok) return;
+      }
+    });
+  };
+  stepRef.current = { undo: () => stepHistory('undo'), redo: () => stepHistory('redo') };
+  const historyControls: SpeakerHistoryControls = {
+    canUndo: history.canUndo && !history.busy,
+    canRedo: history.canRedo && !history.busy,
+    undo: () => stepHistory('undo'),
+    redo: () => stepHistory('redo'),
+  };
 
   return (
     <div className={styles.page}>
@@ -398,8 +454,8 @@ export function LogitechSpeakerDevicePage() {
         {state?.present && (
           <div className={styles.tab}>
             {tab === 'surround'
-              ? <SurroundTab state={state} change={change} report={report} />
-              : <AcousticsTab state={state} change={change} report={report} />}
+              ? <SurroundTab state={state} change={change} report={report} record={record} />
+              : <AcousticsTab state={state} change={change} report={report} record={record} history={historyControls} />}
           </div>
         )}
       </div>

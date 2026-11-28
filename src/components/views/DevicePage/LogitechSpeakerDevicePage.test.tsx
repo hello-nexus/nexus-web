@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SpeakerState } from '../../../api/logitechSpeaker';
 import type { ComponentProps } from 'react';
 import type { PresetToolbar } from '../../common/PresetToolbar/PresetToolbar';
+import { clearHistorySessionStoresForTests } from '../../../hooks/historySessionStore';
 import { LogitechSpeakerDevicePage } from './LogitechSpeakerDevicePage';
 
 vi.mock('../../../lib/i18n', () => ({
@@ -86,6 +87,7 @@ describe('LogitechSpeakerDevicePage', () => {
     Element.prototype.setPointerCapture = vi.fn();
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 400, height: GRAPH_H, right: 400, bottom: GRAPH_H, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
     vi.useFakeTimers();
+    clearHistorySessionStoresForTests();
     vi.clearAllMocks();
     api.setSpeakerEq.mockImplementation(async () => state());
     api.setSpeakerSurround.mockImplementation(async () => state());
@@ -402,6 +404,106 @@ describe('LogitechSpeakerDevicePage', () => {
       expect(api.testSpeakerChannel.mock.calls.map(c => c[0])).toEqual([0, 2, 1, 7, 5, 4, 6, 3]);
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: `${P}reset` })); });
       expect(api.resetSpeakerChannels).toHaveBeenCalled();
+    });
+  });
+
+  describe('undo history', () => {
+    // A speaker that keeps what it was told, so a restore has a state to diff against.
+    const keepWrites = () => {
+      let server = state();
+      api.fetchSpeaker.mockImplementation(async () => server);
+      api.setSpeakerEq.mockImplementation(async (patch: { enabled?: boolean; bands?: number[]; preset?: string }) => {
+        const preset = patch.preset ? server.presets.find(p => p.name === patch.preset) : undefined;
+        server = {
+          ...server,
+          eqEnabled: patch.enabled ?? server.eqEnabled,
+          bands: preset ? [...preset.bands] : (patch.bands ?? server.bands),
+          preset: patch.preset ?? (patch.bands ? undefined : server.preset),
+        };
+        return server;
+      });
+    };
+    const undo = async () => { await act(async () => { bar().onUndo?.(); await vi.advanceTimersByTimeAsync(0); }); };
+    const redo = async () => { await act(async () => { bar().onRedo?.(); await vi.advanceTimersByTimeAsync(0); }); };
+
+    it('offers Undo and Redo, starting disabled', async () => {
+      keepWrites();
+      await mount(state());
+      expect(bar().showHistory).not.toBe(false);
+      expect(bar().canUndo).toBe(false);
+      expect(bar().canRedo).toBe(false);
+    });
+
+    it('band steps within the idle window are one entry; undo restores the curve and redo reapplies it', async () => {
+      keepWrites();
+      await mount(state());
+      await act(async () => { fireEvent.keyDown(point('125Hz'), { key: 'ArrowDown' }); await vi.advanceTimersByTimeAsync(0); });
+      await act(async () => { fireEvent.keyDown(point('125Hz'), { key: 'ArrowDown' }); await vi.advanceTimersByTimeAsync(0); });
+      expect(api.setSpeakerEq).toHaveBeenLastCalledWith({ bands: [0, 0, -1, 0, 0, 0, 0, 0, 0, 0] });
+      expect(bar().canUndo).toBe(true);
+
+      await undo();
+      expect(api.setSpeakerEq).toHaveBeenLastCalledWith({ bands: FLAT });
+      expect(bar().canUndo).toBe(false);
+      expect(bar().canRedo).toBe(true);
+
+      await redo();
+      expect(api.setSpeakerEq).toHaveBeenLastCalledWith({ bands: [0, 0, -1, 0, 0, 0, 0, 0, 0, 0] });
+    });
+
+    it('band steps after the idle window are separate entries', async () => {
+      keepWrites();
+      await mount(state());
+      await act(async () => { fireEvent.keyDown(point('125Hz'), { key: 'ArrowDown' }); await vi.advanceTimersByTimeAsync(0); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      await act(async () => { fireEvent.keyDown(point('125Hz'), { key: 'ArrowDown' }); await vi.advanceTimersByTimeAsync(0); });
+      await undo();
+      expect(api.setSpeakerEq).toHaveBeenLastCalledWith({ bands: [0, 0, -0.5, 0, 0, 0, 0, 0, 0, 0] });
+      expect(bar().canUndo).toBe(true);
+    });
+
+    it('a preset pick is undone to the curve before it', async () => {
+      keepWrites();
+      await mount(state());
+      await act(async () => { bar().onSelectBuiltin?.('Bass Boost'); await vi.advanceTimersByTimeAsync(0); });
+      await undo();
+      expect(api.setSpeakerEq).toHaveBeenLastCalledWith({ bands: FLAT });
+    });
+
+    it('Advanced EQ and surround switches are undone', async () => {
+      keepWrites();
+      await mount(state());
+      await act(async () => { fireEvent.click(screen.getByRole('switch')); await vi.advanceTimersByTimeAsync(0); });
+      await undo();
+      expect(api.setSpeakerEq).toHaveBeenLastCalledWith({ enabled: true });
+    });
+
+    it('Cmd/Ctrl+Z undoes from the keyboard', async () => {
+      keepWrites();
+      await mount(state());
+      await act(async () => { bar().onSelectBuiltin?.('Bass Boost'); await vi.advanceTimersByTimeAsync(0); });
+      await act(async () => { fireEvent.keyDown(window, { code: 'KeyZ', ctrlKey: true, metaKey: true }); await vi.advanceTimersByTimeAsync(0); });
+      expect(api.setSpeakerEq).toHaveBeenLastCalledWith({ bands: FLAT });
+    });
+
+    it('drops a second undo while the first restore is still running', async () => {
+      keepWrites();
+      await mount(state());
+      await act(async () => { bar().onSelectBuiltin?.('Bass Boost'); await vi.advanceTimersByTimeAsync(0); });
+      await act(async () => { bar().onSelectBuiltin?.('Flat'); await vi.advanceTimersByTimeAsync(0); });
+      let release: () => void = () => {};
+      const first = api.setSpeakerEq.getMockImplementation()!;
+      api.setSpeakerEq.mockImplementationOnce(async (patch: never) => {
+        await new Promise<void>(resolve => { release = resolve; });
+        return first(patch);
+      });
+      const writesBefore = api.setSpeakerEq.mock.calls.length;
+      await act(async () => { bar().onUndo?.(); await vi.advanceTimersByTimeAsync(0); });
+      expect(bar().canUndo).toBe(false);
+      await act(async () => { bar().onUndo?.(); await vi.advanceTimersByTimeAsync(0); });
+      expect(api.setSpeakerEq.mock.calls.length).toBe(writesBefore + 1);
+      await act(async () => { release(); await vi.advanceTimersByTimeAsync(0); });
+      expect(bar().canUndo).toBe(true);
     });
   });
 });

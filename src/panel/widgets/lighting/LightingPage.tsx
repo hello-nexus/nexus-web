@@ -21,7 +21,7 @@ import { takeLightingEffect } from '../../../lib/lightingIntent';
 import { lightingDeviceAnchor } from '../../../lib/pageAnchors';
 import { RailSearchButton, RailSearchField, useRailSearch } from '../../../components/common/RailSearch/RailSearch';
 import { useUndoRedo } from '../../../hooks/useUndoRedo';
-import { createHistorySessionStore } from './page/historySessionStore';
+import { createHistorySessionStore } from '../../../hooks/historySessionStore';
 import { diffLook, mergeTemplateKeys, type LookSnapshot } from './page/lookHistory';
 import { useShaderParams } from '../../../hooks/useShaderParams';
 import { SensorSignalProvider } from '../../../hooks/SensorSignalProvider';
