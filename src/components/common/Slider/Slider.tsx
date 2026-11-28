@@ -203,8 +203,12 @@ export function Slider({
     if (disabled) dropGesture();
   }, [disabled]);
 
+  // Set by an input change, cleared by a commit: a release that follows no change (a click that
+  // moved nothing, a Tab or Cmd+Z key coming up) commits nothing.
+  const changedSinceCommitRef = useRef(false);
   const handleChange = (next: number, commit = false) => {
     latestInputValueRef.current = next;
+    changedSinceCommitRef.current = !commit;
     onChange(next, commit);
   };
 
@@ -217,6 +221,7 @@ export function Slider({
     // Same shape as the drag-end commit below: cancel any deferred commit so a
     // trailing pointer-up cannot re-commit a stale value over the typed one.
     if (commitTimerRef.current) clearTimeout(commitTimerRef.current);
+    changedSinceCommitRef.current = false;
     onCommitRef.current?.(next);
   };
 
@@ -257,6 +262,8 @@ export function Slider({
     // last previewed slider value, not the stale DOM value from pointer-up.
     commitTimerRef.current = setTimeout(() => {
       commitTimerRef.current = null;
+      if (!changedSinceCommitRef.current) return;
+      changedSinceCommitRef.current = false;
       onCommitRef.current?.(latestInputValueRef.current);
     }, 0);
   };
@@ -314,7 +321,7 @@ export function Slider({
         onPointerCancel?.(e);
         if (!releaseCleanupRef.current) handleEnd();
       }}
-      onKeyUp={handleEnd}
+      onKeyUp={e => { if (!e.metaKey && !e.ctrlKey) handleEnd(); }}
       className={styles.range} />
   );
 

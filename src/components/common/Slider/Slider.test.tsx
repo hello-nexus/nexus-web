@@ -169,10 +169,31 @@ describe('Slider', () => {
       vi.useFakeTimers();
       const { onCommit, range } = mountSlider();
       fireEvent.pointerDown(range);
+      fireEvent.change(range, { target: { value: '7' } });
       fireEvent.pointerUp(range);
       vi.runAllTimers();
       expect(onCommit).toHaveBeenCalledTimes(1);
       fireEvent.pointerUp(document.body);
+      vi.runAllTimers();
+      expect(onCommit).toHaveBeenCalledTimes(1);
+    });
+
+    it('commits nothing for a release or key-up that followed no change', () => {
+      vi.useFakeTimers();
+      const { onCommit, range } = mountSlider();
+      fireEvent.pointerDown(range);
+      fireEvent.pointerUp(range);
+      fireEvent.keyUp(range, { key: 'Tab' });
+      fireEvent.keyUp(range, { code: 'KeyZ', ctrlKey: true, metaKey: true });
+      vi.runAllTimers();
+      expect(onCommit).not.toHaveBeenCalled();
+    });
+
+    it('commits once for a keyboard step, on its key-up', () => {
+      vi.useFakeTimers();
+      const { onCommit, range } = mountSlider();
+      fireEvent.change(range, { target: { value: '7' } });
+      fireEvent.keyUp(range, { key: 'ArrowRight' });
       vi.runAllTimers();
       expect(onCommit).toHaveBeenCalledTimes(1);
     });

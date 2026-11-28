@@ -287,3 +287,73 @@ describe('idle gesture close and busy guard', () => {
     expect(result.current.busy).toBe(false);
   });
 });
+
+describe('enforced busy guard, gesture kinds and keys, lazy snapshots', () => {
+  it('undo, redo and pushes are ignored while a restore runs, but the restore itself can step', async () => {
+    const { result } = renderHook(() => useUndoRedo<number>());
+    act(() => { result.current.push(1); result.current.push(2); });
+    let release: () => void = () => {};
+    const gate = new Promise<void>(r => { release = r; });
+    let inside: number | null = null;
+    let run!: Promise<boolean>;
+    act(() => { run = result.current.runExclusive(async h => { inside = h.undo(3); await gate; }); });
+    expect(inside).toBe(2);
+    let outside: number | null = 0;
+    act(() => { outside = result.current.undo(9); });
+    expect(outside).toBeNull();
+    act(() => { result.current.push(7); result.current.pushGesture(8); });
+    await act(async () => { release(); await run; });
+    let restored: number | null = null;
+    act(() => { restored = result.current.undo(0); });
+    expect(restored).toBe(1);
+    act(() => { restored = result.current.undo(0); });
+    expect(restored).toBeNull();
+  });
+
+  it('an idle gesture and an edge gesture do not merge', () => {
+    const { result } = renderHook(() => useUndoRedo<number>());
+    act(() => { result.current.pushGesture(1, 600); });
+    act(() => { result.current.pushGesture(2); });
+    let restored: number | null = null;
+    act(() => { restored = result.current.undo(3); });
+    expect(restored).toBe(2);
+    act(() => { restored = result.current.undo(2); });
+    expect(restored).toBe(1);
+  });
+
+  it('a different gesture key starts a new entry; the same key stays one', () => {
+    const { result } = renderHook(() => useUndoRedo<number>());
+    act(() => { result.current.pushGesture(1, { key: 'a' }); result.current.pushGesture(2, { key: 'a' }); });
+    act(() => { result.current.pushGesture(3, { key: 'b' }); });
+    let restored: number | null = null;
+    act(() => { restored = result.current.undo(9); });
+    expect(restored).toBe(3);
+    act(() => { restored = result.current.undo(9); });
+    expect(restored).toBe(1);
+    act(() => { restored = result.current.undo(9); });
+    expect(restored).toBeNull();
+  });
+
+  it('builds a lazy snapshot only when the entry is recorded', () => {
+    const { result } = renderHook(() => useUndoRedo<number>());
+    const build = vi.fn(() => 5);
+    act(() => { result.current.pushGesture(build); result.current.pushGesture(build); result.current.pushGesture(build); });
+    expect(build).toHaveBeenCalledTimes(1);
+    act(() => { result.current.endGesture(); result.current.pushGesture(build); });
+    expect(build).toHaveBeenCalledTimes(2);
+  });
+
+  it('a modal tagged with the history scope keeps the shortcut live', () => {
+    const onUndo = vi.fn();
+    renderHook(() => useUndoRedo<number>({ onUndo, scopeTag: 'drawer' }));
+    const el = document.createElement('div');
+    pushModalStackEntry({ id: 'd', containerRef: { current: el }, trapFocus: false, historyScope: 'drawer', onEscape: () => false, onEnter: () => false });
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyZ', ctrlKey: true, metaKey: true, cancelable: true }));
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    removeModalStackEntry('d');
+    pushModalStackEntry({ id: 'x', containerRef: { current: el }, trapFocus: false, historyScope: 'other', onEscape: () => false, onEnter: () => false });
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyZ', ctrlKey: true, metaKey: true, cancelable: true }));
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    resetModalStackForTests();
+  });
+});

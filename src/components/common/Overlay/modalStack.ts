@@ -10,6 +10,8 @@ export interface ModalStackEntry {
   id: string;
   containerRef: RefObject<HTMLElement | null>;
   trapFocus: boolean;
+  /** Names a surface whose own editor keeps its history shortcut live while this entry is on top. */
+  historyScope?: string;
   /** Returns true when it dismissed the modal, so the key event is consumed. */
   onEscape: () => boolean;
   /** Returns true when it acted on the key, so the key event is consumed. */
@@ -148,13 +150,15 @@ export function isTopmostModalStackEntry(id: string): boolean {
 }
 
 /**
- * True when no modal is open, or `el` sits inside the topmost modal. A page-level
- * history passes no element, so any open modal mutes it; an editor inside a modal
- * passes its own root and stays live only while that modal is on top.
+ * True when no modal is open, `el` sits inside the topmost modal, or the topmost
+ * modal is tagged with `scopeTag` (a surface such as a drawer or sheet whose edits
+ * belong to the history asking). A page-level history passes neither, so any open
+ * modal mutes it.
  */
-export function isActiveHistoryScope(el?: HTMLElement | null): boolean {
+export function isActiveHistoryScope(el?: HTMLElement | null, scopeTag?: string): boolean {
   const top = topEntry();
   if (!top) return true;
+  if (scopeTag !== undefined && top.historyScope === scopeTag) return true;
   const container = top.containerRef.current;
   return !!el && !!container && container.contains(el);
 }
