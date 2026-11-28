@@ -45,8 +45,6 @@ const TEST_LIT_MS = 1300;
 const TEST_GAP_MS = 1600;
 const ICON_PX = 20;
 
-// Key repeats and quick band drags inside this window stay one undo entry.
-const BAND_UNDO_IDLE_MS = 500;
 // Module scope so the history survives leaving the page, as the lighting and cooling ones do.
 const speakerHistoryStore = createHistorySessionStore<SpeakerHistorySnapshot>();
 
@@ -56,8 +54,11 @@ interface TabProps {
   state: SpeakerState;
   change: Change;
   report: (key: string) => void;
-  /** Takes the undo entry for the edit about to be made; `idleMs` lets repeats join one entry. */
-  record: (idleMs?: number) => void;
+  /**
+   * Takes the undo entry for the edit about to be made and notes what it asks the speaker for.
+   * With a `gestureKey` the entry stays open, per control, until the pointer or key is released.
+   */
+  record: (patch: Partial<SpeakerHistorySnapshot>, gestureKey?: string) => void;
 }
 
 // Bands sit on a fixed grid, one column each; the axis runs half a column past the first and last.
@@ -102,9 +103,9 @@ function EqBands({ state, change, record }: TabProps) {
   }, [eqOn]);
 
   const commit = (index: number, db: number) => {
-    record(BAND_UNDO_IDLE_MS);
     open.current.delete(index);
     wanted.current = wanted.current.map((b, i) => (i === index ? db : b));
+    record({ bands: [...wanted.current], preset: undefined }, `band:${index}`);
     // Shown until the service answers, so the next step starts from here and not from the old band.
     setLive(prev => ({ ...prev, [index]: db }));
     const bands = wanted.current;
@@ -207,7 +208,7 @@ function AcousticsTab({ state, change, report, record, history }: TabProps & { h
         title={t(`${P}equalizer`)}
         boxClassName={styles.box}
         action={(
-          <Button size="sm" disabled={!eqOn || isFlat(state.bands)} onClick={() => { record(); void change(() => setSpeakerEq({ preset: 'Flat' })); }}>
+          <Button size="sm" disabled={!eqOn || isFlat(state.bands)} onClick={() => { record({ bands: state.presets.find(p => p.name === 'Flat')?.bands ?? state.bands.map(() => 0), preset: 'Flat' }); void change(() => setSpeakerEq({ preset: 'Flat' })); }}>
             {t(`${P}flat`)}
           </Button>
         )}
@@ -215,7 +216,7 @@ function AcousticsTab({ state, change, report, record, history }: TabProps & { h
         <SettingToggle
           label={t(`${P}advancedEq`)}
           checked={eqOn}
-          onChange={on => { record(); void change(() => setSpeakerEq({ enabled: on })); }}
+          onChange={on => { record({ eqEnabled: on }); void change(() => setSpeakerEq({ enabled: on })); }}
         />
         <SettingRow label={t(`${P}preset`)}>
           <SpeakerPresets state={state} change={change} report={report} record={record} history={history} />
@@ -235,7 +236,10 @@ function SpeakerPresets({ state, change, report, record, history }: TabProps & {
   const own = state.presets.filter(p => !p.builtIn);
   const builtIns = state.presets.filter(p => p.builtIn);
   const { t } = useTranslation();
-  const select = (preset: string) => { record(); void change(() => setSpeakerEq({ preset })); };
+  const select = (preset: string) => {
+    record({ preset, bands: state.presets.find(p => p.name === preset)?.bands ?? state.bands });
+    void change(() => setSpeakerEq({ preset }));
+  };
   // Only a built-in's label is translated; the id and the wire value stay its English name.
   const labelOf = (name: string) => { const key = builtInPresetLabelKey(name); return key ? t(key) : name; };
 
@@ -356,14 +360,14 @@ function SurroundTab({ state, change, report, record }: TabProps) {
         <SettingToggle
           label={t(`${P}dts`)}
           checked={state.surroundEnabled}
-          onChange={on => { record(); void change(() => setSpeakerSurround({ enabled: on })); }}
+          onChange={on => { record({ surroundEnabled: on }); void change(() => setSpeakerSurround({ enabled: on })); }}
         />
         <SettingRow label={t(`${P}mode`)} disabled={!state.surroundEnabled}>
           <ChipGroup
             ariaLabel={t(`${P}mode`)}
             options={ROOMS.map(room => ({ key: room, label: t(`${P}${room}`), disabled: !state.surroundEnabled }))}
             activeKey={state.room}
-            onChange={room => { record(); void change(() => setSpeakerSurround({ room: room as SpeakerRoom })); }}
+            onChange={room => { record({ room: room as SpeakerRoom }); void change(() => setSpeakerSurround({ room: room as SpeakerRoom })); }}
           />
         </SettingRow>
       </SettingsSection>
@@ -397,9 +401,20 @@ function SurroundTab({ state, change, report, record }: TabProps) {
 export function LogitechSpeakerDevicePage() {
   const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>('acoustics');
-  const { state, loadFailed, failure, report, change } = useLogitechSpeaker();
+  const { state, loadFailed, failure, report, change: rawChange } = useLogitechSpeaker();
   const stateRef = useRef(state);
   stateRef.current = state;
+  // What the speaker is being asked to be: the polled state plus every edit still in flight. Entries
+  // record from here, so an undo during a pending commit has something to step back to.
+  const intendedRef = useRef<SpeakerHistorySnapshot | null>(null);
+  const inflightRef = useRef(0);
+  useEffect(() => {
+    if (inflightRef.current === 0) intendedRef.current = state?.present ? speakerSnapshot(state) : null;
+  }, [state]);
+  const change: Change = useCallback(async call => {
+    inflightRef.current += 1;
+    try { return await rawChange(call); } finally { inflightRef.current -= 1; }
+  }, [rawChange]);
   const stepRef = useRef<{ undo: () => void; redo: () => void }>({ undo: () => {}, redo: () => {} });
   const history = useUndoRedo<SpeakerHistorySnapshot>({
     store: speakerHistoryStore,
@@ -407,20 +422,31 @@ export function LogitechSpeakerDevicePage() {
     onUndo: () => stepRef.current.undo(),
     onRedo: () => stepRef.current.redo(),
   });
-  const { push: pushHistory, pushGesture: pushHistoryGesture, runExclusive } = history;
-  const record = useCallback((idleMs?: number) => {
+  const { push: pushHistory, pushGesture: pushHistoryGesture, endGesture: endHistoryGesture, runExclusive } = history;
+  const record = useCallback((patch: Partial<SpeakerHistorySnapshot>, gestureKey?: string) => {
     const s = stateRef.current;
-    if (!s?.present) return;
-    if (idleMs === undefined) pushHistory(speakerSnapshot(s));
-    else pushHistoryGesture(speakerSnapshot(s), idleMs);
+    const base = intendedRef.current ?? (s?.present ? speakerSnapshot(s) : null);
+    if (!base) return;
+    const entry = () => ({ ...base, bands: [...base.bands] });
+    if (gestureKey === undefined) pushHistory(entry);
+    else pushHistoryGesture(entry, { key: gestureKey });
+    intendedRef.current = { ...base, ...patch };
   }, [pushHistory, pushHistoryGesture]);
+  // A band drag or held arrow key is one entry from press to release.
+  useEffect(() => {
+    const close = () => { setTimeout(() => setTimeout(endHistoryGesture, 0), 0); };
+    const events = ['pointerup', 'pointercancel', 'keyup', 'blur'] as const;
+    for (const e of events) window.addEventListener(e, close);
+    return () => { for (const e of events) window.removeEventListener(e, close); };
+  }, [endHistoryGesture]);
   const stepHistory = (direction: 'undo' | 'redo') => {
-    void runExclusive(async () => {
+    void runExclusive(async h => {
       const s = stateRef.current;
-      if (!s?.present) return;
-      const current = speakerSnapshot(s);
-      const restored = direction === 'undo' ? history.undo(current) : history.redo(current);
+      const current = intendedRef.current ?? (s?.present ? speakerSnapshot(s) : null);
+      if (!s?.present || !current) return;
+      const restored = (direction === 'undo' ? h.undo : h.redo)(current);
       if (!restored) return;
+      intendedRef.current = restored;
       for (const step of speakerRestoreSteps(current, restored, s.presets.map(p => p.name))) {
         const ok = await change(() => (step.kind === 'eq' ? setSpeakerEq(step.patch) : setSpeakerSurround(step.patch)));
         if (!ok) return;

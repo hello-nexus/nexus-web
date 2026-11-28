@@ -108,7 +108,7 @@ describe('LedMapEditor undo history', () => {
     expect(redoButton()).toBeEnabled();
   });
 
-  it('arrow repeats within the idle window are one entry', async () => {
+  it('arrow repeats until the key comes up are one entry', async () => {
     await open();
     press(led(7), 100, 100);
     release(100, 100);
@@ -117,18 +117,28 @@ describe('LedMapEditor undo history', () => {
     expect(undoButton()).toBeDisabled();
   });
 
-  it('arrow presses after the idle window are separate entries', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      await open();
-      press(led(7), 100, 100);
-      release(100, 100);
-      fireEvent.keyDown(window, { key: 'ArrowRight' });
-      act(() => { vi.advanceTimersByTime(1000); });
-      fireEvent.keyDown(window, { key: 'ArrowRight' });
-      act(() => { undoButton().click(); });
-      expect(undoButton()).toBeEnabled();
-    } finally { vi.useRealTimers(); }
+  it('a key-up ends the entry, so the next arrow press is a separate one', async () => {
+    await open();
+    press(led(7), 100, 100);
+    release(100, 100);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    fireEvent.keyUp(window, { key: 'ArrowRight' });
+    await new Promise(r => setTimeout(r, 20));
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    act(() => { undoButton().click(); });
+    expect(undoButton()).toBeEnabled();
+  });
+
+  it('nudging a different selection starts a new entry without a key-up between', async () => {
+    await open();
+    press(led(7), 100, 100);
+    release(100, 100);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    press(led(8), 140, 100);
+    release(140, 100);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    act(() => { undoButton().click(); });
+    expect(undoButton()).toBeEnabled();
   });
 
   it('Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z step the history', async () => {

@@ -90,8 +90,6 @@ const SELECTION_BBOX_PAD_UV = 0.04;
 // at a readable dot size), so the mapper declines rather than rendering a
 // meaningless swarm. The count stays editable; only the visual map opts out.
 const MAX_MAPPABLE_LEDS = 300;
-// Quiet time after which arrow-key repeats stop extending one undo entry.
-const NUDGE_UNDO_IDLE_MS = 600;
 // Pixel nudge step for arrow-key movement. Shift multiplies this by 5 for
 // coarse nudges when reshaping wide selections.
 const NUDGE_STEP_UV = 0.005;
@@ -439,12 +437,19 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
     received: receivedLedsRef.current,
   }), []);
 
-  // A held arrow key repeats; the repeats form one undo entry until the keys go quiet.
-  const nudgeIdleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const closeNudgeGesture = useCallback(() => {
-    if (nudgeIdleRef.current !== null) { clearTimeout(nudgeIdleRef.current); nudgeIdleRef.current = null; }
-  }, []);
-  useEffect(() => closeNudgeGesture, [closeNudgeGesture]);
+  // A held arrow key repeats; the repeats form one undo entry from the first press to the key coming up,
+  // and for one selection: nudging a different set of LEDs starts a new entry.
+  const nudgeGestureRef = useRef<string | null>(null);
+  const closeNudgeGesture = useCallback(() => { nudgeGestureRef.current = null; }, []);
+  useEffect(() => {
+    const onKeyUp = () => { setTimeout(closeNudgeGesture, 0); };
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onKeyUp);
+    return () => {
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onKeyUp);
+    };
+  }, [closeNudgeGesture]);
 
   const pushUndo = useCallback((snapshot: EditorSnapshot = snapshotCurrent()) => {
     closeNudgeGesture();
@@ -1889,9 +1894,11 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
   // dragged back before they can be nudged.
   const handleNudge = useCallback((du: number, dv: number) => {
     if (selected.size === 0) return;
-    if (nudgeIdleRef.current === null) pushUndo();
-    else clearTimeout(nudgeIdleRef.current);
-    nudgeIdleRef.current = setTimeout(() => { nudgeIdleRef.current = null; }, NUDGE_UNDO_IDLE_MS);
+    const selectionKey = [...selected].sort((a, b) => a - b).join(',');
+    if (nudgeGestureRef.current !== selectionKey) {
+      pushUndo();
+      nudgeGestureRef.current = selectionKey;
+    }
     setLeds(prev => prev.map(l => {
       if (!selected.has(l.index) || l.disabled) return l;
       return {

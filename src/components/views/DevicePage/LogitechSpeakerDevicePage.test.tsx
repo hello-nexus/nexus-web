@@ -451,15 +451,41 @@ describe('LogitechSpeakerDevicePage', () => {
       expect(api.setSpeakerEq).toHaveBeenLastCalledWith({ bands: [0, 0, -1, 0, 0, 0, 0, 0, 0, 0] });
     });
 
-    it('band steps after the idle window are separate entries', async () => {
+    it('a key release ends the entry, so the next step is a separate one', async () => {
       keepWrites();
       await mount(state());
       await act(async () => { fireEvent.keyDown(point('125Hz'), { key: 'ArrowDown' }); await vi.advanceTimersByTimeAsync(0); });
-      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      await act(async () => { fireEvent.keyUp(point('125Hz'), { key: 'ArrowDown' }); await vi.advanceTimersByTimeAsync(10); });
       await act(async () => { fireEvent.keyDown(point('125Hz'), { key: 'ArrowDown' }); await vi.advanceTimersByTimeAsync(0); });
       await undo();
       expect(api.setSpeakerEq).toHaveBeenLastCalledWith({ bands: [0, 0, -0.5, 0, 0, 0, 0, 0, 0, 0] });
       expect(bar().canUndo).toBe(true);
+    });
+
+    it('edits to two different bands are two entries even without a release between', async () => {
+      keepWrites();
+      await mount(state());
+      await act(async () => { fireEvent.keyDown(point('125Hz'), { key: 'ArrowDown' }); await vi.advanceTimersByTimeAsync(0); });
+      await act(async () => { fireEvent.keyDown(point('250Hz'), { key: 'ArrowDown' }); await vi.advanceTimersByTimeAsync(0); });
+      await undo();
+      expect(api.setSpeakerEq).toHaveBeenLastCalledWith({ bands: [0, 0, -0.5, 0, 0, 0, 0, 0, 0, 0] });
+      expect(bar().canUndo).toBe(true);
+    });
+
+    it('records from what the page asked for, so an undo during a commit still has an entry', async () => {
+      keepWrites();
+      await mount(state());
+      let release: () => void = () => {};
+      const first = api.setSpeakerEq.getMockImplementation()!;
+      api.setSpeakerEq.mockImplementationOnce(async (patch: never) => {
+        await new Promise<void>(resolve => { release = resolve; });
+        return first(patch);
+      });
+      await act(async () => { fireEvent.keyDown(point('125Hz'), { key: 'ArrowDown' }); await vi.advanceTimersByTimeAsync(0); });
+      expect(bar().canUndo).toBe(true);
+      await undo();
+      await act(async () => { release(); await vi.advanceTimersByTimeAsync(0); });
+      expect(api.setSpeakerEq).toHaveBeenLastCalledWith({ bands: FLAT });
     });
 
     it('a preset pick is undone to the curve before it', async () => {
