@@ -47,6 +47,19 @@ import { supportsDesktopWallpaper } from '../device/wiredPanel';
 
 export type PanelThemeState = PanelThemeSettingsState;
 
+/**
+ * Whether `now` holds everything `ours` does, whatever the key order and whatever defaults it adds: the global
+ * presets read back through mergeTemplates, which fills a slot's missing fields and params.
+ */
+export function stateCovers(now: unknown, ours: unknown): boolean {
+  if (ours === null || typeof ours !== 'object') return Object.is(now, ours);
+  if (now === null || typeof now !== 'object') return false;
+  if (Array.isArray(ours)) return Array.isArray(now) && now.length === ours.length && ours.every((v, i) => stateCovers(now[i], v));
+  if (Array.isArray(now)) return false;
+  const have = now as Record<string, unknown>;
+  return Object.entries(ours as Record<string, unknown>).every(([k, v]) => k in have && stateCovers(have[k], v));
+}
+
 /** One global preset slot of a background effect, as it was before an edit of its parameters. */
 export interface TemplateSlotEdit {
   effect: string;
@@ -361,7 +374,7 @@ export function usePanelTheme(
   const themeWritesInFlight = useRef(0);
   // The preset slots this page wrote: the state written (the global presets show it only after their refresh), and
   // every state that is ours, so a different one at the slot is a change from outside.
-  const templateWrites = useRef(new Map<string, { written: EffectState; ours: Set<string> }>());
+  const templateWrites = useRef(new Map<string, { written: EffectState; ours: EffectState[] }>());
   useEffect(() => {
     themeRef.current = theme;
     if (!previewingRef.current) settledRef.current = theme;
@@ -518,10 +531,8 @@ export function usePanelTheme(
 
   const noteTemplateWrite = useCallback((effect: string, index: number, before: EffectState, written: EffectState) => {
     const key = `${effect}:${index}`;
-    const ours = templateWrites.current.get(key)?.ours ?? new Set<string>();
-    ours.add(JSON.stringify(before));
-    ours.add(JSON.stringify(written));
-    templateWrites.current.set(key, { written, ours });
+    const ours = templateWrites.current.get(key)?.ours ?? [];
+    templateWrites.current.set(key, { written, ours: [...ours, before, written] });
   }, []);
   // The slot as this page left it, which the global presets show only after their refresh.
   const getTemplateState = useCallback((effect: string, index: number) => (
@@ -532,7 +543,7 @@ export function usePanelTheme(
     for (const [key, { ours }] of templateWrites.current) {
       const [effect, index] = [key.slice(0, key.lastIndexOf(':')), Number(key.slice(key.lastIndexOf(':') + 1))];
       const now = globalTemplates[effect]?.slots[index];
-      if (now && !ours.has(JSON.stringify(now))) {
+      if (now && !ours.some(state => stateCovers(now, state))) {
         templateWrites.current.delete(key);
         historyRef.current?.templateReplaced();
       }

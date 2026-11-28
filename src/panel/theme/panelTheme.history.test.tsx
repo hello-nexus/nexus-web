@@ -40,7 +40,7 @@ vi.mock('../../api/lighting', async importOriginal => ({ ...(await importOrigina
 vi.mock('../engine/panelSync', () => ({ broadcastLayoutChanged: vi.fn(), onLayoutChanged: () => () => {} }));
 
 import { usePanelRecord } from '../engine/usePanelRecord';
-import { usePanelTheme, type PanelThemeHistory, type PanelThemeState, type TemplateSlotEdit } from './panelTheme';
+import { stateCovers, usePanelTheme, type PanelThemeHistory, type PanelThemeState, type TemplateSlotEdit } from './panelTheme';
 import { themePatchFromState } from './themePatch';
 
 const AURORA = { backgroundMode: 'shader', backgroundEffect: 'aurora', backgroundTemplate: 2, backgroundTemplates: { aurora: 2, fire: 1 }, backgroundFrostLevel: 30, backgroundOpacity: 0.4, backdrop: 'theme' };
@@ -211,5 +211,29 @@ describe('usePanelTheme history hooks', () => {
       rerender();
       expect(replaced).toBe(1);
     });
+
+    it('knows its own write in the read-back with keys reordered and defaults added', async () => {
+      const written = { speed: 3, params: { a: 1 } } as never;
+      tpl.templates = bundles(slot(0), slot(1), { speed: 0, params: { a: 0 } });
+      const { result, rerender } = mount();
+      await waitFor(() => expect(result.current.recordState.loaded).toBe(true));
+      act(() => result.current.panelTheme.commitBackgroundEffectState(written));
+      // mergeTemplates puts the defaults first and the stored fields after, and fills what the write lacked.
+      tpl.templates = bundles(slot(0), slot(1), { color: '#fff', params: { b: 2, a: 1 }, speed: 3 });
+      rerender();
+      expect(replaced).toBe(0);
+      tpl.templates = bundles(slot(0), slot(1), { color: '#fff', params: { b: 2, a: 7 }, speed: 3 });
+      rerender();
+      expect(replaced).toBe(1);
+    });
+  });
+});
+
+describe('stateCovers', () => {
+  it('ignores key order and extra fields, and sees a different value', () => {
+    expect(stateCovers({ b: 2, a: { y: 1, x: 0 }, c: [1, 2] }, { a: { x: 0 }, c: [1, 2] })).toBe(true);
+    expect(stateCovers({ a: 1 }, { a: 2 })).toBe(false);
+    expect(stateCovers({ c: [1, 2, 3] }, { c: [1, 2] })).toBe(false);
+    expect(stateCovers({}, { a: 1 })).toBe(false);
   });
 });
