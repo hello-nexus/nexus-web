@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FanChannel } from '../../../../api/cooling';
 import type { CoolingLayout } from '../../../../api/coolingLayout';
@@ -452,6 +452,19 @@ describe('CoolingCase3D radiator position', () => {
     expect(lastState().layout.radiatorMount).toBe('right');
     await act(async () => {});
     expect(lastState().layout.radiatorMount).toBe('right');
+  });
+
+  it('calls the history hook once before a move', async () => {
+    h.patch.mockResolvedValue({ kind: 'saved', rev: 5 });
+    h.setup = { record: radiatorRecord(), loaded: true };
+    setLayout({ settled: true });
+    const before = vi.fn();
+    render(<CoolingCase3D channels={channels} selectedChannelId={null} onSelectChannel={vi.fn()} onBeforeEdit={before} />);
+    act(() => h.pick.current?.('rad:0', 10, 10));
+    fireEvent.click(screen.getByRole('radio', { name: 'cooling.case3d.position.right' }));
+    await act(async () => {});
+    expect(before).toHaveBeenCalledTimes(1);
+    expect(before).toHaveBeenCalledWith('mount');
   });
 
   it('retries once on a stale rev with the returned rev', async () => {
@@ -1630,5 +1643,54 @@ describe('CoolingCase3D PSU fan source', () => {
     fireEvent.click(screen.getAllByRole('option').find(o => o.textContent?.includes('Corsair HX1500i'))!);
     const edited = (h.layout.edit.mock.calls.at(-1)![0] as (l: CoolingLayout) => CoolingLayout)({ directions: {}, bindings: [], tests: [] });
     expect(edited.bindings).toEqual([{ channelId: 'corsair-psu:1', slotKeys: [psuKey] }]);
+  });
+});
+
+describe('CoolingCase3D history hook', () => {
+  const mountRecorded = (onBeforeEdit: () => void, bindings: CoolingLayout['bindings'] = []) => {
+    h.setup = { record: record(), loaded: true };
+    setLayout({ settled: true, layout: { directions: {}, bindings, tests: [] } });
+    render(<CoolingCase3D channels={channels} selectedChannelId={null} onSelectChannel={vi.fn()} onBeforeEdit={onBeforeEdit} />);
+  };
+
+  it('calls once before a direction edit, and not when the direction is already that', () => {
+    const before = vi.fn();
+    mountRecorded(before);
+    act(() => h.pick.current?.('front:120:0', 10, 10));
+    fireEvent.click(screen.getByRole('radio', { name: 'cooling.case3d.direction.exhaust' }));
+    expect(before).toHaveBeenCalledTimes(1);
+    expect(before).toHaveBeenCalledWith('layout', ['front:120:0']);
+    expect(h.layout.edit).toHaveBeenCalledTimes(1);
+    const intake = screen.getByRole('radio', { name: 'cooling.case3d.direction.intake' });
+    expect(intake.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(intake);
+    // The edit still lands (it stores an explicit override); only the history entry is skipped.
+    expect(h.layout.edit).toHaveBeenCalledTimes(2);
+    expect(before).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls once before linking a device to several fans', () => {
+    const before = vi.fn();
+    mountRecorded(before);
+    act(() => h.pick.current?.('front:120:0', 10, 10));
+    act(() => h.pick.current?.('rear:120:0', 10, 10, { toggle: true, add: false }));
+    fireEvent.click(screen.getByRole('button', { name: 'cooling.case3d.device.label' }));
+    fireEvent.click(screen.getByRole('option', { name: /Fan A/ }));
+    expect(before).toHaveBeenCalledTimes(1);
+    expect(before.mock.calls[0][1]).toEqual(['front:120:0', 'rear:120:0']);
+    expect(h.layout.edit).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls once for a whole simulated speed drag, at its release', async () => {
+    const before = vi.fn();
+    mountRecorded(before, [{ channelId: 'sim:1500', slotKeys: ['front:120:0', 'rear:120:0'] }]);
+    act(() => h.pick.current?.('front:120:0', 10, 10));
+    const slider = screen.getByRole('slider', { name: 'cooling.case3d.sim.speed' });
+    fireEvent.change(slider, { target: { value: '1800' } });
+    fireEvent.change(slider, { target: { value: '2100' } });
+    expect(before).not.toHaveBeenCalled();
+    fireEvent.keyUp(slider);
+    await waitFor(() => expect(before).toHaveBeenCalledTimes(1));
+    expect(before).toHaveBeenCalledWith('layout', ['front:120:0']);
   });
 });

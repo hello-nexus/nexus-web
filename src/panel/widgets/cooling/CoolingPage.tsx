@@ -59,6 +59,8 @@ import { DeviceCountSummary } from '../../../components/common/DeviceCountSummar
 import { Notice } from '../../../components/common/Notice/Notice';
 import { ErrorBoundary } from '../../../components/common/ErrorBoundary/ErrorBoundary';
 import { useUndoRedo } from '../../../hooks/useUndoRedo';
+import { AirflowHost, type AirflowHistoryApi } from './case3d/AirflowHost';
+import { restoreSlots, sameGroups } from './historyCompare';
 import { ConfirmModal } from '../../../components/common/ConfirmModal/ConfirmModal';
 import { FirmwareRecoveryBanner } from '../../../components/common/FirmwareRecoveryBanner/FirmwareRecoveryBanner';
 import { useFirmwareRecoveryFlow } from '../../../hooks/useFirmwareRecovery';
@@ -116,16 +118,48 @@ interface CoolingViewProps {
   platform?: string;
 }
 
-/** The whole cooling configuration the page can change: curve shapes and the
- *  library itself, what drives each fan, manual duties, per-fan offsets, and
- *  the active mode. One stack covers the page because, unlike lighting, there
- *  is no separate modal editor with its own history. */
+/** Field groups an entry can touch. Undo and redo restore only the groups the entry recorded, so an edit made elsewhere since is never reverted by an unrelated entry. */
+type HistoryGroup = 'config' | 'offsets' | 'flags' | 'names' | 'layout' | 'mount' | 'rail' | 'eye';
+const AIRFLOW_GROUPS: readonly HistoryGroup[] = ['layout', 'mount'];
+/** No group named means the curve configuration. */
+const entryGroups = (groups: HistoryGroup[]): HistoryGroup[] => (groups.length > 0 ? groups : ['config']);
+
+/** The whole cooling configuration the page can change, captured in full; `touched` says which parts this entry restores.
+ *  config: curve library, what drives each fan, manual duties, active mode. One stack covers the page because,
+ *  unlike lighting, there is no separate modal editor with its own history. */
 interface CoolingHistorySnapshot {
   curves: CurveDef[];
   fanStates: Record<string, FanState>;
   manualSpeeds: Record<string, number>;
   offsets: Record<string, number>;
   mode: CoolingModeKey | null;
+  /** Per fan: the pin, Nexus Control and role switches. */
+  flags: Record<string, FanFlags>;
+  names: NameState;
+  /** Page-level edits, held by refs the page assigns below the state they read. */
+  extras: HistoryExtras;
+  touched: HistoryGroup[];
+  /** Fans (device blocks for names, fan slots for the layout) the entry is about; the groups it records restore only these, and a control toggle's config restore covers only these fans' curve membership and duty. Null means every one. */
+  ids: string[] | null;
+  /** The rail as it should read when this entry is applied. A rail that has moved on since is left alone, not reverted. */
+  railAfter?: { groups: DeviceGroup[]; order: string[] };
+}
+
+interface FanFlags { pinned: boolean; controlled: boolean; role: FanRole }
+
+/** Whether each fan and each device block carries a user rename, and the name it shows. */
+interface NameState {
+  fans: Record<string, { name: string; renamed: boolean }>;
+  blocks: Record<string, { name: string | null | undefined; renamed: boolean }>;
+}
+
+/** The Airflow view's layout and radiator mount (null / undefined while unloaded, which restores nothing), the fan rail's order and groups, and the eye. */
+interface HistoryExtras {
+  layout: AirflowHistoryApi['layout'];
+  radiatorMount: string | null | undefined;
+  fanOrder: string[];
+  fanGroups: DeviceGroup[];
+  showUncontrolled: boolean;
 }
 
 const CALIBRATE_HINT_ID = 'cooling-calibrate';
@@ -138,6 +172,14 @@ const HIDDEN_FANS_HINT_SELECTOR = UNRESPONSIVE_HINT_SELECTOR;
 // Module scope so the history survives CoolingPage's unmount on navigation.
 // Session-only; assumes one mounted CoolingPage, as the lighting page does.
 let coolingHistoryStacks: { undo: CoolingHistorySnapshot[]; redo: CoolingHistorySnapshot[] } | null = null;
+// The profile the stored history belongs to; null until a page has mounted.
+let historyProfile: string | null = null;
+export const resetCoolingHistoryForTests = () => { coolingHistoryStacks = null; historyProfile = null; };
+/** Whether the airflow reads an entry needs have answered. A failed read counts as answered: its entry is then popped and its airflow part skipped, rather than blocking the stack. */
+const airflowReady = (air: AirflowHistoryApi | null, touched: HistoryGroup[]) => (
+  !touched.some(g => AIRFLOW_GROUPS.includes(g)) || !!air?.settled
+);
+const historyTouchesAirflow = () => !!coolingHistoryStacks && [...coolingHistoryStacks.undo, ...coolingHistoryStacks.redo].some(e => e.touched.some(g => AIRFLOW_GROUPS.includes(g)));
 const coolingHistoryStore = {
   read: () => coolingHistoryStacks,
   write: (s: { undo: CoolingHistorySnapshot[]; redo: CoolingHistorySnapshot[] }) => { coolingHistoryStacks = s; },
@@ -526,10 +568,25 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   useEffect(() => { channelsRef.current = channels; }, [channels]);
   useEffect(() => { activeModeRef.current = activeMode; }, [activeMode]);
 
-  const captureHistory = useCallback((): CoolingHistorySnapshot => {
+  const extrasRef = useRef<() => HistoryExtras>(() => ({ layout: null, radiatorMount: undefined, fanOrder: [], fanGroups: [], showUncontrolled: true }));
+  const applyExtrasRef = useRef<(snap: CoolingHistorySnapshot) => Promise<void>>(async () => {});
+  const railPendingRef = useRef<CoolingHistorySnapshot | null>(null);
+  // A press that had to wait for the airflow state; any later edit cancels it, so it never undoes work made after the press.
+  const retryHistoryRef = useRef<'undo' | 'redo' | null>(null);
+  // The airflow state lives in AirflowHost; it mounts once the view is shown (or an entry needs it) and stays for the page's life.
+  const airflowRef = useRef<AirflowHistoryApi | null>(null);
+  const [airflowWanted, setAirflowWanted] = useState(() => settings.coolingView3d || historyTouchesAirflow());
+
+  const captureHistory = useCallback((touched: HistoryGroup[] = [], ids: string[] | null = null): CoolingHistorySnapshot => {
     const manualSpeeds: Record<string, number> = {};
     const offsets: Record<string, number> = {};
+    const flags: Record<string, FanFlags> = {};
+    const names: NameState = { fans: {}, blocks: {} };
     for (const ch of channelsRef.current) {
+      names.fans[ch.id] = { name: ch.name, renamed: ch.originalName != null };
+      const block = blockIdOf(ch);
+      if (!(block in names.blocks)) names.blocks[block] = { name: ch.deviceName, renamed: block === MOTHERBOARD_BLOCK_ID ? !!ch.deviceName : ch.originalDeviceName != null };
+      flags[ch.id] = { pinned: ch.pinned === true, controlled: ch.controlled !== false, role: ch.role ?? 'none' };
       if (fanStatesRef.current[ch.id]?.softwareControl && !fanStatesRef.current[ch.id]?.curveId) {
         manualSpeeds[ch.id] = ch.dutyPercent ?? 0;
       }
@@ -543,61 +600,156 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
       manualSpeeds,
       offsets,
       mode: activeModeRef.current,
+      flags,
+      names,
+      extras: structuredClone(extrasRef.current()),
+      touched,
+      ids,
     };
   }, []);
 
   const pushCurvesRef = useRef<((d: CurveDef[], st: Record<string, FanState>) => Promise<unknown>) | null>(null);
   const saveActivePresetRef = useRef<(() => Promise<void>) | null>(null);
 
-  const undoRedoRef = useRef<{
-    undo: (c: CoolingHistorySnapshot) => CoolingHistorySnapshot | null;
-    redo: (c: CoolingHistorySnapshot) => CoolingHistorySnapshot | null;
-  }>({ undo: () => null, redo: () => null });
+  const runExclusiveRef = useRef<ReturnType<typeof useUndoRedo<CoolingHistorySnapshot>>['runExclusive']>(async () => false);
   const pushHistoryRef = useRef<((s: CoolingHistorySnapshot) => void) | null>(null);
-  const pushHistory = useCallback(() => { pushHistoryRef.current?.(captureHistory()); }, [captureHistory]);
+  const recordHistory = useCallback((groups: HistoryGroup[], ids: string[] | null) => {
+    retryHistoryRef.current = null;
+    const touched = entryGroups(groups);
+    if (touched.some(g => AIRFLOW_GROUPS.includes(g))) setAirflowWanted(true);
+    const snap = captureHistory(touched, ids);
+    // An entry that would capture an unloaded airflow state could restore nothing, and its redo would be empty.
+    if (touched.includes('layout') && !snap.extras.layout) return;
+    if (touched.includes('mount') && snap.extras.radiatorMount === undefined) return;
+    if (touched.includes('rail')) railPendingRef.current = snap;
+    pushHistoryRef.current?.(snap);
+  }, [captureHistory]);
+  const pushHistory = useCallback((...groups: HistoryGroup[]) => recordHistory(groups, null), [recordHistory]);
+  /** An entry about specific fans: undo and redo leave every other fan as it is. */
+  const pushHistoryFor = useCallback((ids: string[], ...groups: HistoryGroup[]) => recordHistory(groups, ids), [recordHistory]);
   const pushHistoryGestureRef = useRef<((s: CoolingHistorySnapshot) => void) | null>(null);
-  const pushHistoryGesture = useCallback(() => { pushHistoryGestureRef.current?.(captureHistory()); }, [captureHistory]);
+  const pushHistoryGesture = useCallback(() => {
+    retryHistoryRef.current = null;
+    pushHistoryGestureRef.current?.(captureHistory(['config']));
+  }, [captureHistory]);
 
   // Mode first (it rewrites assignments), then the curve library and
   // assignments the snapshot actually recorded, then the per-fan values.
+  // Only the groups the entry touched are written, and only where they differ.
   const applyHistory = useCallback(async (snap: CoolingHistorySnapshot) => {
-    if (snap.mode && snap.mode !== activeModeRef.current) {
-      setActiveMode(snap.mode);
-      activeCoolingProfileRef.current = snap.mode;
-      presetLockUntilRef.current = Date.now() + 1500;
-      publishControlSync({ domain: 'cooling', activePreset: snap.mode });
-      await applyProfile(snap.mode, 'undo');
+    const has = (g: HistoryGroup) => snap.touched.includes(g);
+    const mine = (id: string) => !snap.ids || snap.ids.includes(id);
+    // Raw writers only: a restore never records itself.
+    if (has('flags')) {
+      for (const ch of channelsRef.current) {
+        const want = snap.flags[ch.id];
+        if (!want || !mine(ch.id)) continue;
+        if ((ch.pinned === true) !== want.pinned) await setFanPin(ch.id, want.pinned);
+        if ((ch.controlled !== false) !== want.controlled) await setFanControlled(ch.id, want.controlled);
+        if ((ch.role ?? 'none') !== want.role) await setFanRole(ch.id, want.role);
+      }
     }
-    setCurves(snap.curves);
-    setFanStates(snap.fanStates);
-    await pushCurvesRef.current?.(snap.curves, snap.fanStates);
-    for (const [fanId, duty] of Object.entries(snap.manualSpeeds)) {
-      await setFanSpeed(fanId, duty, { source: 'undo' });
+    if (has('names')) {
+      for (const ch of channelsRef.current) {
+        const want = snap.names.fans[ch.id];
+        if (!want || !mine(ch.id)) continue;
+        if (want.renamed !== (ch.originalName != null) || (want.renamed && want.name !== ch.name)) await renameFan(ch.id, want.renamed ? want.name : '');
+      }
+      const seen = new Set<string>();
+      for (const ch of channelsRef.current) {
+        const block = blockIdOf(ch);
+        if (seen.has(block) || !mine(block)) continue;
+        seen.add(block);
+        const want = snap.names.blocks[block];
+        if (!want) continue;
+        const renamed = block === MOTHERBOARD_BLOCK_ID ? !!ch.deviceName : ch.originalDeviceName != null;
+        if (want.renamed !== renamed || (want.renamed && want.name !== ch.deviceName)) await renameFan(block, want.renamed ? (want.name ?? '') : '');
+      }
     }
-    for (const ch of channelsRef.current) {
-      const want = snap.offsets[ch.id] ?? 0;
-      if ((ch.offset ?? 0) !== want) await setFanOffset(ch.id, want);
+    if (has('config')) {
+      if (snap.mode && snap.mode !== activeModeRef.current) {
+        setActiveMode(snap.mode);
+        activeCoolingProfileRef.current = snap.mode;
+        presetLockUntilRef.current = Date.now() + 1500;
+        publishControlSync({ domain: 'cooling', activePreset: snap.mode });
+        await applyProfile(snap.mode, 'undo');
+      }
+      if (snap.ids) {
+        // A control toggle: only these fans' curve membership and manual duty come back, against the curves as they are now.
+        const nextStates = { ...fanStatesRef.current };
+        for (const id of snap.ids) {
+          const was = snap.fanStates[id];
+          if (was && (was.curveId === null || curvesRef.current.some(c => c.id === was.curveId))) nextStates[id] = was;
+          else delete nextStates[id];
+        }
+        setFanStates(nextStates);
+        await pushCurvesRef.current?.(curvesRef.current, nextStates);
+        for (const id of snap.ids) {
+          if (id in snap.manualSpeeds) await setFanSpeed(id, snap.manualSpeeds[id], { source: 'undo' });
+        }
+      } else {
+        setCurves(snap.curves);
+        setFanStates(snap.fanStates);
+        await pushCurvesRef.current?.(snap.curves, snap.fanStates);
+        for (const [fanId, duty] of Object.entries(snap.manualSpeeds)) {
+          await setFanSpeed(fanId, duty, { source: 'undo' });
+        }
+      }
     }
+    if (has('offsets')) {
+      for (const ch of channelsRef.current) {
+        if (!mine(ch.id)) continue;
+        const want = snap.offsets[ch.id] ?? 0;
+        if ((ch.offset ?? 0) !== want) await setFanOffset(ch.id, want);
+      }
+    }
+    await applyExtrasRef.current(snap);
     await refreshCoolingConfig();
     void saveActivePresetRef.current?.();
   }, [refreshCoolingConfig]);
 
-  const handleUndo = useCallback(async () => {
-    const restored = undoRedoRef.current.undo(captureHistory());
-    if (restored) await applyHistory(restored);
-  }, [captureHistory, applyHistory]);
+  // Restores run through the hook's runExclusive: while one runs, undo, redo and pushes are dropped and the toolbar buttons are disabled.
 
-  const handleRedo = useCallback(async () => {
-    const restored = undoRedoRef.current.redo(captureHistory());
-    if (restored) await applyHistory(restored);
+  const runHistory = useCallback(async (direction: 'undo' | 'redo') => {
+    const stacks = coolingHistoryStore.read();
+    const next = direction === 'undo' ? stacks?.undo.at(-1) : stacks?.redo.at(-1);
+    if (!next) return;
+    // An airflow entry popped before its reads answer would restore nothing and leave an empty redo, so it stays on the stack,
+    // the load is started, and the press runs once the host reports it has settled.
+    if (!airflowReady(airflowRef.current, next.touched)) {
+      retryHistoryRef.current = direction;
+      setAirflowWanted(true);
+      return;
+    }
+    retryHistoryRef.current = null;
+    await runExclusiveRef.current(async h => {
+      // The entry that lands on the opposite stack must restore the same fans and groups and expect the rail this one restores to,
+      // so it is built from the entry being popped.
+      const leaving = (restored: CoolingHistorySnapshot): CoolingHistorySnapshot => ({
+        ...captureHistory(restored.touched, restored.ids),
+        railAfter: { groups: restored.extras.fanGroups, order: restored.extras.fanOrder },
+      });
+      const restored = direction === 'undo' ? h.undo(leaving) : h.redo(leaving);
+      if (restored) await applyHistory(restored);
+    });
   }, [captureHistory, applyHistory]);
+  const handleUndo = useCallback(() => runHistory('undo'), [runHistory]);
+  const handleRedo = useCallback(() => runHistory('redo'), [runHistory]);
+  const runHistoryRef = useRef(runHistory);
+  runHistoryRef.current = runHistory;
+  const onAirflowSettled = useCallback(() => {
+    const waiting = retryHistoryRef.current;
+    retryHistoryRef.current = null;
+    if (waiting) void runHistoryRef.current(waiting);
+  }, []);
 
   const {
     push: pushHistorySnapshot,
     pushGesture: pushHistoryGestureSnapshot,
     endGesture: endHistoryGesture,
-    undo: undoHistory,
-    redo: redoHistory,
+    runExclusive,
+    busy: historyBusy,
+    reset: resetHistory,
     canUndo,
     canRedo,
   } = useUndoRedo<CoolingHistorySnapshot>({
@@ -605,8 +757,15 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     onUndo: handleUndo,
     onRedo: handleRedo,
     store: coolingHistoryStore,
+    closeGesturesOnRelease: true,
   });
-  undoRedoRef.current = { undo: undoHistory, redo: redoHistory };
+  runExclusiveRef.current = runExclusive;
+
+  // History holds a profile's curves and fan state, so it does not carry across a profile switch.
+  useEffect(() => {
+    if (historyProfile !== null && historyProfile !== (activeProfileId ?? '')) resetHistory();
+    historyProfile = activeProfileId ?? '';
+  }, [activeProfileId, resetHistory]);
   pushHistoryRef.current = pushHistorySnapshot;
   pushHistoryGestureRef.current = pushHistoryGestureSnapshot;
 
@@ -636,7 +795,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   }, [loadPresets]);
 
   const handlePresetLoadWithHistory = useCallback(async (id: string) => {
-    pushHistory();
+    pushHistory('config', 'offsets');
     await handlePresetLoad(id);
   }, [pushHistory, handlePresetLoad]);
 
@@ -718,14 +877,15 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     await pushCurves(curves, { ...fanStates, [fanId]: { ...fanStates[fanId], curveId } });
   }, [fanStates, curves, pushCurves, exitOffToCustomIfNeeded, pushHistory]);
 
+  // A duty bar drag calls this repeatedly; the steps share one entry until the card reports the release.
   const handleSpeedChange = useCallback(async (id: string, speed: number) => {
-    pushHistory();
+    pushHistoryGesture();
     await exitOffToCustomIfNeeded();
     await setFanSpeed(id, speed);
     const fans = await fetchFanChannels();
     if (fans?.channels) setChannels(fans.channels);
     void saveActivePreset();
-  }, [exitOffToCustomIfNeeded, saveActivePreset, pushHistory]);
+  }, [exitOffToCustomIfNeeded, saveActivePreset, pushHistoryGesture]);
 
   const { specs } = useSystemSpecs(serviceOnline);
   // The board's block has no hardware name; the spec sheet's board model stands in.
@@ -734,6 +894,15 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   // `id` is a channel id, a group header's device id, or the board's block id.
   // An empty name clears the rename and the header falls back to what it carries.
   const handleRename = useCallback(async (id: string, name: string) => {
+    // A rename that lands on what is already stored records nothing; the same text on a hardware name is still a rename.
+    const fan = channelsRef.current.find(c => c.id === id);
+    const block = fan ? undefined : channelsRef.current.find(c => (id === MOTHERBOARD_BLOCK_ID ? !c.deviceId : c.deviceId === id));
+    const unchanged = fan
+      ? (name === '' ? fan.originalName == null : name === fan.name && fan.originalName != null)
+      : block
+        ? (name === '' ? (id === MOTHERBOARD_BLOCK_ID ? !block.deviceName : block.originalDeviceName == null) : name === block.deviceName && (id === MOTHERBOARD_BLOCK_ID || block.originalDeviceName != null))
+        : true;
+    if (!unchanged) pushHistoryFor([id], 'names');
     await renameFan(id, name);
     setChannels(prev => prev.map(ch => {
       if (ch.id === id) {
@@ -752,35 +921,50 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
       }
       return ch;
     }));
-  }, []);
+  }, [pushHistoryFor]);
 
-  const handleTogglePin = useCallback(async (id: string, pinned: boolean) => {
+  const writePin = useCallback(async (id: string, pinned: boolean) => {
     setChannels(prev => prev.map(ch => ch.id === id ? { ...ch, pinned } : ch));
     await setFanPin(id, pinned);
     const fans = await fetchFanChannels();
     if (fans?.channels) setChannels(fans.channels);
   }, []);
+  // True when writing this value would change any of these fans, so a press that changes nothing records nothing.
+  const flagWouldChange = useCallback((ids: string[], key: 'pinned' | 'controlled', value: boolean) => (
+    channelsRef.current.some(c => ids.includes(c.id) && (key === 'pinned' ? c.pinned === true : c.controlled !== false) !== value)
+  ), []);
+  const handleTogglePin = useCallback(async (id: string, pinned: boolean) => {
+    if (flagWouldChange([id], 'pinned', pinned)) pushHistoryFor([id], 'flags');
+    await writePin(id, pinned);
+  }, [pushHistoryFor, writePin, flagWouldChange]);
 
   // Nexus Control on/off for one channel. The service releases the fan to the
   // motherboard on the way off, so the refetch is what brings its mode back as
   // BIOS; the optimistic write just keeps the card from flickering first.
-  const handleSetFanControlled = useCallback(async (id: string, controlled: boolean) => {
+  const writeControlled = useCallback(async (id: string, controlled: boolean) => {
     setChannels(prev => prev.map(ch => ch.id === id ? { ...ch, controlled } : ch));
     await setFanControlled(id, controlled);
     const fans = await fetchFanChannels();
     if (fans?.channels) setChannels(fans.channels);
   }, []);
+  const handleSetFanControlled = useCallback(async (id: string, controlled: boolean) => {
+    // Control off also detaches the fan from its curve and drops its manual duty service-side, so the entry restores the configuration too.
+    if (flagWouldChange([id], 'controlled', controlled)) pushHistoryFor([id], 'flags', 'config');
+    await writeControlled(id, controlled);
+  }, [pushHistoryFor, writeControlled, flagWouldChange]);
 
   // Simple mode's one-click claim. Sequential rather than parallel: each write
   // re-derives the active preset service-side, and concurrent writes would race
   // that derivation.
   const claimAllFans = useCallback(async () => {
+    const unclaimed = channels.filter(ch => ch.controlled === false).map(ch => ch.id);
+    if (unclaimed.length > 0) pushHistoryFor(unclaimed, 'flags', 'config');
     for (const ch of channels) {
       if (ch.controlled === false) await setFanControlled(ch.id, true);
     }
     const fans = await fetchFanChannels();
     if (fans?.channels) setChannels(fans.channels);
-  }, [channels]);
+  }, [channels, pushHistoryFor]);
 
   // Counts Nexus Control, not "currently driven": the Off preset legitimately
   // drives nothing, and a summary that read 0/6 there would put a claim button
@@ -792,11 +976,12 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   );
 
   const handleSetRole = useCallback(async (id: string, role: FanRole) => {
+    if ((channelsRef.current.find(c => c.id === id)?.role ?? 'none') !== role) pushHistoryFor([id], 'flags');
     setChannels(prev => prev.map(ch => ch.id === id ? { ...ch, role } : ch));
     await setFanRole(id, role);
     const fans = await fetchFanChannels();
     if (fans?.channels) setChannels(fans.channels);
-  }, []);
+  }, [pushHistoryFor]);
 
   // Multi-select: a mode change on a selected card is applied to every selected
   // fan, so a curve can be assigned to a group in one action. Declared here
@@ -805,6 +990,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   // A view that threw (no WebGL, a failed chunk) falls back to the curves for this visit; choosing Airflow again retries.
   const [case3dFailed, setCase3dFailed] = useState(false);
   const view3d = settings.coolingView3d && !case3dFailed;
+  useEffect(() => { if (view3d) setAirflowWanted(true); }, [view3d]);
   const setView3d = useCallback((next: boolean) => { setCase3dFailed(false); updateUi({ coolingView3d: next }); }, [updateUi]);
 
   // A device page's jump to one of its fans: select it once it is listed, which opens its curve.
@@ -822,6 +1008,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
 
   const addCurve = useCallback((): string => {
     if (curves.length >= MAX_CURVES) return '';
+    pushHistory();
     const id = `curve-${Date.now()}`;
     const c = newCurve(id);
     // Default to the CPU temp (the sensor pinned in cooling settings), never
@@ -838,7 +1025,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     setSelectedCurveId(id);
     pushCurves(next, fanStates);
     return id;
-  }, [cpuTemp?.id, curves, fanStates, pushCurves, setSelectedCurveId, setSelectedFanIds, sources]);
+  }, [cpuTemp?.id, curves, fanStates, pushCurves, pushHistory, setSelectedCurveId, setSelectedFanIds, sources]);
 
   // BIOS = release control; 'manual' = software control, no curve; curve id =
   // bind that curve; 'fw' = NP50 only, switches the whole hub to its EEPROM
@@ -946,10 +1133,16 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
       count: members.length,
       pinned: members.some(c => c.pinned === true),
       controlled: members.some(c => c.controlled !== false),
-      setPinned: (pinned: boolean) => { for (const c of members) void handleTogglePin(c.id, pinned); },
-      setControlled: (controlled: boolean) => { for (const c of members) void handleSetFanControlled(c.id, controlled); },
+      setPinned: (pinned: boolean) => {
+        if (flagWouldChange(members.map(c => c.id), 'pinned', pinned)) pushHistoryFor(members.map(c => c.id), 'flags');
+        for (const c of members) void writePin(c.id, pinned);
+      },
+      setControlled: (controlled: boolean) => {
+        if (flagWouldChange(members.map(c => c.id), 'controlled', controlled)) pushHistoryFor(members.map(c => c.id), 'flags', 'config');
+        for (const c of members) void writeControlled(c.id, controlled);
+      },
     };
-  }, [channels, selectedFanIds, handleTogglePin, handleSetFanControlled]);
+  }, [channels, selectedFanIds, pushHistoryFor, writePin, writeControlled, flagWouldChange]);
 
   // The curve the selection is wearing: shared across every selected fan, or
   // null when they disagree - there is no single curve to highlight then.
@@ -1039,6 +1232,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   // reachable for already-connected fans.
   const createCurveAndAssign = useCallback(async (fanId: string) => {
     if (curves.length >= MAX_CURVES) return;
+    pushHistory();
     await exitOffToCustomIfNeeded();
     const id = `curve-${Date.now()}`;
     const c = newCurve(id);
@@ -1058,7 +1252,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
       const fans = await fetchFanChannels();
       if (fans?.channels) setChannels(fans.channels);
     }
-  }, [cpuTemp?.id, curves, exitOffToCustomIfNeeded, fanStates, pushCurves, setSelectedCurveId, setSelectedFanIds, sources]);
+  }, [cpuTemp?.id, curves, exitOffToCustomIfNeeded, fanStates, pushCurves, pushHistory, setSelectedCurveId, setSelectedFanIds, sources]);
 
   // Reset a preset curve (silent/balanced/turbo/max) back to defaults via
   // the service endpoint. Fan attachments are preserved server-side, so the
@@ -1070,6 +1264,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   }, [refreshCoolingConfig]);
 
   const deleteCurve = useCallback(async (id: string) => {
+    pushHistory();
     const next = curves.filter(c => c.id !== id);
     // Fans bound to the deleted curve revert to BIOS auto-control: drop
     // them from fanStates entirely (= no software control) and call
@@ -1094,7 +1289,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
       const fans = await fetchFanChannels();
       if (fans?.channels) setChannels(fans.channels);
     }
-  }, [curves, fanStates, pushCurves, selectedCurveId, setSelectedCurveId]);
+  }, [curves, fanStates, pushCurves, pushHistory, selectedCurveId, setSelectedCurveId]);
 
   const saveCurveAndPush = useCallback((updated: CurveDef, live = false) => {
     // Graph drags: CurveEditor commits on pointer-up (onChange) and its in-drag
@@ -1287,9 +1482,10 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   // where the user finds out one exists.
   const handleClearOffset = useCallback(async (id: string) => {
     if (!serviceOnline) return;
+    pushHistoryFor([id], 'offsets');
     await setFanOffset(id, 0);
     setChannels(prev => prev.map(c => (c.id === id ? { ...c, offset: 0 } : c)));
-  }, [serviceOnline]);
+  }, [serviceOnline, pushHistoryFor]);
 
   // Fans the selected curve drives: a Sync curve may not follow its own output,
   // so the picker greys these rather than hiding them.
@@ -1325,10 +1521,15 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     const unchanged = members.length === g.members.length && members.every((m, i) => m === g.members[i]);
     return unchanged ? g : { ...g, members };
   }), [fanGroupsState, legacyBlockIds]);
-  const setFanGroups = useCallback((next: DeviceGroup[]) => {
+  const writeFanGroups = useCallback((next: DeviceGroup[]) => {
     setFanGroupsState(next);
-    saveFanGroups(next).catch(() => { /* the cooling topic reconciles */ });
+    return saveFanGroups(next).catch(() => { /* the cooling topic reconciles */ });
   }, []);
+  // A drop in the rail rewrites groups and order together, so the group write carries the one entry.
+  const setFanGroups = useCallback((next: DeviceGroup[]) => {
+    pushHistory('rail');
+    void writeFanGroups(next);
+  }, [pushHistory, writeFanGroups]);
 
   const savedFanOrder = uiSettings.fanChannelOrder;
   const [fanOrder, setFanOrder] = useState<string[]>([]);
@@ -1362,6 +1563,52 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     return base;
   }, [channels, fanOrder]);
 
+  // Read at capture time and written at restore time, so these edits share the page's stack.
+  extrasRef.current = () => ({
+    layout: airflowRef.current?.layout ?? null,
+    radiatorMount: airflowRef.current ? airflowRef.current.mount : undefined,
+    fanOrder,
+    fanGroups: fanGroupsState,
+    showUncontrolled: uiSettings.showUncontrolledCoolingDevices,
+  });
+  // The rail restores only while it still reads as it did right after the entry's edit; one changed since elsewhere is left alone.
+  const railMatches = (after: CoolingHistorySnapshot['railAfter']) => {
+    if (!after) return true;
+    const inBoth = (a: string[], b: string[]) => a.filter(id => b.includes(id));
+    return sameGroups(after.groups, fanGroupsState)
+      && JSON.stringify(inBoth(after.order, fanOrder)) === JSON.stringify(inBoth(fanOrder, after.order));
+  };
+  applyExtrasRef.current = async snap => {
+    const { extras: want, touched } = snap;
+    const json = JSON.stringify;
+    const air = airflowRef.current;
+    if (touched.includes('layout') && air?.layout && want.layout) {
+      // Only the slots the entry touched, replayed on whatever the layout is by then.
+      const keys = snap.ids ?? [];
+      const next = restoreSlots(air.layout, want.layout, keys);
+      if (json(next) !== json({ directions: air.layout.directions, bindings: air.layout.bindings })) {
+        air.edit(l => ({ ...l, ...restoreSlots(l, want.layout!, keys) }));
+      }
+    }
+    if (touched.includes('mount') && air && air.mount !== undefined && want.radiatorMount !== undefined && want.radiatorMount !== air.mount) await air.move(want.radiatorMount);
+    if (touched.includes('rail') && railMatches(snap.railAfter)) {
+      // Awaited so the refresh that follows reads the restored groups.
+      if (!sameGroups(want.fanGroups, fanGroupsState)) await writeFanGroups(want.fanGroups);
+      if (want.fanOrder.length > 0 && json(want.fanOrder) !== json(fanOrder)) {
+        setFanOrder(want.fanOrder);
+        if (serviceOnline) updateUiSettings({ fanChannelOrder: want.fanOrder });
+      }
+    }
+    if (touched.includes('eye') && want.showUncontrolled !== uiSettings.showUncontrolledCoolingDevices) updateUiSettings({ showUncontrolledCoolingDevices: want.showUncontrolled });
+  };
+  // Once the edit has rendered, the rail it left is what a later undo expects to find.
+  useEffect(() => {
+    const entry = railPendingRef.current;
+    if (!entry) return;
+    entry.railAfter = { groups: fanGroupsState, order: fanOrder };
+    railPendingRef.current = null;
+  }, [fanGroupsState, fanOrder]);
+
   // Nexus Control off means the motherboard or a vendor app owns the fan, so
   // the eye hides it here rather than showing a card that drives nothing. The
   // unfiltered list stays available for the group headers' indicator.
@@ -1379,9 +1626,10 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const hiddenFansHint = useOnboardingHint(HIDDEN_FANS_HINT_ID);
   const [hiddenFansHintOpen, setHiddenFansHintOpen] = useState(false);
   const hideUnresponsiveFromMenu = useCallback(() => {
+    pushHistory('eye');
     updateUiSettings({ showUncontrolledCoolingDevices: false });
     if (hiddenFansHint.dismissed === false) setHiddenFansHintOpen(true);
-  }, [updateUiSettings, hiddenFansHint.dismissed]);
+  }, [updateUiSettings, hiddenFansHint.dismissed, pushHistory]);
   const showHiddenFansHint = hiddenFansHintOpen && hiddenFansHint.dismissed === false && hideUncontrolled
     && !simpleDashboard && !showCalibrateHint && !calibrating
     && !calConfirmOpen && !importDialogOpen && !modeMenuOpen;
@@ -1661,8 +1909,8 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                   activeId={activePresetId}
                   presetCount={presets.length}
                   showHistory
-                  canUndo={canUndo}
-                  canRedo={canRedo}
+                  canUndo={canUndo && !historyBusy}
+                  canRedo={canRedo && !historyBusy}
                   onUndo={() => { void handleUndo(); }}
                   onRedo={() => { void handleRedo(); }}
                   translationPrefix="cooling.presets"
@@ -1728,6 +1976,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                   unresponsiveHint.dismiss();
                   hiddenFansHint.dismiss();
                   setHiddenFansHintOpen(false);
+                  pushHistory('eye');
                   updateUiSettings({ showUncontrolledCoolingDevices: hideUncontrolled });
                 }}
               />
@@ -1942,6 +2191,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                   onCreateCurve={() => createCurveAndAssign(ch.id)}
                   onRename={handleRename}
                   onSpeedChange={handleSpeedChange}
+                  onSpeedGestureEnd={endHistoryGesture}
                   onTogglePin={handleTogglePin}
                   onToggleControlled={handleSetFanControlled}
                   onHideUnresponsive={hideUncontrolled ? undefined : hideUnresponsiveFromMenu}
@@ -1996,12 +2246,14 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                     groupControlled={members.some(c => c.controlled !== false)}
                     onToggleControlled={() => {
                       const target = !members.some(c => c.controlled !== false);
-                      for (const c of members) handleSetFanControlled(c.id, target);
+                      if (flagWouldChange(members.map(c => c.id), 'controlled', target)) pushHistoryFor(members.map(c => c.id), 'flags', 'config');
+                      for (const c of members) writeControlled(c.id, target);
                     }}
                     groupPinned={members.some(c => c.pinned)}
                     onTogglePin={() => {
                       const target = !members.some(c => c.pinned);
-                      for (const c of members) handleTogglePin(c.id, target);
+                      if (flagWouldChange(members.map(c => c.id), 'pinned', target)) pushHistoryFor(members.map(c => c.id), 'flags');
+                      for (const c of members) writePin(c.id, target);
                     }}
                     onRename={name => setFanGroups(renameGroup(fanGroups, groupId, name))}
                     onDelete={() => setFanGroups(removeGroup(fanGroups, groupId))}
@@ -2049,12 +2301,14 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                     groupControlled={list.some(c => c.controlled !== false)}
                     onToggleControlled={() => {
                       const target = !list.some(c => c.controlled !== false);
-                      for (const c of list) handleSetFanControlled(c.id, target);
+                      if (flagWouldChange(list.map(c => c.id), 'controlled', target)) pushHistoryFor(list.map(c => c.id), 'flags', 'config');
+                      for (const c of list) writeControlled(c.id, target);
                     }}
                     groupPinned={list.some(c => c.pinned)}
                     onTogglePin={() => {
                       const target = !list.some(c => c.pinned);
-                      for (const c of list) handleTogglePin(c.id, target);
+                      if (flagWouldChange(list.map(c => c.id), 'pinned', target)) pushHistoryFor(list.map(c => c.id), 'flags');
+                      for (const c of list) writePin(c.id, target);
                     }}
                     onRename={name => handleRename(blockId, name)}
                     onResetName={(isBoard ? custom != null : list[0]?.originalDeviceName != null)
@@ -2115,7 +2369,9 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
           </div>
         </aside>
         <div className={styles.curveCol}>
-          {view3d ? (
+          {airflowWanted && (
+            <AirflowHost apiRef={airflowRef} onSettled={onAirflowSettled}>
+              {view3d ? shared => (
             <ErrorBoundary label={t('cooling.view.airflow')} resetKey={VIEW_3D} fallback={null} onError={() => setCase3dFailed(true)}>
             <Suspense fallback={null}>
             <CoolingAutoResolve>
@@ -2132,13 +2388,18 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                 onCollisionShapesChange={on => updateUi({ coolingCollisionShapes: on })}
                 onSelectChannel={id => setSelectedFanIds(new Set([id]))}
                 onClearSelection={() => setSelectedFanIds(new Set())}
+                shared={shared}
+                onBeforeEdit={(group, slotKeys) => (slotKeys ? pushHistoryFor(slotKeys, group) : pushHistory(group))}
               />
             </Suspense>
               )}
             </CoolingAutoResolve>
             </Suspense>
             </ErrorBoundary>
-          ) : (
+              ) : null}
+            </AirflowHost>
+          )}
+          {!view3d && (
           <>
           {case3dFailed && settings.coolingView3d && <Notice tone="warning" role="status">{t('cooling.case3d.crashed')}</Notice>}
           {/* Curve buttons are their own section under the "Curve" title; the
