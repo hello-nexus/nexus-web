@@ -618,6 +618,12 @@ describe('LianLiWirelessScreenTab', () => {
       expect(chips[1]).not.toHaveAttribute('data-partial');
     });
 
+    it('hides the rotation row when any selected screen is in panel mode', async () => {
+      await renderTwo({ rotation: 1, nexusPanel: true }, { rotation: 1, nexusPanel: false });
+
+      expect(screen.queryByText('devices.lianli-wireless.rotationLabel')).not.toBeInTheDocument();
+    });
+
     it('renders the sleep toggle and the panel switch mixed', async () => {
       await renderTwo({ sleepWhenLocked: true, nexusPanel: true }, { sleepWhenLocked: false, nexusPanel: false });
       // Mixed switches render as checkboxes so assistive tech announces "mixed", not "off".
