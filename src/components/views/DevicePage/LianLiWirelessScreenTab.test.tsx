@@ -551,6 +551,17 @@ describe('LianLiWirelessScreenTab', () => {
     expect(screen.getByText('devices.lianli-wireless.panelPending')).toBeInTheDocument();
   });
 
+  it('hides the rotation row while the panel owns the screen and shows it again when the panel is off', async () => {
+    await renderTab();
+    expect(screen.getByText('devices.lianli-wireless.rotationLabel')).toBeInTheDocument();
+
+    await act(async () => { fireEvent.click(panelSwitch()); });
+    expect(screen.queryByText('devices.lianli-wireless.rotationLabel')).not.toBeInTheDocument();
+
+    await act(async () => { fireEvent.click(panelSwitch()); });
+    expect(screen.getByText('devices.lianli-wireless.rotationLabel')).toBeInTheDocument();
+  });
+
   it('shows no Open panel action while the panel is off', async () => {
     await renderTab();
     expect(screen.queryByRole('button', { name: 'devices.lianli-wireless.openPanel' })).not.toBeInTheDocument();

@@ -603,19 +603,22 @@ export function LianLiWirelessScreenTab({
           }}
           onCommit={commitBrightness}
         />}
-        <SettingRow label={t('devices.lianli-wireless.rotationLabel')} disabled={!representative}>
-          <ChipGroup
-            ariaLabel={t('devices.lianli-wireless.rotationLabel')}
-            activeKey={rotation.mixed ? '' : String(rotation.value ?? 0)}
-            partialKeys={rotation.mixed ? new Set([...rotation.held].map(String)) : undefined}
-            partialLabel={mixedLabel}
-            onChange={v => handleRotationChange(Number(v))}
-            options={ROTATIONS.map(r => ({
-              key: String(r),
-              label: t('devices.lianli-wireless.rotationDegrees', { n: r * 90 }),
-            }))}
-          />
-        </SettingRow>
+        {/* In panel mode the panel's Orientation owns this same value. */}
+        {nexusPanel.value !== true && (
+          <SettingRow label={t('devices.lianli-wireless.rotationLabel')} disabled={!representative}>
+            <ChipGroup
+              ariaLabel={t('devices.lianli-wireless.rotationLabel')}
+              activeKey={rotation.mixed ? '' : String(rotation.value ?? 0)}
+              partialKeys={rotation.mixed ? new Set([...rotation.held].map(String)) : undefined}
+              partialLabel={mixedLabel}
+              onChange={v => handleRotationChange(Number(v))}
+              options={ROTATIONS.map(r => ({
+                key: String(r),
+                label: t('devices.lianli-wireless.rotationDegrees', { n: r * 90 }),
+              }))}
+            />
+          </SettingRow>
+        )}
         {showFrameRate && (
           <FrameRateSetting
             cap={fpsCap.value !== undefined && fpsCap.value >= 1 ? fpsCap.value : null}
