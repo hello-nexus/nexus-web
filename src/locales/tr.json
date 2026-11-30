@@ -5931,7 +5931,7 @@
   "settings.ai.assistant.runtime.useSystem.label": "Bu bilgisayarda zaten kurulu olan Ollama'yı kullan",
   "settings.ai.capability.cooling.description": "Yapay zeka ajanlarının fan eğrilerini ve soğutma hazır ayarlarını görüntülemesine ve değişiklik uygulamasına izin verin.",
   "settings.ai.capability.cooling.label": "Soğutma",
-  "settings.ai.capability.devices.description": "Yapay zeka ajanlarının bir aygıtın kendi ayarlarını, örneğin güç, pompa modu ve ekran döndürmeyi değiştirmesine izin verin.",
+  "settings.ai.capability.devices.description": "Yapay zeka ajanlarının bir aygıtın kendi ayarlarını, örneğin pompa modu ve ekran döndürmeyi değiştirmesine izin verin.",
   "settings.ai.capability.devices.label": "Aygıt ayarları",
   "settings.ai.capability.history.description": "Yapay zeka ajanlarının sensör geçmişini, uygulama bazında kullanımı ve kaydedilen olayları sorgulamasına izin verin.",
   "settings.ai.capability.history.label": "Geçmiş",

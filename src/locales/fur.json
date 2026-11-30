@@ -5931,7 +5931,7 @@
   "settings.ai.assistant.runtime.useSystem.label": "Dopre un Ollama za instalât su chest PC",
   "settings.ai.capability.cooling.description": "Permet ai agjents IA di viodi lis curvis dai ventilatôrs e i presets di rafredament, e di aplicâ modifichis.",
   "settings.ai.capability.cooling.label": "Rafredament",
-  "settings.ai.capability.devices.description": "Lasse che i agjents IA a cambin lis impostazions propriis di un dispositîf, come l'alimentazion, la modalitât de pompe e la rotazion dal schermi.",
+  "settings.ai.capability.devices.description": "Lasse che i agjents IA a cambin lis impostazions propriis di un dispositîf, come la modalitât de pompe e la rotazion dal schermi.",
   "settings.ai.capability.devices.label": "Impostazions dai dispositîfs",
   "settings.ai.capability.history.description": "Permet ai agjents IA di consultâ la cronologjie dai sensôrs, l'ûs par aplicazion e i events regjistrâts.",
   "settings.ai.capability.history.label": "Cronologjie",

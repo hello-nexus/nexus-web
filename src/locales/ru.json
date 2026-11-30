@@ -5983,7 +5983,7 @@
   "settings.ai.assistant.runtime.useSystem.label": "Использовать Ollama, уже установленный на этом ПК",
   "settings.ai.capability.cooling.description": "Разрешить ИИ-агентам просматривать кривые вентиляторов и пресеты охлаждения и применять изменения.",
   "settings.ai.capability.cooling.label": "Охлаждение",
-  "settings.ai.capability.devices.description": "Разрешить ИИ-агентам изменять собственные настройки устройства, например питание, режим помпы и поворот экрана.",
+  "settings.ai.capability.devices.description": "Разрешить ИИ-агентам изменять собственные настройки устройства, например режим помпы и поворот экрана.",
   "settings.ai.capability.devices.label": "Настройки устройств",
   "settings.ai.capability.history.description": "Разрешить ИИ-агентам запрашивать историю датчиков, использование по приложениям и записанные события.",
   "settings.ai.capability.history.label": "История",
