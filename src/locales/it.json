@@ -5931,6 +5931,8 @@
   "settings.ai.assistant.runtime.useSystem.label": "Usa un Ollama già installato su questo PC",
   "settings.ai.capability.cooling.description": "Consenti agli agenti IA di visualizzare le curve delle ventole e i preset di raffreddamento, e di applicare modifiche.",
   "settings.ai.capability.cooling.label": "Raffreddamento",
+  "settings.ai.capability.devices.description": "Consenti a agli agenti IA di modificare le impostazioni proprie di un dispositivo, come alimentazione, modalità della pompa e rotazione dello schermo.",
+  "settings.ai.capability.devices.label": "Impostazioni dei dispositivi",
   "settings.ai.capability.history.description": "Consenti agli agenti IA di consultare la cronologia dei sensori, l'uso per applicazione e gli eventi registrati.",
   "settings.ai.capability.history.label": "Cronologia",
   "settings.ai.capability.lighting.description": "Consenti agli agenti IA di visualizzare gli effetti di illuminazione e i colori, e di modificarli.",

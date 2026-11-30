@@ -5931,6 +5931,8 @@
   "settings.ai.assistant.runtime.useSystem.label": "使用此电脑上已安装的 Ollama",
   "settings.ai.capability.cooling.description": "允许 AI 代理查看风扇曲线和散热预设并应用更改。",
   "settings.ai.capability.cooling.label": "散热",
+  "settings.ai.capability.devices.description": "允许 AI 代理更改设备自身的设置,例如电源、水泵模式和屏幕旋转。",
+  "settings.ai.capability.devices.label": "设备设置",
   "settings.ai.capability.history.description": "允许 AI 代理查询传感器历史记录、各应用使用情况和已记录的事件。",
   "settings.ai.capability.history.label": "历史记录",
   "settings.ai.capability.lighting.description": "允许 AI 代理查看灯光效果和颜色并进行更改。",

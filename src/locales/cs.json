@@ -5983,6 +5983,8 @@
   "settings.ai.assistant.runtime.useSystem.label": "Použít Ollama již nainstalovanou na tomto PC",
   "settings.ai.capability.cooling.description": "Umožní AI agentům zobrazit křivky ventilátorů a předvolby chlazení a provádět změny.",
   "settings.ai.capability.cooling.label": "Chlazení",
+  "settings.ai.capability.devices.description": "Umožněte AI agentům měnit vlastní nastavení zařízení, například napájení, režim čerpadla a otočení obrazovky.",
+  "settings.ai.capability.devices.label": "Nastavení zařízení",
   "settings.ai.capability.history.description": "Umožní AI agentům dotazovat se na historii senzorů, využití po aplikacích a zaznamenané události.",
   "settings.ai.capability.history.label": "Historie",
   "settings.ai.capability.lighting.description": "Umožní AI agentům zobrazit světelné efekty a barvy a měnit je.",

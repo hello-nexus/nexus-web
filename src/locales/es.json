@@ -5931,6 +5931,8 @@
   "settings.ai.assistant.runtime.useSystem.label": "Usar un Ollama ya instalado en este PC",
   "settings.ai.capability.cooling.description": "Permite a los agentes de IA ver las curvas de ventilador y los preajustes de refrigeración, y aplicar cambios.",
   "settings.ai.capability.cooling.label": "Refrigeración",
+  "settings.ai.capability.devices.description": "Permite que los agentes de IA cambien los ajustes propios de un dispositivo, como el encendido, el modo de la bomba y la rotación de pantalla.",
+  "settings.ai.capability.devices.label": "Ajustes de dispositivos",
   "settings.ai.capability.history.description": "Permite a los agentes de IA consultar el historial de sensores, el uso por aplicación y los eventos registrados.",
   "settings.ai.capability.history.label": "Historial",
   "settings.ai.capability.lighting.description": "Permite a los agentes de IA ver los efectos de iluminación y los colores, y cambiarlos.",

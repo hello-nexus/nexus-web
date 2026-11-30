@@ -5931,6 +5931,8 @@
   "settings.ai.assistant.runtime.useSystem.label": "Een al op deze pc geïnstalleerde Ollama gebruiken",
   "settings.ai.capability.cooling.description": "Laat AI-agents ventilatorcurves en koelingspresets bekijken en wijzigingen toepassen.",
   "settings.ai.capability.cooling.label": "Koeling",
+  "settings.ai.capability.devices.description": "Laat AI-agents de eigen instellingen van een apparaat wijzigen, zoals voeding, pompmodus en schermrotatie.",
+  "settings.ai.capability.devices.label": "Apparaatinstellingen",
   "settings.ai.capability.history.description": "Laat AI-agents sensorgeschiedenis, gebruik per app en geregistreerde gebeurtenissen opvragen.",
   "settings.ai.capability.history.label": "Geschiedenis",
   "settings.ai.capability.lighting.description": "Laat AI-agents verlichtingseffecten en kleuren bekijken en wijzigen.",
