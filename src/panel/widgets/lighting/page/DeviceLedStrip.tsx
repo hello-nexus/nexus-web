@@ -78,13 +78,11 @@ function paint(
 const lit = (bytes: Uint8Array) => bytes.some(v => v !== 0);
 
 /**
- * The device's own LED bytes from the output frame. They come dimmed by the service, so the
- * engine's plain bytes stand in while the device is lit, and the dimmed ones are used
- * when the service sent no plain section. One
- * cell per strip cell, sampled along the LED order (a matrix device reads in
- * wiring order, which is the order the service and the hardware use). False
- * when the frame carries no bytes for it (no frame index, relay connection,
- * lighting off), so the caller falls back to sampling the canvas.
+ * The device's own LED bytes from the output frame. One cell per strip cell,
+ * sampled along the LED order (a matrix device reads in wiring order, which is
+ * the order the service and the hardware use). False when the frame carries no
+ * bytes for it (no frame index, relay connection, lighting off), so the caller
+ * falls back to sampling the canvas.
  */
 function paintDeviceBytes(canvas: HTMLCanvasElement, device: LightingDevice, frame: LedFrame): boolean {
   const driven = deviceLedBytes(frame.devices, device.frameIndex);
