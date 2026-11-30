@@ -52,18 +52,17 @@ export function WingmanProgressCard({ question, seconds, canStop, onStop }: Wing
   const { t } = useTranslation();
   return (
     <div className={classNames(styles.banner, styles.progress)} role="region" aria-live="polite" aria-label={t('wingman.title')}>
-      <WingmanIcon size={28} className={styles.icon} aria-hidden />
-      <span className={styles.text}>
-        <span className={styles.title}>{t('wingman.title')}</span>
-        <span className={classNames(styles.tagline, styles.question, 'selectable')}>{question}</span>
-        <span className={styles.status}>
-          <Spinner size={14} />
-          <span>{t('wingman.usage.duration', { seconds })}</span>
-        </span>
+      <span className={styles.promptRow}>
+        <WingmanIcon size={28} className={styles.icon} aria-hidden />
+        <span className={classNames(styles.prompt, 'selectable')}>{question}</span>
       </span>
-      <Button size="sm" icon={<Square size={12} />} disabled={!canStop} onClick={onStop}>
-        {t('wingman.input.stop')}
-      </Button>
+      <span className={styles.status}>
+        <Spinner size={14} />
+        <span>{t('wingman.usage.duration', { seconds })}</span>
+        <Button className={styles.stop} size="sm" icon={<Square size={12} />} disabled={!canStop} onClick={onStop}>
+          {t('wingman.input.stop')}
+        </Button>
+      </span>
     </div>
   );
 }

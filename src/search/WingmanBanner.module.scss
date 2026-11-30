@@ -69,14 +69,30 @@
 // The in-progress card sits in the flow and is taller than the promo.
 .progress {
   position: static;
-  min-height: 6.5rem;
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 0;
   padding: 0.85rem 0.75rem;
 }
 
-.question {
+.promptRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.prompt {
+  @include text-body;
+  min-width: 0;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.stop {
+  margin-left: auto;
 }
 
 .status {
