@@ -20,6 +20,7 @@ import {
   setKeebMacro,
   setKeebRotary,
 } from '../api/keeb';
+import { useTopicCallback } from './useMultiplexSocket';
 
 /// State + setters for the keeb page.
 ///
@@ -152,6 +153,10 @@ export function useKeeb(enabled: boolean): UseKeebApi {
       window.clearInterval(id);
     };
   }, [enabled, layer, fetchAll]);
+
+  // The keeb brightness is one value shared with every lighting card, so a card edit (or the knob)
+  // arrives as a lighting broadcast. A write of ours that is still in flight makes fetchAll skip.
+  useTopicCallback('lighting', enabled, () => { void fetchAll(layerRef.current); });
 
   const setLayer = useCallback((next: KeebLayer) => {
     setLayerState(next);
