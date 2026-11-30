@@ -1,7 +1,10 @@
-import { X } from 'lucide-react';
+import { Square, X } from 'lucide-react';
+import classNames from 'classnames';
 import { useTranslation } from '../lib/i18n';
 import { WingmanIcon } from '../components/icons/WingmanIcon';
 import { HoverTooltip } from '../components/common/HoverTooltip/HoverTooltip';
+import { Spinner } from '../components/common/Spinner/Spinner';
+import { Button } from '../components/common/Button/Button';
 import styles from './WingmanBanner.module.scss';
 
 export const WINGMAN_BANNER_HINT_ID = 'wingman-banner';
@@ -33,6 +36,34 @@ export function WingmanBanner({ onOpen, onDismiss }: WingmanBannerProps) {
           <X size={14} aria-hidden />
         </button>
       </HoverTooltip>
+    </div>
+  );
+}
+
+interface WingmanProgressCardProps {
+  question: string;
+  seconds: number;
+  canStop: boolean;
+  onStop: () => void;
+}
+
+/** The banner surface while an ask runs: not an option, nothing to click except Stop. */
+export function WingmanProgressCard({ question, seconds, canStop, onStop }: WingmanProgressCardProps) {
+  const { t } = useTranslation();
+  return (
+    <div className={classNames(styles.banner, styles.progress)} role="region" aria-live="polite" aria-label={t('wingman.title')}>
+      <WingmanIcon size={28} className={styles.icon} aria-hidden />
+      <span className={styles.text}>
+        <span className={styles.title}>{t('wingman.title')}</span>
+        <span className={classNames(styles.tagline, styles.question, 'selectable')}>{question}</span>
+        <span className={styles.status}>
+          <Spinner size={14} />
+          <span>{t('wingman.usage.duration', { seconds })}</span>
+        </span>
+      </span>
+      <Button size="sm" icon={<Square size={12} />} disabled={!canStop} onClick={onStop}>
+        {t('wingman.input.stop')}
+      </Button>
     </div>
   );
 }
