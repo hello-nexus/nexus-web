@@ -58,14 +58,15 @@ export interface ParsedLightingFrame {
   canvasW: number;
   canvasH: number;
   devices: ReadonlyMap<number, Uint8Array>;
-  /** Trailer sections: the engine's per-device colors before any brightness. Empty when the service sent none. */
+  /** Trailer sections: what each device shows, minus brightness. Empty when the service sent none. */
   plain: ReadonlyMap<number, Uint8Array>;
 }
 
 const NO_DEVICES: ReadonlyMap<number, Uint8Array> = new Map();
 
-/** Splits a v3 frame (canvas pixels, then a device count and per-device LED
- *  sections, then optionally the same layout again as the plain trailer) into zero-copy views. v2 frames carry neither canvas nor devices. */
+/** Splits a v3 frame (canvas pixels, a device count and per-device LED
+ *  sections, then the same layout again as the plain trailer) into zero-copy
+ *  views. v2 frames carry neither canvas nor devices. */
 export function parseFrame(bytes: Uint8Array): ParsedLightingFrame {
   if (bytes.length >= 5 && bytes[0] === 0x03) {
     const canvasW = bytes[1] | (bytes[2] << 8);

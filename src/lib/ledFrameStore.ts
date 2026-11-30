@@ -18,7 +18,7 @@ export interface LedFrame {
    *  Views over the socket buffer, never copies. Absent for frames built
    *  outside the stream (idle placeholders). */
   devices?: ReadonlyMap<number, Uint8Array>;
-  /** Per-device LED bytes before any brightness, keyed like `devices`. Empty when the service sent none. */
+  /** Per-device LED bytes minus brightness, keyed like `devices`. Empty when the service sent none. */
   plain?: ReadonlyMap<number, Uint8Array>;
 }
 
