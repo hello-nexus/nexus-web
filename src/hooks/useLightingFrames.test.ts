@@ -110,6 +110,16 @@ describe('parseFrame device sections', () => {
     expect(parsed.devices.get(0)?.buffer).toBe(bytes.buffer);
   });
 
+  it('reads the plain trailer after the device sections, and has none without one', () => {
+    const driven = frameWithDevices(1, 1, [{ index: 3, rgb: [1, 0, 0] }]);
+    const trailer = [1, 3, 1, 0, 200, 0, 0];
+    const withTrailer = new Uint8Array([...driven, ...trailer]);
+    const parsed = parseFrame(withTrailer);
+    expect([...(parsed.devices.get(3) ?? [])]).toEqual([1, 0, 0]);
+    expect([...(parsed.plain.get(3) ?? [])]).toEqual([200, 0, 0]);
+    expect(parseFrame(driven).plain.size).toBe(0);
+  });
+
   it('has no devices when the count is zero or the frame ends at the canvas', () => {
     expect(parseFrame(frameWithDevices(2, 1, [])).devices.size).toBe(0);
     const canvasOnly = frame(2, 1, 5);
