@@ -5987,6 +5987,8 @@
   "settings.ai.assistant.runtime.status.starting": "Запуск...",
   "settings.ai.capability.cooling.description": "Разрешить Wingman и MCP-клиентам просматривать кривые вентиляторов и пресеты охлаждения и применять изменения.",
   "settings.ai.capability.cooling.label": "Охлаждение",
+  "settings.ai.capability.devices.description": "Разрешить Wingman и MCP-клиентам изменять собственные настройки устройства, например питание, режим помпы и поворот экрана.",
+  "settings.ai.capability.devices.label": "Настройки устройств",
   "settings.ai.capability.history.description": "Разрешить Wingman и MCP-клиентам запрашивать историю датчиков, использование по приложениям и записанные события.",
   "settings.ai.capability.history.label": "История",
   "settings.ai.capability.lighting.description": "Разрешить Wingman и MCP-клиентам просматривать эффекты и цвета подсветки и менять их.",

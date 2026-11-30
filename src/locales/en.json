@@ -5935,6 +5935,8 @@
   "settings.ai.assistant.runtime.status.starting": "Starting...",
   "settings.ai.capability.cooling.description": "Let Wingman and MCP clients view fan curves and cooling presets, and apply changes.",
   "settings.ai.capability.cooling.label": "Cooling",
+  "settings.ai.capability.devices.description": "Let Wingman and MCP clients change a device's own settings, such as power, pump mode, and screen rotation.",
+  "settings.ai.capability.devices.label": "Device settings",
   "settings.ai.capability.history.description": "Let Wingman and MCP clients query sensor history, per-app usage, and recorded events.",
   "settings.ai.capability.history.label": "History",
   "settings.ai.capability.lighting.description": "Let Wingman and MCP clients view lighting effects and colors, and change them.",

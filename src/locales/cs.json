@@ -5987,6 +5987,8 @@
   "settings.ai.assistant.runtime.status.starting": "Spouštění...",
   "settings.ai.capability.cooling.description": "Umožněte Wingmanovi a klientům MCP zobrazit křivky ventilátorů a předvolby chlazení a použít změny.",
   "settings.ai.capability.cooling.label": "Chlazení",
+  "settings.ai.capability.devices.description": "Umožněte Wingmanovi a klientům MCP měnit vlastní nastavení zařízení, například napájení, režim čerpadla a otočení obrazovky.",
+  "settings.ai.capability.devices.label": "Nastavení zařízení",
   "settings.ai.capability.history.description": "Umožněte Wingmanovi a klientům MCP dotazovat se na historii senzorů, využití podle aplikací a zaznamenané události.",
   "settings.ai.capability.history.label": "Historie",
   "settings.ai.capability.lighting.description": "Umožněte Wingmanovi a klientům MCP zobrazit efekty a barvy osvětlení a měnit je.",

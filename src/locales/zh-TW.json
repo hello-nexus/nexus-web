@@ -5935,6 +5935,8 @@
   "settings.ai.assistant.runtime.status.starting": "正在啟動…",
   "settings.ai.capability.cooling.description": "允許 Wingman 和 MCP 用戶端檢視風扇曲線與散熱預設並套用變更。",
   "settings.ai.capability.cooling.label": "散熱",
+  "settings.ai.capability.devices.description": "允許 Wingman 和 MCP 用戶端變更裝置本身的設定,例如電源、水泵模式和螢幕旋轉。",
+  "settings.ai.capability.devices.label": "裝置設定",
   "settings.ai.capability.history.description": "允許 Wingman 和 MCP 用戶端查詢感測器記錄、各應用程式使用情況和已記錄的事件。",
   "settings.ai.capability.history.label": "歷史記錄",
   "settings.ai.capability.lighting.description": "允許 Wingman 和 MCP 用戶端檢視燈光效果與顏色並進行變更。",

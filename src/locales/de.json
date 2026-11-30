@@ -5935,6 +5935,8 @@
   "settings.ai.assistant.runtime.status.starting": "Wird gestartet ...",
   "settings.ai.capability.cooling.description": "Wingman und MCP-Clients dürfen Lüfterkurven und Kühlungsvorgaben ansehen und Änderungen anwenden.",
   "settings.ai.capability.cooling.label": "Kühlung",
+  "settings.ai.capability.devices.description": "Wingman und MCP-Clients dürfen die eigenen Einstellungen eines Geräts ändern, etwa Betrieb, Pumpenmodus und Bildschirmdrehung.",
+  "settings.ai.capability.devices.label": "Geräteeinstellungen",
   "settings.ai.capability.history.description": "Wingman und MCP-Clients dürfen Sensorverlauf, App-Nutzung und aufgezeichnete Ereignisse abfragen.",
   "settings.ai.capability.history.label": "Verlauf",
   "settings.ai.capability.lighting.description": "Wingman und MCP-Clients dürfen Lichteffekte und Farben ansehen und ändern.",

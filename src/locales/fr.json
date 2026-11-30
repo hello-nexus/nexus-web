@@ -5935,6 +5935,8 @@
   "settings.ai.assistant.runtime.status.starting": "Démarrage...",
   "settings.ai.capability.cooling.description": "Autorisez Wingman et les clients MCP à voir les courbes de ventilateurs et les préréglages de refroidissement, et à appliquer des changements.",
   "settings.ai.capability.cooling.label": "Refroidissement",
+  "settings.ai.capability.devices.description": "Autorisez Wingman et les clients MCP à modifier les réglages propres d'un appareil, comme l'alimentation, le mode de la pompe et la rotation de l'écran.",
+  "settings.ai.capability.devices.label": "Réglages des appareils",
   "settings.ai.capability.history.description": "Autorisez Wingman et les clients MCP à interroger l'historique des capteurs, l'usage par application et les événements enregistrés.",
   "settings.ai.capability.history.label": "Historique",
   "settings.ai.capability.lighting.description": "Autorisez Wingman et les clients MCP à voir les effets et couleurs d'éclairage, et à les modifier.",

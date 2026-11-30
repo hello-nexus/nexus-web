@@ -150,7 +150,7 @@ describe('clearWingmanStream', () => {
 });
 
 describe('enableWingmanWithAllPermissions', () => {
-  it('POSTs /ai/config turning the switch on with all five permissions', async () => {
+  it('POSTs /ai/config turning the switch on with all six permissions', async () => {
     const fetchMock = vi.fn(async () => jsonResponse(200, {}));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -160,7 +160,7 @@ describe('enableWingmanWithAllPermissions', () => {
     expect(url).toContain('/ai/config');
     expect(JSON.parse(init.body as string)).toEqual({
       enabled: true,
-      capabilities: { telemetry: true, cooling: true, lighting: true, profiles: true, history: true },
+      capabilities: { telemetry: true, cooling: true, lighting: true, profiles: true, devices: true, history: true },
     });
   });
 });
