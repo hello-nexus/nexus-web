@@ -497,7 +497,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
                 onOpened={close}
               />
               <div className={styles.assistantFooter}>
-                <Button tone="accent" icon={<WingmanIcon size={16} />} onClick={openWingmanPage}>
+                <Button icon={<WingmanIcon size={16} />} onClick={openWingmanPage}>
                   {t('wingman.openPage')}
                 </Button>
               </div>
