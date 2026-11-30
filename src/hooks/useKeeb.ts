@@ -99,13 +99,13 @@ export function useKeeb(enabled: boolean): UseKeebApi {
   // it clobber the acked state.
   const writeGenerationRef = useRef(0);
 
-  const fetchAll = useCallback(async (forLayer: KeebLayer) => {
+  const fetchAll = useCallback(async (forLayer: KeebLayer, settingsOnly = false) => {
     if (pendingWritesRef.current > 0) return;
     const generation = writeGenerationRef.current;
     setLoading(true);
     try {
       const [st, se] = await Promise.all([
-        getKeebState(forLayer),
+        settingsOnly ? null : getKeebState(forLayer),
         getKeebSettings(),
       ]);
       if (cancelledRef.current) return;
@@ -154,9 +154,9 @@ export function useKeeb(enabled: boolean): UseKeebApi {
     };
   }, [enabled, layer, fetchAll]);
 
-  // The keeb brightness is one value shared with every lighting card, so a card edit (or the knob)
-  // arrives as a lighting broadcast. A write of ours that is still in flight makes fetchAll skip.
-  useTopicCallback('lighting', enabled, () => { void fetchAll(layerRef.current); });
+  // The keeb brightness is one value shared with every lighting card; the service pings this narrow topic
+  // when it changes, and only the settings carry it. A write of ours still in flight makes fetchAll skip.
+  useTopicCallback('keeb', enabled, () => { void fetchAll(layerRef.current, true); });
 
   const setLayer = useCallback((next: KeebLayer) => {
     setLayerState(next);
