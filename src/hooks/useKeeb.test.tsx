@@ -108,7 +108,7 @@ afterEach(() => {
 });
 
 describe('useKeeb', () => {
-  it('refetches settings when a lighting broadcast arrives, so a card brightness edit shows live', async () => {
+  it('refetches only the settings when the keeb topic pings, so a card brightness edit shows live', async () => {
     const listeners = new Map<string, (data: unknown) => void>();
     const ctx = {
       subscribe: (topic: string, l: (data: unknown) => void) => { listeners.set(topic, l); },
@@ -122,10 +122,13 @@ describe('useKeeb', () => {
     expect(result.current.settings?.brightness).toBe(50);
 
     mockSettings.mockResolvedValue(makeSettings({ brightness: 4 }));
-    await act(async () => { listeners.get('lighting')?.({}); });
+    mockState.mockClear();
+    await act(async () => { listeners.get('keeb')?.({}); });
     await flush();
 
     expect(result.current.settings?.brightness).toBe(4);
+    expect(mockState).not.toHaveBeenCalled();
+    expect(listeners.has('lighting')).toBe(false);
   });
 
   it('fetches state and settings on mount and toggles loading', async () => {
