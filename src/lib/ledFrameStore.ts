@@ -18,6 +18,8 @@ export interface LedFrame {
    *  Views over the socket buffer, never copies. Absent for frames built
    *  outside the stream (idle placeholders). */
   devices?: ReadonlyMap<number, Uint8Array>;
+  /** Per-device LED bytes minus brightness, keyed like `devices`. Empty when the service sent none. */
+  plain?: ReadonlyMap<number, Uint8Array>;
 }
 
 const NO_DEVICES: ReadonlyMap<number, Uint8Array> = new Map();
@@ -33,8 +35,9 @@ export function publishLedFrame(
   w: number,
   h: number,
   devices: ReadonlyMap<number, Uint8Array> = NO_DEVICES,
+  plain: ReadonlyMap<number, Uint8Array> = NO_DEVICES,
 ): void {
-  frame = { pixels, w, h, seq: frame.seq + 1, devices };
+  frame = { pixels, w, h, seq: frame.seq + 1, devices, plain };
 }
 
 /** Clears the frame so consumers fall back to their idle track (lighting off). */

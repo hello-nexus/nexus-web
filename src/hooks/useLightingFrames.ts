@@ -32,7 +32,7 @@ export function useLightingFrames(enabled = true): LightingFrameState {
       socket.onmessage = (event) => {
         if (!(event.data instanceof ArrayBuffer)) return;
         const parsed = parseFrame(new Uint8Array(event.data));
-        publishLedFrame(parsed.canvasPixels, parsed.canvasW, parsed.canvasH, parsed.devices);
+        publishLedFrame(parsed.canvasPixels, parsed.canvasW, parsed.canvasH, parsed.devices, parsed.plain);
         const nowLive = !!parsed.canvasPixels && parsed.canvasW > 0;
         if (nowLive !== live && !cancelled) {
           live = nowLive;
@@ -58,12 +58,15 @@ export interface ParsedLightingFrame {
   canvasW: number;
   canvasH: number;
   devices: ReadonlyMap<number, Uint8Array>;
+  /** Trailer sections: what each device shows, minus brightness. Empty when the service sent none. */
+  plain: ReadonlyMap<number, Uint8Array>;
 }
 
 const NO_DEVICES: ReadonlyMap<number, Uint8Array> = new Map();
 
-/** Splits a v3 frame (canvas pixels, then a device count and per-device LED
- *  sections) into zero-copy views. v2 frames carry neither canvas nor devices. */
+/** Splits a v3 frame (canvas pixels, a device count and per-device LED
+ *  sections, then the same layout again as the plain trailer) into zero-copy
+ *  views. v2 frames carry neither canvas nor devices. */
 export function parseFrame(bytes: Uint8Array): ParsedLightingFrame {
   if (bytes.length >= 5 && bytes[0] === 0x03) {
     const canvasW = bytes[1] | (bytes[2] << 8);
@@ -73,26 +76,27 @@ export function parseFrame(bytes: Uint8Array): ParsedLightingFrame {
     // fresh allocation per message). slice() would copy the whole canvas per
     // frame on top of that; consumers only read the pixels, never mutate.
     const canvasPixels = bytes.subarray(5, canvasEnd);
-    return { canvasPixels, canvasW, canvasH, devices: parseDevices(bytes, canvasEnd) };
+    const driven = parseDevices(bytes, canvasEnd);
+    return { canvasPixels, canvasW, canvasH, devices: driven.sections, plain: parseDevices(bytes, driven.end).sections };
   }
-  return { canvasPixels: null, canvasW: 0, canvasH: 0, devices: NO_DEVICES };
+  return { canvasPixels: null, canvasW: 0, canvasH: 0, devices: NO_DEVICES, plain: NO_DEVICES };
 }
 
-function parseDevices(bytes: Uint8Array, start: number): ReadonlyMap<number, Uint8Array> {
-  if (start >= bytes.length) return NO_DEVICES;
+function parseDevices(bytes: Uint8Array, start: number): { sections: ReadonlyMap<number, Uint8Array>; end: number } {
+  if (start >= bytes.length) return { sections: NO_DEVICES, end: start };
   const count = bytes[start];
-  if (count === 0) return NO_DEVICES;
+  if (count === 0) return { sections: NO_DEVICES, end: start + 1 };
   const devices = new Map<number, Uint8Array>();
   let at = start + 1;
   for (let i = 0; i < count; i++) {
     // Index byte, then the LED count, little endian.
-    if (at + 3 > bytes.length) break;
+    if (at + 3 > bytes.length) return { sections: devices, end: bytes.length };
     const index = bytes[at];
     const ledBytes = (bytes[at + 1] | (bytes[at + 2] << 8)) * 3;
     at += 3;
-    if (at + ledBytes > bytes.length) break;
+    if (at + ledBytes > bytes.length) return { sections: devices, end: bytes.length };
     devices.set(index, bytes.subarray(at, at + ledBytes));
     at += ledBytes;
   }
-  return devices;
+  return { sections: devices, end: at };
 }
