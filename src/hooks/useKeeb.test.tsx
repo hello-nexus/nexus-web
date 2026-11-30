@@ -1,6 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElement, type ReactNode } from 'react';
 import { useKeeb } from './useKeeb';
+import { MultiplexContext, type MultiplexContextValue } from './useMultiplexSocket';
 import {
   type KeebMacro,
   type KeebSettings,
@@ -106,6 +108,29 @@ afterEach(() => {
 });
 
 describe('useKeeb', () => {
+  it('refetches only the settings when the keeb topic pings, so a card brightness edit shows live', async () => {
+    const listeners = new Map<string, (data: unknown) => void>();
+    const ctx = {
+      subscribe: (topic: string, l: (data: unknown) => void) => { listeners.set(topic, l); },
+      unsubscribe: (topic: string) => { listeners.delete(topic); },
+      connected: true,
+    } as unknown as MultiplexContextValue;
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(MultiplexContext.Provider, { value: ctx }, children);
+    const { result } = renderHook(() => useKeeb(true), { wrapper });
+    await flush();
+    expect(result.current.settings?.brightness).toBe(50);
+
+    mockSettings.mockResolvedValue(makeSettings({ brightness: 4 }));
+    mockState.mockClear();
+    await act(async () => { listeners.get('keeb')?.({}); });
+    await flush();
+
+    expect(result.current.settings?.brightness).toBe(4);
+    expect(mockState).not.toHaveBeenCalled();
+    expect(listeners.has('lighting')).toBe(false);
+  });
+
   it('fetches state and settings on mount and toggles loading', async () => {
     const st = deferred<KeyboardState | null>();
     mockState.mockReturnValueOnce(st.promise);
