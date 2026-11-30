@@ -5,6 +5,8 @@ import type { UseMetricHistoryResult } from '../../../hooks/useMetricHistory';
 import { ThermalsTab } from './ThermalsTab';
 
 const h = vi.hoisted(() => ({
+  // Stable identity: ThermalsTab re-snapshots the clock whenever `states` changes, so a fresh array per render re-renders without end once Date.now ticks between renders.
+  states: [] as unknown[],
   rules: [] as unknown[], channels: [] as unknown[], coolingOn: true, update: vi.fn(), topic: null as null | (() => void),
   setControlled: vi.fn(), preview: vi.fn(),
 }));
@@ -13,7 +15,7 @@ vi.mock('../../../hooks/useMultiplexSocket', () => ({ useMultiplex: () => ({ con
 
 vi.mock('../../../hooks/useSensorAlerts', () => ({
   useSensorAlerts: () => ({
-    rules: h.rules, states: [], loaded: true, error: false, loading: false, refresh: vi.fn(), atLimit: false,
+    rules: h.rules, states: h.states, loaded: true, error: false, loading: false, refresh: vi.fn(), atLimit: false,
     add: vi.fn(), save: vi.fn(), remove: vi.fn(), acknowledge: vi.fn(), resetBuiltIns: vi.fn(), preview: h.preview,
   }),
 }));
