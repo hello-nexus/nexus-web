@@ -158,6 +158,7 @@ $card-gap: 0.6rem;
 }
 
 .heroMain {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -169,6 +170,13 @@ $card-gap: 0.6rem;
   margin: 0;
   @include text-display;
   color: var(--text);
+}
+
+// Top right of the hero, level with the title. It never shrinks, so a long
+// title wraps inside heroMain instead of being squeezed against it.
+.heroRemove {
+  flex: 0 0 auto;
+  margin-left: auto;
 }
 
 // The app page shows the line whole: it wraps rather than clipping, so a
@@ -353,10 +361,14 @@ $card-gap: 0.6rem;
   min-width: 0;
 }
 
+// An opaque chip keeps the accent legible over any app's tint.
 .featuredEyebrow {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--radius-pill);
+  background: var(--bg-elevated);
   @include text-label;
   color: var(--accent);
 }

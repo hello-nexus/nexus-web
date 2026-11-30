@@ -139,6 +139,28 @@ export function zoneDeviceIndices(zone: { slices: ZoneSlice[] }, offsets: Map<nu
 }
 
 /**
+ * Where each device-space LED's live color sits in the output frame. A zone is
+ * one card, the frame section is that card's LEDs in zone-local order, so a
+ * device-space index resolves to its card's frame byte and its zone-local index.
+ * Zones whose card has no frame byte are absent (nothing is sent for them).
+ */
+export function liveLedSources(
+  zones: { id: string; slices: ZoneSlice[] }[],
+  offsets: Map<number, number>,
+  cards: { id: string; frameIndex?: number }[],
+): Map<number, { frameIndex: number; index: number }> {
+  const frameById = new Map<string, number>();
+  for (const c of cards) if (c.frameIndex !== undefined) frameById.set(c.id, c.frameIndex);
+  const out = new Map<number, { frameIndex: number; index: number }>();
+  for (const z of zones) {
+    const frameIndex = frameById.get(z.id);
+    if (frameIndex === undefined) continue;
+    zoneDeviceIndices(z, offsets).forEach((devIdx, index) => out.set(devIdx, { frameIndex, index }));
+  }
+  return out;
+}
+
+/**
  * Map device-space indices to the zone-local indices the per-card endpoints
  * (highlight, test pattern) speak. Indices outside the zone are dropped.
  */
@@ -595,6 +617,27 @@ export function redoHistory(
     history: { undo: [...h.undo, current], redo: h.redo.slice(0, -1) },
     restored,
   };
+}
+
+/**
+ * True when a snapshot is exactly the saved state: no staged partition or chain, the
+ * loaded aspect ratio, and every LED where the last load or save left it. An undo or
+ * redo that lands here leaves nothing to save.
+ */
+export function snapshotMatchesSaved(
+  snap: EditorSnapshot,
+  saved: ReadonlyMap<number, { u: number; v: number; disabled: boolean; isCustom: boolean }>,
+  loadedRatio: number,
+): boolean {
+  if (snap.partition !== null || snap.chain !== null) return false;
+  if (Math.abs(snap.rectRatio - loadedRatio) > 0.0001) return false;
+  if (snap.leds.length !== saved.size) return false;
+  for (const l of snap.leds) {
+    const s = saved.get(l.index);
+    if (!s) return false;
+    if (Math.abs(l.u - s.u) > 0.0001 || Math.abs(l.v - s.v) > 0.0001 || l.disabled !== s.disabled || l.isCustom !== s.isCustom) return false;
+  }
+  return true;
 }
 
 /** How long an identify blink runs, on the hardware and on the card readout. */

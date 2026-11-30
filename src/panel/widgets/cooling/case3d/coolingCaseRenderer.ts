@@ -4,16 +4,19 @@ import {
 } from 'three';
 import type { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { caseExtents, fanGeometries, RADIATOR_PICK_KEY, sceneLayout, type CaseBox, type CaseLayout } from '../../../../lib/cooling/caseLayout';
+import { caseExtents, fanGeometries, RADIATOR_PICK_KEY, sceneLayout, type CaseLayout } from '../../../../lib/cooling/caseLayout';
 import { fanRadii } from '../../../../lib/cooling/fanGeometry';
 import type { FanDirection } from '../../../../lib/cooling/pressureModel';
 import type { PickModifiers } from '../../../../lib/cooling/fanSelection';
 import { advanceRotor, ROTOR_BLADES, type RotorSpin } from '../../../../lib/cooling/rotorSpin';
 import { buildCase, coolingPalette, disposeGroup, type Palette } from '../../../../lib/scene/pcScene';
+import { projectToCanvas } from './anchorProjection';
+import { fanRingFrame } from './fanRing';
 import { DEV_TOOLS } from '../../../../lib/devTools';
 import { FlowLayer, type FlowColors, type FlowOptions } from '../../../../lib/cooling/flow/flowLayer';
 import type { FlowInput } from '../../../../lib/cooling/flow/gridScene';
 import { NO_TEMPS, type ComponentTemps, type HeatAnchor } from '../../../../lib/cooling/flow/heatModel';
+
 
 export interface CaseSceneState {
   layout: CaseLayout;
@@ -40,6 +43,12 @@ export interface CaseSceneState {
   rotors?: ReadonlyMap<string, number>;
 }
 
+/** A point in layout mm to follow on screen. */
+export interface PointAnchor {
+  key: string;
+  at: HeatAnchor['at'];
+}
+
 /** Where an anchor lands on the canvas, CSS pixels; `visible` is false behind the camera or off the canvas. */
 export interface ProjectedAnchor {
   x: number;
@@ -51,8 +60,8 @@ export interface CaseSceneRenderer {
   setState: (state: CaseSceneState) => void;
   /** Live part temperatures: reach the particles' heat uniforms only, never the solver or the particles themselves. */
   setTemps: (temps: ComponentTemps) => void;
-  /** Points to follow on screen; `onProject` runs after each drawn frame with their canvas positions by key. */
-  setAnchors: (anchors: readonly HeatAnchor[], onProject: (positions: Record<string, ProjectedAnchor>) => void) => void;
+  /** Points to follow on screen; `onProject` runs after each drawn frame with their canvas positions by key. Each `owner` keeps its own set, so independent overlays never replace one another. */
+  setAnchors: (anchors: readonly PointAnchor[], onProject: (positions: Record<string, ProjectedAnchor>) => void, owner?: string) => void;
   /** Receives the airflow color span in degrees whenever it moves enough to change a legend; null stops it. */
   setSpanListener: (listener: ((spanK: number) => void) | null) => void;
   /** Receives true while the airflow solve is still settling (a solve in progress with the particles on), false once it is steady; null stops it. */
@@ -102,14 +111,6 @@ export function ringMaterial(color: Color, opacity: number, radius: number, simu
   return simulated ? new LineDashedMaterial({ ...base, dashSize: radius * 0.2, gapSize: radius * 0.14 }) : new LineBasicMaterial(base);
 }
 
-/**
- * A card's fan slot box spans the whole card, so its center is inside the card's solid, which hides a ring drawn there.
- * The distance along the ring axis from the box center to the card face the fan draws air in through; 0 for every other slot, whose box is the fan itself.
- */
-export function ringFaceShift(slotKey: string, thickness: number, into: number): number {
-  return slotKey.startsWith('gpu:') && into !== 0 ? -Math.sign(into) * (thickness / 2) : 0;
-}
-
 function ringGeometry(radius: number, axis: 'x' | 'y' | 'z'): BufferGeometry {
   const pts: number[] = [];
   for (let i = 0; i < RING_SEGMENTS; i++) {
@@ -121,12 +122,6 @@ function ringGeometry(radius: number, axis: 'x' | 'y' | 'z'): BufferGeometry {
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pts, 3));
   return g;
-}
-
-function ringAxisOf(box: CaseBox): 'x' | 'y' | 'z' {
-  if (box.fans) return box.fans.axis;
-  const [x, y, z] = box.size;
-  return x <= y && x <= z ? 'x' : y <= z ? 'y' : 'z';
 }
 
 const ROTOR_DOTS = 12;
@@ -177,8 +172,7 @@ export function createCaseRenderer(canvas: HTMLCanvasElement, onPick: PickHandle
   let flowLayer: FlowLayer | null = null;
   let flowInput: FlowInput | null = null;
   let temps: ComponentTemps = NO_TEMPS;
-  let anchors: readonly HeatAnchor[] = [];
-  let onProject: ((positions: Record<string, ProjectedAnchor>) => void) | null = null;
+  const anchorSets = new Map<string, { anchors: readonly PointAnchor[]; onProject: (positions: Record<string, ProjectedAnchor>) => void; projected: Record<string, ProjectedAnchor> }>();
   let collisionsOn = false;
   let spanListener: ((spanK: number) => void) | null = null;
   let settlingListener: ((settling: boolean) => void) | null = null;
@@ -201,23 +195,19 @@ export function createCaseRenderer(canvas: HTMLCanvasElement, onPick: PickHandle
   let layout: CaseLayout | null = null;
   let frame = 0;
 
-  // Reused every frame: the projected positions, and the vector each anchor is projected through.
-  const projected: Record<string, ProjectedAnchor> = {};
+  // Reused every frame: the vector each anchor is projected through, and each set's own projected positions.
   const scratch = new Vector3();
   const projectAnchors = () => {
-    if (!onProject || anchors.length === 0) return;
+    if (anchorSets.size === 0) return;
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
-    for (const a of anchors) {
-      const v = scratch.set(a.at[0], a.at[1], a.at[2]).project(camera);
-      const x = (v.x * 0.5 + 0.5) * w;
-      const y = (-v.y * 0.5 + 0.5) * h;
-      const entry = projected[a.key] ?? (projected[a.key] = { x: 0, y: 0, visible: false });
-      entry.x = x;
-      entry.y = y;
-      entry.visible = v.z < 1 && x >= 0 && x <= w && y >= 0 && y <= h;
+    for (const set of anchorSets.values()) {
+      for (const a of set.anchors) {
+        const entry = set.projected[a.key] ?? (set.projected[a.key] = { x: 0, y: 0, visible: false });
+        projectToCanvas(camera, a.at, w, h, scratch, entry);
+      }
+      set.onProject(set.projected);
     }
-    onProject(projected);
   };
 
   // Once the air has settled (or no air is drawn) and the camera is still, only particles and rotors move: draw at a reduced rate; both are timed by the clock.
@@ -317,21 +307,15 @@ export function createCaseRenderer(canvas: HTMLCanvasElement, onPick: PickHandle
       const color = dir === 'intake' ? intake : exhaust;
       const chosen = state.active === slot.key || !!state.selected?.has(slot.key);
       const emphasised = state.highlighted.has(slot.key) || chosen;
-      const center = new Vector3(box.min[0] + box.size[0] / 2, box.min[1] + box.size[1] / 2, box.min[2] + box.size[2] / 2);
+      const { boxCenter: center, axis, axisIndex, faceShift } = fanRingFrame(slot, box);
       const given = slot.axis ? new Vector3(...slot.axis) : null;
-      const localGiven = given?.clone().applyAxisAngle(AXES.y, -(box.rotationY ?? 0));
-      const axis = localGiven
-        ? (['x', 'y', 'z'] as const).reduce((best, k) => (Math.abs(localGiven[k]) > Math.abs(localGiven[best]) ? k : best), 'x' as 'x' | 'y' | 'z')
-        : ringAxisOf(box);
       const diameter = box.fans?.diameter ?? Math.max(...box.size);
       const group = new Group();
       group.position.copy(center);
       group.rotation.y = box.rotationY ?? 0;
       const opacity = occupied ? FAN_OPACITY : EMPTY_FAN_OPACITY;
-      const axisIndex = axis === 'x' ? 0 : axis === 'y' ? 1 : 2;
       const frameMm = Math.min(...box.size.filter((_, i) => i !== axisIndex));
       const radii = fanRadii(frameMm);
-      const faceShift = ringFaceShift(slot.key, box.size[axisIndex], localGiven ? localGiven[axis] : 0);
       // Tip ring and hub ring: the air moves through the open ring between them.
       // The tip and hub rings are the fan's own lines, as ever; a chosen fan adds the centre dot and the arrow.
       for (const r of [radii.tip, radii.hub * 0.85]) {
@@ -488,10 +472,9 @@ export function createCaseRenderer(canvas: HTMLCanvasElement, onPick: PickHandle
       // New labels need a projection even when nothing else moves.
       requestRender();
     },
-    setAnchors(next, cb) {
-      anchors = next;
-      onProject = cb;
-      for (const key of Object.keys(projected)) delete projected[key];
+    setAnchors(next, cb, owner = 'default') {
+      if (next.length === 0) anchorSets.delete(owner);
+      else anchorSets.set(owner, { anchors: next, onProject: cb, projected: {} });
       requestRender();
     },
     setSpanListener(listener) {

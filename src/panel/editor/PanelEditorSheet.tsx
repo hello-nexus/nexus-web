@@ -17,21 +17,25 @@ import type { PanelBackdrop } from '../background/panelBackground';
 import { PanelThemeSettings, type PanelSlideshowSettings, type PanelThemeSettingsSection, type ResolvedPanelThemeMode } from './PanelThemeSettings';
 import type { TextColorMode } from '../theme/textColor';
 import type { PanelFont } from '../theme/panelFont';
+import type { PanelSkinId } from '../skins/skins';
 import { PairRemoteContent } from '../../components/common/PairRemote/PairRemoteContent';
 import { PairedPcsContent } from '../../components/common/PairedPcs/PairedPcsContent';
 import { IconLabelButton } from '../../components/common/IconLabelButton/IconLabelButton';
 import { useModalA11y } from '../../components/common/Overlay/useModalA11y';
+import { PANEL_EDITOR_SHEET_HISTORY_SCOPE } from './sheetHistoryScope';
 import { acquireBlurScrim, releaseBlurScrim } from '../../components/common/Overlay/blurScrimGuard';
 import { useTranslation } from '../../lib/i18n';
 import { pluralKey } from '../../lib/pluralKey';
 import type { ThemeMode } from '../../lib/settings';
 import type { EffectState } from '../../types/lighting';
+import { desktopOnlyEditorHintFor } from './desktopOnlyEditorHint';
 import type { PanelConfigValue, PanelSurface, PanelWidget, PanelWidgetSize } from '../types';
 import { isSingleWidgetSurface, surfaceDisplayShape, surfaceSupportsTouch, type ForcedGrid } from '../types';
 import type { PanelBackgroundMode } from '../background/panelBackground';
 import { usePanelAudioReactive } from '../background/panelAudio';
 import type { PanelThemeState } from '../theme/panelTheme';
 import styles from '../PanelApp.module.scss';
+import { usePanelSkinAttrs } from '../../components/common/ThemeScope/PanelSkinScope';
 
 export type SheetMode = 'catalog' | 'settings' | 'panelSettings' | 'pairRemote' | 'pairedPcs';
 
@@ -43,6 +47,7 @@ export function PanelEditorSheet({
   displayBound,
   genericDisplay,
   forcedGrid,
+  transposedTile = false,
   touchPanelChrome = false,
   editingWidget,
   immersiveOnLoadAvailable = false,
@@ -89,6 +94,8 @@ export function PanelEditorSheet({
   onThemeTextColorPreview,
   onThemeTextColorCommit,
   onThemeFontCommit,
+  onThemeSkinCommit,
+  onThemeSkinReset,
   onThemeWidgetPaddingPreview,
   onThemeWidgetPaddingCommit,
   showMediaTab = false,
@@ -120,6 +127,7 @@ export function PanelEditorSheet({
   genericDisplay?: boolean;
   // Forced short-axis slot count of the panel's grid, for size gating.
   forcedGrid?: ForcedGrid;
+  transposedTile?: boolean;
   // Touch-driven host display (usesTouchPanelChrome): the sheet scales with
   // the panel content like the Y70 instead of desktop-size chrome.
   touchPanelChrome?: boolean;
@@ -180,6 +188,8 @@ export function PanelEditorSheet({
   onThemeTextColorPreview: (hex: string) => void;
   onThemeTextColorCommit: (hex: string) => void;
   onThemeFontCommit: (font: PanelFont | null) => void;
+  onThemeSkinCommit: (skin: PanelSkinId | null) => void;
+  onThemeSkinReset: () => void;
   onThemeWidgetPaddingPreview: (percent: number) => void;
   onThemeWidgetPaddingCommit: (percent: number) => void;
   showSystemFonts?: boolean;
@@ -207,9 +217,11 @@ export function PanelEditorSheet({
   editView: DeckEditView;
   onEditViewChange: (view: DeckEditView) => void;
 }) {
+  const skinAttrs = usePanelSkinAttrs();
   const audioReactive = usePanelAudioReactive(surface);
   const { t, language } = useTranslation();
   const def = editingWidget ? lookupApp(editingWidget.type) : undefined;
+  const touchHintKey = desktopOnlyEditorHintFor(def?.meta, surface);
   const title = mode === 'panelSettings'
     ? t(panelSettingsSection === 'theme' ? 'panel.actions.theme'
       : panelSettingsSection === 'background' ? 'panel.actions.background'
@@ -224,7 +236,7 @@ export function PanelEditorSheet({
   const Settings = def?.Settings;
   const isMonitoringWidget = editingWidget?.type === 'monitoring';
   const usesSlotSelection = !!def?.meta.usesSlotSelection;
-  const widgetSizes = editingWidget && def ? sizesForSurface(def.meta, surface, deviceTouch, forcedGrid) : [];
+  const widgetSizes = editingWidget && def ? sizesForSurface(def.meta, surface, deviceTouch, forcedGrid, transposedTile) : [];
   const slotLayoutOptions = editingWidget && isMonitoringWidget ? slotLayoutOptionsForSize(editingWidget.size) : [];
   const slotLayout = editingWidget && isMonitoringWidget
     ? resolvedSlotLayout(editingWidget.size, editingWidget.config)
@@ -259,6 +271,7 @@ export function PanelEditorSheet({
     containerRef: sheetRef,
     lockBackground: false,
     restoreFocus: false,
+    historyScope: PANEL_EDITOR_SHEET_HISTORY_SCOPE,
   });
   // The offset is a pointer delta in viewport px; where the sheet is zoomed
   // its own lengths are in that zoomed space, so the delta is converted back.
@@ -311,6 +324,7 @@ export function PanelEditorSheet({
   return (
     <div
       className={`panel-root ${styles.editorBackdrop}`}
+      {...skinAttrs}
       data-mode={mode}
       data-state={closing ? 'closing' : 'open'}
       data-surface={surface}
@@ -326,6 +340,7 @@ export function PanelEditorSheet({
       <aside
         ref={sheetRef}
         className={styles.editorSheet}
+        data-skin-part="surface"
         data-drag={swipe.state === 'idle' ? undefined : swipe.state}
         data-entered={didEnter ? 'true' : undefined}
         style={sheetTransform}
@@ -356,6 +371,12 @@ export function PanelEditorSheet({
           </div>
         )}
 
+        {mode === 'settings' && touchHintKey && (
+          <div className={styles.editorForbiddenNotice}>
+            <Notice tone="info" role="status">{t(touchHintKey)}</Notice>
+          </div>
+        )}
+
         {mode === 'catalog' && (
           <PanelWidgetCatalog
             surface={surface}
@@ -363,6 +384,7 @@ export function PanelEditorSheet({
             displayBound={displayBound}
             genericDisplay={genericDisplay}
             forcedGrid={forcedGrid}
+            transposedTile={transposedTile}
             onAdd={onAdd}
             canAddSize={canAddSize}
             placedTypes={placedTypes}
@@ -423,6 +445,7 @@ export function PanelEditorSheet({
               <Settings
                 widget={editingWidget}
                 surface={surface}
+                deviceTouch={deviceTouch}
                 onUpdate={config => onUpdate(editingWidget.id, config)}
                 onResize={handleResize}
                 selectedSlot={usesSlotSelection ? selectedMonitoringSlot : undefined}
@@ -502,6 +525,8 @@ export function PanelEditorSheet({
               onTextColorPreview={onThemeTextColorPreview}
               onTextColorCommit={onThemeTextColorCommit}
               onFontCommit={onThemeFontCommit}
+              onSkinCommit={onThemeSkinCommit}
+              onSkinReset={onThemeSkinReset}
               hideWidgetChromeControls={isSingleWidgetSurface(surface)}
               showImmersiveBackdrop={surfaceSupportsTouch(surface, deviceTouch)}
             />

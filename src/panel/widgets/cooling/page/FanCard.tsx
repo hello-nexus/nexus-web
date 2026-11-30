@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { isMultiSelectModifier } from '../../../../lib/platform';
-import { CircleSlash, Cpu, Fan, GaugeCircle, Gpu, Link2, Link2Off, MousePointerClick, Pencil, Pin, PinOff, Plus, RotateCcw } from 'lucide-react';
+import { CircleSlash, Cpu, EyeOff, Fan, GaugeCircle, Gpu, Link2, Link2Off, MousePointerClick, Pencil, Pin, PinOff, Plus, RotateCcw, Unplug } from 'lucide-react';
 import { type FanChannel, type FanRole, isFanUnresponsive } from '../../../../api/cooling';
 import { useUnitPrefs } from '../../../../hooks/useUiSettings';
 import { useTranslation } from '../../../../lib/i18n';
@@ -63,7 +63,7 @@ export const FanCard = memo(function FanCard({
   hubMode, hubSupportsFirmware,
   hubSupportsBios = true,
   nubRef, cardRef: cardRefProp, onWirePointerDown, onWireHover,
-  onSetMode, onCreateCurve, onRename, onSpeedChange, onTogglePin, onToggleControlled, onSetRole, onClearOffset, drag,
+  onSetMode, onCreateCurve, onRename, onSpeedChange, onSpeedGestureEnd, onTogglePin, onToggleControlled, onHideUnresponsive, onSetRole, onClearOffset, drag,
   onSelectOnly, bulk, groupMove, hazard,
 }: {
   channel: FanChannel;
@@ -111,10 +111,15 @@ export const FanCard = memo(function FanCard({
   onCreateCurve: () => void;
   onRename: (id: string, name: string) => void;
   onSpeedChange: (id: string, speed: number) => void;
+  /** The duty bar gesture is over: the page closes the one history entry its steps shared. */
+  onSpeedGestureEnd?: () => void;
   onTogglePin: (id: string, pinned: boolean) => void;
   /** Nexus Control on/off for this channel. Off releases it to the motherboard
    *  and keeps every preset apply off it. Absent on surfaces that cannot set it. */
   onToggleControlled?: (id: string, controlled: boolean) => void;
+  /** Turns the page's hide filter on. Passed only while the filter is off, so the
+   *  menu offers it on an unresponsive fan and nowhere else. */
+  onHideUnresponsive?: () => void;
   onSetRole: (id: string, role: FanRole) => void;
   /** Clears a per-fan duty offset (the FanControl import is what creates them). Absent on surfaces that do not offer it. */
   onClearOffset?: (id: string) => void;
@@ -271,7 +276,27 @@ export const FanCard = memo(function FanCard({
     commitSpeed(pctFromEvent(e));
   };
 
+  const onSpeedGestureEndRef = useRef(onSpeedGestureEnd);
+  onSpeedGestureEndRef.current = onSpeedGestureEnd;
+  const onSpeedChangeRef = useRef(onSpeedChange);
+  onSpeedChangeRef.current = onSpeedChange;
+  const channelIdRef = useRef(channel.id);
+  channelIdRef.current = channel.id;
+  // A card that unmounts mid-drag never sees its pointer up: land the step still waiting, then close the gesture so it cannot swallow the next drag.
+  useEffect(() => () => {
+    if (speedTimerRef.current) {
+      clearTimeout(speedTimerRef.current);
+      speedTimerRef.current = null;
+    }
+    if (pendingSpeedRef.current !== null) {
+      onSpeedChangeRef.current(channelIdRef.current, pendingSpeedRef.current);
+      pendingSpeedRef.current = null;
+    }
+    if (draggingRef.current) onSpeedGestureEndRef.current?.();
+  }, []);
+
   const onBarPointerUp = () => {
+    const wasDragging = draggingRef.current;
     draggingRef.current = false;
     if (speedTimerRef.current) {
       clearTimeout(speedTimerRef.current);
@@ -281,6 +306,7 @@ export const FanCard = memo(function FanCard({
       onSpeedChange(channel.id, pendingSpeedRef.current);
       pendingSpeedRef.current = null;
     }
+    if (wasDragging) onSpeedGestureEnd?.();
   };
 
   const dragClasses = [
@@ -385,6 +411,10 @@ export const FanCard = memo(function FanCard({
       if (!bulk && offset !== 0 && onClearOffset) {
         items.push({ key: 'clearOffset', icon: <RotateCcw size={14} />, label: t('cooling.card.clearOffset'), onSelect: () => onClearOffset(channel.id) });
       }
+    }
+    if (unresponsive && onHideUnresponsive) {
+      if (items.length > 0) items[items.length - 1] = { ...items[items.length - 1], separatorAfter: true };
+      items.push({ key: 'hideUnresponsive', icon: <EyeOff size={14} />, label: t('cooling.fan.menuHideUnresponsive'), onSelect: onHideUnresponsive });
     }
     if (onToggleControlled) {
       const setControlled = (next: boolean) => bulk ? bulk.setControlled(next) : onToggleControlled(channel.id, next);
@@ -533,10 +563,11 @@ export const FanCard = memo(function FanCard({
             </span>
           </HoverTooltip>
         ) : unresponsive ? (
-          <HoverTooltip body={t('cooling.fan.unresponsiveHint')}>
+          <HoverTooltip title={t('cooling.fan.unresponsive')} body={t('cooling.fan.unresponsiveHint')}>
             <span className={styles.fanRpmReadout}>
-              <GaugeCircle size={12} aria-hidden="true" />
-              <span className={styles.fanRpmLabel}>{t('cooling.fan.unresponsive')}</span>
+              <span className={styles.fanRpmLabel} role="img" aria-label={t('cooling.fan.unresponsive')}>
+                <Unplug size={12} aria-hidden="true" />
+              </span>
             </span>
           </HoverTooltip>
         ) : (
@@ -587,6 +618,8 @@ export const FanCard = memo(function FanCard({
             onPointerDown={onBarPointerDown}
             onPointerMove={onBarPointerMove}
             onPointerUp={onBarPointerUp}
+            onPointerCancel={onBarPointerUp}
+            onLostPointerCapture={onBarPointerUp}
           >
             {/* Wire nub lives inside the duty bar so its vertical center
                 tracks the bar's center automatically. Gated on hardware
@@ -604,12 +637,12 @@ export const FanCard = memo(function FanCard({
             )}
             {isManual ? (
               <>
-                <div className={styles.fanDutyFillActual} style={{ width: `${dutyPct}%` }} />
+                <div className={styles.fanDutyFillActual} style={{ width: `${dutyPct}%` }} data-skin-part="bar-fill" />
                 <div className={styles.fanDutyFillTarget} style={{ width: `${targetPct}%` }} />
                 <div className={styles.fanDutyKnob} style={{ left: `${targetPct}%` }} />
               </>
             ) : (
-              <div className={styles.fanDutyFill} style={{ width: `${dutyPct}%` }} />
+              <div className={styles.fanDutyFill} style={{ width: `${dutyPct}%` }} data-skin-part="bar-fill" />
             )}
           </div>
 

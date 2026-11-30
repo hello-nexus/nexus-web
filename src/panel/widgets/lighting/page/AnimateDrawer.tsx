@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { useTranslation } from '../../../../lib/i18n';
 import { useModalA11y } from '../../../../components/common/Overlay/useModalA11y';
+import { LIGHTING_DRAWER_HISTORY_SCOPE } from './historyScopes';
 import { EFFECTS, type EffectState, type EffectTemplateBundle } from '../../../../types/lighting';
 import { EffectControls } from './EffectControls';
 import styles from '../LightingPage.module.scss';
@@ -45,6 +46,7 @@ export function AnimateDrawer({
     containerRef,
     lockBackground: false,
     restoreFocus: false,
+    historyScope: LIGHTING_DRAWER_HISTORY_SCOPE,
   });
 
   if (!def) return null;

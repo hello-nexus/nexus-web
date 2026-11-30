@@ -85,9 +85,10 @@ interface PanelEmbedFrameProps {
   gridDpi?: number;
   // Short-axis slot count Widget size forces on the grid, forwarded with the density.
   shortSideSlots?: number;
+  // The single-widget tile has its axes swapped (a quarter-turn render).
+  transposedTile?: boolean;
   // The Large-size grid that sizes floating chrome in the preview.
   chromeGrid?: ChromeGrid;
-  brightness: number;
   screenOn: boolean;
   showPanel: boolean;
 }
@@ -190,11 +191,11 @@ function composeFrostForCapture(doc: Document): () => void {
 
 // html-to-image rasterizes a <video> by drawing it into a canvas sized to its
 // padding box (clientWidth), not its content box, so the wake-lock side
-// padding on the media background (.backgroundMediaVideo) would rasterize a
+// padding on panel videos (marked data-wakelock-pad) would rasterize a
 // horizontally stretched frame. Returns an undo.
 function unpadVideosForCapture(doc: Document): () => void {
   const undo: Array<() => void> = [];
-  doc.querySelectorAll<HTMLVideoElement>('[data-panel-bg-layer] video').forEach(video => {
+  doc.querySelectorAll<HTMLVideoElement>('video[data-wakelock-pad]').forEach(video => {
     const prevPadding = video.style.padding;
     const prevMarginLeft = video.style.marginLeft;
     video.style.padding = '0';
@@ -235,8 +236,8 @@ export function PanelEmbedFrame({
   canvasIsCssPixels,
   gridDpi,
   shortSideSlots,
+  transposedTile = false,
   chromeGrid,
-  brightness,
   screenOn,
   showPanel,
   deviceId,
@@ -314,6 +315,21 @@ export function PanelEmbedFrame({
     win.postMessage(message, window.location.origin);
   }, []);
 
+  // Focus inside the preview keeps its key events from this window, so the page's undo and redo would go dead
+  // after a click on the preview. The iframe is same-origin: hand those two keys over to this window.
+  useEffect(() => {
+    const win = childReady ? iframeRef.current?.contentWindow : null;
+    if (!win) return undefined;
+    const relay = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.code !== 'KeyZ' || !(e.metaKey || e.ctrlKey)) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      document.dispatchEvent(new KeyboardEvent('keydown', { code: e.code, metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, bubbles: true, cancelable: true }));
+    };
+    win.addEventListener('keydown', relay);
+    return () => win.removeEventListener('keydown', relay);
+  }, [childReady]);
+
   // Rounded before posting: each post re-renders the whole iframe document, and
   // without the round a drawer animation or a window drag would do that every
   // frame for sub-pixel deltas the overlays cannot show.
@@ -342,7 +358,7 @@ export function PanelEmbedFrame({
           // A playlist stand-in is not in the layout; its type is enough for the editor.
           const playlistType = playlistTypeOfWidgetId(data.widgetId);
           const widget = findWidget(layout, data.widgetId)
-            ?? (playlistType ? playlistWidget(layout, playlistType, surface) : undefined);
+            ?? (playlistType ? playlistWidget(layout, playlistType, surface, '', transposedTile) : undefined);
           if (widget) onWidgetClicked(widget);
           break;
         }
@@ -374,7 +390,7 @@ export function PanelEmbedFrame({
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [layout, onBackgroundClicked, onBackgroundCovered, onBackgroundMenu, onLayoutChange, onPlaylistShown, onWidgetClicked, surface]);
+  }, [layout, onBackgroundClicked, onBackgroundCovered, onBackgroundMenu, onLayoutChange, onPlaylistShown, onWidgetClicked, surface, transposedTile]);
 
   // Init handshake: send the full state once the child says it's ready.
   useEffect(() => {
@@ -387,12 +403,12 @@ export function PanelEmbedFrame({
       genericDisplay,
       dpi: effectiveGridDpi,
       shortSideSlots,
+      transposedTile,
       chromeGrid,
       layout,
       theme,
       themeMode,
       selectedWidgetId,
-      brightness,
       screenOn,
       showPanel,
       deviceId,
@@ -434,8 +450,8 @@ export function PanelEmbedFrame({
   // fetch races the iframe boot), so mirror it like the other props.
   useEffect(() => {
     if (!childReady) return;
-    post({ type: 'simulator/set-grid', dpi: effectiveGridDpi, shortSideSlots, chromeGrid });
-  }, [childReady, effectiveGridDpi, shortSideSlots, chromeGrid, post]);
+    post({ type: 'simulator/set-grid', dpi: effectiveGridDpi, shortSideSlots, transposedTile, chromeGrid });
+  }, [childReady, effectiveGridDpi, shortSideSlots, transposedTile, chromeGrid, post]);
 
   // Touch capability can resolve after init the same way (record fetch),
   // so mirror it too - the preview's drag sensor gates on it.
@@ -467,8 +483,8 @@ export function PanelEmbedFrame({
 
   useEffect(() => {
     if (!childReady) return;
-    post({ type: 'simulator/set-display', brightness, screenOn, showPanel });
-  }, [childReady, brightness, screenOn, showPanel, post]);
+    post({ type: 'simulator/set-display', screenOn, showPanel });
+  }, [childReady, screenOn, showPanel, post]);
 
   // Same-origin iframe, so its document rasterizes directly. The SVG
   // foreignObject render is vector, so drawing at the native output size

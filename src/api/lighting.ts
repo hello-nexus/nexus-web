@@ -8,6 +8,7 @@ import { visibleLightingCards } from '../lib/lightingVisibility';
 import { parseShaderParams, type ShaderParamSpec } from '../lib/shaderParams';
 import { parseSensorUniforms, type SensorBinding, type SensorUniform } from '../lib/sensorBinding';
 import type { EffectState } from '../types/lighting';
+import { templateUserDelta } from '../types/lightingTemplates';
 
 export async function lightingOutputUrl(): Promise<string> {
   return resolveAuthWs('/lighting/output');
@@ -177,7 +178,9 @@ export const saveAnimateTemplates = (templates: Record<string, AnimateEffectTemp
   // persisted. Edits still drive the LEDs via startAnimate, and the next
   // hydrate retries the defaults fetch.
   if (!animateDefaultsCache) return Promise.reject(new Error('animate defaults unavailable; template save skipped'));
-  return postService('/lighting/animate/templates', { templates });
+  // Only the user's deltas go over: the dict carries every effect merged with its defaults, and the
+  // service sanitizes what it receives before pruning, so a clamped default would persist as an override.
+  return postService('/lighting/animate/templates', { templates: templateUserDelta(templates, animateDefaultsCache) });
 };
 
 // --- Canonical default template bundles ---
@@ -465,6 +468,9 @@ export const setLockBlackout = (enabled: boolean) =>
 export const SAMPLING_MODES = ['led', 'nearest', 'rows', 'columns'] as const;
 export type SamplingMode = (typeof SAMPLING_MODES)[number];
 
+export const COLOR_SAMPLING_MODES = ['standard', 'vivid', 'ignore-black'] as const;
+export type ColorSamplingMode = (typeof COLOR_SAMPLING_MODES)[number];
+
 export interface LightingDevice {
   id: string;
   /** What the UI shows: the user's custom name once the card is renamed, the hardware name otherwise. */
@@ -494,6 +500,8 @@ export interface LightingDevice {
   maxRateHz?: number | null;
   /** How each LED reads the effect: its own spot, or the nearest area split as cells, rows or columns. */
   sampling?: SamplingMode;
+  /** How the pixels of one LED's read combine into its color; absent means standard. */
+  colorSampling?: ColorSamplingMode;
   /** One polygon per card LED, [u0, v0, u1, v1, ...] in the frame's unrotated 0..1 space (v down), covering the frame with no overlap. Empty for a disabled LED. Present only when sampling is not 'led'. */
   areaCells?: number[][];
   ledCount: number;
@@ -530,7 +538,15 @@ export interface LightingDevice {
   writeHealth?: 'failing';
   /** Curated handler whose Nexus Control gate claims this card's hardware (Lian Li / Corsair hubs); the conflict UI folds the card into that handler's row. */
   controlHandlerId?: string;
+  /** True on a card whose device can keep its colors in onboard memory (Galleon 100 SD keyboard); omitted otherwise. */
+  saveToDeviceSupported?: boolean;
+  /** True while the keyboard stays in its own mode with colors saved to it; omitted when off. */
+  savedToDevice?: boolean;
+  /** Why saving is enabled but not applying right now; omitted when saving is not blocked. */
+  savedToDeviceReason?: SavedToDeviceReason;
 }
+
+export type SavedToDeviceReason = 'foreign-host' | 'write-failed' | 'write-cap';
 
 export interface LightingDevicesResponse {
   isInit: boolean;
@@ -678,6 +694,10 @@ export const applyDeviceLayouts = (layouts: Record<string, DeviceLayoutDto>) =>
 export const setLightingDevicePower = (id: string, on: boolean) =>
   postService('/devices/lighting-devices/power', { id, on });
 
+/** Per-device "Save colors to the keyboard"; `id` is the card's deviceId. */
+export const setLightingDeviceSaveToDevice = (id: string, enabled: boolean) =>
+  postService<{ error: boolean; msg: string }>('/devices/lighting-devices/save-to-device', { id, enabled });
+
 // Excludes the device from the frame push entirely (distinct from power,
 // which drives it to black).
 export const setLightingDeviceControlled = (id: string, controlled: boolean) =>
@@ -788,6 +808,10 @@ export const setLightingColorAdjust = (ids: string[], patch: LightingColorAdjust
 export const setLightingMaxRate = (id: string, maxRateHz: number | null) =>
   postService<ApiEnvelope>('/devices/lighting-devices/max-rate', { id, maxRateHz });
 
+// Per-device color sampling mode.
+export const setLightingColorSampling = (id: string, mode: ColorSamplingMode) =>
+  postService<ApiEnvelope>('/devices/lighting-devices/color-sampling', { id, mode });
+
 // Per-device sampling mode.
 export const setLightingSampling = (id: string, mode: SamplingMode) =>
   postService<ApiEnvelope>('/devices/lighting-devices/sampling', { id, mode });
@@ -839,6 +863,8 @@ export interface BrightnessScheduleResponse extends BrightnessSchedule {
   sunDay: number;
   location: BrightnessScheduleLocation | null;
   sun: BrightnessScheduleSun;
+  /** Whether lighting master brightness follows the schedule; the service always resolves it. */
+  lightingFollows: boolean;
 }
 // A field left out keeps its stored value; location null selects Auto.
 export interface BrightnessScheduleUpdate extends BrightnessSchedule {
@@ -846,6 +872,7 @@ export interface BrightnessScheduleUpdate extends BrightnessSchedule {
   location?: BrightnessScheduleLocation | null;
   sunNight?: number;
   sunDay?: number;
+  lightingFollows?: boolean;
 }
 
 export const fetchBrightnessSchedule = () =>
@@ -1375,3 +1402,23 @@ export const fetchIdleDim = () => fetchService<IdleDimState>('/lighting/idle-dim
 
 export const setIdleDim = (settings: IdleDimSettings) =>
   postService('/lighting/idle-dim', settings);
+
+/**
+ * One device's place in the brightness schedule. Key is the surface's stable
+ * id: "y70", "corsair-lcd", or a display id. levelPercent is the schedule's
+ * level capping the device now (100 while it does not follow); appliedPercent is
+ * the lower of its slider and that level, null when the slider is unknown.
+ */
+export interface ScheduleFollowDevice {
+  key: string;
+  follows: boolean;
+  levelPercent: number;
+  appliedPercent: number | null;
+}
+
+/** A device the list does not mention does not follow the schedule. */
+export const fetchScheduleFollowDevices = () =>
+  fetchService<{ devices: ScheduleFollowDevice[] }>('/lighting/brightness-schedule/devices');
+
+export const setScheduleFollowDevice = (key: string, follows: boolean) =>
+  postService<ScheduleFollowDevice | ApiEnvelope>('/lighting/brightness-schedule/devices', { key, follows });

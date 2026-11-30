@@ -69,6 +69,7 @@ const mockExtras = {
   coolers: [],
   psus: [],
   nvmeStorage: [],
+  fanSensors: [],
   embeddedControllers: [],
   memoryModules: [
     { id: '/memory/dimm/0', name: 'Test DIMM', sensors: [
@@ -244,7 +245,7 @@ describe('MonitoringSettings', () => {
 
     fireEvent.change(screen.getByRole('combobox', { name: 'monitoring.settings.device' }), { target: { value: 'smart' } });
     const sensorSelect = screen.getByRole('combobox', { name: 'monitoring.settings.sensor' });
-    expect(optionLabels(sensorSelect)).toEqual(['Composite Temperature (Temperature)']);
+    expect(optionLabels(sensorSelect)).toEqual(['Test NVMe: Composite Temperature (Temperature)']);
   });
 
   it('filters sensor choices to the selected category', () => {
@@ -275,7 +276,7 @@ describe('MonitoringSettings', () => {
     // the two pickers must never disagree on this subset.
     const sharedOnly = values.filter(v => (TRYX_SENSOR_GROUPS as readonly string[]).includes(v));
     expect(sharedOnly).toEqual([...SENSOR_CATEGORIES]);
-    expect(sharedOnly).toEqual([...TRYX_SENSOR_GROUPS]);
+    expect(sharedOnly).toEqual(TRYX_SENSOR_GROUPS.filter(g => g !== 'clock'));
 
     // SSD SMART and the extras-topic device groups are widget-only: the
     // Tryx overlay picker never resolves them (see useSensors.storageSensors
@@ -693,6 +694,33 @@ describe('resolveSensor - id-keyed lookup', () => {
     const result = resolveSensor(sensors, [], [], 'cpu', 'CPU Total');
     expect(result?.name).toBe('CPU Total');
     expect(result?.id).toBe('/intelcpu/0/load/0');
+  });
+});
+
+describe('resolveSensor - psu fallback skips power monitors', () => {
+  const mk = (id: string, name: string) => ({ id, name, type: 'Power', value: 10, units: 'W', formatted: '10 W', parent: { id: 'p', name: 'P' } });
+  const meter = mk('/gpu-powermonitor/0/power/0', 'Total Power');
+  const psuSensor = mk('/psu/0/power/0', 'PSU Output');
+  const sensors = {
+    summary: [], cpu: [], gpu: [], memory: [], storage: [], storageComponents: {}, storageSensors: [],
+    motherboard: [], motherboardModel: '', cpuModel: '', gpuModel: '', gpuModels: [], gpuComponents: [], memoryTotal: '',
+  };
+  const extrasOf = (list: ReturnType<typeof mk>[]) => ({
+    batteries: [], nics: [], coolers: [], nvmeStorage: [], embeddedControllers: [], memoryModules: [],
+    psus: [{ id: 'psu', name: 'PSU', sensors: list }],
+  });
+
+  it('skips a leading power monitor and falls back to the first real PSU sensor', () => {
+    expect(resolveSensor(sensors, [], [], 'psu', '', undefined, extrasOf([meter, psuSensor]))?.id).toBe('/psu/0/power/0');
+  });
+
+  it('returns undefined when only power monitors remain', () => {
+    expect(resolveSensor(sensors, [], [], 'psu', '', undefined, extrasOf([meter]))).toBeUndefined();
+    expect(resolveSensor(sensors, [], [], 'psu', '/missing/id', undefined, extrasOf([meter]))).toBeUndefined();
+  });
+
+  it('still resolves an explicitly picked power monitor by exact id', () => {
+    expect(resolveSensor(sensors, [], [], 'psu', '/gpu-powermonitor/0/power/0', undefined, extrasOf([meter, psuSensor]))?.id).toBe('/gpu-powermonitor/0/power/0');
   });
 });
 

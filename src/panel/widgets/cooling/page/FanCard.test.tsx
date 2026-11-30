@@ -45,11 +45,11 @@ function makeChannel(overrides: Partial<FanChannel> = {}): FanChannel {
 
 const manualState: FanState = { softwareControl: true, curveId: null };
 
-function renderCard(ch: FanChannel, state: FanState | undefined, onSpeedChange = vi.fn()) {
+function renderCard(ch: FanChannel, state: FanState | undefined, onSpeedChange = vi.fn(), onSpeedGestureEnd = vi.fn()) {
   const fixed = {
     curves: [],
     onSetMode: () => {}, onCreateCurve: () => {},
-    onRename: () => {}, onSpeedChange, onTogglePin: () => {}, onSetRole: () => {},
+    onRename: () => {}, onSpeedChange, onSpeedGestureEnd, onTogglePin: () => {}, onSetRole: () => {},
   };
   const utils = render(<FanCard channel={ch} state={state} {...fixed} />);
   const rerenderCard = (nextCh: FanChannel, nextState: FanState | undefined) =>
@@ -87,6 +87,62 @@ describe('FanCard manual level display', () => {
     // snap back to it.
     rerenderCard(makeChannel({ dutyPercent: 37 }), manualState);
     expect(knobLeft(container)).toBe('80%');
+  });
+
+  it('reports the end of a drag even when no step is left to flush', () => {
+    vi.useFakeTimers();
+    try {
+      const onSpeedChange = vi.fn();
+      const onSpeedGestureEnd = vi.fn();
+      const { container } = renderCard(makeChannel(), manualState, onSpeedChange, onSpeedGestureEnd);
+      const bar = container.querySelector('[class*="fanDutyBarManual"]')!;
+      fireEvent.pointerDown(bar, { pointerId: 1, clientX: 80, clientY: 5 });
+      act(() => { vi.advanceTimersByTime(150); });
+      expect(onSpeedChange).toHaveBeenCalledTimes(1);
+      fireEvent.pointerUp(bar, { pointerId: 1 });
+      expect(onSpeedChange).toHaveBeenCalledTimes(1);
+      expect(onSpeedGestureEnd).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('closes the gesture when the card unmounts mid-drag', () => {
+    const onSpeedGestureEnd = vi.fn();
+    const { container, unmount } = renderCard(makeChannel(), manualState, vi.fn(), onSpeedGestureEnd);
+    fireEvent.pointerDown(container.querySelector('[class*="fanDutyBarManual"]')!, { pointerId: 1, clientX: 80, clientY: 5 });
+    expect(onSpeedGestureEnd).not.toHaveBeenCalled();
+    unmount();
+    expect(onSpeedGestureEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('lands the step still waiting and cancels its timer when the card unmounts mid-drag', () => {
+    vi.useFakeTimers();
+    try {
+      const onSpeedChange = vi.fn();
+      const onSpeedGestureEnd = vi.fn();
+      const { container, unmount } = renderCard(makeChannel(), manualState, onSpeedChange, onSpeedGestureEnd);
+      fireEvent.pointerDown(container.querySelector('[class*="fanDutyBarManual"]')!, { pointerId: 1, clientX: 80, clientY: 5 });
+      unmount();
+      expect(onSpeedChange).toHaveBeenCalledTimes(1);
+      expect(onSpeedChange).toHaveBeenCalledWith('fan1', 80);
+      expect(onSpeedGestureEnd).toHaveBeenCalledTimes(1);
+      expect(onSpeedChange.mock.invocationCallOrder[0]).toBeLessThan(onSpeedGestureEnd.mock.invocationCallOrder[0]);
+      act(() => { vi.advanceTimersByTime(500); });
+      expect(onSpeedChange).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('closes the gesture once when the pointer capture is lost, not again on the release', () => {
+    const onSpeedGestureEnd = vi.fn();
+    const { container } = renderCard(makeChannel(), manualState, vi.fn(), onSpeedGestureEnd);
+    const bar = container.querySelector('[class*="fanDutyBarManual"]')!;
+    fireEvent.pointerDown(bar, { pointerId: 1, clientX: 80, clientY: 5 });
+    fireEvent.lostPointerCapture(bar, { pointerId: 1 });
+    fireEvent.pointerUp(bar, { pointerId: 1 });
+    expect(onSpeedGestureEnd).toHaveBeenCalledTimes(1);
   });
 
   it('a preset phase clears local intent so the restored manual duty shows on return', async () => {
@@ -284,6 +340,29 @@ describe('FanCard overflow menu', () => {
     expect(onToggleControlled).toHaveBeenCalledWith('fan1', false);
   });
 
+  it('offers Hide unresponsive fans only on an unresponsive fan, above the Nexus Control row', () => {
+    const onHideUnresponsive = vi.fn();
+    renderMenuCard(makeChannel({ classification: 'Unresponsive', rpm: 0 }), { onHideUnresponsive, onToggleControlled: vi.fn() });
+    openMenu();
+    const hide = screen.getByText('cooling.fan.menuHideUnresponsive');
+    const off = screen.getByText('cooling.fan.menuControlOff');
+    expect(hide.compareDocumentPosition(off) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(hide);
+    expect(onHideUnresponsive).toHaveBeenCalledTimes(1);
+  });
+
+  it('omits Hide unresponsive fans on a healthy fan or when the page does not offer it', () => {
+    renderMenuCard(makeChannel(), { onHideUnresponsive: vi.fn(), onToggleControlled: vi.fn() });
+    openMenu();
+    expect(screen.queryByText('cooling.fan.menuHideUnresponsive')).toBeNull();
+  });
+
+  it('omits Hide unresponsive fans while the filter is on (no handler passed)', () => {
+    renderMenuCard(makeChannel({ classification: 'Unresponsive', rpm: 0 }), { onToggleControlled: vi.fn() });
+    openMenu();
+    expect(screen.queryByText('cooling.fan.menuHideUnresponsive')).toBeNull();
+  });
+
   it('omits the Nexus Control row on a surface that cannot set it', () => {
     renderMenuCard(makeChannel());
     openMenu();
@@ -309,6 +388,14 @@ describe('FanCard menu in a multi-selection', () => {
     );
   }
   const openMenu = () => fireEvent.click(screen.getByRole('button', { name: 'cooling.fan.moreActions' }));
+
+  it('offers Hide unresponsive fans in a multi-selection when this fan is unresponsive', () => {
+    const onHideUnresponsive = vi.fn();
+    renderBulkCard(bulk(), { channel: makeChannel({ classification: 'Unresponsive', rpm: 0 }), onHideUnresponsive });
+    openMenu();
+    fireEvent.click(screen.getByText('cooling.fan.menuHideUnresponsive'));
+    expect(onHideUnresponsive).toHaveBeenCalledTimes(1);
+  });
 
   it('pins the whole selection, counting it in the row', () => {
     const b = bulk();

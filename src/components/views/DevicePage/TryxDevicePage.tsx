@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { Monitor, MonitorOff, Film, Download, Sparkles } from 'lucide-react';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
@@ -30,6 +30,10 @@ import {
   installTryxCloudMaterial,
   setTryxEnabled,
   setTryxBrightness,
+  setTryxRotation,
+  normalizeTryxRotation,
+  TRYX_ROTATIONS,
+  type TryxRotation,
   setTryxSleepWhenLocked,
   setTryxPreset,
   selectTryxMedia,
@@ -58,6 +62,7 @@ import {
   scalePanelMetric,
   tryxFontCssStyle,
   tryxOverlayJustifyStyle,
+  tryxClockSensors,
   tryxOverlayPreviewValue,
   tryxSensorOptionsForGroup,
   tryxStorageFreePercent,
@@ -67,9 +72,10 @@ import {
   TRYX_LABEL_OFFSET_PANEL_PX,
   TRYX_OVERLAY_ALIGNS,
   TRYX_OVERLAY_ALIGN_LABEL_KEYS,
-  TRYX_SENSOR_GROUPS,
+  TRYX_SENSOR_GROUP_DISPLAY_ORDER,
   TRYX_SENSOR_GROUP_LABEL_KEYS,
   TRYX_VALUE_FONT_PANEL_PX,
+  type TryxClockSensorId,
   type TryxOverlayAlign,
   type TryxSensorGroup,
   type TryxSensorsByGroup,
@@ -86,6 +92,11 @@ import { useReportDeviceWaiting } from './deviceDetecting';
 // docked/drag) to the service - long enough to coalesce a drag's pointermove
 // flood into one request, short enough to feel live.
 const OVERLAY_PUSH_DEBOUNCE_MS = 150;
+const CLOCK_SENSOR_NAME_KEYS: Record<TryxClockSensorId, string> = {
+  time: 'devices.tryx.clockTime',
+  date: 'devices.tryx.clockDate',
+  datetime: 'devices.tryx.deviceClock',
+};
 const OVERLAY_KEYBOARD_STEP = 0.01;
 const OVERLAY_ITEM_SLOTS = [0, 1, 2, 3] as const;
 const DEFAULT_OVERLAY_ALIGN: TryxOverlayAlign = 'left';
@@ -93,7 +104,34 @@ const DEFAULT_OVERLAY_DOCKED = true;
 
 const STATUS_POLL_MS = 4000;
 const MEDIA_POLL_MS = 8000;
-const UPLOAD_ASPECT = TRYX_MEDIA_WIDTH / TRYX_MEDIA_HEIGHT;
+const LANDSCAPE_ASPECT = TRYX_MEDIA_WIDTH / TRYX_MEDIA_HEIGHT;
+const ROTATION_LABEL_KEYS: Record<TryxRotation, string> = {
+  0: 'devices.tryx.rotation0',
+  90: 'devices.tryx.rotation90',
+  180: 'devices.tryx.rotation180',
+  270: 'devices.tryx.rotation270',
+};
+
+/**
+ * The preview shows the viewer's upright frame. The panel's own media is stored in
+ * panel space, so it is turned back by the rotation to match what the viewer sees;
+ * a 90/270 canvas is portrait, so the pre-turn landscape box is the canvas
+ * transposed (twice its width, half its height).
+ */
+function previewMediaStyle(rotation: TryxRotation, thumbUrl: string | null | undefined): CSSProperties {
+  const base: CSSProperties = { position: 'absolute', backgroundSize: 'cover', backgroundPosition: 'center' };
+  if (thumbUrl) base.backgroundImage = `url(${thumbUrl})`;
+  if (rotation === 0) return { ...base, inset: 0 };
+  if (rotation === 180) return { ...base, inset: 0, transform: 'rotate(180deg)' };
+  return {
+    ...base,
+    top: '50%',
+    left: '50%',
+    width: '200%',
+    height: '50%',
+    transform: `translate(-50%, -50%) rotate(${rotation === 90 ? -90 : 90}deg)`,
+  };
+}
 
 // Fallback thumbnail for a device file we have no local frame for (a clip uploaded
 // via another tool): a muted play glyph so the card reads as a video, not a blank.
@@ -149,7 +187,7 @@ type TryxTab = 'display' | 'media';
  */
 export function TryxDevicePage() {
   const { t, language } = useTranslation();
-  const { numberFormat, monitoringWholeNumbers } = useUnitPrefs();
+  const { numberFormat, monitoringWholeNumbers, timeFormat, dateFormat } = useUnitPrefs();
   const simulated = useTryxSimulated();
   const [status, setStatus] = useState<TryxStatus | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -191,6 +229,20 @@ export function TryxDevicePage() {
   const sensors = useSensors(true);
   const usesNetworkSensor = overlayItems.some(item => item.device === 'network');
   const usesFpsSensor = overlayItems.some(item => item.device === 'fps');
+  const usesClock = overlayItems.some(item => item.enabled && item.device === 'clock');
+  // Minute-resolution text: re-arm a timeout to land on each minute boundary.
+  const [clockNow, setClockNow] = useState(() => new Date());
+  useEffect(() => {
+    if (!usesClock) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const now = new Date();
+      setClockNow(now);
+      timer = setTimeout(tick, 60000 - (now.getTime() % 60000));
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, [usesClock]);
   // The device reads the NIC aggregate service-side, so the preview sums the same extras topic.
   const extras = useSensorExtras(usesNetworkSensor);
   const networkSensors = useMemo(() => buildNicNetworkSensors(extras.nics), [extras.nics]);
@@ -204,10 +256,12 @@ export function TryxDevicePage() {
     storage: sensorsForCategory('storage', sensors, networkSensors, fpsSensors),
     network: sensorsForCategory('network', sensors, networkSensors, fpsSensors),
     fps: sensorsForCategory('fps', sensors, networkSensors, fpsSensors),
+    clock: tryxClockSensors(id => t(CLOCK_SENSOR_NAME_KEYS[id])),
   };
 
   const aliveRef = useRef(true);
   const brightnessInteractingRef = useRef(false);
+  const [rotationOverride, setRotationOverride] = useState<TryxRotation | null>(null);
   const overlayInitRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previewCanvasRef = useRef<HTMLDivElement | null>(null);
@@ -344,6 +398,15 @@ export function TryxDevicePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overlayItemsNeedingFix]);
 
+  // Optimistic rotation wins until the poll reports it back.
+  const polledRotation = normalizeTryxRotation(status?.state?.rotation);
+  const rotation = rotationOverride ?? polledRotation;
+  const rotated = rotation === 90 || rotation === 270;
+  // Uploads are cropped in the viewer's upright frame, so a 90/270 screen crops portrait.
+  const uploadAspect = rotated ? 1 / LANDSCAPE_ASPECT : LANDSCAPE_ASPECT;
+  useEffect(() => {
+    if (rotationOverride != null && polledRotation === rotationOverride) setRotationOverride(null);
+  }, [polledRotation, rotationOverride]);
   // Measures the preview canvas's rendered height so scalePanelMetric can
   // convert the panel's fixed-height layout constants into preview px; the
   // canvas is CSS aspect-ratio: 2, so its height tracks the pane's
@@ -354,15 +417,18 @@ export function TryxDevicePage() {
     // Guard the 0 a pre-layout measurement can report; the canvas mounts only
     // after the loading skeleton clears, so re-run on initialLoading too or the
     // observer is set up while the ref is still null and height stays 0.
+    // Panel-space metrics scale by the panel's short axis: the canvas height when
+    // landscape, its width when the canvas is portrait.
     const update = () => {
-      const h = el.getBoundingClientRect().height;
-      if (h > 0) setPreviewHeightPx(h);
+      const rect = el.getBoundingClientRect();
+      const shortAxis = rotated ? rect.width : rect.height;
+      if (shortAxis > 0) setPreviewHeightPx(shortAxis);
     };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [tab, initialLoading]);
+  }, [tab, initialLoading, rotated]);
 
   // Flushes a pending debounced overlay push immediately instead of
   // discarding it, so navigating away right after an edit still persists it.
@@ -707,9 +773,10 @@ export function TryxDevicePage() {
   ];
 
   const fontOptions = TRYX_FONTS.map(font => ({ value: font, label: t(TRYX_FONT_LABEL_KEYS[font]) }));
+  // Date & Time leads the list; it is a small always-available group, not a hardware one.
   // A group with no sensors currently reporting (no GPU, storage/network not
   // wired yet, ...) is disabled rather than selectable-but-empty.
-  const deviceGroupOptions = TRYX_SENSOR_GROUPS.map(group => ({
+  const deviceGroupOptions = TRYX_SENSOR_GROUP_DISPLAY_ORDER.map(group => ({
     value: group,
     label: t(TRYX_SENSOR_GROUP_LABEL_KEYS[group]),
     disabled: tryxSensorOptionsForGroup(group, sensorsByGroup).length === 0,
@@ -768,6 +835,18 @@ export function TryxDevicePage() {
                     const rounded = Math.round(v);
                     setBrightness(rounded);
                     void setTryxBrightness(rounded);
+                  }}
+                />
+                <SettingSelect
+                  label={t('devices.tryx.rotation')}
+                  value={String(rotation)}
+                  options={TRYX_ROTATIONS.map(r => ({ value: String(r), label: t(ROTATION_LABEL_KEYS[r]) }))}
+                  onChange={v => {
+                    const next = normalizeTryxRotation(Number(v));
+                    setRotationOverride(next);
+                    void setTryxRotation(next).then(ok => {
+                      if (!ok) setRotationOverride(cur => (cur === next ? null : cur));
+                    });
                   }}
                 />
                 <SettingToggle
@@ -1055,25 +1134,26 @@ export function TryxDevicePage() {
         <div className={styles.previewPane}>
           <div
             ref={previewCanvasRef}
-            className={styles.previewCanvas}
-            style={previewThumbUrl ? { backgroundImage: `url(${previewThumbUrl})` } : undefined}
+            className={`${styles.previewCanvas} ${rotated ? styles.previewCanvasPortrait : ''}`}
           >
-            {previewClip && (
-              <video
-                key={previewClip}
-                className={styles.previewVideo}
-                src={tryxMediaFileUrl(previewClip)}
-                autoPlay
-                loop
-                muted
-                playsInline
-                aria-hidden="true"
-                onError={() => setFailedPreviewClip(previewClip)}
-              />
-            )}
+            <div className={styles.previewMedia} style={previewMediaStyle(rotation, previewThumbUrl)}>
+              {previewClip && (
+                <video
+                  key={previewClip}
+                  className={styles.previewVideo}
+                  src={tryxMediaFileUrl(previewClip)}
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  aria-hidden="true"
+                  onError={() => setFailedPreviewClip(previewClip)}
+                />
+              )}
+            </div>
             {overlayItems.map((item, i) => {
               if (!item.enabled) return null;
-              const value = tryxOverlayPreviewValue(item.device, item.sensorId, item.sensorType, sensorsByGroup, monitoringWholeNumbers);
+              const value = tryxOverlayPreviewValue(item.device, item.sensorId, item.sensorType, sensorsByGroup, monitoringWholeNumbers, { now: clockNow, timeFormat, dateFormat, systemClock12h: status?.systemClock12h });
               const fontStyle = tryxFontCssStyle(overlayFont);
               const justify = tryxOverlayJustifyStyle(overlayAlign);
               const valueFontPx = scalePanelMetric(TRYX_VALUE_FONT_PANEL_PX, overlaySize, previewHeightPx);
@@ -1090,7 +1170,7 @@ export function TryxDevicePage() {
                   tabIndex={editable ? 0 : undefined}
                   className={styles.previewStat}
                   style={{ left: `${item.x * 100}%`, top: `${item.y * 100}%` }}
-                  aria-label={editable ? t('devices.tryx.overlayDragAria', { stat: item.label }) : undefined}
+                  aria-label={editable ? t('devices.tryx.overlayDragAria', { stat: item.label || value }) : undefined}
                   aria-pressed={editable ? draggingIndex === i : undefined}
                   onPointerDown={editable ? e => handleStatPointerDown(i, e) : undefined}
                   onPointerMove={editable ? e => handleStatPointerMove(i, e) : undefined}
@@ -1124,7 +1204,7 @@ export function TryxDevicePage() {
         open={klipyOpen}
         busySlug={klipyBusy}
         importError={klipyOpen ? klipyError : null}
-        thumbAspect={UPLOAD_ASPECT}
+        thumbAspect={uploadAspect}
         onPick={gif => { void handleKlipyPick(gif); }}
         onClose={() => { setKlipyOpen(false); setKlipyError(null); }}
       />
@@ -1134,7 +1214,7 @@ export function TryxDevicePage() {
           src={cropState.src}
           kind={cropState.kind}
           fallbackSrc={cropState.fallbackSrc}
-          aspect={UPLOAD_ASPECT}
+          aspect={uploadAspect}
           busy={uploading}
           onConfirm={handleCropConfirm}
           onCancel={handleCropCancel}

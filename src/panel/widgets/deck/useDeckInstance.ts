@@ -105,16 +105,20 @@ export const DeckInstanceProvider = DeckInstanceContext.Provider;
  * When a `DeckInstanceProvider` ancestor holds a value for this same
  * `instanceId`, that shared instance is returned directly and this call's
  * own fetch/subscribe/auto-save never runs.
+ *
+ * `historyScopeTag`: Cmd/Ctrl+Z is muted while any modal is open unless the top
+ * modal carries this `historyScope` tag, so an editor hosted in a sheet passes the sheet's.
  */
 export function useDeckInstance(
   instanceId: string | null,
   kind: 'physical' | 'widget',
   instanceGrid: { cols: number; rows: number; dials?: number },
   editing = false,
+  historyScopeTag?: string,
 ): UseDeckInstanceResult {
   const shared = useContext(DeckInstanceContext);
   const usesShared = !!shared && !!instanceId && shared.instanceId === instanceId;
-  const own = useOwnDeckInstance(usesShared ? null : instanceId, kind, instanceGrid, editing);
+  const own = useOwnDeckInstance(usesShared ? null : instanceId, kind, instanceGrid, editing, historyScopeTag);
   return usesShared ? shared!.value : own;
 }
 
@@ -123,6 +127,7 @@ function useOwnDeckInstance(
   kind: 'physical' | 'widget',
   instanceGrid: { cols: number; rows: number; dials?: number },
   editing: boolean,
+  historyScopeTag?: string,
 ): UseDeckInstanceResult {
   const [instance, setInstance] = useState<DeckInstance | null>(null);
   const [preset, setPreset] = useState<DeckPresetFull | null>(null);
@@ -242,9 +247,13 @@ function useOwnDeckInstance(
 
   const undoRef = useRef<() => void>(() => {});
   const redoRef = useRef<() => void>(() => {});
+  // Only a deck that is open in an editor takes the keys, and on `document`, which they reach before a page history's
+  // window listener, so one press undoes one thing. A modal over the editor (an icon picker, a confirm) mutes it.
   const undoRedo = useUndoRedo<DeckConfig>({
     maxDepth: MAX_UNDO_DEPTH,
-    enabled: editing,
+    enabled: editing && instanceId !== null,
+    scopeTag: historyScopeTag,
+    shortcutTarget: 'document',
     onUndo: () => undoRef.current(),
     onRedo: () => redoRef.current(),
   });

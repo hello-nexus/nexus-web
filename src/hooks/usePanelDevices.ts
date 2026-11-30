@@ -228,6 +228,13 @@ export function usePanelDevices(
     void refresh();
   });
 
+  // A promoted monitor's displayAttached is stamped per request, and an
+  // unplug changes no record, so panel/device stays silent: the display
+  // topology push is the only signal that its row must leave or return.
+  useTopicCallback('displays', enabled, () => {
+    void refresh();
+  });
+
   // A push sent while the socket was down (a service restart) is lost, so each
   // reconnect re-seeds: a cooler LCD whose stream starts then would otherwise
   // stay missing from this instance's list.
@@ -370,8 +377,9 @@ export function buildPanelDevices({
   // kiosk to launch, no display to control, and no touch digitizer.
   for (const record of records) {
     if (!record.streamed) continue;
-    const cssWidth = record.capabilities?.cssWidth ?? 0;
-    const cssHeight = record.capabilities?.cssHeight ?? 0;
+    // A rotated glass renders at the swapped size, which the service states; an older service sends none.
+    const cssWidth = record.renderWidth || (record.capabilities?.cssWidth ?? 0);
+    const cssHeight = record.renderHeight || (record.capabilities?.cssHeight ?? 0);
     const surface = record.capabilities?.surface as PanelSurface | undefined;
     // The family is the handler id, which is also the curated device row's id. Claiming
     // that row merges the two into one sidebar entry, the way the Q60 carries its cooler.

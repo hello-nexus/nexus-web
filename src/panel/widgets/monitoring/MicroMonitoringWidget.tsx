@@ -1,4 +1,4 @@
-import { useId, useMemo, type CSSProperties } from 'react';
+import { createContext, useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useSensors } from '../../../hooks/useSensors';
 import { useSensorExtras } from '../../../hooks/useSensorExtras';
 import { useFpsSensors } from '../../../hooks/useFpsSensors';
@@ -17,14 +17,15 @@ import {
   displayLabel,
   labelForDevice,
   percentForSensor,
+  isSavedSensorMissing,
   resolveSensor,
   staticMaxForDevice,
 } from './MonitoringWidget';
 import { bareSensorLabel } from './sensorNames';
 import { gpu2Components, igpuComponents, sensorCaptionName } from './sensorCategories';
-import { chartDomainForScale, defaultFixedMax, DEFAULT_SCALE_MODE, fixedFillPercent, type ScaleMode } from './perfDomain';
+import { adaptiveFillMax, chartDomainForScale, currentFamilyKey, observedPeak, usesAdaptiveCurrent, defaultFixedMax, DEFAULT_SCALE_MODE, fixedFillPercent, type ScaleMode } from './perfDomain';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
-import { MicroBar } from './MicroBar';
+import { ColumnScaleProvider, MicroBar } from './MicroBar';
 import { usePanelGaugeGradient, type PanelGaugeGradientValue } from '../common/PanelGaugeGradientContext';
 import { defaultValueColorReverse, gaugeAccentVars, hasValueColorReading, reverseGaugeGradient, sensorSupportsValueColor } from './valueColor';
 import { accentShadowAlpha } from '../../../lib/settings';
@@ -76,11 +77,39 @@ export function bottomLabelForDevice(
     case 'memoryModule': return t('monitoring.detailed.memoryModule');
     case 'battery': return t('monitoring.detailed.battery');
     case 'cooler': return t('monitoring.detailed.cooler');
+    case 'fanSensors': return t('monitoring.detailed.fanSensors');
     case 'psu': return t('monitoring.detailed.psu');
     case 'embeddedController': return t('monitoring.detailed.ec');
     case 'network': return 'Network';
     case 'fps': return 'FPS';
   }
+}
+
+// Current rows of one family (see currentFamilyKey) share a peak: each row
+// reports its own observed peak and reads the largest of its family, so sibling
+// pins keep their relative heights while unrelated rails are not squashed.
+interface CurrentPeakValue {
+  peaks: Record<string, number>;
+  report: (id: string, family: string, peak: number) => void;
+  drop: (id: string) => void;
+}
+const CurrentPeakContext = createContext<CurrentPeakValue | null>(null);
+
+function CurrentPeakProvider({ children }: { children: React.ReactNode }) {
+  const rows = useRef(new Map<string, { family: string; peak: number }>());
+  const [peaks, setPeaks] = useState<Record<string, number>>({});
+  const sync = useCallback(() => {
+    const next: Record<string, number> = {};
+    for (const { family, peak } of rows.current.values()) if (peak > (next[family] ?? 0)) next[family] = peak;
+    setPeaks(prev => {
+      const keys = Object.keys(next);
+      return keys.length === Object.keys(prev).length && keys.every(k => prev[k] === next[k]) ? prev : next;
+    });
+  }, []);
+  const report = useCallback((id: string, family: string, peak: number) => { rows.current.set(id, { family, peak }); sync(); }, [sync]);
+  const drop = useCallback((id: string) => { rows.current.delete(id); sync(); }, [sync]);
+  const value = useMemo(() => ({ peaks, report, drop }), [peaks, report, drop]);
+  return <CurrentPeakContext.Provider value={value}>{children}</CurrentPeakContext.Provider>;
 }
 
 export function MicroMonitoringWidget({ widget, count, selectedSlot, onSelectSlot }: MicroMonitoringWidgetProps) {
@@ -119,9 +148,10 @@ export function MicroMonitoringWidget({ widget, count, selectedSlot, onSelectSlo
   // Row style shared by every row; a 6/8-slot Micro on the wide 4x2 splits the
   // rows into two columns (3+3, 4+4) under the one shared caption. The tall 2x4
   // keeps all rows in one column.
-  const microDesign = microDesignOf(widget.config);
+  const microDesign = microDesignOf(widget.config, widget.size, count);
   const microAlign = microAlignOf(widget.config);
-  const twoColumn = isTwoColumnMicro(widget.size, count);
+  const verticalBars = microDesign === 'columns';
+  const twoColumn = !verticalBars && isTwoColumnMicro(widget.size, count);
 
   const selectable = typeof onSelectSlot === 'function';
   const activeSlot = selectedSlot == null ? 0 : Math.max(0, Math.min(selectedSlot, count - 1));
@@ -186,6 +216,7 @@ export function MicroMonitoringWidget({ widget, count, selectedSlot, onSelectSlo
   const half = Math.ceil(count / 2);
 
   return (
+    <CurrentPeakProvider>
     <div className={styles.micro}>
       {twoColumn ? (
         <div className={styles.columns}>
@@ -193,7 +224,9 @@ export function MicroMonitoringWidget({ widget, count, selectedSlot, onSelectSlo
           <div className={styles.rows}>{rowEls.slice(half)}</div>
         </div>
       ) : (
-        <div className={styles.rows}>{rowEls}</div>
+        verticalBars
+          ? <ColumnScaleProvider><div className={styles.barColumns}>{rowEls}</div></ColumnScaleProvider>
+          : <div className={styles.rows}>{rowEls}</div>
       )}
       {!categoryHidden && (
         <HoverTooltip body={bottomLabel} side="top">
@@ -201,6 +234,7 @@ export function MicroMonitoringWidget({ widget, count, selectedSlot, onSelectSlo
         </HoverTooltip>
       )}
     </div>
+    </CurrentPeakProvider>
   );
 }
 
@@ -231,20 +265,32 @@ interface MicroRowProps {
 }
 
 function MicroRow({ sensors, fpsSensors, networkSensors, extras, device, prefixed, sensorName, labelOverride, labelMode, design, align, scale, fixedMin, fixedMax, valueColor, valueColorReverse, gaugeGradient, tempPrefs, monitoringTempUnit, numberFormat, monitoringWholeNumbers }: MicroRowProps) {
+  const { t } = useTranslation();
   const effectiveSensorName = device === 'network' && !sensorName ? NETWORK_SENSOR_TOTAL : sensorName;
   const sensor = resolveSensor(sensors, fpsSensors, networkSensors, device, effectiveSensorName, tempPrefs, extras);
   const rawValue = sensor?.value ?? 0;
   const formatted = sensor ? formatSensorValue(sensor.value, sensor.units, sensor.formatted, monitoringTempUnit, numberFormat, sensor.type, monitoringWholeNumbers) : '-';
   const sensorDisplayName = sensorCaptionName(device, sensors, sensor) ?? '';
-  const autoLabel = prefixed
+  const sensorMissing = isSavedSensorMissing(device, effectiveSensorName, sensor, extras);
+  const autoLabel = sensorMissing ? t('monitoring.sensorMissing') : prefixed
     ? labelForDevice(device, sensorDisplayName || effectiveSensorName)
     : bareSensorLabel(device, sensorDisplayName) || sensorDisplayName || effectiveSensorName;
   const label = displayLabel(labelMode, labelOverride, autoLabel);
   const sensorKey = `${device}::${effectiveSensorName || 'default'}`;
   const history = useSharedSensorHistory(sensorKey, rawValue) as number[];
+  const peakCtx = useContext(CurrentPeakContext);
+  const family = currentFamilyKey(device, sensor?.name ?? effectiveSensorName);
   const maxValue = device === 'network'
     ? networkMaxValue(rawValue, history)
-    : staticMaxForDevice(device, sensor?.name, sensor?.type, sensor?.value);
+    : adaptiveFillMax(sensor, rawValue, history, staticMaxForDevice(device, sensor?.name, sensor?.type, sensor?.value), peakCtx?.peaks[family] ?? 0);
+  const ownPeak = observedPeak(rawValue, history);
+  const reportsPeak = device !== 'network' && scale !== 'fixed' && usesAdaptiveCurrent(sensor);
+  const peakId = useId();
+  useLayoutEffect(() => {
+    if (!peakCtx || !reportsPeak) return undefined;
+    peakCtx.report(peakId, family, ownPeak);
+    return () => peakCtx.drop(peakId);
+  }, [peakCtx?.report, peakCtx?.drop, peakId, family, ownPeak, reportsPeak]); // eslint-disable-line react-hooks/exhaustive-deps
   // A shared Fixed range scales every bar to the same [min, max] window;
   // adaptive keeps each bar's natural percent fill.
   const [domainMin, domainMax] = chartDomainForScale(device, rawValue, history, maxValue, scale, sensor?.name, sensor?.type, fixedMin, fixedMax, defaultFixedMax(device, sensor, effectiveSensorName));
@@ -262,6 +308,7 @@ function MicroRow({ sensors, fpsSensors, networkSensors, extras, device, prefixe
   return (
     <MicroBar
       label={label}
+      name={sensor?.name ?? effectiveSensorName}
       formatted={formatted}
       fillPercent={fillPercent}
       design={design}

@@ -1,4 +1,5 @@
 import { useDeckInstance } from './useDeckInstance';
+import { PANEL_EDITOR_SHEET_HISTORY_SCOPE } from '../../editor/sheetHistoryScope';
 import { innerGridForSize } from './deckLayout';
 import { DeckInstanceEditor } from './DeckInstanceEditor';
 import type { WidgetSettingsProps } from '../types';
@@ -12,7 +13,7 @@ import styles from './DeckSettings.module.scss';
  */
 export function DeckSettings({ widget, surface, desktopEditor, selectedSlot, onSelectedSlotChange, editView, onEditViewChange }: WidgetSettingsProps) {
   const instanceGrid = innerGridForSize(widget.size);
-  const deck = useDeckInstance(`widget:${widget.id}`, 'widget', instanceGrid, true);
+  const deck = useDeckInstance(`widget:${widget.id}`, 'widget', instanceGrid, true, PANEL_EDITOR_SHEET_HISTORY_SCOPE);
   const page = editView?.page ?? 0;
   const folderPath = editView?.folderPath ?? [];
 

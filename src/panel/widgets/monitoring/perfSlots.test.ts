@@ -9,11 +9,13 @@ import {
   MICRO_WIDE_COUNTS,
   defaultSlotCountForSize,
   defaultSlotDesign,
+  newWidgetSlotDesigns,
   isExtrasBackedDevice,
   isMicroLayout,
   isTwoColumnMicro,
   isWideMicroCount,
   microAlignOf,
+  columnsDesignOffered,
   microDesignOf,
   microSupportsSize,
   resolvedSlotCountForSize,
@@ -36,10 +38,27 @@ import {
 } from './perfSlots';
 import { FRAME_FILLING_DESIGNS, GAUGE_DESIGN_KEYS } from './gauges';
 
+describe('Vertical Bars availability', () => {
+  it('is offered everywhere except 2x4 with 6 or 8 columns', () => {
+    expect(columnsDesignOffered('2x2', 4)).toBe(true);
+    expect(columnsDesignOffered('4x2', 8)).toBe(true);
+    expect(columnsDesignOffered('2x4', 3)).toBe(true);
+    expect(columnsDesignOffered('2x4', 4)).toBe(true);
+    expect(columnsDesignOffered('2x4', 6)).toBe(false);
+    expect(columnsDesignOffered('2x4', 8)).toBe(false);
+  });
+  it('a stored columns design falls back to the default where it is not offered', () => {
+    expect(microDesignOf({ micro_design: 'columns' }, '2x4', 8)).toBe('bar');
+    expect(microDesignOf({ micro_design: 'columns' }, '2x4', 4)).toBe('columns');
+    expect(microDesignOf({ micro_design: 'columns' })).toBe('columns');
+    expect(microDesignOf({ micro_design: 'fill' }, '2x4', 8)).toBe('fill');
+  });
+});
+
 describe('perfSlots', () => {
   describe('Micro simple design', () => {
     it('is offered alongside the bar designs', () => {
-      expect(MICRO_DESIGN_KEYS).toEqual(['bar', 'fill', 'backdrop', 'simple']);
+      expect(MICRO_DESIGN_KEYS).toEqual(['bar', 'fill', 'backdrop', 'simple', 'columns']);
     });
     it('microDesignOf falls back to bar for unknown or missing values', () => {
       expect(microDesignOf(undefined)).toBe('bar');
@@ -403,6 +422,27 @@ describe('perfSlots', () => {
     it('leaves an allowed design alone', () => {
       expect(resolveSlotDesign('4x4', { count: 4, hero: false }, 0, 'sparkline')).toBe('sparkline');
       expect(resolveSlotDesign('2x2round', { count: 1, hero: false }, 0, 'caterpillar')).toBe('caterpillar');
+    });
+  });
+
+  describe('newWidgetSlotDesigns', () => {
+    it('stamps Backdrop on the CPU slots and Ring on memory for a new widget', () => {
+      expect(newWidgetSlotDesigns('4x4')).toEqual({ slot0_design: 'backdrop', slot1_design: 'caterpillar', slot2_design: 'backdrop' });
+      expect(newWidgetSlotDesigns('2x2')).toEqual({ slot0_design: 'backdrop' });
+    });
+
+    it('leaves the round glass on its own default', () => {
+      expect(newWidgetSlotDesigns('2x2round')).toEqual({});
+    });
+
+    it('does not change what a saved config without a design renders', () => {
+      expect(defaultSlotDesign('4x4', 0)).toBe('sparkline');
+      expect(defaultSlotDesign('4x4', 1)).toBe('halfgauge');
+      expect(defaultSlotDesign('4x4', 2)).toBe('sparkline');
+    });
+
+    it('never turns adaptive numbers on', () => {
+      expect(newWidgetSlotDesigns('4x4')).not.toHaveProperty('adaptiveNumbers');
     });
   });
 

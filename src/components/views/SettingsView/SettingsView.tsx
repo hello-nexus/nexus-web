@@ -25,6 +25,7 @@ interface SettingsViewProps {
   onTabChange: (tab: string) => void;
   // Opens a deck's editor on a key or dial, from a Hotkeys row.
   onOpenDeckEditor?: (target: DeckEditorTarget) => void;
+  onOpenDevices?: () => void;
 }
 
 export type SettingsTabKey = 'general' | 'appearance' | 'lighting-cooling' | 'monitoring' | 'hotkeys' | 'privacy' | 'wingman';
@@ -49,7 +50,7 @@ function isValidTab(key: string): key is SettingsTabKey {
 
 // Profiles live on their own page (the top-bar profile menu) and the developer
 // Dev Tools page hangs off the top-bar "..." menu; neither is a Settings tab.
-export function SettingsView({ serviceOnline, connectionState, platform, tab: urlTab, onTabChange, onOpenDeckEditor }: SettingsViewProps) {
+export function SettingsView({ serviceOnline, connectionState, platform, tab: urlTab, onTabChange, onOpenDeckEditor, onOpenDevices }: SettingsViewProps) {
   const { t } = useTranslation();
   // All server persistence + local mirror + theme/accent application goes
   // through this hook. No fetchPreferences/savePreferences in this file.
@@ -67,6 +68,7 @@ export function SettingsView({ serviceOnline, connectionState, platform, tab: ur
       smartPollSeconds: ui.smartPollSeconds,
       smartPollDefaultSeconds: ui.smartPollDefaultSeconds,
       smartPollPerDrive: ui.smartPollPerDrive,
+      liveDriveActivity: ui.liveDriveActivity,
       accentSource: ui.accentSource,
       startOnLogin: ui.startOnLogin,
       showConflictAlerts: ui.showConflictAlerts,
@@ -103,6 +105,7 @@ export function SettingsView({ serviceOnline, connectionState, platform, tab: ur
       dateFormat: ui.dateFormat,
       startupDelaySeconds: ui.startupDelaySeconds,
       readRamTemperatures: ui.readRamTemperatures,
+      powerMonitorsEnabled: ui.powerMonitorsEnabled,
       amdGpuLighting: ui.amdGpuLighting,
       featureLightingEnabled: ui.featureLightingEnabled,
       featureCoolingEnabled: ui.featureCoolingEnabled,
@@ -127,7 +130,7 @@ export function SettingsView({ serviceOnline, connectionState, platform, tab: ur
   if (!serviceOnline) {
     return (
       <div className={styles.settings}>
-        <ViewHeader title={t('settings.title')} tabs={tabs} activeTab={tab} onTabChange={onTabChange} tabsDisabled tabArrows />
+        <ViewHeader title={t('settings.title')} tabs={tabs} activeTab={tab} onTabChange={onTabChange} tabsDisabled />
         <ServiceRequired page="nexus" state={connectionState} />
       </div>
     );
@@ -140,7 +143,7 @@ export function SettingsView({ serviceOnline, connectionState, platform, tab: ur
       case 'lighting-cooling':
         return <LightingCoolingTab settings={settings} updateGeneral={updateGeneral} serviceOnline={serviceOnline} platform={platform} />;
       case 'monitoring':
-        return <MonitoringTab settings={settings} updateGeneral={updateGeneral} serviceOnline={serviceOnline} />;
+        return <MonitoringTab settings={settings} updateGeneral={updateGeneral} serviceOnline={serviceOnline} onOpenDevices={onOpenDevices} />;
       case 'hotkeys':
         return <HotkeysTab serviceOnline={serviceOnline} onOpenDeckEditor={onOpenDeckEditor} />;
       case 'privacy':
@@ -155,7 +158,7 @@ export function SettingsView({ serviceOnline, connectionState, platform, tab: ur
 
   return (
     <div className={styles.settings}>
-      <ViewHeader title={t('settings.title')} tabs={tabs} activeTab={tab} onTabChange={onTabChange} tabArrows />
+      <ViewHeader title={t('settings.title')} tabs={tabs} activeTab={tab} onTabChange={onTabChange} />
       <div className={`${styles.tabContent} pageBody`}>
         {renderTab()}
       </div>

@@ -124,9 +124,9 @@ describe('Slider', () => {
   describe('end-of-drag commit', () => {
     afterEach(() => { vi.useRealTimers(); });
 
-    const mountSlider = () => {
+    const mountSlider = (extra: { commitUnchanged?: boolean } = {}) => {
       const onCommit = vi.fn();
-      render(<Slider value={10} min={0} max={100} ariaLabel="Level" onChange={() => {}} onCommit={onCommit} />);
+      render(<Slider value={10} min={0} max={100} ariaLabel="Level" onChange={() => {}} onCommit={onCommit} {...extra} />);
       return { onCommit, range: screen.getByRole('slider') };
     };
 
@@ -169,10 +169,43 @@ describe('Slider', () => {
       vi.useFakeTimers();
       const { onCommit, range } = mountSlider();
       fireEvent.pointerDown(range);
+      fireEvent.change(range, { target: { value: '7' } });
       fireEvent.pointerUp(range);
       vi.runAllTimers();
       expect(onCommit).toHaveBeenCalledTimes(1);
       fireEvent.pointerUp(document.body);
+      vi.runAllTimers();
+      expect(onCommit).toHaveBeenCalledTimes(1);
+    });
+
+    it('commits nothing for a release or key-up that followed no change', () => {
+      vi.useFakeTimers();
+      const { onCommit, range } = mountSlider();
+      fireEvent.pointerDown(range);
+      fireEvent.pointerUp(range);
+      fireEvent.keyUp(range, { key: 'Tab' });
+      fireEvent.keyUp(range, { code: 'KeyZ', ctrlKey: true, metaKey: true });
+      vi.runAllTimers();
+      expect(onCommit).not.toHaveBeenCalled();
+    });
+
+    it('commitUnchanged commits a plain release, but still not a Cmd+Z key-up', () => {
+      vi.useFakeTimers();
+      const { onCommit, range } = mountSlider({ commitUnchanged: true });
+      fireEvent.keyUp(range, { code: 'KeyZ', ctrlKey: true, metaKey: true });
+      vi.runAllTimers();
+      expect(onCommit).not.toHaveBeenCalled();
+      fireEvent.pointerDown(range);
+      fireEvent.pointerUp(range);
+      vi.runAllTimers();
+      expect(onCommit).toHaveBeenCalledTimes(1);
+    });
+
+    it('commits once for a keyboard step, on its key-up', () => {
+      vi.useFakeTimers();
+      const { onCommit, range } = mountSlider();
+      fireEvent.change(range, { target: { value: '7' } });
+      fireEvent.keyUp(range, { key: 'ArrowRight' });
       vi.runAllTimers();
       expect(onCommit).toHaveBeenCalledTimes(1);
     });
@@ -340,6 +373,28 @@ describe('Slider mixed', () => {
     render(<Slider value={40} min={0} max={100} ariaLabel="Level" trackFill onChange={() => {}} />);
     const range = screen.getByRole('slider', { name: 'Level' });
     expect(range).not.toHaveAttribute('data-mixed');
-    expect(range.style.getPropertyValue('--slider-fill-end')).toBe('40%');
+    expect(range.style.getPropertyValue('--slider-fill-end')).toBe('calc(var(--slider-thumb-size) / 2 + (100% - var(--slider-thumb-size)) * 0.4)');
+  });
+});
+
+// The thumb's centre stops half a thumb short of each end of the track, so a value sits
+// that far along the thumb's path. The fill and the zero tick follow it.
+describe('Slider positions on the thumb path', () => {
+  const path = (fraction: number) => `calc(var(--slider-thumb-size) / 2 + (100% - var(--slider-thumb-size)) * ${fraction})`;
+
+  it('starts a centre-out fill where the thumb sits at 0 when 0 is not the middle', () => {
+    render(<Slider value={-5} min={-25} max={75} ariaLabel="Gain" onChange={() => {}} />);
+    const range = screen.getByRole('slider', { name: 'Gain' });
+    expect(range.style.getPropertyValue('--slider-fill-start')).toBe(path(0.2));
+    expect(range.style.getPropertyValue('--slider-fill-end')).toBe(path(0.25));
+  });
+
+  it('puts the zero tick in a box beside the range, inset to the thumb path', () => {
+    const { container } = render(<Slider value={10} min={-20} max={6} ariaLabel="Gain" zeroMarker onChange={() => {}} />);
+    const range = screen.getByRole('slider', { name: 'Gain' });
+    const tick = container.querySelector<HTMLElement>('span[style*="left"]');
+    expect(tick?.style.left).toContain('76.9');
+    expect(tick?.parentElement).not.toBe(range.parentElement);
+    expect(tick?.parentElement?.parentElement).toBe(range.parentElement);
   });
 });

@@ -98,7 +98,9 @@ export function slotMatchesDefault(
   slot: EffectState,
   defaults: Record<string, EffectTemplateBundle> | null | undefined,
 ): boolean {
-  const def = defaults?.[effectKey]?.slots[slotIndex];
+  const defSlots = defaults?.[effectKey]?.slots;
+  // A bundle with fewer default slots (the simple fills ship one) resolves the rest to its last, as the service does.
+  const def = defSlots && defSlots.length > 0 ? defSlots[Math.min(slotIndex, defSlots.length - 1)] : undefined;
   if (!def) return true;
   const eps = 1e-4;
   if (Math.abs(slot.speed - def.speed) > eps) return false;
@@ -116,6 +118,31 @@ export function slotMatchesDefault(
     if (Math.abs(slot.params[k] - def.params[k]) > eps) return false;
   }
   return true;
+}
+
+/**
+ * The user-delta view of a template dict, for the whole-dict save: an effect whose
+ * slots all match their defaults and whose selection is the default is left out, and
+ * in a kept effect a default-matching slot is sent as null. The service sanitizes what
+ * it receives before pruning, so a back-filled default it clamps (an out-of-range
+ * default param) would otherwise persist as a phantom override of an untouched effect.
+ * An effect with no canonical default has nothing to compare against and is kept whole.
+ */
+export function templateUserDelta(
+  templates: Record<string, EffectTemplateBundle>,
+  defaults: Record<string, EffectTemplateBundle>,
+): Record<string, { selected: number; slots: (EffectState | null)[] }> {
+  const out: Record<string, { selected: number; slots: (EffectState | null)[] }> = {};
+  for (const [key, bundle] of Object.entries(templates)) {
+    const def = defaults[key];
+    if (!def || !def.slots || def.slots.length === 0) { out[key] = bundle; continue; }
+    // A stored dict is sparse: a null slot already means the default.
+    const slots = (bundle.slots as (EffectState | null)[]).map((slot, i) => (slot === null || slotMatchesDefault(key, i, slot, defaults) ? null : slot));
+    // The service reads an absent bundle as selected 0.
+    if (slots.every(s => s === null) && bundle.selected === 0) continue;
+    out[key] = { selected: bundle.selected, slots };
+  }
+  return out;
 }
 
 /** Upper bound on colorize selectable via the PaletteRing. Full range so

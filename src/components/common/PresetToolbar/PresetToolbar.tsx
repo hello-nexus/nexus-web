@@ -1,17 +1,15 @@
 import { useState, type ReactNode } from 'react';
-import { RotateCcw, Undo2, Redo2, Pencil, Trash2, Plus, Import, AppWindow, Download, Upload, Sparkles } from 'lucide-react';
+import { RotateCcw, Pencil, Trash2, Plus, Import, AppWindow, Download, Upload, Sparkles } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
-import { isApplePlatform } from '../../../lib/platform';
 import { isNameTaken } from '../../../lib/nameCollision';
 import { Button } from '../Button/Button';
+import { HistoryButtons } from './HistoryButtons';
 import { Select } from '../Select/Select';
 import { ConfirmModal } from '../ConfirmModal/ConfirmModal';
 import { PromptModal } from '../PromptModal/PromptModal';
 import styles from './PresetToolbar.module.scss';
 
 export const PRESET_CAP = 10;
-
-const isMac = isApplePlatform();
 
 /** A non-preset dropdown entry: a built-in mode. */
 export interface PresetToolbarEntry {
@@ -100,10 +98,16 @@ interface PresetToolbarProps {
   allowDelete?: boolean;
   /** Built-in entries listed before the presets (e.g. a mode that is not a preset).
    *  While one is active (`activeBuiltinId`), the per-preset actions (rename,
-   *  apps, export, delete) and the history controls are not offered. */
+   *  apps, export, delete) and Reset are not offered; Undo/Redo stay. */
   builtins?: PresetToolbarEntry[];
   activeBuiltinId?: string | null;
   onSelectBuiltin?: (id: string) => void;
+  /** Names a preset may not take besides its siblings', e.g. built-ins the caller lists itself; matched without case. */
+  reservedNames?: readonly string[];
+  /** Group header over the presets in the menu, below the built-ins. Omit for the plain divider. */
+  presetsHeader?: string;
+  /** A Save button beside the select that opens the new-preset prompt. */
+  inlineSave?: { label: string; disabled?: boolean };
 }
 
 export function PresetToolbar({
@@ -115,7 +119,7 @@ export function PresetToolbar({
   resetLabelKey, resetConfirmKey,
   allowCreateRename = true,
   allowDelete = true,
-  builtins = [], activeBuiltinId = null, onSelectBuiltin,
+  builtins = [], activeBuiltinId = null, onSelectBuiltin, reservedNames = [], presetsHeader, inlineSave,
   rail,
 }: PresetToolbarProps) {
   const { t } = useTranslation();
@@ -146,9 +150,10 @@ export function PresetToolbar({
     label: p.name,
     ...(p.hasApps ? { icon: <AppWindow size={14} aria-hidden /> } : {}),
   }));
+  const headed = presetsHeader && presetOptions.length > 0 ? [{ value: '__header__', label: presetsHeader, header: true }, ...presetOptions] : presetOptions;
   const groups = [
     builtins.map(entryOption(BUILTIN_PREFIX)),
-    presetOptions,
+    headed,
   ].filter(g => g.length > 0);
   const actionOptions = [
     ...(allowCreateRename ? [{ value: '__create__', label: t(key('newOption')), className: styles.createOption, disabled: atCap, icon: <Plus size={14} /> }] : []),
@@ -158,7 +163,7 @@ export function PresetToolbar({
   ];
 
   const selectOptions = [
-    ...groups.flatMap((g, i) => (i === 0 ? g : [divider(`g${i}`), ...g])),
+    ...groups.flatMap((g, i) => (i === 0 || presetsHeader ? g : [divider(`g${i}`), ...g])),
     ...(presetActionsOn ? [
       divider('actions'),
       ...(allowCreateRename ? [{ value: '__rename__', label: t(key('rename')), className: styles.actionOption, icon: <Pencil size={14} /> }] : []),
@@ -198,7 +203,7 @@ export function PresetToolbar({
 
   const validate = (v: string): string | null => {
     const excludeId = promptMode === 'rename' ? (activeId ?? undefined) : undefined;
-    if (isNameTaken(presets, v, excludeId)) return t(key('duplicateName'));
+    if (isNameTaken(presets, v, excludeId) || isNameTaken(reservedNames.map(name => ({ id: name, name })), v)) return t(key('duplicateName'));
     return promptMode === 'create' ? createValidate(v) : null;
   };
 
@@ -226,9 +231,6 @@ export function PresetToolbar({
 
   const canDuplicate = promptMode === 'create' && !!activePreset && !activeBuiltinId;
 
-  const undoTitle = `${t(key('undo'))} (${isMac ? 'Cmd' : 'Ctrl'}+Z)`;
-  const redoTitle = `${t(key('redo'))} (${isMac ? 'Cmd' : 'Ctrl'}+Shift+Z)`;
-
   return (
     <div className={rail ? `${styles.toolbar} ${styles.toolbarRail}` : styles.toolbar}>
       <Select
@@ -239,9 +241,18 @@ export function PresetToolbar({
         placeholder={t(key('placeholder'))}
         className={styles.presetSelect}
       />
-      {showHistory && !activeBuiltinId && (
+      {inlineSave && (
+        <Button
+          size="sm"
+          disabled={inlineSave.disabled || atCap}
+          onClick={() => { setPromptMode('create'); setCreateError(null); setPromptOpen(true); }}
+        >
+          {inlineSave.label}
+        </Button>
+      )}
+      {showHistory && (
         <>
-          {onReset && (
+          {onReset && !activeBuiltinId && (
             <>
               <Button
                 tone="ghost"
@@ -254,23 +265,13 @@ export function PresetToolbar({
               <div className={styles.sep} aria-hidden="true" />
             </>
           )}
-          <Button
-            tone="ghost"
-            size="sm"
-            icon={<Undo2 size={14} />}
-            title={undoTitle}
-            aria-label={t(key('undo'))}
-            onClick={onUndo}
-            disabled={!canUndo}
-          />
-          <Button
-            tone="ghost"
-            size="sm"
-            icon={<Redo2 size={14} />}
-            title={redoTitle}
-            aria-label={t(key('redo'))}
-            onClick={onRedo}
-            disabled={!canRedo}
+          <HistoryButtons
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onUndo={onUndo}
+            onRedo={onRedo}
+            undoLabel={t(key('undo'))}
+            redoLabel={t(key('redo'))}
           />
         </>
       )}
