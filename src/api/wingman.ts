@@ -164,6 +164,6 @@ export async function clearWingmanStream(): Promise<boolean> {
   return !!response && response.ok;
 }
 
-/** Turns the Wingman master switch on and grants all five permissions, as onboarding does. */
+/** Turns the Wingman master switch on and grants all six permissions, as onboarding does. */
 export const enableWingmanWithAllPermissions = () =>
-  postAiConfig({ enabled: true, capabilities: { telemetry: true, cooling: true, lighting: true, profiles: true, history: true } });
+  postAiConfig({ enabled: true, capabilities: { telemetry: true, cooling: true, lighting: true, profiles: true, devices: true, history: true } });

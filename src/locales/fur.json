@@ -5935,6 +5935,8 @@
   "settings.ai.assistant.runtime.status.starting": "Daûr a inviâ...",
   "settings.ai.capability.cooling.description": "Lasse che Wingman e i clients MCP a viodin lis curvis dai ventulons e lis preimpostazions di frescje, e a aplichin cambiaments.",
   "settings.ai.capability.cooling.label": "Rafredament",
+  "settings.ai.capability.devices.description": "Lasse che Wingman e i clients MCP a cambin lis impostazions propriis di un dispositîf, come l'alimentazion, la modalitât de pompe e la rotazion dal schermi.",
+  "settings.ai.capability.devices.label": "Impostazions dai dispositîfs",
   "settings.ai.capability.history.description": "Lasse che Wingman e i clients MCP a interpelin la storie dai sensôrs, l'ûs par aplicazion e i events regjistrâts.",
   "settings.ai.capability.history.label": "Cronologjie",
   "settings.ai.capability.lighting.description": "Lasse che Wingman e i clients MCP a viodin i efiets e i colôrs de iluminazion, e ju cambin.",

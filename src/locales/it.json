@@ -5935,6 +5935,8 @@
   "settings.ai.assistant.runtime.status.starting": "Avvio in corso...",
   "settings.ai.capability.cooling.description": "Consenti a Wingman e ai client MCP di vedere le curve delle ventole e i preset di raffreddamento, e di applicare modifiche.",
   "settings.ai.capability.cooling.label": "Raffreddamento",
+  "settings.ai.capability.devices.description": "Consenti a Wingman e ai client MCP di modificare le impostazioni proprie di un dispositivo, come alimentazione, modalità della pompa e rotazione dello schermo.",
+  "settings.ai.capability.devices.label": "Impostazioni dei dispositivi",
   "settings.ai.capability.history.description": "Consenti a Wingman e ai client MCP di interrogare la cronologia dei sensori, l'uso per app e gli eventi registrati.",
   "settings.ai.capability.history.label": "Cronologia",
   "settings.ai.capability.lighting.description": "Consenti a Wingman e ai client MCP di vedere effetti e colori di illuminazione e di modificarli.",

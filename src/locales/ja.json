@@ -5935,6 +5935,8 @@
   "settings.ai.assistant.runtime.status.starting": "起動中…",
   "settings.ai.capability.cooling.description": "Wingman と MCP クライアントがファンカーブと冷却プリセットを確認し、変更を適用できるようにします。",
   "settings.ai.capability.cooling.label": "冷却",
+  "settings.ai.capability.devices.description": "Wingman と MCP クライアントがデバイス本体の設定(電源、ポンプモード、画面の回転など)を変更できるようにします。",
+  "settings.ai.capability.devices.label": "デバイス設定",
   "settings.ai.capability.history.description": "Wingman と MCP クライアントがセンサー履歴、アプリごとの使用状況、記録されたイベントを照会できるようにします。",
   "settings.ai.capability.history.label": "履歴",
   "settings.ai.capability.lighting.description": "Wingman と MCP クライアントがライティング効果と色を確認し、変更できるようにします。",

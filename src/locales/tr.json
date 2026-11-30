@@ -5935,6 +5935,8 @@
   "settings.ai.assistant.runtime.status.starting": "Başlatılıyor...",
   "settings.ai.capability.cooling.description": "Wingman'ın ve MCP istemcilerinin fan eğrilerini ve soğutma ön ayarlarını görmesine ve değişiklik uygulamasına izin verin.",
   "settings.ai.capability.cooling.label": "Soğutma",
+  "settings.ai.capability.devices.description": "Wingman'ın ve MCP istemcilerinin bir aygıtın kendi ayarlarını, örneğin güç, pompa modu ve ekran döndürmeyi değiştirmesine izin verin.",
+  "settings.ai.capability.devices.label": "Aygıt ayarları",
   "settings.ai.capability.history.description": "Wingman'ın ve MCP istemcilerinin sensör geçmişini, uygulama başına kullanımı ve kayıtlı olayları sorgulamasına izin verin.",
   "settings.ai.capability.history.label": "Geçmiş",
   "settings.ai.capability.lighting.description": "Wingman'ın ve MCP istemcilerinin aydınlatma efektlerini ve renklerini görmesine ve değiştirmesine izin verin.",

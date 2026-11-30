@@ -5935,6 +5935,8 @@
   "settings.ai.assistant.runtime.status.starting": "Iniciando...",
   "settings.ai.capability.cooling.description": "Permita que o Wingman e clientes MCP vejam curvas de ventiladores e predefinições de refrigeração e apliquem alterações.",
   "settings.ai.capability.cooling.label": "Refrigeração",
+  "settings.ai.capability.devices.description": "Permita que o Wingman e clientes MCP alterem as configurações próprias de um dispositivo, como energia, modo da bomba e rotação da tela.",
+  "settings.ai.capability.devices.label": "Configurações de dispositivos",
   "settings.ai.capability.history.description": "Permita que o Wingman e clientes MCP consultem o histórico de sensores, o uso por app e os eventos registrados.",
   "settings.ai.capability.history.label": "Histórico",
   "settings.ai.capability.lighting.description": "Permita que o Wingman e clientes MCP vejam efeitos e cores de iluminação e os alterem.",

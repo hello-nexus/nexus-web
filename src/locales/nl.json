@@ -5935,6 +5935,8 @@
   "settings.ai.assistant.runtime.status.starting": "Starten...",
   "settings.ai.capability.cooling.description": "Laat Wingman en MCP-clients ventilatorcurves en koelingsvoorinstellingen bekijken en wijzigingen toepassen.",
   "settings.ai.capability.cooling.label": "Koeling",
+  "settings.ai.capability.devices.description": "Laat Wingman en MCP-clients de eigen instellingen van een apparaat wijzigen, zoals voeding, pompmodus en schermrotatie.",
+  "settings.ai.capability.devices.label": "Apparaatinstellingen",
   "settings.ai.capability.history.description": "Laat Wingman en MCP-clients sensorgeschiedenis, gebruik per app en vastgelegde gebeurtenissen opvragen.",
   "settings.ai.capability.history.label": "Geschiedenis",
   "settings.ai.capability.lighting.description": "Laat Wingman en MCP-clients verlichtingseffecten en kleuren bekijken en wijzigen.",
