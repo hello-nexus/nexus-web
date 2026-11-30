@@ -22,6 +22,7 @@ import {
 } from '../../../widgets/marketplaceRegistry';
 import type { UnifiedDevice } from '../../../hooks/useUnifiedDevices';
 import { announceSidebarArrival } from '../../../app/sidebarArrival';
+import { RemoveAppButton } from './RemoveAppButton';
 import { InstallPlacementModal } from './InstallPlacementModal';
 import { dashboardColumnsForWidth } from './installPlacement';
 import type { UseCloudAccountsResult } from '../../../hooks/useCloudAccounts';
@@ -160,7 +161,15 @@ function InstallButton({ app, installedVersion, onNeedsSignIn, onInstalled }: {
       ? <Button type="button" tone="neutral" disabled>{t('store.installed')}</Button>
       : null;
   }
-  if (!latest) return <span className={styles.incompatible}>{t('store.incompatible')}</span>;
+  if (!latest) {
+    // A copy already here stays Installed; the requirement only gates a first install.
+    if (installedVersion) return <Button type="button" tone="neutral" disabled>{t('store.installed')}</Button>;
+    return (
+      <span className={styles.incompatible}>
+        {app.requiresNexus ? t('store.requiresNexus', { version: app.requiresNexus }) : t('store.incompatible')}
+      </span>
+    );
+  }
 
   // An installed copy keeps its normal controls; the gate only decides a first install.
   const hardware = app.hardware;
@@ -599,6 +608,11 @@ function AppDetail({ appId, onBack, installed, onNeedsSignIn, onInstalled }: {
             </span>
           )}
         </div>
+        {installed && (
+          <div className={styles.heroRemove}>
+            <RemoveAppButton app={{ id: app.id, name: app.name }} label={t('account.purchases.uninstall')} tone="ghost" />
+          </div>
+        )}
       </header>
 
       {app.latest && <Highlights latest={app.latest} />}
@@ -645,8 +659,9 @@ export function StorePage({ tab, onTabChange, accounts, devices = NO_DEVICES, on
   const installed = useInstalled();
   const [apps, setApps] = useState<StoreApp[] | null>(null);
   const [failed, setFailed] = useState(false);
-  // Hardware-bound apps get a full-width card next to the lead app rather than a grid row.
-  const featured = apps?.filter((a, i) => i === 0 || a.hardware) ?? [];
+  // The lead is the first app without hardware; hardware-bound apps follow as full-width cards.
+  const lead = apps?.find(a => !a.hardware) ?? apps?.[0];
+  const featured = apps ? [...(lead ? [lead] : []), ...apps.filter(a => a.hardware && a !== lead)] : [];
   const rest = apps?.filter(a => !featured.includes(a)) ?? [];
   const [localOpenId, setLocalOpenId] = useState<string | null>(null);
   // Install to resume once a session exists - the modal is opened by a refused

@@ -146,6 +146,8 @@ export function DeckPresetToolbar({
         onImportStarters={onImportStarters}
         onExport={desktopActions ? id => void exportDeckPreset(id) : undefined}
         onImportFile={desktopActions ? () => importFileInputRef.current?.click() : undefined}
+        // Recent Apps has no editable layout, so its history stays out of the way.
+        showHistory={!recentApps}
         canUndo={deck.canUndo}
         canRedo={deck.canRedo}
         onUndo={onUndo}

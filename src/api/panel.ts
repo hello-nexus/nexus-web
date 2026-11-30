@@ -52,7 +52,7 @@ export interface PanelDeviceCapabilitiesDto {
   // This panel's driver can drive it as a Windows secondary monitor.
   // Absent/false hides the setting entirely.
   supportsSecondaryMonitor?: boolean;
-  // The glass mounts either way up; the record's portrait picks the render shape.
+  // The glass mounts either way up; the record's rotation picks the render shape.
   supportsPortrait?: boolean;
 }
 
@@ -132,6 +132,10 @@ export interface PanelDeviceRecord {
   textColor?: string;
   // Panel font id (panel/theme/panelFont.ts); unknown ids fall back to the default.
   font?: string;
+  // Panel skin id (panel/theme/panelSkin.ts); null or unknown is the stock look.
+  skin?: string | null;
+  // Per-skin accent, font and background mode the user picked, keyed by skin id; omitted when none.
+  skinOverrides?: Record<string, { accent?: string; font?: string; backgroundMode?: string; backgroundEffect?: string }> | null;
   themeSyncWithDesktop?: boolean;
   accentSyncWithDesktop?: boolean;
   // Device ids last selected on this panel's Lighting view; absent until set.
@@ -173,11 +177,17 @@ export interface PanelDeviceRecord {
   autoOrient?: boolean;
   // Pushed-frame cooler LCDs: how the glass is mounted. Applied to the bytes in
   // the service transport, so everything else renders upright. Absent/null = off.
+  // Legacy: older services send these instead of rotation.
   flip180?: boolean;
-  mirror?: boolean;
-  // Panels whose capabilities carry supportsPortrait: mounted on the short side,
-  // so the panel renders tall. Absent/null = landscape.
   portrait?: boolean | null;
+  // Clockwise degrees the glass is mounted at. Absent/null = 0.
+  rotation?: 0 | 90 | 180 | 270 | null;
+  // The rotations this glass accepts, computed by the service.
+  supportedRotations?: number[];
+  // The size the panel renders at after rotation (width and height swap at a quarter turn). Absent on a service that predates it.
+  renderWidth?: number | null;
+  renderHeight?: number | null;
+  mirror?: boolean;
   // Frame rate cap in fps for this device (streamed session rate, secondary-monitor pacing, or
   // how often a display-bound panel page draws). Absent/null = the device's own rate.
   fpsCap?: number | null;
@@ -250,6 +260,10 @@ export interface PanelDevicePatch {
   textColor?: string;
   // Panel font id (panel/theme/panelFont.ts); unknown ids fall back to the default.
   font?: string;
+  // Skin id; an empty string clears.
+  skin?: string;
+  // The whole map replaces the stored one; an empty object clears it.
+  skinOverrides?: Record<string, { accent?: string; font?: string; backgroundMode?: string; backgroundEffect?: string }>;
   themeSyncWithDesktop?: boolean;
   accentSyncWithDesktop?: boolean;
   // Full list (the client sends the whole selection); empty means none.
@@ -273,16 +287,14 @@ export interface PanelDevicePatch {
   // Display-bound records with a physical orientation sensor only; ignored
   // for other panels.
   autoOrient?: boolean;
-  // Pushed-frame cooler LCDs only; ignored for other panels.
-  flip180?: boolean;
+  // Pushed-frame cooler LCDs and portrait-capable glass only; ignored for other panels.
+  rotation?: 0 | 90 | 180 | 270;
   mirror?: boolean;
   // Dimmable cooler LCDs only; ignored for other panels.
   lcdBrightness?: number;
   sleepWhenLocked?: boolean;
   // Streamed panels whose driver supports it only; ignored for other panels.
   secondaryMonitor?: boolean;
-  // Panels whose capabilities carry supportsPortrait only; ignored for other panels.
-  portrait?: boolean;
   // Frame rate cap in fps; 0 clears it (the device's own rate). The service clamps it.
   fpsCap?: number;
   widgetSize?: PanelWidgetSizeMode;

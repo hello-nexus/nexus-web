@@ -28,7 +28,7 @@
   font-weight: var(--weight-body);
   cursor: default;
 }
-.offStatusLabel { letter-spacing: 0.02em; }
+.offStatusLabel { letter-spacing: calc(0.02em + var(--small-tracking, 0em)); }
 // The desktop page's placement: right end of the Curves header, capped at the
 // same control height as the fan header's buttons so the two headers keep one
 // row height whether or not the notice is showing.
@@ -247,7 +247,7 @@
   border-radius: var(--radius-sm);
   font-size: 0.7rem;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: calc(0.05em + var(--small-tracking, 0em));
   color: var(--text-dim);
 }
 .deviceGroupName {
@@ -259,30 +259,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-// The Disconnected group renders as a button so the whole header strip is
-// clickable to expand. Same shape as the other group headers; just nukes
-// the default button chrome.
-.disconnectedHeader {
-  width: 100%;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
-  color: inherit;
-  transition: background var(--ease-fast);
-  // Same hover fill as the sidebar nav tabs.
-  &:hover {
-    background: color-mix(in srgb, var(--surface) 50%, transparent);
-  }
-  // A collapsed group wears the hover fill; hover lifts it to the full surface.
-  &[aria-expanded='false'] {
-    background: color-mix(in srgb, var(--surface) 50%, transparent);
-    &:hover {
-      background: var(--surface);
-    }
-  }
-}
 .disconnectedChevron {
   display: inline-block;
   width: 0.75rem;
@@ -426,11 +402,11 @@
 .calRange { color: var(--text-dim); font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--type-mini); }
 .calBadge, .calBadgeSmall {
   padding: 0.1rem 0.45rem; border-radius: var(--radius-sm); font-size: 0.65rem;
-  font-weight: var(--weight-strong); text-transform: uppercase; letter-spacing: 0.04em;
+  font-weight: var(--weight-strong); text-transform: uppercase; letter-spacing: calc(0.04em + var(--small-tracking, 0em));
   white-space: nowrap;
 }
 .calBadge { font-size: 0.7rem; }
-.calUnresponsive { background: rgba(107, 114, 128, 0.15); color: var(--text-dim); }
+.calUnresponsive { display: inline-flex; align-items: center; gap: 4px; background: rgba(107, 114, 128, 0.15); color: var(--text-dim); }
 
 // ── Fan Card ───────────────────────────────────────────────────────────────
 // Styled like the lighting device card: snug padding, full-width in the
@@ -447,7 +423,7 @@
   // including while the pointer is down, matching .deviceCard exactly.
   cursor: pointer;
   transition: border-color var(--ease-fast) ease, background var(--ease-fast) ease, opacity var(--ease-fast) ease;
-  &:hover { border-color: var(--border-strong); }
+  @include interactive-hover;
 }
 
 .fanModeRow {
@@ -504,7 +480,7 @@
   z-index: var(--z-dropdown);
 }
 
-.fanCardTarget {
+.fanCard.fanCardTarget {
   border-color: var(--accent);
 }
 
@@ -526,9 +502,8 @@
   }
 }
 
-.fanCardSelected {
-  border-color: var(--accent);
-  background: var(--surface-selected, color-mix(in srgb, var(--accent) 12%, transparent));
+.fanCard.fanCardSelected {
+  @include interactive-selected;
 }
 
 .fanCardBody {
@@ -723,14 +698,20 @@
   border: none;
   border-radius: var(--radius-sm);
   color: var(--text-dim);
+  font: inherit;
   font-size: 0.7rem;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: calc(0.05em + var(--small-tracking, 0em));
   font-weight: var(--weight-strong);
   cursor: pointer;
   text-align: left;
   transition: background var(--ease-fast);
-  &:hover { background: rgba(255, 255, 255, 0.04); }
+  &:hover { background: var(--devices-row-hover); }
+  // A collapsed group wears the row wash; hover firms it up.
+  &[aria-expanded='false'] {
+    background: var(--devices-row-alt);
+    &:hover { background: var(--devices-row-hover); }
+  }
   &:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
@@ -838,7 +819,7 @@
   align-items: center;
   gap: 0.35rem;
   font-size: 0.7rem;
-  letter-spacing: 0.02em;
+  letter-spacing: calc(0.02em + var(--small-tracking, 0em));
   padding: 0.2rem 0.45rem;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
@@ -990,7 +971,7 @@
 .mixSectionLabel {
   font-size: var(--type-small);
   color: var(--text-dim);
-  letter-spacing: 0.02em;
+  letter-spacing: calc(0.02em + var(--small-tracking, 0em));
   font-weight: var(--weight-body);
   text-transform: none;
   white-space: nowrap;
@@ -1195,7 +1176,7 @@
   font-variant-numeric: tabular-nums;
   font-size: 9px;
   font-weight: var(--weight-strong);
-  letter-spacing: 0.02em;
+  letter-spacing: calc(0.02em + var(--small-tracking, 0em));
 }
 // Dot where the temperature line meets the curve.
 .tempDot {

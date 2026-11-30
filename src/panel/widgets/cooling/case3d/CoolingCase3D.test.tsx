@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FanChannel } from '../../../../api/cooling';
 import type { CoolingLayout } from '../../../../api/coolingLayout';
@@ -203,7 +203,7 @@ describe('CoolingCase3D device dropdown', () => {
   };
   const open = () => {
     act(() => h.pick.current?.('front:120:0', 10, 10));
-    fireEvent.click(screen.getByRole('button', { name: 'cooling.case3d.device.label' }));
+    fireEvent.click(screen.getByRole('button', { name: 'cooling.case3d.product.source' }));
   };
   const mutate = () => h.layout.edit.mock.calls.at(-1)![0] as (l: CoolingLayout) => CoolingLayout;
   const base = (bindings: CoolingLayout['bindings']): CoolingLayout => ({ directions: {}, bindings, tests: [] });
@@ -396,7 +396,7 @@ describe('CoolingCase3D radiator fans', () => {
     setLayout({ settled: true, layout: base(start) });
     render(ui());
     act(() => h.pick.current?.('rad:1', 10, 10));
-    fireEvent.click(screen.getByRole('button', { name: 'cooling.case3d.device.label' }));
+    fireEvent.click(screen.getByRole('button', { name: 'cooling.case3d.product.source' }));
     fireEvent.click(screen.getByRole('option', { name: /cooling\.case3d\.noneLinked/ }));
     const next = (h.layout.edit.mock.calls.at(-1)![0] as (l: CoolingLayout) => CoolingLayout)(base(start)).bindings;
     expect(next).toContainEqual({ channelId: 'none', slotKeys: ['rad:1'] });
@@ -452,6 +452,19 @@ describe('CoolingCase3D radiator position', () => {
     expect(lastState().layout.radiatorMount).toBe('right');
     await act(async () => {});
     expect(lastState().layout.radiatorMount).toBe('right');
+  });
+
+  it('calls the history hook once before a move', async () => {
+    h.patch.mockResolvedValue({ kind: 'saved', rev: 5 });
+    h.setup = { record: radiatorRecord(), loaded: true };
+    setLayout({ settled: true });
+    const before = vi.fn();
+    render(<CoolingCase3D channels={channels} selectedChannelId={null} onSelectChannel={vi.fn()} onBeforeEdit={before} />);
+    act(() => h.pick.current?.('rad:0', 10, 10));
+    fireEvent.click(screen.getByRole('radio', { name: 'cooling.case3d.position.right' }));
+    await act(async () => {});
+    expect(before).toHaveBeenCalledTimes(1);
+    expect(before).toHaveBeenCalledWith('mount');
   });
 
   it('retries once on a stale rev with the returned rev', async () => {
@@ -542,7 +555,7 @@ describe('CoolingCase3D device menu and simulated speed edge cases', () => {
     setLayout({ settled: true });
     render(<CoolingCase3D channels={many} selectedChannelId={null} onSelectChannel={vi.fn()} />);
     act(() => h.pick.current?.('front:120:0', 10, 10));
-    fireEvent.click(screen.getByRole('button', { name: 'cooling.case3d.device.label' }));
+    fireEvent.click(screen.getByRole('button', { name: 'cooling.case3d.product.source' }));
   };
 
   it('keeps the controls open when the search field of a long device list is pressed', () => {
@@ -676,20 +689,17 @@ describe('CoolingCase3D airflow controls', () => {
     }
   });
 
-  it('puts the heat volume pill beside the legend, then the info button, inside the frame with dev tools off', () => {
+  it('puts the heat volume pill beside the legend, inside the frame with dev tools off', () => {
     h.devTools = false;
     h.setup = { record: record(), loaded: true };
     setLayout({ settled: true });
     render(<CoolingCase3D channels={channels} selectedChannelId={null} onSelectChannel={vi.fn()} />);
     const frame = screen.getByRole('img', { name: 'cooling.case3d.canvas' }).parentElement as HTMLElement;
     const heat = screen.getByRole('switch', { name: 'cooling.case3d.flow.heat' });
-    const info = within(frame).getByRole('button', { name: 'cooling.case3d.hint.label' });
     expect(frame.contains(heat)).toBe(true);
-    expect(heat.compareDocumentPosition(info) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const legend = screen.getByRole('group', { name: /cooling\.case3d\.flow\.legend/ });
     expect(legend.parentElement!.contains(heat)).toBe(true);
     expect(legend.compareDocumentPosition(heat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(heat.closest('[class*="legendActions"]')).toBeNull();
   });
 
   it('opens in the remembered mode', () => {
@@ -869,7 +879,7 @@ describe('CoolingCase3D dark scope', () => {
     expect(scope.style.getPropertyValue('--accent')).toBe('inherit');
     act(() => h.pick.current?.('front:120:0', 10, 10));
     expect(screen.getByRole('dialog').closest('[data-theme]')?.getAttribute('data-theme')).toBe('dark');
-    fireEvent.click(screen.getByRole('button', { name: 'cooling.case3d.device.label' }));
+    fireEvent.click(screen.getByRole('button', { name: 'cooling.case3d.product.source' }));
     expect(screen.getByRole('listbox').closest('[data-theme]')?.getAttribute('data-theme')).toBe('dark');
     document.documentElement.removeAttribute('data-theme');
   });
@@ -899,11 +909,11 @@ describe('CoolingCase3D info button', () => {
     h.setup = { record: record(), loaded: true };
     setLayout({ settled: true });
     render(ui());
-    expect(screen.queryByText('cooling.case3d.hint.select')).toBeNull();
-    const button = screen.getByRole('button', { name: 'cooling.case3d.hint.label' });
+    expect(screen.queryByText('cooling.case3d.model.detail')).toBeNull();
+    const button = screen.getByRole('button', { name: 'cooling.case3d.model.label' });
     expect(button.closest('[data-theme]')?.getAttribute('data-theme')).toBe('dark');
     fireEvent.click(button);
-    const tip = screen.getByText('cooling.case3d.hint.select');
+    const tip = screen.getByText('cooling.case3d.model.detail');
     expect(tip.closest('[data-theme]')?.getAttribute('data-theme')).toBe('dark');
   });
 });
@@ -925,10 +935,10 @@ describe('CoolingCase3D Build link', () => {
     setLayout({ settled: true });
     render(<CoolingCase3D channels={channels} selectedChannelId={null} onSelectChannel={vi.fn()} flowMode="case" collisionShapes />);
     expect(screen.getByRole('button', { name: 'cooling.case3d.build.customize' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'cooling.case3d.hint.label' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'cooling.case3d.model.label' })).toBeTruthy();
   });
 
-  it('shows the Build button with its label beside the bottom controls, apart from the info button', () => {
+  it('shows the Build button with its label beside the bottom controls', () => {
     h.setup = { record: record(), loaded: true };
     setLayout({ settled: true });
     render(ui());
@@ -938,10 +948,9 @@ describe('CoolingCase3D Build link', () => {
     const controls = screen.getByRole('group', { name: 'cooling.case3d.flow.controls' });
     expect(build.parentElement?.parentElement?.contains(controls)).toBe(true);
     expect(controls.contains(build)).toBe(false);
-    expect(build.parentElement?.contains(screen.getByRole('button', { name: 'cooling.case3d.hint.label' }))).toBe(false);
   });
 
-  it('captions the view as a model, with the detail behind an info button, beside the Build button', () => {
+  it('captions the view as a simulation, with the detail behind an info button, beside the Build button', () => {
     h.setup = { record: record(), loaded: true };
     setLayout({ settled: true });
     render(ui());
@@ -960,7 +969,7 @@ describe('CoolingCase3D simulated fans', () => {
   };
   const open = (slot = 'front:120:0') => {
     act(() => h.pick.current?.(slot, 10, 10));
-    fireEvent.click(screen.getByRole('button', { name: 'cooling.case3d.device.label' }));
+    fireEvent.click(screen.getByRole('button', { name: 'cooling.case3d.product.source' }));
   };
   const apply = (bindings: CoolingLayout['bindings']) => (h.layout.edit.mock.calls.at(-1)![0] as (l: CoolingLayout) => CoolingLayout)({ directions: {}, bindings, tests: [] }).bindings;
 
@@ -1364,8 +1373,8 @@ describe('CoolingCase3D renderer creation', () => {
 });
 
 describe('CoolingCase3D dev-tools flow controls', () => {
-  const names = ['cooling.case3d.flow.heat', 'cooling.case3d.flow.collisions', 'cooling.case3d.flow.grid'];
-  const devOnly = names.slice(1);
+  const names = ['cooling.case3d.flow.heat', 'cooling.case3d.flow.labels', 'cooling.case3d.flow.collisions', 'cooling.case3d.flow.grid'];
+  const devOnly = names.slice(2);
   const mount = () => {
     h.setup = { record: record(), loaded: true };
     setLayout({ settled: true });
@@ -1382,14 +1391,16 @@ describe('CoolingCase3D dev-tools flow controls', () => {
     mount();
     for (const name of devOnly) expect(screen.queryByRole('switch', { name })).toBeNull();
     expect(screen.getByRole('switch', { name: names[0] })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: names[1] })).toBeTruthy();
   });
 
-  it('lays the toggles out as pills after the legend: heat volume first, then the dev toggles, none in the bottom bar', () => {
+  it('lays the toggles out as pills after the legend: heat volume, then labels, then the dev toggles, none in the bottom bar', () => {
     mount();
     const legend = screen.getByRole('group', { name: /cooling.case3d.flow.legend/ });
     const row = legend.parentElement!;
     const order = [...row.querySelectorAll('[role="switch"]')].map(el => el.getAttribute('aria-label'));
     expect(order[0]).toBe(names[0]);
+    expect(order[1]).toBe(names[1]);
     expect([...order].sort()).toEqual([...names].sort());
     const bar = screen.getByRole('group', { name: 'cooling.case3d.flow.controls' });
     expect(bar.querySelector('[role="switch"]')).toBeNull();
@@ -1484,5 +1495,202 @@ describe('CoolingCase3D settling notice', () => {
     expect(screen.queryByText(NOTICE)).toBeNull();
     act(() => { vi.advanceTimersByTime(SETTLING_NOTICE_DELAY_MS); });
     expect(screen.getByText(NOTICE)).toBeTruthy();
+  });
+});
+
+describe('CoolingCase3D fan product', () => {
+  const FRONT = 'front:120:0';
+  const REAR = 'rear:120:0';
+  const product = { title: 'Maker Fan 120 Pro Edition With A Very Long Catalog Title', rpmMax: 1500, airflowCfm: 60, staticPressureMmH2O: 1.8 };
+  const ownedFan = { id: 'f', kind: 'fan', owned: true, catalog: { category: 'fan', partId: 'p', title: 'Owned fan', specs: { sizeMm: 120, airflowCfm: 99, staticPressureMmH2O: 3 } } };
+  const productRecord = (fan: Record<string, unknown> | undefined = product) => {
+    const r = record();
+    r.setup.items = [ownedFan] as never;
+    r.setup.resolved.caseLayout.fanSlots = r.setup.resolved.caseLayout.fanSlots.map(sl => (sl.key === FRONT && fan ? { ...sl, fan } : sl)) as never;
+    return r;
+  };
+  const mountWith = (bindings: CoolingLayout['bindings'] = [], fan?: Record<string, unknown>) => {
+    h.setup = { record: productRecord(fan), loaded: true };
+    setLayout({ settled: true, layout: { directions: {}, bindings, tests: [] } });
+    render(ui());
+  };
+  const pick = (key: string) => act(() => h.pick.current?.(key, 10, 10));
+  const value = (id: string) => screen.getByTestId(id).getAttribute('data-value');
+
+  it('shows the name, the rated figures and the current airflow of a slot with its own product', () => {
+    mountWith([{ channelId: 'fan-a', slotKeys: [FRONT] }]);
+    pick(FRONT);
+    expect(screen.getByTestId('fan-product-name').textContent).toBe(product.title);
+    expect(value('fan-product-rpm')).toBe('1500');
+    expect(value('fan-product-cfm')).toBe('60');
+    expect(value('fan-product-pressure')).toBe('1.8');
+    expect(screen.getByText('cooling.case3d.product.source')).toBeTruthy();
+    expect(screen.queryByTestId('fan-product-source')).toBeNull();
+    expect(screen.getByRole('group', { name: 'cooling.case3d.product.currentCfm' }).contains(screen.getByTestId('fan-product-current'))).toBe(true);
+  });
+
+  it('shows the current airflow the solver is given for that fan', () => {
+    mountWith([{ channelId: 'fan-a', slotKeys: [FRONT] }]);
+    pick(FRONT);
+    const given = lastState().flow.fanCfm[FRONT] as number;
+    expect(given).toBeGreaterThan(0);
+    expect(Number(value('fan-product-current'))).toBe(Math.round(given));
+  });
+
+  it('keeps showing the solver value while a small tach drift is held back from the solver', () => {
+    h.setup = { record: productRecord(), loaded: true };
+    setLayout({ settled: true, layout: { directions: {}, bindings: [{ channelId: 'fan-a', slotKeys: [FRONT] }], tests: [] } });
+    const withRpm = (rpm: number) => <CoolingCase3D channels={channels.map(c => (c.id === 'fan-a' ? { ...c, rpm } : c))} selectedChannelId={null} onSelectChannel={vi.fn()} />;
+    const { rerender } = render(withRpm(1500));
+    pick(FRONT);
+    const given = lastState().flow.fanCfm[FRONT] as number;
+    rerender(withRpm(1400));
+    expect(lastState().flow.fanCfm[FRONT]).toBe(given);
+    expect(Number(value('fan-product-current'))).toBe(Math.round(given));
+  });
+
+  it('omits a rating the catalog does not state', () => {
+    mountWith([{ channelId: 'fan-a', slotKeys: [FRONT] }], { title: 'Maker Fan', airflowCfm: 60 });
+    pick(FRONT);
+    expect(screen.queryByTestId('fan-product-rpm')).toBeNull();
+    expect(screen.queryByTestId('fan-product-pressure')).toBeNull();
+    expect(screen.getByTestId('fan-product-cfm')).toBeTruthy();
+  });
+
+  it('names the simulated speed of an unlinked fan, at the unassigned default', () => {
+    mountWith();
+    pick(FRONT);
+    expect(screen.queryByText('cooling.case3d.product.simulatedAt')).toBeNull();
+    expect((screen.getByRole('slider', { name: 'cooling.case3d.sim.speed' }) as HTMLInputElement).value).toBe('500');
+    expect(Number(value('fan-product-current'))).toBeGreaterThan(0);
+  });
+
+  it('reads 0 current airflow for a fan linked to none', () => {
+    mountWith([{ channelId: 'none', slotKeys: [FRONT] }]);
+    pick(FRONT);
+    expect(value('fan-product-current')).toBe('0');
+  });
+
+  it('shows no product block for a slot with no product, even with an owned same-size fan in the setup', () => {
+    mountWith();
+    pick(REAR);
+    expect(screen.queryByTestId('fan-product')).toBeNull();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('puts a current-airflow pill on a fan with a product only', () => {
+    mountWith([{ channelId: 'fan-a', slotKeys: [FRONT] }]);
+    expect(screen.getByTestId(`fan-cfm-${FRONT}`)).toBeTruthy();
+    expect(screen.queryByTestId(`fan-cfm-${REAR}`)).toBeNull();
+    const calls = h.renderers[0].setAnchors.mock.calls.filter(c => c[2] === 'fan-cfm' && c[0].length > 0);
+    expect(calls.at(-1)![0].map((a: { key: string }) => a.key)).toEqual([FRONT]);
+  });
+
+  it('hides the airflow pills and stops following the fans when Labels is switched off, and brings them back on', () => {
+    mountWith([{ channelId: 'fan-a', slotKeys: [FRONT] }]);
+    const labels = screen.getByRole('switch', { name: 'cooling.case3d.flow.labels' });
+    expect(labels.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(labels);
+    expect(screen.queryByTestId(`fan-cfm-${FRONT}`)).toBeNull();
+    expect(screen.queryByTestId('temp-label-cpu')).toBeNull();
+    expect(screen.queryByTestId('temp-label-gpu')).toBeNull();
+    const calls = h.renderers[0].setAnchors.mock.calls.filter(c => c[2] === 'fan-cfm');
+    expect(calls.at(-1)![0]).toEqual([]);
+    fireEvent.click(labels);
+    expect(screen.getByTestId(`fan-cfm-${FRONT}`)).toBeTruthy();
+  });
+
+  it('reads 0 on the pill of a fan that is not turning', () => {
+    mountWith([{ channelId: 'none', slotKeys: [FRONT] }]);
+    expect(screen.getByTestId(`fan-cfm-${FRONT}`).getAttribute('data-cfm')).toBe('0');
+  });
+
+  it('puts no pill on a fan that has ratings but no product name', () => {
+    mountWith([], { airflowCfm: 60 });
+    expect(screen.queryByTestId(`fan-cfm-${FRONT}`)).toBeNull();
+  });
+
+  it('keeps the multi-select controls free of product detail', () => {
+    mountWith([{ channelId: 'fan-a', slotKeys: [FRONT] }]);
+    pick(FRONT);
+    act(() => h.pick.current?.(REAR, 10, 10, { toggle: true, add: false }));
+    expect(screen.getByRole('dialog').textContent).toContain('cooling.case3d.multi.title');
+    expect(screen.queryByTestId('fan-product')).toBeNull();
+  });
+});
+
+describe('CoolingCase3D PSU fan source', () => {
+  const psuKey = 'psu:fan:0';
+  const mountPsu = (bindings: CoolingLayout['bindings'] = []) => {
+    const layout = caseLayout();
+    layout.fanSlots.push({ key: psuKey, position: 'psu', size: 140, index: 0, taken: 'fan', box: { min: [300, 10, 10], size: [10, 140, 140] }, axis: [-1, 0, 0] } as never);
+    h.setup = { record: { rev: 1, setup: { version: 1, case: {}, items: [], resolved: { objects: [], caseLayout: layout } } }, loaded: true };
+    setLayout({ settled: true, layout: { directions: {}, bindings, tests: [] } });
+    const all = [...channels, { id: 'corsair-psu:1', name: 'Corsair HX1500i', rpm: 600, dutyPercent: 30, maxRpm: 2000, kind: 'Fan' }, { id: 'ro-fan', name: 'Read-only fan', rpm: 900, dutyPercent: 0, controlled: false, readOnly: true }] as FanChannel[];
+    render(<CoolingCase3D channels={all} selectedChannelId={null} onSelectChannel={vi.fn()} />);
+    act(() => h.pick.current?.(psuKey, 10, 10));
+    fireEvent.click(screen.getByRole('button', { name: 'cooling.case3d.product.source' }));
+  };
+
+  it('offers every fan channel, read-only ones included, plus the simulated fan', () => {
+    mountPsu();
+    const text = screen.getAllByRole('option').map(o => o.textContent ?? '');
+    for (const name of ['Fan A', 'Fan B', 'Corsair HX1500i', 'Read-only fan', 'cooling.case3d.sim.fan']) expect(text.some(t => t.includes(name))).toBe(true);
+  });
+
+  it('links the PSU fan channel to the PSU slot', () => {
+    mountPsu();
+    fireEvent.click(screen.getAllByRole('option').find(o => o.textContent?.includes('Corsair HX1500i'))!);
+    const edited = (h.layout.edit.mock.calls.at(-1)![0] as (l: CoolingLayout) => CoolingLayout)({ directions: {}, bindings: [], tests: [] });
+    expect(edited.bindings).toEqual([{ channelId: 'corsair-psu:1', slotKeys: [psuKey] }]);
+  });
+});
+
+describe('CoolingCase3D history hook', () => {
+  const mountRecorded = (onBeforeEdit: () => void, bindings: CoolingLayout['bindings'] = []) => {
+    h.setup = { record: record(), loaded: true };
+    setLayout({ settled: true, layout: { directions: {}, bindings, tests: [] } });
+    render(<CoolingCase3D channels={channels} selectedChannelId={null} onSelectChannel={vi.fn()} onBeforeEdit={onBeforeEdit} />);
+  };
+
+  it('calls once before a direction edit, and not when the direction is already that', () => {
+    const before = vi.fn();
+    mountRecorded(before);
+    act(() => h.pick.current?.('front:120:0', 10, 10));
+    fireEvent.click(screen.getByRole('radio', { name: 'cooling.case3d.direction.exhaust' }));
+    expect(before).toHaveBeenCalledTimes(1);
+    expect(before).toHaveBeenCalledWith('layout', ['front:120:0']);
+    expect(h.layout.edit).toHaveBeenCalledTimes(1);
+    const intake = screen.getByRole('radio', { name: 'cooling.case3d.direction.intake' });
+    expect(intake.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(intake);
+    // The edit still lands (it stores an explicit override); only the history entry is skipped.
+    expect(h.layout.edit).toHaveBeenCalledTimes(2);
+    expect(before).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls once before linking a device to several fans', () => {
+    const before = vi.fn();
+    mountRecorded(before);
+    act(() => h.pick.current?.('front:120:0', 10, 10));
+    act(() => h.pick.current?.('rear:120:0', 10, 10, { toggle: true, add: false }));
+    fireEvent.click(screen.getByRole('button', { name: 'cooling.case3d.device.label' }));
+    fireEvent.click(screen.getByRole('option', { name: /Fan A/ }));
+    expect(before).toHaveBeenCalledTimes(1);
+    expect(before.mock.calls[0][1]).toEqual(['front:120:0', 'rear:120:0']);
+    expect(h.layout.edit).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls once for a whole simulated speed drag, at its release', async () => {
+    const before = vi.fn();
+    mountRecorded(before, [{ channelId: 'sim:1500', slotKeys: ['front:120:0', 'rear:120:0'] }]);
+    act(() => h.pick.current?.('front:120:0', 10, 10));
+    const slider = screen.getByRole('slider', { name: 'cooling.case3d.sim.speed' });
+    fireEvent.change(slider, { target: { value: '1800' } });
+    fireEvent.change(slider, { target: { value: '2100' } });
+    expect(before).not.toHaveBeenCalled();
+    fireEvent.keyUp(slider);
+    await waitFor(() => expect(before).toHaveBeenCalledTimes(1));
+    expect(before).toHaveBeenCalledWith('layout', ['front:120:0']);
   });
 });

@@ -85,6 +85,8 @@ export interface WidgetSettingsProps {
   // so free-text fields remain editable even when the target surface (y70/q60)
   // has no keyboard.
   desktopEditor?: boolean;
+  // Companion to `surface` for surfaceInputMode: a monitor or USB display is touch only when its device has a digitizer.
+  deviceTouch?: boolean;
   onUpdate: (config: Record<string, PanelConfigValue>) => void;
   onResize: (size: PanelWidgetSize) => void;
   selectedSlot?: number;
@@ -144,6 +146,8 @@ export interface AppMetadata {
   // with its own config - the long-standing behaviour for every built-in.
   singleInstance?: boolean;
   hasConfig: boolean;
+  // i18n key of an info notice the on-device edit sheet shows above the settings on every surface but the desktop dashboard, for settings only the desktop can change.
+  desktopOnlyHintKey?: string;
   // Whether the widget *requires* a touch / pointer input modality. true
   // means it's hidden on display-only surfaces (currently Q60). false means
   // it's available on every surface that can fit one of its `sizes` - desktop
@@ -176,7 +180,7 @@ export interface AppMetadata {
   // Initial config a freshly-added widget is seeded with (e.g. the deck's
   // starter actions). Called once at insert time; returns a fresh object so two
   // widgets never share mutable config. Absent → the widget starts config-less.
-  defaultConfig?: () => Record<string, PanelConfigValue>;
+  defaultConfig?: (size: PanelWidgetSize) => Record<string, PanelConfigValue>;
   // Whether the live tile writes its own config (the gallery's picked image).
   // PanelApp passes onUpdate on every surface when set - unlike
   // usesSlotSelection, which only wires it while its edit sheet is open,

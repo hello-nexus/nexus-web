@@ -1,5 +1,10 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import type { Pin } from '../../../../api/lighting';
+
+export type ColorWriteQueue = ((pin: Pin, ids: string[]) => void) & {
+  /** Drops the write still waiting and resolves once the one in flight has landed. */
+  cancel: () => Promise<void>;
+};
 
 /**
  * Paces the pin writes a pointer drag produces: one request in flight, newest
@@ -10,9 +15,9 @@ import type { Pin } from '../../../../api/lighting';
  */
 export function useColorWriteQueue(
   write: (ids: string[], pin: Pin) => Promise<unknown>,
-): (pin: Pin, ids: string[]) => void {
-  const state = useRef<{ inFlight: boolean; queued: { pin: Pin; ids: string[] } | null }>(
-    { inFlight: false, queued: null },
+): ColorWriteQueue {
+  const state = useRef<{ inFlight: Promise<void> | null; queued: { pin: Pin; ids: string[] } | null }>(
+    { inFlight: null, queued: null },
   );
   const writeRef = useRef(write);
   writeRef.current = write;
@@ -23,16 +28,24 @@ export function useColorWriteQueue(
     if (w.inFlight || !w.queued) return;
     const { pin, ids } = w.queued;
     w.queued = null;
-    w.inFlight = true;
-    writeRef.current(ids, pin).finally(() => {
-      w.inFlight = false;
+    const done = writeRef.current(ids, pin).then(() => {}, () => {}).then(() => {
+      w.inFlight = null;
       pumpRef.current();
     });
+    w.inFlight = done;
   }, []);
   pumpRef.current = pump;
 
-  return useCallback((pin: Pin, ids: string[]) => {
-    state.current.queued = { pin, ids };
-    pump();
-  }, [pump]);
+  return useMemo(() => Object.assign(
+    (pin: Pin, ids: string[]) => {
+      state.current.queued = { pin, ids };
+      pump();
+    },
+    {
+      cancel: async () => {
+        state.current.queued = null;
+        await state.current.inFlight;
+      },
+    },
+  ), [pump]);
 }

@@ -18,6 +18,7 @@ import { SortableList, type SortableRowArgs } from '../../../../components/commo
 import { forgetShaderSource, primeShaderSource, startStudioLive, stopStudioLive } from '../../../../api/lighting';
 import { customEffectId, customEffectKey, customEffectsLoaded } from '../../../../api/customEffects';
 import { useAudioState } from '../../../../hooks/useAudioState';
+import { useHistoryShortcut } from '../../../../hooks/useUndoRedo';
 import { SensorSignalProvider } from '../../../../hooks/SensorSignalProvider';
 import { useTranslation } from '../../../../lib/i18n';
 import { recipeUsesWheel } from '../../../../lib/studioWheel';
@@ -49,6 +50,7 @@ import { HoverTooltip } from '../../../../components/common/HoverTooltip/HoverTo
 const STACKED = 'stacked' as const;
 
 const HISTORY_LIMIT = 50;
+const modKey = isApplePlatform() ? 'Cmd' : 'Ctrl';
 const NEW_EFFECT_STARTER = 'breathing';
 const VARIATION_COUNT = 6;
 const COPIED_MS = 2000;
@@ -56,7 +58,6 @@ const COPIED_MS = 2000;
 // session is re-sent at a third of the lease the service last reported.
 const LIVE_SEND_MS = 100;
 const LIVE_LEASE_FALLBACK_MS = 15000;
-const NON_TEXT_INPUTS = new Set(['range', 'checkbox', 'radio', 'button']);
 
 // Keys this editor primed; evicted on close so the module-level shader cache stays bounded.
 const primedKeys = new Set<string>();
@@ -213,25 +214,9 @@ export function ShaderStudio({ open, effectId, username, gpuAvailable = true, on
     setRecipe(next);
   };
 
-  const historyKeysRef = useRef({ undo, redo, blocked: false });
-  historyKeysRef.current = { undo, redo, blocked: saving || publishing || !!pendingDiscard || !!variations };
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'KeyZ' || !(isApplePlatform() ? e.metaKey : e.ctrlKey)) return;
-      const h = historyKeysRef.current;
-      const target = e.target;
-      // Text fields keep their own undo (sliders are range inputs and have none); the stacked dialogs edit no recipe.
-      const typing = target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable)
-        || (target instanceof HTMLInputElement && !NON_TEXT_INPUTS.has(target.type));
-      if (h.blocked || typing) return;
-      e.preventDefault();
-      if (e.shiftKey) h.redo();
-      else h.undo();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  // The stacked dialogs (save, publish, discard) edit no recipe, and the modal stack mutes the shortcut under any other modal.
+  const layoutRef = useRef<HTMLDivElement | null>(null);
+  useHistoryShortcut(undo, redo, { enabled: open && !(saving || publishing || !!pendingDiscard || !!variations), scopeRef: layoutRef });
 
   const fragRef = useRef(compiled.frag);
   fragRef.current = compiled.frag;
@@ -460,8 +445,8 @@ export function ShaderStudio({ open, effectId, username, gpuAvailable = true, on
       </button>
       <div className={styles.toolbarEnd}>
         <div className={styles.historyBtns}>
-          <Button size="sm" tone="ghost" icon={<Undo2 size={14} />} aria-label={t('lighting.studio.undo')} disabled={varying || !past.length} onClick={undo} />
-          <Button size="sm" tone="ghost" icon={<Redo2 size={14} />} aria-label={t('lighting.studio.redo')} disabled={varying || !future.length} onClick={redo} />
+          <Button size="sm" tone="ghost" icon={<Undo2 size={14} />} title={`${t('lighting.studio.undo')} (${modKey}+Z)`} aria-label={t('lighting.studio.undo')} disabled={varying || !past.length} onClick={undo} />
+          <Button size="sm" tone="ghost" icon={<Redo2 size={14} />} title={`${t('lighting.studio.redo')} (${modKey}+Shift+Z)`} aria-label={t('lighting.studio.redo')} disabled={varying || !future.length} onClick={redo} />
         </div>
       {PublishEffectModal && sharedId && (
         <>
@@ -557,7 +542,7 @@ export function ShaderStudio({ open, effectId, username, gpuAvailable = true, on
       icon={<SprayCan size={18} />}
     >
       {toolbar}
-      <div className={styles.layout}>
+      <div ref={layoutRef} className={styles.layout}>
         <div className={styles.viewPane}>
           {variations ? (
             <SettingsSection title={t('lighting.studio.variations')} description={t('lighting.studio.variationsHint')}

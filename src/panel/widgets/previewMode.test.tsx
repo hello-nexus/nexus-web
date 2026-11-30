@@ -78,6 +78,10 @@ const multiplexStub: MultiplexContextValue = {
 // load-bearing fixture fields - fails when a widget's UI stops rendering them.
 const PREVIEW_CONTENT: Record<string, string[]> = {
   steam: ['Nova', 'Star Voyager', 'Driftline'],
+  // A default calendar is the date card: its month line carries the year.
+  calendar: [String(new Date().getFullYear())],
+  // The fixture's undated and due-today reminders lead Today; the preview clock is pinned to mid-afternoon.
+  reminders: ['Call the dentist', 'Pick up the parcel'],
   obs: ['Gameplay'],
   media: ['Midnight Drive', 'The Wavelengths'],
   // The condition label comes from the fixture's weather code through the
@@ -93,7 +97,7 @@ const PREVIEW_CONTENT: Record<string, string[]> = {
   twitch: ['nova_streams', 'pixel_kat', 'that last round was clean'],
   // The mocked t() returns keys, so each 4x2 block's domain name surfaces as
   // its raw 'diagnostics.kind.*' key.
-  diagnostics: ['diagnostics.kind.cooling', 'diagnostics.status.ok'],
+  diagnostics: ['diagnostics.tab.thermals', 'diagnostics.status.ok'],
   // The mocked t() returns keys, so the fixture's machineName surfaces as the
   // idle 'transfer.sendTo' status line rather than 'Nexus-PC' itself.
   transfer: ['transfer.photo', 'transfer.clipboard', 'transfer.sendTo'],

@@ -2,6 +2,7 @@
 // Devices widget. Both share one list and `key` namespace so a widget click
 // can deep-link to a card on the page by matching keys.
 
+import { isGalleonDeck } from '../lib/galleonDeck';
 import { useEffect, useMemo, useState } from 'react';
 import { useDevices, type DeviceListItem } from './useDevices';
 import { usePanelDevices, STREAMED_FAMILY_ICONS } from './usePanelDevices';
@@ -104,6 +105,7 @@ const CATEGORY_ICONS: Record<string, string> = {
   mouse: '/assets/devices/mouse.svg',
   keyboard: '/assets/devices/keyboard.svg',
   headset: '/assets/devices/headset.svg',
+  speaker: '/assets/devices/speaker.svg',
   gamepad: '/assets/devices/gamepad.svg',
   display: '/assets/devices/monitor.svg',
   cooler: '/assets/devices/fan.svg',
@@ -176,6 +178,7 @@ const CURATED_ICONS: Record<string, string> = {
   'asus-ryujin-lcd': '/assets/devices/asus.svg',
   'asus-slc4-lcd': '/assets/devices/asus.svg',
   'asus-glacial-lcd': '/assets/devices/asus.svg',
+  'asus-ryujin-extreme': '/assets/devices/asus.svg',
   'asus-astral': '/assets/devices/asus.svg',
   'asiahorse-umbra': '/assets/devices/asiahorse.svg',
 };
@@ -207,6 +210,7 @@ const CURATED_SHORT_NAMES: Record<string, string> = {
   'nzxt-kraken': 'NZXT Kraken',
   'asiahorse-umbra': 'Asiahorse Umbra V2',
   'asus-glacial-lcd': 'ROG Crosshair X870E Glacial',
+  'asus-ryujin-extreme': 'ROG Ryujin III Extreme',
   'asus-astral': 'ROG Astral',
   'deepcool-mystique': 'DeepCool Mystique',
 };
@@ -287,7 +291,7 @@ export function useUnifiedDevices(enabled: boolean) {
         subtitle: streamdeckHandler?.category ?? 'controller',
         category: streamdeckHandler?.category ?? 'controller',
         // The Galleon is a Corsair keyboard with a Stream Deck built in.
-        iconSrc: deck.displayName.startsWith('Corsair ') ? BRAND_LOGOS.Corsair : BRAND_LOGOS.Elgato,
+        iconSrc: isGalleonDeck(deck) ? BRAND_LOGOS.Corsair : BRAND_LOGOS.Elgato,
         connected: deck.connected || deckPresentWhileReleased,
         kind: 'curated',
         curatedId: 'streamdeck',

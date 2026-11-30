@@ -82,6 +82,9 @@ import type { DeckEditView } from './widgets/types';
 import { WidgetContextMenu } from './widgets/common/WidgetContextMenu';
 import { useDeckInstance, DeckInstanceProvider } from './widgets/deck/useDeckInstance';
 import { innerGridForSize } from './widgets/deck/deckLayout';
+import { PanelSkinScope, type PanelSkinScopeValue } from '../components/common/ThemeScope/PanelSkinScope';
+import { panelFontAttrs, panelSkinScopeAttrs } from './theme/panelSkin';
+import { useSkinStyles } from './skins/skinLoader';
 import { PanelGaugeGradientProvider, type PanelGaugeGradientValue } from './widgets/common/PanelGaugeGradientContext';
 import { PanelDeviceIdProvider } from './widgets/common/PanelDeviceIdContext';
 import { PanelImmersiveOpenProvider } from './widgets/common/PanelImmersiveContext';
@@ -131,9 +134,11 @@ import { kioskViewportReporter } from './engine/kioskViewportReport';
 import { largeChromeGrid, isSingleWidgetSurface, surfaceDisplayShape, cellInputOf, widgetInputOf, panelCanvasEditable, panelLayoutDpi, forcedGridOf, panelLayoutSurface, panelShortSideSlots, surfaceAllowsPages, surfaceSupportsTouch, isGenericDisplayPanel, genericSinglePage } from './types';
 import { PanelGlassSurfaceProvider } from './widgets/common/PanelGlassSurfaceContext';
 import { q60OfflineClockPages } from './engine/q60OfflineClock';
+import { tileTransposed } from './engine/tileOrientation';
+import { resolveRecordRotation } from '../components/views/DevicePage/panelRotation';
 import { inferSurfaceFromViewport } from './device/inferSurface';
 import { isLocalPanelClient } from './background/panelAudio';
-import { panelSystemFontsAvailable } from './theme/panelFont';
+import { panelSystemFontsAvailable, splitPanelFontStyle } from './theme/panelFont';
 import { PanelBackgroundShader } from './background/PanelBackgroundShader';
 import { PanelBackgroundMedia } from './background/PanelBackgroundMedia';
 import { PanelBackgroundSolid } from './background/PanelBackgroundSolid';
@@ -202,6 +207,7 @@ import {
 } from './theme/panelTheme';
 import { useFocusStaticBackground, withStaticBackground } from './background/focusStaticBackground';
 import { PanelEditorSheet, type SheetMode } from './editor/PanelEditorSheet';
+import { PANEL_EDITOR_SHEET_HISTORY_SCOPE } from './editor/sheetHistoryScope';
 import { OverlayScaleContext } from '../components/common/Overlay/overlayScale';
 import { Overlay } from '../components/common/Overlay/Overlay';
 import { IncomingPairCard } from '../app/IncomingPairModal';
@@ -280,6 +286,8 @@ export interface PanelLayoutState {
   // kiosk's usePanelLayout reports it.
   hydrated?: boolean;
   setLayout: (next: PanelLayout) => void;
+  // Writes a change that is not a user edit (the dashboard keeps an undo history; the others have none).
+  setLayoutQuiet?: (next: PanelLayout) => void;
 }
 
 
@@ -294,13 +302,14 @@ export default function PanelApp({ deviceId }: { deviceId: string }) {
   const viewportDpr = record?.kioskViewport?.dpr;
   const resolved = useMemo(() => {
     const kioskViewport = viewportWidth && viewportHeight ? { cssWidth: viewportWidth, cssHeight: viewportHeight, dpr: viewportDpr ?? 1 } : undefined;
-    const canvas = recordCanvasOf({ kioskViewport, capabilities: { cssWidth: caps?.cssWidth, cssHeight: caps?.cssHeight, dpr: caps?.dpr } });
+    const canvas = recordCanvasOf({ kioskViewport, renderWidth: record?.renderWidth, renderHeight: record?.renderHeight, capabilities: { cssWidth: caps?.cssWidth, cssHeight: caps?.cssHeight, dpr: caps?.dpr } });
     const glassSurface = (caps?.surface ?? inferSurfaceFromViewport(false)) as PanelSurface;
     const widgetSize = recordWidgetSizeOf(
       { widgetSize: record?.widgetSize, gridSlots: record?.gridSlots, displayId: record?.displayId, kioskViewport, capabilities: { family: caps?.family, cssWidth: caps?.cssWidth, cssHeight: caps?.cssHeight, dpr: caps?.dpr, dpi: caps?.dpi } },
       glassSurface,
     );
     const surface = panelLayoutSurface(glassSurface, caps?.family, widgetSize);
+    const rotation = resolveRecordRotation({ rotation: record?.rotation, flip180: record?.flip180, portrait: record?.portrait });
     const relaid = surface !== glassSurface;
     const dpi = panelLayoutDpi(glassSurface, caps?.family, widgetSize, caps?.dpi, DEFAULT_SURFACE_DPI);
     // A kiosk fills its monitor, so the record's size is the canvas the runtime grid
@@ -308,9 +317,12 @@ export default function PanelApp({ deviceId }: { deviceId: string }) {
     const densitySlots = canvas
       ? densityShortSideSlots(canvas.width, canvas.height, canvas.dpr, dpi ?? estimateRuntimePanelDpi(surface))
       : runtimeDensityShortSideSlots(surface, dpi);
+    // A quarter-turn render swaps the single tile's axes to follow the effective size.
+    const transposedTile = tileTransposed(surface, rotation, canvas);
     return {
       surface,
       glassSurface,
+      transposedTile,
       // Touch and density belong to the glass, whichever surface it lays out as.
       touch: relaid ? surfaceSupportsTouch(glassSurface, caps?.touch) : caps?.touch,
       dpi,
@@ -320,7 +332,7 @@ export default function PanelApp({ deviceId }: { deviceId: string }) {
       widgetSize,
       displayBound: !!record?.displayId,
     };
-  }, [caps?.surface, caps?.family, caps?.touch, caps?.dpi, caps?.cssWidth, caps?.cssHeight, caps?.dpr, viewportWidth, viewportHeight, viewportDpr, record?.widgetSize, record?.gridSlots, record?.displayId]);
+  }, [caps?.surface, caps?.family, caps?.touch, caps?.dpi, caps?.cssWidth, caps?.cssHeight, caps?.dpr, viewportWidth, viewportHeight, viewportDpr, record?.widgetSize, record?.gridSlots, record?.displayId, record?.rotation, record?.flip180, record?.portrait, record?.renderWidth, record?.renderHeight]);
   // The size a retired grid density stood for is written once; the stored density is left in place.
   const migratedSizeRef = useRef('');
   const migrateId = record?.id;
@@ -428,6 +440,7 @@ export default function PanelApp({ deviceId }: { deviceId: string }) {
       deviceTouch={resolved.touch}
       deviceDpi={resolved.dpi}
       shortSideSlots={resolved.shortSideSlots}
+      transposedTile={resolved.transposedTile}
       chromeGrid={resolved.chromeGrid}
       displayBound={resolved.displayBound}
     />
@@ -459,10 +472,10 @@ export function PanelEmbeddedContent({ layoutState, openCatalogSignal = 0, appAc
   );
 }
 
-function PanelKioskContent({ recordState, deviceId, surface, glassSurface, deviceTouch, deviceDpi, shortSideSlots, chromeGrid, displayBound }: { recordState: PanelRecordState; deviceId: string; surface: PanelSurface; glassSurface: PanelSurface; deviceTouch?: boolean; deviceDpi?: number; shortSideSlots?: number; chromeGrid?: ChromeGrid; displayBound?: boolean }) {
+function PanelKioskContent({ recordState, deviceId, surface, glassSurface, deviceTouch, deviceDpi, shortSideSlots, transposedTile, chromeGrid, displayBound }: { recordState: PanelRecordState; deviceId: string; surface: PanelSurface; glassSurface: PanelSurface; deviceTouch?: boolean; deviceDpi?: number; shortSideSlots?: number; transposedTile?: boolean; chromeGrid?: ChromeGrid; displayBound?: boolean }) {
   const landscape = useViewportLandscape();
   const forcedGrid = useMemo(() => forcedGridOf(shortSideSlots, landscape), [shortSideSlots, landscape]);
-  const layoutState = usePanelLayout(recordState, deviceId, surface, widgetInputOf(deviceTouch, !!displayBound), forcedGrid);
+  const layoutState = usePanelLayout(recordState, deviceId, surface, widgetInputOf(deviceTouch, !!displayBound), forcedGrid, transposedTile);
   return (
     <ErrorBoundary
       // eslint-disable-next-line i18next/no-literal-string -- crash-boundary diagnostic id
@@ -471,7 +484,7 @@ function PanelKioskContent({ recordState, deviceId, surface, glassSurface, devic
       <PanelDeviceIdProvider value={deviceId}>
       <PanelDisplayBoundProvider value={!!displayBound}>
         <PanelGlassSurfaceProvider value={glassSurface}>
-          <PanelContent recordState={recordState} surface={surface} glassSurface={glassSurface} deviceId={deviceId} deviceTouch={deviceTouch} deviceDpi={deviceDpi} shortSideSlots={shortSideSlots} chromeGrid={chromeGrid} displayBound={displayBound} layoutState={layoutState} />
+          <PanelContent recordState={recordState} surface={surface} glassSurface={glassSurface} deviceId={deviceId} deviceTouch={deviceTouch} deviceDpi={deviceDpi} shortSideSlots={shortSideSlots} transposedTile={transposedTile} chromeGrid={chromeGrid} displayBound={displayBound} layoutState={layoutState} />
         </PanelGlassSurfaceProvider>
       </PanelDisplayBoundProvider>
       </PanelDeviceIdProvider>
@@ -487,6 +500,7 @@ export function PanelContent({
   deviceTouch,
   deviceDpi,
   shortSideSlots,
+  transposedTile = false,
   chromeGrid,
   displayBound = false,
   genericDisplayOverride,
@@ -520,6 +534,8 @@ export function PanelContent({
   deviceDpi?: number;
   // Short-axis slot count Widget size forces on the grid.
   shortSideSlots?: number;
+  // The single-widget tile has its axes swapped (a quarter-turn render).
+  transposedTile?: boolean;
   // The Large-size grid that sizes floating chrome; absent = the grid in use.
   chromeGrid?: ChromeGrid;
   // True when the record is display-bound (promoted OS monitor, displayId
@@ -581,7 +597,13 @@ export function PanelContent({
   // shows the default theme (its fetch never runs).
   // Render-time per-surface overrides (persisted theme intact); see
   // resolveEffectivePanelTheme for what each surface forces.
-  const baseTheme = simulator && simulatorTheme ? simulatorTheme : panelTheme.theme;
+  const storedTheme = simulator && simulatorTheme ? simulatorTheme : panelTheme.theme;
+  // The skin applies only once its CSS has loaded; until then (and if the load fails) the panel keeps the stock look.
+  const skinStylesReady = useSkinStyles(embedded ? null : storedTheme.skin);
+  const baseTheme = useMemo(
+    () => (skinStylesReady || !storedTheme.skin ? storedTheme : { ...storedTheme, skin: null }),
+    [skinStylesReady, storedTheme],
+  );
   const focusStaticMode = useFocusStaticBackground(surface, !simulator && !embedded);
   const effectiveTheme = useMemo(() => {
     const theme = resolveEffectivePanelTheme(baseTheme, surface);
@@ -739,9 +761,9 @@ export function PanelContent({
   // inside the iframe like on a real touch surface.
   usePanelTextSelectionGuard(rootRef, !embedded || simulator);
   const widgetPaddingRatio = panelWidgetPaddingRatio(effectiveTheme.widgetPadding);
-  const runtimeGrid = useRuntimePanelGrid(surface, rootRef, simulator, deviceDpi, widgetPaddingRatio, shortSideSlots);
+  const runtimeGrid = useRuntimePanelGrid(surface, rootRef, simulator, deviceDpi, widgetPaddingRatio, shortSideSlots, transposedTile);
   // Floating chrome (menus, sheets, tray) sizes from the Large grid, so a finer Widget size never shrinks it.
-  const chromeRuntimeGrid = useRuntimePanelGrid(chromeGrid?.surface ?? surface, rootRef, simulator, chromeGrid ? chromeGrid.dpi : deviceDpi, widgetPaddingRatio, chromeGrid ? chromeGrid.shortSideSlots : shortSideSlots);
+  const chromeRuntimeGrid = useRuntimePanelGrid(chromeGrid?.surface ?? surface, rootRef, simulator, chromeGrid ? chromeGrid.dpi : deviceDpi, widgetPaddingRatio, chromeGrid ? chromeGrid.shortSideSlots : shortSideSlots, transposedTile);
   // The runtime grid already follows the canvas, so its shape gives the forced axis.
   const runtimeLandscape = runtimeGrid.columns > runtimeGrid.rows;
   const forcedGrid = useMemo(() => forcedGridOf(shortSideSlots, runtimeLandscape), [shortSideSlots, runtimeLandscape]);
@@ -783,6 +805,14 @@ export function PanelContent({
     () => embedded ? buildEmbeddedPanelThemeVars(appAccentColor, resolvedThemeMode) : buildPanelThemeVars(effectiveTheme, resolvedThemeMode),
     [appAccentColor, embedded, effectiveTheme, resolvedThemeMode],
   );
+  // Skin attributes for every panel-root mount, mirrored on the portal host.
+  // The embedded desktop deck stays unskinned.
+  const skinScope = useMemo<PanelSkinScopeValue | null>(() => {
+    if (embedded) return null;
+    const skinAttrs = panelSkinScopeAttrs(effectiveTheme);
+    if (!skinAttrs) return null;
+    return { attrs: { ...skinAttrs, 'data-theme': resolvedThemeMode, 'data-surface': surface }, style: panelThemeVars };
+  }, [embedded, effectiveTheme, resolvedThemeMode, surface, panelThemeVars]);
   // The panel backdrop is always the theme's dark/light background; the chosen
   // solid colour, shader, or media sits over it as an opacity-controlled
   // overlay. The embedded desktop deck paints no panel background so the
@@ -818,7 +848,19 @@ export function PanelContent({
   // Dialogs opened from the sheet (a confirm) portal to <body>, outside the
   // sheet's zoom; hand them the same scale so they match the panel chrome.
   const sheetOverlayScale = touchPanelChrome ? (webkitSafeChromeScale ?? webkitSafePanelScale ?? 1) : 1;
-  const backdrop = wallpaperBackgroundAvailable && showPanelBackground
+  // Skin background mode replaces the theme layers with the skin backdrop; any other mode draws the skin tiles over the user's background.
+  const fontAttrs = useMemo(() => (embedded ? {} : panelFontAttrs(effectiveTheme)), [embedded, effectiveTheme]);
+  const skinned = skinScope !== null;
+  // A non-default font alone still needs the portal host, so sheets opened outside the panel root draw in it.
+  const portalScope = useMemo<PanelSkinScopeValue | null>(() => {
+    if (skinScope) return skinScope;
+    const { font } = splitPanelFontStyle(panelThemeVars);
+    if (embedded || !font || !fontAttrs['data-panel-font']) return null;
+    return { attrs: { ...fontAttrs, 'data-theme': resolvedThemeMode, 'data-surface': surface }, style: font };
+  }, [skinScope, embedded, panelThemeVars, fontAttrs, resolvedThemeMode, surface]);
+  // A wallpaper or desktop Rendering choice shows instead of the skin's backdrop, like any other source.
+  const skinOwnsBackdrop = skinned && effectiveTheme.backgroundMode === 'skin' && effectiveTheme.backdrop === 'theme';
+  const backdrop = wallpaperBackgroundAvailable && showPanelBackground && !skinOwnsBackdrop
     ? effectiveTheme.backdrop
     : 'theme';
   // Wallpaper redraws the desktop picture in-page; desktop paints nothing at
@@ -827,7 +869,7 @@ export function PanelContent({
   // wallpaper rather than going transparent over the dashboard.
   const seeThrough = backdrop === 'desktop' && !simulator;
   // At 0% nothing of the background shows, so no layer mounts: no video decode, no shader.
-  const backgroundVisible = effectiveTheme.backgroundOpacity > 0;
+  const backgroundVisible = effectiveTheme.backgroundOpacity > 0 && !skinOwnsBackdrop;
   const showWallpaperLayer = (backdrop === 'wallpaper' || (backdrop === 'desktop' && simulator)) && backgroundVisible;
   // html/body carry the app background from global.scss, so a transparent
   // panel root alone still paints over the desktop the kiosk is showing.
@@ -836,7 +878,8 @@ export function PanelContent({
     root.classList.toggle('panel-see-through', seeThrough);
     return () => root.classList.remove('panel-see-through');
   }, [seeThrough]);
-  useAutoTextColor(rootRef, effectiveTheme.textColorMode === 'adaptive', resolvedThemeMode === 'dark' ? 'light' : 'dark');
+  // The Skin backdrop is known, so the skin's own ink already fits it: nothing to sample.
+  useAutoTextColor(rootRef, effectiveTheme.textColorMode === 'adaptive' && !skinOwnsBackdrop, resolvedThemeMode === 'dark' ? 'light' : 'dark');
   // Scoped to the widget grids, the editor dock and the drag overlay, so the panel's own sheets and menus keep the theme.
   const customTextStyle = useMemo(
     () => (effectiveTheme.textColorMode === 'custom'
@@ -861,9 +904,9 @@ export function PanelContent({
     && !effectiveTheme.backgroundSlideshow
     && (!effectiveTheme.backgroundMediaId || !effectiveTheme.backgroundMediaType
       || failedMediaId === effectiveTheme.backgroundMediaId);
-  // Frosted glass blurs what the page itself painted. Solid mode renders no
-  // frost pass (a blurred solid colour is the colour), and see-through has
-  // nothing in-page to sample.
+  // Frosted glass blurs what the page itself painted. Solid and Skin modes
+  // render no frost pass (a blurred flat colour is the colour), and
+  // see-through has nothing in-page to sample.
   const backgroundFrost = (showWallpaperLayer || (showBackgroundLayers && effectiveTheme.backgroundMode !== 'solid' && !mediaShowsSolid))
     ? effectiveTheme.backgroundFrost
     : 0;
@@ -891,7 +934,7 @@ export function PanelContent({
   const panelRootStyle = useMemo(
     () => ({
       ...panelThemeVars,
-      background: themeBackdrop,
+      ...(skinOwnsBackdrop ? { backgroundColor: effectiveTheme.backgroundOpacity >= 1 ? 'var(--skin-backdrop)' : themeBackdrop } as Record<string, string> : { background: themeBackdrop }),
       '--panel-background-solid': panelSolidColor,
       '--panel-columns': gridColumns,
       // Drag collision clamps drop rows to this.
@@ -919,6 +962,8 @@ export function PanelContent({
       panelSolidColor,
       webkitSafeChromeScale,
       themeBackdrop,
+      skinOwnsBackdrop,
+      effectiveTheme.backgroundOpacity,
       panelThemeVars,
       runtimeGrid.cellSize,
       gridColumns,
@@ -995,10 +1040,15 @@ export function PanelContent({
     [gridColumns, pageRows],
   );
   const latestLayoutRef = useRef<PanelLayout | null>(null);
+  // What reaches storage for a layout the view drew: squeezed positions go back to where they were.
+  const toStoredLayout = useCallback(
+    (next: PanelLayout) => (fittedLayout !== layout ? restoreOverflowPositions(next, layout, fittedLayout) : next),
+    [fittedLayout, layout],
+  );
   const setLayout = useCallback((next: PanelLayout) => {
     latestLayoutRef.current = next;
-    setStoredLayout(fittedLayout !== layout ? restoreOverflowPositions(next, layout, fittedLayout) : next);
-  }, [fittedLayout, layout, setStoredLayout]);
+    setStoredLayout(toStoredLayout(next));
+  }, [toStoredLayout, setStoredLayout]);
 
   // Two-stage drag state, declared early so dragLayout/allFiltered can fold
   // the phantom page into the rendered shape.
@@ -1176,11 +1226,20 @@ export function PanelContent({
   // Places the OEM bake-in app's widget + sidebar pin for a profile that
   // predates the service reporting it - the embedded desktop dashboard is
   // the only surface that owns dashboardLayout writes.
+  // The seed is not an edit of the user's, so it stays out of the dashboard's undo history.
+  const seedLayout = useCallback((next: PanelLayout) => {
+    if (!layoutState.setLayoutQuiet) {
+      setLayout(next);
+      return;
+    }
+    latestLayoutRef.current = next;
+    layoutState.setLayoutQuiet(toStoredLayout(next));
+  }, [layoutState, setLayout, toStoredLayout]);
   useOemAppSeed({
     enabled: embedded && surface === 'desktop',
     layoutLoaded: loaded,
     layout: paginatedLayout,
-    setLayout,
+    setLayout: seedLayout,
     capacity,
     uiHydrated,
     uiSettings,
@@ -1223,8 +1282,8 @@ export function PanelContent({
   // one selected, so its settings preview what they change.
   const widgetPlaylist = widgetPlaylistOf(layout);
   const playlistTypes = useMemo(
-    () => playingPlaylistTypes(layout, surface, deviceTouch),
-    [layout, surface, deviceTouch],
+    () => playingPlaylistTypes(layout, surface, deviceTouch, transposedTile),
+    [layout, surface, deviceTouch, transposedTile],
   );
   const playlistType = useWidgetPlaylistRotation(
     playlistTypes,
@@ -1238,8 +1297,8 @@ export function PanelContent({
     if (simulator) onSimulatorPlaylistShown?.(playlistType);
   }, [simulator, playlistType, onSimulatorPlaylistShown]);
   const shownPlaylistWidget = useMemo(
-    () => (playlistType ? playlistWidget(dragLayout, playlistType, surface, deviceId) : undefined),
-    [dragLayout, playlistType, surface, deviceId],
+    () => (playlistType ? playlistWidget(dragLayout, playlistType, surface, deviceId, transposedTile) : undefined),
+    [dragLayout, playlistType, surface, deviceId, transposedTile],
   );
 
   // Render-only trailing blank page to swipe onto and add a widget on; never
@@ -1263,7 +1322,7 @@ export function PanelContent({
     // Render-only - paginatedLayout (persistence) is untouched, so the real
     // widgets return on reconnect.
     if (glassSurface === 'q60' && isOffline) {
-      return q60OfflineClockPages(dragLayout.pages, surface, playlistEnabled);
+      return q60OfflineClockPages(dragLayout.pages, surface, playlistEnabled, transposedTile);
     }
     const pages = shownPlaylistWidget
       ? [{ id: dragLayout.pages[0]?.id ?? '', widgets: [shownPlaylistWidget] }]
@@ -1281,7 +1340,7 @@ export function PanelContent({
           const def = lookupApp(w.type);
           if (!def) return true;
           // genericDisplay stays out: a stored portrait-only game keeps its tile (shown as unavailable) so it can be removed.
-          return appAvailableForSurface(def.meta, surface, { deviceTouch: widgetTouch, forcedGrid, displayBound });
+          return appAvailableForSurface(def.meta, surface, { deviceTouch: widgetTouch, forcedGrid, displayBound, transposedTile });
         })
         .slice()
         // Row-major (col, row) sort so the focus walk and DOM order match the
@@ -1297,7 +1356,7 @@ export function PanelContent({
     return blankPageEligible && lastPage && lastPage.widgets.length > 0
       ? [...filtered, { id: blankPageId, widgets: [] }]
       : filtered;
-  }, [dragLayout.pages, capacity.gridCols, capacity.pageRows, surface, glassSurface, widgetTouch, displayBound, forcedGrid, isOffline, playlistEnabled, shownPlaylistWidget, blankPageEligible, blankPageId, restricted]);
+  }, [dragLayout.pages, capacity.gridCols, capacity.pageRows, surface, glassSurface, widgetTouch, displayBound, forcedGrid, transposedTile, isOffline, playlistEnabled, shownPlaylistWidget, blankPageEligible, blankPageId, restricted]);
 
   // An opaque tile filling a single-widget panel hides the background, so it
   // stops animating.
@@ -1400,7 +1459,7 @@ export function PanelContent({
   const isEditingDeckWidget = sheetMode === 'settings' && editingWidget?.type === 'deck';
   const editingDeckInstanceId = isEditingDeckWidget ? `widget:${editingWidget!.id}` : null;
   const editingDeckInstanceGrid = isEditingDeckWidget ? innerGridForSize(editingWidget!.size) : { cols: 0, rows: 0 };
-  const sharedDeckInstance = useDeckInstance(editingDeckInstanceId, 'widget', editingDeckInstanceGrid, true);
+  const sharedDeckInstance = useDeckInstance(editingDeckInstanceId, 'widget', editingDeckInstanceGrid, true, PANEL_EDITOR_SHEET_HISTORY_SCOPE);
   const editingImmersiveOnLoadAvailable =
     canMarkImmersiveOnLoad(paginatedLayout, editingWidget, surface, isLandscape, deviceTouch);
   const editingImmersiveOnLoad = editingWidget !== null
@@ -1599,7 +1658,8 @@ export function PanelContent({
   // A generic display's empty space always reaches the desktop; other display panels follow their record.
   const clickThrough = seeThrough && (genericDisplay || recordState.record?.clickThrough === true);
   // Empty space never opens panel UI where it is meant to pass clicks; the widget menu reaches it instead.
-  const emptySpaceInert = genericDisplay || clickThrough;
+  // A touch generic display on a solid background keeps long-press, as any touch panel does.
+  const emptySpaceInert = genericOnePage || clickThrough;
   // Long-press on the empty background opens the actions tray (mirrors the
   // widget long-press-to-menu). Kiosk surfaces only, not while in a sheet /
   // immersive / drag state, and only when the press misses widgets and
@@ -1815,7 +1875,7 @@ export function PanelContent({
   }, [pendingScrollId, sheetMode, allFiltered, activePageIndex, setActivePageIndex]);
 
   const addWidget = useCallback((type: string, size: PanelWidgetSize) => {
-    const defaultConfig = lookupApp(type)?.meta.defaultConfig?.();
+    const defaultConfig = lookupApp(type)?.meta.defaultConfig?.(size);
     const next: PanelWidget = {
       id: createUuid(),
       type,
@@ -2265,6 +2325,7 @@ export function PanelContent({
   }, [paginatedLayout, touch, widgetById, embedded, surface, singlePage, setDraggingPinnableType, pinnedTail]);
 
   return (
+    <PanelSkinScope scope={portalScope}>
     <TouchViaPointerContext.Provider value={mouseAsTouch}>
     <PanelRestrictedProvider value={restricted}>
     <PanelGenericDisplayProvider value={genericDisplay}>
@@ -2372,6 +2433,9 @@ export function PanelContent({
       <div
         ref={rootRef}
         className={`panel-root ${styles.panelRoot}`}
+        {...fontAttrs}
+        {...skinScope?.attrs}
+        data-skin-root={skinned ? '' : undefined}
         data-theme={resolvedThemeMode}
         data-surface={surface}
         data-screen-sleep={screenHidden ? 'true' : undefined}
@@ -2418,6 +2482,7 @@ export function PanelContent({
         onPointerCancel={backgroundLongPress.onPointerCancel}
         onContextMenu={handleBackgroundContextMenu}
       >
+        {skinOwnsBackdrop && <div data-skin-part="backdrop" data-panel-bg-layer aria-hidden="true" style={{ opacity: effectiveTheme.backgroundOpacity }} />}
         {showWallpaperLayer && <PanelBackgroundDesktop opacity={effectiveTheme.backgroundOpacity} />}
         {showBackgroundLayers && effectiveTheme.backgroundMode === 'shader' && (
           <PanelBackgroundShader
@@ -2741,7 +2806,7 @@ export function PanelContent({
             x={ctxPoint.x}
             y={ctxPoint.y}
             currentSize={ctxWidget.size}
-            sizes={sizesForSurface(def.meta, surface, widgetTouch, forcedGrid)}
+            sizes={sizesForSurface(def.meta, surface, widgetTouch, forcedGrid, transposedTile)}
             hasConfig
             title={t(def.meta.i18nKey) || ctxWidget.type}
             surface={surface}
@@ -2761,7 +2826,7 @@ export function PanelContent({
             onAddWidget={mouseEditable ? () => openSheet('catalog') : undefined}
             alwaysOnTop={menuAlwaysOnTop === undefined ? undefined : effectiveOnTop}
             alwaysOnTopDisabled={onTopBlocked}
-            onOpenPanelActions={emptySpaceInert && kioskBehavior ? () => setTrayOpen(true) : undefined}
+            onOpenPanelActions={(genericDisplay || clickThrough) && kioskBehavior ? () => setTrayOpen(true) : undefined}
             onToggleAlwaysOnTop={menuAlwaysOnTop === undefined ? undefined : toggleAlwaysOnTop}
             locked={widgetsLocked}
             onToggleLock={lockAvailable && recordState.record ? toggleWidgetsLocked : undefined}
@@ -2833,6 +2898,7 @@ export function PanelContent({
           displayBound={displayBound}
           genericDisplay={genericDisplay}
           forcedGrid={forcedGrid}
+          transposedTile={transposedTile}
           touchPanelChrome={touchPanelChrome}
           editingWidget={sheetMode === 'settings' ? editingWidget : null}
           immersiveOnLoadAvailable={editingImmersiveOnLoadAvailable}
@@ -2881,6 +2947,8 @@ export function PanelContent({
           onThemeTextColorPreview={panelTheme.previewTextColor}
           onThemeTextColorCommit={panelTheme.commitTextColor}
           onThemeFontCommit={panelTheme.commitFont}
+          onThemeSkinCommit={panelTheme.commitSkin}
+          onThemeSkinReset={panelTheme.resetSkin}
           onThemeBackgroundFrostPreview={panelTheme.previewBackgroundFrost}
           onThemeBackgroundFrostCommit={panelTheme.commitBackgroundFrost}
           onThemeImmersiveBackdropCommit={panelTheme.commitImmersiveBackdrop}
@@ -3000,5 +3068,6 @@ export function PanelContent({
     </PanelGenericDisplayProvider>
     </PanelRestrictedProvider>
     </TouchViaPointerContext.Provider>
+    </PanelSkinScope>
   );
 }

@@ -21,6 +21,8 @@ const LightingPage = lazy(() => import('../panel/widgets/lighting/LightingPage')
 const SmartLightsPage = lazy(() => import('../panel/widgets/smart-lights/SmartLightsPage').then(m => ({ default: m.SmartLightsPage })));
 const HomeAssistantPage = lazy(() => import('../panel/widgets/home-assistant/HomeAssistantPage').then(m => ({ default: m.HomeAssistantPage })));
 const StorePage = lazy(() => import('../components/views/StorePage/StorePage').then(m => ({ default: m.StorePage })));
+const CalendarPage = lazy(() => import('../panel/widgets/calendar/page/CalendarPage').then(m => ({ default: m.CalendarPage })));
+const RemindersPage = lazy(() => import('../panel/widgets/reminders/page/RemindersPage').then(m => ({ default: m.RemindersPage })));
 const ClockPage = lazy(() => import('../panel/widgets/clock/ClockPage').then(m => ({ default: m.ClockPage })));
 const WeatherPage = lazy(() => import('../panel/widgets/weather/WeatherPage').then(m => ({ default: m.WeatherPage })));
 const SteamPage = lazy(() => import('../panel/widgets/steam/SteamPage').then(m => ({ default: m.SteamPage })));
@@ -78,6 +80,7 @@ import type { Language, ThemeMode } from '../lib/settings';
 import { FULLSCREEN_CAPABLE_VIEWS, NAV_ICONS, PORTAL_NAV_KEYS } from './sidebarNav';
 import { PageVersionLabel } from './sidebar';
 import { TopBar } from './TopBar';
+import { resolveSidebarCompact } from './sidebarCompact';
 import { PageChromeProvider } from './PageChrome';
 import { AppBackdrop } from './AppBackdrop';
 import { BackgroundEffects } from './BackgroundEffects';
@@ -85,6 +88,9 @@ import { SystemAccentSync } from './SystemAccentSync';
 import { SidebarCollapsedSync } from './SidebarCollapsedSync';
 import { ResolvedThemeSync } from './ResolvedThemeSync';
 import { ServiceGatePage } from './ServiceGatePage';
+import { PawnIoGate } from '../components/common/PawnIoGate/PawnIoGate';
+import { PAWNIO_PREVIEW_PARAM, previewFor } from '../components/common/PawnIoGate/gateLogic';
+import { usePawnIoGate } from './usePawnIoGate';
 import { heroForView } from '../components/common/PageHero/PageHero';
 import { getSidebarAppMeta } from './sidebarApps';
 import { SidebarColumn } from './SidebarColumn';
@@ -96,6 +102,7 @@ import { fireSearchSignal } from '../search/signals';
 import { useSearchSignal } from '../search/signals';
 import { checkHelloGreetingOnce } from '../search/helloGreetingStore';
 import { PairPhoneModal } from './PairPhoneModal';
+import { announcePairPhoneClosed, onPairPhoneRequest } from './pairPhoneRequest';
 import { WelcomeScreen } from '../components/common/WelcomeScreen/WelcomeScreen';
 import { FeaturesOnboardingScreen } from '../components/common/FeaturesOnboardingScreen/FeaturesOnboardingScreen';
 import { HyteOnboardingScreen } from '../components/common/HyteOnboardingScreen/HyteOnboardingScreen';
@@ -357,8 +364,14 @@ function ConflictOnboardingGate({
 export function Dashboard() {
   // Before useRoute: its canonical-path redirect drops the query this reads.
   useState(() => stashPanelEditorTarget(window.location.pathname, window.location.search));
+  // Dev-tools only (statically null in distribution builds). Read here, before
+  // useRoute, for the same reason as the stash above.
+  const [initialPawnIoPreview] = useState(() =>
+    DEV_TOOLS ? previewFor(new URLSearchParams(window.location.search).get(PAWNIO_PREVIEW_PARAM)) : null);
+  const [pawnIoPreviewDismissed, setPawnIoPreviewDismissed] = useState(false);
+  const pawnIoPreview = DEV_TOOLS && !pawnIoPreviewDismissed ? initialPawnIoPreview : null;
   const {
-    section, view, subtab,
+    route, section, view, subtab,
     navigate, setView, setSubtab,
     canGoBack: routeCanGoBack, canGoForward: routeCanGoForward, goBack: routeGoBack, goForward: routeGoForward,
   } = useRoute();
@@ -376,6 +389,8 @@ export function Dashboard() {
   }, [buildFrame.canGoForward, routeGoForward]);
   const status = useServiceStatus(true, DESKTOP_OFFLINE_GRACE_MS);
   const online = status.state === 'online';
+  // Never blocks first paint: null until the service positively reports a not-ok driver.
+  const pawnIo = usePawnIoGate(online && !isRemoteOrigin);
   // Re-read on every reconnect: a factory reset restarts the service and puts
   // all three flags back to pending under this same page. Counted, not keyed on
   // `online` itself: a read issued while the service is down exhausts its
@@ -756,18 +771,18 @@ export function Dashboard() {
     const meta = getSidebarAppMeta(activeView);
     return meta ? t(meta.i18nKey) : t('sidebar.section.apps');
   })();
-  // null = auto (follow viewport), true = user-collapsed, false = user-expanded.
+  // null = auto (follow viewport), true = user-collapsed; false acts as null.
   // Seeded from the local settings cache so a reload doesn't flash expanded
   // before SidebarCollapsedSync restores the server value.
   const [manualOverride, setManualOverride] = useState<boolean | null>(
     () => (loadSettings().general.sidebarCollapsed ? true : null),
   );
-  // A stored false only clears a user-collapse; the transient "expanded while
-  // narrow" override stays.
+  // A stored false only clears a user-collapse.
   const restoreSidebarCollapsed = useCallback((collapsed: boolean) => {
     setManualOverride(prev => (collapsed ? true : prev === true ? null : prev));
   }, []);
   const [pairPhoneOpen, setPairPhoneOpen] = useState(false);
+  useEffect(() => onPairPhoneRequest(() => setPairPhoneOpen(true)), []);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [startedInstall, setStartedInstall] = useState(false);
@@ -852,18 +867,7 @@ export function Dashboard() {
     mql.addEventListener('change', handler);
     return () => mql.removeEventListener('change', handler);
   }, []);
-  // The "expanded while narrow" override (false) is transient: clear it when
-  // the viewport widens so the next narrow trip re-applies auto-collapse.
-  // Manual collapse (override === true) is the only preference that persists
-  // across width changes.
-  useEffect(() => {
-    if (!viewportNarrow && manualOverride === false) {
-      setManualOverride(null);
-    }
-  }, [viewportNarrow, manualOverride]);
-  // Manual override (true=collapsed, false=expanded) always wins over the
-  // viewport heuristic when set; null hands control back to auto-collapse.
-  const sidebarCompact = manualOverride !== null ? manualOverride : viewportNarrow;
+  const sidebarCompact = resolveSidebarCompact(manualOverride, viewportNarrow);
   const compact = hasSidebar && sidebarCompact;
 
   // Nothing opens the normal update modal over a running channel switch.
@@ -1038,15 +1042,17 @@ export function Dashboard() {
           }}
         />
       );
-      case 'diagnostics': return <FeatureGate feature="diagnostics"><DiagnosticsPage serviceOnline={online} connectionState={status.state} platform={status.ping?.platform ?? ''} tab={subtab} onTabChange={setSubtab} onOpenCooling={() => navigate('system', 'cooling')} /></FeatureGate>;
+      case 'diagnostics': return <FeatureGate feature="diagnostics"><DiagnosticsPage serviceOnline={online} connectionState={status.state} platform={status.ping?.platform ?? ''} tab={subtab} navKey={route} onTabChange={setSubtab} onOpenCooling={() => navigate('system', 'cooling')} onOpenCoolingFan={id => { requestCoolingFan(id); navigate('system', 'cooling'); }} /></FeatureGate>;
       case 'frames':      return <FramesPage tab={subtab} onTabChange={setSubtab} />;
       case 'store':      return <StorePage tab={subtab} onTabChange={setSubtab} accounts={cloudAccounts} devices={unifiedDevices.unified} onOpenInLighting={key => { requestLightingEffect(key); navigate('system', 'lighting'); }} />;
       case 'build':      return <BuildPage path={subtab} onOpenBenchmark={() => { requestBenchmarkStart(); navigate('system', 'benchmark', 'run'); }} onOpenLighting={() => navigate('system', 'lighting')} onOpenCooling={() => navigate('system', 'cooling')} platform={status.ping?.platform ?? ''} />;
+      case 'calendar':   return <CalendarPage tab={subtab} onTabChange={setSubtab} />;
+      case 'reminders':  return <RemindersPage tab={subtab} onTabChange={setSubtab} />;
       case 'clock':      return <ClockPage />;
       case 'weather':    return <WeatherPage tab={subtab ?? undefined} />;
       case 'steam':      return <SteamPage />;
       case 'gallery':    return <GalleryPage />;
-      case 'settings':   return <SettingsView serviceOnline={online} connectionState={status.state} platform={status.ping?.platform ?? ''} tab={subtab} onTabChange={setSubtab} onOpenDeckEditor={target => handleOpenDeckEditor({ ...target, token: 0 })} />;
+      case 'settings':   return <SettingsView serviceOnline={online} connectionState={status.state} platform={status.ping?.platform ?? ''} tab={subtab} onTabChange={setSubtab} onOpenDeckEditor={target => handleOpenDeckEditor({ ...target, token: 0 })} onOpenDevices={() => navigate('system', 'devices')} />;
       case 'profiles':   return <ProfilesView serviceOnline={online} connectionState={status.state} profiles={profilesHook} tab={subtab} onTabChange={setSubtab} />;
       case 'account':    return OFFICIAL_BUILD ? <AccountView serviceOnline={online} connectionState={status.state} accounts={cloudAccounts} tab={subtab} onTabChange={setSubtab} onOpenStoreApp={appId => navigate('system', 'store', appId)} onOpenStoreEffect={id => navigate('system', 'store', `effects/${id}`)} /> : <Placeholder title={activeView} />;
       case 'wingman':    return WingmanPage ? <WingmanPage serviceOnline={online} connectionState={status.state} /> : <Placeholder title={activeView} />;
@@ -1073,6 +1079,38 @@ export function Dashboard() {
   // On the bundled local app (localhost / --app shell, isServedFromService) this
   // whole block is skipped: it shows its normal connecting / "service required"
   // UI.
+  if (pawnIoPreview) {
+    return (
+      <PawnIoGate
+        status={pawnIoPreview.status}
+        initialPhase={pawnIoPreview.phase}
+        initialRestarting={pawnIoPreview.restarting}
+        preview
+        onStatus={() => undefined}
+        onFixed={() => undefined}
+        onContinue={() => {
+          const params = new URLSearchParams(window.location.search);
+          params.delete(PAWNIO_PREVIEW_PARAM);
+          const query = params.toString();
+          window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+          setPawnIoPreviewDismissed(true);
+        }}
+      />
+    );
+  }
+
+  // The driver gate replaces the whole app, with no sidebar or dashboard behind it.
+  if (online && pawnIo.show && pawnIo.status) {
+    return (
+      <PawnIoGate
+        status={pawnIo.status}
+        onStatus={pawnIo.setStatus}
+        onFixed={pawnIo.onFixed}
+        onContinue={pawnIo.onContinue}
+      />
+    );
+  }
+
   if (isRemoteOrigin && status.state !== 'online') {
     return status.state === 'checking'
       ? <div style={{ minHeight: '100dvh', background: 'var(--backdrop-base)' }} />
@@ -1110,6 +1148,7 @@ export function Dashboard() {
             <TopBar
               hasSidebar={hasSidebar}
               compact={compact}
+              compactLocked={viewportNarrow}
               onToggleCompact={() => setManualOverride(!sidebarCompact)}
               pageTitle={pageTitle}
               canGoBack={canGoBack}
@@ -1295,7 +1334,7 @@ export function Dashboard() {
           connectedCount={serviceState.panel?.phoneSubscribers ?? 0}
           remoteEnabled={remoteControlEnabled}
           onRemoteEnabledChange={setRemoteControlEnabled}
-          onClose={() => setPairPhoneOpen(false)}
+          onClose={() => { setPairPhoneOpen(false); announcePairPhoneClosed(); }}
         />
         {OFFICIAL_BUILD && (
           <AccountSignInModal

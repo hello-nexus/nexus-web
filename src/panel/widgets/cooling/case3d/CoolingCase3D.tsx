@@ -10,14 +10,16 @@ import { Notice } from '../../../../components/common/Notice/Notice';
 import { Select, type SelectOption } from '../../../../components/common/Select/Select';
 import { Slider } from '../../../../components/common/Slider/Slider';
 import { InfoTooltip } from '../../../../components/common/InfoTooltip/InfoTooltip';
+import { HoverTooltip } from '../../../../components/common/HoverTooltip/HoverTooltip';
 import { Popover } from '../../../../components/common/Popover/Popover';
 import { ThemeScope } from '../../../../components/common/ThemeScope/ThemeScope';
 import { EmptyState } from '../../../../components/common/EmptyState/EmptyState';
 import { isFullySupportedCase } from '../../../../lib/cooling/supportedCases';
-import { patchPcSetupRadiator } from '../../../../api/pcSetup';
 import { requestOpenBuild } from '../../../../components/views/BuildPage/buildNav';
 import { COOLING_FLOW_MODES, DEFAULT_COOLING_FLOW_MODE, type CoolingFlowMode } from '../../../../lib/settings';
 import { useCoolingLayout } from '../../../../hooks/useCoolingLayout';
+import { useRadiatorMove } from '../../../../hooks/useRadiatorMove';
+import type { AirflowShared } from './AirflowHost';
 import { usePcSetupRecord } from '../../../../hooks/usePcSetupRecord';
 import { useComponentTemps } from '../../../../hooks/useComponentTemps';
 import { useEasedFlow } from '../../../../hooks/useEasedFlow';
@@ -34,6 +36,7 @@ import { HEAT_COLOR_SPAN_C, ROOM_TEMP_C, VISUAL_TIME_SCALE } from '../../../../l
 import { useUnitPrefs } from '../../../../hooks/useUiSettings';
 import { convertTemperature, formatNumber, tempUnitSymbol } from '../../../../lib/units';
 import { visualFlow } from '../../../../lib/cooling/visualFlow';
+import { slotProduct } from '../../../../lib/cooling/slotProduct';
 import { fanRotorSpeeds } from '../../../../lib/cooling/fanRotors';
 import { linkChannelToSlots, nextSelection, sharedOf, simSpeeds } from '../../../../lib/cooling/fanSelection';
 import type { FanDirection } from '../../../../lib/cooling/pressureModel';
@@ -42,10 +45,15 @@ import type { FlowOptions } from '../../../../lib/cooling/flow/flowLayer';
 import type { AutoResolveState } from './CoolingAutoResolve';
 import { createCaseRenderer, type CaseSceneRenderer, type PickHandler } from './coolingCaseRenderer';
 import { CaseTempLabels } from './CaseTempLabels';
+import { fanRingFrame } from './fanRing';
+import { FanCfmPills } from './FanCfmPills';
 import { useSettlingNotice } from './useSettlingNotice';
 import { BuildLogo } from '../../../../components/common/BuildLogo/BuildLogo';
 import { PRESSURE_COLOR } from './pressureColor';
 import styles from './CoolingCase3D.module.scss';
+
+// The popover opens this far from the clicked point, above or below, so the fan and what is around it stay in view; the popover keeps itself inside the canvas.
+const POPOVER_GAP_PX = 40;
 
 export interface CoolingCase3DProps {
   channels: FanChannel[];
@@ -64,6 +72,10 @@ export interface CoolingCase3DProps {
   onCollisionShapesChange?: (on: boolean) => void;
   /** Where the invisible Build resolve that fills a missing or out-of-date layout stands; absent when nothing resolves one. */
   autoResolve?: AutoResolveState;
+  /** State the page owns so its history can restore it from either view. */
+  shared?: AirflowShared;
+  /** Called before each user edit that changes something lands, with what it changes (and, for the layout, which fan slots), so the page records one history entry for it. */
+  onBeforeEdit?: (group: 'layout' | 'mount', slotKeys?: string[]) => void;
 }
 
 const POSITION_KEYS: Record<string, string> = {
@@ -96,20 +108,19 @@ const EXHAUST: FanDirection = 'exhaust';
 
 const CONTEXT_RETRY_MS = 400;
 
-export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds, onSelectChannel, onClearSelection, flowMode: savedFlowMode, onFlowModeChange, collisionShapes: savedCollisions, onCollisionShapesChange, autoResolve }: CoolingCase3DProps) {
+export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds, onSelectChannel, onClearSelection, flowMode: savedFlowMode, onFlowModeChange, collisionShapes: savedCollisions, onCollisionShapesChange, autoResolve, shared, onBeforeEdit }: CoolingCase3DProps) {
   const { t } = useTranslation();
-  const { record, loaded } = usePcSetupRecord(true);
-  const { layout: coolingLayout, settled: layoutSettled, failed: layoutFailed, edit } = useCoolingLayout(true);
+  // The page lifts these so its history can restore them while the 2D view shows; standing alone the view reads its own.
+  const ownSetup = usePcSetupRecord(!shared);
+  const { record, loaded } = shared?.setup ?? ownSetup;
+  const ownLayout = useCoolingLayout(!shared);
+  const { layout: coolingLayout, settled: layoutSettled, failed: layoutFailed, edit } = shared?.layout ?? ownLayout;
   // Parsed once per distinct layout: a setup ping that changes nothing here keeps the same object, so the scene and camera stay.
   const layoutText = JSON.stringify(record?.setup.resolved.caseLayout ?? null);
-  // A radiator move shows at once from a local pending mount; the saved record takes over once it carries the write.
-  const [pendingMove, setPendingMove] = useState<{ mount: string; rev: number | null } | null>(null);
-  const [moveFailed, setMoveFailed] = useState(false);
-  const mountChoice = pendingMove?.mount ?? record?.setup.case?.radiatorMount ?? null;
+  const ownRadiator = useRadiatorMove(record);
+  const radiator = shared?.radiator ?? ownRadiator;
+  const { mountChoice, moveFailed } = radiator;
   const parsedLayout = useMemo(() => parseCaseLayout(JSON.parse(layoutText), mountChoice), [layoutText, mountChoice]);
-  useEffect(() => {
-    if (pendingMove?.rev != null && record && record.rev >= pendingMove.rev) setPendingMove(null);
-  }, [record, pendingMove]);
   // Collapsing follows the stored bindings alone: derived defaults sit on installed and own-channel slots, which never collapse.
   const storedBindings = coolingLayout.bindings;
   // Installed case fans carry a derived default, so unlinking one stores the `none` marker instead of letting the default return.
@@ -139,6 +150,7 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
   const [flowMode, setFlowMode] = useState<CoolingFlowMode>(savedFlowMode ?? DEFAULT_COOLING_FLOW_MODE);
   const [collisions, setCollisions] = useState(DEV_TOOLS && (savedCollisions ?? false));
   const [heatVolume, setHeatVolume] = useState(false);
+  const [showLabels, setShowLabels] = useState(true);
   const [gridCells, setGridCells] = useState(false);
   const [spanK, setSpanK] = useState<number | null>(null);
   // The saved choices can change after mount (the settings load, or another window edits them), so the view follows them.
@@ -200,12 +212,12 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
   }, [canvas, attempt]);
 
   // Flows that moved little keep their old values, so tach jitter never restarts the solve.
+  const visual = useMemo(() => (caseLayout ? visualFlow(caseLayout.fanSlots, catalogFanSpecs(record?.setup.items ?? []), speeds, directions) : null), [caseLayout, record, speeds, directions]);
   const rawFlow = useMemo(() => {
-    if (!model || !caseLayout) return null;
-    const v = visualFlow(caseLayout.fanSlots, catalogFanSpecs(record?.setup.items ?? []), speeds, directions);
-    if (Object.keys(v.fanCfm).length === 0) return null;
-    return { [VENT_KEY]: v.ventCfm, [REF_KEY]: v.referenceCfm, ...v.fanCfm };
-  }, [model, caseLayout, record, speeds, directions]);
+    if (!model || !visual || Object.keys(visual.fanCfm).length === 0) return null;
+    return { [VENT_KEY]: visual.ventCfm, [REF_KEY]: visual.referenceCfm, ...visual.fanCfm };
+  }, [model, visual]);
+  const productFans = useMemo(() => (caseLayout ? fanGeometries(caseLayout).filter(g => slotProduct(g.slot, caseLayout.fanSlots)).map(g => ({ key: g.slot.key, at: fanRingFrame(g.slot, g.box).center.toArray() as [number, number, number] })) : []), [caseLayout]);
   const [settledFlow, setSettledFlow] = useState<Readonly<Record<string, number>> | null>(null);
   // Settled in the same render the raw flows arrive, so the scene never sees a stale set of fans for one frame and re-solves twice.
   const effectiveFlow = rawFlow ? (settledFlow ? settleFlows(settledFlow, rawFlow) : rawFlow) : null;
@@ -251,46 +263,26 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
 
   // One edit carries every chosen fan, so a shared change is one update, not one per fan.
   const setDirections = useCallback((slots: readonly { key: string; position: string }[], direction: FanDirection) => {
+    // History records only a change; the edit itself always goes through.
+    if (slots.some(slot => !isPsuSlotKey(slot.key) && directions[slot.key] !== direction)) onBeforeEdit?.('layout', slots.map(slot => slot.key));
     // A PSU fan always draws into its box, so no direction is stored for it.
     edit(l => ({ ...l, directions: slots.filter(slot => !isPsuSlotKey(slot.key)).reduce((d, slot) => withDirection(d, slot, direction), l.directions) }));
-  }, [edit]);
+  }, [edit, directions, onBeforeEdit]);
   const setDirection = useCallback((key: string, position: string, direction: FanDirection) => setDirections([{ key, position }], direction), [setDirections]);
 
   // Choosing a device links it to these fans: each fan's earlier device is replaced, and the device keeps its other fans. Unlinking a fan that has a derived default (GPU, AIO and installed case fans) stores the `none` marker instead of letting the default return.
   const linkChannels = useCallback((channelId: string, keys: readonly string[]) => {
-    // A PSU fan stays simulated: no real device can be linked to it.
-    const linkable = isSimChannel(channelId) ? keys : keys.filter(k => !isPsuSlotKey(k));
-    if (linkable.length === 0) return;
-    edit(l => ({ ...l, bindings: linkChannelToSlots(canonOf ? normalizeBindings(l.bindings, canonOf) : l.bindings, channelId, linkable, (b, id, key) => linkChannelToSlot(b, id, key, hasDerivedLink(key) || installedKeys.has(key))) }));
-  }, [edit, canonOf, installedKeys]);
+    if (keys.length === 0) return;
+    // Stored bindings name the shown slot of a collapsed mount, so history scopes to both spellings.
+    onBeforeEdit?.('layout', [...new Set(keys.flatMap(k => (canonOf ? [k, canonOf(k)] : [k])))]);
+    edit(l => ({ ...l, bindings: linkChannelToSlots(canonOf ? normalizeBindings(l.bindings, canonOf) : l.bindings, channelId, keys, (b, id, key) => linkChannelToSlot(b, id, key, hasDerivedLink(key) || installedKeys.has(key))) }));
+  }, [edit, canonOf, installedKeys, onBeforeEdit]);
   const linkChannel = useCallback((channelId: string, key: string) => linkChannels(channelId, [key]), [linkChannels]);
 
-  // The service's write is by record rev. Each move carries a sequence number and only the latest may retry or touch the pending and error state.
-  // A stale rev answers with the current record: retry once on its rev unless it holds a mount this view did not write, which is another writer's pick and is left alone.
-  const moveSeq = useRef(0);
-  const writtenMounts = useRef(new Set<string>());
-  const moveRadiator = useCallback(async (mount: string) => {
-    if (!record) return;
-    const seq = ++moveSeq.current;
-    const base = record.setup.case?.radiatorMount ?? null;
-    writtenMounts.current.add(mount);
-    setMoveFailed(false);
-    setPendingMove({ mount, rev: null });
-    let result = await patchPcSetupRadiator(record.rev, mount);
-    if (seq !== moveSeq.current) return;
-    if (result.kind === 'conflict') {
-      const theirs = result.record.setup.case?.radiatorMount ?? null;
-      if (theirs !== base && !(theirs !== null && writtenMounts.current.has(theirs))) { setPendingMove(null); return; }
-      result = await patchPcSetupRadiator(result.record.rev, mount);
-      if (seq !== moveSeq.current) return;
-    }
-    if (result.kind === 'saved') { const rev = result.rev; setPendingMove({ mount, rev }); return; }
-    setPendingMove(null);
-    setMoveFailed(true);
-  }, [record]);
   // The error is about the last attempt: it goes once the record moves on or the controls close.
   const recordRev = record?.rev;
-  useEffect(() => { setMoveFailed(false); }, [recordRev, active]);
+  const { clearFailed } = radiator;
+  useEffect(() => { clearFailed(); }, [recordRev, active, clearFailed]);
 
   if (!loaded || !layoutSettled) return <div className={styles.root} />;
 
@@ -355,7 +347,6 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
   const multiSim = multi ? simSpeeds(k => channelOfSlot(bindings, k), multiKeys) : null;
   const multiRpm = sharedOf(multiSim ?? []);
   const activeOwner = activeSlot ? channels.find(c => c.id === channelOfSlot(bindings, activeSlot.key)) : undefined;
-  const selectedName = channels.find(c => c.id === selectedChannelId)?.name;
   const result = model?.result;
   const modeKey = result ? `cooling.case3d.pressure.${result.mode}` : '';
   const pressureTooltip = { title: t(modeKey), body: `${t(`${modeKey}.body`)} ${t('cooling.case3d.pressure.estimate')}` };
@@ -366,18 +357,18 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
       ariaLabel={t('cooling.case3d.radiator.label')}
       options={caseLayout.radiatorOptions.map(o => ({ key: o.mount, label: positionName(o.mount) }))}
       activeKey={caseLayout.radiatorMount ?? ''}
-      onChange={next => { if (next !== caseLayout.radiatorMount) void moveRadiator(next); }}
+      onChange={next => { if (next !== caseLayout.radiatorMount) { onBeforeEdit?.('mount'); void radiator.move(next); } }}
     />
   ) : null;
   const activeOwnerId = activeSlot ? channelOfSlot(bindings, activeSlot.key) : null;
   const activeSimRpm = activeSlot ? simRpm(channelOfSlot(bindings, activeSlot.key) ?? '') : null;
+  const activeProduct = activeSlot ? slotProduct(activeSlot, caseLayout.fanSlots) : null;
+  const activeFanCfm = activeSlot ? Math.round(flowInput?.fanCfm[activeSlot.key] ?? 0) : 0;
   const slotPosition = (key: string) => caseLayout.fanSlots.find(s => s.key === key)?.position ?? '';
 
   // Every device of the left-hand list, by the name it shows there; one already on another fan says which, and choosing it moves it here.
   const deviceTargets = multi ? multiKeys : activeSlot ? [activeSlot.key] : [];
-  // A lone PSU fan offers only the simulated choice.
-  const psuOnly = deviceTargets.length > 0 && deviceTargets.every(isPsuSlotKey);
-  const deviceOptions: SelectOption[] = psuOnly ? [{ value: SIM_VALUE, label: t('cooling.case3d.sim.fan') }] : deviceTargets.length > 0 ? [
+  const deviceOptions: SelectOption[] = deviceTargets.length > 0 ? [
     { value: NONE, label: t('cooling.case3d.noneLinked') },
     ...channels.map(c => {
       const elsewhere = [...new Set(bindings.filter(b => b.channelId === c.id).flatMap(b => b.slotKeys).filter(k => !deviceTargets.includes(k)).map(k => positionName(slotPosition(k))))];
@@ -406,7 +397,8 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
       {/* eslint-disable-next-line i18next/no-literal-string -- theme enum */}
       <ThemeScope theme="dark" scopeRef={viewportRef} className={styles.viewport}>
         <canvas ref={setCanvas} className={styles.canvas} role="img" aria-label={t('cooling.case3d.canvas')} />
-        <CaseTempLabels renderer={renderer} layout={caseLayout} temps={temps} />
+        {showLabels && <CaseTempLabels renderer={renderer} layout={caseLayout} temps={temps} />}
+        {showLabels && <FanCfmPills renderer={renderer} fans={productFans} cfm={flowInput?.fanCfm ?? {}} />}
         <div className={styles.topStack}>
           {result && model && (
             <div className={`${styles.overlay} ${styles.overlayTop}`}>
@@ -438,6 +430,10 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
                 <span>{t('cooling.case3d.flow.heat')}</span>
               </label>
             )}
+            <label className={`${styles.legend} ${styles.control}`}>
+              <Toggle size="sm" checked={showLabels} onChange={setShowLabels} ariaLabel={t('cooling.case3d.flow.labels')} />
+              <span>{t('cooling.case3d.flow.labels')}</span>
+            </label>
             {DEV_TOOLS && (
               <label className={`${styles.legend} ${styles.control}`}>
                 <Toggle size="sm" checked={gridCells} onChange={setGridCells} ariaLabel={t('cooling.case3d.flow.grid')} />
@@ -450,11 +446,6 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
                 <span>{t('cooling.case3d.flow.collisions')}</span>
               </label>
             )}
-            <div className={styles.legendActions}>
-              <span className={styles.legendInfo}>
-                <InfoTooltip side="left" ariaLabel={t('cooling.case3d.hint.label')} message={selectedName ? t('cooling.case3d.hint.bind', { name: selectedName }) : t('cooling.case3d.hint.select')} />
-              </span>
-            </div>
           </div>
         </div>
         <div className={`${styles.overlay} ${styles.overlayBottom}`}>
@@ -475,17 +466,17 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
               />
             </div>
           </div>
-          <div className={styles.buildColumn}>
-            <span className={`${styles.modelNote} ${styles.control}`}>
-              {t('cooling.case3d.model.note')}
+          <Button className={styles.control} size="sm" tone="accent" icon={<span aria-hidden="true"><BuildLogo className={styles.buildLogo} fontSize={9} /></span>} onClick={() => requestOpenBuild('/builder')}>{t('cooling.case3d.build.customize')}</Button>
+          <span className={styles.modelNote}>
+            {t('cooling.case3d.model.note')}
+            <span className={styles.control}>
               <InfoTooltip side="top" ariaLabel={t('cooling.case3d.model.label')} message={t('cooling.case3d.model.detail')} />
             </span>
-            <Button className={styles.control} size="sm" tone="accent" icon={<span aria-hidden="true"><BuildLogo className={styles.buildLogo} fontSize={9} /></span>} onClick={() => requestOpenBuild('/builder')}>{t('cooling.case3d.build.customize')}</Button>
-          </div>
+          </span>
         </div>
         <div ref={anchorRef} className={styles.anchor} style={{ left: anchor.x, top: anchor.y }} />
         {radiatorPicked && !activeSlot && (
-          <Popover open onClose={closePopover} anchorRef={anchorRef} portal boundsRef={viewportRef} className={styles.popover} ariaLabel={t('cooling.case3d.radiator.label')}>
+          <Popover open onClose={closePopover} anchorRef={anchorRef} portal boundsRef={viewportRef} gap={POPOVER_GAP_PX} className={styles.popover} ariaLabel={t('cooling.case3d.radiator.label')}>
             <div className={styles.popoverTitle}>{t('cooling.case3d.radiator.label')}</div>
             {radiatorChips}
           </Popover>
@@ -498,12 +489,33 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
             anchorRef={anchorRef}
             portal
             boundsRef={viewportRef}
+            gap={POPOVER_GAP_PX}
             className={styles.popover}
             ariaLabel={t('cooling.case3d.direction.label')}
           >
-            <div className={styles.popoverTitle}>
-              {activeOwner?.name ?? (activeSimRpm !== null ? t('cooling.case3d.sim.fan') : null) ?? `${positionName(activeSlot.position)} ${t('cooling.case3d.size', { size: String(activeSlot.size) })}`}
+            <div className={styles.titleRow}>
+              <div className={styles.popoverTitle}>
+                {activeOwner?.name ?? (activeSimRpm !== null ? t('cooling.case3d.sim.fan') : null) ?? `${positionName(activeSlot.position)} ${t('cooling.case3d.size', { size: String(activeSlot.size) })}`}
+              </div>
+              {activeProduct && (
+                <HoverTooltip body={t('cooling.case3d.product.currentCfm')} side="top">
+                  <span className={styles.live} aria-label={t('cooling.case3d.product.currentCfm')} role="group">
+                    <span className={styles.liveDot} aria-hidden="true" />
+                    <span data-testid="fan-product-current" data-value={activeFanCfm}>{cfm(activeFanCfm)}</span>
+                  </span>
+                </HoverTooltip>
+              )}
             </div>
+            {activeProduct && (
+              <div className={styles.product} role="group" aria-label={t('cooling.case3d.product.label')} data-testid="fan-product">
+                <div className={styles.productName} data-testid="fan-product-name">{activeProduct.title}</div>
+                <dl className={styles.productStats}>
+                {activeProduct.rpmMax !== undefined && <div className={styles.productRow}><dt>{t('cooling.case3d.product.maxRpm')}</dt><dd data-testid="fan-product-rpm" data-value={activeProduct.rpmMax}>{t('cooling.case3d.sim.rpm', { value: String(Math.round(activeProduct.rpmMax)) })}</dd></div>}
+                {activeProduct.airflowCfm !== undefined && <div className={styles.productRow}><dt>{t('cooling.case3d.product.ratedCfm')}</dt><dd data-testid="fan-product-cfm" data-value={activeProduct.airflowCfm}>{t('cooling.case3d.cfm', { value: formatNumber(activeProduct.airflowCfm, numberFormat, { maximumFractionDigits: 1 }) })}</dd></div>}
+                {activeProduct.staticMmH2O !== undefined && <div className={styles.productRow}><dt>{t('cooling.case3d.product.pressure')}</dt><dd data-testid="fan-product-pressure" data-value={activeProduct.staticMmH2O}>{t('cooling.case3d.product.mmH2O', { value: formatNumber(activeProduct.staticMmH2O, numberFormat, { maximumFractionDigits: 2 }) })}</dd></div>}
+                </dl>
+              </div>
+            )}
             {!isPsuSlotKey(activeSlot.key) && (
               <ChipGroup
                 ariaLabel={t('cooling.case3d.direction.label')}
@@ -513,20 +525,23 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
               />
             )}
             {radiatorChips}
-            <Select
-              ariaLabel={t('cooling.case3d.device.label')}
-              value={activeSimRpm !== null ? SIM_VALUE : activeOwnerId === NONE_CHANNEL ? NONE : activeOwnerId ?? NONE}
-              options={deviceOptions}
-              onChange={id => { if (id !== SIM_VALUE) linkChannel(id, activeSlot.key); else if (activeSimRpm === null) linkChannel(simChannelId(SIM_RPM_DEFAULT), activeSlot.key); }}
-            />
-            {activeSimRpm !== null && (
-              // eslint-disable-next-line i18next/no-literal-string -- slider layout enum
-              <Slider orientation="inline" editable trackFill ariaLabel={t('cooling.case3d.sim.speed')} value={activeSimRpm} min={SIM_RPM_MIN} max={SIM_RPM_CEILING} step={SIM_RPM_STEP} formatValue={v => t('cooling.case3d.sim.rpm', { value: String(Math.round(v)) })} onChange={v => setSimPreview({ keys: [activeSlot.key], rpm: Math.round(v) })} onCommit={v => {
-                // A press that changed nothing saves nothing.
-                if (simRpm(channelOfSlot(savedBindings, activeSlot.key) ?? '') !== Math.round(v)) linkChannel(simChannelId(Math.round(v)), activeSlot.key);
-                setSimPreview(null);
-              }} />
-            )}
+            <div className={styles.sourceGroup}>
+              <div className={styles.sourceLabel}>{t('cooling.case3d.product.source')}</div>
+              <Select
+                ariaLabel={t('cooling.case3d.product.source')}
+                value={activeSimRpm !== null ? SIM_VALUE : activeOwnerId === NONE_CHANNEL ? NONE : activeOwnerId ?? NONE}
+                options={deviceOptions}
+                onChange={id => { if (id !== SIM_VALUE) linkChannel(id, activeSlot.key); else if (activeSimRpm === null) linkChannel(simChannelId(SIM_RPM_DEFAULT), activeSlot.key); }}
+              />
+              {activeSimRpm !== null && (
+                // eslint-disable-next-line i18next/no-literal-string -- slider layout enum
+                <Slider orientation="inline" editable trackFill ariaLabel={t('cooling.case3d.sim.speed')} value={activeSimRpm} min={SIM_RPM_MIN} max={SIM_RPM_CEILING} step={SIM_RPM_STEP} formatValue={v => t('cooling.case3d.sim.rpm', { value: String(Math.round(v)) })} onChange={v => setSimPreview({ keys: [activeSlot.key], rpm: Math.round(v) })} onCommit={v => {
+                  // A press that changed nothing saves nothing.
+                  if (simRpm(channelOfSlot(savedBindings, activeSlot.key) ?? '') !== Math.round(v)) linkChannel(simChannelId(Math.round(v)), activeSlot.key);
+                  setSimPreview(null);
+                }} />
+              )}
+            </div>
           </Popover>
         )}
         {multi && (

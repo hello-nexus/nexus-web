@@ -8,7 +8,7 @@ import type { GaugeDesignKey } from './gauges';
 //
 // 'gpu2' (discrete cards beyond the primary), 'igpu' (the integrated GPU
 // beside a discrete primary), 'smart' (LHM SSD SMART, storage topic) and the
-// extras-topic categories ('memoryModule', 'battery', 'cooler', 'psu',
+// extras-topic categories ('memoryModule', 'battery', 'cooler', 'fanSensors', 'psu',
 // 'embeddedController') are widget-only: they are deliberately NOT part of
 // sensorCategories.ts' SENSOR_CATEGORIES, so the Tryx overlay picker (which
 // mirrors that shared set) never offers them - see useSensors.storageSensors
@@ -16,13 +16,13 @@ import type { GaugeDesignKey } from './gauges';
 // sensorCategories.gpu2Components / igpuComponents for the two GPU ones.
 export type DeviceKey =
   | 'quick' | 'cpu' | 'gpu' | 'gpu2' | 'igpu' | 'memory' | 'motherboard' | 'fan' | 'storage' | 'network' | 'fps'
-  | 'smart' | 'memoryModule' | 'battery' | 'cooler' | 'psu' | 'embeddedController';
+  | 'smart' | 'memoryModule' | 'battery' | 'cooler' | 'fanSensors' | 'psu' | 'embeddedController';
 
 // DeviceKeys resolved from the "extras" topic (useSensorExtras), as opposed
 // to the always-on "storage"/summary topics. Widgets gate their extras
 // subscription on whether any active slot uses one of these.
 export const EXTRAS_DEVICE_KEYS: readonly DeviceKey[] = [
-  'memoryModule', 'battery', 'cooler', 'psu', 'embeddedController',
+  'memoryModule', 'battery', 'cooler', 'fanSensors', 'psu', 'embeddedController',
 ];
 
 export function isExtrasBackedDevice(device: DeviceKey): boolean {
@@ -51,13 +51,26 @@ export const MICRO_WIDE_COUNTS = [6, 8] as const;
 // sweeping the whole row behind the caption), and Backdrop (dim filled history
 // graph behind the caption). Rendered by MicroBar, not the tile GaugeComponents.
 // 'simple' is Micro-only: label above value, no track, fill, or graph.
-export type MicroDesignKey = Extract<GaugeDesignKey, 'bar' | 'fill' | 'backdrop'> | 'simple';
-export const MICRO_DESIGN_KEYS: MicroDesignKey[] = ['bar', 'fill', 'backdrop', 'simple'];
+// 'columns' is Micro-only: every row becomes a vertical fill column with its
+// value underneath, side by side in one row; labels are dropped.
+export type MicroDesignKey = Extract<GaugeDesignKey, 'bar' | 'fill' | 'backdrop'> | 'simple' | 'columns';
+export const MICRO_DESIGN_KEYS: MicroDesignKey[] = ['bar', 'fill', 'backdrop', 'simple', 'columns'];
 export const DEFAULT_MICRO_DESIGN: MicroDesignKey = 'bar';
 
-export function microDesignOf(config: Record<string, PanelConfigValue> | undefined): MicroDesignKey {
+// Vertical Bars is withheld from the tall 2x4 at the wide counts
+// (MICRO_WIDE_COUNTS): the columns get too narrow for their values to stay
+// readable.
+export function columnsDesignOffered(size: PanelWidgetSize, count: number): boolean {
+  return !(widgetLayoutSize(size) === '2x4' && (MICRO_WIDE_COUNTS as readonly number[]).includes(count));
+}
+
+// With size and count given, a stored design the layout no longer offers falls
+// back to the default; the stored value itself is left alone.
+export function microDesignOf(config: Record<string, PanelConfigValue> | undefined, size?: PanelWidgetSize, count?: number): MicroDesignKey {
   const raw = config?.micro_design;
-  return (MICRO_DESIGN_KEYS as unknown[]).includes(raw) ? (raw as MicroDesignKey) : DEFAULT_MICRO_DESIGN;
+  if (!(MICRO_DESIGN_KEYS as unknown[]).includes(raw)) return DEFAULT_MICRO_DESIGN;
+  if (raw === 'columns' && size !== undefined && count !== undefined && !columnsDesignOffered(size, count)) return DEFAULT_MICRO_DESIGN;
+  return raw as MicroDesignKey;
 }
 
 // Text alignment of the 'simple' design's label and value (`micro_align`).
@@ -104,6 +117,28 @@ export function defaultSlotDesign(size: PanelWidgetSize, slotIndex: number, layo
   if (layout && isSmallCell(size, layout, slotIndex)) return HERO_SMALL_DESIGN_KEYS[0];
   if (size === '2x2round') return DEFAULT_ROUND_DESIGN;
   return DEFAULT_SLOTS[slotIndex]?.design ?? DEFAULT_DESIGN;
+}
+
+// Designs stamped into a NEWLY created monitoring widget. DEFAULT_SLOTS stays
+// the render-time fallback for configs with no stored design, so widgets saved
+// before this change keep the look they already have.
+const NEW_WIDGET_DESIGNS: Record<number, GaugeDesignKey> = {
+  0: 'backdrop', // CPU usage
+  1: 'caterpillar', // memory usage
+  2: 'backdrop', // CPU temperature
+  6: 'backdrop', // CPU clock
+};
+
+// Initial slot designs for a widget added at `size`. The round glass keeps its
+// own ring default, and each slot is limited to the slots the size starts with.
+export function newWidgetSlotDesigns(size: PanelWidgetSize): Record<string, PanelConfigValue> {
+  if (size === '2x2round') return {};
+  const config: Record<string, PanelConfigValue> = {};
+  const count = defaultSlotCountForSize(size);
+  for (const [slot, design] of Object.entries(NEW_WIDGET_DESIGNS)) {
+    if (Number(slot) < count) config[`slot${slot}_design`] = design;
+  }
+  return config;
 }
 
 // Default slot count for a freshly-resized widget when no explicit count is

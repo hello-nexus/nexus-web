@@ -41,8 +41,8 @@ export function sensorsForCategory(
 
 // ── Widget-only categories ──────────────────────────────────────────────────
 // Not part of SENSOR_CATEGORIES/SensorCategory above: the Tryx overlay picker
-// (TRYX_SENSOR_GROUPS in tryxOverlayUtils.ts) mirrors that exact set, and
-// must never offer the iGPU, SSD SMART or the extras-topic device groups (see
+// (TRYX_SENSOR_GROUPS in tryxOverlayUtils.ts) is that set plus its own clock
+// pseudo-device, and must never offer the iGPU, SSD SMART or the extras-topic device groups (see
 // useSensors.storageSensors and useSensorExtras for why).
 
 /**
@@ -117,12 +117,56 @@ export function smartStorageSensors(sensors: SensorState): HardwareSensor[] {
     .flatMap(([, component]) => component.sensors ?? []);
 }
 
+/**
+ * Picker label of a SMART sensor with its drive in front ("Samsung SSD 990 PRO 2TB: Data Written (24 h) (Data)").
+ * Every drive reports the same derived sensor names, so without the drive a multi-drive box lists identical options.
+ * `drive` already carries a position suffix when two drives share a model name (see smartSensorDrive).
+ */
+export function smartSensorOptionLabel(drive: string | undefined, bareName: string, type: string): string {
+  const label = `${bareName} (${type})`;
+  return drive ? `${drive}: ${label}` : label;
+}
+
+/**
+ * Drive name of a SMART sensor: its component's name, else the sensor's parent. Drives of one model share a name,
+ * so each gets a "(n)" suffix, its position among the same-named SMART components in component id order.
+ */
+export function smartSensorDrive(sensors: SensorState, sensor: HardwareSensor): string | undefined {
+  const smart = Object.entries(sensors.storageComponents)
+    .filter(([id]) => isSmartStorageComponentId(id))
+    .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
+  const found = smart.find(([, c]) => c.sensors?.some(s => s.id === sensor.id));
+  const name = found?.[1].name;
+  if (!name) return sensor.parent?.name || undefined;
+  const twins = smart.filter(([, c]) => c.name === name);
+  return twins.length > 1 ? `${name} (${twins.findIndex(([id]) => id === found[0]) + 1})` : name;
+}
+
+/** The name an iCUE LINK QX probe carried before it was a fan sensor, as its current one; any other text unchanged. */
+export function currentFanProbeName(name: string): string {
+  const match = /^iCUE LINK QX RGB probe \((.*)\)$/.exec(name);
+  return match ? `QX fan (${match[1]})` : name;
+}
+
+/**
+ * Fan probes were saved under 'cooler' before they had a category of their own. A saved cooler key
+ * (id, or the old name) that names one resolves through 'fanSensors'; no data migration.
+ * Returns the category to read the key from.
+ */
+export function fanProbeAlias(device: DeviceKey, sensorKey: string, extras: SensorExtras): DeviceKey {
+  if (device !== 'cooler' || !sensorKey) return device;
+  const fans = extras.fanSensors.flatMap(c => c.sensors ?? []);
+  const current = currentFanProbeName(sensorKey);
+  return fans.some(s => s.id === sensorKey || s.name === current) ? 'fanSensors' : device;
+}
+
 /** Flattened sensors for one extras-topic device category; [] for any other device. */
 export function extrasSensorsForDevice(device: DeviceKey, extras: SensorExtras): HardwareSensor[] {
   switch (device) {
     case 'memoryModule': return extras.memoryModules.flatMap(c => c.sensors ?? []);
     case 'battery': return extras.batteries.flatMap(c => c.sensors ?? []);
     case 'cooler': return extras.coolers.flatMap(c => c.sensors ?? []);
+    case 'fanSensors': return extras.fanSensors.flatMap(c => c.sensors ?? []);
     case 'psu': return extras.psus.flatMap(c => c.sensors ?? []);
     case 'embeddedController': return extras.embeddedControllers.flatMap(c => c.sensors ?? []);
     default: return [];

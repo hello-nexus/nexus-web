@@ -152,6 +152,7 @@ export interface GeneralSettings {
   smartPollSeconds: Record<string, number>;
   smartPollDefaultSeconds: number;
   smartPollPerDrive: boolean;
+  liveDriveActivity: boolean;
   monitoringEventKindsHidden: string[];
   showMacStatusBarIcon: boolean;
   showWindowsTrayIcon: boolean;
@@ -216,6 +217,8 @@ export interface GeneralSettings {
   startupDelaySeconds: number;
   // Machine-level; server-mirrored under the preferences top-level readRamTemperatures field.
   readRamTemperatures: boolean;
+  // Machine-level; server-mirrored under the preferences top-level powerMonitorsEnabled field.
+  powerMonitorsEnabled: boolean;
   // Linux-only; server-mirrored under the preferences top-level amdGpuLighting field.
   amdGpuLighting: boolean;
   // Global feature switches (default on). Server-mirrored under the
@@ -260,6 +263,7 @@ export function getDefaultSettings(): NexusSettings {
       smartPollSeconds: {},
       smartPollDefaultSeconds: DEFAULT_SMART_POLL_SECONDS,
       smartPollPerDrive: false,
+      liveDriveActivity: true,
       monitoringEventKindsHidden: [],
       showMacStatusBarIcon: true,
       showWindowsTrayIcon: true,
@@ -286,6 +290,7 @@ export function getDefaultSettings(): NexusSettings {
       dateFormat: DEFAULT_DATE_FORMAT,
       startupDelaySeconds: 0,
       readRamTemperatures: true,
+      powerMonitorsEnabled: true,
       amdGpuLighting: false,
       featureLightingEnabled: true,
       featureCoolingEnabled: true,
