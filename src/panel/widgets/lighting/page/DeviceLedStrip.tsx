@@ -73,10 +73,6 @@ function paint(
   if (locks.length > 0 && identifyPhase(device.id) === null) paintLockedCells(canvas, locks);
 }
 
-// The strip shows color only: brightness never scales it. Dimmed bytes still gate it, so a
-// device driven to black (off, master at zero) reads black.
-const lit = (bytes: Uint8Array) => bytes.some(v => v !== 0);
-
 /**
  * The device's own LED bytes from the output frame. One cell per strip cell,
  * sampled along the LED order (a matrix device reads in wiring order, which is
@@ -88,7 +84,8 @@ function paintDeviceBytes(canvas: HTMLCanvasElement, device: LightingDevice, fra
   const driven = deviceLedBytes(frame.devices, device.frameIndex);
   if (!driven) return false;
   const plain = deviceLedBytes(frame.plain, device.frameIndex);
-  const bytes = plain && lit(driven) ? plain : driven;
+  // The service sends the color without brightness (black for an off device); old services send none.
+  const bytes = plain ?? driven;
   const leds = Math.floor(bytes.length / 3);
   const cells = stripCells(device);
   if (canvas.width !== cells) canvas.width = cells;
