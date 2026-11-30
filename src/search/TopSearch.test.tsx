@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TopSearch } from './TopSearch';
 import { CommandPaletteProvider } from './CommandPaletteProvider';
@@ -218,8 +218,8 @@ describe('TopSearch - AI assistant entry', () => {
 
     expect(askWingman).toHaveBeenCalledWith('turn my lighting off', expect.any(String));
     expect(await screen.findByText(/wingman\.usage\.duration/)).toBeInTheDocument();
-    // The input keeps its text while the query is in flight.
-    expect(input).toHaveValue('turn my lighting off');
+    // The field empties once the query is sent.
+    expect(input).toHaveValue('');
 
     resolveQuery(ok({
       question: 'turn my lighting off',
@@ -257,6 +257,43 @@ describe('TopSearch - AI assistant entry', () => {
 
     resolveQuery(ok({ question: 'dim it', answer: '', stopped: true }));
     expect(await screen.findByText('wingman.stopped')).toBeInTheDocument();
+  });
+
+  it('replaces the ask row with a non-option progress card while running, with the dropdown open and the field empty', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    vi.mocked(askWingman).mockImplementation(() => new Promise(() => {}));
+    renderSearch();
+    const input = openPalette();
+
+    fireEvent.change(input, { target: { value: 'make the devices red' } });
+    await screen.findByText('search.ai.ask.title');
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    const card = await screen.findByRole('region', { name: 'wingman.title' });
+    expect(input).toHaveValue('');
+    expect(card).toHaveTextContent('make the devices red');
+    expect(screen.queryByText('search.ai.ask.title')).not.toBeInTheDocument();
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
+    expect(card.closest('[role="listbox"]')).toBeNull();
+    expect(within(card).getAllByRole('button')).toHaveLength(1);
+    expect(within(card).getByRole('button', { name: 'wingman.input.stop' })).toBeInTheDocument();
+    // Enter on the empty field has nothing to run and does not ask again.
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(askWingman).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an over-long query in the field instead of clearing it', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    renderSearch();
+    const input = openPalette();
+    const long = 'x'.repeat(5000);
+
+    fireEvent.change(input, { target: { value: long } });
+    await screen.findByText('search.ai.ask.title');
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(await screen.findByText('wingman.error.tooLong')).toBeInTheDocument();
+    expect(input).toHaveValue(long);
   });
 
   it('Stop on an ask started elsewhere cancels the id the status reports', async () => {

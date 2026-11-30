@@ -65,3 +65,25 @@
 
   &:hover { color: var(--text); background: var(--surface-hover); }
 }
+
+// The in-progress card sits in the flow and is taller than the promo.
+.progress {
+  position: static;
+  min-height: 6.5rem;
+  padding: 0.85rem 0.75rem;
+}
+
+.question {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status {
+  @include text-caption;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+  color: var(--text-dim);
+}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { ArrowUpRight, Calculator, ChevronRight, Search, Square, Zap } from 'lucide-react';
+import { ArrowUpRight, Calculator, ChevronRight, Search, Zap } from 'lucide-react';
 import classNames from 'classnames';
 import { useTranslation } from '../lib/i18n';
 import { useUiSettings } from '../hooks/useUiSettings';
@@ -21,7 +21,7 @@ import { useWingmanStatus } from '../hooks/useWingmanStatus';
 import { useWingmanAsk } from '../hooks/useWingmanAsk';
 import { WingmanMarkdown } from '../components/views/WingmanPage/WingmanMarkdown';
 import { useOnboardingHint } from '../hooks/useOnboardingHint';
-import { WingmanBanner, WINGMAN_BANNER_HINT_ID, shouldShowWingmanBanner } from './WingmanBanner';
+import { WingmanBanner, WingmanProgressCard, WINGMAN_BANNER_HINT_ID, shouldShowWingmanBanner } from './WingmanBanner';
 import { WingmanIcon } from '../components/icons/WingmanIcon';
 import { WingmanActions } from '../components/views/WingmanPage/WingmanActions';
 import { WingmanOptions } from '../components/views/WingmanPage/WingmanOptions';
@@ -30,12 +30,11 @@ import { cancelWingmanAsk, fetchWingmanStream } from '../api/wingman';
 import { useLocalAssistantSetup } from '../hooks/useLocalAssistantSetup';
 import { WingmanModelNotice } from '../components/views/WingmanPage/WingmanModelNotice';
 import { LOCAL_PROVIDER_IDS } from '../components/views/WingmanPage/premiumProvider';
-import { modelNoticeKind } from '../components/views/WingmanPage/wingmanUtils';
+import { modelNoticeKind, MAX_ASK_CHARS } from '../components/views/WingmanPage/wingmanUtils';
 import { DEV_TOOLS } from '../lib/devTools';
 import { emitRadialBloomFromElement } from '../lib/backgroundEffects';
 import { HelloGreeting } from './HelloGreeting';
 import { dismissHelloGreeting, useHelloGreetingPending } from './helloGreetingStore';
-import { Spinner } from '../components/common/Spinner/Spinner';
 import { Button } from '../components/common/Button/Button';
 import styles from './TopSearch.module.scss';
 
@@ -257,12 +256,14 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
     setOptimistic((m) => ({ ...m, [entry.id]: next }));
   }, [toggleState]);
 
-  // Ask Wingman; once its answer lands the field clears (unless the user typed something else meanwhile).
+  // The field empties as the ask is sent; an over-long or repeated ask keeps its text.
   const askWingmanText = useCallback(async (text: string) => {
     // While another surface has an ask running the service refuses with busy,
     // which the busy panel reports.
-    const result = await askWingmanHook(text);
-    if (result?.kind === 'ok') setQuery((q) => (q.trim() === text ? '' : q));
+    const sending = wingmanStateRef.current !== 'loading' && text.length <= MAX_ASK_CHARS;
+    const pending = askWingmanHook(text);
+    if (sending) setQuery((q) => (q.trim() === text ? '' : q));
+    await pending;
   }, [askWingmanHook]);
 
   // Select a result (row click outside the switch, or Enter). Actions flash the
@@ -448,15 +449,12 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
             </div>
           )}
           {asking && (
-            <div className={styles.assistantPanel} role="region" aria-live="polite" aria-label={t('wingman.title')}>
-              <div className={styles.assistantLoading}>
-                <Spinner size={16} />
-                <span>{t('wingman.usage.duration', { seconds: elapsed })}</span>
-                <Button size="sm" icon={<Square size={12} />} disabled={stopping || !stopId} onClick={() => { if (stopId) { setStopping(true); void cancelWingmanAsk(stopId).then((ok) => { if (!ok) setStopping(false); }, () => setStopping(false)); } }}>
-                  {t('wingman.input.stop')}
-                </Button>
-              </div>
-            </div>
+            <WingmanProgressCard
+              question={(wingman.state === 'loading' ? wingman.question : wingmanPending?.question) ?? ''}
+              seconds={elapsed}
+              canStop={!stopping && !!stopId}
+              onStop={() => { if (stopId) { setStopping(true); void cancelWingmanAsk(stopId).then((ok) => { if (!ok) setStopping(false); }, () => setStopping(false)); } }}
+            />
           )}
           {localSelected && wingmanStatus?.reason === 'runtime_unreachable' && (
             <div className={styles.assistantPanel} role="region" aria-label={t('wingman.title')}>
