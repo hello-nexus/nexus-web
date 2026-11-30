@@ -70,19 +70,27 @@ function paint(
   if (!(identifyPhase(device.id) === null && paintDeviceBytes(canvas, device, frame))) {
     paintLook(canvas, device, slot, frame, pick, pattern, fullscreen, pickOnly);
   }
-  if (locks.length > 0 && identifyPhase(device.id) === null) paintLockedCells(canvas, device, locks);
+  if (locks.length > 0 && identifyPhase(device.id) === null) paintLockedCells(canvas, locks);
 }
 
+// The strip shows color only: brightness never scales it. Dimmed bytes still gate it, so a
+// device driven to black (off, master at zero) reads black.
+const lit = (bytes: Uint8Array) => bytes.some(v => v !== 0);
+
 /**
- * The device's own LED bytes from the output frame, already dimmed by the service. One
+ * The device's own LED bytes from the output frame. They come dimmed by the service, so the
+ * engine's plain bytes stand in while the device is lit, and the dimmed ones are used
+ * when the service sent no plain section. One
  * cell per strip cell, sampled along the LED order (a matrix device reads in
  * wiring order, which is the order the service and the hardware use). False
  * when the frame carries no bytes for it (no frame index, relay connection,
  * lighting off), so the caller falls back to sampling the canvas.
  */
 function paintDeviceBytes(canvas: HTMLCanvasElement, device: LightingDevice, frame: LedFrame): boolean {
-  const bytes = deviceLedBytes(frame.devices, device.frameIndex);
-  if (!bytes) return false;
+  const driven = deviceLedBytes(frame.devices, device.frameIndex);
+  if (!driven) return false;
+  const plain = deviceLedBytes(frame.plain, device.frameIndex);
+  const bytes = plain && lit(driven) ? plain : driven;
   const leds = Math.floor(bytes.length / 3);
   const cells = stripCells(device);
   if (canvas.width !== cells) canvas.width = cells;
@@ -104,20 +112,13 @@ function paintDeviceBytes(canvas: HTMLCanvasElement, device: LightingDevice, fra
 }
 
 /** LED-map colours outrank every look, as on the hardware. */
-function paintLockedCells(canvas: HTMLCanvasElement, device: LightingDevice, locks: readonly LockedCell[]): void {
+function paintLockedCells(canvas: HTMLCanvasElement, locks: readonly LockedCell[]): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const scale = Math.min(1, Math.max(0, (device.brightness ?? 100) / 100));
   for (const [c, color] of locks) {
-    // Brightness scales toward black, as the service applies it.
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = '#000';
-    ctx.fillRect(c, 0, 1, 1);
-    ctx.globalAlpha = scale;
     ctx.fillStyle = color;
     ctx.fillRect(c, 0, 1, 1);
   }
-  ctx.globalAlpha = 1;
 }
 
 function paintLook(
@@ -136,10 +137,6 @@ function paintLook(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  // Per-device brightness is applied after sampling in the service, so mirror
-  // it here or a dimmed device would read at full strength.
-  const scale = Math.min(1, Math.max(0, (device.brightness ?? 100) / 100));
-
   // Identify outranks both: while it runs, the hardware is blinking white and
   // ignoring the frame, so the readout shows the blink, not the look beneath.
   const flash = identifyPhase(device.id);
@@ -154,9 +151,6 @@ function paintLook(
   // does on the hardware.
   if (pick) {
     ctx.globalAlpha = 1;
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, cells, 1);
-    ctx.globalAlpha = scale;
     if (pattern) {
       // A pattern has no single colour: point-sample its midline across the
       // full width, which is how Static evaluates a device (frame stretched to
@@ -169,7 +163,6 @@ function paintLook(
       ctx.fillStyle = pick.hex;
       ctx.fillRect(0, 0, cells, 1);
     }
-    ctx.globalAlpha = 1;
     return;
   }
 
@@ -204,9 +197,9 @@ function paintLook(
       if (Number.isNaN(cx)) continue;
       // The same spot mean the engine reads at an LED.
       const [r, g, b] = sampleSpot({ pixels, w, h }, { sx: (cx / CW) * w, sy: (cy / CH) * h, halfW: Infinity, halfH: Infinity }, device.colorSampling);
-      d[o] = r * scale;
-      d[o + 1] = g * scale;
-      d[o + 2] = b * scale;
+      d[o] = r;
+      d[o + 1] = g;
+      d[o + 2] = b;
     }
     ctx.putImageData(img, 0, 0);
     return;
@@ -223,9 +216,9 @@ function paintLook(
     const at = ledSample(device, led, leds, w, h, { fullFrame: fullscreen, slot });
     const [r, g, b] = fullscreen ? sampleBox(frameView, at, device.colorSampling) : sampleSpot(frameView, at, device.colorSampling);
     const o = i * 4;
-    d[o] = r * scale;
-    d[o + 1] = g * scale;
-    d[o + 2] = b * scale;
+    d[o] = r;
+    d[o + 1] = g;
+    d[o + 2] = b;
     d[o + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
@@ -295,12 +288,10 @@ export const DeviceLedStrip = memo(function DeviceLedStrip({ device, slot, pick,
 
   // A pick or a decoded pattern lands between frames, so repaint immediately
   // instead of waiting for the next one.
-  // brightness is in the deps because it scales the paint: with no frames
-  // arriving (a per-device surface) nothing else would ever repaint it.
   useEffect(() => {
     const el = ref.current;
     if (el) paint(el, deviceRef.current, slot, frameRef.current, pick, pattern, !!fullscreen, !!pickOnly, locks);
-  }, [pick, pattern, fullscreen, pickOnly, device.brightness, slot, locks]);
+  }, [pick, pattern, fullscreen, pickOnly, slot, locks]);
 
   return <canvas ref={ref} className={styles.ledStrip} aria-hidden />;
 });

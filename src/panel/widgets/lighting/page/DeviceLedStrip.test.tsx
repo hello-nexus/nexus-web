@@ -95,7 +95,20 @@ describe('DeviceLedStrip', () => {
       expect(ctx.fillRect).not.toHaveBeenCalled();
     });
 
-    it('does not dim the bytes again: they already carry the brightness', () => {
+    it('shows the plain bytes, not the dimmed ones, so brightness never changes the strip', () => {
+      const dimmed = new Uint8Array([25, 0, 0, 0, 25, 0, 0, 0, 25, 25, 25, 25]);
+      publishLedFrame(null, 0, 0, new Map([[7, dimmed]]), new Map([[7, bytes]]));
+      render(<DeviceLedStrip device={{ ...withIndex, brightness: 10 }} />);
+      expect([...lastImage()]).toEqual([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255]);
+    });
+
+    it('reads black when the device is driven to black, whatever the plain bytes are', () => {
+      publishLedFrame(null, 0, 0, new Map([[7, new Uint8Array(12)]]), new Map([[7, bytes]]));
+      render(<DeviceLedStrip device={withIndex} />);
+      expect([...lastImage()].slice(0, 3)).toEqual([0, 0, 0]);
+    });
+
+    it('uses the dimmed bytes as they are when the service sent no plain section', () => {
       publishLedFrame(null, 0, 0, new Map([[7, bytes]]));
       render(<DeviceLedStrip device={{ ...withIndex, brightness: 50 }} />);
       expect(lastImage()[0]).toBe(255);
@@ -113,10 +126,10 @@ describe('DeviceLedStrip', () => {
       expect([...reds].sort((a, b) => a - b)).toEqual(reds);
     });
 
-    it('still applies brightness to the canvas-sampling fallback, whose pixels are pre-brightness', () => {
+    it('ignores brightness on the canvas-sampling fallback', () => {
       publishRed();
       render(<DeviceLedStrip device={{ ...withIndex, brightness: 50 }} />);
-      expect(lastImage()[0]).toBe(128);
+      expect(lastImage()[0]).toBe(255);
     });
 
     it('falls back to sampling the canvas when the frame has no bytes for it', () => {
