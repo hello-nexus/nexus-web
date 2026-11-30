@@ -102,8 +102,14 @@ describe('DeviceLedStrip', () => {
       expect([...lastImage()]).toEqual([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255]);
     });
 
-    it('reads black when the device is driven to black, whatever the plain bytes are', () => {
+    it('draws the plain bytes even when the driven bytes are all black', () => {
       publishLedFrame(null, 0, 0, new Map([[7, new Uint8Array(12)]]), new Map([[7, bytes]]));
+      render(<DeviceLedStrip device={withIndex} />);
+      expect([...lastImage()].slice(0, 3)).toEqual([255, 0, 0]);
+    });
+
+    it('reads black when the service sends black plain bytes for an off device', () => {
+      publishLedFrame(null, 0, 0, new Map([[7, new Uint8Array(12)]]), new Map([[7, new Uint8Array(12)]]));
       render(<DeviceLedStrip device={withIndex} />);
       expect([...lastImage()].slice(0, 3)).toEqual([0, 0, 0]);
     });
