@@ -115,6 +115,8 @@ export interface TryxSplitSnapshot {
   sensors: TryxSplitSensor[];
   maxSensors: number;
   fonts: string[];
+  /** Split is on but an area has no clip, so the panel stays on the full-screen frame. Absent from an older service. */
+  waitingForClips?: boolean;
 }
 
 export interface TryxPreset {

@@ -1,4 +1,6 @@
 import { Film, Sparkles, ArrowLeftRight } from 'lucide-react';
+import { InlineError } from '../../common/InlineError/InlineError';
+import { Notice } from '../../common/Notice/Notice';
 import { Button } from '../../common/Button/Button';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import { EffectCard } from '../../common/EffectCard/EffectCard';
@@ -6,7 +8,16 @@ import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { SettingRow, SettingSelect, SettingToggle } from '../../common/SettingRow/SettingRow';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { useTranslation } from '../../../lib/i18n';
-import type { TryxMediaItem, TryxSplitArea, TryxSplitAreaOverlay, TryxSplitColor, TryxSplitSnapshot } from '../../../api/tryx';
+import {
+  TRYX_SPLIT_MEDIA_WIDTH,
+  TRYX_SPLIT_MEDIA_HEIGHT,
+  type TryxMediaItem,
+  type TryxSplitArea,
+  type TryxSplitAreaOverlay,
+  type TryxSplitColor,
+  type TryxSplitSensor,
+  type TryxSplitSnapshot,
+} from '../../../api/tryx';
 import { TRYX_OVERLAY_ALIGNS, TRYX_OVERLAY_ALIGN_LABEL_KEYS, tryxFontCssStyle, type TryxOverlayAlign } from './tryxOverlayUtils';
 import {
   TRYX_SPLIT_AREAS,
@@ -23,13 +34,18 @@ import {
 } from './tryxSplitUtils';
 import styles from './TryxDevicePage.module.scss';
 
-const SPLIT_ASPECT = 1120 / 1080;
+const SPLIT_ASPECT = TRYX_SPLIT_MEDIA_WIDTH / TRYX_SPLIT_MEDIA_HEIGHT;
 
 // Fallback thumbnail for a clip with no local frame.
 const MEDIA_PLACEHOLDER =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 48'%3E%3Crect width='96' height='48' fill='%23808890' opacity='0.10'/%3E%3C/svg%3E";
 
 const clipDisplayName = (name: string): string => name.split('.h264_')[0] || name;
+
+function splitSensorLabel(t: (key: string) => string, id: string, catalog: readonly TryxSplitSensor[]): string {
+  const key = TRYX_SPLIT_SENSOR_LABEL_KEYS[id];
+  return key ? t(key) : (catalog.find(s => s.id === id)?.label ?? id);
+}
 
 /** Per-area System Info, text color, alignment, font and badges. */
 export function TryxSplitDisplay({ split, onOverlayChange }: {
@@ -63,7 +79,7 @@ export function TryxSplitDisplay({ split, onOverlayChange }: {
                 onToggleKey={id => change({ sensors: toggleSplitSensor(overlay.sensors, id, catalogIds, split.maxSensors) })}
                 options={split.sensors.map(s => ({
                   key: s.id,
-                  label: t(TRYX_SPLIT_SENSOR_LABEL_KEYS[s.id] ?? 'devices.tryx.splitSystemInfo'),
+                  label: splitSensorLabel(t, s.id, split.sensors),
                   disabled: atLimit && !overlay.sensors.includes(s.id),
                 }))}
               />
@@ -108,10 +124,11 @@ export function TryxSplitDisplay({ split, onOverlayChange }: {
 }
 
 /** Per-area clip galleries with upload, Klipy and the swap action. */
-export function TryxSplitMedia({ split, media, uploading, onPick, onSwap, onUpload, onKlipy, onDelete }: {
+export function TryxSplitMedia({ split, media, uploading, uploadFailed, onPick, onSwap, onUpload, onKlipy, onDelete }: {
   split: TryxSplitSnapshot;
   media: TryxMediaItem[];
   uploading: boolean;
+  uploadFailed: boolean;
   onPick: (area: TryxSplitArea, name: string) => void;
   onSwap: () => void;
   onUpload: (area: TryxSplitArea) => void;
@@ -153,6 +170,7 @@ export function TryxSplitMedia({ split, media, uploading, onPick, onSwap, onUplo
                   )}
                 </div>
               </div>
+              {uploadFailed && <InlineError>{t('devices.tryx.uploadFailed')}</InlineError>}
               {media.length > 0 ? (
                 <div className={styles.mediaGrid}>
                   {media.map(item => (
@@ -187,10 +205,19 @@ export function TryxSplitMedia({ split, media, uploading, onPick, onSwap, onUplo
 }
 
 /** Two square halves of the panel, each with its clip frame and system-info labels. */
-export function TryxSplitPreview({ split, media }: { split: TryxSplitSnapshot; media: TryxMediaItem[] }) {
+export function TryxSplitPreview({ split, media, fullThumb }: {
+  split: TryxSplitSnapshot;
+  media: TryxMediaItem[];
+  fullThumb: string | null;
+}) {
   const { t } = useTranslation();
+  const waiting = !!split.waitingForClips;
   return (
-    <div className={styles.splitPreview}>
+    <>
+    <div
+      className={styles.splitPreview}
+      style={waiting && fullThumb ? { backgroundImage: `url(${fullThumb})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
+    >
       {TRYX_SPLIT_AREAS.map(area => {
         const overlay = splitAreaOverlay(split, area);
         const thumb = findSplitClip(media, splitAreaMedia(split, area))?.thumb;
@@ -198,9 +225,9 @@ export function TryxSplitPreview({ split, media }: { split: TryxSplitSnapshot; m
           <div
             key={area}
             className={styles.splitPreviewArea}
-            style={thumb ? { backgroundImage: `url(${thumb})` } : undefined}
+            style={thumb && !waiting ? { backgroundImage: `url(${thumb})` } : undefined}
           >
-            <div
+            {!waiting && <div
               className={styles.splitPreviewText}
               style={{
                 ...tryxFontCssStyle(overlay.font),
@@ -209,12 +236,14 @@ export function TryxSplitPreview({ split, media }: { split: TryxSplitSnapshot; m
               }}
             >
               {overlay.sensors.map(id => (
-                <span key={id}>{t(TRYX_SPLIT_SENSOR_LABEL_KEYS[id] ?? 'devices.tryx.splitSystemInfo')}</span>
+                <span key={id}>{splitSensorLabel(t, id, split.sensors)}</span>
               ))}
-            </div>
+            </div>}
           </div>
         );
       })}
     </div>
+    {waiting && <Notice tone="warning" role="status">{t('devices.tryx.splitWaitingForClips')}</Notice>}
+    </>
   );
 }

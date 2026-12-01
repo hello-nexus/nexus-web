@@ -696,4 +696,16 @@ describe('TryxDevicePage - screen splitting', () => {
 
     expect(tryxApi.setTryxSplitOverlay).toHaveBeenCalledWith('right', { ...area, sensors: ['cpu-freq'] });
   });
+
+  it('shows the waiting notice only while an area has no clip', async () => {
+    mockGetTryxStatus.mockResolvedValue({ ...splitStatus(true), split: { ...splitStatus(true).split, waitingForClips: true } });
+    await renderPage();
+    expect(screen.getByText('devices.tryx.splitWaitingForClips')).toBeInTheDocument();
+  });
+
+  it('hides the waiting notice when both areas have clips', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    await renderPage();
+    expect(screen.queryByText('devices.tryx.splitWaitingForClips')).toBeNull();
+  });
 });

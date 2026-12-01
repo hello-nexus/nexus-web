@@ -4,6 +4,7 @@ import {
   DEFAULT_SPLIT_AREA,
   humanizeFontId,
   isSplitClip,
+  sameSplitState,
   splitFontLabelKey,
   swapSplitMedia,
   toggleSplitSensor,
@@ -70,5 +71,13 @@ describe('fonts and clips', () => {
   it('recognizes split clips by suffix', () => {
     expect(isSplitClip('x.png.h264_1120x1080')).toBe(true);
     expect(isSplitClip('x.mp4.h264_2240x1080')).toBe(false);
+  });
+});
+
+describe('sameSplitState', () => {
+  it('ignores the catalogs but not the overlays', () => {
+    expect(sameSplitState(SNAP, { ...SNAP, fonts: ['x'], sensors: [{ id: 'a', label: 'a', unit: '' }] })).toBe(true);
+    expect(sameSplitState(SNAP, { ...SNAP, left: { ...SNAP.left, color: 'black' } })).toBe(false);
+    expect(sameSplitState(SNAP, { ...SNAP, enabled: false })).toBe(false);
   });
 });

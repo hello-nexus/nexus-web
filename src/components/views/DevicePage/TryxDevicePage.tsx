@@ -97,7 +97,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { localizeNumbers } from '../../../lib/units';
 import { useTryxSimulated } from '../../../lib/tryxSimulation';
 import { TryxSplitDisplay, TryxSplitMedia, TryxSplitPreview } from './TryxSplitPanels';
-import { withSplitMedia, withSplitOverlay, swapSplitMedia } from './tryxSplitUtils';
+import { sameSplitState, withSplitMedia, withSplitOverlay, swapSplitMedia } from './tryxSplitUtils';
 import styles from './TryxDevicePage.module.scss';
 import { useReportDeviceWaiting } from './deviceDetecting';
 
@@ -239,6 +239,8 @@ export function TryxDevicePage() {
     area?: TryxSplitArea;
   } | null>(null);
   const [klipyArea, setKlipyArea] = useState<TryxSplitArea | undefined>(undefined);
+  const splitFetchRef = useRef(false);
+  const [uploadError, setUploadError] = useState(false);
   const splitUploadAreaRef = useRef<TryxSplitArea | undefined>(undefined);
   const [klipyOpen, setKlipyOpen] = useState(false);
   const [klipyBusy, setKlipyBusy] = useState<string | null>(null);
@@ -306,10 +308,13 @@ export function TryxDevicePage() {
   }, []);
 
   const refreshMedia = useCallback(async () => {
-    const [m, sm] = await Promise.all([getTryxMedia(), getTryxSplitMedia()]);
+    const [m, sm] = await Promise.all([
+      getTryxMedia(),
+      splitFetchRef.current ? getTryxSplitMedia().catch(() => null) : Promise.resolve(null),
+    ]);
     if (aliveRef.current) {
       setMedia(m);
-      setSplitMedia(sm);
+      if (sm) setSplitMedia(sm);
     }
   }, []);
 
@@ -423,6 +428,18 @@ export function TryxDevicePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overlayItemsNeedingFix]);
 
+  const split = splitOverride ?? status?.split ?? null;
+  const splitEnabled = !!split?.enabled;
+  splitFetchRef.current = splitEnabled;
+  useEffect(() => {
+    if (splitOverride && status?.split && sameSplitState(status.split, splitOverride)) setSplitOverride(null);
+  }, [status?.split, splitOverride]);
+  const splitSeenRef = useRef(false);
+  useEffect(() => {
+    if (splitEnabled || splitSeenRef.current) void refreshMedia();
+    splitSeenRef.current = true;
+  }, [splitEnabled, refreshMedia]);
+
   // Optimistic rotation wins until the poll reports it back.
   const polledRotation = normalizeTryxRotation(status?.state?.rotation);
   const rotation = rotationOverride ?? polledRotation;
@@ -453,7 +470,7 @@ export function TryxDevicePage() {
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [tab, initialLoading, rotated]);
+  }, [tab, initialLoading, rotated, splitEnabled]);
 
   // Flushes a pending debounced overlay push immediately instead of
   // discarding it, so navigating away right after an edit still persists it.
@@ -668,15 +685,15 @@ export function TryxDevicePage() {
     commitOverlay(next, false, overlayAlign);
   };
 
-  const split = splitOverride ?? status?.split ?? null;
-  const splitEnabled = !!split?.enabled;
-
-  // The service stores each write immediately, so the next status is canonical once it acks.
+  // The override holds until a polled status shows it, so a poll already in flight cannot flash the old state.
   const commitSplit = useCallback((next: TryxSplitSnapshot, send: () => Promise<boolean>) => {
     setSplitOverride(next);
-    void send().then(async ok => {
-      if (ok) await refreshStatus();
-      if (aliveRef.current) setSplitOverride(cur => (cur === next ? null : cur));
+    void send().then(ok => {
+      if (ok) {
+        void refreshStatus();
+      } else if (aliveRef.current) {
+        setSplitOverride(cur => (cur === next ? null : cur));
+      }
     });
   }, [refreshStatus]);
 
@@ -750,13 +767,14 @@ export function TryxDevicePage() {
     // The cropper stays mounted + busy (converting overlay, controls locked) until the
     // transcode and panel transfer finish.
     setUploading(true);
+    setUploadError(false);
     try {
       const upload = file ?? (rawUrl ? await fetchStagedFile(rawUrl, name) : null);
       if (upload) {
         // The service already switched the panel to the new clip; highlight it now rather
         // than on the next status poll.
         if (area) {
-          await uploadTryxSplitMedia(upload, crop, area);
+          if (!(await uploadTryxSplitMedia(upload, crop, area)) && aliveRef.current) setUploadError(true);
         } else {
           const uploaded = await uploadTryxMedia(upload, crop);
           if (uploaded && aliveRef.current) {
@@ -924,7 +942,7 @@ export function TryxDevicePage() {
                     void setTryxBrightness(rounded);
                   }}
                 />
-                {!splitEnabled && <SettingSelect
+                <SettingSelect
                   label={t('devices.tryx.rotation')}
                   value={String(rotation)}
                   options={TRYX_ROTATIONS.map(r => ({ value: String(r), label: t(ROTATION_LABEL_KEYS[r]) }))}
@@ -935,7 +953,7 @@ export function TryxDevicePage() {
                       if (!ok) setRotationOverride(cur => (cur === next ? null : cur));
                     });
                   }}
-                />}
+                />
                 <SettingToggle
                   label={t('devices.lcd.sleepWhenLocked')}
                   checked={sleepWhenLocked}
@@ -1047,6 +1065,7 @@ export function TryxDevicePage() {
                   split={split}
                   media={splitMedia}
                   uploading={uploading}
+                  uploadFailed={uploadError}
                   onPick={handleSplitPick}
                   onSwap={handleSplitSwap}
                   onUpload={handleSplitUpload}
@@ -1227,7 +1246,7 @@ export function TryxDevicePage() {
 
         <div className={styles.previewPane}>
           {splitEnabled && split ? (
-            <TryxSplitPreview split={split} media={splitMedia} />
+            <TryxSplitPreview split={split} media={splitMedia} fullThumb={previewThumbUrl} />
           ) : (
           <div
             ref={previewCanvasRef}

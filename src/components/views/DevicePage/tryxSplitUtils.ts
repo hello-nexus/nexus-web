@@ -98,3 +98,12 @@ export function isSplitClip(name: string): boolean {
 export function findSplitClip(items: readonly TryxMediaItem[], name: string): TryxMediaItem | undefined {
   return name ? items.find(m => m.name === name) : undefined;
 }
+
+/** Compares the user-visible split state, ignoring the sensor and font catalogs. */
+export function sameSplitState(a: TryxSplitSnapshot, b: TryxSplitSnapshot): boolean {
+  return a.enabled === b.enabled
+    && a.leftMedia === b.leftMedia
+    && a.rightMedia === b.rightMedia
+    && JSON.stringify(a.left) === JSON.stringify(b.left)
+    && JSON.stringify(a.right) === JSON.stringify(b.right);
+}
