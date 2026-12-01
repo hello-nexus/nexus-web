@@ -724,6 +724,7 @@ export function TryxDevicePage() {
 
   const handleSplitMode = (enabled: boolean) => {
     if (!split) return;
+    clearHighlight();
     commitSplit({ ...split, enabled }, () => setTryxSplitMode(enabled));
   };
   const handleSelectArea = useCallback((area: TryxSplitArea) => {
@@ -736,7 +737,11 @@ export function TryxDevicePage() {
     // Re-arm on the next frame so the flash restarts when the same area is clicked twice.
     highlightFrameRef.current = requestAnimationFrame(() => setHighlightArea(area));
   }, []);
-  const clearHighlight = useCallback(() => setHighlightArea(null), []);
+  // Also cancels the pending re-arm, so a tab or mode switch mid-flash cannot replay it later.
+  const clearHighlight = useCallback(() => {
+    if (highlightFrameRef.current !== undefined) cancelAnimationFrame(highlightFrameRef.current);
+    setHighlightArea(null);
+  }, []);
   useEffect(() => () => {
     if (highlightFrameRef.current !== undefined) cancelAnimationFrame(highlightFrameRef.current);
   }, []);
@@ -921,7 +926,7 @@ export function TryxDevicePage() {
         title="Tryx"
         tabs={TABS}
         activeTab={tab}
-        onTabChange={k => setTab(k as TryxTab)}
+        onTabChange={k => { clearHighlight(); setTab(k as TryxTab); }}
         actions={uploading ? <span className={styles.uploadingBadge}>{t('devices.tryx.uploading')}</span> : null}
       />
       <div className={`${styles.pageBody} pageBody`}>

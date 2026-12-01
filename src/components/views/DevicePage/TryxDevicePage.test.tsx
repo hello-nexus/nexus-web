@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { TryxDevicePage } from './TryxDevicePage';
 import * as tryxApi from '../../../api/tryx';
 
@@ -701,7 +701,7 @@ describe('TryxDevicePage - screen splitting', () => {
 
   it('shows Badge size only for an area with a badge on, and a pick posts it', async () => {
     const base = splitStatus(true);
-    mockGetTryxStatus.mockResolvedValue({ ...base, split: { ...base.split, left: { ...area, cpuBadge: true } } });
+    mockGetTryxStatus.mockResolvedValue({ ...base, split: { ...base.split, left: { ...area, cpuBadge: true, badgeSize: 'normal' } } });
     await renderPage();
     const groups = screen.getAllByRole('radiogroup', { name: 'devices.tryx.splitBadgeSize' });
     expect(groups).toHaveLength(1);
@@ -709,6 +709,23 @@ describe('TryxDevicePage - screen splitting', () => {
     await act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.splitBadgeSizeLarge' })); });
 
     expect(tryxApi.setTryxSplitOverlay).toHaveBeenCalledWith('left', { ...area, cpuBadge: true, badgeSize: 'large' });
+  });
+
+  it('hides Badge size when the service does not report it', async () => {
+    const base = splitStatus(true);
+    mockGetTryxStatus.mockResolvedValue({ ...base, split: { ...base.split, left: { ...area, cpuBadge: true } } });
+    await renderPage();
+    expect(screen.queryByRole('radiogroup', { name: 'devices.tryx.splitBadgeSize' })).toBeNull();
+  });
+
+  it('does not replay a highlight after a tab switch mid-flash', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'devices.tryx.splitPreviewAreaAria:{"area":"devices.tryx.splitAreaRight"}' }));
+    await act(async () => { vi.advanceTimersByTime(50); });
+    fireEvent.click(screen.getByRole('tab', { name: 'devices.tryx.tabMedia' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'devices.tryx.tabDisplay' }));
+    expect(document.querySelector('[class*="splitAreaHighlight"]')).toBeNull();
   });
 
   it('a color change keeps the area\'s badgeSize', async () => {
@@ -732,19 +749,15 @@ describe('TryxDevicePage - screen splitting', () => {
     const rightHalf = () => screen.getByRole('button', { name: 'devices.tryx.splitPreviewAreaAria:{"area":"devices.tryx.splitAreaRight"}' });
     const anchor = () => document.querySelector('[data-split-area="right"]') as HTMLElement;
     const flashing = () => anchor().querySelector('[class*="splitAreaHighlight"]');
-    let scroll: ReturnType<typeof vi.fn>;
-    let hadScroll: boolean;
+    let scroll: MockInstance<Element['scrollIntoView']>;
 
     beforeEach(() => {
-      // jsdom has no scrollIntoView; install a stub and remove it again afterwards.
-      hadScroll = 'scrollIntoView' in Element.prototype;
-      scroll = vi.fn();
-      Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scroll, configurable: true, writable: true });
+      scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
       mockGetTryxStatus.mockResolvedValue(splitStatus(true));
     });
 
     afterEach(() => {
-      if (!hadScroll) delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      scroll.mockRestore();
     });
 
     it('scrolls to that area\'s Display section', async () => {

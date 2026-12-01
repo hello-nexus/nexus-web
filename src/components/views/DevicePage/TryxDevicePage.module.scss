@@ -245,17 +245,13 @@
   text-align: inherit;
   cursor: pointer;
 
-  // Hover cue: a light tint and a hairline, inset inside the divider on the right half.
+  // Hover cue: a light tint and a hairline.
   &::after {
     content: '';
     position: absolute;
     inset: 0;
     pointer-events: none;
     opacity: 0;
-  }
-
-  & + &::after {
-    left: 1px;
   }
 
   &:hover::after {

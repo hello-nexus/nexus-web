@@ -97,11 +97,11 @@ export function findSplitClip(items: readonly TryxMediaItem[], name: string): Tr
   return name ? items.find(m => m.name === name) : undefined;
 }
 
-/** Compares the user-visible split state, ignoring the sensor and font catalogs. */
 // Compared with badgeSize normalized, so an older service that omits it still settles an optimistic override.
 const sameSplitOverlay = (a: TryxSplitAreaOverlay, b: TryxSplitAreaOverlay): boolean =>
   JSON.stringify({ ...a, badgeSize: splitBadgeSize(a) }) === JSON.stringify({ ...b, badgeSize: splitBadgeSize(b) });
 
+/** Compares the user-visible split state, ignoring the sensor and font catalogs. */
 export function sameSplitState(a: TryxSplitSnapshot, b: TryxSplitSnapshot): boolean {
   return a.enabled === b.enabled
     && a.leftMedia === b.leftMedia

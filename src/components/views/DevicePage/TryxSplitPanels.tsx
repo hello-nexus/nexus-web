@@ -142,7 +142,7 @@ export function TryxSplitDisplay({ split, highlight, onHighlightEnd, onOverlayCh
               checked={overlay.gpuBadge}
               onChange={gpuBadge => change({ gpuBadge })}
             />
-            {(overlay.cpuBadge || overlay.gpuBadge) && (
+            {overlay.badgeSize !== undefined && (overlay.cpuBadge || overlay.gpuBadge) && (
               <SettingRow label={t('devices.tryx.splitBadgeSize')}>
                 <ChipGroup
                   ariaLabel={t('devices.tryx.splitBadgeSize')}
