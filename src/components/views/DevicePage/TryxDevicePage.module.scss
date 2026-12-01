@@ -222,22 +222,36 @@
 }
 
 // Split preview: two square halves side by side, matching the panel's 1:1 areas.
+.splitEditorPreview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 56rem;
+  margin-bottom: var(--space-lg, 1.25rem);
+}
+
+// Two square tiles, like the vendor menu: the selected one carries the accent outline.
 .splitPreview {
   display: flex;
+  gap: 0.75rem;
   width: 100%;
   aspect-ratio: 2;
+  box-sizing: border-box;
+  // Room for the selected tile's outline.
+  padding: 3px;
   border-radius: var(--radius-lg);
-  overflow: hidden;
-  background-color: var(--bg-elevated);
 }
 
 .splitPreviewArea {
   flex: 1;
   min-width: 0;
   position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-elevated);
   background-size: cover;
   background-position: center;
-  background-color: transparent;
   border: 0;
   padding: 0;
   font: inherit;
@@ -263,13 +277,20 @@
 
   &:focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: -2px;
-    z-index: 1;
+    outline-offset: 2px;
   }
+}
 
-  & + & {
-    border-left: 1px solid var(--border);
-  }
+.splitPreviewAreaSelected {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+.splitAreaSwitch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .splitPreviewText {
@@ -281,20 +302,4 @@
   gap: 0.35rem;
   font-size: var(--type-small);
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
-}
-
-// Brief flash on the section box the preview just jumped to.
-.splitAreaHighlight {
-  animation: splitAreaFlash 1.4s ease-out;
-}
-
-@keyframes splitAreaFlash {
-  0%,
-  60% {
-    box-shadow: 0 0 0 2px var(--accent);
-  }
-
-  100% {
-    box-shadow: 0 0 0 2px transparent;
-  }
 }

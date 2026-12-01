@@ -43,6 +43,7 @@ import {
   deleteTryxMedia,
   setTryxOverlay,
   setTryxSlideshow,
+  setTryxSplitSlideshow,
   uploadTryxMedia,
   getTryxSplitMedia,
   setTryxSplitMode,
@@ -94,13 +95,13 @@ import {
   type TryxSensorGroup,
   type TryxSensorsByGroup,
 } from './tryxOverlayUtils';
-import { SLIDESHOW_INTERVALS, normalizeSlideshowInterval, slideshowIntervalLabel } from '../../../panel/slideshow/slideshow';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { useTranslation } from '../../../lib/i18n';
 import { localizeNumbers } from '../../../lib/units';
 import { useTryxSimulated } from '../../../lib/tryxSimulation';
-import { TryxSplitDisplay, TryxSplitMedia, TryxSplitPreview } from './TryxSplitPanels';
-import { sameSplitState, withSplitMedia, withSplitOverlay, swapSplitMedia } from './tryxSplitUtils';
+import { TryxSlideshowControls } from './TryxSlideshowControls';
+import { TryxSplitEditor } from './TryxSplitPanels';
+import { sameSplitState, splitAreaOverlay, withSplitMedia, withSplitOverlay, swapSplitMedia } from './tryxSplitUtils';
 import styles from './TryxDevicePage.module.scss';
 import { useReportDeviceWaiting } from './deviceDetecting';
 
@@ -210,7 +211,7 @@ type TryxTab = 'display' | 'media';
  * until the service reports it back.
  */
 export function TryxDevicePage() {
-  const { t, language } = useTranslation();
+  const { t } = useTranslation();
   const { numberFormat, monitoringWholeNumbers, timeFormat, dateFormat } = useUnitPrefs();
   const simulated = useTryxSimulated();
   const [status, setStatus] = useState<TryxStatus | null>(null);
@@ -247,8 +248,8 @@ export function TryxDevicePage() {
     area?: TryxSplitArea;
   } | null>(null);
   const [klipyArea, setKlipyArea] = useState<TryxSplitArea | undefined>(undefined);
-  const [highlightArea, setHighlightArea] = useState<TryxSplitArea | null>(null);
-  const highlightFrameRef = useRef<number | undefined>(undefined);
+  // Which half the area panel edits; it stays while the page is open.
+  const [splitArea, setSplitArea] = useState<TryxSplitArea>('left');
   const splitFetchRef = useRef(false);
   const [uploadError, setUploadError] = useState(false);
   const splitUploadAreaRef = useRef<TryxSplitArea | undefined>(undefined);
@@ -441,10 +442,19 @@ export function TryxDevicePage() {
 
   const split = splitOverride ?? status?.split ?? null;
   const splitEnabled = !!split?.enabled;
+  // Split mode has no tabs: the area panel holds everything per area, so only the Display view applies.
+  const view: TryxTab = splitEnabled ? 'display' : tab;
   splitFetchRef.current = splitEnabled;
   useEffect(() => {
     if (splitOverride && status?.split && sameSplitState(status.split, splitOverride)) setSplitOverride(null);
   }, [status?.split, splitOverride]);
+  // An override another client contradicts never matches a poll; drop it after two polls.
+  useEffect(() => {
+    // The simulated device never polls, so its edits must hold.
+    if (splitOverride == null || simulated) return;
+    const id = window.setTimeout(() => setSplitOverride(null), STATUS_POLL_MS * 2);
+    return () => window.clearTimeout(id);
+  }, [splitOverride, simulated]);
   const splitSeenRef = useRef(false);
   useEffect(() => {
     if (splitEnabled || splitSeenRef.current) void refreshMedia();
@@ -724,27 +734,8 @@ export function TryxDevicePage() {
 
   const handleSplitMode = (enabled: boolean) => {
     if (!split) return;
-    clearHighlight();
     commitSplit({ ...split, enabled }, () => setTryxSplitMode(enabled));
   };
-  const handleSelectArea = useCallback((area: TryxSplitArea) => {
-    const target = document.querySelector(`[data-split-area="${area}"]`);
-    if (!target) return;
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
-    if (highlightFrameRef.current !== undefined) cancelAnimationFrame(highlightFrameRef.current);
-    setHighlightArea(null);
-    // Re-arm on the next frame so the flash restarts when the same area is clicked twice.
-    highlightFrameRef.current = requestAnimationFrame(() => setHighlightArea(area));
-  }, []);
-  // Also cancels the pending re-arm, so a tab or mode switch mid-flash cannot replay it later.
-  const clearHighlight = useCallback(() => {
-    if (highlightFrameRef.current !== undefined) cancelAnimationFrame(highlightFrameRef.current);
-    setHighlightArea(null);
-  }, []);
-  useEffect(() => () => {
-    if (highlightFrameRef.current !== undefined) cancelAnimationFrame(highlightFrameRef.current);
-  }, []);
   const handleSplitOverlay = (area: TryxSplitArea, overlay: TryxSplitAreaOverlay) => {
     if (!split) return;
     commitSplit(withSplitOverlay(split, area, overlay), () => setTryxSplitOverlay(area, overlay));
@@ -753,9 +744,20 @@ export function TryxDevicePage() {
     if (!split) return;
     commitSplit(withSplitMedia(split, area, name), () => setTryxSplitMedia(area, name));
   };
+  const handleSplitSlideshow = (area: TryxSplitArea, patch: Partial<TryxSlideshow>) => {
+    if (!split) return;
+    const overlay = splitAreaOverlay(split, area);
+    if (!overlay.slideshow) return;
+    const next = { ...overlay.slideshow, ...patch };
+    commitSplit(withSplitOverlay(split, area, { ...overlay, slideshow: next }), () => setTryxSplitSlideshow(area, next));
+  };
   const handleSplitSwap = () => {
     if (!split) return;
-    commitSplit(swapSplitMedia(split), swapTryxSplit);
+    // The swap exchanges the gallery tags too, so refetch the lists once it lands.
+    commitSplit(swapSplitMedia(split), () => swapTryxSplit().then(ok => {
+      if (ok) void refreshMedia();
+      return ok;
+    }));
   };
   const handleSplitUpload = (area: TryxSplitArea) => {
     splitUploadAreaRef.current = area;
@@ -924,14 +926,14 @@ export function TryxDevicePage() {
       <ViewHeader
         // eslint-disable-next-line i18next/no-literal-string -- brand name
         title="Tryx"
-        tabs={TABS}
-        activeTab={tab}
-        onTabChange={k => { clearHighlight(); setTab(k as TryxTab); }}
+        tabs={splitEnabled ? undefined : TABS}
+        activeTab={view}
+        onTabChange={k => setTab(k as TryxTab)}
         actions={uploading ? <span className={styles.uploadingBadge}>{t('devices.tryx.uploading')}</span> : null}
       />
       <div className={`${styles.pageBody} pageBody`}>
         <div className={styles.content}>
-          {tab === 'display' && (
+          {view === 'display' && (
             <>
               <SettingsSection title={t('devices.tryx.screenSection')} boxClassName={styles.sectionBox}>
                 <SettingToggle
@@ -1010,7 +1012,26 @@ export function TryxDevicePage() {
                 />
               </SettingsSection>
 
-              {splitEnabled && split && <TryxSplitDisplay split={split} highlight={highlightArea} onHighlightEnd={clearHighlight} onOverlayChange={handleSplitOverlay} />}
+              {splitEnabled && split && (
+                <TryxSplitEditor
+                  split={split}
+                  area={splitArea}
+                  onAreaChange={setSplitArea}
+                  fullThumb={previewThumbUrl}
+                  media={splitMedia}
+                  uploading={uploading}
+                  uploadFailed={uploadError}
+                  pausedAreas={{ left: !!status?.split?.left?.slideshow?.paused, right: !!status?.split?.right?.slideshow?.paused }}
+                  swapDisabled={uploading}
+                  onSwap={handleSplitSwap}
+                  onOverlayChange={handleSplitOverlay}
+                  onSlideshowChange={handleSplitSlideshow}
+                  onPick={handleSplitPick}
+                  onUpload={handleSplitUpload}
+                  onKlipy={area => { setKlipyArea(area); setKlipyOpen(true); }}
+                  onDelete={setPendingDelete}
+                />
+              )}
 
               {!splitEnabled && <SettingsSection title={t('devices.tryx.overlaySection')} boxClassName={styles.sectionBox}>
                 {OVERLAY_ITEM_SLOTS.map(i => (
@@ -1102,22 +1123,8 @@ export function TryxDevicePage() {
             </>
           )}
 
-          {tab === 'media' && (
+          {view === 'media' && (
             <>
-              {splitEnabled && split && (
-                <TryxSplitMedia
-                  split={split}
-                  highlight={highlightArea} onHighlightEnd={clearHighlight}
-                  media={splitMedia}
-                  uploading={uploading}
-                  uploadFailed={uploadError}
-                  onPick={handleSplitPick}
-                  onSwap={handleSplitSwap}
-                  onUpload={handleSplitUpload}
-                  onKlipy={area => { setKlipyArea(area); setKlipyOpen(true); }}
-                  onDelete={setPendingDelete}
-                />
-              )}
               {!splitEnabled && <SettingsSection title={t('devices.tryx.customSection')} boxClassName={styles.sectionBox}>
                 {status?.playMode !== undefined && (
                   <SettingRow label={t('devices.tryx.playMode')}>
@@ -1137,42 +1144,12 @@ export function TryxDevicePage() {
                     />
                   </SettingRow>
                 )}
-                <SettingToggle
-                  label={t('devices.tryx.slideshow')}
-                  description={slideshowPaused ? t('devices.tryx.playModeSlideshowHint') : t('devices.tryx.slideshowHint')}
-                  disabled={slideshowPaused}
-                  checked={slideshow.enabled}
-                  onChange={enabled => handleSlideshowChange({ enabled })}
+                <TryxSlideshowControls
+                  slideshow={slideshow}
+                  paused={slideshowPaused}
+                  pausedHint={t('devices.tryx.playModeSlideshowHint')}
+                  onChange={handleSlideshowChange}
                 />
-                {slideshow.enabled && (
-                  <SettingSelect
-                    label={t('slideshow.interval')}
-                    value={String(normalizeSlideshowInterval(slideshow.intervalSec, DEFAULT_TRYX_SLIDESHOW.intervalSec))}
-                    options={SLIDESHOW_INTERVALS.map(seconds => ({
-                      value: String(seconds),
-                      label: slideshowIntervalLabel(t, language, seconds),
-                    }))}
-                    disabled={slideshowPaused}
-                    onChange={value => handleSlideshowChange({ intervalSec: Number(value) })}
-                  />
-                )}
-                {slideshow.enabled && (
-                  <SettingToggle
-                    label={t('slideshow.shuffle')}
-                    checked={slideshow.shuffle}
-                    disabled={slideshowPaused}
-                    onChange={shuffle => handleSlideshowChange({ shuffle })}
-                  />
-                )}
-                {slideshow.enabled && (
-                  <SettingToggle
-                    label={t('slideshow.finishVideos')}
-                    description={t('slideshow.finishVideosHint')}
-                    checked={slideshow.finishVideos}
-                    disabled={slideshowPaused}
-                    onChange={finishVideos => handleSlideshowChange({ finishVideos })}
-                  />
-                )}
                 <div className={styles.libraryBlock}>
                   <div className={styles.libraryHeaderRow}>
                     <div className={styles.libraryActions}>
@@ -1311,10 +1288,7 @@ export function TryxDevicePage() {
           )}
         </div>
 
-        <div className={styles.previewPane}>
-          {splitEnabled && split ? (
-            <TryxSplitPreview split={split} media={splitMedia} fullThumb={previewThumbUrl} onSelectArea={handleSelectArea} />
-          ) : (
+        {!splitEnabled && <div className={styles.previewPane}>
           <div
             ref={previewCanvasRef}
             className={`${styles.previewCanvas} ${rotated ? styles.previewCanvasPortrait : ''}`}
@@ -1377,11 +1351,10 @@ export function TryxDevicePage() {
               );
             })}
           </div>
-          )}
-          {tab === 'display' && !splitEnabled && hasEnabledOverlayItem && (
+          {tab === 'display' && hasEnabledOverlayItem && (
             <span className={styles.dragHint}>{t('devices.tryx.overlayDragHint')}</span>
           )}
-        </div>
+        </div>}
       </div>
 
       <input

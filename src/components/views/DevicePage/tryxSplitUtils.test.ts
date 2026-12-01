@@ -5,6 +5,7 @@ import {
   isSplitClip,
   sameSplitState,
   splitBadgeSize,
+  splitMediaForArea,
   swapSplitMedia,
   toggleSplitSensor,
   withSplitMedia,
@@ -84,5 +85,28 @@ describe('splitBadgeSize', () => {
     expect(splitBadgeSize(SNAP.left)).toBe('normal');
     expect(splitBadgeSize({ ...SNAP.left, badgeSize: 'huge' as never })).toBe('normal');
     expect(splitBadgeSize({ ...SNAP.left, badgeSize: 'large' })).toBe('large');
+  });
+});
+
+describe('splitMediaForArea', () => {
+  const item = (name: string, area?: 'left' | 'right' | null) => ({ name, durationSec: 1, area });
+  it('keeps an area\'s own and untagged clips', () => {
+    const items = [item('a', 'left'), item('b', 'right'), item('c'), item('d', null)];
+    expect(splitMediaForArea(items, 'left').map(m => m.name)).toEqual(['a', 'c', 'd']);
+    expect(splitMediaForArea(items, 'right').map(m => m.name)).toEqual(['b', 'c', 'd']);
+  });
+  it('lists every clip in both areas when the service sends no tags', () => {
+    const items = [item('a'), item('b')];
+    expect(splitMediaForArea(items, 'left')).toHaveLength(2);
+    expect(splitMediaForArea(items, 'right')).toHaveLength(2);
+  });
+});
+
+describe('sameSplitState slideshow', () => {
+  const show = { enabled: true, intervalSec: 10, shuffle: false, finishVideos: true };
+  const withShow = (s: object) => ({ ...SNAP, left: { ...SNAP.left, slideshow: { ...show, ...s } } });
+  it('ignores the status-only paused flag but not the settings', () => {
+    expect(sameSplitState(withShow({ paused: true }), withShow({ paused: false }))).toBe(true);
+    expect(sameSplitState(withShow({}), withShow({ shuffle: true }))).toBe(false);
   });
 });

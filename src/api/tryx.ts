@@ -103,6 +103,8 @@ export interface TryxSplitAreaOverlay {
   gpuBadge: boolean;
   /** Absent from an older service, which reads as normal. */
   badgeSize?: TryxSplitBadgeSize;
+  /** Per-area slideshow. Absent from an older service. Never sent with the overlay. */
+  slideshow?: TryxSlideshow;
 }
 
 export interface TryxSplitSensor {
@@ -147,6 +149,8 @@ export interface TryxMediaItem {
   durationSec: number;
   /** Human name for media Nexus did not upload (from Kanali's library); shown instead of the device filename. */
   label?: string;
+  /** Split gallery only: the area this clip belongs to. Absent or null means both; an older service omits it. */
+  area?: TryxSplitArea | null;
 }
 
 interface OkResponse {
@@ -165,12 +169,23 @@ const SIM_SPLIT_SENSOR_IDS = [
 
 const SIM_SPLIT_AREA: TryxSplitAreaOverlay = {
   sensors: [], color: 'white', align: 'left', font: 'roboto-regular', cpuBadge: false, gpuBadge: false,
+  badgeSize: 'normal', slideshow: { ...DEFAULT_TRYX_SLIDESHOW, paused: false },
 };
+
+const simThumb = (hue: number): string =>
+  `data:image/svg+xml;base64,${btoa(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'><rect width='96' height='96' fill='hsl(${hue} 55% 45%)'/></svg>`)}`;
+
+// Simulated 1:1 gallery: one clip per area plus a shared one.
+const SIM_SPLIT_MEDIA: TryxMediaItem[] = [
+  { name: 'sim-left.h264_1120x1080', label: 'Left clip', thumb: simThumb(200), durationSec: 5, area: 'left' },
+  { name: 'sim-right.h264_1120x1080', label: 'Right clip', thumb: simThumb(20), durationSec: 5, area: 'right' },
+  { name: 'sim-both.h264_1120x1080', label: 'Shared clip', thumb: simThumb(120), durationSec: 5 },
+];
 
 const SIM_SPLIT: TryxSplitSnapshot = {
   enabled: false,
-  leftMedia: '',
-  rightMedia: '',
+  leftMedia: 'sim-left.h264_1120x1080',
+  rightMedia: 'sim-right.h264_1120x1080',
   left: SIM_SPLIT_AREA,
   right: SIM_SPLIT_AREA,
   sensors: SIM_SPLIT_SENSOR_IDS.map(id => ({ id, label: id, unit: '' })),
@@ -363,7 +378,7 @@ export async function installTryxCloudMaterial(id: number): Promise<TryxCloudIns
 // Screen Splitting. Every write applies immediately service-side.
 
 export async function getTryxSplitMedia(): Promise<TryxMediaItem[]> {
-  if (isTryxSimulated()) return [];
+  if (isTryxSimulated()) return SIM_SPLIT_MEDIA;
   const r = await fetchService<{ media: TryxMediaItem[] }>('/tryx/split/media');
   return r?.media ?? [];
 }
@@ -385,7 +400,16 @@ export async function swapTryxSplit(): Promise<boolean> {
 
 export async function setTryxSplitOverlay(area: TryxSplitArea, overlay: TryxSplitAreaOverlay): Promise<boolean> {
   if (isTryxSimulated()) return true;
-  return isOk(await postService<OkResponse>('/tryx/split/overlay', { area, overlay }));
+  // The service keeps the area's slideshow on an overlay post; it has its own route.
+  const body = { ...overlay };
+  delete body.slideshow;
+  return isOk(await postService<OkResponse>('/tryx/split/overlay', { area, overlay: body }));
+}
+
+export async function setTryxSplitSlideshow(area: TryxSplitArea, slideshow: TryxSlideshow): Promise<boolean> {
+  if (isTryxSimulated()) return true;
+  const body = { enabled: slideshow.enabled, intervalSec: slideshow.intervalSec, shuffle: slideshow.shuffle, finishVideos: slideshow.finishVideos };
+  return isOk(await postService<OkResponse>('/tryx/split/slideshow', { area, slideshow: body }));
 }
 
 // Split areas are 1:1 halves of the 2:1 panel.

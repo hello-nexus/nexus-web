@@ -65,6 +65,11 @@ export function withSplitOverlay(split: TryxSplitSnapshot, area: TryxSplitArea, 
   return { ...split, [area]: overlay };
 }
 
+/** The clips an area's gallery lists: its own plus the untagged ones, so a service without tags lists all in both. */
+export function splitMediaForArea(items: readonly TryxMediaItem[], area: TryxSplitArea): TryxMediaItem[] {
+  return items.filter(m => !m.area || m.area === area);
+}
+
 /** Returns the snapshot with one area's clip replaced. */
 export function withSplitMedia(split: TryxSplitSnapshot, area: TryxSplitArea, name: string): TryxSplitSnapshot {
   return area === 'left' ? { ...split, leftMedia: name } : { ...split, rightMedia: name };
@@ -98,8 +103,13 @@ export function findSplitClip(items: readonly TryxMediaItem[], name: string): Tr
 }
 
 // Compared with badgeSize normalized, so an older service that omits it still settles an optimistic override.
-const sameSplitOverlay = (a: TryxSplitAreaOverlay, b: TryxSplitAreaOverlay): boolean =>
-  JSON.stringify({ ...a, badgeSize: splitBadgeSize(a) }) === JSON.stringify({ ...b, badgeSize: splitBadgeSize(b) });
+// The slideshow's status-only paused flag is left out, since an edit never carries a fresh one.
+const comparable = (o: TryxSplitAreaOverlay): string => {
+  const { slideshow, ...rest } = o;
+  const show = slideshow && { enabled: slideshow.enabled, intervalSec: slideshow.intervalSec, shuffle: slideshow.shuffle, finishVideos: slideshow.finishVideos };
+  return JSON.stringify({ ...rest, badgeSize: splitBadgeSize(o), slideshow: show });
+};
+const sameSplitOverlay = (a: TryxSplitAreaOverlay, b: TryxSplitAreaOverlay): boolean => comparable(a) === comparable(b);
 
 /** Compares the user-visible split state, ignoring the sensor and font catalogs. */
 export function sameSplitState(a: TryxSplitSnapshot, b: TryxSplitSnapshot): boolean {
