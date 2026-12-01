@@ -538,8 +538,16 @@ export function TryxDevicePage() {
   useEffect(() => {
     if (playModeOverride != null && polledPlayMode === playModeOverride) setPlayModeOverride(null);
   }, [polledPlayMode, playModeOverride]);
+  // An override another client contradicts never matches a poll; drop it after two polls.
+  useEffect(() => {
+    if (playModeOverride == null) return;
+    const id = window.setTimeout(() => setPlayModeOverride(null), STATUS_POLL_MS * 2);
+    return () => window.clearTimeout(id);
+  }, [playModeOverride]);
   const slideshow = slideshowOverride ?? status?.slideshow ?? DEFAULT_TRYX_SLIDESHOW;
-  const slideshowPaused = !!status?.slideshow?.paused;
+  const slideshowPaused = playModeOverride != null
+    ? playModeOverride !== 'single' || splitEnabled
+    : !!status?.slideshow?.paused;
   useEffect(() => {
     if (slideshowOverride && status?.slideshow && sameSlideshow(status.slideshow, slideshowOverride)) {
       setSlideshowOverride(null);
@@ -1098,7 +1106,9 @@ export function TryxDevicePage() {
                         const mode = key as TryxPlayMode;
                         setPlayModeOverride(mode);
                         void setTryxPlayMode(mode).then(ok => {
-                          if (!ok) setPlayModeOverride(cur => (cur === mode ? null : cur));
+                          if (ok) return;
+                          setPlayModeOverride(cur => (cur === mode ? null : cur));
+                          void refreshStatus();
                         });
                       }}
                       options={TRYX_PLAY_MODES.map(m => ({ key: m, label: t(PLAY_MODE_LABEL_KEYS[m]) }))}

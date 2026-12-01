@@ -727,6 +727,18 @@ describe('TryxDevicePage - play mode', () => {
     expect(screen.getByText('devices.tryx.playModeSlideshowHint')).toBeInTheDocument();
   });
 
+  it('a rejected mode drops the override and refetches status', async () => {
+    mockGetTryxStatus.mockResolvedValue(withMode('single'));
+    vi.mocked(tryxApi.setTryxPlayMode).mockResolvedValue(false);
+    await renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'devices.tryx.tabMedia' }));
+    mockGetTryxStatus.mockClear();
+    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.playModeLoop' })); });
+
+    expect(mockGetTryxStatus).toHaveBeenCalled();
+    expect(screen.getByRole('radio', { name: 'devices.tryx.playModeSingle' })).toBeChecked();
+  });
+
   it('shows no control on a service without play mode', async () => {
     await renderPage();
     fireEvent.click(screen.getByRole('tab', { name: 'devices.tryx.tabMedia' }));
