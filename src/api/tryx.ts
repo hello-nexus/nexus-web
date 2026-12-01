@@ -79,6 +79,42 @@ export interface TryxStatus {
   sleepWhenLocked?: boolean | null;
   /** The service's resolved OS hour cycle, used for a 'system' time format. Absent from an older service. */
   systemClock12h?: boolean;
+  /** Screen Splitting. Absent from a service that predates it. */
+  split?: TryxSplitSnapshot;
+}
+
+export type TryxSplitArea = 'left' | 'right';
+export type TryxSplitColor = 'white' | 'black';
+
+/** One split area's overlay; sent whole on every edit. */
+export interface TryxSplitAreaOverlay {
+  /** Catalog ids, at most TryxSplitSnapshot.maxSensors. */
+  sensors: string[];
+  color: TryxSplitColor;
+  align: 'left' | 'center' | 'right';
+  font: string;
+  cpuBadge: boolean;
+  gpuBadge: boolean;
+}
+
+export interface TryxSplitSensor {
+  id: string;
+  label: string;
+  unit: string;
+}
+
+export interface TryxSplitSnapshot {
+  /** Full Screen (false) / Split (true). */
+  enabled: boolean;
+  /** 1:1 clip names; empty = none. */
+  leftMedia: string;
+  rightMedia: string;
+  left: TryxSplitAreaOverlay;
+  right: TryxSplitAreaOverlay;
+  /** The picker catalog, in the vendor menu order. */
+  sensors: TryxSplitSensor[];
+  maxSensors: number;
+  fonts: string[];
 }
 
 export interface TryxPreset {
@@ -104,6 +140,25 @@ interface OkResponse {
 function isOk(r: OkResponse | null): boolean {
   return !!r && r.ok !== false && r.error !== true;
 }
+
+const SIM_SPLIT_SENSOR_IDS = [
+  'cpu-temp', 'cpu-freq', 'cpu-usage', 'cpu-power', 'gpu-temp', 'gpu-freq', 'gpu-usage', 'gpu-power', 'mem-freq', 'mem-usage', 'datetime',
+];
+
+const SIM_SPLIT_AREA: TryxSplitAreaOverlay = {
+  sensors: [], color: 'white', align: 'left', font: 'roboto-regular', cpuBadge: false, gpuBadge: false,
+};
+
+const SIM_SPLIT: TryxSplitSnapshot = {
+  enabled: false,
+  leftMedia: '',
+  rightMedia: '',
+  left: SIM_SPLIT_AREA,
+  right: SIM_SPLIT_AREA,
+  sensors: SIM_SPLIT_SENSOR_IDS.map(id => ({ id, label: id, unit: '' })),
+  maxSensors: 3,
+  fonts: ['roboto-regular'],
+};
 
 // Dev-tools simulated device: a static "connected" snapshot so the page renders
 // a wallpaper + overlay with no hardware. Writes are no-ops (the page's own
@@ -142,6 +197,7 @@ const SIM_STATUS: TryxStatus = {
     docked: true,
   },
   slideshow: DEFAULT_TRYX_SLIDESHOW,
+  split: SIM_SPLIT,
 };
 
 export function getTryxStatus(): Promise<TryxStatus | null> {
@@ -278,4 +334,47 @@ export async function installTryxCloudMaterial(id: number): Promise<TryxCloudIns
   if (isTryxSimulated()) return { ok: true, msg: '' };
   const r = await postService<OkResponse>('/tryx/cloud/install', { id });
   return { ok: isOk(r), msg: r?.msg ?? '' };
+}
+
+// Screen Splitting. Every write applies immediately service-side.
+
+export async function getTryxSplitMedia(): Promise<TryxMediaItem[]> {
+  if (isTryxSimulated()) return [];
+  const r = await fetchService<{ media: TryxMediaItem[] }>('/tryx/split/media');
+  return r?.media ?? [];
+}
+
+export async function setTryxSplitMode(enabled: boolean): Promise<boolean> {
+  if (isTryxSimulated()) return true;
+  return isOk(await postService<OkResponse>('/tryx/split/mode', { enabled }));
+}
+
+export async function setTryxSplitMedia(area: TryxSplitArea, name: string): Promise<boolean> {
+  if (isTryxSimulated()) return true;
+  return isOk(await postService<OkResponse>('/tryx/split/media', { area, name }));
+}
+
+export async function swapTryxSplit(): Promise<boolean> {
+  if (isTryxSimulated()) return true;
+  return isOk(await postService<OkResponse>('/tryx/split/swap', {}));
+}
+
+export async function setTryxSplitOverlay(area: TryxSplitArea, overlay: TryxSplitAreaOverlay): Promise<boolean> {
+  if (isTryxSimulated()) return true;
+  return isOk(await postService<OkResponse>('/tryx/split/overlay', { area, overlay }));
+}
+
+// Split areas are 1:1 halves of the 2:1 panel.
+export const TRYX_SPLIT_MEDIA_WIDTH = 1120;
+export const TRYX_SPLIT_MEDIA_HEIGHT = 1080;
+
+/** Encodes to the split clip size and assigns it to the area; returns the assigned clip name. */
+export async function uploadTryxSplitMedia(file: File, crop: NormalizedCrop, area: TryxSplitArea): Promise<string | null> {
+  if (isTryxSimulated()) return null;
+  const form = new FormData();
+  form.append('file', file, file.name);
+  form.append('area', area);
+  form.append('crop', serializeCrop(crop));
+  const res = await postServiceForm<{ error?: boolean; media?: string }>('/tryx/split/media/upload', form);
+  return res && !res.error && res.media ? res.media : null;
 }
