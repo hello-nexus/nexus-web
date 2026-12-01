@@ -1,5 +1,4 @@
 import type { TryxMediaItem, TryxSplitArea, TryxSplitAreaOverlay, TryxSplitColor, TryxSplitSnapshot } from '../../../api/tryx';
-import { TRYX_FONT_LABEL_KEYS, type TryxOverlayFont } from './tryxOverlayUtils';
 
 export const TRYX_SPLIT_AREAS: readonly TryxSplitArea[] = ['left', 'right'];
 export const TRYX_SPLIT_COLORS: readonly TryxSplitColor[] = ['white', 'black'];
@@ -74,19 +73,6 @@ export function toggleSplitSensor(current: readonly string[], id: string, catalo
   if (!has && current.length >= max) return [...current];
   const next = has ? current.filter(c => c !== id) : [...current, id];
   return catalogIds.filter(c => next.includes(c));
-}
-
-/** Label key for a known font id, or null for one the page has no translation for. */
-export function splitFontLabelKey(font: string): string | null {
-  return (TRYX_FONT_LABEL_KEYS as Record<string, string>)[font as TryxOverlayFont] ?? null;
-}
-
-/** Readable name for a font id with no label key, e.g. BitcountSingle-Regular. */
-export function humanizeFontId(font: string): string {
-  return font
-    .replace(/[-_]+/g, ' ')
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .trim();
 }
 
 /** True when the clip belongs in the split library. */

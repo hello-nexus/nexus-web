@@ -74,6 +74,8 @@ vi.mock('../../../api/tryx', () => ({
   setTryxOverlay: (...args: any[]) => mockSetTryxOverlay(...args),
   setTryxSlideshow: (...args: any[]) => mockSetTryxSlideshow(...args),
   uploadTryxMedia: (...args: any[]) => mockUploadTryxMedia(...args),
+  setTryxPlayMode: vi.fn(),
+  TRYX_PLAY_MODES: ['single', 'shuffle', 'loop'],
   getTryxSplitMedia: vi.fn().mockResolvedValue([]),
   setTryxSplitMode: vi.fn(),
   setTryxSplitMedia: vi.fn(),
@@ -656,7 +658,7 @@ describe('TryxDevicePage - screen splitting', () => {
       right: { ...area, sensors: [] },
       sensors: ['cpu-temp', 'cpu-freq', 'cpu-usage', 'gpu-temp'].map(id => ({ id, label: id, unit: '' })),
       maxSensors: 3,
-      fonts: ['roboto-regular'],
+      fonts: [{ id: 'roboto-regular', label: 'Roboto' }],
     },
   });
 
@@ -707,5 +709,27 @@ describe('TryxDevicePage - screen splitting', () => {
     mockGetTryxStatus.mockResolvedValue(splitStatus(true));
     await renderPage();
     expect(screen.queryByText('devices.tryx.splitWaitingForClips')).toBeNull();
+  });
+});
+
+describe('TryxDevicePage - play mode', () => {
+  const withMode = (playMode?: string) => ({ ...defaultStatus, playMode, slideshow: { enabled: false, intervalSec: 10, shuffle: false, finishVideos: true, paused: playMode !== 'single' } });
+
+  it('posts the chosen mode and disables the slideshow toggle while not Single', async () => {
+    mockGetTryxStatus.mockResolvedValue(withMode('loop'));
+    vi.mocked(tryxApi.setTryxPlayMode).mockResolvedValue(true);
+    await renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'devices.tryx.tabMedia' }));
+    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.playModeLoop' })); });
+
+    expect(tryxApi.setTryxPlayMode).toHaveBeenCalledWith('loop');
+    expect(screen.getByRole('switch', { name: 'devices.tryx.slideshow' })).toBeDisabled();
+    expect(screen.getByText('devices.tryx.playModeSlideshowHint')).toBeInTheDocument();
+  });
+
+  it('shows no control on a service without play mode', async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'devices.tryx.tabMedia' }));
+    expect(screen.queryByRole('radio', { name: 'devices.tryx.playModeLoop' })).toBeNull();
   });
 });

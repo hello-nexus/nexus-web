@@ -26,10 +26,8 @@ import {
   TRYX_SPLIT_COLOR_LABEL_KEYS,
   TRYX_SPLIT_SENSOR_LABEL_KEYS,
   findSplitClip,
-  humanizeFontId,
   splitAreaMedia,
   splitAreaOverlay,
-  splitFontLabelKey,
   toggleSplitSensor,
 } from './tryxSplitUtils';
 import styles from './TryxDevicePage.module.scss';
@@ -54,10 +52,7 @@ export function TryxSplitDisplay({ split, onOverlayChange }: {
 }) {
   const { t } = useTranslation();
   const catalogIds = split.sensors.map(s => s.id);
-  const fontOptions = split.fonts.map(font => {
-    const key = splitFontLabelKey(font);
-    return { value: font, label: key ? t(key) : humanizeFontId(font) };
-  });
+  const fontOptions = split.fonts.map(font => ({ value: font.id, label: font.label }));
   return (
     <>
       {TRYX_SPLIT_AREAS.map(area => {

@@ -31,6 +31,9 @@ import {
   setTryxEnabled,
   setTryxBrightness,
   setTryxRotation,
+  setTryxPlayMode,
+  TRYX_PLAY_MODES,
+  type TryxPlayMode,
   normalizeTryxRotation,
   TRYX_ROTATIONS,
   type TryxRotation,
@@ -118,6 +121,11 @@ const DEFAULT_OVERLAY_DOCKED = true;
 const STATUS_POLL_MS = 4000;
 const MEDIA_POLL_MS = 8000;
 const LANDSCAPE_ASPECT = TRYX_MEDIA_WIDTH / TRYX_MEDIA_HEIGHT;
+const PLAY_MODE_LABEL_KEYS: Record<TryxPlayMode, string> = {
+  single: 'devices.tryx.playModeSingle',
+  shuffle: 'devices.tryx.playModeShuffle',
+  loop: 'devices.tryx.playModeLoop',
+};
 const MODE_FULL = 'full';
 const MODE_SPLIT = 'split';
 const SPLIT_ASPECT = TRYX_SPLIT_MEDIA_WIDTH / TRYX_SPLIT_MEDIA_HEIGHT;
@@ -285,6 +293,7 @@ export function TryxDevicePage() {
 
   const aliveRef = useRef(true);
   const brightnessInteractingRef = useRef(false);
+  const [playModeOverride, setPlayModeOverride] = useState<TryxPlayMode | null>(null);
   const [rotationOverride, setRotationOverride] = useState<TryxRotation | null>(null);
   const overlayInitRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -524,7 +533,13 @@ export function TryxDevicePage() {
     if (sleepLockedOverride != null && (status?.sleepWhenLocked ?? true) === sleepLockedOverride) setSleepLockedOverride(null);
   }, [status?.sleepWhenLocked, sleepLockedOverride]);
   // Optimistic slideshow edit wins until the poll reports it back.
+  const polledPlayMode: TryxPlayMode = status?.playMode ?? 'single';
+  const playMode = playModeOverride ?? polledPlayMode;
+  useEffect(() => {
+    if (playModeOverride != null && polledPlayMode === playModeOverride) setPlayModeOverride(null);
+  }, [polledPlayMode, playModeOverride]);
   const slideshow = slideshowOverride ?? status?.slideshow ?? DEFAULT_TRYX_SLIDESHOW;
+  const slideshowPaused = !!status?.slideshow?.paused;
   useEffect(() => {
     if (slideshowOverride && status?.slideshow && sameSlideshow(status.slideshow, slideshowOverride)) {
       setSlideshowOverride(null);
@@ -1074,9 +1089,26 @@ export function TryxDevicePage() {
                 />
               )}
               {!splitEnabled && <SettingsSection title={t('devices.tryx.customSection')} boxClassName={styles.sectionBox}>
+                {status?.playMode !== undefined && (
+                  <SettingRow label={t('devices.tryx.playMode')}>
+                    <ChipGroup
+                      ariaLabel={t('devices.tryx.playMode')}
+                      activeKey={playMode}
+                      onChange={key => {
+                        const mode = key as TryxPlayMode;
+                        setPlayModeOverride(mode);
+                        void setTryxPlayMode(mode).then(ok => {
+                          if (!ok) setPlayModeOverride(cur => (cur === mode ? null : cur));
+                        });
+                      }}
+                      options={TRYX_PLAY_MODES.map(m => ({ key: m, label: t(PLAY_MODE_LABEL_KEYS[m]) }))}
+                    />
+                  </SettingRow>
+                )}
                 <SettingToggle
                   label={t('devices.tryx.slideshow')}
-                  description={t('devices.tryx.slideshowHint')}
+                  description={slideshowPaused ? t('devices.tryx.playModeSlideshowHint') : t('devices.tryx.slideshowHint')}
+                  disabled={slideshowPaused}
                   checked={slideshow.enabled}
                   onChange={enabled => handleSlideshowChange({ enabled })}
                 />
@@ -1088,6 +1120,7 @@ export function TryxDevicePage() {
                       value: String(seconds),
                       label: slideshowIntervalLabel(t, language, seconds),
                     }))}
+                    disabled={slideshowPaused}
                     onChange={value => handleSlideshowChange({ intervalSec: Number(value) })}
                   />
                 )}
@@ -1095,6 +1128,7 @@ export function TryxDevicePage() {
                   <SettingToggle
                     label={t('slideshow.shuffle')}
                     checked={slideshow.shuffle}
+                    disabled={slideshowPaused}
                     onChange={shuffle => handleSlideshowChange({ shuffle })}
                   />
                 )}
@@ -1103,6 +1137,7 @@ export function TryxDevicePage() {
                     label={t('slideshow.finishVideos')}
                     description={t('slideshow.finishVideosHint')}
                     checked={slideshow.finishVideos}
+                    disabled={slideshowPaused}
                     onChange={finishVideos => handleSlideshowChange({ finishVideos })}
                   />
                 )}

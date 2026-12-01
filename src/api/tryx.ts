@@ -57,6 +57,8 @@ export interface TryxSlideshow {
   intervalSec: number;
   shuffle: boolean;
   finishVideos: boolean;
+  /** Read-only: the host does not advance while Play Mode is Loop/Shuffle or split is on. Ignored in request bodies. */
+  paused?: boolean;
 }
 
 export const DEFAULT_TRYX_SLIDESHOW: TryxSlideshow = {
@@ -79,6 +81,8 @@ export interface TryxStatus {
   sleepWhenLocked?: boolean | null;
   /** The service's resolved OS hour cycle, used for a 'system' time format. Absent from an older service. */
   systemClock12h?: boolean;
+  /** Full-screen Play Mode, run by the panel. Absent from an older service. */
+  playMode?: TryxPlayMode;
   /** Screen Splitting. Absent from a service that predates it. */
   split?: TryxSplitSnapshot;
 }
@@ -103,6 +107,11 @@ export interface TryxSplitSensor {
   unit: string;
 }
 
+export interface TryxSplitFont {
+  id: string;
+  label: string;
+}
+
 export interface TryxSplitSnapshot {
   /** Full Screen (false) / Split (true). */
   enabled: boolean;
@@ -114,10 +123,13 @@ export interface TryxSplitSnapshot {
   /** The picker catalog, in the vendor menu order. */
   sensors: TryxSplitSensor[];
   maxSensors: number;
-  fonts: string[];
+  fonts: TryxSplitFont[];
   /** Split is on but an area has no clip, so the panel stays on the full-screen frame. Absent from an older service. */
   waitingForClips?: boolean;
 }
+
+export const TRYX_PLAY_MODES = ['single', 'shuffle', 'loop'] as const;
+export type TryxPlayMode = (typeof TRYX_PLAY_MODES)[number];
 
 export interface TryxPreset {
   id: string;
@@ -159,7 +171,7 @@ const SIM_SPLIT: TryxSplitSnapshot = {
   right: SIM_SPLIT_AREA,
   sensors: SIM_SPLIT_SENSOR_IDS.map(id => ({ id, label: id, unit: '' })),
   maxSensors: 3,
-  fonts: ['roboto-regular'],
+  fonts: [{ id: 'roboto-regular', label: 'Roboto' }],
 };
 
 // Dev-tools simulated device: a static "connected" snapshot so the page renders
@@ -230,6 +242,11 @@ export async function setTryxRotation(degrees: TryxRotation): Promise<boolean> {
   return isOk(await postService<OkResponse>('/tryx/rotation', { degrees }));
 }
 
+export async function setTryxPlayMode(mode: TryxPlayMode): Promise<boolean> {
+  if (isTryxSimulated()) return true;
+  return isOk(await postService<OkResponse>('/tryx/play-mode', { mode }));
+}
+
 export async function setTryxSleepWhenLocked(enable: boolean): Promise<boolean> {
   if (isTryxSimulated()) return true;
   return isOk(await postService<OkResponse>('/tryx/sleep-when-locked', { enable }));
@@ -263,7 +280,8 @@ export async function deleteTryxMedia(name: string): Promise<boolean> {
 
 export async function setTryxSlideshow(slideshow: TryxSlideshow): Promise<boolean> {
   if (isTryxSimulated()) return true;
-  return isOk(await postService<OkResponse>('/tryx/slideshow', slideshow));
+  const body = { enabled: slideshow.enabled, intervalSec: slideshow.intervalSec, shuffle: slideshow.shuffle, finishVideos: slideshow.finishVideos };
+  return isOk(await postService<OkResponse>('/tryx/slideshow', body));
 }
 
 export async function setTryxOverlay(overlay: {

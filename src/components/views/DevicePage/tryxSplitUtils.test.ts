@@ -2,10 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { TryxSplitSnapshot } from '../../../api/tryx';
 import {
   DEFAULT_SPLIT_AREA,
-  humanizeFontId,
   isSplitClip,
   sameSplitState,
-  splitFontLabelKey,
   swapSplitMedia,
   toggleSplitSensor,
   withSplitMedia,
@@ -22,7 +20,7 @@ const SNAP: TryxSplitSnapshot = {
   right: { ...DEFAULT_SPLIT_AREA, sensors: ['gpu-temp'] },
   sensors: [],
   maxSensors: 3,
-  fonts: ['roboto-regular'],
+  fonts: [{ id: 'roboto-regular', label: 'Roboto' }],
 };
 
 describe('toggleSplitSensor', () => {
@@ -60,14 +58,7 @@ describe('split snapshot helpers', () => {
   });
 });
 
-describe('fonts and clips', () => {
-  it('maps a known font to its label key and an unknown one to null', () => {
-    expect(splitFontLabelKey('roboto-regular')).toBe('devices.tryx.fontRegular');
-    expect(splitFontLabelKey('BitcountSingle-Regular')).toBeNull();
-  });
-  it('humanizes a font id', () => {
-    expect(humanizeFontId('BitcountSingle-Regular')).toBe('Bitcount Single Regular');
-  });
+describe('clips', () => {
   it('recognizes split clips by suffix', () => {
     expect(isSplitClip('x.png.h264_1120x1080')).toBe(true);
     expect(isSplitClip('x.mp4.h264_2240x1080')).toBe(false);
