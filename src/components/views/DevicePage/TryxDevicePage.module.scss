@@ -220,3 +220,36 @@
     0 1px 3px rgb(0 0 0 / 0.7),
     0 0 6px rgb(0 0 0 / 0.5);
 }
+
+// Split preview: two square halves side by side, matching the panel's 1:1 areas.
+.splitPreview {
+  display: flex;
+  width: 100%;
+  aspect-ratio: 2;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background-color: var(--bg-elevated);
+}
+
+.splitPreviewArea {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  background-size: cover;
+  background-position: center;
+
+  & + & {
+    border-left: 1px solid var(--border);
+  }
+}
+
+.splitPreviewText {
+  position: absolute;
+  inset: 0;
+  padding: 6%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: var(--type-small);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+}

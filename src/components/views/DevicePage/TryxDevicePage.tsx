@@ -41,10 +41,21 @@ import {
   setTryxOverlay,
   setTryxSlideshow,
   uploadTryxMedia,
+  getTryxSplitMedia,
+  setTryxSplitMode,
+  setTryxSplitMedia,
+  setTryxSplitOverlay,
+  swapTryxSplit,
+  uploadTryxSplitMedia,
   tryxMediaFileUrl,
   DEFAULT_TRYX_SLIDESHOW,
   TRYX_MEDIA_WIDTH,
   TRYX_MEDIA_HEIGHT,
+  TRYX_SPLIT_MEDIA_WIDTH,
+  TRYX_SPLIT_MEDIA_HEIGHT,
+  type TryxSplitArea,
+  type TryxSplitAreaOverlay,
+  type TryxSplitSnapshot,
   type TryxSlideshow,
   type TryxStatus,
   type TryxPreset,
@@ -85,6 +96,8 @@ import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { useTranslation } from '../../../lib/i18n';
 import { localizeNumbers } from '../../../lib/units';
 import { useTryxSimulated } from '../../../lib/tryxSimulation';
+import { TryxSplitDisplay, TryxSplitMedia, TryxSplitPreview } from './TryxSplitPanels';
+import { withSplitMedia, withSplitOverlay, swapSplitMedia } from './tryxSplitUtils';
 import styles from './TryxDevicePage.module.scss';
 import { useReportDeviceWaiting } from './deviceDetecting';
 
@@ -105,6 +118,9 @@ const DEFAULT_OVERLAY_DOCKED = true;
 const STATUS_POLL_MS = 4000;
 const MEDIA_POLL_MS = 8000;
 const LANDSCAPE_ASPECT = TRYX_MEDIA_WIDTH / TRYX_MEDIA_HEIGHT;
+const MODE_FULL = 'full';
+const MODE_SPLIT = 'split';
+const SPLIT_ASPECT = TRYX_SPLIT_MEDIA_WIDTH / TRYX_SPLIT_MEDIA_HEIGHT;
 const ROTATION_LABEL_KEYS: Record<TryxRotation, string> = {
   0: 'devices.tryx.rotation0',
   90: 'devices.tryx.rotation90',
@@ -193,6 +209,8 @@ export function TryxDevicePage() {
   const [initialLoading, setInitialLoading] = useState(true);
   const [presets, setPresets] = useState<TryxPreset[]>([]);
   const [media, setMedia] = useState<TryxMediaItem[]>([]);
+  const [splitMedia, setSplitMedia] = useState<TryxMediaItem[]>([]);
+  const [splitOverride, setSplitOverride] = useState<TryxSplitSnapshot | null>(null);
   const [cloudCatalog, setCloudCatalog] = useState<TryxCloudMaterial[]>([]);
   const [cloudInstallingId, setCloudInstallingId] = useState<number | null>(null);
   const [cloudInstallError, setCloudInstallError] = useState<{ id: number; msg: string } | null>(null);
@@ -217,7 +235,11 @@ export function TryxDevicePage() {
   // A local pick carries its File; a Klipy pick is staged in the service and fetched from rawUrl on confirm.
   const [cropState, setCropState] = useState<{
     src: string; kind: 'video' | 'image'; fallbackSrc?: string; name: string; file?: File; stageId?: string; rawUrl?: string;
+    /** Set when the pick targets a split area. */
+    area?: TryxSplitArea;
   } | null>(null);
+  const [klipyArea, setKlipyArea] = useState<TryxSplitArea | undefined>(undefined);
+  const splitUploadAreaRef = useRef<TryxSplitArea | undefined>(undefined);
   const [klipyOpen, setKlipyOpen] = useState(false);
   const [klipyBusy, setKlipyBusy] = useState<string | null>(null);
   const [klipyError, setKlipyError] = useState<string | null>(null);
@@ -284,8 +306,11 @@ export function TryxDevicePage() {
   }, []);
 
   const refreshMedia = useCallback(async () => {
-    const m = await getTryxMedia();
-    if (aliveRef.current) setMedia(m);
+    const [m, sm] = await Promise.all([getTryxMedia(), getTryxSplitMedia()]);
+    if (aliveRef.current) {
+      setMedia(m);
+      setSplitMedia(sm);
+    }
   }, []);
 
   const refreshCloudCatalog = useCallback(async () => {
@@ -403,7 +428,7 @@ export function TryxDevicePage() {
   const rotation = rotationOverride ?? polledRotation;
   const rotated = rotation === 90 || rotation === 270;
   // Uploads are cropped in the viewer's upright frame, so a 90/270 screen crops portrait.
-  const uploadAspect = rotated ? 1 / LANDSCAPE_ASPECT : LANDSCAPE_ASPECT;
+  const fullUploadAspect = rotated ? 1 / LANDSCAPE_ASPECT : LANDSCAPE_ASPECT;
   useEffect(() => {
     if (rotationOverride != null && polledRotation === rotationOverride) setRotationOverride(null);
   }, [polledRotation, rotationOverride]);
@@ -643,6 +668,39 @@ export function TryxDevicePage() {
     commitOverlay(next, false, overlayAlign);
   };
 
+  const split = splitOverride ?? status?.split ?? null;
+  const splitEnabled = !!split?.enabled;
+
+  // The service stores each write immediately, so the next status is canonical once it acks.
+  const commitSplit = useCallback((next: TryxSplitSnapshot, send: () => Promise<boolean>) => {
+    setSplitOverride(next);
+    void send().then(async ok => {
+      if (ok) await refreshStatus();
+      if (aliveRef.current) setSplitOverride(cur => (cur === next ? null : cur));
+    });
+  }, [refreshStatus]);
+
+  const handleSplitMode = (enabled: boolean) => {
+    if (!split) return;
+    commitSplit({ ...split, enabled }, () => setTryxSplitMode(enabled));
+  };
+  const handleSplitOverlay = (area: TryxSplitArea, overlay: TryxSplitAreaOverlay) => {
+    if (!split) return;
+    commitSplit(withSplitOverlay(split, area, overlay), () => setTryxSplitOverlay(area, overlay));
+  };
+  const handleSplitPick = (area: TryxSplitArea, name: string) => {
+    if (!split) return;
+    commitSplit(withSplitMedia(split, area, name), () => setTryxSplitMedia(area, name));
+  };
+  const handleSplitSwap = () => {
+    if (!split) return;
+    commitSplit(swapSplitMedia(split), swapTryxSplit);
+  };
+  const handleSplitUpload = (area: TryxSplitArea) => {
+    splitUploadAreaRef.current = area;
+    fileInputRef.current?.click();
+  };
+
   const handleCloudInstall = useCallback((id: number) => {
     if (cloudInstallingId != null) return;
     setCloudInstallError(null);
@@ -673,12 +731,22 @@ export function TryxDevicePage() {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
-    setCropState({ src: URL.createObjectURL(file), kind: 'video', name: file.name, file });
+    const area = splitUploadAreaRef.current;
+    splitUploadAreaRef.current = undefined;
+    setCropState({
+      src: URL.createObjectURL(file),
+      kind: file.type.startsWith('image/') ? 'image' : 'video',
+      name: file.name,
+      file,
+      area,
+    });
   };
+
+  const uploadAspect = (cropState ? cropState.area : klipyArea) ? SPLIT_ASPECT : fullUploadAspect;
 
   const handleCropConfirm = useCallback(async (crop: NormalizedCrop) => {
     if (!cropState) return;
-    const { file, src, name, stageId, rawUrl } = cropState;
+    const { file, src, name, stageId, rawUrl, area } = cropState;
     // The cropper stays mounted + busy (converting overlay, controls locked) until the
     // transcode and panel transfer finish.
     setUploading(true);
@@ -687,10 +755,14 @@ export function TryxDevicePage() {
       if (upload) {
         // The service already switched the panel to the new clip; highlight it now rather
         // than on the next status poll.
-        const uploaded = await uploadTryxMedia(upload, crop);
-        if (uploaded && aliveRef.current) {
-          setSelectedPreset(null);
-          setSelectedMedia(uploaded);
+        if (area) {
+          await uploadTryxSplitMedia(upload, crop, area);
+        } else {
+          const uploaded = await uploadTryxMedia(upload, crop);
+          if (uploaded && aliveRef.current) {
+            setSelectedPreset(null);
+            setSelectedMedia(uploaded);
+          }
         }
         await refreshMedia();
         void refreshStatus();
@@ -728,14 +800,16 @@ export function TryxDevicePage() {
       return;
     }
     setKlipyOpen(false);
+    const area = klipyArea;
     const rawUrl = mediaStageRawUrl(staged.stageId);
     setCropState({
       ...stagePreviewFor(staged.mediaKind, rawUrl, mediaStagePreviewUrl(staged.stageId)),
       name: `${gif.slug}.${staged.mediaKind === 'gif' ? 'gif' : 'mp4'}`,
       stageId: staged.stageId,
       rawUrl,
+      area,
     });
-  }, [t]);
+  }, [t, klipyArea]);
 
   if (initialLoading && !status) {
     return (
@@ -808,6 +882,19 @@ export function TryxDevicePage() {
                     });
                   }}
                 />
+                {split && (
+                  <SettingRow label={t('devices.tryx.splitMode')}>
+                    <ChipGroup
+                      ariaLabel={t('devices.tryx.splitMode')}
+                      activeKey={splitEnabled ? MODE_SPLIT : MODE_FULL}
+                      onChange={key => handleSplitMode(key === MODE_SPLIT)}
+                      options={[
+                        { key: MODE_FULL, label: t('devices.tryx.splitModeFull') },
+                        { key: MODE_SPLIT, label: t('devices.tryx.splitModeSplit') },
+                      ]}
+                    />
+                  </SettingRow>
+                )}
                 <SettingSlider
                   editable
                   trackFill
@@ -837,7 +924,7 @@ export function TryxDevicePage() {
                     void setTryxBrightness(rounded);
                   }}
                 />
-                <SettingSelect
+                {!splitEnabled && <SettingSelect
                   label={t('devices.tryx.rotation')}
                   value={String(rotation)}
                   options={TRYX_ROTATIONS.map(r => ({ value: String(r), label: t(ROTATION_LABEL_KEYS[r]) }))}
@@ -848,7 +935,7 @@ export function TryxDevicePage() {
                       if (!ok) setRotationOverride(cur => (cur === next ? null : cur));
                     });
                   }}
-                />
+                />}
                 <SettingToggle
                   label={t('devices.lcd.sleepWhenLocked')}
                   checked={sleepWhenLocked}
@@ -861,7 +948,9 @@ export function TryxDevicePage() {
                 />
               </SettingsSection>
 
-              <SettingsSection title={t('devices.tryx.overlaySection')} boxClassName={styles.sectionBox}>
+              {splitEnabled && split && <TryxSplitDisplay split={split} onOverlayChange={handleSplitOverlay} />}
+
+              {!splitEnabled && <SettingsSection title={t('devices.tryx.overlaySection')} boxClassName={styles.sectionBox}>
                 {OVERLAY_ITEM_SLOTS.map(i => (
                   <div key={i} className={styles.overlayRow}>
                     <Toggle
@@ -947,13 +1036,25 @@ export function TryxDevicePage() {
                     />
                   </div>
                 </SettingRow>
-              </SettingsSection>
+              </SettingsSection>}
             </>
           )}
 
           {tab === 'media' && (
             <>
-              <SettingsSection title={t('devices.tryx.customSection')} boxClassName={styles.sectionBox}>
+              {splitEnabled && split && (
+                <TryxSplitMedia
+                  split={split}
+                  media={splitMedia}
+                  uploading={uploading}
+                  onPick={handleSplitPick}
+                  onSwap={handleSplitSwap}
+                  onUpload={handleSplitUpload}
+                  onKlipy={area => { setKlipyArea(area); setKlipyOpen(true); }}
+                  onDelete={setPendingDelete}
+                />
+              )}
+              {!splitEnabled && <SettingsSection title={t('devices.tryx.customSection')} boxClassName={styles.sectionBox}>
                 <SettingToggle
                   label={t('devices.tryx.slideshow')}
                   description={t('devices.tryx.slideshowHint')}
@@ -993,7 +1094,7 @@ export function TryxDevicePage() {
                         size="sm"
                         tone="neutral"
                         disabled={uploading}
-                        onClick={() => fileInputRef.current?.click()}
+                        onClick={() => { splitUploadAreaRef.current = undefined; fileInputRef.current?.click(); }}
                       >
                         {uploading ? t('devices.tryx.uploading') : t('devices.tryx.uploadVideo')}
                       </Button>
@@ -1002,18 +1103,11 @@ export function TryxDevicePage() {
                         tone="neutral"
                         icon={<Sparkles size={16} aria-hidden />}
                         disabled={uploading}
-                        onClick={() => setKlipyOpen(true)}
+                        onClick={() => { setKlipyArea(undefined); setKlipyOpen(true); }}
                       >
                         {t('lighting.controls.klipyBrowse')}
                       </Button>
                     </div>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="video/*"
-                      className={styles.hiddenInput}
-                      onChange={handleFileChange}
-                    />
                     <div className={styles.storageIndicator}>
                       <div className={styles.storageBar} aria-hidden="true">
                         <UsageBar value={storageUsedPercent / 100} />
@@ -1056,9 +1150,9 @@ export function TryxDevicePage() {
                     />
                   )}
                 </div>
-              </SettingsSection>
+              </SettingsSection>}
 
-              <SettingsSection title={t('devices.tryx.presetsSection')} boxClassName={styles.sectionBox}>
+              {!splitEnabled && <SettingsSection title={t('devices.tryx.presetsSection')} boxClassName={styles.sectionBox}>
                 <div className={styles.mediaGrid}>
                   {/* Built-in presets */}
                   {presets.map(p => (
@@ -1113,7 +1207,7 @@ export function TryxDevicePage() {
                     );
                   })}
                 </div>
-              </SettingsSection>
+              </SettingsSection>}
 
               <ConfirmModal
                 open={pendingDelete != null}
@@ -1124,7 +1218,7 @@ export function TryxDevicePage() {
                 onConfirm={() => {
                   const name = pendingDelete;
                   setPendingDelete(null);
-                  if (name) void deleteTryxMedia(name).then(() => refreshMedia());
+                  if (name) void deleteTryxMedia(name).then(() => { void refreshMedia(); void refreshStatus(); });
                 }}
               />
             </>
@@ -1132,6 +1226,9 @@ export function TryxDevicePage() {
         </div>
 
         <div className={styles.previewPane}>
+          {splitEnabled && split ? (
+            <TryxSplitPreview split={split} media={splitMedia} />
+          ) : (
           <div
             ref={previewCanvasRef}
             className={`${styles.previewCanvas} ${rotated ? styles.previewCanvasPortrait : ''}`}
@@ -1194,11 +1291,20 @@ export function TryxDevicePage() {
               );
             })}
           </div>
-          {tab === 'display' && hasEnabledOverlayItem && (
+          )}
+          {tab === 'display' && !splitEnabled && hasEnabledOverlayItem && (
             <span className={styles.dragHint}>{t('devices.tryx.overlayDragHint')}</span>
           )}
         </div>
       </div>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={splitEnabled ? 'video/*,image/*' : 'video/*'}
+        className={styles.hiddenInput}
+        onChange={handleFileChange}
+      />
 
       <KlipyPicker
         open={klipyOpen}

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TryxDevicePage } from './TryxDevicePage';
+import * as tryxApi from '../../../api/tryx';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -73,6 +74,14 @@ vi.mock('../../../api/tryx', () => ({
   setTryxOverlay: (...args: any[]) => mockSetTryxOverlay(...args),
   setTryxSlideshow: (...args: any[]) => mockSetTryxSlideshow(...args),
   uploadTryxMedia: (...args: any[]) => mockUploadTryxMedia(...args),
+  getTryxSplitMedia: vi.fn().mockResolvedValue([]),
+  setTryxSplitMode: vi.fn(),
+  setTryxSplitMedia: vi.fn(),
+  setTryxSplitOverlay: vi.fn(),
+  swapTryxSplit: vi.fn(),
+  uploadTryxSplitMedia: vi.fn(),
+  TRYX_SPLIT_MEDIA_WIDTH: 1120,
+  TRYX_SPLIT_MEDIA_HEIGHT: 1080,
   tryxMediaFileUrl: (name: string) => `http://svc/tryx/media/file?name=${name}`,
   DEFAULT_TRYX_SLIDESHOW: { enabled: false, intervalSec: 10, shuffle: false, finishVideos: true },
   TRYX_MEDIA_WIDTH: 858,
@@ -632,5 +641,59 @@ describe('TryxDevicePage - screen rotation', () => {
 
     expect(canvas.className.includes('previewCanvasPortrait')).toBe(portrait);
     expect(media.style.transform).toContain(turn);
+  });
+});
+
+describe('TryxDevicePage - screen splitting', () => {
+  const area = { sensors: ['cpu-temp'], color: 'white', align: 'left', font: 'roboto-regular', cpuBadge: false, gpuBadge: false };
+  const splitStatus = (enabled: boolean) => ({
+    ...defaultStatus,
+    split: {
+      enabled,
+      leftMedia: '',
+      rightMedia: '',
+      left: area,
+      right: { ...area, sensors: [] },
+      sensors: ['cpu-temp', 'cpu-freq', 'cpu-usage', 'gpu-temp'].map(id => ({ id, label: id, unit: '' })),
+      maxSensors: 3,
+      fonts: ['roboto-regular'],
+    },
+  });
+
+  beforeEach(() => {
+    vi.mocked(tryxApi.setTryxSplitMode).mockResolvedValue(true);
+    vi.mocked(tryxApi.setTryxSplitOverlay).mockResolvedValue(true);
+  });
+
+  it('shows no mode control on a service without split', async () => {
+    await renderPage();
+    expect(screen.queryByRole('radio', { name: 'devices.tryx.splitModeSplit' })).toBeNull();
+  });
+
+  it('switching to Split posts the mode and swaps the overlay editor for per-area controls', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(false));
+    vi.mocked(tryxApi.setTryxSplitMode).mockImplementation(async () => {
+      mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+      return true;
+    });
+    await renderPage();
+    expect(screen.getByText('devices.tryx.overlaySection')).toBeInTheDocument();
+
+    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.splitModeSplit' })); });
+
+    expect(tryxApi.setTryxSplitMode).toHaveBeenCalledWith(true);
+    expect(screen.queryByText('devices.tryx.overlaySection')).toBeNull();
+    expect(screen.getByText('devices.tryx.splitAreaLeft')).toBeInTheDocument();
+    expect(screen.getByText('devices.tryx.splitAreaRight')).toBeInTheDocument();
+  });
+
+  it('a system-info pick posts that area\'s whole overlay', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    await renderPage();
+    const picks = screen.getAllByRole('button', { name: 'devices.tryx.splitSensorCpuFreq' });
+
+    await act(async () => { fireEvent.click(picks[1]); });
+
+    expect(tryxApi.setTryxSplitOverlay).toHaveBeenCalledWith('right', { ...area, sensors: ['cpu-freq'] });
   });
 });
