@@ -76,7 +76,7 @@ function TryxSplitAreaPanel({ split, area, media, uploading, uploadFailed, pause
   const atLimit = overlay.sensors.length >= split.maxSensors;
   const change = (patch: Partial<TryxSplitAreaOverlay>) => onOverlayChange(area, { ...overlay, ...patch });
   return (
-    <SettingsSection title={t(TRYX_SPLIT_AREA_LABEL_KEYS[area])} boxClassName={styles.sectionBox}>
+    <SettingsSection ariaLabel={t(TRYX_SPLIT_AREA_LABEL_KEYS[area])} boxClassName={styles.sectionBox}>
       <div className={styles.libraryBlock}>
         <div className={styles.libraryHeaderRow}>
           <div className={styles.libraryActions}>
@@ -125,6 +125,7 @@ function TryxSplitAreaPanel({ split, area, media, uploading, uploadFailed, pause
         <TryxSlideshowControls
           slideshow={overlay.slideshow}
           paused={!!pausedAreas[area]}
+          hint={t('devices.tryx.splitSlideshowHint')}
           pausedHint={t('devices.tryx.splitSlideshowPausedHint')}
           onChange={patch => onSlideshowChange(area, patch)}
         />
@@ -281,6 +282,15 @@ export function TryxSplitPreview({ split, media, fullThumb, selected, onSelectAr
               {overlay.sensors.map(id => (
                 <span key={id}>{splitSensorLabel(t, id, split.sensors)}</span>
               ))}
+              {(overlay.cpuBadge || overlay.gpuBadge) && (
+                <span
+                  className={`${styles.splitPreviewBadges} ${splitBadgeSize(overlay) === 'large' ? styles.splitPreviewBadgesLarge : ''}`}
+                  style={{ alignSelf: overlay.align === 'center' ? 'center' : overlay.align === 'right' ? 'flex-end' : 'flex-start' }}
+                >
+                  {overlay.cpuBadge && <span className={styles.splitPreviewBadge}>CPU</span>}
+                  {overlay.gpuBadge && <span className={styles.splitPreviewBadge}>GPU</span>}
+                </span>
+              )}
             </span>}
           </button>
         );

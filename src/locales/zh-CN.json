@@ -1950,6 +1950,7 @@
   "devices.tryx.splitSensorGpuUsage": "GPU使用率",
   "devices.tryx.splitSensorMemFreq": "内存频率",
   "devices.tryx.splitSensorMemUsage": "内存使用率",
+  "devices.tryx.splitSlideshowHint": "依次切换此区域的媒体",
   "devices.tryx.splitSlideshowPausedHint": "在两个区域都设置媒体之前，幻灯片将暂停。",
   "devices.tryx.splitSwap": "交换区域",
   "devices.tryx.splitSystemInfo": "系统信息",

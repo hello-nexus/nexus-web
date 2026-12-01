@@ -1950,6 +1950,7 @@
   "devices.tryx.splitSensorGpuUsage": "GPU kullanımı",
   "devices.tryx.splitSensorMemFreq": "Bellek frekansı",
   "devices.tryx.splitSensorMemUsage": "Bellek kullanımı",
+  "devices.tryx.splitSlideshowHint": "Bu alandaki medyayı sırayla değiştirir",
   "devices.tryx.splitSlideshowPausedHint": "Her iki alanda da medya olana kadar slayt gösterisi duraklatılır.",
   "devices.tryx.splitSwap": "Alanları değiştir",
   "devices.tryx.splitSystemInfo": "Sistem bilgisi",

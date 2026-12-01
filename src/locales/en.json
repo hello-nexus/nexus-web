@@ -1950,6 +1950,7 @@
   "devices.tryx.splitSensorGpuUsage": "GPU usage",
   "devices.tryx.splitSensorMemFreq": "Memory frequency",
   "devices.tryx.splitSensorMemUsage": "Memory usage",
+  "devices.tryx.splitSlideshowHint": "Cycles through this area's media",
   "devices.tryx.splitSlideshowPausedHint": "The slideshow is paused until both areas have media.",
   "devices.tryx.splitSwap": "Swap areas",
   "devices.tryx.splitSystemInfo": "System info",

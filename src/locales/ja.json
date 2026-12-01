@@ -1950,6 +1950,7 @@
   "devices.tryx.splitSensorGpuUsage": "GPU使用率",
   "devices.tryx.splitSensorMemFreq": "メモリ周波数",
   "devices.tryx.splitSensorMemUsage": "メモリ使用率",
+  "devices.tryx.splitSlideshowHint": "このエリアのメディアを順に切り替えます",
   "devices.tryx.splitSlideshowPausedHint": "両方のエリアにメディアが設定されるまで、スライドショーは一時停止されます。",
   "devices.tryx.splitSwap": "エリアを入れ替え",
   "devices.tryx.splitSystemInfo": "システム情報",

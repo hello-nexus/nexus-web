@@ -1959,6 +1959,7 @@
   "devices.tryx.splitSensorGpuUsage": "Użycie GPU",
   "devices.tryx.splitSensorMemFreq": "Częstotliwość pamięci",
   "devices.tryx.splitSensorMemUsage": "Użycie pamięci",
+  "devices.tryx.splitSlideshowHint": "Przełącza między multimediami tego obszaru",
   "devices.tryx.splitSlideshowPausedHint": "Pokaz slajdów jest wstrzymany, dopóki oba obszary nie mają multimediów.",
   "devices.tryx.splitSwap": "Zamień obszary",
   "devices.tryx.splitSystemInfo": "Informacje o systemie",

@@ -1950,6 +1950,7 @@
   "devices.tryx.splitSensorGpuUsage": "GPU 사용률",
   "devices.tryx.splitSensorMemFreq": "메모리 클럭",
   "devices.tryx.splitSensorMemUsage": "메모리 사용률",
+  "devices.tryx.splitSlideshowHint": "이 영역의 미디어를 순서대로 전환합니다",
   "devices.tryx.splitSlideshowPausedHint": "두 영역 모두에 미디어가 지정될 때까지 슬라이드쇼가 일시 중지됩니다.",
   "devices.tryx.splitSwap": "영역 바꾸기",
   "devices.tryx.splitSystemInfo": "시스템 정보",

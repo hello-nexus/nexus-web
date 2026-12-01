@@ -1959,6 +1959,7 @@
   "devices.tryx.splitSensorGpuUsage": "GPU: загрузка",
   "devices.tryx.splitSensorMemFreq": "Память: частота",
   "devices.tryx.splitSensorMemUsage": "Память: загрузка",
+  "devices.tryx.splitSlideshowHint": "Переключает медиа этой области",
   "devices.tryx.splitSlideshowPausedHint": "Слайд-шоу приостановлено, пока в обеих областях нет медиа.",
   "devices.tryx.splitSwap": "Поменять области местами",
   "devices.tryx.splitSystemInfo": "Сведения о системе",

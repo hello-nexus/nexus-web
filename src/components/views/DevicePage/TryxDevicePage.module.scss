@@ -227,29 +227,26 @@
   flex-direction: column;
   gap: 0.75rem;
   width: 100%;
-  max-width: 56rem;
   margin-bottom: var(--space-lg, 1.25rem);
 }
 
-// Two square tiles, like the vendor menu: the selected one carries the accent outline.
+// One continuous screen: both halves flush with a thin divider, rounded on the outer frame only.
+// Height is capped so the area panel stays above the fold; the clips cover whatever width remains.
 .splitPreview {
   display: flex;
-  gap: 0.75rem;
   width: 100%;
-  aspect-ratio: 2;
-  box-sizing: border-box;
-  // Room for the selected tile's outline.
-  padding: 3px;
+  aspect-ratio: 2240 / 1080;
+  max-height: 20rem;
+  overflow: hidden;
   border-radius: var(--radius-lg);
+  background-color: var(--bg-elevated);
 }
 
 .splitPreviewArea {
   flex: 1;
   min-width: 0;
   position: relative;
-  overflow: hidden;
-  border-radius: var(--radius-lg);
-  background-color: var(--bg-elevated);
+  background-color: transparent;
   background-size: cover;
   background-position: center;
   border: 0;
@@ -258,6 +255,10 @@
   color: inherit;
   text-align: inherit;
   cursor: pointer;
+
+  & + & {
+    border-left: 1px solid var(--border);
+  }
 
   // Hover cue: a light tint and a hairline.
   &::after {
@@ -277,12 +278,13 @@
 
   &:focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
 }
 
+// The ring sits inside the frame so the outer clip never cuts it.
 .splitPreviewAreaSelected {
-  box-shadow: 0 0 0 3px var(--accent);
+  box-shadow: inset 0 0 0 3px var(--accent);
 }
 
 .splitAreaSwitch {
@@ -302,4 +304,22 @@
   gap: 0.35rem;
   font-size: var(--type-small);
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+}
+
+.splitPreviewBadges {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.splitPreviewBadge {
+  padding: 0.05rem 0.4rem;
+  border-radius: var(--radius-pill);
+  background: rgb(0 0 0 / 0.45);
+  color: #ffffff;
+  font-size: var(--type-tiny);
+  text-shadow: none;
+}
+
+.splitPreviewBadgesLarge .splitPreviewBadge {
+  font-size: var(--type-small);
 }

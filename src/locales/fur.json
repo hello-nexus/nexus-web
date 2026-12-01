@@ -1950,6 +1950,7 @@
   "devices.tryx.splitSensorGpuUsage": "Utilizazion GPU",
   "devices.tryx.splitSensorMemFreq": "Frecuence memorie",
   "devices.tryx.splitSensorMemUsage": "Utilizazion memorie",
+  "devices.tryx.splitSlideshowHint": "Al passe tra i media di cheste zone",
   "devices.tryx.splitSlideshowPausedHint": "La presentazion e je in pause fin che lis dôs zonis no vevin un média.",
   "devices.tryx.splitSwap": "Scambie lis aree",
   "devices.tryx.splitSystemInfo": "Informazions di sisteme",

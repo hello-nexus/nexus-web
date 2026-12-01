@@ -4,9 +4,11 @@ import { SLIDESHOW_INTERVALS, normalizeSlideshowInterval, slideshowIntervalLabel
 import { DEFAULT_TRYX_SLIDESHOW, type TryxSlideshow } from '../../../api/tryx';
 
 /** Slideshow toggle plus interval, shuffle and finish-videos rows, shared by full screen and each split area. */
-export function TryxSlideshowControls({ slideshow, paused, pausedHint, onChange }: {
+export function TryxSlideshowControls({ slideshow, paused, hint, pausedHint, onChange }: {
   slideshow: TryxSlideshow;
   paused: boolean;
+  /** Overrides the default hint, for a gallery that holds more than videos. */
+  hint?: string;
   /** Shown instead of the usual hint while the slideshow is paused. */
   pausedHint: string;
   onChange: (patch: Partial<TryxSlideshow>) => void;
@@ -16,7 +18,7 @@ export function TryxSlideshowControls({ slideshow, paused, pausedHint, onChange 
     <>
       <SettingToggle
         label={t('devices.tryx.slideshow')}
-        description={paused ? pausedHint : t('devices.tryx.slideshowHint')}
+        description={paused ? pausedHint : (hint ?? t('devices.tryx.slideshowHint'))}
         disabled={paused}
         checked={slideshow.enabled}
         onChange={enabled => onChange({ enabled })}

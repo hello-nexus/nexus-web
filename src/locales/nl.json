@@ -1950,6 +1950,7 @@
   "devices.tryx.splitSensorGpuUsage": "GPU-gebruik",
   "devices.tryx.splitSensorMemFreq": "Geheugenfrequentie",
   "devices.tryx.splitSensorMemUsage": "Geheugengebruik",
+  "devices.tryx.splitSlideshowHint": "Wisselt tussen de media van dit gebied",
   "devices.tryx.splitSlideshowPausedHint": "De diavoorstelling is onderbroken totdat beide gebieden media hebben.",
   "devices.tryx.splitSwap": "Gedeelten omwisselen",
   "devices.tryx.splitSystemInfo": "Systeeminfo",

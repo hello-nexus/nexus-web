@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TryxDevicePage } from './TryxDevicePage';
 import * as tryxApi from '../../../api/tryx';
@@ -721,6 +721,23 @@ describe('TryxDevicePage - screen splitting', () => {
     expect(tryxApi.setTryxSplitOverlay).toHaveBeenCalledWith('right', { ...area, sensors: ['cpu-freq'] });
   });
 
+  it('renders each half\'s system info labels and badges in the preview', async () => {
+    const base = splitStatus(true);
+    mockGetTryxStatus.mockResolvedValue({
+      ...base,
+      split: { ...base.split, right: { ...area, sensors: ['cpu-freq'], gpuBadge: true, badgeSize: 'large' } },
+    });
+    await renderPage();
+
+    const left = within(tile('Left'));
+    expect(left.getByText('devices.tryx.splitSensorCpuTemp')).toBeInTheDocument();
+    expect(left.queryByText('GPU')).toBeNull();
+    const right = within(tile('Right'));
+    expect(right.getByText('devices.tryx.splitSensorCpuFreq')).toBeInTheDocument();
+    expect(right.getByText('GPU')).toBeInTheDocument();
+    expect(right.queryByText('CPU')).toBeNull();
+  });
+
   it('shows the waiting notice only while an area has no clip', async () => {
     mockGetTryxStatus.mockResolvedValue({ ...splitStatus(true), split: { ...splitStatus(true).split, waitingForClips: true } });
     await renderPage();
@@ -794,6 +811,13 @@ describe('TryxDevicePage - screen splitting', () => {
       mockGetTryxStatus.mockResolvedValue({ ...echoed, split: { ...echoed.split, right: { ...echoed.split.right, slideshow: { ...show, enabled: true, paused: true } } } });
       await act(async () => { vi.advanceTimersByTime(STATUS_POLL_FOR_TEST); });
       expect(screen.getByText('devices.tryx.splitSlideshowPausedHint')).toBeInTheDocument();
+    });
+
+    it('shows the split-specific hint while running', async () => {
+      mockGetTryxStatus.mockResolvedValue(withShow());
+      await renderPage();
+      expect(screen.getByText('devices.tryx.splitSlideshowHint')).toBeInTheDocument();
+      expect(screen.queryByText('devices.tryx.slideshowHint')).toBeNull();
     });
 
     it('shows the paused hint for a paused area', async () => {

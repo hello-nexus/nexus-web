@@ -1959,6 +1959,7 @@
   "devices.tryx.splitSensorGpuUsage": "Využití GPU",
   "devices.tryx.splitSensorMemFreq": "Frekvence paměti",
   "devices.tryx.splitSensorMemUsage": "Využití paměti",
+  "devices.tryx.splitSlideshowHint": "Prochází média v této oblasti",
   "devices.tryx.splitSlideshowPausedHint": "Prezentace je pozastavena, dokud nemají obě oblasti média.",
   "devices.tryx.splitSwap": "Prohodit části",
   "devices.tryx.splitSystemInfo": "Systémové informace",

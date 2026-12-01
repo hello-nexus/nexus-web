@@ -1950,6 +1950,7 @@
   "devices.tryx.splitSensorGpuUsage": "GPU-Auslastung",
   "devices.tryx.splitSensorMemFreq": "Speicherfrequenz",
   "devices.tryx.splitSensorMemUsage": "Speicherauslastung",
+  "devices.tryx.splitSlideshowHint": "Wechselt zwischen den Medien dieses Bereichs",
   "devices.tryx.splitSlideshowPausedHint": "Die Diashow ist pausiert, bis beide Bereiche Medien haben.",
   "devices.tryx.splitSwap": "Bereiche tauschen",
   "devices.tryx.splitSystemInfo": "Systeminfo",
