@@ -1935,6 +1935,7 @@
   "devices.tryx.splitModeFull": "Tam ekran",
   "devices.tryx.splitModeSplit": "Bölünmüş",
   "devices.tryx.splitNoMediaHint": "Bu alan için bir resim veya video yükleyin.",
+  "devices.tryx.splitPreviewAreaAria": "{area} düzenle",
   "devices.tryx.splitSensorCpuFreq": "CPU frekansı",
   "devices.tryx.splitSensorCpuPower": "CPU gücü",
   "devices.tryx.splitSensorCpuTemp": "CPU sıcaklığı",

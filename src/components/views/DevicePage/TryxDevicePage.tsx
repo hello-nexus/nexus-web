@@ -247,6 +247,8 @@ export function TryxDevicePage() {
     area?: TryxSplitArea;
   } | null>(null);
   const [klipyArea, setKlipyArea] = useState<TryxSplitArea | undefined>(undefined);
+  const [highlightArea, setHighlightArea] = useState<TryxSplitArea | null>(null);
+  const highlightTimerRef = useRef<number | undefined>(undefined);
   const splitFetchRef = useRef(false);
   const [uploadError, setUploadError] = useState(false);
   const splitUploadAreaRef = useRef<TryxSplitArea | undefined>(undefined);
@@ -724,6 +726,18 @@ export function TryxDevicePage() {
     if (!split) return;
     commitSplit({ ...split, enabled }, () => setTryxSplitMode(enabled));
   };
+  const handleSelectArea = useCallback((area: TryxSplitArea) => {
+    const target = document.querySelector(`[data-split-area="${area}"]`);
+    if (!target) return;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    window.clearTimeout(highlightTimerRef.current);
+    setHighlightArea(null);
+    // Re-arm on the next frame so the flash restarts when the same area is clicked twice.
+    requestAnimationFrame(() => setHighlightArea(area));
+    highlightTimerRef.current = window.setTimeout(() => setHighlightArea(null), 1500);
+  }, []);
+  useEffect(() => () => window.clearTimeout(highlightTimerRef.current), []);
   const handleSplitOverlay = (area: TryxSplitArea, overlay: TryxSplitAreaOverlay) => {
     if (!split) return;
     commitSplit(withSplitOverlay(split, area, overlay), () => setTryxSplitOverlay(area, overlay));
@@ -989,7 +1003,7 @@ export function TryxDevicePage() {
                 />
               </SettingsSection>
 
-              {splitEnabled && split && <TryxSplitDisplay split={split} onOverlayChange={handleSplitOverlay} />}
+              {splitEnabled && split && <TryxSplitDisplay split={split} highlight={highlightArea} onOverlayChange={handleSplitOverlay} />}
 
               {!splitEnabled && <SettingsSection title={t('devices.tryx.overlaySection')} boxClassName={styles.sectionBox}>
                 {OVERLAY_ITEM_SLOTS.map(i => (
@@ -1086,6 +1100,7 @@ export function TryxDevicePage() {
               {splitEnabled && split && (
                 <TryxSplitMedia
                   split={split}
+                  highlight={highlightArea}
                   media={splitMedia}
                   uploading={uploading}
                   uploadFailed={uploadError}
@@ -1291,7 +1306,7 @@ export function TryxDevicePage() {
 
         <div className={styles.previewPane}>
           {splitEnabled && split ? (
-            <TryxSplitPreview split={split} media={splitMedia} fullThumb={previewThumbUrl} />
+            <TryxSplitPreview split={split} media={splitMedia} fullThumb={previewThumbUrl} onSelectArea={handleSelectArea} />
           ) : (
           <div
             ref={previewCanvasRef}

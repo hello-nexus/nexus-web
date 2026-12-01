@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Film, Sparkles, ArrowLeftRight } from 'lucide-react';
 import { InlineError } from '../../common/InlineError/InlineError';
 import { Notice } from '../../common/Notice/Notice';
@@ -40,14 +41,28 @@ const MEDIA_PLACEHOLDER =
 
 const clipDisplayName = (name: string): string => name.split('.h264_')[0] || name;
 
+/** Scroll target and brief highlight for one area's section, so the preview can jump to it. */
+function SplitAreaAnchor({ area, highlight, children }: {
+  area: TryxSplitArea;
+  highlight: TryxSplitArea | null | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <div data-split-area={area} className={highlight === area ? styles.splitAreaHighlight : styles.splitAreaAnchor}>
+      {children}
+    </div>
+  );
+}
+
 function splitSensorLabel(t: (key: string) => string, id: string, catalog: readonly TryxSplitSensor[]): string {
   const key = TRYX_SPLIT_SENSOR_LABEL_KEYS[id];
   return key ? t(key) : (catalog.find(s => s.id === id)?.label ?? id);
 }
 
 /** Per-area System Info, text color, alignment, font and badges. */
-export function TryxSplitDisplay({ split, onOverlayChange }: {
+export function TryxSplitDisplay({ split, highlight, onOverlayChange }: {
   split: TryxSplitSnapshot;
+  highlight?: TryxSplitArea | null;
   onOverlayChange: (area: TryxSplitArea, overlay: TryxSplitAreaOverlay) => void;
 }) {
   const { t } = useTranslation();
@@ -60,11 +75,13 @@ export function TryxSplitDisplay({ split, onOverlayChange }: {
         const atLimit = overlay.sensors.length >= split.maxSensors;
         const change = (patch: Partial<TryxSplitAreaOverlay>) => onOverlayChange(area, { ...overlay, ...patch });
         return (
-          <SettingsSection key={area} title={t(TRYX_SPLIT_AREA_LABEL_KEYS[area])} boxClassName={styles.sectionBox}>
+          <SplitAreaAnchor key={area} area={area} highlight={highlight}>
+          <SettingsSection title={t(TRYX_SPLIT_AREA_LABEL_KEYS[area])} boxClassName={styles.sectionBox}>
             <SettingRow
               label={t('devices.tryx.splitSystemInfo')}
               description={t('devices.tryx.splitSystemInfoHint', { max: split.maxSensors })}
               align="start"
+              wrapControl
             >
               <ChipGroup
                 multiSelect
@@ -112,6 +129,7 @@ export function TryxSplitDisplay({ split, onOverlayChange }: {
               onChange={gpuBadge => change({ gpuBadge })}
             />
           </SettingsSection>
+          </SplitAreaAnchor>
         );
       })}
     </>
@@ -119,8 +137,9 @@ export function TryxSplitDisplay({ split, onOverlayChange }: {
 }
 
 /** Per-area clip galleries with upload, Klipy and the swap action. */
-export function TryxSplitMedia({ split, media, uploading, uploadFailed, onPick, onSwap, onUpload, onKlipy, onDelete }: {
+export function TryxSplitMedia({ split, highlight, media, uploading, uploadFailed, onPick, onSwap, onUpload, onKlipy, onDelete }: {
   split: TryxSplitSnapshot;
+  highlight?: TryxSplitArea | null;
   media: TryxMediaItem[];
   uploading: boolean;
   uploadFailed: boolean;
@@ -136,7 +155,8 @@ export function TryxSplitMedia({ split, media, uploading, uploadFailed, onPick, 
       {TRYX_SPLIT_AREAS.map(area => {
         const current = splitAreaMedia(split, area);
         return (
-          <SettingsSection key={area} title={t(TRYX_SPLIT_AREA_LABEL_KEYS[area])} boxClassName={styles.sectionBox}>
+          <SplitAreaAnchor key={area} area={area} highlight={highlight}>
+          <SettingsSection title={t(TRYX_SPLIT_AREA_LABEL_KEYS[area])} boxClassName={styles.sectionBox}>
             <div className={styles.libraryBlock}>
               <div className={styles.libraryHeaderRow}>
                 <div className={styles.libraryActions}>
@@ -193,6 +213,7 @@ export function TryxSplitMedia({ split, media, uploading, uploadFailed, onPick, 
               )}
             </div>
           </SettingsSection>
+          </SplitAreaAnchor>
         );
       })}
     </>
@@ -200,8 +221,9 @@ export function TryxSplitMedia({ split, media, uploading, uploadFailed, onPick, 
 }
 
 /** Two square halves of the panel, each with its clip frame and system-info labels. */
-export function TryxSplitPreview({ split, media, fullThumb }: {
+export function TryxSplitPreview({ split, media, fullThumb, onSelectArea }: {
   split: TryxSplitSnapshot;
+  onSelectArea: (area: TryxSplitArea) => void;
   media: TryxMediaItem[];
   fullThumb: string | null;
 }) {
@@ -217,12 +239,15 @@ export function TryxSplitPreview({ split, media, fullThumb }: {
         const overlay = splitAreaOverlay(split, area);
         const thumb = findSplitClip(media, splitAreaMedia(split, area))?.thumb;
         return (
-          <div
+          <button
             key={area}
+            type="button"
             className={styles.splitPreviewArea}
+            aria-label={t('devices.tryx.splitPreviewAreaAria', { area: t(TRYX_SPLIT_AREA_LABEL_KEYS[area]) })}
+            onClick={() => onSelectArea(area)}
             style={thumb && !waiting ? { backgroundImage: `url(${thumb})` } : undefined}
           >
-            {!waiting && <div
+            {!waiting && <span
               className={styles.splitPreviewText}
               style={{
                 ...tryxFontCssStyle(overlay.font),
@@ -233,8 +258,8 @@ export function TryxSplitPreview({ split, media, fullThumb }: {
               {overlay.sensors.map(id => (
                 <span key={id}>{splitSensorLabel(t, id, split.sensors)}</span>
               ))}
-            </div>}
-          </div>
+            </span>}
+          </button>
         );
       })}
     </div>

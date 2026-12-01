@@ -1935,6 +1935,7 @@
   "devices.tryx.splitModeFull": "全画面",
   "devices.tryx.splitModeSplit": "分割",
   "devices.tryx.splitNoMediaHint": "このエリアに表示する画像または動画をアップロードしてください。",
+  "devices.tryx.splitPreviewAreaAria": "{area}を編集",
   "devices.tryx.splitSensorCpuFreq": "CPU周波数",
   "devices.tryx.splitSensorCpuPower": "CPU電力",
   "devices.tryx.splitSensorCpuTemp": "CPU温度",

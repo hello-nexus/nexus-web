@@ -1935,6 +1935,7 @@
   "devices.tryx.splitModeFull": "Schermi interi",
   "devices.tryx.splitModeSplit": "Dividût",
   "devices.tryx.splitNoMediaHint": "Cjame sù une imagjin o un video par cheste aree.",
+  "devices.tryx.splitPreviewAreaAria": "Modifiche {area}",
   "devices.tryx.splitSensorCpuFreq": "Frecuence CPU",
   "devices.tryx.splitSensorCpuPower": "Potence CPU",
   "devices.tryx.splitSensorCpuTemp": "Temperature CPU",

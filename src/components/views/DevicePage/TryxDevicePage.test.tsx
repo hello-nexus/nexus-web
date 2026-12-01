@@ -705,6 +705,18 @@ describe('TryxDevicePage - screen splitting', () => {
     expect(screen.getByText('devices.tryx.splitWaitingForClips')).toBeInTheDocument();
   });
 
+  it('clicking a preview half scrolls to that area\'s section', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    await renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'devices.tryx.splitPreviewAreaAria:{"area":"devices.tryx.splitAreaRight"}' }));
+
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.contexts[0]).toBe(document.querySelector('[data-split-area="right"]'));
+  });
+
   it('hides the waiting notice when both areas have clips', async () => {
     mockGetTryxStatus.mockResolvedValue(splitStatus(true));
     await renderPage();

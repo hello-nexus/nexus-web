@@ -1944,6 +1944,7 @@
   "devices.tryx.splitModeFull": "Во весь экран",
   "devices.tryx.splitModeSplit": "Разделённый",
   "devices.tryx.splitNoMediaHint": "Загрузите изображение или видео для этой области.",
+  "devices.tryx.splitPreviewAreaAria": "Изменить {area}",
   "devices.tryx.splitSensorCpuFreq": "CPU: частота",
   "devices.tryx.splitSensorCpuPower": "CPU: мощность",
   "devices.tryx.splitSensorCpuTemp": "CPU: температура",

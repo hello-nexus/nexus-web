@@ -1935,6 +1935,7 @@
   "devices.tryx.splitModeFull": "全屏",
   "devices.tryx.splitModeSplit": "分屏",
   "devices.tryx.splitNoMediaHint": "为此区域上传图片或视频。",
+  "devices.tryx.splitPreviewAreaAria": "编辑{area}",
   "devices.tryx.splitSensorCpuFreq": "CPU频率",
   "devices.tryx.splitSensorCpuPower": "CPU功耗",
   "devices.tryx.splitSensorCpuTemp": "CPU温度",
