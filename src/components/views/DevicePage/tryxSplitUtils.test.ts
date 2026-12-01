@@ -4,6 +4,7 @@ import {
   DEFAULT_SPLIT_AREA,
   isSplitClip,
   sameSplitState,
+  splitBadgeSize,
   swapSplitMedia,
   toggleSplitSensor,
   withSplitMedia,
@@ -70,5 +71,18 @@ describe('sameSplitState', () => {
     expect(sameSplitState(SNAP, { ...SNAP, fonts: ['x'], sensors: [{ id: 'a', label: 'a', unit: '' }] })).toBe(true);
     expect(sameSplitState(SNAP, { ...SNAP, left: { ...SNAP.left, color: 'black' } })).toBe(false);
     expect(sameSplitState(SNAP, { ...SNAP, enabled: false })).toBe(false);
+  });
+
+  it('treats an absent badgeSize as normal but a changed one as different', () => {
+    expect(sameSplitState(SNAP, { ...SNAP, left: { ...SNAP.left, badgeSize: 'normal' } })).toBe(true);
+    expect(sameSplitState(SNAP, { ...SNAP, left: { ...SNAP.left, badgeSize: 'large' } })).toBe(false);
+  });
+});
+
+describe('splitBadgeSize', () => {
+  it('defaults an absent or unknown size to normal', () => {
+    expect(splitBadgeSize(SNAP.left)).toBe('normal');
+    expect(splitBadgeSize({ ...SNAP.left, badgeSize: 'huge' as never })).toBe('normal');
+    expect(splitBadgeSize({ ...SNAP.left, badgeSize: 'large' })).toBe('large');
   });
 });

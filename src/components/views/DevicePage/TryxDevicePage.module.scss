@@ -237,6 +237,7 @@
   position: relative;
   background-size: cover;
   background-position: center;
+  background-color: transparent;
   border: 0;
   padding: 0;
   font: inherit;
@@ -244,9 +245,24 @@
   text-align: inherit;
   cursor: pointer;
 
-  &:hover {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
+  // Hover cue: a light tint and a hairline, inset inside the divider on the right half.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  & + &::after {
+    left: 1px;
+  }
+
+  &:hover::after {
+    opacity: 1;
+    background: rgb(255 255 255 / 0.1);
+    outline: 1px solid rgb(255 255 255 / 0.45);
+    outline-offset: -1px;
   }
 
   &:focus-visible {
@@ -271,13 +287,8 @@
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
 }
 
-.splitAreaAnchor {
-  border-radius: var(--radius-lg);
-}
-
-// Brief flash on the section the preview just jumped to.
+// Brief flash on the section box the preview just jumped to.
 .splitAreaHighlight {
-  border-radius: var(--radius-lg);
   animation: splitAreaFlash 1.4s ease-out;
 }
 

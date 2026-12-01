@@ -1,4 +1,4 @@
-import type { TryxMediaItem, TryxSplitArea, TryxSplitAreaOverlay, TryxSplitColor, TryxSplitSnapshot } from '../../../api/tryx';
+import type { TryxMediaItem, TryxSplitArea, TryxSplitBadgeSize, TryxSplitAreaOverlay, TryxSplitColor, TryxSplitSnapshot } from '../../../api/tryx';
 
 export const TRYX_SPLIT_AREAS: readonly TryxSplitArea[] = ['left', 'right'];
 export const TRYX_SPLIT_COLORS: readonly TryxSplitColor[] = ['white', 'black'];
@@ -27,6 +27,18 @@ export const TRYX_SPLIT_SENSOR_LABEL_KEYS: Record<string, string> = {
   'mem-usage': 'devices.tryx.splitSensorMemUsage',
   datetime: 'devices.tryx.deviceClock',
 };
+
+export const TRYX_SPLIT_BADGE_SIZES: readonly TryxSplitBadgeSize[] = ['normal', 'large'];
+
+export const TRYX_SPLIT_BADGE_SIZE_LABEL_KEYS: Record<TryxSplitBadgeSize, string> = {
+  normal: 'devices.tryx.splitBadgeSizeNormal',
+  large: 'devices.tryx.splitBadgeSizeLarge',
+};
+
+/** An absent or unknown size reads as normal, as the service does. */
+export function splitBadgeSize(overlay: TryxSplitAreaOverlay): TryxSplitBadgeSize {
+  return overlay.badgeSize === 'large' ? 'large' : 'normal';
+}
 
 export const SPLIT_CLIP_SUFFIX = '.h264_1120x1080';
 
@@ -86,10 +98,14 @@ export function findSplitClip(items: readonly TryxMediaItem[], name: string): Tr
 }
 
 /** Compares the user-visible split state, ignoring the sensor and font catalogs. */
+// Compared with badgeSize normalized, so an older service that omits it still settles an optimistic override.
+const sameSplitOverlay = (a: TryxSplitAreaOverlay, b: TryxSplitAreaOverlay): boolean =>
+  JSON.stringify({ ...a, badgeSize: splitBadgeSize(a) }) === JSON.stringify({ ...b, badgeSize: splitBadgeSize(b) });
+
 export function sameSplitState(a: TryxSplitSnapshot, b: TryxSplitSnapshot): boolean {
   return a.enabled === b.enabled
     && a.leftMedia === b.leftMedia
     && a.rightMedia === b.rightMedia
-    && JSON.stringify(a.left) === JSON.stringify(b.left)
-    && JSON.stringify(a.right) === JSON.stringify(b.right);
+    && sameSplitOverlay(a.left, b.left)
+    && sameSplitOverlay(a.right, b.right);
 }

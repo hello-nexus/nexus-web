@@ -90,6 +90,8 @@ export interface TryxStatus {
 export type TryxSplitArea = 'left' | 'right';
 export type TryxSplitColor = 'white' | 'black';
 
+export type TryxSplitBadgeSize = 'normal' | 'large';
+
 /** One split area's overlay; sent whole on every edit. */
 export interface TryxSplitAreaOverlay {
   /** Catalog ids, at most TryxSplitSnapshot.maxSensors. */
@@ -99,6 +101,8 @@ export interface TryxSplitAreaOverlay {
   font: string;
   cpuBadge: boolean;
   gpuBadge: boolean;
+  /** Absent from an older service, which reads as normal. */
+  badgeSize?: TryxSplitBadgeSize;
 }
 
 export interface TryxSplitSensor {

@@ -699,22 +699,88 @@ describe('TryxDevicePage - screen splitting', () => {
     expect(tryxApi.setTryxSplitOverlay).toHaveBeenCalledWith('right', { ...area, sensors: ['cpu-freq'] });
   });
 
+  it('shows Badge size only for an area with a badge on, and a pick posts it', async () => {
+    const base = splitStatus(true);
+    mockGetTryxStatus.mockResolvedValue({ ...base, split: { ...base.split, left: { ...area, cpuBadge: true } } });
+    await renderPage();
+    const groups = screen.getAllByRole('radiogroup', { name: 'devices.tryx.splitBadgeSize' });
+    expect(groups).toHaveLength(1);
+
+    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.splitBadgeSizeLarge' })); });
+
+    expect(tryxApi.setTryxSplitOverlay).toHaveBeenCalledWith('left', { ...area, cpuBadge: true, badgeSize: 'large' });
+  });
+
+  it('a color change keeps the area\'s badgeSize', async () => {
+    const base = splitStatus(true);
+    const left = { ...area, gpuBadge: true, badgeSize: 'large' };
+    mockGetTryxStatus.mockResolvedValue({ ...base, split: { ...base.split, left } });
+    await renderPage();
+
+    await act(async () => { fireEvent.click(screen.getAllByRole('radio', { name: 'devices.tryx.splitColorBlack' })[0]); });
+
+    expect(tryxApi.setTryxSplitOverlay).toHaveBeenCalledWith('left', { ...left, color: 'black' });
+  });
+
   it('shows the waiting notice only while an area has no clip', async () => {
     mockGetTryxStatus.mockResolvedValue({ ...splitStatus(true), split: { ...splitStatus(true).split, waitingForClips: true } });
     await renderPage();
     expect(screen.getByText('devices.tryx.splitWaitingForClips')).toBeInTheDocument();
   });
 
-  it('clicking a preview half scrolls to that area\'s section', async () => {
-    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
-    const scroll = vi.fn();
-    Element.prototype.scrollIntoView = scroll;
-    await renderPage();
+  describe('preview half selection', () => {
+    const rightHalf = () => screen.getByRole('button', { name: 'devices.tryx.splitPreviewAreaAria:{"area":"devices.tryx.splitAreaRight"}' });
+    const anchor = () => document.querySelector('[data-split-area="right"]') as HTMLElement;
+    const flashing = () => anchor().querySelector('[class*="splitAreaHighlight"]');
+    let scroll: ReturnType<typeof vi.fn>;
+    let hadScroll: boolean;
 
-    fireEvent.click(screen.getByRole('button', { name: 'devices.tryx.splitPreviewAreaAria:{"area":"devices.tryx.splitAreaRight"}' }));
+    beforeEach(() => {
+      // jsdom has no scrollIntoView; install a stub and remove it again afterwards.
+      hadScroll = 'scrollIntoView' in Element.prototype;
+      scroll = vi.fn();
+      Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scroll, configurable: true, writable: true });
+      mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    });
 
-    expect(scroll).toHaveBeenCalledTimes(1);
-    expect(scroll.mock.contexts[0]).toBe(document.querySelector('[data-split-area="right"]'));
+    afterEach(() => {
+      if (!hadScroll) delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    });
+
+    it('scrolls to that area\'s Display section', async () => {
+      await renderPage();
+
+      fireEvent.click(rightHalf());
+
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll.mock.contexts[0]).toBe(anchor());
+    });
+
+    it('scrolls to that area\'s gallery on the Media tab', async () => {
+      await renderPage();
+      fireEvent.click(screen.getByRole('tab', { name: 'devices.tryx.tabMedia' }));
+
+      fireEvent.click(rightHalf());
+
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll.mock.contexts[0]).toBe(anchor());
+      expect(anchor().querySelector('[class*="libraryBlock"]')).not.toBeNull();
+    });
+
+    it('highlights the section box, then clears on animationend', async () => {
+      await renderPage();
+      expect(flashing()).toBeNull();
+
+      fireEvent.click(rightHalf());
+      await act(async () => { vi.advanceTimersByTime(50); });
+      expect(flashing()).not.toBeNull();
+
+      // jsdom has no AnimationEvent, so React listens for the prefixed name there.
+      const el = flashing() as Element;
+      fireEvent.animationEnd(el);
+      fireEvent(el, new Event('webkitAnimationEnd', { bubbles: true }));
+      expect(flashing()).toBeNull();
+    });
   });
 
   it('hides the waiting notice when both areas have clips', async () => {
