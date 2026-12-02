@@ -234,6 +234,14 @@ describe('AiIntegrationSection', () => {
     await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
   });
 
+  it('hides the widgets toggle on a build without dev tools', async () => {
+    build.devTools = false;
+    vi.mocked(fetchAiStatus).mockResolvedValue(makeStatus({ enabled: true }));
+    render(<AiIntegrationSection serviceOnline />);
+    await screen.findByRole('switch', { name: 'settings.ai.capability.devices.label' });
+    expect(screen.queryByRole('switch', { name: 'settings.ai.capability.widgets.label' })).toBeNull();
+  });
+
   it('toggles the devices capability via a partial patch', async () => {
     const initial = makeStatus({ enabled: true });
     vi.mocked(fetchAiStatus).mockResolvedValue(initial);

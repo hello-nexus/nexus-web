@@ -7,8 +7,9 @@ vi.mock('../api/service', () => ({
   postService: (...a: unknown[]) => postService(...a),
 }));
 
+const listingVersion = vi.hoisted(() => ({ value: '1.0.3' }));
 vi.mock('../widgets/marketplaceRegistry', () => ({
-  getMarketplaceListing: (id: string) => (id === 'local.wingman.cpu' ? { id, version: '1.0.3' } : undefined),
+  getMarketplaceListing: (id: string) => (id === 'local.wingman.cpu' ? { id, version: listingVersion.value } : undefined),
 }));
 
 import { installGlobalErrorReporting, resetErrorReportingForTests } from './errorReporting';
@@ -22,6 +23,7 @@ beforeEach(() => {
   authFetchWithStatus.mockResolvedValue({ response: null, status: 204 });
   postService.mockReset();
   postService.mockResolvedValue({ error: false, msg: '' });
+  listingVersion.value = '1.0.3';
   installGlobalErrorReporting();
 });
 
@@ -51,9 +53,20 @@ describe('reportAppError for Wingman widgets', () => {
     expect(kinds).toEqual(['callback-error', 'worker-error']);
   });
 
-  it('carries the line parsed from a worker fault', () => {
-    reportAppError('local.wingman.cpu', 'worker-error', workerFaultError({ message: 'boom', filename: 'blob:x/widget.mjs', lineno: 12 }));
-    expect(postService.mock.calls[0][1]).toMatchObject({ kind: 'worker-error', message: 'boom', line: 12 });
+  it('carries the position only for a fault raised in the widget entry', () => {
+    reportAppError('local.wingman.cpu', 'worker-error', workerFaultError({ message: 'boom', filename: 'blob:entry', lineno: 12, colno: 4 }, 'blob:entry'));
+    expect(postService.mock.calls[0][1]).toMatchObject({ kind: 'worker-error', message: 'boom', line: 12, column: 4 });
+    reportAppError('local.wingman.cpu', 'worker-error', workerFaultError({ message: 'other', filename: 'blob:runtime', lineno: 99 }, 'blob:entry'));
+    const second = postService.mock.calls[1][1] as Record<string, unknown>;
+    expect(second.line).toBeUndefined();
+  });
+
+  it('reports the same failure again once the widget version changes', () => {
+    reportAppError('local.wingman.cpu', 'boot-error', 'same');
+    reportAppError('local.wingman.cpu', 'boot-error', 'same');
+    listingVersion.value = '1.0.4';
+    reportAppError('local.wingman.cpu', 'boot-error', 'same');
+    expect(postService.mock.calls.map(c => (c[1] as { version: string }).version)).toEqual(['1.0.3', '1.0.4']);
   });
 
   it('keeps the cooldown so a repeating failure posts once', () => {

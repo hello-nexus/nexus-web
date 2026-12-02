@@ -217,7 +217,7 @@ export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUM
       {status !== null && status.enabled && (
         <>
           <SettingsSection title={t('settings.ai.access.title')}>
-            {CAPABILITY_KEYS.map(key => (
+            {CAPABILITY_KEYS.filter(key => key !== 'widgets' || DEV_TOOLS).map(key => (
               <SettingToggle
                 key={key}
                 label={t(`settings.ai.capability.${key}.label`)}

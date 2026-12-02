@@ -27,9 +27,9 @@ class FakeWorker {
   emit(type: string, ev: unknown) { for (const cb of this.listeners[type] ?? []) cb(ev); }
 }
 
-async function spawn() {
+async function spawn(widgetId = 'com.test.app') {
   const { spawnSandboxedWidget } = await import('../host');
-  const ctx = { instanceId: 'i', widgetId: 'com.test.app', display: {}, locale: 'en', size: { width: 1, height: 1 }, settings: {}, local: {}, api: {} };
+  const ctx = { instanceId: 'i', widgetId, display: {}, locale: 'en', size: { width: 1, height: 1 }, settings: {}, local: {}, api: {} };
   spawnSandboxedWidget('blob:rt', 'blob:entry', ctx as never);
   return FakeWorker.last;
 }
@@ -56,6 +56,18 @@ describe('SDK app error routing in the sandbox host', () => {
     expect([id, path]).toEqual(['com.test.app', 'worker-error']);
     expect(err.message).toBe('x is not a function');
     expect(err.stack).toContain('blob:app:7');
+  });
+
+  it('cancels the worker error of a Wingman widget so it never reaches window.onerror, and keeps cloud-bound apps untouched', async () => {
+    const wingman = await spawn('local.wingman.cpu');
+    const own = { message: 'boom', filename: 'blob:entry', lineno: 3, colno: 9, preventDefault: vi.fn() };
+    wingman.emit('error', own);
+    expect(own.preventDefault).toHaveBeenCalledTimes(1);
+    const err = reportAppError.mock.calls[0][2] as Error & { position?: unknown };
+    expect(err.position).toEqual({ line: 3, column: 9 });
+    const runtime = { message: 'boom', filename: 'blob:rt', lineno: 3, preventDefault: vi.fn() };
+    wingman.emit('error', runtime);
+    expect((reportAppError.mock.calls[1][2] as { position?: unknown }).position).toBeUndefined();
   });
 
   it('names a worker that failed to load instead of reporting an empty message', async () => {

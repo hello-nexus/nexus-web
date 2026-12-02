@@ -17,6 +17,7 @@ import { usePanelLayout } from './engine/usePanelLayout';
 import { useOemAppSeed } from './engine/useOemAppSeed';
 import { useAppsChangedSync } from './engine/useAppsChangedSync';
 import { useWingmanWidgetPlacement } from './engine/useWingmanWidgetPlacement';
+import { useToastSafe } from '../components/common/Toast/Toast';
 import { useFlashWidgets } from './engine/useFlashWidgets';
 import { useAddedWidgetEntrance } from './engine/useAddedWidgetEntrance';
 import {
@@ -719,6 +720,7 @@ export function PanelContent({
   const [sentrySupported, setSentrySupported] = useState(false);
   const [sentryOpenRequest, setSentryOpenRequest] = useState(0);
   const { t } = useTranslation();
+  const { push: pushToast } = useToastSafe();
   const { machineName, onMachineNameCommit } = useMachineName(kioskBehavior, surface, serviceStatus.ping?.machineName);
   const lastCatalogSignalRef = useRef(openCatalogSignal);
   const [immersiveWidgetId, setImmersiveWidgetId] = useState<string | null>(null);
@@ -1252,6 +1254,7 @@ export function PanelContent({
     layout: paginatedLayout,
     setLayout,
     capacity,
+    onDropped: (_appId, name) => pushToast({ title: t('wingman.widgets.placeDropped', { name }) }),
   });
 
   // Abort an in-flight widget drag when the grid reshapes (device rotation /

@@ -15,6 +15,8 @@ export interface WingmanProvider {
   id: string;
   label: string;
   available: boolean;
+  /** The provider can write widgets; absent on a service that predates it. */
+  supportsAuthoring?: boolean;
   models: WingmanModel[];
 }
 
