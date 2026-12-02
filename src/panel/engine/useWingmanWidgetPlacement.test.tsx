@@ -1,6 +1,7 @@
 import { act, render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const registrySubs = vi.hoisted(() => new Set<() => void>());
 const listingsMissing = vi.hoisted(() => new Set<string>());
 const reloadMarketplaceApps = vi.hoisted(() => vi.fn(() => Promise.resolve(true)));
 vi.mock('../../widgets/marketplaceRegistry', () => ({
@@ -8,6 +9,7 @@ vi.mock('../../widgets/marketplaceRegistry', () => ({
   getMarketplaceListing: (id: string) => (id.startsWith('local.wingman.') && !listingsMissing.has(id)
     ? { id, name: id, version: '1.0.0', sizes: ['2x2', '4x2'], defaultSize: '2x2', source: 'wingman', singleInstance: id.endsWith('.single') }
     : undefined),
+  subscribeMarketplaceRegistry: (fn: () => void) => { registrySubs.add(fn); return () => registrySubs.delete(fn); },
   typeForMarketplace: (id: string) => `app:${id}`,
 }));
 vi.mock('../widgets/registry', () => ({ lookupApp: () => undefined }));
@@ -34,6 +36,7 @@ const settle = () => act(async () => { await Promise.resolve(); await Promise.re
 beforeEach(() => {
   resetPlacementQueueForTests();
   listingsMissing.clear();
+  registrySubs.clear();
   reloadMarketplaceApps.mockReset();
   reloadMarketplaceApps.mockResolvedValue(true);
   Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
@@ -110,7 +113,7 @@ describe('useWingmanWidgetPlacement', () => {
     expect(setLayout).not.toHaveBeenCalled();
     expect(pendingPlacements()).toHaveLength(1);
     listingsMissing.clear();
-    act(() => { window.dispatchEvent(new Event('focus')); });
+    act(() => { registrySubs.forEach(fn => fn()); });
     await settle();
     expect(setLayout).toHaveBeenCalledTimes(1);
   });

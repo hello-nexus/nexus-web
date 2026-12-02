@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { useWingmanWidgets } from '../../../hooks/useWingmanWidgets';
@@ -9,7 +9,8 @@ import { createUuid } from '../../../lib/uuid';
 import type { WingmanWidget } from '../../../api/wingmanWidgets';
 import type { WingmanExchange } from '../../../api/wingman';
 import type { PanelWidgetSize } from '../../../panel/types';
-import { enqueuePlacement } from '../../../panel/engine/wingmanPlacementQueue';
+import { enqueuePlacement, pendingPlacements, subscribePlacements } from '../../../panel/engine/wingmanPlacementQueue';
+import { MAX_ASK_CHARS } from './wingmanUtils';
 import { Button } from '../../common/Button/Button';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
@@ -41,12 +42,14 @@ interface WingmanWidgetsTabProps {
   optionsDisabled: boolean;
   /** Resolves true once the ask was sent. */
   onAsk: (text: string) => Promise<boolean>;
+  /** The create box text changed. */
+  onDraftChange?: () => void;
 }
 
 const NOTICE_KEYS = { busy: 'wingman.busy', tooLong: 'wingman.error.tooLong', error: 'search.ai.error' } as const;
 
 /** The local catalog of widgets Wingman made, with the box that asks for a new one. */
-export function WingmanWidgetsTab({ blocked, working, pendingQuestion, notice, exchange, exchangeIsLatest, optionsDisabled, onAsk }: WingmanWidgetsTabProps) {
+export function WingmanWidgetsTab({ blocked, working, pendingQuestion, notice, exchange, exchangeIsLatest, optionsDisabled, onAsk, onDraftChange }: WingmanWidgetsTabProps) {
   const { t } = useTranslation();
   const { push } = useToastSafe();
   const api = useWingmanWidgets(true);
@@ -55,6 +58,10 @@ export function WingmanWidgetsTab({ blocked, working, pendingQuestion, notice, e
   const [changing, setChanging] = useState<WingmanWidget | null>(null);
   const [deleting, setDeleting] = useState<WingmanWidget | null>(null);
   const createRef = useRef<HTMLDivElement>(null);
+  const [, refreshQueued] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => subscribePlacements(refreshQueued), []);
+  // The fixed wording around the request is not the user's text, so it does not count against the ask limit.
+  const templateLength = (changing ? t('wingman.widgets.askUpdate', { name: changing.name, id: changing.id, request: '' }) : t('wingman.widgets.askCreate', { request: '' })).length;
 
   // Nothing else on this page watches the registry, so a created or changed widget would keep a stale or empty preview.
   useEffect(() => { void reloadMarketplaceApps(); }, []);
@@ -95,7 +102,8 @@ export function WingmanWidgetsTab({ blocked, working, pendingQuestion, notice, e
                     placeholder={changing ? t('wingman.widgets.create.changePlaceholder') : t('wingman.widgets.create.placeholder')}
                     ariaLabel={changing ? t('wingman.widgets.create.changeTitle', { name: changing.name }) : t('wingman.widgets.create.title')}
                     disabled={working}
-                    onInput={setDraft}
+                    maxLength={Math.max(1, MAX_ASK_CHARS - templateLength)}
+                    onInput={(value) => { setDraft(value); onDraftChange?.(); }}
                     onSubmit={(value) => { void submit(value); }}
                   />
                 </div>
@@ -146,8 +154,8 @@ export function WingmanWidgetsTab({ blocked, working, pendingQuestion, notice, e
                 {widget.description && <p className={styles.description}>{widget.description}</p>}
                 <WingmanWidgetAccess widget={widget} api={api} />
                 <div className={styles.actions}>
-                  <Button size="sm" tone="accent" icon={<Plus size={14} aria-hidden />} onClick={() => addToDashboard(widget)}>{t('wingman.widgets.add')}</Button>
-                  <Button size="sm" icon={<Pencil size={14} aria-hidden />} disabled={blocked !== null} onClick={() => startChange(widget)}>{t('wingman.widgets.change')}</Button>
+                  <Button size="sm" tone="accent" icon={<Plus size={14} aria-hidden />} disabled={pendingPlacements().some(r => r.appId === widget.id)} onClick={() => addToDashboard(widget)}>{t('wingman.widgets.add')}</Button>
+                  <Button size="sm" icon={<Pencil size={14} aria-hidden />} disabled={blocked !== null || working} onClick={() => startChange(widget)}>{t('wingman.widgets.change')}</Button>
                   <Button size="sm" tone="danger" icon={<Trash2 size={14} aria-hidden />} onClick={() => setDeleting(widget)}>{t('wingman.widgets.delete')}</Button>
                 </div>
               </article>

@@ -58,4 +58,12 @@ describe('wingman placement queue', () => {
     expect(takeExpiredPlacements(now + PLACEMENT_TTL_MS).map(r => r.requestId)).toEqual(['old']);
     expect(takeExpiredPlacements(now + PLACEMENT_TTL_MS)).toEqual([]);
   });
+
+  it('keeps an expired request for takeExpiredPlacements when another one is queued or taken', () => {
+    const now = 1_000_000;
+    enqueuePlacement({ requestId: 'old', appId: 'local.wingman.cpu' }, now);
+    enqueuePlacement({ requestId: 'fresh', appId: 'local.wingman.gpu' }, now + PLACEMENT_TTL_MS + 1);
+    expect(takePlacement('fresh', now + PLACEMENT_TTL_MS + 2)).toBe(true);
+    expect(takeExpiredPlacements(now + PLACEMENT_TTL_MS + 2).map(r => r.requestId)).toEqual(['old']);
+  });
 });

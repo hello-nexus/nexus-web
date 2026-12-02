@@ -189,4 +189,24 @@ describe('WingmanWidgetsTab', () => {
     topics.handlers.get('apps/changed')?.({});
     expect(registry.reload).toHaveBeenCalledTimes(2);
   });
+
+  it('disables Add while a request for that widget is queued, and Change while an ask runs', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    renderTab({ working: true });
+    const add = await screen.findByRole('button', { name: 'wingman.widgets.add' });
+    expect(screen.getByRole('button', { name: 'wingman.widgets.change' })).toBeDisabled();
+    fireEvent.click(add);
+    await waitFor(() => expect(add).toBeDisabled());
+    fireEvent.click(add);
+    expect(pendingPlacements()).toHaveLength(1);
+  });
+
+  it('limits the typed text so the fixed wording does not push the ask over the limit', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([]);
+    renderTab();
+    await screen.findByText('wingman.widgets.empty');
+    const max = Number(screen.getByRole('textbox').getAttribute('maxlength'));
+    expect(max).toBeLessThan(1200);
+    expect(max + 'wingman.widgets.askCreate request='.length).toBeLessThanOrEqual(1200);
+  });
 });

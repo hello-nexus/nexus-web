@@ -3,7 +3,7 @@
 // dashboard takes queued requests itself while it is visible and focused.
 
 import { useCallback, useEffect, useRef } from 'react';
-import { getMarketplaceListing, reloadMarketplaceApps, typeForMarketplace } from '../../widgets/marketplaceRegistry';
+import { getMarketplaceListing, reloadMarketplaceApps, subscribeMarketplaceRegistry, typeForMarketplace } from '../../widgets/marketplaceRegistry';
 import { lookupApp } from '../widgets/registry';
 import type { PanelLayout } from '../types';
 import type { PaginateCapacity } from './paginate';
@@ -28,10 +28,10 @@ export function useWingmanWidgetPlacement({ enabled, layoutLoaded, layout, setLa
   const drain = useCallback(async () => {
     if (draining.current || !latest.current.layoutLoaded) return;
     if (document.visibilityState === 'hidden' || !document.hasFocus()) return;
-    for (const gone of takeExpiredPlacements()) latest.current.onDropped?.(gone.appId, getMarketplaceListing(gone.appId)?.name ?? gone.appId);
-    if (pendingPlacements().length === 0) return;
     draining.current = true;
     try {
+      for (const gone of takeExpiredPlacements()) latest.current.onDropped?.(gone.appId, getMarketplaceListing(gone.appId)?.name ?? gone.appId);
+      if (pendingPlacements().length === 0) return;
       // The registry must know the new app before the layout normalizer sees its type; a failed reload leaves the requests queued.
       if (!(await reloadMarketplaceApps())) return;
       for (const request of pendingPlacements()) {
@@ -59,10 +59,13 @@ export function useWingmanWidgetPlacement({ enabled, layoutLoaded, layout, setLa
     window.addEventListener('focus', run);
     document.addEventListener('visibilitychange', run);
     const unsubscribe = subscribePlacements(run);
+    // A request whose widget was not listed yet is retried when the registry next changes.
+    const unsubscribeRegistry = subscribeMarketplaceRegistry(run);
     return () => {
       window.removeEventListener('focus', run);
       document.removeEventListener('visibilitychange', run);
       unsubscribe();
+      unsubscribeRegistry();
     };
   }, [enabled, layoutLoaded, drain]);
 }

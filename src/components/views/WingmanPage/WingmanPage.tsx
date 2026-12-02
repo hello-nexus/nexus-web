@@ -48,7 +48,7 @@ interface WingmanPageProps {
 export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps) {
   const { t } = useTranslation();
   const { push } = useToastSafe();
-  const catchUpRef = useRef<() => Promise<void>>(undefined);
+  const catchUpRef = useRef<() => Promise<unknown>>(undefined);
   const { status, pending, refresh, setConfig } = useWingmanStatus(serviceOnline, () => { void catchUpRef.current?.(); });
   const asker = useWingmanAsk();
   const { debug, enabled: debugOn, setEnabled: setDebugOn } = useWingmanDebug();
@@ -67,6 +67,8 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const [confirmClear, setConfirmClear] = useState(false);
   const [tab, setTab] = useState<'chat' | 'widgets'>('chat');
   const [widgetsExchange, setWidgetsExchange] = useState<WingmanExchange | null>(null);
+  // Which tab started the last ask, so its notices show there and not on the other tab.
+  const [askOrigin, setAskOrigin] = useState<'chat' | 'widgets'>('chat');
   const tabsSlot = usePageTabsSlot();
   const fullscreen = useIsFullscreen();
   // A cancel is on its way; the Stop button holds until the ask returns its stopped exchange.
@@ -138,9 +140,10 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const catchUp = useCallback(async () => {
     const gen = generation.current;
     const page = await fetchWingmanStream().catch(() => null);
-    if (!page || gen !== generation.current) return;
+    if (!page || gen !== generation.current) return null;
     setLoadFailed(false);
     setExchanges((cur) => page.exchanges.reduce(appendExchange, cur));
+    return page.exchanges;
   }, []);
   useEffect(() => { catchUpRef.current = catchUp; }, [catchUp]);
 
@@ -158,9 +161,10 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     if (activity.active > 0) void refresh();
   }, [activity.active, refresh]);
 
-  const send = async (override?: string): Promise<WingmanExchange | null> => {
+  const send = async (override?: string, origin: 'chat' | 'widgets' = 'chat'): Promise<WingmanExchange | null> => {
     const text = (override ?? draft).trim();
     if (!text || asker.state === 'loading' || pending || activity.active > 0) return null;
+    setAskOrigin(origin);
     if (override === undefined) setDraft('');
     const result = await asker.ask(text);
     if (!result) return null;
@@ -174,7 +178,11 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
       await refresh();
       return null;
     } else {
-      await catchUp();
+      // The request failed on the way, but the service may still have run it: count it as sent when the stream or the pending ask shows it.
+      const caught = await catchUp();
+      const latest = await refresh();
+      sent = caught?.find((e) => e.question === text) ?? null;
+      if (!sent && latest?.pending?.question === text) return null;
     }
     void refresh();
     return sent;
@@ -182,7 +190,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
 
   // The Widgets tab keeps the reply to its own ask, so a follow-up question can be answered there.
   const askFromWidgets = async (text: string): Promise<boolean> => {
-    const sent = await send(text);
+    const sent = await send(text, 'widgets');
     if (sent) setWidgetsExchange(sent);
     return sent !== null;
   };
@@ -195,6 +203,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
       setLoadingOlder(false);
       setOlderFailed(false);
       setExchanges([]);
+      setWidgetsExchange(null);
       setHasMore(false);
       asker.reset();
     } else {
@@ -295,7 +304,8 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     : status.enabled === false ? 'off'
     : !status.available ? 'unavailable'
     : authoringProvider?.supportsAuthoring === true ? null : 'unsupported';
-  const askNotice = asker.state === 'tooLong' ? 'tooLong' : busy ? 'busy' : asker.state === 'error' && !modelPending ? 'error' : null;
+  const chatAsk = askOrigin === 'chat';
+  const askNotice = chatAsk ? null : asker.state === 'tooLong' ? 'tooLong' : busy ? 'busy' : asker.state === 'error' && !modelPending ? 'error' : null;
 
   return (
     <div className={styles.page}>
@@ -350,6 +360,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
             exchangeIsLatest={widgetsExchange !== null && exchanges.at(-1)?.id === widgetsExchange.id}
             optionsDisabled={interactionBlocked}
             onAsk={askFromWidgets}
+            onDraftChange={() => { if (asker.state === 'tooLong') asker.reset(); }}
           />
         </>
       ) : (
@@ -387,9 +398,9 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
 
             <div className={styles.composer} data-settings-aside>
               <WingmanWidgetApprovals enabled={serviceOnline && DEV_TOOLS} />
-              {busy && <Notice tone="info" role="status">{t('wingman.busy')}</Notice>}
-              {asker.state === 'tooLong' && <Notice tone="warning" role="alert">{t('wingman.error.tooLong')}</Notice>}
-              {asker.state === 'error' && !modelPending && <Notice tone="critical" role="alert">{t('search.ai.error')}</Notice>}
+              {chatAsk && busy && <Notice tone="info" role="status">{t('wingman.busy')}</Notice>}
+              {chatAsk && asker.state === 'tooLong' && <Notice tone="warning" role="alert">{t('wingman.error.tooLong')}</Notice>}
+              {chatAsk && asker.state === 'error' && !modelPending && <Notice tone="critical" role="alert">{t('search.ai.error')}</Notice>}
               {unavailable && status?.enabled === false && (
                 <Notice tone="warning" role="status" actions={<Button size="sm" tone="accent" onClick={() => { void ensureEnabled(); }}>{t('wingman.turnOn')}</Button>}>
                   {t('wingman.off')}
