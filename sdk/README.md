@@ -56,7 +56,7 @@ mount(Stopwatch);
 The same widget as declarative JSON was ~120 lines plus a binding mini-language
 (`now()`, `formatDuration`, `conditional`, `localUpdate`). Here it is plain React.
 
-- **Components** (`@hello-nexus/sdk/ui`, in-tree alias `@hellonexus/ui`): layout - `Stack`, `Grid`, `Frame`, `Spacer`, `Divider`,
+- **Components** (`@hello-nexus/sdk/ui`): layout - `Stack`, `Grid`, `Frame`, `Spacer`, `Divider`,
   `Scroll`, `Layer`; content - `Text`, `Icon`, `Image`, `Video`, `Sprite`, `Badge`, `Empty`, `Section`, `Card`, `YouTube`; data viz -
   `Ring`, `Bar`, `Range`, `Gauge`, `Sparkline`, `Chart` (multi-series); input - `Slider` (see `trackFill` /
   `orientation` below), `Button`, `Stepper`, `Input`, `Toggle`, `Segmented`, `Select`, `ChipGroup`, `Color` (native HSV
@@ -67,7 +67,7 @@ The same widget as declarative JSON was ~120 lines plus a binding mini-language
   `onLongPress`; `Button` takes `href` (an `https` link opened in the system browser on press);
   `Text` takes `copyable` (selectable text, for a serial number or key); `Layer` takes `gestures`
   (see `Manipulable` below). The full, generated prop tables are in `docs/guide/components.md`.
-- **Hooks** (`@hello-nexus/sdk`, in-tree alias `@hellonexus/sdk`): `useLocalState`, `useSettings` (read-only), `useSize`, `useTick`
+- **Hooks** (`@hello-nexus/sdk`): `useLocalState`, `useSettings` (read-only), `useSize`, `useTick`
   (minimum interval 16 ms), `useSensor` (returns the reading object `{ value, formatted, units, ... }`, not a number),
   `useFetch`, `useDispatch`, `useHostAction`, `useSurface`, `usePreview`, `useImmersive`,
   `useDisplay`, `useOpaque`, `useLocale`, `useAppData`, `useAudio`, `useDevTools`, `useLatest`, `request`, `track`. Plus `formatDuration`/`clamp`/`pct`.
@@ -155,8 +155,8 @@ node sdk/cli/nexus-app.mjs validate my-app # check manifest + entry against the 
 The shim re-exports exactly what the runtime exports (probed). Runtime source: the installed
 `@hello-nexus/sdk` if resolvable, else this repo's `sdk/runtime` (dev), overridable via
 `NEXUS_SDK_RUNTIME`. The manifest vocabulary `validate` checks (surfaces, sizes, capability keys)
-lives in `sdk/cli/schema.mjs`, shared with the guide generator. The package is a private preview on
-GitHub Packages (see `publish/README.md`).
+lives in `sdk/cli/schema.mjs`, shared with the guide generator. The package is a 0.x preview
+(see `publish/README.md`).
 
 ## Native widget vs sandboxed SDK widget - the exact difference
 

@@ -218,11 +218,11 @@ function cmdValidate(appDir) {
     try { m = JSON.parse(readFileSync(mPath, 'utf8')); }
     catch (e) { errors.push(`manifest.json is not valid JSON: ${e.message}`); }
     if (m) {
-      if (m.schema !== 'nexus.app/1') warns.push('manifest.schema should be "nexus.app/1"');
-      if (typeof m.id !== 'string' || !/^[a-z0-9.-]+\.[a-z0-9.-]+$/i.test(m.id)) errors.push('manifest.id must be a reverse-DNS string (e.g. com.you.myapp)');
+      if (!SCHEMA.SCHEMA_IDS.includes(m.schema)) errors.push('manifest.schema must be "nexus.app/1"; the host skips any other value');
+      if (!SCHEMA.isValidAppId(m.id)) errors.push('manifest.id must be a reverse-DNS string (e.g. com.you.myapp): lowercase letters, digits, dots and hyphens, starting with a letter');
       if (typeof m.name !== 'string' || !m.name) errors.push('manifest.name is required');
       if (typeof m.version !== 'string' || !/^\d+\.\d+\.\d+/.test(m.version)) errors.push('manifest.version must be semver (e.g. 0.1.0)');
-      if (m.runtime !== 'sdk') warns.push('manifest.runtime must be "sdk"; the host skips an app without it');
+      if (m.runtime !== 'sdk') errors.push('manifest.runtime must be "sdk"; the host skips an app without it');
       if (m.page != null && typeof m.page !== 'boolean') errors.push('manifest.page must be a boolean');
       if (m.surfaces != null) {
         if (!Array.isArray(m.surfaces)) errors.push('manifest.surfaces must be an array');
@@ -339,7 +339,7 @@ mount(App);
     description: 'A Nexus SDK app.',
     author: { name: '', url: '' },
     icon: 'assets/icon.svg',
-    min_nexus_version: '0.42.0',
+    min_nexus_version: '3.0.0-beta.8',
     runtime: 'sdk',
     page: false,
     surfaces: ['dashboard'],
@@ -359,7 +359,7 @@ mount(App);
     private: true,
     type: 'module',
     scripts: { build: 'nexus-app build .', validate: 'nexus-app validate .' },
-    dependencies: { '@hello-nexus/sdk': '^0.7.1' },
+    dependencies: { '@hello-nexus/sdk': '^0.8.0' },
     devDependencies: { react: '^18.3.0', typescript: '^5.5.0' },
   }, null, 2) + '\n',
   'tsconfig.json': JSON.stringify({
@@ -370,10 +370,6 @@ mount(App);
     },
     include: ['index.tsx'],
   }, null, 2) + '\n',
-  '.npmrc': `# @hello-nexus is hosted on GitHub Packages (private). A read:packages token is required.
-@hello-nexus:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=\${GITHUB_TOKEN}
-`,
   'assets/icon.svg': `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12h8"/><path d="M12 8v8"/></svg>\n`,
   '.gitignore': 'node_modules\nwidget.mjs\nwidget.mjs.map\n',
   'README.md': `# ${id}
@@ -381,7 +377,7 @@ mount(App);
 A sandboxed Nexus SDK app.
 
 \`\`\`sh
-npm install            # needs a GitHub Packages read:packages token (see .npmrc)
+npm install
 npx nexus-app build .  # -> widget.mjs (the shipped bundle)
 npx nexus-app validate .
 \`\`\`

@@ -145,7 +145,7 @@ host handles one more (`diagnostics.supportBundle`), 17 in all:
 |---|---|---|
 | `screentime.today` | read | none |
 | `displays.list` | read | none |
-| `displays.setBrightness` | write | `{ id, value: 0..100 }` |
+| `displays.setBrightness` | write | `{ id, value: integer 0..100 }` |
 | `displays.panelVariant` | read | none |
 | `lighting.state` | read | none |
 | `lighting.setMode` | write | `{ mode }` |
@@ -163,7 +163,7 @@ host handles one more (`diagnostics.supportBundle`), 17 in all:
 
 Result shapes and every error message are in the generated
 [dispatch action reference](guide/dispatch-actions.md). All dispatch calls
-return `{ ok: boolean, result?: unknown, error?: string }`. Rate limit: 20
+return `{ ok: boolean, result?: unknown }`, or `null` on any non-2xx status. Rate limit: 20
 calls/second per app. See [SDK-GAPS.md](../SDK-GAPS.md) for what is not yet
 registered.
 
@@ -338,7 +338,8 @@ interface Reading {
   value: number; formatted: string;
   parentId: string; parentName: string; timestamp: number;
 }
-const reading = useSensor('cpu.package.temperature') as Reading | undefined;
+const reading = useSensor('cpu.*.temperature.*') as Reading | undefined; // a glob: the last matching reading
+// A full id looks like 'cpu.intelcpu.0.temperature.0' and differs per machine.
 const label = reading ? reading.formatted : '...';
 const level = reading?.value ?? 0;
 ```
@@ -387,10 +388,11 @@ reads that need to fire in response to user interaction. The action must be in
 
 ```tsx
 const dispatch = useDispatch();
-await dispatch('displays.setBrightness', { id: '1', value: 75 });
+await dispatch('displays.setBrightness', { id: '1', value: 75 }); // value must be a whole number
 ```
 
-The return value is `{ ok: boolean, result?: unknown, error?: string }`.
+The return value is `{ ok: boolean, result?: unknown }`, or `null` when the call failed
+(any non-2xx status). Check `res?.ok`.
 
 ### `useHostAction<T>(action, opts?)`
 

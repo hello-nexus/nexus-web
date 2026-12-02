@@ -52,6 +52,7 @@ describe('generated reference', () => {
     }
     expect(full).toContain('Work in progress');
     expect(full).toContain(gen.sdkVersion());
+    expect(full).toContain('(preview, SDK protocol');
   });
 
   it('documents every component and hook the SDK exports', () => {
@@ -92,6 +93,29 @@ describe('generated reference', () => {
     const out = JSON.parse(read(json)) as { name: string; notes: string }[];
     expect(out.map((a) => a.name)).toEqual(['screentime.today', 'diagnostics.supportBundle', 'brand.new']);
     expect(out[2].notes).toContain('TODO');
+  });
+
+  it('reads argument and result fields from a service descriptor and renders them', () => {
+    const dir = tmp();
+    const actionsDir = join(dir, 'svc', 'src', 'Widgets', 'AppActions');
+    mkdirSync(actionsDir, { recursive: true });
+    writeFileSync(join(actionsDir, 'A.cs'), 'registry.Register("displays.setBrightness", x);\n');
+    writeFileSync(join(dir, 'svc', 'app-actions.json'), JSON.stringify({ actions: [
+      { name: 'displays.setBrightness', kind: 'write', args: [{ name: 'id', type: 'string' }, { name: 'value', type: 'integer' }], result: [{ name: 'brightness', type: 'integer' }] },
+      { name: 'new.action', kind: 'read', args: [], result: null, notes: 'Brand new.' },
+    ] }));
+    const json = join(dir, 'actions.json');
+    writeFileSync(json, JSON.stringify([{ name: 'displays.setBrightness', kind: 'write', origin: 'service', args: 'old text', result: 'old', notes: 'keep me' }]));
+    const r = gen.refreshActions(join(dir, 'svc'), json);
+    expect(r.descriptor).toBe(true);
+    expect(r.added).toEqual(['new.action']);
+    const out = JSON.parse(read(json)) as { name: string; argFields: unknown[]; resultFields?: unknown[]; args: string; notes: string }[];
+    expect(out[0].argFields).toEqual([{ name: 'id', type: 'string' }, { name: 'value', type: 'integer' }]);
+    expect(out[0].args).toBe('old text');
+    expect(out[0].notes).toBe('keep me');
+    expect(out[1].argFields).toEqual([]);
+    expect(out[1].resultFields).toBeUndefined();
+    expect(JSON.stringify(out[1])).not.toContain('TODO');
   });
 
   it('refuses to refresh from a path that is not a service checkout', () => {
@@ -138,7 +162,7 @@ describe('examples', () => {
     });
     const UI = strict('UI', uiNames, (n) => `ui:${n}`);
     const runtime = {
-      React: { createElement: element, useState: (v: unknown) => [v, () => {}] },
+      React: { createElement: element, useState: (v: unknown) => [v, () => {}], useEffect: () => {} },
       JsxRuntime: { jsx: (t: unknown, p: { children?: unknown }) => element(t, p), jsxs: (t: unknown, p: { children?: unknown }) => element(t, p), jsxDEV: element, Fragment: 'fragment' },
       UI, SDK,
     };
@@ -256,6 +280,23 @@ describe('author CLI', () => {
     expect(cli(['validate', dir]).err).toContain('manifest.runtime must be "sdk"');
   });
 
+  it('fails validation for a missing runtime, a wrong schema and an id the service would refuse', () => {
+    const dir = join(tmp(), 'app');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'widget.mjs'), '\n');
+    const base = { schema: 'nexus.app/1', id: 'com.example.s', name: 'S', version: '1.0.0', runtime: 'sdk' };
+    const run = (m: object) => { writeFileSync(join(dir, 'manifest.json'), JSON.stringify(m)); return cli(['validate', dir]); };
+    expect(run(base).code).toBe(0);
+    const noRuntime = run({ ...base, runtime: undefined });
+    expect(noRuntime.code).toBe(1);
+    expect(noRuntime.err).toContain('error: manifest.runtime must be "sdk"');
+    expect(run({ ...base, schema: 'nexus.app/2' }).code).toBe(1);
+    for (const id of ['Com.Example.App', 'com..example', 'com.-example', '1com.example', 'com.example-', 'nodots', `a.${'b'.repeat(130)}`]) {
+      expect(run({ ...base, id }).code, id).toBe(1);
+    }
+    expect(run({ ...base, id: 'com.my-co.app2' }).code).toBe(0);
+  });
+
   it('scaffolds a dependency range that includes the published SDK version', () => {
     const dir = join(tmp(), 'scaffold');
     const r = cli(['new', dir]);
@@ -264,7 +305,7 @@ describe('author CLI', () => {
     const version = JSON.parse(read(join(SDK, 'publish', 'package.json'))).version as string;
     const [maj, min, pat] = version.split('.').map(Number);
     const [rmaj, rmin, rpat] = range.replace(/^\^/, '').split('.').map(Number);
-    // Caret on 0.x pins the minor: ^0.7.1 means >=0.7.1 <0.8.0.
+    // Caret on 0.x pins the minor: ^0.8.0 means >=0.8.0 <0.9.0.
     expect(maj === 0 && rmaj === 0 && rmin === min && pat >= rpat, `${range} does not include ${version}`).toBe(true);
     expect(cli(['validate', dir]).err).toBe('');
   });

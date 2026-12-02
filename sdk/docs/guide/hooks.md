@@ -11,13 +11,13 @@ Rules:
 5. `useTick(ms)` has a minimum interval of 16 ms. Pass `null` to stop it.
 6. `useFetch` refreshes at most every 30 seconds. `useHostAction` polls at most every 2 seconds and defaults to 5 seconds.
 7. `useSensor` returns the reading object, not a number. See [Sensors](sensors.md).
-8. `useHostAction(action)` returns `{ data, loading }` where `data` is the action's `result`, not the `{ ok, result }` envelope. `useDispatch()` returns the envelope.
+8. `useHostAction(action)` returns `{ data, loading }` where `data` is the action's `result`, not the `{ ok, result }` envelope. `useDispatch()` returns the envelope, or `null` when the call failed (any non-2xx status). Use `res?.ok`.
 9. Guard `track` for older hosts: `if (typeof track === 'function') track('level_done')`.
 
 <!-- gen:hooks -->
 | Signature | Needs capability | Description |
 | --- | --- | --- |
-| `mount(app: ComponentType \| WidgetSurfaces): Promise<void>` |  | Entry point every SDK widget calls with its root component(s). Waits for the host to hand over the UI MessagePort, then exposes `render`/`update` over threads so the host can drive the worker's React tree and reconcile it into real `@hellonexus/ui` components. |
+| `mount(app: ComponentType \| WidgetSurfaces): Promise<void>` |  | Entry point every SDK widget calls with its root component(s). Waits for the host to hand over the UI MessagePort, then exposes `render`/`update` over threads so the host can drive the worker's React tree and reconcile it into real `@hello-nexus/sdk/ui` components. |
 | `useSettings<T = Record<string, unknown>>(): T` |  | Widget settings (host-pushed, live). |
 | `useSize(): { width: number; height: number }` |  | Current rendered pixel size of the widget tile (host-pushed on resize). |
 | `useSurface(): 'cell' \| 'page'` |  | Which surface this render drives: 'cell' (panel tile) or 'page' (expanded full view). Static for the render. Lets a single component branch its layout; mount({ cell, page }) is the alternative when the two trees diverge a lot. |
@@ -40,7 +40,7 @@ Rules:
 | `track(event: string, properties?: Record<string, string \| number \| boolean>): void` | `telemetry` | Records an anonymous app usage event. Fire-and-forget: it never throws and never blocks. Needs `capabilities.telemetry: true` in the manifest; a no-op on a preview render and on a host build that does not record app telemetry. A host predating track() has no such export, so the import is `undefined` there and calling it throws: guard with `typeof track === 'function'`. The event and property rules are in sdk/docs/CAPABILITIES.md. |
 | `clamp(value: number, lo: number, hi: number): number` |  | Limits `value` to the range `lo` to `hi`. |
 | `pct(value: number, lo: number, hi: number): number` |  | Where `value` sits between `lo` and `hi`, as a fraction from 0 to 1 (0 when `lo` equals `hi`). |
-| `formatDuration(ms: number, mode: 'auto' \| 'hms' \| 'ms' \| 'hmsAuto' \| 'hundredths' \| 'msHundredths' = 'auto'): string` |  | ms -> "H:MM:SS" / "MM:SS" / ".HH" depending on mode (ports formatDurationMs). |
+| `formatDuration(ms: number, mode: 'auto' \| 'hms' \| 'ms' \| 'hmsAuto' \| 'hundredths' \| 'msHundredths' = 'auto'): string` |  | ms -> "H:MM:SS" / "MM:SS" / ".HH" depending on mode. |
 <!-- /gen:hooks -->
 
 ## Examples
@@ -49,7 +49,7 @@ Read a setting and a sensor:
 
 ```tsx
 const { sensor } = useSettings<{ sensor: string }>();
-const reading = useSensor(sensor) as { value: number; formatted: string; units: string } | undefined;
+const reading = useSensor(sensor) as { id: string; value: number; formatted: string; units: string } | undefined;
 ```
 
 Per-instance state and a ticking clock:
@@ -63,8 +63,8 @@ A write action and its result envelope:
 
 ```tsx
 const dispatch = useDispatch();
-const res = (await dispatch('lighting.setMode', { mode: 'none' })) as { ok: boolean; result?: unknown; error?: string };
-if (!res.ok) console.error(res.error);
+const res = (await dispatch('lighting.setMode', { mode: 'none' })) as { ok: boolean; result?: unknown } | null;
+if (!res?.ok) console.error('lighting.setMode failed');
 ```
 
 Shared save data with a compare-and-swap update:

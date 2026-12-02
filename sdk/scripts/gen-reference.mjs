@@ -18,7 +18,25 @@
 //   node sdk/scripts/gen-reference.mjs --actions-from <nexus-service checkout>
 //       refresh dispatch-actions.json from the service's action registry; an action
 //       the service added is appended with a TODO to describe, one it removed is dropped.
-//       The service is private, so its path is always an argument, never a default.
+//       The service lives in a separate repository, so its path is always an argument,
+//       never a default.
+//
+//   Descriptor (preferred source of argument and result shapes): when the checkout holds
+//   an `app-actions.json` at its root, or `--descriptor <file>` is passed, argument and
+//   result fields are read from it instead of the hand-written strings. Format:
+//
+//     { "actions": [ {
+//         "name": "displays.setBrightness",
+//         "kind": "read" | "write",
+//         "args":   [ { "name": "id", "type": "string", "required": true, "description": "..." } ],
+//         "result": [ { "name": "brightness", "type": "integer", "description": "..." } ],
+//         "notes": "optional free text"
+//     } ] }
+//
+//   `args` and `result` are field lists (an empty list or absent `args` means none; a `result`
+//   of null means the action can return null). They are stored as `argFields` and
+//   `resultFields`; the guide renders them, and the hand-written `args` and `result` strings
+//   stay as the fallback for an action the descriptor does not cover.
 
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
@@ -292,7 +310,10 @@ export const ACTIONS_JSON = join(GUIDE_DIR, 'dispatch-actions.json');
 function genActions() {
   const actions = JSON.parse(read(ACTIONS_JSON));
   const esc = (s) => clean(s).replace(/\|/g, '\\|');
-  const rows = actions.map((a) => `| \`${a.name}\` | ${a.kind} | ${esc(a.args)} | ${esc(a.result)} | ${esc(a.notes)} |`);
+  const fields = (list) => `{ ${list.map((f) => `${f.name}${f.required === false ? '?' : ''}: ${f.type}`).join(', ')} }`;
+  const argsText = (a) => (a.argFields ? (a.argFields.length ? '`' + fields(a.argFields) + '`' : 'none') : a.args);
+  const resultText = (a) => (a.resultFields ? '`' + fields(a.resultFields) + '`' : a.result);
+  const rows = actions.map((a) => `| \`${a.name}\` | ${a.kind} | ${esc(argsText(a))} | ${esc(resultText(a))} | ${esc(a.notes)} |`);
   return [`${actions.length} actions exist.`, '', '| Action | Kind | Arguments | Result | Notes |', '| --- | --- | --- | --- | --- |', ...rows].join('\n');
 }
 
@@ -336,7 +357,9 @@ export function sdkVersion() {
 
 function genBanner() {
   const protocol = /SDK_PROTOCOL_VERSION\s*=\s*(\d+)/.exec(read(CONTRACT))?.[1] ?? '?';
-  return `> **Work in progress.** This guide matches SDK \`@hello-nexus/sdk\` ${sdkVersion()} (SDK protocol ${protocol}). Sections marked "coming in Nexus" describe planned behavior that has not shipped yet.`;
+  const v = sdkVersion();
+  const preview = v.startsWith('0.') ? 'preview, ' : '';
+  return `> **Work in progress.** This guide matches SDK \`@hello-nexus/sdk\` ${v} (${preview}SDK protocol ${protocol}). Sections marked "coming in Nexus" describe planned behavior that has not shipped yet.`;
 }
 
 // ---- assembly -------------------------------------------------------------------------
@@ -397,7 +420,7 @@ export function staleFiles() {
 
 // ---- refreshing the action list from a service checkout -------------------------------
 
-export function refreshActions(servicePath, jsonPath = ACTIONS_JSON) {
+export function refreshActions(servicePath, jsonPath = ACTIONS_JSON, descriptorPath = join(servicePath, 'app-actions.json')) {
   const dir = join(servicePath, 'src', 'Widgets', 'AppActions');
   if (!existsSync(dir)) throw new Error(`${dir} does not exist; pass the root of a nexus-service checkout`);
   const names = new Set();
@@ -408,12 +431,31 @@ export function refreshActions(servicePath, jsonPath = ACTIONS_JSON) {
   const kept = current.filter((a) => a.origin === 'host' || names.has(a.name));
   const dropped = current.filter((a) => !kept.includes(a)).map((a) => a.name);
   const have = new Set(current.map((a) => a.name));
+  let desc = null;
+  if (existsSync(descriptorPath)) {
+    desc = new Map(JSON.parse(read(descriptorPath)).actions.map((d) => [d.name, d]));
+    for (const n of desc.keys()) names.add(n);
+  }
   const added = [...names].filter((n) => !have.has(n)).sort();
   for (const n of added) {
     kept.push({ name: n, kind: 'read', origin: 'service', args: 'TODO', result: 'TODO', notes: 'TODO: describe this action from its handler.' });
   }
+  if (desc) {
+    for (const a of kept) {
+      const d = desc.get(a.name);
+      if (!d) continue;
+      a.kind = d.kind ?? a.kind;
+      a.argFields = d.args ?? [];
+      if (d.result) a.resultFields = d.result; else delete a.resultFields;
+      if (d.notes) a.notes = d.notes;
+      // A brand-new action has no hand-written text; the fields are its only description.
+      if (a.args === 'TODO') a.args = a.argFields.length ? 'see fields' : 'none';
+      if (a.result === 'TODO') a.result = a.resultFields ? 'see fields' : 'null';
+      if (a.notes.startsWith('TODO')) a.notes = '';
+    }
+  }
   writeFileSync(jsonPath, JSON.stringify(kept, null, 2) + '\n');
-  return { added, dropped, total: kept.length };
+  return { added, dropped, total: kept.length, descriptor: !!desc };
 }
 
 // ---- CLI ------------------------------------------------------------------------------
@@ -423,7 +465,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const ai = args.indexOf('--actions-from');
   if (ai >= 0) {
     if (!args[ai + 1]) { console.error('usage: gen-reference.mjs --actions-from <nexus-service checkout>'); process.exit(1); }
-    const r = refreshActions(args[ai + 1]);
+    const di = args.indexOf('--descriptor');
+    const r = refreshActions(args[ai + 1], ACTIONS_JSON, di >= 0 ? args[di + 1] : undefined);
     console.log(`dispatch-actions.json: ${r.total} actions, added [${r.added.join(', ')}], dropped [${r.dropped.join(', ')}]`);
   }
   if (args.includes('--check')) {

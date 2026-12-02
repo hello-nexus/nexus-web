@@ -9,7 +9,7 @@ Rules:
 3. A call without its grant is refused. Most refusals are an error response (tables below); `useSensor` simply stays `undefined`.
 4. `capabilities.code` is always `"worker"` for SDK apps.
 5. `net.fetch` entries are bare host names (`api.open-meteo.com`), not URLs. Only `https:` URLs are fetched. Loopback and private network addresses are always refused.
-6. The Nexus cloud is never reachable from an app. Do not list `hellonexus.com` or a subdomain of it in `net.fetch`. See [Gotchas](gotchas.md).
+6. An app must not call Nexus cloud services (enforcement for side-loaded apps is coming in Nexus). Do not list `hellonexus.com` or a subdomain of it in `net.fetch`. See [Gotchas](gotchas.md).
 
 ## Capability keys
 

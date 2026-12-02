@@ -14,6 +14,18 @@ export const LEGACY_SURFACES = ['dashboard'];
 
 // Mirrors VALID_MARKETPLACE_SIZES in src/panel/widgets/registry.ts. Any other size
 // is dropped by the host's picker, so the validator rejects it.
+// The service's AppIds.IsValid: lowercase, 1 to 128 characters, a dot somewhere, no `..`, no `.-`.
+export function isValidAppId(id) {
+  if (typeof id !== 'string' || id.length === 0 || id.length > 128) return false;
+  if (!/^[a-z]/.test(id) || !/[a-z0-9]$/.test(id)) return false;
+  if (!/^[a-z0-9.-]+$/.test(id)) return false;
+  if (id.includes('..') || id.includes('.-')) return false;
+  return id.includes('.');
+}
+
+// Schema ids the host loads.
+export const SCHEMA_IDS = ['nexus.app/1', 'nexus.widget/2'];
+
 export const KNOWN_SIZES = ['1x1', '2x2', '2x4', '4x2', '4x4', '2x2round'];
 
 // Capability keys whose value is a string array allowlist, a boolean flag, or the code model.
@@ -35,15 +47,15 @@ export const CAPABILITY_FIELDS = [
 ];
 
 export const MANIFEST_FIELDS = [
-  { name: 'schema', type: '"nexus.app/1"', required: true, description: 'Manifest schema id. Validation warns on any other value.' },
-  { name: 'id', type: 'string', required: true, description: 'Reverse-DNS app id, for example `com.example.myapp`. Lowercase letters, digits, dots and hyphens.' },
+  { name: 'schema', type: '"nexus.app/1"', required: true, description: 'Manifest schema id. The host also still accepts the legacy `nexus.widget/2`; any other value is skipped by the host and fails validation.' },
+  { name: 'id', type: 'string', required: true, description: 'Reverse-DNS app id, for example `com.example.myapp`. Lowercase letters, digits, dots and hyphens; starts with a letter, ends with a letter or digit, has at least one dot, no two dots in a row, no hyphen directly after a dot, at most 128 characters. Must equal the app folder name.' },
   { name: 'name', type: 'string', required: true, description: 'Display name.' },
   { name: 'version', type: 'string', required: true, description: 'Semver, for example `0.1.0`.' },
   { name: 'description', type: 'string', required: false, description: 'One sentence shown in listings.' },
   { name: 'author', type: '{ name?, url?, email? }', required: false, description: 'Author block.' },
   { name: 'icon', type: 'string', required: false, description: 'Bundle-relative path of the app icon, for example `assets/icon.svg`.' },
   { name: 'min_nexus_version', type: 'string', required: false, description: 'Lowest Nexus version that runs the app.' },
-  { name: 'runtime', type: '"sdk"', required: false, description: 'Render runtime. Must be "sdk" when present.' },
+  { name: 'runtime', type: '"sdk"', required: true, description: 'Render runtime. Must be "sdk": the host silently skips an app without it.' },
   { name: 'page', type: 'boolean', required: false, description: 'True when the bundle has an expanded page surface (`mount({ cell, page })`). The tile then opens a full page. Default false. This is the only switch for the page surface; `surfaces` does not control it.' },
   { name: 'surfaces', type: 'string[]', required: false, description: 'Panel surfaces the app may be placed on. See the surface list below. Empty or absent: any panel. The legacy value `dashboard` restricts nothing.' },
   { name: 'sizes', type: 'string[]', required: false, description: 'Tile sizes the app supports. See the size list below. A list with no valid size falls back to `2x2`.' },
@@ -57,7 +69,7 @@ export const MANIFEST_FIELDS = [
   { name: 'preinstalled', type: 'boolean', required: false, description: 'OEM bake-in. Honored for bundled apps only; ignored for side-loaded and Marketplace apps.' },
   { name: 'listed', type: 'boolean', required: false, description: 'Validated as a boolean when present.' },
   { name: 'capabilities', type: 'object', required: false, description: 'Permissions the app asks for. See the capability table.' },
-  { name: 'settings', type: 'Setting[]', required: false, description: 'Per-instance settings schema. Each entry needs `key` and `type`; `label`, `default`, `min`, `max`, `step`, `filter`, `options`, `optionLabels`, `optionIcons` are optional.' },
+  { name: 'settings', type: 'Setting[]', required: false, description: 'Per-instance settings schema. Each entry needs `key` and `type`; `label`, `default`, `min`, `max`, `step`, `filter`, `options` are optional, and `optionLabels` and `optionIcons` apply to `icon-select` only.' },
   { name: 'renderers', type: 'string[]', required: false, description: 'Bundle-relative renderer modules for `Canvas`, built from `renderer.ts` by `nexus-app build`. Each entry must exist and stay inside the app folder.' },
   { name: 'viewport', type: '{ min?, preferred?, max?, aspect? }', required: false, description: 'Carried into the listing. Not validated.' },
   { name: 'driver', type: 'object', required: false, description: 'First-party device-driver block. Honored for bundled apps only; third-party apps do not use it.' },

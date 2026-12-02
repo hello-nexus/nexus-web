@@ -10,18 +10,27 @@ Path A. A ring showing one sensor, chosen in settings. Teaches `useSensor`, `use
 File `index.tsx`:
 
 ```tsx
-import { mount, useSensor, useSettings } from '@hello-nexus/sdk';
+import { useEffect } from 'react';
+import { mount, useLocalState, useSensor, useSettings } from '@hello-nexus/sdk';
 import { Stack, Text, Ring } from '@hello-nexus/sdk/ui';
 
 interface Settings { sensor: string; max: number }
 
 // useSensor returns the reading object, not a number. It is undefined until the
 // first reading arrives, and stays undefined if no sensor matches the id.
-interface Reading { value: number; formatted: string; units: string; name: string }
+interface Reading { id: string; value: number; formatted: string; units: string; name: string }
 
 function App() {
+  // The setting is an id or a glob such as "cpu.*.temperature.*". A glob matches several
+  // sensors and useSensor returns whichever reading arrived last, so the tile pins the
+  // first id that matches and keeps showing that one sensor.
   const { sensor, max } = useSettings<Settings>();
-  const reading = useSensor(sensor) as Reading | undefined;
+  const [pin, setPin] = useLocalState({ pattern: '', id: '' });
+  const id = pin.pattern === sensor && pin.id ? pin.id : sensor;
+  const reading = useSensor(id) as Reading | undefined;
+  useEffect(() => {
+    if (reading && reading.id !== pin.id) setPin({ pattern: sensor, id: reading.id });
+  }, [reading, pin.id, sensor, setPin]);
   return (
     <Stack direction="column" align="center" justify="center" gap={6} padding={12} grow>
       <Ring value={reading?.value ?? 0} min={0} max={max} label={reading ? reading.formatted : '...'} sublabel={reading?.units} />
@@ -44,7 +53,7 @@ File `manifest.json`:
   "description": "Shows one hardware sensor as a ring.",
   "author": { "name": "Example Author" },
   "icon": "assets/icon.svg",
-  "min_nexus_version": "0.42.0",
+  "min_nexus_version": "3.0.0-beta.8",
   "runtime": "sdk",
   "page": false,
   "sizes": ["2x2", "4x2"],
@@ -55,7 +64,7 @@ File `manifest.json`:
     "code": "worker"
   },
   "settings": [
-    { "key": "sensor", "type": "sensor", "label": "Sensor", "default": "cpu.package.temperature" },
+    { "key": "sensor", "type": "sensor", "label": "Sensor id or pattern", "default": "cpu.*.temperature.*" },
     { "key": "max", "type": "number", "label": "Ring maximum", "min": 20, "max": 200, "step": 5, "default": 100 }
   ]
 }
@@ -133,7 +142,7 @@ File `manifest.json`:
   "description": "A tile that opens a full page with tabs and a host action.",
   "author": { "name": "Example Author" },
   "icon": "assets/icon.svg",
-  "min_nexus_version": "0.42.0",
+  "min_nexus_version": "3.0.0-beta.8",
   "runtime": "sdk",
   "page": true,
   "surfaces": ["desktop", "phone"],
@@ -163,10 +172,14 @@ interface Settings { latitude: number; longitude: number }
 interface Forecast { current?: { temperature_2m: number } }
 
 // A third-party API. The host name must be listed in capabilities.net.fetch, and the
-// URL must be https. Nexus cloud services are never reachable from an app.
+// URL must be https. An app must not call Nexus cloud services.
 function App() {
   const { latitude, longitude } = useSettings<Settings>();
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m`;
+  // Settings are numbers once the user has set them. A null URL makes useFetch do nothing.
+  const ready = typeof latitude === 'number' && typeof longitude === 'number';
+  const url = ready
+    ? `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m`
+    : null;
   const { data, error, loading } = useFetch<Forecast>(url, { refreshMs: 600_000 });
   return (
     <Stack direction="column" align="center" justify="center" gap={4} grow>
@@ -191,7 +204,7 @@ File `manifest.json`:
   "description": "Reads a public weather API through the host proxy.",
   "author": { "name": "Example Author" },
   "icon": "assets/icon.svg",
-  "min_nexus_version": "0.42.0",
+  "min_nexus_version": "3.0.0-beta.8",
   "runtime": "sdk",
   "page": false,
   "sizes": ["2x2", "4x2"],
@@ -246,7 +259,7 @@ File `manifest.json`:
   "description": "A GPU canvas drawn by the app's own renderer module.",
   "author": { "name": "Example Author" },
   "icon": "assets/icon.svg",
-  "min_nexus_version": "0.42.0",
+  "min_nexus_version": "3.0.0-beta.8",
   "runtime": "sdk",
   "page": false,
   "sizes": ["2x2", "4x4"],
@@ -309,7 +322,7 @@ File `manifest.json`:
   "description": "A clock written as a single ES module, with no build step.",
   "author": { "name": "Example Author" },
   "icon": "assets/icon.svg",
-  "min_nexus_version": "0.42.0",
+  "min_nexus_version": "3.0.0-beta.8",
   "runtime": "sdk",
   "page": false,
   "sizes": ["2x2", "4x2"],

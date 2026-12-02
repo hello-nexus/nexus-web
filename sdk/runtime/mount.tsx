@@ -29,7 +29,7 @@ export interface WidgetSurfaces {
  * Entry point every SDK widget calls with its root component(s). Waits for the
  * host to hand over the UI MessagePort, then exposes `render`/`update` over
  * threads so the host can drive the worker's React tree and reconcile it into
- * real `@hellonexus/ui` components.
+ * real `@hello-nexus/sdk/ui` components.
  *
  * `mount(App)` renders App for every surface. `mount({ cell, page })` renders
  * the surface the host asked for (init.surface) - the page worker is a separate

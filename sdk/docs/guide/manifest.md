@@ -4,8 +4,8 @@
 
 Rules:
 
-1. `schema` is `"nexus.app/1"`, `runtime` is `"sdk"`, and `id` equals the folder name. Nexus skips the app silently when any of the three is wrong.
-2. `id` is a reverse-DNS string with at least one dot: lowercase letters, digits, dots and hyphens.
+1. `schema` is `"nexus.app/1"`, `runtime` is `"sdk"`, and `id` equals the folder name. Nexus skips the app silently when any of the three is wrong, `nexus-app validate` reports a wrong schema or runtime as an error. It does not check the folder name.
+2. `id` is a reverse-DNS string, validated by the same rules as the service: lowercase letters, digits, dots and hyphens, starting with a letter, ending with a letter or digit, at least one dot, no two dots in a row, no hyphen directly after a dot, at most 128 characters.
 3. `version` is semver (`0.1.0`).
 4. The page surface is switched on by `"page": true`. The `surfaces` field does not control it. `surfaces` lists the panels the app may be placed on.
 5. `default_size` must be one of `sizes`. Each `grid_sizes` entry must be one of `sizes`.
@@ -16,15 +16,15 @@ Rules:
 <!-- gen:manifest-fields -->
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `schema` | `"nexus.app/1"` | yes | Manifest schema id. Validation warns on any other value. |
-| `id` | `string` | yes | Reverse-DNS app id, for example `com.example.myapp`. Lowercase letters, digits, dots and hyphens. |
+| `schema` | `"nexus.app/1"` | yes | Manifest schema id. The host also still accepts the legacy `nexus.widget/2`; any other value is skipped by the host and fails validation. |
+| `id` | `string` | yes | Reverse-DNS app id, for example `com.example.myapp`. Lowercase letters, digits, dots and hyphens; starts with a letter, ends with a letter or digit, has at least one dot, no two dots in a row, no hyphen directly after a dot, at most 128 characters. Must equal the app folder name. |
 | `name` | `string` | yes | Display name. |
 | `version` | `string` | yes | Semver, for example `0.1.0`. |
 | `description` | `string` | no | One sentence shown in listings. |
 | `author` | `{ name?, url?, email? }` | no | Author block. |
 | `icon` | `string` | no | Bundle-relative path of the app icon, for example `assets/icon.svg`. |
 | `min_nexus_version` | `string` | no | Lowest Nexus version that runs the app. |
-| `runtime` | `"sdk"` | no | Render runtime. Must be "sdk" when present. |
+| `runtime` | `"sdk"` | yes | Render runtime. Must be "sdk": the host silently skips an app without it. |
 | `page` | `boolean` | no | True when the bundle has an expanded page surface (`mount({ cell, page })`). The tile then opens a full page. Default false. This is the only switch for the page surface; `surfaces` does not control it. |
 | `surfaces` | `string[]` | no | Panel surfaces the app may be placed on. See the surface list below. Empty or absent: any panel. The legacy value `dashboard` restricts nothing. |
 | `sizes` | `string[]` | no | Tile sizes the app supports. See the size list below. A list with no valid size falls back to `2x2`. |
@@ -38,7 +38,7 @@ Rules:
 | `preinstalled` | `boolean` | no | OEM bake-in. Honored for bundled apps only; ignored for side-loaded and Marketplace apps. |
 | `listed` | `boolean` | no | Validated as a boolean when present. |
 | `capabilities` | `object` | no | Permissions the app asks for. See the capability table. |
-| `settings` | `Setting[]` | no | Per-instance settings schema. Each entry needs `key` and `type`; `label`, `default`, `min`, `max`, `step`, `filter`, `options`, `optionLabels`, `optionIcons` are optional. |
+| `settings` | `Setting[]` | no | Per-instance settings schema. Each entry needs `key` and `type`; `label`, `default`, `min`, `max`, `step`, `filter`, `options` are optional, and `optionLabels` and `optionIcons` apply to `icon-select` only. |
 | `renderers` | `string[]` | no | Bundle-relative renderer modules for `Canvas`, built from `renderer.ts` by `nexus-app build`. Each entry must exist and stay inside the app folder. |
 | `viewport` | `{ min?, preferred?, max?, aspect? }` | no | Carried into the listing. Not validated. |
 | `driver` | `object` | no | First-party device-driver block. Honored for bundled apps only; third-party apps do not use it. |
@@ -65,10 +65,10 @@ Each `settings` entry becomes a control in the per-instance settings pane. Read 
 | `boolean` | boolean | a toggle |
 | `string`, `text` | string | single-line and multi-line text |
 | `color` | hex string | color picker |
-| `select` | string | one of `options`; `optionLabels` gives display labels |
-| `icon-select` | string | one of `options`, shown as icons from `optionIcons` with labels from `optionLabels` |
-| `sensor` | sensor id | a sensor picker; `filter` narrows the choices |
-| `rgb-profile` | profile id | a lighting profile picker |
+| `select` | string | one of `options`, shown as given |
+| `icon-select` | string | one of `options`, shown as icons from `optionIcons` with display labels from `optionLabels` (the only type that uses either) |
+| `sensor` | string | today a plain text box, not a picker: the user types a sensor id or glob, and `filter` is only the box's placeholder text |
+| `rgb-profile` | string | today a plain text box like `sensor`, with `filter` as its placeholder |
 
 Always set `default`. `useSettings()` returns the stored values, and a value the user has not touched is the default.
 
@@ -81,7 +81,9 @@ Errors exit with code 1:
 | `missing index.tsx (or widget.mjs for a hand-written app)` | neither `index.tsx` (Path A) nor `widget.mjs` (Path B) exists |
 | `missing manifest.json` | no manifest |
 | `manifest.json is not valid JSON: <detail>` | the file does not parse |
-| `manifest.id must be a reverse-DNS string (e.g. com.you.myapp)` | bad id |
+| `manifest.id must be a reverse-DNS string (e.g. com.you.myapp): lowercase letters, digits, dots and hyphens, starting with a letter` | bad id |
+| `manifest.schema must be "nexus.app/1"; the host skips any other value` | wrong or missing schema (the legacy `nexus.widget/2` is also accepted) |
+| `manifest.runtime must be "sdk"; the host skips an app without it` | runtime missing or not `sdk` |
 | `manifest.name is required` | missing name |
 | `manifest.version must be semver (e.g. 0.1.0)` | bad version |
 | `manifest.page must be a boolean` | wrong type |
@@ -103,8 +105,6 @@ Warnings do not fail validation:
 
 | Message | Meaning |
 | --- | --- |
-| `manifest.schema should be "nexus.app/1"` | other schema value |
-| `manifest.runtime must be "sdk"; the host skips an app without it` | runtime missing or not `sdk` |
 | `unknown surface "<surface>" (known: ...)` | surface this CLI does not know |
 | `settings[<i>].label is missing` | a setting without a label |
 | `capability "code" is usually "worker"` | other code model |

@@ -6,7 +6,7 @@
   "description": "A tile that opens a full page with tabs and a host action.",
   "author": { "name": "Example Author" },
   "icon": "assets/icon.svg",
-  "min_nexus_version": "0.42.0",
+  "min_nexus_version": "3.0.0-beta.8",
   "runtime": "sdk",
   "page": true,
   "surfaces": ["desktop", "phone"],

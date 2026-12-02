@@ -16,7 +16,7 @@ There are two ways to produce `widget.mjs`. They produce the same kind of app an
 
 Rules:
 
-1. Install `@hello-nexus/sdk` and `react@^18`. Today the package is a private preview on GitHub Packages and the install needs a token with `read:packages`. A public npm release is planned.
+1. Install `@hello-nexus/sdk` and `react@^18`. The package is a public 0.x preview on npmjs.com, starting at 0.8.0. Until it is published, run the CLI from a nexus-web checkout (`node sdk/cli/nexus-app.mjs`).
 2. Import hooks from `@hello-nexus/sdk` and components from `@hello-nexus/sdk/ui`. Import the Canvas renderer entry from `@hello-nexus/sdk/renderer`.
 3. Only `react`, `react/jsx-runtime`, `@hello-nexus/sdk` and `@hello-nexus/sdk/ui` are external. `nexus-app build` replaces them with thin shims over the host runtime, so `widget.mjs` holds only your code (a starter app is about 1.6 KB). Any other package you import is bundled into `widget.mjs`.
 4. The `react` shim re-exports only the names below. Importing any other name from `react` fails the build.

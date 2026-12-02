@@ -19,9 +19,9 @@
     "name": "displays.setBrightness",
     "kind": "write",
     "origin": "service",
-    "args": "`{ id: string, value: 0..100 }`",
+    "args": "`{ id: string, value: integer 0..100 }`",
     "result": "`{ id, brightness, requestedBrightness, appliedBrightness, status, error }`",
-    "notes": "The brightness argument is named `value`. A missing id, or a value outside 0..100, returns `result: null`."
+    "notes": "The brightness argument is named `value` and must be a whole number: a fractional value makes the call fail, and a missing id or a value outside 0..100 returns `result: null`."
   },
   {
     "name": "displays.panelVariant",
@@ -37,7 +37,7 @@
     "origin": "service",
     "args": "none",
     "result": "`{ sync: string, paused: boolean, studioLive: boolean }`",
-    "notes": "`sync` is the current sync mode, `none` when idle."
+    "notes": "`sync` is the current sync mode, `none` when idle. `paused` and `studioLive` are always false today."
   },
   {
     "name": "lighting.setMode",

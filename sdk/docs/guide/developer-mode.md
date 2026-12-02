@@ -21,7 +21,7 @@ Rules:
 6. The first load of a side-loaded app, and any later capability change, shows the same capability consent dialog the Marketplace uses.
 7. Hot reload: while Developer mode is on, Nexus watches side-loaded app folders. A saved change rescans the folder and the dashboard re-mounts the app, with no version bump and no restart.
 8. A widget that fails to load or throws shows its error and line on the tile. Today the tile goes blank.
-9. Side-loaded and Wingman apps can never reach Nexus cloud services (`*.hellonexus.com` and every Nexus API or relay host) through `useFetch`, `request`, `system.openUrl` or Canvas `fetch`. Those are for first-party apps only.
+9. Side-loaded and Wingman apps must not call Nexus cloud services, and Nexus will refuse them (`*.hellonexus.com` and every Nexus API or relay host) through `useFetch`, `request`, `system.openUrl` or Canvas `fetch`. Those are for first-party apps only.
 10. On upgrade, each app already in `apps` is checked against the Marketplace's signed release. Matches stay and keep their data. The rest move to `apps-local` with their data, and a Settings notice says how many were moved and that Developer mode brings them back.
 
 ## Planned CLI

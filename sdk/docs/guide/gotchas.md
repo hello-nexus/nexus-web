@@ -54,11 +54,11 @@ Rule: use `reading?.value` and `reading?.formatted`. See [Sensors](sensors.md).
 
 Symptom: `useSensor` stays `undefined` forever, with no error.
 
-Rule: list a glob that matches the sensor id in `capabilities["sensors.read"]`, for example `["cpu.*"]`. Ids from families other than `cpu`, `gpu`, `memory`, `motherboard` and `storage` do not exist yet.
+Rule: list a glob that matches the sensor id in `capabilities["sensors.read"]`, for example `["cpu.*"]`. Ids look like `cpu.intelcpu.0.temperature.0`, not `cpu.package.temperature`; use a glob such as `cpu.*.temperature.*`. Families other than `cpu`, `gpu`, `memory`, `motherboard` and `storage` do not exist yet.
 
-## 7. Apps can never reach Nexus cloud services
+## 7. Apps must not call Nexus cloud services
 
-Rule: an app must not call `hellonexus.com`, any subdomain of it, or any Nexus API or relay host, through `useFetch`, `request`, `system.openUrl` or a Canvas renderer fetch. Those hosts are for first-party apps only. Coming in Nexus, side-loaded apps are blocked from them. An app that needs an online service uses a third-party API and the user's own token, entered in a `settings` entry of type `string`.
+Rule: an app must not call `hellonexus.com`, any subdomain of it, or any Nexus API or relay host, through `useFetch`, `request`, `system.openUrl` or a Canvas renderer fetch. Those hosts are for first-party apps only. Today nothing technically blocks a host listed in `net.fetch`; enforcement for side-loaded apps is coming in Nexus, and an app that depends on it will break. An app that needs an online service uses a third-party API and the user's own token, entered in a `settings` entry of type `string`.
 
 ## 8. The folder name must equal the manifest id
 
@@ -70,26 +70,32 @@ Symptom: the tile does not open a page although `mount({ cell, page })` is used.
 
 Rule: set `"page": true`. `surfaces` lists panels (`desktop`, `phone`, `y70`, `q60`, `monitor`, `lcd-round`, `lcd-square`, `lcd-wide`). Values like `["cell", "page"]` and `["dashboard"]` restrict nothing.
 
-## 10. `displays.setBrightness` takes `value`, not `brightness`
+## 10. A failed dispatch call returns `null`
 
-Symptom: the call returns `result: null`.
+Symptom: `res.ok` throws on a `null` result.
 
-Rule: pass `{ id, value }` with `value` from 0 to 100. See [Dispatch actions](dispatch-actions.md).
+Rule: any non-2xx answer reaches the app as `null`, so write `res?.ok`. See [Dispatch actions](dispatch-actions.md).
 
-## 11. No raw DOM, `fetch`, storage or timers beyond the hooks
+## 11. `displays.setBrightness` takes `value`, not `brightness`
+
+Symptom: the call returns `{ ok: true, result: null }`, or `null` when `value` is not a whole number.
+
+Rule: pass `{ id, value }` with `value` an integer from 0 to 100 (`Math.round` it). See [Dispatch actions](dispatch-actions.md).
+
+## 12. No raw DOM, `fetch`, storage or timers beyond the hooks
 
 Symptom: the call fails, because the sandbox strips these globals from the worker.
 
 Rule: use `useFetch` or `request` for HTTPS, `useLocalState` or `useAppData` for persistence, `useTick` for repeating work. A worker `setInterval` runs, but the worker is terminated shortly after the tile unmounts, with no teardown callback, so do not rely on it for background work.
 
-## 12. Hooks outside `mount()` fail
+## 13. Hooks outside `mount()` fail
 
 Rule: call hooks only inside components that `mount()` renders. React reports an invalid hook call otherwise.
 
-## 13. `lighting.setColor` sets hue only
+## 14. `lighting.setColor` sets hue only
 
 Rule: do not promise an exact RGB. Only the hue of the color reaches the lights.
 
-## 14. Only the host's React exports exist
+## 15. Only the host's React exports exist
 
 Rule: import only the names listed on [Authoring paths](authoring-paths.md). `react-dom` is not available.

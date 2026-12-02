@@ -10,7 +10,7 @@ Items marked **planned** are part of the SDK-open work (Developer mode, SDK expa
 - **No push topics.** Data that is not a sensor is polled: `useHostAction` at 2 seconds at the fastest, `useFetch` at 30 seconds. Planned: `useTopic(name)`.
 - **`media.nowPlaying` has no album art URL.** The result carries `song.artVersion` only. Planned.
 - **Only 17 dispatch actions exist** (see `docs/guide/dispatch-actions.md`). Nothing else in Nexus is reachable: no `/api/*` route, no websocket topic. The `net.fetch` proxy refuses loopback and private addresses by design.
-- **Nexus cloud services are off limits to apps** by policy. Today nothing technically blocks a listed host; enforcement for side-loaded and Wingman apps is planned.
+- **Apps must not call Nexus cloud services.** Today nothing technically blocks a listed host; enforcement for side-loaded and Wingman apps is coming in Nexus.
 - **No per-user secret storage and no OAuth.** An app that needs a third-party token takes it as a setting.
 
 ## Control an app cannot do
@@ -51,7 +51,7 @@ Items marked **planned** are part of the SDK-open work (Developer mode, SDK expa
 
 ## Authoring experience
 
-- **The package is a private preview** on GitHub Packages (`@hello-nexus/sdk`, 0.x) and needs a token with `read:packages`. Planned: public npm.
+- **The package is a 0.x preview** (`@hello-nexus/sdk`). Version 0.8.0 is set up for public npmjs.com but is not published yet.
 - `nexus-app dev` rebuilds `widget.mjs` on save, but **no hot reload** in Nexus: a change needs a panel reload or restart. Planned for Developer mode.
 - **A widget that fails to load shows a blank tile**; a render error shows a small fallback and logs to the console. Planned: an error overlay in Developer mode.
 - **`SDK_PROTOCOL_VERSION` is not checked at boot.** An app built against a different protocol is not refused with a clear message. Planned.

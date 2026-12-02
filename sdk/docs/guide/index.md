@@ -1,7 +1,7 @@
 # Nexus app developer guide
 
 <!-- gen:banner -->
-> **Work in progress.** This guide matches SDK `@hello-nexus/sdk` 0.7.1 (SDK protocol 2). Sections marked "coming in Nexus" describe planned behavior that has not shipped yet.
+> **Work in progress.** This guide matches SDK `@hello-nexus/sdk` 0.8.0 (preview, SDK protocol 2). Sections marked "coming in Nexus" describe planned behavior that has not shipped yet.
 <!-- /gen:banner -->
 
 This guide is written for AI coding agents first and for people second. Every rule is stated as a rule, every example is complete and was built and validated by the test suite, and every error message is quoted exactly. The same text is available as one page in `llms-full.md`.
@@ -27,7 +27,7 @@ The app code is real React 18 running in a Web Worker. It never touches the DOM.
 3. Call `mount(App)` exactly once at the top level of `widget.mjs`. It is the only registration.
 4. The worker has no DOM, no `fetch`, no `WebSocket` and no storage. Use the hooks: `useFetch` or `request` for HTTPS, `useLocalState` or `useAppData` for state, `useSensor` for hardware readings, `useDispatch` for host actions.
 5. Every outside reach needs a matching entry in `manifest.capabilities`. A call without the grant is refused.
-6. Apps can never reach Nexus cloud services (`hellonexus.com` and its subdomains). An app that needs an online service uses a third-party API with the user's own token.
+6. Apps must not call Nexus cloud services (`hellonexus.com` and its subdomains). Enforcement for side-loaded apps is coming in Nexus. An app that needs an online service uses a third-party API with the user's own token.
 7. `useSettings()` is read-only. Only the user changes settings, from the Nexus settings pane. Keep your own mutable state in `useLocalState`.
 8. Write for every size you list in `sizes`. The same component renders at each of them.
 

@@ -1,6 +1,6 @@
 # Nexus app developer guide (full text)
 
-> **Work in progress.** This guide matches SDK `@hello-nexus/sdk` 0.7.1 (SDK protocol 2). Sections marked "coming in Nexus" describe planned behavior that has not shipped yet.
+> **Work in progress.** This guide matches SDK `@hello-nexus/sdk` 0.8.0 (preview, SDK protocol 2). Sections marked "coming in Nexus" describe planned behavior that has not shipped yet.
 
 This is the whole guide in one page, generated from sdk/docs/guide by sdk/scripts/gen-reference.mjs. Pages are separated by horizontal rules.
 
@@ -9,7 +9,7 @@ This is the whole guide in one page, generated from sdk/docs/guide by sdk/script
 # Nexus app developer guide
 
 <!-- gen:banner -->
-> **Work in progress.** This guide matches SDK `@hello-nexus/sdk` 0.7.1 (SDK protocol 2). Sections marked "coming in Nexus" describe planned behavior that has not shipped yet.
+> **Work in progress.** This guide matches SDK `@hello-nexus/sdk` 0.8.0 (preview, SDK protocol 2). Sections marked "coming in Nexus" describe planned behavior that has not shipped yet.
 <!-- /gen:banner -->
 
 This guide is written for AI coding agents first and for people second. Every rule is stated as a rule, every example is complete and was built and validated by the test suite, and every error message is quoted exactly. The same text is available as one page in `llms-full.md`.
@@ -35,7 +35,7 @@ The app code is real React 18 running in a Web Worker. It never touches the DOM.
 3. Call `mount(App)` exactly once at the top level of `widget.mjs`. It is the only registration.
 4. The worker has no DOM, no `fetch`, no `WebSocket` and no storage. Use the hooks: `useFetch` or `request` for HTTPS, `useLocalState` or `useAppData` for state, `useSensor` for hardware readings, `useDispatch` for host actions.
 5. Every outside reach needs a matching entry in `manifest.capabilities`. A call without the grant is refused.
-6. Apps can never reach Nexus cloud services (`hellonexus.com` and its subdomains). An app that needs an online service uses a third-party API with the user's own token.
+6. Apps must not call Nexus cloud services (`hellonexus.com` and its subdomains). Enforcement for side-loaded apps is coming in Nexus. An app that needs an online service uses a third-party API with the user's own token.
 7. `useSettings()` is read-only. Only the user changes settings, from the Nexus settings pane. Keep your own mutable state in `useLocalState`.
 8. Write for every size you list in `sizes`. The same component renders at each of them.
 
@@ -78,7 +78,7 @@ There are two ways to produce `widget.mjs`. They produce the same kind of app an
 
 Rules:
 
-1. Install `@hello-nexus/sdk` and `react@^18`. Today the package is a private preview on GitHub Packages and the install needs a token with `read:packages`. A public npm release is planned.
+1. Install `@hello-nexus/sdk` and `react@^18`. The package is a public 0.x preview on npmjs.com, starting at 0.8.0. Until it is published, run the CLI from a nexus-web checkout (`node sdk/cli/nexus-app.mjs`).
 2. Import hooks from `@hello-nexus/sdk` and components from `@hello-nexus/sdk/ui`. Import the Canvas renderer entry from `@hello-nexus/sdk/renderer`.
 3. Only `react`, `react/jsx-runtime`, `@hello-nexus/sdk` and `@hello-nexus/sdk/ui` are external. `nexus-app build` replaces them with thin shims over the host runtime, so `widget.mjs` holds only your code (a starter app is about 1.6 KB). Any other package you import is bundled into `widget.mjs`.
 4. The `react` shim re-exports only the names below. Importing any other name from `react` fails the build.
@@ -149,13 +149,13 @@ From a checkout of the open-source `nexus-web` repository, with nothing else ins
 node sdk/cli/nexus-app.mjs new my-app
 ```
 
-With the package installed (a GitHub Packages token with `read:packages` is required while the package is a private preview):
+With the package from npm (the public `@hello-nexus/sdk` package, a 0.x preview that starts at 0.8.0; until it is published, use the checkout form above):
 
 ```sh
 npx -p @hello-nexus/sdk nexus-app new my-app
 ```
 
-The scaffold creates `index.tsx`, `manifest.json`, `package.json`, `tsconfig.json`, `.npmrc`, `.gitignore`, `README.md` and `assets/icon.svg`. The manifest id is `com.example.<folder name>`. Change `com.example` to your own reverse-DNS prefix before you share the app.
+The scaffold creates `index.tsx`, `manifest.json`, `package.json`, `tsconfig.json`, `.gitignore`, `README.md` and `assets/icon.svg`. The manifest id is `com.example.<folder name>`. Change `com.example` to your own reverse-DNS prefix before you share the app.
 
 Error: `error: <dir> exists and is not empty`. `new` refuses to write into a folder that has files.
 
@@ -166,7 +166,7 @@ cd my-app
 npm install
 ```
 
-The scaffold's `package.json` depends on `@hello-nexus/sdk` and `react@^18`. The scaffold's `.npmrc` points `@hello-nexus` at GitHub Packages and reads the token from the `GITHUB_TOKEN` environment variable.
+The scaffold's `package.json` depends on `@hello-nexus/sdk` and `react@^18`. No registry configuration is needed.
 
 ## 3. Edit
 
@@ -212,7 +212,7 @@ Today, a side-loaded app is a folder inside the Nexus apps folder, and the folde
 | macOS | `~/Library/Application Support/Nexus/apps` |
 | Linux | `$XDG_DATA_HOME/Nexus/apps`, or `~/.local/share/Nexus/apps` when unset |
 
-Copy the folder (with `manifest.json`, `widget.mjs` and `assets/`) there and restart Nexus. The app then appears in the widget picker of a panel.
+Create a folder there named exactly the manifest id (for example `com.example.my-app`) and copy into it only `manifest.json`, `widget.mjs`, `renderer.mjs` if the app has a renderer, and `assets/`. Do not copy `node_modules`, `index.tsx` or the other project files. Then restart Nexus. The app then appears in the widget picker of a panel.
 
 Coming in Nexus (next release): side-loaded apps move to an `apps-local` folder that is only read while Developer mode is on, with hot reload and `nexus-app install`. See [Developer mode](developer-mode.md).
 
@@ -226,8 +226,8 @@ If the app does not appear, see [Debugging](debugging.md): Nexus skips an app fo
 
 Rules:
 
-1. `schema` is `"nexus.app/1"`, `runtime` is `"sdk"`, and `id` equals the folder name. Nexus skips the app silently when any of the three is wrong.
-2. `id` is a reverse-DNS string with at least one dot: lowercase letters, digits, dots and hyphens.
+1. `schema` is `"nexus.app/1"`, `runtime` is `"sdk"`, and `id` equals the folder name. Nexus skips the app silently when any of the three is wrong, `nexus-app validate` reports a wrong schema or runtime as an error. It does not check the folder name.
+2. `id` is a reverse-DNS string, validated by the same rules as the service: lowercase letters, digits, dots and hyphens, starting with a letter, ending with a letter or digit, at least one dot, no two dots in a row, no hyphen directly after a dot, at most 128 characters.
 3. `version` is semver (`0.1.0`).
 4. The page surface is switched on by `"page": true`. The `surfaces` field does not control it. `surfaces` lists the panels the app may be placed on.
 5. `default_size` must be one of `sizes`. Each `grid_sizes` entry must be one of `sizes`.
@@ -238,15 +238,15 @@ Rules:
 <!-- gen:manifest-fields -->
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `schema` | `"nexus.app/1"` | yes | Manifest schema id. Validation warns on any other value. |
-| `id` | `string` | yes | Reverse-DNS app id, for example `com.example.myapp`. Lowercase letters, digits, dots and hyphens. |
+| `schema` | `"nexus.app/1"` | yes | Manifest schema id. The host also still accepts the legacy `nexus.widget/2`; any other value is skipped by the host and fails validation. |
+| `id` | `string` | yes | Reverse-DNS app id, for example `com.example.myapp`. Lowercase letters, digits, dots and hyphens; starts with a letter, ends with a letter or digit, has at least one dot, no two dots in a row, no hyphen directly after a dot, at most 128 characters. Must equal the app folder name. |
 | `name` | `string` | yes | Display name. |
 | `version` | `string` | yes | Semver, for example `0.1.0`. |
 | `description` | `string` | no | One sentence shown in listings. |
 | `author` | `{ name?, url?, email? }` | no | Author block. |
 | `icon` | `string` | no | Bundle-relative path of the app icon, for example `assets/icon.svg`. |
 | `min_nexus_version` | `string` | no | Lowest Nexus version that runs the app. |
-| `runtime` | `"sdk"` | no | Render runtime. Must be "sdk" when present. |
+| `runtime` | `"sdk"` | yes | Render runtime. Must be "sdk": the host silently skips an app without it. |
 | `page` | `boolean` | no | True when the bundle has an expanded page surface (`mount({ cell, page })`). The tile then opens a full page. Default false. This is the only switch for the page surface; `surfaces` does not control it. |
 | `surfaces` | `string[]` | no | Panel surfaces the app may be placed on. See the surface list below. Empty or absent: any panel. The legacy value `dashboard` restricts nothing. |
 | `sizes` | `string[]` | no | Tile sizes the app supports. See the size list below. A list with no valid size falls back to `2x2`. |
@@ -260,7 +260,7 @@ Rules:
 | `preinstalled` | `boolean` | no | OEM bake-in. Honored for bundled apps only; ignored for side-loaded and Marketplace apps. |
 | `listed` | `boolean` | no | Validated as a boolean when present. |
 | `capabilities` | `object` | no | Permissions the app asks for. See the capability table. |
-| `settings` | `Setting[]` | no | Per-instance settings schema. Each entry needs `key` and `type`; `label`, `default`, `min`, `max`, `step`, `filter`, `options`, `optionLabels`, `optionIcons` are optional. |
+| `settings` | `Setting[]` | no | Per-instance settings schema. Each entry needs `key` and `type`; `label`, `default`, `min`, `max`, `step`, `filter`, `options` are optional, and `optionLabels` and `optionIcons` apply to `icon-select` only. |
 | `renderers` | `string[]` | no | Bundle-relative renderer modules for `Canvas`, built from `renderer.ts` by `nexus-app build`. Each entry must exist and stay inside the app folder. |
 | `viewport` | `{ min?, preferred?, max?, aspect? }` | no | Carried into the listing. Not validated. |
 | `driver` | `object` | no | First-party device-driver block. Honored for bundled apps only; third-party apps do not use it. |
@@ -287,10 +287,10 @@ Each `settings` entry becomes a control in the per-instance settings pane. Read 
 | `boolean` | boolean | a toggle |
 | `string`, `text` | string | single-line and multi-line text |
 | `color` | hex string | color picker |
-| `select` | string | one of `options`; `optionLabels` gives display labels |
-| `icon-select` | string | one of `options`, shown as icons from `optionIcons` with labels from `optionLabels` |
-| `sensor` | sensor id | a sensor picker; `filter` narrows the choices |
-| `rgb-profile` | profile id | a lighting profile picker |
+| `select` | string | one of `options`, shown as given |
+| `icon-select` | string | one of `options`, shown as icons from `optionIcons` with display labels from `optionLabels` (the only type that uses either) |
+| `sensor` | string | today a plain text box, not a picker: the user types a sensor id or glob, and `filter` is only the box's placeholder text |
+| `rgb-profile` | string | today a plain text box like `sensor`, with `filter` as its placeholder |
 
 Always set `default`. `useSettings()` returns the stored values, and a value the user has not touched is the default.
 
@@ -303,7 +303,9 @@ Errors exit with code 1:
 | `missing index.tsx (or widget.mjs for a hand-written app)` | neither `index.tsx` (Path A) nor `widget.mjs` (Path B) exists |
 | `missing manifest.json` | no manifest |
 | `manifest.json is not valid JSON: <detail>` | the file does not parse |
-| `manifest.id must be a reverse-DNS string (e.g. com.you.myapp)` | bad id |
+| `manifest.id must be a reverse-DNS string (e.g. com.you.myapp): lowercase letters, digits, dots and hyphens, starting with a letter` | bad id |
+| `manifest.schema must be "nexus.app/1"; the host skips any other value` | wrong or missing schema (the legacy `nexus.widget/2` is also accepted) |
+| `manifest.runtime must be "sdk"; the host skips an app without it` | runtime missing or not `sdk` |
 | `manifest.name is required` | missing name |
 | `manifest.version must be semver (e.g. 0.1.0)` | bad version |
 | `manifest.page must be a boolean` | wrong type |
@@ -325,8 +327,6 @@ Warnings do not fail validation:
 
 | Message | Meaning |
 | --- | --- |
-| `manifest.schema should be "nexus.app/1"` | other schema value |
-| `manifest.runtime must be "sdk"; the host skips an app without it` | runtime missing or not `sdk` |
 | `unknown surface "<surface>" (known: ...)` | surface this CLI does not know |
 | `settings[<i>].label is missing` | a setting without a label |
 | `capability "code" is usually "worker"` | other code model |
@@ -345,7 +345,7 @@ Rules:
 3. A call without its grant is refused. Most refusals are an error response (tables below); `useSensor` simply stays `undefined`.
 4. `capabilities.code` is always `"worker"` for SDK apps.
 5. `net.fetch` entries are bare host names (`api.open-meteo.com`), not URLs. Only `https:` URLs are fetched. Loopback and private network addresses are always refused.
-6. The Nexus cloud is never reachable from an app. Do not list `hellonexus.com` or a subdomain of it in `net.fetch`. See [Gotchas](gotchas.md).
+6. An app must not call Nexus cloud services (enforcement for side-loaded apps is coming in Nexus). Do not list `hellonexus.com` or a subdomain of it in `net.fetch`. See [Gotchas](gotchas.md).
 
 ## Capability keys
 
@@ -1137,7 +1137,7 @@ Slider with optimistic local state:
 
 ```tsx
 const [s, set] = useLocalState({ level: 50 });
-<Slider value={s.level} min={0} max={100} step={1} label="Level" onInput={(v) => set({ level: v })} onChange={(v) => dispatch('displays.setBrightness', { id, value: v })} />
+<Slider value={s.level} min={0} max={100} step={1} label="Level" onInput={(v) => set({ level: v })} onChange={(v) => dispatch('displays.setBrightness', { id, value: Math.round(v) })} />
 ```
 
 A list that scrolls:
@@ -1169,13 +1169,13 @@ Rules:
 5. `useTick(ms)` has a minimum interval of 16 ms. Pass `null` to stop it.
 6. `useFetch` refreshes at most every 30 seconds. `useHostAction` polls at most every 2 seconds and defaults to 5 seconds.
 7. `useSensor` returns the reading object, not a number. See [Sensors](sensors.md).
-8. `useHostAction(action)` returns `{ data, loading }` where `data` is the action's `result`, not the `{ ok, result }` envelope. `useDispatch()` returns the envelope.
+8. `useHostAction(action)` returns `{ data, loading }` where `data` is the action's `result`, not the `{ ok, result }` envelope. `useDispatch()` returns the envelope, or `null` when the call failed (any non-2xx status). Use `res?.ok`.
 9. Guard `track` for older hosts: `if (typeof track === 'function') track('level_done')`.
 
 <!-- gen:hooks -->
 | Signature | Needs capability | Description |
 | --- | --- | --- |
-| `mount(app: ComponentType \| WidgetSurfaces): Promise<void>` |  | Entry point every SDK widget calls with its root component(s). Waits for the host to hand over the UI MessagePort, then exposes `render`/`update` over threads so the host can drive the worker's React tree and reconcile it into real `@hellonexus/ui` components. |
+| `mount(app: ComponentType \| WidgetSurfaces): Promise<void>` |  | Entry point every SDK widget calls with its root component(s). Waits for the host to hand over the UI MessagePort, then exposes `render`/`update` over threads so the host can drive the worker's React tree and reconcile it into real `@hello-nexus/sdk/ui` components. |
 | `useSettings<T = Record<string, unknown>>(): T` |  | Widget settings (host-pushed, live). |
 | `useSize(): { width: number; height: number }` |  | Current rendered pixel size of the widget tile (host-pushed on resize). |
 | `useSurface(): 'cell' \| 'page'` |  | Which surface this render drives: 'cell' (panel tile) or 'page' (expanded full view). Static for the render. Lets a single component branch its layout; mount({ cell, page }) is the alternative when the two trees diverge a lot. |
@@ -1198,7 +1198,7 @@ Rules:
 | `track(event: string, properties?: Record<string, string \| number \| boolean>): void` | `telemetry` | Records an anonymous app usage event. Fire-and-forget: it never throws and never blocks. Needs `capabilities.telemetry: true` in the manifest; a no-op on a preview render and on a host build that does not record app telemetry. A host predating track() has no such export, so the import is `undefined` there and calling it throws: guard with `typeof track === 'function'`. The event and property rules are in sdk/docs/CAPABILITIES.md. |
 | `clamp(value: number, lo: number, hi: number): number` |  | Limits `value` to the range `lo` to `hi`. |
 | `pct(value: number, lo: number, hi: number): number` |  | Where `value` sits between `lo` and `hi`, as a fraction from 0 to 1 (0 when `lo` equals `hi`). |
-| `formatDuration(ms: number, mode: 'auto' \| 'hms' \| 'ms' \| 'hmsAuto' \| 'hundredths' \| 'msHundredths' = 'auto'): string` |  | ms -> "H:MM:SS" / "MM:SS" / ".HH" depending on mode (ports formatDurationMs). |
+| `formatDuration(ms: number, mode: 'auto' \| 'hms' \| 'ms' \| 'hmsAuto' \| 'hundredths' \| 'msHundredths' = 'auto'): string` |  | ms -> "H:MM:SS" / "MM:SS" / ".HH" depending on mode. |
 <!-- /gen:hooks -->
 
 ## Examples
@@ -1207,7 +1207,7 @@ Read a setting and a sensor:
 
 ```tsx
 const { sensor } = useSettings<{ sensor: string }>();
-const reading = useSensor(sensor) as { value: number; formatted: string; units: string } | undefined;
+const reading = useSensor(sensor) as { id: string; value: number; formatted: string; units: string } | undefined;
 ```
 
 Per-instance state and a ticking clock:
@@ -1221,8 +1221,8 @@ A write action and its result envelope:
 
 ```tsx
 const dispatch = useDispatch();
-const res = (await dispatch('lighting.setMode', { mode: 'none' })) as { ok: boolean; result?: unknown; error?: string };
-if (!res.ok) console.error(res.error);
+const res = (await dispatch('lighting.setMode', { mode: 'none' })) as { ok: boolean; result?: unknown } | null;
+if (!res?.ok) console.error('lighting.setMode failed');
 ```
 
 Shared save data with a compare-and-swap update:
@@ -1247,23 +1247,25 @@ Host actions let an app read Nexus state or ask Nexus to do something that is no
 Rules:
 
 1. List every action the app uses in `capabilities.dispatch`.
-2. A dispatch call returns an envelope `{ ok: boolean, result?: unknown, error?: string }`. `useHostAction` unwraps it to `result`.
-3. At most 20 calls per second per app. More returns `rate limit exceeded`.
-4. Apps get no cooling writes. `cooling.state` is read-only.
-5. `diagnostics.supportBundle` is handled by the Nexus web host instead of the service, and `app.install` and `app.installStatus` only work for apps that declare a `driver` block, which only bundled apps may do.
+2. A dispatch call returns `{ ok: boolean, result?: unknown }` when the service answers with a 2xx status, and `null` for every other outcome: any non-2xx status (400, 403, 404, 429, 500) and any transport failure. The app never sees the service's error text. Always write `const res = await dispatch(...); if (!res?.ok) { /* failed */ }`. `useHostAction` unwraps a successful envelope to `result` and leaves `data` undefined otherwise.
+3. A 2xx envelope can still be a failure the action reports itself, for example `{ ok: true, result: { ok: false, message: "hex must be #RRGGBB" } }` from `lighting.setColor`, or `{ ok: true, result: null }` from `displays.setBrightness` with a bad argument. Check `res.result` before reading it.
+4. At most 20 calls per second per app. More is answered 429, which reaches the app as `null`.
+5. Apps get no cooling writes. `cooling.state` is read-only.
+6. `diagnostics.supportBundle` is handled by the Nexus web host instead of the service and answers with `{ ok: false, error }` itself. `app.install` and `app.installStatus` only work for apps that declare a `driver` block, which only bundled apps may do.
+7. A preview render (catalog) answers every call with `{ ok: false }`.
 
-Service errors (HTTP status in parentheses):
+What the service answers, for reference when reading the service log (the app only ever sees `null` for these):
 
-| Message | Meaning |
-| --- | --- |
-| `invalid widget id` (400) | the app id is malformed |
-| `widget not installed` (404) | the service does not know this app id |
-| `action '<name>' not in manifest allowlist` (403) | add the action to `capabilities.dispatch` |
-| `action '<name>' is not registered` (404) | the service has no such action |
-| `rate limit exceeded` (429) | over 20 calls a second |
-| the handler's exception message (500) | the action threw |
+| Message | Status | Meaning |
+| --- | --- | --- |
+| `invalid widget id` | 400 | the app id is malformed |
+| `widget not installed` | 404 | the service does not know this app id |
+| `action '<name>' not in manifest allowlist` | 403 | add the action to `capabilities.dispatch` |
+| `action '<name>' is not registered` | 404 | the service has no such action |
+| `rate limit exceeded` | 429 | over 20 calls a second |
+| the handler's exception message | 500 | the action threw, for example a non-integer `displays.setBrightness` value |
 
-How an HTTP error status reaches your code is not verified: wrap dispatch calls in `try`/`catch` and check `res?.ok` before using `res.result`. An action can also return `result: null` for a bad argument (for example `displays.setBrightness` with a value outside 0..100) instead of an error. Always check the result before reading it.
+When a call returns `null`, check in this order: the action is listed in `capabilities.dispatch`, the name is spelled as in the table below, the arguments have the right types, and the app is not calling faster than 20 a second.
 
 ## Action list
 
@@ -1274,9 +1276,9 @@ How an HTTP error status reaches your code is not verified: wrap dispatch calls 
 | --- | --- | --- | --- | --- |
 | `screentime.today` | read | none | `{ focus: { name, totalMs, formatted } \| null, history: [{ name, totalMs, formatted, pctOfMax }], totalMs, totalFormatted, maxMs, hasData }` | `formatted` strings look like `3h 12m`. |
 | `displays.list` | read | none | `{ displays: [{ id, name, manufacturer, model, isInternal, isDdcCapable, ddcEnabled, capabilities, brightnessControl }], hint }` |  |
-| `displays.setBrightness` | write | `{ id: string, value: 0..100 }` | `{ id, brightness, requestedBrightness, appliedBrightness, status, error }` | The brightness argument is named `value`. A missing id, or a value outside 0..100, returns `result: null`. |
+| `displays.setBrightness` | write | `{ id: string, value: integer 0..100 }` | `{ id, brightness, requestedBrightness, appliedBrightness, status, error }` | The brightness argument is named `value` and must be a whole number: a fractional value makes the call fail, and a missing id or a value outside 0..100 returns `result: null`. |
 | `displays.panelVariant` | read | none | `{ variant: string }` | `variant` is `y70-gw`, `y70-ina`, or an empty string when no DDC-only HYTE panel is attached. |
-| `lighting.state` | read | none | `{ sync: string, paused: boolean, studioLive: boolean }` | `sync` is the current sync mode, `none` when idle. |
+| `lighting.state` | read | none | `{ sync: string, paused: boolean, studioLive: boolean }` | `sync` is the current sync mode, `none` when idle. `paused` and `studioLive` are always false today. |
 | `lighting.setMode` | write | `{ mode: string }` (alias `sync`) | `{ ok, message?, error?, applied? }` | `none` and `off` stop all lighting. Without `mode` it returns `{ ok: false, message: "missing mode" }`. |
 | `lighting.setColor` | write | `{ hex: "#RRGGBB" }` (alias `color`) | `{ ok, message?, error?, applied? }` | Only the hue of the color reaches the lights, at full saturation and brightness. It is not an exact RGB write. A bad value returns `message: "hex must be #RRGGBB"`. |
 | `media.nowPlaying` | read | none | `null` when nothing plays, else `{ sourceAppName, isFocused, textColor, dominantColor, colorPalette, song: { title, artist, album, artVersion }, playback: { shuffled, repeatMode, playing, stopped, positionMs, durationMs, playbackRate }, controls }` | There is no album art URL in the result yet. |
@@ -1295,7 +1297,10 @@ How an HTTP error status reaches your code is not verified: wrap dispatch calls 
 
 ```tsx
 const dispatch = useDispatch();
-const dim = () => dispatch('displays.setBrightness', { id: displayId, value: 30 });
+const dim = async () => {
+  const res = (await dispatch('displays.setBrightness', { id: displayId, value: Math.round(30) })) as { ok: boolean; result: unknown } | null;
+  if (!res?.ok || res.result === null) console.error('brightness not set');
+};
 const { data } = useHostAction<{ displays: { id: string; name: string }[] }>('displays.list', { refreshMs: 10000 });
 ```
 
@@ -1317,22 +1322,22 @@ Rules:
    ```
 
    Use `reading.value` for math and `reading.formatted` for display. It is `undefined` until the first reading arrives.
-3. Sensor ids are lowercase, dot-separated and start with a family. The families are `cpu`, `gpu`, `memory`, `motherboard` and `storage`. Fan speeds, network and per-process sensors are not available yet.
-4. The `id` argument is also matched as a glob. `useSensor('cpu.*')` returns whichever matching reading arrived last, so use a full id for a single value.
-5. `value` is `0` when a sensor reports no numeric value; read `formatted` for its text.
-6. Let the user choose the sensor with a `settings` entry of `type: "sensor"` and read it with `useSettings()`. This avoids hard-coding an id that differs between machines.
+3. A sensor id is the monitoring sensor id normalised, prefixed with its family. The family is one of `cpu`, `gpu`, `memory`, `motherboard` or `storage`. Normalising lowercases the id, strips leading `/` and `.`, turns each run of `/`, `\`, `:` and whitespace into a dot, replaces any other character outside letters, digits, `.`, `-` and `_` with `-`, and collapses repeated dots. So a hardware path like `/intelcpu/0/temperature/0` on the CPU becomes `cpu.intelcpu.0.temperature.0`. The exact ids differ per machine and per hardware: do not hard-code one.
+4. Fan speeds, network and per-process sensors are not available yet.
+5. The `id` argument is also matched as a glob (`*` matches any run of characters). `useSensor('cpu.*.temperature.*')` matches every CPU temperature and returns whichever matching reading arrived last, which can flip between sensors. To show one sensor, pin the first id that matched: keep `reading.id` in `useLocalState` and pass that exact id from then on. `hello-sensor` in [Examples](examples.md) does this.
+6. `value` is `0` when a sensor reports no numeric value; read `formatted` for its text.
+7. There is no list-sensors call. To find the ids on a machine, render `reading.id` and `reading.name` from a broad glob such as `cpu.*` (with `["cpu.*"]` granted) in a scratch app and read them off the tile.
+8. Let the user choose the sensor with a `settings` entry of `type: "sensor"` and read it with `useSettings()`. Today that setting is a plain text box, not a picker: the user types an id or a glob, and `filter` is only the box's placeholder. Give it a `default` glob such as `cpu.*.temperature.*`.
 
 Complete example: `hello-sensor` in [Examples](examples.md).
 
 Typing the reading:
 
 ```tsx
-interface Reading { value: number; formatted: string; units: string; name: string }
-const reading = useSensor('cpu.package.temperature') as Reading | undefined;
+interface Reading { id: string; value: number; formatted: string; units: string; name: string }
+const reading = useSensor('cpu.*.temperature.*') as Reading | undefined;
 const text = reading ? reading.formatted : '...';
 ```
-
-The id `cpu.package.temperature` is the id used by the SDK's own starter docs; the exact ids on a given machine come from its hardware, so prefer the sensor setting.
 
 ---
 
@@ -1410,7 +1415,7 @@ Rules:
 6. The first load of a side-loaded app, and any later capability change, shows the same capability consent dialog the Marketplace uses.
 7. Hot reload: while Developer mode is on, Nexus watches side-loaded app folders. A saved change rescans the folder and the dashboard re-mounts the app, with no version bump and no restart.
 8. A widget that fails to load or throws shows its error and line on the tile. Today the tile goes blank.
-9. Side-loaded and Wingman apps can never reach Nexus cloud services (`*.hellonexus.com` and every Nexus API or relay host) through `useFetch`, `request`, `system.openUrl` or Canvas `fetch`. Those are for first-party apps only.
+9. Side-loaded and Wingman apps must not call Nexus cloud services, and Nexus will refuse them (`*.hellonexus.com` and every Nexus API or relay host) through `useFetch`, `request`, `system.openUrl` or Canvas `fetch`. Those are for first-party apps only.
 10. On upgrade, each app already in `apps` is checked against the Marketplace's signed release. Matches stay and keep their data. The rest move to `apps-local` with their data, and a Settings notice says how many were moved and that Developer mode brings them back.
 
 ## Planned CLI
@@ -1530,11 +1535,11 @@ Rule: use `reading?.value` and `reading?.formatted`. See [Sensors](sensors.md).
 
 Symptom: `useSensor` stays `undefined` forever, with no error.
 
-Rule: list a glob that matches the sensor id in `capabilities["sensors.read"]`, for example `["cpu.*"]`. Ids from families other than `cpu`, `gpu`, `memory`, `motherboard` and `storage` do not exist yet.
+Rule: list a glob that matches the sensor id in `capabilities["sensors.read"]`, for example `["cpu.*"]`. Ids look like `cpu.intelcpu.0.temperature.0`, not `cpu.package.temperature`; use a glob such as `cpu.*.temperature.*`. Families other than `cpu`, `gpu`, `memory`, `motherboard` and `storage` do not exist yet.
 
-## 7. Apps can never reach Nexus cloud services
+## 7. Apps must not call Nexus cloud services
 
-Rule: an app must not call `hellonexus.com`, any subdomain of it, or any Nexus API or relay host, through `useFetch`, `request`, `system.openUrl` or a Canvas renderer fetch. Those hosts are for first-party apps only. Coming in Nexus, side-loaded apps are blocked from them. An app that needs an online service uses a third-party API and the user's own token, entered in a `settings` entry of type `string`.
+Rule: an app must not call `hellonexus.com`, any subdomain of it, or any Nexus API or relay host, through `useFetch`, `request`, `system.openUrl` or a Canvas renderer fetch. Those hosts are for first-party apps only. Today nothing technically blocks a host listed in `net.fetch`; enforcement for side-loaded apps is coming in Nexus, and an app that depends on it will break. An app that needs an online service uses a third-party API and the user's own token, entered in a `settings` entry of type `string`.
 
 ## 8. The folder name must equal the manifest id
 
@@ -1546,27 +1551,33 @@ Symptom: the tile does not open a page although `mount({ cell, page })` is used.
 
 Rule: set `"page": true`. `surfaces` lists panels (`desktop`, `phone`, `y70`, `q60`, `monitor`, `lcd-round`, `lcd-square`, `lcd-wide`). Values like `["cell", "page"]` and `["dashboard"]` restrict nothing.
 
-## 10. `displays.setBrightness` takes `value`, not `brightness`
+## 10. A failed dispatch call returns `null`
 
-Symptom: the call returns `result: null`.
+Symptom: `res.ok` throws on a `null` result.
 
-Rule: pass `{ id, value }` with `value` from 0 to 100. See [Dispatch actions](dispatch-actions.md).
+Rule: any non-2xx answer reaches the app as `null`, so write `res?.ok`. See [Dispatch actions](dispatch-actions.md).
 
-## 11. No raw DOM, `fetch`, storage or timers beyond the hooks
+## 11. `displays.setBrightness` takes `value`, not `brightness`
+
+Symptom: the call returns `{ ok: true, result: null }`, or `null` when `value` is not a whole number.
+
+Rule: pass `{ id, value }` with `value` an integer from 0 to 100 (`Math.round` it). See [Dispatch actions](dispatch-actions.md).
+
+## 12. No raw DOM, `fetch`, storage or timers beyond the hooks
 
 Symptom: the call fails, because the sandbox strips these globals from the worker.
 
 Rule: use `useFetch` or `request` for HTTPS, `useLocalState` or `useAppData` for persistence, `useTick` for repeating work. A worker `setInterval` runs, but the worker is terminated shortly after the tile unmounts, with no teardown callback, so do not rely on it for background work.
 
-## 12. Hooks outside `mount()` fail
+## 13. Hooks outside `mount()` fail
 
 Rule: call hooks only inside components that `mount()` renders. React reports an invalid hook call otherwise.
 
-## 13. `lighting.setColor` sets hue only
+## 14. `lighting.setColor` sets hue only
 
 Rule: do not promise an exact RGB. Only the hue of the color reaches the lights.
 
-## 14. Only the host's React exports exist
+## 15. Only the host's React exports exist
 
 Rule: import only the names listed on [Authoring paths](authoring-paths.md). `react-dom` is not available.
 
@@ -1584,18 +1595,27 @@ Path A. A ring showing one sensor, chosen in settings. Teaches `useSensor`, `use
 File `index.tsx`:
 
 ```tsx
-import { mount, useSensor, useSettings } from '@hello-nexus/sdk';
+import { useEffect } from 'react';
+import { mount, useLocalState, useSensor, useSettings } from '@hello-nexus/sdk';
 import { Stack, Text, Ring } from '@hello-nexus/sdk/ui';
 
 interface Settings { sensor: string; max: number }
 
 // useSensor returns the reading object, not a number. It is undefined until the
 // first reading arrives, and stays undefined if no sensor matches the id.
-interface Reading { value: number; formatted: string; units: string; name: string }
+interface Reading { id: string; value: number; formatted: string; units: string; name: string }
 
 function App() {
+  // The setting is an id or a glob such as "cpu.*.temperature.*". A glob matches several
+  // sensors and useSensor returns whichever reading arrived last, so the tile pins the
+  // first id that matches and keeps showing that one sensor.
   const { sensor, max } = useSettings<Settings>();
-  const reading = useSensor(sensor) as Reading | undefined;
+  const [pin, setPin] = useLocalState({ pattern: '', id: '' });
+  const id = pin.pattern === sensor && pin.id ? pin.id : sensor;
+  const reading = useSensor(id) as Reading | undefined;
+  useEffect(() => {
+    if (reading && reading.id !== pin.id) setPin({ pattern: sensor, id: reading.id });
+  }, [reading, pin.id, sensor, setPin]);
   return (
     <Stack direction="column" align="center" justify="center" gap={6} padding={12} grow>
       <Ring value={reading?.value ?? 0} min={0} max={max} label={reading ? reading.formatted : '...'} sublabel={reading?.units} />
@@ -1618,7 +1638,7 @@ File `manifest.json`:
   "description": "Shows one hardware sensor as a ring.",
   "author": { "name": "Example Author" },
   "icon": "assets/icon.svg",
-  "min_nexus_version": "0.42.0",
+  "min_nexus_version": "3.0.0-beta.8",
   "runtime": "sdk",
   "page": false,
   "sizes": ["2x2", "4x2"],
@@ -1629,7 +1649,7 @@ File `manifest.json`:
     "code": "worker"
   },
   "settings": [
-    { "key": "sensor", "type": "sensor", "label": "Sensor", "default": "cpu.package.temperature" },
+    { "key": "sensor", "type": "sensor", "label": "Sensor id or pattern", "default": "cpu.*.temperature.*" },
     { "key": "max", "type": "number", "label": "Ring maximum", "min": 20, "max": 200, "step": 5, "default": 100 }
   ]
 }
@@ -1707,7 +1727,7 @@ File `manifest.json`:
   "description": "A tile that opens a full page with tabs and a host action.",
   "author": { "name": "Example Author" },
   "icon": "assets/icon.svg",
-  "min_nexus_version": "0.42.0",
+  "min_nexus_version": "3.0.0-beta.8",
   "runtime": "sdk",
   "page": true,
   "surfaces": ["desktop", "phone"],
@@ -1737,10 +1757,14 @@ interface Settings { latitude: number; longitude: number }
 interface Forecast { current?: { temperature_2m: number } }
 
 // A third-party API. The host name must be listed in capabilities.net.fetch, and the
-// URL must be https. Nexus cloud services are never reachable from an app.
+// URL must be https. An app must not call Nexus cloud services.
 function App() {
   const { latitude, longitude } = useSettings<Settings>();
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m`;
+  // Settings are numbers once the user has set them. A null URL makes useFetch do nothing.
+  const ready = typeof latitude === 'number' && typeof longitude === 'number';
+  const url = ready
+    ? `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m`
+    : null;
   const { data, error, loading } = useFetch<Forecast>(url, { refreshMs: 600_000 });
   return (
     <Stack direction="column" align="center" justify="center" gap={4} grow>
@@ -1765,7 +1789,7 @@ File `manifest.json`:
   "description": "Reads a public weather API through the host proxy.",
   "author": { "name": "Example Author" },
   "icon": "assets/icon.svg",
-  "min_nexus_version": "0.42.0",
+  "min_nexus_version": "3.0.0-beta.8",
   "runtime": "sdk",
   "page": false,
   "sizes": ["2x2", "4x2"],
@@ -1820,7 +1844,7 @@ File `manifest.json`:
   "description": "A GPU canvas drawn by the app's own renderer module.",
   "author": { "name": "Example Author" },
   "icon": "assets/icon.svg",
-  "min_nexus_version": "0.42.0",
+  "min_nexus_version": "3.0.0-beta.8",
   "runtime": "sdk",
   "page": false,
   "sizes": ["2x2", "4x4"],
@@ -1883,7 +1907,7 @@ File `manifest.json`:
   "description": "A clock written as a single ES module, with no build step.",
   "author": { "name": "Example Author" },
   "icon": "assets/icon.svg",
-  "min_nexus_version": "0.42.0",
+  "min_nexus_version": "3.0.0-beta.8",
   "runtime": "sdk",
   "page": false,
   "sizes": ["2x2", "4x2"],

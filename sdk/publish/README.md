@@ -5,15 +5,9 @@ Author-facing SDK for building **sandboxed Nexus apps**. You write a normal Reac
 closed, themed component set - so every app is visually consistent with native and
 can't draw raw DOM.
 
-> Private preview (GitHub Packages). Install needs a `read:packages` token - see below.
+> 0.x preview. The API can still change between minor versions.
 
 ## Install
-
-```jsonc
-// .npmrc
-@hello-nexus:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=YOUR_GITHUB_TOKEN   // a PAT with read:packages
-```
 
 ```sh
 npm install @hello-nexus/sdk react@^18
@@ -30,7 +24,7 @@ interface Reading { value: number; formatted: string }
 function App() {
   // useSensor returns the reading object ({ value, formatted, units, ... }), not a number,
   // and undefined until the first reading arrives.
-  const cpu = useSensor('cpu.package.temperature') as Reading | undefined;
+  const cpu = useSensor('cpu.*.temperature.*') as Reading | undefined;
   return (
     <Stack direction="column" padding={12} gap={8}>
       <Text value="CPU" tone="text-dim" size={12} />

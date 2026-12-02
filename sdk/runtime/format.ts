@@ -13,7 +13,7 @@ export function pct(value: number, lo: number, hi: number): number {
   return clamp((value - lo) / (hi - lo), 0, 1);
 }
 
-/** ms -> "H:MM:SS" / "MM:SS" / ".HH" depending on mode (ports formatDurationMs). */
+/** ms -> "H:MM:SS" / "MM:SS" / ".HH" depending on mode. */
 export function formatDuration(ms: number, mode: 'auto' | 'hms' | 'ms' | 'hmsAuto' | 'hundredths' | 'msHundredths' = 'auto'): string {
   if (!Number.isFinite(ms) || ms < 0) return mode === 'hundredths' ? '.00' : '00:00';
   const totalSec = Math.floor(ms / 1000);

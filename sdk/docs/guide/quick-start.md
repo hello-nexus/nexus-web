@@ -10,13 +10,13 @@ From a checkout of the open-source `nexus-web` repository, with nothing else ins
 node sdk/cli/nexus-app.mjs new my-app
 ```
 
-With the package installed (a GitHub Packages token with `read:packages` is required while the package is a private preview):
+With the package from npm (the public `@hello-nexus/sdk` package, a 0.x preview that starts at 0.8.0; until it is published, use the checkout form above):
 
 ```sh
 npx -p @hello-nexus/sdk nexus-app new my-app
 ```
 
-The scaffold creates `index.tsx`, `manifest.json`, `package.json`, `tsconfig.json`, `.npmrc`, `.gitignore`, `README.md` and `assets/icon.svg`. The manifest id is `com.example.<folder name>`. Change `com.example` to your own reverse-DNS prefix before you share the app.
+The scaffold creates `index.tsx`, `manifest.json`, `package.json`, `tsconfig.json`, `.gitignore`, `README.md` and `assets/icon.svg`. The manifest id is `com.example.<folder name>`. Change `com.example` to your own reverse-DNS prefix before you share the app.
 
 Error: `error: <dir> exists and is not empty`. `new` refuses to write into a folder that has files.
 
@@ -27,7 +27,7 @@ cd my-app
 npm install
 ```
 
-The scaffold's `package.json` depends on `@hello-nexus/sdk` and `react@^18`. The scaffold's `.npmrc` points `@hello-nexus` at GitHub Packages and reads the token from the `GITHUB_TOKEN` environment variable.
+The scaffold's `package.json` depends on `@hello-nexus/sdk` and `react@^18`. No registry configuration is needed.
 
 ## 3. Edit
 
@@ -73,7 +73,7 @@ Today, a side-loaded app is a folder inside the Nexus apps folder, and the folde
 | macOS | `~/Library/Application Support/Nexus/apps` |
 | Linux | `$XDG_DATA_HOME/Nexus/apps`, or `~/.local/share/Nexus/apps` when unset |
 
-Copy the folder (with `manifest.json`, `widget.mjs` and `assets/`) there and restart Nexus. The app then appears in the widget picker of a panel.
+Create a folder there named exactly the manifest id (for example `com.example.my-app`) and copy into it only `manifest.json`, `widget.mjs`, `renderer.mjs` if the app has a renderer, and `assets/`. Do not copy `node_modules`, `index.tsx` or the other project files. Then restart Nexus. The app then appears in the widget picker of a panel.
 
 Coming in Nexus (next release): side-loaded apps move to an `apps-local` folder that is only read while Developer mode is on, with hot reload and `nexus-app install`. See [Developer mode](developer-mode.md).
 

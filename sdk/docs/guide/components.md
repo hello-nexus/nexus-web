@@ -736,7 +736,7 @@ Slider with optimistic local state:
 
 ```tsx
 const [s, set] = useLocalState({ level: 50 });
-<Slider value={s.level} min={0} max={100} step={1} label="Level" onInput={(v) => set({ level: v })} onChange={(v) => dispatch('displays.setBrightness', { id, value: v })} />
+<Slider value={s.level} min={0} max={100} step={1} label="Level" onInput={(v) => set({ level: v })} onChange={(v) => dispatch('displays.setBrightness', { id, value: Math.round(v) })} />
 ```
 
 A list that scrolls:
