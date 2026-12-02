@@ -81,6 +81,8 @@ vi.mock('../../../api/tryx', () => ({
   setTryxSplitMode: vi.fn(),
   setTryxSplitMedia: vi.fn(),
   setTryxSplitOverlay: vi.fn(),
+  splitAreaOverlayPayload: (area: { overlay?: unknown }) => area.overlay,
+  withSplitAreaOverlayPayload: (area: object, overlay: unknown) => ({ ...area, overlay }),
   swapTryxSplit: vi.fn(),
   setTryxSplitSlideshow: vi.fn(),
   uploadTryxSplitMedia: vi.fn(),
@@ -649,8 +651,12 @@ describe('TryxDevicePage - screen rotation', () => {
 });
 
 
+const OVERLAY_DEBOUNCE_FOR_TEST = 200;
+
 describe('TryxDevicePage - screen splitting', () => {
-  const area = { sensors: ['cpu-temp'], color: 'white', align: 'left', font: 'roboto-regular', cpuBadge: false, gpuBadge: false };
+  const statItem = { sensorId: 'cpu-temp', device: 'cpu', label: 'CPU Package', x: 0.04, y: 0.38 };
+  const overlayOf = (items: object[]) => ({ items, font: 'roboto-regular', size: 100, color: '#ffffff', align: 'left', docked: true });
+  const area = { overlay: overlayOf([statItem]), cpuBadge: false, gpuBadge: false };
   const splitStatus = (enabled: boolean) => ({
     ...defaultStatus,
     split: {
@@ -658,10 +664,7 @@ describe('TryxDevicePage - screen splitting', () => {
       leftMedia: '',
       rightMedia: '',
       left: area,
-      right: { ...area, sensors: [] },
-      sensors: ['cpu-temp', 'cpu-freq', 'cpu-usage', 'gpu-temp'].map(id => ({ id, label: id, unit: '' })),
-      maxSensors: 3,
-      fonts: [{ id: 'roboto-regular', label: 'Roboto' }],
+      right: { ...area, overlay: overlayOf([]) },
     },
   });
   // The halves are pointer-only (aria-hidden), so they are found by their data attribute.
@@ -710,46 +713,94 @@ describe('TryxDevicePage - screen splitting', () => {
     expect(selectedTile('Right')).toBe(false);
   });
 
-  it('shows one area panel at a time and keeps the tiles and the Left/Right switch in sync', async () => {
+  it('shows one area\'s overlay editor at a time and keeps the tiles and the Left/Right switch in sync', async () => {
     mockGetTryxStatus.mockResolvedValue(splitStatus(true));
     await renderPage();
-    expect(screen.getAllByRole('group', { name: 'devices.tryx.splitSystemInfo' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /overlaySensorAria/ })).toHaveLength(4);
+    expect(screen.getByRole('button', { name: 'devices.tryx.overlaySensorAria:{"n":1}' })).toHaveTextContent('Package (Temperature)');
     expect(screen.getByRole('radio', { name: 'devices.tryx.splitAreaLeft' })).toBeChecked();
 
-    fireEvent.click(tile('Right'));
+    fireEvent.pointerDown(tile('Right'));
 
     expect(selectedTile('Right')).toBe(true);
     expect(screen.getByRole('radio', { name: 'devices.tryx.splitAreaRight' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'devices.tryx.overlaySensorAria:{"n":1}' })).not.toHaveTextContent('Package (Temperature)');
 
     fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.splitAreaLeft' }));
     expect(selectedTile('Left')).toBe(true);
   });
 
-  it('a system-info pick posts the selected area\'s whole overlay', async () => {
+  it('an overlay edit posts only the selected area', async () => {
     mockGetTryxStatus.mockResolvedValue(splitStatus(true));
     await renderPage();
-    fireEvent.click(tile('Right'));
+    fireEvent.pointerDown(tile('Right'));
 
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'devices.tryx.splitSensorCpuFreq' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'devices.tryx.overlayLineAria:{"n":1}' })); });
+    await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
 
-    expect(tryxApi.setTryxSplitOverlay).toHaveBeenCalledWith('right', { ...area, sensors: ['cpu-freq'] });
+    expect(tryxApi.setTryxSplitOverlay).toHaveBeenCalledTimes(1);
+    const [areaArg, body] = vi.mocked(tryxApi.setTryxSplitOverlay).mock.calls[0];
+    expect(areaArg).toBe('right');
+    expect(body.overlay?.items).toHaveLength(1);
   });
 
-  it('renders each half\'s system info labels and badges in the preview', async () => {
+  it('draws each half\'s own stats and badges in the preview', async () => {
     const base = splitStatus(true);
     mockGetTryxStatus.mockResolvedValue({
       ...base,
-      split: { ...base.split, right: { ...area, sensors: ['cpu-freq'], gpuBadge: true, badgeSize: 'large' } },
+      split: { ...base.split, right: { ...area, overlay: { ...overlayOf([statItem]), align: 'right' }, gpuBadge: true, badgeSize: 'large' } },
     });
     await renderPage();
 
     const left = within(tile('Left'));
-    expect(left.getByText('devices.tryx.splitSensorCpuTemp')).toBeInTheDocument();
+    expect(left.getByText('CPU Package')).toBeInTheDocument();
     expect(left.queryByText('GPU')).toBeNull();
     const right = within(tile('Right'));
-    expect(right.getByText('devices.tryx.splitSensorCpuFreq')).toBeInTheDocument();
+    expect(right.getByText('CPU Package').closest('[class*="previewStat"]')).toHaveStyle({ left: '96%' });
     expect(right.getByText('GPU')).toBeInTheDocument();
     expect(right.queryByText('CPU')).toBeNull();
+  });
+
+  it('drags a stat inside its half only, clamped to that half, and clears docked', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    await renderPage();
+    const stat = within(tile('Left')).getByText('CPU Package').closest('[class*="previewStat"]') as HTMLElement;
+    vi.spyOn(tile('Left'), 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100, x: 0, y: 0, toJSON: () => ({}),
+    });
+
+    fireEvent.pointerDown(stat, { clientX: 8, clientY: 12, pointerId: 1 });
+    fireEvent.pointerMove(stat, { clientX: 48, clientY: 12, pointerId: 1 });
+    fireEvent.pointerMove(stat, { clientX: 5000, clientY: -400, pointerId: 1 });
+    fireEvent.pointerUp(stat, { clientX: 5000, clientY: -400, pointerId: 1 });
+    await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
+
+    expect(tryxApi.setTryxSplitOverlay).toHaveBeenCalledTimes(1);
+    const [areaArg, body] = vi.mocked(tryxApi.setTryxSplitOverlay).mock.calls[0];
+    expect(areaArg).toBe('left');
+    expect(body.overlay?.items[0].x).toBe(1);
+    expect(body.overlay?.items[0].y).toBe(0);
+    expect(body.overlay?.docked).toBe(false);
+  });
+
+  it('dragging a stat in the other half selects it and still drags', async () => {
+    const base = splitStatus(true);
+    mockGetTryxStatus.mockResolvedValue({ ...base, split: { ...base.split, right: area } });
+    await renderPage();
+    const stat = within(tile('Right')).getByText('CPU Package').closest('[class*="previewStat"]') as HTMLElement;
+    vi.spyOn(tile('Right'), 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100, x: 0, y: 0, toJSON: () => ({}),
+    });
+
+    fireEvent.pointerDown(stat, { clientX: 8, clientY: 12, pointerId: 1 });
+    fireEvent.pointerMove(stat, { clientX: 48, clientY: 12, pointerId: 1 });
+    fireEvent.pointerUp(stat, { clientX: 48, clientY: 12, pointerId: 1 });
+    await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
+
+    expect(selectedTile('Right')).toBe(true);
+    const [areaArg, body] = vi.mocked(tryxApi.setTryxSplitOverlay).mock.calls[0];
+    expect(areaArg).toBe('right');
+    expect(body.overlay?.items[0].x).toBeCloseTo(0.24, 5);
   });
 
   it('shows the waiting notice only while an area has no clip', async () => {
@@ -771,21 +822,23 @@ describe('TryxDevicePage - screen splitting', () => {
     expect(screen.getAllByRole('radiogroup', { name: 'devices.tryx.splitBadgeSize' })).toHaveLength(1);
 
     await act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.splitBadgeSizeLarge' })); });
+    await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
 
     expect(tryxApi.setTryxSplitOverlay).toHaveBeenCalledWith('left', { ...area, cpuBadge: true, badgeSize: 'large' });
-    fireEvent.click(tile('Right'));
+    fireEvent.pointerDown(tile('Right'));
     expect(screen.queryByRole('radiogroup', { name: 'devices.tryx.splitBadgeSize' })).toBeNull();
   });
 
-  it('a color change keeps the area\'s badgeSize', async () => {
+  it('an overlay edit keeps the area\'s badgeSize', async () => {
     const base = splitStatus(true);
     const left = { ...area, gpuBadge: true, badgeSize: 'large' };
     mockGetTryxStatus.mockResolvedValue({ ...base, split: { ...base.split, left } });
     await renderPage();
 
-    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.splitColorBlack' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.alignRight' })); });
+    await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
 
-    expect(tryxApi.setTryxSplitOverlay).toHaveBeenCalledWith('left', { ...left, color: 'black' });
+    expect(tryxApi.setTryxSplitOverlay).toHaveBeenCalledWith('left', expect.objectContaining({ gpuBadge: true, badgeSize: 'large' }));
   });
 
   it('a split edit the service never reports drops back after two polls, counted from the acknowledgement', async () => {
@@ -794,14 +847,15 @@ describe('TryxDevicePage - screen splitting', () => {
     vi.mocked(tryxApi.setTryxSplitOverlay).mockImplementation(() => new Promise<boolean>(resolve => { release = resolve; }));
     await renderPage();
 
-    fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.splitColorBlack' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.alignRight' }));
+    await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
     // A slow POST outlasts the two-poll window without flickering back.
     await act(async () => { vi.advanceTimersByTime(TRYX_STATUS_POLL_MS * 3); });
-    expect(screen.getByRole('radio', { name: 'devices.tryx.splitColorBlack' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'devices.tryx.alignRight' })).toBeChecked();
 
     await act(async () => { release(true); });
     await act(async () => { vi.advanceTimersByTime(TRYX_STATUS_POLL_MS * 2 + 100); });
-    expect(screen.getByRole('radio', { name: 'devices.tryx.splitColorWhite' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'devices.tryx.alignLeft' })).toBeChecked();
   });
 
   it('deletes a clip from the split gallery through the confirm dialog', async () => {
@@ -869,7 +923,7 @@ describe('TryxDevicePage - screen splitting', () => {
       mockGetTryxStatus.mockResolvedValue(withShow());
       await renderPage();
     openMedia();
-      fireEvent.click(tile('Right'));
+      fireEvent.pointerDown(tile('Right'));
 
       await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'devices.tryx.slideshow' })); });
 
@@ -916,7 +970,7 @@ describe('TryxDevicePage - screen splitting', () => {
       expect(screen.queryByText('Beta')).toBeNull();
       expect(screen.getByText('Gamma')).toBeInTheDocument();
 
-      fireEvent.click(tile('Right'));
+      fireEvent.pointerDown(tile('Right'));
       expect(screen.queryByText('Alpha')).toBeNull();
       expect(screen.getByText('Beta')).toBeInTheDocument();
       expect(screen.getByText('Gamma')).toBeInTheDocument();

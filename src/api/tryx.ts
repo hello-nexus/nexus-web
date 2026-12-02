@@ -88,17 +88,13 @@ export interface TryxStatus {
 }
 
 export type TryxSplitArea = 'left' | 'right';
-export type TryxSplitColor = 'white' | 'black';
 
 export type TryxSplitBadgeSize = 'normal' | 'large';
 
-/** One split area's overlay; sent whole on every edit. */
+/** One split area's overlay: the full-screen overlay shape plus the split-only badges; sent whole on every edit. */
 export interface TryxSplitAreaOverlay {
-  /** Catalog ids, at most TryxSplitSnapshot.maxSensors. */
-  sensors: string[];
-  color: TryxSplitColor;
-  align: 'left' | 'center' | 'right';
-  font: string;
+  /** The area's stats, exactly the full-screen overlay shape. Absent from a service that predates it. */
+  overlay?: TryxOverlay;
   cpuBadge: boolean;
   gpuBadge: boolean;
   /** Absent from an older service, which reads as normal. */
@@ -107,16 +103,9 @@ export interface TryxSplitAreaOverlay {
   slideshow?: TryxSlideshow;
 }
 
-export interface TryxSplitSensor {
-  id: string;
-  label: string;
-  unit: string;
-}
-
-export interface TryxSplitFont {
-  id: string;
-  label: string;
-}
+// The only place that names where an area keeps its full-screen-shaped overlay on the wire.
+export const splitAreaOverlayPayload = (area: TryxSplitAreaOverlay): TryxOverlay | undefined => area.overlay;
+export const withSplitAreaOverlayPayload = (area: TryxSplitAreaOverlay, payload: TryxOverlay): TryxSplitAreaOverlay => ({ ...area, overlay: payload });
 
 export interface TryxSplitSnapshot {
   /** Full Screen (false) / Split (true). */
@@ -126,10 +115,6 @@ export interface TryxSplitSnapshot {
   rightMedia: string;
   left: TryxSplitAreaOverlay;
   right: TryxSplitAreaOverlay;
-  /** The picker catalog, in the vendor menu order. */
-  sensors: TryxSplitSensor[];
-  maxSensors: number;
-  fonts: TryxSplitFont[];
   /** Split is on but an area has no clip, so the panel stays on the full-screen frame. Absent from an older service. */
   waitingForClips?: boolean;
 }
@@ -163,14 +148,16 @@ function isOk(r: OkResponse | null): boolean {
   return !!r && r.ok !== false && r.error !== true;
 }
 
-const SIM_SPLIT_SENSOR_IDS = [
-  'cpu-temp', 'cpu-freq', 'cpu-usage', 'cpu-power', 'gpu-temp', 'gpu-freq', 'gpu-usage', 'gpu-power', 'mem-freq', 'mem-usage', 'datetime',
-];
-
 const SIM_SPLIT_AREA: TryxSplitAreaOverlay = {
-  sensors: [], color: 'white', align: 'left', font: 'roboto-regular', cpuBadge: false, gpuBadge: false,
+  cpuBadge: false, gpuBadge: false,
   badgeSize: 'normal', slideshow: { ...DEFAULT_TRYX_SLIDESHOW, paused: false },
 };
+
+// Empty sensor ids: the page fills each from the host's first real sensor of its group.
+const simAreaOverlay = (devices: string[], align: 'left' | 'right'): TryxOverlay => ({
+  items: devices.map((device, i) => ({ sensorId: '', device, label: '', x: align === 'left' ? 0.08 : 0.92, y: 0.3 + i * 0.24 })),
+  font: 'roboto-regular', size: 100, color: '#ffffff', align, docked: true,
+});
 
 const simThumb = (hue: number): string =>
   `data:image/svg+xml;base64,${btoa(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'><rect width='96' height='96' fill='hsl(${hue} 55% 45%)'/></svg>`)}`;
@@ -186,11 +173,8 @@ const SIM_SPLIT: TryxSplitSnapshot = {
   enabled: false,
   leftMedia: 'sim-left.h264_1120x1080',
   rightMedia: 'sim-right.h264_1120x1080',
-  left: { ...SIM_SPLIT_AREA, sensors: ['cpu-temp', 'gpu-usage'], cpuBadge: true, gpuBadge: true },
-  right: { ...SIM_SPLIT_AREA, sensors: ['mem-usage'], align: 'right' },
-  sensors: SIM_SPLIT_SENSOR_IDS.map(id => ({ id, label: id, unit: '' })),
-  maxSensors: 3,
-  fonts: [{ id: 'roboto-regular', label: 'Roboto' }],
+  left: { ...SIM_SPLIT_AREA, overlay: simAreaOverlay(['cpu', 'gpu'], 'left'), cpuBadge: true, gpuBadge: true },
+  right: { ...SIM_SPLIT_AREA, overlay: simAreaOverlay(['memory'], 'right') },
 };
 
 // Dev-tools simulated device: a static "connected" snapshot so the page renders
@@ -401,12 +385,11 @@ export async function swapTryxSplit(): Promise<boolean> {
   return isOk(await postService<OkResponse>('/tryx/split/swap', {}));
 }
 
-export async function setTryxSplitOverlay(area: TryxSplitArea, overlay: TryxSplitAreaOverlay): Promise<boolean> {
+export async function setTryxSplitOverlay(area: TryxSplitArea, value: TryxSplitAreaOverlay): Promise<boolean> {
   if (isTryxSimulated()) return true;
-  // The service keeps the area's slideshow on an overlay post; it has its own route.
-  const body = { ...overlay };
-  delete body.slideshow;
-  return isOk(await postService<OkResponse>('/tryx/split/overlay', { area, overlay: body }));
+  // The area's slideshow keeps its own route and is untouched by this post.
+  const body = { area, overlay: value.overlay, cpuBadge: value.cpuBadge, gpuBadge: value.gpuBadge, badgeSize: value.badgeSize };
+  return isOk(await postService<OkResponse>('/tryx/split/overlay', body));
 }
 
 export async function setTryxSplitSlideshow(area: TryxSplitArea, slideshow: TryxSlideshow): Promise<boolean> {

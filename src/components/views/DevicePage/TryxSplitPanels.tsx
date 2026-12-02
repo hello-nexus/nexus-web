@@ -1,3 +1,4 @@
+import { useRef, type CSSProperties, type RefObject } from 'react';
 import { Film, Sparkles, ArrowLeftRight } from 'lucide-react';
 import { InlineError } from '../../common/InlineError/InlineError';
 import { Notice } from '../../common/Notice/Notice';
@@ -5,7 +6,7 @@ import { Button } from '../../common/Button/Button';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import { EffectCard } from '../../common/EffectCard/EffectCard';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
-import { SettingRow, SettingSelect, SettingToggle } from '../../common/SettingRow/SettingRow';
+import { SettingRow, SettingToggle } from '../../common/SettingRow/SettingRow';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { useTranslation } from '../../../lib/i18n';
 import {
@@ -16,27 +17,25 @@ import {
   type TryxSplitAreaOverlay,
   type TryxSlideshow,
   type TryxSplitBadgeSize,
-  type TryxSplitColor,
-  type TryxSplitSensor,
   type TryxSplitSnapshot,
 } from '../../../api/tryx';
-import { TRYX_OVERLAY_ALIGNS, TRYX_OVERLAY_ALIGN_LABEL_KEYS, tryxFontCssStyle, type TryxOverlayAlign } from './tryxOverlayUtils';
+import type { TryxClockPreviewContext, TryxOverlayValue, TryxSensorsByGroup } from './tryxOverlayUtils';
 import {
   TRYX_SPLIT_AREAS,
   TRYX_SPLIT_BADGE_SIZES,
   TRYX_SPLIT_BADGE_SIZE_LABEL_KEYS,
   TRYX_SPLIT_AREA_LABEL_KEYS,
-  TRYX_SPLIT_COLORS,
-  TRYX_SPLIT_COLOR_LABEL_KEYS,
-  TRYX_SPLIT_SENSOR_LABEL_KEYS,
   findSplitClip,
   splitAreaMedia,
   splitAreaOverlay,
+  splitAreaValue,
   splitBadgeSize,
   splitClipLabel,
   splitMediaForArea,
-  toggleSplitSensor,
+  splitValueOverlay,
 } from './tryxSplitUtils';
+import { TryxOverlayEditor } from './TryxOverlayEditor';
+import { TryxOverlayStats } from './TryxOverlayStats';
 import { TryxSlideshowControls } from './TryxSlideshowControls';
 import styles from './TryxDevicePage.module.scss';
 
@@ -45,11 +44,6 @@ const SPLIT_ASPECT = TRYX_SPLIT_MEDIA_WIDTH / TRYX_SPLIT_MEDIA_HEIGHT;
 // Fallback thumbnail for a clip with no local frame.
 const MEDIA_PLACEHOLDER =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 48'%3E%3Crect width='96' height='48' fill='%23808890' opacity='0.10'/%3E%3C/svg%3E";
-
-function splitSensorLabel(t: (key: string) => string, id: string, catalog: readonly TryxSplitSensor[]): string {
-  const key = TRYX_SPLIT_SENSOR_LABEL_KEYS[id];
-  return key ? t(key) : (catalog.find(s => s.id === id)?.label ?? id);
-}
 
 /** Left | Right switch, the one accessible control for the area choice; Swap sits beside it where it is passed. */
 function TryxSplitAreaSwitch({ area, onAreaChange, onSwap, swapDisabled }: {
@@ -85,63 +79,25 @@ function TryxSplitAreaSwitch({ area, onAreaChange, onSwap, swapDisabled }: {
   );
 }
 
-/** Display tab in split mode: the area switch, then the selected area's overlay settings. */
-export function TryxSplitDisplay({ split, area, onAreaChange, onOverlayChange }: {
+/** Display tab in split mode: the area switch, then the selected area's overlay editor (the full-screen one) and badges. */
+export function TryxSplitDisplay({ split, area, onAreaChange, sensorsByGroup, onOverlayChange }: {
   split: TryxSplitSnapshot;
   area: TryxSplitArea;
   onAreaChange: (area: TryxSplitArea) => void;
+  sensorsByGroup: TryxSensorsByGroup;
   onOverlayChange: (area: TryxSplitArea, overlay: TryxSplitAreaOverlay) => void;
 }) {
   const { t } = useTranslation();
   const overlay = splitAreaOverlay(split, area);
-  const catalogIds = split.sensors.map(s => s.id);
-  const fontOptions = split.fonts.map(font => ({ value: font.id, label: font.label }));
-  const atLimit = overlay.sensors.length >= split.maxSensors;
   const change = (patch: Partial<TryxSplitAreaOverlay>) => onOverlayChange(area, { ...overlay, ...patch });
   return (
     <>
       <TryxSplitAreaSwitch area={area} onAreaChange={onAreaChange} />
       <SettingsSection title={t(TRYX_SPLIT_AREA_LABEL_KEYS[area])} boxClassName={styles.sectionBox}>
-        <SettingRow
-          label={t('devices.tryx.splitSystemInfo')}
-          description={t('devices.tryx.splitSystemInfoHint', { max: split.maxSensors })}
-          align="start"
-          wrapControl
-        >
-          <ChipGroup
-            multiSelect
-            wrap
-            ariaLabel={t('devices.tryx.splitSystemInfo')}
-            activeKeys={new Set(overlay.sensors)}
-            onToggleKey={id => change({ sensors: toggleSplitSensor(overlay.sensors, id, catalogIds, split.maxSensors) })}
-            options={split.sensors.map(s => ({
-              key: s.id,
-              label: splitSensorLabel(t, s.id, split.sensors),
-              disabled: atLimit && !overlay.sensors.includes(s.id),
-            }))}
-          />
-        </SettingRow>
-        <SettingRow label={t('devices.tryx.color')}>
-          <ChipGroup
-            ariaLabel={t('devices.tryx.color')}
-            activeKey={overlay.color}
-            onChange={color => change({ color: color as TryxSplitColor })}
-            options={TRYX_SPLIT_COLORS.map(c => ({ key: c, label: t(TRYX_SPLIT_COLOR_LABEL_KEYS[c]) }))}
-          />
-        </SettingRow>
-        <SettingRow label={t('devices.tryx.align')}>
-          <ChipGroup
-            ariaLabel={t('devices.tryx.align')}
-            activeKey={overlay.align}
-            onChange={align => change({ align: align as TryxOverlayAlign })}
-            options={TRYX_OVERLAY_ALIGNS.map(a => ({ key: a, label: t(TRYX_OVERLAY_ALIGN_LABEL_KEYS[a]) }))}
-          />
-        </SettingRow>
-        <SettingSelect
-          label={t('devices.tryx.font')}
-          value={overlay.font}
-          options={fontOptions}
-          onChange={font => change({ font })}
+        <TryxOverlayEditor
+          value={splitAreaValue(overlay, sensorsByGroup)}
+          onChange={next => onOverlayChange(area, splitValueOverlay(overlay, next))}
+          sensorsByGroup={sensorsByGroup}
         />
         <SettingToggle
           label={t('devices.tryx.splitCpuBadge')}
@@ -250,59 +206,74 @@ export function TryxSplitMedia({ split, area, onAreaChange, media, uploading, up
   );
 }
 
-/** Both halves of the panel in the page's preview pane, each with its clip frame, system-info labels and badges. */
-export function TryxSplitPreview({ split, media, fullThumb, selected, onSelectArea }: {
+/** Both halves of the panel in the page's preview pane: each half draws its area's stats like the full-screen preview. */
+export function TryxSplitPreview({ split, media, fullThumb, selected, onSelectArea, canvasRef, previewHeightPx, sensorsByGroup, wholeNumbers, clock, interactive, onOverlayChange }: {
   split: TryxSplitSnapshot;
   selected: TryxSplitArea;
   onSelectArea: (area: TryxSplitArea) => void;
   media: TryxMediaItem[];
   fullThumb: string | null;
+  canvasRef: RefObject<HTMLDivElement | null>;
+  previewHeightPx: number;
+  sensorsByGroup: TryxSensorsByGroup;
+  wholeNumbers: boolean;
+  clock: TryxClockPreviewContext;
+  interactive: boolean;
+  onOverlayChange: (area: TryxSplitArea, overlay: TryxSplitAreaOverlay) => void;
 }) {
   const { t } = useTranslation();
   const waiting = !!split.waitingForClips;
+  const halfRefs: Record<TryxSplitArea, RefObject<HTMLDivElement | null>> = {
+    left: useRef<HTMLDivElement | null>(null),
+    right: useRef<HTMLDivElement | null>(null),
+  };
   return (
     <>
     <div
+      ref={canvasRef}
       className={`${styles.previewCanvas} ${styles.splitPreview}`}
       style={waiting && fullThumb ? { backgroundImage: `url(${fullThumb})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
     >
       {TRYX_SPLIT_AREAS.map(area => {
         const overlay = splitAreaOverlay(split, area);
         const thumb = findSplitClip(media, splitAreaMedia(split, area))?.thumb;
+        const value: TryxOverlayValue = splitAreaValue(overlay, sensorsByGroup);
+        const badgeSide: CSSProperties = value.align === 'right' ? { right: '4%' } : value.align === 'center' ? { left: '50%', transform: 'translateX(-50%)' } : { left: '4%' };
         return (
-          <button
+          // Pointer-only: the Left/Right switch is the one accessible control for the choice.
+          <div
             key={area}
-            type="button"
+            ref={halfRefs[area]}
             data-split-area={area}
-            // Pointer-only: the Left/Right switch below is the one accessible control for the choice.
-            tabIndex={-1}
             aria-hidden="true"
             className={`${styles.splitPreviewArea} ${selected === area ? styles.splitPreviewAreaSelected : ''}`}
-            onClick={() => onSelectArea(area)}
+            onPointerDown={() => onSelectArea(area)}
             style={thumb && !waiting ? { backgroundImage: `url(${thumb})` } : undefined}
           >
-            {!waiting && <span
-              className={styles.splitPreviewText}
-              style={{
-                ...tryxFontCssStyle(overlay.font),
-                textAlign: overlay.align,
-                color: overlay.color === 'black' ? '#000000' : '#ffffff',
-              }}
-            >
-              {overlay.sensors.map(id => (
-                <span key={id}>{splitSensorLabel(t, id, split.sensors)}</span>
-              ))}
-              {(overlay.cpuBadge || overlay.gpuBadge) && (
-                <span
-                  className={`${styles.splitPreviewBadges} ${splitBadgeSize(overlay) === 'large' ? styles.splitPreviewBadgesLarge : ''}`}
-                  style={{ alignSelf: overlay.align === 'center' ? 'center' : overlay.align === 'right' ? 'flex-end' : 'flex-start' }}
-                >
-                  {overlay.cpuBadge && <span className={styles.splitPreviewBadge}>CPU</span>}
-                  {overlay.gpuBadge && <span className={styles.splitPreviewBadge}>GPU</span>}
-                </span>
-              )}
-            </span>}
-          </button>
+            {!waiting && (
+              <>
+                <TryxOverlayStats
+                  value={value}
+                  onChange={next => onOverlayChange(area, splitValueOverlay(overlay, next))}
+                  containerRef={halfRefs[area]}
+                  previewHeightPx={previewHeightPx}
+                  sensorsByGroup={sensorsByGroup}
+                  wholeNumbers={wholeNumbers}
+                  clock={clock}
+                  interaction={interactive ? 'pointer' : 'none'}
+                />
+                {(overlay.cpuBadge || overlay.gpuBadge) && (
+                  <span
+                    className={`${styles.splitPreviewBadges} ${splitBadgeSize(overlay) === 'large' ? styles.splitPreviewBadgesLarge : ''}`}
+                    style={badgeSide}
+                  >
+                    {overlay.cpuBadge && <span className={styles.splitPreviewBadge}>CPU</span>}
+                    {overlay.gpuBadge && <span className={styles.splitPreviewBadge}>GPU</span>}
+                  </span>
+                )}
+              </>
+            )}
+          </div>
         );
       })}
     </div>

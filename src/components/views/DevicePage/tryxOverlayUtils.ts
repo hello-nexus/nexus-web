@@ -4,6 +4,7 @@
 // Kept free of React/DOM so they are unit-testable.
 
 import type { CSSProperties } from 'react';
+import type { TryxOverlay, TryxOverlayItem } from '../../../api/tryx';
 import type { HardwareSensor } from '../../../hooks/useSensors';
 import { bareSensorLabel, prefixedSensorLabel } from '../../../panel/widgets/monitoring/sensorNames';
 import { decimalsForType, toFixedAway } from '../../../panel/widgets/monitoring/sensorValueFormat';
@@ -385,4 +386,128 @@ export function tryxStorageFreePercent(usedBytes: number): number {
  *  not the panel itself, so it follows the app's number format setting. */
 export function formatTryxStorageFreePercent(usedBytes: number, numberFormat: NumberFormat): string {
   return localizeNumbers(`${tryxStorageFreePercent(usedBytes).toFixed(1)}%`, numberFormat);
+}
+
+// ── Overlay value: the one editable shape shared by full screen and each split area ──
+
+export interface OverlayItemState {
+  enabled: boolean;
+  device: TryxSensorGroup;
+  sensorId: string;
+  /** Concise label sent to the service and shown on the panel/preview. */
+  label: string;
+  /** Sensor type at pick time - local-only fallback for the preview
+   *  placeholder if the live sensor later drops out; never sent to the service. */
+  sensorType: string;
+  /** Normalized justification anchor / top of the value text, 0..1. */
+  x: number;
+  y: number;
+}
+
+export interface TryxOverlayValue {
+  items: OverlayItemState[];
+  font: string;
+  /** Percent, 50..150. */
+  size: number;
+  color: string;
+  align: TryxOverlayAlign;
+  docked: boolean;
+}
+
+export const OVERLAY_ITEM_SLOTS = [0, 1, 2, 3] as const;
+export const DEFAULT_OVERLAY_ALIGN: TryxOverlayAlign = 'left';
+export const DEFAULT_OVERLAY_DOCKED = true;
+
+export const DEFAULT_OVERLAY_VALUE: TryxOverlayValue = {
+  items: applyDockedOverlayLayout(
+    OVERLAY_ITEM_SLOTS.map(i => ({
+      enabled: i === 0,
+      device: 'quick' as TryxSensorGroup,
+      sensorId: '',
+      label: '',
+      sensorType: '',
+      // Staggered per-slot seed so a slot enabled while UNDOCKED lands somewhere
+      // sensible, not at the panel origin; applyDockedOverlayLayout re-centers the
+      // enabled subset below.
+      ...dockedOverlayItemPosition(DEFAULT_OVERLAY_ALIGN, i, OVERLAY_ITEM_SLOTS.length),
+    })),
+    DEFAULT_OVERLAY_ALIGN,
+  ),
+  font: TRYX_FONTS[0],
+  size: 100,
+  color: '#ffffff',
+  align: DEFAULT_OVERLAY_ALIGN,
+  docked: DEFAULT_OVERLAY_DOCKED,
+};
+
+/** The editable value for a wire overlay (status, or a split area's overlay); an absent one gives the default. */
+export function overlayValueFromWire(wire: TryxOverlay | undefined | null): TryxOverlayValue {
+  if (!wire) return DEFAULT_OVERLAY_VALUE;
+  const items = wire.items ?? [];
+  const align = isTryxOverlayAlign(wire.align) ? wire.align : DEFAULT_OVERLAY_ALIGN;
+  const docked = wire.docked ?? DEFAULT_OVERLAY_DOCKED;
+  const built: OverlayItemState[] = OVERLAY_ITEM_SLOTS.map(i => {
+    const item = items[i];
+    if (!item) {
+      // Staggered seed so enabling this slot while undocked lands it somewhere
+      // sensible, not at the panel origin. Fresh slots default to the Quick group.
+      const pos = dockedOverlayItemPosition(align, i, OVERLAY_ITEM_SLOTS.length);
+      return { enabled: false, device: 'quick' as TryxSensorGroup, sensorId: '', label: '', sensorType: '', x: pos.x, y: pos.y };
+    }
+    return {
+      enabled: true,
+      // A saved item with a bad device falls back to always-present cpu.
+      device: isTryxSensorGroup(item.device) ? item.device : 'cpu',
+      sensorId: item.sensorId,
+      label: item.label,
+      sensorType: '',
+      x: clampUnit(item.x),
+      y: clampUnit(item.y),
+    };
+  });
+  return {
+    // A docked stack is recomputed from the enabled count so an old top-aligned config
+    // recenters; free (undocked) layouts keep their saved drag positions.
+    items: docked ? applyDockedOverlayLayout(built, align) : built,
+    font: wire.font ?? TRYX_FONTS[0],
+    size: wire.size ?? 100,
+    color: wire.color ?? '#ffffff',
+    align,
+    docked,
+  };
+}
+
+/** The wire overlay for an editable value: only enabled stats with a sensor are sent. */
+export function overlayValueToWire(value: TryxOverlayValue): TryxOverlay {
+  const items: TryxOverlayItem[] = value.items
+    .filter(i => i.enabled && i.sensorId)
+    .map(i => ({ sensorId: i.sensorId, device: i.device, label: i.label, x: i.x, y: i.y }));
+  return { items, font: value.font, size: value.size, color: value.color, align: value.align, docked: value.docked };
+}
+
+/**
+ * Replaces any enabled stat's sensor this machine does not have (a config saved on
+ * other hardware, or canned simulator ids) with the group's first real sensor, and
+ * keeps the label tracking the current sensor name. Returns the same array when
+ * nothing needs fixing, so callers can use identity to skip a state write.
+ */
+export function reconcileOverlayItems(items: OverlayItemState[], sensorsByGroup: TryxSensorsByGroup): OverlayItemState[] {
+  let changed = false;
+  const next = items.map(item => {
+    if (!item.enabled) return item;
+    const options = tryxSensorOptionsForGroup(item.device, sensorsByGroup);
+    if (options.length === 0) return item;
+    const opt = options.find(o => o.value === item.sensorId);
+    if (!opt) {
+      changed = true;
+      const first = options[0];
+      return { ...item, sensorId: first.value, label: first.prefixedLabel, sensorType: first.type };
+    }
+    if (item.label !== opt.prefixedLabel) {
+      changed = true;
+      return { ...item, label: opt.prefixedLabel, sensorType: opt.type };
+    }
+    return item;
+  });
+  return changed ? next : items;
 }
