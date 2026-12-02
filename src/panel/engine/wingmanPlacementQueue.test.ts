@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  PLACEMENT_TTL_MS, enqueuePlacement, pendingPlacements, resetPlacementQueueForTests, subscribePlacements, takePlacement,
+  PLACEMENT_TTL_MS, enqueuePlacement, pendingPlacements, resetPlacementQueueForTests, subscribePlacements, takeExpiredPlacements, takePlacement,
 } from './wingmanPlacementQueue';
 
 beforeEach(() => { resetPlacementQueueForTests(); });
@@ -42,5 +42,20 @@ describe('wingman placement queue', () => {
     off();
     enqueuePlacement({ requestId: 'b', appId: 'local.wingman.cpu' });
     expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a request that another window already took', () => {
+    enqueuePlacement({ requestId: 'a', appId: 'local.wingman.cpu' });
+    takePlacement('a');
+    enqueuePlacement({ requestId: 'a', appId: 'local.wingman.cpu' });
+    expect(pendingPlacements()).toEqual([]);
+  });
+
+  it('returns and removes expired requests once', () => {
+    const now = 1_000_000;
+    enqueuePlacement({ requestId: 'old', appId: 'local.wingman.cpu' }, now);
+    enqueuePlacement({ requestId: 'fresh', appId: 'local.wingman.gpu' }, now + PLACEMENT_TTL_MS - 1);
+    expect(takeExpiredPlacements(now + PLACEMENT_TTL_MS).map(r => r.requestId)).toEqual(['old']);
+    expect(takeExpiredPlacements(now + PLACEMENT_TTL_MS)).toEqual([]);
   });
 });

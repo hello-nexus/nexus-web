@@ -26,7 +26,7 @@ import { WingmanHistoryPanel } from './WingmanHistoryPanel';
 import { useLocalAssistantSetup } from '../../../hooks/useLocalAssistantSetup';
 import { WingmanSetup } from './WingmanSetup';
 import { WingmanWidgetApprovals } from './WingmanWidgetsSection';
-import { WingmanWidgetsTab } from './WingmanWidgetsTab';
+import { WingmanWidgetsTab, type WidgetsBlocked } from './WingmanWidgetsTab';
 import { Tabs } from '../../common/Tabs/Tabs';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
 import { useIsFullscreen, usePageTabsSlot } from '../../../app/PageChrome';
@@ -66,6 +66,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const [draft, setDraft] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [tab, setTab] = useState<'chat' | 'widgets'>('chat');
+  const [widgetsExchange, setWidgetsExchange] = useState<WingmanExchange | null>(null);
   const tabsSlot = usePageTabsSlot();
   const fullscreen = useIsFullscreen();
   // A cancel is on its way; the Stop button holds until the ask returns its stopped exchange.
@@ -157,23 +158,33 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     if (activity.active > 0) void refresh();
   }, [activity.active, refresh]);
 
-  const send = async (override?: string) => {
+  const send = async (override?: string): Promise<WingmanExchange | null> => {
     const text = (override ?? draft).trim();
-    if (!text || asker.state === 'loading' || pending || activity.active > 0) return;
+    if (!text || asker.state === 'loading' || pending || activity.active > 0) return null;
     if (override === undefined) setDraft('');
     const result = await asker.ask(text);
-    if (!result) return;
+    if (!result) return null;
+    let sent: WingmanExchange | null = null;
     if (result.kind === 'ok') {
+      sent = result.exchange;
       setExchanges((cur) => appendExchange(cur, result.exchange));
       asker.reset();
     } else if (result.kind === 'busy' || result.kind === 'tooLong' || result.kind === 'unavailable') {
       if (override === undefined) setDraft(text);
       await refresh();
-      return;
+      return null;
     } else {
       await catchUp();
     }
     void refresh();
+    return sent;
+  };
+
+  // The Widgets tab keeps the reply to its own ask, so a follow-up question can be answered there.
+  const askFromWidgets = async (text: string): Promise<boolean> => {
+    const sent = await send(text);
+    if (sent) setWidgetsExchange(sent);
+    return sent !== null;
   };
 
   const clearStream = async () => {
@@ -279,7 +290,12 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     { key: 'chat', label: t('wingman.chat.title') },
     { key: 'widgets', label: t('wingman.widgets.tab') },
   ];
-  const canAuthor = status !== null && status.available && status.providers.find((p) => p.id === status.provider)?.supportsAuthoring === true;
+  const authoringProvider = status?.providers.find((p) => p.id === status.provider);
+  const widgetsBlocked: WidgetsBlocked | null = status === null ? 'unavailable'
+    : status.enabled === false ? 'off'
+    : !status.available ? 'unavailable'
+    : authoringProvider?.supportsAuthoring === true ? null : 'unsupported';
+  const askNotice = asker.state === 'tooLong' ? 'tooLong' : busy ? 'busy' : asker.state === 'error' && !modelPending ? 'error' : null;
 
   return (
     <div className={styles.page}>
@@ -319,12 +335,23 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
           onCancel={choosing && status.available ? () => setChoosing(false) : undefined}
         />
       ) : tab === 'widgets' ? (
-        <WingmanWidgetsTab
-          canAuthor={canAuthor}
-          working={working}
-          pendingQuestion={asking ? pendingQuestion : null}
-          onAsk={(text) => { void send(text); }}
-        />
+        <>
+          {status && (
+            <div className={styles.topBar}>
+              <WingmanModeSwitch status={status} onChange={(patch) => { void setConfig(patch); }} />
+            </div>
+          )}
+          <WingmanWidgetsTab
+            blocked={widgetsBlocked}
+            working={working}
+            pendingQuestion={asking ? pendingQuestion : null}
+            notice={askNotice}
+            exchange={widgetsExchange}
+            exchangeIsLatest={widgetsExchange !== null && exchanges.at(-1)?.id === widgetsExchange.id}
+            optionsDisabled={interactionBlocked}
+            onAsk={askFromWidgets}
+          />
+        </>
       ) : (
         <div className={styles.body}>
           <SettingsSection title={t('wingman.chat.title')} fill flush className={styles.chatSection} boxClassName={styles.chat}>

@@ -48,7 +48,7 @@ vi.mock('../../../api/aiIntegration', () => ({ fetchAssistantStatus: vi.fn(), lo
 vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopic: () => null, useTopicCallback: () => undefined }));
 
 vi.mock('./WingmanWidgetsTab', () => ({
-  WingmanWidgetsTab: (p: { canAuthor: boolean }) => <div>{`widgets-tab authoring=${p.canAuthor}`}</div>,
+  WingmanWidgetsTab: (p: { blocked: string | null }) => <div>{`widgets-tab blocked=${p.blocked}`}</div>,
 }));
 vi.mock('../ServiceRequired', () => ({ ServiceRequired: () => <div>service-required</div> }));
 
@@ -108,10 +108,18 @@ describe('WingmanPage', () => {
     render(<WingmanPage serviceOnline />);
     await screen.findByText('question e1');
     fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
-    expect(screen.getByText('widgets-tab authoring=true')).toBeInTheDocument();
+    expect(screen.getByText('widgets-tab blocked=null')).toBeInTheDocument();
     expect(screen.queryByText('question e1')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'wingman.chat.title' }));
     expect(await screen.findByText('question e1')).toBeInTheDocument();
+  });
+
+  it('reports Wingman off or unavailable rather than a provider that cannot author', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, enabled: false }));
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    expect(screen.getByText('widgets-tab blocked=off')).toBeInTheDocument();
   });
 
   it('does not let a provider that cannot author write widgets', async () => {
@@ -121,7 +129,7 @@ describe('WingmanPage', () => {
     render(<WingmanPage serviceOnline />);
     await screen.findByText('question e1');
     fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
-    expect(screen.getByText('widgets-tab authoring=false')).toBeInTheDocument();
+    expect(screen.getByText('widgets-tab blocked=unsupported')).toBeInTheDocument();
   });
 
   it('does not let a local provider author widgets', async () => {
@@ -132,7 +140,7 @@ describe('WingmanPage', () => {
     render(<WingmanPage serviceOnline />);
     await screen.findByText('question e1');
     fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
-    expect(screen.getByText('widgets-tab authoring=false')).toBeInTheDocument();
+    expect(screen.getByText('widgets-tab blocked=unsupported')).toBeInTheDocument();
   });
 
   it('renders chat bubbles by role, newest first in the DOM so the newest paints at the bottom', async () => {

@@ -18,7 +18,12 @@ vi.mock('../../../api/wingmanWidgets', async (importActual) => ({
   revokeWingmanWidget: vi.fn(),
   deleteWingmanWidget: vi.fn(),
 }));
-vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopicCallback: () => undefined }));
+const registry = vi.hoisted(() => ({ reload: vi.fn(() => Promise.resolve(true)) }));
+vi.mock('../../../widgets/marketplaceRegistry', () => ({ reloadMarketplaceApps: () => registry.reload() }));
+const topics = vi.hoisted(() => ({ handlers: new Map<string, (d: unknown) => void>() }));
+vi.mock('../../../hooks/useMultiplexSocket', () => ({
+  useTopicCallback: (topic: string, enabled: boolean, fn: (d: unknown) => void) => { if (enabled) topics.handlers.set(topic, fn); },
+}));
 vi.mock('./WingmanWidgetPreview', () => ({
   WingmanWidgetPreview: ({ appId, size }: { appId: string; size: string }) => <div data-testid="preview">{`${appId} ${size}`}</div>,
 }));
@@ -46,13 +51,15 @@ const approvedAll = widget({
 });
 
 function renderTab(over: Partial<React.ComponentProps<typeof WingmanWidgetsTab>> = {}) {
-  const onAsk = vi.fn();
-  render(<WingmanWidgetsTab canAuthor working={false} pendingQuestion={null} onAsk={onAsk} {...over} />);
+  const onAsk = vi.fn(() => Promise.resolve(true));
+  render(<WingmanWidgetsTab blocked={null} working={false} pendingQuestion={null} notice={null} exchange={null} exchangeIsLatest optionsDisabled={false} onAsk={onAsk} {...over} />);
   return onAsk;
 }
 
 beforeEach(() => {
   vi.resetAllMocks();
+  registry.reload.mockResolvedValue(true);
+  topics.handlers.clear();
   resetPlacementQueueForTests();
 });
 
@@ -108,9 +115,9 @@ describe('WingmanWidgetsTab', () => {
     await screen.findByText('wingman.widgets.empty');
     fireEvent.input(screen.getByRole('textbox'), { target: { value: 'a battery meter' } });
     fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.create.button' }));
-    expect(onAsk).toHaveBeenLastCalledWith('wingman.widgets.askCreate request=a battery meter');
+    await waitFor(() => expect(onAsk).toHaveBeenLastCalledWith('wingman.widgets.askCreate request=a battery meter'));
     fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.example.cpu' }));
-    expect(onAsk).toHaveBeenLastCalledWith('wingman.widgets.askCreate request=wingman.widgets.example.cpu');
+    await waitFor(() => expect(onAsk).toHaveBeenLastCalledWith('wingman.widgets.askCreate request=wingman.widgets.example.cpu'));
   });
 
   it('asks to update the chosen widget when Change is used', async () => {
@@ -120,7 +127,7 @@ describe('WingmanWidgetsTab', () => {
     expect(screen.getByText('wingman.widgets.create.changeTitle name=Weather')).toBeInTheDocument();
     fireEvent.input(screen.getByRole('textbox'), { target: { value: 'use Fahrenheit' } });
     fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.create.button' }));
-    expect(onAsk).toHaveBeenCalledWith('wingman.widgets.askUpdate name=Weather request=use Fahrenheit');
+    await waitFor(() => expect(onAsk).toHaveBeenCalledWith('wingman.widgets.askUpdate name=Weather id=local.wingman.weather request=use Fahrenheit'));
   });
 
   it('shows the in-progress card and holds new asks while Wingman works', async () => {
@@ -132,10 +139,54 @@ describe('WingmanWidgetsTab', () => {
 
   it('replaces the create box with a Wingman Cloud note when the provider cannot author', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
-    renderTab({ canAuthor: false });
+    renderTab({ blocked: 'unsupported' });
     expect(await screen.findByText('wingman.widgets.needsCloud')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.getByRole('button', { name: 'wingman.widgets.change' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'wingman.widgets.add' })).toBeEnabled();
+  });
+
+  it('says Wingman is off or unavailable instead of asking for Wingman Cloud', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([]);
+    const { unmount } = render(<WingmanWidgetsTab blocked="off" working={false} pendingQuestion={null} notice={null} exchange={null} exchangeIsLatest optionsDisabled={false} onAsk={vi.fn()} />);
+    expect(await screen.findByText('wingman.off')).toBeInTheDocument();
+    expect(screen.queryByText('wingman.widgets.needsCloud')).toBeNull();
+    unmount();
+    render(<WingmanWidgetsTab blocked="unavailable" working={false} pendingQuestion={null} notice={null} exchange={null} exchangeIsLatest optionsDisabled={false} onAsk={vi.fn()} />);
+    expect(await screen.findByText('wingman.unavailable')).toBeInTheDocument();
+  });
+
+  it('keeps the typed text and Change mode when the ask does not go through', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    const onAsk = renderTab({ notice: 'busy' });
+    onAsk.mockResolvedValue(false);
+    expect(await screen.findByText('wingman.busy')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.change' }));
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'keep me' } });
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.create.button' }));
+    await waitFor(() => expect(onAsk).toHaveBeenCalled());
+    expect(screen.getByRole('textbox')).toHaveValue('keep me');
+    expect(screen.getByText('wingman.widgets.create.changeTitle name=Weather')).toBeInTheDocument();
+  });
+
+  it('shows Wingman reply to an ask from this tab and lets its options be answered here', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([]);
+    const exchange = {
+      id: 'e1', ts: '2026-11-04T10:00:00Z', question: 'make a weather widget', answer: 'Which city?', provider: 'anthropic', model: 'm1', effort: 'medium',
+      actions: [], usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 }, error: null, durationMs: 1,
+      options: [{ label: 'Berlin', prompt: 'Berlin' }],
+    } as never;
+    const onAsk = renderTab({ exchange });
+    expect(await screen.findByText('Which city?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Berlin' }));
+    expect(onAsk).toHaveBeenCalledWith('Berlin');
+  });
+
+  it('reloads the marketplace registry on mount and on apps/changed so previews follow the widget', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([]);
+    renderTab();
+    await waitFor(() => expect(registry.reload).toHaveBeenCalledTimes(1));
+    topics.handlers.get('apps/changed')?.({});
+    expect(registry.reload).toHaveBeenCalledTimes(2);
   });
 });

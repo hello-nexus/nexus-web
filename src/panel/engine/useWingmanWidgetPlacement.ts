@@ -8,7 +8,7 @@ import { lookupApp } from '../widgets/registry';
 import type { PanelLayout } from '../types';
 import type { PaginateCapacity } from './paginate';
 import { placementSizes, planWingmanPlacement } from './wingmanPlacement';
-import { pendingPlacements, subscribePlacements, takePlacement } from './wingmanPlacementQueue';
+import { pendingPlacements, subscribePlacements, takeExpiredPlacements, takePlacement } from './wingmanPlacementQueue';
 
 interface UseWingmanWidgetPlacementArgs {
   enabled: boolean;
@@ -16,30 +16,33 @@ interface UseWingmanWidgetPlacementArgs {
   layout: PanelLayout;
   setLayout: (next: PanelLayout) => void;
   capacity: PaginateCapacity;
+  /** A queued request that could not be placed: no room, already placed, or it expired. `name` is the widget's name when known. */
+  onDropped?: (appId: string, name: string) => void;
 }
 
-export function useWingmanWidgetPlacement({ enabled, layoutLoaded, layout, setLayout, capacity }: UseWingmanWidgetPlacementArgs): void {
-  const latest = useRef({ layout, setLayout, capacity, layoutLoaded });
-  latest.current = { layout, setLayout, capacity, layoutLoaded };
+export function useWingmanWidgetPlacement({ enabled, layoutLoaded, layout, setLayout, capacity, onDropped }: UseWingmanWidgetPlacementArgs): void {
+  const latest = useRef({ layout, setLayout, capacity, layoutLoaded, onDropped });
+  latest.current = { layout, setLayout, capacity, layoutLoaded, onDropped };
   const draining = useRef(false);
 
   const drain = useCallback(async () => {
     if (draining.current || !latest.current.layoutLoaded) return;
     if (document.visibilityState === 'hidden' || !document.hasFocus()) return;
+    for (const gone of takeExpiredPlacements()) latest.current.onDropped?.(gone.appId, getMarketplaceListing(gone.appId)?.name ?? gone.appId);
     if (pendingPlacements().length === 0) return;
     draining.current = true;
     try {
       // The registry must know the new app before the layout normalizer sees its type; a failed reload leaves the requests queued.
       if (!(await reloadMarketplaceApps())) return;
       for (const request of pendingPlacements()) {
-        if (!takePlacement(request.requestId)) continue;
+        // A request whose listing has not loaded yet stays queued until it expires.
         const listing = getMarketplaceListing(request.appId);
-        if (!listing) continue;
+        if (!listing || !takePlacement(request.requestId)) continue;
         const type = typeForMarketplace(request.appId);
-        const { layout: current, setLayout: apply, capacity: cap } = latest.current;
-        if (listing.singleInstance && current.pages.some(p => p.widgets.some(w => w.type === type))) continue;
-        const next = planWingmanPlacement(current, type, placementSizes(listing, request.size), cap, (s) => lookupApp(type)?.meta.defaultConfig?.(s));
-        if (!next) continue;
+        const { layout: current, setLayout: apply, capacity: cap, onDropped: dropped } = latest.current;
+        const alreadyPlaced = !!listing.singleInstance && current.pages.some(p => p.widgets.some(w => w.type === type));
+        const next = alreadyPlaced ? null : planWingmanPlacement(current, type, placementSizes(listing, request.size), cap, (s) => lookupApp(type)?.meta.defaultConfig?.(s));
+        if (!next) { dropped?.(request.appId, listing.name); continue; }
         // Later requests in this pass build on this one before a render catches up.
         latest.current.layout = next;
         apply(next);

@@ -1,9 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { useWingmanWidgets } from '../../../hooks/useWingmanWidgets';
+import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
+import { APPS_CHANGED_TOPIC } from '../../../api/store';
+import { reloadMarketplaceApps } from '../../../widgets/marketplaceRegistry';
 import { createUuid } from '../../../lib/uuid';
 import type { WingmanWidget } from '../../../api/wingmanWidgets';
+import type { WingmanExchange } from '../../../api/wingman';
 import type { PanelWidgetSize } from '../../../panel/types';
 import { enqueuePlacement } from '../../../panel/engine/wingmanPlacementQueue';
 import { Button } from '../../common/Button/Button';
@@ -13,25 +17,36 @@ import { Notice } from '../../common/Notice/Notice';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { TextInput } from '../../common/TextInput/TextInput';
 import { useToastSafe } from '../../common/Toast/Toast';
-import { WingmanTypingExchange } from './WingmanExchangeView';
+import { WingmanExchangeView, WingmanTypingExchange } from './WingmanExchangeView';
 import { WingmanWidgetAccess, useFailureToast } from './WingmanWidgetsSection';
 import { WingmanWidgetPreview } from './WingmanWidgetPreview';
 import styles from './WingmanWidgetsTab.module.scss';
 
 const EXAMPLES = ['cpu', 'weather', 'clock'] as const;
 
+/** Why widgets cannot be made now: Wingman is off or unavailable, or the selected provider cannot write them. */
+export type WidgetsBlocked = 'off' | 'unavailable' | 'unsupported';
+
 interface WingmanWidgetsTabProps {
-  /** Wingman Cloud is the selected, usable provider; only it can write widgets. */
-  canAuthor: boolean;
+  blocked: WidgetsBlocked | null;
   /** An ask is running, so a new one waits. */
   working: boolean;
   /** The question Wingman is answering now, shown as the in-progress card. */
   pendingQuestion: string | null;
-  onAsk: (text: string) => void;
+  /** Why the last ask did not go through, shown under the box. */
+  notice: 'busy' | 'tooLong' | 'error' | null;
+  /** The reply to the latest ask started here, with its options. */
+  exchange: WingmanExchange | null;
+  exchangeIsLatest: boolean;
+  optionsDisabled: boolean;
+  /** Resolves true once the ask was sent. */
+  onAsk: (text: string) => Promise<boolean>;
 }
 
+const NOTICE_KEYS = { busy: 'wingman.busy', tooLong: 'wingman.error.tooLong', error: 'search.ai.error' } as const;
+
 /** The local catalog of widgets Wingman made, with the box that asks for a new one. */
-export function WingmanWidgetsTab({ canAuthor, working, pendingQuestion, onAsk }: WingmanWidgetsTabProps) {
+export function WingmanWidgetsTab({ blocked, working, pendingQuestion, notice, exchange, exchangeIsLatest, optionsDisabled, onAsk }: WingmanWidgetsTabProps) {
   const { t } = useTranslation();
   const { push } = useToastSafe();
   const api = useWingmanWidgets(true);
@@ -41,12 +56,20 @@ export function WingmanWidgetsTab({ canAuthor, working, pendingQuestion, onAsk }
   const [deleting, setDeleting] = useState<WingmanWidget | null>(null);
   const createRef = useRef<HTMLDivElement>(null);
 
-  const submit = (request: string) => {
+  // Nothing else on this page watches the registry, so a created or changed widget would keep a stale or empty preview.
+  useEffect(() => { void reloadMarketplaceApps(); }, []);
+  useTopicCallback(APPS_CHANGED_TOPIC, true, () => { void reloadMarketplaceApps(); });
+
+  const submit = async (request: string, asUpdate = changing) => {
     const text = request.trim();
-    if (!text || working || !canAuthor) return;
-    onAsk(changing ? t('wingman.widgets.askUpdate', { name: changing.name, request: text }) : t('wingman.widgets.askCreate', { request: text }));
-    setDraft('');
-    setChanging(null);
+    if (!text || working || blocked !== null) return;
+    const prompt = asUpdate
+      ? t('wingman.widgets.askUpdate', { name: asUpdate.name, id: asUpdate.id, request: text })
+      : t('wingman.widgets.askCreate', { request: text });
+    if (await onAsk(prompt)) {
+      setDraft('');
+      setChanging(null);
+    }
   };
 
   const addToDashboard = (widget: WingmanWidget) => {
@@ -63,7 +86,7 @@ export function WingmanWidgetsTab({ canAuthor, working, pendingQuestion, onAsk }
     <div className={styles.tab}>
       <SettingsSection title={changing ? t('wingman.widgets.create.changeTitle', { name: changing.name }) : t('wingman.widgets.create.title')}>
         <div className={styles.create} ref={createRef}>
-          {canAuthor ? (
+          {blocked === null ? (
             <>
               <div className={styles.inputRow}>
                 <div className={styles.inputField}>
@@ -73,18 +96,18 @@ export function WingmanWidgetsTab({ canAuthor, working, pendingQuestion, onAsk }
                     ariaLabel={changing ? t('wingman.widgets.create.changeTitle', { name: changing.name }) : t('wingman.widgets.create.title')}
                     disabled={working}
                     onInput={setDraft}
-                    onSubmit={submit}
+                    onSubmit={(value) => { void submit(value); }}
                   />
                 </div>
                 {changing && (
                   <Button icon={<X size={14} aria-hidden />} onClick={() => setChanging(null)}>{t('confirm.cancel')}</Button>
                 )}
-                <Button tone="accent" disabled={working || draft.trim() === ''} onClick={() => submit(draft)}>{t('wingman.widgets.create.button')}</Button>
+                <Button tone="accent" disabled={working || draft.trim() === ''} onClick={() => { void submit(draft); }}>{t('wingman.widgets.create.button')}</Button>
               </div>
               {!changing && (
                 <div className={styles.examples} role="group" aria-label={t('wingman.options')}>
                   {EXAMPLES.map(key => (
-                    <Button key={key} size="lg" tone="accent" block disabled={working} onClick={() => submit(t(`wingman.widgets.example.${key}`))}>
+                    <Button key={key} size="lg" tone="accent" block disabled={working} onClick={() => { void submit(t(`wingman.widgets.example.${key}`), null); }}>
                       {t(`wingman.widgets.example.${key}`)}
                     </Button>
                   ))}
@@ -92,9 +115,20 @@ export function WingmanWidgetsTab({ canAuthor, working, pendingQuestion, onAsk }
               )}
             </>
           ) : (
-            <Notice tone="info" role="status">{t('wingman.widgets.needsCloud')}</Notice>
+            <Notice tone={blocked === 'unsupported' ? 'info' : 'warning'} role="status">
+              {t(blocked === 'unsupported' ? 'wingman.widgets.needsCloud' : blocked === 'off' ? 'wingman.off' : 'wingman.unavailable')}
+            </Notice>
           )}
+          {notice && <Notice tone={notice === 'busy' ? 'info' : notice === 'tooLong' ? 'warning' : 'critical'} role={notice === 'error' ? 'alert' : 'status'}>{t(NOTICE_KEYS[notice])}</Notice>}
           {pendingQuestion && <WingmanTypingExchange question={pendingQuestion} />}
+          {!pendingQuestion && exchange && (
+            <WingmanExchangeView
+              exchange={exchange}
+              latest={exchangeIsLatest}
+              optionsDisabled={optionsDisabled}
+              onOption={(prompt) => { void onAsk(prompt); }}
+            />
+          )}
         </div>
       </SettingsSection>
 
@@ -113,7 +147,7 @@ export function WingmanWidgetsTab({ canAuthor, working, pendingQuestion, onAsk }
                 <WingmanWidgetAccess widget={widget} api={api} />
                 <div className={styles.actions}>
                   <Button size="sm" tone="accent" icon={<Plus size={14} aria-hidden />} onClick={() => addToDashboard(widget)}>{t('wingman.widgets.add')}</Button>
-                  <Button size="sm" icon={<Pencil size={14} aria-hidden />} disabled={!canAuthor} onClick={() => startChange(widget)}>{t('wingman.widgets.change')}</Button>
+                  <Button size="sm" icon={<Pencil size={14} aria-hidden />} disabled={blocked !== null} onClick={() => startChange(widget)}>{t('wingman.widgets.change')}</Button>
                   <Button size="sm" tone="danger" icon={<Trash2 size={14} aria-hidden />} onClick={() => setDeleting(widget)}>{t('wingman.widgets.delete')}</Button>
                 </div>
               </article>

@@ -1,11 +1,12 @@
 import { act, render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const listingsMissing = vi.hoisted(() => new Set<string>());
 const reloadMarketplaceApps = vi.hoisted(() => vi.fn(() => Promise.resolve(true)));
 vi.mock('../../widgets/marketplaceRegistry', () => ({
   reloadMarketplaceApps: () => reloadMarketplaceApps(),
-  getMarketplaceListing: (id: string) => (id.startsWith('local.wingman.')
-    ? { id, name: id, version: '1.0.0', sizes: ['2x2', '4x2'], defaultSize: '2x2', source: 'wingman' }
+  getMarketplaceListing: (id: string) => (id.startsWith('local.wingman.') && !listingsMissing.has(id)
+    ? { id, name: id, version: '1.0.0', sizes: ['2x2', '4x2'], defaultSize: '2x2', source: 'wingman', singleInstance: id.endsWith('.single') }
     : undefined),
   typeForMarketplace: (id: string) => `app:${id}`,
 }));
@@ -18,10 +19,10 @@ import { enqueuePlacement, pendingPlacements, resetPlacementQueueForTests } from
 const empty: PanelLayout = { layoutSchemaVersion: 1, surface: 'desktop', pages: [{ id: 'p1', widgets: [] }] };
 const capacity = { gridCols: 4, pageRows: 4 };
 
-function mount(opts: { enabled?: boolean; layoutLoaded?: boolean } = {}) {
+function mount(opts: { enabled?: boolean; layoutLoaded?: boolean; layout?: PanelLayout; onDropped?: (a: string, n: string) => void } = {}) {
   const setLayout = vi.fn();
   function Probe() {
-    useWingmanWidgetPlacement({ enabled: opts.enabled ?? true, layoutLoaded: opts.layoutLoaded ?? true, layout: empty, setLayout, capacity });
+    useWingmanWidgetPlacement({ enabled: opts.enabled ?? true, layoutLoaded: opts.layoutLoaded ?? true, layout: opts.layout ?? empty, setLayout, capacity, onDropped: opts.onDropped });
     return null;
   }
   render(<Probe />);
@@ -32,6 +33,7 @@ const settle = () => act(async () => { await Promise.resolve(); await Promise.re
 
 beforeEach(() => {
   resetPlacementQueueForTests();
+  listingsMissing.clear();
   reloadMarketplaceApps.mockReset();
   reloadMarketplaceApps.mockResolvedValue(true);
   Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
@@ -98,5 +100,37 @@ describe('useWingmanWidgetPlacement', () => {
     expect(off).not.toHaveBeenCalled();
     expect(loading).not.toHaveBeenCalled();
     expect(pendingPlacements()).toHaveLength(1);
+  });
+
+  it('leaves a request queued while its listing is not loaded, then places it', async () => {
+    listingsMissing.add('local.wingman.cpu');
+    enqueuePlacement({ requestId: 'r6', appId: 'local.wingman.cpu' });
+    const setLayout = mount();
+    await settle();
+    expect(setLayout).not.toHaveBeenCalled();
+    expect(pendingPlacements()).toHaveLength(1);
+    listingsMissing.clear();
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await settle();
+    expect(setLayout).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a request that found no room or was already placed', async () => {
+    const full: PanelLayout = { layoutSchemaVersion: 1, surface: 'desktop', pages: [{ id: 'p1', widgets: [{ id: 'big', type: 'x', size: '4x4', col: 0, row: 0 }, { id: 'one', type: 'app:local.wingman.single', size: '2x2', col: 0, row: 0 }] }] };
+    enqueuePlacement({ requestId: 'a', appId: 'local.wingman.cpu' });
+    enqueuePlacement({ requestId: 'b', appId: 'local.wingman.single' });
+    const onDropped = vi.fn();
+    const setLayout = mount({ layout: full, onDropped });
+    await settle();
+    expect(setLayout).not.toHaveBeenCalled();
+    expect(onDropped.mock.calls.map(c => c[0])).toEqual(['local.wingman.cpu', 'local.wingman.single']);
+  });
+
+  it('reports a request that expired before a dashboard opened', async () => {
+    enqueuePlacement({ requestId: 'old', appId: 'local.wingman.cpu' }, Date.now() - 11 * 60 * 1000);
+    const onDropped = vi.fn();
+    mount({ onDropped });
+    await settle();
+    expect(onDropped).toHaveBeenCalledWith('local.wingman.cpu', 'local.wingman.cpu');
   });
 });
