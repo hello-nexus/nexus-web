@@ -59,7 +59,7 @@ function makeStatus(overrides: Partial<WingmanStatus> = {}): WingmanStatus {
     provider: 'anthropic',
     model: 'm1',
     effort: 'medium',
-    providers: [{ id: 'anthropic', label: 'Anthropic', available: true, models: [{ id: 'm1', label: 'Model 1' }] }],
+    providers: [{ id: 'anthropic', label: 'Anthropic', available: true, supportsAuthoring: true, models: [{ id: 'm1', label: 'Model 1' }] }],
     ...overrides,
   };
 }
@@ -112,6 +112,16 @@ describe('WingmanPage', () => {
     expect(screen.queryByText('question e1')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'wingman.chat.title' }));
     expect(await screen.findByText('question e1')).toBeInTheDocument();
+  });
+
+  it('does not let a provider that cannot author write widgets', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({
+      providers: [{ id: 'anthropic', label: 'Anthropic', available: true, supportsAuthoring: false, models: [{ id: 'm1', label: 'Model 1' }] }],
+    }));
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    expect(screen.getByText('widgets-tab authoring=false')).toBeInTheDocument();
   });
 
   it('does not let a local provider author widgets', async () => {

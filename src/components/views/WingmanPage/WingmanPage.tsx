@@ -279,7 +279,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     { key: 'chat', label: t('wingman.chat.title') },
     { key: 'widgets', label: t('wingman.widgets.tab') },
   ];
-  const canAuthor = status !== null && status.available && !LOCAL_PROVIDER_IDS.includes(status.provider);
+  const canAuthor = status !== null && status.available && status.providers.find((p) => p.id === status.provider)?.supportsAuthoring === true;
 
   return (
     <div className={styles.page}>
