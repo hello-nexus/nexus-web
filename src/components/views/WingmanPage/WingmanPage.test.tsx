@@ -45,7 +45,7 @@ vi.mock('./WingmanSetup', () => ({
 }));
 
 vi.mock('../../../api/aiIntegration', () => ({ fetchAssistantStatus: vi.fn(), loadModel: vi.fn(), unloadModel: vi.fn(), selectModel: vi.fn(), selectActiveModel: vi.fn() }));
-vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopic: () => null }));
+vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopic: () => null, useTopicCallback: () => undefined }));
 
 vi.mock('../ServiceRequired', () => ({ ServiceRequired: () => <div>service-required</div> }));
 

@@ -1,5 +1,5 @@
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
-import { Activity, Bot, Cpu, Eye, EyeOff, Fan, Globe, History, IdCard, KeyRound, Lightbulb, RefreshCcwDot } from 'lucide-react';
+import { Activity, Bot, Cpu, Eye, EyeOff, Fan, Globe, History, IdCard, KeyRound, Lightbulb, RefreshCcwDot, Shapes } from 'lucide-react';
 import { Button } from '../../common/Button/Button';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { SettingRow, SettingToggle } from '../../common/SettingRow/SettingRow';
@@ -30,7 +30,7 @@ export interface AiIntegrationSectionProps {
   renderLocalExtra?: ComponentProps<typeof LocalAssistantControls>['renderExtraRows'];
 }
 
-const CAPABILITY_KEYS = ['telemetry', 'cooling', 'lighting', 'devices', 'profiles', 'history'] as const;
+const CAPABILITY_KEYS = ['telemetry', 'cooling', 'lighting', 'devices', 'profiles', 'history', 'widgets'] as const;
 type CapabilityKey = typeof CAPABILITY_KEYS[number];
 
 const CAPABILITY_ICONS: Record<CapabilityKey, ReactNode> = {
@@ -40,6 +40,7 @@ const CAPABILITY_ICONS: Record<CapabilityKey, ReactNode> = {
   devices: <Cpu />,
   profiles: <IdCard />,
   history: <History />,
+  widgets: <Shapes />,
 };
 
 // Decorative placeholder for the masked token - its length is unrelated to

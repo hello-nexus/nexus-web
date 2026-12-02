@@ -1,4 +1,5 @@
 import { getMarketplaceListing } from '../widgets/marketplaceRegistry';
+import { isWingmanWidgetId, postWingmanWidgetError, type WingmanWidgetErrorKind } from '../api/wingmanWidgets';
 import { fingerprintOf, reportError } from './errorReporting';
 
 export type AppErrorPath =
@@ -65,12 +66,50 @@ function admit(appId: string, fingerprint: string, now: number): boolean {
   return true;
 }
 
+// The service intake takes five kinds; the host-side paths fold into the nearest one.
+// Four-byte characters at this length stay well under the intake's 4 KiB body limit.
+const WINGMAN_MESSAGE_CAP = 800;
+const WINGMAN_KINDS: Record<AppErrorPath, WingmanWidgetErrorKind> = {
+  'worker-error': 'worker-error',
+  'boot-error': 'boot-error',
+  'unhandled-rejection': 'unhandled-rejection',
+  'callback-error': 'callback-error',
+  'log-error': 'log-error',
+  'render-failed': 'callback-error',
+  'boundary': 'callback-error',
+  'canvas-error': 'worker-error',
+  'boot-timeout': 'worker-error',
+  'worker-unresponsive': 'worker-error',
+};
+
+// Only a worker fault carries the widget's own position; any other stack here is the host's.
+function stackPosition(err: Error): { line?: number; column?: number } {
+  const m = err.name === 'WorkerError' && err.stack ? /at [^\n]*?:(\d+)(?::(\d+))?\s*$/m.exec(err.stack) : null;
+  return m ? { line: Number(m[1]), ...(m[2] ? { column: Number(m[2]) } : {}) } : {};
+}
+
+/** A Wingman widget's content is local to this PC: it goes to the service intake the model reads, never to the cloud report. */
+function reportWingmanWidgetError(appId: string, path: AppErrorPath, err: Error, version: string): void {
+  // The intake is desktop-auth only and refuses panel, phone and relay sessions, so those contexts stay silent.
+  if (surfaceOf() !== 'desktop') return;
+  void Promise.resolve(postWingmanWidgetError(appId, {
+    kind: WINGMAN_KINDS[path],
+    message: (err.message || err.name).slice(0, WINGMAN_MESSAGE_CAP),
+    ...stackPosition(err),
+    ...(version !== 'unknown' ? { version } : {}),
+  })).catch(() => undefined);
+}
+
 /** Reports an error raised by an SDK app (worker, renderer or host-side render) as kind 'app'; an author's own nexus.log('error') text is kind 'app-log', which the service logs locally and never uploads. Both carry the app id, listing version and surface. */
 export function reportAppError(appId: string, path: AppErrorPath, error: unknown): void {
   try {
     const err = toError(error);
     if (!admit(appId, fingerprintOf(err.name, err.message), Date.now())) return;
     const version = getMarketplaceListing(appId)?.version ?? 'unknown';
+    if (isWingmanWidgetId(appId)) {
+      reportWingmanWidgetError(appId, path, err, version);
+      return;
+    }
     const surface = surfaceOf();
     const tag = `${appId}@${version} ${surface} ${path}`;
     reportError(err, path === 'log-error' ? 'app-log' : 'app', `app=${appId}@${version} surface=${surface} path=${path}`, true, { id: appId, tag });
