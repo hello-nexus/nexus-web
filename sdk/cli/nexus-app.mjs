@@ -339,7 +339,7 @@ mount(App);
     description: 'A Nexus SDK app.',
     author: { name: '', url: '' },
     icon: 'assets/icon.svg',
-    min_nexus_version: '3.0.0-beta.8',
+    min_nexus_version: '3.1.11',
     runtime: 'sdk',
     page: false,
     surfaces: ['dashboard'],
