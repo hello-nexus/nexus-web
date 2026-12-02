@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../lib/i18n', () => ({
@@ -208,5 +208,31 @@ describe('WingmanWidgetsTab', () => {
     const max = Number(screen.getByRole('textbox').getAttribute('maxlength'));
     expect(max).toBeLessThan(1200);
     expect(max + 'wingman.widgets.askCreate request='.length).toBeLessThanOrEqual(1200);
+  });
+
+  it('cuts a long draft when Change makes the fixed wording longer', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    renderTab();
+    await screen.findByText('Weather');
+    const long = 'x'.repeat(1167);
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: long } });
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.change' }));
+    await waitFor(() => expect((screen.getByRole('textbox') as HTMLInputElement).value.length).toBeLessThanOrEqual(Number(screen.getByRole('textbox').getAttribute('maxlength'))));
+    expect((screen.getByRole('textbox') as HTMLInputElement).value.length).toBeLessThan(1167);
+  });
+
+  it('lets Add queue again once its hold has passed, without a dashboard opening', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    renderTab();
+    const add = await screen.findByRole('button', { name: 'wingman.widgets.add' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
+    try {
+      fireEvent.click(add);
+      expect(add).toBeDisabled();
+      await act(async () => { vi.advanceTimersByTime(5100); });
+      expect(add).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

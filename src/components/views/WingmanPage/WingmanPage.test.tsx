@@ -128,6 +128,20 @@ describe('WingmanPage', () => {
     fireEvent.click(screen.getByText('widgets-ask'));
     await waitFor(() => expect(document.title).toBe('ask-true'));
     expect(screen.getByText(/exchange=e3/)).toBeInTheDocument();
+    expect(screen.getByText(/notice=null/)).toBeInTheDocument();
+  });
+
+  it('never matches an older answer to the same question when a widget ask failed', async () => {
+    vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [makeExchange('old', { question: 'make a clock' })], hasMore: false });
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'error' });
+    render(<WingmanPage serviceOnline />);
+    await screen.findByRole('tab', { name: 'wingman.widgets.tab' });
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    fireEvent.click(screen.getByText('widgets-ask'));
+    await waitFor(() => expect(document.title).toBe('ask-false'));
+    vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [makeExchange('old', { question: 'make a clock' }), makeExchange('new', { question: 'make a clock' })], hasMore: false });
+    fireEvent.click(screen.getByText('widgets-ask'));
+    await waitFor(() => expect(screen.getByText(/exchange=new/)).toBeInTheDocument());
   });
 
   it('keeps a widget ask as unsent when the failure left no trace', async () => {
