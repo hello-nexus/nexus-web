@@ -1,10 +1,7 @@
-import { useState } from 'react';
-import { Check, Trash2, Undo2 } from 'lucide-react';
+import { Check, Undo2 } from 'lucide-react';
 import { Button } from '../../common/Button/Button';
-import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { Notice, NoticeHeadline, NoticeSecondary } from '../../common/Notice/Notice';
 import { SettingRow } from '../../common/SettingRow/SettingRow';
-import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { useTranslation } from '../../../lib/i18n';
 import { useToastSafe } from '../../common/Toast/Toast';
 import { useWingmanWidgets } from '../../../hooks/useWingmanWidgets';
@@ -30,7 +27,7 @@ const shownPending = (widget: WingmanWidget): WingmanWidgetGrant => ({ hosts: wi
 const grantFor = (entry: AccessEntry): WingmanWidgetGrant =>
   entry.kind === 'host' ? { hosts: [entry.value] } : { actions: [entry.value] };
 
-function useFailureToast() {
+export function useFailureToast() {
   const { t } = useTranslation();
   const { push } = useToastSafe();
   return async (run: () => Promise<boolean>) => {
@@ -70,48 +67,21 @@ function AccessRows({ widget, api, guard }: { widget: WingmanWidget; api: Api; g
   );
 }
 
-/** Every widget Wingman made: approve or revoke what each asked for, or delete it. Hidden until Wingman has made one. */
-export function WingmanWidgetsSection({ enabled }: { enabled: boolean }) {
+/** A widget's pending and approved access with its approve-all, shared by the catalog card. */
+export function WingmanWidgetAccess({ widget, api }: { widget: WingmanWidget; api: Api }) {
   const { t } = useTranslation();
-  const api = useWingmanWidgets(enabled);
   const guard = useFailureToast();
-  const [deleting, setDeleting] = useState<WingmanWidget | null>(null);
-  if (api.widgets.length === 0) return null;
+  const pendingCount = widget.pending.hosts.length + widget.pending.actions.length;
   return (
     <>
-      <SettingsSection title={t('wingman.widgets.title')} description={t('wingman.widgets.description')}>
-        {api.widgets.map(widget => (
-          <div key={widget.id}>
-            <SettingRow
-              label={widget.name}
-              description={widget.description}
-              state={widget.pending.hosts.length + widget.pending.actions.length > 0 ? { label: t('wingman.widgets.waiting'), tone: 'warn' } : undefined}
-            >
-              {widget.pending.hosts.length + widget.pending.actions.length > 1 && (
-                <Button size="sm" tone="accent" icon={<Check size={14} aria-hidden />} onClick={() => { void guard(() => api.approve(widget.id, shownPending(widget))); }}>
-                  {t('wingman.widgets.approveAll')}
-                </Button>
-              )}
-              <Button size="sm" tone="danger" icon={<Trash2 size={14} aria-hidden />} onClick={() => setDeleting(widget)}>
-                {t('wingman.widgets.delete')}
-              </Button>
-            </SettingRow>
-            <AccessRows widget={widget} api={api} guard={guard} />
-          </div>
-        ))}
-      </SettingsSection>
-      <ConfirmModal
-        open={deleting !== null}
-        title={t('wingman.widgets.deleteTitle', { name: deleting?.name ?? '' })}
-        message={t('wingman.widgets.deleteMessage')}
-        confirmLabel={t('wingman.widgets.delete')}
-        onConfirm={() => {
-          const target = deleting;
-          setDeleting(null);
-          if (target) void guard(() => api.remove(target.id));
-        }}
-        onCancel={() => setDeleting(null)}
-      />
+      {pendingCount > 1 && (
+        <SettingRow label={t('wingman.widgets.waiting')} nested>
+          <Button size="sm" tone="accent" icon={<Check size={14} aria-hidden />} onClick={() => { void guard(() => api.approve(widget.id, shownPending(widget))); }}>
+            {t('wingman.widgets.approveAll')}
+          </Button>
+        </SettingRow>
+      )}
+      <AccessRows widget={widget} api={api} guard={guard} />
     </>
   );
 }

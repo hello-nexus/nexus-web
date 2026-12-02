@@ -47,6 +47,9 @@ vi.mock('./WingmanSetup', () => ({
 vi.mock('../../../api/aiIntegration', () => ({ fetchAssistantStatus: vi.fn(), loadModel: vi.fn(), unloadModel: vi.fn(), selectModel: vi.fn(), selectActiveModel: vi.fn() }));
 vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopic: () => null, useTopicCallback: () => undefined }));
 
+vi.mock('./WingmanWidgetsTab', () => ({
+  WingmanWidgetsTab: (p: { canAuthor: boolean }) => <div>{`widgets-tab authoring=${p.canAuthor}`}</div>,
+}));
 vi.mock('../ServiceRequired', () => ({ ServiceRequired: () => <div>service-required</div> }));
 
 function makeStatus(overrides: Partial<WingmanStatus> = {}): WingmanStatus {
@@ -101,6 +104,27 @@ function makeAssistant(overrides: Partial<AiAssistantStatus> = {}): AiAssistantS
 }
 
 describe('WingmanPage', () => {
+  it('opens the Widgets tab from the page tabs and lets Wingman Cloud author', async () => {
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    expect(screen.getByText('widgets-tab authoring=true')).toBeInTheDocument();
+    expect(screen.queryByText('question e1')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.chat.title' }));
+    expect(await screen.findByText('question e1')).toBeInTheDocument();
+  });
+
+  it('does not let a local provider author widgets', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({
+      provider: 'ollama',
+      providers: [{ id: 'ollama', label: 'Local', available: true, models: [{ id: 'm1', label: 'Model 1' }] }],
+    }));
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    expect(screen.getByText('widgets-tab authoring=false')).toBeInTheDocument();
+  });
+
   it('renders chat bubbles by role, newest first in the DOM so the newest paints at the bottom', async () => {
     render(<WingmanPage serviceOnline />);
 
@@ -707,7 +731,7 @@ describe('WingmanPage', () => {
       render(<WingmanPage serviceOnline />);
 
       expect(await screen.findByText('wingman.model.loaded model=qwen')).toBeInTheDocument();
-      expect(screen.getByText('wingman.chat.title')).toBeInTheDocument();
+      expect(screen.getAllByText('wingman.chat.title').length).toBeGreaterThan(0);
     });
 
     it('shows the chat once the selected model is installed', async () => {

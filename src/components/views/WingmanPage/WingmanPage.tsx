@@ -1,5 +1,6 @@
 import classNames from 'classnames';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { History, Send, Square, Trash2 } from 'lucide-react';
 import type { ConnectionState } from '../../../hooks/useServiceStatus';
 import { useTranslation } from '../../../lib/i18n';
@@ -25,6 +26,10 @@ import { WingmanHistoryPanel } from './WingmanHistoryPanel';
 import { useLocalAssistantSetup } from '../../../hooks/useLocalAssistantSetup';
 import { WingmanSetup } from './WingmanSetup';
 import { WingmanWidgetApprovals } from './WingmanWidgetsSection';
+import { WingmanWidgetsTab } from './WingmanWidgetsTab';
+import { Tabs } from '../../common/Tabs/Tabs';
+import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
+import { useIsFullscreen, usePageTabsSlot } from '../../../app/PageChrome';
 import { WingmanModeSwitch } from './WingmanModeSwitch';
 import { WingmanModelControl } from './WingmanModelControl';
 import { WingmanModelNotice } from './WingmanModelNotice';
@@ -60,6 +65,9 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const [olderFailed, setOlderFailed] = useState(false);
   const [draft, setDraft] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
+  const [tab, setTab] = useState<'chat' | 'widgets'>('chat');
+  const tabsSlot = usePageTabsSlot();
+  const fullscreen = useIsFullscreen();
   // A cancel is on its way; the Stop button holds until the ask returns its stopped exchange.
   const [stopping, setStopping] = useState(false);
 
@@ -267,9 +275,18 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     );
   }
 
+  const tabDefs = [
+    { key: 'chat', label: t('wingman.chat.title') },
+    { key: 'widgets', label: t('wingman.widgets.tab') },
+  ];
+  const canAuthor = status !== null && status.available && !LOCAL_PROVIDER_IDS.includes(status.provider);
+
   return (
     <div className={styles.page}>
-      {!showSetup && (
+      {!showSetup && (fullscreen && tabsSlot
+        ? createPortal(<Tabs tabs={tabDefs} activeKey={tab} onChange={(k) => setTab(k === 'widgets' ? 'widgets' : 'chat')} ariaLabel={t('wingman.title')} />, tabsSlot)
+        : <ViewHeader title={t('wingman.title')} tabs={tabDefs} activeTab={tab} onTabChange={(k) => setTab(k === 'widgets' ? 'widgets' : 'chat')} />)}
+      {!showSetup && tab === 'chat' && (
         <div className={styles.topBar}>
           {status && <WingmanModeSwitch status={status} onChange={(patch) => { void setConfig(patch); }} />}
           {debug && exchanges.length > 0 && (
@@ -300,6 +317,13 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
           resumeLocal={setupResuming}
           onChooseProvider={(patch) => { void setConfig(patch).then(() => setChoosing(false)); }}
           onCancel={choosing && status.available ? () => setChoosing(false) : undefined}
+        />
+      ) : tab === 'widgets' ? (
+        <WingmanWidgetsTab
+          canAuthor={canAuthor}
+          working={working}
+          pendingQuestion={asking ? pendingQuestion : null}
+          onAsk={(text) => { void send(text); }}
         />
       ) : (
         <div className={styles.body}>
