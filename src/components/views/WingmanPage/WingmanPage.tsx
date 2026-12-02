@@ -24,6 +24,7 @@ import { WingmanExchangeView, WingmanTypingExchange } from './WingmanExchangeVie
 import { WingmanHistoryPanel } from './WingmanHistoryPanel';
 import { useLocalAssistantSetup } from '../../../hooks/useLocalAssistantSetup';
 import { WingmanSetup } from './WingmanSetup';
+import { WingmanWidgetApprovals } from './WingmanWidgetsSection';
 import { WingmanModeSwitch } from './WingmanModeSwitch';
 import { WingmanModelControl } from './WingmanModelControl';
 import { WingmanModelNotice } from './WingmanModelNotice';
@@ -334,6 +335,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
             </div>
 
             <div className={styles.composer} data-settings-aside>
+              <WingmanWidgetApprovals enabled={serviceOnline && DEV_TOOLS} />
               {busy && <Notice tone="info" role="status">{t('wingman.busy')}</Notice>}
               {asker.state === 'tooLong' && <Notice tone="warning" role="alert">{t('wingman.error.tooLong')}</Notice>}
               {asker.state === 'error' && !modelPending && <Notice tone="critical" role="alert">{t('search.ai.error')}</Notice>}

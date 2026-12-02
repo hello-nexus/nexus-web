@@ -9,6 +9,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { DEV_TOOLS } from '../../../lib/devTools';
 import type { NexusSettings } from '../../../lib/settings';
 import { AiIntegrationSection } from './AiIntegrationSection';
+import { WingmanWidgetsSection } from '../WingmanPage/WingmanWidgetsSection';
 import { WingmanLocalModelEffort } from './WingmanLocalModelEffort';
 import styles from './SettingsView.module.scss';
 
@@ -52,6 +53,7 @@ export function WingmanTab({ settings, serviceOnline }: WingmanTabProps) {
             </SettingRow>
           </SettingsSection>
         )}
+        <WingmanWidgetsSection enabled={DEV_TOOLS && serviceOnline} />
       </AiIntegrationSection>
     </div>
   );

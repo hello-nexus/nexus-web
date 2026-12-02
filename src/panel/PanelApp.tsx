@@ -16,6 +16,7 @@ import { INERT_PANEL_RECORD, usePanelRecord, type PanelRecordState } from './eng
 import { usePanelLayout } from './engine/usePanelLayout';
 import { useOemAppSeed } from './engine/useOemAppSeed';
 import { useAppsChangedSync } from './engine/useAppsChangedSync';
+import { useWingmanWidgetPlacement } from './engine/useWingmanWidgetPlacement';
 import { useFlashWidgets } from './engine/useFlashWidgets';
 import { useAddedWidgetEntrance } from './engine/useAddedWidgetEntrance';
 import {
@@ -1244,6 +1245,13 @@ export function PanelContent({
     uiHydrated,
     uiSettings,
     updateUiSettings,
+  });
+  useWingmanWidgetPlacement({
+    enabled: embedded && surface === 'desktop',
+    layoutLoaded: loaded,
+    layout: paginatedLayout,
+    setLayout,
+    capacity,
   });
 
   // Abort an in-flight widget drag when the grid reshapes (device rotation /

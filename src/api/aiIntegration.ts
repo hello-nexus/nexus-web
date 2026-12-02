@@ -20,6 +20,7 @@ export interface AiCapabilities {
   profiles: boolean;
   devices: boolean;
   history: boolean;
+  widgets: boolean;
 }
 
 export interface AiStatusResponse {
