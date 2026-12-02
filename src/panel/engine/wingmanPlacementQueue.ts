@@ -53,11 +53,12 @@ export function pendingPlacements(now = Date.now()): PlacementRequest[] {
 
 /** Adds a request once per id. */
 export function enqueuePlacement(request: Omit<PlacementRequest, 'at'>, now = Date.now()): void {
-  const live = pendingPlacements(now);
-  if (live.some(r => r.requestId === request.requestId)) return;
+  const all = load();
+  if (all.some(r => r.requestId === request.requestId)) return;
   // A window that was slower than the one that took the request must not queue it again.
   if (loadTaken(now).some(r => r.requestId === request.requestId)) return;
-  save([...live, { ...request, at: now }].slice(-MAX_REQUESTS));
+  // Expired entries stay until takeExpiredPlacements reports them.
+  save([...all, { ...request, at: now }].slice(-MAX_REQUESTS));
 }
 
 /** True for the caller that removed the request; false when it was already taken or expired. */
@@ -65,7 +66,7 @@ export function takePlacement(requestId: string, now = Date.now()): boolean {
   const live = pendingPlacements(now);
   if (!live.some(r => r.requestId === requestId)) return false;
   saveTaken([...loadTaken(now), { requestId, at: now }].slice(-MAX_REQUESTS));
-  save(live.filter(r => r.requestId !== requestId));
+  save(load().filter(r => r.requestId !== requestId));
   return true;
 }
 

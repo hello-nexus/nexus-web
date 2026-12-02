@@ -48,7 +48,12 @@ vi.mock('../../../api/aiIntegration', () => ({ fetchAssistantStatus: vi.fn(), lo
 vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopic: () => null, useTopicCallback: () => undefined }));
 
 vi.mock('./WingmanWidgetsTab', () => ({
-  WingmanWidgetsTab: (p: { blocked: string | null }) => <div>{`widgets-tab blocked=${p.blocked}`}</div>,
+  WingmanWidgetsTab: (p: { blocked: string | null; notice: string | null; exchange: { id: string } | null; onAsk: (t: string) => Promise<boolean> }) => (
+    <div>
+      {`widgets-tab blocked=${p.blocked} notice=${p.notice} exchange=${p.exchange?.id ?? 'none'}`}
+      <button type="button" onClick={() => { void p.onAsk('make a clock').then(ok => { document.title = `ask-${ok}`; }); }}>widgets-ask</button>
+    </div>
+  ),
 }));
 vi.mock('../ServiceRequired', () => ({ ServiceRequired: () => <div>service-required</div> }));
 
@@ -108,10 +113,41 @@ describe('WingmanPage', () => {
     render(<WingmanPage serviceOnline />);
     await screen.findByText('question e1');
     fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
-    expect(screen.getByText('widgets-tab blocked=null')).toBeInTheDocument();
+    expect(screen.getByText('widgets-tab blocked=null notice=null exchange=none')).toBeInTheDocument();
     expect(screen.queryByText('question e1')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'wingman.chat.title' }));
     expect(await screen.findByText('question e1')).toBeInTheDocument();
+  });
+
+  it('counts a widget ask that failed on the way as sent when the stream shows it, and routes that exchange to the tab', async () => {
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'error' });
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [makeExchange('e3', { question: 'make a clock' })], hasMore: false });
+    fireEvent.click(screen.getByText('widgets-ask'));
+    await waitFor(() => expect(document.title).toBe('ask-true'));
+    expect(screen.getByText(/exchange=e3/)).toBeInTheDocument();
+  });
+
+  it('keeps a widget ask as unsent when the failure left no trace', async () => {
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'error' });
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    fireEvent.click(screen.getByText('widgets-ask'));
+    await waitFor(() => expect(document.title).toBe('ask-false'));
+  });
+
+  it('shows an ask failure on the tab that asked, not on Chat', async () => {
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'tooLong' } as never);
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    fireEvent.click(screen.getByText('widgets-ask'));
+    await waitFor(() => expect(screen.getByText(/notice=tooLong/)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.chat.title' }));
+    expect(screen.queryByText('wingman.error.tooLong')).toBeNull();
   });
 
   it('reports Wingman off or unavailable rather than a provider that cannot author', async () => {
@@ -119,7 +155,7 @@ describe('WingmanPage', () => {
     render(<WingmanPage serviceOnline />);
     await screen.findByText('question e1');
     fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
-    expect(screen.getByText('widgets-tab blocked=off')).toBeInTheDocument();
+    expect(screen.getByText('widgets-tab blocked=off notice=null exchange=none')).toBeInTheDocument();
   });
 
   it('does not let a provider that cannot author write widgets', async () => {
@@ -129,7 +165,7 @@ describe('WingmanPage', () => {
     render(<WingmanPage serviceOnline />);
     await screen.findByText('question e1');
     fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
-    expect(screen.getByText('widgets-tab blocked=unsupported')).toBeInTheDocument();
+    expect(screen.getByText('widgets-tab blocked=unsupported notice=null exchange=none')).toBeInTheDocument();
   });
 
   it('does not let a local provider author widgets', async () => {
@@ -140,7 +176,7 @@ describe('WingmanPage', () => {
     render(<WingmanPage serviceOnline />);
     await screen.findByText('question e1');
     fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
-    expect(screen.getByText('widgets-tab blocked=unsupported')).toBeInTheDocument();
+    expect(screen.getByText('widgets-tab blocked=unsupported notice=null exchange=none')).toBeInTheDocument();
   });
 
   it('renders chat bubbles by role, newest first in the DOM so the newest paints at the bottom', async () => {
