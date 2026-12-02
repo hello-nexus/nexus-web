@@ -51,15 +51,133 @@ function splitSensorLabel(t: (key: string) => string, id: string, catalog: reado
   return key ? t(key) : (catalog.find(s => s.id === id)?.label ?? id);
 }
 
-/** The selected area's whole panel: gallery, slideshow, system info, color, align, font and badges. */
-function TryxSplitAreaPanel({ split, area, media, uploading, uploadFailed, pausedAreas, onOverlayChange, onSlideshowChange, onPick, onUpload, onKlipy, onDelete }: {
+/** Left | Right switch, the one accessible control for the area choice; Swap sits beside it where it is passed. */
+function TryxSplitAreaSwitch({ area, onAreaChange, onSwap, swapDisabled }: {
+  area: TryxSplitArea;
+  onAreaChange: (area: TryxSplitArea) => void;
+  onSwap?: () => void;
+  swapDisabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <SettingsSection boxClassName={styles.sectionBox}>
+      <SettingRow label={t('devices.tryx.splitAreaPicker')}>
+        <ChipGroup
+          ariaLabel={t('devices.tryx.splitAreaPicker')}
+          activeKey={area}
+          onChange={key => onAreaChange(key as TryxSplitArea)}
+          options={TRYX_SPLIT_AREAS.map(a => ({ key: a, label: t(TRYX_SPLIT_AREA_LABEL_KEYS[a]) }))}
+        />
+      </SettingRow>
+      {onSwap && (
+        <SettingRow label={t('devices.tryx.splitSwap')}>
+          <Button
+            size="sm"
+            tone="neutral"
+            icon={<ArrowLeftRight size={16} aria-hidden />}
+            aria-label={t('devices.tryx.splitSwap')}
+            disabled={swapDisabled}
+            onClick={onSwap}
+          />
+        </SettingRow>
+      )}
+    </SettingsSection>
+  );
+}
+
+/** Display tab in split mode: the area switch, then the selected area's overlay settings. */
+export function TryxSplitDisplay({ split, area, onAreaChange, onOverlayChange }: {
   split: TryxSplitSnapshot;
   area: TryxSplitArea;
+  onAreaChange: (area: TryxSplitArea) => void;
+  onOverlayChange: (area: TryxSplitArea, overlay: TryxSplitAreaOverlay) => void;
+}) {
+  const { t } = useTranslation();
+  const overlay = splitAreaOverlay(split, area);
+  const catalogIds = split.sensors.map(s => s.id);
+  const fontOptions = split.fonts.map(font => ({ value: font.id, label: font.label }));
+  const atLimit = overlay.sensors.length >= split.maxSensors;
+  const change = (patch: Partial<TryxSplitAreaOverlay>) => onOverlayChange(area, { ...overlay, ...patch });
+  return (
+    <>
+      <TryxSplitAreaSwitch area={area} onAreaChange={onAreaChange} />
+      <SettingsSection title={t(TRYX_SPLIT_AREA_LABEL_KEYS[area])} boxClassName={styles.sectionBox}>
+        <SettingRow
+          label={t('devices.tryx.splitSystemInfo')}
+          description={t('devices.tryx.splitSystemInfoHint', { max: split.maxSensors })}
+          align="start"
+          wrapControl
+        >
+          <ChipGroup
+            multiSelect
+            wrap
+            ariaLabel={t('devices.tryx.splitSystemInfo')}
+            activeKeys={new Set(overlay.sensors)}
+            onToggleKey={id => change({ sensors: toggleSplitSensor(overlay.sensors, id, catalogIds, split.maxSensors) })}
+            options={split.sensors.map(s => ({
+              key: s.id,
+              label: splitSensorLabel(t, s.id, split.sensors),
+              disabled: atLimit && !overlay.sensors.includes(s.id),
+            }))}
+          />
+        </SettingRow>
+        <SettingRow label={t('devices.tryx.color')}>
+          <ChipGroup
+            ariaLabel={t('devices.tryx.color')}
+            activeKey={overlay.color}
+            onChange={color => change({ color: color as TryxSplitColor })}
+            options={TRYX_SPLIT_COLORS.map(c => ({ key: c, label: t(TRYX_SPLIT_COLOR_LABEL_KEYS[c]) }))}
+          />
+        </SettingRow>
+        <SettingRow label={t('devices.tryx.align')}>
+          <ChipGroup
+            ariaLabel={t('devices.tryx.align')}
+            activeKey={overlay.align}
+            onChange={align => change({ align: align as TryxOverlayAlign })}
+            options={TRYX_OVERLAY_ALIGNS.map(a => ({ key: a, label: t(TRYX_OVERLAY_ALIGN_LABEL_KEYS[a]) }))}
+          />
+        </SettingRow>
+        <SettingSelect
+          label={t('devices.tryx.font')}
+          value={overlay.font}
+          options={fontOptions}
+          onChange={font => change({ font })}
+        />
+        <SettingToggle
+          label={t('devices.tryx.splitCpuBadge')}
+          checked={overlay.cpuBadge}
+          onChange={cpuBadge => change({ cpuBadge })}
+        />
+        <SettingToggle
+          label={t('devices.tryx.splitGpuBadge')}
+          checked={overlay.gpuBadge}
+          onChange={gpuBadge => change({ gpuBadge })}
+        />
+        {overlay.badgeSize !== undefined && (overlay.cpuBadge || overlay.gpuBadge) && (
+          <SettingRow label={t('devices.tryx.splitBadgeSize')}>
+            <ChipGroup
+              ariaLabel={t('devices.tryx.splitBadgeSize')}
+              activeKey={splitBadgeSize(overlay)}
+              onChange={badgeSize => change({ badgeSize: badgeSize as TryxSplitBadgeSize })}
+              options={TRYX_SPLIT_BADGE_SIZES.map(s => ({ key: s, label: t(TRYX_SPLIT_BADGE_SIZE_LABEL_KEYS[s]) }))}
+            />
+          </SettingRow>
+        )}
+      </SettingsSection>
+    </>
+  );
+}
+
+/** Media tab in split mode: the area switch with Swap, then the selected area's gallery and slideshow. */
+export function TryxSplitMedia({ split, area, onAreaChange, media, uploading, uploadFailed, pausedAreas, onSwap, onSlideshowChange, onPick, onUpload, onKlipy, onDelete }: {
+  split: TryxSplitSnapshot;
+  area: TryxSplitArea;
+  onAreaChange: (area: TryxSplitArea) => void;
   media: TryxMediaItem[];
   uploading: boolean;
   uploadFailed: boolean;
   pausedAreas: Partial<Record<TryxSplitArea, boolean>>;
-  onOverlayChange: (area: TryxSplitArea, overlay: TryxSplitAreaOverlay) => void;
+  onSwap: () => void;
   onSlideshowChange: (area: TryxSplitArea, patch: Partial<TryxSlideshow>) => void;
   onPick: (area: TryxSplitArea, name: string) => void;
   onUpload: (area: TryxSplitArea) => void;
@@ -70,178 +188,69 @@ function TryxSplitAreaPanel({ split, area, media, uploading, uploadFailed, pause
   const overlay = splitAreaOverlay(split, area);
   const current = splitAreaMedia(split, area);
   const areaMedia = splitMediaForArea(media, area);
-  const catalogIds = split.sensors.map(s => s.id);
-  const fontOptions = split.fonts.map(font => ({ value: font.id, label: font.label }));
-  const atLimit = overlay.sensors.length >= split.maxSensors;
-  const change = (patch: Partial<TryxSplitAreaOverlay>) => onOverlayChange(area, { ...overlay, ...patch });
-  return (
-    <SettingsSection ariaLabel={t(TRYX_SPLIT_AREA_LABEL_KEYS[area])} boxClassName={styles.sectionBox}>
-      <div className={styles.libraryBlock}>
-        <div className={styles.libraryHeaderRow}>
-          <div className={styles.libraryActions}>
-            <Button size="sm" tone="neutral" disabled={uploading} onClick={() => onUpload(area)}>
-              {uploading ? t('devices.tryx.uploading') : t('devices.tryx.uploadMedia')}
-            </Button>
-            <Button
-              size="sm"
-              tone="neutral"
-              icon={<Sparkles size={16} aria-hidden />}
-              disabled={uploading}
-              onClick={() => onKlipy(area)}
-            >
-              {t('lighting.controls.klipyBrowse')}
-            </Button>
-          </div>
-        </div>
-        {uploadFailed && <InlineError>{t('devices.tryx.uploadFailed')}</InlineError>}
-        {areaMedia.length > 0 ? (
-          <div className={styles.mediaGrid}>
-            {areaMedia.map(item => (
-              <EffectCard
-                key={`${area}-${item.name}`}
-                asDiv
-                label={splitClipLabel(item)}
-                thumbUrl={item.thumb ?? MEDIA_PLACEHOLDER}
-                thumbStatic
-                thumbAspect={SPLIT_ASPECT}
-                active={item.name === current}
-                onClick={() => onPick(area, item.name)}
-                onDelete={() => onDelete(item.name)}
-                deleteAriaLabel={t('devices.tryx.deleteMediaAria')}
-              />
-            ))}
-          </div>
-        ) : (
-          <EmptyState
-            icon={<Film size={28} />}
-            title={t('devices.tryx.noMedia')}
-            hint={t('devices.tryx.splitNoMediaHint')}
-            compact
-          />
-        )}
-      </div>
-      {overlay.slideshow && (
-        <TryxSlideshowControls
-          slideshow={overlay.slideshow}
-          paused={!!pausedAreas[area]}
-          hint={t('devices.tryx.splitSlideshowHint')}
-          pausedHint={t('devices.tryx.splitSlideshowPausedHint')}
-          onChange={patch => onSlideshowChange(area, patch)}
-        />
-      )}
-      <SettingRow
-        label={t('devices.tryx.splitSystemInfo')}
-        description={t('devices.tryx.splitSystemInfoHint', { max: split.maxSensors })}
-        align="start"
-        wrapControl
-      >
-        <ChipGroup
-          multiSelect
-          wrap
-          ariaLabel={t('devices.tryx.splitSystemInfo')}
-          activeKeys={new Set(overlay.sensors)}
-          onToggleKey={id => change({ sensors: toggleSplitSensor(overlay.sensors, id, catalogIds, split.maxSensors) })}
-          options={split.sensors.map(s => ({
-            key: s.id,
-            label: splitSensorLabel(t, s.id, split.sensors),
-            disabled: atLimit && !overlay.sensors.includes(s.id),
-          }))}
-        />
-      </SettingRow>
-      <SettingRow label={t('devices.tryx.color')}>
-        <ChipGroup
-          ariaLabel={t('devices.tryx.color')}
-          activeKey={overlay.color}
-          onChange={color => change({ color: color as TryxSplitColor })}
-          options={TRYX_SPLIT_COLORS.map(c => ({ key: c, label: t(TRYX_SPLIT_COLOR_LABEL_KEYS[c]) }))}
-        />
-      </SettingRow>
-      <SettingRow label={t('devices.tryx.align')}>
-        <ChipGroup
-          ariaLabel={t('devices.tryx.align')}
-          activeKey={overlay.align}
-          onChange={align => change({ align: align as TryxOverlayAlign })}
-          options={TRYX_OVERLAY_ALIGNS.map(a => ({ key: a, label: t(TRYX_OVERLAY_ALIGN_LABEL_KEYS[a]) }))}
-        />
-      </SettingRow>
-      <SettingSelect
-        label={t('devices.tryx.font')}
-        value={overlay.font}
-        options={fontOptions}
-        onChange={font => change({ font })}
-      />
-      <SettingToggle
-        label={t('devices.tryx.splitCpuBadge')}
-        checked={overlay.cpuBadge}
-        onChange={cpuBadge => change({ cpuBadge })}
-      />
-      <SettingToggle
-        label={t('devices.tryx.splitGpuBadge')}
-        checked={overlay.gpuBadge}
-        onChange={gpuBadge => change({ gpuBadge })}
-      />
-      {overlay.badgeSize !== undefined && (overlay.cpuBadge || overlay.gpuBadge) && (
-        <SettingRow label={t('devices.tryx.splitBadgeSize')}>
-          <ChipGroup
-            ariaLabel={t('devices.tryx.splitBadgeSize')}
-            activeKey={splitBadgeSize(overlay)}
-            onChange={badgeSize => change({ badgeSize: badgeSize as TryxSplitBadgeSize })}
-            options={TRYX_SPLIT_BADGE_SIZES.map(s => ({ key: s, label: t(TRYX_SPLIT_BADGE_SIZE_LABEL_KEYS[s]) }))}
-          />
-        </SettingRow>
-      )}
-    </SettingsSection>
-  );
-}
-
-/** Split mode body: the panel preview with selectable halves, the Left/Right switch with Swap, and the selected area's panel. */
-export function TryxSplitEditor({ area, onAreaChange, onSwap, swapDisabled, fullThumb, ...panel }: {
-  area: TryxSplitArea;
-  onAreaChange: (area: TryxSplitArea) => void;
-  onSwap: () => void;
-  swapDisabled: boolean;
-  fullThumb: string | null;
-  split: TryxSplitSnapshot;
-  media: TryxMediaItem[];
-  uploading: boolean;
-  uploadFailed: boolean;
-  pausedAreas: Partial<Record<TryxSplitArea, boolean>>;
-  onOverlayChange: (area: TryxSplitArea, overlay: TryxSplitAreaOverlay) => void;
-  onSlideshowChange: (area: TryxSplitArea, patch: Partial<TryxSlideshow>) => void;
-  onPick: (area: TryxSplitArea, name: string) => void;
-  onUpload: (area: TryxSplitArea) => void;
-  onKlipy: (area: TryxSplitArea) => void;
-  onDelete: (name: string) => void;
-}) {
-  const { t } = useTranslation();
   return (
     <>
-      <div className={styles.splitEditorPreview}>
-        <TryxSplitPreview split={panel.split} media={panel.media} fullThumb={fullThumb} selected={area} onSelectArea={onAreaChange} />
-        <div className={styles.splitAreaSwitch}>
-          <ChipGroup
-            ariaLabel={t('devices.tryx.splitAreaPicker')}
-            activeKey={area}
-            onChange={key => onAreaChange(key as TryxSplitArea)}
-            options={TRYX_SPLIT_AREAS.map(a => ({ key: a, label: t(TRYX_SPLIT_AREA_LABEL_KEYS[a]) }))}
+      <TryxSplitAreaSwitch area={area} onAreaChange={onAreaChange} onSwap={onSwap} swapDisabled={uploading} />
+      <SettingsSection title={t(TRYX_SPLIT_AREA_LABEL_KEYS[area])} boxClassName={styles.sectionBox}>
+        {overlay.slideshow && (
+          <TryxSlideshowControls
+            slideshow={overlay.slideshow}
+            paused={!!pausedAreas[area]}
+            hint={t('devices.tryx.splitSlideshowHint')}
+            pausedHint={t('devices.tryx.splitSlideshowPausedHint')}
+            onChange={patch => onSlideshowChange(area, patch)}
           />
-          <Button
-            size="sm"
-            tone="neutral"
-            icon={<ArrowLeftRight size={16} aria-hidden />}
-            disabled={swapDisabled}
-            onClick={onSwap}
-          >
-            {t('devices.tryx.splitSwap')}
-          </Button>
+        )}
+        <div className={styles.libraryBlock}>
+          <div className={styles.libraryHeaderRow}>
+            <div className={styles.libraryActions}>
+              <Button size="sm" tone="neutral" disabled={uploading} onClick={() => onUpload(area)}>
+                {uploading ? t('devices.tryx.uploading') : t('devices.tryx.uploadMedia')}
+              </Button>
+              <Button
+                size="sm"
+                tone="neutral"
+                icon={<Sparkles size={16} aria-hidden />}
+                disabled={uploading}
+                onClick={() => onKlipy(area)}
+              >
+                {t('lighting.controls.klipyBrowse')}
+              </Button>
+            </div>
+          </div>
+          {uploadFailed && <InlineError>{t('devices.tryx.uploadFailed')}</InlineError>}
+          {areaMedia.length > 0 ? (
+            <div className={styles.mediaGrid}>
+              {areaMedia.map(item => (
+                <EffectCard
+                  key={`${area}-${item.name}`}
+                  asDiv
+                  label={splitClipLabel(item)}
+                  thumbUrl={item.thumb ?? MEDIA_PLACEHOLDER}
+                  thumbStatic
+                  thumbAspect={SPLIT_ASPECT}
+                  active={item.name === current}
+                  onClick={() => onPick(area, item.name)}
+                  onDelete={() => onDelete(item.name)}
+                  deleteAriaLabel={t('devices.tryx.deleteMediaAria')}
+                />
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={<Film size={28} />}
+              title={t('devices.tryx.noMedia')}
+              hint={t('devices.tryx.splitNoMediaHint')}
+              compact
+            />
+          )}
         </div>
-      </div>
-      <TryxSplitAreaPanel {...panel} area={area} />
+      </SettingsSection>
     </>
   );
 }
 
-/** Two square halves of the panel, each with its clip frame and system-info labels. */
+/** Both halves of the panel in the page's preview pane, each with its clip frame, system-info labels and badges. */
 export function TryxSplitPreview({ split, media, fullThumb, selected, onSelectArea }: {
   split: TryxSplitSnapshot;
   selected: TryxSplitArea;
@@ -254,7 +263,7 @@ export function TryxSplitPreview({ split, media, fullThumb, selected, onSelectAr
   return (
     <>
     <div
-      className={styles.splitPreview}
+      className={`${styles.previewCanvas} ${styles.splitPreview}`}
       style={waiting && fullThumb ? { backgroundImage: `url(${fullThumb})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
     >
       {TRYX_SPLIT_AREAS.map(area => {

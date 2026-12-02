@@ -668,6 +668,8 @@ describe('TryxDevicePage - screen splitting', () => {
   const tile = (which: 'Left' | 'Right') => document.querySelector(`[data-split-area="${which.toLowerCase()}"]`) as HTMLElement;
   const selectedTile = (which: 'Left' | 'Right') => tile(which).className.includes('splitPreviewAreaSelected');
 
+  const openMedia = () => fireEvent.click(screen.getByRole('tab', { name: 'devices.tryx.tabMedia' }));
+
   beforeEach(() => {
     vi.mocked(tryxApi.setTryxSplitMode).mockResolvedValue(true);
     vi.mocked(tryxApi.setTryxSplitOverlay).mockResolvedValue(true);
@@ -679,7 +681,7 @@ describe('TryxDevicePage - screen splitting', () => {
     expect(screen.queryByRole('radio', { name: 'devices.tryx.splitModeSplit' })).toBeNull();
   });
 
-  it('switching to Split posts the mode and swaps the overlay editor for the area editor without tabs', async () => {
+  it('switching to Split posts the mode and swaps the overlay editor for the area editor on the same tabs', async () => {
     mockGetTryxStatus.mockResolvedValue(splitStatus(false));
     vi.mocked(tryxApi.setTryxSplitMode).mockImplementation(async () => {
       mockGetTryxStatus.mockResolvedValue(splitStatus(true));
@@ -693,7 +695,8 @@ describe('TryxDevicePage - screen splitting', () => {
 
     expect(tryxApi.setTryxSplitMode).toHaveBeenCalledWith(true);
     expect(screen.queryByText('devices.tryx.overlaySection')).toBeNull();
-    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'devices.tryx.tabMedia' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'devices.tryx.splitAreaLeft' })).toBeChecked();
     expect(selectedTile('Left')).toBe(true);
     expect(selectedTile('Right')).toBe(false);
   });
@@ -797,6 +800,7 @@ describe('TryxDevicePage - screen splitting', () => {
     vi.mocked(tryxApi.getTryxSplitMedia).mockResolvedValue([{ name: 'a.h264_1120x1080', label: 'Alpha', durationSec: 1, area: 'left' }]);
     vi.mocked(tryxApi.deleteTryxMedia).mockResolvedValue(true);
     await renderPage();
+    openMedia();
     await act(async () => { vi.advanceTimersByTime(10); });
 
     fireEvent.click(screen.getByRole('button', { name: 'devices.tryx.deleteMediaAria' }));
@@ -814,6 +818,7 @@ describe('TryxDevicePage - screen splitting', () => {
     vi.mocked(tryxApi.getTryxSplitMedia).mockResolvedValue(items);
     vi.mocked(tryxApi.swapTryxSplit).mockResolvedValue(true);
     await renderPage();
+    openMedia();
     await act(async () => { vi.advanceTimersByTime(10); });
     expect(screen.getByText('Alpha')).toBeInTheDocument();
     const before = vi.mocked(tryxApi.getTryxSplitMedia).mock.calls.length;
@@ -854,6 +859,7 @@ describe('TryxDevicePage - screen splitting', () => {
     it('a toggle posts the selected area\'s slideshow and the override settles on the polled status', async () => {
       mockGetTryxStatus.mockResolvedValue(withShow());
       await renderPage();
+    openMedia();
       fireEvent.click(tile('Right'));
 
       await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'devices.tryx.slideshow' })); });
@@ -874,6 +880,7 @@ describe('TryxDevicePage - screen splitting', () => {
     it('shows the split-specific hint while running', async () => {
       mockGetTryxStatus.mockResolvedValue(withShow());
       await renderPage();
+    openMedia();
       expect(screen.getByText('devices.tryx.splitSlideshowHint')).toBeInTheDocument();
       expect(screen.queryByText('devices.tryx.slideshowHint')).toBeNull();
     });
@@ -881,6 +888,7 @@ describe('TryxDevicePage - screen splitting', () => {
     it('shows the paused hint for a paused area', async () => {
       mockGetTryxStatus.mockResolvedValue(withShow(true));
       await renderPage();
+    openMedia();
       expect(screen.getByText('devices.tryx.splitSlideshowPausedHint')).toBeInTheDocument();
     });
 
@@ -892,6 +900,7 @@ describe('TryxDevicePage - screen splitting', () => {
         { name: 'c.h264_1120x1080', label: 'Gamma', durationSec: 1 },
       ]);
       await renderPage();
+    openMedia();
       await act(async () => { vi.advanceTimersByTime(10); });
 
       expect(screen.getByText('Alpha')).toBeInTheDocument();

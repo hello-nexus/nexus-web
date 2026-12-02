@@ -100,7 +100,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { localizeNumbers } from '../../../lib/units';
 import { useTryxSimulated } from '../../../lib/tryxSimulation';
 import { TryxSlideshowControls } from './TryxSlideshowControls';
-import { TryxSplitEditor } from './TryxSplitPanels';
+import { TryxSplitDisplay, TryxSplitMedia, TryxSplitPreview } from './TryxSplitPanels';
 import { TRYX_STATUS_POLL_MS, sameSplitState, splitAreaOverlay, swapSplitMediaAreas, withSplitMedia, withSplitOverlay, swapSplitMedia } from './tryxSplitUtils';
 import styles from './TryxDevicePage.module.scss';
 import { useReportDeviceWaiting } from './deviceDetecting';
@@ -442,8 +442,6 @@ export function TryxDevicePage() {
 
   const split = splitOverride ?? status?.split ?? null;
   const splitEnabled = !!split?.enabled;
-  // Split mode has no tabs: the area panel holds everything per area, so only the Display view applies.
-  const view: TryxTab = splitEnabled ? 'display' : tab;
   splitFetchRef.current = splitEnabled;
   useEffect(() => {
     if (splitOverride && status?.split && sameSplitState(status.split, splitOverride)) setSplitOverride(null);
@@ -739,6 +737,10 @@ export function TryxDevicePage() {
     });
   }, [refreshStatus]);
 
+  const selectSplitArea = (area: TryxSplitArea) => {
+    setSplitArea(area);
+    setUploadError(false);
+  };
   const handleSplitMode = (enabled: boolean) => {
     if (!split) return;
     commitSplit({ ...split, enabled }, () => setTryxSplitMode(enabled));
@@ -936,14 +938,14 @@ export function TryxDevicePage() {
       <ViewHeader
         // eslint-disable-next-line i18next/no-literal-string -- brand name
         title="Tryx"
-        tabs={splitEnabled ? undefined : TABS}
-        activeTab={view}
+        tabs={TABS}
+        activeTab={tab}
         onTabChange={k => setTab(k as TryxTab)}
         actions={uploading ? <span className={styles.uploadingBadge}>{t('devices.tryx.uploading')}</span> : null}
       />
       <div className={`${styles.pageBody} pageBody`}>
         <div className={styles.content}>
-          {view === 'display' && (
+          {tab === 'display' && (
             <>
               <SettingsSection title={t('devices.tryx.screenSection')} boxClassName={styles.sectionBox}>
                 <SettingToggle
@@ -1023,23 +1025,11 @@ export function TryxDevicePage() {
               </SettingsSection>
 
               {splitEnabled && split && (
-                <TryxSplitEditor
+                <TryxSplitDisplay
                   split={split}
                   area={splitArea}
-                  onAreaChange={area => { setSplitArea(area); setUploadError(false); }}
-                  fullThumb={previewThumbUrl}
-                  media={splitMedia}
-                  uploading={uploading}
-                  uploadFailed={uploadError}
-                  pausedAreas={{ left: !!status?.split?.left?.slideshow?.paused, right: !!status?.split?.right?.slideshow?.paused }}
-                  swapDisabled={uploading}
-                  onSwap={handleSplitSwap}
+                  onAreaChange={selectSplitArea}
                   onOverlayChange={handleSplitOverlay}
-                  onSlideshowChange={handleSplitSlideshow}
-                  onPick={handleSplitPick}
-                  onUpload={handleSplitUpload}
-                  onKlipy={area => { setKlipyArea(area); setKlipyOpen(true); }}
-                  onDelete={setPendingDelete}
                 />
               )}
 
@@ -1133,8 +1123,25 @@ export function TryxDevicePage() {
             </>
           )}
 
-          {view === 'media' && (
+          {tab === 'media' && (
             <>
+              {splitEnabled && split && (
+                <TryxSplitMedia
+                  split={split}
+                  area={splitArea}
+                  onAreaChange={selectSplitArea}
+                  media={splitMedia}
+                  uploading={uploading}
+                  uploadFailed={uploadError}
+                  pausedAreas={{ left: !!status?.split?.left?.slideshow?.paused, right: !!status?.split?.right?.slideshow?.paused }}
+                  onSwap={handleSplitSwap}
+                  onSlideshowChange={handleSplitSlideshow}
+                  onPick={handleSplitPick}
+                  onUpload={handleSplitUpload}
+                  onKlipy={area => { setKlipyArea(area); setKlipyOpen(true); }}
+                  onDelete={setPendingDelete}
+                />
+              )}
               {!splitEnabled && <SettingsSection title={t('devices.tryx.customSection')} boxClassName={styles.sectionBox}>
                 {status?.playMode !== undefined && (
                   <SettingRow label={t('devices.tryx.playMode')}>
@@ -1285,7 +1292,10 @@ export function TryxDevicePage() {
           )}
         </div>
 
-        {!splitEnabled && <div className={styles.previewPane}>
+        <div className={styles.previewPane}>
+          {splitEnabled && split ? (
+            <TryxSplitPreview split={split} media={splitMedia} fullThumb={previewThumbUrl} selected={splitArea} onSelectArea={selectSplitArea} />
+          ) : (
           <div
             ref={previewCanvasRef}
             className={`${styles.previewCanvas} ${rotated ? styles.previewCanvasPortrait : ''}`}
@@ -1348,10 +1358,11 @@ export function TryxDevicePage() {
               );
             })}
           </div>
-          {tab === 'display' && hasEnabledOverlayItem && (
+          )}
+          {tab === 'display' && !splitEnabled && hasEnabledOverlayItem && (
             <span className={styles.dragHint}>{t('devices.tryx.overlayDragHint')}</span>
           )}
-        </div>}
+        </div>
       </div>
 
       <input
