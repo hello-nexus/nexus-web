@@ -941,6 +941,17 @@ export function TryxDevicePage() {
         tabs={TABS}
         activeTab={tab}
         onTabChange={k => setTab(k as TryxTab)}
+        tabActions={split && (
+          <ChipGroup
+            ariaLabel={t('devices.tryx.splitMode')}
+            activeKey={splitEnabled ? MODE_SPLIT : MODE_FULL}
+            onChange={key => handleSplitMode(key === MODE_SPLIT)}
+            options={[
+              { key: MODE_FULL, label: t('devices.tryx.splitModeFull') },
+              { key: MODE_SPLIT, label: t('devices.tryx.splitModeSplit') },
+            ]}
+          />
+        )}
         actions={uploading ? <span className={styles.uploadingBadge}>{t('devices.tryx.uploading')}</span> : null}
       />
       <div className={`${styles.pageBody} pageBody`}>
@@ -958,19 +969,6 @@ export function TryxDevicePage() {
                     });
                   }}
                 />
-                {split && (
-                  <SettingRow label={t('devices.tryx.splitMode')}>
-                    <ChipGroup
-                      ariaLabel={t('devices.tryx.splitMode')}
-                      activeKey={splitEnabled ? MODE_SPLIT : MODE_FULL}
-                      onChange={key => handleSplitMode(key === MODE_SPLIT)}
-                      options={[
-                        { key: MODE_FULL, label: t('devices.tryx.splitModeFull') },
-                        { key: MODE_SPLIT, label: t('devices.tryx.splitModeSplit') },
-                      ]}
-                    />
-                  </SettingRow>
-                )}
                 <SettingSlider
                   editable
                   trackFill

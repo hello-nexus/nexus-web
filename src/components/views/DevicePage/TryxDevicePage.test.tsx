@@ -676,6 +676,15 @@ describe('TryxDevicePage - screen splitting', () => {
     vi.mocked(tryxApi.getTryxSplitMedia).mockResolvedValue([]);
   });
 
+  it('keeps the Screen mode switch in the tab row on both tabs', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    await renderPage();
+    const tabRow = screen.getByTestId('view-header-tab-row');
+    expect(within(tabRow).getByRole('radio', { name: 'devices.tryx.splitModeSplit' })).toBeChecked();
+    fireEvent.click(screen.getByRole('tab', { name: 'devices.tryx.tabMedia' }));
+    expect(within(tabRow).getByRole('radio', { name: 'devices.tryx.splitModeFull' })).toBeInTheDocument();
+  });
+
   it('shows no mode control on a service without split', async () => {
     await renderPage();
     expect(screen.queryByRole('radio', { name: 'devices.tryx.splitModeSplit' })).toBeNull();
