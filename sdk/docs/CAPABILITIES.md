@@ -4,7 +4,10 @@ Authoritative reference for what the SDK lets a Nexus app do. Read from source:
 `sdk/runtime/sdk.ts`, `sdk/runtime/ui.tsx`, `sdk/runtime/hooks.tsx`,
 `src/sandbox/contract/elements.ts`, `src/widgets/types.ts`.
 
-For what the SDK cannot do, see [SDK-GAPS.md](../SDK-GAPS.md).
+For what the SDK cannot do, see [SDK-GAPS.md](../SDK-GAPS.md). The maintained,
+generated reference (component props, hook signatures, manifest fields, dispatch
+actions) is the developer guide in [guide/](guide/index.md); where the two differ,
+the guide is right.
 
 ---
 
@@ -30,11 +33,19 @@ The TS shape lives in `src/widgets/types.ts`.
   "author": { "name": "...", "url": "...", "email": "..." },
   "runtime": "sdk",
 
-  // Which panel-grid surfaces the app provides.
-  // "cell" = panel tile; "page" = expanded full view.
-  "surfaces": ["cell", "page"],
+  // true = the bundle has an expanded page surface, mount({ cell, page }).
+  // The tile then opens a full page. Default false. This is the only switch
+  // for the page; "surfaces" does not control it.
+  "page": true,
 
-  // Layout constraints for the cell surface.
+  // Which panels the app may be placed on: "desktop", "phone", "y70", "q60",
+  // "monitor", "lcd-round", "lcd-square", "lcd-wide" ("kraken" is the retired
+  // name of "lcd-round"). Empty or absent: any panel. The legacy "dashboard"
+  // value is accepted and restricts nothing.
+  "surfaces": ["desktop", "phone"],
+
+  // Layout constraints for the cell surface: "1x1", "2x2", "2x4", "4x2", "4x4"
+  // and "2x2round". Any other size is dropped by the host.
   "sizes": ["1x1", "2x2", "4x2", "4x4"],
   "default_size": "2x2",
 
@@ -69,9 +80,8 @@ The TS shape lives in `src/widgets/types.ts`.
   "renderers": ["renderer.mjs"],
 
   "capabilities": {
-    // Sensor families the app may read via useSensor / sensors.read.
-    // Supported patterns: "cpu.*", "gpu.*", "memory.*",
-    // "motherboard.*", "storage.*". Glob-matched.
+    // Glob patterns of the sensor ids the app may read via useSensor.
+    // Families: "cpu.*", "gpu.*", "memory.*", "motherboard.*", "storage.*".
     "sensors.read": ["cpu.*"],
 
     // rgb.read / rgb.write: reserved; no verb consumes them yet.
@@ -84,15 +94,13 @@ The TS shape lives in `src/widgets/types.ts`.
 
     // Host-action allowlist. Every action the app calls via useDispatch
     // or reads via useHostAction must appear here.
-    // Read actions: "screentime.today", "displays.list"
-    // Write actions: "displays.setBrightness", "lighting.setColor",
-    //   "lighting.setMode". Apps get no cooling writes.
+    // 17 actions exist (see the table below). Apps get no cooling writes.
     "dispatch": ["screentime.today", "displays.list", "displays.setBrightness"],
 
     // Service routes the app may POST files to via <MediaImport>.
     // The host enforces this list before opening the file picker or
     // touching the network.
-    "mediaImport": ["/tryx/media"],
+    "mediaImport": ["/mydevice/media"],
 
     // Grants one persistent JSON document per key via useAppData, shared by
     // every running instance of this app on the install. Default false.
@@ -100,6 +108,9 @@ The TS shape lives in `src/widgets/types.ts`.
 
     // Lets the app record anonymous usage events with track(). Default false.
     "telemetry": true,
+
+    // Grants useAudio, a host-side WebAudio sampler. Default false.
+    "audio": false,
 
     // Whether the app exposes a settings schema.
     "config": true,
@@ -127,23 +138,38 @@ The TS shape lives in `src/widgets/types.ts`.
 
 The `dispatch` field (a `string[]`) is an allowlist of host-action names. The
 host refuses any `useDispatch` call or `useHostAction` read that names an
-action not present in this list. Actions the service currently registers:
+action not present in this list. The service registers 16 actions and the web
+host handles one more (`diagnostics.supportBundle`), 17 in all:
 
-| Action | Direction | Args | Result shape |
-|---|---|---|---|
-| `screentime.today` | read | none | `{ apps: [...], total: number }` |
-| `displays.list` | read | none | `{ displays: [...] }` |
-| `displays.setBrightness` | write | `{ id, brightness: 0..100 }` | `{ ok }` |
-| `lighting.setColor` | write | `{ hex: string }` | `{ ok }` |
-| `lighting.setMode` | write | `{ mode, ... }` | `{ ok }` |
+| Action | Direction | Args |
+|---|---|---|
+| `screentime.today` | read | none |
+| `displays.list` | read | none |
+| `displays.setBrightness` | write | `{ id, value: 0..100 }` |
+| `displays.panelVariant` | read | none |
+| `lighting.state` | read | none |
+| `lighting.setMode` | write | `{ mode }` |
+| `lighting.setColor` | write | `{ hex }` (hue only) |
+| `media.nowPlaying` | read | none |
+| `media.transport` | write | `{ action, source? }` |
+| `media.setVolume` | write | `{ value: 0..1 }` |
+| `cooling.state` | read | none (apps get no cooling writes) |
+| `devices.list` | read | none |
+| `system.specs` | read | none |
+| `system.openUrl` | write | `{ url }` |
+| `app.installStatus` | read | none (apps with a `driver` block only) |
+| `app.install` | write | none (apps with a `driver` block only) |
+| `diagnostics.supportBundle` | write | none (handled by the web host) |
 
-All dispatch calls return `{ ok: boolean, result?: unknown }`. Rate limit: 20
-calls/second per app. See [SDK-GAPS.md](../SDK-GAPS.md) section B for what is
-not yet registered.
+Result shapes and every error message are in the generated
+[dispatch action reference](guide/dispatch-actions.md). All dispatch calls
+return `{ ok: boolean, result?: unknown, error?: string }`. Rate limit: 20
+calls/second per app. See [SDK-GAPS.md](../SDK-GAPS.md) for what is not yet
+registered.
 
 #### `capabilities.mediaImport`
 
-A `string[]` of service-relative paths (e.g. `"/tryx/media"`) the app may
+A `string[]` of service-relative paths (e.g. `"/mydevice/media"`) the app may
 upload files to via `<MediaImport uploadPath="...">`. The host validates the
 `uploadPath` prop against this list before opening the native file picker. The
 upload uses `postServiceForm` (LAN/desktop only - it fails closed over the
@@ -185,12 +211,13 @@ user's approval like any other capability. See `track()` below.
 ## Surfaces
 
 An app can render two surfaces, driven by separate worker instances of the same
-bundle:
+bundle. (Do not confuse these with the manifest `surfaces` field, which lists the
+panels an app may sit on. The page is enabled by `"page": true`.)
 
 - **`cell`** - the panel tile. Sized by the grid. Every SDK app has a cell
   surface.
 - **`page`** - an expanded full view opened by clicking the tile on desktop.
-  Optional. Renders as a section route with native page chrome (title bar, full
+  Optional; requires `"page": true` in the manifest. Renders as a section route with native page chrome (title bar, full
   height scroll).
 
 ### `mount()`
@@ -198,7 +225,7 @@ bundle:
 The entry point every SDK app calls with its root component(s):
 
 ```tsx
-import { mount } from '@hellonexus/sdk';
+import { mount } from '@hello-nexus/sdk';
 
 // Single component for both surfaces:
 mount(MyApp);
@@ -300,16 +327,25 @@ Minimum interval is 16 ms.
 
 ### `useSensor(id)`
 
-Subscribes to a single sensor reading (live, re-renders on change). Requires
-the sensor's family pattern in `capabilities.sensors.read`:
+Subscribes to sensor readings matching `id` (live, re-renders on change).
+Requires a pattern in `capabilities["sensors.read"]` that matches the sensor id.
+It returns the **reading object**, not a number, and `undefined` until the first
+reading arrives (or for ever when no granted sensor matches):
 
 ```tsx
-const cpuTemp = useSensor('cpu.package.temperature') as number | undefined;
+interface Reading {
+  id: string; name: string; type: string; units: string;
+  value: number; formatted: string;
+  parentId: string; parentName: string; timestamp: number;
+}
+const reading = useSensor('cpu.package.temperature') as Reading | undefined;
+const label = reading ? reading.formatted : '...';
+const level = reading?.value ?? 0;
 ```
 
-Sensor id format: `family.path`. Supported families: `cpu`, `gpu`, `memory`,
-`motherboard`, `storage`. Fan RPM, network, and per-process sensors are not
-in the flattened set (see SDK-GAPS.md section A).
+Sensor id format: `family.path`, lowercase and dot-separated. Supported
+families: `cpu`, `gpu`, `memory`, `motherboard`, `storage`. Fan RPM, network, and
+per-process sensors are not in the flattened set (see SDK-GAPS.md).
 
 ### `useFetch<T>(url, opts?)`
 
@@ -351,10 +387,10 @@ reads that need to fire in response to user interaction. The action must be in
 
 ```tsx
 const dispatch = useDispatch();
-await dispatch('displays.setBrightness', { id: '1', brightness: 75 });
+await dispatch('displays.setBrightness', { id: '1', value: 75 });
 ```
 
-The return value is `{ ok: boolean, result?: unknown }`.
+The return value is `{ ok: boolean, result?: unknown, error?: string }`.
 
 ### `useHostAction<T>(action, opts?)`
 
@@ -584,7 +620,7 @@ if (typeof track === 'function') track('level_done', { level: 3, won: true });
 
 ---
 
-## UI Components (`@hellonexus/sdk/ui`)
+## UI Components (`@hello-nexus/sdk/ui`)
 
 All components are thin wrappers over `@remote-dom` elements. The host
 renders the matching native component for each element name. An element the
@@ -689,6 +725,7 @@ Single-run text. Children or `value`.
 | `lineHeight` | `number` |
 | `tabular` | `boolean` |
 | `truncate` | `boolean` |
+| `copyable` | `boolean` | opts the value out of the panel's no-select rule so it can be selected and copied (a serial number, a key) |
 
 Note: `Text` is a single run. Mixed bold/color inline text is not supported.
 
@@ -731,7 +768,21 @@ can learn a coordinate.
 | `tone` | `UiTone` |
 | `radius` | `number` |
 | `interactive` | `boolean` - required for `onPress` |
+| `gestures` | `boolean` - manipulation stage: drag, pinch and twist that start on an `editable` `Manipulable` child edit it; implies `interactive` |
 | `onPress` | `(at: { x: number; y: number }) => void` |
+
+#### `Video`
+A looping, muted, inline-autoplay video from an `https:`, `data:` or `blob:` URL.
+
+| Prop | Type |
+|---|---|
+| `src` | `string` |
+| `fit` | `'cover' \| 'contain' \| 'fill' \| 'none'` |
+| `radius` | `number` |
+| `width` / `height` | `number` |
+| `aspect` | `string \| number` |
+| `tone` | `UiTone` |
+| `loop` | `boolean` - default `true` |
 
 #### `Sprite`
 One cell of a sprite atlas, absolutely placed inside a `Layer`. Ship the atlas
@@ -897,6 +948,7 @@ Host renders `src/components/common/Button/Button.tsx`.
 | `disabled` | `boolean` | |
 | `icon` | `string` | icon name (lucide) |
 | `size` | `'sm' \| 'md' \| 'lg'` | |
+| `href` | `string` | an `https` URL the host opens in the system browser on press; `onPress` still fires |
 | `onPress` | `() => void` | tap/click |
 | `onLongPress` | `() => void` | held press (450 ms threshold); suppresses the trailing `onPress` |
 | `children` | `ReactNode` | |
@@ -920,6 +972,36 @@ A row of icon+label pills. Host renders `src/components/common/IconLabelButton/I
 | `value` | `string` (active key) |
 | `disabled` | `boolean` |
 | `onChange` | `(key: string) => void` |
+
+#### `Select`
+A dropdown. One option is selected at a time.
+
+| Prop | Type |
+|---|---|
+| `options` | `Array<{ value: string; label: string }>` |
+| `value` | `string` |
+| `placeholder` | `string` |
+| `disabled` | `boolean` |
+| `onChange` | `(value: string) => void` |
+
+#### `ChipGroup`
+A row of selectable chips. One chip is active at a time.
+
+| Prop | Type |
+|---|---|
+| `options` | `Array<{ key: string; label?: string }>` |
+| `value` | `string` (active key) |
+| `disabled` | `boolean` |
+| `onChange` | `(key: string) => void` |
+
+#### `CopyButton`
+A ghost icon button that copies `value` to the clipboard on press. The host
+shows a hover tooltip confirming "Copied".
+
+| Prop | Type |
+|---|---|
+| `value` | `string` |
+| `size` | `'sm' \| 'md'` |
 
 #### `Stepper`
 A numeric up/down control. Host renders `src/components/common/Stepper/Stepper.tsx`.
@@ -1008,14 +1090,14 @@ below it. Gives SDK pages the same chrome native pages use.
 | Prop | Type | Notes |
 |---|---|---|
 | `title` | `string` | required |
-| `tabs` | `Array<{ key: string; label: string; disabled?: boolean }>` | optional tab strip |
+| `tabs` | `Array<{ key: string; label: string; disabled?: boolean; icon?: string }>` | optional tab strip |
 | `activeTab` | `string` | currently active tab key |
 | `onChange` | `(key: string) => void` | fires when the user switches tabs |
 
 ```tsx
 const [tab, setTab] = useState('upload');
 <ViewHeader
-  title="Tryx"
+  title="My Device"
   tabs={[
     { key: 'upload', label: 'Upload' },
     { key: 'library', label: 'Library' },
@@ -1174,7 +1256,7 @@ relay tunnel.
 
 | Prop | Type | Notes |
 |---|---|---|
-| `uploadPath` | `string` | service route, e.g. `"/tryx/media"`. Must be in `capabilities.mediaImport` |
+| `uploadPath` | `string` | service route, e.g. `"/mydevice/media"`. Must be in `capabilities.mediaImport` |
 | `accept` | `string` | MIME filter for the file picker (default `"video/*"`) |
 | `aspectRatio` | `number \| string` | target aspect ratio as a number (width/height) or `"W:H"` string. When set, the host shows the crop dialog before upload |
 | `minWidth` | `number` | |
@@ -1254,7 +1336,7 @@ A hover/focus tooltip wrapping a single child trigger.
 
 ## Utility functions
 
-Exported from `@hellonexus/sdk`:
+Exported from `@hello-nexus/sdk`:
 
 | Function | Signature | Notes |
 |---|---|---|
@@ -1264,11 +1346,11 @@ Exported from `@hellonexus/sdk`:
 
 ---
 
-## Short example: "Hello, device app" (Tryx pattern)
+## Short example: "Hello, device app"
 
-This mirrors the pattern of `apps/com.hellonexus.tryx`: a `category:"device"`
-app with a `ViewHeader` tab bar, a `useDispatch` call, and a `MediaImport`
-component.
+A `category:"device"` app with a `ViewHeader` tab bar, a `useHostAction` read, and a
+`MediaImport` component. Complete, built-and-tested examples are in
+[guide/examples](guide/examples.md).
 
 **`manifest.json`**
 
@@ -1279,7 +1361,8 @@ component.
   "name": "My Device",
   "version": "1.0.0",
   "runtime": "sdk",
-  "surfaces": ["cell", "page"],
+  "page": true,
+  "surfaces": ["desktop"],
   "category": "device",
   "sizes": ["2x2"],
   "default_size": "2x2",
@@ -1299,8 +1382,8 @@ component.
 
 ```tsx
 import { useState } from 'react';
-import { mount, useSurface, useHostAction, useDispatch } from '@hellonexus/sdk';
-import { Stack, Text, ViewHeader, MediaImport, Spinner } from '@hellonexus/sdk/ui';
+import { mount, useSurface, useHostAction, useDispatch } from '@hello-nexus/sdk';
+import { Stack, Text, ViewHeader, MediaImport, Spinner } from '@hello-nexus/sdk/ui';
 
 function CellView() {
   return (

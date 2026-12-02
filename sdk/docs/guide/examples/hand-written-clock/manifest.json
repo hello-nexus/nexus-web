@@ -1,0 +1,18 @@
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.hand-written-clock",
+  "name": "Hand-written Clock",
+  "version": "0.1.0",
+  "description": "A clock written as a single ES module, with no build step.",
+  "author": { "name": "Example Author" },
+  "icon": "assets/icon.svg",
+  "min_nexus_version": "0.42.0",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x2", "4x2"],
+  "default_size": "2x2",
+  "capabilities": {
+    "config": false,
+    "code": "worker"
+  }
+}

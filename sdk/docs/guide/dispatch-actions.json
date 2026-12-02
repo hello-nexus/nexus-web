@@ -1,0 +1,138 @@
+[
+  {
+    "name": "screentime.today",
+    "kind": "read",
+    "origin": "service",
+    "args": "none",
+    "result": "`{ focus: { name, totalMs, formatted } | null, history: [{ name, totalMs, formatted, pctOfMax }], totalMs, totalFormatted, maxMs, hasData }`",
+    "notes": "`formatted` strings look like `3h 12m`."
+  },
+  {
+    "name": "displays.list",
+    "kind": "read",
+    "origin": "service",
+    "args": "none",
+    "result": "`{ displays: [{ id, name, manufacturer, model, isInternal, isDdcCapable, ddcEnabled, capabilities, brightnessControl }], hint }`",
+    "notes": ""
+  },
+  {
+    "name": "displays.setBrightness",
+    "kind": "write",
+    "origin": "service",
+    "args": "`{ id: string, value: 0..100 }`",
+    "result": "`{ id, brightness, requestedBrightness, appliedBrightness, status, error }`",
+    "notes": "The brightness argument is named `value`. A missing id, or a value outside 0..100, returns `result: null`."
+  },
+  {
+    "name": "displays.panelVariant",
+    "kind": "read",
+    "origin": "service",
+    "args": "none",
+    "result": "`{ variant: string }`",
+    "notes": "`variant` is `y70-gw`, `y70-ina`, or an empty string when no DDC-only HYTE panel is attached."
+  },
+  {
+    "name": "lighting.state",
+    "kind": "read",
+    "origin": "service",
+    "args": "none",
+    "result": "`{ sync: string, paused: boolean, studioLive: boolean }`",
+    "notes": "`sync` is the current sync mode, `none` when idle."
+  },
+  {
+    "name": "lighting.setMode",
+    "kind": "write",
+    "origin": "service",
+    "args": "`{ mode: string }` (alias `sync`)",
+    "result": "`{ ok, message?, error?, applied? }`",
+    "notes": "`none` and `off` stop all lighting. Without `mode` it returns `{ ok: false, message: \"missing mode\" }`."
+  },
+  {
+    "name": "lighting.setColor",
+    "kind": "write",
+    "origin": "service",
+    "args": "`{ hex: \"#RRGGBB\" }` (alias `color`)",
+    "result": "`{ ok, message?, error?, applied? }`",
+    "notes": "Only the hue of the color reaches the lights, at full saturation and brightness. It is not an exact RGB write. A bad value returns `message: \"hex must be #RRGGBB\"`."
+  },
+  {
+    "name": "media.nowPlaying",
+    "kind": "read",
+    "origin": "service",
+    "args": "none",
+    "result": "`null` when nothing plays, else `{ sourceAppName, isFocused, textColor, dominantColor, colorPalette, song: { title, artist, album, artVersion }, playback: { shuffled, repeatMode, playing, stopped, positionMs, durationMs, playbackRate }, controls }`",
+    "notes": "There is no album art URL in the result yet."
+  },
+  {
+    "name": "media.transport",
+    "kind": "write",
+    "origin": "service",
+    "args": "`{ action: \"play\" | \"pause\" | \"playpause\" | \"next\" | \"prev\", source?: string }`",
+    "result": "`{ ok, message?, error?, applied? }`",
+    "notes": "`source` defaults to the focused session. With no active media: `message: \"no active media\"`. Action names beyond these five depend on the OS provider."
+  },
+  {
+    "name": "media.setVolume",
+    "kind": "write",
+    "origin": "service",
+    "args": "`{ value: 0..1 }`",
+    "result": "`{ supported, volume, muted }`",
+    "notes": "A value outside 0..1 returns `{ ok: false, message: \"value must be 0..1\" }`."
+  },
+  {
+    "name": "cooling.state",
+    "kind": "read",
+    "origin": "service",
+    "args": "none",
+    "result": "`{ channels: FanChannel[], sources: TemperatureSource[] }`",
+    "notes": "Read only. Apps get no cooling writes."
+  },
+  {
+    "name": "devices.list",
+    "kind": "read",
+    "origin": "service",
+    "args": "none",
+    "result": "`{ devices: [{ id, name, category, connected, firmwareVersion }] }`",
+    "notes": "Serials and warnings stay host-side."
+  },
+  {
+    "name": "system.specs",
+    "kind": "read",
+    "origin": "service",
+    "args": "none",
+    "result": "`{ manufacturer, model, family, serial, windowsProductKey, windowsActivated, pcName, osBuild, processor, motherboard, memory, storage, graphicsCard, monitor, soundCard, networkCard, nexusVersion }`",
+    "notes": "Contains the PC serial number and Windows product key. Show it only when the user asks for it."
+  },
+  {
+    "name": "system.openUrl",
+    "kind": "write",
+    "origin": "service",
+    "args": "`{ url: string }`",
+    "result": "`{ ok, message?, error?, applied? }`",
+    "notes": "Opens `https:` links whose host is in the app's own `net.fetch` list, or a plain `mailto:` address. Anything else returns `message: \"url not permitted\"`. Far tighter rate limit than the other actions: `message: \"rate limit exceeded\"`."
+  },
+  {
+    "name": "app.installStatus",
+    "kind": "read",
+    "origin": "service",
+    "args": "none",
+    "result": "`{ hasInstall, target, devicePresent, installed, installedVersion, latestVersion, updateAvailable, state }`",
+    "notes": "For apps with a `driver` block, which only bundled apps may have. Others get `hasInstall: false`."
+  },
+  {
+    "name": "app.install",
+    "kind": "write",
+    "origin": "service",
+    "args": "none",
+    "result": "`{ started: boolean, reason: string | null }`",
+    "notes": "Starts the app's driver install. `reason` is `no-install-block`, `driver-exe-disabled` or `nexus-control-off` when `started` is false."
+  },
+  {
+    "name": "diagnostics.supportBundle",
+    "kind": "write",
+    "origin": "host",
+    "args": "none",
+    "result": "`{ saved: true }`",
+    "notes": "Handled by the web host, not the service: it saves the support bundle as a browser download. 30 second cooldown per app (`error: \"cooldown\"`), `error: \"support bundle download failed\"` on failure. Still needs listing in `capabilities.dispatch`."
+  }
+]

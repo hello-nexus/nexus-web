@@ -1,0 +1,754 @@
+# Components
+
+Import every component from `@hello-nexus/sdk/ui` (Path A) or read it from `globalThis.__nexusRuntime.UI` (Path B).
+
+Rules:
+
+1. Use only the components below. An element Nexus does not know renders nothing, and a misspelled component name throws a minified React error (see [Gotchas](gotchas.md)).
+2. Components take semantic props (`tone`, `size`, `weight`, `variant`). There is no `style` and no `className`.
+3. Numbers for `gap`, `padding`, `radius` and `size` are pixels. `Text` `size` also accepts a CSS length string such as `"2.4em"`.
+4. Event props receive the value or payload directly (a number, a string, a boolean, a point list, a `{ x, y }` object), never a DOM event object.
+5. Interactive components fire their handlers asynchronously. A drag is a series of round trips, so keep optimistic local state for sliders.
+6. `Input` is not a controlled binding: typing is local, and `value` only sets the text programmatically (a reset or a computed result). Read what the user typed from `onValueChange`.
+7. Hold the value of every other input (`Slider`, `Select`, `Toggle`, ...) in `useLocalState` and pass it back in.
+8. Render text with `Text`.
+
+<!-- gen:components -->
+Tone tokens (the `tone` prop): `text`, `text-dim`, `text-faded`, `accent`, `accent-deep`, `accent-glow`, `good`, `warn`, `bad`, `border`, `bg-card`, `currentColor`.
+
+Shared prop types: `Align` = `'start' \| 'center' \| 'end' \| 'baseline' \| 'stretch'`; `Justify` = `'start' \| 'center' \| 'end' \| 'between' \| 'around'`; `Weight` = `'light' \| 'regular' \| 'medium' \| 'semibold' \| 'bold' \| 'black'`; `Transform` = `'none' \| 'uppercase' \| 'lowercase' \| 'capitalize'`.
+
+### Layout
+
+#### `Stack`
+
+Flexbox row or column. The basic layout container. Host element: `ui-stack`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `direction` | `'row' \| 'column'` | no |  |
+| `gap` | `number` | no |  |
+| `padding` | `number` | no |  |
+| `align` | `Align` | no |  |
+| `justify` | `Justify` | no |  |
+| `wrap` | `boolean` | no |  |
+| `grow` | `boolean` | no |  |
+| `flex` | `number` | no |  |
+| `basis` | `string` | no |  |
+| `children` | `ReactNode` | no |  |
+
+#### `Grid`
+
+CSS grid container. Host element: `ui-grid`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `columns` | `number` | no |  |
+| `rows` | `number` | no |  |
+| `gap` | `number` | no |  |
+| `padding` | `number` | no |  |
+| `align` | `Align` | no |  |
+| `justify` | `Justify` | no |  |
+| `grow` | `boolean` | no |  |
+| `children` | `ReactNode` | no |  |
+
+#### `Frame`
+
+A box with a tone background, border, radius and optional cover image. Host element: `ui-frame`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `padding` | `number` | no |  |
+| `gap` | `number` | no |  |
+| `direction` | `'row' \| 'column'` | no |  |
+| `align` | `Align` | no |  |
+| `justify` | `Justify` | no |  |
+| `tone` | `UiTone` | no |  |
+| `radius` | `number` | no |  |
+| `border` | `boolean` | no |  |
+| `grow` | `boolean` | no |  |
+| `image` | `string` | no | https:, data:image/, blob: or app-asset URL painted cover-fit under the children, over the tone. |
+| `children` | `ReactNode` | no |  |
+
+#### `Spacer`
+
+Empty space. With `size` a fixed gap in pixels, without it flexible space that fills the remainder. Host element: `ui-spacer`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `size` | `number` | no |  |
+
+#### `Divider`
+
+A horizontal rule. Host element: `ui-divider`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `tone` | `UiTone` | no |  |
+
+#### `Scroll`
+
+A scrollable container. Use it for any list longer than the tile. Host element: `ui-scroll`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `direction` | `'vertical' \| 'horizontal' \| 'both'` | no |  |
+| `gap` | `number` | no |  |
+| `padding` | `number` | no |  |
+| `grow` | `boolean` | no |  |
+| `children` | `ReactNode` | no |  |
+
+#### `Layer`
+
+A clipped, positioned stage. `Sprite` and `Manipulable` children place themselves freely and may overlap. `onPress` reports a layer-local `{ x, y }`. With `gestures`, drag, pinch and twist edit `Manipulable` children. Host element: `ui-layer`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `grow` | `boolean` | no | Fill the available space (the usual case for a stage). |
+| `padding` | `number` | no |  |
+| `aspect` | `string \| number` | no |  |
+| `tone` | `UiTone` | no |  |
+| `radius` | `number` | no |  |
+| `interactive` | `boolean` | no | Make the stage tappable; onPress reports layer-local { x, y }. |
+| `gestures` | `boolean` | no | Manipulation stage: a drag, pinch or twist that starts on an editable `Manipulable` child edits it, and a second finger anywhere on the layer joins the gesture. Implies `interactive` (a tap on empty stage still fires onPress, the usual "deselect"). |
+| `onPress` | `(at: { x: number; y: number }) => void` | no |  |
+| `children` | `ReactNode` | no |  |
+
+### Content
+
+#### `Text`
+
+One run of text. Pass `value` or children. Mixed styles inside one line are not supported. Host element: `ui-text`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `string \| number` | no |  |
+| `tone` | `UiTone` | no |  |
+| `size` | `number \| string` | no |  |
+| `weight` | `Weight` | no |  |
+| `align` | `Align` | no |  |
+| `transform` | `Transform` | no |  |
+| `mono` | `boolean` | no |  |
+| `opacity` | `number` | no |  |
+| `letterSpacing` | `number` | no |  |
+| `lineHeight` | `number` | no |  |
+| `tabular` | `boolean` | no |  |
+| `truncate` | `boolean` | no |  |
+| `copyable` | `boolean` | no |  |
+| `children` | `ReactNode` | no |  |
+
+#### `Icon`
+
+A Lucide glyph by lowercase name, for example `play`, `cpu`, `thermometer`. Host element: `ui-icon`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `name` | `string` | yes |  |
+| `size` | `number` | no |  |
+| `tone` | `UiTone` | no |  |
+
+#### `Image`
+
+An image from an `https:`, `data:` or `blob:` URL, or an app asset. Host element: `ui-image`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `src` | `string` | yes |  |
+| `alt` | `string` | no |  |
+| `fit` | `'cover' \| 'contain' \| 'fill' \| 'none'` | no |  |
+| `radius` | `number` | no |  |
+| `width` | `number` | no |  |
+| `height` | `number` | no |  |
+| `aspect` | `string \| number` | no |  |
+| `tone` | `UiTone` | no |  |
+| `pixelated` | `boolean` | no | Nearest-neighbour scaling, for pixel art authored at its native grid. |
+
+#### `Video`
+
+A looping, muted, inline video from an `https:`, `data:` or `blob:` URL. Host element: `ui-video`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `src` | `string` | yes |  |
+| `fit` | `'cover' \| 'contain' \| 'fill' \| 'none'` | no |  |
+| `radius` | `number` | no |  |
+| `width` | `number` | no |  |
+| `height` | `number` | no |  |
+| `aspect` | `string \| number` | no |  |
+| `tone` | `UiTone` | no |  |
+| `loop` | `boolean` | no | Loop playback (default true). Always muted + autoplay + inline. |
+
+#### `Sprite`
+
+One cell of a sprite atlas, placed inside a `Layer`. Ship the atlas once as a `data:` URL and animate by changing `frame`. Host element: `ui-sprite`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `src` | `string` | yes | The atlas, shipped once as an https/data/blob URL. |
+| `frame` | `number` | no | Cell index into the atlas, row-major. |
+| `cols` | `number` | no | Cells per atlas row. |
+| `cw` | `number` | no | Cell size in atlas pixels (defaults to 32x32). |
+| `ch` | `number` | no |  |
+| `x` | `number` | no | Position within the parent Layer, in CSS pixels. |
+| `y` | `number` | no |  |
+| `z` | `number` | no |  |
+| `scale` | `number` | no |  |
+| `flip` | `boolean` | no | Mirror horizontally - the usual way to face a sprite the other way. |
+| `opacity` | `number` | no |  |
+| `pixelated` | `boolean` | no | Nearest-neighbour scaling. On by default; pass false for smooth art. |
+| `alt` | `string` | no |  |
+
+#### `Badge`
+
+A small status pill. Host element: `ui-badge`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `label` | `string` | yes |  |
+| `tone` | `UiTone` | no |  |
+| `icon` | `string` | no |  |
+
+#### `Empty`
+
+An empty-state block with a title, a hint and an icon. Host element: `ui-empty`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `title` | `string` | yes |  |
+| `hint` | `string` | no |  |
+| `icon` | `string` | no |  |
+| `compact` | `boolean` | no |  |
+
+#### `Section`
+
+A titled group of children. Host element: `ui-section`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `title` | `string` | yes |  |
+| `grow` | `boolean` | no |  |
+| `children` | `ReactNode` | no |  |
+
+#### `Card`
+
+A surface with an optional title and subtitle. With `interactive` it is pressable. Host element: `ui-card`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `title` | `string` | no |  |
+| `subtitle` | `string` | no |  |
+| `interactive` | `boolean` | no |  |
+| `onPress` | `() => void` | no |  |
+| `onLongPress` | `() => void` | no | Fires on a press held past the long-press threshold (interactive cards). |
+| `children` | `ReactNode` | no |  |
+
+#### `YouTube`
+
+A YouTube embed player by video id, 16:9 and as wide as its parent. Host element: `ui-youtube`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `videoId` | `string` | yes |  |
+| `autoplay` | `boolean` | no | Muted autoplay (default true). |
+| `title` | `string` | no | Accessible frame title. |
+| `radius` | `number` | no |  |
+
+### Data visualization
+
+#### `Ring`
+
+A circular progress ring with a centered label. Host element: `ui-ring`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `number` | yes |  |
+| `min` | `number` | no |  |
+| `max` | `number` | no |  |
+| `label` | `string` | no |  |
+| `sublabel` | `string` | no |  |
+| `tone` | `UiTone` | no |  |
+| `thickness` | `number` | no |  |
+| `children` | `ReactNode` | no |  |
+
+#### `Bar`
+
+A horizontal progress bar. Host element: `ui-bar`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `number` | yes |  |
+| `min` | `number` | no |  |
+| `max` | `number` | no |  |
+| `tone` | `UiTone` | no |  |
+| `label` | `string` | no |  |
+
+#### `Range`
+
+A bar that shows a low-to-high span on a scale, for example a temperature range. Host element: `ui-range`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `lo` | `number` | yes |  |
+| `hi` | `number` | yes |  |
+| `min` | `number` | no |  |
+| `max` | `number` | no |  |
+| `gradient` | `'temp' \| 'accent'` | no |  |
+| `glow` | `boolean` | no |  |
+| `height` | `number` | no |  |
+| `radius` | `number` | no |  |
+
+#### `Gauge`
+
+A 270 degree arc meter. Host element: `ui-gauge`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `number` | yes |  |
+| `min` | `number` | no |  |
+| `max` | `number` | no |  |
+| `tone` | `UiTone` | no |  |
+| `label` | `string` | no |  |
+| `sublabel` | `string` | no |  |
+
+#### `Sparkline`
+
+A bare single-series polyline. Host element: `ui-sparkline`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `values` | `number[]` | yes |  |
+| `min` | `number` | no |  |
+| `max` | `number` | no |  |
+| `tone` | `UiTone` | no |  |
+
+#### `Chart`
+
+A multi-series line and area chart. Host element: `ui-chart`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `series` | `ChartSeriesInput[]` | yes |  |
+| `min` | `number` | no |  |
+| `max` | `number` | no |  |
+| `height` | `number` | no |  |
+| `gridlines` | `boolean` | no |  |
+| `tone` | `UiTone` | no |  |
+
+### Input
+
+#### `Slider`
+
+A value slider. `onInput` fires continuously while dragging, `onChange` on release. Host element: `ui-slider`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `number` | yes |  |
+| `min` | `number` | no |  |
+| `max` | `number` | no |  |
+| `step` | `number` | no |  |
+| `tone` | `UiTone` | no |  |
+| `label` | `string` | no |  |
+| `disabled` | `boolean` | no |  |
+| `trackFill` | `boolean \| number` | no |  |
+| `orientation` | `'inline' \| 'stacked' \| 'bare'` | no |  |
+| `thumbIcon` | `string` | no | Icon name drawn on the track at the value in place of the knob, tinted by `tone`. |
+| `marks` | `SliderMark[]` | no | Labelled points on the scale, placed with the knob's travel and kept inside the track; `bare` and `stacked` layouts. |
+| `onInput` | `(value: number) => void` | no |  |
+| `onChange` | `(value: number) => void` | no |  |
+
+#### `Button`
+
+A button. With `href` it also opens an `https:` link in the system browser on press. Host element: `ui-button`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `label` | `string` | no |  |
+| `tone` | `UiTone` | no |  |
+| `variant` | `'solid' \| 'soft' \| 'ghost'` | no |  |
+| `disabled` | `boolean` | no |  |
+| `icon` | `string` | no |  |
+| `size` | `'sm' \| 'md' \| 'lg'` | no |  |
+| `href` | `string` | no | https URL the host opens in the system browser on press (press still fires). |
+| `onPress` | `() => void` | no |  |
+| `onLongPress` | `() => void` | no | Fires on a press held past the long-press threshold (touch + mouse). |
+| `children` | `ReactNode` | no |  |
+
+#### `Stepper`
+
+A numeric up and down control. Host element: `ui-stepper`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `number` | yes |  |
+| `min` | `number` | no |  |
+| `max` | `number` | no |  |
+| `step` | `number` | no |  |
+| `label` | `string` | no |  |
+| `disabled` | `boolean` | no |  |
+| `onChange` | `(value: number) => void` | no |  |
+
+#### `Input`
+
+A text input. Typing is local; read it through `onValueChange`. `value` only sets it programmatically. Host element: `ui-input`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `string` | no | A value to SET programmatically (reset / computed result). Not a controlled binding - typing is local + reported via onValueChange, so the cursor stays put. |
+| `placeholder` | `string` | no |  |
+| `type` | `'text' \| 'number' \| 'search' \| 'password'` | no |  |
+| `disabled` | `boolean` | no |  |
+| `maxLength` | `number` | no |  |
+| `tone` | `UiTone` | no |  |
+| `align` | `Align` | no |  |
+| `size` | `'sm' \| 'md'` | no |  |
+| `mono` | `boolean` | no |  |
+| `onValueChange` | `(value: string) => void` | no |  |
+| `onEnter` | `(value: string) => void` | no |  |
+| `onLeave` | `(value: string) => void` | no |  |
+
+#### `Toggle`
+
+A boolean switch. Use it for every on and off setting. Host element: `ui-toggle`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `boolean` | no |  |
+| `disabled` | `boolean` | no |  |
+| `label` | `string` | no |  |
+| `onChange` | `(value: boolean) => void` | no |  |
+
+#### `Segmented`
+
+A row of icon and label pills, one active at a time. Host element: `ui-segmented`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `options` | `SegmentedOption[]` | yes |  |
+| `value` | `string` | no |  |
+| `disabled` | `boolean` | no |  |
+| `onChange` | `(key: string) => void` | no |  |
+
+#### `Select`
+
+A dropdown of `{ value, label }` options. Host element: `ui-select`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `string` | no |  |
+| `options` | `SelectOption[]` | yes |  |
+| `placeholder` | `string` | no |  |
+| `disabled` | `boolean` | no |  |
+| `onChange` | `(value: string) => void` | no |  |
+
+#### `ChipGroup`
+
+A row of selectable chips, one active at a time. Host element: `ui-chipgroup`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `string` | no |  |
+| `options` | `ChipGroupOption[]` | yes |  |
+| `disabled` | `boolean` | no |  |
+| `onChange` | `(key: string) => void` | no |  |
+
+#### `Color`
+
+The native HSV color picker with a hex field. Host element: `ui-color`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `string` | yes | The selected colour as a hex string (e.g. "#ff8800"). |
+| `onPreview` | `(hex: string) => void` | no | Fires continuously while dragging (live preview, no persist). |
+| `onChange` | `(hex: string) => void` | no | Fires once on commit (drag release / valid hex entry). |
+
+#### `Curve`
+
+A draggable X and Y curve editor. Drag a point, double-click to add, right-click to remove. Host element: `ui-curve`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `points` | `CurvePoint[]` | yes |  |
+| `xmin` | `number` | no |  |
+| `xmax` | `number` | no |  |
+| `ymin` | `number` | no |  |
+| `ymax` | `number` | no |  |
+| `tone` | `UiTone` | no |  |
+| `onPreview` | `(points: CurvePoint[]) => void` | no | Fires continuously while dragging a point (live, cheap - no persist). |
+| `onChange` | `(points: CurvePoint[]) => void` | no | Fires on a commit: drag release, add (double-click), or remove (right-click). |
+
+#### `CopyButton`
+
+A ghost icon button that copies `value` to the clipboard on press. Host element: `ui-copybutton`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `string` | yes |  |
+| `size` | `'sm' \| 'md'` | no |  |
+
+#### `Spinner`
+
+A loading arc. Host element: `ui-spinner`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `size` | `number` | no |  |
+| `tone` | `UiTone` | no |  |
+
+#### `Manipulable`
+
+A child of a `Layer` with `gestures` that the user can drag, pinch and twist. Reports its normalized transform. Host element: `ui-manipulable`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | `string` | yes | Stable id, echoed in events. |
+| `size` | `number` | no | Unscaled size as a fraction of the layer's shorter side (default 0.24). |
+| `z` | `number` | no |  |
+| `minScale` | `number` | no |  |
+| `maxScale` | `number` | no |  |
+| `editable` | `boolean` | no | Lets the layer's gestures move it (the layer needs `gestures` too). |
+| `selected` | `boolean` | no | Draws the selection outline. |
+| `alt` | `string` | no |  |
+| `onPress` | `() => void` | no | A tap on it (editable or not). |
+| `onChange` | `(t: ManipulableTransform) => void` | no | The settled transform after a drag, pinch or twist. |
+| `onRemove` | `() => void` | no | Set it and the host draws a remove handle at the top-right corner while `selected`; fires on tap. |
+| `children` | `ReactNode` | no |  |
+| `x` | `number` | yes |  |
+| `y` | `number` | yes |  |
+| `scale` | `number` | yes |  |
+| `rotation` | `number` | yes |  |
+
+### Composites hosted natively
+
+#### `Canvas`
+
+A GPU canvas drawn by your own renderer module. See the Canvas renderers page. Host element: `ui-canvas`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `renderer` | `string` | yes | Bundle-relative path of the renderer module, e.g. "renderer.mjs". |
+| `props` | `Record<string, unknown>` | no | JSON-serializable object handed to the renderer on start and on every change. |
+| `share` | `string` | no | Mounts of this app with the same `renderer` and `share` key share ONE renderer worker and canvas, which moves to the newest mount. Omit for one renderer per mount. |
+| `interactive` | `boolean` | no | Forward pointer and wheel input to the renderer. Applies only while this mount holds the canvas; inside a Layer it is also held back while one of the layer's Manipulable gestures is live. |
+| `onMessage` | `(data: unknown) => void` | no | Fires with the structured-clone data the renderer posts. |
+
+#### `ClockFace`
+
+The native clock designs. Host element: `ui-clockface`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `nowMs` | `number` | yes |  |
+| `design` | `string` | no |  |
+| `tz` | `string` | no |  |
+| `showSeconds` | `boolean` | no |  |
+| `showDate` | `boolean` | no |  |
+| `showTimezone` | `boolean` | no |  |
+| `hour12` | `boolean` | no |  |
+| `useAccentColor` | `boolean` | no |  |
+| `size` | `string` | no |  |
+| `layout` | `'horizontal' \| 'stacked'` | no |  |
+
+#### `WorldClock`
+
+The native day and night world map with a city list. Host element: `ui-worldclock`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `highlightTz` | `string` | no |  |
+
+#### `ViewHeader`
+
+The native page header: a title and a tab strip. Use it on a page surface. Host element: `ui-viewheader`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `title` | `string` | yes |  |
+| `tabs` | `ViewHeaderTab[]` | no |  |
+| `activeTab` | `string` | no |  |
+| `onChange` | `(key: string) => void` | no |  |
+
+#### `MediaImport`
+
+Host-mediated file pick, crop and upload to a service route listed in `capabilities.mediaImport`. Desktop and LAN only. Host element: `ui-mediaimport`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `uploadPath` | `string` | yes | Service route to POST the file to, e.g. "/mydevice/media". Must be in the manifest's capabilities.mediaImport allowlist or the button is inert. |
+| `accept` | `string` | no | MIME type filter for the file picker (default "video/*"). |
+| `aspectRatio` | `number \| string` | no | Target aspect ratio as a number (width/height) or "W:H" string. When set, the host shows the crop dialog before uploading. |
+| `minWidth` | `number` | no |  |
+| `minHeight` | `number` | no |  |
+| `maxWidth` | `number` | no |  |
+| `maxHeight` | `number` | no |  |
+| `targetWidth` | `number` | no |  |
+| `targetHeight` | `number` | no |  |
+| `label` | `string` | no | Button label (falls back to the locale's "Choose video" string). |
+| `onProgress` | `(fraction: number) => void` | no | Fires with a fraction 0..1 during the import flow. |
+| `onComplete` | `(result: unknown) => void` | no | Fires with the parsed service response JSON on success. |
+| `onError` | `(message: string) => void` | no | Fires with an error message string on failure. |
+
+#### `MediaGrid`
+
+The media library grid the panel background picker uses. Host element: `ui-mediagrid`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `items` | `MediaGridItem[]` | yes |  |
+| `thumbs` | `Record<string, string>` | yes |  |
+| `activeId` | `string` | no |  |
+| `thumbAspect` | `number` | no |  |
+| `deleteAriaLabel` | `string` | no |  |
+| `onPlay` | `(id: string) => void` | no |  |
+| `onDelete` | `(id: string) => void` | no |  |
+
+#### `ConfirmDialog`
+
+The native confirm dialog. `open` is controlled by the app. Host element: `ui-confirm`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `open` | `boolean` | yes |  |
+| `title` | `string` | yes |  |
+| `message` | `string` | yes |  |
+| `note` | `string` | no |  |
+| `confirmLabel` | `string` | no |  |
+| `cancelLabel` | `string` | no |  |
+| `destructive` | `boolean` | no |  |
+| `onConfirm` | `() => void` | no |  |
+| `onCancel` | `() => void` | no |  |
+
+#### `Collapsible`
+
+A collapsible section header. Controlled: hold `open` and flip it from `onToggle`. Host element: `ui-collapsible`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `title` | `string` | yes |  |
+| `open` | `boolean` | yes |  |
+| `right` | `string` | no |  |
+| `compact` | `boolean` | no |  |
+| `onToggle` | `() => void` | no |  |
+| `children` | `ReactNode` | no |  |
+
+#### `Tooltip`
+
+A hover and focus tooltip around one child. Host element: `ui-tooltip`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `body` | `string` | yes |  |
+| `title` | `string` | no |  |
+| `side` | `'top' \| 'bottom' \| 'left' \| 'right'` | no |  |
+| `children` | `ReactNode` | no |  |
+
+### Supporting types
+
+#### `SliderMark`
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `number` | yes | Position on the scale, in [min, max]. |
+| `label` | `string` | yes |  |
+| `detail` | `string` | no |  |
+| `tone` | `UiTone` | no |  |
+| `side` | `'above' \| 'below'` | no | 'above' sits over the track with no pointer; default 'below', pointing up at the value. |
+| `large` | `boolean` | no | Larger detail text, for a headline figure. |
+
+#### `ManipulableTransform`
+
+The transform of a `Manipulable`: centre as 0..1 of the layer box, scale multiplier, rotation in degrees.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `x` | `number` | yes |  |
+| `y` | `number` | yes |  |
+| `scale` | `number` | yes |  |
+| `rotation` | `number` | yes |  |
+
+#### `ChartSeriesInput`
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `values` | `number[]` | yes |  |
+| `tone` | `UiTone` | no |  |
+| `area` | `boolean` | no |  |
+
+#### `ViewHeaderTab`
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `key` | `string` | yes |  |
+| `label` | `string` | yes |  |
+| `disabled` | `boolean` | no |  |
+| `icon` | `string` | no |  |
+
+#### `SegmentedOption`
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `key` | `string` | yes |  |
+| `label` | `string` | no |  |
+| `icon` | `string` | no |  |
+
+#### `SelectOption`
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `string` | yes |  |
+| `label` | `string` | yes |  |
+
+#### `ChipGroupOption`
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `key` | `string` | yes |  |
+| `label` | `string` | no |  |
+
+#### `CurvePoint`
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `x` | `number` | yes |  |
+| `y` | `number` | yes |  |
+
+#### `MediaGridItem`
+
+The media library grid - the real MediaGrid the panel-background picker uses. `thumbs` maps an item id to a thumbnail URL; `durationSec` (when > 0) marks an animated clip so the tile shows its length.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | `string` | yes |  |
+| `name` | `string` | yes |  |
+| `durationSec` | `number` | no |  |
+<!-- /gen:components -->
+
+## Common patterns
+
+Pressable tile with a long press:
+
+```tsx
+<Card interactive title="Hold me" onPress={() => set({ busy: true })} onLongPress={() => set({ busy: false })}>
+  <Text value="tap to start, hold to stop" tone="text-dim" size={12} />
+</Card>
+```
+
+Slider with optimistic local state:
+
+```tsx
+const [s, set] = useLocalState({ level: 50 });
+<Slider value={s.level} min={0} max={100} step={1} label="Level" onInput={(v) => set({ level: v })} onChange={(v) => dispatch('displays.setBrightness', { id, value: v })} />
+```
+
+A list that scrolls:
+
+```tsx
+<Scroll grow gap={8} padding={12}>
+  {items.map((item) => <Text key={item.id} value={item.name} />)}
+</Scroll>
+```
+
+Link that opens in the system browser (the host must allow the host name in `net.fetch`):
+
+```tsx
+<Button label="Open docs" href="https://example.com/docs" />
+```

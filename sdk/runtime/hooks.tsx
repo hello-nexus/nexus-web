@@ -119,7 +119,7 @@ export function useTick(intervalMs: number | null): number {
   return now;
 }
 
-/** Read a single sensor value live (read-only; needs the manifest grant). */
+/** Subscribes to sensor readings matching `id` (a glob; needs a matching `sensors.read` grant). Returns the latest reading object `{ id, name, type, units, value, formatted, parentId, parentName, timestamp }`, not a number, and `undefined` until the first reading arrives or when nothing matches. Typed `unknown`: narrow it before use. */
 export function useSensor(id: string): unknown {
   const [value, setValue] = useState<unknown>(undefined);
   useEffect(() => {
@@ -169,7 +169,7 @@ export async function request(url: string, init?: RequestInit): Promise<Response
   return globalThis.nexus.net.fetch(url, init);
 }
 
-/** Emit a gated control/host action (cooling/lighting/system writes). Returns the
+/** Emit a gated host action (see the dispatch action list; apps get no cooling writes). Returns the
  *  dispatch result so callers can await it; fire-and-forget is fine too. */
 export function useDispatch(): (action: string, args?: Record<string, unknown>) => Promise<unknown> {
   const store = useStore();

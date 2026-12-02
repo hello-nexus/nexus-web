@@ -33,6 +33,7 @@ export default mergeConfig(viteConfig, defineConfig({
     pool: 'threads',
     globals: true,
     setupFiles: ['./src/__tests__/setup.ts'],
-    include: ['src/**/*.test.{ts,tsx}'],
+    // sdk/scripts holds the developer guide's tests (generated reference, examples, CLI).
+    include: ['src/**/*.test.{ts,tsx}', 'sdk/scripts/**/*.test.ts'],
   },
 }));

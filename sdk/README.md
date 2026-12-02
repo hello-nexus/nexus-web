@@ -5,8 +5,10 @@ data/control hooks (`@hellonexus/sdk`). The code runs in a **sandboxed Web Worke
 host renders the result as real, panel-themed components. Not declarative JSON - code -
 while keeping the sandbox and visual consistency.
 
-This is the first tranche / dogfood. Three marketplace widgets are converted and proven
-end-to-end in a real browser: **stopwatch**, **clock**, **timer**.
+The developer guide, written for AI coding agents first, is in [`docs/guide/`](docs/guide/index.md)
+(one-page version: [`docs/guide/llms-full.md`](docs/guide/llms-full.md)). Its reference tables are
+generated from this source by `scripts/gen-reference.mjs`. This README is the architecture
+overview; [`docs/CAPABILITIES.md`](docs/CAPABILITIES.md) is the long-form reference.
 
 ## How it works
 
@@ -32,8 +34,8 @@ end-to-end in a real browser: **stopwatch**, **clock**, **timer**.
 ## Writing a widget
 
 ```tsx
-import { mount, useLocalState, useTick, formatDuration } from '@hellonexus/sdk';
-import { Stack, Text, Button, Icon } from '@hellonexus/ui';
+import { mount, useLocalState, useTick, formatDuration } from '@hello-nexus/sdk';
+import { Stack, Text, Button, Icon } from '@hello-nexus/sdk/ui';
 
 function Stopwatch() {
   const [s, set] = useLocalState({ running: false, startedAt: 0, pausedElapsed: 0 });
@@ -54,18 +56,27 @@ mount(Stopwatch);
 The same widget as declarative JSON was ~120 lines plus a binding mini-language
 (`now()`, `formatDuration`, `conditional`, `localUpdate`). Here it is plain React.
 
-- **Components** (`@hellonexus/ui`): layout - `Stack`, `Grid`, `Frame`, `Spacer`, `Divider`,
-  `Scroll`, `Layer`; content - `Text`, `Icon`, `Image`, `Sprite`, `Badge`, `Empty`, `Section`, `Card`; data viz -
-  `Ring`, `Bar`, `Range`, `Gauge`, `Sparkline`, `Chart`; input - `Slider` (see `trackFill` /
-  `orientation` below), `Button`, `Stepper`, `Input`, `Toggle`, `Segmented`, `Color` (native HSV
-  picker), `Curve` (draggable curve editor), `Spinner`; blessed composites - `Canvas` (a GPU canvas drawn by your own renderer module), `ClockFace`,
+- **Components** (`@hello-nexus/sdk/ui`, in-tree alias `@hellonexus/ui`): layout - `Stack`, `Grid`, `Frame`, `Spacer`, `Divider`,
+  `Scroll`, `Layer`; content - `Text`, `Icon`, `Image`, `Video`, `Sprite`, `Badge`, `Empty`, `Section`, `Card`, `YouTube`; data viz -
+  `Ring`, `Bar`, `Range`, `Gauge`, `Sparkline`, `Chart` (multi-series); input - `Slider` (see `trackFill` /
+  `orientation` below), `Button`, `Stepper`, `Input`, `Toggle`, `Segmented`, `Select`, `ChipGroup`, `Color` (native HSV
+  picker), `Curve` (draggable curve editor), `CopyButton`, `Spinner`, `Manipulable`; blessed composites - `Canvas` (a GPU canvas drawn by your own renderer module), `ClockFace`,
   `WorldClock`, `ViewHeader` (real native tab bar), `MediaImport` (host-mediated file pick +
-  crop + upload). Props are semantic (`tone`/`size`/`weight`/`variant`) and theme through panel
+  crop + upload), `MediaGrid`, `ConfirmDialog`, `Collapsible`, `Tooltip`. Props are semantic (`tone`/`size`/`weight`/`variant`) and theme through panel
   tokens. No `style`/`className` - that is deliberate (consistency). `Button`/`Card` also take
-  `onLongPress`.
-- **Hooks** (`@hellonexus/sdk`): `useLocalState`, `useSettings`, `useSize`, `useTick`,
-  `useSensor`, `useFetch`, `useDispatch`, `useHostAction`, `useSurface`, `usePreview`, `useImmersive`,
-  `useDisplay`, `useOpaque`, `useLocale`, `useAppData`, `useAudio`, `useLatest`, `request`, `track`. Plus `formatDuration`/`clamp`/`pct`.
+  `onLongPress`; `Button` takes `href` (an `https` link opened in the system browser on press);
+  `Text` takes `copyable` (selectable text, for a serial number or key); `Layer` takes `gestures`
+  (see `Manipulable` below). The full, generated prop tables are in `docs/guide/components.md`.
+- **Hooks** (`@hello-nexus/sdk`, in-tree alias `@hellonexus/sdk`): `useLocalState`, `useSettings` (read-only), `useSize`, `useTick`
+  (minimum interval 16 ms), `useSensor` (returns the reading object `{ value, formatted, units, ... }`, not a number),
+  `useFetch`, `useDispatch`, `useHostAction`, `useSurface`, `usePreview`, `useImmersive`,
+  `useDisplay`, `useOpaque`, `useLocale`, `useAppData`, `useAudio`, `useDevTools`, `useLatest`, `request`, `track`. Plus `formatDuration`/`clamp`/`pct`.
+- **Manifest surfaces**: the page surface (`mount({ cell, page })`) is switched on by `"page": true`.
+  `surfaces` lists the panels the app may be placed on (`desktop`, `phone`, `y70`, `q60`, `monitor`,
+  `lcd-round`, `lcd-square`, `lcd-wide`; legacy `dashboard` and `kraken` still validate), not `["cell", "page"]`.
+  `sizes` takes `1x1`, `2x2`, `2x4`, `4x2`, `4x4` and `2x2round`.
+- **Dispatch actions**: 17 exist (16 in the service plus `diagnostics.supportBundle`, handled by the web host);
+  the list with arguments and results is generated into `docs/guide/dispatch-actions.md`.
 - **`Slider` additions**: `trackFill` controls the accent fill (auto from value, or pass a
   `number` 0..100 to pin the fill end; bipolar ranges auto-fill centre-out). `orientation`
   selects `'inline'` (label+track+value on one row, default), `'stacked'` (label above,
@@ -121,7 +132,8 @@ The same widget as declarative JSON was ~120 lines plus a binding mini-language
   as Cooling, Lighting, etc.) rather than the standard widget section route.
 - **Full capabilities reference**: `sdk/docs/CAPABILITIES.md` - the manifest schema,
   surfaces, all hooks, all components with props, the dispatch action table, and a
-  short device-app example.
+  short device-app example. The developer guide in `sdk/docs/guide/` is the maintained,
+  generated reference.
 - **Build**: `node build.mjs` bundles each `widgets/<id>/index.tsx` to a worker ESM module
   (`dist/<id>/widget.mjs`).
 
@@ -135,14 +147,16 @@ code (a starter app builds to ~1.3 KB).
 ```sh
 node sdk/cli/nexus-app.mjs new my-app     # scaffold nexus.app/1: index.tsx + manifest.json + assets + config
 node sdk/cli/nexus-app.mjs build my-app   # -> my-app/widget.mjs  (--dev, --sourcemap)
-node sdk/cli/nexus-app.mjs dev my-app     # rebuild widget.mjs on change (unminified)
+node sdk/cli/nexus-app.mjs dev my-app     # rebuild widget.mjs on change (esbuild watch, unminified)
 node sdk/cli/nexus-app.mjs validate my-app # check manifest + entry against the nexus.app/1 schema
 #   build also bundles renderer.ts -> renderer.mjs when present (see `Canvas`)
 ```
 
 The shim re-exports exactly what the runtime exports (probed). Runtime source: the installed
 `@hello-nexus/sdk` if resolvable, else this repo's `sdk/runtime` (dev), overridable via
-`NEXUS_SDK_RUNTIME`. In-repo today (not yet a published bin).
+`NEXUS_SDK_RUNTIME`. The manifest vocabulary `validate` checks (surfaces, sizes, capability keys)
+lives in `sdk/cli/schema.mjs`, shared with the guide generator. The package is a private preview on
+GitHub Packages (see `publish/README.md`).
 
 ## Native widget vs sandboxed SDK widget - the exact difference
 
@@ -173,17 +187,17 @@ primitives, and move store/DOM access to SDK hooks. The author mental model is u
 
 ## Packaging
 
-Today each widget bundle is self-contained (~60 KB gz). The big win is a **host-provided
-shared runtime**: ship react/react-dom/@remote-dom/@quilted/threads + the SDK runtime once
+A self-contained widget bundle is ~60 KB gz. The **host-provided shared runtime** removes that: ship react/react-dom/@remote-dom/@quilted/threads + the SDK runtime once
 (host-served, cached), and have author bundles externalize them.
 
 | Build | raw | gzip |
 |---|---|---|
-| self-contained (current) | 186 KB | **60 KB** |
-| framework externalized (shared runtime) | 5.4 KB | **2.2 KB** |
+| self-contained (not shipped) | 186 KB | **60 KB** |
+| framework externalized (shared runtime, shipped) | 5.4 KB | **2.2 KB** |
 
 A ~27× reduction in per-widget download. The host already serves widget code per
-code-session, so the runtime is one extra cached module. (Not yet wired - next step.)
+code-session, so the runtime is one extra cached module. (Wired: `build.mjs` builds it and
+`nexus-app build` externalizes against it.)
 
 ## Convergence: one SDK, two execution modes (how built-ins eventually convert)
 
@@ -202,10 +216,7 @@ mode is not built yet; it is the recommended next milestone after the shared run
 
 ## Status
 
-- Proven end-to-end (real browser, real worker): stopwatch, clock, timer. Host renderer unit
-  tests + 4 sandbox e2e tests green.
-- Not yet: data-driven widgets (weather/screentime need `nexus.*` sensor/fetch wiring into
-  the SDK host), the host-provided shared runtime, inline/trusted mode, control components
-  (`useControl`) end-to-end.
-- Known refinement: the `Stepper` host component is wider than the native vertical-chevron
-  stepper and can overflow a narrow timer cell.
+- Apps live in their own repositories and build with `nexus-app`; none ships inside this repo.
+- Packaging: the host-provided shared runtime is wired (`build.mjs` -> `public/sdk-runtime.mjs`);
+  an app bundle is only the author's code.
+- Remaining gaps are listed in [`SDK-GAPS.md`](SDK-GAPS.md).

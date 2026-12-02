@@ -311,7 +311,7 @@ export interface SectionProps extends WithChildren { title: string; grow?: boole
  *  in its manifest capabilities.mediaImport list; the host refuses to open the
  *  file picker or touch the network for unlisted paths. */
 export interface MediaImportProps {
-  /** Service route to POST the file to, e.g. "/tryx/media". Must be in the
+  /** Service route to POST the file to, e.g. "/mydevice/media". Must be in the
    *  manifest's capabilities.mediaImport allowlist or the button is inert. */
   uploadPath: string;
   /** MIME type filter for the file picker (default "video/*"). */

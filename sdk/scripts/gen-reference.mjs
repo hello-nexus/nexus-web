@@ -1,0 +1,437 @@
+#!/usr/bin/env node
+// Generates the reference sections of the developer guide (sdk/docs/guide) from
+// the SDK source, so the tables cannot drift from the code:
+//
+//   components and props   sdk/runtime/ui.tsx (parsed with the TypeScript compiler)
+//   hooks and signatures   sdk/runtime/sdk.ts barrel -> hooks.tsx, mount.tsx, format.ts
+//   manifest, capability,
+//   surface and size lists sdk/cli/schema.mjs (the same lists `nexus-app validate` uses)
+//   dispatch actions       sdk/docs/guide/dispatch-actions.json (checked in)
+//   examples               sdk/docs/guide/examples/<name>/ (built and validated by the tests)
+//
+// It rewrites every block between `<!-- gen:NAME -->` and `<!-- /gen:NAME -->` in
+// the guide pages, then rebuilds sdk/docs/guide/llms-full.md (the whole guide in
+// one page, for AI agents).
+//
+//   node sdk/scripts/gen-reference.mjs                     rewrite the guide
+//   node sdk/scripts/gen-reference.mjs --check             exit 1 when anything is stale
+//   node sdk/scripts/gen-reference.mjs --actions-from <nexus-service checkout>
+//       refresh dispatch-actions.json from the service's action registry; an action
+//       the service added is appended with a TODO to describe, one it removed is dropped.
+//       The service is private, so its path is always an argument, never a default.
+
+import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { join, dirname, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+import * as SCHEMA from '../cli/schema.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+export const SDK_DIR = join(HERE, '..');
+export const GUIDE_DIR = join(SDK_DIR, 'docs', 'guide');
+const RUNTIME = join(SDK_DIR, 'runtime');
+const CONTRACT = join(SDK_DIR, '..', 'src', 'sandbox', 'contract', 'elements.ts');
+
+// Reading order of the guide. llms-full.md concatenates these in this order.
+export const GUIDE_PAGES = [
+  'index.md', 'authoring-paths.md', 'quick-start.md', 'manifest.md', 'capabilities.md',
+  'components.md', 'hooks.md', 'dispatch-actions.md', 'sensors.md', 'canvas-renderers.md',
+  'developer-mode.md', 'debugging.md', 'gotchas.md', 'examples.md', 'publishing.md',
+];
+
+const read = (p) => readFileSync(p, 'utf8');
+const squash = (s) => s.replace(/\s+/g, ' ').trim();
+// The workspace bans em dashes, en dashes and middle dots, and source comments are
+// free text, so generated prose is normalised rather than trusted.
+const DASHES = new RegExp(`[${String.fromCharCode(0x2014, 0x2013)}]`, 'g');
+const MIDDLE_DOT = new RegExp(String.fromCharCode(0xb7), 'g');
+const clean = (s) => s.replace(DASHES, '-').replace(MIDDLE_DOT, ',');
+const cell = (s) => clean(squash(s)).replace(/\|/g, '\\|');
+const code = (s) => '`' + cell(s) + '`';
+
+// ---- TypeScript helpers ---------------------------------------------------------------
+
+function parse(path) {
+  return ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest, true, path.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+}
+
+// The first paragraph of the last /** */ block directly before a node, or ''.
+function docOf(node, sf) {
+  const ranges = ts.getLeadingCommentRanges(sf.text, node.getFullStart()) ?? [];
+  const blocks = ranges.map((r) => sf.text.slice(r.pos, r.end)).filter((t) => t.startsWith('/**'));
+  if (blocks.length === 0) return '';
+  const body = blocks[blocks.length - 1]
+    .replace(/^\/\*\*/, '').replace(/\*\/$/, '')
+    .split('\n').map((l) => l.replace(/^\s*\*\s?/, '')).join('\n');
+  return clean(squash(body.split(/\n\s*\n/)[0].replace(/\\`/g, '`')));
+}
+
+const isExported = (st) => !!st.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+
+// ---- components -----------------------------------------------------------------------
+
+const CATEGORIES = [
+  ['Layout', ['Stack', 'Grid', 'Frame', 'Spacer', 'Divider', 'Scroll', 'Layer']],
+  ['Content', ['Text', 'Icon', 'Image', 'Video', 'Sprite', 'Badge', 'Empty', 'Section', 'Card', 'YouTube']],
+  ['Data visualization', ['Ring', 'Bar', 'Range', 'Gauge', 'Sparkline', 'Chart']],
+  ['Input', ['Slider', 'Button', 'Stepper', 'Input', 'Toggle', 'Segmented', 'Select', 'ChipGroup', 'Color', 'Curve', 'CopyButton', 'Spinner', 'Manipulable']],
+  ['Composites hosted natively', ['Canvas', 'ClockFace', 'WorldClock', 'ViewHeader', 'MediaImport', 'MediaGrid', 'ConfirmDialog', 'Collapsible', 'Tooltip']],
+];
+
+// One line per component. A component without a line fails generation, so adding a
+// component to ui.tsx forces its documentation to be written.
+const BLURBS = {
+  Stack: 'Flexbox row or column. The basic layout container.',
+  Grid: 'CSS grid container.',
+  Frame: 'A box with a tone background, border, radius and optional cover image.',
+  Spacer: 'Empty space. With `size` a fixed gap in pixels, without it flexible space that fills the remainder.',
+  Divider: 'A horizontal rule.',
+  Scroll: 'A scrollable container. Use it for any list longer than the tile.',
+  Layer: 'A clipped, positioned stage. `Sprite` and `Manipulable` children place themselves freely and may overlap. `onPress` reports a layer-local `{ x, y }`. With `gestures`, drag, pinch and twist edit `Manipulable` children.',
+  Text: 'One run of text. Pass `value` or children. Mixed styles inside one line are not supported.',
+  Icon: 'A Lucide glyph by lowercase name, for example `play`, `cpu`, `thermometer`.',
+  Image: 'An image from an `https:`, `data:` or `blob:` URL, or an app asset.',
+  Video: 'A looping, muted, inline video from an `https:`, `data:` or `blob:` URL.',
+  Sprite: 'One cell of a sprite atlas, placed inside a `Layer`. Ship the atlas once as a `data:` URL and animate by changing `frame`.',
+  Badge: 'A small status pill.',
+  Empty: 'An empty-state block with a title, a hint and an icon.',
+  Section: 'A titled group of children.',
+  Card: 'A surface with an optional title and subtitle. With `interactive` it is pressable.',
+  YouTube: 'A YouTube embed player by video id, 16:9 and as wide as its parent.',
+  Ring: 'A circular progress ring with a centered label.',
+  Bar: 'A horizontal progress bar.',
+  Range: 'A bar that shows a low-to-high span on a scale, for example a temperature range.',
+  Gauge: 'A 270 degree arc meter.',
+  Sparkline: 'A bare single-series polyline.',
+  Chart: 'A multi-series line and area chart.',
+  Slider: 'A value slider. `onInput` fires continuously while dragging, `onChange` on release.',
+  Button: 'A button. With `href` it also opens an `https:` link in the system browser on press.',
+  Stepper: 'A numeric up and down control.',
+  Input: 'A text input. Typing is local; read it through `onValueChange`. `value` only sets it programmatically.',
+  Toggle: 'A boolean switch. Use it for every on and off setting.',
+  Segmented: 'A row of icon and label pills, one active at a time.',
+  Select: 'A dropdown of `{ value, label }` options.',
+  ChipGroup: 'A row of selectable chips, one active at a time.',
+  Color: 'The native HSV color picker with a hex field.',
+  Curve: 'A draggable X and Y curve editor. Drag a point, double-click to add, right-click to remove.',
+  CopyButton: 'A ghost icon button that copies `value` to the clipboard on press.',
+  Spinner: 'A loading arc.',
+  Manipulable: 'A child of a `Layer` with `gestures` that the user can drag, pinch and twist. Reports its normalized transform.',
+  Canvas: 'A GPU canvas drawn by your own renderer module. See the Canvas renderers page.',
+  ClockFace: 'The native clock designs.',
+  WorldClock: 'The native day and night world map with a city list.',
+  ViewHeader: 'The native page header: a title and a tab strip. Use it on a page surface.',
+  MediaImport: 'Host-mediated file pick, crop and upload to a service route listed in `capabilities.mediaImport`. Desktop and LAN only.',
+  MediaGrid: 'The media library grid the panel background picker uses.',
+  ConfirmDialog: 'The native confirm dialog. `open` is controlled by the app.',
+  Collapsible: 'A collapsible section header. Controlled: hold `open` and flip it from `onToggle`.',
+  Tooltip: 'A hover and focus tooltip around one child.',
+};
+
+export function extractUi() {
+  const sf = parse(join(RUNTIME, 'ui.tsx'));
+  const interfaces = new Map();
+  const exportedConsts = [];
+  for (const st of sf.statements) {
+    if (ts.isInterfaceDeclaration(st)) {
+      interfaces.set(st.name.text, {
+        name: st.name.text,
+        doc: docOf(st, sf),
+        extends: (st.heritageClauses ?? []).flatMap((h) => h.types.map((t) => t.expression.getText(sf))),
+        exported: isExported(st),
+        members: st.members.filter(ts.isPropertySignature).map((m) => ({
+          name: m.name.getText(sf),
+          optional: !!m.questionToken,
+          type: squash(m.type ? m.type.getText(sf) : 'unknown'),
+          doc: docOf(m, sf),
+        })),
+      });
+    } else if (ts.isVariableStatement(st) && isExported(st)) {
+      for (const d of st.declarationList.declarations) {
+        const text = d.initializer ? d.initializer.getText(sf) : '';
+        const props = /<(\w+Props)>/.exec(text)?.[1];
+        const tag = /'(ui-[a-z]+)'/.exec(text)?.[1];
+        if (props && tag) exportedConsts.push({ name: d.name.getText(sf), props, tag });
+      }
+    }
+  }
+  const membersOf = (name, seen = new Set()) => {
+    const i = interfaces.get(name);
+    if (!i || seen.has(name)) return [];
+    seen.add(name);
+    const inherited = i.extends.flatMap((e) => membersOf(e, seen));
+    return [...i.members, ...inherited.filter((m) => !i.members.some((o) => o.name === m.name))];
+  };
+  const components = exportedConsts.map((c) => ({ ...c, members: membersOf(c.props) }));
+  const used = new Set(components.map((c) => c.props));
+  const types = [...interfaces.values()].filter((i) => i.exported && !used.has(i.name) && i.members.length > 0);
+  return { components, types };
+}
+
+function tones() {
+  const sf = parse(CONTRACT);
+  let out = [];
+  sf.forEachChild((n) => {
+    if (!ts.isVariableStatement(n)) return;
+    for (const d of n.declarationList.declarations) {
+      if (d.name.getText(sf) !== 'UI_TONES') continue;
+      const arr = ts.isAsExpression(d.initializer) ? d.initializer.expression : d.initializer;
+      out = arr.elements.map((e) => e.text);
+    }
+  });
+  return out;
+}
+
+// Non-exported `type X = ...` aliases in ui.tsx that component props refer to.
+function typeAliases() {
+  const sf = parse(join(RUNTIME, 'ui.tsx'));
+  return sf.statements.filter(ts.isTypeAliasDeclaration).map((t) => ({ name: t.name.text, type: squash(t.type.getText(sf)) }));
+}
+
+function propTable(members) {
+  const rows = members.map((m) => `| ${code(m.name)} | ${code(m.type)} | ${m.optional ? 'no' : 'yes'} | ${cell(m.doc)} |`);
+  return ['| Prop | Type | Required | Notes |', '| --- | --- | --- | --- |', ...rows].join('\n');
+}
+
+function genComponents() {
+  const { components, types } = extractUi();
+  const byName = new Map(components.map((c) => [c.name, c]));
+  const categorized = new Set(CATEGORIES.flatMap(([, names]) => names));
+  const undocumented = components.filter((c) => !categorized.has(c.name) || !BLURBS[c.name]).map((c) => c.name);
+  if (undocumented.length) {
+    throw new Error(`ui.tsx exports components the guide does not describe yet. Add them to CATEGORIES and BLURBS in sdk/scripts/gen-reference.mjs: ${undocumented.join(', ')}`);
+  }
+  const gone = [...categorized].filter((n) => !byName.has(n));
+  if (gone.length) throw new Error(`gen-reference CATEGORIES names components ui.tsx no longer exports: ${gone.join(', ')}`);
+
+  const out = [`Tone tokens (the \`tone\` prop): ${tones().map((t) => '`' + t + '`').join(', ')}.`, ''];
+  const aliases = typeAliases();
+  if (aliases.length) out.push(`Shared prop types: ${aliases.map((a) => `\`${a.name}\` = ${code(a.type)}`).join('; ')}.`, '');
+  for (const [cat, names] of CATEGORIES) {
+    out.push(`### ${cat}`, '');
+    for (const name of names) {
+      const c = byName.get(name);
+      out.push(`#### \`${name}\``, '', `${BLURBS[name]} Host element: \`${c.tag}\`.`, '');
+      out.push(c.members.length ? propTable(c.members) : 'Takes no props.', '');
+    }
+  }
+  out.push('### Supporting types', '');
+  for (const t of types) {
+    out.push(`#### \`${t.name}\``, '');
+    if (t.doc) out.push(t.doc, '');
+    out.push(propTable(t.members), '');
+  }
+  return out.join('\n').trimEnd();
+}
+
+// ---- hooks ----------------------------------------------------------------------------
+
+const REQUIRES = {
+  useSensor: '`sensors.read`', useFetch: '`net.fetch`', request: '`net.fetch`',
+  useDispatch: '`dispatch`', useHostAction: '`dispatch`', useAppData: '`appData`',
+  useAudio: '`audio`', track: '`telemetry`',
+};
+
+export function extractHooks() {
+  const barrel = parse(join(RUNTIME, 'sdk.ts'));
+  const names = [];
+  for (const st of barrel.statements) {
+    if (ts.isExportDeclaration(st) && !st.isTypeOnly && st.exportClause && ts.isNamedExports(st.exportClause)) {
+      for (const e of st.exportClause.elements) if (!e.isTypeOnly) names.push(e.name.text);
+    }
+  }
+  const found = new Map();
+  for (const file of ['mount.tsx', 'hooks.tsx', 'format.ts']) {
+    const sf = parse(join(RUNTIME, file));
+    for (const st of sf.statements) {
+      if (!ts.isFunctionDeclaration(st) || !st.name || !isExported(st)) continue;
+      const tp = st.typeParameters ? `<${st.typeParameters.map((t) => t.getText(sf)).join(', ')}>` : '';
+      const params = st.parameters.map((p) => squash(p.getText(sf))).join(', ');
+      const ret = st.type ? squash(st.type.getText(sf)) : '';
+      found.set(st.name.text, { name: st.name.text, sig: `${st.name.text}${tp}(${params})${ret ? `: ${ret}` : ''}`, doc: docOf(st, sf) });
+    }
+  }
+  const missing = names.filter((n) => !found.has(n));
+  if (missing.length) throw new Error(`sdk.ts exports names with no function declaration the generator can read: ${missing.join(', ')}`);
+  return names.map((n) => found.get(n));
+}
+
+function genHooks() {
+  const rows = extractHooks().map((f) => `| ${code(f.sig)} | ${REQUIRES[f.name] ?? ''} | ${cell(f.doc)} |`);
+  return ['| Signature | Needs capability | Description |', '| --- | --- | --- |', ...rows].join('\n');
+}
+
+// ---- manifest, capabilities, surfaces, sizes ------------------------------------------
+
+function genManifestFields() {
+  const rows = SCHEMA.MANIFEST_FIELDS.map((f) => `| ${code(f.name)} | ${code(f.type)} | ${f.required ? 'yes' : 'no'} | ${cell(f.description)} |`);
+  return ['| Field | Type | Required | Meaning |', '| --- | --- | --- | --- |', ...rows].join('\n');
+}
+
+const list = (xs) => xs.map((s) => '`' + s + '`').join(', ');
+
+function genSurfacesSizes() {
+  return [
+    `Surfaces (\`surfaces\`): ${list(SCHEMA.KNOWN_SURFACES)}. \`kraken\` is the retired name of \`lcd-round\`. The legacy value ${list(SCHEMA.LEGACY_SURFACES)} is accepted and restricts nothing. An unknown surface is a validation warning.`,
+    '',
+    `Sizes (\`sizes\`, \`default_size\`, \`grid_sizes\`), written \`<columns>x<rows>\` in grid cells: ${list(SCHEMA.KNOWN_SIZES)}. An unknown size is a validation error.`,
+    '',
+    `Setting types (\`settings[].type\`): ${list(SCHEMA.SETTING_TYPES)}.`,
+  ].join('\n');
+}
+
+function genCapabilities() {
+  const rows = SCHEMA.CAPABILITY_FIELDS.map((f) => `| ${code(f.key)} | ${code(f.type)} | ${cell(f.description)} |`);
+  return ['| Key | Type | Grants |', '| --- | --- | --- |', ...rows].join('\n');
+}
+
+// ---- dispatch actions -----------------------------------------------------------------
+
+export const ACTIONS_JSON = join(GUIDE_DIR, 'dispatch-actions.json');
+
+function genActions() {
+  const actions = JSON.parse(read(ACTIONS_JSON));
+  const esc = (s) => clean(s).replace(/\|/g, '\\|');
+  const rows = actions.map((a) => `| \`${a.name}\` | ${a.kind} | ${esc(a.args)} | ${esc(a.result)} | ${esc(a.notes)} |`);
+  return [`${actions.length} actions exist.`, '', '| Action | Kind | Arguments | Result | Notes |', '| --- | --- | --- | --- | --- |', ...rows].join('\n');
+}
+
+// ---- examples -------------------------------------------------------------------------
+
+export function listExamples() {
+  const dir = join(GUIDE_DIR, 'examples');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((n) => statSync(join(dir, n)).isDirectory()).sort();
+}
+
+const LANG = { '.json': 'json', '.tsx': 'tsx', '.ts': 'ts', '.mjs': 'js', '.md': 'md', '.svg': 'xml' };
+
+function exampleFiles(dir, base = dir) {
+  const out = [];
+  for (const n of readdirSync(dir).sort()) {
+    if (n === 'node_modules' || n.startsWith('.')) continue;
+    const p = join(dir, n);
+    if (statSync(p).isDirectory()) out.push(...exampleFiles(p, base));
+    else out.push(relative(base, p));
+  }
+  return out;
+}
+
+function genExample(name) {
+  const dir = join(GUIDE_DIR, 'examples', name);
+  const parts = [];
+  // The icon is boilerplate; the guide shows the code and the manifest.
+  for (const f of exampleFiles(dir).filter((x) => !x.startsWith('assets/'))) {
+    const ext = f.slice(f.lastIndexOf('.'));
+    parts.push(`File \`${f}\`:`, '', '```' + (LANG[ext] ?? ''), read(join(dir, f)).trimEnd(), '```', '');
+  }
+  return parts.join('\n').trimEnd();
+}
+
+// ---- banner ---------------------------------------------------------------------------
+
+export function sdkVersion() {
+  return JSON.parse(read(join(SDK_DIR, 'publish', 'package.json'))).version;
+}
+
+function genBanner() {
+  const protocol = /SDK_PROTOCOL_VERSION\s*=\s*(\d+)/.exec(read(CONTRACT))?.[1] ?? '?';
+  return `> **Work in progress.** This guide matches SDK \`@hello-nexus/sdk\` ${sdkVersion()} (SDK protocol ${protocol}). Sections marked "coming in Nexus" describe planned behavior that has not shipped yet.`;
+}
+
+// ---- assembly -------------------------------------------------------------------------
+
+function sections() {
+  const s = {
+    banner: genBanner(),
+    'manifest-fields': genManifestFields(),
+    'surfaces-sizes': genSurfacesSizes(),
+    'capability-fields': genCapabilities(),
+    components: genComponents(),
+    hooks: genHooks(),
+    actions: genActions(),
+    'react-exports': `\`react\`: ${list(SCHEMA.REACT_EXPORTS)}.\n\n\`react/jsx-runtime\`: ${list(SCHEMA.JSX_EXPORTS)}.`,
+  };
+  for (const n of listExamples()) s[`example-${n}`] = genExample(n);
+  return s;
+}
+
+const MARKER = /<!-- gen:([\w-]+) -->\n[\s\S]*?<!-- \/gen:\1 -->/g;
+
+function fill(text, secs, file, used) {
+  return text.replace(MARKER, (_m, name) => {
+    if (!(name in secs)) throw new Error(`${file}: unknown generated section "${name}"`);
+    used.add(name);
+    return `<!-- gen:${name} -->\n${secs[name]}\n<!-- /gen:${name} -->`;
+  });
+}
+
+/** The guide as it should be on disk: a Map of absolute path to content. */
+export function generate() {
+  const secs = sections();
+  const out = new Map();
+  const used = new Set();
+  const pages = [];
+  for (const page of GUIDE_PAGES) {
+    const path = join(GUIDE_DIR, page);
+    if (!existsSync(path)) throw new Error(`guide page missing: sdk/docs/guide/${page}`);
+    const filled = fill(read(path), secs, page, used);
+    out.set(path, filled);
+    pages.push(filled.trimEnd());
+  }
+  const unused = Object.keys(secs).filter((n) => !used.has(n));
+  if (unused.length) throw new Error(`generated sections not placed in any guide page: ${unused.join(', ')}. Add a <!-- gen:NAME --> block for each.`);
+  const header = `# Nexus app developer guide (full text)\n\n${genBanner()}\n\nThis is the whole guide in one page, generated from sdk/docs/guide by sdk/scripts/gen-reference.mjs. Pages are separated by horizontal rules.`;
+  out.set(join(GUIDE_DIR, 'llms-full.md'), `${header}\n\n---\n\n${pages.join('\n\n---\n\n')}\n`);
+  return out;
+}
+
+/** Repo-relative paths whose on-disk content differs from what generate() produces. */
+export function staleFiles() {
+  const stale = [];
+  for (const [path, content] of generate()) {
+    if (!existsSync(path) || read(path) !== content) stale.push(relative(join(SDK_DIR, '..'), path));
+  }
+  return stale;
+}
+
+// ---- refreshing the action list from a service checkout -------------------------------
+
+export function refreshActions(servicePath, jsonPath = ACTIONS_JSON) {
+  const dir = join(servicePath, 'src', 'Widgets', 'AppActions');
+  if (!existsSync(dir)) throw new Error(`${dir} does not exist; pass the root of a nexus-service checkout`);
+  const names = new Set();
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.cs'))) {
+    for (const m of read(join(dir, f)).matchAll(/registry\.Register\("([\w.]+)"/g)) names.add(m[1]);
+  }
+  const current = JSON.parse(read(jsonPath));
+  const kept = current.filter((a) => a.origin === 'host' || names.has(a.name));
+  const dropped = current.filter((a) => !kept.includes(a)).map((a) => a.name);
+  const have = new Set(current.map((a) => a.name));
+  const added = [...names].filter((n) => !have.has(n)).sort();
+  for (const n of added) {
+    kept.push({ name: n, kind: 'read', origin: 'service', args: 'TODO', result: 'TODO', notes: 'TODO: describe this action from its handler.' });
+  }
+  writeFileSync(jsonPath, JSON.stringify(kept, null, 2) + '\n');
+  return { added, dropped, total: kept.length };
+}
+
+// ---- CLI ------------------------------------------------------------------------------
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const args = process.argv.slice(2);
+  const ai = args.indexOf('--actions-from');
+  if (ai >= 0) {
+    if (!args[ai + 1]) { console.error('usage: gen-reference.mjs --actions-from <nexus-service checkout>'); process.exit(1); }
+    const r = refreshActions(args[ai + 1]);
+    console.log(`dispatch-actions.json: ${r.total} actions, added [${r.added.join(', ')}], dropped [${r.dropped.join(', ')}]`);
+  }
+  if (args.includes('--check')) {
+    const stale = staleFiles();
+    if (stale.length) { console.error(`stale guide files (run node sdk/scripts/gen-reference.mjs):\n  ${stale.join('\n  ')}`); process.exit(1); }
+    console.log('guide is up to date');
+  } else {
+    for (const [path, content] of generate()) writeFileSync(path, content);
+    console.log(`wrote ${GUIDE_PAGES.length} guide pages and llms-full.md`);
+  }
+}

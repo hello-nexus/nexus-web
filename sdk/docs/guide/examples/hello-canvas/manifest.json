@@ -1,0 +1,19 @@
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.hello-canvas",
+  "name": "Hello Canvas",
+  "version": "0.1.0",
+  "description": "A GPU canvas drawn by the app's own renderer module.",
+  "author": { "name": "Example Author" },
+  "icon": "assets/icon.svg",
+  "min_nexus_version": "0.42.0",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x2", "4x4"],
+  "default_size": "2x2",
+  "renderers": ["renderer.mjs"],
+  "capabilities": {
+    "config": false,
+    "code": "worker"
+  }
+}

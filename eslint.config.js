@@ -129,7 +129,7 @@ export default defineConfig([
     files: [
       '**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}',
       'src/storybook/**', 'src/sandbox/**', 'src/telemetry/reference/**',
-      'e2e-sandbox/fixtures/**',
+      'e2e-sandbox/fixtures/**', 'sdk/docs/guide/examples/**',
     ],
     rules: { 'i18next/no-literal-string': 'off' },
   },

@@ -2,10 +2,12 @@
 // clamping, percentages) don't get re-encoded per widget. Mirrors the subset of
 // the binding helpers that authors actually used.
 
+/** Limits `value` to the range `lo` to `hi`. */
 export function clamp(value: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, value));
 }
 
+/** Where `value` sits between `lo` and `hi`, as a fraction from 0 to 1 (0 when `lo` equals `hi`). */
 export function pct(value: number, lo: number, hi: number): number {
   if (hi === lo) return 0;
   return clamp((value - lo) / (hi - lo), 0, 1);

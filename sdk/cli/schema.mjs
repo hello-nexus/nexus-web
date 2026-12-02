@@ -1,0 +1,79 @@
+// The nexus.app/1 manifest vocabulary shared by `nexus-app validate` and the
+// developer guide's generated reference (sdk/scripts/gen-reference.mjs). One
+// source: a field added here shows up in both the validator and the docs.
+
+// Mirrors PANEL_SURFACES in src/panel/types.ts. A surface outside this list only
+// warns, so a manifest naming one this CLI has not learned yet still validates.
+// 'kraken' is the retired name of 'lcd-round'; manifests naming it stay valid.
+// 'dashboard' is the legacy vocabulary: it is accepted and restricts nothing.
+export const KNOWN_SURFACES = [
+  'y70', 'q60', 'phone', 'desktop', 'monitor', 'kraken',
+  'lcd-round', 'lcd-square', 'lcd-wide',
+];
+export const LEGACY_SURFACES = ['dashboard'];
+
+// Mirrors VALID_MARKETPLACE_SIZES in src/panel/widgets/registry.ts. Any other size
+// is dropped by the host's picker, so the validator rejects it.
+export const KNOWN_SIZES = ['1x1', '2x2', '2x4', '4x2', '4x4', '2x2round'];
+
+// Capability keys whose value is a string array allowlist, a boolean flag, or the code model.
+export const ARRAY_CAPS = ['net.fetch', 'sensors.read', 'dispatch', 'mediaImport'];
+export const BOOL_CAPS = ['rgb.read', 'rgb.write', 'config', 'appData', 'telemetry', 'audio'];
+
+export const CAPABILITY_FIELDS = [
+  { key: 'sensors.read', type: 'string[]', description: 'Glob patterns of sensor ids the app may read with `useSensor`. Empty or absent: no sensors.' },
+  { key: 'net.fetch', type: 'string[]', description: 'HTTPS host names the app may reach with `useFetch` and `request`, and open as links with `system.openUrl`. Loopback and private addresses are always refused.' },
+  { key: 'dispatch', type: 'string[]', description: 'Host action names the app may call with `useDispatch` and `useHostAction`. An action not listed is refused with HTTP 403.' },
+  { key: 'mediaImport', type: 'string[]', description: 'Service route paths the `MediaImport` component may upload files to.' },
+  { key: 'appData', type: 'boolean', description: 'Grants `useAppData`, one persistent JSON document per key, shared by every instance of the app.' },
+  { key: 'audio', type: 'boolean', description: 'Grants `useAudio`, a host-side WebAudio sampler for PCM the app synthesizes.' },
+  { key: 'telemetry', type: 'boolean', description: 'Grants `track`, anonymous usage events.' },
+  { key: 'config', type: 'boolean', description: 'Whether the app has a settings pane. The service defaults it to true when absent.' },
+  { key: 'rgb.read', type: 'boolean', description: 'Reserved. No host action consumes it yet.' },
+  { key: 'rgb.write', type: 'boolean', description: 'Reserved. No host action consumes it yet.' },
+  { key: 'code', type: '"worker"', description: 'The execution model. Always "worker" for SDK apps.' },
+];
+
+export const MANIFEST_FIELDS = [
+  { name: 'schema', type: '"nexus.app/1"', required: true, description: 'Manifest schema id. Validation warns on any other value.' },
+  { name: 'id', type: 'string', required: true, description: 'Reverse-DNS app id, for example `com.example.myapp`. Lowercase letters, digits, dots and hyphens.' },
+  { name: 'name', type: 'string', required: true, description: 'Display name.' },
+  { name: 'version', type: 'string', required: true, description: 'Semver, for example `0.1.0`.' },
+  { name: 'description', type: 'string', required: false, description: 'One sentence shown in listings.' },
+  { name: 'author', type: '{ name?, url?, email? }', required: false, description: 'Author block.' },
+  { name: 'icon', type: 'string', required: false, description: 'Bundle-relative path of the app icon, for example `assets/icon.svg`.' },
+  { name: 'min_nexus_version', type: 'string', required: false, description: 'Lowest Nexus version that runs the app.' },
+  { name: 'runtime', type: '"sdk"', required: false, description: 'Render runtime. Must be "sdk" when present.' },
+  { name: 'page', type: 'boolean', required: false, description: 'True when the bundle has an expanded page surface (`mount({ cell, page })`). The tile then opens a full page. Default false. This is the only switch for the page surface; `surfaces` does not control it.' },
+  { name: 'surfaces', type: 'string[]', required: false, description: 'Panel surfaces the app may be placed on. See the surface list below. Empty or absent: any panel. The legacy value `dashboard` restricts nothing.' },
+  { name: 'sizes', type: 'string[]', required: false, description: 'Tile sizes the app supports. See the size list below. A list with no valid size falls back to `2x2`.' },
+  { name: 'default_size', type: 'string', required: false, description: 'Size used when the tile is first placed. Must be one of `sizes`.' },
+  { name: 'grid_sizes', type: 'string[]', required: false, description: 'Sizes offered on panels that hold several widgets, when fewer than `sizes`. Each entry must be one of `sizes`.' },
+  { name: 'freeform', type: 'boolean', required: false, description: 'Lets the user drag a tile corner to any span of at least 4 by 4 cells. The app must lay out correctly at every ratio. Default false.' },
+  { name: 'immersive', type: 'boolean', required: false, description: 'Opts the tile into the panel fullscreen immersive view. The app lays out from `useSize()`. Default false.' },
+  { name: 'immersive_double_swipe', type: 'boolean', required: false, description: 'The immersive view needs a second swipe to close. Ignored unless `immersive` is true.' },
+  { name: 'single_instance', type: 'boolean', required: false, description: 'Only one instance may sit on a panel. Default false.' },
+  { name: 'category', type: '"device"', required: false, description: '`device` lists the app under Devices in the sidebar and renders its page in device-page chrome.' },
+  { name: 'preinstalled', type: 'boolean', required: false, description: 'OEM bake-in. Honored for bundled apps only; ignored for side-loaded and Marketplace apps.' },
+  { name: 'listed', type: 'boolean', required: false, description: 'Validated as a boolean when present.' },
+  { name: 'capabilities', type: 'object', required: false, description: 'Permissions the app asks for. See the capability table.' },
+  { name: 'settings', type: 'Setting[]', required: false, description: 'Per-instance settings schema. Each entry needs `key` and `type`; `label`, `default`, `min`, `max`, `step`, `filter`, `options`, `optionLabels`, `optionIcons` are optional.' },
+  { name: 'renderers', type: 'string[]', required: false, description: 'Bundle-relative renderer modules for `Canvas`, built from `renderer.ts` by `nexus-app build`. Each entry must exist and stay inside the app folder.' },
+  { name: 'viewport', type: '{ min?, preferred?, max?, aspect? }', required: false, description: 'Carried into the listing. Not validated.' },
+  { name: 'driver', type: 'object', required: false, description: 'First-party device-driver block. Honored for bundled apps only; third-party apps do not use it.' },
+  { name: 'oem', type: '{ manufacturer?: string[] }', required: false, description: 'OEM gate for `preinstalled`. Bundled apps only.' },
+];
+
+export const SETTING_TYPES = ['sensor', 'rgb-profile', 'color', 'number', 'boolean', 'string', 'select', 'text', 'icon-select'];
+
+// The only `react` and `react/jsx-runtime` exports an app can import: `nexus-app build`
+// replaces both modules with shims over the host runtime that re-export exactly these.
+export const REACT_EXPORTS = [
+  'useState', 'useEffect', 'useContext', 'useReducer', 'useCallback', 'useMemo', 'useRef',
+  'useImperativeHandle', 'useLayoutEffect', 'useDebugValue', 'useDeferredValue', 'useTransition',
+  'useId', 'useSyncExternalStore', 'useInsertionEffect', 'createElement', 'cloneElement',
+  'createContext', 'forwardRef', 'Fragment', 'memo', 'lazy', 'Suspense', 'StrictMode',
+  'Children', 'isValidElement', 'createRef', 'Component', 'PureComponent', 'startTransition', 'version',
+];
+export const JSX_EXPORTS = ['jsx', 'jsxs', 'jsxDEV', 'Fragment'];
+
