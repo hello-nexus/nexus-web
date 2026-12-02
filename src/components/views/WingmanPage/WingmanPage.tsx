@@ -166,6 +166,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     if (!text || asker.state === 'loading' || pending || activity.active > 0) return null;
     setAskOrigin(origin);
     if (override === undefined) setDraft('');
+    const knownBefore = new Set(exchanges.map((e) => e.id));
     const result = await asker.ask(text);
     if (!result) return null;
     let sent: WingmanExchange | null = null;
@@ -181,8 +182,10 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
       // The request failed on the way, but the service may still have run it: count it as sent when the stream or the pending ask shows it.
       const caught = await catchUp();
       const latest = await refresh();
-      sent = caught?.find((e) => e.question === text) ?? null;
-      if (!sent && latest?.pending?.question === text) return null;
+      // Only an exchange that was not in the stream before this ask can be its result, newest first, so a repeated question never matches an old answer.
+      sent = caught?.slice().reverse().find((e) => e.question === text && !knownBefore.has(e.id)) ?? null;
+      if (sent) asker.reset();
+      else if (latest?.pending?.question === text) return null;
     }
     void refresh();
     return sent;

@@ -11,6 +11,9 @@ import type { WingmanExchange } from '../../../api/wingman';
 import type { PanelWidgetSize } from '../../../panel/types';
 import { enqueuePlacement, pendingPlacements, subscribePlacements } from '../../../panel/engine/wingmanPlacementQueue';
 import { MAX_ASK_CHARS } from './wingmanUtils';
+
+// How long Add holds after a click, so a double click queues once but a request that never placed can be queued again.
+const ADD_COOLDOWN_MS = 5000;
 import { Button } from '../../common/Button/Button';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
@@ -58,10 +61,21 @@ export function WingmanWidgetsTab({ blocked, working, pendingQuestion, notice, e
   const [changing, setChanging] = useState<WingmanWidget | null>(null);
   const [deleting, setDeleting] = useState<WingmanWidget | null>(null);
   const createRef = useRef<HTMLDivElement>(null);
-  const [, refreshQueued] = useReducer((n: number) => n + 1, 0);
+  const [queueRevision, refreshQueued] = useReducer((n: number) => n + 1, 0);
   useEffect(() => subscribePlacements(refreshQueued), []);
+  useEffect(() => {
+    const now = Date.now();
+    const end = pendingPlacements().reduce((min, r) => (now - r.at < ADD_COOLDOWN_MS ? Math.min(min, r.at + ADD_COOLDOWN_MS) : min), Infinity);
+    if (!Number.isFinite(end)) return;
+    const timer = window.setTimeout(refreshQueued, Math.max(0, end - now));
+    return () => window.clearTimeout(timer);
+  }, [queueRevision]);
   // The fixed wording around the request is not the user's text, so it does not count against the ask limit.
+  const queuedRecently = (appId: string) => pendingPlacements().some(r => r.appId === appId && Date.now() - r.at < ADD_COOLDOWN_MS);
   const templateLength = (changing ? t('wingman.widgets.askUpdate', { name: changing.name, id: changing.id, request: '' }) : t('wingman.widgets.askCreate', { request: '' })).length;
+  const textLimit = Math.max(1, MAX_ASK_CHARS - templateLength);
+  // Existing text is not trimmed by maxLength when the wording gets longer (Change), so it is cut here.
+  useEffect(() => { setDraft((d) => (d.length > textLimit ? d.slice(0, textLimit) : d)); }, [textLimit]);
 
   // Nothing else on this page watches the registry, so a created or changed widget would keep a stale or empty preview.
   useEffect(() => { void reloadMarketplaceApps(); }, []);
@@ -102,7 +116,7 @@ export function WingmanWidgetsTab({ blocked, working, pendingQuestion, notice, e
                     placeholder={changing ? t('wingman.widgets.create.changePlaceholder') : t('wingman.widgets.create.placeholder')}
                     ariaLabel={changing ? t('wingman.widgets.create.changeTitle', { name: changing.name }) : t('wingman.widgets.create.title')}
                     disabled={working}
-                    maxLength={Math.max(1, MAX_ASK_CHARS - templateLength)}
+                    maxLength={textLimit}
                     onInput={(value) => { setDraft(value); onDraftChange?.(); }}
                     onSubmit={(value) => { void submit(value); }}
                   />
@@ -154,7 +168,7 @@ export function WingmanWidgetsTab({ blocked, working, pendingQuestion, notice, e
                 {widget.description && <p className={styles.description}>{widget.description}</p>}
                 <WingmanWidgetAccess widget={widget} api={api} />
                 <div className={styles.actions}>
-                  <Button size="sm" tone="accent" icon={<Plus size={14} aria-hidden />} disabled={pendingPlacements().some(r => r.appId === widget.id)} onClick={() => addToDashboard(widget)}>{t('wingman.widgets.add')}</Button>
+                  <Button size="sm" tone="accent" icon={<Plus size={14} aria-hidden />} disabled={queuedRecently(widget.id)} onClick={() => addToDashboard(widget)}>{t('wingman.widgets.add')}</Button>
                   <Button size="sm" icon={<Pencil size={14} aria-hidden />} disabled={blocked !== null || working} onClick={() => startChange(widget)}>{t('wingman.widgets.change')}</Button>
                   <Button size="sm" tone="danger" icon={<Trash2 size={14} aria-hidden />} onClick={() => setDeleting(widget)}>{t('wingman.widgets.delete')}</Button>
                 </div>
