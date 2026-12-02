@@ -1948,7 +1948,6 @@
   "devices.tryx.splitModeFull": "Celá obrazovka",
   "devices.tryx.splitModeSplit": "Rozdělená",
   "devices.tryx.splitNoMediaHint": "Nahrajte obrázek nebo video pro tuto část.",
-  "devices.tryx.splitPreviewAreaAria": "Přejít na nastavení: {area}",
   "devices.tryx.splitSensorCpuFreq": "Frekvence CPU",
   "devices.tryx.splitSensorCpuPower": "Výkon CPU",
   "devices.tryx.splitSensorCpuTemp": "Teplota CPU",

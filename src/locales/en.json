@@ -1939,7 +1939,6 @@
   "devices.tryx.splitModeFull": "Full Screen",
   "devices.tryx.splitModeSplit": "Split",
   "devices.tryx.splitNoMediaHint": "Upload a picture or video for this area.",
-  "devices.tryx.splitPreviewAreaAria": "Go to {area} settings",
   "devices.tryx.splitSensorCpuFreq": "CPU frequency",
   "devices.tryx.splitSensorCpuPower": "CPU power",
   "devices.tryx.splitSensorCpuTemp": "CPU temperature",

@@ -265,9 +265,11 @@ export function TryxSplitPreview({ split, media, fullThumb, selected, onSelectAr
           <button
             key={area}
             type="button"
+            data-split-area={area}
+            // Pointer-only: the Left/Right switch below is the one accessible control for the choice.
+            tabIndex={-1}
+            aria-hidden="true"
             className={`${styles.splitPreviewArea} ${selected === area ? styles.splitPreviewAreaSelected : ''}`}
-            aria-pressed={selected === area}
-            aria-label={t('devices.tryx.splitPreviewAreaAria', { area: t(TRYX_SPLIT_AREA_LABEL_KEYS[area]) })}
             onClick={() => onSelectArea(area)}
             style={thumb && !waiting ? { backgroundImage: `url(${thumb})` } : undefined}
           >

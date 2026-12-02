@@ -1939,7 +1939,6 @@
   "devices.tryx.splitModeFull": "전체 화면",
   "devices.tryx.splitModeSplit": "분할",
   "devices.tryx.splitNoMediaHint": "이 영역에 표시할 이미지나 동영상을 업로드하세요.",
-  "devices.tryx.splitPreviewAreaAria": "{area} 설정으로 이동",
   "devices.tryx.splitSensorCpuFreq": "CPU 클럭",
   "devices.tryx.splitSensorCpuPower": "CPU 전력",
   "devices.tryx.splitSensorCpuTemp": "CPU 온도",

@@ -176,10 +176,10 @@ const simThumb = (hue: number): string =>
   `data:image/svg+xml;base64,${btoa(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'><rect width='96' height='96' fill='hsl(${hue} 55% 45%)'/></svg>`)}`;
 
 // Simulated 1:1 gallery: one clip per area plus a shared one.
-const SIM_SPLIT_MEDIA: TryxMediaItem[] = [
-  { name: 'sim-left.h264_1120x1080', label: 'Left clip', thumb: simThumb(200), durationSec: 5, area: 'left' },
-  { name: 'sim-right.h264_1120x1080', label: 'Right clip', thumb: simThumb(20), durationSec: 5, area: 'right' },
-  { name: 'sim-both.h264_1120x1080', label: 'Shared clip', thumb: simThumb(120), durationSec: 5 },
+let simSplitMedia: TryxMediaItem[] = [
+  { name: 'sim-left.h264_1120x1080', thumb: simThumb(200), durationSec: 5, area: 'left' },
+  { name: 'sim-right.h264_1120x1080', thumb: simThumb(20), durationSec: 5, area: 'right' },
+  { name: 'sim-both.h264_1120x1080', thumb: simThumb(120), durationSec: 5 },
 ];
 
 const SIM_SPLIT: TryxSplitSnapshot = {
@@ -378,7 +378,7 @@ export async function installTryxCloudMaterial(id: number): Promise<TryxCloudIns
 // Screen Splitting. Every write applies immediately service-side.
 
 export async function getTryxSplitMedia(): Promise<TryxMediaItem[]> {
-  if (isTryxSimulated()) return SIM_SPLIT_MEDIA;
+  if (isTryxSimulated()) return simSplitMedia;
   const r = await fetchService<{ media: TryxMediaItem[] }>('/tryx/split/media');
   return r?.media ?? [];
 }
@@ -394,7 +394,10 @@ export async function setTryxSplitMedia(area: TryxSplitArea, name: string): Prom
 }
 
 export async function swapTryxSplit(): Promise<boolean> {
-  if (isTryxSimulated()) return true;
+  if (isTryxSimulated()) {
+    simSplitMedia = simSplitMedia.map(m => (m.area === 'left' ? { ...m, area: 'right' } : m.area === 'right' ? { ...m, area: 'left' } : m));
+    return true;
+  }
   return isOk(await postService<OkResponse>('/tryx/split/swap', {}));
 }
 

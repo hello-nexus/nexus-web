@@ -1939,7 +1939,6 @@
   "devices.tryx.splitModeFull": "Ecrã inteiro",
   "devices.tryx.splitModeSplit": "Dividido",
   "devices.tryx.splitNoMediaHint": "Carregue uma imagem ou um vídeo para esta área.",
-  "devices.tryx.splitPreviewAreaAria": "Ir para as definições de {area}",
   "devices.tryx.splitSensorCpuFreq": "Frequência da CPU",
   "devices.tryx.splitSensorCpuPower": "Potência da CPU",
   "devices.tryx.splitSensorCpuTemp": "Temperatura da CPU",

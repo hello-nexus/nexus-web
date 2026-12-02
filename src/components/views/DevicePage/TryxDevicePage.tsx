@@ -101,7 +101,7 @@ import { localizeNumbers } from '../../../lib/units';
 import { useTryxSimulated } from '../../../lib/tryxSimulation';
 import { TryxSlideshowControls } from './TryxSlideshowControls';
 import { TryxSplitEditor } from './TryxSplitPanels';
-import { sameSplitState, splitAreaOverlay, withSplitMedia, withSplitOverlay, swapSplitMedia } from './tryxSplitUtils';
+import { TRYX_STATUS_POLL_MS, sameSplitState, splitAreaOverlay, swapSplitMediaAreas, withSplitMedia, withSplitOverlay, swapSplitMedia } from './tryxSplitUtils';
 import styles from './TryxDevicePage.module.scss';
 import { useReportDeviceWaiting } from './deviceDetecting';
 
@@ -119,7 +119,6 @@ const OVERLAY_ITEM_SLOTS = [0, 1, 2, 3] as const;
 const DEFAULT_OVERLAY_ALIGN: TryxOverlayAlign = 'left';
 const DEFAULT_OVERLAY_DOCKED = true;
 
-const STATUS_POLL_MS = 4000;
 const MEDIA_POLL_MS = 8000;
 const LANDSCAPE_ASPECT = TRYX_MEDIA_WIDTH / TRYX_MEDIA_HEIGHT;
 const PLAY_MODE_LABEL_KEYS: Record<TryxPlayMode, string> = {
@@ -220,6 +219,7 @@ export function TryxDevicePage() {
   const [media, setMedia] = useState<TryxMediaItem[]>([]);
   const [splitMedia, setSplitMedia] = useState<TryxMediaItem[]>([]);
   const [splitOverride, setSplitOverride] = useState<TryxSplitSnapshot | null>(null);
+  const [splitAcked, setSplitAcked] = useState(false);
   const [cloudCatalog, setCloudCatalog] = useState<TryxCloudMaterial[]>([]);
   const [cloudInstallingId, setCloudInstallingId] = useState<number | null>(null);
   const [cloudInstallError, setCloudInstallError] = useState<{ id: number; msg: string } | null>(null);
@@ -346,7 +346,7 @@ export function TryxDevicePage() {
     if (simulated) {
       return () => { aliveRef.current = false; };
     }
-    const statusId = window.setInterval(() => { void refreshStatus(); }, STATUS_POLL_MS);
+    const statusId = window.setInterval(() => { void refreshStatus(); }, TRYX_STATUS_POLL_MS);
     const mediaId = window.setInterval(() => { void refreshMedia(); }, MEDIA_POLL_MS);
     const onFocus = () => { void refreshStatus(); void refreshPresets(); void refreshMedia(); };
     window.addEventListener('focus', onFocus);
@@ -449,12 +449,13 @@ export function TryxDevicePage() {
     if (splitOverride && status?.split && sameSplitState(status.split, splitOverride)) setSplitOverride(null);
   }, [status?.split, splitOverride]);
   // An override another client contradicts never matches a poll; drop it after two polls.
+  // The clock starts once the service has acknowledged the edit, so a slow POST cannot flicker back.
   useEffect(() => {
     // The simulated device never polls, so its edits must hold.
-    if (splitOverride == null || simulated) return;
-    const id = window.setTimeout(() => setSplitOverride(null), STATUS_POLL_MS * 2);
+    if (splitOverride == null || !splitAcked || simulated) return;
+    const id = window.setTimeout(() => setSplitOverride(null), TRYX_STATUS_POLL_MS * 2);
     return () => window.clearTimeout(id);
-  }, [splitOverride, simulated]);
+  }, [splitOverride, splitAcked, simulated]);
   const splitSeenRef = useRef(false);
   useEffect(() => {
     if (splitEnabled || splitSeenRef.current) void refreshMedia();
@@ -553,7 +554,7 @@ export function TryxDevicePage() {
   // An override another client contradicts never matches a poll; drop it after two polls.
   useEffect(() => {
     if (playModeOverride == null) return;
-    const id = window.setTimeout(() => setPlayModeOverride(null), STATUS_POLL_MS * 2);
+    const id = window.setTimeout(() => setPlayModeOverride(null), TRYX_STATUS_POLL_MS * 2);
     return () => window.clearTimeout(id);
   }, [playModeOverride]);
   const slideshow = slideshowOverride ?? status?.slideshow ?? DEFAULT_TRYX_SLIDESHOW;
@@ -723,10 +724,16 @@ export function TryxDevicePage() {
   // The override holds until a polled status shows it, so a poll already in flight cannot flash the old state.
   const commitSplit = useCallback((next: TryxSplitSnapshot, send: () => Promise<boolean>) => {
     setSplitOverride(next);
+    setSplitAcked(false);
     void send().then(ok => {
+      if (!aliveRef.current) return;
       if (ok) {
         void refreshStatus();
-      } else if (aliveRef.current) {
+        setSplitOverride(cur => {
+          if (cur === next) setSplitAcked(true);
+          return cur;
+        });
+      } else {
         setSplitOverride(cur => (cur === next ? null : cur));
       }
     });
@@ -754,8 +761,11 @@ export function TryxDevicePage() {
   const handleSplitSwap = () => {
     if (!split) return;
     // The swap exchanges the gallery tags too, so refetch the lists once it lands.
+    // The service swaps the gallery tags with the clips, so mirror it locally until the refetch lands.
+    setSplitMedia(items => swapSplitMediaAreas(items));
     commitSplit(swapSplitMedia(split), () => swapTryxSplit().then(ok => {
       if (ok) void refreshMedia();
+      else if (aliveRef.current) setSplitMedia(items => swapSplitMediaAreas(items));
       return ok;
     }));
   };
@@ -1016,7 +1026,7 @@ export function TryxDevicePage() {
                 <TryxSplitEditor
                   split={split}
                   area={splitArea}
-                  onAreaChange={setSplitArea}
+                  onAreaChange={area => { setSplitArea(area); setUploadError(false); }}
                   fullThumb={previewThumbUrl}
                   media={splitMedia}
                   uploading={uploading}
@@ -1271,19 +1281,6 @@ export function TryxDevicePage() {
                   })}
                 </div>
               </SettingsSection>}
-
-              <ConfirmModal
-                open={pendingDelete != null}
-                title={t('devices.tryx.deleteMediaTitle')}
-                message={t('devices.tryx.deleteMediaMessage', { name: pendingDelete ?? '' })}
-                confirmLabel={t('common.delete')}
-                onCancel={() => setPendingDelete(null)}
-                onConfirm={() => {
-                  const name = pendingDelete;
-                  setPendingDelete(null);
-                  if (name) void deleteTryxMedia(name).then(() => { void refreshMedia(); void refreshStatus(); });
-                }}
-              />
             </>
           )}
         </div>
@@ -1363,6 +1360,19 @@ export function TryxDevicePage() {
         accept={splitEnabled ? 'video/*,image/*' : 'video/*'}
         className={styles.hiddenInput}
         onChange={handleFileChange}
+      />
+
+      <ConfirmModal
+        open={pendingDelete != null}
+        title={t('devices.tryx.deleteMediaTitle')}
+        message={t('devices.tryx.deleteMediaMessage', { name: pendingDelete ?? '' })}
+        confirmLabel={t('common.delete')}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          const name = pendingDelete;
+          setPendingDelete(null);
+          if (name) void deleteTryxMedia(name).then(() => { void refreshMedia(); void refreshStatus(); });
+        }}
       />
 
       <KlipyPicker

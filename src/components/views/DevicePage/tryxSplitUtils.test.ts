@@ -6,6 +6,7 @@ import {
   sameSplitState,
   splitBadgeSize,
   splitMediaForArea,
+  swapSplitMediaAreas,
   swapSplitMedia,
   toggleSplitSensor,
   withSplitMedia,
@@ -108,5 +109,16 @@ describe('sameSplitState slideshow', () => {
   it('ignores the status-only paused flag but not the settings', () => {
     expect(sameSplitState(withShow({ paused: true }), withShow({ paused: false }))).toBe(true);
     expect(sameSplitState(withShow({}), withShow({ shuffle: true }))).toBe(false);
+  });
+});
+
+describe('swapSplitMediaAreas', () => {
+  it('exchanges left and right tags and leaves untagged clips alone', () => {
+    const items = [
+      { name: 'a', durationSec: 1, area: 'left' as const },
+      { name: 'b', durationSec: 1, area: 'right' as const },
+      { name: 'c', durationSec: 1 },
+    ];
+    expect(swapSplitMediaAreas(items).map(m => m.area)).toEqual(['right', 'left', undefined]);
   });
 });

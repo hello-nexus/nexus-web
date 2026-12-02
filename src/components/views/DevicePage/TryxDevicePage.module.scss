@@ -227,7 +227,7 @@
   flex-direction: column;
   gap: 0.75rem;
   width: 100%;
-  margin-bottom: var(--space-lg, 1.25rem);
+  margin-bottom: var(--space-lg);
 }
 
 // One continuous screen: both halves flush with a thin divider, rounded on the outer frame only.
@@ -275,11 +275,6 @@
     outline: 1px solid rgb(255 255 255 / 0.45);
     outline-offset: -1px;
   }
-
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
 }
 
 // The ring sits inside the frame so the outer clip never cuts it.
@@ -314,8 +309,7 @@
 .splitPreviewBadge {
   padding: 0.05rem 0.4rem;
   border-radius: var(--radius-pill);
-  background: rgb(0 0 0 / 0.45);
-  color: #ffffff;
+  border: 1px solid currentcolor;
   font-size: var(--type-tiny);
   text-shadow: none;
 }

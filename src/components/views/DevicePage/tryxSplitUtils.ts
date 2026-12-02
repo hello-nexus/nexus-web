@@ -40,6 +40,14 @@ export function splitBadgeSize(overlay: TryxSplitAreaOverlay): TryxSplitBadgeSiz
   return overlay.badgeSize === 'large' ? 'large' : 'normal';
 }
 
+/** Status poll cadence of the device page. */
+export const TRYX_STATUS_POLL_MS = 4000;
+
+/** The swap exchanges the gallery tags along with the clips: left becomes right and the reverse. */
+export function swapSplitMediaAreas(items: readonly TryxMediaItem[]): TryxMediaItem[] {
+  return items.map(m => (m.area === 'left' ? { ...m, area: 'right' as const } : m.area === 'right' ? { ...m, area: 'left' as const } : m));
+}
+
 export const SPLIT_CLIP_SUFFIX = '.h264_1120x1080';
 
 /** Neutral overlay for a service that reports none yet. */
