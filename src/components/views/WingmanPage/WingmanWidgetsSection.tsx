@@ -24,6 +24,9 @@ function accessEntries(widget: WingmanWidget): AccessEntry[] {
   return entries;
 }
 
+// The exact entries on screen, so an entry added by a concurrent update stays pending until it is seen.
+const shownPending = (widget: WingmanWidget): WingmanWidgetGrant => ({ hosts: widget.pending.hosts, actions: widget.pending.actions });
+
 const grantFor = (entry: AccessEntry): WingmanWidgetGrant =>
   entry.kind === 'host' ? { hosts: [entry.value] } : { actions: [entry.value] };
 
@@ -85,7 +88,7 @@ export function WingmanWidgetsSection({ enabled }: { enabled: boolean }) {
               state={widget.pending.hosts.length + widget.pending.actions.length > 0 ? { label: t('wingman.widgets.waiting'), tone: 'warn' } : undefined}
             >
               {widget.pending.hosts.length + widget.pending.actions.length > 1 && (
-                <Button size="sm" tone="accent" icon={<Check size={14} aria-hidden />} onClick={() => { void guard(() => api.approve(widget.id, { all: true })); }}>
+                <Button size="sm" tone="accent" icon={<Check size={14} aria-hidden />} onClick={() => { void guard(() => api.approve(widget.id, shownPending(widget))); }}>
                   {t('wingman.widgets.approveAll')}
                 </Button>
               )}
@@ -127,7 +130,7 @@ export function WingmanWidgetApprovals({ enabled }: { enabled: boolean }) {
           key={widget.id}
           tone="warning"
           role="status"
-          actions={<Button size="sm" tone="accent" onClick={() => { void guard(() => api.approve(widget.id, { all: true })); }}>{t('wingman.widgets.approveAll')}</Button>}
+          actions={<Button size="sm" tone="accent" onClick={() => { void guard(() => api.approve(widget.id, shownPending(widget))); }}>{t('wingman.widgets.approveAll')}</Button>}
         >
           <NoticeHeadline>{t('wingman.widgets.approvalTitle', { name: widget.name })}</NoticeHeadline>
           <NoticeSecondary>{[...widget.pending.hosts, ...widget.pending.actions.map(a => actionLabel(t, a))].join(', ')}</NoticeSecondary>

@@ -90,7 +90,7 @@ describe('WingmanWidgetsSection', () => {
     vi.mocked(approveWingmanWidget).mockResolvedValue(approvedAll);
     render(<WingmanWidgetsSection enabled />);
     fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.approveAll' }));
-    expect(approveWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { all: true });
+    expect(approveWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] });
     await waitFor(() => expect(screen.queryByRole('button', { name: 'wingman.widgets.approve' })).toBeNull());
   });
 
@@ -137,7 +137,7 @@ describe('WingmanWidgetApprovals', () => {
     expect(await screen.findByText(/wingman.widgets.approvalTitle name=Weather/)).toBeInTheDocument();
     expect(screen.queryByText(/name=CPU/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.approveAll' }));
-    expect(approveWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { all: true });
+    expect(approveWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] });
     await waitFor(() => expect(screen.queryByText(/approvalTitle/)).toBeNull());
   });
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   WINGMAN_WIDGETS_TOPIC, approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, revokeWingmanWidget,
   type WingmanWidget, type WingmanWidgetFrame, type WingmanWidgetGrant,
@@ -14,24 +14,32 @@ export function useWingmanWidgets(enabled: boolean) {
   const [widgets, setWidgets] = useState<WingmanWidget[]>([]);
   const [failed, setFailed] = useState(false);
 
+  const generation = useRef(0);
+
   const refresh = useCallback(async () => {
+    const mine = ++generation.current;
     const next = await fetchWingmanWidgets().catch(() => null);
-    if (next) setWidgets(next);
+    if (next && mine === generation.current) setWidgets(next);
     return next !== null;
   }, []);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      generation.current++;
+      setWidgets([]);
+      return;
+    }
     void refresh();
   }, [enabled, refresh]);
 
   useTopicCallback(WINGMAN_WIDGETS_TOPIC, enabled, (raw) => {
     const frame = raw as WingmanWidgetFrame | null;
-    if (frame && frame.kind !== 'place') void refresh();
+    if (frame && frame.kind !== 'place' && frame.kind !== 'error') void refresh();
   });
 
   const mutate = useCallback(async (request: () => Promise<WingmanWidget | null>) => {
     const updated = await request().catch(() => null);
+    generation.current++;
     setFailed(updated === null);
     if (updated) setWidgets(list => list.map(w => (w.id === updated.id ? updated : w)));
     return updated !== null;

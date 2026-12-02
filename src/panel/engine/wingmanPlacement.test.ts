@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { PanelLayout, PanelWidget } from '../types';
-import { claimPlacement, placementSizes, planWingmanPlacement, resetPlacementClaimsForTests } from './wingmanPlacement';
+import { placementSizes, planWingmanPlacement } from './wingmanPlacement';
 
 const capacity = { gridCols: 4, pageRows: 4 };
 const TYPE = 'app:local.wingman.cpu';
@@ -45,20 +45,5 @@ describe('planWingmanPlacement', () => {
   it('applies the widget default config for the size it landed at', () => {
     const next = planWingmanPlacement(layoutOf([]), TYPE, ['2x2'], capacity, size => ({ size }));
     expect(next?.pages[0].widgets[0].config).toEqual({ size: '2x2' });
-  });
-});
-
-describe('claimPlacement', () => {
-  beforeEach(() => { resetPlacementClaimsForTests(); });
-
-  it('lets the first claim of a request through and refuses the repeat', () => {
-    expect(claimPlacement('req-1')).toBe(true);
-    expect(claimPlacement('req-1')).toBe(false);
-    expect(claimPlacement('req-2')).toBe(true);
-  });
-
-  it('refuses a request another window already claimed through shared storage', () => {
-    window.localStorage.setItem('nexus.wingman.placeClaims', JSON.stringify(['req-9']));
-    expect(claimPlacement('req-9')).toBe(false);
   });
 });

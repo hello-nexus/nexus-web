@@ -37,32 +37,3 @@ export function planWingmanPlacement(
   }
   return null;
 }
-
-const CLAIM_KEY = 'nexus.wingman.placeClaims';
-const MAX_CLAIMS = 20;
-const handled = new Set<string>();
-
-/**
- * True for the first window to claim a placement request. Windows and tabs of
- * one origin share localStorage, so the claim holds across them; without
- * storage only this window's memory dedupes.
- */
-export function claimPlacement(requestId: string): boolean {
-  if (handled.has(requestId)) return false;
-  handled.add(requestId);
-  try {
-    const raw = window.localStorage.getItem(CLAIM_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    const claims = Array.isArray(parsed) ? parsed.filter((c): c is string => typeof c === 'string') : [];
-    if (claims.includes(requestId)) return false;
-    window.localStorage.setItem(CLAIM_KEY, JSON.stringify([...claims, requestId].slice(-MAX_CLAIMS)));
-  } catch {
-    return true;
-  }
-  return true;
-}
-
-export function resetPlacementClaimsForTests(): void {
-  handled.clear();
-  try { window.localStorage.removeItem(CLAIM_KEY); } catch { /* storage unavailable */ }
-}

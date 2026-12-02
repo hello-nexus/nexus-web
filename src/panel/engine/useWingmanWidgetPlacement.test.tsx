@@ -1,103 +1,102 @@
 import { act, render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const reloadMarketplaceApps = vi.fn(() => Promise.resolve(true));
+const reloadMarketplaceApps = vi.hoisted(() => vi.fn(() => Promise.resolve(true)));
 vi.mock('../../widgets/marketplaceRegistry', () => ({
   reloadMarketplaceApps: () => reloadMarketplaceApps(),
-  getMarketplaceListing: (id: string) => (id === 'local.wingman.cpu'
-    ? { id, name: 'CPU', version: '1.0.0', sizes: ['2x2', '4x2'], defaultSize: '2x2', source: 'wingman' }
+  getMarketplaceListing: (id: string) => (id.startsWith('local.wingman.')
+    ? { id, name: id, version: '1.0.0', sizes: ['2x2', '4x2'], defaultSize: '2x2', source: 'wingman' }
     : undefined),
   typeForMarketplace: (id: string) => `app:${id}`,
 }));
 vi.mock('../widgets/registry', () => ({ lookupApp: () => undefined }));
 
-import { MultiplexContext, type MultiplexContextValue } from '../../hooks/useMultiplexSocket';
-import { WINGMAN_WIDGETS_TOPIC, type WingmanWidgetFrame } from '../../api/wingmanWidgets';
 import type { PanelLayout } from '../types';
 import { useWingmanWidgetPlacement } from './useWingmanWidgetPlacement';
-import { resetPlacementClaimsForTests } from './wingmanPlacement';
+import { enqueuePlacement, pendingPlacements, resetPlacementQueueForTests } from './wingmanPlacementQueue';
 
-const layout: PanelLayout = { layoutSchemaVersion: 1, surface: 'desktop', pages: [{ id: 'p1', widgets: [] }] };
+const empty: PanelLayout = { layoutSchemaVersion: 1, surface: 'desktop', pages: [{ id: 'p1', widgets: [] }] };
 const capacity = { gridCols: 4, pageRows: 4 };
 
 function mount(opts: { enabled?: boolean; layoutLoaded?: boolean } = {}) {
   const setLayout = vi.fn();
-  const listeners = new Set<(data: unknown) => void>();
-  const ctx = {
-    subscribe: (topic: string, fn: (data: unknown) => void) => { if (topic === WINGMAN_WIDGETS_TOPIC) listeners.add(fn); },
-    unsubscribe: (_topic: string, fn: (data: unknown) => void) => { listeners.delete(fn); },
-    connected: true,
-    transport: 'lan',
-  } as unknown as MultiplexContextValue;
   function Probe() {
-    useWingmanWidgetPlacement({ enabled: opts.enabled ?? true, layoutLoaded: opts.layoutLoaded ?? true, layout, setLayout, capacity });
+    useWingmanWidgetPlacement({ enabled: opts.enabled ?? true, layoutLoaded: opts.layoutLoaded ?? true, layout: empty, setLayout, capacity });
     return null;
   }
-  render(<MultiplexContext.Provider value={ctx}><Probe /></MultiplexContext.Provider>);
-  const emit = async (frame: Partial<WingmanWidgetFrame>) => {
-    await act(async () => { for (const fn of listeners) fn({ revision: 1, appId: 'local.wingman.cpu', ...frame }); });
-  };
-  return { setLayout, emit, subscribed: () => listeners.size };
+  render(<Probe />);
+  return setLayout;
 }
 
+const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
 beforeEach(() => {
-  resetPlacementClaimsForTests();
-  reloadMarketplaceApps.mockClear();
+  resetPlacementQueueForTests();
+  reloadMarketplaceApps.mockReset();
+  reloadMarketplaceApps.mockResolvedValue(true);
   Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true);
 });
 
 describe('useWingmanWidgetPlacement', () => {
-  it('places the widget at the requested size after reloading the registry', async () => {
-    const { setLayout, emit } = mount();
-    await emit({ kind: 'place', requestId: 'r1', size: '4x2' });
-    expect(reloadMarketplaceApps).toHaveBeenCalledTimes(1);
+  it('places a request that was queued before the dashboard mounted', async () => {
+    enqueuePlacement({ requestId: 'r1', appId: 'local.wingman.cpu', size: '4x2' });
+    const setLayout = mount();
+    await settle();
     expect(setLayout).toHaveBeenCalledTimes(1);
     expect(setLayout.mock.calls[0][0].pages[0].widgets[0]).toMatchObject({ type: 'app:local.wingman.cpu', size: '4x2', col: 0, row: 0 });
+    expect(pendingPlacements()).toEqual([]);
   });
 
-  it('acts once for a request id however many times it arrives', async () => {
-    const { setLayout, emit } = mount();
-    await emit({ kind: 'place', requestId: 'r1' });
-    await emit({ kind: 'place', requestId: 'r1' });
+  it('places a request queued while the dashboard is open', async () => {
+    const setLayout = mount();
+    await settle();
+    act(() => { enqueuePlacement({ requestId: 'r2', appId: 'local.wingman.cpu' }); });
+    await settle();
     expect(setLayout).toHaveBeenCalledTimes(1);
   });
 
-  it('lets a second window that mounts later see the first window claim', async () => {
-    const first = mount();
-    const second = mount();
-    await first.emit({ kind: 'place', requestId: 'r2' });
-    await second.emit({ kind: 'place', requestId: 'r2' });
-    expect(first.setLayout.mock.calls.length + second.setLayout.mock.calls.length).toBe(1);
+  it('builds each request of one pass on the previous one', async () => {
+    enqueuePlacement({ requestId: 'a', appId: 'local.wingman.cpu', size: '2x2' });
+    enqueuePlacement({ requestId: 'b', appId: 'local.wingman.gpu', size: '2x2' });
+    const setLayout = mount();
+    await settle();
+    expect(setLayout).toHaveBeenCalledTimes(2);
+    expect(setLayout.mock.calls[1][0].pages[0].widgets.map((w: { type: string }) => w.type)).toEqual(['app:local.wingman.cpu', 'app:local.wingman.gpu']);
   });
 
-  it('ignores frames that are not placement requests', async () => {
-    const { setLayout, emit } = mount();
-    await emit({ kind: 'created' });
-    await emit({ kind: 'approval' });
-    await emit({ kind: 'place' });
+  it('keeps the request queued when the registry reload fails, and places it on the next trigger', async () => {
+    reloadMarketplaceApps.mockResolvedValueOnce(false);
+    enqueuePlacement({ requestId: 'r3', appId: 'local.wingman.cpu' });
+    const setLayout = mount();
+    await settle();
     expect(setLayout).not.toHaveBeenCalled();
-  });
-
-  it('does nothing when no dashboard is open', async () => {
-    const { setLayout, emit, subscribed } = mount({ enabled: false });
-    await emit({ kind: 'place', requestId: 'r3' });
-    expect(subscribed()).toBe(0);
-    expect(setLayout).not.toHaveBeenCalled();
-  });
-
-  it('skips a hidden window without claiming, so a visible one can act', async () => {
-    const { setLayout, emit } = mount();
-    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
-    await emit({ kind: 'place', requestId: 'r4' });
-    expect(setLayout).not.toHaveBeenCalled();
-    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
-    await emit({ kind: 'place', requestId: 'r4' });
+    expect(pendingPlacements()).toHaveLength(1);
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await settle();
     expect(setLayout).toHaveBeenCalledTimes(1);
   });
 
-  it('does not place while the layout is still loading', async () => {
-    const { setLayout, emit } = mount({ layoutLoaded: false });
-    await emit({ kind: 'place', requestId: 'r5' });
+  it('leaves the request for a focused window when this one is not focused', async () => {
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    enqueuePlacement({ requestId: 'r4', appId: 'local.wingman.cpu' });
+    const setLayout = mount();
+    await settle();
     expect(setLayout).not.toHaveBeenCalled();
+    expect(pendingPlacements()).toHaveLength(1);
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await settle();
+    expect(setLayout).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing without a dashboard or before the layout loads', async () => {
+    enqueuePlacement({ requestId: 'r5', appId: 'local.wingman.cpu' });
+    const off = mount({ enabled: false });
+    const loading = mount({ layoutLoaded: false });
+    await settle();
+    expect(off).not.toHaveBeenCalled();
+    expect(loading).not.toHaveBeenCalled();
+    expect(pendingPlacements()).toHaveLength(1);
   });
 });
