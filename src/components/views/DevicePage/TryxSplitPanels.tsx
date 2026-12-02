@@ -33,6 +33,7 @@ import {
   splitAreaMedia,
   splitAreaOverlay,
   splitBadgeSize,
+  splitClipLabel,
   splitMediaForArea,
   toggleSplitSensor,
 } from './tryxSplitUtils';
@@ -44,8 +45,6 @@ const SPLIT_ASPECT = TRYX_SPLIT_MEDIA_WIDTH / TRYX_SPLIT_MEDIA_HEIGHT;
 // Fallback thumbnail for a clip with no local frame.
 const MEDIA_PLACEHOLDER =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 48'%3E%3Crect width='96' height='48' fill='%23808890' opacity='0.10'/%3E%3C/svg%3E";
-
-const clipDisplayName = (name: string): string => name.split('.h264_')[0] || name;
 
 function splitSensorLabel(t: (key: string) => string, id: string, catalog: readonly TryxSplitSensor[]): string {
   const key = TRYX_SPLIT_SENSOR_LABEL_KEYS[id];
@@ -101,7 +100,7 @@ function TryxSplitAreaPanel({ split, area, media, uploading, uploadFailed, pause
               <EffectCard
                 key={`${area}-${item.name}`}
                 asDiv
-                label={item.label ?? clipDisplayName(item.name)}
+                label={splitClipLabel(item)}
                 thumbUrl={item.thumb ?? MEDIA_PLACEHOLDER}
                 thumbStatic
                 thumbAspect={SPLIT_ASPECT}

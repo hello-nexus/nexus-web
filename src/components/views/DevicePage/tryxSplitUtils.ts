@@ -48,6 +48,14 @@ export function swapSplitMediaAreas(items: readonly TryxMediaItem[]): TryxMediaI
   return items.map(m => (m.area === 'left' ? { ...m, area: 'right' as const } : m.area === 'right' ? { ...m, area: 'left' as const } : m));
 }
 
+const MEDIA_EXTENSION = /\.(png|jpe?g|gif|webp|bmp|mp4|mov|m4v|webm|mkv|avi)$/i;
+
+/** Gallery card name: the device filename or label without the encode suffix or the source extension, like the full-screen gallery. */
+export function splitClipLabel(item: TryxMediaItem): string {
+  const base = item.label ?? (item.name.split('.h264_')[0] || item.name);
+  return base.replace(MEDIA_EXTENSION, '');
+}
+
 export const SPLIT_CLIP_SUFFIX = '.h264_1120x1080';
 
 /** Neutral overlay for a service that reports none yet. */

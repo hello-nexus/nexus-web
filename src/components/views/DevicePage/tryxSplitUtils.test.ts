@@ -5,6 +5,7 @@ import {
   isSplitClip,
   sameSplitState,
   splitBadgeSize,
+  splitClipLabel,
   splitMediaForArea,
   swapSplitMediaAreas,
   swapSplitMedia,
@@ -120,5 +121,18 @@ describe('swapSplitMediaAreas', () => {
       { name: 'c', durationSec: 1 },
     ];
     expect(swapSplitMediaAreas(items).map(m => m.area)).toEqual(['right', 'left', undefined]);
+  });
+});
+
+describe('splitClipLabel', () => {
+  const item = (name: string, label?: string) => ({ name, label, durationSec: 1 });
+  it('drops the encode suffix and the source extension', () => {
+    expect(splitClipLabel(item('531.png.h264_1120x1080'))).toBe('531');
+    expect(splitClipLabel(item('273.mp4.h264_1120x1080'))).toBe('273');
+    expect(splitClipLabel(item('594.PNG'))).toBe('594');
+  });
+  it('keeps a human label and a name with no extension', () => {
+    expect(splitClipLabel(item('a.h264_1120x1080', 'Sunset'))).toBe('Sunset');
+    expect(splitClipLabel(item('my clip.h264_1120x1080'))).toBe('my clip');
   });
 });
