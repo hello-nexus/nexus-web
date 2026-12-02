@@ -496,8 +496,10 @@ export interface LightingDevice {
   saturation?: number;
   /** True when the device offers a frame-rate cap (slow-bus hardware). */
   rateCapSupported?: boolean;
-  /** The user's frame-rate cap in FPS; null = Off. */
+  /** The effective frame-rate cap in FPS (the user's choice, else the device default); null = Off. */
   maxRateHz?: number | null;
+  /** The cap the device runs at until the user picks one; absent when it has none. */
+  defaultMaxRateHz?: number | null;
   /** How each LED reads the effect: its own spot, or the nearest area split as cells, rows or columns. */
   sampling?: SamplingMode;
   /** How the pixels of one LED's read combine into its color; absent means standard. */
