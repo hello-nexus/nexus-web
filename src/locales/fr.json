@@ -3634,6 +3634,7 @@
   "lighting.ledMap.modeNone": "Aucun",
   "lighting.ledMap.parkedTooltip": "Glissez dans le cadre pour restaurer",
   "lighting.ledMap.rateCap": "Limite d'images",
+  "lighting.ledMap.rateCapDefault": "Par défaut ({hz} Hz)",
   "lighting.ledMap.rateCapFailed": "Impossible de modifier la limite de cadence d'images",
   "lighting.ledMap.rateCapHint": "Limite la fréquence de mise à jour de l'éclairage de cet appareil. Choisissez une valeur plus basse si l'appareil ou votre PC saccade ou se comporte mal pendant les effets animés.",
   "lighting.ledMap.rateCapHz": "{hz} Hz",

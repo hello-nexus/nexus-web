@@ -3672,6 +3672,7 @@
   "lighting.ledMap.modeNone": "Žádný",
   "lighting.ledMap.parkedTooltip": "Přetažením do rámu obnovíte",
   "lighting.ledMap.rateCap": "Limit snímků",
+  "lighting.ledMap.rateCapDefault": "Výchozí ({hz} Hz)",
   "lighting.ledMap.rateCapFailed": "Limit snímkové frekvence se nepodařilo změnit",
   "lighting.ledMap.rateCapHint": "Omezuje, jak často se osvětlení tohoto zařízení aktualizuje. Zvolte nižší hodnotu, pokud zařízení nebo vaše PC při animovaných efektech sekají nebo se chovají neobvykle.",
   "lighting.ledMap.rateCapHz": "{hz} Hz",

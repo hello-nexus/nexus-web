@@ -3634,6 +3634,7 @@
   "lighting.ledMap.modeNone": "Geen",
   "lighting.ledMap.parkedTooltip": "Sleep in het frame om te herstellen",
   "lighting.ledMap.rateCap": "Framelimiet",
+  "lighting.ledMap.rateCapDefault": "Standaard ({hz} Hz)",
   "lighting.ledMap.rateCapFailed": "Kan de framesnelheidslimiet niet wijzigen",
   "lighting.ledMap.rateCapHint": "Beperkt hoe vaak de verlichting van dit apparaat wordt bijgewerkt. Kies een lagere waarde als het apparaat of je pc hapert of zich vreemd gedraagt tijdens geanimeerde effecten.",
   "lighting.ledMap.rateCapHz": "{hz} Hz",

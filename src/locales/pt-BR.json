@@ -3634,6 +3634,7 @@
   "lighting.ledMap.modeNone": "Nenhum",
   "lighting.ledMap.parkedTooltip": "Arraste para o quadro para restaurar",
   "lighting.ledMap.rateCap": "Limite de quadros",
+  "lighting.ledMap.rateCapDefault": "Padrão ({hz} Hz)",
   "lighting.ledMap.rateCapFailed": "Não foi possível alterar o limite de taxa de quadros",
   "lighting.ledMap.rateCapHint": "Limita a frequência com que a iluminação deste dispositivo é atualizada. Escolha um valor menor se o dispositivo ou o seu PC travar ou se comportar mal durante efeitos animados.",
   "lighting.ledMap.rateCapHz": "{hz} Hz",

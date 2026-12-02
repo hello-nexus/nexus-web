@@ -3634,6 +3634,7 @@
   "lighting.ledMap.modeNone": "Nessuna",
   "lighting.ledMap.parkedTooltip": "Trascina nel riquadro per ripristinare",
   "lighting.ledMap.rateCap": "Limite fotogrammi",
+  "lighting.ledMap.rateCapDefault": "Predefinito ({hz} Hz)",
   "lighting.ledMap.rateCapFailed": "Impossibile modificare il limite dei fotogrammi",
   "lighting.ledMap.rateCapHint": "Limita la frequenza con cui si aggiorna l'illuminazione di questo dispositivo. Scegli un valore più basso se il dispositivo o il tuo PC scatta o si comporta in modo anomalo durante gli effetti animati.",
   "lighting.ledMap.rateCapHz": "{hz} Hz",

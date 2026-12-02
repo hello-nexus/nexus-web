@@ -3634,6 +3634,7 @@
   "lighting.ledMap.modeNone": "なし",
   "lighting.ledMap.parkedTooltip": "フレーム内にドラッグして復元",
   "lighting.ledMap.rateCap": "フレーム上限",
+  "lighting.ledMap.rateCapDefault": "デフォルト ({hz} Hz)",
   "lighting.ledMap.rateCapFailed": "フレームレートの上限を変更できませんでした",
   "lighting.ledMap.rateCapHint": "このデバイスのライティングが更新される頻度を制限します。アニメーションエフェクト中にデバイスやPCがカクついたり不具合が出たりする場合は、低い値を選んでください。",
   "lighting.ledMap.rateCapHz": "{hz} Hz",

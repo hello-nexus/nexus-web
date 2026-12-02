@@ -3634,6 +3634,7 @@
   "lighting.ledMap.modeNone": "없음",
   "lighting.ledMap.parkedTooltip": "프레임 안으로 드래그하여 복원",
   "lighting.ledMap.rateCap": "프레임 제한",
+  "lighting.ledMap.rateCapDefault": "기본값 ({hz} Hz)",
   "lighting.ledMap.rateCapFailed": "프레임 속도 제한을 변경할 수 없습니다",
   "lighting.ledMap.rateCapHint": "이 장치의 조명이 업데이트되는 빈도를 제한합니다. 애니메이션 효과 중에 장치나 PC가 끊기거나 오작동하면 더 낮은 값을 선택하세요.",
   "lighting.ledMap.rateCapHz": "{hz} Hz",

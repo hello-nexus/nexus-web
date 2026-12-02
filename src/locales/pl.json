@@ -3672,6 +3672,7 @@
   "lighting.ledMap.modeNone": "Brak",
   "lighting.ledMap.parkedTooltip": "Przeciagnij do ramki, aby przywrocic",
   "lighting.ledMap.rateCap": "Limit klatek",
+  "lighting.ledMap.rateCapDefault": "Domyślnie ({hz} Hz)",
   "lighting.ledMap.rateCapFailed": "Nie udało się zmienić limitu liczby klatek",
   "lighting.ledMap.rateCapHint": "Ogranicza, jak często odświeża się podświetlenie tego urządzenia. Wybierz niższą wartość, jeśli urządzenie lub komputer zacina się albo działa nieprawidłowo podczas animowanych efektów.",
   "lighting.ledMap.rateCapHz": "{hz} Hz",
