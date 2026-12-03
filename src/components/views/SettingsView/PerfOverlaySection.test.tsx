@@ -281,13 +281,11 @@ describe('PerfOverlaySection', () => {
       await waitFor(() => expect(screen.queryByText('settings.perfOverlay.presets.deleteFailed')).toBeNull());
     });
 
-    it('does not read back after a successful write', async () => {
+    it('reads the service back once after a write settles', async () => {
       await openModal();
       const reads = vi.mocked(fetchPerfOverlay).mock.calls.length;
       fireEvent.click(itemToggle('fps'));
-      await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalled());
-      await act(async () => { await Promise.resolve(); });
-      expect(vi.mocked(fetchPerfOverlay).mock.calls.length).toBe(reads);
+      await waitFor(() => expect(vi.mocked(fetchPerfOverlay).mock.calls.length).toBe(reads + 1));
     });
 
     it('reads the service back after a refused write', async () => {
@@ -398,14 +396,15 @@ describe('PerfOverlaySection', () => {
         await waitFor(() => expect(screen.getByRole('slider', { name: 'settings.perfOverlay.position.offsetX' })).toBeEnabled());
       });
 
-      it('drops an uncommitted drag when the service answers', async () => {
+      it('keeps a drag in progress when the service answers mid-gesture, then sends it on release', async () => {
         await openPosition();
         const slider = screen.getByRole('slider', { name: 'settings.perfOverlay.position.offsetY' });
         fireEvent.change(slider, { target: { value: '90' } });
-        expect(slider).toHaveValue('90');
         await act(async () => { topic.cbs.prefs!(); });
-        await waitFor(() => expect(screen.getByRole('slider', { name: 'settings.perfOverlay.position.offsetY' })).toHaveValue('0'));
+        expect(screen.getByRole('slider', { name: 'settings.perfOverlay.position.offsetY' })).toHaveValue('90');
         expect(patchPerfOverlay).not.toHaveBeenCalled();
+        fireEvent.keyUp(slider, { key: 'ArrowRight' });
+        await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ offsetY: 90 }));
       });
 
       it('picks one of six anchors', async () => {

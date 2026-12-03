@@ -11,8 +11,6 @@ export type PresetOutcome = PerfOverlayPresetResult['kind'];
 
 export interface PerfOverlayApi {
   state: PerfOverlayState | null;
-  /** Bumps whenever the service's own answer replaces the state, so anything holding a local draft can drop it. */
-  version: number;
   /** Applies a patch at once and sends it; the service's answer replaces the local guess. */
   apply: (patch: PerfOverlayPatch) => Promise<void>;
   savePreset: (name: string) => Promise<PresetOutcome>;
@@ -24,27 +22,23 @@ export interface PerfOverlayApi {
  * The overlay's service state: read on mount and on every `prefs` signal (the hotkey and tray flip `enabled`
  * from outside), written with optimistic patches. Each write builds on the optimistic state its predecessors
  * left, so only the answer to the LAST write issued is applied: an earlier answer arriving late, or after a
- * newer edit, would otherwise wipe that edit. A failed write (or a refused one) falls back to a read.
+ * newer edit, would otherwise wipe that edit. Whenever the last write in flight settles, one trailing read settles
+ * the UI on what the service holds: a rejected write, or two writes the service applied in the other order, would
+ * otherwise leave a value it does not have. The read is ticket-guarded, so it never clobbers a newer edit.
  */
 export function usePerfOverlay(serviceOnline: boolean, isWindows: boolean): PerfOverlayApi {
   const [state, setState] = useState<PerfOverlayState | null>(null);
-  const [version, setVersion] = useState(0);
   // Writes in flight, and a ticket counter that orders them.
   const pendingRef = useRef(0);
   const ticketRef = useRef(0);
-
-  const adopt = useCallback((next: PerfOverlayState) => {
-    setState(next);
-    setVersion(v => v + 1);
-  }, []);
 
   const read = useCallback(async () => {
     if (document.hidden || pendingRef.current > 0) return;
     const ticket = ticketRef.current;
     const next = await fetchPerfOverlay().catch(() => null);
     // A write issued while this read was out is newer than what it saw.
-    if (next && pendingRef.current === 0 && ticketRef.current === ticket) adopt(next);
-  }, [adopt]);
+    if (next && pendingRef.current === 0 && ticketRef.current === ticket) setState(next);
+  }, []);
 
   useEffect(() => {
     if (!serviceOnline || !isWindows) return;
@@ -62,16 +56,16 @@ export function usePerfOverlay(serviceOnline: boolean, isWindows: boolean): Perf
       const next = await send();
       if (next && next.error !== true) {
         ok = true;
-        if (ticket === ticketRef.current) adopt(next);
+        if (ticket === ticketRef.current) setState(next);
       }
     } catch {
       // Falls through to the read below.
     } finally {
       pendingRef.current -= 1;
     }
-    if (!ok && pendingRef.current === 0) void read();
+    if (pendingRef.current === 0) void read();
     return ok;
-  }, [adopt, read]);
+  }, [read]);
 
   const apply = useCallback(async (patch: PerfOverlayPatch) => {
     setState(prev => (prev ? applyPatchLocally(prev, patch) : prev));
@@ -92,5 +86,5 @@ export function usePerfOverlay(serviceOnline: boolean, isWindows: boolean): Perf
   const renamePreset = useCallback((id: string, name: string) => presetWrite(() => renamePerfOverlayPreset(id, name)), [presetWrite]);
   const deletePreset = useCallback((id: string) => presetWrite(() => deletePerfOverlayPreset(id)), [presetWrite]);
 
-  return { state, version, apply, savePreset, renamePreset, deletePreset };
+  return { state, apply, savePreset, renamePreset, deletePreset };
 }

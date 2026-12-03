@@ -34,6 +34,8 @@ export function PerfOverlayColorButton({ value, store, draftKey, ariaLabel, onCo
   const draft = useDrafts(store)[draftKey];
   const shown = typeof draft === 'string' ? draft : value;
   useEffect(() => () => store.clear(draftKey), [store, draftKey]);
+  // Closing mid-drag (Escape, an outside press) leaves no unsaved color on the swatch or the preview.
+  useEffect(() => { if (!open) store.clear(draftKey); }, [open, store, draftKey]);
 
   // The popover is portaled to the end of the page, so Tab from the swatch would not reach it: move focus in
   // on open and back to the swatch on close.

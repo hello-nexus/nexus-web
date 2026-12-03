@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { PerfOverlayColorButton } from './PerfOverlayColorButton';
 import { PerfOverlayDrafts } from './perfOverlayDrafts';
@@ -41,5 +41,15 @@ describe('PerfOverlayColorButton', () => {
     act(() => store.set('labelColor', '#00FF00'));
     unmount();
     expect(store.getSnapshot()).toEqual({});
+  });
+
+  it('drops an unsaved drag when the popover closes without a release', async () => {
+    const { store, onCommit } = setup();
+    fireEvent.click(await screen.findByRole('button', { name: 'drag' }));
+    expect(store.getSnapshot()).toEqual({ valueColor: '#123456' });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(store.getSnapshot()).toEqual({}));
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /swatchLabel:Value\|#FF0000/ })).toBeInTheDocument();
   });
 });

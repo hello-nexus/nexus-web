@@ -81,8 +81,8 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
   const [deleting, setDeleting] = useState(false);
   const onSelectPreset = useCallback((id: string) => { void apply({ preset: id }); }, [apply]);
 
-  // A fresh answer from the service replaces whatever a slider was holding, and closing drops the rest.
-  useEffect(() => { drafts.clearAll(); }, [api.version, drafts]);
+  // A draft lives exactly as long as its gesture: its own release clears it, and each control clears it on unmount.
+  // An answer from the service must not, or a drag in progress would snap back. Closing drops whatever is left.
   useEffect(() => () => drafts.clearAll(), [drafts]);
 
   useEffect(() => {
