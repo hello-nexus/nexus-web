@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { tryResizeWidget } from './panelLayoutOps';
 import type { PanelLayout, PanelWidget, PanelWidgetSize } from '../types';
 import { sizeToSpan } from './grid';
+import { resolvedSlotLayout } from '../widgets/monitoring/perfSlots';
 
 const CAPACITY = { gridCols: 4, pageRows: 4 };
 const MAX_PAGES = 5;
@@ -166,5 +167,41 @@ describe('tryResizeWidget', () => {
     expect(a?.widget.size).toBe('4x4');
     expect(a?.widget.col).toBe(0);
     expect(a?.widget.row).toBe(0);
+  });
+});
+
+describe('tryResizeWidget monitoring slot count on a resize into 4x4', () => {
+  const mon = (size: PanelWidgetSize, config?: PanelWidget['config']): PanelWidget =>
+    ({ id: 'm', type: 'monitoring', size, col: 0, row: 0, config });
+  const resized = (w: PanelWidget, to: PanelWidgetSize) => {
+    const result = tryResizeWidget(layout([[w]]), 'm', to, CAPACITY, MAX_PAGES);
+    return findWidget(result as PanelLayout, 'm')!.widget;
+  };
+
+  it.each(['2x4', '4x2'] as const)('drops a stored default count from %s so 4x4 resolves to 4', from => {
+    const out = resized(mon(from, { slotCount: 2, slotHero: false, slotSplit: null, slot0_sensor: 'summary/gpu-usage' }), '4x4');
+    expect(out.config?.slotCount).toBeUndefined();
+    expect(out.config?.slotHero).toBeUndefined();
+    expect(out.config?.slotSplit).toBeUndefined();
+    expect(out.config?.slot0_sensor).toBe('summary/gpu-usage');
+    expect(out.config?.slot2_sensor).toBeUndefined();
+    expect(resolvedSlotLayout(out.size, out.config).count).toBe(4);
+  });
+
+  it('round trips back to the smaller tile default instead of Micro', () => {
+    const grown = resized(mon('2x4', { slotCount: 2 }), '4x4');
+    const back = resized(grown, '2x4');
+    expect(resolvedSlotLayout(back.size, back.config)).toEqual({ count: 2, hero: false });
+  });
+
+  it('keeps a split layout, other counts, other widget types and other target sizes', () => {
+    expect(resized(mon('2x2', { slotCount: 2, slotSplit: 'columns' }), '4x4').config?.slotSplit).toBe('columns');
+    expect(resized(mon('4x2', { slotCount: 6 }), '4x4').config?.slotCount).toBe(6);
+    expect(resized({ ...mon('4x2', { slotCount: 2 }), type: 'cooling' }, '4x4').config?.slotCount).toBe(2);
+    expect(resized(mon('4x4', { slotCount: 2 }), '2x4').config?.slotCount).toBe(2);
+  });
+
+  it('never rewrites a count picked on a tile that is already 4x4', () => {
+    expect(resized(mon('4x4', { slotCount: 2 }), '4x4').config?.slotCount).toBe(2);
   });
 });

@@ -154,6 +154,26 @@ export function defaultSlotCountForSize(rawSize: PanelWidgetSize): number {
   }
 }
 
+// A resize INTO 4x4 drops the stored layout keys when the stored count is just
+// the source size's own default, so the grown tile resolves to its full grid and
+// a later shrink resolves per size again (a stored count would turn into Micro
+// on a smaller tile). Only the transition calls this: a count picked on a tile
+// that is already 4x4, or one loaded as 4x4, is never rewritten, and a split or
+// hero layout the user chose is kept.
+export function slotConfigForResize(
+  config: Record<string, PanelConfigValue> | undefined,
+  fromSize: PanelWidgetSize,
+  toSize: PanelWidgetSize,
+): Record<string, PanelConfigValue> | undefined {
+  if (!config || widgetLayoutSize(toSize) !== '4x4' || widgetLayoutSize(fromSize) === '4x4') return config;
+  if (config.slotCount !== defaultSlotCountForSize(fromSize) || config.slotHero === true || config.slotSplit) return config;
+  const rest = { ...config };
+  delete rest.slotCount;
+  delete rest.slotHero;
+  delete rest.slotSplit;
+  return rest;
+}
+
 export function slotCountOptionsForSize(rawSize: PanelWidgetSize): number[] {
   const size = widgetLayoutSize(rawSize);
   switch (size) {
