@@ -6198,6 +6198,7 @@
   "settings.perfOverlay.metric.power": "Příkon",
   "settings.perfOverlay.metric.powerDescription": "Přidá příkon do řádků GPU a CPU.",
   "settings.perfOverlay.metric.ram": "RAM",
+  "settings.perfOverlay.metrics.label": "Co zobrazit",
   "settings.perfOverlay.plate.description": "Umístí za text tmavý panel, aby zůstal čitelný.",
   "settings.perfOverlay.plate.label": "Podkladová deska",
   "settings.perfOverlay.position.bottomLeft": "Vlevo dole",

@@ -6146,6 +6146,7 @@
   "settings.perfOverlay.metric.power": "Vermogen",
   "settings.perfOverlay.metric.powerDescription": "Voegt het stroomverbruik toe aan de GPU- en CPU-rijen.",
   "settings.perfOverlay.metric.ram": "RAM",
+  "settings.perfOverlay.metrics.label": "Wat weergeven",
   "settings.perfOverlay.plate.description": "Plaatst een donker vlak achter de tekst zodat die leesbaar blijft.",
   "settings.perfOverlay.plate.label": "Achtergrondplaat",
   "settings.perfOverlay.position.bottomLeft": "Linksonder",

@@ -6146,6 +6146,7 @@
   "settings.perfOverlay.metric.power": "Potenza",
   "settings.perfOverlay.metric.powerDescription": "Aggiunge l'assorbimento di potenza alle righe GPU e CPU.",
   "settings.perfOverlay.metric.ram": "RAM",
+  "settings.perfOverlay.metrics.label": "Cosa mostrare",
   "settings.perfOverlay.plate.description": "Mette un pannello scuro dietro il testo per mantenerlo leggibile.",
   "settings.perfOverlay.plate.label": "Sfondo di lettura",
   "settings.perfOverlay.position.bottomLeft": "In basso a sinistra",

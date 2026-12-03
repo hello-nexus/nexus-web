@@ -6,6 +6,7 @@ import {
   ScrollText, Wrench, Download, Upload, Plus, Disc, Radio, Mic, Headphones, PackageOpen, FileText, Gauge,
 } from 'lucide-react';
 import { NAV_ICONS } from '../app/sidebarNav';
+import { MonitorActivity } from '../components/icons/monitorActivityIcon';
 import {
   LANGUAGES, LANGUAGE_LABELS, PRESET_ACCENTS, BACKGROUND_MODES,
   type ThemeMode, type BackgroundMode,
@@ -163,7 +164,7 @@ const SETTINGS_TABS: { tab: string; labelKey: string; keywords: string[] }[] = [
 // `sectionKey` prefixes a label that is ambiguous on its own ("Status", "Model").
 // A row that renders only once another setting is on, or lives in a modal,
 // anchors to the always-rendered row that reveals it.
-const SETTINGS_ITEMS: { tab: string; tabLabelKey: string; labelKey: string; sectionKey?: string; anchor: string; keywords: string[]; platforms?: string[]; official?: boolean; devTools?: boolean; selfUpdating?: boolean; applicable?: (s: UiSettingsValue) => boolean }[] = [
+const SETTINGS_ITEMS: { tab: string; tabLabelKey: string; labelKey: string; sectionKey?: string; anchor: string; keywords: string[]; icon?: ReactNode; platforms?: string[]; official?: boolean; devTools?: boolean; selfUpdating?: boolean; applicable?: (s: UiSettingsValue) => boolean }[] = [
   { tab: 'general', tabLabelKey: 'settings.general', labelKey: 'settings.windowsTray.label',  anchor: 'set-tray',       keywords: ['tray', 'system tray', 'notification area', 'taskbar', 'icon', 'windows'], platforms: ['windows'] },
   { tab: 'general', tabLabelKey: 'settings.general', labelKey: 'settings.macStatusBar.label',  anchor: 'set-menubar',    keywords: ['menu bar', 'status bar', 'menubar', 'macos', 'mac', 'icon'], platforms: ['macos'] },
   { tab: 'general', tabLabelKey: 'settings.general', labelKey: 'settings.systemStartup.label', anchor: 'set-startup',    keywords: ['startup', 'boot', 'systemd', 'login', 'autostart', 'auto start', 'launch', 'start with windows'], platforms: ['windows', 'linux'] },
@@ -209,7 +210,7 @@ const SETTINGS_ITEMS: { tab: string; tabLabelKey: string; labelKey: string; sect
   { tab: 'monitoring', tabLabelKey: 'settings.tab.monitoringDiagnostics', labelKey: 'settings.driveActivity.label', sectionKey: 'settings.driveActivity.title', anchor: 'set-live-drive-activity', keywords: ['drive', 'disk', 'activity', 'free space', 'spin down', 'sleep', 'wake', 'usb', 'enclosure'] },
   { tab: 'monitoring', tabLabelKey: 'settings.tab.monitoringDiagnostics', labelKey: 'settings.smartPoll.defaultLabel',  sectionKey: 'settings.smartPoll.title', anchor: 'set-smart-poll-default',   keywords: ['smart', 's.m.a.r.t.', 'drive', 'disk', 'ssd', 'hdd', 'health', 'polling', 'interval', 'spin down', 'sleep'] },
   { tab: 'monitoring', tabLabelKey: 'settings.tab.monitoringDiagnostics', labelKey: 'settings.powerMonitors.label', sectionKey: 'settings.hardwareSensors.title', anchor: 'set-power-monitors', keywords: ['power', 'monitor', 'wireview', 'gpu', 'cable', 'meter', 'watts', 'usb', 'serial', 'sensor'] },
-  { tab: 'monitoring', tabLabelKey: 'settings.tab.monitoringDiagnostics', labelKey: 'settings.perfOverlay.master.label', sectionKey: 'settings.perfOverlay.title', anchor: 'set-perf-overlay', keywords: ['performance', 'overlay', 'osd', 'fps', 'game', 'hud', 'stats', 'frametime'] },
+  { tab: 'monitoring', tabLabelKey: 'settings.tab.monitoringDiagnostics', labelKey: 'settings.perfOverlay.master.label', sectionKey: 'settings.perfOverlay.title', anchor: 'set-perf-overlay', icon: <MonitorActivity size={18} />, keywords: ['performance', 'overlay', 'osd', 'fps', 'game', 'hud', 'stats', 'frametime'] },
   { tab: 'monitoring', tabLabelKey: 'settings.tab.monitoringDiagnostics', labelKey: 'settings.ramTemperatures.label', anchor: 'set-read-ram-temperatures', keywords: ['ram', 'memory', 'dimm', 'temperature', 'sensor', 'spd', 'restart', 'boot'] },
   { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'settings.screentime.title', anchor: 'set-screentime', keywords: ['screen time', 'tracking', 'usage', 'data', 'clear'] },
   { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'settings.localDataStore.fps.label', anchor: 'set-fps-tracking', keywords: ['fps', 'frame rate', 'tracking', 'games', 'data', 'clear'] },
@@ -296,7 +297,7 @@ const settingsItems: SearchSource = (ctx) =>
     .map((s) => go(`setting:${s.labelKey}`, {
       title: s.sectionKey ? `${ctx.t(s.sectionKey)} › ${ctx.t(s.labelKey)}` : ctx.t(s.labelKey),
       subtitle: `${ctx.t('settings.title')} › ${ctx.t(s.tabLabelKey)}`,
-      icon: NAV_ICONS.settings, keywords: s.keywords,
+      icon: s.icon ?? NAV_ICONS.settings, keywords: s.keywords,
       to: () => { ctx.host.goView('settings', s.tab); requestSearchScroll(s.anchor); },
     }));
 

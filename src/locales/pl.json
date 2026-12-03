@@ -6198,6 +6198,7 @@
   "settings.perfOverlay.metric.power": "Pobór mocy",
   "settings.perfOverlay.metric.powerDescription": "Dodaje pobór mocy do wierszy GPU i CPU.",
   "settings.perfOverlay.metric.ram": "RAM",
+  "settings.perfOverlay.metrics.label": "Co wyświetlać",
   "settings.perfOverlay.plate.description": "Umieszcza ciemny panel pod tekstem, aby pozostał czytelny.",
   "settings.perfOverlay.plate.label": "Podkład pod tekst",
   "settings.perfOverlay.position.bottomLeft": "Lewy dolny róg",

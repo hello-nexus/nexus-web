@@ -6198,6 +6198,7 @@
   "settings.perfOverlay.metric.power": "Энергопотребление",
   "settings.perfOverlay.metric.powerDescription": "Добавляет энергопотребление в строки GPU и CPU.",
   "settings.perfOverlay.metric.ram": "RAM",
+  "settings.perfOverlay.metrics.label": "Что показывать",
   "settings.perfOverlay.plate.description": "Размещает тёмную панель под текстом, чтобы он оставался читаемым.",
   "settings.perfOverlay.plate.label": "Подложка",
   "settings.perfOverlay.position.bottomLeft": "Слева внизу",

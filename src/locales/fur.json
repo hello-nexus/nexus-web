@@ -6146,6 +6146,7 @@
   "settings.perfOverlay.metric.power": "Potence",
   "settings.perfOverlay.metric.powerDescription": "Al zonte l'assorbiment di potence aes rigjis GPU e CPU.",
   "settings.perfOverlay.metric.ram": "RAM",
+  "settings.perfOverlay.metrics.label": "Ce mostrâ",
   "settings.perfOverlay.plate.description": "Al met un panel scûr daûr dal test par che al reste leibil.",
   "settings.perfOverlay.plate.label": "Sfont di leture",
   "settings.perfOverlay.position.bottomLeft": "In bas a çampe",

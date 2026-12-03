@@ -6146,6 +6146,7 @@
   "settings.perfOverlay.metric.power": "Power",
   "settings.perfOverlay.metric.powerDescription": "Adds power draw to the GPU and CPU rows.",
   "settings.perfOverlay.metric.ram": "RAM",
+  "settings.perfOverlay.metrics.label": "What to show",
   "settings.perfOverlay.plate.description": "Puts a dark panel behind the text so it stays readable.",
   "settings.perfOverlay.plate.label": "Backing plate",
   "settings.perfOverlay.position.bottomLeft": "Bottom left",

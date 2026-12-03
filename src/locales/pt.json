@@ -6146,6 +6146,7 @@
   "settings.perfOverlay.metric.power": "Consumo",
   "settings.perfOverlay.metric.powerDescription": "Adiciona o consumo de energia às linhas de GPU e CPU.",
   "settings.perfOverlay.metric.ram": "RAM",
+  "settings.perfOverlay.metrics.label": "O que mostrar",
   "settings.perfOverlay.plate.description": "Coloca um painel escuro atrás do texto para se manter legível.",
   "settings.perfOverlay.plate.label": "Placa de fundo",
   "settings.perfOverlay.position.bottomLeft": "Inferior esquerdo",

@@ -6146,6 +6146,7 @@
   "settings.perfOverlay.metric.power": "Güç",
   "settings.perfOverlay.metric.powerDescription": "GPU ve CPU satırlarına güç tüketimini ekler.",
   "settings.perfOverlay.metric.ram": "RAM",
+  "settings.perfOverlay.metrics.label": "Neler gösterilsin",
   "settings.perfOverlay.plate.description": "Metnin okunabilir kalması için arkasına koyu bir panel yerleştirir.",
   "settings.perfOverlay.plate.label": "Arka plan plakası",
   "settings.perfOverlay.position.bottomLeft": "Sol alt",

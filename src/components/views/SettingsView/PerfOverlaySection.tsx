@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Gauge, Keyboard, Monitor, MoveDiagonal, PictureInPicture2, Timer } from 'lucide-react';
+import { EyeOff, Keyboard, ListChecks, Monitor, MoveDiagonal, PictureInPicture2, RectangleHorizontal, Scaling, Timer } from 'lucide-react';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { SettingRow, SettingSelect, SettingSlider, SettingToggle } from '../../common/SettingRow/SettingRow';
 import { Badge } from '../../common/Badge/Badge';
 import { Notice } from '../../common/Notice/Notice';
+import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
+import { MonitorActivity } from '../../icons/monitorActivityIcon';
 import { fetchPerfOverlay, patchPerfOverlay, type PerfOverlayPatch, type PerfOverlayState } from '../../../api/perfOverlay';
 import { fetchDisplayTopology, type TopologyDisplay } from '../../../api/displays';
 import { usePerfOverlayPreview } from '../../../hooks/usePerfOverlayPreview';
@@ -78,6 +80,7 @@ export function PerfOverlaySection({ serviceOnline, platform }: { serviceOnline:
 
   const shortcut = formatCombo(PERF_OVERLAY_SHORTCUT, 'windows', t);
   const disabled = !serviceOnline;
+  const activeMetrics = new Set<string>(PERF_OVERLAY_METRICS.filter(m => state[m.key]).map(m => m.key));
 
   const displayOptions = [{ value: '', label: t('settings.perfOverlay.display.auto') }];
   for (const d of displays) {
@@ -93,7 +96,7 @@ export function PerfOverlaySection({ serviceOnline, platform }: { serviceOnline:
       <SettingToggle
         label={t('settings.perfOverlay.master.label')}
         description={t('settings.perfOverlay.master.description')}
-        icon={<Gauge />}
+        icon={<MonitorActivity />}
         iconLeading="subtle"
         anchorId="set-perf-overlay"
         checked={state.enabled}
@@ -138,6 +141,8 @@ export function PerfOverlaySection({ serviceOnline, platform }: { serviceOnline:
           />
           <SettingSlider
             label={t('settings.perfOverlay.size.label')}
+            icon={<Scaling />}
+            iconLeading="subtle"
             ariaLabel={t('settings.perfOverlay.size.label')}
             min={PERF_OVERLAY_SCALE.min}
             max={PERF_OVERLAY_SCALE.max}
@@ -156,19 +161,33 @@ export function PerfOverlaySection({ serviceOnline, platform }: { serviceOnline:
             }}
             disabled={disabled}
           />
-          {PERF_OVERLAY_METRICS.map(m => (
-            <SettingToggle
-              key={m.key}
-              label={t(m.labelKey)}
-              description={m.descriptionKey ? t(m.descriptionKey) : undefined}
-              checked={state[m.key]}
-              onChange={v => { void apply({ [m.key]: v }); }}
-              disabled={disabled}
+          <SettingRow
+            label={t('settings.perfOverlay.metrics.label')}
+            icon={<ListChecks />}
+            iconLeading="subtle"
+            disabled={disabled}
+          >
+            <ChipGroup
+              multiSelect
+              ariaLabel={t('settings.perfOverlay.metrics.label')}
+              options={PERF_OVERLAY_METRICS.map(m => ({
+                key: m.key,
+                label: t(m.labelKey),
+                disabled,
+                ...(m.descriptionKey ? { tooltip: t(m.descriptionKey) } : {}),
+              }))}
+              activeKeys={activeMetrics}
+              onToggleKey={key => {
+                const metric = PERF_OVERLAY_METRICS.find(m => m.key === key);
+                if (metric) void apply({ [metric.key]: !state[metric.key] });
+              }}
             />
-          ))}
+          </SettingRow>
           <SettingToggle
             label={t('settings.perfOverlay.plate.label')}
             description={t('settings.perfOverlay.plate.description')}
+            icon={<RectangleHorizontal />}
+            iconLeading="subtle"
             checked={state.plate}
             onChange={v => { void apply({ plate: v }); }}
             disabled={disabled}
@@ -177,6 +196,8 @@ export function PerfOverlaySection({ serviceOnline, platform }: { serviceOnline:
             <SettingToggle
               label={t('settings.perfOverlay.hideFromCapture.label')}
               description={t('settings.perfOverlay.hideFromCapture.description')}
+              icon={<EyeOff />}
+              iconLeading="subtle"
               checked={state.hideFromCapture}
               onChange={v => { void apply({ hideFromCapture: v }); }}
               disabled={disabled}

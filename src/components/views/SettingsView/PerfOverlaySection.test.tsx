@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PerfOverlaySection } from './PerfOverlaySection';
 import { PERF_OVERLAY_METRICS } from './perfOverlayMetrics';
@@ -61,11 +61,23 @@ describe('PerfOverlaySection', () => {
     await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ enabled: true }));
   });
 
-  it('posts a metric toggle as a one-field patch', async () => {
+  it('renders every metric as a pressed chip in one group and posts a toggle as a one-field patch', async () => {
     render(<PerfOverlaySection serviceOnline platform="windows" />);
-    expect(PERF_OVERLAY_METRICS.length).toBeGreaterThan(0);
-    fireEvent.click(await screen.findByRole('switch', { name: /settings.perfOverlay.metric.cpu$/ }));
+    const group = await screen.findByRole('group', { name: 'settings.perfOverlay.metrics.label' });
+    const chips = within(group).getAllByRole('button');
+    expect(chips).toHaveLength(PERF_OVERLAY_METRICS.length);
+    chips.forEach(c => expect(c).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(within(group).getByRole('button', { name: 'settings.perfOverlay.metric.cpu' }));
     await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ showCpu: false }));
+  });
+
+  it('shows an unselected metric as not pressed and turns it on', async () => {
+    vi.mocked(fetchPerfOverlay).mockResolvedValue(state({ showPower: false }));
+    render(<PerfOverlaySection serviceOnline platform="windows" />);
+    const chip = await screen.findByRole('button', { name: 'settings.perfOverlay.metric.power' });
+    expect(chip).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(chip);
+    await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ showPower: true }));
   });
 
   it('hides the capture toggle when capture exclusion is unsupported', async () => {

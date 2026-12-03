@@ -6146,6 +6146,7 @@
   "settings.perfOverlay.metric.power": "Leistungsaufnahme",
   "settings.perfOverlay.metric.powerDescription": "Fügt den GPU- und CPU-Zeilen die Leistungsaufnahme hinzu.",
   "settings.perfOverlay.metric.ram": "RAM",
+  "settings.perfOverlay.metrics.label": "Was angezeigt wird",
   "settings.perfOverlay.plate.description": "Legt ein dunkles Feld hinter den Text, damit er lesbar bleibt.",
   "settings.perfOverlay.plate.label": "Hintergrundplatte",
   "settings.perfOverlay.position.bottomLeft": "Unten links",

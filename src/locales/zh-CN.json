@@ -6146,6 +6146,7 @@
   "settings.perfOverlay.metric.power": "功耗",
   "settings.perfOverlay.metric.powerDescription": "在 GPU 和 CPU 行中加入功耗。",
   "settings.perfOverlay.metric.ram": "RAM",
+  "settings.perfOverlay.metrics.label": "显示内容",
   "settings.perfOverlay.plate.description": "在文字后放置深色面板，使其保持清晰易读。",
   "settings.perfOverlay.plate.label": "背景板",
   "settings.perfOverlay.position.bottomLeft": "左下",

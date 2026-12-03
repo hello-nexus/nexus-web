@@ -6146,6 +6146,7 @@
   "settings.perfOverlay.metric.power": "電力",
   "settings.perfOverlay.metric.powerDescription": "GPU と CPU の行に消費電力を追加します。",
   "settings.perfOverlay.metric.ram": "RAM",
+  "settings.perfOverlay.metrics.label": "表示する項目",
   "settings.perfOverlay.plate.description": "テキストの背面に暗いパネルを置き、読みやすくします。",
   "settings.perfOverlay.plate.label": "背景プレート",
   "settings.perfOverlay.position.bottomLeft": "左下",
