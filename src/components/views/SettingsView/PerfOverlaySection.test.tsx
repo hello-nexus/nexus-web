@@ -106,6 +106,17 @@ describe('PerfOverlaySection', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('keeps following the prefs topic after a size drag that never committed', async () => {
+    render(<PerfOverlaySection serviceOnline platform="windows" />);
+    const slider = await screen.findByRole('slider', { name: 'settings.perfOverlay.size.label' });
+    fireEvent.change(slider, { target: { value: '120' } });
+    expect(slider).toHaveValue('120');
+    expect(patchPerfOverlay).not.toHaveBeenCalled();
+    vi.mocked(fetchPerfOverlay).mockResolvedValue(state({ enabled: false }));
+    await act(async () => { topic.cbs.prefs(); });
+    await waitFor(() => expect(screen.getByRole('switch', { name: /settings.perfOverlay.master.label/ })).not.toBeChecked());
+  });
+
   it('follows an external enabled change in both directions via the prefs topic', async () => {
     vi.mocked(fetchPerfOverlay).mockResolvedValue(state({ enabled: false }));
     render(<PerfOverlaySection serviceOnline platform="windows" />);

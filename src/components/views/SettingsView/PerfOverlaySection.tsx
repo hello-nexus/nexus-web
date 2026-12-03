@@ -21,15 +21,19 @@ export function PerfOverlaySection({ serviceOnline, platform }: { serviceOnline:
   const [displays, setDisplays] = useState<TopologyDisplay[]>([]);
   // Reads must not overwrite an edit that is still on its way to the service.
   const writesRef = useRef(0);
-  const draggingRef = useRef(false);
+  // The size slider mid-gesture; any read replaces it, so a gesture that never commits cannot pin it.
+  const [scaleDraft, setScaleDraft] = useState<number | null>(null);
   const isWindows = platform === 'windows';
   const supported = isWindows && state?.supported === true;
   const enabled = supported && state?.enabled === true;
 
   const read = useCallback(async () => {
-    if (document.hidden || writesRef.current > 0 || draggingRef.current) return;
+    if (document.hidden || writesRef.current > 0) return;
     const next = await fetchPerfOverlay().catch(() => null);
-    if (next && writesRef.current === 0 && !draggingRef.current) setState(next);
+    if (next && writesRef.current === 0) {
+      setState(next);
+      setScaleDraft(null);
+    }
   }, []);
 
   useEffect(() => {
@@ -123,14 +127,11 @@ export function PerfOverlaySection({ serviceOnline, platform }: { serviceOnline:
             step={PERF_OVERLAY_SCALE.step}
             editable
             trackFill
-            value={state.scalePercent}
+            value={scaleDraft ?? state.scalePercent}
             formatValue={v => `${v}%`}
-            onChange={v => {
-              draggingRef.current = true;
-              setState(prev => (prev ? { ...prev, scalePercent: v } : prev));
-            }}
+            onChange={v => setScaleDraft(v)}
             onCommit={v => {
-              draggingRef.current = false;
+              setScaleDraft(null);
               void apply({ scalePercent: v });
             }}
             disabled={disabled}

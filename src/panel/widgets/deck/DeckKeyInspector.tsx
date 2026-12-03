@@ -47,6 +47,7 @@ import type {
   DeckMonitoringStyle, DeckNexusAction, DeckNexusOp, DeckSlot, DeckTitleStyle,
 } from './types';
 import { DeckHotkeyField } from './DeckHotkeyField';
+import { useServicePlatform } from '../../../hooks/useServicePlatform';
 import styles from './DeckKeyInspector.module.scss';
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
@@ -56,6 +57,8 @@ export interface DeckEditContextValue {
   freezeSeed: boolean;
   /** The editor runs on the service, so ops only the service can perform are on offer. */
   serviceOps?: boolean;
+  /** The service host's platform when the editor already has it; otherwise NexusFields pings for it. */
+  platform?: string;
 }
 
 export const DeckEditContext = createContext<DeckEditContextValue>({ freezeSeed: false });
@@ -136,6 +139,9 @@ export const NEXUS_OP_GROUPS = {
 
 /** Ops a touch widget has no route for; only the service (a physical deck or a hotkey) can run them. */
 export const SERVICE_ONLY_NEXUS_OPS: ReadonlySet<DeckNexusOp> = new Set<DeckNexusOp>(['toggleWindow', 'perfOverlayToggle']);
+
+/** Ops the service performs only on a Windows host. */
+export const WINDOWS_ONLY_NEXUS_OPS: ReadonlySet<DeckNexusOp> = new Set<DeckNexusOp>(['perfOverlayToggle']);
 
 export type DeckNexusGroup = keyof typeof NEXUS_OP_GROUPS;
 
@@ -527,13 +533,16 @@ export function defaultNexusAction(op: DeckNexusOp): DeckNexusAction {
 
 function NexusFields({ action, onChange, surface, desktopEditor }: { action: Extract<DeckAction, { type: 'nexus' }>; onChange: (a: DeckAction) => void; surface?: PanelSurface; desktopEditor?: boolean }) {
   const { t } = useTranslation();
-  const { freezeSeed, serviceOps } = useContext(DeckEditContext);
+  const { freezeSeed, serviceOps, platform: knownPlatform } = useContext(DeckEditContext);
   const a = action.action;
   const set = (patch: Partial<DeckNexusAction>) => onChange({ type: 'nexus', action: { ...a, ...patch } });
+  const group = nexusGroupForOp(a.op);
+  const pingedPlatform = useServicePlatform(!!serviceOps && group === 'nexusApp' && knownPlatform === undefined);
+  const windowsHost = (knownPlatform ?? pingedPlatform) === 'windows';
   // Only this entry's own ops. Switching group is done by picking a different
   // action in the picker, so the dropdown stays 2-3 entries instead of eight.
-  const groupOps: readonly DeckNexusOp[] = NEXUS_OP_GROUPS[nexusGroupForOp(a.op)]
-    .filter(o => serviceOps || !SERVICE_ONLY_NEXUS_OPS.has(o) || o === a.op);
+  const groupOps: readonly DeckNexusOp[] = NEXUS_OP_GROUPS[group]
+    .filter(o => o === a.op || ((serviceOps || !SERVICE_ONLY_NEXUS_OPS.has(o)) && (windowsHost || !WINDOWS_ONLY_NEXUS_OPS.has(o))));
 
   const lightingPresets = useServiceOptions('/devices/lighting-devices/layout-presets', d => {
     const list = (d as { presets?: { id: string; name: string }[] } | null)?.presets ?? [];
