@@ -55,6 +55,8 @@ export interface SliderProps {
   onCommit?: (v: number) => void;
   onPointerDown?: PointerEventHandler<HTMLInputElement>;
   onPointerCancel?: PointerEventHandler<HTMLInputElement>;
+  /** Commits a release that followed no change too. Off by default: an unmoved click or a stray key-up commits nothing. */
+  commitUnchanged?: boolean;
   disabled?: boolean;
   trackFill?: boolean | number;
   /** Pointer drawn at this value (in [min, max]) on the track, marking a
@@ -104,7 +106,7 @@ export const NATIVE_KNOB_PX = 14;
 export function Slider({
   label = '', info, value, min, max, step = 1,
   orientation = 'inline', editable = false, zeroMarker = false, showRange = false,
-  formatValue, entryMap, onChange, onCommit, onPointerDown, onPointerCancel,
+  formatValue, entryMap, onChange, onCommit, onPointerDown, onPointerCancel, commitUnchanged,
   disabled, trackFill, marker, markerLabel, markerTooltip, band, fillCap, fillColor, thumbNode, thumbInk, marks, ariaLabel, className, labelAction, mixed = false, mixedLabel, valueText,
 }: SliderProps) {
   const rangeId = useId();
@@ -203,8 +205,15 @@ export function Slider({
     if (disabled) dropGesture();
   }, [disabled]);
 
+  // Set by an input change, cleared by a commit: a release that follows no change (a click that
+  // moved nothing, a Tab or Cmd+Z key coming up) commits nothing.
+  const changedSinceCommitRef = useRef(false);
+  const commitUnchangedRef = useRef(commitUnchanged);
+  // A mixed slider's click unifies its devices at the shown value, so a release commits there too.
+  commitUnchangedRef.current = commitUnchanged || mixed;
   const handleChange = (next: number, commit = false) => {
     latestInputValueRef.current = next;
+    changedSinceCommitRef.current = !commit;
     onChange(next, commit);
   };
 
@@ -217,6 +226,7 @@ export function Slider({
     // Same shape as the drag-end commit below: cancel any deferred commit so a
     // trailing pointer-up cannot re-commit a stale value over the typed one.
     if (commitTimerRef.current) clearTimeout(commitTimerRef.current);
+    changedSinceCommitRef.current = false;
     onCommitRef.current?.(next);
   };
 
@@ -257,6 +267,8 @@ export function Slider({
     // last previewed slider value, not the stale DOM value from pointer-up.
     commitTimerRef.current = setTimeout(() => {
       commitTimerRef.current = null;
+      if (!changedSinceCommitRef.current && !commitUnchangedRef.current) return;
+      changedSinceCommitRef.current = false;
       onCommitRef.current?.(latestInputValueRef.current);
     }, 0);
   };
@@ -314,7 +326,7 @@ export function Slider({
         onPointerCancel?.(e);
         if (!releaseCleanupRef.current) handleEnd();
       }}
-      onKeyUp={handleEnd}
+      onKeyUp={e => { if (!e.metaKey && !e.ctrlKey) handleEnd(); }}
       className={styles.range} />
   );
 

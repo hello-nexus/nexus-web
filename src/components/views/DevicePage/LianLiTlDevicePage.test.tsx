@@ -110,7 +110,8 @@ describe('LianLiTlDevicePage screens tab', () => {
 
     const group = screen.getByRole('group', { name: 'devices.lianli-wireless.screensAria' });
     expect(within(group).getByRole('button', { name: '#1.2' })).toBeInTheDocument();
-    expect(screen.getByText('devices.lianli-wireless.rotationLabel')).toBeInTheDocument();
+    // This screen is in panel mode, so the panel's Orientation owns the rotation.
+    expect(screen.queryByText('devices.lianli-wireless.rotationLabel')).not.toBeInTheDocument();
     expect(screen.queryByText('devices.lianli-wireless.brightness')).not.toBeInTheDocument();
     expect(screen.queryByText('devices.lcd.sleepWhenLocked')).not.toBeInTheDocument();
 

@@ -207,6 +207,7 @@ import {
 } from './theme/panelTheme';
 import { useFocusStaticBackground, withStaticBackground } from './background/focusStaticBackground';
 import { PanelEditorSheet, type SheetMode } from './editor/PanelEditorSheet';
+import { PANEL_EDITOR_SHEET_HISTORY_SCOPE } from './editor/sheetHistoryScope';
 import { OverlayScaleContext } from '../components/common/Overlay/overlayScale';
 import { Overlay } from '../components/common/Overlay/Overlay';
 import { IncomingPairCard } from '../app/IncomingPairModal';
@@ -285,6 +286,8 @@ export interface PanelLayoutState {
   // kiosk's usePanelLayout reports it.
   hydrated?: boolean;
   setLayout: (next: PanelLayout) => void;
+  // Writes a change that is not a user edit (the dashboard keeps an undo history; the others have none).
+  setLayoutQuiet?: (next: PanelLayout) => void;
 }
 
 
@@ -1037,10 +1040,15 @@ export function PanelContent({
     [gridColumns, pageRows],
   );
   const latestLayoutRef = useRef<PanelLayout | null>(null);
+  // What reaches storage for a layout the view drew: squeezed positions go back to where they were.
+  const toStoredLayout = useCallback(
+    (next: PanelLayout) => (fittedLayout !== layout ? restoreOverflowPositions(next, layout, fittedLayout) : next),
+    [fittedLayout, layout],
+  );
   const setLayout = useCallback((next: PanelLayout) => {
     latestLayoutRef.current = next;
-    setStoredLayout(fittedLayout !== layout ? restoreOverflowPositions(next, layout, fittedLayout) : next);
-  }, [fittedLayout, layout, setStoredLayout]);
+    setStoredLayout(toStoredLayout(next));
+  }, [toStoredLayout, setStoredLayout]);
 
   // Two-stage drag state, declared early so dragLayout/allFiltered can fold
   // the phantom page into the rendered shape.
@@ -1218,11 +1226,20 @@ export function PanelContent({
   // Places the OEM bake-in app's widget + sidebar pin for a profile that
   // predates the service reporting it - the embedded desktop dashboard is
   // the only surface that owns dashboardLayout writes.
+  // The seed is not an edit of the user's, so it stays out of the dashboard's undo history.
+  const seedLayout = useCallback((next: PanelLayout) => {
+    if (!layoutState.setLayoutQuiet) {
+      setLayout(next);
+      return;
+    }
+    latestLayoutRef.current = next;
+    layoutState.setLayoutQuiet(toStoredLayout(next));
+  }, [layoutState, setLayout, toStoredLayout]);
   useOemAppSeed({
     enabled: embedded && surface === 'desktop',
     layoutLoaded: loaded,
     layout: paginatedLayout,
-    setLayout,
+    setLayout: seedLayout,
     capacity,
     uiHydrated,
     uiSettings,
@@ -1442,7 +1459,7 @@ export function PanelContent({
   const isEditingDeckWidget = sheetMode === 'settings' && editingWidget?.type === 'deck';
   const editingDeckInstanceId = isEditingDeckWidget ? `widget:${editingWidget!.id}` : null;
   const editingDeckInstanceGrid = isEditingDeckWidget ? innerGridForSize(editingWidget!.size) : { cols: 0, rows: 0 };
-  const sharedDeckInstance = useDeckInstance(editingDeckInstanceId, 'widget', editingDeckInstanceGrid, true);
+  const sharedDeckInstance = useDeckInstance(editingDeckInstanceId, 'widget', editingDeckInstanceGrid, true, PANEL_EDITOR_SHEET_HISTORY_SCOPE);
   const editingImmersiveOnLoadAvailable =
     canMarkImmersiveOnLoad(paginatedLayout, editingWidget, surface, isLandscape, deviceTouch);
   const editingImmersiveOnLoad = editingWidget !== null

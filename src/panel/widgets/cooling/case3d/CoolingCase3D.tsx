@@ -15,10 +15,11 @@ import { Popover } from '../../../../components/common/Popover/Popover';
 import { ThemeScope } from '../../../../components/common/ThemeScope/ThemeScope';
 import { EmptyState } from '../../../../components/common/EmptyState/EmptyState';
 import { isFullySupportedCase } from '../../../../lib/cooling/supportedCases';
-import { patchPcSetupRadiator } from '../../../../api/pcSetup';
 import { requestOpenBuild } from '../../../../components/views/BuildPage/buildNav';
 import { COOLING_FLOW_MODES, DEFAULT_COOLING_FLOW_MODE, type CoolingFlowMode } from '../../../../lib/settings';
 import { useCoolingLayout } from '../../../../hooks/useCoolingLayout';
+import { useRadiatorMove } from '../../../../hooks/useRadiatorMove';
+import type { AirflowShared } from './AirflowHost';
 import { usePcSetupRecord } from '../../../../hooks/usePcSetupRecord';
 import { useComponentTemps } from '../../../../hooks/useComponentTemps';
 import { useEasedFlow } from '../../../../hooks/useEasedFlow';
@@ -71,6 +72,10 @@ export interface CoolingCase3DProps {
   onCollisionShapesChange?: (on: boolean) => void;
   /** Where the invisible Build resolve that fills a missing or out-of-date layout stands; absent when nothing resolves one. */
   autoResolve?: AutoResolveState;
+  /** State the page owns so its history can restore it from either view. */
+  shared?: AirflowShared;
+  /** Called before each user edit that changes something lands, with what it changes (and, for the layout, which fan slots), so the page records one history entry for it. */
+  onBeforeEdit?: (group: 'layout' | 'mount', slotKeys?: string[]) => void;
 }
 
 const POSITION_KEYS: Record<string, string> = {
@@ -103,20 +108,19 @@ const EXHAUST: FanDirection = 'exhaust';
 
 const CONTEXT_RETRY_MS = 400;
 
-export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds, onSelectChannel, onClearSelection, flowMode: savedFlowMode, onFlowModeChange, collisionShapes: savedCollisions, onCollisionShapesChange, autoResolve }: CoolingCase3DProps) {
+export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds, onSelectChannel, onClearSelection, flowMode: savedFlowMode, onFlowModeChange, collisionShapes: savedCollisions, onCollisionShapesChange, autoResolve, shared, onBeforeEdit }: CoolingCase3DProps) {
   const { t } = useTranslation();
-  const { record, loaded } = usePcSetupRecord(true);
-  const { layout: coolingLayout, settled: layoutSettled, failed: layoutFailed, edit } = useCoolingLayout(true);
+  // The page lifts these so its history can restore them while the 2D view shows; standing alone the view reads its own.
+  const ownSetup = usePcSetupRecord(!shared);
+  const { record, loaded } = shared?.setup ?? ownSetup;
+  const ownLayout = useCoolingLayout(!shared);
+  const { layout: coolingLayout, settled: layoutSettled, failed: layoutFailed, edit } = shared?.layout ?? ownLayout;
   // Parsed once per distinct layout: a setup ping that changes nothing here keeps the same object, so the scene and camera stay.
   const layoutText = JSON.stringify(record?.setup.resolved.caseLayout ?? null);
-  // A radiator move shows at once from a local pending mount; the saved record takes over once it carries the write.
-  const [pendingMove, setPendingMove] = useState<{ mount: string; rev: number | null } | null>(null);
-  const [moveFailed, setMoveFailed] = useState(false);
-  const mountChoice = pendingMove?.mount ?? record?.setup.case?.radiatorMount ?? null;
+  const ownRadiator = useRadiatorMove(record);
+  const radiator = shared?.radiator ?? ownRadiator;
+  const { mountChoice, moveFailed } = radiator;
   const parsedLayout = useMemo(() => parseCaseLayout(JSON.parse(layoutText), mountChoice), [layoutText, mountChoice]);
-  useEffect(() => {
-    if (pendingMove?.rev != null && record && record.rev >= pendingMove.rev) setPendingMove(null);
-  }, [record, pendingMove]);
   // Collapsing follows the stored bindings alone: derived defaults sit on installed and own-channel slots, which never collapse.
   const storedBindings = coolingLayout.bindings;
   // Installed case fans carry a derived default, so unlinking one stores the `none` marker instead of letting the default return.
@@ -259,44 +263,26 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
 
   // One edit carries every chosen fan, so a shared change is one update, not one per fan.
   const setDirections = useCallback((slots: readonly { key: string; position: string }[], direction: FanDirection) => {
+    // History records only a change; the edit itself always goes through.
+    if (slots.some(slot => !isPsuSlotKey(slot.key) && directions[slot.key] !== direction)) onBeforeEdit?.('layout', slots.map(slot => slot.key));
     // A PSU fan always draws into its box, so no direction is stored for it.
     edit(l => ({ ...l, directions: slots.filter(slot => !isPsuSlotKey(slot.key)).reduce((d, slot) => withDirection(d, slot, direction), l.directions) }));
-  }, [edit]);
+  }, [edit, directions, onBeforeEdit]);
   const setDirection = useCallback((key: string, position: string, direction: FanDirection) => setDirections([{ key, position }], direction), [setDirections]);
 
   // Choosing a device links it to these fans: each fan's earlier device is replaced, and the device keeps its other fans. Unlinking a fan that has a derived default (GPU, AIO and installed case fans) stores the `none` marker instead of letting the default return.
   const linkChannels = useCallback((channelId: string, keys: readonly string[]) => {
     if (keys.length === 0) return;
+    // Stored bindings name the shown slot of a collapsed mount, so history scopes to both spellings.
+    onBeforeEdit?.('layout', [...new Set(keys.flatMap(k => (canonOf ? [k, canonOf(k)] : [k])))]);
     edit(l => ({ ...l, bindings: linkChannelToSlots(canonOf ? normalizeBindings(l.bindings, canonOf) : l.bindings, channelId, keys, (b, id, key) => linkChannelToSlot(b, id, key, hasDerivedLink(key) || installedKeys.has(key))) }));
-  }, [edit, canonOf, installedKeys]);
+  }, [edit, canonOf, installedKeys, onBeforeEdit]);
   const linkChannel = useCallback((channelId: string, key: string) => linkChannels(channelId, [key]), [linkChannels]);
 
-  // The service's write is by record rev. Each move carries a sequence number and only the latest may retry or touch the pending and error state.
-  // A stale rev answers with the current record: retry once on its rev unless it holds a mount this view did not write, which is another writer's pick and is left alone.
-  const moveSeq = useRef(0);
-  const writtenMounts = useRef(new Set<string>());
-  const moveRadiator = useCallback(async (mount: string) => {
-    if (!record) return;
-    const seq = ++moveSeq.current;
-    const base = record.setup.case?.radiatorMount ?? null;
-    writtenMounts.current.add(mount);
-    setMoveFailed(false);
-    setPendingMove({ mount, rev: null });
-    let result = await patchPcSetupRadiator(record.rev, mount);
-    if (seq !== moveSeq.current) return;
-    if (result.kind === 'conflict') {
-      const theirs = result.record.setup.case?.radiatorMount ?? null;
-      if (theirs !== base && !(theirs !== null && writtenMounts.current.has(theirs))) { setPendingMove(null); return; }
-      result = await patchPcSetupRadiator(result.record.rev, mount);
-      if (seq !== moveSeq.current) return;
-    }
-    if (result.kind === 'saved') { const rev = result.rev; setPendingMove({ mount, rev }); return; }
-    setPendingMove(null);
-    setMoveFailed(true);
-  }, [record]);
   // The error is about the last attempt: it goes once the record moves on or the controls close.
   const recordRev = record?.rev;
-  useEffect(() => { setMoveFailed(false); }, [recordRev, active]);
+  const { clearFailed } = radiator;
+  useEffect(() => { clearFailed(); }, [recordRev, active, clearFailed]);
 
   if (!loaded || !layoutSettled) return <div className={styles.root} />;
 
@@ -371,7 +357,7 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
       ariaLabel={t('cooling.case3d.radiator.label')}
       options={caseLayout.radiatorOptions.map(o => ({ key: o.mount, label: positionName(o.mount) }))}
       activeKey={caseLayout.radiatorMount ?? ''}
-      onChange={next => { if (next !== caseLayout.radiatorMount) void moveRadiator(next); }}
+      onChange={next => { if (next !== caseLayout.radiatorMount) { onBeforeEdit?.('mount'); void radiator.move(next); } }}
     />
   ) : null;
   const activeOwnerId = activeSlot ? channelOfSlot(bindings, activeSlot.key) : null;

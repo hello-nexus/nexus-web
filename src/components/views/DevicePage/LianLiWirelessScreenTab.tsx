@@ -293,6 +293,8 @@ export function LianLiWirelessScreenTab({
   const showFrameRate = targetScreens.length > 0 && targetScreens.every(s => s.fpsCap !== undefined
     && (s.contentType === 'gif' || s.contentType === 'video')
     && s.nexusPanel !== true);
+  // The panel's Orientation owns the rotation of any screen in panel mode, so one such screen in the selection hides the row.
+  const showRotation = targetScreens.every(s => s.nexusPanel !== true);
   const fpsCap = sharedValue(targetScreens, s => s.fpsCap ?? 0);
   const mixedLabel = t('common.mixed');
   const nexusPanel = sharedValue(targetScreens, s => s.nexusPanel === true);
@@ -603,19 +605,21 @@ export function LianLiWirelessScreenTab({
           }}
           onCommit={commitBrightness}
         />}
-        <SettingRow label={t('devices.lianli-wireless.rotationLabel')} disabled={!representative}>
-          <ChipGroup
-            ariaLabel={t('devices.lianli-wireless.rotationLabel')}
-            activeKey={rotation.mixed ? '' : String(rotation.value ?? 0)}
-            partialKeys={rotation.mixed ? new Set([...rotation.held].map(String)) : undefined}
-            partialLabel={mixedLabel}
-            onChange={v => handleRotationChange(Number(v))}
-            options={ROTATIONS.map(r => ({
-              key: String(r),
-              label: t('devices.lianli-wireless.rotationDegrees', { n: r * 90 }),
-            }))}
-          />
-        </SettingRow>
+        {showRotation && (
+          <SettingRow label={t('devices.lianli-wireless.rotationLabel')} disabled={!representative}>
+            <ChipGroup
+              ariaLabel={t('devices.lianli-wireless.rotationLabel')}
+              activeKey={rotation.mixed ? '' : String(rotation.value ?? 0)}
+              partialKeys={rotation.mixed ? new Set([...rotation.held].map(String)) : undefined}
+              partialLabel={mixedLabel}
+              onChange={v => handleRotationChange(Number(v))}
+              options={ROTATIONS.map(r => ({
+                key: String(r),
+                label: t('devices.lianli-wireless.rotationDegrees', { n: r * 90 }),
+              }))}
+            />
+          </SettingRow>
+        )}
         {showFrameRate && (
           <FrameRateSetting
             cap={fpsCap.value !== undefined && fpsCap.value >= 1 ? fpsCap.value : null}

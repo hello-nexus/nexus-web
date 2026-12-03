@@ -50,6 +50,8 @@ export interface LianLiWirelessFan {
   identifying?: boolean;
   /** A Flex unit that the wired LCD Flex page owns, so it is not offered for RF binding here. */
   wiredOwned?: boolean;
+  /** The user's bind or unbind the service has sent and the chain's record has not echoed yet; absent or empty otherwise. */
+  pending?: 'binding' | 'unbinding' | '';
   /** A Flex unit plugged in over USB and bound to this PC's radio, which drives its lighting and fan speed. */
   radioDrivesUsb?: boolean;
   /** Wired LCD Flex units only: bound to this PC's radio. */
@@ -94,8 +96,11 @@ function isOk(r: OkResponse | null): boolean {
   return !!r && r.error !== true;
 }
 
-export async function bindLianLiWirelessFan(mac: string): Promise<boolean> {
-  return isOk(await postService<OkResponse>('/devices/lianli-wireless/bind', { mac }));
+/** True when the service accepted the bind, the service's refusal reason when it gave one, false when the call failed without a reason. */
+export async function bindLianLiWirelessFan(mac: string): Promise<boolean | string> {
+  const reply = await postService<OkResponse>('/devices/lianli-wireless/bind', { mac });
+  if (isOk(reply)) return true;
+  return typeof reply?.msg === 'string' && reply.msg !== '' ? reply.msg : false;
 }
 
 export async function unbindLianLiWirelessFan(mac: string): Promise<boolean> {

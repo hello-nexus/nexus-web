@@ -551,6 +551,17 @@ describe('LianLiWirelessScreenTab', () => {
     expect(screen.getByText('devices.lianli-wireless.panelPending')).toBeInTheDocument();
   });
 
+  it('hides the rotation row while the panel owns the screen and shows it again when the panel is off', async () => {
+    await renderTab();
+    expect(screen.getByText('devices.lianli-wireless.rotationLabel')).toBeInTheDocument();
+
+    await act(async () => { fireEvent.click(panelSwitch()); });
+    expect(screen.queryByText('devices.lianli-wireless.rotationLabel')).not.toBeInTheDocument();
+
+    await act(async () => { fireEvent.click(panelSwitch()); });
+    expect(screen.getByText('devices.lianli-wireless.rotationLabel')).toBeInTheDocument();
+  });
+
   it('shows no Open panel action while the panel is off', async () => {
     await renderTab();
     expect(screen.queryByRole('button', { name: 'devices.lianli-wireless.openPanel' })).not.toBeInTheDocument();
@@ -605,6 +616,12 @@ describe('LianLiWirelessScreenTab', () => {
       expect(chips[0]).toHaveAttribute('data-partial', 'true');
       expect(chips[2]).toHaveAttribute('data-partial', 'true');
       expect(chips[1]).not.toHaveAttribute('data-partial');
+    });
+
+    it('hides the rotation row when any selected screen is in panel mode', async () => {
+      await renderTwo({ rotation: 1, nexusPanel: true }, { rotation: 1, nexusPanel: false });
+
+      expect(screen.queryByText('devices.lianli-wireless.rotationLabel')).not.toBeInTheDocument();
     });
 
     it('renders the sleep toggle and the panel switch mixed', async () => {

@@ -20,6 +20,7 @@ import {
   type LightingDevice,
 } from '../../../../api/lighting';
 import { useGlobalBrightness } from './useGlobalBrightness';
+import type { DeviceTuning } from './lookHistory';
 import { RIBBON_SAMPLES, applyColorAdjust, toCss } from './colorTuning';
 import styles from './ColorTuningModal.module.scss';
 
@@ -32,6 +33,8 @@ interface ColorTuningModalProps {
   deviceIds: string[];
   /** Gets the last write, settled or not, so a reader can wait for it. */
   onClose: (lastWrite: Promise<void>) => void;
+  /** Called before a control's change, with a reader of every scoped device's trim and brightness as they are then, so a history can record them. `key` names the control. */
+  onEditStart?: (before: () => Record<string, DeviceTuning>, key: string) => void;
 }
 
 /** One control's value across the scoped devices: `mixed` when they disagree,
@@ -62,7 +65,7 @@ function spread(values: number[]): Spread {
  * the scoped devices disagree on says so rather than silently showing one
  * device's value for all of them.
  */
-export function ColorTuningModal({ devices, deviceIds, onClose }: ColorTuningModalProps) {
+export function ColorTuningModal({ devices, deviceIds, onClose, onEditStart }: ColorTuningModalProps) {
   const { t } = useTranslation();
   const globalBrightness = useGlobalBrightness();
   const { binding: scheduleBinding, modal: scheduleModal } = useLightingScheduleBinding(true);
@@ -145,7 +148,11 @@ export function ColorTuningModal({ devices, deviceIds, onClose }: ColorTuningMod
   // Only the moved control goes over the wire. The service leaves every field
   // the body omits alone, so nudging Red cannot flatten a saturation the two
   // scoped devices disagree on into their average.
+  const editStartRef = useRef(onEditStart);
+  editStartRef.current = onEditStart;
+  const beforeRef = useRef<() => Record<string, DeviceTuning>>(() => ({}));
   const write = useCallback((patch: LightingColorAdjustPatch, commit: boolean) => {
+    editStartRef.current?.(() => beforeRef.current(), Object.keys(patch).sort().join(','));
     const { brightness: nextBrightness, ...trim } = patch;
     if (Object.keys(trim).length > 0) {
       setAdjusts(prev => {
@@ -165,6 +172,8 @@ export function ColorTuningModal({ devices, deviceIds, onClose }: ColorTuningMod
     if (commit) flush();
     else throttle(flush);
   }, [flush, scopedIds, throttle]);
+
+  beforeRef.current = () => Object.fromEntries(scopedIds.map(id => [id, { ...adjustOf(id), brightness: brightnessOf(id) }]));
 
   const handleReset = useCallback(() => {
     write({ ...NEUTRAL_COLOR_ADJUST, brightness: 100 }, true);

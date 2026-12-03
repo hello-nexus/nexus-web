@@ -552,7 +552,7 @@ describe('PanelImmersiveOverlay', () => {
   describe('first-run swipe-down hint', () => {
     const HINT = 'panel.immersive.swipeHint';
 
-    it('shows once the slide-in settles, then again every hint period', () => {
+    it('waits a full hint period after the slide-in settles, then shows every period', () => {
       vi.useFakeTimers();
       try {
         render(
@@ -560,8 +560,11 @@ describe('PanelImmersiveOverlay', () => {
             <div>content</div>
           </PanelImmersiveOverlay>,
         );
-        expect(screen.queryByLabelText(HINT)).toBeNull();
         act(() => { vi.advanceTimersByTime(300); });
+        expect(screen.queryByLabelText(HINT)).toBeNull();
+        act(() => { vi.advanceTimersByTime(SWIPE_HINT_PERIOD_MS - 1); });
+        expect(screen.queryByLabelText(HINT)).toBeNull();
+        act(() => { vi.advanceTimersByTime(1); });
         expect(screen.getByLabelText(HINT)).toHaveAttribute('data-direction', 'down');
         act(() => { vi.advanceTimersByTime(SWIPE_HINT_VISIBLE_MS); });
         expect(screen.queryByLabelText(HINT)).toBeNull();

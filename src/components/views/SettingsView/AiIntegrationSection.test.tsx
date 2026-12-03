@@ -51,7 +51,7 @@ function makeStatus(overrides: Partial<AiStatusResponse> = {}): AiStatusResponse
     endpoint: 'http://127.0.0.1:9420/mcp',
     token: '',
     lastError: null,
-    capabilities: { telemetry: true, cooling: true, lighting: true, profiles: true, history: true },
+    capabilities: { telemetry: true, cooling: true, lighting: true, profiles: true, devices: true, history: true },
     allowRemote: false,
     ...overrides,
   };
@@ -209,6 +209,23 @@ describe('AiIntegrationSection', () => {
     fireEvent.click(toggle);
 
     await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
+  });
+
+  it('toggles the devices capability via a partial patch', async () => {
+    const initial = makeStatus({ enabled: true });
+    vi.mocked(fetchAiStatus).mockResolvedValue(initial);
+    vi.mocked(postAiConfig).mockResolvedValue({
+      ...initial,
+      capabilities: { ...initial.capabilities, devices: false },
+    });
+    render(<AiIntegrationSection serviceOnline />);
+
+    const devicesToggle = await screen.findByRole('switch', { name: 'settings.ai.capability.devices.label' });
+    expect(devicesToggle).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(devicesToggle);
+
+    expect(postAiConfig).toHaveBeenCalledWith({ capabilities: { devices: false } });
+    await waitFor(() => expect(devicesToggle).toHaveAttribute('aria-checked', 'false'));
   });
 
   it('toggles a single capability via a partial patch', async () => {

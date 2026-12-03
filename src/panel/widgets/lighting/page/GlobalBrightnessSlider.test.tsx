@@ -118,3 +118,43 @@ describe('GlobalBrightnessSlider schedule marker', () => {
     expect(screen.getByRole('slider', { name: 'lighting.settings.brightnessLabel' })).toBeInTheDocument();
   });
 });
+
+describe('GlobalBrightnessSlider history hooks', () => {
+  beforeEach(() => {
+    api.fetchGlobalBrightness.mockReset().mockResolvedValue({ value: 0.8 });
+    api.fetchBrightnessSchedule.mockReset().mockResolvedValue(null);
+    api.setGlobalBrightness.mockClear();
+  });
+
+  it('starts an edit before the value changes, once per drag, and ends it on commit', async () => {
+    const onEditStart = vi.fn();
+    const onEditEnd = vi.fn();
+    render(<GlobalBrightnessSlider serviceOnline onEditStart={onEditStart} onEditEnd={onEditEnd} />);
+    const range = await screen.findByRole('slider', { name: 'lighting.settings.brightnessLabel' });
+    fireEvent.change(range, { target: { value: '60' } });
+    fireEvent.change(range, { target: { value: '50' } });
+    expect(onEditStart).toHaveBeenCalledTimes(2);
+    fireEvent.keyUp(range, { key: 'ArrowLeft' });
+    await waitFor(() => expect(onEditEnd).toHaveBeenCalledTimes(1));
+  });
+
+  it('shows a value pushed from outside at once, even right after a local edit', async () => {
+    const { rerender } = render(<GlobalBrightnessSlider serviceOnline />);
+    const range = await screen.findByRole('slider', { name: 'lighting.settings.brightnessLabel' });
+    fireEvent.change(range, { target: { value: '60' } });
+    rerender(<GlobalBrightnessSlider serviceOnline syncTo={{ percent: 80, nonce: 1 }} />);
+    await waitFor(() => expect((screen.getByRole('slider', { name: 'lighting.settings.brightnessLabel' }) as HTMLInputElement).value).toBe('80'));
+  });
+
+  it('a key-up that followed no change records nothing', async () => {
+    const onEditStart = vi.fn();
+    const onEditEnd = vi.fn();
+    render(<GlobalBrightnessSlider serviceOnline onEditStart={onEditStart} onEditEnd={onEditEnd} />);
+    const range = await screen.findByRole('slider', { name: 'lighting.settings.brightnessLabel' });
+    fireEvent.keyUp(range, { code: 'KeyZ', ctrlKey: true, metaKey: true });
+    fireEvent.keyUp(range, { key: 'Tab' });
+    await new Promise(r => setTimeout(r, 20));
+    expect(onEditStart).not.toHaveBeenCalled();
+    expect(api.setGlobalBrightness).not.toHaveBeenCalled();
+  });
+});

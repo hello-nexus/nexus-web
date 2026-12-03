@@ -315,6 +315,21 @@ export function PanelEmbedFrame({
     win.postMessage(message, window.location.origin);
   }, []);
 
+  // Focus inside the preview keeps its key events from this window, so the page's undo and redo would go dead
+  // after a click on the preview. The iframe is same-origin: hand those two keys over to this window.
+  useEffect(() => {
+    const win = childReady ? iframeRef.current?.contentWindow : null;
+    if (!win) return undefined;
+    const relay = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.code !== 'KeyZ' || !(e.metaKey || e.ctrlKey)) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      document.dispatchEvent(new KeyboardEvent('keydown', { code: e.code, metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, bubbles: true, cancelable: true }));
+    };
+    win.addEventListener('keydown', relay);
+    return () => win.removeEventListener('keydown', relay);
+  }, [childReady]);
+
   // Rounded before posting: each post re-renders the whole iframe document, and
   // without the round a drawer animation or a window drag would do that every
   // frame for sub-pixel deltas the overlays cannot show.
