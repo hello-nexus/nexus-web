@@ -22,6 +22,7 @@
 .label {
   @include text-caption;
 
+  font-size: var(--type-mini);
   flex: 1;
   min-width: 0;
   color: var(--text-dim);
@@ -144,6 +145,7 @@
 .simpleLabel {
   @include text-caption;
 
+  font-size: var(--type-mini);
   flex: 0 0 auto;
   max-width: 100%;
   color: var(--panel-accent);
