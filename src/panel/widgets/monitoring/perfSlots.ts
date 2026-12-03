@@ -102,9 +102,9 @@ export const DEFAULT_DESIGN: GaugeDesignKey = 'sparkline';
 export const DEFAULT_ROUND_DESIGN: GaugeDesignKey = 'caterpillar';
 
 export const DEFAULT_SLOTS: SlotConfig[] = [
-  { device: 'quick', sensor: 'summary/cpu-usage',    design: DEFAULT_DESIGN },
-  { device: 'quick', sensor: 'summary/memory-usage', design: 'halfgauge' },
   { device: 'quick', sensor: 'summary/cpu-temp',     design: DEFAULT_DESIGN },
+  { device: 'quick', sensor: 'summary/memory-usage', design: 'halfgauge' },
+  { device: 'quick', sensor: 'summary/cpu-usage',    design: DEFAULT_DESIGN },
   { device: 'quick', sensor: 'summary/vram-usage',   design: DEFAULT_DESIGN },
   // Only the 4x2/4x4 hero layouts reach past four slots.
   { device: 'quick', sensor: 'summary/gpu-usage',    design: DEFAULT_DESIGN },
@@ -123,9 +123,9 @@ export function defaultSlotDesign(size: PanelWidgetSize, slotIndex: number, layo
 // the render-time fallback for configs with no stored design, so widgets saved
 // before this change keep the look they already have.
 const NEW_WIDGET_DESIGNS: Record<number, GaugeDesignKey> = {
-  0: 'backdrop', // CPU usage
+  0: 'backdrop', // CPU temperature
   1: 'caterpillar', // memory usage
-  2: 'backdrop', // CPU temperature
+  2: 'backdrop', // CPU usage
   6: 'backdrop', // CPU clock
 };
 
