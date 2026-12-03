@@ -724,3 +724,30 @@ describe('Select rowAction', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'fruit' }));
   });
 });
+
+describe('Select menuAlign', () => {
+  const rect = (left: number, right: number) => ({ left, right, top: 100, bottom: 130, width: right - left, height: 30, x: left, y: 100, toJSON: () => ({}) });
+  const spies: Array<() => void> = [];
+
+  const menuLeft = (menuAlign?: 'start' | 'end') => {
+    const gbcr = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => rect(500, 600) as DOMRect);
+    const offsetW = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100);
+    const scrollW = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(200);
+    spies.push(() => { gbcr.mockRestore(); offsetW.mockRestore(); scrollW.mockRestore(); });
+    render(<Select value="a" onChange={vi.fn()} options={OPTIONS} ariaLabel="fruit" {...(menuAlign ? { menuAlign } : {})} />);
+    const list = open();
+    return { left: parseFloat((list.closest('[style*="left"]') as HTMLElement).style.left), width: parseFloat((list.closest('[style*="width"]') as HTMLElement).style.width) };
+  };
+
+  afterEach(() => { spies.splice(0).forEach(restore => restore()); });
+
+  it('lines the menu up with the trigger start by default', () => {
+    expect(menuLeft().left).toBe(500);
+  });
+
+  it('lines a wider menu up with the trigger end when asked, keeping it inside the container edge', () => {
+    const { left, width } = menuLeft('end');
+    expect(width).toBeGreaterThan(100);
+    expect(left).toBe(600 - width);
+  });
+});

@@ -20,45 +20,45 @@ interface CardProps {
   onDelete: (preset: PerfOverlayPreset) => void;
 }
 
-/** One preset card. Memoized with stable callbacks so an edit elsewhere re-renders only the cards it touches. */
+/**
+ * One preset card: a thumbnail scaled to fit, then a name row that also holds a saved preset's rename and delete.
+ * The name is the card's one button; clicking the thumbnail selects too, without a second tab stop.
+ * Memoized with stable callbacks so an edit elsewhere re-renders only the cards it touches.
+ */
 export const PerfOverlayPresetCard = memo(function PerfOverlayPresetCard({
   preset, name, selected, modified, disabled, catalog, onSelect, onRename, onDelete,
 }: CardProps) {
   const { t } = useTranslation();
+  const select = () => { if (!selected && !disabled) onSelect(preset.id); };
   return (
-    <div className={styles.cardWrap}>
-      <button
-        type="button"
-        className={styles.card}
-        data-selected={selected ? 'true' : undefined}
-        aria-pressed={selected}
-        disabled={disabled}
-        onClick={() => { if (!selected) onSelect(preset.id); }}
-      >
+    <div className={styles.card} data-selected={selected ? 'true' : undefined} data-disabled={disabled ? 'true' : undefined}>
+      <div className={styles.cardThumb} onClick={select}>
         <PerfOverlayPreview look={preset.config} catalog={catalog} variant="card" />
-        <span className={styles.cardName}>
+      </div>
+      <div className={styles.cardName}>
+        <button type="button" className={styles.cardSelect} aria-pressed={selected} disabled={disabled} onClick={select}>
           <span className={styles.cardNameText}>{name}</span>
           {selected && modified && <span className={styles.edited}>{t('settings.perfOverlay.presets.edited')}</span>}
-        </span>
-      </button>
-      {!preset.builtIn && (
-        <span className={styles.cardActions}>
-          <HoverTooltip body={t('settings.perfOverlay.presets.rename')} side="top">
-            <Button
-              type="button" tone="ghost" size="sm" icon={<Pencil size={13} />} disabled={disabled}
-              aria-label={t('settings.perfOverlay.presets.renameNamed', { name })}
-              onClick={() => onRename(preset)}
-            />
-          </HoverTooltip>
-          <HoverTooltip body={t('settings.perfOverlay.presets.delete')} side="top">
-            <Button
-              type="button" tone="ghost" size="sm" icon={<Trash2 size={13} />} disabled={disabled}
-              aria-label={t('settings.perfOverlay.presets.deleteNamed', { name })}
-              onClick={() => onDelete(preset)}
-            />
-          </HoverTooltip>
-        </span>
-      )}
+        </button>
+        {!preset.builtIn && (
+          <span className={styles.cardActions}>
+            <HoverTooltip body={t('settings.perfOverlay.presets.rename')} side="top">
+              <Button
+                type="button" tone="ghost" size="sm" icon={<Pencil size={12} />} disabled={disabled}
+                aria-label={t('settings.perfOverlay.presets.renameNamed', { name })}
+                onClick={() => onRename(preset)}
+              />
+            </HoverTooltip>
+            <HoverTooltip body={t('settings.perfOverlay.presets.delete')} side="top">
+              <Button
+                type="button" tone="ghost" size="sm" icon={<Trash2 size={12} />} disabled={disabled}
+                aria-label={t('settings.perfOverlay.presets.deleteNamed', { name })}
+                onClick={() => onDelete(preset)}
+              />
+            </HoverTooltip>
+          </span>
+        )}
+      </div>
     </div>
   );
 });

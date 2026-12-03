@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildStackedLines, buildStripCells, MAX_NUMBER_CELLS, stripSegment, subLabelFor, tracePoints,
+  buildStackedLines, buildStripCells, MAX_NUMBER_CELLS, previewCell, sampleClock, stripSegment, subLabelFor, tracePoints, usesSubLabels,
 } from './perfOverlayPreviewModel';
 import { CATALOG } from './perfOverlayFixtures';
 import type { PerfOverlayCatalogEntry } from '../../../api/perfOverlay';
@@ -47,12 +47,20 @@ describe('buildStackedLines', () => {
     expect(lines.map(l => l.kind)).toEqual(['bar', 'numbers']);
   });
 
-  it('draws the frame-time graph on its own line in the fps block, after the numbers', () => {
+  it('draws the frame-time graph on its own line in the fps block, after the numbers, with no sub-label when no bar is shown', () => {
     const lines = buildStackedLines([item('fps'), item('fps.low1'), item('fps.avg'), item('frametime', 'graph')], WIDE);
     expect(shape(lines)).toEqual([
       ['numbers', true, ['fps', 'fps.low1', 'fps.avg']],
       ['graph', false, ['frametime']],
     ]);
+    expect(lines[1]!.subLabel).toBeUndefined();
+    expect(usesSubLabels([item('fps'), item('frametime', 'graph')])).toBe(false);
+  });
+
+  it('labels the frame-time graph FRAME once a bar is shown', () => {
+    const lines = buildStackedLines([item('gpu.load', 'bar'), item('frametime', 'graph')], WIDE);
+    expect(lines[1]!.subLabel).toBe('FRAME');
+    expect(usesSubLabels([item('gpu.load', 'bar')])).toBe(true);
   });
 
   it('puts the clock on its own unlabeled line and relabels the block that follows it', () => {
@@ -89,6 +97,25 @@ describe('strip', () => {
 
   it('skips unknown ids', () => {
     expect(buildStripCells([item('mystery')], CATALOG)).toEqual([]);
+  });
+});
+
+describe('samples', () => {
+  it('uses megabyte units, fps suffixes and hotspot and memory prefixes', () => {
+    const cell = (id: string) => previewCell(item(id), 'x');
+    expect(cell('ram.used').unit).toBe('MB');
+    expect(cell('gpu.vram').unit).toBe('MB');
+    expect(cell('fps.low1').unit).toBe('1%');
+    expect(cell('fps.avg').unit).toBe('AVG');
+    expect(cell('gpu.hotspot').prefix).toBe('HOT');
+    expect(cell('gpu.memtemp').prefix).toBe('MEM');
+    expect(cell('gpu.temp').prefix).toBe('');
+  });
+
+  it('formats the clock with the locale short time', () => {
+    expect(previewCell(item('system.time'), 'system').value).toBe(sampleClock());
+    expect(sampleClock('en-US')).toMatch(/^2:32\sPM$/);
+    expect(sampleClock('de-DE')).toBe('14:32');
   });
 });
 

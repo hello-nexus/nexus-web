@@ -22,19 +22,24 @@ import {
 import { fetchDisplayTopology, type TopologyDisplay } from '../../../api/displays';
 import { useTranslation } from '../../../lib/i18n';
 import {
-  builtInFirst, groupCatalog, groupLabelKey, groupTagKey, itemLabelKey, modeLabelKey, modesFor,
-  PERF_OVERLAY_OFFSET, PERF_OVERLAY_OPACITY, PERF_OVERLAY_SCALE, presetNameKey, presetNameTaken,
+  builtInFirst, groupCatalog, groupLabelKey, itemLabelKey, modeLabelKey, modesFor,
+  PERF_OVERLAY_OFFSET, PERF_OVERLAY_OPACITY, PERF_OVERLAY_SCALE, presetFieldsOf, presetNameKey, presetNameTaken,
   reorderItems, setItemColor, setItemMode, toggleItem, usesHorizontalOffset,
 } from './perfOverlayMetrics';
 import type { PerfOverlayApi, PresetOutcome } from './usePerfOverlay';
 import { PerfOverlayColorButton } from './PerfOverlayColorButton';
-import { PerfOverlayDrafts, type DraftKey } from './perfOverlayDrafts';
+import { itemColorDraftKey, PerfOverlayDrafts, type NumberDraftKey } from './perfOverlayDrafts';
 import { PerfOverlayAnchorPicker } from './PerfOverlayAnchorPicker';
 import { PerfOverlayDraftSlider } from './PerfOverlayDraftSlider';
 import { PerfOverlayLivePreview } from './PerfOverlayLivePreview';
 import { PerfOverlayPresetCard } from './PerfOverlayPresetCard';
 import styles from './PerfOverlayModal.module.scss';
 
+const DRAFT_VALUE_COLOR = 'valueColor';
+const DRAFT_LABEL_COLOR = 'labelColor';
+const DRAFT_PLATE_COLOR = 'plateColor';
+const MENU_ALIGN_END = 'end' as const;
+const CUSTOM_PRESET_ID = 'custom';
 const TAB_DATA = 'data';
 const TAB_LOOK = 'look';
 const TAB_POSITION = 'position';
@@ -108,7 +113,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
   const atCap = userCount >= PERF_OVERLAY_PRESET_CAP;
 
   const slider = (
-    key: DraftKey, label: string, range: { min: number; max: number; step: number },
+    key: NumberDraftKey, label: string, range: { min: number; max: number; step: number },
     format: (v: number) => string, icon: ReactNode, opts: { nested?: boolean; disabled?: boolean } = {},
   ) => (
     <PerfOverlayDraftSlider
@@ -137,6 +142,8 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
     }
   };
   const openDelete = (p: PerfOverlayPreset) => { setDeleteFailed(false); setDeleteTarget(p); };
+
+  const customPreset: PerfOverlayPreset = { id: CUSTOM_PRESET_ID, builtIn: true, name: null, config: presetFieldsOf(state) };
 
   const presetsSection = (
     <section className={styles.block} aria-label={t('settings.perfOverlay.presets.label')}>
@@ -174,6 +181,19 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
             onDelete={openDelete}
           />
         ))}
+        {state.preset === CUSTOM_PRESET_ID && (
+          <PerfOverlayPresetCard
+            preset={customPreset}
+            name={presetName(customPreset)}
+            selected
+            modified={false}
+            disabled={disabled}
+            catalog={state.catalog}
+            onSelect={onSelectPreset}
+            onRename={setRenameTarget}
+            onDelete={openDelete}
+          />
+        )}
       </div>
       {atCap && <p className={styles.hint}>{t('settings.perfOverlay.presets.capReached', { max: PERF_OVERLAY_PRESET_CAP })}</p>}
     </section>
@@ -186,7 +206,6 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
     const name = nameOf(id);
     const modes = modesFor(entry, item.show);
     const unavailable = entry ? !entry.available : false;
-    const groupKey = entry ? groupTagKey(entry.group) : null;
     return (
       <div
         ref={args.ref}
@@ -207,18 +226,22 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
         </button>
         <span className={styles.itemName}>
           <span className={styles.itemNameText}>{name}</span>
-          {groupKey && <span className={styles.itemGroup}>{t(groupKey)}</span>}
           {unavailable && <span className={styles.reason}>{t('settings.perfOverlay.item.unavailable')}</span>}
         </span>
-        {modes.length > 1 && (
+        <span className={styles.modeCol}>
+          {modes.length > 1 && (
           <ChipGroup
+            className={styles.modeChips}
             ariaLabel={t('settings.perfOverlay.mode.label', { name })}
             options={modes.map(m => ({ key: m, label: t(modeLabelKey(m)), disabled }))}
             activeKey={item.show}
             onChange={key => send({ items: setItemMode(state.items, id, key as PerfOverlayShow) })}
           />
-        )}
+          )}
+        </span>
         <PerfOverlayColorButton
+          store={drafts}
+          draftKey={itemColorDraftKey(id)}
           value={item.color ?? state.valueColor}
           ariaLabel={t('settings.perfOverlay.item.colorFor', { name })}
           onCommit={hex => send({ items: setItemColor(state.items, id, hex) })}
@@ -284,7 +307,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
   const hasGraph = state.items.some(i => i.show === 'graph');
   const lookTab = (
     <div className={styles.tabBody}>
-      <SettingsSection title={t('settings.perfOverlay.tab.look')}>
+      <SettingsSection>
         <SettingRow label={t('settings.perfOverlay.look.layout')} icon={<Rows3 />} iconLeading="subtle" disabled={disabled}>
           <ChipGroup
             ariaLabel={t('settings.perfOverlay.look.layout')}
@@ -298,6 +321,8 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
         {slider('scalePercent', t('settings.perfOverlay.size.label'), PERF_OVERLAY_SCALE, v => `${v}%`, <Scaling />)}
         <SettingRow label={t('settings.perfOverlay.look.valueColor')} icon={<Palette />} iconLeading="subtle" disabled={disabled}>
           <PerfOverlayColorButton
+            store={drafts}
+            draftKey={DRAFT_VALUE_COLOR}
             value={state.valueColor}
             ariaLabel={t('settings.perfOverlay.look.valueColor')}
             onCommit={hex => send({ valueColor: hex })}
@@ -306,6 +331,8 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
         </SettingRow>
         <SettingRow label={t('settings.perfOverlay.look.labelColor')} icon={<Type />} iconLeading="subtle" disabled={disabled}>
           <PerfOverlayColorButton
+            store={drafts}
+            draftKey={DRAFT_LABEL_COLOR}
             value={state.labelColor}
             ariaLabel={t('settings.perfOverlay.look.labelColor')}
             onCommit={hex => send({ labelColor: hex })}
@@ -334,6 +361,8 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
             {slider('plateOpacity', t('settings.perfOverlay.look.plateOpacity'), PERF_OVERLAY_OPACITY, v => `${v}%`, <Eye />, { nested: true })}
             <SettingRow label={t('settings.perfOverlay.look.plateColor')} icon={<Palette />} iconLeading="subtle" disabled={disabled} nested>
               <PerfOverlayColorButton
+                store={drafts}
+                draftKey={DRAFT_PLATE_COLOR}
                 value={state.plateColor}
                 ariaLabel={t('settings.perfOverlay.look.plateColor')}
                 onCommit={hex => send({ plateColor: hex })}
@@ -376,10 +405,11 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
 
   const positionTab = (
     <div className={styles.tabBody}>
-      <SettingsSection title={t('settings.perfOverlay.position.label')}>
+      <SettingsSection>
         <div className={styles.anchorRow}>
           <PerfOverlayAnchorPicker
-            value={state.corner}
+            state={state}
+            store={drafts}
             label={t('settings.perfOverlay.position.label')}
             disabled={disabled}
             onChange={corner => send({ corner })}
@@ -393,6 +423,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
           value={state.displayId}
           options={displayOptions}
           onChange={v => send({ displayId: v })}
+          menuAlign={MENU_ALIGN_END}
           disabled={disabled}
         />
         {slider('offsetX', t('settings.perfOverlay.position.offsetX'), PERF_OVERLAY_OFFSET, v => `${v}`, <MoveHorizontal />, { disabled: !usesHorizontalOffset(state.corner) })}

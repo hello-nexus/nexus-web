@@ -1,10 +1,10 @@
 import { useEffect, type ReactNode } from 'react';
 import { SettingSlider } from '../../common/SettingRow/SettingRow';
-import { useDrafts, type DraftKey, type PerfOverlayDrafts } from './perfOverlayDrafts';
+import { useDrafts, type NumberDraftKey, type PerfOverlayDrafts } from './perfOverlayDrafts';
 
 interface DraftSliderProps {
   store: PerfOverlayDrafts;
-  draftKey: DraftKey;
+  draftKey: NumberDraftKey;
   label: string;
   range: { readonly min: number; readonly max: number; readonly step: number };
   /** The service's value; shown whenever no gesture is in progress. */
@@ -22,7 +22,8 @@ interface DraftSliderProps {
  * preview, nothing else. Unmounting mid-gesture drops the draft so it cannot outlive the control.
  */
 export function PerfOverlayDraftSlider({ store, draftKey, label, range, value, format, icon, disabled, nested, onCommit }: DraftSliderProps) {
-  const draft = useDrafts(store)[draftKey];
+  const raw = useDrafts(store)[draftKey];
+  const draft = typeof raw === 'number' ? raw : undefined;
 
   useEffect(() => () => store.clear(draftKey), [store, draftKey]);
 

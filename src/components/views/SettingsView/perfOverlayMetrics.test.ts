@@ -55,7 +55,8 @@ describe('modesFor', () => {
   it('offers only the allowed modes, and keeps a stored mode outside them selectable', () => {
     expect(modesFor(CATALOG[0], 'number')).toEqual(['number']);
     expect(modesFor(CATALOG[3], 'bar')).toEqual(['number', 'bar', 'graph']);
-    expect(modesFor(CATALOG[0], 'bar')).toEqual(['bar', 'number']);
+    expect(modesFor(CATALOG[0], 'bar')).toEqual(['number', 'bar']);
+    expect(modesFor({ id: 'frametime', group: 'fps', modes: ['graph', 'number'], available: true }, 'graph')).toEqual(['number', 'graph']);
     expect(modesFor(undefined, 'graph')).toEqual(['graph']);
   });
 });

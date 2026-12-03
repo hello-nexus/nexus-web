@@ -3,6 +3,8 @@ import type { PerfOverlayCatalogEntry, PerfOverlayItem, PerfOverlayShow } from '
 interface Sample {
   value: string;
   unit: string;
+  /** A small muted tag hugging the value, as the overlay draws ahead of a hotspot or memory temperature. */
+  prefix?: string;
   /** Share of the bar filled, for a bar. */
   fraction?: number;
   /** Past its warning level in the sample, so threshold colors show. */
@@ -12,27 +14,31 @@ interface Sample {
 /** One made-up reading per metric, enough to show how a row reads. */
 const SAMPLES: Record<string, Sample> = {
   'fps': { value: '144', unit: '' },
-  'fps.low1': { value: '118', unit: '' },
-  'fps.avg': { value: '136', unit: '' },
+  'fps.low1': { value: '118', unit: '1%' },
+  'fps.avg': { value: '136', unit: 'AVG' },
   'frametime': { value: '6.9', unit: 'ms' },
   'gpu.load': { value: '97', unit: '%', fraction: 0.97 },
   'gpu.temp': { value: '84', unit: '°C', hot: true },
-  'gpu.hotspot': { value: '96', unit: '°C', hot: true },
-  'gpu.memtemp': { value: '78', unit: '°C' },
+  'gpu.hotspot': { value: '96', unit: '°C', prefix: 'HOT' },
+  'gpu.memtemp': { value: '78', unit: '°C', prefix: 'MEM' },
   'gpu.clock': { value: '2640', unit: 'MHz' },
   'gpu.power': { value: '312', unit: 'W' },
-  'gpu.vram': { value: '9.4', unit: 'GB', fraction: 0.59 },
+  'gpu.vram': { value: '9400', unit: 'MB', fraction: 0.59 },
   'gpu.fan': { value: '1850', unit: 'RPM' },
   'cpu.load': { value: '42', unit: '%', fraction: 0.42 },
   'cpu.temp': { value: '68', unit: '°C' },
   'cpu.clock': { value: '5120', unit: 'MHz' },
   'cpu.power': { value: '96', unit: 'W' },
   'cpu.cores': { value: '', unit: '', fraction: 0.5 },
-  'ram.used': { value: '21.8', unit: 'GB', fraction: 0.68 },
-  'system.time': { value: '14:32', unit: '' },
+  'ram.used': { value: '21800', unit: 'MB', fraction: 0.68 },
 };
 
-const CORE_BARS = [0.82, 0.35, 0.61, 0.2, 0.9, 0.44, 0.15, 0.7] as const;
+/** The clock in the user's own short time format, as the overlay draws it. */
+export function sampleClock(locale?: string): string {
+  return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(2000, 0, 1, 14, 32));
+}
+
+const CORE_BARS = [0.82, 0.35, 0.61, 0.2, 0.9, 0.44, 0.15, 0.7, 0.5, 0.3, 0.66, 0.25] as const;
 
 /** A frame-time trace: a flat run with a couple of spikes. */
 export const PREVIEW_TRACE = [0.4, 0.42, 0.38, 0.41, 0.4, 0.85, 0.43, 0.39, 0.4, 0.41, 0.62, 0.4, 0.38, 0.4, 0.41, 0.4] as const;
@@ -43,6 +49,7 @@ export interface PreviewCell {
   mode: PerfOverlayShow;
   value: string;
   unit: string;
+  prefix: string;
   fraction: number;
   hot: boolean;
   /** Per-item override; null uses the overlay's value color. */
@@ -52,13 +59,14 @@ export interface PreviewCell {
 }
 
 export function previewCell(item: PerfOverlayItem, group: string): PreviewCell {
-  const s = SAMPLES[item.id] ?? { value: '0', unit: '' };
+  const s = item.id === 'system.time' ? { value: sampleClock(), unit: '' } : (SAMPLES[item.id] ?? { value: '0', unit: '' });
   return {
     id: item.id,
     group,
     mode: item.show,
     value: s.value,
     unit: s.unit,
+    prefix: 'prefix' in s && s.prefix ? s.prefix : '',
     fraction: s.fraction ?? 0.5,
     hot: s.hot === true,
     color: item.color,
@@ -81,12 +89,15 @@ const SUB_LABELS: Record<string, string> = {
 
 export const subLabelFor = (id: string): string => SUB_LABELS[id] ?? (id.split('.').pop() ?? id).toUpperCase();
 
+/** A configuration with a bar draws a muted sub-label before every bar and graph; one without does not. */
+export const usesSubLabels = (items: readonly PerfOverlayItem[]): boolean => items.some(i => i.show === 'bar');
+
 export interface PreviewLine {
   kind: 'numbers' | 'bar' | 'graph' | 'time';
   group: string;
   /** The group label shows on a block's first line only; a time line never has one. */
   labeled: boolean;
-  /** Set on a bar or graph line. */
+  /** Set on a bar or graph line when the configuration uses sub-labels. */
   subLabel?: string;
   cells: PreviewCell[];
 }
@@ -98,6 +109,7 @@ export interface PreviewLine {
  */
 export function buildStackedLines(items: readonly PerfOverlayItem[], catalog: readonly PerfOverlayCatalogEntry[]): PreviewLine[] {
   const groupOf = new Map(catalog.map(e => [e.id, e.group]));
+  const subLabeled = usesSubLabels(items);
   const lines: PreviewLine[] = [];
   let blockGroup: string | null = null;
   for (const item of items) {
@@ -119,7 +131,7 @@ export function buildStackedLines(items: readonly PerfOverlayItem[], catalog: re
         lines.push({ kind: 'numbers', group, labeled, cells: [cell] });
       }
     } else {
-      lines.push({ kind: item.show, group, labeled, subLabel: subLabelFor(item.id), cells: [cell] });
+      lines.push({ kind: item.show, group, labeled, ...(subLabeled ? { subLabel: subLabelFor(item.id) } : {}), cells: [cell] });
     }
   }
   return lines;

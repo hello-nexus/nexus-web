@@ -46,7 +46,7 @@ const RATCHETS = [
     // scaled panel tiles, the same idiom as the gauges.
     // The reminders tile and immersive text sits at fixed design-px sizes, the same idiom as the calendar text.
     // The performance overlay preview mocks the native overlay's own type sizes.
-    baseline: 550,
+    baseline: 551,
     hint: 'use the @include text-* mixins or var(--type-*/--weight-*) tokens from _text.scss (run "npm run audit:text-styles" for the list)',
   },
 ] as const;

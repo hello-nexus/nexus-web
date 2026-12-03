@@ -188,6 +188,21 @@ describe('PerfOverlaySection', () => {
       await waitFor(() => expect(deletePerfOverlayPreset).toHaveBeenCalledWith('u-1'));
     });
 
+    it('shows a selected Custom card, with no rename or delete, when the preset is custom', async () => {
+      const dialog = await openModal({ preset: 'custom' });
+      const card = within(dialog).getByRole('button', { name: 'settings.perfOverlay.preset.custom' });
+      expect(card).toHaveAttribute('aria-pressed', 'true');
+      expect(within(dialog).getAllByRole('button', { name: /presets\.renameNamed/ })).toHaveLength(1);
+      expect(within(dialog).getByRole('button', { name: /preset\.standard$/ })).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('keeps the rename and delete of a saved preset in its name row, away from the thumbnail', async () => {
+      const dialog = await openModal();
+      const rename = within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.renameNamed:My strip' });
+      const nameRow = within(dialog).getByRole('button', { name: 'My strip' }).parentElement!;
+      expect(nameRow.contains(rename)).toBe(true);
+    });
+
     it('turns a metric on after its group and off again', async () => {
       await openModal();
       fireEvent.click(itemToggle('fps'));
@@ -353,6 +368,17 @@ describe('PerfOverlaySection', () => {
         fireEvent.click(within(dialog).getByRole('tab', { name: /position\.label/ }));
         return dialog;
       };
+
+      it('draws the overlay on the map and moves it with a draft offset before anything is sent', async () => {
+        await openPosition({ corner: 'bottom-right' });
+        const map = screen.getByRole('radiogroup', { name: 'settings.perfOverlay.position.label' });
+        const overlay = map.firstElementChild as HTMLElement;
+        expect(overlay.style.right).toBe('0px');
+        const slider = screen.getByRole('slider', { name: 'settings.perfOverlay.position.offsetX' });
+        fireEvent.change(slider, { target: { value: '100' } });
+        await waitFor(() => expect(parseFloat((map.firstElementChild as HTMLElement).style.right)).toBeCloseTo(100 * (330 / 1920), 5));
+        expect(patchPerfOverlay).not.toHaveBeenCalled();
+      });
 
       it('moves the anchor with the arrow keys and keeps one tab stop', async () => {
         await openPosition();

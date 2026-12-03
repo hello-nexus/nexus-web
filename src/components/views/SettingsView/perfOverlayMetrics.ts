@@ -153,11 +153,15 @@ export function reorderItems(items: readonly PerfOverlayItem[], order: readonly 
   return [...out, ...byId.values()];
 }
 
-/** The modes a row offers: the catalog's allowed ones, with a stored mode that fell outside them kept so it still reads as selected. */
+/** The modes a row offers, in a fixed order: the catalog's allowed ones, with a stored mode that fell outside them kept so it still reads as selected. */
 export function modesFor(entry: PerfOverlayCatalogEntry | undefined, current: PerfOverlayShow): PerfOverlayShow[] {
   const modes = entry?.modes ?? [current];
-  return modes.includes(current) ? modes : [current, ...modes];
+  const all = modes.includes(current) ? modes : [current, ...modes];
+  return MODE_ORDER.filter(m => all.includes(m));
 }
+
+/** The order modes are always offered in, whatever order the catalog lists them. */
+const MODE_ORDER: readonly PerfOverlayShow[] = ['number', 'bar', 'graph'];
 
 export function builtInFirst(presets: readonly PerfOverlayPreset[]): PerfOverlayPreset[] {
   return [...presets.filter(p => p.builtIn), ...presets.filter(p => !p.builtIn)];
