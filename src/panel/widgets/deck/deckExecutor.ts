@@ -1,6 +1,7 @@
 import { fetchService, postService } from '../../../api/service';
 import { startAnimate, startScreenMirror, setGlobalBrightness, fetchGlobalBrightness, activateLayoutPreset, fetchLightingDevices, setLightingDevicePower } from '../../../api/lighting';
 import { applyProfile, activateCoolingPreset } from '../../../api/cooling';
+import { activatePanelPreset } from '../../../api/panel';
 import { mediaIdle, playCurrentOrFirstMedia } from '../../../api/mediaLibrary';
 import { controlMedia } from '../../../hooks/useMedia';
 import type { MediaSession } from '../../../hooks/useMedia';
@@ -37,9 +38,11 @@ export function hasDirectLaunchApp(action: DeckAction): boolean {
 }
 
 /** True when `action` is, or transitively contains (a sequence step, either
- * toggle branch), one of PRIVILEGED_DECK_ACTION_TYPES. */
+ * toggle branch), one of PRIVILEGED_DECK_ACTION_TYPES, or a display preset
+ * (its activation route is dashboard-only, so a panel session dispatches it). */
 export function isPrivilegedDeckAction(action: DeckAction): boolean {
   if (PRIVILEGED_DECK_ACTION_TYPES.has(action.type)) return true;
+  if (action.type === 'nexus' && action.action.op === 'displayPreset') return true;
   // /shortcuts/launch only resolves listed app ids; an unlisted direct target
   // runs through the server-side dispatcher like openFile. An unloaded list
   // fails closed.
@@ -291,6 +294,9 @@ async function runNexus(a: DeckNexusAction): Promise<void> {
       return;
     case 'coolingPreset':
       if (a.presetId) await activateCoolingPreset(a.presetId);
+      return;
+    case 'displayPreset':
+      if (a.deviceId && a.presetId) await activatePanelPreset(a.deviceId, a.presetId);
       return;
     case 'y70Power':
       await postService('/y70/toggle', { toggle: !(a.on ?? true) });
