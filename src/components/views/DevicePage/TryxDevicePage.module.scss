@@ -220,3 +220,75 @@
     0 1px 3px rgb(0 0 0 / 0.7),
     0 0 6px rgb(0 0 0 / 0.5);
 }
+
+// Both halves share the full-screen preview canvas (same frame, size and pane); a thin divider splits them.
+// The panel's own proportions, so each half matches a panel area and nothing is stretched.
+.splitPreview {
+  display: flex;
+  aspect-ratio: 2240 / 1080;
+}
+
+.splitPreviewArea {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  cursor: pointer;
+
+  & + & {
+    border-left: 1px solid var(--border);
+  }
+
+  // Hover cue: a light tint and a hairline.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  &:hover::after {
+    opacity: 1;
+    background: rgb(255 255 255 / 0.1);
+    outline: 1px solid rgb(255 255 255 / 0.45);
+    outline-offset: -1px;
+  }
+}
+
+.splitPreviewMedia {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  pointer-events: none;
+}
+
+// The ring sits inside the frame so the outer clip never cuts it, above the clip layer.
+.splitPreviewAreaSelected::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-shadow: inset 0 0 0 3px var(--accent);
+  pointer-events: none;
+}
+
+.splitPreviewBadges {
+  position: absolute;
+  bottom: 6%;
+  display: flex;
+  gap: 0.35rem;
+  pointer-events: none;
+}
+
+.splitPreviewBadge {
+  padding: 0.05rem 0.4rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid currentcolor;
+  font-size: var(--type-tiny);
+  text-shadow: none;
+}
+
+.splitPreviewBadgesLarge .splitPreviewBadge {
+  font-size: var(--type-small);
+}
