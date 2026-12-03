@@ -52,6 +52,7 @@ import {
   DEFAULT_TRYX_SLIDESHOW,
   TRYX_MEDIA_WIDTH,
   TRYX_MEDIA_HEIGHT,
+  splitAreaOverlayPayload,
   TRYX_SPLIT_MEDIA_WIDTH,
   TRYX_SPLIT_MEDIA_HEIGHT,
   type TryxSplitArea,
@@ -84,7 +85,7 @@ import { localizeNumbers } from '../../../lib/units';
 import { useTryxSimulated } from '../../../lib/tryxSimulation';
 import { TryxSlideshowControls } from './TryxSlideshowControls';
 import { TryxSplitDisplay, TryxSplitMedia, TryxSplitPreview } from './TryxSplitPanels';
-import { TRYX_STATUS_POLL_MS, sameSplitState, splitAreaOverlay, splitAreaValue, swapSplitMediaAreas, withSplitMedia, withSplitOverlay, swapSplitMedia } from './tryxSplitUtils';
+import { TRYX_SPLIT_AREAS, TRYX_STATUS_POLL_MS, sameOverlayPayload, sameSplitState, splitAreaOverlay, splitValueOverlay, swapSplitMediaAreas, withSplitMedia, withSplitOverlay, swapSplitMedia } from './tryxSplitUtils';
 import styles from './TryxDevicePage.module.scss';
 import { useReportDeviceWaiting } from './deviceDetecting';
 
@@ -196,8 +197,12 @@ export function TryxDevicePage() {
   // Which half the area panel edits; it stays while the page is open.
   const [splitArea, setSplitArea] = useState<TryxSplitArea>('left');
   const splitFetchRef = useRef(false);
-  const splitOverlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingSplitOverlayRef = useRef<{ area: TryxSplitArea; overlay: TryxSplitAreaOverlay; next: TryxSplitSnapshot } | null>(null);
+  // Per area, so an edit to one half never replaces the other half's pending post.
+  const splitOverlayTimersRef = useRef<Partial<Record<TryxSplitArea, ReturnType<typeof setTimeout>>>>({});
+  const pendingSplitOverlaysRef = useRef<Partial<Record<TryxSplitArea, { overlay: TryxSplitAreaOverlay; next: TryxSplitSnapshot }>>>({});
+  // The editable overlay per area, kept client side like full screen; it reseeds only when the service value changes for real.
+  const [splitValues, setSplitValues] = useState<Partial<Record<TryxSplitArea, TryxOverlayValue>>>({});
+  const seenSplitPayloadsRef = useRef<Partial<Record<TryxSplitArea, string>>>({});
   const [uploadError, setUploadError] = useState(false);
   const splitUploadAreaRef = useRef<TryxSplitArea | undefined>(undefined);
   const [klipyOpen, setKlipyOpen] = useState(false);
@@ -329,7 +334,9 @@ export function TryxDevicePage() {
 
   const split = splitOverride ?? status?.split ?? null;
   const splitEnabled = !!split?.enabled;
-  splitFetchRef.current = splitEnabled;
+  useEffect(() => {
+    splitFetchRef.current = splitEnabled;
+  }, [splitEnabled]);
   useEffect(() => {
     if (splitOverride && status?.split && sameSplitState(status.split, splitOverride)) setSplitOverride(null);
   }, [status?.split, splitOverride]);
@@ -341,6 +348,32 @@ export function TryxDevicePage() {
     const id = window.setTimeout(() => setSplitOverride(null), TRYX_STATUS_POLL_MS * 2);
     return () => window.clearTimeout(id);
   }, [splitOverride, splitAcked, simulated]);
+  // Another client's change, or an edit the service never took, reseeds an area's editable value; the service echoing this client's own edit does not.
+  const hadSplitOverrideRef = useRef(false);
+  useEffect(() => {
+    const overrideJustCleared = hadSplitOverrideRef.current && !splitOverride;
+    hadSplitOverrideRef.current = !!splitOverride;
+    if (!status?.split || splitOverride) return;
+    for (const area of TRYX_SPLIT_AREAS) {
+      const payload = splitAreaOverlayPayload(splitAreaOverlay(status.split, area));
+      const sig = JSON.stringify(payload ?? null);
+      const changed = seenSplitPayloadsRef.current[area] !== sig;
+      seenSplitPayloadsRef.current[area] = sig;
+      const local = splitValues[area];
+      if ((changed || overrideJustCleared) && local && !sameOverlayPayload(overlayValueToWire(local), payload)) {
+        setSplitValues(prev => ({ ...prev, [area]: undefined }));
+      }
+    }
+  }, [status?.split, splitOverride, splitValues]);
+  const splitAreaValueFor = (area: TryxSplitArea): TryxOverlayValue | null => {
+    if (!split) return null;
+    const payload = splitAreaOverlayPayload(splitAreaOverlay(split, area));
+    if (!payload) return null;
+    const value = splitValues[area] ?? overlayValueFromWire(payload);
+    const items = reconcileOverlayItems(value.items, sensorsByGroup);
+    return items === value.items ? value : { ...value, items };
+  };
+  const splitAreaValues: Record<TryxSplitArea, TryxOverlayValue | null> = { left: splitAreaValueFor('left'), right: splitAreaValueFor('right') };
   const splitSeenRef = useRef(false);
   useEffect(() => {
     if (splitEnabled || splitSeenRef.current) void refreshMedia();
@@ -384,10 +417,11 @@ export function TryxDevicePage() {
   useEffect(() => () => {
     if (overlayPushTimerRef.current) clearTimeout(overlayPushTimerRef.current);
     if (pendingOverlayRef.current) void setTryxOverlay(pendingOverlayRef.current);
-    if (splitOverlayTimerRef.current) {
-      clearTimeout(splitOverlayTimerRef.current);
-      const pending = pendingSplitOverlayRef.current;
-      if (pending) void setTryxSplitOverlay(pending.area, pending.overlay);
+    for (const area of TRYX_SPLIT_AREAS) {
+      const timer = splitOverlayTimersRef.current[area];
+      if (timer) clearTimeout(timer);
+      const pending = pendingSplitOverlaysRef.current[area];
+      if (pending) void setTryxSplitOverlay(area, pending.overlay);
     }
   }, []);
 
@@ -418,7 +452,6 @@ export function TryxDevicePage() {
   useEffect(() => {
     if (sleepLockedOverride != null && (status?.sleepWhenLocked ?? true) === sleepLockedOverride) setSleepLockedOverride(null);
   }, [status?.sleepWhenLocked, sleepLockedOverride]);
-  // Optimistic slideshow edit wins until the poll reports it back.
   const polledPlayMode: TryxPlayMode = status?.playMode ?? 'single';
   const playMode = playModeOverride ?? polledPlayMode;
   useEffect(() => {
@@ -430,6 +463,7 @@ export function TryxDevicePage() {
     const id = window.setTimeout(() => setPlayModeOverride(null), TRYX_STATUS_POLL_MS * 2);
     return () => window.clearTimeout(id);
   }, [playModeOverride]);
+  // Optimistic slideshow edit wins until the poll reports it back.
   const slideshow = slideshowOverride ?? status?.slideshow ?? DEFAULT_TRYX_SLIDESHOW;
   const slideshowPaused = playModeOverride != null
     ? playModeOverride !== 'single' || splitEnabled
@@ -519,12 +553,12 @@ export function TryxDevicePage() {
     });
   }, [refreshStatus]);
 
-  const flushSplitOverlay = useCallback(() => {
-    splitOverlayTimerRef.current = null;
-    const pending = pendingSplitOverlayRef.current;
-    pendingSplitOverlayRef.current = null;
+  const flushSplitOverlay = useCallback((area: TryxSplitArea) => {
+    delete splitOverlayTimersRef.current[area];
+    const pending = pendingSplitOverlaysRef.current[area];
+    delete pendingSplitOverlaysRef.current[area];
     if (!pending) return;
-    void setTryxSplitOverlay(pending.area, pending.overlay).then(ok => {
+    void setTryxSplitOverlay(area, pending.overlay).then(ok => {
       if (!aliveRef.current) return;
       if (ok) {
         void refreshStatus();
@@ -552,9 +586,15 @@ export function TryxDevicePage() {
     const next = withSplitOverlay(split, area, overlay);
     setSplitOverride(next);
     setSplitAcked(false);
-    pendingSplitOverlayRef.current = { area, overlay, next };
-    if (splitOverlayTimerRef.current) clearTimeout(splitOverlayTimerRef.current);
-    splitOverlayTimerRef.current = setTimeout(flushSplitOverlay, OVERLAY_PUSH_DEBOUNCE_MS);
+    pendingSplitOverlaysRef.current[area] = { overlay, next };
+    const timer = splitOverlayTimersRef.current[area];
+    if (timer) clearTimeout(timer);
+    splitOverlayTimersRef.current[area] = setTimeout(() => flushSplitOverlay(area), OVERLAY_PUSH_DEBOUNCE_MS);
+  };
+  const handleSplitValue = (area: TryxSplitArea, value: TryxOverlayValue) => {
+    if (!split) return;
+    setSplitValues(prev => ({ ...prev, [area]: value }));
+    handleSplitOverlay(area, splitValueOverlay(splitAreaOverlay(split, area), value));
   };
   const handleSplitPick = (area: TryxSplitArea, name: string) => {
     if (!split) return;
@@ -569,7 +609,6 @@ export function TryxDevicePage() {
   };
   const handleSplitSwap = () => {
     if (!split) return;
-    // The swap exchanges the gallery tags too, so refetch the lists once it lands.
     // The service swaps the gallery tags with the clips, so mirror it locally until the refetch lands.
     setSplitMedia(items => swapSplitMediaAreas(items));
     commitSplit(swapSplitMedia(split), () => swapTryxSplit().then(ok => {
@@ -624,7 +663,8 @@ export function TryxDevicePage() {
     });
   };
 
-  const uploadAspect = (cropState ? cropState.area : klipyArea) ? SPLIT_ASPECT : fullUploadAspect;
+  // Uploads are cropped in the viewer's upright frame, so a 90/270 screen crops the transposed area.
+  const uploadAspect = (cropState ? cropState.area : klipyArea) ? (rotated ? 1 / SPLIT_ASPECT : SPLIT_ASPECT) : fullUploadAspect;
 
   const handleCropConfirm = useCallback(async (crop: NormalizedCrop) => {
     if (!cropState) return;
@@ -825,7 +865,9 @@ export function TryxDevicePage() {
                   split={split}
                   area={splitArea}
                   onAreaChange={selectSplitArea}
+                  value={splitAreaValues[splitArea]}
                   sensorsByGroup={sensorsByGroup}
+                  onValueChange={handleSplitValue}
                   onOverlayChange={handleSplitOverlay}
                 />
               )}
@@ -1021,7 +1063,9 @@ export function TryxDevicePage() {
               wholeNumbers={monitoringWholeNumbers}
               clock={previewClock}
               interactive={tab === 'display'}
-              onOverlayChange={handleSplitOverlay}
+              rotation={rotation}
+              values={splitAreaValues}
+              onValueChange={handleSplitValue}
             />
           ) : (
           <div
@@ -1056,7 +1100,7 @@ export function TryxDevicePage() {
           </div>
           )}
           {tab === 'display' && (splitEnabled && split
-            ? splitAreaValue(splitAreaOverlay(split, splitArea), sensorsByGroup).items.some(item => item.enabled)
+            ? !!splitAreaValues[splitArea]?.items.some(item => item.enabled)
             : hasEnabledOverlayItem) && (
             <span className={styles.dragHint}>{t('devices.tryx.overlayDragHint')}</span>
           )}

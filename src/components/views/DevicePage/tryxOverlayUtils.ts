@@ -407,7 +407,7 @@ export interface OverlayItemState {
 export interface TryxOverlayValue {
   items: OverlayItemState[];
   font: string;
-  /** Percent, 50..150. */
+  /** Percent. */
   size: number;
   color: string;
   align: TryxOverlayAlign;

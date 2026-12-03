@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { TryxOverlay, TryxSplitSnapshot } from '../../../api/tryx';
+import { overlayValueFromWire } from './tryxOverlayUtils';
 import {
   DEFAULT_SPLIT_AREA,
-  isSplitClip,
   sameSplitState,
   splitBadgeSize,
   splitClipLabel,
   splitMediaForArea,
   swapSplitMediaAreas,
   swapSplitMedia,
-  splitAreaValue,
   splitValueOverlay,
   withSplitMedia,
   withSplitOverlay,
@@ -43,13 +42,6 @@ describe('split snapshot helpers', () => {
     const next = withSplitOverlay(SNAP, 'left', { ...DEFAULT_SPLIT_AREA, cpuBadge: true });
     expect(next.left.cpuBadge).toBe(true);
     expect(next.right).toBe(SNAP.right);
-  });
-});
-
-describe('clips', () => {
-  it('recognizes split clips by suffix', () => {
-    expect(isSplitClip('x.png.h264_1120x1080')).toBe(true);
-    expect(isSplitClip('x.mp4.h264_2240x1080')).toBe(false);
   });
 });
 
@@ -123,18 +115,11 @@ describe('splitClipLabel', () => {
   });
 });
 
-describe('split area overlay value', () => {
-  const none = { quick: [], cpu: [], gpu: [], memory: [], motherboard: [], storage: [], network: [], fps: [], clock: [] };
-  it('round-trips an area overlay through the editable value', () => {
-    const value = splitAreaValue(SNAP.left, none);
-    expect(value.items[0].enabled).toBe(true);
-    expect(value.docked).toBe(false);
-    expect(splitValueOverlay(SNAP.left, value).overlay).toEqual(overlay(0.1));
-  });
-  it('gives an area with no overlay the default value and keeps its badges on an edit', () => {
+describe('splitValueOverlay', () => {
+  it('stores an edited value in the area payload and keeps its badges', () => {
     const area = { ...DEFAULT_SPLIT_AREA, cpuBadge: true };
-    const value = splitAreaValue(area, none);
-    expect(value.items.filter(i => i.enabled)).toHaveLength(1);
-    expect(splitValueOverlay(area, value).cpuBadge).toBe(true);
+    const edited = splitValueOverlay(area, overlayValueFromWire(overlay(0.3)));
+    expect(edited.overlay).toEqual(overlay(0.3));
+    expect(edited.cpuBadge).toBe(true);
   });
 });

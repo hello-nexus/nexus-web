@@ -1,5 +1,5 @@
-import { splitAreaOverlayPayload, withSplitAreaOverlayPayload } from '../../../api/tryx';
-import { overlayValueFromWire, overlayValueToWire, reconcileOverlayItems, type TryxOverlayValue, type TryxSensorsByGroup } from './tryxOverlayUtils';
+import { withSplitAreaOverlayPayload } from '../../../api/tryx';
+import { overlayValueToWire, type TryxOverlayValue } from './tryxOverlayUtils';
 import type { TryxMediaItem, TryxOverlay, TryxSplitArea, TryxSplitBadgeSize, TryxSplitAreaOverlay, TryxSplitSnapshot } from '../../../api/tryx';
 
 export const TRYX_SPLIT_AREAS: readonly TryxSplitArea[] = ['left', 'right'];
@@ -37,20 +37,11 @@ export function splitClipLabel(item: TryxMediaItem): string {
   return base.replace(MEDIA_EXTENSION, '');
 }
 
-export const SPLIT_CLIP_SUFFIX = '.h264_1120x1080';
-
 /** Neutral overlay for a service that reports none yet. */
 export const DEFAULT_SPLIT_AREA: TryxSplitAreaOverlay = {
   cpuBadge: false,
   gpuBadge: false,
 };
-
-/** The editable overlay value of an area, with stats pointed at sensors this machine has. */
-export function splitAreaValue(area: TryxSplitAreaOverlay, sensorsByGroup: TryxSensorsByGroup): TryxOverlayValue {
-  const value = overlayValueFromWire(splitAreaOverlayPayload(area));
-  const items = reconcileOverlayItems(value.items, sensorsByGroup);
-  return items === value.items ? value : { ...value, items };
-}
 
 /** The area with an edited overlay value stored back in its full-screen-shaped payload. */
 export function splitValueOverlay(area: TryxSplitAreaOverlay, value: TryxOverlayValue): TryxSplitAreaOverlay {
@@ -85,11 +76,6 @@ export function swapSplitMedia(split: TryxSplitSnapshot): TryxSplitSnapshot {
   return { ...split, leftMedia: split.rightMedia, rightMedia: split.leftMedia };
 }
 
-/** True when the clip belongs in the split library. */
-export function isSplitClip(name: string): boolean {
-  return name.endsWith(SPLIT_CLIP_SUFFIX);
-}
-
 /** Library item for a clip name, so an area keeps a preview when the list lags behind. */
 export function findSplitClip(items: readonly TryxMediaItem[], name: string): TryxMediaItem | undefined {
   return name ? items.find(m => m.name === name) : undefined;
@@ -97,7 +83,7 @@ export function findSplitClip(items: readonly TryxMediaItem[], name: string): Tr
 
 // Stat positions compare within a tolerance, since the service stores them as floats of its own width.
 const POSITION_EPSILON = 0.001;
-const sameOverlayPayload = (a: TryxOverlay | undefined, b: TryxOverlay | undefined): boolean => {
+export const sameOverlayPayload = (a: TryxOverlay | undefined, b: TryxOverlay | undefined): boolean => {
   if (!a || !b) return !a && !b;
   return a.font === b.font && a.size === b.size && a.color === b.color && a.align === b.align && a.docked === b.docked
     && a.items.length === b.items.length

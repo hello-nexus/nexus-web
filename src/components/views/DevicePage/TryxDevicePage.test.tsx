@@ -744,6 +744,103 @@ describe('TryxDevicePage - screen splitting', () => {
     expect(body.overlay?.items).toHaveLength(1);
   });
 
+  describe('stat rows keep their slots', () => {
+    const row = (n: number) => screen.getByRole('switch', { name: `devices.tryx.overlayLineAria:{"n":${n}}` });
+    const withLeft = (items: object[]) => {
+      const base = splitStatus(true);
+      mockGetTryxStatus.mockResolvedValue({ ...base, split: { ...base.split, left: { ...area, overlay: overlayOf(items) } } });
+    };
+
+    it('turning off a non-last stat leaves the next stat in its own row', async () => {
+      withLeft([statItem, { ...statItem, y: 0.62 }]);
+      await renderPage();
+      expect(row(1)).toBeChecked();
+      expect(row(2)).toBeChecked();
+
+      await act(async () => { fireEvent.click(row(1)); });
+      await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
+
+      expect(row(1)).not.toBeChecked();
+      expect(row(2)).toBeChecked();
+      expect(screen.getByRole('button', { name: 'devices.tryx.overlaySensorAria:{"n":2}' })).toHaveTextContent('Package (Temperature)');
+      expect(vi.mocked(tryxApi.setTryxSplitOverlay).mock.calls[0][1].overlay?.items).toHaveLength(1);
+    });
+
+    it('turning on stat 4 alone lights only row 4', async () => {
+      withLeft([statItem]);
+      await renderPage();
+
+      await act(async () => { fireEvent.click(row(4)); });
+      await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
+
+      expect(row(1)).toBeChecked();
+      expect(row(2)).not.toBeChecked();
+      expect(row(3)).not.toBeChecked();
+      expect(row(4)).toBeChecked();
+    });
+
+    it('a stat slot with no sensor stays on after another row changes', async () => {
+      withLeft([statItem, { sensorId: '', device: 'storage', label: '', x: 0.04, y: 0.62 }]);
+      await renderPage();
+      expect(row(2)).toBeChecked();
+
+      await act(async () => { fireEvent.click(row(1)); });
+      await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
+
+      expect(row(1)).not.toBeChecked();
+      expect(row(2)).toBeChecked();
+    });
+  });
+
+  it('keeps both areas\' edits when they come within the debounce window', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    await renderPage();
+
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'devices.tryx.overlayLineAria:{"n":2}' })); });
+    fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.splitAreaRight' }));
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'devices.tryx.overlayLineAria:{"n":1}' })); });
+    await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
+
+    const posted = vi.mocked(tryxApi.setTryxSplitOverlay).mock.calls.map(c => c[0]).sort();
+    expect(posted).toEqual(['left', 'right']);
+  });
+
+  it('flushes both areas\' pending edits when the page unmounts', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    const view = await renderPage();
+
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'devices.tryx.overlayLineAria:{"n":2}' })); });
+    fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.splitAreaRight' }));
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'devices.tryx.overlayLineAria:{"n":1}' })); });
+    view.unmount();
+
+    const posted = vi.mocked(tryxApi.setTryxSplitOverlay).mock.calls.map(c => c[0]).sort();
+    expect(posted).toEqual(['left', 'right']);
+  });
+
+  it('hides the overlay editor for an area the service sends no overlay for, keeping the badges', async () => {
+    const base = splitStatus(true);
+    mockGetTryxStatus.mockResolvedValue({ ...base, split: { ...base.split, left: { cpuBadge: false, gpuBadge: false } } });
+    await renderPage();
+    expect(screen.queryByRole('switch', { name: /overlayLineAria/ })).toBeNull();
+    expect(screen.getByRole('switch', { name: 'devices.tryx.splitCpuBadge' })).toBeInTheDocument();
+  });
+
+  it('turns each half\'s clip thumbnail back on a 180 degree screen', async () => {
+    const base = splitStatus(true);
+    mockGetTryxStatus.mockResolvedValue({
+      ...base,
+      state: { ...base.state, rotation: 180 },
+      split: { ...base.split, leftMedia: 'a.h264_1120x1080' },
+    });
+    vi.mocked(tryxApi.getTryxSplitMedia).mockResolvedValue([{ name: 'a.h264_1120x1080', thumb: 'http://svc/a.jpg', durationSec: 1, area: 'left' }]);
+    await renderPage();
+    await act(async () => { vi.advanceTimersByTime(10); });
+
+    const layer = tile('Left').querySelector('[class*="splitPreviewMedia"]') as HTMLElement;
+    expect(layer.style.transform).toBe('rotate(180deg)');
+  });
+
   it('draws each half\'s own stats and badges in the preview', async () => {
     const base = splitStatus(true);
     mockGetTryxStatus.mockResolvedValue({

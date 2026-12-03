@@ -221,9 +221,8 @@
     0 0 6px rgb(0 0 0 / 0.5);
 }
 
-// Split preview: two square halves side by side, matching the panel's 1:1 areas.
 // Both halves share the full-screen preview canvas (same frame, size and pane); a thin divider splits them.
-// The panel's true 2240:1080 shape, so each half is 1120:1080 and nothing is stretched.
+// The panel's own proportions, so each half matches a panel area and nothing is stretched.
 .splitPreview {
   display: flex;
   aspect-ratio: 2240 / 1080;
@@ -233,8 +232,6 @@
   flex: 1;
   min-width: 0;
   position: relative;
-  background-size: cover;
-  background-position: center;
   cursor: pointer;
 
   & + & {
@@ -258,9 +255,22 @@
   }
 }
 
-// The ring sits inside the frame so the outer clip never cuts it.
-.splitPreviewAreaSelected {
+.splitPreviewMedia {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  pointer-events: none;
+}
+
+// The ring sits inside the frame so the outer clip never cuts it, above the clip layer.
+.splitPreviewAreaSelected::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   box-shadow: inset 0 0 0 3px var(--accent);
+  pointer-events: none;
 }
 
 .splitPreviewBadges {

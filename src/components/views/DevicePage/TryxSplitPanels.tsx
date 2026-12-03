@@ -28,11 +28,9 @@ import {
   findSplitClip,
   splitAreaMedia,
   splitAreaOverlay,
-  splitAreaValue,
   splitBadgeSize,
   splitClipLabel,
   splitMediaForArea,
-  splitValueOverlay,
 } from './tryxSplitUtils';
 import { TryxOverlayEditor } from './TryxOverlayEditor';
 import { TryxOverlayStats } from './TryxOverlayStats';
@@ -80,11 +78,14 @@ function TryxSplitAreaSwitch({ area, onAreaChange, onSwap, swapDisabled }: {
 }
 
 /** Display tab in split mode: the area switch, then the selected area's overlay editor (the full-screen one) and badges. */
-export function TryxSplitDisplay({ split, area, onAreaChange, sensorsByGroup, onOverlayChange }: {
+export function TryxSplitDisplay({ split, area, onAreaChange, value, sensorsByGroup, onValueChange, onOverlayChange }: {
   split: TryxSplitSnapshot;
   area: TryxSplitArea;
   onAreaChange: (area: TryxSplitArea) => void;
+  /** The area's editable overlay; null when the service sends none, which hides the editor. */
+  value: TryxOverlayValue | null;
   sensorsByGroup: TryxSensorsByGroup;
+  onValueChange: (area: TryxSplitArea, value: TryxOverlayValue) => void;
   onOverlayChange: (area: TryxSplitArea, overlay: TryxSplitAreaOverlay) => void;
 }) {
   const { t } = useTranslation();
@@ -94,11 +95,9 @@ export function TryxSplitDisplay({ split, area, onAreaChange, sensorsByGroup, on
     <>
       <TryxSplitAreaSwitch area={area} onAreaChange={onAreaChange} />
       <SettingsSection title={t(TRYX_SPLIT_AREA_LABEL_KEYS[area])} boxClassName={styles.sectionBox}>
-        <TryxOverlayEditor
-          value={splitAreaValue(overlay, sensorsByGroup)}
-          onChange={next => onOverlayChange(area, splitValueOverlay(overlay, next))}
-          sensorsByGroup={sensorsByGroup}
-        />
+        {value && (
+          <TryxOverlayEditor value={value} onChange={next => onValueChange(area, next)} sensorsByGroup={sensorsByGroup} />
+        )}
         <SettingToggle
           label={t('devices.tryx.splitCpuBadge')}
           checked={overlay.cpuBadge}
@@ -207,7 +206,7 @@ export function TryxSplitMedia({ split, area, onAreaChange, media, uploading, up
 }
 
 /** Both halves of the panel in the page's preview pane: each half draws its area's stats like the full-screen preview. */
-export function TryxSplitPreview({ split, media, fullThumb, selected, onSelectArea, canvasRef, previewHeightPx, sensorsByGroup, wholeNumbers, clock, interactive, onOverlayChange }: {
+export function TryxSplitPreview({ split, media, fullThumb, selected, onSelectArea, canvasRef, previewHeightPx, sensorsByGroup, wholeNumbers, clock, interactive, rotation, values, onValueChange }: {
   split: TryxSplitSnapshot;
   selected: TryxSplitArea;
   onSelectArea: (area: TryxSplitArea) => void;
@@ -219,7 +218,10 @@ export function TryxSplitPreview({ split, media, fullThumb, selected, onSelectAr
   wholeNumbers: boolean;
   clock: TryxClockPreviewContext;
   interactive: boolean;
-  onOverlayChange: (area: TryxSplitArea, overlay: TryxSplitAreaOverlay) => void;
+  /** Clips are stored turned with the screen, so a 180 screen turns each thumbnail back. */
+  rotation: number;
+  values: Record<TryxSplitArea, TryxOverlayValue | null>;
+  onValueChange: (area: TryxSplitArea, value: TryxOverlayValue) => void;
 }) {
   const { t } = useTranslation();
   const waiting = !!split.waitingForClips;
@@ -237,8 +239,9 @@ export function TryxSplitPreview({ split, media, fullThumb, selected, onSelectAr
       {TRYX_SPLIT_AREAS.map(area => {
         const overlay = splitAreaOverlay(split, area);
         const thumb = findSplitClip(media, splitAreaMedia(split, area))?.thumb;
-        const value: TryxOverlayValue = splitAreaValue(overlay, sensorsByGroup);
-        const badgeSide: CSSProperties = value.align === 'right' ? { right: '4%' } : value.align === 'center' ? { left: '50%', transform: 'translateX(-50%)' } : { left: '4%' };
+        const value = values[area];
+        const align = value?.align ?? 'left';
+        const badgeSide: CSSProperties = align === 'right' ? { right: '4%' } : align === 'center' ? { left: '50%', transform: 'translateX(-50%)' } : { left: '4%' };
         return (
           // Pointer-only: the Left/Right switch is the one accessible control for the choice.
           <div
@@ -248,20 +251,25 @@ export function TryxSplitPreview({ split, media, fullThumb, selected, onSelectAr
             aria-hidden="true"
             className={`${styles.splitPreviewArea} ${selected === area ? styles.splitPreviewAreaSelected : ''}`}
             onPointerDown={() => onSelectArea(area)}
-            style={thumb && !waiting ? { backgroundImage: `url(${thumb})` } : undefined}
           >
+            {thumb && !waiting && (
+              <div
+                className={styles.splitPreviewMedia}
+                style={{ backgroundImage: `url(${thumb})`, transform: rotation === 180 ? 'rotate(180deg)' : undefined }}
+              />
+            )}
             {!waiting && (
               <>
-                <TryxOverlayStats
+                {value && <TryxOverlayStats
                   value={value}
-                  onChange={next => onOverlayChange(area, splitValueOverlay(overlay, next))}
+                  onChange={next => onValueChange(area, next)}
                   containerRef={halfRefs[area]}
                   previewHeightPx={previewHeightPx}
                   sensorsByGroup={sensorsByGroup}
                   wholeNumbers={wholeNumbers}
                   clock={clock}
                   interaction={interactive ? 'pointer' : 'none'}
-                />
+                />}
                 {(overlay.cpuBadge || overlay.gpuBadge) && (
                   <span
                     className={`${styles.splitPreviewBadges} ${splitBadgeSize(overlay) === 'large' ? styles.splitPreviewBadgesLarge : ''}`}

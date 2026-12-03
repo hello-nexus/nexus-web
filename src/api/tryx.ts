@@ -110,7 +110,7 @@ export const withSplitAreaOverlayPayload = (area: TryxSplitAreaOverlay, payload:
 export interface TryxSplitSnapshot {
   /** Full Screen (false) / Split (true). */
   enabled: boolean;
-  /** 1:1 clip names; empty = none. */
+  /** Square-area clip names; empty = none. */
   leftMedia: string;
   rightMedia: string;
   left: TryxSplitAreaOverlay;
@@ -398,7 +398,7 @@ export async function setTryxSplitSlideshow(area: TryxSplitArea, slideshow: Tryx
   return isOk(await postService<OkResponse>('/tryx/split/slideshow', { area, slideshow: body }));
 }
 
-// Split areas are 1:1 halves of the 2:1 panel.
+// Each split area is one half of the panel.
 export const TRYX_SPLIT_MEDIA_WIDTH = 1120;
 export const TRYX_SPLIT_MEDIA_HEIGHT = 1080;
 
