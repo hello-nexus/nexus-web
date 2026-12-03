@@ -73,9 +73,9 @@ describe('PerfOverlaySection', () => {
     server = stateOf();
     vi.mocked(fetchPerfOverlay).mockImplementation(async () => server);
     vi.mocked(patchPerfOverlay).mockImplementation(async patch => { server = applyPatchLocally(server, patch); return server; });
-    vi.mocked(savePerfOverlayPreset).mockResolvedValue(stateOf());
-    vi.mocked(renamePerfOverlayPreset).mockResolvedValue(stateOf());
-    vi.mocked(deletePerfOverlayPreset).mockResolvedValue(stateOf());
+    vi.mocked(savePerfOverlayPreset).mockResolvedValue({ kind: 'ok', state: stateOf() });
+    vi.mocked(renamePerfOverlayPreset).mockResolvedValue({ kind: 'ok', state: stateOf() });
+    vi.mocked(deletePerfOverlayPreset).mockResolvedValue({ kind: 'ok', state: stateOf() });
   });
 
   it('macOS: renders nothing and never asks the service', () => {
@@ -221,9 +221,77 @@ describe('PerfOverlaySection', () => {
 
     it('patches a per-item color and clears it', async () => {
       await openModal({ items: [{ id: 'gpu.load', show: 'number', color: '#112233' }] });
-      fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.item.colorFor:settings.perfOverlay.item.gpu.load' }));
+      fireEvent.click(screen.getByRole('button', { name: /^settings\.perfOverlay\.color\.swatchLabel:settings\.perfOverlay\.item\.colorFor:settings\.perfOverlay\.item\.gpu\.load\|#112233$/ }));
       fireEvent.click(await screen.findByRole('button', { name: 'settings.perfOverlay.item.colorReset' }));
       await waitFor(() => expect(lastPatch().items![0]!.color).toBeNull());
+    });
+
+    it('reports a full preset list with the cap message and a bad name with its own', async () => {
+      await openModal();
+      vi.mocked(savePerfOverlayPreset).mockResolvedValueOnce({ kind: 'cap' });
+      fireEvent.click(screen.getAllByRole('button', { name: 'settings.perfOverlay.presets.save' })[0]!);
+      fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'One' } });
+      let buttons = screen.getAllByRole('button', { name: 'settings.perfOverlay.presets.save' });
+      fireEvent.click(buttons[buttons.length - 1]!);
+      expect(await screen.findByText('settings.perfOverlay.presets.capReached:20')).toBeInTheDocument();
+      vi.mocked(savePerfOverlayPreset).mockResolvedValueOnce({ kind: 'badName' });
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Two' } });
+      buttons = screen.getAllByRole('button', { name: 'settings.perfOverlay.presets.save' });
+      fireEvent.click(buttons[buttons.length - 1]!);
+      expect(await screen.findByText('settings.perfOverlay.presets.badName:40')).toBeInTheDocument();
+    });
+
+    it('says a renamed preset is gone, without retry advice, and refreshes the list', async () => {
+      const dialog = await openModal();
+      vi.mocked(renamePerfOverlayPreset).mockResolvedValueOnce({ kind: 'gone' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.renameNamed:My strip' }));
+      fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Renamed' } });
+      const buttons = screen.getAllByRole('button', { name: 'settings.perfOverlay.presets.rename' });
+      const reads = vi.mocked(fetchPerfOverlay).mock.calls.length;
+      fireEvent.click(buttons[buttons.length - 1]!);
+      expect(await screen.findByText('settings.perfOverlay.presets.gone')).toBeInTheDocument();
+      await waitFor(() => expect(vi.mocked(fetchPerfOverlay).mock.calls.length).toBeGreaterThan(reads));
+    });
+
+    it('keeps the delete confirm open with an error when the delete fails, and closes it when the preset is gone', async () => {
+      const dialog = await openModal();
+      vi.mocked(deletePerfOverlayPreset).mockResolvedValueOnce({ kind: 'failed' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.deleteNamed:My strip' }));
+      let buttons = await screen.findAllByRole('button', { name: 'settings.perfOverlay.presets.delete' });
+      fireEvent.click(buttons[buttons.length - 1]!);
+      expect(await screen.findByText('settings.perfOverlay.presets.deleteFailed')).toBeInTheDocument();
+      vi.mocked(deletePerfOverlayPreset).mockResolvedValueOnce({ kind: 'gone' });
+      buttons = screen.getAllByRole('button', { name: 'settings.perfOverlay.presets.delete' });
+      fireEvent.click(buttons[buttons.length - 1]!);
+      await waitFor(() => expect(screen.queryByText('settings.perfOverlay.presets.deleteFailed')).toBeNull());
+    });
+
+    it('does not read back after a successful write', async () => {
+      await openModal();
+      const reads = vi.mocked(fetchPerfOverlay).mock.calls.length;
+      fireEvent.click(itemToggle('fps'));
+      await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalled());
+      await act(async () => { await Promise.resolve(); });
+      expect(vi.mocked(fetchPerfOverlay).mock.calls.length).toBe(reads);
+    });
+
+    it('reads the service back after a refused write', async () => {
+      await openModal();
+      vi.mocked(patchPerfOverlay).mockResolvedValueOnce(null);
+      const reads = vi.mocked(fetchPerfOverlay).mock.calls.length;
+      fireEvent.click(itemToggle('fps'));
+      await waitFor(() => expect(vi.mocked(fetchPerfOverlay).mock.calls.length).toBeGreaterThan(reads));
+    });
+
+    it('moves focus into the color popover on open and back to the swatch on Escape', async () => {
+      await openModal();
+      const swatch = screen.getByRole('button', { name: /swatchLabel:settings\.perfOverlay\.item\.colorFor:settings\.perfOverlay\.item\.gpu\.load/ });
+      fireEvent.click(swatch);
+      const popover = await screen.findByRole('dialog', { name: /item\.colorFor/ });
+      await waitFor(() => expect(popover.contains(document.activeElement)).toBe(true));
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+      await waitFor(() => expect(swatch).toHaveFocus());
+      expect(screen.getByRole('dialog', { name: 'settings.perfOverlay.modal.title' })).toBeInTheDocument();
     });
 
     describe('Look', () => {
@@ -272,7 +340,7 @@ describe('PerfOverlaySection', () => {
 
       it('patches a value color from the picker', async () => {
         await openLook();
-        fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.look.valueColor' }));
+        fireEvent.click(screen.getByRole('button', { name: /^settings\.perfOverlay\.color\.swatchLabel:settings\.perfOverlay\.look\.valueColor\|#FF9F0A$/ }));
         const swatches = await screen.findAllByRole('button', { name: /^#/i });
         fireEvent.click(swatches[1]!);
         await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ valueColor: expect.stringMatching(/^#[0-9A-F]{6}$/i) }));
@@ -286,11 +354,39 @@ describe('PerfOverlaySection', () => {
         return dialog;
       };
 
+      it('moves the anchor with the arrow keys and keeps one tab stop', async () => {
+        await openPosition();
+        const radios = screen.getAllByRole('radio', { name: /settings\.perfOverlay\.position\.(top|bottom)(Left|Center|Right)$/ });
+        expect(radios.filter(r => r.getAttribute('tabindex') === '0')).toHaveLength(1);
+        fireEvent.keyDown(screen.getByRole('radio', { name: 'settings.perfOverlay.position.topLeft' }), { key: 'ArrowRight' });
+        await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ corner: 'top-center' }));
+        fireEvent.keyDown(screen.getByRole('radio', { name: 'settings.perfOverlay.position.topCenter' }), { key: 'ArrowDown' });
+        await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ corner: 'bottom-center' }));
+      });
+
+      it('disables the horizontal offset for a centered anchor only', async () => {
+        await openPosition({ corner: 'top-center' });
+        expect(screen.getByRole('slider', { name: 'settings.perfOverlay.position.offsetX' })).toBeDisabled();
+        expect(screen.getByRole('slider', { name: 'settings.perfOverlay.position.offsetY' })).toBeEnabled();
+        fireEvent.click(screen.getByRole('radio', { name: 'settings.perfOverlay.position.topLeft' }));
+        await waitFor(() => expect(screen.getByRole('slider', { name: 'settings.perfOverlay.position.offsetX' })).toBeEnabled());
+      });
+
+      it('drops an uncommitted drag when the service answers', async () => {
+        await openPosition();
+        const slider = screen.getByRole('slider', { name: 'settings.perfOverlay.position.offsetY' });
+        fireEvent.change(slider, { target: { value: '90' } });
+        expect(slider).toHaveValue('90');
+        await act(async () => { topic.cbs.prefs!(); });
+        await waitFor(() => expect(screen.getByRole('slider', { name: 'settings.perfOverlay.position.offsetY' })).toHaveValue('0'));
+        expect(patchPerfOverlay).not.toHaveBeenCalled();
+      });
+
       it('picks one of six anchors', async () => {
         await openPosition();
-        expect(screen.getAllByRole('button', { name: /settings\.perfOverlay\.position\.(top|bottom)(Left|Center|Right)$/ })).toHaveLength(6);
-        expect(screen.getByRole('button', { name: 'settings.perfOverlay.position.topLeft' })).toHaveAttribute('aria-pressed', 'true');
-        fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.position.bottomCenter' }));
+        expect(screen.getAllByRole('radio', { name: /settings\.perfOverlay\.position\.(top|bottom)(Left|Center|Right)$/ })).toHaveLength(6);
+        expect(screen.getByRole('radio', { name: 'settings.perfOverlay.position.topLeft' })).toHaveAttribute('aria-checked', 'true');
+        fireEvent.click(screen.getByRole('radio', { name: 'settings.perfOverlay.position.bottomCenter' }));
         await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ corner: 'bottom-center' }));
       });
 

@@ -168,7 +168,9 @@
 }
 
 .body {
-  padding: 1.25rem;
+  // Read by content that sticks to the body's edge (the performance overlay preview) to cancel the gutter.
+  --device-modal-pad: 1.25rem;
+  padding: var(--device-modal-pad);
   overflow-y: auto;
   display: flex;
   flex-direction: column;

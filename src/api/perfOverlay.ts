@@ -1,4 +1,4 @@
-import { deleteService, fetchService, patchService, postService } from './service';
+import { authFetchWithStatus, fetchService, postService } from './service';
 
 export type PerfOverlayCorner =
   | 'top-left' | 'top-center' | 'top-right'
@@ -33,7 +33,7 @@ export interface PerfOverlayLook {
   labelColor: string;
   outline: boolean;
   plate: boolean;
-  /** Percent, 0-100. */
+  /** Percent. */
   plateOpacity: number;
   plateColor: string;
   thresholdColors: boolean;
@@ -55,7 +55,7 @@ export interface PerfOverlaySettings extends PerfOverlayLook {
   displayId: string;
   hideFromCapture: boolean;
   corner: PerfOverlayCorner;
-  /** Pixels inward from the anchored edges at 100% scale, 0-400. */
+  /** Pixels inward from the anchored edges at full scale. */
   offsetX: number;
   offsetY: number;
   scalePercent: number;
@@ -84,11 +84,32 @@ export const fetchPerfOverlay = () => fetchService<PerfOverlayState>('/perf-over
 
 export const patchPerfOverlay = (patch: PerfOverlayPatch) => postService<PerfOverlayState>('/perf-overlay', patch);
 
-export const savePerfOverlayPreset = (name: string) =>
-  postService<PerfOverlayState>('/perf-overlay/presets', { name });
+/** How a saved-preset write ended; the cap, a bad name and a missing preset each have their own status. */
+export type PerfOverlayPresetResult =
+  | { kind: 'ok'; state: PerfOverlayState }
+  | { kind: 'cap' | 'badName' | 'gone' | 'failed' };
+
+export function presetResultFromStatus(status: number, state: PerfOverlayState | null): PerfOverlayPresetResult {
+  if (status >= 200 && status < 300 && state && state.error !== true) return { kind: 'ok', state };
+  if (status === 409) return { kind: 'cap' };
+  if (status === 400) return { kind: 'badName' };
+  if (status === 404) return { kind: 'gone' };
+  return { kind: 'failed' };
+}
+
+async function presetRequest(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<PerfOverlayPresetResult> {
+  const { response, status } = await authFetchWithStatus(path, { method, ...(body !== undefined ? { body } : {}) });
+  let state: PerfOverlayState | null = null;
+  if (response && status >= 200 && status < 300) {
+    state = await response.json().catch(() => null) as PerfOverlayState | null;
+  }
+  return presetResultFromStatus(status, state);
+}
+
+export const savePerfOverlayPreset = (name: string) => presetRequest('POST', '/perf-overlay/presets', { name });
 
 export const renamePerfOverlayPreset = (id: string, name: string) =>
-  patchService<PerfOverlayState>(`/perf-overlay/presets/${encodeURIComponent(id)}`, { name });
+  presetRequest('PATCH', `/perf-overlay/presets/${encodeURIComponent(id)}`, { name });
 
 export const deletePerfOverlayPreset = (id: string) =>
-  deleteService<PerfOverlayState>(`/perf-overlay/presets/${encodeURIComponent(id)}`);
+  presetRequest('DELETE', `/perf-overlay/presets/${encodeURIComponent(id)}`);

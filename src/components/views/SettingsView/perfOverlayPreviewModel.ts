@@ -1,9 +1,9 @@
-import type { PerfOverlayCatalogEntry, PerfOverlayItem, PerfOverlayLayout, PerfOverlayShow } from '../../../api/perfOverlay';
+import type { PerfOverlayCatalogEntry, PerfOverlayItem, PerfOverlayShow } from '../../../api/perfOverlay';
 
 interface Sample {
   value: string;
   unit: string;
-  /** 0-1, for a bar. */
+  /** Share of the bar filled, for a bar. */
   fraction?: number;
   /** Past its warning level in the sample, so threshold colors show. */
   hot?: boolean;
@@ -51,12 +51,6 @@ export interface PreviewCell {
   cores: readonly number[];
 }
 
-export interface PreviewRow {
-  /** The group the row's cells share; a graph row carries its own metric's group. */
-  group: string;
-  cells: PreviewCell[];
-}
-
 export function previewCell(item: PerfOverlayItem, group: string): PreviewCell {
   const s = SAMPLES[item.id] ?? { value: '0', unit: '' };
   return {
@@ -72,33 +66,75 @@ export function previewCell(item: PerfOverlayItem, group: string): PreviewCell {
   };
 }
 
+/** Most number cells one stacked line holds before it wraps. */
+export const MAX_NUMBER_CELLS = 4;
+
+/** The short muted label ahead of a bar or graph, as the overlay itself draws it (not localized, like the group tags). */
+const SUB_LABELS: Record<string, string> = {
+  'gpu.load': 'LOAD',
+  'gpu.vram': 'VRAM',
+  'cpu.load': 'LOAD',
+  'cpu.cores': 'CORES',
+  'ram.used': 'USED',
+  'frametime': 'FRAME',
+};
+
+export const subLabelFor = (id: string): string => SUB_LABELS[id] ?? (id.split('.').pop() ?? id).toUpperCase();
+
+export interface PreviewLine {
+  kind: 'numbers' | 'bar' | 'graph' | 'time';
+  group: string;
+  /** The group label shows on a block's first line only; a time line never has one. */
+  labeled: boolean;
+  /** Set on a bar or graph line. */
+  subLabel?: string;
+  cells: PreviewCell[];
+}
+
 /**
- * The rows the overlay draws for an item list. Stacked: neighbours of one group share a row and a graph
- * takes its own. Strip: one row, so the group tags still show where the group changes.
- * An item the catalog does not know is skipped, as the overlay does.
+ * The lines the stacked layout draws. A block is consecutive items of one group: its label shows once, on its
+ * first line. Number items fill a line up to the cap, then wrap. A bar or graph takes its own line with a sub-label.
+ * The clock (the `system` group) is one unlabeled line. An id the catalog does not know is skipped.
  */
-export function buildPreviewRows(
-  items: readonly PerfOverlayItem[], catalog: readonly PerfOverlayCatalogEntry[], layout: PerfOverlayLayout,
-): PreviewRow[] {
+export function buildStackedLines(items: readonly PerfOverlayItem[], catalog: readonly PerfOverlayCatalogEntry[]): PreviewLine[] {
   const groupOf = new Map(catalog.map(e => [e.id, e.group]));
-  const known = items.filter(i => groupOf.has(i.id));
-  if (layout === 'strip') {
-    return known.length === 0 ? [] : [{ group: groupOf.get(known[0]!.id)!, cells: known.map(i => previewCell(i, groupOf.get(i.id)!)) }];
-  }
-  const rows: PreviewRow[] = [];
-  for (const item of known) {
-    const group = groupOf.get(item.id)!;
+  const lines: PreviewLine[] = [];
+  let blockGroup: string | null = null;
+  for (const item of items) {
+    const group = groupOf.get(item.id);
+    if (group === undefined) continue;
     const cell = previewCell(item, group);
-    const last = rows[rows.length - 1];
-    const lastIsGraph = last?.cells[0]?.mode === 'graph';
-    if (item.show === 'graph' || !last || last.group !== group || lastIsGraph) {
-      rows.push({ group, cells: [cell] });
+    if (group === TIME_GROUP) {
+      lines.push({ kind: 'time', group, labeled: false, cells: [cell] });
+      blockGroup = null;
+      continue;
+    }
+    const labeled = group !== blockGroup;
+    blockGroup = group;
+    if (item.show === 'number') {
+      const last = lines[lines.length - 1];
+      if (!labeled && last?.kind === 'numbers' && last.group === group && last.cells.length < MAX_NUMBER_CELLS) {
+        last.cells.push(cell);
+      } else {
+        lines.push({ kind: 'numbers', group, labeled, cells: [cell] });
+      }
     } else {
-      last.cells.push(cell);
+      lines.push({ kind: item.show, group, labeled, subLabel: subLabelFor(item.id), cells: [cell] });
     }
   }
-  return rows;
+  return lines;
 }
+
+const TIME_GROUP = 'system';
+
+/** The strip: one line of cells. A cell's `segment` names its tag; video memory carries its own, not a second GPU tag. */
+export function buildStripCells(items: readonly PerfOverlayItem[], catalog: readonly PerfOverlayCatalogEntry[]): PreviewCell[] {
+  const groupOf = new Map(catalog.map(e => [e.id, e.group]));
+  return items.filter(i => groupOf.has(i.id)).map(i => previewCell(i, groupOf.get(i.id)!));
+}
+
+export const stripSegment = (cell: PreviewCell): string => (cell.id === 'gpu.vram' ? STRIP_VRAM_SEGMENT : cell.group);
+export const STRIP_VRAM_SEGMENT = 'vram';
 
 /** Points for an SVG polyline of the trace inside a width by height box, newest on the right. */
 export function tracePoints(trace: readonly number[], width: number, height: number): string {

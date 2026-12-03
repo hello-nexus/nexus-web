@@ -13,7 +13,7 @@ export const PERF_OVERLAY_COLOR_PRESETS: readonly string[] = [
   '#C7C7CC', '#8E8E93',
 ];
 
-/** The six anchors, in the order the picker lays them out (rows of three). */
+/** The six anchors, in the picker's grid order. */
 export const PERF_OVERLAY_CORNERS: ReadonlyArray<{ value: PerfOverlayCorner; labelKey: string }> = [
   { value: 'top-left', labelKey: 'settings.perfOverlay.position.topLeft' },
   { value: 'top-center', labelKey: 'settings.perfOverlay.position.topCenter' },
@@ -208,4 +208,23 @@ export function presetNameTaken(
   if (!key) return false;
   if (builtInNames.some(n => n.trim().toLowerCase() === key)) return true;
   return presets.some(p => !p.builtIn && p.id !== excludeId && (p.name ?? '').trim().toLowerCase() === key);
+}
+
+/** The native overlay ignores the horizontal offset for a centered anchor. */
+export const usesHorizontalOffset = (corner: PerfOverlayCorner): boolean => !corner.endsWith('center');
+
+const ANCHOR_COLUMNS = 3;
+
+/** The anchor an arrow key moves to on the picker's grid, staying put at an edge. Other keys return null. */
+export function nextAnchor(corner: PerfOverlayCorner, key: string): PerfOverlayCorner | null {
+  const at = PERF_OVERLAY_CORNERS.findIndex(c => c.value === corner);
+  if (at === -1) return null;
+  const col = at % ANCHOR_COLUMNS;
+  let target = at;
+  if (key === 'ArrowRight' && col < ANCHOR_COLUMNS - 1) target = at + 1;
+  else if (key === 'ArrowLeft' && col > 0) target = at - 1;
+  else if (key === 'ArrowDown' && at + ANCHOR_COLUMNS < PERF_OVERLAY_CORNERS.length) target = at + ANCHOR_COLUMNS;
+  else if (key === 'ArrowUp' && at - ANCHOR_COLUMNS >= 0) target = at - ANCHOR_COLUMNS;
+  else if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(key)) return null;
+  return PERF_OVERLAY_CORNERS[target]!.value;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyPatchLocally, builtInFirst, differsFromPreset, groupCatalog, hexToRgba, modesFor, presetNameTaken,
+  applyPatchLocally, builtInFirst, nextAnchor, usesHorizontalOffset, differsFromPreset, groupCatalog, hexToRgba, modesFor, presetNameTaken,
   reorderItems, setItemColor, setItemMode, toggleItem,
 } from './perfOverlayMetrics';
 import { CATALOG, PRESETS, stateOf } from './perfOverlayFixtures';
@@ -107,5 +107,22 @@ describe('hexToRgba', () => {
     expect(hexToRgba('#FF8000', 50)).toBe('rgba(255, 128, 0, 0.5)');
     expect(hexToRgba('#000000', 250)).toBe('rgba(0, 0, 0, 1)');
     expect(hexToRgba('nope', 40)).toBe('rgba(0, 0, 0, 0.4)');
+  });
+});
+
+describe('anchor picker', () => {
+  it('moves across the grid and stays at an edge', () => {
+    expect(nextAnchor('top-left', 'ArrowRight')).toBe('top-center');
+    expect(nextAnchor('top-right', 'ArrowRight')).toBe('top-right');
+    expect(nextAnchor('top-center', 'ArrowDown')).toBe('bottom-center');
+    expect(nextAnchor('bottom-left', 'ArrowUp')).toBe('top-left');
+    expect(nextAnchor('top-left', 'ArrowUp')).toBe('top-left');
+    expect(nextAnchor('top-left', 'Enter')).toBeNull();
+  });
+
+  it('ignores the horizontal offset only for a centered anchor', () => {
+    expect(usesHorizontalOffset('top-center')).toBe(false);
+    expect(usesHorizontalOffset('bottom-center')).toBe(false);
+    expect(usesHorizontalOffset('top-left')).toBe(true);
   });
 });
