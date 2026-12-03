@@ -6,17 +6,21 @@ import styles from './PanelSwipeHint.module.scss';
 // Pointer-transparent so it never steals the swipe it asks for.
 export function PanelSwipeHint({ direction = 'up' }: { direction?: 'up' | 'down' }) {
   const { t } = useTranslation();
+  const label = t(direction === 'down' ? 'panel.immersive.swipeHint' : 'panel.swipeHint.label');
+  const cycleVars = {
+    '--swipe-hint-cycle': `${SWIPE_HINT_CYCLE_MS}ms`,
+    '--swipe-hint-cycles': SWIPE_HINT_CYCLES,
+  } as React.CSSProperties;
   return (
+    <>
+    <div className={styles.scrim} data-direction={direction} data-webview-cover aria-hidden style={cycleVars} />
     <div
       className={styles.hint}
       data-direction={direction}
       data-webview-cover
       role="img"
-      aria-label={t(direction === 'down' ? 'panel.immersive.swipeHint' : 'panel.swipeHint.label')}
-      style={{
-        '--swipe-hint-cycle': `${SWIPE_HINT_CYCLE_MS}ms`,
-        '--swipe-hint-cycles': SWIPE_HINT_CYCLES,
-      } as React.CSSProperties}
+      aria-label={label}
+      style={cycleVars}
     >
       {/* Lucide stroke conventions on a tall viewBox; no lucide arrow has a long shaft. */}
       <svg
@@ -32,6 +36,8 @@ export function PanelSwipeHint({ direction = 'up' }: { direction?: 'up' | 'down'
         <path d="M12 3v48" />
       </svg>
       <Pointer className={styles.hand} aria-hidden />
+      <span className={styles.label}>{label}</span>
     </div>
+    </>
   );
 }

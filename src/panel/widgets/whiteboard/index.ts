@@ -15,6 +15,7 @@ export const whiteboardApp: AppManifest = {
     // Ink lives in canvas space, so neither orientation loses or reflows a
     // drawing - both get the full board.
     supportsImmersive: { portrait: true, landscape: true },
+    immersiveSwipeCloses: false,
     hasConfig: false,
     // Needs a pointer to draw with, so it is hidden on display-only surfaces.
     touch: true,
