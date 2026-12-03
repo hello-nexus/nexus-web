@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchPerfOverlay, patchPerfOverlay, setPerfOverlayPreview } from './perfOverlay';
+import { fetchPerfOverlay, patchPerfOverlay } from './perfOverlay';
 import { setActiveTransport } from './service';
 
 function jsonResponse(body: unknown): Response {
@@ -23,7 +23,6 @@ describe('perfOverlay api', () => {
     expect(await fetchPerfOverlay()).toEqual({ supported: true });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit | undefined];
     expect(url).toContain('/perf-overlay');
-    expect(url).not.toContain('/preview');
     expect(init?.method ?? 'GET').toBe('GET');
   });
 
@@ -35,15 +34,5 @@ describe('perfOverlay api', () => {
     expect(url).toContain('/perf-overlay');
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body as string)).toEqual({ enabled: true, scalePercent: 150 });
-  });
-
-  it('posts the preview lease flag to the preview path', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({}));
-    vi.stubGlobal('fetch', fetchMock);
-    await setPerfOverlayPreview(false);
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toContain('/perf-overlay/preview');
-    expect(init.method).toBe('POST');
-    expect(JSON.parse(init.body as string)).toEqual({ active: false });
   });
 });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PerfOverlaySection } from './PerfOverlaySection';
 import { PERF_OVERLAY_METRICS } from './perfOverlayMetrics';
@@ -13,7 +13,11 @@ vi.mock('../../../lib/i18n', () => ({
 vi.mock('../../../api/perfOverlay', () => ({
   fetchPerfOverlay: vi.fn(),
   patchPerfOverlay: vi.fn(),
-  setPerfOverlayPreview: vi.fn(async () => ({})),
+}));
+
+const topic = vi.hoisted(() => ({ cbs: {} as Record<string, () => void> }));
+vi.mock('../../../hooks/useMultiplexSocket', () => ({
+  useTopicCallback: (name: string, _enabled: boolean, cb: () => void) => { topic.cbs[name] = cb; },
 }));
 
 vi.mock('../../../api/displays', () => ({
@@ -26,10 +30,10 @@ vi.mock('../../../api/displays', () => ({
 }));
 
 const state = (patch: Partial<PerfOverlayState> = {}): PerfOverlayState => ({
-  supported: true, captureExclusionSupported: true, hotkeyStatus: 'ok', enabled: true, hidden: false,
-  show: 'games', corner: 'top-left', displayId: '', scalePercent: 100,
+  supported: true, captureExclusionSupported: true, enabled: true,
+  corner: 'top-left', displayId: '', scalePercent: 100,
   showGpu: true, showCpu: true, showRam: true, showFps: true, showFrametime: true, showClock: true, showPower: true,
-  plate: false, hideFromCapture: false, intervalMs: 500, ...patch,
+  plate: false, hideFromCapture: false, ...patch,
 });
 
 describe('PerfOverlaySection', () => {
@@ -56,7 +60,7 @@ describe('PerfOverlaySection', () => {
     vi.mocked(fetchPerfOverlay).mockResolvedValue(state({ enabled: false }));
     render(<PerfOverlaySection serviceOnline platform="windows" />);
     const master = await screen.findByRole('switch', { name: /settings.perfOverlay.master.label/ });
-    expect(screen.queryByText('settings.perfOverlay.shortcut.label')).toBeNull();
+    expect(screen.queryByText('settings.perfOverlay.position.label')).toBeNull();
     fireEvent.click(master);
     await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ enabled: true }));
   });
@@ -93,25 +97,25 @@ describe('PerfOverlaySection', () => {
     await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ hideFromCapture: true }));
   });
 
-  it('shows the hidden status with the shortcut', async () => {
-    vi.mocked(fetchPerfOverlay).mockResolvedValue(state({ hidden: true }));
+  it('has no show mode, interval or shortcut rows', async () => {
     render(<PerfOverlaySection serviceOnline platform="windows" />);
-    expect(await screen.findByText(/settings.perfOverlay.shortcut.hidden:.*F10/)).toBeInTheDocument();
-  });
-
-  it('warns when the shortcut is in use, and when it failed', async () => {
-    vi.mocked(fetchPerfOverlay).mockResolvedValue(state({ hotkeyStatus: 'in-use' }));
-    const { unmount } = render(<PerfOverlaySection serviceOnline platform="windows" />);
-    expect(await screen.findByText('settings.perfOverlay.shortcut.inUse')).toBeInTheDocument();
-    unmount();
-    vi.mocked(fetchPerfOverlay).mockResolvedValue(state({ hotkeyStatus: 'failed' }));
-    render(<PerfOverlaySection serviceOnline platform="windows" />);
-    expect(await screen.findByText('settings.perfOverlay.shortcut.failed')).toBeInTheDocument();
-  });
-
-  it('shows no status notice when the shortcut is healthy and the overlay is visible', async () => {
-    render(<PerfOverlaySection serviceOnline platform="windows" />);
-    await screen.findByText('settings.perfOverlay.shortcut.label');
+    await screen.findByText('settings.perfOverlay.plate.label');
+    expect(screen.queryByText('settings.perfOverlay.show.label')).toBeNull();
+    expect(screen.queryByText('settings.perfOverlay.interval.label')).toBeNull();
+    expect(screen.queryByText('settings.perfOverlay.shortcut.label')).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('follows an external enabled change in both directions via the prefs topic', async () => {
+    vi.mocked(fetchPerfOverlay).mockResolvedValue(state({ enabled: false }));
+    render(<PerfOverlaySection serviceOnline platform="windows" />);
+    const master = await screen.findByRole('switch', { name: /settings.perfOverlay.master.label/ });
+    expect(master).not.toBeChecked();
+    vi.mocked(fetchPerfOverlay).mockResolvedValue(state({ enabled: true }));
+    await act(async () => { topic.cbs.prefs(); });
+    await waitFor(() => expect(screen.getByRole('switch', { name: /settings.perfOverlay.master.label/ })).toBeChecked());
+    vi.mocked(fetchPerfOverlay).mockResolvedValue(state({ enabled: false }));
+    await act(async () => { topic.cbs.prefs(); });
+    await waitFor(() => expect(screen.getByRole('switch', { name: /settings.perfOverlay.master.label/ })).not.toBeChecked());
   });
 });

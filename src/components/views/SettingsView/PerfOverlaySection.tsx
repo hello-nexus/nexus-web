@@ -1,26 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { EyeOff, Keyboard, ListChecks, Monitor, MoveDiagonal, PictureInPicture2, RectangleHorizontal, Scaling, Timer } from 'lucide-react';
+import { EyeOff, ListChecks, Monitor, MoveDiagonal, RectangleHorizontal, Scaling } from 'lucide-react';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { SettingRow, SettingSelect, SettingSlider, SettingToggle } from '../../common/SettingRow/SettingRow';
-import { Badge } from '../../common/Badge/Badge';
-import { Notice } from '../../common/Notice/Notice';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import { MonitorActivity } from '../../icons/monitorActivityIcon';
 import { fetchPerfOverlay, patchPerfOverlay, type PerfOverlayPatch, type PerfOverlayState } from '../../../api/perfOverlay';
 import { fetchDisplayTopology, type TopologyDisplay } from '../../../api/displays';
-import { usePerfOverlayPreview } from '../../../hooks/usePerfOverlayPreview';
+import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { useTranslation } from '../../../lib/i18n';
-import { formatCombo } from '../../../panel/widgets/deck/hotkeyCombo';
 import {
   PERF_OVERLAY_CORNERS,
-  PERF_OVERLAY_INTERVALS,
   PERF_OVERLAY_METRICS,
   PERF_OVERLAY_SCALE,
-  PERF_OVERLAY_SHORTCUT,
-  PERF_OVERLAY_SHOW,
 } from './perfOverlayMetrics';
-
-const POLL_MS = 4000;
 
 /** Native in-game stats overlay (Windows only, drawn by the overlay helper). Every change applies at once. */
 export function PerfOverlaySection({ serviceOnline, platform }: { serviceOnline: boolean; platform: string }) {
@@ -45,11 +37,8 @@ export function PerfOverlaySection({ serviceOnline, platform }: { serviceOnline:
     void read();
   }, [serviceOnline, isWindows, read]);
 
-  useEffect(() => {
-    if (!enabled || !serviceOnline) return;
-    const timer = window.setInterval(() => { void read(); }, POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [enabled, serviceOnline, read]);
+  // The hotkey flips `enabled` from outside; the service announces it on the prefs topic.
+  useTopicCallback('prefs', serviceOnline && isWindows, read);
 
   useEffect(() => {
     if (!enabled || !serviceOnline) return;
@@ -59,8 +48,6 @@ export function PerfOverlaySection({ serviceOnline, platform }: { serviceOnline:
       .catch(() => {});
     return () => { cancelled = true; };
   }, [enabled, serviceOnline]);
-
-  usePerfOverlayPreview(enabled && serviceOnline);
 
   const apply = useCallback(async (patch: PerfOverlayPatch) => {
     setState(prev => (prev ? { ...prev, ...patch } : prev));
@@ -78,7 +65,6 @@ export function PerfOverlaySection({ serviceOnline, platform }: { serviceOnline:
 
   if (!supported || !state) return null;
 
-  const shortcut = formatCombo(PERF_OVERLAY_SHORTCUT, 'windows', t);
   const disabled = !serviceOnline;
   const activeMetrics = new Set<string>(PERF_OVERLAY_METRICS.filter(m => state[m.key]).map(m => m.key));
 
@@ -105,18 +91,6 @@ export function PerfOverlaySection({ serviceOnline, platform }: { serviceOnline:
       />
       {state.enabled && (
         <>
-          <SettingSelect
-            label={t('settings.perfOverlay.show.label')}
-            icon={<PictureInPicture2 />}
-            iconLeading="subtle"
-            value={state.show}
-            options={PERF_OVERLAY_SHOW.map(o => ({ value: o.value, label: t(o.labelKey) }))}
-            onChange={v => {
-              const show = PERF_OVERLAY_SHOW.find(o => o.value === v)?.value;
-              if (show) void apply({ show });
-            }}
-            disabled={disabled}
-          />
           <SettingSelect
             label={t('settings.perfOverlay.position.label')}
             icon={<MoveDiagonal />}
@@ -202,41 +176,6 @@ export function PerfOverlaySection({ serviceOnline, platform }: { serviceOnline:
               onChange={v => { void apply({ hideFromCapture: v }); }}
               disabled={disabled}
             />
-          )}
-          <SettingSelect
-            label={t('settings.perfOverlay.interval.label')}
-            icon={<Timer />}
-            iconLeading="subtle"
-            value={String(state.intervalMs)}
-            options={PERF_OVERLAY_INTERVALS.map(ms => ({ value: String(ms), label: t('settings.perfOverlay.interval.option', { ms }) }))}
-            onChange={v => {
-              const intervalMs = PERF_OVERLAY_INTERVALS.find(ms => String(ms) === v);
-              if (intervalMs) void apply({ intervalMs });
-            }}
-            disabled={disabled}
-          />
-          <SettingRow
-            label={t('settings.perfOverlay.shortcut.label')}
-            description={t('settings.perfOverlay.shortcut.description')}
-            icon={<Keyboard />}
-            iconLeading="subtle"
-          >
-            <Badge label={shortcut} />
-          </SettingRow>
-          {state.hidden && (
-            <div data-settings-aside="true">
-              <Notice tone="info" role="status">{t('settings.perfOverlay.shortcut.hidden', { shortcut })}</Notice>
-            </div>
-          )}
-          {state.hotkeyStatus === 'in-use' && (
-            <div data-settings-aside="true">
-              <Notice tone="warning" role="status">{t('settings.perfOverlay.shortcut.inUse')}</Notice>
-            </div>
-          )}
-          {state.hotkeyStatus === 'failed' && (
-            <div data-settings-aside="true">
-              <Notice tone="warning" role="status">{t('settings.perfOverlay.shortcut.failed')}</Notice>
-            </div>
           )}
         </>
       )}
