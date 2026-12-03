@@ -10,12 +10,13 @@ $arrow-w: 44;
 $arrow-h: 99;
 $hand: 88;
 $gap: 49;
-$label: 40;
+// Two wrapped lines plus the margin above them.
+$label: 70;
 $anchor: 80px;
 $edge-margin: 16px;
 // Height the --hint-u cap must fit: both hints grow from the same bottom
 // anchor, and the down drop stays inside the drawing's own box.
-$extent-up: $arrow-h + $gap + $hand + $label + 48;
+$extent-up: $arrow-h + $gap + $hand + $label;
 
 // Runs once over the whole cycles x cycle window; the lift below repeats.
 @keyframes swipeHintFade {
@@ -82,7 +83,7 @@ $extent-up: $arrow-h + $gap + $hand + $label + 48;
 }
 
 // Full-width scrim rising from the bottom edge so little of the content behind
-// competes with the hand; plain rgba stops because panels run Chromium 83.
+// competes with the hand; no color-mix() because panels run Chromium 83.
 .scrim {
   position: absolute;
   left: 0;
@@ -96,15 +97,16 @@ $extent-up: $arrow-h + $gap + $hand + $label + 48;
 }
 
 .label {
-  margin-top: u(14);
+  margin-top: calc(#{u(14)} / var(--panel-chrome-scale, var(--panel-scale, 1)));
   font-family: var(--panel-font, var(--font-sans));
   font-size: var(--type-heading);
   font-weight: var(--weight-strong);
   text-align: center;
-  white-space: nowrap;
-  // Own single pass over the whole window: fades in once before the hand
-  // loops and out once after, never pulsing with the cycles.
-  animation: swipeHintFade calc(var(--swipe-hint-cycle) * var(--swipe-hint-cycles)) ease both;
+  // Scales with the surface like the drawing; max-width undoes the zoom so
+  // long translations wrap at the panel edge instead of clipping.
+  zoom: var(--panel-chrome-scale, var(--panel-scale, 1));
+  width: max-content;
+  max-width: calc((100vw - #{2 * $edge-margin}) / var(--panel-chrome-scale, var(--panel-scale, 1)));
 }
 
 .arrow {

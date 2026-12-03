@@ -4627,7 +4627,7 @@
   "panel.iconPicker.uploadImage": "Carica immagine o video",
   "panel.iconPicker.videoUndecodable": "Questo video non può essere riprodotto qui. Prova un altro codec, ad esempio MP4 con H.264 o WebM con VP9.",
   "panel.immersive.close": "Chiudi vista immersiva",
-  "panel.immersive.swipeHint": "Scorri verso il basso per uscire dalla schermata intera",
+  "panel.immersive.swipeHint": "Scorri verso il basso per uscire dallo schermo intero",
   "panel.insecure.installCta": "Installa",
   "panel.insecure.message": "Modalità browser - installa l'app Nexus per la crittografia end-to-end.",
   "panel.media.app.auto": "Automatico",
