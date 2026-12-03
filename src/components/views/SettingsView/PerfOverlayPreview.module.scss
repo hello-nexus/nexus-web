@@ -1,0 +1,128 @@
+// A web mock of the native overlay. Sizes are in em so one font-size scales the whole thing.
+
+.screen {
+  position: relative;
+  height: 190px;
+  border-radius: var(--radius);
+  border: 1px solid var(--separator);
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 20% 10%, rgba(80, 90, 140, 0.55), transparent 60%),
+    radial-gradient(100% 80% at 90% 100%, rgba(40, 120, 110, 0.45), transparent 60%),
+    #0d0f14;
+
+  > .overlay {
+    position: absolute;
+    margin: 12px;
+  }
+
+  &[data-corner^='top'] > .overlay { top: 0; }
+  &[data-corner^='bottom'] > .overlay { bottom: 0; }
+  &[data-corner$='left'] > .overlay { left: 0; }
+  &[data-corner$='right'] > .overlay { right: 0; }
+  &[data-corner$='center'] > .overlay { left: 50%; transform: translateX(-50%); }
+}
+
+.card {
+  position: relative;
+  height: 84px;
+  overflow: hidden;
+  border-radius: calc(var(--radius) - 2px);
+  background:
+    radial-gradient(120% 90% at 20% 10%, rgba(80, 90, 140, 0.5), transparent 60%),
+    #0d0f14;
+
+  > .overlay {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    font-size: 6.5px;
+  }
+}
+
+.overlay {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.25em;
+  padding: 0.3em 0.5em;
+  border-radius: 0.4em;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+
+  &[data-outline='true'] {
+    text-shadow: 0 0 1px #000, 0 0 2px #000, 0 1px 2px #000;
+  }
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+}
+
+.cells,
+.strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7em;
+}
+
+.tag {
+  min-width: 2.4em;
+  color: var(--pv-label);
+  font-weight: 600;
+}
+
+.strip .tag { min-width: 0; margin-right: -0.25em; }
+
+.sep {
+  align-self: stretch;
+  width: 1px;
+  background: var(--pv-label);
+  opacity: 0.4;
+}
+
+.cell {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.1em;
+}
+
+.value { font-weight: 700; }
+
+.unit {
+  position: relative;
+  top: -0.35em;
+  vertical-align: baseline;
+  font-size: 0.6em;
+  color: var(--pv-label);
+  font-weight: 600;
+}
+
+.bar {
+  display: inline-block;
+  align-self: center;
+  width: 2.6em;
+  height: 0.4em;
+  margin-left: 0.4em;
+  border-radius: 1em;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+
+  i { display: block; height: 100%; }
+}
+
+.cores {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 1.4em;
+
+  i { display: block; width: 0.35em; }
+}
+
+.graph { display: block; }
