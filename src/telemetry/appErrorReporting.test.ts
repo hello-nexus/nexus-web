@@ -6,10 +6,11 @@ vi.mock('../api/service', () => ({
 }));
 
 vi.mock('../widgets/marketplaceRegistry', () => ({
-  getMarketplaceListing: (id: string) => (id === 'com.test.app' ? { id, version: '2.3.4' } : undefined),
+  getMarketplaceListing: (id: string) => (id === 'com.test.app' ? { id, version: '2.3.4' } : id === 'com.test.local' ? { id, version: '0.1.0', origin: 'local' } : undefined),
 }));
 
 import { installGlobalErrorReporting, reportError, resetErrorReportingForTests } from './errorReporting';
+import { describeDevError, resetDevErrorsForTests } from '../sandbox/devErrors';
 import { reportAppError, resetAppErrorReportingForTests, workerFaultError, type AppErrorPath } from './appErrorReporting';
 
 type Item = Record<string, unknown>;
@@ -29,6 +30,18 @@ afterEach(() => {
 });
 
 const flush = () => vi.advanceTimersByTimeAsync(6000);
+
+describe('reportAppError for a side-loaded app', () => {
+  it('uploads nothing and keeps the message and line for the tile', async () => {
+    resetDevErrorsForTests();
+    const err = new TypeError('boom');
+    err.stack = 'TypeError: boom\n    at render (blob:abc/widget.mjs:42:7)';
+    reportAppError('com.test.local', 'render-failed', err);
+    await flush();
+    expect(items()).toHaveLength(0);
+    expect(describeDevError(err)).toEqual({ message: 'boom', line: 42 });
+  });
+});
 
 describe('reportAppError', () => {
   const paths: AppErrorPath[] = ['worker-error', 'boot-error', 'unhandled-rejection', 'render-failed', 'canvas-error', 'boundary', 'callback-error', 'boot-timeout', 'worker-unresponsive', 'log-error'];

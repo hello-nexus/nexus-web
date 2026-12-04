@@ -5,7 +5,7 @@
 // without per-feature plumbing.
 
 import { listInstalledApps } from './api';
-import type { AppInstalledListing } from './types';
+import type { AppInstalledListing, AppOffEntry } from './types';
 
 export const APP_TYPE_PREFIX = 'app:';
 
@@ -37,6 +37,10 @@ export function typeForMarketplace(id: string): string {
 }
 
 const cache = new Map<string, AppInstalledListing>();
+// Apps the service found on disk but did not load (Developer mode off, id collision). A layout keeps
+// their placements, so a cell resolves them to a placeholder instead of dropping them.
+const offApps = new Map<string, AppOffEntry>();
+let refusedApps: AppOffEntry[] = [];
 const listeners = new Set<() => void>();
 let loadInFlight: Promise<void> | null = null;
 let lastLoadAt = 0;
@@ -45,6 +49,20 @@ const STALE_AFTER_MS = 30_000;
 
 export function getMarketplaceListing(id: string): AppInstalledListing | undefined {
   return cache.get(id);
+}
+
+export function getRefusedApps(): readonly AppOffEntry[] {
+  return refusedApps;
+}
+
+export function getOffApp(id: string): AppOffEntry | undefined {
+  return offApps.get(id);
+}
+
+/** Whether an `app:<id>` type names an app the service has on disk but is not running. */
+export function isOffMarketplaceType(type: string): boolean {
+  const id = marketplaceIdFromType(type);
+  return id !== null && !cache.has(id) && offApps.has(id);
 }
 
 export function getAllMarketplaceListings(): AppInstalledListing[] {
@@ -67,7 +85,7 @@ export function getAllMarketplaceListings(): AppInstalledListing[] {
 export function isMarketplaceIdEnabled(id: string): boolean {
   const listing = getMarketplaceListing(id);
   if (!listing) return false;
-  if (listing.source === 'user') return true;
+  if (listing.source === 'user' || listing.source === 'local') return true;
   return !!listing.preinstalled && !!listing.page;
 }
 
@@ -122,9 +140,12 @@ export async function loadMarketplaceApps(): Promise<void> {
   if (loadInFlight) return loadInFlight;
   loadInFlight = (async () => {
     try {
-      const list = await listInstalledApps();
+      const { apps, off, refused } = await listInstalledApps();
       cache.clear();
-      for (const widget of list) cache.set(widget.id, widget);
+      for (const widget of apps) cache.set(widget.id, widget);
+      offApps.clear();
+      for (const entry of off) offApps.set(entry.id, entry);
+      refusedApps = refused ?? [];
       lastLoadAt = Date.now();
       lastLoadError = '';
       for (const fn of listeners) {
@@ -164,6 +185,8 @@ export function reloadMarketplaceApps(): Promise<boolean> {
 /** Test seam: drop the cache + listener set. */
 export function _resetMarketplaceRegistryForTests(): void {
   cache.clear();
+  offApps.clear();
+  refusedApps = [];
   listeners.clear();
   loadInFlight = null;
   reloadInFlight = null;
@@ -172,8 +195,10 @@ export function _resetMarketplaceRegistryForTests(): void {
 }
 
 /** Test seam: mark the registry as loaded with a custom set. */
-export function _seedMarketplaceRegistryForTests(entries: AppInstalledListing[]): void {
+export function _seedMarketplaceRegistryForTests(entries: AppInstalledListing[], off: AppOffEntry[] = []): void {
   cache.clear();
+  offApps.clear();
   for (const w of entries) cache.set(w.id, w);
+  for (const o of off) offApps.set(o.id, o);
   lastLoadAt = Date.now();
 }

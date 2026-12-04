@@ -1,4 +1,6 @@
 import { getMarketplaceListing } from '../widgets/marketplaceRegistry';
+import { isSideLoadedListing } from '../widgets/origin';
+import { recordDevError } from '../sandbox/devErrors';
 import { fingerprintOf, reportError } from './errorReporting';
 
 export type AppErrorPath =
@@ -69,6 +71,11 @@ function admit(appId: string, fingerprint: string, now: number): boolean {
 export function reportAppError(appId: string, path: AppErrorPath, error: unknown): void {
   try {
     const err = toError(error);
+    // A side-loaded app is the developer's own code: its errors stay on this machine and show on its tile.
+    if (isSideLoadedListing(getMarketplaceListing(appId))) {
+      if (path !== 'log-error') recordDevError(appId, err);
+      return;
+    }
     if (!admit(appId, fingerprintOf(err.name, err.message), Date.now())) return;
     const version = getMarketplaceListing(appId)?.version ?? 'unknown';
     const surface = surfaceOf();

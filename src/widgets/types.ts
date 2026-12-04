@@ -89,7 +89,17 @@ export interface AppInstalledListing {
   defaultSize?: string;
   /** The sizes offered on panels that hold several widgets, when fewer than `sizes`; unset offers them all. */
   gridSizes?: string[];
-  source: 'user' | 'bundled' | string;
+  source: 'user' | 'bundled' | 'local' | string;
+  /** Where the app came from; `unverified` and `local` appear only while Developer mode is on and are not first party. Absent on a service older than Developer mode. */
+  origin?: 'bundled' | 'marketplace' | 'bundledCopy' | 'legacy' | 'unverified' | 'local' | string;
+  /** Set for `unverified` and `local` apps; part of the bundle cache key so a rebuild reloads without a version bump. */
+  contentHash?: string | null;
+  /** A non-first-party app does not run until the user approves what it asks for. */
+  consentRequired?: boolean;
+  requestedCapabilities?: string[];
+  missingCapabilities?: string[];
+  /** The SDK protocol the bundle was built against; absent means unknown and is not checked. */
+  sdkProtocol?: number;
   /** OEM bake-in: a bundled app to treat as active at first boot (its page
    *  section is auto-pinned), no user "add" required. */
   preinstalled?: boolean;
@@ -106,8 +116,21 @@ export interface AppInstalledListing {
   category?: string;
 }
 
+/** An app found on disk but not loaded. */
+export interface AppOffEntry {
+  id: string;
+  name: string;
+  version: string;
+  source: 'user' | 'local' | string;
+  /** `developer_mode_off`, `id_collision` or `unverified`. */
+  reason: string;
+}
+
 export interface AppInstalledListingResponse {
   apps: AppInstalledListing[];
+  off?: AppOffEntry[];
+  /** Side-loaded copies whose id another app owns; never loaded, informational only. */
+  refused?: AppOffEntry[];
 }
 
 export interface AppCatalogEntry {

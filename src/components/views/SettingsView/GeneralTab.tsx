@@ -5,6 +5,7 @@ import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { SettingToggle, SettingSelect, SettingSlider, SettingRow } from '../../common/SettingRow/SettingRow';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { ManageConflictAppsModal } from './ManageConflictAppsModal';
+import { DeveloperModeSection } from './DeveloperModeSection';
 import { fetchAutoStart, setAutoStart as postAutoStart } from '../../../api/autoStart';
 import { fetchFastStartup, setFastStartup, type FastStartupInfo } from '../../../api/fastStartup';
 import { postService } from '../../../api/service';
@@ -356,6 +357,8 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
           </Button>
         </SettingRow>
       </SettingsSection>
+
+      <DeveloperModeSection serviceOnline={serviceOnline} />
 
       <SettingsSection title={t('settings.diagnostics.title')}>
         <SettingRow

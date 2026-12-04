@@ -16,7 +16,7 @@ describe('snapLegacySize', () => {
   });
 
   it('leaves an unknown type alone', () => {
-    expect(snapLegacySize('app:com.example.unknown', '2x4', undefined)).toBe('2x4');
+    expect(snapLegacySize('does-not-exist', '2x4', undefined)).toBe('2x4');
   });
 
   it('places on the snapped span, not the legacy one', () => {
