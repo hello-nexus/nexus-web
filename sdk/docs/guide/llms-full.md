@@ -418,7 +418,7 @@ Rules:
 <!-- gen:components -->
 Tone tokens (the `tone` prop): `text`, `text-dim`, `text-faded`, `accent`, `accent-deep`, `accent-glow`, `good`, `warn`, `bad`, `border`, `bg-card`, `currentColor`. Every `tone` prop except `Button`'s also accepts a raw `#rgb` or `#rrggbb` colour such as `#ff8800` (typed `UiColor`); the host ignores any other string, so a named color or `rgb()` does nothing. Text inside a `Frame` with a raw color that names no tone of its own switches to black or white, whichever reads better on it. `Button` takes the tokens only.
 
-Shared prop types: `Align` = `'start' \| 'center' \| 'end' \| 'baseline' \| 'stretch'`; `Justify` = `'start' \| 'center' \| 'end' \| 'between' \| 'around'`; `Weight` = `'light' \| 'regular' \| 'medium' \| 'semibold' \| 'bold' \| 'black'`; `Transform` = `'none' \| 'uppercase' \| 'lowercase' \| 'capitalize'`.
+Shared prop types: `GlideSpeed` = `'fast' \| 'normal' \| 'slow'`; `Align` = `'start' \| 'center' \| 'end' \| 'baseline' \| 'stretch'`; `Justify` = `'start' \| 'center' \| 'end' \| 'between' \| 'around'`; `Weight` = `'light' \| 'regular' \| 'medium' \| 'semibold' \| 'bold' \| 'black'`; `Transform` = `'none' \| 'uppercase' \| 'lowercase' \| 'capitalize'`.
 
 ### Layout
 
@@ -516,6 +516,20 @@ A clipped, positioned stage. `Sprite` and `Manipulable` children place themselve
 | `onPress` | `(at: { x: number; y: number }) => void` | no |  |
 | `children` | `ReactNode` | no |  |
 
+#### `Animate`
+
+Plays an enter animation on its children, and an exit animation when `show` turns false. Host element: `ui-animate`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `kind` | `'fade' \| 'slide-up' \| 'slide-down' \| 'scale'` | no | `fade` (default), `slide-up`, `slide-down` or `scale`. |
+| `duration` | `'fast' \| 'normal' \| 'slow'` | no | `fast`, `normal` (default) or `slow`. |
+| `delay` | `number` | no | Wait before the enter animation starts, in milliseconds (see Limits). |
+| `show` | `boolean` | no | False plays the exit, then draws nothing. Default true. |
+| `trigger` | `string \| number` | no | Change this value to replay the enter animation. |
+| `grow` | `boolean` | no | Fill the remaining space of a `Stack`, like `Stack` `grow`. |
+| `children` | `ReactNode` | no |  |
+
 ### Content
 
 #### `Text`
@@ -604,6 +618,7 @@ One cell of a sprite atlas, placed inside a `Layer`. Ship the atlas once as a `d
 | `opacity` | `number` | no |  |
 | `pixelated` | `boolean` | no | Nearest-neighbour scaling. On by default; pass false for smooth art. |
 | `alt` | `string` | no |  |
+| `glide` | `GlideSpeed` | no | Eases each position change over a short fixed time (`fast`, `normal` or `slow`), so a coarse `useTick` update moves smoothly at display rate. Off unless set, and off under reduced motion. Do not combine it with fast frame-by-frame movement of your own. |
 
 #### `Badge`
 
@@ -729,6 +744,48 @@ A small info glyph; its message shows on hover, focus or tap. Keep it to one sen
 | `side` | `'top' \| 'bottom' \| 'left' \| 'right'` | no |  |
 | `tone` | `'warning' \| 'critical'` | no | Colors the glyph as a flag. |
 
+#### `SettingRow`
+
+A settings row: label, description and state chip on the left, a child control on the right. Host element: `ui-settingrow`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `label` | `string` | no |  |
+| `description` | `string` | no |  |
+| `icon` | `string` | no | An icon name drawn before the label. |
+| `state` | `SettingRowState` | no | A short chip beside the control, for a row whose control is an action button. |
+| `disabled` | `boolean` | no |  |
+| `children` | `ReactNode` | no |  |
+
+#### `StatusRow`
+
+One list row for a monitored thing: name, status chip, reading and an optional switch. Host element: `ui-statusrow`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `name` | `string` | yes |  |
+| `subtitle` | `string` | no | A dim line under the name. |
+| `icon` | `string` | no | An icon name drawn before the name. |
+| `value` | `string` | no | The reading, a dim line under the chip. |
+| `note` | `string` | no | A small extra line under the reading. |
+| `chip` | `StatusRowChip` | no |  |
+| `toggle` | `boolean` | no | Draws a switch at this state; fires `onToggle`. Omit for none. |
+| `selected` | `boolean` | no |  |
+| `dimmed` | `boolean` | no | Dims the name and reading, for a thing that is switched off. |
+| `danger` | `boolean` | no | Draws the danger border. |
+| `onPress` | `() => void` | no | With this set the name is a button that selects the row. |
+| `onToggle` | `(value: boolean) => void` | no |  |
+
+#### `Markdown`
+
+Markdown text drawn by the host: paragraphs, headings, lists, bold, italic, code and https links. No HTML, no images. Host element: `ui-markdown`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `string` | yes | The markdown source (see Limits). |
+| `tone` | `UiColor` | no |  |
+| `size` | `number \| string` | no | Base text size; headings scale from it. |
+
 ### Data visualization
 
 #### `Ring`
@@ -807,7 +864,7 @@ A bare single-series polyline. Host element: `ui-sparkline`.
 
 #### `Chart`
 
-A multi-series line and area chart. Host element: `ui-chart`.
+A multi-series line and area chart. Set `axes` (or a bar `mode`) for axes, a hover tooltip, a legend, thresholds, bands and bars. Host element: `ui-chart`.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -817,6 +874,23 @@ A multi-series line and area chart. Host element: `ui-chart`.
 | `height` | `number` | no |  |
 | `gridlines` | `boolean` | no |  |
 | `tone` | `UiColor` | no |  |
+| `axes` | `boolean` | no | Switches to the axis chart: axes, hover tooltip, legend, thresholds and bands. A chart without `axes` (and without bars) draws the plain chart. Everything below applies to the axis chart only. |
+| `mode` | `'line' \| 'bar'` | no | `bar` draws columns from `baseline` and implies `axes`. Grouped side by side when several series are bars. |
+| `legend` | `boolean` | no | The legend. On by default with several series. |
+| `xFormat` | `'time' \| 'date' \| 'datetime' \| 'number'` | no | How x values print on the axis and in the tooltip: `time` (follows the user's clock setting), `date`, `datetime` or `number`. `time` is the default when series have `x`, else `number`. |
+| `unit` | `string` | no | A suffix for y values: `%`, `C`, `F`, `W`, `RPM`, `B/s`, `FPS`, `none`, or a short literal. |
+| `decimals` | `number` | no | Decimal places for y values (see Limits). Trailing zeros are dropped. |
+| `xTicks` | `number` | no | Target label counts for the x and y axes (see Limits). |
+| `yTicks` | `number` | no |  |
+| `yDomain` | `[number \| null, number \| null]` | no | Force one or both y bounds; `null` leaves that side to the data, as `[0, null]`. |
+| `thresholds` | `ChartThreshold[]` | no | Dashed horizontal lines at fixed y values (see Limits). |
+| `bands` | `ChartBand[]` | no | Shaded vertical spans between two x values (see Limits). |
+| `yAxisSide` | `'left' \| 'right'` | no |  |
+| `fillGradient` | `boolean` | no | Fill each line series with a fading gradient. |
+| `selectedT` | `number` | no | A persistent vertical marker at this x. |
+| `baseline` | `number` | no | The y value bars grow from. |
+| `onPointClick` | `(x: number) => void` | no | A plain click on the plot, with the x under the pointer. |
+| `onRangeSelect` | `(range: [number, number]) => void` | no | A horizontal drag on the plot, with the selected `[from, to]` x range. |
 
 ### Input
 
@@ -1067,11 +1141,42 @@ A child of a `Layer` with `gestures` that the user can drag, pinch and twist. Re
 | `onPress` | `() => void` | no | A tap on it (editable or not). |
 | `onChange` | `(t: ManipulableTransform) => void` | no | The settled transform after a drag, pinch or twist. |
 | `onRemove` | `() => void` | no | Set it and the host draws a remove handle at the top-right corner while `selected`; fires on tap. |
+| `glide` | `GlideSpeed` | no | Eases position, scale and rotation changes that come from your own updates (not the user's gesture) over a short fixed time. Off unless set, and off under reduced motion. |
 | `children` | `ReactNode` | no |  |
 | `x` | `number` | yes |  |
 | `y` | `number` | yes |  |
 | `scale` | `number` | yes |  |
 | `rotation` | `number` | yes |  |
+
+#### `Calendar`
+
+A month grid with header arrows and a year view. Days are `YYYY-MM-DD` strings. Host element: `ui-calendar`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `month` | `CalendarMonth` | no | The month to show. Defaults to the month of `selected`, else the current one. The grid also changes month by itself when the user moves it; set this to move it from code. |
+| `selected` | `string` | no | The selected day. |
+| `weekStart` | `0 \| 1` | no | `0` weeks start on Sunday (default), `1` on Monday. |
+| `min` | `string` | no | Days before this one cannot be picked. |
+| `max` | `string` | no | Days after this one cannot be picked. |
+| `onPick` | `(day: string) => void` | no |  |
+| `onMonthChange` | `(month: CalendarMonth) => void` | no |  |
+
+#### `Brush`
+
+A strip to pan, resize and zoom a window of a time domain. Pairs with a `Chart` in axis mode. Host element: `ui-brush`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `domain` | `[number, number]` | yes | The whole span the strip covers, `[start, end]`. |
+| `range` | `[number, number]` | no | The selected window, `[from, to]`. Defaults to the whole domain. |
+| `silhouette` | `BrushPoint[]` | no | A faint outline of the data behind the strip (see Limits). |
+| `minWindowMs` | `number` | no | The narrowest window the user can make, in milliseconds. |
+| `ariaLabel` | `string` | no | The accessible name. |
+| `edgeLabels` | `boolean` | no | Draw the start and end times at the strip's edges. |
+| `height` | `number` | no | Strip height in pixels. |
+| `onInput` | `(range: [number, number]) => void` | no | Fires while dragging, throttled. |
+| `onChange` | `(range: [number, number]) => void` | no | Fires once on release. |
 
 ### Composites hosted natively
 
@@ -1180,6 +1285,27 @@ The native confirm dialog. `open` is controlled by the app. Host element: `ui-co
 | `onCancel` | `() => void` | no |  |
 | `onPrimary` | `() => void` | no |  |
 
+#### `PromptDialog`
+
+The native one-line text prompt. `open` is controlled by the app; set `error` to reject a confirm. Host element: `ui-prompt`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `open` | `boolean` | yes |  |
+| `title` | `string` | yes |  |
+| `message` | `string` | no |  |
+| `placeholder` | `string` | no |  |
+| `initialValue` | `string` | no | The text the field starts with each time the dialog opens. |
+| `maxLength` | `number` | no | Longest entry (see Limits). |
+| `confirmLabel` | `string` | no |  |
+| `cancelLabel` | `string` | no |  |
+| `required` | `boolean` | no | An empty entry cannot be confirmed unless this is false. Default true. |
+| `charset` | `'any' \| 'digits' \| 'identifier'` | no | What the field accepts: `any` (default), `digits`, or `identifier` (letters, digits, hyphen and underscore). Enforced by the host; there is no pattern option. |
+| `error` | `string` | no | An error message shown under the field. It blocks confirming; clear it from `onValueChange`. |
+| `onValueChange` | `(value: string) => void` | no | Fires on every edit. |
+| `onConfirm` | `(value: string) => void` | no |  |
+| `onCancel` | `() => void` | no |  |
+
 #### `Collapsible`
 
 A collapsible section header. Controlled: hold `open` and flip it from `onToggle`. Host element: `ui-collapsible`.
@@ -1235,6 +1361,24 @@ The transform of a `Manipulable`: centre as 0..1 of the layer box, scale multipl
 | `values` | `number[]` | yes |  |
 | `tone` | `UiColor` | no |  |
 | `area` | `boolean` | no |  |
+| `x` | `number[]` | no | Axis mode: the time of each value, in epoch milliseconds. Without it the index is the x. |
+| `name` | `string` | no | Axis mode: the legend and tooltip name. |
+| `mode` | `'line' \| 'bar'` | no | Axis mode: draw this series as `line` or `bar`; overrides the chart `mode`. |
+
+#### `ChartThreshold`
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `number` | yes |  |
+| `tone` | `UiTone` | no |  |
+
+#### `ChartBand`
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `from` | `number` | yes |  |
+| `to` | `number` | yes |  |
+| `tone` | `UiTone` | no |  |
 
 #### `ViewHeaderTab`
 
@@ -1319,6 +1463,42 @@ The media library grid - the real MediaGrid the panel-background picker uses. `t
 | `disabled` | `boolean` | no |  |
 | `tooltip` | `string` | no |  |
 | `ariaLabel` | `string` | no |  |
+
+#### `SettingRowState`
+
+The state chip a `SettingRow` can carry beside its control.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `label` | `string` | yes |  |
+| `tone` | `'neutral' \| 'accent' \| 'good' \| 'warn'` | no |  |
+
+#### `StatusRowChip`
+
+The chip on a `StatusRow`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `label` | `string` | yes |  |
+| `tone` | `UiColor` | no |  |
+
+#### `CalendarMonth`
+
+A month shown by `Calendar`: `month` runs 1 to 12.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `year` | `number` | yes |  |
+| `month` | `number` | yes |  |
+
+#### `BrushPoint`
+
+A point of the silhouette behind a `Brush`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `t` | `number` | yes |  |
+| `v` | `number` | yes |  |
 <!-- /gen:components -->
 
 ## Limits and newer components
@@ -1337,8 +1517,20 @@ The host clamps these author values. Anything outside is held to the nearest lim
 | `Swatches` `colors` | 24 |
 | `Notice` `actions` | 3 |
 | `ConfirmDialog` `bullets` | 20 lines |
+| `Chart` (axis mode) series | 8 series, 2000 points each |
+| `Chart` `decimals` | 0 to 4 (2 by default) |
+| `Chart` `xTicks`, `yTicks` | 2 to 12 |
+| `Chart` `thresholds`, `bands` | 8 and 16 entries |
+| `Brush` `silhouette` | 200 points |
+| `Brush` `onInput` | at most one event per 100 milliseconds while dragging |
+| `Markdown` `value` | 20000 characters, 200 blocks, 300 list items |
+| `Markdown` links | `https:` only, at most 2048 characters; anything else shows its label as plain text |
+| `PromptDialog` `maxLength` | 1 to 200 characters |
+| `Animate` `delay` | 0 to 2000 milliseconds |
+| `Animate` `duration` | `fast` 150, `normal` 250, `slow` 400 milliseconds |
+| `Sprite`, `Manipulable` `glide` | `fast` 80, `normal` 140, `slow` 240 milliseconds |
 
-Components and props added in this round (`Checkbox`, `Avatar`, `Stat`, `InfoRows`, `Pager`, `Swatches`, `InfoTip`, `Notice`, `Tabs`, and the new props on existing components) do not exist in an older Nexus host: the runtime it loads lacks them, so they render nothing. An app that uses them should set `min_nexus_version` in its manifest to the first release that has them.
+Components and props added in the last two rounds (`Checkbox`, `Avatar`, `Stat`, `InfoRows`, `Pager`, `Swatches`, `InfoTip`, `Notice`, `Tabs`, `SettingRow`, `StatusRow`, `Calendar`, `Brush`, `PromptDialog`, `Markdown`, `Animate`, the axis mode and bars of `Chart`, and the new props on existing components) do not exist in an older Nexus host: the runtime it loads lacks them, so they render nothing. An app that uses them should set `min_nexus_version` in its manifest to the first release that has them.
 
 `Text` `tabular` draws fixed-width digit cells only for the `value` form, and not with `mono` or `copyable`; with children it only asks the font for tabular figures. `fit` also works with `value` only.
 
@@ -1349,6 +1541,48 @@ Components and props added in this round (`Checkbox`, `Avatar`, `Stat`, `InfoRow
 <!-- gen:icon-names -->
 147 names: `activity`, `alert-circle`, `app-window`, `arrow-down`, `arrow-down-right`, `arrow-left`, `arrow-right`, `arrow-up`, `arrow-up-right`, `battery`, `battery-charging`, `battery-low`, `bell`, `bitcoin`, `bluetooth`, `bookmark`, `calendar`, `camera`, `cart`, `chart`, `check`, `check-circle`, `chevron-down`, `chevron-left`, `chevron-right`, `chevron-up`, `clock`, `cloud`, `cloud-drizzle`, `cloud-fog`, `cloud-lightning`, `cloud-moon`, `cloud-rain`, `cloud-rain-wind`, `cloud-snow`, `cloud-sun`, `coffee`, `coins`, `copy`, `cpu`, `dollar`, `download`, `droplet`, `dumbbell`, `edit`, `external-link`, `eye`, `eye-off`, `fan`, `file`, `film`, `filter`, `flag`, `flame`, `folder`, `gamepad`, `gauge`, `globe`, `hand-helping`, `hard-drive`, `hash`, `headphones`, `heart`, `help-circle`, `home`, `hourglass`, `image`, `info`, `key`, `laptop`, `leaf`, `life-buoy`, `lightbulb`, `line-chart`, `link`, `list`, `lock`, `mail`, `map-pin`, `memory`, `menu`, `message-circle`, `mic`, `mic-off`, `minus`, `monitor`, `monitor-pc`, `moon`, `more`, `music`, `navigation`, `news`, `package-open`, `palette`, `pause`, `phone`, `pie-chart`, `play`, `plug`, `plus`, `power`, `radio`, `refresh`, `rocket`, `rotate-ccw`, `save`, `search`, `server`, `settings`, `share`, `shield`, `skip-back`, `skip-forward`, `smartphone`, `snowflake`, `sparkles`, `square`, `star`, `sticker`, `sun`, `sunrise`, `sunset`, `tag`, `thermometer`, `timer`, `trash`, `trending-down`, `trending-up`, `trophy`, `tv`, `umbrella`, `unlock`, `upload`, `user`, `users`, `video`, `volume`, `volume-off`, `warning`, `wifi`, `wifi-off`, `wind`, `wrench`, `x`, `x-circle`, `zap`, `zoom-in`.
 <!-- /gen:icon-names -->
+
+## Chart, bars and a brush
+
+`Chart` draws the plain chart until you set `axes` (or a bar `mode`). Axis mode adds axes, a hover tooltip, a legend, thresholds and bands. Formatters cannot cross the worker, so the readout is `unit`, `decimals` and `xFormat`, and the host follows the user's clock and date settings.
+
+```tsx
+<Chart
+  axes
+  height={180}
+  unit="C"
+  decimals={0}
+  yDomain={[0, null]}
+  thresholds={[{ value: 85, tone: 'bad' }]}
+  series={[{ name: 'CPU', x: times, values: temps, tone: 'accent' }]}
+/>
+```
+
+Bars take `mode="bar"` on the chart or on a series, and sit side by side when there are several. A `Brush` under the chart picks the window; `onInput` is throttled while dragging and `onChange` fires on release, so refetch on `onChange`:
+
+```tsx
+<Chart axes series={[{ x: times, values: loads, mode: 'bar' }]} />
+<Brush domain={[start, end]} range={window} onChange={setWindow} edgeLabels />
+```
+
+## Markdown, rows and dialogs
+
+`Markdown` renders text an LLM or a feed produced without opening an HTML path: a link opens in the system browser only when it is `https:`, and an image or raw tag shows as plain text. `SettingRow` puts a control (`Toggle`, `Select`, `Slider`) beside a label the way native settings pages do, and `StatusRow` is the list row for a monitored thing. `PromptDialog` asks for a line of text: validate with `charset` and `required`, and reject a confirm by setting `error` while `open` stays true.
+
+```tsx
+<PromptDialog
+  open={asking}
+  title="Rename"
+  initialValue={name}
+  charset="identifier"
+  error={taken ? 'That name is taken' : undefined}
+  onValueChange={() => setTaken(false)}
+  onConfirm={(v) => (exists(v) ? setTaken(true) : save(v))}
+  onCancel={() => setAsking(false)}
+/>
+```
+
+`Animate` plays an enter animation when it mounts; set `show` to false to play the exit before it disappears, and change `trigger` to replay the enter. `glide` on `Sprite` and `Manipulable` eases a coarse position update.
 
 ## Common patterns
 
