@@ -37,6 +37,8 @@ import {
   type FanCalibration,
   saveFanGroups,
 } from '../../../api/cooling';
+import { identifyLianLiWirelessFan } from '../../../api/lianli-wireless';
+import { WIRELESS_DEVICE_PREFIX } from '../lighting/page/firmwareChains';
 import { useCoolingRealtime } from '../../../hooks/useCooling';
 import { useCoolingCurves } from '../../../hooks/useCoolingCurves';
 import { useThermalGuard } from '../../../hooks/useThermalGuard';
@@ -935,6 +937,19 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
       return ch;
     }));
   }, [pushHistoryFor]);
+
+  // Same call and same busy window as the wireless controller page's Identify.
+  const [identifyingChains, setIdentifyingChains] = useState<Record<string, boolean>>({});
+  const handleIdentifyChain = useCallback((mac: string) => {
+    setIdentifyingChains(prev => (prev[mac] ? prev : { ...prev, [mac]: true }));
+    void identifyLianLiWirelessFan(mac).catch(() => false).finally(() => {
+      setIdentifyingChains(prev => {
+        const next = { ...prev };
+        delete next[mac];
+        return next;
+      });
+    });
+  }, []);
 
   const writePin = useCallback(async (id: string, pinned: boolean) => {
     setChannels(prev => prev.map(ch => ch.id === id ? { ...ch, pinned } : ch));
@@ -2328,6 +2343,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                 // else, so an un-renamed one has no name to reset to.
                 const custom = list[0]?.deviceName;
                 const isBoard = blockId === MOTHERBOARD_BLOCK_ID;
+                const wirelessMac = blockId.startsWith(WIRELESS_DEVICE_PREFIX) ? blockId.slice(WIRELESS_DEVICE_PREFIX.length) : null;
                 const inner = innerArrangements.get(blockId) ?? { rowIds: expand(blockId), groupMembers: {} };
                 // A drop inside this block rewrites its groups and the flat fan
                 // order: this block's fans in their new order, the rest as they were.
@@ -2367,6 +2383,8 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                       for (const c of list) writePin(c.id, target);
                     }}
                     onRename={name => handleRename(blockId, name)}
+                    onIdentify={wirelessMac != null ? () => handleIdentifyChain(wirelessMac) : undefined}
+                    identifying={wirelessMac != null && !!identifyingChains[wirelessMac]}
                     onResetName={(isBoard ? custom != null : list[0]?.originalDeviceName != null)
                       ? () => handleRename(blockId, '')
                       : undefined}

@@ -14,7 +14,8 @@ export type AppErrorPath =
   | 'callback-error'
   | 'boot-timeout'
   | 'worker-unresponsive'
-  | 'log-error';
+  | 'log-error'
+  | 'prop-contract';
 
 const COOLDOWN_MS = 10 * 60 * 1000;
 const MAX_PER_APP = 20;
@@ -45,6 +46,11 @@ export function workerFaultError(e: { message?: string; filename?: string; linen
   }
   err.stack = e.filename ? `${err.name}: ${err.message}\n    at ${e.filename}:${e.lineno ?? 0}` : `${err.name}: ${err.message}`;
   return err;
+}
+
+/** Wingman reports reach the service only from the desktop surface. */
+export function isDesktopSurface(): boolean {
+  return surfaceOf() === 'desktop';
 }
 
 function surfaceOf(): string {
@@ -86,6 +92,7 @@ const WINGMAN_KINDS: Record<AppErrorPath, WingmanWidgetErrorKind> = {
   'canvas-error': 'worker-error',
   'boot-timeout': 'worker-error',
   'worker-unresponsive': 'worker-error',
+  'prop-contract': 'contract-issue',
 };
 
 /** A Wingman widget's content is local to this PC: it goes to the service intake the model reads, never to the cloud report. */
@@ -113,9 +120,12 @@ export function reportAppError(appId: string, path: AppErrorPath, error: unknown
     const fingerprint = fingerprintOf(err.name, err.message);
     // Wingman widgets are throttled per version, so the same failure after a fix is reported again; the service throttles the rest.
     if (isWingmanWidgetId(appId)) {
-      if (admit(`${appId}@${version}`, fingerprint, Date.now())) reportWingmanWidgetError(appId, path, err, version);
+      // Prop-contract issues have their own budget, so a noisy widget cannot mute a real crash.
+      const budget = path === 'prop-contract' ? `${appId}@${version}#contract` : `${appId}@${version}`;
+      if (admit(budget, fingerprint, Date.now())) reportWingmanWidgetError(appId, path, err, version);
       return;
     }
+    if (path === 'prop-contract') return;
     if (!admit(appId, fingerprint, Date.now())) return;
     const surface = surfaceOf();
     const tag = `${appId}@${version} ${surface} ${path}`;

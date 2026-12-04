@@ -5,6 +5,9 @@ import { createRequire } from 'node:module';
 import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as SCHEMA from './schema.mjs';
+import { closest, q, oneOf, PROP_ALIASES, NO_STYLE, NO_STYLE_FIX, DOM_TO_SDK, checkSpec } from './contractText.mjs';
+
+export { closest, PROP_ALIASES };
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -31,32 +34,6 @@ export function loadTypeScript(appDir, bases = [import.meta.url, pathToFileURL(j
 }
 
 // ---- small helpers ----------------------------------------------------------------------
-
-function lev(a, b) {
-  const m = a.length, n = b.length;
-  let prev = Array.from({ length: n + 1 }, (_, j) => j);
-  for (let i = 1; i <= m; i++) {
-    const cur = [i];
-    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    prev = cur;
-  }
-  return prev[n];
-}
-
-/** The candidate nearest to `name`, or undefined when none is plausibly a typo of it. */
-export function closest(name, candidates) {
-  const n = String(name).toLowerCase();
-  let best, bd = Infinity;
-  for (const c of candidates) {
-    const d = c.toLowerCase() === n ? 0 : lev(n, c.toLowerCase());
-    if (d < bd) { bd = d; best = c; }
-  }
-  return bd <= Math.max(2, Math.floor(n.length / 3)) ? best : undefined;
-}
-
-const q = (s) => '`' + s + '`';
-const oneOf = (xs, max = 14) => (xs.length > max ? `${xs.slice(0, max).join(', ')}, ...` : xs.join(', '));
-const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 // Mirrors the store's compareVersions (nexus-api): a prerelease precedes its release and prereleases compare as ASCII.
 function parseVersion(v) {
@@ -85,33 +62,10 @@ export function globMatch(pattern, text) {
   return pi === p.length;
 }
 
-// Reflex names mapped to the SDK's own; a target a component lacks is ignored.
-export const PROP_ALIASES = {
-  onClick: 'onPress', onTap: 'onPress', onPressed: 'onPress',
-  color: 'tone', colour: 'tone', fontSize: 'size', fontWeight: 'weight', textAlign: 'align',
-  onInput: 'onValueChange', onSubmit: 'onEnter', onBlur: 'onLeave', onFocus: 'onFocused',
-  text: 'value', content: 'value', isDisabled: 'disabled', isOpen: 'open', onClose: 'onCancel',
-  title: 'label', percent: 'value', progress: 'value', current: 'value',
-  items: 'options', choices: 'options', onSelect: 'onChange', onToggle: 'onChange',
-};
-const NO_STYLE = ['style', 'className', 'class', 'css', 'sx', 'id', 'dangerouslySetInnerHTML'];
-const NO_STYLE_FIX = 'there is no style, className or raw DOM: layout and color come from props such as `gap`, `padding`, `align`, `grow` and `tone`';
-
-const DOM_TO_SDK = {
-  div: 'Stack', section: 'Section', header: 'Stack', footer: 'Stack', main: 'Stack', nav: 'Stack', ul: 'Stack', ol: 'Stack', li: 'Stack',
-  span: 'Text', p: 'Text', h1: 'Text', h2: 'Text', h3: 'Text', h4: 'Text', label: 'Text', a: 'Text (with `href`)',
-  button: 'Button', img: 'Image', input: 'Input', select: 'Select', video: 'Video', canvas: 'Canvas', svg: 'Canvas', hr: 'Divider', br: 'Spacer',
-};
-
 // Ids under `local.` can only be side-loaded or Wingman apps, which the service blocks from Nexus cloud hosts; any other id may be a first-party app.
 const cloudSeverity = (id) => (typeof id === 'string' && id.startsWith('local.') ? 'error' : 'warning');
 const cloudMessage = (what, sev) => (sev === 'error' ? `${what} is a Nexus cloud host; a local or Wingman app is blocked from it` : `${what} is a Nexus cloud host; only first-party Marketplace apps may reach it, and the service blocks every other app`);
 const CLOUD_FIX = 'remove it, and use a third-party API with the user\'s own token in a `string` setting, unless this is a first-party app';
-
-const NAMED_COLORS = {
-  red: '#ff0000', green: '#00aa00', blue: '#0000ff', white: '#ffffff', black: '#000000', yellow: '#ffdd00',
-  orange: '#ff8800', purple: '#8800ff', pink: '#ff66aa', cyan: '#00ddff', gray: '#808080', grey: '#808080',
-};
 
 // ---- the report -------------------------------------------------------------------------
 
@@ -504,99 +458,41 @@ function analyze({ ts, catalog, manifest, r, files, pathB, renderer }) {
       if (ts.isArrowFunction(n) || ts.isFunctionExpression(n)) return { t: 'function', node: n };
       return undefined;
     };
-    const accepts = (spec, lit) => {
-      switch (spec.kind) {
-        case 'enum': return lit.t === 'string' && spec.values.includes(lit.v);
-        case 'tone': return lit.t === 'string' && tones.has(lit.v);
-        case 'color': return lit.t === 'string' && (tones.has(lit.v) || HEX.test(lit.v));
-        case 'string': case 'number': case 'boolean': return lit.t === spec.kind;
-        case 'array': case 'tuple': return lit.t === 'array';
-        case 'object': return lit.t === 'object';
-        case 'function': return lit.t === 'function';
-        case 'union': return spec.of.some((o) => accepts(o, lit));
-        default: return true;
+    // A property key as written: a name, a string literal, or a computed string literal; undefined for any other computed key.
+    const propKey = (name) => {
+      if (ts.isComputedPropertyName(name)) {
+        const e = unwrap(name.expression);
+        return e && (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) ? e.text : undefined;
       }
+      return name.getText(sf).replace(/^['"]|['"]$/g, '');
     };
-    const expected = (spec) => {
-      switch (spec.kind) {
-        case 'enum': return `one of ${spec.values.map((v) => `"${v}"`).join(', ')}`;
-        case 'tone': return `a tone token (${oneOf([...tones], 6)})`;
-        case 'color': return 'a tone token or a #rgb / #rrggbb color';
-        case 'array': case 'tuple': return 'an array';
-        case 'object': return 'an object';
-        case 'union': return spec.of.map(expected).join(' or ');
-        default: return `a ${spec.kind}`;
-      }
+    const specEnv = { tones, icons, iconList: catalog.icons };
+    const specHost = {
+      emit: (code, message, fix, node) => err(code, message, fix, node),
+      limits: (spec, lit, label) => {
+        const node = lit.node;
+        if (spec.limits && lit.t === 'number') {
+          const { min, max } = spec.limits;
+          if ((min !== undefined && lit.v < min) || (max !== undefined && lit.v > max)) {
+            warn('limit-exceeded', `${label} ${lit.v} is outside the documented limit ${min ?? ''} to ${max ?? ''}; the host clamps it`, `use a value between ${min ?? '-inf'} and ${max ?? 'inf'}`, node);
+          }
+        }
+        if (spec.limits?.maxLength !== undefined && lit.t === 'string' && lit.v.length > spec.limits.maxLength) {
+          warn('limit-exceeded', `${label} is ${lit.v.length} characters; the host keeps ${spec.limits.maxLength}`, `shorten it to ${spec.limits.maxLength} characters or fewer`, node);
+        }
+        if (lit.t === 'array' && spec.kind === 'array' && spec.limits?.maxItems !== undefined && lit.node.elements.length > spec.limits.maxItems) {
+          warn('limit-exceeded', `${label} has ${lit.node.elements.length} entries; the host keeps the first ${spec.limits.maxItems}`, `pass at most ${spec.limits.maxItems} entries`, node);
+        }
+      },
+      elements: (lit) => lit.node.elements.map((el) => (ts.isSpreadElement(el) ? undefined : literalOf(el))),
+      entries: (lit) => lit.node.properties.flatMap((p) => {
+        if (ts.isPropertyAssignment(p)) return [{ key: propKey(p.name), lit: literalOf(p.initializer), node: p.name }];
+        if (ts.isShorthandPropertyAssignment(p)) return [{ key: p.name.text, lit: undefined, node: p.name }];
+        return [];
+      }),
+      opaque: (lit) => lit.node.properties.some((p) => ts.isSpreadAssignment(p) || ((ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && propKey(p.name) === undefined)),
     };
-    const show = (lit) => (lit.t === 'string' ? `"${lit.v}"` : lit.t === 'array' || lit.t === 'object' || lit.t === 'function' ? `a ${lit.t === 'function' ? 'function' : lit.t}` : String(lit.v));
-
-    const checkObject = (spec, objNode, label) => {
-      for (const p of objNode.properties) {
-        if (!ts.isPropertyAssignment(p) && !ts.isShorthandPropertyAssignment(p)) continue;
-        const key = p.name.getText(sf).replace(/^['"]|['"]$/g, '');
-        const field = spec.fields.find((x) => x.name === key);
-        if (!field) {
-          const c = closest(key, spec.fields.map((x) => x.name));
-          err('unknown-field', `${label} has no field ${q(key)}`, c ? `did you mean ${q(c)}? Fields: ${spec.fields.map((x) => x.name).join(', ')}` : `fields: ${spec.fields.map((x) => x.name).join(', ')}`, p.name);
-        } else if (ts.isPropertyAssignment(p)) checkValue(field, p.initializer, `${label}.${key}`);
-      }
-    };
-    function checkValue(spec, valueNode, label) {
-      const lit = literalOf(valueNode);
-      if (!lit || lit.t === 'null') return;
-      const node = lit.node;
-      if (lit.t === 'function' && !['function', 'any', 'node'].includes(spec.kind)) {
-        err('function-prop', `${label} cannot take a function: functions cannot cross to the host`, spec.kind === 'enum' ? `pass one of ${spec.values.map(q).join(', ')} instead` : 'pass a plain value (string, number, boolean, array or object)', node);
-        return;
-      }
-      if (spec.iconName && lit.t === 'string') {
-        if (!icons.has(lit.v)) {
-          const c = closest(lit.v, catalog.icons);
-          err('unknown-icon', `${label} "${lit.v}" is not an icon name`, c ? `did you mean ${q(c)}?` : 'pick a name from the `icons` list in catalog.json', node);
-        }
-        return;
-      }
-      if (!accepts(spec, lit)) {
-        if (spec.kind === 'enum' && lit.t === 'string') {
-          const c = closest(lit.v, spec.values);
-          err('bad-enum', `${label} "${lit.v}" is not valid. Allowed: ${spec.values.join(', ')}`, c ? `did you mean ${q(c)}?` : `use one of ${spec.values.map(q).join(', ')}`, node);
-        } else if ((spec.kind === 'color' || spec.kind === 'tone' || (spec.kind === 'union' && spec.of.some((o) => o.kind === 'color'))) && lit.t === 'string') {
-          const norm = lit.v.toLowerCase().replace(/[_\s]+/g, '-');
-          const c = [...tones].find((t) => t.toLowerCase() === norm);
-          const hex = NAMED_COLORS[norm];
-          err('bad-color', `${label} "${lit.v}" is not a tone token or hex color`, c ? `did you mean ${q(c)}?` : hex ? `named colors do nothing; use ${q(hex)}, or a token (${oneOf([...tones], 8)})` : `use a token (${oneOf([...tones], 8)}) or a #rrggbb hex color; named colors and rgb() do nothing`, node);
-        } else {
-          let fix;
-          if (spec.kind === 'number' && lit.t === 'string' && /^-?\d+(\.\d+)?$/.test(lit.v)) fix = `write it as a number: {${lit.v}}`;
-          else if (spec.kind === 'boolean' && lit.t === 'string' && /^(true|false)$/.test(lit.v)) fix = `write it as a boolean: {${lit.v}}`;
-          else if (spec.kind === 'string' && lit.t === 'number') fix = `write it as a string: "${lit.v}"`;
-          else if (spec.kind === 'boolean' && lit.t === 'number') fix = 'use `true` or `false`';
-          err('bad-type', `${label} expects ${expected(spec)}, got ${show(lit)}`, fix ?? `pass ${expected(spec)}`, node);
-        }
-        return;
-      }
-      // limits and nested shapes
-      if (spec.limits && lit.t === 'number') {
-        const { min, max } = spec.limits;
-        if ((min !== undefined && lit.v < min) || (max !== undefined && lit.v > max)) {
-          warn('limit-exceeded', `${label} ${lit.v} is outside the documented limit ${min ?? ''} to ${max ?? ''}; the host clamps it`, `use a value between ${min ?? '-inf'} and ${max ?? 'inf'}`, node);
-        }
-      }
-      if (spec.limits?.maxLength !== undefined && lit.t === 'string' && lit.v.length > spec.limits.maxLength) {
-        warn('limit-exceeded', `${label} is ${lit.v.length} characters; the host keeps ${spec.limits.maxLength}`, `shorten it to ${spec.limits.maxLength} characters or fewer`, node);
-      }
-      if (lit.t === 'array' && spec.kind === 'array') {
-        const els = lit.node.elements;
-        if (spec.limits?.maxItems !== undefined && els.length > spec.limits.maxItems) {
-          warn('limit-exceeded', `${label} has ${els.length} entries; the host keeps the first ${spec.limits.maxItems}`, `pass at most ${spec.limits.maxItems} entries`, node);
-        }
-        if (spec.item) for (const el of els) if (!ts.isSpreadElement(el)) checkValue(spec.item, el, `${label} entry`);
-      } else if (lit.t === 'object' && spec.kind === 'object' && spec.fields) checkObject(spec, lit.node, label);
-      else if (lit.t === 'object' && spec.kind === 'union') {
-        const o = spec.of.find((x) => x.kind === 'object' && x.fields);
-        if (o) checkObject(o, lit.node, label);
-      }
-    }
+    const checkValue = (spec, valueNode, label) => checkSpec(specEnv, spec, literalOf(valueNode), label, specHost);
 
     // ---- elements
     const checkElement = ({ comp, local, attrs, hasChildren, spread, node, tagNode }) => {

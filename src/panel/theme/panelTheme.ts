@@ -312,7 +312,7 @@ export function buildPanelTheme(prefs: Preferences | null, record: PanelDeviceRe
  * topic. A failed read keeps the last good copy: the panel must not snap back
  * to defaults because one request timed out.
  */
-function usePanelPreferences(enabled: boolean): Preferences | null {
+export function usePanelPreferences(enabled: boolean): Preferences | null {
   const [prefs, setPrefs] = useState<Preferences | null>(null);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attempt = useRef(0);

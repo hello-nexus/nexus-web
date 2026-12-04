@@ -28,11 +28,13 @@ vi.mock('../../../api/lianli-wireless', () => ({
 const mockFetchFanChannels = vi.fn();
 const mockSetFanSpeed = vi.fn();
 const mockReleaseFanAuto = vi.fn();
+const mockRenameFan = vi.fn();
 
 vi.mock('../../../api/cooling', () => ({
   fetchFanChannels: (...args: any[]) => mockFetchFanChannels(...args),
   setFanSpeed: (...args: any[]) => mockSetFanSpeed(...args),
   releaseFanAuto: (...args: any[]) => mockReleaseFanAuto(...args),
+  renameFan: (...args: any[]) => mockRenameFan(...args),
 }));
 
 const boundFan = {
@@ -58,14 +60,15 @@ const wirelessState: LianLiWirelessState = {
 };
 
 const channelsFixture = [
-  { id: 'lianli-wireless:998D1DE566E1:port0', name: 'Wireless Fan 1', dutyPercent: 45, rpm: 1918, mode: 'Manual' },
-  { id: 'lianli-wireless:998D1DE566E1:port1', name: 'Wireless Fan 2', dutyPercent: 6, rpm: 1905, mode: 'Auto' },
+  { id: 'lianli-wireless:998D1DE566E1:port0', name: 'Wireless Fan 1', dutyPercent: 45, rpm: 1918, mode: 'Manual', deviceId: 'lianli-wireless:998D1DE566E1', deviceName: 'Lian Li Wireless Fan' },
+  { id: 'lianli-wireless:998D1DE566E1:port1', name: 'Wireless Fan 2', dutyPercent: 6, rpm: 1905, mode: 'Auto', deviceId: 'lianli-wireless:998D1DE566E1', deviceName: 'Lian Li Wireless Fan' },
 ];
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
   mockFetchFanChannels.mockResolvedValue({ channels: channelsFixture });
+  mockRenameFan.mockResolvedValue({ error: false });
   mockSetFanSpeed.mockResolvedValue({ error: false });
   mockReleaseFanAuto.mockResolvedValue({ error: false });
   mockBindLianLiWirelessFan.mockResolvedValue(true);
@@ -85,6 +88,72 @@ async function renderTab(state: LianLiWirelessState | null = wirelessState) {
   });
   return refresh;
 }
+
+describe('LianLiWirelessFansTab rename', () => {
+  const openMenu = () => fireEvent.click(screen.getByRole('button', { name: /cooling\.fan\.groupActions/ }));
+
+  it('renames inline from the overflow menu, under the chain device id the cooling page uses', async () => {
+    await renderTab();
+    openMenu();
+    fireEvent.click(screen.getByRole('button', { name: 'cooling.fan.rename' }));
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: '  Top rad  ' } });
+    await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
+    expect(mockRenameFan).toHaveBeenCalledWith('lianli-wireless:998D1DE566E1', 'Top rad');
+  });
+
+  it('shows the name already set on the cooling page and offers Reset name', async () => {
+    mockFetchFanChannels.mockResolvedValue({
+      channels: channelsFixture.map(c => ({ ...c, deviceName: 'Rear stack', originalDeviceName: 'Lian Li Wireless Fan' })),
+    });
+    await renderTab();
+    expect(screen.getByText('Rear stack')).toBeInTheDocument();
+    openMenu();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'cooling.fan.resetName' })); });
+    expect(mockRenameFan).toHaveBeenCalledWith('lianli-wireless:998D1DE566E1', '');
+  });
+
+  it('offers no Reset name on an unnamed chain', async () => {
+    await renderTab();
+    openMenu();
+    expect(screen.queryByRole('button', { name: 'cooling.fan.resetName' })).not.toBeInTheDocument();
+  });
+
+  it('says so when the service refuses the rename', async () => {
+    mockRenameFan.mockResolvedValue({ error: true, msg: 'no' });
+    await renderTab();
+    openMenu();
+    fireEvent.click(screen.getByRole('button', { name: 'cooling.fan.rename' }));
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'X' } });
+    await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
+    expect(screen.getByText('devices.lianli-wireless.renameFailed')).toBeInTheDocument();
+  });
+
+  it('offers no rename for a chain the cooling page does not list', async () => {
+    mockFetchFanChannels.mockResolvedValue({ channels: [] });
+    await renderTab();
+    expect(screen.queryByRole('button', { name: /cooling\.fan\.groupActions/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps the shown names when a later read fails', async () => {
+    mockFetchFanChannels.mockResolvedValue({
+      channels: channelsFixture.map(c => ({ ...c, deviceName: 'Rear stack', originalDeviceName: 'Lian Li Wireless Fan' })),
+    });
+    const refresh = vi.fn().mockResolvedValue(undefined);
+    let view!: ReturnType<typeof render>;
+    await act(async () => { view = render(<LianLiWirelessFansTab state={wirelessState} refresh={refresh} />); });
+    expect(screen.getByText('Rear stack')).toBeInTheDocument();
+
+    // A new chain changes the set the tab reads names for; that read fails.
+    mockFetchFanChannels.mockResolvedValue(null);
+    const next = { ...wirelessState, fans: [boundFan, { ...boundFan, mac: '112233445566', boundToUs: false }] };
+    await act(async () => { view.rerender(<LianLiWirelessFansTab state={next} refresh={refresh} />); });
+    expect(mockFetchFanChannels).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Rear stack')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /cooling\.fan\.groupActions/ })).toBeInTheDocument();
+  });
+});
 
 describe('LianLiWirelessFansTab', () => {
   it('renders bind/unbind/identify actions for a bound chain, with no speed controls', async () => {

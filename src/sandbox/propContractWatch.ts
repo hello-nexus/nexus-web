@@ -1,0 +1,92 @@
+// Watches a Wingman widget's element tree and reports each prop-contract issue once through the error
+// path the model reads back (see propContract.ts). Other apps are untouched: their authors have the CLI.
+
+import { NODE_TYPE_ELEMENT } from '@remote-dom/core';
+import type { RemoteReceiver, RemoteReceiverElement, RemoteReceiverNode } from '@remote-dom/core/receivers';
+import { reportAppError } from '../telemetry/appErrorReporting';
+import { checkElement, formatIssue, indexCatalog, type Catalog, type ContractIndex, type PropIssue } from './propContract';
+
+/** A scan runs after the tree has been quiet this long, but never later than MAX_WAIT_MS after the first change. */
+const QUIET_MS = 400;
+const MAX_WAIT_MS = 2000;
+/** A live widget changes every tick; scans are spaced so the check stays a small share of its cost. */
+const MIN_SCAN_GAP_MS = 2000;
+const MAX_REPORTS = 12;
+
+let indexPromise: Promise<ContractIndex> | null = null;
+
+/** The catalog loads as its own chunk the first time a Wingman widget renders; a failed load is retried on the next scan. */
+function loadIndex(): Promise<ContractIndex> {
+  indexPromise ??= import('../../sdk/docs/catalog.json').then((m) => indexCatalog(m.default as unknown as Catalog)).catch((e: unknown) => {
+    indexPromise = null;
+    throw e;
+  });
+  return indexPromise;
+}
+
+function elementsOf(nodes: readonly RemoteReceiverNode[], out: RemoteReceiverElement[]): void {
+  for (const n of nodes) {
+    if (n.type !== NODE_TYPE_ELEMENT) continue;
+    const el = n as RemoteReceiverElement;
+    out.push(el);
+    elementsOf(el.children, out);
+  }
+}
+
+/** Installs the check on `receiver` before the worker is handed its connection; returns the stop function. */
+export function watchWidgetProps(
+  receiver: RemoteReceiver,
+  widgetId: string,
+  unknownProps: () => Promise<{ element: string; names: string[] }[]>,
+): () => void {
+  // One report per problem, keyed without the offending value: a value that changes every tick is still one issue,
+  // and the first example is the one the model sees.
+  const seen = new Set<string>();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let firstChangeAt = 0;
+  let lastScanAt = 0;
+  let stopped = false;
+
+  const report = (issues: PropIssue[]): void => {
+    for (const issue of issues) {
+      if (seen.has(issue.key) || seen.size >= MAX_REPORTS) continue;
+      seen.add(issue.key);
+      reportAppError(widgetId, 'prop-contract', new Error(formatIssue(issue)));
+    }
+  };
+
+  const scan = (): void => {
+    timer = null;
+    firstChangeAt = 0;
+    if (stopped || seen.size >= MAX_REPORTS) return;
+    lastScanAt = Date.now();
+    void Promise.all([loadIndex(), unknownProps().catch(() => [])]).then(([ix, loose]) => {
+      if (stopped) return;
+      const all: RemoteReceiverElement[] = [];
+      elementsOf(receiver.root.children, all);
+      for (const el of all) report(checkElement(ix, { element: el.element, properties: el.properties, attributes: {} }));
+      // Unknown props never cross to the host; the worker lists them by element.
+      for (const { element, names } of loose) {
+        report(checkElement(ix, { element, properties: {}, attributes: Object.fromEntries(names.map((n) => [n, ''])) }));
+      }
+    }).catch(() => undefined);
+  };
+
+  const connection = receiver.connection as { mutate: (records: never) => void };
+  const mutate = connection.mutate.bind(connection);
+  connection.mutate = (records) => {
+    mutate(records);
+    if (stopped) return;
+    const now = Date.now();
+    if (!firstChangeAt) firstChangeAt = now;
+    if (timer) clearTimeout(timer);
+    // Any prop update can bring a bad value (data arrives after the first render), so every change schedules a scan.
+    const wait = Math.max(0, Math.min(QUIET_MS, firstChangeAt + MAX_WAIT_MS - now), lastScanAt + MIN_SCAN_GAP_MS - now);
+    timer = setTimeout(scan, wait);
+  };
+
+  return () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+  };
+}

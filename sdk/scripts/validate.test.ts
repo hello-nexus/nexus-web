@@ -107,7 +107,8 @@ describe('source errors, each with a suggested fix', () => {
     { name: 'a function for a closed value', edits: [['format="percent"', 'format={(n: number) => String(n)}']], code: 'function-prop', fix: 'percent' },
     { name: 'an unknown icon', edits: [['icon="play"', 'icon="Play"']], code: 'unknown-icon', fix: 'play' },
     { name: 'an unknown icon inside an options array', edits: [["icon: 'home'", "icon: 'hom'"]], code: 'unknown-icon', fix: 'home' },
-    { name: 'an unknown field inside an options array', edits: [["icon: 'home'", "icon: 'home', colour: 1"]], code: 'unknown-field', fix: 'fields' },
+    { name: 'a near-miss field name inside an options array', edits: [["label: 'A'", "labl: 'A'"]], code: 'unknown-field', fix: 'label' },
+    { name: 'a required field missing from an options entry', edits: [["{ value: 'a', label: 'A', icon: 'home' }", "{ value: 'a', icon: 'home' }"]], code: 'missing-field', fix: 'label' },
     { name: 'a missing required prop', edits: [['<Stat label="Sensor" value={sensor} />', '<Stat value={sensor} />']], code: 'missing-prop', fix: 'label' },
     { name: 'a raw DOM element', edits: [['<Icon name="cpu" />', '<div>x</div>']], code: 'raw-dom', fix: 'Stack' },
     { name: 'a limit exceeded', edits: [['size={14}', 'size={14} maxLines={50}']], code: 'limit-exceeded', severity: 'warning', fix: '1 and 20' },
@@ -353,9 +354,22 @@ describe('catalog', () => {
     expect(new RegExp(`[${String.fromCharCode(0x2014, 0x2013, 0xb7)}]`).test(read(join(SDK, 'docs', 'catalog.json')))).toBe(false);
   });
 
+  it('does not call an object incomplete or wrong when it may carry data the author did not write', () => {
+    const entry = "{ value: 'a', label: 'A', icon: 'home' }";
+    // an extra field on an otherwise complete entry, a spread, and a computed key that supplies the field
+    expect(codes(mutate([[entry, "{ value: 'a', label: 'A', icon: 'home', extra: 1 }"]]))).not.toContain('unknown-field');
+    expect(codes(mutate([[entry, "{ ...rest, extra: 1 }"]]))).not.toContain('missing-field');
+    expect(codes(mutate([[entry, "{ ['value']: 'a', label: 'A', icon: 'home' }"]]))).not.toContain('unknown-field');
+    expect(codes(mutate([[entry, "{ ['label']: 'A', value: 'a' }"]]))).not.toContain('missing-field');
+    expect(codes(mutate([[entry, "{ [k]: 'A', value: 'a' }"]]))).not.toContain('missing-field');
+  });
+
   it('ships in the npm package, beside the CLI that reads it', () => {
     const build = read(join(SDK, 'publish', 'build.mjs'));
     expect(build).toContain("'validate.mjs'");
+    // validate.mjs imports it, so a package without it fails on load.
+    expect(build).toContain("'contractText.mjs'");
+    expect(read(join(SDK, 'cli', 'validate.mjs'))).toContain("from './contractText.mjs'");
     expect(build).toContain('catalog.json');
     expect(JSON.parse(read(join(SDK, 'publish', 'package.json'))).exports['./catalog.json']).toBe('./cli/catalog.json');
   });
@@ -395,7 +409,7 @@ describe('validator vocabulary', () => {
 
   it('documents only error codes the validator can raise', () => {
     const doc = read(join(SDK, 'docs', 'guide', 'ai-authoring.md'));
-    const source = read(join(SDK, 'cli', 'validate.mjs'));
+    const source = read(join(SDK, 'cli', 'validate.mjs')) + read(join(SDK, 'cli', 'contractText.mjs'));
     const table = doc.slice(doc.indexOf('## The mistakes agents make most'), doc.indexOf('## Validator reference'));
     const named = [...table.matchAll(/`([a-z]+(?:-[a-z]+)+)`/g)].map((m) => m[1]);
     expect(named.length).toBeGreaterThan(10);

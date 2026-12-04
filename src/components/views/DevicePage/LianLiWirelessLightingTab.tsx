@@ -18,7 +18,7 @@ import {
 } from '../../../api/lianli-wireless';
 import { fanTypeKey } from './LianLiWirelessFansTab';
 import { LIANLI_DEFAULT_COLORS as DEFAULT_COLORS, LianLiChainEffectControls, effectLabel } from './LianLiChainEffectControls';
-import { applyChainPatch, canMerge, mergeLeaderMac, moveInSequence, numberDuplicateTitles, patchAffectsLeader, sortBySequence } from './lianliChainUtils';
+import { applyChainPatch, canMerge, lianLiChainLightingAnchor, mergeLeaderMac, moveInSequence, numberDuplicateTitles, patchAffectsLeader, sortBySequence } from './lianliChainUtils';
 import { useTranslation } from '../../../lib/i18n';
 import styles from './LianLiDevicePage.module.scss';
 
@@ -305,7 +305,7 @@ function ChainSection({ chain, title, laneModes, onPreview, onCommit, onReset, f
 
   return (
     <>
-    <SettingsSection title={title} boxClassName={styles.sectionBox}>
+    <SettingsSection title={title} boxClassName={styles.sectionBox} anchorId={lianLiChainLightingAnchor(chain.mac)}>
       {!p28 && (chain.argbCableConnected || argbOn) && (
         <SettingToggle
           label={t('devices.motherboardArgb.label')}

@@ -36,9 +36,10 @@ import { isGalleonDeck } from '../../../lib/galleonDeck';
 import { useStreamDecks } from '../../../hooks/useStreamDecks';
 import { GALLEON_SAVE_ANCHOR, galleonDeviceKey, galleonKeyboardCards } from '../../../components/views/DevicePage/galleonKeyboardLighting';
 import { deviceTypeKey, lianLiWirelessDeviceAnchor } from '../../../components/views/DevicePage/LianLiWirelessFansTab';
+import { lianLiChainLightingAnchor } from '../../../components/views/DevicePage/lianliChainUtils';
 import { unboundWirelessCards, unboundWirelessFans } from './page/unboundWireless';
 import { LIANLI_FLEX_CHANNEL_PREFIX, lianLiFlexLightingApi } from '../../../api/lianli-flex';
-import { WIRELESS_DEVICE_PREFIX, presetDeviceIds, presetTarget } from './page/firmwareChains';
+import { WIRELESS_DEVICE_PREFIX, effectChainModes, presetDeviceIds, presetTarget } from './page/firmwareChains';
 import { getHydroShift2Lighting, setHydroShift2Lighting } from '../../../api/hydroshift2';
 import { getGalahad2Lighting, setGalahad2Lighting } from '../../../api/lianli-aio';
 import { getStrimerLighting, setStrimerLighting } from '../../../api/strimer';
@@ -455,6 +456,8 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
 
   // Device ids of wireless chains playing an uploaded animation instead of the engine's frames.
   const [wirelessPresetIds, setWirelessPresetIds] = useState<ReadonlySet<string>>(() => new Set());
+  // Wireless chains with built-in effects, by device id, with the mode each plays.
+  const [wirelessEffectModes, setWirelessEffectModes] = useState<ReadonlyMap<string, string | null>>(() => new Map());
   const refreshWirelessPresets = useCallback(async () => {
     const hasFlex = devicesRef.current.some(d => d.id.startsWith(LIANLI_FLEX_CHANNEL_PREFIX));
     const [wireless, flex] = await Promise.all([
@@ -462,6 +465,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       hasFlex ? lianLiFlexLightingApi.get().catch(() => null) : Promise.resolve(null),
     ]);
     if (!wireless && !flex) return;
+    if (wireless) setWirelessEffectModes(effectChainModes(WIRELESS_DEVICE_PREFIX, wireless.chains));
     // A source that failed to answer keeps the ids it had; one with no hardware has none.
     setWirelessPresetIds(prev => {
       const keep = (prefix: string, fresh: readonly string[] | null) => fresh ?? [...prev].filter(id => id.startsWith(prefix));
@@ -3415,7 +3419,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
         {railCollapsed && (
           <PaneStrip
             className={styles.railStrip}
-            count={selectedDeviceIds.size > 0 ? `${selectedDeviceIds.size}/${railDevices.length}` : railDevices.length}
+            count={railDevices.length}
           >
             <DeviceStripIndicators devices={railDevices} selectedIds={selectedDeviceIds} label={t('lighting.rightPane.devices')} onSelect={handleSelectFromStrip} />
           </PaneStrip>
@@ -3482,6 +3486,8 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
               onOpenDevicePage={deviceKey => onSectionNavigate?.('device', { deviceKey })}
               unboundWireless={unboundWirelessDevices}
               onOpenWirelessBinding={onSectionNavigate ? mac => onSectionNavigate('device', { deviceKey: 'curated-lianli-wireless', scrollAnchors: [lianLiWirelessDeviceAnchor(mac)] }) : undefined}
+              wirelessEffectModes={wirelessEffectModes}
+              onOpenWirelessEffects={onSectionNavigate ? mac => onSectionNavigate('device', { deviceKey: 'curated-lianli-wireless', scrollAnchors: [lianLiChainLightingAnchor(mac)] }) : undefined}
               zoneSizeDeviceIds={zoneSizeDeviceIds}
               onOpenZoneSizes={() => onSectionNavigate?.('devices', { tab: 'available' })}
               onOpenSmartLights={() => onSectionNavigate?.('smart-lights')}

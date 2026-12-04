@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LianLiWirelessDevicePage } from './LianLiWirelessDevicePage';
+import { requestSearchScroll } from '../../../search/scroll';
+import { lianLiChainLightingAnchor } from './lianliChainUtils';
 import { fanTypeKey, deviceTypeKey, isFanDevice } from './LianLiWirelessFansTab';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -344,6 +346,22 @@ describe('LianLiWirelessDevicePage', () => {
     expect(nav).toHaveBeenLastCalledWith('lighting', {
       scrollAnchors: ['lighting-group:mb:lianli-wireless'],
     });
+  });
+
+  it('opens on the Lighting tab when a deep link names a chain section', async () => {
+    requestSearchScroll(lianLiChainLightingAnchor('998D1DE566E1'));
+    await act(async () => {
+      render(<LianLiWirelessDevicePage />);
+    });
+    expect(screen.getByRole('tab', { name: /lighting\.title/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('stays on Devices for a deep link to a fan row', async () => {
+    requestSearchScroll('lianli-wireless-device-998D1DE566E1');
+    await act(async () => {
+      render(<LianLiWirelessDevicePage />);
+    });
+    expect(screen.getByRole('tab', { name: /devices\.lianli-wireless\.tab\.devices/ })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('falls back to Devices when the selected Cooling tab disappears', async () => {
