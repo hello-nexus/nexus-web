@@ -7158,6 +7158,7 @@
   "wingman.widgets.example.cpu": "Un indicadôr de temperadure de CPU",
   "wingman.widgets.example.weather": "Il timp de mê citât",
   "wingman.widgets.failed": "Impossibil inzornâ il widget. Torne prove.",
+  "wingman.widgets.identityWarning": "Chest widget al pues ancje lei il numar di serie e la clâf di prodot di Windows di chest PC, e al podarès mandâju al host.",
   "wingman.widgets.kind.host": "Acès a Internet",
   "wingman.widgets.list.empty": "I widget che Wingman al cree par te a vegnin fûr achì.",
   "wingman.widgets.needsCloud": "Par creâ widget al covente Wingman Cloud. Passe a Wingman Cloud par descrivi un widget.",

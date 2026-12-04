@@ -7158,6 +7158,7 @@
   "wingman.widgets.example.cpu": "CPU 温度のゲージ",
   "wingman.widgets.example.weather": "私の街の天気",
   "wingman.widgets.failed": "ウィジェットを更新できませんでした。もう一度お試しください。",
+  "wingman.widgets.identityWarning": "このウィジェットは、このPCのシリアル番号とWindowsのプロダクトキーも読み取れるため、それらをホストに送信できます。",
   "wingman.widgets.kind.host": "インターネットアクセス",
   "wingman.widgets.list.empty": "Wingman が作成したウィジェットがここに表示されます。",
   "wingman.widgets.needsCloud": "ウィジェットの作成には Wingman Cloud が必要です。Wingman Cloud に切り替えてからウィジェットを説明してください。",

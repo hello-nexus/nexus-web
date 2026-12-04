@@ -7217,6 +7217,7 @@
   "wingman.widgets.example.cpu": "Индикатор температуры процессора",
   "wingman.widgets.example.weather": "Погода в моём городе",
   "wingman.widgets.failed": "Не удалось обновить виджет. Повторите попытку.",
+  "wingman.widgets.identityWarning": "Этот виджет также может читать серийный номер и ключ продукта Windows этого ПК и мог бы отправить их на этот хост.",
   "wingman.widgets.kind.host": "Доступ в интернет",
   "wingman.widgets.list.empty": "Здесь появятся виджеты, которые создаст Wingman.",
   "wingman.widgets.needsCloud": "Для создания виджетов нужен Wingman Cloud. Переключитесь на Wingman Cloud, чтобы описать виджет.",

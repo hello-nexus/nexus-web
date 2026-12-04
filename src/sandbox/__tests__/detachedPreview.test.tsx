@@ -12,9 +12,9 @@ async function loadSandbox() {
     update: vi.fn(),
     dispose: vi.fn(),
   }));
-  const gesture: { fire: () => void } = { fire: () => {} };
+  const gesture: { fire: (event: string) => void } = { fire: () => {} };
   vi.doMock('../host', () => ({ spawnSandboxedWidget: spawnSpy }));
-  vi.doMock('../RemoteTree', () => ({ RemoteTree: ({ onGesture }: { onGesture: () => void }) => { gesture.fire = onGesture; return null; } }));
+  vi.doMock('../RemoteTree', () => ({ RemoteTree: ({ onGesture }: { onGesture: (event: string) => void }) => { gesture.fire = onGesture; return null; } }));
   vi.doMock('../../hooks/useMultiplexSocket', () => ({ useTopicCallback: () => {}, useMultiplex: () => null }));
   const { SandboxedWidget } = await import('../SandboxedWidget');
   return { SandboxedWidget, spawnSpy, gesture };
@@ -37,9 +37,12 @@ describe('SandboxedWidget detached preview', () => {
     const context = spawnSpy.mock.calls[0][2] as SandboxContext;
     expect(await context.api.dispatch('lighting.setColor', {})).toEqual({ ok: false });
     expect(onDispatch).not.toHaveBeenCalled();
-    act(() => gesture.fire());
+    act(() => gesture.fire('change'));
     expect(await context.api.dispatch('lighting.setColor', {})).toEqual({ ok: true, result: 1 });
     expect(onDispatch).toHaveBeenCalledTimes(1);
+    // The window is not spent: a drag keeps sending.
+    expect(await context.api.dispatch('lighting.setColor', {})).toEqual({ ok: true, result: 1 });
+    expect(onDispatch).toHaveBeenCalledTimes(2);
   });
 
   it('keeps topics live, reads and writes no local state, and sends no telemetry', async () => {

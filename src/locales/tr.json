@@ -7158,6 +7158,7 @@
   "wingman.widgets.example.cpu": "Bir CPU sıcaklık göstergesi",
   "wingman.widgets.example.weather": "Şehrimin hava durumu",
   "wingman.widgets.failed": "Widget güncellenemedi. Tekrar deneyin.",
+  "wingman.widgets.identityWarning": "Bu widget bu bilgisayarın seri numarasını ve Windows ürün anahtarını da okuyabilir ve bunları söz konusu siteye gönderebilir.",
   "wingman.widgets.kind.host": "İnternet erişimi",
   "wingman.widgets.list.empty": "Wingman'ın sizin için oluşturduğu widget'lar burada görünür.",
   "wingman.widgets.needsCloud": "Widget oluşturmak için Wingman Cloud gerekir. Bir widget tarif etmek için Wingman Cloud'a geçin.",

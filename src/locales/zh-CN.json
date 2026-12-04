@@ -7158,6 +7158,7 @@
   "wingman.widgets.example.cpu": "CPU 温度仪表",
   "wingman.widgets.example.weather": "我所在城市的天气",
   "wingman.widgets.failed": "无法更新小组件。请重试。",
+  "wingman.widgets.identityWarning": "此小组件还可以读取这台电脑的序列号和 Windows 产品密钥，并可能将它们发送到该主机。",
   "wingman.widgets.kind.host": "互联网访问",
   "wingman.widgets.list.empty": "Wingman 为你创建的小组件会显示在这里。",
   "wingman.widgets.needsCloud": "创建小组件需要 Wingman Cloud。请切换到 Wingman Cloud 后再描述小组件。",

@@ -97,6 +97,7 @@ describe('RemoteTree host renderer', () => {
     const input = container.querySelector('input') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '#ffffff' } });
     expect(order).toEqual(['gesture', 'change']);
+    expect(onGesture).toHaveBeenCalledWith('change');
   });
 
   it('renders the spinner as an SVG loading indicator', () => {

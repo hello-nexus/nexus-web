@@ -70,6 +70,9 @@ export function WingmanWidgetAccess({ widget, api }: { widget: WingmanWidget; ap
   const pendingCount = widget.pending.hosts.length;
   return (
     <>
+      {widget.readsPcIdentity && (widget.pending.hosts.length > 0 || widget.approved.hosts.length > 0) && (
+        <Notice tone="warning" role="status">{t('wingman.widgets.identityWarning')}</Notice>
+      )}
       {pendingCount > 1 && (
         <SettingRow label={t('wingman.widgets.waiting')} nested>
           <Button size="sm" tone="accent" icon={<Check size={14} aria-hidden />} onClick={() => { void guard(() => api.approve(widget.id, shownPending(widget))); }}>
@@ -95,6 +98,7 @@ export function WingmanWidgetApprovalNotice({ widget, api }: { widget: WingmanWi
     >
       <NoticeHeadline>{t('wingman.widgets.approvalTitle', { name: widget.name })}</NoticeHeadline>
       <NoticeSecondary>{widget.pending.hosts.join(', ')}</NoticeSecondary>
+      {widget.readsPcIdentity && <NoticeSecondary>{t('wingman.widgets.identityWarning')}</NoticeSecondary>}
     </Notice>
   );
 }

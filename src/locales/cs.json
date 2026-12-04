@@ -7217,6 +7217,7 @@
   "wingman.widgets.example.cpu": "Ukazatel teploty procesoru",
   "wingman.widgets.example.weather": "Počasí v mém městě",
   "wingman.widgets.failed": "Widget se nepodařilo aktualizovat. Zkuste to znovu.",
+  "wingman.widgets.identityWarning": "Tento widget může také číst sériové číslo a produktový klíč Windows tohoto počítače a mohl by je odeslat na hostitele.",
   "wingman.widgets.kind.host": "Přístup k internetu",
   "wingman.widgets.list.empty": "Widgety, které pro vás Wingman vytvoří, se zobrazí zde.",
   "wingman.widgets.needsCloud": "K vytváření widgetů je potřeba Wingman Cloud. Přepněte na Wingman Cloud a popište widget.",

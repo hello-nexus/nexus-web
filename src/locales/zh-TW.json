@@ -7158,6 +7158,7 @@
   "wingman.widgets.example.cpu": "CPU 溫度儀表",
   "wingman.widgets.example.weather": "我所在城市的天氣",
   "wingman.widgets.failed": "無法更新小工具。請再試一次。",
+  "wingman.widgets.identityWarning": "此小工具還可以讀取這台電腦的序號和 Windows 產品金鑰，並可能將它們傳送到該主機。",
   "wingman.widgets.kind.host": "網際網路存取",
   "wingman.widgets.list.empty": "Wingman 為你建立的小工具會顯示在這裡。",
   "wingman.widgets.needsCloud": "建立小工具需要 Wingman Cloud。請切換到 Wingman Cloud 後再描述小工具。",

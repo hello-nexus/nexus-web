@@ -6,7 +6,7 @@ import { useWingmanWidgets } from '../../../hooks/useWingmanWidgets';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { APPS_CHANGED_TOPIC } from '../../../api/store';
 import { reloadMarketplaceApps } from '../../../widgets/marketplaceRegistry';
-import type { WingmanWidget } from '../../../api/wingmanWidgets';
+import { hasPendingAccess, type WingmanWidget } from '../../../api/wingmanWidgets';
 import type { WingmanExchange } from '../../../api/wingman';
 import type { PanelWidgetSize } from '../../../panel/types';
 import { Button } from '../../common/Button/Button';
@@ -128,7 +128,7 @@ export function WingmanWidgetsList({ workspace, onSelect, onAdd, onNew }: Wingma
         {widgets.length === 0 && <li className={historyStyles.empty}>{t('wingman.widgets.list.empty')}</li>}
         {widgets.map(widget => {
           const isSelected = selected?.id === widget.id;
-          const waiting = widget.pending.hosts.length + widget.pending.actions.length > 0;
+          const waiting = hasPendingAccess(widget);
           return (
             <li key={widget.id} className={classNames(styles.item, isSelected && styles.itemSelected)} data-widget-id={widget.id}>
               <button type="button" className={historyStyles.entry} aria-pressed={isSelected} onClick={() => onSelect(widget.id)}>

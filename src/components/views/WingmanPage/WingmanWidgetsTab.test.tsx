@@ -41,19 +41,18 @@ function widget(over: Partial<WingmanWidget> = {}): WingmanWidget {
   return {
     id: 'local.wingman.weather', name: 'Weather', version: '1.0.0', description: 'Local forecast',
     sizes: ['2x2', '4x2'], defaultSize: '4x2', sensorsRead: [], appData: false,
-    requested: { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] },
-    // Device actions are approved from the start; only the internet host waits.
-    approved: { hosts: [], actions: ['lighting.setColor'] },
-    pending: { hosts: ['api.open-meteo.com'], actions: [] },
+    requested: { hosts: ['api.open-meteo.com'] },
+    approved: { hosts: [] },
+    pending: { hosts: ['api.open-meteo.com'] },
     errorCount: 0,
     ...over,
   };
 }
 const approvedAll = widget({
-  approved: { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] },
-  pending: { hosts: [], actions: [] },
+  approved: { hosts: ['api.open-meteo.com'] },
+  pending: { hosts: [] },
 });
-const cpu = widget({ id: 'local.wingman.cpu', name: 'CPU', description: undefined, defaultSize: '2x2', pending: { hosts: [], actions: [] } });
+const cpu = widget({ id: 'local.wingman.cpu', name: 'CPU', description: undefined, defaultSize: '2x2', pending: { hosts: [] } });
 
 function authored(id: string, tool: string, args: Record<string, unknown>): WingmanExchange {
   return {
@@ -177,12 +176,18 @@ describe('widgets workspace', () => {
     await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('grants=api.open-meteo.com'));
   });
 
-  it('lists only the internet host for approval: the device action the widget declares has no row and no button', async () => {
+  it('says plainly that a widget which can read the PC identity could send it to an approved host', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget({ readsPcIdentity: true })]);
+    render(<Harness />);
+    // Once above the preview with the approval, once in the widget's own entry.
+    await waitFor(() => expect(screen.getAllByText('wingman.widgets.identityWarning')).toHaveLength(2));
+  });
+
+  it('shows no identity warning for a widget that cannot read it', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
     render(<Harness />);
     await screen.findAllByText('api.open-meteo.com');
-    expect(screen.queryByText(/lighting\.setColor/)).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'wingman.widgets.approve' })).toHaveLength(1);
+    expect(screen.queryByText('wingman.widgets.identityWarning')).toBeNull();
   });
 
   it('approves and revokes single entries from the selected list entry', async () => {

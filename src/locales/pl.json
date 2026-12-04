@@ -7217,6 +7217,7 @@
   "wingman.widgets.example.cpu": "Wskaźnik temperatury procesora",
   "wingman.widgets.example.weather": "Pogoda w moim mieście",
   "wingman.widgets.failed": "Nie udało się zaktualizować widgetu. Spróbuj ponownie.",
+  "wingman.widgets.identityWarning": "Ten widget może też odczytać numer seryjny i klucz produktu Windows tego komputera i mógłby je wysłać do hosta.",
   "wingman.widgets.kind.host": "Dostęp do internetu",
   "wingman.widgets.list.empty": "Widgety, które Wingman dla Ciebie zbuduje, pojawią się tutaj.",
   "wingman.widgets.needsCloud": "Tworzenie widgetów wymaga Wingman Cloud. Przełącz się na Wingman Cloud, aby opisać widget.",

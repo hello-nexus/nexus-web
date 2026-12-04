@@ -25,13 +25,16 @@ export function WingmanModeSwitch({ status, disabled, iconsOnNarrow, onChange }:
     if (!provider || key === mode) return;
     onChange({ provider: provider.id, model: modelForProvider(provider, status.model) });
   };
+  // A disabled chip cannot take focus, so it carries no tooltip (its accessible name stays).
+  const localOff = disabled || !local;
+  const cloudOff = disabled || !cloud;
   return (
     <ChipGroup
       options={[
         // eslint-disable-next-line i18next/no-literal-string -- mode enum value
-        { key: 'local', label: <><Cpu size={14} aria-hidden /><span className={iconsOnNarrow ? styles.narrowHide : undefined}>{t('wingman.mode.local')}</span></>, ariaLabel: t('wingman.mode.local'), tooltip: iconsOnNarrow ? t('wingman.mode.local') : undefined, disabled: disabled || !local },
+        { key: 'local', label: <><Cpu size={14} aria-hidden /><span className={iconsOnNarrow ? styles.narrowHide : undefined}>{t('wingman.mode.local')}</span></>, ariaLabel: t('wingman.mode.local'), tooltip: iconsOnNarrow && !localOff ? t('wingman.mode.local') : undefined, disabled: localOff },
         // eslint-disable-next-line i18next/no-literal-string -- mode enum value
-        { key: 'cloud', label: <><Cloud size={14} aria-hidden /><span className={iconsOnNarrow ? styles.narrowHide : undefined}>{t('wingman.mode.cloud')}</span></>, ariaLabel: t('wingman.mode.cloud'), tooltip: iconsOnNarrow ? t('wingman.mode.cloud') : undefined, disabled: disabled || !cloud },
+        { key: 'cloud', label: <><Cloud size={14} aria-hidden /><span className={iconsOnNarrow ? styles.narrowHide : undefined}>{t('wingman.mode.cloud')}</span></>, ariaLabel: t('wingman.mode.cloud'), tooltip: iconsOnNarrow && !cloudOff ? t('wingman.mode.cloud') : undefined, disabled: cloudOff },
       ]}
       activeKey={mode}
       onChange={pick}
