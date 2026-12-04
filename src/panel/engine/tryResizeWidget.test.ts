@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { tryResizeWidget } from './panelLayoutOps';
 import type { PanelLayout, PanelWidget, PanelWidgetSize } from '../types';
 import { sizeToSpan } from './grid';
-import { resolvedSlotLayout } from '../widgets/monitoring/perfSlots';
+import { DEFAULT_SLOTS, newWidgetSlotConfig, resolvedSlotLayout } from '../widgets/monitoring/perfSlots';
 
 const CAPACITY = { gridCols: 4, pageRows: 4 };
 const MAX_PAGES = 5;
@@ -186,6 +186,12 @@ describe('tryResizeWidget monitoring slot count on a resize into 4x4', () => {
     expect(out.config?.slot0_sensor).toBe('summary/gpu-usage');
     expect(out.config?.slot2_sensor).toBeUndefined();
     expect(resolvedSlotLayout(out.size, out.config).count).toBe(4);
+  });
+
+  it('a new 2x4 widget grown to 4x4 gets CPU usage in slot 2, not a repeat of CPU temperature', () => {
+    const out = resized(mon('2x4', { ...newWidgetSlotConfig('2x4'), slotCount: 2 }), '4x4');
+    const sensors = [0, 1, 2, 3].map(i => out.config?.[`slot${i}_sensor`] ?? DEFAULT_SLOTS[i].sensor);
+    expect(sensors).toEqual(['summary/cpu-temp', 'summary/memory-usage', 'summary/cpu-usage', 'summary/vram-usage']);
   });
 
   it('round trips back to the smaller tile default instead of Micro', () => {

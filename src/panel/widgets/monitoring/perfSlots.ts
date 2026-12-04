@@ -102,9 +102,9 @@ export const DEFAULT_DESIGN: GaugeDesignKey = 'sparkline';
 export const DEFAULT_ROUND_DESIGN: GaugeDesignKey = 'caterpillar';
 
 export const DEFAULT_SLOTS: SlotConfig[] = [
-  { device: 'quick', sensor: 'summary/cpu-temp',     design: DEFAULT_DESIGN },
-  { device: 'quick', sensor: 'summary/memory-usage', design: 'halfgauge' },
   { device: 'quick', sensor: 'summary/cpu-usage',    design: DEFAULT_DESIGN },
+  { device: 'quick', sensor: 'summary/memory-usage', design: 'halfgauge' },
+  { device: 'quick', sensor: 'summary/cpu-temp',     design: DEFAULT_DESIGN },
   { device: 'quick', sensor: 'summary/vram-usage',   design: DEFAULT_DESIGN },
   // Only the 4x2/4x4 hero layouts reach past four slots.
   { device: 'quick', sensor: 'summary/gpu-usage',    design: DEFAULT_DESIGN },
@@ -120,8 +120,9 @@ export function defaultSlotDesign(size: PanelWidgetSize, slotIndex: number, layo
 }
 
 // Designs stamped into a NEWLY created monitoring widget. DEFAULT_SLOTS stays
-// the render-time fallback for configs with no stored design, so widgets saved
-// before this change keep the look they already have.
+// the render-time fallback for configs with no stored design or sensor, so
+// widgets saved before this change keep the look and the sensors they already
+// have.
 const NEW_WIDGET_DESIGNS: Record<number, GaugeDesignKey> = {
   0: 'backdrop', // CPU temperature
   1: 'caterpillar', // memory usage
@@ -129,14 +130,29 @@ const NEW_WIDGET_DESIGNS: Record<number, GaugeDesignKey> = {
   6: 'backdrop', // CPU clock
 };
 
-// Initial slot designs for a widget added at `size`. The round glass keeps its
-// own ring default, and each slot is limited to the slots the size starts with.
-export function newWidgetSlotDesigns(size: PanelWidgetSize): Record<string, PanelConfigValue> {
-  if (size === '2x2round') return {};
+// Sensors a NEWLY created widget starts on, stored like a picked sensor (device
+// key plus sensor id) so DEFAULT_SLOTS, and with it every saved widget, never
+// changes. Slot 0 is CPU temperature, slot 2 is CPU usage.
+const NEW_WIDGET_SENSORS: Record<number, string> = {
+  0: 'summary/cpu-temp',
+  2: 'summary/cpu-usage',
+};
+
+// Initial slot config for a widget added at `size`. The round glass keeps its
+// own ring design default, and each design is limited to the slots the size starts with.
+export function newWidgetSlotConfig(size: PanelWidgetSize): Record<string, PanelConfigValue> {
   const config: Record<string, PanelConfigValue> = {};
   const count = defaultSlotCountForSize(size);
-  for (const [slot, design] of Object.entries(NEW_WIDGET_DESIGNS)) {
-    if (Number(slot) < count) config[`slot${slot}_design`] = design;
+  if (size !== '2x2round') {
+    for (const [slot, design] of Object.entries(NEW_WIDGET_DESIGNS)) {
+      if (Number(slot) < count) config[`slot${slot}_design`] = design;
+    }
+  }
+  // Stored for every size, hidden slots included: a later resize that reveals
+  // slot 2 must not fall back to DEFAULT_SLOTS and repeat CPU temperature.
+  for (const [slot, sensor] of Object.entries(NEW_WIDGET_SENSORS)) {
+    config[`slot${slot}_device`] = 'quick';
+    config[`slot${slot}_sensor`] = sensor;
   }
   return config;
 }
