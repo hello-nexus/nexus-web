@@ -65,6 +65,14 @@ describe('ProfilesView tabs', () => {
     expect(onTabChange).toHaveBeenCalledWith('cloud', expect.anything());
   });
 
+  it('shows the pending question instead of the local list while another account\'s profiles await a decision', () => {
+    const pending = { ...PROFILES, profiles: [], libraryDecisionAccountId: 'acct-1' } as unknown as UseProfilesResult;
+    render(<ProfilesView serviceOnline profiles={pending} tab="local" onTabChange={vi.fn()} />);
+
+    expect(screen.getByText('profile.library.decision.pending.title')).toBeInTheDocument();
+    expect(screen.queryByText('LOCAL_PROFILES')).not.toBeInTheDocument();
+  });
+
   it('falls back to local for an unknown route segment', () => {
     renderView('nonsense');
 

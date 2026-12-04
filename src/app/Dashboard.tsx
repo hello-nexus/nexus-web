@@ -592,8 +592,8 @@ export function Dashboard() {
   const profilesStale = OFFICIAL_BUILD && profilesHook.forAccountId !== cloudAccounts.activeAccountId;
   const [libraryDialogOpen, setLibraryDialogOpen] = useState(false);
   const visibleProfiles = useMemo(
-    () => (libraryPending || profilesStale ? { ...profilesHook, profiles: [], activeId: '' } : profilesHook),
-    [libraryPending, profilesStale, profilesHook],
+    () => (libraryPending || profilesStale ? { ...profilesHook, profiles: [], activeId: '', libraryDecisionAccountId: pendingAccountId } : profilesHook),
+    [libraryPending, profilesStale, profilesHook, pendingAccountId],
   );
   const refreshSyncStatus = syncStatus.refresh;
   const refreshProfiles = profilesHook.refresh;
