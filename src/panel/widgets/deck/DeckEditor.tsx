@@ -89,7 +89,8 @@ export function DeckEditor({ target, page: pageProp, onPageChange, folderPath, o
         pageCount={pageCount}
         currentPage={page}
         onSelectPage={onSelectPage}
-        onAddPage={() => { if (pageCount >= MAX_DECK_PAGES) return; target.addPage(); onSelectPage(pageCount); }}
+        addDisabled={target.authoredPageCount >= MAX_DECK_PAGES}
+        onAddPage={() => { const added = target.addPage(); if (added >= 0) onSelectPage(added); }}
         onRemoveCurrentPage={() => onSelectPage(target.removePage(page))}
         currentPageHasContent={pageHasContent(target.config.pages[page] ?? { slots: [] })}
         removeCount={target.removePageKeyCount(page)}

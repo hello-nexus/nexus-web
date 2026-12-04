@@ -472,3 +472,52 @@ describe('makePresetDeckTarget - multi-page nav keys (NEX-629)', () => {
     expect(JSON.stringify(next)).not.toContain('auto');
   });
 });
+
+describe('makePresetDeckTarget - page add/remove/goto on a re-chunking deck (NEX-629)', () => {
+  const GRID = { cols: 4, rows: 1 };
+  const full = () => Array.from({ length: 4 }, (_, i) => ({ label: `k${i}` }));
+
+  it('addPage returns the fitted index of the NEW page, not the old fitted count', () => {
+    const save = vi.fn();
+    const target = makePresetDeckTarget(preset({ pages: [{ slots: full() }] }, 4, 1), GRID, 'widget', save);
+    expect(target.config.pages).toHaveLength(1);
+    // The full page re-chunks to two fitted pages once a neighbour exists, so the new page is fitted page 2.
+    expect(target.addPage()).toBe(2);
+    expect((save.mock.calls[0][0] as DeckConfig).pages).toHaveLength(2);
+  });
+
+  it('addPage is a no-op returning -1 at the authored-page cap', () => {
+    const save = vi.fn();
+    const pages = Array.from({ length: 10 }, () => ({ slots: [{ label: 'x' }] }));
+    const target = makePresetDeckTarget(preset({ pages }, 4, 1), GRID, 'widget', save);
+    expect(target.addPage()).toBe(-1);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('removePage picks the page from the NEW layout and clamps to its end', () => {
+    const save = vi.fn();
+    const target = makePresetDeckTarget(preset({ pages: [{ slots: full() }, { slots: [{ label: 'x' }] }] }, 4, 1), GRID, 'widget', save);
+    expect(target.config.pages).toHaveLength(3);
+    // Removing the last authored page leaves one page that no longer chunks.
+    expect(target.removePage(2)).toBe(0);
+  });
+
+  it('exposes the fitted first-chunk index of every authored page', () => {
+    const target = makePresetDeckTarget(preset({ pages: [{ slots: full() }, { slots: [{ label: 'x' }] }, { slots: [] }] }, 4, 1), GRID, 'widget', vi.fn());
+    expect(target.authoredPageStarts).toEqual([0, 2, 3]);
+  });
+
+  it('a goto key shows the fitted page index but saves the AUTHORED page index', () => {
+    const save = vi.fn();
+    const deck: DeckConfig = { pages: [{ slots: full() }, { slots: [{ action: { type: 'page', op: 'goto', target: 1 } }] }] };
+    const target = makePresetDeckTarget(preset(deck, 4, 1), GRID, 'widget', save);
+    // Fitted page 2 = [auto prev, goto, ...]; authored page 1 now starts at fitted page 2.
+    const shown = target.config.pages[2].slots[1];
+    expect(shown.action).toEqual({ type: 'page', op: 'goto', target: 2 });
+    target.updateSlot(2, [], 1, { ...shown, label: 'renamed' });
+    const next = save.mock.calls[0][0] as DeckConfig;
+    expect(next.pages[1].slots[0].action).toEqual({ type: 'page', op: 'goto', target: 1 });
+    expect(next.pages[1].slots[0].label).toBe('renamed');
+    expect(deck.pages[1].slots[0].action).toEqual({ type: 'page', op: 'goto', target: 1 });
+  });
+});

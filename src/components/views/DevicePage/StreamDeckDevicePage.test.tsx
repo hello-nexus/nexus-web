@@ -1179,3 +1179,27 @@ describe('StreamDeckDevicePage', () => {
     });
   });
 });
+
+describe('StreamDeckDevicePage - Add page (NEX-629)', () => {
+  it('selects the fitted index of the new page (addPage result) and caps on authored pages', async () => {
+    mockUseStreamDecks.mockReturnValue(decksReturn([makeDeck()]));
+    const target = fakeTargetWithPages([{ slots: [] }, { slots: [] }, { slots: [] }]);
+    (target.addPage as ReturnType<typeof vi.fn>).mockReturnValue(2);
+    mockUseDeckInstance.mockReturnValue(deckInstanceReturn({ target }));
+    await renderPage();
+
+    const add = screen.getByRole('button', { name: 'panel.settings.deck.page.add' });
+    expect(add).not.toBeDisabled();
+    fireEvent.click(add);
+    expect(target.addPage).toHaveBeenCalledTimes(1);
+    expect(mockSetStreamDeckNav).toHaveBeenCalledWith('SN1', 2, []);
+  });
+
+  it('disables Add once the authored pages hit the cap, regardless of the fitted count', async () => {
+    mockUseStreamDecks.mockReturnValue(decksReturn([makeDeck()]));
+    const target = { ...fakeTargetWithPages([{ slots: [] }, { slots: [] }]), authoredPageCount: 10 };
+    mockUseDeckInstance.mockReturnValue(deckInstanceReturn({ target }));
+    await renderPage();
+    expect(screen.getByRole('button', { name: 'panel.settings.deck.page.add' })).toBeDisabled();
+  });
+});
