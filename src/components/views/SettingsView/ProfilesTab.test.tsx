@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProfilesTab } from './ProfilesTab';
 import type { UseProfilesResult, UseProfileSharingResult } from '../../../hooks/useProfiles';
-import type { ProfileEntry, ProfileFetchResult, ProfileResponse } from '../../../api/profiles';
+import type { ProfileAssignment, ProfileEntry, ProfileFetchResult, ProfileResponse, SessionUser } from '../../../api/profiles';
 
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({
@@ -32,10 +32,11 @@ vi.mock('../../../hooks/useProfiles', async importOriginal => {
 
 vi.mock('./SharingSection', () => ({ SharingSection: () => null }));
 
-const { inspectProfileFile } = vi.hoisted(() => ({ inspectProfileFile: vi.fn() }));
+const { inspectProfileFile, fetchSessionAccounts } = vi.hoisted(() => ({ inspectProfileFile: vi.fn(), fetchSessionAccounts: vi.fn() }));
 vi.mock('../../../api/profiles', async importOriginal => ({
   ...(await importOriginal<typeof import('../../../api/profiles')>()),
   inspectProfileFile,
+  fetchSessionAccounts,
 }));
 
 const PROFILE_A: ProfileEntry = { id: 'a', name: 'Gaming', createdAt: '', updatedAt: '' };
@@ -279,5 +280,132 @@ describe('ProfilesTab import', () => {
     await waitFor(() => expect(screen.getByText('profile.importReplaceTitle')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'profile.importReplaceAction' }));
     await waitFor(() => expect(importProfile).toHaveBeenNthCalledWith(2, file, true, true));
+  });
+});
+
+const ADMIN: SessionUser = { supported: true, userId: 'S-admin', displayName: 'Admin', isAdmin: true, assignedProfileId: null };
+const STD: SessionUser = { supported: true, userId: 'S-std', displayName: 'Std', isAdmin: false, assignedProfileId: null };
+const ACCOUNTS = [
+  { userId: 'S-admin', name: 'admin', displayName: 'Admin', isAdmin: true },
+  { userId: 'S-std', name: 'std', displayName: 'Std', isAdmin: false },
+];
+const assignedTo = (profileId: string, userId: string, displayName: string): ProfileAssignment =>
+  ({ profileId, userId, displayName, accountAvailable: true });
+const okAssign = { status: 200, body: { error: false, msg: 'Ok' } };
+
+// The sortable wrapper owns the row role, so find a row by its rename control.
+const cardOf = (row: number) => screen.getAllByLabelText('profile.rename')[row].closest('[aria-disabled], [class*="profileCard"]') as HTMLElement;
+
+describe('ProfilesTab per-account assignment', () => {
+  beforeEach(() => {
+    fetchSessionAccounts.mockReset().mockResolvedValue({ status: 200, accounts: ACCOUNTS });
+  });
+
+  it('renders no assignment UI when the session is unsupported', () => {
+    const profiles = buildProfiles({
+      session: { ...STD, supported: false, userId: '', displayName: '' },
+      assignments: [assignedTo('a', 'S-x', 'Other')],
+    });
+    render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
+
+    expect(screen.queryByLabelText(/settings.profiles.assign.label/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/settings.profiles.assign.assignedTo/)).not.toBeInTheDocument();
+    expect(fetchSessionAccounts).not.toHaveBeenCalled();
+  });
+
+  it('shows the picker only to an admin and sets an assignment', async () => {
+    const setAssignment = vi.fn().mockResolvedValue(okAssign);
+    const profiles = buildProfiles({ session: ADMIN, assignments: [], setAssignment });
+    render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
+    await waitFor(() => expect(fetchSessionAccounts).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByLabelText('settings.profiles.assign.label: Work'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Std' }));
+
+    await waitFor(() => expect(setAssignment).toHaveBeenCalledWith('b', 'S-std'));
+  });
+
+  it('clears the assignment when Nobody is picked', async () => {
+    const clearAssignment = vi.fn().mockResolvedValue(okAssign);
+    const profiles = buildProfiles({ session: ADMIN, assignments: [assignedTo('b', 'S-std', 'Std')], clearAssignment });
+    render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
+    await waitFor(() => expect(fetchSessionAccounts).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByLabelText('settings.profiles.assign.label: Work'));
+    fireEvent.click(await screen.findByRole('option', { name: 'settings.profiles.assign.nobody' }));
+
+    await waitFor(() => expect(clearAssignment).toHaveBeenCalledWith('b'));
+  });
+
+  it('on 409 user_already_assigned offers a move, then clears the holder before assigning', async () => {
+    const setAssignment = vi.fn()
+      .mockResolvedValueOnce({ status: 409, body: { error: true, msg: 'user_already_assigned', profileId: 'a' } })
+      .mockResolvedValue(okAssign);
+    const clearAssignment = vi.fn().mockResolvedValue(okAssign);
+    const profiles = buildProfiles({ session: ADMIN, assignments: [assignedTo('a', 'S-std', 'Std')], setAssignment, clearAssignment });
+    render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
+    await waitFor(() => expect(fetchSessionAccounts).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByLabelText('settings.profiles.assign.label: Work'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Std' }));
+
+    expect(await screen.findByText('settings.profiles.assign.moveTitle')).toBeInTheDocument();
+    expect(clearAssignment).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'settings.profiles.assign.moveAction' }));
+
+    await waitFor(() => expect(clearAssignment).toHaveBeenCalledWith('a'));
+    await waitFor(() => expect(setAssignment).toHaveBeenLastCalledWith('b', 'S-std'));
+    expect(clearAssignment.mock.invocationCallOrder[0]).toBeLessThan(setAssignment.mock.invocationCallOrder[1]);
+  });
+
+  it('shows a clear error when the service says admin_required', async () => {
+    const setAssignment = vi.fn().mockResolvedValue({ status: 403, body: { error: true, msg: 'admin_required' } });
+    const profiles = buildProfiles({ session: ADMIN, assignments: [], setAssignment });
+    render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
+    await waitFor(() => expect(fetchSessionAccounts).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByLabelText('settings.profiles.assign.label: Work'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Std' }));
+
+    expect(await screen.findByText('settings.profiles.assign.errorAdmin')).toBeInTheDocument();
+  });
+
+  it('gives a non-admin a read-only label, no picker, and a locked card that does not switch', () => {
+    const switchProfile = vi.fn().mockResolvedValue(null);
+    const profiles = buildProfiles({ session: STD, assignments: [assignedTo('b', 'S-admin', 'Admin')], switchProfile });
+    render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
+
+    expect(screen.queryByLabelText(/settings.profiles.assign.label/)).not.toBeInTheDocument();
+    expect(fetchSessionAccounts).not.toHaveBeenCalled();
+    expect(screen.getByText('settings.profiles.assign.assignedTo name=Admin')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'settings.profiles.assign.locked name=Admin' })).toBeInTheDocument();
+
+    const lockedCard = cardOf(1);
+    expect(lockedCard).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(lockedCard);
+    expect(switchProfile).not.toHaveBeenCalled();
+  });
+
+  it('does not lock a profile assigned to the console user', () => {
+    const switchProfile = vi.fn().mockResolvedValue(null);
+    const profiles = buildProfiles({ session: STD, assignments: [assignedTo('b', 'S-std', 'Std')], switchProfile });
+    render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
+
+    expect(screen.queryByRole('img', { name: /assign.locked/ })).not.toBeInTheDocument();
+    expect(cardOf(1)).not.toHaveAttribute('aria-disabled');
+    fireEvent.click(cardOf(1));
+    expect(switchProfile).toHaveBeenCalledWith('b');
+  });
+
+  it('explains a 403 profile_assigned_to_other from a switch and can dismiss it', () => {
+    const clearSwitchDenied = vi.fn();
+    const profiles = buildProfiles({
+      session: ADMIN, assignments: [], switchDenied: { profileId: 'b', ownerName: 'Std' }, clearSwitchDenied,
+    });
+    render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
+
+    expect(screen.getByText('settings.profiles.assign.switchDenied name=Std')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'dashboard.banner.dismiss' }));
+    expect(clearSwitchDenied).toHaveBeenCalled();
   });
 });
