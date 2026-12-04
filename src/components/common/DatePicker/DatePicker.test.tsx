@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DatePicker, placePopupVertically } from './DatePicker';
+import { TileBoundsContext } from '../TileBounds/TileBounds';
 
 // Mirrors the Enter-to-confirm idiom a caller like ConfirmModal wires on an
 // ancestor via a bubble-phase keydown listener (see modalStack.ts).
@@ -126,6 +127,39 @@ describe('DatePicker vertical placement', () => {
     expect(dialog.style.maxHeight).toBe(`${250 - 150 - 6 - 8}px`);
     rects.container = { top: 0, bottom: 450 };
     rects.trigger = { top: 100, bottom: 130 };
+  });
+});
+
+describe('DatePicker inside a tile', () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  it('keeps the room above the trigger as the height cap, not just the tile height', () => {
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(900);
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => 400);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const r = this.dataset.testid === 'tile' ? { top: 0, bottom: 360, left: 0, right: 184 }
+        : this.getAttribute('role') === 'dialog' ? { top: 0, bottom: 0, left: 0, right: 0 }
+        : { top: 300, bottom: 330, left: 10, right: 110 };
+      return { ...r, width: r.right - r.left, height: r.bottom - r.top, x: r.left, y: r.top, toJSON: () => ({}) } as DOMRect;
+    });
+    // The popup's own resize re-runs placement in a browser; replay it, since that second pass is what lost the cap.
+    const observers: Array<() => void> = [];
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { observers.push(cb); } observe() {} disconnect() {} });
+    const tile = { current: null as HTMLElement | null };
+    render(
+      <div data-testid="tile" ref={(el) => { tile.current = el; }}>
+        <TileBoundsContext.Provider value={tile}>
+          <DatePicker value="2026-08-15" onChange={vi.fn()} ariaLabel="Pick a date" />
+        </TileBoundsContext.Provider>
+      </div>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Pick a date' }));
+    const dialog = screen.getByRole('dialog');
+    act(() => { observers.forEach((cb) => cb()); });
+    expect(dialog.className).toMatch(/popupAbove/);
+    // Tile 360 high; 300 above the trigger minus the offset and margin leaves 286.
+    expect(dialog.style.maxHeight).toBe('286px');
   });
 });
 

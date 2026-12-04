@@ -131,6 +131,12 @@ export function DatePicker({ value, placeholder, max, min, onChange, ariaLabel }
           popup.scrollHeight + POPUP_BORDER_TOTAL,
           visibleBounds(wrap, outer),
         );
+        // fitToBounds rewrites max-height from the tile on every pass, so the room above or below the trigger
+        // has to be applied here too or it is lost and the popup's top slides out of the tile.
+        if (tileBounds && popupEl && next.maxHeight !== undefined) {
+          const tileCap = parseFloat(popupEl.style.maxHeight);
+          popupEl.style.maxHeight = `${Number.isFinite(tileCap) ? Math.min(tileCap, next.maxHeight) : next.maxHeight}px`;
+        }
         setVertical(prev => (prev.above === next.above && prev.maxHeight === next.maxHeight ? prev : next));
       }
     };
