@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { act, renderHook } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FirmwareStatusItem } from './useFirmwareStatus';
 import type { FlashStatus } from './useFlashStatus';
@@ -10,12 +10,13 @@ const fetchMock = vi.fn();
 vi.mock('../api/firmwareRecovery', () => ({
   fetchRecoveryRows: () => fetchMock(),
   recoverFirmware: vi.fn(),
+  recoverFirmwareAgain: vi.fn(),
 }));
 
 const pushMock = vi.fn();
 vi.mock('../components/common/Toast/Toast', () => ({ useToastSafe: () => ({ push: pushMock }) }));
 
-import { recoverFirmware } from '../api/firmwareRecovery';
+import { recoverFirmware, recoverFirmwareAgain } from '../api/firmwareRecovery';
 import { useRecoverConfirm, useRecoveryRow } from './useFirmwareRecovery';
 
 const ROW = {
@@ -104,5 +105,68 @@ describe('useRecoverConfirm', () => {
     rerender({ st: flash({ active: true, phase: 'downloading' }) });
     rerender({ st: flash({ phase: 'failed', error: 'x' }) });
     expect(pushMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('useRecoverConfirm, choose device', () => {
+  const CANDIDATES = [
+    { firmwareType: 'np50', name: 'HYTE NP50', version: '2.0.5.1' },
+    { firmwareType: 'smarthub', name: 'HYTE Smart Hub', version: '1.0.2' },
+  ];
+  const CHOOSE_ROW = { ...ROW, firmwareType: '', availableVersion: '', recoveryState: 'choose', recoveryCandidates: CANDIDATES } as FirmwareStatusItem;
+  const AGAIN_ROW = { ...ROW, needsRecovery: false, recoveryState: '', recoverAgain: [CANDIDATES[1]] } as FirmwareStatusItem;
+
+  function mountModal(item: FirmwareStatusItem, again: boolean) {
+    const onStarted = vi.fn();
+    function Harness() {
+      const { requestChoose, modal } = useRecoverConfirm(onStarted, null);
+      return <><button type="button" onClick={() => requestChoose(item, again)}>open</button>{modal}</>;
+    }
+    render(<Harness />);
+    fireEvent.click(screen.getByText('open'));
+    return { onStarted };
+  }
+
+  async function tickAndRecover() {
+    fireEvent.click(screen.getByRole('checkbox'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'devices.firmware.recovery.action' }));
+      await Promise.resolve();
+    });
+  }
+
+  beforeEach(() => {
+    vi.mocked(recoverFirmware).mockReset();
+    vi.mocked(recoverFirmwareAgain).mockReset();
+  });
+
+  it('posts the preselected candidate to recover', async () => {
+    vi.mocked(recoverFirmware).mockResolvedValue({ started: true });
+    const { onStarted } = mountModal(CHOOSE_ROW, false);
+    await tickAndRecover();
+    expect(recoverFirmware).toHaveBeenCalledWith('np50', '2.0.5.1');
+    expect(recoverFirmwareAgain).not.toHaveBeenCalled();
+    expect(onStarted).toHaveBeenCalled();
+  });
+
+  it('posts recover-again candidates to the recover-again endpoint', async () => {
+    vi.mocked(recoverFirmwareAgain).mockResolvedValue({ started: true });
+    mountModal(AGAIN_ROW, true);
+    await tickAndRecover();
+    expect(recoverFirmwareAgain).toHaveBeenCalledWith('smarthub', '1.0.2');
+    expect(recoverFirmware).not.toHaveBeenCalled();
+  });
+
+  it('keeps the dialog open and shows the refusal message', async () => {
+    vi.mocked(recoverFirmwareAgain).mockResolvedValue({ started: false, error: true, msg: 'Another flash is running' });
+    const { onStarted } = mountModal(AGAIN_ROW, true);
+    await tickAndRecover();
+    expect(screen.getByText('Another flash is running')).toBeTruthy();
+    expect(onStarted).not.toHaveBeenCalled();
+  });
+
+  it('opens nothing when the row has no candidates', () => {
+    mountModal({ ...ROW, recoverAgain: [] } as FirmwareStatusItem, true);
+    expect(screen.queryByRole('checkbox')).toBeNull();
   });
 });

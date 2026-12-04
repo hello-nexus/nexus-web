@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { fetchRecoveryRows, recoverFirmware } from '../api/firmwareRecovery';
+import { fetchRecoveryRows, recoverFirmware, recoverFirmwareAgain } from '../api/firmwareRecovery';
 import { ConfirmModal } from '../components/common/ConfirmModal/ConfirmModal';
+import { RecoverDeviceModal } from '../components/common/RecoverDeviceModal/RecoverDeviceModal';
 import { useToastSafe } from '../components/common/Toast/Toast';
 import { useTranslation } from '../lib/i18n';
 import { findRecoveryRow } from '../lib/firmwareRecovery';
 import { useFlashStatus, type FlashStatus } from './useFlashStatus';
-import type { FirmwareStatusItem } from './useFirmwareStatus';
+import type { FirmwareStatusItem, RecoveryCandidate } from './useFirmwareStatus';
 
 const RECOVERY_POLL_MS = 10_000;
 
@@ -43,6 +44,11 @@ interface PendingRecover {
   version: string;
 }
 
+interface PendingChoice {
+  candidates: RecoveryCandidate[];
+  again: boolean;
+}
+
 /**
  * Confirm dialog plus the start call for a recovery flash. `request` opens the dialog.
  * Success is announced with a toast: the recovery row is gone by then (the device left update mode).
@@ -51,6 +57,7 @@ export function useRecoverConfirm(onStarted: () => void, status: FlashStatus | n
   const { t } = useTranslation();
   const { push } = useToastSafe();
   const [pending, setPending] = useState<PendingRecover | null>(null);
+  const [choice, setChoice] = useState<PendingChoice | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -79,13 +86,19 @@ export function useRecoverConfirm(onStarted: () => void, status: FlashStatus | n
     });
   }, []);
 
-  const confirm = useCallback(async () => {
-    if (!pending || busyRef.current) return;
+  // Starts a recovery flash; on a refusal the message stays in the open dialog.
+  const start = useCallback(async (
+    call: typeof recoverFirmware,
+    deviceType: string,
+    version: string,
+    name: string,
+  ): Promise<boolean> => {
+    if (busyRef.current) return false;
     busyRef.current = true;
     setBusy(true);
     let res: Awaited<ReturnType<typeof recoverFirmware>> | null = null;
     try {
-      res = await recoverFirmware(pending.deviceType, pending.version);
+      res = await call(deviceType, version);
     } catch {
       res = null;
     } finally {
@@ -93,15 +106,42 @@ export function useRecoverConfirm(onStarted: () => void, status: FlashStatus | n
       setBusy(false);
     }
     if (res?.started) {
-      startedRef.current = { deviceType: pending.deviceType, name: pending.item.name, sawActive: false };
-      setPending(null);
+      startedRef.current = { deviceType, name, sawActive: false };
       onStarted();
-      return;
+      return true;
     }
     setError(res?.msg || t('devices.firmware.recovery.startFailed'));
-  }, [pending, onStarted, t]);
+    return false;
+  }, [onStarted, t]);
 
-  const modal: ReactNode = (
+  const confirm = useCallback(async () => {
+    if (!pending) return;
+    if (await start(recoverFirmware, pending.deviceType, pending.version, pending.item.name)) setPending(null);
+  }, [pending, start]);
+
+  const requestChoose = useCallback((item: FirmwareStatusItem, again = false) => {
+    const candidates = (again ? item.recoverAgain : item.recoveryCandidates) ?? [];
+    if (candidates.length === 0) return;
+    setError('');
+    setChoice({ candidates, again });
+  }, []);
+
+  const confirmChoice = useCallback(async (candidate: RecoveryCandidate) => {
+    if (!choice) return;
+    const call = choice.again ? recoverFirmwareAgain : recoverFirmware;
+    if (await start(call, candidate.firmwareType, candidate.version, candidate.name)) setChoice(null);
+  }, [choice, start]);
+
+  // Only one of the two dialogs is ever open, so the page mounts a single node.
+  const modal: ReactNode = choice ? (
+    <RecoverDeviceModal
+      candidates={choice.candidates}
+      busy={busy}
+      error={error}
+      onConfirm={c => { void confirmChoice(c); }}
+      onCancel={() => setChoice(null)}
+    />
+  ) : (
     <ConfirmModal
       open={pending != null}
       title={t('devices.firmware.recovery.confirmTitle', { name: pending?.item.name ?? '' })}
@@ -117,7 +157,7 @@ export function useRecoverConfirm(onStarted: () => void, status: FlashStatus | n
     />
   );
 
-  return { request, modal };
+  return { request, requestChoose, modal };
 }
 
 /** Everything a page needs to show the recovery banner and act on it. */
@@ -131,7 +171,7 @@ export function useFirmwareRecoveryFlow(enabled: boolean) {
     void refreshFlash();
   }, [refreshFlash]);
   const onFinished = useCallback(() => setArmed(false), []);
-  const { request, modal } = useRecoverConfirm(onStarted, status, onFinished);
+  const { request, requestChoose, modal } = useRecoverConfirm(onStarted, status, onFinished);
 
   const phase = status?.phase;
   const active = !!status?.active;
@@ -144,5 +184,5 @@ export function useFirmwareRecoveryFlow(enabled: boolean) {
     if (armed && item == null && !active) setArmed(false);
   }, [armed, item, active]);
 
-  return { item, status, request, modal };
+  return { item, status, request, requestChoose, modal };
 }

@@ -5,7 +5,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { flashMatchesRecovery, recoveryAction, recoveryDone } from '../../../lib/firmwareRecovery';
 import { Button } from '../Button/Button';
 import { FlashProgress } from '../FlashProgress/FlashProgress';
-import { Notice } from '../Notice/Notice';
+import { Notice, NoticeSecondary } from '../Notice/Notice';
 
 export interface FirmwareRecoveryBannerProps {
   item: FirmwareStatusItem | null;
@@ -13,10 +13,12 @@ export interface FirmwareRecoveryBannerProps {
   /** Dev-tools builds may flash an unsupported device from the firmware table picker. */
   devTools?: boolean;
   onRecover: (item: FirmwareStatusItem) => void;
+  /** Opens the choose-device dialog when the service cannot tell which device is in update mode. */
+  onChoose: (item: FirmwareStatusItem) => void;
 }
 
 /** Warning for a device stranded in update mode after an interrupted firmware update, with the Recover action. */
-export function FirmwareRecoveryBanner({ item, status, devTools = false, onRecover }: FirmwareRecoveryBannerProps) {
+export function FirmwareRecoveryBanner({ item, status, devTools = false, onRecover, onChoose }: FirmwareRecoveryBannerProps) {
   const { t } = useTranslation();
   if (!item) return null;
 
@@ -35,6 +37,12 @@ export function FirmwareRecoveryBanner({ item, status, devTools = false, onRecov
         {t('devices.firmware.recovery.action')}
       </Button>
     );
+  } else if (action === 'choose') {
+    actionNode = (
+      <Button type="button" tone="accent" size="sm" disabled={!!status?.active} onClick={() => onChoose(item)}>
+        {t('devices.firmware.recovery.choose.action')}
+      </Button>
+    );
   } else if (action === 'checking') {
     actionNode = t('devices.firmware.recovery.checking');
   } else if (action === 'contactSupport') {
@@ -44,6 +52,9 @@ export function FirmwareRecoveryBanner({ item, status, devTools = false, onRecov
   return (
     <Notice tone="warning" role="alert" actions={actionNode}>
       <span>{t('devices.firmware.recovery.banner', { name: item.name })}</span>
+      {action === 'choose' && !flashing && !done && (
+        <NoticeSecondary>{t('devices.firmware.recovery.choose.hint')}</NoticeSecondary>
+      )}
     </Notice>
   );
 }

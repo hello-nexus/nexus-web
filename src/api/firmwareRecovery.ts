@@ -16,3 +16,7 @@ export async function fetchRecoveryRows(): Promise<FirmwareStatusItem[] | null> 
 export function recoverFirmware(deviceType: string, version: string): Promise<RecoverStartResponse | null> {
   return postService<RecoverStartResponse>('/devices/firmware/recover', { deviceType, version });
 }
+
+export function recoverFirmwareAgain(deviceType: string, version: string): Promise<RecoverStartResponse | null> {
+  return postService<RecoverStartResponse>('/devices/firmware/recover-again', { deviceType, version });
+}

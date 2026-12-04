@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FirmwareStatusItem } from '../hooks/useFirmwareStatus';
 import type { FlashStatus } from '../hooks/useFlashStatus';
-import { findRecoveryRow, flashMatchesRecovery, recoveryAction, recoveryDone } from './firmwareRecovery';
+import { findRecoveryRow, flashMatchesRecoverAgain, flashMatchesRecovery, recoveryAction, recoveryDone } from './firmwareRecovery';
 
 function row(over: Partial<FirmwareStatusItem> = {}): FirmwareStatusItem {
   return {
@@ -39,6 +39,24 @@ describe('recoveryAction', () => {
   });
 });
 
+describe('recoveryAction, choose state', () => {
+  const CANDIDATES = [
+    { firmwareType: 'np50', name: 'HYTE NP50', version: '2.0.5.1' },
+    { firmwareType: 'smarthub', name: 'HYTE Smart Hub', version: '1.0.2' },
+  ];
+  const unknown = { recoveryState: 'choose' as const, firmwareType: '', availableVersion: '', recoveryCandidates: CANDIDATES };
+
+  it('offers Choose device in release and dev-tools builds', () => {
+    expect(recoveryAction(row(unknown), false)).toBe('choose');
+    expect(recoveryAction(row(unknown), true)).toBe('choose');
+  });
+
+  it('falls back to support when the service sent no candidates', () => {
+    expect(recoveryAction(row({ ...unknown, recoveryCandidates: [] }), false)).toBe('contactSupport');
+    expect(recoveryAction(row({ ...unknown, recoveryCandidates: undefined }), false)).toBe('contactSupport');
+  });
+});
+
 describe('findRecoveryRow', () => {
   it('returns the recovery row and ignores normal rows', () => {
     const normal = row({ needsRecovery: false, recoveryState: '' });
@@ -54,6 +72,23 @@ describe('flash matching', () => {
     expect(flashMatchesRecovery(row(), flash({ deviceType: 'np50' }))).toBe(false);
     const unknown = row({ firmwareType: '', devImages: [{ firmwareType: 'np50', version: '2.0.0' }] });
     expect(flashMatchesRecovery(unknown, flash({ deviceType: 'np50' }))).toBe(true);
+  });
+
+  it('matches a flash for any recovery candidate, and only those', () => {
+    const r = row({
+      firmwareType: '', recoveryState: 'choose',
+      recoveryCandidates: [{ firmwareType: 'np50', name: 'HYTE NP50', version: '2.0.5.1' }, { firmwareType: 'smarthub', name: 'HYTE Smart Hub', version: '1.0.2' }],
+    });
+    expect(flashMatchesRecovery(r, flash({ deviceType: 'smarthub' }))).toBe(true);
+    expect(flashMatchesRecovery(r, flash({ deviceType: 'q60' }))).toBe(false);
+    expect(recoveryDone(r, flash({ deviceType: 'np50' }))).toBe(true);
+  });
+
+  it('matches a recover-again flash against the app-mode row candidates', () => {
+    const r = row({ needsRecovery: false, recoverAgain: [{ firmwareType: 'smarthub', name: 'HYTE Smart Hub', version: '1.0.2' }] });
+    expect(flashMatchesRecoverAgain(r, flash({ deviceType: 'smarthub' }))).toBe(true);
+    expect(flashMatchesRecoverAgain(r, flash({ deviceType: 'np50' }))).toBe(false);
+    expect(flashMatchesRecoverAgain(row({ needsRecovery: false }), flash({ deviceType: 'smarthub' }))).toBe(false);
   });
 
   it('never matches an empty status device type against an unknown row', () => {
