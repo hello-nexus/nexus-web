@@ -12,3 +12,13 @@ export function usePanelPreview(): boolean {
 }
 
 export const PanelPreviewProvider = PanelPreviewContext.Provider;
+
+// A tile that runs for real (live data, working controls) but is attached to no placement: no settings
+// document, no usage ping, no persisted local state. The Wingman preview of a widget not yet placed.
+const PanelDetachedContext = createContext(false);
+
+export function useDetachedPreview(): boolean {
+  return useContext(PanelDetachedContext);
+}
+
+export const PanelDetachedProvider = PanelDetachedContext.Provider;

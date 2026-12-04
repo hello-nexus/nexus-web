@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import classNames from 'classnames';
 import { Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
@@ -32,7 +32,6 @@ export type WidgetsBlocked = 'off' | 'unavailable' | 'unsupported';
 export function useWidgetsWorkspace(enabled: boolean, exchanges: readonly WingmanExchange[]) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [createNew, setCreateNew] = useState(false);
-  const [revision, bumpRevision] = useReducer((n: number) => n + 1, 0);
   const api = useWingmanWidgets(enabled, (frame) => {
     if (frame.kind === 'created' || frame.kind === 'updated') {
       setSelectedId(frame.appId);
@@ -42,9 +41,9 @@ export function useWidgetsWorkspace(enabled: boolean, exchanges: readonly Wingma
 
   // Nothing else on this page watches the registry, so a created or changed widget would keep a stale or empty preview.
   useEffect(() => {
-    if (enabled) void reloadMarketplaceApps().then(bumpRevision);
+    if (enabled) void reloadMarketplaceApps();
   }, [enabled]);
-  useTopicCallback(APPS_CHANGED_TOPIC, enabled, () => { void reloadMarketplaceApps().then(bumpRevision); });
+  useTopicCallback(APPS_CHANGED_TOPIC, enabled, () => { void reloadMarketplaceApps(); });
 
   const exchangeIds = useMemo(() => widgetExchangeIds(exchanges, api.widgets), [exchanges, api.widgets]);
   const widgets = useMemo(() => orderWidgets(api.widgets, exchanges, exchangeIds), [api.widgets, exchanges, exchangeIds]);
@@ -56,7 +55,6 @@ export function useWidgetsWorkspace(enabled: boolean, exchanges: readonly Wingma
     selected,
     /** The widget the composer asks changes to; null asks for a new one. */
     changing: createNew ? null : selected,
-    revision,
     exchangeIdFor: (id: string) => exchangeIds.get(id) ?? null,
     select: (id: string) => { setSelectedId(id); setCreateNew(false); },
     startNew: () => setCreateNew(true),
@@ -68,7 +66,7 @@ type Workspace = ReturnType<typeof useWidgetsWorkspace>;
 /** The selected widget running live, pinned above the log, with its pending approval beside it. */
 export function WingmanWidgetsPreviewPane({ workspace }: { workspace: Workspace }) {
   const { t } = useTranslation();
-  const { selected, api, revision } = workspace;
+  const { selected, api } = workspace;
   return (
     <div className={styles.previewPane}>
       {selected && <WingmanWidgetApprovalNotice widget={selected} api={api} />}
@@ -84,7 +82,6 @@ export function WingmanWidgetsPreviewPane({ workspace }: { workspace: Workspace 
             size={selected.defaultSize as PanelWidgetSize}
             label={selected.name}
             maxHeight={PREVIEW_HEIGHT}
-            revision={revision}
           />
         ) : (
           <EmptyState title={t('wingman.widgets.preview.empty')} compact />

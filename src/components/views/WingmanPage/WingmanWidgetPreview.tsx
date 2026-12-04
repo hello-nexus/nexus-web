@@ -44,12 +44,10 @@ interface WingmanWidgetPreviewProps {
   label: string;
   /** The tile never draws taller than this; a taller size shrinks to fit. */
   maxHeight?: number;
-  /** Bumped when the widget was rewritten, so the running copy restarts on the new code. */
-  revision?: number;
 }
 
-/** The real sandboxed widget at one size, run as a dashboard tile does (live data, working controls); it runs only while on screen. */
-export function WingmanWidgetPreview({ appId, size, label, maxHeight = Infinity, revision = 0 }: WingmanWidgetPreviewProps) {
+/** The real sandboxed widget at one size, run detached from any placement (live data, working controls); it runs only while on screen. A rewritten widget carries a new version or hash, which restarts its worker. */
+export function WingmanWidgetPreview({ appId, size, label, maxHeight = Infinity }: WingmanWidgetPreviewProps) {
   const { settings } = useUiSettings();
   const mode = useDocumentResolvedThemeMode(true);
   const listing = useSyncExternalStore(subscribeMarketplaceRegistry, () => getMarketplaceListing(appId));
@@ -77,10 +75,10 @@ export function WingmanWidgetPreview({ appId, size, label, maxHeight = Infinity,
     <div ref={hostRef} style={{ width: '100%', height: height * scale, display: 'flex', justifyContent: 'center' }}>
       <div style={{ width: width * scale, height: height * scale }}>
         {onScreen && listing && (
-          <div className="panel-root" data-surface={SURFACE} data-theme={mode} style={style} key={`${listing.version}:${revision}`}>
+          <div className="panel-root" data-surface={SURFACE} data-theme={mode} style={style}>
             <div className={panelStyles.grid}>
               <PanelCatalogCell
-                live
+                detached
                 widget={{ id: `preview:${appId}`, type: typeForMarketplace(appId), size, col: 0, row: 0 }}
                 surface={SURFACE}
                 label={label}

@@ -26,8 +26,8 @@ vi.mock('../../../hooks/useMultiplexSocket', () => ({
   useTopicCallback: (topic: string, enabled: boolean, fn: (d: unknown) => void) => { if (enabled) topics.handlers.set(topic, fn); },
 }));
 vi.mock('./WingmanWidgetPreview', () => ({
-  WingmanWidgetPreview: ({ appId, size, maxHeight, revision }: { appId: string; size: string; maxHeight: number; revision: number }) => (
-    <div data-testid="preview">{`${appId} ${size} max=${maxHeight} rev=${revision}`}</div>
+  WingmanWidgetPreview: ({ appId, size, maxHeight }: { appId: string; size: string; maxHeight: number }) => (
+    <div data-testid="preview">{`${appId} ${size} max=${maxHeight}`}</div>
   ),
 }));
 
@@ -96,7 +96,7 @@ describe('widgets workspace', () => {
 
   it('selects the widget most recently written by default, lists it first, and previews it at its default size', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), cpu]);
-    const exchanges = [authored('e1', 'create_widget', { name: 'Weather' }), authored('e2', 'create_widget', { name: 'CPU' })];
+    const exchanges = [authored('e1', 'create_widget', { id: 'weather' }), authored('e2', 'create_widget', { id: 'cpu' })];
     render(<Harness exchanges={exchanges} />);
     await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu 2x2 max=184'));
     const entries = screen.getAllByRole('button', { pressed: undefined }).filter(b => b.hasAttribute('aria-pressed'));
@@ -120,17 +120,17 @@ describe('widgets workspace', () => {
     expect(probe.current?.changing?.id).toBe('local.wingman.weather');
   });
 
-  it('takes the selection when a widget is created or changed, and restarts the preview when apps change', async () => {
+  it('takes the selection when a widget is created or changed, and refreshes the registry when apps change', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
     render(<Harness />);
     await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.weather'));
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), cpu]);
     await act(async () => { topics.handlers.get('wingman/widgets')?.({ revision: 1, kind: 'created', appId: 'local.wingman.cpu' }); });
     await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu'));
-    const before = screen.getByTestId('preview').textContent;
+    const before = registry.reload.mock.calls.length;
     await act(async () => { topics.handlers.get('apps/changed')?.({}); });
-    await waitFor(() => expect(screen.getByTestId('preview').textContent).not.toBe(before));
-    expect(registry.reload.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(registry.reload.mock.calls.length).toBe(before + 1);
+    expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu');
   });
 
   it('shows the selected widget pending approval above its preview and approves it there', async () => {

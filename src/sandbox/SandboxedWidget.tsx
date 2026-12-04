@@ -76,6 +76,8 @@ export interface SandboxedWidgetProps {
   /** Catalog preview - host I/O stubbed (persistLocal no-op, dispatch resolves
    *  { ok: false }); the app branches via the SDK's usePreview(). */
   preview?: boolean;
+  /** Runs for real but attached to no placement: nothing is read from or written to local storage, and the worker is never shared with a placed tile. */
+  detached?: boolean;
   /** Host dispatch for gated control/host actions; returns the dispatch envelope. */
   onDispatch?: (action: string, args?: Record<string, unknown>) => Promise<unknown>;
   /** Opens this widget's own immersive view; absent, the worker's useImmersive().enter is undefined. */
@@ -208,7 +210,7 @@ function noteAppDataKey(entry: LiveWidget, key: string): void {
   entry.mounts[entry.mounts.length - 1]?.wakeAppData();
 }
 
-export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, settings, netFetch, sensorsRead, dispatchAllow, surface, preview, onDispatch, mediaImport, appData, audio, streamed, displayShape, displayInput, displayCells, onEnterImmersive, onOpaqueChange }: SandboxedWidgetProps) {
+export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, settings, netFetch, sensorsRead, dispatchAllow, surface, preview, detached, onDispatch, mediaImport, appData, audio, streamed, displayShape, displayInput, displayCells, onEnterImmersive, onOpaqueChange }: SandboxedWidgetProps) {
   // The overlay's animated close, for the immersive worker's useImmersive().
   // The worker's api object is created once, so a reused worker resolves it
   // through the cache entry's newest mount, not the mount that spawned it.
@@ -239,7 +241,7 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
   // renders of the same bundle) never collide; ':preview' keeps a preview worker
   // from ever being reused for a live mount. The bundle URL is part of it:
   // useSdkBundle mints one per app version, so a new URL means updated code.
-  const cacheKey = `${widgetId}:${instanceId}:${surface ?? 'cell'}${preview ? ':preview' : ''}:${entryUrl}${appDataEnabled ? `:${appDataEpoch}` : ''}`;
+  const cacheKey = `${widgetId}:${instanceId}:${surface ?? 'cell'}${preview ? ':preview' : ''}${detached ? ':detached' : ''}:${entryUrl}${appDataEnabled ? `:${appDataEpoch}` : ''}`;
   cacheKeyRef.current = cacheKey;
   const notePress = useCallback(() => {
     const e = liveWidgets.get(cacheKey);
@@ -327,14 +329,14 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
         devTools: DEV_TOOLS,
         size,
         settings: settings ?? {},
-        local: readLocal(widgetId, instanceId),
+        local: detached ? {} : readLocal(widgetId, instanceId),
         netFetch: netFetch ?? [],
         sensorsRead: sensorsRead ?? [],
         isActive: () => (liveWidgets.get(key)?.mounts.length ?? 0) > 0,
         onUnresponsive: () => restartUnresponsive(key, widgetId),
         api: {
-          persistLocal: preview
-            ? () => { /* preview: no localStorage writes */ }
+          persistLocal: preview || detached
+            ? () => { /* preview and detached: no localStorage writes */ }
             : (next) => {
                 try { localStorage.setItem(localKey(widgetId, instanceId), JSON.stringify(next)); }
                 catch { /* quota / private mode */ }
@@ -443,7 +445,7 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
     // Identity is the widget instance + surface (+ preview) + bundle (+ app-data
     // epoch); settings change in place on the reused worker.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [widgetId, instanceId, surface, preview, entryUrl, appDataEnabled ? appDataEpoch : '', respawnTick]);
+  }, [widgetId, instanceId, surface, preview, detached, entryUrl, appDataEnabled ? appDataEpoch : '', respawnTick]);
 
   useEffect(() => {
     handle?.update({ settings: settings ?? {} });

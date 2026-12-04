@@ -14,10 +14,10 @@ import { useTranslation } from '../../../lib/i18n';
 import { postService } from '../../../api/service';
 import { createAppDispatch } from '../../../sandbox/appDispatch';
 import { useToastSafe } from '../../../components/common/Toast/Toast';
-import { WidgetSettingsBridge, appSettingsTopic, withSettingDefaults } from '../../../widgets/settingsBridge';
+import { WidgetSettingsBridge, appSettingsTopic, settingDefaults } from '../../../widgets/settingsBridge';
 import type { AppInstalledListing } from '../../../widgets/types';
 import { SandboxedWidget } from '../../../sandbox/SandboxedWidget';
-import { usePanelPreview } from '../common/PanelPreviewContext';
+import { useDetachedPreview, usePanelPreview } from '../common/PanelPreviewContext';
 import { usePanelDigitizer, usePanelDisplayBound, usePanelGenericDisplay } from '../common/PanelDisplayBoundContext';
 import { useReportOpaque } from '../common/PanelOpaqueContext';
 import { useSdkBundle, useSdkRuntime } from './useSdkBundle';
@@ -54,6 +54,9 @@ export interface SdkMarketplaceWidgetProps {
 export function SdkMarketplaceWidget({ listing, instanceId, sandboxSurface, size, surface, deviceTouch, onEnterImmersive }: SdkMarketplaceWidgetProps) {
   const { t } = useTranslation();
   const preview = usePanelPreview();
+  const detached = useDetachedPreview();
+  // A catalog or detached preview is attached to no placement: nothing of its own is read, pinged or stored.
+  const unattached = preview || detached;
   const displayBound = usePanelDisplayBound();
   const { entryUrl, failed: bundleFailed } = useSdkBundle(listing.id);
   const { runtimeUrl, failed: runtimeFailed } = useSdkRuntime();
@@ -65,45 +68,45 @@ export function SdkMarketplaceWidget({ listing, instanceId, sandboxSurface, size
   const [opaque, setOpaque] = useState(false);
   useReportOpaque(instanceId, opaque && !failed);
 
-  // Per-instance settings via the shared settings bridge. Preview skips the
-  // bridge entirely - get() fire-and-forgets a network load on first call.
-  const settingsBridge = useMemo(() => WidgetSettingsBridge.for(instanceId), [instanceId]);
-  const [stored, setSettings] = useState<Record<string, unknown>>(() => (preview ? {} : settingsBridge.get()));
-  const settings = useMemo(() => withSettingDefaults(listing.settings, stored), [listing.settings, stored]);
+  // Per-instance settings via the shared settings bridge. An unattached preview has no instance to ask the
+  // service about, so it runs on the manifest defaults.
+  const settingsBridge = useMemo(() => (unattached ? null : WidgetSettingsBridge.for(instanceId, listing.id)), [instanceId, listing.id, unattached]);
+  const [stored, setSettings] = useState<Record<string, unknown>>(() => settingsBridge?.get() ?? {});
+  const settings = useMemo(() => (unattached ? settingDefaults(listing.settings) : stored), [unattached, listing.settings, stored]);
   useEffect(() => {
-    if (preview) return;
+    if (!settingsBridge) return;
     const release = settingsBridge.retain();
     const unsub = settingsBridge.onChange((v) => setSettings({ ...v }));
     settingsBridge.load().catch(() => { /* the next reconnect or broadcast retries */ });
     return () => { unsub(); release(); };
-  }, [settingsBridge, preview]);
+  }, [settingsBridge]);
 
   // Cross-device: the service broadcasts the full settings doc after each write. An older service never
   // sends the topic, so this stays inert. apply() skips equal docs, so a local save plus its echo is one update.
-  useTopicCallback(appSettingsTopic(instanceId), !preview, (raw) => {
+  useTopicCallback(appSettingsTopic(instanceId), !unattached, (raw) => {
     const frame = raw as { values?: unknown; revision?: unknown } | null;
     const values = frame?.values;
     if (values && typeof values === 'object' && !Array.isArray(values)) {
-      settingsBridge.apply(values as Record<string, unknown>, typeof frame?.revision === 'number' ? frame.revision : undefined);
+      settingsBridge?.apply(values as Record<string, unknown>, typeof frame?.revision === 'number' ? frame.revision : undefined);
     }
   });
   // A broadcast sent while the socket was down is not replayed; re-read on reconnect.
   const connected = useMultiplex()?.connected ?? false;
   const wasConnected = useRef(connected);
   useEffect(() => {
-    if (!preview && connected && !wasConnected.current) settingsBridge.load().catch(() => { /* next reconnect retries */ });
+    if (settingsBridge && connected && !wasConnected.current) settingsBridge.load().catch(() => { /* next reconnect retries */ });
     wasConnected.current = connected;
-  }, [connected, settingsBridge, preview]);
+  }, [connected, settingsBridge]);
 
   // Tells the service the app is running, on mount and hourly while mounted so a kiosk widget that stays up
   // across midnight counts each UTC day. The settings editor deliberately does not do this.
   useEffect(() => {
-    if (preview) return;
+    if (unattached) return;
     const ping = () => { postService<unknown>(`/apps-api/instance/${encodeURIComponent(instanceId)}/used`, {}).catch(() => {}); };
     ping();
     const timer = setInterval(ping, USED_PING_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [instanceId, preview]);
+  }, [instanceId, unattached]);
 
   const netFetch = useMemo(() => listing.capabilities['net.fetch'] ?? [], [listing]);
   const sensorsRead = useMemo(() => listing.capabilities['sensors.read'] ?? [], [listing]);
@@ -158,6 +161,7 @@ export function SdkMarketplaceWidget({ listing, instanceId, sandboxSurface, size
       displayInput={displayInput}
       displayCells={displayCells}
       preview={preview}
+      detached={detached}
       onDispatch={onDispatch}
       dispatchAllow={dispatchAllow}
       onEnterImmersive={onEnterImmersive}
