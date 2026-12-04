@@ -8,6 +8,8 @@
 //   surface and size lists sdk/cli/schema.mjs (the same lists `nexus-app validate` uses)
 //   dispatch actions       sdk/docs/guide/dispatch-actions.json (checked in)
 //   examples               sdk/docs/guide/examples/<name>/ (built and validated by the tests)
+//   recipes                sdk/docs/guide/recipes/<name>/ (same tests as examples)
+//   catalog                sdk/docs/catalog.json, built by catalog.mjs from the above, the contract and hostHelpers
 //
 // It rewrites every block between `<!-- gen:NAME -->` and `<!-- /gen:NAME -->` in
 // the guide pages, then rebuilds sdk/docs/guide/llms-full.md (the whole guide in
@@ -43,6 +45,7 @@ import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import * as SCHEMA from '../cli/schema.mjs';
+import { buildCatalog } from './catalog.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const SDK_DIR = join(HERE, '..');
@@ -50,12 +53,15 @@ export const GUIDE_DIR = join(SDK_DIR, 'docs', 'guide');
 const RUNTIME = join(SDK_DIR, 'runtime');
 const CONTRACT = join(SDK_DIR, '..', 'src', 'sandbox', 'contract', 'elements.ts');
 const ICONS = join(SDK_DIR, '..', 'src', 'sandbox', 'ui', 'icons.ts');
+const SANDBOX = join(SDK_DIR, '..', 'src', 'sandbox');
+export const CATALOG_JSON = join(SDK_DIR, 'docs', 'catalog.json');
+export const RECIPES_DIR = join(GUIDE_DIR, 'recipes');
 
 // Reading order of the guide. llms-full.md concatenates these in this order.
 export const GUIDE_PAGES = [
   'index.md', 'authoring-paths.md', 'quick-start.md', 'manifest.md', 'capabilities.md',
   'components.md', 'hooks.md', 'dispatch-actions.md', 'sensors.md', 'canvas-renderers.md',
-  'developer-mode.md', 'debugging.md', 'gotchas.md', 'examples.md', 'publishing.md',
+  'developer-mode.md', 'debugging.md', 'gotchas.md', 'examples.md', 'recipes.md', 'ai-authoring.md', 'publishing.md',
 ];
 
 const read = (p) => readFileSync(p, 'utf8');
@@ -156,8 +162,8 @@ const BLURBS = {
   Tooltip: 'A hover and focus tooltip around one child.',
 };
 
-export function extractUi() {
-  const sf = parse(join(RUNTIME, 'ui.tsx'));
+export function extractUi(runtimeDir = RUNTIME) {
+  const sf = parse(join(runtimeDir, 'ui.tsx'));
   const interfaces = new Map();
   const exportedConsts = [];
   for (const st of sf.statements) {
@@ -179,7 +185,7 @@ export function extractUi() {
         const text = d.initializer ? d.initializer.getText(sf) : '';
         const props = /<(\w+Props)>/.exec(text)?.[1];
         const tag = /'(ui-[a-z]+)'/.exec(text)?.[1];
-        if (props && tag) exportedConsts.push({ name: d.name.getText(sf), props, tag });
+        if (props && tag) exportedConsts.push({ name: d.name.getText(sf), props, tag, init: text });
       }
     }
   }
@@ -196,7 +202,7 @@ export function extractUi() {
   return { components, types };
 }
 
-function tones() {
+export function tones() {
   const sf = parse(CONTRACT);
   let out = [];
   sf.forEachChild((n) => {
@@ -211,7 +217,7 @@ function tones() {
 }
 
 // Non-exported `type X = ...` aliases in ui.tsx that component props refer to.
-function typeAliases() {
+export function typeAliases() {
   const sf = parse(join(RUNTIME, 'ui.tsx'));
   return sf.statements.filter(ts.isTypeAliasDeclaration).map((t) => ({ name: t.name.text, type: squash(t.type.getText(sf)) }));
 }
@@ -221,8 +227,9 @@ function propTable(members) {
   return ['| Prop | Type | Required | Notes |', '| --- | --- | --- | --- |', ...rows].join('\n');
 }
 
-function genComponents() {
-  const { components, types } = extractUi();
+const categoryOf = (name) => CATEGORIES.find(([, names]) => names.includes(name))?.[0];
+
+function assertDocumented(components) {
   const byName = new Map(components.map((c) => [c.name, c]));
   const categorized = new Set(CATEGORIES.flatMap(([, names]) => names));
   const undocumented = components.filter((c) => !categorized.has(c.name) || !BLURBS[c.name]).map((c) => c.name);
@@ -231,6 +238,12 @@ function genComponents() {
   }
   const gone = [...categorized].filter((n) => !byName.has(n));
   if (gone.length) throw new Error(`gen-reference CATEGORIES names components ui.tsx no longer exports: ${gone.join(', ')}`);
+}
+
+function genComponents() {
+  const { components, types } = extractUi();
+  assertDocumented(components);
+  const byName = new Map(components.map((c) => [c.name, c]));
 
   const out = [`Tone tokens (the \`tone\` prop): ${tones().map((t) => '`' + t + '`').join(', ')}. Every \`tone\` prop except \`Button\`'s also accepts a raw \`#rgb\` or \`#rrggbb\` colour such as \`#ff8800\` (typed \`UiColor\`); the host ignores any other string, so a named color or \`rgb()\` does nothing. Text inside a \`Frame\` with a raw color that names no tone of its own switches to black or white, whichever reads better on it. \`Button\` takes the tokens only.`, ''];
   const aliases = typeAliases();
@@ -260,8 +273,8 @@ const REQUIRES = {
   useAudio: '`audio`', track: '`telemetry`',
 };
 
-export function extractHooks() {
-  const barrel = parse(join(RUNTIME, 'sdk.ts'));
+export function extractHooks(runtimeDir = RUNTIME) {
+  const barrel = parse(join(runtimeDir, 'sdk.ts'));
   const names = [];
   for (const st of barrel.statements) {
     if (ts.isExportDeclaration(st) && !st.isTypeOnly && st.exportClause && ts.isNamedExports(st.exportClause)) {
@@ -270,7 +283,7 @@ export function extractHooks() {
   }
   const found = new Map();
   for (const file of ['mount.tsx', 'hooks.tsx', 'format.ts']) {
-    const sf = parse(join(RUNTIME, file));
+    const sf = parse(join(runtimeDir, file));
     for (const st of sf.statements) {
       if (!ts.isFunctionDeclaration(st) || !st.name || !isExported(st)) continue;
       const tp = st.typeParameters ? `<${st.typeParameters.map((t) => t.getText(sf)).join(', ')}>` : '';
@@ -285,7 +298,7 @@ export function extractHooks() {
 }
 
 // Glyph names `Icon` (and every `icon` prop) accepts: the keys of ICON_TABLE in the host.
-function genIconNames() {
+export function iconNames() {
   const sf = parse(ICONS);
   let names = [];
   sf.forEachChild((n) => {
@@ -296,7 +309,12 @@ function genIconNames() {
     }
   });
   if (!names.length) throw new Error('could not read ICON_TABLE from src/sandbox/ui/icons.ts');
-  return `${names.length} names: ${list(names.sort())}.`;
+  return names.sort();
+}
+
+function genIconNames() {
+  const names = iconNames();
+  return `${names.length} names: ${list(names)}.`;
 }
 
 function genHooks() {
@@ -363,15 +381,71 @@ function exampleFiles(dir, base = dir) {
   return out;
 }
 
-function genExample(name) {
-  const dir = join(GUIDE_DIR, 'examples', name);
+function genExample(name, root = join(GUIDE_DIR, 'examples'), skip = []) {
+  const dir = join(root, name);
   const parts = [];
   // The icon is boilerplate; the guide shows the code and the manifest.
-  for (const f of exampleFiles(dir).filter((x) => !x.startsWith('assets/'))) {
+  for (const f of exampleFiles(dir).filter((x) => !x.startsWith('assets/') && !skip.includes(x))) {
     const ext = f.slice(f.lastIndexOf('.'));
     parts.push(`File \`${f}\`:`, '', '```' + (LANG[ext] ?? ''), read(join(dir, f)).trimEnd(), '```', '');
   }
   return parts.join('\n').trimEnd();
+}
+
+// ---- recipes --------------------------------------------------------------------------
+
+export function listRecipes() {
+  if (!existsSync(RECIPES_DIR)) return [];
+  return readdirSync(RECIPES_DIR).filter((n) => statSync(join(RECIPES_DIR, n)).isDirectory()).sort();
+}
+
+function recipeInfo(name) {
+  const dir = join(RECIPES_DIR, name);
+  const manifest = JSON.parse(read(join(dir, 'manifest.json')));
+  const readme = join(dir, 'README.md');
+  if (!existsSync(readme)) throw new Error(`recipe ${name} has no README.md (one paragraph on when to use it)`);
+  const whenToUse = clean(squash(read(readme)));
+  return {
+    name,
+    title: manifest.name,
+    path: relative(join(SDK_DIR, '..'), dir),
+    authoringPath: existsSync(join(dir, 'index.tsx')) ? 'A' : 'B',
+    whenToUse,
+    files: exampleFiles(dir).filter((f) => f !== 'README.md' && !f.startsWith('assets/')),
+  };
+}
+
+function genRecipes() {
+  const out = [];
+  for (const name of listRecipes()) {
+    const r = recipeInfo(name);
+    out.push(`## ${name}`, '', `${r.title}. Path ${r.authoringPath}. ${r.whenToUse}`, '', genExample(name, RECIPES_DIR, ['README.md']), '');
+  }
+  return out.join('\n').trimEnd();
+}
+
+function genRecipeTable() {
+  const rows = listRecipes().map((n) => {
+    const r = recipeInfo(n);
+    return `| \`${n}\` | ${r.authoringPath} | ${cell(r.whenToUse)} |`;
+  });
+  return ['| Recipe | Path | Use it when |', '| --- | --- | --- |', ...rows].join('\n');
+}
+
+// ---- catalog -------------------------------------------------------------------------
+
+function genCatalog() {
+  const { components, types } = extractUi();
+  assertDocumented(components);
+  const requires = Object.fromEntries(Object.entries(REQUIRES).map(([k, v]) => [k, v.replace(/`/g, '')]));
+  const catalog = buildCatalog({
+    components, interfaces: types, aliases: typeAliases(), tones: tones(), hooks: extractHooks(), requires,
+    blurbs: BLURBS, categoryOf, icons: iconNames(), actions: JSON.parse(read(ACTIONS_JSON)),
+    sdkVersion: sdkVersion(), protocol: /SDK_PROTOCOL_VERSION\s*=\s*(\d+)/.exec(read(CONTRACT))?.[1] ?? '?',
+    paths: { hostHelpers: join(SANDBOX, 'ui', 'hostHelpers.ts'), contract: CONTRACT, topics: join(SANDBOX, 'appTopics.ts'), sensorFlatten: join(SANDBOX, 'sensorFlatten.ts') },
+    recipes: listRecipes().map(recipeInfo), clean,
+  });
+  return JSON.stringify(catalog, null, 2) + '\n';
 }
 
 // ---- banner ---------------------------------------------------------------------------
@@ -401,6 +475,8 @@ function sections() {
     actions: genActions(),
     'react-exports': `\`react\`: ${list(SCHEMA.REACT_EXPORTS)}.\n\n\`react/jsx-runtime\`: ${list(SCHEMA.JSX_EXPORTS)}.`,
   };
+  s.recipes = genRecipes();
+  s['recipe-table'] = genRecipeTable();
   for (const n of listExamples()) s[`example-${n}`] = genExample(n);
   return s;
 }
@@ -430,7 +506,8 @@ export function generate() {
   }
   const unused = Object.keys(secs).filter((n) => !used.has(n));
   if (unused.length) throw new Error(`generated sections not placed in any guide page: ${unused.join(', ')}. Add a <!-- gen:NAME --> block for each.`);
-  const header = `# Nexus app developer guide (full text)\n\n${genBanner()}\n\nThis is the whole guide in one page, generated from sdk/docs/guide by sdk/scripts/gen-reference.mjs. Pages are separated by horizontal rules.`;
+  const header = `# Nexus app developer guide (full text)\n\n${genBanner()}\n\nThis is the whole guide in one page, generated from sdk/docs/guide by sdk/scripts/gen-reference.mjs. Pages are separated by horizontal rules. The machine-readable catalog of every component, prop, icon, hook, dispatch action, topic and manifest field is sdk/docs/catalog.json (\`@hello-nexus/sdk/catalog.json\` in the npm package); read it instead of guessing names.`;
+  out.set(CATALOG_JSON, genCatalog());
   out.set(join(GUIDE_DIR, 'llms-full.md'), `${header}\n\n---\n\n${pages.join('\n\n---\n\n')}\n`);
   return out;
 }

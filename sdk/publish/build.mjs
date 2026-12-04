@@ -66,10 +66,12 @@ try {
 const cliDir = join(here, 'cli');
 rmSync(cliDir, { recursive: true, force: true });
 mkdirSync(cliDir, { recursive: true });
-// schema.mjs is imported by nexus-app.mjs, so it ships beside it.
-for (const f of ['nexus-app.mjs', 'schema.mjs']) copyFileSync(join(here, '..', 'cli', f), join(cliDir, f));
+// schema.mjs and validate.mjs are imported by nexus-app.mjs, so they ship beside it.
+for (const f of ['nexus-app.mjs', 'schema.mjs', 'validate.mjs']) copyFileSync(join(here, '..', 'cli', f), join(cliDir, f));
+// The component catalog: read by `nexus-app validate`, and exported as @hello-nexus/sdk/catalog.json.
+copyFileSync(join(here, '..', 'docs', 'catalog.json'), join(cliDir, 'catalog.json'));
 chmodSync(join(cliDir, 'nexus-app.mjs'), 0o755);
-console.log('staged CLI -> cli/nexus-app.mjs, cli/schema.mjs');
+console.log('staged CLI -> cli/nexus-app.mjs, cli/schema.mjs, cli/validate.mjs, cli/catalog.json');
 
 // --- 4. Stage README into the package dir so it ships + renders. ---
 const readme = join(here, 'README.md');

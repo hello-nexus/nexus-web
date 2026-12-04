@@ -89,3 +89,48 @@ export const REACT_EXPORTS = [
 ];
 export const JSX_EXPORTS = ['jsx', 'jsxs', 'jsxDEV', 'Fragment'];
 
+
+// ---- Version floor ---------------------------------------------------------------------
+// A component, prop or hook the host runtime lacks renders nothing, so an app that uses a
+// newer one must set `min_nexus_version`. `SINCE` lists what was added after the baseline
+// (the first public SDK host); anything not listed has been there from the start.
+// NEXT_RELEASE is the first Nexus release that carries the additions below. Update it, and
+// move entries into the baseline, when that release ships. gen-reference fails when an entry
+// names a component, prop or hook that no longer exists.
+export const BASELINE_NEXUS_VERSION = '3.1.11';
+export const NEXT_RELEASE = '3.1.13';
+export const SINCE = {
+  components: ['Checkbox', 'Avatar', 'Stat', 'InfoRows', 'Pager', 'Swatches', 'InfoTip', 'Notice', 'Tabs'],
+  props: [
+    'Text.fit', 'Text.maxLines', 'Text.href', 'Icon.weatherCode', 'Icon.night',
+    'Ring.smooth', 'Bar.smooth', 'Range.smooth', 'Gauge.smooth',
+    'Sparkline.height', 'Sparkline.fill', 'Sparkline.strokeWidth', 'Sparkline.sampleCount',
+    'Slider.info', 'Slider.editable', 'Slider.showRange', 'Slider.zeroMarker', 'Slider.marker',
+    'Slider.band', 'Slider.fillCap', 'Slider.format', 'Slider.unit',
+    'Button.loading', 'Button.pill', 'Button.status', 'Stepper.orientation', 'Stepper.pad',
+    'Input.invalid', 'Input.sanitize', 'Input.onFocused', 'Toggle.showLabel', 'Toggle.size', 'Toggle.mixed',
+    'Select.accentValue', 'Select.triggerIconOnly', 'Select.ariaLabel',
+    'ChipGroup.multiple', 'ChipGroup.wrap', 'ChipGroup.fullWidth', 'ChipGroup.ariaLabel', 'ChipGroup.onChangeMultiple',
+    'Card.icon', 'Card.compact', 'Card.selected', 'Card.pressed', 'Card.truncateSubtitle', 'Card.fillHeight',
+    'Badge.filled', 'Badge.uppercase', 'Badge.compact', 'Badge.size', 'Badge.iconPosition', 'Badge.tooltip', 'Badge.onPress',
+    'Empty.hero', 'Empty.actionLabel', 'Empty.onPress',
+    'ConfirmDialog.bullets', 'ConfirmDialog.noteTone', 'ConfirmDialog.size', 'ConfirmDialog.icon',
+    'ConfirmDialog.hideConfirm', 'ConfirmDialog.primaryLabel', 'ConfirmDialog.onPrimary',
+  ],
+  hooks: ['useSensors', 'useTopic'],
+};
+
+// Host names an app must never reach: Nexus cloud services are for first-party apps only.
+export const FORBIDDEN_HOST_SUFFIXES = ['hellonexus.com'];
+
+// Globals the worker sandbox strips. A call to one fails at runtime.
+export const SANDBOX_GLOBALS = {
+  fetch: 'use `useFetch` or `request` from `@hello-nexus/sdk` (needs `capabilities["net.fetch"]`)',
+  XMLHttpRequest: 'use `useFetch` or `request` from `@hello-nexus/sdk` (needs `capabilities["net.fetch"]`)',
+  WebSocket: 'there is no socket access; poll with `useFetch` or `useHostAction`, or use `useTopic` for media and displays',
+  EventSource: 'there is no socket access; poll with `useFetch` or `useHostAction`',
+  localStorage: 'use `useLocalState` (per tile) or `useAppData` (shared, needs `capabilities.appData`)',
+  sessionStorage: 'use `useLocalState` (per tile) or `useAppData` (shared, needs `capabilities.appData`)',
+  indexedDB: 'use `useLocalState` (per tile) or `useAppData` (shared, needs `capabilities.appData`)',
+  document: 'there is no DOM; render components from `@hello-nexus/sdk/ui`',
+};
