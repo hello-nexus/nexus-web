@@ -16,6 +16,7 @@ const open = vi.hoisted(() => vi.fn());
 vi.mock('../ui/openExternal', async (orig) => ({ ...(await orig<typeof import('../ui/openExternal')>()), openExternalUrl: open }));
 
 import { Chart, Sprite } from '../ui/components';
+import { OPTIMISTIC_ACK_MS } from '../ui/hostHelpers';
 import { Manipulable, Layer } from '../ui/LayerStage';
 import { RemoteTree } from '../RemoteTree';
 import { SdkAppIdContext } from '../appIdContext';
@@ -399,6 +400,12 @@ describe('glide', () => {
       <Layer grow><Manipulable id="m" x={0.5} y={0.5} scale={1} rotation={0} glide={glide}><span>art</span></Manipulable></Layer>
     </div>,
   );
+  afterEach(() => {
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientHeight;
+    // Assigned as an own property by beforeEach; leaving it would shadow later Element.prototype spies.
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>).getBoundingClientRect;
+  });
   beforeEach(() => {
     Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 400 });
     Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 800 });
@@ -431,5 +438,140 @@ describe('contract', () => {
   it('text nodes still render inside a host element (guard for the helper itself)', () => {
     mount({ id: 'n', element: 'ui-notice', properties: { tone: 'info' }, children: [text('t', 'hi')] });
     expect(screen.getByText('hi')).toBeTruthy();
+  });
+});
+
+describe('axis chart hover', () => {
+  const hover = (container: HTMLElement) => {
+    const svg = container.querySelector('svg')!;
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 440, height: 260, right: 440, bottom: 260, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.mouseMove(svg, { clientX: 60 });
+    return container.querySelector('[class*="tooltipHeader"]')!.textContent ?? '';
+  };
+  it('reads an index x as a number in the tooltip header, never as a 1970 clock time', () => {
+    const { container } = render(<Chart axes series={[{ name: 'A', values: [4, 5, 6, 7] }]} />);
+    const header = hover(container);
+    expect(header).not.toMatch(/1970|AM|PM|:/);
+    expect(header).toMatch(/\d/);
+  });
+  it('honors xFormat number for real x values', () => {
+    const { container } = render(<Chart axes xFormat="number" series={[{ name: 'A', x: [100, 200, 300], values: [1, 2, 3] }]} />);
+    expect(hover(container)).not.toMatch(/1970|AM|PM/);
+  });
+  it('keeps the clock stamp for epoch x', () => {
+    const { container } = render(<Chart axes series={[{ name: 'A', x: [1_700_000_000_000, 1_700_000_060_000, 1_700_000_120_000], values: [1, 2, 3] }]} />);
+    expect(hover(container)).toMatch(/\d{1,2}:\d{2}/);
+  });
+  it('labels an index x axis with whole numbers only', () => {
+    const { container } = render(<Chart axes mode="bar" series={[{ values: [1, 2, 3, 4, 5] }]} />);
+    const ticks = [...container.querySelectorAll('text')].map((t) => t.textContent ?? '').filter((t) => /^-?\d+(\.\d+)?$/.test(t));
+    expect(ticks.length).toBeGreaterThan(0);
+    expect(ticks.some((t) => t.includes('.') && Number(t) % 1 !== 0)).toBe(false);
+  });
+});
+
+describe('dismissing worker-held dialogs', () => {
+  const props = { open: true, title: 'Rename', message: 'Pick one' };
+  it('Prompt: Cancel and Escape close it locally and send cancel; an app that ignores cancel cannot keep it open', () => {
+    const cancel = vi.fn();
+    const { update } = mount({ id: 'p', element: 'ui-prompt', properties: props, eventListeners: { cancel } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    // The worker still says open: stays closed.
+    update('p', 'title', 'Rename again');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    // A fresh false to true opens it again.
+    update('p', 'open', false);
+    update('p', 'open', true);
+    expect(screen.getByRole('textbox')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(cancel).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+  it('Prompt: confirm does not hide it, so the app can show an error', () => {
+    const confirm = vi.fn();
+    mount({ id: 'p', element: 'ui-prompt', properties: props, eventListeners: { confirm } });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    expect(confirm).toHaveBeenCalledWith('x');
+    expect(screen.getByRole('textbox')).toBeTruthy();
+  });
+  it('Confirm: Cancel closes it locally and sends cancel, and only a fresh open shows it again', () => {
+    const cancel = vi.fn();
+    const { update } = mount({ id: 'c', element: 'ui-confirm', properties: { ...props, message: 'Sure?' }, eventListeners: { cancel } });
+    expect(screen.getByText('Sure?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Sure?')).toBeNull();
+    update('c', 'message', 'Sure??');
+    expect(screen.queryByText('Sure??')).toBeNull();
+    update('c', 'open', false);
+    update('c', 'open', true);
+    expect(screen.getByText('Sure??')).toBeTruthy();
+  });
+});
+
+describe('refused optimistic values revert after the ack window', () => {
+  const after = () => act(() => { vi.advanceTimersByTime(OPTIMISTIC_ACK_MS + 50); });
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('StatusRow toggle', () => {
+    mount({ id: 's', element: 'ui-statusrow', properties: { name: 'Fan', toggle: false } });
+    const sw = () => screen.getByRole('switch', { name: 'Fan' });
+    fireEvent.click(sw());
+    expect(sw().getAttribute('aria-checked')).toBe('true');
+    act(() => { vi.advanceTimersByTime(OPTIMISTIC_ACK_MS - 200); });
+    expect(sw().getAttribute('aria-checked')).toBe('true');
+    after();
+    expect(sw().getAttribute('aria-checked')).toBe('false');
+  });
+  it('a worker answer inside the window wins and nothing reverts later', () => {
+    const { update } = mount({ id: 's', element: 'ui-statusrow', properties: { name: 'Fan', toggle: false } });
+    fireEvent.click(screen.getByRole('switch', { name: 'Fan' }));
+    update('s', 'toggle', true);
+    after();
+    expect(screen.getByRole('switch', { name: 'Fan' }).getAttribute('aria-checked')).toBe('true');
+  });
+  it('Calendar selection', () => {
+    mount({ id: 'c', element: 'ui-calendar', properties: { month: { year: 2026, month: 12 }, selected: '2026-12-02' } });
+    const day = (n: number) => screen.getAllByRole('button').find((b) => b.textContent === String(n) && b.getAttribute('aria-pressed') !== null)!;
+    fireEvent.click(day(15));
+    expect(day(15).getAttribute('aria-pressed')).toBe('true');
+    after();
+    expect(day(15).getAttribute('aria-pressed')).toBe('false');
+    expect(day(2).getAttribute('aria-pressed')).toBe('true');
+  });
+  it('ChipGroup multiple', () => {
+    mount({ id: 'g', element: 'ui-chipgroup', properties: { multiple: true, value: ['a'], options: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }] } });
+    const chip = (n: string) => screen.getByRole('button', { name: n });
+    fireEvent.click(chip('B'));
+    expect(chip('B').getAttribute('aria-pressed')).toBe('true');
+    after();
+    expect(chip('B').getAttribute('aria-pressed')).toBe('false');
+  });
+});
+
+describe('Brush drag against a delayed echo', () => {
+  const LANE = 100;
+  beforeEach(() => {
+    Element.prototype.setPointerCapture = vi.fn();
+    Element.prototype.releasePointerCapture = vi.fn();
+    Element.prototype.hasPointerCapture = vi.fn(() => true);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 0, left: 0, top: 0, right: 1200, bottom: 40, width: 1200, height: 40, toJSON: () => ({}) } as DOMRect);
+  });
+  afterEach(() => vi.restoreAllMocks());
+  it('keeps the dragged window and commits what was released', () => {
+    const change = vi.fn();
+    const { update } = mount({ id: 'b', element: 'ui-brush', properties: { domain: [0, 100_000], range: [20_000, 40_000] }, eventListeners: { change } });
+    const el = screen.getByRole('slider');
+    fireEvent.pointerDown(el, { pointerId: 1, clientX: LANE + 300 });
+    fireEvent.pointerMove(el, { pointerId: 1, clientX: LANE + 350 });
+    fireEvent.pointerMove(el, { pointerId: 1, clientX: LANE + 400 });
+    update('b', 'range', [25_000, 45_000]);
+    expect(el.getAttribute('aria-valuenow')).toBe('50000');
+    fireEvent.pointerUp(el, { pointerId: 1, clientX: LANE + 400 });
+    expect(change).toHaveBeenLastCalledWith([30_000, 50_000]);
   });
 });

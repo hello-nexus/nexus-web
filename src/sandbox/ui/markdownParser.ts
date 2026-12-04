@@ -31,7 +31,7 @@ export const MD_MAX_URL = 2048;
 
 // Control characters and the bidi overrides that can make a link label read as something else.
 // eslint-disable-next-line no-control-regex
-const STRIPPED = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F‪-‮⁦-⁩]/g;
+const STRIPPED = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g;
 const ESCAPABLE = '\\`*[]()#-+.!_';
 const isSpace = (c: string | undefined) => c === undefined || c === ' ' || c === '\t';
 

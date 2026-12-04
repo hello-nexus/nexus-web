@@ -168,4 +168,28 @@ describe('PromptModal', () => {
     expect(onConfirm).toHaveBeenCalledWith('');
     expect(onCancel).not.toHaveBeenCalled();
   });
+
+  it('shows a caller error in the same slot and blocks both the button and Enter while it is set', () => {
+    const { onConfirm } = renderModal({ error: 'Taken' });
+    fireEvent.change(screen.getByLabelText('Enter a name'), { target: { value: 'Streaming' } });
+    expect(screen.getByRole('alert').textContent).toBe('Taken');
+    expect(screen.getByRole('button', { name: 'confirm.ok' })).toBeDisabled();
+    fireEvent.keyDown(screen.getByLabelText('Enter a name'), { key: 'Enter' });
+    fireEvent.keyDown(document, { key: 'Enter' });
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('confirms on Enter when there is no caller error (the control for the blocked case)', () => {
+    const { onConfirm } = renderModal();
+    fireEvent.change(screen.getByLabelText('Enter a name'), { target: { value: 'Streaming' } });
+    fireEvent.keyDown(document, { key: 'Enter' });
+    expect(onConfirm).toHaveBeenCalledWith('Streaming');
+  });
+
+  it('reports every edit through onValueChange', () => {
+    const onValueChange = vi.fn();
+    renderModal({ onValueChange });
+    fireEvent.change(screen.getByLabelText('Enter a name'), { target: { value: 'ab' } });
+    expect(onValueChange).toHaveBeenLastCalledWith('ab');
+  });
 });

@@ -12,11 +12,12 @@ import { safeImageSrc, type HostProps } from './components';
 import { lookupIcon } from './icons';
 import { toneVar } from './tokens';
 import {
-  AVATAR_SIZE, BRUSH_INPUT_INTERVAL_MS, MAX_ACTIONS, MAX_BULLETS, MAX_PROMPT_LENGTH, MAX_ROWS, MAX_TEXT,
+  AVATAR_SIZE, BRUSH_HEIGHT, BRUSH_INPUT_INTERVAL_MS, MAX_ACTIONS, MAX_BULLETS, MAX_PROMPT_LENGTH, MAX_ROWS, MAX_TEXT,
   clampNum, epochPair, infoRowTone, monthOf, monthStartOf, noticeLevel, oneOf, parseIsoDay, promptCharsetError,
   silhouettePoints, stringList, swatchColors, toIsoDay, toggleKey,
 } from './hostHelpers';
 import { useOptimisticValue } from './useOptimisticValue';
+import { useDismissable } from './useDismissable';
 import { SettingRow } from '../../components/common/SettingRow/SettingRow';
 import { StatusRow } from '../../components/common/StatusRow/StatusRow';
 import { Badge as NativeBadge } from '../../components/common/Badge/Badge';
@@ -257,16 +258,14 @@ export function SelectHost(p: HostProps) {
 // The native chip row (ChipGroup). The worker passes `options` as [{ key, label }]
 // and the active `value` key; the host fires `change` with the chosen key. With
 // `multiple`, `value` is a key list and `change` carries the new list, in option order.
-// `multiple` keeps its own selection until the worker echoes a different one: the value round-trips
+// `multiple` keeps its own selection until the worker echoes a different one (or the ack window passes, for a refusal): the value round-trips
 // the MessagePort, so a second tap inside that window would otherwise start from the stale list.
 function ChipGroupMulti({ common, incoming, onChange }: {
   common: { options: ChipOption[]; wrap: boolean; fullWidth: boolean; ariaLabel: string | undefined };
   incoming: string[];
   onChange: ((...args: unknown[]) => void) | undefined;
 }) {
-  const base = incoming.join('\u0000');
-  const [local, setLocal] = useState<{ base: string; list: string[] } | null>(null);
-  const current = local && local.base === base ? local.list : incoming;
+  const [current, setCurrent] = useOptimisticValue(incoming, (list) => list.join('\u0000'));
   return (
     <NativeChipGroup
       {...common}
@@ -274,7 +273,7 @@ function ChipGroupMulti({ common, incoming, onChange }: {
       activeKeys={new Set(current)}
       onToggleKey={(key) => {
         const next = toggleKey(common.options.map((o) => o.key), current, key);
-        setLocal({ base, list: next });
+        setCurrent(next);
         onChange?.(next);
       }}
     />
@@ -669,9 +668,10 @@ export function MediaGridHost(p: HostProps) {
 // target; the host fires confirm/cancel.
 export function ConfirmHost(p: HostProps) {
   const primaryLabel = str(p.primaryLabel);
+  const [shown, dismiss] = useDismissable(!!p.open);
   return (
     <ConfirmModal
-      open={!!p.open}
+      open={shown}
       title={str(p.title) ?? ''}
       message={str(p.message) ?? ''}
       note={str(p.note)}
@@ -685,7 +685,7 @@ export function ConfirmHost(p: HostProps) {
       cancelLabel={str(p.cancelLabel)}
       destructive={p.destructive !== false}
       onConfirm={() => p.__events?.confirm?.()}
-      onCancel={() => p.__events?.cancel?.()}
+      onCancel={() => { dismiss(); p.__events?.cancel?.(); }}
     />
   );
 }
@@ -808,7 +808,9 @@ export function BrushHost(p: HostProps) {
   const { timeFormat, dateFormat } = useUnitPrefs();
   const domain = epochPair(p.domain);
   const rangeIn = epochPair(p.range) ?? domain;
-  const [range, setRange] = useOptimisticValue(rangeIn, (r) => (r ? `${r[0]},${r[1]}` : ''));
+  // While a drag is live the worker's (delayed) echoes of earlier `input` events must not move the window.
+  const dragging = useRef(false);
+  const [range, setRange] = useOptimisticValue(rangeIn, (r) => (r ? `${r[0]},${r[1]}` : ''), { hold: dragging });
   const lastInput = useRef(0);
   const silhouette = useMemo(() => silhouettePoints(p.silhouette), [p.silhouette]);
   if (!domain || !range) return null;
@@ -820,6 +822,7 @@ export function BrushHost(p: HostProps) {
       from={range[0]}
       to={range[1]}
       onChange={(from, to, phase) => {
+        dragging.current = phase === 'drag';
         setRange([from, to]);
         if (phase === 'end') {
           lastInput.current = 0;
@@ -837,7 +840,7 @@ export function BrushHost(p: HostProps) {
       ariaLabel={str(p.ariaLabel) ?? t('sdk.brush.label')}
       ariaValueText={(from, to) => `${clock(from)} - ${clock(to)}`}
       formatEdgeLabels={p.edgeLabels ? (start, end) => formatBrushEdgeLabels(start, end, timeFormat, dateFormat, language) : undefined}
-      height={clampNum(p.height, 24, 120)}
+      height={clampNum(p.height, BRUSH_HEIGHT.min, BRUSH_HEIGHT.max)}
     />
   );
 }
@@ -847,9 +850,10 @@ export function BrushHost(p: HostProps) {
 export function PromptHost(p: HostProps) {
   const { t } = useTranslation();
   const charset = oneOf(p.charset, ['any', 'digits', 'identifier'] as const);
+  const [shown, dismiss] = useDismissable(!!p.open);
   return (
     <PromptModal
-      open={!!p.open}
+      open={shown}
       title={str(p.title) ?? ''}
       message={str(p.message)}
       placeholder={str(p.placeholder)}
@@ -862,7 +866,7 @@ export function PromptHost(p: HostProps) {
       error={str(p.error) || null}
       onValueChange={(v) => p.__events?.input?.(v)}
       onConfirm={(v) => { p.__events?.confirm?.(v); }}
-      onCancel={() => p.__events?.cancel?.()}
+      onCancel={() => { dismiss(); p.__events?.cancel?.(); }}
     />
   );
 }

@@ -368,7 +368,7 @@ One list row for a monitored thing: name, status chip, reading and an optional s
 | `value` | `string` | no | The reading, a dim line under the chip. |
 | `note` | `string` | no | A small extra line under the reading. |
 | `chip` | `StatusRowChip` | no |  |
-| `toggle` | `boolean` | no | Draws a switch at this state; fires `onToggle`. Omit for none. |
+| `toggle` | `boolean` | no | Draws a switch at this state; fires `onToggle`. The switch flips at once, and returns to this value if you do not change it within a short wait (see Limits). Omit for none. |
 | `selected` | `boolean` | no |  |
 | `dimmed` | `boolean` | no | Dims the name and reading, for a thing that is switched off. |
 | `danger` | `boolean` | no | Draws the danger border. |
@@ -754,7 +754,7 @@ A month grid with header arrows and a year view. Days are `YYYY-MM-DD` strings. 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `month` | `CalendarMonth` | no | The month to show. Defaults to the month of `selected`, else the current one. The grid also changes month by itself when the user moves it; set this to move it from code. |
-| `selected` | `string` | no | The selected day. |
+| `selected` | `string` | no | The selected day. A day the user picks shows at once, and reverts to this value if you do not change it within a short wait (see Limits). |
 | `weekStart` | `0 \| 1` | no | `0` weeks start on Sunday (default), `1` on Monday. |
 | `min` | `string` | no | Days before this one cannot be picked. |
 | `max` | `string` | no | Days after this one cannot be picked. |
@@ -768,7 +768,7 @@ A strip to pan, resize and zoom a window of a time domain. Pairs with a `Chart` 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `domain` | `[number, number]` | yes | The whole span the strip covers, `[start, end]`. |
-| `range` | `[number, number]` | no | The selected window, `[from, to]`. Defaults to the whole domain. |
+| `range` | `[number, number]` | no | The selected window, `[from, to]`. Defaults to the whole domain. The strip follows the user at once, and returns to this value if you do not change it within a short wait (see Limits). |
 | `silhouette` | `BrushPoint[]` | no | A faint outline of the data behind the strip (see Limits). |
 | `minWindowMs` | `number` | no | The narrowest window the user can make, in milliseconds. |
 | `ariaLabel` | `string` | no | The accessible name. |
@@ -1121,6 +1121,9 @@ The host clamps these author values. Anything outside is held to the nearest lim
 | `Chart` `xTicks`, `yTicks` | 2 to 12 |
 | `Chart` `thresholds`, `bands` | 8 and 16 entries |
 | `Brush` `silhouette` | 200 points |
+| `Chart` (axis mode) `height` | 40 to 600 pixels (160 by default) |
+| `Brush` `height` | 24 to 120 pixels |
+| `StatusRow` `toggle`, `Calendar` `selected` and `month`, `Brush` `range`, `ChipGroup` `multiple` | a change you do not apply reverts after 2000 milliseconds |
 | `Brush` `onInput` | at most one event per 100 milliseconds while dragging |
 | `Markdown` `value` | 20000 characters, 200 blocks, 300 list items |
 | `Markdown` links | `https:` only, at most 2048 characters; anything else shows its label as plain text |
@@ -1180,6 +1183,8 @@ Bars take `mode="bar"` on the chart or on a series, and sit side by side when th
   onCancel={() => setAsking(false)}
 />
 ```
+
+Controls that answer at once (the `StatusRow` switch, a `Calendar` day or month, a `Brush` window, a multi-select `ChipGroup`) keep the user's value while your app catches up. If your app does not change the matching prop within the wait in the Limits table, because it refused the change, the control reverts to your value. `ConfirmDialog` and `PromptDialog` can always be dismissed: Cancel, Escape or a click outside hides them at once and fires `onCancel`, whether or not you act on it, and they show again only when `open` goes from false to true.
 
 `Animate` plays an enter animation when it mounts; set `show` to false to play the exit before it disappears, and change `trigger` to replay the enter. `glide` on `Sprite` and `Manipulable` eases a coarse position update.
 

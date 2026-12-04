@@ -45,6 +45,27 @@ const baseProps = {
 };
 
 describe('TimeSeriesChart', () => {
+  it('formats the tooltip header with tooltipTimeFormat instead of a 1970 clock time', () => {
+    const series: TimeSeriesSeries[] = [{ id: 'a', name: 'A', color: '#111111', points: [{ t: 0, avg: 1, max: 1 }, { t: 1, avg: 2, max: 2 }, { t: 2, avg: 3, max: 3 }] }];
+    const { container } = render(<TimeSeriesChart series={series} {...baseProps} singleValueTooltip tooltipTimeFormat={(t) => `Point ${t}`} />);
+    const svg = container.querySelector('svg')!;
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 440, height: 260, right: 440, bottom: 260, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.mouseMove(svg, { clientX: 60 });
+    const header = container.querySelector('[class*="tooltipHeader"]')!;
+    expect(header.textContent).toContain('Point 0');
+    expect(header.textContent).not.toMatch(/1970|AM|PM/);
+  });
+
+  it('puts whole-number x ticks inside the domain with integerXTicks', () => {
+    const series: TimeSeriesSeries[] = [{ id: 'a', name: 'A', color: '#111111', mode: 'bar', points: [0, 1, 2, 3, 4].map((t) => ({ t, avg: t, max: t })) }];
+    const { container } = render(<TimeSeriesChart series={series} {...baseProps} domain={[-0.5, 4.5]} integerXTicks xTickFormat={(t) => `#${t}`} />);
+    const labels = [...container.querySelectorAll('text')].map((n) => n.textContent ?? '').filter((x) => x.startsWith('#'));
+    expect(labels.length).toBeGreaterThan(1);
+    for (const l of labels) expect(Number.isInteger(Number(l.slice(1)))).toBe(true);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(labels).not.toContain('#-0');
+  });
+
   it('draws a bar series as one rect per point from the baseline, with no line path', () => {
     const series: TimeSeriesSeries[] = [
       { id: 'a', name: 'A', color: '#8b5cf6', mode: 'bar', points: [{ t: 0, avg: 10, max: 10 }, { t: HOUR, avg: 20, max: 20 }, { t: 2 * HOUR, avg: 30, max: 30 }] },

@@ -119,7 +119,12 @@ export function TimelineBrush({
   const [hoverZone, setHoverZone] = useState<BrushHitZone | null>(null);
   const [activeMode, setActiveMode] = useState<DragMode | null>(null);
 
-  useLayoutEffect(() => { latestRef.current = [from, to]; }, [from, to]);
+  // A prop echo (a delayed round trip of an earlier report) must not replace the window the user is
+  // dragging or wheel-zooming: release commits what the user last made.
+  useLayoutEffect(() => {
+    if (dragRef.current || wheelSettleTimerRef.current !== null) return;
+    latestRef.current = [from, to];
+  }, [from, to]);
 
   useLayoutEffect(() => {
     const el = wrapRef.current;

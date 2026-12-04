@@ -208,11 +208,17 @@ export interface TimeSeriesChartProps {
   renderEventTooltip?: (event: TimelineEvent) => ReactNode;
   /** The value a bar series grows from (default 0), held inside the y range. */
   barBaseline?: number;
+  /** Formats the hovered x in the tooltip header, for an x that is not a clock time (an index). Omit for the time and day stamp. */
+  tooltipTimeFormat?: (t: number) => string;
+  /** Places x tick labels on whole numbers only, for an x that counts points. */
+  integerXTicks?: boolean;
 }
 
 // Share of the spacing between two points that a bar group fills, and the gap kept between bars of one group, px.
 const BAR_GROUP_FILL = 0.8;
 const BAR_GAP_PX = 1;
+// Bar group width as a share of the plot when there is no spacing to derive it from (one point).
+const BAR_SOLO_FRACTION = 0.1;
 
 // A pointer must move at least this many px before a drag counts as a
 // range-select rather than a stray click.
@@ -260,7 +266,7 @@ export function TimeSeriesChart({
   avgLabel, maxLabel, bands, thresholds, showLegend = true, activeSeriesId, onSeriesSelect, domain, tooltipExtra, yDomain,
   fillGradient = false, hideSeriesRows = false, onRangeSelect, stepSeconds, tooltipHeaderExtra, onWheelZoom, wheelZoomNeedsModifier = false,
   events, onEventClick, onAddEventAt, renderEventTooltip,
-  yAxisSide = 'left', ribbons, selectedT, onPointClick, singleValueTooltip = false, barBaseline = 0,
+  yAxisSide = 'left', ribbons, selectedT, onPointClick, singleValueTooltip = false, barBaseline = 0, tooltipTimeFormat, integerXTicks = false,
 }: TimeSeriesChartProps) {
   const { t, language } = useTranslation();
   const { timeFormat, dateFormat } = useUnitPrefs();
@@ -377,15 +383,17 @@ export function TimeSeriesChart({
     });
   }, [ribbons, pad.top, lineChartH]);
 
+  // Bars share the plot's x scale: a group is as wide as the point spacing, split among the bar series.
+  const barSeriesIds = useMemo(() => series.filter(s => s.mode === 'bar').map(s => s.id), [series]);
+  const barGroupW = useMemo(() => {
+    if (spacingMs === null || !domainT) return chartW * BAR_SOLO_FRACTION;
+    return Math.max(1, (spacingMs / ((domainT[1] - domainT[0]) || 1)) * chartW * BAR_GROUP_FILL);
+  }, [spacingMs, domainT, chartW]);
+
   // Gap-aware per series, not per chart - an overlay (e.g. the selected-app
   // line) can sample at a much sparser cadence than the base metric series
   // that spacingMs above is derived from, which would otherwise isolate
   // nearly every one of its points into its own single-point segment.
-  const barSeriesIds = useMemo(() => series.filter(s => s.mode === 'bar').map(s => s.id), [series]);
-  const barGroupW = useMemo(() => {
-    if (spacingMs === null || !domainT) return chartW * 0.1;
-    return Math.max(1, (spacingMs / ((domainT[1] - domainT[0]) || 1)) * chartW * BAR_GROUP_FILL);
-  }, [spacingMs, domainT, chartW]);
   const segmentsBySeries = useMemo(
     () => series.map(s => {
       const gapMs = gapThresholdMs(s.points);
@@ -407,13 +415,17 @@ export function TimeSeriesChart({
   const xTicks = useMemo(() => {
     if (!domainT) return [];
     const [minT, maxT] = domainT;
+    // Whole-number labels sit on the whole numbers inside the domain, evenly spread and without repeats.
+    const lo = integerXTicks ? Math.ceil(minT) : minT;
+    const hi = integerXTicks ? Math.floor(maxT) : maxT;
     const ticks: number[] = [];
     for (let i = 0; i < xTickCount; i++) {
       const frac = xTickCount > 1 ? i / (xTickCount - 1) : 0;
-      ticks.push(Math.round(minT + frac * (maxT - minT)));
+      const tick = Math.round(lo + frac * (hi - lo));
+      if (!integerXTicks || !ticks.includes(tick)) ticks.push(tick === 0 ? 0 : tick);
     }
     return ticks;
-  }, [domainT, xTickCount]);
+  }, [domainT, xTickCount, integerXTicks]);
 
   const tooltip = useMemo(() => {
     if (hoverT === null) return null;
@@ -581,7 +593,9 @@ export function TimeSeriesChart({
   }
 
   const hoverX = tooltip && !isDragging ? xFor(tooltip.t) : null;
-  const tooltipStamp = tooltip && !isDragging ? formatTooltipTimestampParts(tooltip.t, nowMs, timeFormat, dateFormat, language, stepSeconds) : null;
+  const tooltipStamp = tooltip && !isDragging
+    ? (tooltipTimeFormat ? { time: tooltipTimeFormat(tooltip.t), day: undefined } : formatTooltipTimestampParts(tooltip.t, nowMs, timeFormat, dateFormat, language, stepSeconds))
+    : null;
   const baselineY = yFor(minV);
   const selectionX0 = dragStartT !== null && dragCurT !== null ? Math.min(xFor(dragStartT), xFor(dragCurT)) : null;
   const selectionX1 = dragStartT !== null && dragCurT !== null ? Math.max(xFor(dragStartT), xFor(dragCurT)) : null;

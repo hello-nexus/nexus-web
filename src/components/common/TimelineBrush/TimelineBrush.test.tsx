@@ -68,6 +68,20 @@ describe('TimelineBrush', () => {
     expect(onChange).toHaveBeenLastCalledWith(25_000, 45_000, 'end');
   });
 
+  it('commits the window the user released, not a late prop echo from mid-drag', () => {
+    const onChange = vi.fn();
+    const props = { domainStart: DOMAIN_START, domainEnd: DOMAIN_END, onChange, minWindowMs: 1_000, ariaLabel: 'Time range', ariaValueText };
+    const { getByRole, rerender } = render(<TimelineBrush {...props} from={20_000} to={40_000} />);
+    const el = getByRole('slider');
+    fireEvent.pointerDown(el, { pointerId: 1, clientX: LANE + 300 });
+    fireEvent.pointerMove(el, { pointerId: 1, clientX: LANE + 350 });
+    fireEvent.pointerMove(el, { pointerId: 1, clientX: LANE + 400 });
+    // The worker echoes the first report while the pointer is still down.
+    rerender(<TimelineBrush {...props} from={25_000} to={45_000} />);
+    fireEvent.pointerUp(el, { pointerId: 1, clientX: LANE + 400 });
+    expect(onChange).toHaveBeenLastCalledWith(30_000, 50_000, 'end');
+  });
+
   it('dragging the left edge resizes from, clamped to the domain start', () => {
     const onChange = vi.fn();
     const { getByRole } = renderBrush(onChange);

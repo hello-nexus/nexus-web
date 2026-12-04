@@ -543,7 +543,7 @@ export interface MediaGridProps {
   onPlay?: (id: string) => void;
   onDelete?: (id: string) => void;
 }
-/** The native themed confirm dialog. `open` is worker-controlled. */
+/** The native themed confirm dialog. The user can always close it: Cancel, Escape or a click outside hides it at once and fires `onCancel`, even if you ignore the event. It shows again only when `open` changes from false to true. */
 export interface ConfirmDialogProps {
   open: boolean; title: string; message: string;
   note?: string; confirmLabel?: string; cancelLabel?: string; destructive?: boolean;
@@ -672,7 +672,7 @@ export interface StatusRowProps {
   /** A small extra line under the reading. */
   note?: string;
   chip?: StatusRowChip;
-  /** Draws a switch at this state; fires `onToggle`. Omit for none. */
+  /** Draws a switch at this state; fires `onToggle`. The switch flips at once, and returns to this value if you do not change it within a short wait (see Limits). Omit for none. */
   toggle?: boolean;
   selected?: boolean;
   /** Dims the name and reading, for a thing that is switched off. */
@@ -689,7 +689,7 @@ export interface CalendarMonth { year: number; month: number }
 export interface CalendarProps {
   /** The month to show. Defaults to the month of `selected`, else the current one. The grid also changes month by itself when the user moves it; set this to move it from code. */
   month?: CalendarMonth;
-  /** The selected day. */
+  /** The selected day. A day the user picks shows at once, and reverts to this value if you do not change it within a short wait (see Limits). */
   selected?: string;
   /** `0` weeks start on Sunday (default), `1` on Monday. */
   weekStart?: 0 | 1;
@@ -706,7 +706,7 @@ export interface BrushPoint { t: number; v: number }
 export interface BrushProps {
   /** The whole span the strip covers, `[start, end]`. */
   domain: [number, number];
-  /** The selected window, `[from, to]`. Defaults to the whole domain. */
+  /** The selected window, `[from, to]`. Defaults to the whole domain. The strip follows the user at once, and returns to this value if you do not change it within a short wait (see Limits). */
   range?: [number, number];
   /** A faint outline of the data behind the strip (see Limits). */
   silhouette?: BrushPoint[];
@@ -723,7 +723,7 @@ export interface BrushProps {
   /** Fires once on release. */
   onChange?: (range: [number, number]) => void;
 }
-/** A modal asking for one line of text. `open` is yours to control: the dialog stays up until you set it to false, so you can show a `error` after a rejected confirm. */
+/** A modal asking for one line of text. Confirming does not close it, so you can show an `error` after a rejected confirm and set `open` to false when done. The user can always close it: Cancel, Escape or a click outside hides it at once and fires `onCancel`, even if you ignore the event. It shows again only when `open` changes from false to true. */
 export interface PromptDialogProps {
   open: boolean;
   title: string;

@@ -22,6 +22,10 @@ interface PromptModalProps {
    * the user types and again on submit.
    */
   validate?: (value: string) => string | null | undefined;
+  /** An error owned by the caller (a rejection that arrives after submit); shown through the same slot and blocks submit while set. */
+  error?: string | null;
+  /** Fires with the new value on every edit. */
+  onValueChange?: (value: string) => void;
   /**
    * May return (or resolve to) an error string instead of committing - the
    * modal stays open and displays it immediately, through the same slot as
@@ -29,10 +33,6 @@ interface PromptModalProps {
    * that a synchronous `validate` can't catch. A void/undefined result is a
    * normal commit; the caller is responsible for closing the modal.
    */
-  /** An error owned by the caller (a rejection that arrives after submit); shown through the same slot and blocks submit while set. */
-  error?: string | null;
-  /** Fires with the new value on every edit. */
-  onValueChange?: (value: string) => void;
   onConfirm: (value: string) => void | string | null | undefined | Promise<void | string | null | undefined>;
   onCancel: () => void;
   /**
@@ -105,7 +105,8 @@ export function PromptModal({
   if (!open) return null;
 
   const submit = (commit: typeof onConfirm = onConfirm) => {
-    if (submitting) return;
+    // Enter reaches here without the disabled button, so the caller's error blocks it too.
+    if (submitting || externalError) return;
     const trimmed = value;
     if (validate) {
       const err = validate(trimmed);

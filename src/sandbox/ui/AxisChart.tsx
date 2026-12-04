@@ -9,7 +9,7 @@ import { formatDate, formatDateTime, hour12OptionFor, type DateFormat, type Time
 import { xTickFormatForWindow } from '../../panel/widgets/monitoring/page/metricHistoryHelpers';
 import type { HostProps } from './components';
 import {
-  barDomains, chartBands, chartThresholds, chartTicks, chartValueFormatter, clampNum, nullableRange, oneOf, toAxisSeries,
+  CHART_HEIGHT, barDomains, chartBands, chartThresholds, chartTicks, chartValueFormatter, clampNum, nullableRange, oneOf, toAxisSeries,
 } from './hostHelpers';
 
 export type ChartXFormat = 'time' | 'date' | 'datetime' | 'number';
@@ -32,7 +32,9 @@ export function AxisChart(p: HostProps) {
   const { timeFormat, dateFormat } = useUnitPrefs();
   const defaultMode = p.mode === 'bar' ? 'bar' : 'line';
   const baseline = clampNum(p.baseline, -Infinity, Infinity, 0) ?? 0;
-  const yDomainProp = nullableRange(p.yDomain);
+  const yDomainProp = useMemo(() => nullableRange(p.yDomain), [p.yDomain]);
+  const thresholds = useMemo(() => chartThresholds(p.thresholds), [p.thresholds]);
+  const bands = useMemo(() => chartBands(p.bands), [p.bands]);
   const { series, hasX } = useMemo(() => toAxisSeries(p.series, defaultMode, p.tone), [p.series, defaultMode, p.tone]);
   const bars = useMemo(() => barDomains(series, yDomainProp, baseline), [series, yDomainProp, baseline]);
   const valueFormat = useMemo(() => chartValueFormatter(p.unit, p.decimals), [p.unit, p.decimals]);
@@ -47,12 +49,16 @@ export function AxisChart(p: HostProps) {
     [kind, bars, dataSpan, timeFormat, dateFormat],
   );
 
+  const yDomain = useMemo(
+    () => bars?.yDomain ?? yDomainProp ?? (p.min != null || p.max != null ? [clampNum(p.min, -Infinity, Infinity) ?? null, clampNum(p.max, -Infinity, Infinity) ?? null] as const : undefined),
+    [bars, yDomainProp, p.min, p.max],
+  );
   const events = p.__events;
   const selectedT = typeof p.selectedT === 'number' && Number.isFinite(p.selectedT) ? p.selectedT : undefined;
   return (
     <TimeSeriesChart
       series={series}
-      height={clampNum(p.height, 40, 600, 160)}
+      height={clampNum(p.height, CHART_HEIGHT.min, CHART_HEIGHT.max, CHART_HEIGHT.fallback)}
       valueFormat={valueFormat}
       xTickFormat={xTickFormat}
       xTickCount={chartTicks(p.xTicks)}
@@ -60,12 +66,15 @@ export function AxisChart(p: HostProps) {
       avgLabel=""
       maxLabel=""
       singleValueTooltip
+      // A clock time keeps the native stamp; any other x reads in the chosen format, not as 1970.
+      tooltipTimeFormat={kind === 'time' ? undefined : xTickFormat}
+      integerXTicks={!hasX}
       showLegend={typeof p.legend === 'boolean' ? p.legend : series.length > 1}
-      yDomain={bars?.yDomain ?? yDomainProp ?? (p.min != null || p.max != null ? [clampNum(p.min, -Infinity, Infinity) ?? null, clampNum(p.max, -Infinity, Infinity) ?? null] : undefined)}
+      yDomain={yDomain}
       domain={bars?.domain}
       barBaseline={baseline}
-      thresholds={chartThresholds(p.thresholds)}
-      bands={chartBands(p.bands)}
+      thresholds={thresholds}
+      bands={bands}
       yAxisSide={p.yAxisSide === 'right' ? 'right' : 'left'}
       fillGradient={!!p.fillGradient}
       selectedT={selectedT}

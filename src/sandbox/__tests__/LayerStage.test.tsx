@@ -3,7 +3,8 @@
 // transform; taps select; `ui-youtube` frames only a valid video id.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, cleanup, fireEvent } from '@testing-library/react';
+import { render, cleanup, fireEvent, act } from '@testing-library/react';
+import { OPTIMISTIC_ACK_MS } from '../ui/hostHelpers';
 import { Layer, Manipulable, YouTube } from '../ui/LayerStage';
 
 // jsdom has no layout: every element reports the stage box, which is all the
@@ -76,6 +77,49 @@ describe('Layer + Manipulable', () => {
     expect(change).toHaveBeenCalledTimes(1);
     fireEvent.click(el);
     expect(layerPress).not.toHaveBeenCalled();
+  });
+
+  describe('glide after release', () => {
+    const tree = (x: number) => (
+      <div style={{ width: 400, height: 800 }}>
+        <Layer grow gestures>
+          <Manipulable id="a" x={x} y={0.5} scale={1} rotation={0} editable glide="normal" __events={{ change: vi.fn() }}><span>art</span></Manipulable>
+        </Layer>
+      </div>
+    );
+    const motionOk = () => vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false }));
+    afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+    it('holds the released position with the easing off until the worker answers, then eases again', () => {
+      motionOk();
+      const view = render(tree(0.5));
+      const item = () => view.container.querySelector('[data-manipulable-id="a"]') as HTMLElement;
+      const layer = view.container.querySelector('[data-layer-gestures]') ?? view.container.firstElementChild!.firstElementChild!;
+      expect(item().style.transition).toContain('left');
+      fireEvent.pointerDown(item(), { pointerId: 1, clientX: 200, clientY: 400 });
+      fireEvent.pointerMove(layer, { pointerId: 1, clientX: 240, clientY: 480 });
+      fireEvent.pointerUp(layer, { pointerId: 1, clientX: 240, clientY: 480 });
+      // Released: no slide back to the stale worker value, and no easing while it waits.
+      expect(parseFloat(item().style.left)).toBeCloseTo(60);
+      expect(item().style.transition).toBe('');
+      view.rerender(tree(0.6));
+      expect(parseFloat(item().style.left)).toBeCloseTo(60);
+      expect(item().style.transition).toContain('left');
+    });
+
+    it('returns to the worker value after the ack window when the app refuses the change', () => {
+      motionOk();
+      vi.useFakeTimers();
+      const view = render(tree(0.5));
+      const item = () => view.container.querySelector('[data-manipulable-id="a"]') as HTMLElement;
+      const layer = view.container.querySelector('[data-layer-gestures]') ?? view.container.firstElementChild!.firstElementChild!;
+      fireEvent.pointerDown(item(), { pointerId: 1, clientX: 200, clientY: 400 });
+      fireEvent.pointerMove(layer, { pointerId: 1, clientX: 240, clientY: 480 });
+      fireEvent.pointerUp(layer, { pointerId: 1, clientX: 240, clientY: 480 });
+      expect(parseFloat(item().style.left)).toBeCloseTo(60);
+      act(() => { vi.advanceTimersByTime(OPTIMISTIC_ACK_MS + 50); });
+      expect(parseFloat(item().style.left)).toBeCloseTo(50);
+    });
   });
 
   it('reports a tap in layout px when the panel renders the layer scaled', () => {

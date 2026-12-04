@@ -15,6 +15,7 @@ import type { HostProps } from './components';
 import { useTranslation } from '../../lib/i18n';
 import { toneVar } from './tokens';
 import { glideMs } from './hostHelpers';
+import { useOptimisticValue } from './useOptimisticValue';
 import { prefersReducedMotion } from './motion';
 import {
   DEFAULT_MAX_SCALE, DEFAULT_MIN_SCALE, DEFAULT_SIZE_FRACTION, applyGesture, basePx, readTransform,
@@ -223,6 +224,8 @@ export function Layer(p: HostProps) {
   );
 }
 
+const transformKey = (t: Transform): string => `${t.x},${t.y},${t.scale},${t.rotation}`;
+
 export function Manipulable(p: HostProps) {
   const { t: tr } = useTranslation();
   const stage = useContext(StageContext);
@@ -250,9 +253,19 @@ export function Manipulable(p: HostProps) {
     });
   }, [stage, id, editable, minScale, maxScale]);
 
-  if (!stage || !id) return null;
-  const t = live ?? transform;
+  // With glide, a released gesture keeps its settled transform on screen until the worker answers (or
+  // the ack window passes), with the easing off, so release does not slide back and then forward.
   const glide = prefersReducedMotion() ? undefined : glideMs(p.glide);
+  const [settled, setSettled] = useOptimisticValue(transform, transformKey);
+  const lastLive = useRef<Transform | null>(null);
+  useEffect(() => {
+    if (lastLive.current && !live && glide) setSettled(lastLive.current);
+    lastLive.current = live;
+  }, [live, glide, setSettled]);
+  const settling = !!glide && transformKey(settled) !== transformKey(transform);
+
+  if (!stage || !id) return null;
+  const t = live ?? (glide ? settled : transform);
   const px = basePx(stage.size.width, stage.size.height, num(p.size) ?? DEFAULT_SIZE_FRACTION);
   if (stage.size.width === 0) return null;
   const style: CSSProperties = {
@@ -276,7 +289,7 @@ export function Manipulable(p: HostProps) {
     userSelect: 'none',
     WebkitUserSelect: 'none',
     // Opt-in easing between worker updates; off while the user is dragging it, so it never trails the finger.
-    ...(glide && !live ? { transition: `left ${glide}ms linear, top ${glide}ms linear, transform ${glide}ms linear` } : {}),
+    ...(glide && !live && !settling ? { transition: `left ${glide}ms linear, top ${glide}ms linear, transform ${glide}ms linear` } : {}),
   };
   // Counter-transformed to stay upright at one size; its pointerdown stops short of the layer's drag start.
   const remove = p.selected && p.__events?.remove ? (

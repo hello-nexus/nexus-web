@@ -25,8 +25,13 @@ export const MAX_CHART_THRESHOLDS = 8;
 export const MAX_CHART_BANDS = 16;
 export const CHART_TICKS = { min: 2, max: 12 } as const;
 export const MAX_DECIMALS = 4;
+/** Brush and axis chart height limits in pixels (the chart falls back to the fallback). */
+export const BRUSH_HEIGHT = { min: 24, max: 120 } as const;
+export const CHART_HEIGHT = { min: 40, max: 600, fallback: 160 } as const;
 /** Brush silhouette points kept; the rest are dropped. */
 export const MAX_SILHOUETTE = 200;
+/** How long a local value waits for the worker to change its own before reverting (the app refused it). */
+export const OPTIMISTIC_ACK_MS = 2000;
 /** Minimum gap between `input` events while a brush is dragged. */
 export const BRUSH_INPUT_INTERVAL_MS = 100;
 /** Markdown source kept; anything past it is dropped before parsing. */
