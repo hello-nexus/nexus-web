@@ -1,0 +1,60 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { LibraryDecisionDialog } from './LibraryDecisionDialog';
+import { resolveLibraryDecision } from '../../../api/cloud';
+
+vi.mock('../../../lib/i18n', () => ({
+  useTranslation: () => ({
+    language: 'en',
+    t: (key: string, params?: Record<string, string>) => (params ? `${key} ${Object.values(params).join(',')}` : key),
+  }),
+}));
+vi.mock('../../../api/cloud', () => ({ resolveLibraryDecision: vi.fn() }));
+
+const onClose = vi.fn();
+const onResolved = vi.fn();
+
+function renderDialog() {
+  return render(<LibraryDecisionDialog open accountLabel="alpha" onClose={onClose} onResolved={onResolved} />);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(resolveLibraryDecision).mockResolvedValue({ ok: true });
+});
+
+describe('LibraryDecisionDialog', () => {
+  it('names the signed-in account in the question', () => {
+    renderDialog();
+    expect(screen.getByText('profile.library.decision.message alpha')).toBeTruthy();
+  });
+
+  it('keeps the profiles when Keep is pressed', async () => {
+    renderDialog();
+    fireEvent.click(screen.getByText('profile.library.decision.keep'));
+    await waitFor(() => expect(onResolved).toHaveBeenCalled());
+    expect(resolveLibraryDecision).toHaveBeenCalledWith(true);
+  });
+
+  it('replaces them when the other answer is pressed', async () => {
+    renderDialog();
+    fireEvent.click(screen.getByText('profile.library.decision.replace'));
+    await waitFor(() => expect(onResolved).toHaveBeenCalled());
+    expect(resolveLibraryDecision).toHaveBeenCalledWith(false);
+  });
+
+  it('leaves the question open and says so when the service could not answer', async () => {
+    vi.mocked(resolveLibraryDecision).mockResolvedValue({ ok: false });
+    renderDialog();
+    fireEvent.click(screen.getByText('profile.library.decision.keep'));
+    await waitFor(() => expect(screen.getByText('profile.library.decision.error')).toBeTruthy());
+    expect(onResolved).not.toHaveBeenCalled();
+  });
+
+  it('Decide later closes without answering', () => {
+    renderDialog();
+    fireEvent.click(screen.getByText('profile.library.decision.later'));
+    expect(onClose).toHaveBeenCalled();
+    expect(resolveLibraryDecision).not.toHaveBeenCalled();
+  });
+});

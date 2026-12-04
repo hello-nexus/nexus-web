@@ -8,6 +8,7 @@ import { SettingRow } from '../../common/SettingRow/SettingRow';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { Spinner } from '../../common/Spinner/Spinner';
 import { SyncConflictModal } from '../../common/SyncConflictModal/SyncConflictModal';
+import { LibraryDecisionDialog } from '../../common/LibraryDecisionDialog/LibraryDecisionDialog';
 import { AccountSignInModal } from './Account/AccountSignInModal';
 import { Notice } from '../../common/Notice/Notice';
 import { setupSkipped } from '../../../api/pcSetup';
@@ -67,6 +68,7 @@ export function CloudProfilesSection(
   const [signInOpen, setSignInOpen] = useState(false);
   const [restore, setRestore] = useState<RestorePrompt | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
+  const [decisionOpen, setDecisionOpen] = useState(false);
 
   const loadLibrary = useCallback(() => {
     if (!signedIn) return;
@@ -115,6 +117,37 @@ export function CloudProfilesSection(
             void accounts.refresh();
           }}
           title={t('account.signIn.title')}
+        />
+      </div>
+    );
+  }
+
+  // Another account's profiles are on this PC: nothing is listed or backed up under this
+  // account until it answers, so the page offers the question instead of a list.
+  if (sync.libraryDecisionAccountId !== null) {
+    return (
+      <div className={styles.tabPanel}>
+        <EmptyState
+          hero
+          icon={<Cloud />}
+          title={t('profile.library.decision.pending.title')}
+          hint={t('profile.library.decision.pending.hint')}
+          action={(
+            <Button type="button" tone="accent" onClick={() => setDecisionOpen(true)}>
+              {t('profile.library.decision.pending.action')}
+            </Button>
+          )}
+        />
+        <LibraryDecisionDialog
+          open={decisionOpen}
+          accountLabel={accounts.activeAccount?.username || accounts.activeAccount?.email || ''}
+          onClose={() => setDecisionOpen(false)}
+          onResolved={() => {
+            setDecisionOpen(false);
+            void sync.refresh();
+            void profiles.refresh();
+            loadLibrary();
+          }}
         />
       </div>
     );

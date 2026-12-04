@@ -87,6 +87,8 @@ export interface SyncStatus {
   lastSyncAt: string | null;
   conflicts: SyncConflict[];
   profiles: SyncProfileStatus[];
+  /** Set while the signed-in account has yet to decide about a library that belongs to another account; the service lists and uploads none of it until then. */
+  libraryDecisionAccountId?: string | null;
 }
 
 export interface CloudFetchResult<T> {
@@ -286,6 +288,12 @@ export async function syncCloudNow(profileId?: string): Promise<SyncNowResult> {
   let body: { msg?: string } | null = null;
   try { body = (await response.json()) as { msg?: string }; } catch { body = null; }
   return { ok: status >= 200 && status < 300, msg: body?.msg };
+}
+
+/** Answers the pending question: keep adopts this PC's profiles for the signed-in account, otherwise they are archived and the account's cloud profiles replace them. */
+export async function resolveLibraryDecision(keep: boolean): Promise<{ ok: boolean }> {
+  const { status } = await authFetchWithStatus('/cloud/sync/library-decision', { method: 'POST', body: { keep } });
+  return { ok: status >= 200 && status < 300 };
 }
 
 export const resolveCloudSyncConflict = (profileId: string, choice: 'local' | 'cloud') =>

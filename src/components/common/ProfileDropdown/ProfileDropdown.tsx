@@ -16,6 +16,9 @@ import styles from './ProfileDropdown.module.scss';
 
 interface ProfileDropdownProps {
   profiles: UseProfilesResult;
+  /** The profiles on this PC belong to another account and are hidden until the signed-in account decides. */
+  libraryDecisionPending?: boolean;
+  onDecideLibrary?: () => void;
   onPreferencesChanged: (prefs: Preferences) => void;
   onNavigateSettings: () => void;
   // Cloud account management page (distinct from in-app profiles above).
@@ -40,7 +43,7 @@ interface ProfileDropdownProps {
 }
 
 export function ProfileDropdown({
-  profiles, onPreferencesChanged, onNavigateSettings, onNavigateAccount,
+  profiles, libraryDecisionPending = false, onDecideLibrary, onPreferencesChanged, onNavigateSettings, onNavigateAccount,
   accountAvatarUrl, accountInitial, accountUsername, signedIn = false,
   compact = false, variant = 'sidebar',
 }: ProfileDropdownProps) {
@@ -202,6 +205,11 @@ export function ProfileDropdown({
           )}
           <div className={styles.groupLabel}>{t('profile.header')}</div>
           <div className={styles.profileList}>
+            {libraryDecisionPending && (
+              <button type="button" className={styles.profileItem} onClick={() => { setOpen(false); onDecideLibrary?.(); }}>
+                <span className={styles.profileName}>{t('profile.library.decision.pending.title')}</span>
+              </button>
+            )}
             {profiles.profiles.map(p => (
               <button key={p.id} type="button"
                 className={classNames(styles.profileItem, { [styles.profileActive]: p.id === profiles.activeId })}
@@ -213,7 +221,7 @@ export function ProfileDropdown({
           </div>
           <MenuDivider />
           <div className={styles.actions}>
-            <button type="button" className={styles.actionBtn} onClick={handleCreate} disabled={atLimit}>
+            <button type="button" className={styles.actionBtn} onClick={handleCreate} disabled={atLimit || libraryDecisionPending}>
               <Plus size={14} /> {t('profile.create')}
             </button>
             <button type="button" className={styles.actionBtn} onClick={handleManage}>

@@ -30,6 +30,7 @@ vi.mock('../../../api/cloud', () => ({
   fetchCloudLibrary: vi.fn(),
   importCloudProfile: vi.fn(),
   deleteCloudProfile: vi.fn(),
+  resolveLibraryDecision: vi.fn(),
 }));
 vi.mock('./Account/AccountSignInModal', () => ({
   AccountSignInModal: ({ open, onSignedIn }: { open: boolean; onSignedIn: () => void }) => (
@@ -49,6 +50,7 @@ const BASE_SYNC: UseSyncStatusResult = {
   lastSyncAt: null,
   conflicts: [],
   profiles: [],
+  libraryDecisionAccountId: null,
   syncNow: vi.fn().mockResolvedValue(undefined),
   resolve: vi.fn(),
   refresh: vi.fn(),
@@ -510,5 +512,17 @@ describe('CloudProfilesSection reload token', () => {
     rerender(<CloudProfilesSection profiles={PROFILES} reloadToken={1} />);
 
     await waitFor(() => expect(fetchCloudLibrary).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('CloudProfilesSection while another account\'s profiles await a decision', () => {
+  it('lists nothing and offers the question instead', async () => {
+    syncResult.mockReturnValue({ ...BASE_SYNC, libraryDecisionAccountId: 'acct-1' });
+    renderSection();
+    expect(screen.getByText('profile.library.decision.pending.title')).toBeTruthy();
+    expect(screen.queryByText('Main')).toBeNull();
+    expect(screen.queryByText('profile.cloud.backup.action')).toBeNull();
+    fireEvent.click(screen.getByText('profile.library.decision.pending.action'));
+    expect(await screen.findByText('profile.library.decision.message account=alpha')).toBeTruthy();
   });
 });

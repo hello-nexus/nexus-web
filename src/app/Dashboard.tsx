@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, lazy, Suspense } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import classNames from 'classnames';
 import { Placeholder } from '../components/views/Placeholder';
@@ -116,6 +116,7 @@ import { TransferToasts } from './TransferToasts';
 import { MappingAppliedToasts } from './MappingAppliedToasts';
 import { AppAutoInstalledToasts } from './AppAutoInstalledToasts';
 import { SyncConflictGate } from './SyncConflictGate';
+import { LibraryDecisionGate } from './LibraryDecisionGate';
 import { useMonitoringStoreBridge } from './monitoringBridge';
 import { isWindowsAppShell, isMacAppShell, postResizeStart, NEXUS_RESIZE_EDGES, type NexusResizeEdge } from './windowActions';
 import { useWindowMaximized } from './useWindowMaximized';
@@ -580,6 +581,23 @@ export function Dashboard() {
   // signed in or not. useCloudAccounts itself only fetches once per online
   // flip (no poll), so activeAccountId is a safe, non-polling presence signal.
   const syncStatus = useSyncStatus(online && cloudAccounts.activeAccountId != null);
+  // An account that signs in on a PC holding another account's profiles is asked what to do
+  // with them. Until it answers, the service lists and uploads none of them, so neither does the UI.
+  const libraryPending = syncStatus.libraryDecisionAccountId !== null;
+  const [libraryDialogOpen, setLibraryDialogOpen] = useState(false);
+  const visibleProfiles = useMemo(
+    () => (libraryPending ? { ...profilesHook, profiles: [], activeId: '' } : profilesHook),
+    [libraryPending, profilesHook],
+  );
+  const refreshSyncStatus = syncStatus.refresh;
+  const subscribeMux = multiplex?.subscribe;
+  const unsubscribeMux = multiplex?.unsubscribe;
+  useEffect(() => {
+    if (!online || !subscribeMux || !unsubscribeMux) return;
+    const onAccountsChanged = () => { void refreshSyncStatus(); };
+    subscribeMux('cloud/accounts', onAccountsChanged);
+    return () => unsubscribeMux('cloud/accounts', onAccountsChanged);
+  }, [online, subscribeMux, unsubscribeMux, refreshSyncStatus]);
   // Resolves the active device's top-bar title on /system/device/<key>, and
   // lists the panels a fresh Marketplace widget can be placed on.
   const unifiedDevices = useUnifiedDevices(online);
@@ -1049,7 +1067,7 @@ export function Dashboard() {
       case 'steam':      return <SteamPage />;
       case 'gallery':    return <GalleryPage />;
       case 'settings':   return <SettingsView serviceOnline={online} connectionState={status.state} platform={status.ping?.platform ?? ''} tab={subtab} onTabChange={setSubtab} onOpenDeckEditor={target => handleOpenDeckEditor({ ...target, token: 0 })} onOpenDevices={() => navigate('system', 'devices')} />;
-      case 'profiles':   return <ProfilesView serviceOnline={online} connectionState={status.state} profiles={profilesHook} tab={subtab} onTabChange={setSubtab} />;
+      case 'profiles':   return <ProfilesView serviceOnline={online} connectionState={status.state} profiles={visibleProfiles} tab={subtab} onTabChange={setSubtab} />;
       case 'account':    return OFFICIAL_BUILD ? <AccountView serviceOnline={online} connectionState={status.state} accounts={cloudAccounts} tab={subtab} onTabChange={setSubtab} onOpenStoreApp={appId => navigate('system', 'store', appId)} onOpenStoreEffect={id => navigate('system', 'store', `effects/${id}`)} /> : <Placeholder title={activeView} />;
       case 'tools':      return DEV_TOOLS ? <ToolsView serviceOnline={online} connectionState={status.state} /> : <Placeholder title={activeView} />;
       default: {
@@ -1154,7 +1172,9 @@ export function Dashboard() {
               platform={status.ping?.platform ?? ''}
               connectionState={status.state}
               connectEpoch={connectEpoch}
-              profiles={profilesHook}
+              profiles={visibleProfiles}
+              libraryDecisionPending={libraryPending}
+              onDecideLibrary={() => setLibraryDialogOpen(true)}
               cloudAccounts={cloudAccounts}
               onPreferencesChanged={handlePreferencesChanged}
               onNavigateSettings={handleNavigateSettings}
@@ -1324,6 +1344,13 @@ export function Dashboard() {
         <AppAutoInstalledToasts />
         {/* Steam-cloud-style profile sync conflict prompt, active regardless of view. */}
         <SyncConflictGate sync={syncStatus} />
+        <LibraryDecisionGate
+          pendingAccountId={syncStatus.libraryDecisionAccountId}
+          accountLabel={cloudAccounts.activeAccount?.username || cloudAccounts.activeAccount?.email || ''}
+          open={libraryDialogOpen}
+          onOpenChange={setLibraryDialogOpen}
+          onResolved={() => { void syncStatus.refresh(); void profilesHook.refresh(); }}
+        />
         <PairPhoneModal
           open={pairPhoneOpen}
           connectedCount={serviceState.panel?.phoneSubscribers ?? 0}
