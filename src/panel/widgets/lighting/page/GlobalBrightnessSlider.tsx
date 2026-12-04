@@ -23,8 +23,11 @@ import styles from '../LightingPage.module.scss';
  * lower of the two. A sun button beside the label opens the brightness settings in
  * place, whether the schedule is on or off.
  *
- * Renders as a labelled stacked slider so it reads as the first control in the
- * effect dock's stack rather than a separate widget.
+ * Three layouts share this data path (`variant`): `stacked` is a labelled row
+ * that reads as the first control in the effect dock's stack; `vertical` is the
+ * sun, an editable value and a vertical track filling the collapsed dock strip;
+ * `inline` is the sun and a compact slider in Simple mode's tab row. The
+ * vertical and inline layouts carry no visible label, only the accessible name.
  */
 export function GlobalBrightnessSlider({ serviceOnline, onValue, onEditStart, onEditEnd, syncTo, variant = 'stacked' }: {
   serviceOnline: boolean;
@@ -140,7 +143,20 @@ function GlobalBrightnessSliderView({
       <div className={vertical ? styles.brightnessStrip : styles.brightnessInline}>
         {sched.sun}
         {vertical ? (
-          <VerticalSlider ariaLabel={label} value={percent} min={0} max={100} step={1} onChange={onChange} onCommit={onCommit} />
+          <VerticalSlider
+            ariaLabel={label}
+            valueLabel={t('lighting.settings.brightnessValue')}
+            valueText={`${percent}%`}
+            value={percent}
+            min={0}
+            max={100}
+            step={1}
+            fillCap={sched.fillCap}
+            marker={sched.marker}
+            markerTooltip={sched.markerTooltip}
+            onChange={onChange}
+            onCommit={onCommit}
+          />
         ) : (
           <div className={styles.brightnessInlineSlider}>
             <Slider

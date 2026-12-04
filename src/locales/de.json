@@ -3934,6 +3934,7 @@
   "lighting.sensor.title": "Sensor",
   "lighting.sensor.unavailable": "Nicht verfügbar",
   "lighting.settings.brightnessLabel": "Gesamthelligkeit",
+  "lighting.settings.brightnessValue": "Wert der Gesamthelligkeit",
   "lighting.simple.advancedCta": "Mehr Effekte, Vorlagen und Optionen pro Gerät",
   "lighting.simple.controlAll": "Alle steuern",
   "lighting.simple.controlledOf.one": "{controlled}/{total} Beleuchtungsgerät gesteuert",

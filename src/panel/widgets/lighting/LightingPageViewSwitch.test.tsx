@@ -232,6 +232,7 @@ describe('LightingPage canvas header', () => {
     fireEvent.click(dockStrip);
     expect(localStorage.getItem('nexus.lighting.effectDockCollapsed')).toBe('false');
     const dockTitle = await screen.findByRole('button', { name: 'lighting.rightPane.effect' });
+    expect(document.activeElement).toBe(dockTitle);
     expect(dockTitle.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(dockTitle);
     expect(localStorage.getItem('nexus.lighting.effectDockCollapsed')).toBe('true');
@@ -239,6 +240,7 @@ describe('LightingPage canvas header', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'lighting.rightPane.devices' }));
     expect(localStorage.getItem('nexus.lighting.devicesCollapsed')).toBe('true');
     const railStrip = await screen.findByRole('button', { name: /lighting\.rightPane\.devices/ });
+    expect(document.activeElement).toBe(railStrip);
     expect(railStrip.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(railStrip);
     expect(localStorage.getItem('nexus.lighting.devicesCollapsed')).toBe('false');

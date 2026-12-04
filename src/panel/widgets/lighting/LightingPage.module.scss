@@ -76,10 +76,6 @@
 .headerLeft { grid-column: 1; }
 .headerRight { grid-column: 3; }
 
-// The device-count badge belongs to the Preview label, so it sits against it
-// whether or not the expand control shares the row - space-between would send
-// it to the far edge the moment the dock opens and the button goes away. The
-// control keeps its own margin-left:auto to reach the right edge.
 .headerCenter {
   grid-column: 2;
   justify-content: flex-start;
@@ -1758,10 +1754,9 @@
 // A collapsed column is a slim strip (PaneStrip) spanning the title and content
 // rows; the centre pane takes the width it frees.
 .bodyRailCollapsed {
-  --rail-col: 44px;
-  .devicePane { display: none; }
+  --rail-col: var(--pane-strip-width);
 }
-.bodyDockCollapsed { --dock-col: 44px; }
+.bodyDockCollapsed { --dock-col: var(--pane-strip-width); }
 .railStrip { grid-column: 1; grid-row: 2 / span 2; }
 .dockStrip { grid-column: 3; grid-row: 2 / span 2; }
 

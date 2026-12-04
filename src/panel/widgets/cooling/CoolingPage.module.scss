@@ -110,7 +110,7 @@
 
 // Collapsed: the slim strip (PaneStrip) spans the title and content rows.
 .bodyFansCollapsed {
-  --rail-col: 44px;
+  --rail-col: var(--pane-strip-width);
   .headerLeft, .fanSidebar { display: none; }
 }
 .fanStrip { grid-column: 1; grid-row: 3 / span 2; }

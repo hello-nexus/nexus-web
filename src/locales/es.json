@@ -3934,6 +3934,7 @@
   "lighting.sensor.title": "Sensor",
   "lighting.sensor.unavailable": "No disponible",
   "lighting.settings.brightnessLabel": "Brillo maestro",
+  "lighting.settings.brightnessValue": "Valor del brillo maestro",
   "lighting.simple.advancedCta": "Más efectos, plantillas y opciones por dispositivo",
   "lighting.simple.controlAll": "Controlar todos",
   "lighting.simple.controlledOf.one": "{controlled}/{total} dispositivo de iluminación controlado",

@@ -3934,6 +3934,7 @@
   "lighting.sensor.title": "Sensör",
   "lighting.sensor.unavailable": "Kullanılamıyor",
   "lighting.settings.brightnessLabel": "Ana parlaklık",
+  "lighting.settings.brightnessValue": "Ana parlaklık değeri",
   "lighting.simple.advancedCta": "Daha fazla efekt, şablon ve cihaza özel seçenekler",
   "lighting.simple.controlAll": "Tümünü kontrol et",
   "lighting.simple.controlledOf.one": "{total} aydınlatma cihazından {controlled} tanesi kontrol ediliyor",

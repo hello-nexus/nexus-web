@@ -3934,6 +3934,7 @@
   "lighting.sensor.title": "Sensor",
   "lighting.sensor.unavailable": "Niet beschikbaar",
   "lighting.settings.brightnessLabel": "Hoofdhelderheid",
+  "lighting.settings.brightnessValue": "Waarde hoofdhelderheid",
   "lighting.simple.advancedCta": "Meer effecten, sjablonen en opties per apparaat",
   "lighting.simple.controlAll": "Alles aansturen",
   "lighting.simple.controlledOf.one": "{controlled}/{total} verlichtingsapparaat aangestuurd",

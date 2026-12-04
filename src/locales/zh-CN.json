@@ -3934,6 +3934,7 @@
   "lighting.sensor.title": "传感器",
   "lighting.sensor.unavailable": "不可用",
   "lighting.settings.brightnessLabel": "主亮度",
+  "lighting.settings.brightnessValue": "主亮度数值",
   "lighting.simple.advancedCta": "更多特效、模板和各设备单独选项",
   "lighting.simple.controlAll": "全部控制",
   "lighting.simple.controlledOf.one": "已控制 {total} 个灯光设备中的 {controlled} 个",

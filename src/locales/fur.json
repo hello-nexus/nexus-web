@@ -3934,6 +3934,7 @@
   "lighting.sensor.title": "Sensôr",
   "lighting.sensor.unavailable": "No disponibil",
   "lighting.settings.brightnessLabel": "Luminositât principâl",
+  "lighting.settings.brightnessValue": "Valôr de luminositât principâl",
   "lighting.simple.advancedCta": "Plui efiets, modei e opzions par ogni dispositîf",
   "lighting.simple.controlAll": "Controle ducj",
   "lighting.simple.controlledOf.one": "{controlled}/{total} dispositîf di iluminazion controlât",

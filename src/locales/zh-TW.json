@@ -3934,6 +3934,7 @@
   "lighting.sensor.title": "感測器",
   "lighting.sensor.unavailable": "無法使用",
   "lighting.settings.brightnessLabel": "主亮度",
+  "lighting.settings.brightnessValue": "主亮度數值",
   "lighting.simple.advancedCta": "更多特效、範本和各裝置單獨選項",
   "lighting.simple.controlAll": "全部控制",
   "lighting.simple.controlledOf.one": "已控制 {total} 個燈光裝置中的 {controlled} 個",

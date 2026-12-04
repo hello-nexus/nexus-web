@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { PaneStrip, PaneTitleButton } from './PaneCollapse';
+import { PaneStrip, PaneTitleButton, usePaneToggleFocus } from './PaneCollapse';
 
 describe('PaneCollapse', () => {
   it('collapses from the expanded title button', () => {
@@ -22,5 +23,30 @@ describe('PaneCollapse', () => {
     expect(onExpand).not.toHaveBeenCalled();
     fireEvent.click(btn);
     expect(onExpand).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the strip button with the title and count apart and points at the region', () => {
+    render(<PaneStrip title="Devices" count={7} controls="pane" onExpand={vi.fn()} />);
+    const btn = screen.getByRole('button', { name: 'Devices, 7' });
+    expect(btn.getAttribute('aria-controls')).toBe('pane');
+  });
+
+  function Harness({ startCollapsed }: { startCollapsed: boolean }) {
+    const [collapsed, setCollapsed] = useState(startCollapsed);
+    const focus = usePaneToggleFocus();
+    return collapsed
+      ? <PaneStrip title="Devices" buttonRef={focus.claim} onExpand={() => { focus.request(); setCollapsed(false); }} />
+      : <PaneTitleButton title="Devices" buttonRef={focus.claim} onCollapse={() => { focus.request(); setCollapsed(true); }} />;
+  }
+
+  it('moves focus to the counterpart button after a toggle, and never on mount', () => {
+    render(<Harness startCollapsed />);
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.click(screen.getByRole('button', { name: 'Devices' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Devices' }));
+    expect(screen.getByRole('button', { name: 'Devices' }).getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Devices' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Devices' }));
+    expect(screen.getByRole('button', { name: 'Devices' }).getAttribute('aria-expanded')).toBe('false');
   });
 });

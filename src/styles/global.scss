@@ -499,6 +499,9 @@ input[type="range"][data-fill] {
   &[data-custom-thumb]::-moz-range-thumb { width: 24px; height: 24px; background: transparent; box-shadow: none; border: none; }
 }
 
+// Width of a collapsed pane's strip (PaneCollapse); the Lighting and Cooling grids size their column from it.
+:root { --pane-strip-width: 44px; }
+
 // The range thumb's diameter: the thumb, and everything placed along its path, read it from here.
 :root { --slider-thumb-size: 14px; }
 

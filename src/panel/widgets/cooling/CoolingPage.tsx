@@ -5,7 +5,7 @@ import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverToolt
 import { usePersistentState, usePersistentIdSet } from '../../../hooks/usePersistentState';
 import { pluralKey } from '../../../lib/pluralKey';
 import { Badge } from '../../../components/common/Badge/Badge';
-import { PaneStrip, PaneTitleButton } from '../../../components/common/PaneCollapse/PaneCollapse';
+import { PaneStrip, PaneTitleButton, usePaneToggleFocus } from '../../../components/common/PaneCollapse/PaneCollapse';
 import {
   getNp50ConnectionState,
   np50HubModeFromName,
@@ -107,6 +107,7 @@ const CoolingCase3D = lazy(() => import('./case3d/CoolingCase3D').then(m => ({ d
 // Fills the setup record's case layout through an invisible Build when it is missing or out of date.
 const CoolingAutoResolve = lazy(() => import('./case3d/CoolingAutoResolve').then(m => ({ default: m.CoolingAutoResolve })));
 
+const FAN_PANE_ID = 'cooling-fan-pane';
 const VIEW_2D = '2d' as const;
 const VIEW_3D = '3d' as const;
 
@@ -252,9 +253,10 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   // Per-group collapse state for the fan grid, persisted across restarts. Keyed
   // by rail block id (a device id or the board's synthetic one), by user-group
   // id. Every group starts expanded.
-  const [fansCollapsed, setFansCollapsed] = usePersistentState('nexus.cooling.fansCollapsed', false);
   const [collapsedFanGroups, setCollapsedFanGroups] = usePersistentState<string[]>('cooling.collapsedFanGroups', []);
   const railSearch = useRailSearch();
+  const [fansCollapsed, setFansCollapsed] = usePersistentState('nexus.cooling.fansCollapsed', false);
+  const fansFocus = usePaneToggleFocus();
   // A search opens every group, so a match is never folded away.
   const isFanGroupCollapsed = (key: string) => !railSearch.active && collapsedFanGroups.includes(key);
   const toggleFanGroup = (key: string) =>
@@ -279,6 +281,11 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const [calConfirmOpen, setCalConfirmOpen] = useState(false);
   const serverCalibrating = serviceState.cooling?.calibrating ?? false;
   const calibrating = serverCalibrating || calStarting;
+  // The calibration progress and results live in the fan column, so a run opens it.
+  const calibrationVisible = calibrating || calibrationResults !== null;
+  useEffect(() => {
+    if (calibrationVisible) setFansCollapsed(false);
+  }, [calibrationVisible, setFansCollapsed]);
   useEffect(() => {
     if (!calStarting) return;
     if (serverCalibrating) { setCalStarting(false); return; }
@@ -1932,7 +1939,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
         <div className={styles.guardBar}>{guardPanel}</div>
         <div className={`${styles.paneHeader} ${styles.headerLeft}`}>
           <div className={styles.paneTitleGroup}>
-            <PaneTitleButton title={t('cooling.label.fan')} onCollapse={() => setFansCollapsed(true)} />
+            <PaneTitleButton title={t('cooling.label.fan')} buttonRef={fansFocus.claim} controls={FAN_PANE_ID} onCollapse={() => { fansFocus.request(); railSearch.close(); setFansCollapsed(true); }} />
             <Badge label={String(visibleChannels.length)} compact color="var(--text-dim)" />
           </div>
           <div className={styles.fanHeaderActions}>
@@ -2018,10 +2025,12 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
             className={styles.fanStrip}
             title={t('cooling.label.fan')}
             count={visibleChannels.length}
-            onExpand={() => setFansCollapsed(false)}
+            buttonRef={fansFocus.claim}
+            controls={FAN_PANE_ID}
+            onExpand={() => { fansFocus.request(); setFansCollapsed(false); }}
           />
         )}
-        <aside className={styles.fanSidebar}>
+        <aside className={styles.fanSidebar} id={FAN_PANE_ID}>
           {calibrationResults && !calibrating && (
             <div className={styles.calibrationResults}>
               <div className={styles.calibrationResultsHeader}>

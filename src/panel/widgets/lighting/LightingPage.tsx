@@ -135,7 +135,7 @@ import { fetchKeyReactive, type KeyReactiveState } from '../../../api/keyReactiv
 import { visibleCards } from './page/zoneUtils';
 import { OpenRgbButton } from './page/OpenRgbButton';
 import { GlobalBrightnessSlider } from './page/GlobalBrightnessSlider';
-import { PaneStrip, PaneTitleButton } from '../../../components/common/PaneCollapse/PaneCollapse';
+import { PaneStrip, PaneTitleButton, usePaneToggleFocus } from '../../../components/common/PaneCollapse/PaneCollapse';
 import { PresetToolbar } from '../../../components/common/PresetToolbar/PresetToolbar';
 import { PresetAppsModal } from './page/PresetAppsModal';
 import { formatList } from '../../../components/common/Nexus2WelcomeScreen/nexus2WelcomeUtils';
@@ -166,6 +166,8 @@ interface LightingViewProps {
   accountUsername?: string | null;
 }
 
+const DEVICE_PANE_ID = 'lighting-device-pane';
+const DOCK_PANE_ID = 'lighting-effect-dock';
 const DEFAULT_POST_PROCESS: PostProcessState = { hue: 0, colorize: 0, saturation: 1, contrast: 1 };
 
 /** The layout half of an entry: layouts, power and the active layout preset. */
@@ -558,6 +560,8 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   // sizes itself.
   const [dockCollapsed, setDockCollapsed] = usePersistentState('nexus.lighting.effectDockCollapsed', true);
   const [railCollapsed, setRailCollapsed] = usePersistentState('nexus.lighting.devicesCollapsed', false);
+  const railFocus = usePaneToggleFocus();
+  const dockFocus = usePaneToggleFocus();
   const [paletteOpen, setPaletteOpen] = useState(true);
   const [pickerSegmented, setPickerSegmented] = usePersistentState('nexus.lighting.pickerSegmented', true);
   const [customStaticColor, setCustomStaticColor] = usePersistentState('nexus.lighting.customColor', '');
@@ -3281,7 +3285,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
         {!railCollapsed && (
           <div className={`${styles.paneHeader} ${styles.headerLeft}`}>
             <div className={styles.paneTitleGroup}>
-              <PaneTitleButton title={t('lighting.rightPane.devices')} onCollapse={() => setRailCollapsed(true)} />
+              <PaneTitleButton title={t('lighting.rightPane.devices')} buttonRef={railFocus.claim} controls={DEVICE_PANE_ID} onCollapse={() => { railFocus.request(); railSearch.close(); setRailCollapsed(true); }} />
               <Badge label={String(railDevices.length)} compact color="var(--text-dim)" />
             </div>
             <div className={styles.deviceHeaderActions}>
@@ -3349,7 +3353,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
         </div>
         {!dockCollapsed && (
           <div className={`${styles.paneHeader} ${styles.headerRight}`}>
-            <PaneTitleButton title={t('lighting.rightPane.effect')} onCollapse={() => setDockCollapsed(true)} />
+            <PaneTitleButton title={t('lighting.rightPane.effect')} buttonRef={dockFocus.claim} controls={DOCK_PANE_ID} onCollapse={() => { dockFocus.request(); setDockCollapsed(true); }} />
           </div>
         )}
         {railCollapsed && (
@@ -3357,85 +3361,88 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
             className={styles.railStrip}
             title={t('lighting.rightPane.devices')}
             count={railDevices.length}
-            onExpand={() => setRailCollapsed(false)}
+            buttonRef={railFocus.claim}
+            onExpand={() => { railFocus.request(); setRailCollapsed(false); }}
           />
         )}
-        <div className={styles.devicePane}>
-          {railSearch.open && (
-            <RailSearchField
-              className={styles.railSearch}
-              query={railSearch.query}
-              onChange={railSearch.setQuery}
-              onClose={railSearch.close}
-              placeholder={t('lighting.devices.searchPlaceholder')}
+        {!railCollapsed && (
+          <div className={styles.devicePane} id={DEVICE_PANE_ID}>
+            {railSearch.open && (
+              <RailSearchField
+                className={styles.railSearch}
+                query={railSearch.query}
+                onChange={railSearch.setQuery}
+                onClose={railSearch.close}
+                placeholder={t('lighting.devices.searchPlaceholder')}
+              />
+            )}
+            <DevicePanel
+              devices={railDevices}
+              allDevices={orderedDevices}
+              hidingUncontrolled={hideUncontrolled}
+              filtering={railSearch.active}
+              // A pinned device wears its pin in every mode; its strip paints the
+              // device's own bytes, and falls back to the pin's render without them.
+              pins={pins}
+              versionForSlot={versionForSlot}
+              ledFullscreen={viewMode === 'static'}
+              pinSource={globalPin?.name ?? null}
+              pinDisabledReason={pinDisabledReason}
+              pinTargetName={pinTargetName}
+              onSetPin={handleSetPin}
+              pinHintIds={pinHintActive ? pinHintIds : undefined}
+              onPinHintPress={dismissPinHint}
+              onPinHintTarget={setPinHintTargetId}
+              pickTargetIds={pickTargetIds}
+              pulse={pulse}
+              selectedIds={selectedDeviceIds}
+              onSetSelection={handleSetSelection}
+              onTogglePower={handleTogglePower}
+              onSetPower={handleSetPower}
+              onToggleControlled={handleToggleControlled}
+              onSetControlled={handleSetControlled}
+              lightingOff={mode === 'none'}
+              onOpenSettings={handleOpenSettings}
+              onOpenColorTuning={handleOpenColorTuning}
+              colorTunedIds={colorTunedIds}
+              keyReactiveIds={keyReactiveIds}
+              keyReactiveOnIds={keyReactiveOnIds}
+              onOpenKeyReactions={setKeyReactionsId}
+              onRenameDevice={handleRenameDevice}
+              groups={deviceGroups}
+              onGroupsChange={handleGroupsChange}
+              stacks={deviceStacks}
+              onStacksChange={handleStacksChange}
+              onDeviceReorder={(newOrder) => setDeviceOrder(newOrder)}
+              communityCounts={mappingCounts}
+              onOpenCommunity={handleOpenCommunity}
+              lianLiFirmwareHubs={lianLiFirmwareHubs}
+              onLianLiTakeControl={hubId => { void handleLianLiTakeControl(hubId); }}
+              firmwareDeviceIds={firmwareDeviceIds}
+              onFirmwareTakeControl={id => {
+                void (ownEffectIds.has(id) ? handleOwnEffectTakeControl(id) : handleWirelessTakeControl(id));
+              }}
+              onOpenDevicePage={deviceKey => onSectionNavigate?.('device', { deviceKey })}
+              unboundWireless={unboundWirelessDevices}
+              onOpenWirelessBinding={onSectionNavigate ? mac => onSectionNavigate('device', { deviceKey: 'curated-lianli-wireless', scrollAnchors: [lianLiWirelessDeviceAnchor(mac)] }) : undefined}
+              zoneSizeDeviceIds={zoneSizeDeviceIds}
+              onOpenZoneSizes={() => onSectionNavigate?.('devices', { tab: 'available' })}
+              onOpenSmartLights={() => onSectionNavigate?.('smart-lights')}
+              discovery={discovery}
+              rgbRunning={rgb.running}
+              runningApps={runningApps}
+              curatedControl={curatedControl}
+              onOpenAppStrip={setAppStripIds}
+              savedAnimatedIds={savedAnimatedIds}
+              onOpenSaveToDevice={onSectionNavigate ? deviceId => {
+                const deviceKey = galleonDeviceKey(deviceId, galleonDeckSerials, galleonKeyboardCards(devices).length);
+                return deviceKey ? () => onSectionNavigate('device', { deviceKey, scrollAnchors: [GALLEON_SAVE_ANCHOR] }) : null;
+              } : undefined}
+              onOpenFixLighting={deviceName => setFixLighting({ deviceName })}
+              onOpenFixLightingLink={showCanvas || viewMode === 'static' ? () => setFixLighting({ deviceName: null }) : undefined}
             />
-          )}
-          <DevicePanel
-            devices={railDevices}
-            allDevices={orderedDevices}
-            hidingUncontrolled={hideUncontrolled}
-            filtering={railSearch.active}
-            // A pinned device wears its pin in every mode; its strip paints the
-            // device's own bytes, and falls back to the pin's render without them.
-            pins={pins}
-            versionForSlot={versionForSlot}
-            ledFullscreen={viewMode === 'static'}
-            pinSource={globalPin?.name ?? null}
-            pinDisabledReason={pinDisabledReason}
-            pinTargetName={pinTargetName}
-            onSetPin={handleSetPin}
-            pinHintIds={pinHintActive ? pinHintIds : undefined}
-            onPinHintPress={dismissPinHint}
-            onPinHintTarget={setPinHintTargetId}
-            pickTargetIds={pickTargetIds}
-            pulse={pulse}
-            selectedIds={selectedDeviceIds}
-            onSetSelection={handleSetSelection}
-            onTogglePower={handleTogglePower}
-            onSetPower={handleSetPower}
-            onToggleControlled={handleToggleControlled}
-            onSetControlled={handleSetControlled}
-            lightingOff={mode === 'none'}
-            onOpenSettings={handleOpenSettings}
-            onOpenColorTuning={handleOpenColorTuning}
-            colorTunedIds={colorTunedIds}
-            keyReactiveIds={keyReactiveIds}
-            keyReactiveOnIds={keyReactiveOnIds}
-            onOpenKeyReactions={setKeyReactionsId}
-            onRenameDevice={handleRenameDevice}
-            groups={deviceGroups}
-            onGroupsChange={handleGroupsChange}
-            stacks={deviceStacks}
-            onStacksChange={handleStacksChange}
-            onDeviceReorder={(newOrder) => setDeviceOrder(newOrder)}
-            communityCounts={mappingCounts}
-            onOpenCommunity={handleOpenCommunity}
-            lianLiFirmwareHubs={lianLiFirmwareHubs}
-            onLianLiTakeControl={hubId => { void handleLianLiTakeControl(hubId); }}
-            firmwareDeviceIds={firmwareDeviceIds}
-            onFirmwareTakeControl={id => {
-              void (ownEffectIds.has(id) ? handleOwnEffectTakeControl(id) : handleWirelessTakeControl(id));
-            }}
-            onOpenDevicePage={deviceKey => onSectionNavigate?.('device', { deviceKey })}
-            unboundWireless={unboundWirelessDevices}
-            onOpenWirelessBinding={onSectionNavigate ? mac => onSectionNavigate('device', { deviceKey: 'curated-lianli-wireless', scrollAnchors: [lianLiWirelessDeviceAnchor(mac)] }) : undefined}
-            zoneSizeDeviceIds={zoneSizeDeviceIds}
-            onOpenZoneSizes={() => onSectionNavigate?.('devices', { tab: 'available' })}
-            onOpenSmartLights={() => onSectionNavigate?.('smart-lights')}
-            discovery={discovery}
-            rgbRunning={rgb.running}
-            runningApps={runningApps}
-            curatedControl={curatedControl}
-            onOpenAppStrip={setAppStripIds}
-            savedAnimatedIds={savedAnimatedIds}
-            onOpenSaveToDevice={onSectionNavigate ? deviceId => {
-              const deviceKey = galleonDeviceKey(deviceId, galleonDeckSerials, galleonKeyboardCards(devices).length);
-              return deviceKey ? () => onSectionNavigate('device', { deviceKey, scrollAnchors: [GALLEON_SAVE_ANCHOR] }) : null;
-            } : undefined}
-            onOpenFixLighting={deviceName => setFixLighting({ deviceName })}
-            onOpenFixLightingLink={showCanvas || viewMode === 'static' ? () => setFixLighting({ deviceName: null }) : undefined}
-          />
-        </div>
+          </div>
+        )}
         <div
           className={styles.main}
           onPointerOver={e => { if (e.pointerType === 'mouse') setPickHovered(!!(e.target as Element).closest('[data-pick]')); }}
@@ -3580,12 +3587,12 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
           )}
         </div>
         {dockCollapsed && (
-          <PaneStrip className={styles.dockStrip} title={t('lighting.rightPane.effect')} onExpand={() => setDockCollapsed(false)}>
+          <PaneStrip className={styles.dockStrip} title={t('lighting.rightPane.effect')} buttonRef={dockFocus.claim} onExpand={() => { dockFocus.request(); setDockCollapsed(false); }}>
             <GlobalBrightnessSlider {...masterBrightnessProps} variant="vertical" />
           </PaneStrip>
         )}
         {!dockCollapsed && (
-        <div className={styles.rightPane}>
+        <div className={styles.rightPane} id={DOCK_PANE_ID}>
           <div className={styles.dockBrightness}>
             <GlobalBrightnessSlider {...masterBrightnessProps} />
           </div>

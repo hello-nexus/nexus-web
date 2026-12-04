@@ -3934,6 +3934,7 @@
   "lighting.sensor.title": "센서",
   "lighting.sensor.unavailable": "사용할 수 없음",
   "lighting.settings.brightnessLabel": "마스터 밝기",
+  "lighting.settings.brightnessValue": "마스터 밝기 값",
   "lighting.simple.advancedCta": "더 많은 효과, 템플릿 및 기기별 옵션",
   "lighting.simple.controlAll": "모두 제어",
   "lighting.simple.controlledOf.one": "조명 장치 {total}개 중 {controlled}개 제어 중",

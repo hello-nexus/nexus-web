@@ -3934,6 +3934,7 @@
   "lighting.sensor.title": "Sensor",
   "lighting.sensor.unavailable": "Not available",
   "lighting.settings.brightnessLabel": "Master brightness",
+  "lighting.settings.brightnessValue": "Master brightness value",
   "lighting.simple.advancedCta": "More effects, templates and per-device options",
   "lighting.simple.controlAll": "Control all",
   "lighting.simple.controlledOf.one": "{controlled}/{total} lighting device controlled",

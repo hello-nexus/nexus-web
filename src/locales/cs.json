@@ -3976,6 +3976,7 @@
   "lighting.sensor.title": "Senzor",
   "lighting.sensor.unavailable": "Není k dispozici",
   "lighting.settings.brightnessLabel": "Hlavní jas",
+  "lighting.settings.brightnessValue": "Hodnota hlavního jasu",
   "lighting.simple.advancedCta": "Další efekty, šablony a možnosti pro jednotlivá zařízení",
   "lighting.simple.controlAll": "Ovládat vše",
   "lighting.simple.controlledOf.few": "Ovládaná zařízení osvětlení: {controlled}/{total}",

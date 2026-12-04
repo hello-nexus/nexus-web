@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import { EditableNumber } from '../Editable/EditableNumber';
+import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 import styles from './VerticalSlider.module.scss';
 
 /*
@@ -17,13 +18,23 @@ export interface VerticalSliderProps {
   onChange: (v: number, commit?: boolean) => void;
   onCommit?: (v: number) => void;
   ariaLabel: string;
+  /** Accessible name of the editable number, distinct from the slider's own. */
+  valueLabel?: string;
+  /** Spoken value (aria-valuetext) when it should say more than the bare number, e.g. with a unit. */
+  valueText?: string;
+  /** The fill past this value (in [min, max]) is dimmed, e.g. a schedule cap the value is set above. */
+  fillCap?: number;
+  /** A tick drawn on the track at this value, marking a secondary level such as the schedule cap. */
+  marker?: number;
+  /** Hover text for the marker tick. */
+  markerTooltip?: string;
   disabled?: boolean;
   className?: string;
 }
 
 const PAGE_STEPS = 10;
 
-export function VerticalSlider({ value, min, max, step = 1, onChange, onCommit, ariaLabel, disabled, className }: VerticalSliderProps) {
+export function VerticalSlider({ value, min, max, step = 1, onChange, onCommit, ariaLabel, valueLabel, valueText, fillCap, marker, markerTooltip, disabled, className }: VerticalSliderProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const latestRef = useRef(value);
   latestRef.current = value;
@@ -54,13 +65,13 @@ export function VerticalSlider({ value, min, max, step = 1, onChange, onCommit, 
   };
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (disabled || e.button > 0) return;
+    if (disabled || e.button > 0 || e.isPrimary === false) return;
     draggingRef.current = true;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     fromPointer(e.clientY);
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (draggingRef.current) fromPointer(e.clientY);
+    if (draggingRef.current && e.isPrimary !== false) fromPointer(e.clientY);
   };
   const endDrag = () => {
     if (!draggingRef.current) return;
@@ -90,11 +101,14 @@ export function VerticalSlider({ value, min, max, step = 1, onChange, onCommit, 
     onCommit?.(next);
   };
 
-  const pct = Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
+  const toPct = (v: number) => Math.min(100, Math.max(0, ((v - min) / (max - min)) * 100));
+  const pct = toPct(value);
+  const capPct = fillCap != null && toPct(fillCap) < pct ? toPct(fillCap) : null;
+  const markerPct = marker != null ? toPct(marker) : null;
   return (
     <div className={`${styles.root} ${className ?? ''}`}>
       <EditableNumber value={value} min={min} max={max} step={step} onCommit={handleEditCommit}
-        ariaLabel={ariaLabel} className={styles.value} disabled={disabled} />
+        ariaLabel={valueLabel ?? ariaLabel} className={styles.value} disabled={disabled} />
       <div
         ref={trackRef}
         className={styles.track}
@@ -105,6 +119,7 @@ export function VerticalSlider({ value, min, max, step = 1, onChange, onCommit, 
         aria-valuemin={min}
         aria-valuemax={max}
         aria-valuenow={value}
+        aria-valuetext={valueText}
         aria-disabled={disabled || undefined}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -113,8 +128,21 @@ export function VerticalSlider({ value, min, max, step = 1, onChange, onCommit, 
         onLostPointerCapture={endDrag}
         onKeyDown={onKeyDown}
         onKeyUp={e => { if (!e.metaKey && !e.ctrlKey) commit(); }}
+        // A key release that lands elsewhere (focus moved mid-gesture) would never commit; commit() is a no-op once committed.
+        onBlur={commit}
       >
-        <span className={styles.fill} style={{ height: `${pct}%` }} aria-hidden />
+        {/* Dimmed to the value, bright up to the cap: the part past the cap is set but not effective. */}
+        <span className={capPct != null ? styles.fillDim : styles.fill} style={{ height: `${pct}%` }} aria-hidden />
+        {capPct != null && <span className={styles.fill} style={{ height: `${capPct}%` }} aria-hidden />}
+        {markerPct != null && (
+          markerTooltip ? (
+            <HoverTooltip body={markerTooltip} side="left">
+              <span className={styles.marker} style={{ bottom: `${markerPct}%` }}><span className={styles.markerTick} aria-hidden /></span>
+            </HoverTooltip>
+          ) : (
+            <span className={styles.marker} style={{ bottom: `${markerPct}%` }}><span className={styles.markerTick} aria-hidden /></span>
+          )
+        )}
         <span className={styles.thumb} style={{ bottom: `${pct}%` }} aria-hidden />
       </div>
     </div>

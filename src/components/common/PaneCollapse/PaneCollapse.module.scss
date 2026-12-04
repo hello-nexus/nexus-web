@@ -1,6 +1,8 @@
 @use '../../../styles/text' as *;
+@use '../../../styles/interactions' as *;
 
 .titleButton {
+  -webkit-appearance: none;
   appearance: none;
   background: transparent;
   border: 0;
@@ -18,16 +20,16 @@
   border-radius: var(--radius-sm);
 
   &:hover { background: var(--surface-hover, var(--accent-soft)); }
-  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  &:focus-visible { @include focus-ring; }
 }
 
-// The slim column left behind: width is the one number the pages share.
+// The slim column left behind; --pane-strip-width (global.scss) is shared with the page grids.
 .strip {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.75rem;
-  width: 44px;
+  width: var(--pane-strip-width);
   min-height: 0;
   padding: 0.5rem 0;
   border-radius: var(--radius);
@@ -36,6 +38,7 @@
 }
 
 .stripButton {
+  -webkit-appearance: none;
   appearance: none;
   background: transparent;
   border: 0;
@@ -52,7 +55,7 @@
   cursor: pointer;
 
   &:hover { background: var(--surface-hover, var(--accent-soft)); }
-  &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  &:focus-visible { @include focus-ring-inset; }
 }
 
 // A strip with nothing below its button lets the button take the whole column.

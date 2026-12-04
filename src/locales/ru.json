@@ -3976,6 +3976,7 @@
   "lighting.sensor.title": "Датчик",
   "lighting.sensor.unavailable": "Недоступно",
   "lighting.settings.brightnessLabel": "Общая яркость",
+  "lighting.settings.brightnessValue": "Значение общей яркости",
   "lighting.simple.advancedCta": "Больше эффектов, шаблонов и параметров для каждого устройства",
   "lighting.simple.controlAll": "Управлять всеми",
   "lighting.simple.controlledOf.few": "Устройства подсветки под управлением: {controlled}/{total}",

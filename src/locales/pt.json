@@ -3934,6 +3934,7 @@
   "lighting.sensor.title": "Sensor",
   "lighting.sensor.unavailable": "Indisponível",
   "lighting.settings.brightnessLabel": "Brilho geral",
+  "lighting.settings.brightnessValue": "Valor do brilho geral",
   "lighting.simple.advancedCta": "Mais efeitos, modelos e opções por dispositivo",
   "lighting.simple.controlAll": "Controlar todos",
   "lighting.simple.controlledOf.one": "{controlled}/{total} dispositivo de iluminação controlado",

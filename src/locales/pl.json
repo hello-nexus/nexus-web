@@ -3976,6 +3976,7 @@
   "lighting.sensor.title": "Czujnik",
   "lighting.sensor.unavailable": "Niedostępny",
   "lighting.settings.brightnessLabel": "Jasność główna",
+  "lighting.settings.brightnessValue": "Wartość jasności głównej",
   "lighting.simple.advancedCta": "Więcej efektów, szablonów i opcji dla poszczególnych urządzeń",
   "lighting.simple.controlAll": "Steruj wszystkimi",
   "lighting.simple.controlledOf.few": "Sterowane urządzenia podświetlenia: {controlled}/{total}",
