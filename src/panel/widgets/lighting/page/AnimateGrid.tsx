@@ -179,7 +179,7 @@ export function AnimateGrid({ effect, onSelect, effects = EFFECTS, query = '', s
 
   return (
     <div className={styles.animateGridWrap}>
-      <div ref={gridRef} className={styles.animateGrid}>
+      <div ref={gridRef} className={styles.animateGrid} data-testid="animate-grid-scroller">
         {leading}
         {groups.map(g => {
           const cells = g.items.map((fx, i) => (

@@ -393,8 +393,8 @@ describe('AnimateGrid tab switch scroll', () => {
   );
 
   it('returns to the top when the Animate and Static tabs swap', () => {
-    const { container, rerender } = render(grid(false));
-    const scroller = container.querySelector<HTMLElement>('[class*="animateGrid"]:not([class*="Wrap"])')!;
+    const { rerender } = render(grid(false));
+    const scroller = screen.getByTestId('animate-grid-scroller');
     scroller.scrollTop = 300;
 
     rerender(grid(true));

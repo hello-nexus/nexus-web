@@ -35,7 +35,7 @@ import { LianLiWirelessLightingTab } from './LianLiWirelessLightingTab';
 import { LianLiWirelessScreenTab } from './LianLiWirelessScreenTab';
 import styles from './LianLiWirelessDevicePage.module.scss';
 import { useReportDeviceWaiting } from './deviceDetecting';
-import { useScrollTopOnChange } from '../../../hooks/useScrollTopOnChange';
+import { TabScroller } from './TabScroller';
 
 // Polling interval matches the service RpmPollMs.
 const RPM_POLL_MS = 2000;
@@ -88,7 +88,6 @@ export function LianLiWirelessDevicePage({ onSectionNavigate, flex = false }: Li
   const appliedSeqRef = useRef(0);
   const [linkStatus, setLinkStatus] = useState<LianLiWirelessLinkStatus | undefined>(undefined);
   const [activeTab, setActiveTab] = useState<LianLiWirelessTab>('fans');
-  const scrollRef = useScrollTopOnChange<HTMLDivElement>(activeTab);
   // A sync write changes each unit's own look, so the Lighting tab re-reads the units after it.
   const [lightingRev, setLightingRev] = useState(0);
   const onSyncWritten = useCallback(() => setLightingRev(r => r + 1), []);
@@ -255,7 +254,7 @@ export function LianLiWirelessDevicePage({ onSectionNavigate, flex = false }: Li
           : tab === 'lighting' ? <LightingPageShortcut onSectionNavigate={onSectionNavigate} anchors={flex ? lianLiFlexLightingAnchors(boundMacs) : lianLiWirelessLightingAnchors()} />
           : undefined}
       />
-      <div ref={scrollRef} className={`${styles.pageBody} pageBody`}>
+      <TabScroller tabKey={tab} className={`${styles.pageBody} pageBody`}>
         {disconnected && (
           <EmptyState
             icon={<Unplug size={40} />}
@@ -311,7 +310,7 @@ export function LianLiWirelessDevicePage({ onSectionNavigate, flex = false }: Li
             />
           )}
         </div>
-      </div>
+      </TabScroller>
     </div>
   );
 }

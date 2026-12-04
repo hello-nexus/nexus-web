@@ -33,7 +33,7 @@ import styles from './LianLiDevicePage.module.scss';
 import rowStyles from './CoolingFanRow.module.scss';
 import { useReportDeviceWaiting } from './deviceDetecting';
 import { fetchDeviceStructure, setDeviceChain, type ChainEntry } from '../../../api/lighting';
-import { useScrollTopOnChange } from '../../../hooks/useScrollTopOnChange';
+import { TabScroller } from './TabScroller';
 
 const PORT_COUNT = 4;
 const DEFAULT_MAX_FANS = 4;
@@ -55,7 +55,6 @@ interface LianLiDevicePageProps {
 export function LianLiDevicePage({ hubId = LIANLI_PRIMARY_HUB, onSectionNavigate }: LianLiDevicePageProps) {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<LianLiTab>('devices');
-  const scrollRef = useScrollTopOnChange<HTMLDivElement>(activeTab);
   const { numberFormat } = useUnitPrefs();
   const [connection, setConnection] = useState<'unknown' | 'connected' | 'disconnected'>('unknown');
   useReportDeviceWaiting(connection !== 'connected');
@@ -219,7 +218,7 @@ export function LianLiDevicePage({ hubId = LIANLI_PRIMARY_HUB, onSectionNavigate
           : tab === 'lighting' ? <LightingPageShortcut onSectionNavigate={onSectionNavigate} anchors={lianLiLightingAnchors(lighting ?? undefined, hubId)} />
           : undefined}
       />
-      <div ref={scrollRef} className={`${styles.pageBody} pageBody`}>
+      <TabScroller tabKey={tab} className={`${styles.pageBody} pageBody`}>
         {tab === 'devices' && (
           <SettingsSection
             title={t('devices.lianli.portsSection')}
@@ -372,7 +371,7 @@ export function LianLiDevicePage({ hubId = LIANLI_PRIMARY_HUB, onSectionNavigate
             </SettingsSection>
           ))
         )}
-      </div>
+      </TabScroller>
     </div>
   );
 }

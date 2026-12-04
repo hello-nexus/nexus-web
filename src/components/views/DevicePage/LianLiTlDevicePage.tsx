@@ -26,7 +26,7 @@ import { formatNumber, localizeNumbers } from '../../../lib/units';
 import type { DashboardSectionNavigate } from '../../../panel/engine/panelLayoutHelpers';
 import styles from './LianLiDevicePage.module.scss';
 import { useReportDeviceWaiting } from './deviceDetecting';
-import { useScrollTopOnChange } from '../../../hooks/useScrollTopOnChange';
+import { TabScroller } from './TabScroller';
 
 // Polling interval matches the service RpmPollMs.
 const RPM_POLL_MS = 2000;
@@ -45,7 +45,6 @@ interface LianLiTlDevicePageProps {
 export function LianLiTlDevicePage({ onSectionNavigate }: LianLiTlDevicePageProps) {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<'lighting' | 'cooling' | 'screens'>('lighting');
-  const scrollRef = useScrollTopOnChange<HTMLDivElement>(activeTab);
   const { numberFormat } = useUnitPrefs();
   const [connection, setConnection] = useState<'unknown' | 'connected' | 'disconnected'>('unknown');
   useReportDeviceWaiting(connection !== 'connected');
@@ -159,7 +158,7 @@ export function LianLiTlDevicePage({ onSectionNavigate }: LianLiTlDevicePageProp
         activeTab={tab}
         onTabChange={key => setActiveTab(key as 'lighting' | 'cooling' | 'screens')}
       />
-      <div ref={scrollRef} className={`${styles.pageBody} pageBody`}>
+      <TabScroller tabKey={tab} className={`${styles.pageBody} pageBody`}>
         {tab === 'screens' ? (
           <LianLiWirelessScreenTab
             api={lianLiTlScreenApi}
@@ -360,7 +359,7 @@ export function LianLiTlDevicePage({ onSectionNavigate }: LianLiTlDevicePageProp
           </SettingsSection>
           </>
         )}
-      </div>
+      </TabScroller>
     </div>
   );
 }
