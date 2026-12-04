@@ -341,3 +341,68 @@ describe('gen-reference CLI', () => {
     expect(out).toContain('up to date');
   });
 });
+
+describe('Wingman guide shapes', () => {
+  const guide = read(join(SDK, 'docs', 'wingman', 'guide.md'));
+  const catalog = JSON.parse(read(join(SDK, 'docs', 'catalog.json')));
+  const policy = JSON.parse(read(join(SDK, 'docs', 'wingman', 'policy.json')));
+
+  // The public components.md "Supporting types" tables: type name -> field -> required.
+  const documented = (() => {
+    const md = read(join(GUIDE, 'components.md'));
+    const section = md.slice(md.indexOf('### Supporting types'), md.indexOf('<!-- /gen:components -->'));
+    const types = new Map<string, Map<string, boolean>>();
+    let current: Map<string, boolean> | null = null;
+    for (const line of section.split('\n')) {
+      const head = /^#### `(\w+)`/.exec(line);
+      if (head) { current = new Map(); types.set(head[1], current); continue; }
+      const row = /^\| `(\w+)` \| .* \| (yes|no) \|/.exec(line);
+      if (row && current) current.set(row[1], row[2] === 'yes');
+    }
+    return types;
+  })();
+
+  const shapesInGuide = (() => {
+    const text = guide.slice(guide.indexOf('OBJECT SHAPES'), guide.indexOf('ICON NAMES'));
+    const types = new Map<string, Map<string, boolean>>();
+    let current: Map<string, boolean> | null = null;
+    for (const line of text.split('\n')) {
+      const head = /^- (\w+)(?::|$)/.exec(line);
+      if (head) { current = new Map(); types.set(head[1], current); continue; }
+      const row = /^ {2}(\w+)(\*?):/.exec(line);
+      if (row && current) current.set(row[1], row[2] === '*');
+    }
+    return types;
+  })();
+
+  it('lists exactly the supporting types components.md documents, with the same fields and required markers', () => {
+    expect(documented.size).toBeGreaterThan(15);
+    expect([...shapesInGuide.keys()].sort()).toEqual([...documented.keys()].sort());
+    for (const [name, fields] of documented) {
+      expect(Object.fromEntries(shapesInGuide.get(name)!), name).toEqual(Object.fromEntries(fields));
+    }
+  });
+
+  it('names no type that only an excluded component uses', () => {
+    const offered = catalog.components.filter((c: { name: string }) => !policy.excludedComponents.includes(c.name));
+    const text = JSON.stringify(offered.map((c: { props: unknown; events: unknown }) => [c.props, c.events]));
+    for (const name of shapesInGuide.keys()) {
+      const direct = new RegExp(`\\b${name}\\b`).test(text);
+      const viaOther = [...shapesInGuide.entries()].some(([other, fields]) => other !== name && catalog.supportingTypes
+        .find((t: { name: string }) => t.name === other)?.fields.some((f: { type: string }) => new RegExp(`\\b${name}\\b`).test(f.type)) && fields.size > 0);
+      expect(direct || viaOther, name).toBe(true);
+    }
+  });
+
+  it('lists every component components.md documents, except the ones Wingman may not use', () => {
+    const md = read(join(GUIDE, 'components.md'));
+    const section = md.slice(0, md.indexOf('### Supporting types'));
+    const names = [...section.matchAll(/^#### `(\w+)`/gm)].map((m) => m[1]).filter((n) => !policy.excludedComponents.includes(n));
+    expect(names.length).toBeGreaterThan(50);
+    for (const n of names) expect(guide, n).toContain(`- ${n}(`);
+  });
+
+  it('shows the tab item fields that a widget got wrong', () => {
+    expect(guide).toMatch(/- TabsTab\n {2}key\*: string\n {2}label\*: string/);
+  });
+});

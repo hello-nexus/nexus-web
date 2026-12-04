@@ -34,6 +34,39 @@ function componentLines(cat, excluded) {
   return [...byCat].map(([k, v]) => `### ${k}\n${v.join('\n')}`).join('\n\n');
 }
 
+// Every supporting type an offered component's props or event payloads name, and the types those
+// types name in turn, as `- Name: doc` followed by one `field*: type - doc` row per field (* = required).
+function shapeText(f) {
+  let t = f.name + (f.required ? '*' : '');
+  if (f.kind === 'enum' && f.values) t += ': ' + f.values.join('|');
+  else if (f.kind === 'tone') t += ': tone';
+  else if (f.kind === 'color') t += ': color';
+  else if (f.iconName) t += ': icon';
+  else t += ': ' + f.type;
+  return f.doc ? `${t} - ${squash(f.doc)}` : t;
+}
+
+export function shapeNames(cat, excluded) {
+  const byName = new Map(cat.supportingTypes.map((t) => [t.name, t]));
+  const mentions = (text) => [...byName.keys()].filter((n) => new RegExp(`\\b${n}\\b`).test(text));
+  const found = new Set(mentions(JSON.stringify(cat.components.filter((c) => !excluded.has(c.name)).map((c) => [c.props, c.events]))));
+  const queue = [...found];
+  while (queue.length) {
+    for (const n of mentions(JSON.stringify(byName.get(queue.pop()).fields.map((f) => f.type)))) {
+      if (!found.has(n)) { found.add(n); queue.push(n); }
+    }
+  }
+  return cat.supportingTypes.map((t) => t.name).filter((n) => found.has(n));
+}
+
+function shapeLines(cat, excluded) {
+  const byName = new Map(cat.supportingTypes.map((t) => [t.name, t]));
+  return shapeNames(cat, excluded).map((name) => {
+    const t = byName.get(name);
+    return [`- ${name}${t.doc ? `: ${squash(t.doc)}` : ''}`, ...t.fields.map((f) => `  ${shapeText(f)}`)].join('\n');
+  }).join('\n');
+}
+
 function hookLines(cat, excluded) {
   return cat.hooks
     .filter((h) => !excluded.has(h.name) && h.name !== 'mount')
@@ -59,6 +92,15 @@ function exampleWith(sdkDir) {
   return `with: sizes ${JSON.stringify(m.sizes)}, capabilities ${JSON.stringify(caps)}, settings ${JSON.stringify(m.settings)}`;
 }
 
+// During a render only reads that carry no personal data run live; a stand-in replaces the rest.
+function liveActions(cat, policy) {
+  const reads = policy.dispatchCeiling.filter((n) => cat.dispatchActions.find((a) => a.name === n)?.kind === 'read');
+  for (const n of Object.keys(policy.renderStandIns)) {
+    if (!reads.includes(n)) throw new Error(`wingman policy gives a render stand-in to ${n}, which is not a read action in the dispatch ceiling`);
+  }
+  return reads.filter((n) => !(n in policy.renderStandIns));
+}
+
 export function buildWingman(sdkDir, catalogText) {
   const cat = JSON.parse(catalogText);
   const policy = JSON.parse(read(join(sdkDir, 'docs', 'wingman', 'policy.json')));
@@ -69,6 +111,7 @@ export function buildWingman(sdkDir, catalogText) {
   const recipe = read(join(sdkDir, 'docs', 'guide', 'recipes', 'hand-written-sensor', 'widget.mjs'));
   const secs = {
     components: componentLines(cat, excludedC),
+    shapes: shapeLines(cat, excludedC),
     hooks: hookLines(cat, excludedH),
     actions: actionLines(cat, policy.dispatchCeiling),
     tones: cat.tones.join(' | '),
@@ -86,6 +129,7 @@ export function buildWingman(sdkDir, catalogText) {
     'max-label': String(policy.maxSettingLabelChars),
     'example-sensor-with': exampleWith(sdkDir),
     'max-code-kib': String(policy.maxCodeBytes / 1024),
+    'max-renders': String(policy.render.maxRendersPerJob),
     'example-sensor': recipe.trimEnd(),
     'sdk-version': cat.sdk.version,
   };
@@ -107,6 +151,7 @@ export function buildWingman(sdkDir, catalogText) {
     maxSelectOptions: policy.maxSelectOptions,
     maxSettingLabelChars: policy.maxSettingLabelChars,
     maxCodeBytes: policy.maxCodeBytes,
+    render: { ...policy.render, liveActions: liveActions(cat, policy), standIns: policy.renderStandIns },
     sensorFamilies: policy.sensorFamilies,
     settingTypes: policy.settingTypes,
     dispatchAllowed: policy.dispatchCeiling,
