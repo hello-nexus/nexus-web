@@ -17,12 +17,10 @@ export interface WidgetSettingsPatch {
   reset?: string[];
 }
 
-/** The manifest's declared defaults, for a tile that reads no placement's settings. */
+/** The manifest's declared defaults, for a tile that reads no placement's settings. A key without one is null, as the service reports it. */
 export function settingDefaults(entries: readonly { key: string; default?: unknown }[] | undefined): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const entry of entries ?? []) {
-    if (entry.default !== undefined) out[entry.key] = entry.default;
-  }
+  for (const entry of entries ?? []) out[entry.key] = entry.default ?? null;
   return out;
 }
 
@@ -64,7 +62,7 @@ export class WidgetSettingsBridge {
   private readonly listeners = new Set<WidgetSettingsListener>();
 
   /** Names the app so the service can answer with its manifest defaults for a tile whose placement is not saved yet. */
-  private readonly appId: string | undefined;
+  private appId: string | undefined;
 
   constructor(instanceId: string, appId?: string) { this.instanceId = instanceId; this.appId = appId; }
 
@@ -72,6 +70,7 @@ export class WidgetSettingsBridge {
   static for(instanceId: string, appId?: string): WidgetSettingsBridge {
     let b = shared.get(instanceId);
     if (!b) { b = new WidgetSettingsBridge(instanceId, appId); shared.set(instanceId, b); }
+    else if (!b.appId && appId) b.appId = appId;
     return b;
   }
 
