@@ -46,6 +46,14 @@
     "sensor"
   ],
   "renderStandIns": {
+    "audio.mixer": {
+      "supported": true,
+      "sessions": [
+        { "id": "sample-music", "name": "Sample Music", "volume": 0.8, "muted": false, "active": true },
+        { "id": "sample-chat", "name": "Sample Chat", "volume": 0.5, "muted": false, "active": true },
+        { "id": "sample-game", "name": "Sample Game", "volume": 0.3, "muted": true, "active": false }
+      ]
+    },
     "system.specs": {
       "manufacturer": "Sample Co",
       "model": "Sample PC",
@@ -96,6 +104,14 @@
     "displays.setBrightness",
     "devices.list",
     "cooling.state",
+    "cooling.profiles",
+    "cooling.applyProfile",
+    "cooling.presets",
+    "cooling.applyPreset",
+    "cooling.setFanSpeed",
+    "cooling.releaseFan",
+    "profiles.list",
+    "profiles.switch",
     "lighting.state",
     "lighting.brightness",
     "lighting.setBrightness",
@@ -113,6 +129,12 @@
     "audio.setMute",
     "audio.mic",
     "audio.setMicMute",
+    "audio.mixer",
+    "audio.setAppVolume",
+    "audio.setAppMute",
+    "audio.devices",
+    "audio.setDefaultOutput",
+    "audio.setDefaultInput",
     "system.specs"
   ],
   "excludedComponents": [

@@ -3,9 +3,11 @@ import type { WingmanWidget } from '../../../api/wingmanWidgets';
 /** Dispatch actions a Wingman widget can request, as the service allows them. */
 export const WINGMAN_WIDGET_ACTIONS = [
   'screentime.today', 'displays.list', 'displays.panelVariant', 'displays.setBrightness', 'devices.list',
-  'cooling.state', 'lighting.state', 'lighting.brightness', 'lighting.setBrightness', 'lighting.setColor', 'lighting.setMode',
+  'cooling.state', 'cooling.profiles', 'cooling.applyProfile', 'cooling.presets', 'cooling.applyPreset', 'cooling.setFanSpeed',
+  'cooling.releaseFan', 'profiles.list', 'profiles.switch', 'lighting.state', 'lighting.brightness', 'lighting.setBrightness', 'lighting.setColor', 'lighting.setMode',
   'lighting.effects', 'lighting.setEffect', 'lighting.presets', 'lighting.applyPreset', 'media.nowPlaying', 'media.transport',
-  'media.seek', 'media.setVolume', 'audio.volume', 'audio.setMute', 'audio.mic', 'audio.setMicMute', 'system.specs',
+  'media.seek', 'media.setVolume', 'audio.volume', 'audio.setMute', 'audio.mic', 'audio.setMicMute', 'audio.mixer', 'audio.setAppVolume',
+  'audio.setAppMute', 'audio.devices', 'audio.setDefaultOutput', 'audio.setDefaultInput', 'system.specs',
 ] as const;
 
 type Translate = (key: string) => string;

@@ -41,7 +41,7 @@ create_widget / update_widget FIELDS
   "net.fetch": bare public hostnames or "*.example.com" (max {{max-list}}). No scheme, port, path or IP address. Nexus cloud hosts (hellonexus.com and its subdomains) are rejected: Wingman widgets and side-loaded apps cannot reach Nexus cloud hosts. Use a third-party API.
   "dispatch": action names from this list only: {{dispatch-list}}.
   "appData": true.
-  Any other capability (rgb, audio, telemetry, mediaImport, code, driver, cooling writes) is rejected.
+  Any other capability (rgb, audio, telemetry, mediaImport, code, driver) is rejected.
 - settings: [{ key, type, label, default, min, max, step, filter, options }] (max {{max-settings}}). Types: {{setting-types}}. A key looks like refreshMs. The user edits them per tile; read them with useSettings(). A select needs 1 to {{max-options}} options. A setting label is at most {{max-label}} characters.
 - code: the full widget.mjs source (max {{max-code-kib}} KiB).
 

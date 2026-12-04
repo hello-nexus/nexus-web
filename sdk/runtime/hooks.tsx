@@ -204,7 +204,7 @@ export async function request(url: string, init?: RequestInit): Promise<Response
   return globalThis.nexus.net.fetch(url, init);
 }
 
-/** Emit a gated host action (see the dispatch action list; apps get no cooling writes). Returns the
+/** Emit a gated host action (see the dispatch action list). Returns the
  *  dispatch result so callers can await it; fire-and-forget is fine too. */
 export function useDispatch(): (action: string, args?: Record<string, unknown>) => Promise<unknown> {
   const store = useStore();
@@ -242,7 +242,7 @@ export function useHostAction<T = unknown>(
   return { data, loading };
 }
 
-/** Push data source for the non-sensor state a dispatch read action returns. `name` is the read action it mirrors (`media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`) and needs that same action in `capabilities.dispatch`; `data` has the action's `result` shape, delivered when Nexus announces a change. An unknown or ungranted topic leaves `error` set. */
+/** Push data source for the non-sensor state a dispatch read action returns. `name` is the read action it mirrors (`media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`, `audio.mixer`) and needs that same action in `capabilities.dispatch`; `data` has the action's `result` shape, delivered when Nexus announces a change. An unknown or ungranted topic leaves `error` set. */
 export function useTopic<T = unknown>(name: string): { data: T | undefined; error: string | undefined; loading: boolean } {
   const store = useStore();
   const [state, setState] = useState<{ data: T | undefined; error: string | undefined; loading: boolean }>({ data: undefined, error: undefined, loading: true });

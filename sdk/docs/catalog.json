@@ -5788,7 +5788,7 @@
     {
       "name": "useDispatch",
       "signature": "useDispatch(): (action: string, args?: Record<string, unknown>) => Promise<unknown>",
-      "description": "Emit a gated host action (see the dispatch action list; apps get no cooling writes). Returns the dispatch result so callers can await it; fire-and-forget is fine too.",
+      "description": "Emit a gated host action (see the dispatch action list). Returns the dispatch result so callers can await it; fire-and-forget is fine too.",
       "requires": "dispatch"
     },
     {
@@ -5800,7 +5800,7 @@
     {
       "name": "useTopic",
       "signature": "useTopic<T = unknown>(name: string): { data: T | undefined; error: string | undefined; loading: boolean }",
-      "description": "Push data source for the non-sensor state a dispatch read action returns. `name` is the read action it mirrors (`media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`) and needs that same action in `capabilities.dispatch`; `data` has the action's `result` shape, delivered when Nexus announces a change. An unknown or ungranted topic leaves `error` set.",
+      "description": "Push data source for the non-sensor state a dispatch read action returns. `name` is the read action it mirrors (`media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`, `audio.mixer`) and needs that same action in `capabilities.dispatch`; `data` has the action's `result` shape, delivered when Nexus announces a change. An unknown or ungranted topic leaves `error` set.",
       "requires": "dispatch",
       "since": "3.1.13-0"
     },
@@ -6163,17 +6163,229 @@
       "topic": false
     },
     {
+      "name": "audio.mixer",
+      "kind": "read",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ supported: boolean, sessions: [{ id, name, volume, muted, active }] }`",
+      "notes": "The apps playing sound on the default output, one strip per app. `id` is the lowercase process name (`spotify`) or `@system` for system sounds, and is what the two write actions take; `volume` is 0..1; `active` is false while an app holds the output but plays nothing. `supported` is false on macOS and Linux, and on Windows until the user-session helper is connected. It lists the apps the user runs, so a Wingman render gets sample strips. A topic: pushed when strips change (meter peaks are left out), and while a widget subscribes the service samples at meter rate.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "audio.mixer"
+      },
+      "topic": true
+    },
+    {
+      "name": "audio.setAppVolume",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ id: string, volume: number 0..1 }`",
+      "argKeys": [
+        "id",
+        "volume"
+      ],
+      "result": "`{ ok, message?, error?, applied? }`",
+      "notes": "Sets one app's level, the same change as the Mixer page's slider (Nexus remembers it for the app's next launch as the Mixer does). Errors come back as `message`: `missing id`, `volume must be 0..1`, or `unknown app` (the id is not in `audio.mixer` now).",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "audio.setAppVolume"
+      },
+      "topic": false
+    },
+    {
+      "name": "audio.setAppMute",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ id: string, muted: boolean }`",
+      "argKeys": [
+        "id",
+        "muted"
+      ],
+      "result": "`{ ok, message?, error?, applied? }`",
+      "notes": "Mutes or unmutes one app. `muted` must be a JSON boolean. Errors come back as `message`: `missing id`, `muted must be true or false`, or `unknown app`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "audio.setAppMute"
+      },
+      "topic": false
+    },
+    {
+      "name": "audio.devices",
+      "kind": "read",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ outputs: [{ id, name, isDefault }], inputs: [{ id, name, isDefault }] }`",
+      "notes": "The sound output and input devices Nexus sees, with the current defaults marked, in the user's saved order.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "audio.devices"
+      },
+      "topic": false
+    },
+    {
+      "name": "audio.setDefaultOutput",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ id: string }`",
+      "argKeys": [
+        "id"
+      ],
+      "result": "`{ ok, message?, error?, applied? }`",
+      "notes": "Makes an output from `audio.devices` the default, the same switch as the Mixer page's. Errors come back as `message`: `missing id`, `unknown output device` (an input id or an id not in the list), or `failed to set output device`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "audio.setDefaultOutput"
+      },
+      "topic": false
+    },
+    {
+      "name": "audio.setDefaultInput",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ id: string }`",
+      "argKeys": [
+        "id"
+      ],
+      "result": "`{ ok, message?, error?, applied? }`",
+      "notes": "Makes an input from `audio.devices` the default. Errors come back as `message`: `missing id`, `unknown input device`, or `failed to set input device`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "audio.setDefaultInput"
+      },
+      "topic": false
+    },
+    {
       "name": "cooling.state",
       "kind": "read",
       "origin": "service",
       "args": "none",
       "result": "`{ channels: FanChannel[], sources: TemperatureSource[] }`",
-      "notes": "Read only. Apps get no cooling writes. A topic: it is pushed when cooling changes.",
+      "notes": "Fan channels and temperature sources. The writes are `cooling.setFanSpeed`, `cooling.releaseFan`, `cooling.applyProfile` and `cooling.applyPreset`. A topic: it is pushed when cooling changes.",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "cooling.state"
       },
       "topic": true
+    },
+    {
+      "name": "cooling.profiles",
+      "kind": "read",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ profiles: [{ name, description }], active: string }`",
+      "notes": "The built-in fan profiles `off`, `silent`, `balanced`, `turbo`, `max` and `custom`, and the one in effect (`custom` once a fan has been set by hand). `off` hands every fan back to its own hardware control.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "cooling.profiles"
+      },
+      "topic": false
+    },
+    {
+      "name": "cooling.applyProfile",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ name: string }`",
+      "argKeys": [
+        "name"
+      ],
+      "result": "`{ ok, message?, error?, applied? }`",
+      "notes": "Applies the profile the way the Cooling page and the Stream Deck do: fans move onto its curve, except pinned ones (pumps and GPU fans by default). The name is case-insensitive and `auto` means `off`. Errors come back as `message`: `missing name`, `unknown profile`, or `cooling disabled` when cooling is turned off in Settings. Nexus's thermal guard and every device's own minimums still apply.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "cooling.applyProfile"
+      },
+      "topic": false
+    },
+    {
+      "name": "cooling.presets",
+      "kind": "read",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ presets: [{ id, name, mode }], activeId: string \\| null }`",
+      "notes": "The user's saved cooling presets. `mode` is the built-in profile a preset restores.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "cooling.presets"
+      },
+      "topic": false
+    },
+    {
+      "name": "cooling.applyPreset",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ id: string }`",
+      "argKeys": [
+        "id"
+      ],
+      "result": "`{ ok, message?, error?, applied? }`",
+      "notes": "Activates the preset the way the Cooling page and the Stream Deck do. Errors come back as `message`: `missing id`, `unknown preset`, or `cooling disabled`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "cooling.applyPreset"
+      },
+      "topic": false
+    },
+    {
+      "name": "cooling.setFanSpeed",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ channel: string, percent: number 0..100 }`",
+      "argKeys": [
+        "channel",
+        "percent"
+      ],
+      "result": "`{ ok, message?, channel, percent, mode }`",
+      "notes": "`channel` is a channel `id` from `cooling.state`. Holds that fan at a fixed speed, like the Cooling page's manual slider: it leaves its curve until `cooling.releaseFan` or `cooling.applyProfile` gives it one back. `percent` in the result is the speed that landed, not the speed asked for: a pump or fan with a device minimum is held at it (and `message` says so). Nexus's thermal guard stays in charge: while it raises or trips cooling it overrides any manual speed within one engine tick (about a second) and the fan returns to the stored speed when it ends. Errors come back as `{ ok: false, message }`: `missing channel`, `percent must be a number from 0 to 100`, `unknown fan channel`, `this channel is read-only` (a telemetry-only channel), `this fan is not under Nexus control` (the user took it out of Nexus control), or `cooling disabled`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "cooling.setFanSpeed"
+      },
+      "topic": false
+    },
+    {
+      "name": "cooling.releaseFan",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ channel: string }`",
+      "argKeys": [
+        "channel"
+      ],
+      "result": "`{ ok, message?, error?, applied? }`",
+      "notes": "Hands the fan back to its own hardware (BIOS or device) control and drops its manual speed and curve, the same as the Cooling page's Auto button. To put fans back on a curve, apply a profile other than `off` with `cooling.applyProfile`. Errors come back as `message`: `missing channel`, `unknown fan channel`, or `cooling disabled`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "cooling.releaseFan"
+      },
+      "topic": false
+    },
+    {
+      "name": "profiles.list",
+      "kind": "read",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ profiles: [{ id, name }], activeId: string \\| null }`",
+      "notes": "The user's settings profiles.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "profiles.list"
+      },
+      "topic": false
+    },
+    {
+      "name": "profiles.switch",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ id: string }`",
+      "argKeys": [
+        "id"
+      ],
+      "result": "`{ ok, message?, error?, applied? }`",
+      "notes": "Switches every per-profile setting at once: fans, lighting, layout and each app's `useAppData` document. A switch remounts every app against the new profile, so the service answers first and switches about 300 ms later; code after `await dispatch(...)` may never run, and anything you still need belongs in `useAppData` or `useLocalState`, not memory. `ok: true` means the id exists and the switch is scheduled. Errors come back as `message`: `missing id` or `unknown profile`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "profiles.switch"
+      },
+      "topic": false
     },
     {
       "name": "devices.list",
@@ -6296,6 +6508,14 @@
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "audio.volume"
+      },
+      "hook": "useTopic"
+    },
+    {
+      "name": "audio.mixer",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "audio.mixer"
       },
       "hook": "useTopic"
     }
@@ -6630,6 +6850,18 @@
   },
   "recipes": [
     {
+      "name": "app-mixer",
+      "title": "App Mixer",
+      "repoPath": "sdk/docs/guide/recipes/app-mixer",
+      "packagePath": "recipes/app-mixer",
+      "authoringPath": "A",
+      "whenToUse": "Use it for a per-app volume mixer and output picker: audio.mixer lists the apps playing sound (the topic of the same name pushes changes), audio.setAppVolume and audio.setAppMute change one app, and audio.devices with audio.setDefaultOutput switch where sound plays.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
+      ]
+    },
+    {
       "name": "brightness-control",
       "title": "Brightness Control",
       "repoPath": "sdk/docs/guide/recipes/brightness-control",
@@ -6660,6 +6892,18 @@
       "packagePath": "recipes/device-list",
       "authoringPath": "A",
       "whenToUse": "Use it for a list of records that can run long: `Tabs` filter, `InfoRows` show label and value rows, and `Pager` pages through them (it renders nothing for a single page). The page number is clamped on every render because the data can shrink while you are on a later page. `InfoRows`, `Tabs` and `Pager` are newer components, so the manifest sets `min_nexus_version`.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
+      ]
+    },
+    {
+      "name": "fan-control",
+      "title": "Fan Control",
+      "repoPath": "sdk/docs/guide/recipes/fan-control",
+      "packagePath": "recipes/fan-control",
+      "authoringPath": "A",
+      "whenToUse": "Use it for fan control: cooling.profiles and cooling.presets list what the user saved, cooling.applyProfile and cooling.applyPreset switch them, cooling.setFanSpeed holds one fan at a speed and cooling.releaseFan gives it back to automatic control. The speed that landed comes back in the result, because Nexus keeps each device's minimum and its thermal protection in charge.",
       "files": [
         "index.tsx",
         "manifest.json"
@@ -6756,6 +7000,18 @@
       "packagePath": "recipes/now-playing",
       "authoringPath": "A",
       "whenToUse": "Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it. Frames arrive on player events, not every second, so the app advances the position locally from the frame's arrival time while playing.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
+      ]
+    },
+    {
+      "name": "profile-switcher",
+      "title": "Profile Switcher",
+      "repoPath": "sdk/docs/guide/recipes/profile-switcher",
+      "packagePath": "recipes/profile-switcher",
+      "authoringPath": "A",
+      "whenToUse": "Use it to switch settings profiles: profiles.list reads them and profiles.switch changes every per-profile setting at once. The switch remounts the app, so the service answers first and the app restarts about a third of a second later; keep nothing you need only in memory.",
       "files": [
         "index.tsx",
         "manifest.json"

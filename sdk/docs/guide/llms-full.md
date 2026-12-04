@@ -1747,10 +1747,10 @@ Rules:
 3. `useSettings()` is read-only. It returns the stored setting values, live. There is no setter.
 4. `useLocalState(defaults)` is per instance of the tile. Its setter merges shallowly. Use `useAppData` for state shared by every instance and every surface.
 5. `useTick(ms)` has a minimum interval of 16 ms. Pass `null` to stop it.
-6. `useFetch` refreshes at most every 30 seconds. `useHostAction` polls at most every 2 seconds and defaults to 5 seconds. For `media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state` and `audio.volume`, `useTopic` pushes instead of polling.
+6. `useFetch` refreshes at most every 30 seconds. `useHostAction` polls at most every 2 seconds and defaults to 5 seconds. For `media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume` and `audio.mixer`, `useTopic` pushes instead of polling.
 7. `useSensor` returns the reading object, not a number. See [Sensors](sensors.md).
 8. `useHostAction(action)` returns `{ data, loading }` where `data` is the action's `result`, not the `{ ok, result }` envelope. `useDispatch()` returns the envelope, or `null` when the call failed (any non-2xx status). Use `res?.ok`.
-9. `useTopic(name)` returns `{ data, error, loading }`. `name` is the dispatch read action it mirrors, one of `media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state` or `audio.volume`, and it needs that action in `capabilities.dispatch`. `data` is that action's `result`. Updates arrive when Nexus announces a change, at most twice a second, and an identical result is not delivered again. `media.nowPlaying` pushes on player events. `displays.list` pushes on display topology and power changes, not on brightness writes, and is otherwise refreshed at most every 30 seconds. `lighting.state`, `cooling.state` and `audio.volume` push when Nexus announces a lighting, cooling or volume change. An unknown or ungranted name sets `error`, it never leaves `data` silently empty. FPS and `/api/*` have no topic.
+9. `useTopic(name)` returns `{ data, error, loading }`. `name` is the dispatch read action it mirrors, one of `media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume` or `audio.mixer`, and it needs that action in `capabilities.dispatch`. `data` is that action's `result`. Updates arrive when Nexus announces a change, at most twice a second, and an identical result is not delivered again. `media.nowPlaying` pushes on player events. `displays.list` pushes on display topology and power changes, not on brightness writes, and is otherwise refreshed at most every 30 seconds. `lighting.state`, `cooling.state` and `audio.volume` push when Nexus announces a lighting, cooling or volume change. `audio.mixer` pushes when an app starts or stops playing or its level changes; while a widget subscribes, the service samples audio sessions at meter rate, so unsubscribe (unmount) when the mixer is not shown. An unknown or ungranted name sets `error`, it never leaves `data` silently empty. FPS and `/api/*` have no topic.
 10. Guard `useTopic` for older hosts: `if (typeof useTopic === 'function')`, and fall back to `useHostAction`. Guard `track` for older hosts: `if (typeof track === 'function') track('level_done')`.
 
 <!-- gen:hooks -->
@@ -1771,9 +1771,9 @@ Rules:
 | `useSensor(id: string): unknown` | `sensors.read` | Subscribes to sensor readings matching `id` (a glob; needs a matching `sensors.read` grant). Returns the latest reading object `{ id, name, type, units, value, formatted, parentId, parentName, timestamp }`, not a number, and `undefined` until the first reading arrives or when nothing matches. Typed `unknown`: narrow it before use. |
 | `useSensors(pattern: string): SensorReading[]` | `sensors.read` | Subscribes to every sensor matching the glob `pattern` (needs a matching `sensors.read` grant) and returns all current matches as a list sorted by `id`: `{ id, name, type, units, value, formatted, parentId, parentName, timestamp }`. A sensor that stops reporting drops out of the list. Empty until the first frame arrives or when nothing matches. |
 | `useFetch<T = unknown>(url: string \| null, opts?: { refreshMs?: number }): { data: T \| undefined; error: unknown; loading: boolean }` | `net.fetch` | Brokered HTTPS fetch through the host proxy (needs the net.fetch grant). |
-| `useDispatch(): (action: string, args?: Record<string, unknown>) => Promise<unknown>` | `dispatch` | Emit a gated host action (see the dispatch action list; apps get no cooling writes). Returns the dispatch result so callers can await it; fire-and-forget is fine too. |
+| `useDispatch(): (action: string, args?: Record<string, unknown>) => Promise<unknown>` | `dispatch` | Emit a gated host action (see the dispatch action list). Returns the dispatch result so callers can await it; fire-and-forget is fine too. |
 | `useHostAction<T = unknown>(action: string, opts?: { args?: Record<string, unknown>; refreshMs?: number }): { data: T \| undefined; loading: boolean }` | `dispatch` | Host-action data source: poll a dispatch action on a refresh schedule and surface its `result`. Mirrors a `host` action poll - the way first-party widgets read host-internal state (e.g. screentime.today, the displays list) that isn't a sensor or a public HTTPS endpoint. The action must be in the manifest's capabilities.dispatch allowlist. |
-| `useTopic<T = unknown>(name: string): { data: T \| undefined; error: string \| undefined; loading: boolean }` | `dispatch` | Push data source for the non-sensor state a dispatch read action returns. `name` is the read action it mirrors (`media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`) and needs that same action in `capabilities.dispatch`; `data` has the action's `result` shape, delivered when Nexus announces a change. An unknown or ungranted topic leaves `error` set. |
+| `useTopic<T = unknown>(name: string): { data: T \| undefined; error: string \| undefined; loading: boolean }` | `dispatch` | Push data source for the non-sensor state a dispatch read action returns. `name` is the read action it mirrors (`media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`, `audio.mixer`) and needs that same action in `capabilities.dispatch`; `data` has the action's `result` shape, delivered when Nexus announces a change. An unknown or ungranted topic leaves `error` set. |
 | `useLatest<T>(value: T): { current: T }` |  | A stable ref to the latest value (helper for event handlers). |
 | `useAppData<T>(key: string, initial: T): { value: T; ready: boolean; revision: number; update: (fn: (current: T) => T) => Promise<boolean>; put: (baseRevision: number, data: T) => Promise<AppDataCasResult<T>>; }` | `appData` | Generic per-app JSON document of the ACTIVE profile, shared by every running instance of this app (see the nexus.app/1 `appData` capability); switching profile remounts the app against that profile's document. `value` is `initial` until the first read arrives (`ready` false); a push from another instance replaces `value`/`revision` live. A failed initial read retries with backoff on its own, except a permanent error (400/403/404), which leaves the widget at `ready: false` rather than spin forever on a request that can't succeed. |
 | `useAudio(): AppAudio` | `audio` | Generic PCM sampler for a Tier 2 app: synthesize instrument/sfx samples as Float32Array PCM in the worker, load them once, then schedule playback through the host's WebAudio document (workers have no AudioContext). See the nexus.app/1 `audio` capability for when `available` is false - the widget never has to special-case that itself, since every method is a no-op in that case. The returned object is stable for the life of the mount. |
@@ -1825,7 +1825,7 @@ if (usePreview()) return <Text value="42 C" />;
 
 # Dispatch actions
 
-Host actions let an app read Nexus state or ask Nexus to do something that is not a sensor or an HTTPS call. Call them with `useDispatch()`, poll them with `useHostAction()`, or for `media.nowPlaying` and `displays.list` receive pushes with `useTopic()`. A topic needs the same `capabilities.dispatch` entry as the action.
+Host actions let an app read Nexus state or ask Nexus to do something that is not a sensor or an HTTPS call. Call them with `useDispatch()`, poll them with `useHostAction()`, or for `media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume` and `audio.mixer` receive pushes with `useTopic()`. A topic needs the same `capabilities.dispatch` entry as the action.
 
 Rules:
 
@@ -1833,7 +1833,7 @@ Rules:
 2. A dispatch call returns `{ ok: boolean, result?: unknown }` when the service answers with a 2xx status, and `null` for every other outcome: any non-2xx status (400, 403, 404, 429, 500) and any transport failure. The app never sees the service's error text. Always write `const res = await dispatch(...); if (!res?.ok) { /* failed */ }`. `useHostAction` unwraps a successful envelope to `result` and leaves `data` undefined otherwise.
 3. A 2xx envelope can still be a failure the action reports itself, for example `{ ok: true, result: { ok: false, message: "hex must be #RRGGBB" } }` from `lighting.setColor`, or `{ ok: true, result: null }` from `displays.setBrightness` with a bad argument. Check `res.result` before reading it.
 4. At most 20 calls per second per app. More is answered 429, which reaches the app as `null`.
-5. Apps get no cooling writes. `cooling.state` is read-only.
+5. Cooling writes go through the same code as the Cooling page, so Nexus's own safety stays in charge: each device's pump and fan minimums apply to what you set, and the thermal guard overrides a manual speed within about a second while it raises or trips cooling. A profile switch (`profiles.switch`) remounts the app, so the service answers first and switches about 300 ms later.
 6. `diagnostics.supportBundle` is handled by the Nexus web host instead of the service and answers with `{ ok: false, error }` itself. `app.install` and `app.installStatus` only work for apps that declare a `driver` block, which only bundled apps may do.
 7. A preview render (catalog) answers every call with `{ ok: false }`.
 
@@ -1853,7 +1853,7 @@ When a call returns `null`, check in this order: the action is listed in `capabi
 ## Action list
 
 <!-- gen:actions -->
-28 actions exist.
+42 actions exist.
 
 | Action | Kind | Arguments | Result | Notes |
 | --- | --- | --- | --- | --- |
@@ -1878,7 +1878,21 @@ When a call returns `null`, check in this order: the action is listed in `capabi
 | `audio.setMute` | write | `{ muted: boolean }` | `{ supported, volume, muted }` | `muted` must be a JSON boolean; anything else returns `{ ok: false, message: "muted must be true or false" }`. |
 | `audio.mic` | read | none | `{ supported, volume, muted }` | The default microphone, same shape as `audio.volume`. `supported` is false where the platform has no capture path. Not a topic. |
 | `audio.setMicMute` | write | `{ muted: boolean }` | `{ supported, volume, muted }` | Same argument check as `audio.setMute`; returns the microphone state. |
-| `cooling.state` | read | none | `{ channels: FanChannel[], sources: TemperatureSource[] }` | Read only. Apps get no cooling writes. A topic: it is pushed when cooling changes. |
+| `audio.mixer` | read | none | `{ supported: boolean, sessions: [{ id, name, volume, muted, active }] }` | The apps playing sound on the default output, one strip per app. `id` is the lowercase process name (`spotify`) or `@system` for system sounds, and is what the two write actions take; `volume` is 0..1; `active` is false while an app holds the output but plays nothing. `supported` is false on macOS and Linux, and on Windows until the user-session helper is connected. It lists the apps the user runs, so a Wingman render gets sample strips. A topic: pushed when strips change (meter peaks are left out), and while a widget subscribes the service samples at meter rate. |
+| `audio.setAppVolume` | write | `{ id: string, volume: number 0..1 }` | `{ ok, message?, error?, applied? }` | Sets one app's level, the same change as the Mixer page's slider (Nexus remembers it for the app's next launch as the Mixer does). Errors come back as `message`: `missing id`, `volume must be 0..1`, or `unknown app` (the id is not in `audio.mixer` now). |
+| `audio.setAppMute` | write | `{ id: string, muted: boolean }` | `{ ok, message?, error?, applied? }` | Mutes or unmutes one app. `muted` must be a JSON boolean. Errors come back as `message`: `missing id`, `muted must be true or false`, or `unknown app`. |
+| `audio.devices` | read | none | `{ outputs: [{ id, name, isDefault }], inputs: [{ id, name, isDefault }] }` | The sound output and input devices Nexus sees, with the current defaults marked, in the user's saved order. |
+| `audio.setDefaultOutput` | write | `{ id: string }` | `{ ok, message?, error?, applied? }` | Makes an output from `audio.devices` the default, the same switch as the Mixer page's. Errors come back as `message`: `missing id`, `unknown output device` (an input id or an id not in the list), or `failed to set output device`. |
+| `audio.setDefaultInput` | write | `{ id: string }` | `{ ok, message?, error?, applied? }` | Makes an input from `audio.devices` the default. Errors come back as `message`: `missing id`, `unknown input device`, or `failed to set input device`. |
+| `cooling.state` | read | none | `{ channels: FanChannel[], sources: TemperatureSource[] }` | Fan channels and temperature sources. The writes are `cooling.setFanSpeed`, `cooling.releaseFan`, `cooling.applyProfile` and `cooling.applyPreset`. A topic: it is pushed when cooling changes. |
+| `cooling.profiles` | read | none | `{ profiles: [{ name, description }], active: string }` | The built-in fan profiles `off`, `silent`, `balanced`, `turbo`, `max` and `custom`, and the one in effect (`custom` once a fan has been set by hand). `off` hands every fan back to its own hardware control. |
+| `cooling.applyProfile` | write | `{ name: string }` | `{ ok, message?, error?, applied? }` | Applies the profile the way the Cooling page and the Stream Deck do: fans move onto its curve, except pinned ones (pumps and GPU fans by default). The name is case-insensitive and `auto` means `off`. Errors come back as `message`: `missing name`, `unknown profile`, or `cooling disabled` when cooling is turned off in Settings. Nexus's thermal guard and every device's own minimums still apply. |
+| `cooling.presets` | read | none | `{ presets: [{ id, name, mode }], activeId: string \\| null }` | The user's saved cooling presets. `mode` is the built-in profile a preset restores. |
+| `cooling.applyPreset` | write | `{ id: string }` | `{ ok, message?, error?, applied? }` | Activates the preset the way the Cooling page and the Stream Deck do. Errors come back as `message`: `missing id`, `unknown preset`, or `cooling disabled`. |
+| `cooling.setFanSpeed` | write | `{ channel: string, percent: number 0..100 }` | `{ ok, message?, channel, percent, mode }` | `channel` is a channel `id` from `cooling.state`. Holds that fan at a fixed speed, like the Cooling page's manual slider: it leaves its curve until `cooling.releaseFan` or `cooling.applyProfile` gives it one back. `percent` in the result is the speed that landed, not the speed asked for: a pump or fan with a device minimum is held at it (and `message` says so). Nexus's thermal guard stays in charge: while it raises or trips cooling it overrides any manual speed within one engine tick (about a second) and the fan returns to the stored speed when it ends. Errors come back as `{ ok: false, message }`: `missing channel`, `percent must be a number from 0 to 100`, `unknown fan channel`, `this channel is read-only` (a telemetry-only channel), `this fan is not under Nexus control` (the user took it out of Nexus control), or `cooling disabled`. |
+| `cooling.releaseFan` | write | `{ channel: string }` | `{ ok, message?, error?, applied? }` | Hands the fan back to its own hardware (BIOS or device) control and drops its manual speed and curve, the same as the Cooling page's Auto button. To put fans back on a curve, apply a profile other than `off` with `cooling.applyProfile`. Errors come back as `message`: `missing channel`, `unknown fan channel`, or `cooling disabled`. |
+| `profiles.list` | read | none | `{ profiles: [{ id, name }], activeId: string \\| null }` | The user's settings profiles. |
+| `profiles.switch` | write | `{ id: string }` | `{ ok, message?, error?, applied? }` | Switches every per-profile setting at once: fans, lighting, layout and each app's `useAppData` document. A switch remounts every app against the new profile, so the service answers first and switches about 300 ms later; code after `await dispatch(...)` may never run, and anything you still need belongs in `useAppData` or `useLocalState`, not memory. `ok: true` means the id exists and the switch is scheduled. Errors come back as `message`: `missing id` or `unknown profile`. |
 | `devices.list` | read | none | `{ devices: [{ id, name, category, connected, firmwareVersion }] }` | Serials and warnings stay host-side. |
 | `system.specs` | read | none | `{ manufacturer, model, family, serial, windowsProductKey, windowsActivated, pcName, osBuild, processor, motherboard, memory, storage, graphicsCard, monitor, soundCard, networkCard, nexusVersion }` | Contains the PC serial number and Windows product key. Show it only when the user asks for it. |
 | `system.openUrl` | write | `{ url: string }` | `{ ok, message?, error?, applied? }` | Opens `https:` links whose host is in the app's own `net.fetch` list, or a plain `mailto:` address. Anything else returns `message: "url not permitted"`. Far tighter rate limit than the other actions: `message: "rate limit exceeded"`. |
@@ -2561,6 +2575,81 @@ Rules:
 4. A recipe that sets `min_nexus_version` uses a component, prop or hook that older Nexus versions lack. Keep the field when you keep that code.
 
 <!-- gen:recipes -->
+## app-mixer
+
+App Mixer. Path A. Use it for a per-app volume mixer and output picker: audio.mixer lists the apps playing sound (the topic of the same name pushes changes), audio.setAppVolume and audio.setAppMute change one app, and audio.devices with audio.setDefaultOutput switch where sound plays.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction, useTopic } from '@hello-nexus/sdk';
+import { Stack, Text, Slider, Toggle, Select, Empty } from '@hello-nexus/sdk/ui';
+
+interface Strip { id: string; name: string; volume: number; muted: boolean; active: boolean }
+interface Device { id: string; name: string; isDefault: boolean }
+
+function App() {
+  // audio.mixer is a topic: strips are pushed as apps start, stop or change level.
+  const mixer = useTopic<{ supported: boolean; sessions: Strip[] }>('audio.mixer').data;
+  const devices = useHostAction<{ outputs: Device[] }>('audio.devices', { refreshMs: 10000 }).data;
+  const dispatch = useDispatch();
+  if (!mixer) return <Empty title="Reading the mixer" icon="volume" compact />;
+  if (!mixer.supported) return <Empty title="Per-app volume is not available here" icon="volume" compact />;
+  const current = devices?.outputs.find((d) => d.isDefault)?.id;
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      {devices && devices.outputs.length > 1 ? (
+        <Select
+          value={current}
+          ariaLabel="Output"
+          options={devices.outputs.map((d) => ({ value: d.id, label: d.name }))}
+          onChange={(id) => { void dispatch('audio.setDefaultOutput', { id }); }}
+        />
+      ) : null}
+      {mixer.sessions.length === 0 ? <Text value="No app is playing sound" size={12} /> : null}
+      {mixer.sessions.slice(0, 4).map((a) => (
+        <Stack key={a.id} direction="row" align="center" gap={8}>
+          <Slider
+            label={a.name}
+            value={Math.round(a.volume * 100)}
+            min={0}
+            max={100}
+            step={1}
+            onChange={(v) => { void dispatch('audio.setAppVolume', { id: a.id, volume: v / 100 }); }}
+          />
+          <Toggle label={`Mute ${a.name}`} value={a.muted} size="sm" onChange={(muted) => { void dispatch('audio.setAppMute', { id: a.id, muted }); }} />
+        </Stack>
+      ))}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.app-mixer",
+  "name": "App Mixer",
+  "version": "0.1.0",
+  "description": "Per-app volume and mute, and the default sound output.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x4"],
+  "default_size": "4x4",
+  "capabilities": {
+    "dispatch": ["audio.mixer", "audio.setAppVolume", "audio.setAppMute", "audio.devices", "audio.setDefaultOutput"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
 ## brightness-control
 
 Brightness Control. Path A. Two sliders and a picker: the master lighting brightness, and the brightness of one display or panel chosen from `displays.list`, which lists monitors and the panels with a settable backlight (cooler LCDs, Tryx Panorama, the Q-series panel). Each slider shows the move at once (`onInput`) and commits once on release (`onChange`). While a display slider is dragged, the widget also sends `live: true` steps, at most one every 150 ms, so a streamed panel previews the level without saving it; the release commits it. A failed call returns a result with `ok: false` or `status: "failed"` and the reason, and the slider rolls back to the last confirmed value. Every action it calls is listed in `capabilities.dispatch`.
@@ -2787,6 +2876,99 @@ File `manifest.json`:
   "default_size": "4x4",
   "capabilities": {
     "dispatch": ["devices.list"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## fan-control
+
+Fan Control. Path A. Use it for fan control: cooling.profiles and cooling.presets list what the user saved, cooling.applyProfile and cooling.applyPreset switch them, cooling.setFanSpeed holds one fan at a speed and cooling.releaseFan gives it back to automatic control. The speed that landed comes back in the result, because Nexus keeps each device's minimum and its thermal protection in charge.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction, useLocalState, useTopic } from '@hello-nexus/sdk';
+import { Stack, Text, Select, Slider, Button, ChipGroup, Empty } from '@hello-nexus/sdk/ui';
+
+interface Fan { id: string; name: string; dutyPercent: number; mode: string; readOnly?: boolean }
+interface Reply { ok: boolean; result: { ok?: boolean; message?: string; percent?: number } | null }
+
+function App() {
+  // The fans are a topic; profiles and presets change rarely, so a slow poll is enough.
+  const fans = useTopic<{ channels: Fan[] }>('cooling.state').data?.channels.filter((f) => !f.readOnly);
+  const profiles = useHostAction<{ profiles: { name: string }[]; active: string }>('cooling.profiles', { refreshMs: 5000 }).data;
+  const presets = useHostAction<{ presets: { id: string; name: string }[]; activeId: string | null }>('cooling.presets', { refreshMs: 10000 }).data;
+  const dispatch = useDispatch();
+  const [s, set] = useLocalState({ pick: '', level: null as number | null, note: '' });
+  if (!fans || !profiles) return <Empty title="Reading fans" icon="fan" compact />;
+  const fan = fans.find((f) => f.id === s.pick) ?? fans[0];
+
+  const hold = async (percent: number) => {
+    set({ level: percent, note: '' });
+    const res = (await dispatch('cooling.setFanSpeed', { channel: fan.id, percent })) as Reply | null;
+    // The result carries the speed that landed: a pump or fan minimum, or the thermal guard, can differ from the request.
+    if (!res?.ok || res.result?.ok === false) set({ level: null, note: res?.result?.message ?? 'Could not set the fan' });
+    else if (res.result?.message) set({ level: res.result.percent ?? null, note: res.result.message });
+  };
+
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      <ChipGroup
+        value={profiles.active}
+        options={profiles.profiles.filter((p) => p.name !== 'custom').map((p) => ({ key: p.name, label: p.name }))}
+        onChange={(name) => { void dispatch('cooling.applyProfile', { name }); }}
+        wrap
+      />
+      {presets && presets.presets.length ? (
+        <ChipGroup
+          value={presets.activeId ?? undefined}
+          options={presets.presets.map((p) => ({ key: p.id, label: p.name }))}
+          onChange={(id) => { void dispatch('cooling.applyPreset', { id }); }}
+          wrap
+        />
+      ) : null}
+      {fan ? (
+        <Stack direction="column" gap={6}>
+          <Select value={fan.id} ariaLabel="Fan" options={fans.map((f) => ({ value: f.id, label: f.name }))} onChange={(id) => set({ pick: id, level: null, note: '' })} />
+          <Slider
+            label={fan.name}
+            value={s.level ?? fan.dutyPercent}
+            min={0}
+            max={100}
+            step={1}
+            onInput={(v) => set({ level: Math.round(v) })}
+            onChange={(v) => { void hold(Math.round(v)); }}
+          />
+          <Button label="Back to automatic" variant="soft" onPress={() => { set({ level: null, note: '' }); void dispatch('cooling.releaseFan', { channel: fan.id }); }} />
+        </Stack>
+      ) : null}
+      {s.note ? <Text value={s.note} size={12} tone="warn" /> : null}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.fan-control",
+  "name": "Fan Control",
+  "version": "0.1.0",
+  "description": "Switch fan profiles and presets, and set one fan by hand.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x4"],
+  "default_size": "4x4",
+  "capabilities": {
+    "dispatch": ["cooling.state", "cooling.profiles", "cooling.applyProfile", "cooling.presets", "cooling.applyPreset", "cooling.setFanSpeed", "cooling.releaseFan"],
     "config": false,
     "code": "worker"
   }
@@ -3350,6 +3532,62 @@ File `manifest.json`:
 }
 ```
 
+## profile-switcher
+
+Profile Switcher. Path A. Use it to switch settings profiles: profiles.list reads them and profiles.switch changes every per-profile setting at once. The switch remounts the app, so the service answers first and the app restarts about a third of a second later; keep nothing you need only in memory.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction } from '@hello-nexus/sdk';
+import { Stack, ChipGroup, Empty } from '@hello-nexus/sdk/ui';
+
+interface Profiles { profiles: { id: string; name: string }[]; activeId: string | null }
+
+function App() {
+  const data = useHostAction<Profiles>('profiles.list', { refreshMs: 10000 }).data;
+  const dispatch = useDispatch();
+  if (!data) return <Empty title="Reading profiles" icon="user" compact />;
+  return (
+    <Stack direction="column" justify="center" gap={8} padding={12} grow>
+      <ChipGroup
+        value={data.activeId ?? undefined}
+        options={data.profiles.map((p) => ({ key: p.id, label: p.name }))}
+        // The switch remounts this app, so the service answers first and switches about 300 ms later.
+        // Nothing after this call is guaranteed to run; the app starts again from the new profile.
+        onChange={(id) => { void dispatch('profiles.switch', { id }); }}
+        wrap
+      />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.profile-switcher",
+  "name": "Profile Switcher",
+  "version": "0.1.0",
+  "description": "Switch between settings profiles.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x2"],
+  "default_size": "2x2",
+  "capabilities": {
+    "dispatch": ["profiles.list", "profiles.switch"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
 ## sensor-chart
 
 Sensor Chart. Path A. Use it for anything plotted over time. The app samples a sensor on a `useTick` interval, keeps a fixed-length history in `useLocalState`, and hands the numbers to `Chart` as one area series with a fixed `min` and `max` so the scale does not jump. For one bare line with no axes, use `Sparkline` instead.
@@ -3869,9 +4107,11 @@ Source checks need the `typescript` package (version 5 or 6), found next to the 
 <!-- gen:recipe-table -->
 | Recipe | Path | Use it when |
 | --- | --- | --- |
+| `app-mixer` | A | Use it for a per-app volume mixer and output picker: audio.mixer lists the apps playing sound (the topic of the same name pushes changes), audio.setAppVolume and audio.setAppMute change one app, and audio.devices with audio.setDefaultOutput switch where sound plays. |
 | `brightness-control` | A | Two sliders and a picker: the master lighting brightness, and the brightness of one display or panel chosen from `displays.list`, which lists monitors and the panels with a settable backlight (cooler LCDs, Tryx Panorama, the Q-series panel). Each slider shows the move at once (`onInput`) and commits once on release (`onChange`). While a display slider is dragged, the widget also sends `live: true` steps, at most one every 150 ms, so a streamed panel previews the level without saving it; the release commits it. A failed call returns a result with `ok: false` or `status: "failed"` and the reason, and the slider rolls back to the last confirmed value. Every action it calls is listed in `capabilities.dispatch`. |
 | `calendar-widget` | A | Use it when the user picks days. `Calendar` is the always-visible month grid and `DatePicker` is the compact field that opens the same grid in a popup kept inside the tile. Both speak `YYYY-MM-DD` strings in local time, follow the user's date format and show a pick at once. Use `min` and `max` to disable days. |
 | `device-list` | A | Use it for a list of records that can run long: `Tabs` filter, `InfoRows` show label and value rows, and `Pager` pages through them (it renders nothing for a single page). The page number is clamped on every render because the data can shrink while you are on a later page. `InfoRows`, `Tabs` and `Pager` are newer components, so the manifest sets `min_nexus_version`. |
+| `fan-control` | A | Use it for fan control: cooling.profiles and cooling.presets list what the user saved, cooling.applyProfile and cooling.applyPreset switch them, cooling.setFanSpeed holds one fan at a speed and cooling.releaseFan gives it back to automatic control. The speed that landed comes back in the result, because Nexus keeps each device's minimum and its thermal protection in charge. |
 | `hand-written-sensor` | B | Use it when you write the module by hand with no toolchain, which is the path an AI agent takes to produce a widget in one file. There are no `import` or `export` statements and no JSX: read `React`, `UI` and `SDK` from `globalThis.__nexusRuntime`, build elements with `createElement`, and call `mount(App)` once. The manifest is the same as for a built app. |
 | `history-chart` | A | Use it for a metric the user wants to look back over. Samples carry their own time, so `Chart` runs in axis mode with real time on x and the host formats it by the user's clock setting. A `Brush` under the chart picks the visible window: it follows the user at once and `onChange` fires once on release, which is when the app stores the window. For a plain sparkline of recent values, use the sensor-chart recipe. |
 | `lighting-color` | A | Use it for a control that sets the lights to one exact color: lighting.setColor takes a hex string and the lights show those exact red, green and blue values, not just the hue. |
@@ -3880,6 +4120,7 @@ Source checks need the `typescript` package (version 5 or 6), found next to the 
 | `media-art-seek` | A | Use it to show the current song's album art and let the user seek: media.nowPlaying carries the art as a data URL that ui-image draws directly, and media.seek takes an absolute position in milliseconds. |
 | `notes-markdown` | A | Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. The title is edited through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` with the trigger as a prop and `EmojiPicker` as its content. Keeping the title apart from the body means a confirmed prompt can never overwrite the text. |
 | `now-playing` | A | Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it. Frames arrive on player events, not every second, so the app advances the position locally from the frame's arrival time while playing. |
+| `profile-switcher` | A | Use it to switch settings profiles: profiles.list reads them and profiles.switch changes every per-profile setting at once. The switch remounts the app, so the service answers first and the app restarts about a third of a second later; keep nothing you need only in memory. |
 | `sensor-chart` | A | Use it for anything plotted over time. The app samples a sensor on a `useTick` interval, keeps a fixed-length history in `useLocalState`, and hands the numbers to `Chart` as one area series with a fixed `min` and `max` so the scale does not jump. For one bare line with no axes, use `Sparkline` instead. |
 | `settings-driven` | A | Use it when the user should configure the tile. It declares one setting of every common type in the manifest (`sensor` picker with a `filter`, `select`, `number` with `min` and `max`, `color`, `boolean`), always with a `default`, and reads them live with `useSettings`. The `sensor` picker only lists readings the `sensors.read` globs allow, so grant a family wide enough for it. A `color` setting is a hex string, which the `tone` prop accepts directly. |
 | `status-panel` | A | Use it for a panel of things the user can see and switch: services, devices, jobs. `StatusRow` is one monitored thing with a chip, a note and an optional `toggle` that flips at once; `SettingRow` puts a control (`Stepper`, `Select`, `Toggle`) beside its label the way native settings pages do. The app stores each change in `useLocalState`, and a switch the app refuses reverts by itself after the wait in the Limits table. |

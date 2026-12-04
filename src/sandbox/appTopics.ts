@@ -15,6 +15,7 @@ export const APP_TOPICS: Readonly<Record<string, TopicSpec>> = {
   'lighting.state': { ws: 'lighting', noSocketMs: 5_000 },
   'cooling.state': { ws: 'cooling', noSocketMs: 5_000 },
   'audio.volume': { ws: 'volume', noSocketMs: 5_000 },
+  'audio.mixer': { ws: 'audio/mixer', noSocketMs: 5_000 },
 };
 
 export const TOPIC_MIN_INTERVAL_MS = 500;
