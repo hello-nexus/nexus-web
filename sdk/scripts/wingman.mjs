@@ -92,6 +92,15 @@ function exampleWith(sdkDir) {
   return `with: sizes ${JSON.stringify(m.sizes)}, capabilities ${JSON.stringify(caps)}, settings ${JSON.stringify(m.settings)}`;
 }
 
+// During a render only reads that carry no personal data run live; a stand-in replaces the rest.
+function liveActions(cat, policy) {
+  const reads = policy.dispatchCeiling.filter((n) => cat.dispatchActions.find((a) => a.name === n)?.kind === 'read');
+  for (const n of Object.keys(policy.renderStandIns)) {
+    if (!reads.includes(n)) throw new Error(`wingman policy gives a render stand-in to ${n}, which is not a read action in the dispatch ceiling`);
+  }
+  return reads.filter((n) => !(n in policy.renderStandIns));
+}
+
 export function buildWingman(sdkDir, catalogText) {
   const cat = JSON.parse(catalogText);
   const policy = JSON.parse(read(join(sdkDir, 'docs', 'wingman', 'policy.json')));
@@ -142,7 +151,7 @@ export function buildWingman(sdkDir, catalogText) {
     maxSelectOptions: policy.maxSelectOptions,
     maxSettingLabelChars: policy.maxSettingLabelChars,
     maxCodeBytes: policy.maxCodeBytes,
-    render: { ...policy.render, liveActions: policy.dispatchCeiling.filter((n) => cat.dispatchActions.find((a) => a.name === n)?.kind === 'read') },
+    render: { ...policy.render, liveActions: liveActions(cat, policy), standIns: policy.renderStandIns },
     sensorFamilies: policy.sensorFamilies,
     settingTypes: policy.settingTypes,
     dispatchAllowed: policy.dispatchCeiling,
