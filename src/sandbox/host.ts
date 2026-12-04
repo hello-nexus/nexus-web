@@ -9,7 +9,7 @@ import { composeSdkWorkerSource } from './sandboxBoot';
 import { proxyFetch } from './proxyClient';
 import { flattenFrameForWorker, sensorGlobMatch, type FlatReading } from './sensorFlatten';
 import * as monitoringStore from '../lib/monitoringStore';
-import { reportAppError, workerFaultError } from '../telemetry/appErrorReporting';
+import { isDesktopSurface, reportAppError, workerFaultError } from '../telemetry/appErrorReporting';
 import { watchWidgetProps } from './propContractWatch';
 import { isWingmanWidgetId } from '../api/wingmanWidgets';
 import type { TopicMessage, TopicSubscribeResult } from './appTopics';
@@ -230,7 +230,7 @@ export function spawnSandboxedWidget(runtimeUrl: string, entryUrl: string, conte
   const receiver = new RemoteReceiver({ retain, release });
   const remote = ThreadMessagePort.import<RemoteWidgetImports>(channel.port1);
   channel.port1.start();
-  const stopPropWatch = isWingmanWidgetId(context.widgetId) ? watchWidgetProps(receiver, context.widgetId, () => remote.unknownProps()) : null;
+  const stopPropWatch = isWingmanWidgetId(context.widgetId) && isDesktopSurface() ? watchWidgetProps(receiver, context.widgetId, () => remote.unknownProps()) : null;
 
   let disposed = false;
   void Promise.resolve(remote.render(receiver.connection, context)).catch((err: unknown) => {

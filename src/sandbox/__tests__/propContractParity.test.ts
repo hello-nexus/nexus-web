@@ -15,7 +15,8 @@ import { checkElement, indexCatalog, type Catalog } from '../propContract';
 const catalog = JSON.parse(readFileSync(join(__dirname, '../../../sdk/docs/catalog.json'), 'utf8')) as Catalog;
 const ix = indexCatalog(catalog);
 
-interface Case { name: string; comp: string; props: Record<string, unknown> }
+/** `src` is the props object as source for the CLI when JSON cannot say it (a function, a spread); `props` is what the host receives. */
+interface Case { name: string; comp: string; props: Record<string, unknown>; src?: string }
 
 const CASES: Case[] = [
   { name: 'Tabs entry uses value for key (T1 failure)', comp: 'Tabs', props: { tabs: [{ value: 'cpu', label: 'CPU' }], value: 'cpu' } },
@@ -36,15 +37,21 @@ const CASES: Case[] = [
   { name: 'Chart series guessed fields', comp: 'Chart', props: { series: [{ id: 'cpu', label: 'CPU', points: [1, 2] }] } },
   { name: 'Chart series well formed', comp: 'Chart', props: { series: [{ values: [1, 2, 3], tone: 'accent' }] } },
   { name: 'Gauge string value', comp: 'Gauge', props: { value: '5' } },
+  { name: 'function for a closed value', comp: 'Stack', props: { direction: () => 1 }, src: '{ direction: () => 1 }' },
+  { name: 'long value is clipped', comp: 'Text', props: { weight: 'x'.repeat(100) } },
+  { name: 'literal entry with a near-miss field', comp: 'Tabs', props: { tabs: [{ key: 'a', labl: 'A' }], value: 'a' } },
+  { name: 'extra field on a complete entry', comp: 'Tabs', props: { tabs: [{ key: 'a', label: 'A', extra: 1 }], value: 'a' } },
+  { name: 'computed entry with extra data', comp: 'Tabs', props: { tabs: [{ key: 'a', label: 'A', id: 1, name: 'n', raw: {} }], value: 'a' }, src: "{ tabs: [{ ...d, key: 'a', label: 'A', id: 1, name: 'n', raw: {} }], value: 'a' }" },
+  { name: 'entry of unrelated fields', comp: 'Tabs', props: { tabs: [{ id: 1, name: 'n' }], value: 'a' } },
 ];
 
-const toLiteral = (v: unknown): string => JSON.stringify(v);
+const toLiteral = (c: Case): string => c.src ?? JSON.stringify(c.props);
 const flat = (d: { code: string; message: string; fix?: string }) => `${d.code}|${d.message}|${d.fix ?? ''}`;
 
 function viaCli(c: Case): string[] {
   const dir = mkdtempSync(join(tmpdir(), 'nexus-parity-'));
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ schema: 'nexus.app/1', id: 'local.wingman.parity', name: 'P', version: '0.1.0', runtime: 'sdk', min_nexus_version: '3.1.13-0' }));
-  writeFileSync(join(dir, 'widget.mjs'), `const { React, UI, SDK } = globalThis.__nexusRuntime;\nconst { mount } = SDK;\nconst h = React.createElement;\nfunction App() { return h(UI.${c.comp}, ${toLiteral(c.props)}); }\nmount(App);\n`);
+  writeFileSync(join(dir, 'widget.mjs'), `const { React, UI, SDK } = globalThis.__nexusRuntime;\nconst { mount } = SDK;\nconst h = React.createElement;\nconst d = {};\nfunction App() { return h(UI.${c.comp}, ${toLiteral(c)}); }\nmount(App);\n`);
   const out = cli.validateApp(dir) as { diagnostics: { file?: string; code: string; message: string; fix?: string; severity: string }[] };
   return out.diagnostics.filter((d) => d.file === 'widget.mjs' && d.severity === 'error' && d.code !== 'missing-prop').map(flat).sort();
 }

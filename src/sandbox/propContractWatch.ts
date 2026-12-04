@@ -6,14 +6,21 @@ import type { RemoteReceiver, RemoteReceiverElement, RemoteReceiverNode } from '
 import { reportAppError } from '../telemetry/appErrorReporting';
 import { checkElement, formatIssue, indexCatalog, type Catalog, type ContractIndex, type PropIssue } from './propContract';
 
-const SETTLE_MS = 400;
+/** A scan runs after the tree has been quiet this long, but never later than MAX_WAIT_MS after the first change. */
+const QUIET_MS = 400;
+const MAX_WAIT_MS = 2000;
+/** A live widget changes every tick; scans are spaced so the check stays a small share of its cost. */
+const MIN_SCAN_GAP_MS = 2000;
 const MAX_REPORTS = 12;
 
 let indexPromise: Promise<ContractIndex> | null = null;
 
-/** The catalog is 190 KB of JSON, so it loads as its own chunk the first time a Wingman widget renders. */
+/** The catalog loads as its own chunk the first time a Wingman widget renders; a failed load is retried on the next scan. */
 function loadIndex(): Promise<ContractIndex> {
-  indexPromise ??= import('../../sdk/docs/catalog.json').then((m) => indexCatalog(m.default as unknown as Catalog));
+  indexPromise ??= import('../../sdk/docs/catalog.json').then((m) => indexCatalog(m.default as unknown as Catalog)).catch((e: unknown) => {
+    indexPromise = null;
+    throw e;
+  });
   return indexPromise;
 }
 
@@ -32,21 +39,27 @@ export function watchWidgetProps(
   widgetId: string,
   unknownProps: () => Promise<{ element: string; names: string[] }[]>,
 ): () => void {
+  // One report per problem, keyed without the offending value: a value that changes every tick is still one issue,
+  // and the first example is the one the model sees.
   const seen = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let firstChangeAt = 0;
+  let lastScanAt = 0;
   let stopped = false;
+
+  const report = (issues: PropIssue[]): void => {
+    for (const issue of issues) {
+      if (seen.has(issue.key) || seen.size >= MAX_REPORTS) continue;
+      seen.add(issue.key);
+      reportAppError(widgetId, 'prop-contract', new Error(formatIssue(issue)));
+    }
+  };
 
   const scan = (): void => {
     timer = null;
+    firstChangeAt = 0;
     if (stopped || seen.size >= MAX_REPORTS) return;
-    const report = (issues: PropIssue[]): void => {
-      for (const issue of issues) {
-        const text = formatIssue(issue);
-        if (seen.has(text) || seen.size >= MAX_REPORTS) continue;
-        seen.add(text);
-        reportAppError(widgetId, 'render-failed', new Error(text));
-      }
-    };
+    lastScanAt = Date.now();
     void Promise.all([loadIndex(), unknownProps().catch(() => [])]).then(([ix, loose]) => {
       if (stopped) return;
       const all: RemoteReceiverElement[] = [];
@@ -63,8 +76,13 @@ export function watchWidgetProps(
   const mutate = connection.mutate.bind(connection);
   connection.mutate = (records) => {
     mutate(records);
-    // A burst of mutations is one render; scan after it settles.
-    if (!stopped && !timer) timer = setTimeout(scan, SETTLE_MS);
+    if (stopped) return;
+    const now = Date.now();
+    if (!firstChangeAt) firstChangeAt = now;
+    if (timer) clearTimeout(timer);
+    // Any prop update can bring a bad value (data arrives after the first render), so every change schedules a scan.
+    const wait = Math.max(0, Math.min(QUIET_MS, firstChangeAt + MAX_WAIT_MS - now), lastScanAt + MIN_SCAN_GAP_MS - now);
+    timer = setTimeout(scan, wait);
   };
 
   return () => {

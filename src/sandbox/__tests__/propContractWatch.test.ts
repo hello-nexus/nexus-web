@@ -52,13 +52,13 @@ describe('watchWidgetProps over the real worker components', () => {
       h((UI as any).Text, { value: 'x', sizee: 14 })));
     const stop = watchWidgetProps(receiver, 'local.wingman.probe', async () => collectUnknownProps((globalThis as any).document.body));
     mount();
-    await new Promise((r) => setTimeout(r, 900));
+    await vi.waitFor(() => expect(reportAppError.mock.calls.length).toBe(3), { timeout: 3000 });
     stop();
     const messages = reportAppError.mock.calls.map((c) => (c[2] as Error).message);
     expect(messages.some((m) => m.includes('Tabs tabs entry has no field `value`') && m.includes('[unknown-field]'))).toBe(true);
     expect(messages.some((m) => m.includes('Tabs tabs entry is missing the required field `key`'))).toBe(true);
     expect(messages.some((m) => m.includes('Text has no prop `sizee`') && m.includes('did you mean `size`?'))).toBe(true);
     expect(new Set(messages).size).toBe(messages.length);
-    expect(reportAppError.mock.calls.every((c) => c[0] === 'local.wingman.probe' && c[1] === 'render-failed')).toBe(true);
+    expect(reportAppError.mock.calls.every((c) => c[0] === 'local.wingman.probe' && c[1] === 'prop-contract')).toBe(true);
   });
 });

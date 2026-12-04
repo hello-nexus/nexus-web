@@ -72,7 +72,7 @@ export const deleteWingmanWidget = (id: string) =>
 
 /** The kinds the service intake accepts; anything else is a 400. */
 export type WingmanWidgetErrorKind =
-  | 'boot-error' | 'worker-error' | 'unhandled-rejection' | 'callback-error' | 'log-error';
+  | 'boot-error' | 'worker-error' | 'unhandled-rejection' | 'callback-error' | 'log-error' | 'contract-issue';
 
 export interface WingmanWidgetErrorReport {
   kind: WingmanWidgetErrorKind;
