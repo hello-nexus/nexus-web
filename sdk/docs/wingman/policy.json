@@ -1,19 +1,59 @@
 {
   "note": "What a Wingman-authored widget may do. Hand-written. The service validator reads the generated limits.json, so a change here changes what the service accepts.",
   "idPrefix": "local.wingman.",
-  "sizes": ["1x1", "2x2", "4x2", "4x4"],
+  "sizes": [
+    "1x1",
+    "2x2",
+    "4x2",
+    "4x4"
+  ],
   "maxNameChars": 40,
   "maxDescriptionChars": 200,
   "maxListEntries": 8,
   "maxSettings": 12,
+  "maxSelectOptions": 12,
+  "maxSettingLabelChars": 40,
   "maxCodeBytes": 131072,
-  "sensorFamilies": ["cpu", "gpu", "memory", "motherboard", "storage"],
-  "settingTypes": ["number", "boolean", "string", "text", "select", "color", "sensor"],
-  "dispatchCeiling": [
-    "screentime.today", "displays.list", "displays.panelVariant", "displays.setBrightness",
-    "devices.list", "cooling.state", "lighting.state", "lighting.setColor", "lighting.setMode",
-    "media.nowPlaying", "media.transport", "media.setVolume", "system.specs"
+  "sensorFamilies": [
+    "cpu",
+    "gpu",
+    "memory",
+    "motherboard",
+    "storage"
   ],
-  "excludedComponents": ["MediaImport", "Canvas"],
-  "excludedHooks": ["useAudio", "track"]
+  "settingTypes": [
+    "number",
+    "boolean",
+    "string",
+    "text",
+    "select",
+    "color",
+    "sensor"
+  ],
+  "dispatchCeiling": [
+    "screentime.today",
+    "displays.list",
+    "displays.panelVariant",
+    "displays.setBrightness",
+    "devices.list",
+    "cooling.state",
+    "lighting.state",
+    "lighting.setColor",
+    "lighting.setMode",
+    "media.nowPlaying",
+    "media.transport",
+    "media.setVolume",
+    "system.specs"
+  ],
+  "excludedComponents": [
+    "MediaImport",
+    "Canvas"
+  ],
+  "excludedHooks": [
+    "useAudio",
+    "track",
+    "useDevTools",
+    "useImmersive",
+    "useOpaque"
+  ]
 }

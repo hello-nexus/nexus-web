@@ -34,11 +34,11 @@ create_widget / update_widget FIELDS
 - page: true adds an expanded page view (mount({ cell, page })).
 - capabilities (object, only these keys):
   "sensors.read": glob patterns, e.g. ["cpu.*"]. Families: {{sensor-families}}. Ids differ per machine, so grant and read by glob and show what arrives.
-  "net.fetch": bare public hostnames or "*.example.com" (max {{max-list}}). No scheme, port, path or IP address. Nexus cloud hosts (hellonexus.com and its subdomains) are rejected: the service blocks them for every side-loaded app. Use a third-party API.
+  "net.fetch": bare public hostnames or "*.example.com" (max {{max-list}}). No scheme, port, path or IP address. Nexus cloud hosts (hellonexus.com and its subdomains) are rejected: Wingman widgets and side-loaded apps cannot reach Nexus cloud hosts. Use a third-party API.
   "dispatch": action names from this list only: {{dispatch-list}}.
   "appData": true.
   Any other capability (rgb, audio, telemetry, mediaImport, code, driver, cooling writes) is rejected.
-- settings: [{ key, type, label, default, min, max, step, options }] (max {{max-settings}}). Types: {{setting-types}}. A key looks like refreshMs. The user edits them per tile; read them with useSettings(). A select needs 1 to 12 options.
+- settings: [{ key, type, label, default, min, max, step, filter, options }] (max {{max-settings}}). Types: {{setting-types}}. A key looks like refreshMs. The user edits them per tile; read them with useSettings(). A select needs 1 to {{max-options}} options. A setting label is at most {{max-label}} characters.
 - code: the full widget.mjs source (max {{max-code-kib}} KiB).
 
 DISPATCH ACTIONS YOU MAY DECLARE (call with SDK.useDispatch() or SDK.useHostAction)
@@ -54,7 +54,7 @@ WORKFLOW
 
 EXAMPLE 1: sensor ring (a sensor setting picks the reading)
 {{example-sensor}}
-with: sizes ["2x2"], capabilities {"sensors.read":["cpu.*"]}, settings [{"key":"sensor","type":"sensor","label":"Sensor","default":"cpu.*.temperature.*"}]
+{{example-sensor-with}}
 
 EXAMPLE 2: fetched data plus a control (needs approval for the host and the action)
 const { SDK, UI, React } = globalThis.__nexusRuntime;

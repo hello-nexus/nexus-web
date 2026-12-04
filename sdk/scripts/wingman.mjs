@@ -50,6 +50,15 @@ function actionLines(cat, ceiling) {
   }).join('\n');
 }
 
+const WITH_CAPS = ['sensors.read', 'net.fetch', 'dispatch', 'appData'];
+
+// The create_widget fields for the recipe, taken from its manifest so they cannot drift from the code.
+function exampleWith(sdkDir) {
+  const m = JSON.parse(read(join(sdkDir, 'docs', 'guide', 'recipes', 'hand-written-sensor', 'manifest.json')));
+  const caps = Object.fromEntries(Object.entries(m.capabilities).filter(([k]) => WITH_CAPS.includes(k)));
+  return `with: sizes ${JSON.stringify(m.sizes)}, capabilities ${JSON.stringify(caps)}, settings ${JSON.stringify(m.settings)}`;
+}
+
 export function buildWingman(sdkDir, catalogText) {
   const cat = JSON.parse(catalogText);
   const policy = JSON.parse(read(join(sdkDir, 'docs', 'wingman', 'policy.json')));
@@ -73,6 +82,9 @@ export function buildWingman(sdkDir, catalogText) {
     'max-description': String(policy.maxDescriptionChars),
     'max-list': String(policy.maxListEntries),
     'max-settings': String(policy.maxSettings),
+    'max-options': String(policy.maxSelectOptions),
+    'max-label': String(policy.maxSettingLabelChars),
+    'example-sensor-with': exampleWith(sdkDir),
     'max-code-kib': String(policy.maxCodeBytes / 1024),
     'example-sensor': recipe.trimEnd(),
     'sdk-version': cat.sdk.version,
@@ -92,6 +104,8 @@ export function buildWingman(sdkDir, catalogText) {
     maxDescriptionChars: policy.maxDescriptionChars,
     maxListEntries: policy.maxListEntries,
     maxSettings: policy.maxSettings,
+    maxSelectOptions: policy.maxSelectOptions,
+    maxSettingLabelChars: policy.maxSettingLabelChars,
     maxCodeBytes: policy.maxCodeBytes,
     sensorFamilies: policy.sensorFamilies,
     settingTypes: policy.settingTypes,
