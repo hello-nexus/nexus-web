@@ -32,6 +32,8 @@ interface ConfirmModalProps {
   destructive?: boolean;
   /** Disables the confirm button, e.g. while a caller-tracked async onConfirm is still in flight. */
   confirmDisabled?: boolean;
+  /** Disables the Cancel button, e.g. while a request that cancelling cannot stop is in flight. */
+  cancelDisabled?: boolean;
   /** Drops the confirm button, for a prompt whose only action is the cancel button (relabelled via cancelLabel). */
   hideConfirm?: boolean;
   /**
@@ -73,6 +75,7 @@ export function ConfirmModal({
   cancelLabel,
   destructive = true,
   confirmDisabled = false,
+  cancelDisabled = false,
   hideConfirm = false,
   primaryAction,
   enterOnPrimary = false,
@@ -118,7 +121,7 @@ export function ConfirmModal({
         {children}
       </div>
       <div ref={actionsRef} className={styles.actions}>
-        <Button ref={cancelRef} tone="neutral" size="md" onClick={onCancel}>
+        <Button ref={cancelRef} tone="neutral" size="md" onClick={onCancel} disabled={cancelDisabled}>
           {cancelLabel ?? t('confirm.cancel')}
         </Button>
         <div className={styles.actionsEnd}>

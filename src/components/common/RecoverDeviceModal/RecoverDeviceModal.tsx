@@ -36,8 +36,9 @@ export function RecoverDeviceModal({ candidates, busy = false, error, onConfirm,
       confirmLabel={t('devices.firmware.recovery.action')}
       destructive={false}
       confirmDisabled={busy || !checked || !chosen}
+      cancelDisabled={busy}
       onConfirm={() => { if (chosen) onConfirm(chosen); }}
-      onCancel={onCancel}
+      onCancel={() => { if (!busy) onCancel(); }}
     >
       <div className={styles.form}>
         <Notice tone="warning" role="status">

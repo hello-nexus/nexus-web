@@ -218,7 +218,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     />
   );
   const recoveryBanner = (
-    <FirmwareRecoveryBanner item={recovery.item} status={recovery.status} onRecover={recovery.request} onChoose={recovery.requestChoose} />
+    <FirmwareRecoveryBanner item={recovery.item} status={recovery.status} startedType={recovery.startedType} onRecover={recovery.request} onChoose={recovery.requestChoose} />
   );
   // Seed every primary slice from localStorage so subsequent visits to this
   // route paint cards immediately instead of flashing an empty fan list for

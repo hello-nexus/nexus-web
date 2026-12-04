@@ -1822,7 +1822,7 @@ function PreviewFirmwareRecoveryBanner() {
 
 const PREVIEW_RECOVERY_CANDIDATES = [
   { firmwareType: 'np50', name: 'HYTE NP50', version: '2.0.5.1' },
-  { firmwareType: 'smarthub', name: 'HYTE Smart Hub', version: '1.0.2' },
+  { firmwareType: 'smarthub', name: 'HYTE SmartHub', version: '1.0.2' },
 ];
 
 function PreviewRecoverDeviceModal() {

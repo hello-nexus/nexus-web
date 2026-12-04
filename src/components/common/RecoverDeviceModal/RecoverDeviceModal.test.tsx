@@ -6,7 +6,7 @@ vi.mock('../../../lib/i18n', () => ({ useTranslation: () => ({ t: (key: string) 
 
 const CANDIDATES = [
   { firmwareType: 'np50', name: 'HYTE NP50', version: '2.0.5.1' },
-  { firmwareType: 'smarthub', name: 'HYTE Smart Hub', version: '1.0.2' },
+  { firmwareType: 'smarthub', name: 'HYTE SmartHub', version: '1.0.2' },
 ];
 
 describe('RecoverDeviceModal', () => {
@@ -29,6 +29,15 @@ describe('RecoverDeviceModal', () => {
     render(<RecoverDeviceModal candidates={CANDIDATES} onConfirm={vi.fn()} onCancel={vi.fn()} />);
     expect(screen.getByText('HYTE NP50')).toBeTruthy();
     expect(screen.queryByText(/most likely/i)).toBeNull();
+  });
+
+  it('disables Cancel and ignores it while busy', () => {
+    const onCancel = vi.fn();
+    render(<RecoverDeviceModal candidates={CANDIDATES} busy onConfirm={vi.fn()} onCancel={onCancel} />);
+    const cancel = screen.getByRole('button', { name: 'confirm.cancel' }) as HTMLButtonElement;
+    expect(cancel.disabled).toBe(true);
+    fireEvent.click(cancel);
+    expect(onCancel).not.toHaveBeenCalled();
   });
 
   it('shows a refusal message and disables Recover while busy', () => {

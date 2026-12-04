@@ -17,7 +17,7 @@ import { useFirmwareStatus, type FirmwareStatusItem, type FlashableImage } from 
 import { useFirmwareUpdates } from '../../../hooks/useFirmwareUpdates';
 import { useFlashStatus, type FlashStatus } from '../../../hooks/useFlashStatus';
 import { useRecoverConfirm } from '../../../hooks/useFirmwareRecovery';
-import { findRecoveryRow, flashMatchesRecoverAgain, flashMatchesRecovery, recoveryAction, recoveryDone } from '../../../lib/firmwareRecovery';
+import { findRecoveryRow, flashMatchesFirmwareRow, flashMatchesRecoverAgain, recoveryAction, recoveryDisplayName, recoveryDone, type RecoverAgainOrigin } from '../../../lib/firmwareRecovery';
 import { FirmwareRecoveryBanner } from '../../../components/common/FirmwareRecoveryBanner/FirmwareRecoveryBanner';
 import { FlashProgress } from '../../../components/common/FlashProgress/FlashProgress';
 import { useSystemSpecs, type SystemSpecs } from '../../../hooks/useSystemSpecs';
@@ -474,8 +474,14 @@ function FirmwarePanel({ items, onRetryCheck }: FirmwarePanelProps) {
   const { t } = useTranslation();
   const { status, startFlash, refresh: refreshFlash } = useFlashStatus(true);
   const anyFlashing = !!status?.active;
-  const { request: requestRecover, requestChoose, modal: recoverModal } = useRecoverConfirm(() => { void refreshFlash(); }, status);
   const recoveryRow = findRecoveryRow(items);
+  const {
+    request: requestRecover, requestChoose, modal: recoverModal, startedType, recoverAgainOrigin, clearRecoverAgainOrigin,
+  } = useRecoverConfirm(() => { void refreshFlash(); }, status, undefined, recoveryRow);
+  const flashFromRow = useCallback((deviceType: string, version: string) => {
+    clearRecoverAgainOrigin();
+    return startFlash(deviceType, version);
+  }, [clearRecoverAgainOrigin, startFlash]);
 
   const flashPhase = status?.active ? '' : status?.phase;
   useEffect(() => {
@@ -484,7 +490,7 @@ function FirmwarePanel({ items, onRetryCheck }: FirmwarePanelProps) {
 
   return (
     <>
-      <FirmwareRecoveryBanner item={recoveryRow} status={status} devTools={DEV_TOOLS} onRecover={requestRecover} onChoose={requestChoose} />
+      <FirmwareRecoveryBanner item={recoveryRow} status={status} devTools={DEV_TOOLS} startedType={startedType} onRecover={requestRecover} onChoose={requestChoose} />
       {recoverModal}
       {items.length === 0 ? (
         <div className={styles.empty}>{t('devices.firmware.empty')}</div>
@@ -505,7 +511,9 @@ function FirmwarePanel({ items, onRetryCheck }: FirmwarePanelProps) {
                   item={d}
                   status={status}
                   anyFlashing={anyFlashing}
-                  onFlash={startFlash}
+                  onFlash={flashFromRow}
+                  startedType={startedType}
+                  recoverAgainOrigin={recoverAgainOrigin}
                   onRecover={requestRecover}
                   onChoose={requestChoose}
                   onRetryCheck={onRetryCheck}
@@ -526,10 +534,12 @@ interface FirmwareRowProps {
   onFlash: (deviceType: string, version: string) => void | Promise<void>;
   onRecover: (item: FirmwareStatusItem, pick?: { firmwareType: string; version: string }) => void;
   onChoose: (item: FirmwareStatusItem, again?: boolean) => void;
+  startedType: string | null;
+  recoverAgainOrigin: RecoverAgainOrigin | null;
   onRetryCheck: () => void | Promise<void>;
 }
 
-function FirmwareRow({ item, status, anyFlashing, onFlash, onRecover, onChoose, onRetryCheck }: FirmwareRowProps) {
+function FirmwareRow({ item, status, anyFlashing, onFlash, onRecover, onChoose, startedType, recoverAgainOrigin, onRetryCheck }: FirmwareRowProps) {
   const { t } = useTranslation();
   const icon = FW_ICONS[item.deviceType] ?? FW_FALLBACK_ICON;
 
@@ -542,16 +552,13 @@ function FirmwareRow({ item, status, anyFlashing, onFlash, onRecover, onChoose, 
 
   // A flash matches this row if it targets the connected variant or any sibling
   // image this device can flash (dev cross-branch picker).
-  const matches = item.needsRecovery
-    ? flashMatchesRecovery(item, status)
-    : status != null && (
-      status.deviceType === item.firmwareType ||
-      item.devImages.some(img => img.firmwareType === status.deviceType) ||
-      flashMatchesRecoverAgain(item, status)
-    );
+  const matches = flashMatchesFirmwareRow(item, status, recoverAgainOrigin);
   const flashing = !!status?.active && matches;
+  // The service reports a failed flash only as an English string; a recovery flash shows the localized generic text instead.
+  const recoveryFlash = item.needsRecovery || flashMatchesRecoverAgain(item, status)
+    || (recoverAgainOrigin != null && status?.deviceType === recoverAgainOrigin.deviceType);
   const lastError = (!status?.active && matches && status?.phase === 'failed')
-    ? (status?.error || t('devices.firmware.flash.failed'))
+    ? ((recoveryFlash ? '' : status?.error) || t('devices.firmware.flash.failed'))
     : '';
 
   // Just-flashed bridge. Between a successful flash completing and the firmware
@@ -588,7 +595,7 @@ function FirmwareRow({ item, status, anyFlashing, onFlash, onRecover, onChoose, 
             aria-label={item.deviceType}
             style={{ ['--icon-url' as string]: `url(${icon})` }}
           />
-          <span>{item.name}</span>
+          <span>{item.needsRecovery ? recoveryDisplayName(item, t) : item.name}</span>
         </span>
       </td>
       <td className={styles.mono}>{installedVersion || '-'}</td>
@@ -603,6 +610,8 @@ function FirmwareRow({ item, status, anyFlashing, onFlash, onRecover, onChoose, 
             onSel={setSel}
             onRecover={onRecover}
             onChoose={onChoose}
+            startedType={startedType}
+            matches={matches}
             lastError={lastError}
           />
         ) : flashing ? (
@@ -690,16 +699,18 @@ interface RecoveryStatusCellProps {
   onSel: (i: number) => void;
   onRecover: FirmwareRowProps['onRecover'];
   onChoose: FirmwareRowProps['onChoose'];
+  startedType: string | null;
+  matches: boolean;
   lastError: string;
 }
 
 // Status cell for a device stuck in update mode; Recover opens the confirm dialog.
-function RecoveryStatusCell({ item, status, anyFlashing, images, sel, onSel, onRecover, onChoose, lastError }: RecoveryStatusCellProps) {
+function RecoveryStatusCell({ item, status, anyFlashing, images, sel, onSel, onRecover, onChoose, startedType, matches, lastError }: RecoveryStatusCellProps) {
   const { t } = useTranslation();
-  if (recoveryDone(item, status)) {
-    return <span className={styles.fwUpToDate}>{t('devices.firmware.recovery.restored', { name: item.name })}</span>;
+  if (recoveryDone(item, status, startedType)) {
+    return <span className={styles.fwUpToDate}>{t('devices.firmware.recovery.restored', { name: recoveryDisplayName(item, t) })}</span>;
   }
-  if (status?.active && flashMatchesRecovery(item, status)) return <FlashProgress status={status} />;
+  if (status?.active && matches) return <FlashProgress status={status} />;
 
   const action = recoveryAction(item, DEV_TOOLS);
   const chosen = images[sel] ?? images[0];
