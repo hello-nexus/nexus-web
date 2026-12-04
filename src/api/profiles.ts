@@ -304,7 +304,6 @@ export const PROFILE_ASSIGNED_TO_OTHER = 'profile_assigned_to_other';
 export const ADMIN_REQUIRED = 'admin_required';
 export const ACCOUNT_NOT_FOUND = 'account_not_found';
 export const USER_ALREADY_ASSIGNED = 'user_already_assigned';
-export const SESSION_UNSUPPORTED = 'session_unsupported';
 
 /** Envelope of a failed per-account call; the extra fields appear only on the code that documents them. */
 export interface AssignmentErrorBody {
@@ -357,14 +356,9 @@ async function profileFetch<T>(path: string, method: string, body?: unknown): Pr
 export const createProfile = (name: string) =>
   profileFetch<ProfileResponse>('/profiles/create', 'POST', { name });
 
-export const switchProfile = (id: string) =>
-  postService<SwitchProfileResponse>(`/profiles/${encodeURIComponent(id)}/switch`, {});
-
 /** Switch that keeps the status and body, so the 403 profile_assigned_to_other owner reaches the caller. */
 export const switchProfileDetailed = (id: string) =>
   profileFetch<Partial<SwitchProfileResponse> & AssignmentErrorBody>(`/profiles/${encodeURIComponent(id)}/switch`, 'POST', {});
-
-export const fetchSessionUser = () => fetchService<SessionUser>('/session/user');
 
 /** Admin only. Resolves to the status so callers can tell admin_required (403) and session_unsupported (501) apart. */
 export const fetchSessionAccounts = async (): Promise<{ status: number; accounts: SessionAccount[] }> => {
@@ -372,8 +366,9 @@ export const fetchSessionAccounts = async (): Promise<{ status: number; accounts
   return { status, accounts: Array.isArray(body?.accounts) ? body.accounts : [] };
 };
 
-export const setProfileAssignment = (profileId: string, userId: string) =>
-  profileFetch<AssignmentErrorBody>(`/profiles/${encodeURIComponent(profileId)}/assignment`, 'PUT', { userId });
+/** move: true makes the service clear the login's current profile and set this one in one step. */
+export const setProfileAssignment = (profileId: string, userId: string, move = false) =>
+  profileFetch<AssignmentErrorBody>(`/profiles/${encodeURIComponent(profileId)}/assignment`, 'PUT', move ? { userId, move: true } : { userId });
 
 export const clearProfileAssignment = (profileId: string) =>
   profileFetch<AssignmentErrorBody>(`/profiles/${encodeURIComponent(profileId)}/assignment`, 'DELETE');

@@ -319,7 +319,7 @@ describe('ProfilesTab per-account assignment', () => {
     render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
     await waitFor(() => expect(fetchSessionAccounts).toHaveBeenCalled());
 
-    fireEvent.click(screen.getByLabelText('settings.profiles.assign.label: Work'));
+    fireEvent.click(screen.getByLabelText('settings.profiles.assign.label name=Work'));
     fireEvent.click(await screen.findByRole('option', { name: 'Std' }));
 
     await waitFor(() => expect(setAssignment).toHaveBeenCalledWith('b', 'S-std'));
@@ -331,13 +331,13 @@ describe('ProfilesTab per-account assignment', () => {
     render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
     await waitFor(() => expect(fetchSessionAccounts).toHaveBeenCalled());
 
-    fireEvent.click(screen.getByLabelText('settings.profiles.assign.label: Work'));
+    fireEvent.click(screen.getByLabelText('settings.profiles.assign.label name=Work'));
     fireEvent.click(await screen.findByRole('option', { name: 'settings.profiles.assign.nobody' }));
 
     await waitFor(() => expect(clearAssignment).toHaveBeenCalledWith('b'));
   });
 
-  it('on 409 user_already_assigned offers a move, then clears the holder before assigning', async () => {
+  it('on 409 user_already_assigned offers a move, then sends one atomic PUT with move', async () => {
     const setAssignment = vi.fn()
       .mockResolvedValueOnce({ status: 409, body: { error: true, msg: 'user_already_assigned', profileId: 'a' } })
       .mockResolvedValue(okAssign);
@@ -346,16 +346,29 @@ describe('ProfilesTab per-account assignment', () => {
     render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
     await waitFor(() => expect(fetchSessionAccounts).toHaveBeenCalled());
 
-    fireEvent.click(screen.getByLabelText('settings.profiles.assign.label: Work'));
+    fireEvent.click(screen.getByLabelText('settings.profiles.assign.label name=Work'));
     fireEvent.click(await screen.findByRole('option', { name: 'Std' }));
 
     expect(await screen.findByText('settings.profiles.assign.moveTitle')).toBeInTheDocument();
-    expect(clearAssignment).not.toHaveBeenCalled();
+    expect(setAssignment).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'settings.profiles.assign.moveAction' }));
 
-    await waitFor(() => expect(clearAssignment).toHaveBeenCalledWith('a'));
-    await waitFor(() => expect(setAssignment).toHaveBeenLastCalledWith('b', 'S-std'));
-    expect(clearAssignment.mock.invocationCallOrder[0]).toBeLessThan(setAssignment.mock.invocationCallOrder[1]);
+    await waitFor(() => expect(setAssignment).toHaveBeenLastCalledWith('b', 'S-std', true));
+    expect(clearAssignment).not.toHaveBeenCalled();
+  });
+
+  it('falls back to a generic account name in the move prompt when none is known', async () => {
+    const setAssignment = vi.fn().mockResolvedValue({ status: 409, body: { error: true, msg: 'user_already_assigned', profileId: 'a' } });
+    fetchSessionAccounts.mockResolvedValue({ status: 200, accounts: [{ userId: 'S-x', name: '', displayName: '', isAdmin: false }] });
+    const profiles = buildProfiles({ session: ADMIN, assignments: [], setAssignment });
+    render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
+    await waitFor(() => expect(fetchSessionAccounts).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByLabelText('settings.profiles.assign.label name=Work'));
+    const options = await screen.findAllByRole('option');
+    fireEvent.click(options[options.length - 1]);
+
+    expect(await screen.findByText(/account=settings.profiles.assign.genericAccount/)).toBeInTheDocument();
   });
 
   it('shows a clear error when the service says admin_required', async () => {
@@ -364,7 +377,7 @@ describe('ProfilesTab per-account assignment', () => {
     render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
     await waitFor(() => expect(fetchSessionAccounts).toHaveBeenCalled());
 
-    fireEvent.click(screen.getByLabelText('settings.profiles.assign.label: Work'));
+    fireEvent.click(screen.getByLabelText('settings.profiles.assign.label name=Work'));
     fireEvent.click(await screen.findByRole('option', { name: 'Std' }));
 
     expect(await screen.findByText('settings.profiles.assign.errorAdmin')).toBeInTheDocument();
@@ -378,7 +391,7 @@ describe('ProfilesTab per-account assignment', () => {
     expect(screen.queryByLabelText(/settings.profiles.assign.label/)).not.toBeInTheDocument();
     expect(fetchSessionAccounts).not.toHaveBeenCalled();
     expect(screen.getByText('settings.profiles.assign.assignedTo name=Admin')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'settings.profiles.assign.locked name=Admin' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'settings.profiles.assign.lockedLabel' })).toBeInTheDocument();
 
     const lockedCard = cardOf(1);
     expect(lockedCard).toHaveAttribute('aria-disabled', 'true');
@@ -397,15 +410,25 @@ describe('ProfilesTab per-account assignment', () => {
     expect(switchProfile).toHaveBeenCalledWith('b');
   });
 
-  it('explains a 403 profile_assigned_to_other from a switch and can dismiss it', () => {
-    const clearSwitchDenied = vi.fn();
-    const profiles = buildProfiles({
-      session: ADMIN, assignments: [], switchDenied: { profileId: 'b', ownerName: 'Std' }, clearSwitchDenied,
-    });
+  it('treats a supported session with no console user as a non-admin: locks assigned profiles, no picker', () => {
+    const switchProfile = vi.fn().mockResolvedValue(null);
+    const none: SessionUser = { supported: true, userId: '', displayName: '', isAdmin: true, assignedProfileId: null };
+    const profiles = buildProfiles({ session: none, assignments: [assignedTo('b', 'S-std', 'Std')], switchProfile });
     render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
 
-    expect(screen.getByText('settings.profiles.assign.switchDenied name=Std')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'dashboard.banner.dismiss' }));
-    expect(clearSwitchDenied).toHaveBeenCalled();
+    expect(screen.queryByLabelText(/settings.profiles.assign.label/)).not.toBeInTheDocument();
+    expect(fetchSessionAccounts).not.toHaveBeenCalled();
+    expect(cardOf(1)).toHaveAttribute('aria-disabled', 'true');
+    const lock = screen.getByRole('img', { name: 'settings.profiles.assign.lockedLabel' });
+    expect(lock).toHaveAttribute('tabindex', '0');
+    fireEvent.click(cardOf(1));
+    expect(switchProfile).not.toHaveBeenCalled();
+  });
+
+  it('compares user ids case-insensitively', () => {
+    const profiles = buildProfiles({ session: { ...STD, userId: 's-STD' }, assignments: [assignedTo('b', 'S-std', 'Std')] });
+    render(<ProfilesTab profiles={profiles} onPreferencesChanged={vi.fn()} />);
+
+    expect(cardOf(1)).not.toHaveAttribute('aria-disabled');
   });
 });

@@ -18,7 +18,7 @@ import {
 import { useProfileSharing, type UseProfilesResult } from '../../../hooks/useProfiles';
 import { isProfileNameTaken } from '../../../hooks/profileNameUtils';
 import { useTranslation } from '../../../lib/i18n';
-import { assignmentFor, assignmentsSupported, isLockedForSession, NOBODY } from './profileAssignmentUtils';
+import { assignmentFor, assignmentsSupported, canManageAssignments, isLockedForSession, lockTooltipKey, NOBODY, sameUser } from './profileAssignmentUtils';
 import { SharingSection } from './SharingSection';
 import { ProfileRestoreModal } from './ProfileRestoreModal';
 import styles from './SettingsView.module.scss';
@@ -29,7 +29,7 @@ type ConfirmKind =
   | { kind: 'resetCategory'; profileId: string; category: ProfileCategory; shared: boolean }
   | { kind: 'shareCategory'; category: ProfileCategory; primaryName: string }
   | { kind: 'replaceImport'; file: File; includeAppData: boolean }
-  | { kind: 'moveAssignment'; profileId: string; targetName: string; userId: string; accountName: string; fromProfileId: string; fromName: string };
+  | { kind: 'moveAssignment'; profileId: string; targetName: string; userId: string; accountName: string; fromName: string };
 
 export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseProfilesResult; onPreferencesChanged: (prefs: Preferences) => void }) {
   const { t } = useTranslation();
@@ -45,7 +45,7 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
   const session = profiles.session ?? null;
   const assignments = useMemo(() => profiles.assignments ?? [], [profiles.assignments]);
   const supported = assignmentsSupported(session);
-  const isAdmin = supported && session.isAdmin;
+  const isAdmin = canManageAssignments(session);
   const fileRef = useRef<HTMLInputElement>(null);
   const switchingRef = useRef(false);
   // Per-profile attempt counter so a stale rename response (superseded by a
@@ -86,8 +86,9 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
         profileId,
         targetName: profiles.profiles.find(p => p.id === profileId)?.name ?? '',
         userId,
-        accountName: accounts.find(a => a.userId === userId)?.displayName ?? assignments.find(a => a.userId === userId)?.displayName ?? '',
-        fromProfileId: fromId,
+        accountName: accounts.find(a => sameUser(a.userId, userId))?.displayName
+          || assignments.find(a => sameUser(a.userId, userId))?.displayName
+          || t('settings.profiles.assign.genericAccount'),
         fromName: profiles.profiles.find(p => p.id === fromId)?.name ?? '',
       });
       return;
@@ -155,9 +156,7 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
     } else if (target.kind === 'shareCategory') {
       await sharing.setCategoryShared(target.category, true);
     } else if (target.kind === 'moveAssignment') {
-      const cleared = await profiles.clearAssignment?.(target.fromProfileId);
-      if (cleared && (cleared.status < 200 || cleared.status >= 300)) { setAssignError(assignmentErrorText(cleared)); return; }
-      const result = await profiles.setAssignment?.(target.profileId, target.userId);
+      const result = await profiles.setAssignment?.(target.profileId, target.userId, true);
       if (result && (result.status < 200 || result.status >= 300)) setAssignError(assignmentErrorText(result));
     } else if (target.kind === 'replaceImport') {
       const result = await profiles.importProfile(target.file, true, target.includeAppData);
@@ -268,7 +267,7 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
             const accountOptions = [
               { value: NOBODY, label: t('settings.profiles.assign.nobody') },
               ...accounts.map(a => ({ value: a.userId, label: a.displayName })),
-              ...(assignment && !accounts.some(a => a.userId === assignment.userId)
+              ...(assignment && !accounts.some(a => sameUser(a.userId, assignment.userId))
                 ? [{ value: assignment.userId, label: assigneeName }]
                 : []),
             ];
@@ -328,16 +327,16 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
                 <div className={styles.profileActions} data-no-dnd onClick={(e) => e.stopPropagation()}>
                   {isAdmin ? (
                     <Select
-                      value={assignment?.userId ?? NOBODY}
+                      value={accounts.find(a => assignment && sameUser(a.userId, assignment.userId))?.userId ?? assignment?.userId ?? NOBODY}
                       onChange={userId => { void handleAssign(p.id, userId); }}
                       options={accountOptions}
-                      ariaLabel={`${t('settings.profiles.assign.label')}: ${p.name}`}
+                      ariaLabel={t('settings.profiles.assign.label', { name: p.name })}
                     />
                   ) : supported && assignment ? (
                     <span className={styles.profileAssignee}>
                       {locked && (
-                        <HoverTooltip body={t('settings.profiles.assign.locked', { name: assigneeName })} side="top">
-                          <span role="img" aria-label={t('settings.profiles.assign.locked', { name: assigneeName })} className={styles.profileLock}>
+                        <HoverTooltip body={t(lockTooltipKey(session), { name: assigneeName })} side="top">
+                          <span role="img" tabIndex={0} aria-label={t('settings.profiles.assign.lockedLabel')} className={styles.profileLock}>
                             <Lock size={13} aria-hidden />
                           </span>
                         </HoverTooltip>
@@ -424,11 +423,6 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
       </div>
       {atLimit && <p className={styles.note} data-settings-aside="true">{t('profile.maxReached')}</p>}
       {setupSkippedNote && <Notice tone="info" role="status">{t('profile.importSetupSkipped')}</Notice>}
-      {profiles.switchDenied && (
-        <Notice tone="warning" role="alert" onDismiss={profiles.clearSwitchDenied} dismissLabel={t('dashboard.banner.dismiss')}>
-          {t('settings.profiles.assign.switchDenied', { name: profiles.switchDenied.ownerName })}
-        </Notice>
-      )}
       {assignError && <p className={styles.profileImportError} role="alert" data-settings-aside="true">{assignError}</p>}
       {importError && <p className={styles.profileImportError} role="alert" data-settings-aside="true">{importError}</p>}
       </SettingsSection>
