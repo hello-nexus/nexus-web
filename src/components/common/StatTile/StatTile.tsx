@@ -7,10 +7,10 @@ import styles from './StatTile.module.scss';
  * benchmark results page's subsystem cards. One shared component so every
  * stat-tile grid in the app reads identically.
  */
-export function StatTile({ label, value }: { label: string; value: string }) {
+export function StatTile({ label, value, valueColor }: { label: string; value: string; valueColor?: string }) {
   return (
     <Card compact className={styles.statTile}>
-      <span className={styles.statTileValue}>{value}</span>
+      <span className={styles.statTileValue} style={valueColor ? { color: valueColor } : undefined}>{value}</span>
       <span className={styles.statTileLabel}>{label}</span>
     </Card>
   );

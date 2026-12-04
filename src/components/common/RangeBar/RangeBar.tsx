@@ -15,9 +15,11 @@ export interface RangeBarProps {
   glow?: boolean;
   height?: number;
   radius?: number;
+  /** Eases the segment to a new position and width instead of jumping. Off by default. */
+  smooth?: boolean;
 }
 
-export function RangeBar({ lo, hi, min = 0, max = 1, gradient = 'temp', glow = false, height = 5, radius = 999 }: RangeBarProps) {
+export function RangeBar({ lo, hi, min = 0, max = 1, gradient = 'temp', glow = false, height = 5, radius = 999, smooth = false }: RangeBarProps) {
   const span = max - min || 1;
   const left = Math.max(0, Math.min(1, (lo - min) / span));
   const right = Math.max(0, Math.min(1, (hi - min) / span));
@@ -29,7 +31,7 @@ export function RangeBar({ lo, hi, min = 0, max = 1, gradient = 'temp', glow = f
       style={{ '--rb-height': `${height}px`, '--rb-radius': `${radius}px` } as CSSProperties}
     >
       <div
-        className={styles.fill}
+        className={smooth ? `${styles.fill} ${styles.smooth}` : styles.fill}
         data-skin-part="bar-fill"
         style={{
           left: `${left * 100}%`,

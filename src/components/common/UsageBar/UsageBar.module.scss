@@ -22,3 +22,10 @@
   background: var(--good);
   transition: width var(--ease-slow) ease;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .fill,
+  .part {
+    transition: none;
+  }
+}

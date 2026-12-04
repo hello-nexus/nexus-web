@@ -24,3 +24,13 @@
   @include text-caption;
   color: var(--text-dim, currentColor);
 }
+
+.smooth {
+  transition: stroke-dashoffset var(--ease-slow) ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smooth {
+    transition: none;
+  }
+}

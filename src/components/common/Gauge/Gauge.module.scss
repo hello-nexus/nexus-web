@@ -17,3 +17,13 @@
   fill: none;
   stroke: var(--border, rgba(255,255,255,0.12));
 }
+
+.smooth {
+  transition: stroke-dasharray var(--ease-slow) ease, opacity var(--ease-slow) ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smooth {
+    transition: none;
+  }
+}

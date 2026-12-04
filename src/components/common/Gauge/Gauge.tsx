@@ -8,9 +8,11 @@ export interface GaugeProps {
   label?: string;
   sublabel?: string;
   color?: string;
+  /** Eases the arc to a new value instead of jumping. Off by default. */
+  smooth?: boolean;
 }
 
-export function Gauge({ value, min = 0, max = 100, label, sublabel, color = 'var(--accent, currentColor)' }: GaugeProps) {
+export function Gauge({ value, min = 0, max = 100, label, sublabel, color = 'var(--accent, currentColor)', smooth = false }: GaugeProps) {
   const { t } = useTranslation();
   const span = max - min || 1;
   const frac = Math.max(0, Math.min(1, ((value ?? min) - min) / span));
@@ -30,7 +32,13 @@ export function Gauge({ value, min = 0, max = 100, label, sublabel, color = 'var
     <div className={styles.root}>
       <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className={styles.svg} role="img" aria-label={label ?? t('common.gauge')}>
         <path d={arc(START, START - SWEEP)} className={styles.track} strokeWidth={sw} strokeLinecap="round" />
-        {frac > 0 && (
+        {smooth ? (
+          // One full-sweep path whose dash length is the value, so the dash can transition; a path's `d` cannot.
+          <path
+            d={arc(START, START - SWEEP)} pathLength={1} fill="none" strokeWidth={sw} strokeLinecap="round" stroke={color}
+            strokeDasharray={`${frac} 1`} opacity={frac > 0 ? 1 : 0} className={styles.smooth}
+          />
+        ) : frac > 0 && (
           <path d={arc(START, START - frac * SWEEP)} fill="none" strokeWidth={sw} strokeLinecap="round" stroke={color} />
         )}
         {label != null && (
