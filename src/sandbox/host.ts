@@ -9,7 +9,8 @@ import { composeSdkWorkerSource } from './sandboxBoot';
 import { proxyFetch } from './proxyClient';
 import { flattenFrameForWorker, sensorGlobMatch, type FlatReading } from './sensorFlatten';
 import * as monitoringStore from '../lib/monitoringStore';
-import { reportAppError, workerFaultError } from '../telemetry/appErrorReporting';
+import { isDesktopSurface, reportAppError, workerFaultError } from '../telemetry/appErrorReporting';
+import { watchWidgetProps } from './propContractWatch';
 import { isWingmanWidgetId } from '../api/wingmanWidgets';
 import type { TopicMessage, TopicSubscribeResult } from './appTopics';
 import type { AppDataDoc, AppDataPutResult, AudioPlay, WidgetDisplay } from '../../sdk/runtime/context';
@@ -111,6 +112,7 @@ export interface SandboxHandle {
 interface RemoteWidgetImports {
   render(connection: RemoteConnection, context: SandboxContext): Promise<void>;
   update(patch: SandboxPatch): Promise<void>;
+  unknownProps(): Promise<{ element: string; names: string[] }[]>;
 }
 
 export function spawnSandboxedWidget(runtimeUrl: string, entryUrl: string, context: SandboxContext): SandboxHandle {
@@ -228,6 +230,7 @@ export function spawnSandboxedWidget(runtimeUrl: string, entryUrl: string, conte
   const receiver = new RemoteReceiver({ retain, release });
   const remote = ThreadMessagePort.import<RemoteWidgetImports>(channel.port1);
   channel.port1.start();
+  const stopPropWatch = isWingmanWidgetId(context.widgetId) && isDesktopSurface() ? watchWidgetProps(receiver, context.widgetId, () => remote.unknownProps()) : null;
 
   let disposed = false;
   void Promise.resolve(remote.render(receiver.connection, context)).catch((err: unknown) => {
@@ -242,6 +245,7 @@ export function spawnSandboxedWidget(runtimeUrl: string, entryUrl: string, conte
       if (disposed) return;
       disposed = true;
       clearInterval(watchdog);
+      stopPropWatch?.();
       monitoringStore.unsubscribe(onFrame);
       sensorSubs.clear();
       try { worker.terminate(); } catch { /* ignore */ }
