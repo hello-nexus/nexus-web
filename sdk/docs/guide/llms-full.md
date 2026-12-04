@@ -1859,11 +1859,11 @@ When a call returns `null`, check in this order: the action is listed in `capabi
 | --- | --- | --- | --- | --- |
 | `screentime.today` | read | none | `{ focus: { name, totalMs, formatted } \| null, history: [{ name, totalMs, formatted, pctOfMax }], totalMs, totalFormatted, maxMs, hasData }` | `formatted` strings look like `3h 12m`. |
 | `displays.list` | read | none | `{ displays: [{ id, name, manufacturer, model, isInternal, isDdcCapable, ddcEnabled, capabilities, brightnessControl: { supported, min, max, current, controlPath, writeMode } }], hint }` | Besides the monitors it lists panels whose backlight Nexus can set: cooler and streamed LCD panels (`id` starts with `panel:`), Tryx Panorama (`tryx`) and the Q-series panel (`qseries`). Only ones attached now are listed. Read `brightnessControl.supported` before offering a slider; `current` can be null when the level is not known yet. |
-| `displays.setBrightness` | write | `{ id: string, value: integer 0..100, live?: boolean }` | `{ id, brightness, requestedBrightness, appliedBrightness, status, error }` | `id` comes from `displays.list`, monitors and panels alike. `value` must be a whole number (a numeric string is accepted). A missing id or a value that is fractional or outside 0..100 returns a result with `status: "failed"` and the reason in `error`; nothing is written. Set `live: true` on each step of a slider drag and send the final value without it: a streamed panel then previews the level on its backlight without saving it, and the last call commits. Monitors ignore `live` (Nexus already coalesces their writes to the newest value). Commit on release (the slider's `onChange`) rather than on every `onInput`. |
+| `displays.setBrightness` | write | `{ id: string, value: integer 0..100, live?: boolean }` | `{ id, brightness, requestedBrightness, appliedBrightness, status, error }` | `id` comes from `displays.list`, monitors and panels alike. `value` must be a whole number (a whole number in a string is accepted for older widgets). A missing id or a value that is fractional or outside 0..100 returns a result with `status: "failed"` and the reason in `error`; nothing is written. Send each step of a slider drag with `live: true` and the final value without it. Nexus sends the calls for one display one at a time in the order issued, keeps only the newest queued step, and sends the committing call after earlier steps, so a step never overrides the commit; a replaced step answers `status: "superseded"`. Only a streamed panel (`id` starts with `panel:`) acts on a live step, as a preview that is not saved; a monitor, `tryx` and `qseries` answer `status: "ignored"` and write nothing until the committing call. Commit on release (the slider's `onChange`). |
 | `displays.panelVariant` | read | none | `{ variant: string }` | `variant` is `y70-gw`, `y70-ina`, or an empty string when no DDC-only HYTE panel is attached. |
 | `lighting.state` | read | none | `{ sync: string, paused: boolean, studioLive: boolean }` | `sync` is the current sync mode, `none` when idle. `paused` and `studioLive` are always false today. |
 | `lighting.brightness` | read | none | `{ value: integer 0..100, masterScalesDevices: boolean }` | The master brightness slider, on the same 0..100 scale as `displays.setBrightness`. The time-of-day schedule and idle dim can hold the lights lower than this value. |
-| `lighting.setBrightness` | write | `{ value: number 0..100 }` | `{ ok, message?, error?, applied? }` | Sets the master brightness slider, the same change as the dashboard slider. `applied` is the new level as a string. A missing, non-numeric or out-of-range `value` returns `ok: false` with the reason in `message`; nothing is written. |
+| `lighting.setBrightness` | write | `{ value: number 0..100 }` | `{ ok, message?, error?, applied? }` | Sets the master brightness slider, the same change as the dashboard slider. `value` must be a JSON number (a string is refused). `applied` is the new level as a string. A missing, non-numeric or out-of-range `value` returns `ok: false` with the reason in `message`; nothing is written. |
 | `lighting.setMode` | write | `{ mode: string }` (alias `sync`) | `{ ok, message?, error?, applied? }` | `none` and `off` stop all lighting. Without `mode` it returns `{ ok: false, message: "missing mode" }`. |
 | `lighting.setColor` | write | `{ hex: "#RRGGBB" }` (alias `color`) | `{ ok, message?, error?, applied? }` | Only the hue of the color reaches the lights, at full saturation and brightness. It is not an exact RGB write. A bad value returns `message: "hex must be #RRGGBB"`. |
 | `media.nowPlaying` | read | none | `null` when nothing plays, else `{ sourceAppName, isFocused, textColor, dominantColor, colorPalette, song: { title, artist, album, artVersion }, playback: { shuffled, repeatMode, playing, stopped, positionMs, durationMs, playbackRate }, controls }` | There is no album art URL in the result yet. |
@@ -2153,7 +2153,7 @@ Rule: any non-2xx answer reaches the app as `null`, so write `res?.ok`. See [Dis
 
 Symptom: the call returns `{ ok: true, result }` with `result.status` `"failed"` and the reason in `result.error`, and nothing changes.
 
-Rule: pass `{ id, value }` with `value` an integer from 0 to 100 (`Math.round` it), and check `result.status` and `result.error`. `lighting.setBrightness` takes `{ value }` the same way and answers `{ ok: false, message }` on a bad value. See [Dispatch actions](dispatch-actions.md).
+Rule: pass `{ id, value }` with `value` an integer from 0 to 100 (`Math.round` it), and check `result.status` and `result.error`. `lighting.setBrightness` takes `{ value }` as a JSON number only (a string is refused) and answers `{ ok: false, message }` on a bad value. See [Dispatch actions](dispatch-actions.md).
 
 ## 12. No raw DOM, `fetch`, storage or timers beyond the hooks
 
@@ -2554,7 +2554,7 @@ Rules:
 <!-- gen:recipes -->
 ## brightness-control
 
-Brightness Control. Path A. Two sliders and a picker: the master lighting brightness, and the brightness of one display or panel chosen from `displays.list`, which lists monitors and the panels with a settable backlight (cooler LCDs, Tryx Panorama, the Q-series panel). Each slider shows the move at once (`onInput`) and commits once on release (`onChange`). While a display slider is dragged, the widget also sends `live: true` steps, at most one every 150 ms, so a streamed panel previews the level without saving it; the release commits it. A failed call returns a result with `ok: false` or `status: "failed"` and the reason, and the slider rolls back to the last confirmed value. Every action it calls is listed in `capabilities.dispatch`.
+Brightness Control. Path A. Two sliders and a picker: the master lighting brightness, and the brightness of one display or panel chosen from `displays.list`, which lists monitors and the panels with a settable backlight (cooler LCDs, Tryx Panorama, the Q-series panel). Each slider shows the move at once (`onInput`) and commits once on release (`onChange`). The display slider also sends each drag step with `live: true`: Nexus sends the steps of one display one at a time, keeps only the newest, and sends the committing call after them, so a late step never overrides the commit; only a streamed panel acts on a step (a preview), every other target waits for the commit. A level the user set shows only while the host still reports the value it had when the drag began, so a change made elsewhere shows through. A failed call returns a result with `ok: false` or `status: "failed"` and the reason, and the slider shows the host value again. Every action it calls is listed in `capabilities.dispatch`.
 
 File `index.tsx`:
 
@@ -2564,60 +2564,63 @@ import { Stack, Text, Slider, Select, Empty } from '@hello-nexus/sdk/ui';
 
 interface Display { id: string; name: string; brightnessControl?: { supported?: boolean; current?: number | null } }
 interface MasterLevel { value: number }
-interface Reply { ok: boolean; result: { ok?: boolean; status?: string; message?: string; error?: string; appliedBrightness?: number } | null }
+interface Reply { ok: boolean; result: { ok?: boolean; status?: string; message?: string; error?: string } | null }
+// A level the user set, and the level the host reported when they started: the override shows only while the host still reports that.
+interface Override { level: number; base: number | null }
 
-// One drag step at most this often, so a drag cannot flood a panel.
-const LIVE_STEP_MS = 150;
-let lastLiveStep = 0;
+const shown = (override: Override | undefined, host: number | null | undefined, fallback: number) =>
+  override && override.base === (host ?? null) ? override.level : host ?? fallback;
 
 function App() {
   const master = useHostAction<MasterLevel>('lighting.brightness', { refreshMs: 5000 });
   const list = useHostAction<{ displays: Display[] }>('displays.list', { refreshMs: 10000 });
   const dispatch = useDispatch();
-  // Local levels hold what each slider shows while the host value catches up; a null means "show the host value".
-  const [s, set] = useLocalState({ masterLevel: null as number | null, levels: {} as Record<string, number>, pick: '', error: '' });
+  const [s, set] = useLocalState({ master: undefined as Override | undefined, levels: {} as Record<string, Override>, pick: '', error: '' });
 
   const controllable = (list.data?.displays ?? []).filter((d) => d.brightnessControl?.supported);
   const display = controllable.find((d) => d.id === s.pick) ?? controllable[0];
-  const masterShown = s.masterLevel ?? master.data?.value ?? 100;
-  const displayShown = display ? s.levels[display.id] ?? display.brightnessControl?.current ?? 50 : 0;
+  const displayHost = display?.brightnessControl?.current;
 
   const commitMaster = async (value: number) => {
     const next = Math.round(value); // the action takes 0 to 100
-    set({ masterLevel: next, error: '' });
+    set({ master: { level: next, base: master.data?.value ?? null }, error: '' });
     const res = (await dispatch('lighting.setBrightness', { value: next })) as Reply | null;
     if (!res?.ok || res.result?.ok === false) {
-      set({ masterLevel: null, error: res?.result?.message ?? 'Could not change the lighting brightness' });
+      set({ master: undefined, error: res?.result?.message ?? 'Could not change the lighting brightness' });
     }
   };
 
+  // Each drag step goes out with live: true. Nexus sends one at a time per display, keeps only the newest,
+  // and sends the committing call after them, so a step can never land after the commit.
   const stepDisplay = (value: number) => {
     if (!display) return;
     const next = Math.round(value);
-    set({ levels: { ...s.levels, [display.id]: next } });
-    const now = Date.now();
-    if (now - lastLiveStep >= LIVE_STEP_MS) {
-      lastLiveStep = now;
-      void dispatch('displays.setBrightness', { id: display.id, value: next, live: true });
-    }
+    set({ levels: { ...s.levels, [display.id]: { level: next, base: s.levels[display.id]?.base ?? displayHost ?? null } } });
+    void dispatch('displays.setBrightness', { id: display.id, value: next, live: true });
   };
 
   const commitDisplay = async (value: number) => {
     if (!display) return;
     const next = Math.round(value);
-    set({ levels: { ...s.levels, [display.id]: next }, error: '' });
+    set({ levels: { ...s.levels, [display.id]: { level: next, base: s.levels[display.id]?.base ?? displayHost ?? null } }, error: '' });
     // No `live`: this call commits, and a panel saves the level.
     const res = (await dispatch('displays.setBrightness', { id: display.id, value: next })) as Reply | null;
     if (!res?.ok || res.result?.status === 'failed') {
       const rest = { ...s.levels };
-      delete rest[display.id]; // roll back to what the host reports
+      delete rest[display.id]; // show what the host reports again
       set({ levels: rest, error: res?.result?.error || 'Could not change the display brightness' });
     }
   };
 
   return (
     <Stack direction="column" justify="center" gap={10} padding={12} grow>
-      <Slider value={masterShown} min={0} max={100} step={1} label="Lighting brightness" onInput={(v) => set({ masterLevel: Math.round(v) })} onChange={commitMaster} />
+      <Slider
+        value={shown(s.master, master.data?.value, 100)}
+        min={0} max={100} step={1}
+        label="Lighting brightness"
+        onInput={(v) => set({ master: { level: Math.round(v), base: s.master?.base ?? master.data?.value ?? null } })}
+        onChange={commitMaster}
+      />
       {display ? (
         <Stack direction="column" gap={8}>
           <Select
@@ -2626,7 +2629,7 @@ function App() {
             options={controllable.map((d) => ({ value: d.id, label: d.name }))}
             onChange={(id) => set({ pick: id })}
           />
-          <Slider value={displayShown} min={0} max={100} step={1} label="Display brightness" onInput={stepDisplay} onChange={commitDisplay} />
+          <Slider value={shown(s.levels[display.id], displayHost, 50)} min={0} max={100} step={1} label="Display brightness" onInput={stepDisplay} onChange={commitDisplay} />
         </Stack>
       ) : (
         <Empty title="No display with brightness control" icon="monitor" compact />
@@ -3541,7 +3544,7 @@ Source checks need the `typescript` package (version 5 or 6), found next to the 
 <!-- gen:recipe-table -->
 | Recipe | Path | Use it when |
 | --- | --- | --- |
-| `brightness-control` | A | Two sliders and a picker: the master lighting brightness, and the brightness of one display or panel chosen from `displays.list`, which lists monitors and the panels with a settable backlight (cooler LCDs, Tryx Panorama, the Q-series panel). Each slider shows the move at once (`onInput`) and commits once on release (`onChange`). While a display slider is dragged, the widget also sends `live: true` steps, at most one every 150 ms, so a streamed panel previews the level without saving it; the release commits it. A failed call returns a result with `ok: false` or `status: "failed"` and the reason, and the slider rolls back to the last confirmed value. Every action it calls is listed in `capabilities.dispatch`. |
+| `brightness-control` | A | Two sliders and a picker: the master lighting brightness, and the brightness of one display or panel chosen from `displays.list`, which lists monitors and the panels with a settable backlight (cooler LCDs, Tryx Panorama, the Q-series panel). Each slider shows the move at once (`onInput`) and commits once on release (`onChange`). The display slider also sends each drag step with `live: true`: Nexus sends the steps of one display one at a time, keeps only the newest, and sends the committing call after them, so a late step never overrides the commit; only a streamed panel acts on a step (a preview), every other target waits for the commit. A level the user set shows only while the host still reports the value it had when the drag began, so a change made elsewhere shows through. A failed call returns a result with `ok: false` or `status: "failed"` and the reason, and the slider shows the host value again. Every action it calls is listed in `capabilities.dispatch`. |
 | `calendar-widget` | A | Use it when the user picks days. `Calendar` is the always-visible month grid and `DatePicker` is the compact field that opens the same grid in a popup kept inside the tile. Both speak `YYYY-MM-DD` strings in local time, follow the user's date format and show a pick at once. Use `min` and `max` to disable days. |
 | `device-list` | A | Use it for a list of records that can run long: `Tabs` filter, `InfoRows` show label and value rows, and `Pager` pages through them (it renders nothing for a single page). The page number is clamped on every render because the data can shrink while you are on a later page. `InfoRows`, `Tabs` and `Pager` are newer components, so the manifest sets `min_nexus_version`. |
 | `hand-written-sensor` | B | Use it when you write the module by hand with no toolchain, which is the path an AI agent takes to produce a widget in one file. There are no `import` or `export` statements and no JSX: read `React`, `UI` and `SDK` from `globalThis.__nexusRuntime`, build elements with `createElement`, and call `mount(App)` once. The manifest is the same as for a built app. |
