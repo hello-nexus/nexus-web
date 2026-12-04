@@ -9,6 +9,8 @@
 
 .svg {
   width: 100%;
+  // The root may be flexed shorter than the arc's natural height; the arc scales down to it instead of spilling over its neighbours.
+  height: 100%;
   max-width: 170px;
   overflow: visible;
 }

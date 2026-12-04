@@ -1,0 +1,5 @@
+// A scroll container absorbs overflow by scrolling, so its children keep their content size
+// instead of being flexed down until they spill over each other.
+.scroll > * {
+  flex-shrink: 0;
+}
