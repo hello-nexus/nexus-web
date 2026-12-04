@@ -1,0 +1,87 @@
+// Widgets Wingman Cloud authored. The service owns the files and the approvals;
+// this client lists them, grants or revokes per-widget access, and forwards
+// their runtime errors so the model can read them back.
+
+import { deleteService, fetchService, postService } from './service';
+
+export const WINGMAN_WIDGETS_TOPIC = 'wingman/widgets';
+
+/** Every widget Wingman writes has an id under this prefix. */
+export const WINGMAN_WIDGET_ID_PREFIX = 'local.wingman.';
+
+export function isWingmanWidgetId(id: string): boolean {
+  return id.startsWith(WINGMAN_WIDGET_ID_PREFIX);
+}
+
+export interface WingmanWidgetAccess {
+  hosts: string[];
+  actions: string[];
+}
+
+export interface WingmanWidget {
+  id: string;
+  name: string;
+  version: string;
+  description?: string;
+  sizes: string[];
+  defaultSize: string;
+  sensorsRead: string[];
+  appData: boolean;
+  requested: WingmanWidgetAccess;
+  approved: WingmanWidgetAccess;
+  pending: WingmanWidgetAccess;
+  errorCount: number;
+}
+
+export type WingmanWidgetFrameKind = 'created' | 'updated' | 'deleted' | 'approval' | 'error' | 'place';
+
+export interface WingmanWidgetFrame {
+  revision: number;
+  kind: WingmanWidgetFrameKind;
+  appId: string;
+  /** Set on `place` only. */
+  requestId?: string;
+  size?: string;
+}
+
+export interface WingmanWidgetGrant {
+  hosts?: string[];
+  actions?: string[];
+  all?: boolean;
+}
+
+export function hasPendingAccess(widget: WingmanWidget): boolean {
+  return widget.pending.hosts.length > 0 || widget.pending.actions.length > 0;
+}
+
+export async function fetchWingmanWidgets(): Promise<WingmanWidget[] | null> {
+  const resp = await fetchService<{ widgets?: WingmanWidget[] }>('/wingman/widgets');
+  return resp && Array.isArray(resp.widgets) ? resp.widgets : null;
+}
+
+const widgetPath = (id: string) => `/wingman/widgets/${encodeURIComponent(id)}`;
+
+export const approveWingmanWidget = (id: string, grant: WingmanWidgetGrant) =>
+  postService<WingmanWidget>(`${widgetPath(id)}/approve`, grant);
+
+export const revokeWingmanWidget = (id: string, grant: WingmanWidgetGrant) =>
+  postService<WingmanWidget>(`${widgetPath(id)}/revoke`, grant);
+
+export const deleteWingmanWidget = (id: string) =>
+  deleteService<{ error: boolean; msg: string }>(widgetPath(id));
+
+/** The kinds the service intake accepts; anything else is a 400. */
+export type WingmanWidgetErrorKind =
+  | 'boot-error' | 'worker-error' | 'unhandled-rejection' | 'callback-error' | 'log-error';
+
+export interface WingmanWidgetErrorReport {
+  kind: WingmanWidgetErrorKind;
+  message: string;
+  line?: number;
+  column?: number;
+  version?: string;
+}
+
+export function postWingmanWidgetError(id: string, report: WingmanWidgetErrorReport): Promise<unknown> {
+  return postService(`/apps-api/wingman/errors/${encodeURIComponent(id)}`, report);
+}

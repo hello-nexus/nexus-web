@@ -61,13 +61,15 @@ export function getAllMarketplaceListings(): AppInstalledListing[] {
  * or a manual copy) is always offered: the user chose it, and without a picker
  * entry it could never be placed on a release build. A user copy of a bundled
  * id shadows the bundled one and lists too, which is that user's own doing.
+ * A widget Wingman wrote (`source: 'wingman'`) is offered too: it exists only
+ * because the user asked for it, and its access stays inert until approved.
  * Installed-but-delisted widgets still resolve via `lookupApp`
  * (already-placed instances keep rendering) but aren't offered.
  */
 export function isMarketplaceIdEnabled(id: string): boolean {
   const listing = getMarketplaceListing(id);
   if (!listing) return false;
-  if (listing.source === 'user') return true;
+  if (listing.source === 'user' || listing.source === 'wingman') return true;
   return !!listing.preinstalled && !!listing.page;
 }
 

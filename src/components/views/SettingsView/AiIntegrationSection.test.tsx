@@ -51,7 +51,7 @@ function makeStatus(overrides: Partial<AiStatusResponse> = {}): AiStatusResponse
     endpoint: 'http://127.0.0.1:9420/mcp',
     token: '',
     lastError: null,
-    capabilities: { telemetry: true, cooling: true, lighting: true, profiles: true, devices: true, history: true },
+    capabilities: { telemetry: true, cooling: true, lighting: true, profiles: true, devices: true, history: true, widgets: true },
     allowRemote: false,
     ...overrides,
   };
@@ -220,6 +220,26 @@ describe('AiIntegrationSection', () => {
     fireEvent.click(toggle);
 
     await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
+  });
+
+  it('toggles the widgets capability via a partial patch', async () => {
+    const initial = makeStatus({ enabled: true });
+    vi.mocked(fetchAiStatus).mockResolvedValue(initial);
+    vi.mocked(postAiConfig).mockResolvedValue({ ...initial, capabilities: { ...initial.capabilities, widgets: false } });
+    render(<AiIntegrationSection serviceOnline />);
+    const toggle = await screen.findByRole('switch', { name: 'settings.ai.capability.widgets.label' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(toggle);
+    expect(postAiConfig).toHaveBeenCalledWith({ capabilities: { widgets: false } });
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
+  });
+
+  it('hides the widgets toggle on a build without dev tools', async () => {
+    build.devTools = false;
+    vi.mocked(fetchAiStatus).mockResolvedValue(makeStatus({ enabled: true }));
+    render(<AiIntegrationSection serviceOnline />);
+    await screen.findByRole('switch', { name: 'settings.ai.capability.devices.label' });
+    expect(screen.queryByRole('switch', { name: 'settings.ai.capability.widgets.label' })).toBeNull();
   });
 
   it('toggles the devices capability via a partial patch', async () => {

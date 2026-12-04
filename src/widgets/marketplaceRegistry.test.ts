@@ -145,3 +145,14 @@ describe('loadMarketplaceApps after a failed read', () => {
     expect(isMarketplaceRegistryExpired()).toBe(true);
   });
 });
+
+describe('isMarketplaceIdEnabled for Wingman widgets', () => {
+  it('offers a widget Wingman made, which is neither user-installed nor preinstalled', () => {
+    _seedMarketplaceRegistryForTests([
+      listing({ id: 'local.wingman.cpu', name: 'CPU', source: 'wingman' }),
+      listing({ id: 'com.bundled.timer', name: 'Timer', source: 'bundled' }),
+    ]);
+    expect(isMarketplaceIdEnabled('local.wingman.cpu')).toBe(true);
+    expect(isMarketplaceIdEnabled('com.bundled.timer')).toBe(false);
+  });
+});

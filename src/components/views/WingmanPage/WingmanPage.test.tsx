@@ -45,8 +45,16 @@ vi.mock('./WingmanSetup', () => ({
 }));
 
 vi.mock('../../../api/aiIntegration', () => ({ fetchAssistantStatus: vi.fn(), loadModel: vi.fn(), unloadModel: vi.fn(), selectModel: vi.fn(), selectActiveModel: vi.fn() }));
-vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopic: () => null }));
+vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopic: () => null, useTopicCallback: () => undefined }));
 
+vi.mock('./WingmanWidgetsTab', () => ({
+  WingmanWidgetsTab: (p: { blocked: string | null; notice: string | null; exchange: { id: string } | null; onAsk: (t: string) => Promise<boolean> }) => (
+    <div>
+      {`widgets-tab blocked=${p.blocked} notice=${p.notice} exchange=${p.exchange?.id ?? 'none'}`}
+      <button type="button" onClick={() => { void p.onAsk('make a clock').then(ok => { document.title = `ask-${ok}`; }); }}>widgets-ask</button>
+    </div>
+  ),
+}));
 vi.mock('../ServiceRequired', () => ({ ServiceRequired: () => <div>service-required</div> }));
 
 function makeStatus(overrides: Partial<WingmanStatus> = {}): WingmanStatus {
@@ -56,7 +64,7 @@ function makeStatus(overrides: Partial<WingmanStatus> = {}): WingmanStatus {
     provider: 'anthropic',
     model: 'm1',
     effort: 'medium',
-    providers: [{ id: 'anthropic', label: 'Anthropic', available: true, models: [{ id: 'm1', label: 'Model 1' }] }],
+    providers: [{ id: 'anthropic', label: 'Anthropic', available: true, supportsAuthoring: true, models: [{ id: 'm1', label: 'Model 1' }] }],
     ...overrides,
   };
 }
@@ -101,6 +109,90 @@ function makeAssistant(overrides: Partial<AiAssistantStatus> = {}): AiAssistantS
 }
 
 describe('WingmanPage', () => {
+  it('opens the Widgets tab from the page tabs and lets Wingman Cloud author', async () => {
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    expect(screen.getByText('widgets-tab blocked=null notice=null exchange=none')).toBeInTheDocument();
+    expect(screen.queryByText('question e1')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.chat.title' }));
+    expect(await screen.findByText('question e1')).toBeInTheDocument();
+  });
+
+  it('counts a widget ask that failed on the way as sent when the stream shows it, and routes that exchange to the tab', async () => {
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'error' });
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [makeExchange('e3', { question: 'make a clock' })], hasMore: false });
+    fireEvent.click(screen.getByText('widgets-ask'));
+    await waitFor(() => expect(document.title).toBe('ask-true'));
+    expect(screen.getByText(/exchange=e3/)).toBeInTheDocument();
+    expect(screen.getByText(/notice=null/)).toBeInTheDocument();
+  });
+
+  it('never matches an older answer to the same question when a widget ask failed', async () => {
+    vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [makeExchange('old', { question: 'make a clock' })], hasMore: false });
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'error' });
+    render(<WingmanPage serviceOnline />);
+    await screen.findByRole('tab', { name: 'wingman.widgets.tab' });
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    fireEvent.click(screen.getByText('widgets-ask'));
+    await waitFor(() => expect(document.title).toBe('ask-false'));
+    vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [makeExchange('old', { question: 'make a clock' }), makeExchange('new', { question: 'make a clock' })], hasMore: false });
+    fireEvent.click(screen.getByText('widgets-ask'));
+    await waitFor(() => expect(screen.getByText(/exchange=new/)).toBeInTheDocument());
+  });
+
+  it('keeps a widget ask as unsent when the failure left no trace', async () => {
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'error' });
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    fireEvent.click(screen.getByText('widgets-ask'));
+    await waitFor(() => expect(document.title).toBe('ask-false'));
+  });
+
+  it('shows an ask failure on the tab that asked, not on Chat', async () => {
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'tooLong' } as never);
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    fireEvent.click(screen.getByText('widgets-ask'));
+    await waitFor(() => expect(screen.getByText(/notice=tooLong/)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.chat.title' }));
+    expect(screen.queryByText('wingman.error.tooLong')).toBeNull();
+  });
+
+  it('reports Wingman off or unavailable rather than a provider that cannot author', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, enabled: false }));
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    expect(screen.getByText('widgets-tab blocked=off notice=null exchange=none')).toBeInTheDocument();
+  });
+
+  it('does not let a provider that cannot author write widgets', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({
+      providers: [{ id: 'anthropic', label: 'Anthropic', available: true, supportsAuthoring: false, models: [{ id: 'm1', label: 'Model 1' }] }],
+    }));
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    expect(screen.getByText('widgets-tab blocked=unsupported notice=null exchange=none')).toBeInTheDocument();
+  });
+
+  it('does not let a local provider author widgets', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({
+      provider: 'ollama',
+      providers: [{ id: 'ollama', label: 'Local', available: true, models: [{ id: 'm1', label: 'Model 1' }] }],
+    }));
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    expect(screen.getByText('widgets-tab blocked=unsupported notice=null exchange=none')).toBeInTheDocument();
+  });
+
   it('renders chat bubbles by role, newest first in the DOM so the newest paints at the bottom', async () => {
     render(<WingmanPage serviceOnline />);
 
@@ -707,7 +799,7 @@ describe('WingmanPage', () => {
       render(<WingmanPage serviceOnline />);
 
       expect(await screen.findByText('wingman.model.loaded model=qwen')).toBeInTheDocument();
-      expect(screen.getByText('wingman.chat.title')).toBeInTheDocument();
+      expect(screen.getAllByText('wingman.chat.title').length).toBeGreaterThan(0);
     });
 
     it('shows the chat once the selected model is installed', async () => {

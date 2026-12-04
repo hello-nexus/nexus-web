@@ -1,4 +1,5 @@
 import { getMarketplaceListing } from '../widgets/marketplaceRegistry';
+import { isWingmanWidgetId, postWingmanWidgetError, type WingmanWidgetErrorKind } from '../api/wingmanWidgets';
 import { fingerprintOf, reportError } from './errorReporting';
 
 export type AppErrorPath =
@@ -27,13 +28,19 @@ function toError(error: unknown): Error {
   const err = new Error(raw.length > MESSAGE_CAP ? raw.slice(0, MESSAGE_CAP) : raw);
   err.name = error instanceof Error ? error.name : 'AppError';
   if (error instanceof Error) err.stack = error.stack;
+  (err as WorkerFault).position = (error as WorkerFault | null)?.position;
   return err;
 }
 
-/** A worker 'error' event; a module worker whose script or import failed to load carries no message, file or line. */
-export function workerFaultError(e: { message?: string; filename?: string; lineno?: number }): Error {
-  const err = new Error(e.message || 'worker failed to load (the browser gave no detail)');
+interface WorkerFault extends Error { position?: { line: number; column?: number } }
+
+/** A worker 'error' event; a module worker whose script or import failed to load carries no message, file or line. `widgetUrl` is the widget entry: only a fault raised in it carries a position the author can act on. */
+export function workerFaultError(e: { message?: string; filename?: string; lineno?: number; colno?: number }, widgetUrl?: string): Error {
+  const err: WorkerFault = new Error(e.message || 'worker failed to load (the browser gave no detail)');
   err.name = 'WorkerError';
+  if (widgetUrl && e.filename === widgetUrl && e.lineno) {
+    err.position = { line: e.lineno, ...(e.colno ? { column: e.colno } : {}) };
+  }
   err.stack = e.filename ? `${err.name}: ${err.message}\n    at ${e.filename}:${e.lineno ?? 0}` : `${err.name}: ${err.message}`;
   return err;
 }
@@ -65,12 +72,44 @@ function admit(appId: string, fingerprint: string, now: number): boolean {
   return true;
 }
 
+// The service intake takes five kinds; the host-side paths fold into the nearest one.
+const WINGMAN_KINDS: Record<AppErrorPath, WingmanWidgetErrorKind> = {
+  'worker-error': 'worker-error',
+  'boot-error': 'boot-error',
+  'unhandled-rejection': 'unhandled-rejection',
+  'callback-error': 'callback-error',
+  'log-error': 'log-error',
+  'render-failed': 'callback-error',
+  'boundary': 'callback-error',
+  'canvas-error': 'worker-error',
+  'boot-timeout': 'worker-error',
+  'worker-unresponsive': 'worker-error',
+};
+
+/** A Wingman widget's content is local to this PC: it goes to the service intake the model reads, never to the cloud report. */
+function reportWingmanWidgetError(appId: string, path: AppErrorPath, err: Error, version: string): void {
+  // The intake is desktop-auth only and refuses panel, phone and relay sessions, so those contexts stay silent.
+  if (surfaceOf() !== 'desktop') return;
+  void Promise.resolve(postWingmanWidgetError(appId, {
+    kind: WINGMAN_KINDS[path],
+    message: err.message || err.name,
+    ...((err as WorkerFault).position ?? {}),
+    ...(version !== 'unknown' ? { version } : {}),
+  })).catch(() => undefined);
+}
+
 /** Reports an error raised by an SDK app (worker, renderer or host-side render) as kind 'app'; an author's own nexus.log('error') text is kind 'app-log', which the service logs locally and never uploads. Both carry the app id, listing version and surface. */
 export function reportAppError(appId: string, path: AppErrorPath, error: unknown): void {
   try {
     const err = toError(error);
-    if (!admit(appId, fingerprintOf(err.name, err.message), Date.now())) return;
     const version = getMarketplaceListing(appId)?.version ?? 'unknown';
+    const fingerprint = fingerprintOf(err.name, err.message);
+    // Wingman widgets are throttled per version, so the same failure after a fix is reported again; the service throttles the rest.
+    if (isWingmanWidgetId(appId)) {
+      if (admit(`${appId}@${version}`, fingerprint, Date.now())) reportWingmanWidgetError(appId, path, err, version);
+      return;
+    }
+    if (!admit(appId, fingerprint, Date.now())) return;
     const surface = surfaceOf();
     const tag = `${appId}@${version} ${surface} ${path}`;
     reportError(err, path === 'log-error' ? 'app-log' : 'app', `app=${appId}@${version} surface=${surface} path=${path}`, true, { id: appId, tag });
