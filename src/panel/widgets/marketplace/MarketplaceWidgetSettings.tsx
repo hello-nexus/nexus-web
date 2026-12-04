@@ -14,6 +14,7 @@ import {
   marketplaceIdFromType,
   subscribeMarketplaceRegistry,
 } from '../../../widgets/marketplaceRegistry';
+import { ColorSwatchPicker } from '../../../components/common/ColorSwatchPicker/ColorSwatchPicker';
 import { IconLabelButton } from '../../../components/common/IconLabelButton/IconLabelButton';
 import {
   Hash, Clock3, ScanLine, RotateCw, CircleDot, FlipHorizontal, Binary,
@@ -238,12 +239,10 @@ function SettingControl({ entry, value, onChange }: ControlProps) {
     case 'color':
       return (
         <SettingsRow label={label}>
-          <input
-            type="color"
+          <ColorSwatchPicker
             value={normaliseHex(asString(value)) ?? '#ff8800'}
-            onChange={(e) => onChange(e.target.value)}
-            className={styles.colorInput}
-            aria-label={label}
+            ariaLabel={label}
+            onCommit={onChange}
           />
         </SettingsRow>
       );

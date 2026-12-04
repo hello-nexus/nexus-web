@@ -53,6 +53,8 @@ import { Tabs } from '../components/common/Tabs/Tabs';
 import { ChipGroup } from '../components/common/ChipGroup/ChipGroup';
 import { ViewSwitch } from '../components/common/ViewSwitch/ViewSwitch';
 import { ColorSlots } from '../components/common/ColorSlots/ColorSlots';
+import { ColorSwatchButton } from '../components/common/ColorSwatchButton/ColorSwatchButton';
+import { ColorSwatchPicker } from '../components/common/ColorSwatchPicker/ColorSwatchPicker';
 import { ConfirmModal } from '../components/common/ConfirmModal/ConfirmModal';
 import { RecoverDeviceModal } from '../components/common/RecoverDeviceModal/RecoverDeviceModal';
 import { PromptModal } from '../components/common/PromptModal/PromptModal';
@@ -2726,6 +2728,16 @@ function PreviewColorSlots() {
   );
 }
 
+function PreviewColorSwatchButton() {
+  const [open, setOpen] = useState(false);
+  return <ColorSwatchButton color="#22c55e" ariaLabel="Color" open={open} onClick={() => setOpen(o => !o)} />;
+}
+
+function PreviewColorSwatchPicker() {
+  const [color, setColor] = useState('#ff8800');
+  return <ColorSwatchPicker value={color} ariaLabel="Color" onPreview={setColor} onCommit={setColor} />;
+}
+
 function PreviewGradientStopsEditor() {
   const [stops, setStops] = useState<GaugeGradientStop[]>([...DEFAULT_GAUGE_GRADIENT]);
   return (
@@ -2869,6 +2881,18 @@ export const REGISTRY: StorybookEntry[] = [
     filePath: 'src/components/common/ColorSlots/ColorSlots.tsx',
     description: 'Row of filled color swatches that picks which slot of a multi-color effect an editor is working on. The active swatch carries a ring; arrow keys move between slots.',
     Preview: PreviewColorSlots,
+  },
+  {
+    name: 'ColorSwatchButton', category: 'inputs',
+    filePath: 'src/components/common/ColorSwatchButton/ColorSwatchButton.tsx',
+    description: 'The standard trigger for a picked color on a setting row: a small filled rectangle, never a dot. Border brightens on hover and takes the text color while its picker is open.',
+    Preview: PreviewColorSwatchButton,
+  },
+  {
+    name: 'ColorSwatchPicker', category: 'inputs',
+    filePath: 'src/components/common/ColorSwatchPicker/ColorSwatchPicker.tsx',
+    description: 'ColorSwatchButton that opens the shared HSV picker in a popover. Preview fires during a drag, commit on release.',
+    Preview: PreviewColorSwatchPicker,
   },
   {
     name: 'Stepper', category: 'inputs',
