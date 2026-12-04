@@ -35,6 +35,12 @@ const FAILED_REASON_KEYS: Record<string, string> = {
   bulkInUse: 'devices.asus-ryujin-extreme.mediaReasonBulkInUse',
 };
 const SCREEN_MODES: readonly RyujinScreenMode[] = ['monitor', 'image'];
+const WHITE_SCREEN_MODES: readonly RyujinScreenMode[] = ['default', 'image'];
+const SCREEN_MODE_LABEL_KEYS: Record<RyujinScreenMode, string> = {
+  monitor: 'devices.asus-ryujin-extreme.screenModeMonitor',
+  image: 'devices.asus-ryujin-extreme.screenModeImage',
+  default: 'devices.asus-ryujin-extreme.screenModeDefault',
+};
 const STACKED = 'stacked' as const;
 const ROTATIONS: readonly RyujinRotation[] = [0, 90];
 const SENSOR_COUNTS: readonly RyujinSensorCount[] = [2, 3];
@@ -46,7 +52,7 @@ const SENSOR_LABEL_KEYS: Record<string, string> = {
   'fan-rpm': 'devices.asus-ryujin-extreme.sensor.fanRpm',
 };
 
-/** The ROG Ryujin III Extreme page: the display settings its screen stores. Pump and fans live on the Cooling page. */
+/** The ROG Ryujin III Extreme and White Edition page: the display settings their screens store. Pump and fans live on the Cooling page. */
 export function AsusRyujinExtremeDevicePage() {
   const { t } = useTranslation();
   const { push } = useToast();
@@ -153,6 +159,8 @@ export function AsusRyujinExtremeDevicePage() {
   }, [push, t]);
 
   const ready = state !== null && state.isConnected;
+  // The White Edition has no hardware-monitor screen and no rotation setting: brightness and a stored GIF only.
+  const white = state?.model === 'white';
   const sensorCount = state?.sensorCount === 2 ? 2 : 3;
   const sensorOptions = (state?.availableSensors ?? [])
     .filter(id => id in SENSOR_LABEL_KEYS)
@@ -162,7 +170,7 @@ export function AsusRyujinExtremeDevicePage() {
     <div className={styles.page}>
       <ViewHeader
         // eslint-disable-next-line i18next/no-literal-string -- brand + model name
-        title="ROG Ryujin III Extreme"
+        title={white ? 'ROG Ryujin III White Edition' : 'ROG Ryujin III Extreme'}
       />
       <div className={`${styles.pageBody} pageBody`}>
         <SettingsSection title={t('devices.asus-ryujin-extreme.displaySection')} boxClassName={styles.sectionBox}>
@@ -184,7 +192,7 @@ export function AsusRyujinExtremeDevicePage() {
             }}
             onCommit={v => { void commit({ brightness: v }); }}
           />
-          <SettingRow label={t('devices.asus-ryujin-extreme.rotation')}>
+          {!white && <SettingRow label={t('devices.asus-ryujin-extreme.rotation')}>
             <ChipGroup
               ariaLabel={t('devices.asus-ryujin-extreme.rotation')}
               activeKey={String(state?.rotation ?? '')}
@@ -199,14 +207,14 @@ export function AsusRyujinExtremeDevicePage() {
                 void commit({ rotation });
               }}
             />
-          </SettingRow>
+          </SettingRow>}
           <SettingRow label={t('devices.asus-ryujin-extreme.screenMode')}>
             <ChipGroup
               ariaLabel={t('devices.asus-ryujin-extreme.screenMode')}
               activeKey={state?.screenMode ?? ''}
-              options={SCREEN_MODES.map(mode => ({
+              options={(white ? WHITE_SCREEN_MODES : SCREEN_MODES).map(mode => ({
                 key: mode,
-                label: t(mode === 'image' ? 'devices.asus-ryujin-extreme.screenModeImage' : 'devices.asus-ryujin-extreme.screenModeMonitor'),
+                label: t(SCREEN_MODE_LABEL_KEYS[mode]),
                 disabled: !ready || sending || converting,
               }))}
               onChange={key => {
@@ -261,7 +269,7 @@ export function AsusRyujinExtremeDevicePage() {
             <p className={styles.customNote}>{t('devices.asus-ryujin-extreme.mediaRemote')}</p>
           )}
           <input ref={fileRef} type="file" accept="image/*" className={styles.hiddenInput} onChange={e => { void onPickFile(e); }} />
-          {state?.screenMode !== 'image' && (
+          {!white && state?.screenMode !== 'image' && (
             <SettingRow label={t('devices.asus-ryujin-extreme.readings')}>
               <ChipGroup
                 ariaLabel={t('devices.asus-ryujin-extreme.readings')}
@@ -279,7 +287,7 @@ export function AsusRyujinExtremeDevicePage() {
               />
             </SettingRow>
           )}
-          {state?.screenMode !== 'image' && Array.from({ length: sensorCount }, (_, i) => (
+          {!white && state?.screenMode !== 'image' && Array.from({ length: sensorCount }, (_, i) => (
             <SettingSelect
               key={i}
               label={t('devices.asus-ryujin-extreme.reading', { n: localizeNumbers(String(i + 1), numberFormat) })}

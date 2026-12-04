@@ -923,6 +923,7 @@
   "devices.asus-ryujin-extreme.rotation": "Döndürme",
   "devices.asus-ryujin-extreme.rotationDegrees": "{n}°",
   "devices.asus-ryujin-extreme.screenMode": "Ekran içeriği",
+  "devices.asus-ryujin-extreme.screenModeDefault": "Yerleşik animasyon",
   "devices.asus-ryujin-extreme.screenModeImage": "Resim veya GIF",
   "devices.asus-ryujin-extreme.screenModeMonitor": "Donanım monitörü",
   "devices.asus-ryujin-extreme.sensor.cpuTemp": "CPU sıcaklığı",

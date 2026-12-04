@@ -189,6 +189,25 @@ describe('AsusRyujinExtremeDevicePage', () => {
     expect(mockGet).not.toHaveBeenCalled();
     await act(async () => { release(true); });
   });
+  it('a White Edition offers brightness and the stored GIF only, with the built-in animation as its other mode', async () => {
+    await mount({ ...base, model: 'white', screenMode: 'default' });
+    expect(screen.getByRole('slider', { name: /brightnessAria/ })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /rotationDegrees/ })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeMonitor' })).toBeNull();
+    expect(screen.queryByText(/devices.asus-ryujin-extreme.readings/)).toBeNull();
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeDefault' })).toHaveAttribute('aria-checked', 'true');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeImage' }));
+    });
+  });
+
+  it('an Extreme keeps rotation and the hardware monitor choice', async () => {
+    await mount({ ...base, model: 'extreme' });
+    expect(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"90"\}/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeMonitor' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeDefault' })).toBeNull();
+  });
+
   it('switching to the hardware monitor sends only the screen mode', async () => {
     await mount({ ...base, screenMode: 'image', mediaName: 'a.gif', mediaHeld: true });
     await act(async () => {

@@ -2,11 +2,14 @@ import { fetchService, isTunnelActive, postServiceFormResult, putService } from 
 
 export type RyujinRotation = 0 | 90;
 export type RyujinSensorCount = 2 | 3;
-export type RyujinScreenMode = 'monitor' | 'image';
+/** The White Edition has no hardware-monitor screen: its non-image mode is the built-in animation, 'default'. */
+export type RyujinScreenMode = 'monitor' | 'image' | 'default';
 export type RyujinUploadPhase = 'idle' | 'uploading' | 'done' | 'failed';
 
 export interface RyujinDisplayState {
   isConnected: boolean;
+  /** Which screen the service drives: the Extreme (readings, rotation) or the White Edition (stored GIF, brightness). */
+  model?: 'extreme' | 'white';
   /** 10-100. */
   brightness: number;
   rotation: number;

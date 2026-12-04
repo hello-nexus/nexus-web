@@ -923,6 +923,7 @@
   "devices.asus-ryujin-extreme.rotation": "回転",
   "devices.asus-ryujin-extreme.rotationDegrees": "{n}°",
   "devices.asus-ryujin-extreme.screenMode": "画面の表示内容",
+  "devices.asus-ryujin-extreme.screenModeDefault": "内蔵アニメーション",
   "devices.asus-ryujin-extreme.screenModeImage": "画像またはGIF",
   "devices.asus-ryujin-extreme.screenModeMonitor": "ハードウェアモニター",
   "devices.asus-ryujin-extreme.sensor.cpuTemp": "CPU 温度",

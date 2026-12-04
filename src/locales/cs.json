@@ -932,6 +932,7 @@
   "devices.asus-ryujin-extreme.rotation": "Otočení",
   "devices.asus-ryujin-extreme.rotationDegrees": "{n}°",
   "devices.asus-ryujin-extreme.screenMode": "Obsah obrazovky",
+  "devices.asus-ryujin-extreme.screenModeDefault": "Vestavěná animace",
   "devices.asus-ryujin-extreme.screenModeImage": "Obrázek nebo GIF",
   "devices.asus-ryujin-extreme.screenModeMonitor": "Hardwarový monitor",
   "devices.asus-ryujin-extreme.sensor.cpuTemp": "Teplota CPU",

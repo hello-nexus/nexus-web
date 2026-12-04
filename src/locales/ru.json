@@ -932,6 +932,7 @@
   "devices.asus-ryujin-extreme.rotation": "Поворот",
   "devices.asus-ryujin-extreme.rotationDegrees": "{n}°",
   "devices.asus-ryujin-extreme.screenMode": "Содержимое экрана",
+  "devices.asus-ryujin-extreme.screenModeDefault": "Встроенная анимация",
   "devices.asus-ryujin-extreme.screenModeImage": "Изображение или GIF",
   "devices.asus-ryujin-extreme.screenModeMonitor": "Монитор оборудования",
   "devices.asus-ryujin-extreme.sensor.cpuTemp": "Температура ЦП",
