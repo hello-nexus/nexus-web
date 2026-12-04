@@ -7141,8 +7141,6 @@
   "wingman.widgets.action.media.transport": "播放、暫停和跳過媒體",
   "wingman.widgets.action.screentime.today": "讀取今天的螢幕使用時間",
   "wingman.widgets.action.system.specs": "讀取你的電腦規格",
-  "wingman.widgets.add": "新增到儀表板",
-  "wingman.widgets.addQueued": "{name} 將在你開啟儀表板時新增。",
   "wingman.widgets.allowed": "已允許",
   "wingman.widgets.approvalTitle": "{name} 正在等待你的核准",
   "wingman.widgets.approve": "核准",

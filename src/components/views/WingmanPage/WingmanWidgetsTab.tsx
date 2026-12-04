@@ -6,24 +6,18 @@ import { useWingmanWidgets } from '../../../hooks/useWingmanWidgets';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { APPS_CHANGED_TOPIC } from '../../../api/store';
 import { reloadMarketplaceApps } from '../../../widgets/marketplaceRegistry';
-import { createUuid } from '../../../lib/uuid';
 import type { WingmanWidget } from '../../../api/wingmanWidgets';
 import type { WingmanExchange } from '../../../api/wingman';
 import type { PanelWidgetSize } from '../../../panel/types';
-import { enqueuePlacement, pendingPlacements, subscribePlacements } from '../../../panel/engine/wingmanPlacementQueue';
 import { Button } from '../../common/Button/Button';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
-import { useToastSafe } from '../../common/Toast/Toast';
 import { WingmanWidgetAccess, WingmanWidgetApprovalNotice, useFailureToast } from './WingmanWidgetsSection';
 import { WingmanWidgetPreview } from './WingmanWidgetPreview';
 import { orderWidgets, widgetExchangeIds } from './widgetsWorkspace';
 import historyStyles from './WingmanHistoryPanel.module.scss';
 import styles from './WingmanWidgetsTab.module.scss';
-
-// How long Add holds after a click, so a double click queues once but a request that never placed can be queued again.
-const ADD_COOLDOWN_MS = 5000;
 
 // A two-row dashboard tile at its natural size; a taller size shrinks to fit.
 const PREVIEW_HEIGHT = 184;
@@ -103,30 +97,16 @@ export function WingmanWidgetsPreviewPane({ workspace }: { workspace: Workspace 
 interface WingmanWidgetsListProps {
   workspace: Workspace;
   onSelect: (id: string) => void;
+  /** Opens the screen picker for a widget. */
+  onAdd: (widget: WingmanWidget) => void;
 }
 
 /** Widgets Wingman made, newest first; the selected one shows its access and its Add and Delete. */
-export function WingmanWidgetsList({ workspace, onSelect }: WingmanWidgetsListProps) {
+export function WingmanWidgetsList({ workspace, onSelect, onAdd }: WingmanWidgetsListProps) {
   const { t } = useTranslation();
-  const { push } = useToastSafe();
   const guard = useFailureToast();
   const { api, widgets, selected } = workspace;
   const [deleting, setDeleting] = useState<WingmanWidget | null>(null);
-  const [queueRevision, refreshQueued] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => subscribePlacements(refreshQueued), []);
-  useEffect(() => {
-    const now = Date.now();
-    const end = pendingPlacements().reduce((min, r) => (now - r.at < ADD_COOLDOWN_MS ? Math.min(min, r.at + ADD_COOLDOWN_MS) : min), Infinity);
-    if (!Number.isFinite(end)) return;
-    const timer = window.setTimeout(refreshQueued, Math.max(0, end - now));
-    return () => window.clearTimeout(timer);
-  }, [queueRevision]);
-  const queuedRecently = (appId: string) => pendingPlacements().some(r => r.appId === appId && Date.now() - r.at < ADD_COOLDOWN_MS);
-
-  const addToDashboard = (widget: WingmanWidget) => {
-    enqueuePlacement({ requestId: createUuid(), appId: widget.id, size: widget.defaultSize });
-    push({ title: t('wingman.widgets.addQueued', { name: widget.name }) });
-  };
 
   return (
     <SettingsSection title={t('wingman.widgets.catalog.title')} description={t('wingman.widgets.description')} fill flush boxClassName={historyStyles.panelBox}>
@@ -146,7 +126,7 @@ export function WingmanWidgetsList({ workspace, onSelect }: WingmanWidgetsListPr
                   {widget.description && <p className={styles.description}>{widget.description}</p>}
                   <WingmanWidgetAccess widget={widget} api={api} />
                   <div className={styles.actions}>
-                    <Button size="sm" tone="accent" icon={<Plus size={14} aria-hidden />} disabled={queuedRecently(widget.id)} onClick={() => addToDashboard(widget)}>{t('wingman.widgets.add')}</Button>
+                    <Button size="sm" tone="accent" icon={<Plus size={14} aria-hidden />} onClick={() => onAdd(widget)}>{t('store.place.add')}</Button>
                     <Button size="sm" tone="danger" icon={<Trash2 size={14} aria-hidden />} onClick={() => setDeleting(widget)}>{t('wingman.widgets.delete')}</Button>
                   </div>
                 </div>

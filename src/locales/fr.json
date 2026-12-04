@@ -7141,8 +7141,6 @@
   "wingman.widgets.action.media.transport": "Lire, mettre en pause et passer les médias",
   "wingman.widgets.action.screentime.today": "Lire le temps d'écran du jour",
   "wingman.widgets.action.system.specs": "Lire les caractéristiques de votre PC",
-  "wingman.widgets.add": "Ajouter au tableau de bord",
-  "wingman.widgets.addQueued": "{name} sera ajouté à l'ouverture du tableau de bord.",
   "wingman.widgets.allowed": "Autorisé",
   "wingman.widgets.approvalTitle": "{name} attend votre approbation",
   "wingman.widgets.approve": "Approuver",

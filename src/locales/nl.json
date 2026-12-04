@@ -7141,8 +7141,6 @@
   "wingman.widgets.action.media.transport": "Media afspelen, pauzeren en overslaan",
   "wingman.widgets.action.screentime.today": "De schermtijd van vandaag lezen",
   "wingman.widgets.action.system.specs": "De specificaties van je pc lezen",
-  "wingman.widgets.add": "Aan dashboard toevoegen",
-  "wingman.widgets.addQueued": "{name} wordt toegevoegd zodra je het dashboard opent.",
   "wingman.widgets.allowed": "Toegestaan",
   "wingman.widgets.approvalTitle": "{name} wacht op je goedkeuring",
   "wingman.widgets.approve": "Goedkeuren",

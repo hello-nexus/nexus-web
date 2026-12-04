@@ -25,6 +25,11 @@ import { WingmanExchangeView, WingmanTypingExchange } from './WingmanExchangeVie
 import { WingmanHistoryPanel } from './WingmanHistoryPanel';
 import { useLocalAssistantSetup } from '../../../hooks/useLocalAssistantSetup';
 import { WingmanSetup } from './WingmanSetup';
+import type { UnifiedDevice } from '../../../hooks/useUnifiedDevices';
+import type { WingmanWidget } from '../../../api/wingmanWidgets';
+import { getMarketplaceListing } from '../../../widgets/marketplaceRegistry';
+import { InstallPlacementModal } from '../StorePage/InstallPlacementModal';
+import { dashboardColumnsForWidth } from '../StorePage/installPlacement';
 import { WingmanWidgetsList, WingmanWidgetsPreviewPane, useWidgetsWorkspace, type WidgetsBlocked } from './WingmanWidgetsTab';
 import { widgetAskPrompt, widgetTextLimit } from './widgetsWorkspace';
 import { Tabs } from '../../common/Tabs/Tabs';
@@ -44,10 +49,14 @@ const WIDGET_EXAMPLES = ['cpu', 'weather', 'clock'] as const;
 interface WingmanPageProps {
   serviceOnline: boolean;
   connectionState?: ConnectionState;
+  /** The screens a widget can be added to, as the Marketplace install picker lists them. */
+  devices?: readonly UnifiedDevice[];
 }
 
+const NO_DEVICES: readonly UnifiedDevice[] = [];
+
 /** The whole Wingman stream: oldest at the top, newest at the bottom, older pages load on scroll up. */
-export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps) {
+export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVICES }: WingmanPageProps) {
   const { t } = useTranslation();
   const { push } = useToastSafe();
   const catchUpRef = useRef<() => Promise<unknown>>(undefined);
@@ -67,6 +76,8 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const [olderFailed, setOlderFailed] = useState(false);
   const [draft, setDraft] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
+  const [placing, setPlacing] = useState<{ widget: WingmanWidget; dashboardColumns: number } | null>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<'chat' | 'widgets'>('chat');
   // Which tab started the last ask, so its notices show there and not on the other tab.
   const [askOrigin, setAskOrigin] = useState<'chat' | 'widgets'>('chat');
@@ -329,7 +340,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const ownAsk = askOrigin === tab;
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} ref={pageRef}>
       {!showSetup && (fullscreen && tabsSlot
         ? createPortal(<Tabs tabs={tabDefs} activeKey={tab} onChange={switchTab} ariaLabel={t('wingman.title')} />, tabsSlot)
         : <ViewHeader title={t('wingman.title')} tabs={tabDefs} activeTab={tab} onTabChange={switchTab} />)}
@@ -471,12 +482,26 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
           </SettingsSection>
           <div className={classNames(styles.side, drawerOpen && styles.sideOpen)}>
             {widgetsTab
-              ? <WingmanWidgetsList workspace={workspace} onSelect={selectWidget} />
+              ? <WingmanWidgetsList
+                  workspace={workspace}
+                  onSelect={selectWidget}
+                  onAdd={(widget) => setPlacing({ widget, dashboardColumns: dashboardColumnsForWidth(pageRef.current?.clientWidth ?? 0) })}
+                />
               : <WingmanHistoryPanel exchanges={exchanges} onNearEnd={() => { void loadOlder(); }} onSelect={scrollToExchange} />}
           </div>
         </div>
       )}
 
+      {placing && (
+        <InstallPlacementModal
+          key={placing.widget.id}
+          app={placing.widget}
+          iconSrc={getMarketplaceListing(placing.widget.id)?.iconUrl ?? null}
+          devices={devices}
+          dashboardColumns={placing.dashboardColumns}
+          onDone={() => setPlacing(null)}
+        />
+      )}
       <ConfirmModal
         open={confirmClear}
         title={t('wingman.clear.title')}

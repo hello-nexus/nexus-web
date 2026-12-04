@@ -7141,8 +7141,6 @@
   "wingman.widgets.action.media.transport": "メディアの再生、一時停止、スキップを行う",
   "wingman.widgets.action.screentime.today": "今日のスクリーンタイムを読み取る",
   "wingman.widgets.action.system.specs": "PC の仕様を読み取る",
-  "wingman.widgets.add": "ダッシュボードに追加",
-  "wingman.widgets.addQueued": "{name} はダッシュボードを開くと追加されます。",
   "wingman.widgets.allowed": "許可済み",
   "wingman.widgets.approvalTitle": "{name} は承認待ちです",
   "wingman.widgets.approve": "承認",

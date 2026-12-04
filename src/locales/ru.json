@@ -7200,8 +7200,6 @@
   "wingman.widgets.action.media.transport": "Воспроизводить, ставить на паузу и пропускать медиа",
   "wingman.widgets.action.screentime.today": "Читать экранное время за сегодня",
   "wingman.widgets.action.system.specs": "Читать характеристики вашего ПК",
-  "wingman.widgets.add": "Добавить на панель",
-  "wingman.widgets.addQueued": "{name} будет добавлен, когда вы откроете панель.",
   "wingman.widgets.allowed": "Разрешено",
   "wingman.widgets.approvalTitle": "{name} ожидает вашего одобрения",
   "wingman.widgets.approve": "Одобрить",

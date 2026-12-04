@@ -7141,8 +7141,6 @@
   "wingman.widgets.action.media.transport": "Play, pause, and skip media",
   "wingman.widgets.action.screentime.today": "Read today's screen time",
   "wingman.widgets.action.system.specs": "Read your PC's specs",
-  "wingman.widgets.add": "Add to dashboard",
-  "wingman.widgets.addQueued": "{name} will be added when you open the dashboard.",
   "wingman.widgets.allowed": "Allowed",
   "wingman.widgets.approvalTitle": "{name} is waiting for your approval",
   "wingman.widgets.approve": "Approve",

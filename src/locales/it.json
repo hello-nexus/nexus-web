@@ -7141,8 +7141,6 @@
   "wingman.widgets.action.media.transport": "Riprodurre, mettere in pausa e saltare i contenuti multimediali",
   "wingman.widgets.action.screentime.today": "Leggere il tempo di utilizzo di oggi",
   "wingman.widgets.action.system.specs": "Leggere le specifiche del tuo PC",
-  "wingman.widgets.add": "Aggiungi alla dashboard",
-  "wingman.widgets.addQueued": "{name} verrà aggiunto quando aprirai la dashboard.",
   "wingman.widgets.allowed": "Consentito",
   "wingman.widgets.approvalTitle": "{name} è in attesa della tua approvazione",
   "wingman.widgets.approve": "Approva",

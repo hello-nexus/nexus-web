@@ -7,6 +7,7 @@ import { AppIconTile } from '../../common/AppIconTile/AppIconTile';
 import { useToastSafe } from '../../common/Toast/Toast';
 import { useTranslation } from '../../../lib/i18n';
 import { fetchStoreApp } from '../../../api/store';
+import { isWingmanWidgetId } from '../../../api/wingmanWidgets';
 import type { UnifiedDevice } from '../../../hooks/useUnifiedDevices';
 import { sizeToSpan } from '../../../panel/engine/grid';
 import { layoutRowExtent } from '../../../panel/engine/paginate';
@@ -149,7 +150,7 @@ function TargetIcon({ iconSrc }: { iconSrc: string | null }) {
 }
 
 /**
- * After a widget app installs: offer the Apps dashboard and every compatible
+ * After a widget app installs, or when a widget Wingman made is added: offer the Apps dashboard and every compatible
  * connected panel, all selected. Renders nothing until the plans load, and
  * closes on its own when nothing can take the widget.
  */
@@ -163,6 +164,8 @@ export function InstallPlacementModal({ app, iconSrc, devices, dashboardColumns,
   const { t, language } = useTranslation();
   const { push: pushToast } = useToastSafe();
   const type = typeForMarketplace(app.id);
+  // A widget Wingman wrote is in no store and was not installed, so it has no store screenshot and skipping it says nothing.
+  const authored = isWingmanWidgetId(app.id);
   const [plans, setPlans] = useState<PlacementPlan[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [screenshot, setScreenshot] = useState<string | null>(null);
@@ -181,7 +184,7 @@ export function InstallPlacementModal({ app, iconSrc, devices, dashboardColumns,
         const loaded = await loadTarget(target);
         return loaded ? planPlacement(target, loaded, type, meta, dashboardColumns) : null;
       })),
-      fetchStoreApp(app.id, { locale: language }),
+      authored ? Promise.resolve(null) : fetchStoreApp(app.id, { locale: language }),
     ]).then(([planned, detail]) => {
       if (!alive) return;
       const ready = planned.filter((plan): plan is PlacementPlan => plan !== null);
@@ -212,7 +215,7 @@ export function InstallPlacementModal({ app, iconSrc, devices, dashboardColumns,
 
   const skip = () => {
     if (committing) return;
-    pushToast({ title: t('store.place.skipped', { name: app.name }) });
+    if (!authored) pushToast({ title: t('store.place.skipped', { name: app.name }) });
     onDone();
   };
 

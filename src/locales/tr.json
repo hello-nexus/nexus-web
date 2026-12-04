@@ -7141,8 +7141,6 @@
   "wingman.widgets.action.media.transport": "Medyayı oynat, duraklat ve atla",
   "wingman.widgets.action.screentime.today": "Bugünkü ekran süresini oku",
   "wingman.widgets.action.system.specs": "Bilgisayarınızın özelliklerini oku",
-  "wingman.widgets.add": "Panoya ekle",
-  "wingman.widgets.addQueued": "{name}, panoyu açtığınızda eklenecek.",
   "wingman.widgets.allowed": "İzin verildi",
   "wingman.widgets.approvalTitle": "{name} onayınızı bekliyor",
   "wingman.widgets.approve": "Onayla",

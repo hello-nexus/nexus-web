@@ -7141,8 +7141,6 @@
   "wingman.widgets.action.media.transport": "미디어 재생, 일시정지, 건너뛰기",
   "wingman.widgets.action.screentime.today": "오늘의 화면 사용 시간 읽기",
   "wingman.widgets.action.system.specs": "PC 사양 읽기",
-  "wingman.widgets.add": "대시보드에 추가",
-  "wingman.widgets.addQueued": "{name}은(는) 대시보드를 열면 추가됩니다.",
   "wingman.widgets.allowed": "허용됨",
   "wingman.widgets.approvalTitle": "{name}이(가) 승인을 기다리고 있습니다",
   "wingman.widgets.approve": "승인",

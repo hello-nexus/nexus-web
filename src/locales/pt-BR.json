@@ -7141,8 +7141,6 @@
   "wingman.widgets.action.media.transport": "Reproduzir, pausar e pular mídia",
   "wingman.widgets.action.screentime.today": "Ler o tempo de tela de hoje",
   "wingman.widgets.action.system.specs": "Ler as especificações do seu PC",
-  "wingman.widgets.add": "Adicionar ao painel",
-  "wingman.widgets.addQueued": "{name} será adicionado quando você abrir o painel.",
   "wingman.widgets.allowed": "Permitido",
   "wingman.widgets.approvalTitle": "{name} aguarda a sua aprovação",
   "wingman.widgets.approve": "Aprovar",

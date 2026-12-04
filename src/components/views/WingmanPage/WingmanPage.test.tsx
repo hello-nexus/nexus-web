@@ -62,10 +62,20 @@ vi.mock('./WingmanWidgetsTab', () => ({
     };
   },
   WingmanWidgetsPreviewPane: ({ workspace: w }: { workspace: { selected: { id: string } | null } }) => <div data-testid="preview-pane">{w.selected?.id ?? 'none'}</div>,
-  WingmanWidgetsList: ({ workspace: w, onSelect }: { workspace: { widgets: { id: string }[] }; onSelect: (id: string) => void }) => (
+  WingmanWidgetsList: ({ workspace: w, onSelect, onAdd }: { workspace: { widgets: { id: string; name: string }[] }; onSelect: (id: string) => void; onAdd: (w: { id: string; name: string }) => void }) => (
     <ul data-testid="widget-list">
-      {w.widgets.map(x => <li key={x.id}><button type="button" onClick={() => onSelect(x.id)}>{`pick ${x.id}`}</button></li>)}
+      {w.widgets.map(x => (
+        <li key={x.id}>
+          <button type="button" onClick={() => onSelect(x.id)}>{`pick ${x.id}`}</button>
+          <button type="button" onClick={() => onAdd(x)}>{`add ${x.id}`}</button>
+        </li>
+      ))}
     </ul>
+  ),
+}));
+vi.mock('../StorePage/InstallPlacementModal', () => ({
+  InstallPlacementModal: ({ app, devices, onDone }: { app: { id: string }; devices: { key: string }[]; onDone: () => void }) => (
+    <div role="dialog">{`picker ${app.id} devices=${devices.map(d => d.key).join(',')}`}<button type="button" onClick={onDone}>picker-done</button></div>
   ),
 }));
 vi.mock('../ServiceRequired', () => ({ ServiceRequired: () => <div>service-required</div> }));
@@ -218,6 +228,17 @@ describe('WingmanPage', () => {
     expect(workspace.select).toHaveBeenCalledWith('local.wingman.cpu');
     const target = screen.getByRole('log').querySelector('[data-exchange-id="e2"]');
     expect(target?.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it('opens the screen picker for the widget whose Add was pressed, with the screens it was given, and closes it when done', async () => {
+    render(<WingmanPage serviceOnline devices={[{ key: 'q60' } as never]} />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'add local.wingman.cpu' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('picker local.wingman.cpu devices=q60');
+    fireEvent.click(screen.getByRole('button', { name: 'picker-done' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('keeps the Widgets tab usable with no widget yet', async () => {

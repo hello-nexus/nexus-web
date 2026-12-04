@@ -34,7 +34,6 @@ vi.mock('./WingmanWidgetPreview', () => ({
 import {
   approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, revokeWingmanWidget, type WingmanWidget,
 } from '../../../api/wingmanWidgets';
-import { pendingPlacements, resetPlacementQueueForTests } from '../../../panel/engine/wingmanPlacementQueue';
 import { useWidgetsWorkspace, WingmanWidgetsList, WingmanWidgetsPreviewPane } from './WingmanWidgetsTab';
 import type { WingmanExchange } from '../../../api/wingman';
 
@@ -64,6 +63,7 @@ function authored(id: string, tool: string, args: Record<string, unknown>): Wing
 
 const probe: { current: ReturnType<typeof useWidgetsWorkspace> | null } = { current: null };
 const onSelect = vi.fn();
+const onAdd = vi.fn();
 
 function Harness({ exchanges = [] }: { exchanges?: WingmanExchange[] }) {
   const workspace = useWidgetsWorkspace(true, exchanges);
@@ -71,7 +71,7 @@ function Harness({ exchanges = [] }: { exchanges?: WingmanExchange[] }) {
   return (
     <>
       <WingmanWidgetsPreviewPane workspace={workspace} />
-      <WingmanWidgetsList workspace={workspace} onSelect={(id) => { onSelect(id); workspace.select(id); }} />
+      <WingmanWidgetsList workspace={workspace} onSelect={(id) => { onSelect(id); workspace.select(id); }} onAdd={onAdd} />
     </>
   );
 }
@@ -80,7 +80,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   registry.reload.mockResolvedValue(true);
   topics.handlers.clear();
-  resetPlacementQueueForTests();
   probe.current = null;
 });
 
@@ -158,29 +157,11 @@ describe('widgets workspace', () => {
     expect(revokeWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'] });
   });
 
-  it('queues the selected widget for the dashboard at its default size, once per hold', async () => {
+  it('hands the selected widget to the screen picker from its Add button', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
     render(<Harness />);
-    const add = await screen.findByRole('button', { name: 'wingman.widgets.add' });
-    fireEvent.click(add);
-    await waitFor(() => expect(add).toBeDisabled());
-    fireEvent.click(add);
-    expect(pendingPlacements()).toMatchObject([{ appId: 'local.wingman.weather', size: '4x2' }]);
-  });
-
-  it('lets Add queue again once its hold has passed, without a dashboard opening', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
-    render(<Harness />);
-    const add = await screen.findByRole('button', { name: 'wingman.widgets.add' });
-    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
-    try {
-      fireEvent.click(add);
-      expect(add).toBeDisabled();
-      await act(async () => { vi.advanceTimersByTime(5100); });
-      expect(add).toBeEnabled();
-    } finally {
-      vi.useRealTimers();
-    }
+    fireEvent.click(await screen.findByRole('button', { name: 'store.place.add' }));
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 'local.wingman.weather', defaultSize: '4x2' }));
   });
 
   it('confirms before deleting and drops the widget from the list and preview', async () => {

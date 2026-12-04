@@ -51,11 +51,11 @@ vi.mock('./installPlacement', () => ({
 
 const { InstallPlacementModal } = await import('./InstallPlacementModal');
 
-function renderModal(onDone = vi.fn()) {
+function renderModal(onDone = vi.fn(), app = { id: 'com.example.fish', name: 'Fish' }) {
   render(
     <ToastProvider>
       <InstallPlacementModal
-        app={{ id: 'com.example.fish', name: 'Fish' }}
+        app={app}
         iconSrc={null}
         devices={[]}
         dashboardColumns={6}
@@ -69,6 +69,7 @@ function renderModal(onDone = vi.fn()) {
 beforeEach(() => {
   commitPlacement.mockReset();
   commitPlacement.mockResolvedValue(true);
+  fetchStoreApp.mockReset();
   fetchStoreApp.mockResolvedValue({ screenshots: ['/shot.png'] });
 });
 
@@ -120,5 +121,25 @@ describe('InstallPlacementModal', () => {
     fireEvent.click(await screen.findByRole('button', { name: /store\.place\.add/ }));
 
     expect(await screen.findByText('store.place.failed name=Fish places=Q60')).toBeInTheDocument();
+  });
+
+  it('places a widget Wingman made on the chosen screen without a store lookup, and skipping it toasts nothing', async () => {
+    const onDone = renderModal(vi.fn(), { id: 'local.wingman.cpu', name: 'CPU' });
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Q60/ }));
+    fireEvent.click(screen.getByRole('button', { name: /store\.place\.add/ }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(commitPlacement).toHaveBeenCalledTimes(1);
+    expect(commitPlacement.mock.calls[0][0]).toMatchObject({ key: 'dashboard' });
+    expect(commitPlacement.mock.calls[0][1]).toBe('app:local.wingman.cpu');
+    expect(fetchStoreApp).not.toHaveBeenCalled();
+  });
+
+  it('skips a widget Wingman made without the installed toast', async () => {
+    const onDone = renderModal(vi.fn(), { id: 'local.wingman.cpu', name: 'CPU' });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'store.place.skip' }));
+    expect(onDone).toHaveBeenCalled();
+    expect(screen.queryByText(/store\.place\.skipped/)).toBeNull();
   });
 });

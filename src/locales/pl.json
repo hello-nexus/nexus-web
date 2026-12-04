@@ -7200,8 +7200,6 @@
   "wingman.widgets.action.media.transport": "Odtwarzanie, pauzowanie i pomijanie multimediów",
   "wingman.widgets.action.screentime.today": "Odczytywanie dzisiejszego czasu przed ekranem",
   "wingman.widgets.action.system.specs": "Odczytywanie specyfikacji Twojego komputera",
-  "wingman.widgets.add": "Dodaj do pulpitu",
-  "wingman.widgets.addQueued": "{name} zostanie dodany po otwarciu pulpitu.",
   "wingman.widgets.allowed": "Dozwolone",
   "wingman.widgets.approvalTitle": "{name} czeka na Twoje zatwierdzenie",
   "wingman.widgets.approve": "Zatwierdź",
