@@ -9,7 +9,8 @@ import {
   MICRO_WIDE_COUNTS,
   defaultSlotCountForSize,
   defaultSlotDesign,
-  newWidgetSlotDesigns,
+  newWidgetSlotConfig,
+  DEFAULT_SLOTS,
   isExtrasBackedDevice,
   isMicroLayout,
   isTwoColumnMicro,
@@ -425,14 +426,33 @@ describe('perfSlots', () => {
     });
   });
 
-  describe('newWidgetSlotDesigns', () => {
-    it('stamps Backdrop on the CPU slots and Ring on memory for a new widget', () => {
-      expect(newWidgetSlotDesigns('4x4')).toEqual({ slot0_design: 'backdrop', slot1_design: 'caterpillar', slot2_design: 'backdrop' });
-      expect(newWidgetSlotDesigns('2x2')).toEqual({ slot0_design: 'backdrop' });
+  describe('newWidgetSlotConfig', () => {
+    it('stamps designs and CPU temperature first for a new widget', () => {
+      expect(newWidgetSlotConfig('4x4')).toEqual({
+        slot0_design: 'backdrop', slot1_design: 'caterpillar', slot2_design: 'backdrop',
+        slot0_device: 'quick', slot0_sensor: 'summary/cpu-temp',
+        slot2_device: 'quick', slot2_sensor: 'summary/cpu-usage',
+      });
+      expect(newWidgetSlotConfig('2x2')).toEqual({
+        slot0_design: 'backdrop',
+        slot0_device: 'quick', slot0_sensor: 'summary/cpu-temp',
+        slot2_device: 'quick', slot2_sensor: 'summary/cpu-usage',
+      });
     });
 
-    it('leaves the round glass on its own default', () => {
-      expect(newWidgetSlotDesigns('2x2round')).toEqual({});
+    it('leaves the round glass on its own design default but starts on CPU temperature', () => {
+      expect(newWidgetSlotConfig('2x2round')).toEqual({
+        slot0_device: 'quick', slot0_sensor: 'summary/cpu-temp',
+        slot2_device: 'quick', slot2_sensor: 'summary/cpu-usage',
+      });
+    });
+
+    it('resolves slot 0 to CPU temperature for a new widget and to CPU usage for a config with no stored sensors', () => {
+      const stored = newWidgetSlotConfig('4x4');
+      expect(stored.slot0_sensor ?? DEFAULT_SLOTS[0].sensor).toBe('summary/cpu-temp');
+      expect(stored.slot2_sensor ?? DEFAULT_SLOTS[2].sensor).toBe('summary/cpu-usage');
+      expect(DEFAULT_SLOTS[0].sensor).toBe('summary/cpu-usage');
+      expect(DEFAULT_SLOTS[2].sensor).toBe('summary/cpu-temp');
     });
 
     it('does not change what a saved config without a design renders', () => {
@@ -442,7 +462,7 @@ describe('perfSlots', () => {
     });
 
     it('never turns adaptive numbers on', () => {
-      expect(newWidgetSlotDesigns('4x4')).not.toHaveProperty('adaptiveNumbers');
+      expect(newWidgetSlotConfig('4x4')).not.toHaveProperty('adaptiveNumbers');
     });
   });
 
