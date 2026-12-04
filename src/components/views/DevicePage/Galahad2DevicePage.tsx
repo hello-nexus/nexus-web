@@ -21,6 +21,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { formatNumber, localizeNumbers } from '../../../lib/units';
 import styles from './LianLiDevicePage.module.scss';
 import { useReportDeviceWaiting } from './deviceDetecting';
+import { TabScroller } from './TabScroller';
 
 const PERCENT_PER_LEVEL = 25;
 // Mode key under which the Lighting page drives the device.
@@ -136,7 +137,7 @@ export function Galahad2DevicePage({ onSectionNavigate }: Galahad2DevicePageProp
         activeTab={tab}
         onTabChange={key => setActiveTab(key as 'lighting' | 'cooling')}
       />
-      <div className={`${styles.pageBody} pageBody`}>
+      <TabScroller tabKey={tab} className={`${styles.pageBody} pageBody`}>
         {tab === 'cooling' ? (
           <SettingsSection
             title={t('devices.lianli-aio.statusSection')}
@@ -379,7 +380,7 @@ export function Galahad2DevicePage({ onSectionNavigate }: Galahad2DevicePageProp
             )}
           </SettingsSection>
         )}
-      </div>
+      </TabScroller>
     </div>
   );
 }

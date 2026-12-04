@@ -43,6 +43,7 @@ import { Button } from '../../common/Button/Button';
 import styles from './StreamDeckDevicePage.module.scss';
 import { useReportDeviceWaiting } from './deviceDetecting';
 import { GalleonKeyboardLightingSection } from './GalleonKeyboardLightingSection';
+import { useScrollTopOnChange } from '../../../hooks/useScrollTopOnChange';
 
 const PICKER_KEYS = 'keys';
 const PICKER_DIALS = 'dials';
@@ -122,6 +123,7 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
   const previewStageRef = useRef<HTMLDivElement | null>(null);
   const [brightnessDraft, setBrightnessDraft] = useState<number | null>(null);
   const [tab, setTab] = useState<StreamDeckTab>('customize');
+  const scrollRef = useScrollTopOnChange<HTMLDivElement>(tab);
   const [activeDragKind, setActiveDragKind] = useState<DeckPickerKind | null>(null);
   const [activeDragDial, setActiveDragDial] = useState<DeckDialActionType | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{ index: number; count: number } | null>(null);
@@ -522,7 +524,7 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
         onTabChange={k => handleTabChange(k as StreamDeckTab)}
         tabActions={presetRail}
       />
-      <div className={`${styles.pageBody} pageBody`}>
+      <div ref={scrollRef} className={`${styles.pageBody} pageBody`}>
         <GalleonKeyboardLightingSection serial={serial} />
         {deck.warning && (
           <SettingsBlock>
