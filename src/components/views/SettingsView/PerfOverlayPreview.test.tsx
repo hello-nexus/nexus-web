@@ -47,6 +47,24 @@ describe('PerfOverlayView', () => {
   });
 });
 
+describe('backing plate', () => {
+  const overlayOf = (opacity: number) => {
+    const { container } = render(<PerfOverlayView look={{ ...look, plateOpacity: opacity }} />);
+    return container.firstElementChild as HTMLElement;
+  };
+
+  it('draws a plate only when the opacity is above zero', () => {
+    expect(overlayOf(0).style.background).toBe('');
+    expect(overlayOf(0)).toHaveAttribute('data-plate', 'false');
+  });
+
+  it('draws the fixed dark plate at the given opacity', () => {
+    const el = overlayOf(60);
+    expect(el).toHaveAttribute('data-plate', 'true');
+    expect(el.style.background).toBe('rgba(0, 0, 0, 0.6)');
+  });
+});
+
 describe('PerfOverlayPreview thumbnail', () => {
   it('draws the overlay inside a flat card box', () => {
     const { container } = render(<PerfOverlayPreview look={look} />);

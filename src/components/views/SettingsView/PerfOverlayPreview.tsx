@@ -8,6 +8,9 @@ import {
 } from './perfOverlayPreviewModel';
 import styles from './PerfOverlayPreview.module.scss';
 
+/** The backing plate's fixed dark color; only its opacity is a setting. */
+const PLATE_COLOR = '#000000';
+
 /** The overlay's threshold color: a value past its warning level. */
 const WARNING_COLOR = '#FF453A';
 
@@ -31,7 +34,7 @@ export const PerfOverlayView = memo(function PerfOverlayView({ look, sensors }: 
   const overlayStyle = {
     '--pv-label': look.labelColor,
     '--pv-value': look.valueColor,
-    ...(look.plate ? { background: hexToRgba(look.plateColor, look.plateOpacity) } : {}),
+    ...(look.plateOpacity > 0 ? { background: hexToRgba(PLATE_COLOR, look.plateOpacity) } : {}),
   } as CSSProperties;
 
   const cellColor = (c: PreviewCell): string => (look.thresholdColors && c.hot ? WARNING_COLOR : (c.color ?? look.valueColor));
@@ -129,7 +132,7 @@ export const PerfOverlayView = memo(function PerfOverlayView({ look, sensors }: 
   );
 
   return (
-    <div className={styles.overlay} data-outline={look.outline ? 'true' : 'false'} data-plate={look.plate ? 'true' : 'false'} style={overlayStyle}>
+    <div className={styles.overlay} data-outline={look.outline ? 'true' : 'false'} data-plate={look.plateOpacity > 0 ? 'true' : 'false'} style={overlayStyle}>
       {body}
     </div>
   );

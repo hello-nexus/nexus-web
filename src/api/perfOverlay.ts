@@ -12,7 +12,7 @@ export type PerfOverlayGraphSize = 'small' | 'medium' | 'large';
 export interface PerfOverlayItem {
   /** A stable short row id. */
   id: string;
-  /** The line label, 1-6 characters. Consecutive items with the same label share a line. */
+  /** The line label, up to 6 characters (empty for an unlabeled line). Consecutive items with the same label share a line. */
   label: string;
   /** A metric id: frame stats, cores, or an auto-resolved hardware metric such as `gpu.temp`. */
   metric?: string;
@@ -23,16 +23,19 @@ export interface PerfOverlayItem {
   color: string | null;
 }
 
-/** A metric the picker offers. */
+/** A metric the picker offers: a frame stat or an auto-resolved hardware metric. */
 export interface PerfOverlayMetricSource {
-  id: string;
+  /** The metric id an item carries. */
+  metric: string;
+  name: string;
   group: string;
+  unit: string;
   /** Allowed modes; the first is the default. */
   modes: PerfOverlayShow[];
-  /** The sensor an auto metric resolves to right now, so Auto is never a mystery. Absent for frame stats. */
-  resolvedName?: string | null;
   /** False when this PC cannot supply the metric. */
   available: boolean;
+  /** For a smart metric, the sensor it resolves to right now, so Auto is never a mystery. */
+  resolvedName?: string | null;
 }
 
 /** A hardware sensor the picker offers. */
@@ -41,17 +44,25 @@ export interface PerfOverlaySensorSource {
   name: string;
   /** Temperature, Load, Clock, Power, Fan, Voltage, Data, SmallData, Throughput, Flow, Frequency, Control, Level... */
   type: string;
-  /** The hardware's display name; the picker groups by it. */
-  hardware: string;
-  /** The hardware kind: cpu, gpu, memory, motherboard, storage, network, controller... */
-  hardwareType: string;
   unit: string;
   modes: PerfOverlayShow[];
 }
 
-export interface PerfOverlaySources {
-  metrics: PerfOverlayMetricSource[];
+/** One piece of hardware and its sensors; the picker groups by it. */
+export interface PerfOverlayHardwareSource {
+  id: string;
+  name: string;
+  /** cpu, gpu, memory, motherboard, storage, network, controller... */
+  kind: string;
+  /** The short group a new item's label starts with: GPU, CPU, RAM, MB, DISK, NET, else the first 6 characters of the name. */
+  group: string;
   sensors: PerfOverlaySensorSource[];
+}
+
+export interface PerfOverlaySources {
+  frame: PerfOverlayMetricSource[];
+  metrics: PerfOverlayMetricSource[];
+  hardware: PerfOverlayHardwareSource[];
 }
 
 /** The most items the overlay holds. */
@@ -65,10 +76,8 @@ export interface PerfOverlayLook {
   valueColor: string;
   labelColor: string;
   outline: boolean;
-  plate: boolean;
-  /** Percent. */
+  /** Opacity of the dark backing plate, as a percent. Zero draws no plate. */
   plateOpacity: number;
-  plateColor: string;
   thresholdColors: boolean;
   graphSize: PerfOverlayGraphSize;
 }
@@ -116,7 +125,18 @@ export type PerfOverlayPatch = Partial<PerfOverlaySettings>;
 export const PERF_OVERLAY_PRESET_CAP = 20;
 export const PERF_OVERLAY_PRESET_NAME_MAX = 40;
 
-export const fetchPerfOverlay = () => fetchService<PerfOverlayState>('/perf-overlay');
+/** The service may send a null label for an unlabeled line; the web carries an empty string. */
+export function withLabels(state: PerfOverlayState | null): PerfOverlayState | null {
+  if (!state || !Array.isArray(state.items)) return state;
+  const fix = (items: PerfOverlayItem[]) => items.map(i => (typeof i.label === 'string' ? i : { ...i, label: '' }));
+  return {
+    ...state,
+    items: fix(state.items),
+    presets: (state.presets ?? []).map(p => ({ ...p, config: { ...p.config, items: fix(p.config.items ?? []) } })),
+  };
+}
+
+export const fetchPerfOverlay = () => fetchService<PerfOverlayState>('/perf-overlay').then(withLabels);
 
 /**
  * The editing lease: true while the customization modal is open and visible, so the overlay draws every item.
@@ -125,7 +145,7 @@ export const fetchPerfOverlay = () => fetchService<PerfOverlayState>('/perf-over
 export const setPerfOverlayEditing = (editing: boolean, client: string, keepalive = false) =>
   authFetchWithStatus('/perf-overlay/editing', { method: 'POST', body: { editing, client }, ...(keepalive ? { keepalive: true } : {}) });
 
-export const patchPerfOverlay = (patch: PerfOverlayPatch) => postService<PerfOverlayState>('/perf-overlay', patch);
+export const patchPerfOverlay = (patch: PerfOverlayPatch) => postService<PerfOverlayState>('/perf-overlay', patch).then(withLabels);
 
 /** How a saved-preset write ended; the cap, a bad name and a missing preset each have their own status. */
 export type PerfOverlayPresetResult =
@@ -144,7 +164,7 @@ async function presetRequest(method: 'POST' | 'PATCH' | 'DELETE', path: string, 
   const { response, status } = await authFetchWithStatus(path, { method, ...(body !== undefined ? { body } : {}) });
   let state: PerfOverlayState | null = null;
   if (response && status >= 200 && status < 300) {
-    state = await response.json().catch(() => null) as PerfOverlayState | null;
+    state = withLabels(await response.json().catch(() => null) as PerfOverlayState | null);
   }
   return presetResultFromStatus(status, state);
 }

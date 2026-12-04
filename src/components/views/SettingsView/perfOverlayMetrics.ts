@@ -1,5 +1,5 @@
 import type {
-  PerfOverlayCorner, PerfOverlayItem, PerfOverlayLook, PerfOverlayMetricSource, PerfOverlayPatch,
+  PerfOverlayCorner, PerfOverlayHardwareSource, PerfOverlayItem, PerfOverlayLook, PerfOverlayMetricSource, PerfOverlayPatch,
   PerfOverlayPreset, PerfOverlaySensorSource, PerfOverlayShow, PerfOverlaySources, PerfOverlayState,
 } from '../../../api/perfOverlay';
 import { PERF_OVERLAY_LABEL_MAX } from '../../../api/perfOverlay';
@@ -68,14 +68,13 @@ export const modeLabelKey = (mode: PerfOverlayShow): string => MODE_LABEL_KEYS[m
 
 /** The fields a preset covers; the order matches the contract. */
 export const PRESET_FIELDS = [
-  'layout', 'items', 'valueColor', 'labelColor', 'outline', 'plate', 'plateOpacity', 'plateColor',
-  'thresholdColors', 'graphSize',
+  'layout', 'items', 'valueColor', 'labelColor', 'outline', 'plateOpacity', 'thresholdColors', 'graphSize',
 ] as const satisfies ReadonlyArray<keyof PerfOverlayLook>;
 
 export function presetFieldsOf(look: PerfOverlayLook): PerfOverlayLook {
   return {
     layout: look.layout, items: look.items, valueColor: look.valueColor, labelColor: look.labelColor,
-    outline: look.outline, plate: look.plate, plateOpacity: look.plateOpacity, plateColor: look.plateColor,
+    outline: look.outline, plateOpacity: look.plateOpacity,
     thresholdColors: look.thresholdColors, graphSize: look.graphSize,
   };
 }
@@ -146,20 +145,15 @@ export function newItemId(taken: readonly string[]): string {
 /** The label a metric starts with: its group, as the overlay's built-in presets label it. */
 const METRIC_GROUP_LABELS: Record<string, string> = { fps: 'FPS', gpu: 'GPU', cpu: 'CPU', memory: 'RAM', system: 'TIME' };
 
-/** Short group labels by hardware kind; any other hardware falls back to its name. */
-const HARDWARE_LABELS: Record<string, string> = {
-  gpu: 'GPU', cpu: 'CPU', memory: 'RAM', motherboard: 'MB', storage: 'DISK', network: 'NET',
-};
-
 export function clampLabel(text: string): string {
   return text.trim().slice(0, PERF_OVERLAY_LABEL_MAX);
 }
 
-export const defaultMetricLabel = (metric: PerfOverlayMetricSource): string =>
+export const defaultMetricLabel = (metric: Pick<PerfOverlayMetricSource, 'group'>): string =>
   METRIC_GROUP_LABELS[metric.group] ?? clampLabel(metric.group).toUpperCase();
 
-export const defaultSensorLabel = (sensor: PerfOverlaySensorSource): string =>
-  HARDWARE_LABELS[sensor.hardwareType.toLowerCase()] ?? clampLabel(sensor.hardware).toUpperCase();
+/** A new sensor item starts with its hardware's short group, as the service names it. */
+export const defaultSensorLabel = (hardware: Pick<PerfOverlayHardwareSource, 'group'>): string => clampLabel(hardware.group);
 
 /** The small tag a bar or graph of a sensor carries ahead of its track. */
 const SENSOR_TYPE_TAGS: Record<string, string> = {
@@ -180,11 +174,23 @@ const METRIC_SENSOR_TYPES: Record<string, readonly string[]> = {
 
 export const matchingSensorTypes = (metric: string): readonly string[] | null => METRIC_SENSOR_TYPES[metric] ?? null;
 
+/** Every metric the picker offers: frame stats first, then the hardware metrics. */
+export const allMetricSources = (sources: PerfOverlaySources): PerfOverlayMetricSource[] => [...sources.frame, ...sources.metrics];
+
+/** A sensor by id, with the hardware it belongs to. */
+export function findSensor(sources: PerfOverlaySources, id: string): { sensor: PerfOverlaySensorSource; hardware: PerfOverlayHardwareSource } | null {
+  for (const hardware of sources.hardware) {
+    const sensor = hardware.sensors.find(s => s.id === id);
+    if (sensor) return { sensor, hardware };
+  }
+  return null;
+}
+
 /** The modes an item may show, from its source; with no source data yet, only the one it has. */
 export function allowedModes(item: PerfOverlayItem, sources: PerfOverlaySources | null): PerfOverlayShow[] {
-  const found = item.sensor !== undefined
-    ? sources?.sensors.find(s => s.id === item.sensor)?.modes
-    : sources?.metrics.find(m => m.id === item.metric)?.modes;
+  const found = !sources ? undefined
+    : item.sensor !== undefined ? findSensor(sources, item.sensor)?.sensor.modes
+      : allMetricSources(sources).find(m => m.metric === item.metric)?.modes;
   const modes = found && found.length > 0 ? found : [item.show];
   return MODE_ORDER.filter(m => modes.includes(m) || m === item.show);
 }
@@ -195,8 +201,8 @@ export const MODE_ORDER: readonly PerfOverlayShow[] = ['number', 'bar', 'graph']
 /** Whether an item's source is missing on this PC: a metric with no reading, or a sensor id the hardware list lacks. */
 export function sourceMissing(item: PerfOverlayItem, sources: PerfOverlaySources | null): boolean {
   if (!sources) return false;
-  if (item.sensor !== undefined) return !sources.sensors.some(s => s.id === item.sensor);
-  const metric = sources.metrics.find(m => m.id === item.metric);
+  if (item.sensor !== undefined) return findSensor(sources, item.sensor) === null;
+  const metric = allMetricSources(sources).find(m => m.metric === item.metric);
   return metric ? !metric.available : false;
 }
 

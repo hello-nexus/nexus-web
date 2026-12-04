@@ -627,13 +627,15 @@ describe('PerfOverlaySection', () => {
         await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ graphSize: 'large' }));
       });
 
-      it('shows the background opacity and color only while the background is on', async () => {
-        await openLook();
-        expect(screen.queryByRole('slider', { name: /plateOpacity/ })).toBeNull();
-        fireEvent.click(screen.getByRole('switch', { name: /plate\.label/ }));
-        await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ plate: true }));
-        expect(await screen.findByRole('slider', { name: /plateOpacity/ })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /look\.plateColor/ })).toBeInTheDocument();
+      it('has one backing plate row, an opacity slider, with no on/off switch and no color', async () => {
+        await openLook({ plateOpacity: 0 });
+        expect(screen.queryByRole('switch', { name: /plate\.label/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: /plateColor/ })).toBeNull();
+        const slider = screen.getByRole('slider', { name: 'settings.perfOverlay.plate.label' });
+        expect(slider).toHaveValue('0');
+        fireEvent.change(slider, { target: { value: '60' } });
+        fireEvent.keyUp(slider, { key: 'ArrowRight' });
+        await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ plateOpacity: 60 }));
       });
 
       it('hides graph size when no item is a graph', async () => {

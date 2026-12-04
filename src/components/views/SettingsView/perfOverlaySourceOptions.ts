@@ -1,6 +1,6 @@
 import type { SelectOption } from '../../common/Select/Select';
-import type { PerfOverlayItem, PerfOverlaySensorSource, PerfOverlaySources } from '../../../api/perfOverlay';
-import { matchingSensorTypes } from './perfOverlayMetrics';
+import type { PerfOverlayHardwareSource, PerfOverlayItem, PerfOverlaySources } from '../../../api/perfOverlay';
+import { allMetricSources, matchingSensorTypes } from './perfOverlayMetrics';
 
 const METRIC_PREFIX = 'm:';
 const SENSOR_PREFIX = 's:';
@@ -25,17 +25,19 @@ export const itemSourceValue = (item: PerfOverlayItem): string =>
 interface Labels {
   /** "Auto (name)" for a metric the service resolves, or plain "Auto" with no name yet. */
   auto: (resolvedName: string | null) => string;
-  metricName: (id: string) => string;
+  /** The shown name of a metric: the web's own translation, else the service's name. */
+  metricName: (id: string, serviceName: string) => string;
   metricsHeader: string;
 }
 
-function sensorOptions(sensors: readonly PerfOverlaySensorSource[]): SelectOption[] {
-  const byHardware = new Map<string, PerfOverlaySensorSource[]>();
-  for (const s of sensors) byHardware.set(s.hardware, [...(byHardware.get(s.hardware) ?? []), s]);
+/** Sensors grouped under their hardware with header rows; `types` (lowercase) keeps only the fitting sensors, and a piece of hardware with none left is dropped. */
+function hardwareOptions(hardware: readonly PerfOverlayHardwareSource[], types: readonly string[] | null): SelectOption[] {
   const out: SelectOption[] = [];
-  for (const [hardware, list] of byHardware) {
-    out.push({ value: `${HEADER_PREFIX}${hardware}`, label: hardware, header: true });
-    for (const s of list) out.push({ value: sensorValue(s.id), label: s.name });
+  for (const hw of hardware) {
+    const sensors = types ? hw.sensors.filter(s => types.includes(s.type.toLowerCase())) : hw.sensors;
+    if (sensors.length === 0) continue;
+    out.push({ value: `${HEADER_PREFIX}${hw.id}`, label: hw.name, header: true });
+    for (const s of sensors) out.push({ value: sensorValue(s.id), label: s.name });
   }
   return out;
 }
@@ -47,15 +49,14 @@ function sensorOptions(sensors: readonly PerfOverlaySensorSource[]): SelectOptio
 export function sourceOptions(item: PerfOverlayItem | null, sources: PerfOverlaySources | null, labels: Labels): SelectOption[] {
   if (!sources) return [];
   if (item && item.sensor === undefined) {
-    const metric = sources.metrics.find(m => m.id === item.metric);
+    const metric = allMetricSources(sources).find(m => m.metric === item.metric);
     const types = matchingSensorTypes(item.metric ?? '');
-    const fitting = types ? sources.sensors.filter(s => types.includes(s.type.toLowerCase())) : sources.sensors;
-    return [{ value: metricValue(item.metric ?? ''), label: labels.auto(metric?.resolvedName ?? null) }, ...sensorOptions(fitting)];
+    return [{ value: metricValue(item.metric ?? ''), label: labels.auto(metric?.resolvedName ?? null) }, ...hardwareOptions(sources.hardware, types)];
   }
-  if (item) return sensorOptions(sources.sensors);
+  if (item) return hardwareOptions(sources.hardware, null);
   return [
     { value: `${HEADER_PREFIX}metrics`, label: labels.metricsHeader, header: true },
-    ...sources.metrics.map(m => ({ value: metricValue(m.id), label: labels.metricName(m.id) })),
-    ...sensorOptions(sources.sensors),
+    ...allMetricSources(sources).map(m => ({ value: metricValue(m.metric), label: labels.metricName(m.metric, m.name) })),
+    ...hardwareOptions(sources.hardware, null),
   ];
 }

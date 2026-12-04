@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { PerfOverlayState } from '../../../api/perfOverlay';
 
 export type NumberDraftKey = 'scalePercent' | 'offsetX' | 'offsetY' | 'plateOpacity';
-export type ColorDraftKey = 'valueColor' | 'labelColor' | 'plateColor';
+export type ColorDraftKey = 'valueColor' | 'labelColor';
 /** An item's own color: `item:` followed by its catalog id. */
 export type ItemColorDraftKey = `item:${string}`;
 export type DraftKey = NumberDraftKey | ColorDraftKey | ItemColorDraftKey;

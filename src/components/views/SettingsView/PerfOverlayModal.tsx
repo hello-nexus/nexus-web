@@ -35,7 +35,6 @@ import styles from './PerfOverlayModal.module.scss';
 
 const DRAFT_VALUE_COLOR = 'valueColor';
 const DRAFT_LABEL_COLOR = 'labelColor';
-const DRAFT_PLATE_COLOR = 'plateColor';
 const MENU_ALIGN_END = 'end' as const;
 
 const GRAPH_SIZES: readonly PerfOverlayGraphSize[] = ['small', 'medium', 'large'];
@@ -231,30 +230,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
           onChange={v => send({ outline: v })}
           disabled={disabled}
         />
-        <SettingToggle
-          label={t('settings.perfOverlay.plate.label')}
-          description={t('settings.perfOverlay.plate.description')}
-          icon={<Layers />}
-          iconLeading="subtle"
-          checked={state.plate}
-          onChange={v => send({ plate: v })}
-          disabled={disabled}
-        />
-        {state.plate && (
-          <>
-            {slider('plateOpacity', t('settings.perfOverlay.look.plateOpacity'), PERF_OVERLAY_OPACITY, v => `${v}%`, null, { nested: true })}
-            <SettingRow label={t('settings.perfOverlay.look.plateColor')} disabled={disabled} nested>
-              <PerfOverlayColorButton
-                store={drafts}
-                draftKey={DRAFT_PLATE_COLOR}
-                value={state.plateColor}
-                ariaLabel={t('settings.perfOverlay.look.plateColor')}
-                onCommit={hex => send({ plateColor: hex })}
-                disabled={disabled}
-              />
-            </SettingRow>
-          </>
-        )}
+        {slider('plateOpacity', t('settings.perfOverlay.plate.label'), PERF_OVERLAY_OPACITY, v => `${v}%`, <Layers />)}
         <SettingToggle
           label={t('settings.perfOverlay.look.warning')}
           description={t('settings.perfOverlay.look.warningDescription')}

@@ -12,7 +12,7 @@ import { SortableList, type SortableRowArgs } from '../../common/SortableList/So
 import { TextInput } from '../../common/TextInput/TextInput';
 import { useTranslation } from '../../../lib/i18n';
 import {
-  allowedModes, clampLabel, defaultMetricLabel, defaultSensorLabel, itemLabelKey, modeLabelKey, newItemId, removeItem,
+  allMetricSources, allowedModes, clampLabel, defaultMetricLabel, defaultSensorLabel, findSensor, itemLabelKey, modeLabelKey, newItemId, removeItem,
   reorderItems, sourceMissing, updateItem,
 } from './perfOverlayMetrics';
 import { itemColorDraftKey, type PerfOverlayDrafts } from './perfOverlayDrafts';
@@ -43,13 +43,15 @@ export function PerfOverlayDataList({ state, sources, store, disabled, send, res
   const addRef = useRef<HTMLDivElement>(null);
   const items = state.items;
 
-  const metricName = (id: string) => {
+  // The web's own translation of a metric where it has one, else the name the service gave it.
+  const metricName = (id: string, serviceName?: string) => {
     const key = itemLabelKey(id);
-    return key ? t(key) : id;
+    return key ? t(key) : (serviceName ?? id);
   };
   const sourceName = (item: PerfOverlayItem): string => {
-    if (item.sensor !== undefined) return sources?.sensors.find(s => s.id === item.sensor)?.name ?? item.sensor;
-    return metricName(item.metric ?? '');
+    if (item.sensor !== undefined) return (sources ? findSensor(sources, item.sensor)?.sensor.name : undefined) ?? item.sensor;
+    const metric = sources ? allMetricSources(sources).find(m => m.metric === item.metric) : undefined;
+    return metricName(item.metric ?? '', metric?.name);
   };
   const labels = {
     auto: (resolved: string | null) => (resolved ? t('settings.perfOverlay.data.sensorAuto', { name: resolved }) : t('settings.perfOverlay.data.sensorAutoPlain')),
@@ -70,11 +72,11 @@ export function PerfOverlayDataList({ state, sources, store, disabled, send, res
     let label = '';
     let show: PerfOverlayShow = 'number';
     if ('metric' in choice) {
-      const metric = sources?.metrics.find(m => m.id === choice.metric);
+      const metric = sources ? allMetricSources(sources).find(m => m.metric === choice.metric) : undefined;
       if (metric) { label = defaultMetricLabel(metric); show = metric.modes[0] ?? 'number'; }
     } else {
-      const sensor = sources?.sensors.find(s => s.id === choice.sensor);
-      if (sensor) { label = defaultSensorLabel(sensor); show = sensor.modes[0] ?? 'number'; }
+      const found = sources ? findSensor(sources, choice.sensor) : null;
+      if (found) { label = defaultSensorLabel(found.hardware); show = found.sensor.modes[0] ?? 'number'; }
     }
     if (!label) return;
     const id = newItemId(items.map(i => i.id));

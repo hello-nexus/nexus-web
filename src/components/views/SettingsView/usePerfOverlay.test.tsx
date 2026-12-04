@@ -62,11 +62,11 @@ describe('usePerfOverlay write ordering', () => {
     vi.mocked(patchPerfOverlay).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     const { result } = await ready();
     await act(async () => { void result.current.apply({ outline: false }); });
-    await act(async () => { void result.current.apply({ outline: false, plate: true }); });
-    server = stateOf({ outline: false, plate: true });
+    await act(async () => { void result.current.apply({ outline: false, plateOpacity: 50 }); });
+    server = stateOf({ outline: false, plateOpacity: 50 });
     await act(async () => { second.resolve(server); });
     await act(async () => { first.resolve(stateOf({ outline: false })); });
-    expect(result.current.state!.plate).toBe(true);
+    expect(result.current.state!.plateOpacity).toBe(50);
   });
 
   it('reads once after the last write settles, so a successful write needs no extra reads', async () => {
@@ -81,14 +81,14 @@ describe('usePerfOverlay write ordering', () => {
     const first = deferred();
     vi.mocked(patchPerfOverlay).mockReturnValueOnce(first.promise).mockResolvedValueOnce(null);
     const { result } = await ready();
-    await act(async () => { void result.current.apply({ plate: true }); });
+    await act(async () => { void result.current.apply({ plateOpacity: 50 }); });
     await act(async () => { await result.current.apply({ outline: false }); });
     // The rejected write's optimistic value is on screen while the first is still out.
     expect(result.current.state!.outline).toBe(false);
-    server = stateOf({ plate: true });
+    server = stateOf({ plateOpacity: 50 });
     await act(async () => { first.resolve(server); });
     await waitFor(() => expect(result.current.state!.outline).toBe(true));
-    expect(result.current.state!.plate).toBe(true);
+    expect(result.current.state!.plateOpacity).toBe(50);
   });
 
   it('settles on the service value when it applied two writes in the other order', async () => {

@@ -39,20 +39,17 @@ describe('labels', () => {
   });
 
   it('starts a metric with its group label', () => {
-    const metric = (group: string) => ({ id: 'x', group, modes: ['number' as const], available: true });
+    const metric = (group: string) => ({ metric: 'x', name: 'x', unit: '', group, modes: ['number' as const], available: true });
     expect(defaultMetricLabel(metric('gpu'))).toBe('GPU');
     expect(defaultMetricLabel(metric('memory'))).toBe('RAM');
     expect(defaultMetricLabel(metric('fps'))).toBe('FPS');
     expect(defaultMetricLabel(metric('weird'))).toBe('WEIRD');
   });
 
-  it('starts a sensor with its hardware short group, else the hardware name uppercased and capped', () => {
-    const sensor = (hardwareType: string, hardware: string) => ({ id: 's', name: 'n', type: 'Fan', hardware, hardwareType, unit: '', modes: ['number' as const] });
-    expect(defaultSensorLabel(sensor('gpu', 'NVIDIA RTX'))).toBe('GPU');
-    expect(defaultSensorLabel(sensor('Motherboard', 'Z790 Board'))).toBe('MB');
-    expect(defaultSensorLabel(sensor('storage', 'NVMe SSD'))).toBe('DISK');
-    expect(defaultSensorLabel(sensor('network', 'Ethernet'))).toBe('NET');
-    expect(defaultSensorLabel(sensor('controller', 'Fan Controller'))).toBe('FAN CO');
+  it('starts a sensor with the group the service names for its hardware, capped at six characters', () => {
+    expect(defaultSensorLabel({ group: 'GPU' })).toBe('GPU');
+    expect(defaultSensorLabel({ group: 'MB' })).toBe('MB');
+    expect(defaultSensorLabel({ group: 'Fan Controller' })).toBe('Fan Co');
   });
 
   it('tags a sensor bar or graph by its type', () => {
@@ -131,8 +128,8 @@ describe('applyPatchLocally', () => {
   });
 
   it('puts an edit into a selected saved preset too', () => {
-    const next = applyPatchLocally(stateOf({ preset: 'u-1' }), { plate: true });
-    expect(next.presets.find(p => p.id === 'u-1')!.config.plate).toBe(true);
+    const next = applyPatchLocally(stateOf({ preset: 'u-1' }), { plateOpacity: 40 });
+    expect(next.presets.find(p => p.id === 'u-1')!.config.plateOpacity).toBe(40);
   });
 
   it('leaves presets alone for a user-owned field', () => {

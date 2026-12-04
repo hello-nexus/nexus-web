@@ -19,7 +19,7 @@ export function usePerfOverlaySources(open: boolean, serviceOnline: boolean): { 
   }, [open, serviceOnline]);
 
   const sensorInfo = useMemo<SensorInfo>(
-    () => new Map((sources?.sensors ?? []).map(s => [s.id, { type: s.type, unit: s.unit }])),
+    () => new Map((sources?.hardware ?? []).flatMap(h => h.sensors).map(s => [s.id, { type: s.type, unit: s.unit }])),
     [sources],
   );
   return { sources, sensorInfo };
