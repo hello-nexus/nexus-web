@@ -26,6 +26,7 @@ const STAGE = { width: 216, height: 236 };
 const LENS_ASPECT = 0.4;
 // The magnified tile keeps the tile's own aspect inside this box.
 const LENS_BOX = { width: 120, height: 120 };
+const NOWHERE_KEYS = { fit: 'store.place.nowhere', unknown: 'store.place.unknown', failed: 'store.place.loadFailed' } as const;
 const ROUND_SURFACES = new Set(['lcd-round']);
 
 function fit(aspect: number, box: { width: number; height: number }) {
@@ -170,7 +171,7 @@ export function InstallPlacementModal({ app, iconSrc, devices, dashboardColumns,
   // Screens that already show a widget that cannot be added twice, listed so the user sees why they are not offered.
   const [placed, setPlaced] = useState<PlacementTarget[]>([]);
   // Opened by an explicit Add, nothing could take the widget: say so instead of closing unannounced.
-  const [nowhere, setNowhere] = useState(false);
+  const [nowhere, setNowhere] = useState<'fit' | 'unknown' | 'failed' | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [screenshot, setScreenshot] = useState<string | null>(null);
   const [committing, setCommitting] = useState(false);
@@ -178,19 +179,21 @@ export function InstallPlacementModal({ app, iconSrc, devices, dashboardColumns,
   useEffect(() => {
     let alive = true;
     const meta = lookupApp(type)?.meta;
-    const giveUp = () => { if (authored) setNowhere(true); else onDone(); };
+    const giveUp = (reason: 'fit' | 'unknown' | 'failed') => { if (authored) setNowhere(reason); else onDone(); };
     if (!meta) {
-      giveUp();
+      giveUp('unknown');
       return;
     }
     const targets = placementTargets(t('store.place.dashboard'), devices);
     void Promise.all([
-      Promise.all(targets.map(async (target): Promise<{ plan: PlacementPlan } | { placed: PlacementTarget } | null> => {
+      Promise.all(targets.map(async (target): Promise<{ plan: PlacementPlan } | { placed: PlacementTarget } | { unreadable: true } | null> => {
         const loaded = await loadTarget(target);
-        if (!loaded) return null;
+        if (!loaded) return { unreadable: true };
         const plan = planPlacement(target, loaded, type, meta, dashboardColumns);
         if (plan) return { plan };
-        return authored && holdsWidget(loaded.layout, type) ? { placed: target } : null;
+        // Only a widget that cannot be there twice is "already added"; a full screen has no room, which is not the same.
+        const sticks = meta.singleInstance || isSingleWidgetSurface(target.surface);
+        return authored && sticks && holdsWidget(loaded.layout, type) ? { placed: target } : null;
       })),
       authored ? Promise.resolve(null) : fetchStoreApp(app.id, { locale: language }),
     ]).then(([planned, detail]) => {
@@ -198,7 +201,7 @@ export function InstallPlacementModal({ app, iconSrc, devices, dashboardColumns,
       const ready = planned.flatMap(entry => (entry && 'plan' in entry ? [entry.plan] : []));
       const holding = planned.flatMap(entry => (entry && 'placed' in entry ? [entry.placed] : []));
       if (ready.length === 0 && holding.length === 0) {
-        giveUp();
+        giveUp(planned.length > 0 && planned.every(entry => entry !== null && 'unreadable' in entry) ? 'failed' : 'fit');
         return;
       }
       setScreenshot(detail?.screenshots[0] ?? null);
@@ -207,7 +210,7 @@ export function InstallPlacementModal({ app, iconSrc, devices, dashboardColumns,
       setPlaced(holding);
       setPlans(ready);
     }).catch(() => {
-      if (alive) giveUp();
+      if (alive) giveUp('failed');
     });
     return () => { alive = false; };
     // Planned once per open: devices arriving later must not reshuffle the cards under the pointer.
@@ -216,14 +219,14 @@ export function InstallPlacementModal({ app, iconSrc, devices, dashboardColumns,
 
   const listFormat = useMemo(() => new Intl.ListFormat(language, { type: 'conjunction' }), [language]);
 
-  if (nowhere) {
+  if (nowhere !== null) {
     return (
       <Overlay open onClose={onDone} variant="dialog" ariaLabel={t('store.place.title', { name: app.name })} className={styles.modal} autoFocus="container">
         <header className={styles.header}>
           <AppIconTile src={iconSrc} size={56} />
           <div>
             <h2 className={styles.title}>{t('store.place.title', { name: app.name })}</h2>
-            <p className={styles.subtitle}>{t('store.place.nowhere', { name: app.name })}</p>
+            <p className={styles.subtitle}>{t(NOWHERE_KEYS[nowhere], { name: app.name })}</p>
           </div>
         </header>
         <footer className={styles.footer}>
@@ -283,7 +286,7 @@ export function InstallPlacementModal({ app, iconSrc, devices, dashboardColumns,
         <AppIconTile src={iconSrc} size={56} />
         <div>
           <h2 className={styles.title}>{t('store.place.title', { name: app.name })}</h2>
-          <p className={styles.subtitle}>{t('store.place.subtitle')}</p>
+          <p className={styles.subtitle}>{t(authored ? 'store.place.subtitlePick' : 'store.place.subtitle')}</p>
         </div>
       </header>
 

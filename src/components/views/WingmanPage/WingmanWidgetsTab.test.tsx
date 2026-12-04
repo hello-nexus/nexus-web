@@ -71,7 +71,7 @@ function Harness({ exchanges = [] }: { exchanges?: WingmanExchange[] }) {
   return (
     <>
       <WingmanWidgetsPreviewPane workspace={workspace} />
-      <WingmanWidgetsList workspace={workspace} onSelect={(id) => { onSelect(id); workspace.select(id); }} onAdd={onAdd} />
+      <WingmanWidgetsList workspace={workspace} onSelect={(id) => { onSelect(id); workspace.select(id); }} onAdd={onAdd} onNew={workspace.startNew} />
     </>
   );
 }
@@ -106,18 +106,30 @@ describe('widgets workspace', () => {
     expect(probe.current?.changing?.id).toBe('local.wingman.cpu');
   });
 
-  it('previews the picked widget and targets changes at it, until New widget clears the target', async () => {
+  it('previews the picked widget and targets changes at it, until + clears the selection', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), cpu]);
     render(<Harness />);
     await screen.findByText('Weather');
     fireEvent.click(screen.getByRole('button', { name: /^CPU/ }));
     expect(onSelect).toHaveBeenCalledWith('local.wingman.cpu');
     expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu');
-    act(() => probe.current?.startNew());
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.createNew' }));
     expect(probe.current?.changing).toBeNull();
-    expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu');
+    expect(probe.current?.selected).toBeNull();
+    expect(screen.queryByTestId('preview')).toBeNull();
+    expect(screen.getByRole('region', { name: 'wingman.widgets.preview.empty' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Weather/ }));
     expect(probe.current?.changing?.id).toBe('local.wingman.weather');
+    expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.weather');
+  });
+
+  it('has only the + and the list in the right column: no description, no suggestions', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    const { container } = render(<Harness />);
+    await screen.findByText('Weather');
+    expect(screen.queryByText('wingman.widgets.description')).toBeNull();
+    expect(container.querySelector('[role="group"]')).toBeNull();
+    expect(screen.queryByText(/wingman\.widgets\.example/)).toBeNull();
   });
 
   it('takes the selection when a widget is created or changed, and refreshes the registry when apps change', async () => {
@@ -131,6 +143,15 @@ describe('widgets workspace', () => {
     await act(async () => { topics.handlers.get('apps/changed')?.({}); });
     expect(registry.reload.mock.calls.length).toBe(before + 1);
     expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu');
+  });
+
+  it('refreshes the registry when an approval lands, so the preview restarts with the new grants', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    render(<Harness />);
+    await screen.findByText('Weather');
+    const before = registry.reload.mock.calls.length;
+    await act(async () => { topics.handlers.get('wingman/widgets')?.({ revision: 2, kind: 'approval', appId: 'local.wingman.weather' }); });
+    expect(registry.reload.mock.calls.length).toBe(before + 1);
   });
 
   it('shows the selected widget pending approval above its preview and approves it there', async () => {

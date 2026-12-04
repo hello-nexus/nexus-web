@@ -10,22 +10,6 @@
   gap: var(--space-md);
 }
 
-.topBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-md);
-}
-
-.topBarStart {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm);
-  margin-right: auto;
-}
-
 .modeSwitch {
   @include text-caption;
   display: inline-flex;
@@ -50,6 +34,38 @@
 .drawerToggle {
   display: none;
 }
+
+// Beside the page tabs: one row, never wrapped, so the content below is not pushed down.
+.modeControls {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.fullscreenTabRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-width: 0;
+  width: 100%;
+
+  > :last-child { margin-left: auto; }
+}
+
+.mainColumn {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.previewBox {
+  padding: var(--space-md);
+}
+
 
 .picker {
   display: flex;
@@ -94,6 +110,11 @@
 }
 
 @media (max-width: 900px) {
+  .optional,
+  .narrowHide {
+    display: none;
+  }
+
   .body {
     grid-template-columns: minmax(0, 1fr);
   }

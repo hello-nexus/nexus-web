@@ -10,6 +10,7 @@ import type { WingmanWidget } from '../../../api/wingmanWidgets';
 import type { WingmanExchange } from '../../../api/wingman';
 import type { PanelWidgetSize } from '../../../panel/types';
 import { Button } from '../../common/Button/Button';
+import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
@@ -37,6 +38,8 @@ export function useWidgetsWorkspace(enabled: boolean, exchanges: readonly Wingma
       setSelectedId(frame.appId);
       setCreateNew(false);
     }
+    // An approval changes what the listing grants the running widget; the preview restarts once the listing says so.
+    if (frame.kind === 'approval') void reloadMarketplaceApps();
   });
 
   // Nothing else on this page watches the registry, so a created or changed widget would keep a stale or empty preview.
@@ -47,14 +50,15 @@ export function useWidgetsWorkspace(enabled: boolean, exchanges: readonly Wingma
 
   const exchangeIds = useMemo(() => widgetExchangeIds(exchanges, api.widgets), [exchanges, api.widgets]);
   const widgets = useMemo(() => orderWidgets(api.widgets, exchanges, exchangeIds), [api.widgets, exchanges, exchangeIds]);
-  const selected = widgets.find(w => w.id === selectedId) ?? widgets[0] ?? null;
+  // Pressing + leaves no widget selected, so the preview shows its empty state and the composer asks for a new one.
+  const selected = createNew ? null : widgets.find(w => w.id === selectedId) ?? widgets[0] ?? null;
 
   return {
     api,
     widgets,
     selected,
     /** The widget the composer asks changes to; null asks for a new one. */
-    changing: createNew ? null : selected,
+    changing: selected,
     exchangeIdFor: (id: string) => exchangeIds.get(id) ?? null,
     select: (id: string) => { setSelectedId(id); setCreateNew(false); },
     startNew: () => setCreateNew(true),
@@ -96,17 +100,29 @@ interface WingmanWidgetsListProps {
   onSelect: (id: string) => void;
   /** Opens the screen picker for a widget. */
   onAdd: (widget: WingmanWidget) => void;
+  /** Starts a new widget: nothing selected, the composer asks for a fresh one. */
+  onNew: () => void;
 }
 
 /** Widgets Wingman made, newest first; the selected one shows its access and its Add and Delete. */
-export function WingmanWidgetsList({ workspace, onSelect, onAdd }: WingmanWidgetsListProps) {
+export function WingmanWidgetsList({ workspace, onSelect, onAdd, onNew }: WingmanWidgetsListProps) {
   const { t } = useTranslation();
   const guard = useFailureToast();
   const { api, widgets, selected } = workspace;
   const [deleting, setDeleting] = useState<WingmanWidget | null>(null);
 
   return (
-    <SettingsSection title={t('wingman.widgets.catalog.title')} description={t('wingman.widgets.description')} fill flush boxClassName={historyStyles.panelBox}>
+    <SettingsSection
+      title={t('wingman.widgets.catalog.title')}
+      action={(
+        <HoverTooltip body={t('wingman.widgets.createNew')}>
+          <Button size="sm" icon={<Plus size={14} aria-hidden />} aria-label={t('wingman.widgets.createNew')} onClick={onNew} />
+        </HoverTooltip>
+      )}
+      fill
+      flush
+      boxClassName={historyStyles.panelBox}
+    >
       <ul className={historyStyles.list}>
         {widgets.length === 0 && <li className={historyStyles.empty}>{t('wingman.widgets.list.empty')}</li>}
         {widgets.map(widget => {

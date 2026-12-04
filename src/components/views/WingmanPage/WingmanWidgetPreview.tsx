@@ -57,6 +57,9 @@ export function WingmanWidgetPreview({ appId, size, label, maxHeight = Infinity 
   const width = span.cols * CELL + (span.cols - 1) * GAP;
   const height = span.rows * CELL + (span.rows - 1) * GAP;
   const scale = useFitScale(hostRef, width, height, maxHeight);
+  // The worker takes its hosts and actions when it starts, so what the user has approved is part of its identity:
+  // approving restarts this widget's worker, and only this one.
+  const grants = [...(listing?.capabilities['net.fetch'] ?? []), '|', ...(listing?.capabilities.dispatch ?? [])].join(',');
   const style = {
     ...buildEmbeddedPanelThemeVars(settings.accentColor || DEFAULT_ACCENT, mode),
     '--panel-columns': span.cols,
@@ -79,7 +82,7 @@ export function WingmanWidgetPreview({ appId, size, label, maxHeight = Infinity 
             <div className={panelStyles.grid}>
               <PanelCatalogCell
                 detached
-                widget={{ id: `preview:${appId}`, type: typeForMarketplace(appId), size, col: 0, row: 0 }}
+                widget={{ id: `preview:${appId}:${grants}`, type: typeForMarketplace(appId), size, col: 0, row: 0 }}
                 surface={SURFACE}
                 label={label}
                 showLabel={false}
