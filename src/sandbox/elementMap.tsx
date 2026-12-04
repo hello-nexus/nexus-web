@@ -18,6 +18,7 @@ import {
   MediaImportHost, MediaGridHost, ConfirmHost, CollapsibleHost, TooltipHost,
   CheckboxHost, AvatarHost, StatHost, InfoRowsHost, PagerHost, SwatchesHost, InfoTipHost, NoticeHost, TabsHost,
   SettingRowHost, StatusRowHost, CalendarHost, BrushHost, PromptHost,
+  PopoverHost, DatePickerHost, EmojiPickerHost, TimezonePickerHost,
 } from './ui/richComponents';
 import { CurveHost } from './ui/CurveHost';
 import { MarkdownHost } from './ui/Markdown';
@@ -86,4 +87,8 @@ export const ELEMENT_COMPONENTS: Record<UiElementName, FC<HostProps>> = {
   'ui-prompt': PromptHost,
   'ui-markdown': MarkdownHost,
   'ui-animate': AnimateHost,
+  'ui-popover': PopoverHost,
+  'ui-datepicker': DatePickerHost,
+  'ui-emojipicker': EmojiPickerHost,
+  'ui-timezonepicker': TimezonePickerHost,
 };

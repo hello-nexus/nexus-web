@@ -289,16 +289,21 @@ export interface InputProps {
   /** Fires when the field gains focus. */
   onFocused?: () => void;
 }
+/** One candle of a `mode: 'candle'` series. `t` is epoch milliseconds (the index when omitted); the host widens `h` and `l` to hold `o` and `c`. A close at or above the open draws in the good tone, a lower close in the bad tone. */
+export interface ChartCandle { t?: number; o: number; h: number; l: number; c: number }
 export interface ChartSeriesInput {
-  values: number[];
+  /** The y values. Not used by a candle series, which sends `candles` instead. */
+  values?: number[];
+  /** Axis mode, candle series: the candles (see Limits). */
+  candles?: ChartCandle[];
   tone?: UiColor;
   area?: boolean;
   /** Axis mode: the time of each value, in epoch milliseconds. Without it the index is the x. */
   x?: number[];
   /** Axis mode: the legend and tooltip name. */
   name?: string;
-  /** Axis mode: draw this series as `line` or `bar`; overrides the chart `mode`. */
-  mode?: 'line' | 'bar';
+  /** Axis mode: draw this series as `line`, `bar` or `candle`; overrides the chart `mode`. A candle series reads `candles`, ignores `tone`, and implies `axes`. */
+  mode?: 'line' | 'bar' | 'candle';
 }
 export interface ChartThreshold { value: number; tone?: UiTone }
 export interface ChartBand { from: number; to: number; tone?: UiTone }
@@ -779,6 +784,45 @@ function splitChipChange(Inner: React.FC<ChipGroupProps>): React.FC<ChipGroupPro
   };
 }
 
+/** Shows its second child in a card beside its first child while `open`. Pass exactly two children: the trigger, then the content. The card stays inside the tile, so content wider or taller than the tile is cut. The user can always close it: an outside press, Escape or a scroll hides it at once and fires `onClose`, even if you ignore the event. It shows again only when `open` changes from false to true. Set `open` to false in `onClose`. */
+export interface PopoverProps extends WithChildren {
+  open: boolean;
+  /** Where the card opens: `bottom-start` (default), `bottom-end`, `right-start`, `right-end`, `top-start`, `top-end` or `left-start`. It flips or shifts when there is no room. */
+  placement?: 'bottom-start' | 'bottom-end' | 'right-start' | 'right-end' | 'top-start' | 'top-end' | 'left-start';
+  /** The card's accessible role: `dialog` (default) or `menu`. */
+  role?: 'dialog' | 'menu';
+  /** The accessible name of the card. */
+  ariaLabel?: string;
+  onClose?: () => void;
+}
+/** A date field that opens a month popup inside the tile. Days are `YYYY-MM-DD` strings in the user's local time zone, shown in the user's date format. */
+export interface DatePickerProps {
+  /** The chosen day. The picked day shows at once, and reverts to this value if you do not change it within a short wait (see Limits). */
+  value: string;
+  /** Days before this one cannot be picked. */
+  min?: string;
+  /** Days after this one cannot be picked. */
+  max?: string;
+  /** The accessible name of the field. */
+  ariaLabel?: string;
+  onChange?: (day: string) => void;
+}
+/** A grid of emoji in categories. The emoji come from the host, so you send no list. */
+export interface EmojiPickerProps {
+  /** The chosen emoji, highlighted. It follows the user at once, and reverts to this value if you do not change it within a short wait (see Limits). */
+  value?: string;
+  /** Adds a search field above the categories. */
+  searchable?: boolean;
+  onSelect?: (emoji: string) => void;
+}
+/** A searchable list of time zones. */
+export interface TimezonePickerProps {
+  /** An IANA zone id such as `Europe/Berlin`, or `null` to follow the system zone. The choice shows at once, and reverts to this value if you do not change it within a short wait (see Limits). */
+  value: string | null;
+  /** Gets the chosen zone id, or `null` for the system zone. */
+  onChange?: (timezone: string | null) => void;
+}
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const Stack = createRemoteComponent('ui-stack' as any, ELEMENT_CTORS['ui-stack']) as unknown as React.FC<StackProps>;
 export const Grid = createRemoteComponent('ui-grid' as any, ELEMENT_CTORS['ui-grid']) as unknown as React.FC<GridProps>;
@@ -841,4 +885,8 @@ export const Brush = eventComponent<BrushProps>('ui-brush', ELEMENT_CTORS['ui-br
 export const PromptDialog = eventComponent<PromptDialogProps>('ui-prompt', ELEMENT_CTORS['ui-prompt'], [['onValueChange', 'input'], ['onConfirm', 'confirm'], ['onCancel', 'cancel']]);
 export const Markdown = createRemoteComponent('ui-markdown' as any, ELEMENT_CTORS['ui-markdown']) as unknown as React.FC<MarkdownProps>;
 export const Animate = createRemoteComponent('ui-animate' as any, ELEMENT_CTORS['ui-animate']) as unknown as React.FC<AnimateProps>;
+export const Popover = eventComponent<PopoverProps>('ui-popover', ELEMENT_CTORS['ui-popover'], [['onClose', 'close']]);
+export const DatePicker = eventComponent<DatePickerProps>('ui-datepicker', ELEMENT_CTORS['ui-datepicker'], [['onChange', 'change']]);
+export const EmojiPicker = eventComponent<EmojiPickerProps>('ui-emojipicker', ELEMENT_CTORS['ui-emojipicker'], [['onSelect', 'select']]);
+export const TimezonePicker = eventComponent<TimezonePickerProps>('ui-timezonepicker', ELEMENT_CTORS['ui-timezonepicker'], [['onChange', 'change']]);
 /* eslint-enable @typescript-eslint/no-explicit-any */

@@ -7,7 +7,7 @@
 // visual-consistency guarantee and giving SDK pages the standard page chrome.
 
 import type { CSSProperties, ReactNode } from 'react';
-import { useMemo, useRef, useState } from 'react';
+import { Children, useMemo, useRef, useState } from 'react';
 import { safeImageSrc, type HostProps } from './components';
 import { lookupIcon } from './icons';
 import { toneVar } from './tokens';
@@ -24,6 +24,11 @@ import { Badge as NativeBadge } from '../../components/common/Badge/Badge';
 import { MiniMonth } from '../../components/common/MiniMonth/MiniMonth';
 import { TimelineBrush } from '../../components/common/TimelineBrush/TimelineBrush';
 import { PromptModal } from '../../components/common/PromptModal/PromptModal';
+import { Popover } from '../../components/common/Popover/Popover';
+import { DatePicker } from '../../components/common/DatePicker/DatePicker';
+import { useTileBounds } from '../../components/common/TileBounds/TileBounds';
+import { EmojiPicker } from '../../panel/widgets/common/EmojiPicker';
+import { TimezonePicker } from '../../panel/widgets/clock/TimezonePicker';
 import { formatBrushEdgeLabels } from '../../panel/widgets/monitoring/page/metricHistoryHelpers';
 import { hour12OptionFor } from '../../lib/units';
 import { Select as NativeSelect } from '../../components/common/Select/Select';
@@ -765,6 +770,8 @@ export function StatusRowHost(p: HostProps) {
   );
 }
 
+const POPOVER_PLACEMENTS = ['bottom-start', 'bottom-end', 'right-start', 'right-end', 'top-start', 'top-end', 'left-start'] as const;
+
 const localMidnight = (): number => {
   const d = new Date();
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -867,6 +874,75 @@ export function PromptHost(p: HostProps) {
       onValueChange={(v) => p.__events?.input?.(v)}
       onConfirm={(v) => { p.__events?.confirm?.(v); }}
       onCancel={() => { dismiss(); p.__events?.cancel?.(); }}
+    />
+  );
+}
+
+// The first child is the trigger and the second the content. The native popover is portaled and confined to
+// the tile; the user closes it with an outside press, Escape or a scroll, which hides it at once and fires `close`
+// even when the app ignores the event.
+export function PopoverHost(p: HostProps) {
+  const [trigger, content] = Children.toArray(p.children);
+  const anchorRef = useRef<HTMLSpanElement | null>(null);
+  const tileBounds = useTileBounds();
+  const [shown, dismiss] = useDismissable(!!p.open);
+  const role = oneOf(p.role, ['dialog', 'menu'] as const) ?? 'dialog';
+  return (
+    <>
+      <span ref={anchorRef} style={{ display: 'inline-flex', minWidth: 0 }}>{trigger}</span>
+      <Popover
+        open={shown && content !== undefined}
+        onClose={() => { dismiss(); p.__events?.close?.(); }}
+        anchorRef={anchorRef}
+        placement={oneOf(p.placement, POPOVER_PLACEMENTS)}
+        role={role}
+        ariaLabel={str(p.ariaLabel)}
+        portal
+        boundsRef={tileBounds ?? undefined}
+      >
+        {content}
+      </Popover>
+    </>
+  );
+}
+
+// A date field with the native month popup, confined to the tile. The shown day answers a pick at once.
+export function DatePickerHost(p: HostProps) {
+  const valueIn = parseIsoDay(p.value);
+  const [value, setValue] = useOptimisticValue(valueIn);
+  const min = parseIsoDay(p.min);
+  const max = parseIsoDay(p.max);
+  const fallback = useState(localMidnight)[0];
+  return (
+    <DatePicker
+      value={toIsoDay(value ?? fallback)}
+      min={min === undefined ? undefined : toIsoDay(min)}
+      max={max === undefined ? undefined : toIsoDay(max)}
+      ariaLabel={str(p.ariaLabel)}
+      onChange={(iso) => { const ms = parseIsoDay(iso); if (ms !== undefined) setValue(ms); p.__events?.change?.(iso); }}
+    />
+  );
+}
+
+// The native emoji grid. Only emoji from the host's own data cross back; the picked one shows at once.
+export function EmojiPickerHost(p: HostProps) {
+  const [value, setValue] = useOptimisticValue(str(p.value));
+  return (
+    <EmojiPicker
+      value={value}
+      searchable={!!p.searchable}
+      onSelect={(emoji) => { setValue(emoji); p.__events?.select?.(emoji); }}
+    />
+  );
+}
+
+// The native searchable time-zone list. `value` null (or unset) follows the system zone.
+export function TimezonePickerHost(p: HostProps) {
+  const [value, setValue] = useOptimisticValue<string | null>(str(p.value) ?? null);
+  return (
+    <TimezonePicker
+      value={value}
+      onChange={(tz) => { setValue(tz); p.__events?.change?.(tz); }}
     />
   );
 }

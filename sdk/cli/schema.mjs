@@ -140,6 +140,10 @@ export const SINCE = {
   'Chart.baseline': NEXT,
   'Chart.onPointClick': NEXT,
   'Chart.onRangeSelect': NEXT,
+  'Popover': NEXT,
+  'DatePicker': NEXT,
+  'EmojiPicker': NEXT,
+  'TimezonePicker': NEXT,
 };
 
 // Nexus cloud hosts: only first-party Marketplace apps may reach them (mirrors NexusCloudHosts in the service).

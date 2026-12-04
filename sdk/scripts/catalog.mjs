@@ -30,6 +30,7 @@ const LIMIT_BINDINGS = [
   { component: 'Brush', prop: 'silhouette', constant: 'MAX_SILHOUETTE', as: 'maxItems' },
   { component: 'Markdown', prop: 'value', constant: 'MAX_MARKDOWN_LENGTH', as: 'maxLength' },
   { component: 'PromptDialog', prop: 'maxLength', constant: 'MAX_PROMPT_LENGTH', as: 'range', min: 1 },
+  { component: 'ChartSeriesInput', prop: 'candles', constant: 'MAX_CANDLES', as: 'maxItems' },
 ];
 
 // MAX_TEXT and MAX_CHART_POINTS cap each entry of a list, not a prop of their own.
