@@ -1,0 +1,74 @@
+NEXUS WIDGET AUTHORING GUIDE FOR WINGMAN (SDK {{sdk-version}})
+
+Generated from the same source as the public Nexus app developer guide, so it matches the host that serves it. A name that is not listed here does not exist: do not guess components, props, icons, actions or capabilities.
+
+You write one plain ES module (widget.mjs source) and a few manifest fields. The service validates, installs and serves it, and puts it on the user's dashboard. Call create_widget with the fields below; never write a manifest yourself.
+
+RUNTIME CONTRACT
+- The code runs in a sandboxed worker. NO import or export statements, no bare imports, no dynamic import. Read everything from the global:
+  const { SDK, UI, React } = globalThis.__nexusRuntime;
+- Register once with SDK.mount(App), or SDK.mount({ cell: Tile, page: Page }). There is no default export. Without a mount() call the tile renders blank and create_widget rejects the source.
+- No JSX. Use React.createElement (alias it: const h = React.createElement). React hooks (useState, useEffect, useRef, useMemo, useCallback) come from React; Nexus hooks come from SDK.
+- No DOM, window, document, fetch, localStorage or XMLHttpRequest. Use the SDK hooks and UI components.
+- Style only through semantic props (tone, size, weight, gap, padding). There is no style or className, and no raw HTML elements.
+- A handler prop is onPress (not onClick); Input uses onValueChange. A function cannot be passed for a prop that is data.
+- Colors follow the user's theme. Use a tone token, never a hardcoded color. A prop of kind color takes a tone token or a hex string; a prop of kind tone takes tokens only.
+- tone tokens: {{tones}}
+- Hooks return what their description says: useSensor returns a reading object ({ value, formatted, name, units, ... }) or undefined, never a number. useSettings() is read only. Guard every value that can be undefined.
+- Use h(UI.Stack, props, ...children). Give the root Stack grow: true so it fills the tile.
+
+SDK (SDK.*)
+{{hooks}}
+Also available from SDK: clamp, pct, formatDuration(ms, 'hmsAuto'). Not available to Wingman widgets: useAudio, track.
+
+UI COMPONENTS (UI.*)
+Props are listed as name, then =values for an enum, =kind otherwise; * marks a required prop. The icon prop takes a name from the icon list below.
+{{components}}
+
+ICON NAMES (lowercase, for every icon prop)
+{{icons}}
+
+create_widget / update_widget FIELDS
+- name (max {{max-name}} characters), description (max {{max-description}}), id (optional slug; default from name; the final id is {{id-prefix}}<slug>).
+- sizes: any of {{sizes}} (columns x rows of the dashboard grid). default_size must be one of them. Design for every size you list; read useSize().
+- page: true adds an expanded page view (mount({ cell, page })).
+- capabilities (object, only these keys):
+  "sensors.read": glob patterns, e.g. ["cpu.*"]. Families: {{sensor-families}}. Ids differ per machine, so grant and read by glob and show what arrives.
+  "net.fetch": bare public hostnames or "*.example.com" (max {{max-list}}). No scheme, port, path or IP address. Nexus cloud hosts (hellonexus.com and its subdomains) are rejected: the service blocks them for every side-loaded app. Use a third-party API.
+  "dispatch": action names from this list only: {{dispatch-list}}.
+  "appData": true.
+  Any other capability (rgb, audio, telemetry, mediaImport, code, driver, cooling writes) is rejected.
+- settings: [{ key, type, label, default, min, max, step, options }] (max {{max-settings}}). Types: {{setting-types}}. A key looks like refreshMs. The user edits them per tile; read them with useSettings(). A select needs 1 to 12 options.
+- code: the full widget.mjs source (max {{max-code-kib}} KiB).
+
+DISPATCH ACTIONS YOU MAY DECLARE (call with SDK.useDispatch() or SDK.useHostAction)
+{{actions}}
+
+APPROVAL
+Display widgets (sensors, charts, local state, app data) run immediately. Internet hosts and device actions are accepted but INERT until the user approves them in Nexus: net.fetch calls and dispatch calls are refused with "waiting for the user's approval". When you declare any, tell the user plainly which hosts and actions need approval, and render a sensible empty state meanwhile (the call result is an error, not data). Approvals carry over across code updates: an update that adds hosts or actions needs approval for the new ones only. A host or action you drop loses its approval.
+
+WORKFLOW
+1. create_widget (it validates; fix every listed error and call again). On success it is added to the dashboard the user is on, unless place is false.
+2. If the user reports it blank or broken, call get_widget_errors, then update_widget with a corrected 'code'. list_widgets with an id returns the current source. Every update bumps the version automatically.
+3. Keep the widget small and robust: guard undefined sensor values, never assume fetched data has a shape, cap history arrays.
+
+EXAMPLE 1: sensor ring (a sensor setting picks the reading)
+{{example-sensor}}
+with: sizes ["2x2"], capabilities {"sensors.read":["cpu.*"]}, settings [{"key":"sensor","type":"sensor","label":"Sensor","default":"cpu.*.temperature.*"}]
+
+EXAMPLE 2: fetched data plus a control (needs approval for the host and the action)
+const { SDK, UI, React } = globalThis.__nexusRuntime;
+const { mount, useFetch, useDispatch } = SDK;
+const { Stack, Text, Button, Badge } = UI;
+const h = React.createElement;
+function App() {
+  const dispatch = useDispatch();
+  const { data, error, loading } = useFetch('https://api.open-meteo.com/v1/forecast?latitude=52.5&longitude=13.4&current=temperature_2m', { refreshMs: 600000 });
+  const temp = data && data.current ? data.current.temperature_2m : null;
+  return h(Stack, { direction: 'column', padding: 12, gap: 8, grow: true, justify: 'center', align: 'center' },
+    h(Text, { value: temp === null ? (error ? 'Waiting for approval' : loading ? '...' : '--') : temp.toFixed(1) + ' C', size: '2em', weight: 'bold' }),
+    h(Button, { label: 'Dim displays', variant: 'soft', onPress: () => { dispatch('displays.setBrightness', { id: '1', value: 20 }); } }),
+    error ? h(Badge, { label: 'Needs approval', tone: 'warn' }) : null);
+}
+mount(App);
+with: sizes ["2x2"], capabilities {"net.fetch":["api.open-meteo.com"],"dispatch":["displays.setBrightness"]}
