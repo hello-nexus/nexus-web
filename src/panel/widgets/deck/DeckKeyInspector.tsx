@@ -24,7 +24,7 @@ import { DesktopOnlyBadge } from '../../../components/common/DesktopOnlyBadge/De
 import { canEditFreeText } from '../../types';
 import type { PanelSurface } from '../../types';
 import { HotkeyInput } from './HotkeyInput';
-import { padSlots } from './deckLayout';
+import { padSlots, gotoPageOptions } from './deckLayout';
 import { resolveTargetView, slotCountAtDepth, type DeckTarget } from './deckTarget';
 import {
   DECK_TITLE_FONTS, DECK_TITLE_SIZE_OPTIONS, resolveDeckTitleStyle, type DeckTitleAlign,
@@ -487,8 +487,7 @@ function ActionFields({ action, onChange, allowed, surface, desktopEditor, pageC
         <SelectField
           label={t('panel.settings.deck.targetPage')}
           value={String(action.target ?? 0)}
-          // Options are AUTHORED pages; each value is the fitted index of that page's first chunk.
-          options={(pageStarts ?? Array.from({ length: Math.max(1, pageCount ?? 1) }, (_, i) => i)).map((start, i) => ({ value: String(start), label: t('panel.settings.deck.page.tab', { n: i + 1 }) }))}
+          options={gotoPageOptions(pageStarts ?? Array.from({ length: Math.max(1, pageCount ?? 1) }, (_, i) => i)).map(o => ({ value: o.value, label: t('panel.settings.deck.page.tab', { n: o.n }) }))}
           onChange={v => onChange({ ...action, target: Number(v) })}
         />
       ) : null;

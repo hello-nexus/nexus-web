@@ -4,7 +4,7 @@ import {
   innerGridForSize, normalizeDeckConfig, padSlots, resolveViewSlots, updateSlotAt, swapSlots, emptyDeck,
   addPage, removePage, pageHasContent, countBoundSlots, countConfiguredSlots,
   resolveViewDials, updateDialAt, swapDialsAt, padDials, dialsInherited, countBoundFolder,
-  authoredToFitted, authoredPageToFitted,
+  authoredToFitted, authoredPageToFitted, gotoPageOptions,
 } from './deckLayout';
 import type { DeckConfig } from './types';
 
@@ -431,5 +431,21 @@ describe('authored to fitted positions', () => {
     const second = authoredPageToFitted(preset, grid, 1);
     expect(second).toBeGreaterThan(0);
     expect(authoredPageToFitted(preset, grid, 9)).toBeNull();
+  });
+});
+
+describe('gotoPageOptions and removePage goto shift (NEX-629)', () => {
+  it('numbers each authored page by its first fitted chunk, matching the page strip', () => {
+    expect(gotoPageOptions([0, 2, 3])).toEqual([{ value: '0', n: 1 }, { value: '2', n: 3 }, { value: '3', n: 4 }]);
+  });
+
+  it('removePage shifts goto targets past the removed page, folders included, and leaves the rest', () => {
+    const goto = (target: number) => ({ action: { type: 'page' as const, op: 'goto' as const, target } });
+    const deck: DeckConfig = { pages: [{ slots: [goto(2)] }, { slots: [] }, { slots: [goto(0), { folder: { slots: [goto(2)] } }] }] };
+    const next = removePage(deck, 1);
+    expect(next.pages).toHaveLength(2);
+    expect(next.pages[0].slots[0].action).toEqual({ type: 'page', op: 'goto', target: 1 });
+    expect(next.pages[1].slots[0].action).toEqual({ type: 'page', op: 'goto', target: 0 });
+    expect(next.pages[1].slots[1].folder!.slots[0].action).toEqual({ type: 'page', op: 'goto', target: 1 });
   });
 });

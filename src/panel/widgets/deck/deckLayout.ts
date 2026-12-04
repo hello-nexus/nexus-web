@@ -348,7 +348,15 @@ export function addPage(deck: DeckConfig): DeckConfig {
 /** Removes the page at `page`. No-op when it's the deck's only page. */
 export function removePage(deck: DeckConfig, page: number): DeckConfig {
   if (deck.pages.length <= 1) return deck;
-  return { ...deck, pages: deck.pages.filter((_, i) => i !== page) };
+  // A goto aimed past the removed page now points one page earlier.
+  const shift = (t: number) => (t > page ? t - 1 : t);
+  return {
+    ...deck,
+    pages: deck.pages.filter((_, i) => i !== page).map(p => {
+      const slots = mapGotoTargets(p.slots, shift);
+      return slots === p.slots ? p : { ...p, slots };
+    }),
+  };
 }
 
 function slotHasContent(slot: DeckSlot): boolean {
@@ -410,7 +418,13 @@ export function countConfiguredSlots(slots: readonly DeckSlot[]): number {
 export const AUTO_SAVE_DEBOUNCE_MS = 1000;
 
 export interface FitGridPreset { cols: number; rows: number; deck: DeckConfig; }
-export interface FitGridTarget { cols: number; rows: number; kind: 'physical' | 'widget'; }
+/** `pageNav: false` (a display-less surface such as a pedal) skips the multi-page auto nav keys, so its keys keep their authored meaning; overflow chunking still gets its own nav. */
+export interface FitGridTarget { cols: number; rows: number; kind: 'physical' | 'widget'; pageNav?: boolean; }
+
+/** Goto dropdown entries, one per AUTHORED page: the value is the page's first fitted chunk and the number is that chunk's number in the page strip. */
+export function gotoPageOptions(pageStarts: readonly number[]): { value: string; n: number }[] {
+  return pageStarts.map(start => ({ value: String(start), n: start + 1 }));
+}
 
 /** Editable slot capacity of a folder at `depth` (0 = a page's root level), matching slotCountAtDepth's physical-Back-key reservation. */
 function fitFolderCapacity(kind: FitGridTarget['kind'], keyCount: number, depth: number): number {
@@ -595,14 +609,16 @@ export function fitToGridWithOrigins(preset: FitGridPreset, target: FitGridTarge
   const keyCount = target.cols * target.rows;
   const lastPage = preset.deck.pages.length - 1;
   // Every page of a multi-page deck reaches its neighbours by tap: prev on
-  // all but the first page, next on all but the last, unless the authored
-  // page already carries its own key for that direction. Fit-time only; the
-  // stored preset never holds these keys. Nav does not wrap (the first page
-  // has no prev, the last no next), same as overflow chunks.
+  // all but the first page, next on all but the last. A page's own page key
+  // suppresses the matching auto key only in the chunk that would carry it
+  // (see fitPageWithOrigins). Fit-time only; the stored preset never holds
+  // these keys. Nav does not wrap (the first page has no prev, the last no
+  // next), same as overflow chunks. A target without pageNav skips this.
+  const pageNav = target.pageNav !== false;
   const perAuthoredPage = preset.deck.pages.map((p, authoredPage) => fitPageWithOrigins(
     p.slots, authoredPage, target.kind, keyCount,
-    authoredPage > 0,
-    authoredPage < lastPage,
+    pageNav && authoredPage > 0,
+    pageNav && authoredPage < lastPage,
   )
     .map(r => (p.dials ? { ...r, page: { ...r.page, dials: p.dials } } : r)));
   const flat = perAuthoredPage.flat();

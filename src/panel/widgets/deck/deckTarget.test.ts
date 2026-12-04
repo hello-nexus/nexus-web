@@ -502,6 +502,13 @@ describe('makePresetDeckTarget - page add/remove/goto on a re-chunking deck (NEX
     expect(target.removePage(2)).toBe(0);
   });
 
+  it('removing the first authored page selects the FIRST chunk of the new first page', () => {
+    const save = vi.fn();
+    // New first page (old page 1) is full and chunks; its last chunk must not be picked.
+    const target = makePresetDeckTarget(preset({ pages: [{ slots: [{ label: 'x' }] }, { slots: full() }, { slots: [{ label: 'y' }] }] }, 4, 1), GRID, 'widget', save);
+    expect(target.removePage(0)).toBe(0);
+  });
+
   it('exposes the fitted first-chunk index of every authored page', () => {
     const target = makePresetDeckTarget(preset({ pages: [{ slots: full() }, { slots: [{ label: 'x' }] }, { slots: [] }] }, 4, 1), GRID, 'widget', vi.fn());
     expect(target.authoredPageStarts).toEqual([0, 2, 3]);

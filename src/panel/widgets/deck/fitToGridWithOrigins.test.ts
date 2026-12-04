@@ -115,3 +115,22 @@ describe('fitToGridWithOrigins - multi-page deck nav keys (NEX-629)', () => {
     expect(JSON.stringify(preset.deck)).not.toContain('auto');
   });
 });
+
+describe('fitToGridWithOrigins - display-less surface (pageNav false)', () => {
+  const pedal: FitGridTarget = { cols: 3, rows: 1, kind: 'physical', pageNav: false };
+
+  it('leaves a multi-page deck exactly as authored: no auto nav, every key keeps its meaning', () => {
+    const preset: FitGridPreset = {
+      cols: 3, rows: 1,
+      deck: { pages: [{ slots: [label('A'), label('B'), label('C')] }, { slots: [label('D'), label('E'), label('F')] }] },
+    };
+    const { config } = fitToGridWithOrigins(preset, pedal);
+    expect(config.pages.map(p => p.slots.map(s => s.label))).toEqual([['A', 'B', 'C'], ['D', 'E', 'F']]);
+    expect(config.pages.flatMap(p => p.slots).some(s => s.auto)).toBe(false);
+  });
+
+  it('still chunks an overflowing page with its own nav', () => {
+    const preset: FitGridPreset = { cols: 5, rows: 1, deck: { pages: [{ slots: [label('a'), label('b'), label('c'), label('d'), label('e')] }] } };
+    expect(fitToGridWithOrigins(preset, pedal).config.pages).toHaveLength(3);
+  });
+});
