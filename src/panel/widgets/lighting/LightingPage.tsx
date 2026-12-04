@@ -3406,7 +3406,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
         {railCollapsed && (
           <PaneStrip
             className={styles.railStrip}
-            count={selectedDeviceIds.size > 0 ? `${selectedDeviceIds.size}/${railDevices.length}` : railDevices.length}
+            count={railDevices.length}
           >
             <DeviceStripIndicators devices={railDevices} selectedIds={selectedDeviceIds} label={t('lighting.rightPane.devices')} onSelect={handleSelectFromStrip} />
           </PaneStrip>
