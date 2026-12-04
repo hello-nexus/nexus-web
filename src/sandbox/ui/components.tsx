@@ -55,7 +55,7 @@ export function Stack(p: HostProps) {
     padding: num(p.padding),
     flexWrap: p.wrap ? 'wrap' : undefined,
     flex: p.grow ? 1 : (typeof p.basis === 'string' ? `0 0 ${p.basis}` : num(p.flex)),
-    minWidth: 0, minHeight: p.grow ? 0 : 'min-content',
+    minWidth: 0, minHeight: 0,
   };
   return <div style={style}>{p.children}</div>;
 }
@@ -72,7 +72,7 @@ export function Grid(p: HostProps) {
     alignItems: alignValue(str(p.align), 'stretch'),
     justifyItems: alignValue(str(p.justify), 'stretch'),
     flex: p.grow ? 1 : undefined,
-    minWidth: 0, minHeight: p.grow ? 0 : 'min-content',
+    minWidth: 0, minHeight: 0,
   };
   return <div style={style}>{p.children}</div>;
 }
@@ -91,7 +91,7 @@ export function Frame(p: HostProps) {
     borderRadius: num(p.radius) ?? 12,
     border: p.border ? '1px solid var(--border, rgba(255,255,255,0.10))' : undefined,
     flex: p.grow ? 1 : undefined,
-    minWidth: 0, minHeight: p.grow ? 0 : 'min-content',
+    minWidth: 0, minHeight: 0,
   };
   // A raw fill can be any lightness, so the text tokens inside it re-point at the ink that reads on it.
   const hex = hexTone(p.tone);
@@ -636,7 +636,7 @@ export function Scroll(p: HostProps) {
     // fit-content width, which for a row of thumbs is the whole strip.
     flex: p.grow ? 1 : undefined, minWidth: 0, minHeight: 0, maxWidth: '100%',
   };
-  return <div className={hostLayout.scroll} style={style}>{p.children}</div>;
+  return <div className={dir === 'horizontal' ? undefined : hostLayout.scrollVertical} style={style}>{p.children}</div>;
 }
 
 export function Input(p: HostProps) {

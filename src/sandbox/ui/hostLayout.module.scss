@@ -1,5 +1,5 @@
-// A scroll container absorbs overflow by scrolling, so its children keep their content size
-// instead of being flexed down until they spill over each other.
-.scroll > * {
+// A vertically scrolling container absorbs overflow by scrolling, so its children keep their content height
+// instead of being flexed down until they spill over each other. A horizontal one still squeezes its cards.
+.scrollVertical > * {
   flex-shrink: 0;
 }
