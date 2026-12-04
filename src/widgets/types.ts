@@ -91,7 +91,7 @@ export interface AppInstalledListing {
   gridSizes?: string[];
   source: 'user' | 'bundled' | 'local' | string;
   /** Where the app came from; `unverified` and `local` appear only while Developer mode is on and are not first party. Absent on a service older than Developer mode. */
-  origin?: 'bundled' | 'marketplace' | 'bundledCopy' | 'legacy' | 'unverified' | 'local' | string;
+  origin?: 'bundled' | 'marketplace' | 'bundledCopy' | 'legacy' | 'unverified' | 'local' | 'wingman' | string;
   /** Set for `unverified` and `local` apps; part of the bundle cache key so a rebuild reloads without a version bump. */
   contentHash?: string | null;
   /** A non-first-party app does not run until the user approves what it asks for. */

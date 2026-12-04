@@ -12,6 +12,7 @@
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { postService, fetchServiceBlob, isRemoteOrigin, isForceLanMode } from '../../../api/service';
 import { getMarketplaceListing, subscribeMarketplaceRegistry } from '../../../widgets/marketplaceRegistry';
+import { awaitsAppConsent } from '../../../widgets/origin';
 
 interface CodeSession { sessionId: string; baseUrl: string; expiresInSeconds?: number; }
 
@@ -137,7 +138,7 @@ export function useSdkBundle(listingId: string): { entryUrl: string | null; fail
   // an app awaiting approval is refused its code, so it waits for the listing to say it may run.
   const key = useSyncExternalStore(subscribeMarketplaceRegistry, () => {
     const listing = getMarketplaceListing(listingId);
-    return listing?.consentRequired ? null : bundleKey(listingId, listing);
+    return awaitsAppConsent(listing) ? null : bundleKey(listingId, listing);
   });
   const [, resolved] = useReducer((n: number) => n + 1, 0);
   const [failedKey, setFailedKey] = useState<string | null>(null);

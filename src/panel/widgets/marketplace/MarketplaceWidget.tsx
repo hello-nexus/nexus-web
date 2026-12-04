@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import type { WidgetProps } from '../types';
 import { SdkMarketplaceWidget } from './SdkMarketplaceWidget';
+import { awaitsAppConsent } from '../../../widgets/origin';
 import { ConsentPlaceholder, OffAppPlaceholder } from './AppPlaceholders';
 import {
   getMarketplaceListing,
@@ -50,7 +51,7 @@ export function MarketplaceWidget({ widget, sandboxSurface, surface, deviceTouch
     return <div className={styles.empty}>{id ? t('marketplace.loading', { name: id }) : t('marketplace.missingId')}</div>;
   }
 
-  if (listing.consentRequired) return <ConsentPlaceholder listing={listing} />;
+  if (awaitsAppConsent(listing)) return <ConsentPlaceholder listing={listing} />;
 
   return (
     <SdkMarketplaceWidget
