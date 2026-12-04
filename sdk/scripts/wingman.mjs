@@ -34,7 +34,8 @@ function componentLines(cat, excluded) {
   return [...byCat].map(([k, v]) => `### ${k}\n${v.join('\n')}`).join('\n\n');
 }
 
-// Items of array and object props, as `Name { field*: type }`; * marks a required field.
+// Every supporting type an offered component's props or event payloads name, and the types those
+// types name in turn, as `- Name: doc` followed by one `field*: type - doc` row per field (* = required).
 function shapeText(f) {
   let t = f.name + (f.required ? '*' : '');
   if (f.kind === 'enum' && f.values) t += ': ' + f.values.join('|');
@@ -42,32 +43,27 @@ function shapeText(f) {
   else if (f.kind === 'color') t += ': color';
   else if (f.iconName) t += ': icon';
   else t += ': ' + f.type;
-  return t;
+  return f.doc ? `${t} - ${squash(f.doc)}` : t;
+}
+
+export function shapeNames(cat, excluded) {
+  const byName = new Map(cat.supportingTypes.map((t) => [t.name, t]));
+  const mentions = (text) => [...byName.keys()].filter((n) => new RegExp(`\\b${n}\\b`).test(text));
+  const found = new Set(mentions(JSON.stringify(cat.components.filter((c) => !excluded.has(c.name)).map((c) => [c.props, c.events]))));
+  const queue = [...found];
+  while (queue.length) {
+    for (const n of mentions(JSON.stringify(byName.get(queue.pop()).fields.map((f) => f.type)))) {
+      if (!found.has(n)) { found.add(n); queue.push(n); }
+    }
+  }
+  return cat.supportingTypes.map((t) => t.name).filter((n) => found.has(n));
 }
 
 function shapeLines(cat, excluded) {
   const byName = new Map(cat.supportingTypes.map((t) => [t.name, t]));
-  const used = new Map();
-  const walk = (node, owner) => {
-    if (!node || typeof node !== 'object') return;
-    if (Array.isArray(node)) { for (const n of node) walk(n, owner); return; }
-    if (node.interface && !used.has(node.interface)) used.set(node.interface, owner);
-    for (const v of Object.values(node)) walk(v, owner);
-  };
-  for (const c of cat.components) if (!excluded.has(c.name)) for (const p of c.props) walk(p, `${c.name}.${p.name}`);
-  const fieldsOf = (name) => {
-    const fromProp = (function find(node) {
-      if (!node || typeof node !== 'object') return null;
-      if (Array.isArray(node)) { for (const n of node) { const r = find(n); if (r) return r; } return null; }
-      if (node.interface === name && node.fields) return node.fields;
-      for (const v of Object.values(node)) { const r = find(v); if (r) return r; }
-      return null;
-    })(cat.components.map((c) => c.props));
-    return fromProp ?? byName.get(name)?.fields ?? [];
-  };
-  return [...used].sort(([a], [b]) => a.localeCompare(b)).map(([name, owner]) => {
-    const fields = fieldsOf(name);
-    return `- ${name} { ${fields.map(shapeText).join(', ')} } (used by ${owner})`;
+  return shapeNames(cat, excluded).map((name) => {
+    const t = byName.get(name);
+    return [`- ${name}${t.doc ? `: ${squash(t.doc)}` : ''}`, ...t.fields.map((f) => `  ${shapeText(f)}`)].join('\n');
   }).join('\n');
 }
 
