@@ -39,7 +39,6 @@
 .bottomLabel {
   @include text-caption;
 
-  font-size: var(--type-mini);
   flex-shrink: 0;
   text-align: center;
   color: var(--text-dim);
