@@ -12,6 +12,8 @@ export const KNOWN_DISPATCH_ACTIONS: readonly string[] = [
   'displays.list',
   'displays.panelVariant',
   'displays.setBrightness',
+  'lighting.brightness',
+  'lighting.setBrightness',
   'lighting.setColor',
   'lighting.setMode',
   'lighting.state',

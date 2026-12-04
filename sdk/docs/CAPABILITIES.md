@@ -94,7 +94,7 @@ The TS shape lives in `src/widgets/types.ts`.
 
     // Host-action allowlist. Every action the app calls via useDispatch
     // or reads via useHostAction must appear here.
-    // 17 actions exist (see the table below). Apps get no cooling writes.
+    // 19 actions exist (see the table below). Apps get no cooling writes.
     "dispatch": ["screentime.today", "displays.list", "displays.setBrightness"],
 
     // Service routes the app may POST files to via <MediaImport>.
@@ -138,16 +138,18 @@ The TS shape lives in `src/widgets/types.ts`.
 
 The `dispatch` field (a `string[]`) is an allowlist of host-action names. The
 host refuses any `useDispatch` call or `useHostAction` read that names an
-action not present in this list. The service registers 16 actions and the web
-host handles one more (`diagnostics.supportBundle`), 17 in all:
+action not present in this list. The service registers 18 actions and the web
+host handles one more (`diagnostics.supportBundle`), 19 in all:
 
 | Action | Direction | Args |
 |---|---|---|
 | `screentime.today` | read | none |
 | `displays.list` | read | none |
-| `displays.setBrightness` | write | `{ id, value: integer 0..100 }` |
+| `displays.setBrightness` | write | `{ id, value: integer 0..100, live? }` |
 | `displays.panelVariant` | read | none |
 | `lighting.state` | read | none |
+| `lighting.brightness` | read | none |
+| `lighting.setBrightness` | write | `{ value: 0..100 }` |
 | `lighting.setMode` | write | `{ mode }` |
 | `lighting.setColor` | write | `{ hex }` (hue only) |
 | `media.nowPlaying` | read | none |

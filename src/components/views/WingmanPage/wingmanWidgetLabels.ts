@@ -3,7 +3,7 @@ import type { WingmanWidget } from '../../../api/wingmanWidgets';
 /** Dispatch actions a Wingman widget can request, as the service allows them. */
 export const WINGMAN_WIDGET_ACTIONS = [
   'screentime.today', 'displays.list', 'displays.panelVariant', 'displays.setBrightness', 'devices.list',
-  'cooling.state', 'lighting.state', 'lighting.setColor', 'lighting.setMode', 'media.nowPlaying',
+  'cooling.state', 'lighting.state', 'lighting.brightness', 'lighting.setBrightness', 'lighting.setColor', 'lighting.setMode', 'media.nowPlaying',
   'media.transport', 'media.setVolume', 'system.specs',
 ] as const;
 
