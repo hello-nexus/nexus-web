@@ -21,26 +21,26 @@ import { mount, useDispatch, useHostAction, useLocalState } from '@hello-nexus/s
 import { Stack, Text, Slider, Empty } from '@hello-nexus/sdk/ui';
 
 interface Display { id: string; name: string; brightnessControl?: unknown }
-interface Applied { ok: boolean; result: { appliedBrightness?: number } | null }
+interface Applied { ok: boolean; result: { appliedBrightness?: number; error?: string } | null }
 
 function App() {
   const list = useHostAction<{ displays: Display[] }>('displays.list', { refreshMs: 10000 });
   const dispatch = useDispatch();
   // level is what the slider shows, committed is the last value the host confirmed.
-  const [s, set] = useLocalState({ level: 50, committed: 50, failed: false });
+  const [s, set] = useLocalState({ level: 50, committed: 50, failed: false, reason: '' });
   const display = list.data?.displays.find((d) => d.brightnessControl) ?? list.data?.displays[0];
   if (!display) return <Empty title="No display found" icon="monitor" compact />;
 
   const commit = async (value: number) => {
     const next = Math.round(value); // the action takes a whole number from 0 to 100
-    set({ level: next, failed: false }); // optimistic: show it at once
+    set({ level: next, failed: false, reason: '' }); // optimistic: show it at once
     const res = (await dispatch('displays.setBrightness', { id: display.id, value: next })) as Applied | null;
-    // A failed call returns null, so read the answer with ?. before trusting it.
-    if (res?.ok && res.result) {
+    // A failed call returns null, and a 2xx answer can still carry the display's own error text.
+    if (res?.ok && res.result && !res.result.error) {
       const applied = res.result.appliedBrightness ?? next;
       set({ level: applied, committed: applied });
     } else {
-      set({ level: s.committed, failed: true }); // roll back to the last confirmed value
+      set({ level: s.committed, failed: true, reason: res?.result?.error ?? '' }); // roll back to the last confirmed value
     }
   };
 
@@ -48,7 +48,7 @@ function App() {
     <Stack direction="column" justify="center" gap={8} padding={12} grow>
       <Text value={display.name} weight="bold" truncate />
       <Slider value={s.level} min={0} max={100} step={1} label="Brightness" onInput={(v) => set({ level: Math.round(v) })} onChange={commit} />
-      {s.failed ? <Text value="Could not change the brightness" tone="bad" size={12} /> : null}
+      {s.failed ? <Text value={s.reason || 'Could not change the brightness'} tone="bad" size={12} /> : null}
     </Stack>
   );
 }
@@ -128,7 +128,7 @@ File `manifest.json`:
   "version": "0.1.0",
   "description": "The devices Nexus knows, filtered and paged.",
   "author": { "name": "Example Author" },
-  "min_nexus_version": "3.1.13",
+  "min_nexus_version": "3.1.13-0",
   "runtime": "sdk",
   "page": false,
   "sizes": ["4x4"],
@@ -177,14 +177,20 @@ File `widget.mjs`:
 // No build step and no import statements: a worker has no import map, so everything
 // comes from the host runtime. Elements are React.createElement calls, not JSX.
 const { React, UI, SDK } = globalThis.__nexusRuntime;
-const { createElement: h } = React;
+const { createElement: h, useEffect } = React;
 const { Stack, Text, Ring } = UI;
-const { mount, useSensor, useSettings } = SDK;
+const { mount, useLocalState, useSensor, useSettings } = SDK;
 
 function App() {
   const { sensor } = useSettings();
+  // A glob returns whichever matching reading arrived last, so pin the first id that matched.
+  const [pin, setPin] = useLocalState({ pattern: '', id: '' });
+  const id = pin.pattern === sensor && pin.id ? pin.id : sensor;
   // The reading is an object, not a number, and undefined until the first one arrives.
-  const reading = useSensor(sensor);
+  const reading = useSensor(id);
+  useEffect(() => {
+    if (reading && reading.id !== pin.id) setPin({ pattern: sensor, id: reading.id });
+  }, [reading, pin.id, sensor]);
   return h(
     Stack,
     { direction: 'column', align: 'center', justify: 'center', gap: 6, padding: 12, grow: true },
@@ -199,17 +205,18 @@ mount(App);
 
 ## now-playing
 
-Now Playing. Path A. Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it.
+Now Playing. Path A. Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it. Frames arrive on player events, not every second, so the app advances the position locally from the frame's arrival time while playing.
 
 File `index.tsx`:
 
 ```tsx
-import { mount, useDispatch, useHostAction, useTopic } from '@hello-nexus/sdk';
+import { useRef } from 'react';
+import { mount, useDispatch, useHostAction, useTick, useTopic } from '@hello-nexus/sdk';
 import { Stack, Text, Bar, Button, Empty } from '@hello-nexus/sdk/ui';
 
 interface NowPlaying {
   song: { title: string; artist: string; album: string };
-  playback: { playing: boolean; positionMs: number; durationMs: number };
+  playback: { playing: boolean; positionMs: number; durationMs: number; playbackRate: number };
 }
 
 // useTopic pushes on player events. A host older than it has no such export, so the guard
@@ -223,15 +230,21 @@ type Transport = 'prev' | 'playpause' | 'next';
 function App() {
   const now = useNowPlaying();
   const dispatch = useDispatch();
+  // Frames arrive on player events, not every second: note when one arrived and advance the position locally while playing.
+  const clock = useTick(now?.playback.playing ? 1000 : null);
+  const seen = useRef({ frame: now, at: clock });
+  if (seen.current.frame !== now) seen.current = { frame: now, at: clock };
   const press = (action: Transport) => () => { void dispatch('media.transport', { action }); };
   // null means nothing is playing; undefined means no answer yet.
   if (!now) return <Empty title="Nothing playing" hint="Start a song in any player." icon="music" compact />;
   const { song, playback } = now;
+  const elapsed = playback.playing ? (clock - seen.current.at) * (playback.playbackRate || 1) : 0;
+  const position = Math.min(playback.durationMs || Infinity, playback.positionMs + Math.max(0, elapsed));
   return (
     <Stack direction="column" justify="center" gap={8} padding={12} grow>
       <Text value={song.title} weight="bold" size={16} truncate />
       <Text value={song.artist} tone="text-dim" size={12} truncate />
-      <Bar value={playback.positionMs} min={0} max={playback.durationMs || 1} />
+      <Bar value={position} min={0} max={playback.durationMs || 1} />
       <Stack direction="row" justify="center" gap={8}>
         <Button icon="skip-back" variant="ghost" onPress={press('prev')} />
         <Button icon={playback.playing ? 'pause' : 'play'} onPress={press('playpause')} />
@@ -318,7 +331,7 @@ File `manifest.json`:
   "version": "0.1.0",
   "description": "CPU load over the last two minutes.",
   "author": { "name": "Example Author" },
-  "min_nexus_version": "3.1.13",
+  "min_nexus_version": "3.1.13-0",
   "runtime": "sdk",
   "page": false,
   "sizes": ["4x2", "4x4"],
@@ -338,18 +351,24 @@ Settings Driven. Path A. Use it when the user should configure the tile. It decl
 File `index.tsx`:
 
 ```tsx
-import { mount, useSensor, useSettings } from '@hello-nexus/sdk';
+import { useEffect } from 'react';
+import { mount, useLocalState, useSensor, useSettings } from '@hello-nexus/sdk';
 import { Stack, Text, Ring, Gauge, Bar } from '@hello-nexus/sdk/ui';
 
 interface Settings { sensor: string; style: 'ring' | 'gauge' | 'bar'; max: number; tone: `#${string}`; showName: boolean }
-interface Reading { value: number; formatted: string; units: string; name: string }
+interface Reading { id: string; value: number; formatted: string; units: string; name: string }
 
 function App() {
   // Settings are read only: the user changes them in the Nexus settings pane.
   const { sensor, style, max, tone, showName } = useSettings<Settings>();
-  // The picker stores an exact id. Until the user picks, the default glob resolves to
-  // whichever matching reading arrived last.
-  const reading = useSensor(sensor) as Reading | undefined;
+  // The setting can be a glob (the default is), and a glob returns whichever matching reading
+  // arrived last, so pin the first id that matched and read that exact id from then on.
+  const [pin, setPin] = useLocalState({ pattern: '', id: '' });
+  const id = pin.pattern === sensor && pin.id ? pin.id : sensor;
+  const reading = useSensor(id) as Reading | undefined;
+  useEffect(() => {
+    if (reading && reading.id !== pin.id) setPin({ pattern: sensor, id: reading.id });
+  }, [reading, pin.id, sensor, setPin]);
   const value = reading?.value ?? 0;
   const label = reading ? reading.formatted : '...';
   return (
@@ -446,7 +465,7 @@ File `manifest.json`:
   "version": "0.1.0",
   "description": "CPU load, GPU temperature and memory use at a glance.",
   "author": { "name": "Example Author" },
-  "min_nexus_version": "3.1.13",
+  "min_nexus_version": "3.1.13-0",
   "runtime": "sdk",
   "page": false,
   "sizes": ["2x2", "4x2"],

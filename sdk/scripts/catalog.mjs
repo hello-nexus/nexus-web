@@ -1,8 +1,4 @@
-// Builds sdk/docs/catalog.json, the machine-readable twin of the developer guide, for AI
-// agents and for `nexus-app validate`. gen-reference.mjs extracts the raw material from the
-// SDK source (author types, contract, hooks) and passes it in; this module shapes it.
-// Nothing here lists a component by name: a component added to ui.tsx appears with its
-// props, events and an example as soon as the guide generator accepts it.
+// Shapes sdk/docs/catalog.json from the raw material gen-reference.mjs extracts; it lists no component by name.
 
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
@@ -26,6 +22,9 @@ const LIMIT_BINDINGS = [
   { component: 'Notice', prop: 'actions', constant: 'MAX_ACTIONS', as: 'maxItems' },
   { component: 'ConfirmDialog', prop: 'bullets', constant: 'MAX_BULLETS', as: 'maxItems' },
 ];
+
+// MAX_TEXT caps each string entry of a list, not a prop of its own.
+const UNBOUND_LIMITS = ['MAX_TEXT'];
 
 function numeric(node) {
   if (ts.isNumericLiteral(node)) return Number(node.text);
@@ -65,12 +64,19 @@ export function readTopics(path) {
   throw new Error('could not read APP_TOPICS from src/sandbox/appTopics.ts');
 }
 
-/** Sensor id families flattenFrame emits (src/sandbox/sensorFlatten.ts). */
+/** Sensor id families flattenFrame emits: `push('<family>', source)` calls and `parentId = `<family>.${...}`` templates. */
 export function readSensorFamilies(path) {
-  const text = read(path);
-  const found = new Set([...text.matchAll(/push\('([a-z]+)',\s*(?:frame|g|drive)/g)].map((m) => m[1]));
-  for (const m of text.matchAll(/parentId = `([a-z]+)\./g)) found.add(m[1]);
-  if (found.size < 3) throw new Error('could not read the sensor families from src/sandbox/sensorFlatten.ts');
+  const found = new Set();
+  const visit = (n) => {
+    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'push' && n.arguments.length === 2 && ts.isStringLiteral(n.arguments[0]) && /^[a-z]+$/.test(n.arguments[0].text)) found.add(n.arguments[0].text);
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === 'parentId' && n.initializer && ts.isTemplateExpression(n.initializer)) {
+      const m = /^([a-z]+)\.$/.exec(n.initializer.head.text);
+      if (m) found.add(m[1]);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sourceFile(path));
+  if (found.size === 0) throw new Error('could not read the sensor families from src/sandbox/sensorFlatten.ts');
   return [...found].sort();
 }
 
@@ -262,18 +268,22 @@ export function buildCatalog(i) {
   const constants = readHostConstants(i.paths.hostHelpers);
   const contract = readContract(i.paths.contract);
   const clean = i.clean;
-  const sinceComponents = new Set(SCHEMA.SINCE.components);
-  const sinceProps = new Set(SCHEMA.SINCE.props);
-  const sinceHooks = new Set(SCHEMA.SINCE.hooks);
+  const since = (key) => SCHEMA.SINCE[key];
 
   const byName = new Map(i.components.map((c) => [c.name, c]));
-  for (const n of SCHEMA.SINCE.components) if (!byName.has(n)) throw new Error(`schema.mjs SINCE.components names "${n}", which ui.tsx no longer exports`);
-  for (const key of SCHEMA.SINCE.props) {
-    const [comp, prop] = key.split('.');
-    if (!byName.get(comp)?.members.some((m) => m.name === prop)) throw new Error(`schema.mjs SINCE.props names "${key}", which ui.tsx no longer has`);
-  }
   const hookNames = new Set(i.hooks.map((h) => h.name));
-  for (const n of SCHEMA.SINCE.hooks) if (!hookNames.has(n)) throw new Error(`schema.mjs SINCE.hooks names "${n}", which the SDK no longer exports`);
+  const baseline = new Set(JSON.parse(read(i.paths.baseline)).names);
+  const exists = new Set([...byName.keys(), ...hookNames, ...i.components.flatMap((c) => c.members.filter((m) => m.name !== 'children').map((m) => `${c.name}.${m.name}`))]);
+  for (const key of Object.keys(SCHEMA.SINCE)) {
+    if (!exists.has(key)) throw new Error(`schema.mjs SINCE names "${key}", which the SDK no longer has`);
+    if (baseline.has(key)) throw new Error(`schema.mjs SINCE names "${key}", which is in the v${SCHEMA.BASELINE_NEXUS_VERSION} baseline`);
+  }
+  // A prop of a new component is covered by the component's own entry.
+  const unversioned = [...exists].filter((k) => !baseline.has(k) && !(k in SCHEMA.SINCE) && !(k.split('.')[0] in SCHEMA.SINCE));
+  if (unversioned.length) throw new Error(`new since the v${SCHEMA.BASELINE_NEXUS_VERSION} baseline with no version floor. Add each to SINCE in sdk/cli/schema.mjs (the first Nexus version that has it, NEXT for the unreleased release):\n  ${unversioned.join('\n  ')}`);
+  const capLike = Object.keys(constants).filter((k) => /^MAX_|_(HEIGHT|STROKE|SAMPLES|SIZE)$/.test(k) && !UNBOUND_LIMITS.includes(k));
+  const unbound = capLike.filter((k) => !LIMIT_BINDINGS.some((b) => b.constant === k));
+  if (unbound.length) throw new Error(`hostHelpers.ts caps ${unbound.join(', ')} are bound to no prop. Add them to LIMIT_BINDINGS in sdk/scripts/catalog.mjs (or to UNBOUND_LIMITS with the reason)`);
   for (const b of LIMIT_BINDINGS) {
     if (!(b.constant in constants)) throw new Error(`catalog limit ${b.component}.${b.prop} needs ${b.constant} in src/sandbox/ui/hostHelpers.ts, which no longer defines it`);
     if (byName.has(b.component) && !byName.get(b.component).members.some((m) => m.name === b.prop)) throw new Error(`catalog limit names ${b.component}.${b.prop}, which ui.tsx no longer has`);
@@ -294,7 +304,7 @@ export function buildCatalog(i) {
       if (m.name === 'children') continue;
       const handler = handlerPayload(m.type);
       if (handler) {
-        events.push({ prop: m.name, hostEvent: hostEventFor(m.name), payload: handler.payload, ...(m.doc ? { doc: clean(m.doc) } : {}), ...(sinceProps.has(`${c.name}.${m.name}`) ? { since: SCHEMA.NEXT_RELEASE } : {}) });
+        events.push({ prop: m.name, hostEvent: hostEventFor(m.name), payload: handler.payload, ...(m.doc ? { doc: clean(m.doc) } : {}), ...(since(`${c.name}.${m.name}`) ? { since: since(`${c.name}.${m.name}`) } : {}) });
         continue;
       }
       const spec = member({ ...m, type: m.type });
@@ -314,7 +324,7 @@ export function buildCatalog(i) {
         } else entry.limits = { [limit.as]: v };
       }
       if (c.name === 'Icon' && m.name === 'name') entry.iconName = true;
-      if (sinceProps.has(`${c.name}.${m.name}`)) entry.since = SCHEMA.NEXT_RELEASE;
+      if (since(`${c.name}.${m.name}`)) entry.since = since(`${c.name}.${m.name}`);
       props.push(entry);
     }
     // The host forwards only the properties and events the contract lists; a typed prop outside
@@ -334,7 +344,7 @@ export function buildCatalog(i) {
       props,
       events,
     };
-    if (sinceComponents.has(c.name)) entry.since = SCHEMA.NEXT_RELEASE;
+    if (since(c.name)) entry.since = since(c.name);
     entry.example = exampleFor(entry);
     return entry;
   });
@@ -345,7 +355,7 @@ export function buildCatalog(i) {
     signature: clean(h.sig),
     description: h.doc,
     ...(i.requires[h.name] ? { requires: i.requires[h.name] } : {}),
-    ...(sinceHooks.has(h.name) ? { since: SCHEMA.NEXT_RELEASE } : {}),
+    ...(since(h.name) ? { since: since(h.name) } : {}),
   }));
 
   const topics = readTopics(i.paths.topics);

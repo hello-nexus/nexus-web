@@ -91,39 +91,35 @@ export const JSX_EXPORTS = ['jsx', 'jsxs', 'jsxDEV', 'Fragment'];
 
 
 // ---- Version floor ---------------------------------------------------------------------
-// A component, prop or hook the host runtime lacks renders nothing, so an app that uses a
-// newer one must set `min_nexus_version`. `SINCE` lists what was added after the baseline
-// (the first public SDK host); anything not listed has been there from the start.
-// NEXT_RELEASE is the first Nexus release that carries the additions below. Update it, and
-// move entries into the baseline, when that release ships. gen-reference fails when an entry
-// names a component, prop or hook that no longer exists.
 export const BASELINE_NEXUS_VERSION = '3.1.11';
 export const NEXT_RELEASE = '3.1.13';
+// First Nexus version with each name newer than the baseline (`Comp`, `Comp.prop`, `hook`); only ever grows. NEXT is NEXT_RELEASE's lowest prerelease, so its betas pass.
+const NEXT = `${NEXT_RELEASE}-0`;
 export const SINCE = {
-  components: ['Checkbox', 'Avatar', 'Stat', 'InfoRows', 'Pager', 'Swatches', 'InfoTip', 'Notice', 'Tabs'],
-  props: [
-    'Text.fit', 'Text.maxLines', 'Text.href', 'Icon.weatherCode', 'Icon.night',
-    'Ring.smooth', 'Bar.smooth', 'Range.smooth', 'Gauge.smooth',
-    'Sparkline.height', 'Sparkline.fill', 'Sparkline.strokeWidth', 'Sparkline.sampleCount',
-    'Slider.info', 'Slider.editable', 'Slider.showRange', 'Slider.zeroMarker', 'Slider.marker',
-    'Slider.band', 'Slider.fillCap', 'Slider.format', 'Slider.unit',
-    'Button.loading', 'Button.pill', 'Button.status', 'Stepper.orientation', 'Stepper.pad',
-    'Input.invalid', 'Input.sanitize', 'Input.onFocused', 'Toggle.showLabel', 'Toggle.size', 'Toggle.mixed',
-    'Select.accentValue', 'Select.triggerIconOnly', 'Select.ariaLabel',
-    'ChipGroup.multiple', 'ChipGroup.wrap', 'ChipGroup.fullWidth', 'ChipGroup.ariaLabel', 'ChipGroup.onChangeMultiple',
-    'Card.icon', 'Card.compact', 'Card.selected', 'Card.pressed', 'Card.truncateSubtitle', 'Card.fillHeight',
-    'Badge.filled', 'Badge.uppercase', 'Badge.compact', 'Badge.size', 'Badge.iconPosition', 'Badge.tooltip', 'Badge.onPress',
-    'Empty.hero', 'Empty.actionLabel', 'Empty.onPress',
-    'ConfirmDialog.bullets', 'ConfirmDialog.noteTone', 'ConfirmDialog.size', 'ConfirmDialog.icon',
-    'ConfirmDialog.hideConfirm', 'ConfirmDialog.primaryLabel', 'ConfirmDialog.onPrimary',
-  ],
-  hooks: ['useSensors', 'useTopic'],
+  'Checkbox': NEXT, 'Avatar': NEXT, 'Stat': NEXT, 'InfoRows': NEXT, 'Pager': NEXT, 'Swatches': NEXT,
+  'InfoTip': NEXT, 'Notice': NEXT, 'Tabs': NEXT, 'Text.fit': NEXT, 'Text.maxLines': NEXT, 'Text.href': NEXT,
+  'Icon.weatherCode': NEXT, 'Icon.night': NEXT, 'Ring.smooth': NEXT, 'Bar.smooth': NEXT, 'Range.smooth': NEXT,
+  'Gauge.smooth': NEXT, 'Sparkline.height': NEXT, 'Sparkline.fill': NEXT, 'Sparkline.strokeWidth': NEXT,
+  'Sparkline.sampleCount': NEXT, 'Slider.info': NEXT, 'Slider.editable': NEXT, 'Slider.showRange': NEXT,
+  'Slider.zeroMarker': NEXT, 'Slider.marker': NEXT, 'Slider.band': NEXT, 'Slider.fillCap': NEXT,
+  'Slider.format': NEXT, 'Slider.unit': NEXT, 'Button.loading': NEXT, 'Button.pill': NEXT,
+  'Button.status': NEXT, 'Stepper.orientation': NEXT, 'Stepper.pad': NEXT, 'Input.invalid': NEXT,
+  'Input.sanitize': NEXT, 'Input.onFocused': NEXT, 'Toggle.showLabel': NEXT, 'Toggle.size': NEXT,
+  'Toggle.mixed': NEXT, 'Select.accentValue': NEXT, 'Select.triggerIconOnly': NEXT, 'Select.ariaLabel': NEXT,
+  'ChipGroup.multiple': NEXT, 'ChipGroup.wrap': NEXT, 'ChipGroup.fullWidth': NEXT, 'ChipGroup.ariaLabel': NEXT,
+  'ChipGroup.onChangeMultiple': NEXT, 'Card.icon': NEXT, 'Card.compact': NEXT, 'Card.selected': NEXT,
+  'Card.pressed': NEXT, 'Card.truncateSubtitle': NEXT, 'Card.fillHeight': NEXT, 'Badge.filled': NEXT,
+  'Badge.uppercase': NEXT, 'Badge.compact': NEXT, 'Badge.size': NEXT, 'Badge.iconPosition': NEXT,
+  'Badge.tooltip': NEXT, 'Badge.onPress': NEXT, 'Empty.hero': NEXT, 'Empty.actionLabel': NEXT,
+  'Empty.onPress': NEXT, 'ConfirmDialog.bullets': NEXT, 'ConfirmDialog.noteTone': NEXT,
+  'ConfirmDialog.size': NEXT, 'ConfirmDialog.icon': NEXT, 'ConfirmDialog.hideConfirm': NEXT,
+  'ConfirmDialog.primaryLabel': NEXT, 'ConfirmDialog.onPrimary': NEXT, 'useSensors': NEXT, 'useTopic': NEXT,
 };
 
-// Host names an app must never reach: Nexus cloud services are for first-party apps only.
+// Nexus cloud hosts: only first-party Marketplace apps may reach them (mirrors NexusCloudHosts in the service).
 export const FORBIDDEN_HOST_SUFFIXES = ['hellonexus.com'];
 
-// Globals the worker sandbox strips. A call to one fails at runtime.
+// Globals the worker sandbox strips.
 export const SANDBOX_GLOBALS = {
   fetch: 'use `useFetch` or `request` from `@hello-nexus/sdk` (needs `capabilities["net.fetch"]`)',
   XMLHttpRequest: 'use `useFetch` or `request` from `@hello-nexus/sdk` (needs `capabilities["net.fetch"]`)',

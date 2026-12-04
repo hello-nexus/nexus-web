@@ -408,7 +408,8 @@ function recipeInfo(name) {
   return {
     name,
     title: manifest.name,
-    path: relative(join(SDK_DIR, '..'), dir),
+    repoPath: relative(join(SDK_DIR, '..'), dir),
+    packagePath: `recipes/${name}`,
     authoringPath: existsSync(join(dir, 'index.tsx')) ? 'A' : 'B',
     whenToUse,
     files: exampleFiles(dir).filter((f) => f !== 'README.md' && !f.startsWith('assets/')),
@@ -442,7 +443,7 @@ function genCatalog() {
     components, interfaces: types, aliases: typeAliases(), tones: tones(), hooks: extractHooks(), requires,
     blurbs: BLURBS, categoryOf, icons: iconNames(), actions: JSON.parse(read(ACTIONS_JSON)),
     sdkVersion: sdkVersion(), protocol: /SDK_PROTOCOL_VERSION\s*=\s*(\d+)/.exec(read(CONTRACT))?.[1] ?? '?',
-    paths: { hostHelpers: join(SANDBOX, 'ui', 'hostHelpers.ts'), contract: CONTRACT, topics: join(SANDBOX, 'appTopics.ts'), sensorFlatten: join(SANDBOX, 'sensorFlatten.ts') },
+    paths: { hostHelpers: join(SANDBOX, 'ui', 'hostHelpers.ts'), contract: CONTRACT, topics: join(SANDBOX, 'appTopics.ts'), sensorFlatten: join(SANDBOX, 'sensorFlatten.ts'), baseline: join(HERE, 'baseline.json') },
     recipes: listRecipes().map(recipeInfo), clean,
   });
   return JSON.stringify(catalog, null, 2) + '\n';

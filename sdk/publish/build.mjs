@@ -12,7 +12,7 @@ import { build } from 'esbuild';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { rmSync, mkdirSync, existsSync, writeFileSync, readFileSync, copyFileSync, chmodSync } from 'node:fs';
+import { rmSync, mkdirSync, existsSync, writeFileSync, readFileSync, copyFileSync, chmodSync, cpSync } from 'node:fs';
 
 const here = dirname(fileURLToPath(import.meta.url)); // sdk/publish
 const runtime = join(here, '..', 'runtime');          // sdk/runtime
@@ -70,6 +70,9 @@ mkdirSync(cliDir, { recursive: true });
 for (const f of ['nexus-app.mjs', 'schema.mjs', 'validate.mjs']) copyFileSync(join(here, '..', 'cli', f), join(cliDir, f));
 // The component catalog: read by `nexus-app validate`, and exported as @hello-nexus/sdk/catalog.json.
 copyFileSync(join(here, '..', 'docs', 'catalog.json'), join(cliDir, 'catalog.json'));
+// The recipes the catalog points at (`packagePath`), so an agent can open them from node_modules.
+rmSync(join(here, 'recipes'), { recursive: true, force: true });
+cpSync(join(here, '..', 'docs', 'guide', 'recipes'), join(here, 'recipes'), { recursive: true });
 chmodSync(join(cliDir, 'nexus-app.mjs'), 0o755);
 console.log('staged CLI -> cli/nexus-app.mjs, cli/schema.mjs, cli/validate.mjs, cli/catalog.json');
 

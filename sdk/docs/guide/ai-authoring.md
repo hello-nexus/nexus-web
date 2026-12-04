@@ -28,6 +28,7 @@ Validation is static. It reads literal values only: a prop set from a variable i
 | `manifest` | Fields, capability keys, surfaces, sizes and setting types. |
 | `limits` | The ranges and counts the host clamps. |
 | `versioning`, `since` | The Nexus version a newer component, prop or hook first ships in. |
+| `recipes[].packagePath` | Where a recipe sits in the npm package (`recipes/<name>`); `repoPath` is its place in the nexus-web repository. |
 | `recipes` | The recipe folders and when to use each. |
 
 A `kind` is one of `enum` (pick from `values`), `string`, `number`, `boolean`, `color` (a tone token or a `#rgb` or `#rrggbb` hex string), `tone` (tokens only, used by `Button`), `array`, `tuple`, `object`, `node` (children), `union` (any of `of`) or `any`.
@@ -46,11 +47,11 @@ The validator catches each of these and names the fix. The `code` is what you wi
 | An icon name that is not in the list (`Home`) | `unknown-icon` | Icon names are lowercase and come from `icons`. |
 | A hook or action without its capability | `missing-capability`, `missing-grant` | Add the entry to `manifest.capabilities`, exactly as the fix writes it. |
 | A URL in `net.fetch` | `bad-net-host` | `net.fetch` holds bare host names (`api.example.com`). |
-| Calling a Nexus cloud host | `cloud-host` | An app may not call `hellonexus.com` or its subdomains. Use a third-party API with the user's own token. |
+| Calling a Nexus cloud host | `cloud-host` | Only first-party Marketplace apps may reach `hellonexus.com` or its subdomains; the service blocks every other app. It is an error for an id under `local.` (side-loaded and Wingman apps) and a warning otherwise. Use a third-party API with the user's own token. |
 | `fetch`, `localStorage` or `document` | `sandbox-global` | They do not exist in the worker. Use `useFetch`, `useLocalState` and the components. |
 | No `mount(App)` | `no-mount` | Call `mount` once at the top level. A tile with no `mount` is blank and silent. |
 | `import` or `export` in a hand-written module | `no-imports`, `no-exports` | Read `React`, `UI` and `SDK` from `globalThis.__nexusRuntime`. |
-| A newer component with no `min_nexus_version` | `missing-min-version`, `min-version-too-low` | Set the version the message gives. Older hosts render nothing for it. |
+| A newer component with no `min_nexus_version` | `missing-min-version`, `min-version-too-low` | Set the version the message gives (a `-0` suffix admits that release's betas). Older hosts render nothing for it. A use inside a `typeof x === 'function'` guard does not need the floor. |
 | An unknown sensor family or a made-up action | `unknown-sensor-family`, `unknown-action` | Use a family and an action from the catalog. |
 
 Two traps the validator cannot see because they are about values at run time: `useSensor` returns an object (`reading?.value`, `reading?.formatted`), not a number, and `useSettings()` is read only. See [Gotchas](gotchas.md).
@@ -65,7 +66,8 @@ nexus-app validate [dir] [--json]
 | --- | --- |
 | 0 | No errors. Warnings may be present. |
 | 1 | One or more errors. |
-| 2 | The folder could not be read, or the command was misused. |
+| 2 | The folder could not be read, or the command or an option was misused (an unknown command exits 2 as well). |
+| 3 | The validator failed internally. The message asks you to report it; the result is not a verdict on the app. |
 
 Plain output prints `error: <message> (<file>:<line>:<column>) [<code>]` or `warn: ...`, each followed by an indented `fix:` line. With `--json` the only thing on stdout is one document:
 
@@ -90,7 +92,7 @@ Plain output prints `error: <message> (<file>:<line>:<column>) [<code>]` or `war
 }
 ```
 
-Source checks need the `typescript` package, found next to the CLI or in the app folder. Without it the manifest is still checked, `sourceChecked` is `false` and one `source-skipped` warning says so.
+Source checks need the `typescript` package (version 5 or 6), found next to the CLI or in the app folder. Without it the manifest is still checked, `sourceChecked` is `false` and one `source-skipped` warning says so.
 
 ## Recipes
 
@@ -100,7 +102,7 @@ Source checks need the `typescript` package, found next to the CLI or in the app
 | `brightness-control` | A | Use it as the pattern for any control that writes to the host. The slider updates local state on every move (`onInput`), commits once on release (`onChange`) through `useDispatch`, and rolls back to the last confirmed value when the call fails, because a failed dispatch returns `null` and not an error. Every action it calls, the read and the write, is listed in `capabilities.dispatch`. |
 | `device-list` | A | Use it for a list of records that can run long: `Tabs` filter, `InfoRows` show label and value rows, and `Pager` pages through them (it renders nothing for a single page). The page number is clamped on every render because the data can shrink while you are on a later page. `InfoRows`, `Tabs` and `Pager` are newer components, so the manifest sets `min_nexus_version`. |
 | `hand-written-sensor` | B | Use it when you write the module by hand with no toolchain, which is the path an AI agent takes to produce a widget in one file. There are no `import` or `export` statements and no JSX: read `React`, `UI` and `SDK` from `globalThis.__nexusRuntime`, build elements with `createElement`, and call `mount(App)` once. The manifest is the same as for a built app. |
-| `now-playing` | A | Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it. |
+| `now-playing` | A | Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it. Frames arrive on player events, not every second, so the app advances the position locally from the frame's arrival time while playing. |
 | `sensor-chart` | A | Use it for anything plotted over time. The app samples a sensor on a `useTick` interval, keeps a fixed-length history in `useLocalState`, and hands the numbers to `Chart` as one area series with a fixed `min` and `max` so the scale does not jump. For one bare line with no axes, use `Sparkline` instead. |
 | `settings-driven` | A | Use it when the user should configure the tile. It declares one setting of every common type in the manifest (`sensor` picker with a `filter`, `select`, `number` with `min` and `max`, `color`, `boolean`), always with a `default`, and reads them live with `useSettings`. The `sensor` picker only lists readings the `sensors.read` globs allow, so grant a family wide enough for it. A `color` setting is a hex string, which the `tone` prop accepts directly. |
 | `system-monitor` | A | Use it for a read-only dashboard tile that shows several hardware sensors at once. It reads whole families with `useSensors('cpu.*')` and picks readings by `type` and `name`, because exact sensor ids differ per machine, and it lays out from `useSize()` so one component fits every size in the manifest. Start here for any monitoring widget, and swap the `Ring`, `Gauge` and `Stat` for what you need. |

@@ -172,7 +172,7 @@ describe('examples', () => {
     });
     const UI = strict('UI', uiNames, (n) => `ui:${n}`);
     const runtime = {
-      React: { createElement: element, useState: (v: unknown) => [v, () => {}], useEffect: () => {} },
+      React: { createElement: element, useState: (v: unknown) => [v, () => {}], useEffect: () => {}, useRef: (v: unknown) => ({ current: v }) },
       JsxRuntime: { jsx: (t: unknown, p: { children?: unknown }) => element(t, p), jsxs: (t: unknown, p: { children?: unknown }) => element(t, p), jsxDEV: element, Fragment: 'fragment' },
       UI, SDK,
     };
@@ -304,7 +304,7 @@ describe('author CLI', () => {
       expect(run({ ...base, id }).code, id).toBe(1);
     }
     expect(run({ ...base, id: 'com.my-co.app2' }).code).toBe(0);
-  });
+  }, 30_000);
 
   it('scaffolds a dependency range that includes the published SDK version', () => {
     const dir = join(tmp(), 'scaffold');

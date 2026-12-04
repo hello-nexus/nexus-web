@@ -429,7 +429,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "Scale one line down to fit its box instead of wrapping. Works with `value` only, not children (ignored, with a console warning in a developer build). Start or center aligned. Ignored with `maxLines` above one; `href`, `copyable` and digit cells do not apply to it.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "maxLines",
@@ -441,7 +441,7 @@
             "min": 1,
             "max": 20
           },
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "href",
@@ -449,7 +449,7 @@
           "kind": "string",
           "required": false,
           "doc": "Makes the run a link. An `https:` URL opens in the system browser like `Button` `href`; anything else is ignored.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [],
@@ -488,7 +488,7 @@
           "kind": "number",
           "required": false,
           "doc": "A WMO weather code. The host picks the glyph, so it wins over `name`.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "night",
@@ -496,7 +496,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "With `weatherCode`, swap the sun for the moon.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [],
@@ -558,7 +558,7 @@
           "required": false,
           "default": false,
           "doc": "Ease to a new value instead of jumping. Off unless set.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [],
@@ -608,7 +608,7 @@
           "required": false,
           "default": true,
           "doc": "Ease to a new value instead of jumping (on unless false).",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [],
@@ -680,7 +680,7 @@
           "required": false,
           "default": false,
           "doc": "Ease to a new span instead of jumping. Off unless set.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [],
@@ -736,7 +736,7 @@
           "required": false,
           "default": false,
           "doc": "Ease to a new value instead of jumping. Off unless set.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [],
@@ -787,7 +787,7 @@
             "max": 200
           },
           "default": 24,
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "fill",
@@ -796,7 +796,7 @@
           "required": false,
           "default": true,
           "doc": "Draw the area under the line (on unless false).",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "strokeWidth",
@@ -809,7 +809,7 @@
             "max": 6
           },
           "default": 1.5,
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "sampleCount",
@@ -821,7 +821,7 @@
             "min": 2,
             "max": 500
           },
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [],
@@ -994,7 +994,7 @@
           "kind": "string",
           "required": false,
           "doc": "One sentence shown behind an info affordance beside the label.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "editable",
@@ -1002,7 +1002,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "Click the value to type an exact number.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "showRange",
@@ -1010,7 +1010,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "Print the min and max under the track.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "zeroMarker",
@@ -1018,7 +1018,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "Draw a tick at 0 when the range straddles it.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "marker",
@@ -1026,7 +1026,7 @@
           "kind": "number",
           "required": false,
           "doc": "A pointer drawn at this value on the track, for a second level such as a cap.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "band",
@@ -1042,7 +1042,7 @@
           ],
           "required": false,
           "doc": "A [from, to] span of the scale drawn on the track.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "fillCap",
@@ -1050,7 +1050,7 @@
           "kind": "number",
           "required": false,
           "doc": "Past this value the fill is drawn dimmed. Needs `trackFill`.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "format",
@@ -1064,7 +1064,7 @@
           ],
           "required": false,
           "doc": "How the value reads. Functions cannot cross to the host, so this is a closed set.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "unit",
@@ -1075,7 +1075,7 @@
           "limits": {
             "maxLength": 8
           },
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [
@@ -1159,7 +1159,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "Disables the button and shows a spinner in place of the icon.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "pill",
@@ -1167,7 +1167,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "Fully rounded ends.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "status",
@@ -1179,7 +1179,7 @@
           ],
           "required": false,
           "doc": "A trailing green or red dot for a live state.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [
@@ -1251,7 +1251,7 @@
           "required": false,
           "default": "vertical",
           "doc": "`vertical` (default) stacks up, value, down; `horizontal` is minus, value, plus.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "pad",
@@ -1260,7 +1260,7 @@
           "required": false,
           "default": true,
           "doc": "Zero-pad the value to two digits (on unless false).",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [
@@ -1864,7 +1864,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "Error-state border. Pair it with a message of your own.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "sanitize",
@@ -1877,7 +1877,7 @@
           ],
           "required": false,
           "doc": "Reduces what is typed or pasted: `digits`, `integer` (optional leading minus) or `decimal`.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [
@@ -1901,7 +1901,7 @@
           "hostEvent": "focus",
           "payload": null,
           "doc": "Fires when the field gains focus.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "example": "<Input />"
@@ -2228,7 +2228,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "Also draw `label` beside the switch. Without it the label is for assistive tech only.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "size",
@@ -2240,7 +2240,7 @@
           ],
           "required": false,
           "doc": "`sm` is a compact pill.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "mixed",
@@ -2248,7 +2248,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "The targets this switch controls disagree: an indeterminate knob. A press sets it on.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [
@@ -2410,7 +2410,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "Tint the selected label with the accent.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "triggerIconOnly",
@@ -2418,14 +2418,14 @@
           "kind": "boolean",
           "required": false,
           "doc": "Show only the selected option's icon in the trigger.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "ariaLabel",
           "type": "string",
           "kind": "string",
           "required": false,
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [
@@ -2518,7 +2518,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "Chips toggle independently; `value` is a key list and `onChangeMultiple` fires.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "wrap",
@@ -2526,7 +2526,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "Reflow onto further lines instead of growing the row.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "fullWidth",
@@ -2534,14 +2534,14 @@
           "kind": "boolean",
           "required": false,
           "doc": "Stretch the row, each chip sharing the width.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "ariaLabel",
           "type": "string",
           "kind": "string",
           "required": false,
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [
@@ -2556,7 +2556,7 @@
           "hostEvent": "change",
           "payload": "string[]",
           "doc": "With `multiple`: fires with the new key list, in option order.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "example": "<ChipGroup options={[{ key: 'one' }]} />"
@@ -2624,7 +2624,7 @@
           "required": false,
           "iconName": true,
           "doc": "Icon name before the title.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "compact",
@@ -2632,7 +2632,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "Tighter padding.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "selected",
@@ -2640,7 +2640,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "The selected look: accent border and fill.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "pressed",
@@ -2648,7 +2648,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "For an interactive card that toggles a choice: announces its pressed state.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "truncateSubtitle",
@@ -2656,7 +2656,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "One-line subtitle with an ellipsis.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "fillHeight",
@@ -2664,7 +2664,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "Fill the parent's height and scroll the body under a pinned header.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [
@@ -2792,7 +2792,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "Solid fill in the tone with contrasting text.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "uppercase",
@@ -2801,7 +2801,7 @@
           "required": false,
           "default": false,
           "doc": "Capital letters (off unless set).",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "compact",
@@ -2809,7 +2809,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "Less horizontal padding.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "size",
@@ -2820,7 +2820,7 @@
             "small"
           ],
           "required": false,
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "iconPosition",
@@ -2833,7 +2833,7 @@
           "required": false,
           "default": "start",
           "doc": "Which side of the label the icon sits on (start unless `end`).",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "tooltip",
@@ -2855,7 +2855,7 @@
           ],
           "required": false,
           "doc": "Hover explanation, also the badge's accessible name.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [
@@ -2864,7 +2864,7 @@
           "hostEvent": "press",
           "payload": null,
           "doc": "Makes the badge a button.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "example": "<Badge label=\"Label\" />"
@@ -2907,7 +2907,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "The page-intro look: the icon in a halo and the title as a heading.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "actionLabel",
@@ -2915,7 +2915,7 @@
           "kind": "string",
           "required": false,
           "doc": "Adds a button with this label; it fires `onPress`.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [
@@ -2923,7 +2923,7 @@
           "prop": "onPress",
           "hostEvent": "press",
           "payload": null,
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "example": "<Empty title=\"Title\" />"
@@ -3190,7 +3190,7 @@
           "limits": {
             "maxItems": 20
           },
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "noteTone",
@@ -3203,7 +3203,7 @@
           ],
           "required": false,
           "doc": "The note's level.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "size",
@@ -3216,7 +3216,7 @@
           ],
           "required": false,
           "doc": "`wide` fits a line of prose or a list of sentences.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "icon",
@@ -3225,7 +3225,7 @@
           "required": false,
           "iconName": true,
           "doc": "Icon name left of the title.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "hideConfirm",
@@ -3233,7 +3233,7 @@
           "kind": "boolean",
           "required": false,
           "doc": "Drop the confirm button, leaving only Cancel (relabel it with `cancelLabel`).",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         },
         {
           "name": "primaryLabel",
@@ -3241,7 +3241,7 @@
           "kind": "string",
           "required": false,
           "doc": "A third action drawn as the accent button, with confirm demoted beside it. Fires `onPrimary`.",
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "events": [
@@ -3259,7 +3259,7 @@
           "prop": "onPrimary",
           "hostEvent": "primary",
           "payload": null,
-          "since": "3.1.13"
+          "since": "3.1.13-0"
         }
       ],
       "example": "<ConfirmDialog open={true} title=\"Title\" message=\"Message\" />"
@@ -3401,7 +3401,7 @@
           "payload": "boolean"
         }
       ],
-      "since": "3.1.13",
+      "since": "3.1.13-0",
       "example": "<Checkbox label=\"Label\" />"
     },
     {
@@ -3438,7 +3438,7 @@
         }
       ],
       "events": [],
-      "since": "3.1.13",
+      "since": "3.1.13-0",
       "example": "<Avatar name=\"Name\" />"
     },
     {
@@ -3476,7 +3476,7 @@
         }
       ],
       "events": [],
-      "since": "3.1.13",
+      "since": "3.1.13-0",
       "example": "<Stat label=\"Label\" value={0} />"
     },
     {
@@ -3541,7 +3541,7 @@
         }
       ],
       "events": [],
-      "since": "3.1.13",
+      "since": "3.1.13-0",
       "example": "<InfoRows rows={[{ label: 'Label', value: 0 }]} />"
     },
     {
@@ -3572,7 +3572,7 @@
           "payload": "number"
         }
       ],
-      "since": "3.1.13",
+      "since": "3.1.13-0",
       "example": "<Pager page={0} pageCount={1} />"
     },
     {
@@ -3616,7 +3616,7 @@
           "payload": "number"
         }
       ],
-      "since": "3.1.13",
+      "since": "3.1.13-0",
       "example": "<Swatches colors={[]} />"
     },
     {
@@ -3658,7 +3658,7 @@
         }
       ],
       "events": [],
-      "since": "3.1.13",
+      "since": "3.1.13-0",
       "example": "<InfoTip message=\"Message\" />"
     },
     {
@@ -3739,7 +3739,7 @@
           "payload": null
         }
       ],
-      "since": "3.1.13",
+      "since": "3.1.13-0",
       "example": "<Notice tone=\"info\"><Text value=\"Hello\" /></Notice>"
     },
     {
@@ -3825,7 +3825,7 @@
           "payload": "string"
         }
       ],
-      "since": "3.1.13",
+      "since": "3.1.13-0",
       "example": "<Tabs tabs={[{ key: 'one', label: 'Label' }]} value=\"text\" />"
     }
   ],
@@ -4456,7 +4456,7 @@
       "signature": "useSensors(pattern: string): SensorReading[]",
       "description": "Subscribes to every sensor matching the glob `pattern` (needs a matching `sensors.read` grant) and returns all current matches as a list sorted by `id`: `{ id, name, type, units, value, formatted, parentId, parentName, timestamp }`. A sensor that stops reporting drops out of the list. Empty until the first frame arrives or when nothing matches.",
       "requires": "sensors.read",
-      "since": "3.1.13"
+      "since": "3.1.13-0"
     },
     {
       "name": "useFetch",
@@ -4481,7 +4481,7 @@
       "signature": "useTopic<T = unknown>(name: string): { data: T | undefined; error: string | undefined; loading: boolean }",
       "description": "Push data source for the non-sensor state a dispatch read action returns. `name` is the read action it mirrors (`media.nowPlaying`, `displays.list`) and needs that same action in `capabilities.dispatch`; `data` has the action's `result` shape, delivered when Nexus announces a change. An unknown or ungranted topic leaves `error` set.",
       "requires": "dispatch",
-      "since": "3.1.13"
+      "since": "3.1.13-0"
     },
     {
       "name": "useLatest",
@@ -5093,7 +5093,8 @@
     {
       "name": "brightness-control",
       "title": "Brightness Control",
-      "path": "sdk/docs/guide/recipes/brightness-control",
+      "repoPath": "sdk/docs/guide/recipes/brightness-control",
+      "packagePath": "recipes/brightness-control",
       "authoringPath": "A",
       "whenToUse": "Use it as the pattern for any control that writes to the host. The slider updates local state on every move (`onInput`), commits once on release (`onChange`) through `useDispatch`, and rolls back to the last confirmed value when the call fails, because a failed dispatch returns `null` and not an error. Every action it calls, the read and the write, is listed in `capabilities.dispatch`.",
       "files": [
@@ -5104,7 +5105,8 @@
     {
       "name": "device-list",
       "title": "Device List",
-      "path": "sdk/docs/guide/recipes/device-list",
+      "repoPath": "sdk/docs/guide/recipes/device-list",
+      "packagePath": "recipes/device-list",
       "authoringPath": "A",
       "whenToUse": "Use it for a list of records that can run long: `Tabs` filter, `InfoRows` show label and value rows, and `Pager` pages through them (it renders nothing for a single page). The page number is clamped on every render because the data can shrink while you are on a later page. `InfoRows`, `Tabs` and `Pager` are newer components, so the manifest sets `min_nexus_version`.",
       "files": [
@@ -5115,7 +5117,8 @@
     {
       "name": "hand-written-sensor",
       "title": "Hand-written Sensor",
-      "path": "sdk/docs/guide/recipes/hand-written-sensor",
+      "repoPath": "sdk/docs/guide/recipes/hand-written-sensor",
+      "packagePath": "recipes/hand-written-sensor",
       "authoringPath": "B",
       "whenToUse": "Use it when you write the module by hand with no toolchain, which is the path an AI agent takes to produce a widget in one file. There are no `import` or `export` statements and no JSX: read `React`, `UI` and `SDK` from `globalThis.__nexusRuntime`, build elements with `createElement`, and call `mount(App)` once. The manifest is the same as for a built app.",
       "files": [
@@ -5126,9 +5129,10 @@
     {
       "name": "now-playing",
       "title": "Now Playing",
-      "path": "sdk/docs/guide/recipes/now-playing",
+      "repoPath": "sdk/docs/guide/recipes/now-playing",
+      "packagePath": "recipes/now-playing",
       "authoringPath": "A",
-      "whenToUse": "Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it.",
+      "whenToUse": "Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it. Frames arrive on player events, not every second, so the app advances the position locally from the frame's arrival time while playing.",
       "files": [
         "index.tsx",
         "manifest.json"
@@ -5137,7 +5141,8 @@
     {
       "name": "sensor-chart",
       "title": "Sensor Chart",
-      "path": "sdk/docs/guide/recipes/sensor-chart",
+      "repoPath": "sdk/docs/guide/recipes/sensor-chart",
+      "packagePath": "recipes/sensor-chart",
       "authoringPath": "A",
       "whenToUse": "Use it for anything plotted over time. The app samples a sensor on a `useTick` interval, keeps a fixed-length history in `useLocalState`, and hands the numbers to `Chart` as one area series with a fixed `min` and `max` so the scale does not jump. For one bare line with no axes, use `Sparkline` instead.",
       "files": [
@@ -5148,7 +5153,8 @@
     {
       "name": "settings-driven",
       "title": "Settings Driven",
-      "path": "sdk/docs/guide/recipes/settings-driven",
+      "repoPath": "sdk/docs/guide/recipes/settings-driven",
+      "packagePath": "recipes/settings-driven",
       "authoringPath": "A",
       "whenToUse": "Use it when the user should configure the tile. It declares one setting of every common type in the manifest (`sensor` picker with a `filter`, `select`, `number` with `min` and `max`, `color`, `boolean`), always with a `default`, and reads them live with `useSettings`. The `sensor` picker only lists readings the `sensors.read` globs allow, so grant a family wide enough for it. A `color` setting is a hex string, which the `tone` prop accepts directly.",
       "files": [
@@ -5159,7 +5165,8 @@
     {
       "name": "system-monitor",
       "title": "System Monitor",
-      "path": "sdk/docs/guide/recipes/system-monitor",
+      "repoPath": "sdk/docs/guide/recipes/system-monitor",
+      "packagePath": "recipes/system-monitor",
       "authoringPath": "A",
       "whenToUse": "Use it for a read-only dashboard tile that shows several hardware sensors at once. It reads whole families with `useSensors('cpu.*')` and picks readings by `type` and `name`, because exact sensor ids differ per machine, and it lays out from `useSize()` so one component fits every size in the manifest. Start here for any monitoring widget, and swap the `Ring`, `Gauge` and `Stat` for what you need.",
       "files": [
@@ -5170,7 +5177,8 @@
     {
       "name": "world-clock",
       "title": "World Clock",
-      "path": "sdk/docs/guide/recipes/world-clock",
+      "repoPath": "sdk/docs/guide/recipes/world-clock",
+      "packagePath": "recipes/world-clock",
       "authoringPath": "A",
       "whenToUse": "Use it for anything time based. `useTick(ms)` re-renders on an interval (pick the slowest interval the display needs), `Intl.DateTimeFormat` does the zone math without a library, and the list of zones is a manifest `text` setting the user edits. It also shows the two-surface form: `mount({ cell, page })` with `\"page\": true`, where the page hosts the native `WorldClock` map.",
       "files": [

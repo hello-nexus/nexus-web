@@ -199,14 +199,15 @@ async function cmdDev(appDir, opts) {
   await new Promise(() => {}); // keep alive until interrupted
 }
 
-// Exit codes: 0 no errors (warnings allowed), 1 one or more errors, 2 the app folder could not
-// be read. With --json the only thing on stdout is one JSON document, for AI agents.
+// Exit codes: 0 no errors, 1 errors found, 2 folder unreadable or command misused, 3 internal failure. With --json stdout is one JSON document.
 function cmdValidate(appDir, { json }) {
   let result;
   try { result = validateApp(appDir); } catch (e) {
-    if (json) console.log(JSON.stringify({ ok: false, fatal: e.message }));
-    else console.error(`error: ${e.message}`);
-    process.exit(2);
+    const code = e.exitCode ?? 3;
+    const message = code === 3 ? `${e.message}. This is a bug in nexus-app validate; please report it with the app that triggers it` : e.message;
+    if (json) console.log(JSON.stringify({ ok: false, fatal: message, exitCode: code }));
+    else console.error(`error: ${message}`);
+    process.exit(code);
   }
   const summary = toJson(appDir, result);
   if (json) {
@@ -334,10 +335,13 @@ switch (cmd) {
   case 'dev':
     await cmdDev(dirArg, { sourcemap: flags.has('--sourcemap') });
     break;
-  case 'validate':
+  case 'validate': {
+    const unknown = [...flags].filter((f) => f !== '--json');
+    if (unknown.length) { console.error(`error: unknown option ${unknown.join(', ')} (validate takes --json)`); process.exit(2); }
     cmdValidate(dirArg, { json: flags.has('--json') });
     break;
+  }
   default:
-    console.log('nexus-app - Nexus SDK app CLI\n\n  new <dir>        scaffold a starter app\n  build [dir]      bundle index.tsx -> widget.mjs  (--dev, --sourcemap)\n  dev [dir]        rebuild widget.mjs on change (unminified)\n  validate [dir]   check manifest + source against nexus.app/1 and the SDK catalog  (--json)\n                   exit 0 no errors, 1 errors found, 2 folder unreadable\n\nbuild, dev and validate default to the current directory.');
-    if (cmd && cmd !== '--help' && cmd !== '-h') process.exit(1);
+    console.log('nexus-app - Nexus SDK app CLI\n\n  new <dir>        scaffold a starter app\n  build [dir]      bundle index.tsx -> widget.mjs  (--dev, --sourcemap)\n  dev [dir]        rebuild widget.mjs on change (unminified)\n  validate [dir]   check manifest + source against nexus.app/1 and the SDK catalog  (--json)\n                   exit 0 no errors, 1 errors found, 2 folder unreadable or misuse, 3 internal failure\n\nbuild, dev and validate default to the current directory.');
+    if (cmd && cmd !== '--help' && cmd !== '-h') process.exit(2);
 }

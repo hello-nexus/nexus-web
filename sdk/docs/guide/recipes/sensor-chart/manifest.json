@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "description": "CPU load over the last two minutes.",
   "author": { "name": "Example Author" },
-  "min_nexus_version": "3.1.13",
+  "min_nexus_version": "3.1.13-0",
   "runtime": "sdk",
   "page": false,
   "sizes": ["4x2", "4x4"],

@@ -1,12 +1,4 @@
-// `nexus-app validate`: checks an app folder against the nexus.app/1 manifest schema and
-// against the SDK catalog (catalog.json, generated from the SDK source). Every finding is a
-// diagnostic with a stable code, a message and, where one exists, a concrete suggested fix.
-//
-// Source analysis uses the TypeScript compiler API, resolved from the CLI's own location and
-// then from the app folder. When it cannot be found the manifest is still checked and one
-// warning says what was skipped.
-//
-// Static literals only: a value computed at run time is never guessed at.
+// `nexus-app validate`: checks the manifest and, with the TypeScript compiler API, the source against catalog.json; static literals only.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -23,11 +15,19 @@ export function loadCatalog() {
   throw new Error('catalog.json was not found next to the CLI (expected cli/catalog.json or docs/catalog.json)');
 }
 
-function loadTypeScript(appDir) {
-  for (const base of [import.meta.url, pathToFileURL(join(appDir, 'package.json')).href]) {
-    try { return createRequire(base)('typescript'); } catch { /* try the next place */ }
+const TS_RANGE = '>=5 <7';
+
+export function loadTypeScript(appDir, bases = [import.meta.url, pathToFileURL(join(appDir, 'package.json')).href]) {
+  let unsupported;
+  for (const base of bases) {
+    try {
+      const t = createRequire(base)('typescript');
+      const major = Number(String(t.version).split('.')[0]);
+      if (major >= 5 && major < 7) return { ts: t };
+      unsupported ??= t.version;
+    } catch { /* try the next place */ }
   }
-  return null;
+  return { ts: null, unsupported };
 }
 
 // ---- small helpers ----------------------------------------------------------------------
@@ -58,11 +58,18 @@ const q = (s) => '`' + s + '`';
 const oneOf = (xs, max = 14) => (xs.length > max ? `${xs.slice(0, max).join(', ')}, ...` : xs.join(', '));
 const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
+// Mirrors the store's compareVersions (nexus-api): a prerelease precedes its release and prereleases compare as ASCII.
 function parseVersion(v) {
-  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(String(v));
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/.exec(String(v));
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] ?? ''] : null;
 }
-const cmpVersion = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
+const cmpVersion = (a, b) => {
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i];
+  if (a[3] === b[3]) return 0;
+  if (!a[3]) return 1;
+  if (!b[3]) return -1;
+  return a[3] < b[3] ? -1 : 1;
+};
 
 /** Glob match with `*` as any run of characters, case-insensitive: the rule the host applies to sensor grants. */
 export function globMatch(pattern, text) {
@@ -78,8 +85,7 @@ export function globMatch(pattern, text) {
   return pi === p.length;
 }
 
-// Mistakes an AI (or a web developer) makes by reflex, mapped to the SDK's own name. A target
-// that a component does not have is ignored, and the guide test checks every target exists.
+// Reflex names mapped to the SDK's own; a target a component lacks is ignored.
 export const PROP_ALIASES = {
   onClick: 'onPress', onTap: 'onPress', onPressed: 'onPress',
   color: 'tone', colour: 'tone', fontSize: 'size', fontWeight: 'weight', textAlign: 'align',
@@ -96,6 +102,11 @@ const DOM_TO_SDK = {
   span: 'Text', p: 'Text', h1: 'Text', h2: 'Text', h3: 'Text', h4: 'Text', label: 'Text', a: 'Text (with `href`)',
   button: 'Button', img: 'Image', input: 'Input', select: 'Select', video: 'Video', canvas: 'Canvas', svg: 'Canvas', hr: 'Divider', br: 'Spacer',
 };
+
+// Ids under `local.` can only be side-loaded or Wingman apps, which the service blocks from Nexus cloud hosts; any other id may be a first-party app.
+const cloudSeverity = (id) => (typeof id === 'string' && id.startsWith('local.') ? 'error' : 'warning');
+const cloudMessage = (what, sev) => (sev === 'error' ? `${what} is a Nexus cloud host; a local or Wingman app is blocked from it` : `${what} is a Nexus cloud host; only first-party Marketplace apps may reach it, and the service blocks every other app`);
+const CLOUD_FIX = 'remove it, and use a third-party API with the user\'s own token in a `string` setting, unless this is a first-party app';
 
 const NAMED_COLORS = {
   red: '#ff0000', green: '#00aa00', blue: '#0000ff', white: '#ffffff', black: '#000000', yellow: '#ffdd00',
@@ -189,7 +200,7 @@ function checkManifest(dir, catalog, r) {
         if (k === 'net.fetch') {
           for (const h of v) {
             if (/[/:\s]/.test(h)) r.error('bad-net-host', `net.fetch entry "${h}" must be a bare host name, not a URL`, `use \`${h.replace(/^[a-z]+:\/\//i, '').split(/[/:]/)[0]}\``, f);
-            else if (SCHEMA.FORBIDDEN_HOST_SUFFIXES.some((s) => h === s || h.endsWith('.' + s))) r.error('cloud-host', `net.fetch entry "${h}" is a Nexus cloud host; apps must not call Nexus services`, 'remove it; use a third-party API and ask the user for their own token in a `string` setting', f);
+            else if (SCHEMA.FORBIDDEN_HOST_SUFFIXES.some((s) => h === s || h.endsWith('.' + s))) r.add(cloudSeverity(m.id), 'cloud-host', cloudMessage(`net.fetch entry "${h}"`, cloudSeverity(m.id)), CLOUD_FIX, f);
           }
         } else if (k === 'sensors.read') {
           for (const g of v) {
@@ -291,7 +302,7 @@ function collectSources(dir, ts, r) {
     const sf = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, kind);
     files.push({ path, rel: relative(dir, path), sf });
     for (const st of sf.statements) {
-      if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier) || !st.moduleSpecifier.text.startsWith('.')) continue;
+      if (!(ts.isImportDeclaration(st) || ts.isExportDeclaration(st)) || !st.moduleSpecifier || !ts.isStringLiteral(st.moduleSpecifier) || !st.moduleSpecifier.text.startsWith('.')) continue;
       const base = resolve(dirname(path), st.moduleSpecifier.text);
       for (const c of [base, `${base}.tsx`, `${base}.ts`, `${base}.jsx`, `${base}.js`, join(base, 'index.tsx'), join(base, 'index.ts')]) {
         if (existsSync(c) && !/[\\/]node_modules[\\/]/.test(c) && relative(dir, c) && !relative(dir, c).startsWith('..') && /\.(tsx?|jsx?)$/.test(c)) { add(c); break; }
@@ -309,6 +320,7 @@ function collectSources(dir, ts, r) {
 }
 
 function analyze({ ts, catalog, manifest, r, files, pathB, renderer }) {
+  const cloudSev = cloudSeverity(manifest?.id);
   const comps = new Map(catalog.components.map((c) => [c.name, c]));
   const compNames = [...comps.keys()];
   const hooks = new Map(catalog.hooks.map((h) => [h.name, h]));
@@ -346,7 +358,6 @@ function analyze({ ts, catalog, manifest, r, files, pathB, renderer }) {
     const flagged = new Set(); // components already reported at their declaration
     const dispatchVars = new Set();
     const declared = new Set();
-    const guarded = new Set(); // names tested with `typeof x === 'function'`: the app copes without them
 
     const kindOf = (e) => {
       if (!e) return undefined;
@@ -433,10 +444,6 @@ function analyze({ ts, catalog, manifest, r, files, pathB, renderer }) {
             else if (k === 'react' && imported === 'createElement') createElementLocal.add(el.name.text);
           }
         }
-      } else if (ts.isTypeOfExpression(node)) {
-        const e = unwrap(node.expression);
-        if (ts.isIdentifier(e)) guarded.add(e.text);
-        else if (ts.isPropertyAccessExpression(e)) guarded.add(e.name.text);
       } else if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name) declared.add(node.name.text);
       else if (ts.isParameter(node) && ts.isIdentifier(node.name)) declared.add(node.name.text);
       else if (ts.isBindingElement(node) && ts.isIdentifier(node.name)) declared.add(node.name.text);
@@ -453,6 +460,33 @@ function analyze({ ts, catalog, manifest, r, files, pathB, renderer }) {
       if (ts.isIdentifier(tag)) return uiLocal.has(tag.text) ? { name: uiLocal.get(tag.text), local: tag.text } : undefined;
       if (ts.isPropertyAccessExpression(tag) && kindOf(tag.expression) === 'ui') return { name: tag.name.text, local: null };
       return undefined;
+    }
+
+    // The branch of `typeof X === 'function'` (or its negations) where X is known to exist.
+    const guardOf = (cond0) => {
+      const cond = unwrap(cond0);
+      if (!ts.isBinaryExpression(cond)) return undefined;
+      const k = cond.operatorToken.kind;
+      if (k === ts.SyntaxKind.AmpersandAmpersandToken) { const g = guardOf(cond.left) ?? guardOf(cond.right); return g?.whenTrue ? g : undefined; }
+      const t = unwrap(cond.left);
+      const lit = strLit(cond.right);
+      if (!ts.isTypeOfExpression(t) || lit === undefined) return undefined;
+      const x = unwrap(t.expression);
+      const name = ts.isIdentifier(x) ? x.text : ts.isPropertyAccessExpression(x) ? x.name.text : undefined;
+      const eq = k === ts.SyntaxKind.EqualsEqualsEqualsToken || k === ts.SyntaxKind.EqualsEqualsToken;
+      const ne = k === ts.SyntaxKind.ExclamationEqualsEqualsToken || k === ts.SyntaxKind.ExclamationEqualsToken;
+      if (!name || !(eq || ne) || (lit !== 'function' && lit !== 'undefined')) return undefined;
+      return { name, whenTrue: (eq && lit === 'function') || (ne && lit === 'undefined') };
+    };
+    function isGuarded(node, name) {
+      for (let c = node, p = node.parent; p; c = p, p = p.parent) {
+        let g, branch;
+        if (ts.isConditionalExpression(p)) { g = guardOf(p.condition); branch = c === p.whenTrue ? true : c === p.whenFalse ? false : undefined; }
+        else if (ts.isIfStatement(p)) { g = guardOf(p.expression); branch = c === p.thenStatement ? true : c === p.elseStatement ? false : undefined; }
+        else if (ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && c === p.right) { g = guardOf(p.left); branch = true; }
+        if (g && g.name === name && branch === g.whenTrue) return true;
+      }
+      return false;
     }
 
     // ---- value checks
@@ -712,7 +746,8 @@ function analyze({ ts, catalog, manifest, r, files, pathB, renderer }) {
       if (ts.isJsxSelfClosingElement(node)) handleJsx(node, node);
       else if (ts.isJsxElement(node)) handleJsx(node, node.openingElement);
       else if (ts.isCallExpression(node)) {
-        const callee = node.expression;
+        let callee = node.expression;
+        while (ts.isParenthesizedExpression(callee) || ts.isNonNullExpression(callee)) callee = callee.expression;
         // React.createElement / h
         if ((ts.isIdentifier(callee) && createElementLocal.has(callee.text)) || (ts.isPropertyAccessExpression(callee) && callee.name.text === 'createElement' && kindOf(callee.expression) === 'react')) { handleCreateElement(node); return; }
         // useDispatch()('action')
@@ -746,14 +781,13 @@ function analyze({ ts, catalog, manifest, r, files, pathB, renderer }) {
         if (!h) {
           if (ts.isIdentifier(callee) && !declared.has(callee.text)) {
             if (SCHEMA.SANDBOX_GLOBALS[callee.text]) err('sandbox-global', `${q(callee.text)} does not exist in the sandbox`, SCHEMA.SANDBOX_GLOBALS[callee.text], callee);
-            else if (callee.text === 'setInterval') warn('timer', '`setInterval` is unreliable: the worker is terminated shortly after the tile unmounts', 'use `useTick(ms)` for repeating work', callee);
           }
           return;
         }
         const spec = hooks.get(h);
-        const calleeName = ts.isIdentifier(callee) ? callee.text : callee.name.text;
-        // A hook tested for with typeof has a fallback, so it does not raise the version floor.
-        if (spec && !guarded.has(calleeName)) needVersion(spec.since, `hook ${h}`, loc(callee));
+        const calleeName = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : '';
+        // A call inside a typeof guard has a fallback, so it does not raise the version floor.
+        if (spec && !isGuarded(node, calleeName)) needVersion(spec.since, `hook ${h}`, loc(callee));
         const a0 = node.arguments[0];
         if (h === 'mount') {
           mounted = true;
@@ -828,7 +862,7 @@ function analyze({ ts, catalog, manifest, r, files, pathB, renderer }) {
       let p = node.parent;
       while (p && (ts.isTemplateExpression(p) || ts.isParenthesizedExpression(p) || ts.isAsExpression(p))) p = p.parent;
       const callLike = p && ((ts.isCallExpression(p) && (() => { const h = hookOf(p.expression); return h === 'useFetch' || h === 'request'; })()) || (ts.isPropertyAssignment(p) && p.name.getText(sf) === 'url' && isOpenUrlArgs(p.parent)));
-      if (callLike) err('cloud-host', `"${m}" is a Nexus cloud host; apps must not call Nexus services`, 'use a third-party API and ask the user for their own token in a `string` setting', node);
+      if (callLike) (cloudSev === 'error' ? err : warn)('cloud-host', cloudMessage(`"${m}"`, cloudSev), CLOUD_FIX, node);
     });
     function isOpenUrlArgs(obj) {
       const call = obj.parent;
@@ -843,7 +877,7 @@ function analyze({ ts, catalog, manifest, r, files, pathB, renderer }) {
       const m = cloudHost(node.text);
       if (!m) return;
       const { line, character } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
-      r.error('cloud-host', `"${m}" is a Nexus cloud host; a renderer must not call Nexus services`, 'use a third-party API listed in `net.fetch`', { file: rel, line: line + 1, column: character + 1 });
+      r.add(cloudSev, 'cloud-host', cloudMessage(`"${m}"`, cloudSev), CLOUD_FIX, { file: rel, line: line + 1, column: character + 1 });
     });
   }
 
@@ -870,19 +904,27 @@ function cloudHost(text) {
 // ---- entry points -----------------------------------------------------------------------
 
 /** Validates the app folder. Returns the sorted diagnostics; throws only when the folder is unreadable. */
-export function validateApp(appDir, { catalog = loadCatalog() } = {}) {
+export function validateApp(appDir, { catalog = loadCatalog(), typescriptBases } = {}) {
   const dir = resolve(appDir);
   if (!existsSync(dir)) throw Object.assign(new Error(`${dir} does not exist`), { exitCode: 2 });
   const r = new Report();
-  const manifest = checkManifest(dir, catalog, r);
-  const ts = loadTypeScript(dir);
+  let manifest;
+  try { manifest = checkManifest(dir, catalog, r); } catch (e) {
+    throw Object.assign(new Error(`internal error while checking the manifest: ${e.message}`), { exitCode: 3 });
+  }
+  const { ts, unsupported } = loadTypeScript(dir, typescriptBases);
   let sourceChecked = false;
   const hasSource = existsSync(join(dir, 'index.tsx')) || existsSync(join(dir, 'widget.mjs'));
   if (!hasSource) r.error('missing-entry', 'missing index.tsx (or widget.mjs for a hand-written app)', 'create index.tsx and call `mount(App)`, or copy a recipe', {});
-  else if (!ts) r.warn('source-skipped', 'source checks were skipped: the `typescript` package could not be found', 'run `npm install --save-dev typescript` in the app folder (or next to the CLI), then validate again', {});
+  else if (!ts) {
+    r.warn('source-skipped', unsupported ? `source checks were skipped: the installed typescript ${unsupported} is unsupported (needs ${TS_RANGE})` : 'source checks were skipped: the `typescript` package could not be found',
+      unsupported ? 'run `npm install --save-dev typescript@6` in the app folder, then validate again' : 'run `npm install --save-dev typescript` in the app folder (or next to the CLI), then validate again', {});
+  }
   else {
     const src = collectSources(dir, ts, r);
-    analyze({ ts, catalog, manifest, r, files: src.files, pathB: src.pathB, renderer: src.renderer });
+    try { analyze({ ts, catalog, manifest, r, files: src.files, pathB: src.pathB, renderer: src.renderer }); } catch (e) {
+      throw Object.assign(new Error(`internal error while checking the source: ${e.message}`), { exitCode: 3 });
+    }
     sourceChecked = true;
   }
   const order = (d) => [d.file === 'manifest.json' || !d.file ? 0 : 1, d.file ?? '', d.line ?? 0, d.column ?? 0];

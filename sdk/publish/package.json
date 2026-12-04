@@ -15,7 +15,7 @@
     "directory": "sdk"
   },
   "homepage": "https://hellonexus.com",
-  "files": ["dist", "cli", "README.md", "LICENSE"],
+  "files": ["dist", "cli", "recipes", "README.md", "LICENSE"],
   "bin": { "nexus-app": "./cli/nexus-app.mjs" },
   "exports": {
     ".": {
@@ -35,7 +35,7 @@
   "sideEffects": ["./dist/ui.js"],
   "peerDependencies": {
     "react": "^18.3.0",
-    "typescript": ">=5.0.0"
+    "typescript": ">=5.0.0 <7.0.0"
   },
   "peerDependenciesMeta": {
     "typescript": { "optional": true }

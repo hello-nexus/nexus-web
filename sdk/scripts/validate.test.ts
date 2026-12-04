@@ -4,10 +4,10 @@
 
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 // @ts-expect-error plain ESM with no type declarations
 import * as v from '../cli/validate.mjs';
 // @ts-expect-error plain ESM with no type declarations
@@ -24,7 +24,7 @@ type Manifest = Record<string, unknown> & { capabilities?: Record<string, unknow
 
 const CLEAN_MANIFEST = (): Manifest => ({
   schema: 'nexus.app/1', id: 'com.example.fixture', name: 'Fixture', version: '0.1.0', runtime: 'sdk',
-  min_nexus_version: schema.NEXT_RELEASE, page: false, sizes: ['2x2', '4x2'], default_size: '2x2',
+  min_nexus_version: schema.SINCE.Stat, page: false, sizes: ['2x2', '4x2'], default_size: '2x2',
   capabilities: {
     'sensors.read': ['cpu.*'], 'net.fetch': ['api.example.com'], dispatch: ['displays.list', 'displays.setBrightness'], config: true, code: 'worker',
   },
@@ -115,7 +115,7 @@ describe('source errors, each with a suggested fix', () => {
     { name: 'a sensor family that does not exist', edits: [["useSensors('cpu.*.temperature.*')", "useSensors('cpus.*')"]], code: 'unknown-sensor-family', severity: 'warning', fix: 'cpu' },
     { name: 'a host outside net.fetch', edits: [['https://api.example.com/now', 'https://other.example.com/now']], code: 'missing-grant', fix: 'other.example.com' },
     { name: 'a non-https URL', edits: [['https://api.example.com/now', 'http://api.example.com/now']], code: 'bad-url', fix: 'https' },
-    { name: 'a Nexus cloud host', edits: [['https://api.example.com/now', 'https://api.hellonexus.com/now']], code: 'cloud-host', fix: 'third-party' },
+    { name: 'a Nexus cloud host', edits: [['https://api.example.com/now', 'https://api.hellonexus.com/now']], code: 'cloud-host', severity: 'warning', fix: 'third-party' },
     { name: 'an action that is not granted', edits: [["dispatch('displays.setBrightness'", "dispatch('lighting.setMode'"]], code: 'missing-grant', fix: '"dispatch"' },
     { name: 'a misspelled action', edits: [["dispatch('displays.setBrightness'", "dispatch('displays.setBrightnes'"]], code: 'unknown-action', fix: 'displays.setBrightness' },
     { name: 'a wrong action argument name', edits: [['{ id: \'d\', value: Math.round(n) }', '{ id: \'d\', brightness: Math.round(n) }']], code: 'unknown-action-arg', severity: 'warning', fix: 'value' },
@@ -183,7 +183,7 @@ describe('manifest errors, each with a suggested fix', () => {
     { name: 'a missing runtime', patch: (m) => { delete m.runtime; }, code: 'bad-runtime', fix: '"sdk"' },
     { name: 'a version that is not semver', patch: (m) => { m.version = 'one'; }, code: 'bad-version', fix: '0.1.0' },
     { name: 'a URL in net.fetch', patch: (m) => { (m.capabilities as Record<string, unknown>)['net.fetch'] = ['https://api.example.com/v1']; }, code: 'bad-net-host', fix: 'api.example.com' },
-    { name: 'a Nexus cloud host in net.fetch', patch: (m) => { (m.capabilities as Record<string, unknown>)['net.fetch'] = ['api.hellonexus.com']; }, code: 'cloud-host', fix: 'third-party' },
+    { name: 'a Nexus cloud host in net.fetch', patch: (m) => { (m.capabilities as Record<string, unknown>)['net.fetch'] = ['api.hellonexus.com']; }, code: 'cloud-host', severity: 'warning', fix: 'third-party' },
     { name: 'a sensor family that does not exist in sensors.read', patch: (m) => { (m.capabilities as Record<string, unknown>)['sensors.read'] = ['gpus.*']; }, code: 'unknown-sensor-family', severity: 'warning', fix: 'gpu' },
     { name: 'an unknown action in dispatch', patch: (m) => { (m.capabilities as Record<string, unknown>).dispatch = ['displays.setBrightnes']; }, code: 'unknown-action', severity: 'warning', fix: 'displays.setBrightness' },
     { name: 'an unknown capability', patch: (m) => { (m.capabilities as Record<string, unknown>).appdata = true; }, code: 'unknown-capability', severity: 'warning', fix: 'appData' },
@@ -333,9 +333,10 @@ describe('catalog', () => {
     expect(catalog.limits['Sparkline.height']).toEqual({ min: 8, max: 200 });
     expect(catalog.limits['InfoRows.rows']).toEqual({ maxItems: 100 });
     const since = (name: string) => catalog.components.find((c: { name: string }) => c.name === name).since;
-    expect(since('Stat')).toBe(schema.NEXT_RELEASE);
+    expect(since('Stat')).toBe(schema.SINCE.Stat);
+    expect(schema.SINCE.Stat).toBe(`${schema.NEXT_RELEASE}-0`);
     expect(since('Stack')).toBeUndefined();
-    expect(catalog.components.find((c: { name: string }) => c.name === 'Slider').props.find((p: { name: string }) => p.name === 'format').since).toBe(schema.NEXT_RELEASE);
+    expect(catalog.components.find((c: { name: string }) => c.name === 'Slider').props.find((p: { name: string }) => p.name === 'format').since).toBe(schema.SINCE['Slider.format']);
   });
 
   it('describes enum values, defaults and icon-name props', () => {
@@ -426,5 +427,126 @@ describe('recipes', () => {
     const src = read(join(SDK, 'docs', 'guide', 'recipes', 'system-monitor', 'index.tsx')).replace('Gauge', 'Gaug').replace('Gauge', 'Gaug');
     const dir = makeApp(JSON.parse(read(join(SDK, 'docs', 'guide', 'recipes', 'system-monitor', 'manifest.json'))), src);
     expect(codes(run(dir))).toContain('unknown-component');
+  });
+});
+
+describe('review fixes', () => {
+  it('reads a parenthesized hook call without crashing', () => {
+    for (const call of ["(useSensor)('cpu.x')", "(useSensor)!('cpu.x')"]) {
+      const src = `import { mount, useSensor } from '@hello-nexus/sdk';\nmount(() => { ${call}; return null; });\n`;
+      expect(codes(run(makeApp(CLEAN_MANIFEST(), src)))).toEqual([]);
+    }
+    const ns = `import * as SDK from '@hello-nexus/sdk';\nSDK.mount(() => { (SDK.useSensor)('gpu.x'); return null; });\n`;
+    expect(codes(run(makeApp(CLEAN_MANIFEST(), ns)))).toContain('missing-grant');
+  });
+
+  describe('Nexus cloud hosts', () => {
+    const hyte = (): Manifest => ({
+      schema: 'nexus.app/1', id: 'com.hyte.account', name: 'HYTE', version: '0.2.0', runtime: 'sdk', page: true, surfaces: ['dashboard'], sizes: ['2x2'], default_size: '2x2',
+      capabilities: { 'sensors.read': [], 'net.fetch': ['api.hellonexus.com', 'hyte.com', '*.hyte.com'], dispatch: ['system.openUrl', 'devices.list'], config: false, code: 'worker', telemetry: true },
+    });
+    const fetchSrc = "import { mount, useFetch } from '@hello-nexus/sdk';\nmount(() => { useFetch('https://api.hellonexus.com/x'); return null; });\n";
+
+    it('is a warning for a first-party id, so a release is not blocked', () => {
+      const d = run(makeApp(hyte(), fetchSrc));
+      expect(d.filter((x) => x.code === 'cloud-host').map((x) => x.severity)).toEqual(['warning', 'warning']);
+      expect(d.some((x) => x.severity === 'error')).toBe(false);
+      const r = spawnSync(process.execPath, [CLI, 'validate', makeApp(hyte(), fetchSrc)], { encoding: 'utf8' });
+      expect(r.status).toBe(0);
+    });
+
+    it('is an error for an id under local., which can only be side-loaded or Wingman', () => {
+      const m = hyte();
+      m.id = 'local.wingman.clock';
+      const d = run(makeApp(m, fetchSrc));
+      expect(d.filter((x) => x.code === 'cloud-host').map((x) => x.severity)).toEqual(['error', 'error']);
+    });
+  });
+
+  it('says the installed typescript is unsupported when that is why source checks were skipped', () => {
+    const dir = makeApp(CLEAN_MANIFEST(), CLEAN_SOURCE);
+    mkdirSync(join(dir, 'node_modules', 'typescript'), { recursive: true });
+    writeFileSync(join(dir, 'node_modules', 'typescript', 'package.json'), JSON.stringify({ name: 'typescript', version: '4.9.0', main: 'index.js' }));
+    writeFileSync(join(dir, 'node_modules', 'typescript', 'index.js'), "exports.version = '4.9.0';\n");
+    const bases = [pathToFileURL(join(dir, 'package.json')).href];
+    const d = v.validateApp(dir, { typescriptBases: bases });
+    expect(d.sourceChecked).toBe(false);
+    const w = find(d.diagnostics, 'source-skipped')!;
+    expect(w.message).toContain('typescript 4.9.0 is unsupported');
+    const none = v.validateApp(makeApp(CLEAN_MANIFEST(), CLEAN_SOURCE), { typescriptBases: [] });
+    expect(find(none.diagnostics, 'source-skipped')!.message).toContain('could not be found');
+    expect(JSON.parse(read(join(SDK, 'publish', 'package.json'))).peerDependencies.typescript).toBe('>=5.0.0 <7.0.0');
+  });
+
+  it('follows export * and export { x } from re-exports', () => {
+    for (const reexport of ["export * from './extra';", "export { Extra } from './extra';"]) {
+      const dir = makeApp(CLEAN_MANIFEST(), CLEAN_SOURCE.replace('mount(App);', "import { Extra } from './barrel';\nmount(Extra);"));
+      writeFileSync(join(dir, 'barrel.ts'), `${reexport}\n`);
+      writeFileSync(join(dir, 'extra.tsx'), "import { Gaug } from '@hello-nexus/sdk/ui';\nexport const Extra = () => <Gaug value={1} />;\n");
+      expect(find(run(dir), 'unknown-component')?.file, reexport).toBe('extra.tsx');
+    }
+  });
+
+  it('floors a version at the lowest prerelease, which admits that release betas', () => {
+    expect(schema.SINCE.Stat).toBe('3.1.13-0');
+    const withMin = (min: string) => codes(mutate([], (m) => { m.min_nexus_version = min; }));
+    expect(withMin('3.1.13-beta.1')).toEqual([]);
+    expect(withMin('3.1.13')).toEqual([]);
+    expect(withMin('3.1.12')).toContain('min-version-too-low');
+    expect(find(mutate([], (m) => { delete m.min_nexus_version; }), 'missing-min-version')!.fix).toContain('3.1.13-0');
+  });
+
+  it('fails generation for a name new since the baseline with no SINCE entry, and for a stale entry', () => {
+    const since = schema.SINCE as Record<string, string>;
+    const saved = since.Stat;
+    delete since.Stat;
+    try { expect(() => gen.generate()).toThrow(/with no version floor[\s\S]*Stat/); } finally { since.Stat = saved; }
+    since.Stack = saved;
+    try { expect(() => gen.generate()).toThrow(/baseline/); } finally { delete since.Stack; }
+    since.NoSuchComponent = saved;
+    try { expect(() => gen.generate()).toThrow(/no longer has/); } finally { delete since.NoSuchComponent; }
+    expect(() => gen.generate()).not.toThrow();
+  });
+
+  it('does not warn about setInterval', () => {
+    const src = "import { mount } from '@hello-nexus/sdk';\nmount(() => { const t = setInterval(() => 1, 1000); clearInterval(t); return null; });\n";
+    expect(codes(run(makeApp(CLEAN_MANIFEST(), src)))).toEqual([]);
+  });
+
+  it('limits the typeof exemption to calls inside the guarded branch', () => {
+    const m = (): Manifest => { const x = CLEAN_MANIFEST(); x.min_nexus_version = '3.1.11'; x.capabilities = { dispatch: ['displays.list'], config: false, code: 'worker' }; delete x.settings; return x; };
+    const guarded = "import { mount, useHostAction, useTopic } from '@hello-nexus/sdk';\nconst use = typeof useTopic === 'function' ? () => useTopic('displays.list') : () => useHostAction('displays.list');\nmount(() => { use(); return null; });\n";
+    expect(codes(run(makeApp(m(), guarded)))).toEqual([]);
+    const negated = guarded.replace("typeof useTopic === 'function'", "typeof useTopic !== 'function'").replace("() => useTopic('displays.list') : () => useHostAction('displays.list')", "() => useHostAction('displays.list') : () => useTopic('displays.list')");
+    expect(codes(run(makeApp(m(), negated)))).toEqual([]);
+    const unguardedToo = guarded.replace('mount(() => {', "mount(() => { useTopic('displays.list');");
+    expect(codes(run(makeApp(m(), unguardedToo)))).toContain('min-version-too-low');
+    const wrongBranch = guarded.replace("() => useTopic('displays.list') : () => useHostAction('displays.list')", "() => useHostAction('displays.list') : () => useTopic('displays.list')");
+    expect(codes(run(makeApp(m(), wrongBranch)))).toContain('min-version-too-low');
+  });
+
+  it('exits 3 for an internal failure, and 2 for misuse', () => {
+    const dir = makeApp(CLEAN_MANIFEST(), CLEAN_SOURCE);
+    let thrown: { exitCode?: number } | undefined;
+    try { v.validateApp(dir, { catalog: { components: [] } }); } catch (e) { thrown = e as { exitCode?: number }; }
+    expect(thrown?.exitCode).toBe(3);
+    const run2 = (args: string[]) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
+    expect(run2(['validate', dir, '--jsno']).status).toBe(2);
+    expect(run2(['frobnicate']).status).toBe(2);
+  });
+
+  it('ships the recipes the catalog points at, and pins sensor ids in them', () => {
+    const catalog = JSON.parse(read(join(SDK, 'docs', 'catalog.json')));
+    for (const r of catalog.recipes) {
+      expect(r.packagePath).toBe(`recipes/${r.name}`);
+      expect(r.repoPath).toBe(`sdk/docs/guide/recipes/${r.name}`);
+    }
+    expect(read(join(SDK, 'publish', 'build.mjs'))).toContain("'recipes'");
+    expect(JSON.parse(read(join(SDK, 'publish', 'package.json'))).files).toContain('recipes');
+    for (const name of gen.listRecipes() as string[]) {
+      const dir = join(SDK, 'docs', 'guide', 'recipes', name);
+      const src = read(join(dir, name === 'hand-written-sensor' ? 'widget.mjs' : 'index.tsx'));
+      expect(src, name).not.toMatch(/useSensor\(\s*sensor\s*\)/);
+    }
   });
 });

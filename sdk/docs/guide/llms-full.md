@@ -2238,26 +2238,26 @@ import { mount, useDispatch, useHostAction, useLocalState } from '@hello-nexus/s
 import { Stack, Text, Slider, Empty } from '@hello-nexus/sdk/ui';
 
 interface Display { id: string; name: string; brightnessControl?: unknown }
-interface Applied { ok: boolean; result: { appliedBrightness?: number } | null }
+interface Applied { ok: boolean; result: { appliedBrightness?: number; error?: string } | null }
 
 function App() {
   const list = useHostAction<{ displays: Display[] }>('displays.list', { refreshMs: 10000 });
   const dispatch = useDispatch();
   // level is what the slider shows, committed is the last value the host confirmed.
-  const [s, set] = useLocalState({ level: 50, committed: 50, failed: false });
+  const [s, set] = useLocalState({ level: 50, committed: 50, failed: false, reason: '' });
   const display = list.data?.displays.find((d) => d.brightnessControl) ?? list.data?.displays[0];
   if (!display) return <Empty title="No display found" icon="monitor" compact />;
 
   const commit = async (value: number) => {
     const next = Math.round(value); // the action takes a whole number from 0 to 100
-    set({ level: next, failed: false }); // optimistic: show it at once
+    set({ level: next, failed: false, reason: '' }); // optimistic: show it at once
     const res = (await dispatch('displays.setBrightness', { id: display.id, value: next })) as Applied | null;
-    // A failed call returns null, so read the answer with ?. before trusting it.
-    if (res?.ok && res.result) {
+    // A failed call returns null, and a 2xx answer can still carry the display's own error text.
+    if (res?.ok && res.result && !res.result.error) {
       const applied = res.result.appliedBrightness ?? next;
       set({ level: applied, committed: applied });
     } else {
-      set({ level: s.committed, failed: true }); // roll back to the last confirmed value
+      set({ level: s.committed, failed: true, reason: res?.result?.error ?? '' }); // roll back to the last confirmed value
     }
   };
 
@@ -2265,7 +2265,7 @@ function App() {
     <Stack direction="column" justify="center" gap={8} padding={12} grow>
       <Text value={display.name} weight="bold" truncate />
       <Slider value={s.level} min={0} max={100} step={1} label="Brightness" onInput={(v) => set({ level: Math.round(v) })} onChange={commit} />
-      {s.failed ? <Text value="Could not change the brightness" tone="bad" size={12} /> : null}
+      {s.failed ? <Text value={s.reason || 'Could not change the brightness'} tone="bad" size={12} /> : null}
     </Stack>
   );
 }
@@ -2345,7 +2345,7 @@ File `manifest.json`:
   "version": "0.1.0",
   "description": "The devices Nexus knows, filtered and paged.",
   "author": { "name": "Example Author" },
-  "min_nexus_version": "3.1.13",
+  "min_nexus_version": "3.1.13-0",
   "runtime": "sdk",
   "page": false,
   "sizes": ["4x4"],
@@ -2394,14 +2394,20 @@ File `widget.mjs`:
 // No build step and no import statements: a worker has no import map, so everything
 // comes from the host runtime. Elements are React.createElement calls, not JSX.
 const { React, UI, SDK } = globalThis.__nexusRuntime;
-const { createElement: h } = React;
+const { createElement: h, useEffect } = React;
 const { Stack, Text, Ring } = UI;
-const { mount, useSensor, useSettings } = SDK;
+const { mount, useLocalState, useSensor, useSettings } = SDK;
 
 function App() {
   const { sensor } = useSettings();
+  // A glob returns whichever matching reading arrived last, so pin the first id that matched.
+  const [pin, setPin] = useLocalState({ pattern: '', id: '' });
+  const id = pin.pattern === sensor && pin.id ? pin.id : sensor;
   // The reading is an object, not a number, and undefined until the first one arrives.
-  const reading = useSensor(sensor);
+  const reading = useSensor(id);
+  useEffect(() => {
+    if (reading && reading.id !== pin.id) setPin({ pattern: sensor, id: reading.id });
+  }, [reading, pin.id, sensor]);
   return h(
     Stack,
     { direction: 'column', align: 'center', justify: 'center', gap: 6, padding: 12, grow: true },
@@ -2416,17 +2422,18 @@ mount(App);
 
 ## now-playing
 
-Now Playing. Path A. Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it.
+Now Playing. Path A. Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it. Frames arrive on player events, not every second, so the app advances the position locally from the frame's arrival time while playing.
 
 File `index.tsx`:
 
 ```tsx
-import { mount, useDispatch, useHostAction, useTopic } from '@hello-nexus/sdk';
+import { useRef } from 'react';
+import { mount, useDispatch, useHostAction, useTick, useTopic } from '@hello-nexus/sdk';
 import { Stack, Text, Bar, Button, Empty } from '@hello-nexus/sdk/ui';
 
 interface NowPlaying {
   song: { title: string; artist: string; album: string };
-  playback: { playing: boolean; positionMs: number; durationMs: number };
+  playback: { playing: boolean; positionMs: number; durationMs: number; playbackRate: number };
 }
 
 // useTopic pushes on player events. A host older than it has no such export, so the guard
@@ -2440,15 +2447,21 @@ type Transport = 'prev' | 'playpause' | 'next';
 function App() {
   const now = useNowPlaying();
   const dispatch = useDispatch();
+  // Frames arrive on player events, not every second: note when one arrived and advance the position locally while playing.
+  const clock = useTick(now?.playback.playing ? 1000 : null);
+  const seen = useRef({ frame: now, at: clock });
+  if (seen.current.frame !== now) seen.current = { frame: now, at: clock };
   const press = (action: Transport) => () => { void dispatch('media.transport', { action }); };
   // null means nothing is playing; undefined means no answer yet.
   if (!now) return <Empty title="Nothing playing" hint="Start a song in any player." icon="music" compact />;
   const { song, playback } = now;
+  const elapsed = playback.playing ? (clock - seen.current.at) * (playback.playbackRate || 1) : 0;
+  const position = Math.min(playback.durationMs || Infinity, playback.positionMs + Math.max(0, elapsed));
   return (
     <Stack direction="column" justify="center" gap={8} padding={12} grow>
       <Text value={song.title} weight="bold" size={16} truncate />
       <Text value={song.artist} tone="text-dim" size={12} truncate />
-      <Bar value={playback.positionMs} min={0} max={playback.durationMs || 1} />
+      <Bar value={position} min={0} max={playback.durationMs || 1} />
       <Stack direction="row" justify="center" gap={8}>
         <Button icon="skip-back" variant="ghost" onPress={press('prev')} />
         <Button icon={playback.playing ? 'pause' : 'play'} onPress={press('playpause')} />
@@ -2535,7 +2548,7 @@ File `manifest.json`:
   "version": "0.1.0",
   "description": "CPU load over the last two minutes.",
   "author": { "name": "Example Author" },
-  "min_nexus_version": "3.1.13",
+  "min_nexus_version": "3.1.13-0",
   "runtime": "sdk",
   "page": false,
   "sizes": ["4x2", "4x4"],
@@ -2555,18 +2568,24 @@ Settings Driven. Path A. Use it when the user should configure the tile. It decl
 File `index.tsx`:
 
 ```tsx
-import { mount, useSensor, useSettings } from '@hello-nexus/sdk';
+import { useEffect } from 'react';
+import { mount, useLocalState, useSensor, useSettings } from '@hello-nexus/sdk';
 import { Stack, Text, Ring, Gauge, Bar } from '@hello-nexus/sdk/ui';
 
 interface Settings { sensor: string; style: 'ring' | 'gauge' | 'bar'; max: number; tone: `#${string}`; showName: boolean }
-interface Reading { value: number; formatted: string; units: string; name: string }
+interface Reading { id: string; value: number; formatted: string; units: string; name: string }
 
 function App() {
   // Settings are read only: the user changes them in the Nexus settings pane.
   const { sensor, style, max, tone, showName } = useSettings<Settings>();
-  // The picker stores an exact id. Until the user picks, the default glob resolves to
-  // whichever matching reading arrived last.
-  const reading = useSensor(sensor) as Reading | undefined;
+  // The setting can be a glob (the default is), and a glob returns whichever matching reading
+  // arrived last, so pin the first id that matched and read that exact id from then on.
+  const [pin, setPin] = useLocalState({ pattern: '', id: '' });
+  const id = pin.pattern === sensor && pin.id ? pin.id : sensor;
+  const reading = useSensor(id) as Reading | undefined;
+  useEffect(() => {
+    if (reading && reading.id !== pin.id) setPin({ pattern: sensor, id: reading.id });
+  }, [reading, pin.id, sensor, setPin]);
   const value = reading?.value ?? 0;
   const label = reading ? reading.formatted : '...';
   return (
@@ -2663,7 +2682,7 @@ File `manifest.json`:
   "version": "0.1.0",
   "description": "CPU load, GPU temperature and memory use at a glance.",
   "author": { "name": "Example Author" },
-  "min_nexus_version": "3.1.13",
+  "min_nexus_version": "3.1.13-0",
   "runtime": "sdk",
   "page": false,
   "sizes": ["2x2", "4x2"],
@@ -2782,6 +2801,7 @@ Validation is static. It reads literal values only: a prop set from a variable i
 | `manifest` | Fields, capability keys, surfaces, sizes and setting types. |
 | `limits` | The ranges and counts the host clamps. |
 | `versioning`, `since` | The Nexus version a newer component, prop or hook first ships in. |
+| `recipes[].packagePath` | Where a recipe sits in the npm package (`recipes/<name>`); `repoPath` is its place in the nexus-web repository. |
 | `recipes` | The recipe folders and when to use each. |
 
 A `kind` is one of `enum` (pick from `values`), `string`, `number`, `boolean`, `color` (a tone token or a `#rgb` or `#rrggbb` hex string), `tone` (tokens only, used by `Button`), `array`, `tuple`, `object`, `node` (children), `union` (any of `of`) or `any`.
@@ -2800,11 +2820,11 @@ The validator catches each of these and names the fix. The `code` is what you wi
 | An icon name that is not in the list (`Home`) | `unknown-icon` | Icon names are lowercase and come from `icons`. |
 | A hook or action without its capability | `missing-capability`, `missing-grant` | Add the entry to `manifest.capabilities`, exactly as the fix writes it. |
 | A URL in `net.fetch` | `bad-net-host` | `net.fetch` holds bare host names (`api.example.com`). |
-| Calling a Nexus cloud host | `cloud-host` | An app may not call `hellonexus.com` or its subdomains. Use a third-party API with the user's own token. |
+| Calling a Nexus cloud host | `cloud-host` | Only first-party Marketplace apps may reach `hellonexus.com` or its subdomains; the service blocks every other app. It is an error for an id under `local.` (side-loaded and Wingman apps) and a warning otherwise. Use a third-party API with the user's own token. |
 | `fetch`, `localStorage` or `document` | `sandbox-global` | They do not exist in the worker. Use `useFetch`, `useLocalState` and the components. |
 | No `mount(App)` | `no-mount` | Call `mount` once at the top level. A tile with no `mount` is blank and silent. |
 | `import` or `export` in a hand-written module | `no-imports`, `no-exports` | Read `React`, `UI` and `SDK` from `globalThis.__nexusRuntime`. |
-| A newer component with no `min_nexus_version` | `missing-min-version`, `min-version-too-low` | Set the version the message gives. Older hosts render nothing for it. |
+| A newer component with no `min_nexus_version` | `missing-min-version`, `min-version-too-low` | Set the version the message gives (a `-0` suffix admits that release's betas). Older hosts render nothing for it. A use inside a `typeof x === 'function'` guard does not need the floor. |
 | An unknown sensor family or a made-up action | `unknown-sensor-family`, `unknown-action` | Use a family and an action from the catalog. |
 
 Two traps the validator cannot see because they are about values at run time: `useSensor` returns an object (`reading?.value`, `reading?.formatted`), not a number, and `useSettings()` is read only. See [Gotchas](gotchas.md).
@@ -2819,7 +2839,8 @@ nexus-app validate [dir] [--json]
 | --- | --- |
 | 0 | No errors. Warnings may be present. |
 | 1 | One or more errors. |
-| 2 | The folder could not be read, or the command was misused. |
+| 2 | The folder could not be read, or the command or an option was misused (an unknown command exits 2 as well). |
+| 3 | The validator failed internally. The message asks you to report it; the result is not a verdict on the app. |
 
 Plain output prints `error: <message> (<file>:<line>:<column>) [<code>]` or `warn: ...`, each followed by an indented `fix:` line. With `--json` the only thing on stdout is one document:
 
@@ -2844,7 +2865,7 @@ Plain output prints `error: <message> (<file>:<line>:<column>) [<code>]` or `war
 }
 ```
 
-Source checks need the `typescript` package, found next to the CLI or in the app folder. Without it the manifest is still checked, `sourceChecked` is `false` and one `source-skipped` warning says so.
+Source checks need the `typescript` package (version 5 or 6), found next to the CLI or in the app folder. Without it the manifest is still checked, `sourceChecked` is `false` and one `source-skipped` warning says so.
 
 ## Recipes
 
@@ -2854,7 +2875,7 @@ Source checks need the `typescript` package, found next to the CLI or in the app
 | `brightness-control` | A | Use it as the pattern for any control that writes to the host. The slider updates local state on every move (`onInput`), commits once on release (`onChange`) through `useDispatch`, and rolls back to the last confirmed value when the call fails, because a failed dispatch returns `null` and not an error. Every action it calls, the read and the write, is listed in `capabilities.dispatch`. |
 | `device-list` | A | Use it for a list of records that can run long: `Tabs` filter, `InfoRows` show label and value rows, and `Pager` pages through them (it renders nothing for a single page). The page number is clamped on every render because the data can shrink while you are on a later page. `InfoRows`, `Tabs` and `Pager` are newer components, so the manifest sets `min_nexus_version`. |
 | `hand-written-sensor` | B | Use it when you write the module by hand with no toolchain, which is the path an AI agent takes to produce a widget in one file. There are no `import` or `export` statements and no JSX: read `React`, `UI` and `SDK` from `globalThis.__nexusRuntime`, build elements with `createElement`, and call `mount(App)` once. The manifest is the same as for a built app. |
-| `now-playing` | A | Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it. |
+| `now-playing` | A | Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it. Frames arrive on player events, not every second, so the app advances the position locally from the frame's arrival time while playing. |
 | `sensor-chart` | A | Use it for anything plotted over time. The app samples a sensor on a `useTick` interval, keeps a fixed-length history in `useLocalState`, and hands the numbers to `Chart` as one area series with a fixed `min` and `max` so the scale does not jump. For one bare line with no axes, use `Sparkline` instead. |
 | `settings-driven` | A | Use it when the user should configure the tile. It declares one setting of every common type in the manifest (`sensor` picker with a `filter`, `select`, `number` with `min` and `max`, `color`, `boolean`), always with a `default`, and reads them live with `useSettings`. The `sensor` picker only lists readings the `sensors.read` globs allow, so grant a family wide enough for it. A `color` setting is a hex string, which the `tone` prop accepts directly. |
 | `system-monitor` | A | Use it for a read-only dashboard tile that shows several hardware sensors at once. It reads whole families with `useSensors('cpu.*')` and picks readings by `type` and `name`, because exact sensor ids differ per machine, and it lays out from `useSize()` so one component fits every size in the manifest. Start here for any monitoring widget, and swap the `Ring`, `Gauge` and `Stat` for what you need. |

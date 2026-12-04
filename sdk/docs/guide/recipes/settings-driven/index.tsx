@@ -1,15 +1,21 @@
-import { mount, useSensor, useSettings } from '@hello-nexus/sdk';
+import { useEffect } from 'react';
+import { mount, useLocalState, useSensor, useSettings } from '@hello-nexus/sdk';
 import { Stack, Text, Ring, Gauge, Bar } from '@hello-nexus/sdk/ui';
 
 interface Settings { sensor: string; style: 'ring' | 'gauge' | 'bar'; max: number; tone: `#${string}`; showName: boolean }
-interface Reading { value: number; formatted: string; units: string; name: string }
+interface Reading { id: string; value: number; formatted: string; units: string; name: string }
 
 function App() {
   // Settings are read only: the user changes them in the Nexus settings pane.
   const { sensor, style, max, tone, showName } = useSettings<Settings>();
-  // The picker stores an exact id. Until the user picks, the default glob resolves to
-  // whichever matching reading arrived last.
-  const reading = useSensor(sensor) as Reading | undefined;
+  // The setting can be a glob (the default is), and a glob returns whichever matching reading
+  // arrived last, so pin the first id that matched and read that exact id from then on.
+  const [pin, setPin] = useLocalState({ pattern: '', id: '' });
+  const id = pin.pattern === sensor && pin.id ? pin.id : sensor;
+  const reading = useSensor(id) as Reading | undefined;
+  useEffect(() => {
+    if (reading && reading.id !== pin.id) setPin({ pattern: sensor, id: reading.id });
+  }, [reading, pin.id, sensor, setPin]);
   const value = reading?.value ?? 0;
   const label = reading ? reading.formatted : '...';
   return (
