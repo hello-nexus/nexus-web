@@ -26,6 +26,7 @@ import {
   POLL_FAILS_BEFORE_NOTICE, WRITE_TIMEOUT_MS, pinGroups, secondsLeft, sensorId, withTimeout, signedDegrees, tiltDirection, tiltWord, unitScale, withCurrent, type StageExtent,
 } from './astralUtils';
 import styles from './AstralDevicePage.module.scss';
+import { useScrollTopOnChange } from '../../../hooks/useScrollTopOnChange';
 
 type Tab = 'level' | 'power';
 type ConfirmKind = 'calibrate' | 'equalizer' | 'shutdown' | 'critical' | 'now';
@@ -108,6 +109,7 @@ export function AstralDevicePage() {
   const state = snap?.state ?? null;
   const [loadFailed, setLoadFailed] = useState(false);
   const [tab, setTab] = useState<Tab>('level');
+  const scrollRef = useScrollTopOnChange<HTMLDivElement>(tab);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [pollNonce, setPollNonce] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
@@ -359,7 +361,7 @@ export function AstralDevicePage() {
         activeTab={tab}
         onTabChange={key => setTab(key as Tab)}
       />
-      <div className={styles.body}>
+      <div ref={scrollRef} className={styles.body}>
         {failed && <Notice tone="critical" role="alert">{t(`${P}${failed}`)}</Notice>}
         {loadFailed && <Notice tone="critical" role="alert">{t(`${P}loadFailed`)}</Notice>}
 

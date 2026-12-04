@@ -10,6 +10,7 @@ import {
 } from '../../../../types/lighting';
 import { EffectCard } from '../../../../components/common/EffectCard/EffectCard';
 import { useEffectThumbnail } from '../../../../hooks/useEffectThumbnail';
+import { useScrollTopOnChange } from '../../../../hooks/useScrollTopOnChange';
 import { useHasMousePointer } from '../../../../lib/pointerKind';
 import styles from '../LightingPage.module.scss';
 
@@ -133,7 +134,7 @@ export function AnimateGrid({ effect, onSelect, effects = EFFECTS, query = '', s
   frozen?: boolean;
 }) {
   const { t } = useTranslation();
-  const gridRef = useRef<HTMLDivElement>(null);
+  const gridRef = useScrollTopOnChange<HTMLDivElement>(!!frozen);
   const hasAutoScrolledRef = useRef(false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<EffectCategory>>(() => new Set());
 
@@ -153,7 +154,7 @@ export function AnimateGrid({ effect, onSelect, effects = EFFECTS, query = '', s
       container.scrollTop += (bRect.bottom - cRect.bottom) + margin;
     }
     hasAutoScrolledRef.current = true;
-  }, [effect]);
+  }, [effect, gridRef]);
 
   // Group by category in section order; categories with no effects in the pool
   // (e.g. audio on panel backgrounds) drop out.
@@ -178,7 +179,7 @@ export function AnimateGrid({ effect, onSelect, effects = EFFECTS, query = '', s
 
   return (
     <div className={styles.animateGridWrap}>
-      <div ref={gridRef} className={styles.animateGrid}>
+      <div ref={gridRef} className={styles.animateGrid} data-testid="animate-grid-scroller">
         {leading}
         {groups.map(g => {
           const cells = g.items.map((fx, i) => (

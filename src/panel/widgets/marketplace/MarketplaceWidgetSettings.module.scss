@@ -21,16 +21,6 @@
   height: 4rem;
 }
 
-.colorInput {
-  width: 56px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--panel-card-border, rgba(255, 255, 255, 0.12));
-  border-radius: var(--radius-sm);
-  background: transparent;
-  cursor: pointer;
-}
-
 .numberInput,
 .stringInput {
   width: 100%;

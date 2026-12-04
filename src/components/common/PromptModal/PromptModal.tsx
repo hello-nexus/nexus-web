@@ -12,6 +12,8 @@ interface PromptModalProps {
   placeholder?: string;
   initialValue?: string;
   maxLength?: number;
+  /** Lets an empty value be confirmed (onConfirm gets the empty string) instead of cancelling, for a field whose empty state means "use the default". */
+  allowEmpty?: boolean;
   confirmLabel?: string;
   cancelLabel?: string;
   /**
@@ -55,6 +57,7 @@ export function PromptModal({
   placeholder,
   initialValue = '',
   maxLength,
+  allowEmpty = false,
   confirmLabel,
   cancelLabel,
   validate,
@@ -105,7 +108,7 @@ export function PromptModal({
         return;
       }
     }
-    if (!trimmed.trim()) {
+    if (!allowEmpty && !trimmed.trim()) {
       // Don't fire onConfirm for empty input - cancel instead so the caller
       // doesn't have to defensively trim+check.
       onCancel();
@@ -136,7 +139,7 @@ export function PromptModal({
   };
 
   const isInvalid = error != null;
-  const submitDisabled = isInvalid || !value.trim() || submitting;
+  const submitDisabled = isInvalid || (!allowEmpty && !value.trim()) || submitting;
 
   return (
     <Overlay open={open} onClose={onCancel} variant="alert" onEnter={() => submit()}

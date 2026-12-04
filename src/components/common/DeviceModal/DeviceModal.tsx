@@ -13,6 +13,8 @@ interface DeviceModalProps {
   subtitle?: string;
   icon?: ReactNode;
   large?: boolean;
+  /** A step wider than large - for dialogs with two columns of controls. */
+  xlarge?: boolean;
   wide?: boolean;
   fullscreen?: boolean;
   /** Hug the content width instead of a fixed width - for small tables/lists. */
@@ -37,11 +39,12 @@ interface DeviceModalProps {
   children: ReactNode;
 }
 
-export function DeviceModal({ open, onClose, title, subtitle, icon, large, wide, fullscreen, fit, medium, roomy, closable = true, footer, cancelLabel, cancelDisabled, headerRight, children }: DeviceModalProps) {
+export function DeviceModal({ open, onClose, title, subtitle, icon, large, xlarge, wide, fullscreen, fit, medium, roomy, closable = true, footer, cancelLabel, cancelDisabled, headerRight, children }: DeviceModalProps) {
   const { t } = useTranslation();
   const footerMode = footer != null || cancelLabel != null;
   const variantClass = fullscreen ? styles.modalFullscreen
     : wide ? styles.modalWide
+    : xlarge ? styles.modalXLarge
     : large ? styles.modalLarge
     : fit ? styles.modalFit
     : roomy ? styles.modalRoomy

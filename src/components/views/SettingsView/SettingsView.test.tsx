@@ -59,6 +59,19 @@ vi.mock('../ScreenTimeBrowse/ScreenTimeDataControl', () => ({
 }));
 
 describe('SettingsView', () => {
+  it('shows the top of a tab after switching tabs from a scrolled one', () => {
+    const { rerender } = render(
+      <SettingsView serviceOnline connectionState="online" platform="windows" tab="general" onTabChange={() => {}} />,
+    );
+    screen.getByTestId('settings-tab-content').scrollTop = 400;
+
+    rerender(
+      <SettingsView serviceOnline connectionState="online" platform="windows" tab="appearance" onTabChange={() => {}} />,
+    );
+
+    expect(screen.getByTestId('settings-tab-content').scrollTop).toBe(0);
+  });
+
   it('renders service-required after the service goes offline', () => {
     const { rerender } = render(
       <SettingsView serviceOnline connectionState="online" platform="windows" tab="general" onTabChange={() => {}} />,

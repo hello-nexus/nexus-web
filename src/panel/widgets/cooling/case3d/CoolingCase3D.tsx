@@ -333,8 +333,9 @@ export function CoolingCase3D({ channels, selectedChannelId, selectedChannelIds,
 
   // The device list's menu (its options, search field and padding) is portaled to the page, and the canvas takes its own presses as picks, so a press on either must not close the popover: a Ctrl or Shift press on another fan has to add it to the selection, not clear it first.
   const closePopover = (e?: Event) => {
-    if (e?.target instanceof Element && (e.target.closest('[data-select-menu]') || e.target === canvas)) return;
+    if (e?.target instanceof Element && (e.target.closest('[data-select-menu]') || e.target === canvas)) return false;
     setActive(null);
+    return true;
   };
   const activeSlot = active ? fanGeometries(caseLayout).find(g => g.slot.key === active)?.slot : undefined;
   const radiatorPicked = active === RADIATOR_PICK_KEY && !!caseLayout.radiatorOptions;

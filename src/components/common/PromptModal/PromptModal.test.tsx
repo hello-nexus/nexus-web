@@ -155,4 +155,17 @@ describe('PromptModal', () => {
       expect(onConfirm).not.toHaveBeenCalled();
     });
   });
+
+  it('cancels an empty value by default and confirms it as an empty string with allowEmpty', () => {
+    const plain = renderModal({ initialValue: 'Name' });
+    fireEvent.change(screen.getByLabelText('Enter a name'), { target: { value: '' } });
+    expect(screen.getByRole('button', { name: 'confirm.ok' })).toBeDisabled();
+    plain.unmount();
+
+    const { onConfirm, onCancel } = renderModal({ initialValue: 'Name', allowEmpty: true });
+    fireEvent.change(screen.getByLabelText('Enter a name'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'confirm.ok' }));
+    expect(onConfirm).toHaveBeenCalledWith('');
+    expect(onCancel).not.toHaveBeenCalled();
+  });
 });

@@ -2956,6 +2956,7 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
                   key={zoneCard.id}
                   id={zoneCard.id}
                   value={zoneCard.maxRateHz ?? null}
+                  defaultHz={zoneCard.defaultMaxRateHz ?? null}
                   onFail={() => push({ title: t('lighting.ledMap.rateCapFailed') })}
                   onSaved={onRateCapChanged}
                 />

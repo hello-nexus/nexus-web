@@ -1,0 +1,33 @@
+@use '../../../styles/interactions' as *;
+
+.swatch {
+  width: 2.25rem;
+  height: 1.75rem;
+  flex: 0 0 auto;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--border);
+  cursor: pointer;
+  transition: border-color var(--ease-fast) ease;
+
+  &:hover:not(:disabled) {
+    border-color: var(--border-strong);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+
+  &:disabled {
+    opacity: var(--alpha-medium);
+    cursor: not-allowed;
+  }
+}
+
+.open {
+  border-color: var(--text);
+}
+
+.open:hover:not(:disabled) {
+  border-color: var(--text);
+}

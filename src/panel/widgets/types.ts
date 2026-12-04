@@ -142,6 +142,9 @@ export interface AppMetadata {
   // view only reveals the close hint, a second swipe while it's visible closes.
   // Default (undefined/false) closes on the first swipe, like every built-in.
   immersiveDoubleSwipe?: boolean;
+  // False when the fullscreen content owns vertical drags, so a swipe down
+  // cannot be relied on to close it. Default (undefined/true) teaches the swipe.
+  immersiveSwipeCloses?: boolean;
   // Only one instance per panel. Default (undefined/false) allows many, each
   // with its own config - the long-standing behaviour for every built-in.
   singleInstance?: boolean;

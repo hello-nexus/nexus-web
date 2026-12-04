@@ -34,4 +34,14 @@ describe('DeviceModal close affordance', () => {
     render(<DeviceModal open onClose={() => {}} title="T" closable={false}><p>body</p></DeviceModal>);
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
+
+  it('xlarge takes the step above large without changing the others', () => {
+    const surfaceOf = () => screen.getByRole('dialog', { name: 'T' }).firstElementChild as HTMLElement;
+    const { unmount } = render(<DeviceModal open onClose={() => {}} title="T" xlarge><p>body</p></DeviceModal>);
+    expect(surfaceOf().className).toMatch(/modalXLarge/);
+    unmount();
+    render(<DeviceModal open onClose={() => {}} title="T" large><p>body</p></DeviceModal>);
+    expect(surfaceOf().className).toMatch(/modalLarge/);
+    expect(surfaceOf().className).not.toMatch(/modalXLarge/);
+  });
 });

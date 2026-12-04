@@ -166,6 +166,7 @@ import { Card } from '../../common/Card/Card';
 import '../../../panel/styles/tokens.scss';
 import { useFocusStaticBackground } from '../../../panel/background/focusStaticBackground';
 import styles from './PanelDevicePage.module.scss';
+import { TabScroller } from './TabScroller';
 
 function isLandscapeCanvas(canvas?: { width?: number | null; height?: number | null }): boolean {
   return !!canvas?.width && !!canvas.height && canvas.width > canvas.height;
@@ -1784,7 +1785,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
               </PanelGaugeGradientProvider>
             ) : (
               <>
-                <div className={`${styles.tabContent}${activeTab === 'widgets' ? ` ${styles.tabContentCatalog}` : ''}`}>
+                <TabScroller tabKey={activeTab} className={`${styles.tabContent}${activeTab === 'widgets' ? ` ${styles.tabContentCatalog}` : ''}`}>
                   {activeTab === 'widgets' && (
                     <>
                       <div className={styles.catalogHost}>
@@ -2370,7 +2371,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                       </SettingsSection>
                     </div>
                   )}
-                </div>
+                </TabScroller>
               </>
             )}
           </div>

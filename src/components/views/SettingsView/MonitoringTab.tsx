@@ -6,6 +6,7 @@ import { MonitoringEventsSettings } from '../../../panel/widgets/monitoring/page
 import { DiagnosticsNotificationsSection, DiagnosticsResetSection } from './DiagnosticsSettingsSections';
 import { SmartPollSection } from './SmartPollSection';
 import { RamTemperatureSection } from './RamTemperatureSection';
+import { PerfOverlaySection } from './PerfOverlaySection';
 import { useUiSettings } from '../../../hooks/useUiSettings';
 import { useTranslation } from '../../../lib/i18n';
 import type { NexusSettings } from '../../../lib/settings';
@@ -15,10 +16,11 @@ export interface MonitoringTabProps {
   settings: NexusSettings;
   updateGeneral: (patch: Partial<NexusSettings['general']>) => void;
   serviceOnline: boolean;
+  platform?: string;
   onOpenDevices?: () => void;
 }
 
-export function MonitoringTab({ settings, updateGeneral, serviceOnline, onOpenDevices }: MonitoringTabProps) {
+export function MonitoringTab({ settings, updateGeneral, serviceOnline, platform = '', onOpenDevices }: MonitoringTabProps) {
   const { t } = useTranslation();
   const { settings: ui, update } = useUiSettings();
 
@@ -59,6 +61,8 @@ export function MonitoringTab({ settings, updateGeneral, serviceOnline, onOpenDe
           disabled={!serviceOnline}
         />
       </SettingsSection>
+
+      <PerfOverlaySection serviceOnline={serviceOnline} platform={platform} />
 
       <MonitoringEventsSettings />
 

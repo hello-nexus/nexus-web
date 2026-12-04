@@ -20,15 +20,17 @@ function rateCapChoices(current: number | null): number[] {
 
 interface Props {
   id: string;
-  /** The stored cap in Hz; null = Off. */
+  /** The effective cap in Hz; null = Off. */
   value: number | null;
+  /** The cap the device runs at until the user picks one. When set, it replaces Off: clearing the choice returns to it. */
+  defaultHz?: number | null;
   onFail: () => void;
   /** Called once each time the save queue drains after a success, so the parent refetches the device list; also after a request with an unknown outcome. */
   onSaved?: () => void;
 }
 
 /** Per-device frame-rate cap. Applies on change; reverts when the save fails. Mount one per card (key by id). */
-export function RateCapSelect({ id, value, onFail, onSaved }: Props) {
+export function RateCapSelect({ id, value, defaultHz = null, onFail, onSaved }: Props) {
   const { t } = useTranslation();
   const [current, setCurrent] = useState<number | null>(value);
   // Only the newest request reverts the display, to the last confirmed value. An older
@@ -53,9 +55,15 @@ export function RateCapSelect({ id, value, onFail, onSaved }: Props) {
     setCurrent(value);
   }, [value]);
 
+  // A cap equal to the default is the default itself, so it is shown as that one entry, not twice.
   const options: SelectOption[] = [
-    { value: OFF, label: t('lighting.ledMap.rateCapOff') },
-    ...rateCapChoices(current).map(hz => ({
+    {
+      value: OFF,
+      label: defaultHz == null
+        ? t('lighting.ledMap.rateCapOff')
+        : t('lighting.ledMap.rateCapDefault', { hz: defaultHz }),
+    },
+    ...rateCapChoices(current).filter(hz => hz !== defaultHz).map(hz => ({
       value: String(hz), label: t('lighting.ledMap.rateCapHz', { hz }),
     })),
   ];
@@ -111,7 +119,7 @@ export function RateCapSelect({ id, value, onFail, onSaved }: Props) {
       <span>{t('lighting.ledMap.rateCap')}</span>
       <InfoTooltip message={t('lighting.ledMap.rateCapHint')} side="top" />
       <Select
-        value={current == null ? OFF : String(current)}
+        value={current == null || current === defaultHz ? OFF : String(current)}
         onChange={handleChange}
         options={options}
         ariaLabel={t('lighting.ledMap.rateCap')}

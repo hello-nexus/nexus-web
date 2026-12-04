@@ -30,9 +30,19 @@ export interface FirmwareStatusItem {
   // Optional: an older service omits both; absent reads as a normal row.
   needsRecovery?: boolean;
   recoveryState?: RecoveryState;
+  // Devices that share this update ID, first is the suggested one. Empty unless recoveryState is 'choose'.
+  recoveryCandidates?: RecoveryCandidate[];
+  // On an app-mode row after a recovery from a manual pick, until the service restarts.
+  recoverAgain?: RecoveryCandidate[];
 }
 
-export type RecoveryState = 'ready' | 'identifying' | 'unsupported' | '';
+export interface RecoveryCandidate {
+  firmwareType: string;
+  name: string;
+  version: string;
+}
+
+export type RecoveryState = 'ready' | 'identifying' | 'choose' | 'unsupported' | '';
 
 // Backs the Firmware Updates page. Reports, per connected supported device,
 // the version it's running vs the newest version bundled in this build. Seeds

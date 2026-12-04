@@ -32,6 +32,8 @@ interface ConfirmModalProps {
   destructive?: boolean;
   /** Disables the confirm button, e.g. while a caller-tracked async onConfirm is still in flight. */
   confirmDisabled?: boolean;
+  /** Locks every way out (Cancel, Esc, backdrop click), e.g. while a request that cancelling cannot stop is in flight. */
+  cancelDisabled?: boolean;
   /** Drops the confirm button, for a prompt whose only action is the cancel button (relabelled via cancelLabel). */
   hideConfirm?: boolean;
   /**
@@ -73,6 +75,7 @@ export function ConfirmModal({
   cancelLabel,
   destructive = true,
   confirmDisabled = false,
+  cancelDisabled = false,
   hideConfirm = false,
   primaryAction,
   enterOnPrimary = false,
@@ -86,8 +89,14 @@ export function ConfirmModal({
   useStackOnOverflow(actionsRef, styles.stacked, open);
 
   useEffect(() => {
-    if (open) cancelRef.current?.focus();
-  }, [open]);
+    if (!open) return;
+    if (!cancelDisabled) {
+      cancelRef.current?.focus();
+      return;
+    }
+    // A disabled Cancel cannot hold focus; the dialog surface keeps it inside the modal.
+    cancelRef.current?.closest<HTMLElement>('[tabindex="-1"]')?.focus();
+  }, [open, cancelDisabled]);
 
   if (!open) return null;
 
@@ -99,6 +108,7 @@ export function ConfirmModal({
 
   return (
     <Overlay open={open} onClose={onDismiss ?? onCancel} variant="alert" onEnter={enterHandler}
+      noEscDismiss={cancelDisabled} noBackdropDismiss={cancelDisabled}
       backdropClassName={styles.backdrop}
       className={size === 'wider' ? `${styles.modal} ${styles.wider}` : size === 'wide' ? `${styles.modal} ${styles.wide}` : styles.modal} ariaLabel={title}>
       {icon ? (
@@ -118,7 +128,7 @@ export function ConfirmModal({
         {children}
       </div>
       <div ref={actionsRef} className={styles.actions}>
-        <Button ref={cancelRef} tone="neutral" size="md" onClick={onCancel}>
+        <Button ref={cancelRef} tone="neutral" size="md" onClick={onCancel} disabled={cancelDisabled}>
           {cancelLabel ?? t('confirm.cancel')}
         </Button>
         <div className={styles.actionsEnd}>

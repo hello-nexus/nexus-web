@@ -70,4 +70,28 @@ describe('Popover', () => {
     height.mockRestore();
     spy.mockRestore();
   });
+
+  it('stays open when the press lands in a popover portaled out of it', () => {
+    const onClose = vi.fn();
+    function Nested() {
+      const outerAnchor = useRef<HTMLDivElement>(null);
+      const innerAnchor = useRef<HTMLDivElement>(null);
+      return (
+        <div ref={outerAnchor}>
+          <Popover open onClose={onClose} anchorRef={outerAnchor} portal ariaLabel="outer">
+            <div ref={innerAnchor}>
+              <Popover open onClose={() => {}} anchorRef={innerAnchor} portal ariaLabel="inner">
+                <button type="button">wheel</button>
+              </Popover>
+            </div>
+          </Popover>
+        </div>
+      );
+    }
+    render(<Nested />);
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'wheel' }));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.mouseDown(document.body);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

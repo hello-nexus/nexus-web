@@ -39,7 +39,7 @@ describe('restrictedAllowsDeckAction', () => {
     for (const op of ['openSettings', 'screenshot', 'screenRecord', 'taskManager', 'brightnessUp', 'brightnessSet']) {
       expect(restrictedAllowsDeckAction(system(op))).toBe(false);
     }
-    for (const op of ['fanProfile', 'coolingPreset', 'y70Power', 'y70Brightness', 'y70Rotation', 'toggleWindow']) {
+    for (const op of ['fanProfile', 'coolingPreset', 'y70Power', 'y70Brightness', 'y70Rotation', 'toggleWindow', 'perfOverlayToggle']) {
       expect(restrictedAllowsDeckAction(nexus(op))).toBe(false);
     }
   });

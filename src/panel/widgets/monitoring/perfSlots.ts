@@ -120,23 +120,39 @@ export function defaultSlotDesign(size: PanelWidgetSize, slotIndex: number, layo
 }
 
 // Designs stamped into a NEWLY created monitoring widget. DEFAULT_SLOTS stays
-// the render-time fallback for configs with no stored design, so widgets saved
-// before this change keep the look they already have.
+// the render-time fallback for configs with no stored design or sensor, so
+// widgets saved before this change keep the look and the sensors they already
+// have.
 const NEW_WIDGET_DESIGNS: Record<number, GaugeDesignKey> = {
-  0: 'backdrop', // CPU usage
+  0: 'backdrop', // CPU temperature
   1: 'caterpillar', // memory usage
-  2: 'backdrop', // CPU temperature
+  2: 'backdrop', // CPU usage
   6: 'backdrop', // CPU clock
 };
 
-// Initial slot designs for a widget added at `size`. The round glass keeps its
-// own ring default, and each slot is limited to the slots the size starts with.
-export function newWidgetSlotDesigns(size: PanelWidgetSize): Record<string, PanelConfigValue> {
-  if (size === '2x2round') return {};
+// Sensors a NEWLY created widget starts on, stored like a picked sensor (device
+// key plus sensor id) so DEFAULT_SLOTS, and with it every saved widget, never
+// changes. Slot 0 is CPU temperature, slot 2 is CPU usage.
+const NEW_WIDGET_SENSORS: Record<number, string> = {
+  0: 'summary/cpu-temp',
+  2: 'summary/cpu-usage',
+};
+
+// Initial slot config for a widget added at `size`. The round glass keeps its
+// own ring design default, and each design is limited to the slots the size starts with.
+export function newWidgetSlotConfig(size: PanelWidgetSize): Record<string, PanelConfigValue> {
   const config: Record<string, PanelConfigValue> = {};
   const count = defaultSlotCountForSize(size);
-  for (const [slot, design] of Object.entries(NEW_WIDGET_DESIGNS)) {
-    if (Number(slot) < count) config[`slot${slot}_design`] = design;
+  if (size !== '2x2round') {
+    for (const [slot, design] of Object.entries(NEW_WIDGET_DESIGNS)) {
+      if (Number(slot) < count) config[`slot${slot}_design`] = design;
+    }
+  }
+  // Stored for every size, hidden slots included: a later resize that reveals
+  // slot 2 must not fall back to DEFAULT_SLOTS and repeat CPU temperature.
+  for (const [slot, sensor] of Object.entries(NEW_WIDGET_SENSORS)) {
+    config[`slot${slot}_device`] = 'quick';
+    config[`slot${slot}_sensor`] = sensor;
   }
   return config;
 }
@@ -152,6 +168,26 @@ export function defaultSlotCountForSize(rawSize: PanelWidgetSize): number {
     case '4x2': return 2;
     default: return 1;
   }
+}
+
+// A resize INTO 4x4 drops the stored layout keys when the stored count is just
+// the source size's own default, so the grown tile resolves to its full grid and
+// a later shrink resolves per size again (a stored count would turn into Micro
+// on a smaller tile). Only the transition calls this: a count picked on a tile
+// that is already 4x4, or one loaded as 4x4, is never rewritten, and a split or
+// hero layout the user chose is kept.
+export function slotConfigForResize(
+  config: Record<string, PanelConfigValue> | undefined,
+  fromSize: PanelWidgetSize,
+  toSize: PanelWidgetSize,
+): Record<string, PanelConfigValue> | undefined {
+  if (!config || widgetLayoutSize(toSize) !== '4x4' || widgetLayoutSize(fromSize) === '4x4') return config;
+  if (config.slotCount !== defaultSlotCountForSize(fromSize) || config.slotHero === true || config.slotSplit) return config;
+  const rest = { ...config };
+  delete rest.slotCount;
+  delete rest.slotHero;
+  delete rest.slotSplit;
+  return rest;
 }
 
 export function slotCountOptionsForSize(rawSize: PanelWidgetSize): number[] {

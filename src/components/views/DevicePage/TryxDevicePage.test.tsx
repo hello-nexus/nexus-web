@@ -1,6 +1,8 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TryxDevicePage } from './TryxDevicePage';
+import { TRYX_STATUS_POLL_MS } from './tryxSplitUtils';
+import * as tryxApi from '../../../api/tryx';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -73,6 +75,19 @@ vi.mock('../../../api/tryx', () => ({
   setTryxOverlay: (...args: any[]) => mockSetTryxOverlay(...args),
   setTryxSlideshow: (...args: any[]) => mockSetTryxSlideshow(...args),
   uploadTryxMedia: (...args: any[]) => mockUploadTryxMedia(...args),
+  setTryxPlayMode: vi.fn(),
+  TRYX_PLAY_MODES: ['single', 'shuffle', 'loop'],
+  getTryxSplitMedia: vi.fn().mockResolvedValue([]),
+  setTryxSplitMode: vi.fn(),
+  setTryxSplitMedia: vi.fn(),
+  setTryxSplitOverlay: vi.fn(),
+  splitAreaOverlayPayload: (area: { overlay?: unknown }) => area.overlay,
+  withSplitAreaOverlayPayload: (area: object, overlay: unknown) => ({ ...area, overlay }),
+  swapTryxSplit: vi.fn(),
+  setTryxSplitSlideshow: vi.fn(),
+  uploadTryxSplitMedia: vi.fn(),
+  TRYX_SPLIT_MEDIA_WIDTH: 1120,
+  TRYX_SPLIT_MEDIA_HEIGHT: 1080,
   tryxMediaFileUrl: (name: string) => `http://svc/tryx/media/file?name=${name}`,
   DEFAULT_TRYX_SLIDESHOW: { enabled: false, intervalSec: 10, shuffle: false, finishVideos: true },
   TRYX_MEDIA_WIDTH: 858,
@@ -632,5 +647,464 @@ describe('TryxDevicePage - screen rotation', () => {
 
     expect(canvas.className.includes('previewCanvasPortrait')).toBe(portrait);
     expect(media.style.transform).toContain(turn);
+  });
+});
+
+
+const OVERLAY_DEBOUNCE_FOR_TEST = 200;
+
+describe('TryxDevicePage - screen splitting', () => {
+  const statItem = { sensorId: 'cpu-temp', device: 'cpu', label: 'CPU Package', x: 0.04, y: 0.38 };
+  const overlayOf = (items: object[]) => ({ items, font: 'roboto-regular', size: 100, color: '#ffffff', align: 'left', docked: true });
+  const area = { overlay: overlayOf([statItem]), cpuBadge: false, gpuBadge: false };
+  const splitStatus = (enabled: boolean) => ({
+    ...defaultStatus,
+    split: {
+      enabled,
+      leftMedia: '',
+      rightMedia: '',
+      left: area,
+      right: { ...area, overlay: overlayOf([]) },
+    },
+  });
+  // The halves are pointer-only (aria-hidden), so they are found by their data attribute.
+  const tile = (which: 'Left' | 'Right') => document.querySelector(`[data-split-area="${which.toLowerCase()}"]`) as HTMLElement;
+  const selectedTile = (which: 'Left' | 'Right') => tile(which).className.includes('splitPreviewAreaSelected');
+
+  const openMedia = () => fireEvent.click(screen.getByRole('tab', { name: 'devices.tryx.tabMedia' }));
+
+  beforeEach(() => {
+    vi.mocked(tryxApi.setTryxSplitMode).mockResolvedValue(true);
+    vi.mocked(tryxApi.setTryxSplitOverlay).mockResolvedValue(true);
+    vi.mocked(tryxApi.getTryxSplitMedia).mockResolvedValue([]);
+  });
+
+  it('keeps the Screen mode switch in the tab row on both tabs', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    await renderPage();
+    const tabRow = screen.getByTestId('view-header-tab-row');
+    expect(within(tabRow).getByRole('radio', { name: 'devices.tryx.splitModeSplit' })).toBeChecked();
+    fireEvent.click(screen.getByRole('tab', { name: 'devices.tryx.tabMedia' }));
+    expect(within(tabRow).getByRole('radio', { name: 'devices.tryx.splitModeFull' })).toBeInTheDocument();
+  });
+
+  it('shows no mode control on a service without split', async () => {
+    await renderPage();
+    expect(screen.queryByRole('radio', { name: 'devices.tryx.splitModeSplit' })).toBeNull();
+  });
+
+  it('switching to Split posts the mode and swaps the overlay editor for the area editor on the same tabs', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(false));
+    vi.mocked(tryxApi.setTryxSplitMode).mockImplementation(async () => {
+      mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+      return true;
+    });
+    await renderPage();
+    expect(screen.getByText('devices.tryx.overlaySection')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'devices.tryx.tabMedia' })).toBeInTheDocument();
+
+    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.splitModeSplit' })); });
+
+    expect(tryxApi.setTryxSplitMode).toHaveBeenCalledWith(true);
+    expect(screen.queryByText('devices.tryx.overlaySection')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'devices.tryx.tabMedia' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'devices.tryx.splitAreaLeft' })).toBeChecked();
+    expect(selectedTile('Left')).toBe(true);
+    expect(selectedTile('Right')).toBe(false);
+  });
+
+  it('shows one area\'s overlay editor at a time and keeps the tiles and the Left/Right switch in sync', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    await renderPage();
+    expect(screen.getAllByRole('button', { name: /overlaySensorAria/ })).toHaveLength(4);
+    expect(screen.getByRole('button', { name: 'devices.tryx.overlaySensorAria:{"n":1}' })).toHaveTextContent('Package (Temperature)');
+    expect(screen.getByRole('radio', { name: 'devices.tryx.splitAreaLeft' })).toBeChecked();
+
+    fireEvent.pointerDown(tile('Right'));
+
+    expect(selectedTile('Right')).toBe(true);
+    expect(screen.getByRole('radio', { name: 'devices.tryx.splitAreaRight' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'devices.tryx.overlaySensorAria:{"n":1}' })).not.toHaveTextContent('Package (Temperature)');
+
+    fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.splitAreaLeft' }));
+    expect(selectedTile('Left')).toBe(true);
+  });
+
+  it('an overlay edit posts only the selected area', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    await renderPage();
+    fireEvent.pointerDown(tile('Right'));
+
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'devices.tryx.overlayLineAria:{"n":1}' })); });
+    await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
+
+    expect(tryxApi.setTryxSplitOverlay).toHaveBeenCalledTimes(1);
+    const [areaArg, body] = vi.mocked(tryxApi.setTryxSplitOverlay).mock.calls[0];
+    expect(areaArg).toBe('right');
+    expect(body.overlay?.items).toHaveLength(1);
+  });
+
+  describe('stat rows keep their slots', () => {
+    const row = (n: number) => screen.getByRole('switch', { name: `devices.tryx.overlayLineAria:{"n":${n}}` });
+    const withLeft = (items: object[]) => {
+      const base = splitStatus(true);
+      mockGetTryxStatus.mockResolvedValue({ ...base, split: { ...base.split, left: { ...area, overlay: overlayOf(items) } } });
+    };
+
+    it('turning off a non-last stat leaves the next stat in its own row', async () => {
+      withLeft([statItem, { ...statItem, y: 0.62 }]);
+      await renderPage();
+      expect(row(1)).toBeChecked();
+      expect(row(2)).toBeChecked();
+
+      await act(async () => { fireEvent.click(row(1)); });
+      await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
+
+      expect(row(1)).not.toBeChecked();
+      expect(row(2)).toBeChecked();
+      expect(screen.getByRole('button', { name: 'devices.tryx.overlaySensorAria:{"n":2}' })).toHaveTextContent('Package (Temperature)');
+      expect(vi.mocked(tryxApi.setTryxSplitOverlay).mock.calls[0][1].overlay?.items).toHaveLength(1);
+    });
+
+    it('turning on stat 4 alone lights only row 4', async () => {
+      withLeft([statItem]);
+      await renderPage();
+
+      await act(async () => { fireEvent.click(row(4)); });
+      await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
+
+      expect(row(1)).toBeChecked();
+      expect(row(2)).not.toBeChecked();
+      expect(row(3)).not.toBeChecked();
+      expect(row(4)).toBeChecked();
+    });
+
+    it('a stat slot with no sensor stays on after another row changes', async () => {
+      withLeft([statItem, { sensorId: '', device: 'storage', label: '', x: 0.04, y: 0.62 }]);
+      await renderPage();
+      expect(row(2)).toBeChecked();
+
+      await act(async () => { fireEvent.click(row(1)); });
+      await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
+
+      expect(row(1)).not.toBeChecked();
+      expect(row(2)).toBeChecked();
+    });
+  });
+
+  it('keeps both areas\' edits when they come within the debounce window', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    await renderPage();
+
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'devices.tryx.overlayLineAria:{"n":2}' })); });
+    fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.splitAreaRight' }));
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'devices.tryx.overlayLineAria:{"n":1}' })); });
+    await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
+
+    const posted = vi.mocked(tryxApi.setTryxSplitOverlay).mock.calls.map(c => c[0]).sort();
+    expect(posted).toEqual(['left', 'right']);
+  });
+
+  it('flushes both areas\' pending edits when the page unmounts', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    const view = await renderPage();
+
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'devices.tryx.overlayLineAria:{"n":2}' })); });
+    fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.splitAreaRight' }));
+    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'devices.tryx.overlayLineAria:{"n":1}' })); });
+    view.unmount();
+
+    const posted = vi.mocked(tryxApi.setTryxSplitOverlay).mock.calls.map(c => c[0]).sort();
+    expect(posted).toEqual(['left', 'right']);
+  });
+
+  it('hides the overlay editor for an area the service sends no overlay for, keeping the badges', async () => {
+    const base = splitStatus(true);
+    mockGetTryxStatus.mockResolvedValue({ ...base, split: { ...base.split, left: { cpuBadge: false, gpuBadge: false } } });
+    await renderPage();
+    expect(screen.queryByRole('switch', { name: /overlayLineAria/ })).toBeNull();
+    expect(screen.getByRole('switch', { name: 'devices.tryx.splitCpuBadge' })).toBeInTheDocument();
+  });
+
+  it('turns each half\'s clip thumbnail back on a 180 degree screen', async () => {
+    const base = splitStatus(true);
+    mockGetTryxStatus.mockResolvedValue({
+      ...base,
+      state: { ...base.state, rotation: 180 },
+      split: { ...base.split, leftMedia: 'a.h264_1120x1080' },
+    });
+    vi.mocked(tryxApi.getTryxSplitMedia).mockResolvedValue([{ name: 'a.h264_1120x1080', thumb: 'http://svc/a.jpg', durationSec: 1, area: 'left' }]);
+    await renderPage();
+    await act(async () => { vi.advanceTimersByTime(10); });
+
+    const layer = tile('Left').querySelector('[class*="splitPreviewMedia"]') as HTMLElement;
+    expect(layer.style.transform).toBe('rotate(180deg)');
+  });
+
+  it('draws each half\'s own stats and badges in the preview', async () => {
+    const base = splitStatus(true);
+    mockGetTryxStatus.mockResolvedValue({
+      ...base,
+      split: { ...base.split, right: { ...area, overlay: { ...overlayOf([statItem]), align: 'right' }, gpuBadge: true, badgeSize: 'large' } },
+    });
+    await renderPage();
+
+    const left = within(tile('Left'));
+    expect(left.getByText('CPU Package')).toBeInTheDocument();
+    expect(left.queryByText('GPU')).toBeNull();
+    const right = within(tile('Right'));
+    expect(right.getByText('CPU Package').closest('[class*="previewStat"]')).toHaveStyle({ left: '96%' });
+    expect(right.getByText('GPU')).toBeInTheDocument();
+    expect(right.queryByText('CPU')).toBeNull();
+  });
+
+  it('drags a stat inside its half only, clamped to that half, and clears docked', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    await renderPage();
+    const stat = within(tile('Left')).getByText('CPU Package').closest('[class*="previewStat"]') as HTMLElement;
+    vi.spyOn(tile('Left'), 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100, x: 0, y: 0, toJSON: () => ({}),
+    });
+
+    fireEvent.pointerDown(stat, { clientX: 8, clientY: 12, pointerId: 1 });
+    fireEvent.pointerMove(stat, { clientX: 48, clientY: 12, pointerId: 1 });
+    fireEvent.pointerMove(stat, { clientX: 5000, clientY: -400, pointerId: 1 });
+    fireEvent.pointerUp(stat, { clientX: 5000, clientY: -400, pointerId: 1 });
+    await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
+
+    expect(tryxApi.setTryxSplitOverlay).toHaveBeenCalledTimes(1);
+    const [areaArg, body] = vi.mocked(tryxApi.setTryxSplitOverlay).mock.calls[0];
+    expect(areaArg).toBe('left');
+    expect(body.overlay?.items[0].x).toBe(1);
+    expect(body.overlay?.items[0].y).toBe(0);
+    expect(body.overlay?.docked).toBe(false);
+  });
+
+  it('dragging a stat in the other half selects it and still drags', async () => {
+    const base = splitStatus(true);
+    mockGetTryxStatus.mockResolvedValue({ ...base, split: { ...base.split, right: area } });
+    await renderPage();
+    const stat = within(tile('Right')).getByText('CPU Package').closest('[class*="previewStat"]') as HTMLElement;
+    vi.spyOn(tile('Right'), 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100, x: 0, y: 0, toJSON: () => ({}),
+    });
+
+    fireEvent.pointerDown(stat, { clientX: 8, clientY: 12, pointerId: 1 });
+    fireEvent.pointerMove(stat, { clientX: 48, clientY: 12, pointerId: 1 });
+    fireEvent.pointerUp(stat, { clientX: 48, clientY: 12, pointerId: 1 });
+    await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
+
+    expect(selectedTile('Right')).toBe(true);
+    const [areaArg, body] = vi.mocked(tryxApi.setTryxSplitOverlay).mock.calls[0];
+    expect(areaArg).toBe('right');
+    expect(body.overlay?.items[0].x).toBeCloseTo(0.24, 5);
+  });
+
+  it('shows the waiting notice only while an area has no clip', async () => {
+    mockGetTryxStatus.mockResolvedValue({ ...splitStatus(true), split: { ...splitStatus(true).split, waitingForClips: true } });
+    await renderPage();
+    expect(screen.getByText('devices.tryx.splitWaitingForClips')).toBeInTheDocument();
+  });
+
+  it('hides the waiting notice when both areas have clips', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    await renderPage();
+    expect(screen.queryByText('devices.tryx.splitWaitingForClips')).toBeNull();
+  });
+
+  it('shows Badge size only for the selected area with a badge on, and a pick posts it', async () => {
+    const base = splitStatus(true);
+    mockGetTryxStatus.mockResolvedValue({ ...base, split: { ...base.split, left: { ...area, cpuBadge: true, badgeSize: 'normal' } } });
+    await renderPage();
+    expect(screen.getAllByRole('radiogroup', { name: 'devices.tryx.splitBadgeSize' })).toHaveLength(1);
+
+    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.splitBadgeSizeLarge' })); });
+    await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
+
+    expect(tryxApi.setTryxSplitOverlay).toHaveBeenCalledWith('left', { ...area, cpuBadge: true, badgeSize: 'large' });
+    fireEvent.pointerDown(tile('Right'));
+    expect(screen.queryByRole('radiogroup', { name: 'devices.tryx.splitBadgeSize' })).toBeNull();
+  });
+
+  it('an overlay edit keeps the area\'s badgeSize', async () => {
+    const base = splitStatus(true);
+    const left = { ...area, gpuBadge: true, badgeSize: 'large' };
+    mockGetTryxStatus.mockResolvedValue({ ...base, split: { ...base.split, left } });
+    await renderPage();
+
+    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.alignRight' })); });
+    await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
+
+    expect(tryxApi.setTryxSplitOverlay).toHaveBeenCalledWith('left', expect.objectContaining({ gpuBadge: true, badgeSize: 'large' }));
+  });
+
+  it('a split edit the service never reports drops back after two polls, counted from the acknowledgement', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    let release: (ok: boolean) => void = () => {};
+    vi.mocked(tryxApi.setTryxSplitOverlay).mockImplementation(() => new Promise<boolean>(resolve => { release = resolve; }));
+    await renderPage();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.alignRight' }));
+    await act(async () => { vi.advanceTimersByTime(OVERLAY_DEBOUNCE_FOR_TEST); });
+    // A slow POST outlasts the two-poll window without flickering back.
+    await act(async () => { vi.advanceTimersByTime(TRYX_STATUS_POLL_MS * 3); });
+    expect(screen.getByRole('radio', { name: 'devices.tryx.alignRight' })).toBeChecked();
+
+    await act(async () => { release(true); });
+    await act(async () => { vi.advanceTimersByTime(TRYX_STATUS_POLL_MS * 2 + 100); });
+    expect(screen.getByRole('radio', { name: 'devices.tryx.alignLeft' })).toBeChecked();
+  });
+
+  it('deletes a clip from the split gallery through the confirm dialog', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    vi.mocked(tryxApi.getTryxSplitMedia).mockResolvedValue([{ name: 'a.h264_1120x1080', label: 'Alpha', durationSec: 1, area: 'left' }]);
+    vi.mocked(tryxApi.deleteTryxMedia).mockResolvedValue(true);
+    await renderPage();
+    openMedia();
+    await act(async () => { vi.advanceTimersByTime(10); });
+
+    fireEvent.click(screen.getByRole('button', { name: 'devices.tryx.deleteMediaAria' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'common.delete' })); });
+
+    expect(tryxApi.deleteTryxMedia).toHaveBeenCalledWith('a.h264_1120x1080');
+  });
+
+  it('a swap moves the gallery tags at once and refetches the lists', async () => {
+    mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+    const items = [
+      { name: 'a.h264_1120x1080', label: 'Alpha', durationSec: 1, area: 'left' as const },
+      { name: 'b.h264_1120x1080', label: 'Beta', durationSec: 1, area: 'right' as const },
+    ];
+    vi.mocked(tryxApi.getTryxSplitMedia).mockResolvedValue(items);
+    vi.mocked(tryxApi.swapTryxSplit).mockResolvedValue(true);
+    await renderPage();
+    openMedia();
+    await act(async () => { vi.advanceTimersByTime(10); });
+    expect(screen.getByText('Alpha')).toBeInTheDocument();
+    const before = vi.mocked(tryxApi.getTryxSplitMedia).mock.calls.length;
+
+    vi.mocked(tryxApi.getTryxSplitMedia).mockResolvedValue([{ ...items[0], area: 'right' }, { ...items[1], area: 'left' }]);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'devices.tryx.splitSwap' })); });
+
+    expect(tryxApi.swapTryxSplit).toHaveBeenCalled();
+    expect(vi.mocked(tryxApi.getTryxSplitMedia).mock.calls.length).toBeGreaterThan(before);
+    expect(screen.queryByText('Alpha')).toBeNull();
+    expect(screen.getByText('Beta')).toBeInTheDocument();
+  });
+
+  it('hides Badge size when the service does not report it', async () => {
+    const base = splitStatus(true);
+    mockGetTryxStatus.mockResolvedValue({ ...base, split: { ...base.split, left: { ...area, cpuBadge: true } } });
+    await renderPage();
+    expect(screen.queryByRole('radiogroup', { name: 'devices.tryx.splitBadgeSize' })).toBeNull();
+  });
+
+  describe('slideshow and gallery', () => {
+    const show = { enabled: false, intervalSec: 10, shuffle: false, finishVideos: true, paused: false };
+    const withShow = (paused = false) => {
+      const base = splitStatus(true);
+      return { ...base, split: { ...base.split, left: { ...area, slideshow: { ...show, paused } }, right: { ...area, sensors: [], slideshow: { ...show, paused } } } };
+    };
+
+    beforeEach(() => {
+      vi.mocked(tryxApi.setTryxSplitSlideshow).mockResolvedValue(true);
+    });
+
+    it('hides the slideshow controls when the service reports none', async () => {
+      mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+      await renderPage();
+      expect(screen.queryByText('devices.tryx.slideshow')).toBeNull();
+    });
+
+    it('a toggle posts the selected area\'s slideshow and the override settles on the polled status', async () => {
+      mockGetTryxStatus.mockResolvedValue(withShow());
+      await renderPage();
+    openMedia();
+      fireEvent.pointerDown(tile('Right'));
+
+      await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'devices.tryx.slideshow' })); });
+
+      expect(tryxApi.setTryxSplitSlideshow).toHaveBeenCalledWith('right', { enabled: true, intervalSec: 10, shuffle: false, finishVideos: true, paused: false });
+      // The service echoes it back with a different paused flag than the edit carried.
+      const echoed = withShow(true);
+      const withRight = (slideshow: object) => ({ ...echoed, split: { ...echoed.split, right: { ...echoed.split.right, slideshow } } });
+      mockGetTryxStatus.mockResolvedValue(withRight({ ...show, enabled: true, paused: true }));
+      await act(async () => { vi.advanceTimersByTime(TRYX_STATUS_POLL_MS + 100); });
+      expect(screen.getByText('devices.tryx.splitSlideshowPausedHint')).toBeInTheDocument();
+      // The match cleared the override, so a later change by another client shows at once, well before any timeout.
+      mockGetTryxStatus.mockResolvedValue(withRight({ ...show, enabled: false, paused: false }));
+      await act(async () => { window.dispatchEvent(new Event('focus')); });
+      expect(screen.getByRole('switch', { name: 'devices.tryx.slideshow' })).not.toBeChecked();
+    });
+
+    it('shows the split-specific hint while running', async () => {
+      mockGetTryxStatus.mockResolvedValue(withShow());
+      await renderPage();
+    openMedia();
+      expect(screen.getByText('devices.tryx.splitSlideshowHint')).toBeInTheDocument();
+      expect(screen.queryByText('devices.tryx.slideshowHint')).toBeNull();
+    });
+
+    it('shows the paused hint for a paused area', async () => {
+      mockGetTryxStatus.mockResolvedValue(withShow(true));
+      await renderPage();
+    openMedia();
+      expect(screen.getByText('devices.tryx.splitSlideshowPausedHint')).toBeInTheDocument();
+    });
+
+    it('lists the selected area its own clips plus the untagged ones', async () => {
+      mockGetTryxStatus.mockResolvedValue(splitStatus(true));
+      vi.mocked(tryxApi.getTryxSplitMedia).mockResolvedValue([
+        { name: 'a.h264_1120x1080', label: 'Alpha', durationSec: 1, area: 'left' },
+        { name: 'b.h264_1120x1080', label: 'Beta', durationSec: 1, area: 'right' },
+        { name: 'c.h264_1120x1080', label: 'Gamma', durationSec: 1 },
+      ]);
+      await renderPage();
+    openMedia();
+      await act(async () => { vi.advanceTimersByTime(10); });
+
+      expect(screen.getByText('Alpha')).toBeInTheDocument();
+      expect(screen.queryByText('Beta')).toBeNull();
+      expect(screen.getByText('Gamma')).toBeInTheDocument();
+
+      fireEvent.pointerDown(tile('Right'));
+      expect(screen.queryByText('Alpha')).toBeNull();
+      expect(screen.getByText('Beta')).toBeInTheDocument();
+      expect(screen.getByText('Gamma')).toBeInTheDocument();
+    });
+  });
+});
+
+describe('TryxDevicePage - play mode', () => {
+  const withMode = (playMode?: string) => ({ ...defaultStatus, playMode, slideshow: { enabled: false, intervalSec: 10, shuffle: false, finishVideos: true, paused: playMode !== 'single' } });
+
+  it('posts the chosen mode and disables the slideshow toggle while not Single', async () => {
+    mockGetTryxStatus.mockResolvedValue(withMode('loop'));
+    vi.mocked(tryxApi.setTryxPlayMode).mockResolvedValue(true);
+    await renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'devices.tryx.tabMedia' }));
+    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.playModeLoop' })); });
+
+    expect(tryxApi.setTryxPlayMode).toHaveBeenCalledWith('loop');
+    expect(screen.getByRole('switch', { name: 'devices.tryx.slideshow' })).toBeDisabled();
+    expect(screen.getByText('devices.tryx.playModeSlideshowHint')).toBeInTheDocument();
+  });
+
+  it('a rejected mode drops the override and refetches status', async () => {
+    mockGetTryxStatus.mockResolvedValue(withMode('single'));
+    vi.mocked(tryxApi.setTryxPlayMode).mockResolvedValue(false);
+    await renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'devices.tryx.tabMedia' }));
+    mockGetTryxStatus.mockClear();
+    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'devices.tryx.playModeLoop' })); });
+
+    expect(mockGetTryxStatus).toHaveBeenCalled();
+    expect(screen.getByRole('radio', { name: 'devices.tryx.playModeSingle' })).toBeChecked();
+  });
+
+  it('shows no control on a service without play mode', async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'devices.tryx.tabMedia' }));
+    expect(screen.queryByRole('radio', { name: 'devices.tryx.playModeLoop' })).toBeNull();
   });
 });

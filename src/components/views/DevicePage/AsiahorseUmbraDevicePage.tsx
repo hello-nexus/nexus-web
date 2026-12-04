@@ -50,6 +50,7 @@ import { localizeNumbers } from '../../../lib/units';
 import { useReportDeviceWaiting } from './deviceDetecting';
 import styles from './LianLiDevicePage.module.scss';
 import own from './AsiahorseUmbraDevicePage.module.scss';
+import { useScrollTopOnChange } from '../../../hooks/useScrollTopOnChange';
 
 const POLL_MS = 3000;
 type RestartKind = 'detect' | 'led';
@@ -88,6 +89,7 @@ export function AsiahorseUmbraDevicePage({ onSectionNavigate }: AsiahorseUmbraDe
   const [restartKind, setRestartKind] = useState<RestartKind | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const [tab, setTab] = useState<UmbraTab>('device');
+  const scrollRef = useScrollTopOnChange<HTMLDivElement>(tab);
   const [portIndex, setPortIndex] = useState<number | null>(null);
   const [asyncIndex, setAsyncIndex] = useState(0);
   const [colorSlot, setColorSlot] = useState(0);
@@ -276,7 +278,7 @@ export function AsiahorseUmbraDevicePage({ onSectionNavigate }: AsiahorseUmbraDe
         activeTab={tab}
         onTabChange={key => setTab(key as UmbraTab)}
       />
-      <div className={`${styles.pageBody} pageBody`}>
+      <div ref={scrollRef} className={`${styles.pageBody} pageBody`}>
         {tab === 'device' && (
           <>
             <SettingsSection title={t('devices.asiahorse-umbra.statusSection')} boxClassName={styles.sectionBox}>

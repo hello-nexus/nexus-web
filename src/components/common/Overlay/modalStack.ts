@@ -34,6 +34,27 @@ export function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
 }
 
+// Portaled popovers live outside the modal that opened them. Each one registers
+// here with its anchor so a modal's Tab trap can cycle through the ones anchored
+// inside it, instead of wrapping past them.
+const portaledPopovers = new Map<HTMLElement, HTMLElement>();
+
+export function registerPortaledPopover(popover: HTMLElement, anchor: HTMLElement): void {
+  portaledPopovers.set(popover, anchor);
+}
+
+export function unregisterPortaledPopover(popover: HTMLElement): void {
+  portaledPopovers.delete(popover);
+}
+
+function getTrapFocusables(container: HTMLElement): HTMLElement[] {
+  const focusable = getFocusableElements(container);
+  for (const [popover, anchor] of portaledPopovers) {
+    if (container.contains(anchor) && popover.isConnected) focusable.push(...getFocusableElements(popover));
+  }
+  return focusable;
+}
+
 /**
  * Select's open listbox (and DatePicker-style popups, and portaled Popovers)
  * can portal their interactive content straight onto document.body, outside
@@ -50,7 +71,7 @@ function isWithinPortaledControl(active: Element): boolean {
  * means. Leaves non-boundary Tab presses to the browser's native tab order.
  */
 export function applyTabTrap(e: KeyboardEvent, container: HTMLElement): void {
-  const focusable = getFocusableElements(container);
+  const focusable = getTrapFocusables(container);
   const active = document.activeElement;
 
   if (focusable.length === 0) {
@@ -84,6 +105,8 @@ function handleGlobalKeyDown(e: KeyboardEvent) {
   if (!top) return;
 
   if (e.key === 'Escape') {
+    // A popover over the modal already took this press (see Popover).
+    if (e.defaultPrevented) return;
     if (top.onEscape()) e.preventDefault();
     return;
   }

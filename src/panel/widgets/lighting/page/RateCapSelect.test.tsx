@@ -26,6 +26,32 @@ describe('RateCapSelect', () => {
     ]);
   });
 
+  it('shows the device default in place of Off and sends null when it is chosen', async () => {
+    api.setLightingMaxRate.mockResolvedValue({ error: false, msg: '' });
+    render(<RateCapSelect id="d1" value={15} defaultHz={15} onFail={vi.fn()} />);
+    const trigger = screen.getByRole('button', { name: 'lighting.ledMap.rateCap' });
+    expect(trigger.textContent).toContain('lighting.ledMap.rateCapDefault:{"hz":15}');
+    fireEvent.click(trigger);
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual([
+      'lighting.ledMap.rateCapDefault:{"hz":15}',
+      ...[30, 25, 20, 10, 5, 1].map(hz => `lighting.ledMap.rateCapHz:{"hz":${hz}}`),
+    ]);
+    fireEvent.click(screen.getByRole('option', { name: 'lighting.ledMap.rateCapHz:{"hz":30}' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'lighting.ledMap.rateCap' }).textContent).toContain('"hz":30'));
+    fireEvent.click(screen.getByRole('button', { name: 'lighting.ledMap.rateCap' }));
+    fireEvent.click(screen.getByRole('option', { name: 'lighting.ledMap.rateCapDefault:{"hz":15}' }));
+    expect(api.setLightingMaxRate).toHaveBeenLastCalledWith('d1', null);
+  });
+
+  it('lists an off-preset default once', () => {
+    render(<RateCapSelect id="d1" value={2} defaultHz={2} onFail={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'lighting.ledMap.rateCap' }));
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual([
+      'lighting.ledMap.rateCapDefault:{"hz":2}',
+      ...[30, 25, 20, 15, 10, 5, 1].map(hz => `lighting.ledMap.rateCapHz:{"hz":${hz}}`),
+    ]);
+  });
+
   it('lists an off-preset value as the selected option, sorted into place', () => {
     render(<RateCapSelect id="d1" value={2} onFail={vi.fn()} />);
     const trigger = screen.getByRole('button', { name: 'lighting.ledMap.rateCap' });

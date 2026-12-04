@@ -187,12 +187,14 @@ export function autoIconName(action: DeckAction | undefined, isFolder = false): 
       switch (action.action.op) {
         case 'rgbEffect': return 'Palette';
         case 'toggleWindow': return 'AppWindow';
+        case 'perfOverlayToggle': return 'Activity';
         case 'lightingBrightness':
         case 'lightingPowerToggle':
         case 'lightingBrightnessStep':
         case 'lightingPreset': return 'Lightbulb';
         case 'fanProfile':
         case 'coolingPreset': return 'Fan';
+        case 'displayPreset':
         case 'y70Power':
         case 'y70Brightness':
         case 'y70Rotation': return 'Monitor';

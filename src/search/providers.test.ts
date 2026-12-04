@@ -214,8 +214,8 @@ describe('buildEntries', () => {
   it('gates platform-bound entries on ctx.platform', () => {
     const win = idsOf(true);
     const mac = idsOf(true, { platform: 'macos' });
-    // Windows-only: tray toggle + row, lock/sleep, event viewer.
-    for (const id of ['toggle:tray', 'system:lock', 'system:sleep', 'diag:event-viewer']) {
+    // Windows-only: tray toggle + row, lock/sleep, event viewer, performance overlay.
+    for (const id of ['toggle:tray', 'system:lock', 'system:sleep', 'diag:event-viewer', 'setting:settings.perfOverlay.master.label']) {
       expect(win.has(id)).toBe(true);
       expect(mac.has(id)).toBe(false);
     }

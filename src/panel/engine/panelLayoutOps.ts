@@ -3,6 +3,7 @@ import { firstFreeRect, rectsOverlap, type PaginateCapacity } from './paginate';
 import { sizeToSpan } from './grid';
 import { createUuid } from '../../lib/uuid';
 import { clampFreeformSize } from './freeformResize';
+import { slotConfigForResize } from '../widgets/monitoring/perfSlots';
 
 interface WidgetRect { col: number; row: number; colSpan: number; rowSpan: number; }
 
@@ -548,6 +549,10 @@ export function tryResizeWidget(
   const placedCol = Math.max(0, Math.min(at ? at.col : source.col, cols - newColSpan));
   const placedRow = Math.max(0, Math.min(at ? at.row : source.row, rows - newRowSpan));
   const placed: PanelWidget = { ...source, size: newSize, col: placedCol, row: placedRow };
+  if (source.type === 'monitoring' && source.size !== newSize) {
+    const config = slotConfigForResize(source.config, source.size, newSize);
+    if (config !== source.config) placed.config = config;
+  }
   const placedRect: WidgetRect = { col: placedCol, row: placedRow, colSpan: newColSpan, rowSpan: newRowSpan };
 
   const sourceSiblings = layout.pages[sourcePageIdx].widgets.filter(w => w.id !== widgetId);

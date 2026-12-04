@@ -231,7 +231,7 @@ export function DiagnosticsView({ serviceOnline, connectionState, platform, tab:
   return (
     <div className={styles.diagnostics}>
       <ViewHeader title={t('diagnostics.title')} tabs={tabs} activeTab={tab} onTabChange={onTabChange} />
-      <div className={`${styles.tabContent} ${tab === 'cooling' ? styles.tabContentFill : ''} pageBody`}>
+      <div key={tab} data-testid="diagnostics-tab-content" className={`${styles.tabContent} ${tab === 'cooling' ? styles.tabContentFill : ''} pageBody`}>
         {renderTab()}
       </div>
     </div>

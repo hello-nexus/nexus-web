@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import classNames from 'classnames';
+import { registerPortaledPopover, unregisterPortaledPopover } from '../Overlay/modalStack';
 import { usePortalRoot } from '../ThemeScope/ThemeScope';
 import styles from './Popover.module.scss';
 
@@ -16,7 +17,8 @@ export type PopoverPlacement =
 export interface PopoverProps {
   open: boolean;
   /** Called for an outside press, a scroll of an ancestor, or Escape; `event` is the one that asked, so a caller can tell where a press landed. */
-  onClose: (event?: Event) => void;
+  /** Return false to decline the close (the popover stays open); anything else counts as closed. */
+  onClose: (event?: Event) => void | boolean;
   children: ReactNode;
   /**
    * The element the popover is anchored to. Used for click-outside detection
@@ -78,6 +80,9 @@ export function Popover({
   gap = GAP,
 }: PopoverProps) {
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  // Set by a press that React routes through this popover's tree, which includes a popover portaled out of it
+  // (a picker opened from inside this one). The DOM contains() test cannot see such a press, so the flag does.
+  const pressedWithinRef = useRef(false);
   const portalRoot = usePortalRoot();
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
 
@@ -131,22 +136,39 @@ export function Popover({
 
   useEffect(() => {
     if (!open) return;
+    pressedWithinRef.current = false;
     const onMouseDown = (e: MouseEvent) => {
+      if (pressedWithinRef.current) {
+        pressedWithinRef.current = false;
+        return;
+      }
       const target = e.target as Node;
       const inAnchor = anchorRef.current?.contains(target) ?? false;
       const inPopover = popoverRef.current?.contains(target) ?? false;
       if (!inAnchor && !inPopover) onClose(e);
     };
+    // Capture phase: a close marks Escape defaultPrevented so the modal stack skips it. The
+    // event is not stopped, so listeners after this one (a select menu) still see it.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose(e);
+      if (e.key !== 'Escape') return;
+      if (onClose(e) !== false) e.preventDefault();
     };
     document.addEventListener('mousedown', onMouseDown);
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('mousedown', onMouseDown);
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
     };
   }, [open, onClose, anchorRef]);
+
+  // Lets a modal's Tab trap reach this popover when it is anchored inside the modal.
+  useEffect(() => {
+    const el = popoverRef.current;
+    const anchor = anchorRef.current;
+    if (!open || !portal || !el || !anchor) return;
+    registerPortaledPopover(el, anchor);
+    return () => unregisterPortaledPopover(el);
+  }, [open, portal, anchorRef]);
 
   if (!open) return null;
 
@@ -157,6 +179,7 @@ export function Popover({
       aria-label={ariaLabel}
       className={classNames(styles.popover, portal ? styles.portaled : styles[`placement_${placement.replace('-', '_')}`], className)}
       style={portal ? { top: coords?.top ?? 0, left: coords?.left ?? 0, visibility: coords ? undefined : 'hidden' } : undefined}
+      onMouseDown={() => { pressedWithinRef.current = true; }}
       data-portaled-popover={portal || undefined}
       data-skin-part="surface"
     >

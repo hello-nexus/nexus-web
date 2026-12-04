@@ -1,0 +1,18 @@
+@use '../../../styles/text' as *;
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.label {
+  @include text-caption;
+  color: var(--text-dim);
+}

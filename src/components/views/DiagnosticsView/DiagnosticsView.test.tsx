@@ -638,6 +638,20 @@ describe('DiagnosticsView tabs', () => {
     );
   }
 
+  it('shows the top of a tab after switching tabs from a scrolled one', () => {
+    const view = (tab: string) => (
+      <ToastProvider>
+        <DiagnosticsView serviceOnline={true} connectionState="online" platform="" tab={tab} onTabChange={vi.fn()} />
+      </ToastProvider>
+    );
+    const { rerender } = render(view('summary'));
+    screen.getByTestId('diagnostics-tab-content').scrollTop = 400;
+
+    rerender(view('system'));
+
+    expect(screen.getByTestId('diagnostics-tab-content').scrollTop).toBe(0);
+  });
+
   it('defaults to the summary tab without forcing a route write', () => {
     const onTabChange = vi.fn();
     renderDiagnosticsView({ tab: null, onTabChange });

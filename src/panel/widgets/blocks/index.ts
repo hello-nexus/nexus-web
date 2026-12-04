@@ -11,6 +11,7 @@ export const blocksApp: AppManifest = {
     sizes: ['2x2', '4x2'],
     defaultSize: '2x2',
     supportsImmersive: { portrait: true, landscape: false },
+    immersiveSwipeCloses: false,
     hasConfig: false,
     touch: true,
     panelOnly: true,

@@ -39,7 +39,7 @@ export function useSensorLookup() {
  * receives the resolved sensor (undefined while it has no reading) so a caller
  * can derive a default range.
  */
-export function SensorPicker({ lookup, category, sensor, onChange, disabled, className, categories, sensorTypes, automatic, isUnavailable, unavailableSuffix }: {
+export function SensorPicker({ lookup, category, sensor, onChange, disabled, className, categories, sensorTypes, automatic, isUnavailable, unavailableSuffix, placeholder }: {
   /** The caller's own useSensorLookup, so a row subscribes to the sensors once. */
   lookup: ReturnType<typeof useSensorLookup>;
   category: string;
@@ -56,6 +56,8 @@ export function SensorPicker({ lookup, category, sensor, onChange, disabled, cla
   /** Marks a sensor the caller cannot accept (e.g. one already tracked elsewhere): it is listed disabled with `unavailableSuffix`, never auto-picked, and a device whose sensors are all unavailable is disabled too. The caller keeps its own current sensor available. */
   isUnavailable?: (category: string, option: SensorOption) => boolean;
   unavailableSuffix?: string;
+  /** Text for the sensor Select while no sensor is chosen yet, instead of the "unavailable" wording; for a picker that starts empty. */
+  placeholder?: string;
 }) {
   const { t } = useTranslation();
   const { sensors, extras, networkSensors, resolve } = lookup;
@@ -105,7 +107,7 @@ export function SensorPicker({ lookup, category, sensor, onChange, disabled, cla
         className={styles.sensor}
         value={sensorValue}
         options={sensorOptions}
-        placeholder={sensorMissing ? t('monitoring.sensorMissing') : t('lighting.sensor.unavailable')}
+        placeholder={sensorMissing ? t('monitoring.sensorMissing') : (placeholder ?? t('lighting.sensor.unavailable'))}
         onChange={next => {
           if (automatic && next === AUTOMATIC_VALUE) {
             automatic.onSelect();
