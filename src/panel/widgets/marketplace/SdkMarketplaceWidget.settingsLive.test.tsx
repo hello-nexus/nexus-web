@@ -73,6 +73,20 @@ describe('SDK tile live settings', () => {
   });
 });
 
+describe('SDK tile manifest defaults', () => {
+  const withDefaults = { id: 'com.example.app', name: 'Demo', capabilities: {}, settings: [{ key: 'zone', type: 'string', default: 'UTC' }, { key: 'color', type: 'string', default: 'blue' }] } as never;
+
+  it('gives the widget the declared defaults under what the service stored', async () => {
+    render(
+      <MultiplexContext.Provider value={ctx}>
+        <SdkMarketplaceWidget listing={withDefaults} instanceId="inst-1" size="2x2" />
+      </MultiplexContext.Provider>,
+    );
+    await act(async () => {});
+    expect(last()).toEqual({ zone: 'UTC', color: 'red' });
+  });
+});
+
 describe('SDK tile settings ordering and lifetime', () => {
   const frame = (values: Record<string, unknown>, revision?: number) =>
     act(() => listeners.get('app-settings/inst-1')!({ values, revision }));

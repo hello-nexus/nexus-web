@@ -17,6 +17,23 @@ export interface WidgetSettingsPatch {
   reset?: string[];
 }
 
+/**
+ * The manifest's declared defaults under the stored values. The service merges defaults only for an instance
+ * that resolves to a placement, so a catalog or Wingman preview, or a tile before its placement persists, would
+ * otherwise reach the widget with `{}`.
+ */
+export function withSettingDefaults(
+  entries: readonly { key: string; default?: unknown }[] | undefined,
+  values: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!entries || entries.length === 0) return values;
+  const out: Record<string, unknown> = {};
+  for (const entry of entries) {
+    if (entry.default !== undefined) out[entry.key] = entry.default;
+  }
+  return { ...out, ...values };
+}
+
 export type WidgetSettingsListener = (values: Record<string, unknown>) => void;
 
 /** Structural equality for JSON-shaped settings values (key order ignored). */

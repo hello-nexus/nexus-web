@@ -14,7 +14,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { postService } from '../../../api/service';
 import { createAppDispatch } from '../../../sandbox/appDispatch';
 import { useToastSafe } from '../../../components/common/Toast/Toast';
-import { WidgetSettingsBridge, appSettingsTopic } from '../../../widgets/settingsBridge';
+import { WidgetSettingsBridge, appSettingsTopic, withSettingDefaults } from '../../../widgets/settingsBridge';
 import type { AppInstalledListing } from '../../../widgets/types';
 import { SandboxedWidget } from '../../../sandbox/SandboxedWidget';
 import { usePanelPreview } from '../common/PanelPreviewContext';
@@ -68,7 +68,8 @@ export function SdkMarketplaceWidget({ listing, instanceId, sandboxSurface, size
   // Per-instance settings via the shared settings bridge. Preview skips the
   // bridge entirely - get() fire-and-forgets a network load on first call.
   const settingsBridge = useMemo(() => WidgetSettingsBridge.for(instanceId), [instanceId]);
-  const [settings, setSettings] = useState<Record<string, unknown>>(() => (preview ? {} : settingsBridge.get()));
+  const [stored, setSettings] = useState<Record<string, unknown>>(() => (preview ? {} : settingsBridge.get()));
+  const settings = useMemo(() => withSettingDefaults(listing.settings, stored), [listing.settings, stored]);
   useEffect(() => {
     if (preview) return;
     const release = settingsBridge.retain();
