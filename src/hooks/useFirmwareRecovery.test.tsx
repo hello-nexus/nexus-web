@@ -190,6 +190,21 @@ describe('useRecoverConfirm, choose device', () => {
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
+  it('ignores Escape and a backdrop click while the post is in flight', async () => {
+    let resolve!: (v: { started: boolean }) => void;
+    vi.mocked(recoverFirmware).mockReturnValue(new Promise(r => { resolve = r; }));
+    mountModal(CHOOSE_ROW, false);
+    fireEvent.click(screen.getByRole('checkbox'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'devices.firmware.recovery.action' }));
+      await Promise.resolve();
+    });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('alertdialog'));
+    expect(screen.getByRole('checkbox')).toBeTruthy();
+    await act(async () => { resolve({ started: true }); await Promise.resolve(); });
+  });
+
   it('opens nothing when the row has no candidates', () => {
     mountModal({ ...ROW, recoverAgain: [] } as FirmwareStatusItem, true);
     expect(screen.queryByRole('checkbox')).toBeNull();
@@ -209,5 +224,55 @@ describe('useRecoverConfirm, started type', () => {
     expect(hook.result.current.startedType).toBe('q60');
     hook.rerender({ row: null });
     expect(hook.result.current.startedType).toBeNull();
+  });
+});
+
+describe('useRecoverConfirm, run end', () => {
+  const AGAIN = { firmwareType: 'smarthub', name: 'HYTE SmartHub', version: '1.0.2' };
+  const AGAIN_ROW = { ...ROW, deviceType: 'np50', needsRecovery: false, recoveryState: '', recoverAgain: [AGAIN] } as FirmwareStatusItem;
+  const fl = (over: Partial<FlashStatus>): FlashStatus => ({
+    active: false, deviceType: 'smarthub', version: '1.0.2', phase: 'idle', percent: 0, message: '', success: false, error: '', ...over,
+  });
+
+  async function startAgain(row: FirmwareStatusItem | null | undefined) {
+    vi.mocked(recoverFirmwareAgain).mockResolvedValue({ started: true });
+    const hook = renderHook(
+      ({ st }) => useRecoverConfirm(() => {}, st, undefined, row),
+      { initialProps: { st: null as FlashStatus | null } },
+    );
+    act(() => hook.result.current.requestChoose(AGAIN_ROW, true));
+    await act(async () => {
+      (hook.result.current.modal as ReactElement<{ onConfirm: (c: typeof AGAIN) => void }>).props.onConfirm(AGAIN);
+      await Promise.resolve();
+    });
+    return hook;
+  }
+
+  it('pins a recover-again to its row, then drops the pin and started type when the flash ends', async () => {
+    const hook = await startAgain(null);
+    expect(hook.result.current.recoverAgainOrigin).toEqual({ rowKey: 'np50', deviceType: 'smarthub' });
+    expect(hook.result.current.startedType).toBe('smarthub');
+
+    hook.rerender({ st: fl({ active: true, phase: 'downloading' }) });
+    expect(hook.result.current.recoverAgainOrigin).not.toBeNull();
+    hook.rerender({ st: fl({ phase: 'done', success: true }) });
+    expect(hook.result.current.recoverAgainOrigin).toBeNull();
+    expect(hook.result.current.startedType).toBeNull();
+  });
+
+  it('drops both on a failed run even while a recovery row is shown', async () => {
+    const hook = await startAgain(ROW);
+    hook.rerender({ st: fl({ active: true, phase: 'downloading' }) });
+    hook.rerender({ st: fl({ phase: 'failed', error: 'x' }) });
+    expect(hook.result.current.recoverAgainOrigin).toBeNull();
+    expect(hook.result.current.startedType).toBeNull();
+  });
+
+  it('keeps startedType after a success while the recovery row is still shown', async () => {
+    const hook = await startAgain(ROW);
+    hook.rerender({ st: fl({ active: true, phase: 'downloading' }) });
+    hook.rerender({ st: fl({ phase: 'done', success: true }) });
+    expect(hook.result.current.startedType).toBe('smarthub');
+    expect(hook.result.current.recoverAgainOrigin).toBeNull();
   });
 });

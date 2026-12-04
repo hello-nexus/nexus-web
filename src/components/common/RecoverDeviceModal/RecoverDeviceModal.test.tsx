@@ -40,6 +40,18 @@ describe('RecoverDeviceModal', () => {
     expect(onCancel).not.toHaveBeenCalled();
   });
 
+  it('ignores Escape and a backdrop click while busy, and honors them when idle', () => {
+    const onCancel = vi.fn();
+    const { rerender } = render(<RecoverDeviceModal candidates={CANDIDATES} busy onConfirm={vi.fn()} onCancel={onCancel} />);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('alertdialog'));
+    expect(onCancel).not.toHaveBeenCalled();
+
+    rerender(<RecoverDeviceModal candidates={CANDIDATES} onConfirm={vi.fn()} onCancel={onCancel} />);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
   it('shows a refusal message and disables Recover while busy', () => {
     render(<RecoverDeviceModal candidates={CANDIDATES} busy error="Another flash is running" onConfirm={vi.fn()} onCancel={vi.fn()} />);
     expect(screen.getByText('Another flash is running')).toBeTruthy();

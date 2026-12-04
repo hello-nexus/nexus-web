@@ -83,9 +83,12 @@ export function useRecoverConfirm(
     }
     if (!started.sawActive || (status.phase !== 'done' && status.phase !== 'failed')) return;
     startedRef.current = null;
+    // A success keeps startedType while the recovery row is still shown so its "restored" line stays until the row drops.
+    setRecoverAgainOrigin(null);
+    if (status.phase === 'failed' || !recoveryRow) setStartedType(null);
     onFinished?.();
     if (status.phase === 'done' && status.success) push({ title: t('devices.firmware.recovery.restored', { name: started.name }) });
-  }, [status, push, t, onFinished]);
+  }, [status, push, t, onFinished, recoveryRow]);
 
   // The recovery row going away ends the run's "restored" state, so a row that strands later starts clean.
   useEffect(() => {
