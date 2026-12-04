@@ -728,6 +728,7 @@
   "dashboard.displayPanels": "Painéis de tela",
   "datepicker.nextMonth": "Próximo mês",
   "datepicker.nextYear": "Próximo ano",
+  "datepicker.placeholder": "Escolha uma data",
   "datepicker.popup": "Seletor de data",
   "datepicker.prevMonth": "Mês anterior",
   "datepicker.prevYear": "Ano anterior",

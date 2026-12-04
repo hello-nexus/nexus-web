@@ -58,6 +58,7 @@ import { SettingsSection } from '../../components/common/SettingsSection/Setting
 import { ClockWorldView } from '../../panel/widgets/clock/ClockWorldView';
 import { CLOCK_DESIGNS } from '../../panel/widgets/clock/designs';
 import { useUnitPrefs } from '../../hooks/useUiSettings';
+import { DEV_TOOLS } from '../../lib/devTools';
 import { MediaCropper } from '../../components/common/MediaCropper/MediaCropper';
 import type { NormalizedCrop } from '../../components/common/MediaCropper/MediaCropper';
 import { serializeCrop } from '../../components/common/MediaCropper/mediaCrop';
@@ -878,27 +879,29 @@ export function PromptHost(p: HostProps) {
   );
 }
 
-// The first child is the trigger and the second the content. The native popover is portaled and confined to
-// the tile; the user closes it with an outside press, Escape or a scroll, which hides it at once and fires `close`
-// even when the app ignores the event.
+// The first child is the trigger and the second the content; the author component always sends both. The native
+// popover is portaled and confined to the tile; the user closes it with an outside press, Escape or a scroll,
+// which hides it at once and fires `close` even when the app ignores the event.
 export function PopoverHost(p: HostProps) {
-  const [trigger, content] = Children.toArray(p.children);
+  const parts = Children.toArray(p.children);
+  const [trigger, content] = parts;
+  if (DEV_TOOLS && parts.length > 2) console.warn(`Popover takes a trigger and one content child, got ${parts.length} children; the extra ones are ignored`);
   const anchorRef = useRef<HTMLSpanElement | null>(null);
   const tileBounds = useTileBounds();
   const [shown, dismiss] = useDismissable(!!p.open);
-  const role = oneOf(p.role, ['dialog', 'menu'] as const) ?? 'dialog';
   return (
     <>
-      <span ref={anchorRef} style={{ display: 'inline-flex', minWidth: 0 }}>{trigger}</span>
+      <span ref={anchorRef} style={{ display: 'flex', minWidth: 0, flex: p.grow ? 1 : '0 1 auto' }}>{trigger}</span>
       <Popover
         open={shown && content !== undefined}
         onClose={() => { dismiss(); p.__events?.close?.(); }}
         anchorRef={anchorRef}
         placement={oneOf(p.placement, POPOVER_PLACEMENTS)}
-        role={role}
         ariaLabel={str(p.ariaLabel)}
         portal
         boundsRef={tileBounds ?? undefined}
+        shrinkToBounds
+        manageFocus
       >
         {content}
       </Popover>
@@ -906,16 +909,18 @@ export function PopoverHost(p: HostProps) {
   );
 }
 
-// A date field with the native month popup, confined to the tile. The shown day answers a pick at once.
+// A date field with the native month popup, confined to the tile. The shown day answers a pick at once, and a
+// missing or invalid `value` shows the placeholder.
 export function DatePickerHost(p: HostProps) {
   const valueIn = parseIsoDay(p.value);
   const [value, setValue] = useOptimisticValue(valueIn);
   const min = parseIsoDay(p.min);
   const max = parseIsoDay(p.max);
-  const fallback = useState(localMidnight)[0];
+  const { t } = useTranslation();
   return (
     <DatePicker
-      value={toIsoDay(value ?? fallback)}
+      value={value === undefined ? '' : toIsoDay(value)}
+      placeholder={t('datepicker.placeholder')}
       min={min === undefined ? undefined : toIsoDay(min)}
       max={max === undefined ? undefined : toIsoDay(max)}
       ariaLabel={str(p.ariaLabel)}

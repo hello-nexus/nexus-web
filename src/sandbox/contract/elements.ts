@@ -305,7 +305,6 @@ export const UI_ELEMENTS = {
   'ui-notice': { properties: ['tone', 'role', 'actions', 'dismissible'], events: ['action', 'dismiss'] },
   // A tab strip for switching inside a tile; `tabs` is [{ key, label, icon?, disabled?, tooltip?, ariaLabel? }].
   'ui-tabs': { properties: ['tabs', 'value', 'fullWidth', 'ariaLabel'], events: ['change'] },
-  // --- Batch 2 ---
   // A settings row: label, description and optional state chip on the left, the child control on the right.
   'ui-settingrow': { properties: ['label', 'description', 'icon', 'state', 'disabled'] },
   // A monitored-thing row. `chip` is { label, tone }; a boolean `toggle` draws the switch (fires `toggle`);
@@ -339,10 +338,10 @@ export const UI_ELEMENTS = {
   // Plays an enter or exit animation on its children. `show` false plays the exit, then draws nothing;
   // a new `trigger` value replays the enter.
   'ui-animate': { properties: ['kind', 'duration', 'delay', 'show', 'trigger', 'grow'] },
-  // --- Batch 3 ---
-  // Two children: the first is the trigger, the second the content shown in a card beside it while `open`.
-  // The host keeps it inside the tile; `close` fires on an outside press, Escape or a scroll, and the host hides it at once.
-  'ui-popover': { properties: ['open', 'placement', 'role', 'ariaLabel'], events: ['close'] },
+  // Two children, always both present (the author component wraps each): the first is the trigger, the second the
+  // content shown in a card beside it while `open`. The host keeps the card inside the tile; `close` fires on an
+  // outside press, Escape or a scroll, and the host hides it at once.
+  'ui-popover': { properties: ['open', 'placement', 'ariaLabel', 'grow'], events: ['close'] },
   // A date field that opens a month popup. `value`, `min` and `max` are YYYY-MM-DD days; `change` carries the picked day.
   'ui-datepicker': { properties: ['value', 'min', 'max', 'ariaLabel'], events: ['change'] },
   // A grid of native emoji in categories. `select` carries the emoji; the emoji data stays host-side.

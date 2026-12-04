@@ -6,7 +6,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { tooltipOpenDelay, notifyTooltipOpen, notifyTooltipClose } from '../tooltipDelay';
 import { usePortalRoot } from '../ThemeScope/ThemeScope';
 import { useTileBounds } from '../TileBounds/TileBounds';
-import { placeTooltip, popupBounds } from '../TileBounds/tileBoundsGeometry';
+import { fitToBounds, placeTooltip, popupBounds } from '../TileBounds/tileBoundsGeometry';
 import { isRestoringModalFocus, onModalOpen } from '../Overlay/modalStack';
 import styles from './InfoTooltip.module.scss';
 
@@ -137,12 +137,15 @@ export function InfoTooltip({ message, ariaLabel, side = 'bottom', className, ic
       const tip = tooltipRef.current;
       if (!el || !tip) return;
       const r = el.getBoundingClientRect();
+      const bounds = popupBounds(tileBounds?.current);
+      // Inside a tile the box shrinks to the tile and scrolls; it is capped before it is measured.
+      if (tileBounds) fitToBounds(tip, bounds, VIEWPORT_MARGIN);
       // Measure the rendered tooltip so we can place its top-left corner exactly
       // (no CSS transform) and clamp the whole box inside the viewport.
       const tw = tip.offsetWidth;
       const th = tip.offsetHeight;
       // Inside a sandboxed tile the box is the tile, not the viewport, and a side with no room flips.
-      setCoords(placeTooltip(side, r, tw, th, popupBounds(tileBounds?.current), OFFSET, VIEWPORT_MARGIN, tileBounds !== null));
+      setCoords(placeTooltip(side, r, tw, th, bounds, OFFSET, VIEWPORT_MARGIN, tileBounds !== null));
     };
     reposition();
     // Capture phase so ancestor scrollers (e.g. .content) also trigger us.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clampAxis, flipSide, placeTooltip, popupBounds } from './tileBoundsGeometry';
+import { clampAxis, fitToBounds, flipSide, placeTooltip, popupBounds } from './tileBoundsGeometry';
 
 const view = { width: 1000, height: 800 };
 const box = (left: number, top: number, w: number, h: number) => ({ getBoundingClientRect: () => ({ left, top, right: left + w, bottom: top + h, width: w, height: h }) }) as unknown as Element;
@@ -38,5 +38,24 @@ describe('placeTooltip', () => {
     expect(placeTooltip('top', anchor, 60, 20, bounds, 8, 8, true).top).toBe(88);
     expect(placeTooltip('top', anchor, 60, 20, bounds, 8, 8, false).top).toBe(58);
     expect(flipSide('top', anchor, 60, 400, bounds, 8, 8)).toBe('top');
+  });
+});
+
+describe('fitToBounds', () => {
+  const bounds = { left: 100, top: 50, right: 300, bottom: 200 };
+  it('caps size to the box minus the margins and scrolls', () => {
+    const el = document.createElement('div');
+    fitToBounds(el, bounds, 8);
+    expect(el.style.maxWidth).toBe('184px');
+    expect(el.style.maxHeight).toBe('134px');
+    expect(el.style.overflow).toBe('auto');
+    expect(el.style.minWidth).toBe('');
+  });
+  it('lifts min-width on request and lets a bigger box grow it back', () => {
+    const el = document.createElement('div');
+    fitToBounds(el, bounds, 8, true);
+    expect(el.style.minWidth).toBe('0px');
+    fitToBounds(el, { ...bounds, right: 500 }, 8);
+    expect(el.style.maxWidth).toBe('384px');
   });
 });

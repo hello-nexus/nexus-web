@@ -350,7 +350,7 @@ File `manifest.json`:
 
 ## notes-markdown
 
-Notes. Path A. Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. Editing goes through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` wrapping `EmojiPicker`: the first child is the trigger, the second the content.
+Notes. Path A. Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. The title is edited through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` with the trigger as a prop and `EmojiPicker` as its content. Keeping the title apart from the body means a confirmed prompt can never overwrite the text.
 
 File `index.tsx`:
 
@@ -359,31 +359,40 @@ import { mount, useLocalState } from '@hello-nexus/sdk';
 import { Stack, Scroll, Text, Markdown, Button, PromptDialog, Popover, EmojiPicker } from '@hello-nexus/sdk/ui';
 
 function App() {
-  const [s, set] = useLocalState({ note: '# Notes\n\nTap **Edit** to change this text.\n\n- Markdown renders in the host\n- Links open only when they are https', editing: false, picking: false });
+  // The title is its own field, so confirming the prompt never touches the body.
+  const [s, set] = useLocalState({
+    title: 'Notes',
+    body: 'Tap **Edit** to rename this note.\n\n- Markdown renders in the host\n- Links open only when they are https',
+    editing: false,
+    picking: false,
+  });
   return (
     <Stack direction="column" gap={8} padding={12} grow>
       <Scroll direction="vertical" grow>
-        <Markdown value={s.note} size={13} />
+        <Markdown value={`# ${s.title}\n\n${s.body}`} size={13} />
       </Scroll>
       <Stack direction="row" gap={8} justify="end">
-        {/* Popover takes the trigger first, then the content; set open false in onClose. */}
-        <Popover open={s.picking} placement="top-end" ariaLabel="Add an emoji" onClose={() => set({ picking: false })}>
-          <Button label="Emoji" size="sm" variant="ghost" onPress={() => set({ picking: !s.picking })} />
-          <EmojiPicker searchable onSelect={(emoji) => set({ note: `${s.note} ${emoji}`, picking: false })} />
+        {/* The trigger is a prop and the card content its children; set open false in onClose. */}
+        <Popover
+          open={s.picking}
+          placement="top-end"
+          ariaLabel="Add an emoji"
+          onClose={() => set({ picking: false })}
+          trigger={<Button label="Emoji" size="sm" variant="ghost" onPress={() => set({ picking: !s.picking })} />}
+        >
+          <EmojiPicker searchable onSelect={(emoji) => set({ body: `${s.body} ${emoji}`, picking: false })} />
         </Popover>
-        <Button label="Edit" size="sm" onPress={() => set({ editing: true })} />
+        <Button label="Rename" size="sm" onPress={() => set({ editing: true })} />
       </Stack>
       {/* The user can always cancel; the dialog opens again when editing goes false then true. */}
       <PromptDialog
         open={s.editing}
-        title="Edit note"
-        message="One line of text or markdown."
-        initialValue={s.note.split('\n')[0]}
-        required={false}
-        onConfirm={(v) => set({ note: v, editing: false })}
+        title="Rename note"
+        initialValue={s.title}
+        onConfirm={(v) => set({ title: v, editing: false })}
         onCancel={() => set({ editing: false })}
       />
-      <Text value={`${s.note.length} characters`} tone="text-dim" size={11} />
+      <Text value={`${s.body.length} characters`} tone="text-dim" size={11} />
     </Stack>
   );
 }
@@ -645,7 +654,7 @@ const SERVICES = [
 function App() {
   const { title = 'Status' } = useSettings<Settings>();
   // The switches and the pickers answer at once; the app stores what the user chose.
-  const [s, set] = useLocalState({ enabled: { sync: true, backup: true, update: false } as Record<string, boolean>, every: 15, mode: 'balanced' });
+  const [s, set] = useLocalState({ enabled: { sync: true, backup: true, update: false } as Record<string, boolean>, every: 15, mode: 'balanced', notify: true });
   const running = SERVICES.filter((x) => s.enabled[x.id]).length;
   return (
     <Scroll direction="vertical" gap={8} padding={12} grow>
@@ -674,7 +683,7 @@ function App() {
         />
       </SettingRow>
       <SettingRow label="Notify on failure">
-        <Toggle value={s.enabled.sync} label="Notify on failure" onChange={(on) => set({ enabled: { ...s.enabled, sync: on } })} />
+        <Toggle value={s.notify} label="Notify on failure" onChange={(on) => set({ notify: on })} />
       </SettingRow>
     </Scroll>
   );

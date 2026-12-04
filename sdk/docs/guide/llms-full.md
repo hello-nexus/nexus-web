@@ -1193,7 +1193,7 @@ A date field with a month popup, kept inside the tile. Days are `YYYY-MM-DD` str
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `value` | `string` | yes | The chosen day. The picked day shows at once, and reverts to this value if you do not change it within a short wait (see Limits). |
+| `value` | `string` | yes | The chosen day. An empty or invalid string means no date: the field shows a placeholder and the popup opens on the current month. The picked day shows at once, and reverts to this value if you do not change it within a short wait (see Limits). |
 | `min` | `string` | no | Days before this one cannot be picked. |
 | `max` | `string` | no | Days after this one cannot be picked. |
 | `ariaLabel` | `string` | no | The accessible name of the field. |
@@ -1377,11 +1377,12 @@ A card shown beside a trigger while `open`, kept inside the tile. Two children: 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `open` | `boolean` | yes |  |
+| `trigger` | `ReactNode` | yes | The element the card opens beside, usually a `Button` that flips `open`. |
+| `children` | `ReactNode` | no | The card content. |
 | `placement` | `'bottom-start' \| 'bottom-end' \| 'right-start' \| 'right-end' \| 'top-start' \| 'top-end' \| 'left-start'` | no | Where the card opens: `bottom-start` (default), `bottom-end`, `right-start`, `right-end`, `top-start`, `top-end` or `left-start`. It flips or shifts when there is no room. |
-| `role` | `'dialog' \| 'menu'` | no | The card's accessible role: `dialog` (default) or `menu`. |
 | `ariaLabel` | `string` | no | The accessible name of the card. |
+| `grow` | `boolean` | no | Lets the trigger grow in a row or column, as `grow` does on `Stack`. |
 | `onClose` | `() => void` | no |  |
-| `children` | `ReactNode` | no |  |
 
 ### Supporting types
 
@@ -1409,7 +1410,7 @@ The transform of a `Manipulable`: centre as 0..1 of the layer box, scale multipl
 
 #### `ChartCandle`
 
-One candle of a `mode: 'candle'` series. `t` is epoch milliseconds (the index when omitted); the host widens `h` and `l` to hold `o` and `c`. A close at or above the open draws in the good tone, a lower close in the bad tone.
+One candle of a `mode: 'candle'` series. `t` is epoch milliseconds; give it on every candle or on none, since one candle without it makes the index the x of all of them. A swapped `h` and `l` are put right, and both are widened to hold `o` and `c`. A close at or above the open draws in the good tone, a lower close in the bad tone.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -1635,7 +1636,7 @@ Bars take `mode="bar"` on the chart or on a series, and sit side by side when th
 <Brush domain={[start, end]} range={window} onChange={setWindow} edgeLabels />
 ```
 
-A series with `mode: 'candle'` sends `candles` of `{ t, o, h, l, c }` instead of `values`. A close at or above the open draws in the good tone and a lower close in the bad tone; the tooltip lists open, high, low and close. Candles are opt-in and need no other prop:
+A series with `mode: 'candle'` sends `candles` of `{ t, o, h, l, c }` instead of `values`. Give `t` on every candle or on none: one candle without it makes the index the x of all of them. A close at or above the open draws in the good tone and a lower close in the bad tone; the tooltip lists open, high, low and close. Candles and bars in one chart share each point's width. Candles are opt-in and need no other prop:
 
 ```tsx
 <Chart height={200} unit="W" series={[{ name: 'Power', mode: 'candle', candles }]} />
@@ -1643,18 +1644,22 @@ A series with `mode: 'candle'` sends `candles` of `{ t, o, h, l, c }` instead of
 
 ## Popups stay inside the tile
 
-`Select` menus, `Tooltip` and `InfoTip` bubbles, `Popover` and the `DatePicker` popup are kept inside the tile that hosts them: they shift, flip or shrink instead of drawing over neighboring tiles. A popup wider or taller than the tile is cut at its edge, so keep `Popover` content small.
+`Select` menus, `Tooltip` and `InfoTip` bubbles, `Popover` and the `DatePicker` popup are kept inside the tile that hosts them: they shift, flip or shrink instead of drawing over neighboring tiles. A popup bigger than the tile shrinks to it and scrolls its content, so keep `Popover` content small enough to be useful on the smallest tile you support.
 
-`Popover` takes exactly two children, the trigger and then the content. Flip `open` from the trigger and set it to false in `onClose`:
+`Popover` takes the trigger as the `trigger` prop and the card content as children. Flip `open` from the trigger and set it to false in `onClose`:
 
 ```tsx
-<Popover open={open} onClose={() => setOpen(false)} placement="bottom-end">
-  <Button label="Options" onPress={() => setOpen(!open)} />
+<Popover
+  open={open}
+  placement="bottom-end"
+  onClose={() => setOpen(false)}
+  trigger={<Button label="Options" onPress={() => setOpen(!open)} />}
+>
   <Stack gap={8}><Text value="Refresh every" /><Stepper value={sec} min={1} max={60} onChange={setSec} /></Stack>
 </Popover>
 ```
 
-The user can always close a `Popover`: an outside press, Escape or a scroll hides it at once and fires `onClose`, whether or not you act on it, and it shows again only when `open` goes from false to true. `DatePicker` takes `value`, `min` and `max` as `YYYY-MM-DD` days. `EmojiPicker` sends no emoji list; the host owns the data and `onSelect` carries the chosen emoji. `TimezonePicker` takes an IANA zone id, or `null` for the system zone.
+The user can always close a `Popover`: an outside press, Escape or a scroll of the page hides it at once and fires `onClose`, whether or not you act on it, and it shows again only when `open` goes from false to true. Focus moves into the card when it opens and back to the trigger when it closes. With one `Popover` inside another, Escape closes the inner one first. `DatePicker` takes `value`, `min` and `max` as `YYYY-MM-DD` days; an empty or invalid `value` shows a placeholder. `EmojiPicker` sends no emoji list; the host owns the data and `onSelect` carries the chosen emoji. `TimezonePicker` takes an IANA zone id, or `null` for the system zone.
 
 ## Markdown, rows and dialogs
 
@@ -2885,7 +2890,7 @@ File `manifest.json`:
 
 ## notes-markdown
 
-Notes. Path A. Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. Editing goes through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` wrapping `EmojiPicker`: the first child is the trigger, the second the content.
+Notes. Path A. Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. The title is edited through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` with the trigger as a prop and `EmojiPicker` as its content. Keeping the title apart from the body means a confirmed prompt can never overwrite the text.
 
 File `index.tsx`:
 
@@ -2894,31 +2899,40 @@ import { mount, useLocalState } from '@hello-nexus/sdk';
 import { Stack, Scroll, Text, Markdown, Button, PromptDialog, Popover, EmojiPicker } from '@hello-nexus/sdk/ui';
 
 function App() {
-  const [s, set] = useLocalState({ note: '# Notes\n\nTap **Edit** to change this text.\n\n- Markdown renders in the host\n- Links open only when they are https', editing: false, picking: false });
+  // The title is its own field, so confirming the prompt never touches the body.
+  const [s, set] = useLocalState({
+    title: 'Notes',
+    body: 'Tap **Edit** to rename this note.\n\n- Markdown renders in the host\n- Links open only when they are https',
+    editing: false,
+    picking: false,
+  });
   return (
     <Stack direction="column" gap={8} padding={12} grow>
       <Scroll direction="vertical" grow>
-        <Markdown value={s.note} size={13} />
+        <Markdown value={`# ${s.title}\n\n${s.body}`} size={13} />
       </Scroll>
       <Stack direction="row" gap={8} justify="end">
-        {/* Popover takes the trigger first, then the content; set open false in onClose. */}
-        <Popover open={s.picking} placement="top-end" ariaLabel="Add an emoji" onClose={() => set({ picking: false })}>
-          <Button label="Emoji" size="sm" variant="ghost" onPress={() => set({ picking: !s.picking })} />
-          <EmojiPicker searchable onSelect={(emoji) => set({ note: `${s.note} ${emoji}`, picking: false })} />
+        {/* The trigger is a prop and the card content its children; set open false in onClose. */}
+        <Popover
+          open={s.picking}
+          placement="top-end"
+          ariaLabel="Add an emoji"
+          onClose={() => set({ picking: false })}
+          trigger={<Button label="Emoji" size="sm" variant="ghost" onPress={() => set({ picking: !s.picking })} />}
+        >
+          <EmojiPicker searchable onSelect={(emoji) => set({ body: `${s.body} ${emoji}`, picking: false })} />
         </Popover>
-        <Button label="Edit" size="sm" onPress={() => set({ editing: true })} />
+        <Button label="Rename" size="sm" onPress={() => set({ editing: true })} />
       </Stack>
       {/* The user can always cancel; the dialog opens again when editing goes false then true. */}
       <PromptDialog
         open={s.editing}
-        title="Edit note"
-        message="One line of text or markdown."
-        initialValue={s.note.split('\n')[0]}
-        required={false}
-        onConfirm={(v) => set({ note: v, editing: false })}
+        title="Rename note"
+        initialValue={s.title}
+        onConfirm={(v) => set({ title: v, editing: false })}
         onCancel={() => set({ editing: false })}
       />
-      <Text value={`${s.note.length} characters`} tone="text-dim" size={11} />
+      <Text value={`${s.body.length} characters`} tone="text-dim" size={11} />
     </Stack>
   );
 }
@@ -3180,7 +3194,7 @@ const SERVICES = [
 function App() {
   const { title = 'Status' } = useSettings<Settings>();
   // The switches and the pickers answer at once; the app stores what the user chose.
-  const [s, set] = useLocalState({ enabled: { sync: true, backup: true, update: false } as Record<string, boolean>, every: 15, mode: 'balanced' });
+  const [s, set] = useLocalState({ enabled: { sync: true, backup: true, update: false } as Record<string, boolean>, every: 15, mode: 'balanced', notify: true });
   const running = SERVICES.filter((x) => s.enabled[x.id]).length;
   return (
     <Scroll direction="vertical" gap={8} padding={12} grow>
@@ -3209,7 +3223,7 @@ function App() {
         />
       </SettingRow>
       <SettingRow label="Notify on failure">
-        <Toggle value={s.enabled.sync} label="Notify on failure" onChange={(on) => set({ enabled: { ...s.enabled, sync: on } })} />
+        <Toggle value={s.notify} label="Notify on failure" onChange={(on) => set({ notify: on })} />
       </SettingRow>
     </Scroll>
   );
@@ -3489,7 +3503,7 @@ Source checks need the `typescript` package (version 5 or 6), found next to the 
 | `device-list` | A | Use it for a list of records that can run long: `Tabs` filter, `InfoRows` show label and value rows, and `Pager` pages through them (it renders nothing for a single page). The page number is clamped on every render because the data can shrink while you are on a later page. `InfoRows`, `Tabs` and `Pager` are newer components, so the manifest sets `min_nexus_version`. |
 | `hand-written-sensor` | B | Use it when you write the module by hand with no toolchain, which is the path an AI agent takes to produce a widget in one file. There are no `import` or `export` statements and no JSX: read `React`, `UI` and `SDK` from `globalThis.__nexusRuntime`, build elements with `createElement`, and call `mount(App)` once. The manifest is the same as for a built app. |
 | `history-chart` | A | Use it for a metric the user wants to look back over. Samples carry their own time, so `Chart` runs in axis mode with real time on x and the host formats it by the user's clock setting. A `Brush` under the chart picks the visible window: it follows the user at once and `onChange` fires once on release, which is when the app stores the window. For a plain sparkline of recent values, use the sensor-chart recipe. |
-| `notes-markdown` | A | Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. Editing goes through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` wrapping `EmojiPicker`: the first child is the trigger, the second the content. |
+| `notes-markdown` | A | Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. The title is edited through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` with the trigger as a prop and `EmojiPicker` as its content. Keeping the title apart from the body means a confirmed prompt can never overwrite the text. |
 | `now-playing` | A | Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it. Frames arrive on player events, not every second, so the app advances the position locally from the frame's arrival time while playing. |
 | `sensor-chart` | A | Use it for anything plotted over time. The app samples a sensor on a `useTick` interval, keeps a fixed-length history in `useLocalState`, and hands the numbers to `Chart` as one area series with a fixed `min` and `max` so the scale does not jump. For one bare line with no axes, use `Sparkline` instead. |
 | `settings-driven` | A | Use it when the user should configure the tile. It declares one setting of every common type in the manifest (`sensor` picker with a `filter`, `select`, `number` with `min` and `max`, `color`, `boolean`), always with a `default`, and reads them live with `useSettings`. The `sensor` picker only lists readings the `sensors.read` globs allow, so grant a family wide enough for it. A `color` setting is a hex string, which the `tone` prop accepts directly. |

@@ -728,6 +728,7 @@
   "dashboard.displayPanels": "Schermpanelen",
   "datepicker.nextMonth": "Volgende maand",
   "datepicker.nextYear": "Volgend jaar",
+  "datepicker.placeholder": "Kies een datum",
   "datepicker.popup": "Datumkiezer",
   "datepicker.prevMonth": "Vorige maand",
   "datepicker.prevYear": "Vorig jaar",

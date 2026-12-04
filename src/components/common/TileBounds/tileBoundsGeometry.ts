@@ -66,3 +66,20 @@ export function placeTooltip(
     left: clampAxis(left, w, bounds.left, bounds.right, margin),
   };
 }
+
+/**
+ * Caps a popup element to the box it must stay inside: it shrinks and scrolls instead of spilling out.
+ * `lift` lifts the element's own CSS min-width, which would otherwise hold it wider than a small tile.
+ * Reapplied on each placement, so a bigger box lets it grow back.
+ */
+export function fitToBounds(el: HTMLElement, bounds: BoundsRect, margin: number, lift = false): void {
+  el.style.maxWidth = '';
+  el.style.maxHeight = '';
+  const cssMax = parseFloat(getComputedStyle(el).maxWidth);
+  const w = Math.max(0, bounds.right - bounds.left - 2 * margin);
+  const h = Math.max(0, bounds.bottom - bounds.top - 2 * margin);
+  el.style.maxWidth = `${Number.isFinite(cssMax) ? Math.min(cssMax, w) : w}px`;
+  el.style.maxHeight = `${h}px`;
+  el.style.overflow = 'auto';
+  if (lift) el.style.minWidth = '0';
+}

@@ -728,6 +728,7 @@
   "dashboard.displayPanels": "ディスプレイパネル",
   "datepicker.nextMonth": "翌月",
   "datepicker.nextYear": "次の年",
+  "datepicker.placeholder": "日付を選択",
   "datepicker.popup": "日付選択",
   "datepicker.prevMonth": "前月",
   "datepicker.prevYear": "前の年",

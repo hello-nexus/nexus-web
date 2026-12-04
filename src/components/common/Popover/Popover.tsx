@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import classNames from 'classnames';
 import { registerPortaledPopover, unregisterPortaledPopover } from '../Overlay/modalStack';
 import { usePortalRoot } from '../ThemeScope/ThemeScope';
+import { fitToBounds, popupBounds } from '../TileBounds/tileBoundsGeometry';
 import styles from './Popover.module.scss';
 
 export type PopoverPlacement =
@@ -38,6 +39,10 @@ export interface PopoverProps {
   portal?: boolean;
   /** With portal: keep the popover inside this element's box instead of the viewport. */
   boundsRef?: RefObject<HTMLElement | null>;
+  /** With portal and boundsRef: shrink the card to the bounds and scroll its content instead of letting it spill out. */
+  shrinkToBounds?: boolean;
+  /** Move focus into the card when it opens, and back to the trigger when it closes (unless focus moved elsewhere meanwhile). */
+  manageFocus?: boolean;
   /** With portal and a top or bottom placement: the distance, px, between the anchor and the popover on whichever side it opens. Defaults to the standard gap. */
   gap?: number;
 }
@@ -48,6 +53,17 @@ const SIDE_GAP = 8;
 const VIEWPORT_MARGIN = 8;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, Math.max(lo, hi)));
+
+// Surfaces that float above the page (a select menu, a portaled popover); a scroll inside one is not the page moving.
+const FLOATING_SURFACE = '[data-select-menu], [data-portaled-popover]';
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// Open popovers. Escape skips a popover whose card holds another open popover's trigger, so one opened from
+// inside another closes first and does not take its parent down with it. Containment, not open order, because a
+// parent and child can mount in one commit.
+interface OpenEntry { card: () => HTMLElement | null; anchor: () => HTMLElement | null }
+const openPopovers = new Set<OpenEntry>();
 
 /**
  * Inline-anchored popover. Renders nothing when `open` is false. When open,
@@ -77,6 +93,8 @@ export function Popover({
   ariaLabel,
   portal = false,
   boundsRef,
+  shrinkToBounds = false,
+  manageFocus = false,
   gap = GAP,
 }: PopoverProps) {
   const popoverRef = useRef<HTMLDivElement | null>(null);
@@ -91,9 +109,10 @@ export function Popover({
     const pop = popoverRef.current;
     if (!anchor || !pop) return;
     const r = anchor.getBoundingClientRect();
+    const [side, align] = placement.split('-');
+    if (shrinkToBounds && boundsRef?.current) fitToBounds(pop, popupBounds(boundsRef.current), VIEWPORT_MARGIN, true);
     const w = pop.offsetWidth;
     const h = pop.offsetHeight;
-    const [side, align] = placement.split('-');
     const b = boundsRef?.current?.getBoundingClientRect();
     const minY = Math.max(VIEWPORT_MARGIN, b ? b.top + VIEWPORT_MARGIN : 0);
     const bottomLimit = Math.min(window.innerHeight, b ? b.bottom : Infinity) - VIEWPORT_MARGIN;
@@ -114,7 +133,7 @@ export function Popover({
     const maxX = Math.min(window.innerWidth, b ? b.right : Infinity) - w - VIEWPORT_MARGIN;
     const maxY = bottomLimit - h;
     setCoords({ top: clamp(top, minY, maxY), left: clamp(left, minX, maxX) });
-  }, [anchorRef, boundsRef, placement, gap]);
+  }, [anchorRef, boundsRef, placement, gap, shrinkToBounds]);
 
   useLayoutEffect(() => {
     if (open && portal) reposition();
@@ -125,7 +144,13 @@ export function Popover({
     // Mounted open, the anchor's ref attaches after this popover's layout effect.
     reposition();
     // A scrolling ancestor carries the anchor away; fixed coordinates cannot follow it.
-    const onScroll = (e: Event) => { if (!popoverRef.current?.contains(e.target as Node)) onClose(e); };
+    // A floating menu or popover opened from inside this one is portaled out of it, so DOM containment cannot see it;
+    // a scroll in such a surface never carries the anchor away.
+    const onScroll = (e: Event) => {
+      const target = e.target as Element | null;
+      if (popoverRef.current?.contains(target as Node) || target?.closest?.(FLOATING_SURFACE)) return;
+      onClose(e);
+    };
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', reposition);
     return () => {
@@ -149,8 +174,15 @@ export function Popover({
     };
     // Capture phase: a close marks Escape defaultPrevented so the modal stack skips it. The
     // event is not stopped, so listeners after this one (a select menu) still see it.
+    const me: OpenEntry = { card: () => popoverRef.current, anchor: () => anchorRef.current };
+    openPopovers.add(me);
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      const card = popoverRef.current;
+      for (const other of openPopovers) {
+        const a = other.anchor();
+        if (other !== me && a && card?.contains(a)) return;
+      }
       if (onClose(e) !== false) e.preventDefault();
     };
     document.addEventListener('mousedown', onMouseDown);
@@ -158,8 +190,29 @@ export function Popover({
     return () => {
       document.removeEventListener('mousedown', onMouseDown);
       document.removeEventListener('keydown', onKey, true);
+      openPopovers.delete(me);
     };
   }, [open, onClose, anchorRef]);
+
+  // The card hides until it is placed, so focus waits for coordinates.
+  const placed = !portal || coords !== null;
+  useEffect(() => {
+    if (!open || !manageFocus || !placed) return;
+    const pop = popoverRef.current;
+    if (!pop) return;
+    if (!pop.hasAttribute('tabindex')) pop.tabIndex = -1;
+    (pop.querySelector<HTMLElement>(FOCUSABLE) ?? pop).focus({ preventScroll: true });
+  }, [open, manageFocus, placed]);
+
+  // On close, focus returns to the trigger only when nothing else took it (an outside press moves it on its own).
+  useEffect(() => {
+    if (!open || !manageFocus) return;
+    const anchor = anchorRef.current;
+    return () => {
+      const active = document.activeElement;
+      if (!active || active === document.body) anchor?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
+    };
+  }, [open, manageFocus, anchorRef]);
 
   // Lets a modal's Tab trap reach this popover when it is anchored inside the modal.
   useEffect(() => {

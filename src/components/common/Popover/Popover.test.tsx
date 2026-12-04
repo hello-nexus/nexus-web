@@ -95,3 +95,38 @@ describe('Popover', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Popover inside bounds', () => {
+  const tile = () => {
+    const t = document.createElement('div');
+    t.getBoundingClientRect = () => ({ left: 100, top: 100, right: 260, bottom: 220, width: 160, height: 120, x: 100, y: 100, toJSON: () => ({}) });
+    return t;
+  };
+  function Bounded({ shrink }: { shrink: boolean }) {
+    const anchor = useRef<HTMLDivElement>(null);
+    const bounds = useRef<HTMLElement>(tile());
+    return <div ref={anchor}><Popover open onClose={() => {}} anchorRef={anchor} portal boundsRef={bounds} shrinkToBounds={shrink} ariaLabel="b">body</Popover></div>;
+  }
+
+  it('shrinks and scrolls to the bounds only when asked', () => {
+    const { unmount } = render(<Bounded shrink />);
+    const pop = screen.getByRole('dialog', { name: 'b' });
+    expect(pop.style.maxWidth).toBe('144px');
+    expect(pop.style.maxHeight).toBe('104px');
+    expect(pop.style.overflow).toBe('auto');
+    unmount();
+    render(<Bounded shrink={false} />);
+    expect(screen.getByRole('dialog', { name: 'b' }).style.maxWidth).toBe('');
+  });
+
+  it('keeps open while a floating menu inside it scrolls', () => {
+    const onClose = vi.fn();
+    render(<Host portal onClose={onClose} />);
+    const menu = document.createElement('div');
+    menu.setAttribute('data-select-menu', '');
+    document.body.appendChild(menu);
+    fireEvent.scroll(menu);
+    expect(onClose).not.toHaveBeenCalled();
+    menu.remove();
+  });
+});

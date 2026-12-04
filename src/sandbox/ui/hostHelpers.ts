@@ -185,22 +185,23 @@ export function wantsAxisChart(p: Record<string, unknown>): boolean {
   return Array.isArray(p.series) && (p.series as RawAxisSeries[]).some((s) => s?.mode === 'bar' || s?.mode === 'candle');
 }
 
-/** `{ t?, o, h, l, c }` candles, capped and narrowed. A missing `t` is the index; high and low are widened to hold open and close. */
-export function candlePoints(raw: unknown): { point: TimeSeriesSeries['points'][number]; hasT: boolean }[] {
-  if (!Array.isArray(raw)) return [];
-  const out: { point: TimeSeriesSeries['points'][number]; hasT: boolean }[] = [];
-  raw.slice(0, MAX_CANDLES).forEach((c: { t?: unknown; o?: unknown; h?: unknown; l?: unknown; c?: unknown } | null, i) => {
-    const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-    if (!c || !fin(c.o) || !fin(c.h) || !fin(c.l) || !fin(c.c)) return;
-    const hasT = c.t !== undefined;
-    const t = hasT ? c.t : i;
-    if (!fin(t)) return;
-    const h = Math.max(c.h, c.o, c.c);
-    const l = Math.min(c.l, c.o, c.c);
-    out.push({ point: { t, avg: c.c, max: h, ohlc: { o: c.o, h, l, c: c.c } }, hasT });
+/**
+ * `{ t?, o, h, l, c }` candles, capped and narrowed. Every candle carries `t` or none does: when any candle
+ * lacks it the index is the x for all of them. A swapped high and low are put right, and both are widened
+ * to hold open and close.
+ */
+export function candlePoints(raw: unknown): { points: TimeSeriesSeries['points']; hasX: boolean } {
+  if (!Array.isArray(raw)) return { points: [], hasX: false };
+  const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  const rows = raw.slice(0, MAX_CANDLES).filter((c): c is { t?: unknown; o: number; h: number; l: number; c: number } => !!c && fin(c.o) && fin(c.h) && fin(c.l) && fin(c.c));
+  const hasX = rows.length > 0 && rows.every((c) => fin(c.t));
+  const points = rows.map((c, i) => {
+    const hi = Math.max(c.h, c.l, c.o, c.c);
+    const lo = Math.min(c.h, c.l, c.o, c.c);
+    return { t: hasX ? (c.t as number) : i, avg: c.c, max: hi, ohlc: { o: c.o, h: hi, l: lo, c: c.c } };
   });
-  out.sort((x, y) => x.point.t - y.point.t);
-  return out;
+  points.sort((a, b) => a.t - b.t);
+  return { points, hasX };
 }
 
 /**
@@ -215,12 +216,12 @@ export function toAxisSeries(raw: unknown, defaultMode: ChartMode, fallbackTone:
     if (!s) return;
     if (s.mode === 'candle') {
       const candles = candlePoints(s.candles);
-      hasX = hasX || candles.some((c) => c.hasT);
+      hasX = hasX || candles.hasX;
       out.push({
         id: `s${i}`,
         name: typeof s.name === 'string' ? s.name.slice(0, MAX_TEXT) : String(i + 1),
         color: toneVar('good', 'var(--good)'),
-        points: candles.map((c) => c.point),
+        points: candles.points,
         mode: 'candle',
       });
       return;

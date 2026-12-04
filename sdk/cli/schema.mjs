@@ -146,6 +146,17 @@ export const SINCE = {
   'TimezonePicker': NEXT,
 };
 
+// Floors for a value inside a prop, which `SINCE` cannot express: an older host ignores an unknown series
+// key or draws an unknown `mode` as nothing. Each entry matches an object literal that has the `key`
+// (and, when `value` is set, that value); `alongside` lists keys of which one must also be present, so a
+// bare `mode: 'bar'` elsewhere in an app does not raise the floor. `name` is the `Component.prop.member`
+// the entry floors; generation fails when the member is gone.
+export const VALUE_SINCE = [
+  { name: 'Chart.series.candles', key: 'candles', since: NEXT },
+  { name: 'Chart.series.mode=candle', key: 'mode', value: 'candle', since: NEXT },
+  { name: 'Chart.series.mode=bar', key: 'mode', value: 'bar', alongside: ['values', 'x'], since: NEXT },
+];
+
 // Nexus cloud hosts: only first-party Marketplace apps may reach them (mirrors NexusCloudHosts in the service).
 export const FORBIDDEN_HOST_SUFFIXES = ['hellonexus.com'];
 

@@ -289,7 +289,7 @@ export interface InputProps {
   /** Fires when the field gains focus. */
   onFocused?: () => void;
 }
-/** One candle of a `mode: 'candle'` series. `t` is epoch milliseconds (the index when omitted); the host widens `h` and `l` to hold `o` and `c`. A close at or above the open draws in the good tone, a lower close in the bad tone. */
+/** One candle of a `mode: 'candle'` series. `t` is epoch milliseconds; give it on every candle or on none, since one candle without it makes the index the x of all of them. A swapped `h` and `l` are put right, and both are widened to hold `o` and `c`. A close at or above the open draws in the good tone, a lower close in the bad tone. */
 export interface ChartCandle { t?: number; o: number; h: number; l: number; c: number }
 export interface ChartSeriesInput {
   /** The y values. Not used by a candle series, which sends `candles` instead. */
@@ -784,20 +784,32 @@ function splitChipChange(Inner: React.FC<ChipGroupProps>): React.FC<ChipGroupPro
   };
 }
 
-/** Shows its second child in a card beside its first child while `open`. Pass exactly two children: the trigger, then the content. The card stays inside the tile, so content wider or taller than the tile is cut. The user can always close it: an outside press, Escape or a scroll hides it at once and fires `onClose`, even if you ignore the event. It shows again only when `open` changes from false to true. Set `open` to false in `onClose`. */
-export interface PopoverProps extends WithChildren {
+// The host reads the first child as the trigger and the second as the card content. Wrapping each in its own
+// element means a conditional trigger or empty content can never shift the other into its place.
+function splitPopoverParts(Inner: React.FC<PopoverProps>): React.FC<PopoverProps> {
+  return function Popover({ trigger, children, ...rest }: PopoverProps) {
+    return createElement(Inner as unknown as React.FC<Omit<PopoverProps, 'trigger'>>, rest, createElement(Stack, null, trigger), createElement(Stack, null, children));
+  };
+}
+
+/** Shows its children in a card beside `trigger` while `open`. The card stays inside the tile and shrinks to it, scrolling when its content is bigger. The user can always close it: an outside press, Escape or a scroll hides it at once and fires `onClose`, even if you ignore the event. It shows again only when `open` changes from false to true. Set `open` to false in `onClose`. Focus moves into the card on open and back to the trigger on close. */
+export interface PopoverProps {
   open: boolean;
+  /** The element the card opens beside, usually a `Button` that flips `open`. */
+  trigger: ReactNode;
+  /** The card content. */
+  children?: ReactNode;
   /** Where the card opens: `bottom-start` (default), `bottom-end`, `right-start`, `right-end`, `top-start`, `top-end` or `left-start`. It flips or shifts when there is no room. */
   placement?: 'bottom-start' | 'bottom-end' | 'right-start' | 'right-end' | 'top-start' | 'top-end' | 'left-start';
-  /** The card's accessible role: `dialog` (default) or `menu`. */
-  role?: 'dialog' | 'menu';
   /** The accessible name of the card. */
   ariaLabel?: string;
+  /** Lets the trigger grow in a row or column, as `grow` does on `Stack`. */
+  grow?: boolean;
   onClose?: () => void;
 }
 /** A date field that opens a month popup inside the tile. Days are `YYYY-MM-DD` strings in the user's local time zone, shown in the user's date format. */
 export interface DatePickerProps {
-  /** The chosen day. The picked day shows at once, and reverts to this value if you do not change it within a short wait (see Limits). */
+  /** The chosen day. An empty or invalid string means no date: the field shows a placeholder and the popup opens on the current month. The picked day shows at once, and reverts to this value if you do not change it within a short wait (see Limits). */
   value: string;
   /** Days before this one cannot be picked. */
   min?: string;
@@ -885,7 +897,7 @@ export const Brush = eventComponent<BrushProps>('ui-brush', ELEMENT_CTORS['ui-br
 export const PromptDialog = eventComponent<PromptDialogProps>('ui-prompt', ELEMENT_CTORS['ui-prompt'], [['onValueChange', 'input'], ['onConfirm', 'confirm'], ['onCancel', 'cancel']]);
 export const Markdown = createRemoteComponent('ui-markdown' as any, ELEMENT_CTORS['ui-markdown']) as unknown as React.FC<MarkdownProps>;
 export const Animate = createRemoteComponent('ui-animate' as any, ELEMENT_CTORS['ui-animate']) as unknown as React.FC<AnimateProps>;
-export const Popover = eventComponent<PopoverProps>('ui-popover', ELEMENT_CTORS['ui-popover'], [['onClose', 'close']]);
+export const Popover = splitPopoverParts(eventComponent<PopoverProps>('ui-popover', ELEMENT_CTORS['ui-popover'], [['onClose', 'close']]));
 export const DatePicker = eventComponent<DatePickerProps>('ui-datepicker', ELEMENT_CTORS['ui-datepicker'], [['onChange', 'change']]);
 export const EmojiPicker = eventComponent<EmojiPickerProps>('ui-emojipicker', ELEMENT_CTORS['ui-emojipicker'], [['onSelect', 'select']]);
 export const TimezonePicker = eventComponent<TimezonePickerProps>('ui-timezonepicker', ELEMENT_CTORS['ui-timezonepicker'], [['onChange', 'change']]);

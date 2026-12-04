@@ -383,8 +383,8 @@ export function TimeSeriesChart({
     });
   }, [ribbons, pad.top, lineChartH]);
 
-  // Bars share the plot's x scale: a group is as wide as the point spacing, split among the bar series.
-  const barSeriesIds = useMemo(() => series.filter(s => s.mode === 'bar').map(s => s.id), [series]);
+  // Bars and candles share the plot's x scale: a group is as wide as the point spacing, split among those series.
+  const barSeriesIds = useMemo(() => series.filter(s => s.mode === 'bar' || s.mode === 'candle').map(s => s.id), [series]);
   const barGroupW = useMemo(() => {
     if (spacingMs === null || !domainT) return chartW * BAR_SOLO_FRACTION;
     return Math.max(1, (spacingMs / ((domainT[1] - domainT[0]) || 1)) * chartW * BAR_GROUP_FILL);
@@ -787,21 +787,22 @@ export function TimeSeriesChart({
         {segmentsBySeries.map(({ s, segments }) => {
           const yForThis = yForSeries(s);
           if (s.mode === 'candle') {
-            // Up closes read good, down closes bad; the wick spans low to high, the body open to close.
-            const bodyW = Math.max(1, barGroupW - BAR_GAP_PX);
+            const slot = barSeriesIds.indexOf(s.id);
+            const bodyW = Math.max(1, barGroupW / barSeriesIds.length - BAR_GAP_PX);
             return (
               <g key={s.id} opacity={activeSeriesId && activeSeriesId !== s.id ? 0.35 : 1}>
-                {s.points.map(p => {
+                {s.points.map((p, pi) => {
                   if (!p.ohlc) return null;
                   const { o, h, l, c } = p.ohlc;
                   const color = c >= o ? 'var(--good)' : 'var(--bad)';
-                  const x = xFor(p.t);
+                  const left = xFor(p.t) - barGroupW / 2 + slot * (bodyW + BAR_GAP_PX);
+                  const x = left + bodyW / 2;
                   const yo = yForThis(o);
                   const yc = yForThis(c);
                   return (
-                    <g key={p.t} data-testid="chart-candle">
+                    <g key={`${p.t}-${pi}`} data-testid="chart-candle">
                       <line x1={x} x2={x} y1={yForThis(h)} y2={yForThis(l)} stroke={color} strokeWidth={1} />
-                      <rect x={x - bodyW / 2} y={Math.min(yo, yc)} width={bodyW} height={Math.max(1, Math.abs(yo - yc))} fill={color} />
+                      <rect x={left} y={Math.min(yo, yc)} width={bodyW} height={Math.max(1, Math.abs(yo - yc))} fill={color} />
                     </g>
                   );
                 })}
@@ -814,10 +815,10 @@ export function TimeSeriesChart({
             const base = yForThis(Math.min(maxV, Math.max(minV, barBaseline)));
             return (
               <g key={s.id} opacity={activeSeriesId && activeSeriesId !== s.id ? 0.35 : 1}>
-                {s.points.map(p => {
+                {s.points.map((p, pi) => {
                   const y = yForThis(p.avg);
                   const x = xFor(p.t) - barGroupW / 2 + slot * (barW + BAR_GAP_PX);
-                  return <rect key={p.t} x={x} y={Math.min(y, base)} width={barW} height={Math.max(1, Math.abs(base - y))} fill={s.color} />;
+                  return <rect key={`${p.t}-${pi}`} x={x} y={Math.min(y, base)} width={barW} height={Math.max(1, Math.abs(base - y))} fill={s.color} />;
                 })}
               </g>
             );

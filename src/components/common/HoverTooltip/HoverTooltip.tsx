@@ -4,7 +4,7 @@ import { tooltipOpenDelay, notifyTooltipOpen, notifyTooltipClose } from '../tool
 import { isRestoringModalFocus, onModalOpen } from '../Overlay/modalStack';
 import { useSkinPortalHost } from '../ThemeScope/PanelSkinScope';
 import { useTileBounds } from '../TileBounds/TileBounds';
-import { placeTooltip, popupBounds } from '../TileBounds/tileBoundsGeometry';
+import { fitToBounds, placeTooltip, popupBounds } from '../TileBounds/tileBoundsGeometry';
 import styles from './HoverTooltip.module.scss';
 
 interface HoverTooltipProps {
@@ -132,13 +132,16 @@ export function HoverTooltip({ title, body, side = 'bottom', children }: HoverTo
     const tip = tooltipRef.current;
     if (!el || !tip) return;
     const r = el.getBoundingClientRect();
+    const bounds = popupBounds(tileBounds?.current);
+    // Inside a tile the box shrinks to the tile and scrolls; it is capped before it is measured.
+    if (tileBounds) fitToBounds(tip, bounds, VIEWPORT_MARGIN);
     // Measure the rendered tooltip so we can place its top-left corner exactly
     // (no CSS transform) and then clamp the whole box inside the viewport.
     const tw = tip.offsetWidth;
     const th = tip.offsetHeight;
     // Inside a sandboxed tile the box is the tile, not the viewport, and a side with no room flips.
     // A tooltip wider than its bounds pins to the left/top margin rather than going negative.
-    setCoords(placeTooltip(side, r, tw, th, popupBounds(tileBounds?.current), OFFSET, VIEWPORT_MARGIN, tileBounds !== null));
+    setCoords(placeTooltip(side, r, tw, th, bounds, OFFSET, VIEWPORT_MARGIN, tileBounds !== null));
   };
 
   // reposition is intentionally not a dep: it reads refs / closes over `side`

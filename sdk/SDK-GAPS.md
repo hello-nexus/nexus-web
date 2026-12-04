@@ -29,7 +29,7 @@ Items marked **planned** are part of the SDK-open work (Developer mode, SDK expa
 - **Motion is opt-in and small.** `Ring`, `Gauge`, `Range` and `Bar` ease to a new value (`smooth`); `Animate` plays fade, slide and scale enter and exit animations; `glide` eases `Sprite` and `Manipulable` position updates. All of it is off under reduced motion. No spin or pulse loops and no per-property transitions; other motion is driven from `useTick`.
 - **No SVG or custom drawing in the component set**, by design. `Canvas` with an app-supplied renderer is the answer for custom visuals.
 - **Canvas limits.** WebGL only (no WebGPU). The renderer has no network except `https` GET to `net.fetch` hosts, reads bundle files only through `readAsset` and only of an allowed type, and must handle context loss itself. The renderer is app code, so a bundle over the relay body cap cannot load for a remote panel.
-- **Popups stay inside the tile.** `Select`, `Tooltip`, `InfoTip`, `Popover` and `DatePicker` shift, flip or shrink to the tile box, so a popup wider or taller than a small tile is cut. Modals are `ConfirmDialog` and `PromptDialog`.
+- **Popups stay inside the tile.** `Select`, `Tooltip`, `InfoTip`, `Popover` and `DatePicker` shift, flip or shrink to the tile box, so a popup bigger than a small tile shrinks to it and scrolls. Modals are `ConfirmDialog` and `PromptDialog`.
 - **Small native components only.** `Checkbox`, `Avatar`, `Stat`, `InfoRows`, `Pager`, `Swatches`, `InfoTip`, `Notice`, `Tabs`, `SettingRow`, `StatusRow`, `Calendar`, `Brush`, `PromptDialog`, `Popover`, `DatePicker`, `EmojiPicker` and `TimezonePicker` exist. `Calendar` has no day marks. Not exposed yet: sortable list, event timeline.
 
 ## Interaction

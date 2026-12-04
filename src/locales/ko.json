@@ -728,6 +728,7 @@
   "dashboard.displayPanels": "디스플레이 패널",
   "datepicker.nextMonth": "다음 달",
   "datepicker.nextYear": "다음 연도",
+  "datepicker.placeholder": "날짜 선택",
   "datepicker.popup": "날짜 선택",
   "datepicker.prevMonth": "이전 달",
   "datepicker.prevYear": "이전 연도",

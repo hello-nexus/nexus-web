@@ -728,6 +728,7 @@
   "dashboard.displayPanels": "显示器面板",
   "datepicker.nextMonth": "下一月",
   "datepicker.nextYear": "下一年",
+  "datepicker.placeholder": "选择日期",
   "datepicker.popup": "日期选择器",
   "datepicker.prevMonth": "上一月",
   "datepicker.prevYear": "上一年",

@@ -9,6 +9,29 @@
   "versioning": {
     "baselineNexusVersion": "3.1.11",
     "nextRelease": "3.1.13",
+    "valueFloors": [
+      {
+        "name": "Chart.series.candles",
+        "key": "candles",
+        "since": "3.1.13-0"
+      },
+      {
+        "name": "Chart.series.mode=candle",
+        "key": "mode",
+        "value": "candle",
+        "since": "3.1.13-0"
+      },
+      {
+        "name": "Chart.series.mode=bar",
+        "key": "mode",
+        "value": "bar",
+        "alongside": [
+          "values",
+          "x"
+        ],
+        "since": "3.1.13-0"
+      }
+    ],
     "rule": "An entry with a `since` field does not exist in older hosts and renders nothing there. Set manifest `min_nexus_version` to the highest `since` of everything the app uses."
   },
   "tones": [
@@ -4748,6 +4771,13 @@
           "required": true
         },
         {
+          "name": "trigger",
+          "type": "ReactNode",
+          "kind": "node",
+          "required": true,
+          "doc": "The element the card opens beside, usually a `Button` that flips `open`."
+        },
+        {
           "name": "placement",
           "type": "'bottom-start' | 'bottom-end' | 'right-start' | 'right-end' | 'top-start' | 'top-end' | 'left-start'",
           "kind": "enum",
@@ -4764,23 +4794,18 @@
           "doc": "Where the card opens: `bottom-start` (default), `bottom-end`, `right-start`, `right-end`, `top-start`, `top-end` or `left-start`. It flips or shifts when there is no room."
         },
         {
-          "name": "role",
-          "type": "'dialog' | 'menu'",
-          "kind": "enum",
-          "values": [
-            "dialog",
-            "menu"
-          ],
-          "required": false,
-          "default": "dialog",
-          "doc": "The card's accessible role: `dialog` (default) or `menu`."
-        },
-        {
           "name": "ariaLabel",
           "type": "string",
           "kind": "string",
           "required": false,
           "doc": "The accessible name of the card."
+        },
+        {
+          "name": "grow",
+          "type": "boolean",
+          "kind": "boolean",
+          "required": false,
+          "doc": "Lets the trigger grow in a row or column, as `grow` does on `Stack`."
         }
       ],
       "events": [
@@ -4791,7 +4816,7 @@
         }
       ],
       "since": "3.1.13-0",
-      "example": "<Popover open={true}><Text value=\"Hello\" /></Popover>"
+      "example": "<Popover open={true} trigger={0}><Text value=\"Hello\" /></Popover>"
     },
     {
       "name": "DatePicker",
@@ -4805,7 +4830,7 @@
           "type": "string",
           "kind": "string",
           "required": true,
-          "doc": "The chosen day. The picked day shows at once, and reverts to this value if you do not change it within a short wait (see Limits)."
+          "doc": "The chosen day. An empty or invalid string means no date: the field shows a placeholder and the popup opens on the current month. The picked day shows at once, and reverts to this value if you do not change it within a short wait (see Limits)."
         },
         {
           "name": "min",
@@ -4979,7 +5004,7 @@
     },
     {
       "name": "ChartCandle",
-      "doc": "One candle of a `mode: 'candle'` series. `t` is epoch milliseconds (the index when omitted); the host widens `h` and `l` to hold `o` and `c`. A close at or above the open draws in the good tone, a lower close in the bad tone.",
+      "doc": "One candle of a `mode: 'candle'` series. `t` is epoch milliseconds; give it on every candle or on none, since one candle without it makes the index the x of all of them. A swapped `h` and `l` are put right, and both are widened to hold `o` and `c`. A close at or above the open draws in the good tone, a lower close in the bad tone.",
       "fields": [
         {
           "name": "t",
@@ -6483,7 +6508,7 @@
       "repoPath": "sdk/docs/guide/recipes/notes-markdown",
       "packagePath": "recipes/notes-markdown",
       "authoringPath": "A",
-      "whenToUse": "Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. Editing goes through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` wrapping `EmojiPicker`: the first child is the trigger, the second the content.",
+      "whenToUse": "Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. The title is edited through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` with the trigger as a prop and `EmojiPicker` as its content. Keeping the title apart from the body means a confirmed prompt can never overwrite the text.",
       "files": [
         "index.tsx",
         "manifest.json"

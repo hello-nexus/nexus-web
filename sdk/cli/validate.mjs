@@ -742,7 +742,18 @@ function analyze({ ts, catalog, manifest, r, files, pathB, renderer }) {
       }
     };
 
+    // A series literal that uses a newer key or mode needs the version that introduced it (see VALUE_SINCE).
+    const valueFloors = (obj) => {
+      const props = obj.properties.filter((p) => ts.isPropertyAssignment(p) && p.name);
+      const keyOf = (p) => p.name.getText(sf).replace(/^['"]|['"]$/g, '');
+      for (const f of catalog.versioning.valueFloors ?? []) {
+        if (f.alongside && !props.some((p) => f.alongside.includes(keyOf(p)))) continue;
+        const hit = props.find((p) => keyOf(p) === f.key && (f.value === undefined || (literalOf(p.initializer)?.t === 'string' && literalOf(p.initializer).v === f.value)));
+        if (hit) needVersion(f.since, f.name, loc(hit.name));
+      }
+    };
     walk(ts, sf, (node) => {
+      if (ts.isObjectLiteralExpression(node)) valueFloors(node);
       if (ts.isJsxSelfClosingElement(node)) handleJsx(node, node);
       else if (ts.isJsxElement(node)) handleJsx(node, node.openingElement);
       else if (ts.isCallExpression(node)) {

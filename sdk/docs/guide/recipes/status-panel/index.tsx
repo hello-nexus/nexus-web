@@ -12,7 +12,7 @@ const SERVICES = [
 function App() {
   const { title = 'Status' } = useSettings<Settings>();
   // The switches and the pickers answer at once; the app stores what the user chose.
-  const [s, set] = useLocalState({ enabled: { sync: true, backup: true, update: false } as Record<string, boolean>, every: 15, mode: 'balanced' });
+  const [s, set] = useLocalState({ enabled: { sync: true, backup: true, update: false } as Record<string, boolean>, every: 15, mode: 'balanced', notify: true });
   const running = SERVICES.filter((x) => s.enabled[x.id]).length;
   return (
     <Scroll direction="vertical" gap={8} padding={12} grow>
@@ -41,7 +41,7 @@ function App() {
         />
       </SettingRow>
       <SettingRow label="Notify on failure">
-        <Toggle value={s.enabled.sync} label="Notify on failure" onChange={(on) => set({ enabled: { ...s.enabled, sync: on } })} />
+        <Toggle value={s.notify} label="Notify on failure" onChange={(on) => set({ notify: on })} />
       </SettingRow>
     </Scroll>
   );

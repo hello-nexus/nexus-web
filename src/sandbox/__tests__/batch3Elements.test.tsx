@@ -84,14 +84,6 @@ describe('Popover', () => {
     expect(screen.queryByText('Popover body')).toBeNull();
   });
 
-  it('narrows an unknown role to dialog and accepts menu', () => {
-    mount(popover({ open: true, role: 'menu' }));
-    expect(screen.getByRole('menu')).toBeTruthy();
-    cleanup();
-    mount(popover({ open: true, role: 'alertdialog' }));
-    expect(screen.getByRole('dialog')).toBeTruthy();
-  });
-
   it('keeps the card inside the tile box when hosted in a tile', () => {
     const tile = document.createElement('div');
     document.body.appendChild(tile);
@@ -106,6 +98,62 @@ describe('Popover', () => {
     expect(left).toBeGreaterThanOrEqual(100);
     expect(top).toBeGreaterThanOrEqual(100);
     tile.remove();
+  });
+});
+
+describe('Popover focus and nesting', () => {
+  it('moves focus into the card on open and back to the trigger on close', () => {
+    const node = popover({ open: false });
+    node.children = [
+      el({ id: 'trigger', element: 'ui-button', properties: { label: 'Open it' } }),
+      el({ id: 'body', element: 'ui-button', properties: { label: 'Inside' } }),
+    ];
+    const { update } = mount(node);
+    update('p', 'open', true);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Inside' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open it' }));
+  });
+
+  it('closes only the innermost popover on Escape', () => {
+    const outerClose = vi.fn();
+    const innerClose = vi.fn();
+    const inner: Node = {
+      id: 'inner', element: 'ui-popover', properties: { open: true }, eventListeners: { close: innerClose },
+      children: [
+        el({ id: 'it', element: 'ui-button', properties: { label: 'Inner trigger' } }),
+        el({ id: 'ib', element: 'ui-text', properties: { value: 'Inner body' } }),
+      ],
+    };
+    mount({
+      id: 'outer', element: 'ui-popover', properties: { open: true }, eventListeners: { close: outerClose },
+      children: [el({ id: 'ot', element: 'ui-button', properties: { label: 'Outer trigger' } }), el(inner)],
+    });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(innerClose).toHaveBeenCalledTimes(1);
+    expect(outerClose).not.toHaveBeenCalled();
+  });
+
+  it('does not close when a Select menu inside the card scrolls', async () => {
+    vi.useFakeTimers();
+    const close = vi.fn();
+    const node: Node = {
+      id: 'p', element: 'ui-popover', properties: { open: true }, eventListeners: { close },
+      children: [
+        el({ id: 'trigger', element: 'ui-button', properties: { label: 'Open it' } }),
+        el({ id: 's', element: 'ui-select', properties: { value: 'a', ariaLabel: 'pick', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] } }),
+      ],
+    };
+    mount(node);
+    fireEvent.click(screen.getByRole('button', { name: 'pick' }));
+    const list = screen.getByRole('listbox');
+    fireEvent.scroll(list);
+    act(() => { vi.advanceTimersByTime(50); });
+    expect(close).not.toHaveBeenCalled();
+    // A scroll that starts outside the card still closes it.
+    fireEvent.scroll(document.body);
+    act(() => { vi.advanceTimersByTime(50); });
+    expect(close).toHaveBeenCalled();
   });
 });
 
@@ -129,8 +177,12 @@ describe('DatePicker', () => {
     expect(day('11').disabled).toBe(false);
   });
 
-  it('survives a bad value', () => {
-    expect(() => mount({ id: 'd', element: 'ui-datepicker', properties: { value: 'nope', min: 5 } })).not.toThrow();
+  it('shows a placeholder for a missing or invalid value instead of a date', () => {
+    mount({ id: 'd', element: 'ui-datepicker', properties: { value: 'nope', min: 5, ariaLabel: 'When' } });
+    expect(screen.getByRole('button', { name: 'When' }).textContent).toBe(en['datepicker.placeholder']);
+    cleanup();
+    mount({ id: 'd', element: 'ui-datepicker', properties: { ariaLabel: 'When' } });
+    expect(screen.getByRole('button', { name: 'When' }).textContent).toBe(en['datepicker.placeholder']);
   });
 
   it('reverts a pick the app does not apply after the ack window', () => {
@@ -202,23 +254,27 @@ describe('Candle series', () => {
 
 describe('candlePoints and domains', () => {
   it('drops non-finite candles, widens high and low, orders by time and caps the count', () => {
-    const out = candlePoints([
+    const { points } = candlePoints([
       { t: 2, o: 5, h: 4, l: 6, c: 5.5 },
       { t: 1, o: 1, h: 2, l: 0, c: 1 },
       { t: 3, o: NaN, h: 1, l: 1, c: 1 },
       null,
-      { t: 'x', o: 1, h: 1, l: 1, c: 1 },
     ]);
-    expect(out.map((c) => c.point.t)).toEqual([1, 2]);
-    expect(out[1].point.ohlc).toEqual({ o: 5, h: 5.5, l: 5, c: 5.5 });
+    expect(points.map((c) => c.t)).toEqual([1, 2]);
+    // The swapped high and low (4 and 6) are put right rather than collapsed onto the body.
+    expect(points[1].ohlc).toEqual({ o: 5, h: 6, l: 4, c: 5.5 });
     const many = Array.from({ length: MAX_CANDLES + 50 }, (_, i) => ({ t: i, o: 1, h: 2, l: 0, c: 1 }));
-    expect(candlePoints(many).length).toBe(MAX_CANDLES);
+    expect(candlePoints(many).points.length).toBe(MAX_CANDLES);
   });
 
-  it('uses the index as x when t is omitted', () => {
-    const { series, hasX } = toAxisSeries([{ mode: 'candle', candles: [{ o: 1, h: 2, l: 0, c: 1 }, { o: 1, h: 2, l: 0, c: 2 }] }], 'line', undefined);
-    expect(hasX).toBe(false);
-    expect(series[0].points.map((p) => p.t)).toEqual([0, 1]);
+  it('uses the index as x when t is omitted, and for every candle when one lacks it', () => {
+    const none = candlePoints([{ o: 1, h: 2, l: 0, c: 1 }, { o: 1, h: 2, l: 0, c: 2 }]);
+    expect(none.hasX).toBe(false);
+    expect(none.points.map((p) => p.t)).toEqual([0, 1]);
+    const mixed = candlePoints([{ t: 500, o: 1, h: 2, l: 0, c: 1 }, { o: 1, h: 2, l: 0, c: 2 }, { t: 900, o: 1, h: 2, l: 0, c: 2 }]);
+    expect(mixed.hasX).toBe(false);
+    expect(mixed.points.map((p) => p.t)).toEqual([0, 1, 2]);
+    expect(candlePoints([{ t: 5, o: 1, h: 2, l: 0, c: 1 }]).hasX).toBe(true);
   });
 
   it('pads the x domain and keeps the y range data-driven for candles alone', () => {
@@ -226,5 +282,27 @@ describe('candlePoints and domains', () => {
     const d = barDomains(series, undefined, 0)!;
     expect(d.domain).toEqual([-5, 15]);
     expect(d.yDomain).toEqual([null, null]);
+  });
+});
+
+describe('Chart with repeated x and mixed series', () => {
+  it('draws every candle and bar even when two share a t', () => {
+    const { view } = mount({ id: 'c', element: 'ui-chart', properties: { series: [
+      { mode: 'candle', candles: [{ t: 1, o: 1, h: 3, l: 0, c: 2 }, { t: 1, o: 2, h: 3, l: 1, c: 1 }] },
+      { mode: 'bar', x: [1, 1], values: [2, 3] },
+    ] } });
+    expect(view.container.querySelectorAll('[data-testid="chart-candle"]').length).toBe(2);
+    expect(view.container.querySelectorAll('rect').length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('shares the point width between a candle series and a bar series', () => {
+    const body = (series: unknown[]) => {
+      const { view } = mount({ id: 'c', element: 'ui-chart', properties: { series } });
+      const w = parseFloat(view.container.querySelector('[data-testid="chart-candle"] rect')!.getAttribute('width')!);
+      cleanup();
+      return w;
+    };
+    const candles = [{ t: 0, o: 1, h: 3, l: 0, c: 2 }, { t: 10, o: 2, h: 3, l: 1, c: 1 }];
+    expect(body([{ mode: 'candle', candles }, { mode: 'bar', x: [0, 10], values: [1, 2] }])).toBeLessThan(body([{ mode: 'candle', candles }]));
   });
 });

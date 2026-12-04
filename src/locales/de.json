@@ -728,6 +728,7 @@
   "dashboard.displayPanels": "Display-Panels",
   "datepicker.nextMonth": "Nächster Monat",
   "datepicker.nextYear": "Nächstes Jahr",
+  "datepicker.placeholder": "Datum auswählen",
   "datepicker.popup": "Datumsauswahl",
   "datepicker.prevMonth": "Vorheriger Monat",
   "datepicker.prevYear": "Voriges Jahr",
