@@ -211,18 +211,37 @@ describe('LightingPage canvas header', () => {
     localStorage.setItem('nexus_settings', JSON.stringify({ general: { lightingDashboardMode: 'advanced', coolingDashboardMode: 'advanced' } }));
   });
 
-  it('keeps its title, scope chip on the left, then the view switch right before the Effect editor button', async () => {
+  it('keeps its title, scope chip on the left, then the view switch at the right end, with no dock icon in the header', async () => {
     const { container } = renderPage();
     await waitFor(() => expect(fetchPins).toHaveBeenCalled());
     const group = await screen.findByRole('radiogroup', { name: 'lighting.scene.viewSwitch' });
     const header = group.closest('[class*="paneHeader"]') as HTMLElement;
     expect(header).toBeTruthy();
-    const order = [...header.querySelectorAll('[class*="paneTitle"], [role="radiogroup"], button[aria-label="lighting.effectDock.expand"]')].map(el => (el.matches('[role="radiogroup"]') ? 'switch' : el.matches('button') ? 'dock' : 'title'));
-    expect(order).toEqual(['title', 'switch', 'dock']);
     expect(header.firstElementChild?.textContent).toBe('lighting.pane.effects');
-    expect(group.nextElementSibling?.getAttribute('aria-label')).toBe('lighting.effectDock.expand');
-    expect(group.parentElement?.lastElementChild).toBe(group.nextElementSibling);
+    expect(group.parentElement?.lastElementChild).toBe(group);
+    expect(header.querySelector('[aria-label*="effectDock"], .lucide-panel-right-open, .lucide-panel-right-close')).toBeNull();
     expect(container.querySelector('[role="radiogroup"][aria-label="lighting.scene.viewSwitch"]')).toBe(group);
+  });
+
+  it('collapses and expands the Devices and Effect Editor columns from their titles and persists each', async () => {
+    renderPage();
+    await waitFor(() => expect(fetchPins).toHaveBeenCalled());
+    // The dock starts collapsed: its strip is the way in, and there is no dock icon button.
+    const dockStrip = await screen.findByRole('button', { name: /lighting\.rightPane\.effect/ });
+    expect(dockStrip.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(dockStrip);
+    expect(localStorage.getItem('nexus.lighting.effectDockCollapsed')).toBe('false');
+    const dockTitle = await screen.findByRole('button', { name: 'lighting.rightPane.effect' });
+    expect(dockTitle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(dockTitle);
+    expect(localStorage.getItem('nexus.lighting.effectDockCollapsed')).toBe('true');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'lighting.rightPane.devices' }));
+    expect(localStorage.getItem('nexus.lighting.devicesCollapsed')).toBe('true');
+    const railStrip = await screen.findByRole('button', { name: /lighting\.rightPane\.devices/ });
+    expect(railStrip.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(railStrip);
+    expect(localStorage.getItem('nexus.lighting.devicesCollapsed')).toBe('false');
   });
 
   it('labels the segments Layout and Desk with 2D and 3D pills and keeps the title when switched', async () => {

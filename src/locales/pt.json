@@ -3520,8 +3520,6 @@
   "lighting.devices.zoneFixed": "12V RGB (fixo)",
   "lighting.devices.zoneFixedTooltip": "Cabecalho 12V RGB: cor unica, nao enderecavel, a contagem de LEDs nao pode ser definida.",
   "lighting.editor.options": "Opcoes",
-  "lighting.effectDock.collapse": "Recolher editor de efeito",
-  "lighting.effectDock.expand": "Expandir editor de efeito",
   "lighting.effects.edit": "Editar efeito",
   "lighting.effects.editNamed": "Editar efeito ({name})",
   "lighting.effects.noMatches": "Nenhum efeito corresponde à sua pesquisa.",

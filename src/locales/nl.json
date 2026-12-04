@@ -3520,8 +3520,6 @@
   "lighting.devices.zoneFixed": "12V RGB (vast)",
   "lighting.devices.zoneFixedTooltip": "Dit is een 12V RGB-header - alleen één kleur, niet adresseerbaar, dus het aantal LEDs kan niet worden ingesteld.",
   "lighting.editor.options": "Opties",
-  "lighting.effectDock.collapse": "Effect-editor inklappen",
-  "lighting.effectDock.expand": "Effect-editor uitklappen",
   "lighting.effects.edit": "Effect bewerken",
   "lighting.effects.editNamed": "Effect bewerken ({name})",
   "lighting.effects.noMatches": "Geen effecten gevonden voor je zoekopdracht.",

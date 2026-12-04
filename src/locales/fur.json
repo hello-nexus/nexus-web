@@ -3520,8 +3520,6 @@
   "lighting.devices.zoneFixed": "12V RGB (fis)",
   "lighting.devices.zoneFixedTooltip": "Chest al è un header RGB a 12V - dome un colôr, no indirizzabil, cussì no si pues stabilî il numar di LED.",
   "lighting.editor.options": "Opzions",
-  "lighting.effectDock.collapse": "Siare l'editor dai efiets",
-  "lighting.effectDock.expand": "Slargje l'editor dai efiets",
   "lighting.effects.edit": "Modifiche l'efiet",
   "lighting.effects.editNamed": "Modifiche l'efiet ({name})",
   "lighting.effects.noMatches": "Nissun efiet al corispuint ae tô ricercje.",

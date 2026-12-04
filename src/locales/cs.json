@@ -3557,8 +3557,6 @@
   "lighting.devices.zoneFixed": "12V RGB (pevné)",
   "lighting.devices.zoneFixedTooltip": "Toto je 12V RGB konektor: jen jedna barva, LED nejsou adresovatelné, takže počet LED nelze nastavit.",
   "lighting.editor.options": "Možnosti",
-  "lighting.effectDock.collapse": "Sbalit editor efektů",
-  "lighting.effectDock.expand": "Rozbalit editor efektů",
   "lighting.effects.edit": "Upravit efekt",
   "lighting.effects.editNamed": "Upravit efekt ({name})",
   "lighting.effects.noMatches": "Hledání neodpovídají žádné efekty.",

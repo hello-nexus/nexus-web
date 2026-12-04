@@ -3520,8 +3520,6 @@
   "lighting.devices.zoneFixed": "12V RGB (fixe)",
   "lighting.devices.zoneFixedTooltip": "Connecteur 12V RGB : une seule couleur, non adressable, le nombre de LEDs n'est pas reglable.",
   "lighting.editor.options": "Options",
-  "lighting.effectDock.collapse": "Reduire l'editeur d'effet",
-  "lighting.effectDock.expand": "Developper l'editeur d'effet",
   "lighting.effects.edit": "Modifier l'effet",
   "lighting.effects.editNamed": "Modifier l'effet ({name})",
   "lighting.effects.noMatches": "Aucun effet ne correspond à votre recherche.",

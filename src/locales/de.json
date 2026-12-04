@@ -3520,8 +3520,6 @@
   "lighting.devices.zoneFixed": "12V RGB (fest)",
   "lighting.devices.zoneFixedTooltip": "Dies ist ein 12V-RGB-Anschluss - nur eine Farbe, nicht adressierbar; LED-Anzahl nicht einstellbar.",
   "lighting.editor.options": "Optionen",
-  "lighting.effectDock.collapse": "Effekt-Editor einklappen",
-  "lighting.effectDock.expand": "Effekt-Editor ausklappen",
   "lighting.effects.edit": "Effekt bearbeiten",
   "lighting.effects.editNamed": "Effekt bearbeiten ({name})",
   "lighting.effects.noMatches": "Keine Effekte passen zu deiner Suche.",

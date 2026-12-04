@@ -21,10 +21,12 @@
   display: grid;
   // Device rail | tabs + content | effect dock. Both side columns match
   // CoolingPage's sidebar width.
-  grid-template-columns: 300px minmax(0, 1fr) 300px;
+  grid-template-columns: var(--rail-col) minmax(0, 1fr) var(--dock-col);
   // Gutter between the rail and the centre column, as on the cooling page.
   // The device rail reaches across it; see .devicePane.
   --rail-gap: 1.5rem;
+  --rail-col: 300px;
+  --dock-col: 300px;
   column-gap: var(--rail-gap);
   // Row 1: mode tabs across the left + centre, layout presets at their right.
   // Row 2: the three pane titles, so they share one baseline. Row 3: content.
@@ -1753,19 +1755,36 @@
   border-color: var(--text);
 }
 
-// Collapsed dock: the centre pane takes the dock's column for the rows the
-// dock occupies. grid-template-columns is deliberately untouched, so row 1 -
-// the preset toolbar - keeps its own column and does not move.
-.bodyDockCollapsed {
-  .headerCenter { grid-column: 2 / span 2; }
-  .main { grid-column: 2 / span 2; }
+// A collapsed column is a slim strip (PaneStrip) spanning the title and content
+// rows; the centre pane takes the width it frees.
+.bodyRailCollapsed {
+  --rail-col: 44px;
+  .devicePane { display: none; }
+}
+.bodyDockCollapsed { --dock-col: 44px; }
+.railStrip { grid-column: 1; grid-row: 2 / span 2; }
+.dockStrip { grid-column: 3; grid-row: 2 / span 2; }
+
+// Master brightness in the collapsed dock strip: sun above a vertical track.
+.brightnessStrip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  padding-bottom: 0.25rem;
 }
 
-// Collapse / expand control, right-aligned on the pane-title row.
-.dockToggle {
-  margin-left: auto;
-  flex-shrink: 0;
+// Simple mode's tab-row brightness: sun, then a compact slider. Width comes from
+// the slot token, never a literal.
+.brightnessInline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
+.brightnessInlineSlider { width: var(--slider-inline-slot-min); }
 
 
 // Static's colour field. The three layers composite to exactly pickerHexAt()

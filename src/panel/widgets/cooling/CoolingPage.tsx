@@ -5,6 +5,7 @@ import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverToolt
 import { usePersistentState, usePersistentIdSet } from '../../../hooks/usePersistentState';
 import { pluralKey } from '../../../lib/pluralKey';
 import { Badge } from '../../../components/common/Badge/Badge';
+import { PaneStrip, PaneTitleButton } from '../../../components/common/PaneCollapse/PaneCollapse';
 import {
   getNp50ConnectionState,
   np50HubModeFromName,
@@ -251,6 +252,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   // Per-group collapse state for the fan grid, persisted across restarts. Keyed
   // by rail block id (a device id or the board's synthetic one), by user-group
   // id. Every group starts expanded.
+  const [fansCollapsed, setFansCollapsed] = usePersistentState('nexus.cooling.fansCollapsed', false);
   const [collapsedFanGroups, setCollapsedFanGroups] = usePersistentState<string[]>('cooling.collapsedFanGroups', []);
   const railSearch = useRailSearch();
   // A search opens every group, so a match is never folded away.
@@ -1891,7 +1893,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
           lighting page. The rail header shares grid row 1 with the tabs so both
           columns start at the same line. Capped at --page-max (pageBody) so the
           page matches every other view's width. */}
-      <div className={`${styles.body} pageBody`} ref={bodyRef}>
+      <div className={`${styles.body} ${fansCollapsed ? styles.bodyFansCollapsed : ''} pageBody`} ref={bodyRef}>
         {/* Mode tabs and saved presets share one flex row: the presets keep
             their column width until the tab bar needs the space. */}
         <div className={styles.topRow} ref={topRowRef}>
@@ -1930,7 +1932,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
         <div className={styles.guardBar}>{guardPanel}</div>
         <div className={`${styles.paneHeader} ${styles.headerLeft}`}>
           <div className={styles.paneTitleGroup}>
-            <span className={styles.paneTitle}>{t('cooling.label.fan')}</span>
+            <PaneTitleButton title={t('cooling.label.fan')} onCollapse={() => setFansCollapsed(true)} />
             <Badge label={String(visibleChannels.length)} compact color="var(--text-dim)" />
           </div>
           <div className={styles.fanHeaderActions}>
@@ -2011,6 +2013,14 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
             onChange={next => setView3d(next === VIEW_3D)}
           />
         </div>
+        {fansCollapsed && (
+          <PaneStrip
+            className={styles.fanStrip}
+            title={t('cooling.label.fan')}
+            count={visibleChannels.length}
+            onExpand={() => setFansCollapsed(false)}
+          />
+        )}
         <aside className={styles.fanSidebar}>
           {calibrationResults && !calibrating && (
             <div className={styles.calibrationResults}>

@@ -21,6 +21,8 @@ import { Avatar } from '../components/common/Avatar/Avatar';
 import { AppIconTile } from '../components/common/AppIconTile/AppIconTile';
 import { Slider } from '../components/common/Slider/Slider';
 import { RangeSlider } from '../components/common/Slider/RangeSlider';
+import { VerticalSlider } from '../components/common/Slider/VerticalSlider';
+import { PaneStrip, PaneTitleButton } from '../components/common/PaneCollapse/PaneCollapse';
 import { EditableText } from '../components/common/Editable/EditableText';
 import { EditableNumber } from '../components/common/Editable/EditableNumber';
 import { HsvPicker } from '../components/common/HsvPicker/HsvPicker';
@@ -217,6 +219,22 @@ function PreviewSliderInline() {
   const [v, setV] = useState(75);
   const cap = v > 60 ? 60 : undefined;
   return <Slider label="Sample" value={v} min={0} max={100} onChange={setV} fillCap={cap} marker={cap} />;
+}
+
+function PreviewVerticalSlider() {
+  const [v, setV] = useState(60);
+  return <div style={{ height: 220, display: 'flex' }}><VerticalSlider ariaLabel="Sample vertical slider" value={v} min={0} max={100} onChange={setV} /></div>;
+}
+
+function PreviewPaneCollapse() {
+  const [collapsed, setCollapsed] = useState(false);
+  return (
+    <div style={{ display: 'flex', gap: 12, height: 220 }}>
+      {collapsed
+        ? <PaneStrip title="Devices" count={4} onExpand={() => setCollapsed(false)} />
+        : <PaneTitleButton title="Devices" onCollapse={() => setCollapsed(true)} />}
+    </div>
+  );
 }
 
 function PreviewSliderStacked() {
@@ -2917,6 +2935,16 @@ export const REGISTRY: StorybookEntry[] = [
     filePath: 'src/components/common/Slider/Slider.tsx',
     description: 'Vertical layout with click-to-edit value and an optional tick at zero. Drives every animate-mode shader uniform in the Lighting drawer.', Preview: PreviewSliderStacked,
     notes: 'Click the value to type a precise number. Drag updates live; pointer release fires onCommit.',
+  },
+  {
+    name: 'Slider (vertical)', category: 'inputs',
+    filePath: 'src/components/common/Slider/VerticalSlider.tsx',
+    description: 'Vertical track, bottom is the minimum, with a click-to-edit value above it. A role=slider element rather than a rotated range input, so it works on the kiosk Chromium 83. Arrow keys, PageUp/PageDown, Home and End step it.', Preview: PreviewVerticalSlider,
+  },
+  {
+    name: 'Pane collapse', category: 'navigation',
+    filePath: 'src/components/common/PaneCollapse/PaneCollapse.tsx',
+    description: 'A column collapses from its title button to a slim strip whose rotated title expands it again. No icons: the title and the strip are the only controls.', Preview: PreviewPaneCollapse,
   },
   {
     name: 'Slider (formatted)', category: 'inputs',

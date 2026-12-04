@@ -3520,8 +3520,6 @@
   "lighting.devices.zoneFixed": "12V RGB (固定)",
   "lighting.devices.zoneFixedTooltip": "12V RGBヘッダーです。単色のみで、アドレッサブルではないためLED数は設定できません。",
   "lighting.editor.options": "オプション",
-  "lighting.effectDock.collapse": "エフェクトエディターを折りたたむ",
-  "lighting.effectDock.expand": "エフェクトエディターを展開",
   "lighting.effects.edit": "エフェクトを編集",
   "lighting.effects.editNamed": "エフェクトを編集（{name}）",
   "lighting.effects.noMatches": "検索に一致するエフェクトはありません。",

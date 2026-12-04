@@ -3520,8 +3520,6 @@
   "lighting.devices.zoneFixed": "12V RGB (固定)",
   "lighting.devices.zoneFixedTooltip": "這是 12V RGB 接頭,僅支援單色,非可定址,無法設定 LED 數量。",
   "lighting.editor.options": "選項",
-  "lighting.effectDock.collapse": "摺疊效果編輯器",
-  "lighting.effectDock.expand": "展開效果編輯器",
   "lighting.effects.edit": "編輯效果",
   "lighting.effects.editNamed": "編輯效果（{name}）",
   "lighting.effects.noMatches": "沒有符合搜尋的效果。",

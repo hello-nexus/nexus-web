@@ -3557,8 +3557,6 @@
   "lighting.devices.zoneFixed": "12V RGB (фикс.)",
   "lighting.devices.zoneFixedTooltip": "Это 12V RGB разъем - только одна цвет, не адресуемый, количество светодиодов задать нельзя.",
   "lighting.editor.options": "Параметры",
-  "lighting.effectDock.collapse": "Свернуть редактор эффекта",
-  "lighting.effectDock.expand": "Развернуть редактор эффекта",
   "lighting.effects.edit": "Изменить эффект",
   "lighting.effects.editNamed": "Изменить эффект ({name})",
   "lighting.effects.noMatches": "Нет эффектов, соответствующих запросу.",

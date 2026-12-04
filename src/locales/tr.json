@@ -3520,8 +3520,6 @@
   "lighting.devices.zoneFixed": "12V RGB (sabit)",
   "lighting.devices.zoneFixedTooltip": "Bu 12V RGB baslik: tek renk, adreslenemez, LED sayisi ayarlanamaz.",
   "lighting.editor.options": "Secenekler",
-  "lighting.effectDock.collapse": "Efekt duzenleyiciyi daralt",
-  "lighting.effectDock.expand": "Efekt duzenleyiciyi genislet",
   "lighting.effects.edit": "Efekti düzenle",
   "lighting.effects.editNamed": "Efekti düzenle ({name})",
   "lighting.effects.noMatches": "Aramanızla eşleşen efekt yok.",

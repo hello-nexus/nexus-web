@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
-import { Ban, CheckCheck, ListChecks, Eye, EyeOff, Lightbulb, Maximize2, Pause, SprayCan, Play, PanelRightOpen, PanelRightClose } from 'lucide-react';
+import { Ban, CheckCheck, ListChecks, Eye, EyeOff, Lightbulb, Maximize2, Pause, SprayCan, Play } from 'lucide-react';
 import {
   startAnimate, setAnimateSimple, startStatic, startScreenMirror, stopLighting,
   fetchStaticSettings,
@@ -135,6 +135,7 @@ import { fetchKeyReactive, type KeyReactiveState } from '../../../api/keyReactiv
 import { visibleCards } from './page/zoneUtils';
 import { OpenRgbButton } from './page/OpenRgbButton';
 import { GlobalBrightnessSlider } from './page/GlobalBrightnessSlider';
+import { PaneStrip, PaneTitleButton } from '../../../components/common/PaneCollapse/PaneCollapse';
 import { PresetToolbar } from '../../../components/common/PresetToolbar/PresetToolbar';
 import { PresetAppsModal } from './page/PresetAppsModal';
 import { formatList } from '../../../components/common/Nexus2WelcomeScreen/nexus2WelcomeUtils';
@@ -556,6 +557,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   // The preset toolbar keeps its width either way - it lives in row 1, which
   // sizes itself.
   const [dockCollapsed, setDockCollapsed] = usePersistentState('nexus.lighting.effectDockCollapsed', true);
+  const [railCollapsed, setRailCollapsed] = usePersistentState('nexus.lighting.devicesCollapsed', false);
   const [paletteOpen, setPaletteOpen] = useState(true);
   const [pickerSegmented, setPickerSegmented] = usePersistentState('nexus.lighting.pickerSegmented', true);
   const [customStaticColor, setCustomStaticColor] = usePersistentState('nexus.lighting.customColor', '');
@@ -3119,6 +3121,13 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   }, [viewMode, visibleDevices, pins, selectedDeviceIds, mode, pulseCards, handleSelectionPick]);
 
   const simpleOff = synced && mode === 'none';
+  const masterBrightnessProps = {
+    serviceOnline,
+    onValue: (v: number) => { brightnessRef.current = v; },
+    onEditStart: () => lookHistoryRef.current.gesture({ brightness: true }, 'brightness'),
+    syncTo: brightnessSync,
+    onEditEnd: () => lookHistoryRef.current.end(),
+  };
   // The mode tab leads the strip in both dashboard modes; simple mode carries
   // nothing after it, so its header is the mode tab alone.
   const simpleTabs = [modeMenuTab];
@@ -3164,6 +3173,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
               activeTab={activeTabKey}
               onTabChange={handleTabChange}
               actions={controlAllDevicesButton}
+              tabActions={<GlobalBrightnessSlider {...masterBrightnessProps} variant="inline" />}
               /* Off states what it did; every other mode carries both counts,
                  so a device the advanced page left un-driven is visible here
                  without a device list. Same line either way. The action runs
@@ -3227,7 +3237,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
           always-mounted effect dock. Both side columns span the tab row so they
           rise to the very top of the page. Capped at --page-max (pageBody) so
           the page matches every other view's width. */}
-      <div ref={bodyRef} className={`${styles.body} ${dockCollapsed ? styles.bodyDockCollapsed : ''} pageBody`}>
+      <div ref={bodyRef} className={`${styles.body} ${dockCollapsed ? styles.bodyDockCollapsed : ''} ${railCollapsed ? styles.bodyRailCollapsed : ''} pageBody`}>
         <div ref={topRowRef} className={styles.topRow}>
           <div className={`${styles.tabsCell} ${styles.tabsAnchor}`} ref={modeMenuAnchorRef}>
             <ViewHeader
@@ -3268,56 +3278,58 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
             {modeMenuNode}
           </div>
         </div>
-        <div className={`${styles.paneHeader} ${styles.headerLeft}`}>
-          <div className={styles.paneTitleGroup}>
-            <span className={styles.paneTitle}>{t('lighting.rightPane.devices')}</span>
-            <Badge label={String(railDevices.length)} compact color="var(--text-dim)" />
-          </div>
-          <div className={styles.deviceHeaderActions}>
-            {selectAllIds.length > 0 && (
-            <>
-              {/* Icon-only: the rail is too narrow for both labels beside the title. */}
-              <HoverTooltip body={t('lighting.pane.selectAllControlled')} side="bottom">
+        {!railCollapsed && (
+          <div className={`${styles.paneHeader} ${styles.headerLeft}`}>
+            <div className={styles.paneTitleGroup}>
+              <PaneTitleButton title={t('lighting.rightPane.devices')} onCollapse={() => setRailCollapsed(true)} />
+              <Badge label={String(railDevices.length)} compact color="var(--text-dim)" />
+            </div>
+            <div className={styles.deviceHeaderActions}>
+              {selectAllIds.length > 0 && (
+              <>
+                {/* Icon-only: the rail is too narrow for both labels beside the title. */}
+                <HoverTooltip body={t('lighting.pane.selectAllControlled')} side="bottom">
+                  <Button
+                    tone="ghost"
+                    size="sm"
+                    icon={<CheckCheck />}
+                    aria-label={t('lighting.pane.selectAllControlled')}
+                    disabled={allSelected}
+                    onClick={() => handleSetSelection(new Set(selectAllIds), selectAllIds[0] ?? null)}
+                  />
+                </HoverTooltip>
+                <HoverTooltip body={t('lightingOnboarding.selectNone')} side="bottom">
+                  <Button
+                    tone="ghost"
+                    size="sm"
+                    icon={<Ban />}
+                    aria-label={t('lightingOnboarding.selectNone')}
+                    disabled={selectedDeviceIds.size === 0}
+                    onClick={() => handleSetSelection(new Set(), null)}
+                  />
+                </HoverTooltip>
+                <span className={styles.headerSep} aria-hidden />
+              </>
+              )}
+              <RailSearchButton open={railSearch.open} onToggle={railSearch.toggle} label={t('lighting.devices.search')} />
+              <HoverTooltip
+                body={hideUncontrolled ? t('devices.hidden.show') : t('devices.hidden.hide')}
+                side="bottom"
+              >
                 <Button
                   tone="ghost"
                   size="sm"
-                  icon={<CheckCheck />}
-                  aria-label={t('lighting.pane.selectAllControlled')}
-                  disabled={allSelected}
-                  onClick={() => handleSetSelection(new Set(selectAllIds), selectAllIds[0] ?? null)}
-                />
-              </HoverTooltip>
-              <HoverTooltip body={t('lightingOnboarding.selectNone')} side="bottom">
-                <Button
-                  tone="ghost"
-                  size="sm"
-                  icon={<Ban />}
-                  aria-label={t('lightingOnboarding.selectNone')}
-                  disabled={selectedDeviceIds.size === 0}
-                  onClick={() => handleSetSelection(new Set(), null)}
+                  icon={hideUncontrolled ? <EyeOff /> : <Eye />}
+                  aria-label={hideUncontrolled ? t('devices.hidden.show') : t('devices.hidden.hide')}
+                  aria-pressed={hideUncontrolled}
+                  onClick={() => updateUiSettings({ showUncontrolledLightingDevices: hideUncontrolled })}
                 />
               </HoverTooltip>
               <span className={styles.headerSep} aria-hidden />
-            </>
-            )}
-            <RailSearchButton open={railSearch.open} onToggle={railSearch.toggle} label={t('lighting.devices.search')} />
-            <HoverTooltip
-              body={hideUncontrolled ? t('devices.hidden.show') : t('devices.hidden.hide')}
-              side="bottom"
-            >
-              <Button
-                tone="ghost"
-                size="sm"
-                icon={hideUncontrolled ? <EyeOff /> : <Eye />}
-                aria-label={hideUncontrolled ? t('devices.hidden.show') : t('devices.hidden.hide')}
-                aria-pressed={hideUncontrolled}
-                onClick={() => updateUiSettings({ showUncontrolledLightingDevices: hideUncontrolled })}
-              />
-            </HoverTooltip>
-            <span className={styles.headerSep} aria-hidden />
-            <OpenRgbButton rgbRunning={rgb.running} scanning={rgb.scanning} />
+              <OpenRgbButton rgbRunning={rgb.running} scanning={rgb.scanning} />
+            </div>
           </div>
-        </div>
+        )}
         <div className={`${styles.paneHeader} ${styles.headerCenter}`}>
           <span className={styles.paneTitle}>{t('lighting.pane.effects')}</span>
           {visibleDevices.length > 0 && scopeChip}
@@ -3333,36 +3345,20 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
                 }}
               />
             )}
-            {dockCollapsed && (
-              <HoverTooltip body={t('lighting.effectDock.expand')} side="bottom">
-                <Button
-                  tone="ghost"
-                  size="sm"
-                  icon={<PanelRightOpen />}
-                  aria-label={t('lighting.effectDock.expand')}
-                  className={styles.dockToggle}
-                  onClick={() => setDockCollapsed(false)}
-                >
-                  {t('lighting.rightPane.effect')}
-                </Button>
-              </HoverTooltip>
-            )}
           </span>
         </div>
         {!dockCollapsed && (
           <div className={`${styles.paneHeader} ${styles.headerRight}`}>
-            <span className={styles.paneTitle}>{t('lighting.rightPane.effect')}</span>
-            <HoverTooltip body={t('lighting.effectDock.collapse')} side="bottom">
-              <Button
-                tone="ghost"
-                size="sm"
-                icon={<PanelRightClose />}
-                aria-label={t('lighting.effectDock.collapse')}
-                className={styles.dockToggle}
-                onClick={() => setDockCollapsed(true)}
-              />
-            </HoverTooltip>
+            <PaneTitleButton title={t('lighting.rightPane.effect')} onCollapse={() => setDockCollapsed(true)} />
           </div>
+        )}
+        {railCollapsed && (
+          <PaneStrip
+            className={styles.railStrip}
+            title={t('lighting.rightPane.devices')}
+            count={railDevices.length}
+            onExpand={() => setRailCollapsed(false)}
+          />
         )}
         <div className={styles.devicePane}>
           {railSearch.open && (
@@ -3583,16 +3579,15 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
             </div>
           )}
         </div>
+        {dockCollapsed && (
+          <PaneStrip className={styles.dockStrip} title={t('lighting.rightPane.effect')} onExpand={() => setDockCollapsed(false)}>
+            <GlobalBrightnessSlider {...masterBrightnessProps} variant="vertical" />
+          </PaneStrip>
+        )}
         {!dockCollapsed && (
         <div className={styles.rightPane}>
           <div className={styles.dockBrightness}>
-            <GlobalBrightnessSlider
-              serviceOnline={serviceOnline}
-              onValue={v => { brightnessRef.current = v; }}
-              onEditStart={() => lookHistoryRef.current.gesture({ brightness: true }, 'brightness')}
-              syncTo={brightnessSync}
-              onEditEnd={() => lookHistoryRef.current.end()}
-            />
+            <GlobalBrightnessSlider {...masterBrightnessProps} />
           </div>
             <div
               className={`${styles.effectTabBody} ${mixedSelection ? styles.effectTabBodyLocked : ''}`}

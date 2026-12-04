@@ -3557,8 +3557,6 @@
   "lighting.devices.zoneFixed": "12V RGB (staly)",
   "lighting.devices.zoneFixedTooltip": "To jest zlacze 12V RGB - jednokolorowe, nieadresowalne, liczby LEDow nie da sie ustawic.",
   "lighting.editor.options": "Opcje",
-  "lighting.effectDock.collapse": "Zwin edytor efektu",
-  "lighting.effectDock.expand": "Rozwin edytor efektu",
   "lighting.effects.edit": "Edytuj efekt",
   "lighting.effects.editNamed": "Edytuj efekt ({name})",
   "lighting.effects.noMatches": "Żaden efekt nie pasuje do wyszukiwania.",
