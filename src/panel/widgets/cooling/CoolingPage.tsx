@@ -72,7 +72,7 @@ import { type Arrangement } from '../../../components/common/SortableList/groupe
 import { DeviceGroupIcon } from '../../../components/common/DeviceGroupIcon/DeviceGroupIcon';
 import { type GroupMove } from '../../../components/common/DeviceCanvas/groupMenuItems';
 import {
-  addGroup, applyArrangement, arrangementOf, canGroupIn, groupedRows, groupNamesOf, groupOf, groupRows, groupsIn, hardwareContainerOf,
+  addGroup, applyArrangement, arrangementOf, canGroupIn, containingGroupKeys, groupedRows, groupNamesOf, groupOf, groupRows, groupsIn, hardwareContainerOf,
   MAX_DEVICE_GROUPS, moveBlock, removeGroup, renameGroup, type DeviceGroup,
 } from '../../../lib/deviceGroups';
 import { matchesAllWords } from '../../../search/match';
@@ -1694,20 +1694,28 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     () => [...new Set([...visibleChannels.map(blockIdOf), ...fanGroups.map(g => g.id)])],
     [visibleChannels, fanGroups],
   );
+  // A search forces every group open, so folding them then would only rewrite the saved state unseen.
+  const showFanGroupToggle = fanGroupKeys.length > 0 && !railSearch.active;
   const anyFanGroupExpanded = fanGroupKeys.some(k => !collapsedFanGroups.includes(k));
   const toggleAllFanGroups = () => setCollapsedFanGroups(anyFanGroupExpanded
     ? [...new Set([...collapsedFanGroups, ...fanGroupKeys])]
     : collapsedFanGroups.filter(k => !fanGroupKeys.includes(k)));
-  // A square picks its fan as a click on the row does, but a lone pick stays; then the opened row scrolls into view.
+  // A square opens the column and the groups holding its fan, then picks it as a row click does (a lone pick stays) unless the row refuses clicks; the row scrolls into view either way.
   const selectFanFromStrip = useCallback((id: string) => {
+    fansFocus.request();
     setFansCollapsed(false);
-    setSelectedFanIds(new Set([id]));
+    const channel = channels.find(c => c.id === id);
+    if (channel) {
+      const open = containingGroupKeys(fanGroups, id, blockIdOf(channel));
+      setCollapsedFanGroups(prev => prev.filter(k => !open.includes(k)));
+      if (isSelectableFan(channel)) setSelectedFanIds(new Set([id]));
+    }
     const anchor = coolingFanAnchor(id);
     requestAnimationFrame(() => {
       const row = [...document.querySelectorAll('[data-search-anchor]')].find(el => el.getAttribute('data-search-anchor') === anchor);
       row?.scrollIntoView?.({ block: 'nearest' });
     });
-  }, [setFansCollapsed, setSelectedFanIds]);
+  }, [channels, fanGroups, fansFocus, setCollapsedFanGroups, setFansCollapsed, setSelectedFanIds]);
   const selectedFanLabel = selectedFanIds.size === 0
     ? t('lighting.pane.selectedNone')
     : t(pluralKey('lighting.pane.selectedCount', language, selectedFanIds.size), { count: selectedFanIds.size });
@@ -1978,9 +1986,8 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
             <Badge label={String(visibleChannels.length)} compact color="var(--text-dim)" />
           </div>
           <div className={styles.fanHeaderActions}>
+            {/* Icon-only, matching the lighting rail: too narrow for labels. */}
             {selectableFanIds.length > 0 && (
-            <>
-              {/* Icon-only, matching the lighting rail: too narrow for labels. */}
               <HoverTooltip body={allFansSelected ? t('lightingOnboarding.selectNone') : t('lighting.pane.selectAllControlled')} side="bottom">
                 <Button
                   tone="ghost"
@@ -1990,20 +1997,19 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                   onClick={() => setSelectedFanIds(allFansSelected ? new Set() : new Set(selectableFanIds))}
                 />
               </HoverTooltip>
-              {fanGroupKeys.length > 0 && (
-                <HoverTooltip body={anyFanGroupExpanded ? t('lighting.pane.collapseGroups') : t('lighting.pane.expandGroups')} side="bottom">
-                  <Button
-                    tone="ghost"
-                    size="sm"
-                    icon={anyFanGroupExpanded ? <ChevronsDownUp /> : <ChevronsUpDown />}
-                    aria-label={anyFanGroupExpanded ? t('lighting.pane.collapseGroups') : t('lighting.pane.expandGroups')}
-                    onClick={toggleAllFanGroups}
-                  />
-                </HoverTooltip>
-              )}
-              <span className={styles.headerSep} aria-hidden />
-            </>
             )}
+            {showFanGroupToggle && (
+              <HoverTooltip body={anyFanGroupExpanded ? t('lighting.pane.collapseGroups') : t('lighting.pane.expandGroups')} side="bottom">
+                <Button
+                  tone="ghost"
+                  size="sm"
+                  icon={anyFanGroupExpanded ? <ChevronsDownUp /> : <ChevronsUpDown />}
+                  aria-label={anyFanGroupExpanded ? t('lighting.pane.collapseGroups') : t('lighting.pane.expandGroups')}
+                  onClick={toggleAllFanGroups}
+                />
+              </HoverTooltip>
+            )}
+            {(selectableFanIds.length > 0 || showFanGroupToggle) && <span className={styles.headerSep} aria-hidden />}
             <RailSearchButton open={railSearch.open} onToggle={railSearch.toggle} label={t('cooling.fan.search')} />
             <HoverTooltip
               body={hideUncontrolled ? t('cooling.hidden.show') : t('cooling.hidden.hide')}

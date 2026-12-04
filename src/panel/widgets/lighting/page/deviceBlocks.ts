@@ -66,6 +66,13 @@ export type DeviceBlock =
 /** localStorage key of the collapsed device-group keys. */
 export const COLLAPSED_GROUPS_KEY = 'lighting.collapsedDeviceGroups';
 
+/** A device the engine does not drive: set on its device page, behind a Lian Li hub run from firmware, or playing a stored animation. */
+export function deviceFirmwareControlled(d: LightingDevice, lianLiFirmwareHubs?: ReadonlySet<string>, firmwareDeviceIds?: ReadonlySet<string>): boolean {
+  return d.devicePageReason !== undefined
+    || (d.parentDeviceId !== undefined && !!lianLiFirmwareHubs?.has(d.parentDeviceId))
+    || (d.deviceId !== undefined && !!firmwareDeviceIds?.has(d.deviceId));
+}
+
 /** Every key a collapsible rail group goes by: hardware and brand groups, then the user's. */
 export function deviceGroupKeys(devices: LightingDevice[], userGroups: readonly { id: string }[]): string[] {
   const hardware = buildDeviceBlocks(devices).flatMap(b => (b.kind === 'group' ? [b.groupKey] : []));

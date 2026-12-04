@@ -86,7 +86,7 @@ export function PaneStripList({ label, children }: { label: string; children: Re
   return <ul className={styles.indicatorList} aria-label={label}>{children}</ul>;
 }
 
-/** One square: a button that picks its item. */
+/** One square: a button that picks its item; a keyboard press lets the page's `usePaneToggleFocus.request()` carry focus on. */
 export function PaneStripItem({ label, tooltip, selected, onSelect, children }: {
   /** Accessible name, e.g. the item's name and value. */
   label: string;
@@ -98,7 +98,7 @@ export function PaneStripItem({ label, tooltip, selected, onSelect, children }: 
   return (
     <li className={styles.indicatorCell}>
       <HoverTooltip body={tooltip} side="right">
-        <button type="button" className={`${styles.indicator} ${selected ? styles.indicatorSelected : ''}`} aria-label={label} aria-pressed={selected ?? false} onClick={onSelect}>
+        <button type="button" className={`${styles.indicator} ${selected ? styles.indicatorSelected : ''}`} aria-label={label} aria-pressed={selected ?? false} onClick={e => { noteToggleSource(e); onSelect(); }}>
           <span className={styles.indicatorTrack} aria-hidden>{children}</span>
         </button>
       </HoverTooltip>

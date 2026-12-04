@@ -347,6 +347,28 @@ export function groupOf(groups: readonly DeviceGroup[], blockId: string): Device
   return groups.find(g => g.members.includes(blockId)) ?? null;
 }
 
+/** Every collapsible container that must be open for `rowId` to show: its user groups up through their parents, and `block` (the hardware or fan block holding it) with the groups holding that. */
+export function containingGroupKeys(groups: readonly DeviceGroup[], rowId: string, block: string | null = null): string[] {
+  const keys = new Set<string>();
+  const climb = (start: string) => {
+    let g = groupOf(groups, start);
+    while (g && !keys.has(g.id)) {
+      keys.add(g.id);
+      const parent = parentOf(g);
+      if (parent === null) return;
+      const parentGroup = groups.find(x => x.id === parent);
+      if (parentGroup) { g = parentGroup; continue; }
+      keys.add(parent);
+      climb(parent);
+      return;
+    }
+  };
+  if (block !== null) keys.add(block);
+  climb(rowId);
+  if (block !== null) climb(block);
+  return [...keys];
+}
+
 /** Names of the user groups holding any of `rowIds`, up through the groups holding those. */
 export function groupNamesOf(groups: readonly DeviceGroup[], rowIds: readonly string[]): string[] {
   const seen = new Set<string>();

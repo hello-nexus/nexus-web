@@ -544,6 +544,41 @@ describe('LightingPage selection in a drive-everything mode', () => {
     expect(storedSelection()).toEqual(['dev-a']);
   });
 
+  it('a square for a card that refuses clicks opens the rail and leaves the selection alone', async () => {
+    localStorage.setItem('nexus.lighting.devicesCollapsed', 'true');
+    localStorage.setItem('nexus.lighting.pinSelection', JSON.stringify(['dev-b']));
+    devicesRef.current = [
+      makeDevice('dev-a', 'Device A'), makeDevice('dev-b', 'Device B'),
+      { ...makeDevice('dev-dark', 'Dark'), ledCount: 0 },
+      { ...makeDevice('dev-page', 'On Page'), devicePageReason: 'curated' },
+    ];
+    const { findByRole } = renderPage();
+
+    fireEvent.click(await findByRole('button', { name: 'Dark' }));
+    await waitFor(() => expect(localStorage.getItem('nexus.lighting.devicesCollapsed')).toBe('false'));
+    expect(storedSelection()).toEqual(['dev-b']);
+  });
+
+  it('a square opens only the groups holding its device', async () => {
+    localStorage.setItem('nexus.lighting.devicesCollapsed', 'true');
+    localStorage.setItem('lighting.collapsedDeviceGroups', JSON.stringify(['mb:openrgb-C000', 'other']));
+    devicesRef.current = ['0', '1'].map(i => ({ ...makeDevice(`openrgb-C000-${i}`, `Board - ${i}`), parentDeviceId: 'openrgb-C000', zoneIndex: 0, deviceId: `openrgb-C000-${i}` }));
+    const { findByRole } = renderPage();
+
+    fireEvent.click(await findByRole('button', { name: 'Board - 1' }));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem('lighting.collapsedDeviceGroups')!)).toEqual(['other']));
+    expect(storedSelection()).toEqual(['openrgb-C000-1']);
+  });
+
+  it('hides the group button while a search is active', async () => {
+    devicesRef.current = ['0', '1'].map(i => ({ ...makeDevice(`openrgb-C000-${i}`, `Board - ${i}`), parentDeviceId: 'openrgb-C000', zoneIndex: 0, deviceId: `openrgb-C000-${i}` }));
+    const { findByLabelText, findByPlaceholderText, queryByLabelText } = renderPage();
+    await findByLabelText('lighting.pane.collapseGroups');
+    fireEvent.click(await findByLabelText('lighting.devices.search'));
+    fireEvent.change(await findByPlaceholderText('lighting.devices.searchPlaceholder'), { target: { value: 'Board' } });
+    await waitFor(() => expect(queryByLabelText('lighting.pane.collapseGroups')).toBeNull());
+  });
+
   it('keeps every selected frame drawn when a canvas click clears the focus', async () => {
     const { findByTestId, findByLabelText } = renderPage();
 

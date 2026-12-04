@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetState
 // reloads and app restarts. Seeded from storage on mount; written back on every
 // change. Best-effort: if localStorage is unavailable or the stored JSON is
 // malformed, it falls back to a plain in-memory state seeded with `initial`.
-export function usePersistentState<T>(key: string, initial: T): [T, Dispatch<SetStateAction<T>>] {
+export function usePersistentState<T>(key: string, initial: T, persist = true): [T, Dispatch<SetStateAction<T>>] {
   const [value, setValue] = useState<T>(() => {
     try {
       const raw = localStorage.getItem(key);
@@ -14,8 +14,9 @@ export function usePersistentState<T>(key: string, initial: T): [T, Dispatch<Set
   });
 
   useEffect(() => {
+    if (!persist) return;
     try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* persist best-effort */ }
-  }, [key, value]);
+  }, [key, value, persist]);
 
   return [value, setValue];
 }

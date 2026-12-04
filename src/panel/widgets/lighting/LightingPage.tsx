@@ -15,7 +15,7 @@ import {
   type LightingDevice, type LightingColorAdjust, type LedMapEntry, type Pin, type PostProcessSettings,
   type DeviceLayoutDto, type PresetApp,
 } from '../../../api/lighting';
-import { groupNamesOf, type DeviceGroup } from '../../../lib/deviceGroups';
+import { containingGroupKeys, groupNamesOf, type DeviceGroup } from '../../../lib/deviceGroups';
 import { matchesAllWords } from '../../../search/match';
 import { takeLightingEffect } from '../../../lib/lightingIntent';
 import { lightingDeviceAnchor } from '../../../lib/pageAnchors';
@@ -48,9 +48,9 @@ import type { ServiceState } from '../../../hooks/useServiceState';
 import type { ConnectionState } from '../../../hooks/useServiceStatus';
 import type { DashboardSectionNavigate } from '../../engine/panelLayoutHelpers';
 import { isColorAdjusted } from './page/colorTuning';
-import { buildDeviceBlocks, COLLAPSED_GROUPS_KEY, deviceGroupKeys, sortZonesWithinDevice, type ZoneBlock } from './page/deviceBlocks';
+import { buildDeviceBlocks, COLLAPSED_GROUPS_KEY, deviceFirmwareControlled, deviceGroupKeys, sortZonesWithinDevice, type ZoneBlock } from './page/deviceBlocks';
 import { usePins } from './page/usePins';
-import { canStack, isStackedSet, setStackLayout, stackDevices, stackOf, unstackDevices, withStacked, type DeviceStack } from './page/deviceStacks';
+import { canStack, isStackedSet, rowOfDevice, setStackLayout, stackDevices, stackOf, unstackDevices, withStacked, type DeviceStack } from './page/deviceStacks';
 import { hiddenCardIds, reconcileDeviceOrder } from '../../../lib/lightingVisibility';
 import { controlGroupOf } from './page/controlGroupOf';
 import { stackLayoutOf, type StackLayout } from '../../../lib/stackSlots';
@@ -126,7 +126,7 @@ import { MirrorBackdrop } from './page/MirrorBackdrop';
 import { DevicePanel } from './page/DevicePanel';
 import { useZoneSizeDeviceIds } from '../../../hooks/useZoneSizeDeviceIds';
 import { type DiscoveryState } from './page/DeviceDiscoveryCard';
-import { LIGHTING_PIN_HINT_ID, zoneCardSelectable, zoneCardSelectionHoldable, zoneCardUnavailable } from './page/ZoneCard';
+import { LIGHTING_PIN_HINT_ID, zoneCardClickable, zoneCardSelectable, zoneCardSelectionHoldable, zoneCardUnavailable } from './page/ZoneCard';
 import { Button } from '../../../components/common/Button/Button';
 import { LedMapEditor } from './page/LedMapEditor';
 import { ColorTuningModal } from './page/ColorTuningModal';
@@ -396,6 +396,13 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     setCanvasFocus(id ? withStacked(deviceStacksRef.current, [id]) : new Set());
     setPrimaryDeviceId(id);
   }, [setPrimaryDeviceId]);
+  const revealDeviceRow = useCallback((id: string) => {
+    const anchor = lightingDeviceAnchor(id);
+    requestAnimationFrame(() => {
+      const row = [...document.querySelectorAll('[data-search-anchor]')].find(el => el.getAttribute('data-search-anchor') === anchor);
+      row?.scrollIntoView?.({ block: 'nearest' });
+    });
+  }, []);
   // A click on a device in the 3D scene selects it as a click on its row does (a lone selection stays, it does not toggle off), then brings the row into view.
   const handleSelectFromScene = useCallback((id: string | null) => {
     if (!id) {
@@ -403,12 +410,8 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       return;
     }
     handleSetSelection(new Set(withStacked(deviceStacksRef.current, [id])), id);
-    const anchor = lightingDeviceAnchor(id);
-    requestAnimationFrame(() => {
-      const row = [...document.querySelectorAll('[data-search-anchor]')].find(el => el.getAttribute('data-search-anchor') === anchor);
-      row?.scrollIntoView?.({ block: 'nearest' });
-    });
-  }, [handleFocusDevice, handleSetSelection]);
+    revealDeviceRow(id);
+  }, [handleFocusDevice, handleSetSelection, revealDeviceRow]);
   const handleSetFocus = useCallback((ids: Set<string>, primary: string | null) => {
     setCanvasFocus(withStacked(deviceStacksRef.current, ids));
     setPrimaryDeviceId(primary);
@@ -566,10 +569,6 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   // A jump to a device or group card opens the rail first when it is collapsed.
   useRevealForAnchors(id => id.startsWith('lighting-device:') || id.startsWith('lighting-group:'), () => setRailCollapsed(false));
   const dockFocus = usePaneToggleFocus();
-  const handleSelectFromStrip = useCallback((id: string) => {
-    setRailCollapsed(false);
-    handleSelectFromScene(id);
-  }, [handleSelectFromScene, setRailCollapsed]);
   const [paletteOpen, setPaletteOpen] = useState(true);
   const [pickerSegmented, setPickerSegmented] = usePersistentState('nexus.lighting.pickerSegmented', true);
   const [customStaticColor, setCustomStaticColor] = usePersistentState('nexus.lighting.customColor', '');
@@ -1816,7 +1815,22 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   );
   const [collapsedGroups, setCollapsedGroups] = usePersistentState<string[]>(COLLAPSED_GROUPS_KEY, []);
   const groupKeys = useMemo(() => deviceGroupKeys(railDevices, deviceGroups), [railDevices, deviceGroups]);
+  // A search forces every group open, so folding them then would only rewrite the saved state unseen.
+  const showGroupToggle = groupKeys.length > 0 && !railSearch.active;
   const anyGroupExpanded = groupKeys.some(k => !collapsedGroups.includes(k));
+  // A strip square opens the column and its card's groups, then picks the device as a row click does unless the card refuses clicks.
+  const handleSelectFromStrip = (id: string) => {
+    railFocus.request();
+    setRailCollapsed(false);
+    const row = rowOfDevice(buildDeviceBlocks(railDevices), deviceGroups, id);
+    if (row) {
+      const open = containingGroupKeys(deviceGroups, row.rowId, row.hardware);
+      if (open.length > 0) setCollapsedGroups(prev => prev.filter(k => !open.includes(k)));
+    }
+    const device = railDevices.find(d => d.id === id);
+    if (device && zoneCardClickable(device, deviceFirmwareControlled(device, lianLiFirmwareHubs, firmwareDeviceIds))) handleSelectFromScene(id);
+    else revealDeviceRow(id);
+  };
   const toggleAllGroups = () => setCollapsedGroups(anyGroupExpanded ? [...new Set([...collapsedGroups, ...groupKeys])] : collapsedGroups.filter(k => !groupKeys.includes(k)));
 
   // Colour tuning. The modal owns its own device scope, but it opens on what
@@ -3315,9 +3329,8 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
               <Badge label={String(railDevices.length)} compact color="var(--text-dim)" />
             </div>
             <div className={styles.deviceHeaderActions}>
+              {/* Icon-only: the rail is too narrow for both labels beside the title. */}
               {selectAllIds.length > 0 && (
-              <>
-                {/* Icon-only: the rail is too narrow for both labels beside the title. */}
                 <HoverTooltip body={allSelected ? t('lightingOnboarding.selectNone') : t('lighting.pane.selectAllControlled')} side="bottom">
                   <Button
                     tone="ghost"
@@ -3327,20 +3340,19 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
                     onClick={() => (allSelected ? handleSetSelection(new Set(), null) : handleSetSelection(new Set(selectAllIds), selectAllIds[0] ?? null))}
                   />
                 </HoverTooltip>
-                {groupKeys.length > 0 && (
-                  <HoverTooltip body={anyGroupExpanded ? t('lighting.pane.collapseGroups') : t('lighting.pane.expandGroups')} side="bottom">
-                    <Button
-                      tone="ghost"
-                      size="sm"
-                      icon={anyGroupExpanded ? <ChevronsDownUp /> : <ChevronsUpDown />}
-                      aria-label={anyGroupExpanded ? t('lighting.pane.collapseGroups') : t('lighting.pane.expandGroups')}
-                      onClick={toggleAllGroups}
-                    />
-                  </HoverTooltip>
-                )}
-                <span className={styles.headerSep} aria-hidden />
-              </>
               )}
+              {showGroupToggle && (
+                <HoverTooltip body={anyGroupExpanded ? t('lighting.pane.collapseGroups') : t('lighting.pane.expandGroups')} side="bottom">
+                  <Button
+                    tone="ghost"
+                    size="sm"
+                    icon={anyGroupExpanded ? <ChevronsDownUp /> : <ChevronsUpDown />}
+                    aria-label={anyGroupExpanded ? t('lighting.pane.collapseGroups') : t('lighting.pane.expandGroups')}
+                    onClick={toggleAllGroups}
+                  />
+                </HoverTooltip>
+              )}
+              {(selectAllIds.length > 0 || showGroupToggle) && <span className={styles.headerSep} aria-hidden />}
               <RailSearchButton open={railSearch.open} onToggle={railSearch.toggle} label={t('lighting.devices.search')} />
               <HoverTooltip
                 body={hideUncontrolled ? t('devices.hidden.show') : t('devices.hidden.hide')}

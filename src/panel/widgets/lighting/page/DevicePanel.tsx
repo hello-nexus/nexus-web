@@ -26,7 +26,7 @@ import {
   addGroup, applyArrangement, arrangementOf, canGroupIn, groupedRows, groupOf, groupRows, groupsIn, hardwareContainerOf,
   MAX_DEVICE_GROUPS, moveBlock, removeGroup, renameGroup, type DeviceGroup,
 } from '../../../../lib/deviceGroups';
-import { blockKey, buildDeviceBlocks, COLLAPSED_GROUPS_KEY, stripParentPrefix, type DeviceBlock, type ZoneBlock } from './deviceBlocks';
+import { blockKey, buildDeviceBlocks, COLLAPSED_GROUPS_KEY, deviceFirmwareControlled, stripParentPrefix, type DeviceBlock, type ZoneBlock } from './deviceBlocks';
 import { canStack, isStackedSet, stackDevices, stackedWith, stackOf, rowOfDevice as rowOfDeviceIn, unstackDevices, withStacked, type DeviceStack } from './deviceStacks';
 import { stackSlotOf } from '../../../../lib/stackSlots';
 import styles from '../LightingPage.module.scss';
@@ -168,7 +168,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
 
   // Persisted per-group collapse state (survives restart via localStorage).
   // Keyed by the block key ('mb:<parentId>' / 'brand:<prefix>'); default expanded.
-  const [ownCollapsedGroups, setOwnCollapsedGroups] = usePersistentState<string[]>(COLLAPSED_GROUPS_KEY, []);
+  const [ownCollapsedGroups, setOwnCollapsedGroups] = usePersistentState<string[]>(COLLAPSED_GROUPS_KEY, [], collapsedGroupsProp === undefined);
   const collapsedGroups = collapsedGroupsProp ?? ownCollapsedGroups;
   const setCollapsedGroups = onCollapsedGroupsChange ?? setOwnCollapsedGroups;
   // A search opens every group, so a match is never folded away.
@@ -395,10 +395,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
   // The same gate a card's own click has, over a group's members.
   const lianLiHubOf = (d: LightingDevice) =>
     d.parentDeviceId !== undefined && lianLiFirmwareHubs?.has(d.parentDeviceId) ? d.parentDeviceId : undefined;
-  const fwOf = (d: LightingDevice) =>
-    d.devicePageReason !== undefined
-    || lianLiHubOf(d) !== undefined
-    || (d.deviceId !== undefined && !!firmwareDeviceIds?.has(d.deviceId));
+  const fwOf = (d: LightingDevice) => deviceFirmwareControlled(d, lianLiFirmwareHubs, firmwareDeviceIds);
   const appStrips = controlledByStrips(
     every,
     devices,
