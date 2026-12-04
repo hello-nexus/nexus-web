@@ -76,7 +76,7 @@ export interface SandboxedWidgetProps {
   /** Catalog preview - host I/O stubbed (persistLocal no-op, dispatch resolves
    *  { ok: false }); the app branches via the SDK's usePreview(). */
   preview?: boolean;
-  /** Runs for real but attached to no placement: nothing is read from or written to local storage, and the worker is never shared with a placed tile. */
+  /** Runs for real but attached to no placement: nothing is read from or written to local storage, the worker is never shared with a placed tile, and a dispatch goes through only right after a user press. */
   detached?: boolean;
   /** Host dispatch for gated control/host actions; returns the dispatch envelope. */
   onDispatch?: (action: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -344,7 +344,14 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
           // Preview: standard envelope, onDispatch never called.
           dispatch: preview
             ? () => Promise.resolve({ ok: false })
-            : (action, args) => onDispatchRef.current?.(action, args) ?? Promise.resolve(null),
+            : (action, args) => {
+                // A detached preview acts on the machine only for a press the user just made, never on mount or a timer.
+                if (detached) {
+                  const e = liveWidgets.get(key);
+                  if (!e || performance.now() - e.pressedAt > ENTER_AFTER_PRESS_MS) return Promise.resolve({ ok: false });
+                }
+                return onDispatchRef.current?.(action, args) ?? Promise.resolve(null);
+              },
           subscribeTopic: topics ? (topic, onMessage) => Promise.resolve(topics.subscribe(topic, onMessage)) : undefined,
           unsubscribeTopic: topics ? (id) => topics.unsubscribe(id) : undefined,
           exitImmersive: surface === 'immersive'
@@ -396,7 +403,7 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
           audioStop: audioEngine ? (opts) => audioEngine.stop(opts) : undefined,
           audioReverb: audioEngine ? (id, wet) => audioEngine.reverb(id, wet) : undefined,
           audioVolume: audioEngine ? (level, fade) => audioEngine.volume(level, fade) : undefined,
-          track: DEV_TOOLS && !preview
+          track: DEV_TOOLS && !preview && !detached
             ? (event, properties) => sendAppTelemetry(widgetId, surface ?? 'cell', event, properties)
             : undefined,
         },

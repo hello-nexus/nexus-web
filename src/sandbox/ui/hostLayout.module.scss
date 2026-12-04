@@ -1,5 +1,8 @@
-// A vertically scrolling container absorbs overflow by scrolling, so its children keep their content height
-// instead of being flexed down until they spill over each other. A horizontal one still squeezes its cards.
+// A vertically scrolling container absorbs overflow by scrolling, so no child may be flexed below its content
+// height, including a child that asks to grow or sets its own basis through inline flex. The rule is important
+// because those children carry inline flex-shrink and min-height that would otherwise win. A growing child still
+// takes the spare room. A horizontal scroll is left alone, so its cards still squeeze on a narrow tile.
 .scrollVertical > * {
-  flex-shrink: 0;
+  flex-shrink: 0 !important;
+  min-height: min-content !important;
 }

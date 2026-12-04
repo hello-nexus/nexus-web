@@ -55,7 +55,8 @@ export function SdkMarketplaceWidget({ listing, instanceId, sandboxSurface, size
   const { t } = useTranslation();
   const preview = usePanelPreview();
   const detached = useDetachedPreview();
-  // A catalog or detached preview is attached to no placement: nothing of its own is read, pinged or stored.
+  // A catalog or detached preview is attached to no placement: no settings are read, no usage is pinged, no local state is stored.
+  // Reads and topics stay live; app data is the app's one shared document, so a detached copy writing to it is expected.
   const unattached = preview || detached;
   const displayBound = usePanelDisplayBound();
   const { entryUrl, failed: bundleFailed } = useSdkBundle(listing.id);
