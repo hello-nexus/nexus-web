@@ -216,14 +216,15 @@
 
 // Empty-page add tile: the same tile as a centered square.
 :global(.panel-root) .tile.tileLarge {
-  --icon-label-button-height: 168px;
+  --add-tile-size: 168px;
+  --icon-label-button-height: var(--add-tile-size);
   --icon-label-button-padding-x: 12px;
   --icon-label-button-gap: 14px;
   --icon-label-icon-size: 56px;
   --icon-label-label-size: var(--type-small);
   flex: none;
-  width: 168px;
-  height: 168px;
+  width: var(--add-tile-size);
+  height: var(--add-tile-size);
 }
 
 // Compact: smaller type, and a single long word may break rather than clip.
