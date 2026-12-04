@@ -322,16 +322,15 @@ describe('LightingPage selection in a drive-everything mode', () => {
   );
 
   it('starts with no selection, saying how many devices a pick changes and drawing every device with no frame', async () => {
-    const { findByLabelText, findByText } = renderPage();
+    const { findByLabelText, findByText, queryByLabelText } = renderPage();
 
-    // Nothing was seeded: select none has nothing to clear, select all has work to do.
+    // Nothing was seeded: the one toggle offers select all, not select none.
     const selectAll = await findByLabelText('lighting.pane.selectAllControlled');
-    const selectNone = await findByLabelText('lightingOnboarding.selectNone');
     await waitFor(() => expect(canvasDeviceIds.current).toEqual(['dev-a', 'dev-b']));
     expect(canvasFocusIds.current).toEqual([]);
     expect(canvasHidesFrames.current).toBe(true);
     expect(selectAll).not.toBeDisabled();
-    expect(selectNone).toBeDisabled();
+    expect(queryByLabelText('lightingOnboarding.selectNone')).toBeNull();
     expect(await findByText('lighting.pane.appliesDevices.other')).toBeTruthy();
   });
 
@@ -341,7 +340,7 @@ describe('LightingPage selection in a drive-everything mode', () => {
     localStorage.setItem('nexus.lighting.selectionSeeded', 'true');
     const { findByLabelText } = renderPage();
 
-    expect(await findByLabelText('lightingOnboarding.selectNone')).toBeDisabled();
+    expect(await findByLabelText('lighting.pane.selectAllControlled')).not.toBeDisabled();
     for (const key of ['nexus.lighting.selectedDevices', 'nexus.lighting.devicePicks', 'nexus.lighting.selectionSeeded']) {
       expect(localStorage.getItem(key)).toBeNull();
     }
@@ -407,7 +406,7 @@ describe('LightingPage selection in a drive-everything mode', () => {
       const { findByLabelText } = renderPage();
 
       await waitFor(() => expect(canvasFocusIds.current).toEqual(['dev-a']));
-      expect(await findByLabelText('lightingOnboarding.selectNone')).not.toBeDisabled();
+      expect(await findByLabelText('lighting.pane.selectAllControlled')).not.toBeDisabled();
       expect(storedSelection()).toEqual(['dev-a', 'gone']);
 
       // Steady refreshes, each inside the per-refresh step cap, add up to the window.
@@ -487,12 +486,11 @@ describe('LightingPage selection in a drive-everything mode', () => {
 
     fireEvent.click(await findByLabelText('lighting.pane.selectAllControlled'));
     await waitFor(() => expect(canvasDeviceIds.current).toEqual(['dev-a', 'dev-b']));
-    expect(await findByLabelText('lighting.pane.selectAllControlled')).toBeDisabled();
     expect(await findByLabelText('lightingOnboarding.selectNone')).not.toBeDisabled();
 
     fireEvent.click(await findByLabelText('lightingOnboarding.selectNone'));
     await waitFor(() => expect(canvasDeviceIds.current).toEqual(['dev-a', 'dev-b']));
-    expect(await findByLabelText('lightingOnboarding.selectNone')).toBeDisabled();
+    expect(await findByLabelText('lighting.pane.selectAllControlled')).not.toBeDisabled();
   });
 
   it('select all includes a device with its lights off', async () => {
@@ -502,7 +500,83 @@ describe('LightingPage selection in a drive-everything mode', () => {
     fireEvent.click(await findByLabelText('lighting.pane.selectAllControlled'));
 
     await waitFor(() => expect(canvasDeviceIds.current).toEqual(['dev-a', 'dev-b']));
-    expect(await findByLabelText('lighting.pane.selectAllControlled')).toBeDisabled();
+    expect(await findByLabelText('lightingOnboarding.selectNone')).toBeTruthy();
+  });
+
+  it('the one header toggle swaps between select all and select none', async () => {
+    const { findByLabelText, queryByLabelText } = renderPage();
+
+    fireEvent.click(await findByLabelText('lighting.pane.selectAllControlled'));
+    await waitFor(() => expect(storedSelection()).toEqual(['dev-a', 'dev-b']));
+    expect(queryByLabelText('lighting.pane.selectAllControlled')).toBeNull();
+
+    fireEvent.click(await findByLabelText('lightingOnboarding.selectNone'));
+    await waitFor(() => expect(storedSelection()).toEqual([]));
+    expect(await findByLabelText('lighting.pane.selectAllControlled')).toBeTruthy();
+  });
+
+  it('folds every device group from one header button and opens them all again', async () => {
+    devicesRef.current = ['0', '1'].map(i => ({ ...makeDevice(`openrgb-C000-${i}`, `Board - ${i}`), parentDeviceId: 'openrgb-C000', zoneIndex: 0, deviceId: `openrgb-C000-${i}` }));
+    const { findByLabelText } = renderPage();
+
+    fireEvent.click(await findByLabelText('lighting.pane.collapseGroups'));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem('lighting.collapsedDeviceGroups')!)).toEqual(['mb:openrgb-C000']));
+
+    fireEvent.click(await findByLabelText('lighting.pane.expandGroups'));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem('lighting.collapsedDeviceGroups')!)).toEqual([]));
+    expect(await findByLabelText('lighting.pane.collapseGroups')).toBeTruthy();
+  });
+
+  it('has no group button while the list holds no group', async () => {
+    const { findByLabelText, queryByLabelText } = renderPage();
+    await findByLabelText('lighting.pane.selectAllControlled');
+    expect(queryByLabelText('lighting.pane.collapseGroups')).toBeNull();
+    expect(queryByLabelText('lighting.pane.expandGroups')).toBeNull();
+  });
+
+  it('a square in the collapsed strip opens the Devices column with only that device selected', async () => {
+    localStorage.setItem('nexus.lighting.devicesCollapsed', 'true');
+    localStorage.setItem('nexus.lighting.pinSelection', JSON.stringify(['dev-b']));
+    const { findByRole } = renderPage();
+
+    fireEvent.click(await findByRole('button', { name: 'Device A' }));
+    await waitFor(() => expect(localStorage.getItem('nexus.lighting.devicesCollapsed')).toBe('false'));
+    expect(storedSelection()).toEqual(['dev-a']);
+  });
+
+  it('a square for a card that refuses clicks opens the rail and leaves the selection alone', async () => {
+    localStorage.setItem('nexus.lighting.devicesCollapsed', 'true');
+    localStorage.setItem('nexus.lighting.pinSelection', JSON.stringify(['dev-b']));
+    devicesRef.current = [
+      makeDevice('dev-a', 'Device A'), makeDevice('dev-b', 'Device B'),
+      { ...makeDevice('dev-dark', 'Dark'), ledCount: 0 },
+      { ...makeDevice('dev-page', 'On Page'), devicePageReason: 'curated' },
+    ];
+    const { findByRole } = renderPage();
+
+    fireEvent.click(await findByRole('button', { name: 'Dark' }));
+    await waitFor(() => expect(localStorage.getItem('nexus.lighting.devicesCollapsed')).toBe('false'));
+    expect(storedSelection()).toEqual(['dev-b']);
+  });
+
+  it('a square opens only the groups holding its device', async () => {
+    localStorage.setItem('nexus.lighting.devicesCollapsed', 'true');
+    localStorage.setItem('lighting.collapsedDeviceGroups', JSON.stringify(['mb:openrgb-C000', 'other']));
+    devicesRef.current = ['0', '1'].map(i => ({ ...makeDevice(`openrgb-C000-${i}`, `Board - ${i}`), parentDeviceId: 'openrgb-C000', zoneIndex: 0, deviceId: `openrgb-C000-${i}` }));
+    const { findByRole } = renderPage();
+
+    fireEvent.click(await findByRole('button', { name: 'Board - 1' }));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem('lighting.collapsedDeviceGroups')!)).toEqual(['other']));
+    expect(storedSelection()).toEqual(['openrgb-C000-1']);
+  });
+
+  it('hides the group button while a search is active', async () => {
+    devicesRef.current = ['0', '1'].map(i => ({ ...makeDevice(`openrgb-C000-${i}`, `Board - ${i}`), parentDeviceId: 'openrgb-C000', zoneIndex: 0, deviceId: `openrgb-C000-${i}` }));
+    const { findByLabelText, findByPlaceholderText, queryByLabelText } = renderPage();
+    await findByLabelText('lighting.pane.collapseGroups');
+    fireEvent.click(await findByLabelText('lighting.devices.search'));
+    fireEvent.change(await findByPlaceholderText('lighting.devices.searchPlaceholder'), { target: { value: 'Board' } });
+    await waitFor(() => expect(queryByLabelText('lighting.pane.collapseGroups')).toBeNull());
   });
 
   it('keeps every selected frame drawn when a canvas click clears the focus', async () => {

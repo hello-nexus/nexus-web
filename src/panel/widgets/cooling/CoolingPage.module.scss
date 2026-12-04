@@ -50,16 +50,18 @@
   display: grid;
   // Fan rail | preset tabs + curve. The rail matches the lighting page's so the
   // two views share one left edge.
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: var(--rail-col) minmax(0, 1fr);
   // Row 1: the preset tabs across both columns. Row 2: the thermal guard
   // notices, under the docked tabs. Row 3: the two pane titles, so they share
   // one baseline. Row 4: content.
   grid-template-rows: auto auto auto minmax(0, 1fr);
   // The fan rail's scroller reaches across this gap; see .fanList.
   --rail-gap: 1.5rem;
+  --rail-col: 300px;
   column-gap: var(--rail-gap);
   flex: 1;
   min-height: 0;
+  padding-bottom: var(--pane-bottom-gap);
 }
 
 // Preset tabs: a full-width row at the top, starting at the page's left edge.
@@ -106,6 +108,20 @@
 }
 
 .headerLeft { grid-column: 1; }
+
+// Collapsed: the expand button takes the title row; the slim strip (PaneStrip) sits on the content row.
+.bodyFansCollapsed {
+  --rail-col: var(--pane-strip-width);
+  .fanSidebar { display: none; }
+}
+
+// A collapsed column's header holds only its expand button, centered over the strip.
+.headerStrip {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+.fanStrip { grid-column: 1; grid-row: 4; }
 
 // The 2D / 3D switch sits at the right end of the canvas header.
 .viewSwitch { margin-left: auto; }

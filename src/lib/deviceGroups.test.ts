@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addGroup, anchorGroups, applyArrangement, arrangementOf, canGroupIn, containerDepth, groupNamesOf, groupOf, groupRows, groupedRows,
+  addGroup, anchorGroups, applyArrangement, arrangementOf, canGroupIn, containerDepth, containingGroupKeys, groupNamesOf, groupOf, groupRows, groupedRows,
   groupsIn, hardwareContainerOf, MAX_DEVICE_GROUPS, moveBlock, nextGroupName, removeGroup, renameGroup,
   type DeviceGroup, type GroupedRow,
 } from './deviceGroups';
@@ -472,5 +472,27 @@ describe('groupNamesOf', () => {
       { id: 'y', name: 'Y', parent: 'x', members: [] },
     ];
     expect(groupNamesOf(cyclic, ['r'])).toEqual(['X', 'Y']);
+  });
+});
+
+describe('containingGroupKeys', () => {
+  it('names the groups holding a row, up through their parents and the block', () => {
+    const groups: DeviceGroup[] = [
+      { id: 'outer', name: 'Outer', members: ['mb:x'] },
+      { id: 'inner', name: 'Inner', members: ['fan'], parent: 'mb:x' },
+    ];
+    expect(containingGroupKeys(groups, 'fan', 'mb:x').sort()).toEqual(['inner', 'mb:x', 'outer']);
+  });
+
+  it('is empty for a top-level row in no group', () => {
+    expect(containingGroupKeys([], 'a')).toEqual([]);
+  });
+
+  it('stops on a parent cycle', () => {
+    const groups: DeviceGroup[] = [
+      { id: 'g1', name: 'One', members: ['a'], parent: 'g2' },
+      { id: 'g2', name: 'Two', members: [], parent: 'g1' },
+    ];
+    expect(containingGroupKeys(groups, 'a').sort()).toEqual(['g1', 'g2']);
   });
 });

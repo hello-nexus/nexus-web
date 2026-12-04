@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchGlobalBrightness, setGlobalBrightness } from '../../../../api/lighting';
 import { useScheduleSliderProps, type BrightnessScheduleBinding } from '../../../../components/common/BrightnessScheduleButton/BrightnessScheduleButton';
 import { Slider } from '../../../../components/common/Slider/Slider';
+import { VerticalSlider } from '../../../../components/common/Slider/VerticalSlider';
 import { useLightingScheduleBinding } from '../../../../hooks/useLightingScheduleBinding';
 import { useThrottle } from '../../../../hooks/cadence';
 import { useTopicCallback } from '../../../../hooks/useMultiplexSocket';
@@ -22,11 +23,16 @@ import styles from '../LightingPage.module.scss';
  * lower of the two. A sun button beside the label opens the brightness settings in
  * place, whether the schedule is on or off.
  *
- * Renders as a labelled stacked slider so it reads as the first control in the
- * effect dock's stack rather than a separate widget.
+ * Three layouts share this data path (`variant`): `stacked` is a labelled row
+ * that reads as the first control in the effect dock's stack; `vertical` is the
+ * sun, an editable value and a vertical track filling the collapsed dock strip;
+ * `inline` is the sun and a compact slider in Simple mode's tab row. The
+ * vertical and inline layouts carry no visible label, only the accessible name.
  */
-export function GlobalBrightnessSlider({ serviceOnline, onValue, onEditStart, onEditEnd, syncTo }: {
+export function GlobalBrightnessSlider({ serviceOnline, onValue, onEditStart, onEditEnd, syncTo, variant = 'stacked' }: {
   serviceOnline: boolean;
+  /** Stacked is the dock row; vertical fills the collapsed dock strip; inline is the sun, a compact slider and the value in one row. */
+  variant?: 'stacked' | 'vertical' | 'inline';
   /** Every value the slider learns of, from the service or from an edit. */
   onValue?: (percent: number) => void;
   /** Before an edit changes the value, so a history can record the one it replaces. Repeats within one drag. */
@@ -102,13 +108,14 @@ export function GlobalBrightnessSlider({ serviceOnline, onValue, onEditStart, on
 
   return (
     <>
-      <GlobalBrightnessSliderView percent={percent} binding={binding} onChange={handleChange} onCommit={handleCommit} />
+      <GlobalBrightnessSliderView variant={variant} percent={percent} binding={binding} onChange={handleChange} onCommit={handleCommit} />
       {modal}
     </>
   );
 }
 
 interface GlobalBrightnessSliderViewProps {
+  variant: 'stacked' | 'vertical' | 'inline';
   /** Null until the persisted value is known. */
   percent: number | null;
   /** Null until the schedule has loaded: the sun then stays out. */
@@ -123,10 +130,56 @@ interface GlobalBrightnessSliderViewProps {
  * while it is on and lighting follows it.
  */
 function GlobalBrightnessSliderView({
-  percent, binding, onChange, onCommit,
+  variant, percent, binding, onChange, onCommit,
 }: GlobalBrightnessSliderViewProps) {
   const { t } = useTranslation();
   const sched = useScheduleSliderProps(binding ?? undefined, percent ?? 0);
+  if (variant !== 'stacked') {
+    // The vertical track and the tab-row slider reserve nothing: the hydrating value is simply absent.
+    if (percent === null) return null;
+    const label = t('lighting.settings.brightnessLabel');
+    const vertical = variant === 'vertical';
+    return (
+      <div className={vertical ? styles.brightnessStrip : styles.brightnessInline}>
+        {sched.sun}
+        {vertical ? (
+          <VerticalSlider
+            ariaLabel={label}
+            valueLabel={t('lighting.settings.brightnessValue')}
+            valueText={`${percent}%`}
+            value={percent}
+            min={0}
+            max={100}
+            step={1}
+            fillCap={sched.fillCap}
+            marker={sched.marker}
+            markerTooltip={sched.markerTooltip}
+            onChange={onChange}
+            onCommit={onCommit}
+          />
+        ) : (
+          <div className={styles.brightnessInlineSlider}>
+            <Slider
+              // eslint-disable-next-line i18next/no-literal-string -- slider layout enum
+              orientation="inline"
+              editable
+              trackFill
+              ariaLabel={label}
+              value={percent}
+              min={0}
+              max={100}
+              step={1}
+              fillCap={sched.fillCap}
+              marker={sched.marker}
+              markerTooltip={sched.markerTooltip}
+              onChange={onChange}
+              onCommit={onCommit}
+            />
+          </div>
+        )}
+      </div>
+    );
+  }
   if (percent === null) {
     // Reserve the row so the OpenRGB badge doesn't shift when the
     // slider hydrates.

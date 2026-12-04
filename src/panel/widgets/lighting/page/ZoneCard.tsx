@@ -47,6 +47,11 @@ export function zoneCardUnavailable(device: LightingDevice): boolean {
   return device.ledCount <= 0 && !resizable;
 }
 
+/** Whether a rail card takes a click at all: not unavailable, not run from the device's own page or firmware. */
+export function zoneCardClickable(device: LightingDevice, firmwareControlled: boolean): boolean {
+  return !zoneCardUnavailable(device) && !firmwareControlled;
+}
+
 /** Whether a PICK can land on a card: Nexus Control off and lights off both
  *  mean it has nowhere to go, so the card trades its checkbox for a state
  *  glyph. Such a card still takes a click - selecting is how the user reaches
@@ -498,7 +503,7 @@ export function ZoneCard({
     && !toggleMode && !selectOnly && !unavailable && !firmwareControlled;
   const saveBlockedReason = device.savedToDevice && device.savedToDeviceReason ? device.savedToDeviceReason : null;
   const saveStripState = saveBlockedReason ? 'blocked' : device.savedToDevice ? 'saved' : 'keep';
-  const clickable = !unavailable && !firmwareControlled
+  const clickable = zoneCardClickable(device, !!firmwareControlled)
     && (!selectOnly || zoneCardSelectable(device));
   const nameRef = useRef<EditableTextHandle>(null);
 

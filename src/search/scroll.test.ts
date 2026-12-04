@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import { requestSearchScroll, useSearchAnchorScroller } from './scroll';
+import { requestSearchScroll, useRevealForAnchors, useSearchAnchorScroller } from './scroll';
 
 describe('useSearchAnchorScroller', () => {
   it('scrolls to and shines a mounted anchor element', async () => {
@@ -105,5 +105,26 @@ describe('useSearchAnchorScroller', () => {
     expect(noticeSpy).not.toHaveBeenCalled();
     row.remove();
     notice.remove();
+  });
+});
+
+describe('useRevealForAnchors', () => {
+  it('reveals for a matching request, ignores others, and stops after unmount', () => {
+    const reveal = vi.fn();
+    const { unmount } = renderHook(() => useRevealForAnchors(id => id.startsWith('lighting-device:'), reveal));
+    requestSearchScroll(['set-tray']);
+    expect(reveal).not.toHaveBeenCalled();
+    requestSearchScroll(['lighting-group:a', 'lighting-device:b']);
+    expect(reveal).toHaveBeenCalledTimes(1);
+    unmount();
+    requestSearchScroll(['lighting-device:c']);
+    expect(reveal).toHaveBeenCalledTimes(1);
+  });
+
+  it('hears a request made just before the page mounted', () => {
+    requestSearchScroll(['lighting-device:early']);
+    const reveal = vi.fn();
+    renderHook(() => useRevealForAnchors(id => id.startsWith('lighting-device:'), reveal));
+    expect(reveal).toHaveBeenCalledTimes(1);
   });
 });
