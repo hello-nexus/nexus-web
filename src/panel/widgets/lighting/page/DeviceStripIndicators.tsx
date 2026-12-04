@@ -8,17 +8,22 @@ import styles from '../LightingPage.module.scss';
 const Swatch = memo(function Swatch({ frameIndex }: { frameIndex: number | undefined }) {
   const ref = useRef<HTMLSpanElement>(null);
   // Painted imperatively off the shared frame store so the 30 fps stream never re-renders the strip.
-  useEffect(() => subscribeLedFrame(frame => {
-    const el = ref.current;
-    if (!el) return;
-    const bg = deviceStripBackground(frame, frameIndex);
-    el.style.background = bg ?? '';
-    el.dataset.lit = bg ? 'true' : 'false';
-  }), [frameIndex]);
+  useEffect(() => {
+    let last: string | null | undefined;
+    return subscribeLedFrame(frame => {
+      const el = ref.current;
+      if (!el) return;
+      const bg = deviceStripBackground(frame, frameIndex);
+      if (bg === last) return;
+      last = bg;
+      el.style.background = bg ?? '';
+      el.dataset.lit = bg ? 'true' : 'false';
+    });
+  }, [frameIndex]);
   return <span ref={ref} className={styles.stripSwatch} data-lit="false" />;
 });
 
-/** One colour indicator per device under the collapsed Devices strip, from the live LED frame the cards read. */
+/** One color indicator per device under the collapsed Devices strip, from the live LED frame the cards read. */
 export function DeviceStripIndicators({ devices, selectedIds, label }: { devices: readonly LightingDevice[]; selectedIds: ReadonlySet<string>; label: string }) {
   return (
     <PaneStripList label={label}>

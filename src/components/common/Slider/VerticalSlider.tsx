@@ -34,7 +34,7 @@ export interface VerticalSliderProps {
 
 const PAGE_STEPS = 10;
 
-/** A value at `pct` of the track's height, on the thumb's path (its centre stops half a thumb short of each end), as the horizontal Slider places its fill, thumb and marker. */
+/** A value at `pct` of the track's height, on the thumb's path (its center stops half a thumb short of each end), as the horizontal Slider places its fill, thumb and marker. */
 const onThumbPath = (pct: number) => `calc(var(--slider-thumb-size) / 2 + (100% - var(--slider-thumb-size)) * ${pct / 100})`;
 
 export function VerticalSlider({ value, min, max, step = 1, onChange, onCommit, ariaLabel, valueLabel, valueText, fillCap, marker, markerTooltip, disabled, className }: VerticalSliderProps) {

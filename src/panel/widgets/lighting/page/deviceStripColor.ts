@@ -3,7 +3,7 @@ import type { LedFrame } from '../../../../lib/ledFrameStore';
 
 const SAMPLES = 4;
 
-/** CSS background for a device's current output: solid for one colour, a gradient for several, null when off or undriven. */
+/** CSS background for a device's current output: solid for one color, a gradient for several, null when off or undriven. */
 export function deviceStripBackground(frame: LedFrame, frameIndex: number | undefined): string | null {
   const bytes = deviceLedBytes(frame.plain, frameIndex) ?? deviceLedBytes(frame.devices, frameIndex);
   if (!bytes) return null;

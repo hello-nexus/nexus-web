@@ -1,4 +1,4 @@
-import { useCallback, useRef, type ReactNode, type Ref } from 'react';
+import { useCallback, useRef, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 import styles from './PaneCollapse.module.scss';
 
@@ -8,15 +8,17 @@ import styles from './PaneCollapse.module.scss';
  * title is its accessible name and tooltip.
  */
 
+// Set by the toggle buttons right before their handler calls `request()`; detail 0 = keyboard.
+let keyboardToggle = false;
+const noteToggleSource = (e: MouseEvent) => { keyboardToggle = e.detail === 0; };
+
 /**
- * Focus follows a toggle the user triggered: the button that unmounts takes
- * focus with it, so `request()` marks the toggle and `claim` (the counterpart
- * button's ref) takes focus when it mounts. A mount nobody requested never
- * steals focus.
+ * Focus follows a keyboard toggle to the counterpart button (`claim`) when it mounts.
+ * Pointer toggles skip it: the strip's focus-opened tooltip would latch open with no hover to close it.
  */
 export function usePaneToggleFocus() {
   const pending = useRef(false);
-  const request = useCallback(() => { pending.current = true; }, []);
+  const request = useCallback(() => { pending.current = keyboardToggle; keyboardToggle = false; }, []);
   const claim = useCallback((el: HTMLButtonElement | null) => {
     if (el && pending.current) {
       pending.current = false;
@@ -35,7 +37,7 @@ export function PaneTitleButton({ title, onCollapse, buttonRef, controls, classN
   className?: string;
 }) {
   return (
-    <button type="button" ref={buttonRef} className={`${styles.titleButton} ${className ?? ''}`} aria-expanded aria-controls={controls} onClick={onCollapse}>
+    <button type="button" ref={buttonRef} className={`${styles.titleButton} ${className ?? ''}`} aria-expanded aria-controls={controls} onClick={e => { noteToggleSource(e); onCollapse(); }}>
       {title}
     </button>
   );
@@ -61,7 +63,7 @@ export function PaneStrip({ title, icon, count, label, onExpand, buttonRef, cont
     <div className={`${styles.strip} ${className ?? ''}`}>
       <HoverTooltip body={title} side="right">
         <button type="button" ref={buttonRef} className={styles.stripButton} aria-expanded={false} aria-controls={controls}
-          aria-label={label ?? (count != null ? `${title}, ${count}` : title)} onClick={onExpand}>
+          aria-label={label ?? (count != null ? `${title}, ${count}` : title)} onClick={e => { noteToggleSource(e); onExpand(); }}>
           <span className={styles.stripIcon} aria-hidden>{icon}</span>
           {count != null && <span className={styles.stripCount}>{count}</span>}
         </button>

@@ -49,4 +49,11 @@ describe('PaneCollapse', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Devices' }));
     expect(screen.getByRole('button', { name: 'Devices' }).getAttribute('aria-expanded')).toBe('false');
   });
+
+  it('leaves focus alone after a pointer toggle', () => {
+    render(<Harness startCollapsed />);
+    fireEvent.click(screen.getByRole('button', { name: 'Devices' }), { detail: 1 });
+    expect(screen.getByRole('button', { name: 'Devices' }).getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(document.body);
+  });
 });
