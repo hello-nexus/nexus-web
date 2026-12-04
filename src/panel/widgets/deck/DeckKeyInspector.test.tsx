@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { Lock, Power } from 'lucide-react';
 import { makePresetDeckTarget } from './deckTarget';
@@ -19,6 +19,7 @@ vi.mock('../../../api/service', () => ({
   isRelayActive: vi.fn(() => false),
   isDirectActive: vi.fn(() => false),
   pickSystemPath: vi.fn(() => Promise.resolve(null)),
+  pingService: vi.fn(() => Promise.resolve(null)),
 }));
 const displayTargets = vi.hoisted(() => ({
   value: { targets: [] as { deviceId: string; name: string; presets: { id: string; name: string }[] }[], loaded: true },
@@ -32,7 +33,7 @@ vi.mock('../../../api/weather', () => ({
   geocodeWeatherLocations: vi.fn(() => Promise.resolve({ results: [] })),
 }));
 
-import { isDirectActive, isRelayActive, pickSystemPath } from '../../../api/service';
+import { isDirectActive, isRelayActive, pickSystemPath, pingService } from '../../../api/service';
 import { isMacAppShell, isWindowsAppShell } from '../../../app/windowActions';
 
 // A minimal, deterministic sensor fixture: 'quick' and 'cpu' each carry one
@@ -114,6 +115,28 @@ describe('Nexus picker entries - Lighting / Cooling / Y70 stand alone', () => {
     fireEvent.click(await screen.findByRole('option', { name: /panel.settings.deck.action.cooling/ }));
     expect(await screen.findByLabelText('panel.settings.deck.coolingMode')).toBeInTheDocument();
     expect(screen.queryByLabelText('panel.settings.deck.lightingMode')).not.toBeInTheDocument();
+  });
+});
+
+describe('NexusFields - the performance overlay toggle needs a Windows host', () => {
+  const appSlots: DeckSlot[] = [{ action: { type: 'nexus', action: { op: 'toggleWindow' } } }];
+
+  async function openOpsOn(platform: string) {
+    vi.mocked(pingService).mockResolvedValueOnce({ platform } as Awaited<ReturnType<typeof pingService>>);
+    renderInspector(appSlots);
+    await waitFor(() => expect(pingService).toHaveBeenCalled());
+    await act(async () => {});
+    fireEvent.click(await screen.findByLabelText('panel.settings.deck.nexusOp'));
+  }
+
+  it('offers it on a physical deck when the service runs on Windows', async () => {
+    await openOpsOn('windows');
+    expect(await screen.findByText('panel.settings.deck.nexus.perfOverlayToggle')).toBeInTheDocument();
+  });
+
+  it('hides it when the service runs on macOS', async () => {
+    await openOpsOn('macos');
+    expect(screen.queryByText('panel.settings.deck.nexus.perfOverlayToggle')).not.toBeInTheDocument();
   });
 });
 

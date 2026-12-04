@@ -54,6 +54,7 @@ import { ChipGroup } from '../components/common/ChipGroup/ChipGroup';
 import { ViewSwitch } from '../components/common/ViewSwitch/ViewSwitch';
 import { ColorSlots } from '../components/common/ColorSlots/ColorSlots';
 import { ConfirmModal } from '../components/common/ConfirmModal/ConfirmModal';
+import { RecoverDeviceModal } from '../components/common/RecoverDeviceModal/RecoverDeviceModal';
 import { PromptModal } from '../components/common/PromptModal/PromptModal';
 import { KlipyPicker } from '../components/common/KlipyPicker/KlipyPicker';
 import { UsageBar } from '../components/common/UsageBar/UsageBar';
@@ -1804,9 +1805,45 @@ const PREVIEW_RECOVERY_ITEM: FirmwareStatusItem = {
 function PreviewFirmwareRecoveryBanner() {
   return (
     <div className={styles.previewStack} style={{ width: 560 }}>
-      <FirmwareRecoveryBanner item={PREVIEW_RECOVERY_ITEM} status={null} onRecover={() => {}} />
-      <FirmwareRecoveryBanner item={{ ...PREVIEW_RECOVERY_ITEM, recoveryState: 'identifying' }} status={null} onRecover={() => {}} />
+      <FirmwareRecoveryBanner item={PREVIEW_RECOVERY_ITEM} status={null} onRecover={() => {}} onChoose={() => {}} />
+      <FirmwareRecoveryBanner item={{ ...PREVIEW_RECOVERY_ITEM, recoveryState: 'identifying' }} status={null} onRecover={() => {}} onChoose={() => {}} />
+      <FirmwareRecoveryBanner
+        item={{
+          ...PREVIEW_RECOVERY_ITEM, name: 'HYTE device', firmwareType: '', availableVersion: '', recoveryState: 'choose',
+          recoveryCandidates: PREVIEW_RECOVERY_CANDIDATES,
+        }}
+        status={null}
+        onRecover={() => {}}
+        onChoose={() => {}}
+      />
     </div>
+  );
+}
+
+const PREVIEW_RECOVERY_CANDIDATES = [
+  { firmwareType: 'np50', name: 'HYTE NP50', version: '2.0.5.1' },
+  { firmwareType: 'smarthub', name: 'HYTE SmartHub', version: '1.0.2' },
+];
+
+function PreviewRecoverDeviceModal() {
+  const [mode, setMode] = useState<'choose' | 'again' | 'error' | null>(null);
+  const close = () => setMode(null);
+  return (
+    <>
+      <div className={styles.previewStack}>
+        <button type="button" className={styles.previewBtn} onClick={() => setMode('choose')}>Choose device</button>
+        <button type="button" className={styles.previewBtn} onClick={() => setMode('again')}>Wrong device? Recover again</button>
+        <button type="button" className={styles.previewBtn} onClick={() => setMode('error')}>Service refusal</button>
+      </div>
+      {mode && (
+        <RecoverDeviceModal
+          candidates={mode === 'again' ? [...PREVIEW_RECOVERY_CANDIDATES].reverse() : PREVIEW_RECOVERY_CANDIDATES}
+          error={mode === 'error' ? 'Another flash is running' : undefined}
+          onConfirm={close}
+          onCancel={close}
+        />
+      )}
+    </>
   );
 }
 
@@ -3253,8 +3290,15 @@ export const REGISTRY: StorybookEntry[] = [
   {
     name: 'FirmwareRecoveryBanner', category: 'cards',
     filePath: 'src/components/common/FirmwareRecoveryBanner/FirmwareRecoveryBanner.tsx',
-    description: 'Warning shown on the Cooling and Firmware Updates pages when a device is stuck in update mode after an interrupted firmware update. Carries the Recover action, a checking line while the service identifies the device, flash progress while recovering, and a contact-support line when the device cannot be recovered in-app. Pairs with useFirmwareRecoveryFlow / useRecoverConfirm for the confirm dialog.',
+    description: 'Warning shown on the Cooling and Firmware Updates pages when a device is stuck in update mode after an interrupted firmware update. Carries the Recover action, a Choose device action with a dimmer second line when the service cannot tell which device it is, a checking line while the service identifies the device, flash progress while recovering, and a contact-support line when the device cannot be recovered in-app. Pairs with useFirmwareRecoveryFlow / useRecoverConfirm for the confirm dialog.',
     Preview: PreviewFirmwareRecoveryBanner,
+  },
+  {
+    name: 'RecoverDeviceModal', category: 'modals',
+    filePath: 'src/components/common/RecoverDeviceModal/RecoverDeviceModal.tsx',
+    description: 'Choose-the-device dialog for a HYTE device stuck in update mode that Nexus cannot identify: a warning notice, a Device select with the first candidate preselected, and a required checkbox that keeps Recover disabled until ticked. The same dialog backs "Wrong device? Recover again" on the Firmware Updates row after a manual pick, with the other candidates. A service refusal shows as a critical notice. Opened by useRecoverConfirm.requestChoose; mount it only while open.',
+    Preview: PreviewRecoverDeviceModal,
+    notes: 'The Wrong device? Recover again link and the Choose device link live in the Firmware Updates table rows (DevicesPage), which is bound to live firmware status and has no catalog preview.',
   },
   {
     name: 'ThermalGuardPanel', category: 'cards',
