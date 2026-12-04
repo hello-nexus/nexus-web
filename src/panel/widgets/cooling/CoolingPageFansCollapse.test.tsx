@@ -69,7 +69,8 @@ function renderAdvanced(collapsed = true) {
 const SLOW = 20000;
 
 describe('CoolingPage Fans column collapse', () => {
-  afterEach(() => localStorage.clear());
+  // A jump request replays to pages that mount for a few seconds; an anchor that matches nothing ends it.
+  afterEach(() => { requestSearchScroll(['__reset__']); localStorage.clear(); });
 
   it('expands from the strip and puts focus on the Fans title button', async () => {
     renderAdvanced();
@@ -124,7 +125,7 @@ describe('CoolingPage Fans column collapse', () => {
     await waitFor(() => expect(JSON.parse(localStorage.getItem('cooling.collapsedFanGroups')!)).toEqual(['other']));
   }, SLOW);
 
-  it('hands focus to the column title after a keyboard press, and leaves it after a pointer press', async () => {
+  it('hands focus to the column title after a keyboard press', async () => {
     renderAdvanced();
     fireEvent.click(await screen.findByRole('button', { name: /^CPU Fan \(\d+%\)$/ }));
     const title = await screen.findByRole('button', { name: 'cooling.label.fan' });

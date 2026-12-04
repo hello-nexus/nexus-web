@@ -1708,7 +1708,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     if (channel) {
       const open = containingGroupKeys(fanGroups, id, blockIdOf(channel));
       setCollapsedFanGroups(prev => prev.filter(k => !open.includes(k)));
-      if (isSelectableFan(channel)) setSelectedFanIds(new Set([id]));
+      if (channel.classification !== 'Fixed' && !channel.readOnly) setSelectedFanIds(new Set([id]));
     }
     const anchor = coolingFanAnchor(id);
     requestAnimationFrame(() => {
