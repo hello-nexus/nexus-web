@@ -1,6 +1,7 @@
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { initPointerKind, resetPointerKindForTests } from '../../../lib/pointerKind';
+import { TileBoundsContext } from '../TileBounds/TileBounds';
 import { Select } from './Select';
 
 const OPTIONS = [
@@ -749,5 +750,33 @@ describe('Select menuAlign', () => {
     const { left, width } = menuLeft('end');
     expect(width).toBeGreaterThan(100);
     expect(left).toBe(600 - width);
+  });
+});
+
+describe('Select inside a tile', () => {
+  const rect = (left: number, right: number, top: number, bottom: number) => ({ left, right, top, bottom, width: right - left, height: bottom - top, x: left, y: top, toJSON: () => ({}) });
+
+  it('keeps the menu inside the tile box instead of the viewport', () => {
+    const tile = document.createElement('div');
+    tile.getBoundingClientRect = () => rect(400, 560, 50, 400) as DOMRect;
+    const ref = { current: tile };
+    const gbcr = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => rect(500, 600, 100, 130) as DOMRect);
+    const offsetW = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100);
+    const scrollW = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(200);
+    try {
+      render(
+        <TileBoundsContext.Provider value={ref}>
+          <Select value="a" onChange={vi.fn()} options={OPTIONS} ariaLabel="fruit" menuAlign="start" />
+        </TileBoundsContext.Provider>,
+      );
+      const list = open();
+      const menu = list.closest('[style*="left"]') as HTMLElement;
+      const left = parseFloat(menu.style.left);
+      const width = parseFloat(menu.style.width);
+      expect(left + width).toBeLessThanOrEqual(560);
+      expect(left).toBeGreaterThanOrEqual(400);
+    } finally {
+      gbcr.mockRestore(); offsetW.mockRestore(); scrollW.mockRestore();
+    }
   });
 });

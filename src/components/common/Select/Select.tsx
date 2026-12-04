@@ -14,6 +14,8 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { usePortalRoot } from '../ThemeScope/ThemeScope';
+import { useTileBounds } from '../TileBounds/TileBounds';
+import { popupBounds } from '../TileBounds/tileBoundsGeometry';
 import { useTranslation } from '../../../lib/i18n';
 import { useHasMousePointer } from '../../../lib/pointerKind';
 import classNames from 'classnames';
@@ -311,6 +313,7 @@ export function Select({
     !grid && pointerSearch && resolved.filter(o => !o.divider && !o.header && !o.onAction).length >= SEARCH_MIN_OPTIONS;
 
   const portalRoot = usePortalRoot();
+  const tileBounds = useTileBounds();
   const wrapperRef = useRef<HTMLSpanElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   // menuRef is the portaled box (search field + list); listRef is the scrolling
@@ -360,9 +363,11 @@ export function Select({
     const list = listRef.current;
     if (!trigger || !menu || !list) return;
     const r = trigger.getBoundingClientRect();
+    // Inside a sandboxed tile the menu stays within the tile, not the viewport.
+    const bounds = popupBounds(tileBounds?.current);
     const baseWidth = trigger.offsetWidth || r.width;
     const scale = baseWidth > 0 ? r.width / baseWidth : 1;
-    const maxWidth = Math.max(baseWidth, Math.min(MAX_MENU_WIDTH, (window.innerWidth - 2 * MARGIN) / scale));
+    const maxWidth = Math.max(baseWidth, Math.min(MAX_MENU_WIDTH, (bounds.right - bounds.left - 2 * MARGIN) / scale));
     // Size the menu to its widest option, floored at the trigger width and
     // capped at MAX_MENU_WIDTH and the viewport (all base px, since the menu
     // carries the panel-zoom transform), then pin that width for the session so
@@ -398,8 +403,8 @@ export function Select({
       menu.style.width = `${width}px`;
     }
     const visualWidth = width * scale;
-    const spaceBelow = window.innerHeight - r.bottom - MARGIN;
-    const spaceAbove = r.top - MARGIN;
+    const spaceBelow = bounds.bottom - r.bottom - MARGIN;
+    const spaceAbove = r.top - bounds.top - MARGIN;
     const placeBelow = spaceBelow >= spaceAbove;
     const avail = Math.max(MIN_MENU_HEIGHT, (placeBelow ? spaceBelow : spaceAbove) - GAP);
     // The list is the scroller (the search field stays pinned above it), so
@@ -411,14 +416,14 @@ export function Select({
     const naturalHeight = chrome + list.scrollHeight;
     const visualHeight = Math.min(naturalHeight * scale, avail);
     const top = placeBelow ? r.bottom + GAP : r.top - GAP - visualHeight;
-    const maxLeft = window.innerWidth - visualWidth - MARGIN;
+    const maxLeft = bounds.right - visualWidth - MARGIN;
     const preferredLeft = menuAlignRef.current === 'end' ? r.right - visualWidth : r.left;
-    const left = Math.max(Math.min(MARGIN, maxLeft), Math.min(preferredLeft, maxLeft));
-    const clampedTop = Math.max(MARGIN, Math.min(top, window.innerHeight - visualHeight - MARGIN));
+    const left = Math.max(Math.min(bounds.left + MARGIN, maxLeft), Math.min(preferredLeft, maxLeft));
+    const clampedTop = Math.max(bounds.top + MARGIN, Math.min(top, bounds.bottom - visualHeight - MARGIN));
     setCoords({ top: clampedTop, left, width, maxHeight: visualHeight / scale, scale });
     // grid is fixed for the life of the control; reading it here keeps reposition stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [tileBounds]);
 
   const close = useCallback((refocus = false) => {
     setOpen(false);

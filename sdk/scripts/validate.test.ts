@@ -415,7 +415,7 @@ describe('recipes', () => {
   it('cover the shapes an agent needs', () => {
     const names = gen.listRecipes() as string[];
     expect(names.length).toBeGreaterThanOrEqual(6);
-    expect(names.length).toBeLessThanOrEqual(8);
+    expect(names.length).toBeLessThanOrEqual(12);
     const all = names.map((n) => read(join(SDK, 'docs', 'guide', 'recipes', n, n === 'hand-written-sensor' ? 'widget.mjs' : 'index.tsx'))).join('\n');
     for (const needle of ['useSensors', "useTopic<NowPlaying | null>('media.nowPlaying')", "typeof useTopic === 'function'", 'useDispatch', 'useTick', 'InfoRows', 'Tabs', 'Pager', 'Chart', 'useSettings', '__nexusRuntime']) {
       expect(all, needle).toContain(needle);
@@ -494,6 +494,27 @@ describe('review fixes', () => {
     expect(withMin('3.1.13')).toEqual([]);
     expect(withMin('3.1.12')).toContain('min-version-too-low');
     expect(find(mutate([], (m) => { delete m.min_nexus_version; }), 'missing-min-version')!.fix).toContain('3.1.13-0');
+  });
+
+  it('floors a Chart series literal that uses candles, the candle mode or the bar mode', () => {
+    const old = (): Manifest => { const x = CLEAN_MANIFEST(); x.min_nexus_version = '3.1.11'; x.capabilities = { config: false, code: 'worker' }; delete x.settings; return x; };
+    const app = (series: string) => `import { mount } from '@hello-nexus/sdk';\nimport { Stack } from '@hello-nexus/sdk/ui';\nmount(() => <Stack>{null}</Stack>);\nexport const series = ${series};\n`;
+    for (const series of ["[{ candles: [] }]", "[{ mode: 'candle', candles: [] }]", "[{ values: [1], mode: 'bar' }]", "[{ x: [1], mode: 'bar' }]"]) {
+      expect(codes(run(makeApp(old(), app(series)))), series).toContain('min-version-too-low');
+    }
+    expect(find(run(makeApp(old(), app("[{ values: [1], mode: 'bar' }]"))), 'min-version-too-low')!.message).toContain('Chart.series.mode=bar');
+    // A bare mode key elsewhere does not raise the floor, and a modern floor passes.
+    expect(codes(run(makeApp(old(), app("{ mode: 'bar' }")))), 'bare mode').toEqual([]);
+    expect(codes(run(makeApp(old(), app("[{ values: [1], mode: 'line' }]"))))).toEqual([]);
+    const fresh = old(); fresh.min_nexus_version = schema.NEXT_RELEASE + '-0';
+    expect(codes(run(makeApp(fresh, app("[{ mode: 'candle', candles: [] }]"))))).toEqual([]);
+  });
+
+  it('fails generation when a value floor names a series key the SDK no longer has', () => {
+    const floors = schema.VALUE_SINCE as { name: string; key: string; since: string }[];
+    floors.push({ name: 'Chart.series.gone', key: 'gone', since: schema.SINCE.Stat });
+    try { expect(() => gen.generate()).toThrow(/VALUE_SINCE/); } finally { floors.pop(); }
+    expect(() => gen.generate()).not.toThrow();
   });
 
   it('fails generation for a name new since the baseline with no SINCE entry, and for a stale entry', () => {

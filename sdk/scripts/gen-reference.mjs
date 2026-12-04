@@ -110,8 +110,8 @@ const CATEGORIES = [
   ['Layout', ['Stack', 'Grid', 'Frame', 'Spacer', 'Divider', 'Scroll', 'Layer', 'Animate']],
   ['Content', ['Text', 'Icon', 'Image', 'Video', 'Sprite', 'Badge', 'Empty', 'Section', 'Card', 'YouTube', 'Avatar', 'Stat', 'InfoRows', 'Notice', 'InfoTip', 'SettingRow', 'StatusRow', 'Markdown']],
   ['Data visualization', ['Ring', 'Bar', 'Range', 'Gauge', 'Sparkline', 'Chart']],
-  ['Input', ['Slider', 'Button', 'Stepper', 'Input', 'Toggle', 'Checkbox', 'Segmented', 'Select', 'ChipGroup', 'Tabs', 'Pager', 'Swatches', 'Color', 'Curve', 'CopyButton', 'Spinner', 'Manipulable', 'Calendar', 'Brush']],
-  ['Composites hosted natively', ['Canvas', 'ClockFace', 'WorldClock', 'ViewHeader', 'MediaImport', 'MediaGrid', 'ConfirmDialog', 'PromptDialog', 'Collapsible', 'Tooltip']],
+  ['Input', ['Slider', 'Button', 'Stepper', 'Input', 'Toggle', 'Checkbox', 'Segmented', 'Select', 'ChipGroup', 'Tabs', 'Pager', 'Swatches', 'Color', 'Curve', 'CopyButton', 'Spinner', 'Manipulable', 'Calendar', 'Brush', 'DatePicker', 'EmojiPicker', 'TimezonePicker']],
+  ['Composites hosted natively', ['Canvas', 'ClockFace', 'WorldClock', 'ViewHeader', 'MediaImport', 'MediaGrid', 'ConfirmDialog', 'PromptDialog', 'Collapsible', 'Tooltip', 'Popover']],
 ];
 
 // One line per component. A component without a line fails generation, so adding a
@@ -177,6 +177,10 @@ const BLURBS = {
   Markdown: 'Markdown text drawn by the host: paragraphs, headings, lists, bold, italic, code and https links. No HTML, no images.',
   Calendar: 'A month grid with header arrows and a year view. Days are `YYYY-MM-DD` strings.',
   Brush: 'A strip to pan, resize and zoom a window of a time domain. Pairs with a `Chart` in axis mode.',
+  Popover: 'A card shown beside a trigger while `open`, kept inside the tile. Two children: the trigger, then the content.',
+  DatePicker: 'A date field with a month popup, kept inside the tile. Days are `YYYY-MM-DD` strings.',
+  EmojiPicker: 'A grid of native emoji in categories, with optional search.',
+  TimezonePicker: 'A searchable list of IANA time zones, with a system zone entry.',
   Animate: 'Plays an enter animation on its children, and an exit animation when `show` turns false.',
 };
 

@@ -128,3 +128,12 @@ describe('DatePicker vertical placement', () => {
     rects.trigger = { top: 100, bottom: 130 };
   });
 });
+
+describe('DatePicker without a value', () => {
+  it('shows the placeholder and opens on the current month', () => {
+    render(<DatePicker value="" placeholder="Select a date" onChange={vi.fn()} ariaLabel="When" />);
+    expect(screen.getByRole('button', { name: 'When' }).textContent).toBe('Select a date');
+    fireEvent.click(screen.getByRole('button', { name: 'When' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+});

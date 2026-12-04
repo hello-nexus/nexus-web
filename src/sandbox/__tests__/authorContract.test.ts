@@ -14,6 +14,8 @@ interface Component { name: string; tag: string; members: Member[] }
 const components = (gen.extractUi() as { components: Component[] }).components;
 const spec = (tag: string) => UI_ELEMENTS[tag as UiElementName] as { properties: readonly string[]; events?: readonly string[] };
 const isHandler = (n: string) => /^on[A-Z]/.test(n);
+// Author props the component turns into child elements, so the host never receives them as properties.
+const CHILD_PROPS: Record<string, string[]> = { Popover: ['trigger'] };
 
 describe('author props and host contract', () => {
   it('every author component names an element the contract declares', () => {
@@ -24,7 +26,7 @@ describe('author props and host contract', () => {
     const bad: string[] = [];
     for (const c of components) {
       for (const m of c.members) {
-        if (isHandler(m.name) || m.name === 'children') continue;
+        if (isHandler(m.name) || m.name === 'children' || CHILD_PROPS[c.name]?.includes(m.name)) continue;
         if (!spec(c.tag).properties.includes(m.name)) bad.push(`${c.name}.${m.name}`);
       }
     }

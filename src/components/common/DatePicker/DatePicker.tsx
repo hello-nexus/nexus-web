@@ -4,6 +4,8 @@ import { useTranslation } from '../../../lib/i18n';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { formatDate, type DateFormat } from '../../../lib/units';
 import { MonthGrid } from '../MonthGrid/MonthGrid';
+import { useTileBounds } from '../TileBounds/TileBounds';
+import { fitToBounds, popupBounds } from '../TileBounds/tileBoundsGeometry';
 import styles from './DatePicker.module.scss';
 
 const POPUP_MIN_WIDTH = 260;
@@ -42,9 +44,9 @@ export function placePopupVertically(
     : { above: true, maxHeight: Math.max(above, 0) };
 }
 
-/** The viewport narrowed to the nearest scrolling ancestor, which clips the popup. */
-function visibleBounds(el: HTMLElement): VerticalBounds {
-  const bounds = { top: 0, bottom: window.innerHeight };
+/** The viewport (or the hosting tile) narrowed to the nearest scrolling ancestor, which clips the popup. */
+function visibleBounds(el: HTMLElement, outer: VerticalBounds): VerticalBounds {
+  const bounds = { top: outer.top, bottom: outer.bottom };
   for (let node = el.parentElement; node; node = node.parentElement) {
     const { overflowY } = window.getComputedStyle(node);
     if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'hidden') {
@@ -58,8 +60,10 @@ function visibleBounds(el: HTMLElement): VerticalBounds {
 }
 
 interface DatePickerProps {
-  /** ISO date string YYYY-MM-DD. */
+  /** ISO date string YYYY-MM-DD, or '' for no date (the trigger then shows `placeholder` and the popup opens on the current month). */
   value: string;
+  /** Shown dimmed in the trigger while `value` is empty. */
+  placeholder?: string;
   /** Upper bound (inclusive), ISO YYYY-MM-DD. Defaults to no limit. */
   max?: string;
   /** Lower bound (inclusive), ISO YYYY-MM-DD. Defaults to no limit. */
@@ -69,17 +73,18 @@ interface DatePickerProps {
   ariaLabel?: string;
 }
 
-export function DatePicker({ value, max, min, onChange, ariaLabel }: DatePickerProps) {
+export function DatePicker({ value, placeholder, max, min, onChange, ariaLabel }: DatePickerProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const [viewMonth, setViewMonth] = useState(value.slice(0, 7));
+  const [viewMonth, setViewMonth] = useState(monthOfValue(value));
   const [alignRight, setAlignRight] = useState(false);
   const [vertical, setVertical] = useState<VerticalPlacement>({ above: false });
+  const tileBounds = useTileBounds();
   const wrapRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setViewMonth(value.slice(0, 7));
+    setViewMonth(monthOfValue(value));
   }, [value]);
 
   useEffect(() => {
@@ -106,14 +111,25 @@ export function DatePicker({ value, max, min, onChange, ariaLabel }: DatePickerP
       const wrap = wrapRef.current;
       if (!wrap) return;
       const rect = wrap.getBoundingClientRect();
-      setAlignRight(rect.left + POPUP_MIN_WIDTH > window.innerWidth - VIEWPORT_MARGIN);
+      const outer = popupBounds(tileBounds?.current);
+      const popupEl = popupRef.current;
+      // Inside a tile the popup shrinks to the tile and scrolls, and slides back in if it starts past an edge.
+      if (tileBounds && popupEl) {
+        popupEl.style.transform = '';
+        fitToBounds(popupEl, outer, VIEWPORT_MARGIN, true);
+        const pr = popupEl.getBoundingClientRect();
+        let dx = pr.right > outer.right - VIEWPORT_MARGIN ? outer.right - VIEWPORT_MARGIN - pr.right : 0;
+        if (pr.left + dx < outer.left + VIEWPORT_MARGIN) dx = outer.left + VIEWPORT_MARGIN - pr.left;
+        if (dx) popupEl.style.transform = `translateX(${dx}px)`;
+      }
+      setAlignRight(rect.left + POPUP_MIN_WIDTH > outer.right - VIEWPORT_MARGIN);
       const popup = popupRef.current;
       if (popup) {
         const next = placePopupVertically(
           rect.top,
           rect.bottom,
           popup.scrollHeight + POPUP_BORDER_TOTAL,
-          visibleBounds(wrap),
+          visibleBounds(wrap, outer),
         );
         setVertical(prev => (prev.above === next.above && prev.maxHeight === next.maxHeight ? prev : next));
       }
@@ -129,7 +145,7 @@ export function DatePicker({ value, max, min, onChange, ariaLabel }: DatePickerP
       window.removeEventListener('scroll', compute, true);
       observer?.disconnect();
     };
-  }, [open, viewMonth]);
+  }, [open, viewMonth, tileBounds]);
 
   const [viewYear, viewMonthNumber] = viewMonth.split('-').map(Number);
   const viewMonthIndex = viewMonthNumber - 1;
@@ -168,7 +184,7 @@ export function DatePicker({ value, max, min, onChange, ariaLabel }: DatePickerP
         aria-label={ariaLabel}
         aria-expanded={open}
       >
-        <span className={styles.triggerText}>{displayLabel}</span>
+        <span className={`${styles.triggerText}${displayLabel ? '' : ` ${styles.triggerPlaceholder}`}`}>{displayLabel || placeholder}</span>
         <Calendar className={styles.triggerIcon} size={14} />
       </button>
 
@@ -214,6 +230,7 @@ export function DatePicker({ value, max, min, onChange, ariaLabel }: DatePickerP
   );
 }
 
+function monthOfValue(value: string) { return value ? value.slice(0, 7) : isoToday().slice(0, 7); }
 function monthStart(ym: string) { return ym + '-01'; }
 function monthEnd(ym: string) {
   const [y, m] = ym.split('-').map(Number);

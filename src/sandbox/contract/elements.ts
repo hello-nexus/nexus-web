@@ -145,7 +145,8 @@ export const UI_ELEMENTS = {
   // numeric series; the host draws the SVG, so no raw-SVG escape.
   // `axes` (or a bar `mode`) switches to the native time-series chart: axes, hover tooltip, legend,
   // thresholds and bands. Formatters are enums (`xFormat`, `unit`, `decimals`) because a function
-  // cannot cross the worker. Without them it draws exactly as before.
+  // cannot cross the worker. Without them it draws exactly as before. A series with `mode: 'candle'` carries
+  // `candles` ({ t?, o, h, l, c }) instead of `values`.
   'ui-chart': {
     properties: [
       'series', 'min', 'max', 'height', 'gridlines', 'tone',
@@ -304,7 +305,6 @@ export const UI_ELEMENTS = {
   'ui-notice': { properties: ['tone', 'role', 'actions', 'dismissible'], events: ['action', 'dismiss'] },
   // A tab strip for switching inside a tile; `tabs` is [{ key, label, icon?, disabled?, tooltip?, ariaLabel? }].
   'ui-tabs': { properties: ['tabs', 'value', 'fullWidth', 'ariaLabel'], events: ['change'] },
-  // --- Batch 2 ---
   // A settings row: label, description and optional state chip on the left, the child control on the right.
   'ui-settingrow': { properties: ['label', 'description', 'icon', 'state', 'disabled'] },
   // A monitored-thing row. `chip` is { label, tone }; a boolean `toggle` draws the switch (fires `toggle`);
@@ -338,6 +338,16 @@ export const UI_ELEMENTS = {
   // Plays an enter or exit animation on its children. `show` false plays the exit, then draws nothing;
   // a new `trigger` value replays the enter.
   'ui-animate': { properties: ['kind', 'duration', 'delay', 'show', 'trigger', 'grow'] },
+  // Two children, always both present (the author component wraps each): the first is the trigger, the second the
+  // content shown in a card beside it while `open`. The host keeps the card inside the tile; `close` fires on an
+  // outside press, Escape or a scroll, and the host hides it at once.
+  'ui-popover': { properties: ['open', 'placement', 'ariaLabel', 'grow'], events: ['close'] },
+  // A date field that opens a month popup. `value`, `min` and `max` are YYYY-MM-DD days; `change` carries the picked day.
+  'ui-datepicker': { properties: ['value', 'min', 'max', 'ariaLabel'], events: ['change'] },
+  // A grid of native emoji in categories. `select` carries the emoji; the emoji data stays host-side.
+  'ui-emojipicker': { properties: ['value', 'searchable'], events: ['select'] },
+  // A searchable list of time zones. `value` is an IANA zone id or null for the system zone; `change` carries the choice.
+  'ui-timezonepicker': { properties: ['value'], events: ['change'] },
 } as const satisfies Record<string, UiElementSpec>;
 
 export type UiElementName = keyof typeof UI_ELEMENTS;

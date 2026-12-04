@@ -32,6 +32,10 @@
   white-space: nowrap;
 }
 
+.triggerPlaceholder {
+  color: var(--text-dim);
+}
+
 .triggerIcon {
   color: var(--text-dim);
   flex-shrink: 0;

@@ -79,6 +79,66 @@ File `manifest.json`:
 }
 ```
 
+## calendar-widget
+
+Calendar Widget. Path A. Use it when the user picks days. `Calendar` is the always-visible month grid and `DatePicker` is the compact field that opens the same grid in a popup kept inside the tile. Both speak `YYYY-MM-DD` strings in local time, follow the user's date format and show a pick at once. Use `min` and `max` to disable days.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useLocalState } from '@hello-nexus/sdk';
+import { Stack, Text, Calendar, DatePicker, Button } from '@hello-nexus/sdk/ui';
+
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+function App() {
+  // Days are YYYY-MM-DD strings in the user's local time, so the app never handles time zones.
+  const [s, set] = useLocalState({ day: today(), deadline: '' });
+  const deadline = s.deadline || s.day;
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      <Calendar selected={s.day} min="2020-01-01" onPick={(day) => set({ day })} />
+      <Stack direction="row" gap={8} align="center" justify="between">
+        <Text value="Deadline" tone="text-dim" size={12} />
+        {/* The popup stays inside the tile, so a small tile shows a short, scrollable month. */}
+        <DatePicker value={deadline} min={s.day} ariaLabel="Deadline" onChange={(day) => set({ deadline: day })} />
+      </Stack>
+      <Stack direction="row" gap={8} align="center" justify="between">
+        <Text value={`Picked ${s.day}`} size={12} tabular />
+        <Button label="Today" size="sm" onPress={() => set({ day: today() })} />
+      </Stack>
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.calendar-widget",
+  "name": "Calendar Widget",
+  "version": "0.1.0",
+  "description": "A month grid and a date field.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13-0",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x4", "4x4"],
+  "default_size": "4x4",
+  "capabilities": {
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
 ## device-list
 
 Device List. Path A. Use it for a list of records that can run long: `Tabs` filter, `InfoRows` show label and value rows, and `Pager` pages through them (it renders nothing for a single page). The page number is clamped on every render because the data can shrink while you are on a later page. `InfoRows`, `Tabs` and `Pager` are newer components, so the manifest sets `min_nexus_version`.
@@ -201,6 +261,165 @@ function App() {
 
 // The only registration. Forgetting it gives a blank tile and no error.
 mount(App);
+```
+
+## history-chart
+
+History Chart. Path A. Use it for a metric the user wants to look back over. Samples carry their own time, so `Chart` runs in axis mode with real time on x and the host formats it by the user's clock setting. A `Brush` under the chart picks the visible window: it follows the user at once and `onChange` fires once on release, which is when the app stores the window. For a plain sparkline of recent values, use the sensor-chart recipe.
+
+File `index.tsx`:
+
+```tsx
+import { useEffect } from 'react';
+import { mount, useLatest, useLocalState, useSensors, useTick } from '@hello-nexus/sdk';
+import { Stack, Text, Chart, Brush } from '@hello-nexus/sdk/ui';
+
+interface Reading { type: string; name: string; value: number; formatted: string }
+
+const SAMPLE_MS = 2000;
+const KEEP = 300;
+
+function App() {
+  const cpu = useSensors('cpu.*') as Reading[];
+  const load = cpu.find((r) => r.type === 'Load' && /total/i.test(r.name)) ?? cpu.find((r) => r.type === 'Load');
+  // Samples carry their own time so the chart x axis is real time, and survive a tile reload.
+  const [s, set] = useLocalState({ times: [] as number[], values: [] as number[], from: 0, to: 0 });
+  const tick = useTick(SAMPLE_MS);
+  const latest = useLatest({ value: load?.value, s, set });
+  useEffect(() => {
+    const { value, s: cur, set: save } = latest.current;
+    if (value === undefined) return;
+    save({ times: [...cur.times, Date.now()].slice(-KEEP), values: [...cur.values, value].slice(-KEEP) });
+  }, [tick, latest]);
+
+  if (s.times.length < 2) return <Text value="Collecting samples..." tone="text-dim" size={12} />;
+  const start = s.times[0];
+  const end = s.times[s.times.length - 1];
+  // A window of zero means nothing was picked yet: show everything.
+  const from = s.to > s.from ? Math.max(s.from, start) : start;
+  const to = s.to > s.from ? Math.min(s.to, end) : end;
+  const shown = s.times.map((t, i) => i).filter((i) => s.times[i] >= from && s.times[i] <= to);
+  return (
+    <Stack direction="column" gap={6} padding={12} grow>
+      <Text value="CPU load" tone="text-dim" size={12} />
+      <Chart
+        axes
+        height={140}
+        unit="%"
+        decimals={0}
+        yDomain={[0, 100]}
+        series={[{ name: 'CPU', tone: 'accent', x: shown.map((i) => s.times[i]), values: shown.map((i) => s.values[i]) }]}
+      />
+      {/* onChange fires once on release; the strip follows the drag by itself in between. */}
+      <Brush
+        domain={[start, end]}
+        range={[from, to]}
+        silhouette={s.times.map((t, i) => ({ t, v: s.values[i] }))}
+        edgeLabels
+        onChange={([a, b]) => set({ from: a, to: b })}
+      />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.history-chart",
+  "name": "History Chart",
+  "version": "0.1.0",
+  "description": "CPU load history with a brush to pick the window.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13-0",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x2", "4x4"],
+  "default_size": "4x4",
+  "capabilities": {
+    "sensors.read": ["cpu.*"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## notes-markdown
+
+Notes. Path A. Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. The title is edited through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` with the trigger as a prop and `EmojiPicker` as its content. Keeping the title apart from the body means a confirmed prompt can never overwrite the text.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useLocalState } from '@hello-nexus/sdk';
+import { Stack, Scroll, Text, Markdown, Button, PromptDialog, Popover, EmojiPicker } from '@hello-nexus/sdk/ui';
+
+function App() {
+  // The title is its own field, so confirming the prompt never touches the body.
+  const [s, set] = useLocalState({
+    title: 'Notes',
+    body: 'Tap **Edit** to rename this note.\n\n- Markdown renders in the host\n- Links open only when they are https',
+    editing: false,
+    picking: false,
+  });
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      <Scroll direction="vertical" grow>
+        <Markdown value={`# ${s.title}\n\n${s.body}`} size={13} />
+      </Scroll>
+      <Stack direction="row" gap={8} justify="end">
+        {/* The trigger is a prop and the card content its children; set open false in onClose. */}
+        <Popover
+          open={s.picking}
+          placement="top-end"
+          ariaLabel="Add an emoji"
+          onClose={() => set({ picking: false })}
+          trigger={<Button label="Emoji" size="sm" variant="ghost" onPress={() => set({ picking: !s.picking })} />}
+        >
+          <EmojiPicker searchable onSelect={(emoji) => set({ body: `${s.body} ${emoji}`, picking: false })} />
+        </Popover>
+        <Button label="Rename" size="sm" onPress={() => set({ editing: true })} />
+      </Stack>
+      {/* The user can always cancel; the dialog opens again when editing goes false then true. */}
+      <PromptDialog
+        open={s.editing}
+        title="Rename note"
+        initialValue={s.title}
+        onConfirm={(v) => set({ title: v, editing: false })}
+        onCancel={() => set({ editing: false })}
+      />
+      <Text value={`${s.body.length} characters`} tone="text-dim" size={11} />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.notes-markdown",
+  "name": "Notes",
+  "version": "0.1.0",
+  "description": "A note rendered as markdown, edited through a prompt.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13-0",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x2", "4x2", "4x4"],
+  "default_size": "4x2",
+  "capabilities": {
+    "config": false,
+    "code": "worker"
+  }
+}
 ```
 
 ## now-playing
@@ -410,6 +629,90 @@ File `manifest.json`:
     { "key": "max", "type": "number", "label": "Scale maximum", "min": 20, "max": 200, "step": 5, "default": 100 },
     { "key": "tone", "type": "color", "label": "Color", "default": "#ff8800" },
     { "key": "showName", "type": "boolean", "label": "Show the sensor name", "default": true }
+  ]
+}
+```
+
+## status-panel
+
+Status Panel. Path A. Use it for a panel of things the user can see and switch: services, devices, jobs. `StatusRow` is one monitored thing with a chip, a note and an optional `toggle` that flips at once; `SettingRow` puts a control (`Stepper`, `Select`, `Toggle`) beside its label the way native settings pages do. The app stores each change in `useLocalState`, and a switch the app refuses reverts by itself after the wait in the Limits table.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useLocalState, useSettings } from '@hello-nexus/sdk';
+import { Stack, Scroll, SettingRow, StatusRow, Toggle, Select, Stepper, Section } from '@hello-nexus/sdk/ui';
+
+interface Settings { title?: string }
+
+const SERVICES = [
+  { id: 'sync', name: 'Cloud sync', note: 'Last run 4 minutes ago' },
+  { id: 'backup', name: 'Backups', note: 'Next run tonight' },
+  { id: 'update', name: 'Updates', note: 'Checked this morning' },
+];
+
+function App() {
+  const { title = 'Status' } = useSettings<Settings>();
+  // The switches and the pickers answer at once; the app stores what the user chose.
+  const [s, set] = useLocalState({ enabled: { sync: true, backup: true, update: false } as Record<string, boolean>, every: 15, mode: 'balanced', notify: true });
+  const running = SERVICES.filter((x) => s.enabled[x.id]).length;
+  return (
+    <Scroll direction="vertical" gap={8} padding={12} grow>
+      <Section title={`${title}: ${running} of ${SERVICES.length} on`} />
+      <Stack direction="column" gap={4}>
+        {SERVICES.map((x) => (
+          <StatusRow
+            key={x.id}
+            name={x.name}
+            note={x.note}
+            chip={{ label: s.enabled[x.id] ? 'On' : 'Off', tone: s.enabled[x.id] ? 'good' : 'text-dim' }}
+            dimmed={!s.enabled[x.id]}
+            toggle={s.enabled[x.id]}
+            onToggle={(on) => set({ enabled: { ...s.enabled, [x.id]: on } })}
+          />
+        ))}
+      </Stack>
+      <SettingRow label="Check every" description="Minutes between runs" state={{ label: `${s.every} min`, tone: 'neutral' }}>
+        <Stepper value={s.every} min={5} max={60} step={5} onChange={(v) => set({ every: v })} />
+      </SettingRow>
+      <SettingRow label="Mode" description="How hard the services work">
+        <Select
+          value={s.mode}
+          options={[{ value: 'quiet', label: 'Quiet' }, { value: 'balanced', label: 'Balanced' }, { value: 'fast', label: 'Fast' }]}
+          onChange={(v) => set({ mode: v })}
+        />
+      </SettingRow>
+      <SettingRow label="Notify on failure">
+        <Toggle value={s.notify} label="Notify on failure" onChange={(on) => set({ notify: on })} />
+      </SettingRow>
+    </Scroll>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.status-panel",
+  "name": "Status Panel",
+  "version": "0.1.0",
+  "description": "A list of services with switches and settings rows.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13-0",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x4", "4x4"],
+  "default_size": "2x4",
+  "capabilities": {
+    "config": true,
+    "code": "worker"
+  },
+  "settings": [
+    { "key": "title", "type": "string", "label": "Title", "default": "Status" }
   ]
 }
 ```

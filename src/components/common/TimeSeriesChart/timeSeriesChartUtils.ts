@@ -8,6 +8,8 @@ export interface TimeSeriesPoint {
   t: number;
   avg: number;
   max: number;
+  /** Open, high, low and close of a candle series point (avg is the close, max the high). */
+  ohlc?: { o: number; h: number; l: number; c: number };
 }
 
 export interface TimeSeriesSeries {
@@ -30,7 +32,7 @@ export interface TimeSeriesSeries {
   fixedYDomain?: readonly [number, number];
   /** 'bar' draws one column per point (the avg) from the chart's baseline instead of a line; several bar
    *  series sit side by side at each point. Omit for the line. */
-  mode?: 'line' | 'bar';
+  mode?: 'line' | 'bar' | 'candle';
 }
 
 // A gap wider than this multiple of the actual median point spacing renders
@@ -187,8 +189,10 @@ export function valueDomain(series: readonly TimeSeriesSeries[]): [number, numbe
   let max = -Infinity;
   for (const s of series) {
     for (const p of s.points) {
-      if (p.avg < min) min = p.avg;
-      if (p.avg > max) max = p.avg;
+      const lo = p.ohlc ? p.ohlc.l : p.avg;
+      const hi = p.ohlc ? p.ohlc.h : p.avg;
+      if (lo < min) min = lo;
+      if (hi > max) max = hi;
     }
   }
   if (!Number.isFinite(min) || !Number.isFinite(max)) return [0, 1];
