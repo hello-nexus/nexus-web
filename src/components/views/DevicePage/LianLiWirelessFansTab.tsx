@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactElement } from 'react';
-import { MonitorSmartphone } from 'lucide-react';
+import { Ellipsis, MonitorSmartphone, Pencil, RotateCcw } from 'lucide-react';
 import { SettingsSection, SettingsBlock } from '../../common/SettingsSection/SettingsSection';
 import { SettingRow, SettingToggle, type SettingState } from '../../common/SettingRow/SettingRow';
 import { Button } from '../../common/Button/Button';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
+import { DEVICE_NAME_MAX_LENGTH, EditableText, type EditableTextHandle } from '../../common/Editable/EditableText';
+import { DeviceContextMenu, type DeviceMenuItem } from '../../common/DeviceCanvas/DeviceContextMenu';
 import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { Notice } from '../../common/Notice/Notice';
 import {
@@ -14,7 +16,10 @@ import {
   type LianLiWirelessFan,
   type LianLiFansState,
 } from '../../../api/lianli-wireless';
+import { fetchFanChannels, renameFan } from '../../../api/cooling';
+import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { useTranslation } from '../../../lib/i18n';
+import { WIRELESS_DEVICE_PREFIX } from '../../../panel/widgets/lighting/page/firmwareChains';
 import styles from './LianLiWirelessDevicePage.module.scss';
 
 // Bind/unbind converge on the service in ~2-6s; give up waiting for the
@@ -115,6 +120,11 @@ export function LianLiWirelessFansTab({ state, refresh, panelOpener, wired = fal
   const [pending, setPending] = useState<Record<string, BindAction>>({});
   const [identifying, setIdentifying] = useState<Record<string, boolean>>({});
   const [unbindTarget, setUnbindTarget] = useState<string | null>(null);
+  // The cooling page's rename store, keyed by the chain's device id. A chain
+  // with no cooling channel has no entry, so it offers no rename.
+  const [coolingNames, setCoolingNames] = useState<Record<string, string | null>>({});
+  // MAC of the chain whose last rename the service refused.
+  const [renameFailedMac, setRenameFailedMac] = useState<string | null>(null);
   const [actionError, setActionError] = useState<{ action: BindAction; reason: string } | null>(null);
   const aliveRef = useRef(true);
   const pendingTimeoutsRef = useRef<Record<string, ReturnType<typeof window.setTimeout>>>({});
@@ -237,6 +247,32 @@ export function LianLiWirelessFansTab({ state, refresh, panelOpener, wired = fal
     runBindAction(mac, 'unbind');
   }, [unbindTarget, pairingBlocked, runBindAction]);
 
+  const loadCoolingNames = useCallback(async () => {
+    const res = await fetchFanChannels().catch(() => null);
+    // A failed read keeps the names already shown; the next signal retries.
+    if (!aliveRef.current || !res?.channels) return;
+    const next: Record<string, string | null> = {};
+    for (const ch of res.channels) {
+      if (ch.deviceId?.startsWith(WIRELESS_DEVICE_PREFIX)) next[ch.deviceId] = ch.originalDeviceName != null ? (ch.deviceName ?? null) : null;
+    }
+    setCoolingNames(next);
+  }, []);
+
+  // The names follow the chains the poll reports and any cooling change, so a
+  // rename made on the cooling page lands here without a loop of its own.
+  const chainKey = state?.fans.map(f => f.mac).join(',') ?? '';
+  useEffect(() => { void loadCoolingNames(); }, [loadCoolingNames, chainKey]);
+  useTopicCallback('cooling', true, () => { void loadCoolingNames(); });
+
+  // An empty name resets to the hardware label. Nothing is shown as renamed
+  // until the service accepts it; a refusal says so and the old name stays.
+  const handleRename = useCallback(async (mac: string, name: string) => {
+    const res = await renameFan(`${WIRELESS_DEVICE_PREFIX}${mac}`, name.trim()).catch(() => null) as { error?: boolean } | null;
+    if (!aliveRef.current) return;
+    setRenameFailedMac(!res || res.error === true ? mac : null);
+    await loadCoolingNames();
+  }, [loadCoolingNames]);
+
   const handleIdentify = useCallback((mac: string) => {
     setIdentifying(prev => ({ ...prev, [mac]: true }));
     // A wired unit reports `identifying` on its own row, so the local flag only bridges to that state read.
@@ -344,6 +380,9 @@ export function LianLiWirelessFansTab({ state, refresh, panelOpener, wired = fal
               onBind={handleBind}
               onUnbindRequest={setUnbindTarget}
               onIdentify={handleIdentify}
+              customName={coolingNames[`${WIRELESS_DEVICE_PREFIX}${fan.mac}`] ?? undefined}
+              onRename={!wired && !fan.wiredOwned && `${WIRELESS_DEVICE_PREFIX}${fan.mac}` in coolingNames ? handleRename : undefined}
+              renameFailed={renameFailedMac === fan.mac}
               onOpenPanel={panelOpener?.(fan.mac)}
             />
           ))
@@ -375,6 +414,9 @@ function DeviceRow({
   onBind,
   onUnbindRequest,
   onIdentify,
+  customName,
+  onRename,
+  renameFailed,
   onOpenPanel,
 }: {
   fan: LianLiWirelessFan;
@@ -390,6 +432,12 @@ function DeviceRow({
   onBind: (mac: string) => void;
   onUnbindRequest: (mac: string) => void;
   onIdentify: (mac: string) => void;
+  /** The name set on the cooling page, shown in place of the product label. */
+  customName?: string;
+  /** Present when the chain has a cooling channel to carry the name. */
+  onRename?: (mac: string, name: string) => void;
+  /** The service refused the last rename of this chain. */
+  renameFailed?: boolean;
   onOpenPanel?: () => void;
 }) {
   const { t } = useTranslation();
@@ -398,6 +446,23 @@ function DeviceRow({
   const servicePending: BindAction | undefined = fan.pending === 'binding' ? 'bind' : fan.pending === 'unbinding' ? 'unbind' : undefined;
   const activePending = pending ?? servicePending;
   const busy = activePending !== undefined || identifying || fan.identifying === true;
+  const nameRef = useRef<EditableTextHandle>(null);
+  // seq remounts the menu on every open (it latches its own closing state); the
+  // press guard keeps the click that closes it from reopening it.
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number; seq: number } | null>(null);
+  const menuSeq = useRef(0);
+  const openAtPressRef = useRef(false);
+  const menuItems = (): DeviceMenuItem[] => {
+    const items: DeviceMenuItem[] = [
+      { key: 'rename', icon: <Pencil size={14} />, label: t('cooling.fan.rename'), onSelect: () => nameRef.current?.startEditing() },
+    ];
+    // An empty commit is dropped by the editor, so the menu is the way back to the hardware label.
+    if (customName) {
+      items.push({ key: 'resetName', icon: <RotateCcw size={14} />, label: t('cooling.fan.resetName'), onSelect: () => onRename?.(fan.mac, '') });
+    }
+    return items;
+  };
+  const menuLabel = t('cooling.fan.groupActions', { name: customName || typeLabel });
 
   const bindLabel = activePending === 'bind'
     ? t('devices.lianli-wireless.binding')
@@ -427,6 +492,7 @@ function DeviceRow({
     fan.firmwareVersion ? t('devices.lianli-wireless.firmwareVersion', { v: fan.firmwareVersion }) : null,
     wired && fan.lcdFirmware ? t('devices.lianli-flex.lcdFirmware', { v: fan.lcdFirmware }) : null,
     fan.boundToUs && !isStrimerDevice(fan.devType) && fan.pwmCableConnected === false && followsMotherboard(fan) ? t('devices.lianli-wireless.noPwmCable') : null,
+    renameFailed ? t('devices.lianli-wireless.renameFailed') : null,
   ].filter((line): line is string => !!line);
   // One fact per line, so a long screen firmware name does not run on from the receiver's.
   const details = lines.length === 0 ? undefined : (
@@ -436,7 +502,17 @@ function DeviceRow({
   return (
     <SettingRow
       anchorId={lianLiWirelessDeviceAnchor(fan.mac)}
-      label={typeLabel}
+      label={onRename ? (
+        // Rename lives on the overflow menu; a click on the name stays inert.
+        <EditableText
+          ref={nameRef}
+          value={customName || typeLabel}
+          onCommit={name => { if (name !== (customName || typeLabel)) onRename(fan.mac, name); }}
+          clickToEdit={false}
+          maxLength={DEVICE_NAME_MAX_LENGTH}
+          ariaLabel={t('cooling.fan.rename')}
+        />
+      ) : typeLabel}
       description={details}
       state={bindState}
       labelSuffix={onOpenPanel && (
@@ -472,6 +548,26 @@ function DeviceRow({
         <Button size="sm" tone="neutral" disabled={busy} onClick={() => onIdentify(fan.mac)}>
           {identifying || fan.identifying ? t('devices.lianli-flex.identifying') : t('devices.lianli-wireless.identify')}
         </Button>
+      )}
+      {onRename && (
+        <HoverTooltip body={menuLabel} side="top">
+          <Button
+            size="sm"
+            tone="neutral"
+            icon={<Ellipsis size={14} />}
+            aria-label={menuLabel}
+            aria-expanded={menuAt != null}
+            onPointerDown={() => { openAtPressRef.current = menuAt != null; }}
+            onClick={e => {
+              if (openAtPressRef.current) { setMenuAt(null); return; }
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenuAt({ x: r.left, y: r.bottom, seq: ++menuSeq.current });
+            }}
+          />
+        </HoverTooltip>
+      )}
+      {menuAt && (
+        <DeviceContextMenu key={menuAt.seq} x={menuAt.x} y={menuAt.y} items={menuItems()} onClose={() => setMenuAt(null)} />
       )}
     </SettingRow>
   );
