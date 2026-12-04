@@ -109,7 +109,7 @@ export const UI_ELEMENTS = {
   // top-right corner that fires it. Wraps any blessed content (an image, a
   // sprite, text).
   'ui-manipulable': {
-    properties: ['id', 'x', 'y', 'scale', 'rotation', 'size', 'z', 'minScale', 'maxScale', 'editable', 'selected', 'alt'],
+    properties: ['id', 'x', 'y', 'scale', 'rotation', 'size', 'z', 'minScale', 'maxScale', 'editable', 'selected', 'alt', 'glide'],
     events: ['press', 'change', 'remove'],
   },
   // One cell of a sprite atlas, absolutely placed inside a `ui-layer`. The
@@ -118,10 +118,11 @@ export const UI_ELEMENTS = {
   // fresh image URL, which is what makes per-frame animation affordable over
   // the worker MessagePort. `cols` describes the atlas grid; `cw`/`ch` are the
   // cell size; `x`/`y`/`z` place it; `scale`/`flip`/`opacity` transform it.
+  // `glide` (fast, normal or slow) eases each position change so a coarse tick renders smoothly.
   'ui-sprite': {
     properties: [
       'src', 'frame', 'cols', 'cw', 'ch',
-      'x', 'y', 'z', 'scale', 'flip', 'opacity', 'pixelated', 'alt',
+      'x', 'y', 'z', 'scale', 'flip', 'opacity', 'pixelated', 'alt', 'glide',
     ],
   },
   // A looping muted video from a same-origin (/...), https, or blob URL (the host
@@ -142,7 +143,17 @@ export const UI_ELEMENTS = {
   },
   // A multi-series line/area chart (richer than ui-sparkline). The worker passes
   // numeric series; the host draws the SVG, so no raw-SVG escape.
-  'ui-chart': { properties: ['series', 'min', 'max', 'height', 'gridlines', 'tone'] },
+  // `axes` (or a bar `mode`) switches to the native time-series chart: axes, hover tooltip, legend,
+  // thresholds and bands. Formatters are enums (`xFormat`, `unit`, `decimals`) because a function
+  // cannot cross the worker. Without them it draws exactly as before.
+  'ui-chart': {
+    properties: [
+      'series', 'min', 'max', 'height', 'gridlines', 'tone',
+      'axes', 'mode', 'legend', 'xFormat', 'unit', 'decimals', 'xTicks', 'yTicks', 'yDomain',
+      'thresholds', 'bands', 'yAxisSide', 'fillGradient', 'selectedT', 'baseline',
+    ],
+    events: ['pointclick', 'rangeselect'],
+  },
   // A boolean switch (the native Toggle). `value` is the on/off state; the host
   // fires `change` with the next boolean.
   // `label` names the switch for assistive tech; `showLabel` also draws it beside the switch.
@@ -293,6 +304,40 @@ export const UI_ELEMENTS = {
   'ui-notice': { properties: ['tone', 'role', 'actions', 'dismissible'], events: ['action', 'dismiss'] },
   // A tab strip for switching inside a tile; `tabs` is [{ key, label, icon?, disabled?, tooltip?, ariaLabel? }].
   'ui-tabs': { properties: ['tabs', 'value', 'fullWidth', 'ariaLabel'], events: ['change'] },
+  // --- Batch 2 ---
+  // A settings row: label, description and optional state chip on the left, the child control on the right.
+  'ui-settingrow': { properties: ['label', 'description', 'icon', 'state', 'disabled'] },
+  // A monitored-thing row. `chip` is { label, tone }; a boolean `toggle` draws the switch (fires `toggle`);
+  // a `press` listener makes the name a button.
+  'ui-statusrow': {
+    properties: ['name', 'subtitle', 'icon', 'value', 'note', 'dimmed', 'danger', 'selected', 'chip', 'toggle'],
+    events: ['press', 'toggle'],
+  },
+  // A month grid. `month` is { year, month } (month 1 to 12), `selected`, `min` and `max` are
+  // YYYY-MM-DD days; `pick` carries the day, `monthchange` the new { year, month }.
+  'ui-calendar': {
+    properties: ['month', 'selected', 'weekStart', 'min', 'max'],
+    events: ['pick', 'monthchange'],
+  },
+  // A pan and zoom strip over a time domain: `input` while dragging, `change` on release, both [from, to].
+  'ui-brush': {
+    properties: ['domain', 'range', 'silhouette', 'minWindowMs', 'ariaLabel', 'edgeLabels', 'height'],
+    events: ['input', 'change'],
+  },
+  // A text prompt dialog. `error` is set by the worker after a confirm it rejects; `charset` is an enum, never a pattern.
+  'ui-prompt': {
+    properties: [
+      'open', 'title', 'message', 'placeholder', 'initialValue', 'maxLength', 'confirmLabel', 'cancelLabel',
+      'required', 'charset', 'error',
+    ],
+    events: ['input', 'confirm', 'cancel'],
+  },
+  // Markdown text from a small host parser: paragraphs, headings, lists, bold, italic, code and https links.
+  // Rendered as elements; there is no raw HTML and no image.
+  'ui-markdown': { properties: ['value', 'tone', 'size'] },
+  // Plays an enter or exit animation on its children. `show` false plays the exit, then draws nothing;
+  // a new `trigger` value replays the enter.
+  'ui-animate': { properties: ['kind', 'duration', 'delay', 'show', 'trigger', 'grow'] },
 } as const satisfies Record<string, UiElementSpec>;
 
 export type UiElementName = keyof typeof UI_ELEMENTS;

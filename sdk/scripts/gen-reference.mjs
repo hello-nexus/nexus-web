@@ -90,11 +90,11 @@ const isExported = (st) => !!st.modifiers?.some((m) => m.kind === ts.SyntaxKind.
 // ---- components -----------------------------------------------------------------------
 
 const CATEGORIES = [
-  ['Layout', ['Stack', 'Grid', 'Frame', 'Spacer', 'Divider', 'Scroll', 'Layer']],
-  ['Content', ['Text', 'Icon', 'Image', 'Video', 'Sprite', 'Badge', 'Empty', 'Section', 'Card', 'YouTube', 'Avatar', 'Stat', 'InfoRows', 'Notice', 'InfoTip']],
+  ['Layout', ['Stack', 'Grid', 'Frame', 'Spacer', 'Divider', 'Scroll', 'Layer', 'Animate']],
+  ['Content', ['Text', 'Icon', 'Image', 'Video', 'Sprite', 'Badge', 'Empty', 'Section', 'Card', 'YouTube', 'Avatar', 'Stat', 'InfoRows', 'Notice', 'InfoTip', 'SettingRow', 'StatusRow', 'Markdown']],
   ['Data visualization', ['Ring', 'Bar', 'Range', 'Gauge', 'Sparkline', 'Chart']],
-  ['Input', ['Slider', 'Button', 'Stepper', 'Input', 'Toggle', 'Checkbox', 'Segmented', 'Select', 'ChipGroup', 'Tabs', 'Pager', 'Swatches', 'Color', 'Curve', 'CopyButton', 'Spinner', 'Manipulable']],
-  ['Composites hosted natively', ['Canvas', 'ClockFace', 'WorldClock', 'ViewHeader', 'MediaImport', 'MediaGrid', 'ConfirmDialog', 'Collapsible', 'Tooltip']],
+  ['Input', ['Slider', 'Button', 'Stepper', 'Input', 'Toggle', 'Checkbox', 'Segmented', 'Select', 'ChipGroup', 'Tabs', 'Pager', 'Swatches', 'Color', 'Curve', 'CopyButton', 'Spinner', 'Manipulable', 'Calendar', 'Brush']],
+  ['Composites hosted natively', ['Canvas', 'ClockFace', 'WorldClock', 'ViewHeader', 'MediaImport', 'MediaGrid', 'ConfirmDialog', 'PromptDialog', 'Collapsible', 'Tooltip']],
 ];
 
 // One line per component. A component without a line fails generation, so adding a
@@ -122,7 +122,7 @@ const BLURBS = {
   Range: 'A bar that shows a low-to-high span on a scale, for example a temperature range.',
   Gauge: 'A 270 degree arc meter.',
   Sparkline: 'A bare single-series polyline.',
-  Chart: 'A multi-series line and area chart.',
+  Chart: 'A multi-series line and area chart. Set `axes` (or a bar `mode`) for axes, a hover tooltip, a legend, thresholds, bands and bars.',
   Slider: 'A value slider. `onInput` fires continuously while dragging, `onChange` on release.',
   Button: 'A button. With `href` it also opens an `https:` link in the system browser on press.',
   Stepper: 'A numeric up and down control.',
@@ -154,6 +154,13 @@ const BLURBS = {
   ConfirmDialog: 'The native confirm dialog. `open` is controlled by the app.',
   Collapsible: 'A collapsible section header. Controlled: hold `open` and flip it from `onToggle`.',
   Tooltip: 'A hover and focus tooltip around one child.',
+  PromptDialog: 'The native one-line text prompt. `open` is controlled by the app; set `error` to reject a confirm.',
+  SettingRow: 'A settings row: label, description and state chip on the left, a child control on the right.',
+  StatusRow: 'One list row for a monitored thing: name, status chip, reading and an optional switch.',
+  Markdown: 'Markdown text drawn by the host: paragraphs, headings, lists, bold, italic, code and https links. No HTML, no images.',
+  Calendar: 'A month grid with header arrows and a year view. Days are `YYYY-MM-DD` strings.',
+  Brush: 'A strip to pan, resize and zoom a window of a time domain. Pairs with a `Chart` in axis mode.',
+  Animate: 'Plays an enter animation on its children, and an exit animation when `show` turns false.',
 };
 
 export function extractUi() {

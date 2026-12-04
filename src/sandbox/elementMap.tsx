@@ -17,8 +17,11 @@ import {
   ToggleHost, Segmented, SelectHost, ChipGroupHost, CardHost, EmptyHost, Section, ColorHost,
   MediaImportHost, MediaGridHost, ConfirmHost, CollapsibleHost, TooltipHost,
   CheckboxHost, AvatarHost, StatHost, InfoRowsHost, PagerHost, SwatchesHost, InfoTipHost, NoticeHost, TabsHost,
+  SettingRowHost, StatusRowHost, CalendarHost, BrushHost, PromptHost,
 } from './ui/richComponents';
 import { CurveHost } from './ui/CurveHost';
+import { MarkdownHost } from './ui/Markdown';
+import { AnimateHost } from './ui/Animate';
 import { CanvasComposite } from './ui/CanvasComposite';
 
 export const ELEMENT_COMPONENTS: Record<UiElementName, FC<HostProps>> = {
@@ -76,4 +79,11 @@ export const ELEMENT_COMPONENTS: Record<UiElementName, FC<HostProps>> = {
   'ui-infotip': InfoTipHost,
   'ui-notice': NoticeHost,
   'ui-tabs': TabsHost,
+  'ui-settingrow': SettingRowHost,
+  'ui-statusrow': StatusRowHost,
+  'ui-calendar': CalendarHost,
+  'ui-brush': BrushHost,
+  'ui-prompt': PromptHost,
+  'ui-markdown': MarkdownHost,
+  'ui-animate': AnimateHost,
 };

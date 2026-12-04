@@ -7,13 +7,24 @@
 // visual-consistency guarantee and giving SDK pages the standard page chrome.
 
 import type { CSSProperties, ReactNode } from 'react';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { safeImageSrc, type HostProps } from './components';
 import { lookupIcon } from './icons';
 import { toneVar } from './tokens';
 import {
-  AVATAR_SIZE, MAX_ACTIONS, MAX_BULLETS, MAX_ROWS, clampNum, infoRowTone, noticeLevel, oneOf, stringList, swatchColors, toggleKey,
+  AVATAR_SIZE, BRUSH_INPUT_INTERVAL_MS, MAX_ACTIONS, MAX_BULLETS, MAX_PROMPT_LENGTH, MAX_ROWS, MAX_TEXT,
+  clampNum, epochPair, infoRowTone, monthOf, monthStartOf, noticeLevel, oneOf, parseIsoDay, promptCharsetError,
+  silhouettePoints, stringList, swatchColors, toIsoDay, toggleKey,
 } from './hostHelpers';
+import { useOptimisticValue } from './useOptimisticValue';
+import { SettingRow } from '../../components/common/SettingRow/SettingRow';
+import { StatusRow } from '../../components/common/StatusRow/StatusRow';
+import { Badge as NativeBadge } from '../../components/common/Badge/Badge';
+import { MiniMonth } from '../../components/common/MiniMonth/MiniMonth';
+import { TimelineBrush } from '../../components/common/TimelineBrush/TimelineBrush';
+import { PromptModal } from '../../components/common/PromptModal/PromptModal';
+import { formatBrushEdgeLabels } from '../../panel/widgets/monitoring/page/metricHistoryHelpers';
+import { hour12OptionFor } from '../../lib/units';
 import { Select as NativeSelect } from '../../components/common/Select/Select';
 import type { SelectOption } from '../../components/common/Select/Select';
 import { ChipGroup as NativeChipGroup } from '../../components/common/ChipGroup/ChipGroup';
@@ -705,5 +716,153 @@ export function TooltipHost(p: HostProps) {
     <HoverTooltip title={str(p.title)} body={str(p.body) ?? ''} side={side}>
       <span style={{ display: 'inline-flex', minWidth: 0 }}>{p.children}</span>
     </HoverTooltip>
+  );
+}
+
+// A settings row: label, description and state chip on the left, the child control on the right.
+export function SettingRowHost(p: HostProps) {
+  const label = str(p.label);
+  const stateLabel = str(p.state && (p.state as { label?: unknown }).label);
+  const stateTone = oneOf((p.state as { tone?: unknown } | undefined)?.tone, ['neutral', 'accent', 'good', 'warn'] as const);
+  const icon = iconNode(p.icon, 18);
+  return (
+    <SettingRow
+      label={label}
+      description={str(p.description)}
+      icon={icon}
+      iconLeading={icon ? 'subtle' : undefined}
+      state={stateLabel ? { label: stateLabel.slice(0, MAX_TEXT), tone: stateTone } : undefined}
+      disabled={!!p.disabled}
+      stackOnNarrow
+    >
+      {p.children}
+    </SettingRow>
+  );
+}
+
+// A monitored-thing row. The chip is a Badge and the switch a Toggle; a `press` listener makes the name a button.
+export function StatusRowHost(p: HostProps) {
+  const name = str(p.name) ?? '';
+  const chip = p.chip as { label?: unknown; tone?: unknown } | undefined;
+  const chipLabel = str(chip?.label);
+  const [on, setOn] = useOptimisticValue(typeof p.toggle === 'boolean' ? p.toggle : undefined);
+  return (
+    <StatusRow
+      name={name}
+      subtitle={str(p.subtitle)}
+      icon={iconNode(p.icon, 16)}
+      value={str(p.value)}
+      note={str(p.note)}
+      chip={chipLabel ? <NativeBadge label={chipLabel.slice(0, MAX_TEXT)} color={toneVar(str(chip?.tone), 'var(--text)')} compact /> : undefined}
+      toggle={on === undefined ? undefined : (
+        <Toggle checked={on} ariaLabel={name} onChange={(b) => { setOn(b); p.__events?.toggle?.(b); }} />
+      )}
+      onSelect={p.__events?.press ? () => p.__events?.press?.() : undefined}
+      selected={!!p.selected}
+      dimmed={!!p.dimmed}
+      danger={!!p.danger}
+    />
+  );
+}
+
+const localMidnight = (): number => {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+};
+
+// A month grid with the native header arrows and year view. Days cross the worker as YYYY-MM-DD, so
+// time zones stay on this side; the shown month and the selected day answer a press at once.
+export function CalendarHost(p: HostProps) {
+  const [today] = useState(localMidnight);
+  const selectedIn = parseIsoDay(p.selected);
+  const monthIn = monthStartOf(p.month) ?? (selectedIn !== undefined ? new Date(selectedIn).setDate(1) : new Date(today).setDate(1));
+  const [selected, setSelected] = useOptimisticValue(selectedIn);
+  const [view, setView] = useOptimisticValue(monthIn);
+  const min = parseIsoDay(p.min);
+  const max = parseIsoDay(p.max);
+  const showMonth = (ms: number) => {
+    const first = new Date(new Date(ms).getFullYear(), new Date(ms).getMonth(), 1).getTime();
+    setView(first);
+    p.__events?.monthchange?.(monthOf(first));
+  };
+  return (
+    <MiniMonth
+      month={view}
+      selected={selected ?? -1}
+      today={today}
+      weekStart={p.weekStart === 1 ? 1 : 0}
+      isDisabled={min !== undefined || max !== undefined
+        ? (day) => (min !== undefined && day < min) || (max !== undefined && day > max)
+        : undefined}
+      onSelect={(day) => { setSelected(day); p.__events?.pick?.(toIsoDay(day)); }}
+      onMonthChange={(delta) => { const d = new Date(view); showMonth(new Date(d.getFullYear(), d.getMonth() + delta, 1).getTime()); }}
+      onSelectMonth={showMonth}
+    />
+  );
+}
+
+// A pan and zoom strip over a time domain. The dragged window is local; `input` is throttled while
+// dragging and `change` fires once on release.
+export function BrushHost(p: HostProps) {
+  const { t, language } = useTranslation();
+  const { timeFormat, dateFormat } = useUnitPrefs();
+  const domain = epochPair(p.domain);
+  const rangeIn = epochPair(p.range) ?? domain;
+  const [range, setRange] = useOptimisticValue(rangeIn, (r) => (r ? `${r[0]},${r[1]}` : ''));
+  const lastInput = useRef(0);
+  const silhouette = useMemo(() => silhouettePoints(p.silhouette), [p.silhouette]);
+  if (!domain || !range) return null;
+  const clock = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: hour12OptionFor(timeFormat) });
+  return (
+    <TimelineBrush
+      domainStart={domain[0]}
+      domainEnd={domain[1]}
+      from={range[0]}
+      to={range[1]}
+      onChange={(from, to, phase) => {
+        setRange([from, to]);
+        if (phase === 'end') {
+          lastInput.current = 0;
+          p.__events?.change?.([from, to]);
+          return;
+        }
+        const now = Date.now();
+        if (now - lastInput.current >= BRUSH_INPUT_INTERVAL_MS) {
+          lastInput.current = now;
+          p.__events?.input?.([from, to]);
+        }
+      }}
+      silhouette={silhouette.length ? silhouette : undefined}
+      minWindowMs={num(p.minWindowMs)}
+      ariaLabel={str(p.ariaLabel) ?? t('sdk.brush.label')}
+      ariaValueText={(from, to) => `${clock(from)} - ${clock(to)}`}
+      formatEdgeLabels={p.edgeLabels ? (start, end) => formatBrushEdgeLabels(start, end, timeFormat, dateFormat, language) : undefined}
+      height={clampNum(p.height, 24, 120)}
+    />
+  );
+}
+
+// The native prompt dialog. Validation is the `charset` enum plus `required`; a rejection the worker
+// decides on arrives as `error`, and the dialog stays open until the worker clears `open`.
+export function PromptHost(p: HostProps) {
+  const { t } = useTranslation();
+  const charset = oneOf(p.charset, ['any', 'digits', 'identifier'] as const);
+  return (
+    <PromptModal
+      open={!!p.open}
+      title={str(p.title) ?? ''}
+      message={str(p.message)}
+      placeholder={str(p.placeholder)}
+      initialValue={str(p.initialValue)?.slice(0, MAX_PROMPT_LENGTH)}
+      maxLength={clampNum(p.maxLength, 1, MAX_PROMPT_LENGTH, MAX_PROMPT_LENGTH)}
+      allowEmpty={p.required === false}
+      confirmLabel={str(p.confirmLabel)}
+      cancelLabel={str(p.cancelLabel)}
+      validate={charset && charset !== 'any' ? (v) => { const k = promptCharsetError(v, charset); return k ? t(k) : null; } : undefined}
+      error={str(p.error) || null}
+      onValueChange={(v) => p.__events?.input?.(v)}
+      onConfirm={(v) => { p.__events?.confirm?.(v); }}
+      onCancel={() => p.__events?.cancel?.()}
+    />
   );
 }

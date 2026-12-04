@@ -14,6 +14,8 @@ import { X } from 'lucide-react';
 import type { HostProps } from './components';
 import { useTranslation } from '../../lib/i18n';
 import { toneVar } from './tokens';
+import { glideMs } from './hostHelpers';
+import { prefersReducedMotion } from './motion';
 import {
   DEFAULT_MAX_SCALE, DEFAULT_MIN_SCALE, DEFAULT_SIZE_FRACTION, applyGesture, basePx, readTransform,
   type GestureStart, type Point, type Transform,
@@ -250,6 +252,7 @@ export function Manipulable(p: HostProps) {
 
   if (!stage || !id) return null;
   const t = live ?? transform;
+  const glide = prefersReducedMotion() ? undefined : glideMs(p.glide);
   const px = basePx(stage.size.width, stage.size.height, num(p.size) ?? DEFAULT_SIZE_FRACTION);
   if (stage.size.width === 0) return null;
   const style: CSSProperties = {
@@ -272,6 +275,8 @@ export function Manipulable(p: HostProps) {
     borderRadius: 6,
     userSelect: 'none',
     WebkitUserSelect: 'none',
+    // Opt-in easing between worker updates; off while the user is dragging it, so it never trails the finger.
+    ...(glide && !live ? { transition: `left ${glide}ms linear, top ${glide}ms linear, transform ${glide}ms linear` } : {}),
   };
   // Counter-transformed to stay upright at one size; its pointerdown stops short of the layer's drag start.
   const remove = p.selected && p.__events?.remove ? (

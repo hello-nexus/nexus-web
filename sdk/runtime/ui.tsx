@@ -40,6 +40,8 @@ function eventComponent<P>(tag: string, ctor: any, events: ReadonlyArray<readonl
   return Wrapped as unknown as React.FC<P>;
 }
 
+/** Easing length tokens for `glide`. */
+export type GlideSpeed = 'fast' | 'normal' | 'slow';
 type Align = 'start' | 'center' | 'end' | 'baseline' | 'stretch';
 type Justify = 'start' | 'center' | 'end' | 'between' | 'around';
 type Weight = 'light' | 'regular' | 'medium' | 'semibold' | 'bold' | 'black';
@@ -236,6 +238,8 @@ export interface ManipulableProps extends WithChildren, ManipulableTransform {
   onChange?: (t: ManipulableTransform) => void;
   /** Set it and the host draws a remove handle at the top-right corner while `selected`; fires on tap. */
   onRemove?: () => void;
+  /** Eases position, scale and rotation changes that come from your own updates (not the user's gesture) over a short fixed time. Off unless set, and off under reduced motion. */
+  glide?: GlideSpeed;
 }
 /** A YouTube embed player by video id; 16:9, full width of its parent. */
 export interface YouTubeProps {
@@ -264,6 +268,8 @@ export interface SpriteProps {
   /** Nearest-neighbour scaling. On by default; pass false for smooth art. */
   pixelated?: boolean;
   alt?: string;
+  /** Eases each position change over a short fixed time (`fast`, `normal` or `slow`), so a coarse `useTick` update moves smoothly at display rate. Off unless set, and off under reduced motion. Do not combine it with fast frame-by-frame movement of your own. */
+  glide?: GlideSpeed;
 }
 export interface ScrollProps extends WithChildren {
   direction?: 'vertical' | 'horizontal' | 'both'; gap?: number; padding?: number; grow?: boolean;
@@ -283,9 +289,52 @@ export interface InputProps {
   /** Fires when the field gains focus. */
   onFocused?: () => void;
 }
-export interface ChartSeriesInput { values: number[]; tone?: UiColor; area?: boolean }
+export interface ChartSeriesInput {
+  values: number[];
+  tone?: UiColor;
+  area?: boolean;
+  /** Axis mode: the time of each value, in epoch milliseconds. Without it the index is the x. */
+  x?: number[];
+  /** Axis mode: the legend and tooltip name. */
+  name?: string;
+  /** Axis mode: draw this series as `line` or `bar`; overrides the chart `mode`. */
+  mode?: 'line' | 'bar';
+}
+export interface ChartThreshold { value: number; tone?: UiTone }
+export interface ChartBand { from: number; to: number; tone?: UiTone }
 export interface ChartProps {
   series: ChartSeriesInput[]; min?: number; max?: number; height?: number; gridlines?: boolean; tone?: UiColor;
+  /** Switches to the axis chart: axes, hover tooltip, legend, thresholds and bands. A chart without `axes` (and without bars) draws the plain chart. Everything below applies to the axis chart only. */
+  axes?: boolean;
+  /** `bar` draws columns from `baseline` and implies `axes`. Grouped side by side when several series are bars. */
+  mode?: 'line' | 'bar';
+  /** The legend. On by default with several series. */
+  legend?: boolean;
+  /** How x values print on the axis and in the tooltip: `time` (follows the user's clock setting), `date`, `datetime` or `number`. `time` is the default when series have `x`, else `number`. */
+  xFormat?: 'time' | 'date' | 'datetime' | 'number';
+  /** A suffix for y values: `%`, `C`, `F`, `W`, `RPM`, `B/s`, `FPS`, `none`, or a short literal. */
+  unit?: string;
+  /** Decimal places for y values (see Limits). Trailing zeros are dropped. */
+  decimals?: number;
+  /** Target label counts for the x and y axes (see Limits). */
+  xTicks?: number; yTicks?: number;
+  /** Force one or both y bounds; `null` leaves that side to the data, as `[0, null]`. */
+  yDomain?: [number | null, number | null];
+  /** Dashed horizontal lines at fixed y values (see Limits). */
+  thresholds?: ChartThreshold[];
+  /** Shaded vertical spans between two x values (see Limits). */
+  bands?: ChartBand[];
+  yAxisSide?: 'left' | 'right';
+  /** Fill each line series with a fading gradient. */
+  fillGradient?: boolean;
+  /** A persistent vertical marker at this x. */
+  selectedT?: number;
+  /** The y value bars grow from. */
+  baseline?: number;
+  /** A plain click on the plot, with the x under the pointer. */
+  onPointClick?: (x: number) => void;
+  /** A horizontal drag on the plot, with the selected `[from, to]` x range. */
+  onRangeSelect?: (range: [number, number]) => void;
 }
 // Blessed composites - the host renders the real native component (the day/night
 // world clock page body, the clock designs, the standard page header). Lets an
@@ -597,6 +646,130 @@ export interface TabsProps {
   onChange?: (key: string) => void;
 }
 
+/** The state chip a `SettingRow` can carry beside its control. */
+export interface SettingRowState { label: string; tone?: 'neutral' | 'accent' | 'good' | 'warn' }
+/** A settings row: a label with an optional description on the left, the child control (a `Toggle`, `Select`, `Slider`, `Segmented`) on the right. */
+export interface SettingRowProps extends WithChildren {
+  label?: string;
+  description?: string;
+  /** An icon name drawn before the label. */
+  icon?: string;
+  /** A short chip beside the control, for a row whose control is an action button. */
+  state?: SettingRowState;
+  disabled?: boolean;
+}
+/** The chip on a `StatusRow`. */
+export interface StatusRowChip { label: string; tone?: UiColor }
+/** One list row for a monitored thing: name and subtitle, a status chip with a reading under it, and an optional switch. */
+export interface StatusRowProps {
+  name: string;
+  /** A dim line under the name. */
+  subtitle?: string;
+  /** An icon name drawn before the name. */
+  icon?: string;
+  /** The reading, a dim line under the chip. */
+  value?: string;
+  /** A small extra line under the reading. */
+  note?: string;
+  chip?: StatusRowChip;
+  /** Draws a switch at this state; fires `onToggle`. Omit for none. */
+  toggle?: boolean;
+  selected?: boolean;
+  /** Dims the name and reading, for a thing that is switched off. */
+  dimmed?: boolean;
+  /** Draws the danger border. */
+  danger?: boolean;
+  /** With this set the name is a button that selects the row. */
+  onPress?: () => void;
+  onToggle?: (value: boolean) => void;
+}
+/** A month shown by `Calendar`: `month` runs 1 to 12. */
+export interface CalendarMonth { year: number; month: number }
+/** A month grid with header arrows and a year view. Days are `YYYY-MM-DD` strings in the user's local time zone. */
+export interface CalendarProps {
+  /** The month to show. Defaults to the month of `selected`, else the current one. The grid also changes month by itself when the user moves it; set this to move it from code. */
+  month?: CalendarMonth;
+  /** The selected day. */
+  selected?: string;
+  /** `0` weeks start on Sunday (default), `1` on Monday. */
+  weekStart?: 0 | 1;
+  /** Days before this one cannot be picked. */
+  min?: string;
+  /** Days after this one cannot be picked. */
+  max?: string;
+  onPick?: (day: string) => void;
+  onMonthChange?: (month: CalendarMonth) => void;
+}
+/** A point of the silhouette behind a `Brush`. */
+export interface BrushPoint { t: number; v: number }
+/** A strip the user drags, resizes and wheel-zooms to choose a window of a time domain. Times are epoch milliseconds. */
+export interface BrushProps {
+  /** The whole span the strip covers, `[start, end]`. */
+  domain: [number, number];
+  /** The selected window, `[from, to]`. Defaults to the whole domain. */
+  range?: [number, number];
+  /** A faint outline of the data behind the strip (see Limits). */
+  silhouette?: BrushPoint[];
+  /** The narrowest window the user can make, in milliseconds. */
+  minWindowMs?: number;
+  /** The accessible name. */
+  ariaLabel?: string;
+  /** Draw the start and end times at the strip's edges. */
+  edgeLabels?: boolean;
+  /** Strip height in pixels. */
+  height?: number;
+  /** Fires while dragging, throttled. */
+  onInput?: (range: [number, number]) => void;
+  /** Fires once on release. */
+  onChange?: (range: [number, number]) => void;
+}
+/** A modal asking for one line of text. `open` is yours to control: the dialog stays up until you set it to false, so you can show a `error` after a rejected confirm. */
+export interface PromptDialogProps {
+  open: boolean;
+  title: string;
+  message?: string;
+  placeholder?: string;
+  /** The text the field starts with each time the dialog opens. */
+  initialValue?: string;
+  /** Longest entry (see Limits). */
+  maxLength?: number;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  /** An empty entry cannot be confirmed unless this is false. Default true. */
+  required?: boolean;
+  /** What the field accepts: `any` (default), `digits`, or `identifier` (letters, digits, hyphen and underscore). Enforced by the host; there is no pattern option. */
+  charset?: 'any' | 'digits' | 'identifier';
+  /** An error message shown under the field. It blocks confirming; clear it from `onValueChange`. */
+  error?: string;
+  /** Fires on every edit. */
+  onValueChange?: (value: string) => void;
+  onConfirm?: (value: string) => void;
+  onCancel?: () => void;
+}
+/** Markdown text, rendered by the host. Supported: paragraphs, headings, bullet and numbered lists, `**bold**`, `*italic*`, `code` spans, and `[label](https://...)` links that open in the system browser. Anything else, including raw HTML and images, shows as plain text. */
+export interface MarkdownProps {
+  /** The markdown source (see Limits). */
+  value: string;
+  tone?: UiColor;
+  /** Base text size; headings scale from it. */
+  size?: number | string;
+}
+/** Plays an enter animation on its children when it mounts, and an exit animation when `show` turns false. Opacity and position only; skipped under reduced motion. */
+export interface AnimateProps extends WithChildren {
+  /** `fade` (default), `slide-up`, `slide-down` or `scale`. */
+  kind?: 'fade' | 'slide-up' | 'slide-down' | 'scale';
+  /** `fast`, `normal` (default) or `slow`. */
+  duration?: 'fast' | 'normal' | 'slow';
+  /** Wait before the enter animation starts, in milliseconds (see Limits). */
+  delay?: number;
+  /** False plays the exit, then draws nothing. Default true. */
+  show?: boolean;
+  /** Change this value to replay the enter animation. */
+  trigger?: string | number;
+  /** Fill the remaining space of a `Stack`, like `Stack` `grow`. */
+  grow?: boolean;
+}
+
 // One host `change` event carries a key (single select) or a key list (`multiple`); this routes
 // it to the matching author handler, so each handler keeps a precise type.
 function splitChipChange(Inner: React.FC<ChipGroupProps>): React.FC<ChipGroupProps> {
@@ -631,7 +804,7 @@ export const YouTube = createRemoteComponent('ui-youtube' as any, ELEMENT_CTORS[
 export const Sprite = createRemoteComponent('ui-sprite' as any, ELEMENT_CTORS['ui-sprite']) as unknown as React.FC<SpriteProps>;
 export const Scroll = createRemoteComponent('ui-scroll' as any, ELEMENT_CTORS['ui-scroll']) as unknown as React.FC<ScrollProps>;
 export const Input = eventComponent<InputProps>('ui-input', ELEMENT_CTORS['ui-input'], [['onValueChange', 'input'], ['onEnter', 'submit'], ['onLeave', 'blur'], ['onFocused', 'focus']]);
-export const Chart = createRemoteComponent('ui-chart' as any, ELEMENT_CTORS['ui-chart']) as unknown as React.FC<ChartProps>;
+export const Chart = eventComponent<ChartProps>('ui-chart', ELEMENT_CTORS['ui-chart'], [['onPointClick', 'pointclick'], ['onRangeSelect', 'rangeselect']]);
 export const WorldClock = createRemoteComponent('ui-worldclock' as any, ELEMENT_CTORS['ui-worldclock']) as unknown as React.FC<WorldClockProps>;
 export const ClockFace = createRemoteComponent('ui-clockface' as any, ELEMENT_CTORS['ui-clockface']) as unknown as React.FC<ClockFaceProps>;
 export const Canvas = eventComponent<CanvasProps>('ui-canvas', ELEMENT_CTORS['ui-canvas'], [['onMessage', 'message']]);
@@ -661,4 +834,11 @@ export const Swatches = eventComponent<SwatchesProps>('ui-swatches', ELEMENT_CTO
 export const InfoTip = createRemoteComponent('ui-infotip' as any, ELEMENT_CTORS['ui-infotip']) as unknown as React.FC<InfoTipProps>;
 export const Notice = eventComponent<NoticeProps>('ui-notice', ELEMENT_CTORS['ui-notice'], [['onAction', 'action'], ['onDismiss', 'dismiss']]);
 export const Tabs = eventComponent<TabsProps>('ui-tabs', ELEMENT_CTORS['ui-tabs'], [['onChange', 'change']]);
+export const SettingRow = createRemoteComponent('ui-settingrow' as any, ELEMENT_CTORS['ui-settingrow']) as unknown as React.FC<SettingRowProps>;
+export const StatusRow = eventComponent<StatusRowProps>('ui-statusrow', ELEMENT_CTORS['ui-statusrow'], [['onPress', 'press'], ['onToggle', 'toggle']]);
+export const Calendar = eventComponent<CalendarProps>('ui-calendar', ELEMENT_CTORS['ui-calendar'], [['onPick', 'pick'], ['onMonthChange', 'monthchange']]);
+export const Brush = eventComponent<BrushProps>('ui-brush', ELEMENT_CTORS['ui-brush'], [['onInput', 'input'], ['onChange', 'change']]);
+export const PromptDialog = eventComponent<PromptDialogProps>('ui-prompt', ELEMENT_CTORS['ui-prompt'], [['onValueChange', 'input'], ['onConfirm', 'confirm'], ['onCancel', 'cancel']]);
+export const Markdown = createRemoteComponent('ui-markdown' as any, ELEMENT_CTORS['ui-markdown']) as unknown as React.FC<MarkdownProps>;
+export const Animate = createRemoteComponent('ui-animate' as any, ELEMENT_CTORS['ui-animate']) as unknown as React.FC<AnimateProps>;
 /* eslint-enable @typescript-eslint/no-explicit-any */

@@ -1,0 +1,36 @@
+// Enter and exit animations for `ui-animate`: transform and opacity only, cheap on a Chromium 83 WebView.
+// The length and delay come in as custom properties set by the host from fixed tokens.
+
+.root {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.grow {
+  flex: 1;
+}
+
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes slideUpIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes slideUpOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-12px); } }
+@keyframes slideDownIn { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
+@keyframes slideDownOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(12px); } }
+@keyframes scaleIn { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
+@keyframes scaleOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(0.9); } }
+
+.enterFade { animation: fadeIn var(--anim-ms) ease-out var(--anim-delay) both; }
+.exitFade { animation: fadeOut var(--anim-ms) ease-in both; }
+.enterSlideUp { animation: slideUpIn var(--anim-ms) ease-out var(--anim-delay) both; }
+.exitSlideUp { animation: slideUpOut var(--anim-ms) ease-in both; }
+.enterSlideDown { animation: slideDownIn var(--anim-ms) ease-out var(--anim-delay) both; }
+.exitSlideDown { animation: slideDownOut var(--anim-ms) ease-in both; }
+.enterScale { animation: scaleIn var(--anim-ms) ease-out var(--anim-delay) both; }
+.exitScale { animation: scaleOut var(--anim-ms) ease-in both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .root > * { animation: none; }
+  .root { animation: none; }
+}

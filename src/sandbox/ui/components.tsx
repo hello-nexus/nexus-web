@@ -23,7 +23,9 @@ import { lookupIcon, isKnownIcon, weatherIcon } from './icons';
 import { FitLine } from '../../panel/widgets/common/FitLine';
 import { StableDigits } from '../../panel/widgets/common/StableDigits';
 import { DEV_TOOLS } from '../../lib/devTools';
-import { clampLines, clampNum, sliderFormatter, inputSanitizer, oneOf, SPARKLINE_HEIGHT, SPARKLINE_STROKE, SPARKLINE_SAMPLES } from './hostHelpers';
+import { AxisChart } from './AxisChart';
+import { prefersReducedMotion } from './motion';
+import { clampLines, clampNum, wantsAxisChart, glideMs, sliderFormatter, inputSanitizer, oneOf, SPARKLINE_HEIGHT, SPARKLINE_STROKE, SPARKLINE_SAMPLES } from './hostHelpers';
 import { alignValue, justifyValue, weightValue, textToneVar, toneVar, thumbInkVar, cssSize, hexTone, inkOnHex } from './tokens';
 import { useLongPress } from './useLongPress';
 import { useTranslation } from '../../lib/i18n';
@@ -596,6 +598,7 @@ export function Sprite(p: HostProps) {
   // arrive as real numbers.
   if (num(p.x) === undefined && num(p.y) === undefined) return null;
   const scale = num(p.scale) ?? 1;
+  const glide = prefersReducedMotion() ? undefined : glideMs(p.glide);
   const g = held.current;
   const w = g.cw * scale;
   const h = g.ch * scale;
@@ -615,6 +618,8 @@ export function Sprite(p: HostProps) {
     zIndex: num(p.z),
     willChange: 'transform',
     pointerEvents: 'none',
+    // Opt-in: eases a coarse position tick into smooth motion at display rate.
+    ...(glide ? { transition: `transform ${glide}ms linear` } : {}),
   };
   return <div style={style} role={p.alt ? 'img' : undefined} aria-label={str(p.alt)} />;
 }
@@ -665,6 +670,7 @@ export function Input(p: HostProps) {
 
 interface RawChartSeries { values: number[]; tone?: string; area?: boolean }
 export function Chart(p: HostProps) {
+  if (wantsAxisChart(p)) return <AxisChart {...p} />;
   const rawSeries: RawChartSeries[] = Array.isArray(p.series)
     ? (p.series as RawChartSeries[]).filter((s) => Array.isArray(s?.values))
     : [];

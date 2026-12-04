@@ -54,4 +54,9 @@ describe('author props and host contract', () => {
     const names = new Set(components.map((c) => c.name));
     for (const n of ['Checkbox', 'Avatar', 'Stat', 'InfoRows', 'Pager', 'Swatches', 'InfoTip', 'Notice', 'Tabs']) expect(names.has(n), n).toBe(true);
   });
+
+  it('exposes the Batch 2 elements to authors', () => {
+    const names = new Set(components.map((c) => c.name));
+    for (const n of ['SettingRow', 'StatusRow', 'Calendar', 'Brush', 'PromptDialog', 'Markdown', 'Animate']) expect(names.has(n), n).toBe(true);
+  });
 });
