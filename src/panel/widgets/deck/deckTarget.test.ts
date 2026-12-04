@@ -78,7 +78,8 @@ describe('makePresetDeckTarget - writes translate the fitted view back to the au
     const target = makePresetDeckTarget(
       preset({ pages: [{ slots: [{ label: 'p0' }] }, { slots: [] }] }), IDENTITY_GRID, 'widget', save,
     );
-    target.updateSlot(1, [], 0, { label: 'p1' });
+    // Fitted slot 0 of page 1 is the auto prev key; slot 1 is authored slot 0.
+    target.updateSlot(1, [], 1, { label: 'p1' });
     const next = save.mock.calls[0][0] as DeckConfig;
     expect(next.pages[0].slots[0].label).toBe('p0');
     expect(next.pages[1].slots[0].label).toBe('p1');
@@ -203,13 +204,14 @@ describe('makePresetDeckTarget - overflow (chunked) writes and read-only auto ke
   it('removePage returns a fitted index OUTSIDE the whole removed authored page\'s chunk group, not naively page - 1', () => {
     const save = vi.fn();
     // Authored A (9 keys, chunks to fitted[0,1]) + B (9 keys, chunks to
-    // fitted[2,3]) + C (1 key, fitted[4]). Removing fitted page 3 (B's SECOND
+    // fitted[2,3,4]: B also reserves prev and next) + C (1 key, fitted[5]).
+    // Removing fitted page 3 (B's SECOND
     // chunk): a naive page-1 (= 2) would land back inside B's own group,
     // which is being deleted along with it.
     const nineKeys = () => Array.from({ length: 9 }, (_, i) => ({ label: `k${i}` }));
     const threePages = preset({ pages: [{ slots: nineKeys() }, { slots: nineKeys() }, { slots: [{ label: 'c' }] }] }, 3, 3);
     const target = makePresetDeckTarget(threePages, { cols: 3, rows: 2 }, 'widget', save);
-    expect(target.config.pages).toHaveLength(5);
+    expect(target.config.pages).toHaveLength(6);
     const nextFittedPage = target.removePage(3);
     const next = save.mock.calls[0][0] as DeckConfig;
     expect(next.pages).toHaveLength(2); // A and C remain
@@ -338,7 +340,8 @@ describe('resolveTargetView', () => {
     const config: DeckConfig = { pages: [{ slots: [{ label: 'p0' }] }, { slots: [{ label: 'p1' }] }] };
     const target: DeckTarget = makePresetDeckTarget(preset(config), IDENTITY_GRID, 'physical', vi.fn());
     const view = resolveTargetView(target, 1, []);
-    expect(view![0].label).toBe('p1');
+    expect(view![0].auto).toBe(true);
+    expect(view![1].label).toBe('p1');
   });
 });
 
@@ -445,5 +448,27 @@ describe('makePresetDeckTarget - hotkey tags ride along with the slot', () => {
     const target = makePresetDeckTarget(preset(deck), IDENTITY_GRID, 'physical', save);
     target.updateSlot(0, [], 1, { ...deck.pages[0].slots[1], hotkeyTag: 'new' });
     expect((save.mock.calls[0][0] as DeckConfig).pages[0].slots[1].hotkeyTag).toBe('new');
+  });
+});
+
+describe('makePresetDeckTarget - multi-page nav keys (NEX-629)', () => {
+  const twoPages = () => preset({ pages: [{ slots: [{ label: 'a' }] }, { slots: [{ label: 'b' }] }] }, 4, 1);
+
+  it('fits auto next/prev onto both authored pages of an identity-grid deck', () => {
+    const target = makePresetDeckTarget(twoPages(), { cols: 4, rows: 1 }, 'widget', vi.fn());
+    expect(target.config.pages[0].slots[3].auto).toBe(true);
+    expect(target.config.pages[1].slots[0].auto).toBe(true);
+  });
+
+  it('updateSlot on an auto nav key is a no-op and an authored key still maps back to its authored page', () => {
+    const save = vi.fn();
+    const target = makePresetDeckTarget(twoPages(), { cols: 4, rows: 1 }, 'widget', save);
+    target.updateSlot(0, [], 3, { label: 'nope' });
+    target.updateSlot(1, [], 0, { label: 'nope' });
+    expect(save).not.toHaveBeenCalled();
+    target.updateSlot(1, [], 1, { label: 'B2' });
+    const next = save.mock.calls[0][0] as DeckConfig;
+    expect(next.pages[1].slots[0].label).toBe('B2');
+    expect(JSON.stringify(next)).not.toContain('auto');
   });
 });
