@@ -6197,6 +6197,7 @@
   "settings.perfOverlay.position.bottomLeft": "Unten links",
   "settings.perfOverlay.position.bottomRight": "Unten rechts",
   "settings.perfOverlay.position.label": "Position",
+  "settings.perfOverlay.position.offsetHint": "100 % entsprechen einem Viertel des Bildschirms.",
   "settings.perfOverlay.position.offsetX": "Horizontaler Versatz",
   "settings.perfOverlay.position.offsetY": "Vertikaler Versatz",
   "settings.perfOverlay.position.topCenter": "Oben Mitte",

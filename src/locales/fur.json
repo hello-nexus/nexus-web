@@ -6197,6 +6197,7 @@
   "settings.perfOverlay.position.bottomLeft": "In bas a çampe",
   "settings.perfOverlay.position.bottomRight": "In bas a drete",
   "settings.perfOverlay.position.label": "Posizion",
+  "settings.perfOverlay.position.offsetHint": "100% al è un cuart dal schermi.",
   "settings.perfOverlay.position.offsetX": "Spostament orizontâl",
   "settings.perfOverlay.position.offsetY": "Spostament verticâl",
   "settings.perfOverlay.position.topCenter": "In alt al centri",

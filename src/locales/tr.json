@@ -6197,6 +6197,7 @@
   "settings.perfOverlay.position.bottomLeft": "Sol alt",
   "settings.perfOverlay.position.bottomRight": "Sağ alt",
   "settings.perfOverlay.position.label": "Konum",
+  "settings.perfOverlay.position.offsetHint": "%100, ekranın dörtte biridir.",
   "settings.perfOverlay.position.offsetX": "Yatay kaydırma",
   "settings.perfOverlay.position.offsetY": "Dikey kaydırma",
   "settings.perfOverlay.position.topCenter": "Üst orta",

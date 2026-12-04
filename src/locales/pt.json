@@ -6197,6 +6197,7 @@
   "settings.perfOverlay.position.bottomLeft": "Inferior esquerdo",
   "settings.perfOverlay.position.bottomRight": "Inferior direito",
   "settings.perfOverlay.position.label": "Posição",
+  "settings.perfOverlay.position.offsetHint": "100% é um quarto do ecrã.",
   "settings.perfOverlay.position.offsetX": "Deslocamento horizontal",
   "settings.perfOverlay.position.offsetY": "Deslocamento vertical",
   "settings.perfOverlay.position.topCenter": "Topo ao centro",

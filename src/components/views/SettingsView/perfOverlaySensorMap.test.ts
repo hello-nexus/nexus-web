@@ -27,6 +27,14 @@ describe('picker categories', () => {
   });
 });
 
+describe('a row with both', () => {
+  it('opens on its sensor override, and on its metric group when the override is null', () => {
+    const both = { ...metricItem('a', 'gpu.fan', 'GPU'), sensor: 'mb/fan/3' };
+    expect(pickerStateFor(both, SOURCES, listFor)).toEqual({ category: 'motherboard', sensor: 'mb/fan/3' });
+    expect(pickerStateFor({ ...both, sensor: null }, SOURCES, listFor)).toEqual({ category: 'gpu', sensor: '' });
+  });
+});
+
 describe('serviceSensorId', () => {
   const resolved = { name: 'System Fan 3', type: 'Fan', parent: { id: 'x', name: 'z790 board' } };
 

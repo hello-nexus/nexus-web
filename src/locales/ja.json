@@ -6197,6 +6197,7 @@
   "settings.perfOverlay.position.bottomLeft": "左下",
   "settings.perfOverlay.position.bottomRight": "右下",
   "settings.perfOverlay.position.label": "位置",
+  "settings.perfOverlay.position.offsetHint": "100%は画面の4分の1です。",
   "settings.perfOverlay.position.offsetX": "水平オフセット",
   "settings.perfOverlay.position.offsetY": "垂直オフセット",
   "settings.perfOverlay.position.topCenter": "上中央",

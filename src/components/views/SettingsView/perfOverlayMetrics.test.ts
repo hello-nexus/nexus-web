@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   allowedModes, applyPatchLocally, builtInFirst, clampLabel, defaultMetricLabel, defaultSensorLabel, hexToRgba,
-  matchingSensorTypes, newItemId, presetNameTaken, removeItem, reorderItems, sensorTypeTag, setItemColor,
+  matchingSensorTypes, newItemId, presetNameTaken, removeItem, reorderItems, sensorOf, sensorTypeTag, setItemColor,
   setItemMode, sourceMissing, updateItem, usesHorizontalOffset,
 } from './perfOverlayMetrics';
 import { metricItem, PRESETS, SOURCES, stateOf } from './perfOverlayFixtures';
@@ -73,8 +73,27 @@ describe('sources', () => {
     expect(allowedModes({ id: 's', label: 'FAN', sensor: 'gpu/0/fan/1', show: 'graph', color: null }, SOURCES)).toEqual(['number', 'graph']);
   });
 
+  it('takes the modes of the sensor when it overrides the metric, and of the metric when the override is null', () => {
+    const both = { ...metricItem('a', 'gpu.fan', 'GPU'), sensor: 'gpu/0/fan/1' };
+    expect(allowedModes(both, SOURCES)).toEqual(['number', 'graph']);
+    expect(allowedModes({ ...both, sensor: null }, SOURCES)).toEqual(['number']);
+  });
+
+  it('reads a null or empty sensor as no override', () => {
+    expect(sensorOf({ sensor: null })).toBeNull();
+    expect(sensorOf({ sensor: '' })).toBeNull();
+    expect(sensorOf({})).toBeNull();
+    expect(sensorOf({ sensor: 'x' })).toBe('x');
+  });
+
   it('knows only what the item carries until the sources arrive', () => {
     expect(allowedModes(metricItem('a', 'gpu.load', 'GPU', 'bar'), null)).toEqual(['bar']);
+  });
+
+  it('judges a row with both by its sensor', () => {
+    expect(sourceMissing({ ...metricItem('a', 'cpu.load', 'CPU'), sensor: 'gone' }, SOURCES)).toBe(true);
+    expect(sourceMissing({ ...metricItem('a', 'cpu.power', 'CPU'), sensor: 'gpu/0/fan/1' }, SOURCES)).toBe(false);
+    expect(sourceMissing({ ...metricItem('a', 'cpu.power', 'CPU'), sensor: null }, SOURCES)).toBe(true);
   });
 
   it('finds a source missing when its metric has no reading or its sensor id is gone', () => {

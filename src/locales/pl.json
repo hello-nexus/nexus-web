@@ -6249,6 +6249,7 @@
   "settings.perfOverlay.position.bottomLeft": "Lewy dolny róg",
   "settings.perfOverlay.position.bottomRight": "Prawy dolny róg",
   "settings.perfOverlay.position.label": "Położenie",
+  "settings.perfOverlay.position.offsetHint": "100% to jedna czwarta ekranu.",
   "settings.perfOverlay.position.offsetX": "Przesunięcie w poziomie",
   "settings.perfOverlay.position.offsetY": "Przesunięcie w pionie",
   "settings.perfOverlay.position.topCenter": "Góra, środek",

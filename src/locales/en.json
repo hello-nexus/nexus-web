@@ -6197,6 +6197,7 @@
   "settings.perfOverlay.position.bottomLeft": "Bottom left",
   "settings.perfOverlay.position.bottomRight": "Bottom right",
   "settings.perfOverlay.position.label": "Position",
+  "settings.perfOverlay.position.offsetHint": "100% is a quarter of the screen.",
   "settings.perfOverlay.position.offsetX": "Horizontal offset",
   "settings.perfOverlay.position.offsetY": "Vertical offset",
   "settings.perfOverlay.position.topCenter": "Top center",

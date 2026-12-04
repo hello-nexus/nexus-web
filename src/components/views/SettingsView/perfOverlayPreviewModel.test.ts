@@ -85,6 +85,14 @@ describe('sensor items', () => {
   });
 });
 
+describe('an item with both a metric and a sensor', () => {
+  it('draws with the metric sample, as the overlay falls back to it, and ignores a null sensor', () => {
+    const cell = previewCell({ ...m('a', 'gpu.fan', 'GPU'), sensor: 'x' });
+    expect(cell.unit).toBe('RPM');
+    expect(previewCell({ ...m('a', 'gpu.fan', 'GPU'), sensor: null }).unit).toBe('RPM');
+  });
+});
+
 describe('strip', () => {
   it('keeps every item on one line, in order', () => {
     const cells = buildStripCells([m('a', 'fps', 'FPS'), m('b', 'gpu.load', 'GPU'), m('c', 'gpu.vram', 'VRAM')]);

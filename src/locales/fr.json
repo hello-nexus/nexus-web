@@ -6197,6 +6197,7 @@
   "settings.perfOverlay.position.bottomLeft": "En bas à gauche",
   "settings.perfOverlay.position.bottomRight": "En bas à droite",
   "settings.perfOverlay.position.label": "Position",
+  "settings.perfOverlay.position.offsetHint": "100 % correspond à un quart de l'écran.",
   "settings.perfOverlay.position.offsetX": "Décalage horizontal",
   "settings.perfOverlay.position.offsetY": "Décalage vertical",
   "settings.perfOverlay.position.topCenter": "En haut au centre",

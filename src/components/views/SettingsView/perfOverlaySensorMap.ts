@@ -1,7 +1,7 @@
 import type { HardwareSensor } from '../../../hooks/useSensors';
 import type { PerfOverlayItem, PerfOverlaySources } from '../../../api/perfOverlay';
 import type { SensorOption } from '../../../panel/widgets/monitoring/sensorPicker';
-import { findSensor } from './perfOverlayMetrics';
+import { findSensor, sensorOf } from './perfOverlayMetrics';
 
 /**
  * The monitoring picker's categories whose sensors are the hardware list's own, with the same ids the overlay stores.
@@ -37,7 +37,8 @@ export function serviceSensorId(
 
 /** The picker props that describe an item: its category, the stored sensor id and the sensor types it may point at. */
 export function pickerStateFor(item: PerfOverlayItem, sources: PerfOverlaySources | null, listFor: (category: string) => readonly SensorOption[]): { category: string; sensor: string } {
-  if (item.sensor !== undefined) return { category: categoryOfSensorId(item.sensor, listFor) ?? 'cpu', sensor: item.sensor };
+  const sensor = sensorOf(item);
+  if (sensor !== null) return { category: categoryOfSensorId(sensor, listFor) ?? 'cpu', sensor };
   const group = sources ? [...sources.frame, ...sources.metrics].find(m => m.metric === item.metric)?.group : undefined;
   return { category: categoryForMetricGroup(group), sensor: '' };
 }

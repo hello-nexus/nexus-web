@@ -6197,6 +6197,7 @@
   "settings.perfOverlay.position.bottomLeft": "왼쪽 아래",
   "settings.perfOverlay.position.bottomRight": "오른쪽 아래",
   "settings.perfOverlay.position.label": "위치",
+  "settings.perfOverlay.position.offsetHint": "100%는 화면의 4분의 1입니다.",
   "settings.perfOverlay.position.offsetX": "가로 오프셋",
   "settings.perfOverlay.position.offsetY": "세로 오프셋",
   "settings.perfOverlay.position.topCenter": "상단 중앙",

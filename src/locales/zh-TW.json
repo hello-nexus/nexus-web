@@ -6197,6 +6197,7 @@
   "settings.perfOverlay.position.bottomLeft": "左下",
   "settings.perfOverlay.position.bottomRight": "右下",
   "settings.perfOverlay.position.label": "位置",
+  "settings.perfOverlay.position.offsetHint": "100% 為螢幕的四分之一。",
   "settings.perfOverlay.position.offsetX": "水平偏移",
   "settings.perfOverlay.position.offsetY": "垂直偏移",
   "settings.perfOverlay.position.topCenter": "頂部置中",

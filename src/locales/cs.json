@@ -6249,6 +6249,7 @@
   "settings.perfOverlay.position.bottomLeft": "Vlevo dole",
   "settings.perfOverlay.position.bottomRight": "Vpravo dole",
   "settings.perfOverlay.position.label": "Pozice",
+  "settings.perfOverlay.position.offsetHint": "100 % je čtvrtina obrazovky.",
   "settings.perfOverlay.position.offsetX": "Vodorovný posun",
   "settings.perfOverlay.position.offsetY": "Svislý posun",
   "settings.perfOverlay.position.topCenter": "Nahoře uprostřed",

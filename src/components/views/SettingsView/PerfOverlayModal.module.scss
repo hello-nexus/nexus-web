@@ -1,4 +1,4 @@
-// Personalization modal for the performance overlay: sticky preview, preset cards, then tabbed controls.
+// Personalization modal for the performance overlay: preset cards across the top, then Position and Look beside Data.
 
 @use '../../../styles/text' as *;
 
@@ -6,31 +6,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
-}
-
-.block {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-}
-
-.blockHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-}
-
-.blockTitle {
-  @include text-button;
-  margin: 0;
-  color: var(--text-dim);
-}
-
-.blockActions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
 }
 
 // The same grid the Lighting effects use: compact cells, the same gap and the room the selected ring needs.
@@ -211,4 +186,45 @@
 .reason {
   @include text-caption;
   color: var(--text-dim);
+}
+
+// The presets sit in the same section box as the other containers, with room for the selection ring.
+.presetsBox { padding: var(--space-sm); }
+
+// The "new preset" tile after the last card: the dashed add entry the Lighting page uses, at the card's size.
+// TODO: share with the Lighting add entries when they move to a common tile.
+.addTileSlot { display: flex; }
+
+.addTile {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  aspect-ratio: 16 / 9;
+  padding: 0.4rem;
+  border: var(--border-width) dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: var(--type-small);
+  cursor: pointer;
+  transition: border-color var(--ease-fast), color var(--ease-fast), background var(--ease-fast);
+
+  &:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--text);
+    background: var(--surface);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 }

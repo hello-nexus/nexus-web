@@ -6197,6 +6197,7 @@
   "settings.perfOverlay.position.bottomLeft": "Linksonder",
   "settings.perfOverlay.position.bottomRight": "Rechtsonder",
   "settings.perfOverlay.position.label": "Positie",
+  "settings.perfOverlay.position.offsetHint": "100% is een kwart van het scherm.",
   "settings.perfOverlay.position.offsetX": "Horizontale verschuiving",
   "settings.perfOverlay.position.offsetY": "Verticale verschuiving",
   "settings.perfOverlay.position.topCenter": "Boven midden",

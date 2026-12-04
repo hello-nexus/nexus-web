@@ -6249,6 +6249,7 @@
   "settings.perfOverlay.position.bottomLeft": "Слева внизу",
   "settings.perfOverlay.position.bottomRight": "Справа внизу",
   "settings.perfOverlay.position.label": "Положение",
+  "settings.perfOverlay.position.offsetHint": "100% — это четверть экрана.",
   "settings.perfOverlay.position.offsetX": "Смещение по горизонтали",
   "settings.perfOverlay.position.offsetY": "Смещение по вертикали",
   "settings.perfOverlay.position.topCenter": "Сверху по центру",

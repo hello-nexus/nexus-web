@@ -4,6 +4,7 @@ import { DeviceModal } from '../../common/DeviceModal/DeviceModal';
 import { Button } from '../../common/Button/Button';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
+import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { PromptModal } from '../../common/PromptModal/PromptModal';
 import { SettingRow, SettingSelect, SettingToggle } from '../../common/SettingRow/SettingRow';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
@@ -104,7 +105,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
 
   const slider = (
     key: NumberDraftKey, label: string, range: { min: number; max: number; step: number },
-    format: (v: number) => string, opts: { nested?: boolean; disabled?: boolean } = {},
+    format: (v: number) => string, opts: { nested?: boolean; disabled?: boolean; description?: string } = {},
   ) => (
     <PerfOverlayDraftSlider
       store={drafts}
@@ -115,6 +116,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
       format={format}
       disabled={disabled || opts.disabled === true}
       {...(opts.nested ? { nested: true } : {})}
+      {...(opts.description ? { description: opts.description } : {})}
       onCommit={v => send({ [key]: v })}
     />
   );
@@ -131,19 +133,17 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
 
   const selectedPreset = state.presets.find(p => p.id === state.preset);
 
+  const addTile = (
+    <span className={styles.addTileSlot}>
+      <button type="button" className={styles.addTile} disabled={disabled || atCap} onClick={() => setSaveOpen(true)}>
+        <Plus size={18} aria-hidden />
+        <span>{t('settings.perfOverlay.presets.createTitle')}</span>
+      </button>
+    </span>
+  );
+
   const presetsSection = (
-    <section className={styles.block} aria-label={t('settings.perfOverlay.presets.label')}>
-      <div className={styles.blockHead}>
-        <h4 className={styles.blockTitle}>{t('settings.perfOverlay.presets.label')}</h4>
-        <div className={styles.blockActions}>
-          <Button
-            type="button" tone="neutral" size="sm" icon={<Plus size={14} />}
-            disabled={disabled || atCap} onClick={() => setSaveOpen(true)}
-          >
-            {t('settings.perfOverlay.presets.save')}
-          </Button>
-        </div>
-      </div>
+    <SettingsSection title={t('settings.perfOverlay.presets.label')} boxClassName={styles.presetsBox}>
       <div className={styles.cards}>
         {builtInFirst(state.presets).map(p => (
           <PerfOverlayPresetCard
@@ -157,9 +157,11 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
             onDelete={openDelete}
           />
         ))}
+        {atCap
+          ? <HoverTooltip body={t('settings.perfOverlay.presets.capReached', { max: PERF_OVERLAY_PRESET_CAP })}>{addTile}</HoverTooltip>
+          : addTile}
       </div>
-      {atCap && <p className={styles.hint}>{t('settings.perfOverlay.presets.capReached', { max: PERF_OVERLAY_PRESET_CAP })}</p>}
-    </section>
+    </SettingsSection>
   );
 
   const resetMessageKey: Record<PerfOverlayPart, string> = {
@@ -255,14 +257,6 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
   const positionSection = (
       <SettingsSection title={t('settings.perfOverlay.position.label')} footer={resetFooter('position')}>
         <SettingSelect
-          label={t('settings.perfOverlay.position.anchor')}
-          value={state.corner}
-          options={PERF_OVERLAY_CORNERS.map(c => ({ value: c.value, label: t(c.labelKey) }))}
-          onChange={v => { const corner = PERF_OVERLAY_CORNERS.find(c => c.value === v)?.value; if (corner) send({ corner }); }}
-          menuAlign={MENU_ALIGN_END}
-          disabled={disabled}
-        />
-        <SettingSelect
           label={t('settings.perfOverlay.display.label')}
           description={t('settings.perfOverlay.display.description')}
           value={state.displayId}
@@ -271,8 +265,16 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
           menuAlign={MENU_ALIGN_END}
           disabled={disabled}
         />
-        {slider('offsetX', t('settings.perfOverlay.position.offsetX'), PERF_OVERLAY_OFFSET, v => `${v}`, { disabled: !usesHorizontalOffset(state.corner) })}
-        {slider('offsetY', t('settings.perfOverlay.position.offsetY'), PERF_OVERLAY_OFFSET, v => `${v}`)}
+        <SettingSelect
+          label={t('settings.perfOverlay.position.anchor')}
+          value={state.corner}
+          options={PERF_OVERLAY_CORNERS.map(c => ({ value: c.value, label: t(c.labelKey) }))}
+          onChange={v => { const corner = PERF_OVERLAY_CORNERS.find(c => c.value === v)?.value; if (corner) send({ corner }); }}
+          menuAlign={MENU_ALIGN_END}
+          disabled={disabled}
+        />
+        {slider('offsetX', t('settings.perfOverlay.position.offsetX'), PERF_OVERLAY_OFFSET, v => `${v}%`, { disabled: !usesHorizontalOffset(state.corner), description: t('settings.perfOverlay.position.offsetHint') })}
+        {slider('offsetY', t('settings.perfOverlay.position.offsetY'), PERF_OVERLAY_OFFSET, v => `${v}%`)}
         {slider('scalePercent', t('settings.perfOverlay.size.label'), PERF_OVERLAY_SCALE, v => `${v}%`)}
         {state.captureExclusionSupported && (
           <SettingToggle

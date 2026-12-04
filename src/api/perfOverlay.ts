@@ -8,7 +8,10 @@ export type PerfOverlayLayout = 'stacked' | 'strip';
 export type PerfOverlayShow = 'number' | 'graph' | 'bar';
 export type PerfOverlayGraphSize = 'small' | 'medium' | 'large';
 
-/** What an item draws: exactly one of `metric` (a metric the service resolves) or `sensor` (a hardware sensor id). */
+/**
+ * What an item draws: a `metric` the service resolves on its own, a hardware `sensor` id, or both, where the
+ * sensor overrides the metric and the metric is the Auto fallback. A null `sensor` clears the override.
+ */
 export interface PerfOverlayItem {
   /** A stable short row id. */
   id: string;
@@ -16,8 +19,8 @@ export interface PerfOverlayItem {
   label: string;
   /** A metric id: frame stats, cores, or an auto-resolved hardware metric such as `gpu.temp`. */
   metric?: string;
-  /** A hardware sensor id, from any hardware. */
-  sensor?: string;
+  /** A hardware sensor id, from any hardware; it wins over `metric`. Null or absent means the metric alone. */
+  sensor?: string | null;
   show: PerfOverlayShow;
   /** Null uses the overlay's value color. */
   color: string | null;

@@ -5,7 +5,8 @@ import type {
 import { PERF_OVERLAY_LABEL_MAX } from '../../../api/perfOverlay';
 
 export const PERF_OVERLAY_SCALE = { min: 50, max: 200, step: 5 } as const;
-export const PERF_OVERLAY_OFFSET = { min: 0, max: 400, step: 5 } as const;
+/** Percent of a quarter of the display's width (horizontal) or height (vertical). */
+export const PERF_OVERLAY_OFFSET = { min: 0, max: 100, step: 1 } as const;
 export const PERF_OVERLAY_OPACITY = { min: 0, max: 100, step: 5 } as const;
 
 /** Swatches the color popover offers; the wheel covers the rest. */
@@ -174,6 +175,9 @@ const METRIC_SENSOR_TYPES: Record<string, readonly string[]> = {
 
 export const matchingSensorTypes = (metric: string): readonly string[] | null => METRIC_SENSOR_TYPES[metric] ?? null;
 
+/** The sensor an item is pointed at, or null when it draws its metric alone. */
+export const sensorOf = (item: Pick<PerfOverlayItem, 'sensor'>): string | null => (item.sensor ? item.sensor : null);
+
 /** Every metric the picker offers: frame stats first, then the hardware metrics. */
 export const allMetricSources = (sources: PerfOverlaySources): PerfOverlayMetricSource[] => [...sources.frame, ...sources.metrics];
 
@@ -188,8 +192,9 @@ export function findSensor(sources: PerfOverlaySources, id: string): { sensor: P
 
 /** The modes an item may show, from its source; with no source data yet, only the one it has. */
 export function allowedModes(item: PerfOverlayItem, sources: PerfOverlaySources | null): PerfOverlayShow[] {
+  const sensor = sensorOf(item);
   const found = !sources ? undefined
-    : item.sensor !== undefined ? findSensor(sources, item.sensor)?.sensor.modes
+    : sensor !== null ? findSensor(sources, sensor)?.sensor.modes
       : allMetricSources(sources).find(m => m.metric === item.metric)?.modes;
   const modes = found && found.length > 0 ? found : [item.show];
   return MODE_ORDER.filter(m => modes.includes(m) || m === item.show);
@@ -201,7 +206,8 @@ export const MODE_ORDER: readonly PerfOverlayShow[] = ['number', 'bar', 'graph']
 /** Whether an item's source is missing on this PC: a metric with no reading, or a sensor id the hardware list lacks. */
 export function sourceMissing(item: PerfOverlayItem, sources: PerfOverlaySources | null): boolean {
   if (!sources) return false;
-  if (item.sensor !== undefined) return findSensor(sources, item.sensor) === null;
+  const sensor = sensorOf(item);
+  if (sensor !== null) return findSensor(sources, sensor) === null;
   const metric = allMetricSources(sources).find(m => m.metric === item.metric);
   return metric ? !metric.available : false;
 }

@@ -16,6 +16,8 @@ interface DraftSliderProps {
   icon?: ReactNode;
   disabled: boolean;
   nested?: boolean;
+  /** A short line under the label, when the unit needs explaining. */
+  description?: string;
   /** The release (or a typed value): the one write per gesture. */
   onCommit: (v: number) => void;
 }
@@ -24,7 +26,7 @@ interface DraftSliderProps {
  * A slider whose in-gesture value lives in the shared draft store: a drag frame re-renders this row and the
  * preview, nothing else. Unmounting mid-gesture drops the draft so it cannot outlive the control.
  */
-export function PerfOverlayDraftSlider({ store, draftKey, label, range, value, format, icon, disabled, nested, onCommit }: DraftSliderProps) {
+export function PerfOverlayDraftSlider({ store, draftKey, label, range, value, format, icon, disabled, nested, description, onCommit }: DraftSliderProps) {
   const raw = useDrafts(store)[draftKey];
   const draft = typeof raw === 'number' ? raw : undefined;
 
@@ -50,6 +52,7 @@ export function PerfOverlayDraftSlider({ store, draftKey, label, range, value, f
       }}
       disabled={disabled}
       {...(nested ? { nested: true } : {})}
+      {...(description ? { description } : {})}
     />
   );
 }

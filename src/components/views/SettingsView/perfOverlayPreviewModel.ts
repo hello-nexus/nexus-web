@@ -1,5 +1,5 @@
 import type { PerfOverlayItem, PerfOverlaySensorSource, PerfOverlayShow } from '../../../api/perfOverlay';
-import { sensorTypeTag } from './perfOverlayMetrics';
+import { sensorOf, sensorTypeTag } from './perfOverlayMetrics';
 
 interface Sample {
   value: string;
@@ -72,7 +72,8 @@ const isTime = (metric: string | undefined) => metric === 'system.time';
 
 export function previewCell(item: PerfOverlayItem, sensors?: SensorInfo): PreviewCell {
   const key = item.metric;
-  const sensor = item.sensor !== undefined ? sensors?.get(item.sensor) : undefined;
+  const sensorId = sensorOf(item);
+  const sensor = sensorId !== null ? sensors?.get(sensorId) : undefined;
   const sample: Sample = key === 'system.time' ? { value: sampleClock(), unit: '' }
     : key !== undefined ? (SAMPLES[key === 'cores' ? 'cpu.cores' : key] ?? { value: '0', unit: '' })
       : { value: '42', unit: sensor?.unit ?? '', fraction: 0.42 };

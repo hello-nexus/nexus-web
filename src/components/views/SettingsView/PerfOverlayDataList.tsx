@@ -16,7 +16,7 @@ import { SortableList, type SortableRowArgs } from '../../common/SortableList/So
 import { TextInput } from '../../common/TextInput/TextInput';
 import { useTranslation } from '../../../lib/i18n';
 import {
-  allMetricSources, allowedModes, clampLabel, defaultMetricLabel, defaultSensorLabel, findSensor, itemLabelKey, matchingSensorTypes, modeLabelKey, newItemId, removeItem,
+  allMetricSources, allowedModes, clampLabel, defaultMetricLabel, defaultSensorLabel, findSensor, itemLabelKey, matchingSensorTypes, modeLabelKey, newItemId, removeItem, sensorOf,
   reorderItems, sourceMissing, updateItem,
 } from './perfOverlayMetrics';
 import { itemColorDraftKey, type PerfOverlayDrafts } from './perfOverlayDrafts';
@@ -55,7 +55,8 @@ export function PerfOverlayDataList({ state, sources, store, disabled, send, res
     return key ? t(key) : (serviceName ?? id);
   };
   const sourceName = (item: PerfOverlayItem): string => {
-    if (item.sensor !== undefined) return (sources ? findSensor(sources, item.sensor)?.sensor.name : undefined) ?? item.sensor;
+    const sensor = sensorOf(item);
+    if (sensor !== null) return (sources ? findSensor(sources, sensor)?.sensor.name : undefined) ?? sensor;
     const metric = sources ? allMetricSources(sources).find(m => m.metric === item.metric) : undefined;
     return metricName(item.metric ?? '', metric?.name);
   };
@@ -63,8 +64,9 @@ export function PerfOverlayDataList({ state, sources, store, disabled, send, res
   const listFor = (category: string) => sensorsForDevice(lookup.sensors, lookup.networkSensors, lookup.extras, category as DeckMonitoringCategory);
   const autoLabel = (resolved: string | null) => (resolved ? t('settings.perfOverlay.data.sensorAuto', { name: resolved }) : t('settings.perfOverlay.data.sensorAutoPlain'));
 
-  const applySource = (item: PerfOverlayItem, sensor: string) => {
-    const next: PerfOverlayItem = { id: item.id, label: item.label, color: item.color, sensor, show: item.show };
+  // A sensor overrides the metric, which stays as the Auto fallback; Auto (null) clears the override.
+  const applySource = (item: PerfOverlayItem, sensor: string | null) => {
+    const next: PerfOverlayItem = { ...item, sensor };
     const modes = allowedModes(next, sources);
     send({ items: updateItemFull(items, next, modes.includes(next.show) ? next.show : (modes[0] ?? 'number')) });
   };
@@ -243,7 +245,8 @@ interface EditorProps {
   valueColor: string;
   disabled: boolean;
   onLabel: (label: string) => void;
-  onSource: (sensor: string) => void;
+  /** A sensor id to override the metric with, or null for Auto. */
+  onSource: (sensor: string | null) => void;
   onMode: (show: PerfOverlayShow) => void;
   onColor: (color: string | null) => void;
   onRemove: () => void;
@@ -288,7 +291,7 @@ function ItemEditor({ item, modes, missing, sources, lookup, listFor, autoLabel,
             sensor={picker.sensor}
             categories={PICKER_CATEGORIES}
             {...(item.metric !== undefined && matchingSensorTypes(item.metric) ? { sensorTypes: matchingSensorTypes(item.metric)! } : {})}
-            {...(item.metric !== undefined ? { automatic: { label: autoLabel(resolvedName), active: true, onSelect: () => {} } } : {})}
+            {...(item.metric !== undefined ? { automatic: { label: autoLabel(resolvedName), active: sensorOf(item) === null, onSelect: () => onSource(null) } } : {})}
             disabled={disabled || !sources || isFrame}
             onChange={(selection, resolved) => {
               const id = serviceSensorId(selection.sensor, resolved, sources);
