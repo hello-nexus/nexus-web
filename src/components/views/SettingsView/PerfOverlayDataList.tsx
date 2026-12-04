@@ -7,16 +7,21 @@ import {
 import { Button } from '../../common/Button/Button';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import { Select } from '../../common/Select/Select';
+import { SensorPicker, useSensorLookup } from '../../../panel/widgets/monitoring/picker/SensorPicker';
+import { sensorsForDevice } from '../../../panel/widgets/monitoring/sensorPicker';
+import type { DeckMonitoringCategory } from '../../../panel/widgets/deck/types';
+import type { SensorOption } from '../../../panel/widgets/monitoring/sensorPicker';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { SortableList, type SortableRowArgs } from '../../common/SortableList/SortableList';
 import { TextInput } from '../../common/TextInput/TextInput';
 import { useTranslation } from '../../../lib/i18n';
 import {
-  allMetricSources, allowedModes, clampLabel, defaultMetricLabel, defaultSensorLabel, findSensor, itemLabelKey, modeLabelKey, newItemId, removeItem,
+  allMetricSources, allowedModes, clampLabel, defaultMetricLabel, defaultSensorLabel, findSensor, itemLabelKey, matchingSensorTypes, modeLabelKey, newItemId, removeItem,
   reorderItems, sourceMissing, updateItem,
 } from './perfOverlayMetrics';
 import { itemColorDraftKey, type PerfOverlayDrafts } from './perfOverlayDrafts';
-import { itemSourceValue, parseSourceValue, sourceOptions, type SourceChoice } from './perfOverlaySourceOptions';
+import { metricOptions, parseMetricValue } from './perfOverlaySourceOptions';
+import { PICKER_CATEGORIES, pickerStateFor, serviceSensorId } from './perfOverlaySensorMap';
 import { PerfOverlayColorButton } from './PerfOverlayColorButton';
 import styles from './PerfOverlayModal.module.scss';
 
@@ -40,6 +45,7 @@ export function PerfOverlayDataList({ state, sources, store, disabled, send, res
   const { t } = useTranslation();
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [addCategory, setAddCategory] = useState<string>(PICKER_CATEGORIES[0]);
   const addRef = useRef<HTMLDivElement>(null);
   const items = state.items;
 
@@ -53,22 +59,17 @@ export function PerfOverlayDataList({ state, sources, store, disabled, send, res
     const metric = sources ? allMetricSources(sources).find(m => m.metric === item.metric) : undefined;
     return metricName(item.metric ?? '', metric?.name);
   };
-  const labels = {
-    auto: (resolved: string | null) => (resolved ? t('settings.perfOverlay.data.sensorAuto', { name: resolved }) : t('settings.perfOverlay.data.sensorAutoPlain')),
-    metricName,
-    metricsHeader: t('settings.perfOverlay.data.metrics'),
-  };
+  const lookup = useSensorLookup();
+  const listFor = (category: string) => sensorsForDevice(lookup.sensors, lookup.networkSensors, lookup.extras, category as DeckMonitoringCategory);
+  const autoLabel = (resolved: string | null) => (resolved ? t('settings.perfOverlay.data.sensorAuto', { name: resolved }) : t('settings.perfOverlay.data.sensorAutoPlain'));
 
-  const applySource = (item: PerfOverlayItem, choice: SourceChoice) => {
-    const base = { id: item.id, label: item.label, color: item.color };
-    const next: PerfOverlayItem = 'sensor' in choice
-      ? { ...base, sensor: choice.sensor, show: item.show }
-      : { ...base, metric: choice.metric, show: item.show };
+  const applySource = (item: PerfOverlayItem, sensor: string) => {
+    const next: PerfOverlayItem = { id: item.id, label: item.label, color: item.color, sensor, show: item.show };
     const modes = allowedModes(next, sources);
     send({ items: updateItemFull(items, next, modes.includes(next.show) ? next.show : (modes[0] ?? 'number')) });
   };
 
-  const addFromChoice = (choice: SourceChoice) => {
+  const addItem = (choice: { metric: string } | { sensor: string }) => {
     let label = '';
     let show: PerfOverlayShow = 'number';
     if ('metric' in choice) {
@@ -128,8 +129,8 @@ export function PerfOverlayDataList({ state, sources, store, disabled, send, res
           >
             <span className={styles.rowLabel}>{item.label}</span>
             <span className={styles.rowSource}>{sourceName(item)}</span>
-            <span className={styles.rowDot} style={{ background: item.color ?? state.valueColor }} aria-hidden />
             <span className={styles.rowMode}>{t(modeLabelKey(item.show))}</span>
+            <span className={styles.rowDot} style={{ background: item.color ?? state.valueColor }} aria-hidden />
             <ChevronDown size={14} className={styles.rowChevron} aria-hidden />
           </button>
         </div>
@@ -139,12 +140,14 @@ export function PerfOverlayDataList({ state, sources, store, disabled, send, res
             modes={modes}
             missing={missing}
             sources={sources}
-            labels={labels}
+            lookup={lookup}
+            listFor={listFor}
+            autoLabel={autoLabel}
             store={store}
             valueColor={state.valueColor}
             disabled={disabled}
             onLabel={label => send({ items: updateItem(items, id, { label }) })}
-            onSource={choice => applySource(item, choice)}
+            onSource={sensor => applySource(item, sensor)}
             onMode={show => send({ items: updateItem(items, id, { show }) })}
             onColor={color => send({ items: updateItem(items, id, { color }) })}
             onRemove={() => { setOpenId(null); send({ items: removeItem(items, id) }); }}
@@ -181,15 +184,33 @@ export function PerfOverlayDataList({ state, sources, store, disabled, send, res
         <div className={styles.itemRow} data-open="true" role="listitem">
           <div className={styles.editor}>
             <div className={styles.editRow}>
-              <span className={styles.editName}>{t('settings.perfOverlay.data.sensor')}</span>
+              <span className={styles.editName}>{t('settings.perfOverlay.data.metric')}</span>
               <div ref={addRef} className={styles.editControl}>
                 <Select
                   value=""
-                  placeholder={t('settings.perfOverlay.data.pickSensor')}
-                  ariaLabel={t('settings.perfOverlay.data.sensor')}
-                  options={sourceOptions(null, sources, labels)}
-                  onChange={v => { const choice = parseSourceValue(v); if (choice) addFromChoice(choice); }}
+                  placeholder={t('settings.perfOverlay.data.pickMetric')}
+                  ariaLabel={t('settings.perfOverlay.data.metric')}
+                  options={metricOptions(sources, { metricName })}
+                  onChange={v => { const metric = parseMetricValue(v); if (metric) addItem({ metric }); }}
                   menuAlign={MENU_ALIGN_END}
+                />
+              </div>
+            </div>
+            <div className={styles.editRow}>
+              <span className={styles.editName}>{t('settings.perfOverlay.data.sensor')}</span>
+              <div className={styles.editControl}>
+                <SensorPicker
+                  lookup={lookup}
+                  category={addCategory}
+                  sensor=""
+                  categories={PICKER_CATEGORIES}
+                  placeholder={t('settings.perfOverlay.data.pickSensor')}
+                  onChange={(selection, resolved) => {
+                    // A category change only moves the picker; a sensor choice makes the item.
+                    if (selection.category !== addCategory) { setAddCategory(selection.category); return; }
+                    const id = serviceSensorId(selection.sensor, resolved, sources);
+                    if (id) addItem({ sensor: id });
+                  }}
                 />
               </div>
             </div>
@@ -215,21 +236,26 @@ interface EditorProps {
   modes: PerfOverlayShow[];
   missing: boolean;
   sources: PerfOverlaySources | null;
-  labels: Parameters<typeof sourceOptions>[2];
+  lookup: ReturnType<typeof useSensorLookup>;
+  listFor: (category: string) => SensorOption[];
+  autoLabel: (resolvedName: string | null) => string;
   store: PerfOverlayDrafts;
   valueColor: string;
   disabled: boolean;
   onLabel: (label: string) => void;
-  onSource: (choice: SourceChoice) => void;
+  onSource: (sensor: string) => void;
   onMode: (show: PerfOverlayShow) => void;
   onColor: (color: string | null) => void;
   onRemove: () => void;
 }
 
-function ItemEditor({ item, modes, missing, sources, labels, store, valueColor, disabled, onLabel, onSource, onMode, onColor, onRemove }: EditorProps) {
+function ItemEditor({ item, modes, missing, sources, lookup, listFor, autoLabel, store, valueColor, disabled, onLabel, onSource, onMode, onColor, onRemove }: EditorProps) {
   const { t } = useTranslation();
   // Bumped when a typed label is refused, so the field shows the saved one again.
   const [revision, setRevision] = useState(0);
+  const isFrame = item.metric !== undefined && !!sources?.frame.some(m => m.metric === item.metric);
+  const picker = pickerStateFor(item, sources, listFor);
+  const resolvedName = item.metric !== undefined ? ([...(sources?.frame ?? []), ...(sources?.metrics ?? [])].find(m => m.metric === item.metric)?.resolvedName ?? null) : null;
   const commitLabel = (typed: string) => {
     const label = clampLabel(typed);
     if (label === '') { setRevision(r => r + 1); return; }
@@ -256,14 +282,18 @@ function ItemEditor({ item, modes, missing, sources, labels, store, valueColor, 
       <div className={styles.editRow}>
         <span className={styles.editName}>{t('settings.perfOverlay.data.sensor')}</span>
         <div className={styles.editControl}>
-          <Select
-            value={itemSourceValue(item)}
-            placeholder={t('settings.perfOverlay.item.unavailable')}
-            ariaLabel={t('settings.perfOverlay.data.sensor')}
-            options={sourceOptions(item, sources, labels)}
-            disabled={disabled || !sources}
-            menuAlign={MENU_ALIGN_END}
-            onChange={v => { const choice = parseSourceValue(v); if (choice) onSource(choice); }}
+          <SensorPicker
+            lookup={lookup}
+            category={picker.category}
+            sensor={picker.sensor}
+            categories={PICKER_CATEGORIES}
+            {...(item.metric !== undefined && matchingSensorTypes(item.metric) ? { sensorTypes: matchingSensorTypes(item.metric)! } : {})}
+            {...(item.metric !== undefined ? { automatic: { label: autoLabel(resolvedName), active: true, onSelect: () => {} } } : {})}
+            disabled={disabled || !sources || isFrame}
+            onChange={(selection, resolved) => {
+              const id = serviceSensorId(selection.sensor, resolved, sources);
+              if (id) onSource(id);
+            }}
           />
         </div>
       </div>

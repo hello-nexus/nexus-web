@@ -1,8 +1,5 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import {
-  EyeOff, Monitor, MoveHorizontal, MoveVertical, Palette, Plus, Rows3,
-  RotateCcw, Scaling, Type, Square, Layers, AlertTriangle, Activity,
-} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Plus, RotateCcw } from 'lucide-react';
 import { DeviceModal } from '../../common/DeviceModal/DeviceModal';
 import { Button } from '../../common/Button/Button';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
@@ -19,13 +16,12 @@ import {
 import { fetchDisplayTopology, type TopologyDisplay } from '../../../api/displays';
 import { useTranslation } from '../../../lib/i18n';
 import {
-  builtInFirst, PERF_OVERLAY_OFFSET, PERF_OVERLAY_OPACITY, PERF_OVERLAY_SCALE, presetNameKey, presetNameTaken,
-  usesHorizontalOffset,
+  builtInFirst, PERF_OVERLAY_CORNERS, PERF_OVERLAY_OFFSET, PERF_OVERLAY_OPACITY, PERF_OVERLAY_SCALE, presetNameKey,
+  presetNameTaken, usesHorizontalOffset,
 } from './perfOverlayMetrics';
 import type { PerfOverlayApi, PresetOutcome } from './usePerfOverlay';
 import { PerfOverlayColorButton } from './PerfOverlayColorButton';
 import { PerfOverlayDrafts, type NumberDraftKey } from './perfOverlayDrafts';
-import { PerfOverlayAnchorPicker } from './PerfOverlayAnchorPicker';
 import { PerfOverlayDataList } from './PerfOverlayDataList';
 import { PerfOverlayDraftSlider } from './PerfOverlayDraftSlider';
 import { usePerfOverlaySources } from './usePerfOverlaySources';
@@ -76,7 +72,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
   const onSelectPreset = useCallback((id: string) => { void apply({ preset: id }); }, [apply]);
   const turnOverlayOn = useCallback(() => { void apply({ enabled: true }); }, [apply]);
   usePerfOverlayEditing(open, serviceOnline, state ? state.enabled : null, turnOverlayOn);
-  const { sources, sensorInfo } = usePerfOverlaySources(open, serviceOnline);
+  const { sources } = usePerfOverlaySources(open, serviceOnline);
 
   // A draft lives exactly as long as its gesture: its own release clears it, and each control clears it on unmount.
   // An answer from the service must not, or a drag in progress would snap back. Closing drops whatever is left.
@@ -108,7 +104,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
 
   const slider = (
     key: NumberDraftKey, label: string, range: { min: number; max: number; step: number },
-    format: (v: number) => string, icon: ReactNode | null, opts: { nested?: boolean; disabled?: boolean } = {},
+    format: (v: number) => string, opts: { nested?: boolean; disabled?: boolean } = {},
   ) => (
     <PerfOverlayDraftSlider
       store={drafts}
@@ -117,7 +113,6 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
       range={range}
       value={state[key]}
       format={format}
-      {...(icon ? { icon } : {})}
       disabled={disabled || opts.disabled === true}
       {...(opts.nested ? { nested: true } : {})}
       onCommit={v => send({ [key]: v })}
@@ -191,7 +186,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
   const hasGraph = state.items.some(i => i.show === 'graph');
   const lookSection = (
       <SettingsSection title={t('settings.perfOverlay.tab.look')} footer={resetFooter('look')}>
-        <SettingRow label={t('settings.perfOverlay.look.layout')} icon={<Rows3 />} iconLeading="subtle" disabled={disabled}>
+        <SettingRow label={t('settings.perfOverlay.look.layout')} disabled={disabled}>
           <ChipGroup
             ariaLabel={t('settings.perfOverlay.look.layout')}
             options={(['stacked', 'strip'] as const).map(l => ({
@@ -201,8 +196,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
             onChange={key => send({ layout: key as PerfOverlayLayout })}
           />
         </SettingRow>
-        {slider('scalePercent', t('settings.perfOverlay.size.label'), PERF_OVERLAY_SCALE, v => `${v}%`, <Scaling />)}
-        <SettingRow label={t('settings.perfOverlay.look.valueColor')} icon={<Palette />} iconLeading="subtle" disabled={disabled}>
+        <SettingRow label={t('settings.perfOverlay.look.valueColor')} disabled={disabled}>
           <PerfOverlayColorButton
             store={drafts}
             draftKey={DRAFT_VALUE_COLOR}
@@ -212,7 +206,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
             disabled={disabled}
           />
         </SettingRow>
-        <SettingRow label={t('settings.perfOverlay.look.labelColor')} icon={<Type />} iconLeading="subtle" disabled={disabled}>
+        <SettingRow label={t('settings.perfOverlay.look.labelColor')} disabled={disabled}>
           <PerfOverlayColorButton
             store={drafts}
             draftKey={DRAFT_LABEL_COLOR}
@@ -224,24 +218,20 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
         </SettingRow>
         <SettingToggle
           label={t('settings.perfOverlay.look.outline')}
-          icon={<Square />}
-          iconLeading="subtle"
           checked={state.outline}
           onChange={v => send({ outline: v })}
           disabled={disabled}
         />
-        {slider('plateOpacity', t('settings.perfOverlay.plate.label'), PERF_OVERLAY_OPACITY, v => `${v}%`, <Layers />)}
+        {slider('plateOpacity', t('settings.perfOverlay.plate.label'), PERF_OVERLAY_OPACITY, v => `${v}%`)}
         <SettingToggle
           label={t('settings.perfOverlay.look.warning')}
           description={t('settings.perfOverlay.look.warningDescription')}
-          icon={<AlertTriangle />}
-          iconLeading="subtle"
           checked={state.thresholdColors}
           onChange={v => send({ thresholdColors: v })}
           disabled={disabled}
         />
         {hasGraph && (
-          <SettingRow label={t('settings.perfOverlay.look.graphSize')} icon={<Activity />} iconLeading="subtle" disabled={disabled}>
+          <SettingRow label={t('settings.perfOverlay.look.graphSize')} disabled={disabled}>
             <ChipGroup
               ariaLabel={t('settings.perfOverlay.look.graphSize')}
               options={GRAPH_SIZES.map(s => ({ key: s, label: t(GRAPH_SIZE_KEYS[s]), disabled }))}
@@ -264,35 +254,30 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
 
   const positionSection = (
       <SettingsSection title={t('settings.perfOverlay.position.label')} footer={resetFooter('position')}>
-        <div className={styles.anchorRow}>
-          <PerfOverlayAnchorPicker
-            state={state}
-            store={drafts}
-            sensors={sensorInfo}
-            label={t('settings.perfOverlay.position.label')}
-            disabled={disabled}
-            onChange={corner => send({ corner })}
-          />
-        </div>
+        <SettingSelect
+          label={t('settings.perfOverlay.position.anchor')}
+          value={state.corner}
+          options={PERF_OVERLAY_CORNERS.map(c => ({ value: c.value, label: t(c.labelKey) }))}
+          onChange={v => { const corner = PERF_OVERLAY_CORNERS.find(c => c.value === v)?.value; if (corner) send({ corner }); }}
+          menuAlign={MENU_ALIGN_END}
+          disabled={disabled}
+        />
         <SettingSelect
           label={t('settings.perfOverlay.display.label')}
           description={t('settings.perfOverlay.display.description')}
-          icon={<Monitor />}
-          iconLeading="subtle"
           value={state.displayId}
           options={displayOptions}
           onChange={v => send({ displayId: v })}
           menuAlign={MENU_ALIGN_END}
           disabled={disabled}
         />
-        {slider('offsetX', t('settings.perfOverlay.position.offsetX'), PERF_OVERLAY_OFFSET, v => `${v}`, <MoveHorizontal />, { disabled: !usesHorizontalOffset(state.corner) })}
-        {slider('offsetY', t('settings.perfOverlay.position.offsetY'), PERF_OVERLAY_OFFSET, v => `${v}`, <MoveVertical />)}
+        {slider('offsetX', t('settings.perfOverlay.position.offsetX'), PERF_OVERLAY_OFFSET, v => `${v}`, { disabled: !usesHorizontalOffset(state.corner) })}
+        {slider('offsetY', t('settings.perfOverlay.position.offsetY'), PERF_OVERLAY_OFFSET, v => `${v}`)}
+        {slider('scalePercent', t('settings.perfOverlay.size.label'), PERF_OVERLAY_SCALE, v => `${v}%`)}
         {state.captureExclusionSupported && (
           <SettingToggle
             label={t('settings.perfOverlay.hideFromCapture.label')}
             description={t('settings.perfOverlay.hideFromCapture.description')}
-            icon={<EyeOff />}
-            iconLeading="subtle"
             checked={state.hideFromCapture}
             onChange={v => send({ hideFromCapture: v })}
             disabled={disabled}
@@ -308,7 +293,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
         onClose={onClose}
         title={t('settings.perfOverlay.modal.title')}
         icon={<MonitorActivity />}
-        large
+        xlarge
       >
         <div className={styles.modal}>
           {presetsSection}

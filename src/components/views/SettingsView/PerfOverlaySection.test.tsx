@@ -26,6 +26,28 @@ vi.mock('../../../api/perfOverlay', async importOriginal => ({
   deletePerfOverlayPreset: vi.fn(),
 }));
 
+// The shared sensor picker reads live sensors over the socket; a stand-in shows what it was given and reports a choice.
+vi.mock('../../../panel/widgets/monitoring/picker/SensorPicker', () => ({
+  useSensorLookup: () => ({ sensors: {}, extras: {}, networkSensors: [], resolve: () => undefined }),
+  SensorPicker: ({ category, sensor, sensorTypes, automatic, categories, disabled, placeholder, onChange }: {
+    category: string; sensor: string; sensorTypes?: string[]; automatic?: { label: string }; categories?: string[]; disabled?: boolean; placeholder?: string;
+    onChange: (s: { category: string; sensor: string }, r: unknown) => void;
+  }) => (
+    <div
+      data-testid="sensor-picker" data-category={category} data-sensor={sensor} data-types={(sensorTypes ?? []).join(',')}
+      data-automatic={automatic?.label ?? ''} data-categories={(categories ?? []).join(',')} data-disabled={disabled ? 'true' : 'false'} data-placeholder={placeholder ?? ''}
+    >
+      <button type="button" onClick={() => onChange({ category, sensor: 'mb/fan/3' }, { name: 'System Fan 3', type: 'Fan', parent: { id: 'mb', name: 'Z790 Board' } })}>pick-mb-fan</button>
+      <button type="button" onClick={() => onChange({ category, sensor: 'unknown-id' }, undefined)}>pick-unknown</button>
+      <button type="button" onClick={() => onChange({ category: 'gpu', sensor: 'gpu/0/fan/1' }, undefined)}>pick-other-category</button>
+    </div>
+  ),
+}));
+vi.mock('../../../panel/widgets/monitoring/sensorPicker', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../panel/widgets/monitoring/sensorPicker')>()),
+  sensorsForDevice: (_s: unknown, _n: unknown, _e: unknown, d: string) => (d === 'motherboard' ? [{ value: 'mb/fan/3', label: 'System Fan 3' }] : d === 'gpu' ? [{ value: 'gpu/0/fan/1', label: 'GPU Fan 1' }] : []),
+}));
+
 const topic = vi.hoisted(() => ({ cbs: {} as Record<string, () => void> }));
 vi.mock('../../../hooks/useMultiplexSocket', () => ({
   useTopicCallback: (name: string, _enabled: boolean, cb: () => void) => { topic.cbs[name] = cb; },
@@ -160,7 +182,7 @@ describe('PerfOverlaySection', () => {
       for (const title of ['position.label', 'tab.look', 'tab.data']) {
         expect(within(dialog).getByText(`settings.perfOverlay.${title}`, { selector: 'h2, h3, h4, span, div' })).toBeInTheDocument();
       }
-      expect(within(dialog).getByRole('radiogroup', { name: 'settings.perfOverlay.position.label' })).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: 'settings.perfOverlay.position.anchor' })).toBeInTheDocument();
       expect(within(dialog).getByRole('radiogroup', { name: 'settings.perfOverlay.look.layout' })).toBeInTheDocument();
       expect(within(dialog).getAllByRole('listitem')).toHaveLength(4);
     });
@@ -302,6 +324,19 @@ describe('PerfOverlaySection', () => {
       expect(renamePerfOverlayPreset).toHaveBeenLastCalledWith('fps', '');
     });
 
+    it('marks a user-set card name to be shown as typed, not capitalized', async () => {
+      const presets = stateOf().presets.map(p => (p.id === 'fps' ? { ...p, name: 'quick look' } : p));
+      const dialog = await openModal({ presets });
+      const caption = within(dialog).getAllByText('quick look').find(el => el.className.includes('keepCaseLabel'));
+      expect(caption).toBeTruthy();
+    });
+
+    it('disables the sensor picker for a frame stat row', async () => {
+      await openModal({ items: [metricItem('i1', 'fps', 'FPS')] });
+      fireEvent.click(rowButton(/item\.fps/));
+      expect(screen.getByTestId('sensor-picker')).toHaveAttribute('data-disabled', 'true');
+    });
+
     it('shows a name the user set verbatim, and refuses a name another preset shows', async () => {
       const presets = stateOf().presets.map(p => (p.id === 'fps' ? { ...p, name: 'Quick look' } : p));
       const dialog = await openModal({ presets });
@@ -337,6 +372,16 @@ describe('PerfOverlaySection', () => {
       const row = rowButton(/item\.gpu\.load/);
       expect(row).toHaveTextContent('GPU');
       expect(row).toHaveTextContent('settings.perfOverlay.mode.number');
+    });
+
+    it('puts the mode word before the color chip in each collapsed row', async () => {
+      await openModal();
+      const row = rowButton(/item\.gpu\.load/);
+      const kids = [...row.children].map(c => c.className);
+      const at = (frag: string) => kids.findIndex(c => c.includes(frag));
+      expect(at('rowLabel')).toBeLessThan(at('rowSource'));
+      expect(at('rowSource')).toBeLessThan(at('rowMode'));
+      expect(at('rowMode')).toBeLessThan(at('rowDot'));
     });
 
     it('opens the options under a row on click, one row at a time, and collapses on a second click', async () => {
@@ -397,30 +442,63 @@ describe('PerfOverlaySection', () => {
       await waitFor(() => expect(lastPatch().items!.map(i => i.id)).toEqual(['i4', 'i3', 'i2', 'i1']));
     });
 
-    it('points a metric row at a sensor: Auto first, then the sensors of its kind, and the item carries only the sensor', async () => {
+    it('gives a metric row the shared picker: its own category, only fitting sensor types, and Auto with the resolved name', async () => {
       await openModal({ items: [metricItem('i1', 'gpu.fan', 'GPU')] });
-      fireEvent.click(rowButton(/item\.gpu\.fan|gpu\.fan/));
-      fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.sensor' }));
-      expect(await screen.findByRole('option', { name: 'settings.perfOverlay.data.sensorAuto:GPU Fan 1' })).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('option', { name: 'System Fan 3' }));
+      fireEvent.click(rowButton(/gpu\.fan/));
+      const picker = screen.getByTestId('sensor-picker');
+      expect(picker).toHaveAttribute('data-category', 'gpu');
+      expect(picker).toHaveAttribute('data-types', 'Fan');
+      expect(picker).toHaveAttribute('data-automatic', 'settings.perfOverlay.data.sensorAuto:GPU Fan 1');
+      expect(picker).toHaveAttribute('data-categories', 'cpu,gpu,memory,motherboard,storage');
+      expect(picker).toHaveAttribute('data-disabled', 'false');
+    });
+
+    it('points a metric row at a sensor and the item then carries only the sensor id', async () => {
+      await openModal({ items: [metricItem('i1', 'gpu.fan', 'GPU')] });
+      fireEvent.click(rowButton(/gpu\.fan/));
+      fireEvent.click(screen.getByRole('button', { name: 'pick-mb-fan' }));
       await waitFor(() => expect(lastPatch().items![0]).toEqual({ id: 'i1', label: 'GPU', sensor: 'mb/fan/3', show: 'number', color: null }));
     });
 
-    it('adds a row opened on its picker, and only creates the item once a source is picked', async () => {
+    it('shows a sensor row on the category that lists its sensor, with no Auto', async () => {
+      await openModal({ items: [{ id: 'i1', label: 'CASE', sensor: 'mb/fan/3', show: 'number', color: null }] });
+      fireEvent.click(rowButton(/System Fan 3|mb\/fan\/3/));
+      const picker = screen.getByTestId('sensor-picker');
+      expect(picker).toHaveAttribute('data-category', 'motherboard');
+      expect(picker).toHaveAttribute('data-sensor', 'mb/fan/3');
+      expect(picker).toHaveAttribute('data-automatic', '');
+    });
+
+    it('ignores a picker choice the service has no sensor for', async () => {
+      await openModal({ items: [metricItem('i1', 'gpu.fan', 'GPU')] });
+      fireEvent.click(rowButton(/gpu\.fan/));
+      fireEvent.click(screen.getByRole('button', { name: 'pick-unknown' }));
+      expect(patchPerfOverlay).not.toHaveBeenCalled();
+    });
+
+    it('adds a row with a metric picker and the sensor picker, and only creates the item once a source is picked', async () => {
       await openModal();
       fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.add' }));
       expect(patchPerfOverlay).not.toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: 'settings.perfOverlay.data.sensor' })).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.sensor' }));
-      fireEvent.click(await screen.findByRole('option', { name: 'System Fan 3' }));
+      expect(screen.getByRole('button', { name: 'settings.perfOverlay.data.metric' })).toBeInTheDocument();
+      expect(screen.getByTestId('sensor-picker')).toHaveAttribute('data-placeholder', 'settings.perfOverlay.data.pickSensor');
+      fireEvent.click(screen.getByRole('button', { name: 'pick-mb-fan' }));
       await waitFor(() => expect(lastPatch().items!.at(-1)).toEqual({ id: 'i5', label: 'MB', sensor: 'mb/fan/3', show: 'number', color: null }));
       expect(await screen.findByRole('textbox', { name: 'settings.perfOverlay.data.label' })).toHaveValue('MB');
     });
 
-    it('starts a metric with its group label and the first allowed mode', async () => {
+    it('a category change in the add row only moves the picker, without making an item', async () => {
       await openModal();
       fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.add' }));
-      fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.sensor' }));
+      fireEvent.click(screen.getByRole('button', { name: 'pick-other-category' }));
+      expect(patchPerfOverlay).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.getByTestId('sensor-picker')).toHaveAttribute('data-category', 'gpu'));
+    });
+
+    it('adds a metric with its group label and the first allowed mode', async () => {
+      await openModal();
+      fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.add' }));
+      fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.metric' }));
       fireEvent.click(await screen.findByRole('option', { name: 'settings.perfOverlay.item.ram.used' }));
       await waitFor(() => expect(lastPatch().items!.at(-1)).toMatchObject({ metric: 'ram.used', label: 'RAM', show: 'number' }));
     });
@@ -430,7 +508,7 @@ describe('PerfOverlaySection', () => {
       fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.add' }));
       fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.remove' }));
       expect(patchPerfOverlay).not.toHaveBeenCalled();
-      expect(screen.queryByRole('button', { name: 'settings.perfOverlay.data.sensor' })).toBeNull();
+      expect(screen.queryByTestId('sensor-picker')).toBeNull();
     });
 
     it('disables Add at the item cap', async () => {
@@ -666,24 +744,28 @@ describe('PerfOverlaySection', () => {
     describe('Position', () => {
       const openPosition = (patch: Partial<PerfOverlayState> = {}) => openModal(patch);
 
-      it('draws the overlay on the map and moves it with a draft offset before anything is sent', async () => {
-        await openPosition({ corner: 'bottom-right' });
-        const map = screen.getByRole('radiogroup', { name: 'settings.perfOverlay.position.label' });
-        const overlay = map.firstElementChild as HTMLElement;
-        expect(overlay.style.right).toBe('0px');
-        const slider = screen.getByRole('slider', { name: 'settings.perfOverlay.position.offsetX' });
-        fireEvent.change(slider, { target: { value: '100' } });
-        await waitFor(() => expect(parseFloat((map.firstElementChild as HTMLElement).style.right)).toBeCloseTo(100 * (330 / 1920), 5));
-        expect(patchPerfOverlay).not.toHaveBeenCalled();
+      it('has no visual map, only dropdowns and slider rows', async () => {
+        await openPosition();
+        expect(screen.queryByRole('radiogroup', { name: 'settings.perfOverlay.position.label' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'settings.perfOverlay.position.anchor' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /display\.label/ })).toBeInTheDocument();
+        for (const name of ['offsetX', 'offsetY']) expect(screen.getByRole('slider', { name: `settings.perfOverlay.position.${name}` })).toBeInTheDocument();
       });
 
-      it('moves the anchor with the arrow keys and keeps one tab stop', async () => {
+      it('puts Size in the Position container with the offsets, where its reset applies', async () => {
         await openPosition();
-        const radios = screen.getAllByRole('radio', { name: /settings\.perfOverlay\.position\.(top|bottom)(Left|Center|Right)$/ });
-        expect(radios.filter(r => r.getAttribute('tabindex') === '0')).toHaveLength(1);
-        fireEvent.keyDown(screen.getByRole('radio', { name: 'settings.perfOverlay.position.topLeft' }), { key: 'ArrowRight' });
-        await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ corner: 'top-center' }));
-        fireEvent.keyDown(screen.getByRole('radio', { name: 'settings.perfOverlay.position.topCenter' }), { key: 'ArrowDown' });
+        const size = screen.getByRole('slider', { name: 'settings.perfOverlay.size.label' });
+        const offset = screen.getByRole('slider', { name: 'settings.perfOverlay.position.offsetY' });
+        const look = screen.getByRole('slider', { name: 'settings.perfOverlay.plate.label' });
+        expect(size.closest('section')).toBe(offset.closest('section'));
+        expect(size.closest('section')).not.toBe(look.closest('section'));
+      });
+
+      it('picks one of six anchors from a dropdown', async () => {
+        await openPosition();
+        fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.position.anchor' }));
+        expect(await screen.findAllByRole('option')).toHaveLength(6);
+        fireEvent.click(screen.getByRole('option', { name: 'settings.perfOverlay.position.bottomCenter' }));
         await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ corner: 'bottom-center' }));
       });
 
@@ -691,7 +773,8 @@ describe('PerfOverlaySection', () => {
         await openPosition({ corner: 'top-center' });
         expect(screen.getByRole('slider', { name: 'settings.perfOverlay.position.offsetX' })).toBeDisabled();
         expect(screen.getByRole('slider', { name: 'settings.perfOverlay.position.offsetY' })).toBeEnabled();
-        fireEvent.click(screen.getByRole('radio', { name: 'settings.perfOverlay.position.topLeft' }));
+        fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.position.anchor' }));
+        fireEvent.click(await screen.findByRole('option', { name: 'settings.perfOverlay.position.topLeft' }));
         await waitFor(() => expect(screen.getByRole('slider', { name: 'settings.perfOverlay.position.offsetX' })).toBeEnabled());
       });
 
@@ -704,14 +787,6 @@ describe('PerfOverlaySection', () => {
         expect(patchPerfOverlay).not.toHaveBeenCalled();
         fireEvent.keyUp(slider, { key: 'ArrowRight' });
         await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ offsetY: 90 }));
-      });
-
-      it('picks one of six anchors', async () => {
-        await openPosition();
-        expect(screen.getAllByRole('radio', { name: /settings\.perfOverlay\.position\.(top|bottom)(Left|Center|Right)$/ })).toHaveLength(6);
-        expect(screen.getByRole('radio', { name: 'settings.perfOverlay.position.topLeft' })).toHaveAttribute('aria-checked', 'true');
-        fireEvent.click(screen.getByRole('radio', { name: 'settings.perfOverlay.position.bottomCenter' }));
-        await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ corner: 'bottom-center' }));
       });
 
       it('patches the display and sends an offset on release', async () => {

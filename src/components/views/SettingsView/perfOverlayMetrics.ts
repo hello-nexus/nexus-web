@@ -164,12 +164,12 @@ const SENSOR_TYPE_TAGS: Record<string, string> = {
 export const sensorTypeTag = (type: string): string =>
   SENSOR_TYPE_TAGS[type.toLowerCase()] ?? clampLabel(type).toUpperCase();
 
-/** The sensor types an auto metric can be pointed at, so its picker lists only fitting sensors. Null: any sensor. */
+/** The sensor types (as the monitoring list names them) an auto metric can be pointed at, so its picker lists only fitting sensors. Null: any sensor. */
 const METRIC_SENSOR_TYPES: Record<string, readonly string[]> = {
-  'gpu.temp': ['temperature'], 'gpu.hotspot': ['temperature'], 'gpu.memtemp': ['temperature'], 'cpu.temp': ['temperature'],
-  'gpu.load': ['load'], 'cpu.load': ['load'], 'gpu.clock': ['clock'], 'cpu.clock': ['clock'],
-  'gpu.power': ['power'], 'cpu.power': ['power'], 'gpu.fan': ['fan'],
-  'gpu.vram': ['data', 'smalldata'], 'ram.used': ['data', 'smalldata'],
+  'gpu.temp': ['Temperature'], 'gpu.hotspot': ['Temperature'], 'gpu.memtemp': ['Temperature'], 'cpu.temp': ['Temperature'],
+  'gpu.load': ['Load'], 'cpu.load': ['Load'], 'gpu.clock': ['Clock'], 'cpu.clock': ['Clock'],
+  'gpu.power': ['Power'], 'cpu.power': ['Power'], 'gpu.fan': ['Fan'],
+  'gpu.vram': ['Data', 'SmallData'], 'ram.used': ['Data', 'SmallData'],
 };
 
 export const matchingSensorTypes = (metric: string): readonly string[] | null => METRIC_SENSOR_TYPES[metric] ?? null;
@@ -223,19 +223,3 @@ export function presetNameTaken(otherNames: readonly string[], name: string): bo
 
 /** The native overlay ignores the horizontal offset for a centered anchor. */
 export const usesHorizontalOffset = (corner: PerfOverlayCorner): boolean => !corner.endsWith('center');
-
-const ANCHOR_COLUMNS = 3;
-
-/** The anchor an arrow key moves to on the picker's grid, staying put at an edge. Other keys return null. */
-export function nextAnchor(corner: PerfOverlayCorner, key: string): PerfOverlayCorner | null {
-  const at = PERF_OVERLAY_CORNERS.findIndex(c => c.value === corner);
-  if (at === -1) return null;
-  const col = at % ANCHOR_COLUMNS;
-  let target = at;
-  if (key === 'ArrowRight' && col < ANCHOR_COLUMNS - 1) target = at + 1;
-  else if (key === 'ArrowLeft' && col > 0) target = at - 1;
-  else if (key === 'ArrowDown' && at + ANCHOR_COLUMNS < PERF_OVERLAY_CORNERS.length) target = at + ANCHOR_COLUMNS;
-  else if (key === 'ArrowUp' && at - ANCHOR_COLUMNS >= 0) target = at - ANCHOR_COLUMNS;
-  else if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(key)) return null;
-  return PERF_OVERLAY_CORNERS[target]!.value;
-}

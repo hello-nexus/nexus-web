@@ -33,6 +33,7 @@ export const PerfOverlayPresetCard = memo(function PerfOverlayPresetCard({
       asDiv
       noPressedState={false}
       keepCase={preset.name !== null}
+      {...(preset.name !== null ? { labelClassName: styles.keepCaseLabel } : {})}
       label={name}
       thumbUrl={null}
       thumbStatic

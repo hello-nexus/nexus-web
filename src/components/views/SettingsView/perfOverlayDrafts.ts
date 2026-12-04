@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react';
-import type { PerfOverlayState } from '../../../api/perfOverlay';
 
 export type NumberDraftKey = 'scalePercent' | 'offsetX' | 'offsetY' | 'plateOpacity';
 export type ColorDraftKey = 'valueColor' | 'labelColor';
@@ -53,28 +52,3 @@ export class PerfOverlayDrafts {
 export function useDrafts(store: PerfOverlayDrafts): Drafts {
   return useSyncExternalStore(store.subscribe, store.getSnapshot);
 }
-
-const ITEM_PREFIX = 'item:';
-
-/** The state with every draft laid over it, so a preview shows a gesture before the service hears of it. */
-export function applyDrafts(state: PerfOverlayState, drafts: Drafts): PerfOverlayState {
-  const keys = Object.keys(drafts);
-  if (keys.length === 0) return state;
-  const next: PerfOverlayState = { ...state };
-  const items = state.items.map(i => ({ ...i }));
-  let itemsTouched = false;
-  const writable = next as unknown as Record<string, number | string>;
-  for (const key of keys) {
-    const value = drafts[key];
-    if (value === undefined) continue;
-    if (key.startsWith(ITEM_PREFIX)) {
-      const item = items.find(i => i.id === key.slice(ITEM_PREFIX.length));
-      if (item && typeof value === 'string') { item.color = value; itemsTouched = true; }
-    } else {
-      writable[key] = value;
-    }
-  }
-  if (itemsTouched) next.items = items;
-  return next;
-}
-

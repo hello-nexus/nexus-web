@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   allowedModes, applyPatchLocally, builtInFirst, clampLabel, defaultMetricLabel, defaultSensorLabel, hexToRgba,
-  matchingSensorTypes, newItemId, nextAnchor, presetNameTaken, removeItem, reorderItems, sensorTypeTag, setItemColor,
+  matchingSensorTypes, newItemId, presetNameTaken, removeItem, reorderItems, sensorTypeTag, setItemColor,
   setItemMode, sourceMissing, updateItem, usesHorizontalOffset,
 } from './perfOverlayMetrics';
 import { metricItem, PRESETS, SOURCES, stateOf } from './perfOverlayFixtures';
@@ -62,7 +62,7 @@ describe('labels', () => {
 
 describe('sources', () => {
   it('lists the sensor kinds an auto metric can be pointed at', () => {
-    expect(matchingSensorTypes('gpu.fan')).toEqual(['fan']);
+    expect(matchingSensorTypes('gpu.fan')).toEqual(['Fan']);
     expect(matchingSensorTypes('fps')).toBeNull();
   });
 
@@ -146,17 +146,8 @@ describe('hexToRgba', () => {
   });
 });
 
-describe('anchor picker', () => {
-  it('moves across the grid and stays at an edge', () => {
-    expect(nextAnchor('top-left', 'ArrowRight')).toBe('top-center');
-    expect(nextAnchor('top-right', 'ArrowRight')).toBe('top-right');
-    expect(nextAnchor('top-center', 'ArrowDown')).toBe('bottom-center');
-    expect(nextAnchor('bottom-left', 'ArrowUp')).toBe('top-left');
-    expect(nextAnchor('top-left', 'ArrowUp')).toBe('top-left');
-    expect(nextAnchor('top-left', 'Enter')).toBeNull();
-  });
-
-  it('ignores the horizontal offset only for a centered anchor', () => {
+describe('horizontal offset', () => {
+  it('is ignored only for a centered anchor', () => {
     expect(usesHorizontalOffset('top-center')).toBe(false);
     expect(usesHorizontalOffset('bottom-center')).toBe(false);
     expect(usesHorizontalOffset('top-left')).toBe(true);
