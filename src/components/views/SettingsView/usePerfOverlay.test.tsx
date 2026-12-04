@@ -1,8 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchPerfOverlay, patchPerfOverlay, type PerfOverlayState } from '../../../api/perfOverlay';
-import { toggleItem } from './perfOverlayMetrics';
-import { stateOf } from './perfOverlayFixtures';
+import { metricItem, stateOf } from './perfOverlayFixtures';
 import { usePerfOverlay } from './usePerfOverlay';
 
 vi.mock('../../../api/perfOverlay', async importOriginal => ({
@@ -40,21 +39,21 @@ describe('usePerfOverlay write ordering', () => {
     vi.mocked(patchPerfOverlay).mockImplementation(() => answers[n++]!.promise);
     const { result } = await ready();
 
-    const ids = () => result.current.state!.items.filter(i => i.on).map(i => i.id);
-    const edit = (id: string) => act(async () => {
-      void result.current.apply({ items: toggleItem(result.current.state!.items, id, true) });
+    const labels = () => result.current.state!.items.map(i => i.label);
+    const edit = (label: string) => act(async () => {
+      void result.current.apply({ items: [...result.current.state!.items, metricItem(`x${label}`, 'fps', label)] });
     });
-    const withAll = (...added: string[]) => added.reduce((acc, id) => toggleItem(acc, id, true), stateOf().items);
-    await edit('fps');
-    await edit('ram.used');
-    await act(async () => { answers[0]!.resolve(stateOf({ items: withAll('fps') })); });
-    expect(ids()).toContain('ram.used');
-    await edit('system.time');
-    await act(async () => { answers[1]!.resolve(stateOf({ items: withAll('fps', 'ram.used') })); });
-    expect(ids()).toEqual(expect.arrayContaining(['fps', 'ram.used', 'system.time']));
-    server = stateOf({ items: withAll('fps', 'ram.used', 'system.time') });
+    const withAll = (...added: string[]) => [...stateOf().items, ...added.map(l => metricItem(`x${l}`, 'fps', l))];
+    await edit('A');
+    await edit('B');
+    await act(async () => { answers[0]!.resolve(stateOf({ items: withAll('A') })); });
+    expect(labels()).toContain('B');
+    await edit('C');
+    await act(async () => { answers[1]!.resolve(stateOf({ items: withAll('A', 'B') })); });
+    expect(labels()).toEqual(expect.arrayContaining(['A', 'B', 'C']));
+    server = stateOf({ items: withAll('A', 'B', 'C') });
     await act(async () => { answers[2]!.resolve(server); });
-    expect(ids()).toEqual(expect.arrayContaining(['fps', 'ram.used', 'system.time']));
+    expect(labels()).toEqual(expect.arrayContaining(['A', 'B', 'C']));
   });
 
   it('ignores answers that arrive in reverse order', async () => {

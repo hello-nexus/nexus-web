@@ -1,13 +1,11 @@
 // A web mock of the native overlay. Sizes are in em, so one font-size scales the whole thing.
 
+// Fills the effect card's thumbnail, leaving the lower part to the card's own caption.
 .card {
-  position: relative;
-  height: 76px;
-  border-radius: calc(var(--radius) - 2px);
-  overflow: hidden;
-  background: var(--bg-elevated);
+  position: absolute;
+  inset: 0 0 28% 0;
+  pointer-events: none;
 }
-
 
 .cardBox {
   position: absolute;

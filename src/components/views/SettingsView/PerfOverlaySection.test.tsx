@@ -2,10 +2,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PerfOverlaySection } from './PerfOverlaySection';
 import {
-  deletePerfOverlayPreset, resetPerfOverlayPreset, fetchPerfOverlay, patchPerfOverlay, renamePerfOverlayPreset, savePerfOverlayPreset,
+  deletePerfOverlayPreset, resetPerfOverlayPart, fetchPerfOverlay, fetchPerfOverlaySources, patchPerfOverlay, renamePerfOverlayPreset, savePerfOverlayPreset,
   setPerfOverlayEditing, type PerfOverlayState,
 } from '../../../api/perfOverlay';
-import { CATALOG, stateOf } from './perfOverlayFixtures';
+import { metricItem, SOURCES, stateOf } from './perfOverlayFixtures';
 import { applyPatchLocally } from './perfOverlayMetrics';
 
 vi.mock('../../../lib/i18n', () => ({
@@ -19,7 +19,8 @@ vi.mock('../../../api/perfOverlay', async importOriginal => ({
   fetchPerfOverlay: vi.fn(),
   patchPerfOverlay: vi.fn(),
   savePerfOverlayPreset: vi.fn(),
-  resetPerfOverlayPreset: vi.fn(),
+  resetPerfOverlayPart: vi.fn(),
+  fetchPerfOverlaySources: vi.fn(),
   setPerfOverlayEditing: vi.fn(),
   renamePerfOverlayPreset: vi.fn(),
   deletePerfOverlayPreset: vi.fn(),
@@ -56,7 +57,13 @@ vi.mock('../../common/SortableList/SortableList', () => ({
   ),
 }));
 
-const itemToggle = (id: string) => screen.getByRole('switch', { name: `settings.perfOverlay.item.toggle:settings.perfOverlay.item.${id}` });
+const rowButton = (re: RegExp) => screen.getAllByRole('button', { expanded: false, name: re })[0]!;
+const rows = () => screen.getAllByRole('listitem');
+const resetButtons = () => screen.getAllByRole('button', { name: 'settings.perfOverlay.presets.resetDefaults' });
+// Position, then Look (the left column), then Data (the right one).
+const POSITION_RESET = 0;
+const LOOK_RESET = 1;
+const DATA_RESET = 2;
 const lastPatch = () => vi.mocked(patchPerfOverlay).mock.calls.at(-1)![0];
 
 // The mocked service keeps what it is sent, so a refetch after a write reads it back as the real one does.
@@ -79,7 +86,8 @@ describe('PerfOverlaySection', () => {
     vi.mocked(savePerfOverlayPreset).mockResolvedValue({ kind: 'ok', state: stateOf() });
     vi.mocked(renamePerfOverlayPreset).mockResolvedValue({ kind: 'ok', state: stateOf() });
     vi.mocked(deletePerfOverlayPreset).mockResolvedValue({ kind: 'ok', state: stateOf() });
-    vi.mocked(resetPerfOverlayPreset).mockResolvedValue({ kind: 'ok', state: stateOf() });
+    vi.mocked(resetPerfOverlayPart).mockResolvedValue({ kind: 'ok', state: stateOf() });
+    vi.mocked(fetchPerfOverlaySources).mockResolvedValue(SOURCES);
   });
 
   it('macOS: renders nothing and never asks the service', () => {
@@ -127,59 +135,93 @@ describe('PerfOverlaySection', () => {
       const dialog = await openModal();
       expect(within(dialog).queryByRole('img')).toBeNull();
       for (const id of ['fps', 'frames', 'strip', 'standard', 'detailed']) {
-        expect(within(dialog).getByRole('button', { name: new RegExp(`settings\\.perfOverlay\\.preset\\.${id}$`) })).toBeInTheDocument();
+        expect(within(dialog).getByRole('button', { name: `settings.perfOverlay.preset.${id}` })).toBeInTheDocument();
       }
       expect(within(dialog).getByRole('button', { name: 'My strip' })).toBeInTheDocument();
     });
 
     it('highlights the selected preset and applies another on click', async () => {
       const dialog = await openModal();
-      expect(within(dialog).getByRole('button', { name: /preset\.standard$/ })).toHaveAttribute('aria-pressed', 'true');
-      fireEvent.click(within(dialog).getByRole('button', { name: /preset\.strip$/ }));
+      expect(within(dialog).getByRole('button', { name: 'settings.perfOverlay.preset.standard' })).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'settings.perfOverlay.preset.strip' }));
       await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ preset: 'strip' }));
-      await waitFor(() => expect(within(dialog).getByRole('button', { name: /preset\.strip$/ })).toHaveAttribute('aria-pressed', 'true'));
+      await waitFor(() => expect(within(dialog).getByRole('button', { name: 'settings.perfOverlay.preset.strip' })).toHaveAttribute('aria-pressed', 'true'));
     });
 
-    const customizedPresets = () => stateOf().presets.map(p => (p.id === 'standard' ? { ...p, customized: true } : p));
 
-    it('shows no Edited badge', async () => {
-      const dialog = await openModal({ presets: customizedPresets() });
-      expect(within(dialog).queryByText(/edited/i)).toBeNull();
-    });
-
-    it('offers Reset to defaults for a built-in, disabled until it is customized', async () => {
+    it('shows no Edited badge and no tabs', async () => {
       const dialog = await openModal();
-      expect(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.resetDefaults' })).toBeDisabled();
+      expect(within(dialog).queryByText(/edited/i)).toBeNull();
+      expect(within(dialog).queryByRole('tab')).toBeNull();
     });
 
-    it('asks first, then resets the selected customized built-in and applies the answer', async () => {
-      const dialog = await openModal({ presets: customizedPresets() });
-      fireEvent.click(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.resetDefaults' }));
-      expect(resetPerfOverlayPreset).not.toHaveBeenCalled();
-      const buttons = await screen.findAllByRole('button', { name: 'settings.perfOverlay.presets.resetDefaults' });
+    it('lays out Position, Look and Data as containers in one view', async () => {
+      const dialog = await openModal();
+      for (const title of ['position.label', 'tab.look', 'tab.data']) {
+        expect(within(dialog).getByText(`settings.perfOverlay.${title}`, { selector: 'h2, h3, h4, span, div' })).toBeInTheDocument();
+      }
+      expect(within(dialog).getByRole('radiogroup', { name: 'settings.perfOverlay.position.label' })).toBeInTheDocument();
+      expect(within(dialog).getByRole('radiogroup', { name: 'settings.perfOverlay.look.layout' })).toBeInTheDocument();
+      expect(within(dialog).getAllByRole('listitem')).toHaveLength(4);
+    });
+
+    it('has a Reset to defaults at the bottom of each of the three containers, disabled until the part differs', async () => {
+      await openModal();
+      expect(resetButtons()).toHaveLength(3);
+      resetButtons().forEach(b => expect(b).toBeDisabled());
+    });
+
+    it('enables each Reset only for its own part', async () => {
+      await openModal({ resettable: { data: true, look: false, position: true } });
+      expect(resetButtons()[POSITION_RESET]).toBeEnabled();
+      expect(resetButtons()[LOOK_RESET]).toBeDisabled();
+      expect(resetButtons()[DATA_RESET]).toBeEnabled();
+    });
+
+    it('asks first, then resets the part and applies the answer', async () => {
+      await openModal({ resettable: { data: true, look: true, position: true } });
+      fireEvent.click(resetButtons()[LOOK_RESET]!);
+      expect(resetPerfOverlayPart).not.toHaveBeenCalled();
+      expect(await screen.findByText(/reset\.confirmLook/)).toBeInTheDocument();
+      const buttons = screen.getAllByRole('button', { name: 'settings.perfOverlay.presets.resetDefaults' });
       fireEvent.click(buttons[buttons.length - 1]!);
-      await waitFor(() => expect(resetPerfOverlayPreset).toHaveBeenCalledWith('standard'));
+      await waitFor(() => expect(resetPerfOverlayPart).toHaveBeenCalledWith('look'));
+    });
+
+    it('resets the data and the position parts too', async () => {
+      await openModal({ resettable: { data: true, look: true, position: true } });
+      for (const [index, part] of [[DATA_RESET, 'data'], [POSITION_RESET, 'position']] as const) {
+        fireEvent.click(resetButtons()[index]!);
+        const buttons = await screen.findAllByRole('button', { name: 'settings.perfOverlay.presets.resetDefaults' });
+        fireEvent.click(buttons[buttons.length - 1]!);
+        await waitFor(() => expect(resetPerfOverlayPart).toHaveBeenCalledWith(part));
+      }
     });
 
     it('cancelling the reset confirm sends nothing', async () => {
-      const dialog = await openModal({ presets: customizedPresets() });
-      fireEvent.click(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.resetDefaults' }));
+      await openModal({ resettable: { data: true, look: false, position: false } });
+      fireEvent.click(resetButtons()[DATA_RESET]!);
       fireEvent.click(await screen.findByRole('button', { name: 'confirm.cancel' }));
-      expect(resetPerfOverlayPreset).not.toHaveBeenCalled();
+      expect(resetPerfOverlayPart).not.toHaveBeenCalled();
     });
 
-    it('keeps the reset confirm open with an error when the reset fails', async () => {
-      const dialog = await openModal({ presets: customizedPresets() });
-      vi.mocked(resetPerfOverlayPreset).mockResolvedValueOnce({ kind: 'failed' });
-      fireEvent.click(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.resetDefaults' }));
+    it('keeps the reset confirm open with an error when the reset is refused', async () => {
+      await openModal({ resettable: { data: true, look: false, position: false } });
+      vi.mocked(resetPerfOverlayPart).mockResolvedValueOnce({ kind: 'failed' });
+      fireEvent.click(resetButtons()[DATA_RESET]!);
       const buttons = await screen.findAllByRole('button', { name: 'settings.perfOverlay.presets.resetDefaults' });
       fireEvent.click(buttons[buttons.length - 1]!);
       expect(await screen.findByText('settings.perfOverlay.presets.resetFailed')).toBeInTheDocument();
     });
 
-    it('hides Reset to defaults for a saved preset, which keeps rename and delete', async () => {
+    it('hides the Data and Look resets for a saved preset, which has nothing shipped to restore; Position stays', async () => {
+      await openModal({ preset: 'u-1', resettable: { data: true, look: true, position: true } });
+      expect(resetButtons()).toHaveLength(1);
+      expect(resetButtons()[0]).toBeEnabled();
+    });
+
+    it('keeps rename and delete for a saved preset', async () => {
       const dialog = await openModal({ preset: 'u-1' });
-      expect(within(dialog).queryByRole('button', { name: 'settings.perfOverlay.presets.resetDefaults' })).toBeNull();
       expect(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.renameNamed:My strip' })).toBeInTheDocument();
     });
 
@@ -188,9 +230,9 @@ describe('PerfOverlaySection', () => {
       expect(within(dialog).queryByText('settings.perfOverlay.preset.custom')).toBeNull();
     });
 
+
     it('sends a look edit as a plain patch, with nothing about a modified state', async () => {
       await openModal();
-      fireEvent.click(screen.getByRole('tab', { name: /tab\.look/ }));
       fireEvent.click(await screen.findByRole('switch', { name: /look\.outline/ }));
       await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ outline: false }));
     });
@@ -213,16 +255,62 @@ describe('PerfOverlaySection', () => {
       expect(savePerfOverlayPreset).not.toHaveBeenCalled();
     });
 
-    it('renames a saved preset and offers no rename or delete on a built-in', async () => {
+    it('renames a saved preset', async () => {
       const dialog = await openModal();
-      expect(within(dialog).getAllByRole('button', { name: /presets\.renameNamed/ })).toHaveLength(1);
       fireEvent.click(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.renameNamed:My strip' }));
       const input = await screen.findByRole('textbox');
       expect(input).toHaveValue('My strip');
+      expect(screen.queryByText('settings.perfOverlay.presets.renameDefaultHint')).toBeNull();
       fireEvent.change(input, { target: { value: 'Renamed' } });
       const buttons = screen.getAllByRole('button', { name: 'settings.perfOverlay.presets.rename' });
       fireEvent.click(buttons[buttons.length - 1]!);
       await waitFor(() => expect(renamePerfOverlayPreset).toHaveBeenCalledWith('u-1', 'Renamed'));
+    });
+
+    it('offers rename on every preset, built-ins included, and delete only on a saved one', async () => {
+      const dialog = await openModal();
+      expect(within(dialog).getAllByRole('button', { name: /presets\.renameNamed/ })).toHaveLength(6);
+      expect(within(dialog).getAllByRole('button', { name: /presets\.deleteNamed/ })).toHaveLength(1);
+    });
+
+    it('renames a built-in, prefilled with its shown name, with a hint about the default', async () => {
+      const dialog = await openModal();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.renameNamed:settings.perfOverlay.preset.strip' }));
+      const input = await screen.findByRole('textbox');
+      expect(input).toHaveValue('settings.perfOverlay.preset.strip');
+      expect(screen.getByText('settings.perfOverlay.presets.renameDefaultHint')).toBeInTheDocument();
+      fireEvent.change(input, { target: { value: 'Night' } });
+      const buttons = screen.getAllByRole('button', { name: 'settings.perfOverlay.presets.rename' });
+      fireEvent.click(buttons[buttons.length - 1]!);
+      await waitFor(() => expect(renamePerfOverlayPreset).toHaveBeenCalledWith('strip', 'Night'));
+    });
+
+    it('clearing a built-in name, or typing its default text, restores the default (an empty name)', async () => {
+      const dialog = await openModal();
+      const open = async () => {
+        fireEvent.click(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.renameNamed:settings.perfOverlay.preset.fps' }));
+        return screen.findByRole('textbox');
+      };
+      fireEvent.change(await open(), { target: { value: '' } });
+      let buttons = screen.getAllByRole('button', { name: 'settings.perfOverlay.presets.rename' });
+      fireEvent.click(buttons[buttons.length - 1]!);
+      await waitFor(() => expect(renamePerfOverlayPreset).toHaveBeenLastCalledWith('fps', ''));
+      fireEvent.change(await open(), { target: { value: 'settings.perfOverlay.preset.fps' } });
+      buttons = screen.getAllByRole('button', { name: 'settings.perfOverlay.presets.rename' });
+      fireEvent.click(buttons[buttons.length - 1]!);
+      await waitFor(() => expect(renamePerfOverlayPreset).toHaveBeenCalledTimes(2));
+      expect(renamePerfOverlayPreset).toHaveBeenLastCalledWith('fps', '');
+    });
+
+    it('shows a name the user set verbatim, and refuses a name another preset shows', async () => {
+      const presets = stateOf().presets.map(p => (p.id === 'fps' ? { ...p, name: 'Quick look' } : p));
+      const dialog = await openModal({ presets });
+      expect(within(dialog).getByRole('button', { name: 'Quick look' })).toBeInTheDocument();
+      expect(within(dialog).queryByRole('button', { name: 'settings.perfOverlay.preset.fps' })).toBeNull();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.renameNamed:Quick look' }));
+      fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'my strip' } });
+      expect(await screen.findByText('settings.perfOverlay.presets.duplicateName')).toBeInTheDocument();
+      expect(renamePerfOverlayPreset).not.toHaveBeenCalled();
     });
 
     it('deletes a saved preset after confirming', async () => {
@@ -241,56 +329,133 @@ describe('PerfOverlaySection', () => {
       expect(nameRow.contains(rename)).toBe(true);
     });
 
-    it('lists every catalog item in one list, with no separate on-screen or add lists', async () => {
+    it('lists only the shown items, as one-liners with no on/off switch and no pencil', async () => {
       const dialog = await openModal();
-      expect(within(dialog).queryByText('settings.perfOverlay.data.shown')).toBeNull();
-      expect(within(dialog).getAllByRole('switch', { name: /item\.toggle/ })).toHaveLength(CATALOG.length);
-      expect(within(dialog).getAllByRole('listitem')).toHaveLength(CATALOG.length);
+      expect(rows()).toHaveLength(4);
+      expect(within(dialog).queryByRole('switch', { name: /item\.toggle/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: /edit/i })).toBeNull();
+      const row = rowButton(/item\.gpu\.load/);
+      expect(row).toHaveTextContent('GPU');
+      expect(row).toHaveTextContent('settings.perfOverlay.mode.number');
     });
 
-    it('turns a metric on and off in place without moving it', async () => {
+    it('opens the options under a row on click, one row at a time, and collapses on a second click', async () => {
       await openModal();
-      expect(itemToggle('fps')).not.toBeChecked();
-      fireEvent.click(itemToggle('fps'));
-      await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalled());
-      const items = lastPatch().items!;
-      expect(items.find(i => i.id === 'fps')!.on).toBe(true);
-      expect(items.map(i => i.id)).toEqual(server.items.map(i => i.id));
-      fireEvent.click(itemToggle('gpu.temp'));
-      await waitFor(() => expect(lastPatch().items!.find(i => i.id === 'gpu.temp')!.on).toBe(false));
+      expect(screen.queryByRole('textbox', { name: 'settings.perfOverlay.data.label' })).toBeNull();
+      fireEvent.click(rowButton(/item\.gpu\.load/));
+      expect(screen.getByRole('textbox', { name: 'settings.perfOverlay.data.label' })).toHaveValue('GPU');
+      expect(screen.getByRole('radiogroup', { name: 'settings.perfOverlay.data.displayAs' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'settings.perfOverlay.data.remove' })).toBeInTheDocument();
+      fireEvent.click(rowButton(/item\.cpu\.load/));
+      expect(screen.getAllByRole('textbox', { name: 'settings.perfOverlay.data.label' })).toHaveLength(1);
+      expect(screen.getByRole('textbox', { name: 'settings.perfOverlay.data.label' })).toHaveValue('CPU');
+      fireEvent.click(screen.getByRole('button', { expanded: true, name: /item\.cpu\.load/ }));
+      expect(screen.queryByRole('textbox', { name: 'settings.perfOverlay.data.label' })).toBeNull();
     });
 
-    it('reorders the whole list and sends every item', async () => {
+    it('renames a row on Enter, trimmed and capped at six characters', async () => {
       await openModal();
-      const before = server.items.map(i => i.id);
-      fireEvent.click(screen.getByRole('button', { name: 'test-reverse' }));
-      await waitFor(() => expect(lastPatch().items!.map(i => i.id)).toEqual([...before].reverse()));
-      expect(lastPatch().items).toHaveLength(CATALOG.length);
+      fireEvent.click(rowButton(/item\.gpu\.load/));
+      const input = screen.getByRole('textbox', { name: 'settings.perfOverlay.data.label' });
+      fireEvent.change(input, { target: { value: '  ABCDEFGH ' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await waitFor(() => expect(lastPatch().items![0]!.label).toBe('ABCDEF'));
     });
 
-    it('offers only the allowed modes per item and patches a mode change', async () => {
+    it('refuses an empty label and shows the saved one again', async () => {
       await openModal();
-      const group = screen.getByRole('radiogroup', { name: 'settings.perfOverlay.mode.label:settings.perfOverlay.item.gpu.load' });
+      fireEvent.click(rowButton(/item\.gpu\.load/));
+      const input = screen.getByRole('textbox', { name: 'settings.perfOverlay.data.label' });
+      fireEvent.change(input, { target: { value: '   ' } });
+      fireEvent.blur(input);
+      expect(patchPerfOverlay).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.getByRole('textbox', { name: 'settings.perfOverlay.data.label' })).toHaveValue('GPU'));
+    });
+
+    it('offers only the modes the source allows and patches a change', async () => {
+      await openModal();
+      fireEvent.click(rowButton(/item\.gpu\.load/));
+      let group = screen.getByRole('radiogroup', { name: 'settings.perfOverlay.data.displayAs' });
       expect(within(group).getAllByRole('radio')).toHaveLength(3);
       fireEvent.click(within(group).getByRole('radio', { name: 'settings.perfOverlay.mode.bar' }));
-      await waitFor(() => expect(lastPatch().items!.find(i => i.id === 'gpu.load')).toEqual({ id: 'gpu.load', show: 'bar', color: null, on: true }));
-      expect(screen.queryByRole('radiogroup', { name: /mode\.label:settings\.perfOverlay\.item\.gpu\.fan/ })).toBeNull();
+      await waitFor(() => expect(lastPatch().items![0]!.show).toBe('bar'));
+      fireEvent.click(rowButton(/item\.frametime/));
+      group = screen.getByRole('radiogroup', { name: 'settings.perfOverlay.data.displayAs' });
+      expect(within(group).getAllByRole('radio').map(r => r.textContent)).toEqual(['settings.perfOverlay.mode.number', 'settings.perfOverlay.mode.graph']);
     });
 
-    it('keeps an unavailable metric visible, dimmed, with a reason and no way to turn it on', async () => {
+    it('removes a row', async () => {
       await openModal();
-      const toggle = itemToggle('gpu.fan');
-      expect(toggle).toBeDisabled();
-      expect(toggle.closest('[data-unavailable]')).toHaveAttribute('data-unavailable', 'true');
+      fireEvent.click(rowButton(/item\.gpu\.temp/));
+      fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.remove' }));
+      await waitFor(() => expect(lastPatch().items!.map(i => i.id)).toEqual(['i1', 'i3', 'i4']));
+    });
+
+    it('reorders the rows and sends the whole list', async () => {
+      await openModal();
+      fireEvent.click(screen.getByRole('button', { name: 'test-reverse' }));
+      await waitFor(() => expect(lastPatch().items!.map(i => i.id)).toEqual(['i4', 'i3', 'i2', 'i1']));
+    });
+
+    it('points a metric row at a sensor: Auto first, then the sensors of its kind, and the item carries only the sensor', async () => {
+      await openModal({ items: [metricItem('i1', 'gpu.fan', 'GPU')] });
+      fireEvent.click(rowButton(/item\.gpu\.fan|gpu\.fan/));
+      fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.sensor' }));
+      expect(await screen.findByRole('option', { name: 'settings.perfOverlay.data.sensorAuto:GPU Fan 1' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('option', { name: 'System Fan 3' }));
+      await waitFor(() => expect(lastPatch().items![0]).toEqual({ id: 'i1', label: 'GPU', sensor: 'mb/fan/3', show: 'number', color: null }));
+    });
+
+    it('adds a row opened on its picker, and only creates the item once a source is picked', async () => {
+      await openModal();
+      fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.add' }));
+      expect(patchPerfOverlay).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'settings.perfOverlay.data.sensor' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.sensor' }));
+      fireEvent.click(await screen.findByRole('option', { name: 'System Fan 3' }));
+      await waitFor(() => expect(lastPatch().items!.at(-1)).toEqual({ id: 'i5', label: 'MB', sensor: 'mb/fan/3', show: 'number', color: null }));
+      expect(await screen.findByRole('textbox', { name: 'settings.perfOverlay.data.label' })).toHaveValue('MB');
+    });
+
+    it('starts a metric with its group label and the first allowed mode', async () => {
+      await openModal();
+      fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.add' }));
+      fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.sensor' }));
+      fireEvent.click(await screen.findByRole('option', { name: 'settings.perfOverlay.item.ram.used' }));
+      await waitFor(() => expect(lastPatch().items!.at(-1)).toMatchObject({ metric: 'ram.used', label: 'RAM', show: 'number' }));
+    });
+
+    it('cancels an added row with Remove, sending nothing', async () => {
+      await openModal();
+      fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.add' }));
+      fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.remove' }));
+      expect(patchPerfOverlay).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: 'settings.perfOverlay.data.sensor' })).toBeNull();
+    });
+
+    it('disables Add at the item cap', async () => {
+      const many = Array.from({ length: 32 }, (_, n) => metricItem(`i${n + 1}`, 'gpu.load', 'GPU'));
+      await openModal({ items: many });
+      expect(screen.getByRole('button', { name: 'settings.perfOverlay.data.add' })).toBeDisabled();
+    });
+
+    it('keeps a row whose source is missing, dimmed, with a reason when opened', async () => {
+      await openModal({ items: [metricItem('i1', 'cpu.power', 'CPU')] });
+      const row = rows()[0]!;
+      expect(row).toHaveAttribute('data-unavailable', 'true');
+      fireEvent.click(rowButton(/cpu\.power/));
       expect(screen.getByText('settings.perfOverlay.item.unavailable')).toBeInTheDocument();
     });
 
-    it('patches a per-item color and clears it', async () => {
-      await openModal({ items: [{ id: 'gpu.load', show: 'number', color: '#112233', on: true }] });
-      fireEvent.click(screen.getByRole('button', { name: /^settings\.perfOverlay\.color\.swatchLabel:settings\.perfOverlay\.item\.colorFor:settings\.perfOverlay\.item\.gpu\.load\|#112233$/ }));
+    it('shows the color as a read-only dot on the row, and edits it in the options', async () => {
+      await openModal({ items: [{ ...metricItem('i1', 'gpu.load', 'GPU'), color: '#112233' }] });
+      expect(screen.queryByRole('button', { name: /colorFor/ })).toBeNull();
+      fireEvent.click(rowButton(/item\.gpu\.load/));
+      fireEvent.click(screen.getByRole('button', { name: /colorFor.*#112233/ }));
       fireEvent.click(await screen.findByRole('button', { name: 'settings.perfOverlay.item.colorReset' }));
       await waitFor(() => expect(lastPatch().items![0]!.color).toBeNull());
     });
+
 
     it('reports a full preset list with the cap message and a bad name with its own', async () => {
       await openModal();
@@ -335,7 +500,7 @@ describe('PerfOverlaySection', () => {
     it('reads the service back once after a write settles', async () => {
       await openModal();
       const reads = vi.mocked(fetchPerfOverlay).mock.calls.length;
-      fireEvent.click(itemToggle('fps'));
+      fireEvent.click(screen.getByRole('switch', { name: /look\.outline/ }));
       await waitFor(() => expect(vi.mocked(fetchPerfOverlay).mock.calls.length).toBe(reads + 1));
     });
 
@@ -343,15 +508,15 @@ describe('PerfOverlaySection', () => {
       await openModal();
       vi.mocked(patchPerfOverlay).mockResolvedValueOnce(null);
       const reads = vi.mocked(fetchPerfOverlay).mock.calls.length;
-      fireEvent.click(itemToggle('fps'));
+      fireEvent.click(screen.getByRole('switch', { name: /look\.outline/ }));
       await waitFor(() => expect(vi.mocked(fetchPerfOverlay).mock.calls.length).toBeGreaterThan(reads));
     });
 
     it('moves focus into the color popover on open and back to the swatch on Escape', async () => {
       await openModal();
-      const swatch = screen.getByRole('button', { name: /swatchLabel:settings\.perfOverlay\.item\.colorFor:settings\.perfOverlay\.item\.gpu\.load/ });
+      const swatch = screen.getByRole('button', { name: /swatchLabel:settings\.perfOverlay\.look\.valueColor/ });
       fireEvent.click(swatch);
-      const popover = await screen.findByRole('dialog', { name: /item\.colorFor/ });
+      const popover = await screen.findByRole('dialog', { name: /look\.valueColor/ });
       await waitFor(() => expect(popover.contains(document.activeElement)).toBe(true));
       fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
       await waitFor(() => expect(swatch).toHaveFocus());
@@ -448,11 +613,7 @@ describe('PerfOverlaySection', () => {
     });
 
     describe('Look', () => {
-      const openLook = async (patch: Partial<PerfOverlayState> = {}) => {
-        const dialog = await openModal(patch);
-        fireEvent.click(within(dialog).getByRole('tab', { name: /tab\.look/ }));
-        return dialog;
-      };
+      const openLook = (patch: Partial<PerfOverlayState> = {}) => openModal(patch);
 
       it('patches layout, outline, warning colors and graph size', async () => {
         await openLook();
@@ -476,7 +637,7 @@ describe('PerfOverlaySection', () => {
       });
 
       it('hides graph size when no item is a graph', async () => {
-        await openLook({ items: [{ id: 'gpu.load', show: 'number', color: null, on: true }] });
+        await openLook({ items: [metricItem('i1', 'gpu.load', 'GPU')] });
         expect(screen.queryByText('settings.perfOverlay.look.graphSize')).toBeNull();
       });
 
@@ -501,11 +662,7 @@ describe('PerfOverlaySection', () => {
     });
 
     describe('Position', () => {
-      const openPosition = async (patch: Partial<PerfOverlayState> = {}) => {
-        const dialog = await openModal(patch);
-        fireEvent.click(within(dialog).getByRole('tab', { name: /position\.label/ }));
-        return dialog;
-      };
+      const openPosition = (patch: Partial<PerfOverlayState> = {}) => openModal(patch);
 
       it('draws the overlay on the map and moves it with a draft offset before anything is sent', async () => {
         await openPosition({ corner: 'bottom-right' });

@@ -3,6 +3,7 @@ import type { PerfOverlayCorner, PerfOverlayState } from '../../../api/perfOverl
 import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { useTranslation } from '../../../lib/i18n';
 import { applyDrafts, useDrafts, type PerfOverlayDrafts } from './perfOverlayDrafts';
+import type { SensorInfo } from './perfOverlayPreviewModel';
 import { nextAnchor, presetFieldsOf, PERF_OVERLAY_CORNERS, usesHorizontalOffset } from './perfOverlayMetrics';
 import { PerfOverlayView } from './PerfOverlayPreview';
 import styles from './PerfOverlayModal.module.scss';
@@ -16,6 +17,7 @@ const MAP_FACTOR = MAP_WIDTH / REFERENCE_WIDTH;
 interface AnchorPickerProps {
   state: PerfOverlayState;
   store: PerfOverlayDrafts;
+  sensors: SensorInfo;
   label: string;
   disabled: boolean;
   onChange: (corner: PerfOverlayCorner) => void;
@@ -25,7 +27,7 @@ interface AnchorPickerProps {
  * A miniature display with the overlay on it, drawn to scale, and six anchor buttons over it as a radio group:
  * one tab stop, arrow keys move the choice across the grid. Offsets and the size slider move the overlay on the map.
  */
-export function PerfOverlayAnchorPicker({ state, store, label, disabled, onChange }: AnchorPickerProps) {
+export function PerfOverlayAnchorPicker({ state, store, sensors, label, disabled, onChange }: AnchorPickerProps) {
   const { t } = useTranslation();
   const refs = useRef(new Map<PerfOverlayCorner, HTMLButtonElement>());
   const view = applyDrafts(state, useDrafts(store));
@@ -55,7 +57,7 @@ export function PerfOverlayAnchorPicker({ state, store, label, disabled, onChang
   return (
     <div className={styles.anchorScreen} style={{ width: MAP_WIDTH, height: MAP_HEIGHT }} role="radiogroup" aria-label={label}>
       <div className={styles.mapOverlay} style={overlayStyle}>
-        <PerfOverlayView look={presetFieldsOf(view)} catalog={state.catalog} />
+        <PerfOverlayView look={presetFieldsOf(view)} sensors={sensors} />
       </div>
       {PERF_OVERLAY_CORNERS.map(c => (
         <HoverTooltip key={c.value} body={t(c.labelKey)} side="top">

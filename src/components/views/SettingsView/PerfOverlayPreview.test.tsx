@@ -1,47 +1,56 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
-import { PerfOverlayPreview } from './PerfOverlayPreview';
-import { CATALOG, PRESETS } from './perfOverlayFixtures';
+import { describe, expect, it } from 'vitest';
+import { PerfOverlayPreview, PerfOverlayView } from './PerfOverlayPreview';
+import { metricItem, PRESETS } from './perfOverlayFixtures';
 import type { PerfOverlayLook } from '../../../api/perfOverlay';
 
-vi.mock('../../../lib/i18n', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
-
 const look = PRESETS[3]!.config;
-const item = (id: string, show: 'number' | 'graph' | 'bar' = 'number') => ({ id, show, color: null, on: true });
-const WIDE = [
-  ...CATALOG,
-  { id: 'gpu.hotspot', group: 'gpu', modes: ['number' as const], available: true },
-  { id: 'gpu.vram', group: 'gpu', modes: ['number' as const, 'bar' as const], available: true },
-  { id: 'cpu.cores', group: 'cpu', modes: ['bar' as const], available: true },
-];
+const m = metricItem;
 
-describe('PerfOverlayPreview', () => {
-  it('draws the group tag once per block', () => {
-    render(<PerfOverlayPreview look={look} catalog={CATALOG} />);
-    expect(screen.getAllByText('settings.perfOverlay.metric.gpu')).toHaveLength(1);
+describe('PerfOverlayView', () => {
+  it('draws the group label once per block', () => {
+    render(<PerfOverlayView look={look} />);
+    expect(screen.getAllByText('GPU')).toHaveLength(1);
+    expect(screen.getAllByText('CPU')).toHaveLength(1);
   });
 
   it('shows a hotspot prefix, megabyte units and the frame graph without a sub-label when no bar is shown', () => {
-    const l: PerfOverlayLook = { ...look, items: [item('gpu.hotspot'), item('frametime', 'graph')] };
-    const { container } = render(<PerfOverlayPreview look={l} catalog={WIDE} />);
+    const l: PerfOverlayLook = { ...look, items: [m('a', 'gpu.hotspot', 'GPU'), m('b', 'frametime', 'FPS', 'graph')] };
+    const { container } = render(<PerfOverlayView look={l} />);
     expect(screen.getByText('HOT')).toBeInTheDocument();
     expect(screen.queryByText('FRAME')).toBeNull();
     expect(container.querySelector('svg')).not.toBeNull();
   });
 
   it('labels bars and the frame graph once a bar is shown, and gives each core a track', () => {
-    const l: PerfOverlayLook = { ...look, items: [item('gpu.vram', 'bar'), item('cpu.cores', 'bar'), item('frametime', 'graph')] };
-    const { container } = render(<PerfOverlayPreview look={l} catalog={WIDE} />);
+    const l: PerfOverlayLook = { ...look, items: [m('a', 'gpu.vram', 'GPU', 'bar'), m('b', 'cpu.cores', 'CPU', 'bar'), m('c', 'frametime', 'FPS', 'graph')] };
+    const { container } = render(<PerfOverlayView look={l} />);
     expect(screen.getByText('VRAM')).toBeInTheDocument();
     expect(screen.getByText('FRAME')).toBeInTheDocument();
     expect(screen.getByText('MB')).toBeInTheDocument();
     expect(container.querySelectorAll('[class*="cores"] i').length).toBeGreaterThan(4);
   });
 
-  it('strip: shows the frame time after the sparkline', () => {
-    const l: PerfOverlayLook = { ...look, layout: 'strip', items: [item('fps'), item('frametime', 'graph')] };
-    const { container } = render(<PerfOverlayPreview look={l} catalog={CATALOG} />);
+  it('draws a user label as the line label', () => {
+    const l: PerfOverlayLook = { ...look, items: [{ id: 'a', label: 'CASE', sensor: 'x', show: 'number', color: null }] };
+    render(<PerfOverlayView look={l} />);
+    expect(screen.getByText('CASE')).toBeInTheDocument();
+  });
+
+  it('strip: shows the frame time after the sparkline and a tag where the label changes', () => {
+    const l: PerfOverlayLook = { ...look, layout: 'strip', items: [m('a', 'fps', 'FPS'), m('b', 'frametime', 'FPS', 'graph'), m('c', 'gpu.vram', 'VRAM')] };
+    const { container } = render(<PerfOverlayView look={l} />);
     const svg = container.querySelector('svg')!;
     expect(svg.nextElementSibling?.textContent).toContain('6.9');
+    expect(screen.getAllByText('FPS')).toHaveLength(1);
+    expect(screen.getByText('VRAM')).toBeInTheDocument();
+  });
+});
+
+describe('PerfOverlayPreview thumbnail', () => {
+  it('draws the overlay inside a flat card box', () => {
+    const { container } = render(<PerfOverlayPreview look={look} />);
+    expect(container.firstElementChild).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getAllByText('GPU')).toHaveLength(1);
   });
 });

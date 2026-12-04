@@ -1,61 +1,55 @@
 import { memo } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
-import type { PerfOverlayCatalogEntry, PerfOverlayPreset } from '../../../api/perfOverlay';
-import { Button } from '../../common/Button/Button';
-import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
+import { Pencil } from 'lucide-react';
+import type { PerfOverlayPreset } from '../../../api/perfOverlay';
+import { CardDeleteButton } from '../../common/CardDeleteButton/CardDeleteButton';
+import { EffectCard } from '../../common/EffectCard/EffectCard';
 import { useTranslation } from '../../../lib/i18n';
 import { PerfOverlayPreview } from './PerfOverlayPreview';
 import styles from './PerfOverlayModal.module.scss';
 
 interface CardProps {
   preset: PerfOverlayPreset;
+  /** The name shown: the user's own verbatim, or the localized default. */
   name: string;
   selected: boolean;
   disabled: boolean;
-  catalog: readonly PerfOverlayCatalogEntry[];
   onSelect: (id: string) => void;
   onRename: (preset: PerfOverlayPreset) => void;
   onDelete: (preset: PerfOverlayPreset) => void;
 }
 
 /**
- * One preset card: a thumbnail scaled to fit, then a name row that also holds a saved preset's rename and delete.
- * The name is the card's one button; clicking the thumbnail selects too, without a second tab stop.
- * Memoized with stable callbacks so an edit elsewhere re-renders only the cards it touches.
+ * One preset, drawn with the same card the Lighting effects grid uses: the overlay scaled into the flat thumbnail,
+ * the name over its lower part, the selected ring on the chosen one. Every preset can be renamed; a saved one can
+ * also be deleted. Memoized with stable callbacks so an edit elsewhere re-renders only the cards it touches.
  */
 export const PerfOverlayPresetCard = memo(function PerfOverlayPresetCard({
-  preset, name, selected, disabled, catalog, onSelect, onRename, onDelete,
+  preset, name, selected, disabled, onSelect, onRename, onDelete,
 }: CardProps) {
   const { t } = useTranslation();
-  const select = () => { if (!selected && !disabled) onSelect(preset.id); };
   return (
-    <div className={styles.card} data-selected={selected ? 'true' : undefined} data-disabled={disabled ? 'true' : undefined}>
-      <div className={styles.cardThumb} onClick={select}>
-        <PerfOverlayPreview look={preset.config} catalog={catalog} />
-      </div>
-      <div className={styles.cardName}>
-        <button type="button" className={styles.cardSelect} aria-pressed={selected} disabled={disabled} onClick={select}>
-          <span className={styles.cardNameText}>{name}</span>
-        </button>
-        {!preset.builtIn && (
-          <span className={styles.cardActions}>
-            <HoverTooltip body={t('settings.perfOverlay.presets.rename')} side="top">
-              <Button
-                type="button" tone="ghost" size="sm" icon={<Pencil size={12} />} disabled={disabled}
-                aria-label={t('settings.perfOverlay.presets.renameNamed', { name })}
-                onClick={() => onRename(preset)}
-              />
-            </HoverTooltip>
-            <HoverTooltip body={t('settings.perfOverlay.presets.delete')} side="top">
-              <Button
-                type="button" tone="ghost" size="sm" icon={<Trash2 size={12} />} disabled={disabled}
-                aria-label={t('settings.perfOverlay.presets.deleteNamed', { name })}
-                onClick={() => onDelete(preset)}
-              />
-            </HoverTooltip>
-          </span>
-        )}
-      </div>
-    </div>
+    <EffectCard
+      overlay
+      asDiv
+      noPressedState={false}
+      keepCase={preset.name !== null}
+      label={name}
+      thumbUrl={null}
+      thumbStatic
+      active={selected}
+      disabled={disabled}
+      thumbOverlay={<PerfOverlayPreview look={preset.config} />}
+      cornerBadge={(
+        <CardDeleteButton
+          className={styles.renameSlot}
+          icon={<Pencil size={12} strokeWidth={2.5} />}
+          ariaLabel={t('settings.perfOverlay.presets.renameNamed', { name })}
+          title={t('settings.perfOverlay.presets.rename')}
+          onDelete={() => onRename(preset)}
+        />
+      )}
+      {...(!preset.builtIn ? { onDelete: () => onDelete(preset), deleteAriaLabel: t('settings.perfOverlay.presets.deleteNamed', { name }) } : {})}
+      onClick={() => { if (!selected) onSelect(preset.id); }}
+    />
   );
 });

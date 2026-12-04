@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
-  Eye, EyeOff, GripVertical, ListChecks, Monitor, MoveHorizontal, MoveVertical, Palette, Plus, Rows3,
-  RotateCcw, Scaling, Type, Move, Sparkles, Square, Layers, AlertTriangle, Activity,
+  EyeOff, Monitor, MoveHorizontal, MoveVertical, Palette, Plus, Rows3,
+  RotateCcw, Scaling, Type, Square, Layers, AlertTriangle, Activity,
 } from 'lucide-react';
 import { DeviceModal } from '../../common/DeviceModal/DeviceModal';
 import { Button } from '../../common/Button/Button';
@@ -10,27 +10,25 @@ import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { PromptModal } from '../../common/PromptModal/PromptModal';
 import { SettingRow, SettingSelect, SettingToggle } from '../../common/SettingRow/SettingRow';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
-import { SortableList } from '../../common/SortableList/SortableList';
-import { Tabs } from '../../common/Tabs/Tabs';
-import { Toggle } from '../../common/Toggle/Toggle';
 import { MonitorActivity } from '../../icons/monitorActivityIcon';
 import {
   PERF_OVERLAY_PRESET_CAP, PERF_OVERLAY_PRESET_NAME_MAX,
   type PerfOverlayGraphSize, type PerfOverlayLayout,
-  type PerfOverlayPatch, type PerfOverlayPreset, type PerfOverlayShow,
+  type PerfOverlayPart, type PerfOverlayPatch, type PerfOverlayPreset,
 } from '../../../api/perfOverlay';
 import { fetchDisplayTopology, type TopologyDisplay } from '../../../api/displays';
 import { useTranslation } from '../../../lib/i18n';
 import {
-  builtInFirst, itemLabelKey, modeLabelKey, modesFor,
-  PERF_OVERLAY_OFFSET, PERF_OVERLAY_OPACITY, PERF_OVERLAY_SCALE, presetNameKey, presetNameTaken,
-  reorderItems, setItemColor, setItemMode, toggleItem, usesHorizontalOffset,
+  builtInFirst, PERF_OVERLAY_OFFSET, PERF_OVERLAY_OPACITY, PERF_OVERLAY_SCALE, presetNameKey, presetNameTaken,
+  usesHorizontalOffset,
 } from './perfOverlayMetrics';
 import type { PerfOverlayApi, PresetOutcome } from './usePerfOverlay';
 import { PerfOverlayColorButton } from './PerfOverlayColorButton';
-import { itemColorDraftKey, PerfOverlayDrafts, type NumberDraftKey } from './perfOverlayDrafts';
+import { PerfOverlayDrafts, type NumberDraftKey } from './perfOverlayDrafts';
 import { PerfOverlayAnchorPicker } from './PerfOverlayAnchorPicker';
+import { PerfOverlayDataList } from './PerfOverlayDataList';
 import { PerfOverlayDraftSlider } from './PerfOverlayDraftSlider';
+import { usePerfOverlaySources } from './usePerfOverlaySources';
 import { usePerfOverlayEditing } from './usePerfOverlayEditing';
 import { PerfOverlayPresetCard } from './PerfOverlayPresetCard';
 import styles from './PerfOverlayModal.module.scss';
@@ -39,10 +37,6 @@ const DRAFT_VALUE_COLOR = 'valueColor';
 const DRAFT_LABEL_COLOR = 'labelColor';
 const DRAFT_PLATE_COLOR = 'plateColor';
 const MENU_ALIGN_END = 'end' as const;
-const TAB_DATA = 'data';
-const TAB_LOOK = 'look';
-const TAB_POSITION = 'position';
-type TabKey = typeof TAB_DATA | typeof TAB_LOOK | typeof TAB_POSITION;
 
 const GRAPH_SIZES: readonly PerfOverlayGraphSize[] = ['small', 'medium', 'large'];
 const GRAPH_SIZE_KEYS: Record<PerfOverlayGraphSize, string> = {
@@ -63,13 +57,12 @@ interface ModalProps {
 }
 
 /**
- * The overlay's personalization modal: preset cards, then Data, Look and Position tabs. The real overlay on the
+ * The overlay's personalization modal: preset cards across the top, then Position and Look on the left and Data on the right. The real overlay on the
  * desktop is the preview. Every control sends its change at once; sliders send on release, so the service sees one write per gesture.
  */
 export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalProps) {
   const { t } = useTranslation();
   const { state, apply } = api;
-  const [tab, setTab] = useState<TabKey>(TAB_DATA);
   const [displays, setDisplays] = useState<TopologyDisplay[]>([]);
   // Control values mid-gesture, so a slider thumb, a swatch and the position map follow a drag; the service hears only the release.
   const [drafts] = useState(() => new PerfOverlayDrafts());
@@ -78,12 +71,13 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
   const [deleteTarget, setDeleteTarget] = useState<PerfOverlayPreset | null>(null);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [resetOpen, setResetOpen] = useState(false);
+  const [resetPart, setResetPart] = useState<PerfOverlayPart | null>(null);
   const [resetFailed, setResetFailed] = useState(false);
   const [resetting, setResetting] = useState(false);
   const onSelectPreset = useCallback((id: string) => { void apply({ preset: id }); }, [apply]);
   const turnOverlayOn = useCallback(() => { void apply({ enabled: true }); }, [apply]);
   usePerfOverlayEditing(open, serviceOnline, state ? state.enabled : null, turnOverlayOn);
+  const { sources, sensorInfo } = usePerfOverlaySources(open, serviceOnline);
 
   // A draft lives exactly as long as its gesture: its own release clears it, and each control clears it on unmount.
   // An answer from the service must not, or a drag in progress would snap back. Closing drops whatever is left.
@@ -103,22 +97,19 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
   const disabled = !serviceOnline;
   const send = (patch: PerfOverlayPatch) => { void apply(patch); };
 
-  const nameOf = (id: string) => {
-    const key = itemLabelKey(id);
-    return key ? t(key) : id;
-  };
-  const presetName = (p: PerfOverlayPreset) => {
-    if (p.name) return p.name;
+  // A built-in shows its localized default until the user names it; a name they set is shown verbatim.
+  const defaultName = (p: PerfOverlayPreset) => {
     const key = presetNameKey(p.id);
     return key ? t(key) : p.id;
   };
-  const builtInNames = state.presets.filter(p => p.builtIn).map(presetName);
+  const presetName = (p: PerfOverlayPreset) => (p.name ? p.name : defaultName(p));
+  const namesExcept = (id: string | null) => state.presets.filter(p => p.id !== id).map(presetName);
   const userCount = state.presets.filter(p => !p.builtIn).length;
   const atCap = userCount >= PERF_OVERLAY_PRESET_CAP;
 
   const slider = (
     key: NumberDraftKey, label: string, range: { min: number; max: number; step: number },
-    format: (v: number) => string, icon: ReactNode, opts: { nested?: boolean; disabled?: boolean } = {},
+    format: (v: number) => string, icon: ReactNode | null, opts: { nested?: boolean; disabled?: boolean } = {},
   ) => (
     <PerfOverlayDraftSlider
       store={drafts}
@@ -127,15 +118,12 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
       range={range}
       value={state[key]}
       format={format}
-      icon={icon}
+      {...(icon ? { icon } : {})}
       disabled={disabled || opts.disabled === true}
       {...(opts.nested ? { nested: true } : {})}
       onCommit={v => send({ [key]: v })}
     />
   );
-
-  const allIds = state.items.map(i => i.id);
-  const catalogById = new Map(state.catalog.map(e => [e.id, e]));
 
   const outcomeMessage = (outcome: PresetOutcome): string => {
     switch (outcome) {
@@ -154,15 +142,6 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
       <div className={styles.blockHead}>
         <h4 className={styles.blockTitle}>{t('settings.perfOverlay.presets.label')}</h4>
         <div className={styles.blockActions}>
-          {selectedPreset?.builtIn && (
-            <Button
-              type="button" tone="ghost" size="sm" icon={<RotateCcw size={14} />}
-              disabled={disabled || !selectedPreset.customized}
-              onClick={() => { setResetFailed(false); setResetOpen(true); }}
-            >
-              {t('settings.perfOverlay.presets.resetDefaults')}
-            </Button>
-          )}
           <Button
             type="button" tone="neutral" size="sm" icon={<Plus size={14} />}
             disabled={disabled || atCap} onClick={() => setSaveOpen(true)}
@@ -179,7 +158,6 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
             name={presetName(p)}
             selected={state.preset === p.id}
             disabled={disabled}
-            catalog={state.catalog}
             onSelect={onSelectPreset}
             onRename={setRenameTarget}
             onDelete={openDelete}
@@ -190,85 +168,30 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
     </section>
   );
 
-  const renderRow = (id: string, args: Parameters<Parameters<typeof SortableList>[0]['renderRow']>[1]) => {
-    const item = state.items.find(i => i.id === id);
-    if (!item) return null;
-    const entry = catalogById.get(id);
-    const name = nameOf(id);
-    const modes = modesFor(entry, item.show);
-    const unavailable = entry ? !entry.available : false;
-    return (
-      <div
-        ref={args.ref}
-        style={args.style}
-        className={`${styles.itemRow} ${args.isDragging ? args.placeholderClassName : ''}`}
-        data-unavailable={unavailable ? 'true' : undefined}
-        data-off={item.on ? undefined : 'true'}
-        role="listitem"
-      >
-        <button
-          type="button"
-          className={styles.handle}
-          aria-label={t('settings.perfOverlay.item.reorder', { name })}
-          disabled={disabled}
-          {...(args.attributes as Record<string, unknown>)}
-          {...(args.listeners ?? {})}
-        >
-          <GripVertical size={16} aria-hidden />
-        </button>
-        <span className={styles.itemName}>
-          <span className={styles.itemNameText}>{name}</span>
-          {unavailable && <span className={styles.reason}>{t('settings.perfOverlay.item.unavailable')}</span>}
-        </span>
-        <span className={styles.modeCol}>
-          {modes.length > 1 && (
-          <ChipGroup
-            className={styles.modeChips}
-            ariaLabel={t('settings.perfOverlay.mode.label', { name })}
-            options={modes.map(m => ({ key: m, label: t(modeLabelKey(m)), disabled }))}
-            activeKey={item.show}
-            onChange={key => send({ items: setItemMode(state.items, id, key as PerfOverlayShow) })}
-          />
-          )}
-        </span>
-        <PerfOverlayColorButton
-          store={drafts}
-          draftKey={itemColorDraftKey(id)}
-          value={item.color ?? state.valueColor}
-          ariaLabel={t('settings.perfOverlay.item.colorFor', { name })}
-          onCommit={hex => send({ items: setItemColor(state.items, id, hex) })}
-          onReset={item.color ? () => send({ items: setItemColor(state.items, id, null) }) : undefined}
-          disabled={disabled}
-        />
-        <Toggle
-          size="sm"
-          checked={item.on}
-          ariaLabel={t('settings.perfOverlay.item.toggle', { name })}
-          onChange={on => send({ items: toggleItem(state.items, id, on) })}
-          disabled={disabled || (unavailable && !item.on)}
-        />
-      </div>
-    );
+  const resetMessageKey: Record<PerfOverlayPart, string> = {
+    data: 'settings.perfOverlay.reset.confirmData',
+    look: 'settings.perfOverlay.reset.confirmLook',
+    position: 'settings.perfOverlay.reset.confirmPosition',
+  };
+  // Data and Look belong to the selected preset, so a saved preset (nothing shipped to restore) has no reset for them.
+  const canReset = (part: PerfOverlayPart) => part === 'position' || selectedPreset?.builtIn === true;
+  const resetButton = (part: PerfOverlayPart) => (canReset(part) ? (
+    <Button
+      type="button" tone="ghost" size="sm" icon={<RotateCcw size={14} />}
+      disabled={disabled || !state.resettable[part]}
+      onClick={() => { setResetFailed(false); setResetPart(part); }}
+    >
+      {t('settings.perfOverlay.presets.resetDefaults')}
+    </Button>
+  ) : null);
+  const resetFooter = (part: PerfOverlayPart) => {
+    const button = resetButton(part);
+    return button ? <div className={styles.containerFooter}>{button}</div> : undefined;
   };
 
-  const dataTab = (
-    <div className={styles.tabBody}>
-      <SettingsSection>
-        <SortableList
-          ids={allIds}
-          ariaLabel={t('settings.perfOverlay.tab.data')}
-          onReorder={order => send({ items: reorderItems(state.items, order) })}
-          renderRow={renderRow}
-          opaqueOverlay
-        />
-      </SettingsSection>
-    </div>
-  );
-
-  const hasGraph = state.items.some(i => i.on && i.show === 'graph');
-  const lookTab = (
-    <div className={styles.tabBody}>
-      <SettingsSection>
+  const hasGraph = state.items.some(i => i.show === 'graph');
+  const lookSection = (
+      <SettingsSection title={t('settings.perfOverlay.tab.look')} footer={resetFooter('look')}>
         <SettingRow label={t('settings.perfOverlay.look.layout')} icon={<Rows3 />} iconLeading="subtle" disabled={disabled}>
           <ChipGroup
             ariaLabel={t('settings.perfOverlay.look.layout')}
@@ -319,8 +242,8 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
         />
         {state.plate && (
           <>
-            {slider('plateOpacity', t('settings.perfOverlay.look.plateOpacity'), PERF_OVERLAY_OPACITY, v => `${v}%`, <Eye />, { nested: true })}
-            <SettingRow label={t('settings.perfOverlay.look.plateColor')} icon={<Palette />} iconLeading="subtle" disabled={disabled} nested>
+            {slider('plateOpacity', t('settings.perfOverlay.look.plateOpacity'), PERF_OVERLAY_OPACITY, v => `${v}%`, null, { nested: true })}
+            <SettingRow label={t('settings.perfOverlay.look.plateColor')} disabled={disabled} nested>
               <PerfOverlayColorButton
                 store={drafts}
                 draftKey={DRAFT_PLATE_COLOR}
@@ -352,7 +275,6 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
           </SettingRow>
         )}
       </SettingsSection>
-    </div>
   );
 
   const displayOptions = [{ value: '', label: t('settings.perfOverlay.display.auto') }];
@@ -364,13 +286,13 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
     displayOptions.push({ value: state.displayId, label: t('settings.perfOverlay.display.missing') });
   }
 
-  const positionTab = (
-    <div className={styles.tabBody}>
-      <SettingsSection>
+  const positionSection = (
+      <SettingsSection title={t('settings.perfOverlay.position.label')} footer={resetFooter('position')}>
         <div className={styles.anchorRow}>
           <PerfOverlayAnchorPicker
             state={state}
             store={drafts}
+            sensors={sensorInfo}
             label={t('settings.perfOverlay.position.label')}
             disabled={disabled}
             onChange={corner => send({ corner })}
@@ -401,7 +323,6 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
           />
         )}
       </SettingsSection>
-    </div>
   );
 
   return (
@@ -411,22 +332,26 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
         onClose={onClose}
         title={t('settings.perfOverlay.modal.title')}
         icon={<MonitorActivity />}
-        roomy
+        large
       >
         <div className={styles.modal}>
           {presetsSection}
-          <Tabs
-            ariaLabel={t('settings.perfOverlay.modal.title')}
-            activeKey={tab}
-            onChange={key => setTab(key as TabKey)}
-            tabs={[
-              { key: TAB_DATA, label: t('settings.perfOverlay.tab.data'), icon: <ListChecks size={15} /> },
-              { key: TAB_LOOK, label: t('settings.perfOverlay.tab.look'), icon: <Sparkles size={15} /> },
-              { key: TAB_POSITION, label: t('settings.perfOverlay.position.label'), icon: <Move size={15} /> },
-            ]}
-            fullWidth
-          />
-          {tab === TAB_DATA ? dataTab : tab === TAB_LOOK ? lookTab : positionTab}
+          <div className={styles.columns}>
+            <div className={styles.column}>
+              {positionSection}
+              {lookSection}
+            </div>
+            <div className={styles.column}>
+              <PerfOverlayDataList
+                state={state}
+                sources={sources}
+                store={drafts}
+                disabled={disabled}
+                send={send}
+                reset={resetButton('data')}
+              />
+            </div>
+          </div>
         </div>
       </DeviceModal>
 
@@ -436,7 +361,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
         message={t('settings.perfOverlay.presets.namePrompt')}
         maxLength={PERF_OVERLAY_PRESET_NAME_MAX}
         confirmLabel={t('settings.perfOverlay.presets.save')}
-        validate={v => (presetNameTaken(state.presets, v, builtInNames) ? t('settings.perfOverlay.presets.duplicateName') : null)}
+        validate={v => (presetNameTaken(namesExcept(null), v) ? t('settings.perfOverlay.presets.duplicateName') : null)}
         onConfirm={async v => {
           const outcome = await api.savePreset(v.trim());
           if (outcome !== 'ok') return outcomeMessage(outcome);
@@ -448,14 +373,19 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
       <PromptModal
         open={renameTarget !== null}
         title={t('settings.perfOverlay.presets.renameTitle')}
-        initialValue={renameTarget?.name ?? ''}
+        {...(renameTarget?.builtIn ? { message: t('settings.perfOverlay.presets.renameDefaultHint') } : {})}
+        initialValue={renameTarget ? presetName(renameTarget) : ''}
         maxLength={PERF_OVERLAY_PRESET_NAME_MAX}
+        allowEmpty={renameTarget?.builtIn === true}
         confirmLabel={t('settings.perfOverlay.presets.rename')}
-        validate={v => (renameTarget && presetNameTaken(state.presets, v, builtInNames, renameTarget.id)
+        validate={v => (renameTarget && presetNameTaken(namesExcept(renameTarget.id), v)
           ? t('settings.perfOverlay.presets.duplicateName') : null)}
         onConfirm={async v => {
           if (!renameTarget) return null;
-          const outcome = await api.renamePreset(renameTarget.id, v.trim());
+          const typed = v.trim();
+          // Empty, or just the default text, means "use the default name" for a built-in.
+          const name = renameTarget.builtIn && typed === defaultName(renameTarget) ? '' : typed;
+          const outcome = await api.renamePreset(renameTarget.id, name);
           if (outcome !== 'ok') return outcomeMessage(outcome);
           setRenameTarget(null);
           return null;
@@ -463,26 +393,25 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
         onCancel={() => setRenameTarget(null)}
       />
       <ConfirmModal
-        open={resetOpen}
+        open={resetPart !== null}
         title={t('settings.perfOverlay.presets.resetDefaults')}
-        message={t('settings.perfOverlay.presets.resetConfirm', { name: selectedPreset ? presetName(selectedPreset) : '' })}
+        message={resetPart ? t(resetMessageKey[resetPart], { name: selectedPreset ? presetName(selectedPreset) : '' }) : ''}
         confirmLabel={t('settings.perfOverlay.presets.resetDefaults')}
         note={resetFailed ? t('settings.perfOverlay.presets.resetFailed') : undefined}
         // eslint-disable-next-line i18next/no-literal-string -- enum tone value, not user-facing text
         noteTone="critical"
         confirmDisabled={resetting}
         onConfirm={() => {
-          const target = selectedPreset;
-          if (!target) return;
+          const part = resetPart;
+          if (!part) return;
           setResetting(true);
-          void api.resetPreset(target.id).then(outcome => {
+          void api.resetPart(part).then(outcome => {
             setResetting(false);
-            // A preset that is gone has nothing left to reset; the list was refreshed.
-            if (outcome === 'ok' || outcome === 'gone') setResetOpen(false);
+            if (outcome === 'ok') setResetPart(null);
             else setResetFailed(true);
           });
         }}
-        onCancel={() => setResetOpen(false)}
+        onCancel={() => setResetPart(null)}
       />
       <ConfirmModal
         open={deleteTarget !== null}

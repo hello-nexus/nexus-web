@@ -2,6 +2,8 @@ import { useEffect, type ReactNode } from 'react';
 import { SettingSlider } from '../../common/SettingRow/SettingRow';
 import { useDrafts, type NumberDraftKey, type PerfOverlayDrafts } from './perfOverlayDrafts';
 
+const SUBTLE = 'subtle' as const;
+
 interface DraftSliderProps {
   store: PerfOverlayDrafts;
   draftKey: NumberDraftKey;
@@ -10,7 +12,8 @@ interface DraftSliderProps {
   /** The service's value; shown whenever no gesture is in progress. */
   value: number;
   format: (v: number) => string;
-  icon: ReactNode;
+  /** Top-level rows carry a category icon; a nested sub-row does not. */
+  icon?: ReactNode;
   disabled: boolean;
   nested?: boolean;
   /** The release (or a typed value): the one write per gesture. */
@@ -30,8 +33,8 @@ export function PerfOverlayDraftSlider({ store, draftKey, label, range, value, f
   return (
     <SettingSlider
       label={label}
-      icon={icon}
-      iconLeading="subtle"
+      {...(icon ? { icon } : {})}
+      iconLeading={SUBTLE}
       ariaLabel={label}
       min={range.min}
       max={range.max}

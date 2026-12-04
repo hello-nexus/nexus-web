@@ -1,7 +1,8 @@
 import type {
-  PerfOverlayCatalogEntry, PerfOverlayCorner, PerfOverlayItem, PerfOverlayLook, PerfOverlayPatch,
-  PerfOverlayPreset, PerfOverlayShow, PerfOverlayState,
+  PerfOverlayCorner, PerfOverlayItem, PerfOverlayLook, PerfOverlayMetricSource, PerfOverlayPatch,
+  PerfOverlayPreset, PerfOverlaySensorSource, PerfOverlayShow, PerfOverlaySources, PerfOverlayState,
 } from '../../../api/perfOverlay';
+import { PERF_OVERLAY_LABEL_MAX } from '../../../api/perfOverlay';
 
 export const PERF_OVERLAY_SCALE = { min: 50, max: 200, step: 5 } as const;
 export const PERF_OVERLAY_OFFSET = { min: 0, max: 400, step: 5 } as const;
@@ -23,15 +24,6 @@ export const PERF_OVERLAY_CORNERS: ReadonlyArray<{ value: PerfOverlayCorner; lab
   { value: 'bottom-right', labelKey: 'settings.perfOverlay.position.bottomRight' },
 ];
 
-/** The short row tag the overlay itself draws for a group. */
-const GROUP_TAG_KEYS: Record<string, string> = {
-  fps: 'settings.perfOverlay.metric.fps',
-  gpu: 'settings.perfOverlay.metric.gpu',
-  cpu: 'settings.perfOverlay.metric.cpu',
-  memory: 'settings.perfOverlay.metric.ram',
-  system: 'settings.perfOverlay.group.system',
-};
-
 const ITEM_LABEL_KEYS: Record<string, string> = {
   'fps': 'settings.perfOverlay.item.fps',
   'fps.low1': 'settings.perfOverlay.item.fps.low1',
@@ -50,6 +42,7 @@ const ITEM_LABEL_KEYS: Record<string, string> = {
   'cpu.clock': 'settings.perfOverlay.item.cpu.clock',
   'cpu.power': 'settings.perfOverlay.item.cpu.power',
   'cpu.cores': 'settings.perfOverlay.item.cpu.cores',
+  'cores': 'settings.perfOverlay.item.cpu.cores',
   'ram.used': 'settings.perfOverlay.item.ram.used',
   'system.time': 'settings.perfOverlay.item.system.time',
 };
@@ -69,7 +62,6 @@ const MODE_LABEL_KEYS: Record<PerfOverlayShow, string> = {
 };
 
 /** Null for an id this build has no string for; the caller falls back to the raw id. */
-export const groupTagKey = (group: string): string | null => GROUP_TAG_KEYS[group] ?? null;
 export const itemLabelKey = (id: string): string | null => ITEM_LABEL_KEYS[id] ?? null;
 export const presetNameKey = (id: string): string | null => PRESET_NAME_KEYS[id] ?? null;
 export const modeLabelKey = (mode: PerfOverlayShow): string => MODE_LABEL_KEYS[mode];
@@ -88,26 +80,6 @@ export function presetFieldsOf(look: PerfOverlayLook): PerfOverlayLook {
   };
 }
 
-/** Turns one metric on or off in place; the list always holds every catalog item, so nothing is added or removed. */
-export function toggleItem(items: readonly PerfOverlayItem[], id: string, on: boolean): PerfOverlayItem[] {
-  return items.map(i => (i.id === id ? { ...i, on } : i));
-}
-
-/** The items the overlay draws: the `on` ones, in order. */
-export const shownItems = (items: readonly PerfOverlayItem[]): PerfOverlayItem[] => items.filter(i => i.on);
-
-/** A preset's items as the full list the service holds: its own on items in its order, then every other catalog item off. */
-export function fullItemsFromPreset(
-  presetItems: readonly PerfOverlayItem[], catalog: readonly PerfOverlayCatalogEntry[],
-): PerfOverlayItem[] {
-  const on = presetItems.filter(i => i.on !== false).map(i => ({ ...i, on: true }));
-  const taken = new Set(on.map(i => i.id));
-  const rest = catalog
-    .filter(e => !taken.has(e.id))
-    .map((e): PerfOverlayItem => ({ id: e.id, show: e.modes[0] ?? 'number', color: null, on: false }));
-  return [...on, ...rest];
-}
-
 export function setItemMode(items: readonly PerfOverlayItem[], id: string, show: PerfOverlayShow): PerfOverlayItem[] {
   return items.map(i => (i.id === id ? { ...i, show } : i));
 }
@@ -117,6 +89,12 @@ export function setItemColor(items: readonly PerfOverlayItem[], id: string, colo
 }
 
 /** Items in the given id order; an id with no item is skipped, an item missing from `order` keeps its place at the end. */
+/** One item with some fields replaced. */
+export const updateItem = (items: readonly PerfOverlayItem[], id: string, patch: Partial<PerfOverlayItem>): PerfOverlayItem[] =>
+  items.map(i => (i.id === id ? { ...i, ...patch } : i));
+
+export const removeItem = (items: readonly PerfOverlayItem[], id: string): PerfOverlayItem[] => items.filter(i => i.id !== id);
+
 export function reorderItems(items: readonly PerfOverlayItem[], order: readonly string[]): PerfOverlayItem[] {
   const byId = new Map(items.map(i => [i.id, i]));
   const out: PerfOverlayItem[] = [];
@@ -127,19 +105,13 @@ export function reorderItems(items: readonly PerfOverlayItem[], order: readonly 
   return [...out, ...byId.values()];
 }
 
-/** The modes a row offers, in a fixed order: the catalog's allowed ones, with a stored mode that fell outside them kept so it still reads as selected. */
-export function modesFor(entry: PerfOverlayCatalogEntry | undefined, current: PerfOverlayShow): PerfOverlayShow[] {
-  const modes = entry?.modes ?? [current];
-  const all = modes.includes(current) ? modes : [current, ...modes];
-  return MODE_ORDER.filter(m => all.includes(m));
-}
-
-/** The order modes are always offered in, whatever order the catalog lists them. */
-const MODE_ORDER: readonly PerfOverlayShow[] = ['number', 'bar', 'graph'];
-
 export function builtInFirst(presets: readonly PerfOverlayPreset[]): PerfOverlayPreset[] {
   return [...presets.filter(p => p.builtIn), ...presets.filter(p => !p.builtIn)];
 }
+
+/** The parts of the overlay a patch touches, for the optimistic Reset to defaults flags. */
+const POSITION_FIELDS = ['displayId', 'corner', 'offsetX', 'offsetY', 'scalePercent'] as const;
+const LOOK_FIELDS = PRESET_FIELDS.filter(f => f !== 'items');
 
 /**
  * The state a patch will produce, before the service answers, so a control moves at once. The service's reply replaces it.
@@ -149,17 +121,83 @@ export function applyPatchLocally(state: PerfOverlayState, patch: PerfOverlayPat
   let next: PerfOverlayState = { ...state, ...patch };
   if (patch.preset !== undefined) {
     const preset = state.presets.find(p => p.id === patch.preset);
-    if (preset) next = { ...next, ...preset.config, items: fullItemsFromPreset(preset.config.items, state.catalog), preset: preset.id };
+    if (preset) next = { ...next, ...preset.config, items: preset.config.items.map(i => ({ ...i })), preset: preset.id };
     return next;
   }
+  const resettable = { ...state.resettable };
+  if ('items' in patch) resettable.data = true;
+  if (LOOK_FIELDS.some(f => f in patch)) resettable.look = true;
+  if (POSITION_FIELDS.some(f => f in patch)) resettable.position = true;
+  next.resettable = resettable;
   if (PRESET_FIELDS.some(f => f in patch)) {
-    next.presets = state.presets.map(p => (p.id !== state.preset ? p : {
-      ...p,
-      config: { ...presetFieldsOf(next), items: shownItems(next.items) },
-      ...(p.builtIn ? { customized: true } : {}),
-    }));
+    next.presets = state.presets.map(p => (p.id !== state.preset ? p : { ...p, config: presetFieldsOf(next) }));
   }
   return next;
+}
+
+/** A client-made id for a new row; the service keeps it. */
+export function newItemId(taken: readonly string[]): string {
+  for (let n = taken.length + 1; ; n += 1) {
+    const id = `i${n}`;
+    if (!taken.includes(id)) return id;
+  }
+}
+
+/** The label a metric starts with: its group, as the overlay's built-in presets label it. */
+const METRIC_GROUP_LABELS: Record<string, string> = { fps: 'FPS', gpu: 'GPU', cpu: 'CPU', memory: 'RAM', system: 'TIME' };
+
+/** Short group labels by hardware kind; any other hardware falls back to its name. */
+const HARDWARE_LABELS: Record<string, string> = {
+  gpu: 'GPU', cpu: 'CPU', memory: 'RAM', motherboard: 'MB', storage: 'DISK', network: 'NET',
+};
+
+export function clampLabel(text: string): string {
+  return text.trim().slice(0, PERF_OVERLAY_LABEL_MAX);
+}
+
+export const defaultMetricLabel = (metric: PerfOverlayMetricSource): string =>
+  METRIC_GROUP_LABELS[metric.group] ?? clampLabel(metric.group).toUpperCase();
+
+export const defaultSensorLabel = (sensor: PerfOverlaySensorSource): string =>
+  HARDWARE_LABELS[sensor.hardwareType.toLowerCase()] ?? clampLabel(sensor.hardware).toUpperCase();
+
+/** The small tag a bar or graph of a sensor carries ahead of its track. */
+const SENSOR_TYPE_TAGS: Record<string, string> = {
+  temperature: 'TEMP', load: 'LOAD', control: 'LOAD', level: 'LOAD', clock: 'CLK', power: 'PWR', fan: 'FAN',
+  voltage: 'VOLT', data: 'DATA', smalldata: 'DATA', flow: 'FLOW',
+};
+
+export const sensorTypeTag = (type: string): string =>
+  SENSOR_TYPE_TAGS[type.toLowerCase()] ?? clampLabel(type).toUpperCase();
+
+/** The sensor types an auto metric can be pointed at, so its picker lists only fitting sensors. Null: any sensor. */
+const METRIC_SENSOR_TYPES: Record<string, readonly string[]> = {
+  'gpu.temp': ['temperature'], 'gpu.hotspot': ['temperature'], 'gpu.memtemp': ['temperature'], 'cpu.temp': ['temperature'],
+  'gpu.load': ['load'], 'cpu.load': ['load'], 'gpu.clock': ['clock'], 'cpu.clock': ['clock'],
+  'gpu.power': ['power'], 'cpu.power': ['power'], 'gpu.fan': ['fan'],
+  'gpu.vram': ['data', 'smalldata'], 'ram.used': ['data', 'smalldata'],
+};
+
+export const matchingSensorTypes = (metric: string): readonly string[] | null => METRIC_SENSOR_TYPES[metric] ?? null;
+
+/** The modes an item may show, from its source; with no source data yet, only the one it has. */
+export function allowedModes(item: PerfOverlayItem, sources: PerfOverlaySources | null): PerfOverlayShow[] {
+  const found = item.sensor !== undefined
+    ? sources?.sensors.find(s => s.id === item.sensor)?.modes
+    : sources?.metrics.find(m => m.id === item.metric)?.modes;
+  const modes = found && found.length > 0 ? found : [item.show];
+  return MODE_ORDER.filter(m => modes.includes(m) || m === item.show);
+}
+
+/** The order modes are always offered in. */
+export const MODE_ORDER: readonly PerfOverlayShow[] = ['number', 'bar', 'graph'];
+
+/** Whether an item's source is missing on this PC: a metric with no reading, or a sensor id the hardware list lacks. */
+export function sourceMissing(item: PerfOverlayItem, sources: PerfOverlaySources | null): boolean {
+  if (!sources) return false;
+  if (item.sensor !== undefined) return !sources.sensors.some(s => s.id === item.sensor);
+  const metric = sources.metrics.find(m => m.id === item.metric);
+  return metric ? !metric.available : false;
 }
 
 export function hexToRgba(hex: string, alphaPercent: number): string {
@@ -170,14 +208,11 @@ export function hexToRgba(hex: string, alphaPercent: number): string {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 }
 
-/** A preset name checked against the user's own presets and the localized built-in names, ignoring case and edges. */
-export function presetNameTaken(
-  presets: readonly PerfOverlayPreset[], name: string, builtInNames: readonly string[], excludeId?: string,
-): boolean {
+/** Whether a name is already shown by another preset, ignoring case and edges. `otherNames` are the names the other presets display. */
+export function presetNameTaken(otherNames: readonly string[], name: string): boolean {
   const key = name.trim().toLowerCase();
   if (!key) return false;
-  if (builtInNames.some(n => n.trim().toLowerCase() === key)) return true;
-  return presets.some(p => !p.builtIn && p.id !== excludeId && (p.name ?? '').trim().toLowerCase() === key);
+  return otherNames.some(n => n.trim().toLowerCase() === key);
 }
 
 /** The native overlay ignores the horizontal offset for a centered anchor. */

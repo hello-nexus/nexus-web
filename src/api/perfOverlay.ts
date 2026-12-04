@@ -8,24 +8,55 @@ export type PerfOverlayLayout = 'stacked' | 'strip';
 export type PerfOverlayShow = 'number' | 'graph' | 'bar';
 export type PerfOverlayGraphSize = 'small' | 'medium' | 'large';
 
+/** What an item draws: exactly one of `metric` (a metric the service resolves) or `sensor` (a hardware sensor id). */
 export interface PerfOverlayItem {
-  /** Catalog id, e.g. `gpu.load`. */
+  /** A stable short row id. */
   id: string;
+  /** The line label, 1-6 characters. Consecutive items with the same label share a line. */
+  label: string;
+  /** A metric id: frame stats, cores, or an auto-resolved hardware metric such as `gpu.temp`. */
+  metric?: string;
+  /** A hardware sensor id, from any hardware. */
+  sensor?: string;
   show: PerfOverlayShow;
   /** Null uses the overlay's value color. */
   color: string | null;
-  /** Shown on the overlay. `items` holds every catalog id in the user's order; only the `on` ones are drawn. */
-  on: boolean;
 }
 
-export interface PerfOverlayCatalogEntry {
+/** A metric the picker offers. */
+export interface PerfOverlayMetricSource {
   id: string;
   group: string;
   /** Allowed modes; the first is the default. */
   modes: PerfOverlayShow[];
-  /** False when this PC's sensors cannot supply the metric. */
+  /** The sensor an auto metric resolves to right now, so Auto is never a mystery. Absent for frame stats. */
+  resolvedName?: string | null;
+  /** False when this PC cannot supply the metric. */
   available: boolean;
 }
+
+/** A hardware sensor the picker offers. */
+export interface PerfOverlaySensorSource {
+  id: string;
+  name: string;
+  /** Temperature, Load, Clock, Power, Fan, Voltage, Data, SmallData, Throughput, Flow, Frequency, Control, Level... */
+  type: string;
+  /** The hardware's display name; the picker groups by it. */
+  hardware: string;
+  /** The hardware kind: cpu, gpu, memory, motherboard, storage, network, controller... */
+  hardwareType: string;
+  unit: string;
+  modes: PerfOverlayShow[];
+}
+
+export interface PerfOverlaySources {
+  metrics: PerfOverlayMetricSource[];
+  sensors: PerfOverlaySensorSource[];
+}
+
+/** The most items the overlay holds. */
+export const PERF_OVERLAY_ITEM_CAP = 32;
+export const PERF_OVERLAY_LABEL_MAX = 6;
 
 /** The fields a preset covers. Everything else on the overlay belongs to the user. */
 export interface PerfOverlayLook {
@@ -48,10 +79,8 @@ export interface PerfOverlayPreset {
   builtIn: boolean;
   /** Null for a built-in: the web localizes its name from the id. */
   name: string | null;
-  /** The effective look: a built-in's stored edits if it has any, else its own; a saved preset's current look. Only the `on` items. */
+  /** The effective look: a built-in's stored edits if it has any, else its own; a saved preset's current look. */
   config: PerfOverlayLook;
-  /** Built-ins only: the user's edits differ from the built-in look, so Reset to defaults has something to undo. */
-  customized?: boolean;
 }
 
 export interface PerfOverlaySettings extends PerfOverlayLook {
@@ -68,10 +97,14 @@ export interface PerfOverlaySettings extends PerfOverlayLook {
   preset: string;
 }
 
+export type PerfOverlayPart = 'data' | 'look' | 'position';
+export type PerfOverlayResettable = Record<PerfOverlayPart, boolean>;
+
 export interface PerfOverlayState extends PerfOverlaySettings {
   supported: boolean;
   captureExclusionSupported: boolean;
-  catalog: PerfOverlayCatalogEntry[];
+  /** Per part: true only when it differs from its defaults, so Reset to defaults has something to undo. */
+  resettable: PerfOverlayResettable;
   presets: PerfOverlayPreset[];
   /** Present on a refused write. */
   error?: boolean;
@@ -124,6 +157,8 @@ export const renamePerfOverlayPreset = (id: string, name: string) =>
 export const deletePerfOverlayPreset = (id: string) =>
   presetRequest('DELETE', `/perf-overlay/presets/${encodeURIComponent(id)}`);
 
-/** Drops a built-in's stored edits; if it is the selected preset its built-in look applies again. Built-in ids only. */
-export const resetPerfOverlayPreset = (id: string) =>
-  presetRequest('POST', `/perf-overlay/presets/${encodeURIComponent(id)}/reset`);
+/** `data` and `look` restore the selected built-in preset's own values (409 for a saved preset); `position` restores the global defaults. */
+export const resetPerfOverlayPart = (part: PerfOverlayPart) =>
+  presetRequest('POST', '/perf-overlay/reset', { part });
+
+export const fetchPerfOverlaySources = () => fetchService<PerfOverlaySources>('/perf-overlay/sources');

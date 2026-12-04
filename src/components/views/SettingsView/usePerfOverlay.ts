@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  deletePerfOverlayPreset, fetchPerfOverlay, patchPerfOverlay, renamePerfOverlayPreset, resetPerfOverlayPreset, savePerfOverlayPreset,
-  type PerfOverlayPatch, type PerfOverlayPresetResult, type PerfOverlayState,
+  deletePerfOverlayPreset, fetchPerfOverlay, patchPerfOverlay, renamePerfOverlayPreset, resetPerfOverlayPart, savePerfOverlayPreset,
+  type PerfOverlayPart, type PerfOverlayPatch, type PerfOverlayPresetResult, type PerfOverlayState,
 } from '../../../api/perfOverlay';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { applyPatchLocally } from './perfOverlayMetrics';
@@ -16,8 +16,8 @@ export interface PerfOverlayApi {
   savePreset: (name: string) => Promise<PresetOutcome>;
   renamePreset: (id: string, name: string) => Promise<PresetOutcome>;
   deletePreset: (id: string) => Promise<PresetOutcome>;
-  /** Drops a built-in preset's edits, back to its defaults. */
-  resetPreset: (id: string) => Promise<PresetOutcome>;
+  /** Restores one part (the items, the look or the position) to its defaults. */
+  resetPart: (part: PerfOverlayPart) => Promise<PresetOutcome>;
 }
 
 /**
@@ -88,7 +88,7 @@ export function usePerfOverlay(serviceOnline: boolean, isWindows: boolean): Perf
   const renamePreset = useCallback((id: string, name: string) => presetWrite(() => renamePerfOverlayPreset(id, name)), [presetWrite]);
   const deletePreset = useCallback((id: string) => presetWrite(() => deletePerfOverlayPreset(id)), [presetWrite]);
 
-  const resetPreset = useCallback((id: string) => presetWrite(() => resetPerfOverlayPreset(id)), [presetWrite]);
+  const resetPart = useCallback((part: PerfOverlayPart) => presetWrite(() => resetPerfOverlayPart(part)), [presetWrite]);
 
-  return { state, apply, savePreset, renamePreset, deletePreset, resetPreset };
+  return { state, apply, savePreset, renamePreset, deletePreset, resetPart };
 }

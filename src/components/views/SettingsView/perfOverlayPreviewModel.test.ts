@@ -1,115 +1,100 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildStackedLines, buildStripCells, MAX_NUMBER_CELLS, previewCell, sampleClock, stripSegment, subLabelFor, tracePoints, usesSubLabels,
+  buildStackedLines, buildStripCells, MAX_NUMBER_CELLS, previewCell, sampleClock, subLabelFor, tracePoints, usesSubLabels,
+  type SensorInfo,
 } from './perfOverlayPreviewModel';
-import { CATALOG } from './perfOverlayFixtures';
-import type { PerfOverlayCatalogEntry } from '../../../api/perfOverlay';
+import { metricItem } from './perfOverlayFixtures';
+import type { PerfOverlayItem } from '../../../api/perfOverlay';
 
-const item = (id: string, show: 'number' | 'graph' | 'bar' = 'number', on = true) => ({ id, show, color: null, on });
-const shape = (lines: ReturnType<typeof buildStackedLines>) => lines.map(l => [l.kind, l.labeled, l.cells.map(c => c.id)]);
-
-const WIDE: PerfOverlayCatalogEntry[] = [
-  ...CATALOG,
-  { id: 'gpu.hotspot', group: 'gpu', modes: ['number'], available: true },
-  { id: 'gpu.memtemp', group: 'gpu', modes: ['number'], available: true },
-  { id: 'gpu.clock', group: 'gpu', modes: ['number'], available: true },
-  { id: 'gpu.power', group: 'gpu', modes: ['number', 'graph'], available: true },
-  { id: 'gpu.vram', group: 'gpu', modes: ['number', 'bar'], available: true },
-  { id: 'cpu.cores', group: 'cpu', modes: ['bar'], available: true },
-  { id: 'fps.avg', group: 'fps', modes: ['number'], available: true },
-];
+const m = metricItem;
+const shape = (lines: ReturnType<typeof buildStackedLines>) => lines.map(l => [l.kind, l.label, l.cells.map(c => c.id)]);
 
 describe('buildStackedLines', () => {
   it('labels a block once, on its first line, and wraps number cells at the cap', () => {
-    const ids = ['gpu.temp', 'gpu.hotspot', 'gpu.memtemp', 'gpu.clock', 'gpu.power'];
-    const lines = buildStackedLines(ids.map(id => item(id)), WIDE);
+    const ids = ['a', 'b', 'c', 'd', 'e'];
+    const lines = buildStackedLines(ids.map(id => m(id, 'gpu.temp', 'GPU')));
     expect(MAX_NUMBER_CELLS).toBe(4);
-    expect(shape(lines)).toEqual([
-      ['numbers', true, ids.slice(0, 4)],
-      ['numbers', false, ids.slice(4)],
-    ]);
+    expect(shape(lines)).toEqual([['numbers', 'GPU', ids.slice(0, 4)], ['numbers', '', ids.slice(4)]]);
+  });
+
+  it('starts a new block when the label changes, even for the same metric', () => {
+    const lines = buildStackedLines([m('a', 'gpu.temp', 'GPU'), m('b', 'gpu.temp', 'HOT'), m('c', 'gpu.temp', 'HOT')]);
+    expect(shape(lines)).toEqual([['numbers', 'GPU', ['a']], ['numbers', 'HOT', ['b', 'c']]]);
   });
 
   it('gives each bar and graph its own line with a sub-label, and keeps the block label once', () => {
-    const lines = buildStackedLines(
-      [item('gpu.load', 'bar'), item('gpu.temp'), item('gpu.clock'), item('gpu.vram', 'bar')], WIDE,
-    );
-    expect(shape(lines)).toEqual([
-      ['bar', true, ['gpu.load']],
-      ['numbers', false, ['gpu.temp', 'gpu.clock']],
-      ['bar', false, ['gpu.vram']],
-    ]);
+    const lines = buildStackedLines([m('a', 'gpu.load', 'GPU', 'bar'), m('b', 'gpu.temp', 'GPU'), m('c', 'gpu.clock', 'GPU'), m('d', 'gpu.vram', 'GPU', 'bar')]);
+    expect(shape(lines)).toEqual([['bar', 'GPU', ['a']], ['numbers', '', ['b', 'c']], ['bar', '', ['d']]]);
     expect(lines.filter(l => l.subLabel).map(l => l.subLabel)).toEqual(['LOAD', 'VRAM']);
   });
 
   it('a number after a bar starts a new line instead of joining the bar', () => {
-    const lines = buildStackedLines([item('gpu.load', 'bar'), item('gpu.temp')], WIDE);
+    const lines = buildStackedLines([m('a', 'gpu.load', 'GPU', 'bar'), m('b', 'gpu.temp', 'GPU')]);
     expect(lines.map(l => l.kind)).toEqual(['bar', 'numbers']);
   });
 
-  it('draws the frame-time graph on its own line in the fps block, after the numbers, with no sub-label when no bar is shown', () => {
-    const lines = buildStackedLines([item('fps'), item('fps.low1'), item('fps.avg'), item('frametime', 'graph')], WIDE);
-    expect(shape(lines)).toEqual([
-      ['numbers', true, ['fps', 'fps.low1', 'fps.avg']],
-      ['graph', false, ['frametime']],
-    ]);
+  it('draws the frame-time graph on its own line, with no sub-label when no bar is shown', () => {
+    const lines = buildStackedLines([m('a', 'fps', 'FPS'), m('b', 'fps.low1', 'FPS'), m('c', 'frametime', 'FPS', 'graph')]);
+    expect(shape(lines)).toEqual([['numbers', 'FPS', ['a', 'b']], ['graph', '', ['c']]]);
     expect(lines[1]!.subLabel).toBeUndefined();
-    expect(usesSubLabels([item('fps'), item('frametime', 'graph')])).toBe(false);
+    expect(usesSubLabels([m('a', 'fps', 'FPS'), m('b', 'frametime', 'FPS', 'graph')])).toBe(false);
   });
 
   it('labels the frame-time graph FRAME once a bar is shown', () => {
-    const lines = buildStackedLines([item('gpu.load', 'bar'), item('frametime', 'graph')], WIDE);
+    const lines = buildStackedLines([m('a', 'gpu.load', 'GPU', 'bar'), m('b', 'frametime', 'FPS', 'graph')]);
     expect(lines[1]!.subLabel).toBe('FRAME');
-    expect(usesSubLabels([item('gpu.load', 'bar')])).toBe(true);
+    expect(usesSubLabels([m('a', 'gpu.load', 'GPU', 'bar')])).toBe(true);
   });
 
   it('puts the clock on its own unlabeled line and relabels the block that follows it', () => {
-    const lines = buildStackedLines([item('ram.used', 'bar'), item('system.time'), item('fps')], WIDE);
-    expect(shape(lines)).toEqual([
-      ['bar', true, ['ram.used']],
-      ['time', false, ['system.time']],
-      ['numbers', true, ['fps']],
-    ]);
+    const lines = buildStackedLines([m('a', 'ram.used', 'RAM', 'bar'), m('b', 'system.time', 'TIME'), m('c', 'fps', 'FPS')]);
+    expect(shape(lines)).toEqual([['bar', 'RAM', ['a']], ['time', '', ['b']], ['numbers', 'FPS', ['c']]]);
   });
 
-  it('lists the cores bars on a line of their own', () => {
-    const lines = buildStackedLines([item('cpu.load', 'bar'), item('cpu.cores', 'bar')], WIDE);
-    expect(lines[1]).toMatchObject({ kind: 'bar', subLabel: 'CORES', labeled: false });
+  it('draws the cores bars on a line of their own, for either id', () => {
+    for (const metric of ['cores', 'cpu.cores']) {
+      const lines = buildStackedLines([m('a', 'cpu.load', 'CPU', 'bar'), m('b', metric, 'CPU', 'bar')]);
+      expect(lines[1]).toMatchObject({ kind: 'bar', subLabel: 'CORES', label: '' });
+      expect(lines[1]!.cells[0]!.cores.length).toBeGreaterThan(4);
+    }
   });
 
-  it('draws only the items that are on', () => {
-    const lines = buildStackedLines([item('fps', 'number', false), item('gpu.load'), item('gpu.temp', 'number', false)], WIDE);
-    expect(shape(lines)).toEqual([['numbers', true, ['gpu.load']]]);
-    expect(buildStripCells([item('fps', 'number', false), item('gpu.load')], WIDE).map(c => c.id)).toEqual(['gpu.load']);
-    expect(usesSubLabels([item('gpu.load', 'bar', false)])).toBe(false);
-  });
-
-  it('skips unknown ids and returns nothing for none', () => {
-    expect(buildStackedLines([item('mystery')], CATALOG)).toEqual([]);
-    expect(buildStackedLines([], CATALOG)).toEqual([]);
+  it('returns nothing for no items', () => {
+    expect(buildStackedLines([])).toEqual([]);
   });
 
   it('carries an item color and flags a hot sample', () => {
-    const lines = buildStackedLines([{ id: 'gpu.temp', show: 'number', color: '#123456', on: true }], CATALOG);
+    const lines = buildStackedLines([{ ...m('a', 'gpu.temp', 'GPU'), color: '#123456' }]);
     expect(lines[0]!.cells[0]).toMatchObject({ color: '#123456', hot: true });
   });
 });
 
-describe('strip', () => {
-  it('keeps every item on one line with its group, and tags video memory as its own segment', () => {
-    const cells = buildStripCells([item('fps'), item('gpu.load'), item('gpu.vram'), item('ram.used')], WIDE);
-    expect(cells.map(c => c.group)).toEqual(['fps', 'gpu', 'gpu', 'memory']);
-    expect(cells.map(stripSegment)).toEqual(['fps', 'gpu', 'vram', 'memory']);
+describe('sensor items', () => {
+  const sensors: SensorInfo = new Map([['fan1', { type: 'Fan', unit: 'RPM' }], ['t1', { type: 'Temperature', unit: '°C' }]]);
+  const sensorItem = (id: string, sensor: string, label: string, show: PerfOverlayItem['show'] = 'number'): PerfOverlayItem =>
+    ({ id, label, sensor, show, color: null });
+
+  it('draws a sensor with its unit and, as a bar or graph, its type tag', () => {
+    const lines = buildStackedLines([sensorItem('a', 'fan1', 'FAN', 'graph'), sensorItem('b', 't1', 'TEMP', 'bar')], sensors);
+    expect(lines[0]!.cells[0]!.unit).toBe('RPM');
+    expect(lines.map(l => l.subLabel)).toEqual(['FAN', 'TEMP']);
   });
 
-  it('skips unknown ids', () => {
-    expect(buildStripCells([item('mystery')], CATALOG)).toEqual([]);
+  it('draws a sensor bare while its details are unknown', () => {
+    expect(previewCell(sensorItem('a', 'fan1', 'FAN')).unit).toBe('');
+  });
+});
+
+describe('strip', () => {
+  it('keeps every item on one line, in order', () => {
+    const cells = buildStripCells([m('a', 'fps', 'FPS'), m('b', 'gpu.load', 'GPU'), m('c', 'gpu.vram', 'VRAM')]);
+    expect(cells.map(c => c.label)).toEqual(['FPS', 'GPU', 'VRAM']);
   });
 });
 
 describe('samples', () => {
   it('uses megabyte units, fps suffixes and hotspot and memory prefixes', () => {
-    const cell = (id: string) => previewCell(item(id), 'x');
+    const cell = (metric: string) => previewCell(m('x', metric, 'X'));
     expect(cell('ram.used').unit).toBe('MB');
     expect(cell('gpu.vram').unit).toBe('MB');
     expect(cell('fps.low1').unit).toBe('1%');
@@ -120,7 +105,7 @@ describe('samples', () => {
   });
 
   it('formats the clock with the locale short time', () => {
-    expect(previewCell(item('system.time'), 'system').value).toBe(sampleClock());
+    expect(previewCell(m('x', 'system.time', 'TIME')).value).toBe(sampleClock());
     expect(sampleClock('en-US')).toMatch(/^2:32\sPM$/);
     expect(sampleClock('de-DE')).toBe('14:32');
   });

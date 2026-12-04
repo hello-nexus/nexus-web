@@ -36,13 +36,13 @@ describe('PerfOverlayDrafts', () => {
 describe('applyDrafts', () => {
   it('lays numbers, colors and an item color over the state without touching the original', () => {
     const state = stateOf();
-    const drafts = { scalePercent: 150, valueColor: '#112233', 'item:gpu.load': '#445566' };
+    const drafts = { scalePercent: 150, valueColor: '#112233', 'item:i1': '#445566' };
     const out = applyDrafts(state, drafts);
     expect(out.scalePercent).toBe(150);
     expect(out.valueColor).toBe('#112233');
-    expect(out.items.find(i => i.id === 'gpu.load')!.color).toBe('#445566');
+    expect(out.items.find(i => i.id === 'i1')!.color).toBe('#445566');
     expect(state.valueColor).not.toBe('#112233');
-    expect(state.items.find(i => i.id === 'gpu.load')!.color).toBeNull();
+    expect(state.items.find(i => i.id === 'i1')!.color).toBeNull();
   });
 
   it('returns the same state when there is nothing to apply and ignores an unknown item', () => {

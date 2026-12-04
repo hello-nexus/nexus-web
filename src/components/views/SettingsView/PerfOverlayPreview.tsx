@@ -1,11 +1,10 @@
 import { Fragment, memo, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import type { PerfOverlayCatalogEntry, PerfOverlayGraphSize, PerfOverlayLook } from '../../../api/perfOverlay';
-import { useTranslation } from '../../../lib/i18n';
-import { groupTagKey, hexToRgba } from './perfOverlayMetrics';
+import type { PerfOverlayGraphSize, PerfOverlayLook } from '../../../api/perfOverlay';
+import { hexToRgba } from './perfOverlayMetrics';
 import {
-  buildStackedLines, buildStripCells, PREVIEW_TRACE, STRIP_VRAM_SEGMENT, stripSegment, tracePoints, usesSubLabels,
-  type PreviewCell, type PreviewLine,
+  buildStackedLines, buildStripCells, PREVIEW_TRACE, tracePoints, usesSubLabels,
+  type PreviewCell, type PreviewLine, type SensorInfo,
 } from './perfOverlayPreviewModel';
 import styles from './PerfOverlayPreview.module.scss';
 
@@ -20,12 +19,12 @@ const TRACE_UNITS = 100;
 
 interface OverlayProps {
   look: PerfOverlayLook;
-  catalog: readonly PerfOverlayCatalogEntry[];
+  /** Units and types of the hardware sensors the look uses; without it a sensor item draws bare. */
+  sensors?: SensorInfo;
 }
 
 /** The overlay itself at its natural size: a web mock of the native one, drawn from the same configuration with made-up readings. */
-export const PerfOverlayView = memo(function PerfOverlayView({ look, catalog }: OverlayProps) {
-  const { t } = useTranslation();
+export const PerfOverlayView = memo(function PerfOverlayView({ look, sensors }: OverlayProps) {
   const strip = look.layout === 'strip';
   const subLabeled = !strip && usesSubLabels(look.items);
 
@@ -34,11 +33,6 @@ export const PerfOverlayView = memo(function PerfOverlayView({ look, catalog }: 
     '--pv-value': look.valueColor,
     ...(look.plate ? { background: hexToRgba(look.plateColor, look.plateOpacity) } : {}),
   } as CSSProperties;
-
-  const tag = (group: string) => {
-    const key = groupTagKey(group);
-    return key ? t(key) : group;
-  };
 
   const cellColor = (c: PreviewCell): string => (look.thresholdColors && c.hot ? WARNING_COLOR : (c.color ?? look.valueColor));
 
@@ -76,7 +70,7 @@ export const PerfOverlayView = memo(function PerfOverlayView({ look, catalog }: 
   );
 
   const renderBar = (c: PreviewCell) => {
-    if (c.id === 'cpu.cores') {
+    if (c.cores.length > 0) {
       return (
         <span className={styles.cores} aria-hidden>
           {c.cores.map((f, i) => <i key={i}><b style={{ height: `${Math.round(f * 100)}%`, background: cellColor(c) }} /></i>)}
@@ -92,7 +86,7 @@ export const PerfOverlayView = memo(function PerfOverlayView({ look, catalog }: 
     const cell = line.cells[0]!;
     return (
       <div key={i} className={styles.row}>
-        <span className={styles.tag}>{line.labeled ? tag(line.group) : ''}</span>
+        <span className={styles.tag}>{line.label}</span>
         {line.kind === 'numbers' && (
           <span className={styles.numbers} data-align={subLabeled ? 'start' : 'end'}>
             {line.cells.map(c => <span key={c.id} className={styles.slot}>{renderReading(c)}</span>)}
@@ -103,7 +97,7 @@ export const PerfOverlayView = memo(function PerfOverlayView({ look, catalog }: 
           <span className={styles.cells} data-bare={line.subLabel ? undefined : 'true'}>
             {line.subLabel && <span className={styles.sub}>{line.subLabel}</span>}
             {line.kind === 'graph' ? renderGraph(cell) : renderBar(cell)}
-            {cell.id !== 'cpu.cores' && renderReading(cell)}
+            {cell.cores.length === 0 && renderReading(cell)}
           </span>
         )}
       </div>
@@ -112,27 +106,26 @@ export const PerfOverlayView = memo(function PerfOverlayView({ look, catalog }: 
 
   const renderStripCell = (c: PreviewCell) => {
     if (c.mode === 'graph') return <>{renderGraph(c)}{renderReading(c)}</>;
-    if (c.id === 'cpu.cores') return renderBar(c);
+    if (c.cores.length > 0) return renderBar(c);
     if (c.mode === 'bar') return <>{renderBar(c)}{renderReading(c)}</>;
     return renderReading(c);
   };
 
   const body = strip ? (
     <div className={styles.strip}>
-      {buildStripCells(look.items, catalog).map((c, i, all) => {
-        const segment = stripSegment(c);
-        const startsSegment = i === 0 || stripSegment(all[i - 1]!) !== segment;
+      {buildStripCells(look.items, sensors).map((c, i, all) => {
+        const startsSegment = i === 0 || all[i - 1]!.label !== c.label;
         return (
           <Fragment key={c.id}>
             {startsSegment && i > 0 && <span className={styles.sep} aria-hidden />}
-            {startsSegment && <span className={styles.tag}>{segment === STRIP_VRAM_SEGMENT ? c.id.split('.')[1]!.toUpperCase() : tag(c.group)}</span>}
+            {startsSegment && !c.isTime && <span className={styles.tag}>{c.label}</span>}
             {renderStripCell(c)}
           </Fragment>
         );
       })}
     </div>
   ) : (
-    buildStackedLines(look.items, catalog).map(renderLine)
+    buildStackedLines(look.items, sensors).map(renderLine)
   );
 
   return (
@@ -181,14 +174,13 @@ export function FitInBox({ className, children }: { className?: string; children
 
 interface PreviewProps {
   look: PerfOverlayLook;
-  catalog: readonly PerfOverlayCatalogEntry[];
 }
 
-/** A preset card's thumbnail: the overlay scaled to fit a flat dark box. */
-export const PerfOverlayPreview = memo(function PerfOverlayPreview({ look, catalog }: PreviewProps) {
+/** A preset card's thumbnail: the overlay scaled to fit the card's flat dark thumbnail, above the caption strip. */
+export const PerfOverlayPreview = memo(function PerfOverlayPreview({ look }: PreviewProps) {
   return (
     <div className={styles.card} aria-hidden>
-      <FitInBox className={styles.cardBox}><PerfOverlayView look={look} catalog={catalog} /></FitInBox>
+      <FitInBox className={styles.cardBox}><PerfOverlayView look={look} /></FitInBox>
     </div>
   );
 });

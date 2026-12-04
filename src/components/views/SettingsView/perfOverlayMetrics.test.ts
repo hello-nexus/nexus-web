@@ -1,58 +1,91 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyPatchLocally, builtInFirst, nextAnchor, usesHorizontalOffset, fullItemsFromPreset, shownItems, hexToRgba, modesFor, presetNameTaken,
-  reorderItems, setItemColor, setItemMode, toggleItem,
+  allowedModes, applyPatchLocally, builtInFirst, clampLabel, defaultMetricLabel, defaultSensorLabel, hexToRgba,
+  matchingSensorTypes, newItemId, nextAnchor, presetNameTaken, removeItem, reorderItems, sensorTypeTag, setItemColor,
+  setItemMode, sourceMissing, updateItem, usesHorizontalOffset,
 } from './perfOverlayMetrics';
-import { CATALOG, PRESETS, stateOf } from './perfOverlayFixtures';
+import { metricItem, PRESETS, SOURCES, stateOf } from './perfOverlayFixtures';
 
-const item = (id: string, show: 'number' | 'graph' | 'bar' = 'number', color: string | null = null, on = true) => ({ id, show, color, on });
-
-describe('toggleItem', () => {
-  it('flips one item on or off in place, keeping the list whole and in order', () => {
-    const items = [item('a', 'number', null, false), item('b'), item('c')];
-    expect(toggleItem(items, 'a', true).map(i => [i.id, i.on])).toEqual([['a', true], ['b', true], ['c', true]]);
-    expect(toggleItem(items, 'b', false).map(i => [i.id, i.on])).toEqual([['a', false], ['b', false], ['c', true]]);
-    expect(toggleItem(items, 'nope', true)).toEqual(items);
-  });
-
-  it('shownItems keeps only the on items', () => {
-    expect(shownItems([item('a', 'number', null, false), item('b')]).map(i => i.id)).toEqual(['b']);
-  });
-});
-
-describe('fullItemsFromPreset', () => {
-  it('lists the preset items on in its order, then every other catalog item off in catalog order', () => {
-    const full = fullItemsFromPreset([item('gpu.temp'), item('fps')], CATALOG);
-    expect(full.map(i => i.id).slice(0, 2)).toEqual(['gpu.temp', 'fps']);
-    expect(full.filter(i => i.on).map(i => i.id)).toEqual(['gpu.temp', 'fps']);
-    expect(full).toHaveLength(CATALOG.length);
-    const rest = full.slice(2).map(i => i.id);
-    expect(rest).toEqual(CATALOG.map(e => e.id).filter(id => id !== 'gpu.temp' && id !== 'fps'));
-    expect(full.slice(2).every(i => !i.on)).toBe(true);
-  });
-});
+const items = [metricItem('a', 'gpu.load', 'GPU'), metricItem('b', 'gpu.temp', 'GPU'), metricItem('c', 'cpu.load', 'CPU')];
 
 describe('item edits', () => {
-  it('changes one item mode or color and leaves the rest', () => {
-    const items = [item('gpu.load'), item('cpu.load')];
-    expect(setItemMode(items, 'gpu.load', 'bar')).toEqual([item('gpu.load', 'bar'), item('cpu.load')]);
-    expect(setItemColor(items, 'cpu.load', '#112233')[1]!.color).toBe('#112233');
+  it('changes one item and leaves the rest', () => {
+    expect(setItemMode(items, 'a', 'bar')[0]!.show).toBe('bar');
+    expect(setItemColor(items, 'c', '#112233')[2]!.color).toBe('#112233');
+    expect(updateItem(items, 'b', { label: 'TEMP' }).map(i => i.label)).toEqual(['GPU', 'TEMP', 'CPU']);
+  });
+
+  it('removes an item', () => {
+    expect(removeItem(items, 'b').map(i => i.id)).toEqual(['a', 'c']);
   });
 
   it('reorders by id and keeps items the order omits at the end', () => {
-    const items = [item('a'), item('b'), item('c')];
     expect(reorderItems(items, ['c', 'a', 'b']).map(i => i.id)).toEqual(['c', 'a', 'b']);
     expect(reorderItems(items, ['c', 'x']).map(i => i.id)).toEqual(['c', 'a', 'b']);
   });
+
+  it('makes a row id that no row has', () => {
+    expect(newItemId([])).toBe('i1');
+    expect(newItemId(['i1', 'i2'])).toBe('i3');
+    expect(newItemId(['i2'])).toBe('i3');
+  });
 });
 
-describe('modesFor', () => {
-  it('offers only the allowed modes, and keeps a stored mode outside them selectable', () => {
-    expect(modesFor(CATALOG[0], 'number')).toEqual(['number']);
-    expect(modesFor(CATALOG[3], 'bar')).toEqual(['number', 'bar', 'graph']);
-    expect(modesFor(CATALOG[0], 'bar')).toEqual(['number', 'bar']);
-    expect(modesFor({ id: 'frametime', group: 'fps', modes: ['graph', 'number'], available: true }, 'graph')).toEqual(['number', 'graph']);
-    expect(modesFor(undefined, 'graph')).toEqual(['graph']);
+describe('labels', () => {
+  it('trims and caps a label at six characters', () => {
+    expect(clampLabel('  GPU  ')).toBe('GPU');
+    expect(clampLabel('ABCDEFGH')).toBe('ABCDEF');
+    expect(clampLabel('   ')).toBe('');
+  });
+
+  it('starts a metric with its group label', () => {
+    const metric = (group: string) => ({ id: 'x', group, modes: ['number' as const], available: true });
+    expect(defaultMetricLabel(metric('gpu'))).toBe('GPU');
+    expect(defaultMetricLabel(metric('memory'))).toBe('RAM');
+    expect(defaultMetricLabel(metric('fps'))).toBe('FPS');
+    expect(defaultMetricLabel(metric('weird'))).toBe('WEIRD');
+  });
+
+  it('starts a sensor with its hardware short group, else the hardware name uppercased and capped', () => {
+    const sensor = (hardwareType: string, hardware: string) => ({ id: 's', name: 'n', type: 'Fan', hardware, hardwareType, unit: '', modes: ['number' as const] });
+    expect(defaultSensorLabel(sensor('gpu', 'NVIDIA RTX'))).toBe('GPU');
+    expect(defaultSensorLabel(sensor('Motherboard', 'Z790 Board'))).toBe('MB');
+    expect(defaultSensorLabel(sensor('storage', 'NVMe SSD'))).toBe('DISK');
+    expect(defaultSensorLabel(sensor('network', 'Ethernet'))).toBe('NET');
+    expect(defaultSensorLabel(sensor('controller', 'Fan Controller'))).toBe('FAN CO');
+  });
+
+  it('tags a sensor bar or graph by its type', () => {
+    expect(sensorTypeTag('Temperature')).toBe('TEMP');
+    expect(sensorTypeTag('Control')).toBe('LOAD');
+    expect(sensorTypeTag('Clock')).toBe('CLK');
+    expect(sensorTypeTag('Throughput')).toBe('THROUG');
+  });
+});
+
+describe('sources', () => {
+  it('lists the sensor kinds an auto metric can be pointed at', () => {
+    expect(matchingSensorTypes('gpu.fan')).toEqual(['fan']);
+    expect(matchingSensorTypes('fps')).toBeNull();
+  });
+
+  it('offers the modes of the source, in a fixed order, keeping a stored mode that fell outside them', () => {
+    expect(allowedModes(metricItem('a', 'frametime', 'FPS', 'graph'), SOURCES)).toEqual(['number', 'graph']);
+    expect(allowedModes(metricItem('a', 'gpu.load', 'GPU'), SOURCES)).toEqual(['number', 'bar', 'graph']);
+    expect(allowedModes(metricItem('a', 'gpu.fan', 'GPU', 'bar'), SOURCES)).toEqual(['number', 'bar']);
+    expect(allowedModes({ id: 's', label: 'FAN', sensor: 'gpu/0/fan/1', show: 'graph', color: null }, SOURCES)).toEqual(['number', 'graph']);
+  });
+
+  it('knows only what the item carries until the sources arrive', () => {
+    expect(allowedModes(metricItem('a', 'gpu.load', 'GPU', 'bar'), null)).toEqual(['bar']);
+  });
+
+  it('finds a source missing when its metric has no reading or its sensor id is gone', () => {
+    expect(sourceMissing(metricItem('a', 'cpu.power', 'CPU'), SOURCES)).toBe(true);
+    expect(sourceMissing(metricItem('a', 'cpu.load', 'CPU'), SOURCES)).toBe(false);
+    expect(sourceMissing({ id: 's', label: 'FAN', sensor: 'gone', show: 'number', color: null }, SOURCES)).toBe(true);
+    expect(sourceMissing({ id: 's', label: 'FAN', sensor: 'gpu/0/fan/1', show: 'number', color: null }, SOURCES)).toBe(false);
+    expect(sourceMissing(metricItem('a', 'cpu.power', 'CPU'), null)).toBe(false);
   });
 });
 
@@ -61,11 +94,12 @@ describe('presets', () => {
     expect(builtInFirst([PRESETS[5]!, PRESETS[0]!]).map(p => p.id)).toEqual(['fps', 'u-1']);
   });
 
-  it('checks names against saved ones and built-in names without case or edges', () => {
-    expect(presetNameTaken(PRESETS, '  my STRIP ', [])).toBe(true);
-    expect(presetNameTaken(PRESETS, 'my strip', [], 'u-1')).toBe(false);
-    expect(presetNameTaken(PRESETS, 'Standard', ['standard'])).toBe(true);
-    expect(presetNameTaken(PRESETS, '   ', [])).toBe(false);
+  it('checks a name against the names other presets show, without case or edges', () => {
+    const shown = ['Standard', 'My strip'];
+    expect(presetNameTaken(shown, '  my STRIP ')).toBe(true);
+    expect(presetNameTaken(shown, 'standard')).toBe(true);
+    expect(presetNameTaken(shown, 'Other')).toBe(false);
+    expect(presetNameTaken(shown, '   ')).toBe(false);
   });
 });
 
@@ -77,31 +111,28 @@ describe('applyPatchLocally', () => {
     expect(next.scalePercent).toBe(150);
   });
 
-  it('applies a preset as its on items first and every other catalog item off', () => {
-    const next = applyPatchLocally(stateOf({ preset: 'standard' }), { preset: 'fps' });
-    expect(next.items.filter(i => i.on).map(i => i.id)).toEqual(['fps']);
-    expect(next.items).toHaveLength(CATALOG.length);
+  it('applies a preset with its own items, copied', () => {
+    const next = applyPatchLocally(stateOf(), { preset: 'fps' });
+    expect(next.items.map(i => i.metric)).toEqual(['fps']);
+    expect(next.items[0]).not.toBe(PRESETS[0]!.config.items[0]);
   });
 
-  it('puts a look edit into the selected built-in preset and marks it customized', () => {
+  it('puts a look edit into the selected preset and marks only the look resettable', () => {
     const next = applyPatchLocally(stateOf(), { outline: false });
-    const standard = next.presets.find(p => p.id === 'standard')!;
-    expect(standard.config.outline).toBe(false);
-    expect(standard.customized).toBe(true);
+    expect(next.presets.find(p => p.id === 'standard')!.config.outline).toBe(false);
     expect(next.presets.find(p => p.id === 'fps')!.config.outline).toBe(true);
-    expect(next.presets.find(p => p.id === 'fps')!.customized).toBe(false);
+    expect(next.resettable).toEqual({ data: false, look: true, position: false });
   });
 
-  it('puts a look edit into a selected saved preset, which has no customized flag', () => {
+  it('marks the items resettable on an item edit and the position on a position edit', () => {
+    expect(applyPatchLocally(stateOf(), { items: [] }).resettable.data).toBe(true);
+    const moved = applyPatchLocally(stateOf(), { corner: 'top-right' });
+    expect(moved.resettable).toEqual({ data: false, look: false, position: true });
+  });
+
+  it('puts an edit into a selected saved preset too', () => {
     const next = applyPatchLocally(stateOf({ preset: 'u-1' }), { plate: true });
-    const saved = next.presets.find(p => p.id === 'u-1')!;
-    expect(saved.config.plate).toBe(true);
-    expect(saved.customized).toBeUndefined();
-  });
-
-  it('keeps only the on items in the preset config an edit writes', () => {
-    const next = applyPatchLocally(stateOf(), { outline: false });
-    expect(next.presets.find(p => p.id === 'standard')!.config.items.every(i => i.on)).toBe(true);
+    expect(next.presets.find(p => p.id === 'u-1')!.config.plate).toBe(true);
   });
 
   it('leaves presets alone for a user-owned field', () => {
