@@ -44,6 +44,11 @@
   max-height: 90vh;
 }
 
+.modalXLarge {
+  width: min(1100px, calc(100vw - 4rem));
+  max-height: 90vh;
+}
+
 .modalFullscreen {
   width: calc(100vw - 3rem);
   height: calc(100vh - 3rem);

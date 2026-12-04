@@ -470,7 +470,7 @@ input[type="range"][data-fill] {
   // function inside linear-gradient() would invalidate the whole background.
   &::-webkit-slider-runnable-track,
   &::-moz-range-track {
-    height: 6px;
+    height: var(--slider-track-thickness);
     border-radius: var(--radius-sm);
     background: linear-gradient(
       to right,
@@ -499,8 +499,18 @@ input[type="range"][data-fill] {
   &[data-custom-thumb]::-moz-range-thumb { width: 24px; height: 24px; background: transparent; box-shadow: none; border: none; }
 }
 
+// Width of a collapsed pane's strip (PaneCollapse); the Lighting and Cooling grids size their column from it.
+:root {
+  --pane-strip-width: 44px;
+  // Clear space under a page's columns, so none runs to the window edge.
+  --pane-bottom-gap: 0.75rem;
+}
+
 // The range thumb's diameter: the thumb, and everything placed along its path, read it from here.
 :root { --slider-thumb-size: 14px; }
+
+// Thickness of a level-style slider's track, horizontal (input[data-fill]) and vertical alike.
+:root { --slider-track-thickness: 6px; }
 
 :root {
   // Single source for the width of every inline slider (track plus value); nothing else sets it.

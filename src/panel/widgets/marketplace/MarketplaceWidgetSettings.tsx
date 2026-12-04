@@ -14,6 +14,7 @@ import {
   marketplaceIdFromType,
   subscribeMarketplaceRegistry,
 } from '../../../widgets/marketplaceRegistry';
+import { ColorSwatchPicker } from '../../../components/common/ColorSwatchPicker/ColorSwatchPicker';
 import { IconLabelButton } from '../../../components/common/IconLabelButton/IconLabelButton';
 import {
   Hash, Clock3, ScanLine, RotateCw, CircleDot, FlipHorizontal, Binary,
@@ -152,6 +153,7 @@ export function MarketplaceWidgetSettings({ widget }: WidgetSettingsProps) {
           entry={entry}
           value={values[entry.key] ?? entry.default}
           onChange={(v) => queue(entry.key, v)}
+          onPreview={(v) => setValues((prev) => ({ ...prev, [entry.key]: v }))}
         />
       ))}
     </SettingsSection>
@@ -187,9 +189,11 @@ interface ControlProps {
   entry: ManifestSetting;
   value: unknown;
   onChange: (next: unknown) => void;
+  /** Mid-drag value: shown locally, never persisted. */
+  onPreview: (next: unknown) => void;
 }
 
-function SettingControl({ entry, value, onChange }: ControlProps) {
+function SettingControl({ entry, value, onChange, onPreview }: ControlProps) {
   const label = entry.label ?? entry.key;
   switch (entry.type) {
     case 'boolean':
@@ -238,12 +242,11 @@ function SettingControl({ entry, value, onChange }: ControlProps) {
     case 'color':
       return (
         <SettingsRow label={label}>
-          <input
-            type="color"
+          <ColorSwatchPicker
             value={normaliseHex(asString(value)) ?? '#ff8800'}
-            onChange={(e) => onChange(e.target.value)}
-            className={styles.colorInput}
-            aria-label={label}
+            ariaLabel={label}
+            onPreview={onPreview}
+            onCommit={onChange}
           />
         </SettingsRow>
       );

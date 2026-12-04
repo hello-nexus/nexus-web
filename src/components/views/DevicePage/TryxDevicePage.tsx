@@ -1,15 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Monitor, MonitorOff, Film, Download, Sparkles } from 'lucide-react';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { Spinner } from '../../common/Spinner/Spinner';
-import { Select } from '../../common/Select/Select';
 import { SettingRow, SettingSelect, SettingSlider, SettingToggle } from '../../common/SettingRow/SettingRow';
-import { Toggle } from '../../common/Toggle/Toggle';
 import { UsageBar } from '../../common/UsageBar/UsageBar';
 import { Button } from '../../common/Button/Button';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
-import { HsvPicker } from '../../common/HsvPicker/HsvPicker';
 import { EffectCard } from '../../common/EffectCard/EffectCard';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { MediaCropper, type NormalizedCrop } from '../../common/MediaCropper/MediaCropper';
@@ -31,6 +28,9 @@ import {
   setTryxEnabled,
   setTryxBrightness,
   setTryxRotation,
+  setTryxPlayMode,
+  TRYX_PLAY_MODES,
+  type TryxPlayMode,
   normalizeTryxRotation,
   TRYX_ROTATIONS,
   type TryxRotation,
@@ -40,53 +40,55 @@ import {
   deleteTryxMedia,
   setTryxOverlay,
   setTryxSlideshow,
+  setTryxSplitSlideshow,
   uploadTryxMedia,
+  getTryxSplitMedia,
+  setTryxSplitMode,
+  setTryxSplitMedia,
+  setTryxSplitOverlay,
+  swapTryxSplit,
+  uploadTryxSplitMedia,
   tryxMediaFileUrl,
   DEFAULT_TRYX_SLIDESHOW,
   TRYX_MEDIA_WIDTH,
   TRYX_MEDIA_HEIGHT,
+  splitAreaOverlayPayload,
+  TRYX_SPLIT_MEDIA_WIDTH,
+  TRYX_SPLIT_MEDIA_HEIGHT,
+  type TryxSplitArea,
+  type TryxSplitAreaOverlay,
+  type TryxSplitSnapshot,
   type TryxSlideshow,
   type TryxStatus,
   type TryxPreset,
   type TryxMediaItem,
   type TryxCloudMaterial,
-  type TryxOverlayItem,
+  type TryxOverlay,
 } from '../../../api/tryx';
 import {
-  applyDockedOverlayLayout,
-  dockedOverlayItemPosition,
-  clampUnit,
+  DEFAULT_OVERLAY_VALUE,
   formatTryxStorageFreePercent,
-  isTryxOverlayAlign,
-  isTryxSensorGroup,
-  scalePanelMetric,
-  tryxFontCssStyle,
-  tryxOverlayJustifyStyle,
+  overlayValueFromWire,
+  overlayValueToWire,
+  reconcileOverlayItems,
   tryxClockSensors,
-  tryxOverlayPreviewValue,
-  tryxSensorOptionsForGroup,
   tryxStorageFreePercent,
-  TRYX_FONTS,
-  TRYX_FONT_LABEL_KEYS,
-  TRYX_LABEL_FONT_PANEL_PX,
-  TRYX_LABEL_OFFSET_PANEL_PX,
-  TRYX_OVERLAY_ALIGNS,
-  TRYX_OVERLAY_ALIGN_LABEL_KEYS,
-  TRYX_SENSOR_GROUP_DISPLAY_ORDER,
-  TRYX_SENSOR_GROUP_LABEL_KEYS,
-  TRYX_VALUE_FONT_PANEL_PX,
   type TryxClockSensorId,
-  type TryxOverlayAlign,
-  type TryxSensorGroup,
+  type TryxOverlayValue,
   type TryxSensorsByGroup,
 } from './tryxOverlayUtils';
-import { SLIDESHOW_INTERVALS, normalizeSlideshowInterval, slideshowIntervalLabel } from '../../../panel/slideshow/slideshow';
+import { TryxOverlayEditor } from './TryxOverlayEditor';
+import { TryxOverlayStats } from './TryxOverlayStats';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { useTranslation } from '../../../lib/i18n';
 import { localizeNumbers } from '../../../lib/units';
 import { useTryxSimulated } from '../../../lib/tryxSimulation';
+import { TryxSlideshowControls } from './TryxSlideshowControls';
+import { TryxSplitDisplay, TryxSplitMedia, TryxSplitPreview } from './TryxSplitPanels';
+import { TRYX_SPLIT_AREAS, TRYX_STATUS_POLL_MS, sameOverlayPayload, sameSplitState, splitAreaOverlay, splitValueOverlay, swapSplitMediaAreas, withSplitMedia, withSplitOverlay, swapSplitMedia } from './tryxSplitUtils';
 import styles from './TryxDevicePage.module.scss';
 import { useReportDeviceWaiting } from './deviceDetecting';
+import { useScrollTopOnChange } from '../../../hooks/useScrollTopOnChange';
 
 // Debounce window for pushing overlay edits (item/font/size/color/align/
 // docked/drag) to the service - long enough to coalesce a drag's pointermove
@@ -97,14 +99,18 @@ const CLOCK_SENSOR_NAME_KEYS: Record<TryxClockSensorId, string> = {
   date: 'devices.tryx.clockDate',
   datetime: 'devices.tryx.deviceClock',
 };
-const OVERLAY_KEYBOARD_STEP = 0.01;
-const OVERLAY_ITEM_SLOTS = [0, 1, 2, 3] as const;
-const DEFAULT_OVERLAY_ALIGN: TryxOverlayAlign = 'left';
-const DEFAULT_OVERLAY_DOCKED = true;
-
-const STATUS_POLL_MS = 4000;
 const MEDIA_POLL_MS = 8000;
 const LANDSCAPE_ASPECT = TRYX_MEDIA_WIDTH / TRYX_MEDIA_HEIGHT;
+const PLAY_MODE_LABEL_KEYS: Record<TryxPlayMode, string> = {
+  single: 'devices.tryx.playModeSingle',
+  shuffle: 'devices.tryx.playModeShuffle',
+  loop: 'devices.tryx.playModeLoop',
+};
+const STATS_FULL = 'full';
+const STATS_NONE = 'none';
+const MODE_FULL = 'full';
+const MODE_SPLIT = 'split';
+const SPLIT_ASPECT = TRYX_SPLIT_MEDIA_WIDTH / TRYX_SPLIT_MEDIA_HEIGHT;
 const ROTATION_LABEL_KEYS: Record<TryxRotation, string> = {
   0: 'devices.tryx.rotation0',
   90: 'devices.tryx.rotation90',
@@ -145,35 +151,6 @@ const mediaDisplayName = (deviceName: string): string => deviceName.split('.mp4'
 const sameSlideshow = (a: TryxSlideshow, b: TryxSlideshow): boolean =>
   a.enabled === b.enabled && a.intervalSec === b.intervalSec && a.shuffle === b.shuffle && a.finishVideos === b.finishVideos;
 
-interface OverlayItemState {
-  enabled: boolean;
-  device: TryxSensorGroup;
-  sensorId: string;
-  /** Concise label sent to the service and shown on the panel/preview. */
-  label: string;
-  /** Sensor type at pick time - local-only fallback for the preview
-   *  placeholder if the live sensor later drops out; never sent to the service. */
-  sensorType: string;
-  /** Normalized justification anchor / top of the value text, 0..1. */
-  x: number;
-  y: number;
-}
-
-const DEFAULT_OVERLAY_ITEMS: OverlayItemState[] = applyDockedOverlayLayout(
-  OVERLAY_ITEM_SLOTS.map(i => ({
-    enabled: i === 0,
-    device: 'quick' as TryxSensorGroup,
-    sensorId: '',
-    label: '',
-    sensorType: '',
-    // Staggered per-slot seed so a slot enabled while UNDOCKED lands somewhere
-    // sensible, not at the panel origin; applyDockedOverlayLayout re-centers the
-    // enabled subset below.
-    ...dockedOverlayItemPosition(DEFAULT_OVERLAY_ALIGN, i, OVERLAY_ITEM_SLOTS.length),
-  })),
-  DEFAULT_OVERLAY_ALIGN,
-);
-
 type TryxTab = 'display' | 'media';
 
 /**
@@ -186,17 +163,21 @@ type TryxTab = 'display' | 'media';
  * until the service reports it back.
  */
 export function TryxDevicePage() {
-  const { t, language } = useTranslation();
+  const { t } = useTranslation();
   const { numberFormat, monitoringWholeNumbers, timeFormat, dateFormat } = useUnitPrefs();
   const simulated = useTryxSimulated();
   const [status, setStatus] = useState<TryxStatus | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
   const [presets, setPresets] = useState<TryxPreset[]>([]);
   const [media, setMedia] = useState<TryxMediaItem[]>([]);
+  const [splitMedia, setSplitMedia] = useState<TryxMediaItem[]>([]);
+  const [splitOverride, setSplitOverride] = useState<TryxSplitSnapshot | null>(null);
+  const [splitAcked, setSplitAcked] = useState(false);
   const [cloudCatalog, setCloudCatalog] = useState<TryxCloudMaterial[]>([]);
   const [cloudInstallingId, setCloudInstallingId] = useState<number | null>(null);
   const [cloudInstallError, setCloudInstallError] = useState<{ id: number; msg: string } | null>(null);
   const [tab, setTab] = useState<TryxTab>('display');
+  const scrollRef = useScrollTopOnChange<HTMLDivElement>(tab);
 
   const [brightness, setBrightness] = useState(80);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
@@ -205,19 +186,27 @@ export function TryxDevicePage() {
   const [screenOverride, setScreenOverride] = useState<boolean | null>(null);
   const [sleepLockedOverride, setSleepLockedOverride] = useState<boolean | null>(null);
   const [slideshowOverride, setSlideshowOverride] = useState<TryxSlideshow | null>(null);
-  const [overlayItems, setOverlayItems] = useState<OverlayItemState[]>(DEFAULT_OVERLAY_ITEMS);
-  const [overlayFont, setOverlayFont] = useState<string>(TRYX_FONTS[0]);
-  const [overlaySize, setOverlaySize] = useState(100);
-  const [overlayColor, setOverlayColor] = useState('#ffffff');
-  const [overlayAlign, setOverlayAlign] = useState<TryxOverlayAlign>(DEFAULT_OVERLAY_ALIGN);
-  const [overlayDocked, setOverlayDocked] = useState(DEFAULT_OVERLAY_DOCKED);
-  const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
+  const [overlay, setOverlay] = useState<TryxOverlayValue>(DEFAULT_OVERLAY_VALUE);
   const [previewHeightPx, setPreviewHeightPx] = useState(0);
 
   // A local pick carries its File; a Klipy pick is staged in the service and fetched from rawUrl on confirm.
   const [cropState, setCropState] = useState<{
     src: string; kind: 'video' | 'image'; fallbackSrc?: string; name: string; file?: File; stageId?: string; rawUrl?: string;
+    /** Set when the pick targets a split area. */
+    area?: TryxSplitArea;
   } | null>(null);
+  const [klipyArea, setKlipyArea] = useState<TryxSplitArea | undefined>(undefined);
+  // Which half the area panel edits; it stays while the page is open.
+  const [splitArea, setSplitArea] = useState<TryxSplitArea>('left');
+  const splitFetchRef = useRef(false);
+  // Per area, so an edit to one half never replaces the other half's pending post.
+  const splitOverlayTimersRef = useRef<Partial<Record<TryxSplitArea, ReturnType<typeof setTimeout>>>>({});
+  const pendingSplitOverlaysRef = useRef<Partial<Record<TryxSplitArea, { overlay: TryxSplitAreaOverlay; next: TryxSplitSnapshot }>>>({});
+  // The editable overlay per area, kept client side like full screen; it reseeds only when the service value changes for real.
+  const [splitValues, setSplitValues] = useState<Partial<Record<TryxSplitArea, TryxOverlayValue>>>({});
+  const seenSplitPayloadsRef = useRef<Partial<Record<TryxSplitArea, string>>>({});
+  const [uploadError, setUploadError] = useState(false);
+  const splitUploadAreaRef = useRef<TryxSplitArea | undefined>(undefined);
   const [klipyOpen, setKlipyOpen] = useState(false);
   const [klipyBusy, setKlipyBusy] = useState<string | null>(null);
   const [klipyError, setKlipyError] = useState<string | null>(null);
@@ -227,9 +216,9 @@ export function TryxDevicePage() {
   // dropdowns and the preview's live values - independent of Tryx being
   // simulated (these are real hardware sensor topics either way).
   const sensors = useSensors(true);
-  const usesNetworkSensor = overlayItems.some(item => item.device === 'network');
-  const usesFpsSensor = overlayItems.some(item => item.device === 'fps');
-  const usesClock = overlayItems.some(item => item.enabled && item.device === 'clock');
+  const usesNetworkSensor = overlay.items.some(item => item.device === 'network');
+  const usesFpsSensor = overlay.items.some(item => item.device === 'fps');
+  const usesClock = overlay.items.some(item => item.enabled && item.device === 'clock');
   // Minute-resolution text: re-arm a timeout to land on each minute boundary.
   const [clockNow, setClockNow] = useState(() => new Date());
   useEffect(() => {
@@ -261,15 +250,13 @@ export function TryxDevicePage() {
 
   const aliveRef = useRef(true);
   const brightnessInteractingRef = useRef(false);
+  const [playModeOverride, setPlayModeOverride] = useState<TryxPlayMode | null>(null);
   const [rotationOverride, setRotationOverride] = useState<TryxRotation | null>(null);
   const overlayInitRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previewCanvasRef = useRef<HTMLDivElement | null>(null);
   const overlayPushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingOverlayRef = useRef<{
-    items: TryxOverlayItem[]; font: string; size: number; color: string; align: TryxOverlayAlign; docked: boolean;
-  } | null>(null);
-  const dragRef = useRef<{ index: number; startPx: number; startPy: number; startX: number; startY: number } | null>(null);
+  const pendingOverlayRef = useRef<TryxOverlay | null>(null);
 
   const refreshStatus = useCallback(async () => {
     const s = await getTryxStatus();
@@ -284,8 +271,14 @@ export function TryxDevicePage() {
   }, []);
 
   const refreshMedia = useCallback(async () => {
-    const m = await getTryxMedia();
-    if (aliveRef.current) setMedia(m);
+    const [m, sm] = await Promise.all([
+      getTryxMedia(),
+      splitFetchRef.current ? getTryxSplitMedia().catch(() => null) : Promise.resolve(null),
+    ]);
+    if (aliveRef.current) {
+      setMedia(m);
+      if (sm) setSplitMedia(sm);
+    }
   }, []);
 
   const refreshCloudCatalog = useCallback(async () => {
@@ -304,7 +297,7 @@ export function TryxDevicePage() {
     if (simulated) {
       return () => { aliveRef.current = false; };
     }
-    const statusId = window.setInterval(() => { void refreshStatus(); }, STATUS_POLL_MS);
+    const statusId = window.setInterval(() => { void refreshStatus(); }, TRYX_STATUS_POLL_MS);
     const mediaId = window.setInterval(() => { void refreshMedia(); }, MEDIA_POLL_MS);
     const onFocus = () => { void refreshStatus(); void refreshPresets(); void refreshMedia(); };
     window.addEventListener('focus', onFocus);
@@ -329,81 +322,72 @@ export function TryxDevicePage() {
   useEffect(() => {
     if (overlayInitRef.current || !status) return;
     overlayInitRef.current = true;
-    const items = status.overlay?.items ?? [];
-    const align = isTryxOverlayAlign(status.overlay?.align) ? status.overlay.align : DEFAULT_OVERLAY_ALIGN;
-    const docked = status.overlay?.docked ?? DEFAULT_OVERLAY_DOCKED;
-    const built = OVERLAY_ITEM_SLOTS.map(i => {
-      const item = items[i];
-      if (!item) {
-        // Staggered seed (see DEFAULT_OVERLAY_ITEMS) so enabling this slot while
-        // undocked lands it somewhere sensible, not at the panel origin.
-        const pos = dockedOverlayItemPosition(align, i, OVERLAY_ITEM_SLOTS.length);
-        // Fresh/unconfigured slots default to the Quick group (first enabled stat
-        // lands on CPU Temperature); a saved item with a bad device still falls
-        // back to always-present cpu below.
-        return { enabled: false, device: 'quick' as TryxSensorGroup, sensorId: '', label: '', sensorType: '', x: pos.x, y: pos.y };
-      }
-      return {
-        enabled: true,
-        device: isTryxSensorGroup(item.device) ? item.device : 'cpu',
-        sensorId: item.sensorId,
-        label: item.label,
-        sensorType: '',
-        x: clampUnit(item.x),
-        y: clampUnit(item.y),
-      };
-    });
-    // Recompute a docked stack from the enabled count so an old top-aligned config
-    // recenters; free (undocked) layouts keep their saved drag positions.
-    setOverlayItems(docked ? applyDockedOverlayLayout(built, align) : built);
-    setOverlayFont(status.overlay?.font ?? TRYX_FONTS[0]);
-    setOverlaySize(status.overlay?.size ?? 100);
-    setOverlayColor(status.overlay?.color ?? '#ffffff');
-    setOverlayAlign(align);
-    setOverlayDocked(docked);
+    setOverlay(overlayValueFromWire(status.overlay));
   }, [status]);
 
-  // Live sensor lists arrive after the status seed. Replace any stored sensorId
-  // this machine doesn't actually have - a config saved on other hardware, or
-  // the simulator's canned ids - with the group's first real sensor, so the
-  // dropdown selects it and the preview shows a live value instead of "--".
-  // Idempotent: only ever rewrites an item whose current sensorId is invalid.
-  // Count of enabled items that need reconciling: either the stored sensorId
-  // isn't valid for the currently available sensors (a config saved on other
-  // hardware, or the simulator's canned ids), or the label is stale - the panel
-  // label is a non-editable snapshot of the sensor's "<Device> <Sensor>" name,
-  // so it must track the current prefixedLabel. Keying the effect on this count
-  // fires it whenever items OR sensors change into a fixable state.
-  const overlayItemsNeedingFix = overlayItems.filter(item => {
-    if (!item.enabled) return false;
-    const options = tryxSensorOptionsForGroup(item.device, sensorsByGroup);
-    if (options.length === 0) return false;
-    const opt = options.find(o => o.value === item.sensorId);
-    return !opt || item.label !== opt.prefixedLabel;
-  }).length;
+  // Live sensor lists arrive after the status seed; a stat whose stored sensor this machine lacks
+  // (a config saved on other hardware, or canned simulator ids) is repointed at the group's first real one.
+  const overlayNeedsFix = reconcileOverlayItems(overlay.items, sensorsByGroup) !== overlay.items;
   useEffect(() => {
-    if (overlayItemsNeedingFix === 0) return;
-    setOverlayItems(prev => prev.map(item => {
-      if (!item.enabled) return item;
-      const options = tryxSensorOptionsForGroup(item.device, sensorsByGroup);
-      if (options.length === 0) return item;
-      const opt = options.find(o => o.value === item.sensorId);
-      if (!opt) {
-        const first = options[0];
-        return { ...item, sensorId: first.value, label: first.prefixedLabel, sensorType: first.type };
-      }
-      if (item.label !== opt.prefixedLabel) return { ...item, label: opt.prefixedLabel, sensorType: opt.type };
-      return item;
-    }));
+    if (!overlayNeedsFix) return;
+    setOverlay(prev => ({ ...prev, items: reconcileOverlayItems(prev.items, sensorsByGroup) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [overlayItemsNeedingFix]);
+  }, [overlayNeedsFix]);
+
+  const split = splitOverride ?? status?.split ?? null;
+  const splitEnabled = !!split?.enabled;
+  useEffect(() => {
+    splitFetchRef.current = splitEnabled;
+  }, [splitEnabled]);
+  useEffect(() => {
+    if (splitOverride && status?.split && sameSplitState(status.split, splitOverride)) setSplitOverride(null);
+  }, [status?.split, splitOverride]);
+  // An override another client contradicts never matches a poll; drop it after two polls.
+  // The clock starts once the service has acknowledged the edit, so a slow POST cannot flicker back.
+  useEffect(() => {
+    // The simulated device never polls, so its edits must hold.
+    if (splitOverride == null || !splitAcked || simulated) return;
+    const id = window.setTimeout(() => setSplitOverride(null), TRYX_STATUS_POLL_MS * 2);
+    return () => window.clearTimeout(id);
+  }, [splitOverride, splitAcked, simulated]);
+  // Another client's change, or an edit the service never took, reseeds an area's editable value; the service echoing this client's own edit does not.
+  const hadSplitOverrideRef = useRef(false);
+  useEffect(() => {
+    const overrideJustCleared = hadSplitOverrideRef.current && !splitOverride;
+    hadSplitOverrideRef.current = !!splitOverride;
+    if (!status?.split || splitOverride) return;
+    for (const area of TRYX_SPLIT_AREAS) {
+      const payload = splitAreaOverlayPayload(splitAreaOverlay(status.split, area));
+      const sig = JSON.stringify(payload ?? null);
+      const changed = seenSplitPayloadsRef.current[area] !== sig;
+      seenSplitPayloadsRef.current[area] = sig;
+      const local = splitValues[area];
+      if ((changed || overrideJustCleared) && local && !sameOverlayPayload(overlayValueToWire(local), payload)) {
+        setSplitValues(prev => ({ ...prev, [area]: undefined }));
+      }
+    }
+  }, [status?.split, splitOverride, splitValues]);
+  const splitAreaValueFor = (area: TryxSplitArea): TryxOverlayValue | null => {
+    if (!split) return null;
+    const payload = splitAreaOverlayPayload(splitAreaOverlay(split, area));
+    if (!payload) return null;
+    const value = splitValues[area] ?? overlayValueFromWire(payload);
+    const items = reconcileOverlayItems(value.items, sensorsByGroup);
+    return items === value.items ? value : { ...value, items };
+  };
+  const splitAreaValues: Record<TryxSplitArea, TryxOverlayValue | null> = { left: splitAreaValueFor('left'), right: splitAreaValueFor('right') };
+  const splitSeenRef = useRef(false);
+  useEffect(() => {
+    if (splitEnabled || splitSeenRef.current) void refreshMedia();
+    splitSeenRef.current = true;
+  }, [splitEnabled, refreshMedia]);
 
   // Optimistic rotation wins until the poll reports it back.
   const polledRotation = normalizeTryxRotation(status?.state?.rotation);
   const rotation = rotationOverride ?? polledRotation;
   const rotated = rotation === 90 || rotation === 270;
   // Uploads are cropped in the viewer's upright frame, so a 90/270 screen crops portrait.
-  const uploadAspect = rotated ? 1 / LANDSCAPE_ASPECT : LANDSCAPE_ASPECT;
+  const fullUploadAspect = rotated ? 1 / LANDSCAPE_ASPECT : LANDSCAPE_ASPECT;
   useEffect(() => {
     if (rotationOverride != null && polledRotation === rotationOverride) setRotationOverride(null);
   }, [polledRotation, rotationOverride]);
@@ -428,25 +412,25 @@ export function TryxDevicePage() {
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [tab, initialLoading, rotated]);
+  }, [tab, initialLoading, rotated, splitEnabled]);
 
   // Flushes a pending debounced overlay push immediately instead of
   // discarding it, so navigating away right after an edit still persists it.
   useEffect(() => () => {
     if (overlayPushTimerRef.current) clearTimeout(overlayPushTimerRef.current);
     if (pendingOverlayRef.current) void setTryxOverlay(pendingOverlayRef.current);
+    for (const area of TRYX_SPLIT_AREAS) {
+      const timer = splitOverlayTimersRef.current[area];
+      if (timer) clearTimeout(timer);
+      const pending = pendingSplitOverlaysRef.current[area];
+      if (pending) void setTryxSplitOverlay(area, pending.overlay);
+    }
   }, []);
 
-  // Debounced push of the full overlay block - every item/font/size/color/
-  // align/docked/drag edit calls this so a fast drag coalesces into one
-  // request instead of spamming the service on every pointermove.
-  const pushOverlay = useCallback((
-    items: OverlayItemState[], font: string, size: number, color: string, align: TryxOverlayAlign, docked: boolean,
-  ) => {
-    const wireItems: TryxOverlayItem[] = items
-      .filter(i => i.enabled && i.sensorId)
-      .map(i => ({ sensorId: i.sensorId, device: i.device, label: i.label, x: i.x, y: i.y }));
-    pendingOverlayRef.current = { items: wireItems, font, size, color, align, docked };
+  // Debounced so a fast drag or slider coalesces into one request.
+  const commitOverlay = useCallback((next: TryxOverlayValue) => {
+    setOverlay(next);
+    pendingOverlayRef.current = overlayValueToWire(next);
     if (overlayPushTimerRef.current) clearTimeout(overlayPushTimerRef.current);
     overlayPushTimerRef.current = setTimeout(() => {
       overlayPushTimerRef.current = null;
@@ -456,22 +440,11 @@ export function TryxDevicePage() {
     }, OVERLAY_PUSH_DEBOUNCE_MS);
   }, []);
 
-  // Commits a new items/docked/align combination to state and dispatches it.
-  // Align always drives text justification; docked only decides whether
-  // positions are auto-derived from align or free to drag - callers resolve
-  // that distinction before calling in (see the handlers below).
-  const commitOverlay = useCallback((items: OverlayItemState[], docked: boolean, align: TryxOverlayAlign) => {
-    setOverlayItems(items);
-    setOverlayDocked(docked);
-    setOverlayAlign(align);
-    pushOverlay(items, overlayFont, overlaySize, overlayColor, align, docked);
-  }, [pushOverlay, overlayFont, overlaySize, overlayColor]);
-
   const connected = !!status?.connected;
   useReportDeviceWaiting(!connected);
   const mediaUsedBytes = status?.mediaUsedBytes ?? 0;
   const storageUsedPercent = 100 - tryxStorageFreePercent(mediaUsedBytes);
-  const hasEnabledOverlayItem = overlayItems.some(item => item.enabled);
+  const hasEnabledOverlayItem = overlay.items.some(item => item.enabled);
   // Optimistic screen toggle wins until the poll confirms it.
   const screenEnabled = screenOverride ?? (status?.state?.screenEnabled ?? true);
   const sleepWhenLocked = sleepLockedOverride ?? (status?.sleepWhenLocked ?? true);
@@ -481,8 +454,22 @@ export function TryxDevicePage() {
   useEffect(() => {
     if (sleepLockedOverride != null && (status?.sleepWhenLocked ?? true) === sleepLockedOverride) setSleepLockedOverride(null);
   }, [status?.sleepWhenLocked, sleepLockedOverride]);
+  const polledPlayMode: TryxPlayMode = status?.playMode ?? 'single';
+  const playMode = playModeOverride ?? polledPlayMode;
+  useEffect(() => {
+    if (playModeOverride != null && polledPlayMode === playModeOverride) setPlayModeOverride(null);
+  }, [polledPlayMode, playModeOverride]);
+  // An override another client contradicts never matches a poll; drop it after two polls.
+  useEffect(() => {
+    if (playModeOverride == null) return;
+    const id = window.setTimeout(() => setPlayModeOverride(null), TRYX_STATUS_POLL_MS * 2);
+    return () => window.clearTimeout(id);
+  }, [playModeOverride]);
   // Optimistic slideshow edit wins until the poll reports it back.
   const slideshow = slideshowOverride ?? status?.slideshow ?? DEFAULT_TRYX_SLIDESHOW;
+  const slideshowPaused = playModeOverride != null
+    ? playModeOverride !== 'single' || splitEnabled
+    : !!status?.slideshow?.paused;
   useEffect(() => {
     if (slideshowOverride && status?.slideshow && sameSlideshow(status.slideshow, slideshowOverride)) {
       setSlideshowOverride(null);
@@ -550,97 +537,91 @@ export function TryxDevicePage() {
     ? currentMedia
     : null;
 
-  const getCanvasPercent = (e: { clientX: number; clientY: number }) => {
-    const rect = previewCanvasRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0 || rect.height === 0) return { x: 0, y: 0 };
-    return { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height };
-  };
-
-  const handleItemEnabledChange = (i: number, enabled: boolean) => {
-    let toggled = overlayItems.map((it, idx) => (idx === i ? { ...it, enabled } : it));
-    // A slot enabled for the first time has no sensor picked yet (sensorId
-    // ''); seed it from its current device's first sensor so an unconfigured
-    // stat never reaches pushOverlay with a blank sensorId.
-    if (enabled && !toggled[i].sensorId) {
-      const first = tryxSensorOptionsForGroup(toggled[i].device, sensorsByGroup)[0];
-      if (first) {
-        toggled = toggled.map((it, idx) => (idx === i
-          ? { ...it, sensorId: first.value, label: first.prefixedLabel, sensorType: first.type }
-          : it));
+  // The override holds until a polled status shows it, so a poll already in flight cannot flash the old state.
+  const commitSplit = useCallback((next: TryxSplitSnapshot, send: () => Promise<boolean>) => {
+    setSplitOverride(next);
+    setSplitAcked(false);
+    void send().then(ok => {
+      if (!aliveRef.current) return;
+      if (ok) {
+        void refreshStatus();
+        setSplitOverride(cur => {
+          if (cur === next) setSplitAcked(true);
+          return cur;
+        });
+      } else {
+        setSplitOverride(cur => (cur === next ? null : cur));
       }
-    }
-    const next = overlayDocked ? applyDockedOverlayLayout(toggled, overlayAlign) : toggled;
-    commitOverlay(next, overlayDocked, overlayAlign);
-  };
+    });
+  }, [refreshStatus]);
 
-  const handleItemDeviceChange = (i: number, device: TryxSensorGroup) => {
-    const first = tryxSensorOptionsForGroup(device, sensorsByGroup)[0];
-    // No sensor available for the target group (also disabled in the
-    // dropdown - see deviceGroupOptions): keep the current pick rather than
-    // switching to a device/sensor pair the service can't render.
-    if (!first) return;
-    const next = overlayItems.map((it, idx) => (idx === i
-      ? { ...it, device, sensorId: first.value, label: first.prefixedLabel, sensorType: first.type }
-      : it));
-    commitOverlay(next, overlayDocked, overlayAlign);
-  };
+  const flushSplitOverlay = useCallback((area: TryxSplitArea) => {
+    delete splitOverlayTimersRef.current[area];
+    const pending = pendingSplitOverlaysRef.current[area];
+    delete pendingSplitOverlaysRef.current[area];
+    if (!pending) return;
+    void setTryxSplitOverlay(area, pending.overlay).then(ok => {
+      if (!aliveRef.current) return;
+      if (ok) {
+        void refreshStatus();
+        setSplitOverride(cur => {
+          if (cur === pending.next) setSplitAcked(true);
+          return cur;
+        });
+      } else {
+        setSplitOverride(cur => (cur === pending.next ? null : cur));
+      }
+    });
+  }, [refreshStatus]);
 
-  const handleItemSensorChange = (i: number, sensorId: string) => {
-    const options = tryxSensorOptionsForGroup(overlayItems[i].device, sensorsByGroup);
-    const picked = options.find(o => o.value === sensorId);
-    const next = overlayItems.map((it, idx) => (idx === i
-      ? { ...it, sensorId, label: picked?.prefixedLabel ?? it.label, sensorType: picked?.type ?? it.sensorType }
-      : it));
-    commitOverlay(next, overlayDocked, overlayAlign);
+  const selectSplitArea = (area: TryxSplitArea) => {
+    setSplitArea(area);
+    setUploadError(false);
   };
-
-  const handleAlignChange = (align: TryxOverlayAlign) => {
-    const next = overlayDocked ? applyDockedOverlayLayout(overlayItems, align) : overlayItems;
-    commitOverlay(next, overlayDocked, align);
+  const handleSplitMode = (enabled: boolean) => {
+    if (!split) return;
+    commitSplit({ ...split, enabled }, () => setTryxSplitMode(enabled));
   };
-
-  const handleDockedChange = (docked: boolean) => {
-    const next = docked ? applyDockedOverlayLayout(overlayItems, overlayAlign) : overlayItems;
-    commitOverlay(next, docked, overlayAlign);
+  // Debounced like the full-screen overlay: the edit shows at once, one request follows a burst of drag or slider ticks.
+  const handleSplitOverlay = (area: TryxSplitArea, overlay: TryxSplitAreaOverlay) => {
+    if (!split) return;
+    const next = withSplitOverlay(split, area, overlay);
+    setSplitOverride(next);
+    setSplitAcked(false);
+    pendingSplitOverlaysRef.current[area] = { overlay, next };
+    const timer = splitOverlayTimersRef.current[area];
+    if (timer) clearTimeout(timer);
+    splitOverlayTimersRef.current[area] = setTimeout(() => flushSplitOverlay(area), OVERLAY_PUSH_DEBOUNCE_MS);
   };
-
-  const handleStatPointerDown = (index: number, e: PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const p = getCanvasPercent(e);
-    dragRef.current = { index, startPx: p.x, startPy: p.y, startX: overlayItems[index].x, startY: overlayItems[index].y };
-    setDraggingIndex(index);
+  const handleSplitValue = (area: TryxSplitArea, value: TryxOverlayValue) => {
+    if (!split) return;
+    setSplitValues(prev => ({ ...prev, [area]: value }));
+    handleSplitOverlay(area, splitValueOverlay(splitAreaOverlay(split, area), value));
   };
-
-  const handleStatPointerMove = (index: number, e: PointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.index !== index) return;
-    const p = getCanvasPercent(e);
-    const nx = clampUnit(drag.startX + (p.x - drag.startPx));
-    const ny = clampUnit(drag.startY + (p.y - drag.startPy));
-    const next = overlayItems.map((it, i) => (i === index ? { ...it, x: nx, y: ny } : it));
-    commitOverlay(next, false, overlayAlign);
+  const handleSplitPick = (area: TryxSplitArea, name: string) => {
+    if (!split) return;
+    commitSplit(withSplitMedia(split, area, name), () => setTryxSplitMedia(area, name));
   };
-
-  const handleStatPointerEnd = () => {
-    dragRef.current = null;
-    setDraggingIndex(null);
+  const handleSplitSlideshow = (area: TryxSplitArea, patch: Partial<TryxSlideshow>) => {
+    if (!split) return;
+    const overlay = splitAreaOverlay(split, area);
+    if (!overlay.slideshow) return;
+    const next = { ...overlay.slideshow, ...patch };
+    commitSplit(withSplitOverlay(split, area, { ...overlay, slideshow: next }), () => setTryxSplitSlideshow(area, next));
   };
-
-  const handleStatKeyDown = (index: number, e: KeyboardEvent<HTMLDivElement>) => {
-    let dx = 0, dy = 0;
-    switch (e.key) {
-      case 'ArrowLeft': dx = -OVERLAY_KEYBOARD_STEP; break;
-      case 'ArrowRight': dx = OVERLAY_KEYBOARD_STEP; break;
-      case 'ArrowUp': dy = -OVERLAY_KEYBOARD_STEP; break;
-      case 'ArrowDown': dy = OVERLAY_KEYBOARD_STEP; break;
-      default: return;
-    }
-    e.preventDefault();
-    const next = overlayItems.map((it, i) => (i === index
-      ? { ...it, x: clampUnit(it.x + dx), y: clampUnit(it.y + dy) }
-      : it));
-    commitOverlay(next, false, overlayAlign);
+  const handleSplitSwap = () => {
+    if (!split) return;
+    // The service swaps the gallery tags with the clips, so mirror it locally until the refetch lands.
+    setSplitMedia(items => swapSplitMediaAreas(items));
+    commitSplit(swapSplitMedia(split), () => swapTryxSplit().then(ok => {
+      if (ok) void refreshMedia();
+      else if (aliveRef.current) setSplitMedia(items => swapSplitMediaAreas(items));
+      return ok;
+    }));
+  };
+  const handleSplitUpload = (area: TryxSplitArea) => {
+    splitUploadAreaRef.current = area;
+    fileInputRef.current?.click();
   };
 
   const handleCloudInstall = useCallback((id: number) => {
@@ -673,24 +654,40 @@ export function TryxDevicePage() {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
-    setCropState({ src: URL.createObjectURL(file), kind: 'video', name: file.name, file });
+    const area = splitUploadAreaRef.current;
+    splitUploadAreaRef.current = undefined;
+    setCropState({
+      src: URL.createObjectURL(file),
+      kind: file.type.startsWith('image/') ? 'image' : 'video',
+      name: file.name,
+      file,
+      area,
+    });
   };
+
+  // Uploads are cropped in the viewer's upright frame, so a 90/270 screen crops the transposed area.
+  const uploadAspect = (cropState ? cropState.area : klipyArea) ? (rotated ? 1 / SPLIT_ASPECT : SPLIT_ASPECT) : fullUploadAspect;
 
   const handleCropConfirm = useCallback(async (crop: NormalizedCrop) => {
     if (!cropState) return;
-    const { file, src, name, stageId, rawUrl } = cropState;
+    const { file, src, name, stageId, rawUrl, area } = cropState;
     // The cropper stays mounted + busy (converting overlay, controls locked) until the
     // transcode and panel transfer finish.
     setUploading(true);
+    setUploadError(false);
     try {
       const upload = file ?? (rawUrl ? await fetchStagedFile(rawUrl, name) : null);
       if (upload) {
         // The service already switched the panel to the new clip; highlight it now rather
         // than on the next status poll.
-        const uploaded = await uploadTryxMedia(upload, crop);
-        if (uploaded && aliveRef.current) {
-          setSelectedPreset(null);
-          setSelectedMedia(uploaded);
+        if (area) {
+          if (!(await uploadTryxSplitMedia(upload, crop, area)) && aliveRef.current) setUploadError(true);
+        } else {
+          const uploaded = await uploadTryxMedia(upload, crop);
+          if (uploaded && aliveRef.current) {
+            setSelectedPreset(null);
+            setSelectedMedia(uploaded);
+          }
         }
         await refreshMedia();
         void refreshStatus();
@@ -728,14 +725,16 @@ export function TryxDevicePage() {
       return;
     }
     setKlipyOpen(false);
+    const area = klipyArea;
     const rawUrl = mediaStageRawUrl(staged.stageId);
     setCropState({
       ...stagePreviewFor(staged.mediaKind, rawUrl, mediaStagePreviewUrl(staged.stageId)),
       name: `${gif.slug}.${staged.mediaKind === 'gif' ? 'gif' : 'mp4'}`,
       stageId: staged.stageId,
       rawUrl,
+      area,
     });
-  }, [t]);
+  }, [t, klipyArea]);
 
   if (initialLoading && !status) {
     return (
@@ -772,16 +771,7 @@ export function TryxDevicePage() {
     { key: 'media', label: t('devices.tryx.tabMedia'), icon: <Film size={14} /> },
   ];
 
-  const fontOptions = TRYX_FONTS.map(font => ({ value: font, label: t(TRYX_FONT_LABEL_KEYS[font]) }));
-  // Date & Time leads the list; it is a small always-available group, not a hardware one.
-  // A group with no sensors currently reporting (no GPU, storage/network not
-  // wired yet, ...) is disabled rather than selectable-but-empty.
-  const deviceGroupOptions = TRYX_SENSOR_GROUP_DISPLAY_ORDER.map(group => ({
-    value: group,
-    label: t(TRYX_SENSOR_GROUP_LABEL_KEYS[group]),
-    disabled: tryxSensorOptionsForGroup(group, sensorsByGroup).length === 0,
-  }));
-  const alignOptions = TRYX_OVERLAY_ALIGNS.map(align => ({ key: align, label: t(TRYX_OVERLAY_ALIGN_LABEL_KEYS[align]) }));
+  const previewClock = { now: clockNow, timeFormat, dateFormat, systemClock12h: status?.systemClock12h };
 
   return (
     <div className={styles.page}>
@@ -791,10 +781,21 @@ export function TryxDevicePage() {
         tabs={TABS}
         activeTab={tab}
         onTabChange={k => setTab(k as TryxTab)}
+        tabActions={split && (
+          <ChipGroup
+            ariaLabel={t('devices.tryx.splitMode')}
+            activeKey={splitEnabled ? MODE_SPLIT : MODE_FULL}
+            onChange={key => handleSplitMode(key === MODE_SPLIT)}
+            options={[
+              { key: MODE_FULL, label: t('devices.tryx.splitModeFull') },
+              { key: MODE_SPLIT, label: t('devices.tryx.splitModeSplit') },
+            ]}
+          />
+        )}
         actions={uploading ? <span className={styles.uploadingBadge}>{t('devices.tryx.uploading')}</span> : null}
       />
       <div className={`${styles.pageBody} pageBody`}>
-        <div className={styles.content}>
+        <div ref={scrollRef} className={styles.content}>
           {tab === 'display' && (
             <>
               <SettingsSection title={t('devices.tryx.screenSection')} boxClassName={styles.sectionBox}>
@@ -861,131 +862,70 @@ export function TryxDevicePage() {
                 />
               </SettingsSection>
 
-              <SettingsSection title={t('devices.tryx.overlaySection')} boxClassName={styles.sectionBox}>
-                {OVERLAY_ITEM_SLOTS.map(i => (
-                  <div key={i} className={styles.overlayRow}>
-                    <Toggle
-                      checked={overlayItems[i].enabled}
-                      onChange={enabled => handleItemEnabledChange(i, enabled)}
-                      ariaLabel={t('devices.tryx.overlayLineAria', { n: i + 1 })}
-                    />
-                    <Select
-                      className={styles.overlayDeviceSelect}
-                      value={overlayItems[i].device}
-                      options={deviceGroupOptions}
-                      disabled={!overlayItems[i].enabled}
-                      onChange={device => handleItemDeviceChange(i, device as TryxSensorGroup)}
-                      ariaLabel={t('devices.tryx.overlayDeviceAria', { n: i + 1 })}
-                    />
-                    <Select
-                      className={styles.overlaySelect}
-                      value={overlayItems[i].sensorId}
-                      options={tryxSensorOptionsForGroup(overlayItems[i].device, sensorsByGroup)
-                        .map(o => ({ value: o.value, label: o.optionLabel }))}
-                      disabled={!overlayItems[i].enabled}
-                      onChange={sensorId => handleItemSensorChange(i, sensorId)}
-                      ariaLabel={t('devices.tryx.overlaySensorAria', { n: i + 1 })}
-                    />
-                  </div>
-                ))}
-                <SettingRow label={t('devices.tryx.align')}>
-                  <ChipGroup
-                    ariaLabel={t('devices.tryx.align')}
-                    activeKey={overlayAlign}
-                    onChange={align => handleAlignChange(align as TryxOverlayAlign)}
-                    options={alignOptions}
-                  />
-                </SettingRow>
-                <SettingToggle
-                  label={t('devices.tryx.docked')}
-                  description={t('devices.tryx.dockedHint')}
-                  checked={overlayDocked}
-                  onChange={handleDockedChange}
+              {splitEnabled && split && (
+                <TryxSplitDisplay
+                  split={split}
+                  area={splitArea}
+                  onAreaChange={selectSplitArea}
+                  value={splitAreaValues[splitArea]}
+                  sensorsByGroup={sensorsByGroup}
+                  onValueChange={handleSplitValue}
+                  onOverlayChange={handleSplitOverlay}
                 />
-                <SettingSelect
-                  label={t('devices.tryx.font')}
-                  value={overlayFont}
-                  options={fontOptions}
-                  onChange={font => {
-                    setOverlayFont(font);
-                    pushOverlay(overlayItems, font, overlaySize, overlayColor, overlayAlign, overlayDocked);
-                  }}
-                />
-                <SettingSlider
-                  editable
-                  trackFill
-                  label={t('devices.tryx.size')}
-                  value={overlaySize}
-                  min={50}
-                  max={150}
-                  step={1}
-                  formatValue={v => localizeNumbers(`${v}%`, numberFormat)}
-                  ariaLabel={t('devices.tryx.size')}
-                  onChange={v => {
-                    const rounded = Math.round(v);
-                    setOverlaySize(rounded);
-                    pushOverlay(overlayItems, overlayFont, rounded, overlayColor, overlayAlign, overlayDocked);
-                  }}
-                  onCommit={v => {
-                    const rounded = Math.round(v);
-                    setOverlaySize(rounded);
-                    pushOverlay(overlayItems, overlayFont, rounded, overlayColor, overlayAlign, overlayDocked);
-                  }}
-                />
-                <SettingRow label={t('devices.tryx.color')} align="start">
-                  <div className={styles.colorPicker}>
-                    <HsvPicker
-                      value={overlayColor}
-                      onPreview={color => {
-                        setOverlayColor(color);
-                        pushOverlay(overlayItems, overlayFont, overlaySize, color, overlayAlign, overlayDocked);
-                      }}
-                      onCommit={color => {
-                        setOverlayColor(color);
-                        pushOverlay(overlayItems, overlayFont, overlaySize, color, overlayAlign, overlayDocked);
-                      }}
-                    />
-                  </div>
-                </SettingRow>
-              </SettingsSection>
+              )}
+
+              {!splitEnabled && (
+                <SettingsSection title={t('devices.tryx.overlaySection')} boxClassName={styles.sectionBox}>
+                  <TryxOverlayEditor value={overlay} onChange={commitOverlay} sensorsByGroup={sensorsByGroup} />
+                </SettingsSection>
+              )}
             </>
           )}
 
           {tab === 'media' && (
             <>
-              <SettingsSection title={t('devices.tryx.customSection')} boxClassName={styles.sectionBox}>
-                <SettingToggle
-                  label={t('devices.tryx.slideshow')}
-                  description={t('devices.tryx.slideshowHint')}
-                  checked={slideshow.enabled}
-                  onChange={enabled => handleSlideshowChange({ enabled })}
+              {splitEnabled && split && (
+                <TryxSplitMedia
+                  split={split}
+                  area={splitArea}
+                  onAreaChange={selectSplitArea}
+                  media={splitMedia}
+                  uploading={uploading}
+                  uploadFailed={uploadError}
+                  pausedAreas={{ left: !!status?.split?.left?.slideshow?.paused, right: !!status?.split?.right?.slideshow?.paused }}
+                  onSwap={handleSplitSwap}
+                  onSlideshowChange={handleSplitSlideshow}
+                  onPick={handleSplitPick}
+                  onUpload={handleSplitUpload}
+                  onKlipy={area => { setKlipyArea(area); setKlipyOpen(true); }}
+                  onDelete={setPendingDelete}
                 />
-                {slideshow.enabled && (
-                  <SettingSelect
-                    label={t('slideshow.interval')}
-                    value={String(normalizeSlideshowInterval(slideshow.intervalSec, DEFAULT_TRYX_SLIDESHOW.intervalSec))}
-                    options={SLIDESHOW_INTERVALS.map(seconds => ({
-                      value: String(seconds),
-                      label: slideshowIntervalLabel(t, language, seconds),
-                    }))}
-                    onChange={value => handleSlideshowChange({ intervalSec: Number(value) })}
-                  />
+              )}
+              {!splitEnabled && <SettingsSection title={t('devices.tryx.customSection')} boxClassName={styles.sectionBox}>
+                {status?.playMode !== undefined && (
+                  <SettingRow label={t('devices.tryx.playMode')}>
+                    <ChipGroup
+                      ariaLabel={t('devices.tryx.playMode')}
+                      activeKey={playMode}
+                      onChange={key => {
+                        const mode = key as TryxPlayMode;
+                        setPlayModeOverride(mode);
+                        void setTryxPlayMode(mode).then(ok => {
+                          if (ok) return;
+                          setPlayModeOverride(cur => (cur === mode ? null : cur));
+                          void refreshStatus();
+                        });
+                      }}
+                      options={TRYX_PLAY_MODES.map(m => ({ key: m, label: t(PLAY_MODE_LABEL_KEYS[m]) }))}
+                    />
+                  </SettingRow>
                 )}
-                {slideshow.enabled && (
-                  <SettingToggle
-                    label={t('slideshow.shuffle')}
-                    checked={slideshow.shuffle}
-                    onChange={shuffle => handleSlideshowChange({ shuffle })}
-                  />
-                )}
-                {slideshow.enabled && (
-                  <SettingToggle
-                    label={t('slideshow.finishVideos')}
-                    description={t('slideshow.finishVideosHint')}
-                    checked={slideshow.finishVideos}
-                    onChange={finishVideos => handleSlideshowChange({ finishVideos })}
-                  />
-                )}
+                <TryxSlideshowControls
+                  slideshow={slideshow}
+                  paused={slideshowPaused}
+                  pausedHint={t('devices.tryx.playModeSlideshowHint')}
+                  onChange={handleSlideshowChange}
+                />
                 <div className={styles.libraryBlock}>
                   <div className={styles.libraryHeaderRow}>
                     <div className={styles.libraryActions}>
@@ -993,7 +933,7 @@ export function TryxDevicePage() {
                         size="sm"
                         tone="neutral"
                         disabled={uploading}
-                        onClick={() => fileInputRef.current?.click()}
+                        onClick={() => { splitUploadAreaRef.current = undefined; fileInputRef.current?.click(); }}
                       >
                         {uploading ? t('devices.tryx.uploading') : t('devices.tryx.uploadVideo')}
                       </Button>
@@ -1002,18 +942,11 @@ export function TryxDevicePage() {
                         tone="neutral"
                         icon={<Sparkles size={16} aria-hidden />}
                         disabled={uploading}
-                        onClick={() => setKlipyOpen(true)}
+                        onClick={() => { setKlipyArea(undefined); setKlipyOpen(true); }}
                       >
                         {t('lighting.controls.klipyBrowse')}
                       </Button>
                     </div>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="video/*"
-                      className={styles.hiddenInput}
-                      onChange={handleFileChange}
-                    />
                     <div className={styles.storageIndicator}>
                       <div className={styles.storageBar} aria-hidden="true">
                         <UsageBar value={storageUsedPercent / 100} />
@@ -1056,9 +989,9 @@ export function TryxDevicePage() {
                     />
                   )}
                 </div>
-              </SettingsSection>
+              </SettingsSection>}
 
-              <SettingsSection title={t('devices.tryx.presetsSection')} boxClassName={styles.sectionBox}>
+              {!splitEnabled && <SettingsSection title={t('devices.tryx.presetsSection')} boxClassName={styles.sectionBox}>
                 <div className={styles.mediaGrid}>
                   {/* Built-in presets */}
                   {presets.map(p => (
@@ -1113,25 +1046,30 @@ export function TryxDevicePage() {
                     );
                   })}
                 </div>
-              </SettingsSection>
-
-              <ConfirmModal
-                open={pendingDelete != null}
-                title={t('devices.tryx.deleteMediaTitle')}
-                message={t('devices.tryx.deleteMediaMessage', { name: pendingDelete ?? '' })}
-                confirmLabel={t('common.delete')}
-                onCancel={() => setPendingDelete(null)}
-                onConfirm={() => {
-                  const name = pendingDelete;
-                  setPendingDelete(null);
-                  if (name) void deleteTryxMedia(name).then(() => refreshMedia());
-                }}
-              />
+              </SettingsSection>}
             </>
           )}
         </div>
 
         <div className={styles.previewPane}>
+          {splitEnabled && split ? (
+            <TryxSplitPreview
+              split={split}
+              media={splitMedia}
+              fullThumb={previewThumbUrl}
+              selected={splitArea}
+              onSelectArea={selectSplitArea}
+              canvasRef={previewCanvasRef}
+              previewHeightPx={previewHeightPx}
+              sensorsByGroup={sensorsByGroup}
+              wholeNumbers={monitoringWholeNumbers}
+              clock={previewClock}
+              interactive={tab === 'display'}
+              rotation={rotation}
+              values={splitAreaValues}
+              onValueChange={handleSplitValue}
+            />
+          ) : (
           <div
             ref={previewCanvasRef}
             className={`${styles.previewCanvas} ${rotated ? styles.previewCanvasPortrait : ''}`}
@@ -1151,54 +1089,46 @@ export function TryxDevicePage() {
                 />
               )}
             </div>
-            {overlayItems.map((item, i) => {
-              if (!item.enabled) return null;
-              const value = tryxOverlayPreviewValue(item.device, item.sensorId, item.sensorType, sensorsByGroup, monitoringWholeNumbers, { now: clockNow, timeFormat, dateFormat, systemClock12h: status?.systemClock12h });
-              const fontStyle = tryxFontCssStyle(overlayFont);
-              const justify = tryxOverlayJustifyStyle(overlayAlign);
-              const valueFontPx = scalePanelMetric(TRYX_VALUE_FONT_PANEL_PX, overlaySize, previewHeightPx);
-              const labelFontPx = scalePanelMetric(TRYX_LABEL_FONT_PANEL_PX, overlaySize, previewHeightPx);
-              const labelTopPx = scalePanelMetric(TRYX_LABEL_OFFSET_PANEL_PX, overlaySize, previewHeightPx);
-              // Overlay stats are draggable only on the Display tab, where the
-              // docked toggle that a drag flips lives; on Media the canvas is a
-              // read-only preview so browsing can't silently un-dock the layout.
-              const editable = tab === 'display';
-              return (
-                <div
-                  key={i}
-                  role={editable ? 'button' : undefined}
-                  tabIndex={editable ? 0 : undefined}
-                  className={styles.previewStat}
-                  style={{ left: `${item.x * 100}%`, top: `${item.y * 100}%` }}
-                  aria-label={editable ? t('devices.tryx.overlayDragAria', { stat: item.label || value }) : undefined}
-                  aria-pressed={editable ? draggingIndex === i : undefined}
-                  onPointerDown={editable ? e => handleStatPointerDown(i, e) : undefined}
-                  onPointerMove={editable ? e => handleStatPointerMove(i, e) : undefined}
-                  onPointerUp={editable ? handleStatPointerEnd : undefined}
-                  onPointerCancel={editable ? handleStatPointerEnd : undefined}
-                  onKeyDown={editable ? e => handleStatKeyDown(i, e) : undefined}
-                >
-                  <span
-                    className={styles.previewValue}
-                    style={{ ...fontStyle, ...justify, fontSize: `${valueFontPx}px`, color: overlayColor }}
-                  >
-                    {value}
-                  </span>
-                  <span
-                    className={styles.previewLabel}
-                    style={{ ...fontStyle, ...justify, fontSize: `${labelFontPx}px`, top: `${labelTopPx}px`, color: overlayColor }}
-                  >
-                    {item.label}
-                  </span>
-                </div>
-              );
-            })}
+            <TryxOverlayStats
+              value={overlay}
+              onChange={commitOverlay}
+              containerRef={previewCanvasRef}
+              previewHeightPx={previewHeightPx}
+              sensorsByGroup={sensorsByGroup}
+              wholeNumbers={monitoringWholeNumbers}
+              clock={previewClock}
+              interaction={tab === 'display' ? STATS_FULL : STATS_NONE}
+            />
           </div>
-          {tab === 'display' && hasEnabledOverlayItem && (
+          )}
+          {tab === 'display' && (splitEnabled && split
+            ? !!splitAreaValues[splitArea]?.items.some(item => item.enabled)
+            : hasEnabledOverlayItem) && (
             <span className={styles.dragHint}>{t('devices.tryx.overlayDragHint')}</span>
           )}
         </div>
       </div>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={splitEnabled ? 'video/*,image/*' : 'video/*'}
+        className={styles.hiddenInput}
+        onChange={handleFileChange}
+      />
+
+      <ConfirmModal
+        open={pendingDelete != null}
+        title={t('devices.tryx.deleteMediaTitle')}
+        message={t('devices.tryx.deleteMediaMessage', { name: pendingDelete ?? '' })}
+        confirmLabel={t('common.delete')}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          const name = pendingDelete;
+          setPendingDelete(null);
+          if (name) void deleteTryxMedia(name).then(() => { void refreshMedia(); void refreshStatus(); });
+        }}
+      />
 
       <KlipyPicker
         open={klipyOpen}

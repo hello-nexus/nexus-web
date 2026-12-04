@@ -108,8 +108,8 @@ describe('recovery row, release build', () => {
     await waitFor(() => expect(recoverMock).toHaveBeenCalledWith('q60', '1.2.3'));
   });
 
-  it('keeps the dialog open with the service message when the start is refused', async () => {
-    recoverMock.mockResolvedValue({ error: true, msg: 'Another flash is running', started: false });
+  it('keeps the dialog open with the localized reason when the start is refused', async () => {
+    recoverMock.mockResolvedValue({ error: true, msg: 'Another flash is running', reason: 'busy', started: false });
     mockItems = [recoveryItem()];
     renderFirmwareTab();
 
@@ -117,7 +117,8 @@ describe('recovery row, release build', () => {
     const buttons = screen.getAllByText('devices.firmware.recovery.action');
     fireEvent.click(buttons[buttons.length - 1]);
 
-    expect(await screen.findByText('Another flash is running')).toBeTruthy();
+    expect(await screen.findByText('devices.firmware.recovery.reason.busy')).toBeTruthy();
+    expect(screen.queryByText('Another flash is running')).toBeNull();
   });
 
   it('unsupported tells the user to contact support and offers no action', () => {
@@ -138,14 +139,58 @@ describe('recovery row, release build', () => {
     expect(screen.queryByText('devices.firmware.recovery.action')).toBeNull();
   });
 
-  it('shows the restored text once the flash finished and before the row refreshes', () => {
+  it('shows the restored text once the flash this page started has finished', async () => {
+    recoverMock.mockResolvedValue({ started: true });
     mockItems = [recoveryItem()];
+    const view = renderFirmwareTab();
+    fireEvent.click(screen.getAllByText('devices.firmware.recovery.action')[1]);
+    const buttons = screen.getAllByText('devices.firmware.recovery.action');
+    fireEvent.click(buttons[buttons.length - 1]);
+    await waitFor(() => expect(recoverMock).toHaveBeenCalled());
+
     mockStatus = flash({ active: false, phase: 'done', percent: 100, success: true });
-    renderFirmwareTab();
+    view.rerender(<DevicesPage serviceOnline connectionState="open" onDeviceSelect={vi.fn()} tab="firmware" />);
 
     expect(screen.getAllByText(/devices\.firmware\.recovery\.restored/).length).toBeGreaterThan(0);
     expect(screen.queryByText('devices.firmware.recovery.action')).toBeNull();
     expect(refreshMock).toHaveBeenCalled();
+  });
+
+  it('does not read an earlier finished flash as this row being restored', () => {
+    mockItems = [recoveryItem()];
+    mockStatus = flash({ active: false, phase: 'done', percent: 100, success: true });
+    renderFirmwareTab();
+
+    expect(screen.queryByText(/devices\.firmware\.recovery\.restored/)).toBeNull();
+    expect(screen.getAllByText('devices.firmware.recovery.action').length).toBeGreaterThan(0);
+  });
+
+  it('choose state shows the localized device label and posts the picked candidate', async () => {
+    recoverMock.mockResolvedValue({ started: true });
+    mockItems = [recoveryItem({
+      recoveryState: 'choose', firmwareType: '', availableVersion: '', deviceType: 'dfu-recovery', name: 'HYTE device',
+      recoveryCandidates: [
+        { firmwareType: 'np50', name: 'HYTE NP50', version: '2.0.5.1' },
+        { firmwareType: 'smarthub', name: 'HYTE SmartHub', version: '1.0.2' },
+      ],
+    })];
+    renderFirmwareTab();
+
+    expect(screen.getByRole('alert').textContent).toContain('devices.firmware.recovery.unknownDevice');
+    expect(screen.queryByText('HYTE device')).toBeNull();
+    fireEvent.click(screen.getAllByText('devices.firmware.recovery.choose.action')[0]);
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'devices.firmware.recovery.action' }));
+    await waitFor(() => expect(recoverMock).toHaveBeenCalledWith('np50', '2.0.5.1'));
+  });
+
+  it('shows the localized generic failure, not the service English, when a recovery flash fails', () => {
+    mockItems = [recoveryItem()];
+    mockStatus = flash({ active: false, phase: 'failed', success: false, error: 'dfu-util exited with code 74' });
+    renderFirmwareTab();
+
+    expect(screen.getByText('devices.firmware.flash.failed')).toBeTruthy();
+    expect(screen.queryByText('dfu-util exited with code 74')).toBeNull();
   });
 
   it('renders no banner for normal rows', () => {

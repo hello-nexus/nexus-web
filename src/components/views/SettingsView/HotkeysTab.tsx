@@ -295,6 +295,7 @@ interface NewHotkeyFormProps {
 // field a key action has is available here without a second copy of it.
 function NewHotkeyForm({ bindings, platform, error, nameOf, onCancel, onSave }: NewHotkeyFormProps) {
   const { t } = useTranslation();
+  const editContext = useMemo(() => ({ ...GLOBAL_EDIT_CONTEXT, platform }), [platform]);
   const [action, setAction] = useState<DeckAction>(() => ({ type: 'nexus', action: { op: 'toggleWindow' } }));
   const [label, setLabel] = useState('');
   const [combo, setCombo] = useState('');
@@ -308,7 +309,7 @@ function NewHotkeyForm({ bindings, platform, error, nameOf, onCancel, onSave }: 
 
   return (
     <SettingsSection title={t('hotkeys.new.title')}>
-      <DeckEditContext.Provider value={GLOBAL_EDIT_CONTEXT}>
+      <DeckEditContext.Provider value={editContext}>
         <div className={styles.form}>
           <ActionEditor action={action} onChange={setAction} showType allowed={GLOBAL_KINDS} desktopEditor />
         </div>

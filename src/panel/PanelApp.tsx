@@ -77,6 +77,7 @@ import {
   surfaceSupportsImmersiveOnLoad,
   widgetSupportsImmersiveOnLoad,
 } from './engine/immersiveOnLoad';
+import { immersiveTeachesSwipeDown } from './overlays/immersiveSwipeHint';
 import { lookupApp, sizesForSurface, appAvailableForSurface } from './widgets/registry';
 import type { DeckEditView } from './widgets/types';
 import { WidgetContextMenu } from './widgets/common/WidgetContextMenu';
@@ -1621,10 +1622,12 @@ export function PanelContent({
     trayOpen,
   });
   const { completeImmersive } = swipeOnboarding;
+  const immersiveWidgetType = immersiveWidgetId ? widgetById(immersiveWidgetId)?.type : undefined;
+  const immersiveSwipeTaught = immersiveTeachesSwipeDown(immersiveWidgetType ? lookupApp(immersiveWidgetType)?.meta : undefined);
   const handleImmersiveClose = useCallback(() => {
-    if (!immersiveOpenedOnLoad) completeImmersive();
+    if (!immersiveOpenedOnLoad && immersiveSwipeTaught) completeImmersive();
     handleImmersiveExit();
-  }, [completeImmersive, handleImmersiveExit, immersiveOpenedOnLoad]);
+  }, [completeImmersive, handleImmersiveExit, immersiveOpenedOnLoad, immersiveSwipeTaught]);
   const connectionIntroLabel = (() => {
     const label = t('panel.connectedTo');
     return label === 'panel.connectedTo' ? 'Connected to' : label;
@@ -2868,7 +2871,7 @@ export function PanelContent({
             surface={surface}
             confirmClose={def.meta.immersiveDoubleSwipe}
             // Only an open the user made: an immersive-on-load kiosk would show it for good.
-            swipeHint={swipeOnboarding.immersiveHintPending && !immersiveOpenedOnLoad}
+            swipeHint={swipeOnboarding.immersiveHintPending && !immersiveOpenedOnLoad && immersiveSwipeTaught}
             seeThrough={!effectiveTheme.immersiveBackdrop}
           >
             <Comp

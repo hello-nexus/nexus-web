@@ -24,13 +24,16 @@ interface PreviewSlot {
   // Per-sample chance of a sharp transient spike, so a CPU line reads busy
   // instead of a gentle sine. 0 = smooth mean-reverting walk.
   spike?: number;
+  // Suffix appended to the rounded reading.
+  unit: string;
 }
 
-// CPU usage and memory usage in their default designs - the two side-by-side
-// gauges that fill the 4x2 picker tile.
+// CPU temperature and memory usage, the sensors a new widget starts on - the
+// two side-by-side gauges that fill the 4x2 picker tile. Designs follow the
+// render-time defaults.
 const PREVIEW_SLOTS: PreviewSlot[] = [
-  { device: 'quick', sensor: 'summary/cpu-usage',    label: 'CPU Usage',    base: 40, swing: 22, spike: 0.24 },
-  { device: 'quick', sensor: 'summary/memory-usage', label: 'Memory Usage', base: 63, swing: 3 },
+  { device: 'quick', sensor: 'summary/cpu-temp',     label: 'CPU Temperature', base: 52, swing: 6, unit: ' °C' },
+  { device: 'quick', sensor: 'summary/memory-usage', label: 'Memory Usage',    base: 63, swing: 3, unit: '%' },
 ];
 
 // Frozen, mean-reverting wiggle around `base` (so the line looks organic but
@@ -63,7 +66,7 @@ function buildGauge(slot: PreviewSlot, design: GaugeDesignKey) {
   const props: GaugeProps = {
     value: percent,
     rawValue: percent,
-    formatted: `${Math.round(percent)}%`,
+    formatted: `${Math.round(percent)}${slot.unit}`,
     label: prefixedSensorLabel(slot.device, slot.label),
     history,
     maxValue: 100,

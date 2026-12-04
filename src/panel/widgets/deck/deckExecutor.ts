@@ -283,8 +283,9 @@ async function runNexus(a: DeckNexusAction): Promise<void> {
       await Promise.all(controlled.map(d => setLightingDevicePower(d.id, turnOn)));
       return;
     }
-    // The Nexus window belongs to the desktop; a touch widget has no route to it.
+    // The Nexus window and the performance overlay belong to the desktop; a touch widget has no route to them.
     case 'toggleWindow':
+    case 'perfOverlayToggle':
       return;
     case 'lightingPreset':
       if (a.presetId) await activateLayoutPreset(a.presetId);

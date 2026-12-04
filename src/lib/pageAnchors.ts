@@ -5,6 +5,7 @@
 
 export const lightingGroupAnchor = (groupKey: string) => `lighting-group:${groupKey}`;
 export const lightingDeviceAnchor = (deviceId: string) => `lighting-device:${deviceId}`;
+export const coolingFanAnchor = (channelId: string) => `cooling-fan:${channelId}`;
 export const coolingGroupAnchor = (blockId: string) => `cooling-group:${blockId}`;
 
 const WIRED_HUB_ID = 'lianli';

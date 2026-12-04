@@ -26,6 +26,7 @@ import { formatNumber, localizeNumbers } from '../../../lib/units';
 import type { DashboardSectionNavigate } from '../../../panel/engine/panelLayoutHelpers';
 import styles from './LianLiDevicePage.module.scss';
 import { useReportDeviceWaiting } from './deviceDetecting';
+import { TabScroller } from './TabScroller';
 
 // Polling interval matches the service RpmPollMs.
 const RPM_POLL_MS = 2000;
@@ -157,7 +158,7 @@ export function LianLiTlDevicePage({ onSectionNavigate }: LianLiTlDevicePageProp
         activeTab={tab}
         onTabChange={key => setActiveTab(key as 'lighting' | 'cooling' | 'screens')}
       />
-      <div className={`${styles.pageBody} pageBody`}>
+      <TabScroller tabKey={tab} className={`${styles.pageBody} pageBody`}>
         {tab === 'screens' ? (
           <LianLiWirelessScreenTab
             api={lianLiTlScreenApi}
@@ -358,7 +359,7 @@ export function LianLiTlDevicePage({ onSectionNavigate }: LianLiTlDevicePageProp
           </SettingsSection>
           </>
         )}
-      </div>
+      </TabScroller>
     </div>
   );
 }

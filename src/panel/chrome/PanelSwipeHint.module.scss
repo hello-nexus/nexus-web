@@ -10,14 +10,13 @@ $arrow-w: 44;
 $arrow-h: 99;
 $hand: 88;
 $gap: 49;
-$backdrop-x: 76;
-$backdrop-y: 48;
+// Two wrapped lines plus the margin above them.
+$label: 70;
 $anchor: 80px;
 $edge-margin: 16px;
-// Height the --hint-u cap must fit: the up hint grows from its anchor with the
-// backdrop above it; the centred down hint has the backdrop on both sides.
-$extent-up: $arrow-h + $gap + $hand + $backdrop-y;
-$extent-down: $arrow-h + $gap + $hand + 2 * $backdrop-y;
+// Height the --hint-u cap must fit: both hints grow from the same bottom
+// anchor, and the down drop stays inside the drawing's own box.
+$extent-up: $arrow-h + $gap + $hand + $label;
 
 // Runs once over the whole cycles x cycle window; the lift below repeats.
 @keyframes swipeHintFade {
@@ -83,16 +82,31 @@ $extent-down: $arrow-h + $gap + $hand + 2 * $backdrop-y;
   animation: swipeHintFade calc(var(--swipe-hint-cycle) * var(--swipe-hint-cycles)) ease both;
 }
 
-// Soft backdrop so the hand reads over any background.
-.hint::before {
-  content: '';
+// Full-width scrim rising from the bottom edge so little of the content behind
+// competes with the hand; no color-mix() because panels run Chromium 83.
+.scrim {
   position: absolute;
-  top: u(-$backdrop-y);
-  right: u(-$backdrop-x);
-  bottom: u(-$backdrop-y);
-  left: u(-$backdrop-x);
-  z-index: -1;
-  background: radial-gradient(closest-side, rgb(0 0 0 / 0.6), rgb(0 0 0 / 0.35) 55%, rgb(0 0 0 / 0));
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 65%;
+  z-index: 51;
+  pointer-events: none;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.92) 0%, rgb(0 0 0 / 0.82) 30%, rgb(0 0 0 / 0.5) 62%, rgb(0 0 0 / 0) 100%);
+  animation: swipeHintFade calc(var(--swipe-hint-cycle) * var(--swipe-hint-cycles)) ease both;
+}
+
+.label {
+  margin-top: calc(#{u(14)} / var(--panel-chrome-scale, var(--panel-scale, 1)));
+  font-family: var(--panel-font, var(--font-sans));
+  font-size: var(--type-heading);
+  font-weight: var(--weight-strong);
+  text-align: center;
+  // Scales with the surface like the drawing; max-width undoes the zoom so
+  // long translations wrap at the panel edge instead of clipping.
+  zoom: var(--panel-chrome-scale, var(--panel-scale, 1));
+  width: max-content;
+  max-width: calc((100vw - #{2 * $edge-margin}) / var(--panel-chrome-scale, var(--panel-scale, 1)));
 }
 
 .arrow {
@@ -147,12 +161,8 @@ $extent-down: $arrow-h + $gap + $hand + 2 * $backdrop-y;
 }
 
 .hint[data-direction='down'] {
-  top: 50%;
-  bottom: auto;
   // Above the immersive content, below the close notch.
   z-index: 205;
-  --hint-u: min(calc(var(--panel-chrome-scale, var(--panel-scale, 1)) * 1px), calc((100vh - #{2 * $edge-margin}) / #{$extent-down}));
-  transform: translate(-50%, -50%);
 
   .arrow {
     animation-name: swipeHintArrowDown;
@@ -161,4 +171,17 @@ $extent-down: $arrow-h + $gap + $hand + 2 * $backdrop-y;
   .hand {
     animation-name: swipeHintDrop;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrow,
+  .hand,
+  .hint[data-direction='down'] .arrow,
+  .hint[data-direction='down'] .hand {
+    animation: none;
+  }
+}
+
+.scrim[data-direction='down'] {
+  z-index: 204;
 }

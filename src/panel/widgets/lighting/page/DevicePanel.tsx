@@ -1,4 +1,4 @@
-import { useLayoutEffect, type ReactNode } from 'react';
+import { useLayoutEffect, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { CircleHelp, FolderPlus, Plus } from 'lucide-react';
 import { TroubleshootLink } from '../../../../components/common/TroubleshootLink/TroubleshootLink';
 import { identifyLightingDevice, type LightingDevice } from '../../../../api/lighting';
@@ -26,7 +26,7 @@ import {
   addGroup, applyArrangement, arrangementOf, canGroupIn, groupedRows, groupOf, groupRows, groupsIn, hardwareContainerOf,
   MAX_DEVICE_GROUPS, moveBlock, removeGroup, renameGroup, type DeviceGroup,
 } from '../../../../lib/deviceGroups';
-import { blockKey, buildDeviceBlocks, stripParentPrefix, type DeviceBlock, type ZoneBlock } from './deviceBlocks';
+import { blockKey, buildDeviceBlocks, COLLAPSED_GROUPS_KEY, deviceFirmwareControlled, stripParentPrefix, type DeviceBlock, type ZoneBlock } from './deviceBlocks';
 import { canStack, isStackedSet, stackDevices, stackedWith, stackOf, rowOfDevice as rowOfDeviceIn, unstackDevices, withStacked, type DeviceStack } from './deviceStacks';
 import { stackSlotOf } from '../../../../lib/stackSlots';
 import styles from '../LightingPage.module.scss';
@@ -39,7 +39,7 @@ import styles from '../LightingPage.module.scss';
  * using the same component/styling as a motherboard group: a chevron, the brand
  * name, a group power switch, and its lights as indented child cards.
  */
-export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, filtering = false, header, pins, versionForSlot, ledFullscreen, pinSource, pinDisabledReason, pinTargetName, onSetPin, pinHintIds, onPinHintPress, onPinHintTarget, pickTargetIds, pulse, selectedIds, onSetSelection, onTogglePower, onSetPower, onToggleControlled, onSetControlled, lightingOff, onOpenSettings, onOpenColorTuning, colorTunedIds, keyReactiveIds, keyReactiveOnIds, onOpenKeyReactions, onRenameDevice, onDeviceReorder, communityCounts, onOpenCommunity, lianLiFirmwareHubs, onLianLiTakeControl, firmwareDeviceIds, onFirmwareTakeControl, onOpenDevicePage, onOpenZoneSizes, zoneSizeDeviceIds, onOpenSmartLights, discovery, rgbRunning = false, groups = [], onGroupsChange, stacks = [], onStacksChange, runningApps, curatedControl, onOpenAppStrip, onOpenSaveToDevice, savedAnimatedIds, onOpenFixLighting, onOpenFixLightingLink, unboundWireless, onOpenWirelessBinding }: {
+export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, filtering = false, header, pins, versionForSlot, ledFullscreen, pinSource, pinDisabledReason, pinTargetName, onSetPin, pinHintIds, onPinHintPress, onPinHintTarget, pickTargetIds, pulse, selectedIds, onSetSelection, onTogglePower, onSetPower, onToggleControlled, onSetControlled, lightingOff, onOpenSettings, onOpenColorTuning, colorTunedIds, keyReactiveIds, keyReactiveOnIds, onOpenKeyReactions, onRenameDevice, onDeviceReorder, communityCounts, onOpenCommunity, lianLiFirmwareHubs, onLianLiTakeControl, firmwareDeviceIds, onFirmwareTakeControl, onOpenDevicePage, onOpenZoneSizes, zoneSizeDeviceIds, onOpenSmartLights, discovery, rgbRunning = false, groups = [], onGroupsChange, stacks = [], onStacksChange, runningApps, curatedControl, onOpenAppStrip, onOpenSaveToDevice, savedAnimatedIds, onOpenFixLighting, onOpenFixLightingLink, unboundWireless, onOpenWirelessBinding, collapsedGroups: collapsedGroupsProp, onCollapsedGroupsChange }: {
   devices: LightingDevice[];
   /** Optional control rendered at the top of the scrolling list (master brightness). */
   /** Every device before the Nexus-Control-off filter, so a group header can
@@ -152,6 +152,9 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
   unboundWireless?: readonly LightingDevice[];
   /** Opens the wireless controller page, where those are bound. */
   onOpenWirelessBinding?: (mac: string) => void;
+  /** Collapsed group keys held by the page (its header folds every group at once); absent, the panel keeps them itself. */
+  collapsedGroups?: string[];
+  onCollapsedGroupsChange?: Dispatch<SetStateAction<string[]>>;
   /** User-made groups, in display order. */
   groups?: DeviceGroup[];
   /** Absent leaves the rail ungroupable (no drag between groups, no add button). */
@@ -165,7 +168,9 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
 
   // Persisted per-group collapse state (survives restart via localStorage).
   // Keyed by the block key ('mb:<parentId>' / 'brand:<prefix>'); default expanded.
-  const [collapsedGroups, setCollapsedGroups] = usePersistentState<string[]>('lighting.collapsedDeviceGroups', []);
+  const [ownCollapsedGroups, setOwnCollapsedGroups] = usePersistentState<string[]>(COLLAPSED_GROUPS_KEY, [], collapsedGroupsProp === undefined);
+  const collapsedGroups = collapsedGroupsProp ?? ownCollapsedGroups;
+  const setCollapsedGroups = onCollapsedGroupsChange ?? setOwnCollapsedGroups;
   // A search opens every group, so a match is never folded away.
   const isCollapsed = (key: string) => !filtering && collapsedGroups.includes(key);
   const toggleCollapsed = (key: string) =>
@@ -390,10 +395,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
   // The same gate a card's own click has, over a group's members.
   const lianLiHubOf = (d: LightingDevice) =>
     d.parentDeviceId !== undefined && lianLiFirmwareHubs?.has(d.parentDeviceId) ? d.parentDeviceId : undefined;
-  const fwOf = (d: LightingDevice) =>
-    d.devicePageReason !== undefined
-    || lianLiHubOf(d) !== undefined
-    || (d.deviceId !== undefined && !!firmwareDeviceIds?.has(d.deviceId));
+  const fwOf = (d: LightingDevice) => deviceFirmwareControlled(d, lianLiFirmwareHubs, firmwareDeviceIds);
   const appStrips = controlledByStrips(
     every,
     devices,

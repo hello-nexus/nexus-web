@@ -21,16 +21,19 @@
   display: grid;
   // Device rail | tabs + content | effect dock. Both side columns match
   // CoolingPage's sidebar width.
-  grid-template-columns: 300px minmax(0, 1fr) 300px;
+  grid-template-columns: var(--rail-col) minmax(0, 1fr) var(--dock-col);
   // Gutter between the rail and the centre column, as on the cooling page.
   // The device rail reaches across it; see .devicePane.
   --rail-gap: 1.5rem;
+  --rail-col: 300px;
+  --dock-col: 300px;
   column-gap: var(--rail-gap);
   // Row 1: mode tabs across the left + centre, layout presets at their right.
   // Row 2: the three pane titles, so they share one baseline. Row 3: content.
   grid-template-rows: auto auto minmax(0, 1fr);
   flex: 1;
   min-height: 0;
+  padding-bottom: var(--pane-bottom-gap);
   overflow: hidden;
   position: relative; // anchor for the settings drawer
 }
@@ -74,10 +77,13 @@
 .headerLeft { grid-column: 1; }
 .headerRight { grid-column: 3; }
 
-// The device-count badge belongs to the Preview label, so it sits against it
-// whether or not the expand control shares the row - space-between would send
-// it to the far edge the moment the dock opens and the button goes away. The
-// control keeps its own margin-left:auto to reach the right edge.
+// A collapsed column's header holds only its expand button, centered over the strip.
+.headerStrip {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+
 .headerCenter {
   grid-column: 2;
   justify-content: flex-start;
@@ -1753,19 +1759,45 @@
   border-color: var(--text);
 }
 
-// Collapsed dock: the centre pane takes the dock's column for the rows the
-// dock occupies. grid-template-columns is deliberately untouched, so row 1 -
-// the preset toolbar - keeps its own column and does not move.
-.bodyDockCollapsed {
-  .headerCenter { grid-column: 2 / span 2; }
-  .main { grid-column: 2 / span 2; }
+// A collapsed column is a slim strip (PaneStrip) on the content row, under its
+// expand button in the pane-title row; the centre pane takes the width it frees.
+.bodyRailCollapsed {
+  --rail-col: var(--pane-strip-width);
+}
+.bodyDockCollapsed { --dock-col: var(--pane-strip-width); }
+.railStrip { grid-column: 1; grid-row: 3; }
+.dockStrip { grid-column: 3; grid-row: 3; }
+
+// Fills a strip indicator; without a lit color it stays transparent over the dim track.
+.stripSwatch {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
-// Collapse / expand control, right-aligned on the pane-title row.
-.dockToggle {
-  margin-left: auto;
-  flex-shrink: 0;
+// Master brightness in the collapsed dock strip: sun above a vertical track, top-aligned under the pane icon.
+.brightnessStrip {
+  --brightness-track-max: 11rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 0 1 auto;
+  min-height: 0;
+  width: 100%;
+  height: calc(var(--brightness-track-max) + 5rem);
+  padding: 0.75rem 0 0.25rem;
+  box-sizing: border-box;
 }
+
+// Simple mode's tab-row brightness: sun, then a compact slider. Width comes from
+// the slot token, never a literal.
+.brightnessInline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.brightnessInlineSlider { width: var(--slider-inline-slot-min); }
 
 
 // Static's colour field. The three layers composite to exactly pickerHexAt()
