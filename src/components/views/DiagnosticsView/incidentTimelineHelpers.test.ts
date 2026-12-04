@@ -4,6 +4,7 @@ import type { DiagnosticsIncident } from '../../../api/diagnostics';
 import {
   filterIncidentsToDomain,
   incidentEvents,
+  incidentGroup,
   incidentLanes,
   incidentTimelineDomain,
 } from './incidentTimelineHelpers';
@@ -93,5 +94,30 @@ describe('incidentEvents', () => {
       incident({ id: 'u', timeUtc: '2026-07-06T00:00:00Z', source: 'unitFailed' }),
     ]);
     expect(events.map(e => e.laneId)).toEqual(['crash', 'app', 'app', 'app']);
+  });
+});
+
+describe('incidentGroup', () => {
+  const live = (data: Record<string, string>) => ({ source: 'liveKernel' as const, data });
+
+  it.each(['117', '141', '193', '1a8', '1b8'])('routes live kernel video code %s to gpu', code => {
+    expect(incidentGroup(live({ p1: code }))).toBe('gpu');
+  });
+
+  it('keeps a non-video live kernel code in crash', () => {
+    expect(incidentGroup(live({ p1: '1c9' }))).toBe('crash');
+  });
+
+  it('keeps a live kernel event with no code in crash', () => {
+    expect(incidentGroup(live({}))).toBe('crash');
+  });
+
+  it('does not reroute other sources by data.p1', () => {
+    expect(incidentGroup({ source: 'bugcheck', data: { p1: '117' } })).toBe('crash');
+  });
+
+  it('places a video live kernel incident on the gpu lane', () => {
+    const events = incidentEvents([incident({ id: 'v', timeUtc: '2026-07-06T00:00:00Z', source: 'liveKernel', data: { p1: '141' } })]);
+    expect(events[0].laneId).toBe('gpu');
   });
 });

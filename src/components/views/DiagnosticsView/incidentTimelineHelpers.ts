@@ -22,8 +22,9 @@ const HOUR_MS = 3_600_000;
 
 // Raw incident sources collapse into a smaller set of display lanes so the
 // timeline stays readable: GPU timeout (tdr) + GPU driver faults share "GPU",
-// bugchecks + live-kernel events (Windows) and kernel log errors (Linux)
-// share "System crash". memDiag has no group - the Windows Memory Diagnostic
+// bugchecks (Windows) and kernel log errors (Linux) share "System crash".
+// Live-kernel events are routed per bug check code (see incidentGroup): video
+// livedumps land in "GPU", the rest in "System crash". memDiag has no group - the Windows Memory Diagnostic
 // result is a test outcome (often a clean pass), surfaced on the Memory tab,
 // not the incident timeline - so it is dropped here. oomKill/segfault/
 // unitFailed (Linux) join appCrash under "app".
@@ -51,6 +52,18 @@ const SOURCE_TO_GROUP: Record<DiagnosticsIncidentSource, IncidentGroup | null> =
   segfault: 'app',
   unitFailed: 'app',
 };
+
+// Video bug check codes (lowercase hex, no 0x) whose live kernel dumps are
+// graphics-driver events, not system crashes.
+const VIDEO_LIVE_KERNEL_CODES: ReadonlySet<string> = new Set(['117', '141', '193', '1a8', '1b8']);
+
+/** The lane group for an incident, or null when its source has no lane. A live
+ *  kernel event is routed by its bug check code (data.p1); a missing code keeps
+ *  the source's default group. */
+export function incidentGroup(incident: Pick<DiagnosticsIncident, 'source' | 'data'>): IncidentGroup | null {
+  if (incident.source === 'liveKernel' && VIDEO_LIVE_KERNEL_CODES.has(incident.data?.p1 ?? '')) return 'gpu';
+  return SOURCE_TO_GROUP[incident.source];
+}
 
 // Each group reuses an existing label key, so grouping adds no new locale keys.
 const GROUP_LABEL_KEY: Record<IncidentGroup, string> = {
@@ -108,7 +121,7 @@ export interface IncidentTimelineEvent extends EventTimelineEvent {
 export function incidentEvents(incidents: readonly DiagnosticsIncident[]): IncidentTimelineEvent[] {
   const out: IncidentTimelineEvent[] = [];
   for (const incident of incidents) {
-    const group = SOURCE_TO_GROUP[incident.source];
+    const group = incidentGroup(incident);
     if (!group) continue; // dropped category (e.g. memDiag)
     out.push({
       id: incident.id,
