@@ -6,6 +6,7 @@ import { SdkMarketplacePage } from './marketplace/SdkMarketplacePage';
 import {
   getAllMarketplaceListings,
   getMarketplaceListing,
+  getOffApp,
   isMarketplaceIdEnabled,
   isMarketplaceType,
   marketplaceIdFromType,
@@ -16,6 +17,7 @@ import { sizeToSpan } from '../engine/grid';
 import {
   LEGACY_KRAKEN_SURFACE,
   PANEL_SURFACES,
+  PANEL_WIDGET_SIZES,
   SINGLE_WIDGET_SIZES,
   singleWidgetSurfaceSize,
   surfaceSupportsTouch,
@@ -146,7 +148,9 @@ export function lookupApp(type: string): AppManifest | undefined {
     const id = marketplaceIdFromType(type);
     if (!id) return undefined;
     const listing = getMarketplaceListing(id);
-    if (!listing) return undefined;
+    // A loaded app is authoritative even when a held-back copy of the id is listed off. Anything else
+    // (off, or unknown to the service) keeps its placement and renders a stand-in.
+    if (!listing) return makeOffAppManifest(id, getOffApp(id)?.name ?? id);
     return makeMarketplaceAppManifest(
       id, listing.name, listing.sizes, listing.defaultSize, !!listing.page, listing.iconUrl,
       !!listing.immersive, !!listing.singleInstance, listing.surfaces, listing.gridSizes,
@@ -154,6 +158,19 @@ export function lookupApp(type: string): AppManifest | undefined {
     );
   }
   return APP_REGISTRY[type];
+}
+
+/**
+ * Stand-in for an app the service is not running, or does not know. A placement is never dropped for either. It accepts every size so the
+ * layout reconcile leaves the placement exactly as stored, and is never offered in the picker.
+ */
+function makeOffAppManifest(id: string, name: string): AppManifest {
+  const base = makeMarketplaceAppManifest(id, name, undefined, undefined, false, null);
+  return {
+    ...base,
+    meta: { ...base.meta, sizes: [...PANEL_WIDGET_SIZES], defaultSize: '2x2', freeform: true, hasConfig: false, listed: false },
+    Settings: undefined,
+  };
 }
 
 /**

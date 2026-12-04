@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useReducer, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import type { WidgetProps } from '../types';
 import { SdkMarketplaceWidget } from './SdkMarketplaceWidget';
+import { ConsentPlaceholder, OffAppPlaceholder } from './AppPlaceholders';
 import {
   getMarketplaceListing,
+  getOffApp,
+  hasMarketplaceLoadedOnce,
   loadMarketplaceApps,
   marketplaceIdFromType,
   subscribeMarketplaceRegistry,
@@ -19,6 +22,8 @@ export function MarketplaceWidget({ widget, sandboxSurface, surface, deviceTouch
   const { t } = useTranslation();
   const id = marketplaceIdFromType(widget.type) ?? '';
   const [listing, setListing] = useState(() => (id ? getMarketplaceListing(id) : undefined));
+  // The off list changes without the listing changing, so the registry signal alone must re-render.
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
     if (!id) return;
@@ -29,14 +34,23 @@ export function MarketplaceWidget({ widget, sandboxSurface, surface, deviceTouch
       });
     }
     const unsub = subscribeMarketplaceRegistry(() => {
-      if (!cancelled) setListing(getMarketplaceListing(id));
+      if (cancelled) return;
+      setListing(getMarketplaceListing(id));
+      refresh();
     });
     return () => { cancelled = true; unsub(); };
   }, [id]);
 
   if (!listing) {
+    const off = id ? getOffApp(id) : undefined;
+    if (off) return <OffAppPlaceholder off={off} />;
+    // The registry has answered and does not list the app: keep the cell, say so.
+    // eslint-disable-next-line i18next/no-literal-string -- off reason code, not UI text
+    if (id && hasMarketplaceLoadedOnce()) return <OffAppPlaceholder off={{ id, name: id, version: '', source: '', reason: 'missing' }} />;
     return <div className={styles.empty}>{id ? t('marketplace.loading', { name: id }) : t('marketplace.missingId')}</div>;
   }
+
+  if (listing.consentRequired) return <ConsentPlaceholder listing={listing} />;
 
   return (
     <SdkMarketplaceWidget

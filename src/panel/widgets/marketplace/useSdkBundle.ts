@@ -17,6 +17,15 @@ interface CodeSession { sessionId: string; baseUrl: string; expiresInSeconds?: n
 
 const bundleCache = new Map<string, string>();
 
+/**
+ * Cache key of an app's bundle. A side-loaded app carries a content hash, so a rebuilt copy of
+ * the same version resolves a new bundle and its tiles remount without a version bump.
+ */
+export function bundleKey(id: string, listing: { version: string; contentHash?: string | null } | undefined): string | null {
+  if (!listing) return null;
+  return listing.contentHash ? `${id}@${listing.version}@${listing.contentHash}` : `${id}@${listing.version}`;
+}
+
 // The host-shared SDK runtime (react-dom + remote-dom + @hellonexus/* ≈ 188 KB).
 // Fetched ONCE per session (relay-aware bytes → one blob URL) and imported by every
 // widget worker, so each widget.mjs is only the author's ~5 KB of code.
@@ -109,7 +118,9 @@ async function fetchViaSession(listingId: string, key: string, relPath: string):
 
 /** Reads one file of an installed app's bundle through the code route, relay-aware. */
 export async function fetchBundleFile(listingId: string, relPath: string, version: string): Promise<Blob | null> {
-  return fetchViaSession(listingId, `${listingId}@${version}`, relPath);
+  const listing = getMarketplaceListing(listingId);
+  const key = (listing?.version === version ? bundleKey(listingId, listing) : null) ?? `${listingId}@${version}`;
+  return fetchViaSession(listingId, key, relPath);
 }
 
 async function resolveBundle(listingId: string, key: string): Promise<string | null> {
@@ -122,9 +133,12 @@ async function resolveBundle(listingId: string, key: string): Promise<string | n
 }
 
 export function useSdkBundle(listingId: string): { entryUrl: string | null; failed: boolean } {
-  // Null until the registry lists the app, so nothing is fetched under a version that is about to change.
-  const version = useSyncExternalStore(subscribeMarketplaceRegistry, () => getMarketplaceListing(listingId)?.version ?? null);
-  const key = version === null ? null : `${listingId}@${version}`;
+  // Null until the registry lists the app, so nothing is fetched under a version that is about to change;
+  // an app awaiting approval is refused its code, so it waits for the listing to say it may run.
+  const key = useSyncExternalStore(subscribeMarketplaceRegistry, () => {
+    const listing = getMarketplaceListing(listingId);
+    return listing?.consentRequired ? null : bundleKey(listingId, listing);
+  });
   const [, resolved] = useReducer((n: number) => n + 1, 0);
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [retryTick, retry] = useReducer((n: number) => n + 1, 0);

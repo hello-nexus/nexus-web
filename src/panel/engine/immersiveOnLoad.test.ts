@@ -194,7 +194,7 @@ describe('immersiveOnLoadResolvable', () => {
   });
 
   it('is true for a marked SDK app once the registry has loaded', async () => {
-    mockList.mockResolvedValue([]);
+    mockList.mockResolvedValue({ apps: [], off: [], refused: [] });
     await loadMarketplaceApps();
     expect(hasMarketplaceLoadedOnce(), 'the load must have succeeded, or this asserts nothing').toBe(true);
     const l = layout([[widget('a', 'app:com.hellonexus.aquarium')]], 'a');

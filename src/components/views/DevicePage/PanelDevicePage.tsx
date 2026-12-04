@@ -106,7 +106,7 @@ import { createUuid } from '../../../lib/uuid';
 import { TroubleshootLink } from '../../common/TroubleshootLink/TroubleshootLink';
 import { IconLabelButton } from '../../common/IconLabelButton/IconLabelButton';
 import { rotationCrossesClass, tileTransposed } from '../../../panel/engine/tileOrientation';
-import { normalizeRotation, resolveRecordRotation, resolveSupportedRotations, rotationOptions, type PanelRotation } from './panelRotation';
+import { normalizeRotation, resolveRecordRotation, resolveSupportedRotations, rotationOptions, serviceOffersRotation, type PanelRotation } from './panelRotation';
 import { useDdcBrightness } from '../../../hooks/useDdcBrightness';
 import { useDeviceScheduleBinding } from '../../../hooks/useDeviceScheduleBinding';
 import { type BrightnessScheduleBinding } from '../../common/BrightnessScheduleButton/BrightnessScheduleButton';
@@ -438,6 +438,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
   const [recordSupportedRotations, setRecordSupportedRotations] = useState<PanelRotation[]>(() => resolveSupportedRotations(undefined, false));
   const [recordMirror, setRecordMirror] = useState(false);
   const [recordSupportsPortrait, setRecordSupportsPortrait] = useState(false);
+  const [recordOffersRotation, setRecordOffersRotation] = useState(false);
   const [recordLcdBrightness, setRecordLcdBrightness] = useState(DEFAULT_LCD_BRIGHTNESS);
   const [recordTouch, setRecordTouch] = useState<boolean | undefined>(undefined);
   // Curated display family (capabilities.family, e.g. 'xeneon-edge') off the
@@ -676,7 +677,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     || (isKrakenPanel && !isSimulated)
     // Cooler glass fed pushed frames, or any panel that mounts either way up:
     // the tab hosts its mount orientation.
-    || ((supportsMountOrientation || recordSupportsPortrait) && !isSimulated)
+    || ((supportsMountOrientation || recordSupportsPortrait || recordOffersRotation) && !isSimulated)
     // A dimmable panel earns the tab on its own, so the capability does not
     // depend on the surface also being mount-orientable.
     || isDimmableLcdPanel
@@ -808,6 +809,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       setRecordMirror(match?.mirror ?? false);
       setRecordSupportsPortrait(match?.capabilities?.supportsPortrait ?? false);
       setRecordSupportedRotations(resolveSupportedRotations(match?.supportedRotations, match?.capabilities?.supportsPortrait ?? false));
+      setRecordOffersRotation(serviceOffersRotation(match?.supportedRotations));
       setRecordLcdBrightness(match?.lcdBrightness ?? DEFAULT_LCD_BRIGHTNESS);
       setRecordSleepWhenLocked(match?.sleepWhenLocked ?? true);
       setRecordSupportsBrightness(match?.capabilities?.supportsBrightness ?? false);
@@ -2183,7 +2185,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                   )}
                   {/* The iCUE LINK LCD rotates in firmware across all four quarter turns
                       (its own section below), so the software rotation would double-apply. */}
-                  {activeTab === 'settings' && (supportsMountOrientation || recordSupportsPortrait)
+                  {activeTab === 'settings' && (supportsMountOrientation || recordSupportsPortrait || recordOffersRotation)
                     && !isSimulated && !isCorsairLinkLcdPanel && (
                     <div className={styles.settingsContent}>
                       <SettingsSection title={t('devices.lcd.mounting')} boxClassName={styles.deviceSettingsBox}>

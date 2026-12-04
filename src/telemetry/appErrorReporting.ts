@@ -1,5 +1,7 @@
 import { getMarketplaceListing } from '../widgets/marketplaceRegistry';
 import { isWingmanWidgetId, postWingmanWidgetError, type WingmanWidgetErrorKind } from '../api/wingmanWidgets';
+import { isSideLoadedListing } from '../widgets/origin';
+import { recordDevError } from '../sandbox/devErrors';
 import { fingerprintOf, reportError } from './errorReporting';
 
 export type AppErrorPath =
@@ -102,6 +104,11 @@ function reportWingmanWidgetError(appId: string, path: AppErrorPath, err: Error,
 export function reportAppError(appId: string, path: AppErrorPath, error: unknown): void {
   try {
     const err = toError(error);
+    // A side-loaded app is the developer's own code: its errors stay on this machine and show on its tile.
+    if (isSideLoadedListing(getMarketplaceListing(appId))) {
+      if (path !== 'log-error') recordDevError(appId, err);
+      return;
+    }
     const version = getMarketplaceListing(appId)?.version ?? 'unknown';
     const fingerprint = fingerprintOf(err.name, err.message);
     // Wingman widgets are throttled per version, so the same failure after a fix is reported again; the service throttles the rest.

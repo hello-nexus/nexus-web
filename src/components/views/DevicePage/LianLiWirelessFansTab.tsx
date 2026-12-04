@@ -27,6 +27,9 @@ const LOCK_PENDING_TIMEOUT_MS = 6000;
 
 type BindAction = 'bind' | 'unbind';
 
+/** The service's refusal text for a unit another live controller holds; any other reason shows the generic message. */
+const HELD_BY_MASTER_REASON = 'held by a live master';
+
 /** Fan subtype (fans_type[0]) -> i18n key suffix naming the product line; same ranges as the service's fan families. */
 export function fanTypeKey(fanType: number):
   | 'fanTypeSlv3Lcd' | 'fanTypeSlv3Led' | 'fanTypeTlv2' | 'fanTypeTlLcd' | 'fanTypeSlInfinity' | 'fanTypeCl'
@@ -70,6 +73,11 @@ function followsMotherboard(fan: LianLiWirelessFan): boolean {
   return fan.pwm.slice(0, Math.max(fan.fanCount, 1)).some(v => v === PWM_FOLLOW_MOTHERBOARD);
 }
 
+/** Fans across all listed units: a Flex receiver is one unit with several fans, so the unit count undercounts. */
+export function totalFanCount(fans: readonly Pick<LianLiWirelessFan, 'fanCount'>[]): number {
+  return fans.reduce((sum, fan) => sum + Math.max(1, fan.fanCount), 0);
+}
+
 /** Deep-link anchor of a device's row on the Devices tab. */
 export const lianLiWirelessDeviceAnchor = (mac: string) => `lianli-wireless-device-${mac}`;
 
@@ -107,6 +115,7 @@ export function LianLiWirelessFansTab({ state, refresh, panelOpener, wired = fal
   const [pending, setPending] = useState<Record<string, BindAction>>({});
   const [identifying, setIdentifying] = useState<Record<string, boolean>>({});
   const [unbindTarget, setUnbindTarget] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<{ action: BindAction; reason: string } | null>(null);
   const aliveRef = useRef(true);
   const pendingTimeoutsRef = useRef<Record<string, ReturnType<typeof window.setTimeout>>>({});
 
@@ -205,9 +214,13 @@ export function LianLiWirelessFansTab({ state, refresh, panelOpener, wired = fal
 
   const runBindAction = useCallback((mac: string, action: BindAction) => {
     startPending(mac, action);
-    const call = action === 'bind' ? bindLianLiWirelessFan : unbindLianLiWirelessFan;
-    void call(mac).catch(() => false).then(ok => {
-      if (!ok) failPending(mac);
+    setActionError(null);
+    const call: (m: string) => Promise<boolean | string> = action === 'bind' ? bindLianLiWirelessFan : unbindLianLiWirelessFan;
+    void call(mac).catch(() => false).then(result => {
+      if (result !== true) {
+        failPending(mac);
+        if (aliveRef.current) setActionError({ action, reason: typeof result === 'string' ? result : '' });
+      }
       void refresh();
     });
   }, [startPending, failPending, refresh]);
@@ -267,6 +280,13 @@ export function LianLiWirelessFansTab({ state, refresh, panelOpener, wired = fal
       {lockSupported && pairingBlocked && state?.fans.some(f => !f.boundToUs && !f.wiredOwned) && (
         <SettingsBlock><Notice tone="info" role="status">{t('devices.lianli-wireless.pairingLockedNote')}</Notice></SettingsBlock>
       )}
+      {actionError !== null && (
+        <SettingsBlock>
+          <Notice tone="warning" role="alert" onDismiss={() => setActionError(null)} dismissLabel={t('dashboard.banner.dismiss')}>
+            {t(actionError.action === 'unbind' ? 'devices.lianli-wireless.unbindFailed' : actionError.reason === HELD_BY_MASTER_REASON ? 'devices.lianli-wireless.bindHeldByMaster' : 'devices.lianli-wireless.bindFailed')}
+          </Notice>
+        </SettingsBlock>
+      )}
       {!wired && <SettingsSection
         title={t('devices.lianli-wireless.connectionSection')}
         boxClassName={styles.sectionBox}
@@ -299,7 +319,7 @@ export function LianLiWirelessFansTab({ state, refresh, panelOpener, wired = fal
             <span className={styles.rowValueMono}>{t(`devices.lianli-flex.link_${state?.linkStatus === 'busy' ? 'busy' : state?.linkStatus === 'none' ? 'none' : 'ok'}` as Parameters<typeof t>[0])}</span>
           </SettingRow>
           <SettingRow label={t('devices.lianli-flex.fansDetected')}>
-            <span className={styles.rowValueMono}>{loaded ? state.fans.length : '-'}</span>
+            <span className={styles.rowValueMono}>{loaded ? totalFanCount(state.fans) : '-'}</span>
           </SettingRow>
         </SettingsSection>
       )}
@@ -374,12 +394,15 @@ function DeviceRow({
 }) {
   const { t } = useTranslation();
   const typeLabel = t(`devices.lianli-wireless.${deviceTypeKey(fan.devType, fan.fanType)}` as Parameters<typeof t>[0]);
-  const busy = pending !== undefined || identifying || fan.identifying === true;
+  // The service keeps a bind or unbind pending until the chain echoes it, which outlasts the local timeout during an RX outage.
+  const servicePending: BindAction | undefined = fan.pending === 'binding' ? 'bind' : fan.pending === 'unbinding' ? 'unbind' : undefined;
+  const activePending = pending ?? servicePending;
+  const busy = activePending !== undefined || identifying || fan.identifying === true;
 
-  const bindLabel = pending === 'bind'
+  const bindLabel = activePending === 'bind'
     ? t('devices.lianli-wireless.binding')
     : t('devices.lianli-wireless.bind');
-  const unbindLabel = pending === 'unbind'
+  const unbindLabel = activePending === 'unbind'
     ? t('devices.lianli-wireless.unbinding')
     : t('devices.lianli-wireless.unbind');
   // A disabled button swallows pointer events, so the tooltip rides a wrapper.
@@ -431,9 +454,9 @@ function DeviceRow({
           <Button size="sm" tone="neutral" onClick={onOpenWiredPage}>
             {t('devices.lianli-flex.openWiredPage')}
           </Button>
-          {/* The service allows only a release here: Unbind hands the fan to USB. */}
-          {fan.boundToUs && lockGuard(<Button size="sm" tone="danger" disabled={busy || pairingLocked} aria-describedby={pairingLocked ? lockedNoteId : undefined} onClick={() => onUnbindRequest(fan.mac)}>
-            {unbindLabel}
+          {/* An unbound USB unit can be taken onto this PC's radio, the way L-Connect binds it. */}
+          {!fan.boundToUs && lockGuard(<Button size="sm" tone="accent" disabled={busy || pairingLocked} aria-describedby={pairingLocked ? lockedNoteId : undefined} onClick={() => onBind(fan.mac)}>
+            {bindLabel}
           </Button>)}
         </>
       ) : fan.boundToUs ? (

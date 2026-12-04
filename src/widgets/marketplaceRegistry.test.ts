@@ -6,6 +6,8 @@ import {
   _resetMarketplaceRegistryForTests,
   _seedMarketplaceRegistryForTests,
   getMarketplaceListing,
+  getOffApp,
+  isOffMarketplaceType,
   getPreinstalledPageAppTypes,
   isMarketplaceRegistryExpired,
   isMarketplaceIdEnabled,
@@ -83,13 +85,13 @@ describe('reloadMarketplaceApps', () => {
   // may have been issued before it. Joining that read reports the app missing,
   // and a layout normalized against it drops the placement.
   it('issues its own read instead of joining one already in flight', async () => {
-    let releaseFirst: (apps: AppInstalledListing[]) => void = () => {};
-    mockList.mockReturnValueOnce(new Promise<AppInstalledListing[]>(resolve => { releaseFirst = resolve; }));
-    mockList.mockResolvedValueOnce([listing({ id: 'com.hellonexus.ina', name: 'Ina', source: 'user' })]);
+    let releaseFirst: (res: { apps: AppInstalledListing[]; off: never[]; refused: never[] }) => void = () => {};
+    mockList.mockReturnValueOnce(new Promise<{ apps: AppInstalledListing[]; off: never[]; refused: never[] }>(resolve => { releaseFirst = resolve; }));
+    mockList.mockResolvedValueOnce({ apps: [listing({ id: 'com.hellonexus.ina', name: 'Ina', source: 'user' })], off: [], refused: [] });
 
     const inFlight = loadMarketplaceApps();
     const reload = reloadMarketplaceApps();
-    releaseFirst([]);
+    releaseFirst({ apps: [], off: [], refused: [] });
     await inFlight;
 
     expect(await reload).toBe(true);
@@ -98,7 +100,7 @@ describe('reloadMarketplaceApps', () => {
   });
 
   it('coalescing is what it works around: two plain loads share one read', async () => {
-    mockList.mockResolvedValue([]);
+    mockList.mockResolvedValue({ apps: [], off: [], refused: [] });
 
     await Promise.all([loadMarketplaceApps(), loadMarketplaceApps()]);
 
@@ -108,7 +110,7 @@ describe('reloadMarketplaceApps', () => {
   // Several subscribers react to one apps/changed frame; they want one read
   // between them, not one each.
   it('reloads prompted together share one read', async () => {
-    mockList.mockResolvedValue([]);
+    mockList.mockResolvedValue({ apps: [], off: [], refused: [] });
 
     const [a, b] = await Promise.all([reloadMarketplaceApps(), reloadMarketplaceApps()]);
 
@@ -154,5 +156,30 @@ describe('isMarketplaceIdEnabled for Wingman widgets', () => {
     ]);
     expect(isMarketplaceIdEnabled('local.wingman.cpu')).toBe(true);
     expect(isMarketplaceIdEnabled('com.bundled.timer')).toBe(false);
+  });
+});
+
+describe('apps the service found but did not load', () => {
+  const off = { id: 'com.x.dev', name: 'Dev', version: '1.0.0', source: 'local', reason: 'developer_mode_off' };
+
+  it('reads the off list alongside the loaded apps', async () => {
+    mockList.mockResolvedValue({ apps: [listing({ id: 'com.x.live', name: 'Live', source: 'user' })], off: [off], refused: [] });
+    await loadMarketplaceApps();
+    expect(getOffApp('com.x.dev')?.reason).toBe('developer_mode_off');
+    expect(isOffMarketplaceType(typeForMarketplace('com.x.dev'))).toBe(true);
+    expect(isOffMarketplaceType(typeForMarketplace('com.x.live'))).toBe(false);
+  });
+
+  it('forgets an app once it loads', async () => {
+    mockList.mockResolvedValueOnce({ apps: [], off: [off], refused: [] });
+    await loadMarketplaceApps();
+    mockList.mockResolvedValueOnce({ apps: [listing({ id: 'com.x.dev', name: 'Dev', source: 'local', origin: 'local' })], off: [], refused: [] });
+    await loadMarketplaceApps();
+    expect(isOffMarketplaceType(typeForMarketplace('com.x.dev'))).toBe(false);
+  });
+
+  it('offers a side-loaded app in the picker', () => {
+    _seedMarketplaceRegistryForTests([listing({ id: 'com.x.dev', name: 'Dev', source: 'local', origin: 'local' })]);
+    expect(isMarketplaceIdEnabled('com.x.dev')).toBe(true);
   });
 });

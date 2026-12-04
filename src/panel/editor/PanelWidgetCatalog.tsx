@@ -15,10 +15,13 @@ import { PHONE_WIDGET_REFERENCE_CELL } from '../engine/panelGrid';
 import { appendWidget } from '../engine/panelLayoutOps';
 import { getCatalogEntries, pickerSizeFor, sizesForSurface, appAvailableForSurface } from '../widgets/registry';
 import {
+  getMarketplaceListing,
   isMarketplaceRegistryStale,
   loadMarketplaceApps,
+  marketplaceIdFromType,
   subscribeMarketplaceRegistry,
 } from '../../widgets/marketplaceRegistry';
+import { isSideLoadedListing } from '../../widgets/origin';
 import { DEV_TOOLS } from '../../lib/devTools';
 import { PanelCatalogCell, type CatalogCellDrag } from '../dnd/PanelDragCells';
 import { splitPanelFontStyle } from '../theme/panelFont';
@@ -343,6 +346,13 @@ export function PanelWidgetCatalog({
   };
   const sortSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
+  // A side-loaded app is marked so it is never mistaken for a Marketplace one. The name is the app's own text.
+  const catalogLabel = (type: string, def: { meta: { i18nKey: string } } | undefined): string => {
+    const name = def ? t(def.meta.i18nKey) || type : type;
+    const id = marketplaceIdFromType(type);
+    return id && isSideLoadedListing(getMarketplaceListing(id)) ? t('marketplace.sideLoaded', { name }) : name;
+  };
+
   const renderPacked = (items: CatalogEntry[]) =>
     packEntries(items).map(w => {
       const def = defByType.get(w.type);
@@ -356,7 +366,7 @@ export function PanelWidgetCatalog({
           previewScope={previewScope}
           surface={surface}
           deviceTouch={deviceTouch}
-          label={def ? t(def.meta.i18nKey) || w.type : w.type}
+          label={catalogLabel(w.type, def)}
           selected={playlist ? playlist.enabled.includes(w.type) : selectedWidgetType === w.type}
           // Playlist toggles are not placements, so grid room and single-instance limits do not apply.
           disabled={!playlist && !addable}

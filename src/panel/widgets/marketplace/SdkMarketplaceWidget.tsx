@@ -21,6 +21,10 @@ import { usePanelPreview } from '../common/PanelPreviewContext';
 import { usePanelDigitizer, usePanelDisplayBound, usePanelGenericDisplay } from '../common/PanelDisplayBoundContext';
 import { useReportOpaque } from '../common/PanelOpaqueContext';
 import { useSdkBundle, useSdkRuntime } from './useSdkBundle';
+import { DevErrorOverlay, ProtocolMismatchPlaceholder } from './AppPlaceholders';
+import { clearDevError, useDevError } from '../../../sandbox/devErrors';
+import { protocolMismatch } from '../../../sandbox/protocol';
+import { isSideLoadedListing } from '../../../widgets/origin';
 import { isStreamedPanelSurface, surfaceInputMode, widgetDisplayShape, type PanelSurface, type PanelWidgetSize } from '../../types';
 import { sizeToSpan } from '../../engine/grid';
 import styles from './MarketplaceWidget.module.scss';
@@ -54,6 +58,10 @@ export function SdkMarketplaceWidget({ listing, instanceId, sandboxSurface, size
   const { entryUrl, failed: bundleFailed } = useSdkBundle(listing.id);
   const { runtimeUrl, failed: runtimeFailed } = useSdkRuntime();
   const failed = bundleFailed || runtimeFailed;
+  // A rebuilt bundle is a fresh attempt, so the last run's error does not outlive it.
+  const devError = useDevError(listing.id);
+  useEffect(() => { clearDevError(listing.id); }, [listing.id, entryUrl]);
+  const mismatch = protocolMismatch(listing.sdkProtocol);
   const [opaque, setOpaque] = useState(false);
   useReportOpaque(instanceId, opaque && !failed);
 
@@ -126,6 +134,8 @@ export function SdkMarketplaceWidget({ listing, instanceId, sandboxSurface, size
     [listing.id, dispatchAllow, push, t],
   );
 
+  if (mismatch) return <ProtocolMismatchPlaceholder name={listing.name} {...mismatch} />;
+  if (devError && isSideLoadedListing(listing)) return <DevErrorOverlay name={listing.name} error={devError} />;
   if (failed) return <div className={styles.empty}>{t('marketplace.failedToLoad', { name: listing.name })}</div>;
   if (!entryUrl || !runtimeUrl) return <div className={styles.empty}>{t('marketplace.loading', { name: listing.name })}</div>;
 

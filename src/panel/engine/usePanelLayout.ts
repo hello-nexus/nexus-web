@@ -16,14 +16,7 @@ import { REMOVED_WIDGET_TYPES } from './removedWidgetTypes';
 import { sizeToSpan } from './grid';
 import type { PanelRecordState } from './usePanelRecord';
 import { broadcastLayoutChanged } from './panelSync';
-import {
-  getMarketplaceListing,
-  hasMarketplaceLoadedOnce,
-  isMarketplaceRegistryExpired,
-  isMarketplaceType,
-  marketplaceIdFromType,
-  normalizeAppType,
-} from '../../widgets/marketplaceRegistry';
+import { normalizeAppType } from '../../widgets/marketplaceRegistry';
 
 
 // PanelRoutes' 403 ApiResponse.Fail body for a phone-session layout save that
@@ -82,35 +75,9 @@ function reconcileAppsAgainstRegistry(
     const type = normalizeAppType(rawWidget.type);
     const widget = type === rawWidget.type ? rawWidget : { ...rawWidget, type };
     const def = lookupApp(widget.type);
-    if (!def) {
-      // Marketplace widget rectangles can stick around in the layout
-      // through one of two windows:
-      //   1. App-start: the marketplace registry hasn't loaded yet, so
-      //      every app:* type is "unknown" transiently. Preserve
-      //      the rect so a slow first fetch doesn't silently delete the
-      //      user's widgets; the cell renders empty at its span until the
-      //      listing lands, since lookupApp resolves no component for it.
-      //   2. Post-load: the registry HAS loaded but the listing for this
-      //      id is missing - the widget was uninstalled (or renamed, e.g.
-      //      com.nexus.* → com.hellonexus.*). Drop it from the layout so the
-      //      panel doesn't show an "unknown:" cell forever.
-      if (isMarketplaceType(widget.type)) {
-        if (!hasMarketplaceLoadedOnce()) return [widget];
-        const id = marketplaceIdFromType(widget.type);
-        if (id && getMarketplaceListing(id)) return [widget];
-        // A read past the freshness window cannot tell an uninstalled app from
-        // one installed since it; useMarketplaceRegistryRefresh reloads and a
-        // later pass decides.
-        if (isMarketplaceRegistryExpired()) return [widget];
-        // An uninstall purges the placement service-side, so a miss against a
-        // current registry is an app the listing hides (OEM gating) or one whose
-        // files went missing.
-         
-        console.info(`[panel-layout] dropping orphaned marketplace widget: ${widget.type}`);
-        return [];
-      }
-      return [];
-    }
+    // An app:<id> type always resolves (to a stand-in when the app is off or unknown), so a placement
+    // is never dropped here: the layout writer would persist the loss.
+    if (!def) return [];
     if (!appAvailableForSurface(def.meta, surface, { deviceTouch, forcedGrid, displayBound, transposedTile })) return [];
     const surfaceSize = normalizePanelWidgetSizeForSurface(widget.size, surface, transposedTile);
     const allowed = sizesForSurface(def.meta, surface, deviceTouch, forcedGrid, transposedTile);

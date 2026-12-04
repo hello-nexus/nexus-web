@@ -23,6 +23,12 @@ export function resolveSupportedRotations(supported: readonly number[] | undefin
   return supportsPortrait ? [...ROTATIONS] : [0, 180];
 }
 
+// True when the service offers more than one turn, so a glass on any surface (a bulk bar on the monitor
+// surface, say) gets the Orientation control; an older service's empty list offers none here.
+export function serviceOffersRotation(supported: readonly number[] | undefined): boolean {
+  return new Set((supported ?? []).map(normalizeRotation).filter(r => r !== undefined)).size > 1;
+}
+
 // Degrees on every surface: a quarter turn names the same mounting whatever the glass's shape.
 export function rotationOptions(rotations: readonly PanelRotation[]): { value: string; label: string }[] {
   return rotations.map(r => ({ value: String(r), label: `${r}°` }));

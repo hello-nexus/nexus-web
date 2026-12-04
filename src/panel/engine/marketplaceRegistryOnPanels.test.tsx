@@ -35,24 +35,25 @@ function seedArgs(enabled: boolean) {
 
 const mockList = vi.mocked(listInstalledApps);
 
-beforeEach(() => { _resetMarketplaceRegistryForTests(); mockList.mockResolvedValue([LISTING] as never); });
+beforeEach(() => { _resetMarketplaceRegistryForTests(); mockList.mockResolvedValue({ apps: [LISTING], off: [], refused: [] } as never); });
 afterEach(() => { _resetMarketplaceRegistryForTests(); vi.clearAllMocks(); });
 
 describe('marketplace registry on panel surfaces', () => {
   it('loads the registry even when the OEM seed is disabled (any panel)', async () => {
-    expect(lookupApp('app:com.hellonexus.aquarium')).toBeUndefined();
+    // Before the read, the type only resolves to a stand-in (no settings).
+    expect(lookupApp('app:com.hellonexus.aquarium')?.meta.hasConfig).toBe(false);
     renderHook(() => useOemAppSeed(seedArgs(false)));
     await waitFor(() => expect(mockList).toHaveBeenCalled());
     await waitFor(() => {
       expect(
-        lookupApp('app:com.hellonexus.aquarium'),
+        lookupApp('app:com.hellonexus.aquarium')?.meta.hasConfig,
         'an installed SDK app must resolve on a panel, or its cell renders blank',
-      ).toBeDefined();
+      ).toBe(true);
     });
   });
 
   it('still loads it on the desktop dashboard', async () => {
     renderHook(() => useOemAppSeed(seedArgs(true)));
-    await waitFor(() => expect(lookupApp('app:com.hellonexus.aquarium')).toBeDefined());
+    await waitFor(() => expect(lookupApp('app:com.hellonexus.aquarium')?.meta.hasConfig).toBe(true));
   });
 });

@@ -205,7 +205,8 @@ export function PanelImmersiveOverlay({ open, onExit, children, themeStyle, them
     return () => window.clearTimeout(t);
   }, [mountState]);
 
-  // Shows once the slide-in settles, then every period; a drag hides it.
+  // Same quiet period as the swipe-up hand before the first show, so a user
+  // who closes within it never sees the hand; a drag hides it and restarts the clock.
   const [hintVisible, setHintVisible] = useState(false);
   const hintActive = swipeHint && mountState === 'mounted' && didEnter && swipe.state === 'idle';
   useEffect(() => {
@@ -215,7 +216,6 @@ export function PanelImmersiveOverlay({ open, onExit, children, themeStyle, them
       setHintVisible(true);
       hide = window.setTimeout(() => { hide = null; setHintVisible(false); }, SWIPE_HINT_VISIBLE_MS);
     };
-    show();
     const period = window.setInterval(show, SWIPE_HINT_PERIOD_MS);
     return () => {
       window.clearInterval(period);

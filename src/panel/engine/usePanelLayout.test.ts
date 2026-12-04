@@ -214,19 +214,19 @@ describe('normalizePanelLayout app placements against an expired registry', () =
     expect(normalizePanelLayout(inaLayout(), 'y70').pages[0].widgets.map(w => w.type)).toEqual([INA_TYPE]);
   });
 
-  it('drops an unresolved app placement while the read is current', () => {
+  it('keeps an unresolved app placement while the read is current', () => {
     _seedMarketplaceRegistryForTests([OTHER_APP] as never);
 
-    expect(normalizePanelLayout(inaLayout(), 'y70').pages[0].widgets).toEqual([]);
+    expect(normalizePanelLayout(inaLayout(), 'y70').pages[0].widgets.map(w => w.type)).toEqual([INA_TYPE]);
   });
 
   // An empty listing is an answer, not an unknown: holding the placement here
   // would leave a blank cell at its full span on a machine with no apps.
-  it('drops it against a current read that lists nothing', async () => {
-    mockList.mockResolvedValue([] as never);
+  it('keeps it against a current read that lists nothing', async () => {
+    mockList.mockResolvedValue({ apps: [], off: [], refused: [] });
     await loadMarketplaceApps();
 
-    expect(normalizePanelLayout(inaLayout(), 'y70').pages[0].widgets).toEqual([]);
+    expect(normalizePanelLayout(inaLayout(), 'y70').pages[0].widgets.map(w => w.type)).toEqual([INA_TYPE]);
   });
 
   it('keeps a placement the current registry resolves', () => {

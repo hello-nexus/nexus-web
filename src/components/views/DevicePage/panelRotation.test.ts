@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveRecordRotation, resolveSupportedRotations, rotationOptions } from './panelRotation';
+import { resolveRecordRotation, resolveSupportedRotations, rotationOptions, serviceOffersRotation } from './panelRotation';
 
 describe('resolveRecordRotation', () => {
   it('reads rotation when present', () => {
@@ -37,5 +37,18 @@ describe('rotationOptions', () => {
       { value: '270', label: '270°' },
     ]);
     expect(rotationOptions([0, 180]).map(o => o.label)).toEqual(['0°', '180°']);
+  });
+});
+
+describe('serviceOffersRotation', () => {
+  it('is true when the service lists more than one turn, whatever the surface', () => {
+    expect(serviceOffersRotation([0, 90, 180, 270])).toBe(true);
+    expect(serviceOffersRotation([0, 180])).toBe(true);
+  });
+  it('is false for a single turn, unknown values only, or an older service', () => {
+    expect(serviceOffersRotation([0])).toBe(false);
+    expect(serviceOffersRotation([0, 45])).toBe(false);
+    expect(serviceOffersRotation([])).toBe(false);
+    expect(serviceOffersRotation(undefined)).toBe(false);
   });
 });

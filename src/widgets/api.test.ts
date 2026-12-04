@@ -13,6 +13,6 @@ describe('listInstalledApps', () => {
 
   it('returns an empty list for an OK response without apps', async () => {
     mockFetch.mockResolvedValueOnce({ error: false, msg: '' });
-    expect(await listInstalledApps()).toEqual([]);
+    expect(await listInstalledApps()).toEqual({ apps: [], off: [], refused: [] });
   });
 });

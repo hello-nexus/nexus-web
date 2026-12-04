@@ -6,6 +6,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 
 const versions = new Map<string, string>();
+const hashes = new Map<string, string>();
+const consent = new Set<string>();
 const listeners = new Set<() => void>();
 let expiresInSeconds: number | undefined = 3600;
 const postService = vi.fn(async (path: string) => ({ sessionId: 's', baseUrl: path.replace('/code-session', ''), expiresInSeconds }));
@@ -20,7 +22,7 @@ vi.mock('../../../api/service', () => ({
   isForceLanMode: () => forceLan,
 }));
 vi.mock('../../../widgets/marketplaceRegistry', () => ({
-  getMarketplaceListing: (id: string) => (versions.has(id) ? { id, version: versions.get(id) } : undefined),
+  getMarketplaceListing: (id: string) => (versions.has(id) ? { id, version: versions.get(id), contentHash: hashes.get(id) ?? null, consentRequired: consent.has(id) } : undefined),
   subscribeMarketplaceRegistry: (fn: () => void) => { listeners.add(fn); return () => listeners.delete(fn); },
 }));
 
@@ -35,6 +37,8 @@ async function loadHook() {
 describe('useSdkBundle', () => {
   beforeEach(() => {
     versions.clear();
+    hashes.clear();
+    consent.clear();
     listeners.clear();
     postService.mockClear();
   });
@@ -64,6 +68,33 @@ describe('useSdkBundle', () => {
     await waitFor(() => expect(result.current.entryUrl).not.toBeNull());
     expect(result.current.entryUrl).not.toBe(v1);
     expect(postService).toHaveBeenCalledTimes(2);
+  });
+
+  it('resolves a new bundle when only the content hash changes', async () => {
+    const useSdkBundle = await loadHook();
+    versions.set('com.x.app', '1.0.0');
+    hashes.set('com.x.app', 'aaa');
+    const { result } = renderHook(() => useSdkBundle('com.x.app'));
+    await waitFor(() => expect(result.current.entryUrl).not.toBeNull());
+    const first = result.current.entryUrl;
+
+    act(() => { hashes.set('com.x.app', 'bbb'); for (const fn of listeners) fn(); });
+    await waitFor(() => expect(result.current.entryUrl).not.toBeNull());
+    expect(result.current.entryUrl).not.toBe(first);
+    expect(postService).toHaveBeenCalledTimes(2);
+  });
+
+  it('fetches nothing for an app still waiting for approval', async () => {
+    const useSdkBundle = await loadHook();
+    versions.set('com.x.app', '1.0.0');
+    consent.add('com.x.app');
+    const { result } = renderHook(() => useSdkBundle('com.x.app'));
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.entryUrl).toBeNull();
+    expect(postService).not.toHaveBeenCalled();
+
+    act(() => { consent.delete('com.x.app'); for (const fn of listeners) fn(); });
+    await waitFor(() => expect(result.current.entryUrl).not.toBeNull());
   });
 
   it('instances resolving one app version together share one bundle', async () => {

@@ -6,7 +6,7 @@
 
 import { APP_REGISTRY, lookupApp } from '../panel/widgets/registry';
 import { isPageOnlyAppKey } from './pageOnlyApps';
-import { getPreinstalledPageAppTypes, hasMarketplaceLoadedOnce, isMarketplaceType, normalizeAppType } from '../widgets/marketplaceRegistry';
+import { getPreinstalledPageAppTypes, hasMarketplaceLoadedOnce, isMarketplaceType, isOffMarketplaceType, normalizeAppType } from '../widgets/marketplaceRegistry';
 
 export const DASHBOARD_APP_KEY = 'dashboard' as const;
 export type SidebarAppKey = string; // any app type that has a Page, or 'dashboard'
@@ -55,7 +55,9 @@ function defaultPinnedTail(): string[] {
 // strip them, or a cold refresh would persist a tail with the OEM/user app
 // dropped and silently unpin it for good - usePanelLayout preserves unknown
 // marketplace WIDGETS through the same window. After load, a genuinely
-// uninstalled app key is not pinnable and falls through.
+// uninstalled app key is not pinnable and falls through. An app the service
+// has on disk but is not running (Developer mode off) keeps its key so the pin
+// is still there when it comes back.
 export function sanitizePinnedTail(input: readonly unknown[] | undefined): string[] {
   if (!input || !Array.isArray(input)) return defaultPinnedTail();
   const registryPending = !hasMarketplaceLoadedOnce();
@@ -65,7 +67,7 @@ export function sanitizePinnedTail(input: readonly unknown[] | undefined): strin
     if (typeof entry !== 'string') continue;
     const key = normalizeAppType(entry);
     if (seen.has(key)) continue;
-    if (!isPinnableAppKey(key) && !(registryPending && isMarketplaceType(key))) continue;
+    if (!isPinnableAppKey(key) && !(registryPending && isMarketplaceType(key)) && !isOffMarketplaceType(key)) continue;
     seen.add(key);
     out.push(key);
   }
@@ -91,7 +93,7 @@ export function sanitizeRecents(input: readonly unknown[] | undefined): string[]
     if (typeof entry !== 'string') continue;
     const key = normalizeAppType(entry);
     if (seen.has(key)) continue;
-    if (!isPinnableAppKey(key) && !(registryPending && isMarketplaceType(key))) continue;
+    if (!isPinnableAppKey(key) && !(registryPending && isMarketplaceType(key)) && !isOffMarketplaceType(key)) continue;
     seen.add(key);
     out.push(key);
   }

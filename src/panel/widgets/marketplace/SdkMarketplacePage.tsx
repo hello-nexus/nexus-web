@@ -11,8 +11,12 @@ import { createAppDispatch } from '../../../sandbox/appDispatch';
 import { useToastSafe } from '../../../components/common/Toast/Toast';
 import { DEV_TOOLS } from '../../../lib/devTools';
 import { getMarketplaceListing, marketplaceIdFromType } from '../../../widgets/marketplaceRegistry';
+import { isSideLoadedListing } from '../../../widgets/origin';
 import { SandboxedWidget } from '../../../sandbox/SandboxedWidget';
 import { useSdkBundle, useSdkRuntime } from './useSdkBundle';
+import { ConsentPlaceholder, DevErrorOverlay, ProtocolMismatchPlaceholder } from './AppPlaceholders';
+import { clearDevError, useDevError } from '../../../sandbox/devErrors';
+import { protocolMismatch } from '../../../sandbox/protocol';
 import styles from './MarketplaceWidget.module.scss';
 
 export interface SdkMarketplacePageProps {
@@ -56,7 +60,14 @@ export function SdkMarketplacePage({ type }: SdkMarketplacePageProps) {
     [id, dispatchAllow, push, t],
   );
 
+  const devError = useDevError(id);
+  useEffect(() => { clearDevError(id); }, [id, entryUrl]);
+
   if (!listing) return null;
+  const mismatch = protocolMismatch(listing.sdkProtocol);
+  if (mismatch) return <ProtocolMismatchPlaceholder name={listing.name} {...mismatch} />;
+  if (devError && isSideLoadedListing(listing)) return <DevErrorOverlay name={listing.name} error={devError} />;
+  if (listing.consentRequired) return <ConsentPlaceholder listing={listing} />;
 
   return (
     <div style={{ display: 'flex', flex: 1, minWidth: 0, minHeight: 0, width: '100%', height: '100%' }}>
