@@ -9,6 +9,7 @@ import {
 } from './app/PanelEntrypoint';
 import { RESERVED_PANEL_PATH_SEGMENTS, shouldForcePhonePanelRoute } from './app/panelRouting';
 import { panelSurfaceHint } from './panel/device/inferSurface';
+import { WidgetRenderPage, parseWidgetRenderSegment } from './app/WidgetRenderPage';
 import { Dashboard } from './app/Dashboard';
 import { isRemoteOrigin, setForceLanMode } from './api/service';
 import { isWindowsAppShell, isMacAppShell } from './app/windowActions';
@@ -135,6 +136,14 @@ export default function App() {
     }
     const segments = path.split('/').filter(Boolean);
     const second = segments[1];
+    const renderTarget = parseWidgetRenderSegment(second);
+    if (renderTarget) {
+      return (
+        <I18nProvider>
+          <WidgetRenderPage target={renderTarget} />
+        </I18nProvider>
+      );
+    }
     const isPhonePair = second === 'phone';
     const explicitDeviceId = second && !RESERVED_PANEL_PATH_SEGMENTS.has(second) ? second : null;
     // The phone path is its own hint; the legacy /panel/q60 path declares q60.

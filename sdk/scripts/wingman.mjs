@@ -86,6 +86,7 @@ export function buildWingman(sdkDir, catalogText) {
     'max-label': String(policy.maxSettingLabelChars),
     'example-sensor-with': exampleWith(sdkDir),
     'max-code-kib': String(policy.maxCodeBytes / 1024),
+    'max-renders': String(policy.render.maxRendersPerJob),
     'example-sensor': recipe.trimEnd(),
     'sdk-version': cat.sdk.version,
   };
@@ -107,6 +108,7 @@ export function buildWingman(sdkDir, catalogText) {
     maxSelectOptions: policy.maxSelectOptions,
     maxSettingLabelChars: policy.maxSettingLabelChars,
     maxCodeBytes: policy.maxCodeBytes,
+    render: policy.render,
     sensorFamilies: policy.sensorFamilies,
     settingTypes: policy.settingTypes,
     dispatchAllowed: policy.dispatchCeiling,
