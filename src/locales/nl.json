@@ -1087,7 +1087,7 @@
   "devices.firmware.recovery.confirmTitle": "{name} herstellen",
   "devices.firmware.recovery.contactSupport": "Contact opnemen met support",
   "devices.firmware.recovery.needed": "Herstel nodig",
-  "devices.firmware.recovery.reason.alreadyInDfu": "Het apparaat staat al in de updatemodus. Haal het los, sluit het opnieuw aan en probeer het opnieuw.",
+  "devices.firmware.recovery.reason.alreadyInDfu": "Een ander apparaat staat in de updatemodus. Herstel dat eerst en probeer het dan opnieuw.",
   "devices.firmware.recovery.reason.busy": "Er loopt al een andere firmware-update. Wacht tot die klaar is en probeer het opnieuw.",
   "devices.firmware.recovery.reason.multipleBoards": "Er zijn meerdere passende apparaten aangesloten. Koppel de andere los en probeer het opnieuw.",
   "devices.firmware.recovery.reason.multipleInDfu": "Meerdere apparaten staan in de updatemodus. Koppel er alle behalve één los en probeer het opnieuw.",

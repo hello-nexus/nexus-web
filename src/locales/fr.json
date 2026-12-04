@@ -1087,7 +1087,7 @@
   "devices.firmware.recovery.confirmTitle": "Récupérer {name}",
   "devices.firmware.recovery.contactSupport": "Contacter le support",
   "devices.firmware.recovery.needed": "Récupération nécessaire",
-  "devices.firmware.recovery.reason.alreadyInDfu": "L'appareil est déjà en mode de mise à jour. Débranchez-le, rebranchez-le et réessayez.",
+  "devices.firmware.recovery.reason.alreadyInDfu": "Un autre appareil est en mode de mise à jour. Récupérez-le d'abord, puis réessayez.",
   "devices.firmware.recovery.reason.busy": "Une autre mise à jour de firmware est en cours. Attendez qu'elle se termine et réessayez.",
   "devices.firmware.recovery.reason.multipleBoards": "Plusieurs appareils correspondants sont branchés. Débranchez les autres et réessayez.",
   "devices.firmware.recovery.reason.multipleInDfu": "Plusieurs appareils sont en mode de mise à jour. Débranchez-les tous sauf un et réessayez.",

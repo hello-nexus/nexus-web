@@ -1087,7 +1087,7 @@
   "devices.firmware.recovery.confirmTitle": "{name}を復旧",
   "devices.firmware.recovery.contactSupport": "サポートに問い合わせる",
   "devices.firmware.recovery.needed": "復旧が必要",
-  "devices.firmware.recovery.reason.alreadyInDfu": "デバイスはすでに更新モードです。いったん取り外して接続し直し、もう一度お試しください。",
+  "devices.firmware.recovery.reason.alreadyInDfu": "別のデバイスが更新モードになっています。先にそのデバイスを復旧してから、もう一度お試しください。",
   "devices.firmware.recovery.reason.busy": "別のファームウェア更新が実行中です。完了するまで待ってから、もう一度お試しください。",
   "devices.firmware.recovery.reason.multipleBoards": "一致するデバイスが複数接続されています。他のデバイスを取り外して、もう一度お試しください。",
   "devices.firmware.recovery.reason.multipleInDfu": "複数のデバイスが更新モードになっています。1台を残して取り外し、もう一度お試しください。",

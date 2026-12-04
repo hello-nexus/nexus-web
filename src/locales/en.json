@@ -1087,7 +1087,7 @@
   "devices.firmware.recovery.confirmTitle": "Recover {name}",
   "devices.firmware.recovery.contactSupport": "Contact support",
   "devices.firmware.recovery.needed": "Needs recovery",
-  "devices.firmware.recovery.reason.alreadyInDfu": "The device is already in update mode. Unplug it, plug it back in and try again.",
+  "devices.firmware.recovery.reason.alreadyInDfu": "Another device is in update mode. Recover it first, then try again.",
   "devices.firmware.recovery.reason.busy": "Another firmware update is running. Wait for it to finish and try again.",
   "devices.firmware.recovery.reason.multipleBoards": "More than one matching device is connected. Disconnect the others and try again.",
   "devices.firmware.recovery.reason.multipleInDfu": "More than one device is in update mode. Disconnect all but one and try again.",

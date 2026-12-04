@@ -1087,7 +1087,7 @@
   "devices.firmware.recovery.confirmTitle": "Recupere {name}",
   "devices.firmware.recovery.contactSupport": "Contate il supuart",
   "devices.firmware.recovery.needed": "Recupero necessari",
-  "devices.firmware.recovery.reason.alreadyInDfu": "Il dispositîf al è za in modalitât inzornament. Disconetilu, tornilu a conetî e prove di gnûf.",
+  "devices.firmware.recovery.reason.alreadyInDfu": "Un altri dispositîf al è in modalitât inzornament. Recuperilu prime, daspò prove di gnûf.",
   "devices.firmware.recovery.reason.busy": "Un altri inzornament dal firmware al è in cors. Spiete che al finissi e prove di gnûf.",
   "devices.firmware.recovery.reason.multipleBoards": "Son conetûts plui dispositîfs compatibii. Disconete chei altris e prove di gnûf.",
   "devices.firmware.recovery.reason.multipleInDfu": "Plui dispositîfs a son in modalitât inzornament. Disconetjuducj fûr che un e prove di gnûf.",

@@ -1096,7 +1096,7 @@
   "devices.firmware.recovery.confirmTitle": "Odzyskaj {name}",
   "devices.firmware.recovery.contactSupport": "Skontaktuj się z pomocą techniczną",
   "devices.firmware.recovery.needed": "Wymaga odzyskania",
-  "devices.firmware.recovery.reason.alreadyInDfu": "Urządzenie jest już w trybie aktualizacji. Odłącz je, podłącz ponownie i spróbuj jeszcze raz.",
+  "devices.firmware.recovery.reason.alreadyInDfu": "Inne urządzenie jest w trybie aktualizacji. Najpierw je odzyskaj, a potem spróbuj ponownie.",
   "devices.firmware.recovery.reason.busy": "Trwa inna aktualizacja firmware'u. Poczekaj na jej zakończenie i spróbuj ponownie.",
   "devices.firmware.recovery.reason.multipleBoards": "Podłączono więcej niż jedno pasujące urządzenie. Odłącz pozostałe i spróbuj ponownie.",
   "devices.firmware.recovery.reason.multipleInDfu": "Więcej niż jedno urządzenie jest w trybie aktualizacji. Odłącz wszystkie poza jednym i spróbuj ponownie.",

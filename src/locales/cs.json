@@ -1096,7 +1096,7 @@
   "devices.firmware.recovery.confirmTitle": "Obnovit {name}",
   "devices.firmware.recovery.contactSupport": "Kontaktovat podporu",
   "devices.firmware.recovery.needed": "Vyžaduje obnovu",
-  "devices.firmware.recovery.reason.alreadyInDfu": "Zařízení už je v režimu aktualizace. Odpojte ho, znovu připojte a zkuste to znovu.",
+  "devices.firmware.recovery.reason.alreadyInDfu": "Jiné zařízení je v režimu aktualizace. Nejdřív ho obnovte a pak to zkuste znovu.",
   "devices.firmware.recovery.reason.busy": "Právě probíhá jiná aktualizace firmwaru. Počkejte, až skončí, a zkuste to znovu.",
   "devices.firmware.recovery.reason.multipleBoards": "Je připojeno více odpovídajících zařízení. Odpojte ostatní a zkuste to znovu.",
   "devices.firmware.recovery.reason.multipleInDfu": "Více zařízení je v režimu aktualizace. Odpojte všechna kromě jednoho a zkuste to znovu.",

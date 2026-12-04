@@ -1087,7 +1087,7 @@
   "devices.firmware.recovery.confirmTitle": "{name} wiederherstellen",
   "devices.firmware.recovery.contactSupport": "Support kontaktieren",
   "devices.firmware.recovery.needed": "Wiederherstellung erforderlich",
-  "devices.firmware.recovery.reason.alreadyInDfu": "Das Gerät befindet sich bereits im Update-Modus. Ziehen Sie es ab, stecken Sie es wieder an und versuchen Sie es erneut.",
+  "devices.firmware.recovery.reason.alreadyInDfu": "Ein anderes Gerät befindet sich im Update-Modus. Stellen Sie es zuerst wieder her und versuchen Sie es dann erneut.",
   "devices.firmware.recovery.reason.busy": "Ein anderes Firmware-Update läuft gerade. Warten Sie, bis es abgeschlossen ist, und versuchen Sie es erneut.",
   "devices.firmware.recovery.reason.multipleBoards": "Es sind mehrere passende Geräte angeschlossen. Trennen Sie die anderen und versuchen Sie es erneut.",
   "devices.firmware.recovery.reason.multipleInDfu": "Mehrere Geräte befinden sich im Update-Modus. Trennen Sie alle bis auf eines und versuchen Sie es erneut.",

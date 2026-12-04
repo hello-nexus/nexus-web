@@ -1087,7 +1087,7 @@
   "devices.firmware.recovery.confirmTitle": "復原 {name}",
   "devices.firmware.recovery.contactSupport": "聯絡支援團隊",
   "devices.firmware.recovery.needed": "需要復原",
-  "devices.firmware.recovery.reason.alreadyInDfu": "裝置已處於更新模式。請拔下後重新插上，然後再試一次。",
+  "devices.firmware.recovery.reason.alreadyInDfu": "另一個裝置處於更新模式。請先復原它，然後再試一次。",
   "devices.firmware.recovery.reason.busy": "另一個韌體更新正在進行。請等它完成後再試一次。",
   "devices.firmware.recovery.reason.multipleBoards": "連接了多個相符的裝置。請拔掉其他裝置後再試一次。",
   "devices.firmware.recovery.reason.multipleInDfu": "有多個裝置處於更新模式。請只保留一個，拔掉其餘裝置後再試一次。",

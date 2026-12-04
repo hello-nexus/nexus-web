@@ -1087,7 +1087,7 @@
   "devices.firmware.recovery.confirmTitle": "{name} cihazını kurtar",
   "devices.firmware.recovery.contactSupport": "Destekle iletişime geçin",
   "devices.firmware.recovery.needed": "Kurtarma gerekiyor",
-  "devices.firmware.recovery.reason.alreadyInDfu": "Cihaz zaten güncelleme modunda. Cihazı çıkarıp yeniden takın ve tekrar deneyin.",
+  "devices.firmware.recovery.reason.alreadyInDfu": "Başka bir cihaz güncelleme modunda. Önce onu kurtarın, sonra tekrar deneyin.",
   "devices.firmware.recovery.reason.busy": "Başka bir bellenim güncellemesi sürüyor. Bitmesini bekleyin ve tekrar deneyin.",
   "devices.firmware.recovery.reason.multipleBoards": "Birden fazla eşleşen cihaz takılı. Diğerlerini çıkarın ve tekrar deneyin.",
   "devices.firmware.recovery.reason.multipleInDfu": "Birden fazla cihaz güncelleme modunda. Biri dışındakilerin hepsini çıkarın ve tekrar deneyin.",

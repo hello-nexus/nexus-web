@@ -1087,7 +1087,7 @@
   "devices.firmware.recovery.confirmTitle": "Recuperar {name}",
   "devices.firmware.recovery.contactSupport": "Contactar con soporte",
   "devices.firmware.recovery.needed": "Requiere recuperación",
-  "devices.firmware.recovery.reason.alreadyInDfu": "El dispositivo ya está en modo de actualización. Desconéctelo, vuelva a conectarlo e inténtelo de nuevo.",
+  "devices.firmware.recovery.reason.alreadyInDfu": "Otro dispositivo está en modo de actualización. Recupérelo primero e inténtelo de nuevo.",
   "devices.firmware.recovery.reason.busy": "Hay otra actualización de firmware en curso. Espere a que termine e inténtelo de nuevo.",
   "devices.firmware.recovery.reason.multipleBoards": "Hay más de un dispositivo compatible conectado. Desconecte los demás e inténtelo de nuevo.",
   "devices.firmware.recovery.reason.multipleInDfu": "Hay más de un dispositivo en modo de actualización. Desconecte todos menos uno e inténtelo de nuevo.",

@@ -1096,7 +1096,7 @@
   "devices.firmware.recovery.confirmTitle": "Восстановить {name}",
   "devices.firmware.recovery.contactSupport": "Обратиться в поддержку",
   "devices.firmware.recovery.needed": "Требуется восстановление",
-  "devices.firmware.recovery.reason.alreadyInDfu": "Устройство уже находится в режиме обновления. Отключите его, подключите снова и повторите попытку.",
+  "devices.firmware.recovery.reason.alreadyInDfu": "Другое устройство находится в режиме обновления. Сначала восстановите его, затем повторите попытку.",
   "devices.firmware.recovery.reason.busy": "Сейчас выполняется другое обновление прошивки. Дождитесь его завершения и повторите попытку.",
   "devices.firmware.recovery.reason.multipleBoards": "Подключено несколько подходящих устройств. Отключите остальные и повторите попытку.",
   "devices.firmware.recovery.reason.multipleInDfu": "В режиме обновления находится несколько устройств. Оставьте подключённым только одно и повторите попытку.",
