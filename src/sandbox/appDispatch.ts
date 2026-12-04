@@ -31,17 +31,39 @@ const ORDERED_ACTIONS: ReadonlySet<string> = new Set(['displays.setBrightness'])
 /** The answer a drag step gets when a newer step or the committing call replaced it before it was sent. */
 const SUPERSEDED = { ok: true, result: { status: 'superseded' } };
 
-interface QueuedCall { args: Record<string, unknown>; live: boolean; send: () => Promise<unknown>; settle: (v: unknown) => void; fail: (e: unknown) => void }
-interface Lane { busy: boolean; queue: QueuedCall[] }
+/**
+ * Minimum gap between two drag steps sent for one target. The service allows an app 20 calls per second across
+ * everything it dispatches, polls included; a step every 100 ms is half of that, which leaves the rest for the
+ * committing call, the widget's reads and a second target. The service also counts drag steps in their own
+ * bucket, so a drag cannot starve the commit even if this host pacing were bypassed.
+ */
+export const LIVE_STEP_INTERVAL_MS = 100;
+
+/** A send that has not answered by now is abandoned so the lane moves on; a local request normally answers in milliseconds. */
+export const LANE_SEND_TIMEOUT_MS = 10_000;
+
+interface QueuedCall { args: Record<string, unknown>; live: boolean; send: (signal: AbortSignal) => Promise<unknown>; settle: (v: unknown) => void; fail: (e: unknown) => void }
+interface Lane { busy: boolean; queue: QueuedCall[]; nextLiveAt: number; timer: ReturnType<typeof setTimeout> | null }
+
+// Module level, so a dispatcher rebuilt while a drag is under way (the Marketplace views rebuild it when a dependency
+// changes identity) keeps the same queue and the order holds. Keyed by app and target; the map is bounded by those.
+const lanes = new Map<string, Lane>();
+
+/** Test seam: forget every lane and its pending timer. */
+export function _resetDispatchLanesForTests(): void {
+  for (const lane of lanes.values()) if (lane.timer) clearTimeout(lane.timer);
+  lanes.clear();
+}
 
 /**
- * Orders the calls that drive one target (an action plus its `id`). A call with `live: true` is a drag step: it
- * waits for the call in flight, and a newer step or any committing call queued behind it replaces it. The committing
- * call is sent only after every earlier call has answered, so a step issued before it can never reach the service
- * after it. Every POST is its own request with no delivery order, so the order has to come from sending one at a time.
+ * Orders the calls that drive one target (an app, an action and its `id`). A call with `live: true` is a drag step:
+ * it waits for the call in flight, is paced to one per LIVE_STEP_INTERVAL_MS, and a newer step or any committing call
+ * queued behind it replaces it. The committing call is sent only after every earlier call has answered and is never
+ * paced, so a step issued before it can never reach the service after it. Every POST is its own request with no
+ * delivery order, so the order has to come from sending one at a time.
  */
-function enqueueOrdered(lanes: Map<string, Lane>, key: string, call: Omit<QueuedCall, 'live'>, live: boolean): void {
-  const lane = lanes.get(key) ?? { busy: false, queue: [] };
+function enqueueOrdered(key: string, call: Omit<QueuedCall, 'live'>, live: boolean): void {
+  const lane = lanes.get(key) ?? { busy: false, queue: [], nextLiveAt: 0, timer: null };
   lanes.set(key, lane);
   const entry: QueuedCall = { ...call, live };
   if (live) {
@@ -61,14 +83,29 @@ function enqueueOrdered(lanes: Map<string, Lane>, key: string, call: Omit<Queued
     });
     lane.queue.push(entry);
   }
-  const pump = () => {
-    if (lane.busy) return;
-    const next = lane.queue.shift();
-    if (!next) { lanes.delete(key); return; }
-    lane.busy = true;
-    next.send().then(next.settle, next.fail).finally(() => { lane.busy = false; pump(); });
-  };
-  pump();
+  pumpLane(lane);
+}
+
+function pumpLane(lane: Lane): void {
+  if (lane.busy) return;
+  const next = lane.queue[0];
+  if (!next) return;
+  if (next.live) {
+    const wait = lane.nextLiveAt - Date.now();
+    if (wait > 0) {
+      lane.timer ??= setTimeout(() => { lane.timer = null; pumpLane(lane); }, wait);
+      return;
+    }
+    lane.nextLiveAt = Date.now() + LIVE_STEP_INTERVAL_MS;
+  }
+  lane.queue.shift();
+  lane.busy = true;
+  const abort = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; abort.abort(); }, LANE_SEND_TIMEOUT_MS);
+  next.send(abort.signal)
+    .then((v) => (timedOut ? next.fail(new Error('the service did not answer in time')) : next.settle(v)), next.fail)
+    .finally(() => { clearTimeout(timer); lane.busy = false; pumpLane(lane); });
 }
 
 /**
@@ -77,7 +114,6 @@ function enqueueOrdered(lanes: Map<string, Lane>, key: string, call: Omit<Queued
  * to the service. Both resolve the { ok, result } envelope.
  */
 export function createAppDispatch({ appId, allowed, onSupportBundleFailed }: AppDispatchOptions) {
-  const lanes = new Map<string, Lane>();
   return async (action: string, args?: Record<string, unknown>): Promise<unknown> => {
     if (action === SUPPORT_BUNDLE_ACTION) {
       if (!allowed.includes(action)) return { ok: false, error: `action '${action}' not in manifest allowlist` };
@@ -99,11 +135,12 @@ export function createAppDispatch({ appId, allowed, onSupportBundleFailed }: App
       return gate.inflight;
     }
     const renderCapture = getRenderCapture();
-    const send = () => postService<unknown>('/apps-api/dispatch', { appId, action, args: args ?? {}, ...(renderCapture ? { renderCapture } : {}) });
+    const request = { appId, action, args: args ?? {}, ...(renderCapture ? { renderCapture } : {}) };
+    const send = (signal?: AbortSignal) => (signal ? postService<unknown>('/apps-api/dispatch', request, signal) : postService<unknown>('/apps-api/dispatch', request));
     // A write to a target with drag steps is ordered per target; every other call goes straight out.
     if (ORDERED_ACTIONS.has(action) && args && typeof args.id === 'string') {
       return new Promise<unknown>((resolve, reject) => {
-        enqueueOrdered(lanes, `${action}|${args.id as string}`, { args, send, settle: resolve, fail: reject }, args.live === true);
+        enqueueOrdered(`${appId}|${action}|${args.id as string}`, { args, send, settle: resolve, fail: reject }, args.live === true);
       });
     }
     return send();

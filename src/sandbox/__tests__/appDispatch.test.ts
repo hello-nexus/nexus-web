@@ -5,7 +5,7 @@ const postService = vi.fn();
 vi.mock('../../api/diagnostics', () => ({ downloadSupportBundle: () => downloadSupportBundle() }));
 vi.mock('../../api/service', () => ({ postService: (...a: unknown[]) => postService(...a) }));
 
-import { createAppDispatch, _resetSupportBundleGatesForTests } from '../appDispatch';
+import { createAppDispatch, _resetSupportBundleGatesForTests, _resetDispatchLanesForTests, LIVE_STEP_INTERVAL_MS, LANE_SEND_TIMEOUT_MS } from '../appDispatch';
 
 const ACTION = 'diagnostics.supportBundle';
 
@@ -100,6 +100,8 @@ describe('createAppDispatch drag ordering', () => {
 
   beforeEach(() => {
     postService.mockReset();
+    _resetDispatchLanesForTests();
+    vi.useRealTimers();
   });
 
   it('does not send the commit until a step issued before it has been answered', async () => {
@@ -146,5 +148,72 @@ describe('createAppDispatch drag ordering', () => {
     await dispatch('lighting.setBrightness', { value: 70 });
     expect(levels()).toEqual([10, 40, 70]);
     step.resolve({ ok: true });
+  });
+});
+
+describe('createAppDispatch pacing and lanes', () => {
+  beforeEach(() => {
+    postService.mockReset();
+    _resetDispatchLanesForTests();
+    vi.useFakeTimers();
+  });
+
+  it('commits after a 2 s drag at 120 Hz against a limiter that counts every call in one bucket', async () => {
+    // The service allows an app 20 calls per fixed 1 s window, polls included; this mock is stricter than the
+    // service, which counts drag steps in their own bucket.
+    let windowStart = Date.now();
+    let used = 0;
+    const sent: { value: number; live: boolean }[] = [];
+    postService.mockImplementation(async (_path: string, body: { action: string; args: { value?: number; live?: boolean } }) => {
+      if (Date.now() - windowStart >= 1000) { windowStart = Date.now(); used = 0; }
+      if (++used > 20) return null; // 429 reaches the caller as null
+      if (body.action === 'displays.setBrightness') sent.push({ value: body.args.value as number, live: body.args.live === true });
+      return { ok: true, result: { status: 'applied' } };
+    });
+    const dispatch = createAppDispatch({ appId: 'a.b', allowed: [] });
+
+    for (let i = 0; i < 240; i++) {
+      void dispatch('displays.setBrightness', { id: 'panel:1', value: i % 100, live: true });
+      if (i % 60 === 0) void dispatch('displays.list');
+      await vi.advanceTimersByTimeAsync(1000 / 120);
+    }
+    const commit = await dispatch('displays.setBrightness', { id: 'panel:1', value: 30 });
+
+    expect(commit).toEqual({ ok: true, result: { status: 'applied' } });
+    expect(sent[sent.length - 1]).toEqual({ value: 30, live: false });
+    const steps = sent.filter((c) => c.live).length;
+    expect(steps).toBeLessThanOrEqual(Math.ceil(2000 / LIVE_STEP_INTERVAL_MS) + 1);
+    expect(steps).toBeGreaterThan(10);
+  });
+
+  it('keeps the order across a rebuilt dispatcher', async () => {
+    let release!: (v: unknown) => void;
+    postService.mockReturnValueOnce(new Promise((r) => { release = r; })).mockResolvedValue({ ok: true });
+    const before = createAppDispatch({ appId: 'a.b', allowed: [] });
+    const after = createAppDispatch({ appId: 'a.b', allowed: [] });
+
+    void before('displays.setBrightness', { id: 'panel:1', value: 20, live: true });
+    const commit = after('displays.setBrightness', { id: 'panel:1', value: 25 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(postService).toHaveBeenCalledTimes(1);
+
+    release({ ok: true });
+    await commit;
+    expect(postService.mock.calls.map((c) => (c[1] as { args: { value: number } }).args.value)).toEqual([20, 25]);
+  });
+
+  it('abandons a send that never answers so the commit still goes out', async () => {
+    postService.mockImplementationOnce((_p: string, _b: unknown, signal: AbortSignal) => new Promise((resolve) => {
+      signal.addEventListener('abort', () => resolve(null));
+    })).mockResolvedValue({ ok: true, result: { status: 'applied' } });
+    const dispatch = createAppDispatch({ appId: 'a.b', allowed: [] });
+
+    const stuck = dispatch('displays.setBrightness', { id: 'panel:1', value: 20, live: true });
+    const stuckOutcome = stuck.then(() => 'answered', (e: Error) => e.message);
+    const commit = dispatch('displays.setBrightness', { id: 'panel:1', value: 25 });
+    await vi.advanceTimersByTimeAsync(LANE_SEND_TIMEOUT_MS + 1);
+
+    expect(await stuckOutcome).toMatch(/did not answer/);
+    expect(await commit).toEqual({ ok: true, result: { status: 'applied' } });
   });
 });
