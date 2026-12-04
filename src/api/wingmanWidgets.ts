@@ -3,6 +3,7 @@
 // their runtime errors so the model can read them back.
 
 import { deleteService, fetchService, postService } from './service';
+import { getRenderCapture } from '../sandbox/renderCapture';
 
 export const WINGMAN_WIDGETS_TOPIC = 'wingman/widgets';
 
@@ -83,5 +84,6 @@ export interface WingmanWidgetErrorReport {
 }
 
 export function postWingmanWidgetError(id: string, report: WingmanWidgetErrorReport): Promise<unknown> {
-  return postService(`/apps-api/wingman/errors/${encodeURIComponent(id)}`, report);
+  const captureId = getRenderCapture();
+  return postService(`/apps-api/wingman/errors/${encodeURIComponent(id)}`, captureId ? { ...report, captureId } : report);
 }

@@ -7,9 +7,9 @@ import policy from '../../sdk/docs/wingman/policy.json';
 
 describe('parseWidgetRenderSegment', () => {
   it.each([
-    ['widget-render~local.wingman.cpu-temp~2x2', { appId: 'local.wingman.cpu-temp', size: '2x2' }],
-    ['widget-render~local.wingman.a~4x2', { appId: 'local.wingman.a', size: '4x2' }],
-    ['widget-render%7Elocal.wingman.a%7E1x1', { appId: 'local.wingman.a', size: '1x1' }],
+    ['widget-render~local.wingman.cpu-temp~2x2~Ab-_09xYz', { appId: 'local.wingman.cpu-temp', size: '2x2', captureId: 'Ab-_09xYz' }],
+    ['widget-render~local.wingman.a~4x2~cap1', { appId: 'local.wingman.a', size: '4x2', captureId: 'cap1' }],
+    ['widget-render%7Elocal.wingman.a%7E1x1%7Ecap1', { appId: 'local.wingman.a', size: '1x1', captureId: 'cap1' }],
   ])('reads %s', (segment, expected) => {
     expect(parseWidgetRenderSegment(segment)).toEqual(expected);
   });
@@ -21,10 +21,12 @@ describe('parseWidgetRenderSegment', () => {
     'abc123',
     'widget-render~',
     'widget-render~local.wingman.a',
-    'widget-render~local.wingman.a~2x2~extra',
-    'widget-render~bad id~2x2',
-    'widget-render~local.wingman.a~big',
-    'widget-render~..%2F..~2x2',
+    'widget-render~local.wingman.a~2x2',
+    'widget-render~local.wingman.a~2x2~cap1~extra',
+    'widget-render~bad id~2x2~cap1',
+    'widget-render~local.wingman.a~big~cap1',
+    'widget-render~..%2F..~2x2~cap1',
+    'widget-render~local.wingman.a~2x2~bad%20id',
     '%E0%A4%A',
   ])('rejects %s', (segment) => {
     expect(parseWidgetRenderSegment(segment)).toBeNull();

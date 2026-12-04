@@ -142,7 +142,7 @@ export function buildWingman(sdkDir, catalogText) {
     maxSelectOptions: policy.maxSelectOptions,
     maxSettingLabelChars: policy.maxSettingLabelChars,
     maxCodeBytes: policy.maxCodeBytes,
-    render: policy.render,
+    render: { ...policy.render, liveActions: policy.dispatchCeiling.filter((n) => cat.dispatchActions.find((a) => a.name === n)?.kind === 'read') },
     sensorFamilies: policy.sensorFamilies,
     settingTypes: policy.settingTypes,
     dispatchAllowed: policy.dispatchCeiling,
