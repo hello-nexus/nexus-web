@@ -28,11 +28,11 @@ const baseLook: PerfOverlayLook = {
 };
 
 export const PRESETS: PerfOverlayPreset[] = [
-  { id: 'fps', builtIn: true, name: null, config: { ...baseLook, items: [{ id: 'fps', show: 'number', color: null, on: true }] } },
-  { id: 'frames', builtIn: true, name: null, config: { ...baseLook, items: [{ id: 'fps', show: 'number', color: null, on: true }, { id: 'frametime', show: 'graph', color: null, on: true }] } },
-  { id: 'strip', builtIn: true, name: null, config: { ...baseLook, layout: 'strip', plate: true } },
-  { id: 'standard', builtIn: true, name: null, config: baseLook },
-  { id: 'detailed', builtIn: true, name: null, config: { ...baseLook, plate: true, plateOpacity: 70, graphSize: 'large' } },
+  { id: 'fps', builtIn: true, name: null, customized: false, config: { ...baseLook, items: [{ id: 'fps', show: 'number', color: null, on: true }] } },
+  { id: 'frames', builtIn: true, name: null, customized: false, config: { ...baseLook, items: [{ id: 'fps', show: 'number', color: null, on: true }, { id: 'frametime', show: 'graph', color: null, on: true }] } },
+  { id: 'strip', builtIn: true, name: null, customized: false, config: { ...baseLook, layout: 'strip', plate: true } },
+  { id: 'standard', builtIn: true, name: null, customized: false, config: baseLook },
+  { id: 'detailed', builtIn: true, name: null, customized: false, config: { ...baseLook, plate: true, plateOpacity: 70, graphSize: 'large' } },
   { id: 'u-1', builtIn: false, name: 'My strip', config: { ...baseLook, layout: 'strip' } },
 ];
 
@@ -42,7 +42,7 @@ const fullItems = () => fullItemsFromPreset(baseLook.items, CATALOG);
 export const stateOf = (patch: Partial<PerfOverlayState> = {}): PerfOverlayState => ({
   supported: true, captureExclusionSupported: true, enabled: true,
   displayId: '', hideFromCapture: false, corner: 'top-left', offsetX: 0, offsetY: 0, scalePercent: 100,
-  preset: 'standard', presetModified: false,
+  preset: 'standard',
   ...baseLook,
   items: fullItems(),
   catalog: CATALOG, presets: PRESETS,

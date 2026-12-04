@@ -60,7 +60,6 @@ const PRESET_NAME_KEYS: Record<string, string> = {
   strip: 'settings.perfOverlay.preset.strip',
   standard: 'settings.perfOverlay.preset.standard',
   detailed: 'settings.perfOverlay.preset.detailed',
-  custom: 'settings.perfOverlay.preset.custom',
 };
 
 const MODE_LABEL_KEYS: Record<PerfOverlayShow, string> = {
@@ -142,33 +141,23 @@ export function builtInFirst(presets: readonly PerfOverlayPreset[]): PerfOverlay
   return [...presets.filter(p => p.builtIn), ...presets.filter(p => !p.builtIn)];
 }
 
-const sameItems = (a: readonly PerfOverlayItem[], b: readonly PerfOverlayItem[]) =>
-  a.length === b.length && a.every((x, i) => x.id === b[i]!.id && x.show === b[i]!.show && x.color === b[i]!.color);
-
-/** Whether the overlay's covered fields differ from a preset's config. Only the items that are on count, so moving an off item is no edit. */
-export function differsFromPreset(state: PerfOverlayLook, config: PerfOverlayLook): boolean {
-  return PRESET_FIELDS.some(f => (f === 'items' ? !sameItems(shownItems(state.items), shownItems(config.items)) : state[f] !== config[f]));
-}
-
 /**
- * The state a patch will produce, before the service answers, so a control moves at once. The service's reply replaces it;
- * a preset change is the one case it computes, so the local guess only mirrors the contract.
+ * The state a patch will produce, before the service answers, so a control moves at once. The service's reply replaces it.
+ * Selecting a preset applies its effective look; any other look edit goes into the selected preset, so its card follows.
  */
 export function applyPatchLocally(state: PerfOverlayState, patch: PerfOverlayPatch): PerfOverlayState {
-  const { resetPreset, ...fields } = patch;
-  let next: PerfOverlayState = { ...state, ...fields };
-  const target = fields.preset ?? (resetPreset ? state.preset : null);
-  if (target !== null) {
-    const preset = state.presets.find(p => p.id === target);
-    if (preset) {
-      next = { ...next, ...preset.config, items: fullItemsFromPreset(preset.config.items, state.catalog), preset: preset.id, presetModified: false };
-    }
+  let next: PerfOverlayState = { ...state, ...patch };
+  if (patch.preset !== undefined) {
+    const preset = state.presets.find(p => p.id === patch.preset);
+    if (preset) next = { ...next, ...preset.config, items: fullItemsFromPreset(preset.config.items, state.catalog), preset: preset.id };
     return next;
   }
-  const touched = PRESET_FIELDS.some(f => f in fields);
-  if (touched) {
-    const current = state.presets.find(p => p.id === state.preset);
-    next.presetModified = current ? differsFromPreset(next, current.config) : false;
+  if (PRESET_FIELDS.some(f => f in patch)) {
+    next.presets = state.presets.map(p => (p.id !== state.preset ? p : {
+      ...p,
+      config: { ...presetFieldsOf(next), items: shownItems(next.items) },
+      ...(p.builtIn ? { customized: true } : {}),
+    }));
   }
   return next;
 }

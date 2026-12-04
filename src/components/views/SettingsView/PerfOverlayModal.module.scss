@@ -95,15 +95,6 @@
   white-space: nowrap;
 }
 
-.edited {
-  @include text-caption;
-  flex: none;
-  padding: 1px 6px;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-  color: var(--accent-contrast, #fff);
-}
-
 .cardActions {
   display: flex;
   flex: none;

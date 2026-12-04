@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyPatchLocally, builtInFirst, nextAnchor, usesHorizontalOffset, differsFromPreset, fullItemsFromPreset, shownItems, hexToRgba, modesFor, presetNameTaken,
+  applyPatchLocally, builtInFirst, nextAnchor, usesHorizontalOffset, fullItemsFromPreset, shownItems, hexToRgba, modesFor, presetNameTaken,
   reorderItems, setItemColor, setItemMode, toggleItem,
 } from './perfOverlayMetrics';
 import { CATALOG, PRESETS, stateOf } from './perfOverlayFixtures';
@@ -61,17 +61,6 @@ describe('presets', () => {
     expect(builtInFirst([PRESETS[5]!, PRESETS[0]!]).map(p => p.id)).toEqual(['fps', 'u-1']);
   });
 
-  it('detects a difference in any covered field, including item color', () => {
-    const cfg = PRESETS[3]!.config;
-    expect(differsFromPreset(cfg, cfg)).toBe(false);
-    expect(differsFromPreset({ ...cfg, outline: false }, cfg)).toBe(true);
-    expect(differsFromPreset({ ...cfg, items: setItemColor(cfg.items, 'gpu.load', '#fff') }, cfg)).toBe(true);
-    // Reordering or editing an item that is off is no edit.
-    const withOff = { ...cfg, items: [...cfg.items, item('fps', 'number', null, false), item('gpu.fan', 'number', null, false)] };
-    const reordered = { ...cfg, items: [...cfg.items, item('gpu.fan', 'number', null, false), item('fps', 'number', null, false)] };
-    expect(differsFromPreset(reordered, withOff)).toBe(false);
-  });
-
   it('checks names against saved ones and built-in names without case or edges', () => {
     expect(presetNameTaken(PRESETS, '  my STRIP ', [])).toBe(true);
     expect(presetNameTaken(PRESETS, 'my strip', [], 'u-1')).toBe(false);
@@ -81,11 +70,10 @@ describe('presets', () => {
 });
 
 describe('applyPatchLocally', () => {
-  it('applies a preset config and clears modified', () => {
-    const next = applyPatchLocally(stateOf({ presetModified: true, scalePercent: 150 }), { preset: 'strip' });
+  it('applies a preset config and keeps the user-owned fields', () => {
+    const next = applyPatchLocally(stateOf({ scalePercent: 150 }), { preset: 'strip' });
     expect(next.layout).toBe('strip');
     expect(next.preset).toBe('strip');
-    expect(next.presetModified).toBe(false);
     expect(next.scalePercent).toBe(150);
   });
 
@@ -95,16 +83,30 @@ describe('applyPatchLocally', () => {
     expect(next.items).toHaveLength(CATALOG.length);
   });
 
-  it('resets to the current preset', () => {
-    const next = applyPatchLocally(stateOf({ presetModified: true, outline: false }), { resetPreset: true });
-    expect(next.outline).toBe(true);
-    expect(next.presetModified).toBe(false);
+  it('puts a look edit into the selected built-in preset and marks it customized', () => {
+    const next = applyPatchLocally(stateOf(), { outline: false });
+    const standard = next.presets.find(p => p.id === 'standard')!;
+    expect(standard.config.outline).toBe(false);
+    expect(standard.customized).toBe(true);
+    expect(next.presets.find(p => p.id === 'fps')!.config.outline).toBe(true);
+    expect(next.presets.find(p => p.id === 'fps')!.customized).toBe(false);
   });
 
-  it('flags a covered edit as modified and a user-owned one as not', () => {
-    expect(applyPatchLocally(stateOf(), { outline: false }).presetModified).toBe(true);
-    expect(applyPatchLocally(stateOf(), { scalePercent: 120, corner: 'top-right' }).presetModified).toBe(false);
-    expect(applyPatchLocally(stateOf({ presetModified: true }), { outline: true }).presetModified).toBe(false);
+  it('puts a look edit into a selected saved preset, which has no customized flag', () => {
+    const next = applyPatchLocally(stateOf({ preset: 'u-1' }), { plate: true });
+    const saved = next.presets.find(p => p.id === 'u-1')!;
+    expect(saved.config.plate).toBe(true);
+    expect(saved.customized).toBeUndefined();
+  });
+
+  it('keeps only the on items in the preset config an edit writes', () => {
+    const next = applyPatchLocally(stateOf(), { outline: false });
+    expect(next.presets.find(p => p.id === 'standard')!.config.items.every(i => i.on)).toBe(true);
+  });
+
+  it('leaves presets alone for a user-owned field', () => {
+    const state = stateOf();
+    expect(applyPatchLocally(state, { scalePercent: 120, corner: 'top-right' }).presets).toBe(state.presets);
   });
 });
 

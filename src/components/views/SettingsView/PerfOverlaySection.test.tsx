@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PerfOverlaySection } from './PerfOverlaySection';
 import {
-  deletePerfOverlayPreset, fetchPerfOverlay, patchPerfOverlay, renamePerfOverlayPreset, savePerfOverlayPreset,
+  deletePerfOverlayPreset, resetPerfOverlayPreset, fetchPerfOverlay, patchPerfOverlay, renamePerfOverlayPreset, savePerfOverlayPreset,
   setPerfOverlayEditing, type PerfOverlayState,
 } from '../../../api/perfOverlay';
 import { CATALOG, stateOf } from './perfOverlayFixtures';
@@ -19,6 +19,7 @@ vi.mock('../../../api/perfOverlay', async importOriginal => ({
   fetchPerfOverlay: vi.fn(),
   patchPerfOverlay: vi.fn(),
   savePerfOverlayPreset: vi.fn(),
+  resetPerfOverlayPreset: vi.fn(),
   setPerfOverlayEditing: vi.fn(),
   renamePerfOverlayPreset: vi.fn(),
   deletePerfOverlayPreset: vi.fn(),
@@ -78,6 +79,7 @@ describe('PerfOverlaySection', () => {
     vi.mocked(savePerfOverlayPreset).mockResolvedValue({ kind: 'ok', state: stateOf() });
     vi.mocked(renamePerfOverlayPreset).mockResolvedValue({ kind: 'ok', state: stateOf() });
     vi.mocked(deletePerfOverlayPreset).mockResolvedValue({ kind: 'ok', state: stateOf() });
+    vi.mocked(resetPerfOverlayPreset).mockResolvedValue({ kind: 'ok', state: stateOf() });
   });
 
   it('macOS: renders nothing and never asks the service', () => {
@@ -138,17 +140,59 @@ describe('PerfOverlaySection', () => {
       await waitFor(() => expect(within(dialog).getByRole('button', { name: /preset\.strip$/ })).toHaveAttribute('aria-pressed', 'true'));
     });
 
-    it('marks an edited preset and resets it', async () => {
-      const dialog = await openModal({ presetModified: true });
-      expect(within(dialog).getByText('settings.perfOverlay.presets.edited')).toBeInTheDocument();
-      fireEvent.click(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.reset' }));
-      await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ resetPreset: true }));
+    const customizedPresets = () => stateOf().presets.map(p => (p.id === 'standard' ? { ...p, customized: true } : p));
+
+    it('shows no Edited badge', async () => {
+      const dialog = await openModal({ presets: customizedPresets() });
+      expect(within(dialog).queryByText(/edited/i)).toBeNull();
     });
 
-    it('offers no Reset while the preset is untouched', async () => {
+    it('offers Reset to defaults for a built-in, disabled until it is customized', async () => {
       const dialog = await openModal();
-      expect(within(dialog).queryByRole('button', { name: 'settings.perfOverlay.presets.reset' })).toBeNull();
-      expect(within(dialog).queryByText('settings.perfOverlay.presets.edited')).toBeNull();
+      expect(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.resetDefaults' })).toBeDisabled();
+    });
+
+    it('asks first, then resets the selected customized built-in and applies the answer', async () => {
+      const dialog = await openModal({ presets: customizedPresets() });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.resetDefaults' }));
+      expect(resetPerfOverlayPreset).not.toHaveBeenCalled();
+      const buttons = await screen.findAllByRole('button', { name: 'settings.perfOverlay.presets.resetDefaults' });
+      fireEvent.click(buttons[buttons.length - 1]!);
+      await waitFor(() => expect(resetPerfOverlayPreset).toHaveBeenCalledWith('standard'));
+    });
+
+    it('cancelling the reset confirm sends nothing', async () => {
+      const dialog = await openModal({ presets: customizedPresets() });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.resetDefaults' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'confirm.cancel' }));
+      expect(resetPerfOverlayPreset).not.toHaveBeenCalled();
+    });
+
+    it('keeps the reset confirm open with an error when the reset fails', async () => {
+      const dialog = await openModal({ presets: customizedPresets() });
+      vi.mocked(resetPerfOverlayPreset).mockResolvedValueOnce({ kind: 'failed' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.resetDefaults' }));
+      const buttons = await screen.findAllByRole('button', { name: 'settings.perfOverlay.presets.resetDefaults' });
+      fireEvent.click(buttons[buttons.length - 1]!);
+      expect(await screen.findByText('settings.perfOverlay.presets.resetFailed')).toBeInTheDocument();
+    });
+
+    it('hides Reset to defaults for a saved preset, which keeps rename and delete', async () => {
+      const dialog = await openModal({ preset: 'u-1' });
+      expect(within(dialog).queryByRole('button', { name: 'settings.perfOverlay.presets.resetDefaults' })).toBeNull();
+      expect(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.renameNamed:My strip' })).toBeInTheDocument();
+    });
+
+    it('has no Custom card, even for a stored custom preset id', async () => {
+      const dialog = await openModal({ preset: 'custom' });
+      expect(within(dialog).queryByText('settings.perfOverlay.preset.custom')).toBeNull();
+    });
+
+    it('sends a look edit as a plain patch, with nothing about a modified state', async () => {
+      await openModal();
+      fireEvent.click(screen.getByRole('tab', { name: /tab\.look/ }));
+      fireEvent.click(await screen.findByRole('switch', { name: /look\.outline/ }));
+      await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ outline: false }));
     });
 
     it('saves the current look as a new preset', async () => {
@@ -188,14 +232,6 @@ describe('PerfOverlaySection', () => {
       const buttons = await screen.findAllByRole('button', { name: 'settings.perfOverlay.presets.delete' });
       fireEvent.click(buttons[buttons.length - 1]!);
       await waitFor(() => expect(deletePerfOverlayPreset).toHaveBeenCalledWith('u-1'));
-    });
-
-    it('shows a selected Custom card, with no rename or delete, when the preset is custom', async () => {
-      const dialog = await openModal({ preset: 'custom' });
-      const card = within(dialog).getByRole('button', { name: 'settings.perfOverlay.preset.custom' });
-      expect(card).toHaveAttribute('aria-pressed', 'true');
-      expect(within(dialog).getAllByRole('button', { name: /presets\.renameNamed/ })).toHaveLength(1);
-      expect(within(dialog).getByRole('button', { name: /preset\.standard$/ })).toHaveAttribute('aria-pressed', 'false');
     });
 
     it('keeps the rename and delete of a saved preset in its name row, away from the thumbnail', async () => {

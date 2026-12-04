@@ -11,8 +11,6 @@ interface CardProps {
   preset: PerfOverlayPreset;
   name: string;
   selected: boolean;
-  /** Only meaningful on the selected card. */
-  modified: boolean;
   disabled: boolean;
   catalog: readonly PerfOverlayCatalogEntry[];
   onSelect: (id: string) => void;
@@ -26,7 +24,7 @@ interface CardProps {
  * Memoized with stable callbacks so an edit elsewhere re-renders only the cards it touches.
  */
 export const PerfOverlayPresetCard = memo(function PerfOverlayPresetCard({
-  preset, name, selected, modified, disabled, catalog, onSelect, onRename, onDelete,
+  preset, name, selected, disabled, catalog, onSelect, onRename, onDelete,
 }: CardProps) {
   const { t } = useTranslation();
   const select = () => { if (!selected && !disabled) onSelect(preset.id); };
@@ -38,7 +36,6 @@ export const PerfOverlayPresetCard = memo(function PerfOverlayPresetCard({
       <div className={styles.cardName}>
         <button type="button" className={styles.cardSelect} aria-pressed={selected} disabled={disabled} onClick={select}>
           <span className={styles.cardNameText}>{name}</span>
-          {selected && modified && <span className={styles.edited}>{t('settings.perfOverlay.presets.edited')}</span>}
         </button>
         {!preset.builtIn && (
           <span className={styles.cardActions}>

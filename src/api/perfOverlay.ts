@@ -48,7 +48,10 @@ export interface PerfOverlayPreset {
   builtIn: boolean;
   /** Null for a built-in: the web localizes its name from the id. */
   name: string | null;
+  /** The effective look: a built-in's stored edits if it has any, else its own; a saved preset's current look. Only the `on` items. */
   config: PerfOverlayLook;
+  /** Built-ins only: the user's edits differ from the built-in look, so Reset to defaults has something to undo. */
+  customized?: boolean;
 }
 
 export interface PerfOverlaySettings extends PerfOverlayLook {
@@ -61,9 +64,8 @@ export interface PerfOverlaySettings extends PerfOverlayLook {
   offsetX: number;
   offsetY: number;
   scalePercent: number;
-  /** Id of the last applied preset, or `custom`. */
+  /** Id of the selected preset. Look edits go into it. */
   preset: string;
-  presetModified: boolean;
 }
 
 export interface PerfOverlayState extends PerfOverlaySettings {
@@ -76,8 +78,7 @@ export interface PerfOverlayState extends PerfOverlaySettings {
   msg?: string;
 }
 
-export type PerfOverlayPatch =
-  Partial<Omit<PerfOverlaySettings, 'presetModified'>> & { resetPreset?: boolean };
+export type PerfOverlayPatch = Partial<PerfOverlaySettings>;
 
 export const PERF_OVERLAY_PRESET_CAP = 20;
 export const PERF_OVERLAY_PRESET_NAME_MAX = 40;
@@ -122,3 +123,7 @@ export const renamePerfOverlayPreset = (id: string, name: string) =>
 
 export const deletePerfOverlayPreset = (id: string) =>
   presetRequest('DELETE', `/perf-overlay/presets/${encodeURIComponent(id)}`);
+
+/** Drops a built-in's stored edits; if it is the selected preset its built-in look applies again. Built-in ids only. */
+export const resetPerfOverlayPreset = (id: string) =>
+  presetRequest('POST', `/perf-overlay/presets/${encodeURIComponent(id)}/reset`);

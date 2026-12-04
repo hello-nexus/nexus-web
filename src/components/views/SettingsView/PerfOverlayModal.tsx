@@ -23,7 +23,7 @@ import { fetchDisplayTopology, type TopologyDisplay } from '../../../api/display
 import { useTranslation } from '../../../lib/i18n';
 import {
   builtInFirst, itemLabelKey, modeLabelKey, modesFor,
-  PERF_OVERLAY_OFFSET, PERF_OVERLAY_OPACITY, PERF_OVERLAY_SCALE, presetFieldsOf, presetNameKey, presetNameTaken,
+  PERF_OVERLAY_OFFSET, PERF_OVERLAY_OPACITY, PERF_OVERLAY_SCALE, presetNameKey, presetNameTaken,
   reorderItems, setItemColor, setItemMode, toggleItem, usesHorizontalOffset,
 } from './perfOverlayMetrics';
 import type { PerfOverlayApi, PresetOutcome } from './usePerfOverlay';
@@ -39,7 +39,6 @@ const DRAFT_VALUE_COLOR = 'valueColor';
 const DRAFT_LABEL_COLOR = 'labelColor';
 const DRAFT_PLATE_COLOR = 'plateColor';
 const MENU_ALIGN_END = 'end' as const;
-const CUSTOM_PRESET_ID = 'custom';
 const TAB_DATA = 'data';
 const TAB_LOOK = 'look';
 const TAB_POSITION = 'position';
@@ -79,6 +78,9 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
   const [deleteTarget, setDeleteTarget] = useState<PerfOverlayPreset | null>(null);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetFailed, setResetFailed] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const onSelectPreset = useCallback((id: string) => { void apply({ preset: id }); }, [apply]);
   const turnOverlayOn = useCallback(() => { void apply({ enabled: true }); }, [apply]);
   usePerfOverlayEditing(open, serviceOnline, state ? state.enabled : null, turnOverlayOn);
@@ -145,19 +147,20 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
   };
   const openDelete = (p: PerfOverlayPreset) => { setDeleteFailed(false); setDeleteTarget(p); };
 
-  const customPreset: PerfOverlayPreset = { id: CUSTOM_PRESET_ID, builtIn: true, name: null, config: presetFieldsOf(state) };
+  const selectedPreset = state.presets.find(p => p.id === state.preset);
 
   const presetsSection = (
     <section className={styles.block} aria-label={t('settings.perfOverlay.presets.label')}>
       <div className={styles.blockHead}>
         <h4 className={styles.blockTitle}>{t('settings.perfOverlay.presets.label')}</h4>
         <div className={styles.blockActions}>
-          {state.presetModified && (
+          {selectedPreset?.builtIn && (
             <Button
-              type="button" tone="ghost" size="sm" icon={<RotateCcw size={14} />} disabled={disabled}
-              onClick={() => send({ resetPreset: true })}
+              type="button" tone="ghost" size="sm" icon={<RotateCcw size={14} />}
+              disabled={disabled || !selectedPreset.customized}
+              onClick={() => { setResetFailed(false); setResetOpen(true); }}
             >
-              {t('settings.perfOverlay.presets.reset')}
+              {t('settings.perfOverlay.presets.resetDefaults')}
             </Button>
           )}
           <Button
@@ -175,7 +178,6 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
             preset={p}
             name={presetName(p)}
             selected={state.preset === p.id}
-            modified={state.presetModified}
             disabled={disabled}
             catalog={state.catalog}
             onSelect={onSelectPreset}
@@ -183,19 +185,6 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
             onDelete={openDelete}
           />
         ))}
-        {state.preset === CUSTOM_PRESET_ID && (
-          <PerfOverlayPresetCard
-            preset={customPreset}
-            name={presetName(customPreset)}
-            selected
-            modified={false}
-            disabled={disabled}
-            catalog={state.catalog}
-            onSelect={onSelectPreset}
-            onRename={setRenameTarget}
-            onDelete={openDelete}
-          />
-        )}
       </div>
       {atCap && <p className={styles.hint}>{t('settings.perfOverlay.presets.capReached', { max: PERF_OVERLAY_PRESET_CAP })}</p>}
     </section>
@@ -472,6 +461,28 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
           return null;
         }}
         onCancel={() => setRenameTarget(null)}
+      />
+      <ConfirmModal
+        open={resetOpen}
+        title={t('settings.perfOverlay.presets.resetDefaults')}
+        message={t('settings.perfOverlay.presets.resetConfirm', { name: selectedPreset ? presetName(selectedPreset) : '' })}
+        confirmLabel={t('settings.perfOverlay.presets.resetDefaults')}
+        note={resetFailed ? t('settings.perfOverlay.presets.resetFailed') : undefined}
+        // eslint-disable-next-line i18next/no-literal-string -- enum tone value, not user-facing text
+        noteTone="critical"
+        confirmDisabled={resetting}
+        onConfirm={() => {
+          const target = selectedPreset;
+          if (!target) return;
+          setResetting(true);
+          void api.resetPreset(target.id).then(outcome => {
+            setResetting(false);
+            // A preset that is gone has nothing left to reset; the list was refreshed.
+            if (outcome === 'ok' || outcome === 'gone') setResetOpen(false);
+            else setResetFailed(true);
+          });
+        }}
+        onCancel={() => setResetOpen(false)}
       />
       <ConfirmModal
         open={deleteTarget !== null}
