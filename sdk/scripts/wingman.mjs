@@ -34,6 +34,43 @@ function componentLines(cat, excluded) {
   return [...byCat].map(([k, v]) => `### ${k}\n${v.join('\n')}`).join('\n\n');
 }
 
+// Items of array and object props, as `Name { field*: type }`; * marks a required field.
+function shapeText(f) {
+  let t = f.name + (f.required ? '*' : '');
+  if (f.kind === 'enum' && f.values) t += ': ' + f.values.join('|');
+  else if (f.kind === 'tone') t += ': tone';
+  else if (f.kind === 'color') t += ': color';
+  else if (f.iconName) t += ': icon';
+  else t += ': ' + f.type;
+  return t;
+}
+
+function shapeLines(cat, excluded) {
+  const byName = new Map(cat.supportingTypes.map((t) => [t.name, t]));
+  const used = new Map();
+  const walk = (node, owner) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { for (const n of node) walk(n, owner); return; }
+    if (node.interface && !used.has(node.interface)) used.set(node.interface, owner);
+    for (const v of Object.values(node)) walk(v, owner);
+  };
+  for (const c of cat.components) if (!excluded.has(c.name)) for (const p of c.props) walk(p, `${c.name}.${p.name}`);
+  const fieldsOf = (name) => {
+    const fromProp = (function find(node) {
+      if (!node || typeof node !== 'object') return null;
+      if (Array.isArray(node)) { for (const n of node) { const r = find(n); if (r) return r; } return null; }
+      if (node.interface === name && node.fields) return node.fields;
+      for (const v of Object.values(node)) { const r = find(v); if (r) return r; }
+      return null;
+    })(cat.components.map((c) => c.props));
+    return fromProp ?? byName.get(name)?.fields ?? [];
+  };
+  return [...used].sort(([a], [b]) => a.localeCompare(b)).map(([name, owner]) => {
+    const fields = fieldsOf(name);
+    return `- ${name} { ${fields.map(shapeText).join(', ')} } (used by ${owner})`;
+  }).join('\n');
+}
+
 function hookLines(cat, excluded) {
   return cat.hooks
     .filter((h) => !excluded.has(h.name) && h.name !== 'mount')
@@ -69,6 +106,7 @@ export function buildWingman(sdkDir, catalogText) {
   const recipe = read(join(sdkDir, 'docs', 'guide', 'recipes', 'hand-written-sensor', 'widget.mjs'));
   const secs = {
     components: componentLines(cat, excludedC),
+    shapes: shapeLines(cat, excludedC),
     hooks: hookLines(cat, excludedH),
     actions: actionLines(cat, policy.dispatchCeiling),
     tones: cat.tones.join(' | '),

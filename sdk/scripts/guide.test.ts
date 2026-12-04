@@ -341,3 +341,34 @@ describe('gen-reference CLI', () => {
     expect(out).toContain('up to date');
   });
 });
+
+describe('Wingman guide shapes', () => {
+  const guide = read(join(SDK, 'docs', 'wingman', 'guide.md'));
+  const catalog = JSON.parse(read(join(SDK, 'docs', 'catalog.json')));
+  const policy = JSON.parse(read(join(SDK, 'docs', 'wingman', 'policy.json')));
+
+  const interfacesOf = (node: unknown, found = new Map<string, { name: string }[]>()): Map<string, { name: string }[]> => {
+    if (Array.isArray(node)) node.forEach((n) => interfacesOf(n, found));
+    else if (node && typeof node === 'object') {
+      const o = node as { interface?: string; fields?: { name: string }[] };
+      if (o.interface && o.fields && !found.has(o.interface)) found.set(o.interface, o.fields);
+      Object.values(o).forEach((v) => interfacesOf(v, found));
+    }
+    return found;
+  };
+
+  it('lists every object shape an offered component prop takes, with each field name', () => {
+    const offered = catalog.components.filter((c: { name: string }) => !policy.excludedComponents.includes(c.name));
+    const shapes = interfacesOf(offered.map((c: { props: unknown }) => c.props));
+    expect(shapes.size).toBeGreaterThan(10);
+    for (const [name, fields] of shapes) {
+      const line = guide.split('\n').find((l) => l.startsWith(`- ${name} {`));
+      expect(line, `shape ${name} is missing from the Wingman guide`).toBeDefined();
+      for (const f of fields) expect(line, `${name}.${f.name}`).toContain(f.name);
+    }
+  });
+
+  it('shows the tab item fields that a widget got wrong', () => {
+    expect(guide).toMatch(/- TabsTab \{ key\*: string, label\*: string/);
+  });
+});

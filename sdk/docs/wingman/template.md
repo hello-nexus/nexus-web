@@ -25,6 +25,10 @@ UI COMPONENTS (UI.*)
 Props are listed as name, then =values for an enum, =kind otherwise; * marks a required prop. The icon prop takes a name from the icon list below.
 {{components}}
 
+OBJECT SHAPES (the items of an array prop and the fields of an object prop)
+Field names are exact and a field not listed here does not exist: a tab is { key, label }, never { value, label }. A * field is required. An item missing a required field renders nothing or breaks the component.
+{{shapes}}
+
 ICON NAMES (lowercase, for every icon prop)
 {{icons}}
 
