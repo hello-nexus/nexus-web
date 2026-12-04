@@ -10,7 +10,7 @@ import type { Pin } from '../../../../api/lighting';
 import { type LedPick } from './DeviceLedStrip';
 import { UNBOUND_WIRELESS_PREFIX } from './unboundWireless';
 import { presetTarget } from './firmwareChains';
-import { chainModeLabelKey } from '../../../../components/views/DevicePage/lianliChainUtils';
+import { effectLabel } from '../../../../components/views/DevicePage/LianLiChainEffectControls';
 import { DeviceDiscoveryCard, type DiscoveryState } from './DeviceDiscoveryCard';
 import { startIdentify } from '../../../../lib/identifyFlash';
 import { IDENTIFY_MS } from './zoneUtils';
@@ -154,8 +154,8 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
   unboundWireless?: readonly LightingDevice[];
   /** Opens the wireless controller page, where those are bound. */
   onOpenWirelessBinding?: (mac: string) => void;
-  /** Wireless chains with built-in effects, by lighting device id, with the mode each plays ("custom" while following the Lighting page). */
-  wirelessEffectModes?: ReadonlyMap<string, string>;
+  /** Wireless chains with built-in effects, by lighting device id, with the mode each plays ("custom" while following the Lighting page, null when the mode is not one the catalog lists). */
+  wirelessEffectModes?: ReadonlyMap<string, string | null>;
   /** Opens the device page on the Lighting tab at one of those chains, by unit MAC. */
   onOpenWirelessEffects?: (mac: string) => void;
   /** Collapsed group keys held by the page (its header folds every group at once); absent, the panel keeps them itself. */
@@ -430,7 +430,8 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
   // The built-in effect a firmware-owned wireless chain plays, by its Lighting tab name.
   const firmwareEffectFor = (d: LightingDevice) => {
     const mode = wirelessMacOf(d) !== undefined && d.deviceId !== undefined ? wirelessEffectModes?.get(d.deviceId) : undefined;
-    return fwOf(d) && mode !== undefined && mode !== 'custom' ? t(chainModeLabelKey(mode) as Parameters<typeof t>[0]) : undefined;
+    if (!fwOf(d) || !mode || mode === 'custom') return undefined;
+    return mode === 'perLane' ? t('devices.lianli-wireless.strimerModePerLane') : effectLabel(t, mode);
   };
   const selectAllFor = (members: readonly LightingDevice[]) => {
     const ids = members.filter(z => !zoneCardUnavailable(z) && !fwOf(z)).map(z => z.id);

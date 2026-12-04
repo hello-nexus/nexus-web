@@ -18,8 +18,12 @@ export function presetTarget(deviceId: string): { family: 'wireless' | 'flex'; m
 
 /**
  * Chains that carry a catalog of built-in effects, by lighting device id, with the mode each plays:
- * "custom" while it follows the Lighting page, otherwise the effect's key. A chain with no catalog is absent.
+ * "custom" while it follows the Lighting page, "perLane", or an effect key of its catalog. A mode the
+ * catalog does not list (stale on the service) is null, so no effect name is shown for it. A chain with no catalog is absent.
  */
-export function effectChainModes(prefix: string, chains: readonly { mac: string; mode: string; modes: readonly unknown[] }[]): Map<string, string> {
-  return new Map(chains.filter(c => c.modes.length > 0).map(c => [`${prefix}${c.mac}`, c.mode]));
+export function effectChainModes(prefix: string, chains: readonly { mac: string; mode: string; modes: readonly { key: string }[] }[]): Map<string, string | null> {
+  return new Map(chains.filter(c => c.modes.length > 0).map(c => [
+    `${prefix}${c.mac}`,
+    c.mode === 'custom' || c.mode === 'perLane' || c.modes.some(m => m.key === c.mode) ? c.mode : null,
+  ]));
 }

@@ -456,7 +456,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   // Device ids of wireless chains playing an uploaded animation instead of the engine's frames.
   const [wirelessPresetIds, setWirelessPresetIds] = useState<ReadonlySet<string>>(() => new Set());
   // Wireless chains with built-in effects, by device id, with the mode each plays.
-  const [wirelessEffectModes, setWirelessEffectModes] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const [wirelessEffectModes, setWirelessEffectModes] = useState<ReadonlyMap<string, string | null>>(() => new Map());
   const refreshWirelessPresets = useCallback(async () => {
     const hasFlex = devicesRef.current.some(d => d.id.startsWith(LIANLI_FLEX_CHANNEL_PREFIX));
     const [wireless, flex] = await Promise.all([

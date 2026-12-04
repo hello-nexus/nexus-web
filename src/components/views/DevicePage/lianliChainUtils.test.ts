@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { LianLiWirelessChainLighting } from '../../../api/lianli-wireless';
-import { applyChainPatch, canMerge, chainModeLabelKey, isLianLiChainLightingAnchor, lianLiChainLightingAnchor, mergeLeaderMac, moveInSequence, numberDuplicateTitles, patchAffectsLeader, sortBySequence } from './lianliChainUtils';
+import { applyChainPatch, canMerge, isLianLiChainLightingAnchor, lianLiChainLightingAnchor, mergeLeaderMac, moveInSequence, numberDuplicateTitles, patchAffectsLeader, sortBySequence } from './lianliChainUtils';
 
 function chain(mac: string, extra: Partial<LianLiWirelessChainLighting> = {}): LianLiWirelessChainLighting {
   return {
@@ -112,12 +112,5 @@ describe('chain lighting anchors', () => {
     expect(isLianLiChainLightingAnchor(anchor)).toBe(true);
     expect(isLianLiChainLightingAnchor('lianli-wireless-device-AABBCCDDEEFF')).toBe(false);
     expect(isLianLiChainLightingAnchor('lighting-group:mb:lianli-wireless')).toBe(false);
-  });
-});
-
-describe('chainModeLabelKey', () => {
-  it('uses the effect name the Lighting tab lists, and the per-lane name for per-lane play', () => {
-    expect(chainModeLabelKey('rainbow')).toBe('devices.lianliEffect.rainbow');
-    expect(chainModeLabelKey('perLane')).toBe('devices.lianli-wireless.strimerModePerLane');
   });
 });

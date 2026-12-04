@@ -87,7 +87,3 @@ export const lianLiChainLightingAnchor = (mac: string): string => `${CHAIN_LIGHT
 
 /** The anchor belongs to a chain section, which only the Lighting tab renders. */
 export const isLianLiChainLightingAnchor = (id: string): boolean => id.startsWith(CHAIN_LIGHTING_ANCHOR_PREFIX);
-
-/** Locale key of the name the Lighting tab shows for a chain mode that is not the Lighting page's. */
-export const chainModeLabelKey = (mode: string): string =>
-  mode === 'perLane' ? 'devices.lianli-wireless.strimerModePerLane' : `devices.lianliEffect.${mode}`;

@@ -1029,7 +1029,7 @@ describe('DevicePanel wireless chains with built-in effects', () => {
   const chainCard = (mac: string, parentName = 'Lian Li Wireless') =>
     device(`lianli-wireless:${mac}:z0`, `Chain ${mac}`, { deviceId: `lianli-wireless:${mac}`, parentDeviceId: 'lianli-wireless', parentName, zoneIndex: 0 });
 
-  function renderChains(modes: Map<string, string>, firmware: string[] = []) {
+  function renderChains(modes: Map<string, string | null>, firmware: string[] = []) {
     const onOpenWirelessEffects = vi.fn();
     const onOpenDevicePage = vi.fn();
     render(
@@ -1080,5 +1080,11 @@ describe('DevicePanel wireless chains with built-in effects', () => {
     renderChains(new Map([['lianli-wireless:BB', 'rainbow']]), ['lianli-wireless:BB']);
     fireEvent.focus(screen.getByText('lighting.devices.hardwareControlBadge'));
     expect(screen.getByRole('tooltip').textContent).toBe('lighting.devices.firmwareEffectTooltip:{"effect":"devices.lianliEffect.rainbow"}');
+  });
+
+  it('falls back to the generic tooltip for a mode the catalog does not list', () => {
+    renderChains(new Map([['lianli-wireless:BB', null]]), ['lianli-wireless:BB']);
+    fireEvent.focus(screen.getByText('lighting.devices.hardwareControlBadge'));
+    expect(screen.getByRole('tooltip').textContent).toBe('lighting.devices.firmwareTooltip');
   });
 });

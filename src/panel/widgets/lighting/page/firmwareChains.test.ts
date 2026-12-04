@@ -19,15 +19,22 @@ describe('presetTarget', () => {
 
 describe('effectChainModes', () => {
   it('keeps the chains with a catalog and the mode each plays, leaving out the ones without', () => {
-    const effect = { key: 'rainbow' };
+    const modes = [{ key: 'rainbow' }];
     const chains = [
-      { mac: 'A', mode: 'custom', modes: [effect] },
-      { mac: 'B', mode: 'rainbow', modes: [effect] },
+      { mac: 'A', mode: 'custom', modes },
+      { mac: 'B', mode: 'rainbow', modes },
       { mac: 'C', mode: 'custom', modes: [] },
+      { mac: 'D', mode: 'perLane', modes },
     ];
     expect([...effectChainModes('lianli-wireless:', chains)]).toEqual([
       ['lianli-wireless:A', 'custom'],
       ['lianli-wireless:B', 'rainbow'],
+      ['lianli-wireless:D', 'perLane'],
     ]);
+  });
+
+  it('reports a mode the catalog does not list as unknown, keeping the chain', () => {
+    const chains = [{ mac: 'A', mode: 'removedEffect', modes: [{ key: 'rainbow' }] }];
+    expect([...effectChainModes('lianli-wireless:', chains)]).toEqual([['lianli-wireless:A', null]]);
   });
 });
