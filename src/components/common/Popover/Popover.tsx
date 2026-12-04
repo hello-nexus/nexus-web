@@ -80,6 +80,9 @@ export function Popover({
   gap = GAP,
 }: PopoverProps) {
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  // Set by a press that React routes through this popover's tree, which includes a popover portaled out of it
+  // (a picker opened from inside this one). The DOM contains() test cannot see such a press, so the flag does.
+  const pressedWithinRef = useRef(false);
   const portalRoot = usePortalRoot();
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
 
@@ -133,7 +136,12 @@ export function Popover({
 
   useEffect(() => {
     if (!open) return;
+    pressedWithinRef.current = false;
     const onMouseDown = (e: MouseEvent) => {
+      if (pressedWithinRef.current) {
+        pressedWithinRef.current = false;
+        return;
+      }
       const target = e.target as Node;
       const inAnchor = anchorRef.current?.contains(target) ?? false;
       const inPopover = popoverRef.current?.contains(target) ?? false;
@@ -171,6 +179,7 @@ export function Popover({
       aria-label={ariaLabel}
       className={classNames(styles.popover, portal ? styles.portaled : styles[`placement_${placement.replace('-', '_')}`], className)}
       style={portal ? { top: coords?.top ?? 0, left: coords?.left ?? 0, visibility: coords ? undefined : 'hidden' } : undefined}
+      onMouseDown={() => { pressedWithinRef.current = true; }}
       data-portaled-popover={portal || undefined}
       data-skin-part="surface"
     >

@@ -1,38 +1,30 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchPerfOverlay, patchPerfOverlay } from './perfOverlay';
-import { setActiveTransport } from './service';
+import { describe, expect, it } from 'vitest';
+import { presetResultFromStatus, withLabels, type PerfOverlayState } from './perfOverlay';
 
-function jsonResponse(body: unknown): Response {
-  return { ok: true, status: 200, json: async () => body } as Response;
-}
+const item = (label: string | null | undefined) => ({ id: 'a', metric: 'fps', show: 'number' as const, label: label as string });
+const state = (items: ReturnType<typeof item>[]): PerfOverlayState => ({
+  items, presets: [{ id: 'fps', builtIn: true, config: { items } }],
+} as unknown as PerfOverlayState);
 
-beforeEach(() => {
-  localStorage.setItem('nexus_token', 'test-token');
-  setActiveTransport('lan');
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setActiveTransport(null);
-});
-
-describe('perfOverlay api', () => {
-  it('reads the state with a GET', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ supported: true }));
-    vi.stubGlobal('fetch', fetchMock);
-    expect(await fetchPerfOverlay()).toEqual({ supported: true });
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit | undefined];
-    expect(url).toContain('/perf-overlay');
-    expect(init?.method ?? 'GET').toBe('GET');
+describe('withLabels', () => {
+  it('carries an empty string for a null or missing label, in the items and in each preset', () => {
+    const out = withLabels(state([item(null), item(undefined), item('FPS')]))!;
+    expect(out.items.map(i => i.label)).toEqual(['', '', 'FPS']);
+    expect(out.presets[0]!.config.items.map(i => i.label)).toEqual(['', '', 'FPS']);
   });
 
-  it('posts only the patched fields', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ enabled: true }));
-    vi.stubGlobal('fetch', fetchMock);
-    await patchPerfOverlay({ enabled: true, scalePercent: 150 });
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toContain('/perf-overlay');
-    expect(init.method).toBe('POST');
-    expect(JSON.parse(init.body as string)).toEqual({ enabled: true, scalePercent: 150 });
+  it('passes a null state through', () => {
+    expect(withLabels(null)).toBeNull();
+  });
+});
+
+describe('presetResultFromStatus', () => {
+  const body = { error: false } as PerfOverlayState;
+  it('maps a refused reset (409), a bad name (400) and a missing preset (404) apart from success', () => {
+    expect(presetResultFromStatus(200, body).kind).toBe('ok');
+    expect(presetResultFromStatus(409, null).kind).toBe('cap');
+    expect(presetResultFromStatus(400, null).kind).toBe('badName');
+    expect(presetResultFromStatus(404, null).kind).toBe('gone');
+    expect(presetResultFromStatus(0, null).kind).toBe('failed');
   });
 });

@@ -142,6 +142,9 @@ export interface SelectProps {
    *  Text that does not fit ellipsizes with the full text in a HoverTooltip.
    *  On a phone the columns collapse and the cells stack under the label. */
   grid?: { headings: readonly string[]; columns: string };
+  /** Which trigger edge the open menu lines up with when it is wider than the trigger. `end` keeps a menu under
+   *  a right-aligned control inside its container instead of running past it. Defaults to `start`. */
+  menuAlign?: 'start' | 'end';
 }
 
 // Trigger-to-menu gap and viewport-edge inset, px.
@@ -289,7 +292,7 @@ interface MenuCoords { top: number; left: number; width: number; maxHeight: numb
 
 export function Select({
   value, onChange, options, children, disabled,
-  ariaLabel, className, accentValue, placeholder, height,
+  ariaLabel, className, accentValue, placeholder, height, menuAlign,
   triggerIconOnly, leadingAction, trailingAction, renderValue, grid,
 }: SelectProps) {
   const { t } = useTranslation();
@@ -321,6 +324,8 @@ export function Select({
   // Pinned menu width for the current open session so filtering does not resize
   // the box as the list narrows. Reset on every open/close.
   const openWidthRef = useRef<number | null>(null);
+  const menuAlignRef = useRef(menuAlign);
+  menuAlignRef.current = menuAlign;
   // Focus lands once per open, after the menu is visible. Reset on open/close.
   const didFocusRef = useRef(false);
   const [open, setOpen] = useState(false);
@@ -407,7 +412,8 @@ export function Select({
     const visualHeight = Math.min(naturalHeight * scale, avail);
     const top = placeBelow ? r.bottom + GAP : r.top - GAP - visualHeight;
     const maxLeft = window.innerWidth - visualWidth - MARGIN;
-    const left = Math.max(Math.min(MARGIN, maxLeft), Math.min(r.left, maxLeft));
+    const preferredLeft = menuAlignRef.current === 'end' ? r.right - visualWidth : r.left;
+    const left = Math.max(Math.min(MARGIN, maxLeft), Math.min(preferredLeft, maxLeft));
     const clampedTop = Math.max(MARGIN, Math.min(top, window.innerHeight - visualHeight - MARGIN));
     setCoords({ top: clampedTop, left, width, maxHeight: visualHeight / scale, scale });
     // grid is fixed for the life of the control; reading it here keeps reposition stable.
