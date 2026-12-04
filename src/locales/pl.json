@@ -4207,6 +4207,7 @@
   "marketplace.missingId": "Brak identyfikatora widżetu Marketplace",
   "marketplace.settings.loading": "Ładowanie…",
   "marketplace.settings.missingId": "Brak identyfikatora widżetu",
+  "marketplace.settings.noSensors": "Brak dostępnych czujników",
   "marketplace.settings.noSettings": "Ten widżet nie ma ustawień.",
   "monitoring.detailed.battery": "Bateria",
   "monitoring.detailed.cooler": "Chłodzenie",

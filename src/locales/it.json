@@ -4164,6 +4164,7 @@
   "marketplace.missingId": "id widget del Marketplace mancante",
   "marketplace.settings.loading": "Caricamento…",
   "marketplace.settings.missingId": "Id widget mancante",
+  "marketplace.settings.noSensors": "Nessun sensore disponibile",
   "marketplace.settings.noSettings": "Questo widget non ha impostazioni.",
   "monitoring.detailed.battery": "Batteria",
   "monitoring.detailed.cooler": "Sistema di raffreddamento",

@@ -4164,6 +4164,7 @@
   "marketplace.missingId": "Marketplace 小组件缺少 id",
   "marketplace.settings.loading": "加载中…",
   "marketplace.settings.missingId": "缺少小组件 id",
+  "marketplace.settings.noSensors": "没有可用的传感器",
   "marketplace.settings.noSettings": "此小组件没有设置。",
   "monitoring.detailed.battery": "电池",
   "monitoring.detailed.cooler": "散热器",

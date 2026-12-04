@@ -4164,6 +4164,7 @@
   "marketplace.missingId": "Marketplace widget'ında kimlik eksik",
   "marketplace.settings.loading": "Yükleniyor…",
   "marketplace.settings.missingId": "Widget kimliği eksik",
+  "marketplace.settings.noSensors": "Kullanılabilir sensör yok",
   "marketplace.settings.noSettings": "Bu widget'ın ayarı yok.",
   "monitoring.detailed.battery": "Pil",
   "monitoring.detailed.cooler": "Soğutucu",

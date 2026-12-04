@@ -4207,6 +4207,7 @@
   "marketplace.missingId": "У виджета Marketplace отсутствует id",
   "marketplace.settings.loading": "Загрузка…",
   "marketplace.settings.missingId": "Отсутствует id виджета",
+  "marketplace.settings.noSensors": "Нет доступных датчиков",
   "marketplace.settings.noSettings": "У этого виджета нет настроек.",
   "monitoring.detailed.battery": "Батарея",
   "monitoring.detailed.cooler": "Кулер",

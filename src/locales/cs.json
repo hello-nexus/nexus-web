@@ -4207,6 +4207,7 @@
   "marketplace.missingId": "Widgetu Marketplace chybí ID",
   "marketplace.settings.loading": "Načítání…",
   "marketplace.settings.missingId": "Chybí ID widgetu",
+  "marketplace.settings.noSensors": "Žádné dostupné senzory",
   "marketplace.settings.noSettings": "Tento widget nemá žádná nastavení.",
   "monitoring.detailed.battery": "Baterie",
   "monitoring.detailed.cooler": "Chladič",

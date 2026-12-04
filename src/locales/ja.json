@@ -4164,6 +4164,7 @@
   "marketplace.missingId": "Marketplace ウィジェットの id がありません",
   "marketplace.settings.loading": "読み込み中...",
   "marketplace.settings.missingId": "ウィジェット id がありません",
+  "marketplace.settings.noSensors": "利用できるセンサーがありません",
   "marketplace.settings.noSettings": "このウィジェットには設定がありません。",
   "monitoring.detailed.battery": "バッテリー",
   "monitoring.detailed.cooler": "クーラー",

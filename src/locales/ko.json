@@ -4164,6 +4164,7 @@
   "marketplace.missingId": "Marketplace 위젯에 id가 없습니다",
   "marketplace.settings.loading": "로드 중…",
   "marketplace.settings.missingId": "위젯 id 없음",
+  "marketplace.settings.noSensors": "사용 가능한 센서가 없습니다",
   "marketplace.settings.noSettings": "이 위젯에는 설정이 없습니다.",
   "monitoring.detailed.battery": "배터리",
   "monitoring.detailed.cooler": "쿨러",

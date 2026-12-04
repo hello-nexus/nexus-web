@@ -4164,6 +4164,7 @@
   "marketplace.missingId": "Marketplace-widget mist id",
   "marketplace.settings.loading": "Laden…",
   "marketplace.settings.missingId": "Widget-id ontbreekt",
+  "marketplace.settings.noSensors": "Geen sensoren beschikbaar",
   "marketplace.settings.noSettings": "Deze widget heeft geen instellingen.",
   "monitoring.detailed.battery": "Batterij",
   "monitoring.detailed.cooler": "Koeler",

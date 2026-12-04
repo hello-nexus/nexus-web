@@ -4164,6 +4164,7 @@
   "marketplace.missingId": "Marketplace 小工具缺少 id",
   "marketplace.settings.loading": "載入中…",
   "marketplace.settings.missingId": "缺少小工具 id",
+  "marketplace.settings.noSensors": "沒有可用的感測器",
   "marketplace.settings.noSettings": "此小工具沒有設定。",
   "monitoring.detailed.battery": "電池",
   "monitoring.detailed.cooler": "散熱器",
