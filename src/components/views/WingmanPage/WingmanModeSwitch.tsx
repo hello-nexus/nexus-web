@@ -29,9 +29,9 @@ export function WingmanModeSwitch({ status, disabled, iconsOnNarrow, onChange }:
     <ChipGroup
       options={[
         // eslint-disable-next-line i18next/no-literal-string -- mode enum value
-        { key: 'local', label: <><Cpu size={14} aria-hidden /><span className={iconsOnNarrow ? styles.narrowHide : undefined}>{t('wingman.mode.local')}</span></>, ariaLabel: t('wingman.mode.local'), disabled: disabled || !local },
+        { key: 'local', label: <><Cpu size={14} aria-hidden /><span className={iconsOnNarrow ? styles.narrowHide : undefined}>{t('wingman.mode.local')}</span></>, ariaLabel: t('wingman.mode.local'), tooltip: iconsOnNarrow ? t('wingman.mode.local') : undefined, disabled: disabled || !local },
         // eslint-disable-next-line i18next/no-literal-string -- mode enum value
-        { key: 'cloud', label: <><Cloud size={14} aria-hidden /><span className={iconsOnNarrow ? styles.narrowHide : undefined}>{t('wingman.mode.cloud')}</span></>, ariaLabel: t('wingman.mode.cloud'), disabled: disabled || !cloud },
+        { key: 'cloud', label: <><Cloud size={14} aria-hidden /><span className={iconsOnNarrow ? styles.narrowHide : undefined}>{t('wingman.mode.cloud')}</span></>, ariaLabel: t('wingman.mode.cloud'), tooltip: iconsOnNarrow ? t('wingman.mode.cloud') : undefined, disabled: disabled || !cloud },
       ]}
       activeKey={mode}
       onChange={pick}

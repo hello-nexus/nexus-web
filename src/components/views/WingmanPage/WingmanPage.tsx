@@ -183,15 +183,12 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     if (activity.active > 0) void refresh();
   }, [activity.active, refresh]);
 
-  // Set when an ask failed on the way but the service is still running it, so its text must not come back to be sent twice.
-  const stillRunningRef = useRef(false);
-
-  const send = async (override?: string, origin: 'chat' | 'widgets' = 'chat'): Promise<WingmanExchange | null> => {
+  // 'running': the request failed on the way but the service is still running it, so its text must not come back to be sent twice.
+  const send = async (override?: string, origin: 'chat' | 'widgets' = 'chat'): Promise<WingmanExchange | 'running' | null> => {
     const text = (override ?? draft).trim();
     if (!text || asker.state === 'loading' || pending || activity.active > 0) return null;
     setAskOrigin(origin);
     setSuggestionsSpent(true);
-    stillRunningRef.current = false;
     if (override === undefined) editDraft('chat', '');
     const knownBefore = new Set(exchanges.map((e) => e.id));
     const result = await asker.ask(text);
@@ -212,7 +209,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
       // Only an exchange that was not in the stream before this ask can be its result, newest first, so a repeated question never matches an old answer.
       sent = caught?.slice().reverse().find((e) => e.question === text && !knownBefore.has(e.id)) ?? null;
       if (sent) asker.reset();
-      else if (latest?.pending?.question === text) { stillRunningRef.current = true; return null; }
+      else if (latest?.pending?.question === text) return 'running';
     }
     void refresh();
     return sent;
@@ -225,7 +222,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     if (!text || widgetsBlocked !== null) return;
     if (fromBox) editDraft('widgets', '');
     const sent = await send(widgetAskPrompt(t, text, target), 'widgets');
-    if (!sent && fromBox && !stillRunningRef.current) editDraft('widgets', (cur) => (cur === '' ? request : cur));
+    if (sent === null && fromBox) editDraft('widgets', (cur) => (cur === '' ? request : cur));
   };
 
   const clearStream = async () => {
@@ -383,9 +380,11 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
           onClick={() => setDrawerOpen((o) => !o)}
         />
       </HoverTooltip>
-      <Button size="sm" icon={<Trash2 size={14} />} aria-label={t('wingman.clear.button')} onClick={() => setConfirmClear(true)} disabled={asking || exchanges.length === 0}>
-        <span className={styles.narrowHide}>{t('wingman.clear.button')}</span>
-      </Button>
+      <HoverTooltip body={t('wingman.clear.button')}>
+        <Button size="sm" icon={<Trash2 size={14} />} aria-label={t('wingman.clear.button')} onClick={() => setConfirmClear(true)} disabled={asking || exchanges.length === 0}>
+          <span className={styles.narrowHide}>{t('wingman.clear.button')}</span>
+        </Button>
+      </HoverTooltip>
     </div>
   );
 

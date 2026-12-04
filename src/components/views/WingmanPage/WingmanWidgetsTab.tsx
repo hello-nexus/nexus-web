@@ -86,6 +86,7 @@ export function WingmanWidgetsPreviewPane({ workspace }: { workspace: Workspace 
             size={selected.defaultSize as PanelWidgetSize}
             label={selected.name}
             maxHeight={PREVIEW_HEIGHT}
+            grantsKey={[...selected.approved.hosts, '|', ...selected.approved.actions].join(',')}
           />
         ) : (
           <EmptyState title={t('wingman.widgets.preview.empty')} compact />

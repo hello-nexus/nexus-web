@@ -26,8 +26,8 @@ vi.mock('../../../hooks/useMultiplexSocket', () => ({
   useTopicCallback: (topic: string, enabled: boolean, fn: (d: unknown) => void) => { if (enabled) topics.handlers.set(topic, fn); },
 }));
 vi.mock('./WingmanWidgetPreview', () => ({
-  WingmanWidgetPreview: ({ appId, size, maxHeight }: { appId: string; size: string; maxHeight: number }) => (
-    <div data-testid="preview">{`${appId} ${size} max=${maxHeight}`}</div>
+  WingmanWidgetPreview: ({ appId, size, maxHeight, grantsKey }: { appId: string; size: string; maxHeight: number; grantsKey: string }) => (
+    <div data-testid="preview">{`${appId} ${size} max=${maxHeight} grants=${grantsKey}`}</div>
   ),
 }));
 
@@ -165,6 +165,15 @@ describe('widgets workspace', () => {
     fireEvent.click(approveAll);
     expect(approveWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] });
     await waitFor(() => expect(screen.queryByText(/approvalTitle/)).toBeNull());
+  });
+
+  it('restarts the selected preview when an approval lands, from the real widget approvals', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(approveWingmanWidget).mockResolvedValue(approvedAll);
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('grants=|'));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'wingman.widgets.approveAll' }))[0]);
+    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('grants=api.open-meteo.com,|,lighting.setColor'));
   });
 
   it('approves and revokes single entries from the selected list entry', async () => {

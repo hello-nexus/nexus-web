@@ -44,10 +44,12 @@ interface WingmanWidgetPreviewProps {
   label: string;
   /** The tile never draws taller than this; a taller size shrinks to fit. */
   maxHeight?: number;
+  /** What the user has approved for this widget. A widget that asked for data on mount stays empty until it runs again, so a change restarts this widget's worker and no other. */
+  grantsKey?: string;
 }
 
 /** The real sandboxed widget at one size, run detached from any placement (live data, working controls); it runs only while on screen. A rewritten widget carries a new version or hash, which restarts its worker. */
-export function WingmanWidgetPreview({ appId, size, label, maxHeight = Infinity }: WingmanWidgetPreviewProps) {
+export function WingmanWidgetPreview({ appId, size, label, maxHeight = Infinity, grantsKey = '' }: WingmanWidgetPreviewProps) {
   const { settings } = useUiSettings();
   const mode = useDocumentResolvedThemeMode(true);
   const listing = useSyncExternalStore(subscribeMarketplaceRegistry, () => getMarketplaceListing(appId));
@@ -57,9 +59,6 @@ export function WingmanWidgetPreview({ appId, size, label, maxHeight = Infinity 
   const width = span.cols * CELL + (span.cols - 1) * GAP;
   const height = span.rows * CELL + (span.rows - 1) * GAP;
   const scale = useFitScale(hostRef, width, height, maxHeight);
-  // The worker takes its hosts and actions when it starts, so what the user has approved is part of its identity:
-  // approving restarts this widget's worker, and only this one.
-  const grants = [...(listing?.capabilities['net.fetch'] ?? []), '|', ...(listing?.capabilities.dispatch ?? [])].join(',');
   const style = {
     ...buildEmbeddedPanelThemeVars(settings.accentColor || DEFAULT_ACCENT, mode),
     '--panel-columns': span.cols,
@@ -82,7 +81,7 @@ export function WingmanWidgetPreview({ appId, size, label, maxHeight = Infinity 
             <div className={panelStyles.grid}>
               <PanelCatalogCell
                 detached
-                widget={{ id: `preview:${appId}:${grants}`, type: typeForMarketplace(appId), size, col: 0, row: 0 }}
+                widget={{ id: `preview:${appId}:${grantsKey}`, type: typeForMarketplace(appId), size, col: 0, row: 0 }}
                 surface={SURFACE}
                 label={label}
                 showLabel={false}

@@ -49,13 +49,11 @@ describe('WingmanWidgetPreview', () => {
     expect(screen.getByTestId('live')).toBeInTheDocument();
   });
 
-  it('restarts only through a new worker identity when the listing grants change, so approval reloads the widget', () => {
-    render(<WingmanWidgetPreview appId="local.wingman.cpu" size="2x2" label="CPU" />);
+  it('gives the worker a new identity when what the user approved changes, so it runs again with the grant', () => {
+    const { rerender } = render(<WingmanWidgetPreview appId="local.wingman.cpu" size="2x2" label="CPU" grantsKey="|" />);
     act(() => observers[0].cb([{ isIntersecting: true }]));
-    const before = screen.getByTestId('live').textContent;
-    registry.listing = { version: '1.0.0', capabilities: { 'net.fetch': ['api.open-meteo.com'] } };
-    act(() => registry.subs.forEach(fn => fn()));
-    expect(screen.getByTestId('live').textContent).not.toBe(before);
-    expect(screen.getByTestId('live')).toHaveTextContent('preview:local.wingman.cpu:api.open-meteo.com,|');
+    expect(screen.getByTestId('live')).toHaveTextContent('preview:local.wingman.cpu:| ');
+    rerender(<WingmanWidgetPreview appId="local.wingman.cpu" size="2x2" label="CPU" grantsKey="api.open-meteo.com,|" />);
+    expect(screen.getByTestId('live')).toHaveTextContent('preview:local.wingman.cpu:api.open-meteo.com,| ');
   });
 });

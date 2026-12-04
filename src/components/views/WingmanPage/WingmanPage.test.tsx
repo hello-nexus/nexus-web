@@ -243,6 +243,27 @@ describe('WingmanPage', () => {
     expect(screen.getByRole('textbox')).toHaveValue('');
   });
 
+  it('keeps text typed while an ask is running when Enter is pressed before it finishes', async () => {
+    const prompt = 'wingman.widgets.askUpdate name=CPU id=local.wingman.cpu request=add a title';
+    vi.mocked(askWingman).mockImplementation(async () => {
+      vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ pending: { id: 'a1', question: prompt } } as never));
+      return { kind: 'error' } as never;
+    });
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'add a title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.input.send' }));
+    await waitFor(() => expect(askWingman).toHaveBeenCalled());
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    // The service is still running the first ask; a second request typed now is refused at the guard and must stay in the box.
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'another thought' } });
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(screen.getByRole('textbox')).toHaveValue('another thought');
+    expect(askWingman).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps what was typed on each tab when switching between them', async () => {
     render(<WingmanPage serviceOnline />);
     await screen.findByText('question e1');
