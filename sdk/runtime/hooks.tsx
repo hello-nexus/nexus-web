@@ -242,6 +242,28 @@ export function useHostAction<T = unknown>(
   return { data, loading };
 }
 
+/** Push data source for the non-sensor state a dispatch read action returns. `name` is the read action it mirrors (`media.nowPlaying`, `displays.list`) and needs that same action in `capabilities.dispatch`; `data` has the action's `result` shape, delivered when Nexus announces a change and at most twice a second. An unknown or ungranted topic leaves `error` set. */
+export function useTopic<T = unknown>(name: string): { data: T | undefined; error: string | undefined; loading: boolean } {
+  const store = useStore();
+  const [state, setState] = useState<{ data: T | undefined; error: string | undefined; loading: boolean }>({ data: undefined, error: undefined, loading: true });
+  useEffect(() => {
+    const api = store.api;
+    if (!api.subscribeTopic) { setState({ data: undefined, error: 'topics are not available here', loading: false }); return; }
+    setState({ data: undefined, error: undefined, loading: true });
+    let alive = true;
+    let id: number | undefined;
+    void api.subscribeTopic(name, (m) => {
+      if (!alive) return;
+      setState(m.ok ? { data: m.result as T, error: undefined, loading: false } : (s) => ({ data: s.data, error: m.error, loading: false }));
+    }).then((res) => {
+      if (!res.ok) { if (alive) setState({ data: undefined, error: res.error, loading: false }); return; }
+      if (alive) id = res.id; else api.unsubscribeTopic?.(res.id);
+    }).catch(() => { if (alive) setState({ data: undefined, error: 'topic subscription failed', loading: false }); });
+    return () => { alive = false; if (id !== undefined) api.unsubscribeTopic?.(id); };
+  }, [store, name]);
+  return state;
+}
+
 /** A stable ref to the latest value (helper for event handlers). */
 export function useLatest<T>(value: T): { current: T } {
   const ref = useRef(value);

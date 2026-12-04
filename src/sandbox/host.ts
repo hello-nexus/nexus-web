@@ -11,6 +11,7 @@ import { flattenFrameForWorker, sensorGlobMatch, type FlatReading } from './sens
 import * as monitoringStore from '../lib/monitoringStore';
 import { reportAppError, workerFaultError } from '../telemetry/appErrorReporting';
 import { isWingmanWidgetId } from '../api/wingmanWidgets';
+import type { TopicMessage, TopicSubscribeResult } from './appTopics';
 import type { AppDataDoc, AppDataPutResult, AudioPlay, WidgetDisplay } from '../../sdk/runtime/context';
 
 export { sensorGlobMatch };
@@ -63,6 +64,9 @@ export interface SandboxContext {
      *  sources (e.g. screentime.today). The action must be in the manifest's
      *  capabilities.dispatch allowlist. */
     dispatch(action: string, args?: Record<string, unknown>): Promise<unknown>;
+    /** Push topic subscription (useTopic); absent for a preview. Grant and payload follow the matching dispatch read action. */
+    subscribeTopic?(topic: string, onMessage: (message: TopicMessage) => void): Promise<TopicSubscribeResult>;
+    unsubscribeTopic?(id: number): void;
     /** The overlay's animated exit; only wired for the immersive worker. */
     exitImmersive?(): void;
     /** Opens this widget's own fullscreen immersive view; only wired for the

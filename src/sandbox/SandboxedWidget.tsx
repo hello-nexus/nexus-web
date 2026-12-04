@@ -14,6 +14,7 @@ import { MediaImportProvider } from './mediaImportContext';
 import { SdkAppIdContext } from './appIdContext';
 import { useImmersiveExit } from '../panel/overlays/immersiveExit';
 import { useMultiplex, useTopicCallback } from '../hooks/useMultiplexSocket';
+import { createAppTopics, type AppTopics } from './appTopics';
 import { getAppData, putAppData, appDataTopic, type ProfileAppDataDoc } from './appDataClient';
 import { APP_DATA_RESET_TOPIC, getAppDataEpoch, noteAppDataReset, subscribeAppDataEpoch } from './appDataEpoch';
 import { AudioInstanceEngine, isWebAudioSupported } from './audioEngine';
@@ -62,6 +63,8 @@ export interface SandboxedWidgetProps {
   netFetch?: string[];
   /** Cert/manifest sensors.read pattern allowlist (e.g. ["cpu.*"]). */
   sensorsRead?: string[];
+  /** The manifest's capabilities.dispatch list; a push topic is granted only when its action is listed. */
+  dispatchAllow?: readonly string[];
   /** Which surface to render: 'cell' (panel tile, default), 'page' (expanded
    *  full view), or 'immersive' (fullscreen overlay). Each is a separate
    *  worker render of the same bundle - the distinct cache key keeps an
@@ -140,6 +143,8 @@ interface LiveWidget {
   // This instance's WebAudio sampler; null when audio is unavailable. Lives
   // for the life of the WORKER, disposed alongside it.
   audioEngine: AudioInstanceEngine | null;
+  // Push topic subscriptions of this worker; null for a preview.
+  topics: AppTopics | null;
   // When a press last reached the worker from any of its mounts; spent by the first enterImmersive after it.
   pressedAt: number;
   // The same press time, never spent: audio solo claims are honoured only shortly after one.
@@ -181,6 +186,7 @@ function restartUnresponsive(key: string, widgetId: string): void {
   if (e.parkTimer) clearTimeout(e.parkTimer);
   e.handle.dispose();
   e.audioEngine?.dispose();
+  e.topics?.dispose();
   liveWidgets.delete(key);
   // The cleanup of the old effect finds no entry, so the opaque report is reset here.
   for (const m of [...e.mounts]) { m.setOpaque(false); m.respawn(); }
@@ -201,7 +207,7 @@ function noteAppDataKey(entry: LiveWidget, key: string): void {
   entry.mounts[entry.mounts.length - 1]?.wakeAppData();
 }
 
-export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, settings, netFetch, sensorsRead, surface, preview, onDispatch, mediaImport, appData, audio, streamed, displayShape, displayInput, displayCells, onEnterImmersive, onOpaqueChange }: SandboxedWidgetProps) {
+export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, settings, netFetch, sensorsRead, dispatchAllow, surface, preview, onDispatch, mediaImport, appData, audio, streamed, displayShape, displayInput, displayCells, onEnterImmersive, onOpaqueChange }: SandboxedWidgetProps) {
   // The overlay's animated close, for the immersive worker's useImmersive().
   // The worker's api object is created once, so a reused worker resolves it
   // through the cache entry's newest mount, not the mount that spawned it.
@@ -215,6 +221,11 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
   // The worker's api is created once, so dispatch reads the newest handler (the manifest allowlist can change).
   const onDispatchRef = useRef(onDispatch);
   onDispatchRef.current = onDispatch;
+  const dispatchAllowRef = useRef(dispatchAllow);
+  dispatchAllowRef.current = dispatchAllow;
+  const mux = useMultiplex();
+  const muxRef = useRef(mux);
+  muxRef.current = mux;
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const appDataEnabled = !!appData && !preview;
   const appDataEpoch = useSyncExternalStore(subscribeAppDataEpoch, getAppDataEpoch);
@@ -290,6 +301,13 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
         : { width: 0, height: 0 };
 
       const audioEngine = audioEnabled ? new AudioInstanceEngine() : null;
+      const topics = preview
+        ? null
+        : createAppTopics({
+            getAllowed: () => dispatchAllowRef.current ?? [],
+            dispatch: (action) => onDispatchRef.current?.(action) ?? Promise.resolve(null),
+            getMux: () => muxRef.current,
+          });
       const context: SandboxContext = {
         instanceId,
         widgetId,
@@ -320,6 +338,8 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
           dispatch: preview
             ? () => Promise.resolve({ ok: false })
             : (action, args) => onDispatchRef.current?.(action, args) ?? Promise.resolve(null),
+          subscribeTopic: topics ? (topic, onMessage) => Promise.resolve(topics.subscribe(topic, onMessage)) : undefined,
+          unsubscribeTopic: topics ? (id) => topics.unsubscribe(id) : undefined,
           exitImmersive: surface === 'immersive'
             ? () => { const e = liveWidgets.get(key); e?.mounts[e.mounts.length - 1]?.exitImmersive(); }
             : undefined,
@@ -374,7 +394,7 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
             : undefined,
         },
       };
-      entry = { handle: spawnSandboxedWidget(runtimeUrl, entryUrl, context), disposeTimer: null, mounts: [], opaque: false, appDataKeys: new Set(), pressedAt: -Infinity, touchedAt: -Infinity, audioEngine, parkTimer: null };
+      entry = { handle: spawnSandboxedWidget(runtimeUrl, entryUrl, context), disposeTimer: null, mounts: [], opaque: false, appDataKeys: new Set(), pressedAt: -Infinity, touchedAt: -Infinity, audioEngine, topics, parkTimer: null };
       liveWidgets.set(key, entry);
     }
 
@@ -410,6 +430,7 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
         e.disposeTimer = setTimeout(() => {
           e.handle.dispose();
           e.audioEngine?.dispose();
+          e.topics?.dispose();
           liveWidgets.delete(key);
         }, KEEP_ALIVE_MS);
       }

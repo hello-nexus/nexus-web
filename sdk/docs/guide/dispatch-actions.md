@@ -1,6 +1,6 @@
 # Dispatch actions
 
-Host actions let an app read Nexus state or ask Nexus to do something that is not a sensor or an HTTPS call. Call them with `useDispatch()` or poll them with `useHostAction()`.
+Host actions let an app read Nexus state or ask Nexus to do something that is not a sensor or an HTTPS call. Call them with `useDispatch()`, poll them with `useHostAction()`, or for `media.nowPlaying` and `displays.list` receive pushes with `useTopic()`. A topic needs the same `capabilities.dispatch` entry as the action.
 
 Rules:
 

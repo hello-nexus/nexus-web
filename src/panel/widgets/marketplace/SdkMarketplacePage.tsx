@@ -94,6 +94,7 @@ export function SdkMarketplacePage({ type }: SdkMarketplacePageProps) {
           // eslint-disable-next-line i18next/no-literal-string -- render surface id
           displayInput="pointer"
           onDispatch={onDispatch}
+          dispatchAllow={dispatchAllow}
         />
       )}
     </div>
