@@ -3425,6 +3425,7 @@
   "lighting.devices.discovery.detecting": "A detetar dispositivos...",
   "lighting.devices.discovery.off": "Podem ser detetados mais dispositivos quando a iluminação estiver ligada",
   "lighting.devices.empty": "Nenhum dispositivo de iluminacao detetado",
+  "lighting.devices.firmwareEffectTooltip": "Estes LEDs reproduzem o efeito integrado {effect}. Altere-o na página do dispositivo ou assuma o controlo para os gerir a partir daqui.",
   "lighting.devices.firmwareTooltip": "Estes LEDs são controlados pela iluminação de firmware integrada do dispositivo e não podem ser editados aqui. Mude o dispositivo para fora do modo firmware para os controlar individualmente.",
   "lighting.devices.groupActions": "Ações de {name}",
   "lighting.devices.groupAdd": "Novo grupo",

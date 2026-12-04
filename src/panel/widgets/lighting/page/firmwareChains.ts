@@ -15,3 +15,11 @@ export function presetTarget(deviceId: string): { family: 'wireless' | 'flex'; m
   if (deviceId.startsWith(LIANLI_FLEX_CHANNEL_PREFIX)) return { family: 'flex', mac: deviceId.slice(LIANLI_FLEX_CHANNEL_PREFIX.length) };
   return null;
 }
+
+/**
+ * Chains that carry a catalog of built-in effects, by lighting device id, with the mode each plays:
+ * "custom" while it follows the Lighting page, otherwise the effect's key. A chain with no catalog is absent.
+ */
+export function effectChainModes(prefix: string, chains: readonly { mac: string; mode: string; modes: readonly unknown[] }[]): Map<string, string> {
+  return new Map(chains.filter(c => c.modes.length > 0).map(c => [`${prefix}${c.mac}`, c.mode]));
+}

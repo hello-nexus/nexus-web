@@ -3425,6 +3425,7 @@
   "lighting.devices.discovery.detecting": "Apparaten detecteren...",
   "lighting.devices.discovery.off": "Er worden mogelijk meer apparaten gevonden zodra de verlichting aan staat",
   "lighting.devices.empty": "Geen verlichtingsapparaten gedetecteerd",
+  "lighting.devices.firmwareEffectTooltip": "Deze LEDs spelen het ingebouwde effect {effect} af. Wijzig het op de apparaatpagina of neem de besturing over om ze vanaf hier aan te sturen.",
   "lighting.devices.firmwareTooltip": "Deze LEDs worden aangestuurd door de ingebouwde firmwareverlichting van het apparaat en kunnen hier niet worden bewerkt. Schakel het apparaat uit de firmwaremodus om ze afzonderlijk te besturen.",
   "lighting.devices.groupActions": "Acties voor {name}",
   "lighting.devices.groupAdd": "Nieuwe groep",

@@ -1024,3 +1024,61 @@ describe('DevicePanel unbound wireless cards', () => {
     expect(after & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
+
+describe('DevicePanel wireless chains with built-in effects', () => {
+  const chainCard = (mac: string, parentName = 'Lian Li Wireless') =>
+    device(`lianli-wireless:${mac}:z0`, `Chain ${mac}`, { deviceId: `lianli-wireless:${mac}`, parentDeviceId: 'lianli-wireless', parentName, zoneIndex: 0 });
+
+  function renderChains(modes: Map<string, string>, firmware: string[] = []) {
+    const onOpenWirelessEffects = vi.fn();
+    const onOpenDevicePage = vi.fn();
+    render(
+      <DevicePanel
+        devices={[chainCard('AA'), chainCard('BB')]}
+        selectedIds={new Set()}
+        onSetSelection={() => {}}
+        onTogglePower={() => {}}
+        onSetPower={() => {}}
+        onToggleControlled={() => {}}
+        onSetControlled={() => {}}
+        lightingOff={false}
+        onOpenSettings={() => {}}
+        firmwareDeviceIds={new Set(firmware)}
+        onOpenDevicePage={onOpenDevicePage}
+        wirelessEffectModes={modes}
+        onOpenWirelessEffects={onOpenWirelessEffects}
+      />,
+    );
+    return { onOpenWirelessEffects, onOpenDevicePage };
+  }
+
+  const openMenuOf = (index: number) => fireEvent.click(screen.getAllByRole('button', { name: 'lighting.devices.moreActions' })[index]);
+
+  it('opens the device page on that chain from a card the engine streams to', () => {
+    const { onOpenWirelessEffects, onOpenDevicePage } = renderChains(new Map([['lianli-wireless:AA', 'custom']]));
+    openMenuOf(0);
+    fireEvent.click(screen.getByText('lighting.devices.menuOpenDevicePage'));
+    expect(onOpenWirelessEffects).toHaveBeenCalledWith('AA');
+    expect(onOpenDevicePage).not.toHaveBeenCalled();
+  });
+
+  it('offers no device page row for a chain without a catalog', () => {
+    renderChains(new Map([['lianli-wireless:AA', 'custom']]));
+    openMenuOf(1);
+    expect(screen.queryByText('lighting.devices.menuOpenDevicePage')).toBeNull();
+  });
+
+  it('opens the Lighting tab on that chain from a card playing a built-in effect', () => {
+    const { onOpenWirelessEffects, onOpenDevicePage } = renderChains(new Map([['lianli-wireless:BB', 'rainbow']]), ['lianli-wireless:BB']);
+    openMenuOf(1);
+    fireEvent.click(screen.getByText('lighting.devices.menuOpenDevicePage'));
+    expect(onOpenWirelessEffects).toHaveBeenCalledWith('BB');
+    expect(onOpenDevicePage).not.toHaveBeenCalled();
+  });
+
+  it('names the built-in effect in the badge tooltip', () => {
+    renderChains(new Map([['lianli-wireless:BB', 'rainbow']]), ['lianli-wireless:BB']);
+    fireEvent.focus(screen.getByText('lighting.devices.hardwareControlBadge'));
+    expect(screen.getByRole('tooltip').textContent).toBe('lighting.devices.firmwareEffectTooltip:{"effect":"devices.lianliEffect.rainbow"}');
+  });
+});

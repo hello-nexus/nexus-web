@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { LianLiWirelessChainLighting } from '../../../api/lianli-wireless';
-import { applyChainPatch, canMerge, mergeLeaderMac, moveInSequence, numberDuplicateTitles, patchAffectsLeader, sortBySequence } from './lianliChainUtils';
+import { applyChainPatch, canMerge, chainModeLabelKey, isLianLiChainLightingAnchor, lianLiChainLightingAnchor, mergeLeaderMac, moveInSequence, numberDuplicateTitles, patchAffectsLeader, sortBySequence } from './lianliChainUtils';
 
 function chain(mac: string, extra: Partial<LianLiWirelessChainLighting> = {}): LianLiWirelessChainLighting {
   return {
@@ -102,5 +102,22 @@ describe('numberDuplicateTitles', () => {
   it('numbers repeats in order and leaves a single title alone', () => {
     expect(numberDuplicateTitles(['TL Flex', 'SL-INF Flex', 'TL Flex', 'TL Flex'])).toEqual(['TL Flex', 'SL-INF Flex', 'TL Flex 2', 'TL Flex 3']);
     expect(numberDuplicateTitles(['TL Flex'])).toEqual(['TL Flex']);
+  });
+});
+
+describe('chain lighting anchors', () => {
+  it('names a chain section by its unit and recognizes only those anchors', () => {
+    const anchor = lianLiChainLightingAnchor('AABBCCDDEEFF');
+    expect(anchor).toContain('AABBCCDDEEFF');
+    expect(isLianLiChainLightingAnchor(anchor)).toBe(true);
+    expect(isLianLiChainLightingAnchor('lianli-wireless-device-AABBCCDDEEFF')).toBe(false);
+    expect(isLianLiChainLightingAnchor('lighting-group:mb:lianli-wireless')).toBe(false);
+  });
+});
+
+describe('chainModeLabelKey', () => {
+  it('uses the effect name the Lighting tab lists, and the per-lane name for per-lane play', () => {
+    expect(chainModeLabelKey('rainbow')).toBe('devices.lianliEffect.rainbow');
+    expect(chainModeLabelKey('perLane')).toBe('devices.lianli-wireless.strimerModePerLane');
   });
 });

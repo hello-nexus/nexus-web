@@ -3425,6 +3425,7 @@
   "lighting.devices.discovery.detecting": "正在偵測裝置...",
   "lighting.devices.discovery.off": "開啟燈光後可能會偵測到更多裝置",
   "lighting.devices.empty": "未偵測到燈光裝置",
+  "lighting.devices.firmwareEffectTooltip": "這些 LED 正在播放內建效果「{effect}」。請在裝置頁面變更，或接管控制後在此處操作。",
   "lighting.devices.firmwareTooltip": "這些 LED 由裝置內建的韌體燈光控制，無法在此編輯。將裝置切換出韌體模式即可單獨控制它們。",
   "lighting.devices.groupActions": "{name} 的操作",
   "lighting.devices.groupAdd": "新增群組",

@@ -3425,6 +3425,7 @@
   "lighting.devices.discovery.detecting": "Rilevamento dispositivi...",
   "lighting.devices.discovery.off": "Altri dispositivi potrebbero essere rilevati quando l’illuminazione è attiva",
   "lighting.devices.empty": "Nessun dispositivo di illuminazione rilevato",
+  "lighting.devices.firmwareEffectTooltip": "Questi LED riproducono l'effetto integrato {effect}. Modificalo nella pagina del dispositivo oppure prendi il controllo per gestirli da qui.",
   "lighting.devices.firmwareTooltip": "Questi LED sono controllati dall'illuminazione firmware integrata del dispositivo e non possono essere modificati qui. Porta il dispositivo fuori dalla modalità firmware per controllarli individualmente.",
   "lighting.devices.groupActions": "Azioni per {name}",
   "lighting.devices.groupAdd": "Nuovo gruppo",

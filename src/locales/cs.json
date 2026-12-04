@@ -3447,6 +3447,7 @@
   "lighting.devices.discovery.detecting": "Zjišťování zařízení...",
   "lighting.devices.discovery.off": "Po zapnutí osvětlení může být zjištěno více zařízení",
   "lighting.devices.empty": "Nebyla zjištěna žádná zařízení s osvětlením",
+  "lighting.devices.firmwareEffectTooltip": "Tyto LED přehrávají vestavěný efekt {effect}. Změňte jej na stránce zařízení, nebo převezměte ovládání a řiďte je odsud.",
   "lighting.devices.firmwareTooltip": "Tyto LED řídí vestavěné firmwarové osvětlení zařízení a zde je nelze upravit. Chcete-li je ovládat jednotlivě, přepněte zařízení z firmwarového režimu.",
   "lighting.devices.groupActions": "Akce pro {name}",
   "lighting.devices.groupAdd": "Nová skupina",

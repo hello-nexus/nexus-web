@@ -3425,6 +3425,7 @@
   "lighting.devices.discovery.detecting": "デバイスを検出しています...",
   "lighting.devices.discovery.off": "ライティングをオンにすると、さらにデバイスが検出される場合があります",
   "lighting.devices.empty": "ライティングデバイスが検出されません",
+  "lighting.devices.firmwareEffectTooltip": "これらの LED は内蔵エフェクト「{effect}」を再生しています。デバイスページで変更するか、制御を引き継いでここから操作してください。",
   "lighting.devices.firmwareTooltip": "これらの LED はデバイスの内蔵ファームウェアライティングによって制御されており、ここでは編集できません。個別に制御するには、デバイスをファームウェアモードから切り替えてください。",
   "lighting.devices.groupActions": "{name} の操作",
   "lighting.devices.groupAdd": "新しいグループ",

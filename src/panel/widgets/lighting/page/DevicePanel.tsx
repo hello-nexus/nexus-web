@@ -9,6 +9,8 @@ import { pinStripPick } from '../pins';
 import type { Pin } from '../../../../api/lighting';
 import { type LedPick } from './DeviceLedStrip';
 import { UNBOUND_WIRELESS_PREFIX } from './unboundWireless';
+import { presetTarget } from './firmwareChains';
+import { chainModeLabelKey } from '../../../../components/views/DevicePage/lianliChainUtils';
 import { DeviceDiscoveryCard, type DiscoveryState } from './DeviceDiscoveryCard';
 import { startIdentify } from '../../../../lib/identifyFlash';
 import { IDENTIFY_MS } from './zoneUtils';
@@ -39,7 +41,7 @@ import styles from '../LightingPage.module.scss';
  * using the same component/styling as a motherboard group: a chevron, the brand
  * name, a group power switch, and its lights as indented child cards.
  */
-export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, filtering = false, header, pins, versionForSlot, ledFullscreen, pinSource, pinDisabledReason, pinTargetName, onSetPin, pinHintIds, onPinHintPress, onPinHintTarget, pickTargetIds, pulse, selectedIds, onSetSelection, onTogglePower, onSetPower, onToggleControlled, onSetControlled, lightingOff, onOpenSettings, onOpenColorTuning, colorTunedIds, keyReactiveIds, keyReactiveOnIds, onOpenKeyReactions, onRenameDevice, onDeviceReorder, communityCounts, onOpenCommunity, lianLiFirmwareHubs, onLianLiTakeControl, firmwareDeviceIds, onFirmwareTakeControl, onOpenDevicePage, onOpenZoneSizes, zoneSizeDeviceIds, onOpenSmartLights, discovery, rgbRunning = false, groups = [], onGroupsChange, stacks = [], onStacksChange, runningApps, curatedControl, onOpenAppStrip, onOpenSaveToDevice, savedAnimatedIds, onOpenFixLighting, onOpenFixLightingLink, unboundWireless, onOpenWirelessBinding, collapsedGroups: collapsedGroupsProp, onCollapsedGroupsChange }: {
+export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, filtering = false, header, pins, versionForSlot, ledFullscreen, pinSource, pinDisabledReason, pinTargetName, onSetPin, pinHintIds, onPinHintPress, onPinHintTarget, pickTargetIds, pulse, selectedIds, onSetSelection, onTogglePower, onSetPower, onToggleControlled, onSetControlled, lightingOff, onOpenSettings, onOpenColorTuning, colorTunedIds, keyReactiveIds, keyReactiveOnIds, onOpenKeyReactions, onRenameDevice, onDeviceReorder, communityCounts, onOpenCommunity, lianLiFirmwareHubs, onLianLiTakeControl, firmwareDeviceIds, onFirmwareTakeControl, onOpenDevicePage, onOpenZoneSizes, zoneSizeDeviceIds, onOpenSmartLights, discovery, rgbRunning = false, groups = [], onGroupsChange, stacks = [], onStacksChange, runningApps, curatedControl, onOpenAppStrip, onOpenSaveToDevice, savedAnimatedIds, onOpenFixLighting, onOpenFixLightingLink, unboundWireless, onOpenWirelessBinding, wirelessEffectModes, onOpenWirelessEffects, collapsedGroups: collapsedGroupsProp, onCollapsedGroupsChange }: {
   devices: LightingDevice[];
   /** Optional control rendered at the top of the scrolling list (master brightness). */
   /** Every device before the Nexus-Control-off filter, so a group header can
@@ -152,6 +154,10 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
   unboundWireless?: readonly LightingDevice[];
   /** Opens the wireless controller page, where those are bound. */
   onOpenWirelessBinding?: (mac: string) => void;
+  /** Wireless chains with built-in effects, by lighting device id, with the mode each plays ("custom" while following the Lighting page). */
+  wirelessEffectModes?: ReadonlyMap<string, string>;
+  /** Opens the device page on the Lighting tab at one of those chains, by unit MAC. */
+  onOpenWirelessEffects?: (mac: string) => void;
   /** Collapsed group keys held by the page (its header folds every group at once); absent, the panel keeps them itself. */
   collapsedGroups?: string[];
   onCollapsedGroupsChange?: Dispatch<SetStateAction<string[]>>;
@@ -411,8 +417,21 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
     return deviceId !== undefined && onFirmwareTakeControl ? () => onFirmwareTakeControl(deviceId) : undefined;
   };
   // A firmware-owned card's parentDeviceId is its device handler's id, which keys its device page.
-  const openDevicePageFor = (d: LightingDevice) =>
-    fwOf(d) && d.parentDeviceId && onOpenDevicePage ? () => onOpenDevicePage(`curated-${d.parentDeviceId}`) : undefined;
+  // A wireless chain with built-in effects opens the device page on its Lighting tab, whoever is driving it.
+  const wirelessMacOf = (d: LightingDevice) => {
+    const target = d.deviceId !== undefined && wirelessEffectModes?.has(d.deviceId) ? presetTarget(d.deviceId) : null;
+    return target?.family === 'wireless' ? target.mac : undefined;
+  };
+  const openDevicePageFor = (d: LightingDevice) => {
+    const mac = wirelessMacOf(d);
+    if (mac !== undefined && onOpenWirelessEffects) return () => onOpenWirelessEffects(mac);
+    return fwOf(d) && d.parentDeviceId && onOpenDevicePage ? () => onOpenDevicePage(`curated-${d.parentDeviceId}`) : undefined;
+  };
+  // The built-in effect a firmware-owned wireless chain plays, by its Lighting tab name.
+  const firmwareEffectFor = (d: LightingDevice) => {
+    const mode = wirelessMacOf(d) !== undefined && d.deviceId !== undefined ? wirelessEffectModes?.get(d.deviceId) : undefined;
+    return fwOf(d) && mode !== undefined && mode !== 'custom' ? t(chainModeLabelKey(mode) as Parameters<typeof t>[0]) : undefined;
+  };
   const selectAllFor = (members: readonly LightingDevice[]) => {
     const ids = members.filter(z => !zoneCardUnavailable(z) && !fwOf(z)).map(z => z.id);
     return ids.length > 0 ? { count: ids.length, run: () => onSetSelection(new Set(ids), ids[0]) } : undefined;
@@ -503,6 +522,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
       firmwareControlled={fwOf(d)}
       onTakeControl={takeControlFor(d)}
       onOpenDevicePage={openDevicePageFor(d)}
+      firmwareEffect={firmwareEffectFor(d)}
       onOpenZoneSizes={zoneSizeDeviceIds?.has(d.id) ? onOpenZoneSizes : undefined}
       // Grouped members carry the notice on their group header instead.
       notice={indent ? undefined : noticeFor(d)}
