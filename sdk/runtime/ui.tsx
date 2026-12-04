@@ -75,19 +75,54 @@ export interface TextProps extends WithChildren {
   // Opt this value out of the panel's global no-select rule so it can be
   // selected + copied (e.g. a serial number or product key).
   copyable?: boolean;
+  /** Scale one plain-text line down to fit its box instead of wrapping (start or center aligned). Does not combine with `tabular` or `href`. */
+  fit?: boolean;
+  /** Clamp a wrapped run to this many lines (1 to 20) with an ellipsis. The run then becomes a block, so use it on the outer run, not a nested one. */
+  maxLines?: number;
+  /** Makes the run a link. An `https:` URL opens in the system browser like `Button` `href`; anything else is ignored. */
+  href?: string;
 }
-export interface IconProps { name: string; size?: number; tone?: UiColor }
+export interface IconProps {
+  /** A glyph name (see the Icon names list). An unknown name logs a console warning and, in a dev-tools build, draws a visible placeholder. */
+  name?: string; size?: number; tone?: UiColor;
+  /** A WMO weather code. The host picks the glyph, so it wins over `name`. */
+  weatherCode?: number;
+  /** With `weatherCode`, swap the sun for the moon. */
+  night?: boolean;
+}
 export interface RingProps extends WithChildren {
   value: number; min?: number; max?: number;
   label?: string; sublabel?: string; tone?: UiColor; thickness?: number;
+  /** Ease to a new value instead of jumping (default true). */
+  smooth?: boolean;
 }
-export interface BarProps { value: number; min?: number; max?: number; tone?: UiColor; label?: string }
+export interface BarProps {
+  value: number; min?: number; max?: number; tone?: UiColor; label?: string;
+  /** Ease to a new value instead of jumping (default true). */
+  smooth?: boolean;
+}
 export interface RangeProps {
   lo: number; hi: number; min?: number; max?: number;
   gradient?: 'temp' | 'accent'; glow?: boolean; height?: number; radius?: number;
+  /** Ease to a new span instead of jumping (default true). */
+  smooth?: boolean;
 }
-export interface GaugeProps { value: number; min?: number; max?: number; tone?: UiColor; label?: string; sublabel?: string }
-export interface SparklineProps { values: number[]; min?: number; max?: number; tone?: UiColor }
+export interface GaugeProps {
+  value: number; min?: number; max?: number; tone?: UiColor; label?: string; sublabel?: string;
+  /** Ease to a new value instead of jumping (default true). */
+  smooth?: boolean;
+}
+export interface SparklineProps {
+  values: number[]; min?: number; max?: number; tone?: UiColor;
+  /** Height in pixels, 8 to 200 (default 24). */
+  height?: number;
+  /** Draw the area under the line (default true). */
+  fill?: boolean;
+  /** Line width, 0.5 to 6 (default 1.5). */
+  strokeWidth?: number;
+  /** Draw exactly this many of the newest samples; a shorter history is padded on the left. */
+  sampleCount?: number;
+}
 export interface SpinnerProps { size?: number; tone?: UiColor }
 export interface SliderMark {
   /** Position on the scale, in [min, max]. */
@@ -109,6 +144,24 @@ export interface SliderProps {
   thumbIcon?: string;
   /** Labelled points on the scale, placed with the knob's travel and kept inside the track; `bare` and `stacked` layouts. */
   marks?: SliderMark[];
+  /** One sentence shown behind an info affordance beside the label. */
+  info?: string;
+  /** Click the value to type an exact number. */
+  editable?: boolean;
+  /** Print the min and max under the track. */
+  showRange?: boolean;
+  /** Draw a tick at 0 when the range straddles it. */
+  zeroMarker?: boolean;
+  /** A pointer drawn at this value on the track, for a second level such as a cap. */
+  marker?: number;
+  /** A [from, to] span of the scale drawn on the track. */
+  band?: [number, number];
+  /** Past this value the fill is drawn dimmed. Needs `trackFill`. */
+  fillCap?: number;
+  /** How the value reads. Functions cannot cross to the host, so this is a closed set. */
+  format?: 'percent' | 'int' | 'decimal1' | 'decimal2';
+  /** Suffix after the value, up to 8 characters, e.g. `"ms"`. */
+  unit?: string;
   onInput?: (value: number) => void; onChange?: (value: number) => void;
 }
 export interface ButtonProps extends WithChildren {
@@ -116,13 +169,24 @@ export interface ButtonProps extends WithChildren {
   disabled?: boolean; icon?: string; size?: 'sm' | 'md' | 'lg';
   /** https URL the host opens in the system browser on press (press still fires). */
   href?: string;
+  /** Disables the button and shows a spinner in place of the icon. */
+  loading?: boolean;
+  /** Fully rounded ends. */
+  pill?: boolean;
+  /** A trailing green or red dot for a live state. */
+  status?: 'online' | 'offline';
   onPress?: () => void;
   /** Fires on a press held past the long-press threshold (touch + mouse). */
   onLongPress?: () => void;
 }
 export interface StepperProps {
   value: number; min?: number; max?: number; step?: number;
-  label?: string; disabled?: boolean; onChange?: (value: number) => void;
+  label?: string; disabled?: boolean;
+  /** `vertical` (default) stacks up, value, down; `horizontal` is minus, value, plus. */
+  orientation?: 'vertical' | 'horizontal';
+  /** Zero-pad the value to two digits (default true). */
+  pad?: boolean;
+  onChange?: (value: number) => void;
 }
 export interface ImageProps {
   src: string; alt?: string; fit?: 'cover' | 'contain' | 'fill' | 'none';
@@ -209,9 +273,15 @@ export interface InputProps {
    *  binding - typing is local + reported via onValueChange, so the cursor stays put. */
   value?: string; placeholder?: string; type?: 'text' | 'number' | 'search' | 'password';
   disabled?: boolean; maxLength?: number; tone?: UiColor; align?: Align; size?: 'sm' | 'md'; mono?: boolean;
+  /** Error-state border. Pair it with a message of your own. */
+  invalid?: boolean;
+  /** Reduces what is typed or pasted: `digits`, `integer` (optional leading minus) or `decimal`. */
+  sanitize?: 'digits' | 'integer' | 'decimal';
   // Non-DOM names on purpose: onInput/onBlur collide with React-18 synthetic
   // events in the worker and would deliver an event object instead of the value.
   onValueChange?: (value: string) => void; onEnter?: (value: string) => void; onLeave?: (value: string) => void;
+  /** Fires when the field gains focus. */
+  onFocused?: () => void;
 }
 export interface ChartSeriesInput { values: number[]; tone?: UiColor; area?: boolean }
 export interface ChartProps {
@@ -250,7 +320,7 @@ export interface CanvasProps {
   /** Fires with the structured-clone data the renderer posts. */
   onMessage?: (data: unknown) => void;
 }
-export interface ViewHeaderTab { key: string; label: string; disabled?: boolean; icon?: string }
+export interface ViewHeaderTab { key: string; label: string; disabled?: boolean; icon?: string; tooltip?: string; ariaLabel?: string }
 export interface ViewHeaderProps {
   title: string;
   tabs?: ViewHeaderTab[];
@@ -258,7 +328,15 @@ export interface ViewHeaderProps {
   onChange?: (key: string) => void;
 }
 export interface ToggleProps {
-  value?: boolean; disabled?: boolean; label?: string;
+  value?: boolean; disabled?: boolean;
+  /** Drawn beside the switch, and its accessible name. */
+  label?: string;
+  /** Keep `label` for assistive tech only. */
+  hideLabel?: boolean;
+  /** `sm` is a compact pill. */
+  size?: 'md' | 'sm';
+  /** The targets this switch controls disagree: an indeterminate knob. A press sets it on. */
+  mixed?: boolean;
   onChange?: (value: boolean) => void;
 }
 export interface SegmentedOption { key: string; label?: string; icon?: string }
@@ -266,20 +344,53 @@ export interface SegmentedProps {
   options: SegmentedOption[]; value?: string; disabled?: boolean;
   onChange?: (key: string) => void;
 }
-export interface SelectOption { value: string; label: string }
+export interface SelectOption {
+  value: string; label: string;
+  /** Icon name drawn before the label. */
+  icon?: string;
+  /** A dimmer second line under the label in the menu. */
+  description?: string;
+  disabled?: boolean;
+  /** A thin rule between groups. `value` and `label` are ignored. */
+  divider?: boolean;
+  /** A non-selectable section heading drawn from `label`. */
+  header?: boolean;
+}
 export interface SelectProps {
   value?: string;
   options: SelectOption[];
   placeholder?: string;
   disabled?: boolean;
+  /** Tint the selected label with the accent. */
+  accentValue?: boolean;
+  /** Show only the selected option's icon in the trigger. */
+  triggerIconOnly?: boolean;
+  ariaLabel?: string;
   onChange?: (value: string) => void;
 }
-export interface ChipGroupOption { key: string; label?: string }
+export interface ChipGroupOption {
+  key: string; label?: string; disabled?: boolean;
+  /** Hover explanation. Not for a disabled chip: it cannot take focus. */
+  tooltip?: string;
+  /** Accessible name for a chip whose label is only a glyph. */
+  ariaLabel?: string;
+}
 export interface ChipGroupProps {
-  value?: string;
+  /** The active key, or with `multiple` the list of active keys. */
+  value?: string | string[];
   options: ChipGroupOption[];
   disabled?: boolean;
+  /** Chips toggle independently; `value` is a key list and `onChangeMultiple` fires. */
+  multiple?: boolean;
+  /** Reflow onto further lines instead of growing the row. */
+  wrap?: boolean;
+  /** Stretch the row, each chip sharing the width. */
+  fullWidth?: boolean;
+  ariaLabel?: string;
+  /** Single select: fires with the chosen key. */
   onChange?: (key: string) => void;
+  /** With `multiple`: fires with the new key list, in option order. */
+  onChangeMultiple?: (keys: string[]) => void;
 }
 export interface ColorProps {
   /** The selected colour as a hex string (e.g. "#ff8800"). */
@@ -290,7 +401,20 @@ export interface ColorProps {
   onChange?: (hex: string) => void;
 }
 export interface CardProps extends WithChildren {
-  title?: string; subtitle?: string; interactive?: boolean; onPress?: () => void;
+  title?: string; subtitle?: string; interactive?: boolean;
+  /** Icon name before the title. */
+  icon?: string;
+  /** Tighter padding. */
+  compact?: boolean;
+  /** The selected look: accent border and fill. */
+  selected?: boolean;
+  /** For an interactive card that toggles a choice: announces its pressed state. */
+  pressed?: boolean;
+  /** One-line subtitle with an ellipsis. */
+  truncateSubtitle?: boolean;
+  /** Fill the parent's height and scroll the body under a pinned header. */
+  fillHeight?: boolean;
+  onPress?: () => void;
   /** Fires on a press held past the long-press threshold (interactive cards). */
   onLongPress?: () => void;
 }
@@ -303,8 +427,30 @@ export interface CurveProps {
   /** Fires on a commit: drag release, add (double-click), or remove (right-click). */
   onChange?: (points: CurvePoint[]) => void;
 }
-export interface BadgeProps { label: string; tone?: UiColor; icon?: string }
-export interface EmptyProps { title: string; hint?: string; icon?: string; compact?: boolean }
+export interface BadgeProps {
+  label: string; tone?: UiColor; icon?: string;
+  /** Solid fill in the tone with contrasting text. */
+  filled?: boolean;
+  /** Capital letters (default false). */
+  uppercase?: boolean;
+  /** Less horizontal padding. */
+  compact?: boolean;
+  size?: 'caption' | 'small';
+  /** Which side of the label the icon sits on (default start). */
+  iconPosition?: 'start' | 'end';
+  /** Hover explanation, also the badge's accessible name. */
+  tooltip?: { title?: string; body: string };
+  /** Makes the badge a button. */
+  onPress?: () => void;
+}
+export interface EmptyProps {
+  title: string; hint?: string; icon?: string; compact?: boolean;
+  /** The page-intro look: the icon in a halo and the title as a heading. */
+  hero?: boolean;
+  /** Adds a button with this label; it fires `onPress`. */
+  actionLabel?: string;
+  onPress?: () => void;
+}
 export interface SectionProps extends WithChildren { title: string; grow?: boolean }
 
 /** Host-mediated file pick + crop + upload. The app must declare each uploadPath
@@ -352,7 +498,19 @@ export interface MediaGridProps {
 export interface ConfirmDialogProps {
   open: boolean; title: string; message: string;
   note?: string; confirmLabel?: string; cancelLabel?: string; destructive?: boolean;
-  onConfirm?: () => void; onCancel?: () => void;
+  /** A bulleted list under the message (up to 20 lines). */
+  bullets?: string[];
+  /** The note's level. */
+  noteTone?: 'info' | 'warning' | 'critical';
+  /** `wide` fits a line of prose or a list of sentences. */
+  size?: 'default' | 'wide' | 'wider';
+  /** Icon name left of the title. */
+  icon?: string;
+  /** Drop the confirm button, leaving only Cancel (relabel it with `cancelLabel`). */
+  hideConfirm?: boolean;
+  /** A third action drawn as the accent button, with confirm demoted beside it. Fires `onPrimary`. */
+  primaryLabel?: string;
+  onConfirm?: () => void; onCancel?: () => void; onPrimary?: () => void;
 }
 /** The canonical collapsible section header. Controlled: hold `open` and flip it
  *  from onToggle. `right` is optional non-interactive text. */
@@ -368,6 +526,84 @@ export interface TooltipProps extends WithChildren {
  *  writes to the clipboard and shows a hover tooltip that confirms "Copied". */
 export interface CopyButtonProps {
   value: string; size?: 'sm' | 'md';
+}
+
+/** A labelled tick box. Use `Toggle` for a setting that applies immediately. */
+export interface CheckboxProps {
+  value?: boolean; disabled?: boolean;
+  /** The visible label and the accessible name. */
+  label: string;
+  onChange?: (value: boolean) => void;
+}
+/** A circular avatar. */
+export interface AvatarProps {
+  /** Display name: the initial shows when there is no usable `src`, and it is the accessible name. */
+  name: string;
+  /** An `https:`, `data:image/`, `blob:` or app-asset URL. */
+  src?: string;
+  /** Diameter in pixels, 12 to 128 (default 36). */
+  size?: number;
+}
+export interface StatProps {
+  label: string; value: string | number; tone?: UiColor;
+}
+export interface InfoRow { label: string; value: string | number; tone?: UiTone }
+export interface InfoRowsProps {
+  /** Up to 100 rows. */
+  rows: InfoRow[];
+  /** `list` is a bordered list with one line per row; `zebra` stripes the rows and wraps long values. */
+  variant?: 'list' | 'zebra';
+}
+export interface PagerProps {
+  /** Zero-based. */
+  page: number; pageCount: number;
+  onChange?: (page: number) => void;
+}
+export interface SwatchesProps {
+  /** Up to 24 colours as `#rgb` or `#rrggbb`; an invalid entry draws grey. */
+  colors: string[];
+  /** The selected slot; omit for none. */
+  activeIndex?: number;
+  ariaLabel?: string;
+  onChange?: (index: number) => void;
+}
+export interface InfoTipProps {
+  /** One sentence, shown on hover, focus or tap. */
+  message: string;
+  side?: 'top' | 'bottom' | 'left' | 'right';
+  /** Colours the glyph as a flag. */
+  tone?: 'warning' | 'critical';
+}
+export interface NoticeAction { key: string; label: string }
+export interface NoticeProps extends WithChildren {
+  /** `info` is neutral guidance, `warning` needs attention, `critical` is something that went wrong. */
+  tone: 'info' | 'warning' | 'critical';
+  /** `alert` interrupts, `status` merely appears. */
+  role?: 'alert' | 'status';
+  /** Up to 3 small buttons on the right. */
+  actions?: NoticeAction[];
+  /** Adds a close button; you decide when the notice may return. */
+  dismissible?: boolean;
+  onAction?: (key: string) => void;
+  onDismiss?: () => void;
+}
+export interface TabsTab { key: string; label: string; icon?: string; disabled?: boolean; tooltip?: string; ariaLabel?: string }
+export interface TabsProps {
+  tabs: TabsTab[];
+  /** The active tab key. */
+  value: string;
+  fullWidth?: boolean;
+  ariaLabel?: string;
+  onChange?: (key: string) => void;
+}
+
+// One host `change` event carries a key (single select) or a key list (`multiple`); this routes
+// it to the matching author handler, so each handler keeps a precise type.
+function splitChipChange(Inner: React.FC<ChipGroupProps>): React.FC<ChipGroupProps> {
+  return function ChipGroup({ onChange, onChangeMultiple, ...rest }: ChipGroupProps) {
+    const route = (v: unknown) => (Array.isArray(v) ? onChangeMultiple?.(v as string[]) : onChange?.(v as string));
+    return createElement(Inner, { ...rest, onChange: route as ChipGroupProps['onChange'] });
+  };
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -394,7 +630,7 @@ export const Manipulable = eventComponent<ManipulableProps>('ui-manipulable', EL
 export const YouTube = createRemoteComponent('ui-youtube' as any, ELEMENT_CTORS['ui-youtube']) as unknown as React.FC<YouTubeProps>;
 export const Sprite = createRemoteComponent('ui-sprite' as any, ELEMENT_CTORS['ui-sprite']) as unknown as React.FC<SpriteProps>;
 export const Scroll = createRemoteComponent('ui-scroll' as any, ELEMENT_CTORS['ui-scroll']) as unknown as React.FC<ScrollProps>;
-export const Input = eventComponent<InputProps>('ui-input', ELEMENT_CTORS['ui-input'], [['onValueChange', 'input'], ['onEnter', 'submit'], ['onLeave', 'blur']]);
+export const Input = eventComponent<InputProps>('ui-input', ELEMENT_CTORS['ui-input'], [['onValueChange', 'input'], ['onEnter', 'submit'], ['onLeave', 'blur'], ['onFocused', 'focus']]);
 export const Chart = createRemoteComponent('ui-chart' as any, ELEMENT_CTORS['ui-chart']) as unknown as React.FC<ChartProps>;
 export const WorldClock = createRemoteComponent('ui-worldclock' as any, ELEMENT_CTORS['ui-worldclock']) as unknown as React.FC<WorldClockProps>;
 export const ClockFace = createRemoteComponent('ui-clockface' as any, ELEMENT_CTORS['ui-clockface']) as unknown as React.FC<ClockFaceProps>;
@@ -403,17 +639,26 @@ export const ViewHeader = eventComponent<ViewHeaderProps>('ui-viewheader', ELEME
 export const Toggle = eventComponent<ToggleProps>('ui-toggle', ELEMENT_CTORS['ui-toggle'], [['onChange', 'change']]);
 export const Segmented = eventComponent<SegmentedProps>('ui-segmented', ELEMENT_CTORS['ui-segmented'], [['onChange', 'change']]);
 export const Select = eventComponent<SelectProps>('ui-select', ELEMENT_CTORS['ui-select'], [['onChange', 'change']]);
-export const ChipGroup = eventComponent<ChipGroupProps>('ui-chipgroup', ELEMENT_CTORS['ui-chipgroup'], [['onChange', 'change']]);
+export const ChipGroup = splitChipChange(eventComponent<ChipGroupProps>('ui-chipgroup', ELEMENT_CTORS['ui-chipgroup'], [['onChange', 'change']]));
 export const Color = eventComponent<ColorProps>('ui-color', ELEMENT_CTORS['ui-color'], [['onPreview', 'preview'], ['onChange', 'change']]);
 export const Card = eventComponent<CardProps>('ui-card', ELEMENT_CTORS['ui-card'], [['onPress', 'press'], ['onLongPress', 'longpress']]);
 export const Curve = eventComponent<CurveProps>('ui-curve', ELEMENT_CTORS['ui-curve'], [['onPreview', 'preview'], ['onChange', 'change']]);
-export const Badge = createRemoteComponent('ui-badge' as any, ELEMENT_CTORS['ui-badge']) as unknown as React.FC<BadgeProps>;
-export const Empty = createRemoteComponent('ui-empty' as any, ELEMENT_CTORS['ui-empty']) as unknown as React.FC<EmptyProps>;
+export const Badge = eventComponent<BadgeProps>('ui-badge', ELEMENT_CTORS['ui-badge'], [['onPress', 'press']]);
+export const Empty = eventComponent<EmptyProps>('ui-empty', ELEMENT_CTORS['ui-empty'], [['onPress', 'press']]);
 export const Section = createRemoteComponent('ui-section' as any, ELEMENT_CTORS['ui-section']) as unknown as React.FC<SectionProps>;
 export const MediaImport = eventComponent<MediaImportProps>('ui-mediaimport', ELEMENT_CTORS['ui-mediaimport'], [['onProgress', 'progress'], ['onComplete', 'complete'], ['onError', 'error']]);
 export const MediaGrid = eventComponent<MediaGridProps>('ui-mediagrid', ELEMENT_CTORS['ui-mediagrid'], [['onPlay', 'play'], ['onDelete', 'delete']]);
-export const ConfirmDialog = eventComponent<ConfirmDialogProps>('ui-confirm', ELEMENT_CTORS['ui-confirm'], [['onConfirm', 'confirm'], ['onCancel', 'cancel']]);
+export const ConfirmDialog = eventComponent<ConfirmDialogProps>('ui-confirm', ELEMENT_CTORS['ui-confirm'], [['onConfirm', 'confirm'], ['onCancel', 'cancel'], ['onPrimary', 'primary']]);
 export const Collapsible = eventComponent<CollapsibleProps>('ui-collapsible', ELEMENT_CTORS['ui-collapsible'], [['onToggle', 'toggle']]);
 export const Tooltip = createRemoteComponent('ui-tooltip' as any, ELEMENT_CTORS['ui-tooltip']) as unknown as React.FC<TooltipProps>;
 export const CopyButton = createRemoteComponent('ui-copybutton' as any, ELEMENT_CTORS['ui-copybutton']) as unknown as React.FC<CopyButtonProps>;
+export const Checkbox = eventComponent<CheckboxProps>('ui-checkbox', ELEMENT_CTORS['ui-checkbox'], [['onChange', 'change']]);
+export const Avatar = createRemoteComponent('ui-avatar' as any, ELEMENT_CTORS['ui-avatar']) as unknown as React.FC<AvatarProps>;
+export const Stat = createRemoteComponent('ui-stat' as any, ELEMENT_CTORS['ui-stat']) as unknown as React.FC<StatProps>;
+export const InfoRows = createRemoteComponent('ui-inforows' as any, ELEMENT_CTORS['ui-inforows']) as unknown as React.FC<InfoRowsProps>;
+export const Pager = eventComponent<PagerProps>('ui-pager', ELEMENT_CTORS['ui-pager'], [['onChange', 'change']]);
+export const Swatches = eventComponent<SwatchesProps>('ui-swatches', ELEMENT_CTORS['ui-swatches'], [['onChange', 'change']]);
+export const InfoTip = createRemoteComponent('ui-infotip' as any, ELEMENT_CTORS['ui-infotip']) as unknown as React.FC<InfoTipProps>;
+export const Notice = eventComponent<NoticeProps>('ui-notice', ELEMENT_CTORS['ui-notice'], [['onAction', 'action'], ['onDismiss', 'dismiss']]);
+export const Tabs = eventComponent<TabsProps>('ui-tabs', ELEMENT_CTORS['ui-tabs'], [['onChange', 'change']]);
 /* eslint-enable @typescript-eslint/no-explicit-any */

@@ -119,7 +119,7 @@ A clipped, positioned stage. `Sprite` and `Manipulable` children place themselve
 
 #### `Text`
 
-One run of text. Pass `value` or children. Mixed styles inside one line are not supported. Host element: `ui-text`.
+One run of text. Pass `value` or children. Nest `Text` runs (and `Icon`s) inside one `Text` to mix weight, color and glyphs in a single wrapping line; each nested run is inline. `href` makes a link run. `tabular` keeps ticking digits from reflowing, `fit` scales one line to its box and `maxLines` clamps a wrapped run. Host element: `ui-text`.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -136,17 +136,22 @@ One run of text. Pass `value` or children. Mixed styles inside one line are not 
 | `tabular` | `boolean` | no |  |
 | `truncate` | `boolean` | no |  |
 | `copyable` | `boolean` | no |  |
+| `fit` | `boolean` | no | Scale one plain-text line down to fit its box instead of wrapping (start or center aligned). Does not combine with `tabular` or `href`. |
+| `maxLines` | `number` | no | Clamp a wrapped run to this many lines (1 to 20) with an ellipsis. The run then becomes a block, so use it on the outer run, not a nested one. |
+| `href` | `string` | no | Makes the run a link. An `https:` URL opens in the system browser like `Button` `href`; anything else is ignored. |
 | `children` | `ReactNode` | no |  |
 
 #### `Icon`
 
-A Lucide glyph by lowercase name, for example `play`, `cpu`, `thermometer`. Host element: `ui-icon`.
+A glyph by lowercase name from the list under Icon names, or a weather glyph from a WMO code with `weatherCode`. Host element: `ui-icon`.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `name` | `string` | yes |  |
+| `name` | `string` | no | A glyph name (see the Icon names list). An unknown name logs a console warning and, in a dev-tools build, draws a visible placeholder. |
 | `size` | `number` | no |  |
 | `tone` | `UiColor` | no |  |
+| `weatherCode` | `number` | no | A WMO weather code. The host picks the glyph, so it wins over `name`. |
+| `night` | `boolean` | no | With `weatherCode`, swap the sun for the moon. |
 
 #### `Image`
 
@@ -201,17 +206,24 @@ One cell of a sprite atlas, placed inside a `Layer`. Ship the atlas once as a `d
 
 #### `Badge`
 
-A small status pill. Host element: `ui-badge`.
+A small status pill. With `onPress` it is a button. Host element: `ui-badge`.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `label` | `string` | yes |  |
 | `tone` | `UiColor` | no |  |
 | `icon` | `string` | no |  |
+| `filled` | `boolean` | no | Solid fill in the tone with contrasting text. |
+| `uppercase` | `boolean` | no | Capital letters (default false). |
+| `compact` | `boolean` | no | Less horizontal padding. |
+| `size` | `'caption' \| 'small'` | no |  |
+| `iconPosition` | `'start' \| 'end'` | no | Which side of the label the icon sits on (default start). |
+| `tooltip` | `{ title?: string; body: string }` | no | Hover explanation, also the badge's accessible name. |
+| `onPress` | `() => void` | no | Makes the badge a button. |
 
 #### `Empty`
 
-An empty-state block with a title, a hint and an icon. Host element: `ui-empty`.
+An empty-state block with a title, a hint and an icon, and an optional action button. Host element: `ui-empty`.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -219,6 +231,9 @@ An empty-state block with a title, a hint and an icon. Host element: `ui-empty`.
 | `hint` | `string` | no |  |
 | `icon` | `string` | no |  |
 | `compact` | `boolean` | no |  |
+| `hero` | `boolean` | no | The page-intro look: the icon in a halo and the title as a heading. |
+| `actionLabel` | `string` | no | Adds a button with this label; it fires `onPress`. |
+| `onPress` | `() => void` | no |  |
 
 #### `Section`
 
@@ -239,6 +254,12 @@ A surface with an optional title and subtitle. With `interactive` it is pressabl
 | `title` | `string` | no |  |
 | `subtitle` | `string` | no |  |
 | `interactive` | `boolean` | no |  |
+| `icon` | `string` | no | Icon name before the title. |
+| `compact` | `boolean` | no | Tighter padding. |
+| `selected` | `boolean` | no | The selected look: accent border and fill. |
+| `pressed` | `boolean` | no | For an interactive card that toggles a choice: announces its pressed state. |
+| `truncateSubtitle` | `boolean` | no | One-line subtitle with an ellipsis. |
+| `fillHeight` | `boolean` | no | Fill the parent's height and scroll the body under a pinned header. |
 | `onPress` | `() => void` | no |  |
 | `onLongPress` | `() => void` | no | Fires on a press held past the long-press threshold (interactive cards). |
 | `children` | `ReactNode` | no |  |
@@ -254,11 +275,64 @@ A YouTube embed player by video id, 16:9 and as wide as its parent. Host element
 | `title` | `string` | no | Accessible frame title. |
 | `radius` | `number` | no |  |
 
+#### `Avatar`
+
+A circular picture, or the name's initial when there is none. Host element: `ui-avatar`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `name` | `string` | yes | Display name: the initial shows when there is no usable `src`, and it is the accessible name. |
+| `src` | `string` | no | An `https:`, `data:image/`, `blob:` or app-asset URL. |
+| `size` | `number` | no | Diameter in pixels, 12 to 128 (default 36). |
+
+#### `Stat`
+
+A boxed value over a label. Put several in a `Grid`. Host element: `ui-stat`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `label` | `string` | yes |  |
+| `value` | `string \| number` | yes |  |
+| `tone` | `UiColor` | no |  |
+
+#### `InfoRows`
+
+Label and value rows from a data array. `list` is a bordered list, `zebra` wraps long values. Host element: `ui-inforows`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `rows` | `InfoRow[]` | yes | Up to 100 rows. |
+| `variant` | `'list' \| 'zebra'` | no | `list` is a bordered list with one line per row; `zebra` stripes the rows and wraps long values. |
+
+#### `Notice`
+
+An inline notice block with a level, a message, optional action buttons and an optional close button. Host element: `ui-notice`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `tone` | `'info' \| 'warning' \| 'critical'` | yes | `info` is neutral guidance, `warning` needs attention, `critical` is something that went wrong. |
+| `role` | `'alert' \| 'status'` | no | `alert` interrupts, `status` merely appears. |
+| `actions` | `NoticeAction[]` | no | Up to 3 small buttons on the right. |
+| `dismissible` | `boolean` | no | Adds a close button; you decide when the notice may return. |
+| `onAction` | `(key: string) => void` | no |  |
+| `onDismiss` | `() => void` | no |  |
+| `children` | `ReactNode` | no |  |
+
+#### `InfoTip`
+
+A small info glyph; its message shows on hover, focus or tap. Keep it to one sentence. Host element: `ui-infotip`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `message` | `string` | yes | One sentence, shown on hover, focus or tap. |
+| `side` | `'top' \| 'bottom' \| 'left' \| 'right'` | no |  |
+| `tone` | `'warning' \| 'critical'` | no | Colours the glyph as a flag. |
+
 ### Data visualization
 
 #### `Ring`
 
-A circular progress ring with a centered label. Host element: `ui-ring`.
+A circular progress ring with a centered label. Children draw in the centre as well. Host element: `ui-ring`.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -269,6 +343,7 @@ A circular progress ring with a centered label. Host element: `ui-ring`.
 | `sublabel` | `string` | no |  |
 | `tone` | `UiColor` | no |  |
 | `thickness` | `number` | no |  |
+| `smooth` | `boolean` | no | Ease to a new value instead of jumping (default true). |
 | `children` | `ReactNode` | no |  |
 
 #### `Bar`
@@ -282,6 +357,7 @@ A horizontal progress bar. Host element: `ui-bar`.
 | `max` | `number` | no |  |
 | `tone` | `UiColor` | no |  |
 | `label` | `string` | no |  |
+| `smooth` | `boolean` | no | Ease to a new value instead of jumping (default true). |
 
 #### `Range`
 
@@ -297,6 +373,7 @@ A bar that shows a low-to-high span on a scale, for example a temperature range.
 | `glow` | `boolean` | no |  |
 | `height` | `number` | no |  |
 | `radius` | `number` | no |  |
+| `smooth` | `boolean` | no | Ease to a new span instead of jumping (default true). |
 
 #### `Gauge`
 
@@ -310,6 +387,7 @@ A 270 degree arc meter. Host element: `ui-gauge`.
 | `tone` | `UiColor` | no |  |
 | `label` | `string` | no |  |
 | `sublabel` | `string` | no |  |
+| `smooth` | `boolean` | no | Ease to a new value instead of jumping (default true). |
 
 #### `Sparkline`
 
@@ -321,6 +399,10 @@ A bare single-series polyline. Host element: `ui-sparkline`.
 | `min` | `number` | no |  |
 | `max` | `number` | no |  |
 | `tone` | `UiColor` | no |  |
+| `height` | `number` | no | Height in pixels, 8 to 200 (default 24). |
+| `fill` | `boolean` | no | Draw the area under the line (default true). |
+| `strokeWidth` | `number` | no | Line width, 0.5 to 6 (default 1.5). |
+| `sampleCount` | `number` | no | Draw exactly this many of the newest samples; a shorter history is padded on the left. |
 
 #### `Chart`
 
@@ -354,6 +436,15 @@ A value slider. `onInput` fires continuously while dragging, `onChange` on relea
 | `orientation` | `'inline' \| 'stacked' \| 'bare'` | no |  |
 | `thumbIcon` | `string` | no | Icon name drawn on the track at the value in place of the knob, tinted by `tone`. |
 | `marks` | `SliderMark[]` | no | Labelled points on the scale, placed with the knob's travel and kept inside the track; `bare` and `stacked` layouts. |
+| `info` | `string` | no | One sentence shown behind an info affordance beside the label. |
+| `editable` | `boolean` | no | Click the value to type an exact number. |
+| `showRange` | `boolean` | no | Print the min and max under the track. |
+| `zeroMarker` | `boolean` | no | Draw a tick at 0 when the range straddles it. |
+| `marker` | `number` | no | A pointer drawn at this value on the track, for a second level such as a cap. |
+| `band` | `[number, number]` | no | A [from, to] span of the scale drawn on the track. |
+| `fillCap` | `number` | no | Past this value the fill is drawn dimmed. Needs `trackFill`. |
+| `format` | `'percent' \| 'int' \| 'decimal1' \| 'decimal2'` | no | How the value reads. Functions cannot cross to the host, so this is a closed set. |
+| `unit` | `string` | no | Suffix after the value, up to 8 characters, e.g. `"ms"`. |
 | `onInput` | `(value: number) => void` | no |  |
 | `onChange` | `(value: number) => void` | no |  |
 
@@ -370,6 +461,9 @@ A button. With `href` it also opens an `https:` link in the system browser on pr
 | `icon` | `string` | no |  |
 | `size` | `'sm' \| 'md' \| 'lg'` | no |  |
 | `href` | `string` | no | https URL the host opens in the system browser on press (press still fires). |
+| `loading` | `boolean` | no | Disables the button and shows a spinner in place of the icon. |
+| `pill` | `boolean` | no | Fully rounded ends. |
+| `status` | `'online' \| 'offline'` | no | A trailing green or red dot for a live state. |
 | `onPress` | `() => void` | no |  |
 | `onLongPress` | `() => void` | no | Fires on a press held past the long-press threshold (touch + mouse). |
 | `children` | `ReactNode` | no |  |
@@ -386,6 +480,8 @@ A numeric up and down control. Host element: `ui-stepper`.
 | `step` | `number` | no |  |
 | `label` | `string` | no |  |
 | `disabled` | `boolean` | no |  |
+| `orientation` | `'vertical' \| 'horizontal'` | no | `vertical` (default) stacks up, value, down; `horizontal` is minus, value, plus. |
+| `pad` | `boolean` | no | Zero-pad the value to two digits (default true). |
 | `onChange` | `(value: number) => void` | no |  |
 
 #### `Input`
@@ -403,19 +499,36 @@ A text input. Typing is local; read it through `onValueChange`. `value` only set
 | `align` | `Align` | no |  |
 | `size` | `'sm' \| 'md'` | no |  |
 | `mono` | `boolean` | no |  |
+| `invalid` | `boolean` | no | Error-state border. Pair it with a message of your own. |
+| `sanitize` | `'digits' \| 'integer' \| 'decimal'` | no | Reduces what is typed or pasted: `digits`, `integer` (optional leading minus) or `decimal`. |
 | `onValueChange` | `(value: string) => void` | no |  |
 | `onEnter` | `(value: string) => void` | no |  |
 | `onLeave` | `(value: string) => void` | no |  |
+| `onFocused` | `() => void` | no | Fires when the field gains focus. |
 
 #### `Toggle`
 
-A boolean switch. Use it for every on and off setting. Host element: `ui-toggle`.
+A boolean switch with an optional visible label. Use it for every on and off setting. Host element: `ui-toggle`.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `value` | `boolean` | no |  |
 | `disabled` | `boolean` | no |  |
-| `label` | `string` | no |  |
+| `label` | `string` | no | Drawn beside the switch, and its accessible name. |
+| `hideLabel` | `boolean` | no | Keep `label` for assistive tech only. |
+| `size` | `'md' \| 'sm'` | no | `sm` is a compact pill. |
+| `mixed` | `boolean` | no | The targets this switch controls disagree: an indeterminate knob. A press sets it on. |
+| `onChange` | `(value: boolean) => void` | no |  |
+
+#### `Checkbox`
+
+A labelled tick box, for a choice inside a form or dialog. Use `Toggle` for a setting that applies at once. Host element: `ui-checkbox`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `boolean` | no |  |
+| `disabled` | `boolean` | no |  |
+| `label` | `string` | yes | The visible label and the accessible name. |
 | `onChange` | `(value: boolean) => void` | no |  |
 
 #### `Segmented`
@@ -439,18 +552,59 @@ A dropdown of `{ value, label }` options. Host element: `ui-select`.
 | `options` | `SelectOption[]` | yes |  |
 | `placeholder` | `string` | no |  |
 | `disabled` | `boolean` | no |  |
+| `accentValue` | `boolean` | no | Tint the selected label with the accent. |
+| `triggerIconOnly` | `boolean` | no | Show only the selected option's icon in the trigger. |
+| `ariaLabel` | `string` | no |  |
 | `onChange` | `(value: string) => void` | no |  |
 
 #### `ChipGroup`
 
-A row of selectable chips, one active at a time. Host element: `ui-chipgroup`.
+A row of selectable chips: one active at a time, or several with `multiple`. Host element: `ui-chipgroup`.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `value` | `string` | no |  |
+| `value` | `string \| string[]` | no | The active key, or with `multiple` the list of active keys. |
 | `options` | `ChipGroupOption[]` | yes |  |
 | `disabled` | `boolean` | no |  |
+| `multiple` | `boolean` | no | Chips toggle independently; `value` is a key list and `onChangeMultiple` fires. |
+| `wrap` | `boolean` | no | Reflow onto further lines instead of growing the row. |
+| `fullWidth` | `boolean` | no | Stretch the row, each chip sharing the width. |
+| `ariaLabel` | `string` | no |  |
+| `onChange` | `(key: string) => void` | no | Single select: fires with the chosen key. |
+| `onChangeMultiple` | `(keys: string[]) => void` | no | With `multiple`: fires with the new key list, in option order. |
+
+#### `Tabs`
+
+A tab strip for switching between views inside a tile. It scrolls with arrows when narrow. For a page header use `ViewHeader`. Host element: `ui-tabs`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `tabs` | `TabsTab[]` | yes |  |
+| `value` | `string` | yes | The active tab key. |
+| `fullWidth` | `boolean` | no |  |
+| `ariaLabel` | `string` | no |  |
 | `onChange` | `(key: string) => void` | no |  |
+
+#### `Pager`
+
+Previous, "Page N of M" and Next. Renders nothing for a single page. Host element: `ui-pager`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `page` | `number` | yes | Zero-based. |
+| `pageCount` | `number` | yes |  |
+| `onChange` | `(page: number) => void` | no |  |
+
+#### `Swatches`
+
+A row of colour swatches that picks a slot, for example one of a palette. Host element: `ui-swatches`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `colors` | `string[]` | yes | Up to 24 colours as `#rgb` or `#rrggbb`; an invalid entry draws grey. |
+| `activeIndex` | `number` | no | The selected slot; omit for none. |
+| `ariaLabel` | `string` | no |  |
+| `onChange` | `(index: number) => void` | no |  |
 
 #### `Color`
 
@@ -615,8 +769,15 @@ The native confirm dialog. `open` is controlled by the app. Host element: `ui-co
 | `confirmLabel` | `string` | no |  |
 | `cancelLabel` | `string` | no |  |
 | `destructive` | `boolean` | no |  |
+| `bullets` | `string[]` | no | A bulleted list under the message (up to 20 lines). |
+| `noteTone` | `'info' \| 'warning' \| 'critical'` | no | The note's level. |
+| `size` | `'default' \| 'wide' \| 'wider'` | no | `wide` fits a line of prose or a list of sentences. |
+| `icon` | `string` | no | Icon name left of the title. |
+| `hideConfirm` | `boolean` | no | Drop the confirm button, leaving only Cancel (relabel it with `cancelLabel`). |
+| `primaryLabel` | `string` | no | A third action drawn as the accent button, with confirm demoted beside it. Fires `onPrimary`. |
 | `onConfirm` | `() => void` | no |  |
 | `onCancel` | `() => void` | no |  |
+| `onPrimary` | `() => void` | no |  |
 
 #### `Collapsible`
 
@@ -682,6 +843,8 @@ The transform of a `Manipulable`: centre as 0..1 of the layer box, scale multipl
 | `label` | `string` | yes |  |
 | `disabled` | `boolean` | no |  |
 | `icon` | `string` | no |  |
+| `tooltip` | `string` | no |  |
+| `ariaLabel` | `string` | no |  |
 
 #### `SegmentedOption`
 
@@ -697,6 +860,11 @@ The transform of a `Manipulable`: centre as 0..1 of the layer box, scale multipl
 | --- | --- | --- | --- |
 | `value` | `string` | yes |  |
 | `label` | `string` | yes |  |
+| `icon` | `string` | no | Icon name drawn before the label. |
+| `description` | `string` | no | A dimmer second line under the label in the menu. |
+| `disabled` | `boolean` | no |  |
+| `divider` | `boolean` | no | A thin rule between groups. `value` and `label` are ignored. |
+| `header` | `boolean` | no | A non-selectable section heading drawn from `label`. |
 
 #### `ChipGroupOption`
 
@@ -704,6 +872,9 @@ The transform of a `Manipulable`: centre as 0..1 of the layer box, scale multipl
 | --- | --- | --- | --- |
 | `key` | `string` | yes |  |
 | `label` | `string` | no |  |
+| `disabled` | `boolean` | no |  |
+| `tooltip` | `string` | no | Hover explanation. Not for a disabled chip: it cannot take focus. |
+| `ariaLabel` | `string` | no | Accessible name for a chip whose label is only a glyph. |
 
 #### `CurvePoint`
 
@@ -721,9 +892,64 @@ The media library grid - the real MediaGrid the panel-background picker uses. `t
 | `id` | `string` | yes |  |
 | `name` | `string` | yes |  |
 | `durationSec` | `number` | no |  |
+
+#### `InfoRow`
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `label` | `string` | yes |  |
+| `value` | `string \| number` | yes |  |
+| `tone` | `UiTone` | no |  |
+
+#### `NoticeAction`
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `key` | `string` | yes |  |
+| `label` | `string` | yes |  |
+
+#### `TabsTab`
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `key` | `string` | yes |  |
+| `label` | `string` | yes |  |
+| `icon` | `string` | no |  |
+| `disabled` | `boolean` | no |  |
+| `tooltip` | `string` | no |  |
+| `ariaLabel` | `string` | no |  |
 <!-- /gen:components -->
 
+## Icon names
+
+`Icon`, and every `icon` prop (`Button`, `Badge`, `Card`, `Empty`, `Select` options, `Tabs` tabs and others), take one of these lowercase names. An unknown name is never silent: it logs a console warning once, and a developer build draws a visible `?` placeholder in place of the glyph (a release build draws nothing). For weather, pass a WMO code to `Icon` as `weatherCode` (with `night` after dark) and the host picks the glyph.
+
+<!-- gen:icon-names -->
+147 names: `activity`, `alert-circle`, `app-window`, `arrow-down`, `arrow-down-right`, `arrow-left`, `arrow-right`, `arrow-up`, `arrow-up-right`, `battery`, `battery-charging`, `battery-low`, `bell`, `bitcoin`, `bluetooth`, `bookmark`, `calendar`, `camera`, `cart`, `chart`, `check`, `check-circle`, `chevron-down`, `chevron-left`, `chevron-right`, `chevron-up`, `clock`, `cloud`, `cloud-drizzle`, `cloud-fog`, `cloud-lightning`, `cloud-moon`, `cloud-rain`, `cloud-rain-wind`, `cloud-snow`, `cloud-sun`, `coffee`, `coins`, `copy`, `cpu`, `dollar`, `download`, `droplet`, `dumbbell`, `edit`, `external-link`, `eye`, `eye-off`, `fan`, `file`, `film`, `filter`, `flag`, `flame`, `folder`, `gamepad`, `gauge`, `globe`, `hand-helping`, `hard-drive`, `hash`, `headphones`, `heart`, `help-circle`, `home`, `hourglass`, `image`, `info`, `key`, `laptop`, `leaf`, `life-buoy`, `lightbulb`, `line-chart`, `link`, `list`, `lock`, `mail`, `map-pin`, `memory`, `menu`, `message-circle`, `mic`, `mic-off`, `minus`, `monitor`, `monitor-pc`, `moon`, `more`, `music`, `navigation`, `news`, `package-open`, `palette`, `pause`, `phone`, `pie-chart`, `play`, `plug`, `plus`, `power`, `radio`, `refresh`, `rocket`, `rotate-ccw`, `save`, `search`, `server`, `settings`, `share`, `shield`, `skip-back`, `skip-forward`, `smartphone`, `snowflake`, `sparkles`, `square`, `star`, `sticker`, `sun`, `sunrise`, `sunset`, `tag`, `thermometer`, `timer`, `trash`, `trending-down`, `trending-up`, `trophy`, `tv`, `umbrella`, `unlock`, `upload`, `user`, `users`, `video`, `volume`, `volume-off`, `warning`, `wifi`, `wifi-off`, `wind`, `wrench`, `x`, `x-circle`, `zap`, `zoom-in`.
+<!-- /gen:icon-names -->
+
 ## Common patterns
+
+Mixed styles in one line (nested runs are inline and wrap together):
+
+```tsx
+<Text size={14}>
+  Today is <Text weight="bold" tone="accent" value="sunny" /> and <Text tone="text-dim" value="24 C" tabular />
+  <Icon name="sun" size={14} />
+</Text>
+```
+
+A link run (https only; it opens in the system browser):
+
+```tsx
+<Text href="https://example.com/docs" value="Read the docs" />
+```
+
+Several chips at once:
+
+```tsx
+<ChipGroup multiple value={s.picked} options={opts} onChangeMultiple={(picked) => set({ picked })} />
+```
 
 Pressable tile with a long press:
 

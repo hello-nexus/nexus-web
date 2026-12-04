@@ -49,6 +49,7 @@ export const SDK_DIR = join(HERE, '..');
 export const GUIDE_DIR = join(SDK_DIR, 'docs', 'guide');
 const RUNTIME = join(SDK_DIR, 'runtime');
 const CONTRACT = join(SDK_DIR, '..', 'src', 'sandbox', 'contract', 'elements.ts');
+const ICONS = join(SDK_DIR, '..', 'src', 'sandbox', 'ui', 'icons.ts');
 
 // Reading order of the guide. llms-full.md concatenates these in this order.
 export const GUIDE_PAGES = [
@@ -90,9 +91,9 @@ const isExported = (st) => !!st.modifiers?.some((m) => m.kind === ts.SyntaxKind.
 
 const CATEGORIES = [
   ['Layout', ['Stack', 'Grid', 'Frame', 'Spacer', 'Divider', 'Scroll', 'Layer']],
-  ['Content', ['Text', 'Icon', 'Image', 'Video', 'Sprite', 'Badge', 'Empty', 'Section', 'Card', 'YouTube']],
+  ['Content', ['Text', 'Icon', 'Image', 'Video', 'Sprite', 'Badge', 'Empty', 'Section', 'Card', 'YouTube', 'Avatar', 'Stat', 'InfoRows', 'Notice', 'InfoTip']],
   ['Data visualization', ['Ring', 'Bar', 'Range', 'Gauge', 'Sparkline', 'Chart']],
-  ['Input', ['Slider', 'Button', 'Stepper', 'Input', 'Toggle', 'Segmented', 'Select', 'ChipGroup', 'Color', 'Curve', 'CopyButton', 'Spinner', 'Manipulable']],
+  ['Input', ['Slider', 'Button', 'Stepper', 'Input', 'Toggle', 'Checkbox', 'Segmented', 'Select', 'ChipGroup', 'Tabs', 'Pager', 'Swatches', 'Color', 'Curve', 'CopyButton', 'Spinner', 'Manipulable']],
   ['Composites hosted natively', ['Canvas', 'ClockFace', 'WorldClock', 'ViewHeader', 'MediaImport', 'MediaGrid', 'ConfirmDialog', 'Collapsible', 'Tooltip']],
 ];
 
@@ -106,17 +107,17 @@ const BLURBS = {
   Divider: 'A horizontal rule.',
   Scroll: 'A scrollable container. Use it for any list longer than the tile.',
   Layer: 'A clipped, positioned stage. `Sprite` and `Manipulable` children place themselves freely and may overlap. `onPress` reports a layer-local `{ x, y }`. With `gestures`, drag, pinch and twist edit `Manipulable` children.',
-  Text: 'One run of text. Pass `value` or children. Mixed styles inside one line are not supported.',
-  Icon: 'A Lucide glyph by lowercase name, for example `play`, `cpu`, `thermometer`.',
+  Text: 'One run of text. Pass `value` or children. Nest `Text` runs (and `Icon`s) inside one `Text` to mix weight, color and glyphs in a single wrapping line; each nested run is inline. `href` makes a link run. `tabular` keeps ticking digits from reflowing, `fit` scales one line to its box and `maxLines` clamps a wrapped run.',
+  Icon: 'A glyph by lowercase name from the list under Icon names, or a weather glyph from a WMO code with `weatherCode`.',
   Image: 'An image from an `https:`, `data:` or `blob:` URL, or an app asset.',
   Video: 'A looping, muted, inline video from an `https:`, `data:` or `blob:` URL.',
   Sprite: 'One cell of a sprite atlas, placed inside a `Layer`. Ship the atlas once as a `data:` URL and animate by changing `frame`.',
-  Badge: 'A small status pill.',
-  Empty: 'An empty-state block with a title, a hint and an icon.',
+  Badge: 'A small status pill. With `onPress` it is a button.',
+  Empty: 'An empty-state block with a title, a hint and an icon, and an optional action button.',
   Section: 'A titled group of children.',
   Card: 'A surface with an optional title and subtitle. With `interactive` it is pressable.',
   YouTube: 'A YouTube embed player by video id, 16:9 and as wide as its parent.',
-  Ring: 'A circular progress ring with a centered label.',
+  Ring: 'A circular progress ring with a centered label. Children draw in the centre as well.',
   Bar: 'A horizontal progress bar.',
   Range: 'A bar that shows a low-to-high span on a scale, for example a temperature range.',
   Gauge: 'A 270 degree arc meter.',
@@ -126,10 +127,19 @@ const BLURBS = {
   Button: 'A button. With `href` it also opens an `https:` link in the system browser on press.',
   Stepper: 'A numeric up and down control.',
   Input: 'A text input. Typing is local; read it through `onValueChange`. `value` only sets it programmatically.',
-  Toggle: 'A boolean switch. Use it for every on and off setting.',
+  Toggle: 'A boolean switch with an optional visible label. Use it for every on and off setting.',
+  Checkbox: 'A labelled tick box, for a choice inside a form or dialog. Use `Toggle` for a setting that applies at once.',
   Segmented: 'A row of icon and label pills, one active at a time.',
   Select: 'A dropdown of `{ value, label }` options.',
-  ChipGroup: 'A row of selectable chips, one active at a time.',
+  ChipGroup: 'A row of selectable chips: one active at a time, or several with `multiple`.',
+  Tabs: 'A tab strip for switching between views inside a tile. It scrolls with arrows when narrow. For a page header use `ViewHeader`.',
+  Pager: 'Previous, "Page N of M" and Next. Renders nothing for a single page.',
+  Swatches: 'A row of colour swatches that picks a slot, for example one of a palette.',
+  Avatar: 'A circular picture, or the name\'s initial when there is none.',
+  Stat: 'A boxed value over a label. Put several in a `Grid`.',
+  InfoRows: 'Label and value rows from a data array. `list` is a bordered list, `zebra` wraps long values.',
+  Notice: 'An inline notice block with a level, a message, optional action buttons and an optional close button.',
+  InfoTip: 'A small info glyph; its message shows on hover, focus or tap. Keep it to one sentence.',
   Color: 'The native HSV color picker with a hex field.',
   Curve: 'A draggable X and Y curve editor. Drag a point, double-click to add, right-click to remove.',
   CopyButton: 'A ghost icon button that copies `value` to the clipboard on press.',
@@ -274,6 +284,21 @@ export function extractHooks() {
   return names.map((n) => found.get(n));
 }
 
+// Glyph names `Icon` (and every `icon` prop) accepts: the keys of ICON_TABLE in the host.
+function genIconNames() {
+  const sf = parse(ICONS);
+  let names = [];
+  sf.forEachChild((n) => {
+    if (!ts.isVariableStatement(n)) return;
+    for (const d of n.declarationList.declarations) {
+      if (d.name.getText(sf) !== 'ICON_TABLE' || !d.initializer || !ts.isObjectLiteralExpression(d.initializer)) continue;
+      names = d.initializer.properties.filter(ts.isPropertyAssignment).map((p) => (ts.isStringLiteral(p.name) ? p.name.text : p.name.getText(sf)));
+    }
+  });
+  if (!names.length) throw new Error('could not read ICON_TABLE from src/sandbox/ui/icons.ts');
+  return `${names.length} names: ${list(names.sort())}.`;
+}
+
 function genHooks() {
   const rows = extractHooks().map((f) => `| ${code(f.sig)} | ${REQUIRES[f.name] ?? ''} | ${cell(f.doc)} |`);
   return ['| Signature | Needs capability | Description |', '| --- | --- | --- |', ...rows].join('\n');
@@ -371,6 +396,7 @@ function sections() {
     'surfaces-sizes': genSurfacesSizes(),
     'capability-fields': genCapabilities(),
     components: genComponents(),
+    'icon-names': genIconNames(),
     hooks: genHooks(),
     actions: genActions(),
     'react-exports': `\`react\`: ${list(SCHEMA.REACT_EXPORTS)}.\n\n\`react/jsx-runtime\`: ${list(SCHEMA.JSX_EXPORTS)}.`,
