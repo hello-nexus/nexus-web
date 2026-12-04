@@ -67,7 +67,7 @@ export interface PreviewCell {
   subLabel: string;
 }
 
-const isCores = (metric: string | undefined) => metric === 'cores' || metric === 'cpu.cores';
+const isCores = (metric: string | undefined) => metric === 'cpu.cores';
 const isTime = (metric: string | undefined) => metric === 'system.time';
 
 export function previewCell(item: PerfOverlayItem, sensors?: SensorInfo): PreviewCell {
@@ -75,7 +75,7 @@ export function previewCell(item: PerfOverlayItem, sensors?: SensorInfo): Previe
   const sensorId = sensorOf(item);
   const sensor = sensorId !== null ? sensors?.get(sensorId) : undefined;
   const sample: Sample = key === 'system.time' ? { value: sampleClock(), unit: '' }
-    : key !== undefined ? (SAMPLES[key === 'cores' ? 'cpu.cores' : key] ?? { value: '0', unit: '' })
+    : key !== undefined ? (SAMPLES[key] ?? { value: '0', unit: '' })
       : { value: '42', unit: sensor?.unit ?? '', fraction: 0.42 };
   return {
     id: item.id,
@@ -86,7 +86,7 @@ export function previewCell(item: PerfOverlayItem, sensors?: SensorInfo): Previe
     prefix: sample.prefix ?? '',
     fraction: sample.fraction ?? 0.5,
     hot: sample.hot === true,
-    color: item.color,
+    color: item.color ?? null,
     cores: isCores(key) ? CORE_BARS : [],
     isTime: isTime(key),
     subLabel: key !== undefined ? subLabelFor(key) : sensorTypeTag(sensor?.type ?? ''),
@@ -102,7 +102,6 @@ const SUB_LABELS: Record<string, string> = {
   'gpu.vram': 'VRAM',
   'cpu.load': 'LOAD',
   'cpu.cores': 'CORES',
-  'cores': 'CORES',
   'ram.used': 'USED',
   'frametime': 'FRAME',
 };

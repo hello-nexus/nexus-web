@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   allowedModes, applyPatchLocally, builtInFirst, clampLabel, defaultMetricLabel, defaultSensorLabel, hexToRgba,
-  matchingSensorTypes, newItemId, presetNameTaken, removeItem, reorderItems, sensorOf, sensorTypeTag, setItemColor,
-  setItemMode, sourceMissing, updateItem, usesHorizontalOffset,
+  matchingSensorTypes, newItemId, presetNameTaken, removeItem, reorderItems, sensorOf, sensorTypeTag, sourceMissing, updateItem, usesHorizontalOffset,
 } from './perfOverlayMetrics';
 import { metricItem, PRESETS, SOURCES, stateOf } from './perfOverlayFixtures';
 
@@ -10,8 +9,6 @@ const items = [metricItem('a', 'gpu.load', 'GPU'), metricItem('b', 'gpu.temp', '
 
 describe('item edits', () => {
   it('changes one item and leaves the rest', () => {
-    expect(setItemMode(items, 'a', 'bar')[0]!.show).toBe('bar');
-    expect(setItemColor(items, 'c', '#112233')[2]!.color).toBe('#112233');
     expect(updateItem(items, 'b', { label: 'TEMP' }).map(i => i.label)).toEqual(['GPU', 'TEMP', 'CPU']);
   });
 
@@ -52,11 +49,14 @@ describe('labels', () => {
     expect(defaultSensorLabel({ group: 'Fan Controller' })).toBe('Fan Co');
   });
 
-  it('tags a sensor bar or graph by its type', () => {
-    expect(sensorTypeTag('Temperature')).toBe('TEMP');
-    expect(sensorTypeTag('Control')).toBe('LOAD');
-    expect(sensorTypeTag('Clock')).toBe('CLK');
-    expect(sensorTypeTag('Throughput')).toBe('THROUG');
+  it('tags a sensor bar or graph exactly as the service does', () => {
+    const table: Record<string, string> = {
+      Temperature: 'TEMP', Load: 'LOAD', Control: 'CTRL', Level: 'LVL', Clock: 'CLK', Power: 'PWR', Fan: 'FAN', Voltage: 'VOLT',
+      Data: 'DATA', SmallData: 'DATA', Throughput: 'RATE', Flow: 'FLOW', Frequency: 'FREQ',
+    };
+    for (const [type, tag] of Object.entries(table)) expect(sensorTypeTag(type)).toBe(tag);
+    expect(sensorTypeTag('Humidity')).toBe('HUMI');
+    expect(sensorTypeTag('rpm')).toBe('RPM');
   });
 });
 

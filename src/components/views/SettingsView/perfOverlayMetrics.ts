@@ -43,7 +43,6 @@ const ITEM_LABEL_KEYS: Record<string, string> = {
   'cpu.clock': 'settings.perfOverlay.item.cpu.clock',
   'cpu.power': 'settings.perfOverlay.item.cpu.power',
   'cpu.cores': 'settings.perfOverlay.item.cpu.cores',
-  'cores': 'settings.perfOverlay.item.cpu.cores',
   'ram.used': 'settings.perfOverlay.item.ram.used',
   'system.time': 'settings.perfOverlay.item.system.time',
 };
@@ -80,21 +79,13 @@ export function presetFieldsOf(look: PerfOverlayLook): PerfOverlayLook {
   };
 }
 
-export function setItemMode(items: readonly PerfOverlayItem[], id: string, show: PerfOverlayShow): PerfOverlayItem[] {
-  return items.map(i => (i.id === id ? { ...i, show } : i));
-}
-
-export function setItemColor(items: readonly PerfOverlayItem[], id: string, color: string | null): PerfOverlayItem[] {
-  return items.map(i => (i.id === id ? { ...i, color } : i));
-}
-
-/** Items in the given id order; an id with no item is skipped, an item missing from `order` keeps its place at the end. */
 /** One item with some fields replaced. */
 export const updateItem = (items: readonly PerfOverlayItem[], id: string, patch: Partial<PerfOverlayItem>): PerfOverlayItem[] =>
   items.map(i => (i.id === id ? { ...i, ...patch } : i));
 
 export const removeItem = (items: readonly PerfOverlayItem[], id: string): PerfOverlayItem[] => items.filter(i => i.id !== id);
 
+/** Items in the given id order; an id with no item is skipped, an item missing from `order` keeps its place at the end. */
 export function reorderItems(items: readonly PerfOverlayItem[], order: readonly string[]): PerfOverlayItem[] {
   const byId = new Map(items.map(i => [i.id, i]));
   const out: PerfOverlayItem[] = [];
@@ -156,14 +147,14 @@ export const defaultMetricLabel = (metric: Pick<PerfOverlayMetricSource, 'group'
 /** A new sensor item starts with its hardware's short group, as the service names it. */
 export const defaultSensorLabel = (hardware: Pick<PerfOverlayHardwareSource, 'group'>): string => clampLabel(hardware.group);
 
-/** The small tag a bar or graph of a sensor carries ahead of its track. */
+/** The small tag a bar or graph of a sensor carries ahead of its track; the same table the service draws the overlay with. */
 const SENSOR_TYPE_TAGS: Record<string, string> = {
-  temperature: 'TEMP', load: 'LOAD', control: 'LOAD', level: 'LOAD', clock: 'CLK', power: 'PWR', fan: 'FAN',
-  voltage: 'VOLT', data: 'DATA', smalldata: 'DATA', flow: 'FLOW',
+  temperature: 'TEMP', load: 'LOAD', control: 'CTRL', level: 'LVL', clock: 'CLK', power: 'PWR', fan: 'FAN',
+  voltage: 'VOLT', data: 'DATA', smalldata: 'DATA', throughput: 'RATE', flow: 'FLOW', frequency: 'FREQ',
 };
 
-export const sensorTypeTag = (type: string): string =>
-  SENSOR_TYPE_TAGS[type.toLowerCase()] ?? clampLabel(type).toUpperCase();
+/** A type with no entry gets its first four characters, as the service does. */
+export const sensorTypeTag = (type: string): string => SENSOR_TYPE_TAGS[type.toLowerCase()] ?? type.toUpperCase().slice(0, 4);
 
 /** The sensor types (as the monitoring list names them) an auto metric can be pointed at, so its picker lists only fitting sensors. Null: any sensor. */
 const METRIC_SENSOR_TYPES: Record<string, readonly string[]> = {

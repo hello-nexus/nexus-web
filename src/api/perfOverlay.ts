@@ -22,8 +22,8 @@ export interface PerfOverlayItem {
   /** A hardware sensor id, from any hardware; it wins over `metric`. Null or absent means the metric alone. */
   sensor?: string | null;
   show: PerfOverlayShow;
-  /** Null uses the overlay's value color. */
-  color: string | null;
+  /** Omitted (or null) uses the overlay's value color. */
+  color?: string | null;
 }
 
 /** A metric the picker offers: a frame stat or an auto-resolved hardware metric. */
@@ -89,8 +89,8 @@ export interface PerfOverlayPreset {
   /** A built-in id (`fps`, `frames`, ...) or `u-<guid>` for a saved one. */
   id: string;
   builtIn: boolean;
-  /** Null for a built-in: the web localizes its name from the id. */
-  name: string | null;
+  /** Omitted for a built-in the user has not renamed: the web localizes its name from the id. */
+  name?: string;
   /** The effective look: a built-in's stored edits if it has any, else its own; a saved preset's current look. */
   config: PerfOverlayLook;
 }
@@ -101,7 +101,7 @@ export interface PerfOverlaySettings extends PerfOverlayLook {
   displayId: string;
   hideFromCapture: boolean;
   corner: PerfOverlayCorner;
-  /** Pixels inward from the anchored edges at full scale. */
+  /** Percent, 0 to 100, of a quarter of the display's width (X) or height (Y), inward from the anchored edges. */
   offsetX: number;
   offsetY: number;
   scalePercent: number;

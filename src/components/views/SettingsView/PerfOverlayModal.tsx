@@ -60,7 +60,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
   const { t } = useTranslation();
   const { state, apply } = api;
   const [displays, setDisplays] = useState<TopologyDisplay[]>([]);
-  // Control values mid-gesture, so a slider thumb, a swatch and the position map follow a drag; the service hears only the release.
+  // Control values mid-gesture, so a slider thumb or a swatch follows a drag; the service hears only the release.
   const [drafts] = useState(() => new PerfOverlayDrafts());
   const [saveOpen, setSaveOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<PerfOverlayPreset | null>(null);

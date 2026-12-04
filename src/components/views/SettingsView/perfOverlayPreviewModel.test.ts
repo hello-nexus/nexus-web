@@ -51,12 +51,10 @@ describe('buildStackedLines', () => {
     expect(shape(lines)).toEqual([['bar', 'RAM', ['a']], ['time', '', ['b']], ['numbers', 'FPS', ['c']]]);
   });
 
-  it('draws the cores bars on a line of their own, for either id', () => {
-    for (const metric of ['cores', 'cpu.cores']) {
-      const lines = buildStackedLines([m('a', 'cpu.load', 'CPU', 'bar'), m('b', metric, 'CPU', 'bar')]);
-      expect(lines[1]).toMatchObject({ kind: 'bar', subLabel: 'CORES', label: '' });
-      expect(lines[1]!.cells[0]!.cores.length).toBeGreaterThan(4);
-    }
+  it('draws the cores bars on a line of their own', () => {
+    const lines = buildStackedLines([m('a', 'cpu.load', 'CPU', 'bar'), m('b', 'cpu.cores', 'CPU', 'bar')]);
+    expect(lines[1]).toMatchObject({ kind: 'bar', subLabel: 'CORES', label: '' });
+    expect(lines[1]!.cells[0]!.cores.length).toBeGreaterThan(4);
   });
 
   it('returns nothing for no items', () => {

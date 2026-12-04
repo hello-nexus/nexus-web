@@ -20,14 +20,7 @@ export interface PerfOverlayApi {
   resetPart: (part: PerfOverlayPart) => Promise<PresetOutcome>;
 }
 
-/**
- * The overlay's service state: read on mount and on every `prefs` signal (the hotkey and tray flip `enabled`
- * from outside), written with optimistic patches. Each write builds on the optimistic state its predecessors
- * left, so only the answer to the LAST write issued is applied: an earlier answer arriving late, or after a
- * newer edit, would otherwise wipe that edit. Whenever the last write in flight settles, one trailing read settles
- * the UI on what the service holds: a rejected write, or two writes the service applied in the other order, would
- * otherwise leave a value it does not have. The read is ticket-guarded, so it never clobbers a newer edit.
- */
+/** The overlay's service state: optimistic writes applied in ticket order, with one trailing read after the last write settles. */
 export function usePerfOverlay(serviceOnline: boolean, isWindows: boolean): PerfOverlayApi {
   const [state, setState] = useState<PerfOverlayState | null>(null);
   // Writes in flight, and a ticket counter that orders them.

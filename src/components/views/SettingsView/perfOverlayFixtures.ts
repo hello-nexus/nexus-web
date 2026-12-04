@@ -4,7 +4,7 @@ import type {
 } from '../../../api/perfOverlay';
 
 export const metricItem = (id: string, metric: string, label: string, show: PerfOverlayItem['show'] = 'number'): PerfOverlayItem =>
-  ({ id, label, metric, show, color: null });
+  ({ id, label, metric, show });
 
 const metricSource = (metric: string, group: string, modes: PerfOverlayMetricSource['modes'], resolvedName: string | null = null, available = true): PerfOverlayMetricSource =>
   ({ metric, name: metric, group, unit: '', modes, available, resolvedName });
@@ -59,11 +59,11 @@ const baseLook: PerfOverlayLook = {
 };
 
 export const PRESETS: PerfOverlayPreset[] = [
-  { id: 'fps', builtIn: true, name: null, config: { ...baseLook, items: [metricItem('i1', 'fps', 'FPS')] } },
-  { id: 'frames', builtIn: true, name: null, config: { ...baseLook, items: [metricItem('i1', 'fps', 'FPS'), metricItem('i2', 'frametime', 'FPS', 'graph')] } },
-  { id: 'strip', builtIn: true, name: null, config: { ...baseLook, layout: 'strip', plateOpacity: 60 } },
-  { id: 'standard', builtIn: true, name: null, config: baseLook },
-  { id: 'detailed', builtIn: true, name: null, config: { ...baseLook, plateOpacity: 70, graphSize: 'large' } },
+  { id: 'fps', builtIn: true, config: { ...baseLook, items: [metricItem('i1', 'fps', 'FPS')] } },
+  { id: 'frames', builtIn: true, config: { ...baseLook, items: [metricItem('i1', 'fps', 'FPS'), metricItem('i2', 'frametime', 'FPS', 'graph')] } },
+  { id: 'strip', builtIn: true, config: { ...baseLook, layout: 'strip', plateOpacity: 60 } },
+  { id: 'standard', builtIn: true, config: baseLook },
+  { id: 'detailed', builtIn: true, config: { ...baseLook, plateOpacity: 70, graphSize: 'large' } },
   { id: 'u-1', builtIn: false, name: 'My strip', config: { ...baseLook, layout: 'strip' } },
 ];
 

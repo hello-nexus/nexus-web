@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { presetResultFromStatus, withLabels, type PerfOverlayState } from './perfOverlay';
 
-const item = (label: string | null | undefined) => ({ id: 'a', metric: 'fps', show: 'number' as const, color: null, label: label as string });
+const item = (label: string | null | undefined) => ({ id: 'a', metric: 'fps', show: 'number' as const, label: label as string });
 const state = (items: ReturnType<typeof item>[]): PerfOverlayState => ({
-  items, presets: [{ id: 'fps', builtIn: true, name: null, config: { items } }],
+  items, presets: [{ id: 'fps', builtIn: true, config: { items } }],
 } as unknown as PerfOverlayState);
 
 describe('withLabels', () => {

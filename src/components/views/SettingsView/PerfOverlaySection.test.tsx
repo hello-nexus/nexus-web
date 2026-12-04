@@ -254,12 +254,6 @@ describe('PerfOverlaySection', () => {
       expect(within(dialog).getByRole('button', { name: 'settings.perfOverlay.presets.renameNamed:My strip' })).toBeInTheDocument();
     });
 
-    it('has no Custom card, even for a stored custom preset id', async () => {
-      const dialog = await openModal({ preset: 'custom' });
-      expect(within(dialog).queryByText('settings.perfOverlay.preset.custom')).toBeNull();
-    });
-
-
     it('sends a look edit as a plain patch, with nothing about a modified state', async () => {
       await openModal();
       fireEvent.click(await screen.findByRole('switch', { name: /look\.outline/ }));
@@ -483,7 +477,7 @@ describe('PerfOverlaySection', () => {
       fireEvent.click(rowButton(/gpu\.fan/));
       expect(screen.getByTestId('sensor-picker')).toHaveAttribute('data-auto-active', 'true');
       fireEvent.click(screen.getByRole('button', { name: 'pick-mb-fan' }));
-      await waitFor(() => expect(lastPatch().items![0]).toEqual({ id: 'i1', label: 'GPU', metric: 'gpu.fan', sensor: 'mb/fan/3', show: 'number', color: null }));
+      await waitFor(() => expect(lastPatch().items![0]).toEqual({ id: 'i1', label: 'GPU', metric: 'gpu.fan', sensor: 'mb/fan/3', show: 'number' }));
     });
 
     it('returns an overridden row to Auto with a null sensor, keeping the metric', async () => {
@@ -494,7 +488,7 @@ describe('PerfOverlaySection', () => {
       expect(picker).toHaveAttribute('data-category', 'motherboard');
       expect(picker).toHaveAttribute('data-sensor', 'mb/fan/3');
       fireEvent.click(screen.getByRole('button', { name: 'pick-auto' }));
-      await waitFor(() => expect(lastPatch().items![0]).toEqual({ id: 'i1', label: 'GPU', metric: 'gpu.fan', sensor: null, show: 'number', color: null }));
+      await waitFor(() => expect(lastPatch().items![0]).toEqual({ id: 'i1', label: 'GPU', metric: 'gpu.fan', sensor: null, show: 'number' }));
     });
 
     it('shows the sensor name on a collapsed row when overridden, else the metric name', async () => {
@@ -696,7 +690,7 @@ describe('PerfOverlaySection', () => {
         document.dispatchEvent(new Event('visibilitychange'));
       };
 
-      it('releases the lease and stops the heartbeat when the page is hidden, and takes it back when visible', async () => {
+      it('releases the lease and stops the heartbeat when the page is hidden, and takes it back under a new id when visible', async () => {
         vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
         await openModal();
         const client = vi.mocked(setPerfOverlayEditing).mock.calls[0]![1];
@@ -708,10 +702,13 @@ describe('PerfOverlaySection', () => {
           await act(async () => { vi.advanceTimersByTime(20000); });
           expect(setPerfOverlayEditing).not.toHaveBeenCalled();
           await act(async () => { setVisibility('visible'); });
-          expect(setPerfOverlayEditing).toHaveBeenCalledWith(true, client);
+          const back = vi.mocked(setPerfOverlayEditing).mock.calls[0]!;
+          expect(back[0]).toBe(true);
+          // A quick return must not reuse the released id: its first heartbeat would count as a late one.
+          expect(back[1]).not.toBe(client);
           vi.mocked(setPerfOverlayEditing).mockClear();
           await act(async () => { vi.advanceTimersByTime(5000); });
-          expect(setPerfOverlayEditing).toHaveBeenCalledWith(true, client);
+          expect(setPerfOverlayEditing).toHaveBeenCalledWith(true, back[1]);
         } finally {
           setVisibility('visible');
         }

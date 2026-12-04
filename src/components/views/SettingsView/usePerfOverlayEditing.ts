@@ -11,14 +11,7 @@ export function newEditingClientId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
-/**
- * Holds the editing lease while the customization modal is open and its page is visible, so the desktop overlay
- * draws every item even without a reading and the user can place things by looking at the real thing. The lease is
- * sent on open, renewed on a heartbeat, and released on close, on unmount and, best effort, when the page is
- * hidden or its tab is. A hidden page stops the heartbeat (a minimized dashboard must not keep placeholders on,
- * and a throttled timer would flap the lease); becoming visible again takes the lease back.
- * Opening also switches the overlay on if it was off, once per open, as an ordinary `enabled` write.
- */
+/** Holds the editing lease while the modal is open and visible (renewed on a heartbeat, released on hide, close and unmount), and switches the overlay on once per open. */
 export function usePerfOverlayEditing(
   open: boolean, serviceOnline: boolean, enabled: boolean | null, turnOn: () => void,
 ): void {
@@ -26,17 +19,21 @@ export function usePerfOverlayEditing(
 
   useEffect(() => {
     if (!open || !serviceOnline) return;
-    const client = newEditingClientId();
+    let client = newEditingClientId();
+    // After a release the service ignores a late heartbeat from the same holder for a moment, so a return takes a new id.
+    let released = false;
     let beat: number | null = null;
     const stop = () => {
       if (beat !== null) { window.clearInterval(beat); beat = null; }
     };
     const start = () => {
       stop();
+      if (released) { client = newEditingClientId(); released = false; }
       void setPerfOverlayEditing(true, client);
       beat = window.setInterval(() => { void setPerfOverlayEditing(true, client); }, EDITING_HEARTBEAT_MS);
     };
     const release = (keepalive = false) => {
+      released = true;
       void (keepalive ? setPerfOverlayEditing(false, client, true) : setPerfOverlayEditing(false, client));
     };
     const onVisibility = () => {
