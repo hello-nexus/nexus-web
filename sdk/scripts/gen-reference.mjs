@@ -177,7 +177,7 @@ const BLURBS = {
   Markdown: 'Markdown text drawn by the host: paragraphs, headings, lists, bold, italic, code and https links. No HTML, no images.',
   Calendar: 'A month grid with header arrows and a year view. Days are `YYYY-MM-DD` strings.',
   Brush: 'A strip to pan, resize and zoom a window of a time domain. Pairs with a `Chart` in axis mode.',
-  Popover: 'A card shown beside a trigger while `open`, kept inside the tile. Two children: the trigger, then the content.',
+  Popover: 'A card shown beside the `trigger` prop while `open`, kept inside the tile. Its children are the card content.',
   DatePicker: 'A date field with a month popup, kept inside the tile. Days are `YYYY-MM-DD` strings.',
   EmojiPicker: 'A grid of native emoji in categories, with optional search.',
   TimezonePicker: 'A searchable list of IANA time zones, with a system zone entry.',

@@ -962,7 +962,7 @@ A hover and focus tooltip around one child. Host element: `ui-tooltip`.
 
 #### `Popover`
 
-A card shown beside a trigger while `open`, kept inside the tile. Two children: the trigger, then the content. Host element: `ui-popover`.
+A card shown beside the `trigger` prop while `open`, kept inside the tile. Its children are the card content. Host element: `ui-popover`.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |

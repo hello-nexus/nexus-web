@@ -4761,7 +4761,7 @@
       "name": "Popover",
       "element": "ui-popover",
       "category": "Composites hosted natively",
-      "purpose": "A card shown beside a trigger while `open`, kept inside the tile. Two children: the trigger, then the content.",
+      "purpose": "A card shown beside the `trigger` prop while `open`, kept inside the tile. Its children are the card content.",
       "takesChildren": true,
       "props": [
         {
