@@ -1,0 +1,17 @@
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.calendar-widget",
+  "name": "Calendar Widget",
+  "version": "0.1.0",
+  "description": "A month grid and a date field.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13-0",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x4", "4x4"],
+  "default_size": "4x4",
+  "capabilities": {
+    "config": false,
+    "code": "worker"
+  }
+}

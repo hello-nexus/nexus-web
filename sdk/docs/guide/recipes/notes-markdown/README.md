@@ -1,0 +1,1 @@
+Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. Editing goes through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` wrapping `EmojiPicker`: the first child is the trigger, the second the content.

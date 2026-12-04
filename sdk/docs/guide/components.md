@@ -777,6 +777,37 @@ A strip to pan, resize and zoom a window of a time domain. Pairs with a `Chart` 
 | `onInput` | `(range: [number, number]) => void` | no | Fires while dragging, throttled. |
 | `onChange` | `(range: [number, number]) => void` | no | Fires once on release. |
 
+#### `DatePicker`
+
+A date field with a month popup, kept inside the tile. Days are `YYYY-MM-DD` strings. Host element: `ui-datepicker`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `string` | yes | The chosen day. The picked day shows at once, and reverts to this value if you do not change it within a short wait (see Limits). |
+| `min` | `string` | no | Days before this one cannot be picked. |
+| `max` | `string` | no | Days after this one cannot be picked. |
+| `ariaLabel` | `string` | no | The accessible name of the field. |
+| `onChange` | `(day: string) => void` | no |  |
+
+#### `EmojiPicker`
+
+A grid of native emoji in categories, with optional search. Host element: `ui-emojipicker`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `string` | no | The chosen emoji, highlighted. It follows the user at once, and reverts to this value if you do not change it within a short wait (see Limits). |
+| `searchable` | `boolean` | no | Adds a search field above the categories. |
+| `onSelect` | `(emoji: string) => void` | no |  |
+
+#### `TimezonePicker`
+
+A searchable list of IANA time zones, with a system zone entry. Host element: `ui-timezonepicker`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `string \| null` | yes | An IANA zone id such as `Europe/Berlin`, or `null` to follow the system zone. The choice shows at once, and reverts to this value if you do not change it within a short wait (see Limits). |
+| `onChange` | `(timezone: string \| null) => void` | no | Gets the chosen zone id, or `null` for the system zone. |
+
 ### Composites hosted natively
 
 #### `Canvas`
@@ -929,6 +960,19 @@ A hover and focus tooltip around one child. Host element: `ui-tooltip`.
 | `side` | `'top' \| 'bottom' \| 'left' \| 'right'` | no |  |
 | `children` | `ReactNode` | no |  |
 
+#### `Popover`
+
+A card shown beside a trigger while `open`, kept inside the tile. Two children: the trigger, then the content. Host element: `ui-popover`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `open` | `boolean` | yes |  |
+| `placement` | `'bottom-start' \| 'bottom-end' \| 'right-start' \| 'right-end' \| 'top-start' \| 'top-end' \| 'left-start'` | no | Where the card opens: `bottom-start` (default), `bottom-end`, `right-start`, `right-end`, `top-start`, `top-end` or `left-start`. It flips or shifts when there is no room. |
+| `role` | `'dialog' \| 'menu'` | no | The card's accessible role: `dialog` (default) or `menu`. |
+| `ariaLabel` | `string` | no | The accessible name of the card. |
+| `onClose` | `() => void` | no |  |
+| `children` | `ReactNode` | no |  |
+
 ### Supporting types
 
 #### `SliderMark`
@@ -953,16 +997,29 @@ The transform of a `Manipulable`: centre as 0..1 of the layer box, scale multipl
 | `scale` | `number` | yes |  |
 | `rotation` | `number` | yes |  |
 
+#### `ChartCandle`
+
+One candle of a `mode: 'candle'` series. `t` is epoch milliseconds (the index when omitted); the host widens `h` and `l` to hold `o` and `c`. A close at or above the open draws in the good tone, a lower close in the bad tone.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `t` | `number` | no |  |
+| `o` | `number` | yes |  |
+| `h` | `number` | yes |  |
+| `l` | `number` | yes |  |
+| `c` | `number` | yes |  |
+
 #### `ChartSeriesInput`
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `values` | `number[]` | yes |  |
+| `values` | `number[]` | no | The y values. Not used by a candle series, which sends `candles` instead. |
+| `candles` | `ChartCandle[]` | no | Axis mode, candle series: the candles (see Limits). |
 | `tone` | `UiColor` | no |  |
 | `area` | `boolean` | no |  |
 | `x` | `number[]` | no | Axis mode: the time of each value, in epoch milliseconds. Without it the index is the x. |
 | `name` | `string` | no | Axis mode: the legend and tooltip name. |
-| `mode` | `'line' \| 'bar'` | no | Axis mode: draw this series as `line` or `bar`; overrides the chart `mode`. |
+| `mode` | `'line' \| 'bar' \| 'candle'` | no | Axis mode: draw this series as `line`, `bar` or `candle`; overrides the chart `mode`. A candle series reads `candles`, ignores `tone`, and implies `axes`. |
 
 #### `ChartThreshold`
 
@@ -1120,10 +1177,11 @@ The host clamps these author values. Anything outside is held to the nearest lim
 | `Chart` `decimals` | 0 to 4 (2 by default) |
 | `Chart` `xTicks`, `yTicks` | 2 to 12 |
 | `Chart` `thresholds`, `bands` | 8 and 16 entries |
+| `Chart` candle series | 500 candles |
 | `Brush` `silhouette` | 200 points |
 | `Chart` (axis mode) `height` | 40 to 600 pixels (160 by default) |
 | `Brush` `height` | 24 to 120 pixels |
-| `StatusRow` `toggle`, `Calendar` `selected` and `month`, `Brush` `range`, `ChipGroup` `multiple` | a change you do not apply reverts after 2000 milliseconds |
+| `StatusRow` `toggle`, `Calendar` `selected` and `month`, `DatePicker` `value`, `EmojiPicker` `value`, `TimezonePicker` `value`, `Brush` `range`, `ChipGroup` `multiple` | a change you do not apply reverts after 2000 milliseconds |
 | `Brush` `onInput` | at most one event per 100 milliseconds while dragging |
 | `Markdown` `value` | 20000 characters, 200 blocks, 300 list items |
 | `Markdown` links | `https:` only, at most 2048 characters; anything else shows its label as plain text |
@@ -1132,7 +1190,7 @@ The host clamps these author values. Anything outside is held to the nearest lim
 | `Animate` `duration` | `fast` 150, `normal` 250, `slow` 400 milliseconds |
 | `Sprite`, `Manipulable` `glide` | `fast` 80, `normal` 140, `slow` 240 milliseconds |
 
-Components and props added in the last two rounds (`Checkbox`, `Avatar`, `Stat`, `InfoRows`, `Pager`, `Swatches`, `InfoTip`, `Notice`, `Tabs`, `SettingRow`, `StatusRow`, `Calendar`, `Brush`, `PromptDialog`, `Markdown`, `Animate`, the axis mode and bars of `Chart`, and the new props on existing components) do not exist in an older Nexus host: the runtime it loads lacks them, so they render nothing. An app that uses them should set `min_nexus_version` in its manifest to the first release that has them.
+Components and props added in the last two rounds (`Checkbox`, `Avatar`, `Stat`, `InfoRows`, `Pager`, `Swatches`, `InfoTip`, `Notice`, `Tabs`, `SettingRow`, `StatusRow`, `Calendar`, `Brush`, `PromptDialog`, `Markdown`, `Animate`, `Popover`, `DatePicker`, `EmojiPicker`, `TimezonePicker`, the axis mode, bars and candles of `Chart`, and the new props on existing components) do not exist in an older Nexus host: the runtime it loads lacks them, so they render nothing. An app that uses them should set `min_nexus_version` in its manifest to the first release that has them.
 
 `Text` `tabular` draws fixed-width digit cells only for the `value` form, and not with `mono` or `copyable`; with children it only asks the font for tabular figures. `fit` also works with `value` only.
 
@@ -1166,6 +1224,27 @@ Bars take `mode="bar"` on the chart or on a series, and sit side by side when th
 <Chart axes series={[{ x: times, values: loads, mode: 'bar' }]} />
 <Brush domain={[start, end]} range={window} onChange={setWindow} edgeLabels />
 ```
+
+A series with `mode: 'candle'` sends `candles` of `{ t, o, h, l, c }` instead of `values`. A close at or above the open draws in the good tone and a lower close in the bad tone; the tooltip lists open, high, low and close. Candles are opt-in and need no other prop:
+
+```tsx
+<Chart height={200} unit="W" series={[{ name: 'Power', mode: 'candle', candles }]} />
+```
+
+## Popups stay inside the tile
+
+`Select` menus, `Tooltip` and `InfoTip` bubbles, `Popover` and the `DatePicker` popup are kept inside the tile that hosts them: they shift, flip or shrink instead of drawing over neighboring tiles. A popup wider or taller than the tile is cut at its edge, so keep `Popover` content small.
+
+`Popover` takes exactly two children, the trigger and then the content. Flip `open` from the trigger and set it to false in `onClose`:
+
+```tsx
+<Popover open={open} onClose={() => setOpen(false)} placement="bottom-end">
+  <Button label="Options" onPress={() => setOpen(!open)} />
+  <Stack gap={8}><Text value="Refresh every" /><Stepper value={sec} min={1} max={60} onChange={setSec} /></Stack>
+</Popover>
+```
+
+The user can always close a `Popover`: an outside press, Escape or a scroll hides it at once and fires `onClose`, whether or not you act on it, and it shows again only when `open` goes from false to true. `DatePicker` takes `value`, `min` and `max` as `YYYY-MM-DD` days. `EmojiPicker` sends no emoji list; the host owns the data and `onSelect` carries the chosen emoji. `TimezonePicker` takes an IANA zone id, or `null` for the system zone.
 
 ## Markdown, rows and dialogs
 

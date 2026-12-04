@@ -1187,6 +1187,37 @@ A strip to pan, resize and zoom a window of a time domain. Pairs with a `Chart` 
 | `onInput` | `(range: [number, number]) => void` | no | Fires while dragging, throttled. |
 | `onChange` | `(range: [number, number]) => void` | no | Fires once on release. |
 
+#### `DatePicker`
+
+A date field with a month popup, kept inside the tile. Days are `YYYY-MM-DD` strings. Host element: `ui-datepicker`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `string` | yes | The chosen day. The picked day shows at once, and reverts to this value if you do not change it within a short wait (see Limits). |
+| `min` | `string` | no | Days before this one cannot be picked. |
+| `max` | `string` | no | Days after this one cannot be picked. |
+| `ariaLabel` | `string` | no | The accessible name of the field. |
+| `onChange` | `(day: string) => void` | no |  |
+
+#### `EmojiPicker`
+
+A grid of native emoji in categories, with optional search. Host element: `ui-emojipicker`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `string` | no | The chosen emoji, highlighted. It follows the user at once, and reverts to this value if you do not change it within a short wait (see Limits). |
+| `searchable` | `boolean` | no | Adds a search field above the categories. |
+| `onSelect` | `(emoji: string) => void` | no |  |
+
+#### `TimezonePicker`
+
+A searchable list of IANA time zones, with a system zone entry. Host element: `ui-timezonepicker`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `string \| null` | yes | An IANA zone id such as `Europe/Berlin`, or `null` to follow the system zone. The choice shows at once, and reverts to this value if you do not change it within a short wait (see Limits). |
+| `onChange` | `(timezone: string \| null) => void` | no | Gets the chosen zone id, or `null` for the system zone. |
+
 ### Composites hosted natively
 
 #### `Canvas`
@@ -1339,6 +1370,19 @@ A hover and focus tooltip around one child. Host element: `ui-tooltip`.
 | `side` | `'top' \| 'bottom' \| 'left' \| 'right'` | no |  |
 | `children` | `ReactNode` | no |  |
 
+#### `Popover`
+
+A card shown beside a trigger while `open`, kept inside the tile. Two children: the trigger, then the content. Host element: `ui-popover`.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `open` | `boolean` | yes |  |
+| `placement` | `'bottom-start' \| 'bottom-end' \| 'right-start' \| 'right-end' \| 'top-start' \| 'top-end' \| 'left-start'` | no | Where the card opens: `bottom-start` (default), `bottom-end`, `right-start`, `right-end`, `top-start`, `top-end` or `left-start`. It flips or shifts when there is no room. |
+| `role` | `'dialog' \| 'menu'` | no | The card's accessible role: `dialog` (default) or `menu`. |
+| `ariaLabel` | `string` | no | The accessible name of the card. |
+| `onClose` | `() => void` | no |  |
+| `children` | `ReactNode` | no |  |
+
 ### Supporting types
 
 #### `SliderMark`
@@ -1363,16 +1407,29 @@ The transform of a `Manipulable`: centre as 0..1 of the layer box, scale multipl
 | `scale` | `number` | yes |  |
 | `rotation` | `number` | yes |  |
 
+#### `ChartCandle`
+
+One candle of a `mode: 'candle'` series. `t` is epoch milliseconds (the index when omitted); the host widens `h` and `l` to hold `o` and `c`. A close at or above the open draws in the good tone, a lower close in the bad tone.
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `t` | `number` | no |  |
+| `o` | `number` | yes |  |
+| `h` | `number` | yes |  |
+| `l` | `number` | yes |  |
+| `c` | `number` | yes |  |
+
 #### `ChartSeriesInput`
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `values` | `number[]` | yes |  |
+| `values` | `number[]` | no | The y values. Not used by a candle series, which sends `candles` instead. |
+| `candles` | `ChartCandle[]` | no | Axis mode, candle series: the candles (see Limits). |
 | `tone` | `UiColor` | no |  |
 | `area` | `boolean` | no |  |
 | `x` | `number[]` | no | Axis mode: the time of each value, in epoch milliseconds. Without it the index is the x. |
 | `name` | `string` | no | Axis mode: the legend and tooltip name. |
-| `mode` | `'line' \| 'bar'` | no | Axis mode: draw this series as `line` or `bar`; overrides the chart `mode`. |
+| `mode` | `'line' \| 'bar' \| 'candle'` | no | Axis mode: draw this series as `line`, `bar` or `candle`; overrides the chart `mode`. A candle series reads `candles`, ignores `tone`, and implies `axes`. |
 
 #### `ChartThreshold`
 
@@ -1530,10 +1587,11 @@ The host clamps these author values. Anything outside is held to the nearest lim
 | `Chart` `decimals` | 0 to 4 (2 by default) |
 | `Chart` `xTicks`, `yTicks` | 2 to 12 |
 | `Chart` `thresholds`, `bands` | 8 and 16 entries |
+| `Chart` candle series | 500 candles |
 | `Brush` `silhouette` | 200 points |
 | `Chart` (axis mode) `height` | 40 to 600 pixels (160 by default) |
 | `Brush` `height` | 24 to 120 pixels |
-| `StatusRow` `toggle`, `Calendar` `selected` and `month`, `Brush` `range`, `ChipGroup` `multiple` | a change you do not apply reverts after 2000 milliseconds |
+| `StatusRow` `toggle`, `Calendar` `selected` and `month`, `DatePicker` `value`, `EmojiPicker` `value`, `TimezonePicker` `value`, `Brush` `range`, `ChipGroup` `multiple` | a change you do not apply reverts after 2000 milliseconds |
 | `Brush` `onInput` | at most one event per 100 milliseconds while dragging |
 | `Markdown` `value` | 20000 characters, 200 blocks, 300 list items |
 | `Markdown` links | `https:` only, at most 2048 characters; anything else shows its label as plain text |
@@ -1542,7 +1600,7 @@ The host clamps these author values. Anything outside is held to the nearest lim
 | `Animate` `duration` | `fast` 150, `normal` 250, `slow` 400 milliseconds |
 | `Sprite`, `Manipulable` `glide` | `fast` 80, `normal` 140, `slow` 240 milliseconds |
 
-Components and props added in the last two rounds (`Checkbox`, `Avatar`, `Stat`, `InfoRows`, `Pager`, `Swatches`, `InfoTip`, `Notice`, `Tabs`, `SettingRow`, `StatusRow`, `Calendar`, `Brush`, `PromptDialog`, `Markdown`, `Animate`, the axis mode and bars of `Chart`, and the new props on existing components) do not exist in an older Nexus host: the runtime it loads lacks them, so they render nothing. An app that uses them should set `min_nexus_version` in its manifest to the first release that has them.
+Components and props added in the last two rounds (`Checkbox`, `Avatar`, `Stat`, `InfoRows`, `Pager`, `Swatches`, `InfoTip`, `Notice`, `Tabs`, `SettingRow`, `StatusRow`, `Calendar`, `Brush`, `PromptDialog`, `Markdown`, `Animate`, `Popover`, `DatePicker`, `EmojiPicker`, `TimezonePicker`, the axis mode, bars and candles of `Chart`, and the new props on existing components) do not exist in an older Nexus host: the runtime it loads lacks them, so they render nothing. An app that uses them should set `min_nexus_version` in its manifest to the first release that has them.
 
 `Text` `tabular` draws fixed-width digit cells only for the `value` form, and not with `mono` or `copyable`; with children it only asks the font for tabular figures. `fit` also works with `value` only.
 
@@ -1576,6 +1634,27 @@ Bars take `mode="bar"` on the chart or on a series, and sit side by side when th
 <Chart axes series={[{ x: times, values: loads, mode: 'bar' }]} />
 <Brush domain={[start, end]} range={window} onChange={setWindow} edgeLabels />
 ```
+
+A series with `mode: 'candle'` sends `candles` of `{ t, o, h, l, c }` instead of `values`. A close at or above the open draws in the good tone and a lower close in the bad tone; the tooltip lists open, high, low and close. Candles are opt-in and need no other prop:
+
+```tsx
+<Chart height={200} unit="W" series={[{ name: 'Power', mode: 'candle', candles }]} />
+```
+
+## Popups stay inside the tile
+
+`Select` menus, `Tooltip` and `InfoTip` bubbles, `Popover` and the `DatePicker` popup are kept inside the tile that hosts them: they shift, flip or shrink instead of drawing over neighboring tiles. A popup wider or taller than the tile is cut at its edge, so keep `Popover` content small.
+
+`Popover` takes exactly two children, the trigger and then the content. Flip `open` from the trigger and set it to false in `onClose`:
+
+```tsx
+<Popover open={open} onClose={() => setOpen(false)} placement="bottom-end">
+  <Button label="Options" onPress={() => setOpen(!open)} />
+  <Stack gap={8}><Text value="Refresh every" /><Stepper value={sec} min={1} max={60} onChange={setSec} /></Stack>
+</Popover>
+```
+
+The user can always close a `Popover`: an outside press, Escape or a scroll hides it at once and fires `onClose`, whether or not you act on it, and it shows again only when `open` goes from false to true. `DatePicker` takes `value`, `min` and `max` as `YYYY-MM-DD` days. `EmojiPicker` sends no emoji list; the host owns the data and `onSelect` carries the chosen emoji. `TimezonePicker` takes an IANA zone id, or `null` for the system zone.
 
 ## Markdown, rows and dialogs
 
@@ -2535,6 +2614,66 @@ File `manifest.json`:
 }
 ```
 
+## calendar-widget
+
+Calendar Widget. Path A. Use it when the user picks days. `Calendar` is the always-visible month grid and `DatePicker` is the compact field that opens the same grid in a popup kept inside the tile. Both speak `YYYY-MM-DD` strings in local time, follow the user's date format and show a pick at once. Use `min` and `max` to disable days.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useLocalState } from '@hello-nexus/sdk';
+import { Stack, Text, Calendar, DatePicker, Button } from '@hello-nexus/sdk/ui';
+
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+function App() {
+  // Days are YYYY-MM-DD strings in the user's local time, so the app never handles time zones.
+  const [s, set] = useLocalState({ day: today(), deadline: '' });
+  const deadline = s.deadline || s.day;
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      <Calendar selected={s.day} min="2020-01-01" onPick={(day) => set({ day })} />
+      <Stack direction="row" gap={8} align="center" justify="between">
+        <Text value="Deadline" tone="text-dim" size={12} />
+        {/* The popup stays inside the tile, so a small tile shows a short, scrollable month. */}
+        <DatePicker value={deadline} min={s.day} ariaLabel="Deadline" onChange={(day) => set({ deadline: day })} />
+      </Stack>
+      <Stack direction="row" gap={8} align="center" justify="between">
+        <Text value={`Picked ${s.day}`} size={12} tabular />
+        <Button label="Today" size="sm" onPress={() => set({ day: today() })} />
+      </Stack>
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.calendar-widget",
+  "name": "Calendar Widget",
+  "version": "0.1.0",
+  "description": "A month grid and a date field.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13-0",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x4", "4x4"],
+  "default_size": "4x4",
+  "capabilities": {
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
 ## device-list
 
 Device List. Path A. Use it for a list of records that can run long: `Tabs` filter, `InfoRows` show label and value rows, and `Pager` pages through them (it renders nothing for a single page). The page number is clamped on every render because the data can shrink while you are on a later page. `InfoRows`, `Tabs` and `Pager` are newer components, so the manifest sets `min_nexus_version`.
@@ -2657,6 +2796,156 @@ function App() {
 
 // The only registration. Forgetting it gives a blank tile and no error.
 mount(App);
+```
+
+## history-chart
+
+History Chart. Path A. Use it for a metric the user wants to look back over. Samples carry their own time, so `Chart` runs in axis mode with real time on x and the host formats it by the user's clock setting. A `Brush` under the chart picks the visible window: it follows the user at once and `onChange` fires once on release, which is when the app stores the window. For a plain sparkline of recent values, use the sensor-chart recipe.
+
+File `index.tsx`:
+
+```tsx
+import { useEffect } from 'react';
+import { mount, useLatest, useLocalState, useSensors, useTick } from '@hello-nexus/sdk';
+import { Stack, Text, Chart, Brush } from '@hello-nexus/sdk/ui';
+
+interface Reading { type: string; name: string; value: number; formatted: string }
+
+const SAMPLE_MS = 2000;
+const KEEP = 300;
+
+function App() {
+  const cpu = useSensors('cpu.*') as Reading[];
+  const load = cpu.find((r) => r.type === 'Load' && /total/i.test(r.name)) ?? cpu.find((r) => r.type === 'Load');
+  // Samples carry their own time so the chart x axis is real time, and survive a tile reload.
+  const [s, set] = useLocalState({ times: [] as number[], values: [] as number[], from: 0, to: 0 });
+  const tick = useTick(SAMPLE_MS);
+  const latest = useLatest({ value: load?.value, s, set });
+  useEffect(() => {
+    const { value, s: cur, set: save } = latest.current;
+    if (value === undefined) return;
+    save({ times: [...cur.times, Date.now()].slice(-KEEP), values: [...cur.values, value].slice(-KEEP) });
+  }, [tick, latest]);
+
+  if (s.times.length < 2) return <Text value="Collecting samples..." tone="text-dim" size={12} />;
+  const start = s.times[0];
+  const end = s.times[s.times.length - 1];
+  // A window of zero means nothing was picked yet: show everything.
+  const from = s.to > s.from ? Math.max(s.from, start) : start;
+  const to = s.to > s.from ? Math.min(s.to, end) : end;
+  const shown = s.times.map((t, i) => i).filter((i) => s.times[i] >= from && s.times[i] <= to);
+  return (
+    <Stack direction="column" gap={6} padding={12} grow>
+      <Text value="CPU load" tone="text-dim" size={12} />
+      <Chart
+        axes
+        height={140}
+        unit="%"
+        decimals={0}
+        yDomain={[0, 100]}
+        series={[{ name: 'CPU', tone: 'accent', x: shown.map((i) => s.times[i]), values: shown.map((i) => s.values[i]) }]}
+      />
+      {/* onChange fires once on release; the strip follows the drag by itself in between. */}
+      <Brush
+        domain={[start, end]}
+        range={[from, to]}
+        silhouette={s.times.map((t, i) => ({ t, v: s.values[i] }))}
+        edgeLabels
+        onChange={([a, b]) => set({ from: a, to: b })}
+      />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.history-chart",
+  "name": "History Chart",
+  "version": "0.1.0",
+  "description": "CPU load history with a brush to pick the window.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13-0",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x2", "4x4"],
+  "default_size": "4x4",
+  "capabilities": {
+    "sensors.read": ["cpu.*"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## notes-markdown
+
+Notes. Path A. Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. Editing goes through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` wrapping `EmojiPicker`: the first child is the trigger, the second the content.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useLocalState } from '@hello-nexus/sdk';
+import { Stack, Scroll, Text, Markdown, Button, PromptDialog, Popover, EmojiPicker } from '@hello-nexus/sdk/ui';
+
+function App() {
+  const [s, set] = useLocalState({ note: '# Notes\n\nTap **Edit** to change this text.\n\n- Markdown renders in the host\n- Links open only when they are https', editing: false, picking: false });
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      <Scroll direction="vertical" grow>
+        <Markdown value={s.note} size={13} />
+      </Scroll>
+      <Stack direction="row" gap={8} justify="end">
+        {/* Popover takes the trigger first, then the content; set open false in onClose. */}
+        <Popover open={s.picking} placement="top-end" ariaLabel="Add an emoji" onClose={() => set({ picking: false })}>
+          <Button label="Emoji" size="sm" variant="ghost" onPress={() => set({ picking: !s.picking })} />
+          <EmojiPicker searchable onSelect={(emoji) => set({ note: `${s.note} ${emoji}`, picking: false })} />
+        </Popover>
+        <Button label="Edit" size="sm" onPress={() => set({ editing: true })} />
+      </Stack>
+      {/* The user can always cancel; the dialog opens again when editing goes false then true. */}
+      <PromptDialog
+        open={s.editing}
+        title="Edit note"
+        message="One line of text or markdown."
+        initialValue={s.note.split('\n')[0]}
+        required={false}
+        onConfirm={(v) => set({ note: v, editing: false })}
+        onCancel={() => set({ editing: false })}
+      />
+      <Text value={`${s.note.length} characters`} tone="text-dim" size={11} />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.notes-markdown",
+  "name": "Notes",
+  "version": "0.1.0",
+  "description": "A note rendered as markdown, edited through a prompt.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13-0",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x2", "4x2", "4x4"],
+  "default_size": "4x2",
+  "capabilities": {
+    "config": false,
+    "code": "worker"
+  }
+}
 ```
 
 ## now-playing
@@ -2866,6 +3155,90 @@ File `manifest.json`:
     { "key": "max", "type": "number", "label": "Scale maximum", "min": 20, "max": 200, "step": 5, "default": 100 },
     { "key": "tone", "type": "color", "label": "Color", "default": "#ff8800" },
     { "key": "showName", "type": "boolean", "label": "Show the sensor name", "default": true }
+  ]
+}
+```
+
+## status-panel
+
+Status Panel. Path A. Use it for a panel of things the user can see and switch: services, devices, jobs. `StatusRow` is one monitored thing with a chip, a note and an optional `toggle` that flips at once; `SettingRow` puts a control (`Stepper`, `Select`, `Toggle`) beside its label the way native settings pages do. The app stores each change in `useLocalState`, and a switch the app refuses reverts by itself after the wait in the Limits table.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useLocalState, useSettings } from '@hello-nexus/sdk';
+import { Stack, Scroll, SettingRow, StatusRow, Toggle, Select, Stepper, Section } from '@hello-nexus/sdk/ui';
+
+interface Settings { title?: string }
+
+const SERVICES = [
+  { id: 'sync', name: 'Cloud sync', note: 'Last run 4 minutes ago' },
+  { id: 'backup', name: 'Backups', note: 'Next run tonight' },
+  { id: 'update', name: 'Updates', note: 'Checked this morning' },
+];
+
+function App() {
+  const { title = 'Status' } = useSettings<Settings>();
+  // The switches and the pickers answer at once; the app stores what the user chose.
+  const [s, set] = useLocalState({ enabled: { sync: true, backup: true, update: false } as Record<string, boolean>, every: 15, mode: 'balanced' });
+  const running = SERVICES.filter((x) => s.enabled[x.id]).length;
+  return (
+    <Scroll direction="vertical" gap={8} padding={12} grow>
+      <Section title={`${title}: ${running} of ${SERVICES.length} on`} />
+      <Stack direction="column" gap={4}>
+        {SERVICES.map((x) => (
+          <StatusRow
+            key={x.id}
+            name={x.name}
+            note={x.note}
+            chip={{ label: s.enabled[x.id] ? 'On' : 'Off', tone: s.enabled[x.id] ? 'good' : 'text-dim' }}
+            dimmed={!s.enabled[x.id]}
+            toggle={s.enabled[x.id]}
+            onToggle={(on) => set({ enabled: { ...s.enabled, [x.id]: on } })}
+          />
+        ))}
+      </Stack>
+      <SettingRow label="Check every" description="Minutes between runs" state={{ label: `${s.every} min`, tone: 'neutral' }}>
+        <Stepper value={s.every} min={5} max={60} step={5} onChange={(v) => set({ every: v })} />
+      </SettingRow>
+      <SettingRow label="Mode" description="How hard the services work">
+        <Select
+          value={s.mode}
+          options={[{ value: 'quiet', label: 'Quiet' }, { value: 'balanced', label: 'Balanced' }, { value: 'fast', label: 'Fast' }]}
+          onChange={(v) => set({ mode: v })}
+        />
+      </SettingRow>
+      <SettingRow label="Notify on failure">
+        <Toggle value={s.enabled.sync} label="Notify on failure" onChange={(on) => set({ enabled: { ...s.enabled, sync: on } })} />
+      </SettingRow>
+    </Scroll>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.status-panel",
+  "name": "Status Panel",
+  "version": "0.1.0",
+  "description": "A list of services with switches and settings rows.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13-0",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x4", "4x4"],
+  "default_size": "2x4",
+  "capabilities": {
+    "config": true,
+    "code": "worker"
+  },
+  "settings": [
+    { "key": "title", "type": "string", "label": "Title", "default": "Status" }
   ]
 }
 ```
@@ -3112,11 +3485,15 @@ Source checks need the `typescript` package (version 5 or 6), found next to the 
 | Recipe | Path | Use it when |
 | --- | --- | --- |
 | `brightness-control` | A | Use it as the pattern for any control that writes to the host. The slider updates local state on every move (`onInput`), commits once on release (`onChange`) through `useDispatch`, and rolls back to the last confirmed value when the call fails, because a failed dispatch returns `null` and not an error. Every action it calls, the read and the write, is listed in `capabilities.dispatch`. |
+| `calendar-widget` | A | Use it when the user picks days. `Calendar` is the always-visible month grid and `DatePicker` is the compact field that opens the same grid in a popup kept inside the tile. Both speak `YYYY-MM-DD` strings in local time, follow the user's date format and show a pick at once. Use `min` and `max` to disable days. |
 | `device-list` | A | Use it for a list of records that can run long: `Tabs` filter, `InfoRows` show label and value rows, and `Pager` pages through them (it renders nothing for a single page). The page number is clamped on every render because the data can shrink while you are on a later page. `InfoRows`, `Tabs` and `Pager` are newer components, so the manifest sets `min_nexus_version`. |
 | `hand-written-sensor` | B | Use it when you write the module by hand with no toolchain, which is the path an AI agent takes to produce a widget in one file. There are no `import` or `export` statements and no JSX: read `React`, `UI` and `SDK` from `globalThis.__nexusRuntime`, build elements with `createElement`, and call `mount(App)` once. The manifest is the same as for a built app. |
+| `history-chart` | A | Use it for a metric the user wants to look back over. Samples carry their own time, so `Chart` runs in axis mode with real time on x and the host formats it by the user's clock setting. A `Brush` under the chart picks the visible window: it follows the user at once and `onChange` fires once on release, which is when the app stores the window. For a plain sparkline of recent values, use the sensor-chart recipe. |
+| `notes-markdown` | A | Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. Editing goes through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` wrapping `EmojiPicker`: the first child is the trigger, the second the content. |
 | `now-playing` | A | Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it. Frames arrive on player events, not every second, so the app advances the position locally from the frame's arrival time while playing. |
 | `sensor-chart` | A | Use it for anything plotted over time. The app samples a sensor on a `useTick` interval, keeps a fixed-length history in `useLocalState`, and hands the numbers to `Chart` as one area series with a fixed `min` and `max` so the scale does not jump. For one bare line with no axes, use `Sparkline` instead. |
 | `settings-driven` | A | Use it when the user should configure the tile. It declares one setting of every common type in the manifest (`sensor` picker with a `filter`, `select`, `number` with `min` and `max`, `color`, `boolean`), always with a `default`, and reads them live with `useSettings`. The `sensor` picker only lists readings the `sensors.read` globs allow, so grant a family wide enough for it. A `color` setting is a hex string, which the `tone` prop accepts directly. |
+| `status-panel` | A | Use it for a panel of things the user can see and switch: services, devices, jobs. `StatusRow` is one monitored thing with a chip, a note and an optional `toggle` that flips at once; `SettingRow` puts a control (`Stepper`, `Select`, `Toggle`) beside its label the way native settings pages do. The app stores each change in `useLocalState`, and a switch the app refuses reverts by itself after the wait in the Limits table. |
 | `system-monitor` | A | Use it for a read-only dashboard tile that shows several hardware sensors at once. It reads whole families with `useSensors('cpu.*')` and picks readings by `type` and `name`, because exact sensor ids differ per machine, and it lays out from `useSize()` so one component fits every size in the manifest. Start here for any monitoring widget, and swap the `Ring`, `Gauge` and `Stat` for what you need. |
 | `world-clock` | A | Use it for anything time based. `useTick(ms)` re-renders on an interval (pick the slowest interval the display needs), `Intl.DateTimeFormat` does the zone math without a library, and the list of zones is a manifest `text` setting the user edits. It also shows the two-surface form: `mount({ cell, page })` with `"page": true`, where the page hosts the native `WorldClock` map. |
 <!-- /gen:recipe-table -->

@@ -1956,7 +1956,51 @@
                 "item": {
                   "kind": "number"
                 },
-                "required": true
+                "required": false,
+                "doc": "The y values. Not used by a candle series, which sends `candles` instead."
+              },
+              {
+                "name": "candles",
+                "type": "ChartCandle[]",
+                "kind": "array",
+                "item": {
+                  "kind": "object",
+                  "interface": "ChartCandle",
+                  "fields": [
+                    {
+                      "name": "t",
+                      "type": "number",
+                      "kind": "number",
+                      "required": false
+                    },
+                    {
+                      "name": "o",
+                      "type": "number",
+                      "kind": "number",
+                      "required": true
+                    },
+                    {
+                      "name": "h",
+                      "type": "number",
+                      "kind": "number",
+                      "required": true
+                    },
+                    {
+                      "name": "l",
+                      "type": "number",
+                      "kind": "number",
+                      "required": true
+                    },
+                    {
+                      "name": "c",
+                      "type": "number",
+                      "kind": "number",
+                      "required": true
+                    }
+                  ]
+                },
+                "required": false,
+                "doc": "Axis mode, candle series: the candles (see Limits)."
               },
               {
                 "name": "tone",
@@ -1989,14 +2033,15 @@
               },
               {
                 "name": "mode",
-                "type": "'line' | 'bar'",
+                "type": "'line' | 'bar' | 'candle'",
                 "kind": "enum",
                 "values": [
                   "line",
-                  "bar"
+                  "bar",
+                  "candle"
                 ],
                 "required": false,
-                "doc": "Axis mode: draw this series as `line` or `bar`; overrides the chart `mode`."
+                "doc": "Axis mode: draw this series as `line`, `bar` or `candle`; overrides the chart `mode`. A candle series reads `candles`, ignores `tone`, and implies `axes`."
               }
             ]
           },
@@ -2250,7 +2295,7 @@
           "since": "3.1.13-0"
         }
       ],
-      "example": "<Chart series={[{ values: [] }]} />"
+      "example": "<Chart series={[{}]} />"
     },
     {
       "name": "WorldClock",
@@ -4688,6 +4733,169 @@
       "events": [],
       "since": "3.1.13-0",
       "example": "<Animate><Text value=\"Hello\" /></Animate>"
+    },
+    {
+      "name": "Popover",
+      "element": "ui-popover",
+      "category": "Composites hosted natively",
+      "purpose": "A card shown beside a trigger while `open`, kept inside the tile. Two children: the trigger, then the content.",
+      "takesChildren": true,
+      "props": [
+        {
+          "name": "open",
+          "type": "boolean",
+          "kind": "boolean",
+          "required": true
+        },
+        {
+          "name": "placement",
+          "type": "'bottom-start' | 'bottom-end' | 'right-start' | 'right-end' | 'top-start' | 'top-end' | 'left-start'",
+          "kind": "enum",
+          "values": [
+            "bottom-start",
+            "bottom-end",
+            "right-start",
+            "right-end",
+            "top-start",
+            "top-end",
+            "left-start"
+          ],
+          "required": false,
+          "doc": "Where the card opens: `bottom-start` (default), `bottom-end`, `right-start`, `right-end`, `top-start`, `top-end` or `left-start`. It flips or shifts when there is no room."
+        },
+        {
+          "name": "role",
+          "type": "'dialog' | 'menu'",
+          "kind": "enum",
+          "values": [
+            "dialog",
+            "menu"
+          ],
+          "required": false,
+          "default": "dialog",
+          "doc": "The card's accessible role: `dialog` (default) or `menu`."
+        },
+        {
+          "name": "ariaLabel",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "doc": "The accessible name of the card."
+        }
+      ],
+      "events": [
+        {
+          "prop": "onClose",
+          "hostEvent": "close",
+          "payload": null
+        }
+      ],
+      "since": "3.1.13-0",
+      "example": "<Popover open={true}><Text value=\"Hello\" /></Popover>"
+    },
+    {
+      "name": "DatePicker",
+      "element": "ui-datepicker",
+      "category": "Input",
+      "purpose": "A date field with a month popup, kept inside the tile. Days are `YYYY-MM-DD` strings.",
+      "takesChildren": false,
+      "props": [
+        {
+          "name": "value",
+          "type": "string",
+          "kind": "string",
+          "required": true,
+          "doc": "The chosen day. The picked day shows at once, and reverts to this value if you do not change it within a short wait (see Limits)."
+        },
+        {
+          "name": "min",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "doc": "Days before this one cannot be picked."
+        },
+        {
+          "name": "max",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "doc": "Days after this one cannot be picked."
+        },
+        {
+          "name": "ariaLabel",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "doc": "The accessible name of the field."
+        }
+      ],
+      "events": [
+        {
+          "prop": "onChange",
+          "hostEvent": "change",
+          "payload": "string"
+        }
+      ],
+      "since": "3.1.13-0",
+      "example": "<DatePicker value=\"text\" />"
+    },
+    {
+      "name": "EmojiPicker",
+      "element": "ui-emojipicker",
+      "category": "Input",
+      "purpose": "A grid of native emoji in categories, with optional search.",
+      "takesChildren": false,
+      "props": [
+        {
+          "name": "value",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "doc": "The chosen emoji, highlighted. It follows the user at once, and reverts to this value if you do not change it within a short wait (see Limits)."
+        },
+        {
+          "name": "searchable",
+          "type": "boolean",
+          "kind": "boolean",
+          "required": false,
+          "doc": "Adds a search field above the categories."
+        }
+      ],
+      "events": [
+        {
+          "prop": "onSelect",
+          "hostEvent": "select",
+          "payload": "string"
+        }
+      ],
+      "since": "3.1.13-0",
+      "example": "<EmojiPicker />"
+    },
+    {
+      "name": "TimezonePicker",
+      "element": "ui-timezonepicker",
+      "category": "Input",
+      "purpose": "A searchable list of IANA time zones, with a system zone entry.",
+      "takesChildren": false,
+      "props": [
+        {
+          "name": "value",
+          "type": "string | null",
+          "kind": "string",
+          "required": true,
+          "doc": "An IANA zone id such as `Europe/Berlin`, or `null` to follow the system zone. The choice shows at once, and reverts to this value if you do not change it within a short wait (see Limits)."
+        }
+      ],
+      "events": [
+        {
+          "prop": "onChange",
+          "hostEvent": "change",
+          "payload": "string | null",
+          "doc": "Gets the chosen zone id, or `null` for the system zone."
+        }
+      ],
+      "since": "3.1.13-0",
+      "example": "<TimezonePicker value=\"text\" />"
     }
   ],
   "supportingTypes": [
@@ -4770,6 +4978,42 @@
       ]
     },
     {
+      "name": "ChartCandle",
+      "doc": "One candle of a `mode: 'candle'` series. `t` is epoch milliseconds (the index when omitted); the host widens `h` and `l` to hold `o` and `c`. A close at or above the open draws in the good tone, a lower close in the bad tone.",
+      "fields": [
+        {
+          "name": "t",
+          "type": "number",
+          "kind": "number",
+          "required": false
+        },
+        {
+          "name": "o",
+          "type": "number",
+          "kind": "number",
+          "required": true
+        },
+        {
+          "name": "h",
+          "type": "number",
+          "kind": "number",
+          "required": true
+        },
+        {
+          "name": "l",
+          "type": "number",
+          "kind": "number",
+          "required": true
+        },
+        {
+          "name": "c",
+          "type": "number",
+          "kind": "number",
+          "required": true
+        }
+      ]
+    },
+    {
       "name": "ChartSeriesInput",
       "fields": [
         {
@@ -4779,7 +5023,51 @@
           "item": {
             "kind": "number"
           },
-          "required": true
+          "required": false,
+          "doc": "The y values. Not used by a candle series, which sends `candles` instead."
+        },
+        {
+          "name": "candles",
+          "type": "ChartCandle[]",
+          "kind": "array",
+          "item": {
+            "kind": "object",
+            "interface": "ChartCandle",
+            "fields": [
+              {
+                "name": "t",
+                "type": "number",
+                "kind": "number",
+                "required": false
+              },
+              {
+                "name": "o",
+                "type": "number",
+                "kind": "number",
+                "required": true
+              },
+              {
+                "name": "h",
+                "type": "number",
+                "kind": "number",
+                "required": true
+              },
+              {
+                "name": "l",
+                "type": "number",
+                "kind": "number",
+                "required": true
+              },
+              {
+                "name": "c",
+                "type": "number",
+                "kind": "number",
+                "required": true
+              }
+            ]
+          },
+          "required": false,
+          "doc": "Axis mode, candle series: the candles (see Limits)."
         },
         {
           "name": "tone",
@@ -4812,14 +5100,15 @@
         },
         {
           "name": "mode",
-          "type": "'line' | 'bar'",
+          "type": "'line' | 'bar' | 'candle'",
           "kind": "enum",
           "values": [
             "line",
-            "bar"
+            "bar",
+            "candle"
           ],
           "required": false,
-          "doc": "Axis mode: draw this series as `line` or `bar`; overrides the chart `mode`."
+          "doc": "Axis mode: draw this series as `line`, `bar` or `candle`; overrides the chart `mode`. A candle series reads `candles`, ignores `tone`, and implies `axes`."
         }
       ]
     },
@@ -6141,6 +6430,18 @@
       ]
     },
     {
+      "name": "calendar-widget",
+      "title": "Calendar Widget",
+      "repoPath": "sdk/docs/guide/recipes/calendar-widget",
+      "packagePath": "recipes/calendar-widget",
+      "authoringPath": "A",
+      "whenToUse": "Use it when the user picks days. `Calendar` is the always-visible month grid and `DatePicker` is the compact field that opens the same grid in a popup kept inside the tile. Both speak `YYYY-MM-DD` strings in local time, follow the user's date format and show a pick at once. Use `min` and `max` to disable days.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
+      ]
+    },
+    {
       "name": "device-list",
       "title": "Device List",
       "repoPath": "sdk/docs/guide/recipes/device-list",
@@ -6162,6 +6463,30 @@
       "files": [
         "manifest.json",
         "widget.mjs"
+      ]
+    },
+    {
+      "name": "history-chart",
+      "title": "History Chart",
+      "repoPath": "sdk/docs/guide/recipes/history-chart",
+      "packagePath": "recipes/history-chart",
+      "authoringPath": "A",
+      "whenToUse": "Use it for a metric the user wants to look back over. Samples carry their own time, so `Chart` runs in axis mode with real time on x and the host formats it by the user's clock setting. A `Brush` under the chart picks the visible window: it follows the user at once and `onChange` fires once on release, which is when the app stores the window. For a plain sparkline of recent values, use the sensor-chart recipe.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
+      ]
+    },
+    {
+      "name": "notes-markdown",
+      "title": "Notes",
+      "repoPath": "sdk/docs/guide/recipes/notes-markdown",
+      "packagePath": "recipes/notes-markdown",
+      "authoringPath": "A",
+      "whenToUse": "Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. Editing goes through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` wrapping `EmojiPicker`: the first child is the trigger, the second the content.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
       ]
     },
     {
@@ -6195,6 +6520,18 @@
       "packagePath": "recipes/settings-driven",
       "authoringPath": "A",
       "whenToUse": "Use it when the user should configure the tile. It declares one setting of every common type in the manifest (`sensor` picker with a `filter`, `select`, `number` with `min` and `max`, `color`, `boolean`), always with a `default`, and reads them live with `useSettings`. The `sensor` picker only lists readings the `sensors.read` globs allow, so grant a family wide enough for it. A `color` setting is a hex string, which the `tone` prop accepts directly.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
+      ]
+    },
+    {
+      "name": "status-panel",
+      "title": "Status Panel",
+      "repoPath": "sdk/docs/guide/recipes/status-panel",
+      "packagePath": "recipes/status-panel",
+      "authoringPath": "A",
+      "whenToUse": "Use it for a panel of things the user can see and switch: services, devices, jobs. `StatusRow` is one monitored thing with a chip, a note and an optional `toggle` that flips at once; `SettingRow` puts a control (`Stepper`, `Select`, `Toggle`) beside its label the way native settings pages do. The app stores each change in `useLocalState`, and a switch the app refuses reverts by itself after the wait in the Limits table.",
       "files": [
         "index.tsx",
         "manifest.json"

@@ -1,0 +1,20 @@
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.status-panel",
+  "name": "Status Panel",
+  "version": "0.1.0",
+  "description": "A list of services with switches and settings rows.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13-0",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x4", "4x4"],
+  "default_size": "2x4",
+  "capabilities": {
+    "config": true,
+    "code": "worker"
+  },
+  "settings": [
+    { "key": "title", "type": "string", "label": "Title", "default": "Status" }
+  ]
+}

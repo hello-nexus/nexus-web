@@ -415,7 +415,7 @@ describe('recipes', () => {
   it('cover the shapes an agent needs', () => {
     const names = gen.listRecipes() as string[];
     expect(names.length).toBeGreaterThanOrEqual(6);
-    expect(names.length).toBeLessThanOrEqual(8);
+    expect(names.length).toBeLessThanOrEqual(12);
     const all = names.map((n) => read(join(SDK, 'docs', 'guide', 'recipes', n, n === 'hand-written-sensor' ? 'widget.mjs' : 'index.tsx'))).join('\n');
     for (const needle of ['useSensors', "useTopic<NowPlaying | null>('media.nowPlaying')", "typeof useTopic === 'function'", 'useDispatch', 'useTick', 'InfoRows', 'Tabs', 'Pager', 'Chart', 'useSettings', '__nexusRuntime']) {
       expect(all, needle).toContain(needle);
