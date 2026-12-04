@@ -10,8 +10,10 @@ export interface RyujinDisplayState {
   isConnected: boolean;
   /** Which screen the service drives: the Extreme (readings, rotation) or the White Edition (stored GIF, brightness). */
   model?: 'extreme' | 'white';
-  /** 10-100. */
+  /** 10-100. After a write the screen did not keep, the brightness it reported, with brightnessApplied false. */
   brightness: number;
+  /** False when the screen reported a different brightness after the last write. */
+  brightnessApplied?: boolean;
   rotation: number;
   sensorCount: RyujinSensorCount;
   /** Sensor ids per reading position; the unused third slot is still sent. */
