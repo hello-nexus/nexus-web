@@ -49,6 +49,20 @@ interface PanelActionsTrayProps {
   onSentry?: () => void;
 }
 
+// The tray's "Add widget" tile. `large` is the empty-page variant: the same
+// tile, grown to a centered square.
+export function PanelAddWidgetTile({ onPress, large = false }: { onPress: () => void; large?: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <IconLabelButton
+      className={large ? `${styles.tile} ${styles.tileLarge}` : styles.tile}
+      icon={<Plus />}
+      label={t('panel.actions.addWidget')}
+      onPress={onPress}
+    />
+  );
+}
+
 // The iOS home-indicator / Android gesture-nav handoff band, in CSS px.
 const PHONE_SYSTEM_BAND_PX = 28;
 
@@ -166,12 +180,7 @@ export function PanelActionsTray({
       </div>
     )}
     <div ref={rowRef} className={styles.actionRow} data-compact={compact ? 'true' : undefined}>
-      <IconLabelButton
-        className={styles.tile}
-        icon={<Plus />}
-        label={t('panel.actions.addWidget')}
-        onPress={() => { onAddWidget(); onClose(); }}
-      />
+      <PanelAddWidgetTile onPress={() => { onAddWidget(); onClose(); }} />
       {onTheme && (
         <IconLabelButton
           className={styles.tile}
