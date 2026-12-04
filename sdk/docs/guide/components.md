@@ -12,9 +12,10 @@ Rules:
 6. `Input` is not a controlled binding: typing is local, and `value` only sets the text programmatically (a reset or a computed result). Read what the user typed from `onValueChange`.
 7. Hold the value of every other input (`Slider`, `Select`, `Toggle`, ...) in `useLocalState` and pass it back in.
 8. Render text with `Text`.
+9. A raw color is `"#rgb"` or `"#rrggbb"` as the `tone` of any component except `Button`. Anything else (`red`, `rgb(...)`, a stray character) is ignored and the component falls back to its default, so validate on your side if you build the string.
 
 <!-- gen:components -->
-Tone tokens (the `tone` prop): `text`, `text-dim`, `text-faded`, `accent`, `accent-deep`, `accent-glow`, `good`, `warn`, `bad`, `border`, `bg-card`, `currentColor`.
+Tone tokens (the `tone` prop): `text`, `text-dim`, `text-faded`, `accent`, `accent-deep`, `accent-glow`, `good`, `warn`, `bad`, `border`, `bg-card`, `currentColor`. Every `tone` prop except `Button`'s also accepts a raw `#rgb` or `#rrggbb` colour such as `#ff8800` (typed `UiColor`); the host ignores any other string, so a named color or `rgb()` does nothing. Text inside a `Frame` with a raw color that names no tone of its own switches to black or white, whichever reads better on it. `Button` takes the tokens only.
 
 Shared prop types: `Align` = `'start' \| 'center' \| 'end' \| 'baseline' \| 'stretch'`; `Justify` = `'start' \| 'center' \| 'end' \| 'between' \| 'around'`; `Weight` = `'light' \| 'regular' \| 'medium' \| 'semibold' \| 'bold' \| 'black'`; `Transform` = `'none' \| 'uppercase' \| 'lowercase' \| 'capitalize'`.
 
@@ -63,7 +64,7 @@ A box with a tone background, border, radius and optional cover image. Host elem
 | `direction` | `'row' \| 'column'` | no |  |
 | `align` | `Align` | no |  |
 | `justify` | `Justify` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `radius` | `number` | no |  |
 | `border` | `boolean` | no |  |
 | `grow` | `boolean` | no |  |
@@ -84,7 +85,7 @@ A horizontal rule. Host element: `ui-divider`.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 
 #### `Scroll`
 
@@ -107,7 +108,7 @@ A clipped, positioned stage. `Sprite` and `Manipulable` children place themselve
 | `grow` | `boolean` | no | Fill the available space (the usual case for a stage). |
 | `padding` | `number` | no |  |
 | `aspect` | `string \| number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `radius` | `number` | no |  |
 | `interactive` | `boolean` | no | Make the stage tappable; onPress reports layer-local { x, y }. |
 | `gestures` | `boolean` | no | Manipulation stage: a drag, pinch or twist that starts on an editable `Manipulable` child edits it, and a second finger anywhere on the layer joins the gesture. Implies `interactive` (a tap on empty stage still fires onPress, the usual "deselect"). |
@@ -123,7 +124,7 @@ One run of text. Pass `value` or children. Mixed styles inside one line are not 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `value` | `string \| number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `size` | `number \| string` | no |  |
 | `weight` | `Weight` | no |  |
 | `align` | `Align` | no |  |
@@ -145,7 +146,7 @@ A Lucide glyph by lowercase name, for example `play`, `cpu`, `thermometer`. Host
 | --- | --- | --- | --- |
 | `name` | `string` | yes |  |
 | `size` | `number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 
 #### `Image`
 
@@ -160,7 +161,7 @@ An image from an `https:`, `data:` or `blob:` URL, or an app asset. Host element
 | `width` | `number` | no |  |
 | `height` | `number` | no |  |
 | `aspect` | `string \| number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `pixelated` | `boolean` | no | Nearest-neighbour scaling, for pixel art authored at its native grid. |
 
 #### `Video`
@@ -175,7 +176,7 @@ A looping, muted, inline video from an `https:`, `data:` or `blob:` URL. Host el
 | `width` | `number` | no |  |
 | `height` | `number` | no |  |
 | `aspect` | `string \| number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `loop` | `boolean` | no | Loop playback (default true). Always muted + autoplay + inline. |
 
 #### `Sprite`
@@ -205,7 +206,7 @@ A small status pill. Host element: `ui-badge`.
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `label` | `string` | yes |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `icon` | `string` | no |  |
 
 #### `Empty`
@@ -266,7 +267,7 @@ A circular progress ring with a centered label. Host element: `ui-ring`.
 | `max` | `number` | no |  |
 | `label` | `string` | no |  |
 | `sublabel` | `string` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `thickness` | `number` | no |  |
 | `children` | `ReactNode` | no |  |
 
@@ -279,7 +280,7 @@ A horizontal progress bar. Host element: `ui-bar`.
 | `value` | `number` | yes |  |
 | `min` | `number` | no |  |
 | `max` | `number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `label` | `string` | no |  |
 
 #### `Range`
@@ -306,7 +307,7 @@ A 270 degree arc meter. Host element: `ui-gauge`.
 | `value` | `number` | yes |  |
 | `min` | `number` | no |  |
 | `max` | `number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `label` | `string` | no |  |
 | `sublabel` | `string` | no |  |
 
@@ -319,7 +320,7 @@ A bare single-series polyline. Host element: `ui-sparkline`.
 | `values` | `number[]` | yes |  |
 | `min` | `number` | no |  |
 | `max` | `number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 
 #### `Chart`
 
@@ -332,7 +333,7 @@ A multi-series line and area chart. Host element: `ui-chart`.
 | `max` | `number` | no |  |
 | `height` | `number` | no |  |
 | `gridlines` | `boolean` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 
 ### Input
 
@@ -346,7 +347,7 @@ A value slider. `onInput` fires continuously while dragging, `onChange` on relea
 | `min` | `number` | no |  |
 | `max` | `number` | no |  |
 | `step` | `number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `label` | `string` | no |  |
 | `disabled` | `boolean` | no |  |
 | `trackFill` | `boolean \| number` | no |  |
@@ -398,7 +399,7 @@ A text input. Typing is local; read it through `onValueChange`. `value` only set
 | `type` | `'text' \| 'number' \| 'search' \| 'password'` | no |  |
 | `disabled` | `boolean` | no |  |
 | `maxLength` | `number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `align` | `Align` | no |  |
 | `size` | `'sm' \| 'md'` | no |  |
 | `mono` | `boolean` | no |  |
@@ -472,7 +473,7 @@ A draggable X and Y curve editor. Drag a point, double-click to add, right-click
 | `xmax` | `number` | no |  |
 | `ymin` | `number` | no |  |
 | `ymax` | `number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `onPreview` | `(points: CurvePoint[]) => void` | no | Fires continuously while dragging a point (live, cheap - no persist). |
 | `onChange` | `(points: CurvePoint[]) => void` | no | Fires on a commit: drag release, add (double-click), or remove (right-click). |
 
@@ -492,7 +493,7 @@ A loading arc. Host element: `ui-spinner`.
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `size` | `number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 
 #### `Manipulable`
 
@@ -650,7 +651,7 @@ A hover and focus tooltip around one child. Host element: `ui-tooltip`.
 | `value` | `number` | yes | Position on the scale, in [min, max]. |
 | `label` | `string` | yes |  |
 | `detail` | `string` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `side` | `'above' \| 'below'` | no | 'above' sits over the track with no pointer; default 'below', pointing up at the value. |
 | `large` | `boolean` | no | Larger detail text, for a headline figure. |
 
@@ -670,7 +671,7 @@ The transform of a `Manipulable`: centre as 0..1 of the layer box, scale multipl
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `values` | `number[]` | yes |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `area` | `boolean` | no |  |
 
 #### `ViewHeaderTab`

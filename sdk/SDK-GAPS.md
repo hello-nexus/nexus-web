@@ -6,7 +6,7 @@ Items marked **planned** are part of the SDK-open work (Developer mode, SDK expa
 
 ## Data an app cannot reach
 
-- **Sensors cover five families**: `cpu`, `gpu`, `memory`, `motherboard`, `storage`. There are no fan RPM, network or per-process sensors, and no way to list the available ids; the app must be given an id (the `sensor` setting type is the usual way). Planned: wider sensors and `useSensors(glob)` discovery.
+- **Sensors cover seven families**: `cpu`, `gpu`, `memory`, `motherboard`, `storage`, `network` (per adapter `down` and `up` rates, plus totals) and `process` (the 10 busiest by CPU, ranked, plus totals). Fan RPM is already there, as `type` `Fan` readings under `motherboard.*` and `gpu.*`. **FPS is not a sensor**: it lives on its own topic whose subscription starts capture, so it is not exposed. Network has no link up or down state. `useSensors(glob)` lists matching readings and the `sensor` setting is a picker; the `rgb-profile` setting is still a plain text box.
 - **No push topics.** Data that is not a sensor is polled: `useHostAction` at 2 seconds at the fastest, `useFetch` at 30 seconds. Planned: `useTopic(name)`.
 - **`media.nowPlaying` has no album art URL.** The result carries `song.artVersion` only. Planned.
 - **Only 17 dispatch actions exist** (see `docs/guide/dispatch-actions.md`). Nothing else in Nexus is reachable: no `/api/*` route, no websocket topic. The `net.fetch` proxy refuses loopback and private addresses by design.
@@ -22,7 +22,7 @@ Items marked **planned** are part of the SDK-open work (Developer mode, SDK expa
 
 ## UI
 
-- **No raw color.** Colors are the 12 tone tokens; `Frame`, `Text`, `Icon` and `Chart` series take no `#rrggbb`. Planned.
+- **Raw color is `#rgb` / `#rrggbb` on `tone`, not on `Button`.** `Button` maps tone to native variants, so it takes the 12 tokens only. No named colors, `rgb()`, gradients or alpha.
 - **`Text` is one run.** No mixed bold and colored words in a line. Planned: nested runs or markdown.
 - **`Chart` has no axes, labels, bar or candle modes.** It draws multi-series lines and areas. Planned.
 - **No transitions or animations** on components. Motion is driven from `useTick`. Planned.

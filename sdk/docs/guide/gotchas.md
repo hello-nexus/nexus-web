@@ -54,7 +54,7 @@ Rule: use `reading?.value` and `reading?.formatted`. See [Sensors](sensors.md).
 
 Symptom: `useSensor` stays `undefined` forever, with no error.
 
-Rule: list a glob that matches the sensor id in `capabilities["sensors.read"]`, for example `["cpu.*"]`. Ids look like `cpu.intelcpu.0.temperature.0`, not `cpu.package.temperature`; use a glob such as `cpu.*.temperature.*`. Families other than `cpu`, `gpu`, `memory`, `motherboard` and `storage` do not exist yet.
+Rule: list a glob that matches the sensor id in `capabilities["sensors.read"]`, for example `["cpu.*"]`. Ids look like `cpu.intelcpu.0.temperature.0`, not `cpu.package.temperature`; use a glob such as `cpu.*.temperature.*`. The families are `cpu`, `gpu`, `memory`, `motherboard`, `storage`, `network` and `process`; fans live under `motherboard` and `gpu`.
 
 ## 7. Apps must not call Nexus cloud services
 

@@ -222,7 +222,7 @@ function genComponents() {
   const gone = [...categorized].filter((n) => !byName.has(n));
   if (gone.length) throw new Error(`gen-reference CATEGORIES names components ui.tsx no longer exports: ${gone.join(', ')}`);
 
-  const out = [`Tone tokens (the \`tone\` prop): ${tones().map((t) => '`' + t + '`').join(', ')}.`, ''];
+  const out = [`Tone tokens (the \`tone\` prop): ${tones().map((t) => '`' + t + '`').join(', ')}. Every \`tone\` prop except \`Button\`'s also accepts a raw \`#rgb\` or \`#rrggbb\` colour such as \`#ff8800\` (typed \`UiColor\`); the host ignores any other string, so a named color or \`rgb()\` does nothing. Text inside a \`Frame\` with a raw color that names no tone of its own switches to black or white, whichever reads better on it. \`Button\` takes the tokens only.`, ''];
   const aliases = typeAliases();
   if (aliases.length) out.push(`Shared prop types: ${aliases.map((a) => `\`${a.name}\` = ${code(a.type)}`).join('; ')}.`, '');
   for (const [cat, names] of CATEGORIES) {
@@ -245,7 +245,7 @@ function genComponents() {
 // ---- hooks ----------------------------------------------------------------------------
 
 const REQUIRES = {
-  useSensor: '`sensors.read`', useFetch: '`net.fetch`', request: '`net.fetch`',
+  useSensor: '`sensors.read`', useSensors: '`sensors.read`', useFetch: '`net.fetch`', request: '`net.fetch`',
   useDispatch: '`dispatch`', useHostAction: '`dispatch`', useAppData: '`appData`',
   useAudio: '`audio`', track: '`telemetry`',
 };

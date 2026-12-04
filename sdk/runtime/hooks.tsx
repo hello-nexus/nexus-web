@@ -134,6 +134,41 @@ export function useSensor(id: string): unknown {
   return value;
 }
 
+/** One sensor reading as the host delivers it. */
+export interface SensorReading {
+  id: string; name: string; type: string; units: string; value: number; formatted: string;
+  parentId: string; parentName: string; timestamp: number;
+}
+
+/** Subscribes to every sensor matching the glob `pattern` (needs a matching `sensors.read` grant) and returns all current matches as a list sorted by `id`: `{ id, name, type, units, value, formatted, parentId, parentName, timestamp }`. A sensor that stops reporting drops out of the list. Empty until the first frame arrives or when nothing matches. */
+export function useSensors(pattern: string): SensorReading[] {
+  const [list, setList] = useState<SensorReading[]>([]);
+  useEffect(() => {
+    if (!pattern || !globalThis.nexus) { setList([]); return; }
+    const seen = new Map<string, SensorReading>();
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let unsub: (() => void) | undefined;
+    const flush = () => {
+      timer = undefined;
+      let newest = 0;
+      for (const r of seen.values()) if (r.timestamp > newest) newest = r.timestamp;
+      for (const [id, r] of seen) if (r.timestamp < newest) seen.delete(id);
+      if (alive) setList([...seen.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)));
+    };
+    void globalThis.nexus.sensors
+      .subscribe(pattern, (reading) => {
+        const r = reading as SensorReading | null;
+        if (!alive || !r || typeof r.id !== 'string') return;
+        seen.set(r.id, r);
+        if (timer === undefined) timer = setTimeout(flush, 0);
+      })
+      .then((u) => { if (alive) unsub = u; else u(); });
+    return () => { alive = false; if (timer !== undefined) clearTimeout(timer); unsub?.(); setList([]); };
+  }, [pattern]);
+  return list;
+}
+
 /** Brokered HTTPS fetch through the host proxy (needs the net.fetch grant). */
 export function useFetch<T = unknown>(
   url: string | null,

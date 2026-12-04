@@ -67,8 +67,8 @@ Each `settings` entry becomes a control in the per-instance settings pane. Read 
 | `color` | hex string | color picker |
 | `select` | string | one of `options`, shown as given |
 | `icon-select` | string | one of `options`, shown as icons from `optionIcons` with display labels from `optionLabels` (the only type that uses either) |
-| `sensor` | string | today a plain text box, not a picker: the user types a sensor id or glob, and `filter` is only the box's placeholder text |
-| `rgb-profile` | string | today a plain text box like `sensor`, with `filter` as its placeholder |
+| `sensor` | string | a picker over the sensors the app's `sensors.read` globs allow, narrowed by `filter` (a glob such as `cpu.*.temperature.*`); the value is the sensor id string, and a glob `default` stays selectable |
+| `rgb-profile` | string | today a plain text box, with `filter` as its placeholder |
 
 Always set `default`. `useSettings()` returns the stored values, and a value the user has not touched is the default.
 

@@ -289,8 +289,8 @@ Each `settings` entry becomes a control in the per-instance settings pane. Read 
 | `color` | hex string | color picker |
 | `select` | string | one of `options`, shown as given |
 | `icon-select` | string | one of `options`, shown as icons from `optionIcons` with display labels from `optionLabels` (the only type that uses either) |
-| `sensor` | string | today a plain text box, not a picker: the user types a sensor id or glob, and `filter` is only the box's placeholder text |
-| `rgb-profile` | string | today a plain text box like `sensor`, with `filter` as its placeholder |
+| `sensor` | string | a picker over the sensors the app's `sensors.read` globs allow, narrowed by `filter` (a glob such as `cpu.*.temperature.*`); the value is the sensor id string, and a glob `default` stays selectable |
+| `rgb-profile` | string | today a plain text box, with `filter` as its placeholder |
 
 Always set `default`. `useSettings()` returns the stored values, and a value the user has not touched is the default.
 
@@ -413,9 +413,10 @@ Rules:
 6. `Input` is not a controlled binding: typing is local, and `value` only sets the text programmatically (a reset or a computed result). Read what the user typed from `onValueChange`.
 7. Hold the value of every other input (`Slider`, `Select`, `Toggle`, ...) in `useLocalState` and pass it back in.
 8. Render text with `Text`.
+9. A raw color is `"#rgb"` or `"#rrggbb"` as the `tone` of any component except `Button`. Anything else (`red`, `rgb(...)`, a stray character) is ignored and the component falls back to its default, so validate on your side if you build the string.
 
 <!-- gen:components -->
-Tone tokens (the `tone` prop): `text`, `text-dim`, `text-faded`, `accent`, `accent-deep`, `accent-glow`, `good`, `warn`, `bad`, `border`, `bg-card`, `currentColor`.
+Tone tokens (the `tone` prop): `text`, `text-dim`, `text-faded`, `accent`, `accent-deep`, `accent-glow`, `good`, `warn`, `bad`, `border`, `bg-card`, `currentColor`. Every `tone` prop except `Button`'s also accepts a raw `#rgb` or `#rrggbb` colour such as `#ff8800` (typed `UiColor`); the host ignores any other string, so a named color or `rgb()` does nothing. Text inside a `Frame` with a raw color that names no tone of its own switches to black or white, whichever reads better on it. `Button` takes the tokens only.
 
 Shared prop types: `Align` = `'start' \| 'center' \| 'end' \| 'baseline' \| 'stretch'`; `Justify` = `'start' \| 'center' \| 'end' \| 'between' \| 'around'`; `Weight` = `'light' \| 'regular' \| 'medium' \| 'semibold' \| 'bold' \| 'black'`; `Transform` = `'none' \| 'uppercase' \| 'lowercase' \| 'capitalize'`.
 
@@ -464,7 +465,7 @@ A box with a tone background, border, radius and optional cover image. Host elem
 | `direction` | `'row' \| 'column'` | no |  |
 | `align` | `Align` | no |  |
 | `justify` | `Justify` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `radius` | `number` | no |  |
 | `border` | `boolean` | no |  |
 | `grow` | `boolean` | no |  |
@@ -485,7 +486,7 @@ A horizontal rule. Host element: `ui-divider`.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 
 #### `Scroll`
 
@@ -508,7 +509,7 @@ A clipped, positioned stage. `Sprite` and `Manipulable` children place themselve
 | `grow` | `boolean` | no | Fill the available space (the usual case for a stage). |
 | `padding` | `number` | no |  |
 | `aspect` | `string \| number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `radius` | `number` | no |  |
 | `interactive` | `boolean` | no | Make the stage tappable; onPress reports layer-local { x, y }. |
 | `gestures` | `boolean` | no | Manipulation stage: a drag, pinch or twist that starts on an editable `Manipulable` child edits it, and a second finger anywhere on the layer joins the gesture. Implies `interactive` (a tap on empty stage still fires onPress, the usual "deselect"). |
@@ -524,7 +525,7 @@ One run of text. Pass `value` or children. Mixed styles inside one line are not 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `value` | `string \| number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `size` | `number \| string` | no |  |
 | `weight` | `Weight` | no |  |
 | `align` | `Align` | no |  |
@@ -546,7 +547,7 @@ A Lucide glyph by lowercase name, for example `play`, `cpu`, `thermometer`. Host
 | --- | --- | --- | --- |
 | `name` | `string` | yes |  |
 | `size` | `number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 
 #### `Image`
 
@@ -561,7 +562,7 @@ An image from an `https:`, `data:` or `blob:` URL, or an app asset. Host element
 | `width` | `number` | no |  |
 | `height` | `number` | no |  |
 | `aspect` | `string \| number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `pixelated` | `boolean` | no | Nearest-neighbour scaling, for pixel art authored at its native grid. |
 
 #### `Video`
@@ -576,7 +577,7 @@ A looping, muted, inline video from an `https:`, `data:` or `blob:` URL. Host el
 | `width` | `number` | no |  |
 | `height` | `number` | no |  |
 | `aspect` | `string \| number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `loop` | `boolean` | no | Loop playback (default true). Always muted + autoplay + inline. |
 
 #### `Sprite`
@@ -606,7 +607,7 @@ A small status pill. Host element: `ui-badge`.
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `label` | `string` | yes |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `icon` | `string` | no |  |
 
 #### `Empty`
@@ -667,7 +668,7 @@ A circular progress ring with a centered label. Host element: `ui-ring`.
 | `max` | `number` | no |  |
 | `label` | `string` | no |  |
 | `sublabel` | `string` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `thickness` | `number` | no |  |
 | `children` | `ReactNode` | no |  |
 
@@ -680,7 +681,7 @@ A horizontal progress bar. Host element: `ui-bar`.
 | `value` | `number` | yes |  |
 | `min` | `number` | no |  |
 | `max` | `number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `label` | `string` | no |  |
 
 #### `Range`
@@ -707,7 +708,7 @@ A 270 degree arc meter. Host element: `ui-gauge`.
 | `value` | `number` | yes |  |
 | `min` | `number` | no |  |
 | `max` | `number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `label` | `string` | no |  |
 | `sublabel` | `string` | no |  |
 
@@ -720,7 +721,7 @@ A bare single-series polyline. Host element: `ui-sparkline`.
 | `values` | `number[]` | yes |  |
 | `min` | `number` | no |  |
 | `max` | `number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 
 #### `Chart`
 
@@ -733,7 +734,7 @@ A multi-series line and area chart. Host element: `ui-chart`.
 | `max` | `number` | no |  |
 | `height` | `number` | no |  |
 | `gridlines` | `boolean` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 
 ### Input
 
@@ -747,7 +748,7 @@ A value slider. `onInput` fires continuously while dragging, `onChange` on relea
 | `min` | `number` | no |  |
 | `max` | `number` | no |  |
 | `step` | `number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `label` | `string` | no |  |
 | `disabled` | `boolean` | no |  |
 | `trackFill` | `boolean \| number` | no |  |
@@ -799,7 +800,7 @@ A text input. Typing is local; read it through `onValueChange`. `value` only set
 | `type` | `'text' \| 'number' \| 'search' \| 'password'` | no |  |
 | `disabled` | `boolean` | no |  |
 | `maxLength` | `number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `align` | `Align` | no |  |
 | `size` | `'sm' \| 'md'` | no |  |
 | `mono` | `boolean` | no |  |
@@ -873,7 +874,7 @@ A draggable X and Y curve editor. Drag a point, double-click to add, right-click
 | `xmax` | `number` | no |  |
 | `ymin` | `number` | no |  |
 | `ymax` | `number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `onPreview` | `(points: CurvePoint[]) => void` | no | Fires continuously while dragging a point (live, cheap - no persist). |
 | `onChange` | `(points: CurvePoint[]) => void` | no | Fires on a commit: drag release, add (double-click), or remove (right-click). |
 
@@ -893,7 +894,7 @@ A loading arc. Host element: `ui-spinner`.
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `size` | `number` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 
 #### `Manipulable`
 
@@ -1051,7 +1052,7 @@ A hover and focus tooltip around one child. Host element: `ui-tooltip`.
 | `value` | `number` | yes | Position on the scale, in [min, max]. |
 | `label` | `string` | yes |  |
 | `detail` | `string` | no |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `side` | `'above' \| 'below'` | no | 'above' sits over the track with no pointer; default 'below', pointing up at the value. |
 | `large` | `boolean` | no | Larger detail text, for a headline figure. |
 
@@ -1071,7 +1072,7 @@ The transform of a `Manipulable`: centre as 0..1 of the layer box, scale multipl
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `values` | `number[]` | yes |  |
-| `tone` | `UiTone` | no |  |
+| `tone` | `UiColor` | no |  |
 | `area` | `boolean` | no |  |
 
 #### `ViewHeaderTab`
@@ -1188,6 +1189,7 @@ Rules:
 | `useLocalState<T extends object>(defaults: T): [T, (next: Partial<T>) => void]` |  | Per-instance local state bag. Persisted by the host across reloads; the setter merges, doing a shallow `localUpdate`-style merge. |
 | `useTick(intervalMs: number \| null): number` |  | Re-render on an interval (the SDK's ticking primitive). Pass null to stop. Returns the current epoch ms at render time. |
 | `useSensor(id: string): unknown` | `sensors.read` | Subscribes to sensor readings matching `id` (a glob; needs a matching `sensors.read` grant). Returns the latest reading object `{ id, name, type, units, value, formatted, parentId, parentName, timestamp }`, not a number, and `undefined` until the first reading arrives or when nothing matches. Typed `unknown`: narrow it before use. |
+| `useSensors(pattern: string): SensorReading[]` | `sensors.read` | Subscribes to every sensor matching the glob `pattern` (needs a matching `sensors.read` grant) and returns all current matches as a list sorted by `id`: `{ id, name, type, units, value, formatted, parentId, parentName, timestamp }`. A sensor that stops reporting drops out of the list. Empty until the first frame arrives or when nothing matches. |
 | `useFetch<T = unknown>(url: string \| null, opts?: { refreshMs?: number }): { data: T \| undefined; error: unknown; loading: boolean }` | `net.fetch` | Brokered HTTPS fetch through the host proxy (needs the net.fetch grant). |
 | `useDispatch(): (action: string, args?: Record<string, unknown>) => Promise<unknown>` | `dispatch` | Emit a gated host action (see the dispatch action list; apps get no cooling writes). Returns the dispatch result so callers can await it; fire-and-forget is fine too. |
 | `useHostAction<T = unknown>(action: string, opts?: { args?: Record<string, unknown>; refreshMs?: number }): { data: T \| undefined; loading: boolean }` | `dispatch` | Host-action data source: poll a dispatch action on a refresh schedule and surface its `result`. Mirrors a `host` action poll - the way first-party widgets read host-internal state (e.g. screentime.today, the displays list) that isn't a sensor or a public HTTPS endpoint. The action must be in the manifest's capabilities.dispatch allowlist. |
@@ -1310,7 +1312,7 @@ The manifest for this example needs `"capabilities": { "dispatch": ["displays.li
 
 # Sensors
 
-`useSensor(id)` streams hardware sensor readings (temperatures, loads, clocks, power) into an app.
+`useSensor(id)` streams one sensor reading into an app, and `useSensors(glob)` returns every matching reading as a list (temperatures, loads, clocks, fan speeds, power, network and process figures).
 
 Rules:
 
@@ -1322,12 +1324,19 @@ Rules:
    ```
 
    Use `reading.value` for math and `reading.formatted` for display. It is `undefined` until the first reading arrives.
-3. A sensor id is the monitoring sensor id normalised, prefixed with its family. The family is one of `cpu`, `gpu`, `memory`, `motherboard` or `storage`. Normalising lowercases the id, strips leading `/` and `.`, turns each run of `/`, `\`, `:` and whitespace into a dot, replaces any other character outside letters, digits, `.`, `-` and `_` with `-`, and collapses repeated dots. So a hardware path like `/intelcpu/0/temperature/0` on the CPU becomes `cpu.intelcpu.0.temperature.0`. The exact ids differ per machine and per hardware: do not hard-code one.
-4. Fan speeds, network and per-process sensors are not available yet.
+3. A sensor id is the monitoring sensor id normalised, prefixed with its family. The family is one of `cpu`, `gpu`, `memory`, `motherboard`, `storage`, `network` or `process`. Normalising lowercases the id, strips leading `/` and `.`, turns each run of `/`, `\`, `:` and whitespace into a dot, replaces any other character outside letters, digits, `.`, `-` and `_` with `-`, and collapses repeated dots. So a hardware path like `/intelcpu/0/temperature/0` on the CPU becomes `cpu.intelcpu.0.temperature.0`. The exact ids differ per machine and per hardware: do not hard-code one.
+4. Fan speeds are ordinary readings with `type` `Fan` and `units` `RPM`, under the family of the component that reports them: usually `motherboard.*`, and `gpu.*` for a graphics card's own fan. They have no family of their own, so grant `motherboard.*` or `gpu.*` and filter on `reading.type === 'Fan'`. FPS is not a sensor; it is not available.
+   - `network`: per adapter `network.<adapter>.down` and `network.<adapter>.up`, plus `network.total.down` and `network.total.up`. `<adapter>` is the adapter name lowercased with each run of other characters turned into `-`. `units` is `B/s`, `value` is bytes per second, and `formatted` is a readable rate such as `2.0 MB/s`. There is no link up or down state; an idle adapter reads `0`.
+   - `process`: the 10 busiest processes by CPU, ranked, as `process.1.cpu` and `process.1.memory` through `process.10.cpu` and `process.10.memory`, plus `process.total.cpu` and `process.total.memory`. The process name is `parentName` (instances of one name are summed). The ranks move as processes change, so an id is a position, not a process. `cpu` is a percent, `memory` is MB, and the totals are percents. Process names are local machine data: grant `process.*` only when the app needs them.
 5. The `id` argument is also matched as a glob (`*` matches any run of characters). `useSensor('cpu.*.temperature.*')` matches every CPU temperature and returns whichever matching reading arrived last, which can flip between sensors. To show one sensor, pin the first id that matched: keep `reading.id` in `useLocalState` and pass that exact id from then on. `hello-sensor` in [Examples](examples.md) does this.
 6. `value` is `0` when a sensor reports no numeric value; read `formatted` for its text.
-7. There is no list-sensors call. To find the ids on a machine, render `reading.id` and `reading.name` from a broad glob such as `cpu.*` (with `["cpu.*"]` granted) in a scratch app and read them off the tile.
-8. Let the user choose the sensor with a `settings` entry of `type: "sensor"` and read it with `useSettings()`. Today that setting is a plain text box, not a picker: the user types an id or a glob, and `filter` is only the box's placeholder. Give it a `default` glob such as `cpu.*.temperature.*`.
+7. `useSensors(glob)` returns the readings matching the glob (and a `sensors.read` grant) as an array sorted by `id`, each `{ id, name, type, units, value, formatted, parentId, parentName, timestamp }`. It is `[]` until the first frame arrives or when nothing matches, and a sensor that stops reporting drops out of the list. Use it to list what is on a machine or to render a row per match:
+
+   ```tsx
+   const temps = useSensors('cpu.*.temperature.*') as SensorReading[];
+   ```
+
+8. Let the user choose the sensor with a `settings` entry of `type: "sensor"` and read it with `useSettings()`. The setting is a picker listing every reading the app's `sensors.read` globs allow, narrowed by the setting's `filter` glob (for example `cpu.*.temperature.*`). The stored value is the sensor id string. A `default` can be an id or a glob; a stored value that is not currently reported still shows as itself. When nothing is allowed the picker reads "No sensors available".
 
 Complete example: `hello-sensor` in [Examples](examples.md).
 
@@ -1535,7 +1544,7 @@ Rule: use `reading?.value` and `reading?.formatted`. See [Sensors](sensors.md).
 
 Symptom: `useSensor` stays `undefined` forever, with no error.
 
-Rule: list a glob that matches the sensor id in `capabilities["sensors.read"]`, for example `["cpu.*"]`. Ids look like `cpu.intelcpu.0.temperature.0`, not `cpu.package.temperature`; use a glob such as `cpu.*.temperature.*`. Families other than `cpu`, `gpu`, `memory`, `motherboard` and `storage` do not exist yet.
+Rule: list a glob that matches the sensor id in `capabilities["sensors.read"]`, for example `["cpu.*"]`. Ids look like `cpu.intelcpu.0.temperature.0`, not `cpu.package.temperature`; use a glob such as `cpu.*.temperature.*`. The families are `cpu`, `gpu`, `memory`, `motherboard`, `storage`, `network` and `process`; fans live under `motherboard` and `gpu`.
 
 ## 7. Apps must not call Nexus cloud services
 

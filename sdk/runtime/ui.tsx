@@ -9,7 +9,7 @@
 import { createElement, forwardRef, useRef, type ReactNode } from 'react';
 import { createRemoteComponent } from '@remote-dom/react';
 import { ELEMENT_CTORS, registerElements } from './elements';
-import type { UiTone } from '../../src/sandbox/contract/elements';
+import type { UiColor, UiTone } from '../../src/sandbox/contract/elements';
 
 registerElements();
 
@@ -60,15 +60,15 @@ export interface GridProps extends WithChildren {
 }
 export interface FrameProps extends WithChildren {
   padding?: number; gap?: number; direction?: 'row' | 'column';
-  align?: Align; justify?: Justify; tone?: UiTone; radius?: number;
+  align?: Align; justify?: Justify; tone?: UiColor; radius?: number;
   border?: boolean; grow?: boolean;
   /** https:, data:image/, blob: or app-asset URL painted cover-fit under the children, over the tone. */
   image?: string;
 }
 export interface SpacerProps { size?: number }
-export interface DividerProps { tone?: UiTone }
+export interface DividerProps { tone?: UiColor }
 export interface TextProps extends WithChildren {
-  value?: string | number; tone?: UiTone;
+  value?: string | number; tone?: UiColor;
   size?: number | string; weight?: Weight; align?: Align;
   transform?: Transform; mono?: boolean; opacity?: number;
   letterSpacing?: number; lineHeight?: number; tabular?: boolean; truncate?: boolean;
@@ -76,25 +76,25 @@ export interface TextProps extends WithChildren {
   // selected + copied (e.g. a serial number or product key).
   copyable?: boolean;
 }
-export interface IconProps { name: string; size?: number; tone?: UiTone }
+export interface IconProps { name: string; size?: number; tone?: UiColor }
 export interface RingProps extends WithChildren {
   value: number; min?: number; max?: number;
-  label?: string; sublabel?: string; tone?: UiTone; thickness?: number;
+  label?: string; sublabel?: string; tone?: UiColor; thickness?: number;
 }
-export interface BarProps { value: number; min?: number; max?: number; tone?: UiTone; label?: string }
+export interface BarProps { value: number; min?: number; max?: number; tone?: UiColor; label?: string }
 export interface RangeProps {
   lo: number; hi: number; min?: number; max?: number;
   gradient?: 'temp' | 'accent'; glow?: boolean; height?: number; radius?: number;
 }
-export interface GaugeProps { value: number; min?: number; max?: number; tone?: UiTone; label?: string; sublabel?: string }
-export interface SparklineProps { values: number[]; min?: number; max?: number; tone?: UiTone }
-export interface SpinnerProps { size?: number; tone?: UiTone }
+export interface GaugeProps { value: number; min?: number; max?: number; tone?: UiColor; label?: string; sublabel?: string }
+export interface SparklineProps { values: number[]; min?: number; max?: number; tone?: UiColor }
+export interface SpinnerProps { size?: number; tone?: UiColor }
 export interface SliderMark {
   /** Position on the scale, in [min, max]. */
   value: number;
   label: string;
   detail?: string;
-  tone?: UiTone;
+  tone?: UiColor;
   /** 'above' sits over the track with no pointer; default 'below', pointing up at the value. */
   side?: 'above' | 'below';
   /** Larger detail text, for a headline figure. */
@@ -102,7 +102,7 @@ export interface SliderMark {
 }
 export interface SliderProps {
   value: number; min?: number; max?: number; step?: number;
-  tone?: UiTone; label?: string; disabled?: boolean;
+  tone?: UiColor; label?: string; disabled?: boolean;
   trackFill?: boolean | number;
   orientation?: 'inline' | 'stacked' | 'bare';
   /** Icon name drawn on the track at the value in place of the knob, tinted by `tone`. */
@@ -126,20 +126,20 @@ export interface StepperProps {
 }
 export interface ImageProps {
   src: string; alt?: string; fit?: 'cover' | 'contain' | 'fill' | 'none';
-  radius?: number; width?: number; height?: number; aspect?: string | number; tone?: UiTone;
+  radius?: number; width?: number; height?: number; aspect?: string | number; tone?: UiColor;
   /** Nearest-neighbour scaling, for pixel art authored at its native grid. */
   pixelated?: boolean;
 }
 export interface VideoProps {
   src: string; fit?: 'cover' | 'contain' | 'fill' | 'none';
-  radius?: number; width?: number; height?: number; aspect?: string | number; tone?: UiTone;
+  radius?: number; width?: number; height?: number; aspect?: string | number; tone?: UiColor;
   /** Loop playback (default true). Always muted + autoplay + inline. */
   loop?: boolean;
 }
 export interface LayerProps extends WithChildren {
   /** Fill the available space (the usual case for a stage). */
   grow?: boolean; padding?: number; aspect?: string | number;
-  tone?: UiTone; radius?: number;
+  tone?: UiColor; radius?: number;
   /** Make the stage tappable; onPress reports layer-local { x, y }. */
   interactive?: boolean;
   /**
@@ -208,14 +208,14 @@ export interface InputProps {
   /** A value to SET programmatically (reset / computed result). Not a controlled
    *  binding - typing is local + reported via onValueChange, so the cursor stays put. */
   value?: string; placeholder?: string; type?: 'text' | 'number' | 'search' | 'password';
-  disabled?: boolean; maxLength?: number; tone?: UiTone; align?: Align; size?: 'sm' | 'md'; mono?: boolean;
+  disabled?: boolean; maxLength?: number; tone?: UiColor; align?: Align; size?: 'sm' | 'md'; mono?: boolean;
   // Non-DOM names on purpose: onInput/onBlur collide with React-18 synthetic
   // events in the worker and would deliver an event object instead of the value.
   onValueChange?: (value: string) => void; onEnter?: (value: string) => void; onLeave?: (value: string) => void;
 }
-export interface ChartSeriesInput { values: number[]; tone?: UiTone; area?: boolean }
+export interface ChartSeriesInput { values: number[]; tone?: UiColor; area?: boolean }
 export interface ChartProps {
-  series: ChartSeriesInput[]; min?: number; max?: number; height?: number; gridlines?: boolean; tone?: UiTone;
+  series: ChartSeriesInput[]; min?: number; max?: number; height?: number; gridlines?: boolean; tone?: UiColor;
 }
 // Blessed composites - the host renders the real native component (the day/night
 // world clock page body, the clock designs, the standard page header). Lets an
@@ -297,13 +297,13 @@ export interface CardProps extends WithChildren {
 export interface CurvePoint { x: number; y: number }
 export interface CurveProps {
   points: CurvePoint[];
-  xmin?: number; xmax?: number; ymin?: number; ymax?: number; tone?: UiTone;
+  xmin?: number; xmax?: number; ymin?: number; ymax?: number; tone?: UiColor;
   /** Fires continuously while dragging a point (live, cheap - no persist). */
   onPreview?: (points: CurvePoint[]) => void;
   /** Fires on a commit: drag release, add (double-click), or remove (right-click). */
   onChange?: (points: CurvePoint[]) => void;
 }
-export interface BadgeProps { label: string; tone?: UiTone; icon?: string }
+export interface BadgeProps { label: string; tone?: UiColor; icon?: string }
 export interface EmptyProps { title: string; hint?: string; icon?: string; compact?: boolean }
 export interface SectionProps extends WithChildren { title: string; grow?: boolean }
 

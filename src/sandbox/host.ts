@@ -7,36 +7,12 @@ import type { RemoteConnection } from '@remote-dom/core';
 import { ThreadMessagePort, retain, release } from '@quilted/threads';
 import { composeSdkWorkerSource } from './sandboxBoot';
 import { proxyFetch } from './proxyClient';
-import { flattenFrameForWorker, type FlatReading } from './sensorFlatten';
+import { flattenFrameForWorker, sensorGlobMatch, type FlatReading } from './sensorFlatten';
 import * as monitoringStore from '../lib/monitoringStore';
 import { reportAppError, workerFaultError } from '../telemetry/appErrorReporting';
 import type { AppDataDoc, AppDataPutResult, AudioPlay, WidgetDisplay } from '../../sdk/runtime/context';
 
-/** Longest sensor glob honoured; a worker-supplied pattern runs against every reading on every frame. */
-const SENSOR_GLOB_MAX = 128;
-
-/**
- * Sensor grant / subscription glob, case-insensitive: `*` matches any run of
- * characters, everything else is literal. A two-pointer walk, not a RegExp:
- * a regex built from a worker's pattern can backtrack for minutes per test.
- */
-export function sensorGlobMatch(pattern: string, id: string): boolean {
-  if (pattern.length > SENSOR_GLOB_MAX) return false;
-  const p = pattern.toLowerCase();
-  const t = id.toLowerCase();
-  let pi = 0;
-  let ti = 0;
-  let star = -1;
-  let mark = 0;
-  while (ti < t.length) {
-    if (pi < p.length && p[pi] !== '*' && p[pi] === t[ti]) { pi++; ti++; }
-    else if (pi < p.length && p[pi] === '*') { star = pi++; mark = ti; }
-    else if (star !== -1) { pi = star + 1; ti = ++mark; }
-    else return false;
-  }
-  while (pi < p.length && p[pi] === '*') pi++;
-  return pi === p.length;
-}
+export { sensorGlobMatch };
 
 export const PING_INTERVAL_MS = 5000;
 /** Consecutive unanswered pings after which the watchdog fires. */
