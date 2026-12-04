@@ -24,9 +24,10 @@ const HOUR_MS = 3_600_000;
 // timeline stays readable: GPU timeout (tdr) + GPU driver faults share "GPU",
 // bugchecks (Windows) and kernel log errors (Linux) share "System crash".
 // Live-kernel events are routed per bug check code (see incidentGroup): video
-// livedumps land in "GPU", the rest in "System crash". memDiag has no group - the Windows Memory Diagnostic
-// result is a test outcome (often a clean pass), surfaced on the Memory tab,
-// not the incident timeline - so it is dropped here. oomKill/segfault/
+// livedumps land in "GPU", the rest in "System crash". memDiag has no group -
+// the Windows Memory Diagnostic result is a test outcome (often a clean pass),
+// surfaced on the Memory tab, not the incident timeline - so it is dropped
+// here. oomKill/segfault/
 // unitFailed (Linux) join appCrash under "app".
 export type IncidentGroup = 'crash' | 'hardware' | 'gpu' | 'disk' | 'shutdown' | 'app';
 
