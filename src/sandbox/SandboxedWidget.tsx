@@ -76,7 +76,7 @@ export interface SandboxedWidgetProps {
   /** Catalog preview - host I/O stubbed (persistLocal no-op, dispatch resolves
    *  { ok: false }); the app branches via the SDK's usePreview(). */
   preview?: boolean;
-  /** Runs for real but attached to no placement: nothing is read from or written to local storage, and the worker is never shared with a placed tile. */
+  /** Runs for real but attached to no placement: nothing is read from or written to local storage, the worker is never shared with a placed tile, and a dispatch goes through only right after a user press. */
   detached?: boolean;
   /** Host dispatch for gated control/host actions; returns the dispatch envelope. */
   onDispatch?: (action: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -152,11 +152,15 @@ interface LiveWidget {
   pressedAt: number;
   // The same press time, never spent: audio solo claims are honoured only shortly after one.
   touchedAt: number;
+  // When any event a person raised (a press, a slider or stepper change, a colour or curve drag) last reached the worker. A detached preview lets a dispatch through only shortly after one; unlike a press it opens no immersive view.
+  interactedAt: number;
 }
 const liveWidgets = new Map<string, LiveWidget>();
 const KEEP_ALIVE_MS = 2500;
 /** How long after a press the host passed to a widget it may still open its immersive view, so only a tap opens it. */
 const ENTER_AFTER_PRESS_MS = 1500;
+/** How long after a person's own event a detached preview still lets the widget dispatch, so a drag of a slider keeps sending. */
+const INTERACT_WINDOW_MS = ENTER_AFTER_PRESS_MS;
 /** How long after a press a widget may claim the page's solo audio clock, so only the tile being used takes the music. */
 const SOLO_AFTER_PRESS_MS = 10_000;
 
@@ -243,9 +247,12 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
   // useSdkBundle mints one per app version, so a new URL means updated code.
   const cacheKey = `${widgetId}:${instanceId}:${surface ?? 'cell'}${preview ? ':preview' : ''}${detached ? ':detached' : ''}:${entryUrl}${appDataEnabled ? `:${appDataEpoch}` : ''}`;
   cacheKeyRef.current = cacheKey;
-  const notePress = useCallback(() => {
+  const noteGesture = useCallback((event: string) => {
     const e = liveWidgets.get(cacheKey);
-    if (e) e.pressedAt = e.touchedAt = performance.now();
+    if (!e) return;
+    const now = performance.now();
+    e.interactedAt = now;
+    if (event === 'press' || event === 'longpress') e.pressedAt = e.touchedAt = now;
   }, [cacheKey]);
   // Seed from the keep-alive cache synchronously: on a remount (edit-sheet open/
   // close re-parents the cell) the live worker already exists, so the FIRST
@@ -344,13 +351,21 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
           // Preview: standard envelope, onDispatch never called.
           dispatch: preview
             ? () => Promise.resolve({ ok: false })
-            : (action, args) => onDispatchRef.current?.(action, args) ?? Promise.resolve(null),
+            : (action, args) => {
+                // A detached preview acts on the machine only within a moment of a user-originated event (RemoteTree's
+                // GESTURE_EVENTS), never on mount or a timer. A dispatch does not use the window up, so one slider drag can send many.
+                if (detached) {
+                  const e = liveWidgets.get(key);
+                  if (!e || performance.now() - e.interactedAt > INTERACT_WINDOW_MS) return Promise.resolve({ ok: false });
+                }
+                return onDispatchRef.current?.(action, args) ?? Promise.resolve(null);
+              },
           subscribeTopic: topics ? (topic, onMessage) => Promise.resolve(topics.subscribe(topic, onMessage)) : undefined,
           unsubscribeTopic: topics ? (id) => topics.unsubscribe(id) : undefined,
           exitImmersive: surface === 'immersive'
             ? () => { const e = liveWidgets.get(key); e?.mounts[e.mounts.length - 1]?.exitImmersive(); }
             : undefined,
-          // Only a live tile's worker may open its immersive view, through the newest mount's current gate like exitImmersive.
+          // Only a live tile's worker may open its immersive view, and only right after a press (not a slider or a pick), through the newest mount's current gate like exitImmersive.
           enterImmersive: ((surface ?? 'cell') === 'cell' && !preview && onEnterImmersive)
             ? () => {
                 const e = liveWidgets.get(key);
@@ -396,12 +411,12 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
           audioStop: audioEngine ? (opts) => audioEngine.stop(opts) : undefined,
           audioReverb: audioEngine ? (id, wet) => audioEngine.reverb(id, wet) : undefined,
           audioVolume: audioEngine ? (level, fade) => audioEngine.volume(level, fade) : undefined,
-          track: DEV_TOOLS && !preview
+          track: DEV_TOOLS && !preview && !detached
             ? (event, properties) => sendAppTelemetry(widgetId, surface ?? 'cell', event, properties)
             : undefined,
         },
       };
-      entry = { handle: spawnSandboxedWidget(runtimeUrl, entryUrl, context), disposeTimer: null, mounts: [], opaque: false, appDataKeys: new Set(), pressedAt: -Infinity, touchedAt: -Infinity, audioEngine, topics, parkTimer: null };
+      entry = { handle: spawnSandboxedWidget(runtimeUrl, entryUrl, context), disposeTimer: null, mounts: [], opaque: false, appDataKeys: new Set(), pressedAt: -Infinity, touchedAt: -Infinity, interactedAt: -Infinity, audioEngine, topics, parkTimer: null };
       liveWidgets.set(key, entry);
     }
 
@@ -491,7 +506,7 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
           <SdkAppIdContext.Provider value={widgetId}>
             <TileBoundsContext.Provider value={wrapRef}>
               <MediaImportProvider allowed={mediaImport ?? []}>
-                <RemoteTree receiver={handle.receiver} onGesture={notePress} />
+                <RemoteTree receiver={handle.receiver} onGesture={noteGesture} />
               </MediaImportProvider>
             </TileBoundsContext.Provider>
           </SdkAppIdContext.Provider>

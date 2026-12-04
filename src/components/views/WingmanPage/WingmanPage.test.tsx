@@ -52,18 +52,20 @@ const workspace = vi.hoisted(() => ({
   exchangeId: null as string | null,
   creating: false,
   select: vi.fn(),
+  startNew: vi.fn(),
 }));
 vi.mock('./WingmanWidgetsTab', () => ({
   useWidgetsWorkspace: (_enabled: boolean, exchanges: unknown[]) => {
     const selected = workspace.widgets[0] ?? null;
     return {
       widgets: workspace.widgets, selected, changing: workspace.creating ? null : selected, revision: 0,
-      exchangeIdFor: () => workspace.exchangeId, select: workspace.select, startNew: vi.fn(), exchangeCount: exchanges.length,
+      exchangeIdFor: () => workspace.exchangeId, select: workspace.select, startNew: workspace.startNew, exchangeCount: exchanges.length,
     };
   },
   WingmanWidgetsPreviewPane: ({ workspace: w }: { workspace: { selected: { id: string } | null } }) => <div data-testid="preview-pane">{w.selected?.id ?? 'none'}</div>,
-  WingmanWidgetsList: ({ workspace: w, onSelect, onAdd }: { workspace: { widgets: { id: string; name: string }[] }; onSelect: (id: string) => void; onAdd: (w: { id: string; name: string }) => void }) => (
+  WingmanWidgetsList: ({ workspace: w, onSelect, onAdd, onNew }: { workspace: { widgets: { id: string; name: string }[] }; onSelect: (id: string) => void; onAdd: (w: { id: string; name: string }) => void; onNew: () => void }) => (
     <ul data-testid="widget-list">
+      <li><button type="button" onClick={onNew}>widget-list-plus</button></li>
       {w.widgets.map(x => (
         <li key={x.id}>
           <button type="button" onClick={() => onSelect(x.id)}>{`pick ${x.id}`}</button>
@@ -163,8 +165,10 @@ describe('WingmanPage', () => {
     await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(1));
     expect(vi.mocked(askWingman).mock.calls[0][0]).toBe('wingman.widgets.askUpdate name=CPU id=local.wingman.cpu request=use Fahrenheit');
     await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
+    // The first message spent the suggestions; + starts a new widget and brings them back.
+    expect(screen.queryByRole('button', { name: 'wingman.widgets.example.clock' })).toBeNull();
     workspace.creating = true;
-    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'x' } });
+    fireEvent.click(screen.getByRole('button', { name: 'widget-list-plus' }));
     fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.example.clock' }));
     await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(2));
     expect(vi.mocked(askWingman).mock.calls[1][0]).toBe('wingman.widgets.askCreate request=wingman.widgets.example.clock');
@@ -222,6 +226,43 @@ describe('WingmanPage', () => {
     expect(screen.getByRole('textbox')).toHaveValue('second');
   });
 
+  it('does not hand the text back when the ask failed on the way but the service is still running it', async () => {
+    const prompt = 'wingman.widgets.askUpdate name=CPU id=local.wingman.cpu request=add a title';
+    // The request dies on the way, and from then on the service reports the ask as running.
+    vi.mocked(askWingman).mockImplementation(async () => {
+      vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ pending: { id: 'a1', question: prompt } } as never));
+      return { kind: 'error' } as never;
+    });
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'add a title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.input.send' }));
+    // The service reports the ask as running once the page refreshes its status: the Stop button is the sign that the failed send has settled.
+    await screen.findByRole('button', { name: 'wingman.input.stop' });
+    await act(async () => {});
+    expect(screen.getByRole('textbox')).toHaveValue('');
+  });
+
+  it('keeps text typed while an ask is running when Enter is pressed before it finishes', async () => {
+    const prompt = 'wingman.widgets.askUpdate name=CPU id=local.wingman.cpu request=add a title';
+    vi.mocked(askWingman).mockImplementation(async () => {
+      vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ pending: { id: 'a1', question: prompt } } as never));
+      return { kind: 'error' } as never;
+    });
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'add a title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.input.send' }));
+    await screen.findByRole('button', { name: 'wingman.input.stop' });
+    // The service is still running the first ask; a second request typed now is refused at the guard and must stay in the box.
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'another thought' } });
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('another thought'));
+    expect(askWingman).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps what was typed on each tab when switching between them', async () => {
     render(<WingmanPage serviceOnline />);
     await screen.findByText('question e1');
@@ -268,6 +309,46 @@ describe('WingmanPage', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('picker local.wingman.cpu devices=q60');
     fireEvent.click(screen.getByRole('button', { name: 'picker-done' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('opens a new widget with +, shows the suggestions in the chat column only, and spends them on the first message', async () => {
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'ok', exchange: makeExchange('e3') } as never);
+    workspace.creating = true;
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    fireEvent.click(screen.getByRole('button', { name: 'widget-list-plus' }));
+    expect(workspace.startNew).toHaveBeenCalled();
+    const side = screen.getByTestId('widget-list').closest(`.${styles.side}`) as HTMLElement;
+    const suggestion = screen.getByRole('button', { name: 'wingman.widgets.example.cpu' });
+    expect(side.contains(suggestion)).toBe(false);
+    expect(screen.getByRole('region', { name: 'wingman.chat.title' }).contains(suggestion)).toBe(true);
+    fireEvent.click(suggestion);
+    await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'wingman.widgets.example.cpu' })).toBeNull());
+    // Typed text spends them too, and + brings them back.
+    fireEvent.click(screen.getByRole('button', { name: 'widget-list-plus' }));
+    expect(await screen.findByRole('button', { name: 'wingman.widgets.example.cpu' })).toBeInTheDocument();
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'a battery gauge' } });
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.input.send' }));
+    await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'wingman.widgets.example.cpu' })).toBeNull());
+  });
+
+  it('puts the mode controls on the tab row and titles the middle column Preview then Chat', async () => {
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    const row = screen.getByTestId('view-header-tab-row');
+    expect(within(row).getByRole('radiogroup', { name: 'wingman.picker.provider' })).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'wingman.clear.button' })).toBeInTheDocument();
+    const preview = screen.getByRole('region', { name: 'wingman.widgets.preview.title' });
+    const chat = screen.getByRole('region', { name: 'wingman.chat.title' });
+    expect(preview.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId('preview-pane').compareDocumentPosition(screen.getByRole('log')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.actions.tab' }));
+    expect(screen.getByRole('region', { name: 'wingman.chat.title' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'wingman.widgets.preview.title' })).toBeNull();
   });
 
   it('keeps the Widgets tab usable with no widget yet', async () => {

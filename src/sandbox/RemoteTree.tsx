@@ -15,25 +15,33 @@ import type {
 } from '@remote-dom/core/receivers';
 import { ELEMENT_COMPONENTS } from './elementMap';
 
-/** The events a person fires by pressing; `onGesture` hears each one just before the worker does. */
-const GESTURE_EVENTS = new Set(['press', 'longpress']);
+/**
+ * The events only a person's own interaction raises (a press, a slider or stepper change, a pick), as opposed to
+ * passive reports from the host (progress, complete, error, focus, blur). `onGesture` hears each one just before the
+ * worker does, with the event name: a detached preview lets a dispatch through for a moment after any of them, while
+ * only a press opens an immersive view or claims the solo clock.
+ */
+const GESTURE_EVENTS = new Set([
+  'press', 'longpress', 'input', 'change', 'submit', 'toggle', 'select', 'pick', 'confirm', 'primary',
+  'remove', 'delete', 'action', 'dismiss', 'pointclick', 'rangeselect', 'monthchange', 'preview',
+]);
 
 type Listeners = RemoteReceiverElement['eventListeners'];
 
-function withGesture(listeners: Listeners, onGesture: () => void): Listeners {
+function withGesture(listeners: Listeners, onGesture: (event: string) => void): Listeners {
   return new Proxy(listeners, {
     get(target, key) {
       const f: unknown = Reflect.get(target, key);
       if (typeof key !== 'string' || !GESTURE_EVENTS.has(key) || typeof f !== 'function') return f;
       return (...args: unknown[]) => {
-        onGesture();
+        onGesture(key);
         return (f as (...a: unknown[]) => unknown)(...args);
       };
     },
   });
 }
 
-export function RemoteTree({ receiver, onGesture }: { receiver: RemoteReceiver; onGesture?: () => void }) {
+export function RemoteTree({ receiver, onGesture }: { receiver: RemoteReceiver; onGesture?: (event: string) => void }) {
   return <RemoteChildren receiver={receiver} parent={receiver.root} onGesture={onGesture} />;
 }
 
@@ -56,7 +64,7 @@ function useReceiverNode<T extends RemoteReceiverParent | RemoteReceiverNode>(
   return (receiver.get(node) as T | undefined) ?? node;
 }
 
-function RemoteChildren({ receiver, parent, onGesture }: { receiver: RemoteReceiver; parent: RemoteReceiverParent; onGesture?: () => void }) {
+function RemoteChildren({ receiver, parent, onGesture }: { receiver: RemoteReceiver; parent: RemoteReceiverParent; onGesture?: (event: string) => void }) {
   const current = useReceiverNode(receiver, parent);
   return (
     <>
@@ -67,7 +75,7 @@ function RemoteChildren({ receiver, parent, onGesture }: { receiver: RemoteRecei
   );
 }
 
-function RemoteChild({ receiver, node, onGesture }: { receiver: RemoteReceiver; node: RemoteReceiverNode; onGesture?: () => void }): ReactNode {
+function RemoteChild({ receiver, node, onGesture }: { receiver: RemoteReceiver; node: RemoteReceiverNode; onGesture?: (event: string) => void }): ReactNode {
   const current = useReceiverNode(receiver, node);
 
   if (current.type === NODE_TYPE_TEXT) {

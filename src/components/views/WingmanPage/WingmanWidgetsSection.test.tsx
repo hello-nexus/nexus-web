@@ -34,17 +34,17 @@ function widget(over: Partial<WingmanWidget> = {}): WingmanWidget {
   return {
     id: 'local.wingman.weather', name: 'Weather', version: '1.0.0', description: 'Local forecast',
     sizes: ['2x2'], defaultSize: '2x2', sensorsRead: [], appData: false,
-    requested: { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] },
-    approved: { hosts: [], actions: [] },
-    pending: { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] },
+    requested: { hosts: ['api.open-meteo.com'] },
+    approved: { hosts: [] },
+    pending: { hosts: ['api.open-meteo.com'] },
     errorCount: 0,
     ...over,
   };
 }
 
 const approvedAll = widget({
-  approved: { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] },
-  pending: { hosts: [], actions: [] },
+  approved: { hosts: ['api.open-meteo.com'] },
+  pending: { hosts: [] },
 });
 
 beforeEach(() => {
@@ -60,12 +60,12 @@ function Harness({ id }: { id: string }) {
 
 describe('WingmanWidgetApprovalNotice', () => {
   it('names the widget and approves everything it waits on', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), widget({ id: 'local.wingman.cpu', name: 'CPU', pending: { hosts: [], actions: [] } })]);
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), widget({ id: 'local.wingman.cpu', name: 'CPU', pending: { hosts: [] } })]);
     vi.mocked(approveWingmanWidget).mockResolvedValue(approvedAll);
     render(<Harness id="local.wingman.weather" />);
     expect(await screen.findByText(/wingman.widgets.approvalTitle name=Weather/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.approveAll' }));
-    expect(approveWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] });
+    expect(approveWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'] });
     await waitFor(() => expect(screen.queryByText(/approvalTitle/)).toBeNull());
   });
 

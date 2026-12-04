@@ -215,9 +215,9 @@ export interface TimeSeriesChartProps {
   integerXTicks?: boolean;
 }
 
-// Share of the spacing between two points that a bar group fills, and the gap kept between bars of one group, px.
 // The x axis label size, shared by what is drawn and what is measured to space the labels.
 const X_LABEL_FONT_PX = 11;
+// Share of the spacing between two points that a bar group fills, and the gap kept between bars of one group, px.
 const BAR_GROUP_FILL = 0.8;
 const BAR_GAP_PX = 1;
 // Bar group width as a share of the plot when there is no spacing to derive it from (one point).

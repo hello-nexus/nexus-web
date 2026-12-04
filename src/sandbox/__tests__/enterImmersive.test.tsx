@@ -11,8 +11,8 @@ interface FakeHandle { receiver: unknown; update: ReturnType<typeof vi.fn>; disp
 interface SpawnedApi { enterImmersive?: () => void }
 
 /** The newest mount's press hook, as the mocked RemoteTree received it. */
-const gesture: { current?: () => void } = {};
-const press = () => act(() => { gesture.current!(); });
+const gesture: { current?: (event: string) => void } = {};
+const press = () => act(() => { gesture.current!('press'); });
 
 async function loadSandbox() {
   vi.resetModules();
@@ -26,7 +26,7 @@ async function loadSandbox() {
   });
   vi.doMock('../host', () => ({ spawnSandboxedWidget: spawnSpy }));
   vi.doMock('../RemoteTree', () => ({
-    RemoteTree: (p: { onGesture?: () => void }) => { gesture.current = p.onGesture; return null; },
+    RemoteTree: (p: { onGesture?: (event: string) => void }) => { gesture.current = p.onGesture; return null; },
   }));
   const { SandboxedWidget } = await import('../SandboxedWidget');
   return { SandboxedWidget, spawnSpy };
@@ -70,6 +70,19 @@ describe('SandboxedWidget enterImmersive wiring', () => {
     vi.advanceTimersByTime(60_000);
     api.enterImmersive!();
     expect(onEnterImmersive).not.toHaveBeenCalled();
+  });
+
+  it('opens only after a press, not after a slider change or a pick', async () => {
+    const { SandboxedWidget, spawnSpy } = await loadSandbox();
+    const onEnterImmersive = vi.fn();
+    render(<SandboxedWidget runtimeUrl="blob:rt" entryUrl="blob:e" widgetId="app-s" instanceId="i-s" onEnterImmersive={onEnterImmersive} />);
+    const api = spawnedApi(spawnSpy);
+    for (const event of ['change', 'input', 'select', 'preview']) act(() => { gesture.current!(event); });
+    api.enterImmersive!();
+    expect(onEnterImmersive).not.toHaveBeenCalled();
+    act(() => { gesture.current!('longpress'); });
+    api.enterImmersive!();
+    expect(onEnterImmersive).toHaveBeenCalledTimes(1);
   });
 
   it('reaches the newest mount of a reused worker, and nothing once that mount offers no callback', async () => {

@@ -48,8 +48,8 @@ async function loadSandbox(opts: { webAudioSupported?: boolean } = {}) {
     engines.push(this);
   });
   vi.doMock('../host', () => ({ spawnSandboxedWidget: spawnSpy }));
-  const gestures: Array<() => void> = [];
-  vi.doMock('../RemoteTree', () => ({ RemoteTree: ({ onGesture }: { onGesture?: () => void }) => { if (onGesture) gestures.push(onGesture); return null; } }));
+  const gestures: Array<(event: string) => void> = [];
+  vi.doMock('../RemoteTree', () => ({ RemoteTree: ({ onGesture }: { onGesture?: (event: string) => void }) => { if (onGesture) gestures.push(onGesture); return null; } }));
   vi.doMock('../audioEngine', () => ({
     AudioInstanceEngine,
     isWebAudioSupported: () => opts.webAudioSupported ?? true,
@@ -107,7 +107,7 @@ describe('SandboxedWidget audio bridge', () => {
     context.api.audioSolo!('music');
     expect(engines[0].solo).not.toHaveBeenCalled();
     expect(gestures.length).toBeGreaterThan(0);
-    gestures[gestures.length - 1]();
+    gestures[gestures.length - 1]('press');
     context.api.audioSolo!('music');
     expect(engines[0].solo).toHaveBeenCalledWith('music');
   });

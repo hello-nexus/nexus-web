@@ -26,8 +26,8 @@ vi.mock('../../../hooks/useMultiplexSocket', () => ({
   useTopicCallback: (topic: string, enabled: boolean, fn: (d: unknown) => void) => { if (enabled) topics.handlers.set(topic, fn); },
 }));
 vi.mock('./WingmanWidgetPreview', () => ({
-  WingmanWidgetPreview: ({ appId, size, maxHeight }: { appId: string; size: string; maxHeight: number }) => (
-    <div data-testid="preview">{`${appId} ${size} max=${maxHeight}`}</div>
+  WingmanWidgetPreview: ({ appId, size, maxHeight, grantsKey }: { appId: string; size: string; maxHeight: number; grantsKey: string }) => (
+    <div data-testid="preview">{`${appId} ${size} max=${maxHeight} grants=${grantsKey}`}</div>
   ),
 }));
 
@@ -41,18 +41,18 @@ function widget(over: Partial<WingmanWidget> = {}): WingmanWidget {
   return {
     id: 'local.wingman.weather', name: 'Weather', version: '1.0.0', description: 'Local forecast',
     sizes: ['2x2', '4x2'], defaultSize: '4x2', sensorsRead: [], appData: false,
-    requested: { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] },
-    approved: { hosts: [], actions: [] },
-    pending: { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] },
+    requested: { hosts: ['api.open-meteo.com'] },
+    approved: { hosts: [] },
+    pending: { hosts: ['api.open-meteo.com'] },
     errorCount: 0,
     ...over,
   };
 }
 const approvedAll = widget({
-  approved: { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] },
-  pending: { hosts: [], actions: [] },
+  approved: { hosts: ['api.open-meteo.com'] },
+  pending: { hosts: [] },
 });
-const cpu = widget({ id: 'local.wingman.cpu', name: 'CPU', description: undefined, defaultSize: '2x2', pending: { hosts: [], actions: [] } });
+const cpu = widget({ id: 'local.wingman.cpu', name: 'CPU', description: undefined, defaultSize: '2x2', pending: { hosts: [] } });
 
 function authored(id: string, tool: string, args: Record<string, unknown>): WingmanExchange {
   return {
@@ -71,7 +71,7 @@ function Harness({ exchanges = [] }: { exchanges?: WingmanExchange[] }) {
   return (
     <>
       <WingmanWidgetsPreviewPane workspace={workspace} />
-      <WingmanWidgetsList workspace={workspace} onSelect={(id) => { onSelect(id); workspace.select(id); }} onAdd={onAdd} />
+      <WingmanWidgetsList workspace={workspace} onSelect={(id) => { onSelect(id); workspace.select(id); }} onAdd={onAdd} onNew={workspace.startNew} />
     </>
   );
 }
@@ -106,18 +106,30 @@ describe('widgets workspace', () => {
     expect(probe.current?.changing?.id).toBe('local.wingman.cpu');
   });
 
-  it('previews the picked widget and targets changes at it, until New widget clears the target', async () => {
+  it('previews the picked widget and targets changes at it, until + clears the selection', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), cpu]);
     render(<Harness />);
     await screen.findByText('Weather');
     fireEvent.click(screen.getByRole('button', { name: /^CPU/ }));
     expect(onSelect).toHaveBeenCalledWith('local.wingman.cpu');
     expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu');
-    act(() => probe.current?.startNew());
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.createNew' }));
     expect(probe.current?.changing).toBeNull();
-    expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu');
+    expect(probe.current?.selected).toBeNull();
+    expect(screen.queryByTestId('preview')).toBeNull();
+    expect(screen.getByRole('region', { name: 'wingman.widgets.preview.empty' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Weather/ }));
     expect(probe.current?.changing?.id).toBe('local.wingman.weather');
+    expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.weather');
+  });
+
+  it('has only the + and the list in the right column: no description, no suggestions', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    const { container } = render(<Harness />);
+    await screen.findByText('Weather');
+    expect(screen.queryByText('wingman.widgets.description')).toBeNull();
+    expect(container.querySelector('[role="group"]')).toBeNull();
+    expect(screen.queryByText(/wingman\.widgets\.example/)).toBeNull();
   });
 
   it('takes the selection when a widget is created or changed, and refreshes the registry when apps change', async () => {
@@ -133,6 +145,15 @@ describe('widgets workspace', () => {
     expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu');
   });
 
+  it('refreshes the registry when an approval lands, so the preview restarts with the new grants', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    render(<Harness />);
+    await screen.findByText('Weather');
+    const before = registry.reload.mock.calls.length;
+    await act(async () => { topics.handlers.get('wingman/widgets')?.({ revision: 2, kind: 'approval', appId: 'local.wingman.weather' }); });
+    expect(registry.reload.mock.calls.length).toBe(before + 1);
+  });
+
   it('shows the selected widget pending approval above its preview and approves it there', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
     vi.mocked(approveWingmanWidget).mockResolvedValue(approvedAll);
@@ -142,8 +163,31 @@ describe('widgets workspace', () => {
     expect(notice.compareDocumentPosition(stage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const approveAll = screen.getAllByRole('button', { name: 'wingman.widgets.approveAll' })[0];
     fireEvent.click(approveAll);
-    expect(approveWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] });
+    expect(approveWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'] });
     await waitFor(() => expect(screen.queryByText(/approvalTitle/)).toBeNull());
+  });
+
+  it('restarts the selected preview when an approval lands, from the real widget approvals', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(approveWingmanWidget).mockResolvedValue(approvedAll);
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent(/grants=$/));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'wingman.widgets.approveAll' }))[0]);
+    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('grants=api.open-meteo.com'));
+  });
+
+  it('says plainly that a widget which can read the PC identity could send it to an approved host', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget({ readsPcIdentity: true })]);
+    render(<Harness />);
+    // Once above the preview with the approval, once in the widget's own entry.
+    await waitFor(() => expect(screen.getAllByText('wingman.widgets.identityWarning')).toHaveLength(2));
+  });
+
+  it('shows no identity warning for a widget that cannot read it', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    render(<Harness />);
+    await screen.findAllByText('api.open-meteo.com');
+    expect(screen.queryByText('wingman.widgets.identityWarning')).toBeNull();
   });
 
   it('approves and revokes single entries from the selected list entry', async () => {

@@ -3,7 +3,7 @@
 // feeds them synced properties + event listeners. An author can ONLY cause one of
 // these to render, which is the structural visual-consistency guarantee.
 
-import { type CSSProperties, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Copy, Check } from 'lucide-react';
 import { Spinner as NativeSpinner } from '../../components/common/Spinner/Spinner';
 import { Stepper as NativeStepper } from '../../components/common/Stepper/Stepper';
@@ -625,6 +625,8 @@ export function Sprite(p: HostProps) {
   return <div style={style} role={p.alt ? 'img' : undefined} aria-label={str(p.alt)} />;
 }
 
+const SCROLL_OWNER_ATTR = 'data-scroll-owner';
+
 export function Scroll(p: HostProps) {
   const dir = str(p.direction) ?? 'vertical';
   const style: CSSProperties = {
@@ -636,7 +638,24 @@ export function Scroll(p: HostProps) {
     // fit-content width, which for a row of thumbs is the whole strip.
     flex: p.grow ? 1 : undefined, minWidth: 0, minHeight: 0, maxWidth: '100%',
   };
-  return <div className={dir === 'horizontal' ? undefined : hostLayout.scrollVertical} style={style}>{p.children}</div>;
+  const ref = useRef<HTMLDivElement>(null);
+  const vertical = dir !== 'horizontal';
+  // A vertical scroll inside a wrapper (Stack, Frame, Section) of another vertical scroll scrolls its own content, so the
+  // wrapper must stay free to shrink: mark it as the owner of that scroll, which the stylesheet leaves alone.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !vertical) return;
+    let wrapper: HTMLElement = el;
+    for (let up = el.parentElement; up; up = up.parentElement) {
+      if (up.classList.contains(hostLayout.scrollVertical)) {
+        if (wrapper === el) return;
+        wrapper.setAttribute(SCROLL_OWNER_ATTR, '');
+        return () => wrapper.removeAttribute(SCROLL_OWNER_ATTR);
+      }
+      wrapper = up;
+    }
+  }, [vertical]);
+  return <div ref={ref} className={vertical ? hostLayout.scrollVertical : undefined} style={style}>{p.children}</div>;
 }
 
 export function Input(p: HostProps) {

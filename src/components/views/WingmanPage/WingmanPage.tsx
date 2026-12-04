@@ -9,6 +9,7 @@ import { getWingmanActivity, subscribeWingmanActivity } from '../../../lib/wingm
 import { useWingmanAsk } from '../../../hooks/useWingmanAsk';
 import { cancelWingmanAsk, clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanStream, type WingmanExchange } from '../../../api/wingman';
 import { Button } from '../../common/Button/Button';
+import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
@@ -84,6 +85,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   // Which tab started the last ask, so its notices show there and not on the other tab.
   const [askOrigin, setAskOrigin] = useState<'chat' | 'widgets'>('chat');
   const widgetsTab = tab === 'widgets';
+  // The suggested prompts belong to a new widget that has not been started: any message sent to Wingman spends them, and + brings them back.
+  const [suggestionsSpent, setSuggestionsSpent] = useState(false);
   const draft = drafts[tab];
   const editDraft = (which: 'chat' | 'widgets', next: string | ((cur: string) => string)) =>
     setDrafts((cur) => ({ ...cur, [which]: typeof next === 'function' ? next(cur[which]) : next }));
@@ -180,10 +183,12 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     if (activity.active > 0) void refresh();
   }, [activity.active, refresh]);
 
-  const send = async (override?: string, origin: 'chat' | 'widgets' = 'chat'): Promise<WingmanExchange | null> => {
+  // 'running': the request failed on the way but the service is still running it, so its text must not come back to be sent twice.
+  const send = async (override?: string, origin: 'chat' | 'widgets' = 'chat'): Promise<WingmanExchange | 'running' | null> => {
     const text = (override ?? draft).trim();
     if (!text || asker.state === 'loading' || pending || activity.active > 0) return null;
     setAskOrigin(origin);
+    setSuggestionsSpent(true);
     if (override === undefined) editDraft('chat', '');
     const knownBefore = new Set(exchanges.map((e) => e.id));
     const result = await asker.ask(text);
@@ -204,7 +209,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
       // Only an exchange that was not in the stream before this ask can be its result, newest first, so a repeated question never matches an old answer.
       sent = caught?.slice().reverse().find((e) => e.question === text && !knownBefore.has(e.id)) ?? null;
       if (sent) asker.reset();
-      else if (latest?.pending?.question === text) return null;
+      else if (latest?.pending?.question === text) return 'running';
     }
     void refresh();
     return sent;
@@ -217,7 +222,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     if (!text || widgetsBlocked !== null) return;
     if (fromBox) editDraft('widgets', '');
     const sent = await send(widgetAskPrompt(t, text, target), 'widgets');
-    if (!sent && fromBox) editDraft('widgets', (cur) => (cur === '' ? request : cur));
+    if (sent === null && fromBox) editDraft('widgets', (cur) => (cur === '' ? request : cur));
   };
 
   const clearStream = async () => {
@@ -345,39 +350,55 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     : !status.available ? 'unavailable'
     : authoringProvider?.supportsAuthoring === true ? null : 'unsupported';
   const ownAsk = askOrigin === tab;
+  const drawerLabel = widgetsTab ? t('wingman.widgets.catalog.title') : t('wingman.history.title');
+  // Everything that sits beside the tabs: on one row with them, never below, so nothing pushes the content down.
+  // At narrow widths the secondary controls drop away and the rest turns icon-only.
+  const modeControls = (
+    <div className={styles.modeControls}>
+      {status && <WingmanModeSwitch status={status} iconsOnNarrow onChange={(patch) => { void setConfig(patch); }} />}
+      {debug && exchanges.length > 0 && (
+        <span className={classNames(styles.totalCost, styles.optional)}>{t('wingman.cost.total', { cost: formatCostUsd(totalCostUsd(exchanges)) })}</span>
+      )}
+      {assistant && (
+        <div className={styles.optional}>
+          <WingmanModelControl assistant={assistant} serviceOnline={serviceOnline} onStatus={applyAssistant} askPending={asking} />
+        </div>
+      )}
+      {DEV_TOOLS && (
+        <label className={classNames(styles.debugToggle, styles.optional)}>
+          <span>{t('wingman.debug')}</span>
+          <Toggle checked={debugOn} onChange={setDebugOn} ariaLabel={t('wingman.debug')} size="sm" />
+        </label>
+      )}
+      <HoverTooltip body={drawerLabel}>
+        <Button
+          size="sm"
+          className={styles.drawerToggle}
+          icon={widgetsTab ? <LayoutGrid size={14} /> : <History size={14} />}
+          aria-label={drawerLabel}
+          aria-pressed={drawerOpen}
+          onClick={() => setDrawerOpen((o) => !o)}
+        />
+      </HoverTooltip>
+      <HoverTooltip body={t('wingman.clear.button')}>
+        <Button size="sm" icon={<Trash2 size={14} />} aria-label={t('wingman.clear.button')} onClick={() => setConfirmClear(true)} disabled={asking || exchanges.length === 0}>
+          <span className={styles.narrowHide}>{t('wingman.clear.button')}</span>
+        </Button>
+      </HoverTooltip>
+    </div>
+  );
 
   return (
     <div className={styles.page} ref={pageRef}>
       {!showSetup && (fullscreen && tabsSlot
-        ? createPortal(<Tabs tabs={tabDefs} activeKey={tab} onChange={switchTab} ariaLabel={t('wingman.title')} />, tabsSlot)
-        : <ViewHeader title={t('wingman.title')} tabs={tabDefs} activeTab={tab} onTabChange={switchTab} />)}
-      {!showSetup && (
-        <div className={styles.topBar}>
-          {status && <WingmanModeSwitch status={status} onChange={(patch) => { void setConfig(patch); }} />}
-          {debug && exchanges.length > 0 && (
-            <span className={styles.totalCost}>{t('wingman.cost.total', { cost: formatCostUsd(totalCostUsd(exchanges)) })}</span>
-          )}
-          {assistant && <WingmanModelControl assistant={assistant} serviceOnline={serviceOnline} onStatus={applyAssistant} askPending={asking} />}
-          {DEV_TOOLS && (
-            <label className={styles.debugToggle}>
-              <span>{t('wingman.debug')}</span>
-              <Toggle checked={debugOn} onChange={setDebugOn} ariaLabel={t('wingman.debug')} size="sm" />
-            </label>
-          )}
-          <Button
-            size="sm"
-            className={styles.drawerToggle}
-            icon={widgetsTab ? <LayoutGrid size={14} /> : <History size={14} />}
-            title={widgetsTab ? t('wingman.widgets.catalog.title') : t('wingman.history.title')}
-            aria-label={widgetsTab ? t('wingman.widgets.catalog.title') : t('wingman.history.title')}
-            aria-pressed={drawerOpen}
-            onClick={() => setDrawerOpen((o) => !o)}
-          />
-          <Button size="sm" icon={<Trash2 size={14} />} onClick={() => setConfirmClear(true)} disabled={asking || exchanges.length === 0}>
-            {t('wingman.clear.button')}
-          </Button>
-        </div>
-      )}
+        ? createPortal(
+          <div className={styles.fullscreenTabRow}>
+            <Tabs tabs={tabDefs} activeKey={tab} onChange={switchTab} ariaLabel={t('wingman.title')} />
+            {modeControls}
+          </div>,
+          tabsSlot,
+        )
+        : <ViewHeader title={t('wingman.title')} tabs={tabDefs} activeTab={tab} onTabChange={switchTab} tabActions={modeControls} />)}
 
       {showSetup && status ? (
         <WingmanSetup
@@ -393,8 +414,13 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
         />
       ) : (
         <div className={styles.body}>
-          <SettingsSection title={widgetsTab ? t('wingman.widgets.tab') : t('wingman.actions.tab')} fill flush className={styles.chatSection} boxClassName={styles.chat}>
-            {widgetsTab && <WingmanWidgetsPreviewPane workspace={workspace} />}
+          <div className={styles.mainColumn}>
+          {widgetsTab && (
+            <SettingsSection title={t('wingman.widgets.preview.title')} ariaLabel={t('wingman.widgets.preview.title')} boxClassName={styles.previewBox}>
+              <WingmanWidgetsPreviewPane workspace={workspace} />
+            </SettingsSection>
+          )}
+          <SettingsSection title={t('wingman.chat.title')} ariaLabel={t('wingman.chat.title')} fill flush className={styles.chatSection} boxClassName={styles.chat}>
             <div
               className={styles.stream}
               ref={scrollerRef}
@@ -448,9 +474,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
                 <>
                   <div className={styles.target}>
                     <span>{workspace.changing ? t('wingman.widgets.create.changeTitle', { name: workspace.changing.name }) : t('wingman.widgets.create.title')}</span>
-                    {workspace.changing && <Button size="sm" onClick={workspace.startNew}>{t('wingman.widgets.createNew')}</Button>}
                   </div>
-                  {!workspace.changing && (
+                  {!workspace.changing && !suggestionsSpent && (
                     <div className={styles.examples} role="group" aria-label={t('wingman.options')}>
                       {WIDGET_EXAMPLES.map(key => (
                         <Button key={key} size="sm" tone="accent" disabled={interactionBlocked} onClick={() => { void submitWidgets(t(`wingman.widgets.example.${key}`), null, false); }}>
@@ -487,11 +512,13 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
               )}
             </div>
           </SettingsSection>
+          </div>
           <div className={classNames(styles.side, drawerOpen && styles.sideOpen)}>
             {widgetsTab
               ? <WingmanWidgetsList
                   workspace={workspace}
                   onSelect={selectWidget}
+                  onNew={() => { workspace.startNew(); setSuggestionsSpent(false); setDrawerOpen(false); }}
                   onAdd={(widget) => setPlacing({ widget, dashboardColumns: dashboardColumnsForWidth(pageRef.current?.clientWidth ?? 0) })}
                 />
               : <WingmanHistoryPanel exchanges={exchanges} onNearEnd={() => { void loadOlder(); }} onSelect={scrollToExchange} />}

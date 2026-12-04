@@ -17,14 +17,14 @@ vi.mock('../../../lib/i18n', () => ({
 
 const fetchStoreApp = vi.fn();
 // Per-test control of what the mocked screens say: which cannot take the widget, and which already show it.
-const screens = vi.hoisted(() => ({ unplannable: new Set<string>(), holding: new Set<string>(), noMeta: false }));
+const screens = vi.hoisted(() => ({ unplannable: new Set<string>(), holding: new Set<string>(), unreadable: new Set<string>(), noMeta: false, single: true }));
 
 vi.mock('../../../api/store', () => ({
   fetchStoreApp: () => fetchStoreApp(),
 }));
 
 vi.mock('../../../panel/widgets/registry', () => ({
-  lookupApp: (type: string) => (screens.noMeta ? undefined : { meta: { type, i18nKey: type === 'clock' ? 'Clock' : 'Fish', icon: Boxes } }),
+  lookupApp: (type: string) => (screens.noMeta ? undefined : { meta: { type, i18nKey: type === 'clock' ? 'Clock' : 'Fish', icon: Boxes, singleInstance: screens.single } }),
 }));
 
 const targets: PlacementTarget[] = [
@@ -36,7 +36,7 @@ const commitPlacement = vi.fn();
 vi.mock('./installPlacement', () => ({
   DASHBOARD_TARGET_KEY: 'dashboard',
   placementTargets: () => targets,
-  loadTarget: (target: PlacementTarget) => Promise.resolve({
+  loadTarget: (target: PlacementTarget) => screens.unreadable.has(target.key) ? Promise.resolve(null) : Promise.resolve({
     layout: { layoutSchemaVersion: 1, surface: 'desktop', pages: screens.holding.has(target.key) ? [{ id: 'h', widgets: [{ type: 'app:local.wingman.cpu' }] }] : [] },
   }),
   holdsWidget: (layout: { pages: { widgets: { type: string }[] }[] }, type: string) => layout.pages.some(p => p.widgets.some(w => w.type === type)),
@@ -75,7 +75,9 @@ function renderModal(onDone = vi.fn(), app = { id: 'com.example.fish', name: 'Fi
 beforeEach(() => {
   screens.unplannable.clear();
   screens.holding.clear();
+  screens.unreadable.clear();
   screens.noMeta = false;
+  screens.single = true;
   commitPlacement.mockReset();
   commitPlacement.mockResolvedValue(true);
   fetchStoreApp.mockReset();
@@ -90,6 +92,7 @@ describe('InstallPlacementModal', () => {
     expect(cards.map(c => c.getAttribute('aria-checked'))).toEqual(['true', 'true']);
     expect(screen.getByText('store.place.replaces widget=Clock')).toBeInTheDocument();
     expect(screen.getByText('store.place.selected selected=2 total=2')).toBeInTheDocument();
+    expect(screen.getByText('store.place.subtitle')).toBeInTheDocument();
   });
 
   it('adds only to the checked targets', async () => {
@@ -157,6 +160,8 @@ describe('InstallPlacementModal', () => {
 
     const cards = await screen.findAllByRole('checkbox');
     expect(cards.map(c => c.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+    expect(screen.getByText('store.place.subtitlePick')).toBeInTheDocument();
+    expect(screen.queryByText('store.place.subtitle')).toBeNull();
     expect(screen.getByRole('button', { name: /store\.place\.add/ })).toBeDisabled();
   });
 
@@ -184,7 +189,24 @@ describe('InstallPlacementModal', () => {
   it('says so when the widget is not known to the registry', async () => {
     screens.noMeta = true;
     renderModal(vi.fn(), { id: 'local.wingman.cpu', name: 'CPU' });
+    expect(await screen.findByText('store.place.unknown name=CPU')).toBeInTheDocument();
+  });
+
+  it('says the screens could not be read, not that the widget does not fit', async () => {
+    screens.unreadable.add('dashboard');
+    screens.unreadable.add('panel-q60');
+    renderModal(vi.fn(), { id: 'local.wingman.cpu', name: 'CPU' });
+    expect(await screen.findByText('store.place.loadFailed name=CPU')).toBeInTheDocument();
+  });
+
+  it('does not call a full screen "already added" when the widget may be placed more than once', async () => {
+    screens.single = false;
+    screens.unplannable.add('dashboard');
+    screens.unplannable.add('panel-q60');
+    screens.holding.add('dashboard');
+    renderModal(vi.fn(), { id: 'local.wingman.cpu', name: 'CPU' });
     expect(await screen.findByText('store.place.nowhere name=CPU')).toBeInTheDocument();
+    expect(screen.queryByText('store.place.alreadyAdded')).toBeNull();
   });
 
   it('still closes silently for a Marketplace install with nowhere to go', async () => {

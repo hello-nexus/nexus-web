@@ -16,7 +16,6 @@ export function isWingmanWidgetId(id: string): boolean {
 
 export interface WingmanWidgetAccess {
   hosts: string[];
-  actions: string[];
 }
 
 export interface WingmanWidget {
@@ -31,6 +30,8 @@ export interface WingmanWidget {
   requested: WingmanWidgetAccess;
   approved: WingmanWidgetAccess;
   pending: WingmanWidgetAccess;
+  /** The widget can read the PC's serial number and Windows product key, so an approved internet host could receive them. Absent from an older service. */
+  readsPcIdentity?: boolean;
   errorCount: number;
 }
 
@@ -47,12 +48,11 @@ export interface WingmanWidgetFrame {
 
 export interface WingmanWidgetGrant {
   hosts?: string[];
-  actions?: string[];
   all?: boolean;
 }
 
 export function hasPendingAccess(widget: WingmanWidget): boolean {
-  return widget.pending.hosts.length > 0 || widget.pending.actions.length > 0;
+  return widget.pending.hosts.length > 0;
 }
 
 export async function fetchWingmanWidgets(): Promise<WingmanWidget[] | null> {

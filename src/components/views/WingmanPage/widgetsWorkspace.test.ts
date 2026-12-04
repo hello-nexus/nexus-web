@@ -6,7 +6,7 @@ import { MAX_ASK_CHARS } from './wingmanUtils';
 
 const widget = (id: string, name: string): WingmanWidget => ({
   id, name, version: '1.0.0', sizes: ['2x2'], defaultSize: '2x2', sensorsRead: [], appData: false,
-  requested: { hosts: [], actions: [] }, approved: { hosts: [], actions: [] }, pending: { hosts: [], actions: [] }, errorCount: 0,
+  requested: { hosts: [] }, approved: { hosts: [] }, pending: { hosts: [] }, errorCount: 0,
 });
 const exchange = (id: string, tool: string, args: Record<string, unknown>, ok = true, summary = ''): WingmanExchange => ({
   id, ts: '2026-12-01T10:00:00Z', question: 'q', answer: 'a', provider: 'p', model: 'm', effort: 'low', durationMs: 1, error: null,
