@@ -3841,6 +3841,7 @@
   "lighting.renderGpu.softwareNamed": "{name} (rendering software)",
   "lighting.resume": "Continue",
   "lighting.rightPane.devices": "Dispositîfs",
+  "lighting.rightPane.devicesSelected": "Dispositîfs, {selected} di {total} selezionâts",
   "lighting.rightPane.effect": "Editor dai efiets",
   "lighting.rightPane.effectAnimateHint": "Sielç une animazion chi sot par scomençâ a regolâle achì.",
   "lighting.rightPane.effectEmpty": "Cheste modalitât no à controi pai efiets.",

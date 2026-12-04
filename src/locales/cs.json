@@ -3883,6 +3883,7 @@
   "lighting.renderGpu.softwareNamed": "{name} (softwarové vykreslování)",
   "lighting.resume": "Pokračovat",
   "lighting.rightPane.devices": "Zařízení",
+  "lighting.rightPane.devicesSelected": "Zařízení, vybráno {selected} z {total}",
   "lighting.rightPane.effect": "Editor efektů",
   "lighting.rightPane.effectAnimateHint": "Níže vyberte animaci a začněte ji tady ladit.",
   "lighting.rightPane.effectEmpty": "Tento režim nemá žádné ovládací prvky efektu.",

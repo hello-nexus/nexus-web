@@ -3841,6 +3841,7 @@
   "lighting.renderGpu.softwareNamed": "{name} (軟體算繪)",
   "lighting.resume": "繼續",
   "lighting.rightPane.devices": "裝置",
+  "lighting.rightPane.devicesSelected": "裝置，已選取 {selected} / {total}",
   "lighting.rightPane.effect": "效果編輯器",
   "lighting.rightPane.effectAnimateHint": "於下方選擇動畫，即可在此開始微調。",
   "lighting.rightPane.effectEmpty": "此模式沒有特效控制項。",

@@ -3841,6 +3841,7 @@
   "lighting.renderGpu.softwareNamed": "{name} (rendering software)",
   "lighting.resume": "Riprendi",
   "lighting.rightPane.devices": "Dispositivi",
+  "lighting.rightPane.devicesSelected": "Dispositivi, {selected} di {total} selezionati",
   "lighting.rightPane.effect": "Editor effetti",
   "lighting.rightPane.effectAnimateHint": "Scegli un'animazione qui sotto per iniziare a regolarla.",
   "lighting.rightPane.effectEmpty": "Questa modalità non ha controlli dell'effetto.",

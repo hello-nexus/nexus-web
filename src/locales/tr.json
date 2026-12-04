@@ -3841,6 +3841,7 @@
   "lighting.renderGpu.softwareNamed": "{name} (yazılım ile işleme)",
   "lighting.resume": "Devam Et",
   "lighting.rightPane.devices": "Cihazlar",
+  "lighting.rightPane.devicesSelected": "Cihazlar, {total} içinden {selected} seçili",
   "lighting.rightPane.effect": "Efekt düzenleyici",
   "lighting.rightPane.effectAnimateHint": "Aşağıdan bir animasyon seç ve burada ince ayar yap.",
   "lighting.rightPane.effectEmpty": "Bu modda efekt kontrolü yok.",

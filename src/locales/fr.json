@@ -3841,6 +3841,7 @@
   "lighting.renderGpu.softwareNamed": "{name} (rendu logiciel)",
   "lighting.resume": "Reprendre",
   "lighting.rightPane.devices": "Appareils",
+  "lighting.rightPane.devicesSelected": "Appareils, {selected} sur {total} sélectionnés",
   "lighting.rightPane.effect": "Editeur d'effet",
   "lighting.rightPane.effectAnimateHint": "Choisis une animation ci-dessous pour commencer à la régler ici.",
   "lighting.rightPane.effectEmpty": "Ce mode n'a pas de réglages d'effet.",

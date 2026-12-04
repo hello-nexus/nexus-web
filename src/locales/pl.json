@@ -3883,6 +3883,7 @@
   "lighting.renderGpu.softwareNamed": "{name} (renderowanie programowe)",
   "lighting.resume": "Wznów",
   "lighting.rightPane.devices": "Urządzenia",
+  "lighting.rightPane.devicesSelected": "Urządzenia, wybrano {selected} z {total}",
   "lighting.rightPane.effect": "Edytor efektu",
   "lighting.rightPane.effectAnimateHint": "Wybierz animację poniżej, aby zacząć ją tu dostrajać.",
   "lighting.rightPane.effectEmpty": "Ten tryb nie ma ustawień efektu.",

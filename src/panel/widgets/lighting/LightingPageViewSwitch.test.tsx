@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { requestSearchScroll } from '../../../search/scroll';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchPins } from '../../../api/lighting';
 import { UiSettingsProvider } from '../../../hooks/useUiSettings';
@@ -244,6 +245,17 @@ describe('LightingPage canvas header', () => {
     expect(railStrip.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(railStrip);
     expect(localStorage.getItem('nexus.lighting.devicesCollapsed')).toBe('false');
+  });
+
+  it('opens a collapsed Devices rail when a jump targets one of its cards', async () => {
+    localStorage.setItem('nexus.lighting.devicesCollapsed', 'true');
+    renderPage();
+    await waitFor(() => expect(fetchPins).toHaveBeenCalled());
+    await screen.findByRole('button', { name: /lighting\.rightPane\.devices/ });
+    expect(screen.getByRole('button', { name: /lighting\.rightPane\.devices/ }).getAttribute('aria-expanded')).toBe('false');
+    act(() => { requestSearchScroll(['lighting-group:mb:lianli', 'lighting-device:x']); });
+    await waitFor(() => expect(localStorage.getItem('nexus.lighting.devicesCollapsed')).toBe('false'));
+    expect(await screen.findByRole('button', { name: 'lighting.rightPane.devices' })).toBeTruthy();
   });
 
   it('labels the segments Layout and Desk with 2D and 3D pills and keeps the title when switched', async () => {

@@ -3883,6 +3883,7 @@
   "lighting.renderGpu.softwareNamed": "{name} (программный рендеринг)",
   "lighting.resume": "Продолжить",
   "lighting.rightPane.devices": "Устройства",
+  "lighting.rightPane.devicesSelected": "Устройства, выбрано {selected} из {total}",
   "lighting.rightPane.effect": "Редактор эффекта",
   "lighting.rightPane.effectAnimateHint": "Выбери анимацию ниже, чтобы настроить её здесь.",
   "lighting.rightPane.effectEmpty": "В этом режиме нет настроек эффекта.",

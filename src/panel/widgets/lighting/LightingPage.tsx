@@ -19,6 +19,7 @@ import { groupNamesOf, type DeviceGroup } from '../../../lib/deviceGroups';
 import { matchesAllWords } from '../../../search/match';
 import { takeLightingEffect } from '../../../lib/lightingIntent';
 import { lightingDeviceAnchor } from '../../../lib/pageAnchors';
+import { useRevealForAnchors } from '../../../search/scroll';
 import { RailSearchButton, RailSearchField, useRailSearch } from '../../../components/common/RailSearch/RailSearch';
 import { useUndoRedo, type RestoreHandle } from '../../../hooks/useUndoRedo';
 import { createHistorySessionStore } from '../../../hooks/historySessionStore';
@@ -561,6 +562,8 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const [dockCollapsed, setDockCollapsed] = usePersistentState('nexus.lighting.effectDockCollapsed', true);
   const [railCollapsed, setRailCollapsed] = usePersistentState('nexus.lighting.devicesCollapsed', false);
   const railFocus = usePaneToggleFocus();
+  // A jump to a device or group card opens the rail first when it is collapsed.
+  useRevealForAnchors(id => id.startsWith('lighting-device:') || id.startsWith('lighting-group:'), () => setRailCollapsed(false));
   const dockFocus = usePaneToggleFocus();
   const [paletteOpen, setPaletteOpen] = useState(true);
   const [pickerSegmented, setPickerSegmented] = usePersistentState('nexus.lighting.pickerSegmented', true);
@@ -3360,7 +3363,10 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
           <PaneStrip
             className={styles.railStrip}
             title={t('lighting.rightPane.devices')}
-            count={railDevices.length}
+            count={selectedDeviceIds.size > 0 ? `${selectedDeviceIds.size}/${railDevices.length}` : railDevices.length}
+            label={selectedDeviceIds.size > 0
+              ? t('lighting.rightPane.devicesSelected', { selected: selectedDeviceIds.size, total: railDevices.length })
+              : `${t('lighting.rightPane.devices')}, ${railDevices.length}`}
             buttonRef={railFocus.claim}
             onExpand={() => { railFocus.request(); setRailCollapsed(false); }}
           />

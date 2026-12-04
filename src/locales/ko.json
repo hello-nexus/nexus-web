@@ -3841,6 +3841,7 @@
   "lighting.renderGpu.softwareNamed": "{name} (소프트웨어 렌더링)",
   "lighting.resume": "재개",
   "lighting.rightPane.devices": "기기",
+  "lighting.rightPane.devicesSelected": "기기, {total}개 중 {selected}개 선택됨",
   "lighting.rightPane.effect": "이펙트 편집기",
   "lighting.rightPane.effectAnimateHint": "아래에서 애니메이션을 선택해 여기서 조정하세요.",
   "lighting.rightPane.effectEmpty": "이 모드에는 효과 컨트롤이 없습니다.",

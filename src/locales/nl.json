@@ -3841,6 +3841,7 @@
   "lighting.renderGpu.softwareNamed": "{name} (softwarematige rendering)",
   "lighting.resume": "Hervatten",
   "lighting.rightPane.devices": "Apparaten",
+  "lighting.rightPane.devicesSelected": "Apparaten, {selected} van {total} geselecteerd",
   "lighting.rightPane.effect": "Effect-editor",
   "lighting.rightPane.effectAnimateHint": "Kies hieronder een animatie om deze hier aan te passen.",
   "lighting.rightPane.effectEmpty": "Deze modus heeft geen effectbesturing.",

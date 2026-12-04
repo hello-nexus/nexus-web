@@ -78,6 +78,7 @@ import { matchesAllWords } from '../../../search/match';
 import { RailSearchButton, RailSearchField, useRailSearch } from '../../../components/common/RailSearch/RailSearch';
 import { FanGroupHeader } from './page/FanGroupHeader';
 import { coolingGroupAnchor } from '../../../lib/pageAnchors';
+import { useRevealForAnchors } from '../../../search/scroll';
 import { takeCoolingFan } from '../../../lib/coolingFanIntent';
 import { ServiceRequired } from '../../../components/views/ServiceRequired';
 import { ThermalGuardPanel } from './page/ThermalGuardPanel';
@@ -257,6 +258,15 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const railSearch = useRailSearch();
   const [fansCollapsed, setFansCollapsed] = usePersistentState('nexus.cooling.fansCollapsed', false);
   const fansFocus = usePaneToggleFocus();
+  // The title button stays mounted (only hidden) while collapsed, so expanding focuses it directly.
+  const fansTitleRef = useRef<HTMLButtonElement>(null);
+  const focusFansTitleRef = useRef(false);
+  useEffect(() => {
+    if (!fansCollapsed && focusFansTitleRef.current) fansTitleRef.current?.focus();
+    focusFansTitleRef.current = false;
+  }, [fansCollapsed]);
+  // A jump to a fan group opens the column first when it is collapsed.
+  useRevealForAnchors(id => id.startsWith('cooling-group:'), () => setFansCollapsed(false));
   // A search opens every group, so a match is never folded away.
   const isFanGroupCollapsed = (key: string) => !railSearch.active && collapsedFanGroups.includes(key);
   const toggleFanGroup = (key: string) =>
@@ -1939,7 +1949,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
         <div className={styles.guardBar}>{guardPanel}</div>
         <div className={`${styles.paneHeader} ${styles.headerLeft}`}>
           <div className={styles.paneTitleGroup}>
-            <PaneTitleButton title={t('cooling.label.fan')} buttonRef={fansFocus.claim} controls={FAN_PANE_ID} onCollapse={() => { fansFocus.request(); railSearch.close(); setFansCollapsed(true); }} />
+            <PaneTitleButton title={t('cooling.label.fan')} buttonRef={fansTitleRef} controls={FAN_PANE_ID} onCollapse={() => { fansFocus.request(); railSearch.close(); setFansCollapsed(true); }} />
             <Badge label={String(visibleChannels.length)} compact color="var(--text-dim)" />
           </div>
           <div className={styles.fanHeaderActions}>
@@ -2027,7 +2037,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
             count={visibleChannels.length}
             buttonRef={fansFocus.claim}
             controls={FAN_PANE_ID}
-            onExpand={() => { fansFocus.request(); setFansCollapsed(false); }}
+            onExpand={() => { focusFansTitleRef.current = true; setFansCollapsed(false); }}
           />
         )}
         <aside className={styles.fanSidebar} id={FAN_PANE_ID}>

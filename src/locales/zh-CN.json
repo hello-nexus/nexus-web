@@ -3841,6 +3841,7 @@
   "lighting.renderGpu.softwareNamed": "{name} (软件渲染)",
   "lighting.resume": "继续",
   "lighting.rightPane.devices": "设备",
+  "lighting.rightPane.devicesSelected": "设备，已选择 {selected} / {total}",
   "lighting.rightPane.effect": "效果编辑器",
   "lighting.rightPane.effectAnimateHint": "在下方选择一个动画，即可在此处开始调整。",
   "lighting.rightPane.effectEmpty": "此模式没有特效控件。",
