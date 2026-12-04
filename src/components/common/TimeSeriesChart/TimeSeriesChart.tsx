@@ -786,6 +786,28 @@ export function TimeSeriesChart({
 
         {segmentsBySeries.map(({ s, segments }) => {
           const yForThis = yForSeries(s);
+          if (s.mode === 'candle') {
+            // Up closes read good, down closes bad; the wick spans low to high, the body open to close.
+            const bodyW = Math.max(1, barGroupW - BAR_GAP_PX);
+            return (
+              <g key={s.id} opacity={activeSeriesId && activeSeriesId !== s.id ? 0.35 : 1}>
+                {s.points.map(p => {
+                  if (!p.ohlc) return null;
+                  const { o, h, l, c } = p.ohlc;
+                  const color = c >= o ? 'var(--good)' : 'var(--bad)';
+                  const x = xFor(p.t);
+                  const yo = yForThis(o);
+                  const yc = yForThis(c);
+                  return (
+                    <g key={p.t} data-testid="chart-candle">
+                      <line x1={x} x2={x} y1={yForThis(h)} y2={yForThis(l)} stroke={color} strokeWidth={1} />
+                      <rect x={x - bodyW / 2} y={Math.min(yo, yc)} width={bodyW} height={Math.max(1, Math.abs(yo - yc))} fill={color} />
+                    </g>
+                  );
+                })}
+              </g>
+            );
+          }
           if (s.mode === 'bar') {
             const slot = barSeriesIds.indexOf(s.id);
             const barW = Math.max(1, barGroupW / barSeriesIds.length - BAR_GAP_PX);
@@ -976,7 +998,14 @@ export function TimeSeriesChart({
           </ChartTooltipHeader>
           {!hideSeriesRows && tooltip.rows.map(row => (
             <ChartTooltipRow key={row.id} color={row.color} name={row.name}>
-              {singleValueTooltip ? (
+              {row.point.ohlc ? (
+                <>
+                  <ChartTooltipVal>{t('chart.candle.open')} {valueFormat(row.point.ohlc.o)}</ChartTooltipVal>
+                  <ChartTooltipVal>{t('chart.candle.high')} {valueFormat(row.point.ohlc.h)}</ChartTooltipVal>
+                  <ChartTooltipVal>{t('chart.candle.low')} {valueFormat(row.point.ohlc.l)}</ChartTooltipVal>
+                  <ChartTooltipVal>{t('chart.candle.close')} {valueFormat(row.point.ohlc.c)}</ChartTooltipVal>
+                </>
+              ) : singleValueTooltip ? (
                 <ChartTooltipVal>{valueFormat(row.point.avg)}</ChartTooltipVal>
               ) : (
                 <>

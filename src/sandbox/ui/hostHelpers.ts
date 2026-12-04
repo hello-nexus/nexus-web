@@ -21,6 +21,8 @@ export const AVATAR_SIZE = { min: 12, max: 128 } as const;
 /** Caps for the axis-mode chart: a runaway worker cannot flood the SVG. */
 export const MAX_CHART_SERIES = 8;
 export const MAX_CHART_POINTS = 2000;
+/** Candles kept per candle series; the rest are dropped. */
+export const MAX_CANDLES = 500;
 export const MAX_CHART_THRESHOLDS = 8;
 export const MAX_CHART_BANDS = 16;
 export const CHART_TICKS = { min: 2, max: 12 } as const;
@@ -175,12 +177,30 @@ export function chartValueFormatter(unit: unknown, decimals: unknown): (v: numbe
 }
 
 export type ChartMode = 'line' | 'bar';
-interface RawAxisSeries { values?: unknown; x?: unknown; name?: unknown; tone?: unknown; mode?: unknown; area?: unknown }
+interface RawAxisSeries { values?: unknown; candles?: unknown; x?: unknown; name?: unknown; tone?: unknown; mode?: unknown; area?: unknown }
 
 /** True when an app asked for the native axis chart; every other `ui-chart` keeps the plain look. */
 export function wantsAxisChart(p: Record<string, unknown>): boolean {
   if (p.axes === true || p.mode === 'bar') return true;
-  return Array.isArray(p.series) && (p.series as RawAxisSeries[]).some((s) => s?.mode === 'bar');
+  return Array.isArray(p.series) && (p.series as RawAxisSeries[]).some((s) => s?.mode === 'bar' || s?.mode === 'candle');
+}
+
+/** `{ t?, o, h, l, c }` candles, capped and narrowed. A missing `t` is the index; high and low are widened to hold open and close. */
+export function candlePoints(raw: unknown): { point: TimeSeriesSeries['points'][number]; hasT: boolean }[] {
+  if (!Array.isArray(raw)) return [];
+  const out: { point: TimeSeriesSeries['points'][number]; hasT: boolean }[] = [];
+  raw.slice(0, MAX_CANDLES).forEach((c: { t?: unknown; o?: unknown; h?: unknown; l?: unknown; c?: unknown } | null, i) => {
+    const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+    if (!c || !fin(c.o) || !fin(c.h) || !fin(c.l) || !fin(c.c)) return;
+    const hasT = c.t !== undefined;
+    const t = hasT ? c.t : i;
+    if (!fin(t)) return;
+    const h = Math.max(c.h, c.o, c.c);
+    const l = Math.min(c.l, c.o, c.c);
+    out.push({ point: { t, avg: c.c, max: h, ohlc: { o: c.o, h, l, c: c.c } }, hasT });
+  });
+  out.sort((x, y) => x.point.t - y.point.t);
+  return out;
 }
 
 /**
@@ -192,7 +212,20 @@ export function toAxisSeries(raw: unknown, defaultMode: ChartMode, fallbackTone:
   let hasX = false;
   const out: TimeSeriesSeries[] = [];
   (raw as RawAxisSeries[]).slice(0, MAX_CHART_SERIES).forEach((s, i) => {
-    if (!s || !Array.isArray(s.values)) return;
+    if (!s) return;
+    if (s.mode === 'candle') {
+      const candles = candlePoints(s.candles);
+      hasX = hasX || candles.some((c) => c.hasT);
+      out.push({
+        id: `s${i}`,
+        name: typeof s.name === 'string' ? s.name.slice(0, MAX_TEXT) : String(i + 1),
+        color: toneVar('good', 'var(--good)'),
+        points: candles.map((c) => c.point),
+        mode: 'candle',
+      });
+      return;
+    }
+    if (!Array.isArray(s.values)) return;
     const xs = Array.isArray(s.x) ? (s.x as unknown[]) : undefined;
     if (xs) hasX = true;
     const points: TimeSeriesSeries['points'] = [];
@@ -223,16 +256,19 @@ export function barDomains(
   yDomain: readonly [number | null, number | null] | undefined,
   baseline: number,
 ): { domain: readonly [number, number]; yDomain: readonly [number | null, number | null] } | undefined {
-  if (!series.some((s) => s.mode === 'bar')) return undefined;
+  const hasBar = series.some((s) => s.mode === 'bar');
+  if (!hasBar && !series.some((s) => s.mode === 'candle')) return undefined;
   const ts = [...new Set(series.flatMap((s) => s.points.map((p) => p.t)))].sort((a, b) => a - b);
   if (ts.length === 0) return undefined;
   let spacing = Infinity;
   for (let i = 1; i < ts.length; i++) spacing = Math.min(spacing, ts[i] - ts[i - 1]);
   const half = Number.isFinite(spacing) ? spacing / 2 : 0.5;
-  const vals = series.flatMap((s) => s.points.map((p) => p.avg));
+  const fixed = yDomain ?? [null, null];
+  // Candles alone keep the data-driven y range (their wicks set it); bars pull it down to the baseline.
+  if (!hasBar) return { domain: [ts[0] - half, ts[ts.length - 1] + half], yDomain: fixed };
+  const vals = series.flatMap((s) => s.points.flatMap((p) => (p.ohlc ? [p.ohlc.l, p.ohlc.h] : [p.avg])));
   const lo = Math.min(baseline, ...vals);
   const hi = Math.max(baseline, ...vals);
-  const fixed = yDomain ?? [null, null];
   return { domain: [ts[0] - half, ts[ts.length - 1] + half], yDomain: [fixed[0] ?? lo, fixed[1] ?? (hi === lo ? hi + 1 : null)] };
 }
 
