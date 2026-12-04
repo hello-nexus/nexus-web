@@ -1,16 +1,18 @@
 // `ui-slider` tone and thumbIcon: the fill takes the tone, the icon replaces the knob, and a toned
-// slider is not dimmed while disabled. Unknown icon names render nothing and never throw.
+// slider is not dimmed while disabled. In a release build an unknown icon name renders nothing and never throws
+// (a dev-tools build draws a placeholder; see hostFolds.test.tsx).
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 
 vi.mock('../../api/auth', () => ({ getToken: async () => 'tok', getTokenSync: () => 'tok' }));
 vi.mock('../../api/service', () => ({ postService: vi.fn(async () => ({ error: false })) }));
+vi.mock('../../lib/devTools', () => ({ DEV_TOOLS: false }));
 
 import { Slider, Icon, Button } from '../ui/components';
 import { ICON_TABLE } from '../ui/icons';
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const range = (props: Record<string, unknown>) =>
   render(<Slider value={40} min={0} max={100} orientation="bare" disabled {...props} />).container.querySelector('input[type="range"]') as HTMLInputElement;
@@ -123,7 +125,8 @@ describe('icon table', () => {
     expect(ICON_TABLE['package-open']).toBeDefined();
   });
 
-  it('renders nothing for an unknown icon name and for a button with one', () => {
+  it('renders nothing for an unknown icon name and for a button with one in a release build', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(render(<Icon name="no-such-icon" />).container.innerHTML).toBe('');
     cleanup();
     const btn = render(<Button label="Go" icon="no-such-icon" />).container.querySelector('button');

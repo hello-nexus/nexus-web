@@ -38,32 +38,43 @@ export const UI_ELEMENTS = {
     properties: [
       'value', 'tone', 'size', 'weight', 'align', 'transform', 'mono',
       'opacity', 'letterSpacing', 'lineHeight', 'tabular', 'truncate', 'copyable',
+      // `fit` scales one line down to its box; `maxLines` clamps a wrapped run; `href` makes the
+      // run an https link opened in the system browser (anything else is plain text).
+      'fit', 'maxLines', 'href',
     ],
   },
   // --- iconography ---
-  'ui-icon': { properties: ['name', 'size', 'tone'] },
+  // `weatherCode` (a WMO code) picks the host's weather glyph instead of `name`; `night` swaps
+  // the sun for the moon. An unknown `name` logs a console warning, and in a dev-tools build
+  // draws a visible placeholder instead of nothing.
+  'ui-icon': { properties: ['name', 'size', 'tone', 'weatherCode', 'night'] },
   // --- indicators ---
-  'ui-ring': { properties: ['value', 'min', 'max', 'label', 'sublabel', 'tone', 'thickness'] },
-  'ui-bar': { properties: ['value', 'min', 'max', 'tone', 'label'] },
+  // `smooth` (default on) eases the indicator to a new value; children are drawn in the centre.
+  'ui-ring': { properties: ['value', 'min', 'max', 'label', 'sublabel', 'tone', 'thickness', 'smooth'] },
+  'ui-bar': { properties: ['value', 'min', 'max', 'tone', 'label', 'smooth'] },
   // A lo..hi segment positioned within a min..max track (e.g. a day's temp range).
-  'ui-range': { properties: ['lo', 'hi', 'min', 'max', 'gradient', 'glow', 'height', 'radius'] },
-  'ui-gauge': { properties: ['value', 'min', 'max', 'tone', 'label', 'sublabel'] },
-  'ui-sparkline': { properties: ['values', 'min', 'max', 'tone'] },
+  'ui-range': { properties: ['lo', 'hi', 'min', 'max', 'gradient', 'glow', 'height', 'radius', 'smooth'] },
+  'ui-gauge': { properties: ['value', 'min', 'max', 'tone', 'label', 'sublabel', 'smooth'] },
+  'ui-sparkline': { properties: ['values', 'min', 'max', 'tone', 'height', 'fill', 'strokeWidth', 'sampleCount'] },
   // An indeterminate loading spinner (host-drawn SVG). For "loading…" states.
   'ui-spinner': { properties: ['size', 'tone'] },
   // --- interactive (events flow host -> worker) ---
   'ui-slider': {
-    properties: ['value', 'min', 'max', 'step', 'tone', 'label', 'disabled', 'trackFill', 'orientation', 'thumbIcon', 'marks'],
+    properties: [
+      'value', 'min', 'max', 'step', 'tone', 'label', 'disabled', 'trackFill', 'orientation', 'thumbIcon', 'marks',
+      // `format` + `unit` replace the native formatValue function, which cannot cross the boundary.
+      'info', 'editable', 'showRange', 'zeroMarker', 'marker', 'band', 'fillCap', 'format', 'unit',
+    ],
     events: ['input', 'change'],
   },
   // `href` is an https URL the host opens in the system browser on press
   // (press still fires); anything else is ignored.
   'ui-button': {
-    properties: ['label', 'tone', 'variant', 'disabled', 'icon', 'size', 'href'],
+    properties: ['label', 'tone', 'variant', 'disabled', 'icon', 'size', 'href', 'loading', 'pill', 'status'],
     events: ['press', 'longpress'],
   },
   'ui-stepper': {
-    properties: ['value', 'min', 'max', 'step', 'label', 'disabled'],
+    properties: ['value', 'min', 'max', 'step', 'label', 'disabled', 'orientation', 'pad'],
     events: ['change'],
   },
   // An image from an https/data/blob URL (the host validates the scheme). The
@@ -124,15 +135,17 @@ export const UI_ELEMENTS = {
   // Text/number input. `value` is for programmatic sets (reset/compute); typing is
   // local for a smooth cursor and reported via the `input` event. `submit` fires on Enter.
   'ui-input': {
-    properties: ['value', 'placeholder', 'type', 'disabled', 'maxLength', 'tone', 'align', 'size', 'mono'],
-    events: ['input', 'submit', 'blur'],
+    // `sanitize` is an enum ('digits' | 'integer' | 'decimal'), not the native function.
+    properties: ['value', 'placeholder', 'type', 'disabled', 'maxLength', 'tone', 'align', 'size', 'mono', 'invalid', 'sanitize'],
+    events: ['input', 'submit', 'blur', 'focus'],
   },
   // A multi-series line/area chart (richer than ui-sparkline). The worker passes
   // numeric series; the host draws the SVG, so no raw-SVG escape.
   'ui-chart': { properties: ['series', 'min', 'max', 'height', 'gridlines', 'tone'] },
   // A boolean switch (the native Toggle). `value` is the on/off state; the host
   // fires `change` with the next boolean.
-  'ui-toggle': { properties: ['value', 'disabled', 'label'], events: ['change'] },
+  // `label` is drawn beside the switch unless `hideLabel` keeps it for assistive tech only.
+  'ui-toggle': { properties: ['value', 'disabled', 'label', 'hideLabel', 'size', 'mixed'], events: ['change'] },
   // A segmented switcher: one pill per option (the native IconLabelButton), like
   // the clock's design picker. `options` is [{ key, label?, icon? }]; `value` is
   // the active key; the host fires `change` with the chosen key.
@@ -141,10 +154,15 @@ export const UI_ELEMENTS = {
   // is [{ value, label }]; `value` is the selected value string; `placeholder`
   // is shown dimmed when nothing matches; the host fires `change` with the
   // chosen value string.
-  'ui-select': { properties: ['value', 'options', 'placeholder', 'disabled'], events: ['change'] },
+  // Each option may also carry `icon` (a name), `description`, `disabled`, or be a `divider` / `header` row.
+  'ui-select': {
+    properties: ['value', 'options', 'placeholder', 'disabled', 'accentValue', 'triggerIconOnly', 'ariaLabel'],
+    events: ['change'],
+  },
   // A chip row (ChipGroup, single-select). `options` is [{ key, label }]; `value`
   // is the active key; the host fires `change` with the chosen key.
-  'ui-chipgroup': { properties: ['value', 'options', 'disabled'], events: ['change'] },
+  // With `multiple`, `value` is a key list and `change` carries the new list.
+  'ui-chipgroup': { properties: ['value', 'options', 'disabled', 'multiple', 'wrap', 'fullWidth', 'ariaLabel'], events: ['change'] },
   // The native free-form HSV colour picker (SV square + hue strip + hex field) -
   // the same control lighting uses. `value` is a hex string; the host fires
   // `preview` continuously during a drag and `change` once on commit.
@@ -160,12 +178,20 @@ export const UI_ELEMENTS = {
   // --- surfaces / display (presentational, reuse native chrome) ---
   // A standard Card surface. Holds children; optional title/subtitle chrome.
   // When `interactive`, the whole card is pressable and fires `press`.
-  'ui-card': { properties: ['title', 'subtitle', 'interactive'], events: ['press', 'longpress'] },
+  'ui-card': {
+    properties: ['title', 'subtitle', 'interactive', 'icon', 'compact', 'selected', 'pressed', 'truncateSubtitle', 'fillHeight'],
+    events: ['press', 'longpress'],
+  },
   // A small status pill. `label` text tinted by `tone`; optional leading `icon`.
-  'ui-badge': { properties: ['label', 'tone', 'icon'] },
+  // `press` makes it a button; `tooltip` is { title?, body }.
+  'ui-badge': {
+    properties: ['label', 'tone', 'icon', 'filled', 'uppercase', 'compact', 'size', 'iconPosition', 'tooltip'],
+    events: ['press'],
+  },
   // Standard empty state (the native EmptyState): icon + title + hint. For
   // "nothing playing" / "no devices" surfaces.
-  'ui-empty': { properties: ['title', 'hint', 'icon', 'compact'] },
+  // `actionLabel` adds a button that fires `press`; `hero` is the page-intro look.
+  'ui-empty': { properties: ['title', 'hint', 'icon', 'compact', 'hero', 'actionLabel'], events: ['press'] },
   // Uppercase section header (the native SectionHeader) for grouping a page.
   'ui-section': { properties: ['title', 'grow'] },
   // --- blessed composites ---
@@ -179,7 +205,7 @@ export const UI_ELEMENTS = {
   // Full day/night world clock page body (map + scrollable city cards). Self-ticks.
   'ui-worldclock': { properties: ['highlightTz'] },
   'ui-clockface': {
-    properties: ['nowMs', 'design', 'tz', 'showSeconds', 'showDate', 'hour12', 'useAccentColor', 'size'],
+    properties: ['nowMs', 'design', 'tz', 'showSeconds', 'showDate', 'showTimezone', 'hour12', 'useAccentColor', 'size', 'layout'],
   },
   // Generic GPU canvas driven by an app-supplied renderer module. `renderer` is
   // the bundle-relative path of a module the host runs in its own worker with an
@@ -224,8 +250,12 @@ export const UI_ELEMENTS = {
   // The native themed confirm dialog (ConfirmModal). `open` is controlled by the
   // worker; fires `confirm` or `cancel`. `message` may carry plain newlines.
   'ui-confirm': {
-    properties: ['open', 'title', 'message', 'note', 'confirmLabel', 'cancelLabel', 'destructive'],
-    events: ['confirm', 'cancel'],
+    // `primaryLabel` adds a third, accent action that fires `primary` (confirm is demoted beside it).
+    properties: [
+      'open', 'title', 'message', 'note', 'confirmLabel', 'cancelLabel', 'destructive',
+      'bullets', 'noteTone', 'size', 'icon', 'hideConfirm', 'primaryLabel',
+    ],
+    events: ['confirm', 'cancel', 'primary'],
   },
   // The canonical collapsible section header (CollapsibleSection): chevron + title,
   // optional right-side text, holds children. `open` is controlled by the worker;
@@ -242,6 +272,26 @@ export const UI_ELEMENTS = {
   // hover tooltip flips to a localized "Copied" confirmation after a copy.
   // `size` is 'sm' (default) or 'md'.
   'ui-copybutton': { properties: ['value', 'size'] },
+  // --- small native components (Batch 1 of the component expansion) ---
+  // A labelled tick box. `label` is its visible and accessible name; fires `change` with the next boolean.
+  'ui-checkbox': { properties: ['value', 'label', 'disabled'], events: ['change'] },
+  // A circular avatar; `src` takes the same schemes as `ui-image`, else the name's initial shows.
+  'ui-avatar': { properties: ['name', 'src', 'size'] },
+  // A boxed value over a label.
+  'ui-stat': { properties: ['label', 'value', 'tone'] },
+  // Label / value rows from `rows: [{ label, value, tone? }]`; `variant` is 'list' or 'zebra' (wraps long values).
+  'ui-inforows': { properties: ['rows', 'variant'] },
+  // Previous / "Page N of M" / Next; `page` is zero-based; fires `change` with the new page.
+  'ui-pager': { properties: ['page', 'pageCount'], events: ['change'] },
+  // A row of colour swatches choosing a slot; `colors` is hex strings; fires `change` with the index.
+  'ui-swatches': { properties: ['colors', 'activeIndex', 'ariaLabel'], events: ['change'] },
+  // A small info affordance; `message` shows on hover, focus or tap.
+  'ui-infotip': { properties: ['message', 'side', 'tone'] },
+  // An inline notice; children are the message, `actions` is [{ key, label }] (fires `action` with the key),
+  // `dismissible` adds a close button that fires `dismiss`.
+  'ui-notice': { properties: ['tone', 'role', 'actions', 'dismissible'], events: ['action', 'dismiss'] },
+  // A tab strip for switching inside a tile; `tabs` is [{ key, label, icon?, disabled?, tooltip?, ariaLabel? }].
+  'ui-tabs': { properties: ['tabs', 'value', 'fullWidth', 'ariaLabel'], events: ['change'] },
 } as const satisfies Record<string, UiElementSpec>;
 
 export type UiElementName = keyof typeof UI_ELEMENTS;

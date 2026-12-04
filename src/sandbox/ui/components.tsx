@@ -3,7 +3,7 @@
 // feeds them synced properties + event listeners. An author can ONLY cause one of
 // these to render, which is the structural visual-consistency guarantee.
 
-import { type CSSProperties, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { Children, type CSSProperties, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { Copy, Check } from 'lucide-react';
 import { Spinner as NativeSpinner } from '../../components/common/Spinner/Spinner';
 import { Stepper as NativeStepper } from '../../components/common/Stepper/Stepper';
@@ -19,7 +19,10 @@ import { Button as NativeButton } from '../../components/common/Button/Button';
 import type { ButtonTone } from '../../components/common/Button/Button';
 import { UsageBar } from '../../components/common/UsageBar/UsageBar';
 import { Sparkline as NativeSparkline } from '../../components/common/Sparkline/Sparkline';
-import { ICON_TABLE } from './icons';
+import { lookupIcon, isKnownIcon, weatherIcon } from './icons';
+import { FitLine } from '../../panel/widgets/common/FitLine';
+import { StableDigits } from '../../panel/widgets/common/StableDigits';
+import { clampLines, sliderFormatter, inputSanitizer, oneOf } from './hostHelpers';
 import { alignValue, justifyValue, weightValue, textToneVar, toneVar, thumbInkVar, cssSize, hexTone, inkOnHex } from './tokens';
 import { useLongPress } from './useLongPress';
 import { useTranslation } from '../../lib/i18n';
@@ -113,10 +116,26 @@ export function Divider(p: HostProps) {
   return <div style={{ alignSelf: 'stretch', height: 1, background: toneVar(str(p.tone), 'var(--border, rgba(255,255,255,0.12))') }} />;
 }
 
+// Digits of every plain run drawn in fixed-width cells: Lexend has no tabular-figures
+// feature, so font-variant-numeric would do nothing (the same reason the clock uses
+// StableDigits). A nested element passes through and applies its own `tabular`.
+function tabularize(node: ReactNode): ReactNode {
+  if (typeof node === 'string') return <StableDigits text={node} />;
+  if (typeof node === 'number') return <StableDigits text={String(node)} />;
+  if (Array.isArray(node)) return Children.map(node, tabularize);
+  return node;
+}
+
 export function Text(p: HostProps) {
+  const appId = useContext(SdkAppIdContext);
   const ls = num(p.letterSpacing);
+  const lines = clampLines(p.maxLines);
+  const clamped = lines !== undefined && lines > 1;
+  const oneLine = !!p.truncate || lines === 1;
+  // A link run opens through the system browser like Button `href`: https only, nothing else is a link.
+  const href = isExternalHttpsUrl(p.href) ? p.href : undefined;
   const style: CSSProperties = {
-    color: textToneVar(str(p.tone), 'var(--text, currentColor)'),
+    color: textToneVar(str(p.tone) ?? (href ? 'accent' : undefined), 'var(--text, currentColor)'),
     fontSize: cssSize(p.size as number | string | undefined),
     fontWeight: weightValue(str(p.weight)),
     textAlign: TEXT_ALIGN[str(p.align) ?? ''],
@@ -125,12 +144,20 @@ export function Text(p: HostProps) {
     opacity: num(p.opacity),
     letterSpacing: ls != null ? `${ls}em` : undefined,
     lineHeight: num(p.lineHeight),
-    fontVariantNumeric: p.tabular ? 'tabular-nums' : undefined,
-    whiteSpace: p.truncate ? 'nowrap' : undefined,
-    overflow: p.truncate ? 'hidden' : undefined,
-    textOverflow: p.truncate ? 'ellipsis' : undefined,
+    whiteSpace: oneLine ? 'nowrap' : undefined,
+    overflow: oneLine || clamped ? 'hidden' : undefined,
+    textOverflow: oneLine ? 'ellipsis' : undefined,
+    ...(clamped ? { display: '-webkit-box', WebkitLineClamp: lines, WebkitBoxOrient: 'vertical' } : {}),
+    ...(href ? { textDecoration: 'underline', cursor: 'pointer' } : {}),
   };
-  const content: ReactNode = p.value != null ? String(p.value) : p.children;
+  const raw: ReactNode = p.value != null ? String(p.value) : p.children;
+  // One line scaled down to its box instead of wrapping; a plain string run only.
+  // Digit cells do not combine with it, and the box has no link.
+  if (p.fit && typeof raw === 'string') {
+    return <FitLine text={raw} style={style} align={str(p.align) === 'center' ? 'center' : 'start'} />;
+  }
+  const content = p.tabular ? tabularize(raw) : raw;
+  const open = () => { if (href) void openExternalUrl(href, appId); };
   // Selection/copy is disabled globally two ways: the desktop app root
   // (global.scss `body`, opt back in with `.selectable`) and the panel
   // (tokens.scss `.panel-root` + usePanelTextSelectionGuard, opt in with the
@@ -140,6 +167,10 @@ export function Text(p: HostProps) {
       style={style}
       className={p.copyable ? 'selectable' : undefined}
       data-panel-allow-text-selection={p.copyable ? 'true' : undefined}
+      role={href ? 'link' : undefined}
+      tabIndex={href ? 0 : undefined}
+      onClick={href ? open : undefined}
+      onKeyDown={href ? (e) => { if (e.key === 'Enter') { e.preventDefault(); open(); } } : undefined}
     >
       {content}
     </span>
@@ -147,9 +178,20 @@ export function Text(p: HostProps) {
 }
 
 export function Icon(p: HostProps) {
-  const Icn = ICON_TABLE[(str(p.name) ?? '').toLowerCase()];
+  // A weather code wins over a name: the host owns the code-to-glyph table.
+  const code = num(p.weatherCode);
+  const Icn = code !== undefined ? weatherIcon(code, p.night) : lookupIcon(p.name);
   if (!Icn) return null;
-  return <Icn size={num(p.size) ?? 18} color={toneVar(str(p.tone), 'currentColor')} aria-hidden="true" />;
+  // Only a dev-tools build resolves an unknown name to a glyph; it is tinted so it reads as a mistake.
+  const unknown = code === undefined && !isKnownIcon(p.name);
+  return (
+    <Icn
+      size={num(p.size) ?? 18}
+      color={unknown ? toneVar('warn') : toneVar(str(p.tone), 'currentColor')}
+      aria-hidden="true"
+      data-unknown-icon={unknown ? 'true' : undefined}
+    />
+  );
 }
 
 function pctOf(value: unknown, min: unknown, max: unknown): number {
@@ -164,7 +206,7 @@ export function Bar(p: HostProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
       {p.label != null && <span style={{ fontSize: 11, color: 'var(--text-dim, currentColor)' }}>{String(p.label)}</span>}
-      <UsageBar value={fill} color={color} />
+      <UsageBar value={fill} color={color} smooth={p.smooth !== false} />
     </div>
   );
 }
@@ -180,6 +222,7 @@ export function Range(p: HostProps) {
       glow={!!p.glow}
       height={num(p.height) ?? 5}
       radius={num(p.radius) ?? 999}
+      smooth={p.smooth !== false}
     />
   );
 }
@@ -194,7 +237,10 @@ export function Ring(p: HostProps) {
       sublabel={p.sublabel != null ? String(p.sublabel) : undefined}
       color={toneVar(str(p.tone), 'var(--accent, currentColor)')}
       thickness={num(p.thickness) ?? 8}
-    />
+      smooth={p.smooth !== false}
+    >
+      {p.children}
+    </NativeRing>
   );
 }
 
@@ -207,6 +253,7 @@ export function Gauge(p: HostProps) {
       label={p.label != null ? String(p.label) : undefined}
       sublabel={p.sublabel != null ? String(p.sublabel) : undefined}
       color={toneVar(str(p.tone), 'var(--accent, currentColor)')}
+      smooth={p.smooth !== false}
     />
   );
 }
@@ -217,13 +264,18 @@ export function Sparkline(p: HostProps) {
   const min = num(p.min);
   const max = num(p.max);
   const domain: [number, number] | undefined = min != null && max != null ? [min, max] : undefined;
+  const rawCount = num(p.sampleCount);
+  const sampleCount = rawCount !== undefined && rawCount >= 2 ? Math.min(500, Math.trunc(rawCount)) : undefined;
   return (
     <NativeSparkline
       values={values}
       width="100%"
-      height={24}
+      height={Math.min(200, Math.max(8, num(p.height) ?? 24))}
       color={color}
       domain={domain}
+      showFill={p.fill !== false}
+      strokeWidth={Math.min(6, Math.max(0.5, num(p.strokeWidth) ?? 1.5))}
+      sampleCount={sampleCount}
     />
   );
 }
@@ -266,8 +318,11 @@ export function Slider(p: HostProps) {
   // An unknown tone resolves to '' so a typo leaves the slider as it was.
   const sliderFill = sliderTone ? toneVar(sliderTone, '') : '';
   const thumbIconName = str(p.thumbIcon);
-  const ThumbIcon = thumbIconName ? ICON_TABLE[thumbIconName.toLowerCase()] : undefined;
+  const ThumbIcon = lookupIcon(thumbIconName);
   const sliderMarks = toSliderMarks(p.marks);
+  const rawBand = Array.isArray(p.band) ? p.band : undefined;
+  const band: readonly [number, number] | undefined =
+    rawBand && num(rawBand[0]) !== undefined && num(rawBand[1]) !== undefined ? [rawBand[0] as number, rawBand[1] as number] : undefined;
   const rawOrientation = str(p.orientation);
   const orientation: 'inline' | 'stacked' | 'bare' | undefined =
     rawOrientation === 'inline' || rawOrientation === 'stacked' || rawOrientation === 'bare'
@@ -285,6 +340,14 @@ export function Slider(p: HostProps) {
       fillColor={sliderFill || undefined}
       thumbInk={thumbInkVar(sliderTone)}
       marks={sliderMarks}
+      info={str(p.info)}
+      editable={!!p.editable}
+      showRange={!!p.showRange}
+      zeroMarker={!!p.zeroMarker}
+      marker={num(p.marker)}
+      band={band}
+      fillCap={num(p.fillCap)}
+      formatValue={sliderFormatter(p.format, p.unit)}
       thumbNode={ThumbIcon ? <ThumbIcon size={14} color="currentColor" aria-hidden="true" /> : undefined}
       onChange={(v, commit) => {
         setLive(v);
@@ -303,6 +366,9 @@ export function Stepper(p: HostProps) {
       min={num(p.min)}
       max={num(p.max)}
       disabled={!!p.disabled}
+      label={str(p.label)}
+      orientation={oneOf(p.orientation, ['vertical', 'horizontal'] as const)}
+      pad={p.pad !== false}
       onChange={(v) => p.__events?.change?.(v)}
     />
   );
@@ -324,7 +390,7 @@ export function Button(p: HostProps) {
   const nativeTone = sdkToneToNative(p.tone, p.variant);
   const size = (str(p.size) ?? 'md') as 'sm' | 'md' | 'lg';
   const iconName = str(p.icon);
-  const IconEl = iconName ? ICON_TABLE[iconName.toLowerCase()] : undefined;
+  const IconEl = lookupIcon(iconName);
   const iconNode: ReactNode = IconEl ? <IconEl size={size === 'sm' ? 12 : 16} aria-hidden="true" /> : undefined;
   // `href` opens in the system browser on press; the worker still gets its
   // press event so it can record the tap. Non-https values are ignored.
@@ -344,6 +410,9 @@ export function Button(p: HostProps) {
       size={size}
       disabled={disabled}
       icon={iconNode}
+      pill={!!p.pill}
+      loading={!!p.loading}
+      status={oneOf(p.status, ['online', 'offline'] as const)}
       aria-label={label ?? undefined}
       onPointerDown={lp.onPointerDown}
       onPointerUp={lp.onPointerUp}
@@ -414,11 +483,17 @@ function appAssetSrc(src: string): string {
   return tok ? `${src}${src.includes('?') ? '&' : '?'}token=${encodeURIComponent(tok)}` : src;
 }
 
+/** An https, data:image, blob or app-asset URL ready to load, or undefined for anything else. */
+export function safeImageSrc(raw: unknown): string | undefined {
+  const src = str(raw);
+  if (!src) return undefined;
+  if (isAppAsset(src)) return appAssetSrc(src);
+  return SAFE_IMG.test(src) ? src : undefined;
+}
+
 export function Image(p: HostProps) {
-  let src = str(p.src);
+  const src = safeImageSrc(p.src);
   if (!src) return null;
-  if (isAppAsset(src)) src = appAssetSrc(src);
-  else if (!SAFE_IMG.test(src)) return null;
   const style: CSSProperties = {
     objectFit: (str(p.fit) ?? 'cover') as CSSProperties['objectFit'],
     width: num(p.width) ?? '100%', height: num(p.height),
@@ -571,6 +646,9 @@ export function Input(p: HostProps) {
       mono={!!p.mono}
       align={align}
       color={toneVar(str(p.tone), undefined)}
+      invalid={!!p.invalid}
+      sanitize={inputSanitizer(p.sanitize)}
+      onFocus={() => p.__events?.focus?.()}
       onInput={(v) => p.__events?.input?.(v)}
       onSubmit={(v) => p.__events?.submit?.(v)}
       onBlur={(v) => p.__events?.blur?.(v)}
@@ -601,9 +679,26 @@ export function Chart(p: HostProps) {
 
 export function Badge(p: HostProps) {
   const color = toneVar(str(p.tone), 'var(--text)');
-  const Icn = ICON_TABLE[(str(p.icon) ?? '').toLowerCase()];
+  const Icn = lookupIcon(p.icon);
   const icon = Icn ? <Icn size={12} aria-hidden="true" /> : undefined;
-  return <NativeBadge label={str(p.label) ?? ''} color={color} icon={icon} uppercase={false} />;
+  const tip = p.tooltip && typeof p.tooltip === 'object' ? (p.tooltip as Record<string, unknown>) : undefined;
+  const tipBody = str(tip?.body);
+  const onPress = p.__events?.press;
+  return (
+    <NativeBadge
+      label={str(p.label) ?? ''}
+      color={color}
+      icon={icon}
+      iconPosition={p.iconPosition === 'end' ? 'end' : 'start'}
+      // Native Badge caps by default; the SDK Badge never has, so it stays opt-in.
+      uppercase={p.uppercase === true}
+      filled={!!p.filled}
+      compact={!!p.compact}
+      size={p.size === 'small' ? 'small' : 'caption'}
+      tooltip={tipBody ? { title: str(tip?.title), body: tipBody } : undefined}
+      onClick={onPress ? () => onPress() : undefined}
+    />
+  );
 }
 
 export function Spinner(p: HostProps) {

@@ -8,8 +8,12 @@
 
 import type { CSSProperties, ReactNode } from 'react';
 import { useRef, useState } from 'react';
-import type { HostProps } from './components';
-import { ICON_TABLE } from './icons';
+import { safeImageSrc, type HostProps } from './components';
+import { lookupIcon } from './icons';
+import { toneVar } from './tokens';
+import {
+  MAX_ACTIONS, MAX_BULLETS, MAX_ROWS, infoRowTone, noticeLevel, oneOf, stringList, swatchColors, toggleKey,
+} from './hostHelpers';
 import { Select as NativeSelect } from '../../components/common/Select/Select';
 import type { SelectOption } from '../../components/common/Select/Select';
 import { ChipGroup as NativeChipGroup } from '../../components/common/ChipGroup/ChipGroup';
@@ -17,6 +21,17 @@ import type { ChipOption } from '../../components/common/ChipGroup/ChipGroup';
 import { ViewHeader } from '../../components/common/ViewHeader/ViewHeader';
 import type { TabDef } from '../../components/common/Tabs/Tabs';
 import { Toggle } from '../../components/common/Toggle/Toggle';
+import { Checkbox } from '../../components/common/Checkbox/Checkbox';
+import { Avatar } from '../../components/common/Avatar/Avatar';
+import { StatTile } from '../../components/common/StatTile/StatTile';
+import { InfoList, InfoRow } from '../../components/common/InfoList/InfoList';
+import { SpecList } from '../../components/common/SpecList/SpecList';
+import { Pager } from '../../components/common/Pager/Pager';
+import { ColorSlots } from '../../components/common/ColorSlots/ColorSlots';
+import { InfoTooltip } from '../../components/common/InfoTooltip/InfoTooltip';
+import { Notice } from '../../components/common/Notice/Notice';
+import { Tabs } from '../../components/common/Tabs/Tabs';
+import { Button } from '../../components/common/Button/Button';
 import { HsvPicker } from '../../components/common/HsvPicker/HsvPicker';
 import { useLongPress } from './useLongPress';
 import { Card } from '../../components/common/Card/Card';
@@ -43,7 +58,7 @@ const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : und
 // Resolve a contract icon name to a node (same lucide table as <ui-icon>), so
 // blessed components that take an icon get the identical glyph set.
 function iconNode(name: unknown, size = 16): ReactNode | undefined {
-  const I = ICON_TABLE[(str(name) ?? '').toLowerCase()];
+  const I = lookupIcon(name);
   return I ? <I size={size} aria-hidden="true" /> : undefined;
 }
 const fill: CSSProperties = { display: 'flex', flex: 1, minWidth: 0, minHeight: 0, alignItems: 'center', justifyContent: 'center' };
@@ -58,19 +73,47 @@ export function WorldClock(p: HostProps) {
   );
 }
 
+// A tab list from the worker, narrowed to the native tab shape. Shared by the page
+// header and the in-tile `ui-tabs` strip so both read the same fields.
+function toTabDefs(raw: unknown): TabDef[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const tabs = (raw as Array<Record<string, unknown>>)
+    .filter((t) => typeof t?.key === 'string')
+    .map((t): TabDef => ({
+      key: String(t.key),
+      label: String(t.label ?? t.key),
+      disabled: !!t.disabled,
+      icon: iconNode(t.icon),
+      tooltip: str(t.tooltip),
+      ariaLabel: str(t.ariaLabel),
+    }));
+  return tabs.length ? tabs : undefined;
+}
+
 // Standard page header (title shown in the top bar; this renders the tab strip).
 // Gives SDK pages the same chrome + tabs native pages get.
 export function ViewHeaderHost(p: HostProps) {
-  const rawTabs = Array.isArray(p.tabs) ? (p.tabs as Array<{ key?: unknown; label?: unknown; disabled?: unknown; icon?: unknown }>) : undefined;
-  const tabs: TabDef[] | undefined = rawTabs
-    ?.filter((t) => typeof t?.key === 'string')
-    .map((t) => ({ key: String(t.key), label: String(t.label ?? t.key), disabled: !!t.disabled, icon: iconNode(t.icon) }));
   return (
     <ViewHeader
       title={str(p.title) ?? ''}
-      tabs={tabs && tabs.length ? tabs : undefined}
+      tabs={toTabDefs(p.tabs)}
       activeTab={str(p.activeTab)}
       onTabChange={(k) => p.__events?.change?.(k)}
+    />
+  );
+}
+
+// A standalone tab strip for switching inside a tile (the native Tabs; it scrolls
+// with arrows when narrow). Not a page header: that is `ui-viewheader`.
+export function TabsHost(p: HostProps) {
+  const { t } = useTranslation();
+  return (
+    <Tabs
+      tabs={toTabDefs(p.tabs) ?? []}
+      activeKey={str(p.value) ?? ''}
+      fullWidth={!!p.fullWidth}
+      ariaLabel={str(p.ariaLabel) ?? t('sdk.tabs.label')}
+      onChange={(k) => p.__events?.change?.(k)}
     />
   );
 }
@@ -100,13 +143,36 @@ export function ClockFace(p: HostProps) {
 }
 
 // A boolean switch - the native Toggle. The worker sends `value`; the host
-// fires `change` with the next boolean.
+// fires `change` with the next boolean. A `label` is drawn beside the switch
+// (and names it); `hideLabel` keeps it for assistive tech only.
 export function ToggleHost(p: HostProps) {
-  return (
+  const label = str(p.label);
+  const toggle = (
     <Toggle
       checked={!!p.value}
       disabled={!!p.disabled}
-      ariaLabel={str(p.label)}
+      ariaLabel={label}
+      mixed={!!p.mixed}
+      size={p.size === 'sm' ? 'sm' : 'md'}
+      onChange={(b) => p.__events?.change?.(b)}
+    />
+  );
+  if (!label || p.hideLabel) return toggle;
+  return (
+    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0, cursor: p.disabled ? 'default' : 'pointer' }}>
+      <span style={{ minWidth: 0, color: 'var(--text, currentColor)', opacity: p.disabled ? 0.5 : undefined }}>{label}</span>
+      {toggle}
+    </label>
+  );
+}
+
+// A labelled tick box (the native Checkbox). `label` is its visible and accessible name.
+export function CheckboxHost(p: HostProps) {
+  return (
+    <Checkbox
+      checked={!!p.value}
+      disabled={!!p.disabled}
+      label={str(p.label) ?? ''}
       onChange={(b) => p.__events?.change?.(b)}
     />
   );
@@ -138,40 +204,80 @@ export function Segmented(p: HostProps) {
   );
 }
 
+// One select option from the worker: a choice, or a divider / header row. An icon crosses as a name.
+function toSelectOptions(raw: unknown): SelectOption[] {
+  if (!Array.isArray(raw)) return [];
+  const out: SelectOption[] = [];
+  (raw as Array<Record<string, unknown>>).forEach((o, i) => {
+    if (o?.divider === true) out.push({ value: `__divider-${i}`, label: '', divider: true });
+    else if (o?.header === true) out.push({ value: `__header-${i}`, label: String(o.label ?? ''), header: true });
+    else if (typeof o?.value === 'string') {
+      out.push({
+        value: o.value,
+        label: String(o.label ?? o.value),
+        disabled: o.disabled === true ? true : undefined,
+        icon: iconNode(o.icon, 14),
+        description: str(o.description),
+      });
+    }
+  });
+  return out;
+}
+
 // The native themed dropdown (Select, portaled to <body>). The worker passes a
 // flat `options` array of { value, label } objects; the host fires `change` with
 // the chosen value string.
 export function SelectHost(p: HostProps) {
-  const rawOptions = Array.isArray(p.options)
-    ? (p.options as Array<{ value?: unknown; label?: unknown }>)
-    : [];
-  const options: SelectOption[] = rawOptions
-    .filter((o) => typeof o?.value === 'string')
-    .map((o) => ({ value: String(o.value), label: String(o.label ?? o.value) }));
   return (
     <NativeSelect
       value={str(p.value) ?? ''}
-      options={options}
+      options={toSelectOptions(p.options)}
       placeholder={str(p.placeholder)}
       disabled={!!p.disabled}
+      accentValue={!!p.accentValue}
+      triggerIconOnly={!!p.triggerIconOnly}
+      ariaLabel={str(p.ariaLabel)}
       onChange={(v) => p.__events?.change?.(v)}
     />
   );
 }
 
-// The native chip row (ChipGroup, single-select). The worker passes `options`
-// as [{ key, label }] and the active `value` key; the host fires `change` with
-// the chosen key.
+// The native chip row (ChipGroup). The worker passes `options` as [{ key, label }]
+// and the active `value` key; the host fires `change` with the chosen key. With
+// `multiple`, `value` is a key list and `change` carries the new list, in option order.
 export function ChipGroupHost(p: HostProps) {
   const rawOptions = Array.isArray(p.options)
-    ? (p.options as Array<{ key?: unknown; label?: unknown }>)
+    ? (p.options as Array<Record<string, unknown>>)
     : [];
   const options: ChipOption[] = rawOptions
     .filter((o) => typeof o?.key === 'string')
-    .map((o) => ({ key: String(o.key), label: String(o.label ?? o.key) }));
+    .map((o) => ({
+      key: String(o.key),
+      label: String(o.label ?? o.key),
+      disabled: o.disabled === true ? true : undefined,
+      tooltip: str(o.tooltip),
+      ariaLabel: str(o.ariaLabel),
+    }));
+  const common = {
+    options,
+    wrap: !!p.wrap,
+    fullWidth: !!p.fullWidth,
+    ariaLabel: str(p.ariaLabel),
+  };
+  if (p.multiple) {
+    const current = stringList(p.value, MAX_ROWS);
+    return (
+      <NativeChipGroup
+        {...common}
+        multiSelect
+        activeKeys={new Set(current)}
+        onToggleKey={(key) => p.__events?.change?.(toggleKey(options.map((o) => o.key), current, key))}
+      />
+    );
+  }
   return (
     <NativeChipGroup
-      options={options}
+      {...common}
       activeKey={str(p.value) ?? ''}
       onChange={(key) => p.__events?.change?.(key)}
     />
@@ -210,6 +316,12 @@ export function CardHost(p: HostProps) {
       <Card
         title={str(p.title)}
         subtitle={str(p.subtitle)}
+        icon={iconNode(p.icon, 16)}
+        compact={!!p.compact}
+        selected={!!p.selected}
+        pressed={interactive && p.pressed != null ? !!p.pressed : undefined}
+        truncateSubtitle={!!p.truncateSubtitle}
+        fillHeight={!!p.fillHeight}
         interactive={interactive}
         onClick={interactive ? lp.onClick : undefined}
       >
@@ -219,16 +331,111 @@ export function CardHost(p: HostProps) {
   );
 }
 
-// The native empty state - icon + title + hint.
+// The native empty state - icon + title + hint, with an optional action button
+// (`actionLabel`, fires `press`) and the `hero` page-intro look.
 export function EmptyHost(p: HostProps) {
+  const actionLabel = str(p.actionLabel);
   return (
     <EmptyState
       title={str(p.title) ?? ''}
       hint={str(p.hint)}
       icon={iconNode(p.icon, 28)}
       compact={!!p.compact}
+      hero={!!p.hero}
+      action={actionLabel ? <Button size="sm" tone="neutral" onClick={() => p.__events?.press?.()}>{actionLabel}</Button> : undefined}
     />
   );
+}
+
+// Presentational stat: a boxed value over a label (the native StatTile).
+export function StatHost(p: HostProps) {
+  return (
+    <StatTile
+      label={str(p.label) ?? ''}
+      value={p.value != null ? String(p.value) : ''}
+      valueColor={p.tone ? toneVar(str(p.tone), '') || undefined : undefined}
+    />
+  );
+}
+
+// Label / value rows from a data array (one message, not a remote node per row).
+// `list` is the bordered InfoList; `zebra` is the SpecList, whose long values wrap.
+export function InfoRowsHost(p: HostProps) {
+  const rows = (Array.isArray(p.rows) ? (p.rows as Array<Record<string, unknown>>) : [])
+    .slice(0, MAX_ROWS)
+    .filter((r) => r != null && typeof r === 'object' && (r.label != null || r.value != null));
+  if (p.variant === 'zebra') {
+    return <SpecList rows={rows.map((r, i) => ({ key: String(i), label: String(r.label ?? ''), value: String(r.value ?? '') }))} />;
+  }
+  return (
+    <InfoList>
+      {rows.map((r, i) => <InfoRow key={i} label={String(r.label ?? '')} value={String(r.value ?? '')} tone={infoRowTone(r.tone)} />)}
+    </InfoList>
+  );
+}
+
+// Previous / "Page N of M" / Next (the native Pager); renders nothing for one page.
+export function PagerHost(p: HostProps) {
+  const count = Math.max(0, Math.trunc(num(p.pageCount) ?? 0));
+  const page = Math.min(Math.max(0, Math.trunc(num(p.page) ?? 0)), Math.max(0, count - 1));
+  return <Pager page={page} pageCount={count} onPageChange={(n) => p.__events?.change?.(n)} />;
+}
+
+// A row of colour swatches that picks a slot (the native ColorSlots). The slot's
+// accessible name is a host string, since a function cannot cross the boundary.
+export function SwatchesHost(p: HostProps) {
+  const { t } = useTranslation();
+  const index = num(p.activeIndex);
+  return (
+    <ColorSlots
+      colors={swatchColors(p.colors)}
+      activeIndex={index !== undefined ? Math.trunc(index) : -1}
+      slotLabel={(i) => t('sdk.swatches.slot', { n: String(i + 1) })}
+      ariaLabel={str(p.ariaLabel)}
+      onSelect={(i) => p.__events?.change?.(i)}
+    />
+  );
+}
+
+// The small info affordance (the native InfoTooltip): hover, focus or tap shows `message`.
+export function InfoTipHost(p: HostProps) {
+  return (
+    <InfoTooltip
+      message={str(p.message) ?? ''}
+      side={oneOf(p.side, ['top', 'bottom', 'left', 'right'] as const)}
+      tone={oneOf(p.tone, ['warning', 'critical'] as const)}
+    />
+  );
+}
+
+// The inline notice block (the native Notice). Children are the message; `actions`
+// are small buttons that fire `action` with their key; `dismissible` adds a close
+// button that fires `dismiss`.
+export function NoticeHost(p: HostProps) {
+  const { t } = useTranslation();
+  const actions = (Array.isArray(p.actions) ? (p.actions as Array<Record<string, unknown>>) : [])
+    .filter((a) => typeof a?.key === 'string' && typeof a?.label === 'string')
+    .slice(0, MAX_ACTIONS);
+  return (
+    <Notice
+      tone={noticeLevel(p.tone)}
+      role={oneOf(p.role, ['alert', 'status'] as const)}
+      actions={actions.length ? actions.map((a) => (
+        <Button key={String(a.key)} size="sm" tone="neutral" onClick={() => p.__events?.action?.(String(a.key))}>{String(a.label)}</Button>
+      )) : undefined}
+      onDismiss={p.dismissible ? () => p.__events?.dismiss?.() : undefined}
+      dismissLabel={t('sdk.notice.dismiss')}
+    >
+      {p.children}
+    </Notice>
+  );
+}
+
+// A circular avatar (the native Avatar). `src` passes the same scheme check as `ui-image`;
+// without a usable one it shows the name's initial.
+export function AvatarHost(p: HostProps) {
+  const size = num(p.size);
+  return <Avatar name={str(p.name) ?? ''} src={safeImageSrc(p.src)} size={size !== undefined ? Math.min(128, Math.max(12, size)) : undefined} />;
 }
 
 export function Section(p: HostProps) {
@@ -432,12 +639,19 @@ export function MediaGridHost(p: HostProps) {
 // The native themed confirm dialog. The worker owns the open flag + the pending
 // target; the host fires confirm/cancel.
 export function ConfirmHost(p: HostProps) {
+  const primaryLabel = str(p.primaryLabel);
   return (
     <ConfirmModal
       open={!!p.open}
       title={str(p.title) ?? ''}
       message={str(p.message) ?? ''}
       note={str(p.note)}
+      noteTone={oneOf(p.noteTone, ['info', 'warning', 'critical'] as const)}
+      bullets={stringList(p.bullets, MAX_BULLETS)}
+      size={oneOf(p.size, ['default', 'wide', 'wider'] as const)}
+      icon={iconNode(p.icon, 20)}
+      hideConfirm={!!p.hideConfirm}
+      primaryAction={primaryLabel ? { label: primaryLabel, onSelect: () => p.__events?.primary?.() } : undefined}
       confirmLabel={str(p.confirmLabel)}
       cancelLabel={str(p.cancelLabel)}
       destructive={p.destructive !== false}

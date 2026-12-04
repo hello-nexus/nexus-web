@@ -16,6 +16,7 @@ import {
   WorldClock, ClockFace, ViewHeaderHost,
   ToggleHost, Segmented, SelectHost, ChipGroupHost, CardHost, EmptyHost, Section, ColorHost,
   MediaImportHost, MediaGridHost, ConfirmHost, CollapsibleHost, TooltipHost,
+  CheckboxHost, AvatarHost, StatHost, InfoRowsHost, PagerHost, SwatchesHost, InfoTipHost, NoticeHost, TabsHost,
 } from './ui/richComponents';
 import { CurveHost } from './ui/CurveHost';
 import { CanvasComposite } from './ui/CanvasComposite';
@@ -66,4 +67,13 @@ export const ELEMENT_COMPONENTS: Record<UiElementName, FC<HostProps>> = {
   'ui-collapsible': CollapsibleHost,
   'ui-tooltip': TooltipHost,
   'ui-copybutton': CopyButton,
+  'ui-checkbox': CheckboxHost,
+  'ui-avatar': AvatarHost,
+  'ui-stat': StatHost,
+  'ui-inforows': InfoRowsHost,
+  'ui-pager': PagerHost,
+  'ui-swatches': SwatchesHost,
+  'ui-infotip': InfoTipHost,
+  'ui-notice': NoticeHost,
+  'ui-tabs': TabsHost,
 };
