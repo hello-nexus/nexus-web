@@ -1,4 +1,5 @@
 import { useCallback, useRef, type MouseEvent, type ReactNode, type Ref } from 'react';
+import { Badge } from '../Badge/Badge';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 import styles from './PaneCollapse.module.scss';
 
@@ -68,14 +69,14 @@ export function PaneExpandButton({ title, icon, label, onExpand, buttonRef, cont
 
 /** The slim column left behind: an optional count over the strip's children. */
 export function PaneStrip({ count, className, children }: {
-  /** Shown at the top, e.g. the number of devices in the column. */
-  count?: ReactNode;
+  /** Item count of the column, drawn as the expanded title's count badge so both read the same. */
+  count?: number;
   className?: string;
   children?: ReactNode;
 }) {
   return (
     <div className={`${styles.strip} ${className ?? ''}`}>
-      {count != null && <span className={styles.stripCount} aria-hidden>{count}</span>}
+      {count != null && <span aria-hidden><Badge label={String(count)} compact color="var(--text-dim)" /></span>}
       {children}
     </div>
   );

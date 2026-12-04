@@ -56,12 +56,6 @@
   &:focus-visible { @include focus-ring; }
 }
 
-.stripCount {
-  font-size: var(--type-mini);
-  color: var(--text-dim);
-  font-variant-numeric: tabular-nums;
-}
-
 .indicatorList {
   --indicator-size: 16px;
   --indicator-radius: 4px;

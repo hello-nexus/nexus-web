@@ -310,6 +310,7 @@ export function ZoneCard({
   firmwareControlled,
   onTakeControl,
   onOpenDevicePage,
+  firmwareEffect,
   onOpenZoneSizes,
   needsLedCounts,
   groupMove,
@@ -380,8 +381,10 @@ export function ZoneCard({
   /** Present when the firmware mode driving this card can be handed back to
    *  Nexus (the Lian Li hub's per-LED "custom" mode). */
   onTakeControl?: () => void;
-  /** Opens the device page, where a firmware-owned card's own effect is set. */
+  /** Opens the device page, where a firmware-owned card's own effect is set. A card the engine drives gets the row too, for a device that also has built-in effects. */
   onOpenDevicePage?: () => void;
+  /** Localized name of the built-in effect a firmware-owned card plays; the badge tooltip names it. */
+  firmwareEffect?: string;
   /** Opens the Devices page, where an unsized OpenRGB header gets its LED count. Present only on a zero-LED card waiting for one. */
   onOpenZoneSizes?: () => void;
   /** A zero-LED card waiting for its LED counts on a surface that cannot open the Devices page, such as onboarding. */
@@ -577,6 +580,14 @@ export function ZoneCard({
         onSelect: onOpenColorTuning,
       });
     }
+    if (onOpenDevicePage && !bulk) {
+      editors.push({
+        key: 'openDevicePage',
+        icon: <SlidersHorizontal size={14} />,
+        label: t('lighting.devices.menuOpenDevicePage'),
+        onSelect: onOpenDevicePage,
+      });
+    }
     if (onOpenKeyReactions) {
       editors.push({
         key: 'keyReactions',
@@ -768,7 +779,7 @@ export function ZoneCard({
           <Badge label={t('devices.lianli-wireless.unbound')} icon={<Link2Off size={11} />} compact color="var(--text-dim)" />
         ) : firmwareControlled ? (
           <HoverTooltip
-            body={t(device.devicePageReason === 'argbInput' ? 'lighting.devices.devicePageArgbTooltip' : device.devicePageReason === 'firmware' ? 'lighting.devices.devicePageFirmwareTooltip' : 'lighting.devices.firmwareTooltip')}
+            body={firmwareEffect !== undefined ? t('lighting.devices.firmwareEffectTooltip', { effect: firmwareEffect }) : t(device.devicePageReason === 'argbInput' ? 'lighting.devices.devicePageArgbTooltip' : device.devicePageReason === 'firmware' ? 'lighting.devices.devicePageFirmwareTooltip' : 'lighting.devices.firmwareTooltip')}
             side="top"
           >
             <span className={styles.deviceMetaBadge}>

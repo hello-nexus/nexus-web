@@ -66,7 +66,7 @@ vi.mock('../../../api/lianli-wireless', async importOriginal => ({
 vi.mock('../../../api/service', async importOriginal => ({
   ...(await importOriginal<typeof import('../../../api/service')>()),
   fetchService: vi.fn((url: string) => Promise.resolve(url === '/devices/lianli-flex/lighting'
-    ? { laneModes: [], chains: [{ mac: 'AA11', mode: 'rainbow' }] }
+    ? { laneModes: [], chains: [{ mac: 'AA11', mode: 'rainbow', modes: [] }] }
     : null)),
   putService: (...args: unknown[]) => mockPut(...args),
 }));
@@ -124,7 +124,7 @@ describe('LightingPage cards of a wired LCD Flex fan playing its own effect', ()
   });
 
   it('keeps the Flex ids when only the Flex read fails while the wireless one answers', async () => {
-    vi.mocked(getLianLiWirelessLighting).mockResolvedValue({ laneModes: [], chains: [{ mac: 'BB22', mode: 'rainbow' }] } as never);
+    vi.mocked(getLianLiWirelessLighting).mockResolvedValue({ laneModes: [], chains: [{ mac: 'BB22', mode: 'rainbow', modes: [] }] } as never);
     renderPage();
     await waitFor(() => {
       expect(screen.getByTestId('rail').dataset.firmware).toBe('lianli-flex:AA11,lianli-wireless:BB22');
