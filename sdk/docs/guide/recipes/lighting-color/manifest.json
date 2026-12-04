@@ -1,0 +1,18 @@
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.lighting-color",
+  "name": "Lighting Color",
+  "version": "0.1.0",
+  "description": "A color picker that sets every light to the exact color.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x2", "4x2"],
+  "default_size": "4x2",
+  "capabilities": {
+    "dispatch": ["lighting.setColor"],
+    "config": false,
+    "code": "worker"
+  }
+}

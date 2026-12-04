@@ -1747,10 +1747,10 @@ Rules:
 3. `useSettings()` is read-only. It returns the stored setting values, live. There is no setter.
 4. `useLocalState(defaults)` is per instance of the tile. Its setter merges shallowly. Use `useAppData` for state shared by every instance and every surface.
 5. `useTick(ms)` has a minimum interval of 16 ms. Pass `null` to stop it.
-6. `useFetch` refreshes at most every 30 seconds. `useHostAction` polls at most every 2 seconds and defaults to 5 seconds. For `media.nowPlaying` and `displays.list`, `useTopic` pushes instead of polling.
+6. `useFetch` refreshes at most every 30 seconds. `useHostAction` polls at most every 2 seconds and defaults to 5 seconds. For `media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state` and `audio.volume`, `useTopic` pushes instead of polling.
 7. `useSensor` returns the reading object, not a number. See [Sensors](sensors.md).
 8. `useHostAction(action)` returns `{ data, loading }` where `data` is the action's `result`, not the `{ ok, result }` envelope. `useDispatch()` returns the envelope, or `null` when the call failed (any non-2xx status). Use `res?.ok`.
-9. `useTopic(name)` returns `{ data, error, loading }`. `name` is the dispatch read action it mirrors, only `media.nowPlaying` and `displays.list`, and it needs that action in `capabilities.dispatch`. `data` is that action's `result`. Updates arrive when Nexus announces a change, at most twice a second, and an identical result is not delivered again. `media.nowPlaying` pushes on player events. `displays.list` pushes on display topology and power changes, not on brightness writes, and is otherwise refreshed at most every 30 seconds. An unknown or ungranted name sets `error`, it never leaves `data` silently empty. FPS, cooling, lighting and `/api/*` have no topic.
+9. `useTopic(name)` returns `{ data, error, loading }`. `name` is the dispatch read action it mirrors, one of `media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state` or `audio.volume`, and it needs that action in `capabilities.dispatch`. `data` is that action's `result`. Updates arrive when Nexus announces a change, at most twice a second, and an identical result is not delivered again. `media.nowPlaying` pushes on player events. `displays.list` pushes on display topology and power changes, not on brightness writes, and is otherwise refreshed at most every 30 seconds. `lighting.state`, `cooling.state` and `audio.volume` push when Nexus announces a lighting, cooling or volume change. An unknown or ungranted name sets `error`, it never leaves `data` silently empty. FPS and `/api/*` have no topic.
 10. Guard `useTopic` for older hosts: `if (typeof useTopic === 'function')`, and fall back to `useHostAction`. Guard `track` for older hosts: `if (typeof track === 'function') track('level_done')`.
 
 <!-- gen:hooks -->
@@ -1773,7 +1773,7 @@ Rules:
 | `useFetch<T = unknown>(url: string \| null, opts?: { refreshMs?: number }): { data: T \| undefined; error: unknown; loading: boolean }` | `net.fetch` | Brokered HTTPS fetch through the host proxy (needs the net.fetch grant). |
 | `useDispatch(): (action: string, args?: Record<string, unknown>) => Promise<unknown>` | `dispatch` | Emit a gated host action (see the dispatch action list; apps get no cooling writes). Returns the dispatch result so callers can await it; fire-and-forget is fine too. |
 | `useHostAction<T = unknown>(action: string, opts?: { args?: Record<string, unknown>; refreshMs?: number }): { data: T \| undefined; loading: boolean }` | `dispatch` | Host-action data source: poll a dispatch action on a refresh schedule and surface its `result`. Mirrors a `host` action poll - the way first-party widgets read host-internal state (e.g. screentime.today, the displays list) that isn't a sensor or a public HTTPS endpoint. The action must be in the manifest's capabilities.dispatch allowlist. |
-| `useTopic<T = unknown>(name: string): { data: T \| undefined; error: string \| undefined; loading: boolean }` | `dispatch` | Push data source for the non-sensor state a dispatch read action returns. `name` is the read action it mirrors (`media.nowPlaying`, `displays.list`) and needs that same action in `capabilities.dispatch`; `data` has the action's `result` shape, delivered when Nexus announces a change. An unknown or ungranted topic leaves `error` set. |
+| `useTopic<T = unknown>(name: string): { data: T \| undefined; error: string \| undefined; loading: boolean }` | `dispatch` | Push data source for the non-sensor state a dispatch read action returns. `name` is the read action it mirrors (`media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`) and needs that same action in `capabilities.dispatch`; `data` has the action's `result` shape, delivered when Nexus announces a change. An unknown or ungranted topic leaves `error` set. |
 | `useLatest<T>(value: T): { current: T }` |  | A stable ref to the latest value (helper for event handlers). |
 | `useAppData<T>(key: string, initial: T): { value: T; ready: boolean; revision: number; update: (fn: (current: T) => T) => Promise<boolean>; put: (baseRevision: number, data: T) => Promise<AppDataCasResult<T>>; }` | `appData` | Generic per-app JSON document of the ACTIVE profile, shared by every running instance of this app (see the nexus.app/1 `appData` capability); switching profile remounts the app against that profile's document. `value` is `initial` until the first read arrives (`ready` false); a push from another instance replaces `value`/`revision` live. A failed initial read retries with backoff on its own, except a permanent error (400/403/404), which leaves the widget at `ready: false` rather than spin forever on a request that can't succeed. |
 | `useAudio(): AppAudio` | `audio` | Generic PCM sampler for a Tier 2 app: synthesize instrument/sfx samples as Float32Array PCM in the worker, load them once, then schedule playback through the host's WebAudio document (workers have no AudioContext). See the nexus.app/1 `audio` capability for when `available` is false - the widget never has to special-case that itself, since every method is a no-op in that case. The returned object is stable for the life of the mount. |
@@ -1853,7 +1853,7 @@ When a call returns `null`, check in this order: the action is listed in `capabi
 ## Action list
 
 <!-- gen:actions -->
-17 actions exist.
+26 actions exist.
 
 | Action | Kind | Arguments | Result | Notes |
 | --- | --- | --- | --- | --- |
@@ -1861,13 +1861,22 @@ When a call returns `null`, check in this order: the action is listed in `capabi
 | `displays.list` | read | none | `{ displays: [{ id, name, manufacturer, model, isInternal, isDdcCapable, ddcEnabled, capabilities, brightnessControl }], hint }` |  |
 | `displays.setBrightness` | write | `{ id: string, value: integer 0..100 }` | `{ id, brightness, requestedBrightness, appliedBrightness, status, error }` | The brightness argument is named `value` and must be a whole number: a fractional value makes the call fail, and a missing id or a value outside 0..100 returns `result: null`. |
 | `displays.panelVariant` | read | none | `{ variant: string }` | `variant` is `y70-gw`, `y70-ina`, or an empty string when no DDC-only HYTE panel is attached. |
-| `lighting.state` | read | none | `{ sync: string, paused: boolean, studioLive: boolean }` | `sync` is the current sync mode, `none` when idle. `paused` and `studioLive` are always false today. |
+| `lighting.state` | read | none | `{ sync: string, paused: boolean, studioLive: boolean }` | `sync` is the current sync mode, `none` when idle. `paused` and `studioLive` are always false today. A topic: it is pushed when lighting changes. |
 | `lighting.setMode` | write | `{ mode: string }` (alias `sync`) | `{ ok, message?, error?, applied? }` | `none` and `off` stop all lighting. Without `mode` it returns `{ ok: false, message: "missing mode" }`. |
-| `lighting.setColor` | write | `{ hex: "#RRGGBB" }` (alias `color`) | `{ ok, message?, error?, applied? }` | Only the hue of the color reaches the lights, at full saturation and brightness. It is not an exact RGB write. A bad value returns `message: "hex must be #RRGGBB"`. |
-| `media.nowPlaying` | read | none | `null` when nothing plays, else `{ sourceAppName, isFocused, textColor, dominantColor, colorPalette, song: { title, artist, album, artVersion }, playback: { shuffled, repeatMode, playing, stopped, positionMs, durationMs, playbackRate }, controls }` | There is no album art URL in the result yet. |
+| `lighting.setColor` | write | `{ hex: "#RRGGBB" }` (alias `color`) | `{ ok, message?, error?, applied? }` | The lights show exactly this color, as the Static look with the picked color (the same start the MCP `set_static_color` tool uses). The `#` is optional. A bad value returns `message: "hex must be #RRGGBB"`; with lighting turned off in Settings, `message: "lighting disabled"`. |
+| `lighting.effects` | read | `{ key?: string }` | `{ effects: [{ key, name, kind, audio, params: [{ name, min, max, step, default }] }] }` | Every effect `lighting.setEffect` takes, including the user's custom ones. `kind` is `static`, `animate` or `custom`; `name` is an English display name; `params` lists the values the effect declares (`speed`, `hue`, `colorize`, `saturation`, `contrast` plus effect-specific ones). `key` returns just that effect; an unknown key returns `{ ok: false, message: "unknown effect" }`. The full list is large, so read it once. |
+| `lighting.setEffect` | write | `{ key: string, params?: { [name]: number } }` | `{ ok, message?, error?, applied? }` | Starts the effect with its saved look, with `params` laid over it. Names are the `params[].name` of `lighting.effects`; `speed` is 1 for normal and negative runs backwards. A value outside the range is clamped. Keys match case-insensitively; an unknown key returns `message: "unknown effect"` and a name the effect does not declare returns `message: "effect 'x' has no parameter 'y'"`. |
+| `lighting.presets` | read | none | `{ presets: [{ id, name }], activeId: string \| null }` | The saved lighting presets. |
+| `lighting.applyPreset` | write | `{ id: string }` | `{ ok, message?, error?, applied? }` | Activates the preset the way the lighting page does. An unknown id returns `message: "unknown preset"`. |
+| `media.nowPlaying` | read | none | `null` when nothing plays, else `{ sourceAppName, isFocused, textColor, dominantColor, colorPalette, song: { title, artist, album, artVersion }, playback: { shuffled, repeatMode, playing, stopped, positionMs, durationMs, playbackRate }, controls, albumArt }` | `albumArt` is a `data:image/...;base64,...` URL that `Image` draws directly, or `null` when the player has no art or the art is over 1 MiB. It is sample art during a Wingman render. |
 | `media.transport` | write | `{ action: "play" \| "pause" \| "playpause" \| "next" \| "prev", source?: string }` | `{ ok, message?, error?, applied? }` | `source` defaults to the focused session. With no active media: `message: "no active media"`. Action names beyond these five depend on the OS provider. |
+| `media.seek` | write | `{ positionMs: number, source?: string }` | `{ ok, message?, error?, applied? }` | Absolute position in milliseconds, 0 to 1000000000. `source` defaults to the focused session. Errors come back as `message`: `no active media`, `unknown source`, or the range text. A player that does not report `controls.isSeekEnabled` ignores it. |
 | `media.setVolume` | write | `{ value: 0..1 }` | `{ supported, volume, muted }` | A value outside 0..1 returns `{ ok: false, message: "value must be 0..1" }`. |
-| `cooling.state` | read | none | `{ channels: FanChannel[], sources: TemperatureSource[] }` | Read only. Apps get no cooling writes. |
+| `audio.volume` | read | none | `{ supported, volume, muted }` | The default speaker: `volume` is 0..1. A topic: it is pushed when the volume or mute changes. |
+| `audio.setMute` | write | `{ muted: boolean }` | `{ supported, volume, muted }` | `muted` must be a JSON boolean; anything else returns `{ ok: false, message: "muted must be true or false" }`. |
+| `audio.mic` | read | none | `{ supported, volume, muted }` | The default microphone, same shape as `audio.volume`. `supported` is false where the platform has no capture path. Not a topic. |
+| `audio.setMicMute` | write | `{ muted: boolean }` | `{ supported, volume, muted }` | Same argument check as `audio.setMute`; returns the microphone state. |
+| `cooling.state` | read | none | `{ channels: FanChannel[], sources: TemperatureSource[] }` | Read only. Apps get no cooling writes. A topic: it is pushed when cooling changes. |
 | `devices.list` | read | none | `{ devices: [{ id, name, category, connected, firmwareVersion }] }` | Serials and warnings stay host-side. |
 | `system.specs` | read | none | `{ manufacturer, model, family, serial, windowsProductKey, windowsActivated, pcName, osBuild, processor, motherboard, memory, storage, graphicsCard, monitor, soundCard, networkCard, nexusVersion }` | Contains the PC serial number and Windows product key. Show it only when the user asks for it. |
 | `system.openUrl` | write | `{ url: string }` | `{ ok, message?, error?, applied? }` | Opens `https:` links whose host is in the app's own `net.fetch` list, or a plain `mailto:` address. Anything else returns `message: "url not permitted"`. Far tighter rate limit than the other actions: `message: "rate limit exceeded"`. |
@@ -2163,9 +2172,9 @@ Rule: use `useFetch` or `request` for HTTPS, `useLocalState` or `useAppData` for
 
 Rule: call hooks only inside components that `mount()` renders. React reports an invalid hook call otherwise.
 
-## 14. `lighting.setColor` sets hue only
+## 14. `lighting.setColor` takes a `#RRGGBB` string
 
-Rule: do not promise an exact RGB. Only the hue of the color reaches the lights.
+Rule: pass `hex` as `#RRGGBB`. The lights show exactly that color. Anything else returns `ok: false` with `message: "hex must be #RRGGBB"` rather than throwing.
 
 ## 15. Only the host's React exports exist
 
@@ -2888,6 +2897,265 @@ File `manifest.json`:
 }
 ```
 
+## lighting-color
+
+Lighting Color. Path A. Use it for a control that sets the lights to one exact color: lighting.setColor takes a hex string and the lights show those exact red, green and blue values, not just the hue.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useLocalState } from '@hello-nexus/sdk';
+import { Stack, Text, Color } from '@hello-nexus/sdk/ui';
+
+interface Applied { ok: boolean; result: { ok: boolean; message?: string; applied?: string } | null }
+
+function App() {
+  const dispatch = useDispatch();
+  const [s, set] = useLocalState({ hex: '#3366ff', error: '' });
+  const commit = async (hex: string) => {
+    set({ hex, error: '' });
+    // The lights show exactly this color. A bad value comes back as ok: false with a message.
+    const res = (await dispatch('lighting.setColor', { hex })) as Applied | null;
+    if (!res?.ok || !res.result?.ok) set({ error: res?.result?.message ?? 'Could not set the color' });
+  };
+  return (
+    <Stack direction="column" justify="center" gap={8} padding={12} grow>
+      <Color value={s.hex} onChange={commit} />
+      {s.error ? <Text value={s.error} tone="bad" size={12} /> : null}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.lighting-color",
+  "name": "Lighting Color",
+  "version": "0.1.0",
+  "description": "A color picker that sets every light to the exact color.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x2", "4x2"],
+  "default_size": "4x2",
+  "capabilities": {
+    "dispatch": ["lighting.setColor"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## lighting-effects
+
+Lighting Effects. Path A. Use it to start a lighting effect and tune its values, or switch saved lighting presets: lighting.effects lists every effect key with its display name and parameter ranges, lighting.setEffect starts one by key, and lighting.presets with lighting.applyPreset handle presets.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction, useLocalState } from '@hello-nexus/sdk';
+import { Stack, Select, Slider, ChipGroup, Empty } from '@hello-nexus/sdk/ui';
+
+interface Param { name: string; min: number; max: number; step: number; default: number }
+interface Effect { key: string; name: string; kind: string; params: Param[] }
+
+function App() {
+  const effects = useHostAction<{ effects: Effect[] }>('lighting.effects').data?.effects;
+  const presets = useHostAction<{ presets: { id: string; name: string }[]; activeId: string | null }>('lighting.presets', { refreshMs: 10000 }).data;
+  const dispatch = useDispatch();
+  const [s, set] = useLocalState({ key: 'rainbow', level: {} as Record<string, number> });
+  if (!effects) return <Empty title="Loading effects" icon="sparkles" compact />;
+  const effect = effects.find((e) => e.key === s.key) ?? effects[0];
+  // An unknown key or a name the effect does not declare comes back as ok: false with a message.
+  const start = (params: Record<string, number> = {}) => { void dispatch('lighting.setEffect', { key: effect.key, params }); };
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      <Select
+        value={effect.key}
+        options={effects.map((e) => ({ value: e.key, label: e.name }))}
+        onChange={(key) => { set({ key, level: {} }); void dispatch('lighting.setEffect', { key }); }}
+      />
+      {effect.params.slice(0, 3).map((p) => (
+        <Slider
+          key={p.name}
+          label={p.name}
+          value={s.level[p.name] ?? p.default}
+          min={p.min}
+          max={p.max}
+          step={p.step}
+          onInput={(v) => set({ level: { ...s.level, [p.name]: v } })}
+          onChange={(v) => start({ [p.name]: v })}
+        />
+      ))}
+      {presets && presets.presets.length ? (
+        <ChipGroup
+          value={presets.activeId ?? undefined}
+          options={presets.presets.map((p) => ({ key: p.id, label: p.name }))}
+          onChange={(id) => { void dispatch('lighting.applyPreset', { id }); }}
+          wrap
+        />
+      ) : null}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.lighting-effects",
+  "name": "Lighting Effects",
+  "version": "0.1.0",
+  "description": "Pick an effect, tune its values, and apply saved lighting presets.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x4"],
+  "default_size": "4x4",
+  "capabilities": {
+    "dispatch": ["lighting.effects", "lighting.setEffect", "lighting.presets", "lighting.applyPreset"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## live-state-topics
+
+Live State. Path A. Use it when a widget should follow lighting, cooling or volume as they change instead of polling. Each topic is the read action of the same name, so the grant is the action's own.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useTopic } from '@hello-nexus/sdk';
+import { Stack, Stat } from '@hello-nexus/sdk/ui';
+
+interface Lighting { sync: string }
+interface Cooling { channels: unknown[] }
+interface Volume { supported: boolean; volume: number; muted: boolean }
+
+function App() {
+  // Each topic is the read action of the same name, pushed when Nexus announces a change. Every one must be in capabilities.dispatch.
+  const lighting = useTopic<Lighting>('lighting.state').data;
+  const cooling = useTopic<Cooling>('cooling.state').data;
+  const volume = useTopic<Volume>('audio.volume').data;
+  return (
+    <Stack direction="row" justify="center" align="center" gap={16} padding={12} grow>
+      <Stat label="Lighting" value={lighting ? lighting.sync : '...'} />
+      <Stat label="Fans" value={cooling ? cooling.channels.length : '...'} />
+      <Stat label="Volume" value={volume ? (volume.muted ? 'Muted' : `${Math.round(volume.volume * 100)}%`) : '...'} />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.live-state-topics",
+  "name": "Live State",
+  "version": "0.1.0",
+  "description": "Lighting mode, fan count and speaker volume, pushed as they change.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x2"],
+  "default_size": "4x2",
+  "capabilities": {
+    "dispatch": ["lighting.state", "cooling.state", "audio.volume"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## media-art-seek
+
+Art and Seek. Path A. Use it to show the current song's album art and let the user seek: media.nowPlaying carries the art as a data URL that ui-image draws directly, and media.seek takes an absolute position in milliseconds.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useLocalState, useTopic } from '@hello-nexus/sdk';
+import { Stack, Text, Image, Slider, Empty } from '@hello-nexus/sdk/ui';
+
+interface NowPlaying {
+  albumArt: string | null;
+  song: { title: string; artist: string };
+  playback: { positionMs: number; durationMs: number };
+  controls: { isSeekEnabled: boolean };
+}
+
+function App() {
+  const now = useTopic<NowPlaying | null>('media.nowPlaying').data;
+  const dispatch = useDispatch();
+  // dragging holds the slider's own value while a finger or pointer is down.
+  const [s, set] = useLocalState({ dragging: false, at: 0 });
+  if (!now) return <Empty title="Nothing playing" icon="music" compact />;
+  const { song, playback, controls } = now;
+  return (
+    <Stack direction="row" align="center" gap={12} padding={12} grow>
+      {/* albumArt is a data: URL, or null when the player has no art. */}
+      {now.albumArt ? <Image src={now.albumArt} alt={song.title} width={96} height={96} radius={8} /> : null}
+      <Stack direction="column" gap={6} grow>
+        <Text value={song.title} weight="bold" truncate />
+        <Text value={song.artist} tone="text-dim" size={12} truncate />
+        <Slider
+          value={s.dragging ? s.at : playback.positionMs}
+          min={0}
+          max={playback.durationMs || 1}
+          step={1000}
+          disabled={!controls.isSeekEnabled}
+          onInput={(v) => set({ dragging: true, at: v })}
+          onChange={(v) => { set({ dragging: false }); void dispatch('media.seek', { positionMs: Math.round(v) }); }}
+        />
+      </Stack>
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.media-art-seek",
+  "name": "Art and Seek",
+  "version": "0.1.0",
+  "description": "Album art with a seek slider for the current song.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x2", "4x4"],
+  "default_size": "4x4",
+  "capabilities": {
+    "dispatch": ["media.nowPlaying", "media.seek"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
 ## notes-markdown
 
 Notes. Path A. Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. The title is edited through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` with the trigger as a prop and `EmojiPicker` as its content. Keeping the title apart from the body means a confirmed prompt can never overwrite the text.
@@ -3321,6 +3589,66 @@ File `manifest.json`:
 }
 ```
 
+## volume-mixer
+
+Volume Mixer. Path A. Use it for speaker and microphone controls: audio.volume and audio.mic read level and mute, audio.setMute and audio.setMicMute switch them, and media.setVolume sets the speaker level.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction, useTopic } from '@hello-nexus/sdk';
+import { Stack, Slider, Toggle } from '@hello-nexus/sdk/ui';
+
+interface Level { supported: boolean; volume: number; muted: boolean }
+
+function App() {
+  const speaker = useTopic<Level>('audio.volume').data;
+  // The microphone has no push topic, so it is read on a timer.
+  const mic = useHostAction<Level>('audio.mic', { refreshMs: 3000 }).data;
+  const dispatch = useDispatch();
+  return (
+    <Stack direction="column" justify="center" gap={8} padding={12} grow>
+      <Slider
+        value={Math.round((speaker?.volume ?? 0) * 100)}
+        min={0}
+        max={100}
+        step={1}
+        label="Volume"
+        disabled={!speaker?.supported}
+        onChange={(v) => { void dispatch('media.setVolume', { value: v / 100 }); }}
+      />
+      <Toggle label="Mute speakers" value={speaker?.muted ?? false} onChange={(muted) => { void dispatch('audio.setMute', { muted }); }} />
+      <Toggle label="Mute microphone" value={mic?.muted ?? false} disabled={!mic?.supported} onChange={(muted) => { void dispatch('audio.setMicMute', { muted }); }} />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.volume-mixer",
+  "name": "Volume Mixer",
+  "version": "0.1.0",
+  "description": "Speaker volume and mute, and microphone mute.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x2"],
+  "default_size": "4x2",
+  "capabilities": {
+    "dispatch": ["audio.volume", "audio.setMute", "audio.mic", "audio.setMicMute", "media.setVolume"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
 ## world-clock
 
 World Clock. Path A. Use it for anything time based. `useTick(ms)` re-renders on an interval (pick the slowest interval the display needs), `Intl.DateTimeFormat` does the zone math without a library, and the list of zones is a manifest `text` setting the user edits. It also shows the two-surface form: `mount({ cell, page })` with `"page": true`, where the page hosts the native `WorldClock` map.
@@ -3503,12 +3831,17 @@ Source checks need the `typescript` package (version 5 or 6), found next to the 
 | `device-list` | A | Use it for a list of records that can run long: `Tabs` filter, `InfoRows` show label and value rows, and `Pager` pages through them (it renders nothing for a single page). The page number is clamped on every render because the data can shrink while you are on a later page. `InfoRows`, `Tabs` and `Pager` are newer components, so the manifest sets `min_nexus_version`. |
 | `hand-written-sensor` | B | Use it when you write the module by hand with no toolchain, which is the path an AI agent takes to produce a widget in one file. There are no `import` or `export` statements and no JSX: read `React`, `UI` and `SDK` from `globalThis.__nexusRuntime`, build elements with `createElement`, and call `mount(App)` once. The manifest is the same as for a built app. |
 | `history-chart` | A | Use it for a metric the user wants to look back over. Samples carry their own time, so `Chart` runs in axis mode with real time on x and the host formats it by the user's clock setting. A `Brush` under the chart picks the visible window: it follows the user at once and `onChange` fires once on release, which is when the app stores the window. For a plain sparkline of recent values, use the sensor-chart recipe. |
+| `lighting-color` | A | Use it for a control that sets the lights to one exact color: lighting.setColor takes a hex string and the lights show those exact red, green and blue values, not just the hue. |
+| `lighting-effects` | A | Use it to start a lighting effect and tune its values, or switch saved lighting presets: lighting.effects lists every effect key with its display name and parameter ranges, lighting.setEffect starts one by key, and lighting.presets with lighting.applyPreset handle presets. |
+| `live-state-topics` | A | Use it when a widget should follow lighting, cooling or volume as they change instead of polling. Each topic is the read action of the same name, so the grant is the action's own. |
+| `media-art-seek` | A | Use it to show the current song's album art and let the user seek: media.nowPlaying carries the art as a data URL that ui-image draws directly, and media.seek takes an absolute position in milliseconds. |
 | `notes-markdown` | A | Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. The title is edited through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` with the trigger as a prop and `EmojiPicker` as its content. Keeping the title apart from the body means a confirmed prompt can never overwrite the text. |
 | `now-playing` | A | Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it. Frames arrive on player events, not every second, so the app advances the position locally from the frame's arrival time while playing. |
 | `sensor-chart` | A | Use it for anything plotted over time. The app samples a sensor on a `useTick` interval, keeps a fixed-length history in `useLocalState`, and hands the numbers to `Chart` as one area series with a fixed `min` and `max` so the scale does not jump. For one bare line with no axes, use `Sparkline` instead. |
 | `settings-driven` | A | Use it when the user should configure the tile. It declares one setting of every common type in the manifest (`sensor` picker with a `filter`, `select`, `number` with `min` and `max`, `color`, `boolean`), always with a `default`, and reads them live with `useSettings`. The `sensor` picker only lists readings the `sensors.read` globs allow, so grant a family wide enough for it. A `color` setting is a hex string, which the `tone` prop accepts directly. |
 | `status-panel` | A | Use it for a panel of things the user can see and switch: services, devices, jobs. `StatusRow` is one monitored thing with a chip, a note and an optional `toggle` that flips at once; `SettingRow` puts a control (`Stepper`, `Select`, `Toggle`) beside its label the way native settings pages do. The app stores each change in `useLocalState`, and a switch the app refuses reverts by itself after the wait in the Limits table. |
 | `system-monitor` | A | Use it for a read-only dashboard tile that shows several hardware sensors at once. It reads whole families with `useSensors('cpu.*')` and picks readings by `type` and `name`, because exact sensor ids differ per machine, and it lays out from `useSize()` so one component fits every size in the manifest. Start here for any monitoring widget, and swap the `Ring`, `Gauge` and `Stat` for what you need. |
+| `volume-mixer` | A | Use it for speaker and microphone controls: audio.volume and audio.mic read level and mute, audio.setMute and audio.setMicMute switch them, and media.setVolume sets the speaker level. |
 | `world-clock` | A | Use it for anything time based. `useTick(ms)` re-renders on an interval (pick the slowest interval the display needs), `Intl.DateTimeFormat` does the zone math without a library, and the list of zones is a manifest `text` setting the user edits. It also shows the two-surface form: `mount({ cell, page })` with `"page": true`, where the page hosts the native `WorldClock` map. |
 <!-- /gen:recipe-table -->
 

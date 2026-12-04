@@ -12,6 +12,9 @@ interface TopicSpec {
 export const APP_TOPICS: Readonly<Record<string, TopicSpec>> = {
   'media.nowPlaying': { ws: 'media', noSocketMs: 5_000 },
   'displays.list': { ws: 'displays', noSocketMs: 30_000 },
+  'lighting.state': { ws: 'lighting', noSocketMs: 5_000 },
+  'cooling.state': { ws: 'cooling', noSocketMs: 5_000 },
+  'audio.volume': { ws: 'volume', noSocketMs: 5_000 },
 };
 
 export const TOPIC_MIN_INTERVAL_MS = 500;

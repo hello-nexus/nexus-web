@@ -1,0 +1,18 @@
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.volume-mixer",
+  "name": "Volume Mixer",
+  "version": "0.1.0",
+  "description": "Speaker volume and mute, and microphone mute.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x2"],
+  "default_size": "4x2",
+  "capabilities": {
+    "dispatch": ["audio.volume", "audio.setMute", "audio.mic", "audio.setMicMute", "media.setVolume"],
+    "config": false,
+    "code": "worker"
+  }
+}
