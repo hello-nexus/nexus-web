@@ -206,7 +206,13 @@ export interface TimeSeriesChartProps {
    *  called once per member). The caller owns any i18n; falls back to the
    *  raw event label when omitted. */
   renderEventTooltip?: (event: TimelineEvent) => ReactNode;
+  /** The value a bar series grows from (default 0), held inside the y range. */
+  barBaseline?: number;
 }
+
+// Share of the spacing between two points that a bar group fills, and the gap kept between bars of one group, px.
+const BAR_GROUP_FILL = 0.8;
+const BAR_GAP_PX = 1;
 
 // A pointer must move at least this many px before a drag counts as a
 // range-select rather than a stray click.
@@ -254,7 +260,7 @@ export function TimeSeriesChart({
   avgLabel, maxLabel, bands, thresholds, showLegend = true, activeSeriesId, onSeriesSelect, domain, tooltipExtra, yDomain,
   fillGradient = false, hideSeriesRows = false, onRangeSelect, stepSeconds, tooltipHeaderExtra, onWheelZoom, wheelZoomNeedsModifier = false,
   events, onEventClick, onAddEventAt, renderEventTooltip,
-  yAxisSide = 'left', ribbons, selectedT, onPointClick, singleValueTooltip = false,
+  yAxisSide = 'left', ribbons, selectedT, onPointClick, singleValueTooltip = false, barBaseline = 0,
 }: TimeSeriesChartProps) {
   const { t, language } = useTranslation();
   const { timeFormat, dateFormat } = useUnitPrefs();
@@ -375,6 +381,11 @@ export function TimeSeriesChart({
   // line) can sample at a much sparser cadence than the base metric series
   // that spacingMs above is derived from, which would otherwise isolate
   // nearly every one of its points into its own single-point segment.
+  const barSeriesIds = useMemo(() => series.filter(s => s.mode === 'bar').map(s => s.id), [series]);
+  const barGroupW = useMemo(() => {
+    if (spacingMs === null || !domainT) return chartW * 0.1;
+    return Math.max(1, (spacingMs / ((domainT[1] - domainT[0]) || 1)) * chartW * BAR_GROUP_FILL);
+  }, [spacingMs, domainT, chartW]);
   const segmentsBySeries = useMemo(
     () => series.map(s => {
       const gapMs = gapThresholdMs(s.points);
@@ -761,6 +772,20 @@ export function TimeSeriesChart({
 
         {segmentsBySeries.map(({ s, segments }) => {
           const yForThis = yForSeries(s);
+          if (s.mode === 'bar') {
+            const slot = barSeriesIds.indexOf(s.id);
+            const barW = Math.max(1, barGroupW / barSeriesIds.length - BAR_GAP_PX);
+            const base = yForThis(Math.min(maxV, Math.max(minV, barBaseline)));
+            return (
+              <g key={s.id} opacity={activeSeriesId && activeSeriesId !== s.id ? 0.35 : 1}>
+                {s.points.map(p => {
+                  const y = yForThis(p.avg);
+                  const x = xFor(p.t) - barGroupW / 2 + slot * (barW + BAR_GAP_PX);
+                  return <rect key={p.t} x={x} y={Math.min(y, base)} width={barW} height={Math.max(1, Math.abs(base - y))} fill={s.color} />;
+                })}
+              </g>
+            );
+          }
           return segments.map((segment, si) => {
             if (segment.length === 0) return null;
             // A single-point segment (isolated between two gaps) has no line

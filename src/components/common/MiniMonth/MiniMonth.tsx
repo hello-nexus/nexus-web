@@ -14,6 +14,8 @@ export interface MiniMonthProps {
   weekStart: 0 | 1;
   /** Tint the whole row of the selected day (week-based views). */
   highlightWeek?: boolean;
+  /** Days that cannot be picked (local midnight). */
+  isDisabled?: (day: number) => boolean;
   onSelect: (day: number) => void;
   /** -1 / +1 from the header arrows in the day grid, -12 / +12 in the year view. */
   onMonthChange: (delta: number) => void;
@@ -25,7 +27,7 @@ export interface MiniMonthProps {
  * An always-open month grid: header with arrows, weekday initials, day cells. DatePicker's popup look without the popup.
  * The title drills up to a year view of twelve months; Escape or the title again returns.
  */
-export function MiniMonth({ month, selected, today, weekStart, highlightWeek, onSelect, onMonthChange, onSelectMonth }: MiniMonthProps) {
+export function MiniMonth({ month, selected, today, weekStart, highlightWeek, isDisabled, onSelect, onMonthChange, onSelectMonth }: MiniMonthProps) {
   const { t, language } = useTranslation();
   const [yearView, setYearView] = useState(false);
   const view = new Date(month);
@@ -81,6 +83,7 @@ export function MiniMonth({ month, selected, today, weekStart, highlightWeek, on
           locale={language}
           isSelected={day => day === selected}
           isToday={day => day === today}
+          isDisabled={isDisabled}
           highlightWeek={highlightWeek ? week => week.includes(selected) : undefined}
           onPick={onSelect}
         />

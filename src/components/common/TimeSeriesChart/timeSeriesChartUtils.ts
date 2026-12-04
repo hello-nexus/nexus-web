@@ -28,6 +28,9 @@ export interface TimeSeriesSeries {
    *  primary series (e.g. an FPS line on a percent-load chart), so its
    *  pixel height stays constant regardless of what else is plotted. */
   fixedYDomain?: readonly [number, number];
+  /** 'bar' draws one column per point (the avg) from the chart's baseline instead of a line; several bar
+   *  series sit side by side at each point. Omit for the line. */
+  mode?: 'line' | 'bar';
 }
 
 // A gap wider than this multiple of the actual median point spacing renders

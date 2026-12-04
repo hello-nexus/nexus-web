@@ -45,6 +45,42 @@ const baseProps = {
 };
 
 describe('TimeSeriesChart', () => {
+  it('draws a bar series as one rect per point from the baseline, with no line path', () => {
+    const series: TimeSeriesSeries[] = [
+      { id: 'a', name: 'A', color: '#8b5cf6', mode: 'bar', points: [{ t: 0, avg: 10, max: 10 }, { t: HOUR, avg: 20, max: 20 }, { t: 2 * HOUR, avg: 30, max: 30 }] },
+    ];
+    const { container } = render(<TimeSeriesChart series={series} {...baseProps} yDomain={[0, 40]} />);
+    const bars = [...container.querySelectorAll('rect[fill="#8b5cf6"]')];
+    expect(bars).toHaveLength(3);
+    expect(container.querySelectorAll('path[stroke="#8b5cf6"]')).toHaveLength(0);
+    const heights = bars.map((b) => Number(b.getAttribute('height')));
+    expect(heights[0]).toBeLessThan(heights[1]);
+    expect(heights[1]).toBeLessThan(heights[2]);
+    // Every bar stands on the same baseline.
+    const bottoms = bars.map((b) => Number(b.getAttribute('y')) + Number(b.getAttribute('height')));
+    expect(new Set(bottoms.map((v) => v.toFixed(2))).size).toBe(1);
+  });
+
+  it('places grouped bar series side by side without overlap', () => {
+    const mk = (id: string, color: string): TimeSeriesSeries => ({
+      id, name: id, color, mode: 'bar', points: [{ t: 0, avg: 5, max: 5 }, { t: HOUR, avg: 6, max: 6 }],
+    });
+    const { container } = render(<TimeSeriesChart series={[mk('a', '#111111'), mk('b', '#222222')]} {...baseProps} yDomain={[0, 10]} />);
+    const a = container.querySelector('rect[fill="#111111"]')!;
+    const b = container.querySelector('rect[fill="#222222"]')!;
+    expect(Number(b.getAttribute('x'))).toBeGreaterThanOrEqual(Number(a.getAttribute('x')) + Number(a.getAttribute('width')));
+  });
+
+  it('grows a bar from a non-zero baseline and downward for a value below it', () => {
+    const series: TimeSeriesSeries[] = [
+      { id: 'a', name: 'A', color: '#8b5cf6', mode: 'bar', points: [{ t: 0, avg: 2, max: 2 }, { t: HOUR, avg: 8, max: 8 }] },
+    ];
+    const { container } = render(<TimeSeriesChart series={series} {...baseProps} yDomain={[0, 10]} barBaseline={5} />);
+    const [low, high] = [...container.querySelectorAll('rect[fill="#8b5cf6"]')];
+    const base = Number(high.getAttribute('y')) + Number(high.getAttribute('height'));
+    expect(Number(low.getAttribute('y'))).toBeCloseTo(base, 1);
+  });
+
   it('draws a dashed line per threshold inside the value range and skips one outside it', () => {
     const { container } = render(
       <TimeSeriesChart series={makeSeries()} {...baseProps} yDomain={[0, 100]} thresholds={[{ value: 80, color: 'var(--bad)' }, { value: 500 }]} />,

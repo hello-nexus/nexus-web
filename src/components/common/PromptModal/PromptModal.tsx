@@ -29,6 +29,10 @@ interface PromptModalProps {
    * that a synchronous `validate` can't catch. A void/undefined result is a
    * normal commit; the caller is responsible for closing the modal.
    */
+  /** An error owned by the caller (a rejection that arrives after submit); shown through the same slot and blocks submit while set. */
+  error?: string | null;
+  /** Fires with the new value on every edit. */
+  onValueChange?: (value: string) => void;
   onConfirm: (value: string) => void | string | null | undefined | Promise<void | string | null | undefined>;
   onCancel: () => void;
   /**
@@ -61,6 +65,8 @@ export function PromptModal({
   confirmLabel,
   cancelLabel,
   validate,
+  error: externalError,
+  onValueChange,
   onConfirm,
   onCancel,
   secondary,
@@ -133,12 +139,14 @@ export function PromptModal({
 
   const handleChange = (next: string) => {
     setValue(next);
+    onValueChange?.(next);
     if (!validate) return;
     const err = validate(next);
     setError(err ?? null);
   };
 
-  const isInvalid = error != null;
+  const shownError = externalError || error;
+  const isInvalid = shownError != null;
   const submitDisabled = isInvalid || (!allowEmpty && !value.trim()) || submitting;
 
   return (
@@ -161,7 +169,7 @@ export function PromptModal({
           autoComplete="off"
           spellCheck={false}
         />
-        {isInvalid && <p id={errorId} className={styles.error} role="alert">{error}</p>}
+        {isInvalid && <p id={errorId} className={styles.error} role="alert">{shownError}</p>}
       </div>
       <div ref={actionsRef} className={styles.actions}>
         <Button tone="neutral" size="md" onClick={onCancel}>
