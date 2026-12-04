@@ -158,6 +158,7 @@ export function SdkMarketplaceWidget({ listing, instanceId, sandboxSurface, size
       displayCells={displayCells}
       preview={preview}
       onDispatch={onDispatch}
+      dispatchAllow={dispatchAllow}
       onEnterImmersive={onEnterImmersive}
       onOpaqueChange={setOpaque}
     />

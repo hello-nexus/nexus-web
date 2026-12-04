@@ -35,7 +35,7 @@ Rules:
 | --- | --- |
 | `useSensor` | `sensors.read` |
 | `useFetch`, `request` | `net.fetch` |
-| `useDispatch`, `useHostAction` | `dispatch` (each action name listed) |
+| `useDispatch`, `useHostAction`, `useTopic` | `dispatch` (each action name listed) |
 | `MediaImport` | `mediaImport` (each upload path listed) |
 | `useAppData` | `appData` |
 | `useAudio` | `audio` |

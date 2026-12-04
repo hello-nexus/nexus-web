@@ -39,6 +39,8 @@ export interface AudioPlay {
   tag?: string;
 }
 
+export type TopicMessage = { ok: true; result: unknown } | { ok: false; error: string };
+
 export interface WidgetHostApi {
   /** Persist the widget's per-instance local-state bag (host -> localStorage). */
   persistLocal(next: Record<string, unknown>): void | Promise<void>;
@@ -46,6 +48,9 @@ export interface WidgetHostApi {
    *  `{ ok, result }` envelope so the same call powers control writes and
    *  host-action data sources. */
   dispatch(action: string, args?: Record<string, unknown>): Promise<unknown>;
+  /** Subscribes to a push topic (see useTopic); `onMessage` gets `{ ok, result }` or `{ ok: false, error }`. Absent on a preview render or an older host. */
+  subscribeTopic?(topic: string, onMessage: (message: TopicMessage) => void): Promise<{ ok: true; id: number } | { ok: false; error: string }>;
+  unsubscribeTopic?(id: number): void;
   /** Closes the panel's fullscreen immersive view this worker renders into
    *  (animated, host-owned). Absent outside the immersive view. */
   exitImmersive?(): void;

@@ -7,7 +7,7 @@ Items marked **planned** are part of the SDK-open work (Developer mode, SDK expa
 ## Data an app cannot reach
 
 - **Sensors cover seven families**: `cpu`, `gpu`, `memory`, `motherboard`, `storage`, `network` (per adapter `down` and `up` rates, plus totals) and `process` (the 10 busiest by CPU, ranked, plus totals). Fan RPM is already there, as `type` `Fan` readings under `motherboard.*` and `gpu.*`. **FPS is not a sensor**: it lives on its own topic whose subscription starts capture, so it is not exposed. Network has no link up or down state. `useSensors(glob)` lists matching readings and the `sensor` setting is a picker; the `rgb-profile` setting is still a plain text box.
-- **No push topics.** Data that is not a sensor is polled: `useHostAction` at 2 seconds at the fastest, `useFetch` at 30 seconds. Planned: `useTopic(name)`.
+- **Push topics cover two reads.** `useTopic` pushes `media.nowPlaying` and `displays.list` (grant: the same `capabilities.dispatch` entry). Every other non-sensor read is polled: `useHostAction` at 2 seconds at the fastest, `useFetch` at 30 seconds. `lighting.state` and `cooling.state` have no topic yet, and FPS stays unexposed.
 - **`media.nowPlaying` has no album art URL.** The result carries `song.artVersion` only. Planned.
 - **Only 17 dispatch actions exist** (see `docs/guide/dispatch-actions.md`). Nothing else in Nexus is reachable: no `/api/*` route, no websocket topic. The `net.fetch` proxy refuses loopback and private addresses by design.
 - **Apps must not call Nexus cloud services.** Today nothing technically blocks a listed host; enforcement for side-loaded and Wingman apps is coming in Nexus.

@@ -256,7 +256,7 @@ function genComponents() {
 
 const REQUIRES = {
   useSensor: '`sensors.read`', useSensors: '`sensors.read`', useFetch: '`net.fetch`', request: '`net.fetch`',
-  useDispatch: '`dispatch`', useHostAction: '`dispatch`', useAppData: '`appData`',
+  useDispatch: '`dispatch`', useHostAction: '`dispatch`', useTopic: '`dispatch`', useAppData: '`appData`',
   useAudio: '`audio`', track: '`telemetry`',
 };
 
