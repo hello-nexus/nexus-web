@@ -17,7 +17,8 @@ export type PopoverPlacement =
 export interface PopoverProps {
   open: boolean;
   /** Called for an outside press, a scroll of an ancestor, or Escape; `event` is the one that asked, so a caller can tell where a press landed. */
-  onClose: (event?: Event) => void;
+  /** Return false to decline the close (the popover stays open); anything else counts as closed. */
+  onClose: (event?: Event) => void | boolean;
   children: ReactNode;
   /**
    * The element the popover is anchored to. Used for click-outside detection
@@ -138,14 +139,11 @@ export function Popover({
       const inPopover = popoverRef.current?.contains(target) ?? false;
       if (!inAnchor && !inPopover) onClose(e);
     };
-    // Capture phase, marked handled: the modal stack skips an Escape that is already
-    // defaultPrevented, so an open popover takes the key first and the modal under it
-    // stays open until the next press. Not stopped, so a control inside the popover
-    // (a select menu) still sees its own Escape.
+    // Capture phase: a close marks Escape defaultPrevented so the modal stack skips it. The
+    // event is not stopped, so listeners after this one (a select menu) still see it.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      e.preventDefault();
-      onClose(e);
+      if (onClose(e) !== false) e.preventDefault();
     };
     document.addEventListener('mousedown', onMouseDown);
     document.addEventListener('keydown', onKey, true);

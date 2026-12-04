@@ -5,7 +5,7 @@ import { Popover } from './Popover';
 import { useModalA11y } from '../Overlay/useModalA11y';
 import { resetModalStackForTests } from '../Overlay/modalStack';
 
-function Host({ onSheetClose }: { onSheetClose: () => void }) {
+function Host({ onSheetClose, decline = false }: { onSheetClose: () => void; decline?: boolean }) {
   const sheet = useRef<HTMLDivElement>(null);
   const anchor = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(true);
@@ -15,7 +15,7 @@ function Host({ onSheetClose }: { onSheetClose: () => void }) {
       <button type="button">first</button>
       <div ref={anchor}>
         <button type="button">swatch</button>
-        <Popover open={open} onClose={() => setOpen(false)} anchorRef={anchor} portal ariaLabel="picker">
+        <Popover open={open} onClose={() => { if (decline) return false; setOpen(false); return undefined; }} anchorRef={anchor} portal ariaLabel="picker">
           <input aria-label="hex" />
         </Popover>
       </div>
@@ -27,6 +27,13 @@ function Host({ onSheetClose }: { onSheetClose: () => void }) {
 afterEach(resetModalStackForTests);
 
 describe('Popover inside a modal', () => {
+  it('leaves Escape to the modal when onClose declines to close', () => {
+    const onSheetClose = vi.fn();
+    render(<Host onSheetClose={onSheetClose} decline />);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onSheetClose).toHaveBeenCalledTimes(1);
+  });
+
   it('takes the first Escape, leaving the modal for the second', () => {
     const onSheetClose = vi.fn();
     render(<Host onSheetClose={onSheetClose} />);

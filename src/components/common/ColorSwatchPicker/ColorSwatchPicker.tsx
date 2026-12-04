@@ -16,26 +16,28 @@ export function ColorSwatchPicker({ value, ariaLabel, onPreview, onCommit, disab
   const anchorRef = useRef<HTMLDivElement>(null);
   const swatchRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const wasOpenRef = useRef(false);
   const [open, setOpen] = useState(false);
-  // The popover is portaled, so Tab from the swatch would not reach it: focus moves in on
-  // open and back to the swatch on close.
+  // The popover is portaled, so Tab from the swatch would not reach it: focus moves onto the
+  // popover itself on open (not the hex field, which would raise a touch keyboard), and Tab
+  // then reaches the field.
   useEffect(() => {
-    let frame = 0;
-    if (open) {
-      // After paint: a portaled popover is hidden until it has measured its position.
-      frame = requestAnimationFrame(() => panelRef.current?.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true }));
-    } else if (wasOpenRef.current) {
-      swatchRef.current?.focus();
-    }
-    wasOpenRef.current = open;
+    if (!open) return undefined;
+    // After paint: a portaled popover is hidden until it has measured its position.
+    const frame = requestAnimationFrame(() => panelRef.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
   }, [open]);
+  // Focus goes back to the swatch only for an Escape pressed inside the popover; an outside
+  // click leaves focus where the user put it.
+  const close = (e?: Event) => {
+    const restore = e instanceof KeyboardEvent && !!panelRef.current?.contains(document.activeElement);
+    setOpen(false);
+    if (restore) swatchRef.current?.focus({ preventScroll: true });
+  };
   return (
     <div ref={anchorRef}>
       <ColorSwatchButton ref={swatchRef} color={value} ariaLabel={ariaLabel} open={open} disabled={disabled} onClick={() => setOpen(o => !o)} />
-      <Popover open={open} onClose={() => setOpen(false)} anchorRef={anchorRef} placement="bottom-end" portal ariaLabel={ariaLabel}>
-        <div ref={panelRef}>
+      <Popover open={open} onClose={close} anchorRef={anchorRef} placement="bottom-end" portal ariaLabel={ariaLabel}>
+        <div ref={panelRef} tabIndex={-1} style={{ outline: 'none' }}>
           <HsvPicker value={value} onPreview={hex => onPreview?.(hex)} onCommit={onCommit} />
         </div>
       </Popover>
