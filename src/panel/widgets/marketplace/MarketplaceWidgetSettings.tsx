@@ -153,6 +153,7 @@ export function MarketplaceWidgetSettings({ widget }: WidgetSettingsProps) {
           entry={entry}
           value={values[entry.key] ?? entry.default}
           onChange={(v) => queue(entry.key, v)}
+          onPreview={(v) => setValues((prev) => ({ ...prev, [entry.key]: v }))}
         />
       ))}
     </SettingsSection>
@@ -188,9 +189,11 @@ interface ControlProps {
   entry: ManifestSetting;
   value: unknown;
   onChange: (next: unknown) => void;
+  /** Mid-drag value: shown locally, never persisted. */
+  onPreview: (next: unknown) => void;
 }
 
-function SettingControl({ entry, value, onChange }: ControlProps) {
+function SettingControl({ entry, value, onChange, onPreview }: ControlProps) {
   const label = entry.label ?? entry.key;
   switch (entry.type) {
     case 'boolean':
@@ -242,6 +245,7 @@ function SettingControl({ entry, value, onChange }: ControlProps) {
           <ColorSwatchPicker
             value={normaliseHex(asString(value)) ?? '#ff8800'}
             ariaLabel={label}
+            onPreview={onPreview}
             onCommit={onChange}
           />
         </SettingsRow>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import classNames from 'classnames';
+import { registerPortaledPopover, unregisterPortaledPopover } from '../Overlay/modalStack';
 import { usePortalRoot } from '../ThemeScope/ThemeScope';
 import styles from './Popover.module.scss';
 
@@ -137,16 +138,31 @@ export function Popover({
       const inPopover = popoverRef.current?.contains(target) ?? false;
       if (!inAnchor && !inPopover) onClose(e);
     };
+    // Capture phase, marked handled: the modal stack skips an Escape that is already
+    // defaultPrevented, so an open popover takes the key first and the modal under it
+    // stays open until the next press. Not stopped, so a control inside the popover
+    // (a select menu) still sees its own Escape.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose(e);
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      onClose(e);
     };
     document.addEventListener('mousedown', onMouseDown);
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('mousedown', onMouseDown);
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
     };
   }, [open, onClose, anchorRef]);
+
+  // Lets a modal's Tab trap reach this popover when it is anchored inside the modal.
+  useEffect(() => {
+    const el = popoverRef.current;
+    const anchor = anchorRef.current;
+    if (!open || !portal || !el || !anchor) return;
+    registerPortaledPopover(el, anchor);
+    return () => unregisterPortaledPopover(el);
+  }, [open, portal, anchorRef]);
 
   if (!open) return null;
 
