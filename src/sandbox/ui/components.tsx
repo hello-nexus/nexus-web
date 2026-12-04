@@ -3,7 +3,7 @@
 // feeds them synced properties + event listeners. An author can ONLY cause one of
 // these to render, which is the structural visual-consistency guarantee.
 
-import { Children, type CSSProperties, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { Copy, Check } from 'lucide-react';
 import { Spinner as NativeSpinner } from '../../components/common/Spinner/Spinner';
 import { Stepper as NativeStepper } from '../../components/common/Stepper/Stepper';
@@ -22,7 +22,8 @@ import { Sparkline as NativeSparkline } from '../../components/common/Sparkline/
 import { lookupIcon, isKnownIcon, weatherIcon } from './icons';
 import { FitLine } from '../../panel/widgets/common/FitLine';
 import { StableDigits } from '../../panel/widgets/common/StableDigits';
-import { clampLines, sliderFormatter, inputSanitizer, oneOf } from './hostHelpers';
+import { DEV_TOOLS } from '../../lib/devTools';
+import { clampLines, clampNum, sliderFormatter, inputSanitizer, oneOf, SPARKLINE_HEIGHT, SPARKLINE_STROKE, SPARKLINE_SAMPLES } from './hostHelpers';
 import { alignValue, justifyValue, weightValue, textToneVar, toneVar, thumbInkVar, cssSize, hexTone, inkOnHex } from './tokens';
 import { useLongPress } from './useLongPress';
 import { useTranslation } from '../../lib/i18n';
@@ -116,14 +117,11 @@ export function Divider(p: HostProps) {
   return <div style={{ alignSelf: 'stretch', height: 1, background: toneVar(str(p.tone), 'var(--border, rgba(255,255,255,0.12))') }} />;
 }
 
-// Digits of every plain run drawn in fixed-width cells: Lexend has no tabular-figures
-// feature, so font-variant-numeric would do nothing (the same reason the clock uses
-// StableDigits). A nested element passes through and applies its own `tabular`.
-function tabularize(node: ReactNode): ReactNode {
-  if (typeof node === 'string') return <StableDigits text={node} />;
-  if (typeof node === 'number') return <StableDigits text={String(node)} />;
-  if (Array.isArray(node)) return Children.map(node, tabularize);
-  return node;
+let warnedFitChildren = false;
+function warnFitChildrenOnce() {
+  if (warnedFitChildren || !DEV_TOOLS) return;
+  warnedFitChildren = true;
+  console.warn('[nexus-sdk] Text `fit` only works with `value`, not children. It is ignored here.');
 }
 
 export function Text(p: HostProps) {
@@ -144,6 +142,9 @@ export function Text(p: HostProps) {
     opacity: num(p.opacity),
     letterSpacing: ls != null ? `${ls}em` : undefined,
     lineHeight: num(p.lineHeight),
+    // Lexend has no tabular-figures feature, so this alone does nothing for it; the `value` form
+    // adds fixed-width digit cells below. It still serves a font that does ship the feature.
+    fontVariantNumeric: p.tabular ? 'tabular-nums' : undefined,
     whiteSpace: oneLine ? 'nowrap' : undefined,
     overflow: oneLine || clamped ? 'hidden' : undefined,
     textOverflow: oneLine ? 'ellipsis' : undefined,
@@ -151,12 +152,18 @@ export function Text(p: HostProps) {
     ...(href ? { textDecoration: 'underline', cursor: 'pointer' } : {}),
   };
   const raw: ReactNode = p.value != null ? String(p.value) : p.children;
-  // One line scaled down to its box instead of wrapping; a plain string run only.
-  // Digit cells do not combine with it, and the box has no link.
-  if (p.fit && typeof raw === 'string') {
-    return <FitLine text={raw} style={style} align={str(p.align) === 'center' ? 'center' : 'start'} />;
+  // One line scaled down to its box instead of wrapping. The host sees children as
+  // elements, never as text, so only the `value` form can be measured. A wrapped run
+  // (`maxLines` above one) wins over `fit`; digit cells, a link and `copyable` are ignored with it.
+  if (p.fit && p.value != null && !clamped) {
+    return <FitLine text={String(p.value)} style={style} align={str(p.align) === 'center' ? 'center' : 'start'} />;
   }
-  const content = p.tabular ? tabularize(raw) : raw;
+  if (p.fit && p.value == null) warnFitChildrenOnce();
+  // Digit cells (the clock's StableDigits) only for the `value` form: a monospace or selectable
+  // run needs no cells, and they would add break points inside a copyable string.
+  const content: ReactNode = p.tabular && p.value != null && !p.mono && !p.copyable
+    ? <StableDigits text={String(p.value)} />
+    : raw;
   const open = () => { if (href) void openExternalUrl(href, appId); };
   // Selection/copy is disabled globally two ways: the desktop app root
   // (global.scss `body`, opt back in with `.selectable`) and the panel
@@ -222,7 +229,7 @@ export function Range(p: HostProps) {
       glow={!!p.glow}
       height={num(p.height) ?? 5}
       radius={num(p.radius) ?? 999}
-      smooth={p.smooth !== false}
+      smooth={p.smooth === true}
     />
   );
 }
@@ -237,7 +244,7 @@ export function Ring(p: HostProps) {
       sublabel={p.sublabel != null ? String(p.sublabel) : undefined}
       color={toneVar(str(p.tone), 'var(--accent, currentColor)')}
       thickness={num(p.thickness) ?? 8}
-      smooth={p.smooth !== false}
+      smooth={p.smooth === true}
     >
       {p.children}
     </NativeRing>
@@ -253,7 +260,7 @@ export function Gauge(p: HostProps) {
       label={p.label != null ? String(p.label) : undefined}
       sublabel={p.sublabel != null ? String(p.sublabel) : undefined}
       color={toneVar(str(p.tone), 'var(--accent, currentColor)')}
-      smooth={p.smooth !== false}
+      smooth={p.smooth === true}
     />
   );
 }
@@ -265,16 +272,16 @@ export function Sparkline(p: HostProps) {
   const max = num(p.max);
   const domain: [number, number] | undefined = min != null && max != null ? [min, max] : undefined;
   const rawCount = num(p.sampleCount);
-  const sampleCount = rawCount !== undefined && rawCount >= 2 ? Math.min(500, Math.trunc(rawCount)) : undefined;
+  const sampleCount = rawCount !== undefined && rawCount >= SPARKLINE_SAMPLES.min ? Math.min(SPARKLINE_SAMPLES.max, Math.trunc(rawCount)) : undefined;
   return (
     <NativeSparkline
       values={values}
       width="100%"
-      height={Math.min(200, Math.max(8, num(p.height) ?? 24))}
+      height={clampNum(p.height, SPARKLINE_HEIGHT.min, SPARKLINE_HEIGHT.max, SPARKLINE_HEIGHT.fallback)}
       color={color}
       domain={domain}
       showFill={p.fill !== false}
-      strokeWidth={Math.min(6, Math.max(0.5, num(p.strokeWidth) ?? 1.5))}
+      strokeWidth={clampNum(p.strokeWidth, SPARKLINE_STROKE.min, SPARKLINE_STROKE.max, SPARKLINE_STROKE.fallback)}
       sampleCount={sampleCount}
     />
   );

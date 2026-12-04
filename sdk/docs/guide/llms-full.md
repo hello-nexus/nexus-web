@@ -537,8 +537,8 @@ One run of text. Pass `value` or children. Nest `Text` runs (and `Icon`s) inside
 | `tabular` | `boolean` | no |  |
 | `truncate` | `boolean` | no |  |
 | `copyable` | `boolean` | no |  |
-| `fit` | `boolean` | no | Scale one plain-text line down to fit its box instead of wrapping (start or center aligned). Does not combine with `tabular` or `href`. |
-| `maxLines` | `number` | no | Clamp a wrapped run to this many lines (1 to 20) with an ellipsis. The run then becomes a block, so use it on the outer run, not a nested one. |
+| `fit` | `boolean` | no | Scale one line down to fit its box instead of wrapping. Works with `value` only, not children (ignored, with a console warning in a developer build). Start or center aligned. Ignored with `maxLines` above one; `href`, `copyable` and digit cells do not apply to it. |
+| `maxLines` | `number` | no | Clamp a wrapped run to this many lines with an ellipsis (see Limits). The run then becomes a block, so use it on the outer run, not a nested one. |
 | `href` | `string` | no | Makes the run a link. An `https:` URL opens in the system browser like `Button` `href`; anything else is ignored. |
 | `children` | `ReactNode` | no |  |
 
@@ -615,10 +615,10 @@ A small status pill. With `onPress` it is a button. Host element: `ui-badge`.
 | `tone` | `UiColor` | no |  |
 | `icon` | `string` | no |  |
 | `filled` | `boolean` | no | Solid fill in the tone with contrasting text. |
-| `uppercase` | `boolean` | no | Capital letters (default false). |
+| `uppercase` | `boolean` | no | Capital letters (off unless set). |
 | `compact` | `boolean` | no | Less horizontal padding. |
 | `size` | `'caption' \| 'small'` | no |  |
-| `iconPosition` | `'start' \| 'end'` | no | Which side of the label the icon sits on (default start). |
+| `iconPosition` | `'start' \| 'end'` | no | Which side of the label the icon sits on (start unless `end`). |
 | `tooltip` | `{ title?: string; body: string }` | no | Hover explanation, also the badge's accessible name. |
 | `onPress` | `() => void` | no | Makes the badge a button. |
 
@@ -684,7 +684,7 @@ A circular picture, or the name's initial when there is none. Host element: `ui-
 | --- | --- | --- | --- |
 | `name` | `string` | yes | Display name: the initial shows when there is no usable `src`, and it is the accessible name. |
 | `src` | `string` | no | An `https:`, `data:image/`, `blob:` or app-asset URL. |
-| `size` | `number` | no | Diameter in pixels, 12 to 128 (default 36). |
+| `size` | `number` | no | Diameter in pixels (see Limits). |
 
 #### `Stat`
 
@@ -702,7 +702,7 @@ Label and value rows from a data array. `list` is a bordered list, `zebra` wraps
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `rows` | `InfoRow[]` | yes | Up to 100 rows. |
+| `rows` | `InfoRow[]` | yes | The rows (see Limits). |
 | `variant` | `'list' \| 'zebra'` | no | `list` is a bordered list with one line per row; `zebra` stripes the rows and wraps long values. |
 
 #### `Notice`
@@ -713,7 +713,7 @@ An inline notice block with a level, a message, optional action buttons and an o
 | --- | --- | --- | --- |
 | `tone` | `'info' \| 'warning' \| 'critical'` | yes | `info` is neutral guidance, `warning` needs attention, `critical` is something that went wrong. |
 | `role` | `'alert' \| 'status'` | no | `alert` interrupts, `status` merely appears. |
-| `actions` | `NoticeAction[]` | no | Up to 3 small buttons on the right. |
+| `actions` | `NoticeAction[]` | no | Small buttons on the right (see Limits). |
 | `dismissible` | `boolean` | no | Adds a close button; you decide when the notice may return. |
 | `onAction` | `(key: string) => void` | no |  |
 | `onDismiss` | `() => void` | no |  |
@@ -727,13 +727,13 @@ A small info glyph; its message shows on hover, focus or tap. Keep it to one sen
 | --- | --- | --- | --- |
 | `message` | `string` | yes | One sentence, shown on hover, focus or tap. |
 | `side` | `'top' \| 'bottom' \| 'left' \| 'right'` | no |  |
-| `tone` | `'warning' \| 'critical'` | no | Colours the glyph as a flag. |
+| `tone` | `'warning' \| 'critical'` | no | Colors the glyph as a flag. |
 
 ### Data visualization
 
 #### `Ring`
 
-A circular progress ring with a centered label. Children draw in the centre as well. Host element: `ui-ring`.
+A circular progress ring with a centered label. Children draw in the center as well. Host element: `ui-ring`.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -744,7 +744,7 @@ A circular progress ring with a centered label. Children draw in the centre as w
 | `sublabel` | `string` | no |  |
 | `tone` | `UiColor` | no |  |
 | `thickness` | `number` | no |  |
-| `smooth` | `boolean` | no | Ease to a new value instead of jumping (default true). |
+| `smooth` | `boolean` | no | Ease to a new value instead of jumping. Off unless set. |
 | `children` | `ReactNode` | no |  |
 
 #### `Bar`
@@ -758,7 +758,7 @@ A horizontal progress bar. Host element: `ui-bar`.
 | `max` | `number` | no |  |
 | `tone` | `UiColor` | no |  |
 | `label` | `string` | no |  |
-| `smooth` | `boolean` | no | Ease to a new value instead of jumping (default true). |
+| `smooth` | `boolean` | no | Ease to a new value instead of jumping (on unless false). |
 
 #### `Range`
 
@@ -774,7 +774,7 @@ A bar that shows a low-to-high span on a scale, for example a temperature range.
 | `glow` | `boolean` | no |  |
 | `height` | `number` | no |  |
 | `radius` | `number` | no |  |
-| `smooth` | `boolean` | no | Ease to a new span instead of jumping (default true). |
+| `smooth` | `boolean` | no | Ease to a new span instead of jumping. Off unless set. |
 
 #### `Gauge`
 
@@ -788,7 +788,7 @@ A 270 degree arc meter. Host element: `ui-gauge`.
 | `tone` | `UiColor` | no |  |
 | `label` | `string` | no |  |
 | `sublabel` | `string` | no |  |
-| `smooth` | `boolean` | no | Ease to a new value instead of jumping (default true). |
+| `smooth` | `boolean` | no | Ease to a new value instead of jumping. Off unless set. |
 
 #### `Sparkline`
 
@@ -800,9 +800,9 @@ A bare single-series polyline. Host element: `ui-sparkline`.
 | `min` | `number` | no |  |
 | `max` | `number` | no |  |
 | `tone` | `UiColor` | no |  |
-| `height` | `number` | no | Height in pixels, 8 to 200 (default 24). |
-| `fill` | `boolean` | no | Draw the area under the line (default true). |
-| `strokeWidth` | `number` | no | Line width, 0.5 to 6 (default 1.5). |
+| `height` | `number` | no | Height in pixels (see Limits). |
+| `fill` | `boolean` | no | Draw the area under the line (on unless false). |
+| `strokeWidth` | `number` | no | Line width (see Limits). |
 | `sampleCount` | `number` | no | Draw exactly this many of the newest samples; a shorter history is padded on the left. |
 
 #### `Chart`
@@ -845,7 +845,7 @@ A value slider. `onInput` fires continuously while dragging, `onChange` on relea
 | `band` | `[number, number]` | no | A [from, to] span of the scale drawn on the track. |
 | `fillCap` | `number` | no | Past this value the fill is drawn dimmed. Needs `trackFill`. |
 | `format` | `'percent' \| 'int' \| 'decimal1' \| 'decimal2'` | no | How the value reads. Functions cannot cross to the host, so this is a closed set. |
-| `unit` | `string` | no | Suffix after the value, up to 8 characters, e.g. `"ms"`. |
+| `unit` | `string` | no | Suffix after the value, e.g. `"ms"` (see Limits). |
 | `onInput` | `(value: number) => void` | no |  |
 | `onChange` | `(value: number) => void` | no |  |
 
@@ -882,7 +882,7 @@ A numeric up and down control. Host element: `ui-stepper`.
 | `label` | `string` | no |  |
 | `disabled` | `boolean` | no |  |
 | `orientation` | `'vertical' \| 'horizontal'` | no | `vertical` (default) stacks up, value, down; `horizontal` is minus, value, plus. |
-| `pad` | `boolean` | no | Zero-pad the value to two digits (default true). |
+| `pad` | `boolean` | no | Zero-pad the value to two digits (on unless false). |
 | `onChange` | `(value: number) => void` | no |  |
 
 #### `Input`
@@ -909,14 +909,14 @@ A text input. Typing is local; read it through `onValueChange`. `value` only set
 
 #### `Toggle`
 
-A boolean switch with an optional visible label. Use it for every on and off setting. Host element: `ui-toggle`.
+A boolean switch; `showLabel` draws its label beside it. Use it for every on and off setting. Host element: `ui-toggle`.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `value` | `boolean` | no |  |
 | `disabled` | `boolean` | no |  |
-| `label` | `string` | no | Drawn beside the switch, and its accessible name. |
-| `hideLabel` | `boolean` | no | Keep `label` for assistive tech only. |
+| `label` | `string` | no | The switch's accessible name. |
+| `showLabel` | `boolean` | no | Also draw `label` beside the switch. Without it the label is for assistive tech only. |
 | `size` | `'md' \| 'sm'` | no | `sm` is a compact pill. |
 | `mixed` | `boolean` | no | The targets this switch controls disagree: an indeterminate knob. A press sets it on. |
 | `onChange` | `(value: boolean) => void` | no |  |
@@ -998,11 +998,11 @@ Previous, "Page N of M" and Next. Renders nothing for a single page. Host elemen
 
 #### `Swatches`
 
-A row of colour swatches that picks a slot, for example one of a palette. Host element: `ui-swatches`.
+A row of color swatches that picks a slot, for example one of a palette. Host element: `ui-swatches`.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `colors` | `string[]` | yes | Up to 24 colours as `#rgb` or `#rrggbb`; an invalid entry draws grey. |
+| `colors` | `string[]` | yes | Colors as `#rgb` or `#rrggbb` (see Limits); an invalid entry draws gray. |
 | `activeIndex` | `number` | no | The selected slot; omit for none. |
 | `ariaLabel` | `string` | no |  |
 | `onChange` | `(index: number) => void` | no |  |
@@ -1170,7 +1170,7 @@ The native confirm dialog. `open` is controlled by the app. Host element: `ui-co
 | `confirmLabel` | `string` | no |  |
 | `cancelLabel` | `string` | no |  |
 | `destructive` | `boolean` | no |  |
-| `bullets` | `string[]` | no | A bulleted list under the message (up to 20 lines). |
+| `bullets` | `string[]` | no | A bulleted list under the message (see Limits). |
 | `noteTone` | `'info' \| 'warning' \| 'critical'` | no | The note's level. |
 | `size` | `'default' \| 'wide' \| 'wider'` | no | `wide` fits a line of prose or a list of sentences. |
 | `icon` | `string` | no | Icon name left of the title. |
@@ -1320,6 +1320,27 @@ The media library grid - the real MediaGrid the panel-background picker uses. `t
 | `tooltip` | `string` | no |  |
 | `ariaLabel` | `string` | no |  |
 <!-- /gen:components -->
+
+## Limits and newer components
+
+The host clamps these author values. Anything outside is held to the nearest limit.
+
+| Value | Limit |
+| --- | --- |
+| `Text` `maxLines` | 1 to 20 |
+| `Sparkline` `height` | 8 to 200 pixels (24 by default) |
+| `Sparkline` `strokeWidth` | 0.5 to 6 (1.5 by default) |
+| `Sparkline` `sampleCount` | 2 to 500 |
+| `Slider` `unit` | 8 characters |
+| `Avatar` `size` | 12 to 128 pixels (36 by default) |
+| `InfoRows` `rows` | 100 |
+| `Swatches` `colors` | 24 |
+| `Notice` `actions` | 3 |
+| `ConfirmDialog` `bullets` | 20 lines |
+
+Components and props added in this round (`Checkbox`, `Avatar`, `Stat`, `InfoRows`, `Pager`, `Swatches`, `InfoTip`, `Notice`, `Tabs`, and the new props on existing components) do not exist in an older Nexus host: the runtime it loads lacks them, so they render nothing. An app that uses them should set `min_nexus_version` in its manifest to the first release that has them.
+
+`Text` `tabular` draws fixed-width digit cells only for the `value` form, and not with `mono` or `copyable`; with children it only asks the font for tabular figures. `fit` also works with `value` only.
 
 ## Icon names
 

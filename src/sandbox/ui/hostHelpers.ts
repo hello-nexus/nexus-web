@@ -11,6 +11,18 @@ export const MAX_BULLETS = 20;
 export const MAX_ACTIONS = 3;
 export const MAX_TEXT = 500;
 export const MAX_LINES = 20;
+/** Longest unit suffix a slider readout takes. */
+export const MAX_UNIT_LENGTH = 8;
+export const SPARKLINE_HEIGHT = { min: 8, max: 200, fallback: 24 } as const;
+export const SPARKLINE_STROKE = { min: 0.5, max: 6, fallback: 1.5 } as const;
+export const SPARKLINE_SAMPLES = { min: 2, max: 500 } as const;
+export const AVATAR_SIZE = { min: 12, max: 128 } as const;
+
+/** `v` as a finite number held inside [min, max], or the fallback when it is not a number. */
+export function clampNum(v: unknown, min: number, max: number, fallback?: number): number | undefined {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+  return Math.min(max, Math.max(min, v));
+}
 
 export type SliderFormat = 'percent' | 'int' | 'decimal1' | 'decimal2';
 const SLIDER_FORMATS: readonly string[] = ['percent', 'int', 'decimal1', 'decimal2'];
@@ -21,7 +33,7 @@ const SLIDER_FORMATS: readonly string[] = ['percent', 'int', 'decimal1', 'decima
  */
 export function sliderFormatter(format: unknown, unit: unknown): ((v: number) => string) | undefined {
   const f = typeof format === 'string' && SLIDER_FORMATS.includes(format) ? (format as SliderFormat) : undefined;
-  const suffix = typeof unit === 'string' ? unit.slice(0, 8) : '';
+  const suffix = typeof unit === 'string' ? unit.slice(0, MAX_UNIT_LENGTH) : '';
   if (!f && !suffix) return undefined;
   return (v: number) => {
     switch (f) {
@@ -88,7 +100,7 @@ export function infoRowTone(tone: unknown): NativeRowTone {
   }
 }
 
-/** Valid `#rrggbb` colours only, capped; an invalid entry keeps its slot as a neutral grey so indices stay aligned. */
+/** Valid `#rgb` or `#rrggbb` colors only (normalized to `#rrggbb`), capped; an invalid entry keeps its slot as a neutral grey so indices stay aligned. */
 export function swatchColors(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   return raw.slice(0, MAX_SWATCHES).map((c) => hexTone(c) ?? '#808080');

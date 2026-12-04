@@ -49,7 +49,8 @@ export const UI_ELEMENTS = {
   // draws a visible placeholder instead of nothing.
   'ui-icon': { properties: ['name', 'size', 'tone', 'weatherCode', 'night'] },
   // --- indicators ---
-  // `smooth` (default on) eases the indicator to a new value; children are drawn in the centre.
+  // `smooth` eases the indicator to a new value (opt-in on Ring, Gauge and Range; Bar eases unless it is
+  // false); Ring children are drawn in the centre.
   'ui-ring': { properties: ['value', 'min', 'max', 'label', 'sublabel', 'tone', 'thickness', 'smooth'] },
   'ui-bar': { properties: ['value', 'min', 'max', 'tone', 'label', 'smooth'] },
   // A lo..hi segment positioned within a min..max track (e.g. a day's temp range).
@@ -144,8 +145,8 @@ export const UI_ELEMENTS = {
   'ui-chart': { properties: ['series', 'min', 'max', 'height', 'gridlines', 'tone'] },
   // A boolean switch (the native Toggle). `value` is the on/off state; the host
   // fires `change` with the next boolean.
-  // `label` is drawn beside the switch unless `hideLabel` keeps it for assistive tech only.
-  'ui-toggle': { properties: ['value', 'disabled', 'label', 'hideLabel', 'size', 'mixed'], events: ['change'] },
+  // `label` names the switch for assistive tech; `showLabel` also draws it beside the switch.
+  'ui-toggle': { properties: ['value', 'disabled', 'label', 'showLabel', 'size', 'mixed'], events: ['change'] },
   // A segmented switcher: one pill per option (the native IconLabelButton), like
   // the clock's design picker. `options` is [{ key, label?, icon? }]; `value` is
   // the active key; the host fires `change` with the chosen key.
@@ -272,7 +273,7 @@ export const UI_ELEMENTS = {
   // hover tooltip flips to a localized "Copied" confirmation after a copy.
   // `size` is 'sm' (default) or 'md'.
   'ui-copybutton': { properties: ['value', 'size'] },
-  // --- small native components (Batch 1 of the component expansion) ---
+  // --- small native components ---
   // A labelled tick box. `label` is its visible and accessible name; fires `change` with the next boolean.
   'ui-checkbox': { properties: ['value', 'label', 'disabled'], events: ['change'] },
   // A circular avatar; `src` takes the same schemes as `ui-image`, else the name's initial shows.

@@ -55,6 +55,8 @@ describe('Avatar', () => {
     const img = container.querySelector('img')!;
     expect(img.getAttribute('src')).toBe('https://example.com/a.png');
     expect(img.style.width).toBe('128px');
+    expect(img.getAttribute('referrerpolicy')).toBe('no-referrer');
+    expect(img.getAttribute('loading')).toBe('lazy');
   });
   it('refuses a src that is not an allowed scheme and falls back to the initial', () => {
     for (const src of ['http://example.com/a.png', 'javascript:alert(1)', 'file:///etc/passwd', '/api/secret']) {

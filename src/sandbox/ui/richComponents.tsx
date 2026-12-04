@@ -12,7 +12,7 @@ import { safeImageSrc, type HostProps } from './components';
 import { lookupIcon } from './icons';
 import { toneVar } from './tokens';
 import {
-  MAX_ACTIONS, MAX_BULLETS, MAX_ROWS, infoRowTone, noticeLevel, oneOf, stringList, swatchColors, toggleKey,
+  AVATAR_SIZE, MAX_ACTIONS, MAX_BULLETS, MAX_ROWS, clampNum, infoRowTone, noticeLevel, oneOf, stringList, swatchColors, toggleKey,
 } from './hostHelpers';
 import { Select as NativeSelect } from '../../components/common/Select/Select';
 import type { SelectOption } from '../../components/common/Select/Select';
@@ -144,7 +144,8 @@ export function ClockFace(p: HostProps) {
 
 // A boolean switch - the native Toggle. The worker sends `value`; the host
 // fires `change` with the next boolean. A `label` is drawn beside the switch
-// (and names it); `hideLabel` keeps it for assistive tech only.
+// names it; it is drawn beside the switch only with `showLabel`, so an app
+// written when the label was aria-only looks the same.
 export function ToggleHost(p: HostProps) {
   const label = str(p.label);
   const toggle = (
@@ -157,7 +158,7 @@ export function ToggleHost(p: HostProps) {
       onChange={(b) => p.__events?.change?.(b)}
     />
   );
-  if (!label || p.hideLabel) return toggle;
+  if (!label || !p.showLabel) return toggle;
   return (
     <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0, cursor: p.disabled ? 'default' : 'pointer' }}>
       <span style={{ minWidth: 0, color: 'var(--text, currentColor)', opacity: p.disabled ? 0.5 : undefined }}>{label}</span>
@@ -245,6 +246,30 @@ export function SelectHost(p: HostProps) {
 // The native chip row (ChipGroup). The worker passes `options` as [{ key, label }]
 // and the active `value` key; the host fires `change` with the chosen key. With
 // `multiple`, `value` is a key list and `change` carries the new list, in option order.
+// `multiple` keeps its own selection until the worker echoes a different one: the value round-trips
+// the MessagePort, so a second tap inside that window would otherwise start from the stale list.
+function ChipGroupMulti({ common, incoming, onChange }: {
+  common: { options: ChipOption[]; wrap: boolean; fullWidth: boolean; ariaLabel: string | undefined };
+  incoming: string[];
+  onChange: ((...args: unknown[]) => void) | undefined;
+}) {
+  const base = incoming.join('\u0000');
+  const [local, setLocal] = useState<{ base: string; list: string[] } | null>(null);
+  const current = local && local.base === base ? local.list : incoming;
+  return (
+    <NativeChipGroup
+      {...common}
+      multiSelect
+      activeKeys={new Set(current)}
+      onToggleKey={(key) => {
+        const next = toggleKey(common.options.map((o) => o.key), current, key);
+        setLocal({ base, list: next });
+        onChange?.(next);
+      }}
+    />
+  );
+}
+
 export function ChipGroupHost(p: HostProps) {
   const rawOptions = Array.isArray(p.options)
     ? (p.options as Array<Record<string, unknown>>)
@@ -257,7 +282,8 @@ export function ChipGroupHost(p: HostProps) {
       disabled: o.disabled === true ? true : undefined,
       tooltip: str(o.tooltip),
       ariaLabel: str(o.ariaLabel),
-    }));
+    }))
+    .map((o) => (p.disabled ? { ...o, disabled: true } : o));
   const common = {
     options,
     wrap: !!p.wrap,
@@ -265,15 +291,7 @@ export function ChipGroupHost(p: HostProps) {
     ariaLabel: str(p.ariaLabel),
   };
   if (p.multiple) {
-    const current = stringList(p.value, MAX_ROWS);
-    return (
-      <NativeChipGroup
-        {...common}
-        multiSelect
-        activeKeys={new Set(current)}
-        onToggleKey={(key) => p.__events?.change?.(toggleKey(options.map((o) => o.key), current, key))}
-      />
-    );
+    return <ChipGroupMulti common={common} incoming={stringList(p.value, MAX_ROWS)} onChange={p.__events?.change} />;
   }
   return (
     <NativeChipGroup
@@ -435,7 +453,7 @@ export function NoticeHost(p: HostProps) {
 // without a usable one it shows the name's initial.
 export function AvatarHost(p: HostProps) {
   const size = num(p.size);
-  return <Avatar name={str(p.name) ?? ''} src={safeImageSrc(p.src)} size={size !== undefined ? Math.min(128, Math.max(12, size)) : undefined} />;
+  return <Avatar untrusted name={str(p.name) ?? ''} src={safeImageSrc(p.src)} size={clampNum(size, AVATAR_SIZE.min, AVATAR_SIZE.max)} />;
 }
 
 export function Section(p: HostProps) {

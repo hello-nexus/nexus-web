@@ -8,6 +8,8 @@ export interface AvatarProps {
   /** Diameter in px. Defaults to the design system's control-avatar size. */
   size?: number;
   className?: string;
+  /** The source is community-supplied: no referrer is sent and the image loads lazily. */
+  untrusted?: boolean;
 }
 
 /**
@@ -15,7 +17,7 @@ export interface AvatarProps {
  * letter of `name` over an accent-filled circle when `src` is absent or
  * fails to load (e.g. a stale R2 URL).
  */
-export function Avatar({ name, src, size = 36, className }: AvatarProps) {
+export function Avatar({ name, src, size = 36, className, untrusted = false }: AvatarProps) {
   const [failed, setFailed] = useState(false);
   const initial = name.trim().charAt(0).toUpperCase() || '?';
   const style = { width: size, height: size, fontSize: size * 0.42 };
@@ -27,6 +29,8 @@ export function Avatar({ name, src, size = 36, className }: AvatarProps) {
         alt={name}
         className={`${styles.root} ${className ?? ''}`}
         style={style}
+        referrerPolicy={untrusted ? 'no-referrer' : undefined}
+        loading={untrusted ? 'lazy' : undefined}
         onError={() => setFailed(true)}
       />
     );

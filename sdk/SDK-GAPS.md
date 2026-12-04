@@ -23,10 +23,10 @@ Items marked **planned** are part of the SDK-open work (Developer mode, SDK expa
 ## UI
 
 - **Raw color is `#rgb` / `#rrggbb` on `tone`, not on `Button`.** `Button` maps tone to native variants, so it takes the 12 tokens only. No named colors, `rgb()`, gradients or alpha.
-- **No markdown.** Mixed styles in a line come from nested `Text` runs (inline, wrapping together) and an `href` link run; there is no markdown or rich-text element. `fit` does not combine with `tabular` or `href`, and `maxLines` makes the run a block, so use it on the outer run. Planned: `Markdown`.
+- **No markdown.** Mixed styles in a line come from nested `Text` runs (inline, wrapping together) and an `href` link run; there is no markdown or rich-text element. `fit` works with `value` only (not children) and is ignored with `maxLines` above one, and `maxLines` makes the run a block, so use it on the outer run. Planned: `Markdown`.
 - **Icons are a curated set**, not the whole Lucide catalogue (the names are listed in `docs/guide/components.md`). An unknown name logs a console warning and draws a visible placeholder in a developer build only. Weather glyphs come from `weatherCode`.
 - **`Chart` has no axes, labels, bar or candle modes.** It draws multi-series lines and areas. Planned.
-- **Transitions exist only on indicators**: `Ring`, `Gauge`, `Range` and `Bar` ease to a new value (`smooth`, on by default, off under reduced motion). There is no `Animate` wrapper, no enter or exit animation and no `glide` for `Sprite` or `Manipulable`; other motion is driven from `useTick`. Planned.
+- **Transitions exist only on indicators**: `Ring`, `Gauge`, `Range` and `Bar` ease to a new value (`smooth`, opt-in on `Ring`, `Gauge` and `Range`, on unless false for `Bar`, off under reduced motion). There is no `Animate` wrapper, no enter or exit animation and no `glide` for `Sprite` or `Manipulable`; other motion is driven from `useTick`. Planned.
 - **No SVG or custom drawing in the component set**, by design. `Canvas` with an app-supplied renderer is the answer for custom visuals.
 - **Canvas limits.** WebGL only (no WebGPU). The renderer has no network except `https` GET to `net.fetch` hosts, reads bundle files only through `readAsset` and only of an allowed type, and must handle context loss itself. The renderer is app code, so a bundle over the relay body cap cannot load for a remote panel.
 - No popover or modal beyond `ConfirmDialog`.

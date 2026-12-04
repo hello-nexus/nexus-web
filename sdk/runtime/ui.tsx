@@ -75,9 +75,9 @@ export interface TextProps extends WithChildren {
   // Opt this value out of the panel's global no-select rule so it can be
   // selected + copied (e.g. a serial number or product key).
   copyable?: boolean;
-  /** Scale one plain-text line down to fit its box instead of wrapping (start or center aligned). Does not combine with `tabular` or `href`. */
+  /** Scale one line down to fit its box instead of wrapping. Works with `value` only, not children (ignored, with a console warning in a developer build). Start or center aligned. Ignored with `maxLines` above one; `href`, `copyable` and digit cells do not apply to it. */
   fit?: boolean;
-  /** Clamp a wrapped run to this many lines (1 to 20) with an ellipsis. The run then becomes a block, so use it on the outer run, not a nested one. */
+  /** Clamp a wrapped run to this many lines with an ellipsis (see Limits). The run then becomes a block, so use it on the outer run, not a nested one. */
   maxLines?: number;
   /** Makes the run a link. An `https:` URL opens in the system browser like `Button` `href`; anything else is ignored. */
   href?: string;
@@ -93,32 +93,32 @@ export interface IconProps {
 export interface RingProps extends WithChildren {
   value: number; min?: number; max?: number;
   label?: string; sublabel?: string; tone?: UiColor; thickness?: number;
-  /** Ease to a new value instead of jumping (default true). */
+  /** Ease to a new value instead of jumping. Off unless set. */
   smooth?: boolean;
 }
 export interface BarProps {
   value: number; min?: number; max?: number; tone?: UiColor; label?: string;
-  /** Ease to a new value instead of jumping (default true). */
+  /** Ease to a new value instead of jumping (on unless false). */
   smooth?: boolean;
 }
 export interface RangeProps {
   lo: number; hi: number; min?: number; max?: number;
   gradient?: 'temp' | 'accent'; glow?: boolean; height?: number; radius?: number;
-  /** Ease to a new span instead of jumping (default true). */
+  /** Ease to a new span instead of jumping. Off unless set. */
   smooth?: boolean;
 }
 export interface GaugeProps {
   value: number; min?: number; max?: number; tone?: UiColor; label?: string; sublabel?: string;
-  /** Ease to a new value instead of jumping (default true). */
+  /** Ease to a new value instead of jumping. Off unless set. */
   smooth?: boolean;
 }
 export interface SparklineProps {
   values: number[]; min?: number; max?: number; tone?: UiColor;
-  /** Height in pixels, 8 to 200 (default 24). */
+  /** Height in pixels (see Limits). */
   height?: number;
-  /** Draw the area under the line (default true). */
+  /** Draw the area under the line (on unless false). */
   fill?: boolean;
-  /** Line width, 0.5 to 6 (default 1.5). */
+  /** Line width (see Limits). */
   strokeWidth?: number;
   /** Draw exactly this many of the newest samples; a shorter history is padded on the left. */
   sampleCount?: number;
@@ -160,7 +160,7 @@ export interface SliderProps {
   fillCap?: number;
   /** How the value reads. Functions cannot cross to the host, so this is a closed set. */
   format?: 'percent' | 'int' | 'decimal1' | 'decimal2';
-  /** Suffix after the value, up to 8 characters, e.g. `"ms"`. */
+  /** Suffix after the value, e.g. `"ms"` (see Limits). */
   unit?: string;
   onInput?: (value: number) => void; onChange?: (value: number) => void;
 }
@@ -184,7 +184,7 @@ export interface StepperProps {
   label?: string; disabled?: boolean;
   /** `vertical` (default) stacks up, value, down; `horizontal` is minus, value, plus. */
   orientation?: 'vertical' | 'horizontal';
-  /** Zero-pad the value to two digits (default true). */
+  /** Zero-pad the value to two digits (on unless false). */
   pad?: boolean;
   onChange?: (value: number) => void;
 }
@@ -329,10 +329,10 @@ export interface ViewHeaderProps {
 }
 export interface ToggleProps {
   value?: boolean; disabled?: boolean;
-  /** Drawn beside the switch, and its accessible name. */
+  /** The switch's accessible name. */
   label?: string;
-  /** Keep `label` for assistive tech only. */
-  hideLabel?: boolean;
+  /** Also draw `label` beside the switch. Without it the label is for assistive tech only. */
+  showLabel?: boolean;
   /** `sm` is a compact pill. */
   size?: 'md' | 'sm';
   /** The targets this switch controls disagree: an indeterminate knob. A press sets it on. */
@@ -431,12 +431,12 @@ export interface BadgeProps {
   label: string; tone?: UiColor; icon?: string;
   /** Solid fill in the tone with contrasting text. */
   filled?: boolean;
-  /** Capital letters (default false). */
+  /** Capital letters (off unless set). */
   uppercase?: boolean;
   /** Less horizontal padding. */
   compact?: boolean;
   size?: 'caption' | 'small';
-  /** Which side of the label the icon sits on (default start). */
+  /** Which side of the label the icon sits on (start unless `end`). */
   iconPosition?: 'start' | 'end';
   /** Hover explanation, also the badge's accessible name. */
   tooltip?: { title?: string; body: string };
@@ -498,7 +498,7 @@ export interface MediaGridProps {
 export interface ConfirmDialogProps {
   open: boolean; title: string; message: string;
   note?: string; confirmLabel?: string; cancelLabel?: string; destructive?: boolean;
-  /** A bulleted list under the message (up to 20 lines). */
+  /** A bulleted list under the message (see Limits). */
   bullets?: string[];
   /** The note's level. */
   noteTone?: 'info' | 'warning' | 'critical';
@@ -541,7 +541,7 @@ export interface AvatarProps {
   name: string;
   /** An `https:`, `data:image/`, `blob:` or app-asset URL. */
   src?: string;
-  /** Diameter in pixels, 12 to 128 (default 36). */
+  /** Diameter in pixels (see Limits). */
   size?: number;
 }
 export interface StatProps {
@@ -549,7 +549,7 @@ export interface StatProps {
 }
 export interface InfoRow { label: string; value: string | number; tone?: UiTone }
 export interface InfoRowsProps {
-  /** Up to 100 rows. */
+  /** The rows (see Limits). */
   rows: InfoRow[];
   /** `list` is a bordered list with one line per row; `zebra` stripes the rows and wraps long values. */
   variant?: 'list' | 'zebra';
@@ -560,7 +560,7 @@ export interface PagerProps {
   onChange?: (page: number) => void;
 }
 export interface SwatchesProps {
-  /** Up to 24 colours as `#rgb` or `#rrggbb`; an invalid entry draws grey. */
+  /** Colors as `#rgb` or `#rrggbb` (see Limits); an invalid entry draws gray. */
   colors: string[];
   /** The selected slot; omit for none. */
   activeIndex?: number;
@@ -571,7 +571,7 @@ export interface InfoTipProps {
   /** One sentence, shown on hover, focus or tap. */
   message: string;
   side?: 'top' | 'bottom' | 'left' | 'right';
-  /** Colours the glyph as a flag. */
+  /** Colors the glyph as a flag. */
   tone?: 'warning' | 'critical';
 }
 export interface NoticeAction { key: string; label: string }
@@ -580,7 +580,7 @@ export interface NoticeProps extends WithChildren {
   tone: 'info' | 'warning' | 'critical';
   /** `alert` interrupts, `status` merely appears. */
   role?: 'alert' | 'status';
-  /** Up to 3 small buttons on the right. */
+  /** Small buttons on the right (see Limits). */
   actions?: NoticeAction[];
   /** Adds a close button; you decide when the notice may return. */
   dismissible?: boolean;

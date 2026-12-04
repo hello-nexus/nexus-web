@@ -2,7 +2,10 @@
 // native component already had and the SDK element did not pass.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup, fireEvent, screen } from '@testing-library/react';
+import { render, cleanup, fireEvent, screen, act } from '@testing-library/react';
+import { RemoteReceiver } from '@remote-dom/core/receivers';
+import { ROOT_ID, NODE_TYPE_ELEMENT, NODE_TYPE_TEXT, MUTATION_TYPE_INSERT_CHILD } from '@remote-dom/core';
+import { RemoteTree } from '../RemoteTree';
 
 const postService = vi.fn(async () => ({ error: false }));
 vi.mock('../../api/auth', () => ({ getToken: async () => 'tok', getTokenSync: () => 'tok' }));
@@ -16,6 +19,20 @@ import {
 } from '../ui/richComponents';
 import { SdkAppIdContext } from '../appIdContext';
 
+// Worker-shaped trees: children reach the host as RemoteChild elements, never as strings.
+type N = ReturnType<typeof el> | ReturnType<typeof tx>;
+let nid = 0;
+function el(element: string, properties: Record<string, unknown> = {}, children: N[] = []) {
+  return { id: `e${nid++}`, type: NODE_TYPE_ELEMENT, element, properties, attributes: {}, eventListeners: {}, children };
+}
+function tx(data: string) { return { id: `t${nid++}`, type: NODE_TYPE_TEXT, data }; }
+function mount(root: N) {
+  const receiver = new RemoteReceiver();
+  const r = render(<RemoteTree receiver={receiver} />);
+  act(() => { receiver.connection.mutate([[MUTATION_TYPE_INSERT_CHILD, ROOT_ID, root, 0]] as never); });
+  return r;
+}
+
 afterEach(() => { cleanup(); postService.mockClear(); vi.restoreAllMocks(); });
 
 describe('Ring', () => {
@@ -28,31 +45,31 @@ describe('Ring', () => {
 
 describe('smooth', () => {
   const fillCircle = (c: HTMLElement) => c.querySelectorAll('circle')[1];
-  it('Ring eases by default and can turn it off', () => {
-    const on = render(<Ring value={10} />);
-    expect(fillCircle(on.container).getAttribute('class')).toBeTruthy();
-    cleanup();
-    const off = render(<Ring value={10} smooth={false} />);
+  it('Ring jumps unless smooth is set, so published apps look the same', () => {
+    const off = render(<Ring value={10} />);
     expect(fillCircle(off.container).getAttribute('class')).toBeNull();
+    cleanup();
+    const on = render(<Ring value={10} smooth />);
+    expect(fillCircle(on.container).getAttribute('class')).toBeTruthy();
   });
   it('Gauge draws one dashed full-sweep path when smooth, even at zero', () => {
-    const { container } = render(<Gauge value={0} />);
+    const { container } = render(<Gauge value={0} smooth />);
     const path = container.querySelector('path[pathLength]') as SVGPathElement;
     expect(path).toBeTruthy();
     expect(path.getAttribute('opacity')).toBe('0');
     cleanup();
-    const off = render(<Gauge value={0} smooth={false} />);
+    const off = render(<Gauge value={0} />);
     expect(off.container.querySelector('path[pathLength]')).toBeNull();
   });
   it('Gauge dash length follows the value', () => {
-    const { container } = render(<Gauge value={50} min={0} max={100} />);
+    const { container } = render(<Gauge value={50} min={0} max={100} smooth />);
     expect(container.querySelector('path[pathLength]')!.getAttribute('stroke-dasharray')).toBe('0.5 1');
   });
   it('Range marks its fill as smooth only when asked', () => {
-    const on = render(<Range lo={1} hi={2} min={0} max={4} />);
+    const on = render(<Range lo={1} hi={2} min={0} max={4} smooth />);
     expect(on.container.querySelector('[data-skin-part="bar-fill"]')!.className).toMatch(/smooth/);
     cleanup();
-    const off = render(<Range lo={1} hi={2} min={0} max={4} smooth={false} />);
+    const off = render(<Range lo={1} hi={2} min={0} max={4} />);
     expect(off.container.querySelector('[data-skin-part="bar-fill"]')!.className).not.toMatch(/smooth/);
   });
   it('Bar turns the fill transition off with smooth false', () => {
@@ -93,19 +110,19 @@ describe('Stepper', () => {
 });
 
 describe('Toggle', () => {
-  it('shows the label visibly and names the switch with it', () => {
-    render(<ToggleHost value label="Wi-Fi" />);
-    expect(screen.getByText('Wi-Fi')).toBeTruthy();
+  it('keeps the label aria-only by default, as it was before', () => {
+    const { container } = render(<ToggleHost value label="Wi-Fi" />);
+    expect(container.textContent).toBe('');
     expect(screen.getByRole('switch', { name: 'Wi-Fi' })).toBeTruthy();
   });
-  it('hideLabel keeps it for assistive tech only', () => {
-    const { container } = render(<ToggleHost value label="Wi-Fi" hideLabel />);
-    expect(container.textContent).toBe('');
+  it('showLabel draws it beside the switch and names the switch with it', () => {
+    render(<ToggleHost value label="Wi-Fi" showLabel />);
+    expect(screen.getByText('Wi-Fi')).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'Wi-Fi' })).toBeTruthy();
   });
   it('a press on the label flips it', () => {
     const change = vi.fn();
-    render(<ToggleHost value={false} label="Wi-Fi" __events={{ change }} />);
+    render(<ToggleHost value={false} label="Wi-Fi" showLabel __events={{ change }} />);
     fireEvent.click(screen.getByText('Wi-Fi'));
     expect(change).toHaveBeenCalledWith(true);
   });
@@ -233,7 +250,28 @@ describe('ChipGroup', () => {
     fireEvent.click(screen.getByRole('button', { name: 'A' }));
     expect(change).toHaveBeenLastCalledWith(['a', 'b']);
     fireEvent.click(screen.getByRole('button', { name: 'B' }));
-    expect(change).toHaveBeenLastCalledWith([]);
+    // The first tap is still pending (value unchanged), so this one builds on it.
+    expect(change).toHaveBeenLastCalledWith(['a']);
+  });
+  it('two quick taps inside one round trip both stick', () => {
+    const change = vi.fn();
+    render(<ChipGroupHost multiple value={[]} options={options} __events={{ change }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'B' }));
+    fireEvent.click(screen.getByRole('button', { name: 'A' }));
+    expect(change).toHaveBeenNthCalledWith(1, ['b']);
+    expect(change).toHaveBeenNthCalledWith(2, ['a', 'b']);
+  });
+  it('takes the worker value again once it changes', () => {
+    const change = vi.fn();
+    const { rerender } = render(<ChipGroupHost multiple value={[]} options={options} __events={{ change }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'B' }));
+    rerender(<ChipGroupHost multiple value={['a']} options={options} __events={{ change }} />);
+    expect(screen.getByRole('button', { name: 'A' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'B' }).getAttribute('aria-pressed')).toBe('false');
+  });
+  it('group-level disabled disables every chip', () => {
+    render(<ChipGroupHost multiple disabled value={[]} options={options} />);
+    for (const b of screen.getAllByRole('button')) expect((b as HTMLButtonElement).disabled).toBe(true);
   });
   it('disables a chip', () => {
     render(<ChipGroupHost value="a" options={options} />);
@@ -331,34 +369,52 @@ describe('Icon', () => {
 });
 
 describe('Text', () => {
-  it('nests runs inline so mixed styles share one wrapping line', () => {
-    const { container } = render(
-      <Text size={14}>
-        Today is <Text weight="bold" tone="accent" value="sunny" /> and <Text tone="text-dim" value="24" />
-        <Icon name="sun" size={14} />
-      </Text>,
-    );
+  it('nests runs inline so mixed styles share one wrapping line (worker-shaped tree)', () => {
+    const { container } = mount(el('ui-text', { size: 14 }, [
+      tx('Today is '),
+      el('ui-text', { weight: 'bold', tone: 'accent', value: 'sunny' }),
+      tx(' and '),
+      el('ui-text', { tone: 'text-dim', value: '24' }),
+      el('ui-icon', { name: 'sun', size: 14 }),
+    ]));
     const outer = container.firstElementChild as HTMLElement;
     expect(outer.tagName).toBe('SPAN');
     const inner = outer.querySelectorAll(':scope > span');
     expect(inner.length).toBe(2);
     expect((inner[0] as HTMLElement).style.fontWeight).toBe('700');
     expect(outer.querySelector(':scope > svg')).toBeTruthy();
-    // No block or flex box anywhere: that is what keeps the runs on one line.
     for (const n of [outer, ...Array.from(outer.querySelectorAll('span'))]) {
       expect((n as HTMLElement).style.display).toBe('');
     }
     expect(outer.textContent).toBe('Today is sunny and 24');
   });
-  it('tabular draws each digit in a fixed cell, in nested runs too', () => {
-    const { container } = render(<Text tabular>at <Text value="12:34" tabular /></Text>);
-    expect(container.querySelectorAll('[data-skin-part="digit"]').length).toBe(4);
-    // The hidden sizer digit is aria-hidden; what is drawn reads as the original text.
+  const digitCells = (c: HTMLElement) => c.querySelectorAll('[data-skin-part="digit"]').length;
+  it('tabular with value draws each digit in a fixed cell and sets tabular figures', () => {
+    const { container } = mount(el('ui-text', { value: '12:34', tabular: true }));
+    expect(digitCells(container)).toBe(4);
+    expect((container.firstElementChild as HTMLElement).style.fontVariantNumeric).toBe('tabular-nums');
     const drawn = Array.from(container.querySelectorAll('[data-skin-part="digit"]')).map((d) => d.lastElementChild!.textContent).join('');
     expect(drawn).toBe('1234');
   });
+  it('tabular with children keeps font-variant-numeric and adds no cells', () => {
+    const { container } = mount(el('ui-text', { tabular: true }, [tx('12:34')]));
+    expect(digitCells(container)).toBe(0);
+    expect((container.firstElementChild as HTMLElement).style.fontVariantNumeric).toBe('tabular-nums');
+    expect(container.textContent).toBe('12:34');
+  });
+  it('tabular with mono or copyable adds no cells, so a serial number selects and copies cleanly', () => {
+    for (const extra of [{ mono: true }, { copyable: true }, { mono: true, copyable: true }]) {
+      const { container } = mount(el('ui-text', { value: 'AB-1234-5678', tabular: true, ...extra }));
+      expect(digitCells(container)).toBe(0);
+      expect(container.textContent).toBe('AB-1234-5678');
+      expect((container.firstElementChild as HTMLElement).style.fontVariantNumeric).toBe('tabular-nums');
+      cleanup();
+    }
+  });
   it('tabular off leaves plain text', () => {
-    expect(render(<Text value="12:34" />).container.querySelector('[data-skin-part="digit"]')).toBeNull();
+    const { container } = mount(el('ui-text', { value: '12:34' }));
+    expect(digitCells(container)).toBe(0);
+    expect((container.firstElementChild as HTMLElement).style.fontVariantNumeric).toBe('');
   });
   it('maxLines clamps with an ellipsis box; one line is nowrap', () => {
     const three = render(<Text value="long" maxLines={3} />).container.firstElementChild as HTMLElement;
@@ -373,12 +429,25 @@ describe('Text', () => {
     const el = render(<Text value="x" maxLines={0} />).container.firstElementChild as HTMLElement;
     expect(el.getAttribute('style') ?? '').not.toMatch(/line-clamp/);
   });
-  it('fit scales one plain line to its box', () => {
-    const { container } = render(<Text value="A long title" fit size={20} />);
+  it('fit scales a value line to its box', () => {
+    const { container } = mount(el('ui-text', { value: 'A long title', fit: true, size: 20 }));
     const box = container.firstElementChild as HTMLElement;
     expect(box.style.fontSize).toBe('20px');
     expect(box.firstElementChild!.textContent).toBe('A long title');
     expect((box.firstElementChild as HTMLElement).style.transform).toMatch(/scale/);
+  });
+  it('fit with children is ignored and warns once in a dev build', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { container } = mount(el('ui-text', { fit: true }, [tx('child text')]));
+    expect(container.firstElementChild!.querySelector('span')).toBeNull();
+    expect(container.textContent).toBe('child text');
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('fit')).length).toBeLessThanOrEqual(1);
+  });
+  it('maxLines above one wins over fit', () => {
+    const { container } = mount(el('ui-text', { value: 'wrapped', fit: true, maxLines: 2 }));
+    const node = container.firstElementChild as HTMLElement;
+    expect(node.getAttribute('style')).toMatch(/line-clamp/);
+    expect(node.querySelector('span')).toBeNull();
   });
   it('a link run opens an https url through the app-tagged route', async () => {
     const { container } = render(
