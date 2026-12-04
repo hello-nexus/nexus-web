@@ -367,3 +367,12 @@ describe('planPlacement on a Small Q-series record', () => {
     expect(plan?.capacity.gridCols).toBe(4);
   });
 });
+
+describe('holdsWidget', () => {
+  it('sees a type on any page', async () => {
+    const { holdsWidget } = await import('./installPlacement');
+    const layout = { layoutSchemaVersion: 1, surface: 'desktop', pages: [{ id: 'a', widgets: [] }, { id: 'b', widgets: [{ id: 'w', type: 'app:x', size: '2x2', col: 0, row: 0 }] }] } as never;
+    expect(holdsWidget(layout, 'app:x')).toBe(true);
+    expect(holdsWidget(layout, 'app:y')).toBe(false);
+  });
+});

@@ -57,6 +57,11 @@ export interface LoadedTarget {
   record?: PanelDeviceRecord;
 }
 
+/** Whether any screen of this layout already shows the type. */
+export function holdsWidget(layout: PanelLayout, type: string): boolean {
+  return layout.pages.some(p => p.widgets.some(w => w.type === type));
+}
+
 export interface PlacementPlan {
   target: PlacementTarget;
   /** The surface whose layout rules the target follows (its Widget size). */
