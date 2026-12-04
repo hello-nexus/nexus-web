@@ -108,6 +108,7 @@ describe('source errors, each with a suggested fix', () => {
     { name: 'an unknown icon', edits: [['icon="play"', 'icon="Play"']], code: 'unknown-icon', fix: 'play' },
     { name: 'an unknown icon inside an options array', edits: [["icon: 'home'", "icon: 'hom'"]], code: 'unknown-icon', fix: 'home' },
     { name: 'an unknown field inside an options array', edits: [["icon: 'home'", "icon: 'home', colour: 1"]], code: 'unknown-field', fix: 'fields' },
+    { name: 'a required field missing from an options entry', edits: [["{ value: 'a', label: 'A', icon: 'home' }", "{ value: 'a', icon: 'home' }"]], code: 'missing-field', fix: 'label' },
     { name: 'a missing required prop', edits: [['<Stat label="Sensor" value={sensor} />', '<Stat value={sensor} />']], code: 'missing-prop', fix: 'label' },
     { name: 'a raw DOM element', edits: [['<Icon name="cpu" />', '<div>x</div>']], code: 'raw-dom', fix: 'Stack' },
     { name: 'a limit exceeded', edits: [['size={14}', 'size={14} maxLines={50}']], code: 'limit-exceeded', severity: 'warning', fix: '1 and 20' },

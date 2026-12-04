@@ -5,6 +5,9 @@ import { createRequire } from 'node:module';
 import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as SCHEMA from './schema.mjs';
+import { closest, q, oneOf, HEX, PROP_ALIASES, NO_STYLE, NO_STYLE_FIX, DOM_TO_SDK, NAMED_COLORS } from './contractText.mjs';
+
+export { closest, PROP_ALIASES };
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -31,32 +34,6 @@ export function loadTypeScript(appDir, bases = [import.meta.url, pathToFileURL(j
 }
 
 // ---- small helpers ----------------------------------------------------------------------
-
-function lev(a, b) {
-  const m = a.length, n = b.length;
-  let prev = Array.from({ length: n + 1 }, (_, j) => j);
-  for (let i = 1; i <= m; i++) {
-    const cur = [i];
-    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    prev = cur;
-  }
-  return prev[n];
-}
-
-/** The candidate nearest to `name`, or undefined when none is plausibly a typo of it. */
-export function closest(name, candidates) {
-  const n = String(name).toLowerCase();
-  let best, bd = Infinity;
-  for (const c of candidates) {
-    const d = c.toLowerCase() === n ? 0 : lev(n, c.toLowerCase());
-    if (d < bd) { bd = d; best = c; }
-  }
-  return bd <= Math.max(2, Math.floor(n.length / 3)) ? best : undefined;
-}
-
-const q = (s) => '`' + s + '`';
-const oneOf = (xs, max = 14) => (xs.length > max ? `${xs.slice(0, max).join(', ')}, ...` : xs.join(', '));
-const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 // Mirrors the store's compareVersions (nexus-api): a prerelease precedes its release and prereleases compare as ASCII.
 function parseVersion(v) {
@@ -85,33 +62,10 @@ export function globMatch(pattern, text) {
   return pi === p.length;
 }
 
-// Reflex names mapped to the SDK's own; a target a component lacks is ignored.
-export const PROP_ALIASES = {
-  onClick: 'onPress', onTap: 'onPress', onPressed: 'onPress',
-  color: 'tone', colour: 'tone', fontSize: 'size', fontWeight: 'weight', textAlign: 'align',
-  onInput: 'onValueChange', onSubmit: 'onEnter', onBlur: 'onLeave', onFocus: 'onFocused',
-  text: 'value', content: 'value', isDisabled: 'disabled', isOpen: 'open', onClose: 'onCancel',
-  title: 'label', percent: 'value', progress: 'value', current: 'value',
-  items: 'options', choices: 'options', onSelect: 'onChange', onToggle: 'onChange',
-};
-const NO_STYLE = ['style', 'className', 'class', 'css', 'sx', 'id', 'dangerouslySetInnerHTML'];
-const NO_STYLE_FIX = 'there is no style, className or raw DOM: layout and color come from props such as `gap`, `padding`, `align`, `grow` and `tone`';
-
-const DOM_TO_SDK = {
-  div: 'Stack', section: 'Section', header: 'Stack', footer: 'Stack', main: 'Stack', nav: 'Stack', ul: 'Stack', ol: 'Stack', li: 'Stack',
-  span: 'Text', p: 'Text', h1: 'Text', h2: 'Text', h3: 'Text', h4: 'Text', label: 'Text', a: 'Text (with `href`)',
-  button: 'Button', img: 'Image', input: 'Input', select: 'Select', video: 'Video', canvas: 'Canvas', svg: 'Canvas', hr: 'Divider', br: 'Spacer',
-};
-
 // Ids under `local.` can only be side-loaded or Wingman apps, which the service blocks from Nexus cloud hosts; any other id may be a first-party app.
 const cloudSeverity = (id) => (typeof id === 'string' && id.startsWith('local.') ? 'error' : 'warning');
 const cloudMessage = (what, sev) => (sev === 'error' ? `${what} is a Nexus cloud host; a local or Wingman app is blocked from it` : `${what} is a Nexus cloud host; only first-party Marketplace apps may reach it, and the service blocks every other app`);
 const CLOUD_FIX = 'remove it, and use a third-party API with the user\'s own token in a `string` setting, unless this is a first-party app';
-
-const NAMED_COLORS = {
-  red: '#ff0000', green: '#00aa00', blue: '#0000ff', white: '#ffffff', black: '#000000', yellow: '#ffdd00',
-  orange: '#ff8800', purple: '#8800ff', pink: '#ff66aa', cyan: '#00ddff', gray: '#808080', grey: '#808080',
-};
 
 // ---- the report -------------------------------------------------------------------------
 
@@ -539,6 +493,12 @@ function analyze({ ts, catalog, manifest, r, files, pathB, renderer }) {
           const c = closest(key, spec.fields.map((x) => x.name));
           err('unknown-field', `${label} has no field ${q(key)}`, c ? `did you mean ${q(c)}? Fields: ${spec.fields.map((x) => x.name).join(', ')}` : `fields: ${spec.fields.map((x) => x.name).join(', ')}`, p.name);
         } else if (ts.isPropertyAssignment(p)) checkValue(field, p.initializer, `${label}.${key}`);
+      }
+      // A spread may supply the field, so only a literal with none can be called incomplete.
+      if (objNode.properties.some((p) => ts.isSpreadAssignment(p))) return;
+      const keyOf = (p) => (p.name ? p.name.getText(sf).replace(/^['"]|['"]$/g, '') : '');
+      for (const f of spec.fields) {
+        if (f.required && !objNode.properties.some((p) => keyOf(p) === f.name)) err('missing-field', `${label} is missing the required field ${q(f.name)}`, `add ${q(f.name)}`, objNode);
       }
     };
     function checkValue(spec, valueNode, label) {

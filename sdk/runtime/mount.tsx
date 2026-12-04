@@ -11,6 +11,7 @@ import { ThreadMessagePort } from '@quilted/threads';
 import type { RemoteConnection } from '@remote-dom/core';
 import { BatchingRemoteConnection } from '@remote-dom/core/elements';
 import { registerElements } from './elements';
+import { collectUnknownProps } from './unknownProps';
 import { ContextProvider, createStore, type WidgetContextInit, type WidgetStore, type WidgetStorePatch } from './context';
 
 declare global {
@@ -73,6 +74,7 @@ export async function mount(app: ComponentType | WidgetSurfaces): Promise<void> 
     update(patch: WidgetStorePatch) {
       store?.update(patch);
     },
+    unknownProps: () => collectUnknownProps(document.body),
   });
   port.start?.();
 }
