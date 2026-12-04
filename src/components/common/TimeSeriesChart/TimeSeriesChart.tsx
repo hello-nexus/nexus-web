@@ -24,6 +24,7 @@ import {
   type TimeSeriesPoint,
   type TimeSeriesSeries,
 } from './timeSeriesChartUtils';
+import { fitXTickCount } from './xTickFit';
 import styles from './TimeSeriesChart.module.scss';
 
 export type { TimeSeriesPoint, TimeSeriesSeries } from './timeSeriesChartUtils';
@@ -418,14 +419,21 @@ export function TimeSeriesChart({
     // Whole-number labels sit on the whole numbers inside the domain, evenly spread and without repeats.
     const lo = integerXTicks ? Math.ceil(minT) : minT;
     const hi = integerXTicks ? Math.floor(maxT) : maxT;
-    const ticks: number[] = [];
-    for (let i = 0; i < xTickCount; i++) {
-      const frac = xTickCount > 1 ? i / (xTickCount - 1) : 0;
-      const tick = Math.round(lo + frac * (hi - lo));
-      if (!integerXTicks || !ticks.includes(tick)) ticks.push(tick === 0 ? 0 : tick);
-    }
-    return ticks;
-  }, [domainT, xTickCount, integerXTicks]);
+    const build = (count: number) => {
+      const ticks: number[] = [];
+      for (let i = 0; i < count; i++) {
+        const frac = count > 1 ? i / (count - 1) : 0;
+        const tick = Math.round(lo + frac * (hi - lo));
+        if (!integerXTicks || !ticks.includes(tick)) ticks.push(tick === 0 ? 0 : tick);
+      }
+      return ticks;
+    };
+    const wanted = build(xTickCount);
+    // The count is a request: a narrow plot gets fewer ticks so neighbouring labels never overprint.
+    const widest = wanted.reduce((m, t) => Math.max(m, xTickFormat(t).length), 0);
+    const count = fitXTickCount(xTickCount, chartW, widest);
+    return count === xTickCount ? wanted : build(count);
+  }, [domainT, xTickCount, integerXTicks, xTickFormat, chartW]);
 
   const tooltip = useMemo(() => {
     if (hoverT === null) return null;
