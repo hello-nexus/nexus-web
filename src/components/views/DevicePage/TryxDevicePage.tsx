@@ -88,6 +88,7 @@ import { TryxSplitDisplay, TryxSplitMedia, TryxSplitPreview } from './TryxSplitP
 import { TRYX_SPLIT_AREAS, TRYX_STATUS_POLL_MS, sameOverlayPayload, sameSplitState, splitAreaOverlay, splitValueOverlay, swapSplitMediaAreas, withSplitMedia, withSplitOverlay, swapSplitMedia } from './tryxSplitUtils';
 import styles from './TryxDevicePage.module.scss';
 import { useReportDeviceWaiting } from './deviceDetecting';
+import { useScrollTopOnChange } from '../../../hooks/useScrollTopOnChange';
 
 // Debounce window for pushing overlay edits (item/font/size/color/align/
 // docked/drag) to the service - long enough to coalesce a drag's pointermove
@@ -176,6 +177,7 @@ export function TryxDevicePage() {
   const [cloudInstallingId, setCloudInstallingId] = useState<number | null>(null);
   const [cloudInstallError, setCloudInstallError] = useState<{ id: number; msg: string } | null>(null);
   const [tab, setTab] = useState<TryxTab>('display');
+  const scrollRef = useScrollTopOnChange<HTMLDivElement>(tab);
 
   const [brightness, setBrightness] = useState(80);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
@@ -793,7 +795,7 @@ export function TryxDevicePage() {
         actions={uploading ? <span className={styles.uploadingBadge}>{t('devices.tryx.uploading')}</span> : null}
       />
       <div className={`${styles.pageBody} pageBody`}>
-        <div className={styles.content}>
+        <div ref={scrollRef} className={styles.content}>
           {tab === 'display' && (
             <>
               <SettingsSection title={t('devices.tryx.screenSection')} boxClassName={styles.sectionBox}>

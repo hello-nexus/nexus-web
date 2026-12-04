@@ -166,6 +166,7 @@ import { Card } from '../../common/Card/Card';
 import '../../../panel/styles/tokens.scss';
 import { useFocusStaticBackground } from '../../../panel/background/focusStaticBackground';
 import styles from './PanelDevicePage.module.scss';
+import { useScrollTopOnChange } from '../../../hooks/useScrollTopOnChange';
 
 function isLandscapeCanvas(canvas?: { width?: number | null; height?: number | null }): boolean {
   return !!canvas?.width && !!canvas.height && canvas.width > canvas.height;
@@ -325,6 +326,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
   const isQSeries = device?.runtimeSurface === 'q60' && device.connectionKind !== 'simulated';
   const { items: firmwareItems, loaded: firmwareLoaded } = useFirmwareStatus(isQSeries);
   const [tab, setTab] = useState<Tab>('widgets');
+  const scrollRef = useScrollTopOnChange<HTMLDivElement>(tab);
   const [brightness, setBrightness] = useState(50);
   const [orientation, setOrientation] = useState<Y70Orientation>('PortraitFlipped');
   const [forceOrientation, setForceOrientation] = useState(true);
@@ -1784,7 +1786,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
               </PanelGaugeGradientProvider>
             ) : (
               <>
-                <div className={`${styles.tabContent}${activeTab === 'widgets' ? ` ${styles.tabContentCatalog}` : ''}`}>
+                <div ref={scrollRef} className={`${styles.tabContent}${activeTab === 'widgets' ? ` ${styles.tabContentCatalog}` : ''}`}>
                   {activeTab === 'widgets' && (
                     <>
                       <div className={styles.catalogHost}>

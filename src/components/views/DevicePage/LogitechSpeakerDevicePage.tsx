@@ -24,6 +24,7 @@ import {
   SPEAKER_FACING, SPEAKER_POS, builtInPresetLabelKey, currentPreset, dbLabel, hzLabel, isFlat, testOrder, volMax, volOf,
 } from './speakerUtils';
 import styles from './LogitechSpeakerDevicePage.module.scss';
+import { useScrollTopOnChange } from '../../../hooks/useScrollTopOnChange';
 
 type Tab = 'acoustics' | 'surround';
 type Change = (call: () => Promise<SpeakerState | null>) => Promise<boolean>;
@@ -377,6 +378,7 @@ function SurroundTab({ state, change, report }: TabProps) {
 export function LogitechSpeakerDevicePage() {
   const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>('acoustics');
+  const scrollRef = useScrollTopOnChange<HTMLDivElement>(tab);
   const { state, loadFailed, failure, report, change } = useLogitechSpeaker();
 
   return (
@@ -388,7 +390,7 @@ export function LogitechSpeakerDevicePage() {
         activeTab={tab}
         onTabChange={key => setTab(key as Tab)}
       />
-      <div className={styles.body}>
+      <div ref={scrollRef} className={styles.body}>
         {failure && <Notice tone="critical" role="alert">{t(failure)}</Notice>}
         {loadFailed && !state && <Notice tone="critical" role="alert">{t(`${P}loadFailed`)}</Notice>}
         {!state && !loadFailed && <div className={styles.loading}><Spinner size={28} /></div>}

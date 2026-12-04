@@ -386,3 +386,19 @@ describe('AnimateGrid editor toggle', () => {
     expect(tile(container, 'plasma').hasAttribute('aria-expanded')).toBe(false);
   });
 });
+
+describe('AnimateGrid tab switch scroll', () => {
+  const grid = (frozen: boolean) => (
+    <AnimateGrid effect="plasma" onSelect={() => {}} slotFor={() => 0} versionFor={() => '0'} frozen={frozen} />
+  );
+
+  it('returns to the top when the Animate and Static tabs swap', () => {
+    const { container, rerender } = render(grid(false));
+    const scroller = container.querySelector<HTMLElement>('[class*="animateGrid"]:not([class*="Wrap"])')!;
+    scroller.scrollTop = 300;
+
+    rerender(grid(true));
+
+    expect(scroller.scrollTop).toBe(0);
+  });
+});
