@@ -5,6 +5,8 @@
 // label strip). fullBleedRound.test.ts pins that box against the grid solver.
 $tile-pad: 14;
 $round-box: 180;
+// Caption size in the narrow cells (side-by-side 2x2, hero small slots).
+$narrow-caption: 0.625rem;
 $tile-pad-fraction: math.div($tile-pad, $round-box);
 
 .performance {
@@ -30,7 +32,7 @@ $tile-pad-fraction: math.div($tile-pad, $round-box);
   column-gap: 6px;
 
   > * {
-    --type-gauge-caption: calc(var(--type-tiny) * 0.85);
+    --type-gauge-caption: #{$narrow-caption};
   }
 }
 
@@ -49,7 +51,7 @@ $tile-pad-fraction: math.div($tile-pad, $round-box);
   // size the reading plus its caption overflow it and .slot clips.
   > *:not(:first-child) {
     --gauge-value-size: 1.7em;
-    --type-gauge-caption: calc(var(--type-tiny) * 0.85);
+    --type-gauge-caption: #{$narrow-caption};
   }
 }
 
@@ -73,7 +75,7 @@ $tile-pad-fraction: math.div($tile-pad, $round-box);
 
   > *:nth-child(n + 3) {
     --gauge-value-size: 1.45em;
-    --type-gauge-caption: calc(var(--type-tiny) * 0.85);
+    --type-gauge-caption: #{$narrow-caption};
   }
 }
 
@@ -86,7 +88,7 @@ $tile-pad-fraction: math.div($tile-pad, $round-box);
 
   > *:nth-child(n + 5) {
     --gauge-value-size: 1.7em;
-    --type-gauge-caption: calc(var(--type-tiny) * 0.85);
+    --type-gauge-caption: #{$narrow-caption};
   }
 }
 
