@@ -12,71 +12,85 @@ Rules:
 <!-- gen:recipes -->
 ## brightness-control
 
-Brightness Control. Path A. Two sliders and a picker: the master lighting brightness, and the brightness of one display or panel chosen from `displays.list`, which lists monitors and the panels with a settable backlight (cooler LCDs, Tryx Panorama, the Q-series panel). Each slider shows the move at once (`onInput`) and commits once on release (`onChange`). The display slider also sends each drag step with `live: true`: Nexus sends the steps of one display one at a time, keeps only the newest, and sends the committing call after them, so a late step never overrides the commit; only a streamed panel acts on a step (a preview), every other target waits for the commit. A level the user set shows only while the host still reports the value it had when the drag began, so a change made elsewhere shows through. A failed call returns a result with `ok: false` or `status: "failed"` and the reason, and the slider shows the host value again. Every action it calls is listed in `capabilities.dispatch`.
+Brightness Control. Path A. Two sliders and a picker: the master lighting brightness, and the brightness of one display or panel chosen from `displays.list`, which lists monitors and the panels with a settable backlight (cooler LCDs, Tryx Panorama, the Q-series panel). Each slider shows the move at once (`onInput`) and commits once on release (`onChange`). The display slider also sends each drag step with `live: true`: Nexus sends the steps of one display one at a time, at most ten per second, keeps only the newest, and sends the committing call after them, so a late step never overrides the commit; only a streamed panel acts on a step (a preview), every other target waits for the commit. A level the user set shows only while the host still reports the value it had when that drag began, and is dropped once the host reports another value, so a change made elsewhere shows through and an old value cannot come back. A failed call returns a result with `ok: false` or `status: "failed"` and the reason, and the slider shows the host value again. Every action it calls is listed in `capabilities.dispatch`.
 
 File `index.tsx`:
 
 ```tsx
+import { useEffect } from 'react';
 import { mount, useDispatch, useHostAction, useLocalState } from '@hello-nexus/sdk';
 import { Stack, Text, Slider, Select, Empty } from '@hello-nexus/sdk/ui';
 
 interface Display { id: string; name: string; brightnessControl?: { supported?: boolean; current?: number | null } }
 interface MasterLevel { value: number }
 interface Reply { ok: boolean; result: { ok?: boolean; status?: string; message?: string; error?: string } | null }
-// A level the user set, and the level the host reported when they started: the override shows only while the host still reports that.
-interface Override { level: number; base: number | null }
+// A level the user set. `base` is what the host reported when this drag began; `done` is set once the commit went out.
+interface Override { level: number; base: number | null; done: boolean }
 
+// The user's level shows while the host still reports the value it had at the start of the drag.
 const shown = (override: Override | undefined, host: number | null | undefined, fallback: number) =>
   override && override.base === (host ?? null) ? override.level : host ?? fallback;
+// A drag in progress keeps its base; the first step of a new drag takes the host value as it is now.
+const dragging = (override: Override | undefined, level: number, host: number | null | undefined): Override =>
+  ({ level, base: override && !override.done ? override.base : host ?? null, done: false });
 
 function App() {
   const master = useHostAction<MasterLevel>('lighting.brightness', { refreshMs: 5000 });
   const list = useHostAction<{ displays: Display[] }>('displays.list', { refreshMs: 10000 });
   const dispatch = useDispatch();
-  const [s, set] = useLocalState({ master: undefined as Override | undefined, levels: {} as Record<string, Override>, pick: '', error: '' });
+  const [s, set] = useLocalState({ master: undefined as Override | undefined, disp: undefined as (Override & { id: string }) | undefined, pick: '', error: '' });
 
   const controllable = (list.data?.displays ?? []).filter((d) => d.brightnessControl?.supported);
   const display = controllable.find((d) => d.id === s.pick) ?? controllable[0];
   const displayHost = display?.brightnessControl?.current;
+  const masterHost = master.data?.value;
+  const dispOverride = s.disp && s.disp.id === display?.id ? s.disp : undefined;
+
+  // Once the host reports a different value than the one the drag began from, the override has done its job:
+  // drop it, so a later return to the old value cannot bring a stale level back.
+  useEffect(() => {
+    if (s.master?.done && s.master.base !== (masterHost ?? null)) set({ master: undefined });
+  }, [s.master, masterHost, set]);
+  useEffect(() => {
+    if (s.disp?.done && s.disp.id === display?.id && s.disp.base !== (displayHost ?? null)) set({ disp: undefined });
+  }, [s.disp, display?.id, displayHost, set]);
 
   const commitMaster = async (value: number) => {
     const next = Math.round(value); // the action takes 0 to 100
-    set({ master: { level: next, base: master.data?.value ?? null }, error: '' });
+    set({ master: { ...dragging(s.master, next, masterHost), done: true }, error: '' });
     const res = (await dispatch('lighting.setBrightness', { value: next })) as Reply | null;
     if (!res?.ok || res.result?.ok === false) {
       set({ master: undefined, error: res?.result?.message ?? 'Could not change the lighting brightness' });
     }
   };
 
-  // Each drag step goes out with live: true. Nexus sends one at a time per display, keeps only the newest,
-  // and sends the committing call after them, so a step can never land after the commit.
+  // Each drag step goes out with live: true. Nexus sends one at a time per display, paces them, keeps only the
+  // newest, and sends the committing call after them, so a step can never land after the commit.
   const stepDisplay = (value: number) => {
     if (!display) return;
     const next = Math.round(value);
-    set({ levels: { ...s.levels, [display.id]: { level: next, base: s.levels[display.id]?.base ?? displayHost ?? null } } });
+    set({ disp: { ...dragging(dispOverride, next, displayHost), id: display.id } });
     void dispatch('displays.setBrightness', { id: display.id, value: next, live: true });
   };
 
   const commitDisplay = async (value: number) => {
     if (!display) return;
     const next = Math.round(value);
-    set({ levels: { ...s.levels, [display.id]: { level: next, base: s.levels[display.id]?.base ?? displayHost ?? null } }, error: '' });
+    set({ disp: { ...dragging(dispOverride, next, displayHost), done: true, id: display.id }, error: '' });
     // No `live`: this call commits, and a panel saves the level.
     const res = (await dispatch('displays.setBrightness', { id: display.id, value: next })) as Reply | null;
     if (!res?.ok || res.result?.status === 'failed') {
-      const rest = { ...s.levels };
-      delete rest[display.id]; // show what the host reports again
-      set({ levels: rest, error: res?.result?.error || 'Could not change the display brightness' });
+      set({ disp: undefined, error: res?.result?.error || 'Could not change the display brightness' }); // show the host value again
     }
   };
 
   return (
     <Stack direction="column" justify="center" gap={10} padding={12} grow>
       <Slider
-        value={shown(s.master, master.data?.value, 100)}
+        value={shown(s.master, masterHost, 100)}
         min={0} max={100} step={1}
         label="Lighting brightness"
-        onInput={(v) => set({ master: { level: Math.round(v), base: s.master?.base ?? master.data?.value ?? null } })}
+        onInput={(v) => set({ master: dragging(s.master, Math.round(v), masterHost) })}
         onChange={commitMaster}
       />
       {display ? (
@@ -87,7 +101,7 @@ function App() {
             options={controllable.map((d) => ({ value: d.id, label: d.name }))}
             onChange={(id) => set({ pick: id })}
           />
-          <Slider value={shown(s.levels[display.id], displayHost, 50)} min={0} max={100} step={1} label="Display brightness" onInput={stepDisplay} onChange={commitDisplay} />
+          <Slider value={shown(dispOverride, displayHost, 50)} min={0} max={100} step={1} label="Display brightness" onInput={stepDisplay} onChange={commitDisplay} />
         </Stack>
       ) : (
         <Empty title="No display with brightness control" icon="monitor" compact />
