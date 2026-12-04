@@ -30,6 +30,7 @@ export function LibraryDecisionGate(
   return (
     <LibraryDecisionDialog
       open={open && pendingAccountId !== null}
+      accountId={pendingAccountId ?? ''}
       accountLabel={accountLabel}
       onClose={() => onOpenChange(false)}
       onResolved={() => { onOpenChange(false); onResolved(); }}

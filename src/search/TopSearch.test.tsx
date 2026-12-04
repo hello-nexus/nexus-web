@@ -31,8 +31,11 @@ vi.mock('../hooks/useUnifiedDevices', () => ({
   useUnifiedDevices: () => ({ unified: [] }),
 }));
 
+const profilesResult = vi.hoisted(() => ({
+  value: { profiles: [] as { id: string; name: string }[], activeId: 'default', libraryDecisionAccountId: null as string | null, switchProfile: () => undefined },
+}));
 vi.mock('../hooks/useProfiles', () => ({
-  useProfiles: () => ({ profiles: [], activeId: 'default', switchProfile: vi.fn() }),
+  useProfiles: () => profilesResult.value,
 }));
 
 vi.mock('./usePanelToggles', () => ({
@@ -104,6 +107,7 @@ function openPalette() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  profilesResult.value = { profiles: [], activeId: 'default', libraryDecisionAccountId: null, switchProfile: () => undefined };
   build.devTools = true;
   vi.mocked(buildEntries).mockReturnValue([]);
 });
@@ -349,5 +353,26 @@ describe('TopSearch - radial bloom', () => {
 
     expect(run).toHaveBeenCalledTimes(1);
     expect(emitRadialBloomFromElement).not.toHaveBeenCalled();
+  });
+});
+
+describe('TopSearch - profiles of another account', () => {
+  const lastProfilesOffered = () => {
+    const calls = vi.mocked(buildEntries).mock.calls;
+    return calls[calls.length - 1]?.[0].profiles;
+  };
+
+  it('offers the profiles the service lists', () => {
+    profilesResult.value = { ...profilesResult.value, profiles: [{ id: 'p1', name: 'Richmond' }] };
+    renderSearch();
+    openPalette();
+    expect(lastProfilesOffered()).toEqual([{ id: 'p1', name: 'Richmond' }]);
+  });
+
+  it('offers none while the signed-in account has yet to decide about them', () => {
+    profilesResult.value = { ...profilesResult.value, profiles: [{ id: 'p1', name: 'Richmond' }], libraryDecisionAccountId: 'acct-a' };
+    renderSearch();
+    openPalette();
+    expect(lastProfilesOffered()).toEqual([]);
   });
 });

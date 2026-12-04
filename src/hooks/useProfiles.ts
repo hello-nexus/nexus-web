@@ -33,6 +33,10 @@ function sortByOrder(profiles: ProfileEntry[], order: string[]): ProfileEntry[] 
 export interface UseProfilesResult {
   profiles: ProfileEntry[];
   activeId: string;
+  /** Account that has to answer for a library belonging to another account; the service sends no profiles meanwhile. */
+  libraryDecisionAccountId: string | null;
+  /** Account the current list was computed for; null when signed out or before the first answer. */
+  forAccountId: string | null;
   switchProfile: (id: string) => Promise<Preferences | null>;
   createProfile: (name: string) => Promise<ProfileFetchResult<ProfileResponse>>;
   renameProfile: (id: string, name: string) => Promise<ProfileFetchResult<ProfileResponse>>;
@@ -48,6 +52,8 @@ export function useProfiles(enabled: boolean): UseProfilesResult {
   const [profiles, setProfiles] = useState<ProfileEntry[]>([]);
   const [activeId, setActiveId] = useState('');
   const [loading, setLoading] = useState(false);
+  const [libraryDecisionAccountId, setLibraryDecisionAccountId] = useState<string | null>(null);
+  const [forAccountId, setForAccountId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const data = await fetchProfiles();
@@ -55,11 +61,18 @@ export function useProfiles(enabled: boolean): UseProfilesResult {
       const order = loadOrder();
       setProfiles(sortByOrder(data.profiles ?? [], order));
       setActiveId(data.activeId ?? '');
+      setLibraryDecisionAccountId(data.libraryDecisionAccountId ?? null);
+      setForAccountId(data.forAccountId ?? null);
     }
   }, []);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      // A list kept while nobody is looking could be another account's by the next look.
+      setProfiles([]);
+      setActiveId('');
+      return;
+    }
     setLoading(true);
     refresh().finally(() => setLoading(false));
   }, [enabled, refresh]);
@@ -119,7 +132,7 @@ export function useProfiles(enabled: boolean): UseProfilesResult {
   }, []);
 
   return {
-    profiles, activeId, switchProfile: switchProfileFn,
+    profiles, activeId, libraryDecisionAccountId, forAccountId, switchProfile: switchProfileFn,
     createProfile: createProfileFn, renameProfile: renameProfileFn,
     deleteProfile: deleteProfileFn, exportProfile: exportProfileFn,
     importProfile: importProfileFn, reorderProfiles: reorderProfilesFn,

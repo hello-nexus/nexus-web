@@ -291,8 +291,8 @@ export async function syncCloudNow(profileId?: string): Promise<SyncNowResult> {
 }
 
 /** Answers the pending question: keep adopts this PC's profiles for the signed-in account, otherwise they are archived and the account's cloud profiles replace them. */
-export async function resolveLibraryDecision(keep: boolean): Promise<{ ok: boolean }> {
-  const { status } = await authFetchWithStatus('/cloud/sync/library-decision', { method: 'POST', body: { keep } });
+export async function resolveLibraryDecision(keep: boolean, accountId: string): Promise<{ ok: boolean }> {
+  const { status } = await authFetchWithStatus('/cloud/sync/library-decision', { method: 'POST', body: { keep, accountId } });
   return { ok: status >= 200 && status < 300 };
 }
 

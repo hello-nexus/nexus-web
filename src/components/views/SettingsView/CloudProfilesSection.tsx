@@ -124,7 +124,8 @@ export function CloudProfilesSection(
 
   // Another account's profiles are on this PC: nothing is listed or backed up under this
   // account until it answers, so the page offers the question instead of a list.
-  if (sync.libraryDecisionAccountId !== null) {
+  const pendingAccountId = profiles.libraryDecisionAccountId ?? sync.libraryDecisionAccountId;
+  if (pendingAccountId !== null) {
     return (
       <div className={styles.tabPanel}>
         <EmptyState
@@ -140,6 +141,7 @@ export function CloudProfilesSection(
         />
         <LibraryDecisionDialog
           open={decisionOpen}
+          accountId={pendingAccountId}
           accountLabel={accounts.activeAccount?.username || accounts.activeAccount?.email || ''}
           onClose={() => setDecisionOpen(false)}
           onResolved={() => {

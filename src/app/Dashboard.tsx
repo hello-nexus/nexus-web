@@ -583,21 +583,28 @@ export function Dashboard() {
   const syncStatus = useSyncStatus(online && cloudAccounts.activeAccountId != null);
   // An account that signs in on a PC holding another account's profiles is asked what to do
   // with them. Until it answers, the service lists and uploads none of them, so neither does the UI.
-  const libraryPending = syncStatus.libraryDecisionAccountId !== null;
+  // The service already sends no profiles while the question is open, and the same payload names
+  // the account it was computed for. A list computed for any other account than the one signed in
+  // now (fetched before a sign-in, say) is hidden until the refetch lands, so another account's
+  // profiles are never rendered while the answer is still unknown.
+  const pendingAccountId = profilesHook.libraryDecisionAccountId ?? syncStatus.libraryDecisionAccountId;
+  const libraryPending = pendingAccountId !== null;
+  const profilesStale = OFFICIAL_BUILD && profilesHook.forAccountId !== cloudAccounts.activeAccountId;
   const [libraryDialogOpen, setLibraryDialogOpen] = useState(false);
   const visibleProfiles = useMemo(
-    () => (libraryPending ? { ...profilesHook, profiles: [], activeId: '' } : profilesHook),
-    [libraryPending, profilesHook],
+    () => (libraryPending || profilesStale ? { ...profilesHook, profiles: [], activeId: '' } : profilesHook),
+    [libraryPending, profilesStale, profilesHook],
   );
   const refreshSyncStatus = syncStatus.refresh;
+  const refreshProfiles = profilesHook.refresh;
   const subscribeMux = multiplex?.subscribe;
   const unsubscribeMux = multiplex?.unsubscribe;
   useEffect(() => {
     if (!online || !subscribeMux || !unsubscribeMux) return;
-    const onAccountsChanged = () => { void refreshSyncStatus(); };
+    const onAccountsChanged = () => { void refreshSyncStatus(); void refreshProfiles(); };
     subscribeMux('cloud/accounts', onAccountsChanged);
     return () => unsubscribeMux('cloud/accounts', onAccountsChanged);
-  }, [online, subscribeMux, unsubscribeMux, refreshSyncStatus]);
+  }, [online, subscribeMux, unsubscribeMux, refreshSyncStatus, refreshProfiles]);
   // Resolves the active device's top-bar title on /system/device/<key>, and
   // lists the panels a fresh Marketplace widget can be placed on.
   const unifiedDevices = useUnifiedDevices(online);
@@ -1345,7 +1352,7 @@ export function Dashboard() {
         {/* Steam-cloud-style profile sync conflict prompt, active regardless of view. */}
         <SyncConflictGate sync={syncStatus} />
         <LibraryDecisionGate
-          pendingAccountId={syncStatus.libraryDecisionAccountId}
+          pendingAccountId={pendingAccountId}
           accountLabel={cloudAccounts.activeAccount?.username || cloudAccounts.activeAccount?.email || ''}
           open={libraryDialogOpen}
           onOpenChange={setLibraryDialogOpen}

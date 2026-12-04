@@ -521,8 +521,14 @@ describe('CloudProfilesSection while another account\'s profiles await a decisio
     renderSection();
     expect(screen.getByText('profile.library.decision.pending.title')).toBeTruthy();
     expect(screen.queryByText('Main')).toBeNull();
-    expect(screen.queryByText('profile.cloud.backup.action')).toBeNull();
+    expect(screen.queryByText('profile.cloud.backup.syncNow')).toBeNull();
     fireEvent.click(screen.getByText('profile.library.decision.pending.action'));
     expect(await screen.findByText('profile.library.decision.message account=alpha')).toBeTruthy();
+  });
+
+  it('takes the pending question from the profiles payload too, before the sync status has loaded', () => {
+    const pendingProfiles = { ...PROFILES, libraryDecisionAccountId: 'acct-1', profiles: [] } as unknown as UseProfilesResult;
+    render(<CloudProfilesSection profiles={pendingProfiles} />);
+    expect(screen.getByText('profile.library.decision.pending.title')).toBeTruthy();
   });
 });

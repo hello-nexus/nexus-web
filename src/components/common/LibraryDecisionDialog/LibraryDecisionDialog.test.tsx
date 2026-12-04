@@ -15,7 +15,7 @@ const onClose = vi.fn();
 const onResolved = vi.fn();
 
 function renderDialog() {
-  return render(<LibraryDecisionDialog open accountLabel="alpha" onClose={onClose} onResolved={onResolved} />);
+  return render(<LibraryDecisionDialog open accountId="acct-1" accountLabel="alpha" onClose={onClose} onResolved={onResolved} />);
 }
 
 beforeEach(() => {
@@ -33,14 +33,14 @@ describe('LibraryDecisionDialog', () => {
     renderDialog();
     fireEvent.click(screen.getByText('profile.library.decision.keep'));
     await waitFor(() => expect(onResolved).toHaveBeenCalled());
-    expect(resolveLibraryDecision).toHaveBeenCalledWith(true);
+    expect(resolveLibraryDecision).toHaveBeenCalledWith(true, 'acct-1');
   });
 
   it('replaces them when the other answer is pressed', async () => {
     renderDialog();
     fireEvent.click(screen.getByText('profile.library.decision.replace'));
     await waitFor(() => expect(onResolved).toHaveBeenCalled());
-    expect(resolveLibraryDecision).toHaveBeenCalledWith(false);
+    expect(resolveLibraryDecision).toHaveBeenCalledWith(false, 'acct-1');
   });
 
   it('leaves the question open and says so when the service could not answer', async () => {

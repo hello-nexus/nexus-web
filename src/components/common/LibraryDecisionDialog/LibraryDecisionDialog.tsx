@@ -8,6 +8,8 @@ const INFO_TONE = 'info' as const;
 
 interface LibraryDecisionDialogProps {
   open: boolean;
+  /** The account the question is for; the service refuses an answer given for any other. */
+  accountId: string;
   /** The signed-in account as the UI names it elsewhere. */
   accountLabel: string;
   /** Closing without answering leaves the question open; nothing is shown or uploaded meanwhile. */
@@ -16,7 +18,7 @@ interface LibraryDecisionDialogProps {
 }
 
 /** Asked once when an account signs in on a PC whose profiles belong to another account. */
-export function LibraryDecisionDialog({ open, accountLabel, onClose, onResolved }: LibraryDecisionDialogProps) {
+export function LibraryDecisionDialog({ open, accountId, accountLabel, onClose, onResolved }: LibraryDecisionDialogProps) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -25,7 +27,7 @@ export function LibraryDecisionDialog({ open, accountLabel, onClose, onResolved 
     if (busy) return;
     setBusy(true);
     setFailed(false);
-    const result = await resolveLibraryDecision(keep);
+    const result = await resolveLibraryDecision(keep, accountId);
     setBusy(false);
     if (result.ok) onResolved();
     else setFailed(true);
