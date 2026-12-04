@@ -1558,6 +1558,20 @@
           "required": false
         },
         {
+          "name": "glide",
+          "type": "GlideSpeed",
+          "kind": "enum",
+          "values": [
+            "fast",
+            "normal",
+            "slow"
+          ],
+          "required": false,
+          "default": false,
+          "doc": "Eases position, scale and rotation changes that come from your own updates (not the user's gesture) over a short fixed time. Off unless set, and off under reduced motion.",
+          "since": "3.1.13-0"
+        },
+        {
           "name": "x",
           "type": "number",
           "kind": "number",
@@ -1734,6 +1748,20 @@
           "type": "string",
           "kind": "string",
           "required": false
+        },
+        {
+          "name": "glide",
+          "type": "GlideSpeed",
+          "kind": "enum",
+          "values": [
+            "fast",
+            "normal",
+            "slow"
+          ],
+          "required": false,
+          "default": false,
+          "doc": "Eases each position change over a short fixed time (`fast`, `normal` or `slow`), so a coarse `useTick` update moves smoothly at display rate. Off unless set, and off under reduced motion. Do not combine it with fast frame-by-frame movement of your own.",
+          "since": "3.1.13-0"
         }
       ],
       "events": [],
@@ -1910,7 +1938,7 @@
       "name": "Chart",
       "element": "ui-chart",
       "category": "Data visualization",
-      "purpose": "A multi-series line and area chart.",
+      "purpose": "A multi-series line and area chart. Set `axes` (or a bar `mode`) for axes, a hover tooltip, a legend, thresholds, bands and bars.",
       "takesChildren": false,
       "props": [
         {
@@ -1941,10 +1969,41 @@
                 "type": "boolean",
                 "kind": "boolean",
                 "required": false
+              },
+              {
+                "name": "x",
+                "type": "number[]",
+                "kind": "array",
+                "item": {
+                  "kind": "number"
+                },
+                "required": false,
+                "doc": "Axis mode: the time of each value, in epoch milliseconds. Without it the index is the x."
+              },
+              {
+                "name": "name",
+                "type": "string",
+                "kind": "string",
+                "required": false,
+                "doc": "Axis mode: the legend and tooltip name."
+              },
+              {
+                "name": "mode",
+                "type": "'line' | 'bar'",
+                "kind": "enum",
+                "values": [
+                  "line",
+                  "bar"
+                ],
+                "required": false,
+                "doc": "Axis mode: draw this series as `line` or `bar`; overrides the chart `mode`."
               }
             ]
           },
-          "required": true
+          "required": true,
+          "limits": {
+            "maxItems": 8
+          }
         },
         {
           "name": "min",
@@ -1962,7 +2021,12 @@
           "name": "height",
           "type": "number",
           "kind": "number",
-          "required": false
+          "required": false,
+          "limits": {
+            "min": 40,
+            "max": 600
+          },
+          "default": 160
         },
         {
           "name": "gridlines",
@@ -1975,9 +2039,217 @@
           "type": "UiColor",
           "kind": "color",
           "required": false
+        },
+        {
+          "name": "axes",
+          "type": "boolean",
+          "kind": "boolean",
+          "required": false,
+          "doc": "Switches to the axis chart: axes, hover tooltip, legend, thresholds and bands. A chart without `axes` (and without bars) draws the plain chart. Everything below applies to the axis chart only.",
+          "since": "3.1.13-0"
+        },
+        {
+          "name": "mode",
+          "type": "'line' | 'bar'",
+          "kind": "enum",
+          "values": [
+            "line",
+            "bar"
+          ],
+          "required": false,
+          "doc": "`bar` draws columns from `baseline` and implies `axes`. Grouped side by side when several series are bars.",
+          "since": "3.1.13-0"
+        },
+        {
+          "name": "legend",
+          "type": "boolean",
+          "kind": "boolean",
+          "required": false,
+          "default": true,
+          "doc": "The legend. On by default with several series.",
+          "since": "3.1.13-0"
+        },
+        {
+          "name": "xFormat",
+          "type": "'time' | 'date' | 'datetime' | 'number'",
+          "kind": "enum",
+          "values": [
+            "time",
+            "date",
+            "datetime",
+            "number"
+          ],
+          "required": false,
+          "doc": "How x values print on the axis and in the tooltip: `time` (follows the user's clock setting), `date`, `datetime` or `number`. `time` is the default when series have `x`, else `number`.",
+          "since": "3.1.13-0"
+        },
+        {
+          "name": "unit",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "doc": "A suffix for y values: `%`, `C`, `F`, `W`, `RPM`, `B/s`, `FPS`, `none`, or a short literal.",
+          "since": "3.1.13-0"
+        },
+        {
+          "name": "decimals",
+          "type": "number",
+          "kind": "number",
+          "required": false,
+          "doc": "Decimal places for y values (see Limits). Trailing zeros are dropped.",
+          "limits": {
+            "min": 0,
+            "max": 4
+          },
+          "since": "3.1.13-0"
+        },
+        {
+          "name": "xTicks",
+          "type": "number",
+          "kind": "number",
+          "required": false,
+          "doc": "Target label counts for the x and y axes (see Limits).",
+          "since": "3.1.13-0"
+        },
+        {
+          "name": "yTicks",
+          "type": "number",
+          "kind": "number",
+          "required": false,
+          "since": "3.1.13-0"
+        },
+        {
+          "name": "yDomain",
+          "type": "[number | null, number | null]",
+          "kind": "tuple",
+          "items": [
+            {
+              "kind": "number"
+            },
+            {
+              "kind": "number"
+            }
+          ],
+          "required": false,
+          "doc": "Force one or both y bounds; `null` leaves that side to the data, as `[0, null]`.",
+          "since": "3.1.13-0"
+        },
+        {
+          "name": "thresholds",
+          "type": "ChartThreshold[]",
+          "kind": "array",
+          "item": {
+            "kind": "object",
+            "interface": "ChartThreshold",
+            "fields": [
+              {
+                "name": "value",
+                "type": "number",
+                "kind": "number",
+                "required": true
+              },
+              {
+                "name": "tone",
+                "type": "UiTone",
+                "kind": "tone",
+                "required": false
+              }
+            ]
+          },
+          "required": false,
+          "doc": "Dashed horizontal lines at fixed y values (see Limits).",
+          "limits": {
+            "maxItems": 8
+          },
+          "since": "3.1.13-0"
+        },
+        {
+          "name": "bands",
+          "type": "ChartBand[]",
+          "kind": "array",
+          "item": {
+            "kind": "object",
+            "interface": "ChartBand",
+            "fields": [
+              {
+                "name": "from",
+                "type": "number",
+                "kind": "number",
+                "required": true
+              },
+              {
+                "name": "to",
+                "type": "number",
+                "kind": "number",
+                "required": true
+              },
+              {
+                "name": "tone",
+                "type": "UiTone",
+                "kind": "tone",
+                "required": false
+              }
+            ]
+          },
+          "required": false,
+          "doc": "Shaded vertical spans between two x values (see Limits).",
+          "limits": {
+            "maxItems": 16
+          },
+          "since": "3.1.13-0"
+        },
+        {
+          "name": "yAxisSide",
+          "type": "'left' | 'right'",
+          "kind": "enum",
+          "values": [
+            "left",
+            "right"
+          ],
+          "required": false,
+          "since": "3.1.13-0"
+        },
+        {
+          "name": "fillGradient",
+          "type": "boolean",
+          "kind": "boolean",
+          "required": false,
+          "doc": "Fill each line series with a fading gradient.",
+          "since": "3.1.13-0"
+        },
+        {
+          "name": "selectedT",
+          "type": "number",
+          "kind": "number",
+          "required": false,
+          "doc": "A persistent vertical marker at this x.",
+          "since": "3.1.13-0"
+        },
+        {
+          "name": "baseline",
+          "type": "number",
+          "kind": "number",
+          "required": false,
+          "doc": "The y value bars grow from.",
+          "since": "3.1.13-0"
         }
       ],
-      "events": [],
+      "events": [
+        {
+          "prop": "onPointClick",
+          "hostEvent": "pointclick",
+          "payload": "number",
+          "doc": "A plain click on the plot, with the x under the pointer.",
+          "since": "3.1.13-0"
+        },
+        {
+          "prop": "onRangeSelect",
+          "hostEvent": "rangeselect",
+          "payload": "[number, number]",
+          "doc": "A horizontal drag on the plot, with the selected `[from, to]` x range.",
+          "since": "3.1.13-0"
+        }
+      ],
       "example": "<Chart series={[{ values: [] }]} />"
     },
     {
@@ -3827,6 +4099,595 @@
       ],
       "since": "3.1.13-0",
       "example": "<Tabs tabs={[{ key: 'one', label: 'Label' }]} value=\"text\" />"
+    },
+    {
+      "name": "SettingRow",
+      "element": "ui-settingrow",
+      "category": "Content",
+      "purpose": "A settings row: label, description and state chip on the left, a child control on the right.",
+      "takesChildren": true,
+      "props": [
+        {
+          "name": "label",
+          "type": "string",
+          "kind": "string",
+          "required": false
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "kind": "string",
+          "required": false
+        },
+        {
+          "name": "icon",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "iconName": true,
+          "doc": "An icon name drawn before the label."
+        },
+        {
+          "name": "state",
+          "type": "SettingRowState",
+          "kind": "object",
+          "fields": [
+            {
+              "name": "label",
+              "type": "string",
+              "kind": "string",
+              "required": true
+            },
+            {
+              "name": "tone",
+              "type": "'neutral' | 'accent' | 'good' | 'warn'",
+              "kind": "enum",
+              "values": [
+                "neutral",
+                "accent",
+                "good",
+                "warn"
+              ],
+              "required": false
+            }
+          ],
+          "interface": "SettingRowState",
+          "required": false,
+          "doc": "A short chip beside the control, for a row whose control is an action button."
+        },
+        {
+          "name": "disabled",
+          "type": "boolean",
+          "kind": "boolean",
+          "required": false
+        }
+      ],
+      "events": [],
+      "since": "3.1.13-0",
+      "example": "<SettingRow label=\"Label\" />"
+    },
+    {
+      "name": "StatusRow",
+      "element": "ui-statusrow",
+      "category": "Content",
+      "purpose": "One list row for a monitored thing: name, status chip, reading and an optional switch.",
+      "takesChildren": false,
+      "props": [
+        {
+          "name": "name",
+          "type": "string",
+          "kind": "string",
+          "required": true
+        },
+        {
+          "name": "subtitle",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "doc": "A dim line under the name."
+        },
+        {
+          "name": "icon",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "iconName": true,
+          "doc": "An icon name drawn before the name."
+        },
+        {
+          "name": "value",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "doc": "The reading, a dim line under the chip."
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "doc": "A small extra line under the reading."
+        },
+        {
+          "name": "chip",
+          "type": "StatusRowChip",
+          "kind": "object",
+          "fields": [
+            {
+              "name": "label",
+              "type": "string",
+              "kind": "string",
+              "required": true
+            },
+            {
+              "name": "tone",
+              "type": "UiColor",
+              "kind": "color",
+              "required": false
+            }
+          ],
+          "interface": "StatusRowChip",
+          "required": false
+        },
+        {
+          "name": "toggle",
+          "type": "boolean",
+          "kind": "boolean",
+          "required": false,
+          "doc": "Draws a switch at this state; fires `onToggle`. The switch flips at once, and returns to this value if you do not change it within a short wait (see Limits). Omit for none."
+        },
+        {
+          "name": "selected",
+          "type": "boolean",
+          "kind": "boolean",
+          "required": false
+        },
+        {
+          "name": "dimmed",
+          "type": "boolean",
+          "kind": "boolean",
+          "required": false,
+          "doc": "Dims the name and reading, for a thing that is switched off."
+        },
+        {
+          "name": "danger",
+          "type": "boolean",
+          "kind": "boolean",
+          "required": false,
+          "doc": "Draws the danger border."
+        }
+      ],
+      "events": [
+        {
+          "prop": "onPress",
+          "hostEvent": "press",
+          "payload": null,
+          "doc": "With this set the name is a button that selects the row."
+        },
+        {
+          "prop": "onToggle",
+          "hostEvent": "toggle",
+          "payload": "boolean"
+        }
+      ],
+      "since": "3.1.13-0",
+      "example": "<StatusRow name=\"Name\" />"
+    },
+    {
+      "name": "Calendar",
+      "element": "ui-calendar",
+      "category": "Input",
+      "purpose": "A month grid with header arrows and a year view. Days are `YYYY-MM-DD` strings.",
+      "takesChildren": false,
+      "props": [
+        {
+          "name": "month",
+          "type": "CalendarMonth",
+          "kind": "object",
+          "fields": [
+            {
+              "name": "year",
+              "type": "number",
+              "kind": "number",
+              "required": true
+            },
+            {
+              "name": "month",
+              "type": "number",
+              "kind": "number",
+              "required": true
+            }
+          ],
+          "interface": "CalendarMonth",
+          "required": false,
+          "doc": "The month to show. Defaults to the month of `selected`, else the current one. The grid also changes month by itself when the user moves it; set this to move it from code."
+        },
+        {
+          "name": "selected",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "doc": "The selected day. A day the user picks shows at once, and reverts to this value if you do not change it within a short wait (see Limits)."
+        },
+        {
+          "name": "weekStart",
+          "type": "0 | 1",
+          "kind": "number",
+          "required": false,
+          "doc": "`0` weeks start on Sunday (default), `1` on Monday."
+        },
+        {
+          "name": "min",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "doc": "Days before this one cannot be picked."
+        },
+        {
+          "name": "max",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "doc": "Days after this one cannot be picked."
+        }
+      ],
+      "events": [
+        {
+          "prop": "onPick",
+          "hostEvent": "pick",
+          "payload": "string"
+        },
+        {
+          "prop": "onMonthChange",
+          "hostEvent": "monthchange",
+          "payload": "CalendarMonth"
+        }
+      ],
+      "since": "3.1.13-0",
+      "example": "<Calendar />"
+    },
+    {
+      "name": "Brush",
+      "element": "ui-brush",
+      "category": "Input",
+      "purpose": "A strip to pan, resize and zoom a window of a time domain. Pairs with a `Chart` in axis mode.",
+      "takesChildren": false,
+      "props": [
+        {
+          "name": "domain",
+          "type": "[number, number]",
+          "kind": "tuple",
+          "items": [
+            {
+              "kind": "number"
+            },
+            {
+              "kind": "number"
+            }
+          ],
+          "required": true,
+          "doc": "The whole span the strip covers, `[start, end]`."
+        },
+        {
+          "name": "range",
+          "type": "[number, number]",
+          "kind": "tuple",
+          "items": [
+            {
+              "kind": "number"
+            },
+            {
+              "kind": "number"
+            }
+          ],
+          "required": false,
+          "doc": "The selected window, `[from, to]`. Defaults to the whole domain. The strip follows the user at once, and returns to this value if you do not change it within a short wait (see Limits)."
+        },
+        {
+          "name": "silhouette",
+          "type": "BrushPoint[]",
+          "kind": "array",
+          "item": {
+            "kind": "object",
+            "interface": "BrushPoint",
+            "fields": [
+              {
+                "name": "t",
+                "type": "number",
+                "kind": "number",
+                "required": true
+              },
+              {
+                "name": "v",
+                "type": "number",
+                "kind": "number",
+                "required": true
+              }
+            ]
+          },
+          "required": false,
+          "doc": "A faint outline of the data behind the strip (see Limits).",
+          "limits": {
+            "maxItems": 200
+          }
+        },
+        {
+          "name": "minWindowMs",
+          "type": "number",
+          "kind": "number",
+          "required": false,
+          "doc": "The narrowest window the user can make, in milliseconds."
+        },
+        {
+          "name": "ariaLabel",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "doc": "The accessible name."
+        },
+        {
+          "name": "edgeLabels",
+          "type": "boolean",
+          "kind": "boolean",
+          "required": false,
+          "doc": "Draw the start and end times at the strip's edges."
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "kind": "number",
+          "required": false,
+          "doc": "Strip height in pixels.",
+          "limits": {
+            "min": 24,
+            "max": 120
+          }
+        }
+      ],
+      "events": [
+        {
+          "prop": "onInput",
+          "hostEvent": "input",
+          "payload": "[number, number]",
+          "doc": "Fires while dragging, throttled."
+        },
+        {
+          "prop": "onChange",
+          "hostEvent": "change",
+          "payload": "[number, number]",
+          "doc": "Fires once on release."
+        }
+      ],
+      "since": "3.1.13-0",
+      "example": "<Brush domain={[0, 0]} />"
+    },
+    {
+      "name": "PromptDialog",
+      "element": "ui-prompt",
+      "category": "Composites hosted natively",
+      "purpose": "The native one-line text prompt. `open` is controlled by the app; set `error` to reject a confirm.",
+      "takesChildren": false,
+      "props": [
+        {
+          "name": "open",
+          "type": "boolean",
+          "kind": "boolean",
+          "required": true
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "kind": "string",
+          "required": true
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "kind": "string",
+          "required": false
+        },
+        {
+          "name": "placeholder",
+          "type": "string",
+          "kind": "string",
+          "required": false
+        },
+        {
+          "name": "initialValue",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "doc": "The text the field starts with each time the dialog opens."
+        },
+        {
+          "name": "maxLength",
+          "type": "number",
+          "kind": "number",
+          "required": false,
+          "doc": "Longest entry (see Limits).",
+          "limits": {
+            "min": 1,
+            "max": 200
+          }
+        },
+        {
+          "name": "confirmLabel",
+          "type": "string",
+          "kind": "string",
+          "required": false
+        },
+        {
+          "name": "cancelLabel",
+          "type": "string",
+          "kind": "string",
+          "required": false
+        },
+        {
+          "name": "required",
+          "type": "boolean",
+          "kind": "boolean",
+          "required": false,
+          "doc": "An empty entry cannot be confirmed unless this is false. Default true."
+        },
+        {
+          "name": "charset",
+          "type": "'any' | 'digits' | 'identifier'",
+          "kind": "enum",
+          "values": [
+            "any",
+            "digits",
+            "identifier"
+          ],
+          "required": false,
+          "default": "any",
+          "doc": "What the field accepts: `any` (default), `digits`, or `identifier` (letters, digits, hyphen and underscore). Enforced by the host; there is no pattern option."
+        },
+        {
+          "name": "error",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "doc": "An error message shown under the field. It blocks confirming; clear it from `onValueChange`."
+        }
+      ],
+      "events": [
+        {
+          "prop": "onValueChange",
+          "hostEvent": "input",
+          "payload": "string",
+          "doc": "Fires on every edit."
+        },
+        {
+          "prop": "onConfirm",
+          "hostEvent": "confirm",
+          "payload": "string"
+        },
+        {
+          "prop": "onCancel",
+          "hostEvent": "cancel",
+          "payload": null
+        }
+      ],
+      "since": "3.1.13-0",
+      "example": "<PromptDialog open={true} title=\"Title\" />"
+    },
+    {
+      "name": "Markdown",
+      "element": "ui-markdown",
+      "category": "Content",
+      "purpose": "Markdown text drawn by the host: paragraphs, headings, lists, bold, italic, code and https links. No HTML, no images.",
+      "takesChildren": false,
+      "props": [
+        {
+          "name": "value",
+          "type": "string",
+          "kind": "string",
+          "required": true,
+          "doc": "The markdown source (see Limits).",
+          "limits": {
+            "maxLength": 20000
+          }
+        },
+        {
+          "name": "tone",
+          "type": "UiColor",
+          "kind": "color",
+          "required": false
+        },
+        {
+          "name": "size",
+          "type": "number | string",
+          "kind": "union",
+          "of": [
+            {
+              "kind": "number"
+            },
+            {
+              "kind": "string"
+            }
+          ],
+          "required": false,
+          "doc": "Base text size; headings scale from it."
+        }
+      ],
+      "events": [],
+      "since": "3.1.13-0",
+      "example": "<Markdown value=\"text\" />"
+    },
+    {
+      "name": "Animate",
+      "element": "ui-animate",
+      "category": "Layout",
+      "purpose": "Plays an enter animation on its children, and an exit animation when `show` turns false.",
+      "takesChildren": true,
+      "props": [
+        {
+          "name": "kind",
+          "type": "'fade' | 'slide-up' | 'slide-down' | 'scale'",
+          "kind": "enum",
+          "values": [
+            "fade",
+            "slide-up",
+            "slide-down",
+            "scale"
+          ],
+          "required": false,
+          "default": "fade",
+          "doc": "`fade` (default), `slide-up`, `slide-down` or `scale`."
+        },
+        {
+          "name": "duration",
+          "type": "'fast' | 'normal' | 'slow'",
+          "kind": "enum",
+          "values": [
+            "fast",
+            "normal",
+            "slow"
+          ],
+          "required": false,
+          "default": "normal",
+          "doc": "`fast`, `normal` (default) or `slow`."
+        },
+        {
+          "name": "delay",
+          "type": "number",
+          "kind": "number",
+          "required": false,
+          "doc": "Wait before the enter animation starts, in milliseconds (see Limits)."
+        },
+        {
+          "name": "show",
+          "type": "boolean",
+          "kind": "boolean",
+          "required": false,
+          "doc": "False plays the exit, then draws nothing. Default true."
+        },
+        {
+          "name": "trigger",
+          "type": "string | number",
+          "kind": "union",
+          "of": [
+            {
+              "kind": "string"
+            },
+            {
+              "kind": "number"
+            }
+          ],
+          "required": false,
+          "doc": "Change this value to replay the enter animation."
+        },
+        {
+          "name": "grow",
+          "type": "boolean",
+          "kind": "boolean",
+          "required": false,
+          "doc": "Fill the remaining space of a `Stack`, like `Stack` `grow`."
+        }
+      ],
+      "events": [],
+      "since": "3.1.13-0",
+      "example": "<Animate><Text value=\"Hello\" /></Animate>"
     }
   ],
   "supportingTypes": [
@@ -3930,6 +4791,74 @@
           "name": "area",
           "type": "boolean",
           "kind": "boolean",
+          "required": false
+        },
+        {
+          "name": "x",
+          "type": "number[]",
+          "kind": "array",
+          "item": {
+            "kind": "number"
+          },
+          "required": false,
+          "doc": "Axis mode: the time of each value, in epoch milliseconds. Without it the index is the x."
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "kind": "string",
+          "required": false,
+          "doc": "Axis mode: the legend and tooltip name."
+        },
+        {
+          "name": "mode",
+          "type": "'line' | 'bar'",
+          "kind": "enum",
+          "values": [
+            "line",
+            "bar"
+          ],
+          "required": false,
+          "doc": "Axis mode: draw this series as `line` or `bar`; overrides the chart `mode`."
+        }
+      ]
+    },
+    {
+      "name": "ChartThreshold",
+      "fields": [
+        {
+          "name": "value",
+          "type": "number",
+          "kind": "number",
+          "required": true
+        },
+        {
+          "name": "tone",
+          "type": "UiTone",
+          "kind": "tone",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "ChartBand",
+      "fields": [
+        {
+          "name": "from",
+          "type": "number",
+          "kind": "number",
+          "required": true
+        },
+        {
+          "name": "to",
+          "type": "number",
+          "kind": "number",
+          "required": true
+        },
+        {
+          "name": "tone",
+          "type": "UiTone",
+          "kind": "tone",
           "required": false
         }
       ]
@@ -4217,6 +5146,84 @@
           "type": "string",
           "kind": "string",
           "required": false
+        }
+      ]
+    },
+    {
+      "name": "SettingRowState",
+      "doc": "The state chip a `SettingRow` can carry beside its control.",
+      "fields": [
+        {
+          "name": "label",
+          "type": "string",
+          "kind": "string",
+          "required": true
+        },
+        {
+          "name": "tone",
+          "type": "'neutral' | 'accent' | 'good' | 'warn'",
+          "kind": "enum",
+          "values": [
+            "neutral",
+            "accent",
+            "good",
+            "warn"
+          ],
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "StatusRowChip",
+      "doc": "The chip on a `StatusRow`.",
+      "fields": [
+        {
+          "name": "label",
+          "type": "string",
+          "kind": "string",
+          "required": true
+        },
+        {
+          "name": "tone",
+          "type": "UiColor",
+          "kind": "color",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "CalendarMonth",
+      "doc": "A month shown by `Calendar`: `month` runs 1 to 12.",
+      "fields": [
+        {
+          "name": "year",
+          "type": "number",
+          "kind": "number",
+          "required": true
+        },
+        {
+          "name": "month",
+          "type": "number",
+          "kind": "number",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "BrushPoint",
+      "doc": "A point of the silhouette behind a `Brush`.",
+      "fields": [
+        {
+          "name": "t",
+          "type": "number",
+          "kind": "number",
+          "required": true
+        },
+        {
+          "name": "v",
+          "type": "number",
+          "kind": "number",
+          "required": true
         }
       ]
     }
@@ -5072,6 +6079,23 @@
     "Slider.unit": {
       "maxLength": 8
     },
+    "Chart.series": {
+      "maxItems": 8
+    },
+    "Chart.height": {
+      "min": 40,
+      "max": 600
+    },
+    "Chart.decimals": {
+      "min": 0,
+      "max": 4
+    },
+    "Chart.thresholds": {
+      "maxItems": 8
+    },
+    "Chart.bands": {
+      "maxItems": 16
+    },
     "ConfirmDialog.bullets": {
       "maxItems": 20
     },
@@ -5087,6 +6111,20 @@
     },
     "Notice.actions": {
       "maxItems": 3
+    },
+    "Brush.silhouette": {
+      "maxItems": 200
+    },
+    "Brush.height": {
+      "min": 24,
+      "max": 120
+    },
+    "PromptDialog.maxLength": {
+      "min": 1,
+      "max": 200
+    },
+    "Markdown.value": {
+      "maxLength": 20000
     }
   },
   "recipes": [

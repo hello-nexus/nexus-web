@@ -21,10 +21,19 @@ const LIMIT_BINDINGS = [
   { component: 'Swatches', prop: 'colors', constant: 'MAX_SWATCHES', as: 'maxItems' },
   { component: 'Notice', prop: 'actions', constant: 'MAX_ACTIONS', as: 'maxItems' },
   { component: 'ConfirmDialog', prop: 'bullets', constant: 'MAX_BULLETS', as: 'maxItems' },
+  { component: 'Chart', prop: 'series', constant: 'MAX_CHART_SERIES', as: 'maxItems' },
+  { component: 'Chart', prop: 'thresholds', constant: 'MAX_CHART_THRESHOLDS', as: 'maxItems' },
+  { component: 'Chart', prop: 'bands', constant: 'MAX_CHART_BANDS', as: 'maxItems' },
+  { component: 'Chart', prop: 'decimals', constant: 'MAX_DECIMALS', as: 'range', min: 0 },
+  { component: 'Chart', prop: 'height', constant: 'CHART_HEIGHT', as: 'range' },
+  { component: 'Brush', prop: 'height', constant: 'BRUSH_HEIGHT', as: 'range' },
+  { component: 'Brush', prop: 'silhouette', constant: 'MAX_SILHOUETTE', as: 'maxItems' },
+  { component: 'Markdown', prop: 'value', constant: 'MAX_MARKDOWN_LENGTH', as: 'maxLength' },
+  { component: 'PromptDialog', prop: 'maxLength', constant: 'MAX_PROMPT_LENGTH', as: 'range', min: 1 },
 ];
 
-// MAX_TEXT caps each string entry of a list, not a prop of its own.
-const UNBOUND_LIMITS = ['MAX_TEXT'];
+// MAX_TEXT and MAX_CHART_POINTS cap each entry of a list, not a prop of their own.
+const UNBOUND_LIMITS = ['MAX_TEXT', 'MAX_CHART_POINTS'];
 
 function numeric(node) {
   if (ts.isNumericLiteral(node)) return Number(node.text);
