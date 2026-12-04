@@ -13,6 +13,7 @@ import {
   uploadRyujinMedia,
   canUploadRyujinMedia,
   RYUJIN_MAX_BRIGHTNESS,
+  RYUJIN_NO_COOLER,
   RYUJIN_MIN_BRIGHTNESS,
   type RyujinDisplayPatch,
   type RyujinDisplayState,
@@ -33,6 +34,7 @@ const FAILED_REASON_KEYS: Record<string, string> = {
   controlOff: 'devices.asus-ryujin-extreme.mediaReasonControlOff',
   bulkUnavailable: 'devices.asus-ryujin-extreme.mediaReasonBulkUnavailable',
   bulkInUse: 'devices.asus-ryujin-extreme.mediaReasonBulkInUse',
+  wrongCooler: 'devices.asus-ryujin-extreme.mediaReasonWrongCooler',
 };
 const SCREEN_MODES: readonly RyujinScreenMode[] = ['monitor', 'image'];
 const WHITE_SCREEN_MODES: readonly RyujinScreenMode[] = ['default', 'image'];
@@ -128,7 +130,10 @@ export function AsusRyujinExtremeDevicePage() {
         awaitTimerRef.current = window.setTimeout(() => setAwaitingUpload(false), AWAIT_UPLOAD_MS);
       }
     } else {
-      push({ title: t('devices.asus-ryujin-extreme.uploadFailedTitle'), body: result?.msg || t('devices.asus-ryujin-extreme.uploadFailedBody') });
+      push({
+        title: t('devices.asus-ryujin-extreme.uploadFailedTitle'),
+        body: result?.msg === RYUJIN_NO_COOLER ? t('devices.asus-ryujin-extreme.uploadNoCooler') : result?.msg || t('devices.asus-ryujin-extreme.uploadFailedBody'),
+      });
     }
     const seq = ++seqRef.current;
     const next = await getRyujinDisplay();

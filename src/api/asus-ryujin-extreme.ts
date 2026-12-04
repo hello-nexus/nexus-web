@@ -39,6 +39,9 @@ export interface RyujinDisplayPatch {
   screenMode?: RyujinScreenMode;
 }
 
+/** The message the service gives when a pick is refused because no cooler is attached. */
+export const RYUJIN_NO_COOLER = 'noCooler';
+
 export const RYUJIN_MIN_BRIGHTNESS = 10;
 export const RYUJIN_MAX_BRIGHTNESS = 100;
 

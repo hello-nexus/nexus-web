@@ -25,6 +25,7 @@ vi.mock('../../../api/asus-ryujin-extreme', () => ({
   canUploadRyujinMedia: () => mockCanUpload(),
   RYUJIN_MIN_BRIGHTNESS: 10,
   RYUJIN_MAX_BRIGHTNESS: 100,
+  RYUJIN_NO_COOLER: 'noCooler',
 }));
 
 const base = {
@@ -189,6 +190,21 @@ describe('AsusRyujinExtremeDevicePage', () => {
     expect(mockGet).not.toHaveBeenCalled();
     await act(async () => { release(true); });
   });
+  it('shows its own translated text when the pick is refused for lack of a cooler', async () => {
+    mockUpload.mockResolvedValue({ ok: false, msg: 'noCooler' });
+    await mount({ ...base, screenMode: 'image' });
+    await act(async () => {
+      fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['x'], 'a.gif')] } });
+    });
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(expect.objectContaining({ body: 'devices.asus-ryujin-extreme.uploadNoCooler' })));
+  });
+
+  it('a pick made for another cooler model shows its translated reason, not service text', async () => {
+    await mount({ ...base, screenMode: 'image', mediaName: 'a.gif', uploadState: 'failed', uploadReason: 'wrongCooler', uploadMessage: 'english service text' });
+    expect(screen.getByText('devices.asus-ryujin-extreme.mediaReasonWrongCooler')).toBeInTheDocument();
+    expect(screen.queryByText(/english service text/)).toBeNull();
+  });
+
   it('a White Edition offers brightness and the stored GIF only, with the built-in animation as its other mode', async () => {
     await mount({ ...base, model: 'white', screenMode: 'default' });
     expect(screen.getByRole('slider', { name: /brightnessAria/ })).toBeInTheDocument();
