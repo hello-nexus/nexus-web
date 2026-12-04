@@ -1,20 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { APP_TOPICS, MAX_TOPIC_SUBSCRIPTIONS, TOPIC_MIN_INTERVAL_MS, createAppTopics, type TopicMessage } from '../appTopics';
+import { APP_TOPICS, MAX_TOPIC_SUBSCRIPTIONS, TOPIC_MIN_INTERVAL_MS, _resetAppTopicsForTests, createAppTopics, type TopicMessage } from '../appTopics';
 
-function setup(allowed: string[], dispatch = vi.fn().mockResolvedValue({ ok: true, result: { n: 1 } })) {
+let calls = 0;
+function setup(allowed: string[], dispatch = vi.fn().mockImplementation(async () => ({ ok: true, result: { n: ++calls } }))) {
   const listeners = new Map<string, Set<() => void>>();
   const mux = {
     subscribe: vi.fn((t: string, l: () => void) => { (listeners.get(t) ?? listeners.set(t, new Set()).get(t)!).add(l); }),
     unsubscribe: vi.fn((t: string, l: () => void) => { listeners.get(t)?.delete(l); }),
   };
-  const topics = createAppTopics({ getAllowed: () => allowed, dispatch, getMux: () => mux });
+  const topics = createAppTopics({ appId: 'com.test.a', getAllowed: () => allowed, dispatch, getMux: () => mux });
   const frame = (t: string) => { for (const l of [...(listeners.get(t) ?? [])]) l(); };
   return { topics, dispatch, mux, frame };
 }
 
 describe('createAppTopics', () => {
-  beforeEach(() => { vi.useFakeTimers(); });
-  afterEach(() => { vi.useRealTimers(); });
+  beforeEach(() => { vi.useFakeTimers(); calls = 0; });
+  afterEach(() => { _resetAppTopicsForTests(); vi.useRealTimers(); });
 
   it('the allowlist is explicit and excludes fps, cooling and lighting', () => {
     expect(Object.keys(APP_TOPICS).sort()).toEqual(['displays.list', 'media.nowPlaying']);
@@ -89,9 +90,78 @@ describe('createAppTopics', () => {
     expect(topics.subscribe('media.nowPlaying', () => {})).toEqual({ ok: false, error: 'too many topic subscriptions' });
   });
 
-  it('polls slowly when there is no socket', async () => {
+  it('shares one refetch among every subscriber of an app topic, across workers', async () => {
+    const { topics, dispatch, frame } = setup(['displays.list']);
+    const other = createAppTopics({ appId: 'com.test.a', getAllowed: () => ['displays.list'], dispatch, getMux: () => null });
+    const a: TopicMessage[] = [];
+    const b: TopicMessage[] = [];
+    const c: TopicMessage[] = [];
+    topics.subscribe('displays.list', (m) => a.push(m));
+    topics.subscribe('displays.list', (m) => b.push(m));
+    await vi.advanceTimersByTimeAsync(0);
+    other.subscribe('displays.list', (m) => c.push(m));
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(a).toHaveLength(1);
+    expect(b).toHaveLength(1);
+    expect(c).toEqual(a);
+    await vi.advanceTimersByTimeAsync(TOPIC_MIN_INTERVAL_MS);
+    frame('displays');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(c).toHaveLength(2);
+  });
+
+  it('keeps apps apart and releases the socket only with the last subscriber', async () => {
+    const { topics, dispatch, mux } = setup(['media.nowPlaying']);
+    const otherApp = createAppTopics({ appId: 'com.test.b', getAllowed: () => ['media.nowPlaying'], dispatch, getMux: () => mux });
+    const r1 = topics.subscribe('media.nowPlaying', () => {});
+    const r2 = topics.subscribe('media.nowPlaying', () => {});
+    otherApp.subscribe('media.nowPlaying', () => {});
+    expect(mux.subscribe).toHaveBeenCalledTimes(2);
+    if (r1.ok) topics.unsubscribe(r1.id);
+    expect(mux.unsubscribe).not.toHaveBeenCalled();
+    if (r2.ok) topics.unsubscribe(r2.id);
+    expect(mux.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not deliver a successful result identical to the last one', async () => {
+    const dispatch = vi.fn().mockResolvedValue({ ok: true, result: { same: true } });
+    const { topics, frame } = setup(['media.nowPlaying'], dispatch);
+    const got: TopicMessage[] = [];
+    topics.subscribe('media.nowPlaying', (m) => got.push(m));
+    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 3; i++) { frame('media'); await vi.advanceTimersByTimeAsync(TOPIC_MIN_INTERVAL_MS); }
+    expect(dispatch.mock.calls.length).toBeGreaterThan(2);
+    expect(got).toHaveLength(1);
+  });
+
+  it('attaches to a socket that appears after subscribe, then stops fast polling', async () => {
     const dispatch = vi.fn().mockResolvedValue({ ok: true, result: 1 });
-    const topics = createAppTopics({ getAllowed: () => ['media.nowPlaying'], dispatch, getMux: () => null });
+    let mux: { subscribe: ReturnType<typeof vi.fn>; unsubscribe: ReturnType<typeof vi.fn> } | null = null;
+    const topics = createAppTopics({ appId: 'com.test.a', getAllowed: () => ['media.nowPlaying'], dispatch, getMux: () => mux });
+    topics.subscribe('media.nowPlaying', () => {});
+    await vi.advanceTimersByTimeAsync(0);
+    mux = { subscribe: vi.fn(), unsubscribe: vi.fn() };
+    topics.attachMux();
+    expect(mux.subscribe).toHaveBeenCalledWith('media', expect.any(Function));
+    const before = dispatch.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(dispatch.mock.calls.length - before).toBeLessThanOrEqual(1);
+  });
+
+  it('never refreshes displays.list faster than 30 seconds without a socket', async () => {
+    const dispatch = vi.fn().mockResolvedValue({ ok: true, result: 1 });
+    const topics = createAppTopics({ appId: 'com.test.a', getAllowed: () => ['displays.list'], dispatch, getMux: () => null });
+    topics.subscribe('displays.list', () => {});
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(dispatch).toHaveBeenCalledTimes(2);
+  });
+
+  it('polls media slowly when there is no socket', async () => {
+    const dispatch = vi.fn().mockResolvedValue({ ok: true, result: 1 });
+    const topics = createAppTopics({ appId: 'com.test.a', getAllowed: () => ['media.nowPlaying'], dispatch, getMux: () => null });
     topics.subscribe('media.nowPlaying', () => {});
     await vi.advanceTimersByTimeAsync(5_000);
     expect(dispatch).toHaveBeenCalledTimes(2);

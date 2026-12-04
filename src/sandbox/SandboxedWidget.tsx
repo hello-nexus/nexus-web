@@ -221,11 +221,13 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
   // The worker's api is created once, so dispatch reads the newest handler (the manifest allowlist can change).
   const onDispatchRef = useRef(onDispatch);
   onDispatchRef.current = onDispatch;
+  const cacheKeyRef = useRef('');
   const dispatchAllowRef = useRef(dispatchAllow);
   dispatchAllowRef.current = dispatchAllow;
   const mux = useMultiplex();
   const muxRef = useRef(mux);
   muxRef.current = mux;
+  useEffect(() => { if (mux) liveWidgets.get(cacheKeyRef.current)?.topics?.attachMux(); }, [mux]);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const appDataEnabled = !!appData && !preview;
   const appDataEpoch = useSyncExternalStore(subscribeAppDataEpoch, getAppDataEpoch);
@@ -237,6 +239,7 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
   // from ever being reused for a live mount. The bundle URL is part of it:
   // useSdkBundle mints one per app version, so a new URL means updated code.
   const cacheKey = `${widgetId}:${instanceId}:${surface ?? 'cell'}${preview ? ':preview' : ''}:${entryUrl}${appDataEnabled ? `:${appDataEpoch}` : ''}`;
+  cacheKeyRef.current = cacheKey;
   const notePress = useCallback(() => {
     const e = liveWidgets.get(cacheKey);
     if (e) e.pressedAt = e.touchedAt = performance.now();
@@ -304,6 +307,7 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
       const topics = preview
         ? null
         : createAppTopics({
+            appId: widgetId,
             getAllowed: () => dispatchAllowRef.current ?? [],
             dispatch: (action) => onDispatchRef.current?.(action) ?? Promise.resolve(null),
             getMux: () => muxRef.current,

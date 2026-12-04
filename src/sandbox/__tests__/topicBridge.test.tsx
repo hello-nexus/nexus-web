@@ -1,6 +1,7 @@
 // Host bridge for useTopic: the manifest dispatch allowlist gates a topic, the worker only ever sees the dispatch result, and a preview gets no bridge.
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, act } from '@testing-library/react';
+import { _resetAppTopicsForTests } from '../appTopics';
 import type { SandboxContext } from '../host';
 
 async function loadSandbox() {
@@ -27,6 +28,7 @@ describe('SandboxedWidget topic bridge', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => {
     cleanup();
+    _resetAppTopicsForTests();
     vi.useRealTimers();
     vi.doUnmock('../host');
     vi.doUnmock('../RemoteTree');
@@ -46,8 +48,9 @@ describe('SandboxedWidget topic bridge', () => {
 
   it('delivers the dispatch result of a granted topic and re-fetches on a socket frame', async () => {
     const { SandboxedWidget, spawnSpy, emit } = await loadSandbox();
-    const onDispatch = vi.fn().mockResolvedValue({ ok: true, result: { variant: 'x' } });
-    render(<SandboxedWidget runtimeUrl="blob:rt" entryUrl="blob:v1" widgetId="com.example.a" instanceId="i" onDispatch={onDispatch} dispatchAllow={['media.nowPlaying']} />);
+    let n = 0;
+    const onDispatch = vi.fn().mockImplementation(async () => ({ ok: true, result: { variant: ++n } }));
+    render(<SandboxedWidget runtimeUrl="blob:rt" entryUrl="blob:v1" widgetId="com.example.b" instanceId="i" onDispatch={onDispatch} dispatchAllow={['media.nowPlaying']} />);
     const context = spawnSpy.mock.calls[0][2] as SandboxContext;
     const got: unknown[] = [];
     const res = await context.api.subscribeTopic!('media.nowPlaying', (m) => got.push(m));
@@ -56,7 +59,7 @@ describe('SandboxedWidget topic bridge', () => {
     emit('media');
     await act(async () => { await vi.advanceTimersByTimeAsync(600); });
     expect(onDispatch).toHaveBeenCalledWith('media.nowPlaying');
-    expect(got).toEqual([{ ok: true, result: { variant: 'x' } }, { ok: true, result: { variant: 'x' } }]);
+    expect(got).toEqual([{ ok: true, result: { variant: 1 } }, { ok: true, result: { variant: 2 } }]);
   });
 
   it('exposes no topic bridge in preview', async () => {
