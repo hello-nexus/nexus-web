@@ -42,8 +42,9 @@ function widget(over: Partial<WingmanWidget> = {}): WingmanWidget {
     id: 'local.wingman.weather', name: 'Weather', version: '1.0.0', description: 'Local forecast',
     sizes: ['2x2', '4x2'], defaultSize: '4x2', sensorsRead: [], appData: false,
     requested: { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] },
-    approved: { hosts: [], actions: [] },
-    pending: { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] },
+    // Device actions are approved from the start; only the internet host waits.
+    approved: { hosts: [], actions: ['lighting.setColor'] },
+    pending: { hosts: ['api.open-meteo.com'], actions: [] },
     errorCount: 0,
     ...over,
   };
@@ -163,7 +164,7 @@ describe('widgets workspace', () => {
     expect(notice.compareDocumentPosition(stage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const approveAll = screen.getAllByRole('button', { name: 'wingman.widgets.approveAll' })[0];
     fireEvent.click(approveAll);
-    expect(approveWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] });
+    expect(approveWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'] });
     await waitFor(() => expect(screen.queryByText(/approvalTitle/)).toBeNull());
   });
 
@@ -171,9 +172,17 @@ describe('widgets workspace', () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
     vi.mocked(approveWingmanWidget).mockResolvedValue(approvedAll);
     render(<Harness />);
-    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('grants=|'));
+    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent(/grants=$/));
     fireEvent.click((await screen.findAllByRole('button', { name: 'wingman.widgets.approveAll' }))[0]);
-    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('grants=api.open-meteo.com,|,lighting.setColor'));
+    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('grants=api.open-meteo.com'));
+  });
+
+  it('lists only the internet host for approval: the device action the widget declares has no row and no button', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    render(<Harness />);
+    await screen.findAllByText('api.open-meteo.com');
+    expect(screen.queryByText(/lighting\.setColor/)).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'wingman.widgets.approve' })).toHaveLength(1);
   });
 
   it('approves and revokes single entries from the selected list entry', async () => {

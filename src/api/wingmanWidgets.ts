@@ -47,12 +47,11 @@ export interface WingmanWidgetFrame {
 
 export interface WingmanWidgetGrant {
   hosts?: string[];
-  actions?: string[];
   all?: boolean;
 }
 
 export function hasPendingAccess(widget: WingmanWidget): boolean {
-  return widget.pending.hosts.length > 0 || widget.pending.actions.length > 0;
+  return widget.pending.hosts.length > 0;
 }
 
 export async function fetchWingmanWidgets(): Promise<WingmanWidget[] | null> {
