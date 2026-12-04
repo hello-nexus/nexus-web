@@ -74,7 +74,9 @@ Always set `default`. `useSettings()` returns the stored values, and a value the
 
 ## What `nexus-app validate` checks
 
-Errors exit with code 1:
+It checks the manifest (below) and the source against the SDK catalog: unknown components, props, enum values and icons, values outside a documented limit, hooks and actions used without their capability, `min_nexus_version` for newer components, and the traps in [Gotchas](gotchas.md). The source checks and the `--json` output are in [Authoring for AI agents](ai-authoring.md). Each message is followed by `[code]` and, where there is one, a `fix:` line.
+
+Errors exit with code 1 (exit code 2 means the folder could not be read):
 
 | Message | Meaning |
 | --- | --- |
@@ -100,6 +102,11 @@ Errors exit with code 1:
 | `manifest.listed must be a boolean` | wrong type |
 | `manifest.capabilities must be an object` | wrong type |
 | `capability "<key>" must be a string array` / `capability "<key>" must be a boolean` | wrong capability value type |
+| `net.fetch entry "<host>" must be a bare host name, not a URL` | a URL where a host name goes |
+| `net.fetch entry "<host>" is a Nexus cloud host; apps must not call Nexus services` | `hellonexus.com` or a subdomain |
+| `settings[<i>].type "<type>" is not a setting type` | a type outside the list above |
+| `settings[<i>] "<key>" is a <type> setting, so its default must be a <kind>` | a default of the wrong type, outside `min` and `max`, or not one of `options` |
+| `manifest.min_nexus_version is missing, but the app uses features newer than Nexus <version>` | the app uses a newer component, prop or hook (also raised when the field is too low) |
 
 Warnings do not fail validation:
 

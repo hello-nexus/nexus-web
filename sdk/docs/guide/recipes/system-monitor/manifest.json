@@ -1,0 +1,18 @@
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.system-monitor",
+  "name": "System Monitor",
+  "version": "0.1.0",
+  "description": "CPU load, GPU temperature and memory use at a glance.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13-0",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x2", "4x2"],
+  "default_size": "4x2",
+  "capabilities": {
+    "sensors.read": ["cpu.*", "gpu.*", "memory.*"],
+    "config": false,
+    "code": "worker"
+  }
+}

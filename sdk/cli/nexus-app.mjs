@@ -7,7 +7,8 @@
 //   nexus-app build [dir]      bundle index.tsx -> widget.mjs (LIGHT; the host provides the runtime),
 //                              and renderer.ts -> renderer.mjs (self-contained) when present
 //   nexus-app dev [dir]        the same bundle, rebuilt on every save (esbuild watch, unminified)
-//   nexus-app validate [dir]   check the manifest + entry are well-formed (index.tsx, or widget.mjs for a hand-written app)
+//   nexus-app validate [dir]   check the manifest and the source (index.tsx, or widget.mjs for a hand-written app)
+//                              against the SDK catalog; every finding carries a suggested fix (--json for agents)
 //
 // `build` externalises react / react/jsx-runtime / @hello-nexus/sdk / @hello-nexus/sdk/ui
 // to thin shims that read globalThis.__nexusRuntime (populated once by the host-shared
@@ -24,6 +25,7 @@ import { mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync, statSy
 import { join, dirname, resolve, isAbsolute, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as SCHEMA from './schema.mjs';
+import { validateApp, formatText, toJson } from './validate.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)); // sdk/cli
 const IN_TREE_RUNTIME = join(HERE, '..', 'runtime'); // sdk/runtime (dev fallback)
@@ -197,96 +199,24 @@ async function cmdDev(appDir, opts) {
   await new Promise(() => {}); // keep alive until interrupted
 }
 
-// nexus.app/1 capability keys: array allowlists vs boolean flags vs the code model.
-// The vocabulary lives in schema.mjs, shared with the developer guide generator.
-const ARRAY_CAPS = new Set(SCHEMA.ARRAY_CAPS);
-const BOOL_CAPS = new Set(SCHEMA.BOOL_CAPS);
-const KNOWN_SURFACES = new Set(SCHEMA.KNOWN_SURFACES);
-const LEGACY_SURFACES = new Set(SCHEMA.LEGACY_SURFACES);
-const KNOWN_SIZES = new Set(SCHEMA.KNOWN_SIZES);
-
-function cmdValidate(appDir) {
-  const dir = abs(appDir);
-  const errors = [], warns = [];
-  // A hand-written app has no index.tsx: its widget.mjs is the source.
-  if (!existsSync(join(dir, 'index.tsx')) && !existsSync(join(dir, 'widget.mjs'))) errors.push('missing index.tsx (or widget.mjs for a hand-written app)');
-  const mPath = join(dir, 'manifest.json');
-  if (!existsSync(mPath)) {
-    errors.push('missing manifest.json');
-  } else {
-    let m;
-    try { m = JSON.parse(readFileSync(mPath, 'utf8')); }
-    catch (e) { errors.push(`manifest.json is not valid JSON: ${e.message}`); }
-    if (m) {
-      if (!SCHEMA.SCHEMA_IDS.includes(m.schema)) errors.push('manifest.schema must be "nexus.app/1"; the host skips any other value');
-      if (!SCHEMA.isValidAppId(m.id)) errors.push('manifest.id must be a reverse-DNS string (e.g. com.you.myapp): lowercase letters, digits, dots and hyphens, starting with a letter');
-      if (typeof m.name !== 'string' || !m.name) errors.push('manifest.name is required');
-      if (typeof m.version !== 'string' || !/^\d+\.\d+\.\d+/.test(m.version)) errors.push('manifest.version must be semver (e.g. 0.1.0)');
-      if (m.runtime !== 'sdk') errors.push('manifest.runtime must be "sdk"; the host skips an app without it');
-      if (m.page != null && typeof m.page !== 'boolean') errors.push('manifest.page must be a boolean');
-      if (m.surfaces != null) {
-        if (!Array.isArray(m.surfaces)) errors.push('manifest.surfaces must be an array');
-        else for (const x of m.surfaces) {
-          // 'dashboard' predates the panel-surface vocabulary; the host accepts it and it restricts nothing.
-          if (typeof x !== 'string') errors.push('manifest.surfaces entries must be strings');
-          else if (!LEGACY_SURFACES.has(x) && !KNOWN_SURFACES.has(x)) warns.push(`unknown surface "${x}" (known: ${[...KNOWN_SURFACES].join(', ')})`);
-        }
-      }
-      if (m.sizes != null) {
-        if (!Array.isArray(m.sizes)) errors.push('manifest.sizes must be an array');
-        else for (const x of m.sizes) {
-          if (typeof x !== 'string') errors.push('manifest.sizes entries must be strings');
-          else if (!KNOWN_SIZES.has(x)) errors.push(`unknown size "${x}" (known: ${[...KNOWN_SIZES].join(', ')})`);
-        }
-      }
-      if (m.default_size != null && Array.isArray(m.sizes) && !m.sizes.includes(m.default_size)) {
-        errors.push(`manifest.default_size "${m.default_size}" is not one of manifest.sizes`);
-      }
-      if (m.grid_sizes != null) {
-        if (!Array.isArray(m.grid_sizes)) errors.push('manifest.grid_sizes must be an array');
-        else if (Array.isArray(m.sizes)) for (const x of m.grid_sizes) {
-          if (!m.sizes.includes(x)) errors.push(`manifest.grid_sizes entry "${x}" is not one of manifest.sizes`);
-        }
-      }
-      if (m.freeform != null && typeof m.freeform !== 'boolean') errors.push('manifest.freeform must be a boolean');
-      if (m.settings != null) {
-        if (!Array.isArray(m.settings)) errors.push('manifest.settings must be an array');
-        else m.settings.forEach((entry, i) => {
-          if (entry == null || typeof entry !== 'object' || Array.isArray(entry)) { errors.push(`settings[${i}] must be an object`); return; }
-          if (typeof entry.key !== 'string' || !entry.key) errors.push(`settings[${i}].key is required`);
-          if (typeof entry.type !== 'string' || !entry.type) errors.push(`settings[${i}].type is required`);
-          if (typeof entry.label !== 'string' || !entry.label) warns.push(`settings[${i}].label is missing`);
-        });
-      }
-      if (m.renderers != null) {
-        if (!Array.isArray(m.renderers) || m.renderers.some((x) => typeof x !== 'string')) errors.push('manifest.renderers must be a string array');
-        else for (const x of m.renderers) {
-          // Built from renderer.ts by `build`, so a built file or its source both satisfy this.
-          const rel = x.replace(/\\/g, '/');
-          if (rel.startsWith('/') || rel.split('/').includes('..')) errors.push(`manifest.renderers entry "${x}" must be a path inside the app`);
-          else if (!existsSync(join(dir, rel)) && !(rel === 'renderer.mjs' && rendererEntry(dir))) errors.push(`manifest.renderers entry "${x}" does not exist (run \`nexus-app build\`)`);
-        }
-      }
-      if (m.listed != null && typeof m.listed !== 'boolean') errors.push('manifest.listed must be a boolean');
-      if (m.capabilities != null) {
-        if (typeof m.capabilities !== 'object' || Array.isArray(m.capabilities)) errors.push('manifest.capabilities must be an object');
-        else for (const [k, v] of Object.entries(m.capabilities)) {
-          if (ARRAY_CAPS.has(k)) {
-            if (!Array.isArray(v) || v.some((x) => typeof x !== 'string')) errors.push(`capability "${k}" must be a string array`);
-          } else if (BOOL_CAPS.has(k)) {
-            if (typeof v !== 'boolean') errors.push(`capability "${k}" must be a boolean`);
-          } else if (k === 'code') {
-            if (v !== 'worker') warns.push('capability "code" is usually "worker"');
-          } else {
-            warns.push(`unknown capability "${k}"`);
-          }
-        }
-      }
-    }
+// Exit codes: 0 no errors, 1 errors found, 2 folder unreadable or command misused, 3 internal failure. With --json stdout is one JSON document.
+function cmdValidate(appDir, { json }) {
+  let result;
+  try { result = validateApp(appDir); } catch (e) {
+    const code = e.exitCode ?? 3;
+    const message = code === 3 ? `${e.message}. This is a bug in nexus-app validate; please report it with the app that triggers it` : e.message;
+    if (json) console.log(JSON.stringify({ ok: false, fatal: message, exitCode: code }));
+    else console.error(`error: ${message}`);
+    process.exit(code);
   }
-  for (const w of warns) console.warn(`warn: ${w}`);
-  if (errors.length) { for (const e of errors) console.error(`error: ${e}`); process.exit(1); }
-  console.log(`ok: ${appDir} validates${warns.length ? ` (${warns.length} warning${warns.length > 1 ? 's' : ''})` : ''}`);
+  const summary = toJson(appDir, result);
+  if (json) {
+    console.log(JSON.stringify(summary, null, 2));
+  } else {
+    for (const line of formatText(result.diagnostics)) (line.startsWith('error') || line.startsWith('  fix') ? console.error : console.warn)(line);
+    if (summary.ok) console.log(`ok: ${appDir} validates${summary.warnings ? ` (${summary.warnings} warning${summary.warnings > 1 ? 's' : ''})` : ''}`);
+  }
+  if (!summary.ok) process.exit(1);
 }
 
 function cmdNew(appDir) {
@@ -405,10 +335,13 @@ switch (cmd) {
   case 'dev':
     await cmdDev(dirArg, { sourcemap: flags.has('--sourcemap') });
     break;
-  case 'validate':
-    cmdValidate(dirArg);
+  case 'validate': {
+    const unknown = [...flags].filter((f) => f !== '--json');
+    if (unknown.length) { console.error(`error: unknown option ${unknown.join(', ')} (validate takes --json)`); process.exit(2); }
+    cmdValidate(dirArg, { json: flags.has('--json') });
     break;
+  }
   default:
-    console.log('nexus-app - Nexus SDK app CLI\n\n  new <dir>        scaffold a starter app\n  build [dir]      bundle index.tsx -> widget.mjs  (--dev, --sourcemap)\n  dev [dir]        rebuild widget.mjs on change (unminified)\n  validate [dir]   check manifest + entry against nexus.app/1\n\nbuild, dev and validate default to the current directory.');
-    if (cmd && cmd !== '--help' && cmd !== '-h') process.exit(1);
+    console.log('nexus-app - Nexus SDK app CLI\n\n  new <dir>        scaffold a starter app\n  build [dir]      bundle index.tsx -> widget.mjs  (--dev, --sourcemap)\n  dev [dir]        rebuild widget.mjs on change (unminified)\n  validate [dir]   check manifest + source against nexus.app/1 and the SDK catalog  (--json)\n                   exit 0 no errors, 1 errors found, 2 folder unreadable or misuse, 3 internal failure\n\nbuild, dev and validate default to the current directory.');
+    if (cmd && cmd !== '--help' && cmd !== '-h') process.exit(2);
 }

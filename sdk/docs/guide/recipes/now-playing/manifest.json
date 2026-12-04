@@ -1,0 +1,18 @@
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.now-playing",
+  "name": "Now Playing",
+  "version": "0.1.0",
+  "description": "The current song with transport buttons.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.11",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x2", "4x4"],
+  "default_size": "4x2",
+  "capabilities": {
+    "dispatch": ["media.nowPlaying", "media.transport"],
+    "config": false,
+    "code": "worker"
+  }
+}

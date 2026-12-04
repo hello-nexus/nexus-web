@@ -89,3 +89,44 @@ export const REACT_EXPORTS = [
 ];
 export const JSX_EXPORTS = ['jsx', 'jsxs', 'jsxDEV', 'Fragment'];
 
+
+// ---- Version floor ---------------------------------------------------------------------
+export const BASELINE_NEXUS_VERSION = '3.1.11';
+export const NEXT_RELEASE = '3.1.13';
+// First Nexus version with each name newer than the baseline (`Comp`, `Comp.prop`, `hook`); only ever grows. NEXT is NEXT_RELEASE's lowest prerelease, so its betas pass.
+const NEXT = `${NEXT_RELEASE}-0`;
+export const SINCE = {
+  'Checkbox': NEXT, 'Avatar': NEXT, 'Stat': NEXT, 'InfoRows': NEXT, 'Pager': NEXT, 'Swatches': NEXT,
+  'InfoTip': NEXT, 'Notice': NEXT, 'Tabs': NEXT, 'Text.fit': NEXT, 'Text.maxLines': NEXT, 'Text.href': NEXT,
+  'Icon.weatherCode': NEXT, 'Icon.night': NEXT, 'Ring.smooth': NEXT, 'Bar.smooth': NEXT, 'Range.smooth': NEXT,
+  'Gauge.smooth': NEXT, 'Sparkline.height': NEXT, 'Sparkline.fill': NEXT, 'Sparkline.strokeWidth': NEXT,
+  'Sparkline.sampleCount': NEXT, 'Slider.info': NEXT, 'Slider.editable': NEXT, 'Slider.showRange': NEXT,
+  'Slider.zeroMarker': NEXT, 'Slider.marker': NEXT, 'Slider.band': NEXT, 'Slider.fillCap': NEXT,
+  'Slider.format': NEXT, 'Slider.unit': NEXT, 'Button.loading': NEXT, 'Button.pill': NEXT,
+  'Button.status': NEXT, 'Stepper.orientation': NEXT, 'Stepper.pad': NEXT, 'Input.invalid': NEXT,
+  'Input.sanitize': NEXT, 'Input.onFocused': NEXT, 'Toggle.showLabel': NEXT, 'Toggle.size': NEXT,
+  'Toggle.mixed': NEXT, 'Select.accentValue': NEXT, 'Select.triggerIconOnly': NEXT, 'Select.ariaLabel': NEXT,
+  'ChipGroup.multiple': NEXT, 'ChipGroup.wrap': NEXT, 'ChipGroup.fullWidth': NEXT, 'ChipGroup.ariaLabel': NEXT,
+  'ChipGroup.onChangeMultiple': NEXT, 'Card.icon': NEXT, 'Card.compact': NEXT, 'Card.selected': NEXT,
+  'Card.pressed': NEXT, 'Card.truncateSubtitle': NEXT, 'Card.fillHeight': NEXT, 'Badge.filled': NEXT,
+  'Badge.uppercase': NEXT, 'Badge.compact': NEXT, 'Badge.size': NEXT, 'Badge.iconPosition': NEXT,
+  'Badge.tooltip': NEXT, 'Badge.onPress': NEXT, 'Empty.hero': NEXT, 'Empty.actionLabel': NEXT,
+  'Empty.onPress': NEXT, 'ConfirmDialog.bullets': NEXT, 'ConfirmDialog.noteTone': NEXT,
+  'ConfirmDialog.size': NEXT, 'ConfirmDialog.icon': NEXT, 'ConfirmDialog.hideConfirm': NEXT,
+  'ConfirmDialog.primaryLabel': NEXT, 'ConfirmDialog.onPrimary': NEXT, 'useSensors': NEXT, 'useTopic': NEXT,
+};
+
+// Nexus cloud hosts: only first-party Marketplace apps may reach them (mirrors NexusCloudHosts in the service).
+export const FORBIDDEN_HOST_SUFFIXES = ['hellonexus.com'];
+
+// Globals the worker sandbox strips.
+export const SANDBOX_GLOBALS = {
+  fetch: 'use `useFetch` or `request` from `@hello-nexus/sdk` (needs `capabilities["net.fetch"]`)',
+  XMLHttpRequest: 'use `useFetch` or `request` from `@hello-nexus/sdk` (needs `capabilities["net.fetch"]`)',
+  WebSocket: 'there is no socket access; poll with `useFetch` or `useHostAction`, or use `useTopic` for media and displays',
+  EventSource: 'there is no socket access; poll with `useFetch` or `useHostAction`',
+  localStorage: 'use `useLocalState` (per tile) or `useAppData` (shared, needs `capabilities.appData`)',
+  sessionStorage: 'use `useLocalState` (per tile) or `useAppData` (shared, needs `capabilities.appData`)',
+  indexedDB: 'use `useLocalState` (per tile) or `useAppData` (shared, needs `capabilities.appData`)',
+  document: 'there is no DOM; render components from `@hello-nexus/sdk/ui`',
+};

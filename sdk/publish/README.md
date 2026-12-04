@@ -58,8 +58,10 @@ The package ships the `nexus-app` command:
 nexus-app new my-app        # scaffold an app
 nexus-app build my-app      # index.tsx -> widget.mjs (and renderer.ts -> renderer.mjs)
 nexus-app dev my-app        # rebuild on every save, unminified
-nexus-app validate my-app   # check manifest.json and index.tsx against nexus.app/1
+nexus-app validate my-app   # check manifest.json and the source against the catalog (--json for agents)
 ```
 
 The developer guide is in the nexus-web repository under `sdk/docs/guide/`
-(`llms-full.md` is the whole guide as one page).
+(`llms-full.md` is the whole guide as one page). `@hello-nexus/sdk/catalog.json` is the machine-readable
+catalog of every component, prop, icon, hook, action and manifest field, for AI agents; `validate` reads it.
+Source checks use the `typescript` package when it is installed (optional peer dependency).
