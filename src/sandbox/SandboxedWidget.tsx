@@ -345,7 +345,8 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
           dispatch: preview
             ? () => Promise.resolve({ ok: false })
             : (action, args) => {
-                // A detached preview acts on the machine only for a press the user just made, never on mount or a timer.
+                // A detached preview acts on the machine only within a moment of a user-originated event (RemoteTree's
+                // GESTURE_EVENTS), never on mount or a timer. A dispatch does not use the window up, so one slider drag can send many.
                 if (detached) {
                   const e = liveWidgets.get(key);
                   if (!e || performance.now() - e.pressedAt > ENTER_AFTER_PRESS_MS) return Promise.resolve({ ok: false });

@@ -15,8 +15,15 @@ import type {
 } from '@remote-dom/core/receivers';
 import { ELEMENT_COMPONENTS } from './elementMap';
 
-/** The events a person fires by pressing; `onGesture` hears each one just before the worker does. */
-const GESTURE_EVENTS = new Set(['press', 'longpress']);
+/**
+ * The events only a person's own interaction raises (a press, a slider or stepper change, a pick), as opposed to
+ * passive reports from the host (progress, complete, error, focus, blur). `onGesture` hears each one just before the
+ * worker does, and the detached preview lets a dispatch through for a moment after the latest of them.
+ */
+const GESTURE_EVENTS = new Set([
+  'press', 'longpress', 'input', 'change', 'submit', 'toggle', 'select', 'pick', 'confirm', 'primary',
+  'remove', 'delete', 'action', 'dismiss', 'pointclick', 'rangeselect', 'monthchange',
+]);
 
 type Listeners = RemoteReceiverElement['eventListeners'];
 

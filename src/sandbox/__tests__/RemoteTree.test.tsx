@@ -68,7 +68,7 @@ describe('RemoteTree host renderer', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it('tells the host about a press before the worker hears it, and about nothing else', () => {
+  it('tells the host about a press before the worker hears it', () => {
     const receiver = new RemoteReceiver();
     const order: string[] = [];
     const onGesture = vi.fn(() => { order.push('gesture'); });
@@ -82,6 +82,21 @@ describe('RemoteTree host renderer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Go' }));
     expect(order).toEqual(['gesture', 'press']);
     expect(onGesture).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats a control change a person makes as a gesture too, so a slider drag can dispatch', () => {
+    const receiver = new RemoteReceiver();
+    const order: string[] = [];
+    const onGesture = vi.fn(() => { order.push('gesture'); });
+    const { container } = render(<RemoteTree receiver={receiver} onGesture={onGesture} />);
+    act(() => {
+      receiver.connection.mutate([
+        [MUTATION_TYPE_INSERT_CHILD, ROOT_ID, el('c3', 'ui-color', { value: '#112233' }, [], { change: () => order.push('change') }), 0],
+      ] as never);
+    });
+    const input = container.querySelector('input') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '#ffffff' } });
+    expect(order).toEqual(['gesture', 'change']);
   });
 
   it('renders the spinner as an SVG loading indicator', () => {
