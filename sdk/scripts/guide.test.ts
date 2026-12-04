@@ -20,6 +20,12 @@ const ROOT = join(SDK, '..');
 const CLI = join(SDK, 'cli', 'nexus-app.mjs');
 const GUIDE = join(SDK, 'docs', 'guide');
 const EXAMPLES: string[] = gen.listExamples();
+const RECIPES: string[] = gen.listRecipes();
+// Examples and recipes are held to the same bar: they validate, build, run and type-check.
+const CASES = [
+  ...EXAMPLES.map((name) => ({ name, label: name, src: join(GUIDE, 'examples', name) })),
+  ...RECIPES.map((name) => ({ name, label: `recipe ${name}`, src: join(GUIDE, 'recipes', name) })),
+];
 
 const read = (p: string) => readFileSync(p, 'utf8');
 const tmp = () => mkdtempSync(join(tmpdir(), 'nexus-guide-'));
@@ -155,6 +161,10 @@ describe('examples', () => {
       if (n === 'useSettings') return () => defaults;
       if (n === 'useLocalState') return (d: unknown) => [d, () => {}];
       if (n === 'useHostAction') return () => ({ data: undefined, loading: true });
+      if (n === 'useTopic') return () => ({ data: undefined, error: undefined, loading: true });
+      if (n === 'useSensors') return () => [];
+      if (n === 'useLatest') return (value: unknown) => ({ current: value });
+      if (n === 'useDispatch') return () => async () => null;
       if (n === 'useFetch') return () => ({ data: undefined, error: undefined, loading: true });
       if (n === 'useTick') return () => 1_700_000_000_000;
       if (n === 'useSize') return () => ({ width: 200, height: 200 });
@@ -175,9 +185,8 @@ describe('examples', () => {
     }
   }
 
-  for (const name of EXAMPLES) {
-    describe(name, () => {
-      const src = join(GUIDE, 'examples', name);
+  for (const { name, label, src } of CASES) {
+    describe(label, () => {
       const manifest = JSON.parse(read(join(src, 'manifest.json')));
       const pathA = existsSync(join(src, 'index.tsx'));
 
@@ -270,7 +279,7 @@ describe('author CLI', () => {
   it('keeps the page and surface vocabulary the guide teaches', () => {
     const dir = join(tmp(), 'app');
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'widget.mjs'), '\n');
+    writeFileSync(join(dir, 'widget.mjs'), 'globalThis.__nexusRuntime.SDK.mount(() => null);\n');
     const base = { schema: 'nexus.app/1', id: 'com.example.s', name: 'S', version: '1.0.0', runtime: 'sdk' };
     writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ ...base, page: true, surfaces: ['desktop', 'dashboard', 'lcd-round'], sizes: ['2x4', '2x2round'] }));
     expect(cli(['validate', dir]).err).toBe('');
@@ -283,7 +292,7 @@ describe('author CLI', () => {
   it('fails validation for a missing runtime, a wrong schema and an id the service would refuse', () => {
     const dir = join(tmp(), 'app');
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'widget.mjs'), '\n');
+    writeFileSync(join(dir, 'widget.mjs'), 'globalThis.__nexusRuntime.SDK.mount(() => null);\n');
     const base = { schema: 'nexus.app/1', id: 'com.example.s', name: 'S', version: '1.0.0', runtime: 'sdk' };
     const run = (m: object) => { writeFileSync(join(dir, 'manifest.json'), JSON.stringify(m)); return cli(['validate', dir]); };
     expect(run(base).code).toBe(0);

@@ -55,7 +55,7 @@ npx nexus-app build .
 npx nexus-app validate .
 ```
 
-`build` prints `built <dir>/widget.mjs (<size> KB)`. `validate` prints `ok: <dir> validates`, plus `warn:` lines for anything suspicious, or `error:` lines and exit code 1 (see [Manifest](manifest.md) for the checks).
+`build` prints `built <dir>/widget.mjs (<size> KB)`. `validate` prints `ok: <dir> validates`, plus `warn:` lines for anything suspicious, or `error:` lines (each with a `fix:` line) and exit code 1. Add `--json` for machine-readable output. See [Manifest](manifest.md) and [Authoring for AI agents](ai-authoring.md) for the checks.
 
 To rebuild on every save while you work:
 

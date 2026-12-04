@@ -35,7 +35,7 @@ Commands (also see [Quick start](quick-start.md)):
 nexus-app new my-app          # scaffold index.tsx, manifest.json, assets, config
 nexus-app build my-app        # index.tsx -> widget.mjs  (--dev unminified, --sourcemap)
 nexus-app dev my-app          # rebuild widget.mjs on every save, unminified
-nexus-app validate my-app     # check manifest.json and index.tsx against nexus.app/1
+nexus-app validate my-app     # check manifest.json and the source against nexus.app/1 and the SDK catalog (--json for agents)
 ```
 
 `build` also bundles `renderer.ts` into `renderer.mjs` when the file exists. `build`, `dev` and `validate` default to the current directory.
