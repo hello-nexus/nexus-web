@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { PanelCatalogCell } from './PanelDragCells';
 import type { PanelWidget } from '../types';
+import { usePanelPreview } from '../widgets/common/PanelPreviewContext';
 
 vi.mock('../../lib/i18n', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -11,7 +12,11 @@ vi.mock('../../lib/i18n', () => ({
 // this focused on the cell's own interaction contract.
 vi.mock('../widgets/registry', () => ({
   lookupApp: (type: string) =>
-    type === 'missing' ? undefined : { meta: { i18nKey: `panel.widget.${type}` }, Widget: () => <div>stub</div> },
+    type === 'missing' ? undefined : {
+      meta: { i18nKey: `panel.widget.${type}` },
+      Widget: () => <div>{`stub preview=${usePanelPreview()}`}</div>,
+      Preview: () => <div>static facet</div>,
+    },
 }));
 
 const widget: PanelWidget = { id: 'w1', type: 'clock', size: '2x2', col: 0, row: 0 };
@@ -75,5 +80,19 @@ describe('PanelCatalogCell', () => {
     expect(container.querySelector('[data-preview-skin]')).toBeNull();
     const card = container.querySelector('.panel-card') as HTMLElement;
     expect(card.parentElement).toHaveAttribute('data-panel-catalog');
+  });
+
+  it('runs the live widget with working pointer input, not the static facet', () => {
+    const { container } = render(<PanelCatalogCell live widget={widget} label="Clock" />);
+    expect(screen.getByText('stub preview=false')).toBeInTheDocument();
+    expect(screen.queryByText('static facet')).toBeNull();
+    expect((container.querySelector('.panel-card > div') as HTMLElement).style.pointerEvents).toBe('');
+    expect(container.querySelector('[data-panel-catalog]')?.className).not.toMatch(/catalogCell\b/);
+  });
+
+  it('draws the inert static facet in preview mode', () => {
+    const { container } = render(<PanelCatalogCell widget={widget} label="Clock" />);
+    expect(screen.getByText('static facet')).toBeInTheDocument();
+    expect((container.querySelector('.panel-card > div') as HTMLElement).style.pointerEvents).toBe('none');
   });
 });

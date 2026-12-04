@@ -24,22 +24,32 @@ function useOnScreen(ref: React.RefObject<HTMLElement | null>): boolean {
   return visible;
 }
 
-function useFitScale(ref: React.RefObject<HTMLElement | null>, natural: number): number {
+function useFitScale(ref: React.RefObject<HTMLElement | null>, natural: number, naturalHeight: number, maxHeight: number): number {
   const [scale, setScale] = useState(1);
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const update = () => { if (el.clientWidth > 0) setScale(Math.min(1, el.clientWidth / natural)); };
+    const update = () => { if (el.clientWidth > 0) setScale(Math.min(1, el.clientWidth / natural, maxHeight / naturalHeight)); };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [ref, natural]);
+  }, [ref, natural, naturalHeight, maxHeight]);
   return scale;
 }
 
-/** The real sandboxed widget at one size, drawn through the cell the add-widget picker uses; it runs only while on screen. */
-export function WingmanWidgetPreview({ appId, size, label }: { appId: string; size: PanelWidgetSize; label: string }) {
+interface WingmanWidgetPreviewProps {
+  appId: string;
+  size: PanelWidgetSize;
+  label: string;
+  /** The tile never draws taller than this; a taller size shrinks to fit. */
+  maxHeight?: number;
+  /** Bumped when the widget was rewritten, so the running copy restarts on the new code. */
+  revision?: number;
+}
+
+/** The real sandboxed widget at one size, run as a dashboard tile does (live data, working controls); it runs only while on screen. */
+export function WingmanWidgetPreview({ appId, size, label, maxHeight = Infinity, revision = 0 }: WingmanWidgetPreviewProps) {
   const { settings } = useUiSettings();
   const mode = useDocumentResolvedThemeMode(true);
   const listing = useSyncExternalStore(subscribeMarketplaceRegistry, () => getMarketplaceListing(appId));
@@ -48,7 +58,7 @@ export function WingmanWidgetPreview({ appId, size, label }: { appId: string; si
   const span = sizeToSpan(size);
   const width = span.cols * CELL + (span.cols - 1) * GAP;
   const height = span.rows * CELL + (span.rows - 1) * GAP;
-  const scale = useFitScale(hostRef, width);
+  const scale = useFitScale(hostRef, width, height, maxHeight);
   const style = {
     ...buildEmbeddedPanelThemeVars(settings.accentColor || DEFAULT_ACCENT, mode),
     '--panel-columns': span.cols,
@@ -64,19 +74,22 @@ export function WingmanWidgetPreview({ appId, size, label }: { appId: string; si
     transformOrigin: 'top left',
   } as CSSProperties;
   return (
-    <div ref={hostRef} style={{ width: '100%', height: height * scale }}>
-      {onScreen && listing && (
-        <div className="panel-root" data-surface={SURFACE} data-theme={mode} style={style} key={listing.version}>
-          <div className={panelStyles.grid}>
-            <PanelCatalogCell
-              widget={{ id: `preview:${appId}`, type: typeForMarketplace(appId), size, col: 0, row: 0 }}
-              surface={SURFACE}
-              label={label}
-              showLabel={false}
-            />
+    <div ref={hostRef} style={{ width: '100%', height: height * scale, display: 'flex', justifyContent: 'center' }}>
+      <div style={{ width: width * scale, height: height * scale }}>
+        {onScreen && listing && (
+          <div className="panel-root" data-surface={SURFACE} data-theme={mode} style={style} key={`${listing.version}:${revision}`}>
+            <div className={panelStyles.grid}>
+              <PanelCatalogCell
+                live
+                widget={{ id: `preview:${appId}`, type: typeForMarketplace(appId), size, col: 0, row: 0 }}
+                surface={SURFACE}
+                label={label}
+                showLabel={false}
+              />
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

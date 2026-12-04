@@ -623,8 +623,11 @@ export function PanelCatalogCell({
   drag,
   previewStyle,
   previewScope,
+  live = false,
 }: {
   widget: PanelWidget;
+  /** Runs the widget as a dashboard tile does (real data, working controls) instead of the inert catalog preview. */
+  live?: boolean;
   /** Applied to the preview alone, for a host whose chrome is not drawn in the panel's font. */
   previewStyle?: CSSProperties;
   /** Skin attributes and theme vars for the card alone, for a host outside a panel skin scope whose name strip keeps the app look. */
@@ -660,7 +663,7 @@ export function PanelCatalogCell({
   const hint = disabled ? disabledHint : undefined;
   // Prefer a static preview facet so streaming-data tiles (monitoring) show
   // frozen mock data in the catalog instead of animating live.
-  const Comp = def.Preview ?? def.Widget;
+  const Comp = live ? def.Widget : def.Preview ?? def.Widget;
   // One activation path for click and keyboard: while the post-add overlay is
   // up the card adds nothing - the 'edit' beat opens the placed widget, and a
   // second add needs the overlay dismissed first (pointer out, or focus away).
@@ -679,9 +682,9 @@ export function PanelCatalogCell({
   };
   const cardEl = (
     <div className={`panel-card ${styles.cell}`} data-size={widget.size} data-widget-type={widget.type}>
-      <div className={styles.cellScaler} style={{ ...previewStyle, pointerEvents: 'none' }}>
+      <div className={styles.cellScaler} style={live ? previewStyle : { ...previewStyle, pointerEvents: 'none' }}>
         <ErrorBoundary label={widget.type}>
-          <PanelPreviewProvider value={true}>
+          <PanelPreviewProvider value={!live}>
             <Comp widget={widget} surface={surface} deviceTouch={deviceTouch} />
           </PanelPreviewProvider>
         </ErrorBoundary>
@@ -713,7 +716,7 @@ export function PanelCatalogCell({
       data-panel-catalog=""
       className={[
         styles.cellWrap,
-        styles.catalogCell,
+        live ? '' : styles.catalogCell,
         previewScope ? styles.catalogCellScoped : '',
         selected ? styles.catalogCellSelected : '',
         disabled ? styles.catalogCellDisabled : '',
