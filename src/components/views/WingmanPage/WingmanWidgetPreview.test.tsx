@@ -10,7 +10,7 @@ vi.mock('../../../widgets/marketplaceRegistry', () => ({
 vi.mock('../../../hooks/useUiSettings', () => ({ useUiSettings: () => ({ settings: { accentColor: '' } }) }));
 vi.mock('../../../panel/theme/panelTheme', () => ({ buildEmbeddedPanelThemeVars: () => ({}), useDocumentResolvedThemeMode: () => 'dark' }));
 vi.mock('../../../panel/dnd/PanelDragCells', () => ({
-  PanelCatalogCell: ({ widget }: { widget: { type: string; size: string } }) => <div data-testid="live">{`${widget.type} ${widget.size}`}</div>,
+  PanelCatalogCell: ({ widget, detached }: { widget: { type: string; size: string }; detached?: boolean }) => <div data-testid="live">{`${widget.type} ${widget.size} detached=${detached}`}</div>,
 }));
 
 import { WingmanWidgetPreview } from './WingmanWidgetPreview';
@@ -34,7 +34,7 @@ describe('WingmanWidgetPreview', () => {
     render(<WingmanWidgetPreview appId="local.wingman.cpu" size="2x2" label="CPU" />);
     expect(screen.queryByTestId('live')).toBeNull();
     act(() => observers[0].cb([{ isIntersecting: true }]));
-    expect(screen.getByTestId('live')).toHaveTextContent('app:local.wingman.cpu 2x2');
+    expect(screen.getByTestId('live')).toHaveTextContent('app:local.wingman.cpu 2x2 detached=true');
     act(() => observers[0].cb([{ isIntersecting: false }]));
     expect(screen.queryByTestId('live')).toBeNull();
   });

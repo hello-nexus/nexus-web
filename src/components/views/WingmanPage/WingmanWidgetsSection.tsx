@@ -67,7 +67,7 @@ function AccessRows({ widget, api, guard }: { widget: WingmanWidget; api: Api; g
   );
 }
 
-/** A widget's pending and approved access with its approve-all, shared by the catalog card. */
+/** A widget's pending and approved access with its approve-all, shared by the widget list. */
 export function WingmanWidgetAccess({ widget, api }: { widget: WingmanWidget; api: Api }) {
   const { t } = useTranslation();
   const guard = useFailureToast();
@@ -86,26 +86,19 @@ export function WingmanWidgetAccess({ widget, api }: { widget: WingmanWidget; ap
   );
 }
 
-/** Approval cards for the Wingman stream: only widgets with something waiting. */
-export function WingmanWidgetApprovals({ enabled }: { enabled: boolean }) {
+/** What a widget waits on, with the approve-all, shown where the widget is. */
+export function WingmanWidgetApprovalNotice({ widget, api }: { widget: WingmanWidget; api: Api }) {
   const { t } = useTranslation();
-  const api = useWingmanWidgets(enabled);
   const guard = useFailureToast();
-  const waiting = widgetsAwaitingApproval(api.widgets);
-  if (waiting.length === 0) return null;
+  if (widgetsAwaitingApproval([widget]).length === 0) return null;
   return (
-    <>
-      {waiting.map(widget => (
-        <Notice
-          key={widget.id}
-          tone="warning"
-          role="status"
-          actions={<Button size="sm" tone="accent" onClick={() => { void guard(() => api.approve(widget.id, shownPending(widget))); }}>{t('wingman.widgets.approveAll')}</Button>}
-        >
-          <NoticeHeadline>{t('wingman.widgets.approvalTitle', { name: widget.name })}</NoticeHeadline>
-          <NoticeSecondary>{[...widget.pending.hosts, ...widget.pending.actions.map(a => actionLabel(t, a))].join(', ')}</NoticeSecondary>
-        </Notice>
-      ))}
-    </>
+    <Notice
+      tone="warning"
+      role="status"
+      actions={<Button size="sm" tone="accent" onClick={() => { void guard(() => api.approve(widget.id, shownPending(widget))); }}>{t('wingman.widgets.approveAll')}</Button>}
+    >
+      <NoticeHeadline>{t('wingman.widgets.approvalTitle', { name: widget.name })}</NoticeHeadline>
+      <NoticeSecondary>{[...widget.pending.hosts, ...widget.pending.actions.map(a => actionLabel(t, a))].join(', ')}</NoticeSecondary>
+    </Notice>
   );
 }

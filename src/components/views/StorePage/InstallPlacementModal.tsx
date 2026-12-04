@@ -7,6 +7,7 @@ import { AppIconTile } from '../../common/AppIconTile/AppIconTile';
 import { useToastSafe } from '../../common/Toast/Toast';
 import { useTranslation } from '../../../lib/i18n';
 import { fetchStoreApp } from '../../../api/store';
+import { isWingmanWidgetId } from '../../../api/wingmanWidgets';
 import type { UnifiedDevice } from '../../../hooks/useUnifiedDevices';
 import { sizeToSpan } from '../../../panel/engine/grid';
 import { layoutRowExtent } from '../../../panel/engine/paginate';
@@ -14,8 +15,8 @@ import { isSingleWidgetSurface, type PanelWidget } from '../../../panel/types';
 import { lookupApp } from '../../../panel/widgets/registry';
 import { typeForMarketplace } from '../../../widgets/marketplaceRegistry';
 import {
-  DASHBOARD_TARGET_KEY, commitPlacement, loadTarget, placementTargets, planPlacement,
-  type PlacementPlan,
+  DASHBOARD_TARGET_KEY, commitPlacement, holdsWidget, loadTarget, placementTargets, planPlacement,
+  type PlacementPlan, type PlacementTarget,
 } from './installPlacement';
 import styles from './InstallPlacementModal.module.scss';
 
@@ -149,7 +150,7 @@ function TargetIcon({ iconSrc }: { iconSrc: string | null }) {
 }
 
 /**
- * After a widget app installs: offer the Apps dashboard and every compatible
+ * After a widget app installs, or when a widget Wingman made is added: offer the Apps dashboard and every compatible
  * connected panel, all selected. Renders nothing until the plans load, and
  * closes on its own when nothing can take the widget.
  */
@@ -163,7 +164,13 @@ export function InstallPlacementModal({ app, iconSrc, devices, dashboardColumns,
   const { t, language } = useTranslation();
   const { push: pushToast } = useToastSafe();
   const type = typeForMarketplace(app.id);
+  // A widget Wingman wrote is in no store and was not installed, so it has no store screenshot and skipping it says nothing.
+  const authored = isWingmanWidgetId(app.id);
   const [plans, setPlans] = useState<PlacementPlan[] | null>(null);
+  // Screens that already show a widget that cannot be added twice, listed so the user sees why they are not offered.
+  const [placed, setPlaced] = useState<PlacementTarget[]>([]);
+  // Opened by an explicit Add, nothing could take the widget: say so instead of closing unannounced.
+  const [nowhere, setNowhere] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [screenshot, setScreenshot] = useState<string | null>(null);
   const [committing, setCommitting] = useState(false);
@@ -171,29 +178,36 @@ export function InstallPlacementModal({ app, iconSrc, devices, dashboardColumns,
   useEffect(() => {
     let alive = true;
     const meta = lookupApp(type)?.meta;
+    const giveUp = () => { if (authored) setNowhere(true); else onDone(); };
     if (!meta) {
-      onDone();
+      giveUp();
       return;
     }
     const targets = placementTargets(t('store.place.dashboard'), devices);
     void Promise.all([
-      Promise.all(targets.map(async target => {
+      Promise.all(targets.map(async (target): Promise<{ plan: PlacementPlan } | { placed: PlacementTarget } | null> => {
         const loaded = await loadTarget(target);
-        return loaded ? planPlacement(target, loaded, type, meta, dashboardColumns) : null;
+        if (!loaded) return null;
+        const plan = planPlacement(target, loaded, type, meta, dashboardColumns);
+        if (plan) return { plan };
+        return authored && holdsWidget(loaded.layout, type) ? { placed: target } : null;
       })),
-      fetchStoreApp(app.id, { locale: language }),
+      authored ? Promise.resolve(null) : fetchStoreApp(app.id, { locale: language }),
     ]).then(([planned, detail]) => {
       if (!alive) return;
-      const ready = planned.filter((plan): plan is PlacementPlan => plan !== null);
-      if (ready.length === 0) {
-        onDone();
+      const ready = planned.flatMap(entry => (entry && 'plan' in entry ? [entry.plan] : []));
+      const holding = planned.flatMap(entry => (entry && 'placed' in entry ? [entry.placed] : []));
+      if (ready.length === 0 && holding.length === 0) {
+        giveUp();
         return;
       }
       setScreenshot(detail?.screenshots[0] ?? null);
-      setSelected(new Set(ready.map(plan => plan.target.key)));
+      // An explicit Add chooses its own screens; an install offers every compatible one, all selected.
+      setSelected(authored ? new Set() : new Set(ready.map(plan => plan.target.key)));
+      setPlaced(holding);
       setPlans(ready);
     }).catch(() => {
-      if (alive) onDone();
+      if (alive) giveUp();
     });
     return () => { alive = false; };
     // Planned once per open: devices arriving later must not reshuffle the cards under the pointer.
@@ -201,6 +215,24 @@ export function InstallPlacementModal({ app, iconSrc, devices, dashboardColumns,
   }, []);
 
   const listFormat = useMemo(() => new Intl.ListFormat(language, { type: 'conjunction' }), [language]);
+
+  if (nowhere) {
+    return (
+      <Overlay open onClose={onDone} variant="dialog" ariaLabel={t('store.place.title', { name: app.name })} className={styles.modal} autoFocus="container">
+        <header className={styles.header}>
+          <AppIconTile src={iconSrc} size={56} />
+          <div>
+            <h2 className={styles.title}>{t('store.place.title', { name: app.name })}</h2>
+            <p className={styles.subtitle}>{t('store.place.nowhere', { name: app.name })}</p>
+          </div>
+        </header>
+        <footer className={styles.footer}>
+          <span />
+          <Button tone="accent" size="lg" onClick={onDone}>{t('store.place.close')}</Button>
+        </footer>
+      </Overlay>
+    );
+  }
 
   if (!plans) return null;
 
@@ -212,7 +244,7 @@ export function InstallPlacementModal({ app, iconSrc, devices, dashboardColumns,
 
   const skip = () => {
     if (committing) return;
-    pushToast({ title: t('store.place.skipped', { name: app.name }) });
+    if (!authored) pushToast({ title: t('store.place.skipped', { name: app.name }) });
     onDone();
   };
 
@@ -255,7 +287,7 @@ export function InstallPlacementModal({ app, iconSrc, devices, dashboardColumns,
         </div>
       </header>
 
-      <div className={styles.cards} style={{ ['--card-count' as string]: plans.length }}>
+      <div className={styles.cards} style={{ ['--card-count' as string]: plans.length + placed.length }}>
         {plans.map((plan, i) => {
           const on = selected.has(plan.target.key);
           return (
@@ -287,6 +319,21 @@ export function InstallPlacementModal({ app, iconSrc, devices, dashboardColumns,
             </button>
           );
         })}
+        {placed.map((target, i) => (
+          <div
+            key={target.key}
+            className={classNames(styles.card, styles.cardPlaced)}
+            style={{ ['--card-index' as string]: plans.length + i }}
+          >
+            <span className={styles.foot}>
+              <TargetIcon iconSrc={target.iconSrc} />
+              <span className={styles.footText}>
+                <span className={styles.name}>{target.name}</span>
+                <span className={styles.detail}><Check size={12} aria-hidden="true" />{t('store.place.alreadyAdded')}</span>
+              </span>
+            </span>
+          </div>
+        ))}
       </div>
 
       <footer className={styles.footer}>

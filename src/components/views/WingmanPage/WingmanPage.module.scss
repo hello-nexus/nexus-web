@@ -258,3 +258,18 @@
   white-space: nowrap;
   border: 0;
 }
+
+.target {
+  @include text-caption;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  color: var(--text-dim);
+}
+
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}

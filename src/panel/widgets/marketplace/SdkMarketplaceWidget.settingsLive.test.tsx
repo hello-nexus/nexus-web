@@ -3,11 +3,13 @@
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, act } from '@testing-library/react';
+import { PanelDetachedProvider } from '../common/PanelPreviewContext';
 import { MultiplexContext, type MultiplexContextValue } from '../../../hooks/useMultiplexSocket';
 
+const calls = vi.hoisted(() => ({ posted: [] as string[], fetched: [] as string[] }));
 vi.mock('../../../api/service', () => ({
-  postService: async () => ({ error: false }),
-  fetchService: async () => ({ values: { color: 'red' } }),
+  postService: async (path: string) => { calls.posted.push(path); return { error: false }; },
+  fetchService: async (path: string) => { calls.fetched.push(path); return { values: { color: 'red' } }; },
   resolveHttp: (p: string) => p,
   loopbackFetchInit: {},
 }));
@@ -16,7 +18,7 @@ vi.mock('./useSdkBundle', () => ({
   useSdkBundle: () => ({ entryUrl: 'blob:entry', failed: false }),
   useSdkRuntime: () => ({ runtimeUrl: 'blob:rt', failed: false }),
 }));
-vi.mock('../common/PanelPreviewContext', () => ({ usePanelPreview: () => false }));
+vi.mock('../common/PanelPreviewContext', async (importActual) => ({ ...(await importActual<typeof import('../common/PanelPreviewContext')>()), usePanelPreview: () => false }));
 
 const seen: Array<Record<string, unknown> | undefined> = [];
 vi.mock('../../../sandbox/SandboxedWidget', () => ({
@@ -70,6 +72,34 @@ describe('SDK tile live settings', () => {
     act(() => listeners.get('app-settings/inst-1')!({ nope: true }));
     act(() => listeners.get('app-settings/inst-1')!(null));
     expect(seen.length).toBe(before);
+  });
+});
+
+describe('SDK tile detached preview', () => {
+  const withDefaults = { id: 'com.example.app', name: 'Demo', capabilities: {}, settings: [{ key: 'zone', type: 'string', default: 'UTC' }] } as never;
+
+  it('runs on the manifest defaults and reads no settings, pings no usage, listens to no settings topic', async () => {
+    calls.posted.length = 0;
+    calls.fetched.length = 0;
+    render(
+      <MultiplexContext.Provider value={ctx}>
+        <PanelDetachedProvider value>
+          <SdkMarketplaceWidget listing={withDefaults} instanceId="preview:com.example.app" size="2x2" />
+        </PanelDetachedProvider>
+      </MultiplexContext.Provider>,
+    );
+    await act(async () => {});
+    expect(last()).toEqual({ zone: 'UTC' });
+    expect(calls.fetched).toEqual([]);
+    expect(calls.posted).toEqual([]);
+    expect([...listeners.keys()].some((t) => t.startsWith('app-settings/'))).toBe(false);
+  });
+
+  it('asks the service for a placed tile by instance and names the app so an unsaved placement still gets defaults', async () => {
+    calls.fetched.length = 0;
+    mount();
+    await act(async () => {});
+    expect(calls.fetched[0]).toBe('/apps-api/instance/inst-1/settings?appId=com.example.app');
   });
 });
 

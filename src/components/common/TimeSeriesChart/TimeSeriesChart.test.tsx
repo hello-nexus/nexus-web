@@ -44,6 +44,27 @@ const baseProps = {
   maxLabel: 'Max',
 };
 
+describe('TimeSeriesChart x tick density', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  const wide = (label: string) => makeSeries().map(s => ({ ...s, name: `${s.name}${label}` }));
+  const labelsOf = (container: HTMLElement) => [...container.querySelectorAll('text')].map(n => n.textContent ?? '').filter(t => t.startsWith('LBL'));
+
+  it('draws fewer x labels in a narrow plot so neighbours never overprint', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 220, height: 140, right: 220, bottom: 140, x: 0, y: 0, toJSON: () => ({}) });
+    const { container } = render(<TimeSeriesChart series={wide('')} {...baseProps} xTickFormat={(t) => `LBL${String(t).padStart(10, '0')}`} xTickCount={5} />);
+    const labels = labelsOf(container);
+    expect(labels.length).toBeGreaterThan(0);
+    expect(labels.length).toBeLessThan(5);
+  });
+
+  it('keeps the requested count in a wide plot', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 900, height: 260, right: 900, bottom: 260, x: 0, y: 0, toJSON: () => ({}) });
+    const { container } = render(<TimeSeriesChart series={wide('')} {...baseProps} xTickFormat={(t) => `LBL${t}`} xTickCount={5} />);
+    expect(labelsOf(container)).toHaveLength(5);
+  });
+});
+
 describe('TimeSeriesChart', () => {
   it('formats the tooltip header with tooltipTimeFormat instead of a 1970 clock time', () => {
     const series: TimeSeriesSeries[] = [{ id: 'a', name: 'A', color: '#111111', points: [{ t: 0, avg: 1, max: 1 }, { t: 1, avg: 2, max: 2 }, { t: 2, avg: 3, max: 3 }] }];

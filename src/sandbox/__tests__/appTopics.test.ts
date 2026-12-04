@@ -46,6 +46,30 @@ describe('createAppTopics', () => {
     expect(got).toHaveLength(2);
   });
 
+  it('pushes a media.nowPlaying change, a stop, and nothing for an identical read, with no polling', async () => {
+    const track = (title: string, positionMs: number) => ({ song: { title, artist: 'A', album: 'B' }, playback: { playing: true, positionMs, durationMs: 200_000, playbackRate: 1 } });
+    const reads = [track('One', 1000), track('Two', 0), track('Two', 0), null];
+    const dispatch = vi.fn().mockImplementation(async () => ({ ok: true, result: reads.shift() }));
+    const { topics, frame } = setup(['media.nowPlaying'], dispatch);
+    const got: TopicMessage[] = [];
+    topics.subscribe('media.nowPlaying', (m) => got.push(m));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(got).toEqual([{ ok: true, result: track('One', 1000) }]);
+    // Within the safety period nothing refetches on its own: only a socket frame does.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    frame('media');
+    await vi.advanceTimersByTimeAsync(TOPIC_MIN_INTERVAL_MS);
+    expect(got.at(-1)).toEqual({ ok: true, result: track('Two', 0) });
+    frame('media');
+    await vi.advanceTimersByTimeAsync(TOPIC_MIN_INTERVAL_MS);
+    expect(got).toHaveLength(2);
+    frame('media');
+    await vi.advanceTimersByTimeAsync(TOPIC_MIN_INTERVAL_MS);
+    expect(got.at(-1)).toEqual({ ok: true, result: null });
+    expect(dispatch).toHaveBeenCalledTimes(4);
+  });
+
   it('coalesces a burst of frames to one trailing fetch per interval', async () => {
     const { topics, dispatch, frame } = setup(['displays.list']);
     topics.subscribe('displays.list', () => {});

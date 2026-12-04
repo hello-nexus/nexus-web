@@ -10,7 +10,7 @@ import { useTopicCallback } from './useMultiplexSocket';
  * is the source of truth: every change frame refetches the list, and each
  * action applies the widget the service returns.
  */
-export function useWingmanWidgets(enabled: boolean) {
+export function useWingmanWidgets(enabled: boolean, onFrame?: (frame: WingmanWidgetFrame) => void) {
   const [widgets, setWidgets] = useState<WingmanWidget[]>([]);
   const [failed, setFailed] = useState(false);
 
@@ -34,7 +34,9 @@ export function useWingmanWidgets(enabled: boolean) {
 
   useTopicCallback(WINGMAN_WIDGETS_TOPIC, enabled, (raw) => {
     const frame = raw as WingmanWidgetFrame | null;
-    if (frame && frame.kind !== 'place' && frame.kind !== 'error') void refresh();
+    if (!frame) return;
+    if (frame.kind !== 'place' && frame.kind !== 'error') void refresh();
+    onFrame?.(frame);
   });
 
   const mutate = useCallback(async (request: () => Promise<WingmanWidget | null>) => {

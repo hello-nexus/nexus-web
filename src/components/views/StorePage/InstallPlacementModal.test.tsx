@@ -16,13 +16,15 @@ vi.mock('../../../lib/i18n', () => ({
 }));
 
 const fetchStoreApp = vi.fn();
+// Per-test control of what the mocked screens say: which cannot take the widget, and which already show it.
+const screens = vi.hoisted(() => ({ unplannable: new Set<string>(), holding: new Set<string>(), noMeta: false }));
 
 vi.mock('../../../api/store', () => ({
   fetchStoreApp: () => fetchStoreApp(),
 }));
 
 vi.mock('../../../panel/widgets/registry', () => ({
-  lookupApp: (type: string) => ({ meta: { type, i18nKey: type === 'clock' ? 'Clock' : 'Fish', icon: Boxes } }),
+  lookupApp: (type: string) => (screens.noMeta ? undefined : { meta: { type, i18nKey: type === 'clock' ? 'Clock' : 'Fish', icon: Boxes } }),
 }));
 
 const targets: PlacementTarget[] = [
@@ -34,8 +36,12 @@ const commitPlacement = vi.fn();
 vi.mock('./installPlacement', () => ({
   DASHBOARD_TARGET_KEY: 'dashboard',
   placementTargets: () => targets,
-  loadTarget: () => Promise.resolve({ layout: { layoutSchemaVersion: 1, surface: 'desktop', pages: [] } }),
-  planPlacement: (target: PlacementTarget): PlacementPlan => {
+  loadTarget: (target: PlacementTarget) => Promise.resolve({
+    layout: { layoutSchemaVersion: 1, surface: 'desktop', pages: screens.holding.has(target.key) ? [{ id: 'h', widgets: [{ type: 'app:local.wingman.cpu' }] }] : [] },
+  }),
+  holdsWidget: (layout: { pages: { widgets: { type: string }[] }[] }, type: string) => layout.pages.some(p => p.widgets.some(w => w.type === type)),
+  planPlacement: (target: PlacementTarget): PlacementPlan | null => {
+    if (screens.unplannable.has(target.key)) return null;
     const widget = { id: 'new', type: 'app:fish', size: target.surface === 'q60' ? '2x4' as const : '4x2' as const, col: 0, row: 0 };
     const page = { id: 'p', widgets: [widget] };
     return {
@@ -51,11 +57,11 @@ vi.mock('./installPlacement', () => ({
 
 const { InstallPlacementModal } = await import('./InstallPlacementModal');
 
-function renderModal(onDone = vi.fn()) {
+function renderModal(onDone = vi.fn(), app = { id: 'com.example.fish', name: 'Fish' }) {
   render(
     <ToastProvider>
       <InstallPlacementModal
-        app={{ id: 'com.example.fish', name: 'Fish' }}
+        app={app}
         iconSrc={null}
         devices={[]}
         dashboardColumns={6}
@@ -67,8 +73,12 @@ function renderModal(onDone = vi.fn()) {
 }
 
 beforeEach(() => {
+  screens.unplannable.clear();
+  screens.holding.clear();
+  screens.noMeta = false;
   commitPlacement.mockReset();
   commitPlacement.mockResolvedValue(true);
+  fetchStoreApp.mockReset();
   fetchStoreApp.mockResolvedValue({ screenshots: ['/shot.png'] });
 });
 
@@ -120,5 +130,69 @@ describe('InstallPlacementModal', () => {
     fireEvent.click(await screen.findByRole('button', { name: /store\.place\.add/ }));
 
     expect(await screen.findByText('store.place.failed name=Fish places=Q60')).toBeInTheDocument();
+  });
+
+  it('places a widget Wingman made on the chosen screen without a store lookup, and skipping it toasts nothing', async () => {
+    const onDone = renderModal(vi.fn(), { id: 'local.wingman.cpu', name: 'CPU' });
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Apps dashboard/ }));
+    fireEvent.click(screen.getByRole('button', { name: /store\.place\.add/ }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(commitPlacement).toHaveBeenCalledTimes(1);
+    expect(commitPlacement.mock.calls[0][0]).toMatchObject({ key: 'dashboard' });
+    expect(commitPlacement.mock.calls[0][1]).toBe('app:local.wingman.cpu');
+    expect(fetchStoreApp).not.toHaveBeenCalled();
+  });
+
+  it('skips a widget Wingman made without the installed toast', async () => {
+    const onDone = renderModal(vi.fn(), { id: 'local.wingman.cpu', name: 'CPU' });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'store.place.skip' }));
+    expect(onDone).toHaveBeenCalled();
+    expect(screen.queryByText(/store\.place\.skipped/)).toBeNull();
+  });
+
+  it('pre-selects nothing for a widget Wingman made, so Add places only where the user chose', async () => {
+    renderModal(vi.fn(), { id: 'local.wingman.cpu', name: 'CPU' });
+
+    const cards = await screen.findAllByRole('checkbox');
+    expect(cards.map(c => c.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+    expect(screen.getByRole('button', { name: /store\.place\.add/ })).toBeDisabled();
+  });
+
+  it('lists a screen that already shows a widget that cannot be added twice, without offering it', async () => {
+    screens.unplannable.add('dashboard');
+    screens.holding.add('dashboard');
+    renderModal(vi.fn(), { id: 'local.wingman.cpu', name: 'CPU' });
+
+    expect(await screen.findAllByRole('checkbox')).toHaveLength(1);
+    expect(screen.getByText('Apps dashboard')).toBeInTheDocument();
+    expect(screen.getByText('store.place.alreadyAdded')).toBeInTheDocument();
+  });
+
+  it('says so, instead of closing, when an explicit Add has no screen to go to', async () => {
+    screens.unplannable.add('dashboard');
+    screens.unplannable.add('panel-q60');
+    const onDone = renderModal(vi.fn(), { id: 'local.wingman.cpu', name: 'CPU' });
+
+    expect(await screen.findByText('store.place.nowhere name=CPU')).toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'store.place.close' }));
+    expect(onDone).toHaveBeenCalled();
+  });
+
+  it('says so when the widget is not known to the registry', async () => {
+    screens.noMeta = true;
+    renderModal(vi.fn(), { id: 'local.wingman.cpu', name: 'CPU' });
+    expect(await screen.findByText('store.place.nowhere name=CPU')).toBeInTheDocument();
+  });
+
+  it('still closes silently for a Marketplace install with nowhere to go', async () => {
+    screens.unplannable.add('dashboard');
+    screens.unplannable.add('panel-q60');
+    const onDone = renderModal();
+
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(screen.queryByText(/store\.place\.nowhere/)).toBeNull();
   });
 });

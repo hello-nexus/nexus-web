@@ -27,7 +27,8 @@ vi.mock('../../../hooks/useMultiplexSocket', () => ({
 import {
   approveWingmanWidget, fetchWingmanWidgets, type WingmanWidget,
 } from '../../../api/wingmanWidgets';
-import { WingmanWidgetApprovals } from './WingmanWidgetsSection';
+import { useWingmanWidgets } from '../../../hooks/useWingmanWidgets';
+import { WingmanWidgetApprovalNotice } from './WingmanWidgetsSection';
 
 function widget(over: Partial<WingmanWidget> = {}): WingmanWidget {
   return {
@@ -51,21 +52,26 @@ beforeEach(() => {
   topic.latest = null;
 });
 
-describe('WingmanWidgetApprovals', () => {
-  it('lists only widgets with something waiting and approves them all', async () => {
+function Harness({ id }: { id: string }) {
+  const api = useWingmanWidgets(true);
+  const target = api.widgets.find(w => w.id === id);
+  return target ? <WingmanWidgetApprovalNotice widget={target} api={api} /> : null;
+}
+
+describe('WingmanWidgetApprovalNotice', () => {
+  it('names the widget and approves everything it waits on', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), widget({ id: 'local.wingman.cpu', name: 'CPU', pending: { hosts: [], actions: [] } })]);
     vi.mocked(approveWingmanWidget).mockResolvedValue(approvedAll);
-    render(<WingmanWidgetApprovals enabled />);
+    render(<Harness id="local.wingman.weather" />);
     expect(await screen.findByText(/wingman.widgets.approvalTitle name=Weather/)).toBeInTheDocument();
-    expect(screen.queryByText(/name=CPU/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.approveAll' }));
     expect(approveWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] });
     await waitFor(() => expect(screen.queryByText(/approvalTitle/)).toBeNull());
   });
 
-  it('renders nothing when nothing waits', async () => {
+  it('renders nothing for a widget that waits on nothing', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([approvedAll]);
-    const { container } = render(<WingmanWidgetApprovals enabled />);
+    const { container } = render(<Harness id="local.wingman.weather" />);
     await waitFor(() => expect(fetchWingmanWidgets).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
   });

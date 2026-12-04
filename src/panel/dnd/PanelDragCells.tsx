@@ -7,7 +7,7 @@ import { sizeToSpan } from '../engine/grid';
 import { lookupApp } from '../widgets/registry';
 import type { DeckEditView } from '../widgets/types';
 import { WidgetCellLabel } from '../widgets/common/WidgetCellLabel';
-import { PanelPreviewProvider } from '../widgets/common/PanelPreviewContext';
+import { PanelDetachedProvider, PanelPreviewProvider } from '../widgets/common/PanelPreviewContext';
 import { ErrorBoundary } from '../../components/common/ErrorBoundary/ErrorBoundary';
 import { MenuArrowButton } from '../../components/common/DeviceCanvas/MenuArrowButton';
 import { EditHint } from '../../components/common/EditHint/EditHint';
@@ -623,8 +623,11 @@ export function PanelCatalogCell({
   drag,
   previewStyle,
   previewScope,
+  detached = false,
 }: {
   widget: PanelWidget;
+  /** Runs the widget for real (live data, working controls) but attached to no placement, instead of the inert catalog preview. */
+  detached?: boolean;
   /** Applied to the preview alone, for a host whose chrome is not drawn in the panel's font. */
   previewStyle?: CSSProperties;
   /** Skin attributes and theme vars for the card alone, for a host outside a panel skin scope whose name strip keeps the app look. */
@@ -660,7 +663,7 @@ export function PanelCatalogCell({
   const hint = disabled ? disabledHint : undefined;
   // Prefer a static preview facet so streaming-data tiles (monitoring) show
   // frozen mock data in the catalog instead of animating live.
-  const Comp = def.Preview ?? def.Widget;
+  const Comp = detached ? def.Widget : def.Preview ?? def.Widget;
   // One activation path for click and keyboard: while the post-add overlay is
   // up the card adds nothing - the 'edit' beat opens the placed widget, and a
   // second add needs the overlay dismissed first (pointer out, or focus away).
@@ -679,10 +682,12 @@ export function PanelCatalogCell({
   };
   const cardEl = (
     <div className={`panel-card ${styles.cell}`} data-size={widget.size} data-widget-type={widget.type}>
-      <div className={styles.cellScaler} style={{ ...previewStyle, pointerEvents: 'none' }}>
+      <div className={styles.cellScaler} style={detached ? previewStyle : { ...previewStyle, pointerEvents: 'none' }}>
         <ErrorBoundary label={widget.type}>
-          <PanelPreviewProvider value={true}>
-            <Comp widget={widget} surface={surface} deviceTouch={deviceTouch} />
+          <PanelPreviewProvider value={!detached}>
+            <PanelDetachedProvider value={detached}>
+              <Comp widget={widget} surface={surface} deviceTouch={deviceTouch} />
+            </PanelDetachedProvider>
           </PanelPreviewProvider>
         </ErrorBoundary>
       </div>
@@ -713,7 +718,7 @@ export function PanelCatalogCell({
       data-panel-catalog=""
       className={[
         styles.cellWrap,
-        styles.catalogCell,
+        detached ? '' : styles.catalogCell,
         previewScope ? styles.catalogCellScoped : '',
         selected ? styles.catalogCellSelected : '',
         disabled ? styles.catalogCellDisabled : '',

@@ -24,6 +24,7 @@ import {
   type TimeSeriesPoint,
   type TimeSeriesSeries,
 } from './timeSeriesChartUtils';
+import { fitXTickCount, labelWidthPx } from './xTickFit';
 import styles from './TimeSeriesChart.module.scss';
 
 export type { TimeSeriesPoint, TimeSeriesSeries } from './timeSeriesChartUtils';
@@ -215,6 +216,8 @@ export interface TimeSeriesChartProps {
 }
 
 // Share of the spacing between two points that a bar group fills, and the gap kept between bars of one group, px.
+// The x axis label size, shared by what is drawn and what is measured to space the labels.
+const X_LABEL_FONT_PX = 11;
 const BAR_GROUP_FILL = 0.8;
 const BAR_GAP_PX = 1;
 // Bar group width as a share of the plot when there is no spacing to derive it from (one point).
@@ -418,14 +421,22 @@ export function TimeSeriesChart({
     // Whole-number labels sit on the whole numbers inside the domain, evenly spread and without repeats.
     const lo = integerXTicks ? Math.ceil(minT) : minT;
     const hi = integerXTicks ? Math.floor(maxT) : maxT;
-    const ticks: number[] = [];
-    for (let i = 0; i < xTickCount; i++) {
-      const frac = xTickCount > 1 ? i / (xTickCount - 1) : 0;
-      const tick = Math.round(lo + frac * (hi - lo));
-      if (!integerXTicks || !ticks.includes(tick)) ticks.push(tick === 0 ? 0 : tick);
-    }
-    return ticks;
-  }, [domainT, xTickCount, integerXTicks]);
+    const build = (count: number) => {
+      const ticks: number[] = [];
+      for (let i = 0; i < count; i++) {
+        const frac = count > 1 ? i / (count - 1) : 0;
+        const tick = Math.round(lo + frac * (hi - lo));
+        if (!integerXTicks || !ticks.includes(tick)) ticks.push(tick === 0 ? 0 : tick);
+      }
+      return ticks;
+    };
+    const wanted = build(xTickCount);
+    // The count is a request: a narrow plot gets fewer ticks so neighbouring labels never overprint.
+    const family = wrapRef.current ? getComputedStyle(wrapRef.current).getPropertyValue('--font-mono').trim() || 'monospace' : 'monospace';
+    const widest = wanted.reduce((m, t) => Math.max(m, labelWidthPx(xTickFormat(t), X_LABEL_FONT_PX, family)), 0);
+    const count = fitXTickCount(xTickCount, chartW, widest);
+    return count === xTickCount ? wanted : build(count);
+  }, [domainT, xTickCount, integerXTicks, xTickFormat, chartW]);
 
   const tooltip = useMemo(() => {
     if (hoverT === null) return null;
@@ -966,7 +977,7 @@ export function TimeSeriesChart({
             x={Math.min(Math.max(xFor(tick), pad.left), width - pad.right)}
             y={pad.top + chartH + 16}
             fill="var(--text-dim)"
-            fontSize="11"
+            fontSize={X_LABEL_FONT_PX}
             fontFamily="var(--font-mono)"
             textAnchor={i === 0 ? 'start' : i === xTicks.length - 1 ? 'end' : 'middle'}
           >

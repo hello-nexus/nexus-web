@@ -29,6 +29,7 @@ import { clampLines, clampNum, wantsAxisChart, glideMs, sliderFormatter, inputSa
 import { alignValue, justifyValue, weightValue, textToneVar, toneVar, thumbInkVar, cssSize, hexTone, inkOnHex } from './tokens';
 import { useLongPress } from './useLongPress';
 import { useTranslation } from '../../lib/i18n';
+import hostLayout from './hostLayout.module.scss';
 import { isExternalHttpsUrl, openExternalUrl } from './openExternal';
 import { SdkAppIdContext } from '../appIdContext';
 import { getTokenSync } from '../../api/auth';
@@ -635,7 +636,7 @@ export function Scroll(p: HostProps) {
     // fit-content width, which for a row of thumbs is the whole strip.
     flex: p.grow ? 1 : undefined, minWidth: 0, minHeight: 0, maxWidth: '100%',
   };
-  return <div style={style}>{p.children}</div>;
+  return <div className={dir === 'horizontal' ? undefined : hostLayout.scrollVertical} style={style}>{p.children}</div>;
 }
 
 export function Input(p: HostProps) {

@@ -17,6 +17,15 @@ export interface WidgetSettingsPatch {
   reset?: string[];
 }
 
+/** The manifest's declared defaults, for a tile that reads no placement's settings. */
+export function settingDefaults(entries: readonly { key: string; default?: unknown }[] | undefined): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const entry of entries ?? []) {
+    if (entry.default !== undefined) out[entry.key] = entry.default;
+  }
+  return out;
+}
+
 export type WidgetSettingsListener = (values: Record<string, unknown>) => void;
 
 /** Structural equality for JSON-shaped settings values (key order ignored). */
@@ -54,12 +63,15 @@ export class WidgetSettingsBridge {
   private holders = 0;
   private readonly listeners = new Set<WidgetSettingsListener>();
 
-  constructor(instanceId: string) { this.instanceId = instanceId; }
+  /** Names the app so the service can answer with its manifest defaults for a tile whose placement is not saved yet. */
+  private readonly appId: string | undefined;
+
+  constructor(instanceId: string, appId?: string) { this.instanceId = instanceId; this.appId = appId; }
 
   /** One bridge per placement id, so the settings panel and the running tile see each other's writes. */
-  static for(instanceId: string): WidgetSettingsBridge {
+  static for(instanceId: string, appId?: string): WidgetSettingsBridge {
     let b = shared.get(instanceId);
-    if (!b) { b = new WidgetSettingsBridge(instanceId); shared.set(instanceId, b); }
+    if (!b) { b = new WidgetSettingsBridge(instanceId, appId); shared.set(instanceId, b); }
     return b;
   }
 
@@ -109,7 +121,7 @@ export class WidgetSettingsBridge {
   async load(): Promise<Record<string, unknown>> {
     const seq = this.applySeq;
     const doc = await fetchService<WidgetSettingsDocument>(
-      `/apps-api/instance/${encodeURIComponent(this.instanceId)}/settings`,
+      `/apps-api/instance/${encodeURIComponent(this.instanceId)}/settings${this.appId ? `?appId=${encodeURIComponent(this.appId)}` : ''}`,
     );
     if (doc && typeof doc === 'object') {
       // Without a revision, a newer apply that landed while this request was in flight wins.

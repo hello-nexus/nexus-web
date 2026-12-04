@@ -1,7 +1,7 @@
 import classNames from 'classnames';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { History, Send, Square, Trash2 } from 'lucide-react';
+import { History, LayoutGrid, Send, Square, Trash2, Zap } from 'lucide-react';
 import type { ConnectionState } from '../../../hooks/useServiceStatus';
 import { useTranslation } from '../../../lib/i18n';
 import { useWingmanStatus } from '../../../hooks/useWingmanStatus';
@@ -25,8 +25,13 @@ import { WingmanExchangeView, WingmanTypingExchange } from './WingmanExchangeVie
 import { WingmanHistoryPanel } from './WingmanHistoryPanel';
 import { useLocalAssistantSetup } from '../../../hooks/useLocalAssistantSetup';
 import { WingmanSetup } from './WingmanSetup';
-import { WingmanWidgetApprovals } from './WingmanWidgetsSection';
-import { WingmanWidgetsTab, type WidgetsBlocked } from './WingmanWidgetsTab';
+import type { UnifiedDevice } from '../../../hooks/useUnifiedDevices';
+import type { WingmanWidget } from '../../../api/wingmanWidgets';
+import { getMarketplaceListing } from '../../../widgets/marketplaceRegistry';
+import { InstallPlacementModal } from '../StorePage/InstallPlacementModal';
+import { dashboardColumnsForWidth } from '../StorePage/installPlacement';
+import { WingmanWidgetsList, WingmanWidgetsPreviewPane, useWidgetsWorkspace, type WidgetsBlocked } from './WingmanWidgetsTab';
+import { widgetAskPrompt, widgetTextLimit } from './widgetsWorkspace';
 import { Tabs } from '../../common/Tabs/Tabs';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
 import { useIsFullscreen, usePageTabsSlot } from '../../../app/PageChrome';
@@ -39,13 +44,19 @@ import styles from './WingmanPage.module.scss';
 
 const LOAD_OLDER_THRESHOLD_PX = 80;
 
+const WIDGET_EXAMPLES = ['cpu', 'weather', 'clock'] as const;
+
 interface WingmanPageProps {
   serviceOnline: boolean;
   connectionState?: ConnectionState;
+  /** The screens a widget can be added to, as the Marketplace install picker lists them. */
+  devices?: readonly UnifiedDevice[];
 }
 
+const NO_DEVICES: readonly UnifiedDevice[] = [];
+
 /** The whole Wingman stream: oldest at the top, newest at the bottom, older pages load on scroll up. */
-export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps) {
+export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVICES }: WingmanPageProps) {
   const { t } = useTranslation();
   const { push } = useToastSafe();
   const catchUpRef = useRef<() => Promise<unknown>>(undefined);
@@ -63,12 +74,20 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderFailed, setOlderFailed] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [confirmClear, setConfirmClear] = useState(false);
   const [tab, setTab] = useState<'chat' | 'widgets'>('chat');
-  const [widgetsExchange, setWidgetsExchange] = useState<WingmanExchange | null>(null);
+  // One draft per tab, so text typed on one tab is never wiped by the other, and an ask that resolves later
+  // can restore its own text without overwriting what was typed since.
+  const [drafts, setDrafts] = useState<Record<'chat' | 'widgets', string>>({ chat: '', widgets: '' });
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [placing, setPlacing] = useState<{ widget: WingmanWidget; dashboardColumns: number } | null>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
   // Which tab started the last ask, so its notices show there and not on the other tab.
   const [askOrigin, setAskOrigin] = useState<'chat' | 'widgets'>('chat');
+  const widgetsTab = tab === 'widgets';
+  const draft = drafts[tab];
+  const editDraft = (which: 'chat' | 'widgets', next: string | ((cur: string) => string)) =>
+    setDrafts((cur) => ({ ...cur, [which]: typeof next === 'function' ? next(cur[which]) : next }));
+  const workspace = useWidgetsWorkspace(serviceOnline && widgetsTab, exchanges);
   const tabsSlot = usePageTabsSlot();
   const fullscreen = useIsFullscreen();
   // A cancel is on its way; the Stop button holds until the ask returns its stopped exchange.
@@ -165,7 +184,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     const text = (override ?? draft).trim();
     if (!text || asker.state === 'loading' || pending || activity.active > 0) return null;
     setAskOrigin(origin);
-    if (override === undefined) setDraft('');
+    if (override === undefined) editDraft('chat', '');
     const knownBefore = new Set(exchanges.map((e) => e.id));
     const result = await asker.ask(text);
     if (!result) return null;
@@ -175,7 +194,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
       setExchanges((cur) => appendExchange(cur, result.exchange));
       asker.reset();
     } else if (result.kind === 'busy' || result.kind === 'tooLong' || result.kind === 'unavailable') {
-      if (override === undefined) setDraft(text);
+      if (override === undefined) editDraft('chat', (cur) => (cur === '' ? text : cur));
       await refresh();
       return null;
     } else {
@@ -191,11 +210,14 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     return sent;
   };
 
-  // The Widgets tab keeps the reply to its own ask, so a follow-up question can be answered there.
-  const askFromWidgets = async (text: string): Promise<boolean> => {
-    const sent = await send(text, 'widgets');
-    if (sent) setWidgetsExchange(sent);
-    return sent !== null;
+  // A target widget turns the request into a change of it. The box clears when the ask is sent, so a follow-up can be
+  // typed while it runs; a request that did not go through comes back unless something was typed meanwhile.
+  const submitWidgets = async (request: string, target = workspace.changing, fromBox = true) => {
+    const text = request.trim();
+    if (!text || widgetsBlocked !== null) return;
+    if (fromBox) editDraft('widgets', '');
+    const sent = await send(widgetAskPrompt(t, text, target), 'widgets');
+    if (!sent && fromBox) editDraft('widgets', (cur) => (cur === '' ? request : cur));
   };
 
   const clearStream = async () => {
@@ -206,7 +228,6 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
       setLoadingOlder(false);
       setOlderFailed(false);
       setExchanges([]);
-      setWidgetsExchange(null);
       setHasMore(false);
       asker.reset();
     } else {
@@ -290,6 +311,22 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
     setDrawerOpen(false);
   };
 
+  const widgetLimit = widgetTextLimit(t, workspace.changing);
+  // The fixed wording around a change is longer than a create's, so a draft already typed can outgrow the limit.
+  useEffect(() => { editDraft('widgets', (d) => (d.length > widgetLimit ? d.slice(0, widgetLimit) : d)); }, [widgetLimit]);
+
+  const selectWidget = (id: string) => {
+    workspace.select(id);
+    const exchangeId = workspace.exchangeIdFor(id);
+    if (exchangeId) scrollToExchange(exchangeId);
+    else setDrawerOpen(false);
+  };
+
+  const switchTab = (key: string) => {
+    setTab(key === 'widgets' ? 'widgets' : 'chat');
+    setDrawerOpen(false);
+  };
+
   if (!serviceOnline) {
     return (
       <div className={styles.page}>
@@ -299,23 +336,22 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
   }
 
   const tabDefs = [
-    { key: 'chat', label: t('wingman.chat.title') },
-    { key: 'widgets', label: t('wingman.widgets.tab') },
+    { key: 'chat', label: t('wingman.actions.tab'), icon: <Zap size={14} aria-hidden /> },
+    { key: 'widgets', label: t('wingman.widgets.tab'), icon: <LayoutGrid size={14} aria-hidden /> },
   ];
   const authoringProvider = status?.providers.find((p) => p.id === status.provider);
   const widgetsBlocked: WidgetsBlocked | null = status === null ? 'unavailable'
     : status.enabled === false ? 'off'
     : !status.available ? 'unavailable'
     : authoringProvider?.supportsAuthoring === true ? null : 'unsupported';
-  const chatAsk = askOrigin === 'chat';
-  const askNotice = chatAsk ? null : asker.state === 'tooLong' ? 'tooLong' : busy ? 'busy' : asker.state === 'error' && !modelPending ? 'error' : null;
+  const ownAsk = askOrigin === tab;
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} ref={pageRef}>
       {!showSetup && (fullscreen && tabsSlot
-        ? createPortal(<Tabs tabs={tabDefs} activeKey={tab} onChange={(k) => setTab(k === 'widgets' ? 'widgets' : 'chat')} ariaLabel={t('wingman.title')} />, tabsSlot)
-        : <ViewHeader title={t('wingman.title')} tabs={tabDefs} activeTab={tab} onTabChange={(k) => setTab(k === 'widgets' ? 'widgets' : 'chat')} />)}
-      {!showSetup && tab === 'chat' && (
+        ? createPortal(<Tabs tabs={tabDefs} activeKey={tab} onChange={switchTab} ariaLabel={t('wingman.title')} />, tabsSlot)
+        : <ViewHeader title={t('wingman.title')} tabs={tabDefs} activeTab={tab} onTabChange={switchTab} />)}
+      {!showSetup && (
         <div className={styles.topBar}>
           {status && <WingmanModeSwitch status={status} onChange={(patch) => { void setConfig(patch); }} />}
           {debug && exchanges.length > 0 && (
@@ -328,7 +364,15 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
               <Toggle checked={debugOn} onChange={setDebugOn} ariaLabel={t('wingman.debug')} size="sm" />
             </label>
           )}
-          <Button size="sm" className={styles.drawerToggle} icon={<History size={14} />} title={t('wingman.history.title')} aria-label={t('wingman.history.title')} aria-pressed={drawerOpen} onClick={() => setDrawerOpen((o) => !o)} />
+          <Button
+            size="sm"
+            className={styles.drawerToggle}
+            icon={widgetsTab ? <LayoutGrid size={14} /> : <History size={14} />}
+            title={widgetsTab ? t('wingman.widgets.catalog.title') : t('wingman.history.title')}
+            aria-label={widgetsTab ? t('wingman.widgets.catalog.title') : t('wingman.history.title')}
+            aria-pressed={drawerOpen}
+            onClick={() => setDrawerOpen((o) => !o)}
+          />
           <Button size="sm" icon={<Trash2 size={14} />} onClick={() => setConfirmClear(true)} disabled={asking || exchanges.length === 0}>
             {t('wingman.clear.button')}
           </Button>
@@ -347,28 +391,10 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
           onChooseProvider={(patch) => { void setConfig(patch).then(() => setChoosing(false)); }}
           onCancel={choosing && status.available ? () => setChoosing(false) : undefined}
         />
-      ) : tab === 'widgets' ? (
-        <>
-          {status && (
-            <div className={styles.topBar}>
-              <WingmanModeSwitch status={status} onChange={(patch) => { void setConfig(patch); }} />
-            </div>
-          )}
-          <WingmanWidgetsTab
-            blocked={widgetsBlocked}
-            working={working}
-            pendingQuestion={asking ? pendingQuestion : null}
-            notice={askNotice}
-            exchange={widgetsExchange}
-            exchangeIsLatest={widgetsExchange !== null && exchanges.at(-1)?.id === widgetsExchange.id}
-            optionsDisabled={interactionBlocked}
-            onAsk={askFromWidgets}
-            onDraftChange={() => { if (asker.state === 'tooLong') asker.reset(); }}
-          />
-        </>
       ) : (
         <div className={styles.body}>
-          <SettingsSection title={t('wingman.chat.title')} fill flush className={styles.chatSection} boxClassName={styles.chat}>
+          <SettingsSection title={widgetsTab ? t('wingman.widgets.tab') : t('wingman.actions.tab')} fill flush className={styles.chatSection} boxClassName={styles.chat}>
+            {widgetsTab && <WingmanWidgetsPreviewPane workspace={workspace} />}
             <div
               className={styles.stream}
               ref={scrollerRef}
@@ -383,7 +409,7 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
                   exchange={exchange}
                   latest={i === 0}
                   optionsDisabled={interactionBlocked}
-                  onOption={(prompt) => { void send(prompt); }}
+                  onOption={(prompt) => { void send(prompt, tab); }}
                 />
               ))}
               {loadingOlder && (
@@ -400,10 +426,9 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
             </div>
 
             <div className={styles.composer} data-settings-aside>
-              <WingmanWidgetApprovals enabled={serviceOnline && DEV_TOOLS} />
-              {chatAsk && busy && <Notice tone="info" role="status">{t('wingman.busy')}</Notice>}
-              {chatAsk && asker.state === 'tooLong' && <Notice tone="warning" role="alert">{t('wingman.error.tooLong')}</Notice>}
-              {chatAsk && asker.state === 'error' && !modelPending && <Notice tone="critical" role="alert">{t('search.ai.error')}</Notice>}
+              {ownAsk && busy && <Notice tone="info" role="status">{t('wingman.busy')}</Notice>}
+              {ownAsk && asker.state === 'tooLong' && <Notice tone="warning" role="alert">{t('wingman.error.tooLong')}</Notice>}
+              {ownAsk && asker.state === 'error' && !modelPending && <Notice tone="critical" role="alert">{t('search.ai.error')}</Notice>}
               {unavailable && status?.enabled === false && (
                 <Notice tone="warning" role="status" actions={<Button size="sm" tone="accent" onClick={() => { void ensureEnabled(); }}>{t('wingman.turnOn')}</Button>}>
                   {t('wingman.off')}
@@ -418,35 +443,72 @@ export function WingmanPage({ serviceOnline, connectionState }: WingmanPageProps
                 <WingmanModelNotice progress={localSetup?.progress ?? null} kind={noticeKind} />
               )}
               {unavailable && status?.enabled !== false && !modelPending && <Notice tone="warning" role="status">{t('wingman.unavailable')}</Notice>}
-              <div className={styles.inputRow}>
-                <div className={styles.inputField} ref={inputWrapRef}>
-                  <TextInput
-                    value={draft}
-                    placeholder={t('wingman.input.placeholder')}
-                    ariaLabel={t('wingman.input.placeholder')}
-                    disabled={inputLocked}
-                    onInput={(value) => { setDraft(value); if (asker.state === 'tooLong') asker.reset(); }}
-                    onSubmit={() => { void send(); }}
-                  />
+              {widgetsTab && widgetsBlocked === 'unsupported' && <Notice tone="info" role="status">{t('wingman.widgets.needsCloud')}</Notice>}
+              {widgetsTab && widgetsBlocked === null && (
+                <>
+                  <div className={styles.target}>
+                    <span>{workspace.changing ? t('wingman.widgets.create.changeTitle', { name: workspace.changing.name }) : t('wingman.widgets.create.title')}</span>
+                    {workspace.changing && <Button size="sm" onClick={workspace.startNew}>{t('wingman.widgets.createNew')}</Button>}
+                  </div>
+                  {!workspace.changing && (
+                    <div className={styles.examples} role="group" aria-label={t('wingman.options')}>
+                      {WIDGET_EXAMPLES.map(key => (
+                        <Button key={key} size="sm" tone="accent" disabled={interactionBlocked} onClick={() => { void submitWidgets(t(`wingman.widgets.example.${key}`), null, false); }}>
+                          {t(`wingman.widgets.example.${key}`)}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+              {!(widgetsTab && widgetsBlocked === 'unsupported') && (
+                <div className={styles.inputRow}>
+                  <div className={styles.inputField} ref={inputWrapRef}>
+                    <TextInput
+                      value={draft}
+                      placeholder={widgetsTab ? t(workspace.changing ? 'wingman.widgets.create.changePlaceholder' : 'wingman.widgets.create.placeholder') : t('wingman.input.placeholder')}
+                      ariaLabel={widgetsTab ? t(workspace.changing ? 'wingman.widgets.create.changePlaceholder' : 'wingman.widgets.create.placeholder') : t('wingman.input.placeholder')}
+                      disabled={inputLocked}
+                      maxLength={widgetsTab ? widgetLimit : undefined}
+                      onInput={(value) => { editDraft(tab, value); if (asker.state === 'tooLong') asker.reset(); }}
+                      onSubmit={(value) => { void (widgetsTab ? submitWidgets(value) : send()); }}
+                    />
+                  </div>
+                  <Button
+                    className={styles.sendButton}
+                    tone="accent"
+                    icon={working ? <Square size={14} /> : <Send size={14} />}
+                    onClick={() => { void (working ? stop() : widgetsTab ? submitWidgets(draft) : send()); }}
+                    disabled={working ? stopping || !stopId : inputLocked || draft.trim() === ''}
+                  >
+                    {working ? t('wingman.input.stop') : t('wingman.input.send')}
+                  </Button>
                 </div>
-                <Button
-                  className={styles.sendButton}
-                  tone="accent"
-                  icon={working ? <Square size={14} /> : <Send size={14} />}
-                  onClick={() => { void (working ? stop() : send()); }}
-                  disabled={working ? stopping || !stopId : inputLocked || draft.trim() === ''}
-                >
-                  {working ? t('wingman.input.stop') : t('wingman.input.send')}
-                </Button>
-              </div>
+              )}
             </div>
           </SettingsSection>
           <div className={classNames(styles.side, drawerOpen && styles.sideOpen)}>
-            <WingmanHistoryPanel exchanges={exchanges} onNearEnd={() => { void loadOlder(); }} onSelect={scrollToExchange} />
+            {widgetsTab
+              ? <WingmanWidgetsList
+                  workspace={workspace}
+                  onSelect={selectWidget}
+                  onAdd={(widget) => setPlacing({ widget, dashboardColumns: dashboardColumnsForWidth(pageRef.current?.clientWidth ?? 0) })}
+                />
+              : <WingmanHistoryPanel exchanges={exchanges} onNearEnd={() => { void loadOlder(); }} onSelect={scrollToExchange} />}
           </div>
         </div>
       )}
 
+      {placing && (
+        <InstallPlacementModal
+          key={placing.widget.id}
+          app={placing.widget}
+          iconSrc={getMarketplaceListing(placing.widget.id)?.iconUrl ?? null}
+          devices={devices}
+          dashboardColumns={placing.dashboardColumns}
+          onDone={() => setPlacing(null)}
+        />
+      )}
       <ConfirmModal
         open={confirmClear}
         title={t('wingman.clear.title')}

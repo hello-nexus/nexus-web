@@ -14,7 +14,7 @@ vi.mock('./useSdkBundle', () => ({
   useSdkRuntime: () => ({ runtimeUrl: null, failed: false }),
 }));
 vi.mock('../../../sandbox/SandboxedWidget', () => ({ SandboxedWidget: () => null }));
-vi.mock('../common/PanelPreviewContext', () => ({ usePanelPreview: () => previewFlag }));
+vi.mock('../common/PanelPreviewContext', () => ({ usePanelPreview: () => previewFlag, useDetachedPreview: () => false }));
 let previewFlag = false;
 
 import { SdkMarketplaceWidget } from './SdkMarketplaceWidget';

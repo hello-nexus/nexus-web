@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,14 +26,16 @@ vi.mock('../../../hooks/useMultiplexSocket', () => ({
   useTopicCallback: (topic: string, enabled: boolean, fn: (d: unknown) => void) => { if (enabled) topics.handlers.set(topic, fn); },
 }));
 vi.mock('./WingmanWidgetPreview', () => ({
-  WingmanWidgetPreview: ({ appId, size }: { appId: string; size: string }) => <div data-testid="preview">{`${appId} ${size}`}</div>,
+  WingmanWidgetPreview: ({ appId, size, maxHeight }: { appId: string; size: string; maxHeight: number }) => (
+    <div data-testid="preview">{`${appId} ${size} max=${maxHeight}`}</div>
+  ),
 }));
 
 import {
   approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, revokeWingmanWidget, type WingmanWidget,
 } from '../../../api/wingmanWidgets';
-import { pendingPlacements, resetPlacementQueueForTests } from '../../../panel/engine/wingmanPlacementQueue';
-import { WingmanWidgetsTab } from './WingmanWidgetsTab';
+import { useWidgetsWorkspace, WingmanWidgetsList, WingmanWidgetsPreviewPane } from './WingmanWidgetsTab';
+import type { WingmanExchange } from '../../../api/wingman';
 
 function widget(over: Partial<WingmanWidget> = {}): WingmanWidget {
   return {
@@ -49,190 +52,133 @@ const approvedAll = widget({
   approved: { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] },
   pending: { hosts: [], actions: [] },
 });
+const cpu = widget({ id: 'local.wingman.cpu', name: 'CPU', description: undefined, defaultSize: '2x2', pending: { hosts: [], actions: [] } });
 
-function renderTab(over: Partial<React.ComponentProps<typeof WingmanWidgetsTab>> = {}) {
-  const onAsk = vi.fn(() => Promise.resolve(true));
-  render(<WingmanWidgetsTab blocked={null} working={false} pendingQuestion={null} notice={null} exchange={null} exchangeIsLatest optionsDisabled={false} onAsk={onAsk} {...over} />);
-  return onAsk;
+function authored(id: string, tool: string, args: Record<string, unknown>): WingmanExchange {
+  return {
+    id, ts: '2026-12-01T10:00:00Z', question: 'q', answer: 'a', provider: 'p', model: 'm', effort: 'low', durationMs: 1, error: null,
+    actions: [{ tool, args, ok: true, summary: '', ts: '2026-12-01T10:00:00Z' }],
+  } as unknown as WingmanExchange;
+}
+
+const probe: { current: ReturnType<typeof useWidgetsWorkspace> | null } = { current: null };
+const onSelect = vi.fn();
+const onAdd = vi.fn();
+
+function Harness({ exchanges = [] }: { exchanges?: WingmanExchange[] }) {
+  const workspace = useWidgetsWorkspace(true, exchanges);
+  useEffect(() => { probe.current = workspace; });
+  return (
+    <>
+      <WingmanWidgetsPreviewPane workspace={workspace} />
+      <WingmanWidgetsList workspace={workspace} onSelect={(id) => { onSelect(id); workspace.select(id); }} onAdd={onAdd} />
+    </>
+  );
 }
 
 beforeEach(() => {
   vi.resetAllMocks();
   registry.reload.mockResolvedValue(true);
   topics.handlers.clear();
-  resetPlacementQueueForTests();
+  probe.current = null;
 });
 
-describe('WingmanWidgetsTab', () => {
-  it('shows the empty state when Wingman has made nothing', async () => {
+describe('widgets workspace', () => {
+  it('shows a sized empty preview and an empty list when Wingman has made nothing', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([]);
-    renderTab();
-    expect(await screen.findByText('wingman.widgets.empty')).toBeInTheDocument();
+    render(<Harness />);
+    expect(await screen.findByText('wingman.widgets.list.empty')).toBeInTheDocument();
+    const stage = screen.getByRole('region', { name: 'wingman.widgets.preview.empty' });
+    expect(stage).toHaveStyle({ height: '184px' });
+    expect(screen.queryByTestId('preview')).toBeNull();
+    expect(probe.current?.changing).toBeNull();
   });
 
-  it('lists each widget as a card with its preview at the default size', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), widget({ id: 'local.wingman.cpu', name: 'CPU', description: undefined, defaultSize: '2x2', pending: { hosts: [], actions: [] } })]);
-    renderTab();
-    expect(await screen.findByText('Weather')).toBeInTheDocument();
-    expect(screen.getByText('Local forecast')).toBeInTheDocument();
-    expect(screen.getByText('CPU')).toBeInTheDocument();
-    expect(screen.getAllByTestId('preview').map(p => p.textContent)).toEqual(['local.wingman.weather 4x2', 'local.wingman.cpu 2x2']);
+  it('selects the widget most recently written by default, lists it first, and previews it at its default size', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), cpu]);
+    const exchanges = [authored('e1', 'create_widget', { id: 'weather' }), authored('e2', 'create_widget', { id: 'cpu' })];
+    render(<Harness exchanges={exchanges} />);
+    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu 2x2 max=184'));
+    const entries = screen.getAllByRole('button', { pressed: undefined }).filter(b => b.hasAttribute('aria-pressed'));
+    expect(entries.map(b => b.textContent)).toEqual(['CPU', 'Weatherwingman.widgets.waiting']);
+    expect(entries[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(probe.current?.exchangeIdFor('local.wingman.cpu')).toBe('e2');
+    expect(probe.current?.changing?.id).toBe('local.wingman.cpu');
   });
 
-  it('queues the widget for the dashboard at its default size', async () => {
+  it('previews the picked widget and targets changes at it, until New widget clears the target', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), cpu]);
+    render(<Harness />);
+    await screen.findByText('Weather');
+    fireEvent.click(screen.getByRole('button', { name: /^CPU/ }));
+    expect(onSelect).toHaveBeenCalledWith('local.wingman.cpu');
+    expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu');
+    act(() => probe.current?.startNew());
+    expect(probe.current?.changing).toBeNull();
+    expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu');
+    fireEvent.click(screen.getByRole('button', { name: /^Weather/ }));
+    expect(probe.current?.changing?.id).toBe('local.wingman.weather');
+  });
+
+  it('takes the selection when a widget is created or changed, and refreshes the registry when apps change', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
-    renderTab();
-    fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.add' }));
-    expect(pendingPlacements()).toMatchObject([{ appId: 'local.wingman.weather', size: '4x2' }]);
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.weather'));
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), cpu]);
+    await act(async () => { topics.handlers.get('wingman/widgets')?.({ revision: 1, kind: 'created', appId: 'local.wingman.cpu' }); });
+    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu'));
+    const before = registry.reload.mock.calls.length;
+    await act(async () => { topics.handlers.get('apps/changed')?.({}); });
+    expect(registry.reload.mock.calls.length).toBe(before + 1);
+    expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu');
   });
 
-  it('confirms before deleting and removes the card', async () => {
+  it('shows the selected widget pending approval above its preview and approves it there', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(approveWingmanWidget).mockResolvedValue(approvedAll);
+    render(<Harness />);
+    const notice = await screen.findByText(/wingman.widgets.approvalTitle name=Weather/);
+    const stage = screen.getByRole('region', { name: 'wingman.widgets.preview.label name=Weather' });
+    expect(notice.compareDocumentPosition(stage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const approveAll = screen.getAllByRole('button', { name: 'wingman.widgets.approveAll' })[0];
+    fireEvent.click(approveAll);
+    expect(approveWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] });
+    await waitFor(() => expect(screen.queryByText(/approvalTitle/)).toBeNull());
+  });
+
+  it('approves and revokes single entries from the selected list entry', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(approveWingmanWidget).mockResolvedValue(approvedAll);
+    vi.mocked(revokeWingmanWidget).mockResolvedValue(widget());
+    render(<Harness />);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'wingman.widgets.approve' }))[0]);
+    expect(approveWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'] });
+    fireEvent.click((await screen.findAllByRole('button', { name: 'wingman.widgets.revoke' }))[0]);
+    expect(revokeWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'] });
+  });
+
+  it('hands the selected widget to the screen picker from its Add button', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole('button', { name: 'store.place.add' }));
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 'local.wingman.weather', defaultSize: '4x2' }));
+  });
+
+  it('confirms before deleting and drops the widget from the list and preview', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
     vi.mocked(deleteWingmanWidget).mockResolvedValue({ error: false, msg: '' });
-    renderTab();
+    render(<Harness />);
     fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.delete' }));
     expect(deleteWingmanWidget).not.toHaveBeenCalled();
     fireEvent.click((await screen.findAllByRole('button', { name: 'wingman.widgets.delete' })).at(-1)!);
     await waitFor(() => expect(deleteWingmanWidget).toHaveBeenCalledWith('local.wingman.weather'));
-    await waitFor(() => expect(screen.queryByText('Weather')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('preview')).toBeNull());
+    expect(screen.getByText('wingman.widgets.list.empty')).toBeInTheDocument();
   });
 
-  it('approves and revokes access from the card', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
-    vi.mocked(approveWingmanWidget).mockResolvedValue(approvedAll);
-    vi.mocked(revokeWingmanWidget).mockResolvedValue(widget());
-    renderTab();
-    fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.approveAll' }));
-    expect(approveWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'], actions: ['lighting.setColor'] });
-    const revokes = await screen.findAllByRole('button', { name: 'wingman.widgets.revoke' });
-    fireEvent.click(revokes[0]);
-    expect(revokeWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'] });
-  });
-
-  it('asks Wingman to create a widget from typed text and from an example', async () => {
+  it('reloads the marketplace registry on mount so the preview follows the widget', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([]);
-    const onAsk = renderTab();
-    await screen.findByText('wingman.widgets.empty');
-    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'a battery meter' } });
-    fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.create.button' }));
-    await waitFor(() => expect(onAsk).toHaveBeenLastCalledWith('wingman.widgets.askCreate request=a battery meter'));
-    fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.example.cpu' }));
-    await waitFor(() => expect(onAsk).toHaveBeenLastCalledWith('wingman.widgets.askCreate request=wingman.widgets.example.cpu'));
-  });
-
-  it('asks to update the chosen widget when Change is used', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
-    const onAsk = renderTab();
-    fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.change' }));
-    expect(screen.getByText('wingman.widgets.create.changeTitle name=Weather')).toBeInTheDocument();
-    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'use Fahrenheit' } });
-    fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.create.button' }));
-    await waitFor(() => expect(onAsk).toHaveBeenCalledWith('wingman.widgets.askUpdate name=Weather id=local.wingman.weather request=use Fahrenheit'));
-  });
-
-  it('shows the in-progress card and holds new asks while Wingman works', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([]);
-    renderTab({ working: true, pendingQuestion: 'wingman.widgets.askCreate request=a clock' });
-    expect(await screen.findByText('wingman.widgets.askCreate request=a clock')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'wingman.widgets.example.cpu' })).toBeDisabled();
-  });
-
-  it('replaces the create box with a Wingman Cloud note when the provider cannot author', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
-    renderTab({ blocked: 'unsupported' });
-    expect(await screen.findByText('wingman.widgets.needsCloud')).toBeInTheDocument();
-    expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.getByRole('button', { name: 'wingman.widgets.change' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'wingman.widgets.add' })).toBeEnabled();
-  });
-
-  it('says Wingman is off or unavailable instead of asking for Wingman Cloud', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([]);
-    const { unmount } = render(<WingmanWidgetsTab blocked="off" working={false} pendingQuestion={null} notice={null} exchange={null} exchangeIsLatest optionsDisabled={false} onAsk={vi.fn()} />);
-    expect(await screen.findByText('wingman.off')).toBeInTheDocument();
-    expect(screen.queryByText('wingman.widgets.needsCloud')).toBeNull();
-    unmount();
-    render(<WingmanWidgetsTab blocked="unavailable" working={false} pendingQuestion={null} notice={null} exchange={null} exchangeIsLatest optionsDisabled={false} onAsk={vi.fn()} />);
-    expect(await screen.findByText('wingman.unavailable')).toBeInTheDocument();
-  });
-
-  it('keeps the typed text and Change mode when the ask does not go through', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
-    const onAsk = renderTab({ notice: 'busy' });
-    onAsk.mockResolvedValue(false);
-    expect(await screen.findByText('wingman.busy')).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.change' }));
-    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'keep me' } });
-    fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.create.button' }));
-    await waitFor(() => expect(onAsk).toHaveBeenCalled());
-    expect(screen.getByRole('textbox')).toHaveValue('keep me');
-    expect(screen.getByText('wingman.widgets.create.changeTitle name=Weather')).toBeInTheDocument();
-  });
-
-  it('shows Wingman reply to an ask from this tab and lets its options be answered here', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([]);
-    const exchange = {
-      id: 'e1', ts: '2026-11-04T10:00:00Z', question: 'make a weather widget', answer: 'Which city?', provider: 'anthropic', model: 'm1', effort: 'medium',
-      actions: [], usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 }, error: null, durationMs: 1,
-      options: [{ label: 'Berlin', prompt: 'Berlin' }],
-    } as never;
-    const onAsk = renderTab({ exchange });
-    expect(await screen.findByText('Which city?')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Berlin' }));
-    expect(onAsk).toHaveBeenCalledWith('Berlin');
-  });
-
-  it('reloads the marketplace registry on mount and on apps/changed so previews follow the widget', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([]);
-    renderTab();
+    render(<Harness />);
     await waitFor(() => expect(registry.reload).toHaveBeenCalledTimes(1));
-    topics.handlers.get('apps/changed')?.({});
-    expect(registry.reload).toHaveBeenCalledTimes(2);
-  });
-
-  it('disables Add while a request for that widget is queued, and Change while an ask runs', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
-    renderTab({ working: true });
-    const add = await screen.findByRole('button', { name: 'wingman.widgets.add' });
-    expect(screen.getByRole('button', { name: 'wingman.widgets.change' })).toBeDisabled();
-    fireEvent.click(add);
-    await waitFor(() => expect(add).toBeDisabled());
-    fireEvent.click(add);
-    expect(pendingPlacements()).toHaveLength(1);
-  });
-
-  it('limits the typed text so the fixed wording does not push the ask over the limit', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([]);
-    renderTab();
-    await screen.findByText('wingman.widgets.empty');
-    const max = Number(screen.getByRole('textbox').getAttribute('maxlength'));
-    expect(max).toBeLessThan(1200);
-    expect(max + 'wingman.widgets.askCreate request='.length).toBeLessThanOrEqual(1200);
-  });
-
-  it('cuts a long draft when Change makes the fixed wording longer', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
-    renderTab();
-    await screen.findByText('Weather');
-    const long = 'x'.repeat(1167);
-    fireEvent.input(screen.getByRole('textbox'), { target: { value: long } });
-    fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.change' }));
-    await waitFor(() => expect((screen.getByRole('textbox') as HTMLInputElement).value.length).toBeLessThanOrEqual(Number(screen.getByRole('textbox').getAttribute('maxlength'))));
-    expect((screen.getByRole('textbox') as HTMLInputElement).value.length).toBeLessThan(1167);
-  });
-
-  it('lets Add queue again once its hold has passed, without a dashboard opening', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
-    renderTab();
-    const add = await screen.findByRole('button', { name: 'wingman.widgets.add' });
-    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] });
-    try {
-      fireEvent.click(add);
-      expect(add).toBeDisabled();
-      await act(async () => { vi.advanceTimersByTime(5100); });
-      expect(add).toBeEnabled();
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });
