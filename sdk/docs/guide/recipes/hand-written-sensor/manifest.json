@@ -1,0 +1,21 @@
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.hand-written-sensor",
+  "name": "Hand-written Sensor",
+  "version": "0.1.0",
+  "description": "A sensor ring in one hand-written module, no build step.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.11",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x2"],
+  "default_size": "2x2",
+  "capabilities": {
+    "sensors.read": ["cpu.*"],
+    "config": true,
+    "code": "worker"
+  },
+  "settings": [
+    { "key": "sensor", "type": "sensor", "label": "Sensor", "filter": "cpu.*", "default": "cpu.*.temperature.*" }
+  ]
+}

@@ -4,7 +4,7 @@
 > **Work in progress.** This guide matches SDK `@hello-nexus/sdk` 0.8.0 (preview, SDK protocol 2). Sections marked "coming in Nexus" describe planned behavior that has not shipped yet.
 <!-- /gen:banner -->
 
-This guide is written for AI coding agents first and for people second. Every rule is stated as a rule, every example is complete and was built and validated by the test suite, and every error message is quoted exactly. The same text is available as one page in `llms-full.md`.
+This guide is written for AI coding agents first and for people second. Every rule is stated as a rule, every example is complete and was built and validated by the test suite, and every error message is quoted exactly. The same text is available as one page in `llms-full.md`. A machine-readable catalog of every component, prop, icon, hook, dispatch action and manifest field is [`catalog.json`](../catalog.json), generated from the SDK source.
 
 ## What an app is
 
@@ -48,4 +48,6 @@ The app code is real React 18 running in a Web Worker. It never touches the DOM.
 | [Debugging](debugging.md) | Iterating and finding errors |
 | [Gotchas](gotchas.md) | Verified traps, each with its exact symptom |
 | [Examples](examples.md) | Complete apps |
+| [Recipes](recipes.md) | Small complete apps to copy and adapt |
+| [Authoring for AI agents](ai-authoring.md) | The fastest correct path, the top mistakes, how to read the catalog and the validator output |
 | [Publishing](publishing.md) | The Marketplace (not open yet) |

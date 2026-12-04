@@ -1,0 +1,25 @@
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.settings-driven",
+  "name": "Settings Driven",
+  "version": "0.1.0",
+  "description": "One sensor, shown the way the user picks.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.11",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x2", "4x2"],
+  "default_size": "2x2",
+  "capabilities": {
+    "sensors.read": ["cpu.*", "gpu.*"],
+    "config": true,
+    "code": "worker"
+  },
+  "settings": [
+    { "key": "sensor", "type": "sensor", "label": "Sensor", "filter": "*.temperature.*", "default": "cpu.*.temperature.*" },
+    { "key": "style", "type": "select", "label": "Style", "options": ["ring", "gauge", "bar"], "default": "ring" },
+    { "key": "max", "type": "number", "label": "Scale maximum", "min": 20, "max": 200, "step": 5, "default": 100 },
+    { "key": "tone", "type": "color", "label": "Color", "default": "#ff8800" },
+    { "key": "showName", "type": "boolean", "label": "Show the sensor name", "default": true }
+  ]
+}

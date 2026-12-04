@@ -1,0 +1,20 @@
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.world-clock",
+  "name": "World Clock",
+  "version": "0.1.0",
+  "description": "The time in several cities, and a full world map page.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.11",
+  "runtime": "sdk",
+  "page": true,
+  "sizes": ["2x2", "4x2"],
+  "default_size": "2x2",
+  "capabilities": {
+    "config": true,
+    "code": "worker"
+  },
+  "settings": [
+    { "key": "zones", "type": "text", "label": "Time zones, comma separated", "default": "America/New_York, Europe/Berlin, Asia/Tokyo" }
+  ]
+}
