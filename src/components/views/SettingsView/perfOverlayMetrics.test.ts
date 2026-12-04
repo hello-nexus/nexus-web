@@ -1,39 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyPatchLocally, builtInFirst, nextAnchor, usesHorizontalOffset, differsFromPreset, groupCatalog, hexToRgba, modesFor, presetNameTaken,
+  applyPatchLocally, builtInFirst, nextAnchor, usesHorizontalOffset, differsFromPreset, fullItemsFromPreset, shownItems, hexToRgba, modesFor, presetNameTaken,
   reorderItems, setItemColor, setItemMode, toggleItem,
 } from './perfOverlayMetrics';
 import { CATALOG, PRESETS, stateOf } from './perfOverlayFixtures';
 
-const item = (id: string, show: 'number' | 'graph' | 'bar' = 'number', color: string | null = null) => ({ id, show, color });
+const item = (id: string, show: 'number' | 'graph' | 'bar' = 'number', color: string | null = null, on = true) => ({ id, show, color, on });
 
-describe('groupCatalog', () => {
-  it('lists groups in display order and drops empty ones', () => {
-    expect(groupCatalog(CATALOG).map(g => g.group)).toEqual(['fps', 'gpu', 'cpu', 'memory', 'system']);
-    expect(groupCatalog(CATALOG.filter(e => e.group !== 'gpu')).map(g => g.group)).not.toContain('gpu');
+describe('toggleItem', () => {
+  it('flips one item on or off in place, keeping the list whole and in order', () => {
+    const items = [item('a', 'number', null, false), item('b'), item('c')];
+    expect(toggleItem(items, 'a', true).map(i => [i.id, i.on])).toEqual([['a', true], ['b', true], ['c', true]]);
+    expect(toggleItem(items, 'b', false).map(i => [i.id, i.on])).toEqual([['a', false], ['b', false], ['c', true]]);
+    expect(toggleItem(items, 'nope', true)).toEqual(items);
   });
 
-  it('appends a group the service adds later', () => {
-    const groups = groupCatalog([...CATALOG, { id: 'net.down', group: 'network', modes: ['number'], available: true }]);
-    expect(groups[groups.length - 1]!.group).toBe('network');
+  it('shownItems keeps only the on items', () => {
+    expect(shownItems([item('a', 'number', null, false), item('b')]).map(i => i.id)).toEqual(['b']);
   });
 });
 
-describe('toggleItem', () => {
-  it('adds a metric after its group with the first allowed mode', () => {
-    const next = toggleItem([item('gpu.load'), item('cpu.load')], CATALOG, 'gpu.temp', true);
-    expect(next.map(i => i.id)).toEqual(['gpu.load', 'gpu.temp', 'cpu.load']);
-    expect(toggleItem([], CATALOG, 'frametime', true)[0]).toEqual(item('frametime', 'graph'));
-  });
-
-  it('appends when the group is not shown yet, ignores unknown ids and removes on off', () => {
-    expect(toggleItem([item('gpu.load')], CATALOG, 'ram.used', true).map(i => i.id)).toEqual(['gpu.load', 'ram.used']);
-    expect(toggleItem([item('gpu.load')], CATALOG, 'nope', true)).toHaveLength(1);
-    expect(toggleItem([item('gpu.load'), item('cpu.load')], CATALOG, 'gpu.load', false).map(i => i.id)).toEqual(['cpu.load']);
-  });
-
-  it('does not duplicate a metric already on', () => {
-    expect(toggleItem([item('gpu.load')], CATALOG, 'gpu.load', true)).toHaveLength(1);
+describe('fullItemsFromPreset', () => {
+  it('lists the preset items on in its order, then every other catalog item off in catalog order', () => {
+    const full = fullItemsFromPreset([item('gpu.temp'), item('fps')], CATALOG);
+    expect(full.map(i => i.id).slice(0, 2)).toEqual(['gpu.temp', 'fps']);
+    expect(full.filter(i => i.on).map(i => i.id)).toEqual(['gpu.temp', 'fps']);
+    expect(full).toHaveLength(CATALOG.length);
+    const rest = full.slice(2).map(i => i.id);
+    expect(rest).toEqual(CATALOG.map(e => e.id).filter(id => id !== 'gpu.temp' && id !== 'fps'));
+    expect(full.slice(2).every(i => !i.on)).toBe(true);
   });
 });
 
@@ -71,6 +66,10 @@ describe('presets', () => {
     expect(differsFromPreset(cfg, cfg)).toBe(false);
     expect(differsFromPreset({ ...cfg, outline: false }, cfg)).toBe(true);
     expect(differsFromPreset({ ...cfg, items: setItemColor(cfg.items, 'gpu.load', '#fff') }, cfg)).toBe(true);
+    // Reordering or editing an item that is off is no edit.
+    const withOff = { ...cfg, items: [...cfg.items, item('fps', 'number', null, false), item('gpu.fan', 'number', null, false)] };
+    const reordered = { ...cfg, items: [...cfg.items, item('gpu.fan', 'number', null, false), item('fps', 'number', null, false)] };
+    expect(differsFromPreset(reordered, withOff)).toBe(false);
   });
 
   it('checks names against saved ones and built-in names without case or edges', () => {
@@ -88,6 +87,12 @@ describe('applyPatchLocally', () => {
     expect(next.preset).toBe('strip');
     expect(next.presetModified).toBe(false);
     expect(next.scalePercent).toBe(150);
+  });
+
+  it('applies a preset as its on items first and every other catalog item off', () => {
+    const next = applyPatchLocally(stateOf({ preset: 'standard' }), { preset: 'fps' });
+    expect(next.items.filter(i => i.on).map(i => i.id)).toEqual(['fps']);
+    expect(next.items).toHaveLength(CATALOG.length);
   });
 
   it('resets to the current preset', () => {

@@ -14,6 +14,8 @@ export interface PerfOverlayItem {
   show: PerfOverlayShow;
   /** Null uses the overlay's value color. */
   color: string | null;
+  /** Shown on the overlay. `items` holds every catalog id in the user's order; only the `on` ones are drawn. */
+  on: boolean;
 }
 
 export interface PerfOverlayCatalogEntry {
@@ -81,6 +83,10 @@ export const PERF_OVERLAY_PRESET_CAP = 20;
 export const PERF_OVERLAY_PRESET_NAME_MAX = 40;
 
 export const fetchPerfOverlay = () => fetchService<PerfOverlayState>('/perf-overlay');
+
+/** The editing lease: true while the customization modal is open, so the overlay draws every item. Expires without a heartbeat. */
+export const setPerfOverlayEditing = (editing: boolean, keepalive = false) =>
+  authFetchWithStatus('/perf-overlay/editing', { method: 'POST', body: { editing }, ...(keepalive ? { keepalive: true } : {}) });
 
 export const patchPerfOverlay = (patch: PerfOverlayPatch) => postService<PerfOverlayState>('/perf-overlay', patch);
 

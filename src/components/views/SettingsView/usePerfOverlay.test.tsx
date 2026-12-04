@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchPerfOverlay, patchPerfOverlay, type PerfOverlayState } from '../../../api/perfOverlay';
 import { toggleItem } from './perfOverlayMetrics';
-import { CATALOG, stateOf } from './perfOverlayFixtures';
+import { stateOf } from './perfOverlayFixtures';
 import { usePerfOverlay } from './usePerfOverlay';
 
 vi.mock('../../../api/perfOverlay', async importOriginal => ({
@@ -40,11 +40,11 @@ describe('usePerfOverlay write ordering', () => {
     vi.mocked(patchPerfOverlay).mockImplementation(() => answers[n++]!.promise);
     const { result } = await ready();
 
-    const ids = () => result.current.state!.items.map(i => i.id);
+    const ids = () => result.current.state!.items.filter(i => i.on).map(i => i.id);
     const edit = (id: string) => act(async () => {
-      void result.current.apply({ items: toggleItem(result.current.state!.items, CATALOG, id, true) });
+      void result.current.apply({ items: toggleItem(result.current.state!.items, id, true) });
     });
-    const withAll = (...added: string[]) => added.reduce((acc, id) => toggleItem(acc, CATALOG, id, true), stateOf().items);
+    const withAll = (...added: string[]) => added.reduce((acc, id) => toggleItem(acc, id, true), stateOf().items);
     await edit('fps');
     await edit('ram.used');
     await act(async () => { answers[0]!.resolve(stateOf({ items: withAll('fps') })); });

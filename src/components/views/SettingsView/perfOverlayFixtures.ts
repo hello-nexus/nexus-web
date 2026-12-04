@@ -1,3 +1,4 @@
+import { fullItemsFromPreset } from './perfOverlayMetrics';
 import type {
   PerfOverlayCatalogEntry, PerfOverlayLook, PerfOverlayPreset, PerfOverlayState,
 } from '../../../api/perfOverlay';
@@ -17,29 +18,33 @@ export const CATALOG: PerfOverlayCatalogEntry[] = [
 const baseLook: PerfOverlayLook = {
   layout: 'stacked',
   items: [
-    { id: 'gpu.load', show: 'number', color: null },
-    { id: 'gpu.temp', show: 'number', color: null },
-    { id: 'cpu.load', show: 'number', color: null },
-    { id: 'frametime', show: 'graph', color: null },
+    { id: 'gpu.load', show: 'number', color: null, on: true },
+    { id: 'gpu.temp', show: 'number', color: null, on: true },
+    { id: 'cpu.load', show: 'number', color: null, on: true },
+    { id: 'frametime', show: 'graph', color: null, on: true },
   ],
   valueColor: '#FF9F0A', labelColor: '#C7C7CC', outline: true,
   plate: false, plateOpacity: 60, plateColor: '#000000', thresholdColors: true, graphSize: 'medium',
 };
 
 export const PRESETS: PerfOverlayPreset[] = [
-  { id: 'fps', builtIn: true, name: null, config: { ...baseLook, items: [{ id: 'fps', show: 'number', color: null }] } },
-  { id: 'frames', builtIn: true, name: null, config: { ...baseLook, items: [{ id: 'fps', show: 'number', color: null }, { id: 'frametime', show: 'graph', color: null }] } },
+  { id: 'fps', builtIn: true, name: null, config: { ...baseLook, items: [{ id: 'fps', show: 'number', color: null, on: true }] } },
+  { id: 'frames', builtIn: true, name: null, config: { ...baseLook, items: [{ id: 'fps', show: 'number', color: null, on: true }, { id: 'frametime', show: 'graph', color: null, on: true }] } },
   { id: 'strip', builtIn: true, name: null, config: { ...baseLook, layout: 'strip', plate: true } },
   { id: 'standard', builtIn: true, name: null, config: baseLook },
   { id: 'detailed', builtIn: true, name: null, config: { ...baseLook, plate: true, plateOpacity: 70, graphSize: 'large' } },
   { id: 'u-1', builtIn: false, name: 'My strip', config: { ...baseLook, layout: 'strip' } },
 ];
 
+/** The full list the service holds: the preset's own items on, every other catalog item off. */
+const fullItems = () => fullItemsFromPreset(baseLook.items, CATALOG);
+
 export const stateOf = (patch: Partial<PerfOverlayState> = {}): PerfOverlayState => ({
   supported: true, captureExclusionSupported: true, enabled: true,
   displayId: '', hideFromCapture: false, corner: 'top-left', offsetX: 0, offsetY: 0, scalePercent: 100,
   preset: 'standard', presetModified: false,
   ...baseLook,
+  items: fullItems(),
   catalog: CATALOG, presets: PRESETS,
   ...patch,
 });

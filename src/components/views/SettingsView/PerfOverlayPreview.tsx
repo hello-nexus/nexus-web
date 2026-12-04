@@ -1,6 +1,6 @@
 import { Fragment, memo, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import type { PerfOverlayCatalogEntry, PerfOverlayCorner, PerfOverlayGraphSize, PerfOverlayLook } from '../../../api/perfOverlay';
+import type { PerfOverlayCatalogEntry, PerfOverlayGraphSize, PerfOverlayLook } from '../../../api/perfOverlay';
 import { useTranslation } from '../../../lib/i18n';
 import { groupTagKey, hexToRgba } from './perfOverlayMetrics';
 import {
@@ -21,12 +21,10 @@ const TRACE_UNITS = 100;
 interface OverlayProps {
   look: PerfOverlayLook;
   catalog: readonly PerfOverlayCatalogEntry[];
-  /** The overlay's size slider, as a multiplier on the base type size. */
-  scale?: number;
 }
 
 /** The overlay itself at its natural size: a web mock of the native one, drawn from the same configuration with made-up readings. */
-export const PerfOverlayView = memo(function PerfOverlayView({ look, catalog, scale = 1 }: OverlayProps) {
+export const PerfOverlayView = memo(function PerfOverlayView({ look, catalog }: OverlayProps) {
   const { t } = useTranslation();
   const strip = look.layout === 'strip';
   const subLabeled = !strip && usesSubLabels(look.items);
@@ -34,7 +32,6 @@ export const PerfOverlayView = memo(function PerfOverlayView({ look, catalog, sc
   const overlayStyle = {
     '--pv-label': look.labelColor,
     '--pv-value': look.valueColor,
-    '--pv-scale': scale,
     ...(look.plate ? { background: hexToRgba(look.plateColor, look.plateOpacity) } : {}),
   } as CSSProperties;
 
@@ -148,10 +145,10 @@ export const PerfOverlayView = memo(function PerfOverlayView({ look, catalog, sc
 const PAD_PX = 8;
 
 /**
- * Draws its child at natural size in a corner (or the middle) of a box and shrinks it, never grows it, until it fits whole.
- * The box owns its height; a child taller than the box is scaled down, not clipped.
+ * Draws its child at natural size in the middle of a box and shrinks it, never grows it, until it fits whole.
+ * A child larger than the box is scaled down, not clipped.
  */
-export function FitInBox({ corner, middle = false, className, children }: { corner: PerfOverlayCorner; middle?: boolean; className?: string; children: ReactNode }) {
+export function FitInBox({ className, children }: { className?: string; children: ReactNode }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(1);
@@ -175,23 +172,9 @@ export function FitInBox({ corner, middle = false, className, children }: { corn
     return () => ro.disconnect();
   });
 
-  const centered = corner.endsWith('center');
-  const vertical = corner.startsWith('top') ? 'top' : 'bottom';
-  const horizontal = corner.endsWith('left') ? 'left' : corner.endsWith('right') ? 'right' : 'center';
-  const style: CSSProperties = middle ? {
-    top: '50%',
-    left: '50%',
-    transformOrigin: 'center',
-    transform: `translate(-50%, -50%) scale(${fit})`,
-  } : {
-    [vertical]: PAD_PX,
-    ...(centered ? { left: '50%' } : { [horizontal]: PAD_PX }),
-    transformOrigin: `${vertical} ${horizontal}`,
-    transform: `${centered ? 'translateX(-50%) ' : ''}scale(${fit})`,
-  };
   return (
     <div ref={boxRef} className={className}>
-      <div ref={contentRef} className={styles.fitContent} style={style}>{children}</div>
+      <div ref={contentRef} className={styles.fitContent} style={{ transform: `translate(-50%, -50%) scale(${fit})` }}>{children}</div>
     </div>
   );
 }
@@ -199,22 +182,13 @@ export function FitInBox({ corner, middle = false, className, children }: { corn
 interface PreviewProps {
   look: PerfOverlayLook;
   catalog: readonly PerfOverlayCatalogEntry[];
-  /** `screen` is the big preview on a mock display at the chosen corner; `card` is a preset card thumbnail. */
-  variant: 'screen' | 'card';
-  corner?: PerfOverlayCorner;
-  scalePercent?: number;
 }
 
-/** The overlay at a readable size, anchored to a corner of a box and scaled down to fit it. Offsets are not shown here. */
-export const PerfOverlayPreview = memo(function PerfOverlayPreview({ look, catalog, variant, corner = 'top-left', scalePercent = 100 }: PreviewProps) {
-  const { t } = useTranslation();
-  const view = <PerfOverlayView look={look} catalog={catalog} scale={variant === 'screen' ? scalePercent / 100 : 1} />;
-  if (variant === 'card') {
-    return <div className={styles.card} aria-hidden><FitInBox corner="top-left" middle className={styles.cardBox}>{view}</FitInBox></div>;
-  }
+/** A preset card's thumbnail: the overlay scaled to fit a flat dark box. */
+export const PerfOverlayPreview = memo(function PerfOverlayPreview({ look, catalog }: PreviewProps) {
   return (
-    <div className={styles.screen} role="img" aria-label={t('settings.perfOverlay.preview.label')} data-corner={corner}>
-      <FitInBox corner={corner} className={styles.screenBox}>{view}</FitInBox>
+    <div className={styles.card} aria-hidden>
+      <FitInBox className={styles.cardBox}><PerfOverlayView look={look} catalog={catalog} /></FitInBox>
     </div>
   );
 });

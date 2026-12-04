@@ -8,16 +8,6 @@
   gap: var(--space-md);
 }
 
-// The preview stays in view while the controls below it scroll.
-.previewWrap {
-  position: sticky;
-  top: calc(-1 * var(--device-modal-pad));
-  z-index: 2;
-  margin: calc(-1 * var(--device-modal-pad)) calc(-1 * var(--device-modal-pad)) 0;
-  padding: var(--device-modal-pad) var(--device-modal-pad) var(--space-sm);
-  background: var(--backdrop-base);
-}
-
 .block {
   display: flex;
   flex-direction: column;
@@ -203,9 +193,7 @@
   overflow: hidden;
   border: 2px solid var(--separator);
   border-radius: var(--radius);
-  background:
-    radial-gradient(120% 90% at 20% 10%, rgba(80, 90, 140, 0.4), transparent 60%),
-    #0d0f14;
+  background: var(--bg-elevated);
 }
 
 .mapOverlay {

@@ -22,7 +22,7 @@ import {
 import { fetchDisplayTopology, type TopologyDisplay } from '../../../api/displays';
 import { useTranslation } from '../../../lib/i18n';
 import {
-  builtInFirst, groupCatalog, groupLabelKey, itemLabelKey, modeLabelKey, modesFor,
+  builtInFirst, itemLabelKey, modeLabelKey, modesFor,
   PERF_OVERLAY_OFFSET, PERF_OVERLAY_OPACITY, PERF_OVERLAY_SCALE, presetFieldsOf, presetNameKey, presetNameTaken,
   reorderItems, setItemColor, setItemMode, toggleItem, usesHorizontalOffset,
 } from './perfOverlayMetrics';
@@ -31,7 +31,7 @@ import { PerfOverlayColorButton } from './PerfOverlayColorButton';
 import { itemColorDraftKey, PerfOverlayDrafts, type NumberDraftKey } from './perfOverlayDrafts';
 import { PerfOverlayAnchorPicker } from './PerfOverlayAnchorPicker';
 import { PerfOverlayDraftSlider } from './PerfOverlayDraftSlider';
-import { PerfOverlayLivePreview } from './PerfOverlayLivePreview';
+import { usePerfOverlayEditing } from './usePerfOverlayEditing';
 import { PerfOverlayPresetCard } from './PerfOverlayPresetCard';
 import styles from './PerfOverlayModal.module.scss';
 
@@ -64,15 +64,15 @@ interface ModalProps {
 }
 
 /**
- * The overlay's personalization modal: a live preview, preset cards, then Data, Look and Position tabs.
- * Every control sends its change at once; sliders send on release, so the service sees one write per gesture.
+ * The overlay's personalization modal: preset cards, then Data, Look and Position tabs. The real overlay on the
+ * desktop is the preview. Every control sends its change at once; sliders send on release, so the service sees one write per gesture.
  */
 export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalProps) {
   const { t } = useTranslation();
   const { state, apply } = api;
   const [tab, setTab] = useState<TabKey>(TAB_DATA);
   const [displays, setDisplays] = useState<TopologyDisplay[]>([]);
-  // Slider values mid-gesture; the preview follows them, the service hears only the release.
+  // Control values mid-gesture, so a slider thumb, a swatch and the position map follow a drag; the service hears only the release.
   const [drafts] = useState(() => new PerfOverlayDrafts());
   const [saveOpen, setSaveOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<PerfOverlayPreset | null>(null);
@@ -80,6 +80,8 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const onSelectPreset = useCallback((id: string) => { void apply({ preset: id }); }, [apply]);
+  const turnOverlayOn = useCallback(() => { void apply({ enabled: true }); }, [apply]);
+  usePerfOverlayEditing(open, serviceOnline, state ? state.enabled : null, turnOverlayOn);
 
   // A draft lives exactly as long as its gesture: its own release clears it, and each control clears it on unmount.
   // An answer from the service must not, or a drag in progress would snap back. Closing drops whatever is left.
@@ -130,7 +132,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
     />
   );
 
-  const enabledIds = state.items.map(i => i.id);
+  const allIds = state.items.map(i => i.id);
   const catalogById = new Map(state.catalog.map(e => [e.id, e]));
 
   const outcomeMessage = (outcome: PresetOutcome): string => {
@@ -199,7 +201,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
     </section>
   );
 
-  const renderEnabledRow = (id: string, args: Parameters<Parameters<typeof SortableList>[0]['renderRow']>[1]) => {
+  const renderRow = (id: string, args: Parameters<Parameters<typeof SortableList>[0]['renderRow']>[1]) => {
     const item = state.items.find(i => i.id === id);
     if (!item) return null;
     const entry = catalogById.get(id);
@@ -212,6 +214,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
         style={args.style}
         className={`${styles.itemRow} ${args.isDragging ? args.placeholderClassName : ''}`}
         data-unavailable={unavailable ? 'true' : undefined}
+        data-off={item.on ? undefined : 'true'}
         role="listitem"
       >
         <button
@@ -250,10 +253,10 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
         />
         <Toggle
           size="sm"
-          checked
+          checked={item.on}
           ariaLabel={t('settings.perfOverlay.item.toggle', { name })}
-          onChange={() => send({ items: toggleItem(state.items, state.catalog, id, false) })}
-          disabled={disabled}
+          onChange={on => send({ items: toggleItem(state.items, id, on) })}
+          disabled={disabled || (unavailable && !item.on)}
         />
       </div>
     );
@@ -261,50 +264,19 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
 
   const dataTab = (
     <div className={styles.tabBody}>
-      <SettingsSection title={t('settings.perfOverlay.data.shown')}>
-        {enabledIds.length === 0 ? (
-          <p className={styles.empty}>{t('settings.perfOverlay.data.empty')}</p>
-        ) : (
-          <SortableList
-            ids={enabledIds}
-            ariaLabel={t('settings.perfOverlay.data.shown')}
-            onReorder={order => send({ items: reorderItems(state.items, order) })}
-            renderRow={renderEnabledRow}
-            opaqueOverlay
-          />
-        )}
+      <SettingsSection>
+        <SortableList
+          ids={allIds}
+          ariaLabel={t('settings.perfOverlay.tab.data')}
+          onReorder={order => send({ items: reorderItems(state.items, order) })}
+          renderRow={renderRow}
+          opaqueOverlay
+        />
       </SettingsSection>
-      {groupCatalog(state.catalog).map(g => {
-        const rest = g.entries.filter(e => !enabledIds.includes(e.id));
-        if (rest.length === 0) return null;
-        const key = groupLabelKey(g.group);
-        return (
-          <SettingsSection key={g.group} title={key ? t(key) : g.group}>
-            {rest.map(e => {
-              const name = nameOf(e.id);
-              return (
-                <div key={e.id} className={styles.addRow} data-unavailable={e.available ? undefined : 'true'}>
-                  <span className={styles.itemName}>
-                    <span className={styles.itemNameText}>{name}</span>
-                    {!e.available && <span className={styles.reason}>{t('settings.perfOverlay.item.unavailable')}</span>}
-                  </span>
-                  <Toggle
-                    size="sm"
-                    checked={false}
-                    ariaLabel={t('settings.perfOverlay.item.toggle', { name })}
-                    onChange={() => send({ items: toggleItem(state.items, state.catalog, e.id, true) })}
-                    disabled={disabled || !e.available}
-                  />
-                </div>
-              );
-            })}
-          </SettingsSection>
-        );
-      })}
     </div>
   );
 
-  const hasGraph = state.items.some(i => i.show === 'graph');
+  const hasGraph = state.items.some(i => i.on && i.show === 'graph');
   const lookTab = (
     <div className={styles.tabBody}>
       <SettingsSection>
@@ -453,9 +425,6 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
         roomy
       >
         <div className={styles.modal}>
-          <div className={styles.previewWrap}>
-            <PerfOverlayLivePreview state={state} store={drafts} />
-          </div>
           {presetsSection}
           <Tabs
             ariaLabel={t('settings.perfOverlay.modal.title')}

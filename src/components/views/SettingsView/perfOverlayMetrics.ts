@@ -23,17 +23,6 @@ export const PERF_OVERLAY_CORNERS: ReadonlyArray<{ value: PerfOverlayCorner; lab
   { value: 'bottom-right', labelKey: 'settings.perfOverlay.position.bottomRight' },
 ];
 
-/** Catalog groups in the order the list shows them; a group the service adds later follows. */
-export const PERF_OVERLAY_GROUPS = ['fps', 'gpu', 'cpu', 'memory', 'system'] as const;
-
-const GROUP_LABEL_KEYS: Record<string, string> = {
-  fps: 'settings.perfOverlay.metric.fps',
-  gpu: 'settings.perfOverlay.metric.gpu',
-  cpu: 'settings.perfOverlay.metric.cpu',
-  memory: 'settings.perfOverlay.group.memory',
-  system: 'settings.perfOverlay.group.system',
-};
-
 /** The short row tag the overlay itself draws for a group. */
 const GROUP_TAG_KEYS: Record<string, string> = {
   fps: 'settings.perfOverlay.metric.fps',
@@ -81,7 +70,6 @@ const MODE_LABEL_KEYS: Record<PerfOverlayShow, string> = {
 };
 
 /** Null for an id this build has no string for; the caller falls back to the raw id. */
-export const groupLabelKey = (group: string): string | null => GROUP_LABEL_KEYS[group] ?? null;
 export const groupTagKey = (group: string): string | null => GROUP_TAG_KEYS[group] ?? null;
 export const itemLabelKey = (id: string): string | null => ITEM_LABEL_KEYS[id] ?? null;
 export const presetNameKey = (id: string): string | null => PRESET_NAME_KEYS[id] ?? null;
@@ -101,37 +89,24 @@ export function presetFieldsOf(look: PerfOverlayLook): PerfOverlayLook {
   };
 }
 
-export interface CatalogGroup {
-  group: string;
-  entries: PerfOverlayCatalogEntry[];
+/** Turns one metric on or off in place; the list always holds every catalog item, so nothing is added or removed. */
+export function toggleItem(items: readonly PerfOverlayItem[], id: string, on: boolean): PerfOverlayItem[] {
+  return items.map(i => (i.id === id ? { ...i, on } : i));
 }
 
-/** The catalog split by group, in list order. Empty groups are dropped. */
-export function groupCatalog(catalog: readonly PerfOverlayCatalogEntry[]): CatalogGroup[] {
-  const known: string[] = [...PERF_OVERLAY_GROUPS];
-  for (const e of catalog) if (!known.includes(e.group)) known.push(e.group);
-  return known
-    .map(group => ({ group, entries: catalog.filter(e => e.group === group) }))
-    .filter(g => g.entries.length > 0);
-}
+/** The items the overlay draws: the `on` ones, in order. */
+export const shownItems = (items: readonly PerfOverlayItem[]): PerfOverlayItem[] => items.filter(i => i.on);
 
-/** Turns a metric on at the end of its group's block (or the list's end), or off. */
-export function toggleItem(
-  items: readonly PerfOverlayItem[], catalog: readonly PerfOverlayCatalogEntry[], id: string, on: boolean,
+/** A preset's items as the full list the service holds: its own on items in its order, then every other catalog item off. */
+export function fullItemsFromPreset(
+  presetItems: readonly PerfOverlayItem[], catalog: readonly PerfOverlayCatalogEntry[],
 ): PerfOverlayItem[] {
-  const present = items.some(i => i.id === id);
-  if (!on) return items.filter(i => i.id !== id);
-  if (present) return [...items];
-  const entry = catalog.find(e => e.id === id);
-  if (!entry) return [...items];
-  const added: PerfOverlayItem = { id, show: entry.modes[0] ?? 'number', color: null };
-  let at = -1;
-  items.forEach((it, i) => {
-    if (catalog.find(e => e.id === it.id)?.group === entry.group) at = i;
-  });
-  const next = [...items];
-  next.splice(at === -1 ? next.length : at + 1, 0, added);
-  return next;
+  const on = presetItems.filter(i => i.on !== false).map(i => ({ ...i, on: true }));
+  const taken = new Set(on.map(i => i.id));
+  const rest = catalog
+    .filter(e => !taken.has(e.id))
+    .map((e): PerfOverlayItem => ({ id: e.id, show: e.modes[0] ?? 'number', color: null, on: false }));
+  return [...on, ...rest];
 }
 
 export function setItemMode(items: readonly PerfOverlayItem[], id: string, show: PerfOverlayShow): PerfOverlayItem[] {
@@ -170,9 +145,9 @@ export function builtInFirst(presets: readonly PerfOverlayPreset[]): PerfOverlay
 const sameItems = (a: readonly PerfOverlayItem[], b: readonly PerfOverlayItem[]) =>
   a.length === b.length && a.every((x, i) => x.id === b[i]!.id && x.show === b[i]!.show && x.color === b[i]!.color);
 
-/** Whether the overlay's covered fields differ from a preset's config. */
+/** Whether the overlay's covered fields differ from a preset's config. Only the items that are on count, so moving an off item is no edit. */
 export function differsFromPreset(state: PerfOverlayLook, config: PerfOverlayLook): boolean {
-  return PRESET_FIELDS.some(f => (f === 'items' ? !sameItems(state.items, config.items) : state[f] !== config[f]));
+  return PRESET_FIELDS.some(f => (f === 'items' ? !sameItems(shownItems(state.items), shownItems(config.items)) : state[f] !== config[f]));
 }
 
 /**
@@ -185,7 +160,9 @@ export function applyPatchLocally(state: PerfOverlayState, patch: PerfOverlayPat
   const target = fields.preset ?? (resetPreset ? state.preset : null);
   if (target !== null) {
     const preset = state.presets.find(p => p.id === target);
-    if (preset) next = { ...next, ...preset.config, preset: preset.id, presetModified: false };
+    if (preset) {
+      next = { ...next, ...preset.config, items: fullItemsFromPreset(preset.config.items, state.catalog), preset: preset.id, presetModified: false };
+    }
     return next;
   }
   const touched = PRESET_FIELDS.some(f => f in fields);

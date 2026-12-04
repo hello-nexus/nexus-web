@@ -1,30 +1,14 @@
 // A web mock of the native overlay. Sizes are in em, so one font-size scales the whole thing.
 
-@mixin backdrop {
-  background:
-    radial-gradient(120% 90% at 20% 10%, rgba(80, 90, 140, 0.55), transparent 60%),
-    radial-gradient(100% 80% at 90% 100%, rgba(40, 120, 110, 0.45), transparent 60%),
-    #0d0f14;
-}
-
-.screen {
-  position: relative;
-  height: clamp(130px, 26vh, 260px);
-  border-radius: var(--radius);
-  border: 1px solid var(--separator);
-  overflow: hidden;
-  @include backdrop;
-}
-
 .card {
   position: relative;
   height: 76px;
   border-radius: calc(var(--radius) - 2px);
   overflow: hidden;
-  @include backdrop;
+  background: var(--bg-elevated);
 }
 
-.screenBox,
+
 .cardBox {
   position: absolute;
   inset: 0;
@@ -32,7 +16,10 @@
 
 .fitContent {
   position: absolute;
+  top: 50%;
+  left: 50%;
   width: max-content;
+  transform-origin: center;
 }
 
 .overlay {
@@ -43,7 +30,7 @@
   border-radius: 0.4em;
   font-family: var(--font-sans);
   --pv-base: 16px;
-  font-size: calc(var(--pv-base) * var(--pv-scale, 1));
+  font-size: var(--pv-base);
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

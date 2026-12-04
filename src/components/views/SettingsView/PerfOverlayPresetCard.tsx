@@ -33,7 +33,7 @@ export const PerfOverlayPresetCard = memo(function PerfOverlayPresetCard({
   return (
     <div className={styles.card} data-selected={selected ? 'true' : undefined} data-disabled={disabled ? 'true' : undefined}>
       <div className={styles.cardThumb} onClick={select}>
-        <PerfOverlayPreview look={preset.config} catalog={catalog} variant="card" />
+        <PerfOverlayPreview look={preset.config} catalog={catalog} />
       </div>
       <div className={styles.cardName}>
         <button type="button" className={styles.cardSelect} aria-pressed={selected} disabled={disabled} onClick={select}>

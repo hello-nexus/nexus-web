@@ -5,7 +5,7 @@ import {
 import { CATALOG } from './perfOverlayFixtures';
 import type { PerfOverlayCatalogEntry } from '../../../api/perfOverlay';
 
-const item = (id: string, show: 'number' | 'graph' | 'bar' = 'number') => ({ id, show, color: null });
+const item = (id: string, show: 'number' | 'graph' | 'bar' = 'number', on = true) => ({ id, show, color: null, on });
 const shape = (lines: ReturnType<typeof buildStackedLines>) => lines.map(l => [l.kind, l.labeled, l.cells.map(c => c.id)]);
 
 const WIDE: PerfOverlayCatalogEntry[] = [
@@ -77,13 +77,20 @@ describe('buildStackedLines', () => {
     expect(lines[1]).toMatchObject({ kind: 'bar', subLabel: 'CORES', labeled: false });
   });
 
+  it('draws only the items that are on', () => {
+    const lines = buildStackedLines([item('fps', 'number', false), item('gpu.load'), item('gpu.temp', 'number', false)], WIDE);
+    expect(shape(lines)).toEqual([['numbers', true, ['gpu.load']]]);
+    expect(buildStripCells([item('fps', 'number', false), item('gpu.load')], WIDE).map(c => c.id)).toEqual(['gpu.load']);
+    expect(usesSubLabels([item('gpu.load', 'bar', false)])).toBe(false);
+  });
+
   it('skips unknown ids and returns nothing for none', () => {
     expect(buildStackedLines([item('mystery')], CATALOG)).toEqual([]);
     expect(buildStackedLines([], CATALOG)).toEqual([]);
   });
 
   it('carries an item color and flags a hot sample', () => {
-    const lines = buildStackedLines([{ id: 'gpu.temp', show: 'number', color: '#123456' }], CATALOG);
+    const lines = buildStackedLines([{ id: 'gpu.temp', show: 'number', color: '#123456', on: true }], CATALOG);
     expect(lines[0]!.cells[0]).toMatchObject({ color: '#123456', hot: true });
   });
 });

@@ -20,7 +20,7 @@ const RATCHETS = [
     // panel design-px scale like the other widgets, so their sizes and radii are raw.
     // The reminders tile and immersive view lay out at the panel design-px scale like the calendar's, so their sizes and radii are raw.
     // The performance overlay preview mocks the native overlay, so its type, radii and plate colors are raw em and rgba values.
-    baseline: 811,
+    baseline: 808,
     hint: 'use the --radius/--shadow/--alpha/--blur/--ease tokens and text mixins instead of raw values (run "npm run audit:styles" for the list)',
   },
   {

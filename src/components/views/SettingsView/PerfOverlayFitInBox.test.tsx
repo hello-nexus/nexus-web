@@ -20,23 +20,14 @@ describe('FitInBox', () => {
 
   it('shrinks content that is taller than the box so none of it is clipped', () => {
     restore = sizes([400, 216], [300, 400]);
-    const { container } = render(<FitInBox corner="bottom-right"><span>x</span></FitInBox>);
+    const { container } = render(<FitInBox><span>x</span></FitInBox>);
     // (216 - padding on both sides) / 400
-    expect(transformOf(container)).toBe('scale(0.5)');
+    expect(transformOf(container)).toBe('translate(-50%, -50%) scale(0.5)');
   });
 
   it('never enlarges content that already fits', () => {
     restore = sizes([400, 300], [100, 100]);
-    const { container } = render(<FitInBox corner="top-left"><span>x</span></FitInBox>);
-    expect(transformOf(container)).toBe('scale(1)');
-  });
-
-  it('keeps a centered anchor centered while it scales, and centers fully in the middle mode', () => {
-    restore = sizes([200, 100], [400, 50]);
-    const a = render(<FitInBox corner="top-center"><span>x</span></FitInBox>);
-    expect(transformOf(a.container)).toBe('translateX(-50%) scale(0.46)');
-    a.unmount();
-    const b = render(<FitInBox corner="top-left" middle><span>x</span></FitInBox>);
-    expect(transformOf(b.container)).toBe('translate(-50%, -50%) scale(0.46)');
+    const { container } = render(<FitInBox><span>x</span></FitInBox>);
+    expect(transformOf(container)).toBe('translate(-50%, -50%) scale(1)');
   });
 });

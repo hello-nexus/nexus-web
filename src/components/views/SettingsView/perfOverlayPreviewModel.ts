@@ -90,7 +90,7 @@ const SUB_LABELS: Record<string, string> = {
 export const subLabelFor = (id: string): string => SUB_LABELS[id] ?? (id.split('.').pop() ?? id).toUpperCase();
 
 /** A configuration with a bar draws a muted sub-label before every bar and graph; one without does not. */
-export const usesSubLabels = (items: readonly PerfOverlayItem[]): boolean => items.some(i => i.show === 'bar');
+export const usesSubLabels = (items: readonly PerfOverlayItem[]): boolean => items.some(i => i.on && i.show === 'bar');
 
 export interface PreviewLine {
   kind: 'numbers' | 'bar' | 'graph' | 'time';
@@ -107,7 +107,8 @@ export interface PreviewLine {
  * first line. Number items fill a line up to the cap, then wrap. A bar or graph takes its own line with a sub-label.
  * The clock (the `system` group) is one unlabeled line. An id the catalog does not know is skipped.
  */
-export function buildStackedLines(items: readonly PerfOverlayItem[], catalog: readonly PerfOverlayCatalogEntry[]): PreviewLine[] {
+export function buildStackedLines(allItems: readonly PerfOverlayItem[], catalog: readonly PerfOverlayCatalogEntry[]): PreviewLine[] {
+  const items = allItems.filter(i => i.on);
   const groupOf = new Map(catalog.map(e => [e.id, e.group]));
   const subLabeled = usesSubLabels(items);
   const lines: PreviewLine[] = [];
@@ -142,7 +143,7 @@ const TIME_GROUP = 'system';
 /** The strip: one line of cells. A cell's `segment` names its tag; video memory carries its own, not a second GPU tag. */
 export function buildStripCells(items: readonly PerfOverlayItem[], catalog: readonly PerfOverlayCatalogEntry[]): PreviewCell[] {
   const groupOf = new Map(catalog.map(e => [e.id, e.group]));
-  return items.filter(i => groupOf.has(i.id)).map(i => previewCell(i, groupOf.get(i.id)!));
+  return items.filter(i => i.on && groupOf.has(i.id)).map(i => previewCell(i, groupOf.get(i.id)!));
 }
 
 export const stripSegment = (cell: PreviewCell): string => (cell.id === 'gpu.vram' ? STRIP_VRAM_SEGMENT : cell.group);
