@@ -16,6 +16,7 @@ import { KeebMacroView } from '../keeb/KeebMacroView';
 import { KeebTesterView } from '../keeb/KeebTesterView';
 import pageStyles from './KeebDevicePage.module.scss';
 import { useReportDeviceWaiting } from './deviceDetecting';
+import { useScrollTopOnChange } from '../../../hooks/useScrollTopOnChange';
 
 /**
  * Routed keeb customization page (ViewHeader + section chrome). The
@@ -34,6 +35,7 @@ const TAB_KEYS: readonly { key: Tab; labelKey: string; icon: ReactNode }[] = [
 
 export function KeebDevicePage() {
   const [tab, setTab] = useState<Tab>('key-assignment');
+  const scrollRef = useScrollTopOnChange<HTMLDivElement>(tab);
   const { t } = useTranslation();
   const { push } = useToast();
   // useKeeb's `open` flag means "stay subscribed". On a routed page
@@ -114,7 +116,7 @@ export function KeebDevicePage() {
           </div>
         ) : undefined}
       />
-      <div className={`${pageStyles.pageBody} pageBody`}>
+      <div ref={scrollRef} className={`${pageStyles.pageBody} pageBody`}>
         {(tab === 'settings' || (tab === 'key-assignment' && selected?.kind === 'wheel')) && <KeebLightingOffNotice />}
         {showKeyboard && (
           <div ref={stage.ref} className={pageStyles.keyboardStageWrap}>
