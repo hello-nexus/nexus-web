@@ -22,6 +22,7 @@ import { PromptModal } from '../../../../components/common/PromptModal/PromptMod
 import { HoverTooltip } from '../../../../components/common/HoverTooltip/HoverTooltip';
 import { Slider } from '../../../../components/common/Slider/Slider';
 import { useThrottle } from '../../../../hooks/cadence';
+import { useHistoryShortcut } from '../../../../hooks/useUndoRedo';
 import { useLiveLedDots } from '../../../../hooks/useLiveLedDots';
 import { isApplePlatform, isMultiSelectModifier } from '../../../../lib/platform';
 import { CommunityMappingsPanel } from './CommunityMappingsPanel';
@@ -37,7 +38,7 @@ import {
   GRID_COLS, GRID_ROWS,
   pushHistory, redoHistory, relabelLedZones, reorderChainEntries, segmentOffsets,
   selectionCenter, selectionSnapAdjust, settleLed,
-  splitStagedZones,
+  snapshotMatchesSaved, splitStagedZones,
   liveLedSources, splitZone, stagedZoneId, toZoneLocalIndices, undoHistory, zoneDeviceIndices,
   zoneEnabledCounts, zoneLedCount,
   SAME_POSITION_EPSILON, type BaselineEntry, type EditorHistory, type EditorLed, type EditorSnapshot, type ReceivedLed, type StagedPartition,
@@ -172,6 +173,8 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
   // that made the current one stored). What diverges from it is LED work a
   // chain preview would replace.
   const receivedLedsRef = useRef<Map<number, ReceivedLed>>(new Map());
+  const savedLedsMapRef = useRef(savedLedsMap);
+  savedLedsMapRef.current = savedLedsMap;
   const [loading, setLoading] = useState(true);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -436,11 +439,36 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
     received: receivedLedsRef.current,
   }), []);
 
+  // A held arrow key repeats; the repeats form one undo entry from the first press to the key coming up,
+  // and for one selection: nudging a different set of LEDs starts a new entry.
+  const nudgeGestureRef = useRef<string | null>(null);
+  const closeNudgeGesture = useCallback(() => { nudgeGestureRef.current = null; }, []);
+  useEffect(() => {
+    const onKeyUp = () => { setTimeout(closeNudgeGesture, 0); };
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onKeyUp);
+    return () => {
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onKeyUp);
+    };
+  }, [closeNudgeGesture]);
+
   const pushUndo = useCallback((snapshot: EditorSnapshot = snapshotCurrent()) => {
+    closeNudgeGesture();
     historyRef.current = pushHistory(historyRef.current, snapshot, MAX_HISTORY);
     setUndoLen(historyRef.current.undo.length);
     setRedoLen(0);
-  }, [snapshotCurrent]);
+  }, [snapshotCurrent, closeNudgeGesture]);
+
+  // A press on an LED records nothing: the entry is taken on the first actual movement,
+  // so a click that moves nothing leaves no empty step on the stack.
+  const pendingMoveUndoRef = useRef<EditorSnapshot | null>(null);
+  const commitPendingMoveUndo = useCallback(() => {
+    const pending = pendingMoveUndoRef.current;
+    if (!pending) return;
+    pendingMoveUndoRef.current = null;
+    pushUndo(pending);
+  }, [pushUndo]);
 
   // Re-anchor the zone selection after a restored or staged partition in
   // which the previously active zone id no longer exists.
@@ -484,7 +512,8 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
       setSelected(new Set());
       reconcileZoneSelection(restored.partition?.zones ?? structure?.zones ?? []);
     }
-    setDirty(true);
+    // Back at the saved state is clean again, so Save disables and Close does not prompt.
+    setDirty(!snapshotMatchesSaved(restored, savedLedsMapRef.current, loadedRatioRef.current));
   };
 
   // Both hold while a preview is in flight: the optimistic row order on
@@ -492,6 +521,7 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
   // preview would clobber whatever the step restored.
   const handleUndo = () => {
     if (chainBusy) return;
+    closeNudgeGesture();
     const res = undoHistory(historyRef.current, snapshotCurrent());
     if (!res) return;
     historyRef.current = res.history;
@@ -502,6 +532,7 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
 
   const handleRedo = () => {
     if (chainBusy) return;
+    closeNudgeGesture();
     const res = redoHistory(historyRef.current, snapshotCurrent());
     if (!res) return;
     historyRef.current = res.history;
@@ -540,11 +571,6 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
       const h = shortcutHandlersRef.current;
       const mod = isMac ? e.metaKey : e.ctrlKey;
       if (mod && e.code === 'KeyA') { e.preventDefault(); h.selectAll(); return; }
-      // Use e.code for Z-based shortcuts because e.key returns 'Z' (upper-
-      // case) when Shift is held, which would never match 'z'. e.code is
-      // layout-independent and always "KeyZ" for that physical key.
-      if (mod && e.code === 'KeyZ' && !e.shiftKey) { e.preventDefault(); h.undo(); return; }
-      if (mod && e.code === 'KeyZ' && e.shiftKey) { e.preventDefault(); h.redo(); return; }
       if (mod) return;
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); h.deleteSelected(); return; }
       const step = e.shiftKey ? NUDGE_STEP_UV_COARSE : NUDGE_STEP_UV;
@@ -556,6 +582,10 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, []);
+
+  // Undo/redo shortcuts sit behind the modal stack: only live while this editor's modal is on top.
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  useHistoryShortcut(() => shortcutHandlersRef.current.undo(), () => shortcutHandlersRef.current.redo(), { scopeRef: contentRef });
 
   // ── Load ──────────────────────────────────────────────────────────────
 
@@ -1131,7 +1161,7 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
     // is "delete many, drag back one by one" and preserving group semantics
     // would collide with the free-tracking model.
     if (led && led.disabled) {
-      pushUndo();
+      pendingMoveUndoRef.current = snapshotCurrent();
       setSelected(new Set([ledIndex]));
       const { x: cx, y: cy } = getCanvasPercent(e);
       setParkedDrag({ index: ledIndex, cx, cy });
@@ -1145,7 +1175,7 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
       setSelected(new Set([ledIndex]));
     }
 
-    pushUndo();
+    pendingMoveUndoRef.current = snapshotCurrent();
     setDragging(true);
     setDragStart(getCanvasPercent(e));
     setDragDelta(null);
@@ -1175,6 +1205,7 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
     const cursor = getCanvasPercent(e);
     lastPointerRef.current = cursor;
     if (parkedDrag) {
+      if (cursor.x !== parkedDrag.cx || cursor.y !== parkedDrag.cy) commitPendingMoveUndo();
       setParkedDrag({ ...parkedDrag, cx: cursor.x, cy: cursor.y });
       return;
     }
@@ -1226,6 +1257,7 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
     const innerH = devRect.h - 2 * pad.py;
     const du = innerW > 0 ? dPx / innerW : 0;
     const dv = innerH > 0 ? dPy / innerH : 0;
+    if (du !== 0 || dv !== 0) commitPendingMoveUndo();
     setDragDelta({ du, dv });
   };
 
@@ -1246,6 +1278,7 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
       const ledIndex = parkedDrag.index;
       setParkedDrag(null);
       if (isInsideFrame(cx, cy)) {
+        commitPendingMoveUndo();
         const { u, v } = canvasToUv(cx, cy);
         setLeds(prev => prev.map(l =>
           l.index === ledIndex
@@ -1254,6 +1287,7 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
         ));
         setDirty(true);
       }
+      pendingMoveUndoRef.current = null;
       return;
     }
 
@@ -1271,6 +1305,7 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
     }
 
     if (dragging && dragDelta && selected.size > 0) {
+      commitPendingMoveUndo();
       const pastBottom = cursor !== null && cursor.y > devRect.y + devRect.h;
       const currentSelected = selected;
       const currentDelta = dragDelta;
@@ -1314,6 +1349,7 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
       });
       setDirty(true);
     }
+    pendingMoveUndoRef.current = null;
     setDragging(false);
     setDragStart(null);
     setDragDelta(null);
@@ -1861,7 +1897,11 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
   // dragged back before they can be nudged.
   const handleNudge = useCallback((du: number, dv: number) => {
     if (selected.size === 0) return;
-    pushUndo();
+    const selectionKey = [...selected].sort((a, b) => a - b).join(',');
+    if (nudgeGestureRef.current !== selectionKey) {
+      pushUndo();
+      nudgeGestureRef.current = selectionKey;
+    }
     setLeds(prev => prev.map(l => {
       if (!selected.has(l.index) || l.disabled) return l;
       return {
@@ -2186,7 +2226,7 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
       {loading ? (
         <div className={styles.loading}>{t('lighting.ledMap.title')}...</div>
       ) : (
-        <div className={styles.content}>
+        <div ref={contentRef} className={styles.content}>
           {structure?.hubComposition && (
             <HubCompositionPanel
               composition={structure.hubComposition}
@@ -2916,6 +2956,7 @@ export function LedMapEditor({ deviceId, initialZoneId, devices, zoneCustomizabl
                   key={zoneCard.id}
                   id={zoneCard.id}
                   value={zoneCard.maxRateHz ?? null}
+                  defaultHz={zoneCard.defaultMaxRateHz ?? null}
                   onFail={() => push({ title: t('lighting.ledMap.rateCapFailed') })}
                   onSaved={onRateCapChanged}
                 />

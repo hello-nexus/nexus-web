@@ -2,7 +2,7 @@
 // file per preview to satisfy the fast-refresh rule would be dozens of tiny
 // files. Storybook entries reload (not HMR) on edit.
 import { useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
-import { Monitor, Palette, Sparkles, X, Plus, Settings, Download, AlertTriangle, HardDrive, HardDriveDownload, Heart, Link2Off, Pause, Pin, Pointer, Power, Cpu, Gauge, MemoryStick } from 'lucide-react';
+import { Monitor, Palette, Sparkles, X, Plus, Settings, Download, AlertTriangle, HardDrive, HardDriveDownload, Heart, Link2Off, Pause, Pin, Pointer, Power, Cpu, Gauge, MemoryStick, Usb } from 'lucide-react';
 import { ViewHeader } from '../components/common/ViewHeader/ViewHeader';
 import { Sparkline } from '../components/common/Sparkline/Sparkline';
 import { SensorCard } from '../components/common/SensorCard/SensorCard';
@@ -21,6 +21,8 @@ import { Avatar } from '../components/common/Avatar/Avatar';
 import { AppIconTile } from '../components/common/AppIconTile/AppIconTile';
 import { Slider } from '../components/common/Slider/Slider';
 import { RangeSlider } from '../components/common/Slider/RangeSlider';
+import { VerticalSlider } from '../components/common/Slider/VerticalSlider';
+import { PaneExpandButton, PaneStrip, PaneTitleButton } from '../components/common/PaneCollapse/PaneCollapse';
 import { EditableText } from '../components/common/Editable/EditableText';
 import { EditableNumber } from '../components/common/Editable/EditableNumber';
 import { HsvPicker } from '../components/common/HsvPicker/HsvPicker';
@@ -44,6 +46,8 @@ import { FeatureDisabled } from '../components/common/FeatureDisabled/FeatureDis
 import { PageHero } from '../components/common/PageHero/PageHero';
 import { Popover } from '../components/common/Popover/Popover';
 import { DatePicker } from '../components/common/DatePicker/DatePicker';
+import { MiniMonth } from '../components/common/MiniMonth/MiniMonth';
+import { MonthGrid } from '../components/common/MonthGrid/MonthGrid';
 import { EffectCard } from '../components/common/EffectCard/EffectCard';
 import { PairedPcsContent } from '../components/common/PairedPcs/PairedPcsContent';
 import { EffectControls } from '../panel/widgets/lighting/page/EffectControls';
@@ -51,7 +55,10 @@ import { Tabs } from '../components/common/Tabs/Tabs';
 import { ChipGroup } from '../components/common/ChipGroup/ChipGroup';
 import { ViewSwitch } from '../components/common/ViewSwitch/ViewSwitch';
 import { ColorSlots } from '../components/common/ColorSlots/ColorSlots';
+import { ColorSwatchButton } from '../components/common/ColorSwatchButton/ColorSwatchButton';
+import { ColorSwatchPicker } from '../components/common/ColorSwatchPicker/ColorSwatchPicker';
 import { ConfirmModal } from '../components/common/ConfirmModal/ConfirmModal';
+import { RecoverDeviceModal } from '../components/common/RecoverDeviceModal/RecoverDeviceModal';
 import { PromptModal } from '../components/common/PromptModal/PromptModal';
 import { KlipyPicker } from '../components/common/KlipyPicker/KlipyPicker';
 import { UsageBar } from '../components/common/UsageBar/UsageBar';
@@ -214,6 +221,23 @@ function PreviewSliderInline() {
   return <Slider label="Sample" value={v} min={0} max={100} onChange={setV} fillCap={cap} marker={cap} />;
 }
 
+function PreviewVerticalSlider() {
+  const [v, setV] = useState(60);
+  return <div style={{ height: 220, display: 'flex' }}><VerticalSlider ariaLabel="Sample vertical slider" value={v} min={0} max={100} onChange={setV} /></div>;
+}
+
+function PreviewPaneCollapse() {
+  const [collapsed, setCollapsed] = useState(false);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: collapsed ? 'center' : 'flex-start', gap: 12, width: 120 }}>
+      {collapsed
+        ? <PaneExpandButton icon={<Usb size={18} />} title="Devices" label="Devices, 4" onExpand={() => setCollapsed(false)} />
+        : <PaneTitleButton title="Devices" onCollapse={() => setCollapsed(true)} />}
+      {collapsed && <div style={{ height: 160 }}><PaneStrip count={4} /></div>}
+    </div>
+  );
+}
+
 function PreviewSliderStacked() {
   const [v, setV] = useState(0);
   return <Slider orientation="stacked" editable label="Bipolar" value={v} min={-100} max={100} zeroMarker
@@ -222,7 +246,7 @@ function PreviewSliderStacked() {
 
 function PreviewSliderFormatted() {
   const [v, setV] = useState(1.5);
-  return <Slider orientation="stacked" label="Response time" value={v} min={0.1} max={5.0} step={0.1}
+  return <Slider orientation="stacked" label="Response time" value={v} min={0.1} max={10.0} step={0.1}
     formatValue={x => x.toFixed(1) + 's'} onChange={setV} />;
 }
 
@@ -275,6 +299,43 @@ function PreviewDatePicker() {
   const iso = new Date().toISOString().slice(0, 10);
   const [v, setV] = useState(iso);
   return <DatePicker value={v} max={iso} onChange={setV} />;
+}
+
+function PreviewMonthGrid() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const [selected, setSelected] = useState(today.getTime());
+  return (
+    <div style={{ width: 260 }}>
+      <MonthGrid
+        year={today.getFullYear()}
+        month={today.getMonth()}
+        weekStart={0}
+        isSelected={day => day === selected}
+        isToday={day => day === today.getTime()}
+        onPick={setSelected}
+      />
+    </div>
+  );
+}
+
+function PreviewMiniMonth() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const [month, setMonth] = useState(today.getTime());
+  const [selected, setSelected] = useState(today.getTime());
+  return (
+    <div style={{ width: 260 }}>
+      <MiniMonth
+        month={month}
+        selected={selected}
+        today={today.getTime()}
+        weekStart={0}
+        highlightWeek
+        onSelect={setSelected}
+        onMonthChange={delta => { const d = new Date(month); setMonth(new Date(d.getFullYear(), d.getMonth() + delta, 1).getTime()); }}
+        onSelectMonth={setMonth}
+      />
+    </div>
+  );
 }
 
 function PreviewHeartBurst() {
@@ -1765,9 +1826,45 @@ const PREVIEW_RECOVERY_ITEM: FirmwareStatusItem = {
 function PreviewFirmwareRecoveryBanner() {
   return (
     <div className={styles.previewStack} style={{ width: 560 }}>
-      <FirmwareRecoveryBanner item={PREVIEW_RECOVERY_ITEM} status={null} onRecover={() => {}} />
-      <FirmwareRecoveryBanner item={{ ...PREVIEW_RECOVERY_ITEM, recoveryState: 'identifying' }} status={null} onRecover={() => {}} />
+      <FirmwareRecoveryBanner item={PREVIEW_RECOVERY_ITEM} status={null} onRecover={() => {}} onChoose={() => {}} />
+      <FirmwareRecoveryBanner item={{ ...PREVIEW_RECOVERY_ITEM, recoveryState: 'identifying' }} status={null} onRecover={() => {}} onChoose={() => {}} />
+      <FirmwareRecoveryBanner
+        item={{
+          ...PREVIEW_RECOVERY_ITEM, name: 'HYTE device', firmwareType: '', availableVersion: '', recoveryState: 'choose',
+          recoveryCandidates: PREVIEW_RECOVERY_CANDIDATES,
+        }}
+        status={null}
+        onRecover={() => {}}
+        onChoose={() => {}}
+      />
     </div>
+  );
+}
+
+const PREVIEW_RECOVERY_CANDIDATES = [
+  { firmwareType: 'np50', name: 'HYTE NP50', version: '2.0.5.1' },
+  { firmwareType: 'smarthub', name: 'HYTE SmartHub', version: '1.0.2' },
+];
+
+function PreviewRecoverDeviceModal() {
+  const [mode, setMode] = useState<'choose' | 'again' | 'error' | null>(null);
+  const close = () => setMode(null);
+  return (
+    <>
+      <div className={styles.previewStack}>
+        <button type="button" className={styles.previewBtn} onClick={() => setMode('choose')}>Choose device</button>
+        <button type="button" className={styles.previewBtn} onClick={() => setMode('again')}>Wrong device? Recover again</button>
+        <button type="button" className={styles.previewBtn} onClick={() => setMode('error')}>Service refusal</button>
+      </div>
+      {mode && (
+        <RecoverDeviceModal
+          candidates={mode === 'again' ? [...PREVIEW_RECOVERY_CANDIDATES].reverse() : PREVIEW_RECOVERY_CANDIDATES}
+          error={mode === 'error' ? 'Another flash is running' : undefined}
+          onConfirm={close}
+          onCancel={close}
+        />
+      )}
+    </>
   );
 }
 
@@ -2650,6 +2747,16 @@ function PreviewColorSlots() {
   );
 }
 
+function PreviewColorSwatchButton() {
+  const [open, setOpen] = useState(false);
+  return <ColorSwatchButton color="#22c55e" ariaLabel="Color" open={open} onClick={() => setOpen(o => !o)} />;
+}
+
+function PreviewColorSwatchPicker() {
+  const [color, setColor] = useState('#ff8800');
+  return <ColorSwatchPicker value={color} ariaLabel="Color" onPreview={setColor} onCommit={setColor} />;
+}
+
 function PreviewGradientStopsEditor() {
   const [stops, setStops] = useState<GaugeGradientStop[]>([...DEFAULT_GAUGE_GRADIENT]);
   return (
@@ -2795,6 +2902,18 @@ export const REGISTRY: StorybookEntry[] = [
     Preview: PreviewColorSlots,
   },
   {
+    name: 'ColorSwatchButton', category: 'inputs',
+    filePath: 'src/components/common/ColorSwatchButton/ColorSwatchButton.tsx',
+    description: 'The standard trigger for a picked color on a setting row: a small filled rectangle, never a dot. Border brightens on hover and takes the text color while its picker is open.',
+    Preview: PreviewColorSwatchButton,
+  },
+  {
+    name: 'ColorSwatchPicker', category: 'inputs',
+    filePath: 'src/components/common/ColorSwatchPicker/ColorSwatchPicker.tsx',
+    description: 'ColorSwatchButton that opens the shared HSV picker in a popover. Preview fires during a drag, commit on release.',
+    Preview: PreviewColorSwatchPicker,
+  },
+  {
     name: 'Stepper', category: 'inputs',
     filePath: 'src/components/common/Stepper/Stepper.tsx',
     description: 'Compact vertical chevron stepper: up/down buttons flanking a zero-padded value display. Supports min/max clamping, disabled state and a label that names it for assistive tech, a horizontal form (minus, value, plus) and an option to show plain numbers instead of zero-padded ones. Host-renderer bridge for the SDK Stepper element.',
@@ -2817,6 +2936,16 @@ export const REGISTRY: StorybookEntry[] = [
     filePath: 'src/components/common/Slider/Slider.tsx',
     description: 'Vertical layout with click-to-edit value and an optional tick at zero. Drives every animate-mode shader uniform in the Lighting drawer.', Preview: PreviewSliderStacked,
     notes: 'Click the value to type a precise number. Drag updates live; pointer release fires onCommit.',
+  },
+  {
+    name: 'Slider (vertical)', category: 'inputs',
+    filePath: 'src/components/common/Slider/VerticalSlider.tsx',
+    description: 'Vertical track, bottom is the minimum, with a click-to-edit value above it. A role=slider element rather than a rotated range input, so it works on the kiosk Chromium 83. Arrow keys, PageUp/PageDown, Home and End step it.', Preview: PreviewVerticalSlider,
+  },
+  {
+    name: 'Pane collapse', category: 'navigation',
+    filePath: 'src/components/common/PaneCollapse/PaneCollapse.tsx',
+    description: 'A column collapses from its title button to a slim strip; the pane icon button in the title row expands it again. The strip holds a count over per-item squares, each a button that picks its item.', Preview: PreviewPaneCollapse,
   },
   {
     name: 'Slider (formatted)', category: 'inputs',
@@ -2858,7 +2987,7 @@ export const REGISTRY: StorybookEntry[] = [
   {
     name: 'SensorAlertRuleSettings', category: 'cards',
     filePath: 'src/components/views/DiagnosticsView/SensorAlertRuleSettings.tsx',
-    description: 'The alert settings of one tracked sensor, shown beside the Watchlist list: the sensor picker, an open-ended RangeSlider for the normal range (a knob on its track end means no limit), the raise delay with a one-line legend, the Urgent switch, the desktop notification switch, and Delete or Restore default. The panel opens with the alerts switch for the entry (the list rows carry no switch). Switching alerts off only stops the alerting: every setting stays visible and editable, and the sensor keeps its reading and its line on the chart.',
+    description: 'The alert settings of one tracked sensor, shown beside the Watchlist list: the sensor picker, an open-ended RangeSlider for the normal range (a knob on its track end means no limit), the raise delay with a one-line legend, the Urgent switch, the desktop notification switch, an Open Cooling button for a fan built-in when the page can open Cooling, and Delete or Restore default. The panel opens with the alerts switch for the entry (the list rows carry no switch). Switching alerts off only stops the alerting: every setting stays visible and editable, and the sensor keeps its reading and its line on the chart.',
     notes: 'No live preview - it reads live sensors through useSensorLookup and writes through useSensorAlerts.',
   },
   {
@@ -3014,6 +3143,18 @@ export const REGISTRY: StorybookEntry[] = [
     filePath: 'src/components/common/DatePicker/DatePicker.tsx',
     description: 'Themed date input - trigger + month-grid popup. Replaces native `<input type="date">` whose popup ignored app chrome. Used in Screen Time browse (day nav, custom-range clear). Respects min / max bounds.', Preview: PreviewDatePicker,
     notes: 'Click outside or Escape closes. "Today" button jumps to today if within bounds. Disabled cells are past / future out of range.',
+  },
+  {
+    name: 'MonthGrid', category: 'inputs',
+    filePath: 'src/components/common/MonthGrid/MonthGrid.tsx',
+    description: 'Weekday header and day cells of one month: the shared grid under DatePicker\'s popup and MiniMonth. Days are local-midnight epoch ms; the caller defines selected, today and disabled.', Preview: PreviewMonthGrid,
+    notes: 'Optional `highlightWeek` tints a whole week row. Cells are buttons with `aria-pressed` for the selected day.',
+  },
+  {
+    name: 'MiniMonth', category: 'inputs',
+    filePath: 'src/components/common/MiniMonth/MiniMonth.tsx',
+    description: 'An always-open month with arrow navigation and a year drill-up, for a side rail that picks a day (the Calendar page). Built on the same MonthGrid as DatePicker.', Preview: PreviewMiniMonth,
+    notes: 'Controlled: the caller owns the shown month and the selected day. The title opens a year view of twelve months (arrows step a year, Escape or the title returns); a picked month goes to `onSelectMonth`. `highlightWeek` tints the selected day\'s whole row for week-based views.',
   },
   {
     name: 'InfoTooltip', category: 'status',
@@ -3202,8 +3343,15 @@ export const REGISTRY: StorybookEntry[] = [
   {
     name: 'FirmwareRecoveryBanner', category: 'cards',
     filePath: 'src/components/common/FirmwareRecoveryBanner/FirmwareRecoveryBanner.tsx',
-    description: 'Warning shown on the Cooling and Firmware Updates pages when a device is stuck in update mode after an interrupted firmware update. Carries the Recover action, a checking line while the service identifies the device, flash progress while recovering, and a contact-support line when the device cannot be recovered in-app. Pairs with useFirmwareRecoveryFlow / useRecoverConfirm for the confirm dialog.',
+    description: 'Warning shown on the Cooling and Firmware Updates pages when a device is stuck in update mode after an interrupted firmware update. Carries the Recover action, a Choose device action with a dimmer second line when the service cannot tell which device it is, a checking line while the service identifies the device, flash progress while recovering, and a contact-support line when the device cannot be recovered in-app. Pairs with useFirmwareRecoveryFlow / useRecoverConfirm for the confirm dialog.',
     Preview: PreviewFirmwareRecoveryBanner,
+  },
+  {
+    name: 'RecoverDeviceModal', category: 'modals',
+    filePath: 'src/components/common/RecoverDeviceModal/RecoverDeviceModal.tsx',
+    description: 'Choose-the-device dialog for a HYTE device stuck in update mode that Nexus cannot identify: a warning notice, a Device select with the first candidate preselected, and a required checkbox that keeps Recover disabled until ticked. The same dialog backs "Wrong device? Recover again" on the Firmware Updates row after a manual pick, with the other candidates. A service refusal shows as a critical notice. Opened by useRecoverConfirm.requestChoose; mount it only while open.',
+    Preview: PreviewRecoverDeviceModal,
+    notes: 'The Wrong device? Recover again link and the Choose device link live in the Firmware Updates table rows (DevicesPage), which is bound to live firmware status and has no catalog preview.',
   },
   {
     name: 'ThermalGuardPanel', category: 'cards',

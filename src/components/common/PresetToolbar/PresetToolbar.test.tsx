@@ -375,7 +375,7 @@ describe('PresetToolbar built-in entries', () => {
     expect(onLoad).not.toHaveBeenCalled();
   });
 
-  it('while a built-in is active, hides rename/apps/export/delete and the history controls', () => {
+  it('while a built-in is active, hides rename/apps/export/delete and Reset but keeps Undo/Redo', () => {
     render(<PresetToolbar {...defaultProps({
       presets: [PRESET_A], activeId: 'a', presetCount: 1, builtins, activeBuiltinId: 'recent', onManageApps: vi.fn(), onExport: vi.fn(), onReset: vi.fn(),
     })} />);
@@ -383,7 +383,9 @@ describe('PresetToolbar built-in entries', () => {
     for (const k of ['rename', 'apps', 'export', 'delete']) {
       expect(screen.queryByRole('option', { name: `lighting.layoutPresets.${k}` })).toBeNull();
     }
-    expect(screen.queryByRole('button', { name: 'lighting.layoutPresets.undo' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'lighting.layoutPresets.reset' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'lighting.layoutPresets.undo' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'lighting.layoutPresets.redo' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'lighting.layoutPresets.newOption' })).toBeInTheDocument();
   });
 });

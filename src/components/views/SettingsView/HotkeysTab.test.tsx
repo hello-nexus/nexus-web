@@ -83,6 +83,14 @@ describe('HotkeysTab', () => {
     expect(screen.getByText('hotkeys.status.orphaned')).toBeInTheDocument();
   });
 
+  it('flags a key with no code on this system on its own row while the feature stays usable', () => {
+    current = state([win({ status: 'unsupported' }), brightness]);
+    render(<HotkeysTab serviceOnline />);
+    expect(screen.getByText('hotkeys.status.unsupported')).toBeInTheDocument();
+    expect(screen.queryByText('hotkeys.unsupported')).toBeNull();
+    expect(screen.getByRole('button', { name: 'hotkeys.addButton' })).toBeInTheDocument();
+  });
+
   it('shows one notice and no controls when the platform has no global hotkeys', () => {
     current = state([win()], { supported: false, platform: 'linux' });
     render(<HotkeysTab serviceOnline />);
@@ -318,6 +326,20 @@ describe('HotkeysTab', () => {
       target: { kind: 'action', action: { type: 'nexus', action: { op: 'toggleWindow' } } },
     });
     expect(sent.id).toMatch(/^custom:/);
+  });
+
+  it('offers the performance overlay toggle only when the service runs on Windows', async () => {
+    const { unmount } = render(<HotkeysTab serviceOnline />);
+    fireEvent.click(screen.getByRole('button', { name: 'hotkeys.addButton' }));
+    fireEvent.click(await screen.findByLabelText('panel.settings.deck.nexusOp'));
+    expect(screen.queryByText('panel.settings.deck.nexus.perfOverlayToggle')).not.toBeInTheDocument();
+    unmount();
+
+    current = state([win()], { platform: 'windows' });
+    render(<HotkeysTab serviceOnline />);
+    fireEvent.click(screen.getByRole('button', { name: 'hotkeys.addButton' }));
+    fireEvent.click(await screen.findByLabelText('panel.settings.deck.nexusOp'));
+    expect(await screen.findByText('panel.settings.deck.nexus.perfOverlayToggle')).toBeInTheDocument();
   });
 
   it('blocks adding a duplicate combo with an inline message', async () => {

@@ -213,6 +213,7 @@ export function SettingSelect({
   iconLeading,
   anchorId,
   placeholder,
+  menuAlign,
 }: {
   label?: string;
   value: string;
@@ -226,6 +227,8 @@ export function SettingSelect({
   icon?: ReactNode;
   iconLeading?: LeadingIconTone;
   anchorId?: string;
+  /** Lines the open menu up with the trigger's right edge, for a row whose control sits at the container's edge. */
+  menuAlign?: 'start' | 'end';
 }) {
   return (
     <SettingRow
@@ -237,7 +240,7 @@ export function SettingSelect({
       anchorId={anchorId}
       disabled={disabled}
     >
-      <Select value={value} onChange={onChange} options={options} ariaLabel={label} disabled={disabled} placeholder={placeholder} />
+      <Select value={value} onChange={onChange} options={options} ariaLabel={label} disabled={disabled} placeholder={placeholder} {...(menuAlign ? { menuAlign } : {})} />
     </SettingRow>
   );
 }

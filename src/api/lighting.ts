@@ -8,6 +8,7 @@ import { visibleLightingCards } from '../lib/lightingVisibility';
 import { parseShaderParams, type ShaderParamSpec } from '../lib/shaderParams';
 import { parseSensorUniforms, type SensorBinding, type SensorUniform } from '../lib/sensorBinding';
 import type { EffectState } from '../types/lighting';
+import { templateUserDelta } from '../types/lightingTemplates';
 
 export async function lightingOutputUrl(): Promise<string> {
   return resolveAuthWs('/lighting/output');
@@ -177,7 +178,9 @@ export const saveAnimateTemplates = (templates: Record<string, AnimateEffectTemp
   // persisted. Edits still drive the LEDs via startAnimate, and the next
   // hydrate retries the defaults fetch.
   if (!animateDefaultsCache) return Promise.reject(new Error('animate defaults unavailable; template save skipped'));
-  return postService('/lighting/animate/templates', { templates });
+  // Only the user's deltas go over: the dict carries every effect merged with its defaults, and the
+  // service sanitizes what it receives before pruning, so a clamped default would persist as an override.
+  return postService('/lighting/animate/templates', { templates: templateUserDelta(templates, animateDefaultsCache) });
 };
 
 // --- Canonical default template bundles ---
@@ -493,8 +496,10 @@ export interface LightingDevice {
   saturation?: number;
   /** True when the device offers a frame-rate cap (slow-bus hardware). */
   rateCapSupported?: boolean;
-  /** The user's frame-rate cap in FPS; null = Off. */
+  /** The effective frame-rate cap in FPS (the user's choice, else the device default); null = Off. */
   maxRateHz?: number | null;
+  /** The cap the device runs at until the user picks one; absent when it has none. */
+  defaultMaxRateHz?: number | null;
   /** How each LED reads the effect: its own spot, or the nearest area split as cells, rows or columns. */
   sampling?: SamplingMode;
   /** How the pixels of one LED's read combine into its color; absent means standard. */
@@ -535,7 +540,15 @@ export interface LightingDevice {
   writeHealth?: 'failing';
   /** Curated handler whose Nexus Control gate claims this card's hardware (Lian Li / Corsair hubs); the conflict UI folds the card into that handler's row. */
   controlHandlerId?: string;
+  /** True on a card whose device can keep its colors in onboard memory (Galleon 100 SD keyboard); omitted otherwise. */
+  saveToDeviceSupported?: boolean;
+  /** True while the keyboard stays in its own mode with colors saved to it; omitted when off. */
+  savedToDevice?: boolean;
+  /** Why saving is enabled but not applying right now; omitted when saving is not blocked. */
+  savedToDeviceReason?: SavedToDeviceReason;
 }
+
+export type SavedToDeviceReason = 'foreign-host' | 'write-failed' | 'write-cap';
 
 export interface LightingDevicesResponse {
   isInit: boolean;
@@ -682,6 +695,10 @@ export const applyDeviceLayouts = (layouts: Record<string, DeviceLayoutDto>) =>
 
 export const setLightingDevicePower = (id: string, on: boolean) =>
   postService('/devices/lighting-devices/power', { id, on });
+
+/** Per-device "Save colors to the keyboard"; `id` is the card's deviceId. */
+export const setLightingDeviceSaveToDevice = (id: string, enabled: boolean) =>
+  postService<{ error: boolean; msg: string }>('/devices/lighting-devices/save-to-device', { id, enabled });
 
 // Excludes the device from the frame push entirely (distinct from power,
 // which drives it to black).

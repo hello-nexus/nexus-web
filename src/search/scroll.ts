@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 // Deep-link scroll: a search result names an anchor id; after the palette
 // navigates, the target page may still be mounting, so we poll for the element
@@ -18,11 +18,31 @@ const listeners = new Set<Listener>();
 // cancels the prior timer instead of letting it strip the restarted shine.
 const removalTimers = new Map<string, number>();
 
+// The latest request, kept briefly so a page that mounts after the jump was asked for still hears it.
+const REPLAY_MS = 3000;
+let lastRequest: { ids: readonly string[]; at: number } | null = null;
+
 /** Ask the app-root scroller to reveal + shine an anchor. A list is in priority
  *  order: the first id that is mounted wins. */
 export function requestSearchScroll(target: string | readonly string[]): void {
   const ids = typeof target === 'string' ? [target] : target;
-  if (ids.length > 0) listeners.forEach((l) => l(ids));
+  if (ids.length === 0) return;
+  lastRequest = { ids, at: Date.now() };
+  listeners.forEach((l) => l(ids));
+}
+
+/** For a page whose anchors can sit in a collapsed column: `reveal` runs when a
+ *  scroll request (current, or one from just before this page mounted) names an
+ *  anchor `matches` accepts, so the column is open by the time the scroller looks. */
+export function useRevealForAnchors(matches: (id: string) => boolean, reveal: () => void): void {
+  const latest = useRef({ matches, reveal });
+  latest.current = { matches, reveal };
+  useEffect(() => {
+    const onRequest: Listener = (ids) => { if (ids.some(latest.current.matches)) latest.current.reveal(); };
+    if (lastRequest && Date.now() - lastRequest.at < REPLAY_MS) onRequest(lastRequest.ids);
+    listeners.add(onRequest);
+    return () => { listeners.delete(onRequest); };
+  }, []);
 }
 
 /** Mount once near the app root so deep-link scroll works on any page. */

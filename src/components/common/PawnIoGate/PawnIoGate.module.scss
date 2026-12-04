@@ -1,0 +1,107 @@
+@use '../../../styles/text' as *;
+@use '../../../styles/onboarding' as *;
+
+// Window drag and caption buttons for the frameless Windows shell, since the
+// dashboard top bar that normally owns them is not mounted.
+.topBar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 32px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+// Same content column as the onboarding pages. The top margin adds to the
+// brand block's own bottom margin, doubling the gap above the title.
+.content {
+  margin-top: var(--space-md);
+  width: min($onboarding-content-width, 100%);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 1rem;
+  @include onboarding-hero-in;
+}
+
+.title {
+  @include text-display;
+  margin: 0;
+}
+
+.body {
+  @include text-body;
+  margin: 0;
+  color: var(--text-dim);
+  max-width: 34rem;
+}
+
+.note {
+  width: 100%;
+  text-align: left;
+}
+
+.bigButton {
+  width: min(280px, 100%);
+  margin-top: 0.5rem;
+}
+
+.sub,
+.dim {
+  @include text-caption;
+  color: var(--text-dim);
+}
+
+.link {
+  @include text-caption;
+  background: none;
+  border: none;
+  padding: 4px;
+  color: var(--text-dim);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+
+  &:hover { color: var(--text); }
+}
+
+.steps {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  counter-reset: step;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+  text-align: left;
+
+  li {
+    counter-increment: step;
+    position: relative;
+    padding-left: 38px;
+    @include text-body;
+  }
+
+  li::before {
+    content: counter(step);
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    @include text-label;
+    background: var(--bg);
+    border: 1px solid var(--control-border);
+  }
+}
+
+.stepAction {
+  margin-top: 8px;
+}

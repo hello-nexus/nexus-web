@@ -63,6 +63,22 @@ export type DeviceBlock =
       blocks: ZoneBlock[];
     };
 
+/** localStorage key of the collapsed device-group keys. */
+export const COLLAPSED_GROUPS_KEY = 'lighting.collapsedDeviceGroups';
+
+/** A device the engine does not drive: set on its device page, behind a Lian Li hub run from firmware, or playing a stored animation. */
+export function deviceFirmwareControlled(d: LightingDevice, lianLiFirmwareHubs?: ReadonlySet<string>, firmwareDeviceIds?: ReadonlySet<string>): boolean {
+  return d.devicePageReason !== undefined
+    || (d.parentDeviceId !== undefined && !!lianLiFirmwareHubs?.has(d.parentDeviceId))
+    || (d.deviceId !== undefined && !!firmwareDeviceIds?.has(d.deviceId));
+}
+
+/** Every key a collapsible rail group goes by: hardware and brand groups, then the user's. */
+export function deviceGroupKeys(devices: LightingDevice[], userGroups: readonly { id: string }[]): string[] {
+  const hardware = buildDeviceBlocks(devices).flatMap(b => (b.kind === 'group' ? [b.groupKey] : []));
+  return [...hardware, ...userGroups.map(g => g.id)];
+}
+
 /** The id a block goes by in a sortable list and in a user group's member list. */
 export function blockKey(b: DeviceBlock): string {
   return b.kind === 'single' ? b.device.id : b.groupKey;
@@ -185,7 +201,7 @@ function zoneBlocksOf(devices: LightingDevice[], shapeSplits?: ReadonlyMap<strin
 // under "B850I - ARGB_V2_2 - QX Fan 1"), capped so each zone keeps at least its
 // own last segment. Hardware names, not shown ones: a renamed zone would break
 // the run.
-function commonNamePrefix(zones: LightingDevice[]): string {
+export function commonNamePrefix(zones: LightingDevice[]): string {
   const parts = zones.map(z => (z.originalName ?? z.name).split(' - '));
   const max = Math.min(...parts.map(p => p.length)) - 1;
   const shared: string[] = [];

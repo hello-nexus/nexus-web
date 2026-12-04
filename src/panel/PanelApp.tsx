@@ -77,6 +77,7 @@ import {
   surfaceSupportsImmersiveOnLoad,
   widgetSupportsImmersiveOnLoad,
 } from './engine/immersiveOnLoad';
+import { immersiveTeachesSwipeDown } from './overlays/immersiveSwipeHint';
 import { lookupApp, sizesForSurface, appAvailableForSurface } from './widgets/registry';
 import type { DeckEditView } from './widgets/types';
 import { WidgetContextMenu } from './widgets/common/WidgetContextMenu';
@@ -207,6 +208,7 @@ import {
 } from './theme/panelTheme';
 import { useFocusStaticBackground, withStaticBackground } from './background/focusStaticBackground';
 import { PanelEditorSheet, type SheetMode } from './editor/PanelEditorSheet';
+import { PANEL_EDITOR_SHEET_HISTORY_SCOPE } from './editor/sheetHistoryScope';
 import { OverlayScaleContext } from '../components/common/Overlay/overlayScale';
 import { Overlay } from '../components/common/Overlay/Overlay';
 import { IncomingPairCard } from '../app/IncomingPairModal';
@@ -285,6 +287,8 @@ export interface PanelLayoutState {
   // kiosk's usePanelLayout reports it.
   hydrated?: boolean;
   setLayout: (next: PanelLayout) => void;
+  // Writes a change that is not a user edit (the dashboard keeps an undo history; the others have none).
+  setLayoutQuiet?: (next: PanelLayout) => void;
 }
 
 
@@ -1037,10 +1041,15 @@ export function PanelContent({
     [gridColumns, pageRows],
   );
   const latestLayoutRef = useRef<PanelLayout | null>(null);
+  // What reaches storage for a layout the view drew: squeezed positions go back to where they were.
+  const toStoredLayout = useCallback(
+    (next: PanelLayout) => (fittedLayout !== layout ? restoreOverflowPositions(next, layout, fittedLayout) : next),
+    [fittedLayout, layout],
+  );
   const setLayout = useCallback((next: PanelLayout) => {
     latestLayoutRef.current = next;
-    setStoredLayout(fittedLayout !== layout ? restoreOverflowPositions(next, layout, fittedLayout) : next);
-  }, [fittedLayout, layout, setStoredLayout]);
+    setStoredLayout(toStoredLayout(next));
+  }, [toStoredLayout, setStoredLayout]);
 
   // Two-stage drag state, declared early so dragLayout/allFiltered can fold
   // the phantom page into the rendered shape.
@@ -1218,11 +1227,20 @@ export function PanelContent({
   // Places the OEM bake-in app's widget + sidebar pin for a profile that
   // predates the service reporting it - the embedded desktop dashboard is
   // the only surface that owns dashboardLayout writes.
+  // The seed is not an edit of the user's, so it stays out of the dashboard's undo history.
+  const seedLayout = useCallback((next: PanelLayout) => {
+    if (!layoutState.setLayoutQuiet) {
+      setLayout(next);
+      return;
+    }
+    latestLayoutRef.current = next;
+    layoutState.setLayoutQuiet(toStoredLayout(next));
+  }, [layoutState, setLayout, toStoredLayout]);
   useOemAppSeed({
     enabled: embedded && surface === 'desktop',
     layoutLoaded: loaded,
     layout: paginatedLayout,
-    setLayout,
+    setLayout: seedLayout,
     capacity,
     uiHydrated,
     uiSettings,
@@ -1442,7 +1460,7 @@ export function PanelContent({
   const isEditingDeckWidget = sheetMode === 'settings' && editingWidget?.type === 'deck';
   const editingDeckInstanceId = isEditingDeckWidget ? `widget:${editingWidget!.id}` : null;
   const editingDeckInstanceGrid = isEditingDeckWidget ? innerGridForSize(editingWidget!.size) : { cols: 0, rows: 0 };
-  const sharedDeckInstance = useDeckInstance(editingDeckInstanceId, 'widget', editingDeckInstanceGrid, true);
+  const sharedDeckInstance = useDeckInstance(editingDeckInstanceId, 'widget', editingDeckInstanceGrid, true, PANEL_EDITOR_SHEET_HISTORY_SCOPE);
   const editingImmersiveOnLoadAvailable =
     canMarkImmersiveOnLoad(paginatedLayout, editingWidget, surface, isLandscape, deviceTouch);
   const editingImmersiveOnLoad = editingWidget !== null
@@ -1604,10 +1622,12 @@ export function PanelContent({
     trayOpen,
   });
   const { completeImmersive } = swipeOnboarding;
+  const immersiveWidgetType = immersiveWidgetId ? widgetById(immersiveWidgetId)?.type : undefined;
+  const immersiveSwipeTaught = immersiveTeachesSwipeDown(immersiveWidgetType ? lookupApp(immersiveWidgetType)?.meta : undefined);
   const handleImmersiveClose = useCallback(() => {
-    if (!immersiveOpenedOnLoad) completeImmersive();
+    if (!immersiveOpenedOnLoad && immersiveSwipeTaught) completeImmersive();
     handleImmersiveExit();
-  }, [completeImmersive, handleImmersiveExit, immersiveOpenedOnLoad]);
+  }, [completeImmersive, handleImmersiveExit, immersiveOpenedOnLoad, immersiveSwipeTaught]);
   const connectionIntroLabel = (() => {
     const label = t('panel.connectedTo');
     return label === 'panel.connectedTo' ? 'Connected to' : label;
@@ -1641,7 +1661,8 @@ export function PanelContent({
   // A generic display's empty space always reaches the desktop; other display panels follow their record.
   const clickThrough = seeThrough && (genericDisplay || recordState.record?.clickThrough === true);
   // Empty space never opens panel UI where it is meant to pass clicks; the widget menu reaches it instead.
-  const emptySpaceInert = genericDisplay || clickThrough;
+  // A touch generic display on a solid background keeps long-press, as any touch panel does.
+  const emptySpaceInert = genericOnePage || clickThrough;
   // Long-press on the empty background opens the actions tray (mirrors the
   // widget long-press-to-menu). Kiosk surfaces only, not while in a sheet /
   // immersive / drag state, and only when the press misses widgets and
@@ -2808,7 +2829,7 @@ export function PanelContent({
             onAddWidget={mouseEditable ? () => openSheet('catalog') : undefined}
             alwaysOnTop={menuAlwaysOnTop === undefined ? undefined : effectiveOnTop}
             alwaysOnTopDisabled={onTopBlocked}
-            onOpenPanelActions={emptySpaceInert && kioskBehavior ? () => setTrayOpen(true) : undefined}
+            onOpenPanelActions={(genericDisplay || clickThrough) && kioskBehavior ? () => setTrayOpen(true) : undefined}
             onToggleAlwaysOnTop={menuAlwaysOnTop === undefined ? undefined : toggleAlwaysOnTop}
             locked={widgetsLocked}
             onToggleLock={lockAvailable && recordState.record ? toggleWidgetsLocked : undefined}
@@ -2850,7 +2871,7 @@ export function PanelContent({
             surface={surface}
             confirmClose={def.meta.immersiveDoubleSwipe}
             // Only an open the user made: an immersive-on-load kiosk would show it for good.
-            swipeHint={swipeOnboarding.immersiveHintPending && !immersiveOpenedOnLoad}
+            swipeHint={swipeOnboarding.immersiveHintPending && !immersiveOpenedOnLoad && immersiveSwipeTaught}
             seeThrough={!effectiveTheme.immersiveBackdrop}
           >
             <Comp

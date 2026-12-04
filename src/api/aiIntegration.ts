@@ -19,6 +19,7 @@ export interface AiCapabilities {
   cooling: boolean;
   lighting: boolean;
   profiles: boolean;
+  devices: boolean;
   history: boolean;
 }
 

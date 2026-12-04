@@ -2,6 +2,7 @@ import { act, render, renderHook, screen, fireEvent, waitFor } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDeckInstance, DeckInstanceProvider } from './useDeckInstance';
 import { AUTO_SAVE_DEBOUNCE_MS } from './deckLayout';
+import { pushModalStackEntry, removeModalStackEntry } from '../../../components/common/Overlay/modalStack';
 import type { DeckConfig } from './types';
 import type { DeckInstance, DeckPresetFull } from '../../../api/deck';
 
@@ -536,5 +537,31 @@ describe('useDeckInstance - DeckInstanceProvider sharing', () => {
 
     fireEvent.click(screen.getByText('edit-a'));
     expect(screen.getByTestId('b-label').textContent).toBe('from-a');
+  });
+});
+
+describe('useDeckInstance - Cmd/Ctrl+Z inside a modal', () => {
+  const cmdZ = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyZ', ctrlKey: true, metaKey: true, cancelable: true, bubbles: true }));
+  const sheet = (tag?: string) => pushModalStackEntry({
+    id: 'sheet', containerRef: { current: document.createElement('div') }, trapFocus: false, historyScope: tag, onEscape: () => false, onEnter: () => false,
+  });
+  afterEach(() => removeModalStackEntry('sheet'));
+
+  it('stays live over a sheet carrying the tag it was given', async () => {
+    const { result } = renderHook(() => useDeckInstance('streamdeck:SN1', 'physical', { cols: 3, rows: 2 }, true, 'panel-editor-sheet'));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    act(() => result.current.target!.updateSlot(0, [], 0, { label: 'a' }));
+    sheet('panel-editor-sheet');
+    act(() => { cmdZ(); });
+    expect(result.current.preset?.deck).toEqual(PRESET.deck);
+  });
+
+  it('is muted by a modal that is not its sheet', async () => {
+    const { result } = renderHook(() => useDeckInstance('streamdeck:SN1', 'physical', { cols: 3, rows: 2 }, true, 'panel-editor-sheet'));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    act(() => result.current.target!.updateSlot(0, [], 0, { label: 'a' }));
+    sheet('other');
+    act(() => { cmdZ(); });
+    expect(result.current.preset?.deck).toEqual(label('a'));
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BASE_DEFAULTS, type EffectState } from './lighting';
-import { mergeTemplates, slotMatchesDefault } from './lightingTemplates';
+import { mergeTemplates, slotMatchesDefault, templateUserDelta } from './lightingTemplates';
 
 const binding = { category: 'quick', sensor: 'summary/cpu-usage', min: 0, max: 100 };
 const slot = (sensors?: EffectState['sensors']): EffectState => ({ ...BASE_DEFAULTS, params: { u_a: 1 }, sensors });
@@ -41,5 +41,31 @@ describe('mergeTemplates with a slot stored before the fill background', () => {
     // An edited slot keeps its edit and still gains the preset background.
     const edited = mergeTemplates('sensorbar', { selected: 1, slots: [null as unknown as EffectState, { ...stored, params: { u_fill_angle: 90 } }] }, shipped);
     expect(edited.slots[1].params).toEqual({ ...preset(1).params, u_fill_angle: 90 });
+  });
+});
+
+describe('templateUserDelta', () => {
+  const one = { simplefill: { selected: 0, slots: [slot()] } };
+  const four = { sensorbar: { selected: 0, slots: [slot(), slot(), slot(), slot()] } };
+
+  it('accepts a sparse stored dict with null slots', () => {
+    const stored = { sensorbar: { selected: 0, slots: [null, { ...slot(), speed: 70 }, null, null] } } as never;
+    const out = templateUserDelta(stored, four);
+    expect(out.sensorbar.slots.map(s => s?.speed ?? null)).toEqual([null, 70, null, null]);
+    expect(templateUserDelta({ sensorbar: { selected: 0, slots: [null, null, null, null] } } as never, four)).toEqual({});
+  });
+
+  it('compares a slot beyond a one-slot default to that last slot', () => {
+    const custom = { ...slot(), speed: 70 };
+    const out = templateUserDelta({ simplefill: { selected: 0, slots: [slot(), custom, slot(), custom] } }, one);
+    expect(out.simplefill.slots.map(s => s?.speed ?? null)).toEqual([null, 70, null, 70]);
+    expect(slotMatchesDefault('simplefill', 3, slot(), one)).toBe(true);
+    expect(slotMatchesDefault('simplefill', 3, custom, one)).toBe(false);
+  });
+
+  it('keeps a bundle only when a slot differs or the selection is not 0', () => {
+    const sel = { simplefill: { selected: 2, slots: [slot(), slot(), slot(), slot()] } };
+    expect(templateUserDelta(sel, { simplefill: { selected: 2, slots: [slot()] } }).simplefill.selected).toBe(2);
+    expect(templateUserDelta({ simplefill: { selected: 0, slots: [slot(), slot(), slot(), slot()] } }, { simplefill: { selected: 2, slots: [slot()] } })).toEqual({});
   });
 });

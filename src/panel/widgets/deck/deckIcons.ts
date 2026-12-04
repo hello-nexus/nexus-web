@@ -8,7 +8,7 @@ import {
   Download, Upload, Link, Bell, Sliders, Cpu, RefreshCw, Disc, Video, Tv, Speaker,
   ArrowUp, ArrowDown, Command, MousePointer, Clipboard, Save, Copy, Eye,
   Sparkles, Flame, Snowflake, Wind, Battery, Plug, Rocket, Coffee, Briefcase,
-  Activity, CloudSun,
+  Activity, CloudSun, List, ShoppingCart, Bookmark, Gift,
   type LucideIcon,
 } from 'lucide-react';
 import type { DeckAction, DeckIcon, DeckSlot } from './types';
@@ -24,7 +24,7 @@ export const DECK_ICONS: Record<string, LucideIcon> = {
   Download, Upload, Link, Bell, Sliders, Cpu, RefreshCw, Disc, Video, Tv, Speaker,
   ArrowUp, ArrowDown, Command, MousePointer, Clipboard, Save, Copy, Eye,
   Sparkles, Flame, Snowflake, Wind, Battery, Plug, Rocket, Coffee, Briefcase,
-  Activity, CloudSun,
+  Activity, CloudSun, List, ShoppingCart, Bookmark, Gift,
 };
 
 export const DECK_ICON_NAMES: string[] = Object.keys(DECK_ICONS);
@@ -187,12 +187,14 @@ export function autoIconName(action: DeckAction | undefined, isFolder = false): 
       switch (action.action.op) {
         case 'rgbEffect': return 'Palette';
         case 'toggleWindow': return 'AppWindow';
+        case 'perfOverlayToggle': return 'Activity';
         case 'lightingBrightness':
         case 'lightingPowerToggle':
         case 'lightingBrightnessStep':
         case 'lightingPreset': return 'Lightbulb';
         case 'fanProfile':
         case 'coolingPreset': return 'Fan';
+        case 'displayPreset':
         case 'y70Power':
         case 'y70Brightness':
         case 'y70Rotation': return 'Monitor';

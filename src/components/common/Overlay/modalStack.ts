@@ -10,6 +10,8 @@ export interface ModalStackEntry {
   id: string;
   containerRef: RefObject<HTMLElement | null>;
   trapFocus: boolean;
+  /** Names a surface whose own editor keeps its history shortcut live while this entry is on top. */
+  historyScope?: string;
   /** Returns true when it dismissed the modal, so the key event is consumed. */
   onEscape: () => boolean;
   /** Returns true when it acted on the key, so the key event is consumed. */
@@ -32,6 +34,27 @@ export function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
 }
 
+// Portaled popovers live outside the modal that opened them. Each one registers
+// here with its anchor so a modal's Tab trap can cycle through the ones anchored
+// inside it, instead of wrapping past them.
+const portaledPopovers = new Map<HTMLElement, HTMLElement>();
+
+export function registerPortaledPopover(popover: HTMLElement, anchor: HTMLElement): void {
+  portaledPopovers.set(popover, anchor);
+}
+
+export function unregisterPortaledPopover(popover: HTMLElement): void {
+  portaledPopovers.delete(popover);
+}
+
+function getTrapFocusables(container: HTMLElement): HTMLElement[] {
+  const focusable = getFocusableElements(container);
+  for (const [popover, anchor] of portaledPopovers) {
+    if (container.contains(anchor) && popover.isConnected) focusable.push(...getFocusableElements(popover));
+  }
+  return focusable;
+}
+
 /**
  * Select's open listbox (and DatePicker-style popups, and portaled Popovers)
  * can portal their interactive content straight onto document.body, outside
@@ -48,7 +71,7 @@ function isWithinPortaledControl(active: Element): boolean {
  * means. Leaves non-boundary Tab presses to the browser's native tab order.
  */
 export function applyTabTrap(e: KeyboardEvent, container: HTMLElement): void {
-  const focusable = getFocusableElements(container);
+  const focusable = getTrapFocusables(container);
   const active = document.activeElement;
 
   if (focusable.length === 0) {
@@ -82,6 +105,8 @@ function handleGlobalKeyDown(e: KeyboardEvent) {
   if (!top) return;
 
   if (e.key === 'Escape') {
+    // A popover over the modal already took this press (see Popover).
+    if (e.defaultPrevented) return;
     if (top.onEscape()) e.preventDefault();
     return;
   }
@@ -145,6 +170,20 @@ export function removeModalStackEntry(id: string): void {
 
 export function isTopmostModalStackEntry(id: string): boolean {
   return topEntry()?.id === id;
+}
+
+/**
+ * True when no modal is open, `el` sits inside the topmost modal, or the topmost
+ * modal is tagged with `scopeTag` (a surface such as a drawer or sheet whose edits
+ * belong to the history asking). A page-level history passes neither, so any open
+ * modal mutes it.
+ */
+export function isActiveHistoryScope(el?: HTMLElement | null, scopeTag?: string): boolean {
+  const top = topEntry();
+  if (!top) return true;
+  if (scopeTag !== undefined && top.historyScope === scopeTag) return true;
+  const container = top.containerRef.current;
+  return !!el && !!container && container.contains(el);
 }
 
 export function modalStackSize(): number {

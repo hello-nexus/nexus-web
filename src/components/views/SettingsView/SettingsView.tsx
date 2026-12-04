@@ -140,7 +140,7 @@ export function SettingsView({ serviceOnline, connectionState, platform, tab: ur
       case 'lighting-cooling':
         return <LightingCoolingTab settings={settings} updateGeneral={updateGeneral} serviceOnline={serviceOnline} platform={platform} />;
       case 'monitoring':
-        return <MonitoringTab settings={settings} updateGeneral={updateGeneral} serviceOnline={serviceOnline} onOpenDevices={onOpenDevices} />;
+        return <MonitoringTab settings={settings} updateGeneral={updateGeneral} serviceOnline={serviceOnline} platform={platform} onOpenDevices={onOpenDevices} />;
       case 'hotkeys':
         return <HotkeysTab serviceOnline={serviceOnline} onOpenDeckEditor={onOpenDeckEditor} />;
       case 'privacy':
@@ -154,7 +154,7 @@ export function SettingsView({ serviceOnline, connectionState, platform, tab: ur
   return (
     <div className={styles.settings}>
       <ViewHeader title={t('settings.title')} tabs={tabs} activeTab={tab} onTabChange={onTabChange} />
-      <div className={`${styles.tabContent} pageBody`}>
+      <div key={tab} className={`${styles.tabContent} pageBody`} data-testid="settings-tab-content">
         {renderTab()}
       </div>
     </div>

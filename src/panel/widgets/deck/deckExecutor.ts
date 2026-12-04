@@ -1,6 +1,7 @@
 import { fetchService, postService } from '../../../api/service';
 import { startAnimate, startScreenMirror, setGlobalBrightness, fetchGlobalBrightness, activateLayoutPreset, fetchLightingDevices, setLightingDevicePower } from '../../../api/lighting';
 import { applyProfile, activateCoolingPreset } from '../../../api/cooling';
+import { activatePanelPreset } from '../../../api/panel';
 import { mediaIdle, playCurrentOrFirstMedia } from '../../../api/mediaLibrary';
 import { controlMedia } from '../../../hooks/useMedia';
 import type { MediaSession } from '../../../hooks/useMedia';
@@ -37,9 +38,11 @@ export function hasDirectLaunchApp(action: DeckAction): boolean {
 }
 
 /** True when `action` is, or transitively contains (a sequence step, either
- * toggle branch), one of PRIVILEGED_DECK_ACTION_TYPES. */
+ * toggle branch), one of PRIVILEGED_DECK_ACTION_TYPES, or a display preset
+ * (its activation route is dashboard-only, so a panel session dispatches it). */
 export function isPrivilegedDeckAction(action: DeckAction): boolean {
   if (PRIVILEGED_DECK_ACTION_TYPES.has(action.type)) return true;
+  if (action.type === 'nexus' && action.action.op === 'displayPreset') return true;
   // /shortcuts/launch only resolves listed app ids; an unlisted direct target
   // runs through the server-side dispatcher like openFile. An unloaded list
   // fails closed.
@@ -280,8 +283,9 @@ async function runNexus(a: DeckNexusAction): Promise<void> {
       await Promise.all(controlled.map(d => setLightingDevicePower(d.id, turnOn)));
       return;
     }
-    // The Nexus window belongs to the desktop; a touch widget has no route to it.
+    // The Nexus window and the performance overlay belong to the desktop; a touch widget has no route to them.
     case 'toggleWindow':
+    case 'perfOverlayToggle':
       return;
     case 'lightingPreset':
       if (a.presetId) await activateLayoutPreset(a.presetId);
@@ -291,6 +295,9 @@ async function runNexus(a: DeckNexusAction): Promise<void> {
       return;
     case 'coolingPreset':
       if (a.presetId) await activateCoolingPreset(a.presetId);
+      return;
+    case 'displayPreset':
+      if (a.deviceId && a.presetId) await activatePanelPreset(a.deviceId, a.presetId);
       return;
     case 'y70Power':
       await postService('/y70/toggle', { toggle: !(a.on ?? true) });
@@ -372,11 +379,14 @@ function canonicalKey(tok: string): string {
   if (tok.length === 1 && tok >= 'a' && tok <= 'z') return 'Key' + tok.toUpperCase();
   if (tok.length === 1 && tok >= '0' && tok <= '9') return 'Digit' + tok;
   if (/^f([1-9]|1[0-9]|2[0-4])$/.test(tok)) return 'F' + tok.slice(1);
+  if (/^numpad[0-9]$/.test(tok)) return 'Numpad' + tok.slice(6);
   const named: Record<string, string> = {
     space: 'Space', enter: 'Enter', return: 'Enter', tab: 'Tab', esc: 'Escape', escape: 'Escape',
     backspace: 'Backspace', delete: 'Delete', del: 'Delete', insert: 'Insert',
     home: 'Home', end: 'End', pageup: 'PageUp', pagedown: 'PageDown',
     up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight',
+    numlock: 'NumLock', numpadadd: 'NumpadAdd', numpadsubtract: 'NumpadSubtract', numpadmultiply: 'NumpadMultiply',
+    numpaddivide: 'NumpadDivide', numpaddecimal: 'NumpadDecimal', numpadenter: 'NumpadEnter', numpadequal: 'NumpadEqual',
     printscreen: 'PrintScreen', '.': 'Period',
     ',': 'Comma', '/': 'Slash', ';': 'Semicolon', "'": 'Quote',
     '[': 'BracketLeft', ']': 'BracketRight', '\\': 'Backslash', '-': 'Minus', '=': 'Equal', '`': 'Backquote',
