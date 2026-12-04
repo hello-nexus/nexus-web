@@ -2,19 +2,20 @@
 import type { MultiplexContextValue } from '../hooks/useMultiplexSocket';
 
 interface TopicSpec {
-  /** Multiplex topic that announces a change; its frame payload is ignored. */
-  ws: string;
+  /** Multiplex topics that announce a change; a frame's payload is ignored. */
+  ws: readonly string[];
   /** Refresh period while no socket is available. */
   noSocketMs: number;
 }
 
 // displays.list does live DDC reads on macOS, so it never refreshes faster than the safety period.
 export const APP_TOPICS: Readonly<Record<string, TopicSpec>> = {
-  'media.nowPlaying': { ws: 'media', noSocketMs: 5_000 },
-  'displays.list': { ws: 'displays', noSocketMs: 30_000 },
-  'lighting.state': { ws: 'lighting', noSocketMs: 5_000 },
-  'cooling.state': { ws: 'cooling', noSocketMs: 5_000 },
-  'audio.volume': { ws: 'volume', noSocketMs: 5_000 },
+  'media.nowPlaying': { ws: ['media'], noSocketMs: 5_000 },
+  'displays.list': { ws: ['displays'], noSocketMs: 30_000 },
+  'lighting.state': { ws: ['lighting'], noSocketMs: 5_000 },
+  // cooling-realtime is the curve tick's fan-channel stream, sent only while it has a subscriber; it carries the live RPM and duty that cooling.state returns.
+  'cooling.state': { ws: ['cooling', 'cooling-realtime'], noSocketMs: 5_000 },
+  'audio.volume': { ws: ['volume'], noSocketMs: 5_000 },
 };
 
 export const TOPIC_MIN_INTERVAL_MS = 500;
@@ -123,7 +124,7 @@ function createShared(key: string, topic: string, spec: TopicSpec, dispatch: (a:
     const m = entry.getMux();
     if (!m) return;
     mux = m;
-    m.subscribe(spec.ws, onFrame);
+    for (const topicName of spec.ws) m.subscribe(topicName, onFrame);
     schedule();
     request();
   };
@@ -131,7 +132,7 @@ function createShared(key: string, topic: string, spec: TopicSpec, dispatch: (a:
     stopped = true;
     if (timer !== undefined) clearTimeout(timer);
     if (refresh !== undefined) clearInterval(refresh);
-    mux?.unsubscribe(spec.ws, onFrame);
+    if (mux) for (const topicName of spec.ws) mux.unsubscribe(topicName, onFrame);
     shared.delete(key);
   };
 
