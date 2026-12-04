@@ -29,8 +29,9 @@ vi.mock('../../../api/deck', () => ({
   }),
 }));
 
+const deckList = vi.hoisted(() => ({ value: [{ serial: 'SD1', name: 'Desk XL', cols: 3, rows: 2, format: 'bmp' }] as Array<{ serial: string; name: string; cols: number; rows: number; format: string }> }));
 vi.mock('../../../hooks/useStreamDecks', () => ({
-  useStreamDecks: () => ({ decks: [{ serial: 'SD1', name: 'Desk XL', cols: 3, rows: 2 }] }),
+  useStreamDecks: () => ({ decks: deckList.value }),
 }));
 
 vi.mock('../../../api/service', () => ({
@@ -217,6 +218,26 @@ describe('HotkeysTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'hotkeys.reset' }));
     fireEvent.click(await screen.findByRole('button', { name: 'hotkeys.reset.confirm' }));
     await waitFor(() => expect(api.resetHotkeyDefaults).toHaveBeenCalled());
+  });
+
+  it('opens a display-less deck (no key format) without the auto nav keys shifting the key', async () => {
+    const original = deckList.value;
+    deckList.value = [{ serial: 'SD1', name: 'Pedal', cols: 3, rows: 1, format: '' }];
+    const getDeckPreset = vi.mocked((await import('../../../api/deck')).getDeckPreset);
+    const originalImpl = getDeckPreset.getMockImplementation()!;
+    getDeckPreset.mockResolvedValue({
+      id: 'p1', name: 'Pedals', cols: 3, rows: 1, pageCount: 2,
+      deck: { pages: [{ slots: [{ label: 'A' }, { label: 'B' }, { label: 'C' }] }, { slots: [{ label: 'D', hotkeyTag: 'custom:d1' }, { label: 'E' }, { label: 'F' }] }] },
+    } as never);
+    try {
+      const onOpenDeckEditor = vi.fn();
+      render(<HotkeysTab serviceOnline onOpenDeckEditor={onOpenDeckEditor} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'hotkeys.deck.open' }));
+      await waitFor(() => expect(onOpenDeckEditor).toHaveBeenCalledWith({ serial: 'SD1', page: 1, folderPath: [], keyIndex: 0 }));
+    } finally {
+      deckList.value = original;
+      getDeckPreset.mockImplementation(originalImpl);
+    }
   });
 
   it('jumps from a deck row to that deck\'s editor on the fitted key', async () => {

@@ -448,4 +448,18 @@ describe('gotoPageOptions and removePage goto shift (NEX-629)', () => {
     expect(next.pages[1].slots[0].action).toEqual({ type: 'page', op: 'goto', target: 0 });
     expect(next.pages[1].slots[1].folder!.slots[0].action).toEqual({ type: 'page', op: 'goto', target: 1 });
   });
+
+  it('removePage keeps a goto at the removed page pointing at its replacement, clamped to the last page', () => {
+    const goto = (target: number) => ({ action: { type: 'page' as const, op: 'goto' as const, target } });
+    const withGotos = (): DeckConfig => ({ pages: [{ slots: [goto(1), { folder: { slots: [goto(1)] } }] }, { slots: [] }, { slots: [goto(2)] }] });
+    // Removed middle page: a goto at it now reaches the page that took its index.
+    const middle = removePage(withGotos(), 1);
+    expect(middle.pages[0].slots[0].action).toEqual({ type: 'page', op: 'goto', target: 1 });
+    expect(middle.pages[0].slots[1].folder!.slots[0].action).toEqual({ type: 'page', op: 'goto', target: 1 });
+    // Removed last page: a goto at it clamps to the last remaining page (index 1), folders included.
+    const deck: DeckConfig = { pages: [{ slots: [goto(2), { folder: { slots: [goto(2)] } }] }, { slots: [] }, { slots: [] }] };
+    const last = removePage(deck, 2);
+    expect(last.pages[0].slots[0].action).toEqual({ type: 'page', op: 'goto', target: 1 });
+    expect(last.pages[0].slots[1].folder!.slots[0].action).toEqual({ type: 'page', op: 'goto', target: 1 });
+  });
 });

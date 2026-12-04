@@ -348,8 +348,11 @@ export function addPage(deck: DeckConfig): DeckConfig {
 /** Removes the page at `page`. No-op when it's the deck's only page. */
 export function removePage(deck: DeckConfig, page: number): DeckConfig {
   if (deck.pages.length <= 1) return deck;
-  // A goto aimed past the removed page now points one page earlier.
-  const shift = (t: number) => (t > page ? t - 1 : t);
+  // A goto aimed past the removed page now points one page earlier; one aimed
+  // at it keeps its index (the page that took its place), clamped to the last
+  // remaining page.
+  const last = deck.pages.length - 2;
+  const shift = (t: number) => Math.min(t > page ? t - 1 : t, last);
   return {
     ...deck,
     pages: deck.pages.filter((_, i) => i !== page).map(p => {
