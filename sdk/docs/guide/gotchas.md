@@ -78,9 +78,9 @@ Rule: any non-2xx answer reaches the app as `null`, so write `res?.ok`. See [Dis
 
 ## 11. `displays.setBrightness` takes `value`, not `brightness`
 
-Symptom: the call returns `{ ok: true, result: null }`, or `null` when `value` is not a whole number.
+Symptom: the call returns `{ ok: true, result }` with `result.status` `"failed"` and the reason in `result.error`, and nothing changes.
 
-Rule: pass `{ id, value }` with `value` an integer from 0 to 100 (`Math.round` it). See [Dispatch actions](dispatch-actions.md).
+Rule: pass `{ id, value }` with `value` an integer from 0 to 100 (`Math.round` it), and check `result.status` and `result.error`. `lighting.setBrightness` takes `{ value }` the same way and answers `{ ok: false, message }` on a bad value. See [Dispatch actions](dispatch-actions.md).
 
 ## 12. No raw DOM, `fetch`, storage or timers beyond the hooks
 

@@ -97,6 +97,8 @@
     "devices.list",
     "cooling.state",
     "lighting.state",
+    "lighting.brightness",
+    "lighting.setBrightness",
     "lighting.setColor",
     "lighting.setMode",
     "lighting.effects",

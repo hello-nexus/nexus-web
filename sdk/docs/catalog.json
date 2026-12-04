@@ -5868,8 +5868,8 @@
       "kind": "read",
       "origin": "service",
       "args": "none",
-      "result": "`{ displays: [{ id, name, manufacturer, model, isInternal, isDdcCapable, ddcEnabled, capabilities, brightnessControl }], hint }`",
-      "notes": "",
+      "result": "`{ displays: [{ id, name, manufacturer, model, isInternal, isDdcCapable, ddcEnabled, capabilities, brightnessControl: { supported, min, max, current, controlPath, writeMode } }], hint }`",
+      "notes": "Besides the monitors it lists panels whose backlight Nexus can set: cooler and streamed LCD panels (`id` starts with `panel:`), Tryx Panorama (`tryx`) and the Q-series panel (`qseries`). Only ones attached now are listed. Read `brightnessControl.supported` before offering a slider; `current` can be null when the level is not known yet.",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "displays.list"
@@ -5880,13 +5880,14 @@
       "name": "displays.setBrightness",
       "kind": "write",
       "origin": "service",
-      "args": "`{ id: string, value: integer 0..100 }`",
+      "args": "`{ id: string, value: integer 0..100, live?: boolean }`",
       "argKeys": [
         "id",
-        "value"
+        "value",
+        "live"
       ],
       "result": "`{ id, brightness, requestedBrightness, appliedBrightness, status, error }`",
-      "notes": "The brightness argument is named `value` and must be a whole number: a fractional value makes the call fail, and a missing id or a value outside 0..100 returns `result: null`.",
+      "notes": "`id` comes from `displays.list`, monitors and panels alike. `value` must be a whole number (a numeric string is accepted). A missing id or a value that is fractional or outside 0..100 returns a result with `status: \"failed\"` and the reason in `error`; nothing is written. Set `live: true` on each step of a slider drag and send the final value without it: a streamed panel then previews the level on its backlight without saving it, and the last call commits. Monitors ignore `live` (Nexus already coalesces their writes to the newest value). Commit on release (the slider's `onChange`) rather than on every `onInput`.",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "displays.setBrightness"
@@ -5918,6 +5919,35 @@
         "entry": "lighting.state"
       },
       "topic": true
+    },
+    {
+      "name": "lighting.brightness",
+      "kind": "read",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ value: integer 0..100, masterScalesDevices: boolean }`",
+      "notes": "The master brightness slider, on the same 0..100 scale as `displays.setBrightness`. The time-of-day schedule and idle dim can hold the lights lower than this value.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "lighting.brightness"
+      },
+      "topic": false
+    },
+    {
+      "name": "lighting.setBrightness",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ value: number 0..100 }`",
+      "argKeys": [
+        "value"
+      ],
+      "result": "`{ ok, message?, error?, applied? }`",
+      "notes": "Sets the master brightness slider, the same change as the dashboard slider. `applied` is the new level as a string. A missing, non-numeric or out-of-range `value` returns `ok: false` with the reason in `message`; nothing is written.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "lighting.setBrightness"
+      },
+      "topic": false
     },
     {
       "name": "lighting.setMode",
@@ -6605,7 +6635,7 @@
       "repoPath": "sdk/docs/guide/recipes/brightness-control",
       "packagePath": "recipes/brightness-control",
       "authoringPath": "A",
-      "whenToUse": "Use it as the pattern for any control that writes to the host. The slider updates local state on every move (`onInput`), commits once on release (`onChange`) through `useDispatch`, and rolls back to the last confirmed value when the call fails, because a failed dispatch returns `null` and not an error. Every action it calls, the read and the write, is listed in `capabilities.dispatch`.",
+      "whenToUse": "Two sliders and a picker: the master lighting brightness, and the brightness of one display or panel chosen from `displays.list`, which lists monitors and the panels with a settable backlight (cooler LCDs, Tryx Panorama, the Q-series panel). Each slider shows the move at once (`onInput`) and commits once on release (`onChange`). While a display slider is dragged, the widget also sends `live: true` steps, at most one every 150 ms, so a streamed panel previews the level without saving it; the release commits it. A failed call returns a result with `ok: false` or `status: \"failed\"` and the reason, and the slider rolls back to the last confirmed value. Every action it calls is listed in `capabilities.dispatch`.",
       "files": [
         "index.tsx",
         "manifest.json"
