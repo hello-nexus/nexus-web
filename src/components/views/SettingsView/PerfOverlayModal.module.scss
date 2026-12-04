@@ -115,18 +115,14 @@
   gap: var(--space-md);
 }
 
-.hint,
-.empty {
+.hint {
   @include text-button;
   margin: 0;
   color: var(--text-dim);
   font-weight: var(--weight-body);
 }
 
-.empty { padding: var(--space-sm) var(--space-md); }
-
-.itemRow,
-.addRow {
+.itemRow {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
@@ -135,6 +131,9 @@
   background: var(--surface);
 
   &[data-unavailable='true'] { opacity: 0.5; }
+
+  // An item that is off reads quieter; its controls stay fully usable.
+  &[data-off='true'] .itemNameText { color: var(--text-dim); }
 }
 
 .handle {

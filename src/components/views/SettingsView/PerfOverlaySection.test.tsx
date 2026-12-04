@@ -329,22 +329,22 @@ describe('PerfOverlaySection', () => {
         // Only the heartbeat timer is faked, so everything else keeps its real clock.
         vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
         await openModal();
-        expect(setPerfOverlayEditing).toHaveBeenCalledWith(true);
+        expect(setPerfOverlayEditing).toHaveBeenCalledWith(true, expect.any(String));
         vi.mocked(setPerfOverlayEditing).mockClear();
         await act(async () => { vi.advanceTimersByTime(5000); });
         expect(setPerfOverlayEditing).toHaveBeenCalledTimes(1);
-        expect(setPerfOverlayEditing).toHaveBeenLastCalledWith(true);
+        expect(setPerfOverlayEditing).toHaveBeenLastCalledWith(true, expect.any(String));
         await act(async () => { vi.advanceTimersByTime(10000); });
         expect(setPerfOverlayEditing).toHaveBeenCalledTimes(3);
         fireEvent.click(screen.getByRole('button', { name: 'app.window.close' }));
-        await waitFor(() => expect(setPerfOverlayEditing).toHaveBeenLastCalledWith(false));
+        await waitFor(() => expect(setPerfOverlayEditing).toHaveBeenLastCalledWith(false, expect.any(String)));
       });
 
       it('releases the lease, best effort, when the page is hidden', async () => {
         await openModal();
         vi.mocked(setPerfOverlayEditing).mockClear();
         fireEvent(window, new Event('pagehide'));
-        expect(setPerfOverlayEditing).toHaveBeenCalledWith(false, true);
+        expect(setPerfOverlayEditing).toHaveBeenCalledWith(false, expect.any(String), true);
       });
 
       it('releases the lease when the section goes away with the modal open', async () => {
@@ -354,7 +354,7 @@ describe('PerfOverlaySection', () => {
         await screen.findByRole('dialog', { name: 'settings.perfOverlay.modal.title' });
         vi.mocked(setPerfOverlayEditing).mockClear();
         unmount();
-        expect(setPerfOverlayEditing).toHaveBeenCalledWith(false);
+        expect(setPerfOverlayEditing).toHaveBeenCalledWith(false, expect.any(String));
       });
 
       it('turns the overlay on when opening Customize finds it off, and leaves it on after closing', async () => {
@@ -364,8 +364,45 @@ describe('PerfOverlaySection', () => {
         await waitFor(() => expect(patchPerfOverlay).toHaveBeenCalledWith({ enabled: true }));
         expect(screen.getByRole('switch', { name: /settings.perfOverlay.master.label/ })).toBeChecked();
         fireEvent.click(screen.getByRole('button', { name: 'app.window.close' }));
-        await waitFor(() => expect(setPerfOverlayEditing).toHaveBeenLastCalledWith(false));
+        await waitFor(() => expect(setPerfOverlayEditing).toHaveBeenLastCalledWith(false, expect.any(String)));
         expect(patchPerfOverlay).not.toHaveBeenCalledWith({ enabled: false });
+      });
+
+      const setVisibility = (state: 'visible' | 'hidden') => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+
+      it('releases the lease and stops the heartbeat when the page is hidden, and takes it back when visible', async () => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        await openModal();
+        const client = vi.mocked(setPerfOverlayEditing).mock.calls[0]![1];
+        vi.mocked(setPerfOverlayEditing).mockClear();
+        try {
+          await act(async () => { setVisibility('hidden'); });
+          expect(setPerfOverlayEditing).toHaveBeenCalledWith(false, client, true);
+          vi.mocked(setPerfOverlayEditing).mockClear();
+          await act(async () => { vi.advanceTimersByTime(20000); });
+          expect(setPerfOverlayEditing).not.toHaveBeenCalled();
+          await act(async () => { setVisibility('visible'); });
+          expect(setPerfOverlayEditing).toHaveBeenCalledWith(true, client);
+          vi.mocked(setPerfOverlayEditing).mockClear();
+          await act(async () => { vi.advanceTimersByTime(5000); });
+          expect(setPerfOverlayEditing).toHaveBeenCalledWith(true, client);
+        } finally {
+          setVisibility('visible');
+        }
+      });
+
+      it('names the holder with one id per open, and a new one the next time', async () => {
+        await openModal();
+        const first = vi.mocked(setPerfOverlayEditing).mock.calls.map(c => c[1]);
+        expect(new Set(first).size).toBe(1);
+        fireEvent.click(screen.getByRole('button', { name: 'app.window.close' }));
+        await waitFor(() => expect(setPerfOverlayEditing).toHaveBeenLastCalledWith(false, first[0]));
+        fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.customize.action' }));
+        await waitFor(() => expect(vi.mocked(setPerfOverlayEditing).mock.calls.at(-1)![0]).toBe(true));
+        expect(vi.mocked(setPerfOverlayEditing).mock.calls.at(-1)![1]).not.toBe(first[0]);
       });
 
       it('leaves an overlay that is already on alone', async () => {

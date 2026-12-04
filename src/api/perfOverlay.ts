@@ -84,9 +84,12 @@ export const PERF_OVERLAY_PRESET_NAME_MAX = 40;
 
 export const fetchPerfOverlay = () => fetchService<PerfOverlayState>('/perf-overlay');
 
-/** The editing lease: true while the customization modal is open, so the overlay draws every item. Expires without a heartbeat. */
-export const setPerfOverlayEditing = (editing: boolean, keepalive = false) =>
-  authFetchWithStatus('/perf-overlay/editing', { method: 'POST', body: { editing }, ...(keepalive ? { keepalive: true } : {}) });
+/**
+ * The editing lease: true while the customization modal is open and visible, so the overlay draws every item.
+ * `client` names the holder (one id per modal open); the lease expires without a heartbeat.
+ */
+export const setPerfOverlayEditing = (editing: boolean, client: string, keepalive = false) =>
+  authFetchWithStatus('/perf-overlay/editing', { method: 'POST', body: { editing, client }, ...(keepalive ? { keepalive: true } : {}) });
 
 export const patchPerfOverlay = (patch: PerfOverlayPatch) => postService<PerfOverlayState>('/perf-overlay', patch);
 
