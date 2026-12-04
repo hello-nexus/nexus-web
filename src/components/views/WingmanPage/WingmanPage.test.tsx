@@ -207,6 +207,35 @@ describe('WingmanPage', () => {
     expect(screen.getByRole('textbox')).toHaveValue('keep me');
   });
 
+  it('clears the box when the ask is sent, so a follow-up typed during the build survives the ask resolving', async () => {
+    let finish: (v: unknown) => void = () => {};
+    vi.mocked(askWingman).mockReturnValue(new Promise((resolve) => { finish = resolve; }) as never);
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'first' } });
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.input.send' }));
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'second' } });
+    await act(async () => { finish({ kind: 'error' }); });
+    await waitFor(() => expect(screen.getByText('search.ai.error')).toBeInTheDocument());
+    expect(screen.getByRole('textbox')).toHaveValue('second');
+  });
+
+  it('keeps what was typed on each tab when switching between them', async () => {
+    render(<WingmanPage serviceOnline />);
+    await screen.findByText('question e1');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'widget idea' } });
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.actions.tab' }));
+    expect(screen.getByRole('textbox')).toHaveValue('');
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'dim the lights' } });
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    expect(screen.getByRole('textbox')).toHaveValue('widget idea');
+    fireEvent.click(screen.getByRole('tab', { name: 'wingman.actions.tab' }));
+    expect(screen.getByRole('textbox')).toHaveValue('dim the lights');
+  });
+
   it('shows an ask failure on the tab that asked, not on Actions', async () => {
     vi.mocked(askWingman).mockResolvedValue({ kind: 'tooLong' } as never);
     render(<WingmanPage serviceOnline />);

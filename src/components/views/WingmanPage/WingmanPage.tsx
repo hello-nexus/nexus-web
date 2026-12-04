@@ -74,14 +74,19 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderFailed, setOlderFailed] = useState(false);
-  const [draft, setDraft] = useState('');
+  const [tab, setTab] = useState<'chat' | 'widgets'>('chat');
+  // One draft per tab, so text typed on one tab is never wiped by the other, and an ask that resolves later
+  // can restore its own text without overwriting what was typed since.
+  const [drafts, setDrafts] = useState<Record<'chat' | 'widgets', string>>({ chat: '', widgets: '' });
   const [confirmClear, setConfirmClear] = useState(false);
   const [placing, setPlacing] = useState<{ widget: WingmanWidget; dashboardColumns: number } | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
-  const [tab, setTab] = useState<'chat' | 'widgets'>('chat');
   // Which tab started the last ask, so its notices show there and not on the other tab.
   const [askOrigin, setAskOrigin] = useState<'chat' | 'widgets'>('chat');
   const widgetsTab = tab === 'widgets';
+  const draft = drafts[tab];
+  const editDraft = (which: 'chat' | 'widgets', next: string | ((cur: string) => string)) =>
+    setDrafts((cur) => ({ ...cur, [which]: typeof next === 'function' ? next(cur[which]) : next }));
   const workspace = useWidgetsWorkspace(serviceOnline && widgetsTab, exchanges);
   const tabsSlot = usePageTabsSlot();
   const fullscreen = useIsFullscreen();
@@ -179,7 +184,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     const text = (override ?? draft).trim();
     if (!text || asker.state === 'loading' || pending || activity.active > 0) return null;
     setAskOrigin(origin);
-    if (override === undefined) setDraft('');
+    if (override === undefined) editDraft('chat', '');
     const knownBefore = new Set(exchanges.map((e) => e.id));
     const result = await asker.ask(text);
     if (!result) return null;
@@ -189,7 +194,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
       setExchanges((cur) => appendExchange(cur, result.exchange));
       asker.reset();
     } else if (result.kind === 'busy' || result.kind === 'tooLong' || result.kind === 'unavailable') {
-      if (override === undefined) setDraft(text);
+      if (override === undefined) editDraft('chat', (cur) => (cur === '' ? text : cur));
       await refresh();
       return null;
     } else {
@@ -205,11 +210,14 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     return sent;
   };
 
-  // A target widget turns the request into a change of it; the typed text stays until the ask goes through.
-  const submitWidgets = async (request: string, target = workspace.changing) => {
+  // A target widget turns the request into a change of it. The box clears when the ask is sent, so a follow-up can be
+  // typed while it runs; a request that did not go through comes back unless something was typed meanwhile.
+  const submitWidgets = async (request: string, target = workspace.changing, fromBox = true) => {
     const text = request.trim();
     if (!text || widgetsBlocked !== null) return;
-    if (await send(widgetAskPrompt(t, text, target), 'widgets')) setDraft('');
+    if (fromBox) editDraft('widgets', '');
+    const sent = await send(widgetAskPrompt(t, text, target), 'widgets');
+    if (!sent && fromBox) editDraft('widgets', (cur) => (cur === '' ? request : cur));
   };
 
   const clearStream = async () => {
@@ -305,7 +313,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
 
   const widgetLimit = widgetTextLimit(t, workspace.changing);
   // The fixed wording around a change is longer than a create's, so a draft already typed can outgrow the limit.
-  useEffect(() => { setDraft((d) => (widgetsTab && d.length > widgetLimit ? d.slice(0, widgetLimit) : d)); }, [widgetsTab, widgetLimit]);
+  useEffect(() => { editDraft('widgets', (d) => (d.length > widgetLimit ? d.slice(0, widgetLimit) : d)); }, [widgetLimit]);
 
   const selectWidget = (id: string) => {
     workspace.select(id);
@@ -316,7 +324,6 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
 
   const switchTab = (key: string) => {
     setTab(key === 'widgets' ? 'widgets' : 'chat');
-    setDraft('');
     setDrawerOpen(false);
   };
 
@@ -446,7 +453,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
                   {!workspace.changing && (
                     <div className={styles.examples} role="group" aria-label={t('wingman.options')}>
                       {WIDGET_EXAMPLES.map(key => (
-                        <Button key={key} size="sm" tone="accent" disabled={interactionBlocked} onClick={() => { void submitWidgets(t(`wingman.widgets.example.${key}`), null); }}>
+                        <Button key={key} size="sm" tone="accent" disabled={interactionBlocked} onClick={() => { void submitWidgets(t(`wingman.widgets.example.${key}`), null, false); }}>
                           {t(`wingman.widgets.example.${key}`)}
                         </Button>
                       ))}
@@ -463,7 +470,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
                       ariaLabel={widgetsTab ? t(workspace.changing ? 'wingman.widgets.create.changePlaceholder' : 'wingman.widgets.create.placeholder') : t('wingman.input.placeholder')}
                       disabled={inputLocked}
                       maxLength={widgetsTab ? widgetLimit : undefined}
-                      onInput={(value) => { setDraft(value); if (asker.state === 'tooLong') asker.reset(); }}
+                      onInput={(value) => { editDraft(tab, value); if (asker.state === 'tooLong') asker.reset(); }}
                       onSubmit={(value) => { void (widgetsTab ? submitWidgets(value) : send()); }}
                     />
                   </div>
