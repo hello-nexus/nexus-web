@@ -12,6 +12,7 @@ import { reportAppError } from '../telemetry/appErrorReporting';
 import { spawnSandboxedWidget, type SandboxContext, type SandboxHandle } from './host';
 import { MediaImportProvider } from './mediaImportContext';
 import { SdkAppIdContext } from './appIdContext';
+import { TileBoundsContext } from '../components/common/TileBounds/TileBounds';
 import { useImmersiveExit } from '../panel/overlays/immersiveExit';
 import { useMultiplex, useTopicCallback } from '../hooks/useMultiplexSocket';
 import { createAppTopics, type AppTopics } from './appTopics';
@@ -486,9 +487,11 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
       {handle ? (
         <SdkErrorBoundary widgetId={widgetId} resetKey={handle.receiver}>
           <SdkAppIdContext.Provider value={widgetId}>
-            <MediaImportProvider allowed={mediaImport ?? []}>
-              <RemoteTree receiver={handle.receiver} onGesture={notePress} />
-            </MediaImportProvider>
+            <TileBoundsContext.Provider value={wrapRef}>
+              <MediaImportProvider allowed={mediaImport ?? []}>
+                <RemoteTree receiver={handle.receiver} onGesture={notePress} />
+              </MediaImportProvider>
+            </TileBoundsContext.Provider>
           </SdkAppIdContext.Provider>
         </SdkErrorBoundary>
       ) : null}

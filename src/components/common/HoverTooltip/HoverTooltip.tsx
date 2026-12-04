@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { tooltipOpenDelay, notifyTooltipOpen, notifyTooltipClose } from '../tooltipDelay';
 import { isRestoringModalFocus, onModalOpen } from '../Overlay/modalStack';
 import { useSkinPortalHost } from '../ThemeScope/PanelSkinScope';
+import { useTileBounds } from '../TileBounds/TileBounds';
+import { placeTooltip, popupBounds } from '../TileBounds/tileBoundsGeometry';
 import styles from './HoverTooltip.module.scss';
 
 interface HoverTooltipProps {
@@ -58,6 +60,7 @@ type TriggerProps = {
  */
 export function HoverTooltip({ title, body, side = 'bottom', children }: HoverTooltipProps) {
   const skinHost = useSkinPortalHost();
+  const tileBounds = useTileBounds();
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const triggerRef = useRef<Element | null>(null);
@@ -133,20 +136,9 @@ export function HoverTooltip({ title, body, side = 'bottom', children }: HoverTo
     // (no CSS transform) and then clamp the whole box inside the viewport.
     const tw = tip.offsetWidth;
     const th = tip.offsetHeight;
-    let top: number;
-    let left: number;
-    if (side === 'bottom') { top = r.bottom + OFFSET; left = r.left + r.width / 2 - tw / 2; }
-    else if (side === 'top') { top = r.top - OFFSET - th; left = r.left + r.width / 2 - tw / 2; }
-    else if (side === 'right') { top = r.top + r.height / 2 - th / 2; left = r.right + OFFSET; }
-    else { top = r.top + r.height / 2 - th / 2; left = r.left - OFFSET - tw; }
-    const m = VIEWPORT_MARGIN;
-    const maxLeft = window.innerWidth - tw - m;
-    const maxTop = window.innerHeight - th - m;
-    // Math.min(m, maxLeft) guards the degenerate case where the tooltip is wider
-    // than the viewport - pin to the left/top margin rather than going negative.
-    left = Math.max(Math.min(m, maxLeft), Math.min(left, maxLeft));
-    top = Math.max(Math.min(m, maxTop), Math.min(top, maxTop));
-    setCoords({ top, left });
+    // Inside a sandboxed tile the box is the tile, not the viewport, and a side with no room flips.
+    // A tooltip wider than its bounds pins to the left/top margin rather than going negative.
+    setCoords(placeTooltip(side, r, tw, th, popupBounds(tileBounds?.current), OFFSET, VIEWPORT_MARGIN, tileBounds !== null));
   };
 
   // reposition is intentionally not a dep: it reads refs / closes over `side`

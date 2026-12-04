@@ -4,6 +4,8 @@ import { useTranslation } from '../../../lib/i18n';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { formatDate, type DateFormat } from '../../../lib/units';
 import { MonthGrid } from '../MonthGrid/MonthGrid';
+import { useTileBounds } from '../TileBounds/TileBounds';
+import { popupBounds } from '../TileBounds/tileBoundsGeometry';
 import styles from './DatePicker.module.scss';
 
 const POPUP_MIN_WIDTH = 260;
@@ -42,9 +44,9 @@ export function placePopupVertically(
     : { above: true, maxHeight: Math.max(above, 0) };
 }
 
-/** The viewport narrowed to the nearest scrolling ancestor, which clips the popup. */
-function visibleBounds(el: HTMLElement): VerticalBounds {
-  const bounds = { top: 0, bottom: window.innerHeight };
+/** The viewport (or the hosting tile) narrowed to the nearest scrolling ancestor, which clips the popup. */
+function visibleBounds(el: HTMLElement, outer: VerticalBounds): VerticalBounds {
+  const bounds = { top: outer.top, bottom: outer.bottom };
   for (let node = el.parentElement; node; node = node.parentElement) {
     const { overflowY } = window.getComputedStyle(node);
     if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'hidden') {
@@ -75,6 +77,7 @@ export function DatePicker({ value, max, min, onChange, ariaLabel }: DatePickerP
   const [viewMonth, setViewMonth] = useState(value.slice(0, 7));
   const [alignRight, setAlignRight] = useState(false);
   const [vertical, setVertical] = useState<VerticalPlacement>({ above: false });
+  const tileBounds = useTileBounds();
   const wrapRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
 
@@ -106,14 +109,15 @@ export function DatePicker({ value, max, min, onChange, ariaLabel }: DatePickerP
       const wrap = wrapRef.current;
       if (!wrap) return;
       const rect = wrap.getBoundingClientRect();
-      setAlignRight(rect.left + POPUP_MIN_WIDTH > window.innerWidth - VIEWPORT_MARGIN);
+      const outer = popupBounds(tileBounds?.current);
+      setAlignRight(rect.left + POPUP_MIN_WIDTH > outer.right - VIEWPORT_MARGIN);
       const popup = popupRef.current;
       if (popup) {
         const next = placePopupVertically(
           rect.top,
           rect.bottom,
           popup.scrollHeight + POPUP_BORDER_TOTAL,
-          visibleBounds(wrap),
+          visibleBounds(wrap, outer),
         );
         setVertical(prev => (prev.above === next.above && prev.maxHeight === next.maxHeight ? prev : next));
       }
@@ -129,7 +133,7 @@ export function DatePicker({ value, max, min, onChange, ariaLabel }: DatePickerP
       window.removeEventListener('scroll', compute, true);
       observer?.disconnect();
     };
-  }, [open, viewMonth]);
+  }, [open, viewMonth, tileBounds]);
 
   const [viewYear, viewMonthNumber] = viewMonth.split('-').map(Number);
   const viewMonthIndex = viewMonthNumber - 1;

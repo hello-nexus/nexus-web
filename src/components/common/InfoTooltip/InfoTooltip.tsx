@@ -5,6 +5,8 @@ import { Button } from '../Button/Button';
 import { useTranslation } from '../../../lib/i18n';
 import { tooltipOpenDelay, notifyTooltipOpen, notifyTooltipClose } from '../tooltipDelay';
 import { usePortalRoot } from '../ThemeScope/ThemeScope';
+import { useTileBounds } from '../TileBounds/TileBounds';
+import { placeTooltip, popupBounds } from '../TileBounds/tileBoundsGeometry';
 import { isRestoringModalFocus, onModalOpen } from '../Overlay/modalStack';
 import styles from './InfoTooltip.module.scss';
 
@@ -56,6 +58,7 @@ const VIEWPORT_MARGIN = 8;
 export function InfoTooltip({ message, ariaLabel, side = 'bottom', className, icon, tone, action }: InfoTooltipProps) {
   const { t } = useTranslation();
   const portalRoot = usePortalRoot();
+  const tileBounds = useTileBounds();
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const rootRef = useRef<HTMLSpanElement>(null);
@@ -138,18 +141,8 @@ export function InfoTooltip({ message, ariaLabel, side = 'bottom', className, ic
       // (no CSS transform) and clamp the whole box inside the viewport.
       const tw = tip.offsetWidth;
       const th = tip.offsetHeight;
-      let top = 0;
-      let left = 0;
-      if (side === 'bottom') { top = r.bottom + OFFSET; left = r.left + r.width / 2 - tw / 2; }
-      else if (side === 'top') { top = r.top - OFFSET - th; left = r.left + r.width / 2 - tw / 2; }
-      else if (side === 'right') { top = r.top + r.height / 2 - th / 2; left = r.right + OFFSET; }
-      else { top = r.top + r.height / 2 - th / 2; left = r.left - OFFSET - tw; }
-      const m = VIEWPORT_MARGIN;
-      const maxLeft = window.innerWidth - tw - m;
-      const maxTop = window.innerHeight - th - m;
-      left = Math.max(Math.min(m, maxLeft), Math.min(left, maxLeft));
-      top = Math.max(Math.min(m, maxTop), Math.min(top, maxTop));
-      setCoords({ top, left });
+      // Inside a sandboxed tile the box is the tile, not the viewport, and a side with no room flips.
+      setCoords(placeTooltip(side, r, tw, th, popupBounds(tileBounds?.current), OFFSET, VIEWPORT_MARGIN, tileBounds !== null));
     };
     reposition();
     // Capture phase so ancestor scrollers (e.g. .content) also trigger us.
@@ -159,7 +152,7 @@ export function InfoTooltip({ message, ariaLabel, side = 'bottom', className, ic
       window.removeEventListener('scroll', reposition, true);
       window.removeEventListener('resize', reposition);
     };
-  }, [open, side]);
+  }, [open, side, tileBounds]);
 
   useEffect(() => {
     if (!open) return;
