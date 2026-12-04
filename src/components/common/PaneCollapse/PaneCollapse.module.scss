@@ -58,21 +58,59 @@
   &:focus-visible { @include focus-ring-inset; }
 }
 
-// A strip with nothing below its button lets the button take the whole column.
-.strip > .stripButton:only-child {
-  flex: 1 1 auto;
-  justify-content: flex-start;
-}
-
-.stripTitle {
-  writing-mode: vertical-rl;
-  @include text-button;
-  font-size: var(--type-body);
-  white-space: nowrap;
+.stripIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .stripCount {
   font-size: var(--type-mini);
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
+}
+
+.indicatorList {
+  --indicator-size: 12px;
+  --indicator-radius: 3px;
+  --indicator-gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 2px 0;
+  width: 100%;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
+.indicator {
+  display: block;
+  width: var(--indicator-size);
+  height: var(--indicator-size);
+  margin: 0 auto var(--indicator-gap);
+  border-radius: var(--indicator-radius);
+  background: var(--border);
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+
+.indicatorSelected { box-shadow: 0 0 0 1.5px var(--text); }
+
+.indicatorTrack {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.indicatorLevel {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: center bottom;
+  transition: transform var(--ease) ease;
 }

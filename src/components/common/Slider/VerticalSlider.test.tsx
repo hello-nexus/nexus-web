@@ -85,6 +85,11 @@ describe('VerticalSlider', () => {
     expect(slider.getAttribute('aria-valuetext')).toBe('80%');
     expect(slider.querySelector('[class*="fillDim"]')).toBeTruthy();
     expect(slider.querySelector('[class*="marker"]')).toBeTruthy();
+    expect((slider.querySelector('[class*="fillDim"]') as HTMLElement).style.height).toContain('* 0.8');
+    expect((slider.querySelector('[class*="markerTick"]') as HTMLElement)).toBeTruthy();
+    expect((slider.querySelector('[class*="marker"]') as HTMLElement).style.bottom).toContain('* 0.5');
+    const fills = Array.from(slider.querySelectorAll('[class*="fill"]')) as HTMLElement[];
+    expect(fills.some(f => !f.className.includes('fillDim') && f.style.height.includes('* 0.5'))).toBe(true);
   });
 
   it('names the number apart from the slider', () => {

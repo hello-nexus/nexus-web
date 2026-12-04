@@ -2,7 +2,7 @@
 // file per preview to satisfy the fast-refresh rule would be dozens of tiny
 // files. Storybook entries reload (not HMR) on edit.
 import { useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
-import { Monitor, Palette, Sparkles, X, Plus, Settings, Download, AlertTriangle, HardDrive, HardDriveDownload, Heart, Link2Off, Pause, Pin, Pointer, Power, Cpu, Gauge, MemoryStick } from 'lucide-react';
+import { Monitor, Palette, Sparkles, X, Plus, Settings, Download, AlertTriangle, HardDrive, HardDriveDownload, Heart, Link2Off, Pause, Pin, Pointer, Power, Cpu, Gauge, MemoryStick, Usb } from 'lucide-react';
 import { ViewHeader } from '../components/common/ViewHeader/ViewHeader';
 import { Sparkline } from '../components/common/Sparkline/Sparkline';
 import { SensorCard } from '../components/common/SensorCard/SensorCard';
@@ -231,7 +231,7 @@ function PreviewPaneCollapse() {
   return (
     <div style={{ display: 'flex', gap: 12, height: 220 }}>
       {collapsed
-        ? <PaneStrip title="Devices" count={4} onExpand={() => setCollapsed(false)} />
+        ? <PaneStrip icon={<Usb size={18} />} title="Devices" count={4} onExpand={() => setCollapsed(false)} />
         : <PaneTitleButton title="Devices" onCollapse={() => setCollapsed(true)} />}
     </div>
   );

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
-import { Ban, CheckCheck, ListChecks, Eye, EyeOff, Lightbulb, Maximize2, Pause, SprayCan, Play } from 'lucide-react';
+import { Ban, CheckCheck, ListChecks, Eye, EyeOff, Lightbulb, Maximize2, Pause, SlidersHorizontal, SprayCan, Play, Usb } from 'lucide-react';
 import {
   startAnimate, setAnimateSimple, startStatic, startScreenMirror, stopLighting,
   fetchStaticSettings,
@@ -136,6 +136,7 @@ import { fetchKeyReactive, type KeyReactiveState } from '../../../api/keyReactiv
 import { visibleCards } from './page/zoneUtils';
 import { OpenRgbButton } from './page/OpenRgbButton';
 import { GlobalBrightnessSlider } from './page/GlobalBrightnessSlider';
+import { DeviceStripIndicators } from './page/DeviceStripIndicators';
 import { PaneStrip, PaneTitleButton, usePaneToggleFocus } from '../../../components/common/PaneCollapse/PaneCollapse';
 import { PresetToolbar } from '../../../components/common/PresetToolbar/PresetToolbar';
 import { PresetAppsModal } from './page/PresetAppsModal';
@@ -3362,6 +3363,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
         {railCollapsed && (
           <PaneStrip
             className={styles.railStrip}
+            icon={<Usb size={18} />}
             title={t('lighting.rightPane.devices')}
             count={selectedDeviceIds.size > 0 ? `${selectedDeviceIds.size}/${railDevices.length}` : railDevices.length}
             label={selectedDeviceIds.size > 0
@@ -3369,7 +3371,9 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
               : `${t('lighting.rightPane.devices')}, ${railDevices.length}`}
             buttonRef={railFocus.claim}
             onExpand={() => { railFocus.request(); setRailCollapsed(false); }}
-          />
+          >
+            <DeviceStripIndicators devices={railDevices} selectedIds={selectedDeviceIds} label={t('lighting.rightPane.devices')} />
+          </PaneStrip>
         )}
         {!railCollapsed && (
           <div className={styles.devicePane} id={DEVICE_PANE_ID}>
@@ -3593,7 +3597,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
           )}
         </div>
         {dockCollapsed && (
-          <PaneStrip className={styles.dockStrip} title={t('lighting.rightPane.effect')} buttonRef={dockFocus.claim} onExpand={() => { dockFocus.request(); setDockCollapsed(false); }}>
+          <PaneStrip className={styles.dockStrip} icon={<SlidersHorizontal size={18} />} title={t('lighting.rightPane.effect')} buttonRef={dockFocus.claim} onExpand={() => { dockFocus.request(); setDockCollapsed(false); }}>
             <GlobalBrightnessSlider {...masterBrightnessProps} variant="vertical" />
           </PaneStrip>
         )}

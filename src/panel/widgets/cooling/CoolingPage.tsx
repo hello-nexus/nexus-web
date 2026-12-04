@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Ban, CheckCheck, Eye, EyeOff, FolderPlus, Gauge, Power, Unplug } from 'lucide-react';
+import { Ban, CheckCheck, Eye, EyeOff, Fan, FolderPlus, Gauge, Power, Unplug } from 'lucide-react';
 import { Button } from '../../../components/common/Button/Button';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
 import { usePersistentState, usePersistentIdSet } from '../../../hooks/usePersistentState';
 import { pluralKey } from '../../../lib/pluralKey';
 import { Badge } from '../../../components/common/Badge/Badge';
+import { FanStripIndicators } from './page/FanStripIndicators';
 import { PaneStrip, PaneTitleButton, usePaneToggleFocus } from '../../../components/common/PaneCollapse/PaneCollapse';
 import {
   getNp50ConnectionState,
@@ -2033,12 +2034,15 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
         {fansCollapsed && (
           <PaneStrip
             className={styles.fanStrip}
+            icon={<Fan size={18} />}
             title={t('cooling.label.fan')}
             count={visibleChannels.length}
             buttonRef={fansFocus.claim}
             controls={FAN_PANE_ID}
             onExpand={() => { focusFansTitleRef.current = true; setFansCollapsed(false); }}
-          />
+          >
+            <FanStripIndicators channels={visibleChannels} label={t('cooling.label.fan')} />
+          </PaneStrip>
         )}
         <aside className={styles.fanSidebar} id={FAN_PANE_ID}>
           {calibrationResults && !calibrating && (

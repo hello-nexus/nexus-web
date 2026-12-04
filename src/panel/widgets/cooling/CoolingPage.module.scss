@@ -108,12 +108,12 @@
 
 .headerLeft { grid-column: 1; }
 
-// Collapsed: the slim strip (PaneStrip) spans the title and content rows.
+// Collapsed: the slim strip (PaneStrip) sits on the content row, below the pane title.
 .bodyFansCollapsed {
   --rail-col: var(--pane-strip-width);
   .headerLeft, .fanSidebar { display: none; }
 }
-.fanStrip { grid-column: 1; grid-row: 3 / span 2; }
+.fanStrip { grid-column: 1; grid-row: 4; }
 
 // The 2D / 3D switch sits at the right end of the canvas header.
 .viewSwitch { margin-left: auto; }

@@ -1,0 +1,32 @@
+import { memo, useEffect, useRef } from 'react';
+import { PaneStripItem, PaneStripList } from '../../../../components/common/PaneCollapse/PaneCollapse';
+import { subscribeLedFrame } from '../../../../lib/ledFrameStore';
+import type { LightingDevice } from '../../../../api/lighting';
+import { deviceStripBackground } from './deviceStripColor';
+import styles from '../LightingPage.module.scss';
+
+const Swatch = memo(function Swatch({ frameIndex }: { frameIndex: number | undefined }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  // Painted imperatively off the shared frame store so the 30 fps stream never re-renders the strip.
+  useEffect(() => subscribeLedFrame(frame => {
+    const el = ref.current;
+    if (!el) return;
+    const bg = deviceStripBackground(frame, frameIndex);
+    el.style.background = bg ?? '';
+    el.dataset.lit = bg ? 'true' : 'false';
+  }), [frameIndex]);
+  return <span ref={ref} className={styles.stripSwatch} data-lit="false" />;
+});
+
+/** One colour indicator per device under the collapsed Devices strip, from the live LED frame the cards read. */
+export function DeviceStripIndicators({ devices, selectedIds, label }: { devices: readonly LightingDevice[]; selectedIds: ReadonlySet<string>; label: string }) {
+  return (
+    <PaneStripList label={label}>
+      {devices.map(d => (
+        <PaneStripItem key={d.id} label={d.name} tooltip={d.name} selected={selectedIds.has(d.id)}>
+          <Swatch frameIndex={d.frameIndex} />
+        </PaneStripItem>
+      ))}
+    </PaneStripList>
+  );
+}

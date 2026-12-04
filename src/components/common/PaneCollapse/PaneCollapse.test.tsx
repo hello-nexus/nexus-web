@@ -13,12 +13,12 @@ describe('PaneCollapse', () => {
     expect(onCollapse).toHaveBeenCalledTimes(1);
   });
 
-  it('expands from the strip, shows the count, and keeps its children out of the toggle', () => {
+  it('expands from the strip, shows the count and no title text, and keeps its children out of the toggle', () => {
     const onExpand = vi.fn();
-    render(<PaneStrip title="Devices" count={7} onExpand={onExpand}><div data-testid="extra" /></PaneStrip>);
+    render(<PaneStrip icon={<svg />} title="Devices" count={7} onExpand={onExpand}><div data-testid="extra" /></PaneStrip>);
     const btn = screen.getByRole('button', { name: /Devices/ });
     expect(btn.getAttribute('aria-expanded')).toBe('false');
-    expect(btn.textContent).toContain('7');
+    expect(btn.textContent).toBe('7');
     fireEvent.click(screen.getByTestId('extra'));
     expect(onExpand).not.toHaveBeenCalled();
     fireEvent.click(btn);
@@ -26,7 +26,7 @@ describe('PaneCollapse', () => {
   });
 
   it('names the strip button with the title and count apart and points at the region', () => {
-    render(<PaneStrip title="Devices" count={7} controls="pane" onExpand={vi.fn()} />);
+    render(<PaneStrip icon={<svg />} title="Devices" count={7} controls="pane" onExpand={vi.fn()} />);
     const btn = screen.getByRole('button', { name: 'Devices, 7' });
     expect(btn.getAttribute('aria-controls')).toBe('pane');
   });
@@ -35,7 +35,7 @@ describe('PaneCollapse', () => {
     const [collapsed, setCollapsed] = useState(startCollapsed);
     const focus = usePaneToggleFocus();
     return collapsed
-      ? <PaneStrip title="Devices" buttonRef={focus.claim} onExpand={() => { focus.request(); setCollapsed(false); }} />
+      ? <PaneStrip icon={<svg />} title="Devices" buttonRef={focus.claim} onExpand={() => { focus.request(); setCollapsed(false); }} />
       : <PaneTitleButton title="Devices" buttonRef={focus.claim} onCollapse={() => { focus.request(); setCollapsed(true); }} />;
   }
 

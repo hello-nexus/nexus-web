@@ -470,7 +470,7 @@ input[type="range"][data-fill] {
   // function inside linear-gradient() would invalidate the whole background.
   &::-webkit-slider-runnable-track,
   &::-moz-range-track {
-    height: 6px;
+    height: var(--slider-track-thickness);
     border-radius: var(--radius-sm);
     background: linear-gradient(
       to right,
@@ -504,6 +504,9 @@ input[type="range"][data-fill] {
 
 // The range thumb's diameter: the thumb, and everything placed along its path, read it from here.
 :root { --slider-thumb-size: 14px; }
+
+// Thickness of a level-style slider's track, horizontal (input[data-fill]) and vertical alike.
+:root { --slider-track-thickness: 6px; }
 
 :root {
   // Single source for the width of every inline slider (track plus value); nothing else sets it.

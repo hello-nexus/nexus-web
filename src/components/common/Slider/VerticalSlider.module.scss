@@ -35,8 +35,8 @@
     left: 50%;
     top: 0;
     bottom: 0;
-    width: 4px;
-    margin-left: -2px;
+    width: var(--slider-track-thickness);
+    margin-left: calc(var(--slider-track-thickness) / -2);
     border-radius: var(--radius-sm);
     background: var(--border-strong);
   }
@@ -56,21 +56,22 @@
   position: absolute;
   left: 50%;
   bottom: 0;
-  width: 4px;
-  margin-left: -2px;
+  width: var(--slider-track-thickness);
+  margin-left: calc(var(--slider-track-thickness) / -2);
   border-radius: var(--radius-sm);
-  background: var(--accent);
+  background: var(--slider-fill-color, var(--accent-glow, var(--accent)));
   pointer-events: none;
 }
 
 .thumb {
   position: absolute;
   left: 50%;
-  width: 14px;
-  height: 14px;
-  margin: 0 0 -7px -7px;
-  border-radius: 50%;
-  background: var(--accent);
+  width: var(--slider-thumb-size);
+  height: var(--slider-thumb-size);
+  margin: 0 0 calc(var(--slider-thumb-size) / -2) calc(var(--slider-thumb-size) / -2);
+  border-radius: min(50%, var(--radius-pill));
+  background: var(--text);
+  box-shadow: var(--shadow-sm);
   pointer-events: none;
 }
 
@@ -79,8 +80,8 @@
   position: absolute;
   left: 50%;
   bottom: 0;
-  width: 4px;
-  margin-left: -2px;
+  width: var(--slider-track-thickness);
+  margin-left: calc(var(--slider-track-thickness) / -2);
   border-radius: var(--radius-sm);
   background: var(--slider-fill-dim, var(--accent-glow, var(--accent)));
   pointer-events: none;
@@ -95,12 +96,15 @@
   margin-bottom: -5px;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
 }
 
 .markerTick {
-  width: 100%;
-  height: 2px;
-  background: var(--text);
-  border-radius: var(--radius-sm);
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 6px solid var(--text);
+  margin-right: 5px;
+  filter: drop-shadow(0 0 1.5px rgb(0 0 0 / var(--alpha-strong)));
 }
