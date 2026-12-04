@@ -89,3 +89,62 @@ describe('createAppDispatch', () => {
     expect(await createAppDispatch({ appId: 'c.d', allowed: [ACTION] })(ACTION)).toMatchObject({ ok: true });
   });
 });
+
+describe('createAppDispatch drag ordering', () => {
+  const deferred = () => {
+    let resolve!: (v: unknown) => void;
+    const promise = new Promise<unknown>((r) => { resolve = r; });
+    return { promise, resolve };
+  };
+  const levels = () => postService.mock.calls.map((c) => (c[1] as { args: { value: number } }).args.value);
+
+  beforeEach(() => {
+    postService.mockReset();
+  });
+
+  it('does not send the commit until a step issued before it has been answered', async () => {
+    const step = deferred();
+    postService.mockReturnValueOnce(step.promise).mockResolvedValue({ ok: true, result: { status: 'applied' } });
+    const dispatch = createAppDispatch({ appId: 'a.b', allowed: [] });
+
+    const first = dispatch('displays.setBrightness', { id: 'panel:1', value: 20, live: true });
+    const commit = dispatch('displays.setBrightness', { id: 'panel:1', value: 25, live: false });
+    await Promise.resolve();
+    expect(levels()).toEqual([20]);
+
+    step.resolve({ ok: true, result: { status: 'applied' } });
+    await first;
+    await commit;
+    expect(levels()).toEqual([20, 25]);
+  });
+
+  it('keeps only the newest queued step and drops steps the commit overtakes', async () => {
+    const step = deferred();
+    postService.mockReturnValueOnce(step.promise).mockResolvedValue({ ok: true, result: { status: 'applied' } });
+    const dispatch = createAppDispatch({ appId: 'a.b', allowed: [] });
+
+    const sent = dispatch('displays.setBrightness', { id: 'panel:1', value: 10, live: true });
+    const replaced = dispatch('displays.setBrightness', { id: 'panel:1', value: 11, live: true });
+    const newest = dispatch('displays.setBrightness', { id: 'panel:1', value: 12, live: true });
+    const commit = dispatch('displays.setBrightness', { id: 'panel:1', value: 30 });
+    step.resolve({ ok: true, result: { status: 'applied' } });
+
+    await sent;
+    expect(await replaced).toMatchObject({ result: { status: 'superseded' } });
+    expect(await newest).toMatchObject({ result: { status: 'superseded' } });
+    await commit;
+    expect(levels()).toEqual([10, 30]);
+  });
+
+  it('orders per target and leaves calls without a drag flag alone', async () => {
+    const step = deferred();
+    postService.mockReturnValueOnce(step.promise).mockResolvedValue({ ok: true });
+    const dispatch = createAppDispatch({ appId: 'a.b', allowed: [] });
+
+    void dispatch('displays.setBrightness', { id: 'panel:1', value: 10, live: true });
+    await dispatch('displays.setBrightness', { id: 'panel:2', value: 40, live: false });
+    await dispatch('lighting.setBrightness', { value: 70 });
+    expect(levels()).toEqual([10, 40, 70]);
+    step.resolve({ ok: true });
+  });
+});
