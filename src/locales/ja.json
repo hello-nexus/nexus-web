@@ -4176,6 +4176,7 @@
   "marketplace.protocolMismatch": "SDK プロトコル {declared} 向けにビルドされていますが、この Nexus はプロトコル {host} で動作しています。一致する SDK でアプリを再ビルドしてください。",
   "marketplace.settings.loading": "読み込み中...",
   "marketplace.settings.missingId": "ウィジェット id がありません",
+  "marketplace.settings.noSensors": "利用できるセンサーがありません",
   "marketplace.settings.noSettings": "このウィジェットには設定がありません。",
   "marketplace.sideLoaded": "{name}（手動インストール）",
   "monitoring.detailed.battery": "バッテリー",

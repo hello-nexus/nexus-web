@@ -4176,6 +4176,7 @@
   "marketplace.protocolMismatch": "SDK protokolü {declared} için derlenmiş, ancak bu Nexus protokol {host} ile çalışıyor. Uygulamayı uyumlu bir SDK ile yeniden derleyin.",
   "marketplace.settings.loading": "Yükleniyor…",
   "marketplace.settings.missingId": "Widget kimliği eksik",
+  "marketplace.settings.noSensors": "Kullanılabilir sensör yok",
   "marketplace.settings.noSettings": "Bu widget'ın ayarı yok.",
   "marketplace.sideLoaded": "{name} (elle yüklendi)",
   "monitoring.detailed.battery": "Pil",

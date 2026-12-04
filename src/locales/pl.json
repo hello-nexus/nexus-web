@@ -4219,6 +4219,7 @@
   "marketplace.protocolMismatch": "Zbudowana dla protokołu SDK {declared}, ale ten Nexus używa protokołu {host}. Zbuduj aplikację ponownie z pasującym SDK.",
   "marketplace.settings.loading": "Ładowanie…",
   "marketplace.settings.missingId": "Brak identyfikatora widżetu",
+  "marketplace.settings.noSensors": "Brak dostępnych czujników",
   "marketplace.settings.noSettings": "Ten widżet nie ma ustawień.",
   "marketplace.sideLoaded": "{name} (zainstalowana ręcznie)",
   "monitoring.detailed.battery": "Bateria",

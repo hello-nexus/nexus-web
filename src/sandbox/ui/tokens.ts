@@ -4,7 +4,32 @@
 
 import type { UiTone } from '../contract/elements';
 
+const HEX_TONE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+/** A raw author color, normalized to lowercase `#rrggbb`. Anything but 3 or 6 hex digits is rejected, so no CSS can ride along. */
+export function hexTone(tone: unknown): string | undefined {
+  if (typeof tone !== 'string' || !HEX_TONE.test(tone)) return undefined;
+  const h = tone.slice(1).toLowerCase();
+  return '#' + (h.length === 3 ? h.replace(/./g, (c) => c + c) : h);
+}
+
+const channel = (v: number): number => {
+  const c = v / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+
+/** Black or white, whichever reads better on `hex` (WCAG relative luminance). */
+export function inkOnHex(hex: string): '#000' | '#fff' {
+  const r = channel(parseInt(hex.slice(1, 3), 16));
+  const g = channel(parseInt(hex.slice(3, 5), 16));
+  const b = channel(parseInt(hex.slice(5, 7), 16));
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum > 0.179 ? '#000' : '#fff';
+}
+
 export function toneVar(tone: UiTone | string | undefined, fallback = 'currentColor'): string {
+  const hex = hexTone(tone);
+  if (hex) return hex;
   switch (String(tone ?? '').toLowerCase()) {
     case 'accent':       return 'var(--accent, currentColor)';
     case 'accent-deep':  return 'var(--accent-deep, var(--accent, currentColor))';
@@ -29,6 +54,8 @@ export function toneVar(tone: UiTone | string | undefined, fallback = 'currentCo
  * danger-solid does, and the page background for warn (amber needs dark ink). Undefined for no tone.
  */
 export function thumbInkVar(tone: UiTone | string | undefined): string | undefined {
+  const hex = hexTone(tone);
+  if (hex) return inkOnHex(hex);
   switch (String(tone ?? '').toLowerCase()) {
     case 'accent': case 'accent-deep': case 'accent-glow': return 'var(--accent-text)';
     case 'text': case 'text-dim': case 'text-faded': case 'warn': return 'var(--bg)';

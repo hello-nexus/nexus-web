@@ -4176,6 +4176,7 @@
   "marketplace.protocolMismatch": "SDK 프로토콜 {declared}용으로 빌드되었지만 이 Nexus는 프로토콜 {host}을(를) 사용합니다. 일치하는 SDK로 앱을 다시 빌드하세요.",
   "marketplace.settings.loading": "로드 중…",
   "marketplace.settings.missingId": "위젯 id 없음",
+  "marketplace.settings.noSensors": "사용 가능한 센서가 없습니다",
   "marketplace.settings.noSettings": "이 위젯에는 설정이 없습니다.",
   "marketplace.sideLoaded": "{name}(수동 설치)",
   "monitoring.detailed.battery": "배터리",

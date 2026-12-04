@@ -6,7 +6,8 @@
 //   nexus-app new <dir>        scaffold a starter app (index.tsx + manifest.json + config)
 //   nexus-app build [dir]      bundle index.tsx -> widget.mjs (LIGHT; the host provides the runtime),
 //                              and renderer.ts -> renderer.mjs (self-contained) when present
-//   nexus-app validate [dir]   check the manifest + entry are well-formed
+//   nexus-app dev [dir]        the same bundle, rebuilt on every save (esbuild watch, unminified)
+//   nexus-app validate [dir]   check the manifest + entry are well-formed (index.tsx, or widget.mjs for a hand-written app)
 //
 // `build` externalises react / react/jsx-runtime / @hello-nexus/sdk / @hello-nexus/sdk/ui
 // to thin shims that read globalThis.__nexusRuntime (populated once by the host-shared
@@ -22,18 +23,13 @@ import { build, context } from 'esbuild';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname, resolve, isAbsolute, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as SCHEMA from './schema.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)); // sdk/cli
 const IN_TREE_RUNTIME = join(HERE, '..', 'runtime'); // sdk/runtime (dev fallback)
 
-const REACT_EXPORTS = [
-  'useState', 'useEffect', 'useContext', 'useReducer', 'useCallback', 'useMemo', 'useRef',
-  'useImperativeHandle', 'useLayoutEffect', 'useDebugValue', 'useDeferredValue', 'useTransition',
-  'useId', 'useSyncExternalStore', 'useInsertionEffect', 'createElement', 'cloneElement',
-  'createContext', 'forwardRef', 'Fragment', 'memo', 'lazy', 'Suspense', 'StrictMode',
-  'Children', 'isValidElement', 'createRef', 'Component', 'PureComponent', 'startTransition', 'version',
-];
-const JSX_EXPORTS = ['jsx', 'jsxs', 'jsxDEV', 'Fragment'];
+const REACT_EXPORTS = SCHEMA.REACT_EXPORTS;
+const JSX_EXPORTS = SCHEMA.JSX_EXPORTS;
 
 const die = (msg) => { console.error(`error: ${msg}`); process.exit(1); };
 const abs = (p) => (isAbsolute(p) ? p : resolve(process.cwd(), p));
@@ -202,23 +198,18 @@ async function cmdDev(appDir, opts) {
 }
 
 // nexus.app/1 capability keys: array allowlists vs boolean flags vs the code model.
-const ARRAY_CAPS = new Set(['net.fetch', 'sensors.read', 'dispatch', 'mediaImport']);
-const BOOL_CAPS = new Set(['rgb.read', 'rgb.write', 'config', 'appData', 'telemetry']);
-
-// Mirrors PANEL_SURFACES / PANEL_WIDGET_SIZES in nexus-web/src/panel/types.ts.
-// A surface outside this set only warns, so a manifest naming one this CLI has
-// not learned yet still publishes.
-// 'kraken' is the NZXT Kraken round LCD, now laid out as 'lcd-round'; manifests naming it stay valid.
-const KNOWN_SURFACES = new Set([
-  'y70', 'q60', 'phone', 'desktop', 'monitor', 'kraken',
-  'lcd-round', 'lcd-square', 'lcd-wide',
-]);
-const KNOWN_SIZES = new Set(['1x1', '2x2', '2x4', '4x2', '4x4', '2x2round']);
+// The vocabulary lives in schema.mjs, shared with the developer guide generator.
+const ARRAY_CAPS = new Set(SCHEMA.ARRAY_CAPS);
+const BOOL_CAPS = new Set(SCHEMA.BOOL_CAPS);
+const KNOWN_SURFACES = new Set(SCHEMA.KNOWN_SURFACES);
+const LEGACY_SURFACES = new Set(SCHEMA.LEGACY_SURFACES);
+const KNOWN_SIZES = new Set(SCHEMA.KNOWN_SIZES);
 
 function cmdValidate(appDir) {
   const dir = abs(appDir);
   const errors = [], warns = [];
-  if (!existsSync(join(dir, 'index.tsx'))) errors.push('missing index.tsx');
+  // A hand-written app has no index.tsx: its widget.mjs is the source.
+  if (!existsSync(join(dir, 'index.tsx')) && !existsSync(join(dir, 'widget.mjs'))) errors.push('missing index.tsx (or widget.mjs for a hand-written app)');
   const mPath = join(dir, 'manifest.json');
   if (!existsSync(mPath)) {
     errors.push('missing manifest.json');
@@ -227,19 +218,18 @@ function cmdValidate(appDir) {
     try { m = JSON.parse(readFileSync(mPath, 'utf8')); }
     catch (e) { errors.push(`manifest.json is not valid JSON: ${e.message}`); }
     if (m) {
-      if (m.schema !== 'nexus.app/1') warns.push('manifest.schema should be "nexus.app/1"');
-      if (typeof m.id !== 'string' || !/^[a-z0-9.-]+\.[a-z0-9.-]+$/i.test(m.id)) errors.push('manifest.id must be a reverse-DNS string (e.g. com.you.myapp)');
+      if (!SCHEMA.SCHEMA_IDS.includes(m.schema)) errors.push('manifest.schema must be "nexus.app/1"; the host skips any other value');
+      if (!SCHEMA.isValidAppId(m.id)) errors.push('manifest.id must be a reverse-DNS string (e.g. com.you.myapp): lowercase letters, digits, dots and hyphens, starting with a letter');
       if (typeof m.name !== 'string' || !m.name) errors.push('manifest.name is required');
       if (typeof m.version !== 'string' || !/^\d+\.\d+\.\d+/.test(m.version)) errors.push('manifest.version must be semver (e.g. 0.1.0)');
-      if (m.runtime != null && m.runtime !== 'sdk') warns.push('manifest.runtime should be "sdk"');
+      if (m.runtime !== 'sdk') errors.push('manifest.runtime must be "sdk"; the host skips an app without it');
       if (m.page != null && typeof m.page !== 'boolean') errors.push('manifest.page must be a boolean');
       if (m.surfaces != null) {
         if (!Array.isArray(m.surfaces)) errors.push('manifest.surfaces must be an array');
         else for (const x of m.surfaces) {
-          // 'dashboard' predates the panel-surface vocabulary and still means
-          // "the desktop dashboard"; the service keeps honouring it.
+          // 'dashboard' predates the panel-surface vocabulary; the host accepts it and it restricts nothing.
           if (typeof x !== 'string') errors.push('manifest.surfaces entries must be strings');
-          else if (x !== 'dashboard' && !KNOWN_SURFACES.has(x)) warns.push(`unknown surface "${x}" (known: ${[...KNOWN_SURFACES].join(', ')})`);
+          else if (!LEGACY_SURFACES.has(x) && !KNOWN_SURFACES.has(x)) warns.push(`unknown surface "${x}" (known: ${[...KNOWN_SURFACES].join(', ')})`);
         }
       }
       if (m.sizes != null) {
@@ -349,7 +339,7 @@ mount(App);
     description: 'A Nexus SDK app.',
     author: { name: '', url: '' },
     icon: 'assets/icon.svg',
-    min_nexus_version: '0.42.0',
+    min_nexus_version: '3.1.11',
     runtime: 'sdk',
     page: false,
     surfaces: ['dashboard'],
@@ -369,7 +359,7 @@ mount(App);
     private: true,
     type: 'module',
     scripts: { build: 'nexus-app build .', validate: 'nexus-app validate .' },
-    dependencies: { '@hello-nexus/sdk': '^0.1.0' },
+    dependencies: { '@hello-nexus/sdk': '^0.8.0' },
     devDependencies: { react: '^18.3.0', typescript: '^5.5.0' },
   }, null, 2) + '\n',
   'tsconfig.json': JSON.stringify({
@@ -380,10 +370,6 @@ mount(App);
     },
     include: ['index.tsx'],
   }, null, 2) + '\n',
-  '.npmrc': `# @hello-nexus is hosted on GitHub Packages (private). A read:packages token is required.
-@hello-nexus:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=\${GITHUB_TOKEN}
-`,
   'assets/icon.svg': `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12h8"/><path d="M12 8v8"/></svg>\n`,
   '.gitignore': 'node_modules\nwidget.mjs\nwidget.mjs.map\n',
   'README.md': `# ${id}
@@ -391,7 +377,7 @@ mount(App);
 A sandboxed Nexus SDK app.
 
 \`\`\`sh
-npm install            # needs a GitHub Packages read:packages token (see .npmrc)
+npm install
 npx nexus-app build .  # -> widget.mjs (the shipped bundle)
 npx nexus-app validate .
 \`\`\`
@@ -423,6 +409,6 @@ switch (cmd) {
     cmdValidate(dirArg);
     break;
   default:
-    console.log('nexus-app - Nexus SDK app CLI\n\n  new <dir>        scaffold a starter app\n  build [dir]      bundle index.tsx -> widget.mjs  (--dev, --sourcemap)\n  dev [dir]        rebuild widget.mjs on change (unminified)\n  validate [dir]   check manifest + entry against nexus.app/1');
+    console.log('nexus-app - Nexus SDK app CLI\n\n  new <dir>        scaffold a starter app\n  build [dir]      bundle index.tsx -> widget.mjs  (--dev, --sourcemap)\n  dev [dir]        rebuild widget.mjs on change (unminified)\n  validate [dir]   check manifest + entry against nexus.app/1\n\nbuild, dev and validate default to the current directory.');
     if (cmd && cmd !== '--help' && cmd !== '-h') process.exit(1);
 }

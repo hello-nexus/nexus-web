@@ -4176,6 +4176,7 @@
   "marketplace.protocolMismatch": "此应用为 SDK 协议 {declared} 构建，但当前 Nexus 运行的是协议 {host}。请使用匹配的 SDK 重新构建应用。",
   "marketplace.settings.loading": "加载中…",
   "marketplace.settings.missingId": "缺少小组件 id",
+  "marketplace.settings.noSensors": "没有可用的传感器",
   "marketplace.settings.noSettings": "此小组件没有设置。",
   "marketplace.sideLoaded": "{name}（手动安装）",
   "monitoring.detailed.battery": "电池",

@@ -19,6 +19,8 @@ import {
   Hash, Clock3, ScanLine, RotateCw, CircleDot, FlipHorizontal, Binary,
   LayoutGrid, Sun, Palette, type LucideIcon,
 } from 'lucide-react';
+import * as monitoringStore from '../../../lib/monitoringStore';
+import { flattenFrameForWorker, selectableSensors } from '../../../sandbox/sensorFlatten';
 import styles from './MarketplaceWidgetSettings.module.scss';
 
 // Icon names an `icon-select` option may reference (manifest optionIcons).
@@ -150,6 +152,7 @@ export function MarketplaceWidgetSettings({ widget }: WidgetSettingsProps) {
         <SettingControl
           key={entry.key}
           entry={entry}
+          sensorGrants={listing.capabilities?.['sensors.read']}
           value={values[entry.key] ?? entry.default}
           onChange={(v) => queue(entry.key, v)}
         />
@@ -185,11 +188,13 @@ function NoSettings() {
 
 interface ControlProps {
   entry: ManifestSetting;
+  /** The app's `sensors.read` globs; a `sensor` setting offers only readings these allow. */
+  sensorGrants?: string[];
   value: unknown;
   onChange: (next: unknown) => void;
 }
 
-function SettingControl({ entry, value, onChange }: ControlProps) {
+function SettingControl({ entry, sensorGrants, value, onChange }: ControlProps) {
   const label = entry.label ?? entry.key;
   switch (entry.type) {
     case 'boolean':
@@ -278,12 +283,12 @@ function SettingControl({ entry, value, onChange }: ControlProps) {
         </SettingsRow>
       );
     case 'sensor':
+      return <SensorControl label={label} entry={entry} grants={sensorGrants} value={asString(value)} onChange={onChange} />;
     case 'rgb-profile':
     case 'string':
     default:
-      // sensor / rgb-profile have no dedicated picker yet: render the
-      // string input so the author types the id directly. Manifest
-      // defaults work without input.
+      // rgb-profile has no dedicated picker yet: render the string input so
+      // the author types the id directly. Manifest defaults work without input.
       return (
         <SettingsRow label={label}>
           <input
@@ -297,6 +302,47 @@ function SettingControl({ entry, value, onChange }: ControlProps) {
         </SettingsRow>
       );
   }
+}
+
+/** Readings the user may pick, refreshed when the set of ids changes (not on every value tick). */
+function useSelectableSensors(filter: string | undefined, grants: readonly string[]) {
+  const compute = () => {
+    const frame = monitoringStore.getMonitoringFrame();
+    return frame ? selectableSensors(flattenFrameForWorker(frame), filter, grants) : [];
+  };
+  const [list, setList] = useState(compute);
+  const grantKey = grants.join('\n');
+  useEffect(() => {
+    const refresh = () => {
+      const next = compute();
+      setList((prev) => (prev.length === next.length && prev.every((r, i) => r.id === next[i].id) ? prev : next));
+    };
+    refresh();
+    monitoringStore.subscribe(refresh);
+    return () => monitoringStore.unsubscribe(refresh);
+    // compute closes over filter and grantKey only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter, grantKey]);
+  return list;
+}
+
+function SensorControl({ label, entry, grants, value, onChange }: {
+  label: string; entry: ManifestSetting; grants?: string[]; value: string; onChange: (next: unknown) => void;
+}) {
+  const { t } = useTranslation();
+  const readings = useSelectableSensors(entry.filter, grants ?? []);
+  const options = readings.map((r) => ({ value: r.id, label: `${r.name} (${r.id})` }));
+  // A stored id the machine does not report right now, or a glob default, stays selectable as itself.
+  if (value && !options.some((o) => o.value === value)) options.unshift({ value, label: value });
+  return (
+    <SettingsSelect
+      label={label}
+      value={value}
+      options={options}
+      placeholder={options.length === 0 ? t('marketplace.settings.noSensors') : undefined}
+      onChange={(v) => onChange(v)}
+    />
+  );
 }
 
 function asString(value: unknown): string {

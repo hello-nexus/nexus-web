@@ -37,7 +37,7 @@ describe.skipIf(!canRun)('nexus-app build with a renderer', { timeout: 60_000 },
       "import { defineRenderer } from '@hello-nexus/sdk/renderer';\nimport { engine } from '../shared/engine';\n" +
       'defineRenderer((ctx) => { ctx.post(engine()); });\n');
     writeFileSync(join(app, 'manifest.json'), JSON.stringify({
-      schema: 'nexus.app/1', id: 'com.test.cli', name: 'Cli', version: '0.1.0', renderers: ['renderer.mjs'],
+      schema: 'nexus.app/1', id: 'com.test.cli', name: 'Cli', version: '0.1.0', runtime: 'sdk', renderers: ['renderer.mjs'],
     }));
   });
   afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -116,7 +116,7 @@ describe.skipIf(!canRun)('nexus-app build with a renderer', { timeout: 60_000 },
     mkdirSync(bad);
     writeFileSync(join(bad, 'index.tsx'), 'export {}\n');
     writeFileSync(join(bad, 'manifest.json'), JSON.stringify({
-      schema: 'nexus.app/1', id: 'com.test.bad', name: 'Bad', version: '0.1.0', renderers: ['missing.mjs', '../up.mjs'],
+      schema: 'nexus.app/1', id: 'com.test.bad', name: 'Bad', version: '0.1.0', runtime: 'sdk', renderers: ['missing.mjs', '../up.mjs'],
     }));
     const r = run('validate', bad);
     expect(r.status).toBe(1);

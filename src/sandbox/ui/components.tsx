@@ -20,7 +20,7 @@ import type { ButtonTone } from '../../components/common/Button/Button';
 import { UsageBar } from '../../components/common/UsageBar/UsageBar';
 import { Sparkline as NativeSparkline } from '../../components/common/Sparkline/Sparkline';
 import { ICON_TABLE } from './icons';
-import { alignValue, justifyValue, weightValue, textToneVar, toneVar, thumbInkVar, cssSize } from './tokens';
+import { alignValue, justifyValue, weightValue, textToneVar, toneVar, thumbInkVar, cssSize, hexTone, inkOnHex } from './tokens';
 import { useLongPress } from './useLongPress';
 import { useTranslation } from '../../lib/i18n';
 import { isExternalHttpsUrl, openExternalUrl } from './openExternal';
@@ -86,6 +86,13 @@ export function Frame(p: HostProps) {
     flex: p.grow ? 1 : undefined,
     minWidth: 0, minHeight: 0,
   };
+  // A raw fill can be any lightness, so the text tokens inside it re-point at the ink that reads on it.
+  const hex = hexTone(p.tone);
+  if (hex) {
+    const ink = inkOnHex(hex);
+    const vars: Record<string, string> = { '--text': ink, '--text-dim': ink === '#000' ? 'rgba(0,0,0,0.7)' : 'rgba(255,255,255,0.75)' };
+    Object.assign(style, vars);
+  }
   return <div style={style}>{p.children}</div>;
 }
 

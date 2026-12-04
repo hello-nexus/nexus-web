@@ -249,11 +249,13 @@ export type UiElementName = keyof typeof UI_ELEMENTS;
 export const UI_ELEMENT_NAMES = Object.keys(UI_ELEMENTS) as UiElementName[];
 
 /** Semantic colour tokens an author may name; the host maps them to CSS vars.
- *  No raw colour/CSS literals cross the boundary - this keeps theming central. */
+ *  No raw color/CSS literals cross the boundary - this keeps theming central. */
 export const UI_TONES = [
   'text', 'text-dim', 'text-faded', 'accent', 'accent-deep', 'accent-glow',
   'good', 'warn', 'bad', 'border', 'bg-card', 'currentColor',
 ] as const;
 export type UiTone = (typeof UI_TONES)[number];
+/** A tone token, or a raw `#rgb` / `#rrggbb` color (validated host-side). Not accepted by Button, which maps to native variants. */
+export type UiColor = UiTone | `#${string}`;
 
 export const SDK_PROTOCOL_VERSION = 2;

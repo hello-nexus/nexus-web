@@ -4219,6 +4219,7 @@
   "marketplace.protocolMismatch": "Vytvořeno pro protokol SDK {declared}, ale tento Nexus používá protokol {host}. Sestavte aplikaci znovu s odpovídajícím SDK.",
   "marketplace.settings.loading": "Načítání…",
   "marketplace.settings.missingId": "Chybí ID widgetu",
+  "marketplace.settings.noSensors": "Žádné dostupné senzory",
   "marketplace.settings.noSettings": "Tento widget nemá žádná nastavení.",
   "marketplace.sideLoaded": "{name} (nainstalováno ručně)",
   "monitoring.detailed.battery": "Baterie",

@@ -4219,6 +4219,7 @@
   "marketplace.protocolMismatch": "Собрано для протокола SDK {declared}, но этот Nexus работает с протоколом {host}. Пересоберите приложение с подходящим SDK.",
   "marketplace.settings.loading": "Загрузка…",
   "marketplace.settings.missingId": "Отсутствует id виджета",
+  "marketplace.settings.noSensors": "Нет доступных датчиков",
   "marketplace.settings.noSettings": "У этого виджета нет настроек.",
   "marketplace.sideLoaded": "{name} (установлено вручную)",
   "monitoring.detailed.battery": "Батарея",

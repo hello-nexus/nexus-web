@@ -4176,6 +4176,7 @@
   "marketplace.protocolMismatch": "此應用程式是為 SDK 通訊協定 {declared} 建置，但目前的 Nexus 執行的是通訊協定 {host}。請使用相符的 SDK 重新建置應用程式。",
   "marketplace.settings.loading": "載入中…",
   "marketplace.settings.missingId": "缺少小工具 id",
+  "marketplace.settings.noSensors": "沒有可用的感測器",
   "marketplace.settings.noSettings": "此小工具沒有設定。",
   "marketplace.sideLoaded": "{name}（手動安裝）",
   "monitoring.detailed.battery": "電池",

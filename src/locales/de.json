@@ -4176,6 +4176,7 @@
   "marketplace.protocolMismatch": "Für SDK-Protokoll {declared} erstellt, aber dieses Nexus verwendet Protokoll {host}. Erstellen Sie die App mit einem passenden SDK neu.",
   "marketplace.settings.loading": "Wird geladen…",
   "marketplace.settings.missingId": "Fehlende Widget-ID",
+  "marketplace.settings.noSensors": "Keine Sensoren verfügbar",
   "marketplace.settings.noSettings": "Dieses Widget hat keine Einstellungen.",
   "marketplace.sideLoaded": "{name} (extern installiert)",
   "monitoring.detailed.battery": "Akku",
