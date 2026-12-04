@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
-import { Ban, CheckCheck, ListChecks, Eye, EyeOff, Lightbulb, Maximize2, Pause, SlidersHorizontal, SprayCan, Play, Usb } from 'lucide-react';
+import { Ban, CheckCheck, ChevronsDownUp, ChevronsUpDown, ListChecks, Eye, EyeOff, Lightbulb, Maximize2, Pause, SlidersHorizontal, SprayCan, Play, Usb } from 'lucide-react';
 import {
   startAnimate, setAnimateSimple, startStatic, startScreenMirror, stopLighting,
   fetchStaticSettings,
@@ -48,7 +48,7 @@ import type { ServiceState } from '../../../hooks/useServiceState';
 import type { ConnectionState } from '../../../hooks/useServiceStatus';
 import type { DashboardSectionNavigate } from '../../engine/panelLayoutHelpers';
 import { isColorAdjusted } from './page/colorTuning';
-import { buildDeviceBlocks, sortZonesWithinDevice, type ZoneBlock } from './page/deviceBlocks';
+import { buildDeviceBlocks, COLLAPSED_GROUPS_KEY, deviceGroupKeys, sortZonesWithinDevice, type ZoneBlock } from './page/deviceBlocks';
 import { usePins } from './page/usePins';
 import { canStack, isStackedSet, setStackLayout, stackDevices, stackOf, unstackDevices, withStacked, type DeviceStack } from './page/deviceStacks';
 import { hiddenCardIds, reconcileDeviceOrder } from '../../../lib/lightingVisibility';
@@ -137,7 +137,7 @@ import { visibleCards } from './page/zoneUtils';
 import { OpenRgbButton } from './page/OpenRgbButton';
 import { GlobalBrightnessSlider } from './page/GlobalBrightnessSlider';
 import { DeviceStripIndicators } from './page/DeviceStripIndicators';
-import { PaneStrip, PaneTitleButton, usePaneToggleFocus } from '../../../components/common/PaneCollapse/PaneCollapse';
+import { PaneExpandButton, PaneStrip, PaneTitleButton, usePaneToggleFocus } from '../../../components/common/PaneCollapse/PaneCollapse';
 import { PresetToolbar } from '../../../components/common/PresetToolbar/PresetToolbar';
 import { PresetAppsModal } from './page/PresetAppsModal';
 import { formatList } from '../../../components/common/Nexus2WelcomeScreen/nexus2WelcomeUtils';
@@ -566,6 +566,10 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   // A jump to a device or group card opens the rail first when it is collapsed.
   useRevealForAnchors(id => id.startsWith('lighting-device:') || id.startsWith('lighting-group:'), () => setRailCollapsed(false));
   const dockFocus = usePaneToggleFocus();
+  const handleSelectFromStrip = useCallback((id: string) => {
+    setRailCollapsed(false);
+    handleSelectFromScene(id);
+  }, [handleSelectFromScene, setRailCollapsed]);
   const [paletteOpen, setPaletteOpen] = useState(true);
   const [pickerSegmented, setPickerSegmented] = usePersistentState('nexus.lighting.pickerSegmented', true);
   const [customStaticColor, setCustomStaticColor] = usePersistentState('nexus.lighting.customColor', '');
@@ -1810,6 +1814,10 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       .filter(d => !zoneCardUnavailable(d) && selectAllEligible(d)).map(d => d.id),
     [orderedDevices, railDevices, railSearch.active],
   );
+  const [collapsedGroups, setCollapsedGroups] = usePersistentState<string[]>(COLLAPSED_GROUPS_KEY, []);
+  const groupKeys = useMemo(() => deviceGroupKeys(railDevices, deviceGroups), [railDevices, deviceGroups]);
+  const anyGroupExpanded = groupKeys.some(k => !collapsedGroups.includes(k));
+  const toggleAllGroups = () => setCollapsedGroups(anyGroupExpanded ? [...new Set([...collapsedGroups, ...groupKeys])] : collapsedGroups.filter(k => !groupKeys.includes(k)));
 
   // Colour tuning. The modal owns its own device scope, but it opens on what
   // the user right-clicked: the whole selection when the clicked card is part
@@ -3286,6 +3294,20 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
             {modeMenuNode}
           </div>
         </div>
+        {railCollapsed && (
+          <div className={`${styles.paneHeader} ${styles.headerLeft} ${styles.headerStrip}`}>
+            <PaneExpandButton
+              icon={<Usb size={18} />}
+              title={t('lighting.rightPane.devices')}
+              label={selectedDeviceIds.size > 0
+                ? t('lighting.rightPane.devicesSelected', { selected: selectedDeviceIds.size, total: railDevices.length })
+                : `${t('lighting.rightPane.devices')}, ${railDevices.length}`}
+              buttonRef={railFocus.claim}
+              controls={DEVICE_PANE_ID}
+              onExpand={() => { railFocus.request(); setRailCollapsed(false); }}
+            />
+          </div>
+        )}
         {!railCollapsed && (
           <div className={`${styles.paneHeader} ${styles.headerLeft}`}>
             <div className={styles.paneTitleGroup}>
@@ -3296,26 +3318,26 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
               {selectAllIds.length > 0 && (
               <>
                 {/* Icon-only: the rail is too narrow for both labels beside the title. */}
-                <HoverTooltip body={t('lighting.pane.selectAllControlled')} side="bottom">
+                <HoverTooltip body={allSelected ? t('lightingOnboarding.selectNone') : t('lighting.pane.selectAllControlled')} side="bottom">
                   <Button
                     tone="ghost"
                     size="sm"
-                    icon={<CheckCheck />}
-                    aria-label={t('lighting.pane.selectAllControlled')}
-                    disabled={allSelected}
-                    onClick={() => handleSetSelection(new Set(selectAllIds), selectAllIds[0] ?? null)}
+                    icon={allSelected ? <Ban /> : <CheckCheck />}
+                    aria-label={allSelected ? t('lightingOnboarding.selectNone') : t('lighting.pane.selectAllControlled')}
+                    onClick={() => (allSelected ? handleSetSelection(new Set(), null) : handleSetSelection(new Set(selectAllIds), selectAllIds[0] ?? null))}
                   />
                 </HoverTooltip>
-                <HoverTooltip body={t('lightingOnboarding.selectNone')} side="bottom">
-                  <Button
-                    tone="ghost"
-                    size="sm"
-                    icon={<Ban />}
-                    aria-label={t('lightingOnboarding.selectNone')}
-                    disabled={selectedDeviceIds.size === 0}
-                    onClick={() => handleSetSelection(new Set(), null)}
-                  />
-                </HoverTooltip>
+                {groupKeys.length > 0 && (
+                  <HoverTooltip body={anyGroupExpanded ? t('lighting.pane.collapseGroups') : t('lighting.pane.expandGroups')} side="bottom">
+                    <Button
+                      tone="ghost"
+                      size="sm"
+                      icon={anyGroupExpanded ? <ChevronsDownUp /> : <ChevronsUpDown />}
+                      aria-label={anyGroupExpanded ? t('lighting.pane.collapseGroups') : t('lighting.pane.expandGroups')}
+                      onClick={toggleAllGroups}
+                    />
+                  </HoverTooltip>
+                )}
                 <span className={styles.headerSep} aria-hidden />
               </>
               )}
@@ -3355,6 +3377,11 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
             )}
           </span>
         </div>
+        {dockCollapsed && (
+          <div className={`${styles.paneHeader} ${styles.headerRight} ${styles.headerStrip}`}>
+            <PaneExpandButton icon={<SlidersHorizontal size={18} />} title={t('lighting.rightPane.effect')} side="left" buttonRef={dockFocus.claim} controls={DOCK_PANE_ID} onExpand={() => { dockFocus.request(); setDockCollapsed(false); }} />
+          </div>
+        )}
         {!dockCollapsed && (
           <div className={`${styles.paneHeader} ${styles.headerRight}`}>
             <PaneTitleButton title={t('lighting.rightPane.effect')} buttonRef={dockFocus.claim} controls={DOCK_PANE_ID} onCollapse={() => { dockFocus.request(); setDockCollapsed(true); }} />
@@ -3363,16 +3390,9 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
         {railCollapsed && (
           <PaneStrip
             className={styles.railStrip}
-            icon={<Usb size={18} />}
-            title={t('lighting.rightPane.devices')}
             count={selectedDeviceIds.size > 0 ? `${selectedDeviceIds.size}/${railDevices.length}` : railDevices.length}
-            label={selectedDeviceIds.size > 0
-              ? t('lighting.rightPane.devicesSelected', { selected: selectedDeviceIds.size, total: railDevices.length })
-              : `${t('lighting.rightPane.devices')}, ${railDevices.length}`}
-            buttonRef={railFocus.claim}
-            onExpand={() => { railFocus.request(); setRailCollapsed(false); }}
           >
-            <DeviceStripIndicators devices={railDevices} selectedIds={selectedDeviceIds} label={t('lighting.rightPane.devices')} />
+            <DeviceStripIndicators devices={railDevices} selectedIds={selectedDeviceIds} label={t('lighting.rightPane.devices')} onSelect={handleSelectFromStrip} />
           </PaneStrip>
         )}
         {!railCollapsed && (
@@ -3407,6 +3427,8 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
               pulse={pulse}
               selectedIds={selectedDeviceIds}
               onSetSelection={handleSetSelection}
+              collapsedGroups={collapsedGroups}
+              onCollapsedGroupsChange={setCollapsedGroups}
               onTogglePower={handleTogglePower}
               onSetPower={handleSetPower}
               onToggleControlled={handleToggleControlled}
@@ -3597,7 +3619,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
           )}
         </div>
         {dockCollapsed && (
-          <PaneStrip className={styles.dockStrip} icon={<SlidersHorizontal size={18} />} title={t('lighting.rightPane.effect')} buttonRef={dockFocus.claim} onExpand={() => { dockFocus.request(); setDockCollapsed(false); }}>
+          <PaneStrip className={styles.dockStrip}>
             <GlobalBrightnessSlider {...masterBrightnessProps} variant="vertical" />
           </PaneStrip>
         )}

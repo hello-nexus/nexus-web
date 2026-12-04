@@ -22,7 +22,7 @@ import { AppIconTile } from '../components/common/AppIconTile/AppIconTile';
 import { Slider } from '../components/common/Slider/Slider';
 import { RangeSlider } from '../components/common/Slider/RangeSlider';
 import { VerticalSlider } from '../components/common/Slider/VerticalSlider';
-import { PaneStrip, PaneTitleButton } from '../components/common/PaneCollapse/PaneCollapse';
+import { PaneExpandButton, PaneStrip, PaneTitleButton } from '../components/common/PaneCollapse/PaneCollapse';
 import { EditableText } from '../components/common/Editable/EditableText';
 import { EditableNumber } from '../components/common/Editable/EditableNumber';
 import { HsvPicker } from '../components/common/HsvPicker/HsvPicker';
@@ -229,10 +229,11 @@ function PreviewVerticalSlider() {
 function PreviewPaneCollapse() {
   const [collapsed, setCollapsed] = useState(false);
   return (
-    <div style={{ display: 'flex', gap: 12, height: 220 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: collapsed ? 'center' : 'flex-start', gap: 12, width: 120 }}>
       {collapsed
-        ? <PaneStrip icon={<Usb size={18} />} title="Devices" count={4} onExpand={() => setCollapsed(false)} />
+        ? <PaneExpandButton icon={<Usb size={18} />} title="Devices" label="Devices, 4" onExpand={() => setCollapsed(false)} />
         : <PaneTitleButton title="Devices" onCollapse={() => setCollapsed(true)} />}
+      {collapsed && <div style={{ height: 160 }}><PaneStrip count={4} /></div>}
     </div>
   );
 }
@@ -2944,7 +2945,7 @@ export const REGISTRY: StorybookEntry[] = [
   {
     name: 'Pane collapse', category: 'navigation',
     filePath: 'src/components/common/PaneCollapse/PaneCollapse.tsx',
-    description: 'A column collapses from its title button to a slim strip whose rotated title expands it again. No icons: the title and the strip are the only controls.', Preview: PreviewPaneCollapse,
+    description: 'A column collapses from its title button to a slim strip; the pane icon button in the title row expands it again. The strip holds a count over per-item squares, each a button that picks its item.', Preview: PreviewPaneCollapse,
   },
   {
     name: 'Slider (formatted)', category: 'inputs',

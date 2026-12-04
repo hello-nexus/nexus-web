@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { PaneStrip, PaneTitleButton, usePaneToggleFocus } from './PaneCollapse';
+import { PaneExpandButton, PaneStrip, PaneStripItem, PaneStripList, PaneTitleButton, usePaneToggleFocus } from './PaneCollapse';
 
 describe('PaneCollapse', () => {
   it('collapses from the expanded title button', () => {
@@ -13,29 +13,36 @@ describe('PaneCollapse', () => {
     expect(onCollapse).toHaveBeenCalledTimes(1);
   });
 
-  it('expands from the strip, shows the count and no title text, and keeps its children out of the toggle', () => {
+  it('expands from the pane icon button, named by the title, and points at the region', () => {
     const onExpand = vi.fn();
-    render(<PaneStrip icon={<svg />} title="Devices" count={7} onExpand={onExpand}><div data-testid="extra" /></PaneStrip>);
-    const btn = screen.getByRole('button', { name: /Devices/ });
+    render(<PaneExpandButton icon={<svg />} title="Devices" label="Devices, 7" controls="pane" onExpand={onExpand} />);
+    const btn = screen.getByRole('button', { name: 'Devices, 7' });
     expect(btn.getAttribute('aria-expanded')).toBe('false');
-    expect(btn.textContent).toBe('7');
-    fireEvent.click(screen.getByTestId('extra'));
-    expect(onExpand).not.toHaveBeenCalled();
+    expect(btn.getAttribute('aria-controls')).toBe('pane');
     fireEvent.click(btn);
     expect(onExpand).toHaveBeenCalledTimes(1);
   });
 
-  it('names the strip button with the title and count apart and points at the region', () => {
-    render(<PaneStrip icon={<svg />} title="Devices" count={7} controls="pane" onExpand={vi.fn()} />);
-    const btn = screen.getByRole('button', { name: 'Devices, 7' });
-    expect(btn.getAttribute('aria-controls')).toBe('pane');
+  it('shows the count above its children and holds no toggle itself', () => {
+    render(<PaneStrip count={7}><div data-testid="extra" /></PaneStrip>);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByText('7')).toBeTruthy();
+  });
+
+  it('makes each square a button that reports its pick and its selected state', () => {
+    const onSelect = vi.fn();
+    render(<PaneStripList label="Devices"><PaneStripItem label="Fan A" tooltip="Fan A" selected onSelect={onSelect}><span /></PaneStripItem></PaneStripList>);
+    const square = screen.getByRole('button', { name: 'Fan A' });
+    expect(square.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(square);
+    expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
   function Harness({ startCollapsed }: { startCollapsed: boolean }) {
     const [collapsed, setCollapsed] = useState(startCollapsed);
     const focus = usePaneToggleFocus();
     return collapsed
-      ? <PaneStrip icon={<svg />} title="Devices" buttonRef={focus.claim} onExpand={() => { focus.request(); setCollapsed(false); }} />
+      ? <PaneExpandButton icon={<svg />} title="Devices" buttonRef={focus.claim} onExpand={() => { focus.request(); setCollapsed(false); }} />
       : <PaneTitleButton title="Devices" buttonRef={focus.claim} onCollapse={() => { focus.request(); setCollapsed(true); }} />;
   }
 

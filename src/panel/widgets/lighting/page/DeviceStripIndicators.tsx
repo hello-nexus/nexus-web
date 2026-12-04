@@ -23,12 +23,12 @@ const Swatch = memo(function Swatch({ frameIndex }: { frameIndex: number | undef
   return <span ref={ref} className={styles.stripSwatch} data-lit="false" />;
 });
 
-/** One color indicator per device under the collapsed Devices strip, from the live LED frame the cards read. */
-export function DeviceStripIndicators({ devices, selectedIds, label }: { devices: readonly LightingDevice[]; selectedIds: ReadonlySet<string>; label: string }) {
+/** One color square per device in the collapsed Devices strip, from the live LED frame the cards read; a press picks that device. */
+export function DeviceStripIndicators({ devices, selectedIds, label, onSelect }: { devices: readonly LightingDevice[]; selectedIds: ReadonlySet<string>; label: string; onSelect: (id: string) => void }) {
   return (
     <PaneStripList label={label}>
       {devices.map(d => (
-        <PaneStripItem key={d.id} label={d.name} tooltip={d.name} selected={selectedIds.has(d.id)}>
+        <PaneStripItem key={d.id} label={d.name} tooltip={d.name} selected={selectedIds.has(d.id)} onSelect={() => onSelect(d.id)}>
           <Swatch frameIndex={d.frameIndex} />
         </PaneStripItem>
       ))}

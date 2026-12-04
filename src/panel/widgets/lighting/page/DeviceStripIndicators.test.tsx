@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DeviceStripIndicators } from './DeviceStripIndicators';
 import { clearLedFrame, publishLedFrame } from '../../../../lib/ledFrameStore';
 import type { LightingDevice } from '../../../../api/lighting';
@@ -19,7 +19,7 @@ describe('DeviceStripIndicators', () => {
       [1, leds([255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0])],
       [2, leds([0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0])],
     ]));
-    render(<DeviceStripIndicators label="Devices" selectedIds={new Set()} devices={[dev('solid', 0), dev('fx', 1), dev('off', 2)]} />);
+    render(<DeviceStripIndicators label="Devices" selectedIds={new Set()} onSelect={() => {}} devices={[dev('solid', 0), dev('fx', 1), dev('off', 2)]} />);
     const bg = (name: string) => (screen.getByLabelText(name).querySelector('[data-lit]') as HTMLElement);
     expect(bg('solid').style.background).toBe('rgb(255, 0, 0)');
     expect(bg('solid').dataset.lit).toBe('true');
@@ -29,7 +29,14 @@ describe('DeviceStripIndicators', () => {
   });
 
   it('rings selected devices only', () => {
-    render(<DeviceStripIndicators label="Devices" selectedIds={new Set(['b'])} devices={[dev('a', 0), dev('b', 1)]} />);
+    render(<DeviceStripIndicators label="Devices" selectedIds={new Set(['b'])} onSelect={() => {}} devices={[dev('a', 0), dev('b', 1)]} />);
     expect(screen.getByLabelText('a').className).not.toBe(screen.getByLabelText('b').className);
+  });
+
+  it('reports the pressed device', () => {
+    const onSelect = vi.fn();
+    render(<DeviceStripIndicators label="Devices" selectedIds={new Set()} onSelect={onSelect} devices={[dev('a', 0), dev('b', 1)]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'b' }));
+    expect(onSelect).toHaveBeenCalledWith('b');
   });
 });

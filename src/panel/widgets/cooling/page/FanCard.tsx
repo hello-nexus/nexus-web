@@ -18,6 +18,7 @@ import { bulkMenuLabel } from '../../../../components/common/DeviceCanvas/bulkMe
 import { groupMenuItems, type GroupMove } from '../../../../components/common/DeviceCanvas/groupMenuItems';
 import { type SortableRowArgs } from '../../../../components/common/SortableList/SortableList';
 import { pinTooltipKey } from './pinHelp';
+import { coolingFanAnchor } from '../../../../lib/pageAnchors';
 import styles from '../CoolingPage.module.scss';
 
 /**
@@ -465,6 +466,7 @@ export const FanCard = memo(function FanCard({
       {...(drag?.attributes ?? {})}
       {...(drag?.listeners ?? {})}
       data-menu-arrow-host={menuEnabled || undefined}
+      data-search-anchor={coolingFanAnchor(channel.id)}
       className={`${styles.fanCard} ${presetTarget ? styles.fanCardTarget : ''} ${selected ? styles.fanCardSelected : ''} ${calibrating ? styles.fanCardCalibrating : ''} ${roleMenuOpen ? styles.fanCardMenuOpen : ''} ${dragClasses}`}
       onClick={onSelect ? e => {
         // Controls inside the card own their own clicks; only bare card

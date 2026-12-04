@@ -1,12 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Ban, CheckCheck, Eye, EyeOff, Fan, FolderPlus, Gauge, Power, Unplug } from 'lucide-react';
+import { Ban, CheckCheck, ChevronsDownUp, ChevronsUpDown, Eye, EyeOff, Fan, FolderPlus, Gauge, Power, Unplug } from 'lucide-react';
 import { Button } from '../../../components/common/Button/Button';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
 import { usePersistentState, usePersistentIdSet } from '../../../hooks/usePersistentState';
 import { pluralKey } from '../../../lib/pluralKey';
 import { Badge } from '../../../components/common/Badge/Badge';
 import { FanStripIndicators } from './page/FanStripIndicators';
-import { PaneStrip, PaneTitleButton, usePaneToggleFocus } from '../../../components/common/PaneCollapse/PaneCollapse';
+import { PaneExpandButton, PaneStrip, PaneTitleButton, usePaneToggleFocus } from '../../../components/common/PaneCollapse/PaneCollapse';
 import {
   getNp50ConnectionState,
   np50HubModeFromName,
@@ -78,7 +78,7 @@ import {
 import { matchesAllWords } from '../../../search/match';
 import { RailSearchButton, RailSearchField, useRailSearch } from '../../../components/common/RailSearch/RailSearch';
 import { FanGroupHeader } from './page/FanGroupHeader';
-import { coolingGroupAnchor } from '../../../lib/pageAnchors';
+import { coolingFanAnchor, coolingGroupAnchor } from '../../../lib/pageAnchors';
 import { useRevealForAnchors } from '../../../search/scroll';
 import { takeCoolingFan } from '../../../lib/coolingFanIntent';
 import { ServiceRequired } from '../../../components/views/ServiceRequired';
@@ -259,13 +259,6 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const railSearch = useRailSearch();
   const [fansCollapsed, setFansCollapsed] = usePersistentState('nexus.cooling.fansCollapsed', false);
   const fansFocus = usePaneToggleFocus();
-  // The title button stays mounted (only hidden) while collapsed, so expanding focuses it directly.
-  const fansTitleRef = useRef<HTMLButtonElement>(null);
-  const focusFansTitleRef = useRef(false);
-  useEffect(() => {
-    if (!fansCollapsed && focusFansTitleRef.current) fansTitleRef.current?.focus();
-    focusFansTitleRef.current = false;
-  }, [fansCollapsed]);
   // A jump to a fan group opens the column first when it is collapsed.
   useRevealForAnchors(id => id.startsWith('cooling-group:'), () => setFansCollapsed(false));
   // A search opens every group, so a match is never folded away.
@@ -1697,6 +1690,24 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   );
   const allFansSelected = selectableFanIds.length > 0
     && selectableFanIds.every(id => selectedFanIds.has(id));
+  const fanGroupKeys = useMemo(
+    () => [...new Set([...visibleChannels.map(blockIdOf), ...fanGroups.map(g => g.id)])],
+    [visibleChannels, fanGroups],
+  );
+  const anyFanGroupExpanded = fanGroupKeys.some(k => !collapsedFanGroups.includes(k));
+  const toggleAllFanGroups = () => setCollapsedFanGroups(anyFanGroupExpanded
+    ? [...new Set([...collapsedFanGroups, ...fanGroupKeys])]
+    : collapsedFanGroups.filter(k => !fanGroupKeys.includes(k)));
+  // A square picks its fan as a click on the row does, but a lone pick stays; then the opened row scrolls into view.
+  const selectFanFromStrip = useCallback((id: string) => {
+    setFansCollapsed(false);
+    setSelectedFanIds(new Set([id]));
+    const anchor = coolingFanAnchor(id);
+    requestAnimationFrame(() => {
+      const row = [...document.querySelectorAll('[data-search-anchor]')].find(el => el.getAttribute('data-search-anchor') === anchor);
+      row?.scrollIntoView?.({ block: 'nearest' });
+    });
+  }, [setFansCollapsed, setSelectedFanIds]);
   const selectedFanLabel = selectedFanIds.size === 0
     ? t('lighting.pane.selectedNone')
     : t(pluralKey('lighting.pane.selectedCount', language, selectedFanIds.size), { count: selectedFanIds.size });
@@ -1948,35 +1959,48 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
           </div>
         </div>
         <div className={styles.guardBar}>{guardPanel}</div>
+        {fansCollapsed && (
+          <div className={`${styles.paneHeader} ${styles.headerLeft} ${styles.headerStrip}`}>
+            <PaneExpandButton
+              icon={<Fan size={18} />}
+              title={t('cooling.label.fan')}
+              label={`${t('cooling.label.fan')}, ${visibleChannels.length}`}
+              buttonRef={fansFocus.claim}
+              controls={FAN_PANE_ID}
+              onExpand={() => { fansFocus.request(); setFansCollapsed(false); }}
+            />
+          </div>
+        )}
+        {!fansCollapsed && (
         <div className={`${styles.paneHeader} ${styles.headerLeft}`}>
           <div className={styles.paneTitleGroup}>
-            <PaneTitleButton title={t('cooling.label.fan')} buttonRef={fansTitleRef} controls={FAN_PANE_ID} onCollapse={() => { fansFocus.request(); railSearch.close(); setFansCollapsed(true); }} />
+            <PaneTitleButton title={t('cooling.label.fan')} buttonRef={fansFocus.claim} controls={FAN_PANE_ID} onCollapse={() => { fansFocus.request(); railSearch.close(); setFansCollapsed(true); }} />
             <Badge label={String(visibleChannels.length)} compact color="var(--text-dim)" />
           </div>
           <div className={styles.fanHeaderActions}>
             {selectableFanIds.length > 0 && (
             <>
               {/* Icon-only, matching the lighting rail: too narrow for labels. */}
-              <HoverTooltip body={t('lighting.pane.selectAllControlled')} side="bottom">
+              <HoverTooltip body={allFansSelected ? t('lightingOnboarding.selectNone') : t('lighting.pane.selectAllControlled')} side="bottom">
                 <Button
                   tone="ghost"
                   size="sm"
-                  icon={<CheckCheck />}
-                  aria-label={t('lighting.pane.selectAllControlled')}
-                  disabled={allFansSelected}
-                  onClick={() => setSelectedFanIds(new Set(selectableFanIds))}
+                  icon={allFansSelected ? <Ban /> : <CheckCheck />}
+                  aria-label={allFansSelected ? t('lightingOnboarding.selectNone') : t('lighting.pane.selectAllControlled')}
+                  onClick={() => setSelectedFanIds(allFansSelected ? new Set() : new Set(selectableFanIds))}
                 />
               </HoverTooltip>
-              <HoverTooltip body={t('lightingOnboarding.selectNone')} side="bottom">
-                <Button
-                  tone="ghost"
-                  size="sm"
-                  icon={<Ban />}
-                  aria-label={t('lightingOnboarding.selectNone')}
-                  disabled={selectedFanIds.size === 0}
-                  onClick={() => setSelectedFanIds(new Set())}
-                />
-              </HoverTooltip>
+              {fanGroupKeys.length > 0 && (
+                <HoverTooltip body={anyFanGroupExpanded ? t('lighting.pane.collapseGroups') : t('lighting.pane.expandGroups')} side="bottom">
+                  <Button
+                    tone="ghost"
+                    size="sm"
+                    icon={anyFanGroupExpanded ? <ChevronsDownUp /> : <ChevronsUpDown />}
+                    aria-label={anyFanGroupExpanded ? t('lighting.pane.collapseGroups') : t('lighting.pane.expandGroups')}
+                    onClick={toggleAllFanGroups}
+                  />
+                </HoverTooltip>
+              )}
               <span className={styles.headerSep} aria-hidden />
             </>
             )}
@@ -2018,6 +2042,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
             </HoverTooltip>
           </div>
         </div>
+        )}
         <div className={`${styles.paneHeader} ${styles.headerRight}`}>
           <span className={styles.paneTitle}>{view3d ? t('cooling.view.airflow') : t('cooling.label.curves')}</span>
           {/* What a curve press would apply to, in the lighting page's wording. */}
@@ -2032,16 +2057,8 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
           />
         </div>
         {fansCollapsed && (
-          <PaneStrip
-            className={styles.fanStrip}
-            icon={<Fan size={18} />}
-            title={t('cooling.label.fan')}
-            count={visibleChannels.length}
-            buttonRef={fansFocus.claim}
-            controls={FAN_PANE_ID}
-            onExpand={() => { focusFansTitleRef.current = true; setFansCollapsed(false); }}
-          >
-            <FanStripIndicators channels={visibleChannels} label={t('cooling.label.fan')} />
+          <PaneStrip className={styles.fanStrip} count={visibleChannels.length}>
+            <FanStripIndicators channels={visibleChannels} selectedIds={selectedFanIds} label={t('cooling.label.fan')} onSelect={selectFanFromStrip} />
           </PaneStrip>
         )}
         <aside className={styles.fanSidebar} id={FAN_PANE_ID}>

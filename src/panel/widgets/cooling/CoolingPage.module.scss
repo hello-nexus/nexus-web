@@ -61,6 +61,7 @@
   column-gap: var(--rail-gap);
   flex: 1;
   min-height: 0;
+  padding-bottom: var(--pane-bottom-gap);
 }
 
 // Preset tabs: a full-width row at the top, starting at the page's left edge.
@@ -108,10 +109,17 @@
 
 .headerLeft { grid-column: 1; }
 
-// Collapsed: the slim strip (PaneStrip) sits on the content row, below the pane title.
+// Collapsed: the expand button takes the title row; the slim strip (PaneStrip) sits on the content row.
 .bodyFansCollapsed {
   --rail-col: var(--pane-strip-width);
-  .headerLeft, .fanSidebar { display: none; }
+  .fanSidebar { display: none; }
+}
+
+// A collapsed column's header holds only its expand button, centered over the strip.
+.headerStrip {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
 }
 .fanStrip { grid-column: 1; grid-row: 4; }
 

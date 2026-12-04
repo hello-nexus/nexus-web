@@ -63,6 +63,15 @@ export type DeviceBlock =
       blocks: ZoneBlock[];
     };
 
+/** localStorage key of the collapsed device-group keys. */
+export const COLLAPSED_GROUPS_KEY = 'lighting.collapsedDeviceGroups';
+
+/** Every key a collapsible rail group goes by: hardware and brand groups, then the user's. */
+export function deviceGroupKeys(devices: LightingDevice[], userGroups: readonly { id: string }[]): string[] {
+  const hardware = buildDeviceBlocks(devices).flatMap(b => (b.kind === 'group' ? [b.groupKey] : []));
+  return [...hardware, ...userGroups.map(g => g.id)];
+}
+
 /** The id a block goes by in a sortable list and in a user group's member list. */
 export function blockKey(b: DeviceBlock): string {
   return b.kind === 'single' ? b.device.id : b.groupKey;
