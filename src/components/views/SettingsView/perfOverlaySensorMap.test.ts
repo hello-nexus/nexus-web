@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PerfOverlaySources } from '../../../api/perfOverlay';
 import { CATEGORY_LABEL_KEYS, DEVICE_OPTION_KEYS } from '../../../panel/widgets/monitoring/sensorPicker';
-import { metricValue, overlayPickerSource, parseMetricValue, pickerStateFor } from './perfOverlaySensorMap';
+import { metricValue, overlayPickerSource, parseMetricValue, pickerStateFor, sensorOptionLabel } from './perfOverlaySensorMap';
 import { metricItem, SOURCES } from './perfOverlayFixtures';
 // A byte-identical copy of nexus-service's tests/Nexus.Service.Tests/Fixtures/perf-overlay-sources.json, which pins
 // the service's GET /perf-overlay/sources output; update both together.
@@ -61,6 +61,15 @@ describe('overlayPickerSource', () => {
   it('leaves out a metric this PC cannot supply and offers nothing before the sources arrive', () => {
     expect(overlayPickerSource(SOURCES, name).optionsFor('quick').map(o => o.value)).not.toContain('m:cpu.power');
     expect(overlayPickerSource(null, name).categories).toEqual([]);
+  });
+});
+
+describe('sensorOptionLabel', () => {
+  it('names a sensor as the picker lists it, so a collapsed row reads the same', () => {
+    expect(sensorOptionLabel(fixture, '/gpu-nvidia/0/load/0')).toBe('Core (Load)');
+    expect(sensorOptionLabel(fixture, 'storage/games/used')).toBe('Games (/Volumes/Games) Used Space');
+    expect(sensorOptionLabel(fixture, 'nope')).toBeNull();
+    expect(sensorOptionLabel(null, '/gpu-nvidia/0/load/0')).toBeNull();
   });
 });
 

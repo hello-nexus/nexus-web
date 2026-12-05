@@ -496,9 +496,9 @@ describe('PerfOverlaySection', () => {
       await waitFor(() => expect(lastPatch().items![0]).toEqual({ id: 'i1', label: 'GPU', metric: 'gpu.load', sensor: null, show: 'number' }));
     });
 
-    it('shows the sensor name on a collapsed row when overridden, else the metric name', async () => {
+    it('shows a sensor row as the picker lists it, else the metric name', async () => {
       await openModal({ items: [{ ...metricItem('i1', 'gpu.fan', 'GPU'), sensor: 'mb/fan/3' }, metricItem('i2', 'gpu.temp', 'GPU')] });
-      expect(rows()[0]).toHaveTextContent('System Fan 3');
+      expect(rows()[0]).toHaveTextContent('System Fan 3 (Fan)');
       expect(rows()[0]).not.toHaveTextContent('item.gpu.fan');
       expect(rows()[1]).toHaveTextContent('item.gpu.temp');
     });

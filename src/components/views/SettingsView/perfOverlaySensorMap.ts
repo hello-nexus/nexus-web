@@ -47,6 +47,12 @@ export function overlayPickerSource(sources: PerfOverlaySources | null, metricNa
   return { categories, optionsFor };
 }
 
+/** A sensor's label as the picker lists it, for the collapsed row; null when the service does not list it under a known kind. */
+export function sensorOptionLabel(sources: PerfOverlaySources | null, sensorId: string): string | null {
+  const found = sources ? findSensor(sources, sensorId) : null;
+  return found && KNOWN_KINDS.has(found.hardware.kind) ? optionLabel(found.hardware.kind, found.hardware.name, found.sensor) : null;
+}
+
 /** The picker category and value that describe an item: its sensor when set, else its metric under Quick. */
 export function pickerStateFor(item: PerfOverlayItem, sources: PerfOverlaySources | null): { category: string; sensor: string } {
   const sensor = sensorOf(item);

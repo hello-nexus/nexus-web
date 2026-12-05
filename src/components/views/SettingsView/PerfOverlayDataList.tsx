@@ -16,7 +16,7 @@ import {
   reorderItems, sourceMissing, updateItem,
 } from './perfOverlayMetrics';
 import { itemColorDraftKey, type PerfOverlayDrafts } from './perfOverlayDrafts';
-import { overlayPickerSource, parseMetricValue, pickerStateFor, QUICK_CATEGORY } from './perfOverlaySensorMap';
+import { overlayPickerSource, parseMetricValue, pickerStateFor, QUICK_CATEGORY, sensorOptionLabel } from './perfOverlaySensorMap';
 import { PerfOverlayColorButton } from './PerfOverlayColorButton';
 import styles from './PerfOverlayModal.module.scss';
 
@@ -49,7 +49,7 @@ export function PerfOverlayDataList({ state, sources, store, disabled, send, res
   };
   const sourceName = (item: PerfOverlayItem): string => {
     const sensor = sensorOf(item);
-    if (sensor !== null) return (sources ? findSensor(sources, sensor)?.sensor.name : undefined) ?? sensor;
+    if (sensor !== null) return sensorOptionLabel(sources, sensor) ?? (sources ? findSensor(sources, sensor)?.sensor.name : undefined) ?? sensor;
     const metric = sources ? allMetricSources(sources).find(m => m.metric === item.metric) : undefined;
     return metricName(item.metric ?? '', metric?.name);
   };
