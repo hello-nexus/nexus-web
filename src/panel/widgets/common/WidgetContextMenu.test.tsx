@@ -116,6 +116,28 @@ describe('WidgetContextMenu name row', () => {
   });
 });
 
+describe('WidgetContextMenu Edit with Wingman', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('shows the row only when the caller offers it, and runs it then closes', () => {
+    const onClose = vi.fn();
+    const onEditWithWingman = vi.fn();
+    const { rerender } = render(<WidgetContextMenu x={1} y={1} surface="desktop" onClose={onClose} />);
+    expect(screen.queryByText('panel.widget.menu.editWithWingman')).toBeNull();
+    rerender(<WidgetContextMenu x={1} y={1} surface="desktop" onEditWithWingman={onEditWithWingman} onClose={onClose} />);
+    fireEvent.click(screen.getByText('panel.widget.menu.editWithWingman'));
+    expect(onEditWithWingman).toHaveBeenCalledTimes(1);
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('is hidden while the widgets are locked', () => {
+    render(<WidgetContextMenu x={1} y={1} surface="desktop" locked onEditWithWingman={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.queryByText('panel.widget.menu.editWithWingman')).toBeNull();
+  });
+});
+
 // A panel scales the menu up; it scales about --menu-origin, so the layout box
 // must sit where the painted (scaled) box ends up clamped inside the viewport.
 describe('WidgetContextMenu on a scaled panel', () => {

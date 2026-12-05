@@ -6,6 +6,7 @@
 
 import { listInstalledApps } from './api';
 import type { AppInstalledListing, AppOffEntry } from './types';
+import { wingmanWidgetSizes } from './wingmanSizes';
 
 export const APP_TYPE_PREFIX = 'app:';
 
@@ -21,6 +22,22 @@ export function normalizeAppType(type: string): string {
   return type.startsWith(LEGACY_APP_TYPE_PREFIX)
     ? APP_TYPE_PREFIX + type.slice(LEGACY_APP_TYPE_PREFIX.length)
     : type;
+}
+
+/**
+ * A Wingman widget is offered only the sizes the Wingman policy allows. One made before a size was withdrawn
+ * keeps running; the withdrawn size is simply never offered, and a placement still at it snaps to the nearest
+ * allowed size when the layout loads. Marketplace and sideloaded apps keep their own size rules.
+ */
+function withWingmanSizes(listing: AppInstalledListing): AppInstalledListing {
+  if (listing.origin !== 'wingman') return listing;
+  const sizes = wingmanWidgetSizes(listing.sizes);
+  return {
+    ...listing,
+    sizes,
+    defaultSize: listing.defaultSize && sizes.includes(listing.defaultSize) ? listing.defaultSize : sizes[0],
+    ...(listing.gridSizes ? { gridSizes: listing.gridSizes.filter(size => sizes.includes(size)) } : {}),
+  };
 }
 
 export function isMarketplaceType(type: string | null | undefined): boolean {
@@ -144,7 +161,7 @@ export async function loadMarketplaceApps(): Promise<void> {
     try {
       const { apps, off, refused } = await listInstalledApps();
       cache.clear();
-      for (const widget of apps) cache.set(widget.id, widget);
+      for (const widget of apps) cache.set(widget.id, withWingmanSizes(widget));
       offApps.clear();
       for (const entry of off) offApps.set(entry.id, entry);
       refusedApps = refused ?? [];
@@ -200,7 +217,7 @@ export function _resetMarketplaceRegistryForTests(): void {
 export function _seedMarketplaceRegistryForTests(entries: AppInstalledListing[], off: AppOffEntry[] = []): void {
   cache.clear();
   offApps.clear();
-  for (const w of entries) cache.set(w.id, w);
+  for (const w of entries) cache.set(w.id, withWingmanSizes(w));
   for (const o of off) offApps.set(o.id, o);
   lastLoadAt = Date.now();
 }

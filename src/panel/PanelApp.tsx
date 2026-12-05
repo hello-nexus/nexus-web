@@ -17,6 +17,9 @@ import { usePanelLayout } from './engine/usePanelLayout';
 import { useOemAppSeed } from './engine/useOemAppSeed';
 import { useAppsChangedSync } from './engine/useAppsChangedSync';
 import { useWingmanWidgetPlacement } from './engine/useWingmanWidgetPlacement';
+import { wingmanEditSubtab } from '../api/wingmanWidgets';
+import { DEV_TOOLS } from '../lib/devTools';
+import { getMarketplaceListing, marketplaceIdFromType } from '../widgets/marketplaceRegistry';
 import { useToastSafe } from '../components/common/Toast/Toast';
 import { useFlashWidgets } from './engine/useFlashWidgets';
 import { useAddedWidgetEntrance } from './engine/useAddedWidgetEntrance';
@@ -2800,6 +2803,11 @@ export function PanelContent({
         const openUrl = genericDisplay && !simulator && !embedded ? webViewOpenUrl(ctxWidget) : null;
         // The dashboard opens the widget's page, as a tap on its tile does.
         const dashboardOpen = onDesktopSurface && !simulator && onSectionNavigate && isDashboardClickthroughType(ctxWidget.type) ? cellTapAction(ctxWidget) ?? undefined : undefined;
+        // A widget Wingman made is edited by asking Wingman: the Wingman page opens on its Widgets tab with this one selected.
+        const wingmanWidgetId = onDesktopSurface && !simulator && DEV_TOOLS && onSectionNavigate ? marketplaceIdFromType(ctxWidget.type) : null;
+        const editWithWingman = wingmanWidgetId && getMarketplaceListing(wingmanWidgetId)?.origin === 'wingman'
+          ? () => onSectionNavigate?.('wingman', { tab: wingmanEditSubtab(wingmanWidgetId) })
+          : undefined;
         const webSnap = webViewHost.getSnapshot();
         const webView = ctxWidget.type === 'web-view' && !simulator && !embedded && webSnap.status === 'supported' ? webSnap.views[ctxWidget.id] : undefined;
         const webNav = { back: webView?.canGoBack === true, forward: webSnap.navControls && webView?.canGoForward === true, home: webSnap.navControls && webView?.away === true };
@@ -2828,6 +2836,7 @@ export function PanelContent({
             // The preview edits in the device page's settings pane, as a plain click does.
             onEdit={() => (simulator ? onSimulatorWidgetClicked?.(ctxWidget.id) : openWidgetSettings(ctxWidget, ctxPoint))}
             onRemove={() => removeWidget(ctxWidget.id)}
+            onEditWithWingman={editWithWingman}
             onImmersive={!embedded && immersiveAvailable ? () => enterImmersive(ctxWidget.id) : undefined}
             onWebBack={webNav.back ? () => webViewHost.sendCommand(ctxWidget.id, 'back') : undefined}
             onWebForward={webNav.forward ? () => webViewHost.sendCommand(ctxWidget.id, 'forward') : undefined}

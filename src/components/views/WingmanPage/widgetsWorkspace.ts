@@ -1,5 +1,8 @@
 import type { WingmanAction, WingmanExchange } from '../../../api/wingman';
 import { WINGMAN_WIDGET_ID_PREFIX, isWingmanWidgetId, type WingmanWidget } from '../../../api/wingmanWidgets';
+import { typeForMarketplace } from '../../../widgets/marketplaceRegistry';
+import { wingmanWidgetSizes } from '../../../widgets/wingmanSizes';
+import type { PanelLayout } from '../../../panel/types';
 import { MAX_ASK_CHARS } from './wingmanUtils';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
@@ -51,4 +54,27 @@ export function widgetAskPrompt(t: T, request: string, target: WingmanWidget | n
 /** The fixed wording around the request is not the user's text, so it does not count against the ask limit. */
 export function widgetTextLimit(t: T, target: WingmanWidget | null): number {
   return Math.max(1, MAX_ASK_CHARS - widgetAskPrompt(t, '', target).length);
+}
+
+/** The size the widget is placed at on the dashboard, or null when it is not placed there. */
+export function placedSizeOf(layout: PanelLayout | null, widgetId: string): string | null {
+  const type = typeForMarketplace(widgetId);
+  const placed = layout?.pages.flatMap(page => page.widgets).find(w => w.type === type);
+  return placed?.size ?? null;
+}
+
+/** The sizes the preview switches between: the widget's declared sizes that Wingman widgets may use. */
+export function previewSizes(widget: Pick<WingmanWidget, 'sizes'>): string[] {
+  return wingmanWidgetSizes(widget.sizes);
+}
+
+/**
+ * The size the preview shows: the one the owner picked, else the size the widget is placed at, else its default.
+ * A pick or placement the widget does not offer is ignored.
+ */
+export function previewSize(widget: Pick<WingmanWidget, 'sizes' | 'defaultSize'>, placed: string | null, picked: string | null): string {
+  const offered = previewSizes(widget);
+  if (picked && offered.includes(picked)) return picked;
+  if (placed && offered.includes(placed)) return placed;
+  return offered.includes(widget.defaultSize) ? widget.defaultSize : offered[0];
 }

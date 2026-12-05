@@ -32,7 +32,7 @@ ICON NAMES (lowercase, for every icon prop; a name not listed here is rejected)
 
 create_widget / update_widget FIELDS
 - name (max {{max-name}} characters), description (max {{max-description}}), id (optional slug; default from name; the final id is {{id-prefix}}<slug>).
-- sizes: any of {{sizes}} (columns x rows of the dashboard grid). default_size must be one of them. Design for every size you list; read useSize().
+- sizes: any of {{sizes}} (columns x rows of the dashboard grid); no other size is accepted, so a single-cell tile is not available and compact content belongs in the smallest size listed. default_size must be one of them. Design for every size you list; read useSize().
 - page: true adds an expanded page view (mount({ cell, page })).
 - capabilities (object, only these keys):
   "sensors.read": glob patterns, e.g. ["cpu.*"]. Families: {{sensor-families}}. Ids differ per machine, so grant and read by glob and show what arrives.

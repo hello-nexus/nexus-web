@@ -155,6 +155,13 @@ describe('WingmanPage', () => {
     expect(screen.queryByTestId('widget-list')).toBeNull();
   });
 
+  it('opens on the Widgets tab with the routed widget selected and the composer focused, for an edit request from the dashboard', async () => {
+    render(<WingmanPage serviceOnline tab="widgets:local.wingman.cpu" />);
+    expect(await screen.findByTestId('preview-pane')).toBeInTheDocument();
+    expect(workspace.select).toHaveBeenCalledWith('local.wingman.cpu');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('widget-list').ownerDocument.querySelector('input')));
+  });
+
   it('asks for a change to the selected widget from the Widgets composer, and for a new one when none is targeted', async () => {
     vi.mocked(askWingman).mockResolvedValue({ kind: 'ok', exchange: makeExchange('e3') } as never);
     render(<WingmanPage serviceOnline />);

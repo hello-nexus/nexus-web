@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../lib/i18n', () => ({
@@ -20,7 +20,14 @@ vi.mock('../../../api/wingmanWidgets', async (importActual) => ({
   deleteWingmanWidget: vi.fn(),
 }));
 const registry = vi.hoisted(() => ({ reload: vi.fn(() => Promise.resolve(true)) }));
-vi.mock('../../../widgets/marketplaceRegistry', () => ({ reloadMarketplaceApps: () => registry.reload() }));
+vi.mock('../../../widgets/marketplaceRegistry', async (importActual) => ({
+  ...(await importActual<typeof import('../../../widgets/marketplaceRegistry')>()),
+  reloadMarketplaceApps: () => registry.reload(),
+}));
+const prefs = vi.hoisted(() => ({ layout: null as unknown }));
+vi.mock('../../../api/profiles', () => ({
+  fetchPreferences: () => Promise.resolve({ panel: { dashboardLayout: prefs.layout } }),
+}));
 const topics = vi.hoisted(() => ({ handlers: new Map<string, (d: unknown) => void>() }));
 vi.mock('../../../hooks/useMultiplexSocket', () => ({
   useTopicCallback: (topic: string, enabled: boolean, fn: (d: unknown) => void) => { if (enabled) topics.handlers.set(topic, fn); },
@@ -78,9 +85,46 @@ function Harness({ exchanges = [] }: { exchanges?: WingmanExchange[] }) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  prefs.layout = null;
   registry.reload.mockResolvedValue(true);
   topics.handlers.clear();
   probe.current = null;
+});
+
+describe('preview size picker', () => {
+  it('switches the preview between the declared sizes, starting at the default size when the widget is not placed', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.weather 4x2'));
+    const group = screen.getByRole('radiogroup', { name: 'wingman.widgets.preview.size' });
+    expect(within(group).getAllByRole('radio').map(r => r.textContent)).toEqual(['2x2', '4x2']);
+    expect(within(group).getByRole('radio', { name: '4x2' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(within(group).getByRole('radio', { name: '2x2' }));
+    expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.weather 2x2');
+    expect(within(group).getByRole('radio', { name: '2x2' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('starts at the size the widget is placed at on the dashboard', async () => {
+    prefs.layout = { pages: [{ widgets: [{ type: 'app:local.wingman.weather', size: '2x2' }] }] };
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.weather 2x2'));
+  });
+
+  it('never offers or previews a single-cell size, even for a widget made when it was allowed', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget({ sizes: ['1x1', '2x2', '4x2'], defaultSize: '1x1' })]);
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.weather 2x2'));
+    const group = screen.getByRole('radiogroup', { name: 'wingman.widgets.preview.size' });
+    expect(within(group).getAllByRole('radio').map(r => r.textContent)).toEqual(['2x2', '4x2']);
+  });
+
+  it('shows no picker for a widget with a single allowed size, and shows a withdrawn-only widget at the smallest allowed size', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget({ sizes: ['1x1'], defaultSize: '1x1' })]);
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.weather 2x2'));
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+  });
 });
 
 describe('widgets workspace', () => {

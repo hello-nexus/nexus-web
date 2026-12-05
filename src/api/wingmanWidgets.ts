@@ -14,6 +14,23 @@ export function isWingmanWidgetId(id: string): boolean {
   return id.startsWith(WINGMAN_WIDGET_ID_PREFIX);
 }
 
+const WIDGETS_SUBTAB = 'widgets';
+const EDIT_SEPARATOR = ':';
+
+/** The Wingman page subtab that opens the Widgets tab with one widget selected and its composer focused. */
+export function wingmanEditSubtab(widgetId: string): string {
+  return `${WIDGETS_SUBTAB}${EDIT_SEPARATOR}${widgetId}`;
+}
+
+/** Reads the Wingman page subtab: which tab it names, and the widget to select when it names one. */
+export function parseWingmanSubtab(subtab: string | null | undefined): { tab: 'chat' | 'widgets' | null; widgetId: string | null } {
+  if (!subtab) return { tab: null, widgetId: null };
+  const [tab, ...rest] = subtab.split(EDIT_SEPARATOR);
+  if (tab !== WIDGETS_SUBTAB) return { tab: tab === 'chat' ? 'chat' : null, widgetId: null };
+  const id = rest.join(EDIT_SEPARATOR);
+  return { tab: 'widgets', widgetId: isWingmanWidgetId(id) ? id : null };
+}
+
 export interface WingmanWidgetAccess {
   hosts: string[];
 }

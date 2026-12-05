@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import classNames from 'classnames';
 import { Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
@@ -10,13 +10,15 @@ import { hasPendingAccess, type WingmanWidget } from '../../../api/wingmanWidget
 import type { WingmanExchange } from '../../../api/wingman';
 import type { PanelWidgetSize } from '../../../panel/types';
 import { Button } from '../../common/Button/Button';
+import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { WingmanWidgetAccess, WingmanWidgetApprovalNotice, useFailureToast } from './WingmanWidgetsSection';
 import { WingmanWidgetPreview } from './WingmanWidgetPreview';
-import { orderWidgets, widgetExchangeIds } from './widgetsWorkspace';
+import { orderWidgets, placedSizeOf, previewSize, previewSizes, widgetExchangeIds } from './widgetsWorkspace';
+import { useDashboardLayoutRead } from './useDashboardLayoutRead';
 import historyStyles from './WingmanHistoryPanel.module.scss';
 import styles from './WingmanWidgetsTab.module.scss';
 
@@ -52,6 +54,8 @@ export function useWidgetsWorkspace(enabled: boolean, exchanges: readonly Wingma
   const widgets = useMemo(() => orderWidgets(api.widgets, exchanges, exchangeIds), [api.widgets, exchanges, exchangeIds]);
   // Pressing + leaves no widget selected, so the preview shows its empty state and the composer asks for a new one.
   const selected = createNew ? null : widgets.find(w => w.id === selectedId) ?? widgets[0] ?? null;
+  const dashboardLayout = useDashboardLayoutRead(enabled);
+  const select = useCallback((id: string) => { setSelectedId(id); setCreateNew(false); }, []);
 
   return {
     api,
@@ -59,8 +63,10 @@ export function useWidgetsWorkspace(enabled: boolean, exchanges: readonly Wingma
     selected,
     /** The widget the composer asks changes to; null asks for a new one. */
     changing: selected,
+    /** The size the widget is placed at on the dashboard, or null. */
+    placedSizeFor: (id: string) => placedSizeOf(dashboardLayout, id),
     exchangeIdFor: (id: string) => exchangeIds.get(id) ?? null,
-    select: (id: string) => { setSelectedId(id); setCreateNew(false); },
+    select,
     startNew: () => setCreateNew(true),
   };
 }
@@ -71,19 +77,32 @@ type Workspace = ReturnType<typeof useWidgetsWorkspace>;
 export function WingmanWidgetsPreviewPane({ workspace }: { workspace: Workspace }) {
   const { t } = useTranslation();
   const { selected, api } = workspace;
+  // A pick belongs to the widget it was made on, so selecting another widget starts from its own default.
+  const [picked, setPicked] = useState<{ id: string; size: string } | null>(null);
+  const sizes = selected ? previewSizes(selected) : [];
+  const size = selected ? previewSize(selected, workspace.placedSizeFor(selected.id), picked?.id === selected.id ? picked.size : null) : null;
   return (
     <div className={styles.previewPane}>
       {selected && <WingmanWidgetApprovalNotice widget={selected} api={api} />}
+      {selected && size && sizes.length > 1 && (
+        <ChipGroup
+          className={styles.sizePicker}
+          ariaLabel={t('wingman.widgets.preview.size')}
+          options={sizes.map(s => ({ key: s, label: s }))}
+          activeKey={size}
+          onChange={(next) => setPicked({ id: selected.id, size: next })}
+        />
+      )}
       <div
         className={styles.previewStage}
         style={{ height: PREVIEW_HEIGHT }}
         role="region"
         aria-label={selected ? t('wingman.widgets.preview.label', { name: selected.name }) : t('wingman.widgets.preview.empty')}
       >
-        {selected ? (
+        {selected && size ? (
           <WingmanWidgetPreview
             appId={selected.id}
-            size={selected.defaultSize as PanelWidgetSize}
+            size={size as PanelWidgetSize}
             label={selected.name}
             maxHeight={PREVIEW_HEIGHT}
             grantsKey={selected.approved.hosts.join(',')}

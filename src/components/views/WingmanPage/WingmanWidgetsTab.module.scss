@@ -7,6 +7,10 @@
   gap: var(--space-sm);
 }
 
+.sizePicker {
+  align-self: flex-start;
+}
+
 .previewStage {
   display: flex;
   align-items: center;

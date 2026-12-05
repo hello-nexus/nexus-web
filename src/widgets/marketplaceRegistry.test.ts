@@ -183,3 +183,29 @@ describe('apps the service found but did not load', () => {
     expect(isMarketplaceIdEnabled('com.x.dev')).toBe(true);
   });
 });
+
+describe('Wingman widget sizes', () => {
+  it('offers a Wingman widget only the sizes the Wingman policy allows, and defaults to one of them', () => {
+    _seedMarketplaceRegistryForTests([
+      listing({ id: 'local.wingman.old', source: 'local', origin: 'wingman', sizes: ['1x1', '2x2', '4x2'], defaultSize: '1x1', gridSizes: ['1x1', '2x2'] }),
+    ]);
+    const got = getMarketplaceListing('local.wingman.old');
+    expect(got?.sizes).toEqual(['2x2', '4x2']);
+    expect(got?.defaultSize).toBe('2x2');
+    expect(got?.gridSizes).toEqual(['2x2']);
+  });
+
+  it('shows a Wingman widget that declares only a withdrawn size at the smallest allowed size', () => {
+    _seedMarketplaceRegistryForTests([listing({ id: 'local.wingman.tiny', origin: 'wingman', sizes: ['1x1'] })]);
+    expect(getMarketplaceListing('local.wingman.tiny')?.sizes).toEqual(['2x2']);
+  });
+
+  it('leaves Marketplace and side-loaded apps with their own sizes', () => {
+    _seedMarketplaceRegistryForTests([
+      listing({ id: 'com.x.store', origin: 'marketplace', sizes: ['1x1', '2x2'] }),
+      listing({ id: 'com.x.dev', source: 'local', origin: 'local', sizes: ['1x1'] }),
+    ]);
+    expect(getMarketplaceListing('com.x.store')?.sizes).toEqual(['1x1', '2x2']);
+    expect(getMarketplaceListing('com.x.dev')?.sizes).toEqual(['1x1']);
+  });
+});
