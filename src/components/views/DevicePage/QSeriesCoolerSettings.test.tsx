@@ -90,6 +90,35 @@ async function renderSettings() {
 }
 
 describe('QSeriesCoolerSettings', () => {
+  it('re-reads all three resources and drops drafts when the reset nonce bumps', async () => {
+    // NEX-667: the cooler section only re-read on mount and window focus, so it
+    // kept showing pre-reset values after Reset hardware.
+    mockGetState.mockResolvedValue(baseState({ turboOn: true }));
+    mockGetAnimation.mockResolvedValue({ ...DEFAULT_ANIMATION, brightness: 80 });
+    let view: ReturnType<typeof render>;
+    await act(async () => { view = render(<QSeriesCoolerSettings refreshNonce={0} />); });
+    expect(screen.getByRole('switch', { name: 'devices.q60.turbo' })).toBeChecked();
+
+    // Unsaved edits that a save after the reset would write back.
+    fireEvent.click(screen.getByRole('switch', { name: 'devices.q60.turbo' }));
+    expect(screen.getByRole('switch', { name: 'devices.q60.turbo' })).not.toBeChecked();
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '20' } });
+
+    mockGetState.mockResolvedValue(baseState({ turboOn: true }));
+    mockGetAnimation.mockResolvedValue({ ...DEFAULT_ANIMATION, brightness: 100 });
+    mockGetState.mockClear();
+    mockGetCurve.mockClear();
+    mockGetAnimation.mockClear();
+    await act(async () => { view.rerender(<QSeriesCoolerSettings refreshNonce={1} />); });
+
+    expect(mockGetState).toHaveBeenCalledTimes(1);
+    expect(mockGetCurve).toHaveBeenCalledTimes(1);
+    expect(mockGetAnimation).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('switch', { name: 'devices.q60.turbo' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'devices.q60.saveCooling' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'devices.q60.saveLighting' })).toBeDisabled();
+  });
+
   it('still offers a save path when the firmware has no curve support', async () => {
     // Turbo is draft-only now, so hiding the save row with the curves left old
     // firmware unable to write turbo at all.

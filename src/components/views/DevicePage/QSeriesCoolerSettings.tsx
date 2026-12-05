@@ -48,7 +48,12 @@ const PUMP_TURBO_OFF_LIMIT = 70;
 const FAN_TURBO_OFF_LIMIT = 65;
 
 
-export function QSeriesCoolerSettings() {
+interface QSeriesCoolerSettingsProps {
+  /** Bumped by the page after a hardware reset: drops every draft and re-reads the device. */
+  refreshNonce?: number;
+}
+
+export function QSeriesCoolerSettings({ refreshNonce = 0 }: QSeriesCoolerSettingsProps = {}) {
   const { t } = useTranslation();
   const { numberFormat } = useUnitPrefs();
   const { push: pushToast } = useToastSafe();
@@ -130,6 +135,21 @@ export function QSeriesCoolerSettings() {
       window.removeEventListener('focus', onFocus);
     };
   }, [refresh, refreshCurve, refreshAnimation]);
+
+  // The reset restores factory values, so unlike a focus re-read it must not
+  // keep an unsaved draft: saving one afterwards would write the pre-reset
+  // values back. Nulling the baselines makes every refresh adopt the device.
+  const seenNonceRef = useRef(refreshNonce);
+  useEffect(() => {
+    if (seenNonceRef.current === refreshNonce) return;
+    seenNonceRef.current = refreshNonce;
+    turboBaselineRef.current = null;
+    animationBaselineRef.current = null;
+    setTurboDraft(null);
+    void refresh();
+    void refreshCurve();
+    void refreshAnimation();
+  }, [refreshNonce, refresh, refreshCurve, refreshAnimation]);
 
   const writeCooling = useCallback(async (
     pump: CurvePoint[], fan: CurvePoint[], turbo: boolean | null, writeCurve: boolean,
