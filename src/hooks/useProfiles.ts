@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { onLibraryRestorePending } from '../api/libraryNotice';
 import {
   fetchProfiles, createProfile as apiCreate, switchProfile as apiSwitch,
   renameProfile as apiRename, deleteProfile as apiDelete,
@@ -8,6 +9,9 @@ import {
   type ProfileEntry, type Preferences, type ProfileCategory, type SharingConfig,
   type ProfileFetchResult, type ProfileResponse,
 } from '../api/profiles';
+
+/** How often the list is re-read while the service reports the restore as still running. */
+const RESTORE_POLL_MS = 5000;
 
 const ORDER_KEY = 'nexus_profile_order';
 
@@ -35,6 +39,8 @@ export interface UseProfilesResult {
   activeId: string;
   /** Account that has to answer for a library belonging to another account; the service sends no profiles meanwhile. */
   libraryDecisionAccountId: string | null;
+  /** The service hides the list, and refuses changes, until the previous account's profiles are restored. */
+  libraryRestorePending: boolean;
   /** Account the current list was computed for; null when signed out or before the first answer. */
   forAccountId: string | null;
   switchProfile: (id: string) => Promise<Preferences | null>;
@@ -53,6 +59,7 @@ export function useProfiles(enabled: boolean): UseProfilesResult {
   const [activeId, setActiveId] = useState('');
   const [loading, setLoading] = useState(false);
   const [libraryDecisionAccountId, setLibraryDecisionAccountId] = useState<string | null>(null);
+  const [libraryRestorePending, setLibraryRestorePending] = useState(false);
   const [forAccountId, setForAccountId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -62,15 +69,27 @@ export function useProfiles(enabled: boolean): UseProfilesResult {
       setProfiles(sortByOrder(data.profiles ?? [], order));
       setActiveId(data.activeId ?? '');
       setLibraryDecisionAccountId(data.libraryDecisionAccountId ?? null);
+      setLibraryRestorePending(data.libraryRestorePending === true);
       setForAccountId(data.forAccountId ?? null);
     }
   }, []);
+
+  // A refused change means the flag is already set; re-read so the notice shows.
+  useEffect(() => (enabled ? onLibraryRestorePending(() => { void refresh(); }) : undefined), [enabled, refresh]);
+
+  // Nothing signals the end of the restore, so poll only while it runs.
+  useEffect(() => {
+    if (!enabled || !libraryRestorePending) return undefined;
+    const timer = setInterval(() => { void refresh(); }, RESTORE_POLL_MS);
+    return () => clearInterval(timer);
+  }, [enabled, libraryRestorePending, refresh]);
 
   useEffect(() => {
     if (!enabled) {
       // A list kept while nobody is looking could be another account's by the next look.
       setProfiles([]);
       setActiveId('');
+      setLibraryRestorePending(false);
       return;
     }
     setLoading(true);
@@ -133,7 +152,7 @@ export function useProfiles(enabled: boolean): UseProfilesResult {
   }, []);
 
   return {
-    profiles, activeId, libraryDecisionAccountId, forAccountId, switchProfile: switchProfileFn,
+    profiles, activeId, libraryDecisionAccountId, libraryRestorePending, forAccountId, switchProfile: switchProfileFn,
     createProfile: createProfileFn, renameProfile: renameProfileFn,
     deleteProfile: deleteProfileFn, exportProfile: exportProfileFn,
     importProfile: importProfileFn, reorderProfiles: reorderProfilesFn,

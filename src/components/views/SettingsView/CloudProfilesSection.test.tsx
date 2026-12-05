@@ -62,6 +62,7 @@ function makeProfiles(overrides: Partial<UseProfilesResult> = {}): UseProfilesRe
     profiles: [{ id: 'p1', name: 'Main', createdAt: '', updatedAt: '' }],
     activeId: 'p1',
     libraryDecisionAccountId: null,
+    libraryRestorePending: false,
     forAccountId: null,
     switchProfile: vi.fn().mockResolvedValue(null),
     createProfile: vi.fn().mockResolvedValue({ status: 200, body: null }),

@@ -5781,6 +5781,8 @@
   "profile.library.decision.replace": "Niet behouden",
   "profile.library.decision.title": "De profielen op deze pc gebruiken?",
   "profile.library.restorePending": "De profielen worden na de accountwissel nog hersteld. Probeer het zo opnieuw.",
+  "profile.library.restoring.hint": "Ze verschijnen hier vanzelf zodra het herstel na de accountwissel klaar is. Je hoeft niets te doen.",
+  "profile.library.restoring.title": "Je profielen worden hersteld",
   "profile.manage": "Profielen beheren",
   "profile.manageTitle": "Profielen",
   "profile.maxReached": "Maximum van 5 profielen bereikt.",

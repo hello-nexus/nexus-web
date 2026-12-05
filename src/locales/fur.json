@@ -5781,6 +5781,8 @@
   "profile.library.decision.replace": "No tignî",
   "profile.library.decision.title": "Doprâ i profîi di chest PC?",
   "profile.library.restorePending": "I profîi a son ancjemò in ripristin dopo il cambi di cont. Prove di gnûf tra un moment.",
+  "profile.library.restoring.hint": "A vignaran fûr achì di bessôi cuant che il ripristin dopo il cambi di cont al ven finît. No tu âs nuie di fâ.",
+  "profile.library.restoring.title": "I tiei profîi a son in ripristin",
   "profile.manage": "Gjestìs i profîi",
   "profile.manageTitle": "Profii",
   "profile.maxReached": "Rivât al massim di 5 profîi.",

@@ -5781,6 +5781,8 @@
   "profile.library.decision.replace": "保持しない",
   "profile.library.decision.title": "このPCのプロファイルを使用しますか？",
   "profile.library.restorePending": "アカウント変更後のプロファイルを復元中です。少し待ってからもう一度お試しください。",
+  "profile.library.restoring.hint": "アカウント変更後の復元が完了すると、ここに自動的に表示されます。操作は必要ありません。",
+  "profile.library.restoring.title": "プロファイルを復元しています",
   "profile.manage": "プロファイルを管理",
   "profile.manageTitle": "プロファイル",
   "profile.maxReached": "プロファイルは最大5つまでです。",

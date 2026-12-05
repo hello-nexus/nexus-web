@@ -5781,6 +5781,8 @@
   "profile.library.decision.replace": "No conservar",
   "profile.library.decision.title": "¿Usar los perfiles de este PC?",
   "profile.library.restorePending": "Los perfiles aún se están restaurando tras el cambio de cuenta. Inténtalo de nuevo en un momento.",
+  "profile.library.restoring.hint": "Aparecerán aquí solos cuando termine la restauración tras el cambio de cuenta. No tienes que hacer nada.",
+  "profile.library.restoring.title": "Tus perfiles se están restaurando",
   "profile.manage": "Gestionar perfiles",
   "profile.manageTitle": "Perfiles",
   "profile.maxReached": "Se ha alcanzado el máximo de 5 perfiles.",

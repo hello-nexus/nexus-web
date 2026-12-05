@@ -5832,6 +5832,8 @@
   "profile.library.decision.replace": "Nie zachowuj",
   "profile.library.decision.title": "Użyć profili z tego komputera?",
   "profile.library.restorePending": "Profile są jeszcze przywracane po zmianie konta. Spróbuj ponownie za chwilę.",
+  "profile.library.restoring.hint": "Pojawią się tutaj automatycznie, gdy przywracanie po zmianie konta się zakończy. Nie musisz nic robić.",
+  "profile.library.restoring.title": "Twoje profile są przywracane",
   "profile.manage": "Zarzadzaj profilami",
   "profile.manageTitle": "Profile",
   "profile.maxReached": "Osiagnieto maksimum 5 profili.",

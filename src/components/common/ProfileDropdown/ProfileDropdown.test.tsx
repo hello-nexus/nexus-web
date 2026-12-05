@@ -31,6 +31,7 @@ function buildProfiles(overrides: Partial<UseProfilesResult> = {}): UseProfilesR
     profiles: [PROFILE_A, PROFILE_B],
     activeId: 'a',
     libraryDecisionAccountId: null,
+    libraryRestorePending: false,
     forAccountId: null,
     switchProfile: vi.fn().mockResolvedValue(null),
     createProfile: vi.fn().mockResolvedValue(ok(PROFILE_A)),
@@ -113,6 +114,21 @@ describe('ProfileDropdown refused create', () => {
 
     expect(await screen.findByLabelText('profile.createPrompt')).toHaveValue('Streaming');
     expect(screen.queryByText('profile.createFailed')).toBeNull();
+  });
+});
+
+describe('ProfileDropdown while the profiles are being restored', () => {
+  it('says so and blocks create, so nothing can be refused', () => {
+    openDropdown(buildProfiles({ profiles: [], libraryRestorePending: true }));
+
+    expect(screen.getByText('profile.library.restoring.title')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /profile.create/ })).toBeDisabled();
+  });
+
+  it('shows no restore line when the flag is false', () => {
+    openDropdown(buildProfiles());
+
+    expect(screen.queryByText('profile.library.restoring.title')).toBeNull();
   });
 });
 

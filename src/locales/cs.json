@@ -5832,6 +5832,8 @@
   "profile.library.decision.replace": "Neponechávat",
   "profile.library.decision.title": "Použít profily v tomto počítači?",
   "profile.library.restorePending": "Profily se po změně účtu ještě obnovují. Zkuste to za chvíli znovu.",
+  "profile.library.restoring.hint": "Po dokončení obnovy po změně účtu se tu objeví samy. Nemusíte nic dělat.",
+  "profile.library.restoring.title": "Vaše profily se obnovují",
   "profile.manage": "Spravovat profily",
   "profile.manageTitle": "Profily",
   "profile.maxReached": "Dosažen maximální počet 5 profilů.",

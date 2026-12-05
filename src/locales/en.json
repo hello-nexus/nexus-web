@@ -5781,6 +5781,8 @@
   "profile.library.decision.replace": "Don't keep",
   "profile.library.decision.title": "Use the profiles on this PC?",
   "profile.library.restorePending": "Profiles are still being restored after an account change. Try again in a moment.",
+  "profile.library.restoring.hint": "They will appear here on their own once the restore after your account change finishes. You don't need to do anything.",
+  "profile.library.restoring.title": "Your profiles are being restored",
   "profile.manage": "Manage profiles",
   "profile.manageTitle": "Profiles",
   "profile.maxReached": "Maximum of 5 profiles reached.",

@@ -5781,6 +5781,8 @@
   "profile.library.decision.replace": "Nicht behalten",
   "profile.library.decision.title": "Die Profile auf diesem PC verwenden?",
   "profile.library.restorePending": "Die Profile werden nach dem Kontowechsel noch wiederhergestellt. Versuchen Sie es gleich noch einmal.",
+  "profile.library.restoring.hint": "Sie erscheinen hier von selbst, sobald die Wiederherstellung nach dem Kontowechsel abgeschlossen ist. Sie müssen nichts tun.",
+  "profile.library.restoring.title": "Ihre Profile werden wiederhergestellt",
   "profile.manage": "Profile verwalten",
   "profile.manageTitle": "Profile",
   "profile.maxReached": "Maximal 5 Profile erreicht.",

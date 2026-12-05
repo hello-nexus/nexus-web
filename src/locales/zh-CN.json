@@ -5781,6 +5781,8 @@
   "profile.library.decision.replace": "不保留",
   "profile.library.decision.title": "使用此电脑上的配置文件？",
   "profile.library.restorePending": "更换账户后配置文件仍在恢复中。请稍后重试。",
+  "profile.library.restoring.hint": "更换账户后的恢复完成后，它们会自动显示在这里。你无需任何操作。",
+  "profile.library.restoring.title": "正在恢复你的配置文件",
   "profile.manage": "管理配置",
   "profile.manageTitle": "配置文件",
   "profile.maxReached": "最多只能创建 5 个配置。",

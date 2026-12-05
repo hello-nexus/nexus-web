@@ -214,6 +214,11 @@ export function ProfileDropdown({
                 <span className={styles.profileName}>{t('profile.library.decision.pending.title')}</span>
               </button>
             )}
+            {profiles.libraryRestorePending && (
+              <div className={styles.profileItem} role="status">
+                <span className={styles.profileName}>{t('profile.library.restoring.title')}</span>
+              </div>
+            )}
             {profiles.profiles.map(p => (
               <button key={p.id} type="button"
                 className={classNames(styles.profileItem, { [styles.profileActive]: p.id === profiles.activeId })}
@@ -225,7 +230,7 @@ export function ProfileDropdown({
           </div>
           <MenuDivider />
           <div className={styles.actions}>
-            <button type="button" className={styles.actionBtn} onClick={handleCreate} disabled={atLimit || libraryDecisionPending}>
+            <button type="button" className={styles.actionBtn} onClick={handleCreate} disabled={atLimit || libraryDecisionPending || profiles.libraryRestorePending}>
               <Plus size={14} /> {t('profile.create')}
             </button>
             <button type="button" className={styles.actionBtn} onClick={handleManage}>

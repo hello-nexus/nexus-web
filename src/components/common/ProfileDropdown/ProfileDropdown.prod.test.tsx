@@ -18,6 +18,7 @@ const profiles: UseProfilesResult = {
   profiles: [PROFILE_A],
   activeId: 'a',
   libraryDecisionAccountId: null,
+  libraryRestorePending: false,
   forAccountId: null,
   switchProfile: vi.fn().mockResolvedValue(null),
   createProfile: vi.fn(),

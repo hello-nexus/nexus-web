@@ -5832,6 +5832,8 @@
   "profile.library.decision.replace": "Не сохранять",
   "profile.library.decision.title": "Использовать профили на этом ПК?",
   "profile.library.restorePending": "Профили ещё восстанавливаются после смены аккаунта. Повторите попытку через минуту.",
+  "profile.library.restoring.hint": "Они появятся здесь сами, когда восстановление после смены аккаунта завершится. Ничего делать не нужно.",
+  "profile.library.restoring.title": "Ваши профили восстанавливаются",
   "profile.manage": "Управление профилями",
   "profile.manageTitle": "Профили",
   "profile.maxReached": "Достигнут максимум - 5 профилей.",

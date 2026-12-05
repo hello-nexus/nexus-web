@@ -5781,6 +5781,8 @@
   "profile.library.decision.replace": "不保留",
   "profile.library.decision.title": "使用此電腦上的設定檔？",
   "profile.library.restorePending": "更換帳號後設定檔仍在還原中。請稍後再試。",
+  "profile.library.restoring.hint": "更換帳號後的還原完成時，它們會自動顯示在這裡。你不需要做任何事。",
+  "profile.library.restoring.title": "正在還原你的設定檔",
   "profile.manage": "管理設定檔",
   "profile.manageTitle": "設定檔",
   "profile.maxReached": "最多只能建立 5 個設定檔。",

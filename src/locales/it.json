@@ -5781,6 +5781,8 @@
   "profile.library.decision.replace": "Non mantenere",
   "profile.library.decision.title": "Usare i profili di questo PC?",
   "profile.library.restorePending": "I profili sono ancora in fase di ripristino dopo il cambio di account. Riprova tra un attimo.",
+  "profile.library.restoring.hint": "Compariranno qui da soli quando il ripristino dopo il cambio di account sarà terminato. Non devi fare nulla.",
+  "profile.library.restoring.title": "I tuoi profili sono in fase di ripristino",
   "profile.manage": "Gestisci profili",
   "profile.manageTitle": "Profili",
   "profile.maxReached": "Raggiunto il massimo di 5 profili.",

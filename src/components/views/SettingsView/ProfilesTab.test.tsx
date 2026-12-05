@@ -54,6 +54,7 @@ function buildProfiles(overrides: Partial<UseProfilesResult> = {}): UseProfilesR
     profiles: [PROFILE_A, PROFILE_B],
     activeId: 'a',
     libraryDecisionAccountId: null,
+    libraryRestorePending: false,
     forAccountId: null,
     switchProfile: vi.fn().mockResolvedValue(null),
     createProfile: vi.fn().mockResolvedValue(ok(PROFILE_A)),

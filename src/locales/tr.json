@@ -5781,6 +5781,8 @@
   "profile.library.decision.replace": "Koruma",
   "profile.library.decision.title": "Bu bilgisayardaki profiller kullanılsın mı?",
   "profile.library.restorePending": "Hesap değişikliğinden sonra profiller hâlâ geri yükleniyor. Birazdan tekrar deneyin.",
+  "profile.library.restoring.hint": "Hesap değişikliğinden sonraki geri yükleme bitince burada kendiliğinden görünecekler. Bir şey yapmanız gerekmiyor.",
+  "profile.library.restoring.title": "Profilleriniz geri yükleniyor",
   "profile.manage": "Profilleri Yonet",
   "profile.manageTitle": "Profiller",
   "profile.maxReached": "En fazla 5 profil olusturulabilir.",

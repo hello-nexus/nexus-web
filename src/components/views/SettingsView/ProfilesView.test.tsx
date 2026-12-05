@@ -35,6 +35,7 @@ function makeProfiles(overrides: Partial<UseProfilesResult> = {}): UseProfilesRe
     profiles: [{ id: 'p1', name: 'Main', createdAt: '', updatedAt: '' }],
     activeId: 'p1',
     libraryDecisionAccountId: null,
+    libraryRestorePending: false,
     forAccountId: null,
     switchProfile: vi.fn().mockResolvedValue(null),
     createProfile: vi.fn().mockResolvedValue({ status: 200, body: null }),
@@ -87,6 +88,22 @@ describe('ProfilesView tabs', () => {
 
     expect(screen.getByText('profile.library.decision.pending.title')).toBeInTheDocument();
     expect(screen.queryByText('LOCAL_PROFILES')).not.toBeInTheDocument();
+  });
+
+  it('says the profiles are being restored, instead of an empty list, while the restore is pending', () => {
+    const pending = makeProfiles({ profiles: [], libraryRestorePending: true });
+    render(<ProfilesView serviceOnline profiles={pending} tab="local" onTabChange={vi.fn()} />);
+
+    expect(screen.getByText('profile.library.restoring.title')).toBeInTheDocument();
+    expect(screen.getByText('profile.library.restoring.hint')).toBeInTheDocument();
+    expect(screen.queryByText('LOCAL_PROFILES')).not.toBeInTheDocument();
+  });
+
+  it('shows the list and no restore notice when the restore is not pending', () => {
+    renderView('local');
+
+    expect(screen.getByText('LOCAL_PROFILES')).toBeInTheDocument();
+    expect(screen.queryByText('profile.library.restoring.title')).not.toBeInTheDocument();
   });
 
   it('falls back to local for an unknown route segment', () => {

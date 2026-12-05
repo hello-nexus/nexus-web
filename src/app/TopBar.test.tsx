@@ -31,6 +31,7 @@ const profiles: UseProfilesResult = {
   profiles: [],
   activeId: '',
   libraryDecisionAccountId: null,
+  libraryRestorePending: false,
   forAccountId: null,
   switchProfile: async () => null,
   createProfile: async () => ({ status: 200, body: null }),

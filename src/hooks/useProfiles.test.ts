@@ -1,7 +1,8 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useProfiles } from './useProfiles';
 import { fetchProfiles } from '../api/profiles';
+import { noteLibraryRefusal } from '../api/libraryNotice';
 
 vi.mock('../api/profiles', () => ({
   fetchProfiles: vi.fn(),
@@ -50,5 +51,44 @@ describe('useProfiles and a library that belongs to another account', () => {
     rerender({ on: false });
     await waitFor(() => expect(result.current.profiles).toEqual([]));
     expect(result.current.activeId).toBe('');
+  });
+});
+
+describe('useProfiles and a restore that is still running', () => {
+  it('reads a missing flag as not pending', async () => {
+    vi.mocked(fetchProfiles).mockResolvedValue({ profiles: [ENTRY], activeId: 'p1' });
+    const { result } = renderHook(() => useProfiles(true));
+    await waitFor(() => expect(result.current.profiles).toHaveLength(1));
+    expect(result.current.libraryRestorePending).toBe(false);
+  });
+
+  it('refetches on a refused change, so the notice shows without a reload', async () => {
+    vi.mocked(fetchProfiles).mockResolvedValueOnce({ profiles: [ENTRY], activeId: 'p1' });
+    const { result } = renderHook(() => useProfiles(true));
+    await waitFor(() => expect(result.current.profiles).toHaveLength(1));
+    vi.mocked(fetchProfiles).mockResolvedValue({ profiles: [], activeId: '', libraryRestorePending: true });
+    await act(async () => {
+      await noteLibraryRefusal(new Response(JSON.stringify({ error: true, msg: 'library_restore_pending' }), { status: 409 }));
+    });
+    await waitFor(() => expect(result.current.libraryRestorePending).toBe(true));
+  });
+
+  it('polls while pending and stops once the list is back', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(fetchProfiles).mockResolvedValue({ profiles: [], activeId: '', libraryRestorePending: true });
+      const { result } = renderHook(() => useProfiles(true));
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(result.current.libraryRestorePending).toBe(true);
+      vi.mocked(fetchProfiles).mockResolvedValue({ profiles: [ENTRY], activeId: 'p1', libraryRestorePending: false });
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      expect(result.current.libraryRestorePending).toBe(false);
+      expect(result.current.profiles).toHaveLength(1);
+      const calls = vi.mocked(fetchProfiles).mock.calls.length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(20000); });
+      expect(vi.mocked(fetchProfiles).mock.calls.length).toBe(calls);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
