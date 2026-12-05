@@ -115,6 +115,7 @@ import { ToastProvider } from '../components/common/Toast/Toast';
 import { TransferToasts } from './TransferToasts';
 import { MappingAppliedToasts } from './MappingAppliedToasts';
 import { AppAutoInstalledToasts } from './AppAutoInstalledToasts';
+import { LoadProblemToasts } from './LoadProblemToasts';
 import { SyncConflictGate } from './SyncConflictGate';
 import { useMonitoringStoreBridge } from './monitoringBridge';
 import { isWindowsAppShell, isMacAppShell, postResizeStart, NEXUS_RESIZE_EDGES, type NexusResizeEdge } from './windowActions';
@@ -1322,6 +1323,8 @@ export function Dashboard() {
         <MappingAppliedToasts />
         {/* Announces an app the service installed for attached hardware, active regardless of view. */}
         <AppAutoInstalledToasts />
+        {/* Announces a settings or profile file the service could not read in full, once, regardless of view. */}
+        <LoadProblemToasts />
         {/* Steam-cloud-style profile sync conflict prompt, active regardless of view. */}
         <SyncConflictGate sync={syncStatus} />
         <PairPhoneModal
