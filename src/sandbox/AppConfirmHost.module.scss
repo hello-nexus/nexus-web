@@ -1,3 +1,5 @@
+@use '../styles/text' as *;
+
 .payload {
   margin: 0;
   padding: 0.6rem 0.75rem;
@@ -5,9 +7,8 @@
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  @include text-body;
   font-family: var(--font-mono);
-  font-size: var(--type-body);
-  line-height: 1.4;
   color: var(--text);
   background: var(--surface);
   border-radius: var(--radius-md);
