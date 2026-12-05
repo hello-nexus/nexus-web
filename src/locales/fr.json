@@ -3375,6 +3375,7 @@
   "lighting.controls.satinflow": "Flux de satin",
   "lighting.controls.saturation": "Saturation",
   "lighting.controls.scope": "Oscilloscope",
+  "lighting.controls.seconds": "{n} s",
   "lighting.controls.sensorbar": "Barre de charge",
   "lighting.controls.sensorcenter": "Remplissage depuis le centre",
   "lighting.controls.sensorclock": "Remplissage en horloge",

@@ -3375,6 +3375,7 @@
   "lighting.controls.satinflow": "Flujo de satén",
   "lighting.controls.saturation": "Saturación",
   "lighting.controls.scope": "Osciloscopio",
+  "lighting.controls.seconds": "{n} s",
   "lighting.controls.sensorbar": "Barra de carga",
   "lighting.controls.sensorcenter": "Llenado desde el centro",
   "lighting.controls.sensorclock": "Llenado de reloj",

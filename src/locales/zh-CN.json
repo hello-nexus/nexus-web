@@ -3375,6 +3375,7 @@
   "lighting.controls.satinflow": "缎面流",
   "lighting.controls.saturation": "饱和度",
   "lighting.controls.scope": "示波器",
+  "lighting.controls.seconds": "{n} 秒",
   "lighting.controls.sensorbar": "负载条",
   "lighting.controls.sensorcenter": "中心填充",
   "lighting.controls.sensorclock": "时钟填充",

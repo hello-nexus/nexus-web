@@ -3375,6 +3375,7 @@
   "lighting.controls.satinflow": "サテンの流れ",
   "lighting.controls.saturation": "彩度",
   "lighting.controls.scope": "オシロスコープ",
+  "lighting.controls.seconds": "{n} 秒",
   "lighting.controls.sensorbar": "負荷バー",
   "lighting.controls.sensorcenter": "センターフィル",
   "lighting.controls.sensorclock": "時計フィル",

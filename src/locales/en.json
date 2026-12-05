@@ -3375,6 +3375,7 @@
   "lighting.controls.satinflow": "Satin Flow",
   "lighting.controls.saturation": "Saturation",
   "lighting.controls.scope": "Oscilloscope",
+  "lighting.controls.seconds": "{n} s",
   "lighting.controls.sensorbar": "Load bar",
   "lighting.controls.sensorcenter": "Center fill",
   "lighting.controls.sensorclock": "Clock fill",

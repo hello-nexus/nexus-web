@@ -3397,6 +3397,7 @@
   "lighting.controls.satinflow": "Saténový proud",
   "lighting.controls.saturation": "Sytost",
   "lighting.controls.scope": "Osciloskop",
+  "lighting.controls.seconds": "{n} s",
   "lighting.controls.sensorbar": "Ukazatel zátěže",
   "lighting.controls.sensorcenter": "Plnění od středu",
   "lighting.controls.sensorclock": "Hodinové plnění",

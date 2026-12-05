@@ -3375,6 +3375,7 @@
   "lighting.controls.satinflow": "Saten akışı",
   "lighting.controls.saturation": "Doygunluk",
   "lighting.controls.scope": "Osiloskop",
+  "lighting.controls.seconds": "{n} sn",
   "lighting.controls.sensorbar": "Yük çubuğu",
   "lighting.controls.sensorcenter": "Merkezden dolum",
   "lighting.controls.sensorclock": "Saat dolumu",

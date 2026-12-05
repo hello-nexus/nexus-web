@@ -166,7 +166,7 @@ export function StudioBlockCard({
       );
     }
     const scale = scaleOf(p);
-    const seconds = p.unit === 'seconds' ? secondsDisplay(scale, n => t('devices.astral.seconds', { n })) : undefined;
+    const seconds = p.unit === 'seconds' ? secondsDisplay(scale, n => t('lighting.controls.seconds', { n })) : undefined;
     const mod = block.mods?.[p.key];
     // As the shader does: value + amount x the param's span x the audio source's level (0 to 1), clamped.
     // The slider's band is how far full volume moves the knob; its marker, where the music has it now.

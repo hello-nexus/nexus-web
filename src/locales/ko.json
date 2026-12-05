@@ -3375,6 +3375,7 @@
   "lighting.controls.satinflow": "새틴 흐름",
   "lighting.controls.saturation": "채도",
   "lighting.controls.scope": "오실로스코프",
+  "lighting.controls.seconds": "{n}초",
   "lighting.controls.sensorbar": "부하 막대",
   "lighting.controls.sensorcenter": "중앙 채우기",
   "lighting.controls.sensorclock": "시계 채우기",

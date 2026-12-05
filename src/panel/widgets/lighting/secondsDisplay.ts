@@ -3,8 +3,9 @@
  * (a param with step 1 / scale), so it reads and accepts real seconds.
  */
 export function secondsDisplay(scale: number, format: (seconds: string) => string) {
+  const decimals = Math.max(0, Math.round(Math.log10(scale)));
   return {
-    formatValue: (v: number) => format((v / scale).toFixed(1)),
+    formatValue: (v: number) => format((v / scale).toFixed(decimals)),
     entryMap: {
       toEntry: (v: number) => v / scale,
       fromEntry: (typed: number) => Math.round(typed * scale),

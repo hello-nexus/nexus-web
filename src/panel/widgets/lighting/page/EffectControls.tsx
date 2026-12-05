@@ -202,7 +202,7 @@ export const EffectControls = memo(function EffectControls({
           const displayValue = Math.round(rawValue * scale);
           const min = Math.round(spec.min * scale);
           const max = Math.round(spec.max * scale);
-          const seconds = p.unit === 'seconds' ? secondsDisplay(scale, n => t('devices.astral.seconds', { n })) : undefined;
+          const seconds = p.unit === 'seconds' ? secondsDisplay(scale, n => t('lighting.controls.seconds', { n })) : undefined;
           return (
             <Slider orientation="stacked" editable trackFill key={p.name} label={label} value={displayValue} min={min} max={max} zeroMarker={p.zeroMarker}
               formatValue={seconds?.formatValue} entryMap={seconds?.entryMap}

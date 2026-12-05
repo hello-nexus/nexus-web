@@ -3375,6 +3375,7 @@
   "lighting.controls.satinflow": "Flusso di raso",
   "lighting.controls.saturation": "Saturazione",
   "lighting.controls.scope": "Oscilloscopio",
+  "lighting.controls.seconds": "{n} s",
   "lighting.controls.sensorbar": "Barra del carico",
   "lighting.controls.sensorcenter": "Riempimento dal centro",
   "lighting.controls.sensorclock": "Riempimento a orologio",

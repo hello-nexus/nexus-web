@@ -3375,6 +3375,7 @@
   "lighting.controls.satinflow": "Satin-Fluss",
   "lighting.controls.saturation": "Sättigung",
   "lighting.controls.scope": "Oszilloskop",
+  "lighting.controls.seconds": "{n} s",
   "lighting.controls.sensorbar": "Lastbalken",
   "lighting.controls.sensorcenter": "Füllung von der Mitte",
   "lighting.controls.sensorclock": "Uhrfüllung",

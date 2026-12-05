@@ -3375,6 +3375,7 @@
   "lighting.controls.satinflow": "Satijnstroom",
   "lighting.controls.saturation": "Verzadiging",
   "lighting.controls.scope": "Oscilloscoop",
+  "lighting.controls.seconds": "{n} s",
   "lighting.controls.sensorbar": "Belastingbalk",
   "lighting.controls.sensorcenter": "Vulling vanuit het midden",
   "lighting.controls.sensorclock": "Klokvulling",

@@ -3397,6 +3397,7 @@
   "lighting.controls.satinflow": "Satynowy przepływ",
   "lighting.controls.saturation": "Nasycenie",
   "lighting.controls.scope": "Oscyloskop",
+  "lighting.controls.seconds": "{n} s",
   "lighting.controls.sensorbar": "Pasek obciążenia",
   "lighting.controls.sensorcenter": "Wypełnienie od środka",
   "lighting.controls.sensorclock": "Wypełnienie zegarowe",

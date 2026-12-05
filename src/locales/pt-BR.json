@@ -3375,6 +3375,7 @@
   "lighting.controls.satinflow": "Fluxo de cetim",
   "lighting.controls.saturation": "Saturacao",
   "lighting.controls.scope": "Osciloscópio",
+  "lighting.controls.seconds": "{n} s",
   "lighting.controls.sensorbar": "Barra de carga",
   "lighting.controls.sensorcenter": "Preenchimento a partir do centro",
   "lighting.controls.sensorclock": "Preenchimento em relógio",

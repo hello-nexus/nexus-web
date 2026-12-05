@@ -3397,6 +3397,7 @@
   "lighting.controls.satinflow": "Атласный поток",
   "lighting.controls.saturation": "Насыщенность",
   "lighting.controls.scope": "Осциллограф",
+  "lighting.controls.seconds": "{n} с",
   "lighting.controls.sensorbar": "Полоса нагрузки",
   "lighting.controls.sensorcenter": "Заполнение от центра",
   "lighting.controls.sensorclock": "Круговое заполнение",
