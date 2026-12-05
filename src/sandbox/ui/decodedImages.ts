@@ -1,9 +1,9 @@
-// Images this document already decoded, held so the browser keeps them decoded while a sprite can flip back to them.
+// Images this document already decoded, held so they stay loaded while a sprite can flip back to them; the browser may still discard their pixels.
 
-/** Nominal decoded size kept at once, at 4 bytes a pixel, sized for several prism and radiant fish at about 70 sheets each; the oldest entry goes first. */
-const MAX_DECODED_BYTES = 256 * 1024 * 1024;
+/** Cap on the summed nominal decoded size, at four bytes a pixel, that covers a full tank plus one prism and radiant species; the oldest entry goes first. */
+const MAX_DECODED_BYTES = 64 * 1024 * 1024;
 /** Entry cap for sources whose size reads as zero. */
-const MAX_ENTRIES = 1024;
+const MAX_ENTRIES = 256;
 /** What an entry weighs when the image reports no size. */
 const MIN_BYTES = 4096;
 

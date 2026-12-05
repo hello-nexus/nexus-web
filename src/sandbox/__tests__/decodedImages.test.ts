@@ -15,9 +15,9 @@ describe('decoded image memory', () => {
     expect(isRemembered('data:image/png;base64,AAAA')).toBe(false);
   });
 
-  it('holds well over a prism and radiant fish cycle of sheets', () => {
-    for (let i = 0; i < 300; i++) rememberDecoded(`blob:https://nexus.local/sheet-${i}`, img(300, 300));
-    for (let i = 0; i < 300; i++) expect(isRemembered(`blob:https://nexus.local/sheet-${i}`)).toBe(true);
+  it('holds a full tank plus a prism and radiant species worth of sheets', () => {
+    for (let i = 0; i < 110; i++) rememberDecoded(`blob:https://nexus.local/sheet-${i}`, img(300, 300));
+    for (let i = 0; i < 110; i++) expect(isRemembered(`blob:https://nexus.local/sheet-${i}`)).toBe(true);
   });
 
   it('bounds the decoded bytes, dropping the oldest first', () => {
