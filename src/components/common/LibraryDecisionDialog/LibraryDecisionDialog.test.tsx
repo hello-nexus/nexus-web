@@ -51,6 +51,18 @@ describe('LibraryDecisionDialog', () => {
     expect(onResolved).not.toHaveBeenCalled();
   });
 
+  it('does not open until the account name is known', () => {
+    render(<LibraryDecisionDialog open accountId="acct-1" accountLabel="" onClose={onClose} onResolved={onResolved} />);
+    expect(screen.queryByText('profile.library.decision.title')).toBeNull();
+  });
+
+  it('Enter answers nothing: neither keep nor replace is one keypress away', () => {
+    renderDialog();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Enter' });
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    expect(resolveLibraryDecision).not.toHaveBeenCalled();
+  });
+
   it('Decide later closes without answering', () => {
     renderDialog();
     fireEvent.click(screen.getByText('profile.library.decision.later'));

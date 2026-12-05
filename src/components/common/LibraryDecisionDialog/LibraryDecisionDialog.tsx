@@ -34,11 +34,12 @@ export function LibraryDecisionDialog({ open, accountId, accountLabel, onClose, 
   };
 
   return (
+    // Never shown before the account's name is known: the question reads "in {account}".
     <ConfirmModal
-      open={open}
+      open={open && accountLabel !== ''}
       title={t('profile.library.decision.title')}
       message={t('profile.library.decision.message', { account: accountLabel })}
-      note={failed ? t('profile.library.decision.error') : t('profile.library.decision.note', { account: accountLabel })}
+      note={failed ? t('profile.library.decision.error') : t('profile.library.decision.note')}
       noteTone={failed ? ERROR_TONE : INFO_TONE}
       size="wide"
       destructive={false}
@@ -47,7 +48,7 @@ export function LibraryDecisionDialog({ open, accountId, accountLabel, onClose, 
       confirmDisabled={busy}
       cancelDisabled={busy}
       primaryAction={{ label: t('profile.library.decision.keep'), onSelect: () => { void answer(true); }, disabled: busy }}
-      enterOnPrimary
+      disableEnter
       onConfirm={() => { void answer(false); }}
       onCancel={onClose}
     />
