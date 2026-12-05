@@ -704,6 +704,33 @@ describe('PanelEntrypoint stale URL record', () => {
     expect(allocateMock).not.toHaveBeenCalled();
   });
 
+  it('does not reallocate for a tall page with no record and no hint', async () => {
+    const { innerWidth, innerHeight } = window;
+    Object.assign(window, { innerWidth: 600, innerHeight: 1800 });
+    try {
+      renderUrlPanel(false, null);
+      reportMissing();
+      await Promise.resolve();
+      expect(allocateMock).not.toHaveBeenCalled();
+    } finally {
+      Object.assign(window, { innerWidth, innerHeight });
+    }
+  });
+
+  it('reallocates a page at the exact Q-series size with no record and no hint', async () => {
+    const { innerWidth, innerHeight } = window;
+    Object.assign(window, { innerWidth: 720, innerHeight: 1280 });
+    try {
+      allocateMock.mockResolvedValueOnce({ ok: true, record: { id: FRESH_ID } });
+      renderUrlPanel(false, null);
+      reportMissing();
+      await waitFor(() => expect(allocateMock).toHaveBeenCalledTimes(1));
+      expect(allocateMock.mock.calls[0][0]).toMatchObject({ surface: 'q60' });
+    } finally {
+      Object.assign(window, { innerWidth, innerHeight });
+    }
+  });
+
   it('makes one attempt per stale id', async () => {
     allocateMock.mockResolvedValue({ ok: false, status: 500 });
     renderUrlPanel();

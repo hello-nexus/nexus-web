@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PanelApp from '../panel/PanelApp';
 import { Spinner } from '../components/common/Spinner/Spinner';
 import { PanelSimulatorContent } from '../panel/embed/PanelSimulatorContent';
-import { inferSurfaceFromViewport } from '../panel/device/inferSurface';
+import { inferSurfaceFromViewport, isQSeriesViewport } from '../panel/device/inferSurface';
 import type { PanelSurface } from '../panel/types';
 import { isWiredPanel } from '../panel/device/wiredPanel';
 import { hasNativeFindComputerBridge, openFindComputer } from '../panel/device/panelNativeBridge';
@@ -272,8 +272,9 @@ export function PanelEntrypoint({ initialDeviceId, isPhonePair, pairToken, pairD
   // The URL id names a record this service no longer has (an OS switch left the old page live): take the host's single record for this panel type.
   const reallocateMissingRecord = useCallback((lastRecord: PanelDeviceRecord | null) => {
     if (!deviceId || staleIdsTried.current.has(deviceId)) return;
-    const surface = lastRecord?.capabilities?.surface ?? inferredSurface;
-    if (!SINGLE_RECORD_PANEL_SURFACES.has(surface)) return;
+    const unrecordedSurface = surfaceHint ?? (isQSeriesViewport(window.innerWidth, window.innerHeight) ? 'q60' : null);
+    const surface = lastRecord?.capabilities?.surface ?? unrecordedSurface;
+    if (!surface || !SINGLE_RECORD_PANEL_SURFACES.has(surface)) return;
     staleIdsTried.current.add(deviceId);
     const staleId = deviceId;
     const capabilities = surface === inferredSurface
@@ -287,7 +288,7 @@ export function PanelEntrypoint({ initialDeviceId, isPhonePair, pairToken, pairD
       window.history.replaceState(null, '', target);
       setDeviceId(result.record.id);
     });
-  }, [deviceId, inferredSurface, viewportCapabilities]);
+  }, [deviceId, inferredSurface, surfaceHint, viewportCapabilities]);
 
   const retry = useCallback(() => {
     setFailureDetail('');

@@ -58,4 +58,4 @@ export function forgetCachedPanelDeviceId(id: string): void {
 }
 
 // Surfaces the service keeps one record for per host (PanelSurfaces.SingleInstance); an allocate reuses it.
-export const SINGLE_RECORD_PANEL_SURFACES: ReadonlySet<string> = new Set(['y70', 'q60', 'lcd-round', 'lcd-square', 'lcd-wide']);
+export const SINGLE_RECORD_PANEL_SURFACES: ReadonlySet<string> = new Set(['y70', 'q60', 'kraken', 'lcd-round', 'lcd-square', 'lcd-wide']);
