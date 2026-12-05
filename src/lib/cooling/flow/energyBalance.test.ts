@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { CpuFlow } from './cpuSolver';
-import { AIR_DENSITY, AIR_SPECIFIC_HEAT } from './flowParams';
+import { AIR_DENSITY, AIR_SPECIFIC_HEAT, TEMP_DIFFUSION } from './flowParams';
 import { fronts, gpuBox, inputFor, rear } from './flowFixtures';
 import { buildFlowScene, powerRisePerStep, SOURCE_GPU } from './gridScene';
 import { exhaustRiseK, isHot } from './heatModel';
@@ -35,12 +35,14 @@ describe('heat from power', () => {
   });
 });
 
-/** Net enthalpy flux (W) and volume flows (m^3/s, outward and inward) through the shell of cells `depth` in from the domain boundary, away from its edges. A face without fans has no margin, so there the shell lies inside the case wall. */
+/** Net enthalpy flux (W) and volume flows (m^3/s, outward and inward) through the closed surface `depth` cells in from the domain boundary, away from its edges, read from the same upwind face fluxes and diffusion the temperature pass applies. A face without fans has no margin, so there the surface lies inside the case wall. */
 function shellBalance(flow: CpuFlow, depth: number) {
   const s = flow.scene;
   const dims = s.dims;
+  const stride = [1, dims[0], dims[0] * dims[1]];
   const toMps = s.cellMm / 1000 / s.stepSeconds;
   const area = (s.cellMm / 1000) ** 2;
+  const perStepToW = RHO_CP * s.cellVolumeM3 / s.stepSeconds;
   let watts = 0;
   let out = 0;
   let inn = 0;
@@ -50,9 +52,12 @@ function shellBalance(flow: CpuFlow, depth: number) {
     for (let a = 0; a < 3; a++) {
       if (idx[a] !== depth && idx[a] !== dims[a] - 1 - depth) continue;
       if ([0, 1, 2].some(o => o !== a && (idx[o] < depth || idx[o] > dims[o] - 1 - depth))) continue;
-      const f = (idx[a] === depth ? -1 : 1) * flow.u[c * 3 + a] * toMps * area;
-      watts += RHO_CP * flow.t[c] * f;
-      if (f > 0) out += f; else inn -= f;
+      const sign = idx[a] === depth ? -1 : 1;
+      const n = c + sign * stride[a];
+      if (s.solid[n]) continue;
+      const f = sign * 0.5 * (flow.u[c * 3 + a] + flow.u[n * 3 + a]);
+      watts += perStepToW * (f * (f > 0 ? flow.t[c] : flow.t[n]) + (TEMP_DIFFUSION / 6) * (flow.t[c] - flow.t[n]));
+      if (f > 0) out += f * toMps * area; else inn -= f * toMps * area;
     }
   }
   return { watts, out, inn };
@@ -87,14 +92,14 @@ describe('energy balance', () => {
     // The fan runs at the rated flow the scene was built with and nothing else leaves the case, so all of the power goes out through it.
     const handRise = exhaustRiseK(power, 60);
     expect(measuredRise / handRise).toBeGreaterThan(0.95);
-    expect(measuredRise / handRise).toBeLessThan(1.3);
+    expect(measuredRise / handRise).toBeLessThan(1.1);
 
-    // The same energy through shells of cells inside the domain boundary: the air in equals the air out, and the enthalpy leaving is the power put in, a little high because the advection averages over fluid cells only beside the card's walls. The band sits around that measured excess, so a broken boundary or a lost source falls outside it.
+    // The same energy through closed surfaces inside the domain boundary, read from the solver's own face fluxes: the air in equals the air out, and the enthalpy leaving is the power put in, a little high where the flow has not quite settled.
     for (const depth of [3, 5]) {
       const shell = shellBalance(flow, depth);
       expect(Math.abs(shell.out - shell.inn) / shell.out, `volume balance at depth ${depth}`).toBeLessThan(0.1);
-      expect(shell.watts / power, `enthalpy flux at depth ${depth}`).toBeGreaterThan(1.1);
-      expect(shell.watts / power, `enthalpy flux at depth ${depth}`).toBeLessThan(1.5);
+      expect(shell.watts / power, `enthalpy flux at depth ${depth}`).toBeGreaterThan(0.95);
+      expect(shell.watts / power, `enthalpy flux at depth ${depth}`).toBeLessThan(1.06);
     }
   });
 });
