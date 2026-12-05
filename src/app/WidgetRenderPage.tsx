@@ -16,6 +16,7 @@ import { getMarketplaceListing, reloadMarketplaceApps, typeForMarketplace } from
 import { useDevError } from '../sandbox/devErrors';
 import { setRenderCapture } from '../sandbox/renderCapture';
 import { flushContractScan } from '../sandbox/propContractWatch';
+import { reportWidgetSourceIssues } from '../sandbox/staticCheck';
 import type { PanelLayout, PanelSurface, PanelWidgetSize } from '../panel/types';
 
 export const WIDGET_RENDER_PREFIX = 'widget-render~';
@@ -79,6 +80,8 @@ function useReadyReport(target: WidgetRenderTarget, listed: boolean | null) {
     if (listed === false) { reportReady(target.captureId, 'not-found'); return undefined; }
     if (listed === null) return undefined;
     if (devError) { reportReady(target.captureId, 'mount-error', devError.message); return undefined; }
+    // Started with the page, so the compiler's download and parse overlap the worker's boot instead of delaying the frame.
+    const sourceCheck = reportWidgetSourceIssues(target.appId).catch(() => undefined);
     let tileSeenAt = 0;
     let lastChangeAt = 0;
     let observed: Element | null = null;
@@ -96,8 +99,10 @@ function useReadyReport(target: WidgetRenderTarget, listed: boolean | null) {
       const mountedFor = now - tileSeenAt;
       if (mountedFor >= MAX_MOUNT_MS || (mountedFor >= MIN_MOUNT_MS && now - lastChangeAt >= QUIET_DOM_MS)) {
         window.clearInterval(timer);
-        // The frame is taken after ready, so the model is told what the host found wrong with the props before it.
-        void flushContractScan(target.appId).then(() => reportReady(target.captureId, 'ready'));
+        // The frame is taken after ready, so the model is told what is wrong before it: what the host found in the tree it drew,
+        // and what the SDK's static check finds in the whole source, including the branches this render never draws.
+        void Promise.all([flushContractScan(target.appId), sourceCheck])
+          .then(() => reportReady(target.captureId, 'ready'));
       }
     }, POLL_MS);
     return () => { window.clearInterval(timer); observer.disconnect(); };
