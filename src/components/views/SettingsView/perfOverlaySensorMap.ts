@@ -19,11 +19,11 @@ export const parseMetricValue = (value: string): string | null =>
 
 const KNOWN_KINDS: ReadonlySet<string> = new Set(DEVICE_OPTION_KEYS);
 
-/** The monitoring picker's option label: drives by name and mount, adapters by name (their sensors share names), the rest bare name and type. */
+/** The monitoring picker's option label: drives by name and mount, the network totals bare (Total, In, Out), the rest bare name and type. */
 function optionLabel(kind: string, hardwareName: string, sensor: PerfOverlaySensorSource): string {
   if (kind === 'storage') return driveSensorLabel(hardwareName, sensor.parent ?? '', sensor.name);
   const name = bareSensorLabel(kind as DeviceKey, sensor.name) || sensor.name;
-  return kind === 'network' ? `${hardwareName} ${name}` : `${name} (${sensor.type})`;
+  return kind === 'network' ? name : `${name} (${sensor.type})`;
 }
 
 /**

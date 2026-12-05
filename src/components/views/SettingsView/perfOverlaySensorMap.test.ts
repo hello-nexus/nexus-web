@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { PerfOverlaySources } from '../../../api/perfOverlay';
 import { CATEGORY_LABEL_KEYS, DEVICE_OPTION_KEYS } from '../../../panel/widgets/monitoring/sensorPicker';
+import { networkSensorOptions } from '../../../panel/widgets/monitoring/networkSensors';
+import { bareSensorLabel } from '../../../panel/widgets/monitoring/sensorNames';
 import { metricValue, overlayPickerSource, parseMetricValue, pickerStateFor, sensorOptionLabel } from './perfOverlaySensorMap';
 import { metricItem, SOURCES } from './perfOverlayFixtures';
 // A byte-identical copy of nexus-service's tests/Nexus.Service.Tests/Fixtures/perf-overlay-sources.json, which pins
@@ -50,10 +52,13 @@ describe('overlayPickerSource on the service fixture', () => {
     expect(fixture.hardware.filter(h => h.id.includes('smart/'))).toEqual([]);
   });
 
-  it('names options as the monitoring picker does: bare name and type, drives and adapters by device', () => {
+  it('names options as the monitoring picker does: bare name and type, drives by device, the network totals bare', () => {
     expect(source.optionsFor('gpu').map(o => o.label)).toContain('Core (Load)');
     expect(source.optionsFor('storage').map(o => o.label)).toEqual(['Windows (C:) Used Space', 'Games (/Volumes/Games) Used Space']);
-    expect(source.optionsFor('network')[0]!.label).toBe('Ethernet Download Speed');
+    expect(source.optionsFor('network').map(o => [o.value, o.label])).toEqual([
+      ['network-total', 'Total'], ['network-in', 'In'], ['network-out', 'Out'],
+    ]);
+    expect(source.optionsFor('network').map(o => o.label)).toEqual(networkSensorOptions().map(o => bareSensorLabel('network', o.label)));
   });
 });
 
