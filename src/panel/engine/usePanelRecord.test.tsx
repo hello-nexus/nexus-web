@@ -88,7 +88,14 @@ describe('usePanelRecord', () => {
     await act(async () => { result.current.refetch(); });
     await waitFor(() => expect(result.current.missing).toBe(true));
     expect(onMissing).toHaveBeenCalledTimes(1);
-    expect(onMissing).toHaveBeenCalledWith(RECORD);
+    expect(onMissing).toHaveBeenCalledWith(RECORD, undefined);
+  });
+
+  it('passes the service surface of a 404 on to the missing callback', async () => {
+    const onMissing = vi.fn();
+    fetchMock.mockResolvedValue({ found: false, status: 404, serviceSurface: 'q60' });
+    renderHook(() => usePanelRecord('dev1', onMissing));
+    await waitFor(() => expect(onMissing).toHaveBeenCalledWith(null, 'q60'));
   });
 
   it('does not report network errors or auth failures as missing', async () => {

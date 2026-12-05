@@ -293,9 +293,17 @@ export interface PanelLayoutState {
 }
 
 
-export default function PanelApp({ deviceId, onRecordMissing }: { deviceId: string; onRecordMissing?: (lastRecord: PanelDeviceRecord | null) => void }) {
+export default function PanelApp({ deviceId, onRecordMissing, onRecordSurface }: {
+  deviceId: string;
+  onRecordMissing?: (lastRecord: PanelDeviceRecord | null, serviceSurface?: string) => void;
+  onRecordSurface?: (surface: PanelSurface) => void;
+}) {
   const recordState = usePanelRecord(deviceId, onRecordMissing);
   const { record, loaded } = recordState;
+  const recordSurface = record?.capabilities?.surface;
+  useEffect(() => {
+    if (recordSurface) onRecordSurface?.(recordSurface);
+  }, [recordSurface, onRecordSurface]);
   // The record's own capabilities where it has them; a viewport inference
   // keeps the panel mounting when the server has no record for this id.
   const caps = record?.capabilities;

@@ -8,6 +8,7 @@ const claimMock = vi.fn();
 const confirmMock = vi.fn();
 const storePhoneTokenMock = vi.fn();
 let sessionToken: string | null = null;
+const multiplexCalls: unknown[][] = [];
 
 vi.mock('../api/panel', () => ({
   allocatePanelDeviceWithStatus: (...args: unknown[]) => allocateMock(...args),
@@ -26,11 +27,18 @@ vi.mock('../api/auth', () => ({
 
 // PanelApp + simulator drag in the whole panel tree; replace with
 // sentinel divs so the test only exercises PanelEntrypoint's state machine.
-let missingRecord: { capabilities?: { surface?: string } } | null = null;
+let missingRecord: { capabilities?: Record<string, unknown> } | null = null;
+let missingServiceSurface: string | undefined;
+let loadedRecordSurface = 'q60';
 vi.mock('../panel/PanelApp', () => ({
-  default: ({ deviceId, onRecordMissing }: { deviceId: string; onRecordMissing?: (r: unknown) => void }) => (
+  default: ({ deviceId, onRecordMissing, onRecordSurface }: {
+    deviceId: string;
+    onRecordMissing?: (r: unknown, serviceSurface?: string) => void;
+    onRecordSurface?: (s: string) => void;
+  }) => (
     <div data-testid="panel-app" data-device-id={deviceId}>
-      <button data-testid="report-missing" onClick={() => onRecordMissing?.(missingRecord)} />
+      <button data-testid="report-missing" onClick={() => onRecordMissing?.(missingRecord, missingServiceSurface)} />
+      <button data-testid="report-surface" onClick={() => onRecordSurface?.(loadedRecordSurface)} />
     </div>
   ),
 }));
@@ -41,7 +49,7 @@ vi.mock('../panel/embed/PanelSimulatorContent', () => ({
 
 vi.mock('../hooks/useMultiplexSocket', () => ({
   MultiplexContext: { Provider: ({ children }: { children: React.ReactNode }) => <>{children}</> },
-  useMultiplexConnection: () => null,
+  useMultiplexConnection: (...args: unknown[]) => { multiplexCalls.push(args); return null; },
 }));
 
 vi.mock('../hooks/useUiSettings', () => ({
@@ -64,6 +72,9 @@ beforeEach(() => {
   confirmMock.mockReset();
   storePhoneTokenMock.mockReset();
   missingRecord = null;
+  missingServiceSurface = undefined;
+  loadedRecordSurface = 'q60';
+  multiplexCalls.length = 0;
   // history.replaceState is called by finish(); spy so we can assert the
   // redirect to /panel/<id> happened without polluting jsdom navigation.
   vi.spyOn(window.history, 'replaceState').mockImplementation(() => {});
@@ -731,6 +742,35 @@ describe('PanelEntrypoint stale URL record', () => {
     }
   });
 
+  it('keeps the capabilities the page last saw when it re-allocates', async () => {
+    const caps = { surface: 'q60', grid: '2x4', cssWidth: 720, cssHeight: 1280, dpr: 1.5 };
+    missingRecord = { capabilities: caps };
+    allocateMock.mockResolvedValueOnce({ ok: true, record: { id: FRESH_ID } });
+    renderUrlPanel();
+    reportMissing();
+
+    await waitFor(() => expect(allocateMock).toHaveBeenCalledTimes(1));
+    expect(allocateMock.mock.calls[0][0]).toEqual(caps);
+  });
+
+  it('takes the surface from the service when no record and no hint are in hand', async () => {
+    missingServiceSurface = 'q60';
+    allocateMock.mockResolvedValueOnce({ ok: true, record: { id: FRESH_ID } });
+    renderUrlPanel(false, null);
+    reportMissing();
+
+    await waitFor(() => expect(allocateMock).toHaveBeenCalledTimes(1));
+    expect(allocateMock.mock.calls[0][0]).toEqual({ surface: 'q60' });
+  });
+
+  it.each(['phone', 'monitor', 'desktop'])('does not reallocate when the service names %s', async (surface) => {
+    missingServiceSurface = surface;
+    renderUrlPanel(false, null);
+    reportMissing();
+    await Promise.resolve();
+    expect(allocateMock).not.toHaveBeenCalled();
+  });
+
   it('makes one attempt per stale id', async () => {
     allocateMock.mockResolvedValue({ ok: false, status: 500 });
     renderUrlPanel();
@@ -742,5 +782,27 @@ describe('PanelEntrypoint stale URL record', () => {
     reportMissing();
     await Promise.resolve();
     expect(allocateMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('PanelEntrypoint cabled redial', () => {
+  const lastWired = () => multiplexCalls[multiplexCalls.length - 1][1];
+  const renderPanel = () =>
+    render(
+      <PanelEntrypoint initialDeviceId={STALE_ID} isPhonePair={false} pairToken={null} pairDeviceId={null} pairSpki={null} surfaceHint={null} />,
+    );
+
+  it('goes cabled once the record says q60, whatever the viewport guess was', () => {
+    renderPanel();
+    expect(lastWired()).toBe(false);
+    fireEvent.click(screen.getByTestId('report-surface'));
+    expect(lastWired()).toBe(true);
+  });
+
+  it('stays uncabled for a phone record', () => {
+    loadedRecordSurface = 'phone';
+    renderPanel();
+    fireEvent.click(screen.getByTestId('report-surface'));
+    expect(lastWired()).toBe(false);
   });
 });

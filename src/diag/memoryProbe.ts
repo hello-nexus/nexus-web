@@ -31,6 +31,9 @@ export interface MemSample {
   connected: boolean;
   topics: number;
   listeners: number;
+  viewportW?: number;
+  viewportH?: number;
+  dpr?: number;
 }
 
 // Decide whether `next` differs from the last EMITTED sample enough to log.
@@ -61,6 +64,9 @@ function takeSample(startedAt: number): MemSample {
     connected: multiplexDiag.connected,
     topics: multiplexDiag.topics,
     listeners: multiplexDiag.listeners,
+    viewportW: window.innerWidth,
+    viewportH: window.innerHeight,
+    dpr: window.devicePixelRatio,
   };
 }
 

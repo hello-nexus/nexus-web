@@ -35,8 +35,10 @@ import { framePacingQuery } from '../lib/framePacer';
 type PanelFailureKind = 'auth' | 'network' | 'pair-expired' | 'pair-denied' | 'pair-update-required';
 type PanelEntrypointState = 'claiming' | 'allocating' | 'ready' | 'failed';
 
-export function PanelWrapper({ deviceId, wired = false, onRecordMissing }: { deviceId: string; wired?: boolean; onRecordMissing?: (lastRecord: PanelDeviceRecord | null) => void }) {
-  const multiplex = useMultiplexConnection(true, wired);
+export function PanelWrapper({ deviceId, wired = false, onRecordMissing }: { deviceId: string; wired?: boolean; onRecordMissing?: (lastRecord: PanelDeviceRecord | null, serviceSurface?: string) => void }) {
+  // The record's own surface decides cabled redialing; the viewport guess that seeds `wired` misreads a Q60 at its CSS size.
+  const [recordSurface, setRecordSurface] = useState<PanelSurface | null>(null);
+  const multiplex = useMultiplexConnection(true, recordSurface ? isWiredPanel(recordSurface) : wired);
   useMonitoringStoreBridge(multiplex);
   // Set only by the macOS overlay helper's kiosk URL (engine/touchViaPointer).
   const touchViaPointer = useMemo(() => readTouchViaPointerFlag(), []);
@@ -44,7 +46,7 @@ export function PanelWrapper({ deviceId, wired = false, onRecordMissing }: { dev
     <MultiplexContext.Provider value={multiplex}>
       <UiSettingsProvider serviceOnline={true} manageDom={false}>
         <TouchViaPointerContext.Provider value={touchViaPointer}>
-          <PanelApp deviceId={deviceId} onRecordMissing={onRecordMissing} />
+          <PanelApp deviceId={deviceId} onRecordMissing={onRecordMissing} onRecordSurface={setRecordSurface} />
         </TouchViaPointerContext.Provider>
       </UiSettingsProvider>
     </MultiplexContext.Provider>
@@ -270,16 +272,16 @@ export function PanelEntrypoint({ initialDeviceId, isPhonePair, pairToken, pairD
 
   const staleIdsTried = useRef(new Set<string>());
   // The URL id names a record this service no longer has (an OS switch left the old page live): take the host's single record for this panel type.
-  const reallocateMissingRecord = useCallback((lastRecord: PanelDeviceRecord | null) => {
+  const reallocateMissingRecord = useCallback((lastRecord: PanelDeviceRecord | null, serviceSurface?: string) => {
     if (!deviceId || staleIdsTried.current.has(deviceId)) return;
-    const unrecordedSurface = surfaceHint ?? (isQSeriesViewport(window.innerWidth, window.innerHeight) ? 'q60' : null);
+    // With no record in hand: the launcher's hint, then the service's word for a request over the Q-series tunnel, then the exact native size.
+    const unrecordedSurface = surfaceHint ?? serviceSurface ?? (isQSeriesViewport(window.innerWidth, window.innerHeight) ? 'q60' : null);
     const surface = lastRecord?.capabilities?.surface ?? unrecordedSurface;
     if (!surface || !SINGLE_RECORD_PANEL_SURFACES.has(surface)) return;
     staleIdsTried.current.add(deviceId);
     const staleId = deviceId;
-    const capabilities = surface === inferredSurface
-      ? viewportCapabilities ?? { surface }
-      : { surface };
+    // The service replaces a record's capabilities on allocate, so carry the ones this page last saw rather than a viewport guess.
+    const capabilities = lastRecord?.capabilities ?? { surface: surface as PanelSurface };
     void allocatePanelDeviceWithStatus(capabilities).then(result => {
       if (!result.ok) return;
       forgetCachedPanelDeviceId(staleId);
@@ -288,7 +290,7 @@ export function PanelEntrypoint({ initialDeviceId, isPhonePair, pairToken, pairD
       window.history.replaceState(null, '', target);
       setDeviceId(result.record.id);
     });
-  }, [deviceId, inferredSurface, surfaceHint, viewportCapabilities]);
+  }, [deviceId, surfaceHint]);
 
   const retry = useCallback(() => {
     setFailureDetail('');

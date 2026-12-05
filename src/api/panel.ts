@@ -446,9 +446,12 @@ export const resetPanelDeviceHardware = (id: string) =>
 export const factoryResetPanelDevice = (id: string): Promise<unknown | null> =>
   postService(`/panel/devices/${encodeURIComponent(id)}/factory-reset`, {});
 
+// Set by the service on a 404 served over the Q-series tunnel listener: the surface of the panel that asked.
+const PANEL_SURFACE_HEADER = 'X-Nexus-Panel-Surface';
+
 export type PanelDeviceFetchResult =
   | { found: true; record: PanelDeviceRecord }
-  | { found: false; status: number };
+  | { found: false; status: number; serviceSurface?: string };
 
 // Status-aware variants so usePanelLayout can distinguish a 404 ("device
 // record was wiped, e.g. after a profile switch") from a network failure.
@@ -483,7 +486,7 @@ export async function fetchPanelDeviceWithStatus(id: string): Promise<PanelDevic
         res = await fetch(url, buildInit());
       }
     }
-    if (res.status === 404) return { found: false, status: 404 };
+    if (res.status === 404) return { found: false, status: 404, serviceSurface: res.headers.get(PANEL_SURFACE_HEADER) ?? undefined };
     if (!res.ok) return { found: false, status: res.status };
     return { found: true, record: canonicalPanelRecord((await res.json()) as PanelDeviceRecord) };
   } catch {

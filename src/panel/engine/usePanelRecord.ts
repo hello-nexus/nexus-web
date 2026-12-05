@@ -28,7 +28,7 @@ export const INERT_PANEL_RECORD: PanelRecordState = {
  */
 export function usePanelRecord(
   deviceId: string | null,
-  onMissing?: (lastRecord: PanelDeviceRecord | null) => void,
+  onMissing?: (lastRecord: PanelDeviceRecord | null, serviceSurface?: string) => void,
 ): PanelRecordState {
   const [record, setRecord] = useState<PanelDeviceRecord | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -73,7 +73,7 @@ export function usePanelRecord(
       } else if (result.status === 404) {
         attempt.current = 0;
         setMissing(true);
-        onMissingRef.current?.(lastRecord.current);
+        onMissingRef.current?.(lastRecord.current, result.serviceSurface);
       } else {
         retryLater();
         return;
