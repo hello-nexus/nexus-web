@@ -1,54 +1,73 @@
 import { describe, expect, it } from 'vitest';
-import { categoryForMetricGroup, categoryOfSensorId, pickerStateFor, PICKER_CATEGORIES, serviceSensorId } from './perfOverlaySensorMap';
+import type { PerfOverlaySources } from '../../../api/perfOverlay';
+import { CATEGORY_LABEL_KEYS, DEVICE_OPTION_KEYS } from '../../../panel/widgets/monitoring/sensorPicker';
+import { metricValue, overlayPickerSource, parseMetricValue, pickerStateFor } from './perfOverlaySensorMap';
 import { metricItem, SOURCES } from './perfOverlayFixtures';
+// A byte-identical copy of nexus-service's tests/Nexus.Service.Tests/Fixtures/perf-overlay-sources.json, which pins
+// the service's GET /perf-overlay/sources output; update both together.
+import serviceSources from './__fixtures__/perf-overlay-sources.json';
 
-const listFor = (category: string) => (category === 'gpu' ? [{ value: 'gpu/0/fan/1', label: 'GPU Fan 1' }] : category === 'motherboard' ? [{ value: 'mb/fan/3', label: 'System Fan 3' }] : []);
+const name = (id: string, serviceName: string) => `${id}|${serviceName}`;
+const fixture = serviceSources as PerfOverlaySources;
 
-describe('picker categories', () => {
-  it('offers only the categories built from the hardware list itself', () => {
-    expect(PICKER_CATEGORIES).toEqual(['cpu', 'gpu', 'memory', 'motherboard', 'storage']);
-  });
-
-  it('opens a metric on the category of its group', () => {
-    expect(categoryForMetricGroup('gpu')).toBe('gpu');
-    expect(categoryForMetricGroup('memory')).toBe('memory');
-    expect(categoryForMetricGroup('fps')).toBe('cpu');
-    expect(categoryForMetricGroup(undefined)).toBe('cpu');
-  });
-
-  it('finds the category that lists a stored sensor id, or none', () => {
-    expect(categoryOfSensorId('mb/fan/3', listFor)).toBe('motherboard');
-    expect(categoryOfSensorId('nope', listFor)).toBeNull();
-  });
-
-  it('describes an item for the picker', () => {
-    expect(pickerStateFor(metricItem('a', 'gpu.fan', 'GPU'), SOURCES, listFor)).toEqual({ category: 'gpu', sensor: '' });
-    expect(pickerStateFor({ id: 's', label: 'FAN', sensor: 'mb/fan/3', show: 'number', color: null }, SOURCES, listFor)).toEqual({ category: 'motherboard', sensor: 'mb/fan/3' });
+describe('metric values', () => {
+  it('round-trips a metric and leaves a sensor id alone', () => {
+    expect(parseMetricValue(metricValue('gpu.fan'))).toBe('gpu.fan');
+    expect(parseMetricValue('gpu/0/fan/1')).toBeNull();
   });
 });
 
-describe('a row with both', () => {
-  it('opens on its sensor override, and on its metric group when the override is null', () => {
-    const both = { ...metricItem('a', 'gpu.fan', 'GPU'), sensor: 'mb/fan/3' };
-    expect(pickerStateFor(both, SOURCES, listFor)).toEqual({ category: 'motherboard', sensor: 'mb/fan/3' });
-    expect(pickerStateFor({ ...both, sensor: null }, SOURCES, listFor)).toEqual({ category: 'gpu', sensor: '' });
+describe('overlayPickerSource on the service fixture', () => {
+  const source = overlayPickerSource(fixture, name);
+
+  it('labels every hardware kind the service sends with a monitoring picker category', () => {
+    for (const hardware of fixture.hardware) {
+      expect(DEVICE_OPTION_KEYS).toContain(hardware.kind);
+      expect(CATEGORY_LABEL_KEYS[hardware.kind as keyof typeof CATEGORY_LABEL_KEYS]).toBeTruthy();
+    }
+  });
+
+  it('offers Quick first, then every hardware kind in the monitoring picker order', () => {
+    expect(source.categories).toEqual([
+      'quick', 'cpu', 'gpu', 'gpu2', 'igpu', 'memory', 'memoryModule', 'motherboard', 'storage', 'network',
+      'battery', 'cooler', 'fanSensors', 'psu', 'embeddedController',
+    ]);
+  });
+
+  it('puts every metric the service supplies under Quick, frame stats first', () => {
+    const quick = source.optionsFor('quick');
+    const supplied = [...fixture.frame, ...fixture.metrics].filter(m => m.available);
+    expect(quick.map(o => o.value)).toEqual(supplied.map(m => metricValue(m.metric)));
+    expect(quick[0]).toEqual({ value: 'm:fps', label: 'fps|FPS' });
+  });
+
+  it('lists every sensor the service lists, and nothing it leaves out', () => {
+    const listed = source.categories.flatMap(c => source.optionsFor(c)).map(o => o.value).filter(v => parseMetricValue(v) === null);
+    expect(listed.sort()).toEqual(fixture.hardware.flatMap(h => h.sensors.map(s => s.id)).sort());
+    expect(source.categories).not.toContain('smart');
+  });
+
+  it('names options as the monitoring picker does: bare name and type, drives and adapters by device', () => {
+    expect(source.optionsFor('gpu').map(o => o.label)).toContain('Core (Load)');
+    expect(source.optionsFor('storage')[0]!.label).toBe('Windows (C:) Used Space');
+    expect(source.optionsFor('network')[0]!.label).toBe('Ethernet Download Speed');
   });
 });
 
-describe('serviceSensorId', () => {
-  const resolved = { name: 'System Fan 3', type: 'Fan', parent: { id: 'x', name: 'z790 board' } };
+describe('overlayPickerSource', () => {
+  it('leaves out a metric this PC cannot supply and offers nothing before the sources arrive', () => {
+    expect(overlayPickerSource(SOURCES, name).optionsFor('quick').map(o => o.value)).not.toContain('m:cpu.power');
+    expect(overlayPickerSource(null, name).categories).toEqual([]);
+  });
+});
 
-  it('keeps an id the service lists', () => {
-    expect(serviceSensorId('gpu/0/fan/1', undefined, SOURCES)).toBe('gpu/0/fan/1');
+describe('pickerStateFor', () => {
+  it('opens a metric row on Quick at its metric, so a GPU temp row still lists every hardware sensor', () => {
+    expect(pickerStateFor(metricItem('a', 'gpu.temp', 'GPU'), SOURCES)).toEqual({ category: 'quick', sensor: 'm:gpu.temp' });
   });
 
-  it('maps an id the service does not list through the hardware and sensor name', () => {
-    expect(serviceSensorId('other-id', resolved, SOURCES)).toBe('mb/fan/3');
-  });
-
-  it('refuses a choice it cannot match, and everything before the sources arrive', () => {
-    expect(serviceSensorId('other-id', { ...resolved, name: 'Missing' }, SOURCES)).toBeNull();
-    expect(serviceSensorId('other-id', undefined, SOURCES)).toBeNull();
-    expect(serviceSensorId('gpu/0/fan/1', undefined, null)).toBeNull();
+  it('opens a sensor row, with or without a metric fallback, on its hardware kind', () => {
+    expect(pickerStateFor({ id: 's', label: 'FAN', sensor: 'mb/fan/3', show: 'number', color: null }, SOURCES)).toEqual({ category: 'motherboard', sensor: 'mb/fan/3' });
+    expect(pickerStateFor({ ...metricItem('a', 'gpu.fan', 'GPU'), sensor: 'gpu/0/fan/1' }, SOURCES)).toEqual({ category: 'gpu', sensor: 'gpu/0/fan/1' });
   });
 });

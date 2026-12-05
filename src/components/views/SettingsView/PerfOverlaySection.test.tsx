@@ -26,27 +26,22 @@ vi.mock('../../../api/perfOverlay', async importOriginal => ({
   deletePerfOverlayPreset: vi.fn(),
 }));
 
-// The shared sensor picker reads live sensors over the socket; a stand-in shows what it was given and reports a choice.
+// A stand-in for the shared picker: it shows what it was given and reports a choice.
 vi.mock('../../../panel/widgets/monitoring/picker/SensorPicker', () => ({
-  useSensorLookup: () => ({ sensors: {}, extras: {}, networkSensors: [], resolve: () => undefined }),
-  SensorPicker: ({ category, sensor, sensorTypes, automatic, categories, disabled, placeholder, onChange }: {
-    category: string; sensor: string; sensorTypes?: string[]; automatic?: { label: string; active: boolean; onSelect: () => void }; categories?: string[]; disabled?: boolean; placeholder?: string;
+  SensorPicker: ({ source, category, sensor, disabled, placeholder, onChange }: {
+    source?: { categories: readonly string[]; optionsFor: (c: string) => { value: string }[] }; category: string; sensor: string; disabled?: boolean; placeholder?: string;
     onChange: (s: { category: string; sensor: string }, r: unknown) => void;
   }) => (
     <div
-      data-testid="sensor-picker" data-category={category} data-sensor={sensor} data-types={(sensorTypes ?? []).join(',')}
-      data-automatic={automatic?.label ?? ''} data-auto-active={automatic?.active ? 'true' : 'false'} data-categories={(categories ?? []).join(',')} data-disabled={disabled ? 'true' : 'false'} data-placeholder={placeholder ?? ''}
+      data-testid="sensor-picker" data-category={category} data-sensor={sensor} data-categories={(source?.categories ?? []).join(',')}
+      data-options={(source?.optionsFor(category) ?? []).map(o => o.value).join(',')} data-disabled={disabled ? 'true' : 'false'} data-placeholder={placeholder ?? ''}
     >
-      <button type="button" onClick={() => onChange({ category, sensor: 'mb/fan/3' }, { name: 'System Fan 3', type: 'Fan', parent: { id: 'mb', name: 'Z790 Board' } })}>pick-mb-fan</button>
+      <button type="button" onClick={() => onChange({ category, sensor: 'mb/fan/3' }, undefined)}>pick-mb-fan</button>
       <button type="button" onClick={() => onChange({ category, sensor: 'unknown-id' }, undefined)}>pick-unknown</button>
-      <button type="button" onClick={() => automatic?.onSelect()}>pick-auto</button>
+      <button type="button" onClick={() => onChange({ category, sensor: 'm:gpu.load' }, undefined)}>pick-gpu-load</button>
       <button type="button" onClick={() => onChange({ category: 'gpu', sensor: 'gpu/0/fan/1' }, undefined)}>pick-other-category</button>
     </div>
   ),
-}));
-vi.mock('../../../panel/widgets/monitoring/sensorPicker', async importOriginal => ({
-  ...(await importOriginal<typeof import('../../../panel/widgets/monitoring/sensorPicker')>()),
-  sensorsForDevice: (_s: unknown, _n: unknown, _e: unknown, d: string) => (d === 'motherboard' ? [{ value: 'mb/fan/3', label: 'System Fan 3' }] : d === 'gpu' ? [{ value: 'gpu/0/fan/1', label: 'GPU Fan 1' }] : []),
 }));
 
 const topic = vi.hoisted(() => ({ cbs: {} as Record<string, () => void> }));
@@ -350,10 +345,13 @@ describe('PerfOverlaySection', () => {
       expect(caption).toBeTruthy();
     });
 
-    it('disables the sensor picker for a frame stat row', async () => {
+    it('lets a frame stat row pick any source, on Quick at its metric', async () => {
       await openModal({ items: [metricItem('i1', 'fps', 'FPS')] });
       fireEvent.click(rowButton(/item\.fps/));
-      expect(screen.getByTestId('sensor-picker')).toHaveAttribute('data-disabled', 'true');
+      const picker = screen.getByTestId('sensor-picker');
+      expect(picker).toHaveAttribute('data-disabled', 'false');
+      expect(picker).toHaveAttribute('data-category', 'quick');
+      expect(picker).toHaveAttribute('data-sensor', 'm:fps');
     });
 
     it('shows a name the user set verbatim, and refuses a name another preset shows', async () => {
@@ -461,34 +459,32 @@ describe('PerfOverlaySection', () => {
       await waitFor(() => expect(lastPatch().items!.map(i => i.id)).toEqual(['i4', 'i3', 'i2', 'i1']));
     });
 
-    it('gives a metric row the shared picker: its own category, only fitting sensor types, and Auto with the resolved name', async () => {
-      await openModal({ items: [metricItem('i1', 'gpu.fan', 'GPU')] });
-      fireEvent.click(rowButton(/gpu\.fan/));
+    it('gives a metric row one picker: Quick at its metric, then every hardware kind, with no type filter', async () => {
+      await openModal({ items: [metricItem('i1', 'gpu.temp', 'GPU')] });
+      fireEvent.click(rowButton(/gpu\.temp/));
       const picker = screen.getByTestId('sensor-picker');
-      expect(picker).toHaveAttribute('data-category', 'gpu');
-      expect(picker).toHaveAttribute('data-types', 'Fan');
-      expect(picker).toHaveAttribute('data-automatic', 'settings.perfOverlay.data.sensorAuto:GPU Fan 1');
-      expect(picker).toHaveAttribute('data-categories', 'cpu,gpu,memory,motherboard,storage');
+      expect(picker).toHaveAttribute('data-category', 'quick');
+      expect(picker).toHaveAttribute('data-sensor', 'm:gpu.temp');
+      expect(picker).toHaveAttribute('data-categories', 'quick,gpu,motherboard,storage');
+      expect(picker.getAttribute('data-options')).toContain('m:gpu.load');
       expect(picker).toHaveAttribute('data-disabled', 'false');
     });
 
-    it('points a metric row at a sensor: the sensor overrides and the metric stays as the Auto fallback', async () => {
+    it('points a metric row at a sensor: the sensor overrides and the metric stays as its fallback', async () => {
       await openModal({ items: [metricItem('i1', 'gpu.fan', 'GPU')] });
       fireEvent.click(rowButton(/gpu\.fan/));
-      expect(screen.getByTestId('sensor-picker')).toHaveAttribute('data-auto-active', 'true');
       fireEvent.click(screen.getByRole('button', { name: 'pick-mb-fan' }));
       await waitFor(() => expect(lastPatch().items![0]).toEqual({ id: 'i1', label: 'GPU', metric: 'gpu.fan', sensor: 'mb/fan/3', show: 'number' }));
     });
 
-    it('returns an overridden row to Auto with a null sensor, keeping the metric', async () => {
+    it('a Quick pick replaces the metric and clears a sensor override', async () => {
       await openModal({ items: [{ ...metricItem('i1', 'gpu.fan', 'GPU'), sensor: 'mb/fan/3' }] });
       fireEvent.click(rowButton(/System Fan 3/));
       const picker = screen.getByTestId('sensor-picker');
-      expect(picker).toHaveAttribute('data-auto-active', 'false');
       expect(picker).toHaveAttribute('data-category', 'motherboard');
       expect(picker).toHaveAttribute('data-sensor', 'mb/fan/3');
-      fireEvent.click(screen.getByRole('button', { name: 'pick-auto' }));
-      await waitFor(() => expect(lastPatch().items![0]).toEqual({ id: 'i1', label: 'GPU', metric: 'gpu.fan', sensor: null, show: 'number' }));
+      fireEvent.click(screen.getByRole('button', { name: 'pick-gpu-load' }));
+      await waitFor(() => expect(lastPatch().items![0]).toEqual({ id: 'i1', label: 'GPU', metric: 'gpu.load', sensor: null, show: 'number' }));
     });
 
     it('shows the sensor name on a collapsed row when overridden, else the metric name', async () => {
@@ -498,13 +494,12 @@ describe('PerfOverlaySection', () => {
       expect(rows()[1]).toHaveTextContent('item.gpu.temp');
     });
 
-    it('shows a sensor row on the category that lists its sensor, with no Auto', async () => {
+    it('shows a sensor row on the hardware kind that lists its sensor', async () => {
       await openModal({ items: [{ id: 'i1', label: 'CASE', sensor: 'mb/fan/3', show: 'number', color: null }] });
       fireEvent.click(rowButton(/System Fan 3|mb\/fan\/3/));
       const picker = screen.getByTestId('sensor-picker');
       expect(picker).toHaveAttribute('data-category', 'motherboard');
       expect(picker).toHaveAttribute('data-sensor', 'mb/fan/3');
-      expect(picker).toHaveAttribute('data-automatic', '');
     });
 
     it('ignores a picker choice the service has no sensor for', async () => {
@@ -514,11 +509,12 @@ describe('PerfOverlaySection', () => {
       expect(patchPerfOverlay).not.toHaveBeenCalled();
     });
 
-    it('adds a row with a metric picker and the sensor picker, and only creates the item once a source is picked', async () => {
+    it('adds a row with one picker on Quick, and only creates the item once a source is picked', async () => {
       await openModal();
       fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.add' }));
       expect(patchPerfOverlay).not.toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: 'settings.perfOverlay.data.metric' })).toBeInTheDocument();
+      expect(screen.getAllByTestId('sensor-picker')).toHaveLength(1);
+      expect(screen.getByTestId('sensor-picker')).toHaveAttribute('data-category', 'quick');
       expect(screen.getByTestId('sensor-picker')).toHaveAttribute('data-placeholder', 'settings.perfOverlay.data.pickSensor');
       fireEvent.click(screen.getByRole('button', { name: 'pick-mb-fan' }));
       await waitFor(() => expect(lastPatch().items!.at(-1)).toEqual({ id: 'i5', label: 'MB', sensor: 'mb/fan/3', show: 'number', color: null }));
@@ -533,12 +529,11 @@ describe('PerfOverlaySection', () => {
       await waitFor(() => expect(screen.getByTestId('sensor-picker')).toHaveAttribute('data-category', 'gpu'));
     });
 
-    it('adds a metric with its group label and the first allowed mode', async () => {
+    it('adds a Quick metric with its group label and the first allowed mode', async () => {
       await openModal();
       fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.add' }));
-      fireEvent.click(screen.getByRole('button', { name: 'settings.perfOverlay.data.metric' }));
-      fireEvent.click(await screen.findByRole('option', { name: 'settings.perfOverlay.item.ram.used' }));
-      await waitFor(() => expect(lastPatch().items!.at(-1)).toMatchObject({ metric: 'ram.used', label: 'RAM', show: 'number' }));
+      fireEvent.click(screen.getByRole('button', { name: 'pick-gpu-load' }));
+      await waitFor(() => expect(lastPatch().items!.at(-1)).toMatchObject({ metric: 'gpu.load', label: 'GPU', show: 'number' }));
     });
 
     it('cancels an added row with Remove, sending nothing', async () => {

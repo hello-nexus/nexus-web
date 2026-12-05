@@ -14,6 +14,12 @@ import styles from './SensorPicker.module.scss';
 
 const AUTOMATIC_VALUE = '__automatic__';
 
+/** A caller's own option list in place of the live monitoring sensors: its categories (DeviceKey values, shown with the monitoring labels) and each one's options. */
+export interface SensorPickerSource {
+  categories: readonly string[];
+  optionsFor: (category: string) => SensorOption[];
+}
+
 export interface SensorSelection {
   category: string;
   sensor: string;
@@ -39,9 +45,11 @@ export function useSensorLookup() {
  * receives the resolved sensor (undefined while it has no reading) so a caller
  * can derive a default range.
  */
-export function SensorPicker({ lookup, category, sensor, onChange, disabled, className, categories, sensorTypes, automatic, isUnavailable, unavailableSuffix, placeholder }: {
-  /** The caller's own useSensorLookup, so a row subscribes to the sensors once. */
-  lookup: ReturnType<typeof useSensorLookup>;
+export function SensorPicker({ lookup, source, category, sensor, onChange, disabled, className, categories, sensorTypes, automatic, isUnavailable, unavailableSuffix, placeholder }: {
+  /** The caller's own useSensorLookup, so a row subscribes to the sensors once; omitted when `source` supplies the options. */
+  lookup?: ReturnType<typeof useSensorLookup>;
+  /** Replaces the live monitoring sensors; `onChange` then receives no resolved sensor. */
+  source?: SensorPickerSource;
   category: string;
   sensor: string;
   onChange: (selection: SensorSelection, resolved: HardwareSensor | undefined) => void;
@@ -60,22 +68,27 @@ export function SensorPicker({ lookup, category, sensor, onChange, disabled, cla
   placeholder?: string;
 }) {
   const { t } = useTranslation();
-  const { sensors, extras, networkSensors, resolve } = lookup;
+  const sensors = lookup?.sensors;
+  const extras = lookup?.extras ?? EMPTY_SENSOR_EXTRAS;
+  const networkSensors = lookup?.networkSensors ?? [];
+  const resolve = (c: string, id: string) => lookup?.resolve(c, id);
   // A fan probe saved under Cooler before it had its own category reads, and shows, as a fan sensor.
-  const device = fanProbeAlias(category as DeckMonitoringCategory, sensor, extras) as DeckMonitoringCategory;
+  const device = (source ? category : fanProbeAlias(category as DeckMonitoringCategory, sensor, extras)) as DeckMonitoringCategory;
   const savedKey = device === category ? sensor : currentFanProbeName(sensor);
   // FPS has no reading the lighting service can resolve, so it is not offered.
   const optionsFor = (d: DeckMonitoringCategory) => {
-    const all = sensorsForDevice(sensors, networkSensors, extras, d);
+    const all = source ? source.optionsFor(d) : sensors ? sensorsForDevice(sensors, networkSensors, extras, d) : [];
     return sensorTypes ? all.filter(o => o.type !== undefined && sensorTypes.includes(o.type)) : all;
   };
   const allUnavailable = (d: string) => {
     const options = optionsFor(d as DeckMonitoringCategory);
     return !!isUnavailable && options.length > 0 && options.every(o => isUnavailable(d, o));
   };
-  const categoryOptions = visibleDeviceKeys(DECK_MONITORING_CATEGORIES, device, sensors, networkSensors, extras)
+  const categoryKeys = source ? (source.categories.includes(device) ? source.categories : [device, ...source.categories])
+    : sensors ? visibleDeviceKeys(DECK_MONITORING_CATEGORIES, device, sensors, networkSensors, extras) : [];
+  const categoryOptions = categoryKeys
     .filter(c => c !== 'fps' && (!categories || c === device || categories.includes(c)))
-    .map(c => ({ value: c, label: t(CATEGORY_LABEL_KEYS[c]), disabled: c !== device && allUnavailable(c) }));
+    .map(c => ({ value: c, label: t(CATEGORY_LABEL_KEYS[c as keyof typeof CATEGORY_LABEL_KEYS]), disabled: c !== device && allUnavailable(c) }));
   const marked = (d: string, options: SensorOption[]): SensorOption[] => isUnavailable
     ? options.map(o => isUnavailable(d, o) ? { ...o, disabled: true, label: unavailableSuffix ? `${o.label} (${unavailableSuffix})` : o.label } : o)
     : options;
@@ -84,7 +97,7 @@ export function SensorPicker({ lookup, category, sensor, onChange, disabled, cla
   const listed = sensorOptions.some(o => o.value === savedKey || o.sensorName === savedKey);
   const sensorValue = automatic?.active ? AUTOMATIC_VALUE : listed ? selectedSensorValue(sensorOptions, savedKey) : '';
   // "Missing" needs a loaded extras frame: before the first one a saved sensor is just not listed yet.
-  const sensorMissing = !!sensor && !listed && isExtrasBackedDevice(device) && extras !== EMPTY_SENSOR_EXTRAS;
+  const sensorMissing = !!sensor && !listed && (!!source || (isExtrasBackedDevice(device) && extras !== EMPTY_SENSOR_EXTRAS));
 
   const pickCategory = (next: string) => {
     const options = optionsFor(next as DeckMonitoringCategory).filter(o => !isUnavailable?.(next, o));

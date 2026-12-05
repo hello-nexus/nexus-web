@@ -6,26 +6,19 @@ import {
 } from '../../../api/perfOverlay';
 import { Button } from '../../common/Button/Button';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
-import { Select } from '../../common/Select/Select';
-import { SensorPicker, useSensorLookup } from '../../../panel/widgets/monitoring/picker/SensorPicker';
-import { sensorsForDevice } from '../../../panel/widgets/monitoring/sensorPicker';
-import type { DeckMonitoringCategory } from '../../../panel/widgets/deck/types';
-import type { SensorOption } from '../../../panel/widgets/monitoring/sensorPicker';
+import { SensorPicker, type SensorPickerSource } from '../../../panel/widgets/monitoring/picker/SensorPicker';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { SortableList, type SortableRowArgs } from '../../common/SortableList/SortableList';
 import { TextInput } from '../../common/TextInput/TextInput';
 import { useTranslation } from '../../../lib/i18n';
 import {
-  allMetricSources, allowedModes, clampLabel, defaultMetricLabel, defaultSensorLabel, findSensor, itemLabelKey, matchingSensorTypes, modeLabelKey, newItemId, removeItem, sensorOf,
+  allMetricSources, allowedModes, clampLabel, defaultMetricLabel, defaultSensorLabel, findSensor, itemLabelKey, modeLabelKey, newItemId, removeItem, sensorOf,
   reorderItems, sourceMissing, updateItem,
 } from './perfOverlayMetrics';
 import { itemColorDraftKey, type PerfOverlayDrafts } from './perfOverlayDrafts';
-import { metricOptions, parseMetricValue } from './perfOverlaySourceOptions';
-import { PICKER_CATEGORIES, pickerStateFor, serviceSensorId } from './perfOverlaySensorMap';
+import { overlayPickerSource, parseMetricValue, pickerStateFor, QUICK_CATEGORY } from './perfOverlaySensorMap';
 import { PerfOverlayColorButton } from './PerfOverlayColorButton';
 import styles from './PerfOverlayModal.module.scss';
-
-const MENU_ALIGN_END = 'end' as const;
 
 interface DataListProps {
   state: PerfOverlayState;
@@ -39,13 +32,13 @@ interface DataListProps {
 
 /**
  * The shown items as a drag-sortable list of calm one-liners. Clicking a row opens its options under it, one row at a
- * time. "Add" appends a row already open on its sensor picker; it only becomes an item once a source is picked.
+ * time. "Add" appends a row already open on its picker; it only becomes an item once a source is picked.
  */
 export function PerfOverlayDataList({ state, sources, store, disabled, send, reset }: DataListProps) {
   const { t } = useTranslation();
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [addCategory, setAddCategory] = useState<string>(PICKER_CATEGORIES[0]);
+  const [addCategory, setAddCategory] = useState<string>(QUICK_CATEGORY);
   const addRef = useRef<HTMLDivElement>(null);
   const items = state.items;
 
@@ -60,13 +53,13 @@ export function PerfOverlayDataList({ state, sources, store, disabled, send, res
     const metric = sources ? allMetricSources(sources).find(m => m.metric === item.metric) : undefined;
     return metricName(item.metric ?? '', metric?.name);
   };
-  const lookup = useSensorLookup();
-  const listFor = (category: string) => sensorsForDevice(lookup.sensors, lookup.networkSensors, lookup.extras, category as DeckMonitoringCategory);
-  const autoLabel = (resolved: string | null) => (resolved ? t('settings.perfOverlay.data.sensorAuto', { name: resolved }) : t('settings.perfOverlay.data.sensorAutoPlain'));
+  const pickerSource = overlayPickerSource(sources, metricName);
 
-  // A sensor overrides the metric, which stays as the Auto fallback; Auto (null) clears the override.
-  const applySource = (item: PerfOverlayItem, sensor: string | null) => {
-    const next: PerfOverlayItem = { ...item, sensor };
+  // A sensor overrides the metric, which stays as its fallback; a Quick metric replaces both.
+  const applySource = (item: PerfOverlayItem, value: string) => {
+    const metric = parseMetricValue(value);
+    if (metric === null && !(sources && findSensor(sources, value))) return;
+    const next: PerfOverlayItem = metric !== null ? { ...item, metric, sensor: null } : { ...item, sensor: value };
     const modes = allowedModes(next, sources);
     send({ items: updateItemFull(items, next, modes.includes(next.show) ? next.show : (modes[0] ?? 'number')) });
   };
@@ -142,14 +135,12 @@ export function PerfOverlayDataList({ state, sources, store, disabled, send, res
             modes={modes}
             missing={missing}
             sources={sources}
-            lookup={lookup}
-            listFor={listFor}
-            autoLabel={autoLabel}
+            pickerSource={pickerSource}
             store={store}
             valueColor={state.valueColor}
             disabled={disabled}
             onLabel={label => send({ items: updateItem(items, id, { label }) })}
-            onSource={sensor => applySource(item, sensor)}
+            onSource={value => applySource(item, value)}
             onMode={show => send({ items: updateItem(items, id, { show }) })}
             onColor={color => send({ items: updateItem(items, id, { color }) })}
             onRemove={() => { setOpenId(null); send({ items: removeItem(items, id) }); }}
@@ -186,32 +177,19 @@ export function PerfOverlayDataList({ state, sources, store, disabled, send, res
         <div className={styles.itemRow} data-open="true" role="listitem">
           <div className={styles.editor}>
             <div className={styles.editRow}>
-              <span className={styles.editName}>{t('settings.perfOverlay.data.metric')}</span>
-              <div ref={addRef} className={styles.editControl}>
-                <Select
-                  value=""
-                  placeholder={t('settings.perfOverlay.data.pickMetric')}
-                  ariaLabel={t('settings.perfOverlay.data.metric')}
-                  options={metricOptions(sources, { metricName })}
-                  onChange={v => { const metric = parseMetricValue(v); if (metric) addItem({ metric }); }}
-                  menuAlign={MENU_ALIGN_END}
-                />
-              </div>
-            </div>
-            <div className={styles.editRow}>
               <span className={styles.editName}>{t('settings.perfOverlay.data.sensor')}</span>
-              <div className={styles.editControl}>
+              <div ref={addRef} className={styles.editControl}>
                 <SensorPicker
-                  lookup={lookup}
+                  source={pickerSource}
                   category={addCategory}
                   sensor=""
-                  categories={PICKER_CATEGORIES}
                   placeholder={t('settings.perfOverlay.data.pickSensor')}
-                  onChange={(selection, resolved) => {
-                    // A category change only moves the picker; a sensor choice makes the item.
+                  onChange={selection => {
+                    // A category change only moves the picker; a choice makes the item.
                     if (selection.category !== addCategory) { setAddCategory(selection.category); return; }
-                    const id = serviceSensorId(selection.sensor, resolved, sources);
-                    if (id) addItem({ sensor: id });
+                    const metric = parseMetricValue(selection.sensor);
+                    if (metric !== null) addItem({ metric });
+                    else if (sources && findSensor(sources, selection.sensor)) addItem({ sensor: selection.sensor });
                   }}
                 />
               </div>
@@ -238,27 +216,23 @@ interface EditorProps {
   modes: PerfOverlayShow[];
   missing: boolean;
   sources: PerfOverlaySources | null;
-  lookup: ReturnType<typeof useSensorLookup>;
-  listFor: (category: string) => SensorOption[];
-  autoLabel: (resolvedName: string | null) => string;
+  pickerSource: SensorPickerSource;
   store: PerfOverlayDrafts;
   valueColor: string;
   disabled: boolean;
   onLabel: (label: string) => void;
-  /** A sensor id to override the metric with, or null for Auto. */
-  onSource: (sensor: string | null) => void;
+  /** A picker value: a sensor id, or a Quick metric's value. */
+  onSource: (value: string) => void;
   onMode: (show: PerfOverlayShow) => void;
   onColor: (color: string | null) => void;
   onRemove: () => void;
 }
 
-function ItemEditor({ item, modes, missing, sources, lookup, listFor, autoLabel, store, valueColor, disabled, onLabel, onSource, onMode, onColor, onRemove }: EditorProps) {
+function ItemEditor({ item, modes, missing, sources, pickerSource, store, valueColor, disabled, onLabel, onSource, onMode, onColor, onRemove }: EditorProps) {
   const { t } = useTranslation();
   // Bumped when a typed label is refused, so the field shows the saved one again.
   const [revision, setRevision] = useState(0);
-  const isFrame = item.metric !== undefined && !!sources?.frame.some(m => m.metric === item.metric);
-  const picker = pickerStateFor(item, sources, listFor);
-  const resolvedName = item.metric !== undefined ? ([...(sources?.frame ?? []), ...(sources?.metrics ?? [])].find(m => m.metric === item.metric)?.resolvedName ?? null) : null;
+  const picker = pickerStateFor(item, sources);
   const commitLabel = (typed: string) => {
     const label = clampLabel(typed);
     if (label === '') { setRevision(r => r + 1); return; }
@@ -286,17 +260,11 @@ function ItemEditor({ item, modes, missing, sources, lookup, listFor, autoLabel,
         <span className={styles.editName}>{t('settings.perfOverlay.data.sensor')}</span>
         <div className={styles.editControl}>
           <SensorPicker
-            lookup={lookup}
+            source={pickerSource}
             category={picker.category}
             sensor={picker.sensor}
-            categories={PICKER_CATEGORIES}
-            {...(item.metric !== undefined && matchingSensorTypes(item.metric) ? { sensorTypes: matchingSensorTypes(item.metric)! } : {})}
-            {...(item.metric !== undefined ? { automatic: { label: autoLabel(resolvedName), active: sensorOf(item) === null, onSelect: () => onSource(null) } } : {})}
-            disabled={disabled || !sources || isFrame}
-            onChange={(selection, resolved) => {
-              const id = serviceSensorId(selection.sensor, resolved, sources);
-              if (id) onSource(id);
-            }}
+            disabled={disabled || !sources}
+            onChange={selection => onSource(selection.sensor)}
           />
         </div>
       </div>
