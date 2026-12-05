@@ -8,6 +8,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { SortableContext, type SortingStrategy } from '@dnd-kit/sortable';
+import type { PanelDeviceRecord } from '../api/panel';
 import { backdropHintFromUrl } from './background/panelBackground';
 import { PanelDigitizerProvider, PanelDisplayBoundProvider, PanelGenericDisplayProvider } from './widgets/common/PanelDisplayBoundContext';
 import { usePanelFpsCap } from './engine/usePanelFpsCap';
@@ -292,8 +293,8 @@ export interface PanelLayoutState {
 }
 
 
-export default function PanelApp({ deviceId }: { deviceId: string }) {
-  const recordState = usePanelRecord(deviceId);
+export default function PanelApp({ deviceId, onRecordMissing }: { deviceId: string; onRecordMissing?: (lastRecord: PanelDeviceRecord | null) => void }) {
+  const recordState = usePanelRecord(deviceId, onRecordMissing);
   const { record, loaded } = recordState;
   // The record's own capabilities where it has them; a viewport inference
   // keeps the panel mounting when the server has no record for this id.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PanelApp from '../panel/PanelApp';
 import { Spinner } from '../components/common/Spinner/Spinner';
 import { PanelSimulatorContent } from '../panel/embed/PanelSimulatorContent';
@@ -8,6 +8,7 @@ import { isWiredPanel } from '../panel/device/wiredPanel';
 import { hasNativeFindComputerBridge, openFindComputer } from '../panel/device/panelNativeBridge';
 import {
   allocatePanelDeviceWithStatus,
+  type PanelDeviceRecord,
   patchPanelDeviceWithStatus,
   claimPanelPhonePairing,
   confirmPanelPhonePairing,
@@ -23,6 +24,7 @@ import { useTranslation } from '../lib/i18n';
 import { useMonitoringStoreBridge } from './monitoringBridge';
 import {
   PHONE_PANEL_PWA_KEY,
+  SINGLE_RECORD_PANEL_SURFACES,
   forgetCachedPanelDeviceId,
   readCachedPanelDeviceId,
   writeCachedPanelDeviceId,
@@ -33,7 +35,7 @@ import { framePacingQuery } from '../lib/framePacer';
 type PanelFailureKind = 'auth' | 'network' | 'pair-expired' | 'pair-denied' | 'pair-update-required';
 type PanelEntrypointState = 'claiming' | 'allocating' | 'ready' | 'failed';
 
-export function PanelWrapper({ deviceId, wired = false }: { deviceId: string; wired?: boolean }) {
+export function PanelWrapper({ deviceId, wired = false, onRecordMissing }: { deviceId: string; wired?: boolean; onRecordMissing?: (lastRecord: PanelDeviceRecord | null) => void }) {
   const multiplex = useMultiplexConnection(true, wired);
   useMonitoringStoreBridge(multiplex);
   // Set only by the macOS overlay helper's kiosk URL (engine/touchViaPointer).
@@ -42,7 +44,7 @@ export function PanelWrapper({ deviceId, wired = false }: { deviceId: string; wi
     <MultiplexContext.Provider value={multiplex}>
       <UiSettingsProvider serviceOnline={true} manageDom={false}>
         <TouchViaPointerContext.Provider value={touchViaPointer}>
-          <PanelApp deviceId={deviceId} />
+          <PanelApp deviceId={deviceId} onRecordMissing={onRecordMissing} />
         </TouchViaPointerContext.Provider>
       </UiSettingsProvider>
     </MultiplexContext.Provider>
@@ -266,6 +268,27 @@ export function PanelEntrypoint({ initialDeviceId, isPhonePair, pairToken, pairD
     return () => { cancelled = true; };
   }, [state, inferredSurface, surfaceHint, viewportCapabilities, allocAttempt, t, needsPhoneClaim]);
 
+  const staleIdsTried = useRef(new Set<string>());
+  // The URL id names a record this service no longer has (an OS switch left the old page live): take the host's single record for this panel type.
+  const reallocateMissingRecord = useCallback((lastRecord: PanelDeviceRecord | null) => {
+    if (!deviceId || staleIdsTried.current.has(deviceId)) return;
+    const surface = lastRecord?.capabilities?.surface ?? inferredSurface;
+    if (!SINGLE_RECORD_PANEL_SURFACES.has(surface)) return;
+    staleIdsTried.current.add(deviceId);
+    const staleId = deviceId;
+    const capabilities = surface === inferredSurface
+      ? viewportCapabilities ?? { surface }
+      : { surface };
+    void allocatePanelDeviceWithStatus(capabilities).then(result => {
+      if (!result.ok) return;
+      forgetCachedPanelDeviceId(staleId);
+      writeCachedPanelDeviceId(result.record.id);
+      const target = `${window.location.origin}/panel/${encodeURIComponent(result.record.id)}${framePacingQuery(window.location.search)}`;
+      window.history.replaceState(null, '', target);
+      setDeviceId(result.record.id);
+    });
+  }, [deviceId, inferredSurface, viewportCapabilities]);
+
   const retry = useCallback(() => {
     setFailureDetail('');
     setAllocAttempt(n => n + 1);
@@ -294,7 +317,7 @@ export function PanelEntrypoint({ initialDeviceId, isPhonePair, pairToken, pairD
   if (!deviceId) {
     return <div className={styles.panelPairGate}>{t('panel.gate.noDeviceId')}</div>;
   }
-  return <PanelWrapper deviceId={deviceId} wired={isWiredPanel(inferredSurface)} />;
+  return <PanelWrapper key={deviceId} deviceId={deviceId} wired={isWiredPanel(inferredSurface)} onRecordMissing={reallocateMissingRecord} />;
 }
 
 /** Milliseconds of waiting before the gate explains itself. Long enough that a

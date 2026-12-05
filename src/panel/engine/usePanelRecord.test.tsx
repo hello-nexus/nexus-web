@@ -76,4 +76,28 @@ describe('usePanelRecord', () => {
     renderHook(() => usePanelRecord(null));
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('reports a 404 once per read with the last record in hand', async () => {
+    const onMissing = vi.fn();
+    fetchMock.mockResolvedValue({ found: true, record: RECORD });
+    const { result } = renderHook(() => usePanelRecord('dev1', onMissing));
+    await waitFor(() => expect(result.current.record).toEqual(RECORD));
+    expect(onMissing).not.toHaveBeenCalled();
+
+    fetchMock.mockResolvedValue({ found: false, status: 404 });
+    await act(async () => { result.current.refetch(); });
+    await waitFor(() => expect(result.current.missing).toBe(true));
+    expect(onMissing).toHaveBeenCalledTimes(1);
+    expect(onMissing).toHaveBeenCalledWith(RECORD);
+  });
+
+  it('does not report network errors or auth failures as missing', async () => {
+    const onMissing = vi.fn();
+    fetchMock.mockResolvedValue({ found: false, status: 401 });
+    const { result } = renderHook(() => usePanelRecord('dev1', onMissing));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    fetchMock.mockResolvedValue({ found: false, status: 0 });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(onMissing).not.toHaveBeenCalled();
+  });
 });
