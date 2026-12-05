@@ -1,6 +1,7 @@
-import type { PerfOverlayItem, PerfOverlaySources } from '../../../api/perfOverlay';
+import type { PerfOverlayItem, PerfOverlaySensorSource, PerfOverlaySources } from '../../../api/perfOverlay';
 import type { SensorPickerSource } from '../../../panel/widgets/monitoring/picker/SensorPicker';
 import { DEVICE_OPTION_KEYS, type SensorOption } from '../../../panel/widgets/monitoring/sensorPicker';
+import { driveSensorLabel } from '../../../panel/widgets/monitoring/sensorCategories';
 import { bareSensorLabel } from '../../../panel/widgets/monitoring/sensorNames';
 import type { DeviceKey } from '../../../panel/widgets/monitoring/perfSlots';
 import { allMetricSources, findSensor, sensorOf } from './perfOverlayMetrics';
@@ -16,8 +17,14 @@ export const metricValue = (id: string): string => `${METRIC_PREFIX}${id}`;
 export const parseMetricValue = (value: string): string | null =>
   value.startsWith(METRIC_PREFIX) ? value.slice(METRIC_PREFIX.length) : null;
 
-/** Hardware kinds whose sensors share names across devices, so an option carries its device's name, as the monitoring picker does for drives. */
-const NAMED_BY_DEVICE = new Set(['storage', 'network']);
+const KNOWN_KINDS: ReadonlySet<string> = new Set(DEVICE_OPTION_KEYS);
+
+/** The monitoring picker's option label: drives by name and mount, adapters by name (their sensors share names), the rest bare name and type. */
+function optionLabel(kind: string, hardwareName: string, sensor: PerfOverlaySensorSource): string {
+  if (kind === 'storage') return driveSensorLabel(hardwareName, sensor.parent ?? '', sensor.name);
+  const name = bareSensorLabel(kind as DeviceKey, sensor.name) || sensor.name;
+  return kind === 'network' ? `${hardwareName} ${name}` : `${name} (${sensor.type})`;
+}
 
 /**
  * The overlay's one picker, built only from the service's sources: Quick lists the metrics this PC supplies, then
@@ -29,11 +36,10 @@ export function overlayPickerSource(sources: PerfOverlaySources | null, metricNa
     : [];
   const byKind = new Map<string, SensorOption[]>();
   for (const hardware of sources?.hardware ?? []) {
+    // A kind this build has no category for is not offered, as the monitoring picker offers only its own categories.
+    if (!KNOWN_KINDS.has(hardware.kind)) continue;
     const options = byKind.get(hardware.kind) ?? [];
-    for (const s of hardware.sensors) {
-      const name = bareSensorLabel(hardware.kind as DeviceKey, s.name) || s.name;
-      options.push({ value: s.id, label: NAMED_BY_DEVICE.has(hardware.kind) ? `${hardware.name} ${name}` : `${name} (${s.type})`, type: s.type });
-    }
+    for (const s of hardware.sensors) options.push({ value: s.id, label: optionLabel(hardware.kind, hardware.name, s), type: s.type });
     byKind.set(hardware.kind, options);
   }
   const optionsFor = (category: string): SensorOption[] => (category === QUICK_CATEGORY ? quick : byKind.get(category) ?? []);
@@ -44,6 +50,9 @@ export function overlayPickerSource(sources: PerfOverlaySources | null, metricNa
 /** The picker category and value that describe an item: its sensor when set, else its metric under Quick. */
 export function pickerStateFor(item: PerfOverlayItem, sources: PerfOverlaySources | null): { category: string; sensor: string } {
   const sensor = sensorOf(item);
-  if (sensor !== null) return { category: (sources ? findSensor(sources, sensor)?.hardware.kind : undefined) ?? QUICK_CATEGORY, sensor };
+  if (sensor !== null) {
+    const kind = sources ? findSensor(sources, sensor)?.hardware.kind : undefined;
+    return { category: kind && KNOWN_KINDS.has(kind) ? kind : QUICK_CATEGORY, sensor };
+  }
   return { category: QUICK_CATEGORY, sensor: item.metric ? metricValue(item.metric) : '' };
 }

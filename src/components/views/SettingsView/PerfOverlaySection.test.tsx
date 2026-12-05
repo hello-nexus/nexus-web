@@ -40,6 +40,7 @@ vi.mock('../../../panel/widgets/monitoring/picker/SensorPicker', () => ({
       <button type="button" onClick={() => onChange({ category, sensor: 'unknown-id' }, undefined)}>pick-unknown</button>
       <button type="button" onClick={() => onChange({ category, sensor: 'm:gpu.load' }, undefined)}>pick-gpu-load</button>
       <button type="button" onClick={() => onChange({ category: 'gpu', sensor: 'gpu/0/fan/1' }, undefined)}>pick-other-category</button>
+      <button type="button" onClick={() => onChange({ category: 'quick', sensor: 'm:fps' }, undefined)}>pick-quick-first</button>
     </div>
   ),
 }));
@@ -470,11 +471,19 @@ describe('PerfOverlaySection', () => {
       expect(picker).toHaveAttribute('data-disabled', 'false');
     });
 
-    it('points a metric row at a sensor: the sensor overrides and the metric stays as its fallback', async () => {
+    it('points a metric row at a sensor: the sensor is what the row shows, and the metric stays stored', async () => {
       await openModal({ items: [metricItem('i1', 'gpu.fan', 'GPU')] });
       fireEvent.click(rowButton(/gpu\.fan/));
       fireEvent.click(screen.getByRole('button', { name: 'pick-mb-fan' }));
       await waitFor(() => expect(lastPatch().items![0]).toEqual({ id: 'i1', label: 'GPU', metric: 'gpu.fan', sensor: 'mb/fan/3', show: 'number' }));
+    });
+
+    // Pins current behavior: the web keeps the stored mode and the service's normalization moves a mode the metric lacks to its default.
+    it('moving a graph row to Quick commits its first metric, as the monitoring picker does, sending the stored mode', async () => {
+      await openModal({ items: [metricItem('i1', 'gpu.temp', 'GPU', 'graph')] });
+      fireEvent.click(rowButton(/gpu\.temp/));
+      fireEvent.click(screen.getByRole('button', { name: 'pick-quick-first' }));
+      await waitFor(() => expect(lastPatch().items![0]).toEqual({ id: 'i1', label: 'GPU', metric: 'fps', sensor: null, show: 'graph' }));
     });
 
     it('a Quick pick replaces the metric and clears a sensor override', async () => {

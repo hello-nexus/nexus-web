@@ -55,7 +55,7 @@ export function PerfOverlayDataList({ state, sources, store, disabled, send, res
   };
   const pickerSource = overlayPickerSource(sources, metricName);
 
-  // A sensor overrides the metric, which stays as its fallback; a Quick metric replaces both.
+  // A sensor pick keeps the row's metric stored but unread (the service reads only the sensor); a Quick pick clears the sensor.
   const applySource = (item: PerfOverlayItem, value: string) => {
     const metric = parseMetricValue(value);
     if (metric === null && !(sources && findSensor(sources, value))) return;

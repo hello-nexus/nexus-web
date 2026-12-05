@@ -44,12 +44,15 @@ describe('overlayPickerSource on the service fixture', () => {
   it('lists every sensor the service lists, and nothing it leaves out', () => {
     const listed = source.categories.flatMap(c => source.optionsFor(c)).map(o => o.value).filter(v => parseMetricValue(v) === null);
     expect(listed.sort()).toEqual(fixture.hardware.flatMap(h => h.sensors.map(s => s.id)).sort());
-    expect(source.categories).not.toContain('smart');
+  });
+
+  it('gets no SMART drive from the service', () => {
+    expect(fixture.hardware.filter(h => h.id.includes('smart/'))).toEqual([]);
   });
 
   it('names options as the monitoring picker does: bare name and type, drives and adapters by device', () => {
     expect(source.optionsFor('gpu').map(o => o.label)).toContain('Core (Load)');
-    expect(source.optionsFor('storage')[0]!.label).toBe('Windows (C:) Used Space');
+    expect(source.optionsFor('storage').map(o => o.label)).toEqual(['Windows (C:) Used Space', 'Games (/Volumes/Games) Used Space']);
     expect(source.optionsFor('network')[0]!.label).toBe('Ethernet Download Speed');
   });
 });
@@ -58,6 +61,20 @@ describe('overlayPickerSource', () => {
   it('leaves out a metric this PC cannot supply and offers nothing before the sources arrive', () => {
     expect(overlayPickerSource(SOURCES, name).optionsFor('quick').map(o => o.value)).not.toContain('m:cpu.power');
     expect(overlayPickerSource(null, name).categories).toEqual([]);
+  });
+});
+
+describe('a hardware kind this build has no category for', () => {
+  const withUnknown: PerfOverlaySources = {
+    ...SOURCES,
+    hardware: [...SOURCES.hardware, { id: 'x', name: 'Future thing', kind: 'hologram', group: 'HOLO', sensors: [{ id: 'x/1', name: 'Glow', type: 'Level', unit: '%', modes: ['number'] }] }],
+  };
+
+  it('is not offered, and a row pointed at it opens on Quick', () => {
+    const source = overlayPickerSource(withUnknown, name);
+    expect(source.categories).not.toContain('hologram');
+    expect(source.optionsFor('hologram')).toEqual([]);
+    expect(pickerStateFor({ id: 'r', label: 'X', sensor: 'x/1', show: 'number', color: null }, withUnknown)).toEqual({ category: 'quick', sensor: 'x/1' });
   });
 });
 

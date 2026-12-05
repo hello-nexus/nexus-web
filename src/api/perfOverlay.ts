@@ -49,6 +49,8 @@ export interface PerfOverlaySensorSource {
   type: string;
   unit: string;
   modes: PerfOverlayShow[];
+  /** The sensor's parent name (a drive's mount); absent from an older service. */
+  parent?: string;
 }
 
 /** One piece of hardware and its sensors; the picker groups by it. */

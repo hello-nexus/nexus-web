@@ -87,7 +87,7 @@ export function SensorPicker({ lookup, source, category, sensor, onChange, disab
   const categoryKeys = source ? (source.categories.includes(device) ? source.categories : [device, ...source.categories])
     : sensors ? visibleDeviceKeys(DECK_MONITORING_CATEGORIES, device, sensors, networkSensors, extras) : [];
   const categoryOptions = categoryKeys
-    .filter(c => c !== 'fps' && (!categories || c === device || categories.includes(c)))
+    .filter(c => c !== 'fps' && c in CATEGORY_LABEL_KEYS && (!categories || c === device || categories.includes(c)))
     .map(c => ({ value: c, label: t(CATEGORY_LABEL_KEYS[c as keyof typeof CATEGORY_LABEL_KEYS]), disabled: c !== device && allUnavailable(c) }));
   const marked = (d: string, options: SensorOption[]): SensorOption[] => isUnavailable
     ? options.map(o => isUnavailable(d, o) ? { ...o, disabled: true, label: unavailableSuffix ? `${o.label} (${unavailableSuffix})` : o.label } : o)
@@ -96,8 +96,8 @@ export function SensorPicker({ lookup, source, category, sensor, onChange, disab
   const sensorOptions: SensorOption[] = automatic ? [{ value: AUTOMATIC_VALUE, label: automatic.label }, ...shown] : shown;
   const listed = sensorOptions.some(o => o.value === savedKey || o.sensorName === savedKey);
   const sensorValue = automatic?.active ? AUTOMATIC_VALUE : listed ? selectedSensorValue(sensorOptions, savedKey) : '';
-  // "Missing" needs a loaded extras frame: before the first one a saved sensor is just not listed yet.
-  const sensorMissing = !!sensor && !listed && (!!source || (isExtrasBackedDevice(device) && extras !== EMPTY_SENSOR_EXTRAS));
+  // "Missing" needs loaded data (the extras frame, or the caller's source): before it a saved sensor is just not listed yet.
+  const sensorMissing = !!sensor && !listed && (source ? source.categories.length > 0 : isExtrasBackedDevice(device) && extras !== EMPTY_SENSOR_EXTRAS);
 
   const pickCategory = (next: string) => {
     const options = optionsFor(next as DeckMonitoringCategory).filter(o => !isUnavailable?.(next, o));
