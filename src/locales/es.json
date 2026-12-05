@@ -5770,6 +5770,7 @@
   "profile.library.decision.note": "No se sube nada hasta que pulses Copia de seguridad. Los perfiles que no conserves se archivan en este PC.",
   "profile.library.decision.pending.action": "Elegir",
   "profile.library.decision.pending.hint": "No se crearon con esta cuenta, por lo que están ocultos y sin copia de seguridad hasta que decidas.",
+  "profile.library.decision.pending.retry": "Reintentar",
   "profile.library.decision.pending.title": "Los perfiles de este PC esperan tu decisión",
   "profile.library.decision.replace": "No conservar",
   "profile.library.decision.title": "¿Usar los perfiles de este PC?",

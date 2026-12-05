@@ -5821,6 +5821,7 @@
   "profile.library.decision.note": "Nic se nenahraje, dokud nestisknete Zálohovat. Profily, které neponecháte, se archivují v tomto počítači.",
   "profile.library.decision.pending.action": "Vybrat",
   "profile.library.decision.pending.hint": "Nevznikly s tímto účtem, proto jsou skryté a nezálohují se, dokud se nerozhodnete.",
+  "profile.library.decision.pending.retry": "Zkusit znovu",
   "profile.library.decision.pending.title": "Profily v tomto počítači čekají na vaše rozhodnutí",
   "profile.library.decision.replace": "Neponechávat",
   "profile.library.decision.title": "Použít profily v tomto počítači?",

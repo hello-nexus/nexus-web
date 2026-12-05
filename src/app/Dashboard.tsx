@@ -117,6 +117,7 @@ import { MappingAppliedToasts } from './MappingAppliedToasts';
 import { AppAutoInstalledToasts } from './AppAutoInstalledToasts';
 import { SyncConflictGate } from './SyncConflictGate';
 import { LibraryDecisionGate } from './LibraryDecisionGate';
+import { pendingAccountLabel } from '../components/common/LibraryDecisionDialog/accountLabel';
 import { useMonitoringStoreBridge } from './monitoringBridge';
 import { isWindowsAppShell, isMacAppShell, postResizeStart, NEXUS_RESIZE_EDGES, type NexusResizeEdge } from './windowActions';
 import { useWindowMaximized } from './useWindowMaximized';
@@ -1353,7 +1354,7 @@ export function Dashboard() {
         <SyncConflictGate sync={syncStatus} />
         <LibraryDecisionGate
           pendingAccountId={pendingAccountId}
-          accountLabel={cloudAccounts.activeAccount?.username || cloudAccounts.activeAccount?.email || ''}
+          accountLabel={pendingAccountLabel(cloudAccounts.activeAccount, pendingAccountId)}
           open={libraryDialogOpen}
           onOpenChange={setLibraryDialogOpen}
           onResolved={() => { void syncStatus.refresh(); void profilesHook.refresh(); }}

@@ -5821,6 +5821,7 @@
   "profile.library.decision.note": "Nic nie jest przesyłane, dopóki nie naciśniesz Kopia zapasowa. Profile, których nie zachowasz, zostaną zarchiwizowane na tym komputerze.",
   "profile.library.decision.pending.action": "Wybierz",
   "profile.library.decision.pending.hint": "Nie powstały na tym koncie, więc są ukryte i nie są archiwizowane, dopóki nie wybierzesz.",
+  "profile.library.decision.pending.retry": "Spróbuj ponownie",
   "profile.library.decision.pending.title": "Profile na tym komputerze czekają na Twoją decyzję",
   "profile.library.decision.replace": "Nie zachowuj",
   "profile.library.decision.title": "Użyć profili z tego komputera?",

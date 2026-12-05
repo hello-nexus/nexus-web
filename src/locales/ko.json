@@ -5770,6 +5770,7 @@
   "profile.library.decision.note": "백업을 누르기 전에는 아무것도 업로드되지 않습니다. 유지하지 않은 프로필은 이 PC에 보관됩니다.",
   "profile.library.decision.pending.action": "선택",
   "profile.library.decision.pending.hint": "이 계정으로 만든 프로필이 아니므로 선택하기 전까지 숨겨지고 백업되지 않습니다.",
+  "profile.library.decision.pending.retry": "다시 시도",
   "profile.library.decision.pending.title": "이 PC의 프로필이 결정을 기다리고 있습니다",
   "profile.library.decision.replace": "유지 안 함",
   "profile.library.decision.title": "이 PC의 프로필을 사용할까요?",

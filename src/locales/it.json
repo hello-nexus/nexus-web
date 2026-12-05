@@ -5770,6 +5770,7 @@
   "profile.library.decision.note": "Non viene caricato nulla finché non premi Backup. I profili che non mantieni vengono archiviati su questo PC.",
   "profile.library.decision.pending.action": "Scegli",
   "profile.library.decision.pending.hint": "Non sono stati creati con questo account, quindi sono nascosti e non salvati finché non scegli.",
+  "profile.library.decision.pending.retry": "Riprova",
   "profile.library.decision.pending.title": "I profili di questo PC attendono la tua decisione",
   "profile.library.decision.replace": "Non mantenere",
   "profile.library.decision.title": "Usare i profili di questo PC?",

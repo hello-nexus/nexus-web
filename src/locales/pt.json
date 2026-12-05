@@ -5770,6 +5770,7 @@
   "profile.library.decision.note": "Nada é enviado até premir Copiar. Os perfis que não mantiver ficam arquivados neste PC.",
   "profile.library.decision.pending.action": "Escolher",
   "profile.library.decision.pending.hint": "Não foram criados com esta conta, por isso ficam ocultos e sem cópia de segurança até escolher.",
+  "profile.library.decision.pending.retry": "Tentar novamente",
   "profile.library.decision.pending.title": "Os perfis deste PC aguardam a sua decisão",
   "profile.library.decision.replace": "Não manter",
   "profile.library.decision.title": "Usar os perfis deste PC?",

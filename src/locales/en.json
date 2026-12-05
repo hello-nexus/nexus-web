@@ -5770,6 +5770,7 @@
   "profile.library.decision.note": "Nothing is uploaded until you press Back up. Profiles you don't keep are archived on this PC.",
   "profile.library.decision.pending.action": "Choose",
   "profile.library.decision.pending.hint": "They were not made with this account, so they are hidden and not backed up until you choose.",
+  "profile.library.decision.pending.retry": "Retry",
   "profile.library.decision.pending.title": "Profiles on this PC are waiting for your decision",
   "profile.library.decision.replace": "Don't keep",
   "profile.library.decision.title": "Use the profiles on this PC?",

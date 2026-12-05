@@ -5770,6 +5770,7 @@
   "profile.library.decision.note": "Yedekle'ye basana kadar hiçbir şey yüklenmez. Korumadığınız profiller bu bilgisayarda arşivlenir.",
   "profile.library.decision.pending.action": "Seç",
   "profile.library.decision.pending.hint": "Bu hesapla oluşturulmadılar, bu yüzden siz seçene kadar gizli kalır ve yedeklenmez.",
+  "profile.library.decision.pending.retry": "Yeniden dene",
   "profile.library.decision.pending.title": "Bu bilgisayardaki profiller kararınızı bekliyor",
   "profile.library.decision.replace": "Koruma",
   "profile.library.decision.title": "Bu bilgisayardaki profiller kullanılsın mı?",

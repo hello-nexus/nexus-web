@@ -5770,6 +5770,7 @@
   "profile.library.decision.note": "Er wordt niets geüpload tot je op Back-up drukt. Profielen die je niet behoudt, worden op deze pc gearchiveerd.",
   "profile.library.decision.pending.action": "Kiezen",
   "profile.library.decision.pending.hint": "Ze zijn niet met dit account gemaakt, dus ze zijn verborgen en niet geback-upt tot je kiest.",
+  "profile.library.decision.pending.retry": "Opnieuw proberen",
   "profile.library.decision.pending.title": "Profielen op deze pc wachten op je keuze",
   "profile.library.decision.replace": "Niet behouden",
   "profile.library.decision.title": "De profielen op deze pc gebruiken?",

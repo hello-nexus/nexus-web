@@ -5821,6 +5821,7 @@
   "profile.library.decision.note": "Ничего не загружается, пока вы не нажмете «Резервная копия». Профили, которые вы не сохраните, будут архивированы на этом ПК.",
   "profile.library.decision.pending.action": "Выбрать",
   "profile.library.decision.pending.hint": "Они созданы не в этом аккаунте, поэтому скрыты и не копируются, пока вы не выберете.",
+  "profile.library.decision.pending.retry": "Повторить",
   "profile.library.decision.pending.title": "Профили на этом ПК ждут вашего решения",
   "profile.library.decision.replace": "Не сохранять",
   "profile.library.decision.title": "Использовать профили на этом ПК?",
