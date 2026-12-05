@@ -149,4 +149,83 @@ describe('ui-layer', () => {
     fireEvent.click(container.firstElementChild as HTMLElement);
     expect(press).not.toHaveBeenCalled();
   });
+
+  it('does not decode a source again once it has decoded, so a shimmer flipping between sheets costs one decode each', async () => {
+    const decode = vi.fn(() => Promise.resolve());
+    Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: decode });
+    try {
+      const a = 'data:image/png;base64,QUFBcmVwZWF0';
+      const b = 'data:image/png;base64,QkJCcmVwZWF0';
+      const { container, rerender } = render(<Sprite src={a} x={0} y={0} />);
+      const el = () => container.firstElementChild as HTMLElement;
+      rerender(<Sprite src={b} x={0} y={0} />);
+      await act(async () => {});
+      expect(decode).toHaveBeenCalledTimes(1);
+      for (let i = 0; i < 6; i++) {
+        rerender(<Sprite src={i % 2 === 0 ? a : b} x={0} y={0} />);
+        await act(async () => {});
+      }
+      // a decodes once on the first flip back; b is already known.
+      expect(decode).toHaveBeenCalledTimes(2);
+      expect(el().style.backgroundImage).toContain(b);
+    } finally {
+      delete (HTMLImageElement.prototype as { decode?: unknown }).decode;
+    }
+  });
+
+  it('shows a remembered source at once on a flip back, with no hold on the old image', async () => {
+    const decode = vi.fn(() => Promise.resolve());
+    Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: decode });
+    try {
+      const a = 'data:image/png;base64,QUFBc2VlbjE=';
+      const b = 'data:image/png;base64,QkJCc2VlbjE=';
+      const { container, rerender } = render(<Sprite src={a} x={0} y={0} />);
+      const el = () => container.firstElementChild as HTMLElement;
+      rerender(<Sprite src={b} x={0} y={0} />);
+      await act(async () => {});
+      rerender(<Sprite src={a} x={0} y={0} />);
+      await act(async () => {});
+      const calls = decode.mock.calls.length;
+      rerender(<Sprite src={b} x={0} y={0} />);
+      expect(el().style.backgroundImage).toContain(b);
+      expect(decode).toHaveBeenCalledTimes(calls);
+    } finally {
+      delete (HTMLImageElement.prototype as { decode?: unknown }).decode;
+    }
+  });
+
+  it('keeps holding the old image for a source it has never decoded', () => {
+    const decode = vi.fn(() => new Promise<void>(() => {}));
+    Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: decode });
+    try {
+      const { container, rerender } = render(<Sprite src="data:image/png;base64,QUFBbmV2ZXI=" x={0} y={0} />);
+      rerender(<Sprite src="data:image/png;base64,QkJCbmV2ZXI=" x={0} y={0} />);
+      expect((container.firstElementChild as HTMLElement).style.backgroundImage).toContain('QUFBbmV2ZXI=');
+      expect(decode).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (HTMLImageElement.prototype as { decode?: unknown }).decode;
+    }
+  });
+
+  it('remembers a bounded number of decoded sources, the oldest forgotten first', async () => {
+    const decode = vi.fn(() => Promise.resolve());
+    Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: decode });
+    try {
+      const src = (i: number) => `data:image/png;base64,Ym91bmQ${i}`;
+      const { rerender } = render(<Sprite src={src(0)} x={0} y={0} />);
+      for (let i = 1; i <= 80; i++) {
+        rerender(<Sprite src={src(i)} x={0} y={0} />);
+        await act(async () => {});
+      }
+      expect(decode).toHaveBeenCalledTimes(80);
+      rerender(<Sprite src={src(80 - 1)} x={0} y={0} />);
+      await act(async () => {});
+      expect(decode).toHaveBeenCalledTimes(80);
+      rerender(<Sprite src={src(1)} x={0} y={0} />);
+      await act(async () => {});
+      expect(decode).toHaveBeenCalledTimes(81);
+    } finally {
+      delete (HTMLImageElement.prototype as { decode?: unknown }).decode;
+    }
+  });
 });
