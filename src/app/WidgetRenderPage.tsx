@@ -62,22 +62,60 @@ export function widgetRenderLayout(appId: string, size: PanelWidgetSize): PanelL
 
 type ReadyState = 'ready' | 'mount-error' | 'not-found';
 
-function reportReady(captureId: string, state: ReadyState, detail?: string): void {
+const PAINT_MARKER_ID = 'nexus-render-paint';
+const PAINT_TOGGLES = 6;
+
+/**
+ * Both capture hosts (Windows.Graphics.Capture and ScreenCaptureKit) deliver a frame only when the window's pixels
+ * change, so a widget that has stopped changing would send nothing after its ready report. The service takes only
+ * frames that arrived after that report, so once it is acknowledged the page draws a 2 px marker in the corner
+ * of the viewport margin, which the crop to the tile leaves out, and flips its colour for a few animation frames.
+ */
+export function forcePaintOutsideTile(doc: Document = document, raf: (cb: () => void) => unknown = (cb) => requestAnimationFrame(cb)): Promise<void> {
+  return new Promise((resolve) => {
+    const marker = doc.createElement('div');
+    marker.id = PAINT_MARKER_ID;
+    marker.setAttribute('aria-hidden', 'true');
+    Object.assign(marker.style, { position: 'fixed', right: '0', bottom: '0', width: '2px', height: '2px', pointerEvents: 'none', zIndex: '2147483647', background: '#000' });
+    doc.body.appendChild(marker);
+    let toggles = 0;
+    const step = () => {
+      toggles += 1;
+      marker.style.background = toggles % 2 === 1 ? '#fff' : '#000';
+      if (toggles >= PAINT_TOGGLES) {
+        marker.remove();
+        resolve();
+        return;
+      }
+      raf(step);
+    };
+    raf(step);
+  });
+}
+
+/** Posts the report; resolves true once the service has acknowledged it. */
+async function reportReady(captureId: string, state: ReadyState, detail?: string): Promise<boolean> {
   const rect = document.querySelector(TILE_SELECTOR)?.getBoundingClientRect();
-  void postService(`/wingman/render/${encodeURIComponent(captureId)}/ready`, {
+  const res = await postService(`/wingman/render/${encodeURIComponent(captureId)}/ready`, {
     state,
     detail,
     ...(rect ? { tileX: rect.x, tileY: rect.y, tileWidth: rect.width, tileHeight: rect.height } : {}),
   });
+  return res !== null;
+}
+
+/** A report the service has stamped is followed by a paint, so a frame exists that is later than it. */
+function reportReadyThenPaint(captureId: string, state: ReadyState, detail?: string): void {
+  void reportReady(captureId, state, detail).then((acknowledged) => (acknowledged ? forcePaintOutsideTile() : undefined));
 }
 
 /** Tells the service once: the widget's error, or the tile has stopped changing after the worker had time to boot. */
 function useReadyReport(target: WidgetRenderTarget, listed: boolean | null) {
   const devError = useDevError(target.appId);
   useEffect(() => {
-    if (listed === false) { reportReady(target.captureId, 'not-found'); return undefined; }
+    if (listed === false) { void reportReady(target.captureId, 'not-found'); return undefined; }
     if (listed === null) return undefined;
-    if (devError) { reportReady(target.captureId, 'mount-error', devError.message); return undefined; }
+    if (devError) { reportReadyThenPaint(target.captureId, 'mount-error', devError.message); return undefined; }
     let tileSeenAt = 0;
     let lastChangeAt = 0;
     let observed: Element | null = null;
@@ -95,7 +133,7 @@ function useReadyReport(target: WidgetRenderTarget, listed: boolean | null) {
       const mountedFor = now - tileSeenAt;
       if (mountedFor >= MAX_MOUNT_MS || (mountedFor >= MIN_MOUNT_MS && now - lastChangeAt >= QUIET_DOM_MS)) {
         window.clearInterval(timer);
-        reportReady(target.captureId, 'ready');
+        reportReadyThenPaint(target.captureId, 'ready');
       }
     }, POLL_MS);
     return () => { window.clearInterval(timer); observer.disconnect(); };
