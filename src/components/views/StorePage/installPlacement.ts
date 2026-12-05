@@ -6,7 +6,8 @@ import {
   allocatePanelDevice, fetchPanelDevice, fetchPanelDevices, patchPanelDevice,
   type PanelDeviceRecord,
 } from '../../../api/panel';
-import { fetchPreferences, savePreferences } from '../../../api/profiles';
+import { fetchPreferences } from '../../../api/profiles';
+import { saveDashboardLayout } from '../../../api/dashboardLayoutSave';
 import type { UnifiedDevice } from '../../../hooks/useUnifiedDevices';
 import { ensureSimulatedPanelRecord, getPanelGridSizingSettings } from '../../../lib/panelSimulation';
 import { createUuid } from '../../../lib/uuid';
@@ -54,6 +55,8 @@ export interface PlacementTarget {
 
 export interface LoadedTarget {
   layout: PanelLayout;
+  /** Dashboard only: the layout revision this read came from, sent back with the save. */
+  revision?: number;
   record?: PanelDeviceRecord;
 }
 
@@ -233,7 +236,7 @@ export async function loadTarget(target: PlacementTarget): Promise<LoadedTarget 
     const prefs = await fetchPreferences();
     if (!prefs) return null;
     const layout = normalizePanelLayout(prefs.panel?.dashboardLayout ?? defaultLayoutForDashboard(), 'desktop');
-    return { layout: layout.pages.length > 1 ? { ...layout, pages: [layout.pages[0]] } : layout };
+    return { layout: layout.pages.length > 1 ? { ...layout, pages: [layout.pages[0]] } : layout, revision: prefs.dashboardRevision };
   }
   let record: PanelDeviceRecord | undefined;
   if (target.simulatorId) {
@@ -276,7 +279,7 @@ export async function commitPlacement(
   const plan = planPlacement(target, loaded, type, meta, dashboardColumns, copyOf);
   if (!plan) return false;
   if (target.key === DASHBOARD_TARGET_KEY) {
-    const saved = await savePreferences({ panel: { dashboardLayout: plan.layout } });
+    const saved = await saveDashboardLayout(plan.layout, loaded.revision);
     if (saved === null) return false;
     broadcastLayoutChanged();
     return true;
