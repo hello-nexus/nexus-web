@@ -116,6 +116,7 @@ import { getUpdateStatus, type UpdateChannel, type UpdateStatus } from '../api/u
 import { IncomingPairModal } from './IncomingPairModal';
 import { ToastProvider } from '../components/common/Toast/Toast';
 import { AppConfirmHost } from '../sandbox/AppConfirmHost';
+import { WingmanConfirmHost } from '../components/views/WingmanPage/WingmanConfirmHost';
 import { TransferToasts } from './TransferToasts';
 import { LibraryRestoreNotice } from './LibraryRestoreNotice';
 import { MappingAppliedToasts } from './MappingAppliedToasts';
@@ -1394,6 +1395,7 @@ export function Dashboard() {
           <ChannelSwitchModal open channel={channelSwitchTarget} onClose={() => setChannelSwitchTarget(null)} />
         )}
         <AppConfirmHost />
+        {DEV_TOOLS && <WingmanConfirmHost enabled={online} />}
       </div>
       </PageChromeProvider>
       </ToastProvider>

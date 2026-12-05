@@ -140,6 +140,40 @@ export async function cancelWingmanAsk(askId: string): Promise<boolean> {
   return !!response && response.ok;
 }
 
+/** One action Wingman wants to take, waiting for the user's yes or no. */
+export interface WingmanConfirm {
+  /** Names this prompt; an answer must carry it. */
+  id: string;
+  tool: string;
+  /** The process name. */
+  name: string;
+  /** The app's own display name; the process name when none is known. */
+  displayName: string;
+  instances: number;
+  memoryMb: number;
+  cpuPercent: number;
+}
+
+export const WINGMAN_CONFIRM_TOPIC = 'wingman/confirm';
+
+/** The open prompt, or null when none is open. Undefined when the read failed: that says nothing about the prompt. */
+export async function fetchWingmanConfirm(): Promise<WingmanConfirm | null | undefined> {
+  const { response } = await authFetchWithStatus('/wingman/confirm');
+  if (!response || !response.ok) return undefined;
+  try {
+    const body = (await response.json()) as { confirm?: WingmanConfirm | null };
+    return body.confirm ?? null;
+  } catch {
+    return undefined;
+  }
+}
+
+/** False when the prompt was already closed (timed out or the ask was stopped). */
+export async function answerWingmanConfirm(id: string, approve: boolean): Promise<boolean> {
+  const { response } = await authFetchWithStatus('/wingman/confirm/answer', { method: 'POST', body: { id, approve } });
+  return !!response && response.ok;
+}
+
 export type WingmanRunResult = { kind: 'ok' | 'failed'; summary: string } | { kind: 'notFound' | 'notAllowed' | 'disabled' | 'busy' } | { kind: 'error' };
 
 /** Re-runs one recorded action. A tool error still answers 200 with ok false. */
