@@ -714,6 +714,7 @@ FPS Meter. Path A. Use it for a frame rate readout: fps.current is a topic that 
 File `index.tsx`:
 
 ```tsx
+import { useState } from 'react';
 import { mount, useHostAction, useTopic } from '@hello-nexus/sdk';
 import { Stack, Stat, Text, Empty } from '@hello-nexus/sdk/ui';
 
@@ -726,8 +727,8 @@ const DAY_MS = 24 * HOUR_MS;
 function App() {
   // Subscribing to fps.current is what makes Nexus measure: the trace runs while a tile uses it and stops after.
   const live = useTopic<Fps>('fps.current').data;
-  // The range steps once an hour, so the arguments stay the same between renders; the session in progress is always included.
-  const from = Math.floor(Date.now() / HOUR_MS) * HOUR_MS - DAY_MS;
+  // Read once, so the arguments stay the same between renders; the range reaches far enough ahead to include the session in progress.
+  const [from] = useState(() => Math.floor(Date.now() / HOUR_MS) * HOUR_MS - DAY_MS);
   const recent = useHostAction<Sessions>('fps.sessions', { args: { from, to: from + 3 * DAY_MS, limit: 5 }, refreshMs: 60000 }).data;
   if (!live) return <Empty title="Reading frame rate" icon="gauge" compact />;
   if (!live.supported) return <Empty title="Frame rate is not available here" icon="gauge" compact />;
