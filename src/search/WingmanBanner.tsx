@@ -45,10 +45,11 @@ interface WingmanProgressCardProps {
   seconds: number;
   canStop: boolean;
   onStop: () => void;
+  onOpen: () => void;
 }
 
-/** The banner surface while an ask runs: not an option, nothing to click except Stop. */
-export function WingmanProgressCard({ question, seconds, canStop, onStop }: WingmanProgressCardProps) {
+/** The banner surface while an ask runs: not an option. Open Wingman is always available (the ask keeps running into the page), and Stop ends it. */
+export function WingmanProgressCard({ question, seconds, canStop, onStop, onOpen }: WingmanProgressCardProps) {
   const { t } = useTranslation();
   return (
     <div className={classNames(styles.banner, styles.progress)} role="region" aria-live="polite" aria-label={t('wingman.title')}>
@@ -59,7 +60,10 @@ export function WingmanProgressCard({ question, seconds, canStop, onStop }: Wing
       <span className={styles.status}>
         <Spinner size={14} />
         <span>{t('wingman.usage.duration', { seconds })}</span>
-        <Button className={styles.stop} size="sm" icon={<Square size={12} />} disabled={!canStop} onClick={onStop}>
+        <Button className={styles.open} size="sm" icon={<WingmanIcon size={12} />} onClick={onOpen}>
+          {t('wingman.openPage')}
+        </Button>
+        <Button size="sm" icon={<Square size={12} />} disabled={!canStop} onClick={onStop}>
           {t('wingman.input.stop')}
         </Button>
       </span>
