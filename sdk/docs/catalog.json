@@ -5800,7 +5800,7 @@
     {
       "name": "useTopic",
       "signature": "useTopic<T = unknown>(name: string): { data: T | undefined; error: string | undefined; loading: boolean }",
-      "description": "Push data source for the non-sensor state a dispatch read action returns. `name` is the read action it mirrors (`media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`, `audio.mixer`, `profiles.list`) and needs that same action in `capabilities.dispatch`; `data` has the action's `result` shape, delivered when Nexus announces a change. An unknown or ungranted topic leaves `error` set.",
+      "description": "Push data source for the non-sensor state a dispatch read action returns. `name` is the read action it mirrors (`media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`, `audio.mixer`, `profiles.list`, `focus.state`, `fps.current`, `homeAssistant.entities`) and needs that same action in `capabilities.dispatch`; `data` has the action's `result` shape, delivered when Nexus announces a change. An unknown or ungranted topic leaves `error` set.",
       "requires": "dispatch",
       "since": "3.1.13-0"
     },
@@ -6468,6 +6468,262 @@
         "entry": "diagnostics.supportBundle"
       },
       "topic": false
+    },
+    {
+      "name": "focus.state",
+      "kind": "read",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ activeId?: string, reason: string, modes: [{ id, name, icon, builtIn, trigger }] }`",
+      "notes": "The user's focus modes and the one in effect. `activeId` is absent while no mode is active. `reason` is `manual` for a mode picked by hand or `auto` for one a trigger started, and empty when none is active. `trigger` is `manual`, `game` or `obs`. The games that triggered a mode are not reported. The mode names are the user's, so a Wingman render gets sample modes. A topic: pushed when focus changes.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "focus.state"
+      },
+      "topic": true
+    },
+    {
+      "name": "focus.setActive",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ id: string \\| null }`",
+      "argKeys": [
+        "id"
+      ],
+      "result": "`{ ok, message?, error?, applied? }`",
+      "notes": "Turns the mode with that `id` on, or focus off with `null`, the same switch as the top bar chip. While a mode is active Nexus applies its effects: holding notifications, holding background network traffic, turning panel displays off or freezing their backgrounds, as set up on the Focus page (a held network gate defers only background transfers that retry on their own, such as cloud syncs, never a request the user made). A mode picks itself too when its trigger fires, a game running or OBS streaming or recording; `focus.setActive` picks one by hand whatever its trigger. Turning off a mode that a trigger started keeps it off until the trigger stops firing. Errors come back as `message`: `id must be a mode id, or null to turn focus off` or `unknown mode`. `applied` is the id, or `off`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "focus.setActive"
+      },
+      "topic": false
+    },
+    {
+      "name": "lighting.devices",
+      "kind": "read",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ devices: [{ id, name, type, on, brightness, controlled }] }`",
+      "notes": "The cards of the Lighting page, with the user's renames. `id` is opaque: it is stable for this Nexus install and is what the two device writes take, and it is not the hardware id or serial (it means nothing on another install). `on` is whether the LEDs are on, `brightness` is 0..100 and `controlled` is false for a device the user handed back to its vendor software. The list is empty while Lighting is turned off. It lists the user's devices, so a Wingman render gets sample devices.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "lighting.devices"
+      },
+      "topic": false
+    },
+    {
+      "name": "lighting.setDevicePower",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ id: string, on: boolean }`",
+      "argKeys": [
+        "id",
+        "on"
+      ],
+      "result": "`{ ok, message?, error?, applied? }`",
+      "notes": "Turns one device's LEDs on or off, the same as the power switch on its Lighting card; the active layout preset records it as the card does. `id` is an `id` from `lighting.devices` and `on` must be a JSON boolean. Errors come back as `message`: `missing id`, `on must be true or false`, `lighting disabled`, `unknown device`, or `this device is not under Nexus control`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "lighting.setDevicePower"
+      },
+      "topic": false
+    },
+    {
+      "name": "lighting.setDeviceBrightness",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ id: string, brightness: number 0..100 }`",
+      "argKeys": [
+        "id",
+        "brightness"
+      ],
+      "result": "`{ ok, message?, error?, applied? }`",
+      "notes": "Sets one device's brightness, the same as the slider on its Lighting card. `brightness` is rounded to a whole percent. Errors come back as `message`: `missing id`, `brightness must be a number from 0 to 100`, `brightness must be between 0 and 100`, `lighting disabled`, `unknown device`, or `this device is not under Nexus control`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "lighting.setDeviceBrightness"
+      },
+      "topic": false
+    },
+    {
+      "name": "fps.current",
+      "kind": "read",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ supported: boolean, active: boolean, fps?: number }`",
+      "notes": "The frame rate of the game in front, one decimal. `active` is false, and `fps` absent, while nothing is being measured. `supported` is false off Windows. A single read never starts the measurement: it runs while at least one app, page or overlay is subscribed to the topic, and stops when the last one leaves, so read it with `useTopic('fps.current')`, not by polling. While nothing else wants it, the topic is the only thing keeping the Windows frame trace on, which costs the system some CPU, so unmount tiles that do not need it. A Wingman render gets a sample reading.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "fps.current"
+      },
+      "topic": true
+    },
+    {
+      "name": "fps.sessions",
+      "kind": "read",
+      "origin": "service",
+      "args": "`{ from: number, to: number, limit?: number }`",
+      "argKeys": [
+        "from",
+        "to",
+        "limit"
+      ],
+      "result": "`{ sessions: [{ id, name, startedUtcMs, endedUtcMs, avgFps }] }`",
+      "notes": "The game sessions Nexus recorded that overlap the range, the data behind the Monitoring page's fps overlay, plus the one in progress. `from` and `to` are whole milliseconds since 1970 with `to` not before `from`; `limit` is a whole number from 1 to 500 and defaults to 200. `avgFps` is the session's average. It lists the user's games, so a Wingman render gets sample sessions. Errors come back as `{ ok: false, message }`: `from and to must be whole numbers of milliseconds since 1970`, `to must not be before from`, or `limit must be a whole number from 1 to 500`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "fps.sessions"
+      },
+      "topic": false
+    },
+    {
+      "name": "panel.pages",
+      "kind": "read",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ panels: [{ id, name, activePageId?, pages: [{ id, name }] }] }`",
+      "notes": "The user's display panels with their saved display presets, which an app calls pages (the presets of the panel's Presets menu, not the swipe pages inside a layout). `activePageId` is the loaded one and is absent when none is. The names are the user's, so a Wingman render gets sample panels.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "panel.pages"
+      },
+      "topic": false
+    },
+    {
+      "name": "panel.activatePage",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ panel: string, page: string }`",
+      "argKeys": [
+        "panel",
+        "page"
+      ],
+      "result": "`{ ok, message?, error?, applied? }`",
+      "notes": "Loads a panel's page, the same as choosing it in the panel's Presets menu or a Stream Deck display-preset key: the panel's current look is saved into the preset it leaves first. `panel` and `page` are ids from `panel.pages`. Errors come back as `message`: `missing panel`, `missing page`, `unknown panel`, or `unknown page`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "panel.activatePage"
+      },
+      "topic": false
+    },
+    {
+      "name": "streamdeck.pages",
+      "kind": "read",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ decks: [{ id, name, connected, page, pageCount }] }`",
+      "notes": "The Stream Decks Nexus knows, with the page each is showing (0-based) and how many pages it has. `id` is opaque and is what `streamdeck.setPage` takes; it is not the deck's serial. Like the Stream Deck routes, it only answers an app running on the PC itself: from a paired phone it returns `{ ok: false, message }`. The names are the user's, so a Wingman render gets a sample deck.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "streamdeck.pages"
+      },
+      "topic": false
+    },
+    {
+      "name": "streamdeck.setPage",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ deck: string, page: number }`",
+      "argKeys": [
+        "deck",
+        "page"
+      ],
+      "result": "`{ ok, message?, error?, applied? }`",
+      "notes": "Moves a deck to the root of page `page` and repaints its keys, the same call as the Stream Deck page navigation. `page` is a whole number below the deck's `pageCount`; a page past the end is refused, not clamped. Only for an app running on the PC itself. Errors come back as `message`: `Stream Deck pages can only be changed from this PC`, `missing deck`, `page must be a whole number from 0`, `unknown deck`, or `page must be below the deck's page count (N)`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "streamdeck.setPage"
+      },
+      "topic": false
+    },
+    {
+      "name": "homeAssistant.entities",
+      "kind": "read",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ configured, connected, error, entities: HaEntity[] }`",
+      "notes": "The Home Assistant entities Nexus tracks, as its Home Assistant page lists them, over the connection the user set up there. `HaEntity` is `{ id, name, domain, state, on, reachable, brightnessPct, supportsBrightness, supportsColor, supportsColorTemp, rgb?, colorTempK, area, unit, deviceClass, positionPct, codeRequired, hidden }`. `domain` is one of the domains Nexus supports (lights, switches, scenes, scripts, buttons, covers, locks, fans, automations and sensors among them). `configured` is false until the user connects Home Assistant in Nexus, and `connected` is false while Nexus cannot reach it; `entities` is then empty or stale. They are the user's home, so a Wingman render gets sample entities. A topic: pushed when Home Assistant reports a change.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "homeAssistant.entities"
+      },
+      "topic": true
+    },
+    {
+      "name": "homeAssistant.setEntity",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ id: string, on?: boolean, brightnessPct?: number 0..100, rgb?: [r, g, b], colorTempK?: number 1000..10000, action?: string }`",
+      "argKeys": [
+        "id",
+        "on",
+        "brightnessPct",
+        "rgb",
+        "colorTempK",
+        "action"
+      ],
+      "result": "`{ ok, message?, entity? }`",
+      "notes": "Controls one entity the same way Nexus's Home Assistant page does. `id` is an entity `id` from `homeAssistant.entities`. Which fields apply depends on the domain: `on` for lights, switches, fans, input booleans and automations; `brightnessPct`, `rgb` (three whole numbers 0..255) and `colorTempK` with `on` for lights; `action` `run` for scenes, scripts and buttons; `open`, `close` or `stop` for covers; `lock` or `unlock` for locks that need no code. `entity` is the entity as Home Assistant reports it afterwards. Out-of-range values are refused, not clamped. Errors come back as `message`: `missing id`, a message naming the argument that is wrong, `Home Assistant is not set up in Nexus`, `Home Assistant is not connected`, `unknown entity`, `that command does not apply to a <domain>`, `this lock needs a code, which Nexus cannot supply`, or `Home Assistant did not accept the command`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "homeAssistant.setEntity"
+      },
+      "topic": false
+    },
+    {
+      "name": "obs.status",
+      "kind": "read",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ connected: boolean, reason?: string, activeScene?: string, scenes: string[], recording: boolean, streaming: boolean }`",
+      "notes": "OBS through the WebSocket connection the user set up in Nexus. Asking connects on demand. `connected` is false, with `reason`, when OBS is not running or its WebSocket server is off (`offline`), when it needs a password Nexus does not have (`auth`), or on any other failure (`error`). `scenes` are scene names. Scene names are the user's, so a Wingman render gets sample scenes.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "obs.status"
+      },
+      "topic": false
+    },
+    {
+      "name": "obs.toggleRecording",
+      "kind": "write",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ ok, message?, status? }`",
+      "notes": "Starts recording if OBS is not recording, and stops it if it is, as the Stream Deck and Nexus's OBS card do. `status` is the `obs.status` shape after the change. When OBS cannot be reached, `ok` is false and `message` says why (`OBS is not running, or its WebSocket server is turned off`, or `OBS needs its WebSocket password, set in Nexus's OBS settings`).",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "obs.toggleRecording"
+      },
+      "topic": false
+    },
+    {
+      "name": "obs.toggleStreaming",
+      "kind": "write",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ ok, message?, status? }`",
+      "notes": "Starts the stream if OBS is not streaming, and stops it if it is. A toggle, so check `obs.status` first when the app must not stop a live stream by accident. Same result and errors as `obs.toggleRecording`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "obs.toggleStreaming"
+      },
+      "topic": false
+    },
+    {
+      "name": "obs.setScene",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ name: string }`",
+      "argKeys": [
+        "name"
+      ],
+      "result": "`{ ok, message?, status? }`",
+      "notes": "Switches OBS's program scene to the scene called `name`, which must be one of `obs.status`'s `scenes` (matched exactly). Errors come back as `message`: `missing name`, `name must be at most 256 characters`, `unknown scene`, or the OBS-unreachable messages of `obs.toggleRecording`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "obs.setScene"
+      },
+      "topic": false
     }
   ],
   "topics": [
@@ -6524,6 +6780,30 @@
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "profiles.list"
+      },
+      "hook": "useTopic"
+    },
+    {
+      "name": "focus.state",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "focus.state"
+      },
+      "hook": "useTopic"
+    },
+    {
+      "name": "fps.current",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "fps.current"
+      },
+      "hook": "useTopic"
+    },
+    {
+      "name": "homeAssistant.entities",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "homeAssistant.entities"
       },
       "hook": "useTopic"
     }
@@ -6894,6 +7174,18 @@
       ]
     },
     {
+      "name": "device-lights",
+      "title": "Device Lights",
+      "repoPath": "sdk/docs/guide/recipes/device-lights",
+      "packagePath": "recipes/device-lights",
+      "authoringPath": "A",
+      "whenToUse": "Use it for per-device lighting controls: lighting.devices lists the cards of the Lighting page with opaque per-install ids, and lighting.setDevicePower and lighting.setDeviceBrightness change one card. The ids are not hardware ids, so keep them out of anything you export.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
+      ]
+    },
+    {
       "name": "device-list",
       "title": "Device List",
       "repoPath": "sdk/docs/guide/recipes/device-list",
@@ -6918,6 +7210,30 @@
       ]
     },
     {
+      "name": "focus-modes",
+      "title": "Focus Modes",
+      "repoPath": "sdk/docs/guide/recipes/focus-modes",
+      "packagePath": "recipes/focus-modes",
+      "authoringPath": "A",
+      "whenToUse": "Use it for a focus switch: focus.state lists the user's focus modes and the active one (the topic of the same name pushes changes) and focus.setActive turns one on, or focus off with a null id. Turning a mode on applies its effects, such as holding notifications and background network traffic.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
+      ]
+    },
+    {
+      "name": "fps-meter",
+      "title": "FPS Meter",
+      "repoPath": "sdk/docs/guide/recipes/fps-meter",
+      "packagePath": "recipes/fps-meter",
+      "authoringPath": "A",
+      "whenToUse": "Use it for a frame rate readout: fps.current is a topic that makes Nexus measure only while it is subscribed (the Windows frame trace starts with the first subscriber and stops with the last), and fps.sessions lists recorded game sessions in a time range. Unmount the tile when you do not need it, because it is the one topic that costs the system something.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
+      ]
+    },
+    {
       "name": "hand-written-sensor",
       "title": "Hand-written Sensor",
       "repoPath": "sdk/docs/guide/recipes/hand-written-sensor",
@@ -6936,6 +7252,18 @@
       "packagePath": "recipes/history-chart",
       "authoringPath": "A",
       "whenToUse": "Use it for a metric the user wants to look back over. Samples carry their own time, so `Chart` runs in axis mode with real time on x and the host formats it by the user's clock setting. A `Brush` under the chart picks the visible window: it follows the user at once and `onChange` fires once on release, which is when the app stores the window. For a plain sparkline of recent values, use the sensor-chart recipe.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
+      ]
+    },
+    {
+      "name": "home-assistant-controls",
+      "title": "Home Assistant Controls",
+      "repoPath": "sdk/docs/guide/recipes/home-assistant-controls",
+      "packagePath": "recipes/home-assistant-controls",
+      "authoringPath": "A",
+      "whenToUse": "Use it for Home Assistant controls over the connection the user set up in Nexus: homeAssistant.entities lists the entities (the topic of the same name pushes changes) and homeAssistant.setEntity controls one with the commands its domain takes. Show a setup message when configured is false, and a retry message when connected is false.",
       "files": [
         "index.tsx",
         "manifest.json"
@@ -7008,6 +7336,30 @@
       "packagePath": "recipes/now-playing",
       "authoringPath": "A",
       "whenToUse": "Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it. Frames arrive on player events, not every second, so the app advances the position locally from the frame's arrival time while playing.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
+      ]
+    },
+    {
+      "name": "obs-remote",
+      "title": "OBS Remote",
+      "repoPath": "sdk/docs/guide/recipes/obs-remote",
+      "packagePath": "recipes/obs-remote",
+      "authoringPath": "A",
+      "whenToUse": "Use it for an OBS remote over the WebSocket connection the user set up in Nexus: obs.status reports the connection, scenes and what is recording or streaming, obs.toggleRecording and obs.toggleStreaming flip those (a toggle, so read the state first when a stop would be costly), and obs.setScene switches scene. When OBS is closed or needs a password, connected is false with a reason.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
+      ]
+    },
+    {
+      "name": "page-switcher",
+      "title": "Page Switcher",
+      "repoPath": "sdk/docs/guide/recipes/page-switcher",
+      "packagePath": "recipes/page-switcher",
+      "authoringPath": "A",
+      "whenToUse": "Use it to switch what a display or a Stream Deck shows: panel.pages lists each display panel's saved presets (its pages) and panel.activatePage loads one, and streamdeck.pages and streamdeck.setPage read and move a deck's page. The deck actions work only for an app running on the PC itself, and a page past the end is refused rather than clamped.",
       "files": [
         "index.tsx",
         "manifest.json"

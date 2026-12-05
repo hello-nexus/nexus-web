@@ -1,0 +1,1 @@
+Use it for Home Assistant controls over the connection the user set up in Nexus: homeAssistant.entities lists the entities (the topic of the same name pushes changes) and homeAssistant.setEntity controls one with the commands its domain takes. Show a setup message when configured is false, and a retry message when connected is false.

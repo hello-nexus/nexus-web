@@ -322,7 +322,7 @@ describe('catalog', () => {
     expect(catalog.hooks.map((h: { name: string }) => h.name)).toEqual(gen.extractHooks().map((h: { name: string }) => h.name));
     expect(catalog.dispatchActions.map((a: { name: string }) => a.name)).toEqual(JSON.parse(read(gen.ACTIONS_JSON)).map((a: { name: string }) => a.name));
     for (const a of catalog.dispatchActions) expect(a.requiredGrant).toMatchObject({ capability: 'dispatch', entry: a.name });
-    expect(catalog.topics.map((t: { name: string }) => t.name).sort()).toEqual(['audio.mixer', 'audio.volume', 'cooling.state', 'displays.list', 'lighting.state', 'media.nowPlaying', 'profiles.list']);
+    expect(catalog.topics.map((t: { name: string }) => t.name).sort()).toEqual(['audio.mixer', 'audio.volume', 'cooling.state', 'displays.list', 'focus.state', 'fps.current', 'homeAssistant.entities', 'lighting.state', 'media.nowPlaying', 'profiles.list']);
     expect(catalog.manifest.capabilities.map((c: { key: string }) => c.key)).toEqual(schema.CAPABILITY_FIELDS.map((c: { key: string }) => c.key));
     expect(catalog.manifest.sizes).toEqual(schema.KNOWN_SIZES);
     expect(catalog.manifest.surfaces).toEqual(schema.KNOWN_SURFACES);
@@ -429,7 +429,7 @@ describe('recipes', () => {
   it('cover the shapes an agent needs', () => {
     const names = gen.listRecipes() as string[];
     expect(names.length).toBeGreaterThanOrEqual(6);
-    expect(names.length).toBeLessThanOrEqual(20);
+    expect(names.length).toBeLessThanOrEqual(30);
     const all = names.map((n) => read(join(SDK, 'docs', 'guide', 'recipes', n, n === 'hand-written-sensor' ? 'widget.mjs' : 'index.tsx'))).join('\n');
     for (const needle of ['useSensors', "useTopic<NowPlaying | null>('media.nowPlaying')", "typeof useTopic === 'function'", 'useDispatch', 'useTick', 'InfoRows', 'Tabs', 'Pager', 'Chart', 'useSettings', '__nexusRuntime']) {
       expect(all, needle).toContain(needle);

@@ -1,0 +1,1 @@
+Use it for a focus switch: focus.state lists the user's focus modes and the active one (the topic of the same name pushes changes) and focus.setActive turns one on, or focus off with a null id. Turning a mode on applies its effects, such as holding notifications and background network traffic.

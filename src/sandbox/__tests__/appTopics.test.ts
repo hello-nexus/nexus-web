@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setRenderCapture } from '../renderCapture';
 import { APP_TOPICS, MAX_TOPIC_SUBSCRIPTIONS, TOPIC_MIN_INTERVAL_MS, _resetAppTopicsForTests, createAppTopics, type TopicMessage } from '../appTopics';
 
 let calls = 0;
@@ -17,8 +18,8 @@ describe('createAppTopics', () => {
   beforeEach(() => { vi.useFakeTimers(); calls = 0; });
   afterEach(() => { _resetAppTopicsForTests(); vi.useRealTimers(); });
 
-  it('the allowlist is explicit and excludes fps', () => {
-    expect(Object.keys(APP_TOPICS).sort()).toEqual(['audio.mixer', 'audio.volume', 'cooling.state', 'displays.list', 'lighting.state', 'media.nowPlaying', 'profiles.list']);
+  it('the allowlist is explicit, and a bare fps socket topic is not on it', () => {
+    expect(Object.keys(APP_TOPICS).sort()).toEqual(['audio.mixer', 'audio.volume', 'cooling.state', 'displays.list', 'focus.state', 'fps.current', 'homeAssistant.entities', 'lighting.state', 'media.nowPlaying', 'profiles.list']);
   });
 
   it.each([
@@ -28,6 +29,9 @@ describe('createAppTopics', () => {
     ['audio.volume', 'volume'],
     ['audio.mixer', 'audio/sessions'],
     ['profiles.list', 'prefs'],
+    ['focus.state', 'focus'],
+    ['fps.current', 'fps'],
+    ['homeAssistant.entities', 'homeAssistant'],
   ])('%s refetches on a %s socket frame, at the shared minimum interval', async (topic, ws) => {
     const { topics, dispatch, mux, frame } = setup([topic]);
     const got: TopicMessage[] = [];
@@ -42,6 +46,32 @@ describe('createAppTopics', () => {
     await vi.advanceTimersByTimeAsync(TOPIC_MIN_INTERVAL_MS);
     expect(dispatch).toHaveBeenCalledTimes(2);
     expect(got).toHaveLength(2);
+  });
+
+  it('fps.current holds the service trace on only while subscribed: the socket topic opens with the first listener and closes with the last', () => {
+    const { topics, mux } = setup(['fps.current']);
+    const a = topics.subscribe('fps.current', () => {});
+    const b = topics.subscribe('fps.current', () => {});
+    expect(mux.subscribe).toHaveBeenCalledTimes(1);
+    expect(mux.subscribe).toHaveBeenCalledWith('fps', expect.any(Function));
+    if (a.ok) topics.unsubscribe(a.id);
+    expect(mux.unsubscribe).not.toHaveBeenCalled();
+    if (b.ok) topics.unsubscribe(b.id);
+    expect(mux.unsubscribe).toHaveBeenCalledWith('fps', expect.any(Function));
+  });
+
+  it('a widget render capture reads fps.current without ever subscribing to the socket topic that starts the trace', async () => {
+    setRenderCapture('capture-1');
+    try {
+      const { topics, mux, dispatch } = setup(['fps.current', 'focus.state']);
+      expect(topics.subscribe('fps.current', () => {}).ok).toBe(true);
+      expect(topics.subscribe('focus.state', () => {}).ok).toBe(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(dispatch).toHaveBeenCalledWith('fps.current');
+      expect(mux.subscribe.mock.calls.map((c) => c[0])).toEqual(['focus']);
+    } finally {
+      setRenderCapture(null);
+    }
   });
 
   it('cooling.state listens to both the change topic and the realtime stream and releases both', async () => {

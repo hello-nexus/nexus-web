@@ -1747,10 +1747,10 @@ Rules:
 3. `useSettings()` is read-only. It returns the stored setting values, live. There is no setter.
 4. `useLocalState(defaults)` is per instance of the tile. Its setter merges shallowly. Use `useAppData` for state shared by every instance and every surface.
 5. `useTick(ms)` has a minimum interval of 16 ms. Pass `null` to stop it.
-6. `useFetch` refreshes at most every 30 seconds. `useHostAction` polls at most every 2 seconds and defaults to 5 seconds. For `media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`, `audio.mixer` and `profiles.list`, `useTopic` pushes instead of polling.
+6. `useFetch` refreshes at most every 30 seconds. `useHostAction` polls at most every 2 seconds and defaults to 5 seconds. For `media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`, `audio.mixer`, `profiles.list`, `focus.state`, `fps.current` and `homeAssistant.entities`, `useTopic` pushes instead of polling.
 7. `useSensor` returns the reading object, not a number. See [Sensors](sensors.md).
 8. `useHostAction(action)` returns `{ data, loading }` where `data` is the action's `result`, not the `{ ok, result }` envelope. `useDispatch()` returns the envelope, or `null` when the call failed (any non-2xx status). Use `res?.ok`.
-9. `useTopic(name)` returns `{ data, error, loading }`. `name` is the dispatch read action it mirrors, one of `media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`, `audio.mixer` or `profiles.list`, and it needs that action in `capabilities.dispatch`. `data` is that action's `result`. Updates arrive when Nexus announces a change, at most twice a second, and an identical result is not delivered again. `media.nowPlaying` pushes on player events. `displays.list` pushes on display topology and power changes, not on brightness writes, and is otherwise refreshed at most every 30 seconds. `lighting.state`, `cooling.state` and `audio.volume` push when Nexus announces a lighting, cooling or volume change. `audio.mixer` pushes when an app starts or stops playing or its level or mute changes; it carries no meter, so a mounted tile costs nothing while nothing changes. `profiles.list` pushes when preferences change, which includes a profile switch. An unknown or ungranted name sets `error`, it never leaves `data` silently empty. FPS and `/api/*` have no topic.
+9. `useTopic(name)` returns `{ data, error, loading }`. `name` is the dispatch read action it mirrors, one of `media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`, `audio.mixer`, `profiles.list`, `focus.state`, `fps.current` or `homeAssistant.entities`, and it needs that action in `capabilities.dispatch`. `data` is that action's `result`. Updates arrive when Nexus announces a change, at most twice a second, and an identical result is not delivered again. `media.nowPlaying` pushes on player events. `displays.list` pushes on display topology and power changes, not on brightness writes, and is otherwise refreshed at most every 30 seconds. `lighting.state`, `cooling.state` and `audio.volume` push when Nexus announces a lighting, cooling or volume change. `audio.mixer` pushes when an app starts or stops playing or its level or mute changes; it carries no meter, so a mounted tile costs nothing while nothing changes. `profiles.list` pushes when preferences change, which includes a profile switch. `focus.state` pushes when a focus mode turns on or off or the list changes. `homeAssistant.entities` pushes when Home Assistant reports a change. `fps.current` pushes about once a second while a game is measured, and it is the one topic that makes Nexus measure: the Windows frame trace runs while at least one tile, page or overlay is subscribed and stops with the last, so unmount tiles that no longer need it. An unknown or ungranted name sets `error`, it never leaves `data` silently empty. `/api/*` has no topic.
 10. Guard `useTopic` for older hosts: `if (typeof useTopic === 'function')`, and fall back to `useHostAction`. Guard `track` for older hosts: `if (typeof track === 'function') track('level_done')`.
 
 <!-- gen:hooks -->
@@ -1773,7 +1773,7 @@ Rules:
 | `useFetch<T = unknown>(url: string \| null, opts?: { refreshMs?: number }): { data: T \| undefined; error: unknown; loading: boolean }` | `net.fetch` | Brokered HTTPS fetch through the host proxy (needs the net.fetch grant). |
 | `useDispatch(): (action: string, args?: Record<string, unknown>) => Promise<unknown>` | `dispatch` | Emit a gated host action (see the dispatch action list). Returns the dispatch result so callers can await it; fire-and-forget is fine too. |
 | `useHostAction<T = unknown>(action: string, opts?: { args?: Record<string, unknown>; refreshMs?: number }): { data: T \| undefined; loading: boolean }` | `dispatch` | Host-action data source: poll a dispatch action on a refresh schedule and surface its `result`. Mirrors a `host` action poll - the way first-party widgets read host-internal state (e.g. screentime.today, the displays list) that isn't a sensor or a public HTTPS endpoint. The action must be in the manifest's capabilities.dispatch allowlist. |
-| `useTopic<T = unknown>(name: string): { data: T \| undefined; error: string \| undefined; loading: boolean }` | `dispatch` | Push data source for the non-sensor state a dispatch read action returns. `name` is the read action it mirrors (`media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`, `audio.mixer`, `profiles.list`) and needs that same action in `capabilities.dispatch`; `data` has the action's `result` shape, delivered when Nexus announces a change. An unknown or ungranted topic leaves `error` set. |
+| `useTopic<T = unknown>(name: string): { data: T \| undefined; error: string \| undefined; loading: boolean }` | `dispatch` | Push data source for the non-sensor state a dispatch read action returns. `name` is the read action it mirrors (`media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`, `audio.mixer`, `profiles.list`, `focus.state`, `fps.current`, `homeAssistant.entities`) and needs that same action in `capabilities.dispatch`; `data` has the action's `result` shape, delivered when Nexus announces a change. An unknown or ungranted topic leaves `error` set. |
 | `useLatest<T>(value: T): { current: T }` |  | A stable ref to the latest value (helper for event handlers). |
 | `useAppData<T>(key: string, initial: T): { value: T; ready: boolean; revision: number; update: (fn: (current: T) => T) => Promise<boolean>; put: (baseRevision: number, data: T) => Promise<AppDataCasResult<T>>; }` | `appData` | Generic per-app JSON document of the ACTIVE profile, shared by every running instance of this app (see the nexus.app/1 `appData` capability); switching profile remounts the app against that profile's document. `value` is `initial` until the first read arrives (`ready` false); a push from another instance replaces `value`/`revision` live. A failed initial read retries with backoff on its own, except a permanent error (400/403/404), which leaves the widget at `ready: false` rather than spin forever on a request that can't succeed. |
 | `useAudio(): AppAudio` | `audio` | Generic PCM sampler for a Tier 2 app: synthesize instrument/sfx samples as Float32Array PCM in the worker, load them once, then schedule playback through the host's WebAudio document (workers have no AudioContext). See the nexus.app/1 `audio` capability for when `available` is false - the widget never has to special-case that itself, since every method is a no-op in that case. The returned object is stable for the life of the mount. |
@@ -1825,7 +1825,7 @@ if (usePreview()) return <Text value="42 C" />;
 
 # Dispatch actions
 
-Host actions let an app read Nexus state or ask Nexus to do something that is not a sensor or an HTTPS call. Call them with `useDispatch()`, poll them with `useHostAction()`, or for `media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`, `audio.mixer` and `profiles.list` receive pushes with `useTopic()`. A topic needs the same `capabilities.dispatch` entry as the action.
+Host actions let an app read Nexus state or ask Nexus to do something that is not a sensor or an HTTPS call. Call them with `useDispatch()`, poll them with `useHostAction()`, or for `media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`, `audio.mixer`, `profiles.list`, `focus.state`, `fps.current` and `homeAssistant.entities` receive pushes with `useTopic()`. A topic needs the same `capabilities.dispatch` entry as the action.
 
 Rules:
 
@@ -1853,7 +1853,7 @@ When a call returns `null`, check in this order: the action is listed in `capabi
 ## Action list
 
 <!-- gen:actions -->
-42 actions exist.
+59 actions exist.
 
 | Action | Kind | Arguments | Result | Notes |
 | --- | --- | --- | --- | --- |
@@ -1899,6 +1899,23 @@ When a call returns `null`, check in this order: the action is listed in `capabi
 | `app.installStatus` | read | none | `{ hasInstall, target, devicePresent, installed, installedVersion, latestVersion, updateAvailable, state }` | For apps with a `driver` block, which only bundled apps may have. Others get `hasInstall: false`. |
 | `app.install` | write | none | `{ started: boolean, reason: string \| null }` | Starts the app's driver install. `reason` is `no-install-block`, `driver-exe-disabled` or `nexus-control-off` when `started` is false. |
 | `diagnostics.supportBundle` | write | none | `{ saved: true }` | Handled by the web host, not the service: it saves the support bundle as a browser download. 30 second cooldown per app (`error: "cooldown"`), `error: "support bundle download failed"` on failure. Still needs listing in `capabilities.dispatch`. |
+| `focus.state` | read | none | `{ activeId?: string, reason: string, modes: [{ id, name, icon, builtIn, trigger }] }` | The user's focus modes and the one in effect. `activeId` is absent while no mode is active. `reason` is `manual` for a mode picked by hand or `auto` for one a trigger started, and empty when none is active. `trigger` is `manual`, `game` or `obs`. The games that triggered a mode are not reported. The mode names are the user's, so a Wingman render gets sample modes. A topic: pushed when focus changes. |
+| `focus.setActive` | write | `{ id: string \\| null }` | `{ ok, message?, error?, applied? }` | Turns the mode with that `id` on, or focus off with `null`, the same switch as the top bar chip. While a mode is active Nexus applies its effects: holding notifications, holding background network traffic, turning panel displays off or freezing their backgrounds, as set up on the Focus page (a held network gate defers only background transfers that retry on their own, such as cloud syncs, never a request the user made). A mode picks itself too when its trigger fires, a game running or OBS streaming or recording; `focus.setActive` picks one by hand whatever its trigger. Turning off a mode that a trigger started keeps it off until the trigger stops firing. Errors come back as `message`: `id must be a mode id, or null to turn focus off` or `unknown mode`. `applied` is the id, or `off`. |
+| `lighting.devices` | read | none | `{ devices: [{ id, name, type, on, brightness, controlled }] }` | The cards of the Lighting page, with the user's renames. `id` is opaque: it is stable for this Nexus install and is what the two device writes take, and it is not the hardware id or serial (it means nothing on another install). `on` is whether the LEDs are on, `brightness` is 0..100 and `controlled` is false for a device the user handed back to its vendor software. The list is empty while Lighting is turned off. It lists the user's devices, so a Wingman render gets sample devices. |
+| `lighting.setDevicePower` | write | `{ id: string, on: boolean }` | `{ ok, message?, error?, applied? }` | Turns one device's LEDs on or off, the same as the power switch on its Lighting card; the active layout preset records it as the card does. `id` is an `id` from `lighting.devices` and `on` must be a JSON boolean. Errors come back as `message`: `missing id`, `on must be true or false`, `lighting disabled`, `unknown device`, or `this device is not under Nexus control`. |
+| `lighting.setDeviceBrightness` | write | `{ id: string, brightness: number 0..100 }` | `{ ok, message?, error?, applied? }` | Sets one device's brightness, the same as the slider on its Lighting card. `brightness` is rounded to a whole percent. Errors come back as `message`: `missing id`, `brightness must be a number from 0 to 100`, `brightness must be between 0 and 100`, `lighting disabled`, `unknown device`, or `this device is not under Nexus control`. |
+| `fps.current` | read | none | `{ supported: boolean, active: boolean, fps?: number }` | The frame rate of the game in front, one decimal. `active` is false, and `fps` absent, while nothing is being measured. `supported` is false off Windows. A single read never starts the measurement: it runs while at least one app, page or overlay is subscribed to the topic, and stops when the last one leaves, so read it with `useTopic('fps.current')`, not by polling. While nothing else wants it, the topic is the only thing keeping the Windows frame trace on, which costs the system some CPU, so unmount tiles that do not need it. A Wingman render gets a sample reading. |
+| `fps.sessions` | read | `{ from: number, to: number, limit?: number }` | `{ sessions: [{ id, name, startedUtcMs, endedUtcMs, avgFps }] }` | The game sessions Nexus recorded that overlap the range, the data behind the Monitoring page's fps overlay, plus the one in progress. `from` and `to` are whole milliseconds since 1970 with `to` not before `from`; `limit` is a whole number from 1 to 500 and defaults to 200. `avgFps` is the session's average. It lists the user's games, so a Wingman render gets sample sessions. Errors come back as `{ ok: false, message }`: `from and to must be whole numbers of milliseconds since 1970`, `to must not be before from`, or `limit must be a whole number from 1 to 500`. |
+| `panel.pages` | read | none | `{ panels: [{ id, name, activePageId?, pages: [{ id, name }] }] }` | The user's display panels with their saved display presets, which an app calls pages (the presets of the panel's Presets menu, not the swipe pages inside a layout). `activePageId` is the loaded one and is absent when none is. The names are the user's, so a Wingman render gets sample panels. |
+| `panel.activatePage` | write | `{ panel: string, page: string }` | `{ ok, message?, error?, applied? }` | Loads a panel's page, the same as choosing it in the panel's Presets menu or a Stream Deck display-preset key: the panel's current look is saved into the preset it leaves first. `panel` and `page` are ids from `panel.pages`. Errors come back as `message`: `missing panel`, `missing page`, `unknown panel`, or `unknown page`. |
+| `streamdeck.pages` | read | none | `{ decks: [{ id, name, connected, page, pageCount }] }` | The Stream Decks Nexus knows, with the page each is showing (0-based) and how many pages it has. `id` is opaque and is what `streamdeck.setPage` takes; it is not the deck's serial. Like the Stream Deck routes, it only answers an app running on the PC itself: from a paired phone it returns `{ ok: false, message }`. The names are the user's, so a Wingman render gets a sample deck. |
+| `streamdeck.setPage` | write | `{ deck: string, page: number }` | `{ ok, message?, error?, applied? }` | Moves a deck to the root of page `page` and repaints its keys, the same call as the Stream Deck page navigation. `page` is a whole number below the deck's `pageCount`; a page past the end is refused, not clamped. Only for an app running on the PC itself. Errors come back as `message`: `Stream Deck pages can only be changed from this PC`, `missing deck`, `page must be a whole number from 0`, `unknown deck`, or `page must be below the deck's page count (N)`. |
+| `homeAssistant.entities` | read | none | `{ configured, connected, error, entities: HaEntity[] }` | The Home Assistant entities Nexus tracks, as its Home Assistant page lists them, over the connection the user set up there. `HaEntity` is `{ id, name, domain, state, on, reachable, brightnessPct, supportsBrightness, supportsColor, supportsColorTemp, rgb?, colorTempK, area, unit, deviceClass, positionPct, codeRequired, hidden }`. `domain` is one of the domains Nexus supports (lights, switches, scenes, scripts, buttons, covers, locks, fans, automations and sensors among them). `configured` is false until the user connects Home Assistant in Nexus, and `connected` is false while Nexus cannot reach it; `entities` is then empty or stale. They are the user's home, so a Wingman render gets sample entities. A topic: pushed when Home Assistant reports a change. |
+| `homeAssistant.setEntity` | write | `{ id: string, on?: boolean, brightnessPct?: number 0..100, rgb?: [r, g, b], colorTempK?: number 1000..10000, action?: string }` | `{ ok, message?, entity? }` | Controls one entity the same way Nexus's Home Assistant page does. `id` is an entity `id` from `homeAssistant.entities`. Which fields apply depends on the domain: `on` for lights, switches, fans, input booleans and automations; `brightnessPct`, `rgb` (three whole numbers 0..255) and `colorTempK` with `on` for lights; `action` `run` for scenes, scripts and buttons; `open`, `close` or `stop` for covers; `lock` or `unlock` for locks that need no code. `entity` is the entity as Home Assistant reports it afterwards. Out-of-range values are refused, not clamped. Errors come back as `message`: `missing id`, a message naming the argument that is wrong, `Home Assistant is not set up in Nexus`, `Home Assistant is not connected`, `unknown entity`, `that command does not apply to a <domain>`, `this lock needs a code, which Nexus cannot supply`, or `Home Assistant did not accept the command`. |
+| `obs.status` | read | none | `{ connected: boolean, reason?: string, activeScene?: string, scenes: string[], recording: boolean, streaming: boolean }` | OBS through the WebSocket connection the user set up in Nexus. Asking connects on demand. `connected` is false, with `reason`, when OBS is not running or its WebSocket server is off (`offline`), when it needs a password Nexus does not have (`auth`), or on any other failure (`error`). `scenes` are scene names. Scene names are the user's, so a Wingman render gets sample scenes. |
+| `obs.toggleRecording` | write | none | `{ ok, message?, status? }` | Starts recording if OBS is not recording, and stops it if it is, as the Stream Deck and Nexus's OBS card do. `status` is the `obs.status` shape after the change. When OBS cannot be reached, `ok` is false and `message` says why (`OBS is not running, or its WebSocket server is turned off`, or `OBS needs its WebSocket password, set in Nexus's OBS settings`). |
+| `obs.toggleStreaming` | write | none | `{ ok, message?, status? }` | Starts the stream if OBS is not streaming, and stops it if it is. A toggle, so check `obs.status` first when the app must not stop a live stream by accident. Same result and errors as `obs.toggleRecording`. |
+| `obs.setScene` | write | `{ name: string }` | `{ ok, message?, status? }` | Switches OBS's program scene to the scene called `name`, which must be one of `obs.status`'s `scenes` (matched exactly). Errors come back as `message`: `missing name`, `name must be at most 256 characters`, `unknown scene`, or the OBS-unreachable messages of `obs.toggleRecording`. |
 <!-- /gen:actions -->
 
 ## Example
@@ -2820,6 +2837,79 @@ File `manifest.json`:
 }
 ```
 
+## device-lights
+
+Device Lights. Path A. Use it for per-device lighting controls: lighting.devices lists the cards of the Lighting page with opaque per-install ids, and lighting.setDevicePower and lighting.setDeviceBrightness change one card. The ids are not hardware ids, so keep them out of anything you export.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction } from '@hello-nexus/sdk';
+import { Stack, Text, Slider, Toggle, Empty } from '@hello-nexus/sdk/ui';
+
+interface Light { id: string; name: string; type: string; on: boolean; brightness: number; controlled: boolean }
+
+function App() {
+  // The ids are opaque and stable for this install; they are not hardware ids.
+  const lights = useHostAction<{ devices: Light[] }>('lighting.devices', { refreshMs: 3000 }).data;
+  const dispatch = useDispatch();
+  if (!lights) return <Empty title="Reading devices" icon="lightbulb" compact />;
+  // A device the user handed back to its vendor software refuses writes, so it is not offered.
+  const devices = lights.devices.filter((d) => d.controlled);
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      {devices.length === 0 ? <Text value="No lighting devices" size={12} /> : null}
+      {devices.slice(0, 4).map((d) => (
+        <Stack key={d.id} direction="row" align="center" gap={8}>
+          <Slider
+            label={d.name}
+            value={d.brightness}
+            min={0}
+            max={100}
+            step={1}
+            onChange={(v) => { void dispatch('lighting.setDeviceBrightness', { id: d.id, brightness: v }); }}
+          />
+          <Toggle label={`${d.name} power`} value={d.on} size="sm" onChange={(on) => { void dispatch('lighting.setDevicePower', { id: d.id, on }); }} />
+        </Stack>
+      ))}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.device-lights",
+  "name": "Device Lights",
+  "version": "0.1.0",
+  "description": "Power and brightness for each lighting device.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "4x4"
+  ],
+  "default_size": "4x4",
+  "capabilities": {
+    "dispatch": [
+      "lighting.devices",
+      "lighting.setDevicePower",
+      "lighting.setDeviceBrightness"
+    ],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
 ## device-list
 
 Device List. Path A. Use it for a list of records that can run long: `Tabs` filter, `InfoRows` show label and value rows, and `Pager` pages through them (it renders nothing for a single page). The page number is clamped on every render because the data can shrink while you are on a later page. `InfoRows`, `Tabs` and `Pager` are newer components, so the manifest sets `min_nexus_version`.
@@ -2975,6 +3065,135 @@ File `manifest.json`:
 }
 ```
 
+## focus-modes
+
+Focus Modes. Path A. Use it for a focus switch: focus.state lists the user's focus modes and the active one (the topic of the same name pushes changes) and focus.setActive turns one on, or focus off with a null id. Turning a mode on applies its effects, such as holding notifications and background network traffic.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useTopic } from '@hello-nexus/sdk';
+import { Stack, ChipGroup, Empty } from '@hello-nexus/sdk/ui';
+
+interface Focus { activeId?: string; reason: string; modes: { id: string; name: string; icon: string; builtIn: boolean; trigger: string }[] }
+
+function App() {
+  // focus.state is a topic: it is pushed when a mode turns on or off, by hand or by its trigger.
+  const focus = useTopic<Focus>('focus.state').data;
+  const dispatch = useDispatch();
+  if (!focus) return <Empty title="Reading focus modes" icon="eye" compact />;
+  return (
+    <Stack direction="column" justify="center" gap={8} padding={12} grow>
+      <ChipGroup
+        value={focus.activeId}
+        options={focus.modes.map((m) => ({ key: m.id, label: m.name }))}
+        // A null id turns focus off; picking the active chip again does that.
+        onChange={(id) => { void dispatch('focus.setActive', { id: id === focus.activeId ? null : id }); }}
+        wrap
+      />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.focus-modes",
+  "name": "Focus Modes",
+  "version": "0.1.0",
+  "description": "Turn focus modes on and off.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "2x2"
+  ],
+  "default_size": "2x2",
+  "capabilities": {
+    "dispatch": [
+      "focus.state",
+      "focus.setActive"
+    ],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## fps-meter
+
+FPS Meter. Path A. Use it for a frame rate readout: fps.current is a topic that makes Nexus measure only while it is subscribed (the Windows frame trace starts with the first subscriber and stops with the last), and fps.sessions lists recorded game sessions in a time range. Unmount the tile when you do not need it, because it is the one topic that costs the system something.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useHostAction, useTopic } from '@hello-nexus/sdk';
+import { Stack, Stat, Text, Empty } from '@hello-nexus/sdk/ui';
+
+interface Fps { supported: boolean; active: boolean; fps?: number }
+interface Sessions { sessions: { id: string; name: string; startedUtcMs: number; endedUtcMs: number; avgFps: number }[] }
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+function App() {
+  // Subscribing to fps.current is what makes Nexus measure: the trace runs while a tile uses it and stops after.
+  const live = useTopic<Fps>('fps.current').data;
+  // The range steps once an hour, so the arguments stay the same between renders; the session in progress is always included.
+  const from = Math.floor(Date.now() / HOUR_MS) * HOUR_MS - DAY_MS;
+  const recent = useHostAction<Sessions>('fps.sessions', { args: { from, to: from + 3 * DAY_MS, limit: 5 }, refreshMs: 60000 }).data;
+  if (!live) return <Empty title="Reading frame rate" icon="gauge" compact />;
+  if (!live.supported) return <Empty title="Frame rate is not available here" icon="gauge" compact />;
+  const last = recent?.sessions[recent.sessions.length - 1];
+  return (
+    <Stack direction="column" justify="center" gap={4} padding={12} grow>
+      <Stat label="FPS" value={live.active && live.fps !== undefined ? Math.round(live.fps) : '--'} />
+      {last ? <Text value={`${last.name}: ${Math.round(last.avgFps)} avg`} size={12} /> : null}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.fps-meter",
+  "name": "FPS Meter",
+  "version": "0.1.0",
+  "description": "Frame rate of the game in front.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "2x2"
+  ],
+  "default_size": "2x2",
+  "capabilities": {
+    "dispatch": [
+      "fps.current",
+      "fps.sessions"
+    ],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
 ## hand-written-sensor
 
 Hand-written Sensor. Path B. Use it when you write the module by hand with no toolchain, which is the path an AI agent takes to produce a widget in one file. There are no `import` or `export` statements and no JSX: read `React`, `UI` and `SDK` from `globalThis.__nexusRuntime`, build elements with `createElement`, and call `mount(App)` once. The manifest is the same as for a built app.
@@ -3116,6 +3335,72 @@ File `manifest.json`:
   "default_size": "4x4",
   "capabilities": {
     "sensors.read": ["cpu.*"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## home-assistant-controls
+
+Home Assistant Controls. Path A. Use it for Home Assistant controls over the connection the user set up in Nexus: homeAssistant.entities lists the entities (the topic of the same name pushes changes) and homeAssistant.setEntity controls one with the commands its domain takes. Show a setup message when configured is false, and a retry message when connected is false.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useTopic } from '@hello-nexus/sdk';
+import { Stack, Text, Toggle, Empty } from '@hello-nexus/sdk/ui';
+
+interface Entity { id: string; name: string; domain: string; on: boolean; reachable: boolean; hidden: boolean }
+interface Entities { configured: boolean; connected: boolean; entities: Entity[] }
+
+function App() {
+  // homeAssistant.entities is a topic: it is pushed when Home Assistant reports a change.
+  const ha = useTopic<Entities>('homeAssistant.entities').data;
+  const dispatch = useDispatch();
+  if (!ha) return <Empty title="Reading Home Assistant" icon="home" compact />;
+  if (!ha.configured) return <Empty title="Connect Home Assistant in Nexus first" icon="home" compact />;
+  if (!ha.connected) return <Empty title="Home Assistant is not reachable" icon="home" compact />;
+  const toggles = ha.entities.filter((e) => (e.domain === 'light' || e.domain === 'switch') && e.reachable && !e.hidden);
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      {toggles.slice(0, 6).map((e) => (
+        <Stack key={e.id} direction="row" align="center" gap={8}>
+          <Text value={e.name} size={13} truncate />
+          <Toggle label={e.name} value={e.on} size="sm" onChange={(on) => { void dispatch('homeAssistant.setEntity', { id: e.id, on }); }} />
+        </Stack>
+      ))}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.home-assistant-controls",
+  "name": "Home Assistant Controls",
+  "version": "0.1.0",
+  "description": "Toggle Home Assistant lights and switches.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "4x4"
+  ],
+  "default_size": "4x4",
+  "capabilities": {
+    "dispatch": [
+      "homeAssistant.entities",
+      "homeAssistant.setEntity"
+    ],
     "config": false,
     "code": "worker"
   }
@@ -3526,6 +3811,155 @@ File `manifest.json`:
   "default_size": "4x2",
   "capabilities": {
     "dispatch": ["media.nowPlaying", "media.transport"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## obs-remote
+
+OBS Remote. Path A. Use it for an OBS remote over the WebSocket connection the user set up in Nexus: obs.status reports the connection, scenes and what is recording or streaming, obs.toggleRecording and obs.toggleStreaming flip those (a toggle, so read the state first when a stop would be costly), and obs.setScene switches scene. When OBS is closed or needs a password, connected is false with a reason.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction } from '@hello-nexus/sdk';
+import { Stack, Text, Button, ChipGroup, Empty } from '@hello-nexus/sdk/ui';
+
+interface Obs { connected: boolean; reason?: string; activeScene?: string; scenes: string[]; recording: boolean; streaming: boolean }
+
+function App() {
+  const obs = useHostAction<Obs>('obs.status', { refreshMs: 3000 }).data;
+  const dispatch = useDispatch();
+  if (!obs) return <Empty title="Reading OBS" icon="video" compact />;
+  if (!obs.connected) {
+    return <Empty title={obs.reason === 'auth' ? 'OBS needs its password in Nexus' : 'OBS is not running'} icon="video" compact />;
+  }
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      <Stack direction="row" gap={8}>
+        <Button label={obs.recording ? 'Stop recording' : 'Record'} tone={obs.recording ? 'danger' : undefined} onPress={() => { void dispatch('obs.toggleRecording'); }} />
+        <Button label={obs.streaming ? 'Stop stream' : 'Stream'} tone={obs.streaming ? 'danger' : undefined} onPress={() => { void dispatch('obs.toggleStreaming'); }} />
+      </Stack>
+      <Text value="Scene" size={12} />
+      <ChipGroup
+        value={obs.activeScene}
+        options={obs.scenes.slice(0, 8).map((s) => ({ key: s, label: s }))}
+        onChange={(name) => { void dispatch('obs.setScene', { name }); }}
+        wrap
+      />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.obs-remote",
+  "name": "OBS Remote",
+  "version": "0.1.0",
+  "description": "Record, stream and switch OBS scenes.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "4x4"
+  ],
+  "default_size": "4x4",
+  "capabilities": {
+    "dispatch": [
+      "obs.status",
+      "obs.toggleRecording",
+      "obs.toggleStreaming",
+      "obs.setScene"
+    ],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## page-switcher
+
+Page Switcher. Path A. Use it to switch what a display or a Stream Deck shows: panel.pages lists each display panel's saved presets (its pages) and panel.activatePage loads one, and streamdeck.pages and streamdeck.setPage read and move a deck's page. The deck actions work only for an app running on the PC itself, and a page past the end is refused rather than clamped.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction } from '@hello-nexus/sdk';
+import { Stack, Text, ChipGroup, Button, Empty } from '@hello-nexus/sdk/ui';
+
+interface Panels { panels: { id: string; name: string; activePageId?: string; pages: { id: string; name: string }[] }[] }
+interface Decks { decks: { id: string; name: string; connected: boolean; page: number; pageCount: number }[] }
+
+function App() {
+  const panels = useHostAction<Panels>('panel.pages', { refreshMs: 5000 }).data;
+  // Stream Deck pages answer only an app running on this PC; elsewhere the result is { ok: false, message } and decks is absent.
+  const decks = useHostAction<Decks>('streamdeck.pages', { refreshMs: 3000 }).data;
+  const dispatch = useDispatch();
+  if (!panels) return <Empty title="Reading pages" icon="monitor" compact />;
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      {panels.panels.map((p) => (
+        <Stack key={p.id} direction="column" gap={4}>
+          <Text value={p.name} size={12} />
+          <ChipGroup
+            value={p.activePageId}
+            options={p.pages.map((g) => ({ key: g.id, label: g.name }))}
+            onChange={(page) => { void dispatch('panel.activatePage', { panel: p.id, page }); }}
+            wrap
+          />
+        </Stack>
+      ))}
+      {(decks?.decks ?? []).filter((d) => d.connected).map((d) => (
+        <Stack key={d.id} direction="row" align="center" gap={8}>
+          <Text value={`${d.name}: ${d.page + 1} of ${d.pageCount}`} size={12} />
+          <Button icon="chevron-left" variant="ghost" onPress={() => { void dispatch('streamdeck.setPage', { deck: d.id, page: Math.max(d.page - 1, 0) }); }} />
+          <Button icon="chevron-right" variant="ghost" onPress={() => { void dispatch('streamdeck.setPage', { deck: d.id, page: Math.min(d.page + 1, d.pageCount - 1) }); }} />
+        </Stack>
+      ))}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.page-switcher",
+  "name": "Page Switcher",
+  "version": "0.1.0",
+  "description": "Switch display panel and Stream Deck pages.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "4x4"
+  ],
+  "default_size": "4x4",
+  "capabilities": {
+    "dispatch": [
+      "panel.pages",
+      "panel.activatePage",
+      "streamdeck.pages",
+      "streamdeck.setPage"
+    ],
     "config": false,
     "code": "worker"
   }
@@ -4110,16 +4544,22 @@ Source checks need the `typescript` package (version 5 or 6), found next to the 
 | `app-mixer` | A | Use it for a per-app volume mixer and output picker: audio.mixer lists the apps playing sound (the topic of the same name pushes changes), audio.setAppVolume and audio.setAppMute change one app, and audio.devices with audio.setDefaultOutput switch where sound plays. |
 | `brightness-control` | A | Two sliders and a picker: the master lighting brightness, and the brightness of one display or panel chosen from `displays.list`, which lists monitors and the panels with a settable backlight (cooler LCDs, Tryx Panorama, the Q-series panel). Each slider shows the move at once (`onInput`) and commits once on release (`onChange`). While a display slider is dragged, the widget also sends `live: true` steps, at most one every 150 ms, so a streamed panel previews the level without saving it; the release commits it. A failed call returns a result with `ok: false` or `status: "failed"` and the reason, and the slider rolls back to the last confirmed value. Every action it calls is listed in `capabilities.dispatch`. |
 | `calendar-widget` | A | Use it when the user picks days. `Calendar` is the always-visible month grid and `DatePicker` is the compact field that opens the same grid in a popup kept inside the tile. Both speak `YYYY-MM-DD` strings in local time, follow the user's date format and show a pick at once. Use `min` and `max` to disable days. |
+| `device-lights` | A | Use it for per-device lighting controls: lighting.devices lists the cards of the Lighting page with opaque per-install ids, and lighting.setDevicePower and lighting.setDeviceBrightness change one card. The ids are not hardware ids, so keep them out of anything you export. |
 | `device-list` | A | Use it for a list of records that can run long: `Tabs` filter, `InfoRows` show label and value rows, and `Pager` pages through them (it renders nothing for a single page). The page number is clamped on every render because the data can shrink while you are on a later page. `InfoRows`, `Tabs` and `Pager` are newer components, so the manifest sets `min_nexus_version`. |
 | `fan-control` | A | Use it for fan control: cooling.profiles and cooling.presets list what the user saved, cooling.applyProfile and cooling.applyPreset switch them, cooling.setFanSpeed holds one fan at a speed and cooling.releaseFan gives it back to automatic control. The speed that landed comes back in the result, because the CPU thermal guard, when it is on, still overrides a manual speed. |
+| `focus-modes` | A | Use it for a focus switch: focus.state lists the user's focus modes and the active one (the topic of the same name pushes changes) and focus.setActive turns one on, or focus off with a null id. Turning a mode on applies its effects, such as holding notifications and background network traffic. |
+| `fps-meter` | A | Use it for a frame rate readout: fps.current is a topic that makes Nexus measure only while it is subscribed (the Windows frame trace starts with the first subscriber and stops with the last), and fps.sessions lists recorded game sessions in a time range. Unmount the tile when you do not need it, because it is the one topic that costs the system something. |
 | `hand-written-sensor` | B | Use it when you write the module by hand with no toolchain, which is the path an AI agent takes to produce a widget in one file. There are no `import` or `export` statements and no JSX: read `React`, `UI` and `SDK` from `globalThis.__nexusRuntime`, build elements with `createElement`, and call `mount(App)` once. The manifest is the same as for a built app. |
 | `history-chart` | A | Use it for a metric the user wants to look back over. Samples carry their own time, so `Chart` runs in axis mode with real time on x and the host formats it by the user's clock setting. A `Brush` under the chart picks the visible window: it follows the user at once and `onChange` fires once on release, which is when the app stores the window. For a plain sparkline of recent values, use the sensor-chart recipe. |
+| `home-assistant-controls` | A | Use it for Home Assistant controls over the connection the user set up in Nexus: homeAssistant.entities lists the entities (the topic of the same name pushes changes) and homeAssistant.setEntity controls one with the commands its domain takes. Show a setup message when configured is false, and a retry message when connected is false. |
 | `lighting-color` | A | Use it for a control that sets the lights to one exact color: lighting.setColor takes a hex string and the lights show those exact red, green and blue values, not just the hue. |
 | `lighting-effects` | A | Use it to start a lighting effect and tune its values, or switch saved lighting presets: lighting.effects lists every effect key with its display name and parameter ranges, lighting.setEffect starts one by key, and lighting.presets with lighting.applyPreset handle presets. |
 | `live-state-topics` | A | Use it when a widget should follow lighting, cooling or volume as they change instead of polling. Each topic is the read action of the same name, so the grant is the action's own. |
 | `media-art-seek` | A | Use it to show the current song's album art and let the user seek: media.nowPlaying carries the art as a data URL that ui-image draws directly, and media.seek takes an absolute position in milliseconds. |
 | `notes-markdown` | A | Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. The title is edited through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` with the trigger as a prop and `EmojiPicker` as its content. Keeping the title apart from the body means a confirmed prompt can never overwrite the text. |
 | `now-playing` | A | Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it. Frames arrive on player events, not every second, so the app advances the position locally from the frame's arrival time while playing. |
+| `obs-remote` | A | Use it for an OBS remote over the WebSocket connection the user set up in Nexus: obs.status reports the connection, scenes and what is recording or streaming, obs.toggleRecording and obs.toggleStreaming flip those (a toggle, so read the state first when a stop would be costly), and obs.setScene switches scene. When OBS is closed or needs a password, connected is false with a reason. |
+| `page-switcher` | A | Use it to switch what a display or a Stream Deck shows: panel.pages lists each display panel's saved presets (its pages) and panel.activatePage loads one, and streamdeck.pages and streamdeck.setPage read and move a deck's page. The deck actions work only for an app running on the PC itself, and a page past the end is refused rather than clamped. |
 | `profile-switcher` | A | Use it to switch settings profiles: profiles.list reads them and profiles.switch changes every per-profile setting at once. The service answers first and switches after the reply, and apps that keep profile data restart; keep nothing you need only in memory. |
 | `sensor-chart` | A | Use it for anything plotted over time. The app samples a sensor on a `useTick` interval, keeps a fixed-length history in `useLocalState`, and hands the numbers to `Chart` as one area series with a fixed `min` and `max` so the scale does not jump. For one bare line with no axes, use `Sparkline` instead. |
 | `settings-driven` | A | Use it when the user should configure the tile. It declares one setting of every common type in the manifest (`sensor` picker with a `filter`, `select`, `number` with `min` and `max`, `color`, `boolean`), always with a `default`, and reads them live with `useSettings`. The `sensor` picker only lists readings the `sensors.read` globs allow, so grant a family wide enough for it. A `color` setting is a hex string, which the `tone` prop accepts directly. |

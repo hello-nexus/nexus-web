@@ -8,6 +8,9 @@ export const WINGMAN_WIDGET_ACTIONS = [
   'lighting.effects', 'lighting.setEffect', 'lighting.presets', 'lighting.applyPreset', 'media.nowPlaying', 'media.transport',
   'media.seek', 'media.setVolume', 'audio.volume', 'audio.setMute', 'audio.mic', 'audio.setMicMute', 'audio.mixer', 'audio.setAppVolume',
   'audio.setAppMute', 'audio.devices', 'audio.setDefaultOutput', 'audio.setDefaultInput', 'system.specs',
+  'focus.state', 'focus.setActive', 'lighting.devices', 'lighting.setDevicePower', 'lighting.setDeviceBrightness', 'fps.current', 'fps.sessions',
+  'panel.pages', 'panel.activatePage', 'streamdeck.pages', 'streamdeck.setPage', 'homeAssistant.entities', 'homeAssistant.setEntity',
+  'obs.status', 'obs.toggleRecording', 'obs.toggleStreaming', 'obs.setScene',
 ] as const;
 
 type Translate = (key: string) => string;

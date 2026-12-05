@@ -1,11 +1,14 @@
 // Push topics for SDK apps: a topic is a dispatch read action Nexus already announces on the multiplex socket, so grant and payload are the action's own.
 import type { MultiplexContextValue } from '../hooks/useMultiplexSocket';
+import { getRenderCapture } from './renderCapture';
 
 interface TopicSpec {
   /** Multiplex topics that announce a change; a frame's payload is ignored. */
   ws: readonly string[];
   /** Refresh period while no socket is available. */
   noSocketMs: number;
+  /** Subscribing to the socket topic makes the service measure something, so a widget render capture polls the stand-in instead of subscribing. */
+  meters?: boolean;
 }
 
 // displays.list does live DDC reads on macOS, so it never refreshes faster than the safety period.
@@ -20,6 +23,10 @@ export const APP_TOPICS: Readonly<Record<string, TopicSpec>> = {
   'audio.mixer': { ws: ['audio/sessions'], noSocketMs: 5_000 },
   // A switch (or any prefs change) announces on prefs; the result is the profile list and the active id.
   'profiles.list': { ws: ['prefs'], noSocketMs: 10_000 },
+  'focus.state': { ws: ['focus'], noSocketMs: 10_000 },
+  // The fps topic is the one that holds the Windows frame trace on: the service traces while it has a subscriber, so this is the only topic that makes the service measure.
+  'fps.current': { ws: ['fps'], noSocketMs: 5_000, meters: true },
+  'homeAssistant.entities': { ws: ['homeAssistant'], noSocketMs: 15_000 },
 };
 
 export const TOPIC_MIN_INTERVAL_MS = 500;
@@ -125,6 +132,7 @@ function createShared(key: string, topic: string, spec: TopicSpec, dispatch: (a:
 
   entry.attachMux = () => {
     if (stopped || mux) return;
+    if (spec.meters && getRenderCapture() !== null) return;
     const m = entry.getMux();
     if (!m) return;
     mux = m;

@@ -1,0 +1,25 @@
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.focus-modes",
+  "name": "Focus Modes",
+  "version": "0.1.0",
+  "description": "Turn focus modes on and off.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "2x2"
+  ],
+  "default_size": "2x2",
+  "capabilities": {
+    "dispatch": [
+      "focus.state",
+      "focus.setActive"
+    ],
+    "config": false,
+    "code": "worker"
+  }
+}

@@ -255,6 +255,79 @@ File `manifest.json`:
 }
 ```
 
+## device-lights
+
+Device Lights. Path A. Use it for per-device lighting controls: lighting.devices lists the cards of the Lighting page with opaque per-install ids, and lighting.setDevicePower and lighting.setDeviceBrightness change one card. The ids are not hardware ids, so keep them out of anything you export.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction } from '@hello-nexus/sdk';
+import { Stack, Text, Slider, Toggle, Empty } from '@hello-nexus/sdk/ui';
+
+interface Light { id: string; name: string; type: string; on: boolean; brightness: number; controlled: boolean }
+
+function App() {
+  // The ids are opaque and stable for this install; they are not hardware ids.
+  const lights = useHostAction<{ devices: Light[] }>('lighting.devices', { refreshMs: 3000 }).data;
+  const dispatch = useDispatch();
+  if (!lights) return <Empty title="Reading devices" icon="lightbulb" compact />;
+  // A device the user handed back to its vendor software refuses writes, so it is not offered.
+  const devices = lights.devices.filter((d) => d.controlled);
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      {devices.length === 0 ? <Text value="No lighting devices" size={12} /> : null}
+      {devices.slice(0, 4).map((d) => (
+        <Stack key={d.id} direction="row" align="center" gap={8}>
+          <Slider
+            label={d.name}
+            value={d.brightness}
+            min={0}
+            max={100}
+            step={1}
+            onChange={(v) => { void dispatch('lighting.setDeviceBrightness', { id: d.id, brightness: v }); }}
+          />
+          <Toggle label={`${d.name} power`} value={d.on} size="sm" onChange={(on) => { void dispatch('lighting.setDevicePower', { id: d.id, on }); }} />
+        </Stack>
+      ))}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.device-lights",
+  "name": "Device Lights",
+  "version": "0.1.0",
+  "description": "Power and brightness for each lighting device.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "4x4"
+  ],
+  "default_size": "4x4",
+  "capabilities": {
+    "dispatch": [
+      "lighting.devices",
+      "lighting.setDevicePower",
+      "lighting.setDeviceBrightness"
+    ],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
 ## device-list
 
 Device List. Path A. Use it for a list of records that can run long: `Tabs` filter, `InfoRows` show label and value rows, and `Pager` pages through them (it renders nothing for a single page). The page number is clamped on every render because the data can shrink while you are on a later page. `InfoRows`, `Tabs` and `Pager` are newer components, so the manifest sets `min_nexus_version`.
@@ -410,6 +483,135 @@ File `manifest.json`:
 }
 ```
 
+## focus-modes
+
+Focus Modes. Path A. Use it for a focus switch: focus.state lists the user's focus modes and the active one (the topic of the same name pushes changes) and focus.setActive turns one on, or focus off with a null id. Turning a mode on applies its effects, such as holding notifications and background network traffic.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useTopic } from '@hello-nexus/sdk';
+import { Stack, ChipGroup, Empty } from '@hello-nexus/sdk/ui';
+
+interface Focus { activeId?: string; reason: string; modes: { id: string; name: string; icon: string; builtIn: boolean; trigger: string }[] }
+
+function App() {
+  // focus.state is a topic: it is pushed when a mode turns on or off, by hand or by its trigger.
+  const focus = useTopic<Focus>('focus.state').data;
+  const dispatch = useDispatch();
+  if (!focus) return <Empty title="Reading focus modes" icon="eye" compact />;
+  return (
+    <Stack direction="column" justify="center" gap={8} padding={12} grow>
+      <ChipGroup
+        value={focus.activeId}
+        options={focus.modes.map((m) => ({ key: m.id, label: m.name }))}
+        // A null id turns focus off; picking the active chip again does that.
+        onChange={(id) => { void dispatch('focus.setActive', { id: id === focus.activeId ? null : id }); }}
+        wrap
+      />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.focus-modes",
+  "name": "Focus Modes",
+  "version": "0.1.0",
+  "description": "Turn focus modes on and off.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "2x2"
+  ],
+  "default_size": "2x2",
+  "capabilities": {
+    "dispatch": [
+      "focus.state",
+      "focus.setActive"
+    ],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## fps-meter
+
+FPS Meter. Path A. Use it for a frame rate readout: fps.current is a topic that makes Nexus measure only while it is subscribed (the Windows frame trace starts with the first subscriber and stops with the last), and fps.sessions lists recorded game sessions in a time range. Unmount the tile when you do not need it, because it is the one topic that costs the system something.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useHostAction, useTopic } from '@hello-nexus/sdk';
+import { Stack, Stat, Text, Empty } from '@hello-nexus/sdk/ui';
+
+interface Fps { supported: boolean; active: boolean; fps?: number }
+interface Sessions { sessions: { id: string; name: string; startedUtcMs: number; endedUtcMs: number; avgFps: number }[] }
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+function App() {
+  // Subscribing to fps.current is what makes Nexus measure: the trace runs while a tile uses it and stops after.
+  const live = useTopic<Fps>('fps.current').data;
+  // The range steps once an hour, so the arguments stay the same between renders; the session in progress is always included.
+  const from = Math.floor(Date.now() / HOUR_MS) * HOUR_MS - DAY_MS;
+  const recent = useHostAction<Sessions>('fps.sessions', { args: { from, to: from + 3 * DAY_MS, limit: 5 }, refreshMs: 60000 }).data;
+  if (!live) return <Empty title="Reading frame rate" icon="gauge" compact />;
+  if (!live.supported) return <Empty title="Frame rate is not available here" icon="gauge" compact />;
+  const last = recent?.sessions[recent.sessions.length - 1];
+  return (
+    <Stack direction="column" justify="center" gap={4} padding={12} grow>
+      <Stat label="FPS" value={live.active && live.fps !== undefined ? Math.round(live.fps) : '--'} />
+      {last ? <Text value={`${last.name}: ${Math.round(last.avgFps)} avg`} size={12} /> : null}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.fps-meter",
+  "name": "FPS Meter",
+  "version": "0.1.0",
+  "description": "Frame rate of the game in front.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "2x2"
+  ],
+  "default_size": "2x2",
+  "capabilities": {
+    "dispatch": [
+      "fps.current",
+      "fps.sessions"
+    ],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
 ## hand-written-sensor
 
 Hand-written Sensor. Path B. Use it when you write the module by hand with no toolchain, which is the path an AI agent takes to produce a widget in one file. There are no `import` or `export` statements and no JSX: read `React`, `UI` and `SDK` from `globalThis.__nexusRuntime`, build elements with `createElement`, and call `mount(App)` once. The manifest is the same as for a built app.
@@ -551,6 +753,72 @@ File `manifest.json`:
   "default_size": "4x4",
   "capabilities": {
     "sensors.read": ["cpu.*"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## home-assistant-controls
+
+Home Assistant Controls. Path A. Use it for Home Assistant controls over the connection the user set up in Nexus: homeAssistant.entities lists the entities (the topic of the same name pushes changes) and homeAssistant.setEntity controls one with the commands its domain takes. Show a setup message when configured is false, and a retry message when connected is false.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useTopic } from '@hello-nexus/sdk';
+import { Stack, Text, Toggle, Empty } from '@hello-nexus/sdk/ui';
+
+interface Entity { id: string; name: string; domain: string; on: boolean; reachable: boolean; hidden: boolean }
+interface Entities { configured: boolean; connected: boolean; entities: Entity[] }
+
+function App() {
+  // homeAssistant.entities is a topic: it is pushed when Home Assistant reports a change.
+  const ha = useTopic<Entities>('homeAssistant.entities').data;
+  const dispatch = useDispatch();
+  if (!ha) return <Empty title="Reading Home Assistant" icon="home" compact />;
+  if (!ha.configured) return <Empty title="Connect Home Assistant in Nexus first" icon="home" compact />;
+  if (!ha.connected) return <Empty title="Home Assistant is not reachable" icon="home" compact />;
+  const toggles = ha.entities.filter((e) => (e.domain === 'light' || e.domain === 'switch') && e.reachable && !e.hidden);
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      {toggles.slice(0, 6).map((e) => (
+        <Stack key={e.id} direction="row" align="center" gap={8}>
+          <Text value={e.name} size={13} truncate />
+          <Toggle label={e.name} value={e.on} size="sm" onChange={(on) => { void dispatch('homeAssistant.setEntity', { id: e.id, on }); }} />
+        </Stack>
+      ))}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.home-assistant-controls",
+  "name": "Home Assistant Controls",
+  "version": "0.1.0",
+  "description": "Toggle Home Assistant lights and switches.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "4x4"
+  ],
+  "default_size": "4x4",
+  "capabilities": {
+    "dispatch": [
+      "homeAssistant.entities",
+      "homeAssistant.setEntity"
+    ],
     "config": false,
     "code": "worker"
   }
@@ -961,6 +1229,155 @@ File `manifest.json`:
   "default_size": "4x2",
   "capabilities": {
     "dispatch": ["media.nowPlaying", "media.transport"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## obs-remote
+
+OBS Remote. Path A. Use it for an OBS remote over the WebSocket connection the user set up in Nexus: obs.status reports the connection, scenes and what is recording or streaming, obs.toggleRecording and obs.toggleStreaming flip those (a toggle, so read the state first when a stop would be costly), and obs.setScene switches scene. When OBS is closed or needs a password, connected is false with a reason.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction } from '@hello-nexus/sdk';
+import { Stack, Text, Button, ChipGroup, Empty } from '@hello-nexus/sdk/ui';
+
+interface Obs { connected: boolean; reason?: string; activeScene?: string; scenes: string[]; recording: boolean; streaming: boolean }
+
+function App() {
+  const obs = useHostAction<Obs>('obs.status', { refreshMs: 3000 }).data;
+  const dispatch = useDispatch();
+  if (!obs) return <Empty title="Reading OBS" icon="video" compact />;
+  if (!obs.connected) {
+    return <Empty title={obs.reason === 'auth' ? 'OBS needs its password in Nexus' : 'OBS is not running'} icon="video" compact />;
+  }
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      <Stack direction="row" gap={8}>
+        <Button label={obs.recording ? 'Stop recording' : 'Record'} tone={obs.recording ? 'danger' : undefined} onPress={() => { void dispatch('obs.toggleRecording'); }} />
+        <Button label={obs.streaming ? 'Stop stream' : 'Stream'} tone={obs.streaming ? 'danger' : undefined} onPress={() => { void dispatch('obs.toggleStreaming'); }} />
+      </Stack>
+      <Text value="Scene" size={12} />
+      <ChipGroup
+        value={obs.activeScene}
+        options={obs.scenes.slice(0, 8).map((s) => ({ key: s, label: s }))}
+        onChange={(name) => { void dispatch('obs.setScene', { name }); }}
+        wrap
+      />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.obs-remote",
+  "name": "OBS Remote",
+  "version": "0.1.0",
+  "description": "Record, stream and switch OBS scenes.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "4x4"
+  ],
+  "default_size": "4x4",
+  "capabilities": {
+    "dispatch": [
+      "obs.status",
+      "obs.toggleRecording",
+      "obs.toggleStreaming",
+      "obs.setScene"
+    ],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## page-switcher
+
+Page Switcher. Path A. Use it to switch what a display or a Stream Deck shows: panel.pages lists each display panel's saved presets (its pages) and panel.activatePage loads one, and streamdeck.pages and streamdeck.setPage read and move a deck's page. The deck actions work only for an app running on the PC itself, and a page past the end is refused rather than clamped.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction } from '@hello-nexus/sdk';
+import { Stack, Text, ChipGroup, Button, Empty } from '@hello-nexus/sdk/ui';
+
+interface Panels { panels: { id: string; name: string; activePageId?: string; pages: { id: string; name: string }[] }[] }
+interface Decks { decks: { id: string; name: string; connected: boolean; page: number; pageCount: number }[] }
+
+function App() {
+  const panels = useHostAction<Panels>('panel.pages', { refreshMs: 5000 }).data;
+  // Stream Deck pages answer only an app running on this PC; elsewhere the result is { ok: false, message } and decks is absent.
+  const decks = useHostAction<Decks>('streamdeck.pages', { refreshMs: 3000 }).data;
+  const dispatch = useDispatch();
+  if (!panels) return <Empty title="Reading pages" icon="monitor" compact />;
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      {panels.panels.map((p) => (
+        <Stack key={p.id} direction="column" gap={4}>
+          <Text value={p.name} size={12} />
+          <ChipGroup
+            value={p.activePageId}
+            options={p.pages.map((g) => ({ key: g.id, label: g.name }))}
+            onChange={(page) => { void dispatch('panel.activatePage', { panel: p.id, page }); }}
+            wrap
+          />
+        </Stack>
+      ))}
+      {(decks?.decks ?? []).filter((d) => d.connected).map((d) => (
+        <Stack key={d.id} direction="row" align="center" gap={8}>
+          <Text value={`${d.name}: ${d.page + 1} of ${d.pageCount}`} size={12} />
+          <Button icon="chevron-left" variant="ghost" onPress={() => { void dispatch('streamdeck.setPage', { deck: d.id, page: Math.max(d.page - 1, 0) }); }} />
+          <Button icon="chevron-right" variant="ghost" onPress={() => { void dispatch('streamdeck.setPage', { deck: d.id, page: Math.min(d.page + 1, d.pageCount - 1) }); }} />
+        </Stack>
+      ))}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.page-switcher",
+  "name": "Page Switcher",
+  "version": "0.1.0",
+  "description": "Switch display panel and Stream Deck pages.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "4x4"
+  ],
+  "default_size": "4x4",
+  "capabilities": {
+    "dispatch": [
+      "panel.pages",
+      "panel.activatePage",
+      "streamdeck.pages",
+      "streamdeck.setPage"
+    ],
     "config": false,
     "code": "worker"
   }

@@ -1,0 +1,1 @@
+Use it to switch what a display or a Stream Deck shows: panel.pages lists each display panel's saved presets (its pages) and panel.activatePage loads one, and streamdeck.pages and streamdeck.setPage read and move a deck's page. The deck actions work only for an app running on the PC itself, and a page past the end is refused rather than clamped.
