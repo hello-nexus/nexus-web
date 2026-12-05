@@ -14,6 +14,7 @@ import type {
   RemoteReceiverText,
 } from '@remote-dom/core/receivers';
 import { ELEMENT_COMPONENTS } from './elementMap';
+import { memoEnabled } from '../diag/frameProbe';
 
 /** The events a person fires by pressing; `onGesture` hears each one just before the worker does. */
 const GESTURE_EVENTS = new Set(['press', 'longpress']);
@@ -45,8 +46,7 @@ function useReceiverNode<T extends RemoteReceiverParent | RemoteReceiverNode>(
   // node reference is stable. We must drive useSyncExternalStore off `version`
   // (a primitive that changes), then read the live node during render - otherwise
   // Object.is sees the same reference and skips the re-render.
-  // Stable per [receiver, node]: an inline closure makes React resubscribe on every render.
-  const subscribe = useCallback(
+  const stableSubscribe = useCallback(
     (onChange: () => void) => {
       const controller = new AbortController();
       receiver.subscribe(node, () => onChange(), { signal: controller.signal });
@@ -54,8 +54,16 @@ function useReceiverNode<T extends RemoteReceiverParent | RemoteReceiverNode>(
     },
     [receiver, node],
   );
-  const getSnapshot = useCallback(() => receiver.get(node)?.version ?? -1, [receiver, node]);
-  useSyncExternalStore(subscribe, getSnapshot);
+  const stableSnapshot = useCallback(() => receiver.get(node)?.version ?? -1, [receiver, node]);
+  // A/B: memo off reproduces the pre-fix inline closures.
+  useSyncExternalStore(
+    memoEnabled ? stableSubscribe : (onChange) => {
+      const controller = new AbortController();
+      receiver.subscribe(node, () => onChange(), { signal: controller.signal });
+      return () => controller.abort();
+    },
+    memoEnabled ? stableSnapshot : () => receiver.get(node)?.version ?? -1,
+  );
   return (receiver.get(node) as T | undefined) ?? node;
 }
 

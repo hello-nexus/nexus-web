@@ -8,6 +8,7 @@ import { ThreadMessagePort, retain, release } from '@quilted/threads';
 import { composeSdkWorkerSource } from './sandboxBoot';
 import { proxyFetch } from './proxyClient';
 import { flattenFrameForWorker, type FlatReading } from './sensorFlatten';
+import { trackReceiver, noteSandboxMessage } from '../diag/frameProbe';
 import * as monitoringStore from '../lib/monitoringStore';
 import { reportAppError, workerFaultError } from '../telemetry/appErrorReporting';
 import type { AppDataDoc, AppDataPutResult, AudioPlay, WidgetDisplay } from '../../sdk/runtime/context';
@@ -244,7 +245,9 @@ export function spawnSandboxedWidget(runtimeUrl: string, entryUrl: string, conte
 
   const receiver = new RemoteReceiver({ retain, release });
   const remote = ThreadMessagePort.import<RemoteWidgetImports>(channel.port1);
+  channel.port1.addEventListener?.('message', (e: MessageEvent) => noteSandboxMessage(e.data));
   channel.port1.start();
+  const untrack = trackReceiver(receiver);
 
   let disposed = false;
   void Promise.resolve(remote.render(receiver.connection, context)).catch((err: unknown) => {
@@ -259,6 +262,7 @@ export function spawnSandboxedWidget(runtimeUrl: string, entryUrl: string, conte
       if (disposed) return;
       disposed = true;
       clearInterval(watchdog);
+      untrack();
       monitoringStore.unsubscribe(onFrame);
       sensorSubs.clear();
       try { worker.terminate(); } catch { /* ignore */ }
