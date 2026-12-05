@@ -121,8 +121,7 @@ function settle(scene: FlowScene, steps: number): CpuFlow {
 }
 
 /**
- * The stock case settled once at collection time and shared by the read-only suites below: one warm-up for the file, not one per describe,
- * and none of it counted against a test's own timeout.
+ * The stock case settled once at collection time. Shared by several suites, so each must treat it as read-only.
  */
 const stockScene = buildFlowScene(caseWithGpuAndShroud(), LOW);
 const stockSim = settle(stockScene, 250);
@@ -267,7 +266,7 @@ describe('stability', () => {
   it('stays finite at the largest grid with nine fans, with the velocity cap not reached', () => {
     const scene = buildFlowScene(caseWithGpuAndShroud());
     expect(scene.dims[0] * scene.dims[1] * scene.dims[2]).toBeGreaterThan(250000);
-    const steps = process.env.FLOW_FULL === '1' ? 2000 : 75;
+    const steps = process.env.FLOW_FULL === '1' ? 2000 : 125;
     const sim = new CpuFlow(scene);
     let peak = 0;
     for (let i = 1; i <= steps; i++) { sim.step(); if (i % 25 === 0) peak = Math.max(peak, sim.maxSpeed()); }
