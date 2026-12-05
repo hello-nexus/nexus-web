@@ -1,0 +1,28 @@
+// Client for the service's list of files it could not read in full. Envelope
+// style like the other /system routes: the list rides in `problems`.
+import { deleteService, fetchService } from './service';
+
+/** Revision frame topic; the payload carries nothing, subscribers refetch the list. */
+export const LOAD_PROBLEMS_TOPIC = 'system/load-problems';
+
+export interface LoadProblem {
+  id: string;
+  /** File name only, e.g. settings.json or profile-ab12cd34.json. */
+  file: string;
+  /** Top-level sections reset to defaults; empty when the whole file was unreadable. */
+  sections: string[];
+  /** Where the original was kept, null when no copy could be made. */
+  keptPath: string | null;
+  at: number;
+}
+
+export interface LoadProblemsResponse {
+  error: boolean;
+  msg: string;
+  problems: LoadProblem[];
+}
+
+export const getLoadProblems = () => fetchService<LoadProblemsResponse>('/system/load-problems');
+
+export const dismissLoadProblem = (id: string) =>
+  deleteService<{ error: boolean; msg: string }>(`/system/load-problems/${encodeURIComponent(id)}`);

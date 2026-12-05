@@ -53,6 +53,9 @@ interface TopBarProps {
   // its fade-in once (mirrors the old sidebar header behavior).
   connectEpoch: number;
   profiles: UseProfilesResult;
+  // True while the signed-in account must still decide about another account's profiles on this PC.
+  libraryDecisionPending: boolean;
+  onDecideLibrary: () => void;
   // Cloud account state, for the top-bar avatar image/initial and the profile
   // dropdown's top account entry (log in / account row). Undefined/no active
   // account keeps the trigger's generic person icon unchanged.
@@ -160,6 +163,8 @@ export function TopBar({
   connectionState,
   connectEpoch,
   profiles,
+  libraryDecisionPending,
+  onDecideLibrary,
   cloudAccounts,
   onPreferencesChanged,
   onNavigateSettings,
@@ -335,6 +340,8 @@ export function TopBar({
               <ConnectedProfileSlot connectEpoch={connectEpoch}>
                 <ProfileDropdown
                   profiles={profiles}
+                  libraryDecisionPending={libraryDecisionPending}
+                  onDecideLibrary={onDecideLibrary}
                   onPreferencesChanged={onPreferencesChanged}
                   onNavigateSettings={onManageProfiles}
                   onNavigateAccount={onNavigateAccount}

@@ -3472,6 +3472,12 @@ export const REGISTRY: StorybookEntry[] = [
     notes: 'destructive defaults to true (red confirm button). Pass destructive={false} for non-destructive confirmations like "save changes?". Optional children render after the note, before the actions row - e.g. a current-password field for delete-account. confirmDisabled disables the confirm button and suppresses Enter-to-confirm while an async action is in flight.',
   },
   {
+    name: 'LibraryDecisionDialog', category: 'modals',
+    filePath: 'src/components/common/LibraryDecisionDialog/LibraryDecisionDialog.tsx',
+    description: 'Asked once when a cloud account signs in on a PC whose profiles belong to another account: keep them in this account, or start from its cloud profiles. Built on ConfirmModal; a refused answer shows its reason in the note.',
+    notes: 'No live preview - answering calls the local service. Closing without answering leaves the question open. It stays closed until accountLabel is known.',
+  },
+  {
     name: 'KlipyPicker', category: 'modals',
     filePath: 'src/components/common/KlipyPicker/KlipyPicker.tsx',
     description: 'Search-and-pick modal over the Klipy GIF catalog: trending on open, debounced search, infinite scroll, one tap hands the pick to the caller. Thumbnails and search go through the service (a panel has no route to Klipy), and the required KLIPY attribution sits in the footer.',

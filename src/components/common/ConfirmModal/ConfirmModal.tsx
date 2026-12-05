@@ -45,6 +45,8 @@ interface ConfirmModalProps {
   primaryAction?: { label: string; onSelect: () => void; disabled?: boolean; disabledReason?: string };
   /** Enter triggers the highlighted primaryAction instead of confirm. */
   enterOnPrimary?: boolean;
+  /** Enter does nothing, for a prompt where no answer should be one keypress away. */
+  disableEnter?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
   /** Esc or a backdrop click, when it should differ from the Cancel button; defaults to onCancel. */
@@ -79,6 +81,7 @@ export function ConfirmModal({
   hideConfirm = false,
   primaryAction,
   enterOnPrimary = false,
+  disableEnter = false,
   onConfirm,
   onCancel,
   onDismiss,
@@ -100,9 +103,11 @@ export function ConfirmModal({
 
   if (!open) return null;
 
-  const enterHandler = enterOnPrimary && primaryAction
-    ? (primaryAction.disabled ? undefined : primaryAction.onSelect)
-    : (confirmDisabled || hideConfirm ? undefined : onConfirm);
+  const enterHandler = disableEnter
+    ? undefined
+    : enterOnPrimary && primaryAction
+      ? (primaryAction.disabled ? undefined : primaryAction.onSelect)
+      : (confirmDisabled || hideConfirm ? undefined : onConfirm);
 
   const paragraphs = message.split(/\n+/).filter(p => p.length > 0);
 

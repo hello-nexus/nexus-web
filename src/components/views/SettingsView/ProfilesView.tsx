@@ -11,6 +11,8 @@ import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
 import { useCloudAccounts } from '../../../hooks/useCloudAccounts';
 import { ProfilesTab } from './ProfilesTab';
 import { CloudProfilesSection } from './CloudProfilesSection';
+import { LibraryDecisionPending } from './LibraryDecisionPending';
+import { LibraryRestorePending } from './LibraryRestorePending';
 import styles from './SettingsView.module.scss';
 import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 
@@ -83,7 +85,11 @@ export function ProfilesView({ serviceOnline, connectionState, profiles, tab, on
       <div className={`${styles.tabContent} pageBody`}>
         {OFFICIAL_BUILD && active === 'cloud'
           ? <CloudProfilesSection profiles={profiles} reloadToken={cloudReload} onLoadingChange={setCloudLoading} />
-          : <ProfilesTab profiles={profiles} onPreferencesChanged={onPreferencesChanged} />}
+          : profiles.libraryDecisionAccountId != null
+            ? <LibraryDecisionPending accountId={profiles.libraryDecisionAccountId} onResolved={() => { void profiles.refresh(); }} onRetry={() => { void profiles.refresh(); }} />
+            : profiles.libraryRestorePending
+              ? <LibraryRestorePending />
+              : <ProfilesTab profiles={profiles} onPreferencesChanged={onPreferencesChanged} />}
       </div>
     </div>
   );
