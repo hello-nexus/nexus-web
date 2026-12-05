@@ -68,6 +68,28 @@ describe('service.ts transport routing', () => {
     expect(call[4]).toBeNull();
   });
 
+  it('settles a relay POST as null when its signal aborts while the tunnel has not answered', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    setActiveTransport('relay');
+    relayFetchMock.mockImplementationOnce(() => new Promise(() => {}));
+    const abort = new AbortController();
+
+    const pending = postService('/apps-api/dispatch', { appId: 'a.b' }, abort.signal);
+    abort.abort();
+
+    expect(await pending).toBeNull();
+  });
+
+  it('does not send a relay POST whose signal is already aborted', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    setActiveTransport('relay');
+    const abort = new AbortController();
+    abort.abort();
+
+    expect(await postService('/apps-api/dispatch', {}, abort.signal)).toBeNull();
+    expect(relayFetchMock).not.toHaveBeenCalled();
+  });
+
   it('seals the JSON body + content type for a relay POST', async () => {
     vi.stubGlobal('fetch', vi.fn());
     setActiveTransport('relay');

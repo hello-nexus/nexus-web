@@ -159,8 +159,8 @@ describe('createAppDispatch pacing and lanes', () => {
   });
 
   it('commits after a 2 s drag at 120 Hz against a limiter that counts every call in one bucket', async () => {
-    // The service allows an app 20 calls per fixed 1 s window, polls included; this mock is stricter than the
-    // service, which counts drag steps in their own bucket.
+    // The service limits an app's calls per fixed window, polls included; this mock counts every call in one bucket,
+    // which is stricter than the service, where drag steps have a bucket of their own.
     let windowStart = Date.now();
     let used = 0;
     const sent: { value: number; live: boolean }[] = [];
@@ -209,11 +209,32 @@ describe('createAppDispatch pacing and lanes', () => {
     const dispatch = createAppDispatch({ appId: 'a.b', allowed: [] });
 
     const stuck = dispatch('displays.setBrightness', { id: 'panel:1', value: 20, live: true });
-    const stuckOutcome = stuck.then(() => 'answered', (e: Error) => e.message);
+    const stuckOutcome = stuck;
     const commit = dispatch('displays.setBrightness', { id: 'panel:1', value: 25 });
     await vi.advanceTimersByTimeAsync(LANE_SEND_TIMEOUT_MS + 1);
 
-    expect(await stuckOutcome).toMatch(/did not answer/);
+    expect(await stuckOutcome).toMatchObject({ ok: false, error: expect.stringMatching(/did not answer/) });
     expect(await commit).toEqual({ ok: true, result: { status: 'applied' } });
+  });
+
+  it('stamps each ordered call with this page load and its number among the target\'s calls', async () => {
+    postService.mockResolvedValue({ ok: true });
+    const dispatch = createAppDispatch({ appId: 'a.b', allowed: [] });
+
+    await dispatch('displays.setBrightness', { id: 'panel:1', value: 20 });
+    await dispatch('displays.setBrightness', { id: 'panel:1', value: 30 });
+    await dispatch('displays.list');
+
+    const bodies = postService.mock.calls.map((c) => c[1] as { epoch?: string; seq?: number });
+    expect(bodies[1].seq).toBe(bodies[0].seq! + 1);
+    expect(bodies[0].epoch).toBe(bodies[1].epoch);
+    expect(bodies[2].seq).toBeUndefined();
+  });
+
+  it('settles a call whose transport throws as a failed result, not a rejection', async () => {
+    postService.mockRejectedValue(new Error('boom'));
+    const dispatch = createAppDispatch({ appId: 'a.b', allowed: [] });
+
+    expect(await dispatch('displays.setBrightness', { id: 'panel:1', value: 20, live: true })).toEqual({ ok: false, error: 'boom' });
   });
 });
