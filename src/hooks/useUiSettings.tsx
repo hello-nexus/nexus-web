@@ -202,12 +202,15 @@ interface UiSettingsContextValue {
   /** Force a re-hydration from the server (e.g. after profile switch). */
   reload: () => void;
   /**
-   * False until the first server hydrate lands. Consumers that would write a
-   * device-derived value back to the shared server state (SystemAccentSync's
-   * OS accent) must wait for this, or a fresh window's pre-hydrate default
-   * (accentSource='system') makes them clobber the real accent.
+   * False until the first server hydrate lands.
    */
   hydrated: boolean;
+  /**
+   * True once accentSource reflects the user's choice (see isAccentSourceKnown).
+   * Until then a defaults-only window's 'system' is a local default, which must
+   * never gate an OS accent write (SystemAccentSync would clobber a custom accent).
+   */
+  accentSourceKnown: boolean;
   /** A preferences read ran and found nothing (the service answered nothing or failed). Never set merely because the service is not yet online. */
   hydrationFailed: boolean;
 }
@@ -362,6 +365,38 @@ export function themeScopeSeed(
   if (!serverTheme?.backgroundMode && local.backgroundMode !== defaults.backgroundMode) seed.backgroundMode = local.backgroundMode;
   if (!serverTheme?.accentSource && local.accentSource !== defaults.accentSource) seed.accentSource = local.accentSource;
   return seed;
+}
+
+// Set by a window that started with no saved settings. Its first hydrate saves
+// the defaults, so without this a reload would mistake them for the user's.
+const DEFAULTS_ONLY_KEY = 'nexus_settings_defaults_only';
+
+function readDefaultsOnly(): boolean {
+  if (typeof localStorage === 'undefined') return true;
+  try {
+    return localStorage.getItem('nexus_settings') === null || localStorage.getItem(DEFAULTS_ONLY_KEY) !== null;
+  } catch { return true; }
+}
+
+function writeDefaultsOnly(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(DEFAULTS_ONLY_KEY, '1');
+    else localStorage.removeItem(DEFAULTS_ONLY_KEY);
+  } catch { /* storage unavailable */ }
+}
+
+/**
+ * OS accent sync may run only on an accentSource that reflects the user's
+ * choice: the server stores one, or this window holds saved settings of its
+ * own, or the server accent is still the default (nothing custom to lose). A
+ * defaults-only window's 'system' is a local default and counts for nothing.
+ */
+export function isAccentSourceKnown(
+  serverTheme: { accentSource?: string; accentColor?: string } | undefined,
+  hadStoredSettings: boolean,
+  defaultAccent: string,
+): boolean {
+  return !!serverTheme?.accentSource || hadStoredSettings || serverTheme?.accentColor === defaultAccent;
 }
 
 /** Translate the hook's flat field patch into the nested PreferencesPatch the server expects. */
@@ -613,6 +648,7 @@ export function UiSettingsProvider({
     fromNexusSettings(loadSettings()),
   );
   const [hydrated, setHydrated] = useState(false);
+  const [accentSourceKnown, setAccentSourceKnown] = useState(false);
   const [hydrationFailed, setHydrationFailed] = useState(false);
   // Newest read wins: an older one resolving late must not overwrite newer server values.
   const readGeneration = useRef(0);
@@ -630,8 +666,9 @@ export function UiSettingsProvider({
   // seeds the server once so an upgrade keeps the user's choice; a fresh window
   // (no stored settings, e.g. a --app temp profile) has only defaults and must
   // NOT seed, or it would overwrite the real window's values with defaults.
-  const hadStoredSettings = useRef(
-    typeof localStorage !== 'undefined' && localStorage.getItem('nexus_settings') !== null,
+  const hadStoredSettings = useRef(!readDefaultsOnly());
+  const startedWithoutSettings = useRef(
+    typeof localStorage !== 'undefined' && localStorage.getItem('nexus_settings') === null,
   );
   const migratedThemeScope = useRef(false);
 
@@ -680,6 +717,12 @@ export function UiSettingsProvider({
   }, [serviceOnline]);
 
   const update = useCallback((patch: Patch) => {
+    // An explicit source choice makes this window's settings the user's own.
+    if (patch.accentSource !== undefined && !hadStoredSettings.current) {
+      hadStoredSettings.current = true;
+      startedWithoutSettings.current = false;
+      writeDefaultsOnly(false);
+    }
     setSettings(prev => {
       const next = { ...prev, ...patch };
       persistLocal(next);
@@ -740,6 +783,22 @@ export function UiSettingsProvider({
         migratedThemeScope.current = true;
         if (Object.keys(seed).length > 0) scheduleServerWrite(seed);
       }
+      // Only the window that started empty marks the shared storage; a sibling
+      // that hydrates later must not re-set a marker another window cleared.
+      if (startedWithoutSettings.current) {
+        startedWithoutSettings.current = false;
+        writeDefaultsOnly(true);
+      }
+      // Recomputed on every hydrate: a profile switch can land on a custom accent.
+      const sourceKnown = isAccentSourceKnown(prefs.theme, hadStoredSettings.current, getDefaultSettings().general.accentColor);
+      setAccentSourceKnown(sourceKnown);
+      // A defaults-only window known only through the default accent has nothing
+      // custom to lose and is about to sync the OS accent; keep it known across
+      // reloads, once that write makes the accent look custom with no source.
+      if (sourceKnown && !hadStoredSettings.current) {
+        hadStoredSettings.current = true;
+        writeDefaultsOnly(false);
+      }
       setHydrated(true);
       setHydrationFailed(false);
       setFailedReads(0);
@@ -799,8 +858,8 @@ export function UiSettingsProvider({
   }, []);
 
   const value = useMemo<UiSettingsContextValue>(() => ({
-    settings, update, reload, hydrated, hydrationFailed,
-  }), [settings, update, reload, hydrated, hydrationFailed]);
+    settings, update, reload, hydrated, accentSourceKnown, hydrationFailed,
+  }), [settings, update, reload, hydrated, accentSourceKnown, hydrationFailed]);
 
   return (
     <UiSettingsContext.Provider value={value}>
