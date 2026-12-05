@@ -10,7 +10,8 @@
 // the devices misses the dashboard entirely.
 
 import { fetchPanelDevices, patchPanelDevice } from './panel';
-import { fetchPreferences, savePreferences } from './profiles';
+import { fetchPreferences } from './profiles';
+import { saveDashboardLayout } from './dashboardLayoutSave';
 import { broadcastLayoutChanged } from '../panel/engine/panelSync';
 import { typeForMarketplace } from '../widgets/marketplaceRegistry';
 import type { PanelLayout } from '../panel/types';
@@ -76,7 +77,7 @@ export async function removeAppEverywhere(appId: string): Promise<number> {
   if (dashboard) {
     const next = stripFrom(dashboard, type);
     if (next.removed > 0) {
-      await savePreferences({ panel: { dashboardLayout: next.layout } });
+      await saveDashboardLayout(next.layout, prefs?.dashboardRevision);
       removed += next.removed;
     }
   }

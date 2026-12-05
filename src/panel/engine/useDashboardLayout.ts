@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchPreferences, savePreferences } from '../../api/profiles';
+import { fetchPreferences } from '../../api/profiles';
+import { saveDashboardLayout } from '../../api/dashboardLayoutSave';
 import { useTopicCallback } from '../../hooks/useMultiplexSocket';
 import type { PanelLayout } from '../types';
 import { defaultLayoutForDashboard } from './defaultLayout';
@@ -48,7 +49,7 @@ export interface UseDashboardLayoutResult {
 }
 
 function saveLayout(layout: PanelLayout, baseRevision: number | undefined): Promise<void> {
-  return savePreferences({ panel: { dashboardLayout: layout }, ...(baseRevision !== undefined ? { dashboardBaseRevision: baseRevision } : {}) })
+  return saveDashboardLayout(layout, baseRevision)
     .then(() => broadcastLayoutChanged())
     .catch(() => {});
 }

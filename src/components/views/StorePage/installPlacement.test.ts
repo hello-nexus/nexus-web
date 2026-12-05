@@ -293,6 +293,14 @@ describe('commitPlacement', () => {
     expect(broadcastLayoutChanged).toHaveBeenCalled();
   });
 
+  it('sends the revision of the read the plan was built on', async () => {
+    fetchPreferences.mockResolvedValue({ panel: { dashboardLayout: layoutOf('desktop', []) }, dashboardRevision: 12 });
+
+    expect(await commitPlacement(dashboard, TYPE, meta, 6)).toBe(true);
+
+    expect(savePreferences.mock.calls[0][0]).toMatchObject({ dashboardBaseRevision: 12 });
+  });
+
   it('writes nothing when the current layout cannot be read', async () => {
     fetchPreferences.mockResolvedValue(null);
     fetchPanelDevices.mockResolvedValue(null);
