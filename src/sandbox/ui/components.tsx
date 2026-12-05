@@ -626,6 +626,56 @@ export function Sprite(p: HostProps) {
 }
 
 const SCROLL_OWNER_ATTR = 'data-scroll-owner';
+const scrollOwnerCounts = new WeakMap<HTMLElement, number>();
+
+/** The wrapper between a vertical scroll and the nearest vertical scroll above it, or null when there is none or the scroll is a direct child. */
+function scrollOwnerWrapper(el: HTMLElement): HTMLElement | null {
+  let wrapper: HTMLElement = el;
+  for (let up = el.parentElement; up; up = up.parentElement) {
+    if (up.classList.contains(hostLayout.scrollVertical)) return wrapper === el ? null : wrapper;
+    wrapper = up;
+  }
+  return null;
+}
+
+function acquireScrollOwner(wrapper: HTMLElement): void {
+  scrollOwnerCounts.set(wrapper, (scrollOwnerCounts.get(wrapper) ?? 0) + 1);
+  wrapper.setAttribute(SCROLL_OWNER_ATTR, '');
+}
+
+function releaseScrollOwner(wrapper: HTMLElement): void {
+  const left = (scrollOwnerCounts.get(wrapper) ?? 1) - 1;
+  if (left > 0) {
+    scrollOwnerCounts.set(wrapper, left);
+    return;
+  }
+  scrollOwnerCounts.delete(wrapper);
+  wrapper.removeAttribute(SCROLL_OWNER_ATTR);
+}
+
+interface TreeWatch { observer: MutationObserver; subs: Set<() => void> }
+const treeWatches = new WeakMap<Node, TreeWatch>();
+
+/** Calls `onChange` when the tree under `root` changes shape. One observer per root serves every scroll in it. */
+function watchTree(root: Node, onChange: () => void): () => void {
+  let watch = treeWatches.get(root);
+  if (!watch) {
+    const subs = new Set<() => void>();
+    const observer = new MutationObserver(() => { for (const sub of [...subs]) sub(); });
+    observer.observe(root, { childList: true, subtree: true });
+    watch = { observer, subs };
+    treeWatches.set(root, watch);
+  }
+  watch.subs.add(onChange);
+  const own = watch;
+  return () => {
+    own.subs.delete(onChange);
+    if (own.subs.size === 0) {
+      own.observer.disconnect();
+      treeWatches.delete(root);
+    }
+  };
+}
 
 export function Scroll(p: HostProps) {
   const dir = str(p.direction) ?? 'vertical';
@@ -641,19 +691,26 @@ export function Scroll(p: HostProps) {
   const ref = useRef<HTMLDivElement>(null);
   const vertical = dir !== 'horizontal';
   // A vertical scroll inside a wrapper (Stack, Frame, Section) of another vertical scroll scrolls its own content, so the
-  // wrapper must stay free to shrink: mark it as the owner of that scroll, which the stylesheet leaves alone.
+  // wrapper must stay free to shrink: mark it as the owner of that scroll, which the stylesheet leaves alone. Several
+  // scrolls can share one wrapper, so the mark is counted, and it is worked out again whenever the tree around the
+  // scroll changes (an outer scroll appearing, a wrapper being added or removed), not only when this one renders.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !vertical) return;
-    let wrapper: HTMLElement = el;
-    for (let up = el.parentElement; up; up = up.parentElement) {
-      if (up.classList.contains(hostLayout.scrollVertical)) {
-        if (wrapper === el) return;
-        wrapper.setAttribute(SCROLL_OWNER_ATTR, '');
-        return () => wrapper.removeAttribute(SCROLL_OWNER_ATTR);
-      }
-      wrapper = up;
-    }
+    let held: HTMLElement | null = null;
+    const sync = () => {
+      const next = scrollOwnerWrapper(el);
+      if (next === held) return;
+      if (held) releaseScrollOwner(held);
+      held = next;
+      if (held) acquireScrollOwner(held);
+    };
+    sync();
+    const unwatch = watchTree(el.getRootNode(), sync);
+    return () => {
+      unwatch();
+      if (held) releaseScrollOwner(held);
+    };
   }, [vertical]);
   return <div ref={ref} className={vertical ? hostLayout.scrollVertical : undefined} style={style}>{p.children}</div>;
 }
