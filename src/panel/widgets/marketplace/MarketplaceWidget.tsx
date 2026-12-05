@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useEffect, useMemo, useReducer, useSyncExternalStore } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import type { WidgetProps } from '../types';
 import { SdkMarketplaceWidget } from './SdkMarketplaceWidget';
@@ -22,24 +22,16 @@ import styles from './MarketplaceWidget.module.scss';
 export function MarketplaceWidget({ widget, sandboxSurface, surface, deviceTouch, onEnterImmersive }: WidgetProps & { sandboxSurface?: 'cell' | 'immersive' }) {
   const { t } = useTranslation();
   const id = marketplaceIdFromType(widget.type) ?? '';
-  const [listing, setListing] = useState(() => (id ? getMarketplaceListing(id) : undefined));
+  // Read for the current id on every render, never held in state: a mount pointed at another app (the Wingman
+  // preview reuses one) must not keep drawing the previous app's listing until the registry next signals.
+  const listing = useSyncExternalStore(subscribeMarketplaceRegistry, () => (id ? getMarketplaceListing(id) : undefined));
   // The off list changes without the listing changing, so the registry signal alone must re-render.
   const [, refresh] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
     if (!id) return;
-    let cancelled = false;
-    if (!getMarketplaceListing(id)) {
-      void loadMarketplaceApps().then(() => {
-        if (!cancelled) setListing(getMarketplaceListing(id));
-      });
-    }
-    const unsub = subscribeMarketplaceRegistry(() => {
-      if (cancelled) return;
-      setListing(getMarketplaceListing(id));
-      refresh();
-    });
-    return () => { cancelled = true; unsub(); };
+    if (!getMarketplaceListing(id)) void loadMarketplaceApps();
+    return subscribeMarketplaceRegistry(refresh);
   }, [id]);
 
   if (!listing) {
