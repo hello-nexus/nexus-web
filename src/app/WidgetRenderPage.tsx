@@ -67,12 +67,7 @@ type ReadyState = 'ready' | 'mount-error' | 'not-found';
 const PAINT_MARKER_ID = 'nexus-render-paint';
 const PAINT_TOGGLES = 6;
 
-/**
- * Both capture hosts (Windows.Graphics.Capture and ScreenCaptureKit) deliver a frame only when the window's pixels
- * change, so a widget that has stopped changing would send nothing after its ready report. The service takes only
- * frames that arrived after that report, so once it is acknowledged the page draws a 2 px marker in the corner
- * of the viewport margin, which the crop to the tile leaves out, and flips its colour for a few animation frames.
- */
+/** Flips a corner marker for a few frames so the capture host gets a frame after ready; the service crop leaves that corner out. */
 export function forcePaintOutsideTile(doc: Document = document, raf: (cb: () => void) => unknown = (cb) => requestAnimationFrame(cb)): Promise<void> {
   return new Promise((resolve) => {
     const marker = doc.createElement('div');

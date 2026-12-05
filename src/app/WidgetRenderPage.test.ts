@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { forcePaintOutsideTile, parseWidgetRenderSegment, widgetRenderLayout } from './WidgetRenderPage';
 import { RESERVED_PANEL_PATH_SEGMENTS } from './panelRouting';
-import { DESKTOP_GRID_REFERENCE_CELL } from '../panel/engine/panelGrid';
+import { DESKTOP_GRID_REFERENCE_CELL, readRuntimePanelGrid } from '../panel/engine/panelGrid';
 import { PANEL_WIDGET_PADDING_DEFAULT_PERCENT, panelWidgetPaddingRatio } from '../panel/engine/grid';
+import { buildPanelTheme, resolveEffectivePanelTheme } from '../panel/theme/panelTheme';
 import policy from '../../sdk/docs/wingman/policy.json';
+
+const SURFACE = 'desktop';
 
 describe('parseWidgetRenderSegment', () => {
   it.each([
@@ -53,6 +56,14 @@ describe('render policy', () => {
   it('uses the dashboard grid cell and gap the panel renderer lays tiles out with', () => {
     expect(policy.render.cellPx).toBe(DESKTOP_GRID_REFERENCE_CELL);
     expect(policy.render.gapPx).toBeCloseTo(panelWidgetPaddingRatio(PANEL_WIDGET_PADDING_DEFAULT_PERCENT) * DESKTOP_GRID_REFERENCE_CELL, 5);
+  });
+});
+
+describe('desktop tile geometry', () => {
+  it('lays the tile out at the default widget padding whatever the user chose, from a grid that starts at the origin', () => {
+    const base = { ...buildPanelTheme(null, null), widgetPadding: 20 };
+    expect(resolveEffectivePanelTheme(base, SURFACE).widgetPadding).toBe(PANEL_WIDGET_PADDING_DEFAULT_PERCENT);
+    expect(readRuntimePanelGrid(SURFACE).padding).toBe(0);
   });
 });
 
