@@ -6281,18 +6281,18 @@
           "colors": {
             "c1": [
               0,
-              0.9,
-              1
-            ],
-            "c2": [
-              0,
               0,
               0
             ],
-            "c3": [
+            "c2": [
               0,
               0.9,
               1
+            ],
+            "c3": [
+              0,
+              0,
+              0
             ]
           }
         }
@@ -6320,7 +6320,7 @@
         }
       ]
     },
-    "sha256": "b0ebd7e33513e91818b59c04980d2760c92589b163b5bf1ef96fce944a79c020"
+    "sha256": "fe7d5edabf0d1cde0f4ec20be03bbedbcb71d4548abc98cc7a525b5fb78631c4"
   },
   "starter:pulseRings": {
     "recipe": {

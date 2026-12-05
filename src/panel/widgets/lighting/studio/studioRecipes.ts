@@ -65,7 +65,7 @@ export const STUDIO_STARTERS: readonly StudioStarter[] = [
   {
     id: 'progressBar',
     build: () => recipe(
-      [['wipefill', { shape: 0, angle: 0, softness: 0.05 }], twoColors(CYAN, [0, 0, 0])],
+      [['wipefill', { shape: 0, angle: 0, softness: 0.05 }], twoColors([0, 0, 0], CYAN)],
       [[0, 'speed'], [0, 'softness'], [0, 'hold'], [0, 'drain']],
     ),
   },
