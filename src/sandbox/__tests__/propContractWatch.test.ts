@@ -13,7 +13,7 @@ import { BatchingRemoteConnection } from '../../../sdk/node_modules/@remote-dom/
 vi.mock('react', async () => ({ default: await import('../../../sdk/node_modules/react/index.js'), ...(await import('../../../sdk/node_modules/react/index.js')) }));
 
 const reportAppError = vi.fn();
-vi.mock('../../telemetry/appErrorReporting', () => ({ reportAppError: (...a: unknown[]) => reportAppError(...a) }));
+vi.mock('../../telemetry/appErrorReporting', () => ({ reportAppErrorSettled: (...a: unknown[]) => reportAppError(...a) }));
 
 // The worker side needs ONE copy of remote-dom (polyfill, elements, batching): the sdk's own, as in the worker bundle.
 // The SDK files resolve their own react 18 from sdk/node_modules; the test must use the same copy.
@@ -60,5 +60,40 @@ describe('watchWidgetProps over the real worker components', () => {
     expect(messages.some((m) => m.includes('Text has no prop `sizee`') && m.includes('did you mean `size`?'))).toBe(true);
     expect(new Set(messages).size).toBe(messages.length);
     expect(reportAppError.mock.calls.every((c) => c[0] === 'local.wingman.probe' && c[1] === 'prop-contract')).toBe(true);
+  });
+
+  it('flushes a scan on demand and resolves only after every issue has reached the service, so a render waits for it', async () => {
+    const { watchWidgetProps, flushContractScan } = await import('../propContractWatch');
+    const { collectUnknownProps } = await import('../../../sdk/runtime/unknownProps');
+    const posted: string[] = [];
+    // The service answers late: nothing may be treated as reported until it has.
+    reportAppError.mockImplementation((_id: string, _path: string, e: Error) => new Promise<void>((resolve) => { setTimeout(() => { posted.push(e.message); resolve(); }, 30); }));
+    const { receiver, mount } = renderTree(() => h((UI as any).Stack, { basis: 12 }, h((UI as any).Text, { value: 'x' })));
+    const stop = watchWidgetProps(receiver, 'local.wingman.flush', async () => collectUnknownProps((globalThis as any).document.body));
+    mount();
+    await vi.waitFor(() => expect((receiver.root.children as unknown[]).length).toBeGreaterThan(0));
+    await flushContractScan('local.wingman.flush');
+    stop();
+    // Every report the scan made has been answered by now.
+    expect(reportAppError.mock.calls.length).toBeGreaterThan(0);
+    expect(posted).toHaveLength(reportAppError.mock.calls.length);
+    expect(posted.some((m) => m.includes('Stack basis expects a string, got 12'))).toBe(true);
+    await expect(flushContractScan('local.wingman.flush')).resolves.toBeUndefined();
+  });
+
+  it('waits for a scan the timer already started, so a flush never resolves before its reports were answered', async () => {
+    const { watchWidgetProps, flushContractScan } = await import('../propContractWatch');
+    const { collectUnknownProps } = await import('../../../sdk/runtime/unknownProps');
+    const posted: string[] = [];
+    reportAppError.mockImplementation((_id: string, _path: string, e: Error) => new Promise<void>((resolve) => { setTimeout(() => { posted.push(e.message); resolve(); }, 80); }));
+    const { receiver, mount } = renderTree(() => h((UI as any).Stack, { basis: 12 }, h((UI as any).Text, { value: 'x' })));
+    const stop = watchWidgetProps(receiver, 'local.wingman.inflight', async () => collectUnknownProps((globalThis as any).document.body));
+    mount();
+    // The quiet-time scan has begun and its report is still unanswered.
+    await vi.waitFor(() => expect(reportAppError.mock.calls.length).toBeGreaterThan(0), { timeout: 3000 });
+    expect(posted).toHaveLength(0);
+    await flushContractScan('local.wingman.inflight');
+    stop();
+    expect(posted).toHaveLength(reportAppError.mock.calls.length);
   });
 });

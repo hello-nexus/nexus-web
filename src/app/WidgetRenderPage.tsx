@@ -14,7 +14,10 @@ import { buildPanelTheme, usePanelPreferences, useResolvedPanelThemeMode } from 
 import { syncedAppThemeMode } from '../lib/settings';
 import { getMarketplaceListing, reloadMarketplaceApps, typeForMarketplace } from '../widgets/marketplaceRegistry';
 import { useDevError } from '../sandbox/devErrors';
-import { setRenderCapture } from '../sandbox/renderCapture';
+import { getContractDropped, setRenderCapture } from '../sandbox/renderCapture';
+import { flushContractScan } from '../sandbox/propContractWatch';
+import { reportWidgetSourceIssues, settleHostChecks } from '../sandbox/staticCheck';
+import limits from '../../sdk/docs/wingman/limits.json';
 import type { PanelLayout, PanelSurface, PanelWidgetSize } from '../panel/types';
 
 export const WIDGET_RENDER_PREFIX = 'widget-render~';
@@ -65,18 +68,13 @@ type ReadyState = 'ready' | 'mount-error' | 'not-found';
 const PAINT_MARKER_ID = 'nexus-render-paint';
 const PAINT_TOGGLES = 6;
 
-/**
- * Both capture hosts (Windows.Graphics.Capture and ScreenCaptureKit) deliver a frame only when the window's pixels
- * change, so a widget that has stopped changing would send nothing after its ready report. The service takes only
- * frames that arrived after that report, so once it is acknowledged the page draws a 2 px marker in the corner
- * of the viewport margin, which the crop to the tile leaves out, and flips its colour for a few animation frames.
- */
+/** Flips a corner marker for a few frames so the capture host gets a frame after ready; the service crop leaves that corner out. */
 export function forcePaintOutsideTile(doc: Document = document, raf: (cb: () => void) => unknown = (cb) => requestAnimationFrame(cb)): Promise<void> {
   return new Promise((resolve) => {
     const marker = doc.createElement('div');
     marker.id = PAINT_MARKER_ID;
     marker.setAttribute('aria-hidden', 'true');
-    Object.assign(marker.style, { position: 'fixed', right: '0', bottom: '0', width: '2px', height: '2px', pointerEvents: 'none', zIndex: '2147483647', background: '#000' });
+    Object.assign(marker.style, { position: 'fixed', right: '0', bottom: '0', width: `${limits.render.paintMarkerPx}px`, height: `${limits.render.paintMarkerPx}px`, pointerEvents: 'none', zIndex: '2147483647', background: '#000' });
     doc.body.appendChild(marker);
     let toggles = 0;
     const step = () => {
@@ -99,6 +97,8 @@ async function reportReady(captureId: string, state: ReadyState, detail?: string
   const res = await postService(`/wingman/render/${encodeURIComponent(captureId)}/ready`, {
     state,
     detail,
+    // Findings this page withheld before they reached the service, which cannot count what it never received.
+    contractDropped: getContractDropped(),
     ...(rect ? { tileX: rect.x, tileY: rect.y, tileWidth: rect.width, tileHeight: rect.height } : {}),
   });
   return res !== null;
@@ -116,6 +116,10 @@ function useReadyReport(target: WidgetRenderTarget, listed: boolean | null) {
     if (listed === false) { void reportReady(target.captureId, 'not-found'); return undefined; }
     if (listed === null) return undefined;
     if (devError) { reportReadyThenPaint(target.captureId, 'mount-error', devError.message); return undefined; }
+    // Started with the page, so the compiler's download and parse overlap the worker's boot instead of delaying the frame.
+    const sourceAbort = new AbortController();
+    const sourceCheck = reportWidgetSourceIssues(target.appId, sourceAbort.signal);
+    let alive = true;
     let tileSeenAt = 0;
     let lastChangeAt = 0;
     let observed: Element | null = null;
@@ -133,10 +137,13 @@ function useReadyReport(target: WidgetRenderTarget, listed: boolean | null) {
       const mountedFor = now - tileSeenAt;
       if (mountedFor >= MAX_MOUNT_MS || (mountedFor >= MIN_MOUNT_MS && now - lastChangeAt >= QUIET_DOM_MS)) {
         window.clearInterval(timer);
-        reportReadyThenPaint(target.captureId, 'ready');
+        // The frame is taken after ready, so the model is told what is wrong before it: what the host found in the tree it drew,
+        // and what the SDK's static check finds in the whole source, including the branches this render never draws. The wait is bounded.
+        void settleHostChecks(target.appId, Promise.all([flushContractScan(target.appId), sourceCheck]), undefined, () => sourceAbort.abort())
+          .then(() => { if (alive) reportReadyThenPaint(target.captureId, 'ready'); });
       }
     }, POLL_MS);
-    return () => { window.clearInterval(timer); observer.disconnect(); };
+    return () => { alive = false; sourceAbort.abort(); window.clearInterval(timer); observer.disconnect(); };
   }, [target, listed, devError]);
 }
 

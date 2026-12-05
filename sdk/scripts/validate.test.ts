@@ -369,7 +369,9 @@ describe('catalog', () => {
     expect(build).toContain("'validate.mjs'");
     // validate.mjs imports it, so a package without it fails on load.
     expect(build).toContain("'contractText.mjs'");
+    expect(build).toContain("'analyze.mjs'");
     expect(read(join(SDK, 'cli', 'validate.mjs'))).toContain("from './contractText.mjs'");
+    expect(read(join(SDK, 'cli', 'validate.mjs'))).toContain("from './analyze.mjs'");
     expect(build).toContain('catalog.json');
     expect(JSON.parse(read(join(SDK, 'publish', 'package.json'))).exports['./catalog.json']).toBe('./cli/catalog.json');
   });
@@ -409,7 +411,7 @@ describe('validator vocabulary', () => {
 
   it('documents only error codes the validator can raise', () => {
     const doc = read(join(SDK, 'docs', 'guide', 'ai-authoring.md'));
-    const source = read(join(SDK, 'cli', 'validate.mjs')) + read(join(SDK, 'cli', 'contractText.mjs'));
+    const source = read(join(SDK, 'cli', 'validate.mjs')) + read(join(SDK, 'cli', 'analyze.mjs')) + read(join(SDK, 'cli', 'contractText.mjs'));
     const table = doc.slice(doc.indexOf('## The mistakes agents make most'), doc.indexOf('## Validator reference'));
     const named = [...table.matchAll(/`([a-z]+(?:-[a-z]+)+)`/g)].map((m) => m[1]);
     expect(named.length).toBeGreaterThan(10);

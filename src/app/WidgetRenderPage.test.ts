@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { forcePaintOutsideTile, parseWidgetRenderSegment, widgetRenderLayout } from './WidgetRenderPage';
 import { RESERVED_PANEL_PATH_SEGMENTS } from './panelRouting';
-import { DESKTOP_GRID_REFERENCE_CELL } from '../panel/engine/panelGrid';
+import { DESKTOP_GRID_REFERENCE_CELL, readRuntimePanelGrid } from '../panel/engine/panelGrid';
 import { PANEL_WIDGET_PADDING_DEFAULT_PERCENT, panelWidgetPaddingRatio } from '../panel/engine/grid';
+import { buildPanelTheme, resolveEffectivePanelTheme } from '../panel/theme/panelTheme';
 import policy from '../../sdk/docs/wingman/policy.json';
+
+const SURFACE = 'desktop';
 
 describe('parseWidgetRenderSegment', () => {
   it.each([
@@ -56,14 +59,23 @@ describe('render policy', () => {
   });
 });
 
+describe('desktop tile geometry', () => {
+  it('lays the tile out at the default widget padding whatever the user chose, from a grid that starts at the origin', () => {
+    const base = { ...buildPanelTheme(null, null), widgetPadding: 20 };
+    expect(resolveEffectivePanelTheme(base, SURFACE).widgetPadding).toBe(PANEL_WIDGET_PADDING_DEFAULT_PERCENT);
+    expect(readRuntimePanelGrid(SURFACE).padding).toBe(0);
+  });
+});
+
 describe('forcePaintOutsideTile', () => {
-  it('flips a 2 px marker in the corner over several frames, then removes it', async () => {
+  it('flips a marker of the configured size in the corner over several frames, then removes it', async () => {
     const frames: Array<() => void> = [];
     const colours: string[] = [];
     const done = forcePaintOutsideTile(document, (cb) => { frames.push(cb); });
     const marker = document.getElementById('nexus-render-paint') as HTMLElement | null;
     expect(marker).not.toBeNull();
-    expect(marker!.style.width).toBe('2px');
+    expect(marker!.style.width).toBe(`${policy.render.paintMarkerPx}px`);
+    expect(marker!.style.height).toBe(`${policy.render.paintMarkerPx}px`);
     expect(marker!.style.position).toBe('fixed');
     while (frames.length > 0) {
       frames.shift()!();

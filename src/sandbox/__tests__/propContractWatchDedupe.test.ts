@@ -3,7 +3,7 @@ import { RemoteReceiver } from '@remote-dom/core/receivers';
 import { ROOT_ID, NODE_TYPE_ELEMENT, MUTATION_TYPE_INSERT_CHILD, MUTATION_TYPE_UPDATE_PROPERTY } from '@remote-dom/core';
 
 const reportAppError = vi.fn();
-vi.mock('../../telemetry/appErrorReporting', () => ({ reportAppError: (...a: unknown[]) => reportAppError(...a) }));
+vi.mock('../../telemetry/appErrorReporting', () => ({ reportAppErrorSettled: (...a: unknown[]) => reportAppError(...a) }));
 
 afterEach(() => { reportAppError.mockReset(); vi.useRealTimers(); });
 
