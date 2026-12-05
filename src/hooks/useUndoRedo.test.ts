@@ -17,6 +17,34 @@ describe('useUndoRedo', () => {
     expect(result.current.canRedo).toBe(false);
   });
 
+  it('discard removes the newest entry only when it is the given snapshot', () => {
+    const { result } = renderHook(() => useUndoRedo<object>());
+    const a = {};
+    const b = {};
+    act(() => { result.current.push(a); result.current.push(b); });
+    let dropped = true;
+    act(() => { dropped = result.current.discard(a); });
+    expect(dropped).toBe(false);
+    act(() => { dropped = result.current.discard(b); });
+    expect(dropped).toBe(true);
+    let restored: object | null = null;
+    act(() => { restored = result.current.undo({}); });
+    expect(restored).toBe(a);
+  });
+
+  it('discard in the same tick as an undo, a redo or a reset sees the stack they left', () => {
+    const { result } = renderHook(() => useUndoRedo<object>());
+    const a = {};
+    act(() => { result.current.push(a); });
+    let dropped = true;
+    act(() => { result.current.undo({}); dropped = result.current.discard(a); });
+    expect(dropped).toBe(false);
+    act(() => { result.current.redo({}); dropped = result.current.discard(a); });
+    expect(dropped).toBe(false);
+    act(() => { result.current.push(a); result.current.reset(); dropped = result.current.discard(a); });
+    expect(dropped).toBe(false);
+  });
+
   it('undo returns the pushed snapshot and enables redo', () => {
     const { result } = renderHook(() => useUndoRedo<number>());
     act(() => { result.current.push(10); });

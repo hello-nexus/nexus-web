@@ -112,8 +112,8 @@ export const FanCard = memo(function FanCard({
   onCreateCurve: () => void;
   onRename: (id: string, name: string) => void;
   onSpeedChange: (id: string, speed: number) => void;
-  /** The duty bar gesture is over: the page closes the one history entry its steps shared. */
-  onSpeedGestureEnd?: () => void;
+  /** The duty bar gesture is over; the page records its one history entry once the steps' writes settle. */
+  onSpeedGestureEnd?: (id: string) => void;
   onTogglePin: (id: string, pinned: boolean) => void;
   /** Nexus Control on/off for this channel. Off releases it to the motherboard
    *  and keeps every preset apply off it. Absent on surfaces that cannot set it. */
@@ -293,7 +293,7 @@ export const FanCard = memo(function FanCard({
       onSpeedChangeRef.current(channelIdRef.current, pendingSpeedRef.current);
       pendingSpeedRef.current = null;
     }
-    if (draggingRef.current) onSpeedGestureEndRef.current?.();
+    if (draggingRef.current) onSpeedGestureEndRef.current?.(channelIdRef.current);
   }, []);
 
   const onBarPointerUp = () => {
@@ -307,7 +307,7 @@ export const FanCard = memo(function FanCard({
       onSpeedChange(channel.id, pendingSpeedRef.current);
       pendingSpeedRef.current = null;
     }
-    if (wasDragging) onSpeedGestureEnd?.();
+    if (wasDragging) onSpeedGestureEnd?.(channel.id);
   };
 
   const dragClasses = [

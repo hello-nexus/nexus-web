@@ -10,6 +10,81 @@ Rules:
 4. A recipe that sets `min_nexus_version` uses a component, prop or hook that older Nexus versions lack. Keep the field when you keep that code.
 
 <!-- gen:recipes -->
+## app-mixer
+
+App Mixer. Path A. Use it for a per-app volume mixer and output picker: audio.mixer lists the apps playing sound (the topic of the same name pushes changes), audio.setAppVolume and audio.setAppMute change one app, and audio.devices with audio.setDefaultOutput switch where sound plays.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction, useTopic } from '@hello-nexus/sdk';
+import { Stack, Text, Slider, Toggle, Select, Empty } from '@hello-nexus/sdk/ui';
+
+interface Strip { id: string; name: string; volume: number; muted: boolean; active: boolean }
+interface Device { id: string; name: string; isDefault: boolean }
+
+function App() {
+  // audio.mixer is a topic: strips are pushed as apps start, stop or change level.
+  const mixer = useTopic<{ supported: boolean; sessions: Strip[] }>('audio.mixer').data;
+  const devices = useHostAction<{ outputs: Device[] }>('audio.devices', { refreshMs: 10000 }).data;
+  const dispatch = useDispatch();
+  if (!mixer) return <Empty title="Reading the mixer" icon="volume" compact />;
+  if (!mixer.supported) return <Empty title="Per-app volume is not available here" icon="volume" compact />;
+  const current = devices?.outputs.find((d) => d.isDefault)?.id;
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      {devices && devices.outputs.length > 1 ? (
+        <Select
+          value={current}
+          ariaLabel="Output"
+          options={devices.outputs.map((d) => ({ value: d.id, label: d.name }))}
+          onChange={(id) => { void dispatch('audio.setDefaultOutput', { id }); }}
+        />
+      ) : null}
+      {mixer.sessions.length === 0 ? <Text value="No app is playing sound" size={12} /> : null}
+      {mixer.sessions.slice(0, 4).map((a) => (
+        <Stack key={a.id} direction="row" align="center" gap={8}>
+          <Slider
+            label={a.name}
+            value={Math.round(a.volume * 100)}
+            min={0}
+            max={100}
+            step={1}
+            onChange={(v) => { void dispatch('audio.setAppVolume', { id: a.id, volume: v / 100 }); }}
+          />
+          <Toggle label={`Mute ${a.name}`} value={a.muted} size="sm" onChange={(muted) => { void dispatch('audio.setAppMute', { id: a.id, muted }); }} />
+        </Stack>
+      ))}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.app-mixer",
+  "name": "App Mixer",
+  "version": "0.1.0",
+  "description": "Per-app volume and mute, and the default sound output.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x4"],
+  "default_size": "4x4",
+  "capabilities": {
+    "dispatch": ["audio.mixer", "audio.setAppVolume", "audio.setAppMute", "audio.devices", "audio.setDefaultOutput"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
 ## brightness-control
 
 Brightness Control. Path A. Two sliders and a picker: the master lighting brightness, and the brightness of one display or panel chosen from `displays.list`, which lists monitors and the panels with a settable backlight (cooler LCDs, Tryx Panorama, the Q-series panel). Each slider shows the move at once (`onInput`) and commits once on release (`onChange`). The display slider also sends each drag step with `live: true`: Nexus sends the steps of one display one at a time, at most ten per second, keeps only the newest, and sends the committing call after them, so a late step never overrides the commit; only a streamed panel acts on a step (a preview), every other target waits for the commit. A level the user set shows only while the host still reports the value it had when that drag began, and is dropped once the host reports another value, so a change made elsewhere shows through and an old value cannot come back. A failed call returns a result with `ok: false` or `status: "failed"` and the reason, and the slider shows the host value again. Every action it calls is listed in `capabilities.dispatch`.
@@ -255,6 +330,99 @@ File `manifest.json`:
   "default_size": "4x4",
   "capabilities": {
     "dispatch": ["devices.list"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## fan-control
+
+Fan Control. Path A. Use it for fan control: cooling.profiles and cooling.presets list what the user saved, cooling.applyProfile and cooling.applyPreset switch them, cooling.setFanSpeed holds one fan at a speed and cooling.releaseFan gives it back to automatic control. The speed that landed comes back in the result, because the CPU thermal guard, when it is on, still overrides a manual speed.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction, useLocalState, useTopic } from '@hello-nexus/sdk';
+import { Stack, Text, Select, Slider, Button, ChipGroup, Empty } from '@hello-nexus/sdk/ui';
+
+interface Fan { id: string; name: string; dutyPercent: number; mode: string; readOnly?: boolean }
+interface Reply { ok: boolean; result: { ok?: boolean; message?: string; percent?: number } | null }
+
+function App() {
+  // The fans are a topic; profiles and presets change rarely, so a slow poll is enough.
+  const fans = useTopic<{ channels: Fan[] }>('cooling.state').data?.channels.filter((f) => !f.readOnly);
+  const profiles = useHostAction<{ profiles: { name: string }[]; active: string }>('cooling.profiles', { refreshMs: 5000 }).data;
+  const presets = useHostAction<{ presets: { id: string; name: string }[]; activeId: string | null }>('cooling.presets', { refreshMs: 10000 }).data;
+  const dispatch = useDispatch();
+  const [s, set] = useLocalState({ pick: '', level: null as number | null, note: '' });
+  if (!fans || !profiles) return <Empty title="Reading fans" icon="fan" compact />;
+  const fan = fans.find((f) => f.id === s.pick) ?? fans[0];
+
+  const hold = async (percent: number) => {
+    set({ level: percent, note: '' });
+    const res = (await dispatch('cooling.setFanSpeed', { channel: fan.id, percent })) as Reply | null;
+    // The result carries the speed that landed: while the CPU thermal guard overrides, that is its speed, and a cooler's own pump minimum can differ too.
+    if (!res?.ok || res.result?.ok === false) set({ level: null, note: res?.result?.message ?? 'Could not set the fan' });
+    else if (res.result?.message) set({ level: res.result.percent ?? null, note: res.result.message });
+  };
+
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      <ChipGroup
+        value={profiles.active}
+        options={profiles.profiles.filter((p) => p.name !== 'custom').map((p) => ({ key: p.name, label: p.name }))}
+        onChange={(name) => { void dispatch('cooling.applyProfile', { name }); }}
+        wrap
+      />
+      {presets && presets.presets.length ? (
+        <ChipGroup
+          value={presets.activeId ?? undefined}
+          options={presets.presets.map((p) => ({ key: p.id, label: p.name }))}
+          onChange={(id) => { void dispatch('cooling.applyPreset', { id }); }}
+          wrap
+        />
+      ) : null}
+      {fan ? (
+        <Stack direction="column" gap={6}>
+          <Select value={fan.id} ariaLabel="Fan" options={fans.map((f) => ({ value: f.id, label: f.name }))} onChange={(id) => set({ pick: id, level: null, note: '' })} />
+          <Slider
+            label={fan.name}
+            value={s.level ?? fan.dutyPercent}
+            min={0}
+            max={100}
+            step={1}
+            onInput={(v) => set({ level: Math.round(v) })}
+            onChange={(v) => { void hold(Math.round(v)); }}
+          />
+          <Button label="Back to automatic" variant="soft" onPress={() => { set({ level: null, note: '' }); void dispatch('cooling.releaseFan', { channel: fan.id }); }} />
+        </Stack>
+      ) : null}
+      {s.note ? <Text value={s.note} size={12} tone="warn" /> : null}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.fan-control",
+  "name": "Fan Control",
+  "version": "0.1.0",
+  "description": "Switch fan profiles and presets, and set one fan by hand.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x4"],
+  "default_size": "4x4",
+  "capabilities": {
+    "dispatch": ["cooling.state", "cooling.profiles", "cooling.applyProfile", "cooling.presets", "cooling.applyPreset", "cooling.setFanSpeed", "cooling.releaseFan"],
     "config": false,
     "code": "worker"
   }
@@ -812,6 +980,62 @@ File `manifest.json`:
   "default_size": "4x2",
   "capabilities": {
     "dispatch": ["media.nowPlaying", "media.transport"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## profile-switcher
+
+Profile Switcher. Path A. Use it to switch settings profiles: profiles.list reads them and profiles.switch changes every per-profile setting at once. The service answers first and switches after the reply, and apps that keep profile data restart; keep nothing you need only in memory.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction } from '@hello-nexus/sdk';
+import { Stack, ChipGroup, Empty } from '@hello-nexus/sdk/ui';
+
+interface Profiles { profiles: { id: string; name: string }[]; activeId: string | null }
+
+function App() {
+  const data = useHostAction<Profiles>('profiles.list', { refreshMs: 10000 }).data;
+  const dispatch = useDispatch();
+  if (!data) return <Empty title="Reading profiles" icon="user" compact />;
+  return (
+    <Stack direction="column" justify="center" gap={8} padding={12} grow>
+      <ChipGroup
+        value={data.activeId ?? undefined}
+        options={data.profiles.map((p) => ({ key: p.id, label: p.name }))}
+        // The service replies first and switches after, and an app that keeps profile data restarts.
+        // Nothing after this call is guaranteed to run; the list below is the truth once the switch lands.
+        onChange={(id) => { void dispatch('profiles.switch', { id }); }}
+        wrap
+      />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.profile-switcher",
+  "name": "Profile Switcher",
+  "version": "0.1.0",
+  "description": "Switch between settings profiles.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x2"],
+  "default_size": "2x2",
+  "capabilities": {
+    "dispatch": ["profiles.list", "profiles.switch"],
     "config": false,
     "code": "worker"
   }

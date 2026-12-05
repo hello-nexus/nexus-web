@@ -322,7 +322,7 @@ describe('catalog', () => {
     expect(catalog.hooks.map((h: { name: string }) => h.name)).toEqual(gen.extractHooks().map((h: { name: string }) => h.name));
     expect(catalog.dispatchActions.map((a: { name: string }) => a.name)).toEqual(JSON.parse(read(gen.ACTIONS_JSON)).map((a: { name: string }) => a.name));
     for (const a of catalog.dispatchActions) expect(a.requiredGrant).toMatchObject({ capability: 'dispatch', entry: a.name });
-    expect(catalog.topics.map((t: { name: string }) => t.name).sort()).toEqual(['audio.volume', 'cooling.state', 'displays.list', 'lighting.state', 'media.nowPlaying']);
+    expect(catalog.topics.map((t: { name: string }) => t.name).sort()).toEqual(['audio.mixer', 'audio.volume', 'cooling.state', 'displays.list', 'lighting.state', 'media.nowPlaying', 'profiles.list']);
     expect(catalog.manifest.capabilities.map((c: { key: string }) => c.key)).toEqual(schema.CAPABILITY_FIELDS.map((c: { key: string }) => c.key));
     expect(catalog.manifest.sizes).toEqual(schema.KNOWN_SIZES);
     expect(catalog.manifest.surfaces).toEqual(schema.KNOWN_SURFACES);

@@ -85,7 +85,7 @@ import { useRevealForAnchors } from '../../../search/scroll';
 import { takeCoolingFan } from '../../../lib/coolingFanIntent';
 import { ServiceRequired } from '../../../components/views/ServiceRequired';
 import { ThermalGuardPanel } from './page/ThermalGuardPanel';
-import { hazardMessages, isManagedCurve, latestError } from './page/guardUtils';
+import { hazardMessages, isManagedCurve, latestError, newGuardError, type GuardErrorState } from './page/guardUtils';
 import { FanCard, type FanBulkSelection, type FanCardHubMode } from './page/FanCard';
 import { CurveCard } from './page/CurveEditor';
 import { CurveSelector } from './page/CurveSelector';
@@ -212,6 +212,24 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const recovery = useFirmwareRecoveryFlow(serviceOnline);
   const thermalGuard = useThermalGuard(serviceOnline);
   const { save: saveCurveBody, error: saveError } = useCurveSave();
+  // A fan write the service refused or could not take (null, or busy), shown where the other cooling errors show.
+  // It stays until the next write for a fan replaces it: realtime pushes move the duty continuously and must not retire it.
+  const [fanWriteError, setFanWriteError] = useState<GuardErrorState | null>(null);
+  const fanWriteSeqRef = useRef<Record<string, number>>({});
+  /** Starts a write for a fan; its result counts only while no newer write for the same fan has started. */
+  const beginFanWrite = useCallback((fanId: string) => {
+    const seq = (fanWriteSeqRef.current[fanId] ?? 0) + 1;
+    fanWriteSeqRef.current[fanId] = seq;
+    const finish = (res: unknown): boolean => {
+      const ok = !!res && !(res as { error?: boolean }).error;
+      if (fanWriteSeqRef.current[fanId] !== seq) return ok;
+      setFanWriteError(ok ? null : newGuardError(t('cooling.fan.error.write')));
+      return ok;
+    };
+    /** False once a newer write for the fan has started, so a superseded refusal undoes nothing. */
+    finish.isCurrent = () => fanWriteSeqRef.current[fanId] === seq;
+    return finish;
+  }, [t]);
   const hazardByFan = useMemo(() => hazardMessages(thermalGuard.guard?.hazards, t), [thermalGuard.guard?.hazards, t]);
   const guardPanel = (
     <ThermalGuardPanel
@@ -220,7 +238,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
       onKeep={() => { void thermalGuard.keep(); }}
       onRestore={() => { void thermalGuard.restore(); }}
       restoring={thermalGuard.restoring}
-      error={latestError(saveError, thermalGuard.error)}
+      error={latestError(saveError, thermalGuard.error, fanWriteError)}
     />
   );
   const recoveryBanner = (
@@ -628,17 +646,22 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
 
   const runExclusiveRef = useRef<ReturnType<typeof useUndoRedo<CoolingHistorySnapshot>>['runExclusive']>(async () => false);
   const pushHistoryRef = useRef<((s: CoolingHistorySnapshot) => void) | null>(null);
-  const recordHistory = useCallback((groups: HistoryGroup[], ids: string[] | null) => {
+  const discardHistoryRef = useRef<((s: CoolingHistorySnapshot) => boolean) | null>(null);
+  // Captures now and returns the push, so a change can be recorded only once it has happened.
+  const prepareHistory = useCallback((groups: HistoryGroup[], ids: string[] | null): (() => void) => {
     retryHistoryRef.current = null;
     const touched = entryGroups(groups);
     if (touched.some(g => AIRFLOW_GROUPS.includes(g))) setAirflowWanted(true);
     const snap = captureHistory(touched, ids);
-    // An entry that would capture an unloaded airflow state could restore nothing, and its redo would be empty.
-    if (touched.includes('layout') && !snap.extras.layout) return;
-    if (touched.includes('mount') && snap.extras.radiatorMount === undefined) return;
-    if (touched.includes('rail')) railPendingRef.current = snap;
-    pushHistoryRef.current?.(snap);
+    return () => {
+      // An entry that would capture an unloaded airflow state could restore nothing, and its redo would be empty.
+      if (touched.includes('layout') && !snap.extras.layout) return;
+      if (touched.includes('mount') && snap.extras.radiatorMount === undefined) return;
+      if (touched.includes('rail')) railPendingRef.current = snap;
+      pushHistoryRef.current?.(snap);
+    };
   }, [captureHistory]);
+  const recordHistory = useCallback((groups: HistoryGroup[], ids: string[] | null) => prepareHistory(groups, ids)(), [prepareHistory]);
   const pushHistory = useCallback((...groups: HistoryGroup[]) => recordHistory(groups, null), [recordHistory]);
   /** An entry about specific fans: undo and redo leave every other fan as it is. */
   const pushHistoryFor = useCallback((ids: string[], ...groups: HistoryGroup[]) => recordHistory(groups, ids), [recordHistory]);
@@ -647,7 +670,6 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     retryHistoryRef.current = null;
     pushHistoryGestureRef.current?.(captureHistory(['config']));
   }, [captureHistory]);
-
   // Mode first (it rewrites assignments), then the curve library and
   // assignments the snapshot actually recorded, then the per-fan values.
   // Only the groups the entry touched are written, and only where they differ.
@@ -726,6 +748,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   // Restores run through the hook's runExclusive: while one runs, undo, redo and pushes are dropped and the toolbar buttons are disabled.
 
   const runHistory = useCallback(async (direction: 'undo' | 'redo') => {
+    if (pendingSpeedWritesRef.current > 0) return;
     const stacks = coolingHistoryStore.read();
     const next = direction === 'undo' ? stacks?.undo.at(-1) : stacks?.redo.at(-1);
     if (!next) return;
@@ -760,6 +783,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
 
   const {
     push: pushHistorySnapshot,
+    discard: discardHistorySnapshot,
     pushGesture: pushHistoryGestureSnapshot,
     endGesture: endHistoryGesture,
     runExclusive,
@@ -782,6 +806,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     historyProfile = activeProfileId ?? '';
   }, [activeProfileId, resetHistory]);
   pushHistoryRef.current = pushHistorySnapshot;
+  discardHistoryRef.current = discardHistorySnapshot;
   pushHistoryGestureRef.current = pushHistoryGestureSnapshot;
 
   // Fired after any change the preset stores. The service captures live state,
@@ -839,13 +864,23 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   // tab switch first so the curve writes that follow land in the right
   // preset state, then refetch via the WebSocket "cooling" push that the
   // service emits after applyProfile.
-  const exitOffToCustomIfNeeded = useCallback(async () => {
-    if (activeCoolingProfileRef.current !== 'off') return;
+  const exitOffToCustomIfNeeded = useCallback(async (): Promise<boolean> => {
+    if (activeCoolingProfileRef.current !== 'off') return false;
     setActiveMode('custom');
     activeCoolingProfileRef.current = 'custom';
     presetLockUntilRef.current = Date.now() + 1500;
     publishControlSync({ domain: 'cooling', activePreset: 'custom' });
     await applyProfile('custom', 'exit-off');
+    return true;
+  }, []);
+
+  // The change that made the Off tab snap to Custom was refused, so the tab goes back to Off.
+  const revertExitOff = useCallback(async () => {
+    setActiveMode('off');
+    activeCoolingProfileRef.current = 'off';
+    presetLockUntilRef.current = Date.now() + 1500;
+    publishControlSync({ domain: 'cooling', activePreset: 'off' });
+    await applyProfile('off', 'undo');
   }, []);
 
   const handleModeChange = useCallback(async (key: string) => {
@@ -866,24 +901,35 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   }, [activeMode, curves, refreshCoolingConfig, setSelectedCurveId, saveActivePreset, pushHistory]);
 
   const toggleSoftwareControl = useCallback(async (fanId: string, enabled: boolean) => {
-    pushHistory();
+    // Captured now, recorded only once the service has taken the change.
+    const record = prepareHistory([], null);
+    const finish = beginFanWrite(fanId);
     if (enabled) {
       // Enabling software control is a non-BIOS user change; honour the Off-guard.
-      await exitOffToCustomIfNeeded();
+      const switched = await exitOffToCustomIfNeeded();
       const nextStates = { ...fanStates, [fanId]: { softwareControl: true, curveId: null } };
       setFanStates(nextStates);
-      await setFanSpeed(fanId, 50, { source: 'seed', target: 'manual' });
+      // A refused write leaves the fan on BIOS control, so the card goes back and nothing is recorded.
+      if (finish(await setFanSpeed(fanId, 50, { source: 'seed', target: 'manual' }))) {
+        record();
+      } else {
+        setFanStates(prev => { const next = { ...prev }; delete next[fanId]; return next; });
+        if (switched && finish.isCurrent()) await revertExitOff();
+      }
     } else {
       // Disabling software control means BIOS Control - allowed in Off, no tab switch.
-      const nextStates = { ...fanStates };
-      delete nextStates[fanId];
-      setFanStates(nextStates);
-      await releaseFanAuto(fanId);
-      await pushCurves(curves, nextStates);
+      // The card changes only once the service has released the fan: until then it still holds the manual speed.
+      if (finish(await releaseFanAuto(fanId))) {
+        record();
+        const nextStates = { ...fanStates };
+        delete nextStates[fanId];
+        setFanStates(nextStates);
+        await pushCurves(curves, nextStates);
+      }
     }
     const fans = await fetchFanChannels();
     if (fans?.channels) setChannels(fans.channels);
-  }, [fanStates, curves, pushCurves, exitOffToCustomIfNeeded, pushHistory]);
+  }, [fanStates, curves, pushCurves, exitOffToCustomIfNeeded, revertExitOff, prepareHistory, beginFanWrite]);
 
   const assignCurve = useCallback(async (fanId: string, curveId: string | null) => {
     pushHistory();
@@ -892,15 +938,87 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     await pushCurves(curves, { ...fanStates, [fanId]: { ...fanStates[fanId], curveId } });
   }, [fanStates, curves, pushCurves, exitOffToCustomIfNeeded, pushHistory]);
 
+  /**
+   * One duty bar drag. Its entry is pushed at release, scoped to the fan, so history order follows the gestures.
+   * When every write of the drag is refused the entry is discarded again (if still newest) and an Off tab the drag moved to Custom goes back.
+   */
+  type SpeedDrag = {
+    snap: CoolingHistorySnapshot; pending: number; accepted: boolean; ended: boolean; settled: boolean;
+    switched: boolean; last: { isCurrent: () => boolean } | null;
+  };
+  const speedDragsRef = useRef<Record<string, SpeedDrag>>({});
+  // Drags with writes in flight: undo and redo wait for them, so a restore never races a drag's own write.
+  const pendingSpeedWritesRef = useRef(0);
+  const [pendingSpeedWrites, setPendingSpeedWrites] = useState(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  const settleSpeedDrag = useCallback(async (g: SpeedDrag) => {
+    if (!g.ended || g.pending > 0 || g.settled) return;
+    g.settled = true;
+    if (g.accepted) return;
+    if (!mountedRef.current) {
+      // The hook can no longer sync its store, so the persisted entry is dropped here.
+      const s = coolingHistoryStore.read();
+      if (s && s.undo.at(-1) === g.snap) coolingHistoryStore.write({ undo: s.undo.slice(0, -1), redo: s.redo });
+      return;
+    }
+    // Only a drag whose entry is still the newest (no later edit, undo or redo) gives the Off tab back.
+    if (!discardHistoryRef.current?.(g.snap)) return;
+    if (g.switched && g.last?.isCurrent() && activeCoolingProfileRef.current === 'custom') {
+      await revertExitOff().catch(() => {});
+    }
+  }, [revertExitOff]);
+  const beginSpeedStep = useCallback((id: string): SpeedDrag => {
+    let g = speedDragsRef.current[id];
+    if (!g || g.ended) {
+      retryHistoryRef.current = null;
+      g = {
+        snap: captureHistory(['config'], [id]), pending: 0, accepted: false, ended: false, settled: false,
+        switched: false, last: null,
+      };
+      speedDragsRef.current[id] = g;
+    }
+    g.pending += 1;
+    pendingSpeedWritesRef.current += 1;
+    setPendingSpeedWrites(pendingSpeedWritesRef.current);
+    return g;
+  }, [captureHistory]);
+  const endSpeedDrag = useCallback((id: string) => {
+    const g = speedDragsRef.current[id];
+    if (!g || g.ended) return;
+    g.ended = true;
+    pushHistoryRef.current?.(g.snap);
+    void settleSpeedDrag(g);
+  }, [settleSpeedDrag]);
+
   // A duty bar drag calls this repeatedly; the steps share one entry until the card reports the release.
   const handleSpeedChange = useCallback(async (id: string, speed: number) => {
-    pushHistoryGesture();
-    await exitOffToCustomIfNeeded();
-    await setFanSpeed(id, speed);
+    const drag = beginSpeedStep(id);
+    const finish = beginFanWrite(id);
+    drag.last = finish;
+    let written = false;
+    const wasOff = activeCoolingProfileRef.current === 'off';
+    try {
+      await exitOffToCustomIfNeeded();
+      written = finish(await setFanSpeed(id, speed));
+    } catch {
+      finish(null);
+    } finally {
+      // Set even when the switch itself threw after moving the tab, so the failure still gives Off back.
+      if (wasOff && activeCoolingProfileRef.current === 'custom') drag.switched = true;
+      drag.pending -= 1;
+      pendingSpeedWritesRef.current -= 1;
+      if (mountedRef.current) setPendingSpeedWrites(pendingSpeedWritesRef.current);
+      if (written) drag.accepted = true;
+      void settleSpeedDrag(drag);
+    }
     const fans = await fetchFanChannels();
     if (fans?.channels) setChannels(fans.channels);
-    void saveActivePreset();
-  }, [exitOffToCustomIfNeeded, saveActivePreset, pushHistoryGesture]);
+    if (written) void saveActivePreset();
+  }, [exitOffToCustomIfNeeded, saveActivePreset, beginSpeedStep, settleSpeedDrag, beginFanWrite]);
 
   const { specs } = useSystemSpecs(serviceOnline);
   // The board's block has no hardware name; the spec sheet's board model stands in.
@@ -1963,8 +2081,8 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                   activeId={activePresetId}
                   presetCount={presets.length}
                   showHistory
-                  canUndo={canUndo && !historyBusy}
-                  canRedo={canRedo && !historyBusy}
+                  canUndo={canUndo && !historyBusy && pendingSpeedWrites === 0}
+                  canRedo={canRedo && !historyBusy && pendingSpeedWrites === 0}
                   onUndo={() => { void handleUndo(); }}
                   onRedo={() => { void handleRedo(); }}
                   translationPrefix="cooling.presets"
@@ -2262,7 +2380,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                   onCreateCurve={() => createCurveAndAssign(ch.id)}
                   onRename={handleRename}
                   onSpeedChange={handleSpeedChange}
-                  onSpeedGestureEnd={endHistoryGesture}
+                  onSpeedGestureEnd={endSpeedDrag}
                   onTogglePin={handleTogglePin}
                   onToggleControlled={handleSetFanControlled}
                   onHideUnresponsive={hideUncontrolled ? undefined : hideUnresponsiveFromMenu}

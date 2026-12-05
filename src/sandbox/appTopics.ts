@@ -16,6 +16,10 @@ export const APP_TOPICS: Readonly<Record<string, TopicSpec>> = {
   // cooling-realtime is the curve tick's fan-channel stream, sent only while it has a subscriber; it carries the live RPM and duty that cooling.state returns.
   'cooling.state': { ws: ['cooling', 'cooling-realtime'], noSocketMs: 5_000 },
   'audio.volume': { ws: ['volume'], noSocketMs: 5_000 },
+  // audio/sessions pings on strip, level and mute changes only; audio/mixer would keep the meter sampling on while a tile is mounted.
+  'audio.mixer': { ws: ['audio/sessions'], noSocketMs: 5_000 },
+  // A switch (or any prefs change) announces on prefs; the result is the profile list and the active id.
+  'profiles.list': { ws: ['prefs'], noSocketMs: 10_000 },
 };
 
 export const TOPIC_MIN_INTERVAL_MS = 500;

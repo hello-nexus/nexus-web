@@ -1,6 +1,7 @@
 import { postService } from '../api/service';
 import { downloadSupportBundle } from '../api/diagnostics';
 import { getRenderCapture } from './renderCapture';
+import { beginSwitchDispatch, PROFILE_SWITCH_ACTION } from './appDispatchIdle';
 
 /** Host actions the web host performs itself because the result is a browser download. */
 export const SUPPORT_BUNDLE_ACTION = 'diagnostics.supportBundle';
@@ -151,12 +152,18 @@ export function createAppDispatch({ appId, allowed, onSupportBundleFailed }: App
       const body = seq === undefined ? request : { ...request, epoch: EPOCH, seq };
       return signal ? postService<unknown>('/apps-api/dispatch', body, signal) : postService<unknown>('/apps-api/dispatch', body);
     };
-    // A write to a target with drag steps is ordered per target; every other call goes straight out.
-    if (ORDERED_ACTIONS.has(action) && args && typeof args.id === 'string') {
-      return new Promise<unknown>((resolve) => {
-        enqueueOrdered(`${appId}|${action}|${args.id as string}`, { send, settle: resolve }, args.live === true);
-      });
+    // Only a profile switch ends in an app-data reset, so only it holds one back.
+    const done = action === PROFILE_SWITCH_ACTION ? beginSwitchDispatch() : () => {};
+    try {
+      // A write to a target with drag steps is ordered per target; every other call goes straight out.
+      if (ORDERED_ACTIONS.has(action) && args && typeof args.id === 'string') {
+        return await new Promise<unknown>((resolve) => {
+          enqueueOrdered(`${appId}|${action}|${args.id as string}`, { send, settle: resolve }, args.live === true);
+        });
+      }
+      return await send();
+    } finally {
+      done();
     }
-    return send();
   };
 }

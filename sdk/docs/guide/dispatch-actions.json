@@ -168,12 +168,124 @@
     "notes": "Same argument check as `audio.setMute`; returns the microphone state."
   },
   {
+    "name": "audio.mixer",
+    "kind": "read",
+    "origin": "service",
+    "args": "none",
+    "result": "`{ supported: boolean, sessions: [{ id, name, volume, muted, active }] }`",
+    "notes": "The apps playing sound on the default output, one strip per app. `id` is the lowercase process name (`spotify`) or `@system` for system sounds, and is what the two write actions take; `volume` is 0..1; `active` is false while an app holds the output but plays nothing. `supported` is false on macOS and Linux, and on Windows until the user-session helper is connected. It lists the apps the user runs, so a Wingman render gets sample strips. A topic: pushed when a strip appears, goes, or changes level, mute or activity. There is no meter peak, and a mounted tile costs nothing while nothing changes."
+  },
+  {
+    "name": "audio.setAppVolume",
+    "kind": "write",
+    "origin": "service",
+    "args": "`{ id: string, volume: number 0..1 }`",
+    "result": "`{ ok, message?, error?, applied? }`",
+    "notes": "Sets one app's level, the same change as the Mixer page's slider (Nexus remembers it for the app's next launch as the Mixer does). Errors come back as `message`: `missing id`, `volume must be 0..1`, or `unknown app` (the id is not in `audio.mixer` now)."
+  },
+  {
+    "name": "audio.setAppMute",
+    "kind": "write",
+    "origin": "service",
+    "args": "`{ id: string, muted: boolean }`",
+    "result": "`{ ok, message?, error?, applied? }`",
+    "notes": "Mutes or unmutes one app. `muted` must be a JSON boolean. Errors come back as `message`: `missing id`, `muted must be true or false`, or `unknown app`."
+  },
+  {
+    "name": "audio.devices",
+    "kind": "read",
+    "origin": "service",
+    "args": "none",
+    "result": "`{ outputs: [{ id, name, isDefault }], inputs: [{ id, name, isDefault }] }`",
+    "notes": "The sound output and input devices Nexus sees, with the current defaults marked, in the user's saved order. Device names can carry the owner's name, so a Wingman render gets sample ones."
+  },
+  {
+    "name": "audio.setDefaultOutput",
+    "kind": "write",
+    "origin": "service",
+    "args": "`{ id: string }`",
+    "result": "`{ ok, message?, error?, applied? }`",
+    "notes": "Makes an output from `audio.devices` the default, the same switch as the Mixer page's. Errors come back as `message`: `missing id`, `unknown output device` (an input id or an id not in the list), or `failed to set output device`."
+  },
+  {
+    "name": "audio.setDefaultInput",
+    "kind": "write",
+    "origin": "service",
+    "args": "`{ id: string }`",
+    "result": "`{ ok, message?, error?, applied? }`",
+    "notes": "Makes an input from `audio.devices` the default. Errors come back as `message`: `missing id`, `unknown input device`, or `failed to set input device`."
+  },
+  {
     "name": "cooling.state",
     "kind": "read",
     "origin": "service",
     "args": "none",
     "result": "`{ channels: FanChannel[], sources: TemperatureSource[] }`",
-    "notes": "Read only. Apps get no cooling writes. A topic: pushed on cooling changes and on the once-a-second fan reading, so `rpm` and `dutyPercent` stay current."
+    "notes": "Fan channels and temperature sources. The writes are `cooling.setFanSpeed`, `cooling.releaseFan`, `cooling.applyProfile` and `cooling.applyPreset`. A topic: pushed on cooling changes and on the once-a-second fan reading, so `rpm` and `dutyPercent` stay current."
+  },
+  {
+    "name": "cooling.profiles",
+    "kind": "read",
+    "origin": "service",
+    "args": "none",
+    "result": "`{ profiles: [{ name, description }], active: string }`",
+    "notes": "The built-in fan profiles `off`, `silent`, `balanced`, `turbo`, `max` and `custom`, and the one in effect (`custom` once a fan has been set by hand). `off` hands every fan back to its own hardware control."
+  },
+  {
+    "name": "cooling.applyProfile",
+    "kind": "write",
+    "origin": "service",
+    "args": "`{ name: string }`",
+    "result": "`{ ok, message?, error?, applied? }`",
+    "notes": "Applies the profile the way the Cooling page and the Stream Deck do: fans move onto its curve, except pinned ones (pumps and GPU fans by default). The name is case-insensitive and `auto` means `off`. Errors come back as `message`: `missing name`, `unknown profile`, or `cooling disabled` when cooling is turned off in Settings. While the CPU thermal guard is on and overriding, it still raises fans above the profile's curve."
+  },
+  {
+    "name": "cooling.presets",
+    "kind": "read",
+    "origin": "service",
+    "args": "none",
+    "result": "`{ presets: [{ id, name, mode }], activeId: string \\| null }`",
+    "notes": "The user's saved cooling presets. `mode` is the built-in profile a preset restores. The names are the user's own, so a Wingman render gets sample ones."
+  },
+  {
+    "name": "cooling.applyPreset",
+    "kind": "write",
+    "origin": "service",
+    "args": "`{ id: string }`",
+    "result": "`{ ok, message?, error?, applied? }`",
+    "notes": "Activates the preset the way the Cooling page and the Stream Deck do. Errors come back as `message`: `missing id`, `unknown preset`, or `cooling disabled`."
+  },
+  {
+    "name": "cooling.setFanSpeed",
+    "kind": "write",
+    "origin": "service",
+    "args": "`{ channel: string, percent: number 0..100 }`",
+    "result": "`{ ok, message?, channel, percent, mode }`",
+    "notes": "`channel` is a channel `id` from `cooling.state`. Holds that fan at a fixed speed, like the Cooling page's manual slider: it leaves its curve until `cooling.releaseFan` or `cooling.applyProfile` gives it one back. Unlike a curve, nothing here protects a fan or pump: a low speed is written as asked, except that some coolers enforce their own pump minimum (then `message` says the device adjusted it). The CPU thermal guard, when it is on, stays in charge: while it floors or trips cooling, or the watchdog's cooling mode is driving the fans, the guard's speed is what reaches the fan, `percent` in the result is that speed and `message` says thermal protection is holding the fan; your speed is stored and comes back when the guard stops. A GPU fan the GPU guard handed back to its driver is not written at all: `percent` is its current speed and `message` says the driver is holding it; your speed applies when Nexus control resumes. Errors come back as `{ ok: false, message }`: `missing channel`, `percent must be a number from 0 to 100`, `unknown fan channel`, `this channel is read-only` (a telemetry-only channel), `this fan is not under Nexus control` (the user took it out of Nexus control), `cooling disabled`, or `the fan controller is busy, try again` (the curve engine did not free up within two seconds; nothing was written)."
+  },
+  {
+    "name": "cooling.releaseFan",
+    "kind": "write",
+    "origin": "service",
+    "args": "`{ channel: string }`",
+    "result": "`{ ok, message?, error?, applied? }`",
+    "notes": "Hands the fan back to its own hardware (BIOS or device) control and drops its manual speed and curve, the same as the Cooling page's Auto button. To put fans back on a curve, apply a profile other than `off` with `cooling.applyProfile`. Errors come back as `message`: `missing channel`, `unknown fan channel`, `this channel is read-only`, `cooling disabled`, or `the fan controller is busy, try again`."
+  },
+  {
+    "name": "profiles.list",
+    "kind": "read",
+    "origin": "service",
+    "args": "none",
+    "result": "`{ profiles: [{ id, name }], activeId: string \\| null, switchError?: string }`",
+    "notes": "The user's settings profiles; the names are the user's own, so a Wingman render gets sample ones. `activeId` is what the service actually switched to. `switchError` is present only for the app whose own switch failed after it was acknowledged, and goes away at the next change of profile by anyone. A topic: it is pushed when preferences change, which includes a switch and a failed one."
+  },
+  {
+    "name": "profiles.switch",
+    "kind": "write",
+    "origin": "service",
+    "args": "`{ id: string }`",
+    "result": "`{ ok, message?, error?, applied? }`",
+    "notes": "Switches every per-profile setting at once: fans, lighting, layout and each app's `useAppData` document. A switch restarts every app that has `capabilities.appData`, the caller included, so the service sends the reply first and queues the switch for after the reply is written. The web host holds the restart back while this call is still outstanding, for at most five seconds. That is all it guarantees: the reply travels to the app as a message the host cannot see arrive, so code after `await dispatch(...)` can still be cut off. Keep anything you need in `useAppData` or `useLocalState`, not memory, and confirm the result from `profiles.list` or its topic (`activeId`, `switchError`). `ok: true` means the id exists and the switch is queued; requests that overlap run one at a time and the last one wins. Errors before the reply come back as `message`: `missing id` or `unknown profile`."
   },
   {
     "name": "devices.list",

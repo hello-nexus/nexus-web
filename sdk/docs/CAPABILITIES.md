@@ -94,7 +94,7 @@ The TS shape lives in `src/widgets/types.ts`.
 
     // Host-action allowlist. Every action the app calls via useDispatch
     // or reads via useHostAction must appear here.
-    // 28 actions exist (see the table below). Apps get no cooling writes.
+    // 42 actions exist (see the table below).
     "dispatch": ["screentime.today", "displays.list", "displays.setBrightness"],
 
     // Service routes the app may POST files to via <MediaImport>.
@@ -164,7 +164,21 @@ host handles one more (`diagnostics.supportBundle`), 28 in all:
 | `audio.setMute` | write | `{ muted: boolean }` |
 | `audio.mic` | read | none |
 | `audio.setMicMute` | write | `{ muted: boolean }` |
-| `cooling.state` | read | none (apps get no cooling writes) |
+| `audio.mixer` | read | none |
+| `audio.setAppVolume` | write | `{ id, volume: 0..1 }` |
+| `audio.setAppMute` | write | `{ id, muted: boolean }` |
+| `audio.devices` | read | none |
+| `audio.setDefaultOutput` | write | `{ id }` |
+| `audio.setDefaultInput` | write | `{ id }` |
+| `cooling.state` | read | none |
+| `cooling.profiles` | read | none |
+| `cooling.applyProfile` | write | `{ name }` |
+| `cooling.presets` | read | none |
+| `cooling.applyPreset` | write | `{ id }` |
+| `cooling.setFanSpeed` | write | `{ channel, percent: 0..100 }` (the CPU thermal guard, when on, still overrides it) |
+| `cooling.releaseFan` | write | `{ channel }` |
+| `profiles.list` | read | none |
+| `profiles.switch` | write | `{ id }` (restarts apps that keep profile data) |
 | `devices.list` | read | none |
 | `system.specs` | read | none |
 | `system.openUrl` | write | `{ url }` |
