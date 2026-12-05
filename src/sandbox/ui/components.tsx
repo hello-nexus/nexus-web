@@ -26,6 +26,7 @@ import { useTranslation } from '../../lib/i18n';
 import { isExternalHttpsUrl, openExternalUrl } from './openExternal';
 import { SdkAppIdContext } from '../appIdContext';
 import { getTokenSync } from '../../api/auth';
+import { isRemembered, rememberDecoded, touchDecoded } from './decodedImages';
 
 export interface HostProps {
   children?: ReactNode;
@@ -461,21 +462,11 @@ function safeAtlasUrl(src: string | undefined): string | undefined {
 /** A changed image source may paint blank until the browser decodes it; a sprite keeps its last image this long at most. */
 const DECODE_HOLD_MS = 300;
 
-/** Sources this document already decoded, newest last; a sprite flipping back to one skips the Image and decode() round trip. */
-const DECODED_MAX = 64;
-const decodedSrcs = new Set<string>();
-
-function rememberDecoded(src: string): void {
-  decodedSrcs.delete(src);
-  decodedSrcs.add(src);
-  if (decodedSrcs.size > DECODED_MAX) decodedSrcs.delete(decodedSrcs.values().next().value as string);
-}
-
 // The last source this sprite can paint without a blank frame: a new source is decoded first.
 function useDecodedSrc(src: string | undefined): string | undefined {
   const [ready, setReady] = useState(src);
-  if (src && src !== ready && decodedSrcs.has(src)) {
-    rememberDecoded(src);
+  if (src && src !== ready && isRemembered(src)) {
+    touchDecoded(src);
     setReady(src);
   }
   // When the current hold began, so a source replaced faster than it decodes still gives up on time.
@@ -488,10 +479,10 @@ function useDecodedSrc(src: string | undefined): string | undefined {
     if (since.current === null) since.current = Date.now();
     let live = true;
     const done = () => { if (live) setReady(src); };
-    const decoded = () => { rememberDecoded(src); done(); };
     // window.Image: this module's own Image component shadows the DOM constructor.
     const img = new window.Image();
     img.src = src;
+    const decoded = () => { rememberDecoded(src, img); done(); };
     const timer = window.setTimeout(done, Math.max(0, DECODE_HOLD_MS - (Date.now() - since.current)));
     if (typeof img.decode === 'function') img.decode().then(decoded, done);
     else { img.onload = decoded; img.onerror = done; }
