@@ -782,7 +782,7 @@ describe('theme section writes', () => {
     });
     await waitFor(() => expect(captured.ctx!.hydrated).toBe(true));
   };
-  // Longer than the 250ms write debounce, so a boot write would have fired.
+  // Longer than the write debounce, so a boot write would have fired.
   const settle = () => act(async () => { await new Promise(r => setTimeout(r, 400)); });
 
   it('does not write the theme on boot when the stored window values equal the defaults', async () => {

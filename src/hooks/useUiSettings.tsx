@@ -349,10 +349,9 @@ function toNexusSettings(src: UiSettingsValue): NexusSettings {
 
 /**
  * The theme fields a window still has to migrate to the server: a field the
- * server holds no value for AND whose local value differs from the default an
- * empty server already resolves to. A value equal to that default needs no write,
- * so a theme section the service reset after a failed read is not overwritten
- * on boot.
+ * server holds no value for AND whose local value differs from the default. A
+ * value equal to the default needs no write, so a theme section the service
+ * reset after a failed read is not overwritten on boot.
  */
 export function themeScopeSeed(
   serverTheme: { backgroundMode?: string; accentSource?: string } | undefined,
@@ -738,10 +737,8 @@ export function UiSettingsProvider({
       // hadStoredSettings so a fresh --app window (defaults only) can't seed.
       if (hadStoredSettings.current && !migratedThemeScope.current) {
         const seed = themeScopeSeed(prefs.theme, fromNexusSettings(loadSettings()), fromNexusSettings(getDefaultSettings()));
-        if (Object.keys(seed).length > 0) {
-          migratedThemeScope.current = true;
-          scheduleServerWrite(seed);
-        }
+        migratedThemeScope.current = true;
+        if (Object.keys(seed).length > 0) scheduleServerWrite(seed);
       }
       setHydrated(true);
       setHydrationFailed(false);
