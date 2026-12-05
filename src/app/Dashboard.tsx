@@ -118,6 +118,7 @@ import { MappingAppliedToasts } from './MappingAppliedToasts';
 import { AppAutoInstalledToasts } from './AppAutoInstalledToasts';
 import { SyncConflictGate } from './SyncConflictGate';
 import { LibraryDecisionGate } from './LibraryDecisionGate';
+import { isProfileListStale } from './profilesStale';
 import { pendingAccountLabel } from '../components/common/LibraryDecisionDialog/accountLabel';
 import { useMonitoringStoreBridge } from './monitoringBridge';
 import { isWindowsAppShell, isMacAppShell, postResizeStart, NEXUS_RESIZE_EDGES, type NexusResizeEdge } from './windowActions';
@@ -586,7 +587,7 @@ export function Dashboard() {
   // A list computed for another account than the signed-in one is hidden until the refetch lands.
   const pendingAccountId = profilesHook.libraryDecisionAccountId ?? syncStatus.libraryDecisionAccountId;
   const libraryPending = pendingAccountId !== null;
-  const profilesStale = OFFICIAL_BUILD && profilesHook.forAccountId !== cloudAccounts.activeAccountId;
+  const profilesStale = isProfileListStale(OFFICIAL_BUILD, cloudAccounts.fetched, profilesHook.forAccountId, cloudAccounts.activeAccountId);
   const [libraryDialogOpen, setLibraryDialogOpen] = useState(false);
   const visibleProfiles = useMemo(
     () => (libraryPending || profilesStale ? { ...profilesHook, profiles: [], activeId: '', libraryDecisionAccountId: pendingAccountId } : profilesHook),
