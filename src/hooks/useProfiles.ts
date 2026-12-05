@@ -100,13 +100,14 @@ export function useProfiles(enabled: boolean): UseProfilesResult {
 
   const createProfileFn = useCallback(async (name: string) => {
     const result = await apiCreate(name);
-    if (result.status >= 200 && result.status < 300) await refresh();
+    // A refused change is re-read too, so the list never shows what did not happen.
+    await refresh();
     return result;
   }, [refresh]);
 
   const renameProfileFn = useCallback(async (id: string, name: string) => {
     const result = await apiRename(id, name);
-    if (result.status >= 200 && result.status < 300) await refresh();
+    await refresh();
     return result;
   }, [refresh]);
 

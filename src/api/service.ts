@@ -6,6 +6,7 @@ import { getToken, getTokenSync, handleUnauthorized, hasSessionToken } from './a
 import { relayFetch, type RelayHttpMethod } from './relayHttp';
 import type { RelayResponse } from './httpTunnelFraming';
 import { markServiceAnswered } from '../lib/serviceLiveness';
+import { noteLibraryRefusal } from './libraryNotice';
 
 const DEFAULT_SERVICE_PORT = '9400';
 const DEFAULT_HTTPS_PORT = '9443';
@@ -435,7 +436,10 @@ async function authFetch(path: string, opts: RequestOptions = {}): Promise<Respo
       }
     }
 
-    if (!response.ok) return null;
+    if (!response.ok) {
+      void noteLibraryRefusal(response);
+      return null;
+    }
     return response;
   } catch {
     return null;
@@ -576,6 +580,7 @@ export async function authFetchWithStatus(path: string, opts: RequestOptions = {
       }
     }
 
+    void noteLibraryRefusal(response);
     return { response, status: response.status };
   } catch {
     return { response: null, status: 0 };

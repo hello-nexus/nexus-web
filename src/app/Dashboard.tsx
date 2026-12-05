@@ -113,6 +113,7 @@ import { getUpdateStatus, type UpdateChannel, type UpdateStatus } from '../api/u
 import { IncomingPairModal } from './IncomingPairModal';
 import { ToastProvider } from '../components/common/Toast/Toast';
 import { TransferToasts } from './TransferToasts';
+import { LibraryRestoreNotice } from './LibraryRestoreNotice';
 import { MappingAppliedToasts } from './MappingAppliedToasts';
 import { AppAutoInstalledToasts } from './AppAutoInstalledToasts';
 import { SyncConflictGate } from './SyncConflictGate';
@@ -1347,6 +1348,7 @@ export function Dashboard() {
         <AppAutoInstalledToasts />
         {/* Steam-cloud-style profile sync conflict prompt, active regardless of view. */}
         <SyncConflictGate sync={syncStatus} />
+        <LibraryRestoreNotice />
         <LibraryDecisionGate
           pendingAccountId={pendingAccountId}
           accountLabel={pendingAccountLabel(cloudAccounts.activeAccount, pendingAccountId)}

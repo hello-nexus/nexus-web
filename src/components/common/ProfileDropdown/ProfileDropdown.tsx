@@ -83,10 +83,9 @@ export function ProfileDropdown({
     if (result.body?.msg === 'profile_name_taken') {
       return t('profile.duplicateName');
     }
-    if (result.body?.msg === 'library_restore_pending') {
-      return t('profile.library.restorePending');
-    }
     setCreateOpen(false);
+    // A refused create (the notice says why) must not be followed by a switch to a profile that does not exist.
+    if (result.status < 200 || result.status >= 300) return;
 
     const updated = profiles.profiles;
     const created = updated[updated.length - 1];
