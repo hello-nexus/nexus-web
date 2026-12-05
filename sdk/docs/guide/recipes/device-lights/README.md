@@ -1,0 +1,1 @@
+Use it for per-device lighting controls: lighting.devices lists the cards of the Lighting page with opaque per-install ids, and lighting.setDevicePower and lighting.setDeviceBrightness change one card. The ids are not hardware ids, so keep them out of anything you export.
