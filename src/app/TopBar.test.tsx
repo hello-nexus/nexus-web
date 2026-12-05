@@ -66,6 +66,8 @@ function renderTopBar(overrides: Partial<Parameters<typeof TopBar>[0]> = {}) {
       connectionState="online"
       connectEpoch={0}
       profiles={profiles}
+      libraryDecisionPending={false}
+      onDecideLibrary={() => {}}
       cloudAccounts={cloudAccounts}
       onPreferencesChanged={() => {}}
       onNavigateSettings={() => {}}
@@ -180,6 +182,8 @@ function renderTopBarWithSettingsAction(
         connectionState="online"
         connectEpoch={0}
         profiles={profiles}
+        libraryDecisionPending={false}
+        onDecideLibrary={() => {}}
         cloudAccounts={cloudAccounts}
         onPreferencesChanged={() => {}}
         onNavigateSettings={() => {}}

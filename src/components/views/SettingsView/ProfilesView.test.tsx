@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ProfilesView } from './ProfilesView';
 import type { UseProfilesResult } from '../../../hooks/useProfiles';
+import type { UseCloudAccountsResult } from '../../../hooks/useCloudAccounts';
 
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({
@@ -13,7 +14,7 @@ vi.mock('../../../lib/i18n', () => ({
 vi.mock('./ProfilesTab', () => ({
   ProfilesTab: () => <div>LOCAL_PROFILES</div>,
 }));
-const accountsResult = vi.fn(() => ({ activeAccountId: 'acct-1', activeAccount: null, loaded: true, refresh: vi.fn() }));
+const accountsResult = vi.fn<() => UseCloudAccountsResult>(() => ({ activeAccountId: 'acct-1', activeAccount: null, loaded: true, refresh: vi.fn() }));
 vi.mock('../../../hooks/useCloudAccounts', () => ({
   useCloudAccounts: () => accountsResult(),
 }));
@@ -29,11 +30,26 @@ vi.mock('./CloudProfilesSection', () => ({
   },
 }));
 
-const PROFILES = {
-  profiles: [{ id: 'p1', name: 'Main', createdAt: '', updatedAt: '' }],
-  activeId: 'p1',
-  refresh: vi.fn(),
-} as unknown as UseProfilesResult;
+function makeProfiles(overrides: Partial<UseProfilesResult> = {}): UseProfilesResult {
+  return {
+    profiles: [{ id: 'p1', name: 'Main', createdAt: '', updatedAt: '' }],
+    activeId: 'p1',
+    libraryDecisionAccountId: null,
+    forAccountId: null,
+    switchProfile: vi.fn().mockResolvedValue(null),
+    createProfile: vi.fn().mockResolvedValue({ status: 200, body: null }),
+    renameProfile: vi.fn().mockResolvedValue({ status: 200, body: null }),
+    deleteProfile: vi.fn().mockResolvedValue(undefined),
+    exportProfile: vi.fn().mockResolvedValue(undefined),
+    importProfile: vi.fn().mockResolvedValue({ status: 200, body: null }),
+    reorderProfiles: vi.fn(),
+    refresh: vi.fn().mockResolvedValue(undefined),
+    loading: false,
+    ...overrides,
+  };
+}
+
+const PROFILES = makeProfiles();
 
 function renderView(tab: string | null, onTabChange = vi.fn()) {
   render(
@@ -66,7 +82,7 @@ describe('ProfilesView tabs', () => {
   });
 
   it('shows the pending question instead of the local list while another account\'s profiles await a decision', () => {
-    const pending = { ...PROFILES, profiles: [], libraryDecisionAccountId: 'acct-1' } as unknown as UseProfilesResult;
+    const pending = makeProfiles({ profiles: [], libraryDecisionAccountId: 'acct-1' });
     render(<ProfilesView serviceOnline profiles={pending} tab="local" onTabChange={vi.fn()} />);
 
     expect(screen.getByText('profile.library.decision.pending.title')).toBeInTheDocument();

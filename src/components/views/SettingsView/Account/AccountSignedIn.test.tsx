@@ -59,6 +59,7 @@ const SYNC: UseSyncStatusResult = {
   lastSyncAt: null,
   conflicts: [],
   profiles: [],
+  libraryDecisionAccountId: null,
   syncNow: vi.fn(),
   resolve: vi.fn(),
   refresh: vi.fn(),
