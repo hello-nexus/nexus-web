@@ -38,6 +38,8 @@ export interface DeckPageStripProps {
    * drop a deck's last authored page).
    */
   canRemove?: boolean;
+  /** Disables Add page. Defaults to `pageCount >= MAX_DECK_PAGES`; a caller whose `pageCount` is the FITTED count must pass the AUTHORED-page verdict, since the cap bounds authored pages. */
+  addDisabled?: boolean;
 }
 
 /**
@@ -50,7 +52,7 @@ export interface DeckPageStripProps {
  */
 export function DeckPageStrip({
   pageCount, currentPage, onSelectPage, onAddPage, onRemoveCurrentPage, currentPageHasContent, removeCount, className, numbered, readOnly,
-  canRemove: canRemoveProp,
+  canRemove: canRemoveProp, addDisabled,
 }: DeckPageStripProps) {
   const { t } = useTranslation();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -94,7 +96,7 @@ export function DeckPageStrip({
       </div>
       {!readOnly && (
         <div className={styles.controls}>
-          <button type="button" className={styles.iconBtn} aria-label={t('panel.settings.deck.page.add')} disabled={pageCount >= MAX_DECK_PAGES} onClick={onAddPage}>
+          <button type="button" className={styles.iconBtn} aria-label={t('panel.settings.deck.page.add')} disabled={addDisabled ?? pageCount >= MAX_DECK_PAGES} onClick={onAddPage}>
             {/* eslint-disable-next-line i18next/no-literal-string -- ARIA boolean attribute */}
             <Plus size={14} aria-hidden="true" />
           </button>

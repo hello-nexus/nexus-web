@@ -124,3 +124,33 @@ describe('DeckEditor - page-remove control keys off the AUTHORED page count', ()
     expect(onPageChange).toHaveBeenCalledWith(1);
   });
 });
+
+describe('DeckEditor - Add page (NEX-629)', () => {
+  it('selects the fitted index target.addPage returns, not the old displayed count', () => {
+    const onPageChange = vi.fn();
+    const target = fakeTarget(2, 1);
+    (target.addPage as ReturnType<typeof vi.fn>).mockReturnValue(2);
+    render(<DeckEditor target={target} page={0} onPageChange={onPageChange} folderPath={[]} onFolderPathChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.page.add' }));
+    expect(onPageChange).toHaveBeenCalledWith(2);
+  });
+
+  it('does not change page when addPage refuses (returns -1)', () => {
+    const onPageChange = vi.fn();
+    const target = fakeTarget(2, 1);
+    (target.addPage as ReturnType<typeof vi.fn>).mockReturnValue(-1);
+    render(<DeckEditor target={target} page={0} onPageChange={onPageChange} folderPath={[]} onFolderPathChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.page.add' }));
+    expect(onPageChange).not.toHaveBeenCalled();
+  });
+
+  it('caps on AUTHORED pages: many fitted chunks of few authored pages still allow Add', () => {
+    render(<DeckEditor target={fakeTarget(12, 2)} page={0} onPageChange={vi.fn()} folderPath={[]} onFolderPathChange={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'panel.settings.deck.page.add' })).not.toBeDisabled();
+  });
+
+  it('disables Add at the authored cap even when fewer fitted pages are shown', () => {
+    render(<DeckEditor target={fakeTarget(3, 10)} page={0} onPageChange={vi.fn()} folderPath={[]} onFolderPathChange={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'panel.settings.deck.page.add' })).toBeDisabled();
+  });
+});

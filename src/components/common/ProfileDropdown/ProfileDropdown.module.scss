@@ -234,6 +234,15 @@
   padding: 0.35rem;
 }
 
+.profileLocked {
+  cursor: not-allowed;
+}
+
+.profileLockIcon {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
 .profileItem {
   display: flex;
   align-items: center;

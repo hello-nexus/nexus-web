@@ -143,26 +143,26 @@ describe('DeckWidget', () => {
     it('a next-page press advances to the next page without dispatching', () => {
       const deck: DeckPage[] = [
         { slots: [{ action: { type: 'page', op: 'next' } }] },
-        { slots: [marker('p1')] },
+        { slots: [{ action: { type: 'page', op: 'prev' } }, marker('p1')] },
       ];
       mockDeck(deck);
       const { container } = render(<DeckWidget widget={widget()} />);
       fireEvent.click(container.querySelector('[data-deck-slot-index="0"]')!);
       expect(executeDeckAction).not.toHaveBeenCalled();
-      fireEvent.click(container.querySelector('[data-deck-slot-index="0"]')!);
+      fireEvent.click(container.querySelector('[data-deck-slot-index="1"]')!);
       expect(executeDeckAction).toHaveBeenCalledWith({ type: 'openUrl', url: 'p1' });
     });
 
     it('a prev-page press wraps to the last page from page 0', () => {
       const deck: DeckPage[] = [
         { slots: [{ action: { type: 'page', op: 'prev' } }] },
-        { slots: [] },
-        { slots: [marker('p2')] },
+        { slots: [{ action: { type: 'page', op: 'prev' } }, { action: { type: 'page', op: 'next' } }] },
+        { slots: [{ action: { type: 'page', op: 'prev' } }, marker('p2')] },
       ];
       mockDeck(deck);
       const { container } = render(<DeckWidget widget={widget()} />);
       fireEvent.click(container.querySelector('[data-deck-slot-index="0"]')!); // wraps 0 -> 2
-      fireEvent.click(container.querySelector('[data-deck-slot-index="0"]')!);
+      fireEvent.click(container.querySelector('[data-deck-slot-index="1"]')!);
       expect(executeDeckAction).toHaveBeenCalledWith({ type: 'openUrl', url: 'p2' });
     });
 
@@ -175,7 +175,7 @@ describe('DeckWidget', () => {
       mockDeck(deck);
       const { container } = render(<DeckWidget widget={widget()} />);
       fireEvent.click(container.querySelector('[data-deck-slot-index="0"]')!); // goto page 2
-      fireEvent.click(container.querySelector('[data-deck-slot-index="0"]')!);
+      fireEvent.click(container.querySelector('[data-deck-slot-index="1"]')!); // slot 0 is the auto prev key
       expect(executeDeckAction).toHaveBeenCalledWith({ type: 'openUrl', url: 'p2' });
       expect(executeDeckAction).not.toHaveBeenCalledWith({ type: 'openUrl', url: 'p1' });
     });
@@ -191,7 +191,7 @@ describe('DeckWidget', () => {
     it('renders the pageIndicator label as currentPage/totalPages and updates after paging', () => {
       const deck: DeckPage[] = [
         { slots: [{ action: { type: 'page', op: 'next' } }, { action: { type: 'pageIndicator' } }] },
-        { slots: [{}, { action: { type: 'pageIndicator' } }] },
+        { slots: [{ action: { type: 'page', op: 'prev' } }, { action: { type: 'pageIndicator' } }] },
       ];
       mockDeck(deck);
       const { container } = render(<DeckWidget widget={widget()} />);
