@@ -27,7 +27,7 @@ function componentLines(cat, excluded) {
     if (excluded.has(c.name)) continue;
     const props = c.props.map(propText).join(', ');
     const ev = (c.events ?? []).map((e) => e.prop).join(', ');
-    const line = `- ${c.name}(${props}${ev ? `; events ${ev}` : ''})${c.takesChildren ? ' takes children' : ''}: ${squash(c.purpose).replace('the list under Icon names', 'the icons section')}`;
+    const line = `- ${c.name}(${props}${ev ? `; events ${ev}` : ''})${c.takesChildren ? ' takes children' : ''}: ${squash(c.purpose)}`;
     if (!byCat.has(c.category)) byCat.set(c.category, []);
     byCat.get(c.category).push(line);
   }
@@ -102,8 +102,6 @@ function planSections(plan, policy, cat, secs, sdkVersion) {
       body = `DISPATCH ACTIONS YOU MAY DECLARE (declare names in capabilities.dispatch, call with SDK.useDispatch() or SDK.useHostAction)\n${actionLines(cat, names)}`;
     } else if (def.name === 'shapes') {
       body = `OBJECT SHAPES (every item, option, row and payload type the components take; one row per field)\nField names are exact and a field not listed here does not exist: a tab is { key, label }, never { value, label }. A * field is required. An item missing a required field renders nothing or breaks the component.\n${secs.shapes}`;
-    } else if (def.name === 'icons') {
-      body = `ICON NAMES (lowercase, for every icon prop)\n${secs.icons}`;
     } else throw new Error(`wingman guide plan: section ${def.name} has no content source`);
     const text = clean(`NEXUS WIDGET AUTHORING GUIDE FOR WINGMAN, SECTION ${def.name} (SDK ${sdkVersion})\n\n${body}`).replace(/\n+$/, '') + '\n';
     out.push({ name: def.name, summary: def.summary, actions: names, text });

@@ -22,10 +22,13 @@ SDK (SDK.*)
 Also available from SDK: clamp, pct, formatDuration(ms, 'hmsAuto'). Not available to Wingman widgets: useAudio, track.
 
 UI COMPONENTS (UI.*)
-Props are listed as name, then =values for an enum, =kind otherwise; * marks a required prop. The icon prop takes a name from the icons section (see MORE SECTIONS).
+Props are listed as name, then =values for an enum, =kind otherwise; * marks a required prop. The icon prop takes a name from the icon list below.
 {{components}}
 
 Any prop whose value is an object or an array of objects (tabs, options, rows, items) has exact field names: a tab is { key, label }, never { value, label }. Fetch the shapes section for them before you pass one.
+
+ICON NAMES (lowercase, for every icon prop; a name not listed here is rejected)
+{{icons}}
 
 create_widget / update_widget FIELDS
 - name (max {{max-name}} characters), description (max {{max-description}}), id (optional slug; default from name; the final id is {{id-prefix}}<slug>).

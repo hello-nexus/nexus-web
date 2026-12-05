@@ -8,10 +8,6 @@
       "summary": "exact field names of every object a component prop takes (tab, option, row, item, payload types)"
     },
     {
-      "name": "icons",
-      "summary": "every valid icon name for an icon prop"
-    },
-    {
       "name": "actions-lighting",
       "summary": "args, result and notes of the lighting, display brightness, panel and device actions",
       "actionGroups": [

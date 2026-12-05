@@ -13,12 +13,17 @@ import {
 } from './hostHelpers';
 
 export type ChartXFormat = 'time' | 'date' | 'datetime' | 'number';
+const SECONDS_SPAN_MS = 10 * 60 * 1000;
 const X_FORMATS = ['time', 'date', 'datetime', 'number'] as const;
 
 /** The x tick label for a format token. `span` is the visible window in ms, which picks the time granularity. */
 export function xTickFormatter(kind: ChartXFormat, span: number, timeFormat: TimeFormat, dateFormat: DateFormat): (t: number) => string {
   switch (kind) {
-    case 'time': return xTickFormatForWindow(span, timeFormat, dateFormat);
+    case 'time': {
+      // Minute labels repeat across a short window, so under this span the labels carry seconds.
+      if (span <= SECONDS_SPAN_MS) return (t) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: hour12OptionFor(timeFormat) });
+      return xTickFormatForWindow(span, timeFormat, dateFormat);
+    }
     case 'date': return (t) => formatDate(new Date(t), dateFormat, { variant: 'short', system: { month: 'short', day: 'numeric' } });
     case 'datetime': return (t) => formatDateTime(
       new Date(t), dateFormat,
