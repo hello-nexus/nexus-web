@@ -5,7 +5,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  loadSettings, saveSettings, cachePreferencesLocally, COOLING_FLOW_MODES, DEFAULT_COOLING_FLOW_MODE,
+  loadSettings, saveSettings, cachePreferencesLocally, getDefaultSettings, COOLING_FLOW_MODES, DEFAULT_COOLING_FLOW_MODE,
   applyThemeMode, setHostThemeMode, applyAccentColor, applyBackgroundMode,
   type NexusSettings, type ThemeMode, type Language, type BackgroundMode, type AccentSource,
   type DashboardMode, type CoolingFlowMode,
@@ -345,6 +345,24 @@ function toNexusSettings(src: UiSettingsValue): NexusSettings {
       featureDiagnosticsEnabled: src.featureDiagnosticsEnabled,
     },
   };
+}
+
+/**
+ * The theme fields a window still has to migrate to the server: a field the
+ * server holds no value for AND whose local value differs from the default an
+ * empty server already resolves to. A value equal to that default needs no write,
+ * so a theme section the service reset after a failed read is not overwritten
+ * on boot.
+ */
+export function themeScopeSeed(
+  serverTheme: { backgroundMode?: string; accentSource?: string } | undefined,
+  local: Pick<UiSettingsValue, 'backgroundMode' | 'accentSource'>,
+  defaults: Pick<UiSettingsValue, 'backgroundMode' | 'accentSource'>,
+): Patch {
+  const seed: Patch = {};
+  if (!serverTheme?.backgroundMode && local.backgroundMode !== defaults.backgroundMode) seed.backgroundMode = local.backgroundMode;
+  if (!serverTheme?.accentSource && local.accentSource !== defaults.accentSource) seed.accentSource = local.accentSource;
+  return seed;
 }
 
 /** Translate the hook's flat field patch into the nested PreferencesPatch the server expects. */
@@ -719,10 +737,7 @@ export function UiSettingsProvider({
       // values so every window/context converges on the server copy. Gated on
       // hadStoredSettings so a fresh --app window (defaults only) can't seed.
       if (hadStoredSettings.current && !migratedThemeScope.current) {
-        const local = fromNexusSettings(loadSettings());
-        const seed: Patch = {};
-        if (!prefs.theme?.backgroundMode) seed.backgroundMode = local.backgroundMode;
-        if (!prefs.theme?.accentSource) seed.accentSource = local.accentSource;
+        const seed = themeScopeSeed(prefs.theme, fromNexusSettings(loadSettings()), fromNexusSettings(getDefaultSettings()));
         if (Object.keys(seed).length > 0) {
           migratedThemeScope.current = true;
           scheduleServerWrite(seed);
