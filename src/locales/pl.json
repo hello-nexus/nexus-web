@@ -7303,7 +7303,6 @@
   "wingman.widgets.kind.host": "Dostęp do internetu",
   "wingman.widgets.list.empty": "Widgety, które Wingman dla Ciebie zbuduje, pojawią się tutaj.",
   "wingman.widgets.needsCloud": "Tworzenie widgetów wymaga Wingman Cloud. Przełącz się na Wingman Cloud, aby opisać widget.",
-  "wingman.widgets.placeDropped": "Nie udało się dodać {name} do pulpitu: brak miejsca, już dodano lub prośba wygasła.",
   "wingman.widgets.preview.empty": "Nie ma jeszcze widgetu. Opisz jeden poniżej, a jego podgląd na żywo pojawi się tutaj.",
   "wingman.widgets.preview.label": "Podgląd na żywo: {name}",
   "wingman.widgets.preview.size": "Rozmiar podglądu",

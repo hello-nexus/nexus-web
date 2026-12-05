@@ -2,9 +2,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { normalizePanelLayout } from './usePanelLayout';
 import type { PanelLayout, PanelWidget } from '../types';
-import { _resetMarketplaceRegistryForTests, _seedMarketplaceRegistryForTests, getMarketplaceListing } from '../../widgets/marketplaceRegistry';
+import { _resetMarketplaceRegistryForTests, _seedMarketplaceRegistryForTests } from '../../widgets/marketplaceRegistry';
 import { lookupApp } from '../widgets/registry';
-import { placementSizes } from './wingmanPlacement';
 
 afterEach(() => _resetMarketplaceRegistryForTests());
 
@@ -31,10 +30,5 @@ describe('a Wingman widget made when the single-cell size was allowed', () => {
     ];
     const result = normalizePanelLayout(layoutWith(widgets), 'desktop').pages[0].widgets;
     expect(result.map(w => [w.id, w.size])).toEqual([['a', '2x2'], ['b', '1x1']]);
-  });
-
-  it('is placed from the dashboard queue at an allowed size', () => {
-    _seedMarketplaceRegistryForTests([wingman] as never);
-    expect(placementSizes(getMarketplaceListing('local.wingman.old')!, undefined)).toEqual(['2x2', '4x2']);
   });
 });

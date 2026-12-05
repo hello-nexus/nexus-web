@@ -52,15 +52,12 @@ export interface WingmanWidget {
   errorCount: number;
 }
 
-export type WingmanWidgetFrameKind = 'created' | 'updated' | 'deleted' | 'approval' | 'error' | 'place';
+export type WingmanWidgetFrameKind = 'created' | 'updated' | 'deleted' | 'approval' | 'error';
 
 export interface WingmanWidgetFrame {
   revision: number;
   kind: WingmanWidgetFrameKind;
   appId: string;
-  /** Set on `place` only. */
-  requestId?: string;
-  size?: string;
 }
 
 export interface WingmanWidgetGrant {

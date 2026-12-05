@@ -7244,7 +7244,6 @@
   "wingman.widgets.kind.host": "Accesso a Internet",
   "wingman.widgets.list.empty": "I widget che Wingman crea per te compaiono qui.",
   "wingman.widgets.needsCloud": "Per creare widget serve Wingman Cloud. Passa a Wingman Cloud per descrivere un widget.",
-  "wingman.widgets.placeDropped": "Impossibile aggiungere {name} alla dashboard: spazio esaurito, già presente o richiesta scaduta.",
   "wingman.widgets.preview.empty": "Ancora nessun widget. Descrivine uno qui sotto e la sua anteprima dal vivo apparirà qui.",
   "wingman.widgets.preview.label": "Anteprima dal vivo di {name}",
   "wingman.widgets.preview.size": "Dimensione anteprima",

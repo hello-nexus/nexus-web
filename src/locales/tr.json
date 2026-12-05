@@ -7244,7 +7244,6 @@
   "wingman.widgets.kind.host": "İnternet erişimi",
   "wingman.widgets.list.empty": "Wingman'ın sizin için oluşturduğu widget'lar burada görünür.",
   "wingman.widgets.needsCloud": "Widget oluşturmak için Wingman Cloud gerekir. Bir widget tarif etmek için Wingman Cloud'a geçin.",
-  "wingman.widgets.placeDropped": "{name} panoya eklenemedi: yer yok, zaten ekli veya istek zaman aşımına uğradı.",
   "wingman.widgets.preview.empty": "Henüz widget yok. Aşağıda birini tarif edin, canlı önizlemesi burada görünsün.",
   "wingman.widgets.preview.label": "{name} canlı önizleme",
   "wingman.widgets.preview.size": "Önizleme boyutu",

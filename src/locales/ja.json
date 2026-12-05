@@ -7244,7 +7244,6 @@
   "wingman.widgets.kind.host": "インターネットアクセス",
   "wingman.widgets.list.empty": "Wingman が作成したウィジェットがここに表示されます。",
   "wingman.widgets.needsCloud": "ウィジェットの作成には Wingman Cloud が必要です。Wingman Cloud に切り替えてからウィジェットを説明してください。",
-  "wingman.widgets.placeDropped": "{name} をダッシュボードに追加できませんでした。空きがない、すでに配置済み、またはリクエストの期限切れです。",
   "wingman.widgets.preview.empty": "ウィジェットはまだありません。下で説明すると、ライブプレビューがここに表示されます。",
   "wingman.widgets.preview.label": "{name} のライブプレビュー",
   "wingman.widgets.preview.size": "プレビューのサイズ",

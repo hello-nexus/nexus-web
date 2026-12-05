@@ -119,7 +119,6 @@ import { AppConfirmHost } from '../sandbox/AppConfirmHost';
 import { TransferToasts } from './TransferToasts';
 import { MappingAppliedToasts } from './MappingAppliedToasts';
 import { AppAutoInstalledToasts } from './AppAutoInstalledToasts';
-import { WingmanPlacementQueue } from './WingmanPlacementQueue';
 import { SyncConflictGate } from './SyncConflictGate';
 import { useMonitoringStoreBridge } from './monitoringBridge';
 import { isWindowsAppShell, isMacAppShell, postResizeStart, NEXUS_RESIZE_EDGES, type NexusResizeEdge } from './windowActions';
@@ -1329,7 +1328,6 @@ export function Dashboard() {
         <MappingAppliedToasts />
         {/* Announces an app the service installed for attached hardware, active regardless of view. */}
         <AppAutoInstalledToasts />
-        <WingmanPlacementQueue />
         {/* Steam-cloud-style profile sync conflict prompt, active regardless of view. */}
         <SyncConflictGate sync={syncStatus} />
         <PairPhoneModal

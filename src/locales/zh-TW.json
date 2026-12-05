@@ -7244,7 +7244,6 @@
   "wingman.widgets.kind.host": "網際網路存取",
   "wingman.widgets.list.empty": "Wingman 為你建立的小工具會顯示在這裡。",
   "wingman.widgets.needsCloud": "建立小工具需要 Wingman Cloud。請切換到 Wingman Cloud 後再描述小工具。",
-  "wingman.widgets.placeDropped": "無法將 {name} 新增到儀表板:沒有空間、已放置或要求已過期。",
   "wingman.widgets.preview.empty": "還沒有小工具。在下方描述一個,即時預覽會顯示在這裡。",
   "wingman.widgets.preview.label": "{name} 即時預覽",
   "wingman.widgets.preview.size": "預覽大小",

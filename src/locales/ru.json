@@ -7303,7 +7303,6 @@
   "wingman.widgets.kind.host": "Доступ в интернет",
   "wingman.widgets.list.empty": "Здесь появятся виджеты, которые создаст Wingman.",
   "wingman.widgets.needsCloud": "Для создания виджетов нужен Wingman Cloud. Переключитесь на Wingman Cloud, чтобы описать виджет.",
-  "wingman.widgets.placeDropped": "Не удалось добавить {name} на панель: нет места, уже добавлен или запрос истёк.",
   "wingman.widgets.preview.empty": "Виджета пока нет. Опишите его ниже, и предпросмотр появится здесь.",
   "wingman.widgets.preview.label": "Предпросмотр {name} в реальном времени",
   "wingman.widgets.preview.size": "Размер предпросмотра",

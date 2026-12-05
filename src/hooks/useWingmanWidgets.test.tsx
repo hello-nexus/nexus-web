@@ -21,12 +21,12 @@ const widget = (id: string): WingmanWidget => ({
 beforeEach(() => { vi.mocked(fetchWingmanWidgets).mockReset(); topic.latest = null; });
 
 describe('useWingmanWidgets', () => {
-  it('does not refetch on error or place frames', async () => {
+  it('does not refetch on an error frame', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget('a')]);
     const { result } = renderHook(() => useWingmanWidgets(true));
     await waitFor(() => expect(result.current.widgets).toHaveLength(1));
     vi.mocked(fetchWingmanWidgets).mockClear();
-    act(() => { topic.latest?.({ kind: 'error', appId: 'a' }); topic.latest?.({ kind: 'place', appId: 'a', requestId: 'r' }); });
+    act(() => { topic.latest?.({ kind: 'error', appId: 'a' }); });
     expect(fetchWingmanWidgets).not.toHaveBeenCalled();
     act(() => { topic.latest?.({ kind: 'updated', appId: 'a' }); });
     expect(fetchWingmanWidgets).toHaveBeenCalledTimes(1);

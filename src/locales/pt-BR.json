@@ -7244,7 +7244,6 @@
   "wingman.widgets.kind.host": "Acesso à Internet",
   "wingman.widgets.list.empty": "Os widgets que o Wingman cria para você aparecem aqui.",
   "wingman.widgets.needsCloud": "Criar widgets exige o Wingman Cloud. Mude para o Wingman Cloud para descrever um widget.",
-  "wingman.widgets.placeDropped": "Não foi possível adicionar {name} ao painel: sem espaço, já adicionado ou o pedido expirou.",
   "wingman.widgets.preview.empty": "Ainda não há widget. Descreva um abaixo e a pré-visualização ao vivo aparece aqui.",
   "wingman.widgets.preview.label": "Pré-visualização ao vivo de {name}",
   "wingman.widgets.preview.size": "Tamanho da pré-visualização",

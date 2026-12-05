@@ -7244,7 +7244,6 @@
   "wingman.widgets.kind.host": "互联网访问",
   "wingman.widgets.list.empty": "Wingman 为你创建的小组件会显示在这里。",
   "wingman.widgets.needsCloud": "创建小组件需要 Wingman Cloud。请切换到 Wingman Cloud 后再描述小组件。",
-  "wingman.widgets.placeDropped": "无法将 {name} 添加到仪表板:没有空间、已放置或请求已过期。",
   "wingman.widgets.preview.empty": "还没有小组件。在下方描述一个,实时预览会显示在这里。",
   "wingman.widgets.preview.label": "{name} 实时预览",
   "wingman.widgets.preview.size": "预览尺寸",

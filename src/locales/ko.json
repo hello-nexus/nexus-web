@@ -7244,7 +7244,6 @@
   "wingman.widgets.kind.host": "인터넷 접근",
   "wingman.widgets.list.empty": "Wingman이 만든 위젯이 여기에 표시됩니다.",
   "wingman.widgets.needsCloud": "위젯을 만들려면 Wingman Cloud가 필요합니다. Wingman Cloud로 전환한 뒤 위젯을 설명하세요.",
-  "wingman.widgets.placeDropped": "{name}을(를) 대시보드에 추가할 수 없습니다. 공간이 없거나, 이미 배치되었거나, 요청이 만료되었습니다.",
   "wingman.widgets.preview.empty": "아직 위젯이 없습니다. 아래에 하나를 설명하면 실시간 미리보기가 여기에 표시됩니다.",
   "wingman.widgets.preview.label": "{name} 실시간 미리보기",
   "wingman.widgets.preview.size": "미리보기 크기",

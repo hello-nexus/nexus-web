@@ -7244,7 +7244,6 @@
   "wingman.widgets.kind.host": "Internet access",
   "wingman.widgets.list.empty": "Widgets Wingman builds for you appear here.",
   "wingman.widgets.needsCloud": "Creating widgets needs Wingman Cloud. Switch to Wingman Cloud to describe a widget.",
-  "wingman.widgets.placeDropped": "{name} could not be added to the dashboard: no room, already placed, or the request expired.",
   "wingman.widgets.preview.empty": "No widget yet. Describe one below and its live preview shows up here.",
   "wingman.widgets.preview.label": "Live preview of {name}",
   "wingman.widgets.preview.size": "Preview size",
