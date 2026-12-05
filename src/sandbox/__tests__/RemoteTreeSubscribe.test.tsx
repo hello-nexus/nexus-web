@@ -1,6 +1,3 @@
-// Proves the per-node receiver subscription is stable across re-renders, so a busy
-// SDK app does not tear down and re-add every subscription on each render.
-
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, cleanup, act } from '@testing-library/react';
 import { RemoteReceiver } from '@remote-dom/core/receivers';
@@ -21,7 +18,7 @@ function seed(receiver: RemoteReceiver, ids: string[]) {
   });
 }
 
-// Tracks live (not yet aborted) subscriptions and the total ever created.
+// Counts subscriptions created and aborted.
 function track(receiver: RemoteReceiver) {
   const orig = receiver.subscribe.bind(receiver);
   const stats = { added: 0, aborted: 0 };
