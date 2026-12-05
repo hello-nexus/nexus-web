@@ -55,6 +55,8 @@ export function isDesktopSurface(): boolean {
 }
 
 function surfaceOf(): string {
+  // The render page is served under /panel/ but reports as the desktop; the path alone would silence every finding a render returns.
+  if (getRenderCapture()) return 'desktop';
   try {
     const path = window.location.pathname;
     return path === '/panel' || path === '/touch' || path.startsWith('/panel/') ? 'panel' : 'desktop';

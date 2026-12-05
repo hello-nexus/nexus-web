@@ -1,0 +1,38 @@
+const { SDK, UI, React } = globalThis.__nexusRuntime;
+const h = React.createElement;
+const { Stack, Text, Icon, Badge, Spinner } = UI;
+const URL = 'https://api.open-meteo.com/v1/forecast?latitude=45.4642&longitude=9.19&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=Europe%2FRome&forecast_days=5';
+const DESC = (c) => c === 0 ? 'Clear' : c <= 2 ? 'Partly cloudy' : c === 3 ? 'Overcast' : c <= 48 ? 'Fog' : c <= 57 ? 'Drizzle' : c <= 67 ? 'Rain' : c <= 77 ? 'Snow' : c <= 82 ? 'Showers' : c <= 86 ? 'Snow showers' : 'Thunderstorm';
+const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function App() {
+  const { width } = SDK.useSize();
+  const { data, error, loading } = SDK.useFetch(URL, { refreshMs: 900000 });
+  const cur = data && data.current;
+  if (!cur) {
+    const msg = String(error || '');
+    return h(Stack, { direction: 'column', grow: true, align: 'center', justify: 'center', gap: 8, padding: 12 },
+      h(Icon, { name: 'cloud-sun', size: 28, tone: 'text-dim' }),
+      h(Text, { value: 'Milan', weight: 'semibold' }),
+      error ? h(Badge, { label: /approval/i.test(msg) ? 'Waiting for approval' : 'Weather unavailable', tone: 'warn' })
+        : loading ? h(Spinner, { size: 18 }) : h(Text, { value: '--', tone: 'text-dim' }));
+  }
+  const code = Number(cur.weather_code) || 0;
+  const night = cur.is_day === 0;
+  const main = h(Stack, { direction: 'column', gap: 4, justify: 'center', grow: true, basis: 0 },
+    h(Stack, { direction: 'row', align: 'center', justify: 'between' },
+      h(Text, { value: 'Milan', weight: 'semibold', size: 14 }),
+      h(Icon, { weatherCode: code, night, size: 30, tone: 'accent' })),
+    h(Text, { value: Math.round(cur.temperature_2m) + '°C', size: 34, weight: 'bold', tabular: true }),
+    h(Text, { value: DESC(code), tone: 'text-dim', size: 13, truncate: true }),
+    h(Text, { value: 'Feels ' + Math.round(cur.apparent_temperature) + '° · ' + cur.relative_humidity_2m + '% · ' + Math.round(cur.wind_speed_10m) + ' km/h', tone: 'text-faded', size: 11, truncate: true }));
+  const d = data.daily;
+  if (width < 300 || !d || !Array.isArray(d.time)) return h(Stack, { direction: 'column', grow: true, padding: 14 }, main);
+  const days = d.time.slice(0, 5).map((t, i) => h(Stack, { key: t, direction: 'column', align: 'center', gap: 4, grow: true, basis: 0 },
+    h(Text, { value: i === 0 ? 'Today' : DAYS[new Date(t + 'T12:00:00').getDay()], size: 12, tone: 'text-dim' }),
+    h(Icon, { weatherCode: Number(d.weather_code[i]) || 0, size: 22 }),
+    h(Text, { value: Math.round(d.temperature_2m_max[i]) + '°', size: 13, weight: 'semibold' }),
+    h(Text, { value: Math.round(d.temperature_2m_min[i]) + '°', size: 12, tone: 'text-faded' })));
+  return h(Stack, { direction: 'row', grow: true, padding: 14, gap: 14, align: 'center' },
+    main, h(Stack, { direction: 'row', grow: true, basis: 0, flex: 1.4, gap: 4 }, ...days));
+}
+SDK.mount(App);

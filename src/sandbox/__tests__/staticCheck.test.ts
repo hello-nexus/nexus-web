@@ -14,6 +14,7 @@ vi.mock('../../panel/widgets/marketplace/useSdkBundle', () => ({
   },
 }));
 
+import milanWeather from './fixtures/milanWeatherBasis.widget.txt?raw';
 import { getContractDropped } from '../renderCapture';
 import { checkWidgetSource, formatSourceDiagnostic, reportWidgetSourceIssues, settleHostChecks } from '../staticCheck';
 
@@ -48,6 +49,19 @@ describe('checkWidgetSource', () => {
     const found = await checkWidgetSource(clean, manifest);
     expect(found.filter((d) => d.severity === 'error')).toEqual([]);
     expect(found.every((d) => d.file !== 'manifest.json')).toBe(true);
+  });
+});
+
+describe('a shipped widget', () => {
+  it('gets the three bad-type findings the SDK CLI reports for Stack basis={0}', async () => {
+    const text = milanWeather;
+    const found = await checkWidgetSource(text, { id: listing.id, capabilities: { 'net.fetch': ['api.open-meteo.com'], dispatch: [], 'sensors.read': [] }, settings: [] });
+    const errors = found.filter((d) => d.severity === 'error');
+    expect(errors.map((d) => [d.code, d.line, d.message])).toEqual([
+      ['bad-type', 21, 'Stack basis expects a string, got 0'],
+      ['bad-type', 30, 'Stack basis expects a string, got 0'],
+      ['bad-type', 36, 'Stack basis expects a string, got 0'],
+    ]);
   });
 });
 

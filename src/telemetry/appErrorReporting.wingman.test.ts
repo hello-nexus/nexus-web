@@ -98,6 +98,19 @@ describe('reportAppError for Wingman widgets', () => {
     }
   });
 
+  it('posts from the render page, which is served under /panel/', () => {
+    window.history.pushState({}, '', '/panel/widget-render~local.wingman.cpu~2x2~cap1');
+    setRenderCapture('cap1');
+    try {
+      reportAppError('local.wingman.cpu', 'prop-contract', 'Stack basis expects a string, got 0');
+      expect(postService).toHaveBeenCalledTimes(1);
+      expect(postService.mock.calls[0][1]).toMatchObject({ kind: 'contract-issue', captureId: 'cap1' });
+    } finally {
+      setRenderCapture(null);
+      window.history.pushState({}, '', '/');
+    }
+  });
+
   it('truncates a long message under the intake body limit', () => {
     reportAppError('local.wingman.cpu', 'boot-error', 'é'.repeat(5000));
     const body = postService.mock.calls[0][1] as { message: string };
