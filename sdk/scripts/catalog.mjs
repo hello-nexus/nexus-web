@@ -388,6 +388,7 @@ export function buildCatalog(i) {
     ...(argKeysOf(a) ? { argKeys: argKeysOf(a) } : {}),
     result: clean(a.resultFields ? a.resultFields.map((f) => `${f.name}: ${f.type}`).join(', ') : a.result),
     notes: clean(a.notes ?? ''),
+    ...(a.confirm ? { confirm: true } : {}),
     requiredGrant: { capability: 'dispatch', entry: a.name, ...(EXTRA[a.name] ? { also: EXTRA[a.name] } : {}) },
     topic: topics.includes(a.name),
   }));

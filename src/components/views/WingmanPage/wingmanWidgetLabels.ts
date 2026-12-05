@@ -11,6 +11,7 @@ export const WINGMAN_WIDGET_ACTIONS = [
   'focus.state', 'focus.setActive', 'lighting.devices', 'lighting.setDevicePower', 'lighting.setDeviceBrightness', 'fps.current', 'fps.sessions',
   'panel.pages', 'panel.activatePage', 'streamdeck.pages', 'streamdeck.setPage', 'homeAssistant.entities', 'homeAssistant.setEntity',
   'obs.status', 'obs.toggleRecording', 'obs.toggleStreaming', 'obs.setScene',
+  'system.power', 'system.shortcuts', 'system.launchShortcut', 'system.launch', 'system.sendKeys', 'system.sendText', 'notify.show',
 ] as const;
 
 type Translate = (key: string) => string;

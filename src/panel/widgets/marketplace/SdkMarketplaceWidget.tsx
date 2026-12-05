@@ -132,10 +132,11 @@ export function SdkMarketplaceWidget({ listing, instanceId, sandboxSurface, size
   const onDispatch = useMemo(
     () => createAppDispatch({
       appId: listing.id,
+      appName: listing.name,
       allowed: dispatchAllow ?? [],
       onSupportBundleFailed: () => push({ title: t('settings.diagnostics.supportBundleFailed') }),
     }),
-    [listing.id, dispatchAllow, push, t],
+    [listing.id, listing.name, dispatchAllow, push, t],
   );
 
   if (mismatch) return <ProtocolMismatchPlaceholder name={listing.name} {...mismatch} />;

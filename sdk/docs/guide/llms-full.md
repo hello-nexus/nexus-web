@@ -1836,7 +1836,8 @@ Rules:
 5. Cooling writes go through the same code as the Cooling page. Nothing protects a fan or pump from a low speed except the CPU thermal guard, which stays in charge while it is on and overriding, and the minimum some coolers enforce for their own pump. A profile switch (`profiles.switch`) restarts apps that keep profile data, so the service sends its reply first and switches after it; see the action's note for what is and is not guaranteed.
 6. `diagnostics.supportBundle` is handled by the Nexus web host instead of the service and answers with `{ ok: false, error }` itself. `app.install` and `app.installStatus` only work for apps that declare a `driver` block, which only bundled apps may do.
 7. A preview render (catalog) answers every call with `{ ok: false }`.
-8. An app running on a paired phone (over the LAN, the relay or the USB tunnel) can run only the actions whose Nexus route a phone can reach itself. The rest are desktop only and the service refuses them with a 403 (`null` to the app): `profiles.list`, `profiles.switch`, `devices.list`, `displays.panelVariant`, `cooling.setFanSpeed`, `cooling.releaseFan`, `focus.state`, `focus.setActive`, `panel.pages`, `panel.activatePage`, `streamdeck.pages`, `streamdeck.setPage`, `homeAssistant.entities` and `homeAssistant.setEntity`. Every other action runs on a phone too.
+8. An app running on a paired phone (over the LAN, the relay or the USB tunnel) can run only the actions whose Nexus route a phone can reach itself. The rest are desktop only and the service refuses them with a 403 (`null` to the app): `profiles.list`, `profiles.switch`, `devices.list`, `displays.panelVariant`, `cooling.setFanSpeed`, `cooling.releaseFan`, `focus.state`, `focus.setActive`, `panel.pages`, `panel.activatePage`, `streamdeck.pages`, `streamdeck.setPage`, `homeAssistant.entities`, `homeAssistant.setEntity`, `system.launch`, `system.sendKeys`, `system.sendText` and `notify.show`. Every other action runs on a phone too, except that the five that need the user's confirmation (rule 9) have no window to ask in on a phone.
+9. `system.power`, `system.launchShortcut`, `system.launch`, `system.sendKeys` and `system.sendText` act on the user's PC, so Nexus asks the user to allow each call in a dialog in its window, naming the app and the exact action (which power action, which program or link, which keys, which text). The call waits for the answer. A no returns `{ ok: false, error: "declined by the user" }` and Nexus does not ask that app again for 30 seconds (`error: "the user declined a moment ago"`); a second call while a dialog of the app is open returns `{ ok: false, error: "a confirmation for this app is already open" }`. Where Nexus has no window to ask in, such as a paired phone or a display panel, the call returns `{ ok: false, error: "there is no Nexus window to confirm in" }`. The service enforces it too: without the user's yes to that exact call it refuses with a 403 (`null`), and a confirmation is good for one call. A preview render answers them with a preview and never runs them. Plan for the pause: the call can take as long as the user takes.
 
 What the service answers, for reference when reading the service log (the app only ever sees `null` for these):
 
@@ -1847,6 +1848,7 @@ What the service answers, for reference when reading the service log (the app on
 | `action '<name>' not in manifest allowlist` | 403 | add the action to `capabilities.dispatch` |
 | `action '<name>' is not registered` | 404 | the service has no such action |
 | `rate limit exceeded` | 429 | over 20 calls a second |
+| `this action needs the user's confirmation` | 403 | a confirmed action reached the service without the user's yes (rule 9) |
 | the handler's exception message | 500 | the action threw, for example a non-integer `displays.setBrightness` value |
 
 When a call returns `null`, check in this order: the action is listed in `capabilities.dispatch`, the name is spelled as in the table below, the arguments have the right types, and the app is not calling faster than 20 a second.
@@ -1854,7 +1856,7 @@ When a call returns `null`, check in this order: the action is listed in `capabi
 ## Action list
 
 <!-- gen:actions -->
-59 actions exist.
+66 actions exist.
 
 | Action | Kind | Arguments | Result | Notes |
 | --- | --- | --- | --- | --- |
@@ -1917,6 +1919,13 @@ When a call returns `null`, check in this order: the action is listed in `capabi
 | `obs.toggleRecording` | write | none | `{ ok, message?, status? }` | Starts recording if OBS is not recording, and stops it if it is, as the Stream Deck and Nexus's OBS card do. `status` is the `obs.status` shape after the change. When OBS cannot be reached, `ok` is false and `message` says why (`OBS is not running, or its WebSocket server is turned off`, or `OBS needs its WebSocket password, set in Nexus's OBS settings`). |
 | `obs.toggleStreaming` | write | none | `{ ok, message?, status? }` | Starts the stream if OBS is not streaming, and stops it if it is. A toggle, so check `obs.status` first when the app must not stop a live stream by accident. Same result and errors as `obs.toggleRecording`. |
 | `obs.setScene` | write | `{ name: string }` | `{ ok, message?, status? }` | Switches OBS's program scene to the scene called `name`, which must be one of `obs.status`'s `scenes` (matched exactly). Errors come back as `message`: `missing name`, `name must be at most 256 characters`, `unknown scene`, or the OBS-unreachable messages of `obs.toggleRecording`. |
+| `system.power` | write | `{ action: "lock" \| "sleep" \| "shutdown" \| "restart" \| "logout" }` | `{ ok, message?, error?, applied? }` | The user confirms each call in a dialog in the Nexus window (rule 9). Runs the same call as the power keys of the Stream Deck and the `/system/power/*` routes: lock the screen, put the PC to sleep, shut it down, restart it, or sign the user out. Shutdown, restart and sign out end whatever the user has open, so the dialog says exactly which one the app asked for. `applied` is the action. Errors come back as `message`: `action must be lock, sleep, shutdown, restart or logout`, or `<action> failed` when the system refused. A paired phone cannot answer the dialog, so there the call does not run. |
+| `system.shortcuts` | read | none | `{ shortcuts: [{ id, name }] }` | The programs the user can launch from Nexus (the app list the Stream Deck launch key picks from): the `id` `system.launchShortcut` takes and the name to show. The target path is not included. The apps installed on a PC say a lot about its owner, so a Wingman render gets sample ones. |
+| `system.launchShortcut` | write | `{ id: string }` | `{ ok, message?, error?, applied? }` | The user confirms each call in a dialog in the Nexus window (rule 9). Launches one of the user's shortcuts, the same as a Stream Deck launch key and `POST /shortcuts/launch`. `id` is an `id` from `system.shortcuts`. `applied` is the id. Errors come back as `message`: `id must be a shortcut id from system.shortcuts` or `shortcut not found`. A paired phone cannot answer the dialog, so there the call does not run. |
+| `system.launch` | write | `{ target: string }` | `{ ok, message?, error? }` | The user confirms each call in a dialog in the Nexus window (rule 9). Opens a local file, folder or program, or a web or Steam link, with the default handler on the user's PC, as a Stream Deck launch key with a direct target does. `target` is a full path on a local drive (a network path is refused), an `http` or `https` URL, or a Steam game link (`steam://rungameid/<number>`); anything else is refused. It is not tied to the app's `net.fetch` hosts: the user sees the exact target in the dialog and decides. At most 2048 characters. Errors come back as `message`: `target must be a local path or an http, https or steam game URI`, `path is not local`, `path does not exist`, `uri scheme outside http, https and steam game ids`, or the system's own reason. Desktop only: an app running on a paired phone gets the rule 8 refusal (`null`). |
+| `system.sendKeys` | write | `{ keys: string }` | `{ ok, message?, error?, applied? }` | The user confirms each call in a dialog in the Nexus window (rule 9). Presses one key, with optional modifiers, in whatever window has focus, the same as the Stream Deck hotkey key and `POST /system/input/keys`. `keys` is modifiers and one key joined by `+`, such as `Ctrl+Shift+K`, `Alt+F4`, `F13` or `Cmd+Space`; modifiers are `Ctrl`, `Shift`, `Alt` and `Meta` (also `Cmd`, `Win`, `Option`), case does not matter, and at most 64 characters. It only sends keys. It cannot read what the user types. `applied` is the `keys` you sent. Errors come back as `message`: `keys must name one key with optional Ctrl, Shift, Alt or Meta, joined by +, such as Ctrl+Shift+K`, or the system's own reason (`no interactive user session`). Desktop only: an app running on a paired phone gets the rule 8 refusal (`null`). |
+| `system.sendText` | write | `{ text: string }` | `{ ok, message?, error? }` | The user confirms each call in a dialog in the Nexus window (rule 9). Types text into the window that has focus, the same as the Stream Deck text key and `POST /system/input/text`: it puts the text on the clipboard and pastes it, so the clipboard holds the text afterwards. 1 to 1000 characters. The dialog shows the text (the first 200 characters of it). Errors come back as `message`: `text must be 1 to 1000 characters`, `clipboard unavailable`, or the system's own reason. Desktop only: an app running on a paired phone gets the rule 8 refusal (`null`). |
+| `notify.show` | write | `{ title: string, body?: string }` | `{ ok, message?, error? }` | Shows the user a notification from the app, the same toast or banner Nexus uses for its own alerts. Nexus puts the app's name in front of the title (`<app name>: <title>`), so a notice is never mistaken for Nexus's. While a focus mode that holds notifications is on, or first-run setup is open, the notice is held and shown afterwards, in order, like Nexus's own. It does not need a confirmation, but an app gets 3 a minute: more come back with `message: "rate limit exceeded"`. `title` is 1 to 80 characters, `body` at most 300, with no control characters other than a line break in the body. It has no click action. Errors come back as `message`: a message naming the title or body that is wrong, or `rate limit exceeded`. Desktop only: an app running on a paired phone gets the rule 8 refusal (`null`). |
 <!-- /gen:actions -->
 
 ## Example
@@ -2593,6 +2602,78 @@ Rules:
 4. A recipe that sets `min_nexus_version` uses a component, prop or hook that older Nexus versions lack. Keep the field when you keep that code.
 
 <!-- gen:recipes -->
+## app-launcher
+
+App Launcher. Path A. Use it to launch the user's programs from a tile: system.shortcuts lists the programs Nexus can launch (the list the Stream Deck launch key picks from) and system.launchShortcut starts one by its id. Launching needs the user's yes in a dialog in the Nexus window each time, naming your app and the program, so the call waits for the answer and a no comes back as `{ ok: false, error: "declined by the user" }`. Check `res.ok` before assuming it ran. system.launch opens a file, folder or link by path instead, on the PC itself only.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction, useLocalState } from '@hello-nexus/sdk';
+import { Stack, Text, Button, Empty } from '@hello-nexus/sdk/ui';
+
+interface Shortcuts { shortcuts: { id: string; name: string }[] }
+
+function App() {
+  const list = useHostAction<Shortcuts>('system.shortcuts', { refreshMs: 30000 }).data;
+  const dispatch = useDispatch();
+  const [state, setState] = useLocalState({ note: '' });
+  if (!list) return <Empty title="Reading your programs" icon="rocket" compact />;
+
+  const launch = async (id: string) => {
+    // The user is asked first, so this call waits for the answer.
+    const res = (await dispatch('system.launchShortcut', { id })) as { ok?: boolean; error?: string; result?: { ok?: boolean; message?: string } } | null;
+    if (res === null) setState({ note: 'Nexus did not run it' });
+    else if (res.ok === false) setState({ note: res.error ?? 'Not allowed' });
+    else setState({ note: res.result?.ok === false ? res.result.message ?? 'Failed' : '' });
+  };
+
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      <Stack direction="row" gap={8} wrap>
+        {list.shortcuts.slice(0, 6).map((s) => (
+          <Button key={s.id} label={s.name} onPress={() => { void launch(s.id); }} />
+        ))}
+      </Stack>
+      {state.note ? <Text value={state.note} size={12} /> : null}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.app-launcher",
+  "name": "App Launcher",
+  "version": "0.1.0",
+  "description": "Launch your programs from a tile.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "2x2",
+    "4x2"
+  ],
+  "default_size": "4x2",
+  "capabilities": {
+    "dispatch": [
+      "system.shortcuts",
+      "system.launchShortcut"
+    ],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
 ## app-mixer
 
 App Mixer. Path A. Use it for a per-app volume mixer and output picker: audio.mixer lists the apps playing sound (the topic of the same name pushes changes), audio.setAppVolume and audio.setAppMute change one app, and audio.devices with audio.setDefaultOutput switch where sound plays.
@@ -2832,6 +2913,76 @@ File `manifest.json`:
   "sizes": ["2x4", "4x4"],
   "default_size": "4x4",
   "capabilities": {
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## cpu-heat-alert
+
+CPU Heat Alert. Path A. Use it to tell the user something happened while they are in another window: notify.show shows a native notification with a title and an optional body, the same toast or banner Nexus uses for its own alerts, with your app's name in front of the title. A focus mode that holds notifications holds it too and shows it afterwards. An app gets 3 notifications a minute, so notify on a change, not on every reading; this one fires once when the CPU temperature crosses a limit and again only after it drops back below. It needs no confirmation and is desktop only.
+
+File `index.tsx`:
+
+```tsx
+import { useEffect, useRef } from 'react';
+import { mount, useDispatch, useSensors } from '@hello-nexus/sdk';
+import { Stack, Stat } from '@hello-nexus/sdk/ui';
+
+interface Reading { type: string; name: string; value: number; formatted: string }
+
+const LIMIT_C = 90;
+
+function App() {
+  const cpu = useSensors('cpu.*') as Reading[];
+  const temp = cpu.find((r) => r.type === 'Temperature' && /package|average|total/i.test(r.name)) ?? cpu.find((r) => r.type === 'Temperature');
+  const dispatch = useDispatch();
+  const hot = useRef(false);
+  const value = temp?.value;
+  useEffect(() => {
+    if (value === undefined) return;
+    const over = value >= LIMIT_C;
+    // Only the step across the limit notifies, and the alert re-arms once the CPU has cooled back below it.
+    if (over && !hot.current) void dispatch('notify.show', { title: 'CPU is hot', body: `The CPU reached ${value.toFixed(0)} degrees.` });
+    hot.current = over;
+  }, [value, dispatch]);
+  return (
+    <Stack direction="column" align="center" justify="center" padding={12} grow>
+      <Stat label="CPU temp" value={temp?.formatted ?? '...'} />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.cpu-heat-alert",
+  "name": "CPU Heat Alert",
+  "version": "0.1.0",
+  "description": "Notifies you when the CPU gets too hot.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "2x2"
+  ],
+  "default_size": "2x2",
+  "capabilities": {
+    "sensors.read": [
+      "cpu.*"
+    ],
+    "dispatch": [
+      "notify.show"
+    ],
     "config": false,
     "code": "worker"
   }
@@ -3967,6 +4118,61 @@ File `manifest.json`:
 }
 ```
 
+## pc-controls
+
+PC Controls. Path A. Use it for PC buttons: system.power locks, sleeps, shuts down, restarts or signs the user out, and system.sendKeys presses a key combination in the window that has focus (`Ctrl+Shift+M`, `F13`). Each call needs the user's yes in a dialog in the Nexus window, naming your app and the exact action, so a button can pause for as long as the user takes and a no comes back as `{ ok: false, error: "declined by the user" }`. Nexus does not ask the same app again for 30 seconds after a no. system.sendKeys only sends keys; it cannot read what the user types. It is desktop only.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch } from '@hello-nexus/sdk';
+import { Stack, Button } from '@hello-nexus/sdk/ui';
+
+function App() {
+  const dispatch = useDispatch();
+  // Each press opens a confirmation dialog in the Nexus window; nothing runs until the user allows that exact call.
+  return (
+    <Stack direction="column" justify="center" gap={8} padding={12} grow>
+      <Button label="Lock" icon="lock" onPress={() => { void dispatch('system.power', { action: 'lock' }); }} />
+      <Button label="Sleep" onPress={() => { void dispatch('system.power', { action: 'sleep' }); }} />
+      <Button label="Mute mic" variant="ghost" onPress={() => { void dispatch('system.sendKeys', { keys: 'Ctrl+Shift+M' }); }} />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.pc-controls",
+  "name": "PC Controls",
+  "version": "0.1.0",
+  "description": "Lock or sleep the PC and send a key combination.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "2x2"
+  ],
+  "default_size": "2x2",
+  "capabilities": {
+    "dispatch": [
+      "system.power",
+      "system.sendKeys"
+    ],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
 ## profile-switcher
 
 Profile Switcher. Path A. Use it to switch settings profiles: profiles.list reads them and profiles.switch changes every per-profile setting at once. The service answers first and switches after the reply, and apps that keep profile data restart; keep nothing you need only in memory.
@@ -4542,9 +4748,11 @@ Source checks need the `typescript` package (version 5 or 6), found next to the 
 <!-- gen:recipe-table -->
 | Recipe | Path | Use it when |
 | --- | --- | --- |
+| `app-launcher` | A | Use it to launch the user's programs from a tile: system.shortcuts lists the programs Nexus can launch (the list the Stream Deck launch key picks from) and system.launchShortcut starts one by its id. Launching needs the user's yes in a dialog in the Nexus window each time, naming your app and the program, so the call waits for the answer and a no comes back as `{ ok: false, error: "declined by the user" }`. Check `res.ok` before assuming it ran. system.launch opens a file, folder or link by path instead, on the PC itself only. |
 | `app-mixer` | A | Use it for a per-app volume mixer and output picker: audio.mixer lists the apps playing sound (the topic of the same name pushes changes), audio.setAppVolume and audio.setAppMute change one app, and audio.devices with audio.setDefaultOutput switch where sound plays. |
 | `brightness-control` | A | Two sliders and a picker: the master lighting brightness, and the brightness of one display or panel chosen from `displays.list`, which lists monitors and the panels with a settable backlight (cooler LCDs, Tryx Panorama, the Q-series panel). Each slider shows the move at once (`onInput`) and commits once on release (`onChange`). While a display slider is dragged, the widget also sends `live: true` steps, at most one every 150 ms, so a streamed panel previews the level without saving it; the release commits it. A failed call returns a result with `ok: false` or `status: "failed"` and the reason, and the slider rolls back to the last confirmed value. Every action it calls is listed in `capabilities.dispatch`. |
 | `calendar-widget` | A | Use it when the user picks days. `Calendar` is the always-visible month grid and `DatePicker` is the compact field that opens the same grid in a popup kept inside the tile. Both speak `YYYY-MM-DD` strings in local time, follow the user's date format and show a pick at once. Use `min` and `max` to disable days. |
+| `cpu-heat-alert` | A | Use it to tell the user something happened while they are in another window: notify.show shows a native notification with a title and an optional body, the same toast or banner Nexus uses for its own alerts, with your app's name in front of the title. A focus mode that holds notifications holds it too and shows it afterwards. An app gets 3 notifications a minute, so notify on a change, not on every reading; this one fires once when the CPU temperature crosses a limit and again only after it drops back below. It needs no confirmation and is desktop only. |
 | `device-lights` | A | Use it for per-device lighting controls: lighting.devices lists the cards of the Lighting page with opaque per-install ids, and lighting.setDevicePower and lighting.setDeviceBrightness change one card. The ids are not hardware ids, so keep them out of anything you export. |
 | `device-list` | A | Use it for a list of records that can run long: `Tabs` filter, `InfoRows` show label and value rows, and `Pager` pages through them (it renders nothing for a single page). The page number is clamped on every render because the data can shrink while you are on a later page. `InfoRows`, `Tabs` and `Pager` are newer components, so the manifest sets `min_nexus_version`. |
 | `fan-control` | A | Use it for fan control: cooling.profiles and cooling.presets list what the user saved, cooling.applyProfile and cooling.applyPreset switch them, cooling.setFanSpeed holds one fan at a speed and cooling.releaseFan gives it back to automatic control. The speed that landed comes back in the result, because the CPU thermal guard, when it is on, still overrides a manual speed. |
@@ -4561,6 +4769,7 @@ Source checks need the `typescript` package (version 5 or 6), found next to the 
 | `now-playing` | A | Use it for anything driven by the current media session. `useTopic('media.nowPlaying')` is the push source, and a `typeof useTopic === 'function'` guard falls back to `useHostAction` polling so the app also runs on a Nexus older than the topic. Both reads and the `media.transport` write need their names in `capabilities.dispatch`. The result is `null` when nothing plays, so render an empty state for it. Frames arrive on player events, not every second, so the app advances the position locally from the frame's arrival time while playing. |
 | `obs-remote` | A | Use it for an OBS remote over the WebSocket connection the user set up in Nexus: obs.status reports the connection, scenes and what is recording or streaming, obs.toggleRecording and obs.toggleStreaming flip those (a toggle, so read the state first when a stop would be costly), and obs.setScene switches scene. When OBS is closed or needs a password, connected is false with a reason. |
 | `page-switcher` | A | Use it to switch what a display or a Stream Deck shows: panel.pages lists each display panel's saved presets (its pages) and panel.activatePage loads one, and streamdeck.pages and streamdeck.setPage read and move a deck's page. All four are desktop only: on a paired phone the service refuses them and the call returns null. A page past the end is refused rather than clamped. |
+| `pc-controls` | A | Use it for PC buttons: system.power locks, sleeps, shuts down, restarts or signs the user out, and system.sendKeys presses a key combination in the window that has focus (`Ctrl+Shift+M`, `F13`). Each call needs the user's yes in a dialog in the Nexus window, naming your app and the exact action, so a button can pause for as long as the user takes and a no comes back as `{ ok: false, error: "declined by the user" }`. Nexus does not ask the same app again for 30 seconds after a no. system.sendKeys only sends keys; it cannot read what the user types. It is desktop only. |
 | `profile-switcher` | A | Use it to switch settings profiles: profiles.list reads them and profiles.switch changes every per-profile setting at once. The service answers first and switches after the reply, and apps that keep profile data restart; keep nothing you need only in memory. |
 | `sensor-chart` | A | Use it for anything plotted over time. The app samples a sensor on a `useTick` interval, keeps a fixed-length history in `useLocalState`, and hands the numbers to `Chart` as one area series with a fixed `min` and `max` so the scale does not jump. For one bare line with no axes, use `Sparkline` instead. |
 | `settings-driven` | A | Use it when the user should configure the tile. It declares one setting of every common type in the manifest (`sensor` picker with a `filter`, `select`, `number` with `min` and `max`, `color`, `boolean`), always with a `default`, and reads them live with `useSettings`. The `sensor` picker only lists readings the `sensors.read` globs allow, so grant a family wide enough for it. A `color` setting is a hex string, which the `tone` prop accepts directly. |

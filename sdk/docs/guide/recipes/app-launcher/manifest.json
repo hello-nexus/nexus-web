@@ -1,0 +1,26 @@
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.app-launcher",
+  "name": "App Launcher",
+  "version": "0.1.0",
+  "description": "Launch your programs from a tile.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "2x2",
+    "4x2"
+  ],
+  "default_size": "4x2",
+  "capabilities": {
+    "dispatch": [
+      "system.shortcuts",
+      "system.launchShortcut"
+    ],
+    "config": false,
+    "code": "worker"
+  }
+}
