@@ -216,15 +216,12 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   // It stays until the next write for a fan replaces it: realtime pushes move the duty continuously and must not retire it.
   const [fanWriteError, setFanWriteError] = useState<GuardErrorState | null>(null);
   const fanWriteSeqRef = useRef<Record<string, number>>({});
-  // Counts accepted fan writes on any fan; a drag compares it against the value at its Off switch.
-  const acceptedWritesRef = useRef(0);
   /** Starts a write for a fan; its result counts only while no newer write for the same fan has started. */
   const beginFanWrite = useCallback((fanId: string) => {
     const seq = (fanWriteSeqRef.current[fanId] ?? 0) + 1;
     fanWriteSeqRef.current[fanId] = seq;
     const finish = (res: unknown): boolean => {
       const ok = !!res && !(res as { error?: boolean }).error;
-      if (ok) acceptedWritesRef.current += 1;
       if (fanWriteSeqRef.current[fanId] !== seq) return ok;
       setFanWriteError(ok ? null : newGuardError(t('cooling.fan.error.write')));
       return ok;
@@ -751,6 +748,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   // Restores run through the hook's runExclusive: while one runs, undo, redo and pushes are dropped and the toolbar buttons are disabled.
 
   const runHistory = useCallback(async (direction: 'undo' | 'redo') => {
+    if (pendingSpeedWritesRef.current > 0) return;
     const stacks = coolingHistoryStore.read();
     const next = direction === 'undo' ? stacks?.undo.at(-1) : stacks?.redo.at(-1);
     if (!next) return;
@@ -946,17 +944,31 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
    */
   type SpeedDrag = {
     snap: CoolingHistorySnapshot; pending: number; accepted: boolean; ended: boolean; settled: boolean;
-    switched: boolean; acceptedAtSwitch: number; last: { isCurrent: () => boolean } | null;
+    switched: boolean; last: { isCurrent: () => boolean } | null;
   };
   const speedDragsRef = useRef<Record<string, SpeedDrag>>({});
+  // Drags with writes in flight: undo and redo wait for them, so a restore never races a drag's own write.
+  const pendingSpeedWritesRef = useRef(0);
+  const [pendingSpeedWrites, setPendingSpeedWrites] = useState(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const settleSpeedDrag = useCallback(async (g: SpeedDrag) => {
     if (!g.ended || g.pending > 0 || g.settled) return;
     g.settled = true;
     if (g.accepted) return;
-    discardHistoryRef.current?.(g.snap);
-    if (g.switched && acceptedWritesRef.current === g.acceptedAtSwitch && g.last?.isCurrent()
-      && activeCoolingProfileRef.current === 'custom') {
-      await revertExitOff();
+    if (!mountedRef.current) {
+      // The hook can no longer sync its store, so the persisted entry is dropped here.
+      const s = coolingHistoryStore.read();
+      if (s && s.undo.at(-1) === g.snap) coolingHistoryStore.write({ undo: s.undo.slice(0, -1), redo: s.redo });
+      return;
+    }
+    // Only a drag whose entry is still the newest (no later edit, undo or redo) gives the Off tab back.
+    if (!discardHistoryRef.current?.(g.snap)) return;
+    if (g.switched && g.last?.isCurrent() && activeCoolingProfileRef.current === 'custom') {
+      await revertExitOff().catch(() => {});
     }
   }, [revertExitOff]);
   const beginSpeedStep = useCallback((id: string): SpeedDrag => {
@@ -965,11 +977,13 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
       retryHistoryRef.current = null;
       g = {
         snap: captureHistory(['config'], [id]), pending: 0, accepted: false, ended: false, settled: false,
-        switched: false, acceptedAtSwitch: 0, last: null,
+        switched: false, last: null,
       };
       speedDragsRef.current[id] = g;
     }
     g.pending += 1;
+    pendingSpeedWritesRef.current += 1;
+    setPendingSpeedWrites(pendingSpeedWritesRef.current);
     return g;
   }, [captureHistory]);
   const endSpeedDrag = useCallback((id: string) => {
@@ -986,17 +1000,18 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     const finish = beginFanWrite(id);
     drag.last = finish;
     let written = false;
+    const wasOff = activeCoolingProfileRef.current === 'off';
     try {
-      const switched = await exitOffToCustomIfNeeded();
-      if (switched && !drag.switched) {
-        drag.switched = true;
-        drag.acceptedAtSwitch = acceptedWritesRef.current;
-      }
+      await exitOffToCustomIfNeeded();
       written = finish(await setFanSpeed(id, speed));
     } catch {
       finish(null);
     } finally {
+      // Set even when the switch itself threw after moving the tab, so the failure still gives Off back.
+      if (wasOff && activeCoolingProfileRef.current === 'custom') drag.switched = true;
       drag.pending -= 1;
+      pendingSpeedWritesRef.current -= 1;
+      if (mountedRef.current) setPendingSpeedWrites(pendingSpeedWritesRef.current);
       if (written) drag.accepted = true;
       void settleSpeedDrag(drag);
     }
@@ -2066,8 +2081,8 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                   activeId={activePresetId}
                   presetCount={presets.length}
                   showHistory
-                  canUndo={canUndo && !historyBusy}
-                  canRedo={canRedo && !historyBusy}
+                  canUndo={canUndo && !historyBusy && pendingSpeedWrites === 0}
+                  canRedo={canRedo && !historyBusy && pendingSpeedWrites === 0}
                   onUndo={() => { void handleUndo(); }}
                   onRedo={() => { void handleRedo(); }}
                   translationPrefix="cooling.presets"

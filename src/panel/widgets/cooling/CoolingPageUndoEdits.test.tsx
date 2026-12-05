@@ -197,8 +197,9 @@ describe('CoolingPage duty drag with slow writes', () => {
     fireEvent.pointerMove(bar, { pointerId: 1, clientX: 70, clientY: 5 });
     fireEvent.pointerUp(bar, { pointerId: 1 });
     await waitFor(() => expect(setFanSpeed).toHaveBeenCalledTimes(3));
-    await undoOnce();
+    expect(undoBtn()).toBeDisabled();
     for (const r of resolvers) r({ channelId: 'fan-cpu', speed: 70, mode: 'Manual' });
+    await undoOnce();
     await waitFor(() => expect(undoBtn()).toBeDisabled());
     await waitFor(() => expect(setFanSpeed).toHaveBeenLastCalledWith('fan-cpu', 42, { source: 'undo' }));
   }, 20000);
@@ -216,10 +217,73 @@ describe('CoolingPage duty drag with slow writes', () => {
     fireEvent.pointerMove(bar, { pointerId: 1, clientX: 60, clientY: 5 });
     await waitFor(() => expect(setFanSpeed).toHaveBeenCalledTimes(2));
     fireEvent.pointerUp(bar, { pointerId: 1 });
-    await waitFor(() => expect(undoBtn()).not.toBeDisabled());
+    expect(undoBtn()).toBeDisabled();
     for (const r of resolvers) r(null);
     await screen.findByText('cooling.fan.error.write');
     await waitFor(() => expect(undoBtn()).toBeDisabled());
+  }, 20000);
+
+  async function offDragReleased() {
+    Element.prototype.setPointerCapture ??= () => {};
+    barRect();
+    vi.mocked(fetchProfiles).mockResolvedValue({ profiles: [], active: 'off' } as never);
+    const resolvers: Array<(v: unknown) => void> = [];
+    vi.mocked(setFanSpeed).mockImplementation(() => new Promise(r => { resolvers.push(r); }) as never);
+    renderPage();
+    await screen.findByText('CPU Fan');
+    await waitFor(() => expect(screen.getByRole('tab', { name: /cooling\.mode\.off/ }).getAttribute('aria-selected')).toBe('true'), { timeout: 5000 });
+    const bar = document.querySelector('[class*="fanDutyBarManual"]')!;
+    fireEvent.pointerDown(bar, { pointerId: 1, clientX: 50, clientY: 5 });
+    await waitFor(() => expect(setFanSpeed).toHaveBeenCalledTimes(1));
+    fireEvent.pointerUp(bar, { pointerId: 1 });
+    return { bar, resolvers };
+  }
+  const offReverts = () => vi.mocked(applyProfile).mock.calls.filter(c => c[0] === 'off').length;
+  const settleAll = async () => { await act(async () => { await new Promise(r => setTimeout(r, 100)); }); };
+
+  it('puts the Off tab back once, after writes that resolve after the release are all refused', async () => {
+    const { resolvers } = await offDragReleased();
+    expect(offReverts()).toBe(0);
+    for (const r of resolvers) r(null);
+    await waitFor(() => expect(applyProfile).toHaveBeenCalledWith('off', 'undo'));
+    await settleAll();
+    expect(offReverts()).toBe(1);
+  }, 20000);
+
+  it('keeps undo and redo, button and shortcut, off while the drag has writes in flight', async () => {
+    const { resolvers } = await offDragReleased();
+    await waitFor(() => expect(applyProfile).toHaveBeenCalledWith('custom', 'exit-off'));
+    expect(undoBtn()).toBeDisabled();
+    expect(redoBtn()).toBeDisabled();
+    fireEvent.keyDown(window, { code: 'KeyZ', ctrlKey: true, metaKey: true });
+    await settleAll();
+    expect(setFanSpeed).toHaveBeenCalledTimes(1);
+    for (const r of resolvers) r({ channelId: 'fan-cpu', speed: 50, mode: 'Manual' });
+    await waitFor(() => expect(undoBtn()).not.toBeDisabled());
+    expect(offReverts()).toBe(0);
+  }, 20000);
+
+  it('does not put the Off tab back when another history edit landed before the refusals', async () => {
+    const { resolvers } = await offDragReleased();
+    await waitFor(() => expect(applyProfile).toHaveBeenCalledWith('custom', 'exit-off'));
+    fireEvent.click(await screen.findByRole('button', { name: /cooling\.curves\.add/ }));
+    for (const r of resolvers) r(null);
+    await screen.findByText('cooling.fan.error.write');
+    await settleAll();
+    expect(offReverts()).toBe(0);
+  }, 20000);
+
+  it('does not put the Off tab back when a newer write for the same fan has started', async () => {
+    const { bar, resolvers } = await offDragReleased();
+    await waitFor(() => expect(applyProfile).toHaveBeenCalledWith('custom', 'exit-off'));
+    fireEvent.pointerDown(bar, { pointerId: 2, clientX: 80, clientY: 5 });
+    await waitFor(() => expect(setFanSpeed).toHaveBeenCalledTimes(2));
+    resolvers[0](null);
+    await settleAll();
+    expect(offReverts()).toBe(0);
+    for (const r of resolvers.slice(1)) r({ channelId: 'fan-cpu', speed: 80, mode: 'Manual' });
+    await settleAll();
+    expect(offReverts()).toBe(0);
   }, 20000);
 
   it('puts the Off tab back once a drag that started from Off has every step refused', async () => {

@@ -194,9 +194,11 @@ export function useUndoRedo<T>(opts: UseUndoRedoOptions<T> = {}): UseUndoRedoRes
     if (from.length === 0) return null;
     const restored = from[from.length - 1];
     const current = typeof source === 'function' ? (source as (r: T) => T)(restored) : source;
-    setStacks(direction === 'undo'
+    const next = direction === 'undo'
       ? { undo: s.undo.slice(0, -1), redo: [...s.redo, current] }
-      : { undo: [...s.undo, current], redo: s.redo.slice(0, -1) });
+      : { undo: [...s.undo, current], redo: s.redo.slice(0, -1) };
+    stacksRef.current = next;
+    setStacks(next);
     return restored;
   }, [closeGesture]);
 
@@ -213,7 +215,9 @@ export function useUndoRedo<T>(opts: UseUndoRedoOptions<T> = {}): UseUndoRedoRes
 
   const reset = useCallback(() => {
     closeGesture();
-    setStacks({ undo: [], redo: [] });
+    const empty = { undo: [], redo: [] };
+    stacksRef.current = empty;
+    setStacks(empty);
   }, [closeGesture]);
 
   const closeOnRelease = opts.closeGesturesOnRelease === true;
