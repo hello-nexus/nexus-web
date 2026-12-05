@@ -1,6 +1,6 @@
 // A vertical Scroll inside a wrapper of another vertical Scroll marks that wrapper, so the stylesheet leaves it free to shrink.
 import { describe, expect, it } from 'vitest';
-import { render } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 import { Scroll, Stack } from '../ui/components';
 
 const owners = (container: HTMLElement) => container.querySelectorAll('[data-scroll-owner]');
@@ -26,5 +26,27 @@ describe('Scroll owner marking', () => {
     expect(owners(view.container)).toHaveLength(1);
     view.rerender(<Scroll direction="vertical"><Stack>y</Stack></Scroll>);
     expect(owners(view.container)).toHaveLength(0);
+  });
+
+  it('keeps the mark while another scroll still uses the same wrapper', () => {
+    const view = render(
+      <Scroll direction="vertical"><Stack><Scroll direction="vertical">a</Scroll><Scroll direction="vertical">b</Scroll></Stack></Scroll>,
+    );
+    expect(owners(view.container)).toHaveLength(1);
+
+    view.rerender(<Scroll direction="vertical"><Stack><Scroll direction="vertical">a</Scroll></Stack></Scroll>);
+    expect(owners(view.container)).toHaveLength(1);
+
+    view.rerender(<Scroll direction="vertical"><Stack>none</Stack></Scroll>);
+    expect(owners(view.container)).toHaveLength(0);
+  });
+
+  it('marks the wrapper when an outer vertical scroll appears around an existing one', async () => {
+    const view = render(<Stack><Scroll direction="vertical">x</Scroll></Stack>);
+    expect(owners(view.container)).toHaveLength(0);
+
+    view.rerender(<Scroll direction="vertical"><Stack><Scroll direction="vertical">x</Scroll></Stack></Scroll>);
+
+    await waitFor(() => expect(owners(view.container)).toHaveLength(1));
   });
 });
