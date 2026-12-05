@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import classNames from 'classnames';
-import { Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { useWingmanWidgets } from '../../../hooks/useWingmanWidgets';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
@@ -13,6 +13,9 @@ import { Button } from '../../common/Button/Button';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
+import { PromptModal } from '../../common/PromptModal/PromptModal';
+import { isNameTaken } from '../../../lib/nameCollision';
+import builtinWidgetNames from '../../../lib/builtinWidgetNames.json';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { WingmanWidgetAccess, WingmanWidgetApprovalNotice, useFailureToast } from './WingmanWidgetsSection';
@@ -24,6 +27,14 @@ import styles from './WingmanWidgetsTab.module.scss';
 
 // A two-row dashboard tile at its natural size; a taller size shrinks to fit.
 const PREVIEW_HEIGHT = 184;
+
+// The service's name limit.
+const WIDGET_NAME_MAX = 40;
+
+// Built-in widget names per locale, generated with the copy the service embeds. English and the current UI language are reserved.
+const BUILTIN_NAMES = builtinWidgetNames.locales as Record<string, string[]>;
+const builtinNameItems = (language: string) =>
+  [...new Set([...(BUILTIN_NAMES.en ?? []), ...(BUILTIN_NAMES[language] ?? [])])].map(name => ({ id: name, name }));
 
 /** Why widgets cannot be made now: Wingman is off or unavailable, or the selected provider cannot write them. */
 export type WidgetsBlocked = 'off' | 'unavailable' | 'unsupported';
@@ -126,10 +137,15 @@ interface WingmanWidgetsListProps {
 
 /** Widgets Wingman made, newest first; the selected one shows its access and its Add and Delete. */
 export function WingmanWidgetsList({ workspace, onSelect, onAdd, onNew }: WingmanWidgetsListProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const guard = useFailureToast();
+  const builtinItems = useMemo(() => builtinNameItems(language), [language]);
   const { api, widgets, selected } = workspace;
   const [deleting, setDeleting] = useState<WingmanWidget | null>(null);
+  const [renaming, setRenaming] = useState<WingmanWidget | null>(null);
+  const taken = (widget: WingmanWidget, name: string) =>
+    isNameTaken(widgets.map(w => ({ id: w.id, name: w.name })), name, widget.id)
+    || isNameTaken(builtinItems, name);
 
   return (
     <SettingsSection
@@ -156,10 +172,10 @@ export function WingmanWidgetsList({ workspace, onSelect, onAdd, onNew }: Wingma
               </button>
               {isSelected && (
                 <div className={styles.detail}>
-                  {widget.description && <p className={styles.description}>{widget.description}</p>}
                   <WingmanWidgetAccess widget={widget} api={api} />
                   <div className={styles.actions}>
                     <Button size="sm" tone="accent" icon={<Plus size={14} aria-hidden />} onClick={() => onAdd(widget)}>{t('store.place.add')}</Button>
+                    <Button size="sm" icon={<Pencil size={14} aria-hidden />} onClick={() => setRenaming(widget)}>{t('wingman.widgets.rename')}</Button>
                     <Button size="sm" tone="danger" icon={<Trash2 size={14} aria-hidden />} onClick={() => setDeleting(widget)}>{t('wingman.widgets.delete')}</Button>
                   </div>
                 </div>
@@ -168,6 +184,29 @@ export function WingmanWidgetsList({ workspace, onSelect, onAdd, onNew }: Wingma
           );
         })}
       </ul>
+      <PromptModal
+        open={renaming !== null}
+        title={t('wingman.widgets.rename.title')}
+        message={t('wingman.widgets.rename.label')}
+        initialValue={renaming?.name ?? ''}
+        maxLength={WIDGET_NAME_MAX}
+        confirmLabel={t('wingman.widgets.rename')}
+        validate={(value) => {
+          if (!renaming) return null;
+          if (!value.trim()) return t('wingman.widgets.rename.empty');
+          return taken(renaming, value) ? t('wingman.widgets.rename.taken') : null;
+        }}
+        onConfirm={async (value) => {
+          const target = renaming;
+          if (!target) return null;
+          const result = await api.rename(target.id, value.trim());
+          if (result.kind === 'taken') return t('wingman.widgets.rename.taken');
+          if (result.kind === 'failed') return t('wingman.widgets.rename.failed');
+          setRenaming(null);
+          return null;
+        }}
+        onCancel={() => setRenaming(null)}
+      />
       <ConfirmModal
         open={deleting !== null}
         title={t('wingman.widgets.deleteTitle', { name: deleting?.name ?? '' })}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  WINGMAN_WIDGETS_TOPIC, approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, revokeWingmanWidget,
+  WINGMAN_WIDGETS_TOPIC, approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, renameWingmanWidget, revokeWingmanWidget,
   type WingmanWidget, type WingmanWidgetFrame, type WingmanWidgetGrant,
 } from '../api/wingmanWidgets';
 import { useTopicCallback } from './useMultiplexSocket';
@@ -58,5 +58,8 @@ export function useWingmanWidgets(enabled: boolean, onFrame?: (frame: WingmanWid
     return ok;
   }, []);
 
-  return { widgets, failed, approve, revoke, remove };
+  /** The service re-checks the name and broadcasts the change, which refetches the list. */
+  const rename = useCallback((id: string, name: string) => renameWingmanWidget(id, name).catch(() => ({ kind: 'failed' as const })), []);
+
+  return { widgets, failed, approve, revoke, remove, rename };
 }

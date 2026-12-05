@@ -200,6 +200,15 @@ describe('Wingman widget sizes', () => {
     expect(getMarketplaceListing('local.wingman.tiny')?.sizes).toEqual(['2x2']);
   });
 
+  it('drops the description of a Wingman widget, and keeps the ones of other apps', () => {
+    _seedMarketplaceRegistryForTests([
+      listing({ id: 'local.wingman.cpu', origin: 'wingman', description: 'live animated chart for any sensor' }),
+      listing({ id: 'com.x.store', origin: 'marketplace', description: 'Store text' }),
+    ]);
+    expect(getMarketplaceListing('local.wingman.cpu')?.description).toBeUndefined();
+    expect(getMarketplaceListing('com.x.store')?.description).toBe('Store text');
+  });
+
   it('leaves Marketplace and side-loaded apps with their own sizes', () => {
     _seedMarketplaceRegistryForTests([
       listing({ id: 'com.x.store', origin: 'marketplace', sizes: ['1x1', '2x2'] }),
