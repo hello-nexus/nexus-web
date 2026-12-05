@@ -19,6 +19,7 @@ import {
   niceTicks,
   resolveValueDomain,
   ribbonOpacityFraction,
+  dropRepeatedLabels,
   splitIntoSegments,
   timeDomain,
   type TimeSeriesPoint,
@@ -435,7 +436,7 @@ export function TimeSeriesChart({
     const family = wrapRef.current ? getComputedStyle(wrapRef.current).getPropertyValue('--font-mono').trim() || 'monospace' : 'monospace';
     const widest = wanted.reduce((m, t) => Math.max(m, labelWidthPx(xTickFormat(t), X_LABEL_FONT_PX, family)), 0);
     const count = fitXTickCount(xTickCount, chartW, widest);
-    return count === xTickCount ? wanted : build(count);
+    return dropRepeatedLabels(count === xTickCount ? wanted : build(count), xTickFormat);
   }, [domainT, xTickCount, integerXTicks, xTickFormat, chartW]);
 
   const tooltip = useMemo(() => {

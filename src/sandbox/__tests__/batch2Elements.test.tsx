@@ -16,6 +16,7 @@ const open = vi.hoisted(() => vi.fn());
 vi.mock('../ui/openExternal', async (orig) => ({ ...(await orig<typeof import('../ui/openExternal')>()), openExternalUrl: open }));
 
 import { Chart, Sprite } from '../ui/components';
+import { xTickFormatter } from '../ui/AxisChart';
 import { OPTIMISTIC_ACK_MS } from '../ui/hostHelpers';
 import { Manipulable, Layer } from '../ui/LayerStage';
 import { RemoteTree } from '../RemoteTree';
@@ -86,6 +87,16 @@ describe('Chart: plain versus axis mode', () => {
   it('survives hostile series and caps', () => {
     expect(() => render(<Chart axes series={[null, { values: 'x' }, { values: [NaN, Infinity] }] as never} thresholds={'x' as never} bands={[{}] as never} yDomain={'x' as never} />)).not.toThrow();
     expect(() => render(<Chart axes />)).not.toThrow();
+  });
+});
+
+describe('Chart x tick labels', () => {
+  it('a short window tells ticks seconds apart, a long one stays at minutes', () => {
+    const base = Date.UTC(2026, 0, 1, 12, 0, 0);
+    const short = xTickFormatter('time', 60_000, 'system', 'system');
+    expect(short(base)).not.toBe(short(base + 20_000));
+    const long = xTickFormatter('time', 3_600_000, 'system', 'system');
+    expect(long(base)).toBe(long(base + 20_000));
   });
 });
 

@@ -354,3 +354,16 @@ export function wheelZoomFactor(deltaY: number, deltaMode: number): number {
   const px = deltaMode === 1 ? deltaY * WHEEL_LINE_PX : deltaMode === 2 ? deltaY * WHEEL_PAGE_PX : deltaY;
   return 2 ** (px / WHEEL_ZOOM_PX_PER_DOUBLING);
 }
+
+/** Drops each tick whose label reads the same as the one kept before it, so a coarse formatter on a short window never prints one label twice. */
+export function dropRepeatedLabels(ticks: readonly number[], format: (t: number) => string): number[] {
+  const out: number[] = [];
+  let last: string | null = null;
+  for (const t of ticks) {
+    const label = format(t);
+    if (label === last) continue;
+    out.push(t);
+    last = label;
+  }
+  return out;
+}

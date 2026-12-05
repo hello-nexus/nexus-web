@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   avgValueRange,
+  dropRepeatedLabels,
   clusterChartEvents,
   formatTooltipTimestamp,
   GAP_BRIDGE_FLOOR_MS,
@@ -513,5 +514,15 @@ describe('clusterChartEvents', () => {
     const events = [ev('privacy:webcam:100', 0)];
     const clusters = clusterChartEvents(events, identityXFor, 10);
     expect(clusters[0].events[0].id).toBe('privacy:webcam:100');
+  });
+});
+
+describe('dropRepeatedLabels', () => {
+  it('keeps the first of each run of equal labels', () => {
+    const label = (t: number) => String(Math.floor(t / 60));
+    expect(dropRepeatedLabels([0, 10, 20, 60, 70, 130], label)).toEqual([0, 60, 130]);
+  });
+  it('keeps every tick when the labels differ', () => {
+    expect(dropRepeatedLabels([1, 2, 3], (t) => `t${t}`)).toEqual([1, 2, 3]);
   });
 });
