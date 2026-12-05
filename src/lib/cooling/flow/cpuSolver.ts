@@ -161,7 +161,7 @@ export class CpuFlow {
     for (let k = 1; k < NZ - 1; k++) for (let j = 1; j < NY - 1; j++) for (let i = 1; i < NX - 1; i++) {
       const c = i + NX * (j + NY * k);
       if (solid[c] || open[c]) { div[c] = 0; continue; }
-      // Face fluxes, each the mean of its two cells' velocities and none through a wall: a central difference reads a wall face as open, so air left the walls and carried heat out of nowhere.
+      // Net flux through the six faces, each carrying the mean of its two cells' velocities; a wall face carries none.
       div[c] = 0.5 * ((v[c * 3] + v[(c + sx) * 3]) * fl[c + sx] - (v[c * 3] + v[(c - sx) * 3]) * fl[c - sx]
         + (v[c * 3 + 1] + v[(c + sy) * 3 + 1]) * fl[c + sy] - (v[c * 3 + 1] + v[(c - sy) * 3 + 1]) * fl[c - sy]
         + (v[c * 3 + 2] + v[(c + sz) * 3 + 2]) * fl[c + sz] - (v[c * 3 + 2] + v[(c - sz) * 3 + 2]) * fl[c - sz]);
@@ -241,6 +241,7 @@ export class CpuFlow {
       let carry = 0;
       let inflow = 0;
       let spread = 0;
+      let fluidNbrs = 0;
       for (let a = 0; a < 6; a++) {
         const axis = a >> 1;
         const sign = a & 1 ? -1 : 1;
@@ -254,9 +255,12 @@ export class CpuFlow {
         const into = -sign * 0.5 * (v[c * 3 + axis] + v[nc * 3 + axis]);
         if (into > 0) { carry += into * (tn - tc); inflow += into; }
         spread += tn - tc;
+        fluidNbrs++;
       }
-      // Advective form: a cell only moves toward the air flowing into it, so the field stays within its neighbors' range; past one cell of inflow per step the carry is scaled back to keep that bound.
-      let r = tc + (inflow > 1 ? carry / inflow : carry) + (TEMP_DIFFUSION / 6) * spread;
+      // Advective form: the new value is a blend of the cell and the neighbors it draws from, and when their weights pass one they are scaled back so it stays within its neighbors' range.
+      const draw = inflow + (TEMP_DIFFUSION / 6) * fluidNbrs;
+      const move = carry + (TEMP_DIFFUSION / 6) * spread;
+      let r = tc + (draw > 1 ? move / draw : move);
       const power = this.powerRise[id];
       const src = this.rises[id];
       // Power heats the air, but never past the part's own temperature when it is known, nor past the cap.

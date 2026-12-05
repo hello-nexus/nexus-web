@@ -16,7 +16,7 @@ export const MIN_REFERENCE_SPEED = 2;
 /** Cells whose axial distance to a fan disk center is within this many cells receive its force. */
 export const MIN_FAN_HALF_THICKNESS_CELLS = 1;
 
-/** Share of the gap to the mean of its fluid neighbors that each air cell closes per step: warm air fades gradually instead of ending at a sharp front. */
+/** Share of the gap to each fluid neighbor, over six, that an air cell closes per step, so heat moves out of a cell as it moves into its neighbor: warm air fades gradually instead of ending at a sharp front. */
 export const TEMP_DIFFUSION = 0.04;
 /** Air outside the case is simulated this far past each side that has a fan or vent. */
 export const DOMAIN_MARGIN_MM = 100;

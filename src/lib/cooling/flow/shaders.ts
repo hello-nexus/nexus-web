@@ -93,7 +93,7 @@ void main() {
   vec3 u = texelFetch(U, tc(c), 0).xyz;
   float tc0 = texelFetch(T, tc(c), 0).r;
   // Upwind face fluxes, as in cpuSolver.ts: each fluid neighbor face carries the mean of the two cells' velocities, a wall face none.
-  float carry = 0.0; float inflow = 0.0; float spread = 0.0;
+  float carry = 0.0; float inflow = 0.0; float spread = 0.0; float fluidNbrs = 0.0;
   for (int a = 0; a < 6; a++) {
     int axis = a / 2;
     int sgn = (a % 2) == 1 ? -1 : 1;
@@ -103,8 +103,11 @@ void main() {
     float into = -float(sgn) * 0.5 * (u[axis] + texelFetch(U, tc(n), 0)[axis]);
     if (into > 0.0) { carry += into * (tn - tc0); inflow += into; }
     spread += tn - tc0;
+    fluidNbrs += 1.0;
   }
-  float t = tc0 + (inflow > 1.0 ? carry / inflow : carry) + (TEMP_DIFFUSION / 6.0) * spread;
+  float draw = inflow + (TEMP_DIFFUSION / 6.0) * fluidNbrs;
+  float move = carry + (TEMP_DIFFUSION / 6.0) * spread;
+  float t = tc0 + (draw > 1.0 ? move / draw : move);
   float src = id == 1 ? uSrc.y : (id == 2 ? uSrc.z : -1.0);
   // A part with a power reading adds its watts as energy (degrees per step already worked out for this scene); without one the air closes on the part's temperature.
   float pw = id == 1 ? uPow.y : (id == 2 ? uPow.z : -1.0);

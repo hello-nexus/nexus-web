@@ -94,7 +94,7 @@ describe('energy balance', () => {
     expect(measuredRise / handRise).toBeGreaterThan(0.95);
     expect(measuredRise / handRise).toBeLessThan(1.1);
 
-    // The same energy through closed surfaces inside the domain boundary, read from the solver's own face fluxes: the air in equals the air out, and the enthalpy leaving is the power put in, a little high where the flow has not quite settled.
+    // The same energy through closed surfaces inside the domain boundary, read from the solver's own face fluxes: the air in equals the air out, and the enthalpy leaving is the power put in.
     for (const depth of [3, 5]) {
       const shell = shellBalance(flow, depth);
       expect(Math.abs(shell.out - shell.inn) / shell.out, `volume balance at depth ${depth}`).toBeLessThan(0.1);
