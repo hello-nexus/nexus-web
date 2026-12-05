@@ -5764,6 +5764,8 @@
   "profile.importSetupSkipped": "La configurazion dal to PC no je stade ripristinade. E sostituìs chê di chest PC dome cuant che tu sostituìs un profîl cuntun backup fat su chest PC.",
   "profile.label": "Profîl",
   "profile.library.decision.error": "Nol è pussibil rivâ al cloud. No je cambiade nuie. Prove di gnûf.",
+  "profile.library.decision.error.replaced": "Il cont cu la sessions vierte al è cambiât intant. I profîi di chest PC a son za stâts sostituîts cui profîi dal cloud che tu âs sielt.",
+  "profile.library.decision.error.stateChanged": "Il cont cu la sessions vierte al è cambiât, duncje no je stade aplicade nuie. Rispuindi di gnûf pal cont cu la sessions vierte cumò.",
   "profile.library.decision.keep": "Tignî i profîi",
   "profile.library.decision.later": "Decît plui indenant",
   "profile.library.decision.message": "A son stâts creâts cuntun altri account Nexus. Tegnilis in {account} o tache dai profîi cloud di {account}.",

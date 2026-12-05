@@ -5764,6 +5764,8 @@
   "profile.importSetupSkipped": "A configuração do seu PC não foi restaurada. Só substitui a deste PC quando substitui um perfil com cópia de segurança feita neste PC.",
   "profile.label": "Perfil",
   "profile.library.decision.error": "Não foi possível aceder à nuvem. Nada foi alterado. Tente novamente.",
+  "profile.library.decision.error.replaced": "A conta com sessão iniciada mudou durante a operação. Os perfis deste PC já foram substituídos pelos perfis da nuvem que escolheu.",
+  "profile.library.decision.error.stateChanged": "A conta com sessão iniciada mudou, por isso nada foi aplicado. Responda novamente para a conta com sessão iniciada agora.",
   "profile.library.decision.keep": "Manter perfis",
   "profile.library.decision.later": "Decidir mais tarde",
   "profile.library.decision.message": "Foram criados com outra conta Nexus. Mantenha-os em {account} ou comece com os perfis na nuvem de {account}.",

@@ -5764,6 +5764,8 @@
   "profile.importSetupSkipped": "你的电脑设置未恢复。只有替换在这台电脑上备份的配置文件时，才会替换这台电脑的设置。",
   "profile.label": "配置文件",
   "profile.library.decision.error": "无法连接云端。未做任何更改。请重试。",
+  "profile.library.decision.error.replaced": "运行期间已登录的账户发生了变化。此电脑上的配置文件已被您选择的云端配置文件替换。",
+  "profile.library.decision.error.stateChanged": "已登录的账户发生了变化，因此未应用任何内容。请为当前已登录的账户重新作答。",
   "profile.library.decision.keep": "保留配置文件",
   "profile.library.decision.later": "稍后决定",
   "profile.library.decision.message": "它们是用另一个 Nexus 账户创建的。可在 {account} 中保留它们，或从 {account} 的云端配置文件开始。",

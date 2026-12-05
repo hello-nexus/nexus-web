@@ -21,17 +21,23 @@ interface LibraryDecisionDialogProps {
 export function LibraryDecisionDialog({ open, accountId, accountLabel, onClose, onResolved }: LibraryDecisionDialogProps) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
 
   const answer = async (keep: boolean) => {
     if (busy) return;
     setBusy(true);
-    setFailed(false);
+    setFailure(null);
     const result = await resolveLibraryDecision(keep, accountId);
     setBusy(false);
     if (result.ok) onResolved();
-    else setFailed(true);
+    else setFailure(result.msg ?? '');
   };
+
+  const failedNote = failure === 'state_changed'
+    ? t('profile.library.decision.error.stateChanged')
+    : failure === 'library_replaced'
+      ? t('profile.library.decision.error.replaced')
+      : t('profile.library.decision.error');
 
   return (
     // Never shown before the account's name is known: the question reads "in {account}".
@@ -39,8 +45,8 @@ export function LibraryDecisionDialog({ open, accountId, accountLabel, onClose, 
       open={open && accountLabel !== ''}
       title={t('profile.library.decision.title')}
       message={t('profile.library.decision.message', { account: accountLabel })}
-      note={failed ? t('profile.library.decision.error') : t('profile.library.decision.note')}
-      noteTone={failed ? ERROR_TONE : INFO_TONE}
+      note={failure !== null ? failedNote : t('profile.library.decision.note')}
+      noteTone={failure !== null ? ERROR_TONE : INFO_TONE}
       size="wide"
       destructive={false}
       cancelLabel={t('profile.library.decision.later')}

@@ -5764,6 +5764,8 @@
   "profile.importSetupSkipped": "Your PC setup was not restored. It only replaces this PC's setup when you replace a profile backed up on this PC.",
   "profile.label": "Profile",
   "profile.library.decision.error": "Couldn't reach the cloud. Nothing changed. Try again.",
+  "profile.library.decision.error.replaced": "The signed-in account changed while this ran. The profiles on this PC were already replaced with the cloud profiles you chose.",
+  "profile.library.decision.error.stateChanged": "The signed-in account changed, so nothing was applied. Answer again for the account that is signed in now.",
   "profile.library.decision.keep": "Keep profiles",
   "profile.library.decision.later": "Decide later",
   "profile.library.decision.message": "They were made with another Nexus account. Keep them in {account}, or start from {account}'s cloud profiles.",

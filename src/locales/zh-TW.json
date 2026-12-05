@@ -5764,6 +5764,8 @@
   "profile.importSetupSkipped": "你的電腦設定未還原。只有取代在這台電腦上備份的設定檔時，才會取代這台電腦的設定。",
   "profile.label": "設定檔",
   "profile.library.decision.error": "無法連線雲端。未做任何變更。請重試。",
+  "profile.library.decision.error.replaced": "執行期間已登入的帳號已變更。此電腦上的設定檔已被您選擇的雲端設定檔取代。",
+  "profile.library.decision.error.stateChanged": "已登入的帳號已變更，因此未套用任何內容。請為目前已登入的帳號重新回答。",
   "profile.library.decision.keep": "保留設定檔",
   "profile.library.decision.later": "稍後決定",
   "profile.library.decision.message": "它們是以另一個 Nexus 帳戶建立的。可在 {account} 中保留它們，或從 {account} 的雲端設定檔開始。",

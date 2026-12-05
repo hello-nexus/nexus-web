@@ -1,10 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LibraryDecisionDialog } from '../components/common/LibraryDecisionDialog/LibraryDecisionDialog';
 
-// Mounted at the layout root so the question appears wherever the user is the moment an
-// account signs in on a PC holding another account's profiles. The service owns the pending
-// state, so a restart or a closed dashboard still finds the question open; "Decide later"
-// only hides this dialog for the session.
+// Mounted at the layout root so the question appears on any page; "Decide later" hides it for the session only.
 export function LibraryDecisionGate(
   { pendingAccountId, accountLabel, open, onOpenChange, onResolved }: {
     pendingAccountId: string | null;

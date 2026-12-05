@@ -51,6 +51,17 @@ describe('LibraryDecisionDialog', () => {
     expect(onResolved).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['state_changed', 'profile.library.decision.error.stateChanged'],
+    ['library_replaced', 'profile.library.decision.error.replaced'],
+  ])('names what happened when the service answers %s', async (msg, key) => {
+    vi.mocked(resolveLibraryDecision).mockResolvedValue({ ok: false, msg });
+    renderDialog();
+    fireEvent.click(screen.getByText('profile.library.decision.replace'));
+    await waitFor(() => expect(screen.getByText(key)).toBeTruthy());
+    expect(onResolved).not.toHaveBeenCalled();
+  });
+
   it('does not open until the account name is known', () => {
     render(<LibraryDecisionDialog open accountId="acct-1" accountLabel="" onClose={onClose} onResolved={onResolved} />);
     expect(screen.queryByText('profile.library.decision.title')).toBeNull();

@@ -582,12 +582,7 @@ export function Dashboard() {
   // signed in or not. useCloudAccounts itself only fetches once per online
   // flip (no poll), so activeAccountId is a safe, non-polling presence signal.
   const syncStatus = useSyncStatus(online && cloudAccounts.activeAccountId != null);
-  // An account that signs in on a PC holding another account's profiles is asked what to do
-  // with them. Until it answers, the service lists and uploads none of them, so neither does the UI.
-  // The service already sends no profiles while the question is open, and the same payload names
-  // the account it was computed for. A list computed for any other account than the one signed in
-  // now (fetched before a sign-in, say) is hidden until the refetch lands, so another account's
-  // profiles are never rendered while the answer is still unknown.
+  // A list computed for another account than the signed-in one is hidden until the refetch lands.
   const pendingAccountId = profilesHook.libraryDecisionAccountId ?? syncStatus.libraryDecisionAccountId;
   const libraryPending = pendingAccountId !== null;
   const profilesStale = OFFICIAL_BUILD && profilesHook.forAccountId !== cloudAccounts.activeAccountId;

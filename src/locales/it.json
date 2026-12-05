@@ -5764,6 +5764,8 @@
   "profile.importSetupSkipped": "La configurazione del tuo PC non è stata ripristinata. Sostituisce quella di questo PC solo quando sostituisci un profilo salvato su questo PC.",
   "profile.label": "Profilo",
   "profile.library.decision.error": "Impossibile raggiungere il cloud. Nulla è cambiato. Riprova.",
+  "profile.library.decision.error.replaced": "L'account connesso è cambiato durante l'operazione. I profili di questo PC sono già stati sostituiti con i profili cloud che hai scelto.",
+  "profile.library.decision.error.stateChanged": "L'account connesso è cambiato, quindi non è stato applicato nulla. Rispondi di nuovo per l'account connesso ora.",
   "profile.library.decision.keep": "Mantieni i profili",
   "profile.library.decision.later": "Decidi più tardi",
   "profile.library.decision.message": "Sono stati creati con un altro account Nexus. Mantienili in {account} oppure riparti dai profili cloud di {account}.",

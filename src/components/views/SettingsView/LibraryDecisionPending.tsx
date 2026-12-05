@@ -8,10 +8,7 @@ import { useCloudAccounts } from '../../../hooks/useCloudAccounts';
 import { useTranslation } from '../../../lib/i18n';
 import styles from './SettingsView.module.scss';
 
-/**
- * Stands in for every profile list while another account's profiles are on this PC and the
- * signed-in account has not decided about them: nothing is listed, created or backed up until it does.
- */
+/** Stands in for every profile list until the signed-in account decides about another account's profiles. */
 export function LibraryDecisionPending(
   { accountId, onResolved, onRetry }: { accountId: string; onResolved: () => void; onRetry: () => void },
 ) {
@@ -27,9 +24,7 @@ export function LibraryDecisionPending(
         title={t('profile.library.decision.pending.title')}
         hint={t('profile.library.decision.pending.hint')}
         action={accountLabel === '' ? (
-          // The account's name is not known, so there is nothing to ask about yet. Before the first
-          // load finishes there is nothing to retry either; after it, retry refetches the accounts
-          // and the profile list, which together name the pending account.
+          // Without the account's name there is no question to ask; retry refetches the accounts and profiles.
           accounts.loaded ? (
             <Button type="button" tone="accent" onClick={() => { void accounts.refresh(); onRetry(); }}>
               {t('profile.library.decision.pending.retry')}

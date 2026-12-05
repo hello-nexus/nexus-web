@@ -290,10 +290,12 @@ export async function syncCloudNow(profileId?: string): Promise<SyncNowResult> {
   return { ok: status >= 200 && status < 300, msg: body?.msg };
 }
 
-/** Answers the pending question: keep adopts this PC's profiles for the signed-in account, otherwise they are archived and the account's cloud profiles replace them. */
-export async function resolveLibraryDecision(keep: boolean, accountId: string): Promise<{ ok: boolean }> {
-  const { status } = await authFetchWithStatus('/cloud/sync/library-decision', { method: 'POST', body: { keep, accountId } });
-  return { ok: status >= 200 && status < 300 };
+/** Answers the pending question: keep adopts this PC's profiles for the signed-in account, otherwise they are archived and the account's cloud profiles replace them. `msg` is the service's failure code. */
+export async function resolveLibraryDecision(keep: boolean, accountId: string): Promise<{ ok: boolean; msg?: string }> {
+  const { response, status } = await authFetchWithStatus('/cloud/sync/library-decision', { method: 'POST', body: { keep, accountId } });
+  let body: { msg?: string } | null = null;
+  try { body = response ? ((await response.json()) as { msg?: string }) : null; } catch { body = null; }
+  return { ok: status >= 200 && status < 300, msg: body?.msg };
 }
 
 export const resolveCloudSyncConflict = (profileId: string, choice: 'local' | 'cloud') =>

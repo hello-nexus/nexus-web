@@ -121,8 +121,7 @@ export function CloudProfilesSection(
     );
   }
 
-  // Another account's profiles are on this PC: nothing is listed or backed up under this
-  // account until it answers, so the page offers the question instead of a list.
+  // The question replaces the list until the signed-in account answers.
   const pendingAccountId = profiles.libraryDecisionAccountId ?? sync.libraryDecisionAccountId;
   if (pendingAccountId !== null) {
     return (

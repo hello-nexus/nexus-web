@@ -5764,6 +5764,8 @@
   "profile.importSetupSkipped": "Ihr PC-Setup wurde nicht wiederhergestellt. Es ersetzt das Setup dieses PCs nur, wenn Sie ein Profil ersetzen, das auf diesem PC gesichert wurde.",
   "profile.label": "Profil",
   "profile.library.decision.error": "Die Cloud ist nicht erreichbar. Es wurde nichts geändert. Versuchen Sie es erneut.",
+  "profile.library.decision.error.replaced": "Das angemeldete Konto hat sich währenddessen geändert. Die Profile auf diesem PC wurden bereits durch die gewählten Cloud-Profile ersetzt.",
+  "profile.library.decision.error.stateChanged": "Das angemeldete Konto hat sich geändert, daher wurde nichts angewendet. Antworten Sie erneut für das Konto, das jetzt angemeldet ist.",
   "profile.library.decision.keep": "Profile behalten",
   "profile.library.decision.later": "Später entscheiden",
   "profile.library.decision.message": "Diese Profile wurden mit einem anderen Nexus-Konto erstellt. Behalten Sie sie in {account} oder beginnen Sie mit den Cloud-Profilen von {account}.",
