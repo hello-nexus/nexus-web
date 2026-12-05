@@ -162,7 +162,7 @@ export const EFFECT_CATEGORY: Record<string, EffectCategory> = {
   prismwave: 'pattern', ribbonflow: 'pattern', meshgradient: 'pattern',
   tide: 'pattern', ridgeline: 'pattern', chevron: 'pattern', terrace: 'pattern',
   sharplines: 'pattern', synthwave: 'pattern', retropetals: 'pattern',
-  breathing: 'pattern', clockfill: 'pattern',
+  breathing: 'pattern', clockfill: 'pattern', progressbar: 'pattern',
   sweepcycle: 'pattern', sweepbrush: 'pattern', sweepliquid: 'pattern', sweepcomet: 'pattern',
   // Sensor-driven fills and color shifts: a hardware reading moves them.
   sensorbar: 'sensor', sensorclock: 'sensor', sensorsegments: 'sensor', sensorliquid: 'sensor',
@@ -346,6 +346,18 @@ export const EFFECTS: EffectDef[] = [
      colors: [{ id: 'a', labelKey: 'lighting.controls.color1', range: true }, { id: 'b', labelKey: 'lighting.controls.color2', range: true }], params: [
       { name: 'u_softness', label: 'Softness', labelKey: 'lighting.controls.param.softness' },
       { name: 'u_arms',     label: 'Arms', labelKey: 'lighting.controls.param.arms' },
+  ]},
+  // A loading bar: fills in, holds full, drains, repeats. Speed paces the fill; hold is in seconds at speed 1.
+  { key: 'progressbar',  labelKey: 'lighting.controls.progressbar',
+     colors: [{ id: 'a', labelKey: 'lighting.controls.progressFill' }, { id: 'b', labelKey: 'lighting.controls.fillBackground' }], params: [
+      { name: 'u_softness',  label: 'Softness', labelKey: 'lighting.controls.param.softness' },
+      { name: 'u_hold',      label: 'Hold', labelKey: 'lighting.controls.param.hold' },
+      { name: 'u_drain',     label: 'Drain speed', labelKey: 'lighting.controls.param.drain' },
+      { name: 'u_direction', label: 'Direction', labelKey: 'lighting.controls.param.direction', options: [
+        { value: 0, labelKey: 'lighting.controls.param.directionLtr' },
+        { value: 1, labelKey: 'lighting.controls.param.directionRtl' },
+      ] },
+      { name: 'u_drainSame', label: 'Drain the same way', labelKey: 'lighting.controls.param.drainSame', toggle: true },
   ]},
   { key: 'spiral',       labelKey: 'lighting.controls.spiral',       params: [
       { name: 'u_arms',      label: 'Arms', labelKey: 'lighting.controls.param.arms' },

@@ -1596,6 +1596,34 @@
     },
     "sha256": "44ddedd94ba9ac10cf1f86de384d26fe5ffebc01fdc3cf9029a17e226d3a66cf"
   },
+  "bare:wipefill": {
+    "recipe": {
+      "v": 1,
+      "blocks": [
+        {
+          "uid": "k0",
+          "type": "wipefill",
+          "params": {}
+        },
+        {
+          "uid": "k1",
+          "type": "palette",
+          "params": {
+            "palette": 3,
+            "spread": 1,
+            "offset": 0,
+            "cycle": 0,
+            "shade": 0.6
+          }
+        }
+      ],
+      "speed": 73,
+      "hue": 0.21,
+      "saturation": 1.3,
+      "contrast": 0.8
+    },
+    "sha256": "d17fa200eec64e3113b0182723d9a53a4e7ece903fecc6d71e624ac7afa7da6a"
+  },
   "bare:zoom": {
     "recipe": {
       "v": 1,
@@ -2836,6 +2864,54 @@
       "contrast": 0.8
     },
     "sha256": "a6b95ad209085b34cab789ebdfedb757c09546aa796835a7102d9e5b9072900a"
+  },
+  "blend:wipefill": {
+    "recipe": {
+      "v": 1,
+      "blocks": [
+        {
+          "uid": "k0",
+          "type": "plasma",
+          "params": {
+            "scale": 2.41,
+            "speed": 1.11,
+            "blend": 0,
+            "mix": 1
+          }
+        },
+        {
+          "uid": "k1",
+          "type": "wipefill",
+          "params": {
+            "shape": 2,
+            "angle": 133,
+            "speed": -1.04,
+            "softness": 0.186,
+            "hold": 3.7,
+            "drain": 3.1,
+            "drainDir": 1,
+            "blend": 0,
+            "mix": 1
+          }
+        },
+        {
+          "uid": "k2",
+          "type": "palette",
+          "params": {
+            "palette": 8,
+            "spread": 1.11,
+            "offset": 0.37,
+            "cycle": -0.52,
+            "shade": 0.37
+          }
+        }
+      ],
+      "speed": 73,
+      "hue": 0.21,
+      "saturation": 1.3,
+      "contrast": 0.8
+    },
+    "sha256": "6343bc7149df10bd54423983a792fb2272280efe7f5df907a4cfa90910648473"
   },
   "block:bands": {
     "recipe": {
@@ -4697,6 +4773,44 @@
     },
     "sha256": "fa06ea59bf2ad83b35355d010e5f1bb274f27ad9e6455567b8978f51320c597f"
   },
+  "block:wipefill": {
+    "recipe": {
+      "v": 1,
+      "blocks": [
+        {
+          "uid": "k0",
+          "type": "wipefill",
+          "params": {
+            "shape": 2,
+            "angle": 133,
+            "speed": -1.04,
+            "softness": 0.186,
+            "hold": 3.7,
+            "drain": 3.1,
+            "drainDir": 1,
+            "blend": 0,
+            "mix": 1
+          }
+        },
+        {
+          "uid": "k1",
+          "type": "palette",
+          "params": {
+            "palette": 8,
+            "spread": 1.11,
+            "offset": 0.37,
+            "cycle": -0.52,
+            "shade": 0.37
+          }
+        }
+      ],
+      "speed": 73,
+      "hue": 0.21,
+      "saturation": 1.3,
+      "contrast": 0.8
+    },
+    "sha256": "fc027e79c7117bd2fe02d0d9c1e30dbb1ac9e4a37bed1bbfb0f60941d9a5bb5d"
+  },
   "block:zoom": {
     "recipe": {
       "v": 1,
@@ -6136,6 +6250,77 @@
       ]
     },
     "sha256": "73a13afc2013eff7c9ad564bb1d611f078ec7b32814972e8aace16c43bda920c"
+  },
+  "starter:progressBar": {
+    "recipe": {
+      "v": 1,
+      "blocks": [
+        {
+          "uid": "k0",
+          "type": "wipefill",
+          "params": {
+            "shape": 0,
+            "angle": 0,
+            "speed": 1,
+            "softness": 0.05,
+            "hold": 1,
+            "drain": 3,
+            "drainDir": 0,
+            "blend": 0,
+            "mix": 1
+          }
+        },
+        {
+          "uid": "k1",
+          "type": "colors",
+          "params": {
+            "spread": 0.333,
+            "cycle": 0,
+            "shade": 0
+          },
+          "colors": {
+            "c1": [
+              0,
+              0.9,
+              1
+            ],
+            "c2": [
+              0,
+              0,
+              0
+            ],
+            "c3": [
+              0,
+              0.9,
+              1
+            ]
+          }
+        }
+      ],
+      "speed": 50,
+      "hue": 0,
+      "saturation": 1,
+      "contrast": 1,
+      "knobs": [
+        {
+          "uid": "k0",
+          "key": "speed"
+        },
+        {
+          "uid": "k0",
+          "key": "softness"
+        },
+        {
+          "uid": "k0",
+          "key": "hold"
+        },
+        {
+          "uid": "k0",
+          "key": "drain"
+        }
+      ]
+    },
+    "sha256": "47bc255e376632dfa4bedae1b7a3c0773bac9edadeead77b870bef6dee1a3553"
   },
   "starter:pulseRings": {
     "recipe": {
