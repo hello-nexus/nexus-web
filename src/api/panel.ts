@@ -344,15 +344,21 @@ export async function allocatePanelDeviceWithStatus(
   // Remote origin without a usable relay yet ⇒ never hit http://localhost.
   if (isLocalhostUnreachable()) return { ok: false, status: 0 };
   try {
-    const token = await getToken();
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-    const res = await fetch(resolveHttp('/panel/devices'), {
-      ...directFetchInit(),
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ displayName, capabilities }),
-    });
+    let token = await getToken();
+    const url = resolveHttp('/panel/devices');
+    const buildInit = (): RequestInit => {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      return { ...directFetchInit(), method: 'POST', headers, body: JSON.stringify({ displayName, capabilities }) };
+    };
+    let res = await fetch(url, buildInit());
+    if (res.status === 401) {
+      const refreshed = await handleUnauthorized();
+      if (refreshed) {
+        token = refreshed;
+        res = await fetch(url, buildInit());
+      }
+    }
     if (!res.ok) return { ok: false, status: res.status };
     const record = canonicalPanelRecord((await res.json()) as PanelDeviceRecord);
     return { ok: true, record };
