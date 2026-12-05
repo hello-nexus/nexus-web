@@ -17,8 +17,38 @@ describe('createAppTopics', () => {
   beforeEach(() => { vi.useFakeTimers(); calls = 0; });
   afterEach(() => { _resetAppTopicsForTests(); vi.useRealTimers(); });
 
-  it('the allowlist is explicit and excludes fps, cooling and lighting', () => {
-    expect(Object.keys(APP_TOPICS).sort()).toEqual(['displays.list', 'media.nowPlaying']);
+  it('the allowlist is explicit and excludes fps', () => {
+    expect(Object.keys(APP_TOPICS).sort()).toEqual(['audio.volume', 'cooling.state', 'displays.list', 'lighting.state', 'media.nowPlaying']);
+  });
+
+  it.each([
+    ['lighting.state', 'lighting'],
+    ['cooling.state', 'cooling-realtime'],
+    ['cooling.state', 'cooling'],
+    ['audio.volume', 'volume'],
+  ])('%s refetches on a %s socket frame, at the shared minimum interval', async (topic, ws) => {
+    const { topics, dispatch, mux, frame } = setup([topic]);
+    const got: TopicMessage[] = [];
+    expect(topics.subscribe(topic, (m) => got.push(m)).ok).toBe(true);
+    expect(mux.subscribe).toHaveBeenCalledWith(ws, expect.any(Function));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatch).toHaveBeenCalledWith(topic);
+    frame(ws);
+    frame(ws);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(TOPIC_MIN_INTERVAL_MS);
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(got).toHaveLength(2);
+  });
+
+  it('cooling.state listens to both the change topic and the realtime stream and releases both', async () => {
+    const { topics, mux } = setup(['cooling.state']);
+    const sub = topics.subscribe('cooling.state', () => {});
+    expect(sub.ok).toBe(true);
+    expect(mux.subscribe.mock.calls.map((c) => c[0]).sort()).toEqual(['cooling', 'cooling-realtime']);
+    if (sub.ok) topics.unsubscribe(sub.id);
+    expect(mux.unsubscribe.mock.calls.map((c) => c[0]).sort()).toEqual(['cooling', 'cooling-realtime']);
   });
 
   it('refuses an unknown topic and an ungranted one without touching the socket', () => {

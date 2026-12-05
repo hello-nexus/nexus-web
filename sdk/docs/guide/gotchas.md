@@ -92,9 +92,9 @@ Rule: use `useFetch` or `request` for HTTPS, `useLocalState` or `useAppData` for
 
 Rule: call hooks only inside components that `mount()` renders. React reports an invalid hook call otherwise.
 
-## 14. `lighting.setColor` sets hue only
+## 14. `lighting.setColor` takes a `#RRGGBB` string
 
-Rule: do not promise an exact RGB. Only the hue of the color reaches the lights.
+Rule: pass `hex` as `#RRGGBB`. The lights show exactly that color. Anything else returns `ok: false` with `message: "hex must be #RRGGBB"` rather than throwing.
 
 ## 15. Only the host's React exports exist
 

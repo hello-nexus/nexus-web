@@ -5800,7 +5800,7 @@
     {
       "name": "useTopic",
       "signature": "useTopic<T = unknown>(name: string): { data: T | undefined; error: string | undefined; loading: boolean }",
-      "description": "Push data source for the non-sensor state a dispatch read action returns. `name` is the read action it mirrors (`media.nowPlaying`, `displays.list`) and needs that same action in `capabilities.dispatch`; `data` has the action's `result` shape, delivered when Nexus announces a change. An unknown or ungranted topic leaves `error` set.",
+      "description": "Push data source for the non-sensor state a dispatch read action returns. `name` is the read action it mirrors (`media.nowPlaying`, `displays.list`, `lighting.state`, `cooling.state`, `audio.volume`) and needs that same action in `capabilities.dispatch`; `data` has the action's `result` shape, delivered when Nexus announces a change. An unknown or ungranted topic leaves `error` set.",
       "requires": "dispatch",
       "since": "3.1.13-0"
     },
@@ -5913,12 +5913,12 @@
       "origin": "service",
       "args": "none",
       "result": "`{ sync: string, paused: boolean, studioLive: boolean }`",
-      "notes": "`sync` is the current sync mode, `none` when idle. `paused` and `studioLive` are always false today.",
+      "notes": "`sync` is the current sync mode, `none` when idle. `paused` and `studioLive` are always false today. A topic: it is pushed when lighting changes.",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "lighting.state"
       },
-      "topic": false
+      "topic": true
     },
     {
       "name": "lighting.brightness",
@@ -5976,10 +5976,68 @@
         "color"
       ],
       "result": "`{ ok, message?, error?, applied? }`",
-      "notes": "Only the hue of the color reaches the lights, at full saturation and brightness. It is not an exact RGB write. A bad value returns `message: \"hex must be #RRGGBB\"`.",
+      "notes": "The lights show exactly this color, as the Static look with the picked color (the same start the MCP `set_static_color` tool uses). The `#` is optional. A bad value returns `message: \"hex must be #RRGGBB\"`; with lighting turned off in Settings, `message: \"lighting disabled\"`. It is saved into the active lighting look like the lighting page and the MCP tool do, so it survives a restart and the active preset keeps it.",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "lighting.setColor"
+      },
+      "topic": false
+    },
+    {
+      "name": "lighting.effects",
+      "kind": "read",
+      "origin": "service",
+      "args": "`{ key?: string }`",
+      "argKeys": [
+        "key"
+      ],
+      "result": "`{ effects: [{ key, name, kind, audio, params: [{ name, min, max, step, default }] }] }`",
+      "notes": "Every effect `lighting.setEffect` takes, including the user's custom ones. `kind` is `static`, `animate` or `custom`; `name` is an English display name; `params` lists the values the effect declares (`speed`, `hue`, `colorize`, `saturation`, `contrast` plus effect-specific ones). `key` returns just that effect; an unknown key returns `{ ok: false, message: \"unknown effect\" }`. The full list is large, so read it once.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "lighting.effects"
+      },
+      "topic": false
+    },
+    {
+      "name": "lighting.setEffect",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ key: string, params?: { [name]: number } }`",
+      "result": "`{ ok, message?, error?, applied? }`",
+      "notes": "Starts the effect with its saved look, with `params` laid over it. Names are the `params[].name` of `lighting.effects`; `speed` is 1 for normal and negative runs backwards. A value outside the range is clamped. Keys match case-insensitively; an unknown key returns `message: \"unknown effect\"` and a name the effect does not declare returns `message: \"effect 'x' has no parameter 'y'\"`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "lighting.setEffect"
+      },
+      "topic": false
+    },
+    {
+      "name": "lighting.presets",
+      "kind": "read",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ presets: [{ id, name }], activeId: string | null }`",
+      "notes": "The saved lighting presets.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "lighting.presets"
+      },
+      "topic": false
+    },
+    {
+      "name": "lighting.applyPreset",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ id: string }`",
+      "argKeys": [
+        "id"
+      ],
+      "result": "`{ ok, message?, error?, applied? }`",
+      "notes": "Activates the preset the way the lighting page does. An unknown id returns `message: \"unknown preset\"`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "lighting.applyPreset"
       },
       "topic": false
     },
@@ -5988,8 +6046,8 @@
       "kind": "read",
       "origin": "service",
       "args": "none",
-      "result": "`null` when nothing plays, else `{ sourceAppName, isFocused, textColor, dominantColor, colorPalette, song: { title, artist, album, artVersion }, playback: { shuffled, repeatMode, playing, stopped, positionMs, durationMs, playbackRate }, controls }`",
-      "notes": "There is no album art URL in the result yet.",
+      "result": "`null` when nothing plays, else `{ sourceAppName, isFocused, textColor, dominantColor, colorPalette, song: { title, artist, album, artVersion }, playback: { shuffled, repeatMode, playing, stopped, positionMs, durationMs, playbackRate }, controls, albumArt }`",
+      "notes": "`albumArt` is a `data:image/...;base64,...` URL that `Image` draws directly, or `null` when the player has no art or the art is over 1 MiB. It is sample art during a Wingman render.",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "media.nowPlaying"
@@ -6014,6 +6072,23 @@
       "topic": false
     },
     {
+      "name": "media.seek",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ positionMs: number, source?: string }`",
+      "argKeys": [
+        "positionMs",
+        "source"
+      ],
+      "result": "`{ ok, message?, error?, applied? }`",
+      "notes": "Absolute position in milliseconds, 0 to 1000000000. `source` defaults to the focused session. Errors come back as `message`: `no active media`, `unknown source`, or the range text. A player that does not report `controls.isSeekEnabled` ignores it.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "media.seek"
+      },
+      "topic": false
+    },
+    {
       "name": "media.setVolume",
       "kind": "write",
       "origin": "service",
@@ -6030,17 +6105,75 @@
       "topic": false
     },
     {
+      "name": "audio.volume",
+      "kind": "read",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ supported, volume, muted }`",
+      "notes": "The default speaker: `volume` is 0..1. A topic: Nexus checks the system volume about once a second while a panel or app is subscribed, so a change from the volume keys or the system mixer arrives within about a second on every platform.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "audio.volume"
+      },
+      "topic": true
+    },
+    {
+      "name": "audio.setMute",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ muted: boolean }`",
+      "argKeys": [
+        "muted"
+      ],
+      "result": "`{ supported, volume, muted }`",
+      "notes": "`muted` must be a JSON boolean; anything else returns `{ ok: false, message: \"muted must be true or false\" }`.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "audio.setMute"
+      },
+      "topic": false
+    },
+    {
+      "name": "audio.mic",
+      "kind": "read",
+      "origin": "service",
+      "args": "none",
+      "result": "`{ supported, volume, muted }`",
+      "notes": "The default microphone, same shape as `audio.volume`. `supported` is false where the platform has no capture path. Not a topic.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "audio.mic"
+      },
+      "topic": false
+    },
+    {
+      "name": "audio.setMicMute",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ muted: boolean }`",
+      "argKeys": [
+        "muted"
+      ],
+      "result": "`{ supported, volume, muted }`",
+      "notes": "Same argument check as `audio.setMute`; returns the microphone state.",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "audio.setMicMute"
+      },
+      "topic": false
+    },
+    {
       "name": "cooling.state",
       "kind": "read",
       "origin": "service",
       "args": "none",
       "result": "`{ channels: FanChannel[], sources: TemperatureSource[] }`",
-      "notes": "Read only. Apps get no cooling writes.",
+      "notes": "Read only. Apps get no cooling writes. A topic: pushed on cooling changes and on the once-a-second fan reading, so `rpm` and `dutyPercent` stay current.",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "cooling.state"
       },
-      "topic": false
+      "topic": true
     },
     {
       "name": "devices.list",
@@ -6139,6 +6272,30 @@
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "displays.list"
+      },
+      "hook": "useTopic"
+    },
+    {
+      "name": "lighting.state",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "lighting.state"
+      },
+      "hook": "useTopic"
+    },
+    {
+      "name": "cooling.state",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "cooling.state"
+      },
+      "hook": "useTopic"
+    },
+    {
+      "name": "audio.volume",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "audio.volume"
       },
       "hook": "useTopic"
     }
@@ -6533,6 +6690,54 @@
       ]
     },
     {
+      "name": "lighting-color",
+      "title": "Lighting Color",
+      "repoPath": "sdk/docs/guide/recipes/lighting-color",
+      "packagePath": "recipes/lighting-color",
+      "authoringPath": "A",
+      "whenToUse": "Use it for a control that sets the lights to one exact color: lighting.setColor takes a hex string and the lights show those exact red, green and blue values, not just the hue.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
+      ]
+    },
+    {
+      "name": "lighting-effects",
+      "title": "Lighting Effects",
+      "repoPath": "sdk/docs/guide/recipes/lighting-effects",
+      "packagePath": "recipes/lighting-effects",
+      "authoringPath": "A",
+      "whenToUse": "Use it to start a lighting effect and tune its values, or switch saved lighting presets: lighting.effects lists every effect key with its display name and parameter ranges, lighting.setEffect starts one by key, and lighting.presets with lighting.applyPreset handle presets.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
+      ]
+    },
+    {
+      "name": "live-state-topics",
+      "title": "Live State",
+      "repoPath": "sdk/docs/guide/recipes/live-state-topics",
+      "packagePath": "recipes/live-state-topics",
+      "authoringPath": "A",
+      "whenToUse": "Use it when a widget should follow lighting, cooling or volume as they change instead of polling. Each topic is the read action of the same name, so the grant is the action's own.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
+      ]
+    },
+    {
+      "name": "media-art-seek",
+      "title": "Art and Seek",
+      "repoPath": "sdk/docs/guide/recipes/media-art-seek",
+      "packagePath": "recipes/media-art-seek",
+      "authoringPath": "A",
+      "whenToUse": "Use it to show the current song's album art and let the user seek: media.nowPlaying carries the art as a data URL that ui-image draws directly, and media.seek takes an absolute position in milliseconds.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
+      ]
+    },
+    {
       "name": "notes-markdown",
       "title": "Notes",
       "repoPath": "sdk/docs/guide/recipes/notes-markdown",
@@ -6599,6 +6804,18 @@
       "packagePath": "recipes/system-monitor",
       "authoringPath": "A",
       "whenToUse": "Use it for a read-only dashboard tile that shows several hardware sensors at once. It reads whole families with `useSensors('cpu.*')` and picks readings by `type` and `name`, because exact sensor ids differ per machine, and it lays out from `useSize()` so one component fits every size in the manifest. Start here for any monitoring widget, and swap the `Ring`, `Gauge` and `Stat` for what you need.",
+      "files": [
+        "index.tsx",
+        "manifest.json"
+      ]
+    },
+    {
+      "name": "volume-mixer",
+      "title": "Volume Mixer",
+      "repoPath": "sdk/docs/guide/recipes/volume-mixer",
+      "packagePath": "recipes/volume-mixer",
+      "authoringPath": "A",
+      "whenToUse": "Use it for speaker and microphone controls: audio.volume and audio.mic read level and mute, audio.setMute and audio.setMicMute switch them, and media.setVolume sets the speaker level.",
       "files": [
         "index.tsx",
         "manifest.json"

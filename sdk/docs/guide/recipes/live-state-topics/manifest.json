@@ -1,0 +1,18 @@
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.live-state-topics",
+  "name": "Live State",
+  "version": "0.1.0",
+  "description": "Lighting mode, fan count and speaker volume, pushed as they change.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x2"],
+  "default_size": "4x2",
+  "capabilities": {
+    "dispatch": ["lighting.state", "cooling.state", "audio.volume"],
+    "config": false,
+    "code": "worker"
+  }
+}

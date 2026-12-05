@@ -408,6 +408,265 @@ File `manifest.json`:
 }
 ```
 
+## lighting-color
+
+Lighting Color. Path A. Use it for a control that sets the lights to one exact color: lighting.setColor takes a hex string and the lights show those exact red, green and blue values, not just the hue.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useLocalState } from '@hello-nexus/sdk';
+import { Stack, Text, Color } from '@hello-nexus/sdk/ui';
+
+interface Applied { ok: boolean; result: { ok: boolean; message?: string; applied?: string } | null }
+
+function App() {
+  const dispatch = useDispatch();
+  const [s, set] = useLocalState({ hex: '#3366ff', error: '' });
+  const commit = async (hex: string) => {
+    set({ hex, error: '' });
+    // The lights show exactly this color. A bad value comes back as ok: false with a message.
+    const res = (await dispatch('lighting.setColor', { hex })) as Applied | null;
+    if (!res?.ok || !res.result?.ok) set({ error: res?.result?.message ?? 'Could not set the color' });
+  };
+  return (
+    <Stack direction="column" justify="center" gap={8} padding={12} grow>
+      <Color value={s.hex} onChange={commit} />
+      {s.error ? <Text value={s.error} tone="bad" size={12} /> : null}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.lighting-color",
+  "name": "Lighting Color",
+  "version": "0.1.0",
+  "description": "A color picker that sets every light to the exact color.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["2x2", "4x2"],
+  "default_size": "4x2",
+  "capabilities": {
+    "dispatch": ["lighting.setColor"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## lighting-effects
+
+Lighting Effects. Path A. Use it to start a lighting effect and tune its values, or switch saved lighting presets: lighting.effects lists every effect key with its display name and parameter ranges, lighting.setEffect starts one by key, and lighting.presets with lighting.applyPreset handle presets.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction, useLocalState } from '@hello-nexus/sdk';
+import { Stack, Select, Slider, ChipGroup, Empty } from '@hello-nexus/sdk/ui';
+
+interface Param { name: string; min: number; max: number; step: number; default: number }
+interface Effect { key: string; name: string; kind: string; params: Param[] }
+
+function App() {
+  const effects = useHostAction<{ effects: Effect[] }>('lighting.effects').data?.effects;
+  const presets = useHostAction<{ presets: { id: string; name: string }[]; activeId: string | null }>('lighting.presets', { refreshMs: 10000 }).data;
+  const dispatch = useDispatch();
+  const [s, set] = useLocalState({ key: 'rainbow', level: {} as Record<string, number> });
+  if (!effects) return <Empty title="Loading effects" icon="sparkles" compact />;
+  const effect = effects.find((e) => e.key === s.key) ?? effects[0];
+  // An unknown key or a name the effect does not declare comes back as ok: false with a message.
+  const start = (params: Record<string, number> = {}) => { void dispatch('lighting.setEffect', { key: effect.key, params }); };
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      <Select
+        value={effect.key}
+        options={effects.map((e) => ({ value: e.key, label: e.name }))}
+        onChange={(key) => { set({ key, level: {} }); void dispatch('lighting.setEffect', { key }); }}
+      />
+      {effect.params.slice(0, 3).map((p) => (
+        <Slider
+          key={p.name}
+          label={p.name}
+          value={s.level[p.name] ?? p.default}
+          min={p.min}
+          max={p.max}
+          step={p.step}
+          onInput={(v) => set({ level: { ...s.level, [p.name]: v } })}
+          onChange={(v) => start({ [p.name]: v })}
+        />
+      ))}
+      {presets && presets.presets.length ? (
+        <ChipGroup
+          value={presets.activeId ?? undefined}
+          options={presets.presets.map((p) => ({ key: p.id, label: p.name }))}
+          onChange={(id) => { void dispatch('lighting.applyPreset', { id }); }}
+          wrap
+        />
+      ) : null}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.lighting-effects",
+  "name": "Lighting Effects",
+  "version": "0.1.0",
+  "description": "Pick an effect, tune its values, and apply saved lighting presets.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x4"],
+  "default_size": "4x4",
+  "capabilities": {
+    "dispatch": ["lighting.effects", "lighting.setEffect", "lighting.presets", "lighting.applyPreset"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## live-state-topics
+
+Live State. Path A. Use it when a widget should follow lighting, cooling or volume as they change instead of polling. Each topic is the read action of the same name, so the grant is the action's own.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useTopic } from '@hello-nexus/sdk';
+import { Stack, Stat } from '@hello-nexus/sdk/ui';
+
+interface Lighting { sync: string }
+interface Cooling { channels: unknown[] }
+interface Volume { supported: boolean; volume: number; muted: boolean }
+
+function App() {
+  // Each topic is the read action of the same name, pushed when Nexus announces a change. Every one must be in capabilities.dispatch.
+  const lighting = useTopic<Lighting>('lighting.state').data;
+  const cooling = useTopic<Cooling>('cooling.state').data;
+  const volume = useTopic<Volume>('audio.volume').data;
+  return (
+    <Stack direction="row" justify="center" align="center" gap={16} padding={12} grow>
+      <Stat label="Lighting" value={lighting ? lighting.sync : '...'} />
+      <Stat label="Fans" value={cooling ? cooling.channels.length : '...'} />
+      <Stat label="Volume" value={volume ? (volume.muted ? 'Muted' : `${Math.round(volume.volume * 100)}%`) : '...'} />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.live-state-topics",
+  "name": "Live State",
+  "version": "0.1.0",
+  "description": "Lighting mode, fan count and speaker volume, pushed as they change.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x2"],
+  "default_size": "4x2",
+  "capabilities": {
+    "dispatch": ["lighting.state", "cooling.state", "audio.volume"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## media-art-seek
+
+Art and Seek. Path A. Use it to show the current song's album art and let the user seek: media.nowPlaying carries the art as a data URL that ui-image draws directly, and media.seek takes an absolute position in milliseconds.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useLocalState, useTopic } from '@hello-nexus/sdk';
+import { Stack, Text, Image, Slider, Empty } from '@hello-nexus/sdk/ui';
+
+interface NowPlaying {
+  albumArt: string | null;
+  song: { title: string; artist: string };
+  playback: { positionMs: number; durationMs: number };
+  controls: { isSeekEnabled: boolean };
+}
+
+function App() {
+  const now = useTopic<NowPlaying | null>('media.nowPlaying').data;
+  const dispatch = useDispatch();
+  // dragging holds the slider's own value while a finger or pointer is down.
+  const [s, set] = useLocalState({ dragging: false, at: 0 });
+  if (!now) return <Empty title="Nothing playing" icon="music" compact />;
+  const { song, playback, controls } = now;
+  return (
+    <Stack direction="row" align="center" gap={12} padding={12} grow>
+      {/* albumArt is a data: URL, or null when the player has no art. */}
+      {now.albumArt ? <Image src={now.albumArt} alt={song.title} width={96} height={96} radius={8} /> : null}
+      <Stack direction="column" gap={6} grow>
+        <Text value={song.title} weight="bold" truncate />
+        <Text value={song.artist} tone="text-dim" size={12} truncate />
+        <Slider
+          value={s.dragging ? s.at : playback.positionMs}
+          min={0}
+          max={playback.durationMs || 1}
+          step={1000}
+          disabled={!controls.isSeekEnabled}
+          onInput={(v) => set({ dragging: true, at: v })}
+          onChange={(v) => { set({ dragging: false }); void dispatch('media.seek', { positionMs: Math.round(v) }); }}
+        />
+      </Stack>
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.media-art-seek",
+  "name": "Art and Seek",
+  "version": "0.1.0",
+  "description": "Album art with a seek slider for the current song.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x2", "4x4"],
+  "default_size": "4x4",
+  "capabilities": {
+    "dispatch": ["media.nowPlaying", "media.seek"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
 ## notes-markdown
 
 Notes. Path A. Use it for text the user writes or a feed supplies. `Markdown` renders paragraphs, lists, emphasis, code and https links in the host, with no HTML path. The title is edited through `PromptDialog`, which the user can always dismiss, and an emoji button shows `Popover` with the trigger as a prop and `EmojiPicker` as its content. Keeping the title apart from the body means a confirmed prompt can never overwrite the text.
@@ -835,6 +1094,66 @@ File `manifest.json`:
   "default_size": "4x2",
   "capabilities": {
     "sensors.read": ["cpu.*", "gpu.*", "memory.*"],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## volume-mixer
+
+Volume Mixer. Path A. Use it for speaker and microphone controls: audio.volume and audio.mic read level and mute, audio.setMute and audio.setMicMute switch them, and media.setVolume sets the speaker level.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction, useTopic } from '@hello-nexus/sdk';
+import { Stack, Slider, Toggle } from '@hello-nexus/sdk/ui';
+
+interface Level { supported: boolean; volume: number; muted: boolean }
+
+function App() {
+  const speaker = useTopic<Level>('audio.volume').data;
+  // The microphone has no push topic, so it is read on a timer.
+  const mic = useHostAction<Level>('audio.mic', { refreshMs: 3000 }).data;
+  const dispatch = useDispatch();
+  return (
+    <Stack direction="column" justify="center" gap={8} padding={12} grow>
+      <Slider
+        value={Math.round((speaker?.volume ?? 0) * 100)}
+        min={0}
+        max={100}
+        step={1}
+        label="Volume"
+        disabled={!speaker?.supported}
+        onChange={(v) => { void dispatch('media.setVolume', { value: v / 100 }); }}
+      />
+      <Toggle label="Mute speakers" value={speaker?.muted ?? false} onChange={(muted) => { void dispatch('audio.setMute', { muted }); }} />
+      <Toggle label="Mute microphone" value={mic?.muted ?? false} disabled={!mic?.supported} onChange={(muted) => { void dispatch('audio.setMicMute', { muted }); }} />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.volume-mixer",
+  "name": "Volume Mixer",
+  "version": "0.1.0",
+  "description": "Speaker volume and mute, and microphone mute.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x2"],
+  "default_size": "4x2",
+  "capabilities": {
+    "dispatch": ["audio.volume", "audio.setMute", "audio.mic", "audio.setMicMute", "media.setVolume"],
     "config": false,
     "code": "worker"
   }

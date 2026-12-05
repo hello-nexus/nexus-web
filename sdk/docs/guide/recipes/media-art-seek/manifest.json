@@ -1,0 +1,18 @@
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.media-art-seek",
+  "name": "Art and Seek",
+  "version": "0.1.0",
+  "description": "Album art with a seek slider for the current song.",
+  "author": { "name": "Example Author" },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": ["4x2", "4x4"],
+  "default_size": "4x4",
+  "capabilities": {
+    "dispatch": ["media.nowPlaying", "media.seek"],
+    "config": false,
+    "code": "worker"
+  }
+}

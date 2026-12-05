@@ -94,7 +94,7 @@ The TS shape lives in `src/widgets/types.ts`.
 
     // Host-action allowlist. Every action the app calls via useDispatch
     // or reads via useHostAction must appear here.
-    // 19 actions exist (see the table below). Apps get no cooling writes.
+    // 28 actions exist (see the table below). Apps get no cooling writes.
     "dispatch": ["screentime.today", "displays.list", "displays.setBrightness"],
 
     // Service routes the app may POST files to via <MediaImport>.
@@ -138,8 +138,8 @@ The TS shape lives in `src/widgets/types.ts`.
 
 The `dispatch` field (a `string[]`) is an allowlist of host-action names. The
 host refuses any `useDispatch` call or `useHostAction` read that names an
-action not present in this list. The service registers 18 actions and the web
-host handles one more (`diagnostics.supportBundle`), 19 in all:
+action not present in this list. The service registers 27 actions and the web
+host handles one more (`diagnostics.supportBundle`), 28 in all:
 
 | Action | Direction | Args |
 |---|---|---|
@@ -151,10 +151,19 @@ host handles one more (`diagnostics.supportBundle`), 19 in all:
 | `lighting.brightness` | read | none |
 | `lighting.setBrightness` | write | `{ value: 0..100 }` |
 | `lighting.setMode` | write | `{ mode }` |
-| `lighting.setColor` | write | `{ hex }` (hue only) |
+| `lighting.setColor` | write | `{ hex }` (exact color) |
+| `lighting.effects` | read | `{ key? }` |
+| `lighting.setEffect` | write | `{ key, params? }` |
+| `lighting.presets` | read | none |
+| `lighting.applyPreset` | write | `{ id }` |
 | `media.nowPlaying` | read | none |
 | `media.transport` | write | `{ action, source? }` |
+| `media.seek` | write | `{ positionMs, source? }` |
 | `media.setVolume` | write | `{ value: 0..1 }` |
+| `audio.volume` | read | none |
+| `audio.setMute` | write | `{ muted: boolean }` |
+| `audio.mic` | read | none |
+| `audio.setMicMute` | write | `{ muted: boolean }` |
 | `cooling.state` | read | none (apps get no cooling writes) |
 | `devices.list` | read | none |
 | `system.specs` | read | none |

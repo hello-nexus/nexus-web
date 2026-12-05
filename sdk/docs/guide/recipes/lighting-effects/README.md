@@ -1,0 +1,1 @@
+Use it to start a lighting effect and tune its values, or switch saved lighting presets: lighting.effects lists every effect key with its display name and parameter ranges, lighting.setEffect starts one by key, and lighting.presets with lighting.applyPreset handle presets.
