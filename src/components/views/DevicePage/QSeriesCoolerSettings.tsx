@@ -49,7 +49,7 @@ const FAN_TURBO_OFF_LIMIT = 65;
 
 
 interface QSeriesCoolerSettingsProps {
-  /** Bumped by the page after a hardware reset: drops every draft and re-reads the device. */
+  /** Bumped by the page after a hardware or factory reset: drops every draft and re-reads the device. */
   refreshNonce?: number;
 }
 
@@ -136,15 +136,14 @@ export function QSeriesCoolerSettings({ refreshNonce = 0 }: QSeriesCoolerSetting
     };
   }, [refresh, refreshCurve, refreshAnimation]);
 
-  // The reset restores factory values, so unlike a focus re-read it must not
-  // keep an unsaved draft: saving one afterwards would write the pre-reset
-  // values back. Nulling the baselines makes every refresh adopt the device.
-  const seenNonceRef = useRef(refreshNonce);
+  // The reset restores factory values, so unlike a focus re-read it drops the
+  // turbo draft (the curve and animation re-reads overwrite theirs): saving one
+  // afterwards would write the pre-reset values back. Writes that began before
+  // the bump compare against nonceRef and stand down.
+  const nonceRef = useRef(refreshNonce);
   useEffect(() => {
-    if (seenNonceRef.current === refreshNonce) return;
-    seenNonceRef.current = refreshNonce;
-    turboBaselineRef.current = null;
-    animationBaselineRef.current = null;
+    if (nonceRef.current === refreshNonce) return;
+    nonceRef.current = refreshNonce;
     setTurboDraft(null);
     void refresh();
     void refreshCurve();
@@ -154,6 +153,7 @@ export function QSeriesCoolerSettings({ refreshNonce = 0 }: QSeriesCoolerSetting
   const writeCooling = useCallback(async (
     pump: CurvePoint[], fan: CurvePoint[], turbo: boolean | null, writeCurve: boolean,
   ) => {
+    const startNonce = nonceRef.current;
     setCurveSaving(true);
     try {
       // Turbo first: it caps the duties the firmware accepts, so the curve must
@@ -162,6 +162,7 @@ export function QSeriesCoolerSettings({ refreshNonce = 0 }: QSeriesCoolerSetting
       // firmware clamp the duties and the refetch would adopt the clamped values.
       if (turbo !== null) {
         const turboOk = await setQSeriesTurbo(turbo);
+        if (nonceRef.current !== startNonce) return;
         if (!turboOk) {
           pushToast({ title: t('devices.q60.saveCoolingError') });
           return;
@@ -171,8 +172,10 @@ export function QSeriesCoolerSettings({ refreshNonce = 0 }: QSeriesCoolerSetting
       }
       // Only when the curve is both supported and actually edited: an unloaded
       // curve would otherwise PUT empty point arrays, which the service rejects.
-      if (writeCurve && !await setQSeriesFirmwareCurve(toApi(pump), toApi(fan))) {
-        pushToast({ title: t('devices.q60.saveCoolingError') });
+      if (writeCurve) {
+        const curveOk = await setQSeriesFirmwareCurve(toApi(pump), toApi(fan));
+        if (nonceRef.current !== startNonce) return;
+        if (!curveOk) pushToast({ title: t('devices.q60.saveCoolingError') });
       }
       await refreshCurve();
     } finally {
@@ -181,12 +184,14 @@ export function QSeriesCoolerSettings({ refreshNonce = 0 }: QSeriesCoolerSetting
   }, [refreshCurve, pushToast, t]);
 
   const writeAnimation = useCallback(async (next: QSeriesFirmwareAnimation) => {
+    const startNonce = nonceRef.current;
     setAnimationSaving(true);
     try {
       // The service verifies the write against a device readback and fails the
       // request when the cooler did not take it. Discarding that turned a failed
       // save into a silent revert to the old value (NEX-62).
       const ok = await setQSeriesFirmwareAnimation(next);
+      if (nonceRef.current !== startNonce) return;
       if (!ok) pushToast({ title: t('devices.q60.saveAnimationError') });
       // Keep the draft on failure: the user has to retry it, and adopting the
       // device value here would silently discard the edit being reported failed.
