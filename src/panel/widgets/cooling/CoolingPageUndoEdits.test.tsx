@@ -112,7 +112,7 @@ vi.mock('./case3d/CoolingCase3D', () => ({
   ),
 }));
 
-import { fetchFanChannels, renameFan, saveCurves, saveFanGroups, setFanControlled, setFanOffset, setFanPin, setFanRole, setFanSpeed } from '../../../api/cooling';
+import { applyProfile, fetchFanChannels, fetchProfiles, renameFan, saveCurves, saveFanGroups, setFanControlled, setFanOffset, setFanPin, setFanRole, setFanSpeed } from '../../../api/cooling';
 
 const serviceState = { cooling: { calibrating: false } } as unknown as ServiceState;
 const undoBtn = () => screen.getByRole('button', { name: /cooling\.presets\.undo/ });
@@ -177,7 +177,10 @@ describe('CoolingPage duty bar history', () => {
 describe('CoolingPage duty drag with slow writes', () => {
   const barRect = () => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 0, left: 0, top: 0, right: 100, bottom: 10, width: 100, height: 10, toJSON: () => ({}) } as DOMRect);
 
-  afterEach(() => { vi.mocked(setFanSpeed).mockImplementation((async () => ({ channelId: 'fan-cpu', speed: 50, mode: 'Manual' })) as never); });
+  afterEach(() => {
+    vi.mocked(setFanSpeed).mockImplementation((async () => ({ channelId: 'fan-cpu', speed: 50, mode: 'Manual' })) as never);
+    vi.mocked(fetchProfiles).mockImplementation((async () => ({ profiles: [], active: 'custom' })) as never);
+  });
 
   it('records one entry for steps whose responses land after the release', async () => {
     Element.prototype.setPointerCapture ??= () => {};
@@ -194,9 +197,8 @@ describe('CoolingPage duty drag with slow writes', () => {
     fireEvent.pointerMove(bar, { pointerId: 1, clientX: 70, clientY: 5 });
     fireEvent.pointerUp(bar, { pointerId: 1 });
     await waitFor(() => expect(setFanSpeed).toHaveBeenCalledTimes(3));
-    expect(undoBtn()).toBeDisabled();
-    for (const r of resolvers) r({ channelId: 'fan-cpu', speed: 70, mode: 'Manual' });
     await undoOnce();
+    for (const r of resolvers) r({ channelId: 'fan-cpu', speed: 70, mode: 'Manual' });
     await waitFor(() => expect(undoBtn()).toBeDisabled());
     await waitFor(() => expect(setFanSpeed).toHaveBeenLastCalledWith('fan-cpu', 42, { source: 'undo' }));
   }, 20000);
@@ -214,9 +216,31 @@ describe('CoolingPage duty drag with slow writes', () => {
     fireEvent.pointerMove(bar, { pointerId: 1, clientX: 60, clientY: 5 });
     await waitFor(() => expect(setFanSpeed).toHaveBeenCalledTimes(2));
     fireEvent.pointerUp(bar, { pointerId: 1 });
+    await waitFor(() => expect(undoBtn()).not.toBeDisabled());
     for (const r of resolvers) r(null);
     await screen.findByText('cooling.fan.error.write');
+    await waitFor(() => expect(undoBtn()).toBeDisabled());
+  }, 20000);
+
+  it('puts the Off tab back once a drag that started from Off has every step refused', async () => {
+    Element.prototype.setPointerCapture ??= () => {};
+    barRect();
+    vi.mocked(fetchProfiles).mockResolvedValue({ profiles: [], active: 'off' } as never);
+    vi.mocked(setFanSpeed).mockResolvedValue(null as never);
+    renderPage();
+    await screen.findByText('CPU Fan');
+    await waitFor(() => expect(screen.getByRole('tab', { name: /cooling\.mode\.off/ }).getAttribute('aria-selected')).toBe('true'), { timeout: 5000 });
     expect(undoBtn()).toBeDisabled();
+    const bar = document.querySelector('[class*="fanDutyBarManual"]')!;
+    fireEvent.pointerDown(bar, { pointerId: 1, clientX: 50, clientY: 5 });
+    await waitFor(() => expect(setFanSpeed).toHaveBeenCalledTimes(1));
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 60, clientY: 5 });
+    await waitFor(() => expect(setFanSpeed).toHaveBeenCalledTimes(2));
+    fireEvent.pointerUp(bar, { pointerId: 1 });
+    await waitFor(() => expect(applyProfile).toHaveBeenCalledWith('off', 'undo'));
+    expect(vi.mocked(applyProfile).mock.calls.filter(c => c[0] === 'off')).toHaveLength(1);
+    await waitFor(() => expect(screen.getByRole('tab', { name: /cooling\.mode\.off/ }).getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(undoBtn()).toBeDisabled());
   }, 20000);
 });
 

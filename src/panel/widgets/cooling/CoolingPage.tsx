@@ -213,15 +213,18 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const thermalGuard = useThermalGuard(serviceOnline);
   const { save: saveCurveBody, error: saveError } = useCurveSave();
   // A fan write the service refused or could not take (null, or busy), shown where the other cooling errors show.
-  // It stays until the next write for a fan replaces it: realtime pushes move the duty every second and must not retire it.
+  // It stays until the next write for a fan replaces it: realtime pushes move the duty continuously and must not retire it.
   const [fanWriteError, setFanWriteError] = useState<GuardErrorState | null>(null);
   const fanWriteSeqRef = useRef<Record<string, number>>({});
+  // Counts accepted fan writes on any fan; a drag compares it against the value at its Off switch.
+  const acceptedWritesRef = useRef(0);
   /** Starts a write for a fan; its result counts only while no newer write for the same fan has started. */
   const beginFanWrite = useCallback((fanId: string) => {
     const seq = (fanWriteSeqRef.current[fanId] ?? 0) + 1;
     fanWriteSeqRef.current[fanId] = seq;
     const finish = (res: unknown): boolean => {
       const ok = !!res && !(res as { error?: boolean }).error;
+      if (ok) acceptedWritesRef.current += 1;
       if (fanWriteSeqRef.current[fanId] !== seq) return ok;
       setFanWriteError(ok ? null : newGuardError(t('cooling.fan.error.write')));
       return ok;
@@ -646,6 +649,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
 
   const runExclusiveRef = useRef<ReturnType<typeof useUndoRedo<CoolingHistorySnapshot>>['runExclusive']>(async () => false);
   const pushHistoryRef = useRef<((s: CoolingHistorySnapshot) => void) | null>(null);
+  const discardHistoryRef = useRef<((s: CoolingHistorySnapshot) => boolean) | null>(null);
   // Captures now and returns the push, so a change can be recorded only once it has happened.
   const prepareHistory = useCallback((groups: HistoryGroup[], ids: string[] | null): (() => void) => {
     retryHistoryRef.current = null;
@@ -669,31 +673,6 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     retryHistoryRef.current = null;
     pushHistoryGestureRef.current?.(captureHistory(['config']));
   }, [captureHistory]);
-  /** One duty bar drag: its snapshot is taken at the first step and its entry lands once the release and every write have settled. */
-  type SpeedDrag = { snap: CoolingHistorySnapshot; pending: number; accepted: boolean; ended: boolean; recorded: boolean };
-  const speedDragsRef = useRef<Record<string, SpeedDrag>>({});
-  const settleSpeedDrag = useCallback((g: SpeedDrag) => {
-    if (!g.ended || g.pending > 0 || !g.accepted || g.recorded) return;
-    g.recorded = true;
-    pushHistoryRef.current?.(g.snap);
-  }, []);
-  const beginSpeedStep = useCallback((id: string): SpeedDrag => {
-    let g = speedDragsRef.current[id];
-    if (!g || g.ended) {
-      retryHistoryRef.current = null;
-      g = { snap: captureHistory(['config']), pending: 0, accepted: false, ended: false, recorded: false };
-      speedDragsRef.current[id] = g;
-    }
-    g.pending += 1;
-    return g;
-  }, [captureHistory]);
-  const endSpeedDrag = useCallback((id: string) => {
-    const g = speedDragsRef.current[id];
-    if (!g || g.ended) return;
-    g.ended = true;
-    settleSpeedDrag(g);
-  }, [settleSpeedDrag]);
-
   // Mode first (it rewrites assignments), then the curve library and
   // assignments the snapshot actually recorded, then the per-fan values.
   // Only the groups the entry touched are written, and only where they differ.
@@ -806,6 +785,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
 
   const {
     push: pushHistorySnapshot,
+    discard: discardHistorySnapshot,
     pushGesture: pushHistoryGestureSnapshot,
     endGesture: endHistoryGesture,
     runExclusive,
@@ -828,6 +808,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     historyProfile = activeProfileId ?? '';
   }, [activeProfileId, resetHistory]);
   pushHistoryRef.current = pushHistorySnapshot;
+  discardHistoryRef.current = discardHistorySnapshot;
   pushHistoryGestureRef.current = pushHistoryGestureSnapshot;
 
   // Fired after any change the preset stores. The service captures live state,
@@ -959,20 +940,70 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     await pushCurves(curves, { ...fanStates, [fanId]: { ...fanStates[fanId], curveId } });
   }, [fanStates, curves, pushCurves, exitOffToCustomIfNeeded, pushHistory]);
 
+  /**
+   * One duty bar drag. Its entry is pushed at release, scoped to the fan, so history order follows the gestures.
+   * When every write of the drag is refused the entry is discarded again (if still newest) and an Off tab the drag moved to Custom goes back.
+   */
+  type SpeedDrag = {
+    snap: CoolingHistorySnapshot; pending: number; accepted: boolean; ended: boolean; settled: boolean;
+    switched: boolean; acceptedAtSwitch: number; last: { isCurrent: () => boolean } | null;
+  };
+  const speedDragsRef = useRef<Record<string, SpeedDrag>>({});
+  const settleSpeedDrag = useCallback(async (g: SpeedDrag) => {
+    if (!g.ended || g.pending > 0 || g.settled) return;
+    g.settled = true;
+    if (g.accepted) return;
+    discardHistoryRef.current?.(g.snap);
+    if (g.switched && acceptedWritesRef.current === g.acceptedAtSwitch && g.last?.isCurrent()
+      && activeCoolingProfileRef.current === 'custom') {
+      await revertExitOff();
+    }
+  }, [revertExitOff]);
+  const beginSpeedStep = useCallback((id: string): SpeedDrag => {
+    let g = speedDragsRef.current[id];
+    if (!g || g.ended) {
+      retryHistoryRef.current = null;
+      g = {
+        snap: captureHistory(['config'], [id]), pending: 0, accepted: false, ended: false, settled: false,
+        switched: false, acceptedAtSwitch: 0, last: null,
+      };
+      speedDragsRef.current[id] = g;
+    }
+    g.pending += 1;
+    return g;
+  }, [captureHistory]);
+  const endSpeedDrag = useCallback((id: string) => {
+    const g = speedDragsRef.current[id];
+    if (!g || g.ended) return;
+    g.ended = true;
+    pushHistoryRef.current?.(g.snap);
+    void settleSpeedDrag(g);
+  }, [settleSpeedDrag]);
+
   // A duty bar drag calls this repeatedly; the steps share one entry until the card reports the release.
   const handleSpeedChange = useCallback(async (id: string, speed: number) => {
     const drag = beginSpeedStep(id);
     const finish = beginFanWrite(id);
-    const switched = await exitOffToCustomIfNeeded();
-    const written = finish(await setFanSpeed(id, speed));
-    drag.pending -= 1;
-    if (written) drag.accepted = true;
-    else if (switched && finish.isCurrent()) await revertExitOff();
-    settleSpeedDrag(drag);
+    drag.last = finish;
+    let written = false;
+    try {
+      const switched = await exitOffToCustomIfNeeded();
+      if (switched && !drag.switched) {
+        drag.switched = true;
+        drag.acceptedAtSwitch = acceptedWritesRef.current;
+      }
+      written = finish(await setFanSpeed(id, speed));
+    } catch {
+      finish(null);
+    } finally {
+      drag.pending -= 1;
+      if (written) drag.accepted = true;
+      void settleSpeedDrag(drag);
+    }
     const fans = await fetchFanChannels();
     if (fans?.channels) setChannels(fans.channels);
     if (written) void saveActivePreset();
-  }, [exitOffToCustomIfNeeded, revertExitOff, saveActivePreset, beginSpeedStep, settleSpeedDrag, beginFanWrite]);
+  }, [exitOffToCustomIfNeeded, saveActivePreset, beginSpeedStep, settleSpeedDrag, beginFanWrite]);
 
   const { specs } = useSystemSpecs(serviceOnline);
   // The board's block has no hardware name; the spec sheet's board model stands in.

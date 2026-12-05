@@ -97,6 +97,8 @@ export interface RestoreHandle<T> {
 
 export interface UseUndoRedoResult<T> {
   push: (snapshot: SnapshotSource<T>) => void;
+  /** Removes `snapshot` from the undo stack when it is still the newest entry (same object); false when it is not. */
+  discard: (snapshot: T) => boolean;
   /** Like push, but only the first call of an open gesture records; later calls are dropped until endGesture. A number is `idleMs`. */
   pushGesture: (snapshot: SnapshotSource<T>, opts?: number | GestureOptions) => void;
   /** Closes the open gesture so the next pushGesture records again. */
@@ -143,11 +145,12 @@ export function useUndoRedo<T>(opts: UseUndoRedoOptions<T> = {}): UseUndoRedoRes
   const busyRef = useRef(false);
 
   const record = useCallback((snapshot: T) => {
-    setStacks(prev => {
-      const next = [...prev.undo, snapshot];
-      if (next.length > maxDepth) next.shift();
-      return { undo: next, redo: [] };
-    });
+    // The ref moves with the push so a discard in the same tick still sees the entry.
+    const undo = [...stacksRef.current.undo, snapshot];
+    if (undo.length > maxDepth) undo.shift();
+    const next = { undo, redo: [] };
+    stacksRef.current = next;
+    setStacks(next);
   }, [maxDepth]);
 
   const push = useCallback((snapshot: SnapshotSource<T>) => {
@@ -155,6 +158,16 @@ export function useUndoRedo<T>(opts: UseUndoRedoOptions<T> = {}): UseUndoRedoRes
     closeGesture();
     record(resolve(snapshot));
   }, [closeGesture, record]);
+
+  const discard = useCallback((snapshot: T): boolean => {
+    if (busyRef.current) return false;
+    const s = stacksRef.current;
+    if (s.undo[s.undo.length - 1] !== snapshot) return false;
+    const next = { undo: s.undo.slice(0, -1), redo: s.redo };
+    stacksRef.current = next;
+    setStacks(next);
+    return true;
+  }, []);
 
   const pushGesture = useCallback((snapshot: SnapshotSource<T>, gestureOpts?: number | GestureOptions) => {
     if (busyRef.current) return;
@@ -234,6 +247,7 @@ export function useUndoRedo<T>(opts: UseUndoRedoOptions<T> = {}): UseUndoRedoRes
 
   return {
     push,
+    discard,
     pushGesture,
     endGesture,
     undo,
