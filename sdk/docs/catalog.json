@@ -6475,7 +6475,7 @@
       "origin": "service",
       "args": "none",
       "result": "`{ activeId?: string, reason: string, modes: [{ id, name, icon, builtIn, trigger }] }`",
-      "notes": "The user's focus modes and the one in effect. `activeId` is absent while no mode is active. `reason` is `manual` for a mode picked by hand or `auto` for one a trigger started, and empty when none is active. `trigger` is `manual`, `game` or `obs`. The games that triggered a mode are not reported. The mode names are the user's, so a Wingman render gets sample modes. A topic: pushed when focus changes.",
+      "notes": "The user's focus modes and the one in effect. `activeId` is absent while no mode is active. `reason` is `manual` for a mode picked by hand or `auto` for one a trigger started, and empty when none is active. `trigger` is `manual`, `game` or `obs`. The games that triggered a mode are not reported. The mode names are the user's, so a Wingman render gets sample modes. A topic: pushed when focus changes. Desktop only: an app running on a paired phone gets the rule 8 refusal (`null`).",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "focus.state"
@@ -6491,7 +6491,7 @@
         "id"
       ],
       "result": "`{ ok, message?, error?, applied? }`",
-      "notes": "Turns the mode with that `id` on, or focus off with `null`, the same switch as the top bar chip. While a mode is active Nexus applies its effects: holding notifications, holding background network traffic, turning panel displays off or freezing their backgrounds, as set up on the Focus page (a held network gate defers only background transfers that retry on their own, such as cloud syncs, never a request the user made). A mode picks itself too when its trigger fires, a game running or OBS streaming or recording; `focus.setActive` picks one by hand whatever its trigger. Turning off a mode that a trigger started keeps it off until the trigger stops firing. Errors come back as `message`: `id must be a mode id, or null to turn focus off` or `unknown mode`. `applied` is the id, or `off`.",
+      "notes": "Turns the mode with that `id` on, or focus off with `null`, the same switch as the top bar chip. While a mode is active Nexus applies its effects: holding notifications, holding background network traffic, turning panel displays off or freezing their backgrounds, as set up on the Focus page (a held network gate defers only background transfers that retry on their own, such as cloud syncs, never a request the user made). A mode picks itself too when its trigger fires, a game running or OBS streaming or recording; `focus.setActive` picks one by hand whatever its trigger. Turning off a mode that a trigger started keeps it off until the trigger stops firing. Errors come back as `message`: `id must be a mode id, or null to turn focus off` or `unknown mode`. `applied` is the id, or `off`. Desktop only: an app running on a paired phone gets the rule 8 refusal (`null`).",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "focus.setActive"
@@ -6582,7 +6582,7 @@
       "origin": "service",
       "args": "none",
       "result": "`{ panels: [{ id, name, activePageId?, pages: [{ id, name }] }] }`",
-      "notes": "The user's display panels with their saved display presets, which an app calls pages (the presets of the panel's Presets menu, not the swipe pages inside a layout). `activePageId` is the loaded one and is absent when none is. The names are the user's, so a Wingman render gets sample panels.",
+      "notes": "The user's display panels with their saved display presets, which an app calls pages (the presets of the panel's Presets menu, not the swipe pages inside a layout). `activePageId` is the loaded one and is absent when none is. The names are the user's, so a Wingman render gets sample panels. Desktop only: an app running on a paired phone gets the rule 8 refusal (`null`).",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "panel.pages"
@@ -6599,7 +6599,7 @@
         "page"
       ],
       "result": "`{ ok, message?, error?, applied? }`",
-      "notes": "Loads a panel's page, the same as choosing it in the panel's Presets menu or a Stream Deck display-preset key: the panel's current look is saved into the preset it leaves first. `panel` and `page` are ids from `panel.pages`. Errors come back as `message`: `missing panel`, `missing page`, `unknown panel`, or `unknown page`.",
+      "notes": "Loads a panel's page, the same as choosing it in the panel's Presets menu or a Stream Deck display-preset key: the panel's current look is saved into the preset it leaves first. `panel` and `page` are ids from `panel.pages`. Errors come back as `message`: `missing panel`, `missing page`, `unknown panel`, or `unknown page`. Desktop only: an app running on a paired phone gets the rule 8 refusal (`null`).",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "panel.activatePage"
@@ -6612,7 +6612,7 @@
       "origin": "service",
       "args": "none",
       "result": "`{ decks: [{ id, name, connected, page, pageCount }] }`",
-      "notes": "The Stream Decks Nexus knows, with the page each is showing (0-based) and how many pages it has. `id` is opaque and is what `streamdeck.setPage` takes; it is not the deck's serial. Like the Stream Deck routes, it only answers an app running on the PC itself: from a paired phone it returns `{ ok: false, message }`. The names are the user's, so a Wingman render gets a sample deck.",
+      "notes": "The Stream Decks Nexus knows, with the page each is showing (0-based) and how many pages it has. `id` is opaque and is what `streamdeck.setPage` takes; it is not the deck's serial. Desktop only: an app running on a paired phone gets the rule 8 refusal (`null`). The names are the user's, so a Wingman render gets a sample deck.",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "streamdeck.pages"
@@ -6629,7 +6629,7 @@
         "page"
       ],
       "result": "`{ ok, message?, error?, applied? }`",
-      "notes": "Moves a deck to the root of page `page` and repaints its keys, the same call as the Stream Deck page navigation. `page` is a whole number below the deck's `pageCount`; a page past the end is refused, not clamped. Only for an app running on the PC itself. Errors come back as `message`: `Stream Deck pages can only be changed from this PC`, `missing deck`, `page must be a whole number from 0`, `unknown deck`, or `page must be below the deck's page count (N)`.",
+      "notes": "Moves a deck to the root of page `page` and repaints its keys, the same call as the Stream Deck page navigation. `page` is a whole number below the deck's `pageCount`; a page past the end is refused, not clamped. Desktop only: an app running on a paired phone gets the rule 8 refusal (`null`). Errors come back as `message`: `missing deck`, `page must be a whole number from 0`, `unknown deck`, or `page must be below the deck's page count (N)`.",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "streamdeck.setPage"
@@ -6642,7 +6642,7 @@
       "origin": "service",
       "args": "none",
       "result": "`{ configured, connected, error, entities: HaEntity[] }`",
-      "notes": "The Home Assistant entities Nexus tracks, as its Home Assistant page lists them, over the connection the user set up there. `HaEntity` is `{ id, name, domain, state, on, reachable, brightnessPct, supportsBrightness, supportsColor, supportsColorTemp, rgb?, colorTempK, area, unit, deviceClass, positionPct, codeRequired, hidden }`. `domain` is one of the domains Nexus supports (lights, switches, scenes, scripts, buttons, covers, locks, fans, automations and sensors among them). `configured` is false until the user connects Home Assistant in Nexus, and `connected` is false while Nexus cannot reach it; `entities` is then empty or stale, and `error` is a fixed message, never the connection's own text. They are the user's home, so a Wingman render gets sample entities. A topic: pushed when Home Assistant reports a change.",
+      "notes": "The Home Assistant entities Nexus tracks, as its Home Assistant page lists them, over the connection the user set up there. `HaEntity` is `{ id, name, domain, state, on, reachable, brightnessPct, supportsBrightness, supportsColor, supportsColorTemp, rgb?, colorTempK, area, unit, deviceClass, positionPct, codeRequired, hidden }`. `domain` is one of the domains Nexus supports (lights, switches, scenes, scripts, buttons, covers, locks, fans, automations and sensors among them). `configured` is false until the user connects Home Assistant in Nexus, and `connected` is false while Nexus cannot reach it; `entities` is then empty or stale, and `error` is a fixed message, never the connection's own text. They are the user's home, so a Wingman render gets sample entities. A topic: pushed when Home Assistant reports a change. Desktop only: an app running on a paired phone gets the rule 8 refusal (`null`).",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "homeAssistant.entities"
@@ -6663,7 +6663,7 @@
         "action"
       ],
       "result": "`{ ok, message?, entity? }`",
-      "notes": "Controls one entity the same way Nexus's Home Assistant page does. `id` is an entity `id` from `homeAssistant.entities`. Which fields apply depends on the domain: `on` for lights, switches, fans, input booleans and automations; `brightnessPct`, `rgb` (three whole numbers 0..255) and `colorTempK` with `on` for lights; `action` `run` for scenes, scripts and buttons; `open`, `close` or `stop` for covers; `lock` or `unlock` for locks that need no code. `entity` is the entity as Home Assistant reports it afterwards. The command goes over Home Assistant's REST interface with a 10 second limit, so it works while the live connection is down. The `id` is matched ignoring case. Out-of-range values are refused, not clamped. Errors come back as `message`: `missing id`, a message naming the argument that is wrong, `Home Assistant is not set up in Nexus`, `unknown entity`, `that command does not apply to a <domain>`, `this lock needs a code, which Nexus cannot supply`, or `Home Assistant did not accept the command`.",
+      "notes": "Controls one entity the same way Nexus's Home Assistant page does. `id` is an entity `id` from `homeAssistant.entities`. Which fields apply depends on the domain: `on` for lights, switches, fans, input booleans and automations; `brightnessPct`, `rgb` (three whole numbers 0..255) and `colorTempK` with `on` for lights; `action` `run` for scenes, scripts and buttons; `open`, `close` or `stop` for covers; `lock` or `unlock` for locks that need no code. `entity` is the entity as Home Assistant reports it afterwards, or its last known state when the command went through but reading it back failed (`ok` is still true). The command goes over Home Assistant's REST interface with a 10 second limit, so it works while the live connection is down. The `id` is matched ignoring case. Out-of-range values are refused, not clamped. Errors come back as `message`: `missing id`, a message naming the argument that is wrong, `Home Assistant is not set up in Nexus`, `unknown entity`, `that command does not apply to a <domain>`, `this lock needs a code, which Nexus cannot supply`, or `Home Assistant did not accept the command`. Desktop only: an app running on a paired phone gets the rule 8 refusal (`null`).",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "homeAssistant.setEntity"
@@ -7359,7 +7359,7 @@
       "repoPath": "sdk/docs/guide/recipes/page-switcher",
       "packagePath": "recipes/page-switcher",
       "authoringPath": "A",
-      "whenToUse": "Use it to switch what a display or a Stream Deck shows: panel.pages lists each display panel's saved presets (its pages) and panel.activatePage loads one, and streamdeck.pages and streamdeck.setPage read and move a deck's page. The deck actions work only for an app running on the PC itself, and a page past the end is refused rather than clamped.",
+      "whenToUse": "Use it to switch what a display or a Stream Deck shows: panel.pages lists each display panel's saved presets (its pages) and panel.activatePage loads one, and streamdeck.pages and streamdeck.setPage read and move a deck's page. All four are desktop only: on a paired phone the service refuses them and the call returns null. A page past the end is refused rather than clamped.",
       "files": [
         "index.tsx",
         "manifest.json"

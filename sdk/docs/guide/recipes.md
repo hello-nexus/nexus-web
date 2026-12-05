@@ -1308,7 +1308,7 @@ File `manifest.json`:
 
 ## page-switcher
 
-Page Switcher. Path A. Use it to switch what a display or a Stream Deck shows: panel.pages lists each display panel's saved presets (its pages) and panel.activatePage loads one, and streamdeck.pages and streamdeck.setPage read and move a deck's page. The deck actions work only for an app running on the PC itself, and a page past the end is refused rather than clamped.
+Page Switcher. Path A. Use it to switch what a display or a Stream Deck shows: panel.pages lists each display panel's saved presets (its pages) and panel.activatePage loads one, and streamdeck.pages and streamdeck.setPage read and move a deck's page. All four are desktop only: on a paired phone the service refuses them and the call returns null. A page past the end is refused rather than clamped.
 
 File `index.tsx`:
 
@@ -1321,7 +1321,7 @@ interface Decks { decks: { id: string; name: string; connected: boolean; page: n
 
 function App() {
   const panels = useHostAction<Panels>('panel.pages', { refreshMs: 5000 }).data;
-  // Stream Deck pages answer only an app running on this PC; elsewhere the result is { ok: false, message } and decks is absent.
+  // All four actions are desktop only: on a paired phone the service refuses them, the call returns null and neither list loads.
   const decks = useHostAction<Decks>('streamdeck.pages', { refreshMs: 3000 }).data;
   const dispatch = useDispatch();
   if (!panels) return <Empty title="Reading pages" icon="monitor" compact />;
