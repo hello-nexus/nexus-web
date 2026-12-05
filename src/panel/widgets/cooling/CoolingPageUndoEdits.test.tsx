@@ -40,7 +40,7 @@ vi.mock('../../../api/cooling', async (importOriginal) => {
     applyProfile: vi.fn(async () => undefined),
     saveCurves: vi.fn(async (body: { curves: unknown[] }) => { svc.curves = body.curves; return undefined; }),
     releaseFanAuto: vi.fn(async () => undefined),
-    setFanSpeed: vi.fn(async () => undefined),
+    setFanSpeed: vi.fn(async () => ({ channelId: 'fan-cpu', speed: 50, mode: 'Manual' })),
     setFanPin: vi.fn(async (_id: string, pinned: boolean) => { svc.fan.pinned = pinned; return undefined; }),
     setFanControlled: vi.fn(async (id: string, controlled: boolean) => {
       svc.fan.controlled = controlled;
@@ -171,6 +171,22 @@ describe('CoolingPage duty bar history', () => {
     await waitFor(() => expect(undoBtn()).toBeDisabled());
     expect(redoBtn()).not.toBeDisabled();
     await waitFor(() => expect(setFanSpeed).toHaveBeenLastCalledWith('fan-cpu', 42, { source: 'undo' }));
+  }, 20000);
+});
+
+describe('CoolingPage refused duty write', () => {
+  it('records no history entry for a write the service refused', async () => {
+    vi.mocked(setFanSpeed).mockResolvedValue(null as never);
+    Element.prototype.setPointerCapture ??= () => {};
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 0, left: 0, top: 0, right: 100, bottom: 10, width: 100, height: 10, toJSON: () => ({}) } as DOMRect);
+    renderPage();
+    await ready();
+    const bar = document.querySelector('[class*="fanDutyBarManual"]')!;
+    fireEvent.pointerDown(bar, { pointerId: 1, clientX: 50, clientY: 5 });
+    fireEvent.pointerUp(bar, { pointerId: 1 });
+    await waitFor(() => expect(setFanSpeed).toHaveBeenCalled());
+    await screen.findByText('cooling.fan.error.write');
+    expect(undoBtn()).toBeDisabled();
   }, 20000);
 });
 
