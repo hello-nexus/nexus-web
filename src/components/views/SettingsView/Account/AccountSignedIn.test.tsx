@@ -32,6 +32,7 @@ function makeAccounts(active: CloudAccountSummary = ACCOUNT_ONE_SUMMARY): UseClo
   return {
     activeAccountId: active.accountId,
     activeAccount: active,
+    loaded: true,
     refresh: vi.fn(),
   };
 }

@@ -30,6 +30,8 @@ import { PageChromeProvider, usePageSettingsAction } from './PageChrome';
 const profiles: UseProfilesResult = {
   profiles: [],
   activeId: '',
+  libraryDecisionAccountId: null,
+  forAccountId: null,
   switchProfile: async () => null,
   createProfile: async () => ({ status: 200, body: null }),
   renameProfile: async () => ({ status: 200, body: null }),
@@ -44,6 +46,7 @@ const profiles: UseProfilesResult = {
 const cloudAccounts: UseCloudAccountsResult = {
   activeAccountId: null,
   activeAccount: null,
+  loaded: true,
   refresh: async () => {},
 };
 

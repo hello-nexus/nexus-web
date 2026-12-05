@@ -38,9 +38,10 @@ vi.mock('./Account/AccountSignInModal', () => ({
   ),
 }));
 
-const SIGNED_OUT: UseCloudAccountsResult = { activeAccountId: null, activeAccount: null, refresh: vi.fn() };
+const SIGNED_OUT: UseCloudAccountsResult = { activeAccountId: null, activeAccount: null, loaded: true, refresh: vi.fn() };
 const SIGNED_IN: UseCloudAccountsResult = {
   activeAccountId: 'acct-1',
+  loaded: true,
   activeAccount: { accountId: 'acct-1', email: 'a@example.com', username: 'alpha', avatar: null, isPrivate: false, emailVerified: true },
   refresh: vi.fn(),
 };

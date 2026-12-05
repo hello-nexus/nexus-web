@@ -13,7 +13,7 @@ vi.mock('../../../lib/i18n', () => ({
 vi.mock('./ProfilesTab', () => ({
   ProfilesTab: () => <div>LOCAL_PROFILES</div>,
 }));
-const accountsResult = vi.fn(() => ({ activeAccountId: 'acct-1', activeAccount: null, refresh: vi.fn() }));
+const accountsResult = vi.fn(() => ({ activeAccountId: 'acct-1', activeAccount: null, loaded: true, refresh: vi.fn() }));
 vi.mock('../../../hooks/useCloudAccounts', () => ({
   useCloudAccounts: () => accountsResult(),
 }));
@@ -111,7 +111,7 @@ describe('ProfilesView tabs', () => {
 
 describe('ProfilesView cloud refresh', () => {
   it('hides the refresh control while signed out', () => {
-    accountsResult.mockReturnValueOnce({ activeAccountId: null, activeAccount: null, refresh: vi.fn() });
+    accountsResult.mockReturnValueOnce({ activeAccountId: null, activeAccount: null, loaded: true, refresh: vi.fn() });
     render(
       <ProfilesView serviceOnline profiles={PROFILES} tab="cloud" onTabChange={vi.fn()} />,
     );
