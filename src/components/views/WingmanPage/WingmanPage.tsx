@@ -1,5 +1,5 @@
 import classNames from 'classnames';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { History, LayoutGrid, Send, Square, Trash2, Zap } from 'lucide-react';
 import type { ConnectionState } from '../../../hooks/useServiceStatus';
@@ -31,8 +31,8 @@ import { parseWingmanSubtab, type WingmanWidget } from '../../../api/wingmanWidg
 import { getMarketplaceListing } from '../../../widgets/marketplaceRegistry';
 import { InstallPlacementModal } from '../StorePage/InstallPlacementModal';
 import { dashboardColumnsForWidth } from '../StorePage/installPlacement';
-import { WingmanWidgetsList, WingmanWidgetsPreviewPane, useWidgetsWorkspace, type WidgetsBlocked } from './WingmanWidgetsTab';
-import { widgetAskPrompt, widgetTextLimit } from './widgetsWorkspace';
+import { WingmanPreviewSizeChips, WingmanWidgetsList, WingmanWidgetsPreviewPane, useWidgetsWorkspace, type WidgetsBlocked } from './WingmanWidgetsTab';
+import { CHAT_MIN_HEIGHT, widgetAskPrompt, widgetTextLimit } from './widgetsWorkspace';
 import { Tabs } from '../../common/Tabs/Tabs';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
 import { useIsFullscreen, usePageTabsSlot } from '../../../app/PageChrome';
@@ -432,11 +432,23 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
         />
       ) : (
         <div className={styles.body}>
-          <div className={styles.mainColumn}>
+          <div
+            className={styles.mainColumn}
+            // Measured only while the Widgets tab shows the preview; the chat's own minimum comes from the same constant the preview math uses.
+            ref={widgetsTab ? workspace.columnRef : undefined}
+            style={{ '--wingman-chat-min': `${CHAT_MIN_HEIGHT}px` } as CSSProperties}
+          >
           {widgetsTab && (
-            <SettingsSection title={t('wingman.widgets.preview.title')} ariaLabel={t('wingman.widgets.preview.title')} boxClassName={styles.previewBox}>
+            <div ref={workspace.previewBlockRef}>
+            <SettingsSection
+              title={t('wingman.widgets.preview.title')}
+              ariaLabel={t('wingman.widgets.preview.title')}
+              action={<WingmanPreviewSizeChips workspace={workspace} />}
+              boxClassName={styles.previewBox}
+            >
               <WingmanWidgetsPreviewPane workspace={workspace} />
             </SettingsSection>
+            </div>
           )}
           <SettingsSection title={t('wingman.chat.title')} ariaLabel={t('wingman.chat.title')} fill flush className={styles.chatSection} boxClassName={styles.chat}>
             <div

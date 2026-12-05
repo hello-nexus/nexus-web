@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import classNames from 'classnames';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
@@ -20,13 +20,10 @@ import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { WingmanWidgetAccess, WingmanWidgetApprovalNotice, useFailureToast } from './WingmanWidgetsSection';
 import { WingmanWidgetPreview } from './WingmanWidgetPreview';
-import { orderWidgets, placedSizeOf, previewSize, previewSizes, widgetExchangeIds } from './widgetsWorkspace';
+import { DEFAULT_PREVIEW_CHROME, orderWidgets, placedSizeOf, previewSize, previewStageHeight, previewSizes, widgetExchangeIds } from './widgetsWorkspace';
 import { useDashboardLayoutRead } from './useDashboardLayoutRead';
 import historyStyles from './WingmanHistoryPanel.module.scss';
 import styles from './WingmanWidgetsTab.module.scss';
-
-// A two-row dashboard tile at its natural size; a taller size shrinks to fit.
-const PREVIEW_HEIGHT = 184;
 
 // The service's name limit.
 const WIDGET_NAME_MAX = 40;
@@ -66,6 +63,20 @@ export function useWidgetsWorkspace(enabled: boolean, exchanges: readonly Wingma
   // Pressing + leaves no widget selected, so the preview shows its empty state and the composer asks for a new one.
   const selected = createNew ? null : widgets.find(w => w.id === selectedId) ?? widgets[0] ?? null;
   const dashboardLayout = useDashboardLayoutRead(enabled);
+  // A pick belongs to the widget it was made on, so selecting another widget starts from its own default.
+  const [picked, setPicked] = useState<{ id: string; size: string } | null>(null);
+  const sizes = selected ? previewSizes(selected) : [];
+  const size = selected ? previewSize(selected, placedSizeOf(dashboardLayout, selected.id), picked?.id === selected.id ? picked.size : null) : null;
+  // The column the preview and the chat share: its own height, not the window's, decides how tall the preview may be.
+  const [columnHeight, setColumnHeight] = useState(0);
+  const columnRef = useObservedRef(useCallback((el: HTMLElement) => setColumnHeight(el.clientHeight), []));
+  // What the preview section takes besides the stage (title row, padding, an approval notice), measured so a taller header counts.
+  const [chrome, setChrome] = useState(DEFAULT_PREVIEW_CHROME);
+  const previewBlockRef = useObservedRef(useCallback((el: HTMLElement) => {
+    const stage = el.querySelector<HTMLElement>('[data-preview-stage]');
+    if (stage) setChrome(el.offsetHeight - stage.offsetHeight);
+  }, []));
+  const stageHeight = previewStageHeight(size ?? '2x2', columnHeight, chrome);
   const select = useCallback((id: string) => { setSelectedId(id); setCreateNew(false); }, []);
 
   return {
@@ -76,6 +87,13 @@ export function useWidgetsWorkspace(enabled: boolean, exchanges: readonly Wingma
     changing: selected,
     /** The size the widget is placed at on the dashboard, or null. */
     placedSizeFor: (id: string) => placedSizeOf(dashboardLayout, id),
+    /** The sizes the preview switches between, the one it shows, and the stage height that size takes. */
+    sizes,
+    size,
+    stageHeight,
+    columnRef,
+    previewBlockRef,
+    chooseSize: (next: string) => { if (selected) setPicked({ id: selected.id, size: next }); },
     exchangeIdFor: (id: string) => exchangeIds.get(id) ?? null,
     select,
     startNew: () => setCreateNew(true),
@@ -84,29 +102,47 @@ export function useWidgetsWorkspace(enabled: boolean, exchanges: readonly Wingma
 
 type Workspace = ReturnType<typeof useWidgetsWorkspace>;
 
+/** A callback ref that runs `measure` on the element now and whenever it resizes, and stops when it detaches. */
+function useObservedRef(measure: (el: HTMLElement) => void) {
+  const observer = useRef<ResizeObserver | null>(null);
+  return useCallback((el: HTMLElement | null) => {
+    observer.current?.disconnect();
+    observer.current = null;
+    if (!el) return;
+    const update = () => measure(el);
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    observer.current = new ResizeObserver(update);
+    observer.current.observe(el);
+  }, [measure]);
+}
+
+/** The preview's size chips, for the "Preview" section header's right-hand slot. Nothing for a widget with one size. */
+export function WingmanPreviewSizeChips({ workspace }: { workspace: Workspace }) {
+  const { t } = useTranslation();
+  const { sizes, size, chooseSize } = workspace;
+  if (!size || sizes.length <= 1) return null;
+  return (
+    <ChipGroup
+      ariaLabel={t('wingman.widgets.preview.size')}
+      options={sizes.map(s => ({ key: s, label: s }))}
+      activeKey={size}
+      onChange={chooseSize}
+    />
+  );
+}
+
 /** The selected widget running live, pinned above the log, with its pending approval beside it. */
 export function WingmanWidgetsPreviewPane({ workspace }: { workspace: Workspace }) {
   const { t } = useTranslation();
-  const { selected, api } = workspace;
-  // A pick belongs to the widget it was made on, so selecting another widget starts from its own default.
-  const [picked, setPicked] = useState<{ id: string; size: string } | null>(null);
-  const sizes = selected ? previewSizes(selected) : [];
-  const size = selected ? previewSize(selected, workspace.placedSizeFor(selected.id), picked?.id === selected.id ? picked.size : null) : null;
+  const { selected, api, size, stageHeight } = workspace;
   return (
     <div className={styles.previewPane}>
       {selected && <WingmanWidgetApprovalNotice widget={selected} api={api} />}
-      {selected && size && sizes.length > 1 && (
-        <ChipGroup
-          className={styles.sizePicker}
-          ariaLabel={t('wingman.widgets.preview.size')}
-          options={sizes.map(s => ({ key: s, label: s }))}
-          activeKey={size}
-          onChange={(next) => setPicked({ id: selected.id, size: next })}
-        />
-      )}
       <div
         className={styles.previewStage}
-        style={{ height: PREVIEW_HEIGHT }}
+        style={{ height: stageHeight }}
+        data-preview-stage
         role="region"
         aria-label={selected ? t('wingman.widgets.preview.label', { name: selected.name }) : t('wingman.widgets.preview.empty')}
       >
@@ -115,7 +151,7 @@ export function WingmanWidgetsPreviewPane({ workspace }: { workspace: Workspace 
             appId={selected.id}
             size={size as PanelWidgetSize}
             label={selected.name}
-            maxHeight={PREVIEW_HEIGHT}
+            maxHeight={stageHeight}
             grantsKey={selected.approved.hosts.join(',')}
           />
         ) : (

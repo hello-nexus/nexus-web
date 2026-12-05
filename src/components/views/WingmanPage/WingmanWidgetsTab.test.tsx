@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({
@@ -44,7 +44,8 @@ vi.mock('./WingmanWidgetPreview', () => ({
 import {
   approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, renameWingmanWidget, revokeWingmanWidget, type WingmanWidget,
 } from '../../../api/wingmanWidgets';
-import { useWidgetsWorkspace, WingmanWidgetsList, WingmanWidgetsPreviewPane } from './WingmanWidgetsTab';
+import { CHAT_MIN_HEIGHT } from './widgetsWorkspace';
+import { useWidgetsWorkspace, WingmanPreviewSizeChips, WingmanWidgetsList, WingmanWidgetsPreviewPane } from './WingmanWidgetsTab';
 import type { WingmanExchange } from '../../../api/wingman';
 
 function widget(over: Partial<WingmanWidget> = {}): WingmanWidget {
@@ -79,10 +80,13 @@ function Harness({ exchanges = [] }: { exchanges?: WingmanExchange[] }) {
   const workspace = useWidgetsWorkspace(true, exchanges);
   useEffect(() => { probe.current = workspace; });
   return (
-    <>
-      <WingmanWidgetsPreviewPane workspace={workspace} />
+    <div ref={workspace.columnRef}>
+      <div data-testid="chips"><WingmanPreviewSizeChips workspace={workspace} /></div>
+      <div ref={workspace.previewBlockRef} data-preview-block>
+        <WingmanWidgetsPreviewPane workspace={workspace} />
+      </div>
       <WingmanWidgetsList workspace={workspace} onSelect={(id) => { onSelect(id); workspace.select(id); }} onAdd={onAdd} onNew={workspace.startNew} />
-    </>
+    </div>
   );
 }
 
@@ -92,6 +96,109 @@ beforeEach(() => {
   registry.reload.mockResolvedValue(true);
   topics.handlers.clear();
   probe.current = null;
+});
+
+// The column and the preview section are measured, not the window: a test sets the column's height, and the section is
+// its stage plus a fixed title row plus the approval notice when one shows.
+const column = vi.hoisted(() => ({ height: 0, observers: new Set<() => void>() }));
+const TITLE_ROW = 110;
+const NOTICE = 60;
+
+describe('preview size and layout', () => {
+  // jsdom has no layout: these getters stand in for it, and the originals come back afterwards.
+  const saved = {
+    clientHeight: Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight'),
+    offsetHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight'),
+  };
+  beforeEach(() => {
+    column.observers.clear();
+    vi.stubGlobal('ResizeObserver', class {
+      private readonly cb: () => void;
+      constructor(cb: () => void) { this.cb = cb; }
+      observe() { column.observers.add(this.cb); }
+      disconnect() { column.observers.delete(this.cb); }
+    });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => column.height });
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (this.hasAttribute('data-preview-stage')) return Number.parseInt(this.style.height, 10) || 0;
+        if (this.hasAttribute('data-preview-block')) {
+          const stage = this.querySelector<HTMLElement>('[data-preview-stage]');
+          const notice = this.textContent?.includes('wingman.widgets.approvalTitle') ? NOTICE : 0;
+          return (stage ? Number.parseInt(stage.style.height, 10) || 0 : 0) + TITLE_ROW + notice;
+        }
+        return 0;
+      },
+    });
+  });
+  afterEach(() => {
+    delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+    if (saved.clientHeight) Object.defineProperty(Element.prototype, 'clientHeight', saved.clientHeight);
+    if (saved.offsetHeight) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', saved.offsetHeight);
+    else delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
+    column.height = 0;
+    vi.unstubAllGlobals();
+  });
+  // The browser reports a resize when the section's content changes; jsdom has no layout, so the test does.
+  const resized = () => act(() => { column.observers.forEach(cb => cb()); });
+
+  const big = widget({ id: 'local.wingman.big', name: 'Big', sizes: ['2x2', '4x2', '4x4'], defaultSize: '2x2', pending: { hosts: [] } });
+  const stageHeight = () => Number.parseInt((screen.getByRole('region', { name: /wingman\.widgets\.preview\.label/ }) as HTMLElement).style.height, 10);
+  // What the chat has left of the column, from the heights the DOM carries.
+  const pick = (size: string) => fireEvent.click(within(screen.getByRole('radiogroup', { name: 'wingman.widgets.preview.size' })).getByRole('radio', { name: size }));
+  const blockHeight = () => (document.querySelector('[data-preview-block]') as HTMLElement).offsetHeight;
+
+  it('makes the preview taller at 4x4 (square, true aspect) and leaves the chat less; 2x2 and 4x2 keep their own heights', async () => {
+    column.height = 1200;
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([big]);
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.big 2x2 max=186'));
+    const small = { stage: stageHeight(), chat: column.height - blockHeight() };
+
+    pick('4x2');
+    expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.big 4x2 max=186');
+    expect(stageHeight()).toBe(small.stage);
+
+    pick('4x4');
+    expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.big 4x4 max=378');
+    expect(stageHeight()).toBe(378);
+    expect(stageHeight()).toBeGreaterThan(small.stage);
+    expect(column.height - blockHeight()).toBeLessThan(small.chat);
+  });
+
+  it('caps the preview in a short column and keeps the chat at its minimum', async () => {
+    column.height = 560;
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([big]);
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByTestId('preview')).toBeInTheDocument());
+    pick('4x4');
+    expect(stageHeight()).toBeLessThan(378);
+    expect(stageHeight()).toBeGreaterThanOrEqual(120);
+    expect(column.height - blockHeight()).toBeGreaterThanOrEqual(CHAT_MIN_HEIGHT);
+  });
+
+  it('counts the pending-approval notice in what the preview section takes, so the chat still keeps its minimum', async () => {
+    column.height = 600;
+    const withNotice = widget({ id: 'local.wingman.big', name: 'Big', sizes: ['2x2', '4x2', '4x4'], defaultSize: '2x2' });
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([withNotice]);
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByText(/wingman\.widgets\.approvalTitle/)).toBeInTheDocument());
+    resized();
+    pick('4x4');
+    resized();
+    // The notice's height comes off the stage, so the chat keeps its minimum.
+    expect(stageHeight()).toBe(Math.max(120, 600 - (TITLE_ROW + NOTICE) - CHAT_MIN_HEIGHT));
+    expect(column.height - blockHeight()).toBeGreaterThanOrEqual(CHAT_MIN_HEIGHT);
+  });
+
+  it('puts the size chips in the section header slot, not in the preview pane', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([big]);
+    render(<Harness />);
+    const chips = await screen.findByTestId('chips');
+    expect(within(chips).getAllByRole('radio').map(r => r.textContent)).toEqual(['2x2', '4x2', '4x4']);
+    expect(within(screen.getByRole('region', { name: /wingman\.widgets\.preview\.label/ })).queryByRole('radiogroup')).toBeNull();
+  });
 });
 
 describe('preview size picker', () => {
@@ -136,7 +243,7 @@ describe('widgets workspace', () => {
     render(<Harness />);
     expect(await screen.findByText('wingman.widgets.list.empty')).toBeInTheDocument();
     const stage = screen.getByRole('region', { name: 'wingman.widgets.preview.empty' });
-    expect(stage).toHaveStyle({ height: '184px' });
+    expect(stage).toHaveStyle({ height: '186px' });
     expect(screen.queryByTestId('preview')).toBeNull();
     expect(probe.current?.changing).toBeNull();
   });
@@ -145,7 +252,7 @@ describe('widgets workspace', () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), cpu]);
     const exchanges = [authored('e1', 'create_widget', { id: 'weather' }), authored('e2', 'create_widget', { id: 'cpu' })];
     render(<Harness exchanges={exchanges} />);
-    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu 2x2 max=184'));
+    await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu 2x2 max=186'));
     const entries = screen.getAllByRole('button', { pressed: undefined }).filter(b => b.hasAttribute('aria-pressed'));
     expect(entries.map(b => b.textContent)).toEqual(['CPU', 'Weatherwingman.widgets.waiting']);
     expect(entries[0]).toHaveAttribute('aria-pressed', 'true');

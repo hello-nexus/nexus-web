@@ -4,6 +4,8 @@ import { typeForMarketplace } from '../../../widgets/marketplaceRegistry';
 import { wingmanWidgetSizes } from '../../../widgets/wingmanSizes';
 import type { PanelLayout } from '../../../panel/types';
 import { MAX_ASK_CHARS } from './wingmanUtils';
+import { sizeToSpan } from '../../../panel/engine/grid';
+import { previewFit } from '../../../panel/widgets/common/widgetPreviewFit';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
@@ -77,4 +79,24 @@ export function previewSize(widget: Pick<WingmanWidget, 'sizes' | 'defaultSize'>
   if (picked && offered.includes(picked)) return picked;
   if (placed && offered.includes(placed)) return placed;
   return offered.includes(widget.defaultSize) ? widget.defaultSize : offered[0];
+}
+
+/** Until the preview section has been measured: its title row, box padding and gaps around the stage. */
+export const DEFAULT_PREVIEW_CHROME = 96;
+/** The chat never gets less than this; the column scrolls instead. */
+export const CHAT_MIN_HEIGHT = 200;
+/** In a short column the preview shrinks to this at the least. */
+export const MIN_STAGE_HEIGHT = 120;
+
+/**
+ * Height of the preview stage for a size in a column of this height, where `chrome` is what the preview section
+ * takes besides the stage (measured, so an approval notice or a taller header counts). The stage takes the
+ * widget's own height at that size (the panel edit view's preview box, so 4x4 is square and taller than 2x2
+ * and 4x2), never more than leaves the chat its minimum. A column height of 0 means unmeasured: no cap.
+ */
+export function previewStageHeight(size: string, columnHeight: number, chrome: number = DEFAULT_PREVIEW_CHROME): number {
+  const span = sizeToSpan(size);
+  const natural = previewFit(span.cols, span.rows).height;
+  if (columnHeight <= 0) return natural;
+  return Math.max(MIN_STAGE_HEIGHT, Math.min(natural, columnHeight - chrome - CHAT_MIN_HEIGHT));
 }
