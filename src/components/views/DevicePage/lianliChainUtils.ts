@@ -79,3 +79,11 @@ export function numberDuplicateTitles(titles: readonly string[]): string[] {
     return (total.get(title) ?? 0) > 1 && n > 1 ? `${title} ${n}` : title;
   });
 }
+
+const CHAIN_LIGHTING_ANCHOR_PREFIX = 'lianli-chain-lighting-';
+
+/** Anchor of a chain's section on the device page's Lighting tab. */
+export const lianLiChainLightingAnchor = (mac: string): string => `${CHAIN_LIGHTING_ANCHOR_PREFIX}${mac}`;
+
+/** The anchor belongs to a chain section, which only the Lighting tab renders. */
+export const isLianLiChainLightingAnchor = (id: string): boolean => id.startsWith(CHAIN_LIGHTING_ANCHOR_PREFIX);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Lock, Plus, SatelliteDish } from 'lucide-react';
+import { Lock, SatelliteDish } from 'lucide-react';
 import {
   DndContext, DragOverlay, MeasuringStrategy, PointerSensor, type PointerSensorOptions,
   useSensor, useSensors,
@@ -60,7 +60,7 @@ import { panelHostKeys, usePanelActivatable, usePanelFrost, usePanelHitTest, use
 import { panelHostAvailable, panelHitTestBound } from './device/panelHostBridge';
 import { PanelPager } from './chrome/PanelPager';
 import { PanelPageIndicator } from './chrome/PanelPageIndicator';
-import { PanelActionsTray } from './chrome/PanelActionsTray';
+import { PanelActionsTray, PanelAddWidgetTile } from './chrome/PanelActionsTray';
 import { PanelControlCenter } from './chrome/PanelControlCenter';
 import { PanelScreenSleep } from './chrome/PanelScreenSleep';
 import { PanelSwipeHint } from './chrome/PanelSwipeHint';
@@ -2662,10 +2662,7 @@ export function PanelContent({
                       )}
                       {mouseEditable && page.widgets.length === 0 && (
                         <div className={styles.emptyPageAction} data-panel-hit="true">
-                          <button type="button" className="chip-action" onClick={() => openSheet('catalog')}>
-                            <Plus size={14} aria-hidden />
-                            <span>{t('panel.addWidgets')}</span>
-                          </button>
+                          <PanelAddWidgetTile large onPress={() => openSheet('catalog')} />
                         </div>
                       )}
                     </>

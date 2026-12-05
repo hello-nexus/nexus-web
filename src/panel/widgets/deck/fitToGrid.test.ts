@@ -11,6 +11,7 @@ interface FitToGridVectorCase {
   targetCols: number;
   targetRows: number;
   targetKind: FitGridTarget['kind'];
+  pageNav?: boolean;
   preset: DeckConfig;
   expected: DeckConfig;
 }
@@ -18,10 +19,10 @@ interface FitToGridVectorCase {
 const { cases } = vectorsFile as { description: string; cases: FitToGridVectorCase[] };
 
 describe('fitToGrid (shared vectors, mirrored in nexus-service/tests/Deck/fitToGrid.vectors.json)', () => {
-  it.each(cases)('$name', ({ presetCols, presetRows, targetCols, targetRows, targetKind, preset, expected }) => {
+  it.each(cases)('$name', ({ presetCols, presetRows, targetCols, targetRows, targetKind, pageNav, preset, expected }) => {
     const result = fitToGrid(
       { cols: presetCols, rows: presetRows, deck: preset },
-      { cols: targetCols, rows: targetRows, kind: targetKind },
+      { cols: targetCols, rows: targetRows, kind: targetKind, pageNav },
     );
     expect(result).toEqual(expected);
   });
