@@ -343,7 +343,10 @@ describe('gen-reference CLI', () => {
 });
 
 describe('Wingman guide shapes', () => {
-  const guide = read(join(SDK, 'docs', 'wingman', 'guide.md'));
+  const core = read(join(SDK, 'docs', 'wingman', 'guide.md'));
+  const bundle = JSON.parse(read(join(SDK, 'docs', 'wingman', 'sections.json'))) as { sections: { name: string; text: string }[] };
+  const sectionText = (name: string) => bundle.sections.find((x) => x.name === name)!.text;
+  const guide = `${core}\n${bundle.sections.map((x) => x.text).join('\n')}`;
   const catalog = JSON.parse(read(join(SDK, 'docs', 'catalog.json')));
   const policy = JSON.parse(read(join(SDK, 'docs', 'wingman', 'policy.json')));
 
@@ -363,7 +366,7 @@ describe('Wingman guide shapes', () => {
   })();
 
   const shapesInGuide = (() => {
-    const text = guide.slice(guide.indexOf('OBJECT SHAPES'), guide.indexOf('ICON NAMES'));
+    const text = sectionText('shapes');
     const types = new Map<string, Map<string, boolean>>();
     let current: Map<string, boolean> | null = null;
     for (const line of text.split('\n')) {
@@ -404,5 +407,32 @@ describe('Wingman guide shapes', () => {
 
   it('shows the tab item fields that a widget got wrong', () => {
     expect(guide).toMatch(/- TabsTab\n {2}key\*: string\n {2}label\*: string/);
+  });
+});
+
+describe('Wingman guide size budget', () => {
+  const dir = join(SDK, 'docs', 'wingman');
+  const plan = JSON.parse(read(join(dir, 'guide-plan.json'))) as { coreMaxBytes: number; sectionMaxBytes: number; sections: { name: string; summary: string; actionGroups?: string[] }[] };
+  const policy = JSON.parse(read(join(dir, 'policy.json'))) as { dispatchCeiling: string[] };
+  const bundle = JSON.parse(read(join(dir, 'sections.json'))) as { sections: { name: string; text: string }[] };
+  const core = read(join(dir, 'guide.md'));
+
+  it('keeps the default guide inside the byte budget the claude CLI MCP cap needs', () => {
+    expect(plan.coreMaxBytes).toBeGreaterThan(0);
+    expect(Buffer.byteLength(core)).toBeLessThanOrEqual(plan.coreMaxBytes);
+  });
+
+  it('keeps every section inside its byte budget', () => {
+    expect(bundle.sections.map((x) => x.name)).toEqual(plan.sections.map((x) => x.name));
+    for (const x of bundle.sections) expect(Buffer.byteLength(x.text), x.name).toBeLessThanOrEqual(plan.sectionMaxBytes);
+  });
+
+  it('lists every section in the core, and every dispatch action in exactly one actions section', () => {
+    for (const x of plan.sections) expect(core, x.name).toContain(`- ${x.name}: `);
+    for (const n of policy.dispatchCeiling) {
+      const holders = bundle.sections.filter((x) => x.text.includes(`\n- ${n} (`));
+      expect(holders.map((x) => x.name), n).toHaveLength(1);
+      expect(core, n).toContain(n);
+    }
   });
 });
