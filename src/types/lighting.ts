@@ -347,9 +347,9 @@ export const EFFECTS: EffectDef[] = [
       { name: 'u_softness', label: 'Softness', labelKey: 'lighting.controls.param.softness' },
       { name: 'u_arms',     label: 'Arms', labelKey: 'lighting.controls.param.arms' },
   ]},
-  // A loading bar: fills in, holds full, drains, repeats. Speed paces the fill; hold is in seconds at speed 1.
+  // A loading bar: fills in, holds full, drains, repeats. Speed paces the fill; hold is real seconds at any non-zero speed.
   { key: 'progressbar',  labelKey: 'lighting.controls.progressbar',
-     colors: [{ id: 'a', labelKey: 'lighting.controls.progressFill' }, { id: 'b', labelKey: 'lighting.controls.fillBackground' }], params: [
+     colors: [{ id: 'a', labelKey: 'lighting.controls.param.fill' }, { id: 'b', labelKey: 'lighting.controls.fillBackground' }], params: [
       { name: 'u_softness',  label: 'Softness', labelKey: 'lighting.controls.param.softness' },
       { name: 'u_hold',      label: 'Hold', labelKey: 'lighting.controls.param.hold' },
       { name: 'u_drain',     label: 'Drain speed', labelKey: 'lighting.controls.param.drain' },

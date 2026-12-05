@@ -63,11 +63,13 @@ function fillAt(params: { speed?: number; softness?: number; hold?: number; drai
     },
   };
   const run = new Function('t', 'x', ...Object.keys(glsl), `let f = 0; ${code}; return f;`);
-  return (t: number, x: number) => run(t, x, ...Object.values(glsl)) as number;
+  // The shader starts half a fill in; undo that so t = 0 is the empty start, except at speed 0 where the offset is the point.
+  const start = p.speed === 0 ? 0 : 0.5 / (Math.abs(p.speed) * 0.25);
+  return (t: number, x: number) => run(t - start, x, ...Object.values(glsl)) as number;
 }
 
 describe('wipefill', () => {
-  // Defaults: a 4 second fill, 1 second hold, then a drain 3x faster than the fill.
+  // The default speed, hold and drain, in seconds: fill, end of hold, and end of drain.
   const FILL = 4;
   const HOLD_END = 5;
   const CYCLE = HOLD_END + FILL / 3;
@@ -134,6 +136,13 @@ describe('wipefill', () => {
     for (const x of positions) expect(f(1 + CYCLE, x)).toBeCloseTo(f(1, x), 6);
     const twice = fillAt({ speed: 2 });
     for (const x of positions) expect(twice(1, x)).toBeCloseTo(f(2, x), 6);
+  });
+
+  it('freezes mid-fill at speed 0 with both colors showing', () => {
+    const f = fillAt({ speed: 0 });
+    expect(f(0, 0.1)).toBe(1);
+    expect(f(0, 0.9)).toBe(0);
+    expect(f(123, 0.1)).toBe(1);
   });
 
   it('leaves the wipe block as it shipped', () => {

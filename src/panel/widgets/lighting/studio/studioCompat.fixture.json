@@ -1622,7 +1622,7 @@
       "saturation": 1.3,
       "contrast": 0.8
     },
-    "sha256": "d17fa200eec64e3113b0182723d9a53a4e7ece903fecc6d71e624ac7afa7da6a"
+    "sha256": "30b6ea08b1110f8cfc035b6cc5f739d1ccbeacd098d7f4829f5966c06f6c9cf1"
   },
   "bare:zoom": {
     "recipe": {
@@ -2911,7 +2911,7 @@
       "saturation": 1.3,
       "contrast": 0.8
     },
-    "sha256": "6343bc7149df10bd54423983a792fb2272280efe7f5df907a4cfa90910648473"
+    "sha256": "18e1d1a3bba75807f0a472f4e926bf24bd7ba599fe7f7388a83293389da966ca"
   },
   "block:bands": {
     "recipe": {
@@ -4809,7 +4809,7 @@
       "saturation": 1.3,
       "contrast": 0.8
     },
-    "sha256": "fc027e79c7117bd2fe02d0d9c1e30dbb1ac9e4a37bed1bbfb0f60941d9a5bb5d"
+    "sha256": "9cf9c8a8cc1ac81db0eb3deafb73aefad2ba2bfd7a5504765a889476d942713b"
   },
   "block:zoom": {
     "recipe": {
@@ -6320,7 +6320,7 @@
         }
       ]
     },
-    "sha256": "47bc255e376632dfa4bedae1b7a3c0773bac9edadeead77b870bef6dee1a3553"
+    "sha256": "b0ebd7e33513e91818b59c04980d2760c92589b163b5bf1ef96fce944a79c020"
   },
   "starter:pulseRings": {
     "recipe": {

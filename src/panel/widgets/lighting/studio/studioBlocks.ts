@@ -205,8 +205,7 @@ export const STUDIO_BLOCKS: readonly StudioBlockDef[] = [
     ].join('\n'),
   },
   {
-    // The Fill mode of the wipe: a loading bar. Color A fills in over B along x, holds full, then drains,
-    // and repeats. It is its own type because a new param on `wipe` would change the shader of every saved wipe.
+    // A loading bar: color A fills in over B along x, holds full, then drains, and repeats. It is its own type because a new param on `wipe` would change the shader of every saved wipe.
     // The cycle runs in fill lengths: 1 to fill, `hold` seconds as fill lengths, then 1 / drain to empty.
     // Both edges overrun the strip by their width so the soft band fully clears at the end of the fill and the drain.
     type: 'wipefill', stage: 'pattern', cost: 1,
@@ -226,7 +225,8 @@ export const STUDIO_BLOCKS: readonly StudioBlockDef[] = [
       'else { x = fract(atan(p.y, p.x) / 6.2831853 + 0.25); }',
       'if ($speed < 0.0) x = 1.0 - x;',
       'float rate = abs($speed) * 0.25; float hl = $hold * rate; float dr = $drain; float w = $softness;',
-      'float c = mod(t * rate, 1.0 + hl + 1.0 / dr);',
+      // The half-fill offset puts speed 0 mid-fill, so a frozen frame shows both colors.
+      'float c = mod(t * rate + 0.5, 1.0 + hl + 1.0 / dr);',
       'if (c < 1.0) { float e = c * (1.0 + w); f = 1.0 - smoothstep(e - w, e, x); }',
       'else if (c < 1.0 + hl) { f = 1.0; }',
       'else {',
