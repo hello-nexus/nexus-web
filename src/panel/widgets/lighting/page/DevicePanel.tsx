@@ -506,6 +506,7 @@ export function DevicePanel({ devices, allDevices, hidingUncontrolled = false, f
       stacked={stacked}
       selected={selectedIds.has(d.id)}
       ledPick={ledPickFor(d.id)}
+      ledPickOnly={!!pins?.[d.id]}
       ledFullscreen={ledFullscreen}
       indent={indent}
       onSelect={additive => handleZoneSelect(d.id, additive)}

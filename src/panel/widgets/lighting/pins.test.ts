@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  animatePin, colorPin, MIRROR_PIN, paletteColorPin, pickerMarks, pinGridKey, pinHex, pinnedNamesByEffect,
+  animatePin, colorPin, MEDIA_PIN, MIRROR_PIN, paletteColorPin, pickerMarks, pinGridKey, pinHex, pinnedNamesByEffect,
   clearLegacyLightingKeys, pinModeTargetLabel, pinSignature, pinStripPick, pinTargetLabel, pressReach, isPickTarget, selectAllEligible, selectionPin, staticLookPin,
   tabPressChangesNothing, withPins, selectionWithoutUnpinned, reconcileSelectionTab,
 } from './pins';
+import type { Pin } from '../../../api/lighting';
 import { defaultStateFor } from '../../../types/lighting';
 import { withStacked } from './page/deviceStacks';
 import { paletteColor, paletteKey } from '../../../types/lightingPalette';
@@ -99,9 +100,17 @@ describe('grid key and strip pick', () => {
     expect(pinGridKey(animatePin('plasma'))).toBe('plasma');
   });
 
-  it('a mirror pin has no strip fallback', () => {
+  it('mirror, media and animate pins have no still to fall back to', () => {
     expect(pinStripPick(MIRROR_PIN)).toBeNull();
-    expect(pinStripPick(animatePin('plasma'))).toMatchObject({ key: 'plasma', slot: 0 });
+    expect(pinStripPick(MEDIA_PIN)).toBeNull();
+    expect(pinStripPick(animatePin('plasma'))).toBeNull();
+  });
+
+  it('a static pin paints its own slot, never a defaulted slot 0', () => {
+    const pin: Pin = { kind: 'static', effect: 'stripes', slot: 2 };
+    expect(pinStripPick(pin)).toMatchObject({ key: 'stripes', slot: 2 });
+    expect(pinStripPick({ kind: 'static', effect: 'stripes' })).toBeNull();
+    expect(pinStripPick(colorPin('#123456'))).toMatchObject({ slot: 0, hex: '#123456' });
   });
 
   it('reads a static pin\'s color from the color or the hue', () => {
