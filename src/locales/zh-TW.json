@@ -7253,6 +7253,12 @@
   "wingman.widgets.preview.label": "{name} 即時預覽",
   "wingman.widgets.preview.size": "預覽大小",
   "wingman.widgets.preview.title": "預覽",
+  "wingman.widgets.rename": "重新命名",
+  "wingman.widgets.rename.empty": "請輸入名稱。",
+  "wingman.widgets.rename.failed": "無法重新命名小工具。",
+  "wingman.widgets.rename.label": "小工具名稱",
+  "wingman.widgets.rename.taken": "此名稱已被另一個小工具使用。請換一個名稱。",
+  "wingman.widgets.rename.title": "重新命名小工具",
   "wingman.widgets.revoke": "撤銷",
   "wingman.widgets.tab": "小工具",
   "wingman.widgets.waiting": "待處理"

@@ -7253,6 +7253,12 @@
   "wingman.widgets.preview.label": "{name} canlı önizleme",
   "wingman.widgets.preview.size": "Önizleme boyutu",
   "wingman.widgets.preview.title": "Önizleme",
+  "wingman.widgets.rename": "Yeniden adlandır",
+  "wingman.widgets.rename.empty": "Bir ad girin.",
+  "wingman.widgets.rename.failed": "Widget yeniden adlandırılamadı.",
+  "wingman.widgets.rename.label": "Widget adı",
+  "wingman.widgets.rename.taken": "Bu ad başka bir widget tarafından zaten kullanılıyor. Farklı bir ad seçin.",
+  "wingman.widgets.rename.title": "Widget'ı yeniden adlandır",
   "wingman.widgets.revoke": "İzni geri al",
   "wingman.widgets.tab": "Widget'lar",
   "wingman.widgets.waiting": "Bekliyor"

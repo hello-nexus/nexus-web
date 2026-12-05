@@ -7253,6 +7253,12 @@
   "wingman.widgets.preview.label": "Aperçu en direct de {name}",
   "wingman.widgets.preview.size": "Taille de l'aperçu",
   "wingman.widgets.preview.title": "Aperçu",
+  "wingman.widgets.rename": "Renommer",
+  "wingman.widgets.rename.empty": "Saisissez un nom.",
+  "wingman.widgets.rename.failed": "Impossible de renommer le widget.",
+  "wingman.widgets.rename.label": "Nom du widget",
+  "wingman.widgets.rename.taken": "Un autre widget utilise déjà ce nom. Choisissez un autre nom.",
+  "wingman.widgets.rename.title": "Renommer le widget",
   "wingman.widgets.revoke": "Révoquer",
   "wingman.widgets.tab": "Widgets",
   "wingman.widgets.waiting": "En attente"

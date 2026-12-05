@@ -7312,6 +7312,12 @@
   "wingman.widgets.preview.label": "Živý náhled widgetu {name}",
   "wingman.widgets.preview.size": "Velikost náhledu",
   "wingman.widgets.preview.title": "Náhled",
+  "wingman.widgets.rename": "Přejmenovat",
+  "wingman.widgets.rename.empty": "Zadejte název.",
+  "wingman.widgets.rename.failed": "Widget se nepodařilo přejmenovat.",
+  "wingman.widgets.rename.label": "Název widgetu",
+  "wingman.widgets.rename.taken": "Tento název už používá jiný widget. Zvolte jiný název.",
+  "wingman.widgets.rename.title": "Přejmenovat widget",
   "wingman.widgets.revoke": "Odvolat",
   "wingman.widgets.tab": "Widgety",
   "wingman.widgets.waiting": "Čeká"

@@ -7253,6 +7253,12 @@
   "wingman.widgets.preview.label": "{name} 실시간 미리보기",
   "wingman.widgets.preview.size": "미리보기 크기",
   "wingman.widgets.preview.title": "미리보기",
+  "wingman.widgets.rename": "이름 바꾸기",
+  "wingman.widgets.rename.empty": "이름을 입력하세요.",
+  "wingman.widgets.rename.failed": "위젯 이름을 바꾸지 못했습니다.",
+  "wingman.widgets.rename.label": "위젯 이름",
+  "wingman.widgets.rename.taken": "이 이름은 다른 위젯에서 이미 사용 중입니다. 다른 이름을 선택하세요.",
+  "wingman.widgets.rename.title": "위젯 이름 바꾸기",
   "wingman.widgets.revoke": "취소",
   "wingman.widgets.tab": "위젯",
   "wingman.widgets.waiting": "대기 중"

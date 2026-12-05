@@ -2,7 +2,7 @@
 // this client lists them, grants or revokes per-widget access, and forwards
 // their runtime errors so the model can read them back.
 
-import { deleteService, fetchService, postService } from './service';
+import { authFetchWithStatus, deleteService, fetchService, postService } from './service';
 import { getRenderCapture } from '../sandbox/renderCapture';
 
 export const WINGMAN_WIDGETS_TOPIC = 'wingman/widgets';
@@ -39,7 +39,6 @@ export interface WingmanWidget {
   id: string;
   name: string;
   version: string;
-  description?: string;
   sizes: string[];
   defaultSize: string;
   sensorsRead: string[];
@@ -81,6 +80,15 @@ export const approveWingmanWidget = (id: string, grant: WingmanWidgetGrant) =>
 
 export const revokeWingmanWidget = (id: string, grant: WingmanWidgetGrant) =>
   postService<WingmanWidget>(`${widgetPath(id)}/revoke`, grant);
+
+export type WingmanRenameResult = { kind: 'ok' } | { kind: 'taken' } | { kind: 'failed' };
+
+/** The only field a user edits. 409 means the name is taken; any other refusal is a failure. */
+export async function renameWingmanWidget(id: string, name: string): Promise<WingmanRenameResult> {
+  const { response, status } = await authFetchWithStatus(`${widgetPath(id)}/rename`, { method: 'POST', body: { name } });
+  if (status === 409) return { kind: 'taken' };
+  return response?.ok ? { kind: 'ok' } : { kind: 'failed' };
+}
 
 export const deleteWingmanWidget = (id: string) =>
   deleteService<{ error: boolean; msg: string }>(widgetPath(id));

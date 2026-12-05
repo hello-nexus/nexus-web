@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({
+    language: 'de',
     t: (key: string, params?: Record<string, string | number>) => {
       let text = key;
       if (params) for (const [k, v] of Object.entries(params)) text += ` ${k}=${v}`;
@@ -18,7 +19,9 @@ vi.mock('../../../api/wingmanWidgets', async (importActual) => ({
   approveWingmanWidget: vi.fn(),
   revokeWingmanWidget: vi.fn(),
   deleteWingmanWidget: vi.fn(),
+  renameWingmanWidget: vi.fn(),
 }));
+vi.mock('../../../lib/builtinWidgetNames.json', () => ({ default: { locales: { en: ['Clock'], de: ['Uhr'], fr: ['Horloge'] } } }));
 const registry = vi.hoisted(() => ({ reload: vi.fn(() => Promise.resolve(true)) }));
 vi.mock('../../../widgets/marketplaceRegistry', async (importActual) => ({
   ...(await importActual<typeof import('../../../widgets/marketplaceRegistry')>()),
@@ -39,14 +42,14 @@ vi.mock('./WingmanWidgetPreview', () => ({
 }));
 
 import {
-  approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, revokeWingmanWidget, type WingmanWidget,
+  approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, renameWingmanWidget, revokeWingmanWidget, type WingmanWidget,
 } from '../../../api/wingmanWidgets';
 import { useWidgetsWorkspace, WingmanWidgetsList, WingmanWidgetsPreviewPane } from './WingmanWidgetsTab';
 import type { WingmanExchange } from '../../../api/wingman';
 
 function widget(over: Partial<WingmanWidget> = {}): WingmanWidget {
   return {
-    id: 'local.wingman.weather', name: 'Weather', version: '1.0.0', description: 'Local forecast',
+    id: 'local.wingman.weather', name: 'Weather', version: '1.0.0',
     sizes: ['2x2', '4x2'], defaultSize: '4x2', sensorsRead: [], appData: false,
     requested: { hosts: ['api.open-meteo.com'] },
     approved: { hosts: [] },
@@ -59,7 +62,7 @@ const approvedAll = widget({
   approved: { hosts: ['api.open-meteo.com'] },
   pending: { hosts: [] },
 });
-const cpu = widget({ id: 'local.wingman.cpu', name: 'CPU', description: undefined, defaultSize: '2x2', pending: { hosts: [] } });
+const cpu = widget({ id: 'local.wingman.cpu', name: 'CPU', defaultSize: '2x2', pending: { hosts: [] } });
 
 function authored(id: string, tool: string, args: Record<string, unknown>): WingmanExchange {
   return {
@@ -174,6 +177,70 @@ describe('widgets workspace', () => {
     expect(screen.queryByText('wingman.widgets.description')).toBeNull();
     expect(container.querySelector('[role="group"]')).toBeNull();
     expect(screen.queryByText(/wingman\.widgets\.example/)).toBeNull();
+  });
+
+  it('renders no description, even for a widget whose stored data still has one', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([{ ...widget(), description: 'live animated chart for any sensor' } as WingmanWidget]);
+    const { container } = render(<Harness />);
+    await screen.findByText('Weather');
+    expect(container.textContent).not.toContain('live animated chart');
+  });
+
+  describe('rename', () => {
+    async function openRename(list: WingmanWidget[] = [widget(), cpu]) {
+      vi.mocked(fetchWingmanWidgets).mockResolvedValue(list);
+      render(<Harness />);
+      await screen.findByText('Weather');
+      fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.rename' }));
+      return screen.getByRole('textbox');
+    }
+    const confirm = () => screen.getAllByRole('button', { name: 'wingman.widgets.rename' }).at(-1)!;
+
+    it.each([
+      ['another Wingman widget, any case and padding', '  cpu '],
+      ['a built-in widget', 'CLOCK'],
+      ['a built-in widget name in the current UI language', 'uhr'],
+    ])('blocks a name that is taken by %s, with an inline error and no request', async (_label, typed) => {
+      const input = await openRename();
+      fireEvent.change(input, { target: { value: typed } });
+      fireEvent.click(confirm());
+      expect(await screen.findByText('wingman.widgets.rename.taken')).toBeInTheDocument();
+      expect(renameWingmanWidget).not.toHaveBeenCalled();
+    });
+
+    it('does not block a name that only another locale gives a built-in widget', async () => {
+      vi.mocked(renameWingmanWidget).mockResolvedValue({ kind: 'ok' });
+      const input = await openRename();
+      fireEvent.change(input, { target: { value: 'Horloge' } });
+      fireEvent.click(confirm());
+      await waitFor(() => expect(renameWingmanWidget).toHaveBeenCalledExactlyOnceWith('local.wingman.weather', 'Horloge'));
+    });
+
+    it('blocks an empty name', async () => {
+      const input = await openRename();
+      fireEvent.change(input, { target: { value: '   ' } });
+      fireEvent.click(confirm());
+      expect(await screen.findByText('wingman.widgets.rename.empty')).toBeInTheDocument();
+      expect(renameWingmanWidget).not.toHaveBeenCalled();
+    });
+
+    it('allows the widget\'s own name with a case change, and sends the trimmed name', async () => {
+      vi.mocked(renameWingmanWidget).mockResolvedValue({ kind: 'ok' });
+      const input = await openRename();
+      fireEvent.change(input, { target: { value: ' WEATHER ' } });
+      fireEvent.click(confirm());
+      await waitFor(() => expect(renameWingmanWidget).toHaveBeenCalledExactlyOnceWith('local.wingman.weather', 'WEATHER'));
+      await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    });
+
+    it('shows the service refusal inline and keeps the prompt open', async () => {
+      vi.mocked(renameWingmanWidget).mockResolvedValue({ kind: 'taken' });
+      const input = await openRename();
+      fireEvent.change(input, { target: { value: 'Forecast' } });
+      fireEvent.click(confirm());
+      expect(await screen.findByText('wingman.widgets.rename.taken')).toBeInTheDocument();
+      expect(screen.getByRole('textbox')).toBeInTheDocument();
+    });
   });
 
   it('takes the selection when a widget is created or changed, and refreshes the registry when apps change', async () => {

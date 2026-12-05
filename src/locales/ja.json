@@ -7253,6 +7253,12 @@
   "wingman.widgets.preview.label": "{name} のライブプレビュー",
   "wingman.widgets.preview.size": "プレビューのサイズ",
   "wingman.widgets.preview.title": "プレビュー",
+  "wingman.widgets.rename": "名前を変更",
+  "wingman.widgets.rename.empty": "名前を入力してください。",
+  "wingman.widgets.rename.failed": "ウィジェットの名前を変更できませんでした。",
+  "wingman.widgets.rename.label": "ウィジェット名",
+  "wingman.widgets.rename.taken": "この名前は別のウィジェットですでに使われています。別の名前を選んでください。",
+  "wingman.widgets.rename.title": "ウィジェットの名前を変更",
   "wingman.widgets.revoke": "取り消す",
   "wingman.widgets.tab": "ウィジェット",
   "wingman.widgets.waiting": "保留中"

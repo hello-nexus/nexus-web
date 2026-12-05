@@ -7312,6 +7312,12 @@
   "wingman.widgets.preview.label": "Podgląd na żywo: {name}",
   "wingman.widgets.preview.size": "Rozmiar podglądu",
   "wingman.widgets.preview.title": "Podgląd",
+  "wingman.widgets.rename": "Zmień nazwę",
+  "wingman.widgets.rename.empty": "Wpisz nazwę.",
+  "wingman.widgets.rename.failed": "Nie udało się zmienić nazwy widgetu.",
+  "wingman.widgets.rename.label": "Nazwa widgetu",
+  "wingman.widgets.rename.taken": "Ta nazwa jest już używana przez inny widget. Wybierz inną nazwę.",
+  "wingman.widgets.rename.title": "Zmień nazwę widgetu",
   "wingman.widgets.revoke": "Cofnij zgodę",
   "wingman.widgets.tab": "Widgety",
   "wingman.widgets.waiting": "Oczekuje"

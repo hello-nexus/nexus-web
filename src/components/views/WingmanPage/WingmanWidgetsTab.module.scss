@@ -42,13 +42,6 @@
   padding: 0 var(--space-sm) var(--space-sm);
 }
 
-.description {
-  @include text-caption;
-  margin: 0;
-  color: var(--text-dim);
-  overflow-wrap: anywhere;
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;

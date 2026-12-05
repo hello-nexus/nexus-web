@@ -32,7 +32,7 @@ import { WingmanWidgetApprovalNotice } from './WingmanWidgetsSection';
 
 function widget(over: Partial<WingmanWidget> = {}): WingmanWidget {
   return {
-    id: 'local.wingman.weather', name: 'Weather', version: '1.0.0', description: 'Local forecast',
+    id: 'local.wingman.weather', name: 'Weather', version: '1.0.0',
     sizes: ['2x2'], defaultSize: '2x2', sensorsRead: [], appData: false,
     requested: { hosts: ['api.open-meteo.com'] },
     approved: { hosts: [] },

@@ -7253,6 +7253,12 @@
   "wingman.widgets.preview.label": "Anteprime in direte di {name}",
   "wingman.widgets.preview.size": "Dimension de anteprime",
   "wingman.widgets.preview.title": "Anteprime",
+  "wingman.widgets.rename": "Cambie non",
+  "wingman.widgets.rename.empty": "Scrîf un non.",
+  "wingman.widgets.rename.failed": "Impussibil cambiâ il non al widget.",
+  "wingman.widgets.rename.label": "Non dal widget",
+  "wingman.widgets.rename.taken": "Chest non al è za doprât di un altri widget. Sielç un non diferent.",
+  "wingman.widgets.rename.title": "Cambie non al widget",
   "wingman.widgets.revoke": "Revoche",
   "wingman.widgets.tab": "Widget",
   "wingman.widgets.waiting": "In spiete"

@@ -7312,6 +7312,12 @@
   "wingman.widgets.preview.label": "Предпросмотр {name} в реальном времени",
   "wingman.widgets.preview.size": "Размер предпросмотра",
   "wingman.widgets.preview.title": "Предпросмотр",
+  "wingman.widgets.rename": "Переименовать",
+  "wingman.widgets.rename.empty": "Введите название.",
+  "wingman.widgets.rename.failed": "Не удалось переименовать виджет.",
+  "wingman.widgets.rename.label": "Название виджета",
+  "wingman.widgets.rename.taken": "Это название уже занято другим виджетом. Выберите другое название.",
+  "wingman.widgets.rename.title": "Переименовать виджет",
   "wingman.widgets.revoke": "Отозвать",
   "wingman.widgets.tab": "Виджеты",
   "wingman.widgets.waiting": "Ожидает"

@@ -7253,6 +7253,12 @@
   "wingman.widgets.preview.label": "{name} 实时预览",
   "wingman.widgets.preview.size": "预览尺寸",
   "wingman.widgets.preview.title": "预览",
+  "wingman.widgets.rename": "重命名",
+  "wingman.widgets.rename.empty": "请输入名称。",
+  "wingman.widgets.rename.failed": "无法重命名小组件。",
+  "wingman.widgets.rename.label": "小组件名称",
+  "wingman.widgets.rename.taken": "此名称已被另一个小组件使用。请换一个名称。",
+  "wingman.widgets.rename.title": "重命名小组件",
   "wingman.widgets.revoke": "撤销",
   "wingman.widgets.tab": "小组件",
   "wingman.widgets.waiting": "待处理"

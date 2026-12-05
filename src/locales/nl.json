@@ -7253,6 +7253,12 @@
   "wingman.widgets.preview.label": "Livevoorbeeld van {name}",
   "wingman.widgets.preview.size": "Voorbeeldgrootte",
   "wingman.widgets.preview.title": "Voorbeeld",
+  "wingman.widgets.rename": "Hernoemen",
+  "wingman.widgets.rename.empty": "Voer een naam in.",
+  "wingman.widgets.rename.failed": "De widget kon niet worden hernoemd.",
+  "wingman.widgets.rename.label": "Naam van de widget",
+  "wingman.widgets.rename.taken": "Deze naam wordt al door een andere widget gebruikt. Kies een andere naam.",
+  "wingman.widgets.rename.title": "Widget hernoemen",
   "wingman.widgets.revoke": "Intrekken",
   "wingman.widgets.tab": "Widgets",
   "wingman.widgets.waiting": "In afwachting"

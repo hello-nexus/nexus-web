@@ -34,6 +34,8 @@ function withWingmanSizes(listing: AppInstalledListing): AppInstalledListing {
   const sizes = wingmanWidgetSizes(listing.sizes);
   return {
     ...listing,
+    // Nothing the user did not write: a description an older widget still carries is never shown.
+    description: undefined,
     sizes,
     defaultSize: listing.defaultSize && sizes.includes(listing.defaultSize) ? listing.defaultSize : sizes[0],
     ...(listing.gridSizes ? { gridSizes: listing.gridSizes.filter(size => sizes.includes(size)) } : {}),
