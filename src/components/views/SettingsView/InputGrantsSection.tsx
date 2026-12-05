@@ -6,6 +6,7 @@ import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { useToastSafe } from '../../common/Toast/Toast';
 import { revokeInputGrant } from '../../../api/appSources';
 import { useTranslation } from '../../../lib/i18n';
+import { safeAppName } from '../../../sandbox/AppConfirmHost';
 import { getAllMarketplaceListings, reloadMarketplaceApps, subscribeMarketplaceRegistry } from '../../../widgets/marketplaceRegistry';
 
 /** The local apps the user allowed to press keys and type text without asking each time, each with a way to take that back. Absent while there are none. */
@@ -33,7 +34,7 @@ export function InputGrantsSection() {
   return (
     <SettingsSection title={t('settings.inputGrants.title')} description={t('settings.inputGrants.description')}>
       {granted.map((listing) => (
-        <SettingRow key={listing.id} label={listing.name} description={listing.id}>
+        <SettingRow key={listing.id} label={safeAppName(listing.name) || listing.id} description={listing.id}>
           <Button size="sm" tone="ghost" icon={<Undo2 size={14} aria-hidden />} disabled={busy === listing.id} onClick={() => { void revoke(listing.id); }}>
             {t('wingman.widgets.revoke')}
           </Button>

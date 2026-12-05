@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UiSettingsProvider } from '../../../hooks/useUiSettings';
@@ -248,6 +248,29 @@ describe('CoolingPage duty drag with slow writes', () => {
     await waitFor(() => expect(applyProfile).toHaveBeenCalledWith('off', 'undo'));
     await settleAll();
     expect(offReverts()).toBe(1);
+  }, 20000);
+
+  it('puts the Off tab back even when the page unmounted before the refusals answered', async () => {
+    const { resolvers } = await offDragReleased();
+    await waitFor(() => expect(applyProfile).toHaveBeenCalledWith('custom', 'exit-off'));
+    cleanup();
+    for (const r of resolvers) r(null);
+    await waitFor(() => expect(applyProfile).toHaveBeenCalledWith('off', 'undo'));
+    await settleAll();
+    expect(offReverts()).toBe(1);
+  }, 20000);
+
+  it('does not revive the entry on a page remounted inside the write window', async () => {
+    const { resolvers } = await offDragReleased();
+    await waitFor(() => expect(applyProfile).toHaveBeenCalledWith('custom', 'exit-off'));
+    cleanup();
+    renderPage();
+    await screen.findByText('CPU Fan');
+    await waitFor(() => expect(undoBtn()).not.toBeDisabled());
+    for (const r of resolvers) r(null);
+    await waitFor(() => expect(undoBtn()).toBeDisabled());
+    await settleAll();
+    expect(undoBtn()).toBeDisabled();
   }, 20000);
 
   it('keeps undo and redo, button and shortcut, off while the drag has writes in flight', async () => {

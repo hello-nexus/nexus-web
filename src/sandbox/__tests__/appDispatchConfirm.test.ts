@@ -143,6 +143,21 @@ describe('a dispatch that acts on the user machine', () => {
     expect(currentConfirm()).toBeUndefined();
   });
 
+  it('never queues a question when the widget goes away while the service check is in flight', async () => {
+    subscribeConfirm(() => {});
+    let release!: (v: unknown) => void;
+    postService.mockImplementation(() => new Promise((r) => { release = r; }));
+    const dispatch = dispatchFor();
+
+    const pending = dispatch('system.power', { action: 'lock' });
+    await flush();
+    dispatch.dispose();
+    release({ ok: true });
+
+    expect(await pending).toEqual({ ok: false, error: 'the app closed before the confirmation was answered' });
+    expect(currentConfirm()).toBeUndefined();
+  });
+
   it('an action the manifest does not list is refused before the user is asked', async () => {
     subscribeConfirm(() => {});
 

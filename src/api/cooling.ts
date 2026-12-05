@@ -208,8 +208,8 @@ export type FanSpeedIntent =
   | { source: 'seed'; target: 'manual' | 'curve' }
   | { source: 'undo' };
 
-export const setFanSpeed = (id: string, speed: number, intent?: FanSpeedIntent) =>
-  postService(`/cooling/fan/${encodeURIComponent(id)}/speed`, { speed, ...intent });
+export const setFanSpeed = (id: string, speed: number, intent?: FanSpeedIntent, signal?: AbortSignal) =>
+  postService(`/cooling/fan/${encodeURIComponent(id)}/speed`, { speed, ...intent }, signal);
 
 export const releaseFanAuto = (id: string) =>
   postService(`/cooling/fan/${encodeURIComponent(id)}/auto`, {});

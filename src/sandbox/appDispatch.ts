@@ -143,6 +143,7 @@ function pumpLane(lane: Lane): void {
 export function createAppDispatch({ appId, appName, allowed, onSupportBundleFailed }: AppDispatchOptions) {
   // Ties this widget's open questions to it, so they are withdrawn when it unmounts.
   const owner = {};
+  let disposed = false;
   const dispatch = async (action: string, args?: Record<string, unknown>): Promise<unknown> => {
     if (action === SUPPORT_BUNDLE_ACTION) {
       if (!allowed.includes(action)) return { ok: false, error: `action '${action}' not in manifest allowlist` };
@@ -174,6 +175,7 @@ export function createAppDispatch({ appId, appName, allowed, onSupportBundleFail
       const check = await postService<ConfirmCheck>('/apps-api/confirm/check', { appId, action, args: callArgs });
       // A refusal answers null, like any refused dispatch.
       if (!check?.ok) return null;
+      if (disposed) return { ok: false, error: NOT_CONFIRMED.dropped };
       if (!check.standing) {
         const outcome = await askUser({ appId, appName: appName || appId, action, args: callArgs, rememberable: check.canRemember === true }, owner);
         if (outcome !== 'yes' && outcome !== 'yesAlways') return { ok: false, error: NOT_CONFIRMED[outcome] };
@@ -201,5 +203,5 @@ export function createAppDispatch({ appId, appName, allowed, onSupportBundleFail
       done();
     }
   };
-  return Object.assign(dispatch, { dispose: () => dropConfirmsFor(owner) });
+  return Object.assign(dispatch, { dispose: () => { disposed = true; dropConfirmsFor(owner); } });
 }

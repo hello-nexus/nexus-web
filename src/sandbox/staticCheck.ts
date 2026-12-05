@@ -44,8 +44,11 @@ export async function reportWidgetSourceIssues(appId: string, signal?: AbortSign
     const listing = getMarketplaceListing(appId);
     if (!listing) return await unavailable(appId, 'the widget is not listed yet');
     const blob = await fetchBundleFile(appId, 'widget.mjs', listing.version);
+    if (signal?.aborted) return;
     if (!blob) return await unavailable(appId, 'the widget source could not be read from the service');
-    const diagnostics = await checkWidgetSource(await blob.text(), { id: appId, capabilities: listing.capabilities, settings: listing.settings });
+    const source = await blob.text();
+    if (signal?.aborted) return;
+    const diagnostics = await checkWidgetSource(source, { id: appId, capabilities: listing.capabilities, settings: listing.settings });
     if (signal?.aborted) return;
     const all = diagnostics.filter((d) => d.severity === 'error');
     // Findings past the cap are never posted, so the capture is told how many there were.

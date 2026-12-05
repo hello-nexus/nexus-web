@@ -5,10 +5,11 @@ const settled = vi.fn<(...args: unknown[]) => Promise<void>>(() => Promise.resol
 vi.mock('../../telemetry/appErrorReporting', () => ({ reportAppErrorSettled: (...a: unknown[]) => settled(...a) }));
 const listing = { id: 'local.wingman.fetch-demo', version: '1.0.1', capabilities: { 'net.fetch': ['api.open-meteo.com'], dispatch: [], 'sensors.read': [] }, settings: [] };
 vi.mock('../../widgets/marketplaceRegistry', () => ({ getMarketplaceListing: (id: string) => (id === listing.id ? listing : undefined) }));
-const bundle = vi.hoisted(() => ({ text: '', fail: false }));
+const bundle = vi.hoisted(() => ({ text: '', fail: false, gate: null as Promise<void> | null }));
 vi.mock('../../panel/widgets/marketplace/useSdkBundle', () => ({
   fetchBundleFile: async (_id: string, file: string, version: string) => {
     if (bundle.fail) throw new Error('the code route refused the session');
+    await bundle.gate;
     return file === 'widget.mjs' && version === '1.0.1' ? new Blob([bundle.text]) : null;
   },
 }));
@@ -16,7 +17,7 @@ vi.mock('../../panel/widgets/marketplace/useSdkBundle', () => ({
 import { getContractDropped } from '../renderCapture';
 import { checkWidgetSource, formatSourceDiagnostic, reportWidgetSourceIssues, settleHostChecks } from '../staticCheck';
 
-afterEach(() => { settled.mockClear(); bundle.fail = false; });
+afterEach(() => { settled.mockClear(); bundle.fail = false; bundle.gate = null; });
 
 // The loading branch is the only one a render draws until the host is approved: the badge and the stack never appear.
 const WIDGET = `const { SDK, UI, React } = globalThis.__nexusRuntime;
@@ -128,9 +129,23 @@ describe('settleHostChecks', () => {
 
   it('stops the source check from reporting after the deadline, so a late finding never contradicts the timeout', async () => {
     bundle.text = WIDGET;
+    let release!: () => void;
+    bundle.gate = new Promise<void>((r) => { release = r; });
     const abort = new AbortController();
     const check = reportWidgetSourceIssues(listing.id, abort.signal);
     await settleHostChecks(listing.id, new Promise(() => undefined), 0, () => abort.abort());
+    release();
+    await check;
+    expect(messages()).toEqual(['static check unavailable: timed out after 0 ms']);
+  });
+
+  it('stays silent about a read failure that lands after the deadline', async () => {
+    let fail!: (e: Error) => void;
+    bundle.gate = new Promise<void>((_, rej) => { fail = rej; });
+    const abort = new AbortController();
+    const check = reportWidgetSourceIssues(listing.id, abort.signal);
+    await settleHostChecks(listing.id, new Promise(() => undefined), 0, () => abort.abort());
+    fail(new Error('late failure'));
     await check;
     expect(messages()).toEqual(['static check unavailable: timed out after 0 ms']);
   });

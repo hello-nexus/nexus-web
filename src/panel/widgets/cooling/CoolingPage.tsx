@@ -96,6 +96,7 @@ import { loadCoolingCache, saveCoolingCache } from './coolingCache';
 import { resolveCpuTempSensor, defaultCurveSourceId } from '../../../lib/tempSensorResolver';
 import { curveDefsFromApi, curveDefToApi, MAX_CURVES, newCurve, type CurveDef, type FanState } from '../../../types/cooling';
 import { ImportDialog, availableImportSources } from '../../../components/common/ImportCenter/ImportDialog';
+import { setFanSpeedBounded } from './boundedFanWrite';
 import styles from './CoolingPage.module.scss';
 
 /**
@@ -186,9 +187,15 @@ const airflowReady = (air: AirflowHistoryApi | null, touched: HistoryGroup[]) =>
   !touched.some(g => AIRFLOW_GROUPS.includes(g)) || !!air?.settled
 );
 const historyTouchesAirflow = () => !!coolingHistoryStacks && [...coolingHistoryStacks.undo, ...coolingHistoryStacks.redo].some(e => e.touched.some(g => AIRFLOW_GROUPS.includes(g)));
+const coolingHistoryListeners = new Set<() => void>();
 const coolingHistoryStore = {
   read: () => coolingHistoryStacks,
-  write: (s: { undo: CoolingHistorySnapshot[]; redo: CoolingHistorySnapshot[] }) => { coolingHistoryStacks = s; },
+  write: (s: { undo: CoolingHistorySnapshot[]; redo: CoolingHistorySnapshot[] }) => {
+    if (coolingHistoryStacks === s) return;
+    coolingHistoryStacks = s;
+    coolingHistoryListeners.forEach(fn => fn());
+  },
+  subscribe: (fn: () => void) => { coolingHistoryListeners.add(fn); return () => { coolingHistoryListeners.delete(fn); }; },
 };
 
 // Swapped in for the curve editor's mutating callbacks while it is inert.
@@ -960,9 +967,11 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     g.settled = true;
     if (g.accepted) return;
     if (!mountedRef.current) {
-      // The hook can no longer sync its store, so the persisted entry is dropped here.
+      // No hook of this instance is left to discard, so the stored entry is dropped here (a remounted hook adopts the change) and the Off tab still goes back.
       const s = coolingHistoryStore.read();
-      if (s && s.undo.at(-1) === g.snap) coolingHistoryStore.write({ undo: s.undo.slice(0, -1), redo: s.redo });
+      if (!s || s.undo.at(-1) !== g.snap) return;
+      coolingHistoryStore.write({ undo: s.undo.slice(0, -1), redo: s.redo });
+      if (g.switched && g.last?.isCurrent() && activeCoolingProfileRef.current === 'custom') await revertExitOff().catch(() => {});
       return;
     }
     // Only a drag whose entry is still the newest (no later edit, undo or redo) gives the Off tab back.
@@ -1003,7 +1012,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     const wasOff = activeCoolingProfileRef.current === 'off';
     try {
       await exitOffToCustomIfNeeded();
-      written = finish(await setFanSpeed(id, speed));
+      written = finish(await setFanSpeedBounded(id, speed));
     } catch {
       finish(null);
     } finally {

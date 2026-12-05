@@ -9,7 +9,7 @@ vi.mock('../../lib/i18n', () => ({
   }),
 }));
 
-import { AppConfirmHost } from '../AppConfirmHost';
+import { AppConfirmHost, visible } from '../AppConfirmHost';
 import { _resetAppConfirmForTests, askUser } from '../appConfirm';
 
 describe('AppConfirmHost', () => {
@@ -76,6 +76,12 @@ describe('AppConfirmHost', () => {
     expect(shown).toContain('\u2039U+202E\u203A');
     expect(shown).toContain('\u2039U+200B\u203A');
     expect(shown).not.toContain('\u202E');
+  });
+
+  it('spells out blank code points and the glyphs it draws for CR, LF and TAB, so an app cannot forge them', () => {
+    expect(visible('a\u3164b\u2800c\u00A0d')).toBe('a\u2039U+3164\u203Ab\u2039U+2800\u203Ac\u2039U+00A0\u203Ad');
+    expect(visible('\u240D\u21E5\u21B5')).toBe('\u2039U+240D\u203A\u2039U+21E5\u203A\u2039U+21B5\u203A');
+    expect(visible('e\rf\tg\nh')).toBe('e\u240Df\u21E5g\u21B5\nh');
   });
 
   it('cleans and caps an app name that tries to pass as something else, and always shows the app id', () => {

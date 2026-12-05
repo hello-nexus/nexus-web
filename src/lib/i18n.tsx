@@ -64,7 +64,8 @@ export function I18nProvider({ children, initialLanguage, initialTranslations }:
     let text = translations[key] ?? key;
     if (params) {
       for (const [k, v] of Object.entries(params)) {
-        text = text.replaceAll(`{${k}}`, String(v));
+        const value = String(v);
+        text = text.replaceAll(`{${k}}`, () => value);
       }
     }
     return text;

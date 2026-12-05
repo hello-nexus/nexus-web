@@ -55,6 +55,8 @@ export function useHistoryShortcut(onUndo: () => void, onRedo: () => void, opts:
 export interface UndoRedoStore<T> {
   read: () => { undo: T[]; redo: T[] } | null;
   write: (stacks: { undo: T[]; redo: T[] }) => void;
+  /** Calls `fn` after a write made outside this hook, so a mounted instance adopts it. Returns the unsubscribe. */
+  subscribe?: (fn: () => void) => () => void;
 }
 
 export interface UseUndoRedoOptions<T = unknown> {
@@ -132,6 +134,16 @@ export function useUndoRedo<T>(opts: UseUndoRedoOptions<T> = {}): UseUndoRedoRes
   const storeRef = useRef(opts.store);
   storeRef.current = opts.store;
   useEffect(() => { storeRef.current?.write(stacks); }, [stacks]);
+  const hasSubscribe = !!opts.store?.subscribe;
+  useEffect(() => {
+    if (!hasSubscribe) return;
+    const adopt = () => {
+      const stored = storeRef.current?.read();
+      if (stored && stored !== stacksRef.current) { stacksRef.current = stored; setStacks(stored); }
+    };
+    adopt();
+    return storeRef.current?.subscribe?.(adopt);
+  }, [hasSubscribe]);
 
   // The open gesture: its kind, and for a keyed one the control it belongs to.
   const gestureRef = useRef<{ kind: 'edge' | 'idle'; key?: string } | null>(null);

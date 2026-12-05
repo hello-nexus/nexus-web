@@ -15,7 +15,7 @@ import { useWingmanWidgets } from './useWingmanWidgets';
 
 const widget = (id: string): WingmanWidget => ({
   id, name: id, version: '1.0.0', sizes: ['2x2'], defaultSize: '2x2', sensorsRead: [], appData: false,
-  requested: { hosts: [], actions: [] }, approved: { hosts: [], actions: [] }, pending: { hosts: [], actions: [] }, errorCount: 0,
+  requested: { hosts: [] }, approved: { hosts: [] }, pending: { hosts: [] }, errorCount: 0,
 });
 
 beforeEach(() => { vi.mocked(fetchWingmanWidgets).mockReset(); topic.latest = null; });

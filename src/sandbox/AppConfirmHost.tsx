@@ -16,12 +16,15 @@ const POWER_ACTIONS = ['lock', 'sleep', 'shutdown', 'restart', 'logout'] as cons
 // Shutdown, restart and logout end the session and lose unsaved work; sleep suspends whatever is running, so it is red too.
 const IRREVERSIBLE = new Set<string>(['shutdown', 'restart', 'logout', 'sleep']);
 
-const HIDDEN_ALL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+// Control, format and default-ignorable characters, line and paragraph separators, and every space but the plain one (braille blank included).
+const HIDDEN_ALL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]|(?! )\p{Zs}/gu;
+// The glyphs visible() draws for CR, LF and TAB, so the app's own copies of them are spelled out instead of passing for the real thing.
+const HIDDEN_AND_MARKERS = new RegExp(`${HIDDEN_ALL.source}|[\u240D\u21B5\u21E5]`, 'gu');
 
 /** The app's own text as the dialog shows it: whole, with line breaks and tabs drawn and invisible characters spelled out. */
 export function visible(value: unknown): string {
   const s = typeof value === 'string' ? value : '';
-  return s.replace(HIDDEN_ALL, (ch) => {
+  return s.replace(HIDDEN_AND_MARKERS, (ch) => {
     if (ch === '\n') return '↵\n';
     if (ch === '\r') return '␍';
     if (ch === '\t') return '⇥';
