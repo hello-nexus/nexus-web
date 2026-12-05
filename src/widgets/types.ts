@@ -98,6 +98,8 @@ export interface AppInstalledListing {
   consentRequired?: boolean;
   requestedCapabilities?: string[];
   missingCapabilities?: string[];
+  /** The user chose "always allow" for this local app's key presses and typed text. */
+  inputGranted?: boolean;
   /** The SDK protocol the bundle was built against; absent means unknown and is not checked. */
   sdkProtocol?: number;
   /** OEM bake-in: a bundled app to treat as active at first boot (its page

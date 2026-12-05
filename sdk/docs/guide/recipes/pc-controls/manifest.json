@@ -1,0 +1,25 @@
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.pc-controls",
+  "name": "PC Controls",
+  "version": "0.1.0",
+  "description": "Lock or sleep the PC and send a key combination.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "2x2"
+  ],
+  "default_size": "2x2",
+  "capabilities": {
+    "dispatch": [
+      "system.power",
+      "system.sendKeys"
+    ],
+    "config": false,
+    "code": "worker"
+  }
+}

@@ -50,6 +50,7 @@ export const KNOWN_DISPATCH_ACTIONS: readonly string[] = [
   'media.seek',
   'media.setVolume',
   'media.transport',
+  'notify.show',
   'obs.setScene',
   'obs.status',
   'obs.toggleRecording',
@@ -61,7 +62,13 @@ export const KNOWN_DISPATCH_ACTIONS: readonly string[] = [
   'screentime.today',
   'streamdeck.pages',
   'streamdeck.setPage',
+  'system.launch',
+  'system.launchShortcut',
   'system.openUrl',
+  'system.power',
+  'system.sendKeys',
+  'system.sendText',
+  'system.shortcuts',
   'system.specs',
 ];
 

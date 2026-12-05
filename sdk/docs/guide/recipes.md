@@ -10,6 +10,78 @@ Rules:
 4. A recipe that sets `min_nexus_version` uses a component, prop or hook that older Nexus versions lack. Keep the field when you keep that code.
 
 <!-- gen:recipes -->
+## app-launcher
+
+App Launcher. Path A. Use it to launch the user's programs from a tile: system.shortcuts lists the programs Nexus can launch (the list the Stream Deck launch key picks from) and system.launchShortcut starts one by its id. Launching needs the user's yes in a dialog in the Nexus window each time, naming your app and the program, so the call waits for the answer and a no comes back as `{ ok: false, error: "declined by the user" }`. Check `res.ok` before assuming it ran. system.launch opens a file, folder or link by path instead, on the PC itself only.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch, useHostAction, useLocalState } from '@hello-nexus/sdk';
+import { Stack, Text, Button, Empty } from '@hello-nexus/sdk/ui';
+
+interface Shortcuts { shortcuts: { id: string; name: string }[] }
+
+function App() {
+  const list = useHostAction<Shortcuts>('system.shortcuts', { refreshMs: 30000 }).data;
+  const dispatch = useDispatch();
+  const [state, setState] = useLocalState({ note: '' });
+  if (!list) return <Empty title="Reading your programs" icon="rocket" compact />;
+
+  const launch = async (id: string) => {
+    // The user is asked first, so this call waits for the answer.
+    const res = (await dispatch('system.launchShortcut', { id })) as { ok?: boolean; error?: string; result?: { ok?: boolean; message?: string } } | null;
+    if (res === null) setState({ note: 'Nexus did not run it' });
+    else if (res.ok === false) setState({ note: res.error ?? 'Not allowed' });
+    else setState({ note: res.result?.ok === false ? res.result.message ?? 'Failed' : '' });
+  };
+
+  return (
+    <Stack direction="column" gap={8} padding={12} grow>
+      <Stack direction="row" gap={8} wrap>
+        {list.shortcuts.slice(0, 6).map((s) => (
+          <Button key={s.id} label={s.name} onPress={() => { void launch(s.id); }} />
+        ))}
+      </Stack>
+      {state.note ? <Text value={state.note} size={12} /> : null}
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.app-launcher",
+  "name": "App Launcher",
+  "version": "0.1.0",
+  "description": "Launch your programs from a tile.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "2x2",
+    "4x2"
+  ],
+  "default_size": "4x2",
+  "capabilities": {
+    "dispatch": [
+      "system.shortcuts",
+      "system.launchShortcut"
+    ],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
 ## app-mixer
 
 App Mixer. Path A. Use it for a per-app volume mixer and output picker: audio.mixer lists the apps playing sound (the topic of the same name pushes changes), audio.setAppVolume and audio.setAppMute change one app, and audio.devices with audio.setDefaultOutput switch where sound plays.
@@ -268,6 +340,76 @@ File `manifest.json`:
   "sizes": ["2x4", "4x4"],
   "default_size": "4x4",
   "capabilities": {
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## cpu-heat-alert
+
+CPU Heat Alert. Path A. Use it to tell the user something happened while they are in another window: notify.show shows a native notification with a title and an optional body, the same toast or banner Nexus uses for its own alerts, with your app's name in front of the title. A focus mode that holds notifications holds it too and shows it afterwards. An app gets 3 notifications a minute, so notify on a change, not on every reading; this one fires once when the CPU temperature crosses a limit and again only after it drops back below. It needs no confirmation and is desktop only.
+
+File `index.tsx`:
+
+```tsx
+import { useEffect, useRef } from 'react';
+import { mount, useDispatch, useSensors } from '@hello-nexus/sdk';
+import { Stack, Stat } from '@hello-nexus/sdk/ui';
+
+interface Reading { type: string; name: string; value: number; formatted: string }
+
+const LIMIT_C = 90;
+
+function App() {
+  const cpu = useSensors('cpu.*') as Reading[];
+  const temp = cpu.find((r) => r.type === 'Temperature' && /package|average|total/i.test(r.name)) ?? cpu.find((r) => r.type === 'Temperature');
+  const dispatch = useDispatch();
+  const hot = useRef(false);
+  const value = temp?.value;
+  useEffect(() => {
+    if (value === undefined) return;
+    const over = value >= LIMIT_C;
+    // Only the step across the limit notifies, and the alert re-arms once the CPU has cooled back below it.
+    if (over && !hot.current) void dispatch('notify.show', { title: 'CPU is hot', body: `The CPU reached ${value.toFixed(0)} degrees.` });
+    hot.current = over;
+  }, [value, dispatch]);
+  return (
+    <Stack direction="column" align="center" justify="center" padding={12} grow>
+      <Stat label="CPU temp" value={temp?.formatted ?? '...'} />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.cpu-heat-alert",
+  "name": "CPU Heat Alert",
+  "version": "0.1.0",
+  "description": "Notifies you when the CPU gets too hot.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "2x2"
+  ],
+  "default_size": "2x2",
+  "capabilities": {
+    "sensors.read": [
+      "cpu.*"
+    ],
+    "dispatch": [
+      "notify.show"
+    ],
     "config": false,
     "code": "worker"
   }
@@ -1396,6 +1538,61 @@ File `manifest.json`:
       "panel.activatePage",
       "streamdeck.pages",
       "streamdeck.setPage"
+    ],
+    "config": false,
+    "code": "worker"
+  }
+}
+```
+
+## pc-controls
+
+PC Controls. Path A. Use it for PC buttons: system.power locks, sleeps, shuts down, restarts or signs the user out, and system.sendKeys presses a key combination in the window that has focus (`Ctrl+Shift+M`, `F13`). Each call needs the user's yes in a dialog in the Nexus window, naming your app and the exact action, so a button can pause for as long as the user takes and a no comes back as `{ ok: false, error: "declined by the user" }`. Nexus does not ask the same app again for 30 seconds after a no. system.sendKeys only sends keys; it cannot read what the user types. It is desktop only.
+
+File `index.tsx`:
+
+```tsx
+import { mount, useDispatch } from '@hello-nexus/sdk';
+import { Stack, Button } from '@hello-nexus/sdk/ui';
+
+function App() {
+  const dispatch = useDispatch();
+  // Each press opens a confirmation dialog in the Nexus window; nothing runs until the user allows that exact call.
+  return (
+    <Stack direction="column" justify="center" gap={8} padding={12} grow>
+      <Button label="Lock" icon="lock" onPress={() => { void dispatch('system.power', { action: 'lock' }); }} />
+      <Button label="Sleep" onPress={() => { void dispatch('system.power', { action: 'sleep' }); }} />
+      <Button label="Mute mic" variant="ghost" onPress={() => { void dispatch('system.sendKeys', { keys: 'Ctrl+Shift+M' }); }} />
+    </Stack>
+  );
+}
+
+mount(App);
+```
+
+File `manifest.json`:
+
+```json
+{
+  "schema": "nexus.app/1",
+  "id": "com.example.pc-controls",
+  "name": "PC Controls",
+  "version": "0.1.0",
+  "description": "Lock or sleep the PC and send a key combination.",
+  "author": {
+    "name": "Example Author"
+  },
+  "min_nexus_version": "3.1.13",
+  "runtime": "sdk",
+  "page": false,
+  "sizes": [
+    "2x2"
+  ],
+  "default_size": "2x2",
+  "capabilities": {
+    "dispatch": [
+      "system.power",
+      "system.sendKeys"
     ],
     "config": false,
     "code": "worker"

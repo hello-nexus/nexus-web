@@ -95,6 +95,12 @@
         { "id": "cover.sample_blind", "name": "Sample Blind", "domain": "cover", "state": "open", "on": false, "reachable": true, "brightnessPct": 0, "supportsBrightness": false, "supportsColor": false, "supportsColorTemp": false, "colorTempK": 0, "area": "Sample Room", "unit": "", "deviceClass": "blind", "positionPct": 100, "codeRequired": false, "hidden": false }
       ]
     },
+    "system.shortcuts": {
+      "shortcuts": [
+        { "id": "sample-editor", "name": "Sample Editor" },
+        { "id": "sample-player", "name": "Sample Player" }
+      ]
+    },
     "obs.status": {
       "connected": true,
       "activeScene": "Sample Scene",
@@ -231,7 +237,14 @@
     "obs.toggleRecording",
     "obs.toggleStreaming",
     "obs.setScene",
-    "system.specs"
+    "system.specs",
+    "system.power",
+    "system.shortcuts",
+    "system.launchShortcut",
+    "system.launch",
+    "system.sendKeys",
+    "system.sendText",
+    "notify.show"
   ],
   "excludedComponents": [
     "MediaImport",

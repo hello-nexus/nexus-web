@@ -1,0 +1,21 @@
+.payload {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  max-height: 11rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--type-body);
+  line-height: 1.4;
+  color: var(--text);
+  background: var(--surface);
+  border-radius: var(--radius-md);
+}
+
+.origin {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-dim);
+  font-size: var(--type-small);
+}

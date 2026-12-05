@@ -54,11 +54,13 @@ export function SdkMarketplacePage({ type }: SdkMarketplacePageProps) {
   const onDispatch = useMemo(
     () => createAppDispatch({
       appId: id,
+      appName: listing?.name,
       allowed: dispatchAllow ?? [],
       onSupportBundleFailed: () => push({ title: t('settings.diagnostics.supportBundleFailed') }),
     }),
-    [id, dispatchAllow, push, t],
+    [id, listing?.name, dispatchAllow, push, t],
   );
+  useEffect(() => () => onDispatch.dispose(), [onDispatch]);
 
   const devError = useDevError(id);
   useEffect(() => { clearDevError(id); }, [id, entryUrl]);

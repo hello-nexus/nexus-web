@@ -115,6 +115,7 @@ import { useChannelSwitchRequests } from '../lib/channelSwitch';
 import { getUpdateStatus, type UpdateChannel, type UpdateStatus } from '../api/update';
 import { IncomingPairModal } from './IncomingPairModal';
 import { ToastProvider } from '../components/common/Toast/Toast';
+import { AppConfirmHost } from '../sandbox/AppConfirmHost';
 import { TransferToasts } from './TransferToasts';
 import { MappingAppliedToasts } from './MappingAppliedToasts';
 import { AppAutoInstalledToasts } from './AppAutoInstalledToasts';
@@ -1358,6 +1359,7 @@ export function Dashboard() {
         {channelSwitchTarget && (
           <ChannelSwitchModal open channel={channelSwitchTarget} onClose={() => setChannelSwitchTarget(null)} />
         )}
+        <AppConfirmHost />
       </div>
       </PageChromeProvider>
       </ToastProvider>
