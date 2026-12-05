@@ -6697,7 +6697,7 @@
   "store.consent.cap.cooling.presets": "Je opgeslagen koelingspresets bekijken",
   "store.consent.cap.cooling.profiles": "De beschikbare ventilatorprofielen bekijken",
   "store.consent.cap.cooling.releaseFan": "Ventilatoren terugzetten op automatische regeling",
-  "store.consent.cap.cooling.setFanSpeed": "Ventilatorsnelheden handmatig instellen (de thermische beveiliging blijft actief)",
+  "store.consent.cap.cooling.setFanSpeed": "Ventilatorsnelheden handmatig instellen (de thermische CPU-bescherming heeft voorrang als die aan staat)",
   "store.consent.cap.cooling.state": "De status van je koeling en ventilatoren bekijken",
   "store.consent.cap.devices.list": "Zien welke apparaten zijn verbonden",
   "store.consent.cap.diagnostics.supportBundle": "Een supportbundel uit Nexus opslaan",

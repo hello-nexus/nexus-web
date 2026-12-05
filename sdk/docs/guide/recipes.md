@@ -319,7 +319,7 @@ File `manifest.json`:
 
 ## fan-control
 
-Fan Control. Path A. Use it for fan control: cooling.profiles and cooling.presets list what the user saved, cooling.applyProfile and cooling.applyPreset switch them, cooling.setFanSpeed holds one fan at a speed and cooling.releaseFan gives it back to automatic control. The speed that landed comes back in the result, because Nexus keeps each device's minimum and its thermal protection in charge.
+Fan Control. Path A. Use it for fan control: cooling.profiles and cooling.presets list what the user saved, cooling.applyProfile and cooling.applyPreset switch them, cooling.setFanSpeed holds one fan at a speed and cooling.releaseFan gives it back to automatic control. The speed that landed comes back in the result, because the CPU thermal guard, when it is on, still overrides a manual speed.
 
 File `index.tsx`:
 
@@ -343,7 +343,7 @@ function App() {
   const hold = async (percent: number) => {
     set({ level: percent, note: '' });
     const res = (await dispatch('cooling.setFanSpeed', { channel: fan.id, percent })) as Reply | null;
-    // The result carries the speed that landed: a pump or fan minimum, or the thermal guard, can differ from the request.
+    // The result carries the speed that landed: while the CPU thermal guard overrides, that is its speed, and a cooler's own pump minimum can differ too.
     if (!res?.ok || res.result?.ok === false) set({ level: null, note: res?.result?.message ?? 'Could not set the fan' });
     else if (res.result?.message) set({ level: res.result.percent ?? null, note: res.result.message });
   };
@@ -969,7 +969,7 @@ File `manifest.json`:
 
 ## profile-switcher
 
-Profile Switcher. Path A. Use it to switch settings profiles: profiles.list reads them and profiles.switch changes every per-profile setting at once. The switch remounts the app, so the service answers first and the app restarts about a third of a second later; keep nothing you need only in memory.
+Profile Switcher. Path A. Use it to switch settings profiles: profiles.list reads them and profiles.switch changes every per-profile setting at once. The service answers first and switches after the reply, and apps that keep profile data restart; keep nothing you need only in memory.
 
 File `index.tsx`:
 
@@ -988,8 +988,8 @@ function App() {
       <ChipGroup
         value={data.activeId ?? undefined}
         options={data.profiles.map((p) => ({ key: p.id, label: p.name }))}
-        // The switch remounts this app, so the service answers first and switches about 300 ms later.
-        // Nothing after this call is guaranteed to run; the app starts again from the new profile.
+        // The service replies first and switches after, and an app that keeps profile data restarts.
+        // Nothing after this call is guaranteed to run; the list below is the truth once the switch lands.
         onChange={(id) => { void dispatch('profiles.switch', { id }); }}
         wrap
       />

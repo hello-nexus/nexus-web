@@ -18,7 +18,7 @@ describe('createAppTopics', () => {
   afterEach(() => { _resetAppTopicsForTests(); vi.useRealTimers(); });
 
   it('the allowlist is explicit and excludes fps', () => {
-    expect(Object.keys(APP_TOPICS).sort()).toEqual(['audio.mixer', 'audio.volume', 'cooling.state', 'displays.list', 'lighting.state', 'media.nowPlaying']);
+    expect(Object.keys(APP_TOPICS).sort()).toEqual(['audio.mixer', 'audio.volume', 'cooling.state', 'displays.list', 'lighting.state', 'media.nowPlaying', 'profiles.list']);
   });
 
   it.each([
@@ -26,7 +26,8 @@ describe('createAppTopics', () => {
     ['cooling.state', 'cooling-realtime'],
     ['cooling.state', 'cooling'],
     ['audio.volume', 'volume'],
-    ['audio.mixer', 'audio/mixer'],
+    ['audio.mixer', 'audio/sessions'],
+    ['profiles.list', 'prefs'],
   ])('%s refetches on a %s socket frame, at the shared minimum interval', async (topic, ws) => {
     const { topics, dispatch, mux, frame } = setup([topic]);
     const got: TopicMessage[] = [];

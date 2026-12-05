@@ -175,10 +175,10 @@ host handles one more (`diagnostics.supportBundle`), 28 in all:
 | `cooling.applyProfile` | write | `{ name }` |
 | `cooling.presets` | read | none |
 | `cooling.applyPreset` | write | `{ id }` |
-| `cooling.setFanSpeed` | write | `{ channel, percent: 0..100 }` (device minimums and the thermal guard still apply) |
+| `cooling.setFanSpeed` | write | `{ channel, percent: 0..100 }` (the CPU thermal guard, when on, still overrides it) |
 | `cooling.releaseFan` | write | `{ channel }` |
 | `profiles.list` | read | none |
-| `profiles.switch` | write | `{ id }` (remounts the app) |
+| `profiles.switch` | write | `{ id }` (restarts apps that keep profile data) |
 | `devices.list` | read | none |
 | `system.specs` | read | none |
 | `system.openUrl` | write | `{ url }` |

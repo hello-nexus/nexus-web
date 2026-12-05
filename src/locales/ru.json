@@ -6754,7 +6754,7 @@
   "store.consent.cap.cooling.presets": "Видеть сохранённые пресеты охлаждения",
   "store.consent.cap.cooling.profiles": "Видеть доступные профили вентиляторов",
   "store.consent.cap.cooling.releaseFan": "Возвращать вентиляторы на автоматическое управление",
-  "store.consent.cap.cooling.setFanSpeed": "Задавать скорость вентиляторов вручную (тепловая защита остаётся включённой)",
+  "store.consent.cap.cooling.setFanSpeed": "Задавать скорость вентиляторов вручную (включённая тепловая защита процессора по-прежнему имеет приоритет)",
   "store.consent.cap.cooling.state": "Смотреть состояние охлаждения и вентиляторов",
   "store.consent.cap.devices.list": "Смотреть, какие устройства подключены",
   "store.consent.cap.diagnostics.supportBundle": "Сохранять пакет поддержки из Nexus",

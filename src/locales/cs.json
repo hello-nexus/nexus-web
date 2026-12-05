@@ -6754,7 +6754,7 @@
   "store.consent.cap.cooling.presets": "Zobrazit uložené předvolby chlazení",
   "store.consent.cap.cooling.profiles": "Zobrazit dostupné profily ventilátorů",
   "store.consent.cap.cooling.releaseFan": "Vrátit ventilátory do automatického řízení",
-  "store.consent.cap.cooling.setFanSpeed": "Nastavovat rychlost ventilátorů ručně (tepelná ochrana zůstává zapnutá)",
+  "store.consent.cap.cooling.setFanSpeed": "Nastavovat rychlost ventilátorů ručně (tepelná ochrana CPU je při zapnutí stále přebije)",
   "store.consent.cap.cooling.state": "Zobrazit stav chlazení a ventilátorů",
   "store.consent.cap.devices.list": "Zobrazit, která zařízení jsou připojena",
   "store.consent.cap.diagnostics.supportBundle": "Uložit z Nexusu balíček pro podporu",

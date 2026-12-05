@@ -6697,7 +6697,7 @@
   "store.consent.cap.cooling.presets": "Vedere i tuoi preset di raffreddamento salvati",
   "store.consent.cap.cooling.profiles": "Vedere i profili delle ventole disponibili",
   "store.consent.cap.cooling.releaseFan": "Restituire le ventole al controllo automatico",
-  "store.consent.cap.cooling.setFanSpeed": "Impostare a mano la velocità delle ventole (la protezione termica resta attiva)",
+  "store.consent.cap.cooling.setFanSpeed": "Impostare a mano la velocità delle ventole (la protezione termica della CPU, se attiva, ha comunque la precedenza)",
   "store.consent.cap.cooling.state": "Vedere lo stato del raffreddamento e delle ventole",
   "store.consent.cap.devices.list": "Vedere quali dispositivi sono collegati",
   "store.consent.cap.diagnostics.supportBundle": "Salvare un pacchetto di supporto da Nexus",

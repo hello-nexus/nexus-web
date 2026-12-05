@@ -1,6 +1,7 @@
 import { postService } from '../api/service';
 import { downloadSupportBundle } from '../api/diagnostics';
 import { getRenderCapture } from './renderCapture';
+import { beginDispatch } from './appDispatchIdle';
 
 /** Host actions the web host performs itself because the result is a browser download. */
 export const SUPPORT_BUNDLE_ACTION = 'diagnostics.supportBundle';
@@ -52,6 +53,11 @@ export function createAppDispatch({ appId, allowed, onSupportBundleFailed }: App
       return gate.inflight;
     }
     const renderCapture = getRenderCapture();
-    return postService<unknown>('/apps-api/dispatch', { appId, action, args: args ?? {}, ...(renderCapture ? { renderCapture } : {}) });
+    const done = beginDispatch();
+    try {
+      return await postService<unknown>('/apps-api/dispatch', { appId, action, args: args ?? {}, ...(renderCapture ? { renderCapture } : {}) });
+    } finally {
+      done();
+    }
   };
 }

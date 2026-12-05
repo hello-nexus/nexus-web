@@ -6697,7 +6697,7 @@
   "store.consent.cap.cooling.presets": "Viodi i tiei predefinîts di refredament salvâts",
   "store.consent.cap.cooling.profiles": "Viodi i profîi des ventulis disponibii",
   "store.consent.cap.cooling.releaseFan": "Tornâ a dâ lis ventulis al control automatic",
-  "store.consent.cap.cooling.setFanSpeed": "Impostâ a man la velocitât des ventulis (la protezion termiche e reste atîve)",
+  "store.consent.cap.cooling.setFanSpeed": "Impostâ a man la velocitât des ventulis (la protezion termiche dal CPU, se atîve, e à simpri la precedence)",
   "store.consent.cap.cooling.state": "Viodi il stât dal to refredament e des ventulis",
   "store.consent.cap.devices.list": "Viodi cuâi dispositîfs a son coneturâts",
   "store.consent.cap.diagnostics.supportBundle": "Salvâ un pachet di assistence di Nexus",

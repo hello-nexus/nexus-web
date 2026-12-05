@@ -17,7 +17,7 @@ function App() {
   const hold = async (percent: number) => {
     set({ level: percent, note: '' });
     const res = (await dispatch('cooling.setFanSpeed', { channel: fan.id, percent })) as Reply | null;
-    // The result carries the speed that landed: a pump or fan minimum, or the thermal guard, can differ from the request.
+    // The result carries the speed that landed: while the CPU thermal guard overrides, that is its speed, and a cooler's own pump minimum can differ too.
     if (!res?.ok || res.result?.ok === false) set({ level: null, note: res?.result?.message ?? 'Could not set the fan' });
     else if (res.result?.message) set({ level: res.result.percent ?? null, note: res.result.message });
   };

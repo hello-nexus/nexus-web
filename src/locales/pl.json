@@ -6754,7 +6754,7 @@
   "store.consent.cap.cooling.presets": "Wyświetlać zapisane ustawienia wstępne chłodzenia",
   "store.consent.cap.cooling.profiles": "Wyświetlać dostępne profile wentylatorów",
   "store.consent.cap.cooling.releaseFan": "Przywracać automatyczne sterowanie wentylatorami",
-  "store.consent.cap.cooling.setFanSpeed": "Ustawiać prędkość wentylatorów ręcznie (ochrona termiczna pozostaje włączona)",
+  "store.consent.cap.cooling.setFanSpeed": "Ustawiać prędkość wentylatorów ręcznie (włączona ochrona termiczna procesora nadal ma pierwszeństwo)",
   "store.consent.cap.cooling.state": "Sprawdzać stan chłodzenia i wentylatorów",
   "store.consent.cap.devices.list": "Sprawdzać, które urządzenia są połączone",
   "store.consent.cap.diagnostics.supportBundle": "Zapisywać pakiet pomocy technicznej z Nexusa",

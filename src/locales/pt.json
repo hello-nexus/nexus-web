@@ -6697,7 +6697,7 @@
   "store.consent.cap.cooling.presets": "Ver as tuas predefinições de arrefecimento guardadas",
   "store.consent.cap.cooling.profiles": "Ver os perfis de ventoinhas disponíveis",
   "store.consent.cap.cooling.releaseFan": "Devolver as ventoinhas ao controlo automático",
-  "store.consent.cap.cooling.setFanSpeed": "Definir a velocidade das ventoinhas manualmente (a proteção térmica continua ativa)",
+  "store.consent.cap.cooling.setFanSpeed": "Definir a velocidade das ventoinhas manualmente (a proteção térmica da CPU, quando ativada, continua a ter prioridade)",
   "store.consent.cap.cooling.state": "Ver o estado do teu arrefecimento e das ventoinhas",
   "store.consent.cap.devices.list": "Ver que dispositivos estão ligados",
   "store.consent.cap.diagnostics.supportBundle": "Guardar um pacote de suporte do Nexus",

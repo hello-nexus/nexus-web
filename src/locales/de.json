@@ -6697,7 +6697,7 @@
   "store.consent.cap.cooling.presets": "Deine gespeicherten Kühlungsvoreinstellungen sehen",
   "store.consent.cap.cooling.profiles": "Die verfügbaren Lüfterprofile sehen",
   "store.consent.cap.cooling.releaseFan": "Lüfter wieder automatisch steuern lassen",
-  "store.consent.cap.cooling.setFanSpeed": "Lüfterdrehzahlen von Hand einstellen (der Hitzeschutz bleibt aktiv)",
+  "store.consent.cap.cooling.setFanSpeed": "Lüfterdrehzahlen von Hand einstellen (der thermische CPU-Schutz hat bei Aktivierung weiterhin Vorrang)",
   "store.consent.cap.cooling.state": "Den Status deiner Kühlung und Lüfter einsehen",
   "store.consent.cap.devices.list": "Sehen, welche Geräte verbunden sind",
   "store.consent.cap.diagnostics.supportBundle": "Ein Support-Paket aus Nexus speichern",

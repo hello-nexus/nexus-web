@@ -6697,7 +6697,7 @@
   "store.consent.cap.cooling.presets": "查看已儲存的散熱預設",
   "store.consent.cap.cooling.profiles": "查看可用的風扇設定檔",
   "store.consent.cap.cooling.releaseFan": "將風扇交還自動控制",
-  "store.consent.cap.cooling.setFanSpeed": "手動設定風扇轉速(溫度保護仍然有效)",
+  "store.consent.cap.cooling.setFanSpeed": "手動設定風扇轉速(啟用時 CPU 溫度保護仍然優先)",
   "store.consent.cap.cooling.state": "查看你的散熱與風扇狀態",
   "store.consent.cap.devices.list": "查看已連接的裝置",
   "store.consent.cap.diagnostics.supportBundle": "從 Nexus 儲存支援套件",

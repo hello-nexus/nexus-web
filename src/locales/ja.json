@@ -6697,7 +6697,7 @@
   "store.consent.cap.cooling.presets": "保存した冷却プリセットを確認する",
   "store.consent.cap.cooling.profiles": "利用できるファンプロファイルを確認する",
   "store.consent.cap.cooling.releaseFan": "ファンを自動制御に戻す",
-  "store.consent.cap.cooling.setFanSpeed": "ファンの回転数を手動で設定する(温度保護は有効のままです)",
+  "store.consent.cap.cooling.setFanSpeed": "ファンの回転数を手動で設定する(CPU サーマルガードが有効な場合は引き続きそちらが優先されます)",
   "store.consent.cap.cooling.state": "冷却とファンの状態を確認する",
   "store.consent.cap.devices.list": "接続されているデバイスを確認する",
   "store.consent.cap.diagnostics.supportBundle": "Nexusからサポートバンドルを保存する",

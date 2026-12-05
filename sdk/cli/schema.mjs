@@ -164,7 +164,7 @@ export const FORBIDDEN_HOST_SUFFIXES = ['hellonexus.com'];
 export const SANDBOX_GLOBALS = {
   fetch: 'use `useFetch` or `request` from `@hello-nexus/sdk` (needs `capabilities["net.fetch"]`)',
   XMLHttpRequest: 'use `useFetch` or `request` from `@hello-nexus/sdk` (needs `capabilities["net.fetch"]`)',
-  WebSocket: 'there is no socket access; poll with `useFetch` or `useHostAction`, or use `useTopic` for media, displays, lighting, cooling, volume and the app mixer',
+  WebSocket: 'there is no socket access; poll with `useFetch` or `useHostAction`, or use `useTopic` for media, displays, lighting, cooling, volume, the app mixer and profiles',
   EventSource: 'there is no socket access; poll with `useFetch` or `useHostAction`',
   localStorage: 'use `useLocalState` (per tile) or `useAppData` (shared, needs `capabilities.appData`)',
   sessionStorage: 'use `useLocalState` (per tile) or `useAppData` (shared, needs `capabilities.appData`)',

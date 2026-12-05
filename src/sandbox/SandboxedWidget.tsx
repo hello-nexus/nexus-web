@@ -17,6 +17,7 @@ import { useImmersiveExit } from '../panel/overlays/immersiveExit';
 import { useMultiplex, useTopicCallback } from '../hooks/useMultiplexSocket';
 import { createAppTopics, type AppTopics } from './appTopics';
 import { getAppData, putAppData, appDataTopic, type ProfileAppDataDoc } from './appDataClient';
+import { afterDispatchesSettle } from './appDispatchIdle';
 import { APP_DATA_RESET_TOPIC, getAppDataEpoch, noteAppDataReset, subscribeAppDataEpoch } from './appDataEpoch';
 import { AudioInstanceEngine, isWebAudioSupported } from './audioEngine';
 import { sendAppTelemetry } from './appTelemetryClient';
@@ -235,7 +236,10 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
   const appDataEnabled = !!appData && !preview;
   const appDataEpoch = useSyncExternalStore(subscribeAppDataEpoch, getAppDataEpoch);
   useTopicCallback(APP_DATA_RESET_TOPIC, appDataEnabled, (raw) => {
-    noteAppDataReset((raw as { resetId?: unknown } | null)?.resetId);
+    // A profile switch asked for by an app arrives here after the service sent that app its reply; waiting out
+    // any dispatch still in flight keeps the respawn from taking the reply with it.
+    const resetId = (raw as { resetId?: unknown } | null)?.resetId;
+    afterDispatchesSettle(() => noteAppDataReset(resetId));
   });
   // Cache key includes the surface so a widget's cell and page workers (separate
   // renders of the same bundle) never collide; ':preview' keeps a preview worker

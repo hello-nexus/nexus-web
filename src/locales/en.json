@@ -6697,7 +6697,7 @@
   "store.consent.cap.cooling.presets": "See your saved cooling presets",
   "store.consent.cap.cooling.profiles": "See the available fan profiles",
   "store.consent.cap.cooling.releaseFan": "Hand fans back to automatic control",
-  "store.consent.cap.cooling.setFanSpeed": "Set fan speeds by hand (thermal protection stays on)",
+  "store.consent.cap.cooling.setFanSpeed": "Set fan speeds by hand (the CPU thermal guard still overrides them when it is on)",
   "store.consent.cap.cooling.state": "See your cooling and fan status",
   "store.consent.cap.devices.list": "See which devices are connected",
   "store.consent.cap.diagnostics.supportBundle": "Save a support bundle from Nexus",

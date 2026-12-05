@@ -6697,7 +6697,7 @@
   "store.consent.cap.cooling.presets": "Ver tus ajustes preestablecidos de refrigeración guardados",
   "store.consent.cap.cooling.profiles": "Ver los perfiles de ventiladores disponibles",
   "store.consent.cap.cooling.releaseFan": "Devolver los ventiladores al control automático",
-  "store.consent.cap.cooling.setFanSpeed": "Fijar la velocidad de los ventiladores a mano (la protección térmica sigue activa)",
+  "store.consent.cap.cooling.setFanSpeed": "Fijar la velocidad de los ventiladores a mano (la protección térmica de la CPU, si está activada, sigue teniendo prioridad)",
   "store.consent.cap.cooling.state": "Ver el estado de tu refrigeración y ventiladores",
   "store.consent.cap.devices.list": "Ver qué dispositivos están conectados",
   "store.consent.cap.diagnostics.supportBundle": "Guardar un paquete de soporte de Nexus",

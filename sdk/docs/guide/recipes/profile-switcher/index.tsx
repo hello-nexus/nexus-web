@@ -12,8 +12,8 @@ function App() {
       <ChipGroup
         value={data.activeId ?? undefined}
         options={data.profiles.map((p) => ({ key: p.id, label: p.name }))}
-        // The switch remounts this app, so the service answers first and switches about 300 ms later.
-        // Nothing after this call is guaranteed to run; the app starts again from the new profile.
+        // The service replies first and switches after, and an app that keeps profile data restarts.
+        // Nothing after this call is guaranteed to run; the list below is the truth once the switch lands.
         onChange={(id) => { void dispatch('profiles.switch', { id }); }}
         wrap
       />
