@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UiSettingsProvider } from '../../../hooks/useUiSettings';
 import type { ServiceState } from '../../../types/service';
 import { CoolingPage, resetCoolingHistoryForTests } from './CoolingPage';
@@ -171,6 +171,52 @@ describe('CoolingPage duty bar history', () => {
     await waitFor(() => expect(undoBtn()).toBeDisabled());
     expect(redoBtn()).not.toBeDisabled();
     await waitFor(() => expect(setFanSpeed).toHaveBeenLastCalledWith('fan-cpu', 42, { source: 'undo' }));
+  }, 20000);
+});
+
+describe('CoolingPage duty drag with slow writes', () => {
+  const barRect = () => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 0, left: 0, top: 0, right: 100, bottom: 10, width: 100, height: 10, toJSON: () => ({}) } as DOMRect);
+
+  afterEach(() => { vi.mocked(setFanSpeed).mockImplementation((async () => ({ channelId: 'fan-cpu', speed: 50, mode: 'Manual' })) as never); });
+
+  it('records one entry for steps whose responses land after the release', async () => {
+    Element.prototype.setPointerCapture ??= () => {};
+    barRect();
+    const resolvers: Array<(v: unknown) => void> = [];
+    vi.mocked(setFanSpeed).mockImplementation(() => new Promise(r => { resolvers.push(r); }) as never);
+    renderPage();
+    await ready();
+    const bar = document.querySelector('[class*="fanDutyBarManual"]')!;
+    fireEvent.pointerDown(bar, { pointerId: 1, clientX: 50, clientY: 5 });
+    await waitFor(() => expect(setFanSpeed).toHaveBeenCalledTimes(1));
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 60, clientY: 5 });
+    await waitFor(() => expect(setFanSpeed).toHaveBeenCalledTimes(2));
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 70, clientY: 5 });
+    fireEvent.pointerUp(bar, { pointerId: 1 });
+    await waitFor(() => expect(setFanSpeed).toHaveBeenCalledTimes(3));
+    expect(undoBtn()).toBeDisabled();
+    for (const r of resolvers) r({ channelId: 'fan-cpu', speed: 70, mode: 'Manual' });
+    await undoOnce();
+    await waitFor(() => expect(undoBtn()).toBeDisabled());
+    await waitFor(() => expect(setFanSpeed).toHaveBeenLastCalledWith('fan-cpu', 42, { source: 'undo' }));
+  }, 20000);
+
+  it('drops the entry when every step was refused after the release', async () => {
+    Element.prototype.setPointerCapture ??= () => {};
+    barRect();
+    const resolvers: Array<(v: unknown) => void> = [];
+    vi.mocked(setFanSpeed).mockImplementation(() => new Promise(r => { resolvers.push(r); }) as never);
+    renderPage();
+    await ready();
+    const bar = document.querySelector('[class*="fanDutyBarManual"]')!;
+    fireEvent.pointerDown(bar, { pointerId: 1, clientX: 50, clientY: 5 });
+    await waitFor(() => expect(setFanSpeed).toHaveBeenCalledTimes(1));
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 60, clientY: 5 });
+    await waitFor(() => expect(setFanSpeed).toHaveBeenCalledTimes(2));
+    fireEvent.pointerUp(bar, { pointerId: 1 });
+    for (const r of resolvers) r(null);
+    await screen.findByText('cooling.fan.error.write');
+    expect(undoBtn()).toBeDisabled();
   }, 20000);
 });
 

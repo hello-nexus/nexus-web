@@ -213,19 +213,22 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const thermalGuard = useThermalGuard(serviceOnline);
   const { save: saveCurveBody, error: saveError } = useCurveSave();
   // A fan write the service refused or could not take (null, or busy), shown where the other cooling errors show.
-  // `fanId` and `duty` remember what the card showed when the write failed, so a refresh that changes it clears the message.
-  const [fanWriteError, setFanWriteError] = useState<(GuardErrorState & { fanId: string; mode?: string; duty?: number }) | null>(null);
+  // It stays until the next write for a fan replaces it: realtime pushes move the duty every second and must not retire it.
+  const [fanWriteError, setFanWriteError] = useState<GuardErrorState | null>(null);
   const fanWriteSeqRef = useRef<Record<string, number>>({});
   /** Starts a write for a fan; its result counts only while no newer write for the same fan has started. */
   const beginFanWrite = useCallback((fanId: string) => {
     const seq = (fanWriteSeqRef.current[fanId] ?? 0) + 1;
     fanWriteSeqRef.current[fanId] = seq;
-    return (res: unknown, shown?: { mode?: string; duty?: number }): boolean => {
+    const finish = (res: unknown): boolean => {
       const ok = !!res && !(res as { error?: boolean }).error;
       if (fanWriteSeqRef.current[fanId] !== seq) return ok;
-      setFanWriteError(ok ? null : { ...newGuardError(t('cooling.fan.error.write')), fanId, ...shown });
+      setFanWriteError(ok ? null : newGuardError(t('cooling.fan.error.write')));
       return ok;
     };
+    /** False once a newer write for the fan has started, so a superseded refusal undoes nothing. */
+    finish.isCurrent = () => fanWriteSeqRef.current[fanId] === seq;
+    return finish;
   }, [t]);
   const hazardByFan = useMemo(() => hazardMessages(thermalGuard.guard?.hazards, t), [thermalGuard.guard?.hazards, t]);
   const guardPanel = (
@@ -596,14 +599,6 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   useEffect(() => { curvesRef.current = curves; }, [curves]);
   useEffect(() => { fanStatesRef.current = fanStates; }, [fanStates]);
   useEffect(() => { channelsRef.current = channels; }, [channels]);
-  // A refresh that moves the fan the message is about (the engine came back, or the fan changed) retires it.
-  useEffect(() => {
-    setFanWriteError(prev => {
-      if (!prev || prev.mode === undefined) return prev;
-      const ch = channels.find(c => c.id === prev.fanId);
-      return ch && (ch.mode !== prev.mode || ch.dutyPercent !== prev.duty) ? null : prev;
-    });
-  }, [channels]);
   useEffect(() => { activeModeRef.current = activeMode; }, [activeMode]);
 
   const extrasRef = useRef<() => HistoryExtras>(() => ({ layout: null, radiatorMount: undefined, fanOrder: [], fanGroups: [], showUncontrolled: true }));
@@ -674,12 +669,30 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
     retryHistoryRef.current = null;
     pushHistoryGestureRef.current?.(captureHistory(['config']));
   }, [captureHistory]);
-  /** Captures the gesture's entry now and returns the push, for a write that may be refused. */
-  const prepareHistoryGesture = useCallback((): (() => void) => {
-    retryHistoryRef.current = null;
-    const snap = captureHistory(['config']);
-    return () => pushHistoryGestureRef.current?.(snap);
+  /** One duty bar drag: its snapshot is taken at the first step and its entry lands once the release and every write have settled. */
+  type SpeedDrag = { snap: CoolingHistorySnapshot; pending: number; accepted: boolean; ended: boolean; recorded: boolean };
+  const speedDragsRef = useRef<Record<string, SpeedDrag>>({});
+  const settleSpeedDrag = useCallback((g: SpeedDrag) => {
+    if (!g.ended || g.pending > 0 || !g.accepted || g.recorded) return;
+    g.recorded = true;
+    pushHistoryRef.current?.(g.snap);
+  }, []);
+  const beginSpeedStep = useCallback((id: string): SpeedDrag => {
+    let g = speedDragsRef.current[id];
+    if (!g || g.ended) {
+      retryHistoryRef.current = null;
+      g = { snap: captureHistory(['config']), pending: 0, accepted: false, ended: false, recorded: false };
+      speedDragsRef.current[id] = g;
+    }
+    g.pending += 1;
+    return g;
   }, [captureHistory]);
+  const endSpeedDrag = useCallback((id: string) => {
+    const g = speedDragsRef.current[id];
+    if (!g || g.ended) return;
+    g.ended = true;
+    settleSpeedDrag(g);
+  }, [settleSpeedDrag]);
 
   // Mode first (it rewrites assignments), then the curve library and
   // assignments the snapshot actually recorded, then the per-fan values.
@@ -918,18 +931,16 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
       const nextStates = { ...fanStates, [fanId]: { softwareControl: true, curveId: null } };
       setFanStates(nextStates);
       // A refused write leaves the fan on BIOS control, so the card goes back and nothing is recorded.
-      const shown = channelsRef.current.find(c => c.id === fanId);
-      if (finish(await setFanSpeed(fanId, 50, { source: 'seed', target: 'manual' }), { mode: shown?.mode, duty: shown?.dutyPercent })) {
+      if (finish(await setFanSpeed(fanId, 50, { source: 'seed', target: 'manual' }))) {
         record();
       } else {
         setFanStates(prev => { const next = { ...prev }; delete next[fanId]; return next; });
-        if (switched) await revertExitOff();
+        if (switched && finish.isCurrent()) await revertExitOff();
       }
     } else {
       // Disabling software control means BIOS Control - allowed in Off, no tab switch.
       // The card changes only once the service has released the fan: until then it still holds the manual speed.
-      const shown = channelsRef.current.find(c => c.id === fanId);
-      if (finish(await releaseFanAuto(fanId), { mode: shown?.mode, duty: shown?.dutyPercent })) {
+      if (finish(await releaseFanAuto(fanId))) {
         record();
         const nextStates = { ...fanStates };
         delete nextStates[fanId];
@@ -950,20 +961,18 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
 
   // A duty bar drag calls this repeatedly; the steps share one entry until the card reports the release.
   const handleSpeedChange = useCallback(async (id: string, speed: number) => {
-    const record = prepareHistoryGesture();
+    const drag = beginSpeedStep(id);
     const finish = beginFanWrite(id);
     const switched = await exitOffToCustomIfNeeded();
-    const before = channelsRef.current.find(c => c.id === id);
-    const written = finish(await setFanSpeed(id, speed), { mode: before?.mode, duty: before?.dutyPercent });
-    if (written) {
-      record();
-    } else if (switched) {
-      await revertExitOff();
-    }
+    const written = finish(await setFanSpeed(id, speed));
+    drag.pending -= 1;
+    if (written) drag.accepted = true;
+    else if (switched && finish.isCurrent()) await revertExitOff();
+    settleSpeedDrag(drag);
     const fans = await fetchFanChannels();
     if (fans?.channels) setChannels(fans.channels);
     if (written) void saveActivePreset();
-  }, [exitOffToCustomIfNeeded, revertExitOff, saveActivePreset, prepareHistoryGesture, beginFanWrite]);
+  }, [exitOffToCustomIfNeeded, revertExitOff, saveActivePreset, beginSpeedStep, settleSpeedDrag, beginFanWrite]);
 
   const { specs } = useSystemSpecs(serviceOnline);
   // The board's block has no hardware name; the spec sheet's board model stands in.
@@ -2325,7 +2334,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
                   onCreateCurve={() => createCurveAndAssign(ch.id)}
                   onRename={handleRename}
                   onSpeedChange={handleSpeedChange}
-                  onSpeedGestureEnd={endHistoryGesture}
+                  onSpeedGestureEnd={endSpeedDrag}
                   onTogglePin={handleTogglePin}
                   onToggleControlled={handleSetFanControlled}
                   onHideUnresponsive={hideUncontrolled ? undefined : hideUnresponsiveFromMenu}
