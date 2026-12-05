@@ -10,6 +10,7 @@ import { Slider } from '../../../../components/common/Slider/Slider';
 import { Select } from '../../../../components/common/Select/Select';
 import { SensorBindingEditor } from '../../monitoring/picker/SensorBindingEditor';
 import { ParamToggle } from './ParamToggle';
+import { secondsDisplay } from '../secondsDisplay';
 import { PaletteRing } from '../../../../components/common/PaletteRing/PaletteRing';
 import { EffectTemplateSelector } from '../../../../components/common/EffectTemplateSelector/EffectTemplateSelector';
 import { HoverTooltip } from '../../../../components/common/HoverTooltip/HoverTooltip';
@@ -201,8 +202,10 @@ export const EffectControls = memo(function EffectControls({
           const displayValue = Math.round(rawValue * scale);
           const min = Math.round(spec.min * scale);
           const max = Math.round(spec.max * scale);
+          const seconds = p.unit === 'seconds' ? secondsDisplay(scale, n => t('devices.astral.seconds', { n })) : undefined;
           return (
             <Slider orientation="stacked" editable trackFill key={p.name} label={label} value={displayValue} min={min} max={max} zeroMarker={p.zeroMarker}
+              formatValue={seconds?.formatValue} entryMap={seconds?.entryMap}
               onChange={(v, commit) => onChange({ params: { ...state.params, [p.name]: v / scale } }, commit)}
               onCommit={onCommit} />
           );

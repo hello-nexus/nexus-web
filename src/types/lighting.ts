@@ -37,6 +37,8 @@ export interface EffectParamDef {
   toggle?: boolean;
   /** Shown right under the color wheel instead of in the parameter list. */
   underWheel?: boolean;
+  /** The value is a count of seconds: the slider shows and accepts real seconds. */
+  unit?: 'seconds';
   /** Render the slider with a centre zero tick (bipolar look, like Speed). */
   zeroMarker?: boolean;
 }
@@ -351,7 +353,7 @@ export const EFFECTS: EffectDef[] = [
   { key: 'progressbar',  labelKey: 'lighting.controls.progressbar',
      colors: [{ id: 'a', labelKey: 'lighting.controls.param.fill' }, { id: 'b', labelKey: 'lighting.controls.fillBackground' }], params: [
       { name: 'u_softness',  label: 'Softness', labelKey: 'lighting.controls.param.softness' },
-      { name: 'u_hold',      label: 'Hold', labelKey: 'lighting.controls.param.hold' },
+      { name: 'u_hold',      label: 'Hold', labelKey: 'lighting.controls.param.hold', unit: 'seconds' },
       { name: 'u_drain',     label: 'Drain speed', labelKey: 'lighting.controls.param.drain' },
       { name: 'u_direction', label: 'Direction', labelKey: 'lighting.controls.param.direction', options: [
         { value: 0, labelKey: 'lighting.controls.param.directionLtr' },

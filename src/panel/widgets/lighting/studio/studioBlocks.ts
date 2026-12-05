@@ -18,6 +18,8 @@ export interface StudioParam {
   whole?: boolean;
   /** An on/off param (0 or 1) the block card shows as a switch rather than a two-option select. */
   toggle?: boolean;
+  /** The value is a count of seconds: the slider shows and accepts real seconds. */
+  unit?: 'seconds';
 }
 
 export interface StudioColor {
@@ -214,7 +216,7 @@ export const STUDIO_BLOCKS: readonly StudioBlockDef[] = [
       { key: 'angle', min: 0, max: 360, step: 1, def: 0 },
       { key: 'speed', min: -4, max: 4, step: 0.01, def: 1 },
       { key: 'softness', min: 0.002, max: 0.5, step: 0.002, def: 0.02 },
-      { key: 'hold', min: 0, max: 10, step: 0.1, def: 1 },
+      { key: 'hold', min: 0, max: 10, step: 0.1, def: 1, unit: 'seconds' },
       { key: 'drain', min: 0.25, max: 8, step: 0.05, def: 3 },
       { key: 'drainDir', min: 0, max: 1, step: 1, def: 0, options: ['lighting.studio.drainDir.back', 'lighting.studio.drainDir.same'] },
     ],

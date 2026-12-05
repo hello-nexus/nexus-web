@@ -69,7 +69,7 @@ function fillAt(params: { speed?: number; softness?: number; hold?: number; drai
 }
 
 describe('wipefill', () => {
-  // The default speed, hold and drain, in seconds: fill, end of hold, and end of drain.
+  // Times in seconds at the defaults: end of fill, end of hold, end of drain.
   const FILL = 4;
   const HOLD_END = 5;
   const CYCLE = HOLD_END + FILL / 3;
