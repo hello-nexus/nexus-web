@@ -158,8 +158,5 @@ export function buildWingman(sdkDir, catalogText) {
     components: cat.components.map((c) => c.name).filter((n) => !excludedC.has(n)),
     excludedComponents: policy.excludedComponents,
   };
-  return {
-    guide: guide.replace(/\n+$/, '') + '\n',
-    limits: JSON.stringify(limits, null, 2) + '\n',
-  };
+  return { guide: guide.replace(/\n+$/, '') + '\n', limits: JSON.stringify(limits, null, 2) + '\n' };
 }

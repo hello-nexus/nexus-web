@@ -6,6 +6,7 @@ import type { SourceDiagnostic, SourceManifest } from '../../sdk/cli/analyze.mjs
 import { getMarketplaceListing } from '../widgets/marketplaceRegistry';
 import { fetchBundleFile } from '../panel/widgets/marketplace/useSdkBundle';
 import { reportAppErrorSettled } from '../telemetry/appErrorReporting';
+import limits from '../../sdk/docs/wingman/limits.json';
 
 const MAX_REPORTS = 12;
 
@@ -25,13 +26,39 @@ export function formatSourceDiagnostic(d: SourceDiagnostic): string {
   return `${d.message}${where} [${d.code}]${d.fix ? `. Fix: ${d.fix}` : ''}`;
 }
 
-/** Reads the widget's source from the service, checks it, and resolves once each error has reached the error path the model reads back. */
+function unavailable(appId: string, reason: string): Promise<void> {
+  return reportAppErrorSettled(appId, 'prop-contract', new Error(`static check unavailable: ${reason}`));
+}
+
+/**
+ * Reads the widget's source from the service, checks it, and resolves once each finding has reached the error path the model
+ * reads back. When the check cannot run it says so on that same path, so a render never reads as clean because nothing looked.
+ */
 export async function reportWidgetSourceIssues(appId: string): Promise<void> {
-  const listing = getMarketplaceListing(appId);
-  if (!listing) return;
-  const blob = await fetchBundleFile(appId, 'widget.mjs', listing.version);
-  if (!blob) return;
-  const diagnostics = await checkWidgetSource(await blob.text(), { id: appId, capabilities: listing.capabilities, settings: listing.settings });
-  const errors = diagnostics.filter((d) => d.severity === 'error').slice(0, MAX_REPORTS);
-  await Promise.all(errors.map((d) => reportAppErrorSettled(appId, 'prop-contract', new Error(formatSourceDiagnostic(d)))));
+  try {
+    const listing = getMarketplaceListing(appId);
+    if (!listing) return await unavailable(appId, 'the widget is not listed yet');
+    const blob = await fetchBundleFile(appId, 'widget.mjs', listing.version);
+    if (!blob) return await unavailable(appId, 'the widget source could not be read from the service');
+    const diagnostics = await checkWidgetSource(await blob.text(), { id: appId, capabilities: listing.capabilities, settings: listing.settings });
+    const errors = diagnostics.filter((d) => d.severity === 'error').slice(0, MAX_REPORTS);
+    await Promise.all(errors.map((d) => reportAppErrorSettled(appId, 'prop-contract', new Error(formatSourceDiagnostic(d)))));
+  } catch (e) {
+    await unavailable(appId, e instanceof Error && e.message ? e.message : 'the check failed to run');
+  }
+}
+
+/**
+ * How long a render page waits for the host-side checks before it reports ready anyway: a quarter of the service's mount
+ * window (limits.json), so a stalled fetch or compiler load can neither end the capture as never mounted nor hold it past that window.
+ */
+export const HOST_CHECK_DEADLINE_MS = (limits.render.mountTimeoutSeconds * 1000) / 4;
+
+/** Resolves when `checks` settle or the deadline passes; a deadline is reported to the model as an unavailable check, not skipped. */
+export async function settleHostChecks(appId: string, checks: Promise<unknown>, deadlineMs: number = HOST_CHECK_DEADLINE_MS): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<'timed-out'>((resolve) => { timer = setTimeout(() => resolve('timed-out'), deadlineMs); });
+  const outcome = await Promise.race([checks.then(() => 'settled' as const, () => 'settled' as const), deadline]);
+  clearTimeout(timer);
+  if (outcome === 'timed-out') await unavailable(appId, `timed out after ${Math.round(deadlineMs / 1000)} s`);
 }

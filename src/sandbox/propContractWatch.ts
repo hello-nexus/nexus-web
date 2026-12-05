@@ -65,12 +65,14 @@ export function watchWidgetProps(
     }
   };
 
+  // Scans that have started and whose reports are not all answered yet; a flush waits for them too.
+  const inflight = new Set<Promise<void>>();
   const scan = (): Promise<void> => {
     timer = null;
     firstChangeAt = 0;
     if (stopped || seen.size >= MAX_REPORTS) return Promise.resolve();
     lastScanAt = Date.now();
-    return Promise.all([loadIndex(), unknownProps().catch(() => [])]).then(([ix, loose]) => {
+    const run = Promise.all([loadIndex(), unknownProps().catch(() => [])]).then(([ix, loose]) => {
       if (stopped) return;
       const posts: Promise<void>[] = [];
       const all: RemoteReceiverElement[] = [];
@@ -81,11 +83,13 @@ export function watchWidgetProps(
         report(checkElement(ix, { element, properties: {}, attributes: Object.fromEntries(names.map((n) => [n, ''])) }), posts);
       }
       return Promise.all(posts).then(() => undefined);
-    }).catch(() => undefined);
+    }).catch(() => undefined).then(() => { inflight.delete(run); });
+    inflight.add(run);
+    return run;
   };
   const scanNow = (): Promise<void> => {
     if (timer) clearTimeout(timer);
-    return scan();
+    return Promise.all([...inflight]).then(() => scan());
   };
   scanners.set(widgetId, scanNow);
 

@@ -5,14 +5,17 @@ const settled = vi.fn<(...args: unknown[]) => Promise<void>>(() => Promise.resol
 vi.mock('../../telemetry/appErrorReporting', () => ({ reportAppErrorSettled: (...a: unknown[]) => settled(...a) }));
 const listing = { id: 'local.wingman.fetch-demo', version: '1.0.1', capabilities: { 'net.fetch': ['api.open-meteo.com'], dispatch: [], 'sensors.read': [] }, settings: [] };
 vi.mock('../../widgets/marketplaceRegistry', () => ({ getMarketplaceListing: (id: string) => (id === listing.id ? listing : undefined) }));
-const bundle = vi.hoisted(() => ({ text: '' }));
+const bundle = vi.hoisted(() => ({ text: '', fail: false }));
 vi.mock('../../panel/widgets/marketplace/useSdkBundle', () => ({
-  fetchBundleFile: async (_id: string, file: string, version: string) => (file === 'widget.mjs' && version === '1.0.1' ? new Blob([bundle.text]) : null),
+  fetchBundleFile: async (_id: string, file: string, version: string) => {
+    if (bundle.fail) throw new Error('the code route refused the session');
+    return file === 'widget.mjs' && version === '1.0.1' ? new Blob([bundle.text]) : null;
+  },
 }));
 
-import { checkWidgetSource, formatSourceDiagnostic, reportWidgetSourceIssues } from '../staticCheck';
+import { checkWidgetSource, formatSourceDiagnostic, reportWidgetSourceIssues, settleHostChecks } from '../staticCheck';
 
-afterEach(() => { settled.mockClear(); });
+afterEach(() => { settled.mockClear(); bundle.fail = false; });
 
 // The loading branch is the only one a render draws until the host is approved: the badge and the stack never appear.
 const WIDGET = `const { SDK, UI, React } = globalThis.__nexusRuntime;
@@ -56,12 +59,43 @@ describe('reportWidgetSourceIssues', () => {
     expect(reports.some((r) => r.message.includes('Stack basis'))).toBe(true);
   });
 
-  it('reports nothing for an unknown widget or an unreadable source', async () => {
+  const messages = () => settled.mock.calls.map((c) => (c[2] as Error).message);
+
+  it('says the static check is unavailable, instead of staying silent, when the widget is not listed', async () => {
     await reportWidgetSourceIssues('local.wingman.missing');
-    bundle.text = '';
+    expect(messages()).toEqual(['static check unavailable: the widget is not listed yet']);
+  });
+
+  it('says so when the source cannot be read, and when reading or the compiler throws', async () => {
     listing.version = '9.9.9';
     await reportWidgetSourceIssues(listing.id);
     listing.version = '1.0.1';
+    bundle.fail = true;
+    await reportWidgetSourceIssues(listing.id);
+    expect(messages()).toEqual([
+      'static check unavailable: the widget source could not be read from the service',
+      'static check unavailable: the code route refused the session',
+    ]);
+  });
+
+  it('reports a clean source as nothing at all', async () => {
+    bundle.text = WIDGET.replace('tone: 12', "tone: 'warn'").replace('basis: 12', "basis: '12px'");
+    await reportWidgetSourceIssues(listing.id);
     expect(settled).not.toHaveBeenCalled();
+  });
+});
+
+describe('settleHostChecks', () => {
+  const messages = () => settled.mock.calls.map((c) => (c[2] as Error).message);
+
+  it('resolves without a report when the checks settle in time, even if one of them failed', async () => {
+    await settleHostChecks(listing.id, Promise.all([Promise.resolve(), Promise.reject(new Error('x'))]), 5000);
+    expect(settled).not.toHaveBeenCalled();
+  });
+
+  it('gives up at the deadline, and tells the model the check was unavailable', async () => {
+    await settleHostChecks(listing.id, new Promise(() => undefined), 20);
+    expect(messages()).toEqual(['static check unavailable: timed out after 0 s']);
+    expect(settled.mock.calls[0][1]).toBe('prop-contract');
   });
 });

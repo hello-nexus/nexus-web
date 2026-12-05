@@ -5,8 +5,8 @@ import { createRequire } from 'node:module';
 import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as SCHEMA from './schema.mjs';
-import { closest, q, oneOf, PROP_ALIASES, NO_STYLE, NO_STYLE_FIX, DOM_TO_SDK, checkSpec } from './contractText.mjs';
-import { analyze, parseVersion, cmpVersion, globMatch, cloudSeverity, cloudMessage, CLOUD_FIX, Report, grantFor, walk, cloudHost } from './analyze.mjs';
+import { closest, q, oneOf, PROP_ALIASES } from './contractText.mjs';
+import { analyze, parseVersion, globMatch, cloudSeverity, cloudMessage, CLOUD_FIX, Report, grantFor } from './analyze.mjs';
 
 export { closest, PROP_ALIASES, globMatch };
 
