@@ -13,8 +13,8 @@ function App() {
   return (
     <Stack direction="column" gap={8} padding={12} grow>
       <Stack direction="row" gap={8}>
-        <Button label={obs.recording ? 'Stop recording' : 'Record'} tone={obs.recording ? 'danger' : undefined} onPress={() => { void dispatch('obs.toggleRecording'); }} />
-        <Button label={obs.streaming ? 'Stop stream' : 'Stream'} tone={obs.streaming ? 'danger' : undefined} onPress={() => { void dispatch('obs.toggleStreaming'); }} />
+        <Button label={obs.recording ? 'Stop recording' : 'Record'} tone={obs.recording ? 'bad' : undefined} onPress={() => { void dispatch('obs.toggleRecording'); }} />
+        <Button label={obs.streaming ? 'Stop stream' : 'Stream'} tone={obs.streaming ? 'bad' : undefined} onPress={() => { void dispatch('obs.toggleStreaming'); }} />
       </Stack>
       <Text value="Scene" size={12} />
       <ChipGroup
