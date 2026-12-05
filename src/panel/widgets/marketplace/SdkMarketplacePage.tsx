@@ -60,6 +60,7 @@ export function SdkMarketplacePage({ type }: SdkMarketplacePageProps) {
     }),
     [id, listing?.name, dispatchAllow, push, t],
   );
+  useEffect(() => () => onDispatch.dispose(), [onDispatch]);
 
   const devError = useDevError(id);
   useEffect(() => { clearDevError(id); }, [id, entryUrl]);

@@ -2,7 +2,7 @@ import { postService } from '../api/service';
 import { downloadSupportBundle } from '../api/diagnostics';
 import { getRenderCapture } from './renderCapture';
 import { beginSwitchDispatch, PROFILE_SWITCH_ACTION } from './appDispatchIdle';
-import { askUser, needsConfirmation, type ConfirmOutcome } from './appConfirm';
+import { askUser, dropConfirmsFor, needsConfirmation, type ConfirmOutcome } from './appConfirm';
 
 /** Host actions the web host performs itself because the result is a browser download. */
 export const SUPPORT_BUNDLE_ACTION = 'diagnostics.supportBundle';
@@ -25,8 +25,11 @@ interface BundleGate { inflight: Promise<unknown> | null; until: number }
 const bundleGates = new Map<string, BundleGate>();
 
 interface ConfirmMint { ok?: boolean; token?: string }
+interface ConfirmCheck { ok?: boolean; standing?: boolean; canRemember?: boolean }
 
-const NOT_CONFIRMED: Record<Exclude<ConfirmOutcome, 'yes'>, string> = {
+const NOT_CONFIRMED: Record<Exclude<ConfirmOutcome, 'yes' | 'yesAlways'>, string> = {
+  expired: 'the confirmation was not answered in time',
+  dropped: 'the app closed before the confirmation was answered',
   no: 'declined by the user',
   busy: 'a confirmation for this app is already open',
   cooling: 'the user declined a moment ago',
@@ -44,7 +47,9 @@ export function _resetSupportBundleGatesForTests(): void {
  * to the service. Both resolve the { ok, result } envelope.
  */
 export function createAppDispatch({ appId, appName, allowed, onSupportBundleFailed }: AppDispatchOptions) {
-  return async (action: string, args?: Record<string, unknown>): Promise<unknown> => {
+  // Ties this widget's open questions to it, so they are withdrawn when it unmounts.
+  const owner = {};
+  const dispatch = async (action: string, args?: Record<string, unknown>): Promise<unknown> => {
     if (action === SUPPORT_BUNDLE_ACTION) {
       if (!allowed.includes(action)) return { ok: false, error: `action '${action}' not in manifest allowlist` };
       const gate = bundleGates.get(appId) ?? { inflight: null, until: 0 };
@@ -71,12 +76,17 @@ export function createAppDispatch({ appId, appName, allowed, onSupportBundleFail
     if (needsConfirmation(action) && !renderCapture) {
       if (!allowed.includes(action)) return { ok: false, error: `action '${action}' not in manifest allowlist` };
       const callArgs = args ?? {};
-      const outcome = await askUser({ appId, appName: appName || appId, action, args: callArgs });
-      if (outcome !== 'yes') return { ok: false, error: NOT_CONFIRMED[outcome] };
-      const minted = await postService<ConfirmMint>('/apps-api/confirm', { appId, action, args: callArgs });
+      // The service decides first: a call it would refuse is never put to the user, and an app the user allowed for good runs without a dialog.
+      const check = await postService<ConfirmCheck>('/apps-api/confirm/check', { appId, action, args: callArgs });
       // A refusal answers null, like any refused dispatch.
-      if (!minted?.ok || !minted.token) return null;
-      confirmToken = minted.token;
+      if (!check?.ok) return null;
+      if (!check.standing) {
+        const outcome = await askUser({ appId, appName: appName || appId, action, args: callArgs, rememberable: check.canRemember === true }, owner);
+        if (outcome !== 'yes' && outcome !== 'yesAlways') return { ok: false, error: NOT_CONFIRMED[outcome] };
+        const minted = await postService<ConfirmMint>('/apps-api/confirm', { appId, action, args: callArgs, ...(outcome === 'yesAlways' ? { remember: true } : {}) });
+        if (!minted?.ok || !minted.token) return null;
+        confirmToken = minted.token;
+      }
     }
     // Only a profile switch ends in an app-data reset, so only it holds one back.
     const done = action === PROFILE_SWITCH_ACTION ? beginSwitchDispatch() : () => {};
@@ -86,4 +96,5 @@ export function createAppDispatch({ appId, appName, allowed, onSupportBundleFail
       done();
     }
   };
+  return Object.assign(dispatch, { dispose: () => dropConfirmsFor(owner) });
 }

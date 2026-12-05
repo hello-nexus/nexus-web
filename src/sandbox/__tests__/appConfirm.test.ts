@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DECLINE_COOLDOWN_MS, _resetAppConfirmForTests, answerConfirm, askUser, currentConfirm, needsConfirmation, subscribeConfirm } from '../appConfirm';
+import { DECLINE_COOLDOWN_MS, QUESTION_TTL_MS, _resetAppConfirmForTests, answerConfirm, askUser, currentConfirm, dropConfirmsFor, needsConfirmation, subscribeConfirm } from '../appConfirm';
 import actions from '../../../sdk/docs/guide/dispatch-actions.json';
 
 const question = (appId = 'a.b', action = 'system.power', args: Record<string, unknown> = { action: 'lock' }) => ({ appId, appName: 'App', action, args });
@@ -73,5 +73,56 @@ describe('appConfirm', () => {
     subscribeConfirm(() => {});
     void askUser(question());
     expect(currentConfirm()).toBe(currentConfirm());
+  });
+
+  it('withdraws a question nobody answered in time, without a cooldown, and shows the next one', async () => {
+    const notified = vi.fn();
+    subscribeConfirm(notified);
+    const first = askUser(question('a.b'));
+    const second = askUser(question('c.d'));
+
+    vi.advanceTimersByTime(QUESTION_TTL_MS);
+
+    expect(await first).toBe('expired');
+    expect(await second).toBe('expired');
+    expect(currentConfirm()).toBeUndefined();
+    const again = askUser(question('a.b'));
+    answerConfirm(true);
+    expect(await again).toBe('yes');
+  });
+
+  it('does not expire a question that was answered', async () => {
+    subscribeConfirm(() => {});
+    const answered = askUser(question());
+    answerConfirm(true);
+    expect(await answered).toBe('yes');
+    vi.advanceTimersByTime(QUESTION_TTL_MS);
+    expect(currentConfirm()).toBeUndefined();
+  });
+
+  it('drops only the questions of the widget that left', async () => {
+    subscribeConfirm(() => {});
+    const gone = {};
+    const stays = {};
+    const dropped = askUser(question('a.b'), gone);
+    const kept = askUser(question('c.d'), stays);
+
+    dropConfirmsFor(gone);
+
+    expect(await dropped).toBe('dropped');
+    expect(currentConfirm()?.appId).toBe('c.d');
+    answerConfirm(true);
+    expect(await kept).toBe('yes');
+  });
+
+  it('answers yesAlways only for a question that offered it', async () => {
+    subscribeConfirm(() => {});
+    const offered = askUser({ ...question(), rememberable: true });
+    answerConfirm(true, true);
+    expect(await offered).toBe('yesAlways');
+
+    const notOffered = askUser(question('c.d'));
+    answerConfirm(true, true);
+    expect(await notOffered).toBe('yes');
   });
 });

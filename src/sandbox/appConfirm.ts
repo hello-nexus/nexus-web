@@ -21,18 +21,25 @@ export interface ConfirmQuestion {
   appName: string;
   action: string;
   args: Record<string, unknown>;
+  /** The dialog offers "always allow"; the service said this app and this action can hold one. */
+  rememberable?: boolean;
 }
 
-export type ConfirmOutcome = 'yes' | 'no' | 'busy' | 'cooling' | 'noHost';
+export type ConfirmOutcome = 'yes' | 'yesAlways' | 'no' | 'busy' | 'cooling' | 'noHost' | 'expired' | 'dropped';
 
 export interface PendingConfirm extends ConfirmQuestion {
-  settle: (yes: boolean) => void;
+  settle: (outcome: ConfirmOutcome) => void;
 }
 
 /** After a no, the same app is not asked again for this long, so an app cannot nag the user into a yes. */
 export const DECLINE_COOLDOWN_MS = 30_000;
 
-const queue: PendingConfirm[] = [];
+/** A question left unanswered this long is withdrawn, the same lifetime the service gives the token it would mint. */
+export const QUESTION_TTL_MS = 60_000;
+
+interface Queued extends PendingConfirm { owner: object | undefined }
+
+const queue: Queued[] = [];
 const subscribers = new Set<() => void>();
 const waiting = new Set<string>();
 const declinedAt = new Map<string, number>();
@@ -44,24 +51,42 @@ function notify(): void {
 /**
  * Asks the user. Resolves with the user's answer, or with why nobody was asked: another dialog of this app is
  * already waiting, the user said no a moment ago, or no window is mounted to show one (a panel, a render page).
+ * `owner` ties the question to the widget that asked, so `dropConfirmsFor` withdraws it when that widget leaves.
  */
-export function askUser(question: ConfirmQuestion): Promise<ConfirmOutcome> {
+export function askUser(question: ConfirmQuestion, owner?: object): Promise<ConfirmOutcome> {
   if (subscribers.size === 0) return Promise.resolve('noHost');
   if (waiting.has(question.appId)) return Promise.resolve('busy');
   const last = declinedAt.get(question.appId);
   if (last !== undefined && Date.now() - last < DECLINE_COOLDOWN_MS) return Promise.resolve('cooling');
   waiting.add(question.appId);
   return new Promise<ConfirmOutcome>((resolve) => {
-    queue.push({
+    const entry: Queued = {
       ...question,
-      settle: (yes) => {
+      owner,
+      settle: (outcome) => {
+        clearTimeout(timer);
         waiting.delete(question.appId);
-        if (!yes) declinedAt.set(question.appId, Date.now());
-        resolve(yes ? 'yes' : 'no');
+        if (outcome === 'no') declinedAt.set(question.appId, Date.now());
+        resolve(outcome);
       },
-    });
+    };
+    const timer = setTimeout(() => withdraw(entry, 'expired'), QUESTION_TTL_MS);
+    queue.push(entry);
     notify();
   });
+}
+
+function withdraw(entry: Queued, outcome: ConfirmOutcome): void {
+  const at = queue.indexOf(entry);
+  if (at < 0) return;
+  queue.splice(at, 1);
+  entry.settle(outcome);
+  notify();
+}
+
+/** Withdraws every question the widget behind `owner` asked and nobody answered; its pending call resolves as dropped. */
+export function dropConfirmsFor(owner: object): void {
+  for (const entry of queue.filter((q) => q.owner === owner)) withdraw(entry, 'dropped');
 }
 
 /** The dialog host subscribes while it is mounted. When the last one leaves, whatever is still waiting is declined. */
@@ -70,7 +95,7 @@ export function subscribeConfirm(fn: () => void): () => void {
   return () => {
     subscribers.delete(fn);
     if (subscribers.size === 0) {
-      for (const pending of queue.splice(0)) pending.settle(false);
+      for (const pending of queue.splice(0)) pending.settle('no');
     }
   };
 }
@@ -80,16 +105,16 @@ export function currentConfirm(): PendingConfirm | undefined {
   return queue[0];
 }
 
-export function answerConfirm(yes: boolean): void {
+export function answerConfirm(yes: boolean, always = false): void {
   const pending = queue.shift();
   if (!pending) return;
-  pending.settle(yes);
+  pending.settle(yes ? (always && pending.rememberable ? 'yesAlways' : 'yes') : 'no');
   notify();
 }
 
 /** Test seam: forget every queued question and cooldown. */
 export function _resetAppConfirmForTests(): void {
-  queue.splice(0).forEach((p) => p.settle(false));
+  queue.splice(0).forEach((p) => p.settle('no'));
   waiting.clear();
   declinedAt.clear();
   subscribers.clear();

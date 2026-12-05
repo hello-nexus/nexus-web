@@ -1,7 +1,7 @@
 // Developer mode and the consent of side-loaded apps. The service owns the
 // load gate; this client only reads and flips it.
 
-import { fetchService, postService, putService } from './service';
+import { deleteService, fetchService, postService, putService } from './service';
 
 export interface MovedApp {
   id: string;
@@ -33,3 +33,7 @@ export const approveAppConsent = (appId: string, approvedCapabilities: string[])
     `/apps-api/consent/${encodeURIComponent(appId)}`,
     { approvedCapabilities },
   );
+
+/** Takes back the user's "always allow" for a local app's key presses and typed text. */
+export const revokeInputGrant = (appId: string) =>
+  deleteService<{ error: boolean; msg: string }>(`/apps-api/input-grant/${encodeURIComponent(appId)}`);

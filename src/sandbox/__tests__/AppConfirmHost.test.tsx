@@ -45,14 +45,77 @@ describe('AppConfirmHost', () => {
     expect(screen.getByRole('alertdialog').textContent).toContain(expected);
   });
 
-  it('shows only the start of a long text', () => {
+  it('shows a long text in full, with its line breaks drawn, in a box that scrolls', () => {
     render(<AppConfirmHost />);
+    const long = `${'x'.repeat(500)}\nsecond line`;
 
-    act(() => { void askUser({ appId: 'a.b', appName: 'App', action: 'system.sendText', args: { text: 'x'.repeat(500) } }); });
+    act(() => { void askUser({ appId: 'a.b', appName: 'App', action: 'system.sendText', args: { text: long } }); });
 
     const shown = screen.getByRole('alertdialog').textContent ?? '';
-    expect(shown).toContain(`${'x'.repeat(200)}...`);
-    expect(shown).not.toContain('x'.repeat(201));
+    expect(shown).toContain('x'.repeat(500));
+    expect(shown).toContain('\u21B5');
+    expect(shown).toContain('second line');
+    expect(shown).not.toContain('...');
+  });
+
+  it('shows a launch target in full, file name and extension included', () => {
+    render(<AppConfirmHost />);
+    const target = `C:\\${'folder\\'.repeat(60)}payload.exe`;
+
+    act(() => { void askUser({ appId: 'a.b', appName: 'App', action: 'system.launch', args: { target } }); });
+
+    expect(screen.getByRole('alertdialog').textContent).toContain('payload.exe');
+  });
+
+  it('spells out invisible and direction-changing characters instead of hiding them', () => {
+    render(<AppConfirmHost />);
+
+    act(() => { void askUser({ appId: 'a.b', appName: 'App', action: 'system.sendText', args: { text: 'a\u202Eb\u200Bc' } }); });
+
+    const shown = screen.getByRole('alertdialog').textContent ?? '';
+    expect(shown).toContain('\u2039U+202E\u203A');
+    expect(shown).toContain('\u2039U+200B\u203A');
+    expect(shown).not.toContain('\u202E');
+  });
+
+  it('cleans and caps an app name that tries to pass as something else, and always shows the app id', () => {
+    render(<AppConfirmHost />);
+    const name = `Nexus\u202E  System ${'x'.repeat(100)}`;
+
+    act(() => { void askUser({ appId: 'com.evil.app', appName: name, action: 'system.power', args: { action: 'lock' } }); });
+
+    const shown = screen.getByRole('alertdialog').textContent ?? '';
+    expect(shown).not.toContain('\u202E');
+    expect(shown).not.toContain('x'.repeat(41));
+    expect(shown).toContain('sdk.confirm.appId {"id":"com.evil.app"}');
+  });
+
+  it('Enter does not answer the dialog; only a click does', async () => {
+    render(<AppConfirmHost />);
+    let answer!: Promise<string>;
+    act(() => { answer = askUser({ appId: 'a.b', appName: 'App', action: 'system.power', args: { action: 'lock' } }); });
+    act(() => { vi.advanceTimersByTime(600); });
+
+    fireEvent.keyDown(document, { key: 'Enter' });
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'sdk.confirm.allow' }));
+    expect(await answer).toBe('yes');
+  });
+
+  it('offers always allow only when asked to, and a ticked box answers yesAlways', async () => {
+    render(<AppConfirmHost />);
+    act(() => { void askUser({ appId: 'a.b', appName: 'App', action: 'system.sendKeys', args: { keys: 'Ctrl+K' } }); });
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    fireEvent.click(screen.getByText('confirm.cancel'));
+
+    let answer!: Promise<string>;
+    act(() => { answer = askUser({ appId: 'c.d', appName: 'App', action: 'system.sendKeys', args: { keys: 'Ctrl+K' }, rememberable: true }); });
+    fireEvent.click(screen.getByRole('checkbox'));
+    act(() => { vi.advanceTimersByTime(600); });
+    fireEvent.click(screen.getByRole('button', { name: 'sdk.confirm.allow' }));
+
+    expect(await answer).toBe('yesAlways');
   });
 
   it('names a launched shortcut by the name the user knows it by', async () => {
