@@ -225,6 +225,8 @@ export interface FeaturesPrefs {
 export interface Preferences {
   theme: ThemeSettings;
   panel: PanelSettings;
+  /** Counts writes to the dashboard layout; absent from an older service. */
+  dashboardRevision?: number;
   monitoring: MonitoringSettings;
   cooling: CoolingPrefs;
   ui: UiPrefs;
@@ -252,6 +254,8 @@ export interface Preferences {
 export interface PreferencesPatch {
   theme?: Partial<ThemeSettings>;
   panel?: Partial<PanelSettings>;
+  /** The `dashboardRevision` the sent dashboard layout was edited from, so the service keeps a widget it placed since. */
+  dashboardBaseRevision?: number;
   monitoring?: Partial<MonitoringSettings>;
   cooling?: Partial<CoolingPrefs>;
   ui?: Partial<UiPrefs>;

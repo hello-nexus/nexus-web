@@ -47,8 +47,8 @@ export interface UseDashboardLayoutResult {
   redo: () => void;
 }
 
-function saveLayout(layout: PanelLayout): Promise<void> {
-  return savePreferences({ panel: { dashboardLayout: layout } })
+function saveLayout(layout: PanelLayout, baseRevision: number | undefined): Promise<void> {
+  return savePreferences({ panel: { dashboardLayout: layout }, ...(baseRevision !== undefined ? { dashboardBaseRevision: baseRevision } : {}) })
     .then(() => broadcastLayoutChanged())
     .catch(() => {});
 }
@@ -65,6 +65,9 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
   const saving = useRef(0);
   const writeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingWrite = useRef<PanelLayout | null>(null);
+  // The service's layout revision as of the last read, and the one the oldest unsaved edit was made from.
+  const readRevision = useRef<number | undefined>(undefined);
+  const pendingBase = useRef<number | undefined>(undefined);
   const lastSave = useRef<Promise<void>>(Promise.resolve());
   // Depth, so overlapping switches keep edits off until the last one lands.
   const replacing = useRef(0);
@@ -81,6 +84,7 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
       const against = firstFetch.current ? dashboardEnd : latestLayout.current;
       firstFetch.current = false;
       if (against && pendingWrite.current === null && saving.current === 0 && layoutEditsDiffer(against, fetched)) resetHistoryRef.current();
+      readRevision.current = prefs?.dashboardRevision;
       latestLayout.current = fetched;
       dashboardEnd = fetched;
       setLayoutState(fetched);
@@ -109,13 +113,14 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
     latestLayout.current = normalized;
     dashboardEnd = normalized;
     setLayoutState(normalized);
+    if (pendingWrite.current === null) pendingBase.current = readRevision.current;
     pendingWrite.current = normalized;
     if (writeTimer.current) clearTimeout(writeTimer.current);
     writeTimer.current = setTimeout(() => {
       writeTimer.current = null;
       pendingWrite.current = null;
       saving.current++;
-      lastSave.current = saveLayout(normalized).finally(() => { saving.current--; });
+      lastSave.current = saveLayout(normalized, pendingBase.current).finally(() => { saving.current--; });
     }, 250);
   }, []);
 
@@ -139,7 +144,7 @@ export function useDashboardLayout(): UseDashboardLayoutResult {
       writeTimer.current = null;
       pendingWrite.current = null;
       saving.current++;
-      lastSave.current = saveLayout(pending).finally(() => { saving.current--; });
+      lastSave.current = saveLayout(pending, pendingBase.current).finally(() => { saving.current--; });
     }
     await lastSave.current;
   }, []);
