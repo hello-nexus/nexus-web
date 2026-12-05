@@ -70,6 +70,16 @@ describe('SharingSection', () => {
     expect(cooling.perProfile.getAttribute('aria-checked')).toBe('true');
   });
 
+  // The service default is Device only; the row must follow service data, not a client-side default.
+  it('shows Panels Per-profile when the service reports only Device shared', () => {
+    const { container } = render(<SharingSection {...makeProps({ sharedCats: ['device'] })} />);
+
+    const panels = rowChips(container, 'panels');
+    expect(panels.perProfile.getAttribute('aria-checked')).toBe('true');
+    expect(panels.shared.getAttribute('aria-checked')).toBe('false');
+    expect(rowChips(container, 'device').shared.getAttribute('aria-checked')).toBe('true');
+  });
+
   it('shares a category when its shared chip is clicked', () => {
     const onShareCategory = vi.fn();
     const { container } = render(<SharingSection {...makeProps({ onShareCategory })} />);

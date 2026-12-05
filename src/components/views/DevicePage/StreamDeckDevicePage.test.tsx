@@ -999,7 +999,7 @@ describe('StreamDeckDevicePage', () => {
       expect(container.querySelectorAll('[data-deck-slot-index]')).toHaveLength(8);
       expect(container.querySelectorAll('[data-deck-dial-index]')).toHaveLength(4);
       expect(container.querySelectorAll('[data-deck-knob-index]')).toHaveLength(4);
-      expect(mockUseDeckInstance).toHaveBeenCalledWith('streamdeck:SN1', 'physical', { cols: 4, rows: 2, dials: 4 }, true);
+      expect(mockUseDeckInstance).toHaveBeenCalledWith('streamdeck:SN1', 'physical', { cols: 4, rows: 2, dials: 4, pageNav: true }, true);
     });
 
     it('shows no dial controls on a deck without dials', async () => {
@@ -1177,5 +1177,43 @@ describe('StreamDeckDevicePage', () => {
 
       expect(screen.queryByRole('button', { name: 'devices.streamdeck.infoScreen' })).toBeNull();
     });
+  });
+});
+
+describe('StreamDeckDevicePage - Add page (NEX-629)', () => {
+  it('selects the fitted index of the new page (addPage result) and caps on authored pages', async () => {
+    mockUseStreamDecks.mockReturnValue(decksReturn([makeDeck()]));
+    const target = fakeTargetWithPages([{ slots: [] }, { slots: [] }, { slots: [] }]);
+    (target.addPage as ReturnType<typeof vi.fn>).mockReturnValue(2);
+    mockUseDeckInstance.mockReturnValue(deckInstanceReturn({ target }));
+    await renderPage();
+
+    const add = screen.getByRole('button', { name: 'panel.settings.deck.page.add' });
+    expect(add).not.toBeDisabled();
+    fireEvent.click(add);
+    expect(target.addPage).toHaveBeenCalledTimes(1);
+    expect(mockSetStreamDeckNav).toHaveBeenCalledWith('SN1', 2, []);
+  });
+
+  it('disables Add once the authored pages hit the cap, regardless of the fitted count', async () => {
+    mockUseStreamDecks.mockReturnValue(decksReturn([makeDeck()]));
+    const target = { ...fakeTargetWithPages([{ slots: [] }, { slots: [] }]), authoredPageCount: 10 };
+    mockUseDeckInstance.mockReturnValue(deckInstanceReturn({ target }));
+    await renderPage();
+    expect(screen.getByRole('button', { name: 'panel.settings.deck.page.add' })).toBeDisabled();
+  });
+});
+
+describe('StreamDeckDevicePage - display-less models (NEX-629)', () => {
+  it('opts a deck with no key screens out of the multi-page auto nav keys', async () => {
+    mockUseStreamDecks.mockReturnValue(decksReturn([makeDeck({ format: '' })]));
+    await renderPage();
+    expect(mockUseDeckInstance).toHaveBeenCalledWith('streamdeck:SN1', 'physical', expect.objectContaining({ pageNav: false }), expect.anything());
+  });
+
+  it('keeps the auto nav keys for a deck with key screens', async () => {
+    mockUseStreamDecks.mockReturnValue(decksReturn([makeDeck()]));
+    await renderPage();
+    expect(mockUseDeckInstance).toHaveBeenCalledWith('streamdeck:SN1', 'physical', expect.objectContaining({ pageNav: true }), expect.anything());
   });
 });

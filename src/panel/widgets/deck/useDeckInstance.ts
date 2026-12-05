@@ -112,7 +112,7 @@ export const DeckInstanceProvider = DeckInstanceContext.Provider;
 export function useDeckInstance(
   instanceId: string | null,
   kind: 'physical' | 'widget',
-  instanceGrid: { cols: number; rows: number; dials?: number },
+  instanceGrid: { cols: number; rows: number; dials?: number; pageNav?: boolean },
   editing = false,
   historyScopeTag?: string,
 ): UseDeckInstanceResult {
@@ -125,7 +125,7 @@ export function useDeckInstance(
 function useOwnDeckInstance(
   instanceId: string | null,
   kind: 'physical' | 'widget',
-  instanceGrid: { cols: number; rows: number; dials?: number },
+  instanceGrid: { cols: number; rows: number; dials?: number; pageNav?: boolean },
   editing: boolean,
   historyScopeTag?: string,
 ): UseDeckInstanceResult {
@@ -297,7 +297,7 @@ function useOwnDeckInstance(
     if (!preset) return null;
     return makePresetDeckTarget(preset, instanceGrid, kind, commitDeck);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset, kind, commitDeck, instanceGrid.cols, instanceGrid.rows, instanceGrid.dials]);
+  }, [preset, kind, commitDeck, instanceGrid.cols, instanceGrid.rows, instanceGrid.dials, instanceGrid.pageNav]);
 
   const setMode = useCallback((mode: DeckInstanceMode) => {
     if (!instanceId) return;

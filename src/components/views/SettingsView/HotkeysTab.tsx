@@ -130,7 +130,7 @@ export function HotkeysTab({ serviceOnline, onOpenDeckEditor }: HotkeysTabProps)
     const preset = await getDeckPreset(presetId);
     const where = preset ? findTag(preset.deck, tag) : null;
     const at = serial && deck && preset && where
-      ? editorTargetFor(where, { cols: preset.cols, rows: preset.rows, deck: preset.deck }, { cols: deck.cols, rows: deck.rows, kind: 'physical' })
+      ? editorTargetFor(where, { cols: preset.cols, rows: preset.rows, deck: preset.deck }, { cols: deck.cols, rows: deck.rows, kind: 'physical', pageNav: deck.format !== '' })
       : null;
     if (!at || !serial) {
       setError({ id: b.id, msg: t('hotkeys.deck.openFailed') });
