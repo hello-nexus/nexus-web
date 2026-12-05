@@ -51,4 +51,13 @@ describe('appDispatchIdle', () => {
     vi.advanceTimersByTime(1);
     expect(fn).toHaveBeenCalledTimes(1);
   });
+
+  it('a waiter that throws does not stop the next one', () => {
+    const next = vi.fn();
+    const a = beginSwitchDispatch();
+    afterSwitchDispatches(() => { throw new Error('boom'); });
+    afterSwitchDispatches(next);
+    a();
+    expect(next).toHaveBeenCalledTimes(1);
+  });
 });

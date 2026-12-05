@@ -34,7 +34,8 @@ export function beginSwitchDispatch(): () => void {
       w.pending.delete(hold);
       if (w.pending.size === 0) {
         waiters.splice(waiters.indexOf(w), 1);
-        w.run();
+        // One waiter that throws must not stop the ones after it.
+        try { w.run(); } catch { /* the waiter's own failure */ }
       }
     }
   };

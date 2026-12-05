@@ -560,6 +560,7 @@
   "cooling.curves.resetToDefaults": "Obnovit výchozí",
   "cooling.fan.amdAutoTuning": "Automatické ladění GPU v AMD Software je zapnuté, takže ovladač ignoruje změny ventilátorů. V AMD Software otevřete Performance Tuning a nastavte ladění GPU na Custom.",
   "cooling.fan.deselect": "Zrušit výběr",
+  "cooling.fan.error.write": "Ventilátor se nepodařilo změnit. Řadič ventilátorů může být zaneprázdněn, zkuste to znovu.",
   "cooling.fan.fixed": "Pevné otáčky",
   "cooling.fan.fixedHint": "Pevné otáčky, nelze ovládat",
   "cooling.fan.groupActions": "Akce pro {name}",

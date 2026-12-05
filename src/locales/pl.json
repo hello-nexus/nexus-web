@@ -560,6 +560,7 @@
   "cooling.curves.resetToDefaults": "Przywróć ustawienia domyślne",
   "cooling.fan.amdAutoTuning": "Automatyczne strojenie GPU w AMD Software jest włączone, więc sterownik ignoruje zmiany wentylatora. W AMD Software otwórz Strojenie wydajności i ustaw strojenie GPU na Niestandardowe.",
   "cooling.fan.deselect": "Odznacz",
+  "cooling.fan.error.write": "Nie udało się zmienić wentylatora. Kontroler wentylatorów może być zajęty; spróbuj ponownie.",
   "cooling.fan.fixed": "Stała prędkość",
   "cooling.fan.fixedHint": "Stała prędkość - brak regulacji",
   "cooling.fan.groupActions": "Akcje dla {name}",
