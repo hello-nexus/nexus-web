@@ -3,13 +3,14 @@ import { useUiSettings } from '../../../hooks/useUiSettings';
 import { DEFAULT_ACCENT } from '../../../lib/settings';
 import { PanelCatalogCell } from '../../../panel/dnd/PanelDragCells';
 import { sizeToSpan } from '../../../panel/engine/grid';
+import { PREVIEW_CELL_PX, PREVIEW_GAP_PX, previewFit } from '../../../panel/widgets/common/widgetPreviewFit';
 import { buildEmbeddedPanelThemeVars, useDocumentResolvedThemeMode } from '../../../panel/theme/panelTheme';
 import type { PanelWidgetSize } from '../../../panel/types';
 import { getMarketplaceListing, subscribeMarketplaceRegistry, typeForMarketplace } from '../../../widgets/marketplaceRegistry';
 import panelStyles from '../../../panel/PanelApp.module.scss';
 
-const CELL = 88;
-const GAP = 8;
+const CELL = PREVIEW_CELL_PX;
+const GAP = PREVIEW_GAP_PX;
 const SURFACE = 'desktop';
 
 function useOnScreen(ref: React.RefObject<HTMLElement | null>): boolean {
@@ -56,8 +57,8 @@ export function WingmanWidgetPreview({ appId, size, label, maxHeight = Infinity,
   const hostRef = useRef<HTMLDivElement>(null);
   const onScreen = useOnScreen(hostRef);
   const span = sizeToSpan(size);
-  const width = span.cols * CELL + (span.cols - 1) * GAP;
-  const height = span.rows * CELL + (span.rows - 1) * GAP;
+  // The widget edit view of a panel page sizes its preview by grid size; this is the same box.
+  const { width, height } = previewFit(span.cols, span.rows);
   const scale = useFitScale(hostRef, width, height, maxHeight);
   const style = {
     ...buildEmbeddedPanelThemeVars(settings.accentColor || DEFAULT_ACCENT, mode),

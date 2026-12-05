@@ -60,6 +60,8 @@
   flex-direction: column;
   min-height: 0;
   min-width: 0;
+  // A tall preview (4x4) leaves the chat the rest of the column; a short column scrolls instead of overflowing.
+  overflow-y: auto;
 }
 
 .previewBox {
@@ -88,6 +90,11 @@
 
 .chatSection {
   min-width: 0;
+}
+
+// More specific than the section's own fill rule, so the chat keeps a usable height and the column scrolls instead.
+.mainColumn > .chatSection {
+  min-height: var(--wingman-chat-min, 0);
 }
 
 // Same surface as the Lighting page's centre block.

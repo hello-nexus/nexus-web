@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WingmanPage } from './WingmanPage';
+import { CHAT_MIN_HEIGHT } from './widgetsWorkspace';
 import styles from './WingmanPage.module.scss';
 import { wingmanAskFinished, wingmanAskStarted } from '../../../lib/wingmanActivity';
 import { fetchAssistantStatus, type AiAssistantStatus } from '../../../api/aiIntegration';
@@ -62,6 +63,7 @@ vi.mock('./WingmanWidgetsTab', () => ({
       exchangeIdFor: () => workspace.exchangeId, select: workspace.select, startNew: workspace.startNew, exchangeCount: exchanges.length,
     };
   },
+  WingmanPreviewSizeChips: () => <div data-testid="size-chips" />,
   WingmanWidgetsPreviewPane: ({ workspace: w }: { workspace: { selected: { id: string } | null } }) => <div data-testid="preview-pane">{w.selected?.id ?? 'none'}</div>,
   WingmanWidgetsList: ({ workspace: w, onSelect, onAdd, onNew }: { workspace: { widgets: { id: string; name: string }[] }; onSelect: (id: string) => void; onAdd: (w: { id: string; name: string }) => void; onNew: () => void }) => (
     <ul data-testid="widget-list">
@@ -350,6 +352,9 @@ describe('WingmanPage', () => {
     expect(within(row).getByRole('radiogroup', { name: 'wingman.picker.provider' })).toBeInTheDocument();
     expect(within(row).getByRole('button', { name: 'wingman.clear.button' })).toBeInTheDocument();
     const preview = screen.getByRole('region', { name: 'wingman.widgets.preview.title' });
+    // The chat's minimum height reaches the DOM from the same constant the preview math uses.
+    expect((preview.parentElement?.parentElement as HTMLElement).style.getPropertyValue('--wingman-chat-min')).toBe(`${CHAT_MIN_HEIGHT}px`);
+    expect(within(preview).getByTestId('size-chips')).toBeInTheDocument();
     const chat = screen.getByRole('region', { name: 'wingman.chat.title' });
     expect(preview.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId('preview-pane').compareDocumentPosition(screen.getByRole('log')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
