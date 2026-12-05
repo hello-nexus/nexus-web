@@ -2,7 +2,6 @@
   "note": "What a Wingman-authored widget may do. Hand-written. The service validator reads the generated limits.json, so a change here changes what the service accepts.",
   "idPrefix": "local.wingman.",
   "sizes": [
-    "1x1",
     "2x2",
     "4x2",
     "4x4"

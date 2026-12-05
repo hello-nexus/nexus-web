@@ -118,6 +118,45 @@ describe('useDashboardLayout', () => {
     ([body]) => (body as { panel: { dashboardLayout: PanelLayout } }).panel.dashboardLayout.pages[0].widgets[0].type,
   );
 
+  it('picks up a widget the service wrote into the layout on the prefs topic, without saving it back', async () => {
+    const before: PanelLayout = { layoutSchemaVersion: 2, surface: 'desktop', pages: [{ id: 'p1', widgets: [{ id: 'w1', type: 'clock', size: '4x4', col: 0, row: 0 }] }] };
+    const after: PanelLayout = { ...before, pages: [{ id: 'p1', widgets: [...before.pages[0].widgets, { id: 'w2', type: 'monitoring', size: '4x2', col: 4, row: 0 }] }] };
+    fetchPreferencesMock.mockResolvedValue({ panel: { dashboardLayout: before } });
+    savePreferencesMock.mockResolvedValue({ error: false, msg: 'ok' });
+    const { result } = renderHook(() => useDashboardLayout());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    fetchPreferencesMock.mockResolvedValue({ panel: { dashboardLayout: after } });
+    await act(async () => { topics.prefs?.(); await vi.advanceTimersByTimeAsync(500); });
+
+    expect(result.current.layout.pages[0].widgets.map(w => w.id)).toEqual(['w1', 'w2']);
+    expect(savePreferencesMock).not.toHaveBeenCalled();
+    // The next user edit builds on the layout the service wrote.
+    act(() => { result.current.setLayout({ ...result.current.layout, activePageId: 'p1' }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    const saved = savePreferencesMock.mock.calls[0][0].panel.dashboardLayout as PanelLayout;
+    expect(saved.pages[0].widgets.map(w => w.id)).toEqual(['w1', 'w2']);
+  });
+
+  it('sends the revision an edit was made from, kept across a refetch that lands before the save', async () => {
+    const layout: PanelLayout = { layoutSchemaVersion: 2, surface: 'desktop', pages: [{ id: 'p1', widgets: [{ id: 'w1', type: 'clock', size: '4x4', col: 0, row: 0 }] }] };
+    fetchPreferencesMock.mockResolvedValue({ panel: { dashboardLayout: layout }, dashboardRevision: 4 });
+    savePreferencesMock.mockResolvedValue({ error: false, msg: 'ok' });
+    const { result } = renderHook(() => useDashboardLayout());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    act(() => { result.current.setLayout({ ...result.current.layout, activePageId: 'p1' }); });
+    // The service places a widget and the page refetches before the debounced save fires.
+    fetchPreferencesMock.mockResolvedValue({ panel: { dashboardLayout: layout }, dashboardRevision: 7 });
+    await act(async () => { topics.prefs?.(); await vi.advanceTimersByTimeAsync(500); });
+
+    expect(savePreferencesMock).toHaveBeenCalledWith(expect.objectContaining({ dashboardBaseRevision: 4 }));
+    // An edit made after that read is based on the newer revision.
+    act(() => { result.current.setLayout({ ...result.current.layout, activePageId: undefined }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(savePreferencesMock).toHaveBeenLastCalledWith(expect.objectContaining({ dashboardBaseRevision: 7 }));
+  });
+
   it('saves an edit still under the debounce when it unmounts', async () => {
     fetchPreferencesMock.mockResolvedValue({ panel: { dashboardLayout: single('clock') } });
     savePreferencesMock.mockResolvedValue({ error: false, msg: 'ok' });

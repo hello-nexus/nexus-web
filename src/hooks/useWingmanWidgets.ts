@@ -35,7 +35,7 @@ export function useWingmanWidgets(enabled: boolean, onFrame?: (frame: WingmanWid
   useTopicCallback(WINGMAN_WIDGETS_TOPIC, enabled, (raw) => {
     const frame = raw as WingmanWidgetFrame | null;
     if (!frame) return;
-    if (frame.kind !== 'place' && frame.kind !== 'error') void refresh();
+    if (frame.kind !== 'error') void refresh();
     onFrame?.(frame);
   });
 

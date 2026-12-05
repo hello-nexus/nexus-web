@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Home, Lock, Monitor, Pencil, Pin, PinOff, Plus, Scaling, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
+import { WingmanIcon } from '../../../components/icons/WingmanIcon';
 import { SIZE_ICONS } from './SizeIcons';
 import type { PanelSurface, PanelWidgetSize } from '../../types';
 import styles from './WidgetContextMenu.module.scss';
@@ -24,6 +25,8 @@ interface WidgetContextMenuProps {
   // Starts corner-drag resize mode; the caller offers it only where the widget has more than one size to snap to.
   onResizeMode?: () => void;
   onEdit?: () => void;
+  // Desktop dashboard, widgets Wingman made: opens Wingman's Widgets tab on this widget. Shown beside Edit.
+  onEditWithWingman?: () => void;
   // Omitted on menus that are not about a widget (the preview's background menu): no Remove row.
   onRemove?: () => void;
   // Plain action rows under the name row, for menus whose actions are not widget actions.
@@ -74,7 +77,7 @@ export function WidgetContextMenu({
   surface,
   themeMode = 'dark',
   themeStyle,
-  onResize, onResizeMode, onEdit, onRemove, items, onImmersive, onWebBack, onWebForward, onWebHome,
+  onResize, onResizeMode, onEdit, onEditWithWingman, onRemove, items, onImmersive, onWebBack, onWebForward, onWebHome,
   displayTargets, onAddToDisplay, onAddWidget,
   onPinToSidebar, onUnpinFromSidebar,
   onOpenPanelActions,
@@ -171,6 +174,13 @@ export function WidgetContextMenu({
         <button type="button" className={styles.item} onClick={() => runAndClose(onEdit)}>
           <Pencil size={14} />
           <span>{t('panel.widget.menu.edit')}</span>
+        </button>
+      )}
+
+      {onEditWithWingman && !locked && (
+        <button type="button" className={styles.item} onClick={() => runAndClose(onEditWithWingman)}>
+          <WingmanIcon size={14} />
+          <span>{t('panel.widget.menu.editWithWingman')}</span>
         </button>
       )}
 

@@ -27,7 +27,7 @@ import { WingmanHistoryPanel } from './WingmanHistoryPanel';
 import { useLocalAssistantSetup } from '../../../hooks/useLocalAssistantSetup';
 import { WingmanSetup } from './WingmanSetup';
 import type { UnifiedDevice } from '../../../hooks/useUnifiedDevices';
-import type { WingmanWidget } from '../../../api/wingmanWidgets';
+import { parseWingmanSubtab, type WingmanWidget } from '../../../api/wingmanWidgets';
 import { getMarketplaceListing } from '../../../widgets/marketplaceRegistry';
 import { InstallPlacementModal } from '../StorePage/InstallPlacementModal';
 import { dashboardColumnsForWidth } from '../StorePage/installPlacement';
@@ -52,12 +52,14 @@ interface WingmanPageProps {
   connectionState?: ConnectionState;
   /** The screens a widget can be added to, as the Marketplace install picker lists them. */
   devices?: readonly UnifiedDevice[];
+  /** The route subtab: opens the Widgets tab, and with a widget id selects it and focuses the composer to edit it. */
+  tab?: string | null;
 }
 
 const NO_DEVICES: readonly UnifiedDevice[] = [];
 
 /** The whole Wingman stream: oldest at the top, newest at the bottom, older pages load on scroll up. */
-export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVICES }: WingmanPageProps) {
+export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVICES, tab: routeTab }: WingmanPageProps) {
   const { t } = useTranslation();
   const { push } = useToastSafe();
   const catchUpRef = useRef<() => Promise<unknown>>(undefined);
@@ -75,7 +77,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderFailed, setOlderFailed] = useState(false);
-  const [tab, setTab] = useState<'chat' | 'widgets'>('chat');
+  const [tab, setTab] = useState<'chat' | 'widgets'>(() => parseWingmanSubtab(routeTab).tab ?? 'chat');
   // One draft per tab, so text typed on one tab is never wiped by the other, and an ask that resolves later
   // can restore its own text without overwriting what was typed since.
   const [drafts, setDrafts] = useState<Record<'chat' | 'widgets', string>>({ chat: '', widgets: '' });
@@ -91,6 +93,18 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const editDraft = (which: 'chat' | 'widgets', next: string | ((cur: string) => string)) =>
     setDrafts((cur) => ({ ...cur, [which]: typeof next === 'function' ? next(cur[which]) : next }));
   const workspace = useWidgetsWorkspace(serviceOnline && widgetsTab, exchanges);
+  // Bumped when the route asks to edit a widget, so the composer takes focus once that widget is selected.
+  const [focusRequest, setFocusRequest] = useState(0);
+  const { select: selectInWorkspace } = workspace;
+  useEffect(() => {
+    const { tab: routedTab, widgetId } = parseWingmanSubtab(routeTab);
+    if (!routedTab) return;
+    setTab(routedTab);
+    if (widgetId) {
+      selectInWorkspace(widgetId);
+      setFocusRequest(n => n + 1);
+    }
+  }, [routeTab, selectInWorkspace]);
   const tabsSlot = usePageTabsSlot();
   const fullscreen = useIsFullscreen();
   // A cancel is on its way; the Stop button holds until the ask returns its stopped exchange.
@@ -292,6 +306,10 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   useEffect(() => {
     if (!interactionBlocked && hasMouse && !showSetup) inputWrapRef.current?.querySelector('input')?.focus();
   }, [interactionBlocked, hasMouse, showSetup]);
+  // An edit request from the dashboard always puts the cursor in the composer, on any pointer.
+  useEffect(() => {
+    if (focusRequest > 0 && !interactionBlocked && !showSetup) inputWrapRef.current?.querySelector('input')?.focus();
+  }, [focusRequest, interactionBlocked, showSetup]);
 
   // Choosing Local turns everything on: master, every permission, and the local provider.
   const chooseLocal = async (): Promise<boolean> => {
