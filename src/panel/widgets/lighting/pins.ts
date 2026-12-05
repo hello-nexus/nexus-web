@@ -169,7 +169,7 @@ export function pinHex(pin: Pin): string {
   return hsvToHex((pin.hue ?? 0) * 360, (pin.saturation ?? 1) * 100, 100);
 }
 
-/** The still a card strip can honestly paint for a pinned device with no frame bytes; null when the pin's look has no still (animate, media, mirror, or a pattern with no slot). */
+/** The still a card strip paints for a pinned device with no frame bytes; null when the pin's look has no fixed still (animate, media, mirror, or a pattern with no slot). */
 export function pinStripPick(pin: Pin): { key: string; slot: number; hex: string } | null {
   if (pin.kind !== 'static' || !pin.effect) return null;
   if (pin.slot === undefined && pin.effect !== 'flat') return null;
