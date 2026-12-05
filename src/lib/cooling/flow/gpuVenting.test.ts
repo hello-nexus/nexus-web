@@ -12,7 +12,7 @@ const GPU_C = 60;
 const ROOM_C = 22;
 /**
  * The vertical card's intake share has no settled value inside any affordable run: the case air keeps warming for about as long as it takes to flush the case once at its fans' flow,
- * and the part is a fixed-temperature source with no power limit, so the share climbs toward the card's own temperature and the pre-fix layout climbs there too.
+ * and the part is a fixed-temperature source with no power limit, so the share climbs toward the card's full rise and a self-intake layout climbs there too.
  * Only the first steps tell a card that re-ingests its own exhaust from one that draws on the case's air, so that is the window measured.
  */
 const WARMUP_STEPS = 100;
