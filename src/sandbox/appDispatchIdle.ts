@@ -1,38 +1,59 @@
-// Tracks host dispatches in flight, so an app-data reset (which respawns every app that keeps profile
-// data) waits until the reply to an action that caused it has been handed to the app.
+// Tracks profile-switch dispatches in flight. An app-data reset respawns every app that keeps profile data,
+// the app that asked for the switch included, so the reset waits for the switch request to have been answered.
+//
+// What this guarantees: the host does not respawn while a `profiles.switch` request it sent is still
+// outstanding (the service replies before it switches, so the reply is on its way by then). What it does
+// not: that the reply has reached the app's worker. The reply travels to the worker as a thread message the
+// host cannot observe being received, so an app must still treat code after `await dispatch(...)` as
+// possibly cut off and confirm the result from `profiles.list` once it remounts.
+//
+// Only switch dispatches are tracked, per call, and each is released after a bound whatever happens: a hung
+// request, or other apps' continuous polling, can never hold a respawn back.
 
-let inflight = 0;
-const waiters: Array<() => void> = [];
+export const PROFILE_SWITCH_ACTION = 'profiles.switch';
 
-function flush(): void {
-  if (inflight > 0) return;
-  for (const w of waiters.splice(0)) w();
-}
+/** The longest a reset waits for one switch request; a request that has not answered by then no longer holds it. */
+export const SWITCH_HOLD_MAX_MS = 5000;
 
-/** Marks a dispatch in flight; call the returned function once its reply has been returned to the app. */
-export function beginDispatch(): () => void {
-  inflight += 1;
-  let ended = false;
-  return () => {
-    if (ended) return;
-    ended = true;
-    inflight -= 1;
-    // A macrotask later, so the reply this dispatch returned has been delivered before a waiter respawns the app.
-    if (inflight === 0) setTimeout(flush, 0);
+interface Hold { ended: boolean; end: () => void }
+interface Waiter { pending: Set<Hold>; run: () => void }
+
+const open = new Set<Hold>();
+const waiters: Waiter[] = [];
+
+/** Marks a switch dispatch in flight; call the returned function when its request has settled. */
+export function beginSwitchDispatch(): () => void {
+  const hold: Hold = { ended: false, end: () => {} };
+  const timer = setTimeout(() => hold.end(), SWITCH_HOLD_MAX_MS);
+  hold.end = () => {
+    if (hold.ended) return;
+    hold.ended = true;
+    clearTimeout(timer);
+    open.delete(hold);
+    for (const w of [...waiters]) {
+      w.pending.delete(hold);
+      if (w.pending.size === 0) {
+        waiters.splice(waiters.indexOf(w), 1);
+        w.run();
+      }
+    }
   };
+  open.add(hold);
+  return hold.end;
 }
 
-/** Runs `fn` now when no dispatch is in flight, otherwise once the last one has settled. */
-export function afterDispatchesSettle(fn: () => void): void {
-  if (inflight === 0) {
+/** Runs `fn` now when no switch request is outstanding, otherwise once every one outstanding now has settled or timed out. */
+export function afterSwitchDispatches(fn: () => void): void {
+  if (open.size === 0) {
     fn();
     return;
   }
-  waiters.push(fn);
+  waiters.push({ pending: new Set(open), run: fn });
 }
 
 /** Test seam. */
 export function _resetDispatchIdleForTests(): void {
-  inflight = 0;
+  for (const h of [...open]) h.end();
+  open.clear();
   waiters.length = 0;
 }

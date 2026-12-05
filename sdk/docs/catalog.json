@@ -6335,7 +6335,7 @@
         "percent"
       ],
       "result": "`{ ok, message?, channel, percent, mode }`",
-      "notes": "`channel` is a channel `id` from `cooling.state`. Holds that fan at a fixed speed, like the Cooling page's manual slider: it leaves its curve until `cooling.releaseFan` or `cooling.applyProfile` gives it one back. Unlike a curve, nothing here protects a fan or pump: a low speed is written as asked, except that some coolers enforce their own pump minimum (then `message` says the device adjusted it). The CPU thermal guard, when it is on, stays in charge: while it floors or trips cooling, the guard's speed is what reaches the fan, `percent` in the result is that speed, `message` says thermal protection is holding the fan, and your speed is stored and comes back when the guard stops. Errors come back as `{ ok: false, message }`: `missing channel`, `percent must be a number from 0 to 100`, `unknown fan channel`, `this channel is read-only` (a telemetry-only channel), `this fan is not under Nexus control` (the user took it out of Nexus control), or `cooling disabled`.",
+      "notes": "`channel` is a channel `id` from `cooling.state`. Holds that fan at a fixed speed, like the Cooling page's manual slider: it leaves its curve until `cooling.releaseFan` or `cooling.applyProfile` gives it one back. Unlike a curve, nothing here protects a fan or pump: a low speed is written as asked, except that some coolers enforce their own pump minimum (then `message` says the device adjusted it). The CPU thermal guard, when it is on, stays in charge: while it floors or trips cooling, or the watchdog's cooling mode is driving the fans, the guard's speed is what reaches the fan, `percent` in the result is that speed and `message` says thermal protection is holding the fan; your speed is stored and comes back when the guard stops. A GPU fan the GPU guard handed back to its driver is not written at all: `percent` is its current speed and `message` says the driver is holding it; your speed applies when Nexus control resumes. Errors come back as `{ ok: false, message }`: `missing channel`, `percent must be a number from 0 to 100`, `unknown fan channel`, `this channel is read-only` (a telemetry-only channel), `this fan is not under Nexus control` (the user took it out of Nexus control), `cooling disabled`, or `the fan controller is busy, try again` (the curve engine did not free up within two seconds; nothing was written).",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "cooling.setFanSpeed"
@@ -6351,7 +6351,7 @@
         "channel"
       ],
       "result": "`{ ok, message?, error?, applied? }`",
-      "notes": "Hands the fan back to its own hardware (BIOS or device) control and drops its manual speed and curve, the same as the Cooling page's Auto button. To put fans back on a curve, apply a profile other than `off` with `cooling.applyProfile`. Errors come back as `message`: `missing channel`, `unknown fan channel`, `this channel is read-only`, or `cooling disabled`.",
+      "notes": "Hands the fan back to its own hardware (BIOS or device) control and drops its manual speed and curve, the same as the Cooling page's Auto button. To put fans back on a curve, apply a profile other than `off` with `cooling.applyProfile`. Errors come back as `message`: `missing channel`, `unknown fan channel`, `this channel is read-only`, `cooling disabled`, or `the fan controller is busy, try again`.",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "cooling.releaseFan"
@@ -6364,7 +6364,7 @@
       "origin": "service",
       "args": "none",
       "result": "`{ profiles: [{ id, name }], activeId: string \\| null, switchError?: string }`",
-      "notes": "The user's settings profiles; the names are the user's own, so a Wingman render gets sample ones. `activeId` is what the service actually switched to. `switchError` is present only when the last switch an app asked for failed after it was acknowledged. A topic: it is pushed when preferences change, which includes a switch.",
+      "notes": "The user's settings profiles; the names are the user's own, so a Wingman render gets sample ones. `activeId` is what the service actually switched to. `switchError` is present only for the app whose own switch failed after it was acknowledged, and goes away at the next change of profile by anyone. A topic: it is pushed when preferences change, which includes a switch and a failed one.",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "profiles.list"
@@ -6380,7 +6380,7 @@
         "id"
       ],
       "result": "`{ ok, message?, error?, applied? }`",
-      "notes": "Switches every per-profile setting at once: fans, lighting, layout and each app's `useAppData` document. A switch restarts every app that has `capabilities.appData`, the caller included, so the service sends the reply first and switches once the reply has been written; the web host also holds the restart back while a dispatch is still in flight. Code after `await dispatch(...)` can still be cut off by the restart, so keep anything you need in `useAppData` or `useLocalState`, not memory, and confirm the result from `profiles.list` or its topic (`activeId`, `switchError`). `ok: true` means the id exists and the switch is queued; requests that overlap run one at a time and the last one wins. Errors before the reply come back as `message`: `missing id` or `unknown profile`.",
+      "notes": "Switches every per-profile setting at once: fans, lighting, layout and each app's `useAppData` document. A switch restarts every app that has `capabilities.appData`, the caller included, so the service sends the reply first and queues the switch for after the reply is written. The web host holds the restart back while this call is still outstanding, for at most five seconds. That is all it guarantees: the reply travels to the app as a message the host cannot see arrive, so code after `await dispatch(...)` can still be cut off. Keep anything you need in `useAppData` or `useLocalState`, not memory, and confirm the result from `profiles.list` or its topic (`activeId`, `switchError`). `ok: true` means the id exists and the switch is queued; requests that overlap run one at a time and the last one wins. Errors before the reply come back as `message`: `missing id` or `unknown profile`.",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "profiles.switch"
