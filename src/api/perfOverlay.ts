@@ -45,7 +45,7 @@ export interface PerfOverlayMetricSource {
 export interface PerfOverlaySensorSource {
   id: string;
   name: string;
-  /** Temperature, Load, Clock, Power, Fan, Voltage, Data, SmallData, Throughput, Flow, Frequency, Control, Level... */
+  /** Temperature, Load, Clock, Power, Fan, Voltage, Data, SmallData, Throughput, Rate, Flow, Frequency, Control, Level... */
   type: string;
   unit: string;
   modes: PerfOverlayShow[];
