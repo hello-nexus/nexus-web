@@ -5800,6 +5800,7 @@
   "profile.cloud.title": "Profile w chmurze z tego systemu",
   "profile.create": "Nowy profil",
   "profile.createPrompt": "Podaj nazwe nowego profilu:",
+  "profile.createFailed": "Nie można utworzyć profilu. Nic się nie zmieniło. Spróbuj ponownie.",
   "profile.default": "Domyslny",
   "profile.delete": "Usun",
   "profile.deleteConfirm": "Czy na pewno chcesz usunac ten profil?",

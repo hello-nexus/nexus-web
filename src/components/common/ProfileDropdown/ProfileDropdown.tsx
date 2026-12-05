@@ -83,9 +83,11 @@ export function ProfileDropdown({
     if (result.body?.msg === 'profile_name_taken') {
       return t('profile.duplicateName');
     }
+    if (result.status < 200 || result.status >= 300) {
+      // The dialog stays open with the typed name. A pending restore already raised its notice; anything else says so here.
+      return result.body?.msg === 'library_restore_pending' ? undefined : t('profile.createFailed');
+    }
     setCreateOpen(false);
-    // A refused create (the notice says why) must not be followed by a switch to a profile that does not exist.
-    if (result.status < 200 || result.status >= 300) return;
 
     const updated = profiles.profiles;
     const created = updated[updated.length - 1];

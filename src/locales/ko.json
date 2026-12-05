@@ -5749,6 +5749,7 @@
   "profile.cloud.title": "이 시스템의 클라우드 프로필",
   "profile.create": "새 프로필",
   "profile.createPrompt": "새 프로필의 이름을 입력하세요:",
+  "profile.createFailed": "프로필을 만들 수 없습니다. 변경된 것은 없습니다. 다시 시도하세요.",
   "profile.default": "기본",
   "profile.delete": "삭제",
   "profile.deleteConfirm": "이 프로필을 삭제하시겠습니까?",

@@ -5749,6 +5749,7 @@
   "profile.cloud.title": "This system's cloud profiles",
   "profile.create": "New Profile",
   "profile.createPrompt": "Enter a name for the new profile:",
+  "profile.createFailed": "Couldn't create the profile. Nothing was changed. Try again.",
   "profile.default": "Default",
   "profile.delete": "Delete",
   "profile.deleteConfirm": "Are you sure you want to delete this profile?",

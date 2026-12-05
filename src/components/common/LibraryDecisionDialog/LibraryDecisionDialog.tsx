@@ -13,6 +13,7 @@ const FAILURE_COPY: Record<string, string> = {
   account_mismatch: 'profile.library.decision.error.mismatch',
   not_found: 'profile.library.decision.error.answered',
   library_decision_pending: 'profile.library.decision.error.pending',
+  library_restore_pending: 'profile.library.restorePending',
 };
 
 interface LibraryDecisionDialogProps {

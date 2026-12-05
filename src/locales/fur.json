@@ -5749,6 +5749,7 @@
   "profile.cloud.title": "Profîi cloud di chest sisteme",
   "profile.create": "Gnûf profîl",
   "profile.createPrompt": "Inserìs un non pal gnûf profîl:",
+  "profile.createFailed": "Nol è pussibil creâ il profîl. No je cambiade nuie. Prove di gnûf.",
   "profile.default": "Predefinît",
   "profile.delete": "Elimine",
   "profile.deleteConfirm": "Sêstu sigûr di volê eliminâ chest profîl?",

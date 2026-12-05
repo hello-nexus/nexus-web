@@ -57,6 +57,7 @@ describe('LibraryDecisionDialog', () => {
     ['account_mismatch', 'profile.library.decision.error.mismatch'],
     ['not_found', 'profile.library.decision.error.answered'],
     ['library_decision_pending', 'profile.library.decision.error.pending'],
+    ['library_restore_pending', 'profile.library.restorePending'],
   ])('names what happened when the service answers %s', async (msg, key) => {
     vi.mocked(resolveLibraryDecision).mockResolvedValue({ ok: false, msg });
     renderDialog();

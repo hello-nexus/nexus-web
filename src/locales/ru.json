@@ -5800,6 +5800,7 @@
   "profile.cloud.title": "Облачные профили этой системы",
   "profile.create": "Новый профиль",
   "profile.createPrompt": "Введите имя нового профиля:",
+  "profile.createFailed": "Не удалось создать профиль. Ничего не изменилось. Повторите попытку.",
   "profile.default": "По умолчанию",
   "profile.delete": "Удалить",
   "profile.deleteConfirm": "Вы уверены, что хотите удалить этот профиль?",

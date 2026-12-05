@@ -5749,6 +5749,7 @@
   "profile.cloud.title": "Cloudprofielen van dit systeem",
   "profile.create": "Nieuw profiel",
   "profile.createPrompt": "Voer een naam in voor het nieuwe profiel:",
+  "profile.createFailed": "Het profiel kon niet worden gemaakt. Er is niets gewijzigd. Probeer het opnieuw.",
   "profile.default": "Standaard",
   "profile.delete": "Verwijderen",
   "profile.deleteConfirm": "Weet je zeker dat je dit profiel wilt verwijderen?",

@@ -5749,6 +5749,7 @@
   "profile.cloud.title": "此系統的雲端設定檔",
   "profile.create": "新增設定檔",
   "profile.createPrompt": "請輸入新設定檔的名稱：",
+  "profile.createFailed": "無法建立設定檔。未做任何變更。請重試。",
   "profile.default": "預設",
   "profile.delete": "刪除",
   "profile.deleteConfirm": "確定要刪除此設定檔嗎？",

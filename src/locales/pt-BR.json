@@ -5749,6 +5749,7 @@
   "profile.cloud.title": "Perfis na nuvem deste sistema",
   "profile.create": "Novo Perfil",
   "profile.createPrompt": "Digite um nome para o novo perfil:",
+  "profile.createFailed": "Não foi possível criar o perfil. Nada foi alterado. Tente novamente.",
   "profile.default": "Padrao",
   "profile.delete": "Excluir",
   "profile.deleteConfirm": "Tem certeza que deseja excluir este perfil?",

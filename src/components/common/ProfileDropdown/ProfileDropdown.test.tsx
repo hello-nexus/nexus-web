@@ -89,6 +89,33 @@ describe('ProfileDropdown create dialog', () => {
   });
 });
 
+describe('ProfileDropdown refused create', () => {
+  const submit = async (profiles: UseProfilesResult) => {
+    openDropdown(profiles);
+    fireEvent.click(screen.getByRole('button', { name: /profile.create/ }));
+    fireEvent.change(screen.getByLabelText('profile.createPrompt'), { target: { value: 'Streaming' } });
+    fireEvent.click(screen.getByRole('button', { name: 'confirm.ok' }));
+    await waitFor(() => expect(profiles.createProfile).toHaveBeenCalledWith('Streaming'));
+  };
+
+  it('keeps the dialog and the typed name and says so when the request failed', async () => {
+    const profiles = buildProfiles({ createProfile: vi.fn().mockResolvedValue({ status: 0, body: null }) });
+    await submit(profiles);
+
+    await waitFor(() => expect(screen.getByText('profile.createFailed')).toBeInTheDocument());
+    expect(screen.getByLabelText('profile.createPrompt')).toHaveValue('Streaming');
+    expect(profiles.switchProfile).not.toHaveBeenCalled();
+  });
+
+  it('keeps the dialog open without an inline error for a pending restore, whose notice is the toast', async () => {
+    const profiles = buildProfiles({ createProfile: vi.fn().mockResolvedValue({ status: 409, body: { error: true, msg: 'library_restore_pending' } }) });
+    await submit(profiles);
+
+    expect(await screen.findByLabelText('profile.createPrompt')).toHaveValue('Streaming');
+    expect(screen.queryByText('profile.createFailed')).toBeNull();
+  });
+});
+
 describe('ProfileDropdown groups', () => {
   it('does not render import or export actions (moved to the Profiles settings page)', () => {
     const profiles = buildProfiles();

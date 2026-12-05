@@ -5800,6 +5800,7 @@
   "profile.cloud.title": "Cloudové profily tohoto PC",
   "profile.create": "Nový profil",
   "profile.createPrompt": "Zadejte název nového profilu:",
+  "profile.createFailed": "Profil se nepodařilo vytvořit. Nic se nezměnilo. Zkuste to znovu.",
   "profile.default": "Výchozí",
   "profile.delete": "Smazat",
   "profile.deleteConfirm": "Opravdu chcete tento profil smazat?",

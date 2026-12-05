@@ -458,8 +458,12 @@ async function relayAuthFetch(path: string, opts: RequestOptions): Promise<Respo
     const body = hasBody ? JSON.stringify(opts.body) : null;
     const contentType = hasBody ? 'application/json' : null;
     const res = await tunnelRequest(method, path, body, contentType);
-    if (res.status < 200 || res.status >= 300) return null;
-    return toResponse(res.status, res.body, res.contentType, res.base64);
+    const response = toResponse(res.status, res.body, res.contentType, res.base64);
+    if (res.status < 200 || res.status >= 300) {
+      void noteLibraryRefusal(response);
+      return null;
+    }
+    return response;
   } catch {
     return null;
   }
@@ -533,7 +537,9 @@ export async function relayRequestWithStatus(
     // A timed-out request lands on the same `status: 0` transport-failure
     // contract every caller already handles.
     const res = opts?.timeoutMs ? await withTimeout(request, opts.timeoutMs) : await request;
-    return { response: toResponse(res.status, res.body, res.contentType, res.base64), status: res.status };
+    const response = toResponse(res.status, res.body, res.contentType, res.base64);
+    void noteLibraryRefusal(response);
+    return { response, status: res.status };
   } catch {
     return { response: null, status: 0 };
   }

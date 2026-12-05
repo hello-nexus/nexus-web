@@ -5749,6 +5749,7 @@
   "profile.cloud.title": "Bu sistemin bulut profilleri",
   "profile.create": "Yeni Profil",
   "profile.createPrompt": "Yeni profil icin bir ad girin:",
+  "profile.createFailed": "Profil oluşturulamadı. Hiçbir şey değişmedi. Tekrar deneyin.",
   "profile.default": "Varsayilan",
   "profile.delete": "Sil",
   "profile.deleteConfirm": "Bu profili silmek istediginizden emin misiniz?",
