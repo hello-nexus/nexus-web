@@ -559,6 +559,7 @@
   "cooling.curves.resetToDefaults": "Réinitialiser aux valeurs par défaut",
   "cooling.fan.amdAutoTuning": "Le réglage automatique du GPU d'AMD Software est activé, le pilote ignore donc les changements de ventilateur. Dans AMD Software, ouvrez Réglage des performances et passez le réglage du GPU sur Personnalisé.",
   "cooling.fan.deselect": "Désélectionner",
+  "cooling.fan.error.write": "Impossible de modifier le ventilateur. Le contrôleur de ventilateurs est peut-être occupé ; réessayez.",
   "cooling.fan.fixed": "Vitesse fixe",
   "cooling.fan.fixedHint": "Vitesse fixe - non réglable",
   "cooling.fan.groupActions": "Actions pour {name}",

@@ -85,7 +85,7 @@ import { useRevealForAnchors } from '../../../search/scroll';
 import { takeCoolingFan } from '../../../lib/coolingFanIntent';
 import { ServiceRequired } from '../../../components/views/ServiceRequired';
 import { ThermalGuardPanel } from './page/ThermalGuardPanel';
-import { hazardMessages, isManagedCurve, latestError } from './page/guardUtils';
+import { hazardMessages, isManagedCurve, latestError, newGuardError, type GuardErrorState } from './page/guardUtils';
 import { FanCard, type FanBulkSelection, type FanCardHubMode } from './page/FanCard';
 import { CurveCard } from './page/CurveEditor';
 import { CurveSelector } from './page/CurveSelector';
@@ -212,6 +212,13 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const recovery = useFirmwareRecoveryFlow(serviceOnline);
   const thermalGuard = useThermalGuard(serviceOnline);
   const { save: saveCurveBody, error: saveError } = useCurveSave();
+  // A fan write the service refused or could not take (null, or busy), shown where the other cooling errors show.
+  const [fanWriteError, setFanWriteError] = useState<GuardErrorState | null>(null);
+  const fanWriteOk = useCallback((res: unknown): boolean => {
+    const ok = !!res && !(res as { error?: boolean }).error;
+    setFanWriteError(ok ? null : newGuardError(t('cooling.fan.error.write')));
+    return ok;
+  }, [t]);
   const hazardByFan = useMemo(() => hazardMessages(thermalGuard.guard?.hazards, t), [thermalGuard.guard?.hazards, t]);
   const guardPanel = (
     <ThermalGuardPanel
@@ -220,7 +227,7 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
       onKeep={() => { void thermalGuard.keep(); }}
       onRestore={() => { void thermalGuard.restore(); }}
       restoring={thermalGuard.restoring}
-      error={latestError(saveError, thermalGuard.error)}
+      error={latestError(saveError, thermalGuard.error, fanWriteError)}
     />
   );
   const recoveryBanner = (
@@ -872,18 +879,21 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
       await exitOffToCustomIfNeeded();
       const nextStates = { ...fanStates, [fanId]: { softwareControl: true, curveId: null } };
       setFanStates(nextStates);
-      await setFanSpeed(fanId, 50, { source: 'seed', target: 'manual' });
+      // A refused write leaves the fan on BIOS control, so the card goes back.
+      if (!fanWriteOk(await setFanSpeed(fanId, 50, { source: 'seed', target: 'manual' }))) setFanStates(fanStates);
     } else {
       // Disabling software control means BIOS Control - allowed in Off, no tab switch.
-      const nextStates = { ...fanStates };
-      delete nextStates[fanId];
-      setFanStates(nextStates);
-      await releaseFanAuto(fanId);
-      await pushCurves(curves, nextStates);
+      // The card changes only once the service has released the fan: until then it still holds the manual speed.
+      if (fanWriteOk(await releaseFanAuto(fanId))) {
+        const nextStates = { ...fanStates };
+        delete nextStates[fanId];
+        setFanStates(nextStates);
+        await pushCurves(curves, nextStates);
+      }
     }
     const fans = await fetchFanChannels();
     if (fans?.channels) setChannels(fans.channels);
-  }, [fanStates, curves, pushCurves, exitOffToCustomIfNeeded, pushHistory]);
+  }, [fanStates, curves, pushCurves, exitOffToCustomIfNeeded, pushHistory, fanWriteOk]);
 
   const assignCurve = useCallback(async (fanId: string, curveId: string | null) => {
     pushHistory();
@@ -896,11 +906,11 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const handleSpeedChange = useCallback(async (id: string, speed: number) => {
     pushHistoryGesture();
     await exitOffToCustomIfNeeded();
-    await setFanSpeed(id, speed);
+    const written = fanWriteOk(await setFanSpeed(id, speed));
     const fans = await fetchFanChannels();
     if (fans?.channels) setChannels(fans.channels);
-    void saveActivePreset();
-  }, [exitOffToCustomIfNeeded, saveActivePreset, pushHistoryGesture]);
+    if (written) void saveActivePreset();
+  }, [exitOffToCustomIfNeeded, saveActivePreset, pushHistoryGesture, fanWriteOk]);
 
   const { specs } = useSystemSpecs(serviceOnline);
   // The board's block has no hardware name; the spec sheet's board model stands in.
