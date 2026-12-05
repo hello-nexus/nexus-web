@@ -5,6 +5,8 @@ import type { MultiplexContextValue } from './useMultiplexSocket';
 export interface UseCloudAccountsResult {
   activeAccountId: string | null;
   activeAccount: CloudAccountSummary | null;
+  /** True once the first fetch has finished, whether or not it succeeded. */
+  loaded: boolean;
   refresh: () => Promise<void>;
 }
 
@@ -18,6 +20,7 @@ const CLOUD_ACCOUNTS_TOPIC = 'cloud/accounts';
 export function useCloudAccounts(enabled: boolean, multiplex: MultiplexContextValue | null = null): UseCloudAccountsResult {
   const [accounts, setAccounts] = useState<CloudAccountSummary[]>([]);
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
   const refresh = useCallback(async () => {
     const data = await fetchCloudAccounts();
@@ -25,6 +28,7 @@ export function useCloudAccounts(enabled: boolean, multiplex: MultiplexContextVa
       setAccounts(data.accounts ?? []);
       setActiveAccountId(data.activeAccountId ?? null);
     }
+    setLoaded(true);
   }, []);
 
   useEffect(() => {
@@ -56,6 +60,6 @@ export function useCloudAccounts(enabled: boolean, multiplex: MultiplexContextVa
   // the whole returned object (e.g. an effect's dependency array) need that
   // stability to avoid re-firing on unrelated re-renders.
   return useMemo(() => ({
-    activeAccountId, activeAccount, refresh,
-  }), [activeAccountId, activeAccount, refresh]);
+    activeAccountId, activeAccount, loaded, refresh,
+  }), [activeAccountId, activeAccount, loaded, refresh]);
 }

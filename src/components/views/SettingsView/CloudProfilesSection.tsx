@@ -128,6 +128,7 @@ export function CloudProfilesSection(
     return (
       <LibraryDecisionPending
         accountId={pendingAccountId}
+        onRetry={() => { void profiles.refresh(); void sync.refresh(); }}
         onResolved={() => {
           void sync.refresh();
           void profiles.refresh();

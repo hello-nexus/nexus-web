@@ -85,7 +85,7 @@ export function ProfilesView({ serviceOnline, connectionState, profiles, tab, on
         {OFFICIAL_BUILD && active === 'cloud'
           ? <CloudProfilesSection profiles={profiles} reloadToken={cloudReload} onLoadingChange={setCloudLoading} />
           : profiles.libraryDecisionAccountId != null
-            ? <LibraryDecisionPending accountId={profiles.libraryDecisionAccountId} onResolved={() => { void profiles.refresh(); }} />
+            ? <LibraryDecisionPending accountId={profiles.libraryDecisionAccountId} onResolved={() => { void profiles.refresh(); }} onRetry={() => { void profiles.refresh(); }} />
             : <ProfilesTab profiles={profiles} onPreferencesChanged={onPreferencesChanged} />}
       </div>
     </div>
