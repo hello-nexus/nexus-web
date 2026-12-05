@@ -2,6 +2,7 @@ import { getMarketplaceListing } from '../widgets/marketplaceRegistry';
 import { isWingmanWidgetId, postWingmanWidgetError, type WingmanWidgetErrorKind } from '../api/wingmanWidgets';
 import { isSideLoadedListing } from '../widgets/origin';
 import { recordDevError } from '../sandbox/devErrors';
+import { getRenderCapture, noteContractDropped } from '../sandbox/renderCapture';
 import { fingerprintOf, reportError } from './errorReporting';
 
 export type AppErrorPath =
@@ -62,22 +63,25 @@ function surfaceOf(): string {
   }
 }
 
+/** A repeat is the same finding again; muted is a new one the budget refused. */
+type AdmitVerdict = 'admitted' | 'repeat' | 'muted';
+
 // Repeats of one fingerprint are dropped for the cooldown, and an app past MAX_PER_APP distinct reports per window is muted,
 // so an app throwing on every tick costs one report.
-function admit(appId: string, fingerprint: string, now: number): boolean {
+function admit(appId: string, fingerprint: string, now: number): AdmitVerdict {
   const key = `${appId}|${fingerprint}`;
   const prev = lastSeen.get(key);
-  if (prev !== undefined && now >= prev && now - prev < COOLDOWN_MS) return false;
+  if (prev !== undefined && now >= prev && now - prev < COOLDOWN_MS) return 'repeat';
   let win = appWindows.get(appId);
   if (!win || now < win.start || now - win.start >= COOLDOWN_MS) {
     win = { start: now, count: 0 };
     appWindows.set(appId, win);
   }
-  if (win.count >= MAX_PER_APP) return false;
+  if (win.count >= MAX_PER_APP) return 'muted';
   win.count += 1;
   if (lastSeen.size >= MAX_TRACKED) lastSeen.clear();
   lastSeen.set(key, now);
-  return true;
+  return 'admitted';
 }
 
 // The service intake takes five kinds; the host-side paths fold into the nearest one.
@@ -127,10 +131,13 @@ export function reportAppErrorSettled(appId: string, path: AppErrorPath, error: 
     if (isWingmanWidgetId(appId)) {
       // Prop-contract issues have their own budget, so a noisy widget cannot mute a real crash.
       const budget = path === 'prop-contract' ? `${appId}@${version}#contract` : `${appId}@${version}`;
-      return admit(budget, fingerprint, Date.now()) ? reportWingmanWidgetError(appId, path, err, version) : Promise.resolve();
+      const verdict = admit(budget, fingerprint, Date.now());
+      // A render capture is told how many findings the budget refused, so its count of what was dropped is not short by them.
+      if (verdict === 'muted' && path === 'prop-contract' && getRenderCapture()) noteContractDropped();
+      return verdict === 'admitted' ? reportWingmanWidgetError(appId, path, err, version) : Promise.resolve();
     }
     if (path === 'prop-contract') return Promise.resolve();
-    if (!admit(appId, fingerprint, Date.now())) return Promise.resolve();
+    if (admit(appId, fingerprint, Date.now()) !== 'admitted') return Promise.resolve();
     const surface = surfaceOf();
     const tag = `${appId}@${version} ${surface} ${path}`;
     reportError(err, path === 'log-error' ? 'app-log' : 'app', `app=${appId}@${version} surface=${surface} path=${path}`, true, { id: appId, tag });

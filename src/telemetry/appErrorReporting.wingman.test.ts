@@ -14,6 +14,7 @@ vi.mock('../widgets/marketplaceRegistry', () => ({
 
 import { installGlobalErrorReporting, resetErrorReportingForTests } from './errorReporting';
 import { reportAppError, resetAppErrorReportingForTests, workerFaultError } from './appErrorReporting';
+import { getContractDropped, setRenderCapture } from '../sandbox/renderCapture';
 
 const flush = () => vi.advanceTimersByTimeAsync(6000);
 
@@ -101,5 +102,22 @@ describe('reportAppError for Wingman widgets', () => {
     reportAppError('local.wingman.cpu', 'boot-error', 'é'.repeat(5000));
     const body = postService.mock.calls[0][1] as { message: string };
     expect(new TextEncoder().encode(JSON.stringify(body)).length).toBeLessThan(4096);
+  });
+
+  it('counts the contract findings its budget refused, for a render capture only, and never a repeat', () => {
+    const before = getContractDropped();
+    // Digits are folded out of a fingerprint, so each message differs by a letter.
+    const distinct = (i: number) => `finding ${String.fromCharCode(97 + i)}`;
+    for (let i = 0; i < 20; i++) reportAppError('local.wingman.cpu', 'prop-contract', distinct(i));
+    expect(getContractDropped()).toBe(before);
+    setRenderCapture('cap1');
+    try {
+      reportAppError('local.wingman.cpu', 'prop-contract', distinct(0));
+      reportAppError('local.wingman.cpu', 'prop-contract', 'fresh a');
+      reportAppError('local.wingman.cpu', 'prop-contract', 'fresh b');
+      expect(getContractDropped() - before).toBe(2);
+    } finally {
+      setRenderCapture(null);
+    }
   });
 });

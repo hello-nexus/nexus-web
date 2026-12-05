@@ -10,11 +10,20 @@ vi.mock('../../api/diagnostics', () => ({ downloadSupportBundle: vi.fn() }));
 
 import { createAppDispatch } from '../appDispatch';
 import { postWingmanWidgetError } from '../../api/wingmanWidgets';
-import { getRenderCapture, setRenderCapture } from '../renderCapture';
+import { getContractDropped, getRenderCapture, noteContractDropped, setRenderCapture } from '../renderCapture';
 
 describe('render capture', () => {
   beforeEach(() => { postServiceMock.mockReset().mockResolvedValue({ ok: true }); });
   afterEach(() => { setRenderCapture(null); });
+
+  it('counts withheld contract findings and ignores a count that is not positive', () => {
+    const before = getContractDropped();
+    noteContractDropped();
+    noteContractDropped(3);
+    noteContractDropped(-2);
+    noteContractDropped(0);
+    expect(getContractDropped() - before).toBe(4);
+  });
 
   it('is unset by default', () => {
     expect(getRenderCapture()).toBeNull();

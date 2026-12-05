@@ -6,6 +6,7 @@ import type { SourceDiagnostic, SourceManifest } from '../../sdk/cli/analyze.mjs
 import { getMarketplaceListing } from '../widgets/marketplaceRegistry';
 import { fetchBundleFile } from '../panel/widgets/marketplace/useSdkBundle';
 import { reportAppErrorSettled } from '../telemetry/appErrorReporting';
+import { noteContractDropped } from './renderCapture';
 import limits from '../../sdk/docs/wingman/limits.json';
 
 const MAX_REPORTS = 12;
@@ -26,39 +27,57 @@ export function formatSourceDiagnostic(d: SourceDiagnostic): string {
   return `${d.message}${where} [${d.code}]${d.fix ? `. Fix: ${d.fix}` : ''}`;
 }
 
+/** The service keeps a finding with this prefix outside the bound on contract findings (WidgetCaptureSignal.UnavailablePrefix), so it is never the one that gets dropped. */
+export const UNAVAILABLE_PREFIX = 'static check unavailable';
+
 function unavailable(appId: string, reason: string): Promise<void> {
-  return reportAppErrorSettled(appId, 'prop-contract', new Error(`static check unavailable: ${reason}`));
+  return reportAppErrorSettled(appId, 'prop-contract', new Error(`${UNAVAILABLE_PREFIX}: ${reason}`));
 }
 
 /**
  * Reads the widget's source from the service, checks it, and resolves once each finding has reached the error path the model
  * reads back. When the check cannot run it says so on that same path, so a render never reads as clean because nothing looked.
+ * Once `signal` is aborted nothing more is reported: the caller has already told the model the check was unavailable.
  */
-export async function reportWidgetSourceIssues(appId: string): Promise<void> {
+export async function reportWidgetSourceIssues(appId: string, signal?: AbortSignal): Promise<void> {
   try {
     const listing = getMarketplaceListing(appId);
     if (!listing) return await unavailable(appId, 'the widget is not listed yet');
     const blob = await fetchBundleFile(appId, 'widget.mjs', listing.version);
     if (!blob) return await unavailable(appId, 'the widget source could not be read from the service');
     const diagnostics = await checkWidgetSource(await blob.text(), { id: appId, capabilities: listing.capabilities, settings: listing.settings });
-    const errors = diagnostics.filter((d) => d.severity === 'error').slice(0, MAX_REPORTS);
-    await Promise.all(errors.map((d) => reportAppErrorSettled(appId, 'prop-contract', new Error(formatSourceDiagnostic(d)))));
+    if (signal?.aborted) return;
+    const all = diagnostics.filter((d) => d.severity === 'error');
+    // Findings past the cap are never posted, so the capture is told how many there were.
+    noteContractDropped(all.length - MAX_REPORTS);
+    await Promise.all(all.slice(0, MAX_REPORTS).map((d) => reportAppErrorSettled(appId, 'prop-contract', new Error(formatSourceDiagnostic(d)))));
   } catch (e) {
+    if (signal?.aborted) return;
     await unavailable(appId, e instanceof Error && e.message ? e.message : 'the check failed to run');
   }
 }
 
 /**
- * How long a render page waits for the host-side checks before it reports ready anyway: a quarter of the service's mount
- * window (limits.json), so a stalled fetch or compiler load can neither end the capture as never mounted nor hold it past that window.
+ * The longest a render page waits on the host-side checks before it reports ready without them. It is a share of the
+ * service's mount window (limits.json), so a stalled fetch or compiler load delays the report by a bounded amount.
  */
 export const HOST_CHECK_DEADLINE_MS = (limits.render.mountTimeoutSeconds * 1000) / 4;
 
-/** Resolves when `checks` settle or the deadline passes; a deadline is reported to the model as an unavailable check, not skipped. */
-export async function settleHostChecks(appId: string, checks: Promise<unknown>, deadlineMs: number = HOST_CHECK_DEADLINE_MS): Promise<void> {
+function formatDuration(ms: number): string {
+  return ms < 1000 ? `${Math.round(ms)} ms` : `${Number((ms / 1000).toFixed(1))} s`;
+}
+
+/**
+ * Resolves when `checks` settle or the deadline passes. A deadline is reported to the model as an unavailable check, not skipped,
+ * and `onTimeout` runs first so the checks stop reporting: a finding that lands after that would contradict it.
+ */
+export async function settleHostChecks(appId: string, checks: Promise<unknown>, deadlineMs: number = HOST_CHECK_DEADLINE_MS, onTimeout?: () => void): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<'timed-out'>((resolve) => { timer = setTimeout(() => resolve('timed-out'), deadlineMs); });
   const outcome = await Promise.race([checks.then(() => 'settled' as const, () => 'settled' as const), deadline]);
   clearTimeout(timer);
-  if (outcome === 'timed-out') await unavailable(appId, `timed out after ${Math.round(deadlineMs / 1000)} s`);
+  if (outcome === 'timed-out') {
+    onTimeout?.();
+    await unavailable(appId, `timed out after ${formatDuration(deadlineMs)}`);
+  }
 }

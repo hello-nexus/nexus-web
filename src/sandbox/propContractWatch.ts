@@ -4,6 +4,7 @@
 import { NODE_TYPE_ELEMENT } from '@remote-dom/core';
 import type { RemoteReceiver, RemoteReceiverElement, RemoteReceiverNode } from '@remote-dom/core/receivers';
 import { reportAppErrorSettled } from '../telemetry/appErrorReporting';
+import { noteContractDropped } from './renderCapture';
 import { checkElement, formatIssue, indexCatalog, type Catalog, type ContractIndex, type PropIssue } from './propContract';
 
 /** A scan runs after the tree has been quiet this long, but never later than MAX_WAIT_MS after the first change. */
@@ -52,6 +53,8 @@ export function watchWidgetProps(
   // One report per problem, keyed without the offending value: a value that changes every tick is still one issue,
   // and the first example is the one the model sees.
   const seen = new Set<string>();
+  // Issues past the cap, each counted once, so a capture can say how many it was not shown.
+  const overflow = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let firstChangeAt = 0;
   let lastScanAt = 0;
@@ -59,7 +62,11 @@ export function watchWidgetProps(
 
   const report = (issues: PropIssue[], posts: Promise<void>[]): void => {
     for (const issue of issues) {
-      if (seen.has(issue.key) || seen.size >= MAX_REPORTS) continue;
+      if (seen.has(issue.key)) continue;
+      if (seen.size >= MAX_REPORTS) {
+        if (!overflow.has(issue.key)) { overflow.add(issue.key); noteContractDropped(); }
+        continue;
+      }
       seen.add(issue.key);
       posts.push(reportAppErrorSettled(widgetId, 'prop-contract', new Error(formatIssue(issue))));
     }
@@ -87,9 +94,15 @@ export function watchWidgetProps(
     inflight.add(run);
     return run;
   };
-  const scanNow = (): Promise<void> => {
+  const settleInflight = async (): Promise<void> => {
+    while (inflight.size > 0) await Promise.all([...inflight]);
+  };
+  // A scheduled scan can start while this one waits, so it waits until none is in flight, before and after its own scan.
+  const scanNow = async (): Promise<void> => {
     if (timer) clearTimeout(timer);
-    return Promise.all([...inflight]).then(() => scan());
+    await settleInflight();
+    await scan();
+    await settleInflight();
   };
   scanners.set(widgetId, scanNow);
 

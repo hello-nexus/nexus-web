@@ -13,6 +13,7 @@ vi.mock('../../panel/widgets/marketplace/useSdkBundle', () => ({
   },
 }));
 
+import { getContractDropped } from '../renderCapture';
 import { checkWidgetSource, formatSourceDiagnostic, reportWidgetSourceIssues, settleHostChecks } from '../staticCheck';
 
 afterEach(() => { settled.mockClear(); bundle.fail = false; });
@@ -78,6 +79,26 @@ describe('reportWidgetSourceIssues', () => {
     ]);
   });
 
+  it('counts the findings past the cap as dropped, and posts only the cap', async () => {
+    // One bad tone per line, so each is its own finding.
+    const rows = Array.from({ length: 15 }, () => "    h(Badge, { label: 'x', tone: 12 }),").join('\n');
+    bundle.text = `const { SDK, UI, React } = globalThis.__nexusRuntime;
+const { mount } = SDK;
+const { Stack, Badge } = UI;
+const h = React.createElement;
+function App() {
+  return h(Stack, null,
+${rows}
+  );
+}
+mount(App);
+`;
+    const before = getContractDropped();
+    await reportWidgetSourceIssues(listing.id);
+    expect(settled.mock.calls.length).toBe(12);
+    expect(getContractDropped() - before).toBeGreaterThanOrEqual(3);
+  });
+
   it('reports a clean source as nothing at all', async () => {
     bundle.text = WIDGET.replace('tone: 12', "tone: 'warn'").replace('basis: 12', "basis: '12px'");
     await reportWidgetSourceIssues(listing.id);
@@ -95,7 +116,22 @@ describe('settleHostChecks', () => {
 
   it('gives up at the deadline, and tells the model the check was unavailable', async () => {
     await settleHostChecks(listing.id, new Promise(() => undefined), 20);
-    expect(messages()).toEqual(['static check unavailable: timed out after 0 s']);
+    expect(messages()).toEqual(['static check unavailable: timed out after 20 ms']);
     expect(settled.mock.calls[0][1]).toBe('prop-contract');
+  });
+
+  it('names a deadline of a second or more in seconds, with a fraction only when it has one', async () => {
+    await settleHostChecks(listing.id, new Promise(() => undefined), 1000);
+    await settleHostChecks(listing.id, new Promise(() => undefined), 1500);
+    expect(messages()).toEqual(['static check unavailable: timed out after 1 s', 'static check unavailable: timed out after 1.5 s']);
+  });
+
+  it('stops the source check from reporting after the deadline, so a late finding never contradicts the timeout', async () => {
+    bundle.text = WIDGET;
+    const abort = new AbortController();
+    const check = reportWidgetSourceIssues(listing.id, abort.signal);
+    await settleHostChecks(listing.id, new Promise(() => undefined), 0, () => abort.abort());
+    await check;
+    expect(messages()).toEqual(['static check unavailable: timed out after 0 ms']);
   });
 });

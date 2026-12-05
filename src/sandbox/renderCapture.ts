@@ -10,3 +10,14 @@ export function setRenderCapture(id: string | null): void {
 export function getRenderCapture(): string | null {
   return captureId;
 }
+
+let contractDropped = 0;
+
+/** Counts contract findings this page withheld before they reached the service, so the capture can say how many it never saw. */
+export function noteContractDropped(count = 1): void {
+  if (count > 0) contractDropped += count;
+}
+
+export function getContractDropped(): number {
+  return contractDropped;
+}

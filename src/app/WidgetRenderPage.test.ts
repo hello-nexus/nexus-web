@@ -68,13 +68,14 @@ describe('desktop tile geometry', () => {
 });
 
 describe('forcePaintOutsideTile', () => {
-  it('flips a 2 px marker in the corner over several frames, then removes it', async () => {
+  it('flips a marker of the configured size in the corner over several frames, then removes it', async () => {
     const frames: Array<() => void> = [];
     const colours: string[] = [];
     const done = forcePaintOutsideTile(document, (cb) => { frames.push(cb); });
     const marker = document.getElementById('nexus-render-paint') as HTMLElement | null;
     expect(marker).not.toBeNull();
-    expect(marker!.style.width).toBe('2px');
+    expect(marker!.style.width).toBe(`${policy.render.paintMarkerPx}px`);
+    expect(marker!.style.height).toBe(`${policy.render.paintMarkerPx}px`);
     expect(marker!.style.position).toBe('fixed');
     while (frames.length > 0) {
       frames.shift()!();
