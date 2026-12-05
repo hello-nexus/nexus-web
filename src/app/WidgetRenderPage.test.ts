@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseWidgetRenderSegment, widgetRenderLayout } from './WidgetRenderPage';
+import { forcePaintOutsideTile, parseWidgetRenderSegment, widgetRenderLayout } from './WidgetRenderPage';
 import { RESERVED_PANEL_PATH_SEGMENTS } from './panelRouting';
 import { DESKTOP_GRID_REFERENCE_CELL } from '../panel/engine/panelGrid';
 import { PANEL_WIDGET_PADDING_DEFAULT_PERCENT, panelWidgetPaddingRatio } from '../panel/engine/grid';
@@ -53,5 +53,25 @@ describe('render policy', () => {
   it('uses the dashboard grid cell and gap the panel renderer lays tiles out with', () => {
     expect(policy.render.cellPx).toBe(DESKTOP_GRID_REFERENCE_CELL);
     expect(policy.render.gapPx).toBeCloseTo(panelWidgetPaddingRatio(PANEL_WIDGET_PADDING_DEFAULT_PERCENT) * DESKTOP_GRID_REFERENCE_CELL, 5);
+  });
+});
+
+describe('forcePaintOutsideTile', () => {
+  it('flips a 2 px marker in the corner over several frames, then removes it', async () => {
+    const frames: Array<() => void> = [];
+    const colours: string[] = [];
+    const done = forcePaintOutsideTile(document, (cb) => { frames.push(cb); });
+    const marker = document.getElementById('nexus-render-paint') as HTMLElement | null;
+    expect(marker).not.toBeNull();
+    expect(marker!.style.width).toBe('2px');
+    expect(marker!.style.position).toBe('fixed');
+    while (frames.length > 0) {
+      frames.shift()!();
+      colours.push(marker!.style.background);
+    }
+    await done;
+    expect(colours.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(colours).size).toBe(2);
+    expect(document.getElementById('nexus-render-paint')).toBeNull();
   });
 });
