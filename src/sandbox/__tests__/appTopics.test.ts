@@ -23,6 +23,7 @@ describe('createAppTopics', () => {
 
   it.each([
     ['lighting.state', 'lighting'],
+    ['cooling.state', 'cooling-realtime'],
     ['cooling.state', 'cooling'],
     ['audio.volume', 'volume'],
     ['audio.mixer', 'audio/mixer'],
@@ -40,6 +41,15 @@ describe('createAppTopics', () => {
     await vi.advanceTimersByTimeAsync(TOPIC_MIN_INTERVAL_MS);
     expect(dispatch).toHaveBeenCalledTimes(2);
     expect(got).toHaveLength(2);
+  });
+
+  it('cooling.state listens to both the change topic and the realtime stream and releases both', async () => {
+    const { topics, mux } = setup(['cooling.state']);
+    const sub = topics.subscribe('cooling.state', () => {});
+    expect(sub.ok).toBe(true);
+    expect(mux.subscribe.mock.calls.map((c) => c[0]).sort()).toEqual(['cooling', 'cooling-realtime']);
+    if (sub.ok) topics.unsubscribe(sub.id);
+    expect(mux.unsubscribe.mock.calls.map((c) => c[0]).sort()).toEqual(['cooling', 'cooling-realtime']);
   });
 
   it('refuses an unknown topic and an ungranted one without touching the socket', () => {

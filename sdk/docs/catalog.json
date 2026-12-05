@@ -5976,7 +5976,7 @@
         "color"
       ],
       "result": "`{ ok, message?, error?, applied? }`",
-      "notes": "The lights show exactly this color, as the Static look with the picked color (the same start the MCP `set_static_color` tool uses). The `#` is optional. A bad value returns `message: \"hex must be #RRGGBB\"`; with lighting turned off in Settings, `message: \"lighting disabled\"`.",
+      "notes": "The lights show exactly this color, as the Static look with the picked color (the same start the MCP `set_static_color` tool uses). The `#` is optional. A bad value returns `message: \"hex must be #RRGGBB\"`; with lighting turned off in Settings, `message: \"lighting disabled\"`. It is saved into the active lighting look like the lighting page and the MCP tool do, so it survives a restart and the active preset keeps it.",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "lighting.setColor"
@@ -6110,7 +6110,7 @@
       "origin": "service",
       "args": "none",
       "result": "`{ supported, volume, muted }`",
-      "notes": "The default speaker: `volume` is 0..1. A topic: it is pushed when the volume or mute changes.",
+      "notes": "The default speaker: `volume` is 0..1. A topic: Nexus checks the system volume about once a second while a panel or app is subscribed, so a change from the volume keys or the system mixer arrives within about a second on every platform.",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "audio.volume"
@@ -6260,7 +6260,7 @@
       "origin": "service",
       "args": "none",
       "result": "`{ channels: FanChannel[], sources: TemperatureSource[] }`",
-      "notes": "Fan channels and temperature sources. The writes are `cooling.setFanSpeed`, `cooling.releaseFan`, `cooling.applyProfile` and `cooling.applyPreset`. A topic: it is pushed when cooling changes.",
+      "notes": "Fan channels and temperature sources. The writes are `cooling.setFanSpeed`, `cooling.releaseFan`, `cooling.applyProfile` and `cooling.applyPreset`. A topic: pushed on cooling changes and on the once-a-second fan reading, so `rpm` and `dutyPercent` stay current.",
       "requiredGrant": {
         "capability": "dispatch",
         "entry": "cooling.state"
