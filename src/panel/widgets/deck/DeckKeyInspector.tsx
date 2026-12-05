@@ -24,7 +24,7 @@ import { DesktopOnlyBadge } from '../../../components/common/DesktopOnlyBadge/De
 import { canEditFreeText } from '../../types';
 import type { PanelSurface } from '../../types';
 import { HotkeyInput } from './HotkeyInput';
-import { padSlots } from './deckLayout';
+import { padSlots, gotoPageOptions } from './deckLayout';
 import { resolveTargetView, slotCountAtDepth, type DeckTarget } from './deckTarget';
 import {
   DECK_TITLE_FONTS, DECK_TITLE_SIZE_OPTIONS, resolveDeckTitleStyle, type DeckTitleAlign,
@@ -294,8 +294,8 @@ export function SelectField({ label, value, options, onChange, disabled }: { lab
   );
 }
 
-export function ActionEditor({ action, onChange, showType, allowed, surface, desktopEditor, pageCount }: {
-  action: DeckAction; onChange: (a: DeckAction) => void; showType: boolean; allowed: DeckPickerKind[]; surface?: PanelSurface; desktopEditor?: boolean; pageCount?: number;
+export function ActionEditor({ action, onChange, showType, allowed, surface, desktopEditor, pageCount, pageStarts }: {
+  action: DeckAction; onChange: (a: DeckAction) => void; showType: boolean; allowed: DeckPickerKind[]; surface?: PanelSurface; desktopEditor?: boolean; pageCount?: number; pageStarts?: number[];
 }) {
   const { t } = useTranslation();
   const locked = deckAuthoringLocked(surface, desktopEditor);
@@ -309,13 +309,13 @@ export function ActionEditor({ action, onChange, showType, allowed, surface, des
           onChange={k => onChange(defaultActionForPickerKind(k as Exclude<DeckPickerKind, 'folder'>))}
         />
       )}
-      <ActionFields action={action} onChange={onChange} allowed={allowed} surface={surface} desktopEditor={desktopEditor} pageCount={pageCount} />
+      <ActionFields action={action} onChange={onChange} allowed={allowed} surface={surface} desktopEditor={desktopEditor} pageCount={pageCount} pageStarts={pageStarts} />
     </>
   );
 }
 
-function ActionFields({ action, onChange, allowed, surface, desktopEditor, pageCount }: {
-  action: DeckAction; onChange: (a: DeckAction) => void; allowed: DeckPickerKind[]; surface?: PanelSurface; desktopEditor?: boolean; pageCount?: number;
+function ActionFields({ action, onChange, allowed, surface, desktopEditor, pageCount, pageStarts }: {
+  action: DeckAction; onChange: (a: DeckAction) => void; allowed: DeckPickerKind[]; surface?: PanelSurface; desktopEditor?: boolean; pageCount?: number; pageStarts?: number[];
 }) {
   const { t } = useTranslation();
   const audioOut = useServiceOptions('/system/audio/devices', d => ((d as { outputs?: { id: string; name: string }[] })?.outputs ?? []).map(x => ({ value: x.id, label: x.name })));
@@ -487,7 +487,7 @@ function ActionFields({ action, onChange, allowed, surface, desktopEditor, pageC
         <SelectField
           label={t('panel.settings.deck.targetPage')}
           value={String(action.target ?? 0)}
-          options={Array.from({ length: Math.max(1, pageCount ?? 1) }, (_, i) => ({ value: String(i), label: t('panel.settings.deck.page.tab', { n: i + 1 }) }))}
+          options={gotoPageOptions(pageStarts ?? Array.from({ length: Math.max(1, pageCount ?? 1) }, (_, i) => i)).map(o => ({ value: o.value, label: t('panel.settings.deck.page.tab', { n: o.n }) }))}
           onChange={v => onChange({ ...action, target: Number(v) })}
         />
       ) : null;
@@ -1590,7 +1590,7 @@ export function DeckKeyInspector({ target, page, folderPath, onFolderPathChange,
                     <FolderInput size={14} /> {t('panel.settings.deck.enterFolder')}
                   </button>
                 ) : slot.action ? (
-                  <ActionFields action={slot.action} onChange={a => writeSlot({ ...slot, action: a })} allowed={nestedAllowed} surface={surface} desktopEditor={desktopEditor} pageCount={pageCount} />
+                  <ActionFields action={slot.action} onChange={a => writeSlot({ ...slot, action: a })} allowed={nestedAllowed} surface={surface} desktopEditor={desktopEditor} pageCount={pageCount} pageStarts={target.authoredPageStarts} />
                 ) : null}
               </div>
             </SettingsSection>

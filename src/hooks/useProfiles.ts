@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { onLibraryRestorePending } from '../api/libraryNotice';
+import { useTranslation } from '../lib/i18n';
+import { useToastSafe } from '../components/common/Toast/Toast';
+import { useTopicCallback } from './useMultiplexSocket';
 import {
-  fetchProfiles, createProfile as apiCreate, switchProfile as apiSwitch,
+  fetchProfiles, createProfile as apiCreate, switchProfileDetailed as apiSwitch,
+  setProfileAssignment as apiSetAssignment, clearProfileAssignment as apiClearAssignment,
+  PROFILE_ASSIGNED_TO_OTHER, type ProfileAssignment, type SessionUser, type AssignmentErrorBody,
   renameProfile as apiRename, deleteProfile as apiDelete,
   exportProfile as apiExport, importProfileFile as apiImport,
   fetchSharing, setPrimaryProfile as apiSetPrimary, setCategoryShared as apiSetCategoryShared,
@@ -50,6 +55,11 @@ export interface UseProfilesResult {
   exportProfile: (id: string) => Promise<void>;
   importProfile: (file: File, replace?: boolean, includeAppData?: boolean) => Promise<ProfileFetchResult<ProfileResponse>>;
   reorderProfiles: (ids: string[]) => void;
+  /** Absent in test doubles and from a service without per-account profiles. */
+  assignments?: ProfileAssignment[];
+  session?: SessionUser | null;
+  setAssignment?: (profileId: string, userId: string, move?: boolean) => Promise<ProfileFetchResult<AssignmentErrorBody>>;
+  clearAssignment?: (profileId: string) => Promise<ProfileFetchResult<AssignmentErrorBody>>;
   refresh: () => Promise<void>;
   loading: boolean;
 }
@@ -61,10 +71,16 @@ export function useProfiles(enabled: boolean): UseProfilesResult {
   const [libraryDecisionAccountId, setLibraryDecisionAccountId] = useState<string | null>(null);
   const [libraryRestorePending, setLibraryRestorePending] = useState(false);
   const [forAccountId, setForAccountId] = useState<string | null>(null);
+  const [assignments, setAssignments] = useState<ProfileAssignment[]>([]);
+  const [session, setSession] = useState<SessionUser | null>(null);
+  const { t } = useTranslation();
+  const { push } = useToastSafe();
 
   const refresh = useCallback(async () => {
     const data = await fetchProfiles();
     if (data) {
+      setAssignments(data.assignments ?? []);
+      setSession(data.session ?? null);
       const order = loadOrder();
       setProfiles(sortByOrder(data.profiles ?? [], order));
       setActiveId(data.activeId ?? '');
@@ -96,25 +112,45 @@ export function useProfiles(enabled: boolean): UseProfilesResult {
     refresh().finally(() => setLoading(false));
   }, [enabled, refresh]);
 
+  // Assignment edits, follower switches and console-user changes all broadcast on prefs; refetch the canonical list.
+  useTopicCallback('prefs', enabled, () => { refresh().catch(() => { /* best-effort */ }); });
+
   const switchProfileFn = useCallback(async (id: string): Promise<Preferences | null> => {
     // activeId flips only once the server confirms the switch - consumers
     // (e.g. LightingPage) key profile-scoped fetches off activeId, and
     // flipping it before the server call resolves lets those fetches race
     // the switch and land on the still-active old profile.
     try {
-      const resp = await apiSwitch(id);
-      if (resp) {
-        setActiveId(resp.switched && resp.switched !== id ? resp.switched : id);
+      const { status, body } = await apiSwitch(id);
+      if (status === 403 && body?.msg === PROFILE_ASSIGNED_TO_OTHER) {
+        // One toast from the hook, so every surface that switches (top bar, search, Settings) reports a denial the same way.
+        const owner = body.assignedTo?.displayName;
+        push({ title: owner ? t('settings.profiles.assign.switchDenied', { name: owner }) : t('settings.profiles.assign.switchDeniedGeneric') });
+        refresh().catch(() => { /* best-effort */ });
+      } else if (status >= 200 && status < 300 && body?.prefs) {
+        setActiveId(body.switched && body.switched !== id ? body.switched : id);
         // Background refresh - manifest `updatedAt` etc. drive the settings
         // list ordering, not the switch UX.
         refresh().catch(() => { /* best-effort */ });
-        return resp.prefs;
+        return body.prefs;
       }
     } catch {
       // resync profiles/activeId with the server in case of partial failure
     }
     refresh().catch(() => { /* best-effort */ });
     return null;
+  }, [refresh, push, t]);
+
+  const setAssignmentFn = useCallback(async (profileId: string, userId: string, move = false) => {
+    const result = await apiSetAssignment(profileId, userId, move);
+    if (result.status >= 200 && result.status < 300) await refresh();
+    return result;
+  }, [refresh]);
+
+  const clearAssignmentFn = useCallback(async (profileId: string) => {
+    const result = await apiClearAssignment(profileId);
+    if (result.status >= 200 && result.status < 300) await refresh();
+    return result;
   }, [refresh]);
 
   const createProfileFn = useCallback(async (name: string) => {
@@ -156,6 +192,8 @@ export function useProfiles(enabled: boolean): UseProfilesResult {
     createProfile: createProfileFn, renameProfile: renameProfileFn,
     deleteProfile: deleteProfileFn, exportProfile: exportProfileFn,
     importProfile: importProfileFn, reorderProfiles: reorderProfilesFn,
+    assignments, session,
+    setAssignment: setAssignmentFn, clearAssignment: clearAssignmentFn,
     refresh, loading,
   };
 }

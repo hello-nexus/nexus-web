@@ -1,44 +1,64 @@
-import type { HardwareSensor } from '../../../hooks/useSensors';
-import type { PerfOverlayItem, PerfOverlaySources } from '../../../api/perfOverlay';
-import type { SensorOption } from '../../../panel/widgets/monitoring/sensorPicker';
-import { findSensor, sensorOf } from './perfOverlayMetrics';
+import type { PerfOverlayItem, PerfOverlaySensorSource, PerfOverlaySources } from '../../../api/perfOverlay';
+import type { SensorPickerSource } from '../../../panel/widgets/monitoring/picker/SensorPicker';
+import { DEVICE_OPTION_KEYS, type SensorOption } from '../../../panel/widgets/monitoring/sensorPicker';
+import { driveSensorLabel } from '../../../panel/widgets/monitoring/sensorCategories';
+import { bareSensorLabel } from '../../../panel/widgets/monitoring/sensorNames';
+import type { DeviceKey } from '../../../panel/widgets/monitoring/perfSlots';
+import { allMetricSources, findSensor, sensorOf } from './perfOverlayMetrics';
 
-/**
- * The monitoring picker's categories whose sensors are the hardware list's own, with the same ids the overlay stores.
- * The others (network totals, SMART, cooler and the like) are built from other data and are not offered.
- */
-export const PICKER_CATEGORIES = ['cpu', 'gpu', 'memory', 'motherboard', 'storage'] as const;
+export const QUICK_CATEGORY = 'quick';
 
-const METRIC_GROUP_CATEGORY: Record<string, string> = { gpu: 'gpu', cpu: 'cpu', memory: 'memory' };
+/** Metric values carry a prefix so they never collide with a sensor id. */
+const METRIC_PREFIX = 'm:';
 
-/** The category a metric's own sensors belong to, so its picker opens on the right one. */
-export const categoryForMetricGroup = (group: string | undefined): string => (group ? METRIC_GROUP_CATEGORY[group] : undefined) ?? 'cpu';
+export const metricValue = (id: string): string => `${METRIC_PREFIX}${id}`;
 
-/** The category whose sensor list holds `sensorId`; null when none of the offered categories do. */
-export function categoryOfSensorId(sensorId: string, listFor: (category: string) => readonly SensorOption[]): string | null {
-  return PICKER_CATEGORIES.find(c => listFor(c).some(o => o.value === sensorId)) ?? null;
+/** The metric id a picker value names, or null for a sensor id. */
+export const parseMetricValue = (value: string): string | null =>
+  value.startsWith(METRIC_PREFIX) ? value.slice(METRIC_PREFIX.length) : null;
+
+const KNOWN_KINDS: ReadonlySet<string> = new Set(DEVICE_OPTION_KEYS);
+
+/** The monitoring picker's option label: drives by name and mount, the network totals bare (Total, In, Out), the rest bare name and type. */
+function optionLabel(kind: string, hardwareName: string, sensor: PerfOverlaySensorSource): string {
+  if (kind === 'storage') return driveSensorLabel(hardwareName, sensor.parent ?? '', sensor.name);
+  const name = bareSensorLabel(kind as DeviceKey, sensor.name) || sensor.name;
+  return kind === 'network' ? name : `${name} (${sensor.type})`;
 }
 
 /**
- * The service's sensor id for a picker choice. The picker and the service read the same hardware list, so the ids
- * normally match; a choice the service does not list is matched by its hardware and sensor name, and refused
- * (null) when that finds nothing.
+ * The overlay's one picker, built only from the service's sources: Quick lists the metrics this PC supplies, then
+ * each hardware kind under the monitoring picker's category, in its order, with its option labels.
  */
-export function serviceSensorId(
-  chosenId: string, resolved: Pick<HardwareSensor, 'name' | 'type' | 'parent'> | undefined, sources: PerfOverlaySources | null,
-): string | null {
-  if (!sources) return null;
-  if (findSensor(sources, chosenId)) return chosenId;
-  if (!resolved) return null;
-  const hardware = sources.hardware.find(h => h.name.trim().toLowerCase() === resolved.parent.name.trim().toLowerCase());
-  const byName = hardware?.sensors.find(s => s.name === resolved.name && s.type.toLowerCase() === resolved.type.toLowerCase());
-  return byName?.id ?? null;
+export function overlayPickerSource(sources: PerfOverlaySources | null, metricName: (id: string, serviceName: string) => string): SensorPickerSource {
+  const quick: SensorOption[] = sources
+    ? allMetricSources(sources).filter(m => m.available).map(m => ({ value: metricValue(m.metric), label: metricName(m.metric, m.name) }))
+    : [];
+  const byKind = new Map<string, SensorOption[]>();
+  for (const hardware of sources?.hardware ?? []) {
+    // A kind this build has no category for is not offered, as the monitoring picker offers only its own categories.
+    if (!KNOWN_KINDS.has(hardware.kind)) continue;
+    const options = byKind.get(hardware.kind) ?? [];
+    for (const s of hardware.sensors) options.push({ value: s.id, label: optionLabel(hardware.kind, hardware.name, s), type: s.type });
+    byKind.set(hardware.kind, options);
+  }
+  const optionsFor = (category: string): SensorOption[] => (category === QUICK_CATEGORY ? quick : byKind.get(category) ?? []);
+  const categories = DEVICE_OPTION_KEYS.filter(c => optionsFor(c).length > 0);
+  return { categories, optionsFor };
 }
 
-/** The picker props that describe an item: its category, the stored sensor id and the sensor types it may point at. */
-export function pickerStateFor(item: PerfOverlayItem, sources: PerfOverlaySources | null, listFor: (category: string) => readonly SensorOption[]): { category: string; sensor: string } {
+/** A sensor's label as the picker lists it, for the collapsed row; null when the service does not list it under a known kind. */
+export function sensorOptionLabel(sources: PerfOverlaySources | null, sensorId: string): string | null {
+  const found = sources ? findSensor(sources, sensorId) : null;
+  return found && KNOWN_KINDS.has(found.hardware.kind) ? optionLabel(found.hardware.kind, found.hardware.name, found.sensor) : null;
+}
+
+/** The picker category and value that describe an item: its sensor when set, else its metric under Quick. */
+export function pickerStateFor(item: PerfOverlayItem, sources: PerfOverlaySources | null): { category: string; sensor: string } {
   const sensor = sensorOf(item);
-  if (sensor !== null) return { category: categoryOfSensorId(sensor, listFor) ?? 'cpu', sensor };
-  const group = sources ? [...sources.frame, ...sources.metrics].find(m => m.metric === item.metric)?.group : undefined;
-  return { category: categoryForMetricGroup(group), sensor: '' };
+  if (sensor !== null) {
+    const kind = sources ? findSensor(sources, sensor)?.hardware.kind : undefined;
+    return { category: kind && KNOWN_KINDS.has(kind) ? kind : QUICK_CATEGORY, sensor };
+  }
+  return { category: QUICK_CATEGORY, sensor: item.metric ? metricValue(item.metric) : '' };
 }

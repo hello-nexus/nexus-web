@@ -116,6 +116,7 @@ import { TransferToasts } from './TransferToasts';
 import { LibraryRestoreNotice } from './LibraryRestoreNotice';
 import { MappingAppliedToasts } from './MappingAppliedToasts';
 import { AppAutoInstalledToasts } from './AppAutoInstalledToasts';
+import { LoadProblemToasts } from './LoadProblemToasts';
 import { SyncConflictGate } from './SyncConflictGate';
 import { LibraryDecisionGate } from './LibraryDecisionGate';
 import { isProfileListStale } from './profilesStale';
@@ -1347,6 +1348,8 @@ export function Dashboard() {
         <MappingAppliedToasts />
         {/* Announces an app the service installed for attached hardware, active regardless of view. */}
         <AppAutoInstalledToasts />
+        {/* Announces a settings or profile file the service could not read in full, once, regardless of view. */}
+        <LoadProblemToasts />
         {/* Steam-cloud-style profile sync conflict prompt, active regardless of view. */}
         <SyncConflictGate sync={syncStatus} />
         <LibraryRestoreNotice />

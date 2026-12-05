@@ -768,3 +768,49 @@ describe('UiSettingsProvider - amdGpuLighting', () => {
     expect(h.savePreferences).toHaveBeenCalledWith({ amdGpuLighting: true });
   });
 });
+
+describe('theme section writes', () => {
+  const emptyTheme = { theme: { themeMode: 'dark', accentColor: '#2563eb', language: 'en' }, ui: {} };
+  const mountWithStored = async (general: Record<string, unknown>) => {
+    localStorage.setItem('nexus_settings', JSON.stringify({ general }));
+    await act(async () => {
+      render(
+        <UiSettingsProvider serviceOnline manageDom>
+          <Consumer />
+        </UiSettingsProvider>,
+      );
+    });
+    await waitFor(() => expect(captured.ctx!.hydrated).toBe(true));
+  };
+  // Longer than the write debounce, so a boot write would have fired.
+  const settle = () => act(async () => { await new Promise(r => setTimeout(r, 400)); });
+
+  it('does not write the theme on boot when the stored window values equal the defaults', async () => {
+    h.fetchPreferences.mockResolvedValue(emptyTheme);
+    h.savePreferences.mockResolvedValue(undefined);
+    await mountWithStored({ backgroundMode: 'glass', accentSource: 'system' });
+    await settle();
+    expect(h.savePreferences).not.toHaveBeenCalled();
+  });
+
+  it('still migrates a stored non-default value the server never held', async () => {
+    h.fetchPreferences.mockResolvedValue(emptyTheme);
+    h.savePreferences.mockResolvedValue(undefined);
+    await mountWithStored({ backgroundMode: 'flat', accentSource: 'system' });
+    await settle();
+    expect(h.savePreferences).toHaveBeenCalledTimes(1);
+    expect(h.savePreferences).toHaveBeenCalledWith({ theme: { backgroundMode: 'flat' } });
+  });
+
+  it('saves the theme when the user changes it', async () => {
+    h.fetchPreferences.mockResolvedValue(emptyTheme);
+    h.savePreferences.mockResolvedValue(undefined);
+    await mountWithStored({ backgroundMode: 'glass', accentSource: 'system' });
+    await settle();
+    expect(h.savePreferences).not.toHaveBeenCalled();
+    await act(async () => { captured.ctx!.update({ themeMode: 'light' }); });
+    await settle();
+    expect(h.savePreferences).toHaveBeenCalledTimes(1);
+    expect(h.savePreferences).toHaveBeenCalledWith({ theme: { themeMode: 'light' } });
+  });
+});

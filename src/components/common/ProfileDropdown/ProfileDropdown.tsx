@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { ChevronDown, Plus, UsersRound, UserRound, LogIn } from 'lucide-react';
+import { ChevronDown, Lock, Plus, UsersRound, UserRound, LogIn } from 'lucide-react';
 import classNames from 'classnames';
 import { useTranslation } from '../../../lib/i18n';
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
@@ -11,6 +11,7 @@ import type { UseProfilesResult } from '../../../hooks/useProfiles';
 import type { Preferences } from '../../../api/profiles';
 import { savePreferences } from '../../../api/profiles';
 import { isProfileNameTaken } from '../../../hooks/profileNameUtils';
+import { assignmentFor, isLockedForSession, lockTooltipKey } from '../../views/SettingsView/profileAssignmentUtils';
 import { PromptModal } from '../PromptModal/PromptModal';
 import styles from './ProfileDropdown.module.scss';
 
@@ -58,6 +59,8 @@ export function ProfileDropdown({
 
   const handleSwitch = useCallback((id: string) => {
     if (id === profiles.activeId) return;
+    // Matches the Settings page: a locked row never fires; the service still enforces it.
+    if (isLockedForSession(profiles.session, assignmentFor(profiles.assignments ?? [], id))) return;
     // Close the dropdown immediately rather than waiting on switchProfile,
     // which only flips the active highlight once the server confirms.
     setOpen(false);
@@ -219,14 +222,23 @@ export function ProfileDropdown({
                 <span className={styles.profileName}>{t('profile.library.restoring.title')}</span>
               </div>
             )}
-            {profiles.profiles.map(p => (
-              <button key={p.id} type="button"
-                className={classNames(styles.profileItem, { [styles.profileActive]: p.id === profiles.activeId })}
-                onClick={() => handleSwitch(p.id)}>
-                <span className={styles.profileDot} />
-                <span className={styles.profileName}>{p.name}</span>
-              </button>
-            ))}
+            {profiles.profiles.map(p => {
+              const assignment = assignmentFor(profiles.assignments ?? [], p.id);
+              const locked = isLockedForSession(profiles.session, assignment);
+              const item = (
+                <button key={p.id} type="button"
+                  className={classNames(styles.profileItem, { [styles.profileActive]: p.id === profiles.activeId, [styles.profileLocked]: locked })}
+                  aria-disabled={locked || undefined}
+                  onClick={() => handleSwitch(p.id)}>
+                  <span className={styles.profileDot} />
+                  <span className={styles.profileName}>{p.name}</span>
+                  {locked && <Lock size={12} className={styles.profileLockIcon} role="img" aria-label={t('settings.profiles.assign.lockedLabel')} />}
+                </button>
+              );
+              return locked
+                ? <HoverTooltip key={p.id} body={t(lockTooltipKey(profiles.session), { name: assignment?.displayName ?? '' })} side="left">{item}</HoverTooltip>
+                : item;
+            })}
           </div>
           <MenuDivider />
           <div className={styles.actions}>

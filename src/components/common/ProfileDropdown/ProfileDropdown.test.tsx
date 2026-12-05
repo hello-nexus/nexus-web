@@ -192,3 +192,28 @@ describe('ProfileDropdown account entry', () => {
     expect(screen.queryByText('nicola')).not.toBeInTheDocument();
   });
 });
+
+describe('ProfileDropdown per-account locks', () => {
+  const session = { supported: true, userId: 'S-std', displayName: 'Std', isAdmin: false, assignedProfileId: null };
+  const owned = [{ profileId: 'b', userId: 'S-admin', displayName: 'Admin', accountAvailable: true }];
+
+  it('shows a lock on a profile assigned to someone else and does not switch to it', () => {
+    const profiles = buildProfiles({ session, assignments: owned });
+    openDropdown(profiles);
+
+    expect(screen.getByRole('img', { name: 'settings.profiles.assign.lockedLabel' })).toBeInTheDocument();
+    const row = screen.getByText('Work').closest('button')!;
+    expect(row).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(row);
+    expect(profiles.switchProfile).not.toHaveBeenCalled();
+  });
+
+  it('shows no lock to an admin and switches normally', () => {
+    const profiles = buildProfiles({ session: { ...session, isAdmin: true, userId: 'S-admin' }, assignments: owned });
+    openDropdown(profiles);
+
+    expect(screen.queryByRole('img', { name: 'settings.profiles.assign.lockedLabel' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Work'));
+    expect(profiles.switchProfile).toHaveBeenCalledWith('b');
+  });
+});
