@@ -22,15 +22,10 @@ SDK (SDK.*)
 Also available from SDK: clamp, pct, formatDuration(ms, 'hmsAuto'). Not available to Wingman widgets: useAudio, track.
 
 UI COMPONENTS (UI.*)
-Props are listed as name, then =values for an enum, =kind otherwise; * marks a required prop. The icon prop takes a name from the icon list below.
+Props are listed as name, then =values for an enum, =kind otherwise; * marks a required prop. The icon prop takes a name from the icons section (see MORE SECTIONS).
 {{components}}
 
-OBJECT SHAPES (every item, option, row and payload type the components take; one row per field)
-Field names are exact and a field not listed here does not exist: a tab is { key, label }, never { value, label }. A * field is required. An item missing a required field renders nothing or breaks the component.
-{{shapes}}
-
-ICON NAMES (lowercase, for every icon prop)
-{{icons}}
+Any prop whose value is an object or an array of objects (tabs, options, rows, items) has exact field names: a tab is { key, label }, never { value, label }. Fetch the shapes section for them before you pass one.
 
 create_widget / update_widget FIELDS
 - name (max {{max-name}} characters), description (max {{max-description}}), id (optional slug; default from name; the final id is {{id-prefix}}<slug>).
@@ -39,17 +34,18 @@ create_widget / update_widget FIELDS
 - capabilities (object, only these keys):
   "sensors.read": glob patterns, e.g. ["cpu.*"]. Families: {{sensor-families}}. Ids differ per machine, so grant and read by glob and show what arrives.
   "net.fetch": bare public hostnames or "*.example.com" (max {{max-list}}). No scheme, port, path or IP address. Nexus cloud hosts (hellonexus.com and its subdomains) are rejected: Wingman widgets and side-loaded apps cannot reach Nexus cloud hosts. Use a third-party API.
-  "dispatch": action names from this list only: {{dispatch-list}}.
+  "dispatch": action names from the actions sections only (names are listed under MORE SECTIONS).
   "appData": true.
   Any other capability (rgb, audio, telemetry, mediaImport, code, driver) is rejected.
 - settings: [{ key, type, label, default, min, max, step, filter, options }] (max {{max-settings}}). Types: {{setting-types}}. A key looks like refreshMs. The user edits them per tile; read them with useSettings(). A select needs 1 to {{max-options}} options. A setting label is at most {{max-label}} characters.
 - code: the full widget.mjs source (max {{max-code-kib}} KiB).
 
-DISPATCH ACTIONS YOU MAY DECLARE (call with SDK.useDispatch() or SDK.useHostAction)
-{{actions}}
+MORE SECTIONS (call get_widget_authoring_guide again with section set to one of these names; each is complete on its own)
+Fetch a section before you use anything it covers. A name that is not in the core or in a section does not exist. A declared action is called with SDK.useDispatch() or SDK.useHostAction.
+{{section-index}}
 
 APPROVAL
-Display widgets (sensors, charts, local state, app data) run immediately, and so do the device actions you declare in capabilities.dispatch: they need no approval, but only the actions listed in the ceiling above can be declared. Internet hosts are accepted but INERT until the user approves them in Nexus: net.fetch calls are refused with "waiting for the user's approval". When you declare any host, design three states on purpose: loading, error and pending approval (the call result is an error, not data until the user approves). The service refuses every request to an unapproved host at once with a "waiting for the user's approval" error, so a render can only show the state your code draws for that error: make it an explicit error or pending-approval state, never an endless spinner. The render_widget result lists the hosts in pendingHosts and says so. Tell the user plainly which hosts need approval and to approve them on the Widgets page in Nexus, then call render_widget again; once they have, the next render shows real data and you can check the data layout. Host approvals carry over across code updates: an update that adds hosts needs approval for the new ones only. A host you drop loses its approval.
+Display widgets (sensors, charts, local state, app data) run immediately, and so do the device actions you declare in capabilities.dispatch: they need no approval, but only the actions listed in the actions sections can be declared. Internet hosts are accepted but INERT until the user approves them in Nexus: net.fetch calls are refused with "waiting for the user's approval". When you declare any host, design three states on purpose: loading, error and pending approval (the call result is an error, not data until the user approves). The service refuses every request to an unapproved host at once with a "waiting for the user's approval" error, so a render can only show the state your code draws for that error: make it an explicit error or pending-approval state, never an endless spinner. The render_widget result lists the hosts in pendingHosts and says so. Tell the user plainly which hosts need approval and to approve them on the Widgets page in Nexus, then call render_widget again; once they have, the next render shows real data and you can check the data layout. Host approvals carry over across code updates: an update that adds hosts needs approval for the new ones only. A host you drop loses its approval.
 
 WORKFLOW
 1. create_widget (it validates; fix every listed error and call again). On success it is installed and shown in the user's live preview; it is NOT added to any dashboard unless you pass place true, because the user chooses where it goes.

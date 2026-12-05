@@ -1,0 +1,55 @@
+{
+  "note": "Splits the Wingman authoring guide into a compact core (the default get_widget_authoring_guide result) plus on-demand sections. Hand-written. The byte budgets are enforced by the guide tests in nexus-web and the service. The claude CLI refuses an MCP result of about 25000 tokens, so keep the core well under it. Every dispatch action in policy.json must land in exactly one actions section.",
+  "coreMaxBytes": 34000,
+  "sectionMaxBytes": 16000,
+  "sections": [
+    {
+      "name": "shapes",
+      "summary": "exact field names of every object a component prop takes (tab, option, row, item, payload types)"
+    },
+    {
+      "name": "icons",
+      "summary": "every valid icon name for an icon prop"
+    },
+    {
+      "name": "actions-lighting",
+      "summary": "args, result and notes of the lighting, display brightness, panel and device actions",
+      "actionGroups": [
+        "lighting",
+        "displays",
+        "panel",
+        "devices"
+      ]
+    },
+    {
+      "name": "actions-cooling",
+      "summary": "args, result and notes of the cooling, profile and FPS actions",
+      "actionGroups": [
+        "cooling",
+        "profiles",
+        "fps"
+      ]
+    },
+    {
+      "name": "actions-media",
+      "summary": "args, result and notes of the media, audio, Stream Deck and OBS actions",
+      "actionGroups": [
+        "media",
+        "audio",
+        "streamdeck",
+        "obs"
+      ]
+    },
+    {
+      "name": "actions-system",
+      "summary": "args, result and notes of the system, focus, notification, screen time and Home Assistant actions",
+      "actionGroups": [
+        "system",
+        "focus",
+        "notify",
+        "screentime",
+        "homeAssistant"
+      ]
+    }
+  ]
+}
