@@ -1,6 +1,7 @@
 // Builds the Wingman widget authoring guide and the limits the service validator reads,
 // from catalog.json plus docs/wingman/policy.json and template.md. Called by gen-reference.mjs.
 
+import { buildContract, buildVectors } from './wingmanContract.mjs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -158,5 +159,10 @@ export function buildWingman(sdkDir, catalogText) {
     components: cat.components.map((c) => c.name).filter((n) => !excludedC.has(n)),
     excludedComponents: policy.excludedComponents,
   };
-  return { guide: guide.replace(/\n+$/, '') + '\n', limits: JSON.stringify(limits, null, 2) + '\n' };
+  return {
+    guide: guide.replace(/\n+$/, '') + '\n',
+    limits: JSON.stringify(limits, null, 2) + '\n',
+    contract: buildContract(cat, excludedC),
+    vectors: buildVectors(cat, excludedC),
+  };
 }

@@ -15,6 +15,7 @@ import { syncedAppThemeMode } from '../lib/settings';
 import { getMarketplaceListing, reloadMarketplaceApps, typeForMarketplace } from '../widgets/marketplaceRegistry';
 import { useDevError } from '../sandbox/devErrors';
 import { setRenderCapture } from '../sandbox/renderCapture';
+import { flushContractScan } from '../sandbox/propContractWatch';
 import type { PanelLayout, PanelSurface, PanelWidgetSize } from '../panel/types';
 
 export const WIDGET_RENDER_PREFIX = 'widget-render~';
@@ -95,7 +96,8 @@ function useReadyReport(target: WidgetRenderTarget, listed: boolean | null) {
       const mountedFor = now - tileSeenAt;
       if (mountedFor >= MAX_MOUNT_MS || (mountedFor >= MIN_MOUNT_MS && now - lastChangeAt >= QUIET_DOM_MS)) {
         window.clearInterval(timer);
-        reportReady(target.captureId, 'ready');
+        // The frame is taken after ready, so the model is told what the host found wrong with the props before it.
+        void flushContractScan(target.appId).then(() => reportReady(target.captureId, 'ready'));
       }
     }, POLL_MS);
     return () => { window.clearInterval(timer); observer.disconnect(); };

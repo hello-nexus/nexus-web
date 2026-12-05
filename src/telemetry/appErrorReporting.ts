@@ -96,25 +96,30 @@ const WINGMAN_KINDS: Record<AppErrorPath, WingmanWidgetErrorKind> = {
 };
 
 /** A Wingman widget's content is local to this PC: it goes to the service intake the model reads, never to the cloud report. */
-function reportWingmanWidgetError(appId: string, path: AppErrorPath, err: Error, version: string): void {
+function reportWingmanWidgetError(appId: string, path: AppErrorPath, err: Error, version: string): Promise<void> {
   // The intake is desktop-auth only and refuses panel, phone and relay sessions, so those contexts stay silent.
-  if (surfaceOf() !== 'desktop') return;
-  void Promise.resolve(postWingmanWidgetError(appId, {
+  if (surfaceOf() !== 'desktop') return Promise.resolve();
+  return Promise.resolve(postWingmanWidgetError(appId, {
     kind: WINGMAN_KINDS[path],
     message: err.message || err.name,
     ...((err as WorkerFault).position ?? {}),
     ...(version !== 'unknown' ? { version } : {}),
-  })).catch(() => undefined);
+  })).then(() => undefined, () => undefined);
 }
 
 /** Reports an error raised by an SDK app (worker, renderer or host-side render) as kind 'app'; an author's own nexus.log('error') text is kind 'app-log', which the service logs locally and never uploads. Both carry the app id, listing version and surface. */
 export function reportAppError(appId: string, path: AppErrorPath, error: unknown): void {
+  void reportAppErrorSettled(appId, path, error);
+}
+
+/** Like reportAppError, and resolves once a Wingman widget's report has reached the service, so a caller can order what follows after it. */
+export function reportAppErrorSettled(appId: string, path: AppErrorPath, error: unknown): Promise<void> {
   try {
     const err = toError(error);
     // A side-loaded app is the developer's own code: its errors stay on this machine and show on its tile.
     if (isSideLoadedListing(getMarketplaceListing(appId))) {
       if (path !== 'log-error') recordDevError(appId, err);
-      return;
+      return Promise.resolve();
     }
     const version = getMarketplaceListing(appId)?.version ?? 'unknown';
     const fingerprint = fingerprintOf(err.name, err.message);
@@ -122,16 +127,16 @@ export function reportAppError(appId: string, path: AppErrorPath, error: unknown
     if (isWingmanWidgetId(appId)) {
       // Prop-contract issues have their own budget, so a noisy widget cannot mute a real crash.
       const budget = path === 'prop-contract' ? `${appId}@${version}#contract` : `${appId}@${version}`;
-      if (admit(budget, fingerprint, Date.now())) reportWingmanWidgetError(appId, path, err, version);
-      return;
+      return admit(budget, fingerprint, Date.now()) ? reportWingmanWidgetError(appId, path, err, version) : Promise.resolve();
     }
-    if (path === 'prop-contract') return;
-    if (!admit(appId, fingerprint, Date.now())) return;
+    if (path === 'prop-contract') return Promise.resolve();
+    if (!admit(appId, fingerprint, Date.now())) return Promise.resolve();
     const surface = surfaceOf();
     const tag = `${appId}@${version} ${surface} ${path}`;
     reportError(err, path === 'log-error' ? 'app-log' : 'app', `app=${appId}@${version} surface=${surface} path=${path}`, true, { id: appId, tag });
+    return Promise.resolve();
   } catch {
-    return;
+    return Promise.resolve();
   }
 }
 
