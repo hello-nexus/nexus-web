@@ -83,6 +83,9 @@ export function ProfileDropdown({
     if (result.body?.msg === 'profile_name_taken') {
       return t('profile.duplicateName');
     }
+    if (result.body?.msg === 'library_restore_pending') {
+      return t('profile.library.restorePending');
+    }
     setCreateOpen(false);
 
     const updated = profiles.profiles;

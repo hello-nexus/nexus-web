@@ -73,6 +73,8 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
     const result = await profiles.importProfile(file, false, includeAppData);
     if (result.body?.msg === 'profile_name_taken') {
       setConfirmTarget({ kind: 'replaceImport', file, includeAppData });
+    } else if (result.body?.msg === 'library_restore_pending') {
+      setImportError(t('profile.library.restorePending'));
     } else if (setupSkipped(result.body?.pcSetup)) {
       setSetupSkippedNote(true);
     }
