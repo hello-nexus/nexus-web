@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LoadProblem } from '../api/loadProblems';
 
+const state = vi.hoisted(() => ({ translated: true }));
 const getLoadProblems = vi.fn();
 const dismissLoadProblem = vi.fn(() => Promise.resolve({ error: false, msg: 'Ok' }));
 vi.mock('../api/loadProblems', async importOriginal => ({
@@ -14,7 +15,8 @@ vi.mock('../api/loadProblems', async importOriginal => ({
 vi.mock('../lib/i18n', () => ({
   useTranslation: () => ({
     t: (key: string, params?: Record<string, string | number>) => {
-      let text = key;
+      if (!state.translated) return key;
+      let text = `t:${key}`;
       if (params) for (const [k, v] of Object.entries(params)) text += ` ${k}=${v}`;
       return text;
     },
@@ -63,38 +65,63 @@ describe('LoadProblemToasts', () => {
   beforeEach(() => {
     getLoadProblems.mockReset();
     dismissLoadProblem.mockClear();
+    state.translated = true;
   });
 
   it('names the file, the reset sections and where the original is kept, then dismisses the problem', async () => {
     getLoadProblems.mockResolvedValue({ error: false, msg: 'Ok', problems: [sectionsProblem] });
     renderWithMultiplex();
 
-    expect(await screen.findByText('loadProblems.title')).toBeTruthy();
+    expect(await screen.findByText('t:loadProblems.title')).toBeTruthy();
     expect(screen.getByText(
-      'loadProblems.sections file=settings.json sections=theme, lighting path=/data/settings.json.corrupt-20261205-101010',
+      't:loadProblems.sections file=settings.json sections=theme, lighting path=/data/settings.json.corrupt-20261205-101010',
     )).toBeTruthy();
     await waitFor(() => expect(dismissLoadProblem).toHaveBeenCalledWith('a1'));
   });
 
-  it('uses the whole-file wording when no section was kept apart, and says so when no copy exists', async () => {
+  it('uses the whole-file wording when no section was kept apart', async () => {
     getLoadProblems.mockResolvedValue({
-      error: false, msg: 'Ok', problems: [{ id: 'b2', file: 'profiles.json', sections: [], keptPath: null, at: 2 }],
+      error: false, msg: 'Ok', problems: [{ id: 'b2', file: 'profiles.json', sections: [], keptPath: '/data/profiles.json.corrupt-1', at: 2 }],
     });
     renderWithMultiplex();
 
-    expect(await screen.findByText('loadProblems.file file=profiles.json path=loadProblems.noCopy')).toBeTruthy();
+    expect(await screen.findByText('t:loadProblems.file file=profiles.json path=/data/profiles.json.corrupt-1')).toBeTruthy();
+  });
+
+  it('uses the no-copy sentences when no copy of the original could be made', async () => {
+    getLoadProblems.mockResolvedValue({
+      error: false, msg: 'Ok',
+      problems: [
+        { id: 'c3', file: 'profiles.json', sections: [], keptPath: null, at: 3 },
+        { id: 'd4', file: 'settings.json', sections: ['theme'], keptPath: null, at: 4 },
+      ],
+    });
+    renderWithMultiplex();
+
+    expect(await screen.findByText('t:loadProblems.fileNoCopy file=profiles.json')).toBeTruthy();
+    expect(screen.getByText('t:loadProblems.sectionsNoCopy file=settings.json sections=theme')).toBeTruthy();
   });
 
   it('shows a problem once even when a refetch lists it again', async () => {
     getLoadProblems.mockResolvedValue({ error: false, msg: 'Ok', problems: [sectionsProblem] });
     const { emit } = renderWithMultiplex();
-    await screen.findByText('loadProblems.title');
+    await screen.findByText('t:loadProblems.title');
 
     emit();
     await waitFor(() => expect(getLoadProblems).toHaveBeenCalledTimes(2));
 
-    expect(screen.getAllByText('loadProblems.title')).toHaveLength(1);
+    expect(screen.getAllByText('t:loadProblems.title')).toHaveLength(1);
     expect(dismissLoadProblem).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not announce, or dismiss, a problem before the locale has loaded', async () => {
+    state.translated = false;
+    getLoadProblems.mockResolvedValue({ error: false, msg: 'Ok', problems: [sectionsProblem] });
+    renderWithMultiplex();
+
+    await act(async () => { await Promise.resolve(); });
+    expect(getLoadProblems).not.toHaveBeenCalled();
+    expect(dismissLoadProblem).not.toHaveBeenCalled();
   });
 
   it('shows nothing when the service lists nothing or does not answer', async () => {
@@ -102,6 +129,6 @@ describe('LoadProblemToasts', () => {
     renderWithMultiplex();
 
     await waitFor(() => expect(getLoadProblems).toHaveBeenCalled());
-    expect(screen.queryByText('loadProblems.title')).toBeNull();
+    expect(screen.queryByText('t:loadProblems.title')).toBeNull();
   });
 });
