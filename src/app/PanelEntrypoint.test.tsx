@@ -662,7 +662,7 @@ describe('PanelEntrypoint QR claim with host approval', () => {
 });
 
 describe('PanelEntrypoint stale URL record', () => {
-  const renderUrlPanel = (isPhonePair = false, surfaceHint: 'q60' | 'phone' | null = 'q60') =>
+  const renderUrlPanel = (isPhonePair = false, surfaceHint: 'q60' | 'y70' | 'phone' | null = 'q60') =>
     render(
       <PanelEntrypoint
         initialDeviceId={STALE_ID}
@@ -742,6 +742,22 @@ describe('PanelEntrypoint stale URL record', () => {
     }
   });
 
+  it('sends the fresh viewport capabilities for a non-q60 surface that matches the guess', async () => {
+    const { innerWidth, innerHeight } = window;
+    Object.assign(window, { innerWidth: 600, innerHeight: 1800 });
+    try {
+      missingRecord = { capabilities: { surface: 'y70', cssWidth: 1, cssHeight: 1 } };
+      allocateMock.mockResolvedValueOnce({ ok: true, record: { id: FRESH_ID } });
+      renderUrlPanel(false, null);
+      reportMissing();
+
+      await waitFor(() => expect(allocateMock).toHaveBeenCalledTimes(1));
+      expect(allocateMock.mock.calls[0][0]).toMatchObject({ surface: 'y70', cssWidth: 600, cssHeight: 1800 });
+    } finally {
+      Object.assign(window, { innerWidth, innerHeight });
+    }
+  });
+
   it('keeps the capabilities the page last saw when it re-allocates', async () => {
     const caps = { surface: 'q60', grid: '2x4', cssWidth: 720, cssHeight: 1280, dpr: 1.5 };
     missingRecord = { capabilities: caps };
@@ -787,9 +803,9 @@ describe('PanelEntrypoint stale URL record', () => {
 
 describe('PanelEntrypoint cabled redial', () => {
   const lastWired = () => multiplexCalls[multiplexCalls.length - 1][1];
-  const renderPanel = () =>
+  const renderPanel = (surfaceHint: 'y70' | null = null) =>
     render(
-      <PanelEntrypoint initialDeviceId={STALE_ID} isPhonePair={false} pairToken={null} pairDeviceId={null} pairSpki={null} surfaceHint={null} />,
+      <PanelEntrypoint initialDeviceId={STALE_ID} isPhonePair={false} pairToken={null} pairDeviceId={null} pairSpki={null} surfaceHint={surfaceHint} />,
     );
 
   it('goes cabled once the record says q60, whatever the viewport guess was', () => {
@@ -797,6 +813,20 @@ describe('PanelEntrypoint cabled redial', () => {
     expect(lastWired()).toBe(false);
     fireEvent.click(screen.getByTestId('report-surface'));
     expect(lastWired()).toBe(true);
+  });
+
+  it('keeps an uncabled guess for a monitor record', () => {
+    loadedRecordSurface = 'monitor';
+    renderPanel();
+    fireEvent.click(screen.getByTestId('report-surface'));
+    expect(multiplexCalls.every(call => call[1] === false)).toBe(true);
+  });
+
+  it('keeps a cabled guess for an lcd-wide record', () => {
+    loadedRecordSurface = 'lcd-wide';
+    renderPanel('y70');
+    fireEvent.click(screen.getByTestId('report-surface'));
+    expect(multiplexCalls.every(call => call[1] === true)).toBe(true);
   });
 
   it('stays uncabled for a phone record', () => {

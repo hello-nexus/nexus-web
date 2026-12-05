@@ -36,9 +36,9 @@ type PanelFailureKind = 'auth' | 'network' | 'pair-expired' | 'pair-denied' | 'p
 type PanelEntrypointState = 'claiming' | 'allocating' | 'ready' | 'failed';
 
 export function PanelWrapper({ deviceId, wired = false, onRecordMissing }: { deviceId: string; wired?: boolean; onRecordMissing?: (lastRecord: PanelDeviceRecord | null, serviceSurface?: string) => void }) {
-  // The record's own surface decides cabled redialing; the viewport guess that seeds `wired` misreads a Q60 at its CSS size.
+  // The viewport guess that seeds `wired` misreads a Q60 at its CSS size; only a q60 record turns the cabled flag on, nothing turns it off.
   const [recordSurface, setRecordSurface] = useState<PanelSurface | null>(null);
-  const multiplex = useMultiplexConnection(true, recordSurface ? isWiredPanel(recordSurface) : wired);
+  const multiplex = useMultiplexConnection(true, wired || recordSurface === 'q60');
   useMonitoringStoreBridge(multiplex);
   // Set only by the macOS overlay helper's kiosk URL (engine/touchViaPointer).
   const touchViaPointer = useMemo(() => readTouchViaPointerFlag(), []);
@@ -280,8 +280,11 @@ export function PanelEntrypoint({ initialDeviceId, isPhonePair, pairToken, pairD
     if (!surface || !SINGLE_RECORD_PANEL_SURFACES.has(surface)) return;
     staleIdsTried.current.add(deviceId);
     const staleId = deviceId;
-    // The service replaces a record's capabilities on allocate, so carry the ones this page last saw rather than a viewport guess.
-    const capabilities = lastRecord?.capabilities ?? { surface: surface as PanelSurface };
+    // A q60 page cannot measure itself (its record holds the native size), so it carries the capabilities it last saw.
+    const named = { surface: surface as PanelSurface };
+    const capabilities = surface === 'q60'
+      ? lastRecord?.capabilities ?? named
+      : surface === inferredSurface ? viewportCapabilities ?? named : named;
     void allocatePanelDeviceWithStatus(capabilities).then(result => {
       if (!result.ok) return;
       forgetCachedPanelDeviceId(staleId);
@@ -290,7 +293,7 @@ export function PanelEntrypoint({ initialDeviceId, isPhonePair, pairToken, pairD
       window.history.replaceState(null, '', target);
       setDeviceId(result.record.id);
     });
-  }, [deviceId, surfaceHint]);
+  }, [deviceId, surfaceHint, inferredSurface, viewportCapabilities]);
 
   const retry = useCallback(() => {
     setFailureDetail('');
