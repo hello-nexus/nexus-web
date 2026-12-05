@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWingmanAsk } from './useWingmanAsk';
+import { getWingmanActivity } from '../lib/wingmanActivity';
 import { askWingman } from '../api/wingman';
 import type { WingmanAskResult } from '../api/wingman';
 import { MAX_ASK_CHARS } from '../components/views/WingmanPage/wingmanUtils';
@@ -43,5 +44,24 @@ describe('useWingmanAsk', () => {
 
     await act(async () => { finish({ kind: 'busy' }); await pending; });
     expect(result.current.askId).toBeNull();
+  });
+
+  it('keeps the request running when its surface unmounts, and still reports it finished', async () => {
+    let finish!: (r: WingmanAskResult) => void;
+    vi.mocked(askWingman).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const { result, unmount } = renderHook(() => useWingmanAsk());
+    const before = getWingmanActivity();
+
+    let pending!: Promise<unknown>;
+    act(() => { pending = result.current.ask('free some RAM'); });
+    expect(getWingmanActivity().active).toBe(before.active + 1);
+    unmount();
+
+    // One request, no abort signal: nothing the unmount does can cancel it.
+    expect(askWingman).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(askWingman).mock.calls[0][2]).toBeUndefined();
+    await act(async () => { finish({ kind: 'busy' }); await pending; });
+    // The shared activity counter the Wingman page watches still moves, so the page refetches the answer.
+    expect(getWingmanActivity()).toEqual({ active: before.active, finished: before.finished + 1 });
   });
 });

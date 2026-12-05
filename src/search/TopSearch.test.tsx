@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { getWingmanActivity } from '../lib/wingmanActivity';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TopSearch } from './TopSearch';
 import { CommandPaletteProvider } from './CommandPaletteProvider';
@@ -275,11 +276,34 @@ describe('TopSearch - AI assistant entry', () => {
     expect(screen.queryByText('search.ai.ask.title')).not.toBeInTheDocument();
     expect(screen.queryByRole('option')).not.toBeInTheDocument();
     expect(card.closest('[role="listbox"]')).toBeNull();
-    expect(within(card).getAllByRole('button')).toHaveLength(1);
-    expect(within(card).getByRole('button', { name: 'wingman.input.stop' })).toBeInTheDocument();
+    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['wingman.openPage', 'wingman.input.stop']);
     // Enter on the empty field has nothing to run and does not ask again.
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(askWingman).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the Wingman page while the ask runs, without sending it again', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(READY_STATUS);
+    let resolveQuery!: (v: WingmanAskResult) => void;
+    vi.mocked(askWingman).mockImplementation(() => new Promise((resolve) => { resolveQuery = resolve; }));
+    const navigate = vi.fn();
+    const activeBefore = getWingmanActivity().active;
+    renderSearch(navigate);
+    const input = openPalette();
+    fireEvent.change(input, { target: { value: 'free some RAM' } });
+    await screen.findByText('search.ai.ask.title');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    const card = await screen.findByRole('region', { name: 'wingman.title' });
+
+    fireEvent.click(within(card).getByRole('button', { name: 'wingman.openPage' }));
+
+    expect(navigate).toHaveBeenCalledWith('system', 'wingman', null);
+    expect(askWingman).toHaveBeenCalledTimes(1);
+    expect(cancelWingmanAsk).not.toHaveBeenCalled();
+    // Opening the page neither re-sends nor aborts: the one request finishes into the shared activity the page watches.
+    await act(async () => { resolveQuery(ok({ answer: 'Closed two apps.' })); });
+    expect(askWingman).toHaveBeenCalledTimes(1);
+    expect(getWingmanActivity().active).toBe(activeBefore);
   });
 
   it('keeps an over-long query in the field instead of clearing it', async () => {

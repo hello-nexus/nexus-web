@@ -453,6 +453,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
               question={(wingman.state === 'loading' ? wingman.question : wingmanPending?.question) ?? ''}
               seconds={elapsed}
               canStop={!stopping && !!stopId}
+              onOpen={openWingmanPage}
               onStop={() => { if (stopId) { setStopping(true); void cancelWingmanAsk(stopId).then((ok) => { if (!ok) setStopping(false); }, () => setStopping(false)); } }}
             />
           )}
