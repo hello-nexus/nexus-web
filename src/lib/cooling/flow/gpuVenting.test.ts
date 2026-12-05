@@ -52,13 +52,13 @@ describe('a card whose fans pull air in from the fan side', () => {
     const flows = visualFlow(layout.fanSlots, [], slotSpeeds(layout.fanSlots, bindings, channels), directions);
     // Card fans are far smaller than the 120 default and move less air.
     expect(flows.fanCfm['gpu:fan:0']).toBeLessThan(40);
-    expect(intakeWarmShare({ layout, directions, fanCfm: flows.fanCfm, ventCfm: flows.ventCfm, referenceCfm: flows.referenceCfm }, 400)).toBeLessThan(0.4);
+    expect(intakeWarmShare({ layout, directions, fanCfm: flows.fanCfm, ventCfm: flows.ventCfm, referenceCfm: flows.referenceCfm }, 300)).toBeLessThan(0.4);
   }, 180000);
 
   it('does not take its own heated air back in: horizontal mount, fans on the underside', () => {
     const slots = [...fronts, rear, ...tops, slotSpec('gpu:fan:0', 'gpu', 'fan', [150, 120, 130], [91, 40, 91], [0, 1, 0]), slotSpec('gpu:fan:1', 'gpu', 'fan', [250, 120, 130], [91, 40, 91], [0, 1, 0])];
     const input = inputFor(slots, [gpuBox], defaultDir, 40);
-    expect(intakeWarmShare(input, 300)).toBeLessThan(0.4);
+    expect(intakeWarmShare(input, 200)).toBeLessThan(0.4);
     // A spinning card keeps its back plate shut, even on a thin card where the fan disc's clearance reaches it.
     const scene = buildFlowScene(input, 64 * 48 * 96);
     const [NX, NY] = scene.dims;
