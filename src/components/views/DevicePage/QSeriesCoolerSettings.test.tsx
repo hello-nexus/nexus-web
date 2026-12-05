@@ -11,6 +11,14 @@ vi.mock('../../../lib/i18n', () => ({
   }),
 }));
 
+// The real graph is a pointer-driven canvas; the stub lets a test commit a curve edit.
+vi.mock('../../../panel/widgets/cooling/page/CurveEditor', () => ({
+  CurveGraph: ({ points, onChange }: { points: { temp: number; speed: number }[]; onChange: (p: { temp: number; speed: number }[]) => void }) => (
+    <button type="button" data-testid="curve-edit"
+      onClick={() => onChange(points.map(p => ({ ...p, speed: p.speed + 1 })))} />
+  ),
+}));
+
 const mockGetState = vi.fn();
 const mockSetTurbo = vi.fn();
 const mockGetCurve = vi.fn();
@@ -90,6 +98,54 @@ async function renderSettings() {
 }
 
 describe('QSeriesCoolerSettings', () => {
+  it('ignores a Save that was in flight when the reset landed', async () => {
+    let resolveTurbo: (v: unknown) => void = () => {};
+    mockSetTurbo.mockReturnValue(new Promise(res => { resolveTurbo = res; }));
+    let view: ReturnType<typeof render>;
+    await act(async () => { view = render(<QSeriesCoolerSettings refreshNonce={0} />); });
+
+    fireEvent.click(screen.getByRole('switch', { name: 'devices.q60.turbo' }));
+    fireEvent.click(screen.getAllByTestId('curve-edit')[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'devices.q60.saveCooling' }));
+    await waitFor(() => expect(mockSetTurbo).toHaveBeenCalledWith(true));
+
+    // The reset restored factory state: turbo off.
+    await act(async () => { view.rerender(<QSeriesCoolerSettings refreshNonce={1} />); });
+    mockGetCurve.mockClear();
+    await act(async () => { resolveTurbo({}); });
+
+    expect(screen.getByRole('switch', { name: 'devices.q60.turbo' })).not.toBeChecked();
+    expect(mockSetCurve).not.toHaveBeenCalled();
+    expect(mockGetCurve).not.toHaveBeenCalled();
+  });
+
+  it('re-reads all three resources and drops drafts when the reset nonce bumps', async () => {
+    mockGetState.mockResolvedValue(baseState({ turboOn: true }));
+    mockGetAnimation.mockResolvedValue({ ...DEFAULT_ANIMATION, brightness: 80 });
+    let view: ReturnType<typeof render>;
+    await act(async () => { view = render(<QSeriesCoolerSettings refreshNonce={0} />); });
+    expect(screen.getByRole('switch', { name: 'devices.q60.turbo' })).toBeChecked();
+
+    // Unsaved edits that a save after the reset would write back.
+    fireEvent.click(screen.getByRole('switch', { name: 'devices.q60.turbo' }));
+    expect(screen.getByRole('switch', { name: 'devices.q60.turbo' })).not.toBeChecked();
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '20' } });
+
+    mockGetState.mockResolvedValue(baseState({ turboOn: true }));
+    mockGetAnimation.mockResolvedValue({ ...DEFAULT_ANIMATION, brightness: 100 });
+    mockGetState.mockClear();
+    mockGetCurve.mockClear();
+    mockGetAnimation.mockClear();
+    await act(async () => { view.rerender(<QSeriesCoolerSettings refreshNonce={1} />); });
+
+    expect(mockGetState).toHaveBeenCalledTimes(1);
+    expect(mockGetCurve).toHaveBeenCalledTimes(1);
+    expect(mockGetAnimation).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('switch', { name: 'devices.q60.turbo' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'devices.q60.saveCooling' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'devices.q60.saveLighting' })).toBeDisabled();
+  });
+
   it('still offers a save path when the firmware has no curve support', async () => {
     // Turbo is draft-only now, so hiding the save row with the curves left old
     // firmware unable to write turbo at all.
