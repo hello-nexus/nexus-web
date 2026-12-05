@@ -40,6 +40,7 @@ function makeAccounts(activeAccountId: string | null): UseCloudAccountsResult {
   return {
     activeAccountId,
     activeAccount: activeAccountId ? ACCOUNT : null,
+    loaded: true,
     refresh: vi.fn(),
   };
 }
@@ -49,6 +50,7 @@ const SYNC: UseSyncStatusResult = {
   lastSyncAt: null,
   conflicts: [],
   profiles: [],
+  libraryDecisionAccountId: null,
   syncNow: vi.fn(),
   resolve: vi.fn(),
   refresh: vi.fn(),

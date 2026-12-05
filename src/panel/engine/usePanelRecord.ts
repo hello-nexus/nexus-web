@@ -26,7 +26,10 @@ export const INERT_PANEL_RECORD: PanelRecordState = {
  * every write; an unreachable service is retried with backoff and never
  * replaces a record already in hand with defaults.
  */
-export function usePanelRecord(deviceId: string | null): PanelRecordState {
+export function usePanelRecord(
+  deviceId: string | null,
+  onMissing?: (lastRecord: PanelDeviceRecord | null, serviceSurface?: string) => void,
+): PanelRecordState {
   const [record, setRecord] = useState<PanelDeviceRecord | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [missing, setMissing] = useState(false);
@@ -36,6 +39,13 @@ export function usePanelRecord(deviceId: string | null): PanelRecordState {
   // one (the reconnect edge landing on a slow mount fetch) would otherwise
   // leave a second retry chain running.
   const generation = useRef(0);
+  const onMissingRef = useRef(onMissing);
+  onMissingRef.current = onMissing;
+  const lastRecord = useRef<PanelDeviceRecord | null>(null);
+
+  useEffect(() => {
+    lastRecord.current = null;
+  }, [deviceId]);
 
   const fetchRecord = useCallback(() => {
     if (!deviceId) {
@@ -57,11 +67,13 @@ export function usePanelRecord(deviceId: string | null): PanelRecordState {
       if (mine !== generation.current) return;
       if (result.found) {
         attempt.current = 0;
+        lastRecord.current = result.record;
         setRecord(result.record);
         setMissing(false);
       } else if (result.status === 404) {
         attempt.current = 0;
         setMissing(true);
+        onMissingRef.current?.(lastRecord.current, result.serviceSurface);
       } else {
         retryLater();
         return;

@@ -91,12 +91,23 @@ void main() {
   // Solid cells, the open boundary and room air (an intake's cells and the outside in front of it) hold zero.
   if (m.r > 0.5 || m.b > 0.5 || id == 3) { gl_FragColor = vec4(0.0); return; }
   vec3 u = texelFetch(U, tc(c), 0).xyz;
-  float t = sampleT(vec3(c) - u);
-  // Diffusion: close a small share of the gap to the mean of the fluid neighbors.
-  float acc = 0.0; float cnt = 0.0;
-  const ivec3 D[6] = ivec3[6](ivec3(1,0,0), ivec3(-1,0,0), ivec3(0,1,0), ivec3(0,-1,0), ivec3(0,0,1), ivec3(0,0,-1));
-  for (int k = 0; k < 6; k++) { ivec3 n = c + D[k]; if (!solidAt(n)) { acc += texelFetch(T, tc(n), 0).r; cnt += 1.0; } }
-  if (cnt > 0.0) t += TEMP_DIFFUSION * (acc / cnt - t);
+  float tc0 = texelFetch(T, tc(c), 0).r;
+  // Upwind face fluxes, as in cpuSolver.ts: each fluid neighbor face carries the mean of the two cells' velocities, a wall face none.
+  float carry = 0.0; float inflow = 0.0; float spread = 0.0; float fluidNbrs = 0.0;
+  for (int a = 0; a < 6; a++) {
+    int axis = a / 2;
+    int sgn = (a % 2) == 1 ? -1 : 1;
+    ivec3 n = c + sgn * ivec3(axis == 0, axis == 1, axis == 2);
+    if (solidAt(n)) continue;
+    float tn = texelFetch(T, tc(n), 0).r;
+    float into = -float(sgn) * 0.5 * (u[axis] + texelFetch(U, tc(n), 0)[axis]);
+    if (into > 0.0) { carry += into * (tn - tc0); inflow += into; }
+    spread += tn - tc0;
+    fluidNbrs += 1.0;
+  }
+  float draw = inflow + (TEMP_DIFFUSION / 6.0) * fluidNbrs;
+  float move = carry + (TEMP_DIFFUSION / 6.0) * spread;
+  float t = tc0 + (draw > 1.0 ? move / draw : move);
   float src = id == 1 ? uSrc.y : (id == 2 ? uSrc.z : -1.0);
   // A part with a power reading adds its watts as energy (degrees per step already worked out for this scene); without one the air closes on the part's temperature.
   float pw = id == 1 ? uPow.y : (id == 2 ? uPow.z : -1.0);
@@ -110,7 +121,15 @@ void main() {
   ivec3 c = cellOf(ivec2(gl_FragCoord.xy));
   vec4 m = c.z < N.z ? mask(c) : vec4(1.0);
   if (c.z >= N.z || m.r > 0.5 || m.b > 0.5 || onBoundary(c)) { gl_FragColor = vec4(0.0); return; }
-  float d = 0.5 * ((vel(c + ivec3(1,0,0)).x - vel(c - ivec3(1,0,0)).x) + (vel(c + ivec3(0,1,0)).y - vel(c - ivec3(0,1,0)).y) + (vel(c + ivec3(0,0,1)).z - vel(c - ivec3(0,0,1)).z));
+  // Net flux through the six faces, each carrying the mean of its two cells' velocities; a wall face carries none.
+  vec3 uc = texelFetch(U, tc(c), 0).xyz;
+  float d = 0.0;
+  for (int a = 0; a < 3; a++) {
+    ivec3 e = ivec3(a == 0, a == 1, a == 2);
+    if (!solidAt(c + e)) d += uc[a] + vel(c + e)[a];
+    if (!solidAt(c - e)) d -= uc[a] + vel(c - e)[a];
+  }
+  d *= 0.5;
   gl_FragColor = vec4(d, 0.0, 0.0, 0.0);
 }`;
 

@@ -97,11 +97,15 @@ export function igpuSensors(sensors: SensorState): HardwareSensor[] {
 export function storageSensorLabel(sensors: SensorState, sensor: HardwareSensor): string {
   const component = Object.entries(sensors.storageComponents)
     .find(([id, c]) => !isSmartStorageComponentId(id) && c.sensors?.some(s => s.id === sensor.id))?.[1];
-  const mount = sensor.parent?.name ?? '';
-  const base = component?.name || mount;
-  if (!base) return sensor.name;
+  return driveSensorLabel(component?.name ?? '', sensor.parent?.name ?? '', sensor.name);
+}
+
+/** `storageSensorLabel` from its parts, for a caller that has the drive's name and mount but not the live sensor state. */
+export function driveSensorLabel(componentName: string, mount: string, sensorName: string): string {
+  const base = componentName || mount;
+  if (!base) return sensorName;
   const drive = mount && !base.includes(mount) ? `${base} (${mount})` : base;
-  return `${drive} ${sensor.name}`;
+  return `${drive} ${sensorName}`;
 }
 
 /** Name a sensor's caption/option is derived from: drive-qualified for storage, the plain name elsewhere. */

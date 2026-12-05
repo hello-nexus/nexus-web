@@ -156,16 +156,6 @@ const SENSOR_TYPE_TAGS: Record<string, string> = {
 /** A type with no entry gets its first four characters, as the service does. */
 export const sensorTypeTag = (type: string): string => SENSOR_TYPE_TAGS[type.toLowerCase()] ?? type.toUpperCase().slice(0, 4);
 
-/** The sensor types (as the monitoring list names them) an auto metric can be pointed at, so its picker lists only fitting sensors. Null: any sensor. */
-const METRIC_SENSOR_TYPES: Record<string, readonly string[]> = {
-  'gpu.temp': ['Temperature'], 'gpu.hotspot': ['Temperature'], 'gpu.memtemp': ['Temperature'], 'cpu.temp': ['Temperature'],
-  'gpu.load': ['Load'], 'cpu.load': ['Load'], 'gpu.clock': ['Clock'], 'cpu.clock': ['Clock'],
-  'gpu.power': ['Power'], 'cpu.power': ['Power'], 'gpu.fan': ['Fan'],
-  'gpu.vram': ['Data', 'SmallData'], 'ram.used': ['Data', 'SmallData'],
-};
-
-export const matchingSensorTypes = (metric: string): readonly string[] | null => METRIC_SENSOR_TYPES[metric] ?? null;
-
 /** The sensor an item is pointed at, or null when it draws its metric alone. */
 export const sensorOf = (item: Pick<PerfOverlayItem, 'sensor'>): string | null => (item.sensor ? item.sensor : null);
 

@@ -30,6 +30,7 @@ vi.mock('../../../api/cloud', () => ({
   fetchCloudLibrary: vi.fn(),
   importCloudProfile: vi.fn(),
   deleteCloudProfile: vi.fn(),
+  resolveLibraryDecision: vi.fn(),
 }));
 vi.mock('./Account/AccountSignInModal', () => ({
   AccountSignInModal: ({ open, onSignedIn }: { open: boolean; onSignedIn: () => void }) => (
@@ -37,9 +38,10 @@ vi.mock('./Account/AccountSignInModal', () => ({
   ),
 }));
 
-const SIGNED_OUT: UseCloudAccountsResult = { activeAccountId: null, activeAccount: null, refresh: vi.fn() };
+const SIGNED_OUT: UseCloudAccountsResult = { activeAccountId: null, activeAccount: null, loaded: true, refresh: vi.fn() };
 const SIGNED_IN: UseCloudAccountsResult = {
   activeAccountId: 'acct-1',
+  loaded: true,
   activeAccount: { accountId: 'acct-1', email: 'a@example.com', username: 'alpha', avatar: null, isPrivate: false, emailVerified: true },
   refresh: vi.fn(),
 };
@@ -49,16 +51,33 @@ const BASE_SYNC: UseSyncStatusResult = {
   lastSyncAt: null,
   conflicts: [],
   profiles: [],
-  syncNow: vi.fn().mockResolvedValue(undefined),
+  libraryDecisionAccountId: null,
+  syncNow: vi.fn().mockResolvedValue({ ok: true }),
   resolve: vi.fn(),
   refresh: vi.fn(),
 };
 
-const PROFILES = {
-  profiles: [{ id: 'p1', name: 'Main', createdAt: '', updatedAt: '' }],
-  activeId: 'p1',
-  refresh: vi.fn(),
-} as unknown as UseProfilesResult;
+function makeProfiles(overrides: Partial<UseProfilesResult> = {}): UseProfilesResult {
+  return {
+    profiles: [{ id: 'p1', name: 'Main', createdAt: '', updatedAt: '' }],
+    activeId: 'p1',
+    libraryDecisionAccountId: null,
+    libraryRestorePending: false,
+    forAccountId: null,
+    switchProfile: vi.fn().mockResolvedValue(null),
+    createProfile: vi.fn().mockResolvedValue({ status: 200, body: null }),
+    renameProfile: vi.fn().mockResolvedValue({ status: 200, body: null }),
+    deleteProfile: vi.fn().mockResolvedValue(undefined),
+    exportProfile: vi.fn().mockResolvedValue(undefined),
+    importProfile: vi.fn().mockResolvedValue({ status: 200, body: null }),
+    reorderProfiles: vi.fn(),
+    refresh: vi.fn().mockResolvedValue(undefined),
+    loading: false,
+    ...overrides,
+  };
+}
+
+const PROFILES = makeProfiles();
 
 function renderSection() {
   return render(<CloudProfilesSection profiles={PROFILES} />);
@@ -119,7 +138,7 @@ describe('CloudProfilesSection backup control', () => {
 
   it('backs up only the clicked profile and leaves the other rows clickable', async () => {
     const pending = new Map<string, () => void>();
-    const syncNow = vi.fn((profileId?: string) => new Promise<void>(res => { pending.set(profileId!, res); }));
+    const syncNow = vi.fn((profileId?: string) => new Promise<{ ok: boolean }>(res => { pending.set(profileId!, () => res({ ok: false })); }));
     syncResult.mockReturnValue({ ...BASE_SYNC, syncNow });
     const twoProfiles = {
       ...PROFILES,
@@ -510,5 +529,23 @@ describe('CloudProfilesSection reload token', () => {
     rerender(<CloudProfilesSection profiles={PROFILES} reloadToken={1} />);
 
     await waitFor(() => expect(fetchCloudLibrary).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('CloudProfilesSection while another account\'s profiles await a decision', () => {
+  it('lists nothing and offers the question instead', async () => {
+    syncResult.mockReturnValue({ ...BASE_SYNC, libraryDecisionAccountId: 'acct-1' });
+    renderSection();
+    expect(screen.getByText('profile.library.decision.pending.title')).toBeTruthy();
+    expect(screen.queryByText('Main')).toBeNull();
+    expect(screen.queryByText('profile.cloud.backup.syncNow')).toBeNull();
+    fireEvent.click(screen.getByText('profile.library.decision.pending.action'));
+    expect(await screen.findByText('profile.library.decision.message account=alpha')).toBeTruthy();
+  });
+
+  it('takes the pending question from the profiles payload too, before the sync status has loaded', () => {
+    const pendingProfiles = makeProfiles({ libraryDecisionAccountId: 'acct-1', profiles: [] });
+    render(<CloudProfilesSection profiles={pendingProfiles} />);
+    expect(screen.getByText('profile.library.decision.pending.title')).toBeTruthy();
   });
 });

@@ -17,6 +17,9 @@ import styles from './ProfileDropdown.module.scss';
 
 interface ProfileDropdownProps {
   profiles: UseProfilesResult;
+  /** The profiles on this PC belong to another account and are hidden until the signed-in account decides. */
+  libraryDecisionPending?: boolean;
+  onDecideLibrary?: () => void;
   onPreferencesChanged: (prefs: Preferences) => void;
   onNavigateSettings: () => void;
   // Cloud account management page (distinct from in-app profiles above).
@@ -41,7 +44,7 @@ interface ProfileDropdownProps {
 }
 
 export function ProfileDropdown({
-  profiles, onPreferencesChanged, onNavigateSettings, onNavigateAccount,
+  profiles, libraryDecisionPending = false, onDecideLibrary, onPreferencesChanged, onNavigateSettings, onNavigateAccount,
   accountAvatarUrl, accountInitial, accountUsername, signedIn = false,
   compact = false, variant = 'sidebar',
 }: ProfileDropdownProps) {
@@ -82,6 +85,10 @@ export function ProfileDropdown({
     const result = await profiles.createProfile(name);
     if (result.body?.msg === 'profile_name_taken') {
       return t('profile.duplicateName');
+    }
+    if (result.status < 200 || result.status >= 300) {
+      // The dialog stays open with the typed name. A pending restore already raised its notice; anything else says so here.
+      return result.body?.msg === 'library_restore_pending' ? undefined : t('profile.createFailed');
     }
     setCreateOpen(false);
 
@@ -205,6 +212,16 @@ export function ProfileDropdown({
           )}
           <div className={styles.groupLabel}>{t('profile.header')}</div>
           <div className={styles.profileList}>
+            {libraryDecisionPending && (
+              <button type="button" className={styles.profileItem} onClick={() => { setOpen(false); onDecideLibrary?.(); }}>
+                <span className={styles.profileName}>{t('profile.library.decision.pending.title')}</span>
+              </button>
+            )}
+            {profiles.libraryRestorePending && (
+              <div className={styles.profileItem} role="status">
+                <span className={styles.profileName}>{t('profile.library.restoring.title')}</span>
+              </div>
+            )}
             {profiles.profiles.map(p => {
               const assignment = assignmentFor(profiles.assignments ?? [], p.id);
               const locked = isLockedForSession(profiles.session, assignment);
@@ -225,7 +242,7 @@ export function ProfileDropdown({
           </div>
           <MenuDivider />
           <div className={styles.actions}>
-            <button type="button" className={styles.actionBtn} onClick={handleCreate} disabled={atLimit}>
+            <button type="button" className={styles.actionBtn} onClick={handleCreate} disabled={atLimit || libraryDecisionPending || profiles.libraryRestorePending}>
               <Plus size={14} /> {t('profile.create')}
             </button>
             <button type="button" className={styles.actionBtn} onClick={handleManage}>

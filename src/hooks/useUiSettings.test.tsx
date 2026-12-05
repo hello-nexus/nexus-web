@@ -1,7 +1,7 @@
 import { act, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { UiSettingsProvider, useIgnoredComponents, useUiSettings, type UiSettingsContextValue } from './useUiSettings';
-import { applyThemeMode, setHostThemeMode } from '../lib/settings';
+import { isAccentSourceKnown, UiSettingsProvider, useIgnoredComponents, useUiSettings, type UiSettingsContextValue } from './useUiSettings';
+import { applyThemeMode, getDefaultSettings, setHostThemeMode } from '../lib/settings';
 
 // Capture the 'prefs' topic callback and stub the network so the test can drive
 // a server echo by hand. vi.hoisted keeps the holder reachable from the hoisted
@@ -766,5 +766,119 @@ describe('UiSettingsProvider - amdGpuLighting', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(300); });
     expect(h.savePreferences).toHaveBeenCalledTimes(1);
     expect(h.savePreferences).toHaveBeenCalledWith({ amdGpuLighting: true });
+  });
+});
+
+describe('theme section writes', () => {
+  const emptyTheme = { theme: { themeMode: 'dark', accentColor: '#2563eb', language: 'en' }, ui: {} };
+  const mountWithStored = async (general: Record<string, unknown>) => {
+    localStorage.setItem('nexus_settings', JSON.stringify({ general }));
+    await act(async () => {
+      render(
+        <UiSettingsProvider serviceOnline manageDom>
+          <Consumer />
+        </UiSettingsProvider>,
+      );
+    });
+    await waitFor(() => expect(captured.ctx!.hydrated).toBe(true));
+  };
+  // Longer than the write debounce, so a boot write would have fired.
+  const settle = () => act(async () => { await new Promise(r => setTimeout(r, 400)); });
+
+  it('does not write the theme on boot when the stored window values equal the defaults', async () => {
+    h.fetchPreferences.mockResolvedValue(emptyTheme);
+    h.savePreferences.mockResolvedValue(undefined);
+    await mountWithStored({ backgroundMode: 'glass', accentSource: 'system' });
+    await settle();
+    expect(h.savePreferences).not.toHaveBeenCalled();
+  });
+
+  it('still migrates a stored non-default value the server never held', async () => {
+    h.fetchPreferences.mockResolvedValue(emptyTheme);
+    h.savePreferences.mockResolvedValue(undefined);
+    await mountWithStored({ backgroundMode: 'flat', accentSource: 'system' });
+    await settle();
+    expect(h.savePreferences).toHaveBeenCalledTimes(1);
+    expect(h.savePreferences).toHaveBeenCalledWith({ theme: { backgroundMode: 'flat' } });
+  });
+
+  it('saves the theme when the user changes it', async () => {
+    h.fetchPreferences.mockResolvedValue(emptyTheme);
+    h.savePreferences.mockResolvedValue(undefined);
+    await mountWithStored({ backgroundMode: 'glass', accentSource: 'system' });
+    await settle();
+    expect(h.savePreferences).not.toHaveBeenCalled();
+    await act(async () => { captured.ctx!.update({ themeMode: 'light' }); });
+    await settle();
+    expect(h.savePreferences).toHaveBeenCalledTimes(1);
+    expect(h.savePreferences).toHaveBeenCalledWith({ theme: { themeMode: 'light' } });
+  });
+});
+
+describe('accentSourceKnown', () => {
+  const custom = { theme: { themeMode: 'dark', accentColor: '#112233', language: 'en' }, ui: {} };
+  const mount = async () => {
+    await act(async () => {
+      render(
+        <UiSettingsProvider serviceOnline manageDom>
+          <Consumer />
+        </UiSettingsProvider>,
+      );
+    });
+    await waitFor(() => expect(captured.ctx!.hydrated).toBe(true));
+  };
+
+  it('stays unknown for a defaults-only window against a server with no source and a custom accent', async () => {
+    h.fetchPreferences.mockResolvedValue(custom);
+    await mount();
+    expect(captured.ctx!.accentSourceKnown).toBe(false);
+  });
+
+  it('stays unknown after a reload, when the window has persisted its own defaults', async () => {
+    h.fetchPreferences.mockResolvedValue(custom);
+    const first = render(<UiSettingsProvider serviceOnline manageDom><Consumer /></UiSettingsProvider>);
+    await waitFor(() => expect(captured.ctx!.hydrated).toBe(true));
+    first.unmount();
+    expect(localStorage.getItem('nexus_settings')).not.toBeNull();
+    captured.ctx = null;
+    await mount();
+    expect(captured.ctx!.accentSourceKnown).toBe(false);
+  });
+
+  it('is known when the server stores a source', async () => {
+    h.fetchPreferences.mockResolvedValue({ theme: { ...custom.theme, accentSource: 'custom' }, ui: {} });
+    await mount();
+    expect(captured.ctx!.accentSourceKnown).toBe(true);
+  });
+
+  it('is known for a window that carried saved settings', async () => {
+    localStorage.setItem('nexus_settings', JSON.stringify({ general: { accentSource: 'system' } }));
+    h.fetchPreferences.mockResolvedValue(custom);
+    await mount();
+    expect(captured.ctx!.accentSourceKnown).toBe(true);
+  });
+
+  it('is known for a defaults-only window when the server accent is still the default', async () => {
+    h.fetchPreferences.mockResolvedValue({ theme: { ...custom.theme, accentColor: getDefaultSettings().general.accentColor }, ui: {} });
+    await mount();
+    expect(captured.ctx!.accentSourceKnown).toBe(true);
+  });
+
+  it('stays known after a reload once the default accent has been replaced (fresh install sync)', async () => {
+    h.fetchPreferences.mockResolvedValue({ theme: { ...custom.theme, accentColor: getDefaultSettings().general.accentColor }, ui: {} });
+    const first = render(<UiSettingsProvider serviceOnline manageDom><Consumer /></UiSettingsProvider>);
+    await waitFor(() => expect(captured.ctx!.accentSourceKnown).toBe(true));
+    first.unmount();
+    h.fetchPreferences.mockResolvedValue(custom);
+    await mount();
+    expect(captured.ctx!.accentSourceKnown).toBe(true);
+  });
+
+  it('isAccentSourceKnown needs a server source, saved settings or a default accent', () => {
+    expect(isAccentSourceKnown(undefined, false, '#2563eb')).toBe(false);
+    expect(isAccentSourceKnown({ accentSource: '', accentColor: '#112233' }, false, '#2563eb')).toBe(false);
+    expect(isAccentSourceKnown({ accentSource: 'system' }, false, '#2563eb')).toBe(true);
+    expect(isAccentSourceKnown({ accentColor: '#112233' }, true, '#2563eb')).toBe(true);
+    expect(isAccentSourceKnown({ accentColor: '#2563eb' }, false, '#2563eb')).toBe(true);
   });
 });

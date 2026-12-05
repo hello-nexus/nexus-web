@@ -30,6 +30,9 @@ import { PageChromeProvider, usePageSettingsAction } from './PageChrome';
 const profiles: UseProfilesResult = {
   profiles: [],
   activeId: '',
+  libraryDecisionAccountId: null,
+  libraryRestorePending: false,
+  forAccountId: null,
   switchProfile: async () => null,
   createProfile: async () => ({ status: 200, body: null }),
   renameProfile: async () => ({ status: 200, body: null }),
@@ -44,6 +47,7 @@ const profiles: UseProfilesResult = {
 const cloudAccounts: UseCloudAccountsResult = {
   activeAccountId: null,
   activeAccount: null,
+  loaded: true,
   refresh: async () => {},
 };
 
@@ -63,6 +67,8 @@ function renderTopBar(overrides: Partial<Parameters<typeof TopBar>[0]> = {}) {
       connectionState="online"
       connectEpoch={0}
       profiles={profiles}
+      libraryDecisionPending={false}
+      onDecideLibrary={() => {}}
       cloudAccounts={cloudAccounts}
       onPreferencesChanged={() => {}}
       onNavigateSettings={() => {}}
@@ -177,6 +183,8 @@ function renderTopBarWithSettingsAction(
         connectionState="online"
         connectEpoch={0}
         profiles={profiles}
+        libraryDecisionPending={false}
+        onDecideLibrary={() => {}}
         cloudAccounts={cloudAccounts}
         onPreferencesChanged={() => {}}
         onNavigateSettings={() => {}}

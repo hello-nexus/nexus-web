@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   allowedModes, applyPatchLocally, builtInFirst, clampLabel, defaultMetricLabel, defaultSensorLabel, hexToRgba,
-  matchingSensorTypes, newItemId, presetNameTaken, removeItem, reorderItems, sensorOf, sensorTypeTag, sourceMissing, updateItem, usesHorizontalOffset,
+  newItemId, presetNameTaken, removeItem, reorderItems, sensorOf, sensorTypeTag, sourceMissing, updateItem, usesHorizontalOffset,
 } from './perfOverlayMetrics';
 import { metricItem, PRESETS, SOURCES, stateOf } from './perfOverlayFixtures';
 
@@ -61,11 +61,6 @@ describe('labels', () => {
 });
 
 describe('sources', () => {
-  it('lists the sensor kinds an auto metric can be pointed at', () => {
-    expect(matchingSensorTypes('gpu.fan')).toEqual(['Fan']);
-    expect(matchingSensorTypes('fps')).toBeNull();
-  });
-
   it('offers the modes of the source, in a fixed order, keeping a stored mode that fell outside them', () => {
     expect(allowedModes(metricItem('a', 'frametime', 'FPS', 'graph'), SOURCES)).toEqual(['number', 'graph']);
     expect(allowedModes(metricItem('a', 'gpu.load', 'GPU'), SOURCES)).toEqual(['number', 'bar', 'graph']);
