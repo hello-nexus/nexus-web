@@ -324,13 +324,28 @@ const DIRECT_RESPONSE_TOO_LARGE = 413;
  * tunnel instead of surfacing a hard failure - safe only for GET, since a
  * mutating method may have already taken effect server-side before replying.
  */
-async function tunnelRequest(method: RelayHttpMethod, path: string, body: string | null, contentType: string | null): Promise<RelayResponse> {
+async function tunnelRequest(method: RelayHttpMethod, path: string, body: string | null, contentType: string | null, signal?: AbortSignal): Promise<RelayResponse> {
+  // A framed tunnel request cannot be pulled back once sent, so an abort settles the caller and leaves the frame to
+  // finish on its own; a call whose late effect matters carries its own ordering (see the dispatch sequence).
+  if (signal) {
+    if (signal.aborted) throw new DOMException('aborted', 'AbortError');
+    return raceAbort(tunnelRequest(method, path, body, contentType), signal);
+  }
   if (isDirectActive() && activeHttpTunnel) {
     const res = await activeHttpTunnel.request(method, path, body, contentType);
     if (res.status !== DIRECT_RESPONSE_TOO_LARGE || method !== 'GET') return res;
   }
   const token = await getToken();
   return relayFetch(token, resolveTunnelWs(), method, path, body, contentType);
+}
+
+function raceAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(new DOMException('aborted', 'AbortError'));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('aborted', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
 }
 
 /** The WS URL the REST/runtime tunnel should target: the LAN sealed tunnel when lan-sealed is active, else the cloud relay. */
@@ -453,7 +468,7 @@ async function relayAuthFetch(path: string, opts: RequestOptions): Promise<Respo
     const hasBody = opts.body !== undefined;
     const body = hasBody ? JSON.stringify(opts.body) : null;
     const contentType = hasBody ? 'application/json' : null;
-    const res = await tunnelRequest(method, path, body, contentType);
+    const res = await tunnelRequest(method, path, body, contentType, opts.signal);
     if (res.status < 200 || res.status >= 300) return null;
     return toResponse(res.status, res.body, res.contentType, res.base64);
   } catch {

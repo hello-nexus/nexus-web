@@ -17,8 +17,8 @@ Brightness Control. Path A. Two sliders and a picker: the master lighting bright
 File `index.tsx`:
 
 ```tsx
-import { useEffect } from 'react';
-import { mount, useDispatch, useHostAction, useLocalState } from '@hello-nexus/sdk';
+import { useEffect, useState } from 'react';
+import { mount, useDispatch, useHostAction } from '@hello-nexus/sdk';
 import { Stack, Text, Slider, Select, Empty } from '@hello-nexus/sdk/ui';
 
 interface Display { id: string; name: string; brightnessControl?: { supported?: boolean; current?: number | null } }
@@ -38,7 +38,9 @@ function App() {
   const master = useHostAction<MasterLevel>('lighting.brightness', { refreshMs: 5000 });
   const list = useHostAction<{ displays: Display[] }>('displays.list', { refreshMs: 10000 });
   const dispatch = useDispatch();
-  const [s, set] = useLocalState({ master: undefined as Override | undefined, disp: undefined as (Override & { id: string }) | undefined, pick: '', error: '' });
+  // Plain component state, not useLocalState: an unapplied drag level must not survive a reload.
+  const [s, setState] = useState({ master: undefined as Override | undefined, disp: undefined as (Override & { id: string }) | undefined, pick: '', error: '' });
+  const set = (patch: Partial<typeof s>) => setState((prev) => ({ ...prev, ...patch }));
 
   const controllable = (list.data?.displays ?? []).filter((d) => d.brightnessControl?.supported);
   const display = controllable.find((d) => d.id === s.pick) ?? controllable[0];
@@ -49,11 +51,11 @@ function App() {
   // Once the host reports a different value than the one the drag began from, the override has done its job:
   // drop it, so a later return to the old value cannot bring a stale level back.
   useEffect(() => {
-    if (s.master?.done && s.master.base !== (masterHost ?? null)) set({ master: undefined });
-  }, [s.master, masterHost, set]);
+    if (s.master?.done && s.master.base !== (masterHost ?? null)) setState((prev) => ({ ...prev, master: undefined }));
+  }, [s.master, masterHost]);
   useEffect(() => {
-    if (s.disp?.done && s.disp.id === display?.id && s.disp.base !== (displayHost ?? null)) set({ disp: undefined });
-  }, [s.disp, display?.id, displayHost, set]);
+    if (s.disp?.done && s.disp.id === display?.id && s.disp.base !== (displayHost ?? null)) setState((prev) => ({ ...prev, disp: undefined }));
+  }, [s.disp, display?.id, displayHost]);
 
   const commitMaster = async (value: number) => {
     const next = Math.round(value); // the action takes 0 to 100

@@ -1859,7 +1859,7 @@ When a call returns `null`, check in this order: the action is listed in `capabi
 | --- | --- | --- | --- | --- |
 | `screentime.today` | read | none | `{ focus: { name, totalMs, formatted } \| null, history: [{ name, totalMs, formatted, pctOfMax }], totalMs, totalFormatted, maxMs, hasData }` | `formatted` strings look like `3h 12m`. |
 | `displays.list` | read | none | `{ displays: [{ id, name, manufacturer, model, isInternal, isDdcCapable, ddcEnabled, capabilities, brightnessControl: { supported, min, max, current, controlPath, writeMode } }], hint }` | Besides the monitors it lists panels whose backlight Nexus can set: cooler and streamed LCD panels (`id` starts with `panel:`), Tryx Panorama (`tryx`) and the Q-series panel (`qseries`). Only ones attached now are listed. Read `brightnessControl.supported` before offering a slider; `current` can be null when the level is not known yet. |
-| `displays.setBrightness` | write | `{ id: string, value: integer 0..100, live?: boolean }` | `{ id, brightness, requestedBrightness, appliedBrightness, status, error }` | `id` comes from `displays.list`, monitors and panels alike. `value` must be a whole number (a whole number in a string is accepted for older widgets). A missing id or a value that is fractional or outside 0..100 returns a result with `status: "failed"` and the reason in `error`; nothing is written. Send each step of a slider drag with `live: true` and the final value without it. Nexus sends the calls for one display one at a time in the order issued, sends at most ten drag steps per second, keeps only the newest queued step, and sends the committing call after earlier steps without delay (a send that has not answered after ten seconds is abandoned so the next call still goes out), so a step never overrides the commit; a replaced step answers `status: "superseded"`. Only a streamed panel (`id` starts with `panel:`) acts on a live step, as a preview that is not saved; a monitor, `tryx` and `qseries` answer `status: "ignored"` and write nothing until the committing call. Commit on release (the slider's `onChange`). |
+| `displays.setBrightness` | write | `{ id: string, value: integer 0..100, live?: boolean }` | `{ id, brightness, requestedBrightness, appliedBrightness, status, error }` | `id` comes from `displays.list`, monitors and panels alike. `value` must be a whole number (a whole number in a string is accepted for older widgets). A missing id or a value that is fractional or outside 0..100 returns a result with `status: "failed"` and the reason in `error`; nothing is written. Send each step of a slider drag with `live: true` and the final value without it. Nexus sends the calls for one display one at a time in the order issued, sends at most ten drag steps per second, keeps only the newest queued step, and sends the committing call after earlier steps without delay (a send that has not answered after ten seconds is abandoned and answers `{ ok: false, error }`, and the service drops a drag step that reaches it after a later commit), so a step never overrides the commit; a replaced step answers `status: "superseded"`. Only a streamed panel (`id` starts with `panel:`) acts on a live step, as a preview that is not saved; a monitor, `tryx` and `qseries` answer `status: "ignored"` and write nothing until the committing call. Commit on release (the slider's `onChange`). |
 | `displays.panelVariant` | read | none | `{ variant: string }` | `variant` is `y70-gw`, `y70-ina`, or an empty string when no DDC-only HYTE panel is attached. |
 | `lighting.state` | read | none | `{ sync: string, paused: boolean, studioLive: boolean }` | `sync` is the current sync mode, `none` when idle. `paused` and `studioLive` are always false today. |
 | `lighting.brightness` | read | none | `{ value: integer 0..100, masterScalesDevices: boolean }` | The master brightness slider, on the same 0..100 scale as `displays.setBrightness`. The time-of-day schedule and idle dim can hold the lights lower than this value. |
@@ -2559,8 +2559,8 @@ Brightness Control. Path A. Two sliders and a picker: the master lighting bright
 File `index.tsx`:
 
 ```tsx
-import { useEffect } from 'react';
-import { mount, useDispatch, useHostAction, useLocalState } from '@hello-nexus/sdk';
+import { useEffect, useState } from 'react';
+import { mount, useDispatch, useHostAction } from '@hello-nexus/sdk';
 import { Stack, Text, Slider, Select, Empty } from '@hello-nexus/sdk/ui';
 
 interface Display { id: string; name: string; brightnessControl?: { supported?: boolean; current?: number | null } }
@@ -2580,7 +2580,9 @@ function App() {
   const master = useHostAction<MasterLevel>('lighting.brightness', { refreshMs: 5000 });
   const list = useHostAction<{ displays: Display[] }>('displays.list', { refreshMs: 10000 });
   const dispatch = useDispatch();
-  const [s, set] = useLocalState({ master: undefined as Override | undefined, disp: undefined as (Override & { id: string }) | undefined, pick: '', error: '' });
+  // Plain component state, not useLocalState: an unapplied drag level must not survive a reload.
+  const [s, setState] = useState({ master: undefined as Override | undefined, disp: undefined as (Override & { id: string }) | undefined, pick: '', error: '' });
+  const set = (patch: Partial<typeof s>) => setState((prev) => ({ ...prev, ...patch }));
 
   const controllable = (list.data?.displays ?? []).filter((d) => d.brightnessControl?.supported);
   const display = controllable.find((d) => d.id === s.pick) ?? controllable[0];
@@ -2591,11 +2593,11 @@ function App() {
   // Once the host reports a different value than the one the drag began from, the override has done its job:
   // drop it, so a later return to the old value cannot bring a stale level back.
   useEffect(() => {
-    if (s.master?.done && s.master.base !== (masterHost ?? null)) set({ master: undefined });
-  }, [s.master, masterHost, set]);
+    if (s.master?.done && s.master.base !== (masterHost ?? null)) setState((prev) => ({ ...prev, master: undefined }));
+  }, [s.master, masterHost]);
   useEffect(() => {
-    if (s.disp?.done && s.disp.id === display?.id && s.disp.base !== (displayHost ?? null)) set({ disp: undefined });
-  }, [s.disp, display?.id, displayHost, set]);
+    if (s.disp?.done && s.disp.id === display?.id && s.disp.base !== (displayHost ?? null)) setState((prev) => ({ ...prev, disp: undefined }));
+  }, [s.disp, display?.id, displayHost]);
 
   const commitMaster = async (value: number) => {
     const next = Math.round(value); // the action takes 0 to 100

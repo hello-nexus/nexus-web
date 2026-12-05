@@ -28,22 +28,27 @@ export function _resetSupportBundleGatesForTests(): void {
 /** Actions whose calls for one `id` are sent in issue order, because a slider drag issues many of them. */
 const ORDERED_ACTIONS: ReadonlySet<string> = new Set(['displays.setBrightness']);
 
+const TIMED_OUT = { ok: false, error: 'the service did not answer in time' };
+
 /** The answer a drag step gets when a newer step or the committing call replaced it before it was sent. */
 const SUPERSEDED = { ok: true, result: { status: 'superseded' } };
 
 /**
- * Minimum gap between two drag steps sent for one target. The service allows an app 20 calls per second across
- * everything it dispatches, polls included; a step every 100 ms is half of that, which leaves the rest for the
- * committing call, the widget's reads and a second target. The service also counts drag steps in their own
+ * Minimum gap between two drag steps sent for one target. The service limits an app's calls per second across
+ * everything it dispatches, polls included; this gap keeps a drag to half of that limit, which leaves the rest for
+ * the committing call, the widget's reads and a second target. The service also counts drag steps in their own
  * bucket, so a drag cannot starve the commit even if this host pacing were bypassed.
  */
 export const LIVE_STEP_INTERVAL_MS = 100;
 
-/** A send that has not answered by now is abandoned so the lane moves on; a local request normally answers in milliseconds. */
+/** A send that has not answered by now is abandoned so the lane moves on; a request to the local service normally answers almost at once. */
 export const LANE_SEND_TIMEOUT_MS = 10_000;
 
-interface QueuedCall { args: Record<string, unknown>; live: boolean; send: (signal: AbortSignal) => Promise<unknown>; settle: (v: unknown) => void; fail: (e: unknown) => void }
-interface Lane { busy: boolean; queue: QueuedCall[]; nextLiveAt: number; timer: ReturnType<typeof setTimeout> | null }
+interface QueuedCall { live: boolean; seq: number; send: (signal: AbortSignal, seq: number) => Promise<unknown>; settle: (v: unknown) => void }
+interface Lane { busy: boolean; queue: QueuedCall[]; nextLiveAt: number; timer: ReturnType<typeof setTimeout> | null; seq: number }
+
+// Names this page load to the service, which compares call numbers only within one page load and target.
+const EPOCH = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
 // Module level, so a dispatcher rebuilt while a drag is under way (the Marketplace views rebuild it when a dependency
 // changes identity) keeps the same queue and the order holds. Keyed by app and target; the map is bounded by those.
@@ -62,10 +67,12 @@ export function _resetDispatchLanesForTests(): void {
  * paced, so a step issued before it can never reach the service after it. Every POST is its own request with no
  * delivery order, so the order has to come from sending one at a time.
  */
-function enqueueOrdered(key: string, call: Omit<QueuedCall, 'live'>, live: boolean): void {
-  const lane = lanes.get(key) ?? { busy: false, queue: [], nextLiveAt: 0, timer: null };
+function enqueueOrdered(key: string, call: Omit<QueuedCall, 'live' | 'seq'>, live: boolean): void {
+  const lane = lanes.get(key) ?? { busy: false, queue: [], nextLiveAt: 0, timer: null, seq: 0 };
   lanes.set(key, lane);
-  const entry: QueuedCall = { ...call, live };
+  // Numbered in the order the widget issued the calls. The service drops a call numbered before one it already committed,
+  // which covers a step whose request was abandoned here but is still being processed there.
+  const entry: QueuedCall = { ...call, live, seq: ++lane.seq };
   if (live) {
     // Only the newest step matters, but a step never jumps ahead of a commit already queued.
     const last = lane.queue[lane.queue.length - 1];
@@ -103,8 +110,12 @@ function pumpLane(lane: Lane): void {
   const abort = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; abort.abort(); }, LANE_SEND_TIMEOUT_MS);
-  next.send(abort.signal)
-    .then((v) => (timedOut ? next.fail(new Error('the service did not answer in time')) : next.settle(v)), next.fail)
+  // The widget gets a result, never a rejection: a call that failed or went unanswered settles as { ok: false, error }.
+  next.send(abort.signal, next.seq)
+    .then(
+      (v) => next.settle(timedOut ? TIMED_OUT : v),
+      (e: unknown) => next.settle({ ok: false, error: e instanceof Error ? e.message : 'dispatch failed' }),
+    )
     .finally(() => { clearTimeout(timer); lane.busy = false; pumpLane(lane); });
 }
 
@@ -136,11 +147,14 @@ export function createAppDispatch({ appId, allowed, onSupportBundleFailed }: App
     }
     const renderCapture = getRenderCapture();
     const request = { appId, action, args: args ?? {}, ...(renderCapture ? { renderCapture } : {}) };
-    const send = (signal?: AbortSignal) => (signal ? postService<unknown>('/apps-api/dispatch', request, signal) : postService<unknown>('/apps-api/dispatch', request));
+    const send = (signal?: AbortSignal, seq?: number) => {
+      const body = seq === undefined ? request : { ...request, epoch: EPOCH, seq };
+      return signal ? postService<unknown>('/apps-api/dispatch', body, signal) : postService<unknown>('/apps-api/dispatch', body);
+    };
     // A write to a target with drag steps is ordered per target; every other call goes straight out.
     if (ORDERED_ACTIONS.has(action) && args && typeof args.id === 'string') {
-      return new Promise<unknown>((resolve, reject) => {
-        enqueueOrdered(`${appId}|${action}|${args.id as string}`, { args, send, settle: resolve, fail: reject }, args.live === true);
+      return new Promise<unknown>((resolve) => {
+        enqueueOrdered(`${appId}|${action}|${args.id as string}`, { send, settle: resolve }, args.live === true);
       });
     }
     return send();
