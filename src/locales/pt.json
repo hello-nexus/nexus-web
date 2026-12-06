@@ -6292,6 +6292,8 @@
   "settings.perfOverlay.tab.data": "Dados",
   "settings.perfOverlay.tab.look": "Aspeto",
   "settings.perfOverlay.title": "Sobreposição de desempenho",
+  "settings.peripheralBatteries.description": "Mostra como sensores o nível de bateria de auscultadores, ratos, teclados e comandos sem fios compatíveis. Utiliza apenas consultas só de leitura e, ao desativar, estas param de imediato.",
+  "settings.peripheralBatteries.label": "Baterias de dispositivos sem fios",
   "settings.pillarOff.coolingGuard": "Ative Arrefecimento acima para usar a proteção térmica.",
   "settings.pillarOff.lighting": "Ative Iluminação acima para alterar estas definições.",
   "settings.pillarOff.monitoring": "Ative Monitorização acima para alterar estas definições.",

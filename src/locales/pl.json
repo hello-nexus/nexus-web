@@ -6344,6 +6344,8 @@
   "settings.perfOverlay.tab.data": "Dane",
   "settings.perfOverlay.tab.look": "Wygląd",
   "settings.perfOverlay.title": "Nakładka wydajności",
+  "settings.peripheralBatteries.description": "Wyświetla jako czujniki poziom naładowania obsługiwanych bezprzewodowych słuchawek, myszy, klawiatur i kontrolerów. Używa wyłącznie zapytań tylko do odczytu, a po wyłączeniu zatrzymuje je natychmiast.",
+  "settings.peripheralBatteries.label": "Baterie urządzeń bezprzewodowych",
   "settings.pillarOff.coolingGuard": "Włącz powyżej Chłodzenie, aby używać ochrony termicznej.",
   "settings.pillarOff.lighting": "Włącz powyżej Podświetlenie, aby zmienić te ustawienia.",
   "settings.pillarOff.monitoring": "Włącz powyżej Monitorowanie, aby zmienić te ustawienia.",

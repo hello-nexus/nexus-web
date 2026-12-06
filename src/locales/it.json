@@ -6292,6 +6292,8 @@
   "settings.perfOverlay.tab.data": "Dati",
   "settings.perfOverlay.tab.look": "Aspetto",
   "settings.perfOverlay.title": "Overlay prestazioni",
+  "settings.peripheralBatteries.description": "Mostra come sensori il livello della batteria di cuffie, mouse, tastiere e controller wireless supportati. Usa solo richieste in sola lettura e, se lo disattivi, si fermano subito.",
+  "settings.peripheralBatteries.label": "Batterie dei dispositivi wireless",
   "settings.pillarOff.coolingGuard": "Attiva Raffreddamento qui sopra per usare la protezione termica.",
   "settings.pillarOff.lighting": "Attiva Illuminazione qui sopra per modificare queste impostazioni.",
   "settings.pillarOff.monitoring": "Attiva Monitoraggio qui sopra per modificare queste impostazioni.",

@@ -6292,6 +6292,8 @@
   "settings.perfOverlay.tab.data": "数据",
   "settings.perfOverlay.tab.look": "外观",
   "settings.perfOverlay.title": "性能叠加层",
+  "settings.peripheralBatteries.description": "将受支持的无线耳机、鼠标、键盘和控制器的电池电量作为传感器列出。仅使用只读查询，关闭后会立即停止。",
+  "settings.peripheralBatteries.label": "无线设备电池",
   "settings.pillarOff.coolingGuard": "请在上方开启散热以使用温度保护。",
   "settings.pillarOff.lighting": "请在上方开启灯光效果以更改这些设置。",
   "settings.pillarOff.monitoring": "请在上方开启监控以更改这些设置。",

@@ -153,6 +153,7 @@ export interface GeneralSettings {
   smartPollDefaultSeconds: number;
   smartPollPerDrive: boolean;
   liveDriveActivity: boolean;
+  peripheralBatteries: boolean;
   monitoringEventKindsHidden: string[];
   showMacStatusBarIcon: boolean;
   showWindowsTrayIcon: boolean;
@@ -264,6 +265,7 @@ export function getDefaultSettings(): NexusSettings {
       smartPollDefaultSeconds: DEFAULT_SMART_POLL_SECONDS,
       smartPollPerDrive: false,
       liveDriveActivity: true,
+      peripheralBatteries: true,
       monitoringEventKindsHidden: [],
       showMacStatusBarIcon: true,
       showWindowsTrayIcon: true,

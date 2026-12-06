@@ -6292,6 +6292,8 @@
   "settings.perfOverlay.tab.data": "Gegevens",
   "settings.perfOverlay.tab.look": "Uiterlijk",
   "settings.perfOverlay.title": "Prestatie-overlay",
+  "settings.peripheralBatteries.description": "Toont het accuniveau van ondersteunde draadloze headsets, muizen, toetsenborden en controllers als sensoren. Er worden alleen leesopdrachten gebruikt en als je dit uitschakelt, stoppen ze meteen.",
+  "settings.peripheralBatteries.label": "Accu's van draadloze apparaten",
   "settings.pillarOff.coolingGuard": "Schakel hierboven Koeling in om de thermische bescherming te gebruiken.",
   "settings.pillarOff.lighting": "Schakel hierboven Verlichting in om deze instellingen te wijzigen.",
   "settings.pillarOff.monitoring": "Schakel hierboven Monitoring in om deze instellingen te wijzigen.",

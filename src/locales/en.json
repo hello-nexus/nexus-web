@@ -6292,6 +6292,8 @@
   "settings.perfOverlay.tab.data": "Data",
   "settings.perfOverlay.tab.look": "Look",
   "settings.perfOverlay.title": "Performance overlay",
+  "settings.peripheralBatteries.description": "Lists the battery level of supported wireless headsets, mice, keyboards and controllers as sensors. It uses read-only queries, and turning it off stops them at once.",
+  "settings.peripheralBatteries.label": "Wireless device batteries",
   "settings.pillarOff.coolingGuard": "Turn on Cooling above to use the thermal guard.",
   "settings.pillarOff.lighting": "Turn on Lighting above to change these settings.",
   "settings.pillarOff.monitoring": "Turn on Monitoring above to change these settings.",

@@ -6344,6 +6344,8 @@
   "settings.perfOverlay.tab.data": "Data",
   "settings.perfOverlay.tab.look": "Vzhled",
   "settings.perfOverlay.title": "Překryvná vrstva výkonu",
+  "settings.peripheralBatteries.description": "Zobrazuje úroveň baterie podporovaných bezdrátových sluchátek, myší, klávesnic a ovladačů jako senzory. Používá jen dotazy pro čtení a po vypnutí se okamžitě zastaví.",
+  "settings.peripheralBatteries.label": "Baterie bezdrátových zařízení",
   "settings.pillarOff.coolingGuard": "Pro použití tepelné ochrany zapněte výše Chlazení.",
   "settings.pillarOff.lighting": "Pro změnu těchto nastavení zapněte výše Osvětlení.",
   "settings.pillarOff.monitoring": "Pro změnu těchto nastavení zapněte výše Monitorování.",

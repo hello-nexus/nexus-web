@@ -6292,6 +6292,8 @@
   "settings.perfOverlay.tab.data": "데이터",
   "settings.perfOverlay.tab.look": "모양",
   "settings.perfOverlay.title": "성능 오버레이",
+  "settings.peripheralBatteries.description": "지원되는 무선 헤드셋, 마우스, 키보드, 컨트롤러의 배터리 잔량을 센서로 표시합니다. 읽기 전용 조회만 사용하며, 끄면 즉시 중단됩니다.",
+  "settings.peripheralBatteries.label": "무선 장치 배터리",
   "settings.pillarOff.coolingGuard": "서멀 가드를 사용하려면 위에서 쿨링을 켜세요.",
   "settings.pillarOff.lighting": "이 설정을 변경하려면 위에서 라이팅을 켜세요.",
   "settings.pillarOff.monitoring": "이 설정을 변경하려면 위에서 모니터링을 켜세요.",

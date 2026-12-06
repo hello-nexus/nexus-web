@@ -6292,6 +6292,8 @@
   "settings.perfOverlay.tab.data": "データ",
   "settings.perfOverlay.tab.look": "外観",
   "settings.perfOverlay.title": "パフォーマンスオーバーレイ",
+  "settings.peripheralBatteries.description": "対応するワイヤレスのヘッドセット、マウス、キーボード、コントローラーのバッテリー残量をセンサーとして表示します。読み取り専用の問い合わせのみを使用し、オフにするとすぐに停止します。",
+  "settings.peripheralBatteries.label": "ワイヤレスデバイスのバッテリー",
   "settings.pillarOff.coolingGuard": "サーマルガードを使うには、上で冷却をオンにしてください。",
   "settings.pillarOff.lighting": "これらの設定を変更するには、上でライティングをオンにしてください。",
   "settings.pillarOff.monitoring": "これらの設定を変更するには、上でモニタリングをオンにしてください。",

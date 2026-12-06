@@ -6292,6 +6292,8 @@
   "settings.perfOverlay.tab.data": "Datos",
   "settings.perfOverlay.tab.look": "Aspecto",
   "settings.perfOverlay.title": "Superposición de rendimiento",
+  "settings.peripheralBatteries.description": "Muestra el nivel de batería de los auriculares, ratones, teclados y mandos inalámbricos compatibles como sensores. Usa consultas de solo lectura y se detienen al instante al desactivarlo.",
+  "settings.peripheralBatteries.label": "Baterías de dispositivos inalámbricos",
   "settings.pillarOff.coolingGuard": "Activa Refrigeración arriba para usar la protección térmica.",
   "settings.pillarOff.lighting": "Activa Iluminación arriba para cambiar estos ajustes.",
   "settings.pillarOff.monitoring": "Activa Monitorización arriba para cambiar estos ajustes.",

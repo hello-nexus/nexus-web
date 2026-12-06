@@ -6292,6 +6292,8 @@
   "settings.perfOverlay.tab.data": "Données",
   "settings.perfOverlay.tab.look": "Apparence",
   "settings.perfOverlay.title": "Surimpression des performances",
+  "settings.peripheralBatteries.description": "Affiche le niveau de batterie des casques, souris, claviers et manettes sans fil compatibles sous forme de capteurs. Seules des requêtes en lecture seule sont utilisées, et elles s'arrêtent immédiatement une fois l'option désactivée.",
+  "settings.peripheralBatteries.label": "Batteries des appareils sans fil",
   "settings.pillarOff.coolingGuard": "Activez Refroidissement ci-dessus pour utiliser la protection thermique.",
   "settings.pillarOff.lighting": "Activez Éclairage ci-dessus pour modifier ces réglages.",
   "settings.pillarOff.monitoring": "Activez Surveillance ci-dessus pour modifier ces réglages.",

@@ -56,6 +56,8 @@ export interface MonitoringSettings {
   /** False: the default governs every drive. True: each drive uses its own entry. */
   smartPollPerDrive?: boolean;
   liveDriveActivity?: boolean;
+  /** False stops every wireless peripheral battery query and clears the readings. */
+  peripheralBatteries?: boolean;
 }
 
 export interface PanelSettings {
