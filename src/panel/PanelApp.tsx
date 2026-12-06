@@ -61,7 +61,7 @@ import { panelHostKeys, usePanelActivatable, usePanelFrost, usePanelHitTest, use
 import { panelHostAvailable, panelHitTestBound } from './device/panelHostBridge';
 import { PanelPager } from './chrome/PanelPager';
 import { PanelPageIndicator } from './chrome/PanelPageIndicator';
-import { PanelActionsTray, PanelAddWidgetTile } from './chrome/PanelActionsTray';
+import { PanelActionsTray } from './chrome/PanelActionsTray';
 import { PanelControlCenter } from './chrome/PanelControlCenter';
 import { PanelScreenSleep } from './chrome/PanelScreenSleep';
 import { PanelSwipeHint } from './chrome/PanelSwipeHint';
@@ -2668,11 +2668,6 @@ export function PanelContent({
                           widgetHalf={false}
                           onActivate={onSimulatorBackgroundMenu}
                         />
-                      )}
-                      {mouseEditable && !widgetsLocked && page.widgets.length === 0 && (
-                        <div className={styles.emptyPageAction} data-panel-hit="true">
-                          <PanelAddWidgetTile large onPress={() => openSheet('catalog')} />
-                        </div>
                       )}
                     </>
                   )}

@@ -49,13 +49,12 @@ interface PanelActionsTrayProps {
   onSentry?: () => void;
 }
 
-// The tray's "Add widget" tile. `large` is the empty-page variant: the same
-// tile, grown to a centered square.
-export function PanelAddWidgetTile({ onPress, large = false }: { onPress: () => void; large?: boolean }) {
+// The tray's "Add widget" tile.
+function PanelAddWidgetTile({ onPress }: { onPress: () => void }) {
   const { t } = useTranslation();
   return (
     <IconLabelButton
-      className={large ? `${styles.tile} ${styles.tileLarge}` : styles.tile}
+      className={styles.tile}
       icon={<Plus />}
       label={t('panel.actions.addWidget')}
       onPress={onPress}
