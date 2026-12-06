@@ -49,7 +49,6 @@ interface PanelActionsTrayProps {
   onSentry?: () => void;
 }
 
-// The tray's "Add widget" tile.
 function PanelAddWidgetTile({ onPress }: { onPress: () => void }) {
   const { t } = useTranslation();
   return (

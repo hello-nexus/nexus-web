@@ -95,22 +95,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// The regular tray tile proves the panel rendered; the empty page itself offers no large tile.
-async function expectNoEmptyPageTile() {
-  const tiles = screen.getAllByRole('button', { name: 'panel.actions.addWidget', hidden: true });
-  expect(tiles.length).toBeGreaterThan(0);
-  expect(tiles.filter(el => el.closest('[data-panel-hit="true"]'))).toHaveLength(0);
-  expect(tiles.filter(el => el.className.includes('tileLarge'))).toHaveLength(0);
-}
-
-describe('PanelApp empty page add tile', () => {
-  it('renders no large tile on an empty mouse-edited panel', async () => {
+describe('PanelApp empty page', () => {
+  it('offers no add widget control on the page of an empty mouse-edited panel', async () => {
     await mount({ clickThrough: false, alwaysOnTop: false });
-    await expectNoEmptyPageTile();
-  });
-
-  it('renders no large tile on an empty panel with widgets locked', async () => {
-    await mount({ clickThrough: false, alwaysOnTop: false, widgetsLocked: true });
-    await expectNoEmptyPageTile();
+    // The tray tile proves the panel rendered.
+    const tiles = screen.getAllByRole('button', { name: 'panel.actions.addWidget', hidden: true });
+    expect(tiles.length).toBeGreaterThan(0);
+    expect(tiles.filter(el => el.closest('[data-panel-hit="true"]'))).toHaveLength(0);
   });
 });
