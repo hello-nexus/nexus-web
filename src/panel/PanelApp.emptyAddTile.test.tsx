@@ -118,6 +118,7 @@ describe('PanelApp empty page add tile', () => {
   it('hides the large empty-page tile when widgets are locked', async () => {
     await mount({ clickThrough: false, alwaysOnTop: false, widgetsLocked: true });
     const tiles = screen.queryAllByRole('button', { name: 'panel.actions.addWidget', hidden: true });
+    expect(tiles.length).toBeGreaterThan(0);
     expect(tiles.filter(el => el.className.includes('tileLarge'))).toHaveLength(0);
   });
 });
