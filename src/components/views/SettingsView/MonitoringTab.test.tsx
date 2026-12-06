@@ -159,7 +159,7 @@ describe('MonitoringTab wireless device batteries toggle', () => {
   });
 
   const renderTab = () => render(
-    <MonitoringTab settings={getDefaultSettings()} updateGeneral={vi.fn()} serviceOnline />,
+    <MonitoringTab settings={getDefaultSettings()} updateGeneral={vi.fn()} serviceOnline platform="windows" />,
   );
 
   it('writes peripheralBatteries=false when toggled off', () => {
@@ -176,7 +176,12 @@ describe('MonitoringTab wireless device batteries toggle', () => {
   });
 
   it('is disabled while the service is offline', () => {
-    render(<MonitoringTab settings={getDefaultSettings()} updateGeneral={vi.fn()} serviceOnline={false} />);
+    render(<MonitoringTab settings={getDefaultSettings()} updateGeneral={vi.fn()} serviceOnline={false} platform="windows" />);
     expect(screen.getByRole('switch', { name: /settings.peripheralBatteries.label/ })).toBeDisabled();
+  });
+
+  it.each(['macos', 'linux', ''])('is not shown on %s, where no reader runs', platform => {
+    render(<MonitoringTab settings={getDefaultSettings()} updateGeneral={vi.fn()} serviceOnline platform={platform} />);
+    expect(screen.queryByRole('switch', { name: /settings.peripheralBatteries.label/ })).toBeNull();
   });
 });

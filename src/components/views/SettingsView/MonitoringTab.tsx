@@ -102,6 +102,7 @@ export function MonitoringTab({ settings, updateGeneral, serviceOnline, platform
           onChange={v => update({ powerMonitorsEnabled: v })}
           disabled={!serviceOnline}
         />
+        {platform === 'windows' && (
         <SettingToggle
           label={t('settings.peripheralBatteries.label')}
           description={t('settings.peripheralBatteries.description')}
@@ -112,6 +113,7 @@ export function MonitoringTab({ settings, updateGeneral, serviceOnline, platform
           onChange={v => update({ peripheralBatteries: v })}
           disabled={!serviceOnline}
         />
+        )}
       </SettingsSection>
 
       <PerfOverlaySection serviceOnline={serviceOnline} platform={platform} />
