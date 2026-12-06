@@ -2669,7 +2669,7 @@ export function PanelContent({
                           onActivate={onSimulatorBackgroundMenu}
                         />
                       )}
-                      {mouseEditable && page.widgets.length === 0 && (
+                      {mouseEditable && !widgetsLocked && page.widgets.length === 0 && (
                         <div className={styles.emptyPageAction} data-panel-hit="true">
                           <PanelAddWidgetTile large onPress={() => openSheet('catalog')} />
                         </div>
