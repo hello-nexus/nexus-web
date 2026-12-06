@@ -6688,6 +6688,8 @@
   "settings.perfOverlay.tab.data": "Dâts",
   "settings.perfOverlay.tab.look": "Aspiet",
   "settings.perfOverlay.title": "Overlay des prestazions",
+  "settings.peripheralBatteries.description": "Al mostre come sensôrs il nivel de batarie des cuffiis, dai mouse, des tastieris e dai controlôrs cence fîl compatibii. Al dopre dome interogazions di sole leture e, se lu disative, si fermin sul moment.",
+  "settings.peripheralBatteries.label": "Batariis dai dispositîfs cence fîl",
   "settings.perfOverlay.visibility.always": "Simpri atîf",
   "settings.perfOverlay.visibility.games": "Tai zûcs",
   "settings.perfOverlay.visibility.off": "Distudât",

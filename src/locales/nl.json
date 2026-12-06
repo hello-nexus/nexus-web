@@ -6688,6 +6688,8 @@
   "settings.perfOverlay.tab.data": "Gegevens",
   "settings.perfOverlay.tab.look": "Uiterlijk",
   "settings.perfOverlay.title": "Prestatie-overlay",
+  "settings.peripheralBatteries.description": "Toont het accuniveau van ondersteunde draadloze headsets, muizen, toetsenborden en controllers als sensoren. Er worden alleen leesopdrachten gebruikt en als je dit uitschakelt, stoppen ze meteen.",
+  "settings.peripheralBatteries.label": "Accu's van draadloze apparaten",
   "settings.perfOverlay.visibility.always": "Altijd aan",
   "settings.perfOverlay.visibility.games": "Aan in games",
   "settings.perfOverlay.visibility.off": "Uit",

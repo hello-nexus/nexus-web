@@ -155,6 +155,7 @@ export interface GeneralSettings {
   smartPollPerDrive: boolean;
   liveDriveActivity: boolean;
   historyRetentionDays: number;
+  peripheralBatteries: boolean;
   monitoringEventKindsHidden: string[];
   showMacStatusBarIcon: boolean;
   showWindowsTrayIcon: boolean;
@@ -267,6 +268,7 @@ export function getDefaultSettings(): NexusSettings {
       smartPollPerDrive: false,
       liveDriveActivity: true,
       historyRetentionDays: DEFAULT_HISTORY_RETENTION_DAYS,
+      peripheralBatteries: true,
       monitoringEventKindsHidden: [],
       showMacStatusBarIcon: true,
       showWindowsTrayIcon: true,

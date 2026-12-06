@@ -6740,6 +6740,8 @@
   "settings.perfOverlay.tab.data": "Dane",
   "settings.perfOverlay.tab.look": "Wygląd",
   "settings.perfOverlay.title": "Nakładka wydajności",
+  "settings.peripheralBatteries.description": "Wyświetla jako czujniki poziom naładowania obsługiwanych bezprzewodowych słuchawek, myszy, klawiatur i kontrolerów. Używa wyłącznie zapytań tylko do odczytu, a po wyłączeniu zatrzymuje je natychmiast.",
+  "settings.peripheralBatteries.label": "Baterie urządzeń bezprzewodowych",
   "settings.perfOverlay.visibility.always": "Zawsze włączone",
   "settings.perfOverlay.visibility.games": "Włączone w grach",
   "settings.perfOverlay.visibility.off": "Wyłączone",

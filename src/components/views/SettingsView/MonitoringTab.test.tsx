@@ -14,7 +14,7 @@ vi.mock('./SmartPollSection', () => ({ SmartPollSection: () => null }));
 vi.mock('./RamTemperatureSection', () => ({ RamTemperatureSection: () => null }));
 
 const update = vi.fn();
-const uiSettings = { powerMonitorsEnabled: true, liveDriveActivity: true, historyRetentionDays: 90, numberFormat: 'en' as const };
+const uiSettings = { powerMonitorsEnabled: true, liveDriveActivity: true, historyRetentionDays: 90, numberFormat: 'en' as const, peripheralBatteries: true };
 const fetchHistoryStorage = vi.fn().mockResolvedValue({ kind: 'error' });
 vi.mock('../../../api/historyStorage', async importOriginal => ({
   ...(await importOriginal<typeof import('../../../api/historyStorage')>()),
@@ -149,5 +149,34 @@ describe('MonitoringTab history retention picker', () => {
     renderTab();
     await waitFor(() => expect(screen.queryByRole('button', { name: /settings.historyRetention.label/ })).toBeNull());
     expect(screen.queryByText('settings.historyRetention.title')).toBeNull();
+  });
+});
+
+describe('MonitoringTab wireless device batteries toggle', () => {
+  beforeEach(() => {
+    update.mockClear();
+    uiSettings.peripheralBatteries = true;
+  });
+
+  const renderTab = () => render(
+    <MonitoringTab settings={getDefaultSettings()} updateGeneral={vi.fn()} serviceOnline />,
+  );
+
+  it('writes peripheralBatteries=false when toggled off', () => {
+    renderTab();
+    fireEvent.click(screen.getByRole('switch', { name: /settings.peripheralBatteries.label/ }));
+    expect(update).toHaveBeenCalledWith({ peripheralBatteries: false });
+  });
+
+  it('writes true when toggled back on', () => {
+    uiSettings.peripheralBatteries = false;
+    renderTab();
+    fireEvent.click(screen.getByRole('switch', { name: /settings.peripheralBatteries.label/ }));
+    expect(update).toHaveBeenCalledWith({ peripheralBatteries: true });
+  });
+
+  it('is disabled while the service is offline', () => {
+    render(<MonitoringTab settings={getDefaultSettings()} updateGeneral={vi.fn()} serviceOnline={false} />);
+    expect(screen.getByRole('switch', { name: /settings.peripheralBatteries.label/ })).toBeDisabled();
   });
 });

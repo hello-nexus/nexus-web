@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Activity, Database, HardDrive, Stethoscope, Zap } from 'lucide-react';
+import { Activity, BatteryCharging, Database, HardDrive, Stethoscope, Zap } from 'lucide-react';
 import { Badge } from '../../common/Badge/Badge';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { SettingSelect, SettingToggle } from '../../common/SettingRow/SettingRow';
@@ -100,6 +100,16 @@ export function MonitoringTab({ settings, updateGeneral, serviceOnline, platform
           anchorId="set-power-monitors"
           checked={ui.powerMonitorsEnabled}
           onChange={v => update({ powerMonitorsEnabled: v })}
+          disabled={!serviceOnline}
+        />
+        <SettingToggle
+          label={t('settings.peripheralBatteries.label')}
+          description={t('settings.peripheralBatteries.description')}
+          icon={<BatteryCharging />}
+          iconLeading="subtle"
+          anchorId="set-peripheral-batteries"
+          checked={ui.peripheralBatteries}
+          onChange={v => update({ peripheralBatteries: v })}
           disabled={!serviceOnline}
         />
       </SettingsSection>

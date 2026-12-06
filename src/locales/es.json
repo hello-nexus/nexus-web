@@ -6688,6 +6688,8 @@
   "settings.perfOverlay.tab.data": "Datos",
   "settings.perfOverlay.tab.look": "Aspecto",
   "settings.perfOverlay.title": "Superposición de rendimiento",
+  "settings.peripheralBatteries.description": "Muestra el nivel de batería de los auriculares, ratones, teclados y mandos inalámbricos compatibles como sensores. Usa consultas de solo lectura y se detienen al instante al desactivarlo.",
+  "settings.peripheralBatteries.label": "Baterías de dispositivos inalámbricos",
   "settings.perfOverlay.visibility.always": "Siempre activado",
   "settings.perfOverlay.visibility.games": "En juegos",
   "settings.perfOverlay.visibility.off": "Desactivado",

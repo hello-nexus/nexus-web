@@ -6688,6 +6688,8 @@
   "settings.perfOverlay.tab.data": "資料",
   "settings.perfOverlay.tab.look": "外觀",
   "settings.perfOverlay.title": "效能疊加層",
+  "settings.peripheralBatteries.description": "將支援的無線耳機、滑鼠、鍵盤和控制器的電池電量列為感測器。僅使用唯讀查詢，關閉後會立即停止。",
+  "settings.peripheralBatteries.label": "無線裝置電池",
   "settings.perfOverlay.visibility.always": "始終開啟",
   "settings.perfOverlay.visibility.games": "遊戲中開啟",
   "settings.perfOverlay.visibility.off": "關閉",

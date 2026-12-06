@@ -58,6 +58,8 @@ export interface MonitoringSettings {
   liveDriveActivity?: boolean;
   /** Days of monitoring history kept on disk. */
   historyRetentionDays?: number;
+  /** False stops every wireless peripheral battery query and clears the readings. */
+  peripheralBatteries?: boolean;
 }
 
 export interface PanelSettings {

@@ -81,6 +81,7 @@ export interface UiSettingsValue {
   smartPollPerDrive: boolean;
   liveDriveActivity: boolean;
   historyRetentionDays: number;
+  peripheralBatteries: boolean;
   monitoringEventKindsHidden: string[];
   showMacStatusBarIcon: boolean;
   showWindowsTrayIcon: boolean;
@@ -242,6 +243,7 @@ function fromNexusSettings(src: NexusSettings): UiSettingsValue {
     smartPollPerDrive: src.general.smartPollPerDrive,
     liveDriveActivity: src.general.liveDriveActivity,
     historyRetentionDays: src.general.historyRetentionDays,
+    peripheralBatteries: src.general.peripheralBatteries,
     monitoringEventKindsHidden: src.general.monitoringEventKindsHidden,
     showMacStatusBarIcon: src.general.showMacStatusBarIcon,
     showWindowsTrayIcon: src.general.showWindowsTrayIcon,
@@ -318,6 +320,7 @@ function toNexusSettings(src: UiSettingsValue): NexusSettings {
       smartPollPerDrive: src.smartPollPerDrive,
       liveDriveActivity: src.liveDriveActivity,
       historyRetentionDays: src.historyRetentionDays,
+      peripheralBatteries: src.peripheralBatteries,
       monitoringEventKindsHidden: src.monitoringEventKindsHidden,
       showMacStatusBarIcon: src.showMacStatusBarIcon,
       showWindowsTrayIcon: src.showWindowsTrayIcon,
@@ -416,7 +419,7 @@ function toServerPatch(patch: Patch): PreferencesPatch {
   if (patch.accentSource !== undefined) theme.accentSource = patch.accentSource;
   if (Object.keys(theme).length > 0) out.theme = theme;
   // monitoring block
-  const monitoring: Partial<{ showMacStatusBarIcon: boolean; showWindowsTrayIcon: boolean; detailedCollapsed: string[]; eventsEnabled: boolean; fpsOverlayEnabled: boolean; eventKindsHidden: string[]; smartPollSeconds: Record<string, number>; smartPollDefaultSeconds: number; smartPollPerDrive: boolean; liveDriveActivity: boolean; historyRetentionDays: number }> = {};
+  const monitoring: Partial<{ showMacStatusBarIcon: boolean; showWindowsTrayIcon: boolean; detailedCollapsed: string[]; eventsEnabled: boolean; fpsOverlayEnabled: boolean; eventKindsHidden: string[]; smartPollSeconds: Record<string, number>; smartPollDefaultSeconds: number; smartPollPerDrive: boolean; liveDriveActivity: boolean; historyRetentionDays: number; peripheralBatteries: boolean }> = {};
   if (patch.monitoringDetailedCollapsed !== undefined) monitoring.detailedCollapsed = patch.monitoringDetailedCollapsed;
   if (patch.monitoringEventsEnabled !== undefined) monitoring.eventsEnabled = patch.monitoringEventsEnabled;
   if (patch.monitoringFpsOverlayEnabled !== undefined) monitoring.fpsOverlayEnabled = patch.monitoringFpsOverlayEnabled;
@@ -425,6 +428,7 @@ function toServerPatch(patch: Patch): PreferencesPatch {
   if (patch.smartPollPerDrive !== undefined) monitoring.smartPollPerDrive = patch.smartPollPerDrive;
   if (patch.liveDriveActivity !== undefined) monitoring.liveDriveActivity = patch.liveDriveActivity;
   if (patch.historyRetentionDays !== undefined) monitoring.historyRetentionDays = patch.historyRetentionDays;
+  if (patch.peripheralBatteries !== undefined) monitoring.peripheralBatteries = patch.peripheralBatteries;
   if (patch.monitoringEventKindsHidden !== undefined) monitoring.eventKindsHidden = patch.monitoringEventKindsHidden;
   if (patch.showMacStatusBarIcon !== undefined) monitoring.showMacStatusBarIcon = patch.showMacStatusBarIcon;
   if (patch.showWindowsTrayIcon !== undefined) monitoring.showWindowsTrayIcon = patch.showWindowsTrayIcon;
@@ -571,6 +575,7 @@ function applyServerToLocal(server: ServerPreferences, base: UiSettingsValue): U
     smartPollPerDrive: server.monitoring?.smartPollPerDrive ?? base.smartPollPerDrive,
     liveDriveActivity: server.monitoring?.liveDriveActivity ?? base.liveDriveActivity,
     historyRetentionDays: server.monitoring?.historyRetentionDays ?? base.historyRetentionDays,
+    peripheralBatteries: server.monitoring?.peripheralBatteries ?? base.peripheralBatteries,
     monitoringEventKindsHidden: server.monitoring?.eventKindsHidden ?? base.monitoringEventKindsHidden,
     showMacStatusBarIcon: server.monitoring?.showMacStatusBarIcon ?? base.showMacStatusBarIcon,
     showWindowsTrayIcon: server.monitoring?.showWindowsTrayIcon ?? base.showWindowsTrayIcon,

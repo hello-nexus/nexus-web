@@ -6688,6 +6688,8 @@
   "settings.perfOverlay.tab.data": "Veriler",
   "settings.perfOverlay.tab.look": "Görünüm",
   "settings.perfOverlay.title": "Performans katmanı",
+  "settings.peripheralBatteries.description": "Desteklenen kablosuz kulaklıkların, farelerin, klavyelerin ve oyun kumandalarının pil düzeyini sensör olarak listeler. Yalnızca salt okunur sorgular kullanır; kapatıldığında bunlar hemen durur.",
+  "settings.peripheralBatteries.label": "Kablosuz cihaz pilleri",
   "settings.perfOverlay.visibility.always": "Her zaman açık",
   "settings.perfOverlay.visibility.games": "Oyunlarda açık",
   "settings.perfOverlay.visibility.off": "Kapalı",
