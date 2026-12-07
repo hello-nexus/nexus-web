@@ -12,6 +12,7 @@ import { preloadInstallDefaults } from './api/installDefaultsCache';
 import { isRemoteOrigin } from './api/service';
 import { initPointerKind } from './lib/pointerKind';
 import { initMemoryProbe } from './diag/memoryProbe';
+import { initFrameProbe } from './diag/frameProbe';
 import { initBuildReloadWatcher } from './lib/buildReloadWatcher';
 import { initHoverGuard } from './lib/hoverGuard';
 import { installGlobalErrorReporting } from './telemetry/errorReporting';
@@ -38,6 +39,7 @@ void preloadInstallDefaults();
 // Skipped on remote origins (phones, public website) - the leaking surface is
 // always a local renderer and the endpoint is loopback-only.
 if (!isRemoteOrigin) initMemoryProbe();
+if (!isRemoteOrigin && /^\/(panel|touch)/.test(window.location.pathname)) initFrameProbe();
 
 initPointerKind();
 

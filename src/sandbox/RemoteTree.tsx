@@ -14,6 +14,7 @@ import type {
   RemoteReceiverText,
 } from '@remote-dom/core/receivers';
 import { ELEMENT_COMPONENTS } from './elementMap';
+import { timedRender } from '../diag/frameProbe';
 
 /** The events a person fires by pressing; `onGesture` hears each one just before the worker does. */
 const GESTURE_EVENTS = new Set(['press', 'longpress']);
@@ -70,7 +71,7 @@ function RemoteChildren({ receiver, parent, onGesture }: { receiver: RemoteRecei
   );
 }
 
-function RemoteChild({ receiver, node, onGesture }: { receiver: RemoteReceiver; node: RemoteReceiverNode; onGesture?: () => void }): ReactNode {
+const RemoteChild = timedRender('rnd', 'nRnd', function RemoteChildImpl({ receiver, node, onGesture }: { receiver: RemoteReceiver; node: RemoteReceiverNode; onGesture?: () => void }): ReactNode {
   const current = useReceiverNode(receiver, node);
 
   if (current.type === NODE_TYPE_TEXT) {
@@ -91,4 +92,4 @@ function RemoteChild({ receiver, node, onGesture }: { receiver: RemoteReceiver; 
       {children}
     </Component>
   );
-}
+});

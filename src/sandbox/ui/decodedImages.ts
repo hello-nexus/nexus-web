@@ -47,6 +47,10 @@ export function rememberDecoded(src: string, img: HTMLImageElement): void {
   }
 }
 
+export function decodedStats(): { entries: number; bytes: number } {
+  return { entries: held.size, bytes: total };
+}
+
 export function clearDecoded(): void {
   held.clear();
   total = 0;

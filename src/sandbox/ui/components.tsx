@@ -27,6 +27,7 @@ import { isExternalHttpsUrl, openExternalUrl } from './openExternal';
 import { SdkAppIdContext } from '../appIdContext';
 import { getTokenSync } from '../../api/auth';
 import { isRemembered, rememberDecoded, touchDecoded } from './decodedImages';
+import { counters, diagBegin, diagEnd, timedRender, toggles } from '../../diag/frameProbe';
 
 export interface HostProps {
   children?: ReactNode;
@@ -466,6 +467,7 @@ const DECODE_HOLD_MS = 300;
 function useDecodedSrc(src: string | undefined): string | undefined {
   const [ready, setReady] = useState(src);
   if (src && src !== ready && isRemembered(src)) {
+    counters.imgHit += 1;
     touchDecoded(src);
     setReady(src);
   }
@@ -479,13 +481,22 @@ function useDecodedSrc(src: string | undefined): string | undefined {
     if (since.current === null) since.current = Date.now();
     let live = true;
     const done = () => { if (live) setReady(src); };
+    const t0 = diagBegin();
+    counters.imgChg += 1;
+    counters.imgNew += 1;
     // window.Image: this module's own Image component shadows the DOM constructor.
     const img = new window.Image();
     img.src = src;
     const decoded = () => { rememberDecoded(src, img); done(); };
-    const timer = window.setTimeout(done, Math.max(0, DECODE_HOLD_MS - (Date.now() - since.current)));
-    if (typeof img.decode === 'function') img.decode().then(decoded, done);
-    else { img.onload = decoded; img.onerror = done; }
+    const tStart = performance.now();
+    const timer = window.setTimeout(() => { counters.imgTimeout += 1; done(); }, Math.max(0, DECODE_HOLD_MS - (Date.now() - since.current)));
+    if (typeof img.decode === 'function') {
+      img.decode().then(
+        () => { counters.decN += 1; counters.decMs += performance.now() - tStart; decoded(); },
+        () => { counters.decFail += 1; done(); },
+      );
+    } else { img.onload = decoded; img.onerror = done; }
+    diagEnd('img', t0);
     return () => {
       live = false;
       window.clearTimeout(timer);
@@ -495,9 +506,12 @@ function useDecodedSrc(src: string | undefined): string | undefined {
 }
 
 // One atlas cell painted at its final size (a scale transform lets the compositor smooth it), scaled about its centre.
-export function Sprite(p: HostProps) {
-  const want = safeAtlasUrl(str(p.src));
-  const shown = useDecodedSrc(want);
+export const Sprite = timedRender('spr', 'nSpr', function Sprite(p: HostProps) {
+  const first = useRef(safeAtlasUrl(str(p.src)));
+  const live = safeAtlasUrl(str(p.src));
+  const want = toggles.has('freezesrc') ? first.current : live;
+  const decoded = useDecodedSrc(toggles.has('nodecode') ? undefined : want);
+  const shown = toggles.has('nodecode') ? want : decoded;
   const cw = num(p.cw) ?? 32;
   const ch = num(p.ch) ?? 32;
   const cols = Math.max(1, Math.trunc(num(p.cols) ?? 1));
@@ -521,20 +535,25 @@ export function Sprite(p: HostProps) {
   const style: CSSProperties = {
     position: 'absolute', left: 0, top: 0,
     width: w, height: h,
-    transform: `translate3d(${x}px, ${y}px, 0)${p.flip ? ' scaleX(-1)' : ''}`,
+    transform: `${toggles.has('noflat') ? `translate(${x}px, ${y}px)` : `translate3d(${x}px, ${y}px, 0)`}${p.flip ? ' scaleX(-1)' : ''}`,
     transformOrigin: 'center center',
-    backgroundImage: `url("${shown}")`,
+    backgroundImage: toggles.has('nobg') ? undefined : `url("${shown}")`,
     backgroundSize: `${g.cols * w}px auto`,
     backgroundPosition: `${-(g.frame % g.cols) * w}px ${-Math.floor(g.frame / g.cols) * h}px`,
     backgroundRepeat: 'no-repeat',
-    imageRendering: p.pixelated === false ? undefined : 'pixelated',
-    opacity: num(p.opacity),
+    imageRendering: p.pixelated === false || toggles.has('nopixelated') ? undefined : 'pixelated',
+    opacity: toggles.has('noopacity') ? undefined : num(p.opacity),
     zIndex: num(p.z),
-    willChange: 'transform',
+    willChange: toggles.has('nowillchange') ? undefined : 'transform',
     pointerEvents: 'none',
   };
+  if (toggles.has('nosprite')) return null;
+  if (toggles.has('nobig') || toggles.has('nosmall')) {
+    const big = w * h > (window.innerWidth * window.innerHeight) / 4;
+    if (toggles.has('nobig') ? big : !big) return null;
+  }
   return <div style={style} role={p.alt ? 'img' : undefined} aria-label={str(p.alt)} />;
-}
+});
 
 export function Scroll(p: HostProps) {
   const dir = str(p.direction) ?? 'vertical';
