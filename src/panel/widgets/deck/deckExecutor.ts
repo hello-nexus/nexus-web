@@ -2,6 +2,7 @@ import { fetchService, postService } from '../../../api/service';
 import { startAnimate, startScreenMirror, setGlobalBrightness, fetchGlobalBrightness, activateLayoutPreset, fetchLightingDevices, setLightingDevicePower } from '../../../api/lighting';
 import { applyProfile, activateCoolingPreset } from '../../../api/cooling';
 import { activatePanelPreset } from '../../../api/panel';
+import { getTryxStatus, setTryxEnabled, getTryxMedia, selectTryxMedia, getTryxPresets, setTryxPreset } from '../../../api/tryx';
 import { mediaIdle, playCurrentOrFirstMedia } from '../../../api/mediaLibrary';
 import { controlMedia } from '../../../hooks/useMedia';
 import type { MediaSession } from '../../../hooks/useMedia';
@@ -38,11 +39,12 @@ export function hasDirectLaunchApp(action: DeckAction): boolean {
 }
 
 /** True when `action` is, or transitively contains (a sequence step, either
- * toggle branch), one of PRIVILEGED_DECK_ACTION_TYPES, or a display preset
- * (its activation route is dashboard-only, so a panel session dispatches it). */
+ * toggle branch), one of PRIVILEGED_DECK_ACTION_TYPES, a display preset
+ * (its activation route is dashboard-only, so a panel session dispatches it),
+ * or a Tryx screen or source key (the service remembers the last clip and preset). */
 export function isPrivilegedDeckAction(action: DeckAction): boolean {
   if (PRIVILEGED_DECK_ACTION_TYPES.has(action.type)) return true;
-  if (action.type === 'nexus' && action.action.op === 'displayPreset') return true;
+  if (action.type === 'nexus' && (action.action.op === 'displayPreset' || action.action.op === 'tryxScreen' || action.action.op === 'tryxSource')) return true;
   // /shortcuts/launch only resolves listed app ids; an unlisted direct target
   // runs through the server-side dispatcher like openFile. An unloaded list
   // fails closed.
@@ -299,6 +301,16 @@ async function runNexus(a: DeckNexusAction): Promise<void> {
     case 'displayPreset':
       if (a.deviceId && a.presetId) await activatePanelPreset(a.deviceId, a.presetId);
       return;
+    case 'tryxScreen': {
+      const status = await getTryxStatus();
+      if (!status?.connected || !status.state) return;
+      const enable = a.mode === 'on' ? true : a.mode === 'off' ? false : !status.state.screenEnabled;
+      await setTryxEnabled(enable);
+      return;
+    }
+    case 'tryxSource':
+      await runTryxSource(a);
+      return;
     case 'y70Power':
       await postService('/y70/toggle', { toggle: !(a.on ?? true) });
       return;
@@ -309,6 +321,31 @@ async function runNexus(a: DeckNexusAction): Promise<void> {
       if (a.orientation) await postService('/y70/rotation', { orientation: a.orientation });
       return;
   }
+}
+
+/**
+ * Desktop-dashboard press of a Tryx source key; a panel session dispatches the
+ * service-side version instead, which also remembers the last clip and preset.
+ * Without that memory this picks the clip or preset on screen, else the first.
+ */
+async function runTryxSource(a: DeckNexusAction): Promise<void> {
+  const status = await getTryxStatus();
+  const state = status?.state;
+  if (!status?.connected || !state) return;
+  const gallery = a.mode === 'gallery' ? true : a.mode === 'presets' ? false : !state.currentMediaIsCustom;
+  if (gallery) {
+    const clips = await getTryxMedia();
+    const pick = clips.find(c => c.name === a.item)
+      ?? (state.currentMediaIsCustom ? clips.find(c => c.name === state.currentMedia) : undefined)
+      ?? clips[0];
+    if (pick) await selectTryxMedia(pick.name);
+    return;
+  }
+  const presets = await getTryxPresets();
+  const pick = presets.find(p => p.id === a.item)
+    ?? (state.currentMediaIsCustom ? undefined : presets.find(p => state.currentMedia.startsWith(`${p.id}.`)))
+    ?? presets[0];
+  if (pick) await setTryxPreset(pick.id);
 }
 
 /**

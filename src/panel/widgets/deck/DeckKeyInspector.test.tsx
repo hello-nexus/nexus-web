@@ -158,6 +158,33 @@ describe('NexusFields - lighting effect mode', () => {
   });
 });
 
+describe('Tryx Panorama ops', () => {
+  it('both ops start on Toggle and bind under the Tryx Panorama picker entry', async () => {
+    expect(defaultNexusAction('tryxScreen')).toEqual({ op: 'tryxScreen', mode: 'toggle' });
+    expect(defaultNexusAction('tryxSource')).toEqual({ op: 'tryxSource', mode: 'toggle' });
+    renderInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'toggle' } } }]);
+    expandActionList();
+    expect(await screen.findByRole('option', { name: /panel.settings.deck.action.tryx/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('the source key offers a clip picker only for a gallery or presets target', async () => {
+    renderInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'toggle' } } }]);
+    expect(await screen.findByLabelText('panel.settings.deck.source')).toBeInTheDocument();
+    expect(screen.queryByLabelText('panel.settings.deck.clip')).not.toBeInTheDocument();
+  });
+
+  it('a gallery key shows its clip picker with Last used first', async () => {
+    renderInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'gallery' } } }]);
+    expect(await screen.findByLabelText('panel.settings.deck.clip')).toBeInTheDocument();
+    expect(screen.getByText('panel.settings.deck.lastUsed')).toBeInTheDocument();
+  });
+
+  it('a screen key offers on, off and toggle', async () => {
+    renderInspector([{ action: { type: 'nexus', action: { op: 'tryxScreen', mode: 'off' } } }]);
+    expect(await screen.findByLabelText('devices.tryx.screenOn')).toBeInTheDocument();
+  });
+});
+
 describe('NexusFields - display preset', () => {
   const lcd = { deviceId: 'rec-2', name: 'Lian Li Wireless LCD #2', presets: [{ id: 'pa', name: 'frieren' }, { id: 'pb', name: 'night' }] };
   const other = { deviceId: 'rec-3', name: 'Xeneon Edge', presets: [{ id: 'pc', name: 'work' }] };

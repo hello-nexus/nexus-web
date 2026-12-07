@@ -35,15 +35,22 @@ export type DeckNexusOp =
   | 'rgbEffect' | 'lightingBrightness' | 'lightingPreset'
   | 'fanProfile' | 'coolingPreset' | 'displayPreset'
   | 'y70Power' | 'y70Brightness' | 'y70Rotation'
+  | 'tryxScreen' | 'tryxSource'
   // Global hotkey ops; toggleWindow and perfOverlayToggle are service-only (see SERVICE_ONLY_NEXUS_OPS).
   | 'toggleWindow' | 'perfOverlayToggle' | 'lightingPowerToggle' | 'lightingBrightnessStep';
 
 /** rgbEffect targets one of the lighting page's three live modes. */
 export type DeckLightingMode = 'animate' | 'gif' | 'screen';
 
+/** tryxScreen: turn the Panorama screen on, off, or flip it. */
+export type DeckTryxScreenMode = 'on' | 'off' | 'toggle';
+/** tryxSource: show the clip gallery, the built-in presets, or flip between them. */
+export type DeckTryxSourceTarget = 'gallery' | 'presets' | 'toggle';
+
 export interface DeckNexusAction {
   op: DeckNexusOp;
-  mode?: DeckLightingMode; // rgbEffect; absent = 'animate'
+  mode?: DeckLightingMode | DeckTryxScreenMode | DeckTryxSourceTarget; // rgbEffect (absent = 'animate'), tryxScreen, tryxSource
+  item?: string;          // tryxSource: a clip name (gallery) or preset id (presets); absent = the last one shown
   effect?: string;        // rgbEffect, mode 'animate'
   presetId?: string;      // lightingPreset, coolingPreset, displayPreset
   deviceId?: string;      // displayPreset: panel record id whose preset is activated

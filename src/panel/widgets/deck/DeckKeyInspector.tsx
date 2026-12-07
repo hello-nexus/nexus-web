@@ -44,7 +44,7 @@ import { PRIVILEGED_DECK_ACTION_TYPES } from './deckExecutor';
 import { useDisplayPresetTargets } from './displayPresets';
 import type {
   DeckAction, DeckActionType, DeckLightingMode, DeckMonitoringCategory, DeckMonitoringPress,
-  DeckMonitoringStyle, DeckNexusAction, DeckNexusOp, DeckSlot, DeckTitleStyle,
+  DeckMonitoringStyle, DeckNexusAction, DeckNexusOp, DeckSlot, DeckTitleStyle, DeckTryxScreenMode, DeckTryxSourceTarget,
 } from './types';
 import { DeckHotkeyField } from './DeckHotkeyField';
 import { useServicePlatform } from '../../../hooks/useServicePlatform';
@@ -70,8 +70,9 @@ export const DeckEditContext = createContext<DeckEditContextValue>({ freezeSeed:
 // phone's) deck layout, and that save still carries the desktop token.
 function isPrivilegedPickerKind(kind: DeckPickerKind): boolean {
   // 'display' runs through the service dispatch path like the privileged types
-  // (its activation route is dashboard-only), so a phone session cannot author it.
-  return kind === 'display' || (PRIVILEGED_DECK_ACTION_TYPES as ReadonlySet<string>).has(kind);
+  // (its activation route is dashboard-only), so a phone session cannot author it;
+  // 'tryx' dispatches the same way so the service can keep the last clip and preset.
+  return kind === 'display' || kind === 'tryx' || (PRIVILEGED_DECK_ACTION_TYPES as ReadonlySet<string>).has(kind);
 }
 
 function deckAuthoringLocked(surface?: PanelSurface, desktopEditor?: boolean): boolean {
@@ -99,7 +100,7 @@ export function canBindGlobalHotkey(surface?: PanelSurface, desktopEditor?: bool
 // which doesn't fit a continuously-rendered sensor tile.
 export const NESTED_KINDS: DeckPickerKind[] = [
   'launchApp', 'openUrl', 'openFile', 'openFolder', 'system', 'hotkey', 'hotkeySwitch',
-  'text', 'power', 'lighting', 'cooling', 'display', 'y70', 'nexusApp', 'deckBrightness', 'deckSleep', 'playAudio',
+  'text', 'power', 'lighting', 'cooling', 'display', 'y70', 'tryx', 'nexusApp', 'deckBrightness', 'deckSleep', 'playAudio',
 ];
 
 // deckBrightness/deckSleep control a physical Stream Deck's own screen (see
@@ -126,7 +127,7 @@ export function kindsForTarget<K extends string>(kinds: K[], targetKind: DeckTar
 export type DeckPickerKind =
   | Exclude<DeckActionType, 'page' | 'nexus'>
   | 'folder' | 'pagePrev' | 'pageNext' | 'pageGoto'
-  | 'lighting' | 'cooling' | 'display' | 'y70' | 'nexusApp';
+  | 'lighting' | 'cooling' | 'display' | 'y70' | 'tryx' | 'nexusApp';
 
 /** Which picker entry (and op dropdown) a nexus op belongs to. */
 export const NEXUS_OP_GROUPS = {
@@ -134,8 +135,9 @@ export const NEXUS_OP_GROUPS = {
   cooling: ['fanProfile', 'coolingPreset'],
   display: ['displayPreset'],
   y70: ['y70Power', 'y70Brightness', 'y70Rotation'],
+  tryx: ['tryxScreen', 'tryxSource'],
   nexusApp: ['toggleWindow', 'perfOverlayToggle'],
-} as const satisfies Record<'lighting' | 'cooling' | 'display' | 'y70' | 'nexusApp', readonly DeckNexusOp[]>;
+} as const satisfies Record<'lighting' | 'cooling' | 'display' | 'y70' | 'tryx' | 'nexusApp', readonly DeckNexusOp[]>;
 
 /** Ops a touch widget has no route for; only the service (a physical deck or a hotkey) can run them. */
 export const SERVICE_ONLY_NEXUS_OPS: ReadonlySet<DeckNexusOp> = new Set<DeckNexusOp>(['toggleWindow', 'perfOverlayToggle']);
@@ -149,6 +151,7 @@ export function nexusGroupForOp(op: DeckNexusOp): DeckNexusGroup {
   if ((NEXUS_OP_GROUPS.cooling as readonly string[]).includes(op)) return 'cooling';
   if ((NEXUS_OP_GROUPS.display as readonly string[]).includes(op)) return 'display';
   if ((NEXUS_OP_GROUPS.y70 as readonly string[]).includes(op)) return 'y70';
+  if ((NEXUS_OP_GROUPS.tryx as readonly string[]).includes(op)) return 'tryx';
   if ((NEXUS_OP_GROUPS.nexusApp as readonly string[]).includes(op)) return 'nexusApp';
   return 'lighting';
 }
@@ -178,7 +181,7 @@ const DECK_ACTION_CATEGORIES: DeckActionCategory[] = [
   {
     key: 'nexus',
     labelKey: 'panel.settings.deck.category.nexus',
-    kinds: ['nexusApp', 'lighting', 'cooling', 'display', 'y70', 'monitoring', 'weather'],
+    kinds: ['nexusApp', 'lighting', 'cooling', 'display', 'y70', 'tryx', 'monitoring', 'weather'],
   },
   {
     key: 'multi',
@@ -245,6 +248,7 @@ function defaultActionForPickerKind(kind: Exclude<DeckPickerKind, 'folder'>): De
     case 'cooling':
     case 'display':
     case 'y70':
+    case 'tryx':
     case 'nexusApp': return { type: 'nexus', action: defaultNexusAction(NEXUS_OP_GROUPS[kind][0]) };
     default: return defaultActionFor(kind);
   }
@@ -278,6 +282,7 @@ export function useDisplayOptions() {
 export function useServiceOptions(path: string, map: (data: unknown) => { value: string; label: string }[]): { value: string; label: string }[] {
   const [opts, setOpts] = useState<{ value: string; label: string }[]>([]);
   useEffect(() => {
+    if (!path) return;
     let cancelled = false;
     fetchService(path).then(d => { if (!cancelled) setOpts(map(d) ?? []); }).catch(() => {});
     return () => { cancelled = true; };
@@ -511,6 +516,20 @@ const NEXUS_LIGHTING_MODES: DeckLightingMode[] = ['animate', 'gif', 'screen'];
 // control) and the legacy "auto" synonym are not offered as a key action.
 const NEXUS_COOLING_MODES = ['silent', 'balanced', 'turbo', 'max', 'custom'];
 
+const TRYX_SCREEN_MODES: DeckTryxScreenMode[] = ['on', 'off', 'toggle'];
+const TRYX_SCREEN_LABEL_KEYS: Record<DeckTryxScreenMode, string> = {
+  on: 'panel.settings.deck.stateOn',
+  off: 'panel.settings.deck.stateOff',
+  toggle: 'panel.settings.deck.stateToggle',
+};
+const TRYX_SOURCE_TARGETS: DeckTryxSourceTarget[] = ['gallery', 'presets', 'toggle'];
+// Presets reuses the Tryx device page's own section name.
+const TRYX_SOURCE_LABEL_KEYS: Record<DeckTryxSourceTarget, string> = {
+  gallery: 'panel.settings.deck.gallery',
+  presets: 'devices.tryx.presetsSection',
+  toggle: 'panel.settings.deck.stateToggle',
+};
+
 /**
  * A freshly picked op carries every field its executor branch reads, so a key
  * fires correctly the moment it is bound - the old shape left `profile` /
@@ -526,6 +545,8 @@ export function defaultNexusAction(op: DeckNexusOp): DeckNexusAction {
     case 'y70Power': return { op, on: true };
     case 'y70Brightness': return { op, value: 50 };
     case 'y70Rotation': return { op, orientation: 'landscape' };
+    case 'tryxScreen':
+    case 'tryxSource': return { op, mode: 'toggle' };
     // The preset ops seed from live service data instead - see the effect below.
     default: return { op };
   }
@@ -566,6 +587,15 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
   const selectableDisplays = displayTargets.filter(d => d.presets.length > 0);
   const displayTarget = displayTargets.find(d => d.deviceId === a.deviceId);
   const displayPresetMissing = !!displayTarget && !!a.presetId && !displayTarget.presets.some(p => p.id === a.presetId);
+
+  const isTryxSource = a.op === 'tryxSource';
+  // The clip and preset lists are dashboard routes, so a panel session cannot browse them.
+  const tryxItemsLocked = !canBindGlobalHotkey(surface, desktopEditor);
+  const tryxClips = useServiceOptions(isTryxSource && !tryxItemsLocked ? '/tryx/media' : '', d =>
+    ((d as { media?: { name: string; label?: string }[] } | null)?.media ?? []).map(m => ({ value: m.name, label: m.label ?? m.name })));
+  const tryxPresets = useServiceOptions(isTryxSource && !tryxItemsLocked ? '/tryx/presets' : '', d =>
+    ((d as { presets?: { id: string; name: string }[] } | null)?.presets ?? []).map(p => ({ value: p.id, label: p.name })));
+  const tryxItems = a.mode === 'gallery' ? tryxClips : a.mode === 'presets' ? tryxPresets : EMPTY_OPTIONS;
 
   // Seed once, and only an empty key: a stored display or preset that has since
   // gone stays selected as "unavailable" instead of silently re-pointing the key.
@@ -697,6 +727,37 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
           )}
         </>
       ))}
+      {a.op === 'tryxScreen' && (
+        <SelectField
+          label={t('devices.tryx.screenOn')}
+          value={a.mode ?? 'toggle'}
+          options={TRYX_SCREEN_MODES.map(m => ({ value: m, label: t(TRYX_SCREEN_LABEL_KEYS[m]) }))}
+          onChange={mode => set({ mode: mode as DeckTryxScreenMode })}
+        />
+      )}
+      {isTryxSource && (
+        <SelectField
+          label={t('panel.settings.deck.source')}
+          value={a.mode ?? 'toggle'}
+          options={TRYX_SOURCE_TARGETS.map(m => ({ value: m, label: t(TRYX_SOURCE_LABEL_KEYS[m]) }))}
+          // A clip name never names a preset, so the pick is cleared with the target.
+          onChange={mode => set({ mode: mode as DeckTryxSourceTarget, item: undefined })}
+        />
+      )}
+      {isTryxSource && !tryxItemsLocked && tryxItems !== EMPTY_OPTIONS && (
+        <SelectField
+          label={a.mode === 'gallery' ? t('panel.settings.deck.clip') : t('panel.settings.deck.preset')}
+          value={a.item ?? ''}
+          options={[
+            { value: '', label: t('panel.settings.deck.lastUsed') },
+            ...tryxItems,
+            ...(a.item && !tryxItems.some(o => o.value === a.item)
+              ? [{ value: a.item, label: t(a.mode === 'gallery' ? 'panel.settings.deck.missingClip' : 'panel.settings.deck.missingPreset') }]
+              : []),
+          ]}
+          onChange={item => set({ item: item || undefined })}
+        />
+      )}
       {a.op === 'fanProfile' && (
         <SelectField
           label={t('panel.settings.deck.coolingMode')}
