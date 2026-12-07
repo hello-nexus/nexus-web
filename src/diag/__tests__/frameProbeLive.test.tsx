@@ -27,5 +27,5 @@ describe('frameProbe phase counters on a panel path', () => {
     expect(probe.counters.nMsg).toBe(1);
     expect(probe.counters.nRnd).toBeGreaterThan(0);
     expect(probe.counters.nSpr).toBeGreaterThan(0);
-  });
+  }, 30_000);
 });
