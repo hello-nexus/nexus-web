@@ -23,7 +23,8 @@ export function reportTickFormat(spanMs: number, tickCount: number, timeFormat: 
   return t => new Date(t).toLocaleTimeString(undefined, options);
 }
 
-/** A clock speed in GHz, narrow enough for the chart's axis lane where a four-digit MHz value is cut off. */
+/** A clock speed in GHz, narrow enough for the chart's axis lane where a four-digit MHz value is cut off; a value between 100 MHz steps keeps a second decimal. */
 export function formatClockGhz(mhz: number): string {
-  return `${(mhz / 1000).toFixed(1)} GHz`;
+  const digits = Math.abs(Math.round(mhz) % 100) === 0 ? 1 : 2;
+  return `${(Math.round(mhz / 10) / 100).toFixed(digits)} GHz`;
 }

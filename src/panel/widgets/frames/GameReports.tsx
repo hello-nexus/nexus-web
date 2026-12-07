@@ -307,6 +307,7 @@ function chartSpecs(numberFormat: NumberFormat, tempUnit: TempUnit): ChartSpec[]
         { id: 'gpu.clock', nameKey: 'frames.reports.series.gpu', color: 'var(--chart-line-alt)' },
       ],
       format: v => localizeNumbers(formatClockGhz(v), numberFormat),
+      yDomain: [0, null],
     },
     {
       titleKey: 'frames.reports.chart.power',
