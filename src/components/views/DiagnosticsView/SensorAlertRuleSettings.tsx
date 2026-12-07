@@ -12,6 +12,7 @@ import { SettingRow, SettingToggle } from '../../common/SettingRow/SettingRow';
 import { RangeSlider } from '../../common/Slider/RangeSlider';
 import { Select } from '../../common/Select/Select';
 import { SensorPicker, useSensorLookup } from '../../../panel/widgets/monitoring/picker/SensorPicker';
+import { batteryValueKey } from '../../../panel/widgets/batteries/batteriesData';
 import {
   ALERT_SENSOR_CATEGORIES,
   ALERT_SENSOR_TYPES,
@@ -74,6 +75,8 @@ export function SensorAlertRuleSettings({ rule, lookup, onPreview, onSave, onDel
   const type = rule.sensor.type;
   const builtIn = isBuiltIn(rule);
   const live = builtIn ? (state?.value ?? null) : (lookup.resolve(rule.sensor.category, rule.sensor.id)?.value ?? null);
+
+  const liveLevelKey = live === null ? null : batteryValueKey({ id: rule.sensor.id, type, formatted: '', value: live });
 
   // Track extent in the stored unit. It only grows once chosen, so the knobs do not move under a
   // drag as the reading wanders.
@@ -157,7 +160,7 @@ export function SensorAlertRuleSettings({ rule, lookup, onPreview, onSave, onDel
           lowOffLabel={t('diagnostics.alerts.noLowerLimit')}
           highOffLabel={t('diagnostics.alerts.noUpperLimit')}
           outsideTone={outsideTone}
-          marker={live !== null ? { value: toDisplay(live, type, tempUnit), label: formatAlertValue(live, type, tempUnit, numberFormat, monitoringWholeNumbers) } : undefined}
+          marker={live !== null ? { value: toDisplay(live, type, tempUnit), label: liveLevelKey ? t(liveLevelKey) : formatAlertValue(live, type, tempUnit, numberFormat, monitoringWholeNumbers) } : undefined}
           formatValue={fmt}
           ariaLabelMin={t('diagnostics.alerts.lowKnob')}
           ariaLabelMax={t('diagnostics.alerts.highKnob')}

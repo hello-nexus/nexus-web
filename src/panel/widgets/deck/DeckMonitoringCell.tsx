@@ -18,6 +18,8 @@ import { useSharedSensorHistory } from '../common/useSharedSensorHistory';
 import { usePanelPreview } from '../common/PanelPreviewContext';
 import { Sparkline } from '../../../components/common/Sparkline/Sparkline';
 import { formatSensorValue } from '../monitoring/sensorValueFormat';
+import { localizeBatteryValue } from '../batteries/batteriesData';
+import { useTranslation } from '../../../lib/i18n';
 import { splitFormatted } from '../monitoring/gauges/format';
 import { labelForDevice } from '../monitoring/MonitoringWidget';
 import {
@@ -78,6 +80,7 @@ export interface DeckMonitoringCellProps {
 
 export function DeckMonitoringCell({ action, title }: DeckMonitoringCellProps) {
   const preview = usePanelPreview();
+  const { t } = useTranslation();
   const { monitoringTempUnit, numberFormat, monitoringWholeNumbers } = useUnitPrefs();
   const sensors = useSensors(!preview);
   // Gated per category, not per mount: the "extras" topic makes the service
@@ -101,7 +104,7 @@ export function DeckMonitoringCell({ action, title }: DeckMonitoringCellProps) {
   const name = action.labelText || (preview ? PREVIEW_SENSOR_NAME : labelForDevice(action.category, sensor?.name ?? ''));
   const formatted = preview
     ? PREVIEW_FORMATTED
-    : sensor ? formatSensorValue(sensor.value, sensor.units, sensor.formatted, monitoringTempUnit, numberFormat, sensor.type, monitoringWholeNumbers) : '--';
+    : sensor ? formatSensorValue(sensor.value, sensor.units, localizeBatteryValue(sensor, t), monitoringTempUnit, numberFormat, sensor.type, monitoringWholeNumbers) : '--';
   const showName = action.showName ?? true;
   const accent = action.color || DECK_MONITORING_DEFAULT_COLOR;
   const titleStyle = resolveDeckTitleStyle(title);
