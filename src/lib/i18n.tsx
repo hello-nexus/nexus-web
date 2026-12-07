@@ -31,6 +31,24 @@ function resolveModulePath(lang: Language): string {
   return `../locales/${lang}.json`;
 }
 
+type LocaleLoaders = Record<string, () => Promise<{ default: Translations }>>;
+
+/**
+ * Loads the strings for `language` into `apply`. A load for a language the user
+ * has since left must not land: loads settle in any order, so the stale one
+ * would overwrite the current strings and leave the UI in the wrong language.
+ */
+export function useLocaleLoader(language: Language, loaders: LocaleLoaders, apply: (translations: Translations) => void) {
+  useEffect(() => {
+    const loader = loaders[resolveModulePath(language)];
+    let current = true;
+    if (loader) {
+      loader().then(mod => { if (current) apply(mod.default); });
+    }
+    return () => { current = false; };
+  }, [language, loaders, apply]);
+}
+
 /**
  * I18nProvider owns the language state; consumers change it through
  * useTranslation().setLanguage(). Local state here means the provider
@@ -52,13 +70,7 @@ export function I18nProvider({ children, initialLanguage, initialTranslations }:
     () => initialLanguage ?? loadSettings().general.language);
   const [translations, setTranslations] = useState<Translations>(() => initialTranslations ?? {});
 
-  useEffect(() => {
-    const path = resolveModulePath(language);
-    const loader = localeModules[path];
-    if (loader) {
-      loader().then(mod => setTranslations(mod.default));
-    }
-  }, [language]);
+  useLocaleLoader(language, localeModules, setTranslations);
 
   const t = useCallback((key: string, params?: Record<string, string | number>): string => {
     let text = translations[key] ?? key;
