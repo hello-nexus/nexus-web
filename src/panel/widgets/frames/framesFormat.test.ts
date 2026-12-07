@@ -7,7 +7,7 @@ describe('reportTickFormat', () => {
 
   it('adds seconds when ticks fall less than a minute apart, so a short run never repeats a label', () => {
     const format = reportTickFormat(2 * 60_000 - 1, 3, '24h');
-    expect(new Set([0, 60_000, 120_000].map(d => format(at + d))).size).toBe(3);
+    expect(new Set([0, 10_000, 20_000].map(d => format(at + d))).size).toBe(3);
     expect(format(at)).toBe(local({ second: '2-digit' }));
   });
 
@@ -21,5 +21,6 @@ describe('formatClockGhz', () => {
     expect(formatClockGhz(2_000)).toBe('2.0 GHz');
     expect(formatClockGhz(4_900)).toBe('4.9 GHz');
     expect(formatClockGhz(5_975)).toBe('5.98 GHz');
+    expect(formatClockGhz(4_998)).toBe('5.0 GHz');
   });
 });

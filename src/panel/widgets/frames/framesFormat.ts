@@ -25,6 +25,6 @@ export function reportTickFormat(spanMs: number, tickCount: number, timeFormat: 
 
 /** A clock speed in GHz, narrow enough for the chart's axis lane where a four-digit MHz value is cut off; a value between 100 MHz steps keeps a second decimal. */
 export function formatClockGhz(mhz: number): string {
-  const digits = Math.abs(Math.round(mhz) % 100) === 0 ? 1 : 2;
-  return `${(Math.round(mhz / 10) / 100).toFixed(digits)} GHz`;
+  const tens = Math.round(mhz / 10);
+  return `${(tens / 100).toFixed(tens % 10 === 0 ? 1 : 2)} GHz`;
 }
