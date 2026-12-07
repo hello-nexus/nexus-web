@@ -2019,7 +2019,11 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       return;
     }
     if (isOtherProfileResponse(data.activeProfileId, activeProfileIdRef.current)) {
-      if (recoverFromProfileMismatch()) return;
+      if (recoverFromProfileMismatch()) {
+        void refreshKeyReactive();
+        void refreshColorAdjust();
+        return;
+      }
     } else {
       profileMismatchRetriesRef.current = 0;
     }
