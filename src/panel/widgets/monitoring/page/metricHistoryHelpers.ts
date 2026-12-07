@@ -41,7 +41,7 @@ export function appsSeriesParamFor(metric: HistoryMetric): string {
   }
 }
 
-export type RangeKey = '30m' | '3h' | '24h' | '3d' | '7d' | 'custom';
+export type RangeKey = '30m' | '3h' | '24h' | '3d' | '7d' | '30d' | '90d' | '6mo' | '1y' | 'custom';
 export type PresetKey = Exclude<RangeKey, 'custom'>;
 
 const MINUTE_MS = 60_000;
@@ -60,7 +60,18 @@ export const RANGE_OPTIONS: readonly RangeOption[] = [
   { key: '24h', windowMs: DAY_MS, labelKey: 'monitoring.history.range.24h' },
   { key: '3d', windowMs: 3 * DAY_MS, labelKey: 'monitoring.history.range.3d' },
   { key: '7d', windowMs: 7 * DAY_MS, labelKey: 'monitoring.history.range.7d' },
+  { key: '30d', windowMs: 30 * DAY_MS, labelKey: 'monitoring.history.range.30d' },
+  { key: '90d', windowMs: 90 * DAY_MS, labelKey: 'monitoring.history.range.90d' },
+  // 182 and 365 are the service's own retention choices, so these presets
+  // match the full retention exactly when it is set to them.
+  { key: '6mo', windowMs: 182 * DAY_MS, labelKey: 'monitoring.history.range.6mo' },
+  { key: '1y', windowMs: 365 * DAY_MS, labelKey: 'monitoring.history.range.1y' },
 ];
+
+/** The presets that fit inside the service's history retention. */
+export function rangeOptionsWithin(retentionDays: number): readonly RangeOption[] {
+  return RANGE_OPTIONS.filter(o => o.windowMs <= retentionDays * DAY_MS);
+}
 
 const DEFAULT_RANGE_KEY: PresetKey = '30m';
 

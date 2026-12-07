@@ -15,7 +15,7 @@ import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { useTranslation } from '../../../lib/i18n';
 import { hour12OptionFor, localizeNumbers } from '../../../lib/units';
 import {
-  RANGE_OPTIONS,
+  rangeOptionsWithin,
   averageRpmSeries,
   formatBrushEdgeLabels,
   xTickFormatForWindow,
@@ -124,7 +124,7 @@ export function CoolingHistorySection({
     }];
   }, [rpmPoints, currentRpmLabel]);
 
-  const rangeOptions = RANGE_OPTIONS.map(o => ({ value: o.key, label: t(o.labelKey) }));
+  const rangeOptions = rangeOptionsWithin(history.retentionDays).map(o => ({ value: o.key, label: t(o.labelKey) }));
   const edgeLabelFormat = (edgeT: number) => new Date(edgeT).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: hour12OptionFor(timeFormat) });
   const ariaValueText = (from: number, to: number) => `${edgeLabelFormat(from)} - ${edgeLabelFormat(to)}`;
 

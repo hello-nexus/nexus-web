@@ -186,7 +186,7 @@ function ReportDetail({ id, onBack, onDeleted }: { id: string; onBack: () => voi
         {report && (
           <>
             {monitoringHistoryCovers(report.endedUtcMs, retentionDays) && (
-              <Button size="sm" tone="neutral" icon={<Activity size={14} />} onClick={() => requestOpenMonitoringRange(report.startedUtcMs, report.endedUtcMs)}>
+              <Button size="sm" tone="neutral" icon={<Activity size={14} />} onClick={() => requestOpenMonitoringRange(report.startedUtcMs, report.endedUtcMs, retentionDays)}>
                 {t('frames.viewInMonitoring')}
               </Button>
             )}

@@ -4,8 +4,11 @@ import { useMetricHistory } from './useMetricHistory';
 import type { MetricHistoryQuery, MetricHistoryResponse } from '../api/monitoringHistory';
 
 const fetchMock = vi.fn<(query: MetricHistoryQuery) => Promise<{ data: MetricHistoryResponse | null; mocked: boolean; unsupported: boolean }>>();
+let cachedRetentionDays = 7;
 vi.mock('../api/monitoringHistory', () => ({
   fetchMonitoringHistory: (query: MetricHistoryQuery) => fetchMock(query),
+  getMonitoringRetentionDays: () => cachedRetentionDays,
+  isMonitoringRetentionKnown: () => cachedRetentionDays !== 7,
 }));
 
 // Mirrors useStreamDecks.test.ts's capture idiom: the hook subscribes to
@@ -57,6 +60,7 @@ beforeEach(() => {
   fetchMock.mockResolvedValue({ data: emptyResp(), mocked: false, unsupported: false });
   capturedTailPush = null;
   mockConnected = true;
+  cachedRetentionDays = 7;
 });
 
 afterEach(() => {
@@ -690,6 +694,22 @@ describe('useMetricHistory', () => {
     expect(result.current.following).toBe(false);
     const [stripFrom, stripTo] = result.current.stripDomain;
     expect(stripTo - stripFrom).toBe(3 * HOUR);
+  });
+
+  it('starts from the cached retention, so a span 9 days back lands inside the strip before any response', async () => {
+    cachedRetentionDays = 90;
+    fetchMock.mockImplementation(() => new Promise(() => {}));
+    const { result } = renderHook(() => useMetricHistory(true, 'cpu'));
+    expect(result.current.retentionDays).toBe(90);
+    expect(result.current.retentionKnown).toBe(true);
+    const selFrom = NOW - 9 * 24 * HOUR;
+    const selTo = selFrom + 10 * MINUTE;
+    act(() => { result.current.onChartDragSelect(selFrom, selTo); });
+    const [from, to] = result.current.domain;
+    const [stripFrom, stripTo] = result.current.stripDomain;
+    expect([from, to]).toEqual([selFrom, selTo]);
+    expect(stripFrom).toBeLessThanOrEqual(from);
+    expect(stripTo).toBeGreaterThanOrEqual(to);
   });
 
   it('detach sets following to false without touching the box or strip, unlike onChartDragSelect', async () => {

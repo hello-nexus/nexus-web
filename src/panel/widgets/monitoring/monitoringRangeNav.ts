@@ -1,8 +1,6 @@
 // Opens the Monitoring page framed on a past time span, for surfaces outside
 // it (Frames). The dashboard navigates on the event and the page takes the
 // span on mount, so a request never outlives the visit it was made for.
-import { getMonitoringRetentionDays } from '../../../api/monitoringHistory';
-
 const NAV_EVENT = 'nexus-open-monitoring-range';
 
 // A request the page never took (Monitoring turned off) expires instead of
@@ -14,12 +12,16 @@ export function monitoringHistoryCovers(endUtcMs: number, retentionDays: number,
   return now - endUtcMs <= retentionDays * 86_400_000;
 }
 
-/** Frames [startUtcMs, endUtcMs] with a little room either side. */
-export function requestOpenMonitoringRange(startUtcMs: number, endUtcMs: number, now = Date.now()): void {
+/** Frames [startUtcMs, endUtcMs] with a little room either side, clamped to
+ *  the same retention the caller used to decide the button is shown. */
+export function requestOpenMonitoringRange(startUtcMs: number, endUtcMs: number, retentionDays: number, now = Date.now()): void {
   if (typeof window === 'undefined') return;
   const pad = Math.max(30_000, (endUtcMs - startUtcMs) * 0.05);
-  const oldest = now - getMonitoringRetentionDays() * 86_400_000;
-  pending = { from: Math.max(oldest, startUtcMs - pad), to: endUtcMs + pad, at: now };
+  const oldest = now - retentionDays * 86_400_000;
+  const from = Math.max(oldest, startUtcMs - pad);
+  const to = endUtcMs + pad;
+  if (from >= to) return;
+  pending = { from, to, at: now };
   window.dispatchEvent(new Event(NAV_EVENT));
 }
 

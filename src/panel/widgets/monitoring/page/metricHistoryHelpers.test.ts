@@ -20,6 +20,7 @@ import {
   nearestTempAt,
   pickGpuHistorySeries,
   rangeKeyForWindow,
+  rangeOptionsWithin,
   resolveSelectedFrame,
   seriesQueryFor,
   sumRpmSeriesForRole,
@@ -47,11 +48,22 @@ function series(id: string, points: MetricHistorySeries['points'], over: Partial
 }
 
 describe('RANGE_OPTIONS', () => {
-  it('covers the five presets in ascending window order', () => {
-    expect(RANGE_OPTIONS.map(o => o.key)).toEqual(['30m', '3h', '24h', '3d', '7d']);
+  it('covers the presets in ascending window order', () => {
+    expect(RANGE_OPTIONS.map(o => o.key)).toEqual(['30m', '3h', '24h', '3d', '7d', '30d', '90d', '6mo', '1y']);
     for (let i = 1; i < RANGE_OPTIONS.length; i++) {
       expect(RANGE_OPTIONS[i].windowMs).toBeGreaterThan(RANGE_OPTIONS[i - 1].windowMs);
     }
+  });
+});
+
+describe('rangeOptionsWithin', () => {
+  it('offers only the presets that fit the retention', () => {
+    expect(rangeOptionsWithin(7).map(o => o.key)).toEqual(['30m', '3h', '24h', '3d', '7d']);
+    expect(rangeOptionsWithin(30).map(o => o.key)).toEqual(['30m', '3h', '24h', '3d', '7d', '30d']);
+    expect(rangeOptionsWithin(90).map(o => o.key)).toEqual(['30m', '3h', '24h', '3d', '7d', '30d', '90d']);
+    expect(rangeOptionsWithin(182).map(o => o.key)).toContain('6mo');
+    expect(rangeOptionsWithin(182).map(o => o.key)).not.toContain('1y');
+    expect(rangeOptionsWithin(365).map(o => o.key)).toContain('1y');
   });
 });
 
@@ -242,6 +254,17 @@ describe('viewportReducer', () => {
     expect(next.stripTo - next.stripFrom).toBe(3 * HOUR);
     expect(next.stripFrom).toBeLessThanOrEqual(selFrom);
     expect(next.stripTo).toBeGreaterThanOrEqual(selTo);
+  });
+
+  it('chartDragSelect frames a 9-day-old span inside the strip when the retention is 90 days', () => {
+    const selFrom = now - 9 * DAY;
+    const selTo = selFrom + 10 * MINUTE;
+    const next = viewportReducer(base, { type: 'chartDragSelect', from: selFrom, to: selTo, now, retentionMs: 90 * DAY });
+    expect(next.from).toBe(selFrom);
+    expect(next.to).toBe(selTo);
+    expect(next.stripFrom).toBeLessThanOrEqual(next.from);
+    expect(next.stripTo).toBeGreaterThanOrEqual(next.to);
+    expect(next.stripFrom).toBeGreaterThanOrEqual(now - 90 * DAY);
   });
 
   it('chartDragSelect clamps the re-derived strip to the live edge and retention floor', () => {

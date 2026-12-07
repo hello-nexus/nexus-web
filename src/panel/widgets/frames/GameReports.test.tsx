@@ -21,7 +21,8 @@ vi.mock('../../../lib/saveFile', () => ({
   saveBlobToFile: (blob: Blob, name: string) => saveBlobToFileMock(blob, name),
 }));
 
-vi.mock('../../../hooks/useMonitoringRetentionDays', () => ({ useMonitoringRetentionDays: () => 7 }));
+let retentionDays = 7;
+vi.mock('../../../hooks/useMonitoringRetentionDays', () => ({ useMonitoringRetentionDays: () => retentionDays }));
 
 vi.mock('../../../hooks/useUiSettings', () => ({
   useUnitPrefs: () => ({ monitoringTempUnit: 'f', timeFormat: 'system', numberFormat: 'system', dateFormat: 'system' }),
@@ -50,6 +51,7 @@ const report: GameReport = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  retentionDays = 7;
   getGameReportsEnabledMock.mockResolvedValue({ enabled: true });
   fetchGameReportsMock.mockResolvedValue({ reports: [summary] });
   fetchGameReportMock.mockResolvedValue(report);
@@ -57,6 +59,31 @@ beforeEach(() => {
 });
 
 describe('ReportsTab', () => {
+  const twentyDaysAgo = () => {
+    const endedUtcMs = Date.now() - 20 * 86_400_000;
+    return { ...summary, startedUtcMs: endedUtcMs - 3_600_000, endedUtcMs };
+  };
+
+  it('offers View in Monitoring for a report older than a week when the retention is 90 days', async () => {
+    retentionDays = 90;
+    const old = twentyDaysAgo();
+    fetchGameReportsMock.mockResolvedValue({ reports: [old] });
+    fetchGameReportMock.mockResolvedValue({ ...report, ...old });
+    render(<ReportsTab supported />);
+    fireEvent.click(await screen.findByText('Test Game'));
+    expect(await screen.findByRole('button', { name: 'frames.viewInMonitoring' })).toBeInTheDocument();
+  });
+
+  it('hides View in Monitoring for the same report when the retention is a week', async () => {
+    const old = twentyDaysAgo();
+    fetchGameReportsMock.mockResolvedValue({ reports: [old] });
+    fetchGameReportMock.mockResolvedValue({ ...report, ...old });
+    render(<ReportsTab supported />);
+    fireEvent.click(await screen.findByText('Test Game'));
+    await screen.findByRole('button', { name: 'frames.reports.export' });
+    expect(screen.queryByRole('button', { name: 'frames.viewInMonitoring' })).not.toBeInTheDocument();
+  });
+
   it('offers the switch on an empty list when reports are off', async () => {
     fetchGameReportsMock.mockResolvedValue({ reports: [] });
     getGameReportsEnabledMock.mockResolvedValue({ enabled: false });

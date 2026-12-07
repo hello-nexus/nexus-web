@@ -25,9 +25,11 @@ vi.mock('../../../api/fps', () => ({
 
 const fetchMonitoringHistoryMock = vi.fn();
 let retentionDays = 7;
+let retentionKnown = false;
 vi.mock('../../../api/monitoringHistory', () => ({
   fetchMonitoringHistory: (query: unknown) => fetchMonitoringHistoryMock(query),
   getMonitoringRetentionDays: () => retentionDays,
+  isMonitoringRetentionKnown: () => retentionKnown,
 }));
 
 const refetchGamesMock = vi.fn();
@@ -106,6 +108,7 @@ beforeEach(() => {
   refetchGamesMock.mockReset();
   fetchMonitoringHistoryMock.mockReset().mockResolvedValue({ data: { supported: true, retentionDays: 7, stepSeconds: 1, series: [] }, mocked: false, unsupported: false });
   retentionDays = 7;
+  retentionKnown = false;
 });
 
 afterEach(() => {
@@ -286,6 +289,27 @@ describe('FramesPage - game detail', () => {
 
     expect(fetchMonitoringHistoryMock).toHaveBeenCalledWith({ from: old.startedUtcMs, to: old.endedUtcMs, series: 'fps' });
     expect(screen.queryByText('frames.timeline.tooOld')).not.toBeInTheDocument();
+  });
+
+  it('shows no retention note while the retention is unresolved, then fetches once it turns out to be 90 days', async () => {
+    const old = session({ startedUtcMs: Date.now() - 10 * 86_400_000, endedUtcMs: Date.now() - 9 * 86_400_000 });
+    fetchFpsGameSessionsMock.mockResolvedValue({ sessions: [old] });
+    let releaseProbe: () => void = () => {};
+    fetchMonitoringHistoryMock.mockImplementation((query: { maxPoints?: number }) => {
+      const body = { data: { supported: true, retentionDays: 90, stepSeconds: 1, series: [] }, mocked: false, unsupported: false };
+      if (query.maxPoints !== 1) return Promise.resolve(body);
+      return new Promise(resolve => { releaseProbe = () => { retentionDays = 90; retentionKnown = true; resolve(body); }; });
+    });
+    renderPage('steam:730');
+    await flush();
+
+    expect(screen.queryByText('frames.timeline.tooOld')).not.toBeInTheDocument();
+    expect(fetchMonitoringHistoryMock).not.toHaveBeenCalledWith(expect.objectContaining({ from: old.startedUtcMs }));
+    await act(async () => { releaseProbe(); });
+    await flush();
+
+    expect(screen.queryByText('frames.timeline.tooOld')).not.toBeInTheDocument();
+    expect(fetchMonitoringHistoryMock).toHaveBeenCalledWith({ from: old.startedUtcMs, to: old.endedUtcMs, series: 'fps' });
   });
 
   it('fetches the session range and renders no-data when history comes back empty', async () => {

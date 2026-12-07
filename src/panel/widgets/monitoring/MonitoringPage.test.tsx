@@ -123,14 +123,14 @@ vi.mock('../../../hooks/useMonitoringPrivacy', () => ({
 
 let historyOverride: Partial<{
   following: boolean; mocked: boolean; backToLive: () => void; detach: () => void;
-  series: MetricHistorySeries[]; domain: [number, number]; onChartDragSelect: (from: number, to: number) => void;
+  series: MetricHistorySeries[]; domain: [number, number]; retentionKnown: boolean; error: boolean; onChartDragSelect: (from: number, to: number) => void;
 }> = {};
 vi.mock('../../../hooks/useMetricHistory', () => ({
   useMetricHistory: () => ({
     silhouette: [], series: [],
     domain: [0, 1], stripDomain: [0, 1],
     rangeKey: '30m', lastPresetKey: '30m', following: true,
-    loading: false, error: false, mocked: false, supported: true, retentionDays: 7,
+    loading: false, error: false, mocked: false, supported: true, retentionDays: 7, retentionKnown: true,
     stepSeconds: 1, viewportGeneration: 1,
     setRange: () => {}, onBrushChange: () => {}, onChartDragSelect: () => {}, onChartWheelZoom: () => false, detach: () => {}, backToLive: () => {}, retry: () => {},
     ...historyOverride,
@@ -280,12 +280,29 @@ describe('MonitoringPage', () => {
     const onChartDragSelect = vi.fn();
     historyOverride = { onChartDragSelect };
     const start = Date.now() - 3_600_000;
-    requestOpenMonitoringRange(start, start + 600_000);
+    requestOpenMonitoringRange(start, start + 600_000, 7);
     const page = <MonitoringPage serviceOnline={false} connectionState="offline" tab={null} onTabChange={() => {}} />;
     const { unmount } = render(page);
     expect(onChartDragSelect).toHaveBeenCalledWith(start - 30_000, start + 630_000);
     unmount();
     render(page);
+    expect(onChartDragSelect).toHaveBeenCalledTimes(1);
+    historyOverride = {};
+  });
+
+  it('holds a span from another page until the retention is known, then frames it once', () => {
+    const onChartDragSelect = vi.fn();
+    historyOverride = { onChartDragSelect, retentionKnown: false };
+    const start = Date.now() - 9 * 86_400_000;
+    requestOpenMonitoringRange(start, start + 600_000, 90);
+    const page = <MonitoringPage serviceOnline={false} connectionState="offline" tab={null} onTabChange={() => {}} />;
+    const { rerender } = render(page);
+    expect(onChartDragSelect).not.toHaveBeenCalled();
+    historyOverride = { onChartDragSelect, retentionKnown: true };
+    rerender(<MonitoringPage serviceOnline={false} connectionState="offline" tab="cpu" onTabChange={() => {}} />);
+    expect(onChartDragSelect).toHaveBeenCalledTimes(1);
+    expect(onChartDragSelect).toHaveBeenCalledWith(start - 30_000, start + 630_000);
+    rerender(<MonitoringPage serviceOnline={false} connectionState="offline" tab="memory" onTabChange={() => {}} />);
     expect(onChartDragSelect).toHaveBeenCalledTimes(1);
     historyOverride = {};
   });

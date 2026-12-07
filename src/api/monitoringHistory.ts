@@ -64,10 +64,16 @@ export function buildQuery(query: MetricHistoryQuery): string {
   return params.toString();
 }
 
-// Days of history the service keeps, from the newest response; the service's
-// own default until one arrives.
-let retentionDays = 7;
+/** Fallback for services that predate the retention setting. */
+export const LEGACY_RETENTION_DAYS = 7;
+
+// Days of history the service keeps, from the newest response; the legacy
+// value until one arrives.
+let retentionDays = LEGACY_RETENTION_DAYS;
+let retentionKnown = false;
 export const getMonitoringRetentionDays = (): number => retentionDays;
+/** True once any response has reported the retention. */
+export const isMonitoringRetentionKnown = (): boolean => retentionKnown;
 
 type MonitoringHistoryMockModule = typeof import('./monitoringHistoryMock');
 
@@ -84,7 +90,7 @@ export async function fetchMonitoringHistory(query: MetricHistoryQuery): Promise
   const outcome = classifyFetchOutcome(data, status, loadMonitoringHistoryMock !== null);
   switch (outcome) {
     case 'ok':
-      if (data!.retentionDays > 0) retentionDays = data!.retentionDays;
+      if (data!.retentionDays > 0) { retentionDays = data!.retentionDays; retentionKnown = true; }
       return { data, mocked: false, unsupported: false };
     case 'mockFallback': {
       const mock = await loadMonitoringHistoryMock!();

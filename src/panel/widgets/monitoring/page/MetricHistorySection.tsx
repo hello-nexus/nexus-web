@@ -19,7 +19,7 @@ import { formatRate } from './shared';
 import { ProcessIcon } from './ProcessIcon';
 import { topAppsAtHover } from './appWindowHelpers';
 import {
-  RANGE_OPTIONS,
+  rangeOptionsWithin,
   adaptivePercentYMax,
   averageRpmSeries,
   buildFpsOverlaySeries,
@@ -369,7 +369,7 @@ export function MetricHistorySection({
     return list;
   }, [resolved.temp, currentTempLabel, rpmPoints, currentRpmLabel, rpmTooltip]);
 
-  const rangeOptions = RANGE_OPTIONS.map(o => ({ value: o.key, label: t(o.labelKey) }));
+  const rangeOptions = rangeOptionsWithin(history.retentionDays).map(o => ({ value: o.key, label: t(o.labelKey) }));
 
   const edgeLabelFormat = (t2: number) => new Date(t2).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: hour12OptionFor(timeFormat) });
   const ariaValueText = (from: number, to: number) => `${edgeLabelFormat(from)} - ${edgeLabelFormat(to)}`;

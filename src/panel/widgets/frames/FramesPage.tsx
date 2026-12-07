@@ -38,7 +38,7 @@ import type { FpsEstimateConfidence, FpsTableGameItem } from '../../../types/fps
 import { formatDurationMinutes, formatSessionDate } from './framesFormat';
 import { ReportsTab } from './GameReports';
 import { monitoringHistoryCovers, requestOpenMonitoringRange } from '../monitoring/monitoringRangeNav';
-import { useMonitoringRetentionDays } from '../../../hooks/useMonitoringRetentionDays';
+import { useMonitoringRetention } from '../../../hooks/useMonitoringRetentionDays';
 import styles from './FramesPage.module.scss';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
 
@@ -271,7 +271,7 @@ function GameDetail({
   onGamesChanged: () => void;
 }) {
   const { t } = useTranslation();
-  const retentionDays = useMonitoringRetentionDays();
+  const { days: retentionDays, settled: retentionSettled } = useMonitoringRetention();
   const { numberFormat, timeFormat, dateFormat } = useUnitPrefs();
   const [sessions, setSessions] = useState<FpsSession[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
@@ -405,14 +405,14 @@ function GameDetail({
               size="sm"
               tone="neutral"
               icon={<Activity size={14} />}
-              onClick={() => requestOpenMonitoringRange(selectedSession.startedUtcMs, selectedSession.endedUtcMs)}
+              onClick={() => requestOpenMonitoringRange(selectedSession.startedUtcMs, selectedSession.endedUtcMs, retentionDays)}
             >
               {t('frames.viewInMonitoring')}
             </Button>
           )}
         >
           {selectedSession ? (
-            <SessionTimeline session={selectedSession} retentionDays={retentionDays} numberFormat={numberFormat} timeFormat={timeFormat} />
+            <SessionTimeline session={selectedSession} retentionDays={retentionDays} retentionSettled={retentionSettled} numberFormat={numberFormat} timeFormat={timeFormat} />
           ) : (
             <EmptyState compact title={t('frames.drill.noSessions')} />
           )}
@@ -444,11 +444,13 @@ function GameDetail({
 function SessionTimeline({
   session,
   retentionDays,
+  retentionSettled,
   numberFormat,
   timeFormat,
 }: {
   session: FpsSession;
   retentionDays: number;
+  retentionSettled: boolean;
   numberFormat: NumberFormat;
   timeFormat: TimeFormat;
 }) {
@@ -458,7 +460,9 @@ function SessionTimeline({
 
   useEffect(() => {
     const isTooOld = !monitoringHistoryCovers(session.endedUtcMs, retentionDays);
-    setTooOld(isTooOld);
+    // The fallback retention is not an answer: wait for the real one before
+    // calling a session too old.
+    setTooOld(isTooOld && retentionSettled);
     if (isTooOld) {
       setPoints(null);
       return;
@@ -471,7 +475,7 @@ function SessionTimeline({
       setPoints(series?.points ?? []);
     });
     return () => { cancelled = true; };
-  }, [session.id, session.startedUtcMs, session.endedUtcMs, retentionDays]);
+  }, [session.id, session.startedUtcMs, session.endedUtcMs, retentionDays, retentionSettled]);
 
   if (tooOld) {
     return <EmptyState compact title={t('frames.timeline.tooOld')} />;

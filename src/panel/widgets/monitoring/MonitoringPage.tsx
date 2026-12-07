@@ -192,11 +192,16 @@ export function MonitoringPage({ serviceOnline, connectionState, tab: urlTab, on
   const isMetricTab = tab !== 'detailed';
   const seriesQuery = isMetricTab ? seriesQueryFor(tab) + (fpsOverlayEnabled ? ',fps' : '') : '';
   const history = useMetricHistory(isMetricTab, seriesQuery);
-  const { onChartDragSelect } = history;
+  const { onChartDragSelect, retentionKnown } = history;
+  // The range is applied only once the retention is known, so the box and the
+  // strip are framed against the same limit instead of the legacy fallback.
+  const [pendingRange] = useState(() => takeMonitoringRange());
+  const pendingRangeAppliedRef = useRef(false);
   useEffect(() => {
-    const range = takeMonitoringRange();
-    if (range) onChartDragSelect(range.from, range.to);
-  }, [onChartDragSelect]);
+    if (!pendingRange || pendingRangeAppliedRef.current || !(retentionKnown || history.error)) return;
+    pendingRangeAppliedRef.current = true;
+    onChartDragSelect(pendingRange.from, pendingRange.to);
+  }, [pendingRange, onChartDragSelect, retentionKnown, history.error]);
   // Session ranges mask the overlay to actual game time (see
   // maskFpsPointsToSessions) - fetched only while the overlay is on, for
   // whatever window the chart currently shows.
