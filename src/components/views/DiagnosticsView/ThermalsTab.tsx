@@ -157,7 +157,7 @@ export function ThermalsTab({
   };
 
   // The sensor dropdown text the editor's picker lists for a stored sensor.
-  const pickerLabel = (sensor: SensorRef) => sensorsForDevice(sensors, networkSensors, extras, sensor.category as DeckMonitoringCategory)
+  const pickerLabel = (sensor: SensorRef) => sensorsForDevice(sensors, networkSensors, extras, sensor.category as DeckMonitoringCategory, t)
     .find(o => o.value === sensor.id || o.sensorName === sensor.id)?.label;
   const entryName = (rule: SensorAlertRule) => {
     const { title, subtitle } = rowTitles(rule, t, pickerLabel, language);
@@ -227,8 +227,8 @@ export function ThermalsTab({
   const deviceLines = useMemo(() => toCoolingTempChartSeries(coolingHistory.series), [coolingHistory.series]);
   const chartRules = useMemo(() => groupRules.filter(r => !coolingFans.has(r.id)), [groupRules, coolingFans]);
   const customLines = useMemo(
-    () => ruleLines(thermalsGroup ? customTemps : chartRules, sensorHistory.series, ruleLabel, new Set(deviceLines.map(l => l.color))),
-    [thermalsGroup, customTemps, chartRules, sensorHistory.series, deviceLines],
+    () => ruleLines(thermalsGroup ? customTemps : chartRules, sensorHistory.series, rule => ruleLabel(rule, t), new Set(deviceLines.map(l => l.color))),
+    [thermalsGroup, customTemps, chartRules, sensorHistory.series, deviceLines, t],
   );
   const chartLines = useMemo(() => (thermalsGroup ? [...deviceLines, ...customLines] : customLines), [thermalsGroup, deviceLines, customLines]);
   const rangeBands = useMemo(() => ruleOutOfRangeBands(selectedRule ? [selectedRule] : [], chartLines), [selectedRule, chartLines]);
@@ -338,7 +338,7 @@ export function ThermalsTab({
             icon={<ChartLine size={22} />}
             title={t('diagnostics.sensors.empty')}
             hint={note ?? t('diagnostics.sensors.emptyHintAdd')}
-            action={<>{addButton}{lowBatteryButton}</>}
+            action={<div className={styles.actions}>{addButton}{lowBatteryButton}</div>}
           />
         </div>
       )

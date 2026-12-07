@@ -1,13 +1,13 @@
 import { useMemo } from 'react';
 import { BatteryMedium } from 'lucide-react';
-import { useSensorExtras } from '../../../hooks/useSensorExtras';
+import { EMPTY_SENSOR_EXTRAS, useSensorExtras } from '../../../hooks/useSensorExtras';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { useTranslation } from '../../../lib/i18n';
 import { localizeNumbers } from '../../../lib/units';
 import { BatteryGauge } from '../monitoring/gauges/BatteryGauge';
 import { usePanelPreview } from '../common/PanelPreviewContext';
 import { BATTERIES_PREVIEW } from './batteriesPreviewData';
-import { batteryRows, CHARGING_LABEL_KEY, stateLabelKey } from './batteriesData';
+import { batteryRows, rowLabelKey } from './batteriesData';
 import styles from './BatteriesWidget.module.scss';
 
 const GAUGE_DOMAIN: [number, number] = [0, 100];
@@ -19,6 +19,9 @@ export function BatteriesWidget() {
   const preview = usePanelPreview();
   const extras = useSensorExtras(!preview);
   const rows = useMemo(() => batteryRows(preview ? BATTERIES_PREVIEW : extras.batteries), [preview, extras.batteries]);
+
+  // The shared empty placeholder stands in until the first extras frame lands.
+  if (!preview && extras === EMPTY_SENSOR_EXTRAS) return <div className={styles.batteries} />;
 
   if (rows.length === 0) {
     return (
@@ -34,7 +37,8 @@ export function BatteriesWidget() {
   return (
     <ul className={styles.batteries} aria-label={t('panel.widget.batteries')}>
       {rows.map(row => {
-        const label = row.state !== 'connected' ? t(stateLabelKey(row.state)) : row.charging ? t(CHARGING_LABEL_KEY) : '';
+        const labelKey = rowLabelKey(row);
+        const label = labelKey ? t(labelKey) : '';
         return (
           <li key={row.id} className={styles.row} data-state={row.state}>
             <span className={styles.name}>{row.name}</span>

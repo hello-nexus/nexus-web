@@ -9,6 +9,13 @@
   flex: 1 0 auto;
 }
 
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-sm);
+}
+
 .note {
   font-size: var(--type-small);
   color: var(--text-dim);

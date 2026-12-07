@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ExtrasComponent } from '../../../hooks/useSensorExtras';
 import type { HardwareSensor } from '../../../hooks/useSensors';
 import { BATTERIES_PREVIEW } from './batteriesPreviewData';
-import { batterySensorNameKey, batteryRows, batteryValueKey, localizeBatterySensors } from './batteriesData';
+import { batterySensorNameKey, batterySensorOptionLabel, batteryRows, rowLabelKey, batteryValueKey, localizeBatterySensors } from './batteriesData';
 
 const parent = { id: 'battery/peripheral/k', name: 'Dev' };
 const sensor = (suffix: string, type: string, value: number, formatted: string, name = suffix): HardwareSensor => ({
@@ -82,5 +82,35 @@ describe('battery sensor text keys', () => {
     expect(out[0]).toMatchObject({ name: '<monitoring.battery.name.level>', formatted: '61%' });
     expect(out[1]).toMatchObject({ name: '<monitoring.battery.name.status>', formatted: '<monitoring.battery.value.connected>' });
     expect(out[2]).toBe(voltage);
+  });
+});
+
+describe('charge sensor choice', () => {
+  const lvl = (id: string, name: string, value: number): HardwareSensor => ({ id, name, type: 'Level', value, units: '%', formatted: `${value}%`, parent });
+
+  it('never reads a health or degradation level as charge', () => {
+    const rows = batteryRows([{ id: 'battery/0', name: 'Laptop', sensors: [lvl('battery/0/health', 'Capacity Health', 92), lvl('b/degr', 'Degradation Level', 8), lvl('b/charge', 'Charge Level', 55)] }]);
+    expect(rows[0].percent).toBe(55);
+    const only = batteryRows([{ id: 'battery/0', name: 'Laptop', sensors: [lvl('battery/0/health', 'Capacity Health', 92), lvl('b/degr', 'Degradation Level', 8)] }]);
+    expect(only[0].percent).toBeNull();
+  });
+});
+
+describe('rowLabelKey', () => {
+  const row = (over: Partial<ReturnType<typeof batteryRows>[number]>) => ({ id: 'x', name: 'X', percent: 50, charging: false, state: 'connected' as const, ...over });
+
+  it('prefers the state, then charging, and says connected when there is no level to draw', () => {
+    expect(rowLabelKey(row({ state: 'asleep' }))).toBe('monitoring.battery.value.asleep');
+    expect(rowLabelKey(row({ charging: true }))).toBe('monitoring.battery.value.charging');
+    expect(rowLabelKey(row({ percent: null }))).toBe('monitoring.battery.value.connected');
+    expect(rowLabelKey(row({}))).toBeNull();
+  });
+});
+
+describe('batterySensorOptionLabel', () => {
+  it('names the device and translates the sensor name', () => {
+    const s = { id: 'battery/peripheral/k/level', name: 'Level', type: 'Level', parent };
+    expect(batterySensorOptionLabel(s)).toBe('Dev: Level (Level)');
+    expect(batterySensorOptionLabel(s, key => `<${key}>`)).toBe('Dev: <monitoring.battery.name.level> (Level)');
   });
 });
