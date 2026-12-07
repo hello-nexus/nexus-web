@@ -8,9 +8,10 @@ const DOMAIN_DEBOUNCE_MS = 250;
 const LIVE_REFRESH_MS = 5000;
 // A domain that still sits inside the last fetched (or in-flight) window,
 // extended by this much past its end, is served from that fetch. The periodic
-// refresh re-covers the current domain every LIVE_REFRESH_MS, so a following
-// chart, whose end advances one live-tail poll per tick (LIVE_TAIL_POLL_MS in
-// useMetricHistory), never reaches the slack; only a real pan or zoom does.
+// refresh extends the coverage to the current domain end every LIVE_REFRESH_MS,
+// so a following chart, whose end advances one live-tail poll per tick
+// (LIVE_TAIL_POLL_MS in useMetricHistory), never reaches the slack; only a real
+// pan or zoom does.
 const COVERAGE_SLACK_MS = 3 * LIVE_REFRESH_MS;
 
 // Asked for per fetch so a long window keeps its older sessions; an older
@@ -67,8 +68,9 @@ function withinWindow(window: readonly [number, number] | null, from: number, to
 /**
  * FPS sessions overlapping `domain`, for the Monitoring chart's FPS overlay.
  * Fetches when the domain leaves the window the last response covered and
- * refreshes that window quietly every LIVE_REFRESH_MS so a session that just
- * started or ended shows up without a poll per chart tick. The session still
+ * every LIVE_REFRESH_MS fetches only the live tail, merges it into the cached
+ * list and extends the coverage, so a session that just started or ended shows
+ * up without a poll per chart tick. The session still
  * running at fetch time is flagged so the overlay can treat it as open-ended
  * between refreshes.
  */
@@ -149,7 +151,8 @@ export function useFpsSessionsInRange(domain: readonly [number, number], enabled
     if (t < nowMs - COVERAGE_SLACK_MS) return;
     const seq = seqRef.current;
     void (async () => {
-      const result = await fetchFpsSessionsInRange(Math.max(covered[0], nowMs - COVERAGE_SLACK_MS), nowMs);
+      const tailFrom = Math.max(covered[0], Math.min(covered[1], nowMs - COVERAGE_SLACK_MS));
+      const result = await fetchFpsSessionsInRange(tailFrom, nowMs);
       if (!mountedRef.current || seq !== seqRef.current || result === null || coveredRef.current === null) return;
       coveredRef.current = [coveredRef.current[0], Math.max(coveredRef.current[1], t)];
       setSessions(prev => {

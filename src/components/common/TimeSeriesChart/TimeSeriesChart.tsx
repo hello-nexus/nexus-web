@@ -253,8 +253,8 @@ const EVENT_CLUSTER_THRESHOLD_PX = EVENT_MARKER_SIZE;
 const EVENT_TOOLTIP_MAX_LINES = 12;
 
 /** One line per clustered event, using the caller's renderer when given, else
- *  the raw label - keeps i18n out of the chart. Rendered only while the
- *  tooltip is open, so a dense lane costs nothing per chart render. */
+ *  the raw label; only the "+N more" line is translated here. Rendered only
+ *  while the tooltip is open, so a dense lane costs nothing per chart render. */
 function EventClusterTooltipBody({ events, render }: { events: readonly TimelineEvent[]; render?: (event: TimelineEvent) => ReactNode }) {
   const { t } = useTranslation();
   const shown = events.slice(0, EVENT_TOOLTIP_MAX_LINES);
@@ -272,7 +272,6 @@ function EventClusterTooltipBody({ events, render }: { events: readonly Timeline
     </>
   );
 }
-
 
 export function TimeSeriesChart({
   series, height = 260, valueFormat, xTickFormat, xTickCount = 5, yTickCount = 5,

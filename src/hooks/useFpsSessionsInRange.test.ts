@@ -231,6 +231,22 @@ describe('useFpsSessionsInRange', () => {
     expect(tailTo - tailFrom).toBeLessThanOrEqual(15_000);
   });
 
+  it('starts the tail at the previous coverage end after a skipped refresh, leaving no gap', async () => {
+    const t0 = Date.now();
+    const { rerender } = renderHook(
+      ({ domain }: { domain: [number, number] }) => useFpsSessionsInRange(domain, true),
+      { initialProps: { domain: [t0 - 60_000, t0] as [number, number] } },
+    );
+    await advance(DEBOUNCE_MS);
+    await advance(20_000);
+    const callsBefore = fetchMock.mock.calls.length;
+
+    rerender({ domain: [t0 - 60_000, t0 + 10_000] });
+    await advance(5000);
+    expect(fetchMock.mock.calls.length).toBe(callsBefore + 1);
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe(t0);
+  });
+
   it('merges a tail reply into the cached list and keeps the truncation boundary', async () => {
     const now = Date.now();
     const cut = Array.from({ length: 500 }, (_, i) => session({ id: `s${i}`, startedUtcMs: now - 100_000 - i, endedUtcMs: now - 50_000 }));
