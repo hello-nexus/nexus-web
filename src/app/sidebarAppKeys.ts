@@ -72,6 +72,32 @@ export function sanitizePinnedTail(input: readonly unknown[] | undefined): strin
   return out;
 }
 
+// The unpinned apps the sidebar shows while its Show more list is collapsed -
+// the last RECENTS_CAP opened, oldest first.
+const RECENTS_CAP = 1;
+
+// Normalize a recents array read from settings/server: same legacy-prefix
+// rewrite and pinnable-key filter as sanitizePinnedTail, deduped preserving
+// first-occurrence order, then capped to the last RECENTS_CAP entries (the
+// newest). Whether a key is currently pinned is not this function's concern -
+// callers filter pinned keys out separately, since this sanitizer has no
+// pinned-tail context and pinning is meant to strip the recents entry anyway.
+export function sanitizeRecents(input: readonly unknown[] | undefined): string[] {
+  if (!input || !Array.isArray(input)) return [];
+  const registryPending = !hasMarketplaceLoadedOnce();
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of input) {
+    if (typeof entry !== 'string') continue;
+    const key = normalizeAppType(entry);
+    if (seen.has(key)) continue;
+    if (!isPinnableAppKey(key) && !(registryPending && isMarketplaceType(key))) continue;
+    seen.add(key);
+    out.push(key);
+  }
+  return out.slice(-RECENTS_CAP);
+}
+
 // Normalize the user-dragged order of the unpinned apps: legacy-prefix
 // rewrite and dedupe only. Unknown and pinned keys are filtered where the
 // list is rendered.
@@ -84,4 +110,16 @@ export function sanitizeAppOrder(input: readonly unknown[] | undefined): string[
     if (!out.includes(key)) out.push(key);
   }
   return out;
+}
+
+// Append `key` to the recents FIFO: a newly opened key is appended at the
+// end, evicting the oldest (index 0) once the list would exceed RECENTS_CAP.
+// Re-opening a key already in the list is a no-op - its position, and its
+// position in the eviction order, never changes. Returns the same array
+// reference (not a copy) on the no-op path, so a caller can skip a write by
+// comparing the result to its input with `!==`.
+export function appendRecent(list: readonly string[], key: string): string[] {
+  if (list.includes(key)) return list as string[];
+  const next = [...list, key];
+  return next.length > RECENTS_CAP ? next.slice(next.length - RECENTS_CAP) : next;
 }

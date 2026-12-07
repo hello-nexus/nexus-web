@@ -1,6 +1,10 @@
 import { useCallback, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import classNames from 'classnames';
 import { Ellipsis } from 'lucide-react';
+import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
+import { CSS } from '@dnd-kit/utilities';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 import { Popover } from '../Popover/Popover';
 import sidebarStyles from './Sidebar.module.scss';
@@ -19,12 +23,58 @@ interface SidebarMoreProps {
   label: string;
   onSelect: (key: string) => void;
   onItemContextMenu?: (key: string, event: MouseEvent) => void;
+  // Fires with the new order after a drag. When omitted, entries are not sortable.
+  onReorder?: (keys: string[]) => void;
+}
+
+interface EntryProps {
+  item: SidebarMoreItem;
+  active: boolean;
+  sortable: boolean;
+  onClick: () => void;
+  onContextMenu?: (event: MouseEvent) => void;
+}
+
+function MenuEntry({ item, active, sortable, onClick, onContextMenu }: EntryProps) {
+  // Only the pointer listeners: dnd-kit's button role, tab stop and keyboard
+  // drag description would override the menuitem semantics.
+  const { listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: item.key, disabled: !sortable });
+  return (
+    <button
+      ref={setNodeRef}
+      type="button"
+      {...listeners}
+      role="menuitem"
+      tabIndex={-1}
+      data-menu-key={item.key}
+      aria-current={active ? 'page' : undefined}
+      className={classNames(styles.entry, { [styles.entryActive]: active, [styles.entryDragging]: isDragging })}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      onClick={onClick}
+      onContextMenu={onContextMenu}
+    >
+      <span className={styles.entryIcon} aria-hidden>{item.icon}</span>
+      <span className={styles.entryLabel}>{item.label}</span>
+    </button>
+  );
 }
 
 // The "More" row under the pinned apps: opens a menu beside the sidebar with every
 // unpinned app. The row wears the active state while the current page is one of them.
-export function SidebarMore({ items, activeKey, compact, label, onSelect, onItemContextMenu }: SidebarMoreProps) {
+export function SidebarMore({ items, activeKey, compact, label, onSelect, onItemContextMenu, onReorder }: SidebarMoreProps) {
   const [open, setOpen] = useState(false);
+  // A distance threshold keeps a plain click a navigation. No KeyboardSensor:
+  // arrow keys move focus between menu entries.
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  const keys = items.map(item => item.key);
+  const handleDragEnd = ({ active: dragged, over }: DragEndEvent) => {
+    if (!over || !onReorder) return;
+    const from = keys.indexOf(String(dragged.id));
+    const to = keys.indexOf(String(over.id));
+    if (from < 0 || to < 0 || from === to) return;
+    onReorder(arrayMove(keys, from, to));
+  };
   const anchorRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -95,22 +145,24 @@ export function SidebarMore({ items, activeKey, compact, label, onSelect, onItem
         onPositioned={focusFirst}
       >
         <div ref={listRef} className={styles.list} onKeyDown={onMenuKeyDown}>
-          {items.map(item => (
-            <button
-              key={item.key}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              data-menu-key={item.key}
-              aria-current={item.key === activeKey ? 'page' : undefined}
-              className={classNames(styles.entry, { [styles.entryActive]: item.key === activeKey })}
-              onClick={() => { setOpen(false); triggerRef.current?.focus(); onSelect(item.key); }}
-              onContextMenu={onItemContextMenu ? (e) => { e.preventDefault(); onItemContextMenu(item.key, e); } : undefined}
-            >
-              <span className={styles.entryIcon} aria-hidden>{item.icon}</span>
-              <span className={styles.entryLabel}>{item.label}</span>
-            </button>
-          ))}
+          <DndContext
+            sensors={sensors}
+            modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+            onDragEnd={handleDragEnd}
+          >
+            <SortableContext items={keys} strategy={verticalListSortingStrategy}>
+              {items.map(item => (
+                <MenuEntry
+                  key={item.key}
+                  item={item}
+                  active={item.key === activeKey}
+                  sortable={Boolean(onReorder)}
+                  onClick={() => { setOpen(false); triggerRef.current?.focus(); onSelect(item.key); }}
+                  onContextMenu={onItemContextMenu ? (e) => { e.preventDefault(); onItemContextMenu(item.key, e); } : undefined}
+                />
+              ))}
+            </SortableContext>
+          </DndContext>
         </div>
       </Popover>
     </div>

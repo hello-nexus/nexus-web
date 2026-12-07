@@ -46,6 +46,18 @@ describe('Sidebar More menu', () => {
     expect(document.querySelector('[data-sidebar-row-key="clock"]')).toBeNull();
   });
 
+  it('renders the recent app as a row between the pinned rows and More, outside the menu', () => {
+    const onChange = vi.fn();
+    renderSidebar({ onChange, recentItems: [{ key: 'frames', label: 'Frames', icon: null }] });
+    const row = document.querySelector<HTMLElement>('[data-sidebar-row-key="frames"]');
+    expect(row?.closest('[data-sidebar-recent]')).not.toBeNull();
+    const monitoring = document.querySelector('[data-sidebar-row-key="monitoring"]')!;
+    expect(monitoring.compareDocumentPosition(row!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row!.compareDocumentPosition(trigger()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(row!);
+    expect(onChange).toHaveBeenCalledWith('frames');
+  });
+
   it('opens a menu listing every overflow entry and moves focus into it', async () => {
     renderSidebar();
     await openMenu();

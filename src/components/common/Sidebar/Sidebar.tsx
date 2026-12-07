@@ -57,9 +57,13 @@ interface SidebarProps {
   onArrange?: (pinned: string[]) => void;
   // Optional context-menu hook fired by a right-click on a pinned row or a More menu entry.
   onItemContextMenu?: (key: string, event: React.MouseEvent) => void;
-  // Every unpinned app, in display order, listed in the More menu under the pinned rows.
+  // The last unpinned app opened: a plain row between the pinned rows and More.
+  recentItems?: readonly NavItem[];
+  // The other unpinned apps, in display order, listed in the More menu.
   moreItems?: readonly NavItem[];
   moreLabel?: string;
+  // Fires with the new menu order after a drag inside the More menu.
+  onMoreReorder?: (keys: string[]) => void;
   // Optional content rendered inside the scrollable region after the
   // items. Used by SidebarColumn to slot the DEVICES section below
   // APPS so both share one scroll context.
@@ -217,8 +221,10 @@ export function Sidebar({
   headerSlot, compact = false,
   extraItems, extraSectionLabel, extraActive, extraOnChange,
   onArrange, onItemContextMenu,
+  recentItems,
   moreItems,
   moreLabel,
+  onMoreReorder,
   afterTail,
   arrival,
   onArrivalDone,
@@ -266,7 +272,15 @@ export function Sidebar({
       label={moreLabel ?? ''}
       onSelect={onChange}
       onItemContextMenu={onItemContextMenu}
+      onReorder={onMoreReorder}
     />
+  );
+
+  // Marked so the dashboard widget pin zone skips it: it is not a pinned slot.
+  const renderRecent = () => recentItems && recentItems.length > 0 && (
+    <div data-sidebar-recent="true">
+      {recentItems.map(item => <SidebarRow key={item.key} {...rowProps(item)} />)}
+    </div>
   );
 
   const renderExtra = () => {
@@ -372,6 +386,7 @@ export function Sidebar({
               {tail.map(item => <SortableRow key={item.key} {...rowProps(item)} />)}
             </SortableContext>
           </DndContext>
+          {renderRecent()}
           {renderMore()}
           {afterTail}
         </div>
@@ -379,6 +394,7 @@ export function Sidebar({
         <div className={styles.tailScroll}>
           {renderSectionHeader()}
           {tail.map(item => <SidebarRow key={item.key} {...rowProps(item)} />)}
+          {renderRecent()}
           {renderMore()}
           {afterTail}
         </div>

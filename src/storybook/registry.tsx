@@ -3737,7 +3737,7 @@ export const REGISTRY: StorybookEntry[] = [
   {
     name: 'Sidebar', category: 'navigation',
     filePath: 'src/components/common/Sidebar/Sidebar.tsx',
-    description: 'Main app navigation column: drag-to-reorder pinned nav rows, compact (icon-only) mode, service status shield, bottom-pinned Settings. Unpinned apps live in a More row under the pinned ones: it opens a menu beside the sidebar listing them as icon + label rows, and wears the active state while the current page is one of them.',
+    description: 'Main app navigation column: drag-to-reorder pinned nav rows, compact (icon-only) mode, service status shield, bottom-pinned Settings. Under the pinned rows sit the last unpinned app opened and a More row: More opens a menu beside the sidebar listing the other unpinned apps as icon + label rows, drag-to-reorder, and wears the active state while the current page is one of them.',
     notes: 'No live preview - needs DnD context, service state, and profile store.',
   },
   {

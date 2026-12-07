@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { normalizeAppType } from '../widgets/marketplaceRegistry';
-import { sanitizeAppOrder, sanitizePinnedTail } from './sidebarAppKeys';
+import { appendRecent, sanitizeAppOrder, sanitizePinnedTail, sanitizeRecents } from './sidebarAppKeys';
 
 const registryState = vi.hoisted(() => ({ loaded: true }));
 
@@ -60,6 +60,43 @@ describe('sanitizePinnedTail legacy keys', () => {
     } finally {
       registryState.loaded = true;
     }
+  });
+});
+
+describe('sanitizeRecents', () => {
+  it('rewrites the legacy marketplace: prefix for a page-capable app', () => {
+    expect(sanitizeRecents(['monitoring', 'marketplace:com.test.pageapp']))
+      .toEqual(['app:com.test.pageapp']);
+  });
+
+  it('drops unknown keys once the registry has loaded', () => {
+    expect(sanitizeRecents(['monitoring', 'marketplace:com.gone.app']))
+      .toEqual(['monitoring']);
+  });
+
+  it('dedupes before capping', () => {
+    expect(sanitizeRecents(['lighting', 'monitoring', 'monitoring']))
+      .toEqual(['monitoring']);
+  });
+
+  it('caps to the last entry - the newest', () => {
+    expect(sanitizeRecents(['monitoring', 'lighting', 'cooling', 'clock']))
+      .toEqual(['clock']);
+  });
+
+  it('returns an empty array for undefined or non-array input', () => {
+    expect(sanitizeRecents(undefined)).toEqual([]);
+  });
+});
+
+describe('appendRecent', () => {
+  it('replaces the entry with a newly opened key', () => {
+    expect(appendRecent(['monitoring'], 'lighting')).toEqual(['lighting']);
+  });
+
+  it('is a no-op (same reference) when the key is already present', () => {
+    const list = ['monitoring'];
+    expect(appendRecent(list, 'monitoring')).toBe(list);
   });
 });
 
