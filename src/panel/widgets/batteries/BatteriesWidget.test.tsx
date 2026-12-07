@@ -52,4 +52,19 @@ describe('BatteriesWidget', () => {
     expect(screen.getByText('monitoring.battery.value.asleep')).toBeInTheDocument();
     expect(shown(screen.getAllByRole('listitem')[3])).toBe('27');
   });
+
+  it('shows a coarse level word instead of a percent and keeps the gauge fill at the nominal value', () => {
+    const id = 'battery/peripheral/xbox-0a1b2c3d';
+    const parent = { id, name: 'Xbox Wireless Controller' };
+    h.batteries = [{
+      id, name: 'Xbox Wireless Controller',
+      sensors: [{ id: `${id}/level`, name: 'Level', type: 'Level', value: 70, units: '%', formatted: 'Medium', parent }],
+    }];
+    const { container } = render(<BatteriesWidget />);
+    const row = screen.getByRole('listitem');
+    expect(screen.getByText('monitoring.battery.value.medium')).toBeInTheDocument();
+    expect(row.textContent).not.toContain('%');
+    expect(shown(row)).toBe('');
+    expect((container.querySelector('[data-skin-part="bar-fill"]') as HTMLElement).style.width).toBe('70%');
+  });
 });

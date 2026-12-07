@@ -4,6 +4,7 @@ import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import type { BuiltInSensorKind, SensorAlertRule, SensorAlertState, SensorRef } from '../../../api/diagnosticsAlerts';
 import { Badge } from '../../common/Badge/Badge';
 import { StatusRow } from '../../common/StatusRow/StatusRow';
+import { batteryValueKey } from '../../../panel/widgets/batteries/batteriesData';
 import { formatAlertValue, isNotReported, rowState, rowTitles, stateColor, stateLabelKey } from './sensorAlertHelpers';
 import { sensorCardAnchor } from './sensorHistoryHelpers';
 import { coolingFanStatusLabelKey, type CoolingFanLink } from './coolingFanState';
@@ -45,6 +46,7 @@ export function SensorList({ rules, states, selectedId, liveOf, pickerLabel, onS
         // live list can still carry a stale 0 for the same entry, which would show as a reading beside NOT REPORTED.
         const unreported = isNotReported(st);
         const reading = unreported ? null : (liveOf(rule) ?? st?.value ?? null);
+        const levelKey = reading === null ? null : batteryValueKey({ id: rule.sensor.id, type: rule.sensor.type, formatted: '', value: reading });
         const selected = rule.id === selectedId;
         const { title: name, subtitle } = rowTitles(rule, t, pickerLabel, language);
         // A sensor the PC does not report has nothing to show: the chip alone says so. A switched-off sensor
@@ -70,7 +72,7 @@ export function SensorList({ rules, states, selectedId, liveOf, pickerLabel, onS
               selected={selected}
               onSelect={() => onSelect(rule.id)}
               value={reading !== null
-                ? formatAlertValue(reading, rule.sensor.type, tempUnit, numberFormat, monitoringWholeNumbers)
+                ? levelKey ? t(levelKey) : formatAlertValue(reading, rule.sensor.type, tempUnit, numberFormat, monitoringWholeNumbers)
                 : undefined}
               chip={coolingFan
                 ? <Badge label={t(coolingFanStatusLabelKey(coolingFan.status))} color="var(--text-dim)" />
