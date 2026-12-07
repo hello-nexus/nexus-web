@@ -307,6 +307,17 @@ describe('MonitoringPage', () => {
     historyOverride = {};
   });
 
+  it('frames a span from another page when the history request errors before retention is known', () => {
+    const onChartDragSelect = vi.fn();
+    historyOverride = { onChartDragSelect, retentionKnown: false, error: true };
+    const start = Date.now() - 9 * 86_400_000;
+    requestOpenMonitoringRange(start, start + 600_000, 90);
+    render(<MonitoringPage serviceOnline={false} connectionState="offline" tab={null} onTabChange={() => {}} />);
+    expect(onChartDragSelect).toHaveBeenCalledTimes(1);
+    expect(onChartDragSelect).toHaveBeenCalledWith(start - 30_000, start + 630_000);
+    historyOverride = {};
+  });
+
   it('defaults to cpu (the removed overview tab is gone) without forcing a route tab write', () => {
     const onTabChange = vi.fn();
     render(

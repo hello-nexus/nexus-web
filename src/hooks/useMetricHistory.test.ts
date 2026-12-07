@@ -5,10 +5,11 @@ import type { MetricHistoryQuery, MetricHistoryResponse } from '../api/monitorin
 
 const fetchMock = vi.fn<(query: MetricHistoryQuery) => Promise<{ data: MetricHistoryResponse | null; mocked: boolean; unsupported: boolean }>>();
 let cachedRetentionDays = 7;
+let cachedRetentionKnown = false;
 vi.mock('../api/monitoringHistory', () => ({
   fetchMonitoringHistory: (query: MetricHistoryQuery) => fetchMock(query),
   getMonitoringRetentionDays: () => cachedRetentionDays,
-  isMonitoringRetentionKnown: () => cachedRetentionDays !== 7,
+  isMonitoringRetentionKnown: () => cachedRetentionKnown,
 }));
 
 // Mirrors useStreamDecks.test.ts's capture idiom: the hook subscribes to
@@ -61,6 +62,7 @@ beforeEach(() => {
   capturedTailPush = null;
   mockConnected = true;
   cachedRetentionDays = 7;
+  cachedRetentionKnown = false;
 });
 
 afterEach(() => {
@@ -698,6 +700,7 @@ describe('useMetricHistory', () => {
 
   it('starts from the cached retention, so a span 9 days back lands inside the strip before any response', async () => {
     cachedRetentionDays = 90;
+    cachedRetentionKnown = true;
     fetchMock.mockImplementation(() => new Promise(() => {}));
     const { result } = renderHook(() => useMetricHistory(true, 'cpu'));
     expect(result.current.retentionDays).toBe(90);
@@ -710,6 +713,20 @@ describe('useMetricHistory', () => {
     expect([from, to]).toEqual([selFrom, selTo]);
     expect(stripFrom).toBeLessThanOrEqual(from);
     expect(stripTo).toBeGreaterThanOrEqual(to);
+  });
+
+  it('reports retention as known when the cached retention is the default length', () => {
+    cachedRetentionKnown = true;
+    fetchMock.mockImplementation(() => new Promise(() => {}));
+    const { result } = renderHook(() => useMetricHistory(true, 'cpu'));
+    expect(result.current.retentionDays).toBe(7);
+    expect(result.current.retentionKnown).toBe(true);
+  });
+
+  it('reports retention as unknown before any response has set it', () => {
+    fetchMock.mockImplementation(() => new Promise(() => {}));
+    const { result } = renderHook(() => useMetricHistory(true, 'cpu'));
+    expect(result.current.retentionKnown).toBe(false);
   });
 
   it('detach sets following to false without touching the box or strip, unlike onChartDragSelect', async () => {

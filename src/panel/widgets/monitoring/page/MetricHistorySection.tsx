@@ -35,6 +35,7 @@ import {
   sumRpmSeriesForRole,
   sumSilhouette,
   toHistoryChartSeries,
+  spanNeedsYear,
   xTickFormatForWindow,
   type FanRoleMap,
   type HistoryMetric,
@@ -287,7 +288,8 @@ export function MetricHistorySection({
   );
 
   const windowMs = history.domain[1] - history.domain[0];
-  const xTickFormat = useMemo(() => xTickFormatForWindow(windowMs, timeFormat, dateFormat), [windowMs, timeFormat, dateFormat]);
+  const tickWithYear = spanNeedsYear(history.domain[0], history.domain[1]);
+  const xTickFormat = useMemo(() => xTickFormatForWindow(windowMs, timeFormat, dateFormat, tickWithYear), [windowMs, timeFormat, dateFormat, tickWithYear]);
 
   // The temp ribbon's own right-side readout - the value at the selected
   // frame (the window's own right edge / real "now" while following, or a

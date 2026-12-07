@@ -27,7 +27,7 @@ import { SummaryTab } from './SummaryTab';
 import { INITIAL_THERMALS_SELECTION, parseWatchlistLink, type ThermalsSelection } from './thermalsHelpers';
 import { SENSOR_HISTORY_OPTIONS, SENSOR_HISTORY_QUERY } from './sensorHistoryHelpers';
 import { fetchSensorAlertHistory } from '../../../api/diagnosticsAlerts';
-import { COOLING_HISTORY_SERIES_QUERY } from './coolingHistoryHelpers';
+import { COOLING_EPISODE_HOURS, COOLING_HISTORY_SERIES_QUERY } from './coolingHistoryHelpers';
 import { DEFAULT_INCIDENT_RANGE_HOURS, type IncidentRangeHours } from './incidentTimelineHelpers';
 import { type DiagnosticsTab, visibleDiagnosticsTabs } from './diagnosticsHelpers';
 import styles from './DiagnosticsView.module.scss';
@@ -48,11 +48,11 @@ interface DiagnosticsViewProps {
 const INCIDENT_WINDOW_DAYS = 30;
 
 // The Cooling tab's chart bands solely need the sustained-high-temperature
-// episodes - a fixed 7-day window matches the scrub range's own longest
-// preset (RANGE_OPTIONS' '7d'). A module-level constant keeps the query's
-// identity stable across renders, which useDiagnosticsTemperatures's refetch
-// effect requires.
-const COOLING_EPISODES_QUERY: DiagnosticsTemperatureQuery = { hours: 168 };
+// episodes, from a fixed lookback that CoolingHistorySection also caps its
+// range presets to (the chart has no bands beyond it). A module-level constant
+// keeps the query's identity stable across renders, which
+// useDiagnosticsTemperatures's refetch effect requires.
+const COOLING_EPISODES_QUERY: DiagnosticsTemperatureQuery = { hours: COOLING_EPISODE_HOURS };
 
 export function DiagnosticsView({ serviceOnline, connectionState, platform, tab: routeTab, onTabChange, onOpenCooling, onOpenCoolingFan, navKey }: DiagnosticsViewProps) {
   const { t } = useTranslation();

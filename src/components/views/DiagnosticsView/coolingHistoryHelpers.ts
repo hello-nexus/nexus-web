@@ -12,6 +12,11 @@ import { temperatureSeriesColor } from './temperatureHelpers';
  *  band rendered underneath. */
 export const COOLING_HISTORY_SERIES_QUERY = 'cpu-temp,gpu-temp,mem-temp,drive-temp,fan';
 
+/** The sustained-high-temperature episodes behind the chart bands come from
+ *  one fixed lookback, so the chart's range presets stop at that same span. */
+export const COOLING_EPISODE_HOURS = 168;
+export const COOLING_MAX_RANGE_DAYS = COOLING_EPISODE_HOURS / 24;
+
 type CoolingTempKind = 'cpu-temp' | 'gpu-temp' | 'mem-temp' | 'drive-temp';
 
 // Fixed legend/color-rank order, independent of the server's own array order -

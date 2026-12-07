@@ -28,6 +28,7 @@ import {
   toHistoryChartSeries,
   viewportReducer,
   windowMsForRangeKey,
+  spanNeedsYear,
   xTickFormatForWindow,
   formatSelectedFrameTime,
   type FanRoleMap,
@@ -438,6 +439,30 @@ describe('xTickFormatForWindow', () => {
   it('uses month+day format for a window at or over a week', () => {
     const t = new Date('2026-07-08T14:32:00Z').getTime();
     expect(xTickFormatForWindow(7 * DAY, 'system', 'system')(t)).toContain('Jul');
+  });
+});
+
+describe('year in date labels', () => {
+  const T = new Date('2026-07-08T14:32:00Z').getTime();
+
+  it('spanNeedsYear is true past half a year or across a year boundary only', () => {
+    expect(spanNeedsYear(T - 30 * DAY, T)).toBe(false);
+    expect(spanNeedsYear(T - 200 * DAY, T)).toBe(true);
+    const jan = new Date(2027, 0, 5, 12).getTime();
+    expect(spanNeedsYear(jan - 10 * DAY, jan)).toBe(true);
+  });
+
+  it('date ticks carry the year only when asked', () => {
+    expect(xTickFormatForWindow(30 * DAY, 'system', 'system', false)(T)).not.toContain('2026');
+    expect(xTickFormatForWindow(30 * DAY, 'system', 'system', true)(T)).toContain('2026');
+  });
+
+  it('brush edge day badges carry the year for a long strip and not for a short one', () => {
+    const [shortA] = formatBrushEdgeLabels(T - 3 * DAY, T, '24h', 'system', 'en-US');
+    expect(shortA.day).not.toContain('2026');
+    const [longA, longB] = formatBrushEdgeLabels(T - 300 * DAY, T, '24h', 'system', 'en-US');
+    expect(longA.day).toMatch(/\d{4}/);
+    expect(longB.day).toContain('2026');
   });
 });
 
