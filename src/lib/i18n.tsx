@@ -43,7 +43,10 @@ export function useLocaleLoader(language: Language, loaders: LocaleLoaders, appl
     const loader = loaders[resolveModulePath(language)];
     let current = true;
     if (loader) {
-      loader().then(mod => { if (current) apply(mod.default); });
+      // A failed load keeps the strings already on screen instead of surfacing an unhandled rejection.
+      loader().then(mod => { if (current) apply(mod.default); }).catch(err => {
+        console.warn(`Could not load the ${language} locale; keeping the current strings`, err);
+      });
     }
     return () => { current = false; };
   }, [language, loaders, apply]);
