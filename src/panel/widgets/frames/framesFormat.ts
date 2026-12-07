@@ -14,3 +14,16 @@ export function formatSessionDate(unixMs: number, dateFormat: DateFormat, timeFo
   const timePart = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: hour12OptionFor(timeFormat) });
   return `${datePart}, ${timePart}`;
 }
+
+/** Chart tick labels for a report spanning spanMs: seconds join the label once ticks fall less than a minute apart. */
+export function reportTickFormat(spanMs: number, tickCount: number, timeFormat: TimeFormat): (t: number) => string {
+  const seconds = tickCount > 1 && spanMs / (tickCount - 1) < 60_000;
+  const options: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit', hour12: hour12OptionFor(timeFormat) };
+  if (seconds) options.second = '2-digit';
+  return t => new Date(t).toLocaleTimeString(undefined, options);
+}
+
+/** A clock speed in GHz, narrow enough for the chart's axis lane where a four-digit MHz value is cut off. */
+export function formatClockGhz(mhz: number): string {
+  return `${(mhz / 1000).toFixed(1)} GHz`;
+}

@@ -21,10 +21,10 @@ import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { useTranslation } from '../../../lib/i18n';
 import { saveBlobToFile } from '../../../lib/saveFile';
 import {
-  convertTemperature, hour12OptionFor, localizeNumbers, tempUnitSymbol,
+  convertTemperature, localizeNumbers, tempUnitSymbol,
   type NumberFormat, type TempUnit, type TimeFormat,
 } from '../../../lib/units';
-import { formatDurationMinutes, formatSessionDate } from './framesFormat';
+import { formatClockGhz, formatDurationMinutes, formatSessionDate, reportTickFormat } from './framesFormat';
 import { gameReportCsv, gameReportFileName } from './gameReportCsv';
 import { monitoringHistoryCovers, requestOpenMonitoringRange } from '../monitoring/monitoringRangeNav';
 import styles from './FramesPage.module.scss';
@@ -246,8 +246,8 @@ function ReportChart({ report, spec, timeFormat }: { report: GameReport; spec: C
         bands={report.away.map(b => ({ startT: b.startUtcMs, endT: b.endUtcMs, color: 'var(--text-dim)' }))}
         valueFormat={spec.format}
         yDomain={spec.yDomain}
-        xTickCount={4}
-        xTickFormat={v => new Date(v).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: hour12OptionFor(timeFormat) })}
+        xTickCount={REPORT_TICKS}
+        xTickFormat={reportTickFormat(report.endedUtcMs - report.startedUtcMs, REPORT_TICKS, timeFormat)}
         avgLabel={t('monitoring.history.avg')}
         maxLabel={t('monitoring.history.max')}
       />
@@ -266,6 +266,8 @@ function pointsOf(report: GameReport, id: string, convert?: (v: number) => numbe
   });
   return points;
 }
+
+const REPORT_TICKS = 3;
 
 function chartSpecs(numberFormat: NumberFormat, tempUnit: TempUnit): ChartSpec[] {
   const unit = (suffix: string, digits = 0) => (v: number) =>
@@ -304,7 +306,7 @@ function chartSpecs(numberFormat: NumberFormat, tempUnit: TempUnit): ChartSpec[]
         { id: 'cpu.clock', nameKey: 'frames.reports.series.cpu', color: 'var(--accent)' },
         { id: 'gpu.clock', nameKey: 'frames.reports.series.gpu', color: 'var(--chart-line-alt)' },
       ],
-      format: unit('MHz'),
+      format: v => localizeNumbers(formatClockGhz(v), numberFormat),
     },
     {
       titleKey: 'frames.reports.chart.power',
