@@ -28,6 +28,7 @@ import { PrivacyHistoryModal } from './page/PrivacyHistoryModal';
 import { MonitoringEventsModal } from './page/MonitoringEventsModal';
 import { useEventKindVisibility } from './page/useEventKindVisibility';
 import { eventTooltipText } from './page/monitoringEventLabels';
+import { takeMonitoringRange } from './monitoringRangeNav';
 import { useMonitoringEvents } from '../../../hooks/useMonitoringEvents';
 import { useFpsSessionsInRange } from '../../../hooks/useFpsSessionsInRange';
 import { createCustomEvent, deleteCustomEvent, type TimelineEvent } from '../../../api/monitoringEvents';
@@ -191,6 +192,11 @@ export function MonitoringPage({ serviceOnline, connectionState, tab: urlTab, on
   const isMetricTab = tab !== 'detailed';
   const seriesQuery = isMetricTab ? seriesQueryFor(tab) + (fpsOverlayEnabled ? ',fps' : '') : '';
   const history = useMetricHistory(isMetricTab, seriesQuery);
+  const { onChartDragSelect } = history;
+  useEffect(() => {
+    const range = takeMonitoringRange();
+    if (range) onChartDragSelect(range.from, range.to);
+  }, [onChartDragSelect]);
   // Session ranges mask the overlay to actual game time (see
   // maskFpsPointsToSessions) - fetched only while the overlay is on, for
   // whatever window the chart currently shows.

@@ -8,6 +8,7 @@ import { useDashboardLayout } from '../../../panel/engine/useDashboardLayout';
 import { useSearchSignal } from '../../../search/signals';
 import { ServiceRequired } from '../ServiceRequired';
 import { DashboardPresetToolbar } from './DashboardPresetToolbar';
+import { FirstFramesBanner } from './FirstFramesBanner';
 import type { DashboardSectionNavigate } from '../../../panel/engine/panelLayoutHelpers';
 import styles from './AppsView.module.scss';
 
@@ -66,6 +67,7 @@ function DashboardOnline({ onSectionNavigate }: { onSectionNavigate?: DashboardS
             <DashboardPresetToolbar layoutState={layoutState} />
           </div>
         </div>
+        <FirstFramesBanner gridHostRef={panelHostRef} />
         <div ref={panelHostRef} className={styles.panelHost}>
           <PanelEmbeddedContent layoutState={layoutState} openCatalogSignal={addWidgetSignal} appAccentColor={settings.accentColor} onSectionNavigate={onSectionNavigate} />
         </div>
