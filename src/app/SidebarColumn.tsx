@@ -10,6 +10,7 @@ import { PairPhoneButton } from './PairPhoneModal';
 import { SidebarContextMenu } from './SidebarContextMenu';
 import { SidebarDevicesSection } from './SidebarDevicesSection';
 import { ICON_SIZE } from './sidebarNav';
+import { pinZoneBottom } from './sidebarPinZone';
 import {
   DASHBOARD_APP_KEY,
   getSidebarAppMeta,
@@ -110,7 +111,7 @@ export function SidebarColumn({
 
   // Right-click context menu state. Held here so the menu portal dismisses
   // on outside click without each row tracking its own open state. `pinned`
-  // picks the menu: a pinned row offers Unpin; a lower row offers Pin.
+  // picks the menu: a pinned row offers Unpin; a More menu entry offers Pin.
   const [ctxMenu, setCtxMenu] = useState<{ key: string; x: number; y: number; pinned: boolean } | null>(null);
   const handleItemContextMenu = (key: string, event: React.MouseEvent) => {
     setCtxMenu({ key, x: event.clientX, y: event.clientY, pinned: tail.includes(key) });
@@ -284,7 +285,7 @@ interface SidebarPinDropTargetProps {
 // a draggingPinnableType). Computes an insertion index from the cursor
 // position relative to the pinned rows, renders an insertion line at the
 // corresponding viewport y, and pins the widget on pointerup when the drop
-// landed above the separator. The panel's own
+// landed on the pinned rows. The panel's own
 // onDragEnd handles clearing its drag state - this overlay only acts on
 // the sidebar side.
 function SidebarPinDropTarget({ onDrop }: SidebarPinDropTargetProps) {
@@ -308,15 +309,12 @@ function SidebarPinDropTarget({ onDrop }: SidebarPinDropTargetProps) {
 
     // Snapshot row rects once per drag. The tail isn't reordered while
     // a panel drag is in flight, so the rects stay valid; this avoids a
-    // querySelectorAll on every pointermove. Only pinned rows count - the
-    // zone ends at the separator, so a drop is a pin exactly when it lands
-    // where the pinned slots are.
+    // querySelectorAll on every pointermove. The zone ends at the last pinned
+    // row, so a drop is a pin exactly when it lands where the pinned slots are.
     const tailRect = tailEl.getBoundingClientRect();
-    const separator = tailEl.querySelector<HTMLElement>('[data-sidebar-running-separator]');
-    const zoneBottom = Math.min(separator ? separator.getBoundingClientRect().top : tailRect.bottom, tailRect.bottom);
     const rects = Array.from(tailEl.querySelectorAll<HTMLElement>('[data-sidebar-row-key]'))
-      .map(el => el.getBoundingClientRect())
-      .filter(r => r.top < zoneBottom);
+      .map(el => el.getBoundingClientRect());
+    const zoneBottom = pinZoneBottom(rects, tailRect);
 
     const handleMove = (e: PointerEvent) => {
       const inside = e.clientX >= tailRect.left

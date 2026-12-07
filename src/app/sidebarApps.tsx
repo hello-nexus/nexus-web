@@ -16,11 +16,9 @@ import { PAGE_ONLY_APPS } from './pageOnlyApps';
 export {
   DASHBOARD_APP_KEY,
   DEFAULT_PINNED_TAIL,
-  appendRecent,
   isPinnableAppKey,
   sanitizeAppOrder,
   sanitizePinnedTail,
-  sanitizeRecents,
   type SidebarAppKey,
 } from './sidebarAppKeys';
 

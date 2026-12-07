@@ -187,8 +187,7 @@ function SortableRow(props: RowProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
     useSortable({ id: props.item.key });
   const style: React.CSSProperties = {
-    // Translate only: dnd-kit scales the dragged row to the rect it hovers, and
-    // over the one-pixel separator that flattens the row out of sight.
+    // Translate only: dnd-kit scales the dragged row to the rect it hovers.
     transform: CSS.Translate.toString(transform),
     transition,
     // Render in-place instead of cloning into a DragOverlay - every row

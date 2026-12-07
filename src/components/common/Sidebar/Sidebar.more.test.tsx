@@ -78,6 +78,13 @@ describe('Sidebar More menu', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
+  it('choosing an entry returns focus to More', async () => {
+    renderSidebar();
+    await openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Steam' }));
+    expect(trigger()).toHaveFocus();
+  });
+
   it('Escape closes the menu and returns focus to More', async () => {
     renderSidebar();
     await openMenu();

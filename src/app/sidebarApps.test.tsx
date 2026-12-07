@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_PINNED_TAIL, getSidebarAppMeta, isPinnableAppKey, listSidebarAppKeys, sanitizePinnedTail, sanitizeRecents } from './sidebarApps';
+import { DEFAULT_PINNED_TAIL, getSidebarAppMeta, isPinnableAppKey, listSidebarAppKeys, sanitizePinnedTail } from './sidebarApps';
 import { APP_REGISTRY, lookupApp } from '../panel/widgets/registry';
 import { PAGE_ONLY_APPS } from './pageOnlyApps';
 import { LayoutDashboard, Film } from 'lucide-react';
@@ -107,10 +107,9 @@ describe('page-only apps (Frames)', () => {
     expect((meta!.icon as ReactElement).type).toBe(Film);
   });
 
-  it('keeps an existing pin and recents entry after leaving the widget registry', () => {
+  it('keeps an existing pin after leaving the widget registry', () => {
     expect(isPinnableAppKey('frames')).toBe(true);
     expect(sanitizePinnedTail(['frames'])).toEqual(['frames']);
-    expect(sanitizeRecents(['frames'])).toEqual(['frames']);
   });
 
   it('is not in the default pinned tail', () => {

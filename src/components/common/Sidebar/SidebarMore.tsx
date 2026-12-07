@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import classNames from 'classnames';
 import { Ellipsis } from 'lucide-react';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
@@ -32,16 +32,11 @@ export function SidebarMore({ items, activeKey, compact, label, onSelect, onItem
 
   const menuItems = () => Array.from(listRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
 
-  // The popover sits hidden until it is measured, and a hidden element cannot take focus,
-  // so focus waits one frame.
-  useEffect(() => {
-    if (!open) return;
-    const frame = requestAnimationFrame(() => {
-      const entries = menuItems();
-      (entries.find(el => el.dataset.menuKey === activeKey) ?? entries[0])?.focus();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [open, activeKey]);
+  // The portaled popover stays hidden until measured, and a hidden element cannot take focus.
+  const focusFirst = () => {
+    const entries = menuItems();
+    (entries.find(el => el.dataset.menuKey === activeKey) ?? entries[0])?.focus();
+  };
 
   const close = useCallback((event?: Event) => {
     setOpen(false);
@@ -97,6 +92,7 @@ export function SidebarMore({ items, activeKey, compact, label, onSelect, onItem
         ariaLabel={label}
         className={styles.menu}
         portal
+        onPositioned={focusFirst}
       >
         <div ref={listRef} className={styles.list} onKeyDown={onMenuKeyDown}>
           {items.map(item => (
@@ -108,7 +104,7 @@ export function SidebarMore({ items, activeKey, compact, label, onSelect, onItem
               data-menu-key={item.key}
               aria-current={item.key === activeKey ? 'page' : undefined}
               className={classNames(styles.entry, { [styles.entryActive]: item.key === activeKey })}
-              onClick={() => { setOpen(false); onSelect(item.key); }}
+              onClick={() => { setOpen(false); triggerRef.current?.focus(); onSelect(item.key); }}
               onContextMenu={onItemContextMenu ? (e) => { e.preventDefault(); onItemContextMenu(item.key, e); } : undefined}
             >
               <span className={styles.entryIcon} aria-hidden>{item.icon}</span>
