@@ -4,7 +4,8 @@ import { CATEGORY_LABEL_KEYS } from '../../../panel/widgets/monitoring/sensorPic
 import { bareSensorLabel } from '../../../panel/widgets/monitoring/sensorNames';
 import { smartSensorOptionLabel } from '../../../panel/widgets/monitoring/sensorCategories';
 import type { DeviceKey } from '../../../panel/widgets/monitoring/perfSlots';
-import { batterySensorNameKey } from '../../../panel/widgets/batteries/batteriesData';
+import { batterySensorNameKey, batterySensorOptionLabel } from '../../../panel/widgets/batteries/batteriesData';
+import { sensorTypeLabel } from '../../../panel/widgets/monitoring/sensorTypeLabel';
 import type { HardwareSensor } from '../../../hooks/useSensors';
 import type { ExtrasComponent } from '../../../hooks/useSensorExtras';
 import type { Language } from '../../../lib/settings';
@@ -423,7 +424,7 @@ function sourceSubtitle(source: SensorAlertRule['source'], t: (key: string, vars
 }
 
 /** The sensor dropdown label the picker shows for a stored sensor, rebuilt from its own fields (the picker's per-category label rules). */
-function pickerSensorLabel(sensor: SensorRef): string {
+function pickerSensorLabel(sensor: SensorRef, t?: (key: string) => string): string {
   const device = sensor.category as DeviceKey;
   switch (device) {
     case 'quick':
@@ -434,9 +435,11 @@ function pickerSensorLabel(sensor: SensorRef): string {
     case 'network':
       return bareSensorLabel(device, sensor.name) || sensor.name;
     case 'smart':
-      return smartSensorOptionLabel(sensor.parentName, bareSensorLabel(device, sensor.name) || sensor.name, sensor.type);
+      return smartSensorOptionLabel(sensor.parentName, bareSensorLabel(device, sensor.name) || sensor.name, sensor.type, t);
+    case 'battery':
+      return batterySensorOptionLabel(sensor, sensor.parentName, t);
     default:
-      return `${bareSensorLabel(device, sensor.name) || sensor.name} (${sensor.type})`;
+      return `${bareSensorLabel(device, sensor.name) || sensor.name} (${sensorTypeLabel(sensor.type, t)})`;
   }
 }
 
@@ -462,5 +465,5 @@ export function rowTitles(
   const { category, name, parentName } = rule.sensor;
   const deviceKey = CATEGORY_LABEL_KEYS[category as DeviceKey];
   if (!deviceKey) return parentName ? { title: parentName, subtitle: name } : { title: name, subtitle: undefined };
-  return { title: t(deviceKey), subtitle: pickerLabel?.(rule.sensor) ?? pickerSensorLabel(rule.sensor) };
+  return { title: t(deviceKey), subtitle: pickerLabel?.(rule.sensor) ?? pickerSensorLabel(rule.sensor, t) };
 }

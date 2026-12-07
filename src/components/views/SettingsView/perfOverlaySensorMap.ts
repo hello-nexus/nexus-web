@@ -4,6 +4,7 @@ import { DEVICE_OPTION_KEYS, type SensorOption } from '../../../panel/widgets/mo
 import { batterySensorOptionLabel } from '../../../panel/widgets/batteries/batteriesData';
 import { driveSensorLabel } from '../../../panel/widgets/monitoring/sensorCategories';
 import { bareSensorLabel } from '../../../panel/widgets/monitoring/sensorNames';
+import { sensorTypeLabel } from '../../../panel/widgets/monitoring/sensorTypeLabel';
 import type { DeviceKey } from '../../../panel/widgets/monitoring/perfSlots';
 import { allMetricSources, findSensor, sensorOf } from './perfOverlayMetrics';
 
@@ -25,7 +26,7 @@ function optionLabel(kind: string, hardwareName: string, sensor: PerfOverlaySens
   if (kind === 'battery') return batterySensorOptionLabel(sensor, hardwareName, t);
   if (kind === 'storage') return driveSensorLabel(hardwareName, sensor.parent ?? '', sensor.name);
   const name = bareSensorLabel(kind as DeviceKey, sensor.name) || sensor.name;
-  return kind === 'network' ? name : `${name} (${sensor.type})`;
+  return kind === 'network' ? name : `${name} (${sensorTypeLabel(sensor.type, t)})`;
 }
 
 /**

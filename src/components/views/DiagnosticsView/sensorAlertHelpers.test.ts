@@ -354,6 +354,13 @@ describe('findTrackedRule and rowTitles', () => {
     expect(rowTitles(fan('Fan #1', '', 'Fan #1'), t)).toEqual({ title: 'Fan #1', subtitle: undefined });
   });
 
+  it('translates the sensor name and type in a stored sensor subtitle', () => {
+    const tr = (key: string) => `<${key}>`;
+    expect(rowTitles(mk('p', { category: 'battery', id: 'battery/peripheral/k/level', name: 'Level', type: 'Level', parentName: 'Dev' }), tr).subtitle)
+      .toBe('Dev: <monitoring.battery.name.level> (<monitoring.sensorType.level>)');
+    expect(rowTitles(mk('c', {}), tr).subtitle).toBe('Package (<monitoring.sensorType.temperature>)');
+  });
+
   it('titles every entry as device then exact sensor', () => {
     expect(rowTitles(mk('a', {}), t)).toEqual({ title: 'monitoring.settings.category.cpu', subtitle: 'Package (Temperature)' });
     const builtIn = (source?: SensorAlertRule['source']) => mk('builtin:x', { category: 'builtin', name: 'AMD Ryzen', parentName: '' }, 'cpuTemp', source);

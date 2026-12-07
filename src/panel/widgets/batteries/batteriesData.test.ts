@@ -112,11 +112,11 @@ describe('batterySensorOptionLabel', () => {
 
   it('names the device and translates the sensor name for a peripheral', () => {
     expect(batterySensorOptionLabel(s, 'Dev')).toBe('Dev: Level (Level)');
-    expect(batterySensorOptionLabel(s, 'Dev', key => `<${key}>`)).toBe('Dev: <monitoring.battery.name.level> (Level)');
+    expect(batterySensorOptionLabel(s, 'Dev', key => `<${key}>`)).toBe('Dev: <monitoring.battery.name.level> (<monitoring.sensorType.level>)');
   });
 
   it('keeps the bare label for a laptop battery', () => {
     const laptop = { id: '/battery/0/charge', name: 'Charge Level', type: 'Level' };
-    expect(batterySensorOptionLabel(laptop, 'Laptop', key => `<${key}>`)).toBe('Charge Level (Level)');
+    expect(batterySensorOptionLabel(laptop, 'Laptop', key => `<${key}>`)).toBe('Charge Level (<monitoring.sensorType.level>)');
   });
 });

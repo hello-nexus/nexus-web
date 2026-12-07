@@ -3,6 +3,7 @@
 // editor). Keeping this in one module means both pickers resolve the exact
 // same option list/order for a given device from the exact same sensor data.
 import { batterySensorOptionLabel } from '../batteries/batteriesData';
+import { sensorTypeLabel } from './sensorTypeLabel';
 import type { useSensors } from '../../../hooks/useSensors';
 import type { useSensorExtras } from '../../../hooks/useSensorExtras';
 import type { buildNetworkSensors } from './networkSensors';
@@ -79,7 +80,7 @@ export function sensorsForDevice(
     case 'motherboard':
       options = sensorsForCategory(device, sensors, networkSensors, []).map(s => ({
         value: s.id,
-        label: `${bareSensorLabel(device, s.name) || s.name} (${s.type})`,
+        label: `${bareSensorLabel(device, s.name) || s.name} (${sensorTypeLabel(s.type, t)})`,
         sensorName: s.name,
         type: s.type,
       }));
@@ -96,7 +97,7 @@ export function sensorsForDevice(
     case 'igpu':
       options = (device === 'gpu2' ? gpu2Sensors(sensors) : igpuSensors(sensors)).map(s => ({
         value: s.id,
-        label: `${bareSensorLabel(device, s.name) || s.name} (${s.type})`,
+        label: `${bareSensorLabel(device, s.name) || s.name} (${sensorTypeLabel(s.type, t)})`,
         sensorName: s.name,
         type: s.type,
       }));
@@ -104,7 +105,7 @@ export function sensorsForDevice(
     case 'smart':
       options = smartStorageSensors(sensors).map(s => ({
         value: s.id,
-        label: smartSensorOptionLabel(smartSensorDrive(sensors, s), bareSensorLabel(device, s.name) || s.name, s.type),
+        label: smartSensorOptionLabel(smartSensorDrive(sensors, s), bareSensorLabel(device, s.name) || s.name, s.type, t),
         sensorName: s.name,
         type: s.type,
       }));
@@ -124,7 +125,7 @@ export function sensorsForDevice(
     case 'embeddedController':
       options = extrasSensorsForDevice(device, extras).map(s => ({
         value: s.id,
-        label: `${bareSensorLabel(device, s.name) || s.name} (${s.type})`,
+        label: `${bareSensorLabel(device, s.name) || s.name} (${sensorTypeLabel(s.type, t)})`,
         sensorName: s.name,
         type: s.type,
       }));
