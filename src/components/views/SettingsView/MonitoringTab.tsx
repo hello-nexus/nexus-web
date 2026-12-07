@@ -39,7 +39,7 @@ export function MonitoringTab({ settings, updateGeneral, serviceOnline, platform
   const [retentionSupported, setRetentionSupported] = useState(true);
   const [pendingRetention, setPendingRetention] = useState<number | null>(null);
 
-  // Sizes are a hint only: an older service has no route, and the picker works without them.
+  // Sizes are a hint only; a 404 means the service predates the route, so the retention row is hidden.
   useEffect(() => {
     if (!serviceOnline) return;
     let cancelled = false;
@@ -49,7 +49,7 @@ export function MonitoringTab({ settings, updateGeneral, serviceOnline, platform
         if (res.kind === 'unsupported') setRetentionSupported(false);
         else if (res.kind === 'ok') setStorageChoices(res.data.choices);
       })
-      .catch(() => { /* the picker renders without sizes */ });
+      .catch(() => { /* any other failure leaves the row without sizes */ });
     return () => { cancelled = true; };
   }, [serviceOnline]);
 
