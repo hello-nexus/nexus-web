@@ -23,6 +23,7 @@ import { useRevealForAnchors } from '../../../search/scroll';
 import { RailSearchButton, RailSearchField, useRailSearch } from '../../../components/common/RailSearch/RailSearch';
 import { useUndoRedo, type RestoreHandle } from '../../../hooks/useUndoRedo';
 import { createHistorySessionStore } from '../../../hooks/historySessionStore';
+import { PROFILE_MISMATCH_MAX_RETRIES, PROFILE_MISMATCH_RETRY_MS, isOtherProfileResponse } from './page/deviceListGuard';
 import { LIGHTING_DRAWER_HISTORY_SCOPE } from './page/historyScopes';
 import { captureParts, diffParts, isEmptyParts, mergeTemplateKeys, touchOf, type DeviceTuning, type LookParts, type LookTouch } from './page/lookHistory';
 import { useShaderParams } from '../../../hooks/useShaderParams';
@@ -44,7 +45,7 @@ import { getGalahad2Lighting, setGalahad2Lighting } from '../../../api/lianli-ai
 import { getStrimerLighting, setStrimerLighting } from '../../../api/strimer';
 import { useLightingFrames } from '../../../hooks/useLightingFrames';
 import { useLightingSync, normalizeSync } from '../../../hooks/useLightingSync';
-import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
+import { useMultiplex, useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import type { ServiceState } from '../../../hooks/useServiceState';
 import type { ConnectionState } from '../../../hooks/useServiceStatus';
 import type { DashboardSectionNavigate } from '../../engine/panelLayoutHelpers';
@@ -326,6 +327,16 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const deviceStacksRef = useRef(deviceStacks);
   deviceStacksRef.current = deviceStacks;
   const deviceDraggingRef = useRef(false);
+  // Responses resolve in any order across profile switches and topic frames; only the newest request may apply.
+  const deviceFetchGenRef = useRef(0);
+  const activeProfileIdRef = useRef(activeProfileId);
+  useEffect(() => { activeProfileIdRef.current = activeProfileId; }, [activeProfileId]);
+  const refreshDevicesRef = useRef<() => Promise<void>>(async () => {});
+  const profileMismatchRetriesRef = useRef(0);
+  const profileMismatchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (profileMismatchTimerRef.current) clearTimeout(profileMismatchTimerRef.current);
+  }, []);
   const pushLayoutRef = useRef<((snap: LayoutHistorySnapshot) => void) | null>(null);
   const captureLayoutRef = useRef<(powerIds: string[]) => LayoutPart>(() => ({ layouts: {}, power: {}, activeId: null, powerIds: [] }));
   const captureLookRef = useRef<(touch: LookTouch) => LookParts>(() => ({}));
@@ -682,18 +693,22 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   // editor to remount even when the deviceId doesn't change, so load() re-fires.
   const [compositionEpoch, setCompositionEpoch] = useState(0);
   const handleCompositionChanged = useCallback(async (hubId: string) => {
+    const gen = ++deviceFetchGenRef.current;
     const data = await fetchLightingDevices();
-    if (!data) return;
-    hiddenDeviceIdsRef.current = hiddenCardIds(data);
-    setDeviceGroups(data.groups ?? []);
-    setDeviceStacks(data.stacks ?? []);
-    stacksLoadedRef.current = true;
+    if (!data || isOtherProfileResponse(data.activeProfileId, activeProfileIdRef.current)) return;
     const next = (data.devices ?? []).map(d => ({
       ...d,
       canvasW: Math.max(60, d.canvasW),
       canvasH: Math.max(60, d.canvasH),
     }));
-    setDevices(next);
+    // A newer fetch owns the list; this one still retargets the editor below.
+    if (gen === deviceFetchGenRef.current) {
+      hiddenDeviceIdsRef.current = hiddenCardIds(data);
+      setDeviceGroups(data.groups ?? []);
+      setDeviceStacks(data.stacks ?? []);
+      stacksLoadedRef.current = true;
+      setDevices(next);
+    }
     // Re-target the editor to the hub's first device. Match on parentDeviceId
     // (the exact hub identity each card carries) so a multi-hub setup can't be
     // mis-targeted by a shared id prefix.
@@ -1976,8 +1991,20 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   // rescan completion has no topic frame, so we piggyback on rgb.scanning
   // transitioning back to false (useServiceState polls for that flip).
   const refreshDevices = useCallback(async () => {
+    const gen = ++deviceFetchGenRef.current;
     const data = await fetchLightingDevices();
-    if (!data || deviceDraggingRef.current) return;
+    if (!data || gen !== deviceFetchGenRef.current) return;
+    if (isOtherProfileResponse(data.activeProfileId, activeProfileIdRef.current)) {
+      // Read under another profile than the page shows: drop it and ask again shortly.
+      if (profileMismatchRetriesRef.current < PROFILE_MISMATCH_MAX_RETRIES) {
+        profileMismatchRetriesRef.current++;
+        if (profileMismatchTimerRef.current) clearTimeout(profileMismatchTimerRef.current);
+        profileMismatchTimerRef.current = setTimeout(() => { void refreshDevicesRef.current(); }, PROFILE_MISMATCH_RETRY_MS);
+      }
+      return;
+    }
+    profileMismatchRetriesRef.current = 0;
+    if (deviceDraggingRef.current) return;
     hiddenDeviceIdsRef.current = hiddenCardIds(data);
     const devices = (data.devices ?? []).map(d => ({
       ...d,
@@ -1992,11 +2019,21 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     void refreshColorAdjust();
   }, [refreshKeyReactive, refreshColorAdjust]);
 
+  useEffect(() => { refreshDevicesRef.current = refreshDevices; }, [refreshDevices]);
+
   useEffect(() => {
     if (!serviceOnline) return;
     void refreshDevices();
     void refreshPins();
   }, [serviceOnline, activeProfileId, refreshDevices, refreshPins]);
+
+  const socketConnected = useMultiplex()?.connected ?? false;
+  const wasSocketConnectedRef = useRef(socketConnected);
+  useEffect(() => {
+    // Frames missed while the socket was down are not replayed, so a reopen resyncs the list.
+    if (serviceOnline && socketConnected && !wasSocketConnectedRef.current) void refreshDevices();
+    wasSocketConnectedRef.current = socketConnected;
+  }, [serviceOnline, socketConnected, refreshDevices]);
 
   useEffect(() => {
     if (!serviceOnline) return;
