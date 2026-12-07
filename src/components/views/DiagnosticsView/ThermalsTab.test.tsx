@@ -54,7 +54,7 @@ vi.mock('../../../lib/i18n', () => ({
 }));
 vi.mock('../../../panel/widgets/monitoring/picker/SensorPicker', () => ({
   useSensorLookup: () => ({
-    sensors: [], extras: {}, networkSensors: [],
+    sensors: [], extras: { batteries: [] }, networkSensors: [],
     resolve: (_c: string, id: string) => (id === 'cpu/temp/0' ? { id, name: 'Sensor', type: 'Temperature', value: 62, parent: { name: 'CPU' } } : undefined),
   }),
 }));

@@ -4,6 +4,8 @@ import { CATEGORY_LABEL_KEYS } from '../../../panel/widgets/monitoring/sensorPic
 import { bareSensorLabel } from '../../../panel/widgets/monitoring/sensorNames';
 import { smartSensorOptionLabel } from '../../../panel/widgets/monitoring/sensorCategories';
 import type { DeviceKey } from '../../../panel/widgets/monitoring/perfSlots';
+import type { HardwareSensor } from '../../../hooks/useSensors';
+import type { ExtrasComponent } from '../../../hooks/useSensorExtras';
 import type { Language } from '../../../lib/settings';
 import { pluralKey } from '../../../lib/pluralKey';
 import { statusColor, statusLabelKey } from './diagnosticsHelpers';
@@ -15,7 +17,7 @@ export interface AlertUnitPrefs { monitoringTempUnit: TempUnit; numberFormat: Nu
 export const ALERT_SENSOR_TYPES = ['Temperature', 'Current', 'Power', 'Voltage', 'Fan', 'Load', 'Clock', 'Control', 'Level', 'Data', 'Throughput'] as const;
 
 /** Resolver categories the service can re-find a sensor in. */
-export const ALERT_SENSOR_CATEGORIES = ['cpu', 'gpu', 'memory', 'motherboard', 'storage', 'smart', 'psu', 'cooler'] as const;
+export const ALERT_SENSOR_CATEGORIES = ['cpu', 'gpu', 'memory', 'motherboard', 'storage', 'smart', 'psu', 'cooler', 'battery'] as const;
 
 
 export const DEFAULT_RAISE_SECONDS = 5;
@@ -212,6 +214,21 @@ export function defaultRule(sensor: SensorRef, observed: number | null): NewSens
     showInHealth: true,
     repeatMinutes: 0,
   };
+}
+
+/** Charge percent the Low battery preset alerts below. */
+export const LOW_BATTERY_PERCENT = 20;
+
+/** The Low battery preset: a lower limit on the first battery level sensor no rule tracks yet; null when none is left. */
+export function lowBatteryPreset(batteries: readonly ExtrasComponent[], rules: readonly SensorAlertRule[]): NewSensorAlertRule | null {
+  for (const component of batteries) {
+    const level: HardwareSensor | undefined = component.sensors.find(s => s.type === 'Level' && s.id.endsWith('/level'));
+    if (!level) continue;
+    const ref = sensorRefOf('battery', level);
+    if (findTrackedRule(rules, ref)) continue;
+    return { ...defaultRule(ref, level.value), low: LOW_BATTERY_PERCENT, high: null };
+  }
+  return null;
 }
 
 /** The limit a freshly enabled side starts at: a fifth beyond the reading, kept a gap clear of the other limit. Not clamped to the bounds, since the track widens to it. */
