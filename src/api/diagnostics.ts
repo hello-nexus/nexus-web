@@ -351,8 +351,9 @@ export function fetchDiagnosticsSystem(opts?: DiagnosticsFetchOptions): Promise<
   return withMockFallback(withRefreshParam('/diagnostics/system', opts?.force), mock => mock.mockDiagnosticsSystem());
 }
 
-/** hours is clamped server-side to 1..336; the range picker only ever sends
- *  24, 72, 168, or 336. date (YYYY-MM-DD, service-host-local calendar day)
+/** hours is clamped server-side (an older service tops out at 336, a newer
+ *  one at the retention setting). The incident picker sends 24, 72, 168 or
+ *  336; the Cooling chart sends its range preset's span. date (YYYY-MM-DD, service-host-local calendar day)
  *  is mutually exclusive with hours and 400s server-side if malformed,
  *  in the future, or older than the response's retentionDays. */
 export function fetchDiagnosticsTemperatures(query: DiagnosticsTemperatureQuery): Promise<DiagnosticsFetchResult<DiagnosticsTemperaturesResponse>> {

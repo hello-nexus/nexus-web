@@ -219,13 +219,20 @@ describe('CoolingHistorySection', () => {
     expect(setRange).toHaveBeenCalledWith('24h');
   });
 
-  it('caps the range presets at the episode lookback even when retention is longer', () => {
+  it('offers the presets that fit the retention, including the long ones', () => {
     stubGeometry();
     renderSection({ history: { series: SAMPLE_SERIES, rangeKey: '3h', retentionDays: 365 } });
     fireEvent.click(screen.getByRole('button', { name: 'monitoring.history.rangeAriaLabel' }));
+    expect(screen.getByRole('option', { name: 'monitoring.history.range.30d' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'monitoring.history.range.1y' })).toBeInTheDocument();
+  });
+
+  it('hides the presets longer than the retention', () => {
+    stubGeometry();
+    renderSection({ history: { series: SAMPLE_SERIES, rangeKey: '3h', retentionDays: 7 } });
+    fireEvent.click(screen.getByRole('button', { name: 'monitoring.history.rangeAriaLabel' }));
     expect(screen.getByRole('option', { name: 'monitoring.history.range.7d' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'monitoring.history.range.30d' })).toBeNull();
-    expect(screen.queryByRole('option', { name: 'monitoring.history.range.1y' })).toBeNull();
   });
 
   it('the range control becomes a zoom-out reset button when rangeKey is custom, restoring the last preset on click', () => {

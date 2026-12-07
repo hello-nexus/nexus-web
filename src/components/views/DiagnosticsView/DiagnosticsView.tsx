@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ClipboardList, HardDrive, Gauge, MemoryStick, ShieldCheck } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import type { ConnectionState } from '../../../hooks/useServiceStatus';
@@ -27,7 +27,7 @@ import { SummaryTab } from './SummaryTab';
 import { INITIAL_THERMALS_SELECTION, parseWatchlistLink, type ThermalsSelection } from './thermalsHelpers';
 import { SENSOR_HISTORY_OPTIONS, SENSOR_HISTORY_QUERY } from './sensorHistoryHelpers';
 import { fetchSensorAlertHistory } from '../../../api/diagnosticsAlerts';
-import { COOLING_EPISODE_HOURS, COOLING_HISTORY_SERIES_QUERY } from './coolingHistoryHelpers';
+import { COOLING_HISTORY_SERIES_QUERY, coolingEpisodeHours } from './coolingHistoryHelpers';
 import { DEFAULT_INCIDENT_RANGE_HOURS, type IncidentRangeHours } from './incidentTimelineHelpers';
 import { type DiagnosticsTab, visibleDiagnosticsTabs } from './diagnosticsHelpers';
 import styles from './DiagnosticsView.module.scss';
@@ -46,13 +46,6 @@ interface DiagnosticsViewProps {
 }
 
 const INCIDENT_WINDOW_DAYS = 30;
-
-// The Cooling tab's chart bands solely need the sustained-high-temperature
-// episodes, from a fixed lookback that CoolingHistorySection also caps its
-// range presets to (the chart has no bands beyond it). A module-level constant
-// keeps the query's identity stable across renders, which
-// useDiagnosticsTemperatures's refetch effect requires.
-const COOLING_EPISODES_QUERY: DiagnosticsTemperatureQuery = { hours: COOLING_EPISODE_HOURS };
 
 export function DiagnosticsView({ serviceOnline, connectionState, platform, tab: routeTab, onTabChange, onOpenCooling, onOpenCoolingFan, navKey }: DiagnosticsViewProps) {
   const { t } = useTranslation();
@@ -99,12 +92,6 @@ export function DiagnosticsView({ serviceOnline, connectionState, platform, tab:
   const system = useDiagnosticsResource(serviceOnline, fetchDiagnosticsSystem);
   const incidents = useDiagnosticsResource(serviceOnline, useCallback(() => fetchDiagnosticsIncidents(INCIDENT_WINDOW_DAYS), []));
 
-  // Solely feeds the Cooling chart's sustained-high-temperature bands (see
-  // COOLING_EPISODES_QUERY above) - fetched regardless of the active tab,
-  // like every other resource on this page, so anyMocked/anyLoading and a
-  // "refresh all" both stay accurate from the Summary tab too.
-  const temperatures = useDiagnosticsTemperatures(serviceOnline, COOLING_EPISODES_QUERY);
-
   // The charts scrub via their own viewports, independent of any range/day
   // state here - only the one the Thermals tab is showing is active (its
   // live-tail poll runs every second, wasteful to keep running on every other
@@ -115,6 +102,17 @@ export function DiagnosticsView({ serviceOnline, connectionState, platform, tab:
   const sensorHistory = useMetricHistory(serviceOnline && isThermalsTab, isThermalsTab ? SENSOR_HISTORY_QUERY : '', fetchSensorAlertHistory, SENSOR_HISTORY_OPTIONS);
   const allChart = isThermalsTab && thermalsSelection.group === 'thermals';
   const coolingHistory = useMetricHistory(serviceOnline && allChart, allChart ? COOLING_HISTORY_SERIES_QUERY : '');
+
+  // Solely feeds the Cooling chart's sustained-high-temperature bands. The
+  // lookback follows the chart's selected range preset, so it refetches once
+  // per preset change, not per scrub frame. Fetched regardless of the active
+  // tab, like every other resource on this page, so anyMocked/anyLoading and
+  // a "refresh all" both stay accurate from the Summary tab too. The memo
+  // keeps the query's identity stable, which useDiagnosticsTemperatures's
+  // refetch effect requires.
+  const episodeHours = coolingEpisodeHours(coolingHistory.lastPresetKey);
+  const episodesQuery = useMemo<DiagnosticsTemperatureQuery>(() => ({ hours: episodeHours }), [episodeHours]);
+  const temperatures = useDiagnosticsTemperatures(serviceOnline, episodesQuery);
 
   // The System tab's incident timeline uses a relative-range / specific-day
   // model, kept here so it persists across tab switches. Range filtering is

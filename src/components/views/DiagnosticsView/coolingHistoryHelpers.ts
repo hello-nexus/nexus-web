@@ -5,6 +5,7 @@
 // metricHistoryHelpers.ts.
 import type { MetricHistoryKind, MetricHistorySeries } from '../../../api/monitoringHistory';
 import type { TimeSeriesPoint, TimeSeriesSeries } from '../../common/TimeSeriesChart/TimeSeriesChart';
+import { RANGE_OPTIONS, type PresetKey } from '../../../panel/widgets/monitoring/page/metricHistoryHelpers';
 import { temperatureSeriesColor } from './temperatureHelpers';
 
 /** The `series=` csv requested from GET /monitoring/history for this chart:
@@ -12,10 +13,14 @@ import { temperatureSeriesColor } from './temperatureHelpers';
  *  band rendered underneath. */
 export const COOLING_HISTORY_SERIES_QUERY = 'cpu-temp,gpu-temp,mem-temp,drive-temp,fan';
 
-/** The sustained-high-temperature episodes behind the chart bands come from
- *  one fixed lookback, so the chart's range presets stop at that same span. */
-export const COOLING_EPISODE_HOURS = 168;
-export const COOLING_MAX_RANGE_DAYS = COOLING_EPISODE_HOURS / 24;
+const COOLING_EPISODE_MIN_HOURS = 24;
+
+/** The lookback, in hours, of the high-temperature episodes behind the chart
+ *  bands: the span of the chart's selected range preset, never under a day. */
+export function coolingEpisodeHours(presetKey: PresetKey): number {
+  const windowMs = RANGE_OPTIONS.find(o => o.key === presetKey)?.windowMs ?? 0;
+  return Math.max(COOLING_EPISODE_MIN_HOURS, Math.ceil(windowMs / 3_600_000));
+}
 
 type CoolingTempKind = 'cpu-temp' | 'gpu-temp' | 'mem-temp' | 'drive-temp';
 

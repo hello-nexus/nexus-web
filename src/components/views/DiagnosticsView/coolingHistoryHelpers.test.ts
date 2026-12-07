@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   COOLING_HISTORY_SERIES_QUERY,
+  coolingEpisodeHours,
   coolingSilhouettePoints,
   toCoolingTempChartSeries,
 } from './coolingHistoryHelpers';
@@ -14,6 +15,19 @@ function series(id: string, kind: MetricHistorySeries['kind'], points: MetricHis
 describe('COOLING_HISTORY_SERIES_QUERY', () => {
   it('requests every temperature kind plus fan speed', () => {
     expect(COOLING_HISTORY_SERIES_QUERY).toBe('cpu-temp,gpu-temp,mem-temp,drive-temp,fan');
+  });
+});
+
+describe('coolingEpisodeHours', () => {
+  it('follows the selected preset span', () => {
+    expect(coolingEpisodeHours('7d')).toBe(168);
+    expect(coolingEpisodeHours('30d')).toBe(720);
+    expect(coolingEpisodeHours('1y')).toBe(365 * 24);
+  });
+
+  it('never asks for less than a day', () => {
+    expect(coolingEpisodeHours('30m')).toBe(24);
+    expect(coolingEpisodeHours('3h')).toBe(24);
   });
 });
 

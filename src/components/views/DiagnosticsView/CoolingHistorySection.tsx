@@ -23,7 +23,7 @@ import {
   formatSelectedFrameTime,
 } from '../../../panel/widgets/monitoring/page/metricHistoryHelpers';
 import { episodeBand, formatTemperatureCelsius } from './temperatureHelpers';
-import { COOLING_MAX_RANGE_DAYS, coolingSilhouettePoints, toCoolingTempChartSeries } from './coolingHistoryHelpers';
+import { coolingSilhouettePoints, toCoolingTempChartSeries } from './coolingHistoryHelpers';
 import styles from './CoolingHistorySection.module.scss';
 // The chart block shares the Monitoring page's surface, range row and brush styles instead of copying them.
 import chartStyles from '../../../panel/widgets/monitoring/page/MetricHistorySection.module.scss';
@@ -126,7 +126,7 @@ export function CoolingHistorySection({
     }];
   }, [rpmPoints, currentRpmLabel]);
 
-  const rangeOptions = rangeOptionsWithin(Math.min(history.retentionDays, COOLING_MAX_RANGE_DAYS)).map(o => ({ value: o.key, label: t(o.labelKey) }));
+  const rangeOptions = rangeOptionsWithin(history.retentionDays).map(o => ({ value: o.key, label: t(o.labelKey) }));
   const edgeLabelFormat = (edgeT: number) => new Date(edgeT).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: hour12OptionFor(timeFormat) });
   const ariaValueText = (from: number, to: number) => `${edgeLabelFormat(from)} - ${edgeLabelFormat(to)}`;
 
