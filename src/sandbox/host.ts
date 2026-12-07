@@ -8,7 +8,7 @@ import { ThreadMessagePort, retain, release } from '@quilted/threads';
 import { composeSdkWorkerSource } from './sandboxBoot';
 import { proxyFetch } from './proxyClient';
 import { flattenFrameForWorker, type FlatReading } from './sensorFlatten';
-import { trackReceiver, noteSandboxMessage, diagMsgStart, diagMsgEnd, instrumentReceiver } from '../diag/frameProbe';
+import { trackReceiver, noteSandboxMessage, diagMsgStart, diagMsgEnd } from '../diag/frameProbe';
 import * as monitoringStore from '../lib/monitoringStore';
 import { reportAppError, workerFaultError } from '../telemetry/appErrorReporting';
 import type { AppDataDoc, AppDataPutResult, AudioPlay, WidgetDisplay } from '../../sdk/runtime/context';
@@ -248,7 +248,7 @@ export function spawnSandboxedWidget(runtimeUrl: string, entryUrl: string, conte
   channel.port1.addEventListener?.('message', diagMsgStart);
   const remote = ThreadMessagePort.import<RemoteWidgetImports>(channel.port1);
   channel.port1.addEventListener?.('message', (e: MessageEvent) => { diagMsgEnd(); noteSandboxMessage(e.data); });
-  instrumentReceiver(receiver);
+  channel.port1.start();
   const untrack = trackReceiver(receiver);
 
   let disposed = false;

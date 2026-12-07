@@ -6,7 +6,7 @@ import { ROOT_ID, NODE_TYPE_ELEMENT, MUTATION_TYPE_INSERT_CHILD } from '@remote-
 afterEach(() => { cleanup(); window.history.replaceState({}, '', '/'); vi.resetModules(); });
 
 describe('frameProbe phase counters on a panel path', () => {
-  it('counts mutations, sprite renders and message spans', async () => {
+  it('counts sprite renders and message spans', async () => {
     window.history.replaceState({}, '', '/panel');
     vi.resetModules();
     const probe = await import('../frameProbe');
@@ -14,7 +14,6 @@ describe('frameProbe phase counters on a panel path', () => {
     expect(probe.DIAG_ON).toBe(true);
 
     const receiver = new RemoteReceiver();
-    probe.instrumentReceiver(receiver);
     probe.diagMsgStart({ timeStamp: performance.now() });
     act(() => {
       receiver.connection.mutate([[MUTATION_TYPE_INSERT_CHILD, ROOT_ID, {
@@ -25,7 +24,6 @@ describe('frameProbe phase counters on a panel path', () => {
     render(<RemoteTree receiver={receiver} />);
     probe.diagMsgEnd();
 
-    expect(probe.counters.nMut).toBe(1);
     expect(probe.counters.nMsg).toBe(1);
     expect(probe.counters.nRnd).toBeGreaterThan(0);
     expect(probe.counters.nSpr).toBeGreaterThan(0);

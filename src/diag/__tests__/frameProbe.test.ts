@@ -23,13 +23,13 @@ describe('frameProbe formatting', () => {
 describe('phase lines', () => {
   it('derives other from the long-task total and stays within 64 chars', () => {
     const { surface, transport } = formatPhases({
-      msg: 12345.6, mut: 12345, rnd: 12345, spr: 12345, img: 12345, longTaskMs: 29999, rn: 99999, sn: 99999, mn: 99999, qAvg: 123, qMax: 12345,
+      msg: 12345.6, rnd: 12345, spr: 12345, img: 12345, longTaskMs: 29999, rn: 99999, sn: 99999, mn: 99999, qAvg: 123, qMax: 12345,
     });
     expect(surface.length).toBeLessThanOrEqual(64);
     expect(transport.length).toBeLessThanOrEqual(64);
-    const lo = formatPhases({ msg: 10, mut: 5, rnd: 20, spr: 30, img: 5, longTaskMs: 100, rn: 1, sn: 1, mn: 1, qAvg: 0, qMax: 0 });
-    expect(lo.surface).toContain('other=30');
-    expect(formatPhases({ msg: 500, mut: 0, rnd: 0, spr: 0, img: 0, longTaskMs: 10, rn: 0, sn: 0, mn: 0, qAvg: 0, qMax: 0 }).surface).toContain('other=0');
+    const lo = formatPhases({ msg: 10, rnd: 20, spr: 30, img: 5, longTaskMs: 100, rn: 1, sn: 1, mn: 1, qAvg: 0, qMax: 0 });
+    expect(lo.surface).toContain('other=35');
+    expect(formatPhases({ msg: 500, rnd: 0, spr: 0, img: 0, longTaskMs: 10, rn: 0, sn: 0, mn: 0, qAvg: 0, qMax: 0 }).surface).toContain('other=0');
   });
 
   it('keeps the image and dom lines within 64 chars', () => {

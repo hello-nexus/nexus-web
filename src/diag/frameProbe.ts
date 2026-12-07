@@ -50,13 +50,13 @@ export const toggles: ReadonlySet<string> = readToggles();
 
 // Phase accounting is self time: a span nested in another (a React render
 // flushed in a microtask inside the message span) is subtracted from its parent.
-export type Phase = 'msg' | 'mut' | 'rnd' | 'spr' | 'img';
-const acc: Record<Phase, number> = { msg: 0, mut: 0, rnd: 0, spr: 0, img: 0 };
+export type Phase = 'msg' | 'rnd' | 'spr' | 'img';
+const acc: Record<Phase, number> = { msg: 0, rnd: 0, spr: 0, img: 0 };
 const childAcc: number[] = [0];
 let depth = 0;
 
 export const counters = {
-  nMsg: 0, nMut: 0, nRnd: 0, nSpr: 0,
+  nMsg: 0, nRnd: 0, nSpr: 0,
   qSum: 0, qMax: 0,
   imgNew: 0, imgHit: 0, imgChg: 0, imgTimeout: 0, decN: 0, decMs: 0, decFail: 0,
   waterSrc: 0,
@@ -84,20 +84,6 @@ export function timedRender<P, R>(phase: Phase, countKey: 'nRnd' | 'nSpr', fn: (
     const t0 = diagBegin();
     try { return fn(p); } finally { counters[countKey] += 1; diagEnd(phase, t0); }
   };
-}
-
-/** Times each tree mutation batch the worker sends; a no-op when the probe is off or the connection is sealed. */
-export function instrumentReceiver(receiver: RemoteReceiver): void {
-  if (!DIAG_ON) return;
-  try {
-    const conn = receiver.connection;
-    const mutate = conn.mutate.bind(conn);
-    conn.mutate = ((records: Parameters<typeof mutate>[0]) => {
-      const t0 = diagBegin();
-      counters.nMut += 1;
-      try { return mutate(records); } finally { diagEnd('mut', t0); }
-    }) as typeof conn.mutate;
-  } catch { /* leave the connection as it was */ }
 }
 
 /** Marks the start of the sandbox port message listeners; the matching end is diagMsgEnd. */
@@ -174,7 +160,7 @@ export function formatProbe(w: FrameWindow): { surface: string; transport: strin
 }
 
 export interface PhaseWindow {
-  msg: number; mut: number; rnd: number; spr: number; img: number;
+  msg: number; rnd: number; spr: number; img: number;
   longTaskMs: number; rn: number; sn: number; mn: number; qAvg: number; qMax: number;
 }
 
@@ -182,10 +168,10 @@ const r0 = (v: number) => String(Math.round(v));
 
 /** Phase self times in ms; other is the long-task total no phase claims (style, layout, paint, raster, clone). */
 export function formatPhases(w: PhaseWindow): { surface: string; transport: string } {
-  const sum = w.msg + w.mut + w.rnd + w.spr + w.img;
+  const sum = w.msg + w.rnd + w.spr + w.img;
   const other = Math.max(0, w.longTaskMs - sum);
   return {
-    surface: `ph msg=${r0(w.msg)} mut=${r0(w.mut)} rnd=${r0(w.rnd)} spr=${r0(w.spr)} img=${r0(w.img)} other=${r0(other)}`,
+    surface: `ph msg=${r0(w.msg)} rnd=${r0(w.rnd)} spr=${r0(w.spr)} img=${r0(w.img)} other=${r0(other)}`,
     transport: `lt=${r0(w.longTaskMs)} sum=${r0(sum)} rn=${w.rn} sn=${w.sn} mn=${w.mn} q=${r0(w.qAvg)}/${r0(w.qMax)}`,
   };
 }
