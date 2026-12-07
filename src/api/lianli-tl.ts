@@ -41,10 +41,14 @@ export interface LianLiTlLighting {
   maxColors: number;
   /** The fans play the motherboard ARGB header. Absent on an older service. */
   argbSync?: boolean;
+  /** The motherboard header feeding the sync cable; the service sizes it for the fan chain. */
+  argbSyncSource?: string | null;
+  /** Headers long enough for the longest fan chain. Empty or absent: sync stays a plain switch. */
+  argbSyncSources?: { id: string; name: string }[];
 }
 
 export type LianLiTlLightingPatch = Partial<
-  Pick<LianLiTlLighting, 'mode' | 'speed' | 'direction' | 'brightness' | 'scope' | 'colors' | 'argbSync'>
+  Pick<LianLiTlLighting, 'mode' | 'speed' | 'direction' | 'brightness' | 'scope' | 'colors' | 'argbSync' | 'argbSyncSource'>
 >;
 
 export function getLianLiTlLighting(): Promise<LianLiTlLighting | null> {
