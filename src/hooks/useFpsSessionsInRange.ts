@@ -38,6 +38,17 @@ export function completeFromOf(sessions: readonly FpsRangeSession[]): number | n
   return Math.min(...sessions.map(s => s.startedUtcMs));
 }
 
+/** Folds a live-tail reply into the cached list by session id, newest first,
+ *  re-flagging which session is still running. */
+export function mergeTailSessions(cached: readonly FpsOverlaySession[], tail: readonly FpsRangeSession[], nowMs: number): FpsOverlaySession[] {
+  const byId = new Map<string, FpsRangeSession>();
+  for (const s of cached) byId.set(s.id, s);
+  for (const s of tail) byId.set(s.id, s);
+  return [...byId.values()]
+    .sort((a, b) => b.startedUtcMs - a.startedUtcMs)
+    .map(s => ({ ...s, inProgress: nowMs - s.endedUtcMs <= LIVE_REFRESH_MS }));
+}
+
 function sameSessions(a: readonly FpsOverlaySession[], b: readonly FpsOverlaySession[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
@@ -124,14 +135,35 @@ export function useFpsSessionsInRange(domain: readonly [number, number], enabled
   const domainRef = useRef<readonly [number, number]>(domain);
   useEffect(() => { domainRef.current = [from, to]; }, [from, to]);
 
+  // The periodic refresh asks only for the live tail and folds it into the
+  // cached list, so the big-limit fetch of the whole window runs on a domain
+  // change alone. Without a successful first fetch it retries the whole window.
+  const refreshTail = useCallback(() => {
+    const covered = coveredRef.current;
+    const [f, t] = domainRef.current;
+    if (covered === null) {
+      load(f, t, true);
+      return;
+    }
+    const nowMs = Date.now();
+    if (t < nowMs - COVERAGE_SLACK_MS) return;
+    const seq = seqRef.current;
+    void (async () => {
+      const result = await fetchFpsSessionsInRange(Math.max(covered[0], nowMs - COVERAGE_SLACK_MS), nowMs);
+      if (!mountedRef.current || seq !== seqRef.current || result === null || coveredRef.current === null) return;
+      coveredRef.current = [coveredRef.current[0], Math.max(coveredRef.current[1], t)];
+      setSessions(prev => {
+        const next = mergeTailSessions(prev, result.sessions, Date.now());
+        return sameSessions(prev, next) ? prev : next;
+      });
+    })();
+  }, [load]);
+
   useEffect(() => {
     if (!enabled) return;
-    const id = window.setInterval(() => {
-      const [f, t] = domainRef.current;
-      load(f, t, true);
-    }, LIVE_REFRESH_MS);
+    const id = window.setInterval(refreshTail, LIVE_REFRESH_MS);
     return () => window.clearInterval(id);
-  }, [enabled, load]);
+  }, [enabled, refreshTail]);
 
   return { sessions, completeFromMs, loading };
 }

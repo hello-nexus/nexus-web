@@ -19,15 +19,26 @@ describe('COOLING_HISTORY_SERIES_QUERY', () => {
 });
 
 describe('coolingEpisodeHours', () => {
-  it('follows the selected preset span', () => {
-    expect(coolingEpisodeHours('7d')).toBe(168);
-    expect(coolingEpisodeHours('30d')).toBe(720);
-    expect(coolingEpisodeHours('1y')).toBe(365 * 24);
+  const HOUR = 3_600_000;
+  const DAY = 24 * HOUR;
+  const NOW = 100 * DAY;
+
+  it('reaches the strip start, rounded up to whole days', () => {
+    expect(coolingEpisodeHours(NOW - 30 * DAY, NOW, 365)).toBe(720);
+    expect(coolingEpisodeHours(NOW - 30 * DAY - HOUR, NOW, 365)).toBe(744);
+  });
+
+  it('keeps a strip that is a whole number of days wide in its own step despite clock skew', () => {
+    expect(coolingEpisodeHours(NOW - 7 * DAY - 5_000, NOW, 365)).toBe(168);
   });
 
   it('never asks for less than a day', () => {
-    expect(coolingEpisodeHours('30m')).toBe(24);
-    expect(coolingEpisodeHours('3h')).toBe(24);
+    expect(coolingEpisodeHours(NOW - 30 * 60_000, NOW, 365)).toBe(24);
+  });
+
+  it('never asks past the retention', () => {
+    expect(coolingEpisodeHours(0, NOW, 7)).toBe(168);
+    expect(coolingEpisodeHours(NOW - 400 * DAY, NOW, 90)).toBe(2160);
   });
 });
 

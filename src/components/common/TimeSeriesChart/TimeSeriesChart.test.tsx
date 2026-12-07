@@ -1344,5 +1344,15 @@ describe('TimeSeriesChart', () => {
       fireEvent.focus(screen.getByRole('button'));
       expect(screen.getByText('custom: chrome.exe opened')).toBeInTheDocument();
     });
+
+    it('caps a dense cluster\'s tooltip at a fixed line count and ends with a more line', () => {
+      const events = Array.from({ length: 15 }, (_, i) => tlEvent(`e${i}`, 0, { label: `event-${i}` }));
+      render(<TimeSeriesChart series={makeSeries()} {...baseProps} events={events} />);
+      fireEvent.focus(screen.getByRole('button'));
+      expect(screen.getByText(/event-0/)).toBeInTheDocument();
+      expect(screen.getByText(/event-11/)).toBeInTheDocument();
+      expect(screen.queryByText(/event-12/)).toBeNull();
+      expect(screen.getByText(/diagnostics\.summary\.more/)).toBeInTheDocument();
+    });
   });
 });

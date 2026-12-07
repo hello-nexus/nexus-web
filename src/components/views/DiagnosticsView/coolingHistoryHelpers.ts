@@ -5,7 +5,6 @@
 // metricHistoryHelpers.ts.
 import type { MetricHistoryKind, MetricHistorySeries } from '../../../api/monitoringHistory';
 import type { TimeSeriesPoint, TimeSeriesSeries } from '../../common/TimeSeriesChart/TimeSeriesChart';
-import { RANGE_OPTIONS, type PresetKey } from '../../../panel/widgets/monitoring/page/metricHistoryHelpers';
 import { temperatureSeriesColor } from './temperatureHelpers';
 
 /** The `series=` csv requested from GET /monitoring/history for this chart:
@@ -14,12 +13,20 @@ import { temperatureSeriesColor } from './temperatureHelpers';
 export const COOLING_HISTORY_SERIES_QUERY = 'cpu-temp,gpu-temp,mem-temp,drive-temp,fan';
 
 const COOLING_EPISODE_MIN_HOURS = 24;
+const COOLING_EPISODE_STEP_HOURS = 24;
+// Live-tail clock skew must not tip a strip that is exactly a whole number of
+// steps wide into the next step.
+const COOLING_EPISODE_SKEW_MS = 60_000;
 
 /** The lookback, in hours, of the high-temperature episodes behind the chart
- *  bands: the span of the chart's selected range preset, never under a day. */
-export function coolingEpisodeHours(presetKey: PresetKey): number {
-  const windowMs = RANGE_OPTIONS.find(o => o.key === presetKey)?.windowMs ?? 0;
-  return Math.max(COOLING_EPISODE_MIN_HOURS, Math.ceil(windowMs / 3_600_000));
+ *  bands: from the seek-bar strip's start to now, rounded up to a coarse step
+ *  so the query stays stable while the strip slides, within [a day, the
+ *  retention]. The strip, not the preset, bounds what the chart can show: a
+ *  drag-select rebuilds it around the selection without changing the preset. */
+export function coolingEpisodeHours(stripStartMs: number, nowMs: number, retentionDays: number): number {
+  const spanHours = Math.max(0, nowMs - stripStartMs - COOLING_EPISODE_SKEW_MS) / 3_600_000;
+  const stepped = Math.ceil(spanHours / COOLING_EPISODE_STEP_HOURS) * COOLING_EPISODE_STEP_HOURS;
+  return Math.min(Math.max(COOLING_EPISODE_MIN_HOURS, stepped), Math.max(COOLING_EPISODE_MIN_HOURS, retentionDays * 24));
 }
 
 type CoolingTempKind = 'cpu-temp' | 'gpu-temp' | 'mem-temp' | 'drive-temp';

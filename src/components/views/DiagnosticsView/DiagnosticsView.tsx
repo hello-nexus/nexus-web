@@ -104,13 +104,14 @@ export function DiagnosticsView({ serviceOnline, connectionState, platform, tab:
   const coolingHistory = useMetricHistory(serviceOnline && allChart, allChart ? COOLING_HISTORY_SERIES_QUERY : '');
 
   // Solely feeds the Cooling chart's sustained-high-temperature bands. The
-  // lookback follows the chart's selected range preset, so it refetches once
-  // per preset change, not per scrub frame. Fetched regardless of the active
+  // lookback reaches the seek-bar strip's start in coarse steps, so it
+  // refetches when the strip grows past a step, not per scrub frame. Fetched regardless of the active
   // tab, like every other resource on this page, so anyMocked/anyLoading and
   // a "refresh all" both stay accurate from the Summary tab too. The memo
   // keeps the query's identity stable, which useDiagnosticsTemperatures's
-  // refetch effect requires.
-  const episodeHours = coolingEpisodeHours(coolingHistory.lastPresetKey);
+  // refetch effect requires. The strip's own end stands in for the clock
+  // while following, so a stale page clock cannot shorten the lookback.
+  const episodeHours = coolingEpisodeHours(coolingHistory.stripDomain[0], Math.max(now, coolingHistory.stripDomain[1]), coolingHistory.retentionDays);
   const episodesQuery = useMemo<DiagnosticsTemperatureQuery>(() => ({ hours: episodeHours }), [episodeHours]);
   const temperatures = useDiagnosticsTemperatures(serviceOnline, episodesQuery);
 
