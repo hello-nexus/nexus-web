@@ -11,6 +11,7 @@ import { PairPhoneButton } from './PairPhoneModal';
 import { SidebarContextMenu } from './SidebarContextMenu';
 import { SidebarDevicesSection } from './SidebarDevicesSection';
 import { ICON_SIZE } from './sidebarNav';
+import { pinZoneBottom } from './sidebarPinZone';
 import {
   DASHBOARD_APP_KEY,
   appendRecent,
@@ -97,10 +98,9 @@ export function SidebarColumn({
 }: SidebarColumnProps) {
   const { t } = useTranslation();
   const { settings, update } = useUiSettings();
-  // Session-scoped, not a setting: a reopened window keeps the rows, a fresh
+  // Session-scoped, not a setting: a reopened window keeps the row, a fresh
   // service start does not (see useSessionRecents).
   const { recents: storedRecentsRaw, loaded: recentsLoaded, setRecents } = useSessionRecents(online);
-
   // The APPS section header IS the Dashboard entry; there's no separate
   // "Dashboard" row. The pinned-apps list below is the user-ordered tail.
   // sanitizePinnedTail() drops unknown / duplicate server keys so a stale
@@ -116,7 +116,8 @@ export function SidebarColumn({
 
   // Right-click context menu state. Held here so the menu portal dismisses
   // on outside click without each row tracking its own open state. `pinned`
-  // picks the menu: a pinned row offers Unpin; a lower row offers Pin.
+  // picks the menu: a pinned row offers Unpin; the recent row or a More menu
+  // entry offers Pin.
   const [ctxMenu, setCtxMenu] = useState<{ key: string; x: number; y: number; pinned: boolean } | null>(null);
   const handleItemContextMenu = (key: string, event: React.MouseEvent) => {
     setCtxMenu({ key, x: event.clientX, y: event.clientY, pinned: tail.includes(key) });
@@ -124,32 +125,26 @@ export function SidebarColumn({
   const handleUnpin = (key: string) => {
     update({ pinnedSidebarApps: tail.filter(k => k !== key) });
   };
-  // Pinning (menu, or the drag-up-to-pin gesture below) also strips the key
-  // from recents - an app is never shown both above and below the separator.
+  // Pinning strips the key from recents: an app never shows both pinned and as
+  // the recent row.
   const handlePin = (key: string) => {
     if (!isPinnableAppKey(key) || tail.includes(key)) return;
     update({ pinnedSidebarApps: [...tail, key] });
     setRecents(storedRecentsRaw.filter(k => k !== key));
   };
 
-  // The last unpinned app opened (appendRecent caps the list) is the lower row
-  // shown while Show more is collapsed. Excludes anything already pinned -
-  // pinning strips the recents entry, but this filter also guards a list
-  // stored before the pin landed.
+  // The last unpinned app opened (appendRecent caps the list) is the row above
+  // More. The filter guards a list stored before a pin landed.
   const storedRecents = storedRecentsRaw.filter(k => !tail.includes(k));
-  // Render the just-opened app immediately, even a tick before the append
-  // effect below persists it - otherwise navigating to a new unpinned app
-  // flashes an empty slot for one render.
+  // Render the just-opened app immediately, a tick before the effect below
+  // persists it, so a newly opened app never flashes an empty slot.
   const recents = isPinnableAppKey(serviceNavActive) && !tail.includes(serviceNavActive)
     ? appendRecent(storedRecents, serviceNavActive)
     : storedRecents;
 
-  // Persists the FIFO append: stable order, no-op when the app is already in
-  // the list (appendRecent enforces the cap). Waits for the stored list, so
-  // the page a window opens on is appended to it rather than over it. Depends
-  // on the raw arrays - not `tail` / `recents` above, which are freshly
-  // allocated every render and would refire this effect (and loop) on every
-  // render.
+  // Persists the append once the stored list has loaded, so the page a window
+  // opens on is appended to it rather than over it. Depends on the raw arrays:
+  // `tail` / `recents` are reallocated every render and would loop.
   useEffect(() => {
     if (!recentsLoaded || !isPinnableAppKey(serviceNavActive)) return;
     if (sanitizePinnedTail(settings.pinnedSidebarApps).includes(serviceNavActive)) return;
@@ -157,19 +152,16 @@ export function SidebarColumn({
     if (next !== storedRecentsRaw) setRecents(next);
   }, [recentsLoaded, serviceNavActive, settings.pinnedSidebarApps, storedRecentsRaw, setRecents]);
 
-  // Below the separator: every unpinned app, in the user's dragged order, then
-  // the rest by name. Collapsed, only the recent row shows; opening an app
-  // never moves it, so an expanded list keeps its order.
-  const [moreOpen, setMoreOpen] = useState(false);
+  // Every unpinned app, in the saved order, then the rest by name. The recent
+  // row shows above More; the menu lists the others.
   // The marketplace registry is a module-level cache React can't observe;
-  // subscribe while the list is open so an SDK app that finishes loading shows
-  // up. Same pattern as PanelWidgetCatalog.
+  // subscribe so an SDK app that finishes loading shows up. Same pattern as
+  // PanelWidgetCatalog.
   const forceRender = useReducer((r: number) => r + 1, 0)[1];
   useEffect(() => {
-    if (!moreOpen) return;
     if (isMarketplaceRegistryStale()) void loadMarketplaceApps();
     return subscribeMarketplaceRegistry(forceRender);
-  }, [moreOpen, forceRender]);
+  }, [forceRender]);
   const order = settings.sidebarAppOrder;
   const unpinned = listSidebarAppKeys().filter(key => !tail.includes(key));
   // A recent app the catalog doesn't browse (delisted, opened from search).
@@ -178,26 +170,22 @@ export function SidebarColumn({
     ...order.filter(key => unpinned.includes(key)).flatMap(navItem),
     ...unpinned.filter(key => !order.includes(key)).flatMap(navItem).sort((a, b) => a.label.localeCompare(b.label)),
   ];
+  const recentItems = lowerItems.filter(item => recents.includes(item.key));
+  const moreItems = lowerItems.filter(item => !recents.includes(item.key));
 
-  // One drop reorders either side, docks a lower row (it leaves recents) or
-  // undocks a pinned one at the drop slot. Collapsed, the undocked row becomes
-  // the recent so it stays visible - unless the current page is itself
-  // unpinned, which keeps the one collapsed slot.
-  const handleArrange = ({ pinned, lower }: { pinned: string[]; lower: string[] }) => {
-    const patch: { pinnedSidebarApps?: string[]; sidebarAppOrder?: string[] } = {};
-    if (!sameOrder(pinned, tail)) patch.pinnedSidebarApps = pinned;
-    // Docking only removes a key; the saved order changes when a row moves
-    // within the lower list or lands in it. Saved keys not rendered right now
-    // (registry still loading, app briefly uninstalled) keep a slot at the end.
-    const lowerBefore = lowerItems.map(i => i.key).filter(k => lower.includes(k));
-    if (!sameOrder(lower, lowerBefore)) {
-      patch.sidebarAppOrder = [...lower, ...order.filter(k => !lower.includes(k) && !pinned.includes(k))];
-    }
-    if (patch.pinnedSidebarApps || patch.sidebarAppOrder) update(patch);
-    const docked = pinned.find(k => !tail.includes(k));
-    if (docked) setRecents(storedRecentsRaw.filter(k => k !== docked));
-    const undocked = tail.find(k => !pinned.includes(k));
-    if (undocked && !moreOpen) setRecents([undocked]);
+  // A drag inside the More menu reorders the unpinned apps. The recent row keeps
+  // its slot in the full order; saved keys not rendered right now (registry
+  // still loading, app briefly uninstalled) keep a slot at the end.
+  const handleMoreReorder = (menuKeys: string[]) => {
+    const lowerKeys = lowerItems.map(i => i.key);
+    const next = [...menuKeys];
+    lowerKeys.forEach((key, i) => { if (recents.includes(key)) next.splice(Math.min(i, next.length), 0, key); });
+    if (sameOrder(next, lowerKeys)) return;
+    update({ sidebarAppOrder: [...next, ...order.filter(k => !next.includes(k) && !tail.includes(k))] });
+  };
+
+  const handleArrange = (pinned: string[]) => {
+    if (!sameOrder(pinned, tail)) update({ pinnedSidebarApps: pinned });
   };
 
   // Cross-zone drop from the dashboard panel. Published by PanelContent
@@ -271,14 +259,10 @@ export function SidebarColumn({
         serviceState={serviceState}
         onArrange={handleArrange}
         onItemContextMenu={handleItemContextMenu}
-        lowerItems={lowerItems}
-        more={{
-          collapsedKeys: recents,
-          expanded: moreOpen,
-          onToggle: () => setMoreOpen(open => !open),
-          showLabel: t('sidebar.showMore'),
-          hideLabel: t('sidebar.showLess'),
-        }}
+        recentItems={recentItems}
+        moreItems={moreItems}
+        onMoreReorder={handleMoreReorder}
+        moreLabel={t('sidebar.more')}
         compact={compact}
         extraItems={portalNav}
         extraSectionLabel=""
@@ -345,7 +329,7 @@ interface SidebarPinDropTargetProps {
 // a draggingPinnableType). Computes an insertion index from the cursor
 // position relative to the pinned rows, renders an insertion line at the
 // corresponding viewport y, and pins the widget on pointerup when the drop
-// landed above the separator. The panel's own
+// landed on the pinned rows. The panel's own
 // onDragEnd handles clearing its drag state - this overlay only acts on
 // the sidebar side.
 function SidebarPinDropTarget({ onDrop }: SidebarPinDropTargetProps) {
@@ -369,15 +353,13 @@ function SidebarPinDropTarget({ onDrop }: SidebarPinDropTargetProps) {
 
     // Snapshot row rects once per drag. The tail isn't reordered while
     // a panel drag is in flight, so the rects stay valid; this avoids a
-    // querySelectorAll on every pointermove. Only pinned rows count - the
-    // zone ends at the separator, so a drop is a pin exactly when it lands
-    // where the pinned slots are.
+    // querySelectorAll on every pointermove. The zone ends at the last pinned
+    // row, so a drop is a pin exactly when it lands where the pinned slots are.
     const tailRect = tailEl.getBoundingClientRect();
-    const separator = tailEl.querySelector<HTMLElement>('[data-sidebar-running-separator]');
-    const zoneBottom = Math.min(separator ? separator.getBoundingClientRect().top : tailRect.bottom, tailRect.bottom);
     const rects = Array.from(tailEl.querySelectorAll<HTMLElement>('[data-sidebar-row-key]'))
-      .map(el => el.getBoundingClientRect())
-      .filter(r => r.top < zoneBottom);
+      .filter(el => !el.closest('[data-sidebar-recent]'))
+      .map(el => el.getBoundingClientRect());
+    const zoneBottom = pinZoneBottom(rects, tailRect);
 
     const handleMove = (e: PointerEvent) => {
       const inside = e.clientX >= tailRect.left

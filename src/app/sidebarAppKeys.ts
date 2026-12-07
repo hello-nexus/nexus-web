@@ -72,8 +72,8 @@ export function sanitizePinnedTail(input: readonly unknown[] | undefined): strin
   return out;
 }
 
-// The unpinned apps the sidebar shows while its Show more list is collapsed -
-// the last RECENTS_CAP opened, oldest first.
+// The unpinned apps the sidebar shows as rows above More: the last RECENTS_CAP
+// opened, oldest first.
 const RECENTS_CAP = 1;
 
 // Normalize a recents array read from settings/server: same legacy-prefix
