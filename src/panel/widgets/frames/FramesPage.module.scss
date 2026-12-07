@@ -189,6 +189,17 @@
 
 // ---------- Game detail ----------
 
+.reportNote {
+  margin: 0;
+  color: var(--text-dim);
+}
+
+.reportCharts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 10px;
+}
+
 .detail {
   display: flex;
   flex-direction: column;
@@ -205,6 +216,8 @@
 
 .detailTitle {
   @include text-heading;
+  flex: 1;
+  min-width: 0;
   margin: 0;
 }
 

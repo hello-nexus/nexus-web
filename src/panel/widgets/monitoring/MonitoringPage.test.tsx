@@ -6,6 +6,7 @@ import type { GpuComponent } from '../../../lib/gpuResolver';
 import type { AppWindowSeries } from '../../../api/monitoringHistoryApps';
 import type { MetricHistorySeries } from '../../../api/monitoringHistory';
 import { formatSelectedFrameTime } from './page/metricHistoryHelpers';
+import { requestOpenMonitoringRange } from './monitoringRangeNav';
 
 // The mocked useMetricHistory below fixes domain at [0, 1] and no test here
 // pins a click, so resolveSelectedFrame always lands on domain[1] (1ms) -
@@ -122,7 +123,7 @@ vi.mock('../../../hooks/useMonitoringPrivacy', () => ({
 
 let historyOverride: Partial<{
   following: boolean; mocked: boolean; backToLive: () => void; detach: () => void;
-  series: MetricHistorySeries[]; domain: [number, number];
+  series: MetricHistorySeries[]; domain: [number, number]; onChartDragSelect: (from: number, to: number) => void;
 }> = {};
 vi.mock('../../../hooks/useMetricHistory', () => ({
   useMetricHistory: () => ({
@@ -275,6 +276,19 @@ vi.mock('../../../../lib/i18n', () => ({
 }));
 
 describe('MonitoringPage', () => {
+  it('frames the chart on a span another page asked for, once', () => {
+    const onChartDragSelect = vi.fn();
+    historyOverride = { onChartDragSelect };
+    requestOpenMonitoringRange(1_000_000, 1_600_000);
+    const page = <MonitoringPage serviceOnline={false} connectionState="offline" tab={null} onTabChange={() => {}} />;
+    const { unmount } = render(page);
+    expect(onChartDragSelect).toHaveBeenCalledWith(970_000, 1_630_000);
+    unmount();
+    render(page);
+    expect(onChartDragSelect).toHaveBeenCalledTimes(1);
+    historyOverride = {};
+  });
+
   it('defaults to cpu (the removed overview tab is gone) without forcing a route tab write', () => {
     const onTabChange = vi.fn();
     render(

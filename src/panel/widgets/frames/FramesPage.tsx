@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowLeft, ChartLine, Compass, Film, Gamepad2, History, Trash2, Users, Wrench } from 'lucide-react';
+import { Activity, ArrowLeft, ChartLine, Compass, FileChartColumn, Film, Gamepad2, History, Trash2, Users, Wrench } from 'lucide-react';
 import { requestOpenBuild } from '../../../components/views/BuildPage/buildNav';
 import { EpicIcon, SteamIcon } from '../../../components/icons/PlatformIcons';
 import { ViewHeader } from '../../../components/common/ViewHeader/ViewHeader';
@@ -35,15 +35,15 @@ import {
   type DateFormat, type NumberFormat, type TimeFormat,
 } from '../../../lib/units';
 import type { FpsEstimateConfidence, FpsTableGameItem } from '../../../types/fps-estimates';
+import { formatDurationMinutes, formatSessionDate } from './framesFormat';
+import { ReportsTab } from './GameReports';
+import { monitoringHistoryCovers, requestOpenMonitoringRange } from '../monitoring/monitoringRangeNav';
 import styles from './FramesPage.module.scss';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
 
 const SESSIONS_LIMIT = 50;
-// The service's own fps scalar series retention (see the FPS benchmarks
-// plan) - a session ending before this has no timeline left to fetch.
-const HISTORY_RETENTION_DAYS = 7;
 
-type FramesTab = 'history' | 'discover';
+type FramesTab = 'history' | 'reports' | 'discover';
 
 interface FramesPageProps {
   tab: string | null;
@@ -58,10 +58,10 @@ interface FramesPageProps {
  */
 export function FramesPage({ tab, onTabChange }: FramesPageProps) {
   const { t } = useTranslation();
-  const activeTab: FramesTab = tab === 'discover' ? 'discover' : 'history';
-  // Any tab value besides 'history'/'discover' is a deep-linked gameKey (see
+  const activeTab: FramesTab = tab === 'discover' || tab === 'reports' ? tab : 'history';
+  // Any other tab value is a deep-linked gameKey (see
   // framesNav.ts, used by the Steam page's own FPS chip).
-  const selectedGameKey = tab && tab !== 'history' && tab !== 'discover' ? tab : null;
+  const selectedGameKey = tab && tab !== 'history' && tab !== 'reports' && tab !== 'discover' ? tab : null;
 
   const { supported, gamesByKey, refetch: refetchGames } = useFpsGames();
   const games = useMemo(() => [...gamesByKey.values()], [gamesByKey]);
@@ -80,6 +80,7 @@ export function FramesPage({ tab, onTabChange }: FramesPageProps) {
 
   const tabs = [
     { key: 'history', label: t('frames.tab.history'), icon: <Film size={14} /> },
+    { key: 'reports', label: t('frames.tab.reports'), icon: <FileChartColumn size={14} /> },
     { key: 'discover', label: t('frames.tab.discover'), icon: <Compass size={14} /> },
   ];
 
@@ -89,6 +90,8 @@ export function FramesPage({ tab, onTabChange }: FramesPageProps) {
       <div className={`${styles.body} pageBody`}>
         {activeTab === 'discover' ? (
           <DiscoverTab />
+        ) : activeTab === 'reports' ? (
+          <ReportsTab supported={supported} />
         ) : selectedGameKey ? (
           <GameDetail
             gameKey={selectedGameKey}
@@ -392,7 +395,20 @@ function GameDetail({
           )}
         </div>
 
-        <Card title={t('frames.drill.timeline')} className={styles.detailCol}>
+        <Card
+          title={t('frames.drill.timeline')}
+          className={styles.detailCol}
+          actions={selectedSession && monitoringHistoryCovers(selectedSession.endedUtcMs) && (
+            <Button
+              size="sm"
+              tone="neutral"
+              icon={<Activity size={14} />}
+              onClick={() => requestOpenMonitoringRange(selectedSession.startedUtcMs, selectedSession.endedUtcMs)}
+            >
+              {t('frames.viewInMonitoring')}
+            </Button>
+          )}
+        >
           {selectedSession ? (
             <SessionTimeline session={selectedSession} numberFormat={numberFormat} timeFormat={timeFormat} />
           ) : (
@@ -437,7 +453,7 @@ function SessionTimeline({
   const [tooOld, setTooOld] = useState(false);
 
   useEffect(() => {
-    const isTooOld = Date.now() - session.endedUtcMs > HISTORY_RETENTION_DAYS * 86_400_000;
+    const isTooOld = !monitoringHistoryCovers(session.endedUtcMs);
     setTooOld(isTooOld);
     if (isTooOld) {
       setPoints(null);
@@ -675,17 +691,3 @@ function DiscoverGameCard({ game, requestedRes }: { game: FpsTableGameItem; requ
   );
 }
 
-function formatDurationMinutes(focusedSec: number): string {
-  const minutes = Math.round(focusedSec / 60);
-  if (minutes < 60) return `${minutes}m`;
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return m === 0 ? `${h}h` : `${h}h ${m}m`;
-}
-
-function formatSessionDate(unixMs: number, dateFormat: DateFormat, timeFormat: TimeFormat): string {
-  const d = new Date(unixMs);
-  const datePart = formatDate(d, dateFormat, { variant: 'short', system: { month: 'short', day: 'numeric' } });
-  const timePart = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: hour12OptionFor(timeFormat) });
-  return `${datePart}, ${timePart}`;
-}
