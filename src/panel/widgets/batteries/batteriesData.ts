@@ -1,5 +1,6 @@
 import type { ExtrasComponent } from '../../../hooks/useSensorExtras';
 import type { HardwareSensor } from '../../../hooks/useSensors';
+import { bareSensorLabel } from '../monitoring/sensorNames';
 
 export type BatteryState = 'connected' | 'asleep' | 'off' | 'unavailable';
 
@@ -35,6 +36,8 @@ export const CHARGING_LABEL_KEY = VALUE_KEYS.charging;
 
 const endsWithId = (s: HardwareSensor, suffix: string) => s.id.endsWith(suffix);
 
+const PERIPHERAL_PREFIX = 'battery/peripheral/';
+
 const NOT_CHARGE = /health|degrad|wear/i;
 const CHARGE_HINT = /charge|capacity|level/i;
 
@@ -68,14 +71,15 @@ export function rowLabelKey(row: BatteryRow): string | null {
   return row.percent === null ? VALUE_KEYS.connected : null;
 }
 
-/** Picker label of a battery sensor: its device, then its translated name and type. */
+/** Picker label of a battery sensor. A peripheral reads "<device>: <translated name> (<type>)"; any other battery keeps the bare "<name> (<type>)". */
 export function batterySensorOptionLabel(
-  sensor: Pick<HardwareSensor, 'id' | 'name' | 'type' | 'parent'>,
+  sensor: Pick<HardwareSensor, 'id' | 'name' | 'type'>,
+  device: string | undefined,
   t?: (key: string) => string,
 ): string {
+  if (!sensor.id.startsWith(PERIPHERAL_PREFIX)) return `${bareSensorLabel('battery', sensor.name) || sensor.name} (${sensor.type})`;
   const key = t ? batterySensorNameKey(sensor) : null;
   const name = key && t ? t(key) : sensor.name;
-  const device = sensor.parent?.name;
   return `${device ? `${device}: ` : ''}${name} (${sensor.type})`;
 }
 

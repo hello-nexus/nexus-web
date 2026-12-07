@@ -112,7 +112,7 @@ export function sensorsForDevice(
     case 'battery':
       options = extrasSensorsForDevice(device, extras).map(s => ({
         value: s.id,
-        label: batterySensorOptionLabel(s, t),
+        label: batterySensorOptionLabel(s, s.parent?.name, t),
         sensorName: s.name,
         type: s.type,
       }));

@@ -102,3 +102,24 @@ describe('pickerStateFor', () => {
     expect(pickerStateFor({ ...metricItem('a', 'gpu.fan', 'GPU'), sensor: 'gpu/0/fan/1' }, SOURCES)).toEqual({ category: 'gpu', sensor: 'gpu/0/fan/1' });
   });
 });
+
+describe('battery sensor labels in the overlay picker', () => {
+  const sources = {
+    frame: [],
+    metrics: [],
+    hardware: [{
+      kind: 'battery', name: 'Corsair Virtuoso SE',
+      sensors: [
+        { id: 'battery/peripheral/k/level', name: 'Level', type: 'Level', unit: '%', modes: [] },
+        { id: '/battery/0/charge', name: 'Charge Level', type: 'Level', unit: '%', modes: [] },
+      ],
+    }],
+  } as unknown as PerfOverlaySources;
+  const t = (key: string) => `<${key}>`;
+
+  it('names the device and translates a peripheral sensor, and leaves a laptop battery bare', () => {
+    const labels = overlayPickerSource(sources, name, t).optionsFor('battery').map(o => o.label);
+    expect(labels).toEqual(['Corsair Virtuoso SE: <monitoring.battery.name.level> (Level)', 'Charge Level (Level)']);
+    expect(sensorOptionLabel(sources, 'battery/peripheral/k/level', t)).toBe('Corsair Virtuoso SE: <monitoring.battery.name.level> (Level)');
+  });
+});

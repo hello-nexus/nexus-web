@@ -49,11 +49,11 @@ export function PerfOverlayDataList({ state, sources, store, disabled, send, res
   };
   const sourceName = (item: PerfOverlayItem): string => {
     const sensor = sensorOf(item);
-    if (sensor !== null) return sensorOptionLabel(sources, sensor) ?? (sources ? findSensor(sources, sensor)?.sensor.name : undefined) ?? sensor;
+    if (sensor !== null) return sensorOptionLabel(sources, sensor, t) ?? (sources ? findSensor(sources, sensor)?.sensor.name : undefined) ?? sensor;
     const metric = sources ? allMetricSources(sources).find(m => m.metric === item.metric) : undefined;
     return metricName(item.metric ?? '', metric?.name);
   };
-  const pickerSource = overlayPickerSource(sources, metricName);
+  const pickerSource = overlayPickerSource(sources, metricName, t);
 
   // A sensor pick keeps the row's metric stored but unread (the service reads only the sensor); a Quick pick clears the sensor.
   const applySource = (item: PerfOverlayItem, value: string) => {
