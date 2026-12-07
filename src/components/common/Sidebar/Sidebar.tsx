@@ -55,7 +55,7 @@ interface SidebarProps {
   extraOnChange?: (key: string) => void;
   // Fires with the new pinned order after a drop. When omitted, rows are non-sortable.
   onArrange?: (pinned: string[]) => void;
-  // Optional context-menu hook fired by a right-click on a pinned row or a More menu entry.
+  // Optional context-menu hook fired by a right-click on a pinned row, the recent row or a More menu entry.
   onItemContextMenu?: (key: string, event: React.MouseEvent) => void;
   // The last unpinned app opened: a plain row between the pinned rows and More.
   recentItems?: readonly NavItem[];
