@@ -6,7 +6,7 @@ import styles from './WingmanPage.module.scss';
 import { wingmanAskFinished, wingmanAskStarted } from '../../../lib/wingmanActivity';
 import { fetchAssistantStatus, type AiAssistantStatus } from '../../../api/aiIntegration';
 import {
-  askWingman, cancelWingmanAsk, clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanStatus, fetchWingmanStream, postWingmanConfig,
+  askWingman, cancelWingmanAsk, clearWingmanStream, enableWingmanWithAllPermissions, fetchWingmanSession, fetchWingmanStatus, fetchWingmanStream, postWingmanConfig,
   type WingmanExchange, type WingmanStatus,
 } from '../../../api/wingman';
 
@@ -30,6 +30,7 @@ vi.mock('../../../api/wingman', () => ({
   fetchWingmanStatus: vi.fn(),
   postWingmanConfig: vi.fn(),
   fetchWingmanStream: vi.fn(),
+  fetchWingmanSession: vi.fn(),
   askWingman: vi.fn(),
   cancelWingmanAsk: vi.fn(),
   clearWingmanStream: vi.fn(),
@@ -52,15 +53,22 @@ const workspace = vi.hoisted(() => ({
   widgets: [{ id: 'local.wingman.cpu', name: 'CPU' }] as { id: string; name: string }[],
   exchangeId: null as string | null,
   creating: false,
+  loaded: true,
   select: vi.fn(),
   startNew: vi.fn(),
 }));
-vi.mock('./WingmanWidgetsTab', () => ({
-  useWidgetsWorkspace: (_enabled: boolean, exchanges: unknown[]) => {
-    const selected = workspace.widgets[0] ?? null;
+vi.mock('./WingmanWidgetsTab', async () => {
+  const { useCallback, useState } = await import('react');
+  return {
+  useWidgetsWorkspace: () => {
+    const [pickedId, setPickedId] = useState<string | null>(null);
+    const [creating, setCreating] = useState(false);
+    const selected = workspace.widgets.find(w => w.id === pickedId) ?? workspace.widgets[0] ?? null;
+    const select = useCallback((id: string) => { workspace.select(id); setPickedId(id); setCreating(false); }, []);
+    const startNew = useCallback(() => { workspace.startNew(); setCreating(true); }, []);
     return {
-      widgets: workspace.widgets, selected, changing: workspace.creating ? null : selected, revision: 0,
-      exchangeIdFor: () => workspace.exchangeId, select: workspace.select, startNew: workspace.startNew, exchangeCount: exchanges.length,
+      widgets: workspace.widgets, widgetsLoaded: workspace.loaded, selected, changing: workspace.creating || creating ? null : selected, revision: 0,
+      select, startNew,
     };
   },
   WingmanPreviewSizeChips: () => <div data-testid="size-chips" />,
@@ -76,7 +84,8 @@ vi.mock('./WingmanWidgetsTab', () => ({
       ))}
     </ul>
   ),
-}));
+  };
+});
 vi.mock('../StorePage/InstallPlacementModal', () => ({
   InstallPlacementModal: ({ app, devices, onDone }: { app: { id: string }; devices: { key: string }[]; onDone: () => void }) => (
     <div role="dialog">{`picker ${app.id} devices=${devices.map(d => d.key).join(',')}`}<button type="button" onClick={onDone}>picker-done</button></div>
@@ -126,9 +135,11 @@ beforeEach(() => {
   workspace.widgets = [{ id: 'local.wingman.cpu', name: 'CPU' }];
   workspace.exchangeId = null;
   workspace.creating = false;
+  workspace.loaded = true;
   vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus());
   vi.mocked(fetchAssistantStatus).mockResolvedValue(makeAssistant());
   vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [makeExchange('e1'), makeExchange('e2')], hasMore: false });
+  vi.mocked(fetchWingmanSession).mockResolvedValue({ exchanges: [], hasMore: false });
 });
 
 function makeAssistant(overrides: Partial<AiAssistantStatus> = {}): AiAssistantStatus {
@@ -149,7 +160,8 @@ describe('WingmanPage', () => {
     const log = screen.getByRole('log');
     expect(screen.getByTestId('preview-pane')).toHaveTextContent('local.wingman.cpu');
     expect(log.contains(screen.getByTestId('preview-pane'))).toBe(false);
-    expect(screen.getByText('question e1')).toBeInTheDocument();
+    // The Widgets chat is the selected widget's own conversation: the main stream is not in it.
+    expect(screen.queryByText('question e1')).toBeNull();
     expect(screen.getByTestId('widget-list').closest(`.${styles.side}`)).not.toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'wingman.actions.tab' }));
     expect(await screen.findByText('question e1')).toBeInTheDocument();
@@ -189,7 +201,7 @@ describe('WingmanPage', () => {
     await screen.findByText('question e1');
     fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
     const prompt = 'wingman.widgets.askUpdate name=CPU id=local.wingman.cpu request=add a title';
-    vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [makeExchange('e3', { question: prompt })], hasMore: false });
+    vi.mocked(fetchWingmanSession).mockResolvedValue({ exchanges: [makeExchange('e3', { question: prompt })], hasMore: false });
     fireEvent.input(screen.getByRole('textbox'), { target: { value: 'add a title' } });
     fireEvent.click(screen.getByRole('button', { name: 'wingman.input.send' }));
     await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
@@ -298,15 +310,160 @@ describe('WingmanPage', () => {
     expect(screen.queryByText('wingman.error.tooLong')).toBeNull();
   });
 
-  it('jumps the log to the exchange that made the picked widget', async () => {
-    workspace.exchangeId = 'e2';
-    render(<WingmanPage serviceOnline />);
-    await screen.findByText('question e1');
-    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
-    fireEvent.click(screen.getByRole('button', { name: 'pick local.wingman.cpu' }));
-    expect(workspace.select).toHaveBeenCalledWith('local.wingman.cpu');
-    const target = screen.getByRole('log').querySelector('[data-exchange-id="e2"]');
-    expect(target?.scrollIntoView).toHaveBeenCalled();
+  describe('one chat session per widget', () => {
+    const clock = { id: 'local.wingman.clock', name: 'Clock' };
+    const sessionPages: Record<string, WingmanExchange[]> = {
+      'local.wingman.cpu': [makeExchange('c1', { question: 'cpu question' })],
+      'local.wingman.clock': [makeExchange('k1', { question: 'clock question' })],
+    };
+    beforeEach(() => {
+      workspace.widgets = [{ id: 'local.wingman.cpu', name: 'CPU' }, clock];
+      vi.mocked(fetchWingmanSession).mockImplementation(async (key: string) => ({ exchanges: sessionPages[key] ?? [], hasMore: false }));
+    });
+
+    async function openWidgets() {
+      render(<WingmanPage serviceOnline />);
+      await screen.findByText('question e1');
+      fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    }
+
+    it('shows only the selected widget\'s conversation, and swaps it when another widget is picked', async () => {
+      await openWidgets();
+      expect(await screen.findByText('cpu question')).toBeInTheDocument();
+      expect(screen.queryByText('clock question')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'pick local.wingman.clock' }));
+      expect(await screen.findByText('clock question')).toBeInTheDocument();
+      expect(screen.queryByText('cpu question')).toBeNull();
+      expect(fetchWingmanSession).toHaveBeenCalledWith('local.wingman.clock');
+    });
+
+    it('asks in the selected widget\'s session and leaves the main stream out of it', async () => {
+      vi.mocked(askWingman).mockResolvedValue({ kind: 'ok', exchange: makeExchange('c2', { question: 'cpu asked' }), sessionId: 'local.wingman.cpu' });
+      await openWidgets();
+      await screen.findByText('cpu question');
+      fireEvent.input(screen.getByRole('textbox'), { target: { value: 'use Fahrenheit' } });
+      fireEvent.click(screen.getByRole('button', { name: 'wingman.input.send' }));
+      expect(await screen.findByText('cpu asked')).toBeInTheDocument();
+      expect(vi.mocked(askWingman).mock.calls[0][3]).toBe('local.wingman.cpu');
+      fireEvent.click(screen.getByRole('tab', { name: 'wingman.actions.tab' }));
+      expect(await screen.findByText('question e1')).toBeInTheDocument();
+      expect(screen.queryByText('cpu asked')).toBeNull();
+    });
+
+    it('keeps an answer in the session it was asked in when another widget is picked mid-ask', async () => {
+      let finish: (v: unknown) => void = () => {};
+      vi.mocked(askWingman).mockReturnValue(new Promise((resolve) => { finish = resolve; }) as never);
+      await openWidgets();
+      await screen.findByText('cpu question');
+      fireEvent.input(screen.getByRole('textbox'), { target: { value: 'slow change' } });
+      fireEvent.click(screen.getByRole('button', { name: 'wingman.input.send' }));
+      await waitFor(() => expect(askWingman).toHaveBeenCalled());
+      expect(await screen.findByText('wingman.widgets.askUpdate name=CPU id=local.wingman.cpu request=slow change')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'pick local.wingman.clock' }));
+      await screen.findByText('clock question');
+      // The running ask is the CPU widget's: no typing row in the Clock chat.
+      expect(screen.queryByText('wingman.widgets.askUpdate name=CPU id=local.wingman.cpu request=slow change')).toBeNull();
+      await act(async () => { finish({ kind: 'ok', exchange: makeExchange('c2', { question: 'cpu answer' }), sessionId: 'local.wingman.cpu' }); });
+      expect(screen.queryByText('cpu answer')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'pick local.wingman.cpu' }));
+      expect(await screen.findByText('cpu answer')).toBeInTheDocument();
+    });
+
+    it('keeps cached widget chats while the widget list has not loaded, and drops a removed widget\'s once it has', async () => {
+      // After the first read the service answers empty, so only the page's own cache can still show the CPU chat.
+      let cpuReads = 0;
+      vi.mocked(fetchWingmanSession).mockImplementation(async (key: string) => {
+        if (key === 'local.wingman.cpu' && ++cpuReads > 1) return { exchanges: [], hasMore: false };
+        return { exchanges: sessionPages[key] ?? [], hasMore: false };
+      });
+      const { rerender } = render(<WingmanPage serviceOnline tab="widgets" />);
+      await screen.findByText('cpu question');
+      fireEvent.click(screen.getByRole('button', { name: 'pick local.wingman.clock' }));
+      await screen.findByText('clock question');
+      // The list reads empty without having loaded (a failed fetch, or offline): nothing is forgotten.
+      workspace.loaded = false;
+      workspace.widgets = [];
+      rerender(<WingmanPage serviceOnline tab="widgets" />);
+      workspace.widgets = [{ id: 'local.wingman.cpu', name: 'CPU' }, clock];
+      workspace.loaded = true;
+      rerender(<WingmanPage serviceOnline tab="widgets" />);
+      fireEvent.click(await screen.findByRole('button', { name: 'pick local.wingman.cpu' }));
+      expect(await screen.findByText('cpu question')).toBeInTheDocument();
+      // Once loaded, a list without the CPU widget forgets its chat.
+      fireEvent.click(screen.getByRole('button', { name: 'pick local.wingman.clock' }));
+      workspace.widgets = [clock];
+      rerender(<WingmanPage serviceOnline tab="widgets" />);
+      workspace.widgets = [{ id: 'local.wingman.cpu', name: 'CPU' }, clock];
+      rerender(<WingmanPage serviceOnline tab="widgets" />);
+      fireEvent.click(await screen.findByRole('button', { name: 'pick local.wingman.cpu' }));
+      await waitFor(() => expect(screen.queryByText('cpu question')).toBeNull());
+    });
+
+    it('stops paging a widget chat after an older page fails to load', async () => {
+      vi.mocked(fetchWingmanSession).mockImplementation(async (key: string, before?: string) => {
+        if (before) throw new Error('down');
+        return { exchanges: sessionPages[key] ?? [], hasMore: true };
+      });
+      await openWidgets();
+      await screen.findByText('cpu question');
+      await waitFor(() => expect(vi.mocked(fetchWingmanSession).mock.calls.filter(c => c[1]).length).toBeGreaterThan(0));
+      const olderCalls = () => vi.mocked(fetchWingmanSession).mock.calls.filter(c => c[1]).length;
+      const settled = olderCalls();
+      await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+      expect(olderCalls()).toBe(settled);
+    });
+
+    it('keeps a widget chat in order across a tab switch during its ask', async () => {
+      let finish: (v: unknown) => void = () => {};
+      vi.mocked(askWingman).mockReturnValue(new Promise((resolve) => { finish = resolve; }) as never);
+      await openWidgets();
+      await screen.findByText('cpu question');
+      fireEvent.input(screen.getByRole('textbox'), { target: { value: 'change it' } });
+      fireEvent.click(screen.getByRole('button', { name: 'wingman.input.send' }));
+      await waitFor(() => expect(askWingman).toHaveBeenCalled());
+      fireEvent.click(screen.getByRole('tab', { name: 'wingman.actions.tab' }));
+      await act(async () => { finish({ kind: 'ok', exchange: makeExchange('c2', { ts: '2026-11-04T11:00:00Z', question: 'cpu newer' }), sessionId: 'local.wingman.cpu' }); });
+      fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+      await screen.findByText('cpu newer');
+      const order = Array.from(screen.getByRole('log').querySelectorAll('[data-exchange-id]')).map(el => el.getAttribute('data-exchange-id'));
+      // Newest first in the DOM.
+      expect(order).toEqual(['c2', 'c1']);
+    });
+
+    it('moves a draft onto its widget when the ask failed on the way after the service made the widget', async () => {
+      workspace.widgets = [{ id: 'local.wingman.cpu', name: 'CPU' }];
+      vi.mocked(askWingman).mockResolvedValue({ kind: 'error' });
+      vi.mocked(fetchWingmanSession).mockImplementation(async (key: string) => (
+        key.startsWith('draft-')
+          ? { exchanges: [makeExchange('n1', { question: 'wingman.widgets.askCreate request=wingman.widgets.example.clock' })], hasMore: false, sessionId: 'local.wingman.cpu' }
+          : { exchanges: sessionPages[key] ?? [], hasMore: false }
+      ));
+      await openWidgets();
+      await screen.findByText('cpu question');
+      workspace.creating = true;
+      fireEvent.click(screen.getByRole('button', { name: 'widget-list-plus' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.example.clock' }));
+      await waitFor(() => expect(workspace.select).toHaveBeenCalledWith('local.wingman.cpu'));
+      expect(screen.queryByText('search.ai.error')).toBeNull();
+    });
+
+    it('starts a new widget with an empty draft session, and moves it onto the widget its create made', async () => {
+      workspace.widgets = [{ id: 'local.wingman.cpu', name: 'CPU' }];
+      vi.mocked(askWingman).mockResolvedValue({ kind: 'ok', exchange: makeExchange('n1', { question: 'made it' }), sessionId: 'local.wingman.new' });
+      await openWidgets();
+      await screen.findByText('cpu question');
+      workspace.creating = true;
+      fireEvent.click(screen.getByRole('button', { name: 'widget-list-plus' }));
+      await waitFor(() => expect(screen.queryByText('cpu question')).toBeNull());
+      // The created widget shows up in the list while the ask runs, as the service's created frame would make it.
+      workspace.widgets = [{ id: 'local.wingman.cpu', name: 'CPU' }, { id: 'local.wingman.new', name: 'New' }];
+      fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.example.clock' }));
+      await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(askWingman).mock.calls[0][3]).toMatch(/^draft-[A-Za-z0-9]{8,}$/);
+      workspace.creating = false;
+      fireEvent.click(await screen.findByRole('button', { name: 'pick local.wingman.new' }));
+      expect(await screen.findByText('made it')).toBeInTheDocument();
+    });
   });
 
   it('opens the screen picker for the widget whose Add was pressed, with the screens it was given, and closes it when done', async () => {
@@ -350,7 +507,8 @@ describe('WingmanPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
     const row = screen.getByTestId('view-header-tab-row');
     expect(within(row).getByRole('radiogroup', { name: 'wingman.picker.provider' })).toBeInTheDocument();
-    expect(within(row).getByRole('button', { name: 'wingman.clear.button' })).toBeInTheDocument();
+    // Clear empties the main stream, so the Widgets tab, whose chats are per widget, does not offer it.
+    expect(within(row).queryByRole('button', { name: 'wingman.clear.button' })).toBeNull();
     const preview = screen.getByRole('region', { name: 'wingman.widgets.preview.title' });
     // The chat's minimum height reaches the DOM from the same constant the preview math uses.
     expect((preview.parentElement?.parentElement as HTMLElement).style.getPropertyValue('--wingman-chat-min')).toBe(`${CHAT_MIN_HEIGHT}px`);

@@ -13,13 +13,18 @@ import { useTopicCallback } from './useMultiplexSocket';
 export function useWingmanWidgets(enabled: boolean, onFrame?: (frame: WingmanWidgetFrame) => void) {
   const [widgets, setWidgets] = useState<WingmanWidget[]>([]);
   const [failed, setFailed] = useState(false);
+  // The list has been read from the service at least once since this hook was enabled; an empty list before that says nothing.
+  const [loaded, setLoaded] = useState(false);
 
   const generation = useRef(0);
 
   const refresh = useCallback(async () => {
     const mine = ++generation.current;
     const next = await fetchWingmanWidgets().catch(() => null);
-    if (next && mine === generation.current) setWidgets(next);
+    if (next && mine === generation.current) {
+      setWidgets(next);
+      setLoaded(true);
+    }
     return next !== null;
   }, []);
 
@@ -27,6 +32,7 @@ export function useWingmanWidgets(enabled: boolean, onFrame?: (frame: WingmanWid
     if (!enabled) {
       generation.current++;
       setWidgets([]);
+      setLoaded(false);
       return;
     }
     void refresh();
@@ -61,5 +67,5 @@ export function useWingmanWidgets(enabled: boolean, onFrame?: (frame: WingmanWid
   /** The service re-checks the name and broadcasts the change, which refetches the list. */
   const rename = useCallback((id: string, name: string) => renameWingmanWidget(id, name).catch(() => ({ kind: 'failed' as const })), []);
 
-  return { widgets, failed, approve, revoke, remove, rename };
+  return { widgets, loaded, failed, approve, revoke, remove, rename };
 }

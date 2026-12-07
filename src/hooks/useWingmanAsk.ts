@@ -17,7 +17,7 @@ export interface WingmanAsk {
   /** Show an exchange that finished elsewhere as this surface's answer. */
   adopt: (exchange: WingmanExchange) => void;
   /** Single-flight: a call while one is running resolves to null without sending. */
-  ask: (text: string) => Promise<WingmanAskResult | null>;
+  ask: (text: string, sessionId?: string) => Promise<WingmanAskResult | null>;
   /** Back to idle; ignored while a request is in flight. */
   reset: () => void;
 }
@@ -35,7 +35,7 @@ export function useWingmanAsk(): WingmanAsk {
     return () => { mounted.current = false; };
   }, []);
 
-  const ask = useCallback(async (text: string) => {
+  const ask = useCallback(async (text: string, sessionId?: string) => {
     if (inFlight.current) return null;
     if (text.trim().length > MAX_ASK_CHARS) {
       setState('tooLong');
@@ -51,7 +51,7 @@ export function useWingmanAsk(): WingmanAsk {
     let result: WingmanAskResult;
     wingmanAskStarted();
     try {
-      result = await askWingman(text, id);
+      result = await (sessionId ? askWingman(text, id, undefined, sessionId) : askWingman(text, id));
     } catch {
       result = { kind: 'error' };
     }
