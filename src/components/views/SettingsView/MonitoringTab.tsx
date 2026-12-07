@@ -1,12 +1,15 @@
-import { Activity, HardDrive, Stethoscope, Zap } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Activity, Database, HardDrive, Stethoscope, Zap } from 'lucide-react';
 import { Badge } from '../../common/Badge/Badge';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
-import { SettingToggle } from '../../common/SettingRow/SettingRow';
+import { SettingSelect, SettingToggle } from '../../common/SettingRow/SettingRow';
 import { MonitoringEventsSettings } from '../../../panel/widgets/monitoring/page/MonitoringEventsSettings';
 import { DiagnosticsNotificationsSection, DiagnosticsResetSection } from './DiagnosticsSettingsSections';
 import { SmartPollSection } from './SmartPollSection';
 import { RamTemperatureSection } from './RamTemperatureSection';
 import { PerfOverlaySection } from './PerfOverlaySection';
+import { fetchHistoryStorage, HISTORY_RETENTION_DAYS, type HistoryStorageChoice } from '../../../api/historyStorage';
+import { formatBytes } from '../DiagnosticsView/diagnosticsHelpers';
 import { useUiSettings } from '../../../hooks/useUiSettings';
 import { useTranslation } from '../../../lib/i18n';
 import type { NexusSettings } from '../../../lib/settings';
@@ -20,9 +23,35 @@ export interface MonitoringTabProps {
   onOpenDevices?: () => void;
 }
 
+const PERIOD_KEYS: Record<number, string> = {
+  7: 'settings.historyRetention.period.7d',
+  30: 'settings.historyRetention.period.30d',
+  90: 'settings.historyRetention.period.90d',
+  182: 'settings.historyRetention.period.6m',
+  365: 'settings.historyRetention.period.1y',
+};
+
 export function MonitoringTab({ settings, updateGeneral, serviceOnline, platform = '', onOpenDevices }: MonitoringTabProps) {
   const { t } = useTranslation();
   const { settings: ui, update } = useUiSettings();
+  const [storageChoices, setStorageChoices] = useState<HistoryStorageChoice[]>([]);
+
+  // Sizes are a hint only: an older service has no route, and the picker works without them.
+  useEffect(() => {
+    if (!serviceOnline) return;
+    let cancelled = false;
+    void fetchHistoryStorage()
+      .then(res => { if (!cancelled && res) setStorageChoices(res.choices); })
+      .catch(() => { /* the picker renders without sizes */ });
+    return () => { cancelled = true; };
+  }, [serviceOnline, ui.historyRetentionDays]);
+
+  const retentionOptions = useMemo(() => HISTORY_RETENTION_DAYS.map(days => {
+    const period = t(PERIOD_KEYS[days]);
+    const bytes = storageChoices.find(c => c.days === days)?.estimatedBytes;
+    const label = bytes === undefined ? period : t('settings.historyRetention.option', { period, size: formatBytes(bytes, ui.numberFormat) });
+    return { value: String(days), label };
+  }), [t, storageChoices, ui.numberFormat]);
 
   return (
     <div className={styles.tabPanel}>
@@ -77,6 +106,20 @@ export function MonitoringTab({ settings, updateGeneral, serviceOnline, platform
           anchorId="set-live-drive-activity"
           checked={ui.liveDriveActivity}
           onChange={v => update({ liveDriveActivity: v })}
+          disabled={!serviceOnline}
+        />
+      </SettingsSection>
+
+      <SettingsSection title={t('settings.historyRetention.title')}>
+        <SettingSelect
+          label={t('settings.historyRetention.label')}
+          description={t('settings.historyRetention.description')}
+          icon={<Database />}
+          iconLeading="subtle"
+          anchorId="set-history-retention"
+          value={String(ui.historyRetentionDays)}
+          options={retentionOptions}
+          onChange={v => update({ historyRetentionDays: Number(v) })}
           disabled={!serviceOnline}
         />
       </SettingsSection>
