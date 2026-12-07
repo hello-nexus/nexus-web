@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 import { useLocaleLoader } from './i18n';
 import type { Language } from './settings';
 
@@ -66,15 +66,34 @@ describe('useLocaleLoader', () => {
     expect(applied).toEqual([{ greeting: 'Hallo' }]);
   });
 
-  it('keeps the current strings and logs when a load fails', async () => {
+  it('falls back to English when a non-English load fails', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const loaders = { '../locales/en.json': () => Promise.reject(new Error('offline')) };
-    const applied: Strings[] = [];
-    const apply = (strings: Strings) => { applied.push(strings); };
-    renderHook(() => useLocaleLoader('en', loaders, apply));
-    await act(async () => { await Promise.resolve(); });
-    expect(applied).toEqual([]);
-    expect(warn).toHaveBeenCalledTimes(1);
-    warn.mockRestore();
+    try {
+      const loaders = {
+        '../locales/en.json': () => Promise.resolve({ default: { greeting: 'Hello' } }),
+        '../locales/de.json': () => Promise.reject(new Error('offline')),
+      };
+      const applied: Strings[] = [];
+      const apply = (strings: Strings) => { applied.push(strings); };
+      renderHook(() => useLocaleLoader('de', loaders, apply));
+      await waitFor(() => expect(applied).toEqual([{ greeting: 'Hello' }]));
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('keeps the current strings and logs when the English load fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const loaders = { '../locales/en.json': () => Promise.reject(new Error('offline')) };
+      const applied: Strings[] = [];
+      const apply = (strings: Strings) => { applied.push(strings); };
+      renderHook(() => useLocaleLoader('en', loaders, apply));
+      await waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+      expect(applied).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

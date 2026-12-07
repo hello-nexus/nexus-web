@@ -5807,7 +5807,7 @@
   "profile.library.restoring.title": "Profilleriniz geri yükleniyor",
   "profile.manage": "Profilleri Yönet",
   "profile.manageTitle": "Profiller",
-  "profile.maxReached": "En fazla 5 profil olusturulabilir.",
+  "profile.maxReached": "En fazla 5 profil oluşturulabilir.",
   "profile.rename": "Yeniden Adlandır",
   "profile.restore.appData.hint": "Bu profilin {apps} kayıtlarını değiştirir.",
   "profile.restore.appData.label": "Uygulama verileri",

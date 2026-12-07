@@ -43,9 +43,12 @@ export function useLocaleLoader(language: Language, loaders: LocaleLoaders, appl
     const loader = loaders[resolveModulePath(language)];
     let current = true;
     if (loader) {
-      // A failed load keeps the strings already on screen instead of surfacing an unhandled rejection.
+      // A failed load falls back to English so the UI never shows raw keys; with no English
+      // loader either, the strings already on screen stay.
+      const fallback = language === 'en' ? undefined : loaders[resolveModulePath('en')];
       loader().then(mod => { if (current) apply(mod.default); }).catch(err => {
-        console.warn(`Could not load the ${language} locale; keeping the current strings`, err);
+        console.warn(`Could not load the ${language} locale`, err);
+        if (fallback) fallback().then(mod => { if (current) apply(mod.default); }).catch(() => {});
       });
     }
     return () => { current = false; };
