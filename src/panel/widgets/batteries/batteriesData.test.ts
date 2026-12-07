@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ExtrasComponent } from '../../../hooks/useSensorExtras';
 import type { HardwareSensor } from '../../../hooks/useSensors';
 import { BATTERIES_PREVIEW } from './batteriesPreviewData';
-import { batterySensorNameKey, batterySensorOptionLabel, batteryRows, rowLabelKey, batteryValueKey, localizeBatterySensors, localizeBatteryValue } from './batteriesData';
+import { batterySensorNameKey, batterySensorOptionLabel, batteryRows, rowLabelKey, batteryValueKey, localizeBatterySensors, localizeBatteryValue, peripheralLevelText } from './batteriesData';
 
 const parent = { id: 'battery/peripheral/k', name: 'Dev' };
 const sensor = (suffix: string, type: string, value: number, formatted: string, name = suffix): HardwareSensor => ({
@@ -17,7 +17,7 @@ describe('batteryRows', () => {
       sensor('charging', 'Text', 1, 'Charging'),
       sensor('status', 'Text', 0, 'Connected'),
     ])]);
-    expect(row).toEqual({ id: 'battery/peripheral/k', name: 'Dev', percent: 61, charging: true, state: 'connected', levelKey: null });
+    expect(row).toEqual({ id: 'battery/peripheral/k', name: 'Dev', percent: 61, charging: true, state: 'connected', levelKey: null, levelText: null });
   });
 
   it('keeps the last level of an asleep device and never turns it into zero', () => {
@@ -84,16 +84,26 @@ describe('battery sensor text keys', () => {
       ]);
     });
 
-    it('falls back to the band of the reading for a controller when no word is present', () => {
-      expect([10, 40, 70, 100].map(v => batteryValueKey(xbox('', v)))).toEqual([
-        'monitoring.battery.value.critical', 'monitoring.battery.value.low',
-        'monitoring.battery.value.medium', 'monitoring.battery.value.full',
-      ]);
+    it('shows the service text of a coarse sensor as-is and keeps the value for the bar', () => {
+      const coarse = { ...xbox('Médio', 85), coarse: true };
+      expect(batteryValueKey(coarse)).toBeNull();
+      expect(peripheralLevelText(coarse, t)).toBe('Médio');
+      expect(localizeBatteryValue(coarse, t)).toBe('Médio');
+      const [row] = batteryRows([{ id: 'battery/peripheral/xbox-0a1b2c3d', name: 'Xbox', sensors: [coarse] }]);
+      expect(row).toMatchObject({ percent: 85, levelText: 'Médio', levelKey: null });
+    });
+
+    it('never infers a word from the reading: an exact percent on a controller id stays a percent', () => {
+      expect(batteryValueKey(xbox('57%', 57))).toBeNull();
+      expect(batteryValueKey(xbox('', 40))).toBeNull();
+      expect(localizeBatteryValue(xbox('57%', 57), t)).toBe('57%');
+      const [row] = batteryRows([{ id: 'battery/peripheral/xbox-0a1b2c3d', name: 'Xbox', sensors: [xbox('57%', 57)] }]);
+      expect(row).toMatchObject({ percent: 57, levelKey: null, levelText: null });
+      expect(peripheralLevelText(xbox('57%', 57), t)).toBeNull();
     });
 
     it('leaves exact percents, other peripherals and non-peripheral sensors alone', () => {
       expect(batteryValueKey(xbox('63%', 63, 'battery/peripheral/k/level'))).toBeNull();
-      expect(batteryValueKey(xbox('', 40, 'battery/peripheral/k/level'))).toBeNull();
       expect(batteryValueKey(xbox('Low', 40, 'battery/internal/level'))).toBeNull();
       expect(batteryValueKey({ type: 'Level', formatted: 'Low' })).toBeNull();
     });
@@ -108,7 +118,7 @@ describe('battery sensor text keys', () => {
 
     it('gives the row a level key and keeps the nominal percent for the gauge', () => {
       const [row] = batteryRows([{ id: 'battery/peripheral/xbox-0a1b2c3d', name: 'Xbox', sensors: [xbox('Medium', 70)] }]);
-      expect(row).toMatchObject({ percent: 70, levelKey: 'monitoring.battery.value.medium' });
+      expect(row).toMatchObject({ percent: 70, levelKey: 'monitoring.battery.value.medium', levelText: null });
       const [plain] = batteryRows([component([sensor('level', 'Level', 61, '61%')])]);
       expect(plain.levelKey).toBeNull();
     });
