@@ -98,7 +98,7 @@ export interface UiSettingsValue {
   // but nexus-service has no matching field yet - see UiPrefs.pinnedSidebarApps
   // in api/profiles.ts for the durability gap this leaves.
   pinnedSidebarApps: string[];
-  // User-dragged order of the unpinned sidebar apps below the separator;
+  // User-dragged order of the unpinned sidebar apps in the More menu;
   // empty = sorted by name. Posted under ui.sidebarAppOrder.
   sidebarAppOrder: string[];
   // True while the user has collapsed the dashboard sidebar by hand. Posted

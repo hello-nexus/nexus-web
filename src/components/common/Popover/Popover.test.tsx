@@ -94,4 +94,22 @@ describe('Popover', () => {
     fireEvent.mouseDown(document.body);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('reports once per open, after a portaled popover is positioned and visible', () => {
+    const seen: string[] = [];
+    function Probe() {
+      const anchor = useRef<HTMLDivElement>(null);
+      return (
+        <div ref={anchor}>
+          <Popover open onClose={() => {}} anchorRef={anchor} portal ariaLabel="picker"
+            onPositioned={() => seen.push(document.querySelector<HTMLElement>('[role=dialog]')!.style.visibility)}>
+            body
+          </Popover>
+        </div>
+      );
+    }
+    const { rerender } = render(<Probe />);
+    rerender(<Probe />);
+    expect(seen).toEqual(['']);
+  });
 });

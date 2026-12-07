@@ -1,0 +1,74 @@
+.anchor {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.menu {
+  min-width: 200px;
+  max-height: calc(100vh - 16px);
+  padding: 0.35rem;
+  overflow-y: auto;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: var(--type-small);
+  font-weight: var(--weight-body);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--ease-fast), color var(--ease-fast);
+
+  &:hover {
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  &:focus-visible {
+    background: var(--bg);
+    color: var(--text);
+  }
+}
+
+.entryActive {
+  background: var(--bg);
+  color: var(--text);
+
+  .entryIcon {
+    color: var(--accent-glow);
+  }
+}
+
+.entryDragging {
+  position: relative;
+  z-index: 1;
+  background: var(--bg);
+  color: var(--text);
+  cursor: grabbing;
+}
+
+.entryIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  flex-shrink: 0;
+}
+
+.entryLabel {
+  white-space: nowrap;
+}
