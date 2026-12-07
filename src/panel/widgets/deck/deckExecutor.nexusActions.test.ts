@@ -28,6 +28,16 @@ describe('desktop dashboard presses', () => {
   });
 });
 
+describe('a press the service refuses', () => {
+  it('ends quietly like every other failed deck press: the non-2xx answer reaches the executor as a null result', async () => {
+    postService.mockResolvedValueOnce(null);
+    await expect(executeDeckAction(nexus({ op: 'deviceSetting', deviceId: 'gone', settingId: 'screen', mode: 'toggle' }))).resolves.toBeUndefined();
+    postService.mockResolvedValueOnce(null);
+    await expect(executeDeckAction({ type: 'sequence', steps: [{ action: nexus({ op: 'tryxSource', mode: 'gallery' }) }, { action: nexus({ op: 'deviceSetting', deviceId: 'tryx', settingId: 'screen', mode: 'toggle' }) }] })).resolves.toBeUndefined();
+    expect(postService).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('panel sessions', () => {
   const location: DeckDispatchLocation = { deviceId: 'dev1', widgetId: 'w', page: 0, folderPath: [], slot: 2 };
 

@@ -74,10 +74,11 @@ export const DeckEditContext = createContext<DeckEditContextValue>({ freezeSeed:
 // phone's) deck layout, and that save still carries the desktop token.
 function isPrivilegedPickerKind(kind: DeckPickerKind): boolean {
   // 'display' runs through the service dispatch path like the privileged types
-  // (its activation route is dashboard-only), so a phone session cannot author it;
-  // 'tryx' dispatches the same way so the service can keep the last clip and preset,
-  // and 'deviceSetting' because its write route is dashboard-only.
-  return kind === 'display' || kind === 'tryx' || kind === 'deviceSetting' || (PRIVILEGED_DECK_ACTION_TYPES as ReadonlySet<string>).has(kind);
+  // (its activation route is dashboard-only), so a phone session cannot author it,
+  // and so does 'deviceSetting' because its write route is dashboard-only. 'tryx' only
+  // selects media on the panel, so authoring it needs no privilege; a press still runs
+  // in the service (see isPrivilegedDeckAction).
+  return kind === 'display' || kind === 'deviceSetting' || (PRIVILEGED_DECK_ACTION_TYPES as ReadonlySet<string>).has(kind);
 }
 
 function deckAuthoringLocked(surface?: PanelSurface, desktopEditor?: boolean): boolean {
@@ -525,16 +526,16 @@ const NEXUS_LIGHTING_MODES: DeckLightingMode[] = ['animate', 'gif', 'screen'];
 const NEXUS_COOLING_MODES = ['silent', 'balanced', 'turbo', 'max', 'custom'];
 
 const DEVICE_SETTING_MODE_LABEL_KEYS: Record<DeckDeviceSettingMode, string> = {
-  set: 'panel.settings.deck.deckBrightness.set',
-  toggle: 'panel.settings.deck.action.toggle',
-  step: 'panel.settings.deck.step',
+  set: 'panel.settings.deck.deviceSetting.modeSet',
+  toggle: 'panel.settings.deck.deviceSetting.modeToggle',
+  step: 'panel.settings.deck.deviceSetting.modeStep',
 };
 const TRYX_SOURCE_TARGETS: DeckTryxSourceTarget[] = ['gallery', 'presets', 'toggle'];
 // Presets reuses the Tryx device page's own section name.
 const TRYX_SOURCE_LABEL_KEYS: Record<DeckTryxSourceTarget, string> = {
-  gallery: 'panel.widget.gallery',
+  gallery: 'panel.settings.deck.tryx.gallery',
   presets: 'devices.tryx.presetsSection',
-  toggle: 'panel.settings.deck.action.toggle',
+  toggle: 'panel.settings.deck.deviceSetting.modeToggle',
 };
 
 /**
@@ -758,13 +759,13 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
       ))}
       {isDeviceSetting && deviceSettingsLocked && <DesktopOnlyBadge />}
       {isDeviceSetting && !deviceSettingsLocked && (settingDevicesLoaded && settingDevices.length === 0 && !a.deviceId ? (
-        <Field label={t('devices.firmware.column.device')}>
+        <Field label={t('panel.settings.deck.deviceSetting.device')}>
           <p className={styles.description}>{t('panel.settings.deck.deviceSetting.noDevices')}</p>
         </Field>
       ) : (
         <>
           <SelectField
-            label={t('devices.firmware.column.device')}
+            label={t('panel.settings.deck.deviceSetting.device')}
             value={a.deviceId ?? ''}
             options={[
               ...settingDevices.map(d => ({ value: d.id, label: d.name })),
@@ -792,7 +793,7 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
           {settingDevice && settingField && (
             <>
               <SelectField
-                label={t('panel.settings.deck.coolingMode')}
+                label={t('panel.settings.deck.deviceSetting.mode')}
                 value={a.mode ?? 'set'}
                 options={deviceSettingModes(settingField).map(m => ({ value: m, label: t(DEVICE_SETTING_MODE_LABEL_KEYS[m]) }))}
                 // The fields the old mode wrote are dropped and the new mode's are seeded, so what the editor shows is what is saved.
@@ -835,7 +836,7 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
                 />
               )}
               {a.mode === 'step' && (
-                <Field label={t('panel.settings.deck.step')}>
+                <Field label={t('panel.settings.deck.deviceSetting.modeStep')}>
                   <input
                     className={styles.input}
                     type="number"
@@ -851,7 +852,7 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
       ))}
       {isTryxSource && (
         <SelectField
-          label={t('devices.lianli-wireless.sensorSourceLabel')}
+          label={t('panel.settings.deck.tryx.source')}
           value={a.mode ?? 'toggle'}
           options={TRYX_SOURCE_TARGETS.map(m => ({ value: m, label: t(TRYX_SOURCE_LABEL_KEYS[m]) }))}
           // A clip name never names a preset, so the pick is cleared with the target.
