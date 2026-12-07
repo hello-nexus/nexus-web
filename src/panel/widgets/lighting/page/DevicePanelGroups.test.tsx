@@ -1101,12 +1101,15 @@ describe('DevicePanel wireless chains with built-in effects', () => {
     const { onOpenWirelessEffects, onOpenDevicePage } = renderChains(new Map([['lianli-wireless:BB', 'rainbow']]), ['lianli-wireless:BB']);
     const reachedBody = vi.fn();
     document.body.addEventListener('click', reachedBody);
-    // Control: a click on the card name does bubble up to the body, so the spy can fail.
-    fireEvent.click(screen.getByText('Chain BB'));
-    expect(reachedBody).toHaveBeenCalledTimes(1);
-    reachedBody.mockClear();
-    fireEvent.click(badgeButton());
-    document.body.removeEventListener('click', reachedBody);
+    try {
+      // Control: a click on the card name does bubble up to the body, so the spy can fail.
+      fireEvent.click(screen.getByText('Chain BB'));
+      expect(reachedBody).toHaveBeenCalledTimes(1);
+      reachedBody.mockClear();
+      fireEvent.click(badgeButton());
+    } finally {
+      document.body.removeEventListener('click', reachedBody);
+    }
     expect(onOpenWirelessEffects).toHaveBeenCalledWith('BB');
     expect(onOpenDevicePage).not.toHaveBeenCalled();
     expect(reachedBody).not.toHaveBeenCalled();
@@ -1119,9 +1122,12 @@ describe('DevicePanel wireless chains with built-in effects', () => {
     expect(button.tabIndex).toBe(0);
     const reachedBody = vi.fn();
     document.body.addEventListener('keydown', reachedBody);
-    fireEvent.keyDown(button, { key: 'Enter' });
-    fireEvent.keyDown(button, { key: ' ' });
-    document.body.removeEventListener('keydown', reachedBody);
+    try {
+      fireEvent.keyDown(button, { key: 'Enter' });
+      fireEvent.keyDown(button, { key: ' ' });
+    } finally {
+      document.body.removeEventListener('keydown', reachedBody);
+    }
     expect(reachedBody).not.toHaveBeenCalled();
   });
 
