@@ -33,6 +33,22 @@
   opacity: 0.55;
 }
 
+.who {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+// The gauge is taller than a row once it carries a caption, so the state text sits under the name instead.
+.sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--type-gauge-caption);
+  color: var(--text-dim);
+}
+
 .name {
   overflow: hidden;
   text-overflow: ellipsis;

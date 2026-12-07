@@ -41,7 +41,10 @@ export function BatteriesWidget() {
         const label = labelKey ? t(labelKey) : '';
         return (
           <li key={row.id} className={styles.row} data-state={row.state}>
-            <span className={styles.name}>{row.name}</span>
+            <div className={styles.who}>
+              <span className={styles.name}>{row.name}</span>
+              {row.percent !== null && label && <span className={styles.sub}>{label}</span>}
+            </div>
             <div className={styles.gauge}>
               {row.percent === null ? (
                 <span className={styles.status}>{label}</span>
@@ -50,7 +53,7 @@ export function BatteriesWidget() {
                   value={row.percent}
                   rawValue={row.percent}
                   formatted={localizeNumbers(`${row.percent}%`, numberFormat)}
-                  label={label}
+                  label=""
                   history={[]}
                   maxValue={100}
                   historyDomain={GAUGE_DOMAIN}
