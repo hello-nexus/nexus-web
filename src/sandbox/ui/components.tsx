@@ -3,7 +3,7 @@
 // feeds them synced properties + event listeners. An author can ONLY cause one of
 // these to render, which is the structural visual-consistency guarantee.
 
-import { type CSSProperties, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Copy, Check } from 'lucide-react';
 import { Spinner as NativeSpinner } from '../../components/common/Spinner/Spinner';
 import { Stepper as NativeStepper } from '../../components/common/Stepper/Stepper';
@@ -22,6 +22,7 @@ import { Sparkline as NativeSparkline } from '../../components/common/Sparkline/
 import { ICON_TABLE } from './icons';
 import { alignValue, justifyValue, weightValue, textToneVar, toneVar, thumbInkVar, cssSize } from './tokens';
 import { useLongPress } from './useLongPress';
+import { cellSource, sheetImage } from './spriteCell';
 import { useTranslation } from '../../lib/i18n';
 import { isExternalHttpsUrl, openExternalUrl } from './openExternal';
 import { SdkAppIdContext } from '../appIdContext';
@@ -474,9 +475,7 @@ function useDecodedSrc(src: string | undefined): string | undefined {
     if (since.current === null) since.current = Date.now();
     let live = true;
     const done = () => { if (live) setReady(src); };
-    // window.Image: this module's own Image component shadows the DOM constructor.
-    const img = new window.Image();
-    img.src = src;
+    const img = sheetImage(src);
     const timer = window.setTimeout(done, Math.max(0, DECODE_HOLD_MS - (Date.now() - since.current)));
     if (typeof img.decode === 'function') img.decode().then(done, done);
     else img.onload = img.onerror = done;
@@ -488,7 +487,38 @@ function useDecodedSrc(src: string | undefined): string | undefined {
   return src && !ready ? src : ready;
 }
 
-// One atlas cell painted at its final size (a scale transform lets the compositor smooth it), scaled about its centre.
+// Draws one atlas cell at device resolution. A CSS background would paint the whole atlas scaled up by the cell's zoom, which a
+// WebView can spend its entire frame on; here only the cell's own source rectangle is ever sampled. The canvas is as many
+// device pixels wide as it is shown, including any scale the page puts on the sprite (the panel fits a widget to its tile).
+function SpriteCanvas({ src, cols, frame, w, h }: { src: string; cols: number; frame: number; w: number; h: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return undefined;
+    const img = sheetImage(src);
+    const draw = () => {
+      if (!img.naturalWidth) return;
+      const shown = canvas.getBoundingClientRect().width;
+      const scale = (w > 0 && shown > 0 ? shown / w : 1) * (window.devicePixelRatio || 1);
+      const cw = Math.max(1, Math.round(w * scale));
+      const ch = Math.max(1, Math.round(h * scale));
+      if (canvas.width !== cw) canvas.width = cw;
+      if (canvas.height !== ch) canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, cw, ch);
+      const r = cellSource(img.naturalWidth, cols, w, h, frame);
+      ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, 0, 0, cw, ch);
+    };
+    if (img.complete) draw();
+    else img.addEventListener('load', draw, { once: true });
+    return () => img.removeEventListener('load', draw);
+  }, [src, cols, frame, w, h]);
+  return <canvas ref={ref} style={{ display: 'block', width: w, height: h, imageRendering: 'pixelated' }} />;
+}
+
+// One atlas cell painted at its final size, scaled about its centre.
 export function Sprite(p: HostProps) {
   const want = safeAtlasUrl(str(p.src));
   const shown = useDecodedSrc(want);
@@ -517,17 +547,33 @@ export function Sprite(p: HostProps) {
     width: w, height: h,
     transform: `translate3d(${x}px, ${y}px, 0)${p.flip ? ' scaleX(-1)' : ''}`,
     transformOrigin: 'center center',
-    backgroundImage: `url("${shown}")`,
-    backgroundSize: `${g.cols * w}px auto`,
-    backgroundPosition: `${-(g.frame % g.cols) * w}px ${-Math.floor(g.frame / g.cols) * h}px`,
-    backgroundRepeat: 'no-repeat',
-    imageRendering: p.pixelated === false ? undefined : 'pixelated',
     opacity: num(p.opacity),
     zIndex: num(p.z),
     willChange: 'transform',
     pointerEvents: 'none',
   };
-  return <div style={style} role={p.alt ? 'img' : undefined} aria-label={str(p.alt)} />;
+  const role = p.alt ? 'img' : undefined;
+  // Smoothed scaling is the browser's own call, so only the pixelated look is drawn by hand.
+  if (p.pixelated !== false) {
+    return (
+      <div style={style} role={role} aria-label={str(p.alt)}>
+        <SpriteCanvas src={shown} cols={g.cols} frame={g.frame} w={w} h={h} />
+      </div>
+    );
+  }
+  return (
+    <div
+      style={{
+        ...style,
+        backgroundImage: `url("${shown}")`,
+        backgroundSize: `${g.cols * w}px auto`,
+        backgroundPosition: `${-(g.frame % g.cols) * w}px ${-Math.floor(g.frame / g.cols) * h}px`,
+        backgroundRepeat: 'no-repeat',
+      }}
+      role={role}
+      aria-label={str(p.alt)}
+    />
+  );
 }
 
 export function Scroll(p: HostProps) {
