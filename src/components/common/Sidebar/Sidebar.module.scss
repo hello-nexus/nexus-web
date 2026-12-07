@@ -238,6 +238,11 @@
   @include scrollbar-hidden;
 }
 
+.recentSeparator {
+  margin: 4px 14px;
+  border-top: 1px solid var(--separator);
+}
+
 // Slight elevation cue while a row is being dragged for reorder. The
 // transform + opacity are applied via dnd-kit inline style; this only
 // adjusts the background so the dragged row reads as picked-up.
