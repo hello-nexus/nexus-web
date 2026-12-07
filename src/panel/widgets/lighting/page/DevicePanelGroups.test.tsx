@@ -952,8 +952,8 @@ describe('DevicePanel cards of devices controlled on their device page', () => {
   });
 
   it.each([
-    ['Asiahorse Umbra V2', 'lighting.devices.devicePageFirmwareTooltip'],
-    ['Lian Li Strimer', 'lighting.devices.devicePageArgbTooltip'],
+    ['Asiahorse Umbra V2', 'lighting.devices.devicePageFirmwareTooltipLink'],
+    ['Lian Li Strimer', 'lighting.devices.devicePageArgbTooltipLink'],
   ])('picks the badge tooltip by reason for %s', async (name, tooltip) => {
     renderPage();
     const card = screen.getByText(name).closest('[data-search-anchor]') as HTMLElement;
@@ -961,6 +961,13 @@ describe('DevicePanel cards of devices controlled on their device page', () => {
     expect(badge).not.toBeNull();
     fireEvent.focus(badge);
     expect(await screen.findByText(tooltip)).toBeTruthy();
+  });
+
+  it('opens the curated device page from the badge of a card with no wireless chain', () => {
+    const onOpenDevicePage = renderPage();
+    const card = screen.getByText('Lian Li Strimer').closest('[data-search-anchor]') as HTMLElement;
+    fireEvent.click(within(card).getByText('lighting.devices.hardwareControlBadge').closest('button') as HTMLElement);
+    expect(onOpenDevicePage).toHaveBeenCalledWith('curated-strimer');
   });
 
   it('keeps the rename and move-to-group rows on the card menu', () => {
@@ -1031,13 +1038,12 @@ describe('DevicePanel wireless chains with built-in effects', () => {
 
   function renderChains(modes: Map<string, string | null>, firmware: string[] = [], withPage = true) {
     const onOpenWirelessEffects = vi.fn();
-    const onSetSelection = vi.fn();
     const onOpenDevicePage = vi.fn();
     render(
       <DevicePanel
         devices={[chainCard('AA'), chainCard('BB')]}
         selectedIds={new Set()}
-        onSetSelection={onSetSelection}
+        onSetSelection={() => {}}
         onTogglePower={() => {}}
         onSetPower={() => {}}
         onToggleControlled={() => {}}
@@ -1050,7 +1056,7 @@ describe('DevicePanel wireless chains with built-in effects', () => {
         onOpenWirelessEffects={onOpenWirelessEffects}
       />,
     );
-    return { onOpenWirelessEffects, onOpenDevicePage, onSetSelection };
+    return { onOpenWirelessEffects, onOpenDevicePage };
   }
 
   const openMenuOf = (index: number) => fireEvent.click(screen.getAllByRole('button', { name: 'lighting.devices.moreActions' })[index]);
@@ -1080,26 +1086,54 @@ describe('DevicePanel wireless chains with built-in effects', () => {
   it('names the built-in effect in the badge tooltip', () => {
     renderChains(new Map([['lianli-wireless:BB', 'rainbow']]), ['lianli-wireless:BB']);
     fireEvent.focus(screen.getByText('lighting.devices.hardwareControlBadge'));
-    expect(screen.getByRole('tooltip').textContent).toBe('lighting.devices.firmwareEffectTooltip:{"effect":"devices.lianliEffect.rainbow"}');
+    expect(screen.getByRole('tooltip').textContent).toBe('lighting.devices.firmwareEffectTooltipLink:{"effect":"devices.lianliEffect.rainbow"}');
   });
 
   it('falls back to the generic tooltip for a mode the catalog does not list', () => {
     renderChains(new Map([['lianli-wireless:BB', null]]), ['lianli-wireless:BB']);
     fireEvent.focus(screen.getByText('lighting.devices.hardwareControlBadge'));
-    expect(screen.getByRole('tooltip').textContent).toBe('lighting.devices.firmwareTooltip');
+    expect(screen.getByRole('tooltip').textContent).toBe('lighting.devices.firmwareTooltipLink');
   });
 
-  it('opens the same device page destination from the badge without selecting the card', () => {
-    const { onOpenWirelessEffects, onOpenDevicePage, onSetSelection } = renderChains(new Map([['lianli-wireless:BB', 'rainbow']]), ['lianli-wireless:BB']);
-    fireEvent.click(screen.getByText('lighting.devices.hardwareControlBadge').closest('button') as HTMLElement);
+  const badgeButton = () => screen.getByText('lighting.devices.hardwareControlBadge').closest('button') as HTMLElement;
+
+  it('opens the same device page destination from the badge without the click reaching the card', () => {
+    const { onOpenWirelessEffects, onOpenDevicePage } = renderChains(new Map([['lianli-wireless:BB', 'rainbow']]), ['lianli-wireless:BB']);
+    const reachedBody = vi.fn();
+    document.body.addEventListener('click', reachedBody);
+    // Control: a click on the card name does bubble up to the body, so the spy can fail.
+    fireEvent.click(screen.getByText('Chain BB'));
+    expect(reachedBody).toHaveBeenCalledTimes(1);
+    reachedBody.mockClear();
+    fireEvent.click(badgeButton());
+    document.body.removeEventListener('click', reachedBody);
     expect(onOpenWirelessEffects).toHaveBeenCalledWith('BB');
     expect(onOpenDevicePage).not.toHaveBeenCalled();
-    expect(onSetSelection).not.toHaveBeenCalled();
+    expect(reachedBody).not.toHaveBeenCalled();
+  });
+
+  it('exposes the badge as a focusable button whose keys stay off the card', () => {
+    renderChains(new Map([['lianli-wireless:BB', 'rainbow']]), ['lianli-wireless:BB']);
+    const button = badgeButton();
+    expect(button.tagName).toBe('BUTTON');
+    expect(button.tabIndex).toBe(0);
+    const reachedBody = vi.fn();
+    document.body.addEventListener('keydown', reachedBody);
+    fireEvent.keyDown(button, { key: 'Enter' });
+    fireEvent.keyDown(button, { key: ' ' });
+    document.body.removeEventListener('keydown', reachedBody);
+    expect(reachedBody).not.toHaveBeenCalled();
   });
 
   it('keeps the badge a plain label without a device page destination', () => {
     renderChains(new Map(), ['lianli-wireless:BB'], false);
     expect(screen.getByText('lighting.devices.hardwareControlBadge')).toBeTruthy();
     expect(screen.getByText('lighting.devices.hardwareControlBadge').closest('button')).toBeNull();
+  });
+
+  it('keeps the original tooltip wording on a plain label badge', () => {
+    renderChains(new Map(), ['lianli-wireless:BB'], false);
+    fireEvent.focus(screen.getByText('lighting.devices.hardwareControlBadge'));
+    expect(screen.getByRole('tooltip').textContent).toBe('lighting.devices.firmwareTooltip');
   });
 });

@@ -537,9 +537,15 @@ export function ZoneCard({
     return organise;
   };
 
+  // Wording that promises a click is only for a badge that is one.
+  const badgeClickable = !!onOpenDevicePage;
   const firmwareTooltipBody = firmwareEffect !== undefined
-    ? t('lighting.devices.firmwareEffectTooltip', { effect: firmwareEffect })
-    : t(device.devicePageReason === 'argbInput' ? 'lighting.devices.devicePageArgbTooltip' : device.devicePageReason === 'firmware' ? 'lighting.devices.devicePageFirmwareTooltip' : 'lighting.devices.firmwareTooltip');
+    ? t(badgeClickable ? 'lighting.devices.firmwareEffectTooltipLink' : 'lighting.devices.firmwareEffectTooltip', { effect: firmwareEffect })
+    : device.devicePageReason === 'argbInput'
+      ? t(badgeClickable ? 'lighting.devices.devicePageArgbTooltipLink' : 'lighting.devices.devicePageArgbTooltip')
+      : device.devicePageReason === 'firmware'
+        ? t(badgeClickable ? 'lighting.devices.devicePageFirmwareTooltipLink' : 'lighting.devices.devicePageFirmwareTooltip')
+        : t(badgeClickable ? 'lighting.devices.firmwareTooltipLink' : 'lighting.devices.firmwareTooltip');
 
   const tunableCount = bulk ? bulk.tunableCount : (zoneCardSelectable(device) ? 1 : 0);
   const menuItems = (): DeviceMenuItem[] => {
