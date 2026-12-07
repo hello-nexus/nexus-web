@@ -8,6 +8,7 @@ import { DiagnosticsNotificationsSection, DiagnosticsResetSection } from './Diag
 import { SmartPollSection } from './SmartPollSection';
 import { RamTemperatureSection } from './RamTemperatureSection';
 import { PerfOverlaySection } from './PerfOverlaySection';
+import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { fetchHistoryStorage, HISTORY_RETENTION_DAYS, type HistoryStorageChoice } from '../../../api/historyStorage';
 import { formatBytes } from '../DiagnosticsView/diagnosticsHelpers';
 import { useUiSettings } from '../../../hooks/useUiSettings';
@@ -35,16 +36,28 @@ export function MonitoringTab({ settings, updateGeneral, serviceOnline, platform
   const { t } = useTranslation();
   const { settings: ui, update } = useUiSettings();
   const [storageChoices, setStorageChoices] = useState<HistoryStorageChoice[]>([]);
+  const [retentionSupported, setRetentionSupported] = useState(true);
+  const [pendingRetention, setPendingRetention] = useState<number | null>(null);
 
   // Sizes are a hint only: an older service has no route, and the picker works without them.
   useEffect(() => {
     if (!serviceOnline) return;
     let cancelled = false;
     void fetchHistoryStorage()
-      .then(res => { if (!cancelled && res) setStorageChoices(res.choices); })
+      .then(res => {
+        if (cancelled) return;
+        if (res.kind === 'unsupported') setRetentionSupported(false);
+        else if (res.kind === 'ok') setStorageChoices(res.data.choices);
+      })
       .catch(() => { /* the picker renders without sizes */ });
     return () => { cancelled = true; };
-  }, [serviceOnline, ui.historyRetentionDays]);
+  }, [serviceOnline]);
+
+  const onRetentionChange = (v: string) => {
+    const days = Number(v);
+    if (days < ui.historyRetentionDays) setPendingRetention(days);
+    else update({ historyRetentionDays: days });
+  };
 
   const retentionOptions = useMemo(() => HISTORY_RETENTION_DAYS.map(days => {
     const period = t(PERIOD_KEYS[days]);
@@ -110,19 +123,34 @@ export function MonitoringTab({ settings, updateGeneral, serviceOnline, platform
         />
       </SettingsSection>
 
-      <SettingsSection title={t('settings.historyRetention.title')}>
-        <SettingSelect
-          label={t('settings.historyRetention.label')}
-          description={t('settings.historyRetention.description')}
-          icon={<Database />}
-          iconLeading="subtle"
-          anchorId="set-history-retention"
-          value={String(ui.historyRetentionDays)}
-          options={retentionOptions}
-          onChange={v => update({ historyRetentionDays: Number(v) })}
-          disabled={!serviceOnline}
-        />
-      </SettingsSection>
+      {retentionSupported && (
+        <>
+          <SettingsSection title={t('settings.historyRetention.title')}>
+            <SettingSelect
+              label={t('settings.historyRetention.label')}
+              description={t('settings.historyRetention.description')}
+              icon={<Database />}
+              iconLeading="subtle"
+              anchorId="set-history-retention"
+              value={String(ui.historyRetentionDays)}
+              options={retentionOptions}
+              onChange={onRetentionChange}
+              disabled={!serviceOnline}
+            />
+          </SettingsSection>
+          <ConfirmModal
+            open={pendingRetention !== null}
+            title={t('settings.historyRetention.confirm.title')}
+            message={t('settings.historyRetention.confirm.body', { period: pendingRetention === null ? '' : t(PERIOD_KEYS[pendingRetention]) })}
+            confirmLabel={t('settings.historyRetention.confirm.confirm')}
+            onConfirm={() => {
+              if (pendingRetention !== null) update({ historyRetentionDays: pendingRetention });
+              setPendingRetention(null);
+            }}
+            onCancel={() => setPendingRetention(null)}
+          />
+        </>
+      )}
 
       <SmartPollSection serviceOnline={serviceOnline} />
 

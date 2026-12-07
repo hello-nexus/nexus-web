@@ -1,4 +1,4 @@
-import { requestJson } from './fetchOutcome';
+import { classifyFetchOutcome, requestJson } from './fetchOutcome';
 
 export interface HistoryStorageChoice {
   days: number;
@@ -16,8 +16,16 @@ export const HISTORY_RETENTION_DAYS = [7, 30, 90, 182, 365];
 
 export const DEFAULT_HISTORY_RETENTION_DAYS = 90;
 
-/** Null when the route is absent or the request fails; the picker then shows no sizes. */
-export async function fetchHistoryStorage(): Promise<HistoryStorageResponse | null> {
-  const { data } = await requestJson<HistoryStorageResponse>('/monitoring/history/storage');
-  return data && Array.isArray(data.choices) ? data : null;
+export type HistoryStorageResult =
+  | { kind: 'ok'; data: HistoryStorageResponse }
+  | { kind: 'unsupported' }
+  | { kind: 'error' };
+
+/** `unsupported` when the service predates the route (404); `error` for any other failure or an unusable body. */
+export async function fetchHistoryStorage(): Promise<HistoryStorageResult> {
+  const { data, status } = await requestJson<HistoryStorageResponse>('/monitoring/history/storage');
+  const outcome = classifyFetchOutcome(data, status, false);
+  if (outcome === 'unsupported') return { kind: 'unsupported' };
+  if (data && Array.isArray(data.choices)) return { kind: 'ok', data };
+  return { kind: 'error' };
 }

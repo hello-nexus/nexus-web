@@ -15,7 +15,7 @@ vi.mock('./RamTemperatureSection', () => ({ RamTemperatureSection: () => null })
 
 const update = vi.fn();
 const uiSettings = { powerMonitorsEnabled: true, liveDriveActivity: true, historyRetentionDays: 90, numberFormat: 'en' as const };
-const fetchHistoryStorage = vi.fn().mockResolvedValue(null);
+const fetchHistoryStorage = vi.fn().mockResolvedValue({ kind: 'error' });
 vi.mock('../../../api/historyStorage', async importOriginal => ({
   ...(await importOriginal<typeof import('../../../api/historyStorage')>()),
   fetchHistoryStorage: () => fetchHistoryStorage(),
@@ -78,7 +78,7 @@ describe('MonitoringTab history retention picker', () => {
     update.mockClear();
     uiSettings.historyRetentionDays = 90;
     fetchHistoryStorage.mockReset();
-    fetchHistoryStorage.mockResolvedValue(null);
+    fetchHistoryStorage.mockResolvedValue({ kind: 'error' });
   });
 
   const renderTab = () => render(
@@ -86,15 +86,15 @@ describe('MonitoringTab history retention picker', () => {
   );
 
   it('renders the current value', async () => {
-    fetchHistoryStorage.mockResolvedValue(null);
+    fetchHistoryStorage.mockResolvedValue({ kind: 'error' });
     renderTab();
     const trigger = screen.getByRole('button', { name: /settings.historyRetention.label/ });
     expect(trigger.textContent).toContain('settings.historyRetention.period.90d');
     await waitFor(() => expect(fetchHistoryStorage).toHaveBeenCalled());
   });
 
-  it('writes historyRetentionDays when a value is chosen', async () => {
-    fetchHistoryStorage.mockResolvedValue(null);
+  it('patches immediately when raising the retention', async () => {
+    fetchHistoryStorage.mockResolvedValue({ kind: 'error' });
     renderTab();
     fireEvent.click(screen.getByRole('button', { name: /settings.historyRetention.label/ }));
     fireEvent.click(await screen.findByRole('option', { name: /settings.historyRetention.period.1y/ }));
@@ -103,8 +103,8 @@ describe('MonitoringTab history retention picker', () => {
 
   it('shows the estimated size next to each option', async () => {
     fetchHistoryStorage.mockResolvedValue({
-      retentionDays: 90,
-      choices: [{ days: 7, estimatedBytes: 10 * MB }, { days: 365, estimatedBytes: 120 * MB }],
+      kind: 'ok',
+      data: { retentionDays: 90, choices: [{ days: 7, estimatedBytes: 10 * MB }, { days: 365, estimatedBytes: 120 * MB }] },
     });
     renderTab();
     fireEvent.click(screen.getByRole('button', { name: /settings.historyRetention.label/ }));
@@ -118,7 +118,36 @@ describe('MonitoringTab history retention picker', () => {
     renderTab();
     await waitFor(() => expect(fetchHistoryStorage).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: /settings.historyRetention.label/ }));
+    fireEvent.click(await screen.findByRole('option', { name: /settings.historyRetention.period.1y/ }));
+    expect(update).toHaveBeenCalledWith({ historyRetentionDays: 365 });
+  });
+
+  const chooseThirtyDays = async () => {
+    renderTab();
+    await waitFor(() => expect(fetchHistoryStorage).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: /settings.historyRetention.label/ }));
     fireEvent.click(await screen.findByRole('option', { name: /settings.historyRetention.period.30d/ }));
+  };
+
+  it('asks for confirmation before lowering and patches only on confirm', async () => {
+    await chooseThirtyDays();
+    expect(update).not.toHaveBeenCalled();
+    expect(screen.getByText('settings.historyRetention.confirm.title')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'settings.historyRetention.confirm.confirm' }));
     expect(update).toHaveBeenCalledWith({ historyRetentionDays: 30 });
+  });
+
+  it('leaves the value alone when the lowering is cancelled', async () => {
+    await chooseThirtyDays();
+    fireEvent.click(screen.getByRole('button', { name: 'confirm.cancel' }));
+    expect(update).not.toHaveBeenCalled();
+    expect(screen.queryByText('settings.historyRetention.confirm.title')).toBeNull();
+  });
+
+  it('hides the whole row when the service has no storage route', async () => {
+    fetchHistoryStorage.mockResolvedValue({ kind: 'unsupported' });
+    renderTab();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /settings.historyRetention.label/ })).toBeNull());
+    expect(screen.queryByText('settings.historyRetention.title')).toBeNull();
   });
 });
