@@ -49,7 +49,7 @@ vi.mock('../../../hooks/useSensorAlerts', () => ({
 }));
 
 // The Summary list reads live values through the sensor lookup; none here, so a row falls back to the state value.
-vi.mock('../../../panel/widgets/monitoring/picker/SensorPicker', () => ({ SensorPicker: () => null, useSensorLookup: () => ({ sensors: [], extras: {}, networkSensors: [], resolve: () => undefined }) }));
+vi.mock('../../../panel/widgets/monitoring/picker/SensorPicker', () => ({ SensorPicker: () => null, useSensorLookup: () => ({ sensors: [], extras: { batteries: [] }, networkSensors: [], resolve: () => undefined }) }));
 vi.mock('../../../hooks/useUiSettings', async importOriginal => ({
   ...(await importOriginal<typeof import('../../../hooks/useUiSettings')>()),
   useUiSettings: () => ({ settings: { diagnosticsComponentSystem: true }, update: vi.fn() }),

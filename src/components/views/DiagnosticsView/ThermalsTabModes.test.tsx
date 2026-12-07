@@ -23,7 +23,7 @@ vi.mock('../../../hooks/useSensorAlerts', () => ({
 vi.mock('../../common/Toast/Toast', () => ({ useToast: () => ({ push: vi.fn() }) }));
 vi.mock('../../../panel/widgets/monitoring/sensorPicker', async importOriginal => ({ ...(await importOriginal<object>()), sensorsForDevice: () => [] }));
 vi.mock('../../../panel/widgets/monitoring/picker/SensorPicker', () => ({
-  useSensorLookup: () => ({ sensors: [], extras: {}, networkSensors: [], resolve: () => undefined }),
+  useSensorLookup: () => ({ sensors: [], extras: { batteries: [] }, networkSensors: [], resolve: () => undefined }),
 }));
 vi.mock('./SensorAlertRuleSettings', () => ({
   SensorAlertRuleSettings: ({ rule, findTracked, onTracked }: {

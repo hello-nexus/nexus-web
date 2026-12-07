@@ -108,6 +108,7 @@ const PREVIEW_CONTENT: Record<string, string[]> = {
   blocks: ['panel.widget.blocks.play'],
   // The mocked t() returns keys; the tile always carries its name for assistive tech.
   build: ['panel.widget.build'],
+  batteries: ['Corsair Virtuoso SE', 'Logitech G915', 'monitoring.battery.value.asleep'],
   processes: ['chrome', 'Nexus', '12.4%', '8.2%', '2.7 GB'],
 };
 

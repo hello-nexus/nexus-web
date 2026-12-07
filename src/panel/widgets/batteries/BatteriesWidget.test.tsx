@@ -1,0 +1,47 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import type { ExtrasComponent } from '../../../hooks/useSensorExtras';
+import { BATTERIES_PREVIEW } from './batteriesPreviewData';
+
+const h = vi.hoisted(() => ({ batteries: [] as ExtrasComponent[] }));
+
+vi.mock('../../../hooks/useSensorExtras', () => ({
+  useSensorExtras: () => ({ batteries: h.batteries }),
+}));
+vi.mock('../../../hooks/useUiSettings', () => ({
+  useUnitPrefs: () => ({ numberFormat: 'system' }),
+}));
+vi.mock('../../../lib/i18n', () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+import { BatteriesWidget } from './BatteriesWidget';
+
+// StableDigits draws each digit as a hidden sizer plus a glyph; the shown reading is the glyphs and the unit.
+const shown = (row: HTMLElement) => Array.from(row.querySelectorAll('[data-skin-part="digit"] > span:last-child')).map(g => g.textContent).join('');
+
+beforeEach(() => { h.batteries = []; });
+
+describe('BatteriesWidget', () => {
+  it('shows the empty state when there are no battery devices', () => {
+    render(<BatteriesWidget />);
+    expect(screen.getByText('panel.batteries.empty')).toBeInTheDocument();
+    expect(screen.queryByRole('list')).toBeNull();
+  });
+
+  it('renders one row per device with its name and percent', () => {
+    h.batteries = BATTERIES_PREVIEW;
+    render(<BatteriesWidget />);
+    expect(screen.getAllByRole('listitem')).toHaveLength(BATTERIES_PREVIEW.length);
+    expect(screen.getByText('Corsair Virtuoso SE')).toBeInTheDocument();
+    expect(shown(screen.getAllByRole('listitem')[0])).toBe('61');
+  });
+
+  it('marks a charging device and shows an asleep device with its last level and status, never 0%', () => {
+    h.batteries = BATTERIES_PREVIEW;
+    render(<BatteriesWidget />);
+    expect(screen.getByText('monitoring.battery.value.charging')).toBeInTheDocument();
+    expect(screen.getByText('monitoring.battery.value.asleep')).toBeInTheDocument();
+    expect(shown(screen.getAllByRole('listitem')[3])).toBe('27');
+  });
+});

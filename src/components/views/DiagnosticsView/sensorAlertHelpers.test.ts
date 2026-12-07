@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SensorAlertRule, SensorAlertState } from '../../../api/diagnosticsAlerts';
 import {
-  ALERT_SENSOR_TYPES, baseBounds, chipState, stepFor, defaultHigh, defaultRule, displayBounds, formatAlertValue, formatDisplayValue, fromDisplay, ALERT_SENSOR_CATEGORIES, delayChoices, delayLabel, rowState, seedBound, alertBannerText, isBannerAlert, sensorLabel, stateColor, snapDisplay, toDisplay, widenBounds, padBounds, stateLabelKey, ruleLabel, findTrackedRule, rowTitles, isNotReported,
+  ALERT_SENSOR_TYPES, baseBounds, chipState, stepFor, defaultHigh, defaultRule, displayBounds, formatAlertValue, formatDisplayValue, fromDisplay, ALERT_SENSOR_CATEGORIES, delayChoices, delayLabel, rowState, seedBound, alertBannerText, isBannerAlert, sensorLabel, stateColor, snapDisplay, toDisplay, widenBounds, padBounds, stateLabelKey, ruleLabel, findTrackedRule, rowTitles, isNotReported, lowBatteryPreset, LOW_BATTERY_PERCENT,
 } from './sensorAlertHelpers';
 
 const rule = (over: Partial<SensorAlertRule> = {}): SensorAlertRule => ({
@@ -376,5 +376,43 @@ describe('isNotReported', () => {
   });
   it('never raises a banner for a switched-off rule, whatever state the service sends', () => {
     expect(isBannerAlert(rule({ enabled: false }), st('active'))).toBe(false);
+  });
+});
+
+describe('lowBatteryPreset', () => {
+  const dev = (key: string, level = true) => ({
+    id: `battery/peripheral/${key}`,
+    name: `Dev ${key}`,
+    sensors: [
+      ...(level ? [{ id: `battery/peripheral/${key}/level`, name: 'Level', type: 'Level', value: 61, units: '%', formatted: '61%', parent: { id: `battery/peripheral/${key}`, name: `Dev ${key}` } }] : []),
+      { id: `battery/peripheral/${key}/status`, name: 'Status', type: 'Text', value: 0, units: '', formatted: 'Connected', parent: { id: `battery/peripheral/${key}`, name: `Dev ${key}` } },
+    ],
+  });
+
+  it('is a lower limit of 20 percent on the first battery level sensor, with no upper limit', () => {
+    const preset = lowBatteryPreset([dev('a'), dev('b')], []);
+    expect(LOW_BATTERY_PERCENT).toBe(20);
+    expect(preset).toMatchObject({
+      enabled: true,
+      sensor: { category: 'battery', id: 'battery/peripheral/a/level', type: 'Level', parentName: 'Dev a' },
+      low: 20,
+      high: null,
+    });
+  });
+
+  it('skips a device a rule already tracks and is null once every device is covered', () => {
+    const first = lowBatteryPreset([dev('a'), dev('b')], [])!;
+    const tracked = rule({ id: 'r9', sensor: first.sensor, low: 20, high: null });
+    expect(lowBatteryPreset([dev('a'), dev('b')], [tracked])?.sensor.id).toBe('battery/peripheral/b/level');
+    expect(lowBatteryPreset([dev('a')], [tracked])).toBeNull();
+  });
+
+  it('ignores a device with no level sensor and an empty battery list', () => {
+    expect(lowBatteryPreset([dev('a', false)], [])).toBeNull();
+    expect(lowBatteryPreset([], [])).toBeNull();
+  });
+
+  it('is offered in the alert sensor categories so the rule can be edited afterwards', () => {
+    expect(ALERT_SENSOR_CATEGORIES as readonly string[]).toContain('battery');
   });
 });

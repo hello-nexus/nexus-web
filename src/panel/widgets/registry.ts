@@ -60,6 +60,7 @@ import { whiteboardApp } from './whiteboard';
 import { processesApp } from './processes';
 import { buildApp } from './build';
 import { webViewApp } from './web-view';
+import { batteriesApp } from './batteries';
 
 // Single source of truth for app type -> manifest. "App" is the
 // conceptual unit (one per widget type); the manifest carries up to
@@ -99,6 +100,7 @@ export const APP_REGISTRY: Record<string, AppManifest> = {
   processes:  processesApp,
   build:      buildApp,
   'web-view': webViewApp,
+  batteries:  batteriesApp,
 };
 
 // Whether an app can appear on a given surface. The decision is

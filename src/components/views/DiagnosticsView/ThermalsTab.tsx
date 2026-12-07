@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChartLine, MousePointerClick, Plus, SearchX } from 'lucide-react';
+import { BatteryLow, ChartLine, MousePointerClick, Plus, SearchX } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import {
   MAX_SENSOR_ALERT_RULES,
+  type NewSensorAlertRule,
   type SensorAlertRule,
   type SensorRef,
 } from '../../../api/diagnosticsAlerts';
@@ -22,7 +23,7 @@ import { GenericSkeleton } from '../PageSkeleton/PageSkeleton';
 import { SectionLoadError } from './DiagnosticsSectionStates';
 import { SensorAlertBanner } from './SensorAlertBanner';
 import { SensorAlertsBanner, type BannerAlert } from './SensorAlertsBanner';
-import { ALERT_SENSOR_CATEGORIES, ALERT_SENSOR_TYPES, defaultRule, findTrackedRule, formatAlertValue, isBannerAlert, rowTitles, ruleLabel, sensorRefOf } from './sensorAlertHelpers';
+import { ALERT_SENSOR_CATEGORIES, ALERT_SENSOR_TYPES, defaultRule, findTrackedRule, formatAlertValue, isBannerAlert, lowBatteryPreset, rowTitles, ruleLabel, sensorRefOf } from './sensorAlertHelpers';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { SearchInput } from '../../common/SearchInput/SearchInput';
 import { SectionHeader } from '../../common/SectionHeader/SectionHeader';
@@ -128,23 +129,31 @@ export function ThermalsTab({
   const [trackedBy, setTrackedBy] = useState<SensorAlertRule | null>(null);
   const findTracked = (sensor: SensorRef, exceptId?: string) => findTrackedRule(rules, sensor, exceptId);
 
+  const lowBattery = useMemo(() => lowBatteryPreset(extras.batteries, rules), [extras.batteries, rules]);
+
   const addingRef = useRef(false);
-  const onAdd = async () => {
-    if (!firstSensor || alerts.atLimit || !loaded || addingRef.current) return;
+  const submitNew = async (newRule: NewSensorAlertRule) => {
+    if (alerts.atLimit || !loaded || addingRef.current) return;
     addingRef.current = true;
-    const { category, sensor } = firstSensor;
-    const res = await alerts.add(defaultRule(sensorRefOf(category, sensor), sensor.value)).finally(() => { addingRef.current = false; });
+    const res = await alerts.add(newRule).finally(() => { addingRef.current = false; });
     if (res.rule) {
       // A search that would hide the new entry is cleared so it shows (and the selected-but-hidden state never applies to a fresh add).
       setQuery('');
       select(res.rule);
     }
     else if (res.result === 'tracked') {
-      const existing = (res.ruleId ? rules.find(r => r.id === res.ruleId) : undefined) ?? findTracked(sensorRefOf(category, sensor));
+      const existing = (res.ruleId ? rules.find(r => r.id === res.ruleId) : undefined) ?? findTracked(newRule.sensor);
       if (existing) setTrackedBy(existing);
       else push({ title: t('diagnostics.sensors.tracked.title') });
     }
     else if (res.result === 'error') push({ title: t('diagnostics.alerts.addFailed') });
+  };
+  const onAdd = async () => {
+    if (!firstSensor) return;
+    await submitNew(defaultRule(sensorRefOf(firstSensor.category, firstSensor.sensor), firstSensor.sensor.value));
+  };
+  const onAddLowBattery = async () => {
+    if (lowBattery) await submitNew(lowBattery);
   };
 
   // The sensor dropdown text the editor's picker lists for a stored sensor.
@@ -301,6 +310,14 @@ export function ThermalsTab({
       {t('diagnostics.sensors.add')}
     </Button>
   );
+  const lowBatteryButton = lowBattery && !alerts.atLimit ? (
+    <Button
+      type="button" size="sm" tone="neutral" icon={<BatteryLow size={14} aria-hidden />} data-testid="sensor-add-low-battery"
+      disabled={!loaded} onClick={() => void onAddLowBattery()}
+    >
+      {t('diagnostics.sensors.addLowBattery')}
+    </Button>
+  ) : null;
 
   const groupToggle = groups.length > 1 ? (
     <ChipGroup
@@ -321,7 +338,7 @@ export function ThermalsTab({
             icon={<ChartLine size={22} />}
             title={t('diagnostics.sensors.empty')}
             hint={note ?? t('diagnostics.sensors.emptyHintAdd')}
-            action={addButton}
+            action={<>{addButton}{lowBatteryButton}</>}
           />
         </div>
       )
@@ -359,6 +376,15 @@ export function ThermalsTab({
                 >
                   <Plus size={22} aria-hidden />
                   <span>{t('diagnostics.sensors.add')}</span>
+                </button>
+              )}
+              {lowBattery && !alerts.atLimit && (
+                <button
+                  type="button" className={pageStyles.addSmartLights} data-testid="sensor-add-low-battery"
+                  disabled={!loaded} onClick={() => void onAddLowBattery()}
+                >
+                  <BatteryLow size={22} aria-hidden />
+                  <span>{t('diagnostics.sensors.addLowBattery')}</span>
                 </button>
               )}
             </div>

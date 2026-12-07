@@ -5,6 +5,7 @@ import { useSystemSpecs } from '../../../../hooks/useSystemSpecs';
 import { useTranslation } from '../../../../lib/i18n';
 import { useUiSettings } from '../../../../hooks/useUiSettings';
 import { SearchInput } from '../../../../components/common/SearchInput/SearchInput';
+import { localizeBatterySensors } from '../../batteries/batteriesData';
 import { DetailSection } from './parts';
 import { filterDetailedEntries, type DetailedEntry } from './detailedSearch';
 import styles from '../MonitoringPage.module.scss';
@@ -69,7 +70,7 @@ export function DetailedTab({ sensors }: { sensors: ReturnType<typeof useSensors
     sensors: sensors.motherboard,
   });
 
-  pushExtras('battery', t('monitoring.detailed.battery'), extras.batteries);
+  pushExtras('battery', t('monitoring.detailed.battery'), extras.batteries.map(c => ({ ...c, sensors: localizeBatterySensors(c.sensors, t) })));
   pushExtras('psu', t('monitoring.detailed.psu'), extras.psus);
   pushExtras('cooler', t('monitoring.detailed.cooler'), extras.coolers);
   pushExtras('fanSensors', t('monitoring.detailed.fanSensors'), extras.fanSensors);
