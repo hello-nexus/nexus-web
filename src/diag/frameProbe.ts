@@ -3,6 +3,7 @@
 import { postService } from '../api/service';
 import type { RemoteReceiver } from '@remote-dom/core/receivers';
 import { decodedStats, heldImage } from '../sandbox/ui/decodedImages';
+import { cellCount } from '../sandbox/ui/spriteCell';
 
 const SAMPLE_MS = 30_000;
 
@@ -24,10 +25,11 @@ export const DIAG_ON = typeof window !== 'undefined' && /^\/(panel|touch)/.test(
 //   nobig         hide sprites covering over a quarter of the viewport
 //   nosmall       hide every sprite that is not big
 //   bgnative      paint sprites unscaled (tiny) to test whether the scaled paint is the cost
+//   cellimg       show each cell as its own cropped, cached small image (blob URL)
 //   bgsprite      paint sprites as a CSS background (the old path); the default draws each cell into a canvas
 //   xfscale       size each sprite at its native cell and scale it by transform
 export const KNOWN_TOGGLES = [
-  'nowillchange', 'noflat', 'noopacity', 'nopixelated', 'nobg', 'nodecode', 'freezesrc', 'nosprite', 'nobig', 'nosmall', 'xfscale', 'bgsprite', 'bgnative',
+  'nowillchange', 'noflat', 'noopacity', 'nopixelated', 'nobg', 'nodecode', 'freezesrc', 'nosprite', 'nobig', 'nosmall', 'xfscale', 'bgsprite', 'bgnative', 'cellimg',
 ] as const;
 
 export function parseToggles(raw: string | null | undefined): Set<string> {
@@ -50,6 +52,7 @@ function readToggles(): Set<string> {
   return parseToggles(raw);
 }
 export const toggles: ReadonlySet<string> = readToggles();
+export const spriteMode = toggles.has('cellimg') ? 'cellimg' : toggles.has('bgsprite') ? 'bgsprite' : 'canvas';
 
 // Phase accounting is self time: a span nested in another (a React render
 // flushed in a microtask inside the message span) is subtracted from its parent.
@@ -203,6 +206,28 @@ export function formatDom(d: DomShape): { surface: string; transport: string } {
   };
 }
 
+export function formatMem(m: { heapMb: number; limitMb: number; canvases: number; canvasMpx: number; imgs: number; blobCells: number }): { surface: string; transport: string } {
+  return {
+    surface: `mem heap=${m.heapMb}/${m.limitMb}MB cv=${m.canvases}/${m.canvasMpx.toFixed(1)}M img=${m.imgs}`,
+    transport: `mem mode=${spriteMode} cells=${m.blobCells}`,
+  };
+}
+
+export function sampleMem(): { heapMb: number; limitMb: number; canvases: number; canvasMpx: number; imgs: number; blobCells: number } {
+  const pm = (performance as Performance & { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } }).memory;
+  let px = 0;
+  const cvs = document.body.querySelectorAll('div[style*="will-change"] canvas');
+  cvs.forEach((c) => { px += (c as HTMLCanvasElement).width * (c as HTMLCanvasElement).height; });
+  return {
+    heapMb: pm ? Math.round(pm.usedJSHeapSize / 1048576) : -1,
+    limitMb: pm ? Math.round(pm.jsHeapSizeLimit / 1048576) : -1,
+    canvases: cvs.length,
+    canvasMpx: px / 1e6,
+    imgs: document.body.querySelectorAll('div[style*="will-change"] img').length,
+    blobCells: cellCount(),
+  };
+}
+
 /** Counts effect-bearing elements by computed style on a capped sample, plus the sprite layers in full. */
 export function sampleDom(cap = 120): DomShape {
   const all = document.body.getElementsByTagName('*');
@@ -284,8 +309,10 @@ export function initFrameProbe(): void {
     });
     let dom = { surface: 'dom ?', transport: '?' };
     try { dom = formatDom(sampleDom()); } catch { /* DOM unavailable */ }
-    const extra = [ph, im, dom];
-    if (toggles.size) extra.push({ surface: `cfg nexdiag=${[...toggles].join(',')}`.slice(0, 64), transport: 'cfg' });
+    let mem = { surface: 'mem ?', transport: '?' };
+    try { mem = formatMem(sampleMem()); } catch { /* DOM unavailable */ }
+    const extra = [ph, im, dom, mem];
+    extra.push({ surface: `cfg mode=${spriteMode} ${[...toggles].join(',')}`.slice(0, 64), transport: 'cfg' });
     for (const k of Object.keys(acc) as Phase[]) acc[k] = 0;
     for (const k of Object.keys(c) as (keyof typeof c)[]) c[k] = 0;
     deltas = [];

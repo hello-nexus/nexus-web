@@ -28,7 +28,7 @@ import { SdkAppIdContext } from '../appIdContext';
 import { getTokenSync } from '../../api/auth';
 import { isRemembered, rememberDecoded, touchDecoded } from './decodedImages';
 import { counters, diagBegin, diagEnd, timedRender, toggles } from '../../diag/frameProbe';
-import { cellSource, sheetImage } from './spriteCell';
+import { cachedCell, cellKey, cellSource, requestCell, sheetImage } from './spriteCell';
 
 export interface HostProps {
   children?: ReactNode;
@@ -536,6 +536,25 @@ function SpriteCanvas({ src, cols, frame, w, h }: { src: string; cols: number; f
   return <canvas ref={ref} style={{ display: 'block', width: w, height: h, imageRendering: 'pixelated' }} />;
 }
 
+// Diagnostic candidate: each cell cropped once into its own small image, so a frame step swaps a cached image.
+function CellImg({ src, cols, frame, w, h, pixelated }: { src: string; cols: number; frame: number; w: number; h: number; pixelated: boolean }) {
+  const [, bump] = useState(0);
+  const last = useRef<string | undefined>(undefined);
+  const img = sheetImage(src);
+  const key = cellKey(img, cols, frame, w, h);
+  const hit = cachedCell(key);
+  if (hit) last.current = hit;
+  useEffect(() => {
+    if (hit) return undefined;
+    let live = true;
+    void requestCell(img, cols, frame, w, h).then(() => { if (live) bump((n) => n + 1); });
+    return () => { live = false; };
+  }, [img, key, hit, cols, frame, w, h]);
+  const url = hit ?? last.current;
+  if (!url) return null;
+  return <img src={url} alt="" draggable={false} style={{ display: 'block', width: w, height: h, maxWidth: 'none', imageRendering: pixelated ? 'pixelated' : undefined }} />;
+}
+
 // One atlas cell painted at its final size (a scale transform lets the compositor smooth it), scaled about its centre.
 export const Sprite = timedRender('spr', 'nSpr', function Sprite(p: HostProps) {
   const first = useRef(safeAtlasUrl(str(p.src)));
@@ -599,7 +618,7 @@ export const Sprite = timedRender('spr', 'nSpr', function Sprite(p: HostProps) {
     void backgroundImage; void backgroundSize; void backgroundPosition; void backgroundRepeat; void imageRendering;
     return (
       <div style={box} role={role} aria-label={str(p.alt)}>
-        {toggles.has('nobg') ? null : <SpriteCanvas src={shown} cols={g.cols} frame={g.frame} w={w} h={h} />}
+        {toggles.has('nobg') ? null : toggles.has('cellimg') ? <CellImg src={shown} cols={g.cols} frame={g.frame} w={w} h={h} pixelated /> : <SpriteCanvas src={shown} cols={g.cols} frame={g.frame} w={w} h={h} />}
       </div>
     );
   }
