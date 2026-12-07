@@ -1,6 +1,7 @@
 import type { ExtrasComponent } from '../../../hooks/useSensorExtras';
 import type { HardwareSensor } from '../../../hooks/useSensors';
 import { bareSensorLabel } from '../monitoring/sensorNames';
+import { sensorTypeLabel } from '../monitoring/sensorTypeLabel';
 
 export type BatteryState = 'connected' | 'asleep' | 'off' | 'unavailable';
 
@@ -77,10 +78,10 @@ export function batterySensorOptionLabel(
   device: string | undefined,
   t?: (key: string) => string,
 ): string {
-  if (!sensor.id.startsWith(PERIPHERAL_PREFIX)) return `${bareSensorLabel('battery', sensor.name) || sensor.name} (${sensor.type})`;
+  if (!sensor.id.startsWith(PERIPHERAL_PREFIX)) return `${bareSensorLabel('battery', sensor.name) || sensor.name} (${sensorTypeLabel(sensor.type, t)})`;
   const key = t ? batterySensorNameKey(sensor) : null;
   const name = key && t ? t(key) : sensor.name;
-  return `${device ? `${device}: ` : ''}${name} (${sensor.type})`;
+  return `${device ? `${device}: ` : ''}${name} (${sensorTypeLabel(sensor.type, t)})`;
 }
 
 /** The i18n key of a service-supplied battery sensor name ("Level", "Charging", "Status"), or null for any other name. */

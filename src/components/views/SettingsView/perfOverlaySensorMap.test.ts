@@ -119,7 +119,7 @@ describe('battery sensor labels in the overlay picker', () => {
 
   it('names the device and translates a peripheral sensor, and leaves a laptop battery bare', () => {
     const labels = overlayPickerSource(sources, name, t).optionsFor('battery').map(o => o.label);
-    expect(labels).toEqual(['Corsair Virtuoso SE: <monitoring.battery.name.level> (Level)', 'Charge Level (Level)']);
-    expect(sensorOptionLabel(sources, 'battery/peripheral/k/level', t)).toBe('Corsair Virtuoso SE: <monitoring.battery.name.level> (Level)');
+    expect(labels).toEqual(['Corsair Virtuoso SE: <monitoring.battery.name.level> (<monitoring.sensorType.level>)', 'Charge Level (<monitoring.sensorType.level>)']);
+    expect(sensorOptionLabel(sources, 'battery/peripheral/k/level', t)).toBe('Corsair Virtuoso SE: <monitoring.battery.name.level> (<monitoring.sensorType.level>)');
   });
 });

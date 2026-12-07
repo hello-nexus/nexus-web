@@ -2,6 +2,7 @@ import { isSmartStorageComponentId, type HardwareSensor, type SensorState } from
 import type { SensorExtras } from '../../../hooks/useSensorExtras';
 import type { GpuComponent } from '../../../lib/gpuResolver';
 import type { DeviceKey } from './perfSlots';
+import { sensorTypeLabel } from './sensorTypeLabel';
 
 // Shared category set for both sensor pickers (monitoring widget + Tryx
 // overlay) so the two can never list different devices.
@@ -126,8 +127,8 @@ export function smartStorageSensors(sensors: SensorState): HardwareSensor[] {
  * Every drive reports the same derived sensor names, so without the drive a multi-drive box lists identical options.
  * `drive` already carries a position suffix when two drives share a model name (see smartSensorDrive).
  */
-export function smartSensorOptionLabel(drive: string | undefined, bareName: string, type: string): string {
-  const label = `${bareName} (${type})`;
+export function smartSensorOptionLabel(drive: string | undefined, bareName: string, type: string, t?: (key: string) => string): string {
+  const label = `${bareName} (${sensorTypeLabel(type, t)})`;
   return drive ? `${drive}: ${label}` : label;
 }
 
