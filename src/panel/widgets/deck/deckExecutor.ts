@@ -2,9 +2,6 @@ import { fetchService, postService } from '../../../api/service';
 import { startAnimate, startScreenMirror, setGlobalBrightness, fetchGlobalBrightness, activateLayoutPreset, fetchLightingDevices, setLightingDevicePower } from '../../../api/lighting';
 import { applyProfile, activateCoolingPreset } from '../../../api/cooling';
 import { activatePanelPreset } from '../../../api/panel';
-import { fetchDeviceSettings, setDeviceSetting } from '../../../api/deviceSettings';
-import { resolveDeviceSettingValue } from './deviceSettingValue';
-import { getTryxStatus, getTryxMedia, selectTryxMedia, getTryxPresets, setTryxPreset } from '../../../api/tryx';
 import { mediaIdle, playCurrentOrFirstMedia } from '../../../api/mediaLibrary';
 import { controlMedia } from '../../../hooks/useMedia';
 import type { MediaSession } from '../../../hooks/useMedia';
@@ -304,11 +301,11 @@ async function runNexus(a: DeckNexusAction): Promise<void> {
     case 'displayPreset':
       if (a.deviceId && a.presetId) await activatePanelPreset(a.deviceId, a.presetId);
       return;
+    // Both keep state or live data only the service has (the last clip and preset, a device's current
+    // value), so the desktop dashboard runs them in the service's executor, like a physical key.
     case 'tryxSource':
-      await runTryxSource(a);
-      return;
     case 'deviceSetting':
-      await runDeviceSetting(a);
+      await postService('/deck/nexus-action', a);
       return;
     case 'y70Power':
       await postService('/y70/toggle', { toggle: !(a.on ?? true) });
@@ -320,41 +317,6 @@ async function runNexus(a: DeckNexusAction): Promise<void> {
       if (a.orientation) await postService('/y70/rotation', { orientation: a.orientation });
       return;
   }
-}
-
-/** Desktop-dashboard press of a device setting key; a panel session dispatches the service-side version. */
-async function runDeviceSetting(a: DeckNexusAction): Promise<void> {
-  if (!a.deviceId || !a.settingId) return;
-  const devices = await fetchDeviceSettings();
-  const field = devices.find(d => d.id === a.deviceId)?.fields.find(f => f.name === a.settingId);
-  if (!field) return;
-  const value = resolveDeviceSettingValue(field, a);
-  if (value !== null) await setDeviceSetting(a.deviceId, field.name, value);
-}
-
-/**
- * Desktop-dashboard press of a Tryx source key; a panel session dispatches the
- * service-side version instead, which also remembers the last clip and preset.
- * Without that memory this picks the clip or preset on screen, else the first.
- */
-async function runTryxSource(a: DeckNexusAction): Promise<void> {
-  const status = await getTryxStatus();
-  const state = status?.state;
-  if (!status?.connected || !state) return;
-  const gallery = a.mode === 'gallery' ? true : a.mode === 'presets' ? false : !state.currentMediaIsCustom;
-  if (gallery) {
-    const clips = await getTryxMedia();
-    const pick = clips.find(c => c.name === a.item)
-      ?? (state.currentMediaIsCustom ? clips.find(c => c.name === state.currentMedia) : undefined)
-      ?? clips[0];
-    if (pick) await selectTryxMedia(pick.name);
-    return;
-  }
-  const presets = await getTryxPresets();
-  const pick = presets.find(p => p.id === a.item)
-    ?? (state.currentMediaIsCustom ? undefined : presets.find(p => state.currentMedia.startsWith(`${p.id}.`)))
-    ?? presets[0];
-  if (pick) await setTryxPreset(pick.id);
 }
 
 /**

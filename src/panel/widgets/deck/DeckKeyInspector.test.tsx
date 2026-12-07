@@ -5,7 +5,7 @@ import { Lock, Power } from 'lucide-react';
 import { makePresetDeckTarget } from './deckTarget';
 import type { DeckPresetFull } from '../../../api/deck';
 import type { PanelSurface } from '../../types';
-import type { DeckConfig, DeckSlot } from './types';
+import type { DeckAction, DeckConfig, DeckSlot } from './types';
 import styles from './DeckKeyInspector.module.scss';
 
 /** A synthetic preset for makePresetDeckTarget, sized cols x rows (test-only helper). */
@@ -58,7 +58,7 @@ vi.mock('../../../hooks/useSensors', async (importOriginal) => {
   };
 });
 
-import { DeckKeyInspector, defaultActionFor, defaultNexusAction, pickerKindIcon } from './DeckKeyInspector';
+import { ActionEditor, DeckKeyInspector, defaultActionFor, defaultNexusAction, pickerKindIcon } from './DeckKeyInspector';
 import { ANIMATE_EFFECTS } from '../../../types/lighting';
 
 describe('defaultNexusAction - every op is armed the moment it is picked', () => {
@@ -168,7 +168,7 @@ describe('Tryx Panorama ops', () => {
 
   it('the source key offers a clip picker only for a gallery or presets target', async () => {
     renderInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'toggle' } } }]);
-    expect(await screen.findByLabelText('panel.settings.deck.source')).toBeInTheDocument();
+    expect(await screen.findByLabelText('devices.lianli-wireless.sensorSourceLabel')).toBeInTheDocument();
     expect(screen.queryByLabelText('panel.settings.deck.clip')).not.toBeInTheDocument();
   });
 
@@ -206,7 +206,7 @@ describe('NexusFields - device setting', () => {
     renderInspector([{ action: { type: 'nexus', action: { op: 'deviceSetting' } } }]);
     expect(await screen.findByText('Tryx Panorama')).toBeInTheDocument();
     expect(screen.getByLabelText('panel.settings.deck.deviceSetting.setting')).toBeInTheDocument();
-    expect(await screen.findByLabelText('panel.settings.deck.deviceSetting.mode')).toBeInTheDocument();
+    expect(await screen.findByLabelText('panel.settings.deck.coolingMode')).toBeInTheDocument();
     // The test translator echoes keys, which reads as missing, so the label falls back to the service name.
     expect(await screen.findByText('brightness')).toBeInTheDocument();
   });
@@ -233,6 +233,49 @@ describe('NexusFields - device setting', () => {
     serve(devices);
     renderInspector([{ action: { type: 'nexus', action: { op: 'deviceSetting', deviceId: 'gone', settingId: 'screen', mode: 'toggle' } } }]);
     expect(await screen.findByText('panel.settings.deck.deviceSetting.missingDevice')).toBeInTheDocument();
+  });
+
+  describe('switching mode saves an action the service can run', () => {
+    const latest: { current?: DeckAction } = {};
+    function EditorHarness({ initial }: { initial: DeckAction }) {
+      const [action, setAction] = useState<DeckAction>(initial);
+      return <ActionEditor action={action} onChange={next => { latest.current = next; setAction(next); }} showType={false} allowed={[]} />;
+    }
+    const saved = () => (latest.current as Extract<DeckAction, { type: 'nexus' }>).action;
+    const pickMode = async (label: string) => {
+      fireEvent.click(await screen.findByRole('button', { name: 'panel.settings.deck.coolingMode' }));
+      fireEvent.click(await screen.findByRole('option', { name: label }));
+    };
+
+    it('an int field seeds the step amount and the current value, and a typed zero is never stored', async () => {
+      serve(devices);
+      render(<EditorHarness initial={{ type: 'nexus', action: { op: 'deviceSetting', deviceId: 'tryx', settingId: 'brightness', mode: 'set', value: 60 } }} />);
+      await pickMode('panel.settings.deck.step');
+      expect(saved()).toMatchObject({ mode: 'step', value: 1 });
+      expect(saved().on).toBeUndefined();
+      const amount = await screen.findByDisplayValue('1');
+      fireEvent.change(amount, { target: { value: '0' } });
+      expect(saved().value).toBe(1);
+      fireEvent.change(amount, { target: { value: '-5' } });
+      expect(saved().value).toBe(-5);
+      await pickMode('panel.settings.deck.deckBrightness.set');
+      expect(saved()).toMatchObject({ mode: 'set', value: 60 });
+    });
+
+    it('a bool field seeds the switch from the device when set is chosen', async () => {
+      serve(devices);
+      render(<EditorHarness initial={{ type: 'nexus', action: { op: 'deviceSetting', deviceId: 'tryx', settingId: 'screen', mode: 'toggle' } }} />);
+      await pickMode('panel.settings.deck.deckBrightness.set');
+      expect(saved()).toMatchObject({ mode: 'set', on: true });
+    });
+
+    it('an enum field seeds the option when set is chosen', async () => {
+      serve(devices);
+      render(<EditorHarness initial={{ type: 'nexus', action: { op: 'deviceSetting', deviceId: 'keeb', settingId: 'effect', mode: 'step', value: 1 } }} />);
+      await pickMode('panel.settings.deck.deckBrightness.set');
+      expect(saved()).toMatchObject({ mode: 'set', item: 'Wave' });
+      expect(saved().value).toBeUndefined();
+    });
   });
 
   it('a kiosk or phone session shows the desktop-only notice', async () => {

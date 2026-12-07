@@ -1,4 +1,4 @@
-import { fetchService, postService } from './service';
+import { fetchService } from './service';
 
 /** One settable field of a device, as GET /devices/settings describes it. */
 export interface DeviceSettingField {
@@ -24,9 +24,4 @@ export interface DeviceSettingsDevice {
 export async function fetchDeviceSettings(): Promise<DeviceSettingsDevice[]> {
   const res = await fetchService<{ devices?: DeviceSettingsDevice[] }>('/devices/settings');
   return res?.devices ?? [];
-}
-
-export async function setDeviceSetting(deviceId: string, field: string, value: number | boolean | string): Promise<boolean> {
-  const res = await postService<{ error?: boolean }>(`/devices/settings/${encodeURIComponent(deviceId)}/${encodeURIComponent(field)}`, { value });
-  return !!res && !res.error;
 }

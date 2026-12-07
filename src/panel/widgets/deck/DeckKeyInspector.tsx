@@ -44,7 +44,7 @@ import { PRIVILEGED_DECK_ACTION_TYPES } from './deckExecutor';
 import { useDisplayPresetTargets } from './displayPresets';
 import type { DeviceSettingsDevice } from '../../../api/deviceSettings';
 import { useDeviceSettings } from './useDeviceSettings';
-import { defaultDeviceSettingMode, deviceSettingModes } from './deviceSettingValue';
+import { defaultDeviceSettingMode, deviceSettingModes, seedDeviceSettingMode } from './deviceSettingModes';
 import { deviceSettingFieldLabel, deviceSettingOptionLabel } from './deviceSettingLabels';
 import type {
   DeckAction, DeckActionType, DeckLightingMode, DeckMonitoringCategory, DeckMonitoringPress,
@@ -525,16 +525,16 @@ const NEXUS_LIGHTING_MODES: DeckLightingMode[] = ['animate', 'gif', 'screen'];
 const NEXUS_COOLING_MODES = ['silent', 'balanced', 'turbo', 'max', 'custom'];
 
 const DEVICE_SETTING_MODE_LABEL_KEYS: Record<DeckDeviceSettingMode, string> = {
-  set: 'panel.settings.deck.deviceSetting.modeSet',
-  toggle: 'panel.settings.deck.deviceSetting.modeToggle',
-  step: 'panel.settings.deck.deviceSetting.modeStep',
+  set: 'panel.settings.deck.deckBrightness.set',
+  toggle: 'panel.settings.deck.action.toggle',
+  step: 'panel.settings.deck.step',
 };
 const TRYX_SOURCE_TARGETS: DeckTryxSourceTarget[] = ['gallery', 'presets', 'toggle'];
 // Presets reuses the Tryx device page's own section name.
 const TRYX_SOURCE_LABEL_KEYS: Record<DeckTryxSourceTarget, string> = {
-  gallery: 'panel.settings.deck.gallery',
+  gallery: 'panel.widget.gallery',
   presets: 'devices.tryx.presetsSection',
-  toggle: 'panel.settings.deck.stateToggle',
+  toggle: 'panel.settings.deck.action.toggle',
 };
 
 /**
@@ -603,11 +603,10 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
   // A picked field is armed at once: bool flips, the others write the value the device holds now.
   const pickSetting = (device: DeviceSettingsDevice, name: string | undefined) => {
     const field = device.fields.find(f => f.name === name);
-    const mode = defaultDeviceSettingMode(field);
-    const current = field && mode === 'set'
-      ? field.type === 'int' ? { value: Number.parseInt(field.value, 10) || 0 } : { item: field.value }
-      : {};
-    onChange({ type: 'nexus', action: { op: 'deviceSetting', deviceId: device.id, settingId: name, mode, ...current } });
+    onChange({
+      type: 'nexus',
+      action: { op: 'deviceSetting', deviceId: device.id, settingId: name, ...seedDeviceSettingMode(field, defaultDeviceSettingMode(field)) },
+    });
   };
 
   // A new key starts on the first present device and field; a stored one that has since gone stays selected as unavailable.
@@ -759,13 +758,13 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
       ))}
       {isDeviceSetting && deviceSettingsLocked && <DesktopOnlyBadge />}
       {isDeviceSetting && !deviceSettingsLocked && (settingDevicesLoaded && settingDevices.length === 0 && !a.deviceId ? (
-        <Field label={t('panel.settings.deck.deviceSetting.device')}>
+        <Field label={t('devices.firmware.column.device')}>
           <p className={styles.description}>{t('panel.settings.deck.deviceSetting.noDevices')}</p>
         </Field>
       ) : (
         <>
           <SelectField
-            label={t('panel.settings.deck.deviceSetting.device')}
+            label={t('devices.firmware.column.device')}
             value={a.deviceId ?? ''}
             options={[
               ...settingDevices.map(d => ({ value: d.id, label: d.name })),
@@ -793,10 +792,14 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
           {settingDevice && settingField && (
             <>
               <SelectField
-                label={t('panel.settings.deck.deviceSetting.mode')}
+                label={t('panel.settings.deck.coolingMode')}
                 value={a.mode ?? 'set'}
                 options={deviceSettingModes(settingField).map(m => ({ value: m, label: t(DEVICE_SETTING_MODE_LABEL_KEYS[m]) }))}
-                onChange={mode => set({ mode: mode as DeckDeviceSettingMode, value: undefined, on: undefined, item: undefined })}
+                // The fields the old mode wrote are dropped and the new mode's are seeded, so what the editor shows is what is saved.
+                onChange={mode => onChange({
+                  type: 'nexus',
+                  action: { op: 'deviceSetting', deviceId: a.deviceId, settingId: a.settingId, ...seedDeviceSettingMode(settingField, mode as DeckDeviceSettingMode) },
+                })}
               />
               {(a.mode ?? 'set') === 'set' && settingField.type === 'bool' && (
                 <SettingsToggle
@@ -832,12 +835,13 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
                 />
               )}
               {a.mode === 'step' && (
-                <Field label={t('panel.settings.deck.deviceSetting.modeStep')}>
+                <Field label={t('panel.settings.deck.step')}>
                   <input
                     className={styles.input}
                     type="number"
                     value={a.value ?? 1}
-                    onChange={e => { const n = Math.round(Number(e.target.value)); set({ value: n === 0 ? undefined : n }); }}
+                    // A step of zero changes nothing, so it is never stored; the field keeps its last non-zero amount.
+                    onChange={e => { const n = Math.round(Number(e.target.value)); if (n !== 0) set({ value: n }); }}
                   />
                 </Field>
               )}
@@ -847,7 +851,7 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
       ))}
       {isTryxSource && (
         <SelectField
-          label={t('panel.settings.deck.source')}
+          label={t('devices.lianli-wireless.sensorSourceLabel')}
           value={a.mode ?? 'toggle'}
           options={TRYX_SOURCE_TARGETS.map(m => ({ value: m, label: t(TRYX_SOURCE_LABEL_KEYS[m]) }))}
           // A clip name never names a preset, so the pick is cleared with the target.

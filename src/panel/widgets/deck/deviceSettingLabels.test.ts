@@ -42,6 +42,6 @@ describe('device setting labels', () => {
     expect(deviceSettingFieldLabel(t, 'newfamily', 'warp_speed')).toBe('warp_speed');
     expect(deviceSettingOptionLabel(t, 'tryx', 'rotation', '45')).toBe('45');
     // A translator that does know the key wins over the fallback.
-    expect(deviceSettingFieldLabel(k => (k.endsWith('tryx.screen') ? 'Screen' : k), 'tryx', 'screen')).toBe('Screen');
+    expect(deviceSettingFieldLabel(k => (k === 'devices.tryx.screenOn' ? 'Screen' : k), 'tryx', 'screen')).toBe('Screen');
   });
 });
