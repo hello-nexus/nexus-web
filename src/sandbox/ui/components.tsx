@@ -547,6 +547,15 @@ export const Sprite = timedRender('spr', 'nSpr', function Sprite(p: HostProps) {
     willChange: toggles.has('nowillchange') ? undefined : 'transform',
     pointerEvents: 'none',
   };
+  if (toggles.has('xfscale') && scale !== 1) {
+    const xh = num(p.x) ?? 0;
+    const yh = num(p.y) ?? 0;
+    style.width = g.cw;
+    style.height = g.ch;
+    style.transform = `translate3d(${xh}px, ${yh}px, 0) scale(${scale})${p.flip ? ' scaleX(-1)' : ''}`;
+    style.backgroundSize = `${g.cols * g.cw}px auto`;
+    style.backgroundPosition = `${-(g.frame % g.cols) * g.cw}px ${-Math.floor(g.frame / g.cols) * g.ch}px`;
+  }
   if (toggles.has('nosprite')) return null;
   if (toggles.has('nobig') || toggles.has('nosmall')) {
     const big = w * h > (window.innerWidth * window.innerHeight) / 4;

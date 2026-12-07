@@ -23,8 +23,9 @@ export const DIAG_ON = typeof window !== 'undefined' && /^\/(panel|touch)/.test(
 //   nosprite      render no sprites at all
 //   nobig         hide sprites covering over a quarter of the viewport
 //   nosmall       hide every sprite that is not big
+//   xfscale       size each sprite at its native cell and scale it by transform
 export const KNOWN_TOGGLES = [
-  'nowillchange', 'noflat', 'noopacity', 'nopixelated', 'nobg', 'nodecode', 'freezesrc', 'nosprite', 'nobig', 'nosmall',
+  'nowillchange', 'noflat', 'noopacity', 'nopixelated', 'nobg', 'nodecode', 'freezesrc', 'nosprite', 'nobig', 'nosmall', 'xfscale',
 ] as const;
 
 export function parseToggles(raw: string | null | undefined): Set<string> {
