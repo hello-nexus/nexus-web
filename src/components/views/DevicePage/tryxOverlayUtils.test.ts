@@ -183,6 +183,15 @@ function sensor(partial: Partial<HardwareSensor> & { id: string; name: string; t
 }
 
 describe('tryxSensorOptionsForGroup', () => {
+  it('shows a translated sensor type in the option label and keeps the raw type', () => {
+    const sensorsByGroup: TryxSensorsByGroup = {
+      quick: [], cpu: [sensor({ id: 'cpu-temp', name: 'CPU Package', type: 'Temperature' })], gpu: [], memory: [], motherboard: [], storage: [], network: [], fps: [], clock: [],
+    };
+    const [option] = tryxSensorOptionsForGroup('cpu', sensorsByGroup, key => `<${key}>`);
+    expect(option.optionLabel).toBe('Package (<monitoring.sensorType.temperature>)');
+    expect(option.type).toBe('Temperature');
+  });
+
   it('strips the device-name prefix and appends the sensor type', () => {
     const sensorsByGroup: TryxSensorsByGroup = {
       quick: [],

@@ -7,6 +7,7 @@ import type { CSSProperties } from 'react';
 import type { TryxOverlay, TryxOverlayItem } from '../../../api/tryx';
 import type { HardwareSensor } from '../../../hooks/useSensors';
 import { bareSensorLabel, prefixedSensorLabel } from '../../../panel/widgets/monitoring/sensorNames';
+import { sensorTypeLabel } from '../../../panel/widgets/monitoring/sensorTypeLabel';
 import { decimalsForType, toFixedAway } from '../../../panel/widgets/monitoring/sensorValueFormat';
 import { SENSOR_CATEGORIES } from '../../../panel/widgets/monitoring/sensorCategories';
 import { DATE_FORMATS, formatDate, localizeNumbers, resolveHour12, type DateFormat, type NumberFormat, type TimeFormat } from '../../../lib/units';
@@ -220,6 +221,7 @@ function prefixedLabelForGroup(group: TryxSensorGroup, name: string): string {
 export function tryxSensorOptionsForGroup(
   group: TryxSensorGroup,
   sensorsByGroup: TryxSensorsByGroup,
+  t?: (key: string) => string,
 ): TryxSensorOption[] {
   const seen = new Set<string>();
   const options: TryxSensorOption[] = [];
@@ -228,7 +230,7 @@ export function tryxSensorOptionsForGroup(
     seen.add(s.id);
     const bareLabel = bareLabelForGroup(group, s.name);
     const prefixedLabel = prefixedLabelForGroup(group, s.name);
-    const optionLabel = group === 'quick' || group === 'clock' ? bareLabel : `${bareLabel} (${s.type})`;
+    const optionLabel = group === 'quick' || group === 'clock' ? bareLabel : `${bareLabel} (${sensorTypeLabel(s.type, t)})`;
     options.push({ value: s.id, bareLabel, prefixedLabel, type: s.type, optionLabel });
   }
   return options;

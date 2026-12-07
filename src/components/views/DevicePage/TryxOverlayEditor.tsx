@@ -112,7 +112,7 @@ export function TryxOverlayEditor({ value, onChange, sensorsByGroup }: {
           <Select
             className={styles.overlaySelect}
             value={items[i].sensorId}
-            options={tryxSensorOptionsForGroup(items[i].device, sensorsByGroup)
+            options={tryxSensorOptionsForGroup(items[i].device, sensorsByGroup, t)
               .map(o => ({ value: o.value, label: o.optionLabel }))}
             disabled={!items[i].enabled}
             onChange={sensorId => handleSensor(i, sensorId)}
