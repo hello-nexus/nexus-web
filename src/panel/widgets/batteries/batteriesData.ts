@@ -6,7 +6,7 @@ export type BatteryState = 'connected' | 'asleep' | 'off' | 'unavailable';
 export interface BatteryRow {
   id: string;
   name: string;
-  /** Last reported charge, 0-100; null when the device has not reported one. */
+  /** Last reported charge as a percent; null when the device has not reported one. */
   percent: number | null;
   charging: boolean;
   state: BatteryState;
@@ -35,10 +35,19 @@ export const CHARGING_LABEL_KEY = VALUE_KEYS.charging;
 
 const endsWithId = (s: HardwareSensor, suffix: string) => s.id.endsWith(suffix);
 
+const NOT_CHARGE = /health|degrad|wear/i;
+const CHARGE_HINT = /charge|capacity|level/i;
+
+/** The charge reading of a battery that is not a peripheral: a Level sensor, never a health or wear one. */
+function chargeSensor(sensors: readonly HardwareSensor[]): HardwareSensor | undefined {
+  const levels = sensors.filter(s => s.type === 'Level' && !NOT_CHARGE.test(s.id) && !NOT_CHARGE.test(s.name));
+  return levels.find(s => CHARGE_HINT.test(s.name) || CHARGE_HINT.test(s.id)) ?? levels[0];
+}
+
 /** One row per battery device: its level, charging flag and state, read from the extras sensors. */
 export function batteryRows(batteries: readonly ExtrasComponent[]): BatteryRow[] {
   return batteries.map((component, index) => {
-    const level = component.sensors.find(s => endsWithId(s, '/level')) ?? component.sensors.find(s => s.type === 'Level');
+    const level = component.sensors.find(s => endsWithId(s, '/level')) ?? chargeSensor(component.sensors);
     const charging = component.sensors.find(s => endsWithId(s, '/charging'));
     const status = component.sensors.find(s => endsWithId(s, '/status'));
     const percent = level && Number.isFinite(level.value) ? Math.max(0, Math.min(100, Math.round(level.value))) : null;
@@ -50,6 +59,24 @@ export function batteryRows(batteries: readonly ExtrasComponent[]): BatteryRow[]
       state: (status && STATE_BY_VALUE[status.value]) || 'connected',
     };
   });
+}
+
+/** The text a row shows beside (or instead of) its gauge: the device state, else charging, else connected when there is no level to draw. */
+export function rowLabelKey(row: BatteryRow): string | null {
+  if (row.state !== 'connected') return stateLabelKey(row.state);
+  if (row.charging) return CHARGING_LABEL_KEY;
+  return row.percent === null ? VALUE_KEYS.connected : null;
+}
+
+/** Picker label of a battery sensor: its device, then its translated name and type. */
+export function batterySensorOptionLabel(
+  sensor: Pick<HardwareSensor, 'id' | 'name' | 'type' | 'parent'>,
+  t?: (key: string) => string,
+): string {
+  const key = t ? batterySensorNameKey(sensor) : null;
+  const name = key && t ? t(key) : sensor.name;
+  const device = sensor.parent?.name;
+  return `${device ? `${device}: ` : ''}${name} (${sensor.type})`;
 }
 
 /** The i18n key of a service-supplied battery sensor name ("Level", "Charging", "Status"), or null for any other name. */

@@ -398,7 +398,7 @@ export function MonitoringSettings({ widget, surface, desktopEditor, onUpdate, s
   const activeConfig = slotConfigs[activeSlot] ?? slotConfigs[0];
   const deviceOptions: { value: DeviceKey; label: string }[] = visibleDeviceKeys(DEVICE_OPTION_KEYS, activeConfig?.device ?? 'cpu', sensors, networkSensors, extras)
     .map(category => ({ value: category, label: t(CATEGORY_LABEL_KEYS[category]) }));
-  const sensorOptions = activeConfig ? sensorsForDevice(sensors, networkSensors, extras, activeConfig.device) : [];
+  const sensorOptions = activeConfig ? sensorsForDevice(sensors, networkSensors, extras, activeConfig.device, t) : [];
   const sensorValue = activeConfig ? selectedSensorValue(sensorOptions, activeConfig.sensorName) : '';
   const activeSensor = activeConfig ? resolveSensor(sensors, [], networkSensors, activeConfig.device, sensorValue, undefined, extras) : undefined;
   const fixedDefaultMax = activeConfig ? defaultFixedMax(activeConfig.device, activeSensor, activeConfig.sensorName) : 100;
@@ -420,7 +420,7 @@ export function MonitoringSettings({ widget, surface, desktopEditor, onUpdate, s
   if (isMicro) {
     const multiDevice = isMicroMultiDevice(widget.config);
     const rowDevices = microSensorNames.map((_, i) => microRowDevice(widget.config, i));
-    const microSensorOptions = sensorsForDevice(sensors, networkSensors, extras, microDevice);
+    const microSensorOptions = sensorsForDevice(sensors, networkSensors, extras, microDevice, t);
     const microDeviceOptions = visibleDeviceKeys(DEVICE_OPTION_KEYS, microDevice, sensors, networkSensors, extras).map(category => ({
       value: category,
       label: t(CATEGORY_LABEL_KEYS[category]),
@@ -532,7 +532,7 @@ export function MonitoringSettings({ widget, surface, desktopEditor, onUpdate, s
             {microSensorNames.map((name, i) => {
               const rowDevice = rowDevices[i];
               const rowSensorOptions = multiDevice
-                ? sensorsForDevice(sensors, networkSensors, extras, rowDevice)
+                ? sensorsForDevice(sensors, networkSensors, extras, rowDevice, t)
                 : microSensorOptions;
               const sOverride = (widget.config?.[`micro_sensor${i}_label`] as string | undefined) ?? '';
               const sAuto = microAutoLabel(rowDevice, name, sensors, networkSensors, extras, multiDevice);

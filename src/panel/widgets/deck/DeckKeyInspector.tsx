@@ -757,7 +757,7 @@ export function useMonitoringPicker(category: DeckMonitoringCategory, sensor: st
   const networkSensors = buildNicNetworkSensors(extras.nics);
   const categoryOptions = visibleDeviceKeys(DECK_MONITORING_CATEGORIES, category, sensors, networkSensors, extras)
     .map(c => ({ value: c, label: t(CATEGORY_LABEL_KEYS[c]) }));
-  const sensorOptions = sensorsForDevice(sensors, networkSensors, extras, category);
+  const sensorOptions = sensorsForDevice(sensors, networkSensors, extras, category, t);
   const sensorValue = selectedSensorValue(sensorOptions, sensor);
   const activeSensor = resolveMonitoringSensor(sensors, category, sensorValue, [], networkSensors, extras);
   return { categoryOptions, sensorOptions, sensorValue, activeSensor };

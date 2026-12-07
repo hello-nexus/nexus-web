@@ -109,7 +109,7 @@ export function SensorAlertRuleSettings({ rule, lookup, onPreview, onSave, onDel
   return (
     <>
       <SettingToggle
-        label={t('diagnostics.alerts.enabledFor', { name: ruleLabel(rule) })}
+        label={t('diagnostics.alerts.enabledFor', { name: ruleLabel(rule, t) })}
         description={rule.builtIn === 'fanSpeed' && fanControlsNexus ? t('diagnostics.alerts.fanControlNote') : undefined}
         checked={rule.enabled}
         onChange={onToggleEnabled}
@@ -222,7 +222,7 @@ export function SensorAlertRuleSettings({ rule, lookup, onPreview, onSave, onDel
       <ConfirmModal
         open={confirmOpen}
         title={t('common.delete')}
-        message={t('diagnostics.alerts.deleteConfirm', { name: ruleLabel(rule) })}
+        message={t('diagnostics.alerts.deleteConfirm', { name: ruleLabel(rule, t) })}
         confirmLabel={t('common.delete')}
         destructive
         onConfirm={() => { setConfirmOpen(false); onDelete(); }}

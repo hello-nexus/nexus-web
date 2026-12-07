@@ -2,6 +2,7 @@
 // (MonitoringSettings' widget settings pane, the deck Monitoring action
 // editor). Keeping this in one module means both pickers resolve the exact
 // same option list/order for a given device from the exact same sensor data.
+import { batterySensorOptionLabel } from '../batteries/batteriesData';
 import type { useSensors } from '../../../hooks/useSensors';
 import type { useSensorExtras } from '../../../hooks/useSensorExtras';
 import type { buildNetworkSensors } from './networkSensors';
@@ -65,6 +66,7 @@ export function sensorsForDevice(
   networkSensors: ReturnType<typeof buildNetworkSensors>,
   extras: ReturnType<typeof useSensorExtras>,
   device: DeviceKey,
+  t?: (key: string) => string,
 ): SensorOption[] {
   let options: SensorOption[];
   switch (device) {
@@ -107,8 +109,15 @@ export function sensorsForDevice(
         type: s.type,
       }));
       break;
-    case 'memoryModule':
     case 'battery':
+      options = extrasSensorsForDevice(device, extras).map(s => ({
+        value: s.id,
+        label: batterySensorOptionLabel(s, t),
+        sensorName: s.name,
+        type: s.type,
+      }));
+      break;
+    case 'memoryModule':
     case 'cooler':
     case 'fanSensors':
     case 'psu':

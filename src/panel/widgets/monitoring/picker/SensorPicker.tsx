@@ -77,7 +77,7 @@ export function SensorPicker({ lookup, source, category, sensor, onChange, disab
   const savedKey = device === category ? sensor : currentFanProbeName(sensor);
   // FPS has no reading the lighting service can resolve, so it is not offered.
   const optionsFor = (d: DeckMonitoringCategory) => {
-    const all = source ? source.optionsFor(d) : sensors ? sensorsForDevice(sensors, networkSensors, extras, d) : [];
+    const all = source ? source.optionsFor(d) : sensors ? sensorsForDevice(sensors, networkSensors, extras, d, t) : [];
     return sensorTypes ? all.filter(o => o.type !== undefined && sensorTypes.includes(o.type)) : all;
   };
   const allUnavailable = (d: string) => {

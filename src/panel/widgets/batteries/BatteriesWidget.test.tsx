@@ -3,11 +3,12 @@ import { render, screen } from '@testing-library/react';
 import type { ExtrasComponent } from '../../../hooks/useSensorExtras';
 import { BATTERIES_PREVIEW } from './batteriesPreviewData';
 
-const h = vi.hoisted(() => ({ batteries: [] as ExtrasComponent[] }));
+const h = vi.hoisted(() => ({ batteries: [] as ExtrasComponent[], loaded: true }));
 
-vi.mock('../../../hooks/useSensorExtras', () => ({
-  useSensorExtras: () => ({ batteries: h.batteries }),
-}));
+vi.mock('../../../hooks/useSensorExtras', () => {
+  const empty = { batteries: [] };
+  return { EMPTY_SENSOR_EXTRAS: empty, useSensorExtras: () => (h.loaded ? { batteries: h.batteries } : empty) };
+});
 vi.mock('../../../hooks/useUiSettings', () => ({
   useUnitPrefs: () => ({ numberFormat: 'system' }),
 }));
@@ -20,9 +21,16 @@ import { BatteriesWidget } from './BatteriesWidget';
 // StableDigits draws each digit as a hidden sizer plus a glyph; the shown reading is the glyphs and the unit.
 const shown = (row: HTMLElement) => Array.from(row.querySelectorAll('[data-skin-part="digit"] > span:last-child')).map(g => g.textContent).join('');
 
-beforeEach(() => { h.batteries = []; });
+beforeEach(() => { h.batteries = []; h.loaded = true; });
 
 describe('BatteriesWidget', () => {
+  it('shows nothing, not the empty state, before the first extras frame', () => {
+    h.loaded = false;
+    render(<BatteriesWidget />);
+    expect(screen.queryByText('panel.batteries.empty')).toBeNull();
+    expect(screen.queryByRole('listitem')).toBeNull();
+  });
+
   it('shows the empty state when there are no battery devices', () => {
     render(<BatteriesWidget />);
     expect(screen.getByText('panel.batteries.empty')).toBeInTheDocument();

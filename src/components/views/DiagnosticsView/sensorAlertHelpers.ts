@@ -4,6 +4,7 @@ import { CATEGORY_LABEL_KEYS } from '../../../panel/widgets/monitoring/sensorPic
 import { bareSensorLabel } from '../../../panel/widgets/monitoring/sensorNames';
 import { smartSensorOptionLabel } from '../../../panel/widgets/monitoring/sensorCategories';
 import type { DeviceKey } from '../../../panel/widgets/monitoring/perfSlots';
+import { batterySensorNameKey } from '../../../panel/widgets/batteries/batteriesData';
 import type { HardwareSensor } from '../../../hooks/useSensors';
 import type { ExtrasComponent } from '../../../hooks/useSensorExtras';
 import type { Language } from '../../../lib/settings';
@@ -291,8 +292,10 @@ export function stateColor(kind: AlertRowState, rule: SensorAlertRule): string {
 }
 
 /** A sensor's card and row label: the parent device unless the name already carries it. */
-export function sensorLabel(sensor: SensorRef): string {
-  const { name, parentName } = sensor;
+export function sensorLabel(sensor: SensorRef, t?: (key: string) => string): string {
+  const key = t && sensor.category === 'battery' ? batterySensorNameKey(sensor) : null;
+  const name = key && t ? t(key) : sensor.name;
+  const { parentName } = sensor;
   if (!parentName || name.toLowerCase().includes(parentName.toLowerCase())) return name;
   return `${parentName} ${name}`;
 }
@@ -316,8 +319,8 @@ export function builtInLimitBounds(rule: SensorAlertRule): Bounds | null {
 }
 
 /** A rule's name: the device name a built-in carries, else the sensor's own label. */
-export function ruleLabel(rule: SensorAlertRule): string {
-  return rule.builtIn ? rule.sensor.name : sensorLabel(rule.sensor);
+export function ruleLabel(rule: SensorAlertRule, t?: (key: string) => string): string {
+  return rule.builtIn ? rule.sensor.name : sensorLabel(rule.sensor, t);
 }
 
 /** A finished alert still waiting for the user to dismiss it. */
@@ -338,11 +341,11 @@ export function alertLine(
   const fmt = (v: number | null | undefined) => (v == null ? '-' : formatAlertValue(v, type, prefs.monitoringTempUnit, prefs.numberFormat, prefs.monitoringWholeNumbers));
   if (ended) {
     return t(below ? 'diagnostics.alerts.banner.ended.below' : 'diagnostics.alerts.banner.ended.above', {
-      name: ruleLabel(rule), limit: fmt(state.endedThreshold ?? (below ? rule.low : rule.high)), peak: fmt(state.endedPeak),
+      name: ruleLabel(rule, t), limit: fmt(state.endedThreshold ?? (below ? rule.low : rule.high)), peak: fmt(state.endedPeak),
     });
   }
   return t(below ? 'diagnostics.alerts.notice.below' : 'diagnostics.alerts.notice.above', {
-    name: ruleLabel(rule), limit: fmt(below ? rule.low : rule.high), value: fmt(state.value ?? state.extreme),
+    name: ruleLabel(rule, t), limit: fmt(below ? rule.low : rule.high), value: fmt(state.value ?? state.extreme),
   });
 }
 
@@ -387,7 +390,7 @@ export function alertBannerText(
   const below = state.direction === 'below';
   return {
     title: t(below ? 'diagnostics.alerts.banner.below' : 'diagnostics.alerts.banner.above', {
-      name: ruleLabel(rule),
+      name: ruleLabel(rule, t),
       limit: fmt(below ? rule.low : rule.high),
       time: sinceLabel(state.since, nowMs, prefs, language),
       peak: fmt(state.extreme ?? state.value),
