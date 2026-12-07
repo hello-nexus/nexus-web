@@ -537,6 +537,10 @@ export function ZoneCard({
     return organise;
   };
 
+  const firmwareTooltipBody = firmwareEffect !== undefined
+    ? t('lighting.devices.firmwareEffectTooltip', { effect: firmwareEffect })
+    : t(device.devicePageReason === 'argbInput' ? 'lighting.devices.devicePageArgbTooltip' : device.devicePageReason === 'firmware' ? 'lighting.devices.devicePageFirmwareTooltip' : 'lighting.devices.firmwareTooltip');
+
   const tunableCount = bulk ? bulk.tunableCount : (zoneCardSelectable(device) ? 1 : 0);
   const menuItems = (): DeviceMenuItem[] => {
     const items: DeviceMenuItem[] = [];
@@ -778,14 +782,17 @@ export function ZoneCard({
         {onOpenBinding ? (
           <Badge label={t('devices.lianli-wireless.unbound')} icon={<Link2Off size={11} />} compact color="var(--text-dim)" />
         ) : firmwareControlled ? (
-          <HoverTooltip
-            body={firmwareEffect !== undefined ? t('lighting.devices.firmwareEffectTooltip', { effect: firmwareEffect }) : t(device.devicePageReason === 'argbInput' ? 'lighting.devices.devicePageArgbTooltip' : device.devicePageReason === 'firmware' ? 'lighting.devices.devicePageFirmwareTooltip' : 'lighting.devices.firmwareTooltip')}
-            side="top"
-          >
+          onOpenDevicePage ? (
             <span className={styles.deviceMetaBadge}>
-              <Badge label={t('lighting.devices.hardwareControlBadge')} icon={<Cpu size={11} />} compact color="var(--text-dim)" />
+              <Badge label={t('lighting.devices.hardwareControlBadge')} icon={<Cpu size={11} />} compact color="var(--text-dim)" tooltip={{ body: firmwareTooltipBody }} onClick={onOpenDevicePage} />
             </span>
-          </HoverTooltip>
+          ) : (
+            <HoverTooltip body={firmwareTooltipBody} side="top">
+              <span className={styles.deviceMetaBadge}>
+                <Badge label={t('lighting.devices.hardwareControlBadge')} icon={<Cpu size={11} />} compact color="var(--text-dim)" />
+              </span>
+            </HoverTooltip>
+          )
         ) : unavailable && onOpenZoneSizes ? (
           <button type="button" className={styles.deviceMetaLink} onClick={e => { e.stopPropagation(); onOpenZoneSizes(); }}>
             {t('lighting.devices.setLedCounts')}

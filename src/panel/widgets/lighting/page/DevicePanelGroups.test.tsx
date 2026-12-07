@@ -957,7 +957,7 @@ describe('DevicePanel cards of devices controlled on their device page', () => {
   ])('picks the badge tooltip by reason for %s', async (name, tooltip) => {
     renderPage();
     const card = screen.getByText(name).closest('[data-search-anchor]') as HTMLElement;
-    const badge = card.querySelector('span[class*="deviceMetaBadge"]') as HTMLElement;
+    const badge = card.querySelector('span[class*="deviceMetaBadge"] button') as HTMLElement;
     expect(badge).not.toBeNull();
     fireEvent.focus(badge);
     expect(await screen.findByText(tooltip)).toBeTruthy();
@@ -1029,14 +1029,15 @@ describe('DevicePanel wireless chains with built-in effects', () => {
   const chainCard = (mac: string, parentName = 'Lian Li Wireless') =>
     device(`lianli-wireless:${mac}:z0`, `Chain ${mac}`, { deviceId: `lianli-wireless:${mac}`, parentDeviceId: 'lianli-wireless', parentName, zoneIndex: 0 });
 
-  function renderChains(modes: Map<string, string | null>, firmware: string[] = []) {
+  function renderChains(modes: Map<string, string | null>, firmware: string[] = [], withPage = true) {
     const onOpenWirelessEffects = vi.fn();
+    const onSetSelection = vi.fn();
     const onOpenDevicePage = vi.fn();
     render(
       <DevicePanel
         devices={[chainCard('AA'), chainCard('BB')]}
         selectedIds={new Set()}
-        onSetSelection={() => {}}
+        onSetSelection={onSetSelection}
         onTogglePower={() => {}}
         onSetPower={() => {}}
         onToggleControlled={() => {}}
@@ -1044,12 +1045,12 @@ describe('DevicePanel wireless chains with built-in effects', () => {
         lightingOff={false}
         onOpenSettings={() => {}}
         firmwareDeviceIds={new Set(firmware)}
-        onOpenDevicePage={onOpenDevicePage}
+        onOpenDevicePage={withPage ? onOpenDevicePage : undefined}
         wirelessEffectModes={modes}
         onOpenWirelessEffects={onOpenWirelessEffects}
       />,
     );
-    return { onOpenWirelessEffects, onOpenDevicePage };
+    return { onOpenWirelessEffects, onOpenDevicePage, onSetSelection };
   }
 
   const openMenuOf = (index: number) => fireEvent.click(screen.getAllByRole('button', { name: 'lighting.devices.moreActions' })[index]);
@@ -1086,5 +1087,19 @@ describe('DevicePanel wireless chains with built-in effects', () => {
     renderChains(new Map([['lianli-wireless:BB', null]]), ['lianli-wireless:BB']);
     fireEvent.focus(screen.getByText('lighting.devices.hardwareControlBadge'));
     expect(screen.getByRole('tooltip').textContent).toBe('lighting.devices.firmwareTooltip');
+  });
+
+  it('opens the same device page destination from the badge without selecting the card', () => {
+    const { onOpenWirelessEffects, onOpenDevicePage, onSetSelection } = renderChains(new Map([['lianli-wireless:BB', 'rainbow']]), ['lianli-wireless:BB']);
+    fireEvent.click(screen.getByText('lighting.devices.hardwareControlBadge').closest('button') as HTMLElement);
+    expect(onOpenWirelessEffects).toHaveBeenCalledWith('BB');
+    expect(onOpenDevicePage).not.toHaveBeenCalled();
+    expect(onSetSelection).not.toHaveBeenCalled();
+  });
+
+  it('keeps the badge a plain label without a device page destination', () => {
+    renderChains(new Map(), ['lianli-wireless:BB'], false);
+    expect(screen.getByText('lighting.devices.hardwareControlBadge')).toBeTruthy();
+    expect(screen.getByText('lighting.devices.hardwareControlBadge').closest('button')).toBeNull();
   });
 });
