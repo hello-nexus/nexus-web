@@ -345,10 +345,12 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const onRefreshProfilesRef = useRef(onRefreshProfiles);
   useEffect(() => { onRefreshProfilesRef.current = onRefreshProfiles; }, [onRefreshProfiles]);
   // A list for another profile than the page shows means the page's id is the stale side (an out-of-band switch); re-reading it re-keys the fetch effect.
-  const recoverFromProfileMismatch = useCallback(() => {
-    if (!mountedRef.current || profileMismatchRetriesRef.current >= PROFILE_MISMATCH_MAX_RETRIES) return;
+  // True when a re-read was asked for, so the list is dropped; false once the cap is spent, so it applies as it would without the check.
+  const recoverFromProfileMismatch = useCallback((): boolean => {
+    if (profileMismatchRetriesRef.current >= PROFILE_MISMATCH_MAX_RETRIES) return false;
     profileMismatchRetriesRef.current++;
     void onRefreshProfilesRef.current?.();
+    return true;
   }, []);
   const pushLayoutRef = useRef<((snap: LayoutHistorySnapshot) => void) | null>(null);
   const captureLayoutRef = useRef<(powerIds: string[]) => LayoutPart>(() => ({ layouts: {}, power: {}, activeId: null, powerIds: [] }));
@@ -709,17 +711,16 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     const gen = ++deviceFetchGenRef.current;
     const data = await fetchLightingDevices();
     if (!data || !mountedRef.current) return;
-    if (isOtherProfileResponse(data.activeProfileId, activeProfileIdRef.current)) {
-      recoverFromProfileMismatch();
-      return;
-    }
+    const mismatch = isOtherProfileResponse(data.activeProfileId, activeProfileIdRef.current);
+    const dropList = mismatch && recoverFromProfileMismatch();
+    if (!mismatch) profileMismatchRetriesRef.current = 0;
     const next = (data.devices ?? []).map(d => ({
       ...d,
       canvasW: Math.max(60, d.canvasW),
       canvasH: Math.max(60, d.canvasH),
     }));
-    // A newer fetch owns the list; this one still retargets the editor below.
-    if (gen === deviceFetchGenRef.current) {
+    // A newer fetch owns the list, and a list for another profile waits for its re-read; either way the editor is still retargeted below.
+    if (!dropList && gen === deviceFetchGenRef.current) {
       hiddenDeviceIdsRef.current = hiddenCardIds(data);
       setDeviceGroups(data.groups ?? []);
       setDeviceStacks(data.stacks ?? []);
@@ -2018,10 +2019,10 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
       return;
     }
     if (isOtherProfileResponse(data.activeProfileId, activeProfileIdRef.current)) {
-      recoverFromProfileMismatch();
-      return;
+      if (recoverFromProfileMismatch()) return;
+    } else {
+      profileMismatchRetriesRef.current = 0;
     }
-    profileMismatchRetriesRef.current = 0;
     if (deviceDraggingRef.current) return;
     hiddenDeviceIdsRef.current = hiddenCardIds(data);
     const devices = (data.devices ?? []).map(d => ({
