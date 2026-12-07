@@ -2,7 +2,9 @@ import { fetchService, postService } from '../../../api/service';
 import { startAnimate, startScreenMirror, setGlobalBrightness, fetchGlobalBrightness, activateLayoutPreset, fetchLightingDevices, setLightingDevicePower } from '../../../api/lighting';
 import { applyProfile, activateCoolingPreset } from '../../../api/cooling';
 import { activatePanelPreset } from '../../../api/panel';
-import { getTryxStatus, setTryxEnabled, getTryxMedia, selectTryxMedia, getTryxPresets, setTryxPreset } from '../../../api/tryx';
+import { fetchDeviceSettings, setDeviceSetting } from '../../../api/deviceSettings';
+import { resolveDeviceSettingValue } from './deviceSettingValue';
+import { getTryxStatus, getTryxMedia, selectTryxMedia, getTryxPresets, setTryxPreset } from '../../../api/tryx';
 import { mediaIdle, playCurrentOrFirstMedia } from '../../../api/mediaLibrary';
 import { controlMedia } from '../../../hooks/useMedia';
 import type { MediaSession } from '../../../hooks/useMedia';
@@ -41,10 +43,11 @@ export function hasDirectLaunchApp(action: DeckAction): boolean {
 /** True when `action` is, or transitively contains (a sequence step, either
  * toggle branch), one of PRIVILEGED_DECK_ACTION_TYPES, a display preset
  * (its activation route is dashboard-only, so a panel session dispatches it),
- * or a Tryx screen or source key (the service remembers the last clip and preset). */
+ * a Tryx source key (the service remembers the last clip and preset), or a
+ * device setting (its write route is dashboard-only). */
 export function isPrivilegedDeckAction(action: DeckAction): boolean {
   if (PRIVILEGED_DECK_ACTION_TYPES.has(action.type)) return true;
-  if (action.type === 'nexus' && (action.action.op === 'displayPreset' || action.action.op === 'tryxScreen' || action.action.op === 'tryxSource')) return true;
+  if (action.type === 'nexus' && (action.action.op === 'displayPreset' || action.action.op === 'tryxSource' || action.action.op === 'deviceSetting')) return true;
   // /shortcuts/launch only resolves listed app ids; an unlisted direct target
   // runs through the server-side dispatcher like openFile. An unloaded list
   // fails closed.
@@ -301,15 +304,11 @@ async function runNexus(a: DeckNexusAction): Promise<void> {
     case 'displayPreset':
       if (a.deviceId && a.presetId) await activatePanelPreset(a.deviceId, a.presetId);
       return;
-    case 'tryxScreen': {
-      const status = await getTryxStatus();
-      if (!status?.connected || !status.state) return;
-      const enable = a.mode === 'on' ? true : a.mode === 'off' ? false : !status.state.screenEnabled;
-      await setTryxEnabled(enable);
-      return;
-    }
     case 'tryxSource':
       await runTryxSource(a);
+      return;
+    case 'deviceSetting':
+      await runDeviceSetting(a);
       return;
     case 'y70Power':
       await postService('/y70/toggle', { toggle: !(a.on ?? true) });
@@ -321,6 +320,16 @@ async function runNexus(a: DeckNexusAction): Promise<void> {
       if (a.orientation) await postService('/y70/rotation', { orientation: a.orientation });
       return;
   }
+}
+
+/** Desktop-dashboard press of a device setting key; a panel session dispatches the service-side version. */
+async function runDeviceSetting(a: DeckNexusAction): Promise<void> {
+  if (!a.deviceId || !a.settingId) return;
+  const devices = await fetchDeviceSettings();
+  const field = devices.find(d => d.id === a.deviceId)?.fields.find(f => f.name === a.settingId);
+  if (!field) return;
+  const value = resolveDeviceSettingValue(field, a);
+  if (value !== null) await setDeviceSetting(a.deviceId, field.name, value);
 }
 
 /**

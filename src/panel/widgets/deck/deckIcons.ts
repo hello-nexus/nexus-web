@@ -197,9 +197,9 @@ export function autoIconName(action: DeckAction | undefined, isFolder = false): 
         case 'displayPreset':
         case 'y70Power':
         case 'y70Brightness':
-        case 'y70Rotation':
-        case 'tryxScreen': return 'Monitor';
+        case 'y70Rotation': return 'Monitor';
         case 'tryxSource': return 'Images';
+        case 'deviceSetting': return 'Sliders';
         default: return 'Zap';
       }
     case 'monitoring': return 'Activity';

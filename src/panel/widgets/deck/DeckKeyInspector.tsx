@@ -42,9 +42,13 @@ import type { WeatherGeocodeResult } from '../../../api/weather';
 import { ANIMATE_EFFECTS } from '../../../types/lighting';
 import { PRIVILEGED_DECK_ACTION_TYPES } from './deckExecutor';
 import { useDisplayPresetTargets } from './displayPresets';
+import type { DeviceSettingsDevice } from '../../../api/deviceSettings';
+import { useDeviceSettings } from './useDeviceSettings';
+import { defaultDeviceSettingMode, deviceSettingModes } from './deviceSettingValue';
+import { deviceSettingFieldLabel, deviceSettingOptionLabel } from './deviceSettingLabels';
 import type {
   DeckAction, DeckActionType, DeckLightingMode, DeckMonitoringCategory, DeckMonitoringPress,
-  DeckMonitoringStyle, DeckNexusAction, DeckNexusOp, DeckSlot, DeckTitleStyle, DeckTryxScreenMode, DeckTryxSourceTarget,
+  DeckMonitoringStyle, DeckNexusAction, DeckNexusOp, DeckSlot, DeckTitleStyle, DeckDeviceSettingMode, DeckTryxSourceTarget,
 } from './types';
 import { DeckHotkeyField } from './DeckHotkeyField';
 import { useServicePlatform } from '../../../hooks/useServicePlatform';
@@ -71,8 +75,9 @@ export const DeckEditContext = createContext<DeckEditContextValue>({ freezeSeed:
 function isPrivilegedPickerKind(kind: DeckPickerKind): boolean {
   // 'display' runs through the service dispatch path like the privileged types
   // (its activation route is dashboard-only), so a phone session cannot author it;
-  // 'tryx' dispatches the same way so the service can keep the last clip and preset.
-  return kind === 'display' || kind === 'tryx' || (PRIVILEGED_DECK_ACTION_TYPES as ReadonlySet<string>).has(kind);
+  // 'tryx' dispatches the same way so the service can keep the last clip and preset,
+  // and 'deviceSetting' because its write route is dashboard-only.
+  return kind === 'display' || kind === 'tryx' || kind === 'deviceSetting' || (PRIVILEGED_DECK_ACTION_TYPES as ReadonlySet<string>).has(kind);
 }
 
 function deckAuthoringLocked(surface?: PanelSurface, desktopEditor?: boolean): boolean {
@@ -100,7 +105,7 @@ export function canBindGlobalHotkey(surface?: PanelSurface, desktopEditor?: bool
 // which doesn't fit a continuously-rendered sensor tile.
 export const NESTED_KINDS: DeckPickerKind[] = [
   'launchApp', 'openUrl', 'openFile', 'openFolder', 'system', 'hotkey', 'hotkeySwitch',
-  'text', 'power', 'lighting', 'cooling', 'display', 'y70', 'tryx', 'nexusApp', 'deckBrightness', 'deckSleep', 'playAudio',
+  'text', 'power', 'lighting', 'cooling', 'display', 'y70', 'tryx', 'deviceSetting', 'nexusApp', 'deckBrightness', 'deckSleep', 'playAudio',
 ];
 
 // deckBrightness/deckSleep control a physical Stream Deck's own screen (see
@@ -127,7 +132,7 @@ export function kindsForTarget<K extends string>(kinds: K[], targetKind: DeckTar
 export type DeckPickerKind =
   | Exclude<DeckActionType, 'page' | 'nexus'>
   | 'folder' | 'pagePrev' | 'pageNext' | 'pageGoto'
-  | 'lighting' | 'cooling' | 'display' | 'y70' | 'tryx' | 'nexusApp';
+  | 'lighting' | 'cooling' | 'display' | 'y70' | 'tryx' | 'deviceSetting' | 'nexusApp';
 
 /** Which picker entry (and op dropdown) a nexus op belongs to. */
 export const NEXUS_OP_GROUPS = {
@@ -135,9 +140,10 @@ export const NEXUS_OP_GROUPS = {
   cooling: ['fanProfile', 'coolingPreset'],
   display: ['displayPreset'],
   y70: ['y70Power', 'y70Brightness', 'y70Rotation'],
-  tryx: ['tryxScreen', 'tryxSource'],
+  tryx: ['tryxSource'],
+  deviceSetting: ['deviceSetting'],
   nexusApp: ['toggleWindow', 'perfOverlayToggle'],
-} as const satisfies Record<'lighting' | 'cooling' | 'display' | 'y70' | 'tryx' | 'nexusApp', readonly DeckNexusOp[]>;
+} as const satisfies Record<'lighting' | 'cooling' | 'display' | 'y70' | 'tryx' | 'deviceSetting' | 'nexusApp', readonly DeckNexusOp[]>;
 
 /** Ops a touch widget has no route for; only the service (a physical deck or a hotkey) can run them. */
 export const SERVICE_ONLY_NEXUS_OPS: ReadonlySet<DeckNexusOp> = new Set<DeckNexusOp>(['toggleWindow', 'perfOverlayToggle']);
@@ -152,6 +158,7 @@ export function nexusGroupForOp(op: DeckNexusOp): DeckNexusGroup {
   if ((NEXUS_OP_GROUPS.display as readonly string[]).includes(op)) return 'display';
   if ((NEXUS_OP_GROUPS.y70 as readonly string[]).includes(op)) return 'y70';
   if ((NEXUS_OP_GROUPS.tryx as readonly string[]).includes(op)) return 'tryx';
+  if ((NEXUS_OP_GROUPS.deviceSetting as readonly string[]).includes(op)) return 'deviceSetting';
   if ((NEXUS_OP_GROUPS.nexusApp as readonly string[]).includes(op)) return 'nexusApp';
   return 'lighting';
 }
@@ -181,7 +188,7 @@ const DECK_ACTION_CATEGORIES: DeckActionCategory[] = [
   {
     key: 'nexus',
     labelKey: 'panel.settings.deck.category.nexus',
-    kinds: ['nexusApp', 'lighting', 'cooling', 'display', 'y70', 'tryx', 'monitoring', 'weather'],
+    kinds: ['nexusApp', 'lighting', 'cooling', 'display', 'y70', 'tryx', 'deviceSetting', 'monitoring', 'weather'],
   },
   {
     key: 'multi',
@@ -249,6 +256,7 @@ function defaultActionForPickerKind(kind: Exclude<DeckPickerKind, 'folder'>): De
     case 'display':
     case 'y70':
     case 'tryx':
+    case 'deviceSetting':
     case 'nexusApp': return { type: 'nexus', action: defaultNexusAction(NEXUS_OP_GROUPS[kind][0]) };
     default: return defaultActionFor(kind);
   }
@@ -516,11 +524,10 @@ const NEXUS_LIGHTING_MODES: DeckLightingMode[] = ['animate', 'gif', 'screen'];
 // control) and the legacy "auto" synonym are not offered as a key action.
 const NEXUS_COOLING_MODES = ['silent', 'balanced', 'turbo', 'max', 'custom'];
 
-const TRYX_SCREEN_MODES: DeckTryxScreenMode[] = ['on', 'off', 'toggle'];
-const TRYX_SCREEN_LABEL_KEYS: Record<DeckTryxScreenMode, string> = {
-  on: 'panel.settings.deck.stateOn',
-  off: 'panel.settings.deck.stateOff',
-  toggle: 'panel.settings.deck.stateToggle',
+const DEVICE_SETTING_MODE_LABEL_KEYS: Record<DeckDeviceSettingMode, string> = {
+  set: 'panel.settings.deck.deviceSetting.modeSet',
+  toggle: 'panel.settings.deck.deviceSetting.modeToggle',
+  step: 'panel.settings.deck.deviceSetting.modeStep',
 };
 const TRYX_SOURCE_TARGETS: DeckTryxSourceTarget[] = ['gallery', 'presets', 'toggle'];
 // Presets reuses the Tryx device page's own section name.
@@ -545,7 +552,6 @@ export function defaultNexusAction(op: DeckNexusOp): DeckNexusAction {
     case 'y70Power': return { op, on: true };
     case 'y70Brightness': return { op, value: 50 };
     case 'y70Rotation': return { op, orientation: 'landscape' };
-    case 'tryxScreen':
     case 'tryxSource': return { op, mode: 'toggle' };
     // The preset ops seed from live service data instead - see the effect below.
     default: return { op };
@@ -588,6 +594,30 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
   const displayTarget = displayTargets.find(d => d.deviceId === a.deviceId);
   const displayPresetMissing = !!displayTarget && !!a.presetId && !displayTarget.presets.some(p => p.id === a.presetId);
 
+  const isDeviceSetting = a.op === 'deviceSetting';
+  // The settings list is a dashboard route, so a panel session cannot browse it.
+  const deviceSettingsLocked = !canBindGlobalHotkey(surface, desktopEditor);
+  const { devices: settingDevices, loaded: settingDevicesLoaded } = useDeviceSettings(isDeviceSetting && !deviceSettingsLocked);
+  const settingDevice = settingDevices.find(d => d.id === a.deviceId);
+  const settingField = settingDevice?.fields.find(f => f.name === a.settingId);
+  // A picked field is armed at once: bool flips, the others write the value the device holds now.
+  const pickSetting = (device: DeviceSettingsDevice, name: string | undefined) => {
+    const field = device.fields.find(f => f.name === name);
+    const mode = defaultDeviceSettingMode(field);
+    const current = field && mode === 'set'
+      ? field.type === 'int' ? { value: Number.parseInt(field.value, 10) || 0 } : { item: field.value }
+      : {};
+    onChange({ type: 'nexus', action: { op: 'deviceSetting', deviceId: device.id, settingId: name, mode, ...current } });
+  };
+
+  // A new key starts on the first present device and field; a stored one that has since gone stays selected as unavailable.
+  useEffect(() => {
+    if (freezeSeed || !isDeviceSetting || deviceSettingsLocked || a.deviceId || settingDevices.length === 0) return;
+    const first = settingDevices[0];
+    pickSetting(first, first.fields[0]?.name);
+    // pickSetting is rebuilt every render from the same onChange
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDeviceSetting, deviceSettingsLocked, settingDevices, a, freezeSeed]);
   const isTryxSource = a.op === 'tryxSource';
   // The clip and preset lists are dashboard routes, so a panel session cannot browse them.
   const tryxItemsLocked = !canBindGlobalHotkey(surface, desktopEditor);
@@ -727,14 +757,94 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
           )}
         </>
       ))}
-      {a.op === 'tryxScreen' && (
-        <SelectField
-          label={t('devices.tryx.screenOn')}
-          value={a.mode ?? 'toggle'}
-          options={TRYX_SCREEN_MODES.map(m => ({ value: m, label: t(TRYX_SCREEN_LABEL_KEYS[m]) }))}
-          onChange={mode => set({ mode: mode as DeckTryxScreenMode })}
-        />
-      )}
+      {isDeviceSetting && deviceSettingsLocked && <DesktopOnlyBadge />}
+      {isDeviceSetting && !deviceSettingsLocked && (settingDevicesLoaded && settingDevices.length === 0 && !a.deviceId ? (
+        <Field label={t('panel.settings.deck.deviceSetting.device')}>
+          <p className={styles.description}>{t('panel.settings.deck.deviceSetting.noDevices')}</p>
+        </Field>
+      ) : (
+        <>
+          <SelectField
+            label={t('panel.settings.deck.deviceSetting.device')}
+            value={a.deviceId ?? ''}
+            options={[
+              ...settingDevices.map(d => ({ value: d.id, label: d.name })),
+              ...(a.deviceId && !settingDevice && settingDevicesLoaded
+                ? [{ value: a.deviceId, label: t('panel.settings.deck.deviceSetting.missingDevice') }]
+                : []),
+            ]}
+            onChange={id => {
+              const next = settingDevices.find(d => d.id === id);
+              if (next) pickSetting(next, next.fields[0]?.name);
+            }}
+          />
+          <SelectField
+            label={t('panel.settings.deck.deviceSetting.setting')}
+            value={a.settingId ?? ''}
+            options={[
+              ...(settingDevice?.fields ?? []).map(f => ({ value: f.name, label: deviceSettingFieldLabel(t, settingDevice!.family, f.name) })),
+              ...(a.settingId && settingDevicesLoaded && !settingField
+                ? [{ value: a.settingId, label: t('panel.settings.deck.deviceSetting.missingSetting') }]
+                : []),
+            ]}
+            onChange={name => { if (settingDevice) pickSetting(settingDevice, name); }}
+            disabled={!settingDevice}
+          />
+          {settingDevice && settingField && (
+            <>
+              <SelectField
+                label={t('panel.settings.deck.deviceSetting.mode')}
+                value={a.mode ?? 'set'}
+                options={deviceSettingModes(settingField).map(m => ({ value: m, label: t(DEVICE_SETTING_MODE_LABEL_KEYS[m]) }))}
+                onChange={mode => set({ mode: mode as DeckDeviceSettingMode, value: undefined, on: undefined, item: undefined })}
+              />
+              {(a.mode ?? 'set') === 'set' && settingField.type === 'bool' && (
+                <SettingsToggle
+                  label={t('panel.settings.deck.value')}
+                  checked={a.on ?? false}
+                  onChange={on => set({ on })}
+                />
+              )}
+              {(a.mode ?? 'set') === 'set' && settingField.type === 'int' && (settingField.min !== undefined && settingField.max !== undefined ? (
+                <Slider
+                  // eslint-disable-next-line i18next/no-literal-string -- Slider orientation enum value
+                  orientation="stacked"
+                  editable
+                  trackFill
+                  label={t('panel.settings.deck.value')}
+                  ariaLabel={t('panel.settings.deck.value')}
+                  value={a.value ?? settingField.min}
+                  min={settingField.min}
+                  max={settingField.max}
+                  onChange={v => set({ value: clamp(Math.round(v), settingField.min!, settingField.max!) })}
+                />
+              ) : (
+                <Field label={t('panel.settings.deck.value')}>
+                  <input className={styles.input} type="number" value={a.value ?? 0} onChange={e => set({ value: Math.round(Number(e.target.value)) })} />
+                </Field>
+              ))}
+              {(a.mode ?? 'set') === 'set' && settingField.type === 'enum' && (
+                <SelectField
+                  label={t('panel.settings.deck.value')}
+                  value={a.item ?? ''}
+                  options={(settingField.options ?? []).map(o => ({ value: o, label: deviceSettingOptionLabel(t, settingDevice.family, settingField.name, o) }))}
+                  onChange={item => set({ item })}
+                />
+              )}
+              {a.mode === 'step' && (
+                <Field label={t('panel.settings.deck.deviceSetting.modeStep')}>
+                  <input
+                    className={styles.input}
+                    type="number"
+                    value={a.value ?? 1}
+                    onChange={e => { const n = Math.round(Number(e.target.value)); set({ value: n === 0 ? undefined : n }); }}
+                  />
+                </Field>
+              )}
+            </>
+          )}
+        </>
+      ))}
       {isTryxSource && (
         <SelectField
           label={t('panel.settings.deck.source')}

@@ -33,7 +33,7 @@ vi.mock('../../../api/weather', () => ({
   geocodeWeatherLocations: vi.fn(() => Promise.resolve({ results: [] })),
 }));
 
-import { isDirectActive, isRelayActive, pickSystemPath, pingService } from '../../../api/service';
+import { fetchService, isDirectActive, isRelayActive, pickSystemPath, pingService } from '../../../api/service';
 import { isMacAppShell, isWindowsAppShell } from '../../../app/windowActions';
 
 // A minimal, deterministic sensor fixture: 'quick' and 'cpu' each carry one
@@ -159,8 +159,7 @@ describe('NexusFields - lighting effect mode', () => {
 });
 
 describe('Tryx Panorama ops', () => {
-  it('both ops start on Toggle and bind under the Tryx Panorama picker entry', async () => {
-    expect(defaultNexusAction('tryxScreen')).toEqual({ op: 'tryxScreen', mode: 'toggle' });
+  it('the source op starts on Toggle and binds under the Tryx Panorama picker entry', async () => {
     expect(defaultNexusAction('tryxSource')).toEqual({ op: 'tryxSource', mode: 'toggle' });
     renderInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'toggle' } } }]);
     expandActionList();
@@ -178,10 +177,68 @@ describe('Tryx Panorama ops', () => {
     expect(await screen.findByLabelText('panel.settings.deck.clip')).toBeInTheDocument();
     expect(screen.getByText('panel.settings.deck.lastUsed')).toBeInTheDocument();
   });
+});
 
-  it('a screen key offers on, off and toggle', async () => {
-    renderInspector([{ action: { type: 'nexus', action: { op: 'tryxScreen', mode: 'off' } } }]);
-    expect(await screen.findByLabelText('devices.tryx.screenOn')).toBeInTheDocument();
+describe('NexusFields - device setting', () => {
+  const devices = [
+    {
+      id: 'tryx', name: 'Tryx Panorama', family: 'tryx',
+      fields: [
+        { name: 'brightness', type: 'int', value: '60', min: 0, max: 100, unit: 'percent' },
+        { name: 'screen', type: 'bool', value: 'true' },
+        { name: 'rotation', type: 'enum', value: '0', options: ['0', '90', '180', '270'] },
+      ],
+    },
+    { id: 'keeb', name: 'Keyboard', family: 'keeb', fields: [{ name: 'effect', type: 'enum', value: 'Wave', options: ['Static', 'Wave'] }] },
+  ];
+  const serve = (list: unknown[]) => vi.mocked(fetchService).mockImplementation(async (path: string) => (path === '/devices/settings' ? { devices: list } : null));
+  afterEach(() => { vi.mocked(fetchService).mockReset(); vi.mocked(fetchService).mockResolvedValue(null); });
+
+  it('the op starts bare and the Device setting entry sits in the Nexus category', async () => {
+    expect(defaultNexusAction('deviceSetting')).toEqual({ op: 'deviceSetting' });
+    renderInspector([{ action: { type: 'nexus', action: { op: 'deviceSetting' } } }]);
+    expandActionList();
+    expect(await screen.findByRole('option', { name: /panel.settings.deck.action.deviceSetting/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('seeds the first detected device and field, armed to flip or write the current value', async () => {
+    serve(devices);
+    renderInspector([{ action: { type: 'nexus', action: { op: 'deviceSetting' } } }]);
+    expect(await screen.findByText('Tryx Panorama')).toBeInTheDocument();
+    expect(screen.getByLabelText('panel.settings.deck.deviceSetting.setting')).toBeInTheDocument();
+    expect(await screen.findByLabelText('panel.settings.deck.deviceSetting.mode')).toBeInTheDocument();
+    // The test translator echoes keys, which reads as missing, so the label falls back to the service name.
+    expect(await screen.findByText('brightness')).toBeInTheDocument();
+  });
+
+  it('a bool field offers a switch', async () => {
+    serve(devices);
+    renderInspector([{ action: { type: 'nexus', action: { op: 'deviceSetting', deviceId: 'tryx', settingId: 'screen', mode: 'set', on: true } } }]);
+    expect(await screen.findByRole('switch')).toBeInTheDocument();
+  });
+
+  it('an enum field in set mode shows its current option', async () => {
+    serve(devices);
+    renderInspector([{ action: { type: 'nexus', action: { op: 'deviceSetting', deviceId: 'keeb', settingId: 'effect', mode: 'set', item: 'Wave' } } }]);
+    expect(await screen.findByText('Wave')).toBeInTheDocument();
+  });
+
+  it('shows a short notice when no device has settings', async () => {
+    serve([]);
+    renderInspector([{ action: { type: 'nexus', action: { op: 'deviceSetting' } } }]);
+    expect(await screen.findByText('panel.settings.deck.deviceSetting.noDevices')).toBeInTheDocument();
+  });
+
+  it('a stored device that has gone renders as unavailable and is not re-pointed', async () => {
+    serve(devices);
+    renderInspector([{ action: { type: 'nexus', action: { op: 'deviceSetting', deviceId: 'gone', settingId: 'screen', mode: 'toggle' } } }]);
+    expect(await screen.findByText('panel.settings.deck.deviceSetting.missingDevice')).toBeInTheDocument();
+  });
+
+  it('a kiosk or phone session shows the desktop-only notice', async () => {
+    serve(devices);
+    renderWidgetInspector([{ action: { type: 'nexus', action: { op: 'deviceSetting' } } }], { surface: 'phone' });
+    expect(await screen.findByText('common.desktopOnly')).toBeInTheDocument();
   });
 });
 

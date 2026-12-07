@@ -35,28 +35,29 @@ export type DeckNexusOp =
   | 'rgbEffect' | 'lightingBrightness' | 'lightingPreset'
   | 'fanProfile' | 'coolingPreset' | 'displayPreset'
   | 'y70Power' | 'y70Brightness' | 'y70Rotation'
-  | 'tryxScreen' | 'tryxSource'
+  | 'tryxSource' | 'deviceSetting'
   // Global hotkey ops; toggleWindow and perfOverlayToggle are service-only (see SERVICE_ONLY_NEXUS_OPS).
   | 'toggleWindow' | 'perfOverlayToggle' | 'lightingPowerToggle' | 'lightingBrightnessStep';
 
 /** rgbEffect targets one of the lighting page's three live modes. */
 export type DeckLightingMode = 'animate' | 'gif' | 'screen';
 
-/** tryxScreen: turn the Panorama screen on, off, or flip it. */
-export type DeckTryxScreenMode = 'on' | 'off' | 'toggle';
+/** deviceSetting: write the key's value, flip a bool field, or move an int or enum field by a signed step. */
+export type DeckDeviceSettingMode = 'set' | 'toggle' | 'step';
 /** tryxSource: show the clip gallery, the built-in presets, or flip between them. */
 export type DeckTryxSourceTarget = 'gallery' | 'presets' | 'toggle';
 
 export interface DeckNexusAction {
   op: DeckNexusOp;
-  mode?: DeckLightingMode | DeckTryxScreenMode | DeckTryxSourceTarget; // rgbEffect (absent = 'animate'), tryxScreen, tryxSource
-  item?: string;          // tryxSource: a clip name (gallery) or preset id (presets); absent = the last one shown
+  mode?: DeckLightingMode | DeckDeviceSettingMode | DeckTryxSourceTarget; // rgbEffect (absent = 'animate'), deviceSetting (absent = 'set'), tryxSource
+  item?: string;          // tryxSource: a clip name (gallery) or preset id (presets), absent = the last one shown; deviceSetting, enum field: the option
+  settingId?: string;     // deviceSetting: the field name within deviceId's settings
   effect?: string;        // rgbEffect, mode 'animate'
   presetId?: string;      // lightingPreset, coolingPreset, displayPreset
-  deviceId?: string;      // displayPreset: panel record id whose preset is activated
+  deviceId?: string;      // displayPreset: panel record id whose preset is activated; deviceSetting: the settings device id
   profile?: string;       // fanProfile: off | silent | balanced | turbo | max | custom
-  value?: number;         // lightingBrightness (0..1), y70Brightness (0..100), lightingBrightnessStep (signed fraction)
-  on?: boolean;           // y70Power
+  value?: number;         // lightingBrightness (0..1), y70Brightness (0..100), lightingBrightnessStep (signed fraction), deviceSetting (int value or signed step)
+  on?: boolean;           // y70Power; deviceSetting, bool field, mode set
   orientation?: string;   // y70Rotation
 }
 

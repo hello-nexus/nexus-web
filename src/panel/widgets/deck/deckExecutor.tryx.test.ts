@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const postService = vi.fn().mockResolvedValue(null);
+const fetchService = vi.fn().mockResolvedValue(null);
 vi.mock('../../../api/service', () => ({
   postService: (...a: unknown[]) => postService(...a),
-  fetchService: vi.fn().mockResolvedValue(null),
+  fetchService: (...a: unknown[]) => fetchService(...a),
 }));
 const tryx = vi.hoisted(() => ({
   getTryxStatus: vi.fn(),
-  setTryxEnabled: vi.fn().mockResolvedValue(true),
   getTryxMedia: vi.fn(),
   selectTryxMedia: vi.fn().mockResolvedValue(true),
   getTryxPresets: vi.fn(),
@@ -32,28 +32,6 @@ beforeEach(() => {
   tryx.getTryxStatus.mockResolvedValue(status());
   tryx.getTryxMedia.mockResolvedValue([{ name: 'a.mp4' }, { name: 'b.mp4' }]);
   tryx.getTryxPresets.mockResolvedValue([{ id: 'default_01', name: 'One' }, { id: 'default_02', name: 'Two' }]);
-});
-
-describe('tryxScreen', () => {
-  it('on and off set the screen regardless of its state', async () => {
-    await executeDeckAction(nexus({ op: 'tryxScreen', mode: 'on' }));
-    await executeDeckAction(nexus({ op: 'tryxScreen', mode: 'off' }));
-    expect(tryx.setTryxEnabled.mock.calls).toEqual([[true], [false]]);
-  });
-
-  it('toggle flips the reported state, and is the default', async () => {
-    await executeDeckAction(nexus({ op: 'tryxScreen', mode: 'toggle' }));
-    await executeDeckAction(nexus({ op: 'tryxScreen' }));
-    expect(tryx.setTryxEnabled.mock.calls).toEqual([[false], [false]]);
-  });
-
-  it('does nothing when no Panorama is connected', async () => {
-    tryx.getTryxStatus.mockResolvedValue(status({ connected: false }));
-    await executeDeckAction(nexus({ op: 'tryxScreen', mode: 'on' }));
-    tryx.getTryxStatus.mockResolvedValue(null);
-    await executeDeckAction(nexus({ op: 'tryxScreen', mode: 'on' }));
-    expect(tryx.setTryxEnabled).not.toHaveBeenCalled();
-  });
 });
 
 describe('tryxSource', () => {
@@ -100,13 +78,44 @@ describe('tryxSource', () => {
   });
 });
 
+describe('deviceSetting from the desktop dashboard', () => {
+  const devices = [{
+    id: 'tryx', name: 'Tryx Panorama', family: 'tryx',
+    fields: [
+      { name: 'screen', type: 'bool', value: 'true' },
+      { name: 'brightness', type: 'int', value: '40', min: 0, max: 100 },
+    ],
+  }];
+  beforeEach(() => {
+    fetchService.mockResolvedValue({ devices });
+    postService.mockResolvedValue({ error: false });
+  });
+
+  it('toggle posts the inverse of the current bool to the field route', async () => {
+    await executeDeckAction(nexus({ op: 'deviceSetting', deviceId: 'tryx', settingId: 'screen', mode: 'toggle' }));
+    expect(postService).toHaveBeenCalledWith('/devices/settings/tryx/screen', { value: false });
+  });
+
+  it('step posts the clamped int', async () => {
+    await executeDeckAction(nexus({ op: 'deviceSetting', deviceId: 'tryx', settingId: 'brightness', mode: 'step', value: 80 }));
+    expect(postService).toHaveBeenCalledWith('/devices/settings/tryx/brightness', { value: 100 });
+  });
+
+  it('does nothing when the device or field is not present, or the key has none chosen', async () => {
+    await executeDeckAction(nexus({ op: 'deviceSetting', deviceId: 'gone', settingId: 'screen', mode: 'toggle' }));
+    await executeDeckAction(nexus({ op: 'deviceSetting', deviceId: 'tryx', settingId: 'nope', mode: 'toggle' }));
+    await executeDeckAction(nexus({ op: 'deviceSetting' }));
+    expect(postService).not.toHaveBeenCalled();
+  });
+});
+
 describe('panel sessions', () => {
   const location: DeckDispatchLocation = { deviceId: 'dev1', widgetId: 'w', page: 0, folderPath: [], slot: 2 };
 
   it('both ops dispatch server-side, also nested in a sequence', async () => {
-    expect(isPrivilegedDeckAction(nexus({ op: 'tryxScreen' }))).toBe(true);
+    expect(isPrivilegedDeckAction(nexus({ op: 'deviceSetting' }))).toBe(true);
     expect(isPrivilegedDeckAction(nexus({ op: 'tryxSource' }))).toBe(true);
-    await executeDeckAction(nexus({ op: 'tryxScreen', mode: 'off' }), location);
+    await executeDeckAction(nexus({ op: 'deviceSetting', deviceId: 'tryx', settingId: 'screen', mode: 'toggle' }), location);
     await executeDeckAction({ type: 'sequence', steps: [{ action: nexus({ op: 'tryxSource', mode: 'gallery' }) }] }, location);
     expect(postService.mock.calls.map(c => c[0])).toEqual(['/panel/deck/dispatch', '/panel/deck/dispatch']);
     expect(tryx.getTryxStatus).not.toHaveBeenCalled();
