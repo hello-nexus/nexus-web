@@ -3,7 +3,7 @@
 // feeds them synced properties + event listeners. An author can ONLY cause one of
 // these to render, which is the structural visual-consistency guarantee.
 
-import { type CSSProperties, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Copy, Check } from 'lucide-react';
 import { Spinner as NativeSpinner } from '../../components/common/Spinner/Spinner';
 import { Stepper as NativeStepper } from '../../components/common/Stepper/Stepper';
@@ -28,6 +28,7 @@ import { SdkAppIdContext } from '../appIdContext';
 import { getTokenSync } from '../../api/auth';
 import { isRemembered, rememberDecoded, touchDecoded } from './decodedImages';
 import { counters, diagBegin, diagEnd, timedRender, toggles } from '../../diag/frameProbe';
+import { cellSource, sheetImage } from './spriteCell';
 
 export interface HostProps {
   children?: ReactNode;
@@ -484,9 +485,7 @@ function useDecodedSrc(src: string | undefined): string | undefined {
     const t0 = diagBegin();
     counters.imgChg += 1;
     counters.imgNew += 1;
-    // window.Image: this module's own Image component shadows the DOM constructor.
-    const img = new window.Image();
-    img.src = src;
+    const img = sheetImage(src);
     const decoded = () => { rememberDecoded(src, img); done(); };
     const tStart = performance.now();
     const timer = window.setTimeout(() => { counters.imgTimeout += 1; done(); }, Math.max(0, DECODE_HOLD_MS - (Date.now() - since.current)));
@@ -503,6 +502,38 @@ function useDecodedSrc(src: string | undefined): string | undefined {
     };
   }, [src, ready]);
   return src && !ready ? src : ready;
+}
+
+
+// Draws one atlas cell at device resolution. A CSS background would paint the whole atlas scaled up by the cell's zoom, which a
+// WebView can spend its entire frame on; here only the cell's own source rectangle is ever sampled. The canvas is as many
+// device pixels wide as it is shown, including any scale the page puts on the sprite (the panel fits a widget to its tile).
+function SpriteCanvas({ src, cols, frame, w, h }: { src: string; cols: number; frame: number; w: number; h: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return undefined;
+    const img = sheetImage(src);
+    const draw = () => {
+      if (!img.naturalWidth) return;
+      const shown = canvas.getBoundingClientRect().width;
+      const scale = (w > 0 && shown > 0 ? shown / w : 1) * (window.devicePixelRatio || 1);
+      const cw = Math.max(1, Math.round(w * scale));
+      const ch = Math.max(1, Math.round(h * scale));
+      if (canvas.width !== cw) canvas.width = cw;
+      if (canvas.height !== ch) canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, cw, ch);
+      const r = cellSource(img.naturalWidth, cols, w, h, frame);
+      ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, 0, 0, cw, ch);
+    };
+    if (img.complete) draw();
+    else img.addEventListener('load', draw, { once: true });
+    return () => img.removeEventListener('load', draw);
+  }, [src, cols, frame, w, h]);
+  return <canvas ref={ref} style={{ display: 'block', width: w, height: h, imageRendering: 'pixelated' }} />;
 }
 
 // One atlas cell painted at its final size (a scale transform lets the compositor smooth it), scaled about its centre.
@@ -547,12 +578,12 @@ export const Sprite = timedRender('spr', 'nSpr', function Sprite(p: HostProps) {
     willChange: toggles.has('nowillchange') ? undefined : 'transform',
     pointerEvents: 'none',
   };
-  if (toggles.has('xfscale') && scale !== 1) {
+  if ((toggles.has('xfscale') || toggles.has('bgnative')) && scale !== 1) {
     const xh = num(p.x) ?? 0;
     const yh = num(p.y) ?? 0;
     style.width = g.cw;
     style.height = g.ch;
-    style.transform = `translate3d(${xh}px, ${yh}px, 0) scale(${scale})${p.flip ? ' scaleX(-1)' : ''}`;
+    style.transform = `translate3d(${xh}px, ${yh}px, 0)${toggles.has('bgnative') ? '' : ` scale(${scale})`}${p.flip ? ' scaleX(-1)' : ''}`;
     style.backgroundSize = `${g.cols * g.cw}px auto`;
     style.backgroundPosition = `${-(g.frame % g.cols) * g.cw}px ${-Math.floor(g.frame / g.cols) * g.ch}px`;
   }
@@ -561,7 +592,18 @@ export const Sprite = timedRender('spr', 'nSpr', function Sprite(p: HostProps) {
     const big = w * h > (window.innerWidth * window.innerHeight) / 4;
     if (toggles.has('nobig') ? big : !big) return null;
   }
-  return <div style={style} role={p.alt ? 'img' : undefined} aria-label={str(p.alt)} />;
+  const role = p.alt ? 'img' : undefined;
+  const bgPath = toggles.has('bgsprite') || toggles.has('bgnative') || toggles.has('xfscale') || p.pixelated === false;
+  if (!bgPath) {
+    const { backgroundImage, backgroundSize, backgroundPosition, backgroundRepeat, imageRendering, ...box } = style;
+    void backgroundImage; void backgroundSize; void backgroundPosition; void backgroundRepeat; void imageRendering;
+    return (
+      <div style={box} role={role} aria-label={str(p.alt)}>
+        {toggles.has('nobg') ? null : <SpriteCanvas src={shown} cols={g.cols} frame={g.frame} w={w} h={h} />}
+      </div>
+    );
+  }
+  return <div style={style} role={role} aria-label={str(p.alt)} />;
 });
 
 export function Scroll(p: HostProps) {
