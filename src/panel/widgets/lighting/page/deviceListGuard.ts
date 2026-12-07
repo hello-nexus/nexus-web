@@ -8,8 +8,5 @@ export function isOtherProfileResponse(responseProfileId: string | undefined, cu
   return responseProfileId !== currentProfileId;
 }
 
-/** Pause before refetching after a response for another profile was dropped. */
-export const PROFILE_MISMATCH_RETRY_MS = 750;
-
-/** Refetches in a row that may follow dropped responses before the page waits for its next trigger. */
+/** Profile re-reads in a row that dropped device lists may ask for before the page waits for its profile id to change. */
 export const PROFILE_MISMATCH_MAX_RETRIES = 5;

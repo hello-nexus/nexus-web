@@ -14,6 +14,7 @@ const canvasFocusIds = vi.hoisted(() => ({ current: [] as string[] }));
 const canvasHidesFrames = vi.hoisted(() => ({ current: false }));
 const canvasRotations = vi.hoisted(() => ({ current: {} as Record<string, number> }));
 const socketState = vi.hoisted(() => ({ connected: true }));
+const topicCallbacks = vi.hoisted(() => ({ current: {} as Record<string, () => void> }));
 
 vi.mock('../../../hooks/useLightingSync', async (importOriginal) => ({
   // normalizeSync is the shared sync-string classifier; keep the real one so
@@ -42,7 +43,7 @@ vi.mock('../../../hooks/useAudioState', () => ({
 }));
 
 vi.mock('../../../hooks/useMultiplexSocket', () => ({
-  useTopicCallback: vi.fn(),
+  useTopicCallback: (topic: string, _enabled: boolean, cb: () => void) => { topicCallbacks.current[topic] = cb; },
   useMultiplex: () => ({ connected: socketState.connected }),
   useTopic: vi.fn(() => null),
 }));
@@ -90,11 +91,6 @@ vi.mock('../../../api/lighting', async importOriginal => {
     resetDeviceLayouts: vi.fn(() => Promise.resolve(null)),
   };
 });
-
-vi.mock('./page/deviceListGuard', async importOriginal => ({
-  ...(await importOriginal<typeof import('./page/deviceListGuard')>()),
-  PROFILE_MISMATCH_RETRY_MS: 5,
-}));
 
 vi.mock('../../../components/common/ViewHeader/ViewHeader', () => ({
   // Renders tabActions: the preset toolbar is handed to ViewHeader as a prop,
@@ -187,9 +183,9 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-const page = (profileId: string) => (
+const page = (profileId: string, onRefreshProfiles?: () => void) => (
   <UiSettingsProvider>
-    <LightingPage serviceOnline serviceState={{ cooling: null, lighting: null, panel: null }} activeProfileId={profileId} />
+    <LightingPage serviceOnline serviceState={{ cooling: null, lighting: null, panel: null }} activeProfileId={profileId} onRefreshProfiles={onRefreshProfiles} />
   </UiSettingsProvider>
 );
 
@@ -223,16 +219,34 @@ describe('LightingPage device list across profile switches', () => {
     expect(canvasRotations.current['dev-a']).toBe(0);
   });
 
-  it('drops a response read under another profile and refetches', async () => {
-    fetchMock()
-      .mockImplementationOnce(() => Promise.resolve(listFor('default', 180)))
-      .mockImplementation(() => Promise.resolve(listFor('ghost', 0)));
+  it('drops a response read under another profile and re-reads profiles instead of waiting', async () => {
+    // The page still shows 'default' after an out-of-band switch to 'ghost'.
+    fetchMock().mockImplementation(() => Promise.resolve(listFor('ghost', 0)));
+    const refreshProfiles = vi.fn();
 
-    render(page('ghost'));
+    const { rerender } = render(page('default', refreshProfiles));
+
+    await waitFor(() => expect(refreshProfiles).toHaveBeenCalled());
+    expect(Object.keys(canvasRotations.current)).not.toContain('dev-a');
+
+    rerender(page('ghost', refreshProfiles));
 
     await waitFor(() => expect(canvasRotations.current['dev-a']).toBe(0));
-    expect(fetchMock().mock.calls.length).toBeGreaterThanOrEqual(2);
-    expect(Object.values(canvasRotations.current)).not.toContain(180);
+  });
+
+  it('stops asking for profiles after repeated mismatches until the profile id changes', async () => {
+    fetchMock().mockImplementation(() => Promise.resolve(listFor('ghost', 0)));
+    const refreshProfiles = vi.fn();
+    const { rerender } = render(page('default', refreshProfiles));
+    await waitFor(() => expect(refreshProfiles).toHaveBeenCalledTimes(1));
+
+    for (let i = 0; i < 8; i++) {
+      await act(async () => { topicCallbacks.current.lighting(); });
+    }
+
+    expect(refreshProfiles.mock.calls.length).toBeLessThanOrEqual(5);
+    rerender(page('ghost', refreshProfiles));
+    await waitFor(() => expect(canvasRotations.current['dev-a']).toBe(0));
   });
 
   it('refetches the list when the socket reopens', async () => {
@@ -244,7 +258,9 @@ describe('LightingPage device list across profile switches', () => {
 
     fetchMock().mockImplementation(() => Promise.resolve(listFor('ghost', 90)));
     socketState.connected = true;
-    rerender(page('ghost'));
+    const refreshProfiles = vi.fn();
+    rerender(page('ghost', refreshProfiles));
+    expect(refreshProfiles).toHaveBeenCalledTimes(1);
 
     await waitFor(() => expect(fetchMock().mock.calls.length).toBeGreaterThan(before));
     await waitFor(() => expect(canvasRotations.current['dev-a']).toBe(90));

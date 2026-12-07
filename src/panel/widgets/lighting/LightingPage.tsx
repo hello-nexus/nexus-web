@@ -23,7 +23,7 @@ import { useRevealForAnchors } from '../../../search/scroll';
 import { RailSearchButton, RailSearchField, useRailSearch } from '../../../components/common/RailSearch/RailSearch';
 import { useUndoRedo, type RestoreHandle } from '../../../hooks/useUndoRedo';
 import { createHistorySessionStore } from '../../../hooks/historySessionStore';
-import { PROFILE_MISMATCH_MAX_RETRIES, PROFILE_MISMATCH_RETRY_MS, isOtherProfileResponse } from './page/deviceListGuard';
+import { PROFILE_MISMATCH_MAX_RETRIES, isOtherProfileResponse } from './page/deviceListGuard';
 import { LIGHTING_DRAWER_HISTORY_SCOPE } from './page/historyScopes';
 import { captureParts, diffParts, isEmptyParts, mergeTemplateKeys, touchOf, type DeviceTuning, type LookParts, type LookTouch } from './page/lookHistory';
 import { useShaderParams } from '../../../hooks/useShaderParams';
@@ -163,6 +163,8 @@ interface LightingViewProps {
   serviceState: ServiceState;
   connectionState?: ConnectionState;
   activeProfileId?: string;
+  /** Re-reads the active profile from the service; the page calls it when a device list answers for a different profile than it shows, and on socket reopen. */
+  onRefreshProfiles?: () => Promise<void> | void;
   platform?: string;
   /** Navigate to a sibling dashboard section (e.g. the smart-lights app). */
   onSectionNavigate?: DashboardSectionNavigate;
@@ -275,7 +277,7 @@ const ShaderStudio = lazy(() => import('./studio/ShaderStudio').then(m => ({ def
 const SavedEffectSections = lazy(() => import('./studio/CustomEffectsGrid').then(m => ({ default: m.SavedEffectSections })));
 const VIEW_2D = '2d' as const;
 const VIEW_3D = '3d' as const;
-export function LightingPage({ serviceOnline, serviceState, connectionState, activeProfileId, platform = '', onSectionNavigate, accountUsername = null }: LightingViewProps) {
+export function LightingPage({ serviceOnline, serviceState, connectionState, activeProfileId, onRefreshProfiles, platform = '', onSectionNavigate, accountUsername = null }: LightingViewProps) {
   const { t, language } = useTranslation();
   const { mode, setMode, rawSync, setRawSync, synced, paused: syncedPaused } = useLightingSync(serviceOnline, activeProfileId);
   // gpuCanSwitch is true whenever the Settings picker has something to choose
@@ -330,12 +332,23 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   // Responses resolve in any order across profile switches and topic frames; only the newest request may apply.
   const deviceFetchGenRef = useRef(0);
   const activeProfileIdRef = useRef(activeProfileId);
-  useEffect(() => { activeProfileIdRef.current = activeProfileId; }, [activeProfileId]);
-  const refreshDevicesRef = useRef<() => Promise<void>>(async () => {});
   const profileMismatchRetriesRef = useRef(0);
-  const profileMismatchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (profileMismatchTimerRef.current) clearTimeout(profileMismatchTimerRef.current);
+  useEffect(() => {
+    activeProfileIdRef.current = activeProfileId;
+    profileMismatchRetriesRef.current = 0;
+  }, [activeProfileId]);
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  const onRefreshProfilesRef = useRef(onRefreshProfiles);
+  useEffect(() => { onRefreshProfilesRef.current = onRefreshProfiles; }, [onRefreshProfiles]);
+  // A list for another profile than the page shows means the page's id is the stale side (an out-of-band switch); re-reading it re-keys the fetch effect.
+  const recoverFromProfileMismatch = useCallback(() => {
+    if (!mountedRef.current || profileMismatchRetriesRef.current >= PROFILE_MISMATCH_MAX_RETRIES) return;
+    profileMismatchRetriesRef.current++;
+    void onRefreshProfilesRef.current?.();
   }, []);
   const pushLayoutRef = useRef<((snap: LayoutHistorySnapshot) => void) | null>(null);
   const captureLayoutRef = useRef<(powerIds: string[]) => LayoutPart>(() => ({ layouts: {}, power: {}, activeId: null, powerIds: [] }));
@@ -695,7 +708,11 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const handleCompositionChanged = useCallback(async (hubId: string) => {
     const gen = ++deviceFetchGenRef.current;
     const data = await fetchLightingDevices();
-    if (!data || isOtherProfileResponse(data.activeProfileId, activeProfileIdRef.current)) return;
+    if (!data || !mountedRef.current) return;
+    if (isOtherProfileResponse(data.activeProfileId, activeProfileIdRef.current)) {
+      recoverFromProfileMismatch();
+      return;
+    }
     const next = (data.devices ?? []).map(d => ({
       ...d,
       canvasW: Math.max(60, d.canvasW),
@@ -723,7 +740,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     } else {
       setEditorTarget(null);
     }
-  }, []);
+  }, [recoverFromProfileMismatch]);
 
   // Cached community-layout counts for the device-card badges. Cache-only on
   // the service side, so a single fetch per page mount is enough.
@@ -1993,14 +2010,15 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const refreshDevices = useCallback(async () => {
     const gen = ++deviceFetchGenRef.current;
     const data = await fetchLightingDevices();
-    if (!data || gen !== deviceFetchGenRef.current) return;
+    if (!data || !mountedRef.current) return;
+    if (gen !== deviceFetchGenRef.current) {
+      // The newer request owns the list, but the tuning close handler still relies on these.
+      void refreshKeyReactive();
+      void refreshColorAdjust();
+      return;
+    }
     if (isOtherProfileResponse(data.activeProfileId, activeProfileIdRef.current)) {
-      // Read under another profile than the page shows: drop it and ask again shortly.
-      if (profileMismatchRetriesRef.current < PROFILE_MISMATCH_MAX_RETRIES) {
-        profileMismatchRetriesRef.current++;
-        if (profileMismatchTimerRef.current) clearTimeout(profileMismatchTimerRef.current);
-        profileMismatchTimerRef.current = setTimeout(() => { void refreshDevicesRef.current(); }, PROFILE_MISMATCH_RETRY_MS);
-      }
+      recoverFromProfileMismatch();
       return;
     }
     profileMismatchRetriesRef.current = 0;
@@ -2017,9 +2035,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     stacksLoadedRef.current = true;
     void refreshKeyReactive();
     void refreshColorAdjust();
-  }, [refreshKeyReactive, refreshColorAdjust]);
-
-  useEffect(() => { refreshDevicesRef.current = refreshDevices; }, [refreshDevices]);
+  }, [refreshKeyReactive, refreshColorAdjust, recoverFromProfileMismatch]);
 
   useEffect(() => {
     if (!serviceOnline) return;
@@ -2031,7 +2047,10 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
   const wasSocketConnectedRef = useRef(socketConnected);
   useEffect(() => {
     // Frames missed while the socket was down are not replayed, so a reopen resyncs the list.
-    if (serviceOnline && socketConnected && !wasSocketConnectedRef.current) void refreshDevices();
+    if (serviceOnline && socketConnected && !wasSocketConnectedRef.current) {
+      void onRefreshProfilesRef.current?.();
+      void refreshDevices();
+    }
     wasSocketConnectedRef.current = socketConnected;
   }, [serviceOnline, socketConnected, refreshDevices]);
 
