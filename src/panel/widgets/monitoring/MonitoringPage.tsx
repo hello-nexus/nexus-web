@@ -205,7 +205,7 @@ export function MonitoringPage({ serviceOnline, connectionState, tab: urlTab, on
   // Session ranges mask the overlay to actual game time (see
   // maskFpsPointsToSessions) - fetched only while the overlay is on, for
   // whatever window the chart currently shows.
-  const { sessions: fpsSessions } = useFpsSessionsInRange(history.domain, fpsOverlayEnabled);
+  const { sessions: fpsSessions, completeFromMs: fpsCompleteFromMs } = useFpsSessionsInRange(history.domain, fpsOverlayEnabled);
 
   const appsSeriesParam = isMetricTab ? appsSeriesParamFor(tab) : '';
   const appsWindow = useMetricHistoryApps(isMetricTab && appsSeriesParam !== '', appsSeriesParam, history.domain[0], history.domain[1], history.following);
@@ -596,6 +596,7 @@ export function MonitoringPage({ serviceOnline, connectionState, tab: urlTab, on
                 memoryTotalMb={memoryTotalMb}
                 fpsOverlayEnabled={fpsOverlayEnabled}
                 fpsSessions={fpsSessions}
+                fpsCompleteFromMs={fpsCompleteFromMs}
               />
               <div className={styles.listScroll}>
                 <ProcessListSection

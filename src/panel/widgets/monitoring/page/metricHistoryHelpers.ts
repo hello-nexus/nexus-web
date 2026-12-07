@@ -427,13 +427,16 @@ export function findFpsSessionAt<T extends MaskableFpsSession>(sessions: readonl
   return sessions.find(s => t >= s.startedUtcMs && (s.inProgress === true || t <= s.endedUtcMs)) ?? null;
 }
 
-/** Drops every fps point that falls outside every known session's range. */
+/** Drops every fps point that falls outside every known session's range.
+ *  Points before `completeFromMs` (the sessions list was cut at a limit there)
+ *  are kept, since no session list can rule them out. */
 export function maskFpsPointsToSessions(
   points: readonly MetricHistoryPoint[],
   sessions: readonly MaskableFpsSession[],
+  completeFromMs: number | null = null,
 ): MetricHistoryPoint[] {
   if (sessions.length === 0) return [];
-  return points.filter(p => findFpsSessionAt(sessions, p.t) !== null);
+  return points.filter(p => (completeFromMs !== null && p.t < completeFromMs) || findFpsSessionAt(sessions, p.t) !== null);
 }
 
 /**

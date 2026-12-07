@@ -862,6 +862,13 @@ describe('findFpsSessionAt / maskFpsPointsToSessions / buildFpsOverlaySeries', (
     expect(maskFpsPointsToSessions([{ t: 400, avg: 1, max: 1 }, { t: 700, avg: 1, max: 1 }, { t: 9000, avg: 1, max: 1 }], [live, done]).map(p => p.t)).toEqual([400, 9000]);
   });
 
+  it('keeps points older than a truncated reply\'s complete-from instant, and masks the rest', () => {
+    const sess = [{ id: 's', gameKey: 'g', name: 'G', store: 'steam', startedUtcMs: 1000, endedUtcMs: 2000, avgFps: 60 }];
+    const pts = [{ t: 500, avg: 1, max: 1 }, { t: 1500, avg: 1, max: 1 }, { t: 3000, avg: 1, max: 1 }];
+    expect(maskFpsPointsToSessions(pts, sess, 1000).map(p => p.t)).toEqual([500, 1500]);
+    expect(maskFpsPointsToSessions(pts, sess).map(p => p.t)).toEqual([1500]);
+  });
+
   function fpsSession(over: Partial<FpsRangeSession> = {}): FpsRangeSession {
     return { id: 's1', gameKey: 'steam:730', name: 'Counter-Strike 2', store: 'steam', startedUtcMs: 1000, endedUtcMs: 2000, avgFps: 132, ...over };
   }

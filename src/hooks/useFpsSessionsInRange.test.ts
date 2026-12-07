@@ -1,13 +1,14 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useFpsSessionsInRange } from './useFpsSessionsInRange';
+import { completeFromOf, useFpsSessionsInRange } from './useFpsSessionsInRange';
 import type { FpsSessionsInRangeResponse } from '../api/fps';
 
 const DEBOUNCE_MS = 300;
 
 const fetchMock = vi.fn<(from: number, to: number) => Promise<FpsSessionsInRangeResponse | null>>();
+let lastLimit: number | undefined;
 vi.mock('../api/fps', () => ({
-  fetchFpsSessionsInRange: (from: number, to: number) => fetchMock(from, to),
+  fetchFpsSessionsInRange: (from: number, to: number, limit?: number) => { lastLimit = limit; return fetchMock(from, to); },
 }));
 
 function session(overrides: Partial<FpsSessionsInRangeResponse['sessions'][number]> = {}) {
@@ -55,6 +56,27 @@ describe('useFpsSessionsInRange', () => {
 
     expect(fetchMock).toHaveBeenCalledWith(0, 5000);
     expect(result.current.sessions).toEqual([{ ...session(), inProgress: false }]);
+  });
+
+  it('asks for up to 5000 sessions', async () => {
+    renderHook(() => useFpsSessionsInRange([0, 5000], true));
+    await advance(DEBOUNCE_MS);
+    expect(lastLimit).toBe(5000);
+  });
+
+  it('reports a limit-cut reply as complete only from its oldest session', async () => {
+    const cut = Array.from({ length: 500 }, (_, i) => session({ id: `s${i}`, startedUtcMs: 10_000 - i, endedUtcMs: 20_000 }));
+    fetchMock.mockResolvedValue({ sessions: cut });
+    const { result } = renderHook(() => useFpsSessionsInRange([0, 5000], true));
+    await advance(DEBOUNCE_MS);
+    expect(result.current.completeFromMs).toBe(10_000 - 499);
+  });
+
+  it('reports a whole reply as complete from the start', async () => {
+    fetchMock.mockResolvedValue({ sessions: [session()] });
+    const { result } = renderHook(() => useFpsSessionsInRange([0, 5000], true));
+    await advance(DEBOUNCE_MS);
+    expect(result.current.completeFromMs).toBeNull();
   });
 
   it('debounces a domain change instead of fetching on every render', async () => {
@@ -215,5 +237,15 @@ describe('useFpsSessionsInRange', () => {
     await advance(DEBOUNCE_MS);
 
     expect(result.current.sessions).toEqual([]);
+  });
+});
+
+describe('completeFromOf', () => {
+  it('treats a reply at the requested limit or the legacy clamp as cut, anything else as whole', () => {
+    const make = (n: number) => Array.from({ length: n }, (_, i) => session({ id: `s${i}`, startedUtcMs: 100 + i }));
+    expect(completeFromOf(make(5000))).toBe(100);
+    expect(completeFromOf(make(500))).toBe(100);
+    expect(completeFromOf(make(499))).toBeNull();
+    expect(completeFromOf([])).toBeNull();
   });
 });

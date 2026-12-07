@@ -96,8 +96,9 @@ export const fetchFpsGames = () =>
 export const fetchFpsGameSessions = (gameKey: string, limit = 50) =>
   fetchService<FpsSessionsResponse>(`/api/fps/games/${encodeURIComponent(gameKey)}/sessions?limit=${limit}`);
 
-/** Every session overlapping [from, to], newest first - for the monitoring
- *  history FPS overlay's session-range masking and hover-tooltip game name. */
+/** The sessions overlapping [from, to], newest first, up to `limit` (the
+ *  service clamps it to its own maximum) - for the monitoring history FPS
+ *  overlay's session-range masking and hover-tooltip game name. */
 export const fetchFpsSessionsInRange = (from: number, to: number, limit = 200) =>
   fetchService<FpsSessionsInRangeResponse>(`/api/fps/sessions?from=${Math.round(from)}&to=${Math.round(to)}&limit=${limit}`);
 

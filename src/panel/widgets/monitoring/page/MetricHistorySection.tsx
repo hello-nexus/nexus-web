@@ -90,6 +90,8 @@ export interface MetricHistorySectionProps {
    *  actual game time and naming the hovered game in the tooltip. Empty
    *  while the overlay is off. */
   fpsSessions: readonly FpsRangeSession[];
+  /** See UseFpsSessionsInRangeResult.completeFromMs. */
+  fpsCompleteFromMs?: number | null;
 }
 
 // Tall enough to keep the line/area's own plot area comfortable even with
@@ -131,7 +133,7 @@ function initYCeilingFreeze(dragging: boolean, liveYMax: number | null): YCeilin
 export function MetricHistorySection({
   metric, gpuComponents, preferredGpuId, history, appsWindow, fanRoles, selectedFrameMs, onGraphClick,
   selectedAppName, memoryTotalMb, events, onEventClick, onAddEventAt, renderEventTooltip,
-  fpsOverlayEnabled, fpsSessions,
+  fpsOverlayEnabled, fpsSessions, fpsCompleteFromMs = null,
 }: MetricHistorySectionProps) {
   const { t, language } = useTranslation();
   const { monitoringTempUnit, numberFormat, timeFormat, dateFormat } = useUnitPrefs();
@@ -199,8 +201,8 @@ export function MetricHistorySection({
   const maskedFpsPoints = useMemo(() => {
     if (!fpsOverlayEnabled) return [];
     const raw = history.series.find(s => s.kind === 'fps')?.points ?? [];
-    return maskFpsPointsToSessions(raw, fpsSessions);
-  }, [fpsOverlayEnabled, history.series, fpsSessions]);
+    return maskFpsPointsToSessions(raw, fpsSessions, fpsCompleteFromMs);
+  }, [fpsOverlayEnabled, history.series, fpsSessions, fpsCompleteFromMs]);
 
   const fpsOverlaySeries = useMemo(
     () => buildFpsOverlaySeries(maskedFpsPoints, FPS_OVERLAY_LINE_COLOR),
