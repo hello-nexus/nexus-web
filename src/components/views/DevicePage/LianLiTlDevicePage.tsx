@@ -368,6 +368,8 @@ function LianLiTlArgbSyncSection({ lighting, disabled, onLighting, commit, alive
   const { t } = useTranslation();
   // Switched on with no header saved yet: the picker shows and the pick turns sync on.
   const [choosing, setChoosing] = useState(false);
+  // Locks the controls while a save is in flight, so a late refusal cannot revert a newer save.
+  const [saving, setSaving] = useState(false);
   const sources = lighting?.argbSyncSources ?? [];
   const stored = lighting?.argbSyncSource ?? '';
   const source = sources.some(s => s.id === stored) ? stored : '';
@@ -376,8 +378,11 @@ function LianLiTlArgbSyncSection({ lighting, disabled, onLighting, commit, alive
   // It decides which controls lock, so a refused save must not leave the page showing it.
   const save = (next: LianLiTlLighting, previous: LianLiTlLighting, patch: LianLiTlLightingPatch) => {
     onLighting(next);
+    setSaving(true);
     return commit(patch).then(ok => {
-      if (!ok && aliveRef.current) onLighting(previous);
+      if (!aliveRef.current) return ok;
+      if (!ok) onLighting(previous);
+      setSaving(false);
       return ok;
     });
   };
@@ -388,7 +393,7 @@ function LianLiTlArgbSyncSection({ lighting, disabled, onLighting, commit, alive
         label={t('devices.motherboardArgb.label')}
         description={t('devices.motherboardArgb.hint')}
         checked={on || choosing}
-        disabled={disabled}
+        disabled={disabled || saving}
         onChange={next => {
           if (!lighting) return;
           if (next && sources.length > 0 && !source) {
@@ -408,16 +413,14 @@ function LianLiTlArgbSyncSection({ lighting, disabled, onLighting, commit, alive
         <SettingSelect
           label={t('devices.lianli.argbSyncSource')}
           value={source}
+          placeholder={t('devices.lianli.argbSyncChoose')}
           onChange={v => {
-            if (!lighting) return;
+            if (!lighting || !v) return;
             void save({ ...lighting, argbSync: true, argbSyncSource: v }, lighting, { argbSync: true, argbSyncSource: v })
               .then(ok => { if (ok) setChoosing(false); });
           }}
-          options={[
-            ...(source ? [] : [{ value: '', label: t('devices.lianli.argbSyncChoose') }]),
-            ...sources.map(s => ({ value: s.id, label: s.name })),
-          ]}
-          disabled={disabled}
+          options={sources.map(s => ({ value: s.id, label: s.name }))}
+          disabled={disabled || saving}
         />
       )}
     </SettingsSection>

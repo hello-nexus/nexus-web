@@ -497,7 +497,9 @@ function LianLiArgbSyncSection({ lighting, fansPerPort, onLighting, commit }: Li
         <SettingSelect
           label={t('devices.lianli.argbSyncSource')}
           value={source}
+          placeholder={t('devices.lianli.argbSyncChoose')}
           onChange={v => {
+            if (!v) return;
             if (!on) {
               void enable(v).then(ok => { if (ok) setChoosing(false); });
               return;
@@ -512,10 +514,7 @@ function LianLiArgbSyncSection({ lighting, fansPerPort, onLighting, commit }: Li
               if (stored && stored !== v) await unwireArgbSyncFans(stored);
             })();
           }}
-          options={[
-            ...(source ? [] : [{ value: '', label: t('devices.lianli.argbSyncChoose') }]),
-            ...sources.map(s => ({ value: s.id, label: s.name })),
-          ]}
+          options={sources.map(s => ({ value: s.id, label: s.name }))}
           disabled={enabling || sources.length === 0}
         />
       )}

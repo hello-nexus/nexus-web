@@ -115,6 +115,43 @@ describe('LianLiTlDevicePage motherboard ARGB header', () => {
     expect(mockSet).toHaveBeenCalledWith({ argbSync: true, argbSyncSource: 'openrgb-2' });
   });
 
+  it('offers no empty "choose" row, so nothing can save an empty header', async () => {
+    await renderWith({ argbSync: true });
+    fireEvent.click(picker()!);
+    expect(screen.queryByRole('option', { name: 'devices.lianli.argbSyncChoose' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+    expect(mockSet).not.toHaveBeenCalled();
+  });
+
+  it('a refused toggle save reverts the switch', async () => {
+    mockSet.mockResolvedValue(null);
+    await renderWith({ argbSyncSources: [] });
+    await act(async () => { fireEvent.click(toggle()); });
+    expect(mockSet).toHaveBeenCalledWith({ argbSync: true });
+    expect(toggle()).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('a refused header change reverts the picker to the saved header', async () => {
+    mockSet.mockResolvedValue(null);
+    await renderWith({ argbSync: true, argbSyncSource: 'openrgb-1' });
+    fireEvent.click(picker()!);
+    await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Header 2' })); });
+    expect(mockSet).toHaveBeenCalledWith({ argbSync: true, argbSyncSource: 'openrgb-2' });
+    expect(picker()).toHaveTextContent('Header 1');
+  });
+
+  it('locks the switch and the picker while a save is in flight', async () => {
+    let finish: (v: unknown) => void = () => undefined;
+    mockSet.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    await renderWith({ argbSync: true, argbSyncSource: 'openrgb-1' });
+    fireEvent.click(picker()!);
+    await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Header 2' })); });
+    expect(toggle()).toBeDisabled();
+    expect(picker()).toBeDisabled();
+    await act(async () => { finish({ success: true }); });
+    expect(toggle()).not.toBeDisabled();
+  });
+
   it('with no listed header it stays a plain switch', async () => {
     await renderWith({ argbSyncSources: [] });
     await act(async () => { fireEvent.click(toggle()); });
