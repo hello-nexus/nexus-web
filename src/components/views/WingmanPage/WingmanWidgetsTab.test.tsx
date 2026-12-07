@@ -45,8 +45,8 @@ import {
   approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, renameWingmanWidget, revokeWingmanWidget, type WingmanWidget,
 } from '../../../api/wingmanWidgets';
 import { CHAT_MIN_HEIGHT } from './widgetsWorkspace';
+import cardStyles from '../../common/Card/Card.module.scss';
 import { useWidgetsWorkspace, WingmanPreviewSizeChips, WingmanWidgetsList, WingmanWidgetsPreviewPane } from './WingmanWidgetsTab';
-import type { WingmanExchange } from '../../../api/wingman';
 
 function widget(over: Partial<WingmanWidget> = {}): WingmanWidget {
   return {
@@ -65,19 +65,12 @@ const approvedAll = widget({
 });
 const cpu = widget({ id: 'local.wingman.cpu', name: 'CPU', defaultSize: '2x2', pending: { hosts: [] } });
 
-function authored(id: string, tool: string, args: Record<string, unknown>): WingmanExchange {
-  return {
-    id, ts: '2026-12-01T10:00:00Z', question: 'q', answer: 'a', provider: 'p', model: 'm', effort: 'low', durationMs: 1, error: null,
-    actions: [{ tool, args, ok: true, summary: '', ts: '2026-12-01T10:00:00Z' }],
-  } as unknown as WingmanExchange;
-}
-
 const probe: { current: ReturnType<typeof useWidgetsWorkspace> | null } = { current: null };
 const onSelect = vi.fn();
 const onAdd = vi.fn();
 
-function Harness({ exchanges = [] }: { exchanges?: WingmanExchange[] }) {
-  const workspace = useWidgetsWorkspace(true, exchanges);
+function Harness() {
+  const workspace = useWidgetsWorkspace(true);
   useEffect(() => { probe.current = workspace; });
   return (
     <div ref={workspace.columnRef}>
@@ -237,6 +230,38 @@ describe('preview size picker', () => {
   });
 });
 
+describe('widget list rows', () => {
+  it('gives the selected widget the shared selected card state, and only that one', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([cpu, widget()]);
+    render(<Harness />);
+    await screen.findByText('Weather');
+    const card = (name: RegExp) => screen.getByRole('button', { name }).closest('li')!.firstElementChild as HTMLElement;
+    expect(card(/^CPU/).className).toContain(cardStyles.selected);
+    expect(card(/^CPU/).className).toContain(cardStyles.interactive);
+    expect(card(/^Weather/).className).not.toContain(cardStyles.selected);
+    fireEvent.click(screen.getByRole('button', { name: /^Weather/ }));
+    expect(card(/^Weather/).className).toContain(cardStyles.selected);
+    expect(card(/^CPU/).className).not.toContain(cardStyles.selected);
+  });
+
+  it('shows Rename and Delete as icon-only buttons with accessible labels and no native title', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([cpu]);
+    render(<Harness />);
+    await screen.findByText('CPU');
+    for (const name of ['wingman.widgets.rename', 'wingman.widgets.delete']) {
+      const button = screen.getByRole('button', { name });
+      expect(button.textContent).toBe('');
+      expect(button.querySelector('svg')).not.toBeNull();
+      expect(button).not.toHaveAttribute('title');
+    }
+    // Same row as the widget's name, ahead of the Add button below it.
+    const row = screen.getByRole('button', { name: /^CPU/ }).parentElement!;
+    expect(within(row).getByRole('button', { name: 'wingman.widgets.rename' })).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'wingman.widgets.delete' })).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: 'store.place.add' })).toBeNull();
+  });
+});
+
 describe('widgets workspace', () => {
   it('shows a sized empty preview and an empty list when Wingman has made nothing', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([]);
@@ -248,15 +273,13 @@ describe('widgets workspace', () => {
     expect(probe.current?.changing).toBeNull();
   });
 
-  it('selects the widget most recently written by default, lists it first, and previews it at its default size', async () => {
-    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), cpu]);
-    const exchanges = [authored('e1', 'create_widget', { id: 'weather' }), authored('e2', 'create_widget', { id: 'cpu' })];
-    render(<Harness exchanges={exchanges} />);
+  it('selects the first widget by default, lists them in service order, and previews it at its default size', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([cpu, widget()]);
+    render(<Harness />);
     await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu 2x2 max=186'));
     const entries = screen.getAllByRole('button', { pressed: undefined }).filter(b => b.hasAttribute('aria-pressed'));
     expect(entries.map(b => b.textContent)).toEqual(['CPU', 'Weatherwingman.widgets.waiting']);
     expect(entries[0]).toHaveAttribute('aria-pressed', 'true');
-    expect(probe.current?.exchangeIdFor('local.wingman.cpu')).toBe('e2');
     expect(probe.current?.changing?.id).toBe('local.wingman.cpu');
   });
 

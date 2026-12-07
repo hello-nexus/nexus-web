@@ -16,14 +16,22 @@
   background: var(--bg);
 }
 
-.item {
+.row {
   display: flex;
-  flex-direction: column;
-  border-radius: var(--radius-sm);
+  align-items: center;
+  gap: var(--space-sm);
+  padding-right: var(--space-sm);
 }
 
-.itemSelected {
-  background: var(--surface-hover);
+.rowEntry {
+  flex: 1;
+  min-width: 0;
+}
+
+.rowActions {
+  display: flex;
+  flex: none;
+  gap: var(--space-xs);
 }
 
 .waiting {

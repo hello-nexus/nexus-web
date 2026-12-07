@@ -7,9 +7,9 @@ import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { APPS_CHANGED_TOPIC } from '../../../api/store';
 import { reloadMarketplaceApps } from '../../../widgets/marketplaceRegistry';
 import { hasPendingAccess, type WingmanWidget } from '../../../api/wingmanWidgets';
-import type { WingmanExchange } from '../../../api/wingman';
 import type { PanelWidgetSize } from '../../../panel/types';
 import { Button } from '../../common/Button/Button';
+import { Card } from '../../common/Card/Card';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
@@ -20,7 +20,7 @@ import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { WingmanWidgetAccess, WingmanWidgetApprovalNotice, useFailureToast } from './WingmanWidgetsSection';
 import { WingmanWidgetPreview } from './WingmanWidgetPreview';
-import { DEFAULT_PREVIEW_CHROME, orderWidgets, placedSizeOf, previewSize, previewStageHeight, previewSizes, widgetExchangeIds } from './widgetsWorkspace';
+import { DEFAULT_PREVIEW_CHROME, orderWidgets, placedSizeOf, previewSize, previewStageHeight, previewSizes } from './widgetsWorkspace';
 import { useDashboardLayoutRead } from './useDashboardLayoutRead';
 import historyStyles from './WingmanHistoryPanel.module.scss';
 import styles from './WingmanWidgetsTab.module.scss';
@@ -40,13 +40,16 @@ export type WidgetsBlocked = 'off' | 'unavailable' | 'unsupported';
  * The widgets Wingman made, newest first, and which one the pinned preview and the composer act on.
  * A widget created or changed during the session takes the selection; with none picked, the newest is selected.
  */
-export function useWidgetsWorkspace(enabled: boolean, exchanges: readonly WingmanExchange[]) {
+export function useWidgetsWorkspace(enabled: boolean) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [createNew, setCreateNew] = useState(false);
+  // Widgets made or changed during this visit, newest first: the list shows them above the rest.
+  const [touched, setTouched] = useState<string[]>([]);
   const api = useWingmanWidgets(enabled, (frame) => {
     if (frame.kind === 'created' || frame.kind === 'updated') {
       setSelectedId(frame.appId);
       setCreateNew(false);
+      setTouched(cur => [frame.appId, ...cur.filter(id => id !== frame.appId)]);
     }
     // An approval changes what the listing grants the running widget; the preview restarts once the listing says so.
     if (frame.kind === 'approval') void reloadMarketplaceApps();
@@ -58,8 +61,7 @@ export function useWidgetsWorkspace(enabled: boolean, exchanges: readonly Wingma
   }, [enabled]);
   useTopicCallback(APPS_CHANGED_TOPIC, enabled, () => { void reloadMarketplaceApps(); });
 
-  const exchangeIds = useMemo(() => widgetExchangeIds(exchanges, api.widgets), [exchanges, api.widgets]);
-  const widgets = useMemo(() => orderWidgets(api.widgets, exchanges, exchangeIds), [api.widgets, exchanges, exchangeIds]);
+  const widgets = useMemo(() => orderWidgets(api.widgets, touched), [api.widgets, touched]);
   // Pressing + leaves no widget selected, so the preview shows its empty state and the composer asks for a new one.
   const selected = createNew ? null : widgets.find(w => w.id === selectedId) ?? widgets[0] ?? null;
   const dashboardLayout = useDashboardLayoutRead(enabled);
@@ -82,6 +84,8 @@ export function useWidgetsWorkspace(enabled: boolean, exchanges: readonly Wingma
   return {
     api,
     widgets,
+    /** The widget list has been read from the service: an empty `widgets` before that is not "no widgets". */
+    widgetsLoaded: api.loaded,
     selected,
     /** The widget the composer asks changes to; null asks for a new one. */
     changing: selected,
@@ -94,7 +98,6 @@ export function useWidgetsWorkspace(enabled: boolean, exchanges: readonly Wingma
     columnRef,
     previewBlockRef,
     chooseSize: (next: string) => { if (selected) setPicked({ id: selected.id, size: next }); },
-    exchangeIdFor: (id: string) => exchangeIds.get(id) ?? null,
     select,
     startNew: () => setCreateNew(true),
   };
@@ -201,21 +204,33 @@ export function WingmanWidgetsList({ workspace, onSelect, onAdd, onNew }: Wingma
           const isSelected = selected?.id === widget.id;
           const waiting = hasPendingAccess(widget);
           return (
-            <li key={widget.id} className={classNames(styles.item, isSelected && styles.itemSelected)} data-widget-id={widget.id}>
-              <button type="button" className={historyStyles.entry} aria-pressed={isSelected} onClick={() => onSelect(widget.id)}>
-                <span className={historyStyles.what}>{widget.name}</span>
-                {waiting && <span className={styles.waiting}>{t('wingman.widgets.waiting')}</span>}
-              </button>
+            <li key={widget.id} data-widget-id={widget.id}>
+              <Card compact interactive selected={isSelected}>
+              <div className={styles.row}>
+                <button type="button" className={classNames(historyStyles.entry, styles.rowEntry)} aria-pressed={isSelected} onClick={() => onSelect(widget.id)}>
+                  <span className={historyStyles.what}>{widget.name}</span>
+                  {waiting && <span className={styles.waiting}>{t('wingman.widgets.waiting')}</span>}
+                </button>
+                {isSelected && (
+                  <div className={styles.rowActions}>
+                    <HoverTooltip body={t('wingman.widgets.rename')}>
+                      <Button size="sm" icon={<Pencil size={14} aria-hidden />} aria-label={t('wingman.widgets.rename')} onClick={() => setRenaming(widget)} />
+                    </HoverTooltip>
+                    <HoverTooltip body={t('wingman.widgets.delete')}>
+                      <Button size="sm" tone="danger" icon={<Trash2 size={14} aria-hidden />} aria-label={t('wingman.widgets.delete')} onClick={() => setDeleting(widget)} />
+                    </HoverTooltip>
+                  </div>
+                )}
+              </div>
               {isSelected && (
                 <div className={styles.detail}>
                   <WingmanWidgetAccess widget={widget} api={api} />
                   <div className={styles.actions}>
                     <Button size="sm" tone="accent" icon={<Plus size={14} aria-hidden />} onClick={() => onAdd(widget)}>{t('store.place.add')}</Button>
-                    <Button size="sm" icon={<Pencil size={14} aria-hidden />} onClick={() => setRenaming(widget)}>{t('wingman.widgets.rename')}</Button>
-                    <Button size="sm" tone="danger" icon={<Trash2 size={14} aria-hidden />} onClick={() => setDeleting(widget)}>{t('wingman.widgets.delete')}</Button>
                   </div>
                 </div>
               )}
+              </Card>
             </li>
           );
         })}

@@ -25,6 +25,8 @@ export interface WingmanPending {
   id?: string;
   question: string;
   startedAt: string;
+  /** The widget session the ask belongs to; null or absent for the main stream. */
+  sessionId?: string | null;
 }
 
 /** Exactly one of prompt (sent as the next ask) or open (a destination id to navigate to) is set. */
@@ -92,10 +94,13 @@ export interface WingmanExchange {
 export interface WingmanStreamPage {
   exchanges: WingmanExchange[];
   hasMore: boolean;
+  /** For a widget session read: the key the session lives under now (a draft that created a widget answers with the widget's id). */
+  sessionId?: string | null;
 }
 
 export type WingmanAskResult =
-  | { kind: 'ok'; exchange: WingmanExchange }
+  /** sessionId is the session the exchange landed in: for a new-widget draft that created a widget, that widget's id. */
+  | { kind: 'ok'; exchange: WingmanExchange; sessionId?: string | null }
   | { kind: 'busy' }
   /** The service refused because Wingman is not ready; reason is its machine-readable code. */
   | { kind: 'unavailable'; reason: string }
@@ -117,9 +122,16 @@ export const fetchWingmanStream = (before?: string, limit: number = STREAM_PAGE_
   return fetchService<WingmanStreamPage>(`/wingman/stream?${params.toString()}`);
 };
 
-/** Blocks until Wingman finishes (up to ~3 min); the service answers 409 while another ask runs. askId names this ask for cancelWingmanAsk. */
-export async function askWingman(text: string, askId?: string, signal?: AbortSignal): Promise<WingmanAskResult> {
-  const { response, status } = await authFetchWithStatus('/wingman/ask', { method: 'POST', body: { text, askId }, signal });
+/** One widget's own conversation, same page shape as the main stream. A key the service does not know is an empty page. */
+export const fetchWingmanSession = (key: string, before?: string, limit: number = STREAM_PAGE_SIZE) => {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (before) params.set('before', before);
+  return fetchService<WingmanStreamPage>(`/wingman/sessions/${encodeURIComponent(key)}?${params.toString()}`);
+};
+
+/** Blocks until Wingman finishes (up to ~3 min); the service answers 409 while another ask runs. askId names this ask for cancelWingmanAsk. sessionId asks in a widget's own session (a widget id, or a `draft-` token for a widget not made yet); without it the ask goes to the main stream. */
+export async function askWingman(text: string, askId?: string, signal?: AbortSignal, sessionId?: string): Promise<WingmanAskResult> {
+  const { response, status } = await authFetchWithStatus('/wingman/ask', { method: 'POST', body: { text, askId, sessionId }, signal });
   if (status === 409) {
     // Busy carries no reason; a not-ready refusal does.
     const body = (await response?.json().catch(() => null)) as { reason?: string } | null;
@@ -127,8 +139,8 @@ export async function askWingman(text: string, askId?: string, signal?: AbortSig
   }
   if (!response || !response.ok) return { kind: 'error' };
   try {
-    const body = (await response.json()) as { exchange?: WingmanExchange };
-    return body.exchange ? { kind: 'ok', exchange: body.exchange } : { kind: 'error' };
+    const body = (await response.json()) as { exchange?: WingmanExchange; sessionId?: string | null };
+    return body.exchange ? { kind: 'ok', exchange: body.exchange, sessionId: body.sessionId } : { kind: 'error' };
   } catch {
     return { kind: 'error' };
   }
