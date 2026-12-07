@@ -28,8 +28,10 @@ describe('monitoringRangeNav', () => {
   });
 
   it('covers spans that ended within the history retention', () => {
-    const now = 10 * 86_400_000;
-    expect(monitoringHistoryCovers(now - 6 * 86_400_000, now)).toBe(true);
-    expect(monitoringHistoryCovers(now - 8 * 86_400_000, now)).toBe(false);
+    const now = 400 * 86_400_000;
+    expect(monitoringHistoryCovers(now - 6 * 86_400_000, 7, now)).toBe(true);
+    expect(monitoringHistoryCovers(now - 8 * 86_400_000, 7, now)).toBe(false);
+    expect(monitoringHistoryCovers(now - 89 * 86_400_000, 90, now)).toBe(true);
+    expect(monitoringHistoryCovers(now - 91 * 86_400_000, 90, now)).toBe(false);
   });
 });

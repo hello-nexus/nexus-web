@@ -21,6 +21,8 @@ vi.mock('../../../lib/saveFile', () => ({
   saveBlobToFile: (blob: Blob, name: string) => saveBlobToFileMock(blob, name),
 }));
 
+vi.mock('../../../hooks/useMonitoringRetentionDays', () => ({ useMonitoringRetentionDays: () => 7 }));
+
 vi.mock('../../../hooks/useUiSettings', () => ({
   useUnitPrefs: () => ({ monitoringTempUnit: 'f', timeFormat: 'system', numberFormat: 'system', dateFormat: 'system' }),
 }));

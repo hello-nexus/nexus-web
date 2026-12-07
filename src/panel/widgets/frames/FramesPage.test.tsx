@@ -24,8 +24,10 @@ vi.mock('../../../api/fps', () => ({
 }));
 
 const fetchMonitoringHistoryMock = vi.fn();
+let retentionDays = 7;
 vi.mock('../../../api/monitoringHistory', () => ({
   fetchMonitoringHistory: (query: unknown) => fetchMonitoringHistoryMock(query),
+  getMonitoringRetentionDays: () => retentionDays,
 }));
 
 const refetchGamesMock = vi.fn();
@@ -103,6 +105,7 @@ beforeEach(() => {
   deleteFpsGameMock.mockReset().mockResolvedValue({ deleted: 1 });
   refetchGamesMock.mockReset();
   fetchMonitoringHistoryMock.mockReset().mockResolvedValue({ data: { supported: true, retentionDays: 7, stepSeconds: 1, series: [] }, mocked: false, unsupported: false });
+  retentionDays = 7;
 });
 
 afterEach(() => {
@@ -271,7 +274,18 @@ describe('FramesPage - game detail', () => {
     await flush();
 
     expect(await screen.findByText('frames.timeline.tooOld')).toBeInTheDocument();
-    expect(fetchMonitoringHistoryMock).not.toHaveBeenCalled();
+    expect(fetchMonitoringHistoryMock).not.toHaveBeenCalledWith(expect.objectContaining({ from: old.startedUtcMs }));
+  });
+
+  it('fetches a 9-day-old session when the service keeps 90 days of history', async () => {
+    retentionDays = 90;
+    const old = session({ startedUtcMs: Date.now() - 10 * 86_400_000, endedUtcMs: Date.now() - 9 * 86_400_000 });
+    fetchFpsGameSessionsMock.mockResolvedValue({ sessions: [old] });
+    renderPage('steam:730');
+    await flush();
+
+    expect(fetchMonitoringHistoryMock).toHaveBeenCalledWith({ from: old.startedUtcMs, to: old.endedUtcMs, series: 'fps' });
+    expect(screen.queryByText('frames.timeline.tooOld')).not.toBeInTheDocument();
   });
 
   it('fetches the session range and renders no-data when history comes back empty', async () => {

@@ -27,6 +27,7 @@ import {
 import { formatClockGhz, formatDurationMinutes, formatSessionDate, reportTickFormat } from './framesFormat';
 import { gameReportCsv, gameReportFileName } from './gameReportCsv';
 import { monitoringHistoryCovers, requestOpenMonitoringRange } from '../monitoring/monitoringRangeNav';
+import { useMonitoringRetentionDays } from '../../../hooks/useMonitoringRetentionDays';
 import styles from './FramesPage.module.scss';
 
 /** The Frames page's Session Reports tab: every recorded game run, and one run's report. */
@@ -145,6 +146,7 @@ interface ChartSpec {
 
 function ReportDetail({ id, onBack, onDeleted }: { id: string; onBack: () => void; onDeleted: () => void }) {
   const { t } = useTranslation();
+  const retentionDays = useMonitoringRetentionDays();
   const { numberFormat, timeFormat, dateFormat, monitoringTempUnit } = useUnitPrefs();
   const [report, setReport] = useState<GameReport | null | undefined>(undefined);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -183,7 +185,7 @@ function ReportDetail({ id, onBack, onDeleted }: { id: string; onBack: () => voi
         <h2 className={styles.detailTitle}>{report?.gameName ?? ''}</h2>
         {report && (
           <>
-            {monitoringHistoryCovers(report.endedUtcMs) && (
+            {monitoringHistoryCovers(report.endedUtcMs, retentionDays) && (
               <Button size="sm" tone="neutral" icon={<Activity size={14} />} onClick={() => requestOpenMonitoringRange(report.startedUtcMs, report.endedUtcMs)}>
                 {t('frames.viewInMonitoring')}
               </Button>

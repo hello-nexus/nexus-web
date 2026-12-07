@@ -38,6 +38,7 @@ import type { FpsEstimateConfidence, FpsTableGameItem } from '../../../types/fps
 import { formatDurationMinutes, formatSessionDate } from './framesFormat';
 import { ReportsTab } from './GameReports';
 import { monitoringHistoryCovers, requestOpenMonitoringRange } from '../monitoring/monitoringRangeNav';
+import { useMonitoringRetentionDays } from '../../../hooks/useMonitoringRetentionDays';
 import styles from './FramesPage.module.scss';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
 
@@ -270,6 +271,7 @@ function GameDetail({
   onGamesChanged: () => void;
 }) {
   const { t } = useTranslation();
+  const retentionDays = useMonitoringRetentionDays();
   const { numberFormat, timeFormat, dateFormat } = useUnitPrefs();
   const [sessions, setSessions] = useState<FpsSession[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
@@ -398,7 +400,7 @@ function GameDetail({
         <Card
           title={t('frames.drill.timeline')}
           className={styles.detailCol}
-          actions={selectedSession && monitoringHistoryCovers(selectedSession.endedUtcMs) && (
+          actions={selectedSession && monitoringHistoryCovers(selectedSession.endedUtcMs, retentionDays) && (
             <Button
               size="sm"
               tone="neutral"
@@ -410,7 +412,7 @@ function GameDetail({
           )}
         >
           {selectedSession ? (
-            <SessionTimeline session={selectedSession} numberFormat={numberFormat} timeFormat={timeFormat} />
+            <SessionTimeline session={selectedSession} retentionDays={retentionDays} numberFormat={numberFormat} timeFormat={timeFormat} />
           ) : (
             <EmptyState compact title={t('frames.drill.noSessions')} />
           )}
@@ -441,10 +443,12 @@ function GameDetail({
 
 function SessionTimeline({
   session,
+  retentionDays,
   numberFormat,
   timeFormat,
 }: {
   session: FpsSession;
+  retentionDays: number;
   numberFormat: NumberFormat;
   timeFormat: TimeFormat;
 }) {
@@ -453,7 +457,7 @@ function SessionTimeline({
   const [tooOld, setTooOld] = useState(false);
 
   useEffect(() => {
-    const isTooOld = !monitoringHistoryCovers(session.endedUtcMs);
+    const isTooOld = !monitoringHistoryCovers(session.endedUtcMs, retentionDays);
     setTooOld(isTooOld);
     if (isTooOld) {
       setPoints(null);
@@ -467,7 +471,7 @@ function SessionTimeline({
       setPoints(series?.points ?? []);
     });
     return () => { cancelled = true; };
-  }, [session.id, session.startedUtcMs, session.endedUtcMs]);
+  }, [session.id, session.startedUtcMs, session.endedUtcMs, retentionDays]);
 
   if (tooOld) {
     return <EmptyState compact title={t('frames.timeline.tooOld')} />;

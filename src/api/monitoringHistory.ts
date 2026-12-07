@@ -64,6 +64,11 @@ export function buildQuery(query: MetricHistoryQuery): string {
   return params.toString();
 }
 
+// Days of history the service keeps, from the newest response; the service's
+// own default until one arrives.
+let retentionDays = 7;
+export const getMonitoringRetentionDays = (): number => retentionDays;
+
 type MonitoringHistoryMockModule = typeof import('./monitoringHistoryMock');
 
 // Raw build defines (NOT the DEV_TOOLS const re-exported from lib/devTools):
@@ -78,7 +83,9 @@ export async function fetchMonitoringHistory(query: MetricHistoryQuery): Promise
   const { data, status } = await requestJson<MetricHistoryResponse>(`/monitoring/history?${buildQuery(query)}`);
   const outcome = classifyFetchOutcome(data, status, loadMonitoringHistoryMock !== null);
   switch (outcome) {
-    case 'ok': return { data, mocked: false, unsupported: false };
+    case 'ok':
+      if (data!.retentionDays > 0) retentionDays = data!.retentionDays;
+      return { data, mocked: false, unsupported: false };
     case 'mockFallback': {
       const mock = await loadMonitoringHistoryMock!();
       return { data: mock.mockMonitoringHistory(query), mocked: true, unsupported: false };
