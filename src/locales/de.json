@@ -6191,7 +6191,7 @@
   "settings.localDataStore.clearDataModal.rangeLabel": "Zeitraum",
   "settings.localDataStore.clearDataModal.screenTimeTitle": "Bildschirmzeit-Daten löschen",
   "settings.localDataStore.clearDataModal.today": "Heute",
-  "settings.localDataStore.fps.description": "Erfasst die FPS pro Sekunde, solange ein Spiel im Fokus ist, für das Überwachungsdiagramm und den FPS-Verlauf jedes Spiels. Wenn Sie dies deaktivieren, wird die Erfassung vollständig gestoppt.",
+  "settings.localDataStore.fps.description": "Erfasst die FPS pro Sekunde, solange ein Spiel im Fokus ist, für das Überwachungsdiagramm und den FPS-Verlauf jedes Spiels.",
   "settings.localDataStore.fps.label": "FPS-Verfolgung",
   "settings.localDataStore.monitoringHistory.description": "Die Aufzeichnung stoppt nur, wenn Überwachung unter Funktionen deaktiviert ist. Das Löschen entfernt die gespeicherten Diagramme (CPU, GPU, Lüfter, Temperaturen, FPS und mehr); der Bildschirmzeit- und FPS-Sitzungsverlauf sind davon nicht betroffen.",
   "settings.localDataStore.monitoringHistory.label": "Überwachungsverlauf",

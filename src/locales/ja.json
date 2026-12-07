@@ -6191,7 +6191,7 @@
   "settings.localDataStore.clearDataModal.rangeLabel": "期間",
   "settings.localDataStore.clearDataModal.screenTimeTitle": "スクリーンタイムのデータをクリア",
   "settings.localDataStore.clearDataModal.today": "今日",
-  "settings.localDataStore.fps.description": "ゲームにフォーカスがある間、監視グラフと各ゲームのFPS履歴のために1秒ごとのFPSを記録します。オフにするとキャプチャは完全に停止します。",
+  "settings.localDataStore.fps.description": "ゲームにフォーカスがある間、監視グラフと各ゲームのFPS履歴のために1秒ごとのFPSを記録します。",
   "settings.localDataStore.fps.label": "FPSトラッキング",
   "settings.localDataStore.monitoringHistory.description": "記録は「機能」でモニタリングをオフにした場合にのみ停止します。データを削除すると、保存されたグラフ（CPU、GPU、ファン、温度、FPSなど）が消去されます。スクリーンタイムとFPSセッション履歴には影響しません。",
   "settings.localDataStore.monitoringHistory.label": "モニタリング履歴",

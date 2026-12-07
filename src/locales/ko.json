@@ -6191,7 +6191,7 @@
   "settings.localDataStore.clearDataModal.rangeLabel": "기간",
   "settings.localDataStore.clearDataModal.screenTimeTitle": "스크린 타임 데이터 삭제",
   "settings.localDataStore.clearDataModal.today": "오늘",
-  "settings.localDataStore.fps.description": "게임에 포커스가 있는 동안 초당 FPS를 기록하여 모니터링 그래프와 각 게임의 FPS 기록에 사용합니다. 이 옵션을 끄면 캡처가 완전히 중지됩니다.",
+  "settings.localDataStore.fps.description": "게임에 포커스가 있는 동안 초당 FPS를 기록하여 모니터링 그래프와 각 게임의 FPS 기록에 사용합니다.",
   "settings.localDataStore.fps.label": "FPS 추적",
   "settings.localDataStore.monitoringHistory.description": "기록은 기능에서 모니터링을 껐을 때만 중지됩니다. 삭제하면 저장된 그래프(CPU, GPU, 팬, 온도, FPS 등)가 지워집니다. 스크린 타임과 FPS 세션 기록은 영향을 받지 않습니다.",
   "settings.localDataStore.monitoringHistory.label": "모니터링 기록",

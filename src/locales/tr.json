@@ -6191,7 +6191,7 @@
   "settings.localDataStore.clearDataModal.rangeLabel": "Zaman aralığı",
   "settings.localDataStore.clearDataModal.screenTimeTitle": "Ekran süresi verilerini temizle",
   "settings.localDataStore.clearDataModal.today": "Bugün",
-  "settings.localDataStore.fps.description": "Bir oyun odaktayken saniye başına FPS'yi izleme grafiği ve her oyunun FPS geçmişi için kaydeder. Bunu kapatmak yakalamayı tamamen durdurur.",
+  "settings.localDataStore.fps.description": "Bir oyun odaktayken saniye başına FPS'yi izleme grafiği ve her oyunun FPS geçmişi için kaydeder.",
   "settings.localDataStore.fps.label": "FPS izleme",
   "settings.localDataStore.monitoringHistory.description": "Kayıt yalnızca Özellikler'de İzleme kapatıldığında durur. Verileri silmek, kayıtlı grafikleri (CPU, GPU, fanlar, sıcaklıklar, FPS ve daha fazlası) temizler; ekran süresi ve FPS oturum geçmişi etkilenmez.",
   "settings.localDataStore.monitoringHistory.label": "İzleme geçmişi",

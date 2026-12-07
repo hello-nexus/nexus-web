@@ -6243,7 +6243,7 @@
   "settings.localDataStore.clearDataModal.rangeLabel": "Časové období",
   "settings.localDataStore.clearDataModal.screenTimeTitle": "Vymazat data času u obrazovky",
   "settings.localDataStore.clearDataModal.today": "Dnes",
-  "settings.localDataStore.fps.description": "Zaznamenává FPS za sekundu, dokud je hra v popředí, pro graf monitorování a historii FPS každé hry. Vypnutím se záznam úplně zastaví.",
+  "settings.localDataStore.fps.description": "Zaznamenává FPS za sekundu, dokud je hra v popředí, pro graf monitorování a historii FPS každé hry.",
   "settings.localDataStore.fps.label": "Sledování FPS",
   "settings.localDataStore.monitoringHistory.description": "Záznam se zastaví jen po vypnutí Monitorování v části Funkce. Vymazání odstraní uložené grafy (CPU, GPU, ventilátory, teploty, FPS a další), čas u obrazovky a historie relací FPS zůstanou nedotčeny.",
   "settings.localDataStore.monitoringHistory.label": "Historie monitorování",

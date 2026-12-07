@@ -5,14 +5,26 @@ describe('monitoringRangeNav', () => {
   it('pads a short span by 30 s and a long one by 5% each side, and hands it out once', () => {
     const handler = vi.fn();
     const off = onOpenMonitoringRange(handler);
-    requestOpenMonitoringRange(0, 60_000);
+    const now = 30 * 86_400_000;
+    const start = now - 86_400_000;
+    requestOpenMonitoringRange(start, start + 60_000, now);
     expect(handler).toHaveBeenCalledTimes(1);
-    expect(takeMonitoringRange()).toEqual({ from: -30_000, to: 90_000 });
-    expect(takeMonitoringRange()).toBeNull();
+    expect(takeMonitoringRange(now)).toEqual({ from: start - 30_000, to: start + 90_000 });
+    expect(takeMonitoringRange(now)).toBeNull();
 
-    requestOpenMonitoringRange(0, 3_600_000);
-    expect(takeMonitoringRange()).toEqual({ from: -180_000, to: 3_780_000 });
+    requestOpenMonitoringRange(start, start + 3_600_000, now);
+    expect(takeMonitoringRange(now)).toEqual({ from: start - 180_000, to: start + 3_780_000 });
     off();
+  });
+
+  it('starts no earlier than the history keeps, and expires when no page takes it', () => {
+    const now = 30 * 86_400_000;
+    const start = now - 7 * 86_400_000 + 1_000;
+    requestOpenMonitoringRange(start, start + 3_600_000, now);
+    expect(takeMonitoringRange(now)?.from).toBe(now - 7 * 86_400_000);
+
+    requestOpenMonitoringRange(start, start + 60_000, now);
+    expect(takeMonitoringRange(now + 60_000)).toBeNull();
   });
 
   it('covers spans that ended within the history retention', () => {

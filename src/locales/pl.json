@@ -6243,7 +6243,7 @@
   "settings.localDataStore.clearDataModal.rangeLabel": "Zakres czasu",
   "settings.localDataStore.clearDataModal.screenTimeTitle": "Wyczyść dane czasu ekranu",
   "settings.localDataStore.clearDataModal.today": "Dziś",
-  "settings.localDataStore.fps.description": "Rejestruje liczbę FPS na sekundę, gdy gra jest aktywna, na potrzeby wykresu monitorowania i historii FPS każdej gry. Wyłączenie tej opcji całkowicie zatrzymuje rejestrowanie.",
+  "settings.localDataStore.fps.description": "Rejestruje liczbę FPS na sekundę, gdy gra jest aktywna, na potrzeby wykresu monitorowania i historii FPS każdej gry.",
   "settings.localDataStore.fps.label": "Śledzenie FPS",
   "settings.localDataStore.monitoringHistory.description": "Rejestrowanie zatrzymuje się tylko wtedy, gdy Monitorowanie jest wyłączone w Funkcjach. Usunięcie danych czyści zapisane wykresy (CPU, GPU, wentylatory, temperatury, FPS i inne); historia czasu ekranu i sesji FPS pozostaje nienaruszona.",
   "settings.localDataStore.monitoringHistory.label": "Historia monitorowania",

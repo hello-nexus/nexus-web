@@ -6243,7 +6243,7 @@
   "settings.localDataStore.clearDataModal.rangeLabel": "Период времени",
   "settings.localDataStore.clearDataModal.screenTimeTitle": "Очистить данные экранного времени",
   "settings.localDataStore.clearDataModal.today": "Сегодня",
-  "settings.localDataStore.fps.description": "Записывает количество FPS в секунду, пока игра в фокусе, для графика мониторинга и истории FPS каждой игры. Отключение полностью останавливает запись.",
+  "settings.localDataStore.fps.description": "Записывает количество FPS в секунду, пока игра в фокусе, для графика мониторинга и истории FPS каждой игры.",
   "settings.localDataStore.fps.label": "Отслеживание FPS",
   "settings.localDataStore.monitoringHistory.description": "Запись останавливается, только если Мониторинг отключён в Функциях. Удаление очищает сохранённые графики (CPU, GPU, вентиляторы, температуры, FPS и другое); история экранного времени и FPS-сессий не затрагивается.",
   "settings.localDataStore.monitoringHistory.label": "История мониторинга",

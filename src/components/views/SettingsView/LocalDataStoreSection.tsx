@@ -16,10 +16,11 @@ interface LocalDataStoreSectionProps {
 }
 
 /**
- * Privacy & Data's "Local data store" section: the screen-time tracking
- * toggle, the FPS capture and game session report toggles, and the tracking-less monitoring history
- * graphs. Every toggle row carries a second "Clear data" line underneath,
- * which opens the shared ClearDataModal scoped to that row's data.
+ * Privacy & Data's "Local data store" section: the screen-time, FPS capture
+ * and game session report toggles, and the tracking-less monitoring history
+ * graphs. Rows with bulk data carry a "Clear data" line underneath, which
+ * opens the shared ClearDataModal scoped to that row's data; reports are
+ * deleted one by one in Frames, or with all FPS data.
  */
 export function LocalDataStoreSection({ serviceOnline }: LocalDataStoreSectionProps) {
   const { t } = useTranslation();

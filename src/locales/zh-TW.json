@@ -6191,7 +6191,7 @@
   "settings.localDataStore.clearDataModal.rangeLabel": "時間範圍",
   "settings.localDataStore.clearDataModal.screenTimeTitle": "清除螢幕使用時間資料",
   "settings.localDataStore.clearDataModal.today": "今天",
-  "settings.localDataStore.fps.description": "在遊戲取得焦點時記錄每秒 FPS，用於監控圖表與每款遊戲的 FPS 記錄。關閉後將完全停止擷取。",
+  "settings.localDataStore.fps.description": "在遊戲取得焦點時記錄每秒 FPS，用於監控圖表與每款遊戲的 FPS 記錄。",
   "settings.localDataStore.fps.label": "FPS 追蹤",
   "settings.localDataStore.monitoringHistory.description": "僅當在功能中關閉監控時才會停止記錄。刪除會清除已儲存的圖表（CPU、GPU、風扇、溫度、FPS 等）；螢幕使用時間與 FPS 工作階段記錄不受影響。",
   "settings.localDataStore.monitoringHistory.label": "監控記錄",

@@ -6191,7 +6191,7 @@
   "settings.localDataStore.clearDataModal.rangeLabel": "Time range",
   "settings.localDataStore.clearDataModal.screenTimeTitle": "Clear screen-time data",
   "settings.localDataStore.clearDataModal.today": "Today",
-  "settings.localDataStore.fps.description": "Records per-second FPS while a game has focus, for the monitoring graph and each game's FPS history. Turning this off stops capture entirely.",
+  "settings.localDataStore.fps.description": "Records per-second FPS while a game has focus, for the monitoring graph and each game's FPS history.",
   "settings.localDataStore.fps.label": "FPS tracking",
   "settings.localDataStore.monitoringHistory.description": "Recording stops only when Monitoring is turned off in Features. Purging clears the stored graphs (CPU, GPU, fans, temperatures, FPS and more); screen time and FPS session history are not affected.",
   "settings.localDataStore.monitoringHistory.label": "Monitoring history",

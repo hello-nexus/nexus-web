@@ -279,10 +279,11 @@ describe('MonitoringPage', () => {
   it('frames the chart on a span another page asked for, once', () => {
     const onChartDragSelect = vi.fn();
     historyOverride = { onChartDragSelect };
-    requestOpenMonitoringRange(1_000_000, 1_600_000);
+    const start = Date.now() - 3_600_000;
+    requestOpenMonitoringRange(start, start + 600_000);
     const page = <MonitoringPage serviceOnline={false} connectionState="offline" tab={null} onTabChange={() => {}} />;
     const { unmount } = render(page);
-    expect(onChartDragSelect).toHaveBeenCalledWith(970_000, 1_630_000);
+    expect(onChartDragSelect).toHaveBeenCalledWith(start - 30_000, start + 630_000);
     unmount();
     render(page);
     expect(onChartDragSelect).toHaveBeenCalledTimes(1);

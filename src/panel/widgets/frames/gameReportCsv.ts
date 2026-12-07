@@ -1,6 +1,6 @@
 import type { GameReport } from '../../../api/fps';
 
-/** One row per step: ISO time, whether the game had focus, then every series in the report's own order. */
+/** One row per step: ISO time, whether the game had focus at the step's middle, then every series in the report's own order. */
 export function gameReportCsv(report: GameReport): string {
   const ids = Object.keys(report.series);
   const steps = Math.max(0, ...ids.map(id => report.series[id].length));
@@ -8,7 +8,8 @@ export function gameReportCsv(report: GameReport): string {
   const lines = [['time', 'focused', ...ids].join(',')];
   for (let i = 0; i < steps; i++) {
     const t = report.startedUtcMs + i * stepMs;
-    const away = report.away.some(b => t >= b.startUtcMs && t < b.endUtcMs);
+    const mid = t + stepMs / 2;
+    const away = report.away.some(b => mid >= b.startUtcMs && mid < b.endUtcMs);
     const values = ids.map(id => {
       const v = report.series[id][i];
       return v === null || v === undefined ? '' : String(v);

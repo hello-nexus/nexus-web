@@ -6191,7 +6191,7 @@
   "settings.localDataStore.clearDataModal.rangeLabel": "Rango de tiempo",
   "settings.localDataStore.clearDataModal.screenTimeTitle": "Borrar datos de tiempo de pantalla",
   "settings.localDataStore.clearDataModal.today": "Hoy",
-  "settings.localDataStore.fps.description": "Registra los FPS por segundo mientras un juego tiene el foco, para el gráfico de monitorización y el historial de FPS de cada juego. Al desactivarlo se detiene la captura por completo.",
+  "settings.localDataStore.fps.description": "Registra los FPS por segundo mientras un juego tiene el foco, para el gráfico de monitorización y el historial de FPS de cada juego.",
   "settings.localDataStore.fps.label": "Seguimiento de FPS",
   "settings.localDataStore.monitoringHistory.description": "El registro solo se detiene si Monitorización está desactivada en Funciones. Purgar borra los gráficos almacenados (CPU, GPU, ventiladores, temperaturas, FPS y más); el historial de tiempo de pantalla y de sesiones de FPS no se ve afectado.",
   "settings.localDataStore.monitoringHistory.label": "Historial de monitorización",

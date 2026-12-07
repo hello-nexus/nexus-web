@@ -243,7 +243,7 @@ function ReportChart({ report, spec, timeFormat }: { report: GameReport; spec: C
         series={series}
         height={160}
         domain={[report.startedUtcMs, report.endedUtcMs]}
-        bands={report.away.map(b => ({ startT: b.startUtcMs, endT: b.endUtcMs }))}
+        bands={report.away.map(b => ({ startT: b.startUtcMs, endT: b.endUtcMs, color: 'var(--text-dim)' }))}
         valueFormat={spec.format}
         yDomain={spec.yDomain}
         xTickCount={4}

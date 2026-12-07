@@ -13,14 +13,19 @@ const MAX_SESSIONS = 3;
 
 /** Announces the first recorded game once; opening it or closing it hides it for good. */
 export function FirstFramesBanner({ gridHostRef }: { gridHostRef: RefObject<HTMLElement | null> }) {
-  const { t } = useTranslation();
   const hint = useOnboardingHint(FIRST_FRAMES_BANNER_ID);
+  // Only an undismissed banner polls the game list.
+  return hint.dismissed === false ? <Banner gridHostRef={gridHostRef} dismiss={hint.dismiss} /> : null;
+}
+
+function Banner({ gridHostRef, dismiss }: { gridHostRef: RefObject<HTMLElement | null>; dismiss: () => void }) {
+  const { t } = useTranslation();
   const { gamesByKey } = useFpsGames();
   const games = useMemo(() => [...gamesByKey.values()], [gamesByKey]);
   const sessions = games.reduce((n, g) => n + g.sessions, 0);
   const latest = games.reduce<(typeof games)[number] | null>((a, g) => (!a || g.lastPlayedUtcMs > a.lastPlayedUtcMs ? g : a), null);
 
-  if (hint.dismissed !== false || !latest || sessions > MAX_SESSIONS) return null;
+  if (!latest || sessions > MAX_SESSIONS) return null;
 
   return (
     <DashboardBannerCard
@@ -29,8 +34,8 @@ export function FirstFramesBanner({ gridHostRef }: { gridHostRef: RefObject<HTML
       title={t('dashboard.banner.frames.title')}
       body={t('dashboard.banner.frames.body', { game: latest.name })}
       cta={t('dashboard.banner.frames.open')}
-      onOpen={() => { hint.dismiss(); requestOpenFramesGame(latest.gameKey); }}
-      onDismiss={hint.dismiss}
+      onOpen={() => { dismiss(); requestOpenFramesGame(latest.gameKey); }}
+      onDismiss={dismiss}
     />
   );
 }

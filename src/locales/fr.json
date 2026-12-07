@@ -6191,7 +6191,7 @@
   "settings.localDataStore.clearDataModal.rangeLabel": "Période",
   "settings.localDataStore.clearDataModal.screenTimeTitle": "Effacer les données de temps d'écran",
   "settings.localDataStore.clearDataModal.today": "Aujourd'hui",
-  "settings.localDataStore.fps.description": "Enregistre les FPS par seconde lorsqu'un jeu a le focus, pour le graphique de surveillance et l'historique FPS de chaque jeu. Désactiver ceci arrête complètement la capture.",
+  "settings.localDataStore.fps.description": "Enregistre les FPS par seconde lorsqu'un jeu a le focus, pour le graphique de surveillance et l'historique FPS de chaque jeu.",
   "settings.localDataStore.fps.label": "Suivi des FPS",
   "settings.localDataStore.monitoringHistory.description": "L'enregistrement ne s'arrête que si Surveillance est désactivée dans Fonctionnalités. La purge efface les graphiques enregistrés (CPU, GPU, ventilateurs, températures, FPS et plus) ; l'historique du temps d'écran et des sessions FPS n'est pas affecté.",
   "settings.localDataStore.monitoringHistory.label": "Historique de surveillance",

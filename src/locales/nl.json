@@ -6191,7 +6191,7 @@
   "settings.localDataStore.clearDataModal.rangeLabel": "Periode",
   "settings.localDataStore.clearDataModal.screenTimeTitle": "Schermtijdgegevens wissen",
   "settings.localDataStore.clearDataModal.today": "Vandaag",
-  "settings.localDataStore.fps.description": "Registreert de FPS per seconde terwijl een spel de focus heeft, voor de bewakingsgrafiek en de FPS-geschiedenis van elk spel. Als je dit uitschakelt, stopt het vastleggen volledig.",
+  "settings.localDataStore.fps.description": "Registreert de FPS per seconde terwijl een spel de focus heeft, voor de bewakingsgrafiek en de FPS-geschiedenis van elk spel.",
   "settings.localDataStore.fps.label": "FPS-tracking",
   "settings.localDataStore.monitoringHistory.description": "Vastleggen stopt alleen wanneer Monitoring is uitgeschakeld bij Functies. Alles verwijderen wist de opgeslagen grafieken (CPU, GPU, ventilatoren, temperaturen, FPS en meer); de schermtijd- en FPS-sessiegeschiedenis blijven onaangetast.",
   "settings.localDataStore.monitoringHistory.label": "Bewakingsgeschiedenis",

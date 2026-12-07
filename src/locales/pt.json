@@ -6191,7 +6191,7 @@
   "settings.localDataStore.clearDataModal.rangeLabel": "Período",
   "settings.localDataStore.clearDataModal.screenTimeTitle": "Limpar dados de tempo de ecrã",
   "settings.localDataStore.clearDataModal.today": "Hoje",
-  "settings.localDataStore.fps.description": "Regista os FPS por segundo enquanto um jogo está em primeiro plano, para o gráfico de monitorização e o histórico de FPS de cada jogo. Desativar isto interrompe a captura por completo.",
+  "settings.localDataStore.fps.description": "Regista os FPS por segundo enquanto um jogo está em primeiro plano, para o gráfico de monitorização e o histórico de FPS de cada jogo.",
   "settings.localDataStore.fps.label": "Monitorização de FPS",
   "settings.localDataStore.monitoringHistory.description": "O registo só é interrompido quando a Monitorização é desativada em Funcionalidades. Eliminar os dados limpa os gráficos guardados (CPU, GPU, ventoinhas, temperaturas, FPS e mais); o histórico de tempo de ecrã e de sessões de FPS não é afetado.",
   "settings.localDataStore.monitoringHistory.label": "Histórico de monitorização",
