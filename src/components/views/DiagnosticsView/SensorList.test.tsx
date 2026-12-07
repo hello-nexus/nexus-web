@@ -148,4 +148,26 @@ describe('SensorList', () => {
     expect(rows[0]).not.toHaveTextContent('diagnostics.status.ok');
     expect(rows[1]).toHaveTextContent('diagnostics.status.ok');
   });
+
+  it('shows a coarse level as the service text and an exact reading on the same id as a percent', () => {
+    const levelRule = (id: string) => rule(id, { sensor: { category: 'battery', id: 'battery/peripheral/xbox-0a1b2c3d/level', name: 'Level', type: 'Level', parentName: 'Xbox' } });
+    const live = (id: string) => ({
+      id: 'battery/peripheral/xbox-0a1b2c3d/level', name: 'Level', type: 'Level', units: '%', parent: { id: 'p', name: 'Xbox' },
+      ...(id === 'w' ? { value: 85, formatted: 'Médio', coarse: true } : { value: 57, formatted: '57%' }),
+    });
+    render(
+      <SensorList
+        rules={[levelRule('w'), levelRule('p')]}
+        states={[state('w'), state('p')]}
+        selectedId={null}
+        liveOf={r => live(r.id).value}
+        liveSensorOf={r => live(r.id)}
+        onSelect={vi.fn()}
+      />,
+    );
+    const rows = screen.getAllByTestId('sensor-row');
+    expect(rows[0]).toHaveTextContent('Médio');
+    expect(rows[0]).not.toHaveTextContent('%');
+    expect(rows[1]).toHaveTextContent('57%');
+  });
 });

@@ -4412,7 +4412,7 @@
   "monitoring.sensorType.flow": "Durchfluss",
   "monitoring.sensorType.frequency": "Frequenz",
   "monitoring.sensorType.humidity": "Luftfeuchtigkeit",
-  "monitoring.sensorType.level": "Pegel",
+  "monitoring.sensorType.level": "Füllstand",
   "monitoring.sensorType.load": "Auslastung",
   "monitoring.sensorType.noise": "Geräusch",
   "monitoring.sensorType.power": "Leistung",

@@ -67,4 +67,29 @@ describe('BatteriesWidget', () => {
     expect(shown(row)).toBe('');
     expect((container.querySelector('[data-skin-part="bar-fill"]') as HTMLElement).style.width).toBe('70%');
   });
+
+  it('shows the service text of a coarse sensor with no percent and fills the bar from the value', () => {
+    const id = 'battery/peripheral/xbox-0a1b2c3d';
+    const parent = { id, name: 'Xbox Wireless Controller' };
+    h.batteries = [{
+      id, name: 'Xbox Wireless Controller',
+      sensors: [{ id: `${id}/level`, name: 'Level', type: 'Level', value: 85, units: '%', formatted: 'Médio', coarse: true, parent }],
+    }];
+    const { container } = render(<BatteriesWidget />);
+    const row = screen.getByRole('listitem');
+    expect(screen.getByText('Médio')).toBeInTheDocument();
+    expect(row.textContent).not.toContain('%');
+    expect((container.querySelector('[data-skin-part="bar-fill"]') as HTMLElement).style.width).toBe('85%');
+  });
+
+  it('shows an exact reading on a controller id as a percent', () => {
+    const id = 'battery/peripheral/xbox-0a1b2c3d';
+    const parent = { id, name: 'Xbox Wireless Controller' };
+    h.batteries = [{
+      id, name: 'Xbox Wireless Controller',
+      sensors: [{ id: `${id}/level`, name: 'Level', type: 'Level', value: 57, units: '%', formatted: '57%', parent }],
+    }];
+    render(<BatteriesWidget />);
+    expect(shown(screen.getByRole('listitem'))).toBe('57');
+  });
 });

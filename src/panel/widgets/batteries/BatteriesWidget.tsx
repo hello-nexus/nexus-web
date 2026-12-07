@@ -52,7 +52,7 @@ export function BatteriesWidget() {
                 <BatteryGauge
                   value={row.percent}
                   rawValue={row.percent}
-                  formatted={row.levelKey ? t(row.levelKey) : localizeNumbers(`${row.percent}%`, numberFormat)}
+                  formatted={row.levelText ?? (row.levelKey ? t(row.levelKey) : localizeNumbers(`${row.percent}%`, numberFormat))}
                   label=""
                   history={[]}
                   maxValue={100}

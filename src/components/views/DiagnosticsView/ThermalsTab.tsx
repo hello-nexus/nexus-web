@@ -281,6 +281,7 @@ export function ThermalsTab({
     pickerLabel,
     coolingFans,
     liveOf: (rule: SensorAlertRule) => resolve(rule.sensor.category, rule.sensor.id)?.value ?? null,
+    liveSensorOf: (rule: SensorAlertRule) => resolve(rule.sensor.category, rule.sensor.id),
     onSelect: (id: string) => { const rule = rules.find(r => r.id === id); if (rule) toggleSelect(rule); },
   };
   const restoreBuiltIn = (id: string) => { void alerts.resetBuiltIns(id).then(ok => { if (!ok) push({ title: t('diagnostics.alerts.saveFailed') }); }); };

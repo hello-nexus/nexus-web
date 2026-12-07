@@ -4401,7 +4401,7 @@
   "monitoring.processDetail.timeframe.asOf": "A lis {time}",
   "monitoring.ranked.empty": "In spiete dai dâts dai procès...",
   "monitoring.sensorMissing": "Sensôr mancjant",
-  "monitoring.sensorType.clock": "Clock",
+  "monitoring.sensorType.clock": "Orloi",
   "monitoring.sensorType.conductivity": "Conduttivitât",
   "monitoring.sensorType.control": "Control",
   "monitoring.sensorType.current": "Corint",

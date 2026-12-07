@@ -12,8 +12,10 @@ export interface BatteryRow {
   percent: number | null;
   charging: boolean;
   state: BatteryState;
-  /** i18n key of a coarse level word (a controller that reports a band, not a percent); null for an exact percent. */
+  /** i18n key of an English level word from a service that does not flag coarse sensors; null otherwise. */
   levelKey: string | null;
+  /** The service's own localized level word for a coarse sensor; shown as-is. */
+  levelText: string | null;
 }
 
 /** The service's `/status` sensor carries the state enum as its value. */
@@ -41,16 +43,6 @@ const LEVEL_KEYS: Record<string, string> = {
   medium: 'monitoring.battery.value.medium',
   full: 'monitoring.battery.value.full',
 };
-
-/** Band keys in ascending order, each with the highest value that still reads as that band. */
-const LEVEL_BANDS: readonly (readonly [number, string])[] = [
-  [25, LEVEL_KEYS.critical],
-  [55, LEVEL_KEYS.low],
-  [85, LEVEL_KEYS.medium],
-  [Infinity, LEVEL_KEYS.full],
-];
-
-const COARSE_LEVEL_ID = /^battery\/peripheral\/xbox-[0-9a-f]{8}\/level$/i;
 
 export const stateLabelKey = (state: Exclude<BatteryState, 'connected'>): string => VALUE_KEYS[state];
 export const CHARGING_LABEL_KEY = VALUE_KEYS.charging;
@@ -81,7 +73,8 @@ export function batteryRows(batteries: readonly ExtrasComponent[]): BatteryRow[]
       percent,
       charging: charging?.value === 1,
       state: (status && STATE_BY_VALUE[status.value]) || 'connected',
-      levelKey: level && level.type === 'Level' ? batteryValueKey(level) : null,
+      levelKey: level && level.type === 'Level' && !level.coarse ? batteryValueKey(level) : null,
+      levelText: level?.coarse ? level.formatted : null,
     };
   });
 }
@@ -113,21 +106,30 @@ export function batterySensorNameKey(sensor: Pick<HardwareSensor, 'id' | 'name'>
 
 /**
  * The i18n key of a service-supplied battery value: status text ("Discharging", "Connected", ...) on a Text
- * sensor, or a coarse level word on a peripheral Level sensor. A coarse-level controller with no word in
- * `formatted` (a bare reading) falls back to the band its value sits in. Null for any other sensor.
+ * sensor, or an English level word on a peripheral Level sensor (a service that does not flag coarse sensors).
+ * A level is keyed only by the word in `formatted`, never inferred from the reading. Null for any other sensor.
  */
-export function batteryValueKey(sensor: Pick<HardwareSensor, 'type' | 'formatted'> & Partial<Pick<HardwareSensor, 'id' | 'value'>>): string | null {
+export function batteryValueKey(sensor: Pick<HardwareSensor, 'type' | 'formatted'> & Partial<Pick<HardwareSensor, 'id' | 'coarse'>>): string | null {
   if (sensor.type === 'Text') return VALUE_KEYS[sensor.formatted.trim().toLowerCase()] ?? null;
-  if (sensor.type !== 'Level' || !sensor.id?.startsWith(PERIPHERAL_PREFIX)) return null;
-  const word = LEVEL_KEYS[sensor.formatted.trim().toLowerCase()];
-  if (word) return word;
-  if (!COARSE_LEVEL_ID.test(sensor.id) || sensor.value === undefined || !Number.isFinite(sensor.value)) return null;
-  return LEVEL_BANDS.find(([max]) => sensor.value! <= max)?.[1] ?? null;
+  if (sensor.coarse || sensor.type !== 'Level' || !sensor.id?.startsWith(PERIPHERAL_PREFIX)) return null;
+  return LEVEL_KEYS[sensor.formatted.trim().toLowerCase()] ?? null;
 }
 
-/** The text to show for a peripheral battery sensor: its translated status or level word, else the service string unchanged. */
-export function localizeBatteryValue(sensor: Pick<HardwareSensor, 'id' | 'type' | 'formatted' | 'value'>, t: (key: string) => string): string {
+type ValueSensor = Pick<HardwareSensor, 'id' | 'type' | 'formatted'> & Partial<Pick<HardwareSensor, 'coarse'>>;
+
+/** The level word of a peripheral coarse sensor (the service's localized text, else a translated English word), or null when the sensor shows an exact reading. */
+export function peripheralLevelText(sensor: ValueSensor, t: (key: string) => string): string | null {
+  if (!sensor.id.startsWith(PERIPHERAL_PREFIX)) return null;
+  if (sensor.coarse) return sensor.formatted;
+  const key = sensor.type === 'Level' ? batteryValueKey(sensor) : null;
+  return key ? t(key) : null;
+}
+
+/** The text to show for a peripheral battery sensor: its level word or translated status, else the service string unchanged. */
+export function localizeBatteryValue(sensor: ValueSensor, t: (key: string) => string): string {
   if (!sensor.id.startsWith(PERIPHERAL_PREFIX)) return sensor.formatted;
+  const level = peripheralLevelText(sensor, t);
+  if (level !== null) return level;
   const key = batteryValueKey(sensor);
   return key ? t(key) : sensor.formatted;
 }

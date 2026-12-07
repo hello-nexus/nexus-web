@@ -1,10 +1,11 @@
 import { Cpu, Fan, Gpu, HardDrive, MemoryStick, type LucideIcon } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
+import type { HardwareSensor } from '../../../hooks/useSensors';
 import type { BuiltInSensorKind, SensorAlertRule, SensorAlertState, SensorRef } from '../../../api/diagnosticsAlerts';
 import { Badge } from '../../common/Badge/Badge';
 import { StatusRow } from '../../common/StatusRow/StatusRow';
-import { batteryValueKey } from '../../../panel/widgets/batteries/batteriesData';
+import { peripheralLevelText } from '../../../panel/widgets/batteries/batteriesData';
 import { formatAlertValue, isNotReported, rowState, rowTitles, stateColor, stateLabelKey } from './sensorAlertHelpers';
 import { sensorCardAnchor } from './sensorHistoryHelpers';
 import { coolingFanStatusLabelKey, type CoolingFanLink } from './coolingFanState';
@@ -25,6 +26,8 @@ interface SensorListProps {
   selectedId: string | null;
   /** A sensor's current reading in its native unit, when the sensor is listed. */
   liveOf: (rule: SensorAlertRule) => number | null;
+  /** The same live sensor, so a coarse level shows its word and an exact reading shows as a percent. */
+  liveSensorOf?: (rule: SensorAlertRule) => HardwareSensor | undefined;
   /** The sensor dropdown label the picker lists for a stored sensor, when it needs live data. */
   pickerLabel?: (sensor: SensorRef) => string | undefined;
   onSelect: (id: string) => void;
@@ -33,7 +36,7 @@ interface SensorListProps {
 }
 
 /** The tracked sensors, one row each: name, live value, dim reading and state chip. A row selects the sensor for the detail pane; the enabled switch lives in that pane. */
-export function SensorList({ rules, states, selectedId, liveOf, pickerLabel, onSelect, coolingFans }: SensorListProps) {
+export function SensorList({ rules, states, selectedId, liveOf, liveSensorOf, pickerLabel, onSelect, coolingFans }: SensorListProps) {
   const { t, language } = useTranslation();
   const { monitoringTempUnit: tempUnit, numberFormat, monitoringWholeNumbers } = useUnitPrefs();
   return (
@@ -46,7 +49,8 @@ export function SensorList({ rules, states, selectedId, liveOf, pickerLabel, onS
         // live list can still carry a stale 0 for the same entry, which would show as a reading beside NOT REPORTED.
         const unreported = isNotReported(st);
         const reading = unreported ? null : (liveOf(rule) ?? st?.value ?? null);
-        const levelKey = reading === null ? null : batteryValueKey({ id: rule.sensor.id, type: rule.sensor.type, formatted: '', value: reading });
+        const liveSensor = reading === null ? undefined : liveSensorOf?.(rule);
+        const levelText = liveSensor ? peripheralLevelText(liveSensor, t) : null;
         const selected = rule.id === selectedId;
         const { title: name, subtitle } = rowTitles(rule, t, pickerLabel, language);
         // A sensor the PC does not report has nothing to show: the chip alone says so. A switched-off sensor
@@ -72,7 +76,7 @@ export function SensorList({ rules, states, selectedId, liveOf, pickerLabel, onS
               selected={selected}
               onSelect={() => onSelect(rule.id)}
               value={reading !== null
-                ? levelKey ? t(levelKey) : formatAlertValue(reading, rule.sensor.type, tempUnit, numberFormat, monitoringWholeNumbers)
+                ? levelText ?? formatAlertValue(reading, rule.sensor.type, tempUnit, numberFormat, monitoringWholeNumbers)
                 : undefined}
               chip={coolingFan
                 ? <Badge label={t(coolingFanStatusLabelKey(coolingFan.status))} color="var(--text-dim)" />
