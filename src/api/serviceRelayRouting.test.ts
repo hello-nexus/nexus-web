@@ -38,6 +38,7 @@ import {
   setActiveHttpTunnel,
 } from './service';
 import { effectThumbnailPath } from './lighting';
+import { onLibraryRestorePending } from './libraryNotice';
 
 beforeEach(() => {
   relayFetchMock.mockClear();
@@ -367,5 +368,31 @@ describe('service.ts direct transport routing', () => {
     // ...but with no registered tunnel, the request lands on relayFetch.
     expect(out).toEqual({ via: 'relay' });
     expect(relayFetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('service.ts relay refusals', () => {
+  const refuse = () => relayFetchMock.mockResolvedValueOnce({ status: 409, body: JSON.stringify({ error: true, msg: 'library_restore_pending' }), contentType: 'application/json' });
+
+  it('raises the restore-pending notice for a collapsed relay call', async () => {
+    const heard = vi.fn();
+    const off = onLibraryRestorePending(heard);
+    refuse();
+    setActiveTransport('relay');
+
+    expect(await postService('/profiles/create', { name: 'x' })).toBeNull();
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
+    off();
+  });
+
+  it('raises it for a status-preserving relay call too', async () => {
+    const heard = vi.fn();
+    const off = onLibraryRestorePending(heard);
+    refuse();
+    setActiveTransport('relay');
+
+    await authFetchWithStatus('/cloud/sync/library-decision', { method: 'POST', body: { keep: true, accountId: 'a' } });
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
+    off();
   });
 });

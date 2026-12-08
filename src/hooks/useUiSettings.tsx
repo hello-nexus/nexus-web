@@ -5,7 +5,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  loadSettings, saveSettings, cachePreferencesLocally, COOLING_FLOW_MODES, DEFAULT_COOLING_FLOW_MODE,
+  loadSettings, saveSettings, cachePreferencesLocally, getDefaultSettings, COOLING_FLOW_MODES, DEFAULT_COOLING_FLOW_MODE,
   applyThemeMode, setHostThemeMode, applyAccentColor, applyBackgroundMode,
   type NexusSettings, type ThemeMode, type Language, type BackgroundMode, type AccentSource,
   type DashboardMode, type CoolingFlowMode,
@@ -79,6 +79,7 @@ export interface UiSettingsValue {
   smartPollDefaultSeconds: number;
   smartPollPerDrive: boolean;
   liveDriveActivity: boolean;
+  historyRetentionDays: number;
   monitoringEventKindsHidden: string[];
   showMacStatusBarIcon: boolean;
   showWindowsTrayIcon: boolean;
@@ -98,7 +99,7 @@ export interface UiSettingsValue {
   // but nexus-service has no matching field yet - see UiPrefs.pinnedSidebarApps
   // in api/profiles.ts for the durability gap this leaves.
   pinnedSidebarApps: string[];
-  // User-dragged order of the unpinned sidebar apps below the separator;
+  // User-dragged order of the unpinned sidebar apps in the More menu;
   // empty = sorted by name. Posted under ui.sidebarAppOrder.
   sidebarAppOrder: string[];
   // True while the user has collapsed the dashboard sidebar by hand. Posted
@@ -202,12 +203,15 @@ interface UiSettingsContextValue {
   /** Force a re-hydration from the server (e.g. after profile switch). */
   reload: () => void;
   /**
-   * False until the first server hydrate lands. Consumers that would write a
-   * device-derived value back to the shared server state (SystemAccentSync's
-   * OS accent) must wait for this, or a fresh window's pre-hydrate default
-   * (accentSource='system') makes them clobber the real accent.
+   * False until the first server hydrate lands.
    */
   hydrated: boolean;
+  /**
+   * True once accentSource reflects the user's choice (see isAccentSourceKnown).
+   * Until then a defaults-only window's 'system' is a local default, which must
+   * never gate an OS accent write (SystemAccentSync would clobber a custom accent).
+   */
+  accentSourceKnown: boolean;
   /** A preferences read ran and found nothing (the service answered nothing or failed). Never set merely because the service is not yet online. */
   hydrationFailed: boolean;
 }
@@ -236,6 +240,7 @@ function fromNexusSettings(src: NexusSettings): UiSettingsValue {
     smartPollDefaultSeconds: src.general.smartPollDefaultSeconds,
     smartPollPerDrive: src.general.smartPollPerDrive,
     liveDriveActivity: src.general.liveDriveActivity,
+    historyRetentionDays: src.general.historyRetentionDays,
     monitoringEventKindsHidden: src.general.monitoringEventKindsHidden,
     showMacStatusBarIcon: src.general.showMacStatusBarIcon,
     showWindowsTrayIcon: src.general.showWindowsTrayIcon,
@@ -311,6 +316,7 @@ function toNexusSettings(src: UiSettingsValue): NexusSettings {
       smartPollDefaultSeconds: src.smartPollDefaultSeconds,
       smartPollPerDrive: src.smartPollPerDrive,
       liveDriveActivity: src.liveDriveActivity,
+      historyRetentionDays: src.historyRetentionDays,
       monitoringEventKindsHidden: src.monitoringEventKindsHidden,
       showMacStatusBarIcon: src.showMacStatusBarIcon,
       showWindowsTrayIcon: src.showWindowsTrayIcon,
@@ -347,6 +353,55 @@ function toNexusSettings(src: UiSettingsValue): NexusSettings {
   };
 }
 
+/**
+ * The theme fields a window still has to migrate to the server: a field the
+ * server holds no value for AND whose local value differs from the default. A
+ * value equal to the default needs no write, so a theme section the service
+ * reset after a failed read is not overwritten on boot.
+ */
+export function themeScopeSeed(
+  serverTheme: { backgroundMode?: string; accentSource?: string } | undefined,
+  local: Pick<UiSettingsValue, 'backgroundMode' | 'accentSource'>,
+  defaults: Pick<UiSettingsValue, 'backgroundMode' | 'accentSource'>,
+): Patch {
+  const seed: Patch = {};
+  if (!serverTheme?.backgroundMode && local.backgroundMode !== defaults.backgroundMode) seed.backgroundMode = local.backgroundMode;
+  if (!serverTheme?.accentSource && local.accentSource !== defaults.accentSource) seed.accentSource = local.accentSource;
+  return seed;
+}
+
+// Set by a window that started with no saved settings. Its first hydrate saves
+// the defaults, so without this a reload would mistake them for the user's.
+const DEFAULTS_ONLY_KEY = 'nexus_settings_defaults_only';
+
+function readDefaultsOnly(): boolean {
+  if (typeof localStorage === 'undefined') return true;
+  try {
+    return localStorage.getItem('nexus_settings') === null || localStorage.getItem(DEFAULTS_ONLY_KEY) !== null;
+  } catch { return true; }
+}
+
+function writeDefaultsOnly(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(DEFAULTS_ONLY_KEY, '1');
+    else localStorage.removeItem(DEFAULTS_ONLY_KEY);
+  } catch { /* storage unavailable */ }
+}
+
+/**
+ * OS accent sync may run only on an accentSource that reflects the user's
+ * choice: the server stores one, or this window holds saved settings of its
+ * own, or the server accent is still the default (nothing custom to lose). A
+ * defaults-only window's 'system' is a local default and counts for nothing.
+ */
+export function isAccentSourceKnown(
+  serverTheme: { accentSource?: string; accentColor?: string } | undefined,
+  hadStoredSettings: boolean,
+  defaultAccent: string,
+): boolean {
+  return !!serverTheme?.accentSource || hadStoredSettings || serverTheme?.accentColor === defaultAccent;
+}
+
 /** Translate the hook's flat field patch into the nested PreferencesPatch the server expects. */
 function toServerPatch(patch: Patch): PreferencesPatch {
   const out: PreferencesPatch = {};
@@ -360,7 +415,7 @@ function toServerPatch(patch: Patch): PreferencesPatch {
   if (patch.accentSource !== undefined) theme.accentSource = patch.accentSource;
   if (Object.keys(theme).length > 0) out.theme = theme;
   // monitoring block
-  const monitoring: Partial<{ showMacStatusBarIcon: boolean; showWindowsTrayIcon: boolean; detailedCollapsed: string[]; eventsEnabled: boolean; fpsOverlayEnabled: boolean; eventKindsHidden: string[]; smartPollSeconds: Record<string, number>; smartPollDefaultSeconds: number; smartPollPerDrive: boolean; liveDriveActivity: boolean }> = {};
+  const monitoring: Partial<{ showMacStatusBarIcon: boolean; showWindowsTrayIcon: boolean; detailedCollapsed: string[]; eventsEnabled: boolean; fpsOverlayEnabled: boolean; eventKindsHidden: string[]; smartPollSeconds: Record<string, number>; smartPollDefaultSeconds: number; smartPollPerDrive: boolean; liveDriveActivity: boolean; historyRetentionDays: number }> = {};
   if (patch.monitoringDetailedCollapsed !== undefined) monitoring.detailedCollapsed = patch.monitoringDetailedCollapsed;
   if (patch.monitoringEventsEnabled !== undefined) monitoring.eventsEnabled = patch.monitoringEventsEnabled;
   if (patch.monitoringFpsOverlayEnabled !== undefined) monitoring.fpsOverlayEnabled = patch.monitoringFpsOverlayEnabled;
@@ -368,6 +423,7 @@ function toServerPatch(patch: Patch): PreferencesPatch {
   if (patch.smartPollDefaultSeconds !== undefined) monitoring.smartPollDefaultSeconds = patch.smartPollDefaultSeconds;
   if (patch.smartPollPerDrive !== undefined) monitoring.smartPollPerDrive = patch.smartPollPerDrive;
   if (patch.liveDriveActivity !== undefined) monitoring.liveDriveActivity = patch.liveDriveActivity;
+  if (patch.historyRetentionDays !== undefined) monitoring.historyRetentionDays = patch.historyRetentionDays;
   if (patch.monitoringEventKindsHidden !== undefined) monitoring.eventKindsHidden = patch.monitoringEventKindsHidden;
   if (patch.showMacStatusBarIcon !== undefined) monitoring.showMacStatusBarIcon = patch.showMacStatusBarIcon;
   if (patch.showWindowsTrayIcon !== undefined) monitoring.showWindowsTrayIcon = patch.showWindowsTrayIcon;
@@ -513,6 +569,7 @@ function applyServerToLocal(server: ServerPreferences, base: UiSettingsValue): U
     smartPollDefaultSeconds: server.monitoring?.smartPollDefaultSeconds ?? base.smartPollDefaultSeconds,
     smartPollPerDrive: server.monitoring?.smartPollPerDrive ?? base.smartPollPerDrive,
     liveDriveActivity: server.monitoring?.liveDriveActivity ?? base.liveDriveActivity,
+    historyRetentionDays: server.monitoring?.historyRetentionDays ?? base.historyRetentionDays,
     monitoringEventKindsHidden: server.monitoring?.eventKindsHidden ?? base.monitoringEventKindsHidden,
     showMacStatusBarIcon: server.monitoring?.showMacStatusBarIcon ?? base.showMacStatusBarIcon,
     showWindowsTrayIcon: server.monitoring?.showWindowsTrayIcon ?? base.showWindowsTrayIcon,
@@ -596,6 +653,7 @@ export function UiSettingsProvider({
     fromNexusSettings(loadSettings()),
   );
   const [hydrated, setHydrated] = useState(false);
+  const [accentSourceKnown, setAccentSourceKnown] = useState(false);
   const [hydrationFailed, setHydrationFailed] = useState(false);
   // Newest read wins: an older one resolving late must not overwrite newer server values.
   const readGeneration = useRef(0);
@@ -613,8 +671,9 @@ export function UiSettingsProvider({
   // seeds the server once so an upgrade keeps the user's choice; a fresh window
   // (no stored settings, e.g. a --app temp profile) has only defaults and must
   // NOT seed, or it would overwrite the real window's values with defaults.
-  const hadStoredSettings = useRef(
-    typeof localStorage !== 'undefined' && localStorage.getItem('nexus_settings') !== null,
+  const hadStoredSettings = useRef(!readDefaultsOnly());
+  const startedWithoutSettings = useRef(
+    typeof localStorage !== 'undefined' && localStorage.getItem('nexus_settings') === null,
   );
   const migratedThemeScope = useRef(false);
 
@@ -663,6 +722,12 @@ export function UiSettingsProvider({
   }, [serviceOnline]);
 
   const update = useCallback((patch: Patch) => {
+    // An explicit source choice makes this window's settings the user's own.
+    if (patch.accentSource !== undefined && !hadStoredSettings.current) {
+      hadStoredSettings.current = true;
+      startedWithoutSettings.current = false;
+      writeDefaultsOnly(false);
+    }
     setSettings(prev => {
       const next = { ...prev, ...patch };
       persistLocal(next);
@@ -719,14 +784,25 @@ export function UiSettingsProvider({
       // values so every window/context converges on the server copy. Gated on
       // hadStoredSettings so a fresh --app window (defaults only) can't seed.
       if (hadStoredSettings.current && !migratedThemeScope.current) {
-        const local = fromNexusSettings(loadSettings());
-        const seed: Patch = {};
-        if (!prefs.theme?.backgroundMode) seed.backgroundMode = local.backgroundMode;
-        if (!prefs.theme?.accentSource) seed.accentSource = local.accentSource;
-        if (Object.keys(seed).length > 0) {
-          migratedThemeScope.current = true;
-          scheduleServerWrite(seed);
-        }
+        const seed = themeScopeSeed(prefs.theme, fromNexusSettings(loadSettings()), fromNexusSettings(getDefaultSettings()));
+        migratedThemeScope.current = true;
+        if (Object.keys(seed).length > 0) scheduleServerWrite(seed);
+      }
+      // Only the window that started empty marks the shared storage; a sibling
+      // that hydrates later must not re-set a marker another window cleared.
+      if (startedWithoutSettings.current) {
+        startedWithoutSettings.current = false;
+        writeDefaultsOnly(true);
+      }
+      // Recomputed on every hydrate: a profile switch can land on a custom accent.
+      const sourceKnown = isAccentSourceKnown(prefs.theme, hadStoredSettings.current, getDefaultSettings().general.accentColor);
+      setAccentSourceKnown(sourceKnown);
+      // A defaults-only window known only through the default accent has nothing
+      // custom to lose and is about to sync the OS accent; keep it known across
+      // reloads, once that write makes the accent look custom with no source.
+      if (sourceKnown && !hadStoredSettings.current) {
+        hadStoredSettings.current = true;
+        writeDefaultsOnly(false);
       }
       setHydrated(true);
       setHydrationFailed(false);
@@ -787,8 +863,8 @@ export function UiSettingsProvider({
   }, []);
 
   const value = useMemo<UiSettingsContextValue>(() => ({
-    settings, update, reload, hydrated, hydrationFailed,
-  }), [settings, update, reload, hydrated, hydrationFailed]);
+    settings, update, reload, hydrated, accentSourceKnown, hydrationFailed,
+  }), [settings, update, reload, hydrated, accentSourceKnown, hydrationFailed]);
 
   return (
     <UiSettingsContext.Provider value={value}>

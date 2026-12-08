@@ -161,9 +161,10 @@ export class CpuFlow {
     for (let k = 1; k < NZ - 1; k++) for (let j = 1; j < NY - 1; j++) for (let i = 1; i < NX - 1; i++) {
       const c = i + NX * (j + NY * k);
       if (solid[c] || open[c]) { div[c] = 0; continue; }
-      div[c] = 0.5 * (v[(c + sx) * 3] * fl[c + sx] - v[(c - sx) * 3] * fl[c - sx]
-        + v[(c + sy) * 3 + 1] * fl[c + sy] - v[(c - sy) * 3 + 1] * fl[c - sy]
-        + v[(c + sz) * 3 + 2] * fl[c + sz] - v[(c - sz) * 3 + 2] * fl[c - sz]);
+      // Net flux through the six faces, each carrying the mean of its two cells' velocities; a wall face carries none.
+      div[c] = 0.5 * ((v[c * 3] + v[(c + sx) * 3]) * fl[c + sx] - (v[c * 3] + v[(c - sx) * 3]) * fl[c - sx]
+        + (v[c * 3 + 1] + v[(c + sy) * 3 + 1]) * fl[c + sy] - (v[c * 3 + 1] + v[(c - sy) * 3 + 1]) * fl[c - sy]
+        + (v[c * 3 + 2] + v[(c + sz) * 3 + 2]) * fl[c + sz] - (v[c * 3 + 2] + v[(c - sz) * 3 + 2]) * fl[c - sz]);
     }
 
     let p = this.p, q = this.p2;
@@ -235,21 +236,31 @@ export class CpuFlow {
       const c = i + NX * (j + NY * k);
       const id = heat[c];
       if (solid[c] || open[c] || id === SOURCE_ROOM) { out[c] = 0; continue; }
-      let r = this.sampleScalar(t, i - v[c * 3], j - v[c * 3 + 1], k - v[c * 3 + 2]);
-      // Diffusion: close a small share of the gap to the mean of the fluid neighbors, as the temperature pass does.
-      let acc = 0;
-      let cnt = 0;
+      const tc = t[c];
+      // Upwind face fluxes: each fluid neighbor face carries the mean of the two cells' velocities, the face flux the projection's divergence uses, and a wall face carries none.
+      let carry = 0;
+      let inflow = 0;
+      let spread = 0;
+      let fluidNbrs = 0;
       for (let a = 0; a < 6; a++) {
-        const ni = i + (a === 0 ? 1 : a === 1 ? -1 : 0);
-        const nj = j + (a === 2 ? 1 : a === 3 ? -1 : 0);
-        const nk = k + (a === 4 ? 1 : a === 5 ? -1 : 0);
+        const axis = a >> 1;
+        const sign = a & 1 ? -1 : 1;
+        const ni = i + (axis === 0 ? sign : 0);
+        const nj = j + (axis === 1 ? sign : 0);
+        const nk = k + (axis === 2 ? sign : 0);
         if (ni < 0 || nj < 0 || nk < 0 || ni >= NX || nj >= NY || nk >= NZ) continue;
         const nc = ni + NX * (nj + NY * nk);
         if (solid[nc]) continue;
-        acc += t[nc];
-        cnt++;
+        const tn = t[nc];
+        const into = -sign * 0.5 * (v[c * 3 + axis] + v[nc * 3 + axis]);
+        if (into > 0) { carry += into * (tn - tc); inflow += into; }
+        spread += tn - tc;
+        fluidNbrs++;
       }
-      if (cnt > 0) r += TEMP_DIFFUSION * (acc / cnt - r);
+      // Advective form: the new value is a blend of the cell and the neighbors it draws from, and when their weights pass one they are scaled back so it stays within its neighbors' range.
+      const draw = inflow + (TEMP_DIFFUSION / 6) * fluidNbrs;
+      const move = carry + (TEMP_DIFFUSION / 6) * spread;
+      let r = tc + (draw > 1 ? move / draw : move);
       const power = this.powerRise[id];
       const src = this.rises[id];
       // Power heats the air, but never past the part's own temperature when it is known, nor past the cap.

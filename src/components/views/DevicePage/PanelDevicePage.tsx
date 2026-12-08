@@ -2127,7 +2127,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                         onXeneonCommit={() => {}}
                         hardwareResetBusy={resettingHardware}
                       />
-                      <QSeriesCoolerSettings />
+                      <QSeriesCoolerSettings refreshNonce={settingsRefreshNonce} />
                       <SettingsSection boxClassName={styles.deviceSettingsBox}>
                         <TroubleshootingRow page="q-series-panels" />
                       </SettingsSection>

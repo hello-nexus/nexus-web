@@ -32,6 +32,7 @@ function makeAccounts(active: CloudAccountSummary = ACCOUNT_ONE_SUMMARY): UseClo
   return {
     activeAccountId: active.accountId,
     activeAccount: active,
+    loaded: true,
     refresh: vi.fn(),
   };
 }
@@ -58,6 +59,7 @@ const SYNC: UseSyncStatusResult = {
   lastSyncAt: null,
   conflicts: [],
   profiles: [],
+  libraryDecisionAccountId: null,
   syncNow: vi.fn(),
   resolve: vi.fn(),
   refresh: vi.fn(),

@@ -15,9 +15,10 @@ import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { useTranslation } from '../../../lib/i18n';
 import { hour12OptionFor, localizeNumbers } from '../../../lib/units';
 import {
-  RANGE_OPTIONS,
+  rangeOptionsWithin,
   averageRpmSeries,
   formatBrushEdgeLabels,
+  spanNeedsYear,
   xTickFormatForWindow,
   formatSelectedFrameTime,
 } from '../../../panel/widgets/monitoring/page/metricHistoryHelpers';
@@ -80,7 +81,8 @@ export function CoolingHistorySection({
 
   const windowEnd = history.domain[1];
   const windowMs = windowEnd - history.domain[0];
-  const xTickFormat = useMemo(() => xTickFormatForWindow(windowMs, timeFormat, dateFormat), [windowMs, timeFormat, dateFormat]);
+  const tickWithYear = spanNeedsYear(history.domain[0], history.domain[1]);
+  const xTickFormat = useMemo(() => xTickFormatForWindow(windowMs, timeFormat, dateFormat, tickWithYear), [windowMs, timeFormat, dateFormat, tickWithYear]);
   // No per-frame click-to-pin here (unlike the monitoring page) - detaching
   // via the seek bar leaves the viewed window's right edge as the frame of
   // record, so that is what the chip shows once following goes false.
@@ -124,7 +126,7 @@ export function CoolingHistorySection({
     }];
   }, [rpmPoints, currentRpmLabel]);
 
-  const rangeOptions = RANGE_OPTIONS.map(o => ({ value: o.key, label: t(o.labelKey) }));
+  const rangeOptions = rangeOptionsWithin(history.retentionDays).map(o => ({ value: o.key, label: t(o.labelKey) }));
   const edgeLabelFormat = (edgeT: number) => new Date(edgeT).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: hour12OptionFor(timeFormat) });
   const ariaValueText = (from: number, to: number) => `${edgeLabelFormat(from)} - ${edgeLabelFormat(to)}`;
 

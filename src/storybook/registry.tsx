@@ -3472,6 +3472,12 @@ export const REGISTRY: StorybookEntry[] = [
     notes: 'destructive defaults to true (red confirm button). Pass destructive={false} for non-destructive confirmations like "save changes?". Optional children render after the note, before the actions row - e.g. a current-password field for delete-account. confirmDisabled disables the confirm button and suppresses Enter-to-confirm while an async action is in flight.',
   },
   {
+    name: 'LibraryDecisionDialog', category: 'modals',
+    filePath: 'src/components/common/LibraryDecisionDialog/LibraryDecisionDialog.tsx',
+    description: 'Asked once when a cloud account signs in on a PC whose profiles belong to another account: keep them in this account, or start from its cloud profiles. Built on ConfirmModal; a refused answer shows its reason in the note.',
+    notes: 'No live preview - answering calls the local service. Closing without answering leaves the question open. It stays closed until accountLabel is known.',
+  },
+  {
     name: 'KlipyPicker', category: 'modals',
     filePath: 'src/components/common/KlipyPicker/KlipyPicker.tsx',
     description: 'Search-and-pick modal over the Klipy GIF catalog: trending on open, debounced search, infinite scroll, one tap hands the pick to the caller. Thumbnails and search go through the service (a panel has no route to Klipy), and the required KLIPY attribution sits in the footer.',
@@ -3731,7 +3737,7 @@ export const REGISTRY: StorybookEntry[] = [
   {
     name: 'Sidebar', category: 'navigation',
     filePath: 'src/components/common/Sidebar/Sidebar.tsx',
-    description: 'Main app navigation column: drag-to-reorder nav rows, compact (icon-only) mode, service status shield, bottom-pinned Settings. Below a separator sit the unpinned apps: `more` collapses them to the recent one behind a Show more / Show less toggle, and expanded they show in the order the user dragged them, alphabetical by default. The separator is an undraggable sortable item, so a drag across it docks or undocks.',
+    description: 'Main app navigation column: drag-to-reorder pinned nav rows, compact (icon-only) mode, service status shield, bottom-pinned Settings. Under the pinned rows sit the last unpinned app opened and a More row: More opens a menu beside the sidebar listing the other unpinned apps as icon + label rows, drag-to-reorder, and wears the active state while the current page is one of them.',
     notes: 'No live preview - needs DnD context, service state, and profile store.',
   },
   {

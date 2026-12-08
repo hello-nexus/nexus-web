@@ -11,6 +11,8 @@ export interface UseSyncStatusResult {
   lastSyncAt: string | null;
   conflicts: SyncConflict[];
   profiles: SyncProfileStatus[];
+  /** Account id awaiting the keep-or-replace question about this PC's profiles, else null. */
+  libraryDecisionAccountId: string | null;
   syncNow: (profileId?: string) => Promise<SyncNowResult>;
   resolve: (profileId: string, choice: 'local' | 'cloud') => Promise<void>;
   refresh: () => Promise<void>;
@@ -24,6 +26,7 @@ export function useSyncStatus(enabled: boolean): UseSyncStatusResult {
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
   const [conflicts, setConflicts] = useState<SyncConflict[]>([]);
   const [profiles, setProfiles] = useState<SyncProfileStatus[]>([]);
+  const [libraryDecisionAccountId, setLibraryDecisionAccountId] = useState<string | null>(null);
   const mountedRef = useRef(true);
 
   const refresh = useCallback(async () => {
@@ -33,6 +36,7 @@ export function useSyncStatus(enabled: boolean): UseSyncStatusResult {
       setLastSyncAt(data.lastSyncAt ?? null);
       setConflicts(data.conflicts ?? []);
       setProfiles(data.profiles ?? []);
+      setLibraryDecisionAccountId(data.libraryDecisionAccountId ?? null);
     }
   }, []);
 
@@ -45,6 +49,7 @@ export function useSyncStatus(enabled: boolean): UseSyncStatusResult {
       setLastSyncAt(null);
       setConflicts([]);
       setProfiles([]);
+      setLibraryDecisionAccountId(null);
       return;
     }
     void refresh();
@@ -67,5 +72,5 @@ export function useSyncStatus(enabled: boolean): UseSyncStatusResult {
     await refresh();
   }, [refresh]);
 
-  return { state, lastSyncAt, conflicts, profiles, syncNow, resolve, refresh };
+  return { state, lastSyncAt, conflicts, profiles, libraryDecisionAccountId, syncNow, resolve, refresh };
 }

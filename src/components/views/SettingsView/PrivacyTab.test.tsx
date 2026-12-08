@@ -140,11 +140,15 @@ describe('PrivacyTab - local data store row grouping', () => {
     expect(fpsGroup.contains(historyLabel)).toBe(false);
     expect(fpsGroup.contains(clearButtons[2])).toBe(false);
 
-    // The three groups are direct siblings under the same section box, so
+    // The groups are direct siblings under the same section box, so
     // the box's `> * + *` divider rule lands between them.
     expect(screenTimeGroup.parentElement).toBe(fpsGroup.parentElement);
     expect(fpsGroup.parentElement).toBe(historyGroup.parentElement);
-    expect(screenTimeGroup.parentElement?.children).toHaveLength(3);
+    const reportsLabel = screen.getByText('settings.localDataStore.reports.label');
+    const reportsGroup = Array.from(fpsGroup.parentElement?.children ?? []).find(c => c.contains(reportsLabel));
+    expect(reportsGroup?.contains(fpsLabel)).toBe(false);
+    expect(reportsGroup?.contains(historyLabel)).toBe(false);
+    expect(screenTimeGroup.parentElement?.children).toHaveLength(4);
   });
 });
 

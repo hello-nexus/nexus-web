@@ -3,7 +3,7 @@
 // remote node gets its own subscription, because the receiver only notifies a
 // node's direct property/children changes, not nested ones.
 
-import { useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { NODE_TYPE_ELEMENT, NODE_TYPE_TEXT } from '@remote-dom/core';
 import type {
@@ -45,14 +45,17 @@ function useReceiverNode<T extends RemoteReceiverParent | RemoteReceiverNode>(
   // node reference is stable. We must drive useSyncExternalStore off `version`
   // (a primitive that changes), then read the live node during render - otherwise
   // Object.is sees the same reference and skips the re-render.
-  useSyncExternalStore(
-    (onChange) => {
+  // Stable per [receiver, node]: an inline closure makes React resubscribe on every render.
+  const subscribe = useCallback(
+    (onChange: () => void) => {
       const controller = new AbortController();
       receiver.subscribe(node, () => onChange(), { signal: controller.signal });
       return () => controller.abort();
     },
-    () => receiver.get(node)?.version ?? -1,
+    [receiver, node],
   );
+  const getSnapshot = useCallback(() => receiver.get(node)?.version ?? -1, [receiver, node]);
+  useSyncExternalStore(subscribe, getSnapshot);
   return (receiver.get(node) as T | undefined) ?? node;
 }
 

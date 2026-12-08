@@ -7,7 +7,8 @@
 import { fetchService, postService, deleteService } from './service';
 import type { DeckConfig } from '../panel/widgets/deck/types';
 
-export type StreamDeckFormat = 'bmp' | 'jpeg';
+/** Key image format; empty for a model with no key screens (the pedal). */
+export type StreamDeckFormat = 'bmp' | 'jpeg' | '';
 export type StreamDeckTransform = 'none' | 'flipBoth' | 'mirrorXRot90' | 'rot90Ccw';
 export type StreamDeckDialPlacement = 'below' | 'above' | 'sides';
 export type StreamDeckScreenKind = 'touchStrip' | 'infoScreen' | 'dialScreen';

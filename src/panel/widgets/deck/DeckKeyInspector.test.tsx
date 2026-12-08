@@ -132,11 +132,13 @@ describe('NexusFields - the performance overlay toggle needs a Windows host', ()
   it('offers it on a physical deck when the service runs on Windows', async () => {
     await openOpsOn('windows');
     expect(await screen.findByText('panel.settings.deck.nexus.perfOverlayToggle')).toBeInTheDocument();
+    expect(screen.getByText('panel.settings.deck.nexus.perfOverlayNextPreset')).toBeInTheDocument();
   });
 
   it('hides it when the service runs on macOS', async () => {
     await openOpsOn('macos');
     expect(screen.queryByText('panel.settings.deck.nexus.perfOverlayToggle')).not.toBeInTheDocument();
+    expect(screen.queryByText('panel.settings.deck.nexus.perfOverlayNextPreset')).not.toBeInTheDocument();
   });
 });
 
@@ -1356,5 +1358,30 @@ describe('capture ops', () => {
     fireEvent.click(await screen.findByLabelText('panel.settings.deck.systemOp'));
     expect(await screen.findByRole('option', { name: 'panel.settings.deck.system.screenshot' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'panel.settings.deck.system.screenRecord' })).toBeInTheDocument();
+  });
+});
+
+describe('DeckKeyInspector - goto key on a re-chunked deck (NEX-629)', () => {
+  it('lists AUTHORED pages and shows the authored page the fitted goto target points at', () => {
+    // Authored page 0 is full, so it splits into two fitted pages and authored page 1 starts at fitted page 2.
+    const full = Array.from({ length: 4 }, (_, i) => ({ label: `k${i}` }));
+    const config: DeckConfig = { pages: [{ slots: full }, { slots: [{ action: { type: 'page', op: 'goto', target: 1 } }] }] };
+    const target = makePresetDeckTarget(testPreset(config, 4, 1), { cols: 4, rows: 1 }, 'widget', vi.fn());
+    expect(target.authoredPageStarts).toEqual([0, 2]);
+    render(
+      <DeckKeyInspector
+        target={target}
+        page={2}
+        folderPath={[]}
+        onFolderPathChange={() => {}}
+        selectedSlot={1}
+        onSelectedSlotChange={() => {}}
+      />,
+    );
+    // Two authored pages are offered (not three fitted ones) and the second is the one selected.
+    fireEvent.click(screen.getByLabelText('panel.settings.deck.targetPage'));
+    const options = screen.getAllByRole('option');
+    expect(options).toHaveLength(2);
+    expect(options[1]).toHaveAttribute('aria-selected', 'true');
   });
 });

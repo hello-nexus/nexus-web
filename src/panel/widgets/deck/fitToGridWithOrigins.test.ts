@@ -65,7 +65,9 @@ describe('fitToGridWithOrigins - chunked overflow', () => {
     const result = fitToGridWithOrigins(preset, target);
     // Authored page 0 chunks into 2 fitted pages, authored page 1 fits in 1.
     expect(result.pageOrigins).toEqual([0, 0, 1]);
-    expect(result.origins[2][0]).toEqual({ kind: 'authored', page: 1, slotIndex: 0 });
+    // Slot 0 of the fitted page is the auto prev key every non-first authored page gets.
+    expect(result.origins[2][0]).toEqual({ kind: 'auto' });
+    expect(result.origins[2][1]).toEqual({ kind: 'authored', page: 1, slotIndex: 0 });
     expect(result.config).toEqual(fitToGrid(preset, target));
   });
 });
@@ -79,5 +81,56 @@ describe('fitToGridWithOrigins - no authored pages', () => {
     expect(result.origins).toEqual([[{ kind: 'auto' }, { kind: 'auto' }, { kind: 'auto' }, { kind: 'auto' }]]);
     expect(result.pageOrigins).toEqual([0]);
     expect(result.config).toEqual(fitToGrid(preset, target));
+  });
+});
+
+describe('fitToGridWithOrigins - multi-page deck nav keys (NEX-629)', () => {
+  const target: FitGridTarget = { cols: 4, rows: 1, kind: 'widget' };
+
+  it('reserves next on the first page and prev on the last, both marked auto, and moves the displaced key to an extra page', () => {
+    const preset: FitGridPreset = {
+      cols: 4, rows: 1,
+      deck: { pages: [{ slots: [label('a'), label('b'), label('c'), label('d')] }, { slots: [label('e')] }] },
+    };
+    const result = fitToGridWithOrigins(preset, target);
+    expect(result.pageOrigins).toEqual([0, 0, 1]);
+    expect(result.origins[0][3]).toEqual({ kind: 'auto' });
+    // d (authored slot 3) is displaced to the extra page, still attributed to authored page 0.
+    expect(result.origins[1][1]).toEqual({ kind: 'authored', page: 0, slotIndex: 3 });
+    expect(result.config.pages[1].slots[1].label).toBe('d');
+    expect(result.origins[2][0]).toEqual({ kind: 'auto' });
+    expect(result.origins[2][1]).toEqual({ kind: 'authored', page: 1, slotIndex: 0 });
+  });
+
+  it('adds nothing to a single-page deck', () => {
+    const preset: FitGridPreset = { cols: 4, rows: 1, deck: { pages: [{ slots: [label('a'), label('b'), label('c'), label('d')] }] } };
+    const result = fitToGridWithOrigins(preset, target);
+    expect(result.config.pages).toHaveLength(1);
+    expect(result.config.pages[0].slots.some(s => s.auto)).toBe(false);
+  });
+
+  it('never writes an auto key into the stored preset', () => {
+    const preset: FitGridPreset = { cols: 4, rows: 1, deck: { pages: [{ slots: [label('a')] }, { slots: [label('b')] }] } };
+    fitToGridWithOrigins(preset, target);
+    expect(JSON.stringify(preset.deck)).not.toContain('auto');
+  });
+});
+
+describe('fitToGridWithOrigins - display-less surface (pageNav false)', () => {
+  const pedal: FitGridTarget = { cols: 3, rows: 1, kind: 'physical', pageNav: false };
+
+  it('leaves a multi-page deck exactly as authored: no auto nav, every key keeps its meaning', () => {
+    const preset: FitGridPreset = {
+      cols: 3, rows: 1,
+      deck: { pages: [{ slots: [label('A'), label('B'), label('C')] }, { slots: [label('D'), label('E'), label('F')] }] },
+    };
+    const { config } = fitToGridWithOrigins(preset, pedal);
+    expect(config.pages.map(p => p.slots.map(s => s.label))).toEqual([['A', 'B', 'C'], ['D', 'E', 'F']]);
+    expect(config.pages.flatMap(p => p.slots).some(s => s.auto)).toBe(false);
+  });
+
+  it('still chunks an overflowing page with its own nav', () => {
+    const preset: FitGridPreset = { cols: 5, rows: 1, deck: { pages: [{ slots: [label('a'), label('b'), label('c'), label('d'), label('e')] }] } };
+    expect(fitToGridWithOrigins(preset, pedal).config.pages).toHaveLength(3);
   });
 });

@@ -49,6 +49,18 @@ interface PanelActionsTrayProps {
   onSentry?: () => void;
 }
 
+function PanelAddWidgetTile({ onPress }: { onPress: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <IconLabelButton
+      className={styles.tile}
+      icon={<Plus />}
+      label={t('panel.actions.addWidget')}
+      onPress={onPress}
+    />
+  );
+}
+
 // The iOS home-indicator / Android gesture-nav handoff band, in CSS px.
 const PHONE_SYSTEM_BAND_PX = 28;
 
@@ -166,12 +178,7 @@ export function PanelActionsTray({
       </div>
     )}
     <div ref={rowRef} className={styles.actionRow} data-compact={compact ? 'true' : undefined}>
-      <IconLabelButton
-        className={styles.tile}
-        icon={<Plus />}
-        label={t('panel.actions.addWidget')}
-        onPress={() => { onAddWidget(); onClose(); }}
-      />
+      <PanelAddWidgetTile onPress={() => { onAddWidget(); onClose(); }} />
       {onTheme && (
         <IconLabelButton
           className={styles.tile}

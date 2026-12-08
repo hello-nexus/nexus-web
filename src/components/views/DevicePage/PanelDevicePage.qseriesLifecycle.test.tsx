@@ -117,7 +117,9 @@ vi.mock('./PanelEmbedFrame', () => ({
   PanelEmbedFrame: () => <div data-testid="embed" />,
 }));
 vi.mock('./QSeriesCoolerSettings', () => ({
-  QSeriesCoolerSettings: () => <div data-testid="cooler-settings" />,
+  QSeriesCoolerSettings: ({ refreshNonce }: { refreshNonce?: number }) => (
+    <div data-testid="cooler-settings" data-refresh-nonce={refreshNonce} />
+  ),
 }));
 vi.mock('../../common/Toast/Toast', () => ({
   useToast: () => ({ push: toastPushMock }),
@@ -286,6 +288,17 @@ describe('PanelDevicePage Q-series panel lifecycle', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: REBOOT_CONFIRM }));
     await waitFor(() => expect(rebootQSeriesPanelMock).toHaveBeenCalledTimes(1));
+  });
+
+  it('tells the cooler settings to re-read after Reset hardware (NEX-667)', async () => {
+    render(<PanelDevicePage device={Q60_DEVICE} />);
+    await openSettingsTab();
+    const before = (await screen.findByTestId('cooler-settings')).getAttribute('data-refresh-nonce');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'devices.panels.resetHardware.button' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'devices.panels.resetHardware.confirmButton' }));
+
+    await waitFor(() => expect(screen.getByTestId('cooler-settings').getAttribute('data-refresh-nonce')).not.toBe(before));
   });
 
   it('requires the confirm before factory resetting', async () => {

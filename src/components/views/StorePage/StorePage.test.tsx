@@ -723,7 +723,7 @@ describe('StorePage sign-in', () => {
   it('signs the whole app in, not just the install: the shared account state is refreshed', async () => {
     installStoreApp.mockResolvedValueOnce({ appId: app.id, version: '1.0.2', ok: false, reason: 'sign_in_required' });
     installStoreApp.mockResolvedValueOnce({ appId: app.id, version: '1.0.2', ok: true });
-    const accounts = { activeAccountId: null, activeAccount: null, refresh: vi.fn().mockResolvedValue(undefined) };
+    const accounts = { activeAccountId: null, activeAccount: null, loaded: true, refresh: vi.fn().mockResolvedValue(undefined) };
     render(<StorePage tab={app.id} onTabChange={vi.fn()} accounts={accounts} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'store.install' }));

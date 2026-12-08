@@ -42,6 +42,7 @@ vi.mock('../../../hooks/useAudioState', () => ({
 
 vi.mock('../../../hooks/useMultiplexSocket', () => ({
   useTopicCallback: vi.fn(),
+  useMultiplex: () => null,
   useTopic: vi.fn(() => null),
 }));
 
@@ -532,6 +533,15 @@ describe('LightingPage selection in a drive-everything mode', () => {
     await findByLabelText('lighting.pane.selectAllControlled');
     expect(queryByLabelText('lighting.pane.collapseGroups')).toBeNull();
     expect(queryByLabelText('lighting.pane.expandGroups')).toBeNull();
+  });
+
+  it('the collapsed strip shows the device count the expanded title shows, not the selection', async () => {
+    localStorage.setItem('nexus.lighting.devicesCollapsed', 'true');
+    localStorage.setItem('nexus.lighting.pinSelection', JSON.stringify(['dev-b']));
+    const { findByRole, getByRole } = renderPage();
+    await findByRole('button', { name: 'Device A' });
+    const strip = getByRole('list', { name: 'lighting.rightPane.devices' }).parentElement!;
+    expect(strip.firstElementChild!.textContent).toBe(String(devicesRef.current.length));
   });
 
   it('a square in the collapsed strip opens the Devices column with only that device selected', async () => {

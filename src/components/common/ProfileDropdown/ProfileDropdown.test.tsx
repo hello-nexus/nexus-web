@@ -30,6 +30,9 @@ function buildProfiles(overrides: Partial<UseProfilesResult> = {}): UseProfilesR
   return {
     profiles: [PROFILE_A, PROFILE_B],
     activeId: 'a',
+    libraryDecisionAccountId: null,
+    libraryRestorePending: false,
+    forAccountId: null,
     switchProfile: vi.fn().mockResolvedValue(null),
     createProfile: vi.fn().mockResolvedValue(ok(PROFILE_A)),
     renameProfile: vi.fn().mockResolvedValue(ok(PROFILE_A)),
@@ -84,6 +87,48 @@ describe('ProfileDropdown create dialog', () => {
     await waitFor(() => expect(profiles.createProfile).toHaveBeenCalledWith('Streaming'));
     await waitFor(() => expect(screen.getByText('profile.duplicateName')).toBeInTheDocument());
     expect(screen.getByLabelText('profile.createPrompt')).toBeInTheDocument();
+  });
+});
+
+describe('ProfileDropdown refused create', () => {
+  const submit = async (profiles: UseProfilesResult) => {
+    openDropdown(profiles);
+    fireEvent.click(screen.getByRole('button', { name: /profile.create/ }));
+    fireEvent.change(screen.getByLabelText('profile.createPrompt'), { target: { value: 'Streaming' } });
+    fireEvent.click(screen.getByRole('button', { name: 'confirm.ok' }));
+    await waitFor(() => expect(profiles.createProfile).toHaveBeenCalledWith('Streaming'));
+  };
+
+  it('keeps the dialog and the typed name and says so when the request failed', async () => {
+    const profiles = buildProfiles({ createProfile: vi.fn().mockResolvedValue({ status: 0, body: null }) });
+    await submit(profiles);
+
+    await waitFor(() => expect(screen.getByText('profile.createFailed')).toBeInTheDocument());
+    expect(screen.getByLabelText('profile.createPrompt')).toHaveValue('Streaming');
+    expect(profiles.switchProfile).not.toHaveBeenCalled();
+  });
+
+  it('keeps the dialog open without an inline error for a pending restore, whose notice is the toast', async () => {
+    const profiles = buildProfiles({ createProfile: vi.fn().mockResolvedValue({ status: 409, body: { error: true, msg: 'library_restore_pending' } }) });
+    await submit(profiles);
+
+    expect(await screen.findByLabelText('profile.createPrompt')).toHaveValue('Streaming');
+    expect(screen.queryByText('profile.createFailed')).toBeNull();
+  });
+});
+
+describe('ProfileDropdown while the profiles are being restored', () => {
+  it('says so and blocks create, so nothing can be refused', () => {
+    openDropdown(buildProfiles({ profiles: [], libraryRestorePending: true }));
+
+    expect(screen.getByText('profile.library.restoring.title')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /profile.create/ })).toBeDisabled();
+  });
+
+  it('shows no restore line when the flag is false', () => {
+    openDropdown(buildProfiles());
+
+    expect(screen.queryByText('profile.library.restoring.title')).toBeNull();
   });
 });
 
@@ -145,5 +190,30 @@ describe('ProfileDropdown account entry', () => {
 
     expect(onNavigateAccount).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('nicola')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProfileDropdown per-account locks', () => {
+  const session = { supported: true, userId: 'S-std', displayName: 'Std', isAdmin: false, assignedProfileId: null };
+  const owned = [{ profileId: 'b', userId: 'S-admin', displayName: 'Admin', accountAvailable: true }];
+
+  it('shows a lock on a profile assigned to someone else and does not switch to it', () => {
+    const profiles = buildProfiles({ session, assignments: owned });
+    openDropdown(profiles);
+
+    expect(screen.getByRole('img', { name: 'settings.profiles.assign.lockedLabel' })).toBeInTheDocument();
+    const row = screen.getByText('Work').closest('button')!;
+    expect(row).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(row);
+    expect(profiles.switchProfile).not.toHaveBeenCalled();
+  });
+
+  it('shows no lock to an admin and switches normally', () => {
+    const profiles = buildProfiles({ session: { ...session, isAdmin: true, userId: 'S-admin' }, assignments: owned });
+    openDropdown(profiles);
+
+    expect(screen.queryByRole('img', { name: 'settings.profiles.assign.lockedLabel' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Work'));
+    expect(profiles.switchProfile).toHaveBeenCalledWith('b');
   });
 });

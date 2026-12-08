@@ -134,7 +134,8 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
   const deck = decks.find(d => d.serial === serial) ?? null;
   useReportDeviceWaiting(!deck);
   const instanceId = serial ? `streamdeck:${serial}` : null;
-  const instanceGrid = useMemo(() => ({ cols: deck?.cols ?? 0, rows: deck?.rows ?? 0, dials: deck?.encoders ?? 0 }), [deck?.cols, deck?.rows, deck?.encoders]);
+  // A model with no key screens (the pedal) has no format; its keys are inputs, never page nav.
+  const instanceGrid = useMemo(() => ({ cols: deck?.cols ?? 0, rows: deck?.rows ?? 0, dials: deck?.encoders ?? 0, pageNav: deck?.format !== '' }), [deck?.cols, deck?.rows, deck?.encoders, deck?.format]);
   const instance = useDeckInstance(instanceId, 'physical', instanceGrid, tab === 'customize');
   const target = instance.target;
 
@@ -593,7 +594,8 @@ export function StreamDeckDevicePage({ device }: StreamDeckDevicePageProps) {
                           pageCount={pageCount}
                           currentPage={page}
                           onSelectPage={onSelectPage}
-                          onAddPage={() => { if (pageCount >= MAX_DECK_PAGES) return; target.addPage(); onSelectPage(pageCount); }}
+                          addDisabled={target.authoredPageCount >= MAX_DECK_PAGES}
+                          onAddPage={() => { const added = target.addPage(); if (added >= 0) onSelectPage(added); }}
                           onRemoveCurrentPage={() => onSelectPage(target.removePage(page))}
                           currentPageHasContent={pageHasContent(target.config.pages[page] ?? { slots: [] })}
                           removeCount={target.removePageKeyCount(page)}

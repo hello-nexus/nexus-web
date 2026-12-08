@@ -30,6 +30,8 @@ import { LianLiWirelessFansTab, fanTypeKey, isFanDevice, isHydroShiftDevice } fr
 import { LianLiWirelessCoolingTab } from './LianLiWirelessCoolingTab';
 import { CoolingPageShortcut, LightingPageShortcut } from './CoolingPageLink';
 import type { DashboardSectionNavigate } from '../../../panel/engine/panelLayoutHelpers';
+import { useRevealForAnchors } from '../../../search/scroll';
+import { isLianLiChainLightingAnchor } from './lianliChainUtils';
 import { lianLiFlexCoolingAnchors, lianLiFlexLightingAnchors, lianLiWirelessCoolingAnchors, lianLiWirelessLightingAnchors } from '../../../lib/pageAnchors';
 import { LianLiWirelessLightingTab } from './LianLiWirelessLightingTab';
 import { LianLiWirelessScreenTab } from './LianLiWirelessScreenTab';
@@ -88,6 +90,8 @@ export function LianLiWirelessDevicePage({ onSectionNavigate, flex = false }: Li
   const appliedSeqRef = useRef(0);
   const [linkStatus, setLinkStatus] = useState<LianLiWirelessLinkStatus | undefined>(undefined);
   const [activeTab, setActiveTab] = useState<LianLiWirelessTab>('fans');
+  // A deep link to a chain's look (the Lighting page's cards) opens the tab that holds it.
+  useRevealForAnchors(isLianLiChainLightingAnchor, () => setActiveTab('lighting'));
   // A sync write changes each unit's own look, so the Lighting tab re-reads the units after it.
   const [lightingRev, setLightingRev] = useState(0);
   const onSyncWritten = useCallback(() => setLightingRev(r => r + 1), []);

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { ChevronDown, Plus, UsersRound, UserRound, LogIn } from 'lucide-react';
+import { ChevronDown, Lock, Plus, UsersRound, UserRound, LogIn } from 'lucide-react';
 import classNames from 'classnames';
 import { useTranslation } from '../../../lib/i18n';
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
@@ -11,11 +11,15 @@ import type { UseProfilesResult } from '../../../hooks/useProfiles';
 import type { Preferences } from '../../../api/profiles';
 import { savePreferences } from '../../../api/profiles';
 import { isProfileNameTaken } from '../../../hooks/profileNameUtils';
+import { assignmentFor, isLockedForSession, lockTooltipKey } from '../../views/SettingsView/profileAssignmentUtils';
 import { PromptModal } from '../PromptModal/PromptModal';
 import styles from './ProfileDropdown.module.scss';
 
 interface ProfileDropdownProps {
   profiles: UseProfilesResult;
+  /** The profiles on this PC belong to another account and are hidden until the signed-in account decides. */
+  libraryDecisionPending?: boolean;
+  onDecideLibrary?: () => void;
   onPreferencesChanged: (prefs: Preferences) => void;
   onNavigateSettings: () => void;
   // Cloud account management page (distinct from in-app profiles above).
@@ -40,7 +44,7 @@ interface ProfileDropdownProps {
 }
 
 export function ProfileDropdown({
-  profiles, onPreferencesChanged, onNavigateSettings, onNavigateAccount,
+  profiles, libraryDecisionPending = false, onDecideLibrary, onPreferencesChanged, onNavigateSettings, onNavigateAccount,
   accountAvatarUrl, accountInitial, accountUsername, signedIn = false,
   compact = false, variant = 'sidebar',
 }: ProfileDropdownProps) {
@@ -55,6 +59,8 @@ export function ProfileDropdown({
 
   const handleSwitch = useCallback((id: string) => {
     if (id === profiles.activeId) return;
+    // Matches the Settings page: a locked row never fires; the service still enforces it.
+    if (isLockedForSession(profiles.session, assignmentFor(profiles.assignments ?? [], id))) return;
     // Close the dropdown immediately rather than waiting on switchProfile,
     // which only flips the active highlight once the server confirms.
     setOpen(false);
@@ -79,6 +85,10 @@ export function ProfileDropdown({
     const result = await profiles.createProfile(name);
     if (result.body?.msg === 'profile_name_taken') {
       return t('profile.duplicateName');
+    }
+    if (result.status < 200 || result.status >= 300) {
+      // The dialog stays open with the typed name. A pending restore already raised its notice; anything else says so here.
+      return result.body?.msg === 'library_restore_pending' ? undefined : t('profile.createFailed');
     }
     setCreateOpen(false);
 
@@ -202,18 +212,37 @@ export function ProfileDropdown({
           )}
           <div className={styles.groupLabel}>{t('profile.header')}</div>
           <div className={styles.profileList}>
-            {profiles.profiles.map(p => (
-              <button key={p.id} type="button"
-                className={classNames(styles.profileItem, { [styles.profileActive]: p.id === profiles.activeId })}
-                onClick={() => handleSwitch(p.id)}>
-                <span className={styles.profileDot} />
-                <span className={styles.profileName}>{p.name}</span>
+            {libraryDecisionPending && (
+              <button type="button" className={styles.profileItem} onClick={() => { setOpen(false); onDecideLibrary?.(); }}>
+                <span className={styles.profileName}>{t('profile.library.decision.pending.title')}</span>
               </button>
-            ))}
+            )}
+            {profiles.libraryRestorePending && (
+              <div className={styles.profileItem} role="status">
+                <span className={styles.profileName}>{t('profile.library.restoring.title')}</span>
+              </div>
+            )}
+            {profiles.profiles.map(p => {
+              const assignment = assignmentFor(profiles.assignments ?? [], p.id);
+              const locked = isLockedForSession(profiles.session, assignment);
+              const item = (
+                <button key={p.id} type="button"
+                  className={classNames(styles.profileItem, { [styles.profileActive]: p.id === profiles.activeId, [styles.profileLocked]: locked })}
+                  aria-disabled={locked || undefined}
+                  onClick={() => handleSwitch(p.id)}>
+                  <span className={styles.profileDot} />
+                  <span className={styles.profileName}>{p.name}</span>
+                  {locked && <Lock size={12} className={styles.profileLockIcon} role="img" aria-label={t('settings.profiles.assign.lockedLabel')} />}
+                </button>
+              );
+              return locked
+                ? <HoverTooltip key={p.id} body={t(lockTooltipKey(profiles.session), { name: assignment?.displayName ?? '' })} side="left">{item}</HoverTooltip>
+                : item;
+            })}
           </div>
           <MenuDivider />
           <div className={styles.actions}>
-            <button type="button" className={styles.actionBtn} onClick={handleCreate} disabled={atLimit}>
+            <button type="button" className={styles.actionBtn} onClick={handleCreate} disabled={atLimit || libraryDecisionPending || profiles.libraryRestorePending}>
               <Plus size={14} /> {t('profile.create')}
             </button>
             <button type="button" className={styles.actionBtn} onClick={handleManage}>

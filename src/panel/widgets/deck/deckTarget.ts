@@ -5,7 +5,7 @@
 import type { DeckPresetFull } from '../../../api/deck';
 import type { DeckConfig, DeckDial, DeckSlot, DeckTitleStyle } from './types';
 import {
-  addPage, countConfiguredDials, countConfiguredSlots, removePage, resolveViewDials, resolveViewSlots, swapDialsAt, swapSlots, updateDialAt, updateSlotAt, fitToGridWithOrigins,
+  addPage, countConfiguredDials, countConfiguredSlots, removePage, resolveViewDials, resolveViewSlots, swapDialsAt, swapSlots, updateDialAt, updateSlotAt, fitToGridWithOrigins, mapGotoTargets, MAX_DECK_PAGES,
   type DepthCount, type FittedSlotOrigin,
 } from './deckLayout';
 
@@ -31,13 +31,24 @@ export interface DeckTarget {
   /** A folder without its own dials writes a copy of the enclosing level's set. */
   updateDial(page: number, folderPath: readonly number[], dialIndex: number, next: DeckDial): void;
   swapDials(page: number, folderPath: readonly number[], from: number, to: number): void;
-  /** Appends a new (fitted-space-empty) page to the AUTHORED preset. */
-  addPage(): void;
+  /**
+   * Appends a new empty page to the AUTHORED preset and returns the fitted
+   * index of its first chunk (adding it re-chunks the old last page, so the
+   * new page is not at the old fitted count), or -1 at the page cap.
+   */
+  addPage(): number;
+  /**
+   * Per AUTHORED page, the fitted index of its first chunk. A goto key edited
+   * through this target speaks fitted indices (what the deck shows); updateSlot
+   * maps them back to authored pages before saving.
+   */
+  authoredPageStarts: number[];
   /**
    * Removes the authored page that produced fitted page `page` (removing any
    * of its overflow chunks removes the whole authored page) and returns the
-   * fitted page index to select next - the last fitted chunk of the
-   * preceding authored page, never one still inside the group just removed.
+   * fitted page index to select next, taken from the layout AFTER the removal:
+   * the last chunk of the preceding authored page, never one still inside the
+   * group just removed.
    */
   removePage(page: number): number;
   /**
@@ -109,7 +120,7 @@ function authoredDepthCount(fitted: Pick<DeckTarget, 'kind' | 'keyCount'>, autho
  */
 export function makePresetDeckTarget(
   presetIn: DeckPresetFull,
-  instanceGrid: { cols: number; rows: number; dials?: number },
+  instanceGrid: { cols: number; rows: number; dials?: number; pageNav?: boolean },
   kind: 'widget' | 'physical',
   save: (next: DeckConfig) => void,
 ): DeckTarget {
@@ -123,7 +134,7 @@ export function makePresetDeckTarget(
   const authoredKeyCount = preset.cols * preset.rows;
   const fitted = fitToGridWithOrigins(
     { cols: preset.cols, rows: preset.rows, deck: preset.deck },
-    { cols: instanceGrid.cols, rows: instanceGrid.rows, kind },
+    { cols: instanceGrid.cols, rows: instanceGrid.rows, kind, pageNav: instanceGrid.pageNav },
   );
   const target: Pick<DeckTarget, 'kind' | 'keyCount'> = { kind, keyCount: instanceGrid.cols * instanceGrid.rows };
 
@@ -137,6 +148,11 @@ export function makePresetDeckTarget(
   // saved deck with sparse holes) a write to one of them.
   const authoredCountFor = (...rootIndices: number[]) =>
     authoredDepthCount(target, Math.max(authoredKeyCount, target.keyCount, ...rootIndices.map(i => i + 1)));
+
+  // The inspector edits the fitted slot, whose goto targets are fitted page
+  // indices; the stored preset holds authored page indices.
+  const toAuthoredGoto = (slot: DeckSlot): DeckSlot =>
+    mapGotoTargets([slot], t => fitted.pageOrigins[t] ?? t)[0];
 
   const dialCount = instanceGrid.dials ?? 0;
   // Dials live on the authored page a fitted chunk came from (every chunk carries the same set).
@@ -159,7 +175,7 @@ export function makePresetDeckTarget(
       if (!origin || origin.kind === 'auto') return;
       const authoredFolderPath = folderPath.length === 0 ? [] : [origin.slotIndex, ...folderPath.slice(1)];
       const authoredSlotIndex = folderPath.length === 0 ? origin.slotIndex : slotIndex;
-      save(updateSlotAt(preset.deck, origin.page, authoredFolderPath, authoredSlotIndex, next, authoredCountFor(origin.slotIndex)));
+      save(updateSlotAt(preset.deck, origin.page, authoredFolderPath, authoredSlotIndex, toAuthoredGoto(next), authoredCountFor(origin.slotIndex)));
     },
     swapSlots(page, folderPath, from, to) {
       const rootFrom = folderPath.length === 0 ? from : folderPath[0];
@@ -189,12 +205,22 @@ export function makePresetDeckTarget(
       if (nextConfig !== preset.deck) save(nextConfig);
     },
     addPage() {
-      save(addPage(preset.deck));
+      if (preset.deck.pages.length >= MAX_DECK_PAGES) return -1;
+      const nextDeck = addPage(preset.deck);
+      save(nextDeck);
+      const after = fitToGridWithOrigins({ cols: preset.cols, rows: preset.rows, deck: nextDeck }, { cols: instanceGrid.cols, rows: instanceGrid.rows, kind, pageNav: instanceGrid.pageNav });
+      return after.pageStarts[nextDeck.pages.length - 1] ?? 0;
     },
+    authoredPageStarts: fitted.pageStarts,
     removePage(page) {
       const authoredPage = fitted.pageOrigins[page] ?? 0;
-      save(removePage(preset.deck, authoredPage));
-      return Math.max(0, fitted.pageOrigins.indexOf(authoredPage) - 1);
+      const nextDeck = removePage(preset.deck, authoredPage);
+      save(nextDeck);
+      if (nextDeck === preset.deck) return page;
+      const after = fitToGridWithOrigins({ cols: preset.cols, rows: preset.rows, deck: nextDeck }, { cols: instanceGrid.cols, rows: instanceGrid.rows, kind, pageNav: instanceGrid.pageNav });
+      // Removing the first authored page lands on the new first page's first chunk; otherwise on the last chunk of the page before it.
+      const previous = authoredPage === 0 ? 0 : after.pageOrigins.lastIndexOf(authoredPage - 1);
+      return Math.min(Math.max(0, previous), after.config.pages.length - 1);
     },
     removePageKeyCount(page) {
       const authoredPage = fitted.pageOrigins[page] ?? 0;

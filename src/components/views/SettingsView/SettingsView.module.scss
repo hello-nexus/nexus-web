@@ -293,6 +293,22 @@
   }
 }
 
+.profileCard.profileCardLocked {
+  cursor: not-allowed;
+}
+
+.profileAssignee {
+  @include text-button;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-dim);
+}
+
+.profileLock {
+  display: inline-flex;
+  margin-right: 0.35rem;
+}
+
 .profileInfo {
   display: flex;
   align-items: center;

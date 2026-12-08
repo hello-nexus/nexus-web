@@ -46,7 +46,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
   const { t } = useTranslation();
   const { settings, update } = useUiSettings();
   const { unified } = useUnifiedDevices(isOpen);
-  const { profiles, activeId, switchProfile } = useProfiles(isOpen);
+  const { profiles, activeId, switchProfile, libraryDecisionAccountId } = useProfiles(isOpen);
   const { push } = useToastSafe();
   const panel = usePanelToggles(isOpen);
   const live = useSearchLiveState(isOpen && online);
@@ -109,11 +109,12 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
 
   const ctx = useMemo<CommandContext>(() => ({
     t, online, devices, settings, updateSettings: update, host, close, panel, platform, live,
-    profiles: profiles.map((p) => ({ id: p.id, name: p.name })),
-    activeProfileId: activeId,
+    // Another account's profiles are never offered; the service sends none, and this keeps a list it did send earlier out too.
+    profiles: libraryDecisionAccountId ? [] : profiles.map((p) => ({ id: p.id, name: p.name })),
+    activeProfileId: libraryDecisionAccountId ? '' : activeId,
     switchProfile: (id) => { void switchProfile(id); },
     notify: (title) => push({ title }),
-  }), [t, online, devices, settings, update, host, close, panel, platform, live, profiles, activeId, switchProfile, push]);
+  }), [t, online, devices, settings, update, host, close, panel, platform, live, profiles, activeId, libraryDecisionAccountId, switchProfile, push]);
 
   // marketTick busts the memo when the marketplace registry refreshes (the
   // installed-apps source reads a module cache that isn't part of ctx).

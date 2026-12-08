@@ -8,10 +8,16 @@ const DOMAIN_DEBOUNCE_MS = 250;
 const LIVE_REFRESH_MS = 5000;
 // A domain that still sits inside the last fetched (or in-flight) window,
 // extended by this much past its end, is served from that fetch. The periodic
-// refresh re-covers the current domain every LIVE_REFRESH_MS, so a following
-// chart, whose end advances one live-tail poll per tick (LIVE_TAIL_POLL_MS in
-// useMetricHistory), never reaches the slack; only a real pan or zoom does.
+// refresh extends the coverage to the current domain end every LIVE_REFRESH_MS,
+// so a following chart, whose end advances one live-tail poll per tick
+// (LIVE_TAIL_POLL_MS in useMetricHistory), never reaches the slack; only a real
+// pan or zoom does.
 const COVERAGE_SLACK_MS = 3 * LIVE_REFRESH_MS;
+
+// Asked for per fetch so a long window keeps its older sessions; an older
+// service clamps the ask to this lower ceiling.
+const SESSION_LIMIT = 5000;
+const LEGACY_SESSION_CLAMP = 500;
 
 /** A session from the range query, flagged when it was still running at fetch time. */
 export interface FpsOverlaySession extends FpsRangeSession {
@@ -20,7 +26,28 @@ export interface FpsOverlaySession extends FpsRangeSession {
 
 export interface UseFpsSessionsInRangeResult {
   sessions: FpsOverlaySession[];
+  /** Set when the reply was cut at the service's limit (newest first): the
+   *  sessions are only complete from this instant on, so earlier fps points
+   *  cannot be judged against them. Null when the reply is complete. */
+  completeFromMs: number | null;
   loading: boolean;
+}
+
+/** The instant a limit-cut reply stops being complete, or null for a whole reply. */
+export function completeFromOf(sessions: readonly FpsRangeSession[]): number | null {
+  if (sessions.length === 0 || (sessions.length !== SESSION_LIMIT && sessions.length !== LEGACY_SESSION_CLAMP)) return null;
+  return Math.min(...sessions.map(s => s.startedUtcMs));
+}
+
+/** Folds a live-tail reply into the cached list by session id, newest first,
+ *  re-flagging which session is still running. */
+export function mergeTailSessions(cached: readonly FpsOverlaySession[], tail: readonly FpsRangeSession[], nowMs: number): FpsOverlaySession[] {
+  const byId = new Map<string, FpsRangeSession>();
+  for (const s of cached) byId.set(s.id, s);
+  for (const s of tail) byId.set(s.id, s);
+  return [...byId.values()]
+    .sort((a, b) => b.startedUtcMs - a.startedUtcMs)
+    .map(s => ({ ...s, inProgress: nowMs - s.endedUtcMs <= LIVE_REFRESH_MS }));
 }
 
 function sameSessions(a: readonly FpsOverlaySession[], b: readonly FpsOverlaySession[]): boolean {
@@ -41,13 +68,15 @@ function withinWindow(window: readonly [number, number] | null, from: number, to
 /**
  * FPS sessions overlapping `domain`, for the Monitoring chart's FPS overlay.
  * Fetches when the domain leaves the window the last response covered and
- * refreshes that window quietly every LIVE_REFRESH_MS so a session that just
- * started or ended shows up without a poll per chart tick. The session still
+ * every LIVE_REFRESH_MS fetches only the live tail, merges it into the cached
+ * list and extends the coverage, so a session that just started or ended shows
+ * up without a poll per chart tick. The session still
  * running at fetch time is flagged so the overlay can treat it as open-ended
  * between refreshes.
  */
 export function useFpsSessionsInRange(domain: readonly [number, number], enabled: boolean): UseFpsSessionsInRangeResult {
   const [sessions, setSessions] = useState<FpsOverlaySession[]>([]);
+  const [completeFromMs, setCompleteFromMs] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const seqRef = useRef(0);
   const mountedRef = useRef(true);
@@ -65,7 +94,7 @@ export function useFpsSessionsInRange(domain: readonly [number, number], enabled
     inFlightRef.current = [from, to];
     if (!quiet) setLoading(true);
     void (async () => {
-      const result = await fetchFpsSessionsInRange(from, to);
+      const result = await fetchFpsSessionsInRange(from, to, SESSION_LIMIT);
       if (!mountedRef.current || seq !== seqRef.current) return;
       inFlightRef.current = null;
       if (result !== null) coveredRef.current = [from, to];
@@ -75,6 +104,7 @@ export function useFpsSessionsInRange(domain: readonly [number, number], enabled
         inProgress: nowMs - s.endedUtcMs <= LIVE_REFRESH_MS,
       }));
       setSessions(prev => (sameSessions(prev, next) ? prev : next));
+      setCompleteFromMs(completeFromOf(next));
       if (!quiet) setLoading(false);
     })();
   }, []);
@@ -86,6 +116,7 @@ export function useFpsSessionsInRange(domain: readonly [number, number], enabled
       coveredRef.current = null;
       inFlightRef.current = null;
       setSessions([]);
+      setCompleteFromMs(null);
       setLoading(false);
       return;
     }
@@ -106,14 +137,36 @@ export function useFpsSessionsInRange(domain: readonly [number, number], enabled
   const domainRef = useRef<readonly [number, number]>(domain);
   useEffect(() => { domainRef.current = [from, to]; }, [from, to]);
 
+  // The periodic refresh asks only for the live tail and folds it into the
+  // cached list, so the big-limit fetch of the whole window runs on a domain
+  // change alone. Without a successful first fetch it retries the whole window.
+  const refreshTail = useCallback(() => {
+    const covered = coveredRef.current;
+    const [f, t] = domainRef.current;
+    if (covered === null) {
+      load(f, t, true);
+      return;
+    }
+    const nowMs = Date.now();
+    if (t < nowMs - COVERAGE_SLACK_MS) return;
+    const seq = seqRef.current;
+    void (async () => {
+      const tailFrom = Math.max(covered[0], Math.min(covered[1], nowMs - COVERAGE_SLACK_MS));
+      const result = await fetchFpsSessionsInRange(tailFrom, nowMs);
+      if (!mountedRef.current || seq !== seqRef.current || result === null || coveredRef.current === null) return;
+      coveredRef.current = [coveredRef.current[0], Math.max(coveredRef.current[1], t)];
+      setSessions(prev => {
+        const next = mergeTailSessions(prev, result.sessions, Date.now());
+        return sameSessions(prev, next) ? prev : next;
+      });
+    })();
+  }, [load]);
+
   useEffect(() => {
     if (!enabled) return;
-    const id = window.setInterval(() => {
-      const [f, t] = domainRef.current;
-      load(f, t, true);
-    }, LIVE_REFRESH_MS);
+    const id = window.setInterval(refreshTail, LIVE_REFRESH_MS);
     return () => window.clearInterval(id);
-  }, [enabled, load]);
+  }, [enabled, refreshTail]);
 
-  return { sessions, loading };
+  return { sessions, completeFromMs, loading };
 }

@@ -28,6 +28,7 @@ import { PrivacyHistoryModal } from './page/PrivacyHistoryModal';
 import { MonitoringEventsModal } from './page/MonitoringEventsModal';
 import { useEventKindVisibility } from './page/useEventKindVisibility';
 import { eventTooltipText } from './page/monitoringEventLabels';
+import { takeMonitoringRange } from './monitoringRangeNav';
 import { useMonitoringEvents } from '../../../hooks/useMonitoringEvents';
 import { useFpsSessionsInRange } from '../../../hooks/useFpsSessionsInRange';
 import { createCustomEvent, deleteCustomEvent, type TimelineEvent } from '../../../api/monitoringEvents';
@@ -191,10 +192,20 @@ export function MonitoringPage({ serviceOnline, connectionState, tab: urlTab, on
   const isMetricTab = tab !== 'detailed';
   const seriesQuery = isMetricTab ? seriesQueryFor(tab) + (fpsOverlayEnabled ? ',fps' : '') : '';
   const history = useMetricHistory(isMetricTab, seriesQuery);
+  const { onChartDragSelect, retentionKnown } = history;
+  // The range is applied only once the retention is known, so the box and the
+  // strip are framed against the same limit instead of the legacy fallback.
+  const [pendingRange] = useState(() => takeMonitoringRange());
+  const pendingRangeAppliedRef = useRef(false);
+  useEffect(() => {
+    if (!pendingRange || pendingRangeAppliedRef.current || !(retentionKnown || history.error)) return;
+    pendingRangeAppliedRef.current = true;
+    onChartDragSelect(pendingRange.from, pendingRange.to);
+  }, [pendingRange, onChartDragSelect, retentionKnown, history.error]);
   // Session ranges mask the overlay to actual game time (see
   // maskFpsPointsToSessions) - fetched only while the overlay is on, for
   // whatever window the chart currently shows.
-  const { sessions: fpsSessions } = useFpsSessionsInRange(history.domain, fpsOverlayEnabled);
+  const { sessions: fpsSessions, completeFromMs: fpsCompleteFromMs } = useFpsSessionsInRange(history.domain, fpsOverlayEnabled);
 
   const appsSeriesParam = isMetricTab ? appsSeriesParamFor(tab) : '';
   const appsWindow = useMetricHistoryApps(isMetricTab && appsSeriesParam !== '', appsSeriesParam, history.domain[0], history.domain[1], history.following);
@@ -585,6 +596,7 @@ export function MonitoringPage({ serviceOnline, connectionState, tab: urlTab, on
                 memoryTotalMb={memoryTotalMb}
                 fpsOverlayEnabled={fpsOverlayEnabled}
                 fpsSessions={fpsSessions}
+                fpsCompleteFromMs={fpsCompleteFromMs}
               />
               <div className={styles.listScroll}>
                 <ProcessListSection

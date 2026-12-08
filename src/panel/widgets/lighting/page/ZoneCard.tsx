@@ -310,6 +310,7 @@ export function ZoneCard({
   firmwareControlled,
   onTakeControl,
   onOpenDevicePage,
+  firmwareEffect,
   onOpenZoneSizes,
   needsLedCounts,
   groupMove,
@@ -380,8 +381,10 @@ export function ZoneCard({
   /** Present when the firmware mode driving this card can be handed back to
    *  Nexus (the Lian Li hub's per-LED "custom" mode). */
   onTakeControl?: () => void;
-  /** Opens the device page, where a firmware-owned card's own effect is set. */
+  /** Opens the device page, where a firmware-owned card's own effect is set. A card the engine drives gets the row too, for a device that also has built-in effects. */
   onOpenDevicePage?: () => void;
+  /** Localized name of the built-in effect a firmware-owned card plays; the badge tooltip names it. */
+  firmwareEffect?: string;
   /** Opens the Devices page, where an unsized OpenRGB header gets its LED count. Present only on a zero-LED card waiting for one. */
   onOpenZoneSizes?: () => void;
   /** A zero-LED card waiting for its LED counts on a surface that cannot open the Devices page, such as onboarding. */
@@ -534,6 +537,16 @@ export function ZoneCard({
     return organise;
   };
 
+  // Wording that promises a click is only for a badge that is one.
+  const badgeClickable = !!onOpenDevicePage;
+  const firmwareTooltipBody = firmwareEffect !== undefined
+    ? t(badgeClickable ? 'lighting.devices.firmwareEffectTooltipLink' : 'lighting.devices.firmwareEffectTooltip', { effect: firmwareEffect })
+    : device.devicePageReason === 'argbInput'
+      ? t(badgeClickable ? 'lighting.devices.devicePageArgbTooltipLink' : 'lighting.devices.devicePageArgbTooltip')
+      : device.devicePageReason === 'firmware'
+        ? t(badgeClickable ? 'lighting.devices.devicePageFirmwareTooltipLink' : 'lighting.devices.devicePageFirmwareTooltip')
+        : t(badgeClickable ? 'lighting.devices.firmwareTooltipLink' : 'lighting.devices.firmwareTooltip');
+
   const tunableCount = bulk ? bulk.tunableCount : (zoneCardSelectable(device) ? 1 : 0);
   const menuItems = (): DeviceMenuItem[] => {
     const items: DeviceMenuItem[] = [];
@@ -575,6 +588,14 @@ export function ZoneCard({
         icon: <Blend size={14} />,
         label: bulkMenuLabel(t, language, bulk && { count: tunableCount }, 'lighting.colorTuning.menu', 'lighting.colorTuning.menuCount'),
         onSelect: onOpenColorTuning,
+      });
+    }
+    if (onOpenDevicePage && !bulk) {
+      editors.push({
+        key: 'openDevicePage',
+        icon: <SlidersHorizontal size={14} />,
+        label: t('lighting.devices.menuOpenDevicePage'),
+        onSelect: onOpenDevicePage,
       });
     }
     if (onOpenKeyReactions) {
@@ -767,14 +788,17 @@ export function ZoneCard({
         {onOpenBinding ? (
           <Badge label={t('devices.lianli-wireless.unbound')} icon={<Link2Off size={11} />} compact color="var(--text-dim)" />
         ) : firmwareControlled ? (
-          <HoverTooltip
-            body={t(device.devicePageReason === 'argbInput' ? 'lighting.devices.devicePageArgbTooltip' : device.devicePageReason === 'firmware' ? 'lighting.devices.devicePageFirmwareTooltip' : 'lighting.devices.firmwareTooltip')}
-            side="top"
-          >
+          onOpenDevicePage ? (
             <span className={styles.deviceMetaBadge}>
-              <Badge label={t('lighting.devices.hardwareControlBadge')} icon={<Cpu size={11} />} compact color="var(--text-dim)" />
+              <Badge label={t('lighting.devices.hardwareControlBadge')} icon={<Cpu size={11} />} compact color="var(--text-dim)" tooltip={{ body: firmwareTooltipBody }} onClick={onOpenDevicePage} />
             </span>
-          </HoverTooltip>
+          ) : (
+            <HoverTooltip body={firmwareTooltipBody} side="top">
+              <span className={styles.deviceMetaBadge}>
+                <Badge label={t('lighting.devices.hardwareControlBadge')} icon={<Cpu size={11} />} compact color="var(--text-dim)" />
+              </span>
+            </HoverTooltip>
+          )
         ) : unavailable && onOpenZoneSizes ? (
           <button type="button" className={styles.deviceMetaLink} onClick={e => { e.stopPropagation(); onOpenZoneSizes(); }}>
             {t('lighting.devices.setLedCounts')}

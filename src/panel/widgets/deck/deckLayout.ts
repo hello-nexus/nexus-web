@@ -348,7 +348,18 @@ export function addPage(deck: DeckConfig): DeckConfig {
 /** Removes the page at `page`. No-op when it's the deck's only page. */
 export function removePage(deck: DeckConfig, page: number): DeckConfig {
   if (deck.pages.length <= 1) return deck;
-  return { ...deck, pages: deck.pages.filter((_, i) => i !== page) };
+  // A goto aimed past the removed page now points one page earlier; one aimed
+  // at it keeps its index (the page that took its place), clamped to the last
+  // remaining page.
+  const last = deck.pages.length - 2;
+  const shift = (t: number) => Math.min(t > page ? t - 1 : t, last);
+  return {
+    ...deck,
+    pages: deck.pages.filter((_, i) => i !== page).map(p => {
+      const slots = mapGotoTargets(p.slots, shift);
+      return slots === p.slots ? p : { ...p, slots };
+    }),
+  };
 }
 
 function slotHasContent(slot: DeckSlot): boolean {
@@ -410,7 +421,13 @@ export function countConfiguredSlots(slots: readonly DeckSlot[]): number {
 export const AUTO_SAVE_DEBOUNCE_MS = 1000;
 
 export interface FitGridPreset { cols: number; rows: number; deck: DeckConfig; }
-export interface FitGridTarget { cols: number; rows: number; kind: 'physical' | 'widget'; }
+/** `pageNav: false` (a display-less surface such as a pedal) skips the multi-page auto nav keys, so its keys keep their authored meaning; overflow chunking still gets its own nav. */
+export interface FitGridTarget { cols: number; rows: number; kind: 'physical' | 'widget'; pageNav?: boolean; }
+
+/** Goto dropdown entries, one per AUTHORED page: the value is the page's first fitted chunk and the number is that chunk's number in the page strip. */
+export function gotoPageOptions(pageStarts: readonly number[]): { value: string; n: number }[] {
+  return pageStarts.map(start => ({ value: String(start), n: start + 1 }));
+}
 
 /** Editable slot capacity of a folder at `depth` (0 = a page's root level), matching slotCountAtDepth's physical-Back-key reservation. */
 function fitFolderCapacity(kind: FitGridTarget['kind'], keyCount: number, depth: number): number {
@@ -450,50 +467,101 @@ const AUTO_ORIGIN: FittedSlotOrigin = { kind: 'auto' };
 
 interface FittedPageResult { page: DeckPage; origins: FittedSlotOrigin[]; }
 
+/** Root slot indices (within the first `limit` slots) holding a page key for `op`. */
+function ownPageKeyIndices(slots: readonly DeckSlot[], op: 'next' | 'prev', limit: number): Set<number> {
+  const found = new Set<number>();
+  for (let i = 0; i < limit; i++) {
+    const a = slots[i].action;
+    if (a?.type === 'page' && a.op === op) found.add(i);
+  }
+  return found;
+}
+
+const chunkHasAuthored = (r: FittedPageResult, indices: ReadonlySet<number>) =>
+  r.origins.some(o => o.kind === 'authored' && indices.has(o.slotIndex));
+
 /**
  * Fits one authored page's slots to a target key count T, chunking into
  * multiple pages with synthesized next/prev nav keys when the authored
- * content overflows T. Requires T >= 3 (room for prev + 1 content + next in
- * a middle chunk); a smaller T truncates instead of chunking, which never
- * happens for a real deck or widget grid (both bottom out at 4 keys).
+ * content overflows T. `hasPrevNeighbour` / `hasNextNeighbour` say the page
+ * has an authored page before / after it: its first chunk then reserves a
+ * prev key and its last chunk a next key even when nothing overflows, so
+ * every page is reachable by tap. A page's own page key suppresses the
+ * matching auto key only when it sits in the chunk that would carry it (own
+ * prev in the first chunk, own next in the last); otherwise the neighbour
+ * would be unreachable. Requires T >= 3 (room for prev + 1 content + next in
+ * a middle chunk); a smaller T truncates instead of chunking.
  */
-function fitPageWithOrigins(slots: readonly DeckSlot[], authoredPage: number, kind: FitGridTarget['kind'], keyCount: number): FittedPageResult[] {
+function fitPageWithOrigins(
+  slots: readonly DeckSlot[],
+  authoredPage: number,
+  kind: FitGridTarget['kind'],
+  keyCount: number,
+  hasPrevNeighbour: boolean,
+  hasNextNeighbour: boolean,
+): FittedPageResult[] {
   const trimLen = trimmedLength(slots);
   const content = slots.slice(0, trimLen).map(s => fitSlot(s, kind, keyCount, 1));
   const authoredAt = (i: number): FittedSlotOrigin => ({ kind: 'authored', page: authoredPage, slotIndex: i });
 
-  if (trimLen <= keyCount || keyCount < 3) {
+  if (keyCount < 3 || (trimLen <= keyCount && !hasPrevNeighbour && !hasNextNeighbour)) {
     return [{
       page: { slots: padSlots(content, keyCount) },
       origins: Array.from({ length: keyCount }, (_, i) => authoredAt(i)),
     }];
   }
 
-  const results: FittedPageResult[] = [{
-    page: { slots: [...content.slice(0, keyCount - 1), autoNextSlot()] },
-    origins: [...Array.from({ length: keyCount - 1 }, (_, i) => authoredAt(i)), AUTO_ORIGIN],
-  }];
-  let idx = keyCount - 1;
-  while (idx < trimLen) {
-    const remaining = trimLen - idx;
-    if (remaining <= keyCount - 1) {
-      const tailLen = trimLen - idx;
-      const origins = [AUTO_ORIGIN, ...Array.from({ length: tailLen }, (_, k) => authoredAt(idx + k))];
-      // Blank cells past the last real key on the closing chunk still belong
-      // to this authored page (room to add a new key there), never 'auto'.
-      while (origins.length < keyCount) origins.push(authoredAt(trimLen + (origins.length - 1 - tailLen)));
-      results.push({ page: { slots: padSlots([autoPrevSlot(), ...content.slice(idx, trimLen)], keyCount) }, origins });
-      idx = trimLen;
-    } else {
-      const chunk = content.slice(idx, idx + (keyCount - 2));
-      results.push({
-        page: { slots: [autoPrevSlot(), ...chunk, autoNextSlot()] },
-        origins: [AUTO_ORIGIN, ...Array.from({ length: keyCount - 2 }, (_, k) => authoredAt(idx + k)), AUTO_ORIGIN],
-      });
-      idx += keyCount - 2;
+  const chunkPage = (navPrev: boolean, navNext: boolean): FittedPageResult[] => {
+    const results: FittedPageResult[] = [];
+    let idx = 0;
+    while (results.length === 0 || idx < trimLen) {
+      const prev = results.length > 0 || navPrev;
+      const remaining = trimLen - idx;
+      const isLast = remaining <= keyCount - (prev ? 1 : 0) - (navNext ? 1 : 0);
+      const take = isLast ? remaining : keyCount - (prev ? 1 : 0) - 1;
+      const cells: DeckSlot[] = prev ? [autoPrevSlot()] : [];
+      const origins: FittedSlotOrigin[] = prev ? [AUTO_ORIGIN] : [];
+      for (let k = 0; k < take; k++) {
+        cells.push(content[idx + k]);
+        origins.push(authoredAt(idx + k));
+      }
+      idx += take;
+      if (isLast) {
+        // Blank cells past the last real key still belong to this authored
+        // page (room to add a new key there), never 'auto'.
+        const room = keyCount - (navNext ? 1 : 0);
+        let pad = 0;
+        while (cells.length < room) {
+          cells.push({});
+          origins.push(authoredAt(trimLen + pad++));
+        }
+        if (navNext) {
+          cells.push(autoNextSlot());
+          origins.push(AUTO_ORIGIN);
+        }
+      } else {
+        cells.push(autoNextSlot());
+        origins.push(AUTO_ORIGIN);
+      }
+      results.push({ page: { slots: cells }, origins });
+      if (isLast) break;
     }
+    return results;
+  };
+
+  const ownPrev = ownPageKeyIndices(slots, 'prev', trimLen);
+  const ownNext = ownPageKeyIndices(slots, 'next', trimLen);
+  let navPrev = hasPrevNeighbour && ownPrev.size === 0;
+  let navNext = hasNextNeighbour && ownNext.size === 0;
+  // Flags only ever turn on, so this settles in at most two extra passes.
+  for (;;) {
+    const results = chunkPage(navPrev, navNext);
+    const firstOk = !hasPrevNeighbour || navPrev || chunkHasAuthored(results[0], ownPrev);
+    const lastOk = !hasNextNeighbour || navNext || chunkHasAuthored(results[results.length - 1], ownNext);
+    if (firstOk && lastOk) return results;
+    if (!firstOk) navPrev = true;
+    if (!lastOk) navNext = true;
   }
-  return results;
 }
 
 /**
@@ -505,8 +573,30 @@ export function fitToGrid(preset: FitGridPreset, target: FitGridTarget): DeckCon
   return fitToGridWithOrigins(preset, target).config;
 }
 
+/** Rewrites the target of every `goto` page key in `slots`, folders included. Returns the same array when nothing changes; never mutates. */
+export function mapGotoTargets(slots: DeckSlot[], fn: (target: number) => number): DeckSlot[] {
+  let changed = false;
+  const next = slots.map(slot => {
+    let out = slot;
+    const a = slot.action;
+    if (a?.type === 'page' && a.op === 'goto' && a.target !== undefined) {
+      const target = fn(a.target);
+      if (target !== a.target) out = { ...out, action: { ...a, target } };
+    }
+    if (slot.folder) {
+      const inner = mapGotoTargets(slot.folder.slots, fn);
+      if (inner !== slot.folder.slots) out = { ...out, folder: { ...slot.folder, slots: inner } };
+    }
+    if (out !== slot) changed = true;
+    return out;
+  });
+  return changed ? next : slots;
+}
+
 export interface FitToGridResult {
   config: DeckConfig;
+  /** Per AUTHORED page: the fitted index of its first chunk (what a `goto` to it must show). */
+  pageStarts: number[];
   /** Per fitted page, per root-level slot index: where that key's content actually lives. */
   origins: FittedSlotOrigin[][];
   /** Per fitted page: which authored page it was chunked from. */
@@ -520,18 +610,42 @@ export interface FitToGridResult {
  */
 export function fitToGridWithOrigins(preset: FitGridPreset, target: FitGridTarget): FitToGridResult {
   const keyCount = target.cols * target.rows;
-  const perAuthoredPage = preset.deck.pages.map((p, authoredPage) => fitPageWithOrigins(p.slots, authoredPage, target.kind, keyCount)
+  const lastPage = preset.deck.pages.length - 1;
+  // Every page of a multi-page deck reaches its neighbours by tap: prev on
+  // all but the first page, next on all but the last. A page's own page key
+  // suppresses the matching auto key only in the chunk that would carry it
+  // (see fitPageWithOrigins). Fit-time only; the stored preset never holds
+  // these keys. Nav does not wrap (the first page has no prev, the last no
+  // next), same as overflow chunks. A target without pageNav skips this.
+  const pageNav = target.pageNav !== false;
+  const perAuthoredPage = preset.deck.pages.map((p, authoredPage) => fitPageWithOrigins(
+    p.slots, authoredPage, target.kind, keyCount,
+    pageNav && authoredPage > 0,
+    pageNav && authoredPage < lastPage,
+  )
     .map(r => (p.dials ? { ...r, page: { ...r.page, dials: p.dials } } : r)));
   const flat = perAuthoredPage.flat();
   if (flat.length === 0) {
     return {
+      pageStarts: [0],
       config: { pages: [{ slots: padSlots([], keyCount) }], defaultTitleStyle: preset.deck.defaultTitleStyle },
       origins: [Array.from({ length: keyCount }, () => AUTO_ORIGIN)],
       pageOrigins: [0],
     };
   }
+  const pageStarts: number[] = [];
+  perAuthoredPage.reduce((n, results) => { pageStarts.push(n); return n + results.length; }, 0);
+  // A goto target is an AUTHORED page index; once earlier pages split into
+  // chunks the displayed index of that page moves, so retarget it onto the
+  // page's first chunk. Fitted copy only; the stored preset keeps authored indices.
+  const retarget = (t: number) => pageStarts[t] ?? t;
+  const pages = flat.map(r => {
+    const slots = mapGotoTargets(r.page.slots, retarget);
+    return slots === r.page.slots ? r.page : { ...r.page, slots };
+  });
   return {
-    config: { pages: flat.map(r => r.page), defaultTitleStyle: preset.deck.defaultTitleStyle },
+    pageStarts,
+    config: { pages, defaultTitleStyle: preset.deck.defaultTitleStyle },
     origins: flat.map(r => r.origins),
     pageOrigins: perAuthoredPage.flatMap((results, authoredPage) => results.map(() => authoredPage)),
   };

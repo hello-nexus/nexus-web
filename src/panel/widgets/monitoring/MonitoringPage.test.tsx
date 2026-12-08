@@ -6,6 +6,7 @@ import type { GpuComponent } from '../../../lib/gpuResolver';
 import type { AppWindowSeries } from '../../../api/monitoringHistoryApps';
 import type { MetricHistorySeries } from '../../../api/monitoringHistory';
 import { formatSelectedFrameTime } from './page/metricHistoryHelpers';
+import { requestOpenMonitoringRange } from './monitoringRangeNav';
 
 // The mocked useMetricHistory below fixes domain at [0, 1] and no test here
 // pins a click, so resolveSelectedFrame always lands on domain[1] (1ms) -
@@ -122,14 +123,14 @@ vi.mock('../../../hooks/useMonitoringPrivacy', () => ({
 
 let historyOverride: Partial<{
   following: boolean; mocked: boolean; backToLive: () => void; detach: () => void;
-  series: MetricHistorySeries[]; domain: [number, number];
+  series: MetricHistorySeries[]; domain: [number, number]; retentionKnown: boolean; error: boolean; onChartDragSelect: (from: number, to: number) => void;
 }> = {};
 vi.mock('../../../hooks/useMetricHistory', () => ({
   useMetricHistory: () => ({
     silhouette: [], series: [],
     domain: [0, 1], stripDomain: [0, 1],
     rangeKey: '30m', lastPresetKey: '30m', following: true,
-    loading: false, error: false, mocked: false, supported: true, retentionDays: 7,
+    loading: false, error: false, mocked: false, supported: true, retentionDays: 7, retentionKnown: true,
     stepSeconds: 1, viewportGeneration: 1,
     setRange: () => {}, onBrushChange: () => {}, onChartDragSelect: () => {}, onChartWheelZoom: () => false, detach: () => {}, backToLive: () => {}, retry: () => {},
     ...historyOverride,
@@ -275,6 +276,48 @@ vi.mock('../../../../lib/i18n', () => ({
 }));
 
 describe('MonitoringPage', () => {
+  it('frames the chart on a span another page asked for, once', () => {
+    const onChartDragSelect = vi.fn();
+    historyOverride = { onChartDragSelect };
+    const start = Date.now() - 3_600_000;
+    requestOpenMonitoringRange(start, start + 600_000, 7);
+    const page = <MonitoringPage serviceOnline={false} connectionState="offline" tab={null} onTabChange={() => {}} />;
+    const { unmount } = render(page);
+    expect(onChartDragSelect).toHaveBeenCalledWith(start - 30_000, start + 630_000);
+    unmount();
+    render(page);
+    expect(onChartDragSelect).toHaveBeenCalledTimes(1);
+    historyOverride = {};
+  });
+
+  it('holds a span from another page until the retention is known, then frames it once', () => {
+    const onChartDragSelect = vi.fn();
+    historyOverride = { onChartDragSelect, retentionKnown: false };
+    const start = Date.now() - 9 * 86_400_000;
+    requestOpenMonitoringRange(start, start + 600_000, 90);
+    const page = <MonitoringPage serviceOnline={false} connectionState="offline" tab={null} onTabChange={() => {}} />;
+    const { rerender } = render(page);
+    expect(onChartDragSelect).not.toHaveBeenCalled();
+    historyOverride = { onChartDragSelect, retentionKnown: true };
+    rerender(<MonitoringPage serviceOnline={false} connectionState="offline" tab="cpu" onTabChange={() => {}} />);
+    expect(onChartDragSelect).toHaveBeenCalledTimes(1);
+    expect(onChartDragSelect).toHaveBeenCalledWith(start - 30_000, start + 630_000);
+    rerender(<MonitoringPage serviceOnline={false} connectionState="offline" tab="memory" onTabChange={() => {}} />);
+    expect(onChartDragSelect).toHaveBeenCalledTimes(1);
+    historyOverride = {};
+  });
+
+  it('frames a span from another page when the history request errors before retention is known', () => {
+    const onChartDragSelect = vi.fn();
+    historyOverride = { onChartDragSelect, retentionKnown: false, error: true };
+    const start = Date.now() - 9 * 86_400_000;
+    requestOpenMonitoringRange(start, start + 600_000, 90);
+    render(<MonitoringPage serviceOnline={false} connectionState="offline" tab={null} onTabChange={() => {}} />);
+    expect(onChartDragSelect).toHaveBeenCalledTimes(1);
+    expect(onChartDragSelect).toHaveBeenCalledWith(start - 30_000, start + 630_000);
+    historyOverride = {};
+  });
+
   it('defaults to cpu (the removed overview tab is gone) without forcing a route tab write', () => {
     const onTabChange = vi.fn();
     render(

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   COOLING_HISTORY_SERIES_QUERY,
+  coolingEpisodeHours,
   coolingSilhouettePoints,
   toCoolingTempChartSeries,
 } from './coolingHistoryHelpers';
@@ -14,6 +15,30 @@ function series(id: string, kind: MetricHistorySeries['kind'], points: MetricHis
 describe('COOLING_HISTORY_SERIES_QUERY', () => {
   it('requests every temperature kind plus fan speed', () => {
     expect(COOLING_HISTORY_SERIES_QUERY).toBe('cpu-temp,gpu-temp,mem-temp,drive-temp,fan');
+  });
+});
+
+describe('coolingEpisodeHours', () => {
+  const HOUR = 3_600_000;
+  const DAY = 24 * HOUR;
+  const NOW = 100 * DAY;
+
+  it('reaches the strip start, rounded up to whole days', () => {
+    expect(coolingEpisodeHours(NOW - 30 * DAY, NOW, 365)).toBe(720);
+    expect(coolingEpisodeHours(NOW - 30 * DAY - HOUR, NOW, 365)).toBe(744);
+  });
+
+  it('keeps a strip that is a whole number of days wide in its own step despite clock skew', () => {
+    expect(coolingEpisodeHours(NOW - 7 * DAY - 5_000, NOW, 365)).toBe(168);
+  });
+
+  it('never asks for less than a day', () => {
+    expect(coolingEpisodeHours(NOW - 30 * 60_000, NOW, 365)).toBe(24);
+  });
+
+  it('never asks past the retention', () => {
+    expect(coolingEpisodeHours(0, NOW, 7)).toBe(168);
+    expect(coolingEpisodeHours(NOW - 400 * DAY, NOW, 90)).toBe(2160);
   });
 });
 

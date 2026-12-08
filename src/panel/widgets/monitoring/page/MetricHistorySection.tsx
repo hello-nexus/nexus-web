@@ -19,7 +19,7 @@ import { formatRate } from './shared';
 import { ProcessIcon } from './ProcessIcon';
 import { topAppsAtHover } from './appWindowHelpers';
 import {
-  RANGE_OPTIONS,
+  rangeOptionsWithin,
   adaptivePercentYMax,
   averageRpmSeries,
   buildFpsOverlaySeries,
@@ -35,6 +35,7 @@ import {
   sumRpmSeriesForRole,
   sumSilhouette,
   toHistoryChartSeries,
+  spanNeedsYear,
   xTickFormatForWindow,
   type FanRoleMap,
   type HistoryMetric,
@@ -89,6 +90,8 @@ export interface MetricHistorySectionProps {
    *  actual game time and naming the hovered game in the tooltip. Empty
    *  while the overlay is off. */
   fpsSessions: readonly FpsRangeSession[];
+  /** See UseFpsSessionsInRangeResult.completeFromMs. */
+  fpsCompleteFromMs?: number | null;
 }
 
 // Tall enough to keep the line/area's own plot area comfortable even with
@@ -130,7 +133,7 @@ function initYCeilingFreeze(dragging: boolean, liveYMax: number | null): YCeilin
 export function MetricHistorySection({
   metric, gpuComponents, preferredGpuId, history, appsWindow, fanRoles, selectedFrameMs, onGraphClick,
   selectedAppName, memoryTotalMb, events, onEventClick, onAddEventAt, renderEventTooltip,
-  fpsOverlayEnabled, fpsSessions,
+  fpsOverlayEnabled, fpsSessions, fpsCompleteFromMs = null,
 }: MetricHistorySectionProps) {
   const { t, language } = useTranslation();
   const { monitoringTempUnit, numberFormat, timeFormat, dateFormat } = useUnitPrefs();
@@ -198,8 +201,8 @@ export function MetricHistorySection({
   const maskedFpsPoints = useMemo(() => {
     if (!fpsOverlayEnabled) return [];
     const raw = history.series.find(s => s.kind === 'fps')?.points ?? [];
-    return maskFpsPointsToSessions(raw, fpsSessions);
-  }, [fpsOverlayEnabled, history.series, fpsSessions]);
+    return maskFpsPointsToSessions(raw, fpsSessions, fpsCompleteFromMs);
+  }, [fpsOverlayEnabled, history.series, fpsSessions, fpsCompleteFromMs]);
 
   const fpsOverlaySeries = useMemo(
     () => buildFpsOverlaySeries(maskedFpsPoints, FPS_OVERLAY_LINE_COLOR),
@@ -287,7 +290,8 @@ export function MetricHistorySection({
   );
 
   const windowMs = history.domain[1] - history.domain[0];
-  const xTickFormat = useMemo(() => xTickFormatForWindow(windowMs, timeFormat, dateFormat), [windowMs, timeFormat, dateFormat]);
+  const tickWithYear = spanNeedsYear(history.domain[0], history.domain[1]);
+  const xTickFormat = useMemo(() => xTickFormatForWindow(windowMs, timeFormat, dateFormat, tickWithYear), [windowMs, timeFormat, dateFormat, tickWithYear]);
 
   // The temp ribbon's own right-side readout - the value at the selected
   // frame (the window's own right edge / real "now" while following, or a
@@ -369,7 +373,7 @@ export function MetricHistorySection({
     return list;
   }, [resolved.temp, currentTempLabel, rpmPoints, currentRpmLabel, rpmTooltip]);
 
-  const rangeOptions = RANGE_OPTIONS.map(o => ({ value: o.key, label: t(o.labelKey) }));
+  const rangeOptions = rangeOptionsWithin(history.retentionDays).map(o => ({ value: o.key, label: t(o.labelKey) }));
 
   const edgeLabelFormat = (t2: number) => new Date(t2).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: hour12OptionFor(timeFormat) });
   const ariaValueText = (from: number, to: number) => `${edgeLabelFormat(from)} - ${edgeLabelFormat(to)}`;

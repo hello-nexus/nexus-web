@@ -249,6 +249,30 @@ const EVENT_DURATION_BAR_HEIGHT = 3;
 // Markers closer than their own width collapse into one cluster marker.
 const EVENT_CLUSTER_THRESHOLD_PX = EVENT_MARKER_SIZE;
 
+// A tooltip lists at most this many events; a denser cluster ends in a "+N more" line.
+const EVENT_TOOLTIP_MAX_LINES = 12;
+
+/** One line per clustered event, using the caller's renderer when given, else
+ *  the raw label; only the "+N more" line is translated here. Rendered only
+ *  while the tooltip is open, so a dense lane costs nothing per chart render. */
+function EventClusterTooltipBody({ events, render }: { events: readonly TimelineEvent[]; render?: (event: TimelineEvent) => ReactNode }) {
+  const { t } = useTranslation();
+  const shown = events.slice(0, EVENT_TOOLTIP_MAX_LINES);
+  const hidden = events.length - shown.length;
+  if (shown.length === 1 && hidden === 0) return <>{render ? render(shown[0]) : shown[0].label}</>;
+  return (
+    <>
+      {shown.map((e, i) => (
+        <Fragment key={e.key}>
+          {i > 0 && <br />}
+          {render ? render(e) : e.label}
+        </Fragment>
+      ))}
+      {hidden > 0 && (<><br />{t('diagnostics.summary.more', { count: hidden })}</>)}
+    </>
+  );
+}
+
 export function TimeSeriesChart({
   series, height = 260, valueFormat, xTickFormat, xTickCount = 5, yTickCount = 5,
   avgLabel, maxLabel, bands, thresholds, showLegend = true, activeSeriesId, onSeriesSelect, domain, tooltipExtra, yDomain,
@@ -585,19 +609,6 @@ export function TimeSeriesChart({
   const addEventWithinDomain = selectedT != null && selectedT >= domainT[0] && selectedT <= domainT[1];
   const addEventX = onAddEventAt && addEventWithinDomain ? xFor(selectedT!) : null;
 
-  // One line per clustered event, using the caller's renderEventTooltip when
-  // given, else the raw label - keeps i18n entirely out of this component.
-  const eventTooltipBody = (clusterEvents: readonly TimelineEvent[]): ReactNode => {
-    const lines = clusterEvents.map(e => renderEventTooltip ? renderEventTooltip(e) : e.label);
-    if (lines.length === 1) return lines[0];
-    return lines.map((line, i) => (
-      <Fragment key={clusterEvents[i].key}>
-        {i > 0 && <br />}
-        {line}
-      </Fragment>
-    ));
-  };
-
   return (
     <div ref={wrapRef} className={styles.chartWrap}>
       <svg
@@ -669,7 +680,7 @@ export function TimeSeriesChart({
                 x1={cluster.x} y1={pad.top} x2={cluster.x} y2={pad.top + chartH}
                 stroke="var(--text)" strokeWidth="1" opacity="0.18"
               />
-              <HoverTooltip body={eventTooltipBody(cluster.events)} side="bottom">
+              <HoverTooltip body={<EventClusterTooltipBody events={cluster.events} render={renderEventTooltip} />} side="bottom">
                 <g
                   role="button"
                   tabIndex={0}

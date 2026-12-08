@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { ChevronDown, ExternalLink } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import classNames from 'classnames';
 import {
   DndContext, type DragEndEvent,
@@ -13,6 +13,7 @@ import { restrictToVerticalAxis, restrictToParentElement } from '@dnd-kit/modifi
 import { CSS } from '@dnd-kit/utilities';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 import { NexusControlOffIcon } from '../NexusControlOffIcon/NexusControlOffIcon';
+import { SidebarMore } from './SidebarMore';
 import type { ServiceState } from '../../../hooks/useServiceState';
 import type { SidebarArrival } from '../../../app/sidebarArrival';
 import styles from './Sidebar.module.scss';
@@ -52,27 +53,21 @@ interface SidebarProps {
   extraSectionLabel?: string;
   extraActive?: string;
   extraOnChange?: (key: string) => void;
-  // Fires with the whole arrangement after a drop: `pinned` is the order above
-  // the separator, `lower` the order below it; a row dragged across the
-  // separator moves between the two. When omitted, rows are non-sortable.
-  onArrange?: (next: { pinned: string[]; lower: string[] }) => void;
-  // Optional context-menu hook fired by a right-click on a pinned or lower row.
+  // Fires with the new pinned order after a drop. When omitted, rows are non-sortable.
+  onArrange?: (pinned: string[]) => void;
+  // Optional context-menu hook fired by a right-click on a pinned row, the recent row or a More menu entry.
   onItemContextMenu?: (key: string, event: React.MouseEvent) => void;
-  // Every unpinned app, in display order, below a hairline separator.
-  lowerItems?: readonly NavItem[];
+  // The last unpinned app opened: a plain row between the pinned rows and More.
+  recentItems?: readonly NavItem[];
+  // The other unpinned apps, in display order, listed in the More menu.
+  moreItems?: readonly NavItem[];
+  moreLabel?: string;
+  // Fires with the new menu order after a drag inside the More menu.
+  onMoreReorder?: (keys: string[]) => void;
   // Optional content rendered inside the scrollable region after the
   // items. Used by SidebarColumn to slot the DEVICES section below
   // APPS so both share one scroll context.
   afterTail?: ReactNode;
-  // Collapses the lower rows to `collapsedKeys` behind a Show more / Show less
-  // toggle. Undefined -> every lower row shows and no toggle renders.
-  more?: {
-    collapsedKeys: readonly string[];
-    expanded: boolean;
-    onToggle: () => void;
-    showLabel: string;
-    hideLabel: string;
-  };
   // A freshly docked app page: its row slides in and shines.
   arrival?: SidebarArrival | null;
   onArrivalDone?: () => void;
@@ -102,9 +97,6 @@ interface RowProps {
   serviceState: ServiceState;
   onClick: () => void;
   onContextMenu?: (event: React.MouseEvent) => void;
-  // Collapsed out of the lower list: the shell animates to zero height and
-  // goes inert, leaving the tab order and the accessibility tree.
-  hidden?: boolean;
   arrival?: SidebarArrival;
   onArrivalDone?: () => void;
 }
@@ -121,7 +113,7 @@ interface SortableAttachments {
 }
 
 function SidebarRow({
-  item, active, compact, serviceState, onClick, onContextMenu, hidden = false, arrival, onArrivalDone, sortable,
+  item, active, compact, serviceState, onClick, onContextMenu, arrival, onArrivalDone, sortable,
 }: RowProps & { sortable?: SortableAttachments }) {
   const { show, pulsing } = rowStatus(item, serviceState);
   const button = (
@@ -164,11 +156,9 @@ function SidebarRow({
     <div
       ref={sortable?.setNodeRef}
       className={classNames(styles.rowShell, {
-        [styles.rowShellHidden]: hidden,
         [styles.rowShellArriving]: arrival?.enter,
       })}
       style={sortable?.style}
-      inert={hidden}
     >
       <div className={styles.rowShellInner}>
         {compact ? <HoverTooltip body={item.label} side="right">{button}</HoverTooltip> : button}
@@ -181,10 +171,8 @@ function SidebarRow({
 const TAIL_GAP_PX = 2;
 
 // verticalListSortingStrategy derives each shifted item's travel from its own
-// rect gap to its neighbor, so a row next to the separator block or to a
-// collapsed row would travel a different distance from its siblings. One
-// uniform stride - the dragged row's slot - moves every shifted row, and the
-// separator itself, by exactly one slot.
+// rect gap to its neighbor. One uniform stride - the dragged row's slot -
+// moves every shifted row by exactly one slot.
 const uniformVerticalStrategy: SortingStrategy = ({ activeIndex, activeNodeRect, index, rects, overIndex }) => {
   const activeRect = rects[activeIndex] ?? activeNodeRect;
   if (!activeRect) return null;
@@ -201,10 +189,9 @@ const uniformVerticalStrategy: SortingStrategy = ({ activeIndex, activeNodeRect,
 
 function SortableRow(props: RowProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
-    useSortable({ id: props.item.key, disabled: props.hidden });
+    useSortable({ id: props.item.key });
   const style: React.CSSProperties = {
-    // Translate only: dnd-kit scales the dragged row to the rect it hovers, and
-    // over the one-pixel separator that flattens the row out of sight.
+    // Translate only: dnd-kit scales the dragged row to the rect it hovers.
     transform: CSS.Translate.toString(transform),
     transition,
     // Render in-place instead of cloning into a DragOverlay - every row
@@ -228,45 +215,23 @@ function SortableRow(props: RowProps) {
   );
 }
 
-// The separator rides in the sortable list as an undraggable item: a row
-// dropped on it crosses into the slot beside it - the first lower slot from
-// above, the last pinned slot from below.
-const SEPARATOR_ID = '__sidebar-separator__';
-
-function SortableSeparator() {
-  const { setNodeRef, transform, transition } =
-    useSortable({ id: SEPARATOR_ID, disabled: { draggable: true, droppable: false } });
-  return (
-    <div
-      ref={setNodeRef}
-      className={styles.runningSeparator}
-      data-sidebar-running-separator="true"
-      style={{ transform: CSS.Translate.toString(transform), transition }}
-      aria-hidden="true"
-    />
-  );
-}
-
 export function Sidebar({
   items, active, onChange, sectionLabel, sectionIcon, onSectionLabelClick, sectionLabelActive,
   serviceState,
   headerSlot, compact = false,
   extraItems, extraSectionLabel, extraActive, extraOnChange,
   onArrange, onItemContextMenu,
-  lowerItems,
+  recentItems,
+  moreItems,
+  moreLabel,
+  onMoreReorder,
   afterTail,
-  more,
   arrival,
   onArrivalDone,
 }: SidebarProps) {
   const tail = items;
-  const lower = lowerItems ?? [];
   const sortable = Boolean(onArrange);
   const tailKeys = tail.map(i => i.key);
-  const lowerKeys = lower.map(i => i.key);
-  const sortableKeys = lowerKeys.length > 0 ? [...tailKeys, SEPARATOR_ID, ...lowerKeys] : tailKeys;
-  const isHidden = (key: string) => Boolean(more && !more.expanded && !more.collapsedKeys.includes(key));
-  const hasHidden = Boolean(more && lowerKeys.some(key => !more.collapsedKeys.includes(key)));
 
   // PointerSensor with a 5px activation distance lets a plain click fire
   // navigation; the user has to actually drag to start a sort. KeyboardSensor
@@ -277,26 +242,19 @@ export function Sidebar({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  // One list across the fold: the separator's slot after the move is where it
-  // splits back into pinned and lower. Collapsed rows keep their slots.
   const handleDragEnd = ({ active: dragged, over }: DragEndEvent) => {
     if (!over || !onArrange) return;
-    const from = sortableKeys.indexOf(String(dragged.id));
-    const to = sortableKeys.indexOf(String(over.id));
+    const from = tailKeys.indexOf(String(dragged.id));
+    const to = tailKeys.indexOf(String(over.id));
     if (from < 0 || to < 0 || from === to) return;
-    const next = arrayMove(sortableKeys, from, to);
-    const sep = next.indexOf(SEPARATOR_ID);
-    onArrange(sep < 0
-      ? { pinned: next, lower: [] }
-      : { pinned: next.slice(0, sep), lower: next.slice(sep + 1) });
+    onArrange(arrayMove(tailKeys, from, to));
   };
 
-  const rowProps = (item: NavItem, hidden = false): RowProps => ({
+  const rowProps = (item: NavItem): RowProps => ({
     item,
     active: item.key === active,
     compact,
     serviceState,
-    hidden,
     arrival: arrival?.key === item.key ? arrival : undefined,
     onArrivalDone,
     onClick: () => onChange(item.key),
@@ -306,30 +264,25 @@ export function Sidebar({
     } : undefined,
   });
 
-  // Sits under the lower rows, so opening them slides the toggle down.
-  const renderToggle = () => {
-    if (!more || !hasHidden) return null;
-    const label = more.expanded ? more.hideLabel : more.showLabel;
-    const toggle = (
-      <button
-        type="button"
-        className={classNames(styles.moreToggle, { [styles.moreToggleLabeled]: !compact })}
-        onClick={more.onToggle}
-        aria-expanded={more.expanded}
-        aria-label={compact ? label : undefined}
-      >
-        <span className={styles.moreToggleGlyph}>
-          <ChevronDown
-            size={14}
-            aria-hidden
-            className={classNames(styles.moreChevron, { [styles.moreChevronUp]: more.expanded })}
-          />
-        </span>
-        {!compact && <span className={styles.moreToggleLabel}>{label}</span>}
-      </button>
-    );
-    return compact ? <HoverTooltip body={label} side="right">{toggle}</HoverTooltip> : toggle;
-  };
+  const renderMore = () => moreItems && moreItems.length > 0 && (
+    <SidebarMore
+      items={moreItems}
+      activeKey={active}
+      compact={compact}
+      label={moreLabel ?? ''}
+      onSelect={onChange}
+      onItemContextMenu={onItemContextMenu}
+      onReorder={onMoreReorder}
+    />
+  );
+
+  // Marked so the dashboard widget pin zone skips it: it is not a pinned slot.
+  const renderRecent = () => recentItems && recentItems.length > 0 && (
+    <div data-sidebar-recent="true">
+      <div className={styles.recentSeparator} aria-hidden="true" />
+      {recentItems.map(item => <SidebarRow key={item.key} {...rowProps(item)} />)}
+    </div>
+  );
 
   const renderExtra = () => {
     if (!extraItems || extraItems.length === 0) return null;
@@ -430,22 +383,20 @@ export function Sidebar({
             modifiers={[restrictToVerticalAxis, restrictToParentElement]}
             onDragEnd={handleDragEnd}
           >
-            <SortableContext items={sortableKeys} strategy={uniformVerticalStrategy}>
+            <SortableContext items={tailKeys} strategy={uniformVerticalStrategy}>
               {tail.map(item => <SortableRow key={item.key} {...rowProps(item)} />)}
-              {lower.length > 0 && <SortableSeparator />}
-              {lower.map(item => <SortableRow key={item.key} {...rowProps(item, isHidden(item.key))} />)}
             </SortableContext>
           </DndContext>
-          {renderToggle()}
+          {renderRecent()}
+          {renderMore()}
           {afterTail}
         </div>
       ) : (
         <div className={styles.tailScroll}>
           {renderSectionHeader()}
           {tail.map(item => <SidebarRow key={item.key} {...rowProps(item)} />)}
-          {lower.length > 0 && <div className={styles.runningSeparator} aria-hidden="true" />}
-          {lower.map(item => <SidebarRow key={item.key} {...rowProps(item, isHidden(item.key))} />)}
-          {renderToggle()}
+          {renderRecent()}
+          {renderMore()}
           {afterTail}
         </div>
       )}

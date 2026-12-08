@@ -56,6 +56,8 @@ export interface MonitoringSettings {
   /** False: the default governs every drive. True: each drive uses its own entry. */
   smartPollPerDrive?: boolean;
   liveDriveActivity?: boolean;
+  /** Days of monitoring history kept on disk. */
+  historyRetentionDays?: number;
 }
 
 export interface PanelSettings {
@@ -267,9 +269,58 @@ export interface PreferencesPatch {
   amdGpuLighting?: boolean;
 }
 
+/** One login-to-profile assignment. accountAvailable is false when the account no longer resolves on the machine. */
+export interface ProfileAssignment {
+  profileId: string;
+  userId: string;
+  displayName: string;
+  accountAvailable: boolean;
+}
+
+/** The console user. supported false means the service cannot tell logins apart; every other field is then empty. */
+export interface SessionUser {
+  supported: boolean;
+  userId: string;
+  displayName: string;
+  isAdmin: boolean;
+  assignedProfileId: string | null;
+}
+
+export interface SessionAccount {
+  userId: string;
+  name: string;
+  displayName: string;
+  isAdmin: boolean;
+}
+
 interface GetProfilesResponse {
   profiles: ProfileEntry[];
   activeId: string;
+  /** Set, with an empty list, while the signed-in account has not decided about a library that belongs to another account. */
+  libraryDecisionAccountId?: string | null;
+  /** True, with an empty list, while the previous account's profiles are still being restored; a missing field reads as false. */
+  libraryRestorePending?: boolean;
+  /** The account the service computed this answer for, so a list fetched before a sign-in is recognizable as stale. */
+  forAccountId?: string | null;
+  /** Absent from a service that predates per-account profiles. */
+  assignments?: ProfileAssignment[];
+  session?: SessionUser;
+}
+
+/** Stable `msg` codes of the per-account profile calls. */
+export const PROFILE_ASSIGNED_TO_OTHER = 'profile_assigned_to_other';
+export const ADMIN_REQUIRED = 'admin_required';
+export const ACCOUNT_NOT_FOUND = 'account_not_found';
+export const USER_ALREADY_ASSIGNED = 'user_already_assigned';
+
+/** Envelope of a failed per-account call; the extra fields appear only on the code that documents them. */
+export interface AssignmentErrorBody {
+  error?: boolean;
+  msg?: string;
+  /** 403 profile_assigned_to_other: who owns the profile. */
+  assignedTo?: { userId: string; displayName: string };
+  /** 409 user_already_assigned: the profile the login already holds. */
+  profileId?: string;
 }
 
 // error/msg mirror the service's ApiResponse envelope, present on every
@@ -313,8 +364,22 @@ async function profileFetch<T>(path: string, method: string, body?: unknown): Pr
 export const createProfile = (name: string) =>
   profileFetch<ProfileResponse>('/profiles/create', 'POST', { name });
 
-export const switchProfile = (id: string) =>
-  postService<SwitchProfileResponse>(`/profiles/${encodeURIComponent(id)}/switch`, {});
+/** Switch that keeps the status and body, so the 403 profile_assigned_to_other owner reaches the caller. */
+export const switchProfileDetailed = (id: string) =>
+  profileFetch<Partial<SwitchProfileResponse> & AssignmentErrorBody>(`/profiles/${encodeURIComponent(id)}/switch`, 'POST', {});
+
+/** Admin only. Resolves to the status so callers can tell admin_required (403) and session_unsupported (501) apart. */
+export const fetchSessionAccounts = async (): Promise<{ status: number; accounts: SessionAccount[] }> => {
+  const { status, body } = await profileFetch<{ accounts?: SessionAccount[] }>('/session/accounts', 'GET');
+  return { status, accounts: Array.isArray(body?.accounts) ? body.accounts : [] };
+};
+
+/** move: true makes the service clear the login's current profile and set this one in one step. */
+export const setProfileAssignment = (profileId: string, userId: string, move = false) =>
+  profileFetch<AssignmentErrorBody>(`/profiles/${encodeURIComponent(profileId)}/assignment`, 'PUT', move ? { userId, move: true } : { userId });
+
+export const clearProfileAssignment = (profileId: string) =>
+  profileFetch<AssignmentErrorBody>(`/profiles/${encodeURIComponent(profileId)}/assignment`, 'DELETE');
 
 export const renameProfile = (id: string, name: string) =>
   profileFetch<ProfileResponse>(`/profiles/${encodeURIComponent(id)}/rename`, 'POST', { name });

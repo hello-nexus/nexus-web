@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Lock, Plus, SatelliteDish } from 'lucide-react';
+import { Lock, SatelliteDish } from 'lucide-react';
 import {
   DndContext, DragOverlay, MeasuringStrategy, PointerSensor, type PointerSensorOptions,
   useSensor, useSensors,
@@ -8,6 +8,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { SortableContext, type SortingStrategy } from '@dnd-kit/sortable';
+import type { PanelDeviceRecord } from '../api/panel';
 import { backdropHintFromUrl } from './background/panelBackground';
 import { PanelDigitizerProvider, PanelDisplayBoundProvider, PanelGenericDisplayProvider } from './widgets/common/PanelDisplayBoundContext';
 import { usePanelFpsCap } from './engine/usePanelFpsCap';
@@ -292,9 +293,17 @@ export interface PanelLayoutState {
 }
 
 
-export default function PanelApp({ deviceId }: { deviceId: string }) {
-  const recordState = usePanelRecord(deviceId);
+export default function PanelApp({ deviceId, onRecordMissing, onRecordSurface }: {
+  deviceId: string;
+  onRecordMissing?: (lastRecord: PanelDeviceRecord | null, serviceSurface?: string) => void;
+  onRecordSurface?: (surface: PanelSurface) => void;
+}) {
+  const recordState = usePanelRecord(deviceId, onRecordMissing);
   const { record, loaded } = recordState;
+  const recordSurface = record?.capabilities?.surface;
+  useEffect(() => {
+    if (recordSurface) onRecordSurface?.(recordSurface);
+  }, [recordSurface, onRecordSurface]);
   // The record's own capabilities where it has them; a viewport inference
   // keeps the panel mounting when the server has no record for this id.
   const caps = record?.capabilities;
@@ -2659,14 +2668,6 @@ export function PanelContent({
                           widgetHalf={false}
                           onActivate={onSimulatorBackgroundMenu}
                         />
-                      )}
-                      {mouseEditable && page.widgets.length === 0 && (
-                        <div className={styles.emptyPageAction} data-panel-hit="true">
-                          <button type="button" className="chip-action" onClick={() => openSheet('catalog')}>
-                            <Plus size={14} aria-hidden />
-                            <span>{t('panel.addWidgets')}</span>
-                          </button>
-                        </div>
                       )}
                     </>
                   )}
