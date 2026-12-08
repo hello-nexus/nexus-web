@@ -4233,7 +4233,7 @@
   "marketplace.settings.loading": "Carregando…",
   "marketplace.settings.missingId": "Id de widget ausente",
   "marketplace.settings.noSettings": "Este widget não tem configurações.",
-  "monitoring.battery.name.charging": "Status da carga",
+  "monitoring.battery.name.charging": "Status de carregamento",
   "monitoring.battery.name.level": "Nível de carga",
   "monitoring.battery.name.status": "Status",
   "monitoring.battery.value.asleep": "Em repouso",

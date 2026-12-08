@@ -189,6 +189,7 @@ describe('peripheral sensor names read apart from their type', () => {
     for (const [file, dict] of Object.entries(locales)) {
       expect(dict['monitoring.battery.name.level'], file).not.toBe(dict['monitoring.sensorType.level']);
       expect(dict['monitoring.battery.name.charging'], file).not.toBe(dict['monitoring.battery.name.status']);
+      expect(dict['monitoring.battery.name.charging'], file).not.toBe(dict['monitoring.battery.value.charging']);
     }
   });
 

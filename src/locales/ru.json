@@ -4276,7 +4276,7 @@
   "marketplace.settings.loading": "Загрузка…",
   "marketplace.settings.missingId": "Отсутствует id виджета",
   "marketplace.settings.noSettings": "У этого виджета нет настроек.",
-  "monitoring.battery.name.charging": "Статус зарядки",
+  "monitoring.battery.name.charging": "Состояние зарядки",
   "monitoring.battery.name.level": "Уровень заряда",
   "monitoring.battery.name.status": "Состояние",
   "monitoring.battery.value.asleep": "Спящий режим",
