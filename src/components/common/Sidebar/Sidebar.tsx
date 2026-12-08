@@ -253,7 +253,9 @@ export function Sidebar({
   const tailKeys = tail.map(i => i.key);
   const recent = recentItems ?? [];
   const recentKeys = recent.map(i => i.key);
-  const sortableKeys = recentKeys.length > 0 ? [...tailKeys, SEPARATOR_ID, ...recentKeys] : tailKeys;
+  // The separator shows whenever the More row or a recent row does.
+  const showSeparator = recentKeys.length > 0 || Boolean(moreItems && moreItems.length > 0);
+  const sortableKeys = showSeparator ? [...tailKeys, SEPARATOR_ID, ...recentKeys] : tailKeys;
 
   // PointerSensor with a 5px activation distance lets a plain click fire
   // navigation; the user has to actually drag to start a sort. KeyboardSensor
@@ -296,7 +298,7 @@ export function Sidebar({
     />
   );
 
-  const renderRecent = () => recent.length > 0 && (
+  const renderRecent = () => showSeparator && (
     <>
       <div className={styles.recentSeparator} data-sidebar-recent="true" aria-hidden="true" />
       {recent.map(item => <SidebarRow key={item.key} {...rowProps(item)} recent />)}
@@ -404,7 +406,7 @@ export function Sidebar({
           >
             <SortableContext items={sortableKeys} strategy={uniformVerticalStrategy}>
               {tail.map(item => <SortableRow key={item.key} {...rowProps(item)} />)}
-              {recent.length > 0 && <SortableSeparator />}
+              {showSeparator && <SortableSeparator />}
               {recent.map(item => <SortableRow key={item.key} {...rowProps(item)} recent />)}
             </SortableContext>
           </DndContext>

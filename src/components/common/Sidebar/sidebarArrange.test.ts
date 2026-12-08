@@ -29,4 +29,10 @@ describe('arrangedPinned', () => {
     expect(arrangedPinned(LIST, 'x', 'a')).toBeNull();
     expect(arrangedPinned(['a', 'b'], 'a', 'b')).toEqual(['b', 'a']);
   });
+
+  it('unpins a pinned row dropped on a trailing separator with no recent row', () => {
+    const list = ['a', 'b', 'c', SEPARATOR_ID];
+    expect(arrangedPinned(list, 'b', SEPARATOR_ID)).toEqual(['a', 'c']);
+    expect(arrangedPinned(list, 'c', SEPARATOR_ID)).toEqual(['a', 'b']);
+  });
 });

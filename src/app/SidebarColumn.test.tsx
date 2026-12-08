@@ -96,6 +96,14 @@ describe('SidebarColumn arrange', () => {
     expect(h.saveRecents).toHaveBeenLastCalledWith(['cooling']);
   });
 
+  it('with no recent row, unpinning a row makes it the recent row', () => {
+    h.recentsStore = [];
+    render(<SidebarColumn {...props('monitoring')} />);
+    act(() => h.sidebarProps!.onArrange(['monitoring', 'lighting']));
+    expect(h.update).toHaveBeenCalledWith({ pinnedSidebarApps: ['monitoring', 'lighting'] });
+    expect(h.saveRecents).toHaveBeenLastCalledWith(['cooling']);
+  });
+
   it('a pure reorder leaves the recents alone', () => {
     render(<SidebarColumn {...props('monitoring')} />);
     act(() => h.sidebarProps!.onArrange(['lighting', 'monitoring', 'cooling']));

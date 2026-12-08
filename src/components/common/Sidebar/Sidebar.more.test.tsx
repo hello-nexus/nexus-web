@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Sidebar } from './Sidebar';
 import type { ServiceState } from '../../../hooks/useServiceState';
@@ -163,5 +163,28 @@ describe('Sidebar More menu', () => {
     const sep = row.parentElement!.parentElement!.previousElementSibling!;
     expect(sep).toHaveAttribute('aria-hidden', 'true');
     expect(sep.parentElement).toBe(row.parentElement!.parentElement!.parentElement);
+  });
+
+  it('shows the separator above More with no recent row, in every layout', () => {
+    for (const props of [{}, { onArrange: vi.fn() }, { compact: true }, { compact: true, onArrange: vi.fn() }]) {
+      const { unmount } = renderSidebar(props);
+      const sep = document.querySelector('[data-sidebar-recent="true"]')!;
+      expect(sep).toHaveAttribute('aria-hidden', 'true');
+      expect(sep.compareDocumentPosition(trigger()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it('renders no separator without More or a recent row', () => {
+    for (const onArrange of [undefined, vi.fn()]) {
+      renderSidebar({ moreItems: [], onArrange });
+      expect(document.querySelector('[data-sidebar-recent="true"]')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('keeps one separator between the recent row and More when both exist', () => {
+    renderSidebar({ recentItems: [{ key: 'frames', label: 'Frames', icon: null }] });
+    expect(document.querySelectorAll('[data-sidebar-recent="true"]:not([data-sidebar-row-key])')).toHaveLength(1);
   });
 });
