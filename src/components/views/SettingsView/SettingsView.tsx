@@ -66,6 +66,7 @@ export function SettingsView({ serviceOnline, connectionState, platform, tab: ur
       smartPollDefaultSeconds: ui.smartPollDefaultSeconds,
       smartPollPerDrive: ui.smartPollPerDrive,
       liveDriveActivity: ui.liveDriveActivity,
+      historyRetentionDays: ui.historyRetentionDays,
       accentSource: ui.accentSource,
       startOnLogin: ui.startOnLogin,
       showConflictAlerts: ui.showConflictAlerts,
