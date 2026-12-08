@@ -7,7 +7,7 @@ import {
 } from '@dnd-kit/core';
 import {
   SortableContext, type SortingStrategy, useSortable,
-  sortableKeyboardCoordinates, arrayMove,
+  sortableKeyboardCoordinates,
 } from '@dnd-kit/sortable';
 import { restrictToVerticalAxis, restrictToParentElement } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
@@ -16,6 +16,7 @@ import { NexusControlOffIcon } from '../NexusControlOffIcon/NexusControlOffIcon'
 import { SidebarMore } from './SidebarMore';
 import type { ServiceState } from '../../../hooks/useServiceState';
 import type { SidebarArrival } from '../../../app/sidebarArrival';
+import { SEPARATOR_ID, arrangedPinned } from './sidebarArrange';
 import styles from './Sidebar.module.scss';
 
 interface NavItem {
@@ -97,6 +98,8 @@ interface RowProps {
   serviceState: ServiceState;
   onClick: () => void;
   onContextMenu?: (event: React.MouseEvent) => void;
+  // Marks the recent row so the dashboard widget pin zone skips it: it is not a pinned slot.
+  recent?: boolean;
   arrival?: SidebarArrival;
   onArrivalDone?: () => void;
 }
@@ -113,7 +116,7 @@ interface SortableAttachments {
 }
 
 function SidebarRow({
-  item, active, compact, serviceState, onClick, onContextMenu, arrival, onArrivalDone, sortable,
+  item, active, compact, serviceState, onClick, onContextMenu, recent, arrival, onArrivalDone, sortable,
 }: RowProps & { sortable?: SortableAttachments }) {
   const { show, pulsing } = rowStatus(item, serviceState);
   const button = (
@@ -130,6 +133,7 @@ function SidebarRow({
       onContextMenu={onContextMenu}
       aria-label={compact ? item.label : undefined}
       data-sidebar-row-key={item.key}
+      data-sidebar-recent={recent ? 'true' : undefined}
       {...sortable?.attributes}
       {...sortable?.listeners}
     >
@@ -215,6 +219,21 @@ function SortableRow(props: RowProps) {
   );
 }
 
+// The separator rides in the sortable list as an undraggable item: a row dropped on it crosses into the slot beside it.
+function SortableSeparator() {
+  const { setNodeRef, transform, transition } =
+    useSortable({ id: SEPARATOR_ID, disabled: { draggable: true, droppable: false } });
+  return (
+    <div
+      ref={setNodeRef}
+      className={styles.recentSeparator}
+      data-sidebar-recent="true"
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      aria-hidden="true"
+    />
+  );
+}
+
 export function Sidebar({
   items, active, onChange, sectionLabel, sectionIcon, onSectionLabelClick, sectionLabelActive,
   serviceState,
@@ -232,6 +251,9 @@ export function Sidebar({
   const tail = items;
   const sortable = Boolean(onArrange);
   const tailKeys = tail.map(i => i.key);
+  const recent = recentItems ?? [];
+  const recentKeys = recent.map(i => i.key);
+  const sortableKeys = recentKeys.length > 0 ? [...tailKeys, SEPARATOR_ID, ...recentKeys] : tailKeys;
 
   // PointerSensor with a 5px activation distance lets a plain click fire
   // navigation; the user has to actually drag to start a sort. KeyboardSensor
@@ -244,10 +266,8 @@ export function Sidebar({
 
   const handleDragEnd = ({ active: dragged, over }: DragEndEvent) => {
     if (!over || !onArrange) return;
-    const from = tailKeys.indexOf(String(dragged.id));
-    const to = tailKeys.indexOf(String(over.id));
-    if (from < 0 || to < 0 || from === to) return;
-    onArrange(arrayMove(tailKeys, from, to));
+    const pinned = arrangedPinned(sortableKeys, String(dragged.id), String(over.id));
+    if (pinned) onArrange(pinned);
   };
 
   const rowProps = (item: NavItem): RowProps => ({
@@ -276,12 +296,11 @@ export function Sidebar({
     />
   );
 
-  // Marked so the dashboard widget pin zone skips it: it is not a pinned slot.
-  const renderRecent = () => recentItems && recentItems.length > 0 && (
-    <div data-sidebar-recent="true">
-      <div className={styles.recentSeparator} aria-hidden="true" />
-      {recentItems.map(item => <SidebarRow key={item.key} {...rowProps(item)} />)}
-    </div>
+  const renderRecent = () => recent.length > 0 && (
+    <>
+      <div className={styles.recentSeparator} data-sidebar-recent="true" aria-hidden="true" />
+      {recent.map(item => <SidebarRow key={item.key} {...rowProps(item)} recent />)}
+    </>
   );
 
   const renderExtra = () => {
@@ -383,11 +402,12 @@ export function Sidebar({
             modifiers={[restrictToVerticalAxis, restrictToParentElement]}
             onDragEnd={handleDragEnd}
           >
-            <SortableContext items={tailKeys} strategy={uniformVerticalStrategy}>
+            <SortableContext items={sortableKeys} strategy={uniformVerticalStrategy}>
               {tail.map(item => <SortableRow key={item.key} {...rowProps(item)} />)}
+              {recent.length > 0 && <SortableSeparator />}
+              {recent.map(item => <SortableRow key={item.key} {...rowProps(item)} recent />)}
             </SortableContext>
           </DndContext>
-          {renderRecent()}
           {renderMore()}
           {afterTail}
         </div>
