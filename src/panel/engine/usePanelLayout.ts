@@ -245,7 +245,8 @@ export function usePanelLayout(
 ): UsePanelLayoutResult {
   const { record, loaded, missing, refetch } = recordState;
   const displayBound = !!record?.displayId;
-  const [layout, setLayoutState] = useState<PanelLayout>(() => defaultLayoutForSurface(surface));
+  const family = record?.capabilities?.family;
+  const [layout, setLayoutState] = useState<PanelLayout>(() => defaultLayoutForSurface(surface, family));
   // Starts false even when the record is already in hand: the effect below is
   // what puts the stored layout into `layout`, and both must flip in the same
   // commit.
@@ -271,8 +272,8 @@ export function usePanelLayout(
   // normalization, then a key-sorted serialization that drops null/undefined,
   // so key order and omitted-vs-null fields from the service never matter.
   const canonKey = useCallback((l: PanelLayout | null) => canonicalJson(
-    normalizePanelLayout(l ?? defaultLayoutForSurface(surface), surface, deviceTouch, forcedGrid, displayBound, transposedTile)),
-  [surface, deviceTouch, forcedGrid, displayBound, transposedTile]);
+    normalizePanelLayout(l ?? defaultLayoutForSurface(surface, family), surface, deviceTouch, forcedGrid, displayBound, transposedTile)),
+  [surface, family, deviceTouch, forcedGrid, displayBound, transposedTile]);
 
   useEffect(() => {
     const incoming = canonKey(storedLayout);
@@ -290,9 +291,9 @@ export function usePanelLayout(
       // while a newer edit is queued, since a duplicate echo can still land.
       ownWritesRef.current = at === own.length - 1 && !writeTimer.current ? [] : own.slice(at);
     }
-    setLayoutState(normalizePanelLayout(storedLayout ?? defaultLayoutForSurface(surface), surface, deviceTouch, forcedGrid, displayBound, transposedTile));
+    setLayoutState(normalizePanelLayout(storedLayout ?? defaultLayoutForSurface(surface, family), surface, deviceTouch, forcedGrid, displayBound, transposedTile));
     setHydrated(storedLayout !== null);
-  }, [storedLayout, surface, deviceTouch, forcedGrid, displayBound, transposedTile, canonKey]);
+  }, [storedLayout, surface, family, deviceTouch, forcedGrid, displayBound, transposedTile, canonKey]);
 
   const setLayout = useCallback((next: PanelLayout) => {
     const normalized = normalizePanelLayout(next, surface, deviceTouch, forcedGrid, displayBound, transposedTile);
@@ -315,11 +316,11 @@ export function usePanelLayout(
           // stored copy so the refused edit stops re-patching.
           setSaveForbidden(true);
           setLayoutState(normalizePanelLayout(
-            storedRef.current ?? defaultLayoutForSurface(surface), surface, deviceTouch, forcedGrid, displayBound, transposedTile));
+            storedRef.current ?? defaultLayoutForSurface(surface, family), surface, deviceTouch, forcedGrid, displayBound, transposedTile));
         }
       });
     }, 250);
-  }, [deviceId, surface, deviceTouch, forcedGrid, displayBound, transposedTile, refetch, canonKey]);
+  }, [deviceId, surface, family, deviceTouch, forcedGrid, displayBound, transposedTile, refetch, canonKey]);
 
   useEffect(() => {
     if (!saveForbidden) return undefined;

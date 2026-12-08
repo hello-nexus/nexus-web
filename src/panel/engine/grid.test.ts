@@ -5,6 +5,7 @@ import {
   panelGridCapacityForCanvas,
   panelPhysicalSize,
   panelWidgetPaddingRatio,
+  panelWidgetRadiusFactor,
   resolvePanelSpacing,
   sizeToSpan,
   snapDropCell,
@@ -22,9 +23,19 @@ describe('panelWidgetPaddingRatio', () => {
     expect(panelWidgetPaddingRatio(100)).toBeCloseTo(PANEL_WIDGET_PADDING_MAX_RATIO, 10);
   });
 
-  it('clamps out-of-range percent to 0-100', () => {
+  it('clamps out-of-range percent to the slider range', () => {
     expect(panelWidgetPaddingRatio(-10)).toBe(0);
-    expect(panelWidgetPaddingRatio(150)).toBeCloseTo(PANEL_WIDGET_PADDING_MAX_RATIO, 10);
+    expect(panelWidgetPaddingRatio(250)).toBeCloseTo(PANEL_WIDGET_PADDING_MAX_RATIO * 2, 10);
+    expect(panelWidgetPaddingRatio(150)).toBeCloseTo(PANEL_WIDGET_PADDING_MAX_RATIO * 1.5, 10);
+    expect(panelWidgetPaddingRatio(200)).toBeCloseTo(PANEL_WIDGET_PADDING_MAX_RATIO * 2, 10);
+  });
+
+  it('derives the radius factor from the padding percent', () => {
+    expect(panelWidgetRadiusFactor(0)).toBe(0);
+    expect(panelWidgetRadiusFactor(100)).toBe(1);
+    expect(panelWidgetRadiusFactor(200)).toBe(2);
+    expect(panelWidgetRadiusFactor(500)).toBe(2);
+    expect(panelWidgetRadiusFactor(-5)).toBe(0);
   });
 });
 
@@ -259,6 +270,23 @@ describe('panelGridCapacityForCanvas paddingRatio', () => {
         expect(cap.contentRows).toBe(reference.rows);
       }
       expect(reference.contentGap).toBeCloseTo(reference.gap, 6);
+    }
+  });
+
+  it('keeps the render scale and content geometry at 200% and doubles the stock gap ratio', () => {
+    const devices: { width: number; height: number; surface: 'y70' | 'monitor' | 'phone'; dpi: number }[] = [
+      { width: 734, height: 2560, surface: 'y70', dpi: 337 },
+      { width: 2560, height: 720, surface: 'monitor', dpi: 183 },
+      { width: 1206, height: 2622, surface: 'phone', dpi: 460 },
+    ];
+    for (const { width, height, surface, dpi } of devices) {
+      const stock = panelGridCapacityForCanvas(width, height, { surface, dpi, paddingRatio: panelWidgetPaddingRatio(100) });
+      const wide = panelGridCapacityForCanvas(width, height, { surface, dpi, paddingRatio: panelWidgetPaddingRatio(200) });
+      expect(wide.contentScale).toBeCloseTo(stock.contentScale, 6);
+      expect(wide.gap / wide.cellSize).toBeCloseTo(2 * stock.gap / stock.cellSize, 5);
+      expect(wide.cellSize).toBeLessThan(stock.cellSize);
+      expect(wide.cellSize).toBeGreaterThan(0);
+      expect(wide.contentGap).toBeCloseTo(stock.gap, 6);
     }
   });
 

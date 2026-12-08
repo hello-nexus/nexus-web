@@ -38,7 +38,7 @@ import { TouchViaPointerContext, useTouchViaPointer } from './engine/touchViaPoi
 import { useLongPress } from './engine/useLongPress';
 import { usePanelTextSelectionGuard } from './engine/usePanelTextSelectionGuard';
 import { usePanelViewportLock } from './engine/usePanelViewportLock';
-import { panelWidgetPaddingRatio, sizeToSpan, type GridSpan } from './engine/grid';
+import { panelWidgetPaddingRatio, panelWidgetRadiusFactor, sizeToSpan, type GridSpan } from './engine/grid';
 import { firstPageView, foldIntoFirstPage, heldPages, layoutRowExtent, overflowLayout, repaginatePanelLayout, restoreOverflowPositions, withHeldPages, type PaginateCapacity } from './engine/paginate';
 import {
   BLANK_PAGE_ID,
@@ -811,9 +811,13 @@ export function PanelContent({
   const webkitSafeChromeScale = surface !== 'phone'
     ? chromeRuntimeGrid.contentScale / PHONE_WIDGET_REFERENCE_CELL
     : null;
+  // Single-widget surfaces force padding 0 internally but keep their radius.
+  const radiusFactor = isSingleWidgetSurface(surface) ? 1 : panelWidgetRadiusFactor(effectiveTheme.widgetPadding);
   const panelThemeVars = useMemo(
-    () => embedded ? buildEmbeddedPanelThemeVars(appAccentColor, resolvedThemeMode) : buildPanelThemeVars(effectiveTheme, resolvedThemeMode),
-    [appAccentColor, embedded, effectiveTheme, resolvedThemeMode],
+    () => embedded
+      ? buildEmbeddedPanelThemeVars(appAccentColor, resolvedThemeMode)
+      : { ...buildPanelThemeVars(effectiveTheme, resolvedThemeMode), '--panel-radius-factor': String(radiusFactor) } as CSSProperties,
+    [appAccentColor, embedded, effectiveTheme, resolvedThemeMode, radiusFactor],
   );
   // Skin attributes for every panel-root mount, mirrored on the portal host.
   // The embedded desktop deck stays unskinned.

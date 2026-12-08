@@ -9,14 +9,14 @@
 // last-received-from-iframe layout and skipping any outbound 'set-layout'
 // whose payload reference matches.
 
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type Ref } from 'react';
 import {
   isSimulatorMessage,
   SIMULATOR_QUERY_FLAG,
   type SimulatorParentToChild,
   type SimulatorTheme,
 } from '../../../panel/embed/simulatorProtocol';
-import type { ChromeGrid, PanelLayout, PanelSurface, PanelWidget } from '../../../panel/types';
+import { panelPreviewCornerRadius, type ChromeGrid, type PanelLayout, type PanelSurface, type PanelWidget } from '../../../panel/types';
 import { simulatedPanelCssViewport } from '../../../panel/embed/simulatedPanelViewport';
 import { playlistTypeOfWidgetId, playlistWidget } from '../../../panel/engine/widgetPlaylist';
 import { useTranslation } from '../../../lib/i18n';
@@ -31,6 +31,8 @@ interface PanelEmbedFrameProps {
   /** SVG filter id applied to the frame, for 1-bit glass. */
   monoFilterId?: string;
   surface: PanelSurface;
+  /** Curated display family; a family with a known bezel curve clips the preview to it. */
+  family?: string;
   captureRef?: Ref<PanelEmbedFrameHandle>;
   layout: PanelLayout;
   theme: SimulatorTheme;
@@ -244,6 +246,7 @@ export function PanelEmbedFrame({
   deviceTouch,
   displayBound,
   genericDisplay,
+  family,
 }: PanelEmbedFrameProps) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -553,6 +556,7 @@ export function PanelEmbedFrame({
 
   const src = `/panel?${SIMULATOR_QUERY_FLAG}=1`;
 
+  const cornerRadius = panelPreviewCornerRadius(family, measured.w, measured.h);
   return (
     <div
       ref={containerRef}
@@ -561,6 +565,7 @@ export function PanelEmbedFrame({
       style={{
         width: measured.w,
         height: measured.h,
+        ...(cornerRadius !== undefined ? { '--preview-corner-radius': `${cornerRadius}px` } as CSSProperties : {}),
       }}
     >
       <iframe

@@ -127,10 +127,19 @@ describe('normalizePanelWidgetPadding', () => {
     expect(normalizePanelWidgetPadding(Number.NaN)).toBe(100);
   });
 
-  it('clamps a stored value to 0-100', () => {
+  it('clamps a stored value to 0-200 and keeps legacy 0-100 values', () => {
     expect(normalizePanelWidgetPadding(-20)).toBe(0);
-    expect(normalizePanelWidgetPadding(150)).toBe(100);
+    expect(normalizePanelWidgetPadding(250)).toBe(200);
+    expect(normalizePanelWidgetPadding(150)).toBe(150);
+    expect(normalizePanelWidgetPadding(200)).toBe(200);
     expect(normalizePanelWidgetPadding(75)).toBe(75);
+    expect(normalizePanelWidgetPadding(100)).toBe(100);
+  });
+
+  it('snaps to the 25 step above 100', () => {
+    expect(normalizePanelWidgetPadding(112)).toBe(100);
+    expect(normalizePanelWidgetPadding(113)).toBe(125);
+    expect(normalizePanelWidgetPadding(187)).toBe(175);
   });
 });
 

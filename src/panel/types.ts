@@ -196,6 +196,27 @@ export const ICUE_LINK_LCD5_FAMILY = 'icue-link-lcd5';
 export const HYDROSHIFT2_CURVE_FAMILY = 'lianli-hydroshift2-curve';
 export const LIANLI_SCREEN88_FAMILY = 'lianli-screen88';
 export const HYTE_Y60_FAMILY = 'hyte-y60';
+export const HORIZON_FAMILY = 'horizon';
+// Dashboard preview only: the on-device render is never clipped. Corner radius as a share of the short edge, per family.
+export const PANEL_FAMILY_PREVIEW_CORNER_RATIO: Readonly<Record<string, number>> = {
+  [HORIZON_FAMILY]: 0.084,
+};
+
+// Widget padding a family starts at when no value is stored; a family absent here starts at the stock default.
+export const PANEL_FAMILY_DEFAULT_WIDGET_PADDING: Readonly<Record<string, number>> = {
+  [HORIZON_FAMILY]: 150,
+};
+
+export function panelFamilyDefaultWidgetPadding(family: string | undefined): number | undefined {
+  return family ? PANEL_FAMILY_DEFAULT_WIDGET_PADDING[family] : undefined;
+}
+
+/** The preview's display corner radius in px for a family at a rendered size, or undefined when the family shows square corners. */
+export function panelPreviewCornerRadius(family: string | undefined, width: number, height: number): number | undefined {
+  const ratio = family ? PANEL_FAMILY_PREVIEW_CORNER_RATIO[family] : undefined;
+  return ratio === undefined ? undefined : Math.round(ratio * Math.min(width, height) * 100) / 100;
+}
+
 export const ASUS_GLACIAL_LCD_FAMILY = 'asus-glacial-lcd';
 export const ZMATRICES_LCD_FAMILY = 'zmatrices-lcd';
 export const ZMATRICES_MAX_E87_FAMILY = 'zmatrices-max-e87';
@@ -250,6 +271,15 @@ export function panelWidgetSizeOptions(surface: PanelSurface, family?: string | 
       shortSideSlots: { large: 2 },
       densitySlotShare: { medium: 1.5, compact: 2 },
       percentLabels: { large: 200, small: 100, medium: 75, compact: 50 },
+    };
+  }
+  // Horizon: its own three fixed column counts across the short axis (no density grid, its size is unknown).
+  if (surface === 'monitor' && family === HORIZON_FAMILY) {
+    return {
+      default: 'small',
+      layoutSurface: { midlarge: 'monitor', small: 'monitor', medium: 'monitor' },
+      shortSideSlots: { midlarge: 2, small: 4, medium: 6 },
+      percentLabels: { midlarge: 150, small: 100, medium: 75 },
     };
   }
   // HYTE Y60 display: a wide bar that usually runs rotated to portrait. The forced count applies to the

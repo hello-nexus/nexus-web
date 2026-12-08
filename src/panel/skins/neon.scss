@@ -9,7 +9,7 @@
   --neon: var(--skin-accent);
   --neon-rgb: var(--skin-accent-rgb);
   --skin-card-bg: #0e0620;
-  --skin-card-radius: 14px;
+  --skin-card-radius: calc(14px * var(--panel-radius-factor, 1));
   --skin-card-frame: inset 0 0 0 2px var(--neon);
   --skin-card-shadow: 0 0 #{edge(10px)} rgba(var(--neon-rgb), 0.45);
   --skin-bar-height: 7px;
@@ -20,7 +20,7 @@
   --radius: 10px;
   --radius-lg: 14px;
   --radius-pill: 999px;
-  --panel-card-radius: 14px;
+  --panel-card-radius: calc(14px * var(--panel-radius-factor, 1));
   --panel-element-radius: 10px;
   --bg: #0e0620;
   --bg-elevated: #140a2a;

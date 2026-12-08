@@ -74,6 +74,7 @@ export const SIMULATED_SCREEN_CATALOG: readonly SimulatedScreen[] = [
 
   { id: 'phone', name: 'Phone Panel', vendor: GENERIC_VENDOR, surface: 'phone', width: 1206, height: 2622, dpi: 460 },
   { id: 'tablet', name: 'Tablet Panel', vendor: GENERIC_VENDOR, surface: 'phone', width: 1640, height: 2360, dpi: 264 },
+  { id: 'horizon', name: 'Horizon', vendor: GENERIC_VENDOR, surface: 'monitor', family: 'horizon', width: 440, height: 1920, dpi: MONITOR_DPI, touch: true },
   { id: 'monitor', name: 'Monitor', vendor: GENERIC_VENDOR, surface: 'monitor', width: 2560, height: 1440, dpi: MONITOR_DPI },
 ];
 

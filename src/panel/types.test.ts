@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   canEditFreeText, hostedDisplayKeyboard, surfaceSupportsTextInput, isGenericDisplayPanel, isStreamedPanelSurface, normalizeGridSlots, panelCanvasEditable, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, surfaceAllowsPages, genericSinglePage, isSingleWidgetSurface, LIANLI_SCREEN88_FAMILY,
-  cellInputOf, surfaceDisplayShape, surfaceInputMode, surfaceSupportsTouch, widgetDisplayShape, widgetInputOf, largeChromeGrid, type PanelSurface,
+  cellInputOf, HORIZON_FAMILY, PANEL_FAMILY_PREVIEW_CORNER_RATIO, panelPreviewCornerRadius, surfaceDisplayShape, surfaceInputMode, surfaceSupportsTouch, widgetDisplayShape, widgetInputOf, largeChromeGrid, type PanelSurface,
 } from './types';
 import { panelGridCapacityForCanvas } from './engine/grid';
 import { DEFAULT_SURFACE_DPI } from './engine/panelGrid';
@@ -155,6 +155,14 @@ describe('Widget size', () => {
     expect(panelWidgetSizeOptions('lcd-square', 'asus-ryujin-lcd')).toBeUndefined();
   });
 
+  it('gives the Horizon its own 75/100/150% sizes at 6/4/2 columns', () => {
+    const options = panelWidgetSizeOptions('monitor', 'horizon')!;
+    expect(options.percentLabels).toEqual({ midlarge: 150, small: 100, medium: 75 });
+    expect(['medium', 'small', 'midlarge'].map(size => panelShortSideSlots('monitor', 'horizon', size))).toEqual([6, 4, 2]);
+    expect(panelShortSideSlots('monitor', 'horizon', undefined)).toBe(4);
+    expect(Object.keys(options.layoutSurface).sort()).toEqual(['medium', 'midlarge', 'small']);
+  });
+
   it('keeps a stored coarse Large at two columns on the Lian Li 8.8 and HYTE Y60, and adds a doubled-columns 50%', () => {
     expect(panelShortSideSlots('monitor', 'lianli-screen88', 'large')).toBe(2);
     expect(panelShortSideSlots('monitor', 'lianli-screen88', 'small')).toBeUndefined();
@@ -162,6 +170,7 @@ describe('Widget size', () => {
     expect(panelLayoutSurface('monitor', 'lianli-screen88', 'large')).toBe('monitor');
     expect(panelShortSideSlots('monitor', 'hyte-y60', 'large')).toBe(2);
     expect(panelShortSideSlots('monitor', 'hyte-y60', 'small')).toBeUndefined();
+    expect(panelWidgetSizeOptions('monitor', 'horizon')).toMatchObject({ default: 'small' });
     expect(panelWidgetSizeOptions('monitor', 'hyte-y60')).toMatchObject({ default: 'small', layoutSurface: { large: 'monitor', small: 'monitor', compact: 'monitor' } });
     expect(panelShortSideSlots('monitor', 'hyte-y60', 'compact', 4)).toBe(8);
     expect(panelShortSideSlots('monitor', 'lianli-screen88', 'compact', 6)).toBe(12);
@@ -541,5 +550,19 @@ describe('stored widget size per device', () => {
     for (const family of ['lianli-screen88', 'hyte-y60', 'icue-link-lcd5']) {
       expect([undefined, 'small', 'large', 'xsmall', 'compact'].map(v => resolvePanelWidgetSize('monitor', family, v))).toEqual(['small', 'small', 'large', 'small', 'compact']);
     }
+  });
+});
+
+describe('panelPreviewCornerRadius', () => {
+  it('scales the Horizon curve with the short edge of the preview', () => {
+    const ratio = PANEL_FAMILY_PREVIEW_CORNER_RATIO[HORIZON_FAMILY];
+    expect(panelPreviewCornerRadius(HORIZON_FAMILY, 220, 960)).toBeCloseTo(ratio * 220, 1);
+    expect(panelPreviewCornerRadius(HORIZON_FAMILY, 960, 220)).toBeCloseTo(ratio * 220, 1);
+    expect(panelPreviewCornerRadius(HORIZON_FAMILY, 440, 1920)).toBeCloseTo(ratio * 440, 1);
+  });
+
+  it('leaves every other family, and an unknown one, square', () => {
+    expect(panelPreviewCornerRadius('xeneon-edge', 440, 1920)).toBeUndefined();
+    expect(panelPreviewCornerRadius(undefined, 440, 1920)).toBeUndefined();
   });
 });

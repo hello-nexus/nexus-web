@@ -12,7 +12,7 @@ import {
 import { defaultTemplatesFor } from '../../types/lightingTemplates';
 import { cachedAnimateDefaults } from '../../api/lighting';
 import { getInstallDefaults } from '../../api/installDefaultsCache';
-import { PANEL_WIDGET_PADDING_DEFAULT_PERCENT } from '../engine/grid';
+import { PANEL_WIDGET_PADDING_DEFAULT_PERCENT, PANEL_WIDGET_PADDING_MAX_PERCENT } from '../engine/grid';
 
 // 'skin' is stored as 'skin', 'skin:<mode>' or 'skin:<mode>:<backdrop>:<frost>:<opacity>': what the Skin background replaced,
 // to restore when it is left. The service keeps the mode as a plain string.
@@ -311,10 +311,10 @@ export function normalizePanelBackgroundMediaOrder(value: unknown): string[] {
 }
 
 // Snapped for the same reason as the frost above.
-export function normalizePanelWidgetPadding(value: number | null | undefined): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return defaultPanelWidgetPadding();
+export function normalizePanelWidgetPadding(value: number | null | undefined, unsetDefault?: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return unsetDefault ?? defaultPanelWidgetPadding();
   const snapped = Math.round(value / PANEL_WIDGET_PADDING_STEP) * PANEL_WIDGET_PADDING_STEP;
-  return Math.min(Math.max(snapped, 0), 100);
+  return Math.min(Math.max(snapped, 0), PANEL_WIDGET_PADDING_MAX_PERCENT);
 }
 
 // The background's render state for a (effect, slot) selection. Presets are

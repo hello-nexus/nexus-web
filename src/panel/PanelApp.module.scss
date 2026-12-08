@@ -469,7 +469,7 @@
   --panel-rows: 4;
   --panel-gap: var(--panel-widget-padding, 8px);
   --panel-widget-scale: 1;
-  --panel-card-radius: var(--radius-lg);
+  --panel-card-radius: calc(var(--radius-lg) * var(--panel-radius-factor, 1));
   --panel-actions-height: 58px;
   // The device notch/rounded-corner inset always wins over a smaller resolved
   // padding; a larger resolved padding (the "large" setting) still grows past
@@ -509,7 +509,7 @@
   --panel-page-padding-bottom: 0px;
   --panel-page-padding-left: 0px;
   --panel-widget-card-margin-x: 0px;
-  --panel-card-radius: var(--radius-lg);
+  --panel-card-radius: calc(var(--radius-lg) * var(--panel-radius-factor, 1));
   --panel-cell-size: calc((100vw - (var(--panel-columns) - 1) * var(--panel-gap)) / var(--panel-columns));
   --panel-row-size: calc((100vh - 2 * var(--panel-page-padding) - (var(--panel-rows) - 1) * var(--panel-gap)) / var(--panel-rows));
   --panel-content-scale: min(var(--panel-cell-size), var(--panel-row-size));
@@ -1934,7 +1934,7 @@
 
 .dragOverlayHost[data-surface='phone'],
 .dragOverlayHost[data-surface='q60'] {
-  --panel-card-radius: var(--radius-lg);
+  --panel-card-radius: calc(var(--radius-lg) * var(--panel-radius-factor, 1));
 }
 
 .dragOverlayHost[data-surface='desktop'] {

@@ -8,7 +8,7 @@
   @include kit-weights(500, 400, 600, 700, 400);
   --sk-line: #d9d6c8;
   --skin-card-border: 2px solid var(--sk-line);
-  --skin-card-radius: 255px 15px 225px 15px / 15px 225px 15px 255px;
+  --skin-card-radius: calc(255px * var(--panel-radius-factor, 1)) calc(15px * var(--panel-radius-factor, 1)) calc(225px * var(--panel-radius-factor, 1)) calc(15px * var(--panel-radius-factor, 1)) / calc(15px * var(--panel-radius-factor, 1)) calc(225px * var(--panel-radius-factor, 1)) calc(15px * var(--panel-radius-factor, 1)) calc(255px * var(--panel-radius-factor, 1));
   --skin-card-shadow: #{edge(3px)} #{edge(3px)} 0 rgba(217, 214, 200, 0.35);
   --skin-bar-height: 6px;
   --skin-bar-radius: 3px;
