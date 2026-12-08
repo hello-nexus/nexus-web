@@ -51,6 +51,7 @@ describe('Sidebar More menu', () => {
     renderSidebar({ onChange, recentItems: [{ key: 'frames', label: 'Frames', icon: null }] });
     const row = document.querySelector<HTMLElement>('[data-sidebar-row-key="frames"]');
     expect(row?.closest('[data-sidebar-recent]')).not.toBeNull();
+    expect(row?.closest('[data-sidebar-recent]')?.firstElementChild).toHaveAttribute('aria-hidden', 'true');
     const monitoring = document.querySelector('[data-sidebar-row-key="monitoring"]')!;
     expect(monitoring.compareDocumentPosition(row!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row!.compareDocumentPosition(trigger()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -118,6 +119,16 @@ describe('Sidebar More menu', () => {
     fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Clock' }), { key: 'Tab' });
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(trigger()).toHaveFocus();
+  });
+
+  it('More shows as selected while its menu is open', async () => {
+    renderSidebar();
+    expect(trigger().className).not.toMatch(/active/);
+    await openMenu();
+    expect(trigger().className).toMatch(/active/);
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Clock' }), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    expect(trigger().className).not.toMatch(/active/);
   });
 
   it('More is active only while the open page is an overflow entry, and that entry is marked', async () => {

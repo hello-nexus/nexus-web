@@ -41,12 +41,12 @@
   // row's `padding` shorthand, dropping the inset entirely rather than
   // degrading.
   --rail-width: 70px;
-  // Horizontal padding on each nav item, subtracting .nav's side pad and the
-  // icon half-width from --rail-width / 2 so the icon's center lands on the
-  // rail centerline. Identical expanded + compact so icons never shift between
-  // states, and shrinking --rail-width slides the whole icon/label inset (and
-  // the brand mark, anchored to the same centerline) left in lockstep.
-  --rail-item-pad: calc(var(--rail-width) / 2 - 18px);
+  // Horizontal padding on each nav item, subtracting .nav's side pad, the
+  // row's border and the icon half-width from --rail-width / 2 so the icon's
+  // center lands on the rail centerline. A compact row then fits the rail
+  // exactly; any wider and the rail scrolls sideways (drag autoscroll, focus).
+  // Identical expanded + compact so icons never shift between states.
+  --rail-item-pad: calc(var(--rail-width) / 2 - 18px - var(--border-width));
 
   // Universal control border for buttons / dropdowns / search bars (and the
   // selected tab): a neutral grey (the text hue at low alpha, light-on-dark) so

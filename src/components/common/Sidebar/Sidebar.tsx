@@ -279,6 +279,7 @@ export function Sidebar({
   // Marked so the dashboard widget pin zone skips it: it is not a pinned slot.
   const renderRecent = () => recentItems && recentItems.length > 0 && (
     <div data-sidebar-recent="true">
+      <div className={styles.recentSeparator} aria-hidden="true" />
       {recentItems.map(item => <SidebarRow key={item.key} {...rowProps(item)} />)}
     </div>
   );
