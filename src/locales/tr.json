@@ -917,6 +917,7 @@
   "devices.asus-ryujin-extreme.mediaRemote": "Resimler ve GIF'ler yalnızca Nexus'un çalıştığı bilgisayarda seçilebilir.",
   "devices.asus-ryujin-extreme.mediaReplace": "Başka bir dosya seç",
   "devices.asus-ryujin-extreme.mediaSending": "Soğutucuya gönderiliyor",
+  "devices.asus-ryujin-extreme.mediaSlotNote": "Nexus dosyayı soğutucunun ikinci GIF yuvasına kaydeder ve orada kayıtlı olan GIF'in yerine koyar.",
   "devices.asus-ryujin-extreme.mediaStored": "Soğutucuda saklanıyor: {name}",
   "devices.asus-ryujin-extreme.mediaWaiting": "Gönderilmeyi bekliyor: {name}",
   "devices.asus-ryujin-extreme.reading": "Okuma {n}",

@@ -244,6 +244,7 @@ export function AsusRyujinExtremeDevicePage() {
                   ? t('devices.asus-ryujin-extreme.mediaConverting')
                   : t(state.mediaName ? 'devices.asus-ryujin-extreme.mediaReplace' : 'devices.asus-ryujin-extreme.mediaChoose')}
               </Button>
+              {white && <p className={styles.customNote}>{t('devices.asus-ryujin-extreme.mediaSlotNote')}</p>}
               {sending && (
                 <FlashProgress
                   status={{

@@ -917,6 +917,7 @@
   "devices.asus-ryujin-extreme.mediaRemote": "이미지와 GIF는 Nexus가 실행 중인 PC에서만 선택할 수 있습니다.",
   "devices.asus-ryujin-extreme.mediaReplace": "다른 파일 선택",
   "devices.asus-ryujin-extreme.mediaSending": "쿨러로 전송 중",
+  "devices.asus-ryujin-extreme.mediaSlotNote": "Nexus는 파일을 쿨러의 두 번째 GIF 슬롯에 저장하며, 그 슬롯에 이미 저장된 GIF를 대체합니다.",
   "devices.asus-ryujin-extreme.mediaStored": "쿨러에 저장됨: {name}",
   "devices.asus-ryujin-extreme.mediaWaiting": "전송 대기 중: {name}",
   "devices.asus-ryujin-extreme.reading": "항목 {n}",

@@ -917,6 +917,7 @@
   "devices.asus-ryujin-extreme.mediaRemote": "Bilder und GIFs lassen sich nur auf dem PC auswählen, auf dem Nexus läuft.",
   "devices.asus-ryujin-extreme.mediaReplace": "Andere Datei auswählen",
   "devices.asus-ryujin-extreme.mediaSending": "Wird an den Kühler gesendet",
+  "devices.asus-ryujin-extreme.mediaSlotNote": "Nexus speichert die Datei im zweiten GIF-Speicherplatz des Kühlers und ersetzt ein dort bereits gespeichertes GIF.",
   "devices.asus-ryujin-extreme.mediaStored": "Auf dem Kühler gespeichert: {name}",
   "devices.asus-ryujin-extreme.mediaWaiting": "Wartet auf Übertragung: {name}",
   "devices.asus-ryujin-extreme.reading": "Anzeigewert {n}",

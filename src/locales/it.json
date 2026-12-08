@@ -917,6 +917,7 @@
   "devices.asus-ryujin-extreme.mediaRemote": "Immagini e GIF si possono scegliere solo sul PC su cui è in esecuzione Nexus.",
   "devices.asus-ryujin-extreme.mediaReplace": "Scegli un altro file",
   "devices.asus-ryujin-extreme.mediaSending": "Invio al dissipatore",
+  "devices.asus-ryujin-extreme.mediaSlotNote": "Nexus salva il file nel secondo slot GIF del dissipatore e sostituisce qualsiasi GIF già salvata lì.",
   "devices.asus-ryujin-extreme.mediaStored": "Salvato sul dissipatore: {name}",
   "devices.asus-ryujin-extreme.mediaWaiting": "In attesa di invio: {name}",
   "devices.asus-ryujin-extreme.reading": "Lettura {n}",

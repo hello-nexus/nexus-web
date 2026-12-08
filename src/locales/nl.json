@@ -917,6 +917,7 @@
   "devices.asus-ryujin-extreme.mediaRemote": "Afbeeldingen en GIF's kunnen alleen worden gekozen op de pc waarop Nexus draait.",
   "devices.asus-ryujin-extreme.mediaReplace": "Ander bestand kiezen",
   "devices.asus-ryujin-extreme.mediaSending": "Verzenden naar de koeler",
+  "devices.asus-ryujin-extreme.mediaSlotNote": "Nexus slaat het bestand op in de tweede GIF-sleuf van de koeler en vervangt een GIF die daar al is opgeslagen.",
   "devices.asus-ryujin-extreme.mediaStored": "Opgeslagen op de koeler: {name}",
   "devices.asus-ryujin-extreme.mediaWaiting": "Wacht op verzending: {name}",
   "devices.asus-ryujin-extreme.reading": "Meting {n}",

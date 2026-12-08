@@ -917,6 +917,7 @@
   "devices.asus-ryujin-extreme.mediaRemote": "画像とGIFは、Nexusが動作しているPCでのみ選択できます。",
   "devices.asus-ryujin-extreme.mediaReplace": "別のファイルを選択",
   "devices.asus-ryujin-extreme.mediaSending": "クーラーに送信中",
+  "devices.asus-ryujin-extreme.mediaSlotNote": "Nexus はファイルをクーラーの 2 番目の GIF スロットに保存し、そこに保存済みの GIF を置き換えます。",
   "devices.asus-ryujin-extreme.mediaStored": "クーラーに保存済み: {name}",
   "devices.asus-ryujin-extreme.mediaWaiting": "送信待ち: {name}",
   "devices.asus-ryujin-extreme.reading": "項目 {n}",

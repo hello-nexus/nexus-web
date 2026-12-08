@@ -917,6 +917,7 @@
   "devices.asus-ryujin-extreme.mediaRemote": "As imagens e os GIFs só podem ser escolhidos no PC onde o Nexus está a correr.",
   "devices.asus-ryujin-extreme.mediaReplace": "Escolher outro ficheiro",
   "devices.asus-ryujin-extreme.mediaSending": "A enviar para o cooler",
+  "devices.asus-ryujin-extreme.mediaSlotNote": "O Nexus guarda o ficheiro na segunda ranhura de GIF do cooler e substitui qualquer GIF já guardado nela.",
   "devices.asus-ryujin-extreme.mediaStored": "Guardado no cooler: {name}",
   "devices.asus-ryujin-extreme.mediaWaiting": "À espera de envio: {name}",
   "devices.asus-ryujin-extreme.reading": "Leitura {n}",

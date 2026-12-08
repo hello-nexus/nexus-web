@@ -917,6 +917,7 @@
   "devices.asus-ryujin-extreme.mediaRemote": "只能在執行 Nexus 的電腦上選擇圖片和 GIF。",
   "devices.asus-ryujin-extreme.mediaReplace": "選擇其他檔案",
   "devices.asus-ryujin-extreme.mediaSending": "正在傳送到水冷",
+  "devices.asus-ryujin-extreme.mediaSlotNote": "Nexus 會將檔案儲存在散熱器的第二個 GIF 槽位，並取代該槽位中已儲存的 GIF。",
   "devices.asus-ryujin-extreme.mediaStored": "已儲存在水冷中：{name}",
   "devices.asus-ryujin-extreme.mediaWaiting": "等待傳送：{name}",
   "devices.asus-ryujin-extreme.reading": "讀數 {n}",

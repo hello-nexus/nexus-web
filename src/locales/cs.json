@@ -926,6 +926,7 @@
   "devices.asus-ryujin-extreme.mediaRemote": "Obrázky a GIFy lze vybírat jen na počítači, na kterém běží Nexus.",
   "devices.asus-ryujin-extreme.mediaReplace": "Vybrat jiný soubor",
   "devices.asus-ryujin-extreme.mediaSending": "Odesílání do chladiče",
+  "devices.asus-ryujin-extreme.mediaSlotNote": "Nexus uloží soubor do druhého slotu GIF chladiče a nahradí GIF, který je tam už uložený.",
   "devices.asus-ryujin-extreme.mediaStored": "Uloženo v chladiči: {name}",
   "devices.asus-ryujin-extreme.mediaWaiting": "Čeká na odeslání: {name}",
   "devices.asus-ryujin-extreme.reading": "Hodnota {n}",
