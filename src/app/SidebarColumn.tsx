@@ -138,7 +138,10 @@ export function SidebarColumn({
   const storedRecents = storedRecentsRaw.filter(k => !tail.includes(k));
   // Render the just-opened app immediately, a tick before the effect below
   // persists it, so a newly opened app never flashes an empty slot.
+  // The page the effect already appended; a later drag-unpin must not be overridden by it.
+  const [settledActive, setSettledActive] = useState<string | null>(null);
   const recents = isPinnableAppKey(serviceNavActive) && !tail.includes(serviceNavActive)
+      && settledActive !== serviceNavActive
     ? appendRecent(storedRecents, serviceNavActive)
     : storedRecents;
 
@@ -146,11 +149,16 @@ export function SidebarColumn({
   // opens on is appended to it rather than over it. Depends on the raw arrays:
   // `tail` / `recents` are reallocated every render and would loop.
   useEffect(() => {
-    if (!recentsLoaded || !isPinnableAppKey(serviceNavActive)) return;
-    if (sanitizePinnedTail(settings.pinnedSidebarApps).includes(serviceNavActive)) return;
+    if (!recentsLoaded) return;
+    if (!isPinnableAppKey(serviceNavActive) || sanitizePinnedTail(settings.pinnedSidebarApps).includes(serviceNavActive)) {
+      setSettledActive(null);
+      return;
+    }
+    if (settledActive === serviceNavActive) return;
     const next = appendRecent(storedRecentsRaw, serviceNavActive);
     if (next !== storedRecentsRaw) setRecents(next);
-  }, [recentsLoaded, serviceNavActive, settings.pinnedSidebarApps, storedRecentsRaw, setRecents]);
+    setSettledActive(serviceNavActive);
+  }, [recentsLoaded, serviceNavActive, settings.pinnedSidebarApps, storedRecentsRaw, setRecents, settledActive]);
 
   // Every unpinned app, in the saved order, then the rest by name. The recent
   // row shows above More; the menu lists the others.

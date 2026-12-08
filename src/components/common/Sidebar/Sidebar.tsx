@@ -7,7 +7,7 @@ import {
 } from '@dnd-kit/core';
 import {
   SortableContext, type SortingStrategy, useSortable,
-  sortableKeyboardCoordinates, arrayMove,
+  sortableKeyboardCoordinates,
 } from '@dnd-kit/sortable';
 import { restrictToVerticalAxis, restrictToParentElement } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
@@ -16,6 +16,7 @@ import { NexusControlOffIcon } from '../NexusControlOffIcon/NexusControlOffIcon'
 import { SidebarMore } from './SidebarMore';
 import type { ServiceState } from '../../../hooks/useServiceState';
 import type { SidebarArrival } from '../../../app/sidebarArrival';
+import { SEPARATOR_ID, arrangedPinned } from './sidebarArrange';
 import styles from './Sidebar.module.scss';
 
 interface NavItem {
@@ -219,8 +220,6 @@ function SortableRow(props: RowProps) {
 }
 
 // The separator rides in the sortable list as an undraggable item: a row dropped on it crosses into the slot beside it.
-const SEPARATOR_ID = '__sidebar-separator__';
-
 function SortableSeparator() {
   const { setNodeRef, transform, transition } =
     useSortable({ id: SEPARATOR_ID, disabled: { draggable: true, droppable: false } });
@@ -267,12 +266,8 @@ export function Sidebar({
 
   const handleDragEnd = ({ active: dragged, over }: DragEndEvent) => {
     if (!over || !onArrange) return;
-    const from = sortableKeys.indexOf(String(dragged.id));
-    const to = sortableKeys.indexOf(String(over.id));
-    if (from < 0 || to < 0 || from === to) return;
-    const next = arrayMove(sortableKeys, from, to);
-    const sep = next.indexOf(SEPARATOR_ID);
-    onArrange(sep < 0 ? next : next.slice(0, sep));
+    const pinned = arrangedPinned(sortableKeys, String(dragged.id), String(over.id));
+    if (pinned) onArrange(pinned);
   };
 
   const rowProps = (item: NavItem): RowProps => ({
