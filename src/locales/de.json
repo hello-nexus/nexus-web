@@ -4975,6 +4975,7 @@
   "panel.settings.deck.nexus.lightingBrightnessStep": "Schrittweite der Beleuchtungshelligkeit",
   "panel.settings.deck.nexus.lightingPowerToggle": "Beleuchtung ein oder aus",
   "panel.settings.deck.nexus.lightingPreset": "Beleuchtungs-Preset",
+  "panel.settings.deck.nexus.perfOverlayNextPreset": "Nächstes Preset des Leistungs-Overlays",
   "panel.settings.deck.nexus.perfOverlayToggle": "Leistungs-Overlay umschalten",
   "panel.settings.deck.nexus.rgbEffect": "Beleuchtungseffekt",
   "panel.settings.deck.nexus.toggleWindow": "Nexus ein- oder ausblenden",

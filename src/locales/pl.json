@@ -5025,6 +5025,7 @@
   "panel.settings.deck.nexus.lightingBrightnessStep": "Krok jasności podświetlenia",
   "panel.settings.deck.nexus.lightingPowerToggle": "Podświetlenie włączone lub wyłączone",
   "panel.settings.deck.nexus.lightingPreset": "Preset podświetlenia",
+  "panel.settings.deck.nexus.perfOverlayNextPreset": "Następny preset nakładki wydajności",
   "panel.settings.deck.nexus.perfOverlayToggle": "Przełącz nakładkę wydajności",
   "panel.settings.deck.nexus.rgbEffect": "Efekt podświetlenia",
   "panel.settings.deck.nexus.toggleWindow": "Pokaż lub ukryj Nexusa",

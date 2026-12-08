@@ -4975,6 +4975,7 @@
   "panel.settings.deck.nexus.lightingBrightnessStep": "灯光亮度步进",
   "panel.settings.deck.nexus.lightingPowerToggle": "灯光开或关",
   "panel.settings.deck.nexus.lightingPreset": "灯光预设",
+  "panel.settings.deck.nexus.perfOverlayNextPreset": "下一个性能叠加层预设",
   "panel.settings.deck.nexus.perfOverlayToggle": "切换性能叠加层",
   "panel.settings.deck.nexus.rgbEffect": "灯光效果",
   "panel.settings.deck.nexus.toggleWindow": "显示或隐藏 Nexus",

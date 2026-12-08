@@ -4975,6 +4975,7 @@
   "panel.settings.deck.nexus.lightingBrightnessStep": "Paso de brillo de iluminación",
   "panel.settings.deck.nexus.lightingPowerToggle": "Iluminación encendida o apagada",
   "panel.settings.deck.nexus.lightingPreset": "Preset de iluminación",
+  "panel.settings.deck.nexus.perfOverlayNextPreset": "Siguiente preset de la superposición de rendimiento",
   "panel.settings.deck.nexus.perfOverlayToggle": "Alternar superposición de rendimiento",
   "panel.settings.deck.nexus.rgbEffect": "Efecto de iluminación",
   "panel.settings.deck.nexus.toggleWindow": "Mostrar u ocultar Nexus",

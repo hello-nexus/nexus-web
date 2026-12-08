@@ -5025,6 +5025,7 @@
   "panel.settings.deck.nexus.lightingBrightnessStep": "Krok jasu osvětlení",
   "panel.settings.deck.nexus.lightingPowerToggle": "Osvětlení zapnout nebo vypnout",
   "panel.settings.deck.nexus.lightingPreset": "Předvolba osvětlení",
+  "panel.settings.deck.nexus.perfOverlayNextPreset": "Další předvolba překryvné vrstvy výkonu",
   "panel.settings.deck.nexus.perfOverlayToggle": "Přepnout překryvnou vrstvu výkonu",
   "panel.settings.deck.nexus.rgbEffect": "Světelný efekt",
   "panel.settings.deck.nexus.toggleWindow": "Zobrazit nebo skrýt Nexus",
