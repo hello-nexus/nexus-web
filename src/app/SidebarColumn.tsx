@@ -185,7 +185,14 @@ export function SidebarColumn({
   };
 
   const handleArrange = (pinned: string[]) => {
-    if (!sameOrder(pinned, tail)) update({ pinnedSidebarApps: pinned });
+    if (sameOrder(pinned, tail)) return;
+    update({ pinnedSidebarApps: pinned });
+    const docked = pinned.find(k => !tail.includes(k));
+    const undocked = tail.find(k => !pinned.includes(k));
+    if (docked || undocked) {
+      const kept = storedRecentsRaw.filter(k => k !== docked);
+      setRecents(undocked ? appendRecent(kept, undocked) : kept);
+    }
   };
 
   // Cross-zone drop from the dashboard panel. Published by PanelContent

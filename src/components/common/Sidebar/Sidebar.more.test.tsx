@@ -50,8 +50,8 @@ describe('Sidebar More menu', () => {
     const onChange = vi.fn();
     renderSidebar({ onChange, recentItems: [{ key: 'frames', label: 'Frames', icon: null }] });
     const row = document.querySelector<HTMLElement>('[data-sidebar-row-key="frames"]');
-    expect(row?.closest('[data-sidebar-recent]')).not.toBeNull();
-    expect(row?.closest('[data-sidebar-recent]')?.firstElementChild).toHaveAttribute('aria-hidden', 'true');
+    expect(row).toHaveAttribute('data-sidebar-recent', 'true');
+    expect(row?.parentElement?.parentElement?.previousElementSibling).toHaveAttribute('aria-hidden', 'true');
     const monitoring = document.querySelector('[data-sidebar-row-key="monitoring"]')!;
     expect(monitoring.compareDocumentPosition(row!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row!.compareDocumentPosition(trigger()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -154,5 +154,14 @@ describe('Sidebar More menu', () => {
     renderSidebar({ onArrange: vi.fn() });
     expect(trigger()).toBeInTheDocument();
     expect(document.querySelector('[data-sidebar-running-separator]')).toBeNull();
+  });
+
+  it('the recent row is sortable and its separator is an aria-hidden sortable slot', () => {
+    renderSidebar({ onArrange: vi.fn(), recentItems: [{ key: 'frames', label: 'Frames', icon: null }] });
+    const row = document.querySelector<HTMLElement>('[data-sidebar-row-key="frames"]')!;
+    expect(row).toHaveAttribute('aria-roledescription', 'sortable');
+    const sep = row.parentElement!.parentElement!.previousElementSibling!;
+    expect(sep).toHaveAttribute('aria-hidden', 'true');
+    expect(sep.parentElement).toBe(row.parentElement!.parentElement!.parentElement);
   });
 });
