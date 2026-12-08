@@ -102,11 +102,14 @@ export function SidebarColumn({
   // Session-scoped, not a setting: a reopened window keeps the row, a fresh
   // service start does not (see useSessionRecents).
   const { recents: storedRecentsRaw, loaded: recentsLoaded, setRecents: saveStoredRecents } = useSessionRecents(online);
-  // Every recents write keeps the settled marker pointing at the list it is settled against.
+  // An accepted write keeps the settled marker on the list it is settled against; an empty list frees the slot for the open page.
   const setRecents = useCallback((next: string[]) => {
-    syncSettledRecents(next);
+    if (recentsLoaded) {
+      if (next.length === 0) setSettled(null);
+      else syncSettledRecents(next);
+    }
     saveStoredRecents(next);
-  }, [saveStoredRecents]);
+  }, [recentsLoaded, saveStoredRecents]);
   // The APPS section header IS the Dashboard entry; there's no separate
   // "Dashboard" row. The pinned-apps list below is the user-ordered tail.
   // sanitizePinnedTail() drops unknown / duplicate server keys so a stale

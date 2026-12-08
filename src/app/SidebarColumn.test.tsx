@@ -144,4 +144,18 @@ describe('SidebarColumn arrange', () => {
     expect(keys(h.sidebarProps!.recentItems)).toEqual(['frames']);
     expect(h.saveRecents).toHaveBeenLastCalledWith(['frames']);
   });
+
+  it('pinning the dragged-out row again re-adds the open unpinned page as the recent row', () => {
+    h.recentsStore = [];
+    const view = render(<SidebarColumn {...props('frames')} />);
+    act(() => h.sidebarProps!.onArrange(['monitoring', 'lighting']));
+    h.pinned = ['monitoring', 'lighting'];
+    view.rerender(<SidebarColumn {...props('frames')} />);
+    expect(keys(h.sidebarProps!.recentItems)).toEqual(['cooling']);
+    act(() => h.sidebarProps!.onArrange(['monitoring', 'lighting', 'cooling']));
+    h.pinned = ['monitoring', 'lighting', 'cooling'];
+    view.rerender(<SidebarColumn {...props('frames')} />);
+    expect(keys(h.sidebarProps!.recentItems)).toEqual(['frames']);
+    expect(h.saveRecents).toHaveBeenLastCalledWith(['frames']);
+  });
 });
