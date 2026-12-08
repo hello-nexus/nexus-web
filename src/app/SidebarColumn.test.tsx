@@ -59,6 +59,7 @@ vi.mock('../widgets/marketplaceRegistry', () => ({
 vi.mock('./sidebarArrival', () => ({ subscribeSidebarArrival: () => () => {} }));
 
 import { SidebarColumn } from './SidebarColumn';
+import { resetSettledForTest } from './sidebarSettled';
 
 function props(active: string): ComponentProps<typeof SidebarColumn> {
   return {
@@ -78,9 +79,7 @@ describe('SidebarColumn arrange', () => {
     h.recentsStore = ['frames'];
     h.update.mockReset();
     h.saveRecents.mockReset();
-    // A pinned active page clears the module-level settled marker left by a previous test.
-    render(<SidebarColumn {...props('monitoring')} />).unmount();
-    h.saveRecents.mockReset();
+    resetSettledForTest();
   });
 
   it('pinning the recent row strips it from the stored recents', () => {
@@ -132,5 +131,17 @@ describe('SidebarColumn arrange', () => {
     render(<SidebarColumn {...props('frames')} />);
     expect(keys(h.sidebarProps!.recentItems)).toEqual(['cooling']);
     expect(h.saveRecents).toHaveBeenLastCalledWith(['cooling']);
+  });
+
+  it('a remount after the session recents were cleared shows and saves the open page again', () => {
+    h.recentsStore = [];
+    const first = render(<SidebarColumn {...props('frames')} />);
+    expect(h.saveRecents).toHaveBeenLastCalledWith(['frames']);
+    first.unmount();
+    h.saveRecents.mockReset();
+    h.recentsStore = [];
+    render(<SidebarColumn {...props('frames')} />);
+    expect(keys(h.sidebarProps!.recentItems)).toEqual(['frames']);
+    expect(h.saveRecents).toHaveBeenLastCalledWith(['frames']);
   });
 });

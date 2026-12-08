@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import classNames from 'classnames';
 import { LayoutDashboard, Pin, PinOff } from 'lucide-react';
 import { Sidebar } from '../components/common/Sidebar/Sidebar';
@@ -26,6 +26,7 @@ import {
   subscribeMarketplaceRegistry,
 } from '../widgets/marketplaceRegistry';
 import { useCrossZoneDrag } from './CrossZoneDrag';
+import { getSettled, setSettled, syncSettledRecents } from './sidebarSettled';
 import { subscribeSidebarArrival, type SidebarArrival } from './sidebarArrival';
 import styles from '../App.module.scss';
 
@@ -40,9 +41,6 @@ function featureFlagOff(key: string, settings: UiSettingsValue): boolean {
     default: return false;
   }
 }
-
-// Outlives the component so a remount (Focus mode toggle) keeps a drag-unpin; a page reload resets it and re-appends the open page.
-let settledActiveMemo: string | null = null;
 
 function sameOrder(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((key, i) => key === b[i]);
@@ -103,7 +101,12 @@ export function SidebarColumn({
   const { settings, update } = useUiSettings();
   // Session-scoped, not a setting: a reopened window keeps the row, a fresh
   // service start does not (see useSessionRecents).
-  const { recents: storedRecentsRaw, loaded: recentsLoaded, setRecents } = useSessionRecents(online);
+  const { recents: storedRecentsRaw, loaded: recentsLoaded, setRecents: saveStoredRecents } = useSessionRecents(online);
+  // Every recents write keeps the settled marker pointing at the list it is settled against.
+  const setRecents = useCallback((next: string[]) => {
+    syncSettledRecents(next);
+    saveStoredRecents(next);
+  }, [saveStoredRecents]);
   // The APPS section header IS the Dashboard entry; there's no separate
   // "Dashboard" row. The pinned-apps list below is the user-ordered tail.
   // sanitizePinnedTail() drops unknown / duplicate server keys so a stale
@@ -139,12 +142,12 @@ export function SidebarColumn({
   // The last unpinned app opened (appendRecent caps the list) is the row above
   // More. The filter guards a list stored before a pin landed.
   const storedRecents = storedRecentsRaw.filter(k => !tail.includes(k));
-  // The page the effect already appended; a later drag-unpin must not be overridden by it.
-  const [settledActive, setSettledActiveState] = useState(() => settledActiveMemo);
-  const setSettledActive = (key: string | null) => {
-    settledActiveMemo = key;
-    setSettledActiveState(key);
-  };
+  // The page already appended; a later drag-unpin must not be overridden by it. Honored on a remount only
+  // while the freshly loaded list still equals the one it was settled against (a service restart clears it).
+  const settledMemo = getSettled();
+  const settledActive = settledMemo && (!recentsLoaded || sameOrder(storedRecentsRaw, settledMemo.recents))
+    ? settledMemo.active
+    : null;
   // Render the just-opened app immediately, a tick before the effect below
   // persists it, so a newly opened app never flashes an empty slot.
   const recents = isPinnableAppKey(serviceNavActive) && !tail.includes(serviceNavActive)
@@ -158,14 +161,14 @@ export function SidebarColumn({
   useEffect(() => {
     if (!recentsLoaded) return;
     if (!isPinnableAppKey(serviceNavActive) || sanitizePinnedTail(settings.pinnedSidebarApps).includes(serviceNavActive)) {
-      setSettledActive(null);
+      setSettled(null);
       return;
     }
     if (settledActive === serviceNavActive) return;
     const next = appendRecent(storedRecentsRaw, serviceNavActive);
-    if (next !== storedRecentsRaw) setRecents(next);
-    setSettledActive(serviceNavActive);
-  }, [recentsLoaded, serviceNavActive, settings.pinnedSidebarApps, storedRecentsRaw, setRecents, settledActive]);
+    setSettled({ active: serviceNavActive, recents: next });
+    if (next !== storedRecentsRaw) saveStoredRecents(next);
+  }, [recentsLoaded, serviceNavActive, settings.pinnedSidebarApps, storedRecentsRaw, saveStoredRecents, settledActive]);
 
   // Every unpinned app, in the saved order, then the rest by name. The recent
   // row shows above More; the menu lists the others.
