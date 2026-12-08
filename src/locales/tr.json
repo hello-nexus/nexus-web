@@ -4975,6 +4975,7 @@
   "panel.settings.deck.nexus.lightingBrightnessStep": "Aydınlatma parlaklık adımı",
   "panel.settings.deck.nexus.lightingPowerToggle": "Aydınlatmayı aç veya kapat",
   "panel.settings.deck.nexus.lightingPreset": "Aydınlatma önayarı",
+  "panel.settings.deck.nexus.perfOverlayNextPreset": "Sonraki performans katmanı önayarı",
   "panel.settings.deck.nexus.perfOverlayToggle": "Performans katmanını aç veya kapat",
   "panel.settings.deck.nexus.rgbEffect": "Aydınlatma efekti",
   "panel.settings.deck.nexus.toggleWindow": "Nexus'u göster veya gizle",

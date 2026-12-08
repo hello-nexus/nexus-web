@@ -117,7 +117,7 @@ export function SidebarMore({ items, activeKey, compact, label, onSelect, onItem
       ref={triggerRef}
       type="button"
       className={classNames(sidebarStyles.item, {
-        [sidebarStyles.active]: active,
+        [sidebarStyles.active]: active || open,
         [sidebarStyles.itemCompact]: compact,
       })}
       onClick={() => setOpen(o => !o)}

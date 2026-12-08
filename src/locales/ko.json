@@ -4975,6 +4975,7 @@
   "panel.settings.deck.nexus.lightingBrightnessStep": "조명 밝기 단계",
   "panel.settings.deck.nexus.lightingPowerToggle": "조명 켜기/끄기",
   "panel.settings.deck.nexus.lightingPreset": "라이팅 프리셋",
+  "panel.settings.deck.nexus.perfOverlayNextPreset": "다음 성능 오버레이 프리셋",
   "panel.settings.deck.nexus.perfOverlayToggle": "성능 오버레이 전환",
   "panel.settings.deck.nexus.rgbEffect": "라이팅 효과",
   "panel.settings.deck.nexus.toggleWindow": "Nexus 표시/숨기기",

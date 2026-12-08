@@ -4975,6 +4975,7 @@
   "panel.settings.deck.nexus.lightingBrightnessStep": "ライティング輝度のステップ",
   "panel.settings.deck.nexus.lightingPowerToggle": "ライティングのオン/オフ",
   "panel.settings.deck.nexus.lightingPreset": "ライティングプリセット",
+  "panel.settings.deck.nexus.perfOverlayNextPreset": "パフォーマンスオーバーレイの次のプリセット",
   "panel.settings.deck.nexus.perfOverlayToggle": "パフォーマンスオーバーレイを切り替え",
   "panel.settings.deck.nexus.rgbEffect": "ライティングエフェクト",
   "panel.settings.deck.nexus.toggleWindow": "Nexus を表示/非表示",

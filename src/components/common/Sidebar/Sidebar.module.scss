@@ -211,14 +211,6 @@
   white-space: nowrap;
 }
 
-// Divider between the locked Dashboard row and the reorderable tail.
-.lockedDivider {
-  height: 1px;
-  margin: 6px 0.5rem 6px;
-  background: var(--separator);
-  pointer-events: none;
-}
-
 // The scrollable region around the sortable tail. Has flex: 1 so it
 // claims the remaining vertical room between the locked head and the
 // extra group (portal / pair phone / conflict slot below .nav). The
@@ -236,6 +228,11 @@
   // Any scrollbar, even a transparent one, takes a gutter that narrows the
   // full-width rows and clips their right edge.
   @include scrollbar-hidden;
+}
+
+.recentSeparator {
+  margin: 4px 14px;
+  border-top: 1px solid var(--separator);
 }
 
 // Slight elevation cue while a row is being dragged for reorder. The

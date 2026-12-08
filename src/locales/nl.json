@@ -4975,6 +4975,7 @@
   "panel.settings.deck.nexus.lightingBrightnessStep": "Stapgrootte verlichtingshelderheid",
   "panel.settings.deck.nexus.lightingPowerToggle": "Verlichting aan of uit",
   "panel.settings.deck.nexus.lightingPreset": "Verlichtingspreset",
+  "panel.settings.deck.nexus.perfOverlayNextPreset": "Volgende preset van prestatie-overlay",
   "panel.settings.deck.nexus.perfOverlayToggle": "Prestatie-overlay in- of uitschakelen",
   "panel.settings.deck.nexus.rgbEffect": "Verlichtingseffect",
   "panel.settings.deck.nexus.toggleWindow": "Nexus tonen of verbergen",
