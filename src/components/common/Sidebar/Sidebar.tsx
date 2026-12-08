@@ -253,8 +253,9 @@ export function Sidebar({
   const tailKeys = tail.map(i => i.key);
   const recent = recentItems ?? [];
   const recentKeys = recent.map(i => i.key);
+  const hasMore = Boolean(moreItems && moreItems.length > 0);
   // The separator shows whenever the More row or a recent row does.
-  const showSeparator = recentKeys.length > 0 || Boolean(moreItems && moreItems.length > 0);
+  const showSeparator = recentKeys.length > 0 || hasMore;
   const sortableKeys = showSeparator ? [...tailKeys, SEPARATOR_ID, ...recentKeys] : tailKeys;
 
   // PointerSensor with a 5px activation distance lets a plain click fire
@@ -286,7 +287,7 @@ export function Sidebar({
     } : undefined,
   });
 
-  const renderMore = () => moreItems && moreItems.length > 0 && (
+  const renderMore = () => hasMore && moreItems && (
     <SidebarMore
       items={moreItems}
       activeKey={active}
