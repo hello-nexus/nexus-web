@@ -41,6 +41,9 @@ function featureFlagOff(key: string, settings: UiSettingsValue): boolean {
   }
 }
 
+// Outlives the component so a remount (Focus mode toggle) keeps a drag-unpin; a page reload resets it and re-appends the open page.
+let settledActiveMemo: string | null = null;
+
 function sameOrder(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((key, i) => key === b[i]);
 }
@@ -136,10 +139,14 @@ export function SidebarColumn({
   // The last unpinned app opened (appendRecent caps the list) is the row above
   // More. The filter guards a list stored before a pin landed.
   const storedRecents = storedRecentsRaw.filter(k => !tail.includes(k));
+  // The page the effect already appended; a later drag-unpin must not be overridden by it.
+  const [settledActive, setSettledActiveState] = useState(() => settledActiveMemo);
+  const setSettledActive = (key: string | null) => {
+    settledActiveMemo = key;
+    setSettledActiveState(key);
+  };
   // Render the just-opened app immediately, a tick before the effect below
   // persists it, so a newly opened app never flashes an empty slot.
-  // The page the effect already appended; a later drag-unpin must not be overridden by it.
-  const [settledActive, setSettledActive] = useState<string | null>(null);
   const recents = isPinnableAppKey(serviceNavActive) && !tail.includes(serviceNavActive)
       && settledActive !== serviceNavActive
     ? appendRecent(storedRecents, serviceNavActive)

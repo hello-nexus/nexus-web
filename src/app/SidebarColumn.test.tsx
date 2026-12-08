@@ -78,6 +78,9 @@ describe('SidebarColumn arrange', () => {
     h.recentsStore = ['frames'];
     h.update.mockReset();
     h.saveRecents.mockReset();
+    // A pinned active page clears the module-level settled marker left by a previous test.
+    render(<SidebarColumn {...props('monitoring')} />).unmount();
+    h.saveRecents.mockReset();
   });
 
   it('pinning the recent row strips it from the stored recents', () => {
@@ -117,5 +120,17 @@ describe('SidebarColumn arrange', () => {
     const view = render(<SidebarColumn {...props('frames')} />);
     view.rerender(<SidebarColumn {...props('clock')} />);
     expect(keys(h.sidebarProps!.recentItems)).toEqual(['clock']);
+  });
+
+  it('a remount on the same page (Focus mode toggle) keeps the dragged-out row as the recent row', () => {
+    h.recentsStore = [];
+    const first = render(<SidebarColumn {...props('frames')} />);
+    act(() => h.sidebarProps!.onArrange(['monitoring', 'lighting']));
+    h.pinned = ['monitoring', 'lighting'];
+    h.recentsStore = ['cooling'];
+    first.unmount();
+    render(<SidebarColumn {...props('frames')} />);
+    expect(keys(h.sidebarProps!.recentItems)).toEqual(['cooling']);
+    expect(h.saveRecents).toHaveBeenLastCalledWith(['cooling']);
   });
 });
