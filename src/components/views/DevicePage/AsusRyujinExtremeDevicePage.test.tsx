@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AsusRyujinExtremeDevicePage } from './AsusRyujinExtremeDevicePage';
 
@@ -212,9 +212,15 @@ describe('AsusRyujinExtremeDevicePage', () => {
     expect(screen.queryByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeMonitor' })).toBeNull();
     expect(screen.queryByText(/devices.asus-ryujin-extreme.readings/)).toBeNull();
     expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeDefault' })).toHaveAttribute('aria-checked', 'true');
-    await act(async () => {
-      fireEvent.click(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeImage' }));
-    });
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeImage' })).toBeInTheDocument();
+  });
+
+  it('the slot note shows for a White Edition picture and not for an Extreme one', async () => {
+    await mount({ ...base, model: 'white', screenMode: 'image', mediaName: 'a.gif' });
+    expect(screen.getByText('devices.asus-ryujin-extreme.mediaSlotNote')).toBeInTheDocument();
+    cleanup();
+    await mount({ ...base, model: 'extreme', screenMode: 'image', mediaName: 'a.gif' });
+    expect(screen.queryByText('devices.asus-ryujin-extreme.mediaSlotNote')).toBeNull();
   });
 
   it('an Extreme keeps rotation and the hardware monitor choice', async () => {

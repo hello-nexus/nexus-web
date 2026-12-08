@@ -10,7 +10,7 @@ export interface RyujinDisplayState {
   isConnected: boolean;
   /** Which screen the service drives: the Extreme (readings, rotation) or the White Edition (stored GIF, brightness). */
   model?: 'extreme' | 'white';
-  /** 10-100. The brightness the screen last reported, else the stored setting. */
+  /** The brightness the screen last reported, else the stored setting. */
   brightness: number;
   rotation: number;
   sensorCount: RyujinSensorCount;
