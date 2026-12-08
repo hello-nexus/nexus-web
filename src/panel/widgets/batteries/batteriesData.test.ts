@@ -173,3 +173,27 @@ describe('batterySensorOptionLabel', () => {
     expect(batterySensorOptionLabel(laptop, 'Laptop', key => `<${key}>`)).toBe('Charge Level (<monitoring.sensorType.level>)');
   });
 });
+
+describe('peripheral sensor names read apart from their type', () => {
+  const locales = import.meta.glob('../../../locales/*.json', { eager: true, import: 'default' }) as Record<string, Record<string, string>>;
+
+  it('keys a service name on its id suffix, so the old and the new service name both resolve', () => {
+    expect(batterySensorNameKey({ id: 'battery/peripheral/k/level', name: 'Charge Level' })).toBe('monitoring.battery.name.level');
+    expect(batterySensorNameKey({ id: 'battery/peripheral/k/level', name: 'Level' })).toBe('monitoring.battery.name.level');
+    expect(batterySensorNameKey({ id: 'battery/peripheral/k/charging', name: 'Charge State' })).toBe('monitoring.battery.name.charging');
+    expect(batterySensorNameKey({ id: 'battery/peripheral/k/charging', name: 'Charging' })).toBe('monitoring.battery.name.charging');
+  });
+
+  it('never repeats the translated type word as the translated level name, in any locale', () => {
+    expect(Object.keys(locales)).toHaveLength(17);
+    for (const [file, dict] of Object.entries(locales)) {
+      expect(dict['monitoring.battery.name.level'], file).not.toBe(dict['monitoring.sensorType.level']);
+      expect(dict['monitoring.battery.name.charging'], file).not.toBe(dict['monitoring.battery.name.status']);
+    }
+  });
+
+  it('shows "Charge Level" once in the English picker label', () => {
+    const level = { id: 'battery/peripheral/k/level', name: 'Charge Level', type: 'Level' };
+    expect(batterySensorOptionLabel(level, 'Xbox Wireless Controller')).toBe('Xbox Wireless Controller: Charge Level (Level)');
+  });
+});

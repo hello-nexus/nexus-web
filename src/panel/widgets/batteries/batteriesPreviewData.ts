@@ -7,9 +7,9 @@ function device(key: string, name: string, percent: number | null, charging: boo
   const parent = { id, name };
   const sensors: HardwareSensor[] = [];
   if (percent !== null) {
-    sensors.push({ id: `${id}/level`, name: 'Level', type: 'Level', value: percent, units: '%', formatted: `${percent}%`, parent });
+    sensors.push({ id: `${id}/level`, name: 'Charge Level', type: 'Level', value: percent, units: '%', formatted: `${percent}%`, parent });
   }
-  sensors.push({ id: `${id}/charging`, name: 'Charging', type: 'Text', value: charging ? 1 : 0, units: '', formatted: charging ? 'Charging' : 'Discharging', parent });
+  sensors.push({ id: `${id}/charging`, name: 'Charge State', type: 'Text', value: charging ? 1 : 0, units: '', formatted: charging ? 'Charging' : 'Discharging', parent });
   sensors.push({ id: `${id}/status`, name: 'Status', type: 'Text', value: state, units: '', formatted: 'Connected', parent });
   return { id, name, sensors };
 }

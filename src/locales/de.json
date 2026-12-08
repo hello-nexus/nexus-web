@@ -4233,7 +4233,7 @@
   "marketplace.settings.loading": "Wird geladen…",
   "marketplace.settings.missingId": "Fehlende Widget-ID",
   "marketplace.settings.noSettings": "Dieses Widget hat keine Einstellungen.",
-  "monitoring.battery.name.charging": "Ladevorgang",
+  "monitoring.battery.name.charging": "Ladestatus",
   "monitoring.battery.name.level": "Ladestand",
   "monitoring.battery.name.status": "Status",
   "monitoring.battery.value.asleep": "Im Ruhemodus",
