@@ -111,6 +111,7 @@ export const STREAMED_FAMILY_ICONS: Partial<Record<string, string>> = {
   'lianli-screen88': '/assets/devices/lianli.svg',
   'zmatrices-lcd': PANEL_MONITOR_ICON,
   'zmatrices-max-e87': PANEL_MONITOR_ICON,
+  'arc': PANEL_MONITOR_ICON,
   'steelseries-apex-oled': '/assets/devices/keyboard.svg',
 };
 

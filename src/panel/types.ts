@@ -199,7 +199,8 @@ export const HYTE_Y60_FAMILY = 'hyte-y60';
 export const ASUS_GLACIAL_LCD_FAMILY = 'asus-glacial-lcd';
 export const ZMATRICES_LCD_FAMILY = 'zmatrices-lcd';
 export const ZMATRICES_MAX_E87_FAMILY = 'zmatrices-max-e87';
-const ZMATRICES_FAMILIES: readonly string[] = [ZMATRICES_LCD_FAMILY, ZMATRICES_MAX_E87_FAMILY];
+export const ARC_FAMILY = 'arc';
+const ZMATRICES_FAMILIES: readonly string[] = [ZMATRICES_LCD_FAMILY, ZMATRICES_MAX_E87_FAMILY, ARC_FAMILY];
 
 export interface PanelWidgetSizeOptions {
   default: PanelWidgetSizeMode;
@@ -237,8 +238,8 @@ export function panelWidgetSizeOptions(surface: PanelSurface, family?: string | 
     return { default: 'large', layoutSurface: { large: 'lcd-square', small: 'monitor' }, percentLabels: TILE_AND_GRID_LABELS };
   }
   // Aftershock Glacier Matrix: Large is its one wide tile, Small a landscape grid sized by the default cooler LCD density (no dpi here, so the lcd-wide estimate applies).
-  // ZMatrices MAX E87: the same pair; its record carries the glass's dpi.
-  if (surface === 'lcd-wide' && (family === ZMATRICES_LCD_FAMILY || family === ZMATRICES_MAX_E87_FAMILY)) {
+  // ZMatrices MAX E87: the same pair; its record carries the glass's dpi. Arc: the Glacier Matrix glass.
+  if (surface === 'lcd-wide' && family && ZMATRICES_FAMILIES.includes(family)) {
     return { default: 'large', layoutSurface: { large: 'lcd-wide', small: 'monitor' }, percentLabels: TILE_AND_GRID_LABELS };
   }
   // Lian Li Universal Screen 8.8: Large forces a coarse short axis, so cells are fewer and bigger.
