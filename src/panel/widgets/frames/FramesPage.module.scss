@@ -292,9 +292,6 @@
 
 .sessionRow {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
   width: 100%;
 }
 
@@ -303,24 +300,43 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  flex: 1;
 }
 
-.sessionDuration {
-  @include text-heading;
+.sessionHead {
+  @include text-button;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
 }
 
 .sessionMeta {
   @include text-caption;
   color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
 }
 
-.sessionStats {
+.captureStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 8px 14px;
+  margin: 0;
+}
+
+.captureStat {
+  min-width: 0;
+}
+
+.captureStatLabel {
   @include text-caption;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+
+.captureStatValue {
+  @include text-button;
+  margin: 0;
 }
 
 // ---------- Discover ----------

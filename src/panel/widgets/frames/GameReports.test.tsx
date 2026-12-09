@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionCapture } from './GameReports';
-import type { GameReport, GameReportSummary } from '../../../api/fps';
+import type { FpsSession, GameReport, GameReportSummary } from '../../../api/fps';
 
 const fetchGameReportMock = vi.fn();
 const deleteGameReportMock = vi.fn();
@@ -51,8 +51,13 @@ beforeEach(() => {
 });
 
 const FALLBACK = 'fps-only-fallback';
-const renderCapture = (reportId: string | null = summary.id, onDeleted = vi.fn()) =>
-  render(<SessionCapture reportId={reportId} fallback={<div>{FALLBACK}</div>} onDeleted={onDeleted} />);
+const fpsSession: FpsSession = {
+  id: 's1', startedUtcMs: summary.startedUtcMs, endedUtcMs: summary.endedUtcMs, focusedSec: 4800, validSec: 4800,
+  avgFps: 144, p1Fps: 98, p99Fps: 200, minFps: 40, maxFps: 240,
+  dispW: 2560, dispH: 1440, refreshHz: 144, fullscreen: true, capped: false, capValue: 0,
+};
+const renderCapture = (reportId: string | null = summary.id, onDelete = vi.fn(), session: FpsSession = fpsSession) =>
+  render(<SessionCapture session={session} reportId={reportId} fallback={<div>{FALLBACK}</div>} onDelete={onDelete} />);
 
 describe('SessionCapture', () => {
   const twentyDaysAgo = () => {
@@ -111,15 +116,27 @@ describe('SessionCapture', () => {
     expect(await blob.text()).toContain('fps');
   });
 
-  it('deletes a report after confirmation and tells the parent', async () => {
-    const onDeleted = vi.fn();
-    renderCapture(summary.id, onDeleted);
+  it('adds display mode and frame cap to the stats block from the session data', async () => {
+    renderCapture();
+    await screen.findByText('176°F');
+    expect(screen.getByText('frames.session.displayMode').nextSibling).toHaveTextContent('frames.session.fullscreen');
+    expect(screen.getByText('frames.session.frameCap').nextSibling).toHaveTextContent('frames.session.uncapped');
+  });
+
+  it('labels a windowed, capped session accordingly', async () => {
+    renderCapture(summary.id, vi.fn(), { ...fpsSession, fullscreen: false, capped: true, capValue: 60 });
+    await screen.findByText('176°F');
+    expect(screen.getByText('frames.session.displayMode').nextSibling).toHaveTextContent('frames.session.windowed');
+    expect(screen.getByText('frames.session.frameCap').nextSibling).toHaveTextContent('steam.fps.capped');
+  });
+
+  it('asks the parent to delete the recording from the action bar', async () => {
+    const onDelete = vi.fn();
+    render(<SessionCapture session={fpsSession} reportId={summary.id} fallback={<div>{FALLBACK}</div>} onDelete={onDelete} />);
     await screen.findByText('176°F');
 
     fireEvent.click(screen.getByRole('button', { name: 'frames.reports.delete' }));
-    fireEvent.click(screen.getAllByRole('button', { name: 'frames.reports.delete' }).at(-1)!);
-
-    await waitFor(() => expect(deleteGameReportMock).toHaveBeenCalledWith(summary.id));
-    await waitFor(() => expect(onDeleted).toHaveBeenCalled());
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(deleteGameReportMock).not.toHaveBeenCalled();
   });
 });

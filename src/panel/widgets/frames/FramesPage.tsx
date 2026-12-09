@@ -19,6 +19,7 @@ import { TimeSeriesChart } from '../../../components/common/TimeSeriesChart/Time
 import { fpsGameArtUrl,
   deleteFpsGame,
   deleteFpsSession,
+  deleteGameReport,
   fetchFpsGameSessions,
   fetchGameReports,
   getFpsTrackingStatus,
@@ -300,7 +301,21 @@ function GameDetail({
   const confirmDeleteSession = async () => {
     if (!pendingDeleteSessionId || deleting) return;
     setDeleting(true);
-    await deleteFpsSession(pendingDeleteSessionId);
+    const doomed = sessions.find(s => s.id === pendingDeleteSessionId);
+    const doomedReport = doomed ? matchReport(doomed, gameKey, reports) : null;
+    const deletedSession = await deleteFpsSession(pendingDeleteSessionId);
+    if (!deletedSession) {
+      setDeleting(false);
+      return;
+    }
+    // The recording's report goes with it, unless a surviving session of the
+    // same run still shows that report.
+    const sharedReport = doomedReport !== null && sessions.some(
+      s => s.id !== pendingDeleteSessionId && matchReport(s, gameKey, reports)?.id === doomedReport.id,
+    );
+    if (doomedReport && !sharedReport && await deleteGameReport(doomedReport.id)) {
+      setReports(prev => prev.filter(r => r.id !== doomedReport.id));
+    }
     setDeleting(false);
     const remaining = sessions.filter(s => s.id !== pendingDeleteSessionId);
     setSessions(remaining);
@@ -379,25 +394,15 @@ function GameDetail({
                 >
                   <div className={styles.sessionRow}>
                     <span className={styles.sessionMain}>
-                      <span>{formatSessionDate(s.startedUtcMs, dateFormat, timeFormat)}</span>
-                      <span className={styles.sessionDuration}>{formatDurationMinutes(s.focusedSec)}</span>
+                      <span className={styles.sessionHead}>
+                        <span>{formatSessionDate(s.startedUtcMs, dateFormat, timeFormat)}</span>
+                        <span>{formatDurationMinutes(s.focusedSec)}</span>
+                      </span>
                       <span className={styles.sessionMeta}>
                         {`${formatResolution(`${s.dispW}x${s.dispH}`)} @ ${s.refreshHz} Hz`}
                       </span>
-                      <span className={styles.sessionStats}>
-                        <span>{t('steam.fps.sessionAvg', { value: Math.round(s.avgFps) })}</span>
-                        <span>{t('steam.stat.fps1pctLow')} {Math.round(s.p1Fps)}</span>
-                        {!s.fullscreen && <Badge label={t('frames.session.windowed')} />}
-                        {s.capped && <Badge label={t('steam.fps.capped')} />}
-                      </span>
+                      <span className={styles.sessionMeta}>{t('steam.fps.sessionAvg', { value: Math.round(s.avgFps) })}</span>
                     </span>
-                    <Button
-                      size="sm"
-                      tone="ghost"
-                      icon={<Trash2 size={14} />}
-                      aria-label={t('frames.session.deleteAria')}
-                      onClick={e => { e.stopPropagation(); setPendingDeleteSessionId(s.id); }}
-                    />
                   </div>
                 </Card>
               ))}
@@ -407,21 +412,29 @@ function GameDetail({
 
         {selectedSession ? (
           <SessionCapture
+            session={selectedSession}
             reportId={selectedReport?.id ?? null}
-            onDeleted={id => setReports(prev => prev.filter(r => r.id !== id))}
+            onDelete={() => setPendingDeleteSessionId(selectedSession.id)}
             fallback={(
               <Card
                 title={t('frames.drill.timeline')}
                 className={styles.detailCol}
-                actions={monitoringHistoryCovers(selectedSession.endedUtcMs, retentionDays) && (
-                  <Button
-                    size="sm"
-                    tone="neutral"
-                    icon={<Activity size={14} />}
-                    onClick={() => requestOpenMonitoringRange(selectedSession.startedUtcMs, selectedSession.endedUtcMs, retentionDays)}
-                  >
-                    {t('frames.viewInMonitoring')}
-                  </Button>
+                actions={(
+                  <>
+                    {monitoringHistoryCovers(selectedSession.endedUtcMs, retentionDays) && (
+                      <Button
+                        size="sm"
+                        tone="neutral"
+                        icon={<Activity size={14} />}
+                        onClick={() => requestOpenMonitoringRange(selectedSession.startedUtcMs, selectedSession.endedUtcMs, retentionDays)}
+                      >
+                        {t('frames.viewInMonitoring')}
+                      </Button>
+                    )}
+                    <Button size="sm" tone="danger" icon={<Trash2 size={14} />} onClick={() => setPendingDeleteSessionId(selectedSession.id)}>
+                      {t('frames.reports.delete')}
+                    </Button>
+                  </>
                 )}
               >
                 <SessionTimeline session={selectedSession} retentionDays={retentionDays} retentionSettled={retentionSettled} numberFormat={numberFormat} timeFormat={timeFormat} />
