@@ -2,11 +2,9 @@ import type { toSvg } from 'html-to-image';
 
 type Options = NonNullable<Parameters<typeof toSvg>[1]>;
 
-// html-to-image marks every image it fabricates (the stand-ins for canvas and
-// video elements) decoding="async". WebKit paints an async-decoded <img> inside
-// an SVG image blank on the first draw, so a WebGL or video background was
-// missing from exports on macOS while it showed on screen. Sync decoding paints
-// it on the first draw. The markup is percent-encoded in the data URL.
+// WebKit paints an async-decoded <img> inside an SVG image blank on the first
+// draw, and html-to-image marks its canvas and video stand-ins async, so every
+// image in the markup is switched to sync. The markup is percent-encoded.
 export function forceSyncImageDecoding(svgDataUrl: string): string {
   return svgDataUrl.replace(/decoding%3D%22async%22/g, 'decoding%3D%22sync%22');
 }
@@ -23,6 +21,8 @@ export async function rasterizeToBlob(
   img.crossOrigin = 'anonymous';
   img.src = svg;
   await img.decode();
+  // Same frame boundary html-to-image's createImage waits for before drawing.
+  await new Promise(resolve => requestAnimationFrame(resolve));
   const canvas = document.createElement('canvas');
   canvas.width = output.width;
   canvas.height = output.height;
