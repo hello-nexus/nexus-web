@@ -16,7 +16,7 @@ import {
   convertTemperature, localizeNumbers, tempUnitSymbol,
   type NumberFormat, type TempUnit, type TimeFormat,
 } from '../../../lib/units';
-import { formatClockGhz, formatDurationMinutes, formatSessionDate, reportTickFormat } from './framesFormat';
+import { formatClockGhz, formatFrametimeMs, formatDurationMinutes, formatSessionDate, reportTickFormat } from './framesFormat';
 import { gameReportCsv, gameReportFileName } from './gameReportCsv';
 import { hasHardwareSeries } from './sessionReportMatch';
 import { monitoringHistoryCovers, requestOpenMonitoringRange } from '../monitoring/monitoringRangeNav';
@@ -180,7 +180,7 @@ function chartSpecs(numberFormat: NumberFormat, tempUnit: TempUnit): ChartSpec[]
         { id: 'frametime', nameKey: 'frames.reports.series.average', color: 'var(--accent)' },
         { id: 'frametime.max', nameKey: 'frames.reports.series.worstFrame', color: 'var(--warn)' },
       ],
-      format: unit('ms', 1),
+      format: v => localizeNumbers(formatFrametimeMs(v), numberFormat),
       yDomain: [0, null],
     },
     {

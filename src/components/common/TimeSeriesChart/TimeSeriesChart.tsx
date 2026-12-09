@@ -17,6 +17,7 @@ import {
   medianSpacingOfPoints,
   nearestPoint,
   niceTicks,
+  axisGutterPx,
   resolveValueDomain,
   ribbonOpacityFraction,
   splitIntoSegments,
@@ -283,7 +284,20 @@ export function TimeSeriesChart({
 }: TimeSeriesChartProps) {
   const { t, language } = useTranslation();
   const { timeFormat, dateFormat } = useUnitPrefs();
-  const basePad = yAxisSide === 'right' ? CHART_PAD_RIGHT_AXIS : CHART_PAD;
+  const [minV, maxV] = useMemo(() => resolveValueDomain(series, yDomain), [series, yDomain]);
+  // niceTicks can round its floor below the actual value minimum. Harmless
+  // when the floor is already forced to a round number (monitoring's
+  // yDomain=[0, ...] never rounds below 0), but on a purely data-driven
+  // floor (cooling, no yDomain) that below-minimum tick's y falls below the
+  // line's own plot area, into the ribbon gap/band, colliding with the
+  // ribbon's fill and value label. Dropping ticks under minV removes only
+  // ones with no line data to reference in the first place.
+  // The same goes for a tick rounded above maxV: its y sits over the plot's top edge, where its label clips.
+  const yTicks = useMemo(() => niceTicks(minV, maxV, yTickCount).filter(tick => tick >= minV && tick <= maxV), [minV, maxV, yTickCount]);
+  // The lane grows past its default when the widest tick label would not fit,
+  // so a wide value (e.g. a four-digit millisecond hitch) is never cropped.
+  const axisPx = axisGutterPx(yTicks.map(valueFormat), yAxisSide === 'right' ? CHART_PAD_RIGHT_AXIS.right : CHART_PAD.left);
+  const basePad = yAxisSide === 'right' ? { ...CHART_PAD_RIGHT_AXIS, right: axisPx } : { ...CHART_PAD, left: axisPx };
   // `events` passed at all (even []) reserves the lane's space, so the
   // layout doesn't jump as events come and go while panning/zooming - only
   // omitting both `events` and `onAddEventAt` keeps the plot at its
@@ -329,7 +343,6 @@ export function TimeSeriesChart({
   // span blank; otherwise fall back to the data's own extent.
   const dataDomain = useMemo(() => timeDomain(series), [series]);
   const domainT = domain ?? dataDomain;
-  const [minV, maxV] = useMemo(() => resolveValueDomain(series, yDomain), [series, yDomain]);
   const spacingMs = useMemo(() => medianSpacingMs(series), [series]);
   const maxGapMs = spacingMs !== null ? spacingMs * GAP_MULTIPLIER : Infinity;
 
@@ -408,15 +421,6 @@ export function TimeSeriesChart({
     [series],
   );
 
-  // niceTicks can round its floor below the actual value minimum. Harmless
-  // when the floor is already forced to a round number (monitoring's
-  // yDomain=[0, ...] never rounds below 0), but on a purely data-driven
-  // floor (cooling, no yDomain) that below-minimum tick's y falls below the
-  // line's own plot area, into the ribbon gap/band, colliding with the
-  // ribbon's fill and value label. Dropping ticks under minV removes only
-  // ones with no line data to reference in the first place.
-  // The same goes for a tick rounded above maxV: its y sits over the plot's top edge, where its label clips.
-  const yTicks = useMemo(() => niceTicks(minV, maxV, yTickCount).filter(tick => tick >= minV && tick <= maxV), [minV, maxV, yTickCount]);
 
   const xTicks = useMemo(() => {
     if (!domainT) return [];

@@ -28,3 +28,8 @@ export function formatClockGhz(mhz: number): string {
   const tens = Math.round(mhz / 10);
   return `${(tens / 100).toFixed(tens % 10 === 0 ? 1 : 2)} GHz`;
 }
+
+/** A frame time in ms: whole milliseconds from 10 up so a hitch like "1000 ms" stays narrow, one decimal below. */
+export function formatFrametimeMs(ms: number): string {
+  return `${ms >= 10 ? Math.round(ms) : ms.toFixed(1)} ms`;
+}

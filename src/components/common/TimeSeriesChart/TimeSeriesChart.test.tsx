@@ -760,6 +760,21 @@ describe('TimeSeriesChart', () => {
     });
   });
 
+  describe('y-axis lane width', () => {
+    const plotLeft = (valueFormat: (v: number) => string) => {
+      const { container } = render(<TimeSeriesChart series={makeSeries()} {...baseProps} valueFormat={valueFormat} />);
+      return Number(container.querySelector('line[stroke="var(--border)"]')!.getAttribute('x1'));
+    };
+
+    it('keeps the default lane for short labels', () => {
+      expect(plotLeft(v => `${Math.round(v)}C`)).toBe(56);
+    });
+
+    it('widens the lane so a long tick label is not cropped', () => {
+      expect(plotLeft(v => `${Math.round(v)}.0 ms and more`)).toBeGreaterThan(56);
+    });
+  });
+
   describe('omitted avg/max labels', () => {
     const hover = (props: { avgLabel?: string; maxLabel?: string }) => {
       const { container } = render(<TimeSeriesChart series={makeSeries()} valueFormat={baseProps.valueFormat} xTickFormat={baseProps.xTickFormat} {...props} />);

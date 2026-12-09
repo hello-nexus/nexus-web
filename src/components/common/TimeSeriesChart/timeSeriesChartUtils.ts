@@ -347,3 +347,14 @@ export function wheelZoomFactor(deltaY: number, deltaMode: number): number {
   const px = deltaMode === 1 ? deltaY * WHEEL_LINE_PX : deltaMode === 2 ? deltaY * WHEEL_PAGE_PX : deltaY;
   return 2 ** (px / WHEEL_ZOOM_PX_PER_DOUBLING);
 }
+
+// Advance per character of the axis label's mono font, and the gap between the
+// label's edge and the plot plus the margin on its outer side.
+const AXIS_LABEL_CHAR_PX = 6.8;
+const AXIS_LABEL_SPACING_PX = 8;
+
+/** The y-axis lane width that fits the widest tick label, never narrower than `minPx`. */
+export function axisGutterPx(labels: readonly string[], minPx: number): number {
+  const widest = labels.reduce((m, l) => Math.max(m, l.length), 0);
+  return Math.max(minPx, Math.ceil(widest * AXIS_LABEL_CHAR_PX) + AXIS_LABEL_SPACING_PX);
+}
