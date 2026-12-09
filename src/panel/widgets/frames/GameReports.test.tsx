@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionCapture } from './GameReports';
 import type { FpsSession, GameReport, GameReportSummary } from '../../../api/fps';
@@ -10,9 +10,9 @@ vi.mock('../../../api/fps', () => ({
   deleteGameReport: (id: string) => deleteGameReportMock(id),
 }));
 
-const saveBlobToFileMock = vi.fn();
-vi.mock('../../../lib/saveFile', () => ({
-  saveBlobToFile: (blob: Blob, name: string) => saveBlobToFileMock(blob, name),
+const exportSessionReportMock = vi.fn();
+vi.mock('./exportReport/exportSessionReport', () => ({
+  exportSessionReport: (input: unknown) => exportSessionReportMock(input),
 }));
 
 let retentionDays = 7;
@@ -100,7 +100,7 @@ describe('SessionCapture', () => {
     expect(screen.queryByRole('button', { name: 'frames.viewInMonitoring' })).not.toBeInTheDocument();
   });
 
-  it('shows the stats as label/value rows in the chosen temperature unit, and exports CSV', async () => {
+  it('shows the stats as label/value rows in the chosen temperature unit, and exports the report', async () => {
     renderCapture();
 
     expect(await screen.findByText('176°F')).toBeInTheDocument();
@@ -111,9 +111,15 @@ describe('SessionCapture', () => {
     expect(screen.queryByText(FALLBACK)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'frames.reports.export' }));
-    const [blob, name] = saveBlobToFileMock.mock.calls[0] as [Blob, string];
-    expect(name).toBe('Test-Game-2026-12-07.csv');
-    expect(await blob.text()).toContain('fps');
+    await waitFor(() => expect(exportSessionReportMock).toHaveBeenCalledTimes(1));
+    expect(exportSessionReportMock.mock.calls[0][0]).toMatchObject({ gameName: 'Test Game', reportId: summary.id, session: fpsSession });
+  });
+
+  it('says so when the report could not be exported', async () => {
+    exportSessionReportMock.mockRejectedValueOnce(new Error('viewer missing'));
+    renderCapture();
+    fireEvent.click(await screen.findByRole('button', { name: 'frames.reports.export' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('frames.reports.exportFailed');
   });
 
   it('adds display mode and frame cap to the stats block from the session data', async () => {

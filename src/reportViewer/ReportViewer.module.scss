@@ -1,0 +1,110 @@
+@use '../styles/text' as *;
+
+.page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: var(--space-xl) var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  flex-wrap: wrap;
+}
+
+.title {
+  @include text-display;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  @include text-body;
+  margin: var(--space-xs) 0 0;
+  color: var(--text-dim);
+}
+
+.made {
+  @include text-caption;
+  margin: 0;
+  color: var(--text-dim);
+}
+
+.topRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-lg);
+  align-items: start;
+
+  @media (max-width: 760px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: var(--space-md);
+  margin: 0;
+}
+
+.fact {
+  min-width: 0;
+}
+
+.factLabel {
+  @include text-caption;
+  color: var(--text-dim);
+}
+
+.factValue {
+  @include text-heading;
+  margin: 0;
+}
+
+.specs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin: 0;
+}
+
+.spec {
+  min-width: 0;
+}
+
+.specValue {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.specLine {
+  display: block;
+}
+
+.note {
+  @include text-caption;
+  margin: 0;
+  color: var(--text-dim);
+}
+
+.charts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-lg);
+
+  @media (max-width: 760px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

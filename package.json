@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "build:service": "cross-env BUILD_TARGET=service tsc -b && cross-env BUILD_TARGET=service VITE_API_URL=https://api.hellonexus.com vite build",
+    "build": "tsc -b && vite build && vite build -c vite.reportViewer.config.ts",
+    "build:service": "cross-env BUILD_TARGET=service tsc -b && cross-env BUILD_TARGET=service VITE_API_URL=https://api.hellonexus.com vite build && cross-env BUILD_TARGET=service vite build -c vite.reportViewer.config.ts",
     "lint": "eslint .",
     "preview": "vite preview",
     "start": "node server.js",

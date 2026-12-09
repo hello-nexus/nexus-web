@@ -40,6 +40,7 @@ import {
 import type { FpsEstimateConfidence, FpsTableGameItem } from '../../../types/fps-estimates';
 import { formatDurationMinutes, formatSessionDate } from './framesFormat';
 import { SessionCapture } from './GameReports';
+import { ExportReportButton } from './ExportReportButton';
 import { resolveFramesTab } from './framesNav';
 import { groupCaptureRows } from './sessionReportMatch';
 import { monitoringHistoryCovers, requestOpenMonitoringRange } from '../monitoring/monitoringRangeNav';
@@ -445,6 +446,7 @@ function GameDetail({
                       {t('frames.viewInMonitoring')}
                     </Button>
                   )}
+                  <ExportReportButton session={runSession} gameName={title} reportId={selectedReport?.id ?? null} />
                   <Button size="sm" tone="danger" icon={<Trash2 size={14} />} disabled={!reportsLoaded} onClick={() => setPendingDeleteSessionId(selectedSession.id)}>
                     {t('frames.reports.delete')}
                   </Button>

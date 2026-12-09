@@ -522,12 +522,12 @@ describe('FramesPage - Session Captures', () => {
     expect(screen.getAllByText(/@ 144 Hz/)).toHaveLength(1);
   });
 
-  it('offers Delete for an FPS-only recording, without a CSV export, and deletes just the session', async () => {
+  it('offers Export report and Delete for an FPS-only recording, and deletes just the session', async () => {
     fetchFpsGameSessionsMock.mockResolvedValue({ sessions: [capturedSession(), session({ id: 's2', startedUtcMs: started - 900_000, endedUtcMs: started - 800_000 })] });
     renderPage('steam:730');
     await flush();
 
-    expect(screen.queryByRole('button', { name: 'frames.reports.export' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'frames.reports.export' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'frames.reports.delete' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'frames.session.deleteConfirmTitle' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'frames.session.deleteAria' }));
