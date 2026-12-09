@@ -4,7 +4,6 @@ import { NexusMark } from '../components/icons/NexusBrand';
 import { SystemSpecsPanel } from '../components/common/SystemSpecsPanel/SystemSpecsPanel';
 import { EmptyState } from '../components/common/EmptyState/EmptyState';
 import { Card } from '../components/common/Card/Card';
-import { Badge } from '../components/common/Badge/Badge';
 import { ViewHeader } from '../components/common/ViewHeader/ViewHeader';
 import { TimeSeriesChart } from '../components/common/TimeSeriesChart/TimeSeriesChart';
 import { resolvePrimaryGpu } from '../lib/gpuResolver';
@@ -20,7 +19,7 @@ import type { ReportMonitoring } from './payload';
 import type { ReportPayload, ReportSpecs } from './payload';
 import { unpackMonitoring } from './historyPack';
 import { staticHistory, useReportViewport, type ReportViewport } from './staticHistory';
-import { gpuComponentsOf, monitoringViewerTabs, tabChipValue } from './viewerTabs';
+import { gpuComponentsOf, monitoringViewerTabs } from './viewerTabs';
 import framesStyles from '../panel/widgets/frames/FramesPage.module.scss';
 import monitoringStyles from '../panel/widgets/monitoring/MonitoringPage.module.scss';
 import styles from './ReportViewer.module.scss';
@@ -46,23 +45,11 @@ export function ReportViewer({ payload }: { payload: ReportPayload }) {
   // One zoom for every Monitoring tab, as the page keeps one window across its tabs.
   const viewport = useReportViewport([from, to]);
 
-  // The page's own tab labels, with its chip showing the session average where the page shows the live value.
+  // The page's own tab icons and labels.
   const tabs = useMemo(() => [
     { key: SUMMARY_KEY, icon: <LayoutDashboard size={14} />, label: t('reportViewer.summary') },
-    ...monitoringTabs.map(tab => ({
-      key: tab.key,
-      icon: tab.icon,
-      label: (
-        <span className={monitoringStyles.tabLabelWithChip}>
-          {t(tab.labelKey)}
-          <span aria-hidden="true">
-            <Badge label={tabChipValue(tab.key, monitoring!, prefs.numberFormat)} minWidth={tab.chip?.minWidth} compact uppercase={false} />
-          </span>
-        </span>
-      ),
-      ariaLabel: t(tab.labelKey),
-    })),
-  ], [monitoringTabs, monitoring, prefs.numberFormat, t]);
+    ...monitoringTabs.map(tab => ({ key: tab.key, icon: tab.icon, label: t(tab.labelKey) })),
+  ], [monitoringTabs, t]);
   const activeMetric = monitoringTabs.find(tab => tab.key === activeKey)?.key ?? null;
 
   return (

@@ -36,8 +36,7 @@ beforeEach(() => {
   } as DOMRect);
 });
 
-// A tab's text carries its chip value; the label is what precedes it.
-const tabLabels = () => screen.getAllByRole('tab').map(t => (t.textContent ?? '').replace(/[\d.,]+\s*(%|[KM]?B\/s)$/, ''));
+const tabLabels = () => screen.getAllByRole('tab').map(t => t.textContent ?? '');
 
 describe('ReportViewer summary', () => {
   it('names the document in the header and links the Nexus version to the website', () => {
@@ -166,11 +165,12 @@ describe('ReportViewer monitoring tabs', () => {
     expect(screen.getByRole('slider')).toBeInTheDocument();
   });
 
-  it('shows the tab chips as session averages', () => {
+  it('shows only the icon and label on each tab, with no numeric chip', () => {
     show();
-    const cpu = screen.getByRole('tab', { name: 'CPU' });
-    expect(cpu).toHaveTextContent(/\d+%/);
-    expect(screen.getByRole('tab', { name: 'Network' })).toHaveTextContent(/\/s/);
+    const labels = tabLabels();
+    expect(labels).toContain('CPU');
+    expect(labels).toContain('Network');
+    for (const label of labels) expect(label).not.toMatch(/\d/);
   });
 
   it('has no actionable controls beyond the tabs, the seek bar and the zoom reset', () => {
