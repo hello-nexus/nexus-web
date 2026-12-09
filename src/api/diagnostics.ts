@@ -114,6 +114,8 @@ export interface DiagnosticsDrive {
   statusReasons: string[];
   attributes: SmartAttribute[];
   nvme: NvmeHealth | null;
+  /** Id of the Storage Space entry this drive is a pool member of; absent for a standalone drive. */
+  memberOf?: string;
 }
 
 export interface DiagnosticsSmartResponse {
