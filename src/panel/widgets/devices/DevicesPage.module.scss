@@ -84,6 +84,43 @@
   padding: 0 0.9rem;
 }
 
+.dpiList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 0.5rem 0 0.75rem;
+}
+
+.dpiRow {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.dpiSlider {
+  flex: 1;
+  min-width: 0;
+}
+
+// Reserved on every row so the current-stage mark never shifts the slider.
+.dpiCurrent {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.dpiCurrentOn {
+  background: var(--accent);
+}
+
+.dpiActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-bottom: 0.25rem;
+}
+
 .zoneSizeList {
   display: flex;
   flex-direction: column;

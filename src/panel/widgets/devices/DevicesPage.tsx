@@ -9,6 +9,7 @@ import { useFeatureFlags } from '../../../hooks/useUiSettings';
 import { groupOpenRgbDevices, openRgbNoticeShown, type OpenRgbDevice } from './openRgbDevices';
 import { zoneDeviceFor } from './zoneSizeUtils';
 import { OpenRgbZoneSizes } from './OpenRgbZoneSizes';
+import { OpenRgbDpiStages } from './OpenRgbDpiStages';
 import { DeviceGroupIcon } from '../../../components/common/DeviceGroupIcon/DeviceGroupIcon';
 import { useConflictApps } from '../../../hooks/useConflictApps';
 import { useConflictGuardedEnable } from '../../../hooks/useConflictGuardedEnable';
@@ -157,6 +158,7 @@ export function DevicesPage({ serviceOnline, connectionState, onDeviceSelect, ta
             else apply();
           }}
         />
+        {o.iconType?.toLowerCase() === 'mouse' && <OpenRgbDpiStages deviceId={o.deviceId} name={o.name} />}
         {zoneDevice && <OpenRgbZoneSizes device={zoneDevice} onSetSize={setOpenRgbZoneSize} onFailed={() => push({ title: t('devices.openrgb.zoneSizeFailed') })} />}
       </div>
     );
