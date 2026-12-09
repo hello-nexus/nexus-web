@@ -2572,7 +2572,7 @@
   "frames.intro.pointStats": "Średnie FPS i 1% low w każdej sesji",
   "frames.intro.pointTimeline": "Oś czasu FPS dla ostatnich sesji",
   "frames.intro.title": "Twoje FPS zapisywane w każdej grze",
-  "frames.reports.awayNote": "Zacieniowane fragmenty to czas spędzony poza grą.",
+  "frames.reports.away": "Poza grą",
   "frames.reports.chart.clock": "Taktowanie",
   "frames.reports.chart.fps": "Liczba klatek",
   "frames.reports.chart.load": "Obciążenie",

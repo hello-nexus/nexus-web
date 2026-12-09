@@ -2572,7 +2572,7 @@
   "frames.intro.pointStats": "Průměrné FPS a 1% minima pro každou relaci",
   "frames.intro.pointTimeline": "Časová osa snímkové frekvence pro nedávné relace",
   "frames.intro.title": "Vaše FPS zaznamenané v každé hře",
-  "frames.reports.awayNote": "Stínované úseky jsou čas strávený mimo hru.",
+  "frames.reports.away": "Mimo hru",
   "frames.reports.chart.clock": "Takt",
   "frames.reports.chart.fps": "Snímková frekvence",
   "frames.reports.chart.load": "Zatížení",

@@ -61,6 +61,10 @@ export interface TimeSeriesBand {
   startT: number;
   endT: number;
   color?: string;
+  /** Names the span in the hover tooltip while the cursor is inside it; a band without one adds nothing to the tooltip. */
+  label?: string;
+  /** A value shown beside the label, e.g. the span's duration. */
+  detail?: string;
 }
 
 export interface TimeSeriesThreshold {
@@ -440,9 +444,10 @@ export function TimeSeriesChart({
     const rows = series
       .map(s => ({ id: s.id, name: s.name, color: s.color, point: nearestPoint(s.points, hoverT, maxGapMs) }))
       .filter((r): r is { id: string; name: string; color: string; point: NonNullable<typeof r.point> } => r.point !== null);
-    if (rows.length === 0) return null;
-    return { t: rows[0].point.t, rows };
-  }, [hoverT, series, maxGapMs]);
+    const band = bands?.find(b => b.label !== undefined && hoverT >= b.startT && hoverT <= b.endT) ?? null;
+    if (rows.length === 0 && band === null) return null;
+    return { t: rows[0]?.point.t ?? hoverT, rows, band };
+  }, [hoverT, series, maxGapMs, bands]);
 
   const { tooltipRef, trackCursor } = useChartHoverTooltip(wrapRef, tooltip !== null);
 
@@ -965,6 +970,11 @@ export function TimeSeriesChart({
               )}
             </ChartTooltipRow>
           ))}
+          {tooltip.band && (
+            <ChartTooltipRow color={tooltip.band.color} name={tooltip.band.label}>
+              {tooltip.band.detail !== undefined && <ChartTooltipVal>{tooltip.band.detail}</ChartTooltipVal>}
+            </ChartTooltipRow>
+          )}
           {tooltipExtra?.(tooltip.t)}
         </ChartHoverTooltip>
       )}

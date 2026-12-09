@@ -760,6 +760,40 @@ describe('TimeSeriesChart', () => {
     });
   });
 
+  describe('band hover label', () => {
+    const hoverRows = (bands: { startT: number; endT: number; label?: string; detail?: string }[]) => {
+      const { container } = render(<TimeSeriesChart series={makeSeries()} {...baseProps} bands={bands} />);
+      const svg = container.querySelector('svg')!;
+      vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({
+        left: 0, top: 0, width: 440, height: 260, right: 440, bottom: 260, x: 0, y: 0, toJSON: () => ({}),
+      });
+      fireEvent.mouseMove(svg, { clientX: 60 });
+      return Array.from(container.querySelectorAll('[class*="tooltipRow"]')).map(r => r.textContent);
+    };
+
+    it('adds a labelled row with its detail while the cursor is inside the band', () => {
+      expect(hoverRows([{ startT: 0, endT: 1e15, label: 'Outside the game', detail: '2m' }])).toContain('Outside the game2m');
+    });
+
+    it('still shows the tooltip over a labelled band where no series point is near', () => {
+      const { container } = render(
+        <TimeSeriesChart series={makeSeries()} {...baseProps} domain={[0, 1000 * HOUR]} bands={[{ startT: 0, endT: 1000 * HOUR, label: 'Outside the game' }]} />,
+      );
+      const svg = container.querySelector('svg')!;
+      vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({
+        left: 0, top: 0, width: 440, height: 260, right: 440, bottom: 260, x: 0, y: 0, toJSON: () => ({}),
+      });
+      fireEvent.mouseMove(svg, { clientX: 400 });
+      const rows = Array.from(container.querySelectorAll('[class*="tooltipRow"]')).map(r => r.textContent);
+      expect(rows).toEqual(['Outside the game']);
+    });
+
+    it('adds nothing for a band without a label or one the cursor is outside', () => {
+      expect(hoverRows([{ startT: 0, endT: 1e15 }]).join('|')).not.toContain('Outside');
+      expect(hoverRows([{ startT: 1e14, endT: 1e15, label: 'Outside the game' }]).join('|')).not.toContain('Outside');
+    });
+  });
+
   describe('y-axis lane width', () => {
     const plotLeft = (valueFormat: (v: number) => string) => {
       const { container } = render(<TimeSeriesChart series={makeSeries()} {...baseProps} valueFormat={valueFormat} />);

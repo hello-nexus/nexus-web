@@ -2553,7 +2553,7 @@
   "frames.intro.pointStats": "セッションごとの平均FPSと1% Low",
   "frames.intro.pointTimeline": "最近のセッションのFPSタイムライン",
   "frames.intro.title": "すべてのゲームでFPSを記録",
-  "frames.reports.awayNote": "網掛け部分はゲーム外で過ごした時間です。",
+  "frames.reports.away": "ゲーム外",
   "frames.reports.chart.clock": "クロック",
   "frames.reports.chart.fps": "フレームレート",
   "frames.reports.chart.load": "使用率",

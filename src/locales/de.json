@@ -2553,7 +2553,7 @@
   "frames.intro.pointStats": "Durchschnitts-FPS und 1%-Lows pro Sitzung",
   "frames.intro.pointTimeline": "FPS-Verlauf für aktuelle Sitzungen",
   "frames.intro.title": "Ihre FPS, in jedem Spiel aufgezeichnet",
-  "frames.reports.awayNote": "Schattierte Bereiche sind Zeit außerhalb des Spiels.",
+  "frames.reports.away": "Außerhalb des Spiels",
   "frames.reports.chart.clock": "Taktfrequenz",
   "frames.reports.chart.fps": "Bildrate",
   "frames.reports.chart.load": "Auslastung",

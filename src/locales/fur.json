@@ -2553,7 +2553,7 @@
   "frames.intro.pointStats": "FPS medis e 1% plui bas par ogni session",
   "frames.intro.pointTimeline": "Cronologjie FPS des sessions resintis",
   "frames.intro.title": "I tiei FPS, regjistrâts in ogni zûc",
-  "frames.reports.awayNote": "Lis areis ombrenadis a son timp passât fûr dal zûc.",
+  "frames.reports.away": "Fûr dal zûc",
   "frames.reports.chart.clock": "Frecuence",
   "frames.reports.chart.fps": "Frecuence dai fotograms",
   "frames.reports.chart.load": "Cjarie",

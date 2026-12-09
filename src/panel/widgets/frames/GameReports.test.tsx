@@ -106,7 +106,7 @@ describe('SessionCapture', () => {
     expect(await screen.findByText('176°F')).toBeInTheDocument();
     expect(screen.getByText('frames.reports.stat.maxCpuTemp')).toBeInTheDocument();
     expect(screen.getByText('144')).toBeInTheDocument();
-    expect(screen.getByText('frames.reports.awayNote')).toBeInTheDocument();
+    expect(screen.queryByText('frames.reports.awayNote')).not.toBeInTheDocument();
     expect(fetchGameReportMock).toHaveBeenCalledWith(summary.id);
     expect(screen.queryByText(FALLBACK)).not.toBeInTheDocument();
 

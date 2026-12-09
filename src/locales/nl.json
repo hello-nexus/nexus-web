@@ -2553,7 +2553,7 @@
   "frames.intro.pointStats": "Gemiddelde FPS en 1%-lows per sessie",
   "frames.intro.pointTimeline": "FPS-tijdlijn voor recente sessies",
   "frames.intro.title": "Je FPS, vastgelegd in elke game",
-  "frames.reports.awayNote": "Gearceerde stukken zijn tijd buiten de game.",
+  "frames.reports.away": "Buiten de game",
   "frames.reports.chart.clock": "Kloksnelheid",
   "frames.reports.chart.fps": "Framerate",
   "frames.reports.chart.load": "Belasting",

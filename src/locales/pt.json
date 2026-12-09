@@ -2553,7 +2553,7 @@
   "frames.intro.pointStats": "FPS médios e 1% low por sessão",
   "frames.intro.pointTimeline": "Cronologia de FPS das sessões recentes",
   "frames.intro.title": "Os seus FPS, registados em cada jogo",
-  "frames.reports.awayNote": "As zonas sombreadas são tempo passado fora do jogo.",
+  "frames.reports.away": "Fora do jogo",
   "frames.reports.chart.clock": "Frequência",
   "frames.reports.chart.fps": "Taxa de fotogramas",
   "frames.reports.chart.load": "Carga",

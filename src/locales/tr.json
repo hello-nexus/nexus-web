@@ -2553,7 +2553,7 @@
   "frames.intro.pointStats": "Oturum başına ortalama FPS ve %1 düşük",
   "frames.intro.pointTimeline": "Son oturumlar için FPS zaman çizelgesi",
   "frames.intro.title": "Her oyunda FPS'iniz kaydedilir",
-  "frames.reports.awayNote": "Gölgeli alanlar oyun dışında geçen süredir.",
+  "frames.reports.away": "Oyun dışında",
   "frames.reports.chart.clock": "Saat hızı",
   "frames.reports.chart.fps": "Kare hızı",
   "frames.reports.chart.load": "Yük",

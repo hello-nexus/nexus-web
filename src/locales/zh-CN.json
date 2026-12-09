@@ -2553,7 +2553,7 @@
   "frames.intro.pointStats": "每次会话的平均 FPS 和 1% Low",
   "frames.intro.pointTimeline": "近期会话的 FPS 时间线",
   "frames.intro.title": "记录每款游戏的 FPS",
-  "frames.reports.awayNote": "阴影部分为离开游戏的时间。",
+  "frames.reports.away": "游戏外",
   "frames.reports.chart.clock": "频率",
   "frames.reports.chart.fps": "帧率",
   "frames.reports.chart.load": "负载",

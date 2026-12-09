@@ -96,7 +96,6 @@ export function SessionCapture({ session, reportId, fallback, onDelete }: {
           <CaptureStat label={t('frames.session.frameCap')} value={session.capped ? t('steam.fps.capped') : t('frames.session.uncapped')} />
         </dl>
       </Card>
-      {report.away.length > 0 && <p className={styles.reportNote}>{t('frames.reports.awayNote')}</p>}
       <div className={styles.reportCharts}>
         {wide.map(spec => <ReportChart key={spec.titleKey} report={report} spec={spec} timeFormat={timeFormat} leftLanePx={leftLanePx} />)}
         {grid.length > 0 && (
@@ -140,7 +139,7 @@ function ReportChart({ report, spec, timeFormat, leftLanePx }: { report: GameRep
         series={series}
         height={spec.height ?? GRID_CHART_HEIGHT}
         domain={[report.startedUtcMs, report.endedUtcMs]}
-        bands={report.away.map(b => ({ startT: b.startUtcMs, endT: b.endUtcMs, color: 'var(--text-dim)' }))}
+        bands={report.away.map(b => ({ startT: b.startUtcMs, endT: b.endUtcMs, color: 'var(--text-dim)', label: t('frames.reports.away'), detail: formatAwayDuration((b.endUtcMs - b.startUtcMs) / 1000, s => t('diagnostics.duration.seconds', { s })) }))}
         valueFormat={spec.format}
         yDomain={spec.yDomain}
         yTickCount={REPORT_Y_TICKS}
@@ -150,6 +149,12 @@ function ReportChart({ report, spec, timeFormat, leftLanePx }: { report: GameRep
       />
     </Card>
   );
+}
+
+/** An away span's length; seconds under a minute so a quick alt-tab does not read as 0m. */
+function formatAwayDuration(sec: number, formatSeconds: (s: number) => string): string {
+  const whole = Math.max(1, Math.round(sec));
+  return whole < 60 ? formatSeconds(whole) : formatDurationMinutes(sec);
 }
 
 function pointsOf(report: GameReport, id: string, convert?: (v: number) => number): TimeSeriesPoint[] {

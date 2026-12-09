@@ -2572,7 +2572,7 @@
   "frames.intro.pointStats": "Средний FPS и 1% low за сессию",
   "frames.intro.pointTimeline": "Хронология FPS недавних сессий",
   "frames.intro.title": "Ваш FPS в каждой игре",
-  "frames.reports.awayNote": "Затенённые участки показывают время вне игры.",
+  "frames.reports.away": "Вне игры",
   "frames.reports.chart.clock": "Частота",
   "frames.reports.chart.fps": "Частота кадров",
   "frames.reports.chart.load": "Загрузка",

@@ -2553,7 +2553,7 @@
   "frames.intro.pointStats": "Average FPS and 1% lows per session",
   "frames.intro.pointTimeline": "Frame-rate timeline for recent sessions",
   "frames.intro.title": "Your FPS, recorded in every game",
-  "frames.reports.awayNote": "Shaded spans are time spent outside the game.",
+  "frames.reports.away": "Outside the game",
   "frames.reports.chart.clock": "Clock speed",
   "frames.reports.chart.fps": "Frame rate",
   "frames.reports.chart.load": "Load",

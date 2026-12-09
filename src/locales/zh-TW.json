@@ -2553,7 +2553,7 @@
   "frames.intro.pointStats": "每個工作階段的平均 FPS 與 1% Low",
   "frames.intro.pointTimeline": "近期工作階段的 FPS 時間軸",
   "frames.intro.title": "記錄每款遊戲的 FPS",
-  "frames.reports.awayNote": "陰影區段為離開遊戲的時間。",
+  "frames.reports.away": "遊戲外",
   "frames.reports.chart.clock": "時脈",
   "frames.reports.chart.fps": "畫面更新率",
   "frames.reports.chart.load": "負載",
