@@ -2,7 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReportViewer } from './ReportViewer';
 import { initViewerRuntime } from './viewerRuntime';
-import { sampleMonitoring, samplePayload } from './sampleReport';
+import { sampleMonitoring, samplePackedMonitoring, samplePayload } from './sampleReport';
+import { packMonitoring } from './historyPack';
 
 vi.mock('../lib/i18n', async () => await import('./shims/i18n'));
 vi.mock('../hooks/useUiSettings', async () => await import('./shims/uiSettings'));
@@ -35,7 +36,8 @@ beforeEach(() => {
   } as DOMRect);
 });
 
-const tabLabels = () => screen.getAllByRole('tab').map(t => t.textContent);
+// A tab's text carries its chip value; the label is what precedes it.
+const tabLabels = () => screen.getAllByRole('tab').map(t => (t.textContent ?? '').replace(/[\d.,]+\s*(%|[KM]?B\/s)$/, ''));
 
 describe('ReportViewer summary', () => {
   it('names the document in the header and links the Nexus version to the website', () => {
@@ -48,12 +50,12 @@ describe('ReportViewer summary', () => {
     expect(screen.queryByText('Made with Nexus')).not.toBeInTheDocument();
   });
 
-  it('puts the game name and date at the head of the Summary, not in the page header', () => {
+  it('puts the game name at the head of the Summary, not in the page header, with no date line under it', () => {
     show();
-    const header = screen.getByRole('banner');
+    const header = screen.getAllByRole('banner')[0];
     expect(within(header).queryByText('Sample Game')).not.toBeInTheDocument();
     const game = screen.getByRole('heading', { level: 4, name: 'Sample Game' });
-    expect(game.parentElement).toHaveTextContent(/Dec \d+/);
+    expect(game.parentElement).toHaveTextContent(/^Sample Game$/);
   });
 
   it('titles the specs card just PC specs', () => {
@@ -119,7 +121,7 @@ describe('ReportViewer summary', () => {
 describe('ReportViewer monitoring tabs', () => {
   it('hides tabs that have no data in the range', () => {
     const base = sampleMonitoring();
-    show({ monitoring: { ...base, tabs: { cpu: base.tabs.cpu, network: base.tabs.network } } });
+    show({ monitoring: packMonitoring({ ...base, tabs: { cpu: base.tabs.cpu, network: base.tabs.network } }) });
     expect(tabLabels()).toEqual(['Summary', 'CPU', 'Network']);
   });
 
@@ -152,16 +154,38 @@ describe('ReportViewer monitoring tabs', () => {
   });
 
   it('draws no overlay when no session covers the FPS points', () => {
-    const { container } = show({ monitoring: sampleMonitoring({ fpsSessions: [] }) });
+    const { container } = show({ monitoring: samplePackedMonitoring({ fpsSessions: [] }) });
     fireEvent.click(screen.getByRole('tab', { name: 'CPU' }));
     expect(container.querySelector('path[stroke="var(--good)"]')).toBeNull();
   });
 
-  it('has no range picker or seek bar, since the window is the session', () => {
+  it('keeps the seek bar but offers no range presets, since the window is the session', () => {
     show();
     fireEvent.click(screen.getByRole('tab', { name: 'CPU' }));
     expect(screen.queryByRole('button', { name: 'Range' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+    expect(screen.getByRole('slider')).toBeInTheDocument();
+  });
+
+  it('shows the tab chips as session averages', () => {
+    show();
+    const cpu = screen.getByRole('tab', { name: 'CPU' });
+    expect(cpu).toHaveTextContent(/\d+%/);
+    expect(screen.getByRole('tab', { name: 'Network' })).toHaveTextContent(/\/s/);
+  });
+
+  it('has no actionable controls beyond the tabs, the seek bar and the zoom reset', () => {
+    const { container } = show();
+    const check = () => {
+      expect(screen.queryByText(/end task/i)).not.toBeInTheDocument();
+      const buttons = screen.queryAllByRole('button').map(b => b.textContent);
+      expect(buttons.every(text => text === 'monitoring.history.zoomOut' || text === '')).toBe(true);
+      expect(container.querySelector('input, select, textarea, [role="menu"], [role="switch"]')).toBeNull();
+    };
+    check();
+    for (const name of ['CPU', 'GPU', 'Memory', 'Storage', 'Network']) {
+      fireEvent.click(screen.getByRole('tab', { name }));
+      check();
+    }
   });
 
   it('names the tab itself on Storage and Network, as the page does', () => {

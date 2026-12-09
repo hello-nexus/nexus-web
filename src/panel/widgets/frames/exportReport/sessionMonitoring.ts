@@ -2,7 +2,9 @@ import { fetchFpsSessionsInRange } from '../../../../api/fps';
 import { fetchFanChannels } from '../../../../api/cooling';
 import { fetchMonitoringHistory, type MetricHistoryFetchResult, type MetricHistorySeries } from '../../../../api/monitoringHistory';
 import { fetchMonitoringHistoryApps } from '../../../../api/monitoringHistoryApps';
-import type { ReportMonitoring } from '../../../../reportViewer/payload';
+import type { AppWindowSeries } from '../../../../api/monitoringHistoryApps';
+import type { PackedMonitoring, ReportMonitoring } from '../../../../reportViewer/payload';
+import { packMonitoring } from '../../../../reportViewer/historyPack';
 import { monitoringViewerTabs } from '../../../../reportViewer/viewerTabs';
 import { fillAppGaps } from '../../monitoring/page/appWindowHelpers';
 import { appsSeriesParamFor, seriesQueryFor, type HistoryMetric } from '../../monitoring/page/metricHistoryHelpers';
@@ -16,6 +18,28 @@ const APPS_MAX_POINTS = 100;
 const SESSION_LIMIT = 5_000;
 
 const METRICS: readonly HistoryMetric[] = ['cpu', 'gpu', 'memory', 'storage', 'network'];
+
+// Apps kept beside the game for each tab's hover rows.
+export const TOP_OTHER_APPS = 5;
+
+const normalizeName = (s: string) => s.toLowerCase().replace(/\.exe$/, '').replace(/[^a-z0-9]/g, '');
+
+/** The game's own process plus the busiest few others by the tab metric; every other process name is dropped. */
+export function trimApps(apps: readonly AppWindowSeries[], gameName: string): AppWindowSeries[] {
+  const game = normalizeName(gameName);
+  const exact = apps.filter(a => game.length > 0 && normalizeName(a.name) === game);
+  // Without an exact match the busiest process whose name contains the game's (or the reverse) stands in,
+  // never several, so a short or generic title cannot pull unrelated processes in.
+  const loose = apps
+    .filter(a => {
+      const n = normalizeName(a.name);
+      return game.length >= 4 && n.length >= 4 && (n.includes(game) || game.includes(n));
+    })
+    .sort((x, y) => y.avg - x.avg);
+  const gameApp = exact[0] ?? loose[0];
+  const others = apps.filter(a => a !== gameApp).sort((x, y) => y.avg - x.avg).slice(0, TOP_OTHER_APPS);
+  return gameApp ? [gameApp, ...others] : others;
+}
 
 export interface SessionMonitoringDeps {
   history: typeof fetchMonitoringHistory;
@@ -45,8 +69,9 @@ export async function fetchSessionMonitoring(
   to: number,
   hostname: string,
   primaryGpu: string,
+  gameName: string,
   deps: SessionMonitoringDeps = DEFAULT_DEPS,
-): Promise<ReportMonitoring | null> {
+): Promise<PackedMonitoring | null> {
   const clean = (name: string) => scrub(name, hostname);
 
   const [perMetric, fpsResult, sessions, apps, fans] = await Promise.all([
@@ -82,7 +107,7 @@ export async function fetchSessionMonitoring(
   METRICS.forEach((metric, i) => {
     const data = apps[i].data && !apps[i].mocked && apps[i].data!.supported ? apps[i].data! : null;
     if (!data || !tabs[metric]) return;
-    appsByMetric[metric] = data.apps
+    appsByMetric[metric] = trimApps(data.apps, gameName)
       .map(app => ({ ...app, name: clean(app.name), points: fillAppGaps(app.points) }))
       .filter(app => app.name.length > 0);
   });
@@ -100,5 +125,5 @@ export async function fetchSessionMonitoring(
     }),
     primaryGpu: clean(primaryGpu),
   };
-  return monitoringViewerTabs(monitoring).length > 0 ? monitoring : null;
+  return monitoringViewerTabs(monitoring).length > 0 ? packMonitoring(monitoring) : null;
 }

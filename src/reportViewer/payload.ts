@@ -58,6 +58,27 @@ export interface ReportMonitoring {
   primaryGpu: string;
 }
 
+/** A series as columns: `t0`, then `dt` steps of `step` ms from the previous point, and the quantized values. */
+export interface PackedPoints {
+  t0: number;
+  step: number;
+  dt: number[];
+  avg: number[];
+  /** Absent when the series has no separate peak (the per-app windows). */
+  max?: number[];
+}
+
+export type PackedSeries = Omit<MetricHistorySeries, 'points'> & { p: PackedPoints };
+export type PackedApp = Omit<AppWindowSeries, 'points'> & { p: PackedPoints };
+
+/** `ReportMonitoring` as embedded in the file; `historyPack` converts both ways. */
+export type PackedMonitoring = Omit<ReportMonitoring, 'tabs' | 'fans' | 'fps' | 'apps'> & {
+  tabs: Partial<Record<HistoryMetric, PackedSeries[]>>;
+  fans: PackedSeries[];
+  fps: PackedPoints;
+  apps: Partial<Record<HistoryMetric, PackedApp[]>>;
+};
+
 export interface ReportPayload {
   /** Bumped when the shape changes incompatibly. */
   version: 1;
@@ -77,7 +98,7 @@ export interface ReportPayload {
   /** The PC's specs at export time; null when the service could not provide them. */
   specs: ReportSpecs | null;
   /** The Monitoring history for the session's span; null when the service holds none for it. */
-  monitoring: ReportMonitoring | null;
+  monitoring: PackedMonitoring | null;
 }
 
 /**
@@ -127,6 +148,7 @@ export const VIEWER_STRING_KEYS: readonly string[] = [
   'monitoring.fpsOverlay.tooltip',
   'monitoring.history.avg',
   'monitoring.history.download',
+  'monitoring.history.brushAriaLabel',
   'monitoring.history.error',
   'monitoring.history.gpuUnavailable',
   'monitoring.history.max',
@@ -137,6 +159,7 @@ export const VIEWER_STRING_KEYS: readonly string[] = [
   'monitoring.history.rpm.markedFans',
   'monitoring.history.unsupported',
   'monitoring.history.upload',
+  'monitoring.history.zoomOut',
   'monitoring.history.write',
   'monitoring.tab.cpu',
   'monitoring.tab.gpu',

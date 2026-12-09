@@ -2,6 +2,8 @@ import type { MetricHistorySeries } from '../api/monitoringHistory';
 import { resolvePrimaryGpu, type GpuComponent } from '../lib/gpuResolver';
 import { TAB_DEFS, type MonitoringTabDef } from '../panel/widgets/monitoring/page/monitoringTabs';
 import { pickGpuHistorySeries, type HistoryMetric } from '../panel/widgets/monitoring/page/metricHistoryHelpers';
+import { localizeNumbers, type NumberFormat } from '../lib/units';
+import { formatRate } from '../panel/widgets/monitoring/page/shared';
 import type { ReportMonitoring } from './payload';
 
 const hasPoints = (series: readonly MetricHistorySeries[], ...ids: string[]) =>
@@ -42,4 +44,24 @@ export function monitoringViewerTabs(monitoring: ReportMonitoring | null): Monit
   if (!monitoring) return [];
   return TAB_DEFS.filter((def): def is MonitoringViewerTab => def.key !== 'detailed')
     .filter(def => metricHasData(def.key, monitoring.tabs[def.key] ?? [], monitoring.primaryGpu));
+}
+
+const mean = (points: readonly { avg: number }[]) => (points.length > 0 ? points.reduce((sum, p) => sum + p.avg, 0) / points.length : 0);
+const meanOf = (series: readonly MetricHistorySeries[], id: string) => mean(series.find(s => s.id === id)?.points ?? []);
+
+/** The page's tab chip, with the session average where the page shows the live value. */
+export function tabChipValue(metric: HistoryMetric, monitoring: ReportMonitoring, numberFormat: NumberFormat): string {
+  const series = monitoring.tabs[metric] ?? [];
+  const percent = (v: number) => localizeNumbers(`${Math.round(v)}%`, numberFormat);
+  switch (metric) {
+    case 'cpu': return percent(meanOf(series, 'cpu'));
+    case 'memory': return percent(meanOf(series, 'memory'));
+    case 'storage': return formatRate(meanOf(series, 'disk-read') + meanOf(series, 'disk-write'), numberFormat);
+    case 'network': return formatRate(meanOf(series, 'net-in') + meanOf(series, 'net-out'), numberFormat);
+    case 'gpu': {
+      const gpu = resolvePrimaryGpu(gpuComponentsOf(series), monitoring.primaryGpu);
+      const load = gpu ? pickGpuHistorySeries(series, gpu.adapterLuid ?? '', gpu.name).load : null;
+      return percent(mean(load?.points ?? []));
+    }
+  }
 }

@@ -1,8 +1,6 @@
 @use '../styles/text' as *;
 
 .page {
-  max-width: 1100px;
-  margin: 0 auto;
   padding: var(--space-xl) var(--space-lg);
   display: flex;
   flex-direction: column;

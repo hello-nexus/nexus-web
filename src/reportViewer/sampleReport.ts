@@ -1,6 +1,7 @@
 import type { GameReport } from '../api/fps';
 import type { MetricHistorySeries } from '../api/monitoringHistory';
-import type { ReportMonitoring, ReportPayload } from './payload';
+import { packMonitoring } from './historyPack';
+import type { PackedMonitoring, ReportMonitoring, ReportPayload } from './payload';
 
 /** A deterministic report and payload for tests and the sample export. */
 export function sampleReport(steps = 120, series?: Record<string, (number | null)[]>): GameReport {
@@ -49,6 +50,11 @@ export function sampleMonitoring(over: Partial<ReportMonitoring> = {}): ReportMo
   };
 }
 
+/** `sampleMonitoring` as the file embeds it. */
+export function samplePackedMonitoring(over: Partial<ReportMonitoring> = {}): PackedMonitoring {
+  return packMonitoring(sampleMonitoring(over));
+}
+
 export function samplePayload(over: Partial<ReportPayload> = {}): ReportPayload {
   const report = sampleReport();
   return {
@@ -69,7 +75,7 @@ export function samplePayload(over: Partial<ReportPayload> = {}): ReportPayload 
       cpu: 'AMD Ryzen 7 7800X3D', gpus: ['NVIDIA GeForce RTX 4080'], memory: '32 GB DDR5-6000 (2 × 16 GB Corsair)',
       motherboard: 'ASUS ROG STRIX B650-E', drives: ['2 TB Samsung SSD 990 PRO', '1 TB WD Blue SN580'], os: 'Microsoft Windows 11 Pro (10.0.22631)',
     },
-    monitoring: sampleMonitoring(),
+    monitoring: samplePackedMonitoring(),
     ...over,
   };
 }

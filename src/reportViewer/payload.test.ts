@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { VIEWER_STRING_KEYS } from './payload';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
-// Read only by the range picker and seek bar, which the report's fixed window never renders.
-const RANGE_CONTROL_KEYS = ['monitoring.history.zoomOut', 'monitoring.history.rangeAriaLabel', 'monitoring.history.brushAriaLabel'];
+// Read only by the range-preset picker, which the report's session window never renders.
+const RANGE_CONTROL_KEYS = ['monitoring.history.rangeAriaLabel'];
 const keysIn = (source: string) => [...source.matchAll(/\bt\(\s*['"]([a-zA-Z0-9_.]+)['"]/g)].map(m => m[1]);
 
 describe('VIEWER_STRING_KEYS', () => {

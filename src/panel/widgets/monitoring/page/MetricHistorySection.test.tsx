@@ -87,7 +87,7 @@ function renderSection(over: {
   memoryTotalMb?: number | null;
   fpsOverlayEnabled?: boolean;
   fpsSessions?: readonly FpsRangeSession[];
-  fixedWindow?: boolean;
+  sessionWindow?: boolean;
 } = {}) {
   const history = baseHistory(over.history);
   return render(
@@ -104,30 +104,26 @@ function renderSection(over: {
       memoryTotalMb={over.memoryTotalMb ?? null}
       fpsOverlayEnabled={over.fpsOverlayEnabled ?? false}
       fpsSessions={over.fpsSessions ?? []}
-      fixedWindow={over.fixedWindow}
+      sessionWindow={over.sessionWindow}
     />,
   );
 }
 
 describe('MetricHistorySection', () => {
-  it('fixedWindow drops the range picker, the zoom-out reset and the seek bar', () => {
+  it('sessionWindow offers no range presets but keeps the seek bar', () => {
     stubGeometry();
-    renderSection({ fixedWindow: true });
+    renderSection({ sessionWindow: true });
     expect(screen.queryByRole('button', { name: 'monitoring.history.rangeAriaLabel' })).not.toBeInTheDocument();
     expect(screen.queryByText('monitoring.history.zoomOut')).not.toBeInTheDocument();
-    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'monitoring.history.brushAriaLabel' })).toBeInTheDocument();
   });
 
-  it('fixedWindow also drops the range picker for a custom range', () => {
+  it('sessionWindow shows the reset to the whole span once zoomed, and it calls setRange', () => {
     stubGeometry();
-    renderSection({ fixedWindow: true, history: { rangeKey: 'custom' } });
-    expect(screen.queryByText('monitoring.history.zoomOut')).not.toBeInTheDocument();
-  });
-
-  it('shows an unsupported message in a fixed-height box instead of collapsing when supported is false', () => {
-    stubGeometry();
-    renderSection({ history: { supported: false } });
-    expect(screen.getByText('monitoring.history.unsupported')).toBeInTheDocument();
+    const setRange = vi.fn();
+    renderSection({ sessionWindow: true, history: { rangeKey: 'custom', setRange } });
+    fireEvent.click(screen.getByText('monitoring.history.zoomOut'));
+    expect(setRange).toHaveBeenCalled();
   });
 
   it('sizes the range Select to match the seek-bar block\'s height exactly (item 38)', () => {

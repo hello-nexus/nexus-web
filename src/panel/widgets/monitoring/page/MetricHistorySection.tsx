@@ -92,9 +92,9 @@ export interface MetricHistorySectionProps {
   fpsSessions: readonly FpsRangeSession[];
   /** See UseFpsSessionsInRangeResult.completeFromMs. */
   fpsCompleteFromMs?: number | null;
-  /** The standalone report's fixed window: no range picker or seek bar, and no drag-select or wheel-zoom
-   *  on the chart, since the window cannot move. */
-  fixedWindow?: boolean;
+  /** The standalone report's session-bound window: the range presets (which describe live windows) are
+   *  not offered, while the seek bar, drag-select, wheel zoom and the reset to the whole span stay. */
+  sessionWindow?: boolean;
 }
 
 // Tall enough to keep the line/area's own plot area comfortable even with
@@ -136,7 +136,7 @@ function initYCeilingFreeze(dragging: boolean, liveYMax: number | null): YCeilin
 export function MetricHistorySection({
   metric, gpuComponents, preferredGpuId, history, appsWindow, fanRoles, selectedFrameMs, onGraphClick,
   selectedAppName, memoryTotalMb, events, onEventClick, onAddEventAt, renderEventTooltip,
-  fpsOverlayEnabled, fpsSessions, fpsCompleteFromMs = null, fixedWindow = false,
+  fpsOverlayEnabled, fpsSessions, fpsCompleteFromMs = null, sessionWindow = false,
 }: MetricHistorySectionProps) {
   const { t, language } = useTranslation();
   const { monitoringTempUnit, numberFormat, timeFormat, dateFormat } = useUnitPrefs();
@@ -510,8 +510,8 @@ export function MetricHistorySection({
             hideSeriesRows
             tooltipExtra={tooltipExtra}
             tooltipHeaderExtra={tooltipHeaderTemp ?? undefined}
-            onRangeSelect={fixedWindow ? undefined : history.onChartDragSelect}
-            onWheelZoom={fixedWindow ? undefined : history.onChartWheelZoom}
+            onRangeSelect={history.onChartDragSelect}
+            onWheelZoom={history.onChartWheelZoom}
             stepSeconds={history.stepSeconds}
             yAxisSide="right"
             ribbons={ribbons}
@@ -522,42 +522,40 @@ export function MetricHistorySection({
             renderEventTooltip={renderEventTooltip}
             onPointClick={onGraphClick}
           />
-          {!fixedWindow && (
-            <div className={styles.controls}>
-              {history.rangeKey === 'custom' ? (
-                <button
-                  type="button"
-                  className={styles.resetRange}
-                  style={{ height: TIMELINE_BRUSH_DEFAULT_HEIGHT }}
-                  onClick={() => history.setRange(history.lastPresetKey)}
-                >
-                  <ZoomOut size={13} aria-hidden />
-                  {t('monitoring.history.zoomOut')}
-                </button>
-              ) : (
-                <Select
-                  className={styles.rangeSelect}
-                  height={TIMELINE_BRUSH_DEFAULT_HEIGHT}
-                  value={history.rangeKey}
-                  onChange={key => history.setRange(key as typeof history.lastPresetKey)}
-                  options={rangeOptions}
-                  ariaLabel={t('monitoring.history.rangeAriaLabel')}
-                />
-              )}
-              <TimelineBrush
-                className={styles.brush}
-                domainStart={history.stripDomain[0]}
-                domainEnd={history.stripDomain[1]}
-                from={history.domain[0]}
-                to={history.domain[1]}
-                onChange={history.onBrushChange}
-                silhouette={silhouettePoints.map(p => ({ t: p.t, v: p.avg }))}
-                ariaLabel={t('monitoring.history.brushAriaLabel')}
-                ariaValueText={ariaValueText}
-                formatEdgeLabels={(start, end) => formatBrushEdgeLabels(start, end, timeFormat, dateFormat, language)}
+          <div className={styles.controls}>
+            {history.rangeKey === 'custom' ? (
+              <button
+                type="button"
+                className={styles.resetRange}
+                style={{ height: TIMELINE_BRUSH_DEFAULT_HEIGHT }}
+                onClick={() => history.setRange(history.lastPresetKey)}
+              >
+                <ZoomOut size={13} aria-hidden />
+                {t('monitoring.history.zoomOut')}
+              </button>
+            ) : sessionWindow ? null : (
+              <Select
+                className={styles.rangeSelect}
+                height={TIMELINE_BRUSH_DEFAULT_HEIGHT}
+                value={history.rangeKey}
+                onChange={key => history.setRange(key as typeof history.lastPresetKey)}
+                options={rangeOptions}
+                ariaLabel={t('monitoring.history.rangeAriaLabel')}
               />
-            </div>
-          )}
+            )}
+            <TimelineBrush
+              className={styles.brush}
+              domainStart={history.stripDomain[0]}
+              domainEnd={history.stripDomain[1]}
+              from={history.domain[0]}
+              to={history.domain[1]}
+              onChange={history.onBrushChange}
+              silhouette={silhouettePoints.map(p => ({ t: p.t, v: p.avg }))}
+              ariaLabel={t('monitoring.history.brushAriaLabel')}
+              ariaValueText={ariaValueText}
+              formatEdgeLabels={(start, end) => formatBrushEdgeLabels(start, end, timeFormat, dateFormat, language)}
+            />
+          </div>
         </>
       )}
     </div>

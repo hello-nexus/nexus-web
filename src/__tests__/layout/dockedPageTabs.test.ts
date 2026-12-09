@@ -12,7 +12,8 @@ import { dirname, join, resolve } from 'node:path';
 // module. The scroller half (overflow-y on the body) is a review item.
 
 const SRC = resolve(__dirname, '../..');
-const SKIP_DIRS = new Set(['__tests__', 'storybook', 'sandbox', 'site', 'node_modules']);
+// reportViewer is the standalone exported page: it has no dashboard column and the document itself scrolls.
+const SKIP_DIRS = new Set(['__tests__', 'storybook', 'sandbox', 'site', 'node_modules', 'reportViewer']);
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {

@@ -4,20 +4,23 @@ import { NexusMark } from '../components/icons/NexusBrand';
 import { SystemSpecsPanel } from '../components/common/SystemSpecsPanel/SystemSpecsPanel';
 import { EmptyState } from '../components/common/EmptyState/EmptyState';
 import { Card } from '../components/common/Card/Card';
-import { Tabs } from '../components/common/Tabs/Tabs';
+import { Badge } from '../components/common/Badge/Badge';
+import { ViewHeader } from '../components/common/ViewHeader/ViewHeader';
 import { TimeSeriesChart } from '../components/common/TimeSeriesChart/TimeSeriesChart';
 import { resolvePrimaryGpu } from '../lib/gpuResolver';
 import { useTranslation } from '../lib/i18n';
 import { localizeNumbers } from '../lib/units';
-import { formatDateTimeWithYear, formatDurationMinutes, formatSessionDate, reportTickFormat } from '../panel/widgets/frames/framesFormat';
+import { formatDateTimeWithYear, reportTickFormat } from '../panel/widgets/frames/framesFormat';
 import { REPORT_TICKS } from '../panel/widgets/frames/reportCharts';
 import { SessionCaptureBody } from '../panel/widgets/frames/SessionCaptureBody';
 import { MetricHistorySection } from '../panel/widgets/monitoring/page/MetricHistorySection';
 import { resolveSelectedFrame, type FanRoleMap, type HistoryMetric } from '../panel/widgets/monitoring/page/metricHistoryHelpers';
 import type { MetricHistorySeries } from '../api/monitoringHistory';
+import type { ReportMonitoring } from './payload';
 import type { ReportPayload, ReportSpecs } from './payload';
-import { staticHistory } from './staticHistory';
-import { gpuComponentsOf, monitoringViewerTabs } from './viewerTabs';
+import { unpackMonitoring } from './historyPack';
+import { staticHistory, useReportViewport, type ReportViewport } from './staticHistory';
+import { gpuComponentsOf, monitoringViewerTabs, tabChipValue } from './viewerTabs';
 import framesStyles from '../panel/widgets/frames/FramesPage.module.scss';
 import monitoringStyles from '../panel/widgets/monitoring/MonitoringPage.module.scss';
 import styles from './ReportViewer.module.scss';
@@ -35,11 +38,31 @@ export function ReportViewer({ payload }: { payload: ReportPayload }) {
   const { specs, prefs } = payload;
   const [activeKey, setActiveKey] = useState<string>(SUMMARY_KEY);
 
-  const monitoringTabs = useMemo(() => monitoringViewerTabs(payload.monitoring), [payload.monitoring]);
+  // The history travels packed; the real components get it unpacked.
+  const monitoring = useMemo(() => (payload.monitoring ? unpackMonitoring(payload.monitoring) : null), [payload.monitoring]);
+  const monitoringTabs = useMemo(() => monitoringViewerTabs(monitoring), [monitoring]);
+  const from = payload.report?.startedUtcMs ?? payload.session.startedUtcMs;
+  const to = payload.report?.endedUtcMs ?? payload.session.endedUtcMs;
+  // One zoom for every Monitoring tab, as the page keeps one window across its tabs.
+  const viewport = useReportViewport([from, to]);
+
+  // The page's own tab labels, with its chip showing the session average where the page shows the live value.
   const tabs = useMemo(() => [
     { key: SUMMARY_KEY, icon: <LayoutDashboard size={14} />, label: t('reportViewer.summary') },
-    ...monitoringTabs.map(tab => ({ key: tab.key, icon: tab.icon, label: t(tab.labelKey) })),
-  ], [monitoringTabs, t]);
+    ...monitoringTabs.map(tab => ({
+      key: tab.key,
+      icon: tab.icon,
+      label: (
+        <span className={monitoringStyles.tabLabelWithChip}>
+          {t(tab.labelKey)}
+          <span aria-hidden="true">
+            <Badge label={tabChipValue(tab.key, monitoring!, prefs.numberFormat)} minWidth={tab.chip?.minWidth} compact uppercase={false} />
+          </span>
+        </span>
+      ),
+      ariaLabel: t(tab.labelKey),
+    })),
+  ], [monitoringTabs, monitoring, prefs.numberFormat, t]);
   const activeMetric = monitoringTabs.find(tab => tab.key === activeKey)?.key ?? null;
 
   return (
@@ -58,13 +81,15 @@ export function ReportViewer({ payload }: { payload: ReportPayload }) {
       </header>
 
       {tabs.length > 1 && (
-        <Tabs tabs={tabs} activeKey={activeMetric ?? SUMMARY_KEY} onChange={setActiveKey} ariaLabel={t('reportViewer.tabsLabel')} />
+        <ViewHeader title={t('reportViewer.tabsLabel')} tabs={tabs} activeTab={activeMetric ?? SUMMARY_KEY} onTabChange={setActiveKey} />
       )}
-      {activeMetric ? (
-        <MonitoringTab key={activeMetric} metric={activeMetric} payload={payload} />
-      ) : (
-        <SummaryTab payload={payload} specs={specs} />
-      )}
+      <div className={monitoringStyles.tabContent}>
+        {activeMetric && monitoring ? (
+          <MonitoringTab key={activeMetric} metric={activeMetric} payload={payload} monitoring={monitoring} viewport={viewport} />
+        ) : (
+          <SummaryTab payload={payload} specs={specs} />
+        )}
+      </div>
     </main>
   );
 }
@@ -72,10 +97,6 @@ export function ReportViewer({ payload }: { payload: ReportPayload }) {
 /** The app's session capture view: the stats card, the frame rate, then the graph grid; the PC specs close it. */
 function SummaryTab({ payload, specs }: { payload: ReportPayload; specs: ReportSpecs | null }) {
   const { report, session, prefs, gameName } = payload;
-  const startedUtcMs = report?.startedUtcMs ?? session.startedUtcMs;
-  const endedUtcMs = report?.endedUtcMs ?? session.endedUtcMs;
-  // The game and when it ran head the capture, as the app's capture view names its session.
-  const subtitle = `${formatSessionDate(startedUtcMs, prefs.dateFormat, prefs.timeFormat)}, ${formatDurationMinutes((endedUtcMs - startedUtcMs) / 1000)}`;
   return (
     <div className={framesStyles.captureCol}>
       {report ? (
@@ -85,11 +106,10 @@ function SummaryTab({ payload, specs }: { payload: ReportPayload; specs: ReportS
           capped={session.capped}
           prefs={{ numberFormat: prefs.numberFormat, tempUnit: prefs.tempUnit, dateFormat: prefs.dateFormat, timeFormat: prefs.timeFormat }}
           title={gameName}
-          subtitle={subtitle}
         />
       ) : (
         <>
-          <Card title={gameName} subtitle={subtitle} />
+          <Card title={gameName} />
           <FpsOnlyChart payload={payload} />
         </>
       )}
@@ -100,20 +120,17 @@ function SummaryTab({ payload, specs }: { payload: ReportPayload; specs: ReportS
 
 const FPS_SERIES_ID = 'fps';
 
-function MonitoringTab({ metric, payload }: { metric: HistoryMetric; payload: ReportPayload }) {
+function MonitoringTab({ metric, payload, monitoring, viewport }: { metric: HistoryMetric; payload: ReportPayload; monitoring: ReportMonitoring; viewport: ReportViewport }) {
   const { t } = useTranslation();
-  const monitoring = payload.monitoring!;
-  const { session, report, specs } = payload;
-  const from = report?.startedUtcMs ?? session.startedUtcMs;
-  const to = report?.endedUtcMs ?? session.endedUtcMs;
+  const { specs } = payload;
 
   const history = useMemo(() => {
     const series: MetricHistorySeries[] = [...(monitoring.tabs[metric] ?? [])];
     // Both device tabs query every fan; the payload holds them once.
     if (metric === 'cpu' || metric === 'gpu') series.push(...monitoring.fans);
     if (monitoring.fps.length > 0) series.push({ id: FPS_SERIES_ID, kind: 'fps', name: 'FPS', points: monitoring.fps });
-    return staticHistory([from, to], series, monitoring.stepSeconds);
-  }, [monitoring, metric, from, to]);
+    return staticHistory(viewport, series, monitoring.stepSeconds);
+  }, [monitoring, metric, viewport]);
 
   const gpuComponents = useMemo(() => gpuComponentsOf(monitoring.tabs.gpu ?? []), [monitoring.tabs.gpu]);
   const fanRoles = useMemo<FanRoleMap>(
@@ -158,7 +175,7 @@ function MonitoringTab({ metric, payload }: { metric: HistoryMetric; payload: Re
           renderEventTooltip={noEventTooltip}
           fpsOverlayEnabled
           fpsSessions={monitoring.fpsSessions}
-          fixedWindow
+          sessionWindow
         />
       </div>
     </div>
