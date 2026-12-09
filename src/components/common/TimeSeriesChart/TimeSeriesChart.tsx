@@ -103,9 +103,10 @@ export interface TimeSeriesChartProps {
   xTickFormat: (t: number) => string;
   xTickCount?: number;
   yTickCount?: number;
-  /** Short labels for the tooltip's avg/max rows (e.g. "Avg" / "Max"), translated by the caller. */
-  avgLabel: string;
-  maxLabel: string;
+  /** Short labels for the tooltip's avg/max rows (e.g. "Avg" / "Max"), translated by the caller.
+   *  Omit both for a chart whose series hold one value per point: the tooltip then shows that value alone. */
+  avgLabel?: string;
+  maxLabel?: string;
   /** Subtle translucent vertical bands (e.g. sustained-high-temperature episodes). */
   bands?: readonly TimeSeriesBand[];
   /** Dashed horizontal lines across the plot at fixed values (e.g. alert limits); a value outside the y range is not drawn. */
@@ -948,7 +949,7 @@ export function TimeSeriesChart({
           </ChartTooltipHeader>
           {!hideSeriesRows && tooltip.rows.map(row => (
             <ChartTooltipRow key={row.id} color={row.color} name={row.name}>
-              {singleValueTooltip ? (
+              {singleValueTooltip || avgLabel === undefined || maxLabel === undefined ? (
                 <ChartTooltipVal>{valueFormat(row.point.avg)}</ChartTooltipVal>
               ) : (
                 <>

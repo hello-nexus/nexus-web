@@ -128,8 +128,6 @@ function ReportChart({ report, spec, timeFormat }: { report: GameReport; spec: C
         yDomain={spec.yDomain}
         xTickCount={REPORT_TICKS}
         xTickFormat={reportTickFormat(report.endedUtcMs - report.startedUtcMs, REPORT_TICKS, timeFormat)}
-        avgLabel={t('monitoring.history.avg')}
-        maxLabel={t('monitoring.history.max')}
       />
     </Card>
   );

@@ -760,6 +760,28 @@ describe('TimeSeriesChart', () => {
     });
   });
 
+  describe('omitted avg/max labels', () => {
+    const hover = (props: { avgLabel?: string; maxLabel?: string }) => {
+      const { container } = render(<TimeSeriesChart series={makeSeries()} valueFormat={baseProps.valueFormat} xTickFormat={baseProps.xTickFormat} {...props} />);
+      const svg = container.querySelector('svg')!;
+      vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({
+        left: 0, top: 0, width: 440, height: 260, right: 440, bottom: 260, x: 0, y: 0, toJSON: () => ({}),
+      });
+      fireEvent.mouseMove(svg, { clientX: 60 });
+      return container.querySelectorAll('[class*="tooltipRow"]')[0].textContent;
+    };
+
+    it('renders one value per row when both labels are omitted', () => {
+      expect(hover({})).toBe('CPU40C');
+    });
+
+    it('still renders Avg and Max when both labels are passed', () => {
+      const text = hover({ avgLabel: 'Avg', maxLabel: 'Max' });
+      expect(text).toContain('Avg');
+      expect(text).toContain('Max');
+    });
+  });
+
   describe('singleValueTooltip', () => {
     it('renders one value per series row, with no avg/max labels, when set', () => {
       const { container } = render(<TimeSeriesChart series={makeSeries()} {...baseProps} singleValueTooltip />);
