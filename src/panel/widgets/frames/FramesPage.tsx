@@ -502,6 +502,7 @@ function SessionTimeline({
   const { t } = useTranslation();
   const [points, setPoints] = useState<{ t: number; avg: number; max: number }[] | null>(null);
   const [tooOld, setTooOld] = useState(false);
+  const [stepSeconds, setStepSeconds] = useState<number | null>(null);
 
   useEffect(() => {
     const isTooOld = !monitoringHistoryCovers(session.endedUtcMs, retentionDays);
@@ -517,6 +518,7 @@ function SessionTimeline({
     fetchMonitoringHistory({ from: session.startedUtcMs, to: session.endedUtcMs, series: 'fps' }).then(r => {
       if (cancelled) return;
       const series = r.data?.series.find(s => s.kind === 'fps');
+      setStepSeconds(r.data?.stepSeconds ?? null);
       setPoints(series?.points ?? []);
     });
     return () => { cancelled = true; };
@@ -543,6 +545,7 @@ function SessionTimeline({
       avgLabel={t('monitoring.history.avg')}
       maxLabel={t('monitoring.history.max')}
       showLegend={false}
+      stepSeconds={stepSeconds}
       fillGradient
     />
   );
