@@ -625,7 +625,8 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
     ((d as { media?: { name: string; label?: string }[] } | null)?.media ?? []).map(m => ({ value: m.name, label: m.label ?? m.name })));
   const tryxPresets = useServiceOptions(isTryxSource && !tryxItemsLocked ? '/tryx/presets' : '', d =>
     ((d as { presets?: { id: string; name: string }[] } | null)?.presets ?? []).map(p => ({ value: p.id, label: p.name })));
-  const tryxItems = a.mode === 'gallery' ? tryxClips : a.mode === 'presets' ? tryxPresets : EMPTY_OPTIONS;
+  // Toggle flips to the presets as often as to the gallery, and the preset is what a key most wants to pin.
+  const tryxItems = a.mode === 'gallery' ? tryxClips : tryxPresets;
 
   // Seed once, and only an empty key: a stored display or preset that has since
   // gone stays selected as "unavailable" instead of silently re-pointing the key.
@@ -859,7 +860,7 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
           onChange={mode => set({ mode: mode as DeckTryxSourceTarget, item: undefined })}
         />
       )}
-      {isTryxSource && !tryxItemsLocked && tryxItems !== EMPTY_OPTIONS && (
+      {isTryxSource && !tryxItemsLocked && (
         <SelectField
           label={a.mode === 'gallery' ? t('panel.settings.deck.clip') : t('panel.settings.deck.preset')}
           value={a.item ?? ''}

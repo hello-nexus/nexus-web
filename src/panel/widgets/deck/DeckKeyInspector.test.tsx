@@ -166,10 +166,22 @@ describe('Tryx Panorama ops', () => {
     expect(await screen.findByRole('option', { name: /panel.settings.deck.action.tryx/ })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('the source key offers a clip picker only for a gallery or presets target', async () => {
-    renderInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'toggle' } } }]);
+  it('the source key offers the clip picker only for a gallery target', async () => {
+    renderInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'presets' } } }]);
     expect(await screen.findByLabelText('panel.settings.deck.tryx.source')).toBeInTheDocument();
     expect(screen.queryByLabelText('panel.settings.deck.clip')).not.toBeInTheDocument();
+  });
+
+  it('a toggle key offers the preset picker, which is where its preset is chosen', async () => {
+    vi.mocked(fetchService).mockImplementation(async (path: string) => (path === '/tryx/presets' ? { presets: [{ id: 'default_01', name: 'One' }, { id: 'default_02', name: 'Two' }] } : null));
+    renderInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'toggle' } } }]);
+    expect(await screen.findByLabelText('panel.settings.deck.preset')).toBeInTheDocument();
+    expect(screen.queryByLabelText('panel.settings.deck.clip')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.preset' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Two' }));
+    expect(await screen.findByText('Two')).toBeInTheDocument();
+    vi.mocked(fetchService).mockReset();
+    vi.mocked(fetchService).mockResolvedValue(null);
   });
 
   it('a gallery key shows its clip picker with Last used first', async () => {
