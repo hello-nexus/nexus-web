@@ -54,7 +54,7 @@ export function SessionCapture({ session, reportId, fallback, onDelete }: {
   const report = loaded.report;
   if (!report || !hasHardwareSeries(report)) return <>{fallback}</>;
   // A chart with no data is dropped here, so an old report without frametime
-  // or VRAM series leaves no empty slot or stray gap.
+  // series leaves no empty slot or stray gap.
   const shown = charts.filter(spec => spec.series.some(s => pointsOf(report, s.id, spec.convert).length > 0));
   const wide = shown.filter(spec => spec.height !== undefined);
   const grid = shown.filter(spec => spec.height === undefined);
@@ -163,7 +163,6 @@ const GRID_CHART_HEIGHT = 160;
 function chartSpecs(numberFormat: NumberFormat, tempUnit: TempUnit): ChartSpec[] {
   const unit = (suffix: string, digits = 0) => (v: number) =>
     localizeNumbers(`${v.toFixed(digits)} ${suffix}`, numberFormat);
-  const gb = (v: number) => localizeNumbers(`${(v / 1024).toFixed(1)} GB`, numberFormat);
   return [
     {
       titleKey: 'frames.reports.chart.fps',
@@ -177,7 +176,6 @@ function chartSpecs(numberFormat: NumberFormat, tempUnit: TempUnit): ChartSpec[]
     },
     {
       titleKey: 'settings.perfOverlay.item.frametime',
-      height: 110,
       series: [
         { id: 'frametime', nameKey: 'frames.reports.series.average', color: 'var(--accent)' },
         { id: 'frametime.max', nameKey: 'frames.reports.series.worstFrame', color: 'var(--warn)' },
@@ -225,17 +223,9 @@ function chartSpecs(numberFormat: NumberFormat, tempUnit: TempUnit): ChartSpec[]
       titleKey: 'frames.reports.chart.memory',
       series: [
         { id: 'ram.used', nameKey: 'frames.reports.series.ram', color: 'var(--accent)' },
+        { id: 'gpu.vram', nameKey: 'frames.reports.series.vram', color: 'var(--chart-line-alt)' },
       ],
-      format: gb,
-      yDomain: [0, null],
-    },
-    {
-      titleKey: 'frames.reports.series.vram',
-      series: [
-        { id: 'gpu.vram', nameKey: 'frames.reports.series.dedicated', color: 'var(--accent)' },
-        { id: 'gpu.vram.shared', nameKey: 'frames.reports.series.shared', color: 'var(--chart-line-alt)' },
-      ],
-      format: gb,
+      format: v => localizeNumbers(`${(v / 1024).toFixed(1)} GB`, numberFormat),
       yDomain: [0, null],
     },
   ];

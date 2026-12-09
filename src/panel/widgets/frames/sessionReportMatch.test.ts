@@ -30,6 +30,7 @@ describe('matchReport', () => {
 describe('hasHardwareSeries', () => {
   it('is false for FPS-only or all-null hardware series, true once a hardware value exists', () => {
     expect(hasHardwareSeries({ series: { fps: [1, 2], 'fps.low1': [1, 2] } })).toBe(false);
+    expect(hasHardwareSeries({ series: { fps: [1], frametime: [8.3], 'frametime.max': [12] } })).toBe(false);
     expect(hasHardwareSeries({ series: { fps: [1], 'cpu.temp': [null, null] } })).toBe(false);
     expect(hasHardwareSeries({ series: { fps: [1], 'cpu.temp': [null, 70] } })).toBe(true);
   });

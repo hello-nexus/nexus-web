@@ -23,9 +23,9 @@ export function matchReport(
   return best;
 }
 
-const FPS_SERIES = new Set(['fps', 'fps.low1']);
+const FPS_SERIES = new Set(['fps', 'fps.low1', 'frametime', 'frametime.max']);
 
-/** Whether the report recorded anything besides the FPS series. */
+/** Whether the report recorded anything besides the frame series (fps and frametime). */
 export function hasHardwareSeries(report: Pick<GameReport, 'series'>): boolean {
   return Object.entries(report.series).some(([id, values]) => !FPS_SERIES.has(id) && values.some(v => v !== null));
 }
