@@ -13,12 +13,18 @@ const setFpsTrackingEnabledMock = vi.fn();
 const fetchFpsGameSessionsMock = vi.fn();
 const deleteFpsSessionMock = vi.fn();
 const deleteFpsGameMock = vi.fn();
+const fetchGameReportsMock = vi.fn();
+const fetchGameReportMock = vi.fn();
+const deleteGameReportMock = vi.fn();
 vi.mock('../../../api/fps', () => ({
   getFpsTrackingStatus: () => getFpsTrackingStatusMock(),
   setFpsTrackingEnabled: (enabled: boolean) => setFpsTrackingEnabledMock(enabled),
   fetchFpsGameSessions: (gameKey: string, limit?: number) => fetchFpsGameSessionsMock(gameKey, limit),
   deleteFpsSession: (id: string) => deleteFpsSessionMock(id),
   deleteFpsGame: (gameKey: string) => deleteFpsGameMock(gameKey),
+  fetchGameReports: () => fetchGameReportsMock(),
+  fetchGameReport: (id: string) => fetchGameReportMock(id),
+  deleteGameReport: (id: string) => deleteGameReportMock(id),
   fpsGameArtUrl: (gameKey: string, iconOnly = false) =>
     `/api/fps/games/${encodeURIComponent(gameKey)}/art${iconOnly ? '?iconOnly=true' : ''}`,
 }));
@@ -105,6 +111,9 @@ beforeEach(() => {
   fetchFpsGameSessionsMock.mockReset().mockResolvedValue({ sessions: [] });
   deleteFpsSessionMock.mockReset().mockResolvedValue({ deleted: 1 });
   deleteFpsGameMock.mockReset().mockResolvedValue({ deleted: 1 });
+  fetchGameReportsMock.mockReset().mockResolvedValue({ reports: [] });
+  fetchGameReportMock.mockReset().mockResolvedValue(null);
+  deleteGameReportMock.mockReset().mockResolvedValue(true);
   refetchGamesMock.mockReset();
   fetchMonitoringHistoryMock.mockReset().mockResolvedValue({ data: { supported: true, retentionDays: 7, stepSeconds: 1, series: [] }, mocked: false, unsupported: false });
   retentionDays = 7;
@@ -329,23 +338,148 @@ describe('FramesPage - game detail', () => {
     renderPage('steam:730');
     await flush();
 
-    // "Sessions" labels both the stat tile and the session-list section
-    // header - neither is a Card title (which would render an <h4>), since
-    // the list is a plain SectionHeader above a scroller now, not a Card.
-    const sessionsLabels = await screen.findAllByText('frames.stat.sessions');
-    expect(sessionsLabels.some(el => el.tagName === 'H4')).toBe(false);
+    // The session list is a plain SectionHeader above a scroller, not a Card
+    // (a Card title would render an <h4>).
+    const header = await screen.findByText('frames.drill.sessionCaptures');
+    expect(header.tagName).not.toBe('H4');
 
-    // Each session gets its own delete button, one per card.
-    expect(screen.getAllByRole('button', { name: 'frames.session.deleteAria' })).toHaveLength(2);
+    // Rows carry no delete button; the opened recording has one in its action bar.
+    expect(screen.getAllByRole('button', { name: 'frames.reports.delete' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'frames.session.deleteAria' })).not.toBeInTheDocument();
 
     // The first session is auto-selected on load.
     expect(fetchMonitoringHistoryMock).toHaveBeenCalledWith({ from: s1.startedUtcMs, to: s1.endedUtcMs, series: 'fps' });
 
     fetchMonitoringHistoryMock.mockClear();
-    fireEvent.click(screen.getByText('steam.fps.sessionAvg(value=200)'));
+    fireEvent.click(screen.getByText('steam.stat.fpsAvg 200'));
     await flush();
 
     expect(fetchMonitoringHistoryMock).toHaveBeenCalledWith({ from: s2.startedUtcMs, to: s2.endedUtcMs, series: 'fps' });
+  });
+});
+
+describe('FramesPage - Session Captures', () => {
+  beforeEach(() => {
+    fpsGamesResult = { supported: true, gamesByKey: gamesByKey(game()), refetch: refetchGamesMock };
+  });
+
+  const started = Date.now() - 600_000;
+  const capturedSession = () => session({ id: 's1', startedUtcMs: started, endedUtcMs: started + 500_000 });
+  const reportSummary = {
+    id: 'r1', gameKey: 'steam:730', gameName: 'Counter-Strike 2', store: 'steam',
+    startedUtcMs: started - 5000, endedUtcMs: started + 505_000, focusedSec: 500,
+    avgFps: 130, low1Fps: 88, maxCpuTemp: 81, maxGpuTemp: 72,
+  };
+
+  it('has no Session Reports tab, and the old reports route lands on Frame Captures', async () => {
+    renderPage('reports');
+    await flush();
+    expect(screen.queryByRole('tab', { name: 'frames.tab.reports' })).not.toBeInTheDocument();
+    expect(screen.queryByText('frames.tab.reports')).not.toBeInTheDocument();
+    expect(screen.getByText('frames.tab.history')).toBeInTheDocument();
+  });
+
+  it('shows date and duration, resolution, and only the avg FPS in the session row', async () => {
+    fetchFpsGameSessionsMock.mockResolvedValue({ sessions: [capturedSession()] });
+    renderPage('steam:730');
+    await flush();
+
+    expect(screen.getByText('10m')).toBeInTheDocument();
+    expect(screen.getByText(/@ 144 Hz/)).toBeInTheDocument();
+    expect(screen.getByText('steam.stat.fpsAvg 132')).toBeInTheDocument();
+    expect(screen.queryByText('frames.session.windowed')).not.toBeInTheDocument();
+    expect(screen.queryByText(/steam.stat.fps1pctLow 90/)).not.toBeInTheDocument();
+  });
+
+  it('shows only the FPS timeline for a session without a report', async () => {
+    fetchFpsGameSessionsMock.mockResolvedValue({ sessions: [capturedSession()] });
+    renderPage('steam:730');
+    await flush();
+
+    expect(await screen.findByText('frames.timeline.noData')).toBeInTheDocument();
+    expect(fetchGameReportMock).not.toHaveBeenCalled();
+    expect(screen.queryByText('frames.reports.stat.maxCpuTemp')).not.toBeInTheDocument();
+  });
+
+  it('shows the full report for a session that has hardware data', async () => {
+    fetchFpsGameSessionsMock.mockResolvedValue({ sessions: [capturedSession()] });
+    fetchGameReportsMock.mockResolvedValue({ reports: [reportSummary] });
+    fetchGameReportMock.mockResolvedValue({
+      ...reportSummary, stepSec: 1,
+      series: { fps: [130], 'cpu.temp': [70, 81] }, away: [],
+    });
+    renderPage('steam:730');
+    await flush();
+
+    expect(await screen.findByText('frames.reports.stat.maxCpuTemp')).toBeInTheDocument();
+    expect(screen.getByText('frames.reports.stat.maxGpuTemp')).toBeInTheDocument();
+    expect(fetchGameReportMock).toHaveBeenCalledWith('r1');
+    expect(screen.queryByText('frames.timeline.noData')).not.toBeInTheDocument();
+  });
+
+  it('deletes the session and its matched report together from the action bar', async () => {
+    fetchFpsGameSessionsMock.mockResolvedValue({ sessions: [capturedSession(), session({ id: 's2', startedUtcMs: started - 900_000, endedUtcMs: started - 800_000 })] });
+    fetchGameReportsMock.mockResolvedValue({ reports: [reportSummary] });
+    fetchGameReportMock.mockResolvedValue({
+      ...reportSummary, stepSec: 1, series: { fps: [130], 'cpu.temp': [70, 81] }, away: [],
+    });
+    renderPage('steam:730');
+    await flush();
+    await screen.findByText('frames.reports.stat.maxCpuTemp');
+
+    fireEvent.click(screen.getByRole('button', { name: 'frames.reports.delete' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'frames.session.deleteConfirmTitle' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'frames.session.deleteAria' }));
+    await flush();
+
+    expect(deleteFpsSessionMock).toHaveBeenCalledWith('s1');
+    expect(deleteGameReportMock).toHaveBeenCalledWith('r1');
+    expect(screen.queryByText('frames.reports.stat.maxCpuTemp')).not.toBeInTheDocument();
+  });
+
+  it('keeps a report that another session of the same run still shows', async () => {
+    fetchFpsGameSessionsMock.mockResolvedValue({ sessions: [capturedSession(), session({ id: 's2', startedUtcMs: started + 100_000, endedUtcMs: started + 200_000 })] });
+    fetchGameReportsMock.mockResolvedValue({ reports: [reportSummary] });
+    fetchGameReportMock.mockResolvedValue({
+      ...reportSummary, stepSec: 1, series: { fps: [130], 'cpu.temp': [70, 81] }, away: [],
+    });
+    renderPage('steam:730');
+    await flush();
+    await screen.findByText('frames.reports.stat.maxCpuTemp');
+
+    fireEvent.click(screen.getByRole('button', { name: 'frames.reports.delete' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'frames.session.deleteConfirmTitle' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'frames.session.deleteAria' }));
+    await flush();
+
+    expect(deleteFpsSessionMock).toHaveBeenCalledWith('s1');
+    expect(deleteGameReportMock).not.toHaveBeenCalled();
+  });
+
+  it('offers Delete for an FPS-only recording, without a CSV export, and deletes just the session', async () => {
+    fetchFpsGameSessionsMock.mockResolvedValue({ sessions: [capturedSession(), session({ id: 's2', startedUtcMs: started - 900_000, endedUtcMs: started - 800_000 })] });
+    renderPage('steam:730');
+    await flush();
+
+    expect(screen.queryByRole('button', { name: 'frames.reports.export' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'frames.reports.delete' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'frames.session.deleteConfirmTitle' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'frames.session.deleteAria' }));
+    await flush();
+
+    expect(deleteFpsSessionMock).toHaveBeenCalledWith('s1');
+    expect(deleteGameReportMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps the FPS timeline for a report that only recorded FPS', async () => {
+    fetchFpsGameSessionsMock.mockResolvedValue({ sessions: [capturedSession()] });
+    fetchGameReportsMock.mockResolvedValue({ reports: [reportSummary] });
+    fetchGameReportMock.mockResolvedValue({ ...reportSummary, stepSec: 1, series: { fps: [130] }, away: [] });
+    renderPage('steam:730');
+    await flush();
+
+    expect(await screen.findByText('frames.timeline.noData')).toBeInTheDocument();
+    expect(screen.queryByText('frames.reports.stat.maxCpuTemp')).not.toBeInTheDocument();
   });
 });
 
@@ -359,7 +493,7 @@ describe('FramesPage - deleting a single session', () => {
     renderPage('steam:730');
     await flush();
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'frames.session.deleteAria' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'frames.reports.delete' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'frames.session.deleteConfirmTitle' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'confirm.cancel' }));
 
@@ -374,7 +508,7 @@ describe('FramesPage - deleting a single session', () => {
     renderPage('steam:730');
     await flush();
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'frames.session.deleteAria' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'frames.reports.delete' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'frames.session.deleteConfirmTitle' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'frames.session.deleteAria' }));
     await flush();
@@ -382,7 +516,8 @@ describe('FramesPage - deleting a single session', () => {
     expect(deleteFpsSessionMock).toHaveBeenCalledWith('s1');
     expect(refetchGamesMock).toHaveBeenCalled();
     expect(screen.getByText('Counter-Strike 2')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'frames.session.deleteAria' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'frames.reports.delete' })).toBeInTheDocument();
+    expect(deleteGameReportMock).not.toHaveBeenCalled();
   });
 
   it('returns to History once the last session for a game is deleted', async () => {
@@ -390,7 +525,7 @@ describe('FramesPage - deleting a single session', () => {
     renderPage('steam:730');
     await flush();
 
-    fireEvent.click(screen.getByRole('button', { name: 'frames.session.deleteAria' }));
+    fireEvent.click(screen.getByRole('button', { name: 'frames.reports.delete' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'frames.session.deleteConfirmTitle' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'frames.session.deleteAria' }));
     await flush();

@@ -1,21 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowLeft, ChartLine, Download, FileChartColumn, Film, Thermometer, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Activity, Download, Trash2 } from 'lucide-react';
 import { Card } from '../../../components/common/Card/Card';
 import { Button } from '../../../components/common/Button/Button';
-import { ConfirmModal } from '../../../components/common/ConfirmModal/ConfirmModal';
-import { EmptyState } from '../../../components/common/EmptyState/EmptyState';
-import { NexusControlCard } from '../../../components/common/NexusControlCard/NexusControlCard';
-import { StatTile } from '../../../components/common/StatTile/StatTile';
 import { TimeSeriesChart } from '../../../components/common/TimeSeriesChart/TimeSeriesChart';
 import type { TimeSeriesPoint } from '../../../components/common/TimeSeriesChart/timeSeriesChartUtils';
 import {
-  deleteGameReport,
   fetchGameReport,
-  fetchGameReports,
-  getGameReportsEnabled,
-  setGameReportsEnabled,
+  type FpsSession,
   type GameReport,
-  type GameReportSummary,
 } from '../../../api/fps';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { useTranslation } from '../../../lib/i18n';
@@ -26,112 +18,78 @@ import {
 } from '../../../lib/units';
 import { formatClockGhz, formatDurationMinutes, formatSessionDate, reportTickFormat } from './framesFormat';
 import { gameReportCsv, gameReportFileName } from './gameReportCsv';
+import { hasHardwareSeries } from './sessionReportMatch';
 import { monitoringHistoryCovers, requestOpenMonitoringRange } from '../monitoring/monitoringRangeNav';
 import { useMonitoringRetentionDays } from '../../../hooks/useMonitoringRetentionDays';
 import styles from './FramesPage.module.scss';
 
-/** The Frames page's Session Reports tab: every recorded game run, and one run's report. */
-export function ReportsTab({ supported }: { supported: boolean }) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [reports, setReports] = useState<GameReportSummary[] | null>(null);
-  const [enabled, setEnabled] = useState<boolean | null>(null);
-  const { t } = useTranslation();
-
-  const load = () => fetchGameReports().then(r => setReports(r?.reports ?? []));
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchGameReports().then(r => { if (!cancelled) setReports(r?.reports ?? []); });
-    getGameReportsEnabled().then(s => { if (!cancelled && s) setEnabled(s.enabled); });
-    return () => { cancelled = true; };
-  }, []);
-
-  if (!supported) {
-    return (
-      <div className={styles.emptyWrap}>
-        <EmptyState icon={<Film size={28} />} title={t('frames.unsupported')} />
-      </div>
-    );
-  }
-  if (selectedId) {
-    return (
-      <ReportDetail
-        id={selectedId}
-        onBack={() => setSelectedId(null)}
-        onDeleted={() => { setSelectedId(null); void load(); }}
-      />
-    );
-  }
-  return (
-    <ReportList
-      reports={reports}
-      enabled={enabled}
-      onEnable={async () => { const r = await setGameReportsEnabled(true); if (r) setEnabled(r.enabled); }}
-      onOpen={setSelectedId}
-    />
-  );
-}
-
-function ReportList({ reports, enabled, onEnable, onOpen }: {
-  reports: GameReportSummary[] | null;
-  enabled: boolean | null;
-  onEnable: () => Promise<void>;
-  onOpen: (id: string) => void;
+/**
+ * The right side of a selected session in a game's Session Captures: the
+ * report's stats and every graph when the session has hardware data, else
+ * the `fallback` (the plain FPS timeline) for a session with no report or
+ * one that only recorded FPS.
+ */
+export function SessionCapture({ session, reportId, fallback, onDelete }: {
+  session: FpsSession;
+  reportId: string | null;
+  fallback: ReactNode;
+  onDelete: () => void;
 }) {
   const { t } = useTranslation();
-  const { numberFormat, dateFormat, timeFormat } = useUnitPrefs();
-  const [enabling, setEnabling] = useState(false);
+  const retentionDays = useMonitoringRetentionDays();
+  const { numberFormat, timeFormat, dateFormat, monitoringTempUnit } = useUnitPrefs();
+  const [loaded, setLoaded] = useState<{ id: string; report: GameReport | null } | null>(null);
 
-  if (reports === null) return null;
-  if (reports.length === 0) {
-    const handleEnable = async () => {
-      setEnabling(true);
-      try { await onEnable(); } finally { setEnabling(false); }
-    };
-    return (
-      <div className={styles.emptyWrap}>
-        <EmptyState
-          hero
-          icon={<FileChartColumn />}
-          title={t('frames.reports.empty.title')}
-          hint={t('frames.reports.empty.hint')}
-          points={[
-            { icon: <ChartLine />, text: t('frames.reports.empty.pointFps') },
-            { icon: <Thermometer />, text: t('frames.reports.empty.pointHardware') },
-            { icon: <Download />, text: t('frames.reports.empty.pointExport') },
-          ]}
-          action={enabled === false && (
-            <NexusControlCard
-              checked={enabling}
-              disabled={enabling}
-              icon={<FileChartColumn size={13} aria-hidden />}
-              label={t('settings.localDataStore.reports.label')}
-              onChange={handleEnable}
-            />
-          )}
-        />
-      </div>
-    );
-  }
+  useEffect(() => {
+    if (!reportId) return;
+    let cancelled = false;
+    fetchGameReport(reportId).then(r => { if (!cancelled) setLoaded({ id: reportId, report: r }); });
+    return () => { cancelled = true; };
+  }, [reportId]);
+
+  const charts = useMemo(() => chartSpecs(numberFormat, monitoringTempUnit), [numberFormat, monitoringTempUnit]);
+
+  if (!reportId) return <>{fallback}</>;
+  if (loaded?.id !== reportId) return null;
+  const report = loaded.report;
+  if (!report || !hasHardwareSeries(report)) return <>{fallback}</>;
+
+  const exportCsv = () => {
+    void saveBlobToFile(new Blob([gameReportCsv(report)], { type: 'text/csv' }), gameReportFileName(report), [{ description: 'CSV', accept: { 'text/csv': ['.csv'] } }]);
+  };
 
   return (
-    <div className={styles.sessionScroller}>
-      {reports.map(r => (
-        <Card key={r.id} compact onClick={() => onOpen(r.id)} ariaLabel={`${r.gameName} ${formatSessionDate(r.startedUtcMs, dateFormat, timeFormat)}`} className={styles.sessionCard}>
-          <div className={styles.sessionRow}>
-            <span className={styles.sessionMain}>
-              <span>{r.gameName}</span>
-              <span className={styles.sessionMeta}>
-                {`${formatSessionDate(r.startedUtcMs, dateFormat, timeFormat)} - ${formatDurationMinutes((r.endedUtcMs - r.startedUtcMs) / 1000)}`}
-              </span>
-            </span>
-            <span className={styles.sessionStats}>
-              {r.avgFps !== null && <span>{localizeNumbers(t('steam.fps.sessionAvg', { value: Math.round(r.avgFps) }), numberFormat)}</span>}
-              {r.low1Fps !== null && <span>{t('steam.stat.fps1pctLow')} {localizeNumbers(`${Math.round(r.low1Fps)}`, numberFormat)}</span>}
-            </span>
-          </div>
-        </Card>
-      ))}
+    <div className={styles.captureCol}>
+      <div className={styles.captureActions}>
+        {monitoringHistoryCovers(report.endedUtcMs, retentionDays) && (
+          <Button size="sm" tone="neutral" icon={<Activity size={14} />} onClick={() => requestOpenMonitoringRange(report.startedUtcMs, report.endedUtcMs, retentionDays)}>
+            {t('frames.viewInMonitoring')}
+          </Button>
+        )}
+        <Button size="sm" tone="neutral" icon={<Download size={14} />} onClick={exportCsv}>
+          {t('frames.reports.export')}
+        </Button>
+        <Button size="sm" tone="danger" icon={<Trash2 size={14} />} onClick={onDelete}>
+          {t('frames.reports.delete')}
+        </Button>
+      </div>
+
+      <Card>
+        <dl className={styles.captureStats}>
+          <CaptureStat label={t('frames.reports.stat.started')} value={formatSessionDate(report.startedUtcMs, dateFormat, timeFormat)} />
+          <CaptureStat label={t('frames.reports.stat.duration')} value={formatDurationMinutes((report.endedUtcMs - report.startedUtcMs) / 1000)} />
+          {report.avgFps !== null && <CaptureStat label={t('steam.stat.fpsAvg')} value={localizeNumbers(`${Math.round(report.avgFps)}`, numberFormat)} />}
+          {report.low1Fps !== null && <CaptureStat label={t('steam.stat.fps1pctLow')} value={localizeNumbers(`${Math.round(report.low1Fps)}`, numberFormat)} />}
+          {report.maxCpuTemp !== null && <CaptureStat label={t('frames.reports.stat.maxCpuTemp')} value={formatTemp(report.maxCpuTemp, monitoringTempUnit, numberFormat)} />}
+          {report.maxGpuTemp !== null && <CaptureStat label={t('frames.reports.stat.maxGpuTemp')} value={formatTemp(report.maxGpuTemp, monitoringTempUnit, numberFormat)} />}
+          <CaptureStat label={t('frames.session.displayMode')} value={session.fullscreen ? t('frames.session.fullscreen') : t('frames.session.windowed')} />
+          <CaptureStat label={t('frames.session.frameCap')} value={session.capped ? t('steam.fps.capped') : t('frames.session.uncapped')} />
+        </dl>
+      </Card>
+      {report.away.length > 0 && <p className={styles.reportNote}>{t('frames.reports.awayNote')}</p>}
+      <div className={styles.reportCharts}>
+        {charts.map(spec => <ReportChart key={spec.titleKey} report={report} spec={spec} timeFormat={timeFormat} />)}
+      </div>
     </div>
   );
 }
@@ -144,91 +102,11 @@ interface ChartSpec {
   yDomain?: readonly [number | null, number | null];
 }
 
-function ReportDetail({ id, onBack, onDeleted }: { id: string; onBack: () => void; onDeleted: () => void }) {
-  const { t } = useTranslation();
-  const retentionDays = useMonitoringRetentionDays();
-  const { numberFormat, timeFormat, dateFormat, monitoringTempUnit } = useUnitPrefs();
-  const [report, setReport] = useState<GameReport | null | undefined>(undefined);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    setReport(undefined);
-    fetchGameReport(id).then(r => { if (!cancelled) setReport(r); });
-    return () => { cancelled = true; };
-  }, [id]);
-
-  const charts = useMemo(() => chartSpecs(numberFormat, monitoringTempUnit), [numberFormat, monitoringTempUnit]);
-
-  if (report === undefined) return null;
-
-  const exportCsv = () => {
-    if (!report) return;
-    void saveBlobToFile(new Blob([gameReportCsv(report)], { type: 'text/csv' }), gameReportFileName(report), [{ description: 'CSV', accept: { 'text/csv': ['.csv'] } }]);
-  };
-
-  const remove = async () => {
-    setDeleting(true);
-    await deleteGameReport(id);
-    setDeleting(false);
-    setConfirmDelete(false);
-    onDeleted();
-  };
-
+function CaptureStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className={styles.detail}>
-      <div className={styles.detailTopBar}>
-        <Button size="sm" tone="ghost" icon={<ArrowLeft size={14} />} onClick={onBack}>
-          {t('steam.action.back')}
-        </Button>
-        <h2 className={styles.detailTitle}>{report?.gameName ?? ''}</h2>
-        {report && (
-          <>
-            {monitoringHistoryCovers(report.endedUtcMs, retentionDays) && (
-              <Button size="sm" tone="neutral" icon={<Activity size={14} />} onClick={() => requestOpenMonitoringRange(report.startedUtcMs, report.endedUtcMs, retentionDays)}>
-                {t('frames.viewInMonitoring')}
-              </Button>
-            )}
-            <Button size="sm" tone="neutral" icon={<Download size={14} />} onClick={exportCsv}>
-              {t('frames.reports.export')}
-            </Button>
-            <Button size="sm" tone="danger" icon={<Trash2 size={14} />} onClick={() => setConfirmDelete(true)}>
-              {t('frames.reports.delete')}
-            </Button>
-          </>
-        )}
-      </div>
-
-      {!report ? (
-        <EmptyState compact title={t('frames.reports.missing')} />
-      ) : (
-        <>
-          <section className={styles.statsRow}>
-            <StatTile label={t('frames.reports.stat.started')} value={formatSessionDate(report.startedUtcMs, dateFormat, timeFormat)} />
-            <StatTile label={t('frames.reports.stat.duration')} value={formatDurationMinutes((report.endedUtcMs - report.startedUtcMs) / 1000)} />
-            <StatTile label={t('frames.reports.stat.inGame')} value={formatDurationMinutes(report.focusedSec)} />
-            {report.avgFps !== null && <StatTile label={t('steam.stat.fpsAvg')} value={localizeNumbers(`${Math.round(report.avgFps)}`, numberFormat)} />}
-            {report.low1Fps !== null && <StatTile label={t('steam.stat.fps1pctLow')} value={localizeNumbers(`${Math.round(report.low1Fps)}`, numberFormat)} />}
-            {report.maxCpuTemp !== null && <StatTile label={t('frames.reports.stat.maxCpuTemp')} value={formatTemp(report.maxCpuTemp, monitoringTempUnit, numberFormat)} />}
-            {report.maxGpuTemp !== null && <StatTile label={t('frames.reports.stat.maxGpuTemp')} value={formatTemp(report.maxGpuTemp, monitoringTempUnit, numberFormat)} />}
-          </section>
-          {report.away.length > 0 && <p className={styles.reportNote}>{t('frames.reports.awayNote')}</p>}
-          <div className={styles.reportCharts}>
-            {charts.map(spec => <ReportChart key={spec.titleKey} report={report} spec={spec} timeFormat={timeFormat} />)}
-          </div>
-        </>
-      )}
-
-      <ConfirmModal
-        open={confirmDelete}
-        title={t('frames.reports.deleteConfirmTitle')}
-        message={t('frames.reports.deleteConfirmMessage')}
-        confirmLabel={t('frames.reports.delete')}
-        confirmDisabled={deleting}
-        onConfirm={() => void remove()}
-        onCancel={() => setConfirmDelete(false)}
-      />
+    <div className={styles.captureStat}>
+      <dt className={styles.captureStatLabel}>{label}</dt>
+      <dd className={styles.captureStatValue}>{value}</dd>
     </div>
   );
 }
