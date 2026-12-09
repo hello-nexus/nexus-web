@@ -16,7 +16,7 @@ import styles from './DevicesPage.module.scss';
  * The DPI stages Nexus keeps for a mouse whose own stages it cannot set. It
  * renders only while the service says the stages are editable. Every change
  * applies at once (a drag on release, a typed value on Enter) and sends the
- * whole list; a rejection shows the service's message and reverts the list.
+ * whole list; a rejection shows a translated message and reverts the list.
  */
 export function OpenRgbDpiStages({ deviceId, name, enabled = true }: { deviceId: string; name: string; enabled?: boolean }) {
   const { t } = useTranslation();
@@ -26,17 +26,27 @@ export function OpenRgbDpiStages({ deviceId, name, enabled = true }: { deviceId:
   const [draft, setDraft] = useState<DpiStage[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const token = useRef(0);
+  // One stable id per row, so removing a row does not hand its state to the next.
+  const ids = useRef<number[]>([]);
+  const nextId = useRef(0);
 
   if (!dpiStagesEditable(state)) return null;
 
   const stages = draft ?? state.stages;
+  if (ids.current.length !== stages.length) ids.current = stages.map(() => nextId.current++);
 
   const settle = (mine: number, res: DpiStagesWrite) => {
     // A newer write owns the draft and the message now.
     if (mine !== token.current) return;
     setDraft(null);
-    setError(res.ok ? null : (res.msg || t('devices.openrgb.dpiFailed')));
+    setError(res.ok ? null : t(errorKey(res.status)));
   };
+  const errorKey = (status: number) => (
+    status === 400 ? 'devices.openrgb.dpiInvalid'
+      : status === 409 ? 'devices.openrgb.dpiOwnStages'
+        : status === 503 ? 'devices.openrgb.dpiOffline'
+          : 'devices.openrgb.dpiFailed'
+  );
   const commit = (next: DpiStage[]) => {
     const mine = ++token.current;
     setDraft(next);
@@ -59,7 +69,7 @@ export function OpenRgbDpiStages({ deviceId, name, enabled = true }: { deviceId:
       >
         <div className={styles.dpiList}>
           {stages.map((stage, i) => (
-            <div key={i} className={styles.dpiRow}>
+            <div key={ids.current[i]} className={styles.dpiRow}>
               {/* A fixed slot, so marking the current stage never moves the row. */}
               {i === state.currentStage ? (
                 <HoverTooltip body={t('devices.openrgb.dpiStageCurrent')}>
@@ -78,7 +88,8 @@ export function OpenRgbDpiStages({ deviceId, name, enabled = true }: { deviceId:
                   min={state.minDpi}
                   max={state.maxDpi}
                   step={state.stepDpi}
-                  onChange={v => setDraft(withStageDpi(stages, i, clampDpi(state, v)))}
+                  onPointerCancel={() => { token.current++; setDraft(null); }}
+                  onChange={v => { token.current++; setDraft(withStageDpi(stages, i, clampDpi(state, v))); }}
                   onCommit={v => commit(withStageDpi(stages, i, clampDpi(state, v)))}
                 />
               </div>
@@ -94,16 +105,16 @@ export function OpenRgbDpiStages({ deviceId, name, enabled = true }: { deviceId:
                 aria-label={t('devices.openrgb.dpiRemove', { n: i + 1 })}
                 title={t('devices.openrgb.dpiRemove', { n: i + 1 })}
                 disabled={!canRemoveStage(stages)}
-                onClick={() => commit(withoutStage(stages, i))}
+                onClick={() => { ids.current.splice(i, 1); commit(withoutStage(stages, i)); }}
               />
             </div>
           ))}
         </div>
         <div className={styles.dpiActions}>
-          <Button size="sm" tone="neutral" icon={<Plus size={14} />} disabled={!canAddStage(state, stages)} onClick={() => commit(appendedStage(state, stages))}>
+          <Button size="sm" tone="neutral" icon={<Plus size={14} />} disabled={!canAddStage(state, stages)} onClick={() => { ids.current.push(nextId.current++); commit(appendedStage(state, stages)); }}>
             {t('devices.openrgb.dpiAdd')}
           </Button>
-          <Button size="sm" tone="ghost" icon={<RotateCcw size={14} />} onClick={doReset}>
+          <Button size="sm" tone="ghost" icon={<RotateCcw size={14} />} disabled={!state.custom && draft === null} onClick={doReset}>
             {t('devices.openrgb.dpiReset')}
           </Button>
         </div>

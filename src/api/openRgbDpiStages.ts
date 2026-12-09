@@ -43,6 +43,8 @@ const loadMock = (import.meta.env.DEV || __DEV_TOOLS__)
   ? (): Promise<MockModule> => import('./openRgbDpiStagesMock')
   : null;
 
+const hasEnvelope = (body: Envelope | null) => body != null && typeof body.error === 'boolean';
+
 async function readJson<T>(response: Response | null): Promise<T | null> {
   if (!response) return null;
   try {
@@ -55,22 +57,22 @@ async function readJson<T>(response: Response | null): Promise<T | null> {
 /** The mouse's stages, or null for any answer but a 200 (the caller then shows no section). */
 export async function fetchDpiStages(deviceId: string): Promise<DpiStagesState | null> {
   const { response, status } = await authFetchWithStatus(path(deviceId), { cache: 'no-store' });
-  // A dev-tools service build without the route answers 404; the mock stands in so the section can be exercised.
-  if (status === 404 && loadMock) return (await loadMock()).mockFetch(deviceId);
-  if (status !== 200) return null;
   const body = await readJson<DpiStagesState & Envelope>(response);
+  // A service without the route answers 404 with no envelope; the service's own "device not found" carries one.
+  if (status === 404 && loadMock && !hasEnvelope(body)) return (await loadMock()).mockFetch(deviceId);
+  if (status !== 200) return null;
   return body && !body.error ? body : null;
 }
 
 async function write(deviceId: string, method: 'PUT' | 'POST', suffix: string, body: unknown, mockCall: (m: MockModule) => DpiStagesWrite): Promise<DpiStagesWrite> {
   const { response, status } = await authFetchWithStatus(`${path(deviceId)}${suffix}`, { method, body: body ?? {} });
-  if (status === 404 && loadMock) return mockCall(await loadMock());
   const json = await readJson<DpiStagesState & Envelope>(response);
+  if (status === 404 && loadMock && !hasEnvelope(json)) return mockCall(await loadMock());
   if (status === 200 && json && !json.error) return { ok: true, state: json };
   return { ok: false, status, msg: json?.msg ?? '' };
 }
 
-/** Replaces the whole list. A rejection carries the service's message. */
+/** Replaces the whole list. */
 export const putDpiStages = (deviceId: string, stages: readonly DpiStage[]) =>
   write(deviceId, 'PUT', '', { stages }, m => m.mockPut(deviceId, stages));
 

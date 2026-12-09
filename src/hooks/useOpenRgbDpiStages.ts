@@ -12,6 +12,10 @@ export function useOpenRgbDpiStages(deviceId: string, enabled: boolean) {
   const mounted = useRef(true);
   // A slow older fetch must never overwrite a newer answer.
   const seq = useRef(0);
+  // Only the newest write's answer may land.
+  const writeSeq = useRef(0);
+  // Broadcasts refetch only for a mouse whose stages are editable; the others cost a daemon round trip each.
+  const editable = useRef(false);
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
@@ -21,25 +25,29 @@ export function useOpenRgbDpiStages(deviceId: string, enabled: boolean) {
     const mine = ++seq.current;
     const next = await fetchDpiStages(deviceId).catch(() => null);
     if (!mounted.current || mine !== seq.current) return;
+    editable.current = next?.editable === true;
     setState(next);
   }, [deviceId]);
 
   useEffect(() => {
     if (enabled) void refresh();
   }, [enabled, refresh]);
-  useTopicCallback('lighting', enabled, () => { void refresh(); });
+  useTopicCallback('lighting', enabled, () => { if (editable.current) void refresh(); });
 
-  const adopt = useCallback((res: DpiStagesWrite) => {
-    if (res.ok && mounted.current) {
-      // A write's answer is fresher than any fetch begun before it.
+  const send = useCallback(async (call: () => Promise<DpiStagesWrite>) => {
+    const mine = ++writeSeq.current;
+    const res = await call();
+    if (res.ok && mounted.current && mine === writeSeq.current) {
+      // The newest write's answer is fresher than any fetch begun before it.
       seq.current++;
+      editable.current = res.state.editable === true;
       setState(res.state);
     }
     return res;
   }, []);
 
-  const save = useCallback(async (stages: readonly DpiStage[]) => adopt(await putDpiStages(deviceId, stages)), [deviceId, adopt]);
-  const reset = useCallback(async () => adopt(await resetDpiStages(deviceId)), [deviceId, adopt]);
+  const save = useCallback((stages: readonly DpiStage[]) => send(() => putDpiStages(deviceId, stages)), [deviceId, send]);
+  const reset = useCallback(() => send(() => resetDpiStages(deviceId)), [deviceId, send]);
 
   return { state, refresh, save, reset };
 }

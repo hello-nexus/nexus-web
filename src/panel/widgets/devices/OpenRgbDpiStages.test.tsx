@@ -80,15 +80,24 @@ describe('OpenRgbDpiStages', () => {
     api.putDpiStages.mockResolvedValue({ ok: false, status: 400, msg: 'stage 4: dpi must be 100..18000' });
     await mount();
     fireEvent.click(screen.getByText('devices.openrgb.dpiAdd'));
-    expect(await screen.findByText('stage 4: dpi must be 100..18000')).toBeTruthy();
+    expect(await screen.findByText('devices.openrgb.dpiInvalid')).toBeTruthy();
+    expect(screen.queryByText('stage 4: dpi must be 100..18000')).toBeNull();
     expect(rows().map(r => r.value)).toEqual(['1000', '2000', '4000']);
   });
 
-  it('falls back to a generic message when the rejection has none', async () => {
-    api.putDpiStages.mockResolvedValue({ ok: false, status: 0, msg: '' });
+  it('maps a conflict to its own message and anything else to the generic one', async () => {
+    api.putDpiStages.mockResolvedValue({ ok: false, status: 409, msg: 'x' });
     await mount();
     fireEvent.click(screen.getByText('devices.openrgb.dpiAdd'));
+    expect(await screen.findByText('devices.openrgb.dpiOwnStages')).toBeTruthy();
+    api.putDpiStages.mockResolvedValue({ ok: false, status: 0, msg: '' });
+    fireEvent.click(screen.getByText('devices.openrgb.dpiAdd'));
     expect(await screen.findByText('devices.openrgb.dpiFailed')).toBeTruthy();
+  });
+
+  it('disables reset while no custom list is stored', async () => {
+    await mount();
+    expect((screen.getByText('devices.openrgb.dpiReset').closest('button') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('resets to the defaults through the reset route', async () => {
