@@ -1786,7 +1786,7 @@
   "devices.qseries.sleepWithHost": "Turn off display when PC is asleep or off",
   "devices.qseries.troubleshoot.connection": "Troubleshooting",
   "devices.qseries.troubleshoot.mismatch": "Screen doesn't match? Troubleshooting",
-  "devices.qseries.unauthorized.hint": "The Q-series panel is connected over USB but refuses this PC's connection, so Nexus stopped resetting it. Repair connection tries once more.",
+  "devices.qseries.unauthorized.hint": "The Q-series panel is connected over USB but is refusing this PC's connection. Repair connection tries again.",
   "devices.qseries.unauthorized.title": "Panel isn't accepting this PC",
   "devices.qseries.unresponsive.cta": "Repair connection",
   "devices.qseries.unresponsive.hint": "The Q-series panel is connected over USB but isn't answering. Nexus is retrying the connection automatically.",

@@ -1795,7 +1795,7 @@
   "devices.qseries.sleepWithHost": "Wyłącz wyświetlacz, gdy komputer jest uśpiony lub wyłączony",
   "devices.qseries.troubleshoot.connection": "Rozwiązywanie problemów",
   "devices.qseries.troubleshoot.mismatch": "Ekran się nie zgadza? Rozwiązywanie problemów",
-  "devices.qseries.unauthorized.hint": "Panel serii Q jest podłączony przez USB, ale odrzuca połączenie z tego komputera, więc Nexus przestał go resetować. Napraw połączenie spróbuje jeszcze raz.",
+  "devices.qseries.unauthorized.hint": "Panel Q-Series jest podłączony przez USB, ale odrzuca połączenie z tego komputera. Napraw połączenie spróbuje ponownie.",
   "devices.qseries.unauthorized.title": "Panel nie akceptuje tego komputera",
   "devices.qseries.unresponsive.cta": "Napraw połączenie",
   "devices.qseries.unresponsive.hint": "Panel Q-Series jest podłączony przez USB, ale nie odpowiada. Nexus automatycznie ponawia próbę połączenia.",

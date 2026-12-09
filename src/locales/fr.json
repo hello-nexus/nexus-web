@@ -1786,7 +1786,7 @@
   "devices.qseries.sleepWithHost": "Éteindre l'écran lorsque le PC est en veille ou éteint",
   "devices.qseries.troubleshoot.connection": "Dépannage",
   "devices.qseries.troubleshoot.mismatch": "L'écran ne correspond pas ? Dépannage",
-  "devices.qseries.unauthorized.hint": "Le panneau Q-series est connecté en USB mais refuse la connexion de ce PC, Nexus a donc arrêté de le réinitialiser. Réparer la connexion fait un nouvel essai.",
+  "devices.qseries.unauthorized.hint": "Le panneau Q-Series est connecté en USB mais refuse la connexion de ce PC. Réparer la connexion fait un nouvel essai.",
   "devices.qseries.unauthorized.title": "Le panneau n'accepte pas ce PC",
   "devices.qseries.unresponsive.cta": "Réparer la connexion",
   "devices.qseries.unresponsive.hint": "Le panneau Q-Series est connecté en USB mais ne répond pas. Nexus retente la connexion automatiquement.",
