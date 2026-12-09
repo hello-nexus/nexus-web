@@ -1786,6 +1786,8 @@
   "devices.qseries.sleepWithHost": "PC がスリープまたはオフのときにディスプレイをオフにする",
   "devices.qseries.troubleshoot.connection": "トラブルシューティング",
   "devices.qseries.troubleshoot.mismatch": "画面が一致しませんか？トラブルシューティング",
+  "devices.qseries.unauthorized.hint": "Qシリーズパネルは USB で接続されていますが、このPCからの接続を拒否しているため、Nexus はリセットを停止しました。「接続を修復」でもう一度試せます。",
+  "devices.qseries.unauthorized.title": "パネルがこのPCを受け入れていません",
   "devices.qseries.unresponsive.cta": "接続を修復",
   "devices.qseries.unresponsive.hint": "Q シリーズ パネルは USB で接続されていますが応答していません。Nexus が自動的に接続を再試行しています。",
   "devices.qseries.unresponsive.title": "パネルが応答していません",

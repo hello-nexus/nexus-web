@@ -1786,6 +1786,8 @@
   "devices.qseries.sleepWithHost": "電腦睡眠或關機時關閉螢幕",
   "devices.qseries.troubleshoot.connection": "疑難排解",
   "devices.qseries.troubleshoot.mismatch": "螢幕顯示不一致？疑難排解",
+  "devices.qseries.unauthorized.hint": "Q 系列面板已透過 USB 連接，但拒絕此電腦的連線，因此 Nexus 已停止重設它。「修復連線」會再試一次。",
+  "devices.qseries.unauthorized.title": "面板不接受此電腦",
   "devices.qseries.unresponsive.cta": "修復連線",
   "devices.qseries.unresponsive.hint": "Q 系列面板已透過 USB 連接，但沒有回應。Nexus 正在自動重試連線。",
   "devices.qseries.unresponsive.title": "面板未回應",
