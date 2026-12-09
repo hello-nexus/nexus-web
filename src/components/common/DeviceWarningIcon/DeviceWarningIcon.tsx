@@ -22,6 +22,7 @@ const WARNINGS: Record<string, WarningCopy> = {
   'display-disconnected': { message: 'devices.warning.displayDisconnected', chip: 'devices.warning.chip.displayDisconnected' },
   'touch-permission': { message: 'devices.warning.touchPermission', chip: 'devices.warning.chip.touchPermission' },
   'elgato-software-running': { message: 'devices.warning.elgatoSoftwareRunning', runningApp: 'Elgato' },
+  'not-responding': { message: 'devices.warning.notResponding', chip: 'devices.warning.chip.notResponding' },
 };
 
 /** Whether the warning is a running app's contention, which a running-conflict badge already names. */
