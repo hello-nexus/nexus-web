@@ -34,8 +34,8 @@ function Banner({ gridHostRef, dismiss }: { gridHostRef: RefObject<HTMLElement |
   const sessions = useMemo(() => [...gamesByKey.values()].reduce((n, g) => n + g.sessions, 0), [gamesByKey]);
   const latest = reports.reduce<GameReportSummary | null>((a, r) => (!a || r.startedUtcMs > a.startedUtcMs ? r : a), null);
 
-  if (!latest) return null;
-  // Session totals are absent when FPS tracking is off, so a lone report then counts as the first game.
+  // Frames reaches a report only through its game's sessions, and the game list also gates the copy until it loads.
+  if (!latest || !gamesByKey.has(latest.gameKey)) return null;
   const first = sessions <= 1 && reports.length === 1;
 
   return (

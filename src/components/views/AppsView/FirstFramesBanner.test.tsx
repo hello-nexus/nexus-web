@@ -86,10 +86,12 @@ describe('FirstFramesBanner', () => {
     expect(screen.getByText('dashboard.banner.frames.body(game=Half-Life 3)')).toBeInTheDocument();
   });
 
-  it('shows with a report even when session totals are unavailable', async () => {
+  it('stays hidden until the game list holds the report game', async () => {
     games = [];
     render(<Harness />);
-    expect(await screen.findByText('dashboard.banner.frames.title')).toBeInTheDocument();
+    await act(async () => {});
+    expect(screen.queryByText('dashboard.banner.frames.title')).not.toBeInTheDocument();
+    expect(screen.queryByText('dashboard.banner.frames.titleMany')).not.toBeInTheDocument();
   });
 
   it('uses the sessions-are-in-Frames copy and opens the newest report game for existing players, with no session cap', async () => {
