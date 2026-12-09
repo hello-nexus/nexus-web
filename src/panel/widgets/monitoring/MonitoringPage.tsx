@@ -202,6 +202,13 @@ export function MonitoringPage({ serviceOnline, connectionState, tab: urlTab, on
     pendingRangeAppliedRef.current = true;
     onChartDragSelect(pendingRange.from, pendingRange.to);
   }, [pendingRange, onChartDragSelect, retentionKnown, history.error]);
+  // A range opened from a Frames session turns the FPS overlay on, once.
+  const pendingRangeOverlayRef = useRef(false);
+  useEffect(() => {
+    if (!pendingRange || pendingRangeOverlayRef.current) return;
+    pendingRangeOverlayRef.current = true;
+    if (!fpsOverlayEnabled) update({ monitoringFpsOverlayEnabled: true });
+  }, [pendingRange, fpsOverlayEnabled, update]);
   // Session ranges mask the overlay to actual game time (see
   // maskFpsPointsToSessions) - fetched only while the overlay is on, for
   // whatever window the chart currently shows.
