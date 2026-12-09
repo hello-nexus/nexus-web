@@ -1793,6 +1793,7 @@
   "devices.qseries.screen": "Obrazovka",
   "devices.qseries.sleepWhenLocked": "Vypnout displej při uzamčení PC",
   "devices.qseries.sleepWithHost": "Vypnout displej, když je PC v režimu spánku nebo vypnuté",
+  "devices.qseries.offlineBackground": "Zobrazit pozadí, když Nexus neběží",
   "devices.qseries.troubleshoot.connection": "Řešení potíží",
   "devices.qseries.troubleshoot.mismatch": "Obrazovka nesouhlasí? Řešení potíží",
   "devices.qseries.unresponsive.cta": "Opravit připojení",

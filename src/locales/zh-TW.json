@@ -1784,6 +1784,7 @@
   "devices.qseries.screen": "螢幕",
   "devices.qseries.sleepWhenLocked": "鎖定電腦時關閉顯示器",
   "devices.qseries.sleepWithHost": "電腦睡眠或關機時關閉螢幕",
+  "devices.qseries.offlineBackground": "Nexus 未執行時顯示背景",
   "devices.qseries.troubleshoot.connection": "疑難排解",
   "devices.qseries.troubleshoot.mismatch": "螢幕顯示不一致？疑難排解",
   "devices.qseries.unresponsive.cta": "修復連線",

@@ -1784,6 +1784,7 @@
   "devices.qseries.screen": "Scherm",
   "devices.qseries.sleepWhenLocked": "Scherm uitschakelen wanneer de pc vergrendeld is",
   "devices.qseries.sleepWithHost": "Scherm uitschakelen wanneer pc in slaapstand of uit is",
+  "devices.qseries.offlineBackground": "Achtergrond tonen wanneer Nexus niet actief is",
   "devices.qseries.troubleshoot.connection": "Probleemoplossing",
   "devices.qseries.troubleshoot.mismatch": "Scherm komt niet overeen? Probleemoplossing",
   "devices.qseries.unresponsive.cta": "Verbinding herstellen",

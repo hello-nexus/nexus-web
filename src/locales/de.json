@@ -1784,6 +1784,7 @@
   "devices.qseries.screen": "Bildschirm",
   "devices.qseries.sleepWhenLocked": "Display ausschalten, wenn der PC gesperrt ist",
   "devices.qseries.sleepWithHost": "Display ausschalten, wenn der PC im Ruhezustand oder aus ist",
+  "devices.qseries.offlineBackground": "Hintergrund anzeigen, wenn Nexus nicht läuft",
   "devices.qseries.troubleshoot.connection": "Fehlerbehebung",
   "devices.qseries.troubleshoot.mismatch": "Bildschirm stimmt nicht überein? Fehlerbehebung",
   "devices.qseries.unresponsive.cta": "Verbindung reparieren",

@@ -1793,6 +1793,7 @@
   "devices.qseries.screen": "Экран",
   "devices.qseries.sleepWhenLocked": "Выключать экран, когда ПК заблокирован",
   "devices.qseries.sleepWithHost": "Выключать экран, когда ПК в спящем режиме или выключен",
+  "devices.qseries.offlineBackground": "Показывать фон, когда Nexus не запущен",
   "devices.qseries.troubleshoot.connection": "Устранение неполадок",
   "devices.qseries.troubleshoot.mismatch": "Экран не совпадает? Устранение неполадок",
   "devices.qseries.unresponsive.cta": "Исправить подключение",

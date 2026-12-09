@@ -112,13 +112,15 @@ export const getQSeriesRotation = (): Promise<QSeriesRotation | null> =>
 export const setQSeriesRotation = (orientation: QSeriesOrientation): Promise<{ ok: boolean } | null> =>
   postService('/qseries/rotation', { orientation });
 
-// ── Display (brightness, screen power, sleep-with-host, sleep-when-locked) ──
+// ── Display (brightness, screen power, sleep-with-host, sleep-when-locked, offline background) ──
 
 export interface QSeriesDisplay {
   brightness: number;
   screenOff: boolean;
   sleepWithHost: boolean;
   sleepWhenLocked: boolean;
+  // The panel keeps its selected background media to show while it cannot reach the service.
+  offlineBackground: boolean;
 }
 
 export const getQSeriesDisplay = (): Promise<QSeriesDisplay | null> =>

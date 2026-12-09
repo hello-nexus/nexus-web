@@ -339,6 +339,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
   const [qSeriesScreenOff, setQSeriesScreenOff] = useState(false);
   const [qSeriesSleepWithHost, setQSeriesSleepWithHost] = useState(true);
   const [qSeriesSleepWhenLocked, setQSeriesSleepWhenLocked] = useState(true);
+  const [qSeriesOfflineBackground, setQSeriesOfflineBackground] = useState(true);
   const [recordSleepWhenLocked, setRecordSleepWhenLocked] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [layout, setLayout] = useState<PanelLayout>(() => defaultLayoutForSurface('y70'));
@@ -789,6 +790,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
         setQSeriesScreenOff(qDisplay.screenOff);
         setQSeriesSleepWithHost(qDisplay.sleepWithHost);
         setQSeriesSleepWhenLocked(qDisplay.sleepWhenLocked);
+        setQSeriesOfflineBackground(qDisplay.offlineBackground);
       }
       // /y70/toggle returns the persisted ScreenOff value, not "screen on".
       if (tog) setScreenOn(!tog.toggle);
@@ -2109,6 +2111,12 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                           setQSeriesSleepWhenLocked(next);
                           void setQSeriesDisplay({ sleepWhenLocked: next }).catch(() => {});
                         }}
+                        offlineBackground={qSeriesOfflineBackground}
+                        onOfflineBackgroundToggle={() => {
+                          const next = !qSeriesOfflineBackground;
+                          setQSeriesOfflineBackground(next);
+                          void setQSeriesDisplay({ offlineBackground: next }).catch(() => {});
+                        }}
                         alwaysOnTop={null}
                         onAlwaysOnTopToggle={() => {}}
                         widgetsLocked={null}
@@ -2871,6 +2879,9 @@ interface MonitorSettingsPanelProps {
   onSleepWithHostToggle: () => void;
   sleepWhenLocked: boolean | null;
   onSleepWhenLockedToggle: () => void;
+  // Null hides the row (not a Q-series panel).
+  offlineBackground?: boolean | null;
+  onOfflineBackgroundToggle?: () => void;
   // Null hides the row (no orientation sensor on this panel family).
   autoOrient: boolean | null;
   onAutoOrientToggle: () => void;
@@ -2910,6 +2921,7 @@ function MonitorSettingsPanel({
   screenOff, onScreenOffToggle,
   sleepWithHost, onSleepWithHostToggle,
   sleepWhenLocked, onSleepWhenLockedToggle,
+  offlineBackground = null, onOfflineBackgroundToggle,
   autoOrient, onAutoOrientToggle,
   alwaysOnTop, alwaysOnTopDisabled, onAlwaysOnTopToggle, widgetsLocked, onWidgetsLockedToggle,
   restrictedMode = null, onRestrictedModeToggle,
@@ -3013,6 +3025,13 @@ function MonitorSettingsPanel({
           label={t('devices.lcd.sleepWhenLocked')}
           checked={sleepWhenLocked}
           onChange={onSleepWhenLockedToggle}
+        />
+      )}
+      {offlineBackground !== null && (
+        <SettingToggle
+          label={t('devices.qseries.offlineBackground')}
+          checked={offlineBackground}
+          onChange={() => onOfflineBackgroundToggle?.()}
         />
       )}
       {alwaysOnTop !== null && (

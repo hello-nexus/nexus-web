@@ -1784,6 +1784,7 @@
   "devices.qseries.screen": "Schermo",
   "devices.qseries.sleepWhenLocked": "Spegni lo schermo quando il PC è bloccato",
   "devices.qseries.sleepWithHost": "Spegni lo schermo quando il PC è in sospensione o spento",
+  "devices.qseries.offlineBackground": "Mostra lo sfondo quando Nexus non è in esecuzione",
   "devices.qseries.troubleshoot.connection": "Risoluzione dei problemi",
   "devices.qseries.troubleshoot.mismatch": "Lo schermo non corrisponde? Risoluzione dei problemi",
   "devices.qseries.unresponsive.cta": "Ripara connessione",

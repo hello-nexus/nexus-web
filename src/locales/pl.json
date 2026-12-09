@@ -1793,6 +1793,7 @@
   "devices.qseries.screen": "Ekran",
   "devices.qseries.sleepWhenLocked": "Wyłącz wyświetlacz, gdy komputer jest zablokowany",
   "devices.qseries.sleepWithHost": "Wyłącz wyświetlacz, gdy komputer jest uśpiony lub wyłączony",
+  "devices.qseries.offlineBackground": "Pokazuj tło, gdy Nexus nie jest uruchomiony",
   "devices.qseries.troubleshoot.connection": "Rozwiązywanie problemów",
   "devices.qseries.troubleshoot.mismatch": "Ekran się nie zgadza? Rozwiązywanie problemów",
   "devices.qseries.unresponsive.cta": "Napraw połączenie",

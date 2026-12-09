@@ -1784,6 +1784,7 @@
   "devices.qseries.screen": "Écran",
   "devices.qseries.sleepWhenLocked": "Éteindre l'écran lorsque le PC est verrouillé",
   "devices.qseries.sleepWithHost": "Éteindre l'écran lorsque le PC est en veille ou éteint",
+  "devices.qseries.offlineBackground": "Afficher l'arrière-plan lorsque Nexus n'est pas en cours d'exécution",
   "devices.qseries.troubleshoot.connection": "Dépannage",
   "devices.qseries.troubleshoot.mismatch": "L'écran ne correspond pas ? Dépannage",
   "devices.qseries.unresponsive.cta": "Réparer la connexion",

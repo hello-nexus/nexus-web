@@ -1784,6 +1784,7 @@
   "devices.qseries.screen": "Ecrã",
   "devices.qseries.sleepWhenLocked": "Desligar o ecrã quando o PC está bloqueado",
   "devices.qseries.sleepWithHost": "Desligar o ecrã quando o PC estiver em suspensão ou desligado",
+  "devices.qseries.offlineBackground": "Mostrar o fundo quando o Nexus não estiver em execução",
   "devices.qseries.troubleshoot.connection": "Resolução de problemas",
   "devices.qseries.troubleshoot.mismatch": "O ecrã não corresponde? Resolução de problemas",
   "devices.qseries.unresponsive.cta": "Reparar ligação",

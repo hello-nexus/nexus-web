@@ -1784,6 +1784,7 @@
   "devices.qseries.screen": "Screen",
   "devices.qseries.sleepWhenLocked": "Turn off display when PC is locked",
   "devices.qseries.sleepWithHost": "Turn off display when PC is asleep or off",
+  "devices.qseries.offlineBackground": "Show background when Nexus isn't running",
   "devices.qseries.troubleshoot.connection": "Troubleshooting",
   "devices.qseries.troubleshoot.mismatch": "Screen doesn't match? Troubleshooting",
   "devices.qseries.unresponsive.cta": "Repair connection",

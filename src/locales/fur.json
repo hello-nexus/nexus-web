@@ -1784,6 +1784,7 @@
   "devices.qseries.screen": "Schermi",
   "devices.qseries.sleepWhenLocked": "Distude il schermi cuant che il PC al è blocât",
   "devices.qseries.sleepWithHost": "Distude il schermi cuant che il PC al è indurmidît o distudât",
+  "devices.qseries.offlineBackground": "Mostre il sfont cuant che Nexus nol è in esecuzion",
   "devices.qseries.troubleshoot.connection": "Risoluzion dai problemis",
   "devices.qseries.troubleshoot.mismatch": "Il schermi nol corispuint? Risoluzion dai problemis",
   "devices.qseries.unresponsive.cta": "Ripare la conession",

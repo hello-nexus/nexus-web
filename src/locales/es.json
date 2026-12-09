@@ -1784,6 +1784,7 @@
   "devices.qseries.screen": "Pantalla",
   "devices.qseries.sleepWhenLocked": "Apagar la pantalla cuando el PC está bloqueado",
   "devices.qseries.sleepWithHost": "Apagar la pantalla cuando el PC esté en reposo o apagado",
+  "devices.qseries.offlineBackground": "Mostrar el fondo cuando Nexus no se está ejecutando",
   "devices.qseries.troubleshoot.connection": "Solución de problemas",
   "devices.qseries.troubleshoot.mismatch": "¿La pantalla no coincide? Solución de problemas",
   "devices.qseries.unresponsive.cta": "Reparar conexión",

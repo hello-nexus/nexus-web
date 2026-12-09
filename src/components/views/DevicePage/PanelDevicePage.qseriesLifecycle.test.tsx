@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const fetchPanelDevicesMock = vi.fn();
 const rebootQSeriesPanelMock = vi.fn();
 const factoryResetQSeriesPanelMock = vi.fn();
+const setQSeriesDisplayMock = vi.fn();
 const toastPushMock = vi.fn();
 const fetchPanelDeviceMock = vi.fn();
 
@@ -71,8 +72,8 @@ vi.mock('../../../api/panel', () => ({
 vi.mock('../../../api/qseries', () => ({
   getQSeriesRotation: vi.fn().mockResolvedValue({ orientation: 'Portrait' }),
   setQSeriesRotation: vi.fn().mockResolvedValue({ ok: true }),
-  getQSeriesDisplay: vi.fn().mockResolvedValue({ brightness: 100, screenOff: false, sleepWithHost: true, sleepWhenLocked: true }),
-  setQSeriesDisplay: vi.fn().mockResolvedValue({ ok: true }),
+  getQSeriesDisplay: vi.fn().mockResolvedValue({ brightness: 100, screenOff: false, sleepWithHost: true, sleepWhenLocked: true, offlineBackground: true }),
+  setQSeriesDisplay: (...a: unknown[]) => setQSeriesDisplayMock(...a),
   rebootQSeriesPanel: (...a: unknown[]) => rebootQSeriesPanelMock(...a),
 }));
 let topicHandler: ((raw: unknown) => void) | null = null;
@@ -179,6 +180,7 @@ beforeEach(() => {
   fetchPanelDeviceMock.mockReset().mockResolvedValue(null);
   rebootQSeriesPanelMock.mockReset().mockResolvedValue({ ok: true });
   factoryResetQSeriesPanelMock.mockReset().mockResolvedValue({ ok: true });
+  setQSeriesDisplayMock.mockReset().mockResolvedValue({ ok: true });
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -193,6 +195,18 @@ describe('PanelDevicePage Q-series panel lifecycle', () => {
     expect(screen.getByRole('link', { name: 'devices.panels.troubleshooting.open' })).toHaveAttribute(
       'href', 'https://hellonexus.com/docs/troubleshooting/q-series-panels',
     );
+  });
+
+  it('switches the offline background copy from the Q60 display settings', async () => {
+    render(<PanelDevicePage device={Q60_DEVICE} />);
+    await openSettingsTab();
+
+    const toggle = await screen.findByRole('switch', { name: 'devices.qseries.offlineBackground' });
+    await waitFor(() => expect(toggle).toBeChecked());
+    fireEvent.click(toggle);
+
+    expect(setQSeriesDisplayMock).toHaveBeenCalledWith({ offlineBackground: false });
+    expect(toggle).not.toBeChecked();
   });
 
   it('shows the danger zone on a connected Q60 before its panel record exists', async () => {
@@ -276,6 +290,7 @@ describe('PanelDevicePage Q-series panel lifecycle', () => {
 
     expect(screen.queryByRole('button', { name: REBOOT_BUTTON })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: RESET_BUTTON })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'devices.qseries.offlineBackground' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'devices.panels.troubleshooting.open' })).not.toBeInTheDocument();
   });
 
