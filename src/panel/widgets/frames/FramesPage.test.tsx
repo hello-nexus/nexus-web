@@ -341,8 +341,8 @@ describe('FramesPage - game detail', () => {
 
     // The session list is a plain SectionHeader above a scroller, not a Card
     // (a Card title would render an <h4>).
-    const header = await screen.findByText('frames.drill.sessionCaptures');
-    expect(header.tagName).not.toBe('H4');
+    const labels = await screen.findAllByText('frames.stat.sessions');
+    expect(labels.some(el => el.tagName === 'H4')).toBe(false);
 
     // Rows carry no delete button; the opened recording has one in its action bar.
     expect(screen.getAllByRole('button', { name: 'frames.reports.delete' })).toHaveLength(1);

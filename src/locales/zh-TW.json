@@ -2545,7 +2545,6 @@
   "frames.drill.deleteAllConfirmMessage": "此操作將永久刪除此遊戲的所有已記錄工作階段，且無法復原。",
   "frames.drill.deleteAllConfirmTitle": "刪除 {name} 的所有記錄？",
   "frames.drill.noSessions": "沒有記錄的工作階段",
-  "frames.drill.sessionCaptures": "工作階段擷取",
   "frames.drill.timeline": "FPS 時間軸",
   "frames.findUpgrades": "尋找此遊戲的升級方案",
   "frames.intro.body": "Frames 會在你遊戲時自動記錄影格率，讓你看清驅動程式更新、設定調整或新硬體實際帶來了什麼改變。",

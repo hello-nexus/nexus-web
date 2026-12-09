@@ -392,7 +392,7 @@ function GameDetail({
 
       <div className={styles.detailColumns}>
         <div className={styles.sessionsCol}>
-          <SectionHeader>{t('frames.drill.sessionCaptures')}</SectionHeader>
+          <SectionHeader>{t('frames.stat.sessions')}</SectionHeader>
           {sessions.length === 0 ? (
             <EmptyState compact title={t('frames.drill.noSessions')} />
           ) : (

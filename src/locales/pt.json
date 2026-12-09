@@ -2545,7 +2545,6 @@
   "frames.drill.deleteAllConfirmMessage": "Isto elimina permanentemente todas as sessões registadas para este jogo. Esta ação não pode ser anulada.",
   "frames.drill.deleteAllConfirmTitle": "Eliminar todas as gravações de {name}?",
   "frames.drill.noSessions": "Nenhuma sessão registada",
-  "frames.drill.sessionCaptures": "Capturas de sessão",
   "frames.drill.timeline": "Cronologia de FPS",
   "frames.findUpgrades": "Encontrar upgrades para este jogo",
   "frames.intro.body": "O Frames regista automaticamente a sua taxa de fotogramas enquanto joga, para ver o que uma atualização de controladores, uma definição alterada ou hardware novo mudou de facto.",

@@ -2545,7 +2545,6 @@
   "frames.drill.deleteAllConfirmMessage": "Dies löscht dauerhaft jede aufgezeichnete Sitzung für dieses Spiel. Dies kann nicht rückgängig gemacht werden.",
   "frames.drill.deleteAllConfirmTitle": "Alle Aufzeichnungen für {name} löschen?",
   "frames.drill.noSessions": "Keine Sitzungen aufgezeichnet",
-  "frames.drill.sessionCaptures": "Sitzungsaufnahmen",
   "frames.drill.timeline": "FPS-Verlauf",
   "frames.findUpgrades": "Upgrades für dieses Spiel finden",
   "frames.intro.body": "Frames zeichnet Ihre Bildrate beim Spielen automatisch auf. So sehen Sie, was ein Treiber-Update, eine geänderte Einstellung oder neue Hardware wirklich gebracht hat.",

@@ -2545,7 +2545,6 @@
   "frames.drill.deleteAllConfirmMessage": "이 게임에 대해 기록된 모든 세션이 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
   "frames.drill.deleteAllConfirmTitle": "{name}의 모든 기록을 삭제할까요?",
   "frames.drill.noSessions": "기록된 세션이 없습니다",
-  "frames.drill.sessionCaptures": "세션 캡처",
   "frames.drill.timeline": "FPS 타임라인",
   "frames.findUpgrades": "이 게임의 업그레이드 찾기",
   "frames.intro.body": "Frames는 플레이하는 동안 프레임 레이트를 자동으로 기록합니다. 드라이버 업데이트, 설정 변경, 새 하드웨어가 실제로 무엇을 바꿨는지 확인하세요.",

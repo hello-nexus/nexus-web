@@ -2545,7 +2545,6 @@
   "frames.drill.deleteAllConfirmMessage": "Questa azione elimina definitivamente ogni sessione registrata per questo gioco. L'operazione non può essere annullata.",
   "frames.drill.deleteAllConfirmTitle": "Eliminare tutte le registrazioni di {name}?",
   "frames.drill.noSessions": "Nessuna sessione registrata",
-  "frames.drill.sessionCaptures": "Acquisizioni delle sessioni",
   "frames.drill.timeline": "Cronologia FPS",
   "frames.findUpgrades": "Trova upgrade per questo gioco",
   "frames.intro.body": "Frames registra automaticamente il frame rate mentre giochi, così puoi vedere cosa hanno davvero cambiato un aggiornamento dei driver, un'impostazione modificata o un nuovo hardware.",
