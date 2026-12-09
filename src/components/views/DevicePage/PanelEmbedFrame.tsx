@@ -20,6 +20,7 @@ import { panelPreviewCornerRadius, type ChromeGrid, type PanelLayout, type Panel
 import { simulatedPanelCssViewport } from '../../../panel/embed/simulatedPanelViewport';
 import { playlistTypeOfWidgetId, playlistWidget } from '../../../panel/engine/widgetPlaylist';
 import { useTranslation } from '../../../lib/i18n';
+import { rasterizeToBlob } from './rasterizeToBlob';
 import styles from './PanelEmbedFrame.module.scss';
 
 export interface PanelEmbedFrameHandle {
@@ -491,9 +492,8 @@ export function PanelEmbedFrame({
 
   // Same-origin iframe, so its document rasterizes directly. The SVG
   // foreignObject render is vector, so drawing at the native output size
-  // stays sharp even though the iframe lays out at CSS px. pixelRatio pins
-  // to 1: html-to-image multiplies canvasWidth by the HOST devicePixelRatio
-  // otherwise, doubling the output on Retina displays.
+  // stays sharp even though the iframe lays out at CSS px. The output canvas
+  // is sized to the exact native px, with no host devicePixelRatio factor.
   const capture = useCallback(async (output: { width: number; height: number }) => {
     // Gate on the handshake: contentDocument.body exists from about:blank
     // onward, so without this a click during iframe boot saves a blank PNG.
@@ -503,7 +503,7 @@ export function PanelEmbedFrame({
     if (!doc || !body) throw new Error('panel frame not loaded');
     // Import before touching the live document so the inline-styles window
     // below stays as short as the rasterize itself.
-    const { toBlob } = await import('html-to-image');
+    await import('html-to-image');
     let restoreCanvases: (() => void) | null = null;
     let restoreSvg: (() => void) | null = null;
     let restoreFrost: (() => void) | null = null;
@@ -519,12 +519,9 @@ export function PanelEmbedFrame({
       restoreSvg = inlineSvgDescendantStyles(doc);
       restoreFrost = composeFrostForCapture(doc);
       restoreVideos = unpadVideosForCapture(doc);
-      const blob = await toBlob(body, {
+      return await rasterizeToBlob(body, {
         width: canvasW,
         height: canvasH,
-        canvasWidth: output.width,
-        canvasHeight: output.height,
-        pixelRatio: 1,
         // html-to-image memoizes fetched resources for the page session with
         // query params STRIPPED from the cache key, so without this every
         // capture reuses the first wallpaper/media bytes it ever saw - the
@@ -532,9 +529,7 @@ export function PanelEmbedFrame({
         // rasterizer, and different panels' size-specific crops collide on
         // one key. Full-URL keys make the revision param bust it.
         includeQueryParams: true,
-      });
-      if (!blob) throw new Error('capture produced no image');
-      return blob;
+      }, output);
     } finally {
       try {
         restoreVideos?.();
