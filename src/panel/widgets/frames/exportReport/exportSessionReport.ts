@@ -1,12 +1,13 @@
 import { fetchGameReport, type FpsSession } from '../../../../api/fps';
 import { fetchMonitoringHistory } from '../../../../api/monitoringHistory';
-import { fetchService, fetchServiceBlob } from '../../../../api/service';
+import { fetchService, fetchServiceBlob, pingService } from '../../../../api/service';
 import type { SystemSpecs } from '../../../../hooks/useSystemSpecs';
 import { saveBlobToFile } from '../../../../lib/saveFile';
 import type { DateFormat, NumberFormat, TempUnit, TimeFormat } from '../../../../lib/units';
 import { VIEWER_STRING_KEYS, type ReportPayload } from '../../../../reportViewer/payload';
 import { buildReportHtml, reportFileName } from './buildReportHtml';
 import { reportSpecsFrom } from './reportSpecs';
+import { fetchSessionMonitoring } from './sessionMonitoring';
 
 export interface ExportInput {
   session: FpsSession;
@@ -45,12 +46,13 @@ async function fontBase64(): Promise<string | undefined> {
 /** Builds the session's report file and saves it. Resolves false when the user cancels the save dialog; rejects when the viewer or its data cannot be had. */
 export async function exportSessionReport(input: ExportInput): Promise<boolean> {
   const { session, gameName, reportId } = input;
-  const [viewerJs, viewerCss, font, report, rawSpecs] = await Promise.all([
+  const [viewerJs, viewerCss, font, report, rawSpecs, ping] = await Promise.all([
     serviceText(`${VIEWER_BASE}/viewer.js`),
     serviceText(`${VIEWER_BASE}/viewer.css`),
     fontBase64(),
     reportId ? fetchGameReport(reportId) : Promise.resolve(null),
     fetchService<SystemSpecs>('/system/specs').catch(() => null),
+    pingService().catch(() => null),
   ]);
 
   let fpsPoints: ReportPayload['fpsPoints'] = null;
@@ -60,12 +62,22 @@ export async function exportSessionReport(input: ExportInput): Promise<boolean> 
     fpsPoints = history.data.series.find(s => s.kind === 'fps')?.points ?? [];
   }
 
+  // The run's whole span: the report's when there is one, else the row's own range the caller passed in.
+  const monitoring = await fetchSessionMonitoring(
+    report?.startedUtcMs ?? session.startedUtcMs,
+    report?.endedUtcMs ?? session.endedUtcMs,
+    rawSpecs?.pcName ?? '',
+    rawSpecs?.primaryGpu ?? '',
+  );
+
   const payload: ReportPayload = {
     version: 1,
     language: input.language,
     strings: Object.fromEntries(VIEWER_STRING_KEYS.map(key => [key, input.t(key)])),
     prefs: input.prefs,
     gameName,
+    // The running service's own version, as the sidebar label shows it.
+    nexusVersion: ping?.version ?? __APP_VERSION__,
     exportedUtcMs: Date.now(),
     session: {
       startedUtcMs: session.startedUtcMs,
@@ -82,6 +94,7 @@ export async function exportSessionReport(input: ExportInput): Promise<boolean> 
     report,
     fpsPoints,
     specs: reportSpecsFrom(rawSpecs),
+    monitoring,
   };
 
   const html = buildReportHtml({ payload, viewerJs, viewerCss, fontWoff2Base64: font });

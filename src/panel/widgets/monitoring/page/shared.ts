@@ -36,3 +36,8 @@ export function groupByType(list: HardwareSensor[]): Array<{ type: string; senso
   for (const [type, arr] of map) ordered.push({ type, sensors: arr });
   return ordered;
 }
+
+// Lives here, not in ProcessListSection, so appWindowHelpers.ts's flat-history fallback can size itself to
+// match without importing the list component: a shorter flat array would let the list's own left-zero-pad
+// (values.length < sampleCount) draw a fake ramp instead of a flat line.
+export const SPARKLINE_SAMPLES = 30;

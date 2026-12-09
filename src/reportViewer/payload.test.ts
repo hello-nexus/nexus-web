@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { VIEWER_STRING_KEYS } from './payload';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+// Read only by the range picker and seek bar, which the report's fixed window never renders.
+const RANGE_CONTROL_KEYS = ['monitoring.history.zoomOut', 'monitoring.history.rangeAriaLabel', 'monitoring.history.brushAriaLabel'];
 const keysIn = (source: string) => [...source.matchAll(/\bt\(\s*['"]([a-zA-Z0-9_.]+)['"]/g)].map(m => m[1]);
 
 describe('VIEWER_STRING_KEYS', () => {
@@ -15,9 +17,20 @@ describe('VIEWER_STRING_KEYS', () => {
       './ReportViewer.tsx',
       '../panel/widgets/frames/ReportChart.tsx',
       '../panel/widgets/frames/reportSummary.ts',
+      '../panel/widgets/frames/SessionCaptureBody.tsx',
+      '../panel/widgets/monitoring/page/MetricHistorySection.tsx',
+      '../panel/widgets/monitoring/page/appWindowHelpers.ts',
+      '../panel/widgets/monitoring/page/metricHistoryHelpers.ts',
     ];
-    const missing = sources.flatMap(s => keysIn(read(s))).filter(k => !VIEWER_STRING_KEYS.includes(k));
+    const missing = sources.flatMap(s => keysIn(read(s))).filter(k => !VIEWER_STRING_KEYS.includes(k) && !RANGE_CONTROL_KEYS.includes(k));
     expect(missing).toEqual([]);
+  });
+
+  it('covers the labels of the Monitoring tabs the report offers and the fan-speed hints', () => {
+    const tabs = [...read('../panel/widgets/monitoring/page/monitoringTabs.tsx').matchAll(/labelKey: '([^']+)'/g)].map(m => m[1]);
+    const hints = [...read('../panel/widgets/monitoring/page/MetricHistorySection.tsx').matchAll(/'(monitoring\.history\.rpm\.[a-zA-Z]+)'/g)].map(m => m[1]);
+    // Detailed is live-only and never offered.
+    expect([...tabs, ...hints].filter(k => k !== 'monitoring.tab.detailed' && !VIEWER_STRING_KEYS.includes(k))).toEqual([]);
   });
 
   it('covers the chart spec titles and series names', () => {

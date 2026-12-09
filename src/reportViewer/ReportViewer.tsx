@@ -1,147 +1,190 @@
 import { useMemo, useState } from 'react';
+import { LayoutDashboard } from 'lucide-react';
+import { NexusMark } from '../components/icons/NexusBrand';
+import { SystemSpecsPanel } from '../components/common/SystemSpecsPanel/SystemSpecsPanel';
+import { EmptyState } from '../components/common/EmptyState/EmptyState';
 import { Card } from '../components/common/Card/Card';
 import { Tabs } from '../components/common/Tabs/Tabs';
 import { TimeSeriesChart } from '../components/common/TimeSeriesChart/TimeSeriesChart';
+import { resolvePrimaryGpu } from '../lib/gpuResolver';
 import { useTranslation } from '../lib/i18n';
 import { localizeNumbers } from '../lib/units';
 import { formatDurationMinutes, formatSessionDate, reportTickFormat } from '../panel/widgets/frames/framesFormat';
-import { ReportChart } from '../panel/widgets/frames/ReportChart';
-import { chartSpecs, REPORT_TICKS, reportLeftLanePx } from '../panel/widgets/frames/reportCharts';
-import { captureStats } from '../panel/widgets/frames/reportSummary';
-import type { GameReport } from '../api/fps';
+import { REPORT_TICKS } from '../panel/widgets/frames/reportCharts';
+import { SessionCaptureBody } from '../panel/widgets/frames/SessionCaptureBody';
+import { MetricHistorySection } from '../panel/widgets/monitoring/page/MetricHistorySection';
+import { resolveSelectedFrame, type FanRoleMap, type HistoryMetric } from '../panel/widgets/monitoring/page/metricHistoryHelpers';
+import type { MetricHistorySeries } from '../api/monitoringHistory';
 import type { ReportPayload, ReportSpecs } from './payload';
-import { viewerTabs, type ViewerTab } from './viewerTabs';
+import { staticHistory } from './staticHistory';
+import { gpuComponentsOf, monitoringViewerTabs } from './viewerTabs';
+import framesStyles from '../panel/widgets/frames/FramesPage.module.scss';
+import monitoringStyles from '../panel/widgets/monitoring/MonitoringPage.module.scss';
 import styles from './ReportViewer.module.scss';
 
+const SUMMARY_KEY = 'summary';
+const NEXUS_URL = 'https://hellonexus.com';
+
 /**
- * The standalone report page: header, PC specs, capture summary, then the graphs in tabs. Everything it
- * shows comes from the embedded payload; it makes no request.
+ * The standalone report page. The Summary tab reproduces the app's session capture view; the tabs after it
+ * are the Monitoring page's own tabs, drawn over the session's span with the FPS overlay on. Everything
+ * comes from the embedded payload; nothing here makes a request.
  */
 export function ReportViewer({ payload }: { payload: ReportPayload }) {
   const { t } = useTranslation();
-  const { prefs, session, report, specs } = payload;
-  const [activeKey, setActiveKey] = useState<string>('overview');
+  const { specs } = payload;
+  const [activeKey, setActiveKey] = useState<string>(SUMMARY_KEY);
 
-  const tabs = useMemo(
-    () => (report ? viewerTabs(report, chartSpecs(prefs.numberFormat, prefs.tempUnit)) : []),
-    [report, prefs.numberFormat, prefs.tempUnit],
-  );
-  const active = tabs.find(tab => tab.key === activeKey) ?? tabs[0];
-
-  const startedUtcMs = report?.startedUtcMs ?? session.startedUtcMs;
-  const endedUtcMs = report?.endedUtcMs ?? session.endedUtcMs;
-  const stats = captureStats({
-    startedUtcMs,
-    durationSec: (endedUtcMs - startedUtcMs) / 1000,
-    avgFps: report ? report.avgFps : session.avgFps,
-    low1Fps: report ? report.low1Fps : session.p1Fps,
-    maxCpuTemp: report?.maxCpuTemp ?? null,
-    maxGpuTemp: report?.maxGpuTemp ?? null,
-    fullscreen: session.fullscreen,
-    capped: session.capped,
-  }, t, prefs);
+  const monitoringTabs = useMemo(() => monitoringViewerTabs(payload.monitoring), [payload.monitoring]);
+  const tabs = useMemo(() => [
+    { key: SUMMARY_KEY, icon: <LayoutDashboard size={14} />, label: t('reportViewer.summary') },
+    ...monitoringTabs.map(tab => ({ key: tab.key, icon: tab.icon, label: t(tab.labelKey) })),
+  ], [monitoringTabs, t]);
+  const activeMetric = monitoringTabs.find(tab => tab.key === activeKey)?.key ?? null;
 
   return (
     <main className={styles.page}>
       <header className={styles.head}>
-        <div>
-          <h1 className={styles.title}>{payload.gameName}</h1>
-          <p className={styles.meta}>
-            {formatSessionDate(startedUtcMs, prefs.dateFormat, prefs.timeFormat)}
-            {', '}
-            {formatDurationMinutes((endedUtcMs - startedUtcMs) / 1000)}
-          </p>
-        </div>
-        <p className={styles.made}>{t('reportViewer.madeWith')}</p>
+        <h1 className={styles.title}>{t('reportViewer.title')}</h1>
+        <a className={styles.brand} href={NEXUS_URL} target="_blank" rel="noopener">
+          <NexusMark size={20} />
+          <span>{t('reportViewer.nexusVersion', { version: payload.nexusVersion })}</span>
+        </a>
       </header>
 
-      <div className={styles.topRow}>
-        <SpecsCard specs={specs} payload={payload} />
-        <Card title={t('reportViewer.summary')}>
-          <dl className={styles.facts}>
-            {stats.map(stat => <Fact key={stat.key} label={stat.label} value={stat.value} />)}
-          </dl>
-        </Card>
-      </div>
-
-      {report && active ? (
-        <>
-          {tabs.length > 1 && (
-            <Tabs
-              tabs={tabs.map(tab => ({ key: tab.key, label: t(tab.labelKey) }))}
-              activeKey={active.key}
-              onChange={setActiveKey}
-              ariaLabel={t('reportViewer.tabsLabel')}
-            />
-          )}
-          <TabCharts key={active.key} tab={active} report={report} timeFormat={prefs.timeFormat} />
-        </>
+      {tabs.length > 1 && (
+        <Tabs tabs={tabs} activeKey={activeMetric ?? SUMMARY_KEY} onChange={setActiveKey} ariaLabel={t('reportViewer.tabsLabel')} />
+      )}
+      {activeMetric ? (
+        <MonitoringTab key={activeMetric} metric={activeMetric} payload={payload} />
       ) : (
-        <FpsOnlyChart payload={payload} />
+        <SummaryTab payload={payload} specs={specs} />
       )}
     </main>
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+/** The app's session capture view: the stats card, the frame rate, then the graph grid; the PC specs close it. */
+function SummaryTab({ payload, specs }: { payload: ReportPayload; specs: ReportSpecs | null }) {
+  const { report, session, prefs, gameName } = payload;
+  const startedUtcMs = report?.startedUtcMs ?? session.startedUtcMs;
+  const endedUtcMs = report?.endedUtcMs ?? session.endedUtcMs;
+  // The game and when it ran head the capture, as the app's capture view names its session.
+  const subtitle = `${formatSessionDate(startedUtcMs, prefs.dateFormat, prefs.timeFormat)}, ${formatDurationMinutes((endedUtcMs - startedUtcMs) / 1000)}`;
   return (
-    <div className={styles.fact}>
-      <dt className={styles.factLabel}>{label}</dt>
-      <dd className={styles.factValue}>{value}</dd>
+    <div className={framesStyles.captureCol}>
+      {report ? (
+        <SessionCaptureBody
+          report={report}
+          fullscreen={session.fullscreen}
+          capped={session.capped}
+          prefs={{ numberFormat: prefs.numberFormat, tempUnit: prefs.tempUnit, dateFormat: prefs.dateFormat, timeFormat: prefs.timeFormat }}
+          title={gameName}
+          subtitle={subtitle}
+        />
+      ) : (
+        <>
+          <Card title={gameName} subtitle={subtitle} />
+          <FpsOnlyChart payload={payload} />
+        </>
+      )}
+      <SpecsCard specs={specs} payload={payload} />
     </div>
   );
 }
+
+const FPS_SERIES_ID = 'fps';
+
+function MonitoringTab({ metric, payload }: { metric: HistoryMetric; payload: ReportPayload }) {
+  const { t } = useTranslation();
+  const monitoring = payload.monitoring!;
+  const { session, report, specs } = payload;
+  const from = report?.startedUtcMs ?? session.startedUtcMs;
+  const to = report?.endedUtcMs ?? session.endedUtcMs;
+
+  const history = useMemo(() => {
+    const series: MetricHistorySeries[] = [...(monitoring.tabs[metric] ?? [])];
+    // Both device tabs query every fan; the payload holds them once.
+    if (metric === 'cpu' || metric === 'gpu') series.push(...monitoring.fans);
+    if (monitoring.fps.length > 0) series.push({ id: FPS_SERIES_ID, kind: 'fps', name: 'FPS', points: monitoring.fps });
+    return staticHistory([from, to], series, monitoring.stepSeconds);
+  }, [monitoring, metric, from, to]);
+
+  const gpuComponents = useMemo(() => gpuComponentsOf(monitoring.tabs.gpu ?? []), [monitoring.tabs.gpu]);
+  const fanRoles = useMemo<FanRoleMap>(
+    () => new Map(monitoring.fanRoles.map(f => [f.id, { role: f.role, name: f.name }])),
+    [monitoring.fanRoles],
+  );
+  const appsWindow = useMemo(
+    () => ({ apps: monitoring.apps[metric] ?? [], loading: false, supported: true, mocked: false, ready: true }),
+    [monitoring.apps, metric],
+  );
+
+  // A click pins the snapshot line, as on the page; the report has no live edge to fall back to.
+  const [clickedFrameMs, setClickedFrameMs] = useState<number | null>(null);
+  const { selectedFrameMs } = resolveSelectedFrame(clickedFrameMs, history.domain);
+
+  // The page's title row names the hardware on CPU, GPU and Memory, and the tab itself on the rest.
+  const title = metric === 'cpu' ? (specs?.cpu ?? '')
+    : metric === 'gpu' ? (resolvePrimaryGpu(gpuComponents, monitoring.primaryGpu)?.name ?? '')
+    : metric === 'memory' ? (specs?.memory ?? '')
+    : t(metric === 'storage' ? 'monitoring.tab.storage' : 'monitoring.tab.network');
+
+  return (
+    <div className={monitoringStyles.metricLayout}>
+      <div className={monitoringStyles.metricMain}>
+        {title && (
+          <div className={monitoringStyles.tabHeader}>
+            <span className={monitoringStyles.tabHeaderName}>{title}</span>
+          </div>
+        )}
+        <MetricHistorySection
+          metric={metric}
+          gpuComponents={gpuComponents}
+          preferredGpuId={monitoring.primaryGpu}
+          history={history}
+          appsWindow={appsWindow}
+          fanRoles={fanRoles}
+          selectedFrameMs={selectedFrameMs}
+          onGraphClick={setClickedFrameMs}
+          selectedAppName={null}
+          memoryTotalMb={null}
+          onEventClick={noop}
+          renderEventTooltip={noEventTooltip}
+          fpsOverlayEnabled
+          fpsSessions={monitoring.fpsSessions}
+          fixedWindow
+        />
+      </div>
+    </div>
+  );
+}
+
+const noop = () => {};
+const noEventTooltip = () => null;
 
 function SpecsCard({ specs, payload }: { specs: ReportSpecs | null; payload: ReportPayload }) {
   const { t } = useTranslation();
   const { session, prefs } = payload;
-  const rows: { key: string; label: string; values: string[] }[] = [];
+  const rows: { label: string; value: string }[] = [];
   if (specs) {
-    if (specs.cpu) rows.push({ key: 'cpu', label: t('devices.specs.row.processor'), values: [specs.cpu] });
-    if (specs.gpus.length > 0) rows.push({ key: 'gpu', label: t('devices.specs.row.graphicsCard'), values: specs.gpus });
-    if (specs.memory) rows.push({ key: 'memory', label: t('devices.specs.row.memory'), values: [specs.memory] });
-    if (specs.motherboard) rows.push({ key: 'board', label: t('devices.specs.row.motherboard'), values: [specs.motherboard] });
-    if (specs.drives.length > 0) rows.push({ key: 'storage', label: t('devices.specs.row.storage'), values: specs.drives });
-    if (specs.os) rows.push({ key: 'os', label: t('devices.specs.row.osBuild'), values: [specs.os] });
+    if (specs.cpu) rows.push({ label: t('devices.specs.row.processor'), value: specs.cpu });
+    if (specs.gpus.length > 0) rows.push({ label: t('devices.specs.row.graphicsCard'), value: specs.gpus.join(' + ') });
+    if (specs.memory) rows.push({ label: t('devices.specs.row.memory'), value: specs.memory });
+    if (specs.motherboard) rows.push({ label: t('devices.specs.row.motherboard'), value: specs.motherboard });
+    if (specs.drives.length > 0) rows.push({ label: t('devices.specs.row.storage'), value: specs.drives.join(' + ') });
+    if (specs.os) rows.push({ label: t('devices.specs.row.osBuild'), value: specs.os });
   }
   if (session.dispW > 0 && session.dispH > 0) {
     const resolution = localizeNumbers(`${session.dispW}×${session.dispH}`, prefs.numberFormat);
     const hz = session.refreshHz > 0 ? ` @ ${localizeNumbers(`${session.refreshHz}`, prefs.numberFormat)} Hz` : '';
-    rows.push({ key: 'display', label: t('devices.specs.row.monitor'), values: [`${resolution}${hz}`] });
+    rows.push({ label: t('devices.specs.row.monitor'), value: `${resolution}${hz}` });
   }
   if (rows.length === 0) return null;
   return (
-    <Card
-      title={t('reportViewer.specs.title')}
-      subtitle={specs ? t('reportViewer.specs.asOf', { date: formatSessionDate(payload.exportedUtcMs, prefs.dateFormat, prefs.timeFormat) }) : undefined}
-    >
-      <dl className={styles.specs}>
-        {rows.map(row => (
-          <div key={row.key} className={styles.spec}>
-            <dt className={styles.factLabel}>{row.label}</dt>
-            <dd className={styles.specValue}>
-              {row.values.map((value, i) => <span key={i} className={styles.specLine}>{value}</span>)}
-            </dd>
-          </div>
-        ))}
-      </dl>
+    <Card title={t('reportViewer.specs.title')} subtitle={specs ? t('reportViewer.specs.atExport') : undefined}>
+      <SystemSpecsPanel rows={rows} />
     </Card>
-  );
-}
-
-function TabCharts({ tab, report, timeFormat }: { tab: ViewerTab; report: GameReport; timeFormat: ReportPayload['prefs']['timeFormat'] }) {
-  const leftLanePx = useMemo(() => reportLeftLanePx(report, tab.charts), [report, tab.charts]);
-  const wide = tab.charts.filter(spec => spec.height !== undefined);
-  const grid = tab.charts.filter(spec => spec.height === undefined);
-  return (
-    <div className={styles.charts}>
-      {wide.map(spec => <ReportChart key={spec.titleKey} report={report} spec={spec} timeFormat={timeFormat} leftLanePx={leftLanePx} />)}
-      {grid.length > 0 && (
-        <div className={styles.grid}>
-          {grid.map(spec => <ReportChart key={spec.titleKey} report={report} spec={spec} timeFormat={timeFormat} leftLanePx={leftLanePx} />)}
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -150,25 +193,23 @@ function FpsOnlyChart({ payload }: { payload: ReportPayload }) {
   const { t } = useTranslation();
   const { session, prefs, fpsPoints } = payload;
   if (!fpsPoints || fpsPoints.length === 0) {
-    return <p className={styles.note}>{t('frames.timeline.noData')}</p>;
+    return <EmptyState compact title={t('frames.timeline.noData')} />;
   }
   return (
-    <div className={styles.charts}>
-      <Card title={t('frames.reports.chart.fps')}>
-        <TimeSeriesChart
-          // eslint-disable-next-line i18next/no-literal-string -- internal series id and CSS variable token, not prose
-          series={[{ id: 'fps', name: t('frames.reports.series.fps'), color: 'var(--accent)', points: fpsPoints }]}
-          height={200}
-          domain={[session.startedUtcMs, session.endedUtcMs]}
-          valueFormat={v => localizeNumbers(`${Math.round(v)} FPS`, prefs.numberFormat)}
-          xTickCount={REPORT_TICKS}
-          xTickFormat={reportTickFormat(session.endedUtcMs - session.startedUtcMs, REPORT_TICKS, prefs.timeFormat)}
-          avgLabel={t('monitoring.history.avg')}
-          maxLabel={t('monitoring.history.max')}
-          showLegend={false}
-          fillGradient
-        />
-      </Card>
-    </div>
+    <Card title={t('frames.reports.chart.fps')}>
+      <TimeSeriesChart
+        // eslint-disable-next-line i18next/no-literal-string -- internal series id and CSS variable token, not prose
+        series={[{ id: 'fps', name: t('frames.reports.series.fps'), color: 'var(--accent)', points: fpsPoints }]}
+        height={200}
+        domain={[session.startedUtcMs, session.endedUtcMs]}
+        valueFormat={v => localizeNumbers(`${Math.round(v)} FPS`, prefs.numberFormat)}
+        xTickCount={REPORT_TICKS}
+        xTickFormat={reportTickFormat(session.endedUtcMs - session.startedUtcMs, REPORT_TICKS, prefs.timeFormat)}
+        avgLabel={t('monitoring.history.avg')}
+        maxLabel={t('monitoring.history.max')}
+        showLegend={false}
+        fillGradient
+      />
+    </Card>
   );
 }

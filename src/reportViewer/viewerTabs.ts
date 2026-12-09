@@ -1,48 +1,45 @@
-import type { GameReport } from '../api/fps';
-import { chartSpecs, pointsOf, type ChartSpec } from '../panel/widgets/frames/reportCharts';
+import type { MetricHistorySeries } from '../api/monitoringHistory';
+import { resolvePrimaryGpu, type GpuComponent } from '../lib/gpuResolver';
+import { TAB_DEFS, type MonitoringTabDef } from '../panel/widgets/monitoring/page/monitoringTabs';
+import { pickGpuHistorySeries, type HistoryMetric } from '../panel/widgets/monitoring/page/metricHistoryHelpers';
+import type { ReportMonitoring } from './payload';
 
-export type ViewerTabKey = 'overview' | 'cpu' | 'gpu' | 'memory';
+const hasPoints = (series: readonly MetricHistorySeries[], ...ids: string[]) =>
+  series.some(s => ids.includes(s.id) && s.points.length > 0);
 
-export interface ViewerTab {
-  key: ViewerTabKey;
-  labelKey: string;
-  /** A chart with a `height` is drawn full width; the rest share a two-column grid. */
-  charts: ChartSpec[];
+/** The GPUs the history carries, shaped like the monitoring stream's list so the shared GPU pick applies. */
+export function gpuComponentsOf(series: readonly MetricHistorySeries[]): GpuComponent[] {
+  return series
+    .filter(s => s.kind === 'gpu')
+    .map(s => ({ id: s.id, name: s.name, adapterLuid: s.adapterLuid, sensors: [] }));
 }
 
-const TAB_LABEL_KEYS: Record<ViewerTabKey, string> = {
-  overview: 'reportViewer.tab.overview',
-  cpu: 'monitoring.tab.cpu',
-  gpu: 'monitoring.tab.gpu',
-  memory: 'monitoring.tab.memory',
-};
+/** Whether a metric's own chart has anything to draw in the exported range, by the section's own series pick. */
+export function metricHasData(metric: HistoryMetric, series: readonly MetricHistorySeries[], primaryGpu: string): boolean {
+  switch (metric) {
+    case 'cpu': return hasPoints(series, 'cpu');
+    case 'memory': return hasPoints(series, 'memory');
+    case 'storage': return hasPoints(series, 'disk-read', 'disk-write');
+    case 'network': return hasPoints(series, 'net-in', 'net-out');
+    case 'gpu': {
+      const gpu = resolvePrimaryGpu(gpuComponentsOf(series), primaryGpu);
+      if (!gpu) return false;
+      const load = pickGpuHistorySeries(series, gpu.adapterLuid ?? '', gpu.name).load;
+      return load !== null && load.points.length > 0;
+    }
+  }
+}
 
-const WIDE_CHART_HEIGHT = 200;
-
-const hasData = (report: GameReport, spec: ChartSpec) => spec.series.some(s => pointsOf(report, s.id, spec.convert).length > 0);
+export interface MonitoringViewerTab extends MonitoringTabDef {
+  key: HistoryMetric;
+}
 
 /**
- * The report's tabs, built from the same combined chart specs the app draws: Overview (frame rate and
- * frametime, full width), then CPU, GPU and Memory, each carrying its own device's series. A chart with no
- * readings is dropped, and a tab left with no chart is dropped with it.
+ * The Monitoring page's own tabs, in its order, that have data in the report's range. The live-only
+ * Detailed tab is never offered.
  */
-export function viewerTabs(report: GameReport, specs: ChartSpec[] = chartSpecs('system', 'c')): ViewerTab[] {
-  const spec = (titleKey: string) => specs.find(s => s.titleKey === titleKey);
-  const onlySeries = (s: ChartSpec | undefined, prefix: string): ChartSpec | null => {
-    if (!s) return null;
-    const series = s.series.filter(x => x.id.startsWith(`${prefix}.`));
-    return series.length > 0 ? { ...s, series } : null;
-  };
-  const wide = (s: ChartSpec | undefined): ChartSpec | null => (s ? { ...s, height: s.height ?? WIDE_CHART_HEIGHT } : null);
-
-  const deviceCharts = (prefix: string) => ['load', 'temp', 'clock', 'power'].map(k => onlySeries(spec(`frames.reports.chart.${k}`), prefix));
-  const tabs: { key: ViewerTabKey; charts: (ChartSpec | null)[] }[] = [
-    { key: 'overview', charts: [wide(spec('frames.reports.chart.fps')), wide(spec('settings.perfOverlay.item.frametime'))] },
-    { key: 'cpu', charts: deviceCharts('cpu') },
-    { key: 'gpu', charts: [...deviceCharts('gpu'), onlySeries(spec('frames.reports.chart.memory'), 'gpu')] },
-    { key: 'memory', charts: [wide(spec('frames.reports.chart.memory'))] },
-  ];
-  return tabs
-    .map(tab => ({ key: tab.key, labelKey: TAB_LABEL_KEYS[tab.key], charts: tab.charts.filter((c): c is ChartSpec => c !== null && hasData(report, c)) }))
-    .filter(tab => tab.charts.length > 0);
+export function monitoringViewerTabs(monitoring: ReportMonitoring | null): MonitoringViewerTab[] {
+  if (!monitoring) return [];
+  return TAB_DEFS.filter((def): def is MonitoringViewerTab => def.key !== 'detailed')
+    .filter(def => metricHasData(def.key, monitoring.tabs[def.key] ?? [], monitoring.primaryGpu));
 }

@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Activity, Trash2 } from 'lucide-react';
-import { Card } from '../../../components/common/Card/Card';
 import { Button } from '../../../components/common/Button/Button';
 import {
   fetchGameReport,
@@ -9,9 +8,7 @@ import {
 } from '../../../api/fps';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { useTranslation } from '../../../lib/i18n';
-import { chartSpecs, pointsOf, reportLeftLanePx } from './reportCharts';
-import { ReportChart } from './ReportChart';
-import { captureStats } from './reportSummary';
+import { SessionCaptureBody } from './SessionCaptureBody';
 import { ExportReportButton } from './ExportReportButton';
 import { hasHardwareSeries } from './sessionReportMatch';
 import { monitoringHistoryCovers, requestOpenMonitoringRange } from '../monitoring/monitoringRangeNav';
@@ -42,19 +39,10 @@ export function SessionCapture({ session, reportId, fallback, onDelete }: {
     return () => { cancelled = true; };
   }, [reportId]);
 
-  const charts = useMemo(() => chartSpecs(numberFormat, monitoringTempUnit), [numberFormat, monitoringTempUnit]);
-
   if (!reportId) return <>{fallback}</>;
   if (loaded?.id !== reportId) return null;
   const report = loaded.report;
   if (!report || !hasHardwareSeries(report)) return <>{fallback}</>;
-  // A chart with no data is dropped here, so an old report without frametime
-  // series leaves no empty slot or stray gap.
-  const shown = charts.filter(spec => spec.series.some(s => pointsOf(report, s.id, spec.convert).length > 0));
-  const leftLanePx = reportLeftLanePx(report, shown);
-  const wide = shown.filter(spec => spec.height !== undefined);
-  const grid = shown.filter(spec => spec.height === undefined);
-
   return (
     <div className={styles.captureCol}>
       <div className={styles.captureActions}>
@@ -69,39 +57,12 @@ export function SessionCapture({ session, reportId, fallback, onDelete }: {
         </Button>
       </div>
 
-      <Card>
-        <dl className={styles.captureStats}>
-          {captureStats({
-            startedUtcMs: report.startedUtcMs,
-            durationSec: (report.endedUtcMs - report.startedUtcMs) / 1000,
-            avgFps: report.avgFps,
-            low1Fps: report.low1Fps,
-            maxCpuTemp: report.maxCpuTemp,
-            maxGpuTemp: report.maxGpuTemp,
-            fullscreen: session.fullscreen,
-            capped: session.capped,
-          }, t, { numberFormat, tempUnit: monitoringTempUnit, dateFormat, timeFormat }).map(stat => (
-            <CaptureStat key={stat.key} label={stat.label} value={stat.value} />
-          ))}
-        </dl>
-      </Card>
-      <div className={styles.reportCharts}>
-        {wide.map(spec => <ReportChart key={spec.titleKey} report={report} spec={spec} timeFormat={timeFormat} leftLanePx={leftLanePx} />)}
-        {grid.length > 0 && (
-          <div className={styles.reportGrid}>
-            {grid.map(spec => <ReportChart key={spec.titleKey} report={report} spec={spec} timeFormat={timeFormat} leftLanePx={leftLanePx} />)}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function CaptureStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className={styles.captureStat}>
-      <dt className={styles.captureStatLabel}>{label}</dt>
-      <dd className={styles.captureStatValue}>{value}</dd>
+      <SessionCaptureBody
+        report={report}
+        fullscreen={session.fullscreen}
+        capped={session.capped}
+        prefs={{ numberFormat, tempUnit: monitoringTempUnit, dateFormat, timeFormat }}
+      />
     </div>
   );
 }

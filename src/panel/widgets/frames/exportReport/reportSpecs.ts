@@ -6,7 +6,8 @@ const IPV4 = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
 const WINDOWS_PATH = /\b[a-z]:\\\S*/gi;
 const HOME_PATH = /\/(?:Users|home)\/\S*/g;
 
-function scrub(value: string, hostname: string): string {
+/** A display string with anything shaped like a MAC or IP address, a file path or the PC name removed. */
+export function scrub(value: string, hostname: string): string {
   let out = value.replace(MAC_ADDRESS, '').replace(IPV4, '').replace(WINDOWS_PATH, '').replace(HOME_PATH, '');
   const name = hostname.trim();
   if (name.length >= 3) out = out.replace(new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'gi'), '');

@@ -13,6 +13,8 @@ import { resolve } from 'path'
 const SHIMS: Record<string, string> = {
   [resolve(__dirname, 'src/lib/i18n.tsx')]: resolve(__dirname, 'src/reportViewer/shims/i18n.ts'),
   [resolve(__dirname, 'src/hooks/useUiSettings.tsx')]: resolve(__dirname, 'src/reportViewer/shims/uiSettings.ts'),
+  // The tooltip's app rows look icons up on the service; the report has none, so every row keeps its dot.
+  [resolve(__dirname, 'src/panel/widgets/monitoring/page/ProcessIcon.tsx')]: resolve(__dirname, 'src/reportViewer/shims/ProcessIcon.tsx'),
 }
 
 function viewerShims(): Plugin {

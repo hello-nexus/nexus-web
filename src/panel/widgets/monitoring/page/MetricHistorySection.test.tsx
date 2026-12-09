@@ -87,6 +87,7 @@ function renderSection(over: {
   memoryTotalMb?: number | null;
   fpsOverlayEnabled?: boolean;
   fpsSessions?: readonly FpsRangeSession[];
+  fixedWindow?: boolean;
 } = {}) {
   const history = baseHistory(over.history);
   return render(
@@ -103,11 +104,26 @@ function renderSection(over: {
       memoryTotalMb={over.memoryTotalMb ?? null}
       fpsOverlayEnabled={over.fpsOverlayEnabled ?? false}
       fpsSessions={over.fpsSessions ?? []}
+      fixedWindow={over.fixedWindow}
     />,
   );
 }
 
 describe('MetricHistorySection', () => {
+  it('fixedWindow drops the range picker, the zoom-out reset and the seek bar', () => {
+    stubGeometry();
+    renderSection({ fixedWindow: true });
+    expect(screen.queryByRole('button', { name: 'monitoring.history.rangeAriaLabel' })).not.toBeInTheDocument();
+    expect(screen.queryByText('monitoring.history.zoomOut')).not.toBeInTheDocument();
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+  });
+
+  it('fixedWindow also drops the range picker for a custom range', () => {
+    stubGeometry();
+    renderSection({ fixedWindow: true, history: { rangeKey: 'custom' } });
+    expect(screen.queryByText('monitoring.history.zoomOut')).not.toBeInTheDocument();
+  });
+
   it('shows an unsupported message in a fixed-height box instead of collapsing when supported is false', () => {
     stubGeometry();
     renderSection({ history: { supported: false } });
