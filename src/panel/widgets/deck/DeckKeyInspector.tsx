@@ -630,7 +630,6 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
   const tryxThemes = useServiceOptions(isTryxSource && !tryxItemsLocked && a.mode !== 'gallery' ? '/tryx/cloud/catalog' : '', d =>
     ((d as { materials?: { id: number; name: string; installed: boolean }[] } | null)?.materials ?? [])
       .filter(m => m.installed).map(m => ({ value: `download_${m.id}`, label: m.name })));
-  // Toggle flips to the presets as often as to the gallery, and the preset is what a key most wants to pin.
   const tryxItems = useMemo(
     () => (a.mode === 'gallery' ? tryxClips : [...tryxPresets, ...tryxThemes]),
     [a.mode, tryxClips, tryxPresets, tryxThemes],

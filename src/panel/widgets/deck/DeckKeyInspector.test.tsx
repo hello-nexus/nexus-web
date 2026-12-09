@@ -159,6 +159,8 @@ describe('NexusFields - lighting effect mode', () => {
 });
 
 describe('Tryx Panorama ops', () => {
+  afterEach(() => { vi.mocked(fetchService).mockReset(); vi.mocked(fetchService).mockResolvedValue(null); });
+
   it('the source op starts on Toggle and binds under the Tryx Panorama picker entry', async () => {
     expect(defaultNexusAction('tryxSource')).toEqual({ op: 'tryxSource', mode: 'toggle' });
     renderInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'toggle' } } }]);
@@ -180,8 +182,6 @@ describe('Tryx Panorama ops', () => {
     fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.preset' }));
     fireEvent.click(await screen.findByRole('option', { name: 'Two' }));
     expect(await screen.findByText('Two')).toBeInTheDocument();
-    vi.mocked(fetchService).mockReset();
-    vi.mocked(fetchService).mockResolvedValue(null);
   });
 
   it('the preset picker lists the installed cloud themes with the built-in presets, as the device page does', async () => {
@@ -195,8 +195,6 @@ describe('Tryx Panorama ops', () => {
     expect(await screen.findByRole('option', { name: 'One' })).toBeInTheDocument();
     expect(await screen.findByRole('option', { name: 'Aurora' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Remote' })).not.toBeInTheDocument();
-    vi.mocked(fetchService).mockReset();
-    vi.mocked(fetchService).mockResolvedValue(null);
   });
 
   it('a gallery key shows its clip picker with Last used first', async () => {
