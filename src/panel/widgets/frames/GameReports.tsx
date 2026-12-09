@@ -74,17 +74,19 @@ export function SessionCapture({ session, reportId, fallback, onDelete }: {
         </Button>
       </div>
 
-      <dl className={styles.captureStats}>
-        <CaptureStat label={t('frames.reports.stat.started')} value={formatSessionDate(report.startedUtcMs, dateFormat, timeFormat)} />
-        <CaptureStat label={t('frames.reports.stat.duration')} value={formatDurationMinutes((report.endedUtcMs - report.startedUtcMs) / 1000)} />
-        <CaptureStat label={t('frames.reports.stat.inGame')} value={formatDurationMinutes(report.focusedSec)} />
-        {report.avgFps !== null && <CaptureStat label={t('steam.stat.fpsAvg')} value={localizeNumbers(`${Math.round(report.avgFps)}`, numberFormat)} />}
-        {report.low1Fps !== null && <CaptureStat label={t('steam.stat.fps1pctLow')} value={localizeNumbers(`${Math.round(report.low1Fps)}`, numberFormat)} />}
-        {report.maxCpuTemp !== null && <CaptureStat label={t('frames.reports.stat.maxCpuTemp')} value={formatTemp(report.maxCpuTemp, monitoringTempUnit, numberFormat)} />}
-        {report.maxGpuTemp !== null && <CaptureStat label={t('frames.reports.stat.maxGpuTemp')} value={formatTemp(report.maxGpuTemp, monitoringTempUnit, numberFormat)} />}
-        <CaptureStat label={t('frames.session.displayMode')} value={session.fullscreen ? t('frames.session.fullscreen') : t('frames.session.windowed')} />
-        <CaptureStat label={t('frames.session.frameCap')} value={session.capped ? t('steam.fps.capped') : t('frames.session.uncapped')} />
-      </dl>
+      <Card>
+        <dl className={styles.captureStats}>
+          <CaptureStat label={t('frames.reports.stat.started')} value={formatSessionDate(report.startedUtcMs, dateFormat, timeFormat)} />
+          <CaptureStat label={t('frames.reports.stat.duration')} value={formatDurationMinutes((report.endedUtcMs - report.startedUtcMs) / 1000)} />
+          <CaptureStat label={t('frames.reports.stat.inGame')} value={formatDurationMinutes(report.focusedSec)} />
+          {report.avgFps !== null && <CaptureStat label={t('steam.stat.fpsAvg')} value={localizeNumbers(`${Math.round(report.avgFps)}`, numberFormat)} />}
+          {report.low1Fps !== null && <CaptureStat label={t('steam.stat.fps1pctLow')} value={localizeNumbers(`${Math.round(report.low1Fps)}`, numberFormat)} />}
+          {report.maxCpuTemp !== null && <CaptureStat label={t('frames.reports.stat.maxCpuTemp')} value={formatTemp(report.maxCpuTemp, monitoringTempUnit, numberFormat)} />}
+          {report.maxGpuTemp !== null && <CaptureStat label={t('frames.reports.stat.maxGpuTemp')} value={formatTemp(report.maxGpuTemp, monitoringTempUnit, numberFormat)} />}
+          <CaptureStat label={t('frames.session.displayMode')} value={session.fullscreen ? t('frames.session.fullscreen') : t('frames.session.windowed')} />
+          <CaptureStat label={t('frames.session.frameCap')} value={session.capped ? t('steam.fps.capped') : t('frames.session.uncapped')} />
+        </dl>
+      </Card>
       {report.away.length > 0 && <p className={styles.reportNote}>{t('frames.reports.awayNote')}</p>}
       <div className={styles.reportCharts}>
         {charts.map(spec => <ReportChart key={spec.titleKey} report={report} spec={spec} timeFormat={timeFormat} />)}

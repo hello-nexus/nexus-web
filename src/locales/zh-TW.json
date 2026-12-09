@@ -6673,7 +6673,6 @@
   "steam.fps.chipTooltip": "1% low {p1}，99 百分位 {p99}，根據 {count} 個工作階段",
   "steam.fps.communityChip": "~{value} FPS",
   "steam.fps.communityTooltip": "社群預估",
-  "steam.fps.sessionAvg": "平均 {value} FPS",
   "steam.intro.body": "連接你的 Steam 帳戶，即可瀏覽遊戲與遊戲時數、查看在線上的好友，並關注你所玩遊戲的新聞。",
   "steam.intro.pointFriends": "好友在線上",
   "steam.intro.pointLibrary": "收藏庫與遊戲時數",

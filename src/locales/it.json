@@ -6673,7 +6673,6 @@
   "steam.fps.chipTooltip": "1% low {p1}, 99° percentile {p99}, basato su {count} sessione/i",
   "steam.fps.communityChip": "~{value} FPS",
   "steam.fps.communityTooltip": "Stima della community",
-  "steam.fps.sessionAvg": "med. {value} FPS",
   "steam.intro.body": "Collega il tuo account Steam per sfogliare giochi e ore di gioco, vedere quali amici sono online e leggere le notizie dei giochi a cui giochi.",
   "steam.intro.pointFriends": "Amici online",
   "steam.intro.pointLibrary": "Libreria e ore di gioco",

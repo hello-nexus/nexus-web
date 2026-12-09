@@ -401,7 +401,7 @@ function GameDetail({
                       <span className={styles.sessionMeta}>
                         {`${formatResolution(`${s.dispW}x${s.dispH}`)} @ ${s.refreshHz} Hz`}
                       </span>
-                      <span className={styles.sessionMeta}>{t('steam.fps.sessionAvg', { value: Math.round(s.avgFps) })}</span>
+                      <span className={styles.sessionMeta}>{`${t('steam.stat.fpsAvg')} ${Math.round(s.avgFps)}`}</span>
                     </span>
                   </div>
                 </Card>

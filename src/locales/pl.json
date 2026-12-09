@@ -6729,7 +6729,6 @@
   "steam.fps.chipTooltip": "1% low {p1}, 99. percentyl {p99}, na podstawie {count} sesji",
   "steam.fps.communityChip": "~{value} FPS",
   "steam.fps.communityTooltip": "Szacunek społeczności",
-  "steam.fps.sessionAvg": "śr. {value} FPS",
   "steam.intro.body": "Połącz konto Steam, aby przeglądać gry i czas gry, sprawdzać, którzy znajomi są online, i czytać wiadomości o grach, w które grasz.",
   "steam.intro.pointFriends": "Znajomi online",
   "steam.intro.pointLibrary": "Biblioteka i czas gry",

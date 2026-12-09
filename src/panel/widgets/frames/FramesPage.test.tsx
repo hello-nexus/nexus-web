@@ -351,7 +351,7 @@ describe('FramesPage - game detail', () => {
     expect(fetchMonitoringHistoryMock).toHaveBeenCalledWith({ from: s1.startedUtcMs, to: s1.endedUtcMs, series: 'fps' });
 
     fetchMonitoringHistoryMock.mockClear();
-    fireEvent.click(screen.getByText('steam.fps.sessionAvg(value=200)'));
+    fireEvent.click(screen.getByText('steam.stat.fpsAvg 200'));
     await flush();
 
     expect(fetchMonitoringHistoryMock).toHaveBeenCalledWith({ from: s2.startedUtcMs, to: s2.endedUtcMs, series: 'fps' });
@@ -386,7 +386,7 @@ describe('FramesPage - Session Captures', () => {
 
     expect(screen.getByText('10m')).toBeInTheDocument();
     expect(screen.getByText(/@ 144 Hz/)).toBeInTheDocument();
-    expect(screen.getByText('steam.fps.sessionAvg(value=132)')).toBeInTheDocument();
+    expect(screen.getByText('steam.stat.fpsAvg 132')).toBeInTheDocument();
     expect(screen.queryByText('frames.session.windowed')).not.toBeInTheDocument();
     expect(screen.queryByText(/steam.stat.fps1pctLow 90/)).not.toBeInTheDocument();
   });

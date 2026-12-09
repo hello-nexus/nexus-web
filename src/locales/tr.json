@@ -6673,7 +6673,6 @@
   "steam.fps.chipTooltip": "1% low {p1}, 99. yüzdelik {p99}, {count} oturuma dayanarak",
   "steam.fps.communityChip": "~{value} FPS",
   "steam.fps.communityTooltip": "Topluluk tahmini",
-  "steam.fps.sessionAvg": "ort. {value} FPS",
   "steam.intro.body": "Steam hesabınızı bağlayarak oyunlarınıza ve oynama sürenize göz atın, hangi arkadaşlarınızın çevrimiçi olduğunu görün ve oynadığınız oyunların haberlerini takip edin.",
   "steam.intro.pointFriends": "Çevrimiçi arkadaşlar",
   "steam.intro.pointLibrary": "Kitaplık ve oynama süresi",

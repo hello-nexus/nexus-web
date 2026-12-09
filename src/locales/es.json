@@ -6673,7 +6673,6 @@
   "steam.fps.chipTooltip": "1% low {p1}, percentil 99 {p99}, basado en {count} sesión(es)",
   "steam.fps.communityChip": "~{value} FPS",
   "steam.fps.communityTooltip": "Estimación de la comunidad",
-  "steam.fps.sessionAvg": "prom. {value} FPS",
   "steam.intro.body": "Conecta tu cuenta de Steam para explorar tus juegos y tu tiempo de juego, ver qué amigos están en línea y leer noticias de los juegos a los que juegas.",
   "steam.intro.pointFriends": "Amigos en línea",
   "steam.intro.pointLibrary": "Biblioteca y tiempo de juego",

@@ -6729,7 +6729,6 @@
   "steam.fps.chipTooltip": "1% low {p1}, 99-й процентиль {p99}, на основе {count} сессий",
   "steam.fps.communityChip": "~{value} FPS",
   "steam.fps.communityTooltip": "Оценка сообщества",
-  "steam.fps.sessionAvg": "средн. {value} FPS",
   "steam.intro.body": "Подключите аккаунт Steam, чтобы просматривать игры и игровое время, видеть друзей в сети и читать новости игр, в которые вы играете.",
   "steam.intro.pointFriends": "Друзья в сети",
   "steam.intro.pointLibrary": "Библиотека и игровое время",

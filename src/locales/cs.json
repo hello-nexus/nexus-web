@@ -6729,7 +6729,6 @@
   "steam.fps.chipTooltip": "1% minimum {p1}, 99. percentil {p99}, na základě relací: {count}",
   "steam.fps.communityChip": "~{value} FPS",
   "steam.fps.communityTooltip": "Odhad komunity",
-  "steam.fps.sessionAvg": "prům. {value} FPS",
   "steam.intro.body": "Připojte svůj účet Steam, procházejte své hry a odehraný čas, zjistěte, kteří přátelé jsou online, a sledujte novinky ke hrám, které hrajete.",
   "steam.intro.pointFriends": "Přátelé online",
   "steam.intro.pointLibrary": "Knihovna a odehraný čas",

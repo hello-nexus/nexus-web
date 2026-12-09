@@ -6673,7 +6673,6 @@
   "steam.fps.chipTooltip": "1% low {p1}，99 百分位 {p99}，基于 {count} 个会话",
   "steam.fps.communityChip": "~{value} FPS",
   "steam.fps.communityTooltip": "社区预估",
-  "steam.fps.sessionAvg": "平均 {value} FPS",
   "steam.intro.body": "连接你的 Steam 账户，即可浏览游戏和游戏时长、查看在线好友，并关注你所玩游戏的新闻。",
   "steam.intro.pointFriends": "在线好友",
   "steam.intro.pointLibrary": "游戏库与游戏时长",

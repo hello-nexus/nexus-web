@@ -6673,7 +6673,6 @@
   "steam.fps.chipTooltip": "1% low {p1}、99パーセンタイル {p99}、{count} 件のセッションに基づく",
   "steam.fps.communityChip": "~{value} FPS",
   "steam.fps.communityTooltip": "コミュニティによる推定",
-  "steam.fps.sessionAvg": "平均 {value} FPS",
   "steam.intro.body": "Steamアカウントを接続すると、ゲームとプレイ時間の閲覧、オンラインのフレンドの確認、プレイ中のゲームのニュースのチェックができます。",
   "steam.intro.pointFriends": "オンラインのフレンド",
   "steam.intro.pointLibrary": "ライブラリとプレイ時間",

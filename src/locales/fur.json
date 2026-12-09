@@ -6673,7 +6673,6 @@
   "steam.fps.chipTooltip": "1% low {p1}, 99° percentîl {p99}, basât su {count} session(s)",
   "steam.fps.communityChip": "~{value} FPS",
   "steam.fps.communityTooltip": "Stime de comunitât",
-  "steam.fps.sessionAvg": "med. {value} FPS",
   "steam.intro.body": "Conet il to account Steam par sgarfâ tai tiei zûcs e tal timp di zûc, viodi cuâi amîs che a son in linie e lei lis gnovis dai zûcs che tu zuis.",
   "steam.intro.pointFriends": "Amîs in linie",
   "steam.intro.pointLibrary": "Librarie e timp di zûc",

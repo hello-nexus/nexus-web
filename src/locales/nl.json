@@ -6673,7 +6673,6 @@
   "steam.fps.chipTooltip": "1% low {p1}, 99e percentiel {p99}, gebaseerd op {count} sessie(s)",
   "steam.fps.communityChip": "~{value} FPS",
   "steam.fps.communityTooltip": "Schatting van de community",
-  "steam.fps.sessionAvg": "gem. {value} FPS",
   "steam.intro.body": "Koppel je Steam-account om je games en speeltijd te bekijken, te zien welke vrienden online zijn en nieuws te lezen over de games die je speelt.",
   "steam.intro.pointFriends": "Vrienden online",
   "steam.intro.pointLibrary": "Bibliotheek en speeltijd",
