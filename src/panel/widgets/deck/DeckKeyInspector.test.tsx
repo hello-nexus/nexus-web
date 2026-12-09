@@ -184,6 +184,21 @@ describe('Tryx Panorama ops', () => {
     vi.mocked(fetchService).mockResolvedValue(null);
   });
 
+  it('the preset picker lists the installed cloud themes with the built-in presets, as the device page does', async () => {
+    vi.mocked(fetchService).mockImplementation(async (path: string) => {
+      if (path === '/tryx/presets') return { presets: [{ id: 'default_01', name: 'One' }] };
+      if (path === '/tryx/cloud/catalog') return { materials: [{ id: 12, name: 'Aurora', installed: true }, { id: 13, name: 'Remote', installed: false }] };
+      return null;
+    });
+    renderInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'presets' } } }]);
+    fireEvent.click(await screen.findByRole('button', { name: 'panel.settings.deck.preset' }));
+    expect(await screen.findByRole('option', { name: 'One' })).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'Aurora' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Remote' })).not.toBeInTheDocument();
+    vi.mocked(fetchService).mockReset();
+    vi.mocked(fetchService).mockResolvedValue(null);
+  });
+
   it('a gallery key shows its clip picker with Last used first', async () => {
     renderInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'gallery' } } }]);
     expect(await screen.findByLabelText('panel.settings.deck.clip')).toBeInTheDocument();

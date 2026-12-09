@@ -625,8 +625,16 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
     ((d as { media?: { name: string; label?: string }[] } | null)?.media ?? []).map(m => ({ value: m.name, label: m.label ?? m.name })));
   const tryxPresets = useServiceOptions(isTryxSource && !tryxItemsLocked ? '/tryx/presets' : '', d =>
     ((d as { presets?: { id: string; name: string }[] } | null)?.presets ?? []).map(p => ({ value: p.id, label: p.name })));
+  // The device page's Presets section lists the built-in wallpapers and the cloud themes; an installed theme is a
+  // preset the panel holds (named download_<id>), so a key can pin one. One that is not installed cannot play.
+  const tryxThemes = useServiceOptions(isTryxSource && !tryxItemsLocked && a.mode !== 'gallery' ? '/tryx/cloud/catalog' : '', d =>
+    ((d as { materials?: { id: number; name: string; installed: boolean }[] } | null)?.materials ?? [])
+      .filter(m => m.installed).map(m => ({ value: `download_${m.id}`, label: m.name })));
   // Toggle flips to the presets as often as to the gallery, and the preset is what a key most wants to pin.
-  const tryxItems = a.mode === 'gallery' ? tryxClips : tryxPresets;
+  const tryxItems = useMemo(
+    () => (a.mode === 'gallery' ? tryxClips : [...tryxPresets, ...tryxThemes]),
+    [a.mode, tryxClips, tryxPresets, tryxThemes],
+  );
 
   // Seed once, and only an empty key: a stored display or preset that has since
   // gone stays selected as "unavailable" instead of silently re-pointing the key.
