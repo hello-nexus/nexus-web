@@ -130,6 +130,40 @@ describe('SessionCapture', () => {
     expect(screen.getByText('frames.session.frameCap').nextSibling).toHaveTextContent('steam.fps.capped');
   });
 
+  it('lays out frame rate and frametime full width above a grid of the other charts', async () => {
+    fetchGameReportMock.mockResolvedValue({
+      ...report,
+      series: {
+        ...report.series,
+        frametime: [8.3, 8.5, 9], 'frametime.max': [12, 14, 20],
+        'cpu.load': [10, 20, 30], 'ram.used': [8192, 8192, 8192],
+        'gpu.vram': [4096, 4096, 4096], 'gpu.vram.shared': [512, 512, 512],
+      },
+    });
+    renderCapture();
+    await screen.findByText('176°F');
+    const inGrid = (title: string) => screen.getByText(title).closest('[class*="reportGrid"]') !== null;
+
+    expect(inGrid('frames.reports.chart.fps')).toBe(false);
+    expect(inGrid('settings.perfOverlay.item.frametime')).toBe(false);
+    for (const title of ['frames.reports.chart.load', 'frames.reports.chart.temp', 'frames.reports.chart.memory', 'frames.reports.series.vram']) {
+      expect(inGrid(title)).toBe(true);
+    }
+    const fps = screen.getByText('frames.reports.chart.fps');
+    const frametime = screen.getByText('settings.perfOverlay.item.frametime');
+    expect(fps.compareDocumentPosition(frametime) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Series with no data stay hidden.
+    expect(screen.queryByText('frames.reports.chart.clock')).not.toBeInTheDocument();
+  });
+
+  it('omits the frametime and VRAM charts for an older report without those series', async () => {
+    renderCapture();
+    await screen.findByText('176°F');
+    expect(screen.queryByText('settings.perfOverlay.item.frametime')).not.toBeInTheDocument();
+    expect(screen.queryByText('frames.reports.series.vram')).not.toBeInTheDocument();
+    expect(screen.getByText('frames.reports.chart.fps')).toBeInTheDocument();
+  });
+
   it('asks the parent to delete the recording from the action bar', async () => {
     const onDelete = vi.fn();
     render(<SessionCapture session={fpsSession} reportId={summary.id} fallback={<div>{FALLBACK}</div>} onDelete={onDelete} />);

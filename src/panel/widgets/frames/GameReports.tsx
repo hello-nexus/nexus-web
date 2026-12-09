@@ -53,6 +53,11 @@ export function SessionCapture({ session, reportId, fallback, onDelete }: {
   if (loaded?.id !== reportId) return null;
   const report = loaded.report;
   if (!report || !hasHardwareSeries(report)) return <>{fallback}</>;
+  // A chart with no data is dropped here, so an old report without frametime
+  // or VRAM series leaves no empty slot or stray gap.
+  const shown = charts.filter(spec => spec.series.some(s => pointsOf(report, s.id, spec.convert).length > 0));
+  const wide = shown.filter(spec => spec.height !== undefined);
+  const grid = shown.filter(spec => spec.height === undefined);
 
   const exportCsv = () => {
     void saveBlobToFile(new Blob([gameReportCsv(report)], { type: 'text/csv' }), gameReportFileName(report), [{ description: 'CSV', accept: { 'text/csv': ['.csv'] } }]);
@@ -88,7 +93,12 @@ export function SessionCapture({ session, reportId, fallback, onDelete }: {
       </Card>
       {report.away.length > 0 && <p className={styles.reportNote}>{t('frames.reports.awayNote')}</p>}
       <div className={styles.reportCharts}>
-        {charts.map(spec => <ReportChart key={spec.titleKey} report={report} spec={spec} timeFormat={timeFormat} />)}
+        {wide.map(spec => <ReportChart key={spec.titleKey} report={report} spec={spec} timeFormat={timeFormat} />)}
+        {grid.length > 0 && (
+          <div className={styles.reportGrid}>
+            {grid.map(spec => <ReportChart key={spec.titleKey} report={report} spec={spec} timeFormat={timeFormat} />)}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -96,6 +106,8 @@ export function SessionCapture({ session, reportId, fallback, onDelete }: {
 
 interface ChartSpec {
   titleKey: string;
+  /** Set for a full-width chart (its pixel height); unset charts sit in the two-column grid. */
+  height?: number;
   series: { id: string; nameKey: string; color: string }[];
   format: (v: number) => string;
   convert?: (v: number) => number;
@@ -121,7 +133,7 @@ function ReportChart({ report, spec, timeFormat }: { report: GameReport; spec: C
     <Card title={t(spec.titleKey)}>
       <TimeSeriesChart
         series={series}
-        height={160}
+        height={spec.height ?? GRID_CHART_HEIGHT}
         domain={[report.startedUtcMs, report.endedUtcMs]}
         bands={report.away.map(b => ({ startT: b.startUtcMs, endT: b.endUtcMs, color: 'var(--text-dim)' }))}
         valueFormat={spec.format}
@@ -146,18 +158,31 @@ function pointsOf(report: GameReport, id: string, convert?: (v: number) => numbe
 }
 
 const REPORT_TICKS = 3;
+const GRID_CHART_HEIGHT = 160;
 
 function chartSpecs(numberFormat: NumberFormat, tempUnit: TempUnit): ChartSpec[] {
   const unit = (suffix: string, digits = 0) => (v: number) =>
     localizeNumbers(`${v.toFixed(digits)} ${suffix}`, numberFormat);
+  const gb = (v: number) => localizeNumbers(`${(v / 1024).toFixed(1)} GB`, numberFormat);
   return [
     {
       titleKey: 'frames.reports.chart.fps',
+      height: 200,
       series: [
         { id: 'fps', nameKey: 'frames.reports.series.fps', color: 'var(--accent)' },
         { id: 'fps.low1', nameKey: 'steam.stat.fps1pctLow', color: 'var(--warn)' },
       ],
       format: unit('FPS'),
+      yDomain: [0, null],
+    },
+    {
+      titleKey: 'settings.perfOverlay.item.frametime',
+      height: 110,
+      series: [
+        { id: 'frametime', nameKey: 'frames.reports.series.average', color: 'var(--accent)' },
+        { id: 'frametime.max', nameKey: 'frames.reports.series.worstFrame', color: 'var(--warn)' },
+      ],
+      format: unit('ms', 1),
       yDomain: [0, null],
     },
     {
@@ -200,9 +225,17 @@ function chartSpecs(numberFormat: NumberFormat, tempUnit: TempUnit): ChartSpec[]
       titleKey: 'frames.reports.chart.memory',
       series: [
         { id: 'ram.used', nameKey: 'frames.reports.series.ram', color: 'var(--accent)' },
-        { id: 'gpu.vram', nameKey: 'frames.reports.series.vram', color: 'var(--chart-line-alt)' },
       ],
-      format: v => localizeNumbers(`${(v / 1024).toFixed(1)} GB`, numberFormat),
+      format: gb,
+      yDomain: [0, null],
+    },
+    {
+      titleKey: 'frames.reports.series.vram',
+      series: [
+        { id: 'gpu.vram', nameKey: 'frames.reports.series.dedicated', color: 'var(--accent)' },
+        { id: 'gpu.vram.shared', nameKey: 'frames.reports.series.shared', color: 'var(--chart-line-alt)' },
+      ],
+      format: gb,
       yDomain: [0, null],
     },
   ];
