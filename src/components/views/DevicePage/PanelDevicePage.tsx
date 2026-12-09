@@ -3027,11 +3027,11 @@ function MonitorSettingsPanel({
           onChange={onSleepWhenLockedToggle}
         />
       )}
-      {offlineBackground !== null && (
+      {offlineBackground !== null && onOfflineBackgroundToggle && (
         <SettingToggle
           label={t('devices.qseries.offlineBackground')}
           checked={offlineBackground}
-          onChange={() => onOfflineBackgroundToggle?.()}
+          onChange={onOfflineBackgroundToggle}
         />
       )}
       {alwaysOnTop !== null && (
