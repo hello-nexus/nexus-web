@@ -2564,7 +2564,6 @@
   "frames.drill.deleteAllConfirmMessage": "Это навсегда удалит каждую записанную сессию для этой игры. Это действие нельзя отменить.",
   "frames.drill.deleteAllConfirmTitle": "Удалить все записи для {name}?",
   "frames.drill.noSessions": "Сессии не записаны",
-  "frames.drill.sessionCaptures": "Захваты сессий",
   "frames.drill.timeline": "Хронология FPS",
   "frames.findUpgrades": "Найти апгрейды для этой игры",
   "frames.intro.body": "Frames автоматически записывает частоту кадров во время игры, чтобы вы видели, что на самом деле изменили обновление драйвера, новая настройка или новое железо.",

@@ -2564,7 +2564,6 @@
   "frames.drill.deleteAllConfirmMessage": "Spowoduje to trwałe usunięcie każdej zarejestrowanej sesji dla tej gry. Tej operacji nie można cofnąć.",
   "frames.drill.deleteAllConfirmTitle": "Usunąć wszystkie nagrania dla {name}?",
   "frames.drill.noSessions": "Brak zarejestrowanych sesji",
-  "frames.drill.sessionCaptures": "Przechwytywanie sesji",
   "frames.drill.timeline": "Oś czasu FPS",
   "frames.findUpgrades": "Znajdź ulepszenia dla tej gry",
   "frames.intro.body": "Frames automatycznie zapisuje liczbę klatek podczas gry, dzięki czemu zobaczysz, co naprawdę zmieniła aktualizacja sterowników, zmiana ustawień lub nowy sprzęt.",

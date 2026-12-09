@@ -2545,7 +2545,6 @@
   "frames.drill.deleteAllConfirmMessage": "Bu işlem, bu oyun için kaydedilen her oturumu kalıcı olarak siler. Bu işlem geri alınamaz.",
   "frames.drill.deleteAllConfirmTitle": "{name} için tüm kayıtlar silinsin mi?",
   "frames.drill.noSessions": "Kaydedilmiş oturum yok",
-  "frames.drill.sessionCaptures": "Oturum yakalamaları",
   "frames.drill.timeline": "FPS Zaman Çizelgesi",
   "frames.findUpgrades": "Bu oyun için yükseltme bul",
   "frames.intro.body": "Frames, oynarken kare hızınızı otomatik olarak kaydeder. Böylece bir sürücü güncellemesinin, ayar değişikliğinin veya yeni donanımın gerçekte neyi değiştirdiğini görebilirsiniz.",

@@ -2545,7 +2545,6 @@
   "frames.drill.deleteAllConfirmMessage": "Hiermee worden alle vastgelegde sessies voor dit spel permanent verwijderd. Dit kan niet ongedaan worden gemaakt.",
   "frames.drill.deleteAllConfirmTitle": "Alle opnamen voor {name} verwijderen?",
   "frames.drill.noSessions": "Geen sessies vastgelegd",
-  "frames.drill.sessionCaptures": "Sessieopnamen",
   "frames.drill.timeline": "FPS-tijdlijn",
   "frames.findUpgrades": "Upgrades zoeken voor dit spel",
   "frames.intro.body": "Frames legt je framerate automatisch vast terwijl je speelt, zodat je ziet wat een driverupdate, een gewijzigde instelling of nieuwe hardware echt heeft gedaan.",

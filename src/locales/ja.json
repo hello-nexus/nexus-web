@@ -2545,7 +2545,6 @@
   "frames.drill.deleteAllConfirmMessage": "このゲームの記録されたすべてのセッションが完全に削除されます。この操作は元に戻せません。",
   "frames.drill.deleteAllConfirmTitle": "{name}のすべての記録を削除しますか？",
   "frames.drill.noSessions": "記録されたセッションはありません",
-  "frames.drill.sessionCaptures": "セッションキャプチャ",
   "frames.drill.timeline": "FPSタイムライン",
   "frames.findUpgrades": "このゲームのアップグレードを探す",
   "frames.intro.body": "Framesはプレイ中のフレームレートを自動で記録します。ドライバー更新や設定変更、新しいハードウェアで実際に何が変わったかを確認できます。",

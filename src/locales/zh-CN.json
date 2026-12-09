@@ -2545,7 +2545,6 @@
   "frames.drill.deleteAllConfirmMessage": "此操作将永久删除此游戏的所有已记录会话，且无法撤销。",
   "frames.drill.deleteAllConfirmTitle": "删除 {name} 的所有记录？",
   "frames.drill.noSessions": "没有记录的会话",
-  "frames.drill.sessionCaptures": "会话捕获",
   "frames.drill.timeline": "FPS 时间线",
   "frames.findUpgrades": "查找此游戏的升级方案",
   "frames.intro.body": "Frames 会在你游戏时自动记录帧率，让你看清驱动更新、设置调整或新硬件究竟带来了什么变化。",

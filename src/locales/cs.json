@@ -2564,7 +2564,6 @@
   "frames.drill.deleteAllConfirmMessage": "Tímto trvale smažete všechny zaznamenané relace této hry. Tuto akci nelze vrátit.",
   "frames.drill.deleteAllConfirmTitle": "Smazat všechny záznamy hry {name}?",
   "frames.drill.noSessions": "Nejsou zaznamenány žádné relace",
-  "frames.drill.sessionCaptures": "Záznamy relací",
   "frames.drill.timeline": "Časová osa FPS",
   "frames.findUpgrades": "Najít upgrady pro tuto hru",
   "frames.intro.body": "Frames během hraní automaticky zaznamenává snímkovou frekvenci, takže uvidíte, co skutečně udělala aktualizace ovladače, změna nastavení nebo nový hardware.",
