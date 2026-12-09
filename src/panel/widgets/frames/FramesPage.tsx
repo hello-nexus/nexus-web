@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Activity, ArrowLeft, ChartLine, Compass, FileChartColumn, Film, Gamepad2, History, Trash2, Users, Wrench } from 'lucide-react';
+import { Activity, ArrowLeft, ChartLine, Compass, Film, Gamepad2, History, Trash2, Users, Wrench } from 'lucide-react';
 import { requestOpenBuild } from '../../../components/views/BuildPage/buildNav';
 import { EpicIcon, SteamIcon } from '../../../components/icons/PlatformIcons';
 import { ViewHeader } from '../../../components/common/ViewHeader/ViewHeader';
@@ -20,10 +20,12 @@ import { fpsGameArtUrl,
   deleteFpsGame,
   deleteFpsSession,
   fetchFpsGameSessions,
+  fetchGameReports,
   getFpsTrackingStatus,
   setFpsTrackingEnabled,
   type FpsGameSummary,
   type FpsSession,
+  type GameReportSummary,
 } from '../../../api/fps';
 import { fetchMonitoringHistory } from '../../../api/monitoringHistory';
 import { useFpsEstimates } from '../../../hooks/useFpsEstimates';
@@ -36,15 +38,15 @@ import {
 } from '../../../lib/units';
 import type { FpsEstimateConfidence, FpsTableGameItem } from '../../../types/fps-estimates';
 import { formatDurationMinutes, formatSessionDate } from './framesFormat';
-import { ReportsTab } from './GameReports';
+import { SessionCapture } from './GameReports';
+import { resolveFramesTab } from './framesNav';
+import { matchReport } from './sessionReportMatch';
 import { monitoringHistoryCovers, requestOpenMonitoringRange } from '../monitoring/monitoringRangeNav';
 import { useMonitoringRetention } from '../../../hooks/useMonitoringRetentionDays';
 import styles from './FramesPage.module.scss';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
 
 const SESSIONS_LIMIT = 50;
-
-type FramesTab = 'history' | 'reports' | 'discover';
 
 interface FramesPageProps {
   tab: string | null;
@@ -54,15 +56,15 @@ interface FramesPageProps {
 /**
  * Frames: the local FPS history browser. A History tab (every game with
  * sessions) leading into a per-game detail (stats, sessions, the selected
- * session's own timeline), plus a Discover tab for community FPS estimates
+ * session's capture: its report graphs, or the FPS timeline), plus a Discover tab for community FPS estimates
  * on this rig. Page-only: registered in app/pageOnlyApps.ts, no panel tile.
  */
 export function FramesPage({ tab, onTabChange }: FramesPageProps) {
   const { t } = useTranslation();
-  const activeTab: FramesTab = tab === 'discover' || tab === 'reports' ? tab : 'history';
-  // Any other tab value is a deep-linked gameKey (see
-  // framesNav.ts, used by the Steam page's own FPS chip).
-  const selectedGameKey = tab && tab !== 'history' && tab !== 'reports' && tab !== 'discover' ? tab : null;
+  // A tab value that is no tab is a deep-linked gameKey (see framesNav.ts,
+  // used by the Steam page's own FPS chip); the retired 'reports' tab maps
+  // to History.
+  const { activeTab, selectedGameKey } = resolveFramesTab(tab);
 
   const { supported, gamesByKey, refetch: refetchGames } = useFpsGames();
   const games = useMemo(() => [...gamesByKey.values()], [gamesByKey]);
@@ -81,7 +83,6 @@ export function FramesPage({ tab, onTabChange }: FramesPageProps) {
 
   const tabs = [
     { key: 'history', label: t('frames.tab.history'), icon: <Film size={14} /> },
-    { key: 'reports', label: t('frames.tab.reports'), icon: <FileChartColumn size={14} /> },
     { key: 'discover', label: t('frames.tab.discover'), icon: <Compass size={14} /> },
   ];
 
@@ -91,8 +92,6 @@ export function FramesPage({ tab, onTabChange }: FramesPageProps) {
       <div className={`${styles.body} pageBody`}>
         {activeTab === 'discover' ? (
           <DiscoverTab />
-        ) : activeTab === 'reports' ? (
-          <ReportsTab supported={supported} />
         ) : selectedGameKey ? (
           <GameDetail
             gameKey={selectedGameKey}
@@ -274,6 +273,7 @@ function GameDetail({
   const { days: retentionDays, settled: retentionSettled } = useMonitoringRetention();
   const { numberFormat, timeFormat, dateFormat } = useUnitPrefs();
   const [sessions, setSessions] = useState<FpsSession[]>([]);
+  const [reports, setReports] = useState<GameReportSummary[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [pendingDeleteSessionId, setPendingDeleteSessionId] = useState<string | null>(null);
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
@@ -288,6 +288,12 @@ function GameDetail({
       setSessions(r.sessions);
       setSelectedSessionId(r.sessions[0]?.id ?? null);
     });
+    return () => { cancelled = true; };
+  }, [gameKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchGameReports().then(r => { if (!cancelled) setReports(r?.reports ?? []); });
     return () => { cancelled = true; };
   }, [gameKey]);
 
@@ -316,6 +322,7 @@ function GameDetail({
 
   const selectedSession = sessions.find(s => s.id === selectedSessionId) ?? null;
   const title = summary?.name ?? gameKey;
+  const selectedReport = selectedSession ? matchReport(selectedSession, gameKey, reports) : null;
 
   return (
     <div className={styles.detail}>
@@ -355,7 +362,7 @@ function GameDetail({
 
       <div className={styles.detailColumns}>
         <div className={styles.sessionsCol}>
-          <SectionHeader>{t('frames.stat.sessions')}</SectionHeader>
+          <SectionHeader>{t('frames.drill.sessionCaptures')}</SectionHeader>
           {sessions.length === 0 ? (
             <EmptyState compact title={t('frames.drill.noSessions')} />
           ) : (
@@ -373,15 +380,16 @@ function GameDetail({
                   <div className={styles.sessionRow}>
                     <span className={styles.sessionMain}>
                       <span>{formatSessionDate(s.startedUtcMs, dateFormat, timeFormat)}</span>
+                      <span className={styles.sessionDuration}>{formatDurationMinutes(s.focusedSec)}</span>
                       <span className={styles.sessionMeta}>
-                        {`${formatResolution(`${s.dispW}x${s.dispH}`)} @ ${s.refreshHz} Hz - ${formatDurationMinutes(s.focusedSec)}`}
+                        {`${formatResolution(`${s.dispW}x${s.dispH}`)} @ ${s.refreshHz} Hz`}
                       </span>
-                    </span>
-                    <span className={styles.sessionStats}>
-                      <span>{t('steam.fps.sessionAvg', { value: Math.round(s.avgFps) })}</span>
-                      <span>{t('steam.stat.fps1pctLow')} {Math.round(s.p1Fps)}</span>
-                      {!s.fullscreen && <Badge label={t('frames.session.windowed')} />}
-                      {s.capped && <Badge label={t('steam.fps.capped')} />}
+                      <span className={styles.sessionStats}>
+                        <span>{t('steam.fps.sessionAvg', { value: Math.round(s.avgFps) })}</span>
+                        <span>{t('steam.stat.fps1pctLow')} {Math.round(s.p1Fps)}</span>
+                        {!s.fullscreen && <Badge label={t('frames.session.windowed')} />}
+                        {s.capped && <Badge label={t('steam.fps.capped')} />}
+                      </span>
                     </span>
                     <Button
                       size="sm"
@@ -397,26 +405,34 @@ function GameDetail({
           )}
         </div>
 
-        <Card
-          title={t('frames.drill.timeline')}
-          className={styles.detailCol}
-          actions={selectedSession && monitoringHistoryCovers(selectedSession.endedUtcMs, retentionDays) && (
-            <Button
-              size="sm"
-              tone="neutral"
-              icon={<Activity size={14} />}
-              onClick={() => requestOpenMonitoringRange(selectedSession.startedUtcMs, selectedSession.endedUtcMs, retentionDays)}
-            >
-              {t('frames.viewInMonitoring')}
-            </Button>
-          )}
-        >
-          {selectedSession ? (
-            <SessionTimeline session={selectedSession} retentionDays={retentionDays} retentionSettled={retentionSettled} numberFormat={numberFormat} timeFormat={timeFormat} />
-          ) : (
+        {selectedSession ? (
+          <SessionCapture
+            reportId={selectedReport?.id ?? null}
+            onDeleted={id => setReports(prev => prev.filter(r => r.id !== id))}
+            fallback={(
+              <Card
+                title={t('frames.drill.timeline')}
+                className={styles.detailCol}
+                actions={monitoringHistoryCovers(selectedSession.endedUtcMs, retentionDays) && (
+                  <Button
+                    size="sm"
+                    tone="neutral"
+                    icon={<Activity size={14} />}
+                    onClick={() => requestOpenMonitoringRange(selectedSession.startedUtcMs, selectedSession.endedUtcMs, retentionDays)}
+                  >
+                    {t('frames.viewInMonitoring')}
+                  </Button>
+                )}
+              >
+                <SessionTimeline session={selectedSession} retentionDays={retentionDays} retentionSettled={retentionSettled} numberFormat={numberFormat} timeFormat={timeFormat} />
+              </Card>
+            )}
+          />
+        ) : (
+          <Card title={t('frames.drill.timeline')} className={styles.detailCol}>
             <EmptyState compact title={t('frames.drill.noSessions')} />
-          )}
-        </Card>
+          </Card>
+        )}
       </div>
 
       <ConfirmModal

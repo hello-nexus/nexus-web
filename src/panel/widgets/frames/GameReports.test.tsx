@@ -1,19 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ReportsTab } from './GameReports';
+import { SessionCapture } from './GameReports';
 import type { GameReport, GameReportSummary } from '../../../api/fps';
 
-const fetchGameReportsMock = vi.fn();
 const fetchGameReportMock = vi.fn();
 const deleteGameReportMock = vi.fn();
-const getGameReportsEnabledMock = vi.fn();
-const setGameReportsEnabledMock = vi.fn();
 vi.mock('../../../api/fps', () => ({
-  fetchGameReports: () => fetchGameReportsMock(),
   fetchGameReport: (id: string) => fetchGameReportMock(id),
   deleteGameReport: (id: string) => deleteGameReportMock(id),
-  getGameReportsEnabled: () => getGameReportsEnabledMock(),
-  setGameReportsEnabled: (enabled: boolean) => setGameReportsEnabledMock(enabled),
 }));
 
 const saveBlobToFileMock = vi.fn();
@@ -52,57 +46,64 @@ const report: GameReport = {
 beforeEach(() => {
   vi.clearAllMocks();
   retentionDays = 7;
-  getGameReportsEnabledMock.mockResolvedValue({ enabled: true });
-  fetchGameReportsMock.mockResolvedValue({ reports: [summary] });
   fetchGameReportMock.mockResolvedValue(report);
   deleteGameReportMock.mockResolvedValue(true);
 });
 
-describe('ReportsTab', () => {
+const FALLBACK = 'fps-only-fallback';
+const renderCapture = (reportId: string | null = summary.id, onDeleted = vi.fn()) =>
+  render(<SessionCapture reportId={reportId} fallback={<div>{FALLBACK}</div>} onDeleted={onDeleted} />);
+
+describe('SessionCapture', () => {
   const twentyDaysAgo = () => {
     const endedUtcMs = Date.now() - 20 * 86_400_000;
     return { ...summary, startedUtcMs: endedUtcMs - 3_600_000, endedUtcMs };
   };
 
+  it('shows the fallback when the session has no report, without fetching one', () => {
+    renderCapture(null);
+    expect(screen.getByText(FALLBACK)).toBeInTheDocument();
+    expect(fetchGameReportMock).not.toHaveBeenCalled();
+  });
+
+  it('shows the fallback when the report only recorded FPS', async () => {
+    fetchGameReportMock.mockResolvedValue({ ...report, series: { fps: [140, 150], 'fps.low1': [90, 100] } });
+    renderCapture();
+    expect(await screen.findByText(FALLBACK)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'frames.reports.export' })).not.toBeInTheDocument();
+  });
+
+  it('shows the fallback when the report is gone', async () => {
+    fetchGameReportMock.mockResolvedValue(null);
+    renderCapture();
+    expect(await screen.findByText(FALLBACK)).toBeInTheDocument();
+  });
+
   it('offers View in Monitoring for a report older than a week when the retention is 90 days', async () => {
     retentionDays = 90;
     const old = twentyDaysAgo();
-    fetchGameReportsMock.mockResolvedValue({ reports: [old] });
     fetchGameReportMock.mockResolvedValue({ ...report, ...old });
-    render(<ReportsTab supported />);
-    fireEvent.click(await screen.findByText('Test Game'));
+    renderCapture(old.id);
     expect(await screen.findByRole('button', { name: 'frames.viewInMonitoring' })).toBeInTheDocument();
   });
 
   it('hides View in Monitoring for the same report when the retention is a week', async () => {
     const old = twentyDaysAgo();
-    fetchGameReportsMock.mockResolvedValue({ reports: [old] });
     fetchGameReportMock.mockResolvedValue({ ...report, ...old });
-    render(<ReportsTab supported />);
-    fireEvent.click(await screen.findByText('Test Game'));
+    renderCapture(old.id);
     await screen.findByRole('button', { name: 'frames.reports.export' });
     expect(screen.queryByRole('button', { name: 'frames.viewInMonitoring' })).not.toBeInTheDocument();
   });
 
-  it('offers the switch on an empty list when reports are off', async () => {
-    fetchGameReportsMock.mockResolvedValue({ reports: [] });
-    getGameReportsEnabledMock.mockResolvedValue({ enabled: false });
-    setGameReportsEnabledMock.mockResolvedValue({ enabled: true });
-    render(<ReportsTab supported />);
-
-    fireEvent.click(await screen.findByRole('switch', { name: 'settings.localDataStore.reports.label' }));
-
-    await waitFor(() => expect(setGameReportsEnabledMock).toHaveBeenCalledWith(true));
-  });
-
-  it('opens a report with its stats in the chosen temperature unit, and exports it as CSV', async () => {
-    render(<ReportsTab supported />);
-    fireEvent.click(await screen.findByText('Test Game'));
+  it('shows the stats as label/value rows in the chosen temperature unit, and exports CSV', async () => {
+    renderCapture();
 
     expect(await screen.findByText('176°F')).toBeInTheDocument();
+    expect(screen.getByText('frames.reports.stat.maxCpuTemp')).toBeInTheDocument();
     expect(screen.getByText('144')).toBeInTheDocument();
     expect(screen.getByText('frames.reports.awayNote')).toBeInTheDocument();
     expect(fetchGameReportMock).toHaveBeenCalledWith(summary.id);
+    expect(screen.queryByText(FALLBACK)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'frames.reports.export' }));
     const [blob, name] = saveBlobToFileMock.mock.calls[0] as [Blob, string];
@@ -110,22 +111,15 @@ describe('ReportsTab', () => {
     expect(await blob.text()).toContain('fps');
   });
 
-  it('deletes a report after confirmation and returns to the list', async () => {
-    render(<ReportsTab supported />);
-    fireEvent.click(await screen.findByText('Test Game'));
+  it('deletes a report after confirmation and tells the parent', async () => {
+    const onDeleted = vi.fn();
+    renderCapture(summary.id, onDeleted);
     await screen.findByText('176°F');
 
     fireEvent.click(screen.getByRole('button', { name: 'frames.reports.delete' }));
-    fetchGameReportsMock.mockResolvedValue({ reports: [] });
-    const confirm = screen.getAllByRole('button', { name: 'frames.reports.delete' }).at(-1)!;
-    fireEvent.click(confirm);
+    fireEvent.click(screen.getAllByRole('button', { name: 'frames.reports.delete' }).at(-1)!);
 
     await waitFor(() => expect(deleteGameReportMock).toHaveBeenCalledWith(summary.id));
-    expect(await screen.findByText('frames.reports.empty.title')).toBeInTheDocument();
-  });
-
-  it('shows the unsupported state off Windows', () => {
-    render(<ReportsTab supported={false} />);
-    expect(screen.getByText('frames.unsupported')).toBeInTheDocument();
+    await waitFor(() => expect(onDeleted).toHaveBeenCalled());
   });
 });
