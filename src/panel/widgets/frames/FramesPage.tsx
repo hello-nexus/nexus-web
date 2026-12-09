@@ -416,29 +416,26 @@ function GameDetail({
             reportId={selectedReport?.id ?? null}
             onDelete={() => setPendingDeleteSessionId(selectedSession.id)}
             fallback={(
-              <Card
-                title={t('frames.drill.timeline')}
-                className={styles.detailCol}
-                actions={(
-                  <>
-                    {monitoringHistoryCovers(selectedSession.endedUtcMs, retentionDays) && (
-                      <Button
-                        size="sm"
-                        tone="neutral"
-                        icon={<Activity size={14} />}
-                        onClick={() => requestOpenMonitoringRange(selectedSession.startedUtcMs, selectedSession.endedUtcMs, retentionDays)}
-                      >
-                        {t('frames.viewInMonitoring')}
-                      </Button>
-                    )}
-                    <Button size="sm" tone="danger" icon={<Trash2 size={14} />} onClick={() => setPendingDeleteSessionId(selectedSession.id)}>
-                      {t('frames.reports.delete')}
+              <div className={styles.captureCol}>
+                <div className={styles.captureActions}>
+                  {monitoringHistoryCovers(selectedSession.endedUtcMs, retentionDays) && (
+                    <Button
+                      size="sm"
+                      tone="neutral"
+                      icon={<Activity size={14} />}
+                      onClick={() => requestOpenMonitoringRange(selectedSession.startedUtcMs, selectedSession.endedUtcMs, retentionDays)}
+                    >
+                      {t('frames.viewInMonitoring')}
                     </Button>
-                  </>
-                )}
-              >
-                <SessionTimeline session={selectedSession} retentionDays={retentionDays} retentionSettled={retentionSettled} numberFormat={numberFormat} timeFormat={timeFormat} />
-              </Card>
+                  )}
+                  <Button size="sm" tone="danger" icon={<Trash2 size={14} />} onClick={() => setPendingDeleteSessionId(selectedSession.id)}>
+                    {t('frames.reports.delete')}
+                  </Button>
+                </div>
+                <Card title={t('frames.drill.timeline')} className={styles.detailCol}>
+                  <SessionTimeline session={selectedSession} retentionDays={retentionDays} retentionSettled={retentionSettled} numberFormat={numberFormat} timeFormat={timeFormat} />
+                </Card>
+              </div>
             )}
           />
         ) : (

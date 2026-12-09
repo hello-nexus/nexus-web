@@ -2566,7 +2566,6 @@
   "frames.reports.series.ram": "RAM",
   "frames.reports.series.vram": "VRAM",
   "frames.reports.stat.duration": "Süre",
-  "frames.reports.stat.inGame": "Oyunda",
   "frames.reports.stat.maxCpuTemp": "Maks. CPU sıcaklığı",
   "frames.reports.stat.maxGpuTemp": "Maks. GPU sıcaklığı",
   "frames.reports.stat.started": "Başlangıç",

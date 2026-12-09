@@ -2585,7 +2585,6 @@
   "frames.reports.series.ram": "ОЗУ",
   "frames.reports.series.vram": "VRAM",
   "frames.reports.stat.duration": "Длительность",
-  "frames.reports.stat.inGame": "В игре",
   "frames.reports.stat.maxCpuTemp": "Макс. темп. CPU",
   "frames.reports.stat.maxGpuTemp": "Макс. темп. GPU",
   "frames.reports.stat.started": "Начало",

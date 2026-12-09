@@ -2566,7 +2566,6 @@
   "frames.reports.series.ram": "RAM",
   "frames.reports.series.vram": "VRAM",
   "frames.reports.stat.duration": "기간",
-  "frames.reports.stat.inGame": "게임 중",
   "frames.reports.stat.maxCpuTemp": "최고 CPU 온도",
   "frames.reports.stat.maxGpuTemp": "최고 GPU 온도",
   "frames.reports.stat.started": "시작",

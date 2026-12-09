@@ -2566,7 +2566,6 @@
   "frames.reports.series.ram": "RAM",
   "frames.reports.series.vram": "VRAM",
   "frames.reports.stat.duration": "時長",
-  "frames.reports.stat.inGame": "遊戲中",
   "frames.reports.stat.maxCpuTemp": "CPU 最高溫度",
   "frames.reports.stat.maxGpuTemp": "GPU 最高溫度",
   "frames.reports.stat.started": "開始時間",

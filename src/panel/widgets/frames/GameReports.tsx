@@ -78,7 +78,6 @@ export function SessionCapture({ session, reportId, fallback, onDelete }: {
         <dl className={styles.captureStats}>
           <CaptureStat label={t('frames.reports.stat.started')} value={formatSessionDate(report.startedUtcMs, dateFormat, timeFormat)} />
           <CaptureStat label={t('frames.reports.stat.duration')} value={formatDurationMinutes((report.endedUtcMs - report.startedUtcMs) / 1000)} />
-          <CaptureStat label={t('frames.reports.stat.inGame')} value={formatDurationMinutes(report.focusedSec)} />
           {report.avgFps !== null && <CaptureStat label={t('steam.stat.fpsAvg')} value={localizeNumbers(`${Math.round(report.avgFps)}`, numberFormat)} />}
           {report.low1Fps !== null && <CaptureStat label={t('steam.stat.fps1pctLow')} value={localizeNumbers(`${Math.round(report.low1Fps)}`, numberFormat)} />}
           {report.maxCpuTemp !== null && <CaptureStat label={t('frames.reports.stat.maxCpuTemp')} value={formatTemp(report.maxCpuTemp, monitoringTempUnit, numberFormat)} />}

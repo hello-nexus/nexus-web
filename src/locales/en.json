@@ -2566,7 +2566,6 @@
   "frames.reports.series.ram": "RAM",
   "frames.reports.series.vram": "VRAM",
   "frames.reports.stat.duration": "Duration",
-  "frames.reports.stat.inGame": "In game",
   "frames.reports.stat.maxCpuTemp": "Max CPU temp",
   "frames.reports.stat.maxGpuTemp": "Max GPU temp",
   "frames.reports.stat.started": "Started",

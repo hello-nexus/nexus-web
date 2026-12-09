@@ -2585,7 +2585,6 @@
   "frames.reports.series.ram": "RAM",
   "frames.reports.series.vram": "VRAM",
   "frames.reports.stat.duration": "Doba trvání",
-  "frames.reports.stat.inGame": "Ve hře",
   "frames.reports.stat.maxCpuTemp": "Max. teplota CPU",
   "frames.reports.stat.maxGpuTemp": "Max. teplota GPU",
   "frames.reports.stat.started": "Spuštěno",
