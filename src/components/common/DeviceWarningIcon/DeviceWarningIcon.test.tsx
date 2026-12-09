@@ -39,6 +39,12 @@ describe('DeviceWarningIcon chip', () => {
     expect(screen.getByRole('img')).toHaveAccessibleName('devices.warning.usbDisconnected');
   });
 
+  it('labels a cooler that stopped answering', () => {
+    render(<DeviceWarningIcon code="not-responding" chip />);
+    expect(screen.getByText('devices.warning.chip.notResponding')).toBeInTheDocument();
+    expect(screen.getByRole('img')).toHaveAccessibleName('devices.warning.notResponding');
+  });
+
   it('names the running app for an app-contention warning', () => {
     render(<DeviceWarningIcon code="elgato-software-running" chip />);
     expect(screen.getByText('devices.conflictRunning.badge')).toBeInTheDocument();
