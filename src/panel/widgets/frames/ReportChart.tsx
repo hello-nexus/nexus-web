@@ -22,6 +22,7 @@ export function ReportChart({ report, spec, timeFormat, leftLanePx }: { report: 
         yDomain={spec.yDomain}
         yTickCount={REPORT_Y_TICKS}
         minLeftGutterPx={leftLanePx}
+        stepSeconds={report.stepSec}
         xTickCount={REPORT_TICKS}
         xTickFormat={reportTickFormat(report.endedUtcMs - report.startedUtcMs, REPORT_TICKS, timeFormat)}
       />
