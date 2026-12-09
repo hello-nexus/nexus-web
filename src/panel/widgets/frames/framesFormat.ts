@@ -1,4 +1,4 @@
-import { formatDate, hour12OptionFor, type DateFormat, type TimeFormat } from '../../../lib/units';
+import { formatDate, formatDateTime, hour12OptionFor, type DateFormat, type TimeFormat } from '../../../lib/units';
 
 export function formatDurationMinutes(focusedSec: number): string {
   const minutes = Math.round(focusedSec / 60);
@@ -13,6 +13,13 @@ export function formatSessionDate(unixMs: number, dateFormat: DateFormat, timeFo
   const datePart = formatDate(d, dateFormat, { variant: 'short', system: { month: 'short', day: 'numeric' } });
   const timePart = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: hour12OptionFor(timeFormat) });
   return `${datePart}, ${timePart}`;
+}
+
+/** A moment with its year, for a stamp such as when a report was exported. */
+export function formatDateTimeWithYear(unixMs: number, dateFormat: DateFormat, timeFormat: TimeFormat): string {
+  return formatDateTime(new Date(unixMs), dateFormat, {
+    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: hour12OptionFor(timeFormat),
+  }, { variant: 'year' });
 }
 
 /** Chart tick labels for a report spanning spanMs: seconds join the label once ticks fall less than a minute apart. */

@@ -9,7 +9,7 @@ import { TimeSeriesChart } from '../components/common/TimeSeriesChart/TimeSeries
 import { resolvePrimaryGpu } from '../lib/gpuResolver';
 import { useTranslation } from '../lib/i18n';
 import { localizeNumbers } from '../lib/units';
-import { formatDurationMinutes, formatSessionDate, reportTickFormat } from '../panel/widgets/frames/framesFormat';
+import { formatDateTimeWithYear, formatDurationMinutes, formatSessionDate, reportTickFormat } from '../panel/widgets/frames/framesFormat';
 import { REPORT_TICKS } from '../panel/widgets/frames/reportCharts';
 import { SessionCaptureBody } from '../panel/widgets/frames/SessionCaptureBody';
 import { MetricHistorySection } from '../panel/widgets/monitoring/page/MetricHistorySection';
@@ -32,7 +32,7 @@ const NEXUS_URL = 'https://hellonexus.com';
  */
 export function ReportViewer({ payload }: { payload: ReportPayload }) {
   const { t } = useTranslation();
-  const { specs } = payload;
+  const { specs, prefs } = payload;
   const [activeKey, setActiveKey] = useState<string>(SUMMARY_KEY);
 
   const monitoringTabs = useMemo(() => monitoringViewerTabs(payload.monitoring), [payload.monitoring]);
@@ -46,10 +46,15 @@ export function ReportViewer({ payload }: { payload: ReportPayload }) {
     <main className={styles.page}>
       <header className={styles.head}>
         <h1 className={styles.title}>{t('reportViewer.title')}</h1>
-        <a className={styles.brand} href={NEXUS_URL} target="_blank" rel="noopener">
-          <NexusMark size={20} />
-          <span>{t('reportViewer.nexusVersion', { version: payload.nexusVersion })}</span>
-        </a>
+        <div className={styles.brandBlock}>
+          <a className={styles.brand} href={NEXUS_URL} target="_blank" rel="noopener">
+            <NexusMark size={20} />
+            <span>{t('reportViewer.nexusVersion', { version: payload.nexusVersion })}</span>
+          </a>
+          <span className={styles.exported}>
+            {t('reportViewer.exportedAt', { date: formatDateTimeWithYear(payload.exportedUtcMs, prefs.dateFormat, prefs.timeFormat) })}
+          </span>
+        </div>
       </header>
 
       {tabs.length > 1 && (
@@ -182,7 +187,7 @@ function SpecsCard({ specs, payload }: { specs: ReportSpecs | null; payload: Rep
   }
   if (rows.length === 0) return null;
   return (
-    <Card title={t('reportViewer.specs.title')} subtitle={specs ? t('reportViewer.specs.atExport') : undefined}>
+    <Card title={t('reportViewer.specs.title')}>
       <SystemSpecsPanel rows={rows} />
     </Card>
   );

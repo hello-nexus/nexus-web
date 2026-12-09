@@ -8,7 +8,7 @@ vi.mock('../lib/i18n', async () => await import('./shims/i18n'));
 vi.mock('../hooks/useUiSettings', async () => await import('./shims/uiSettings'));
 
 const strings = (extra: Record<string, string> = {}) => ({
-  'reportViewer.title': 'Nexus Frames session report', 'reportViewer.nexusVersion': 'Nexus {version}', 'reportViewer.specs.atExport': '(at export time)', 'reportViewer.summary': 'Summary', 'reportViewer.specs.title': 'PC specs',
+  'reportViewer.title': 'Nexus Frames session report', 'reportViewer.nexusVersion': 'Nexus {version}', 'reportViewer.exportedAt': 'Exported {date}', 'reportViewer.summary': 'Summary', 'reportViewer.specs.title': 'PC specs',
   'reportViewer.tabsLabel': 'Report sections',
   'monitoring.tab.cpu': 'CPU', 'monitoring.tab.gpu': 'GPU', 'monitoring.tab.memory': 'Memory',
   'monitoring.tab.storage': 'Storage', 'monitoring.tab.network': 'Network', 'monitoring.history.rangeAriaLabel': 'Range',
@@ -56,11 +56,18 @@ describe('ReportViewer summary', () => {
     expect(game.parentElement).toHaveTextContent(/Dec \d+/);
   });
 
-  it('titles the specs card PC specs with the export-time note and no as-of date', () => {
+  it('titles the specs card just PC specs', () => {
     show();
     expect(screen.getByRole('heading', { name: 'PC specs' })).toBeInTheDocument();
-    expect(screen.getByText('(at export time)')).toBeInTheDocument();
+    expect(screen.queryByText('(at export time)')).not.toBeInTheDocument();
     expect(screen.queryByText(/As of/)).not.toBeInTheDocument();
+  });
+
+  it('shows when the report was exported, with the year, under the version', () => {
+    show({ exportedUtcMs: Date.UTC(2026, 11, 9, 12, 30) });
+    const line = screen.getByText(/^Exported /);
+    expect(line).toHaveTextContent(/2026/);
+    expect(line.previousElementSibling).toHaveAttribute('href', 'https://hellonexus.com');
   });
 
   it('shows the specs and the stats card', () => {
