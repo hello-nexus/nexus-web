@@ -14,8 +14,8 @@ export function useOpenRgbDpiStages(deviceId: string, enabled: boolean) {
   const seq = useRef(0);
   // Only the newest write's answer may land.
   const writeSeq = useRef(0);
-  // Broadcasts refetch only for a mouse whose stages are editable; the others cost a daemon round trip each.
-  const editable = useRef(false);
+  // A 200 saying not editable stops broadcast refetches (each costs a daemon round trip); a failed fetch keeps them going.
+  const notEditable = useRef(false);
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
@@ -25,14 +25,14 @@ export function useOpenRgbDpiStages(deviceId: string, enabled: boolean) {
     const mine = ++seq.current;
     const next = await fetchDpiStages(deviceId).catch(() => null);
     if (!mounted.current || mine !== seq.current) return;
-    editable.current = next?.editable === true;
+    notEditable.current = next != null && next.editable === false;
     setState(next);
   }, [deviceId]);
 
   useEffect(() => {
     if (enabled) void refresh();
   }, [enabled, refresh]);
-  useTopicCallback('lighting', enabled, () => { if (editable.current) void refresh(); });
+  useTopicCallback('lighting', enabled, () => { if (!notEditable.current) void refresh(); });
 
   const send = useCallback(async (call: () => Promise<DpiStagesWrite>) => {
     const mine = ++writeSeq.current;
@@ -40,7 +40,7 @@ export function useOpenRgbDpiStages(deviceId: string, enabled: boolean) {
     if (res.ok && mounted.current && mine === writeSeq.current) {
       // The newest write's answer is fresher than any fetch begun before it.
       seq.current++;
-      editable.current = res.state.editable === true;
+      notEditable.current = res.state.editable === false;
       setState(res.state);
     }
     return res;

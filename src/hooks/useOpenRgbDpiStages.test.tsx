@@ -41,6 +41,16 @@ describe('useOpenRgbDpiStages', () => {
     expect(api.fetchDpiStages).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps refetching on a broadcast after a failed first fetch', async () => {
+    api.fetchDpiStages.mockResolvedValueOnce(null).mockResolvedValue(state(1000));
+    const { result } = renderHook(() => useOpenRgbDpiStages('d', true));
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.state).toBeNull();
+    await act(async () => { topic.cb?.(); await Promise.resolve(); });
+    expect(api.fetchDpiStages).toHaveBeenCalledTimes(2);
+    expect(result.current.state?.editable).toBe(true);
+  });
+
   it('keeps refetching on a broadcast for an editable mouse', async () => {
     api.fetchDpiStages.mockResolvedValue(state(1000));
     renderHook(() => useOpenRgbDpiStages('d', true));
