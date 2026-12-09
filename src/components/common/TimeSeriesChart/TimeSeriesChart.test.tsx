@@ -770,6 +770,11 @@ describe('TimeSeriesChart', () => {
       expect(plotLeft(v => `${Math.round(v)}C`)).toBe(56);
     });
 
+    it('honors a shared minimum lane on the left axis', () => {
+      const { container } = render(<TimeSeriesChart series={makeSeries()} {...baseProps} minLeftGutterPx={90} />);
+      expect(container.querySelector('line[stroke="var(--border)"]')!.getAttribute('x1')).toBe('90');
+    });
+
     it('widens the lane so a long tick label is not cropped', () => {
       expect(plotLeft(v => `${Math.round(v)}.0 ms and more`)).toBeGreaterThan(56);
     });

@@ -3,7 +3,7 @@ import { Activity, Download, Trash2 } from 'lucide-react';
 import { Card } from '../../../components/common/Card/Card';
 import { Button } from '../../../components/common/Button/Button';
 import { TimeSeriesChart } from '../../../components/common/TimeSeriesChart/TimeSeriesChart';
-import type { TimeSeriesPoint } from '../../../components/common/TimeSeriesChart/timeSeriesChartUtils';
+import { axisGutterPx, yAxisTicks, type TimeSeriesPoint } from '../../../components/common/TimeSeriesChart/timeSeriesChartUtils';
 import {
   fetchGameReport,
   type FpsSession,
@@ -56,6 +56,11 @@ export function SessionCapture({ session, reportId, fallback, onDelete }: {
   // A chart with no data is dropped here, so an old report without frametime
   // series leaves no empty slot or stray gap.
   const shown = charts.filter(spec => spec.series.some(s => pointsOf(report, s.id, spec.convert).length > 0));
+  // One left lane for every chart, sized to the widest tick label among them, so the plot edges line up.
+  const leftLanePx = axisGutterPx(shown.flatMap(spec => {
+    const series = spec.series.map(s => ({ id: s.id, name: s.id, color: s.color, points: pointsOf(report, s.id, spec.convert) })).filter(s => s.points.length > 0);
+    return yAxisTicks(series, spec.yDomain, REPORT_Y_TICKS).map(spec.format);
+  }), 0);
   const wide = shown.filter(spec => spec.height !== undefined);
   const grid = shown.filter(spec => spec.height === undefined);
 
@@ -93,10 +98,10 @@ export function SessionCapture({ session, reportId, fallback, onDelete }: {
       </Card>
       {report.away.length > 0 && <p className={styles.reportNote}>{t('frames.reports.awayNote')}</p>}
       <div className={styles.reportCharts}>
-        {wide.map(spec => <ReportChart key={spec.titleKey} report={report} spec={spec} timeFormat={timeFormat} />)}
+        {wide.map(spec => <ReportChart key={spec.titleKey} report={report} spec={spec} timeFormat={timeFormat} leftLanePx={leftLanePx} />)}
         {grid.length > 0 && (
           <div className={styles.reportGrid}>
-            {grid.map(spec => <ReportChart key={spec.titleKey} report={report} spec={spec} timeFormat={timeFormat} />)}
+            {grid.map(spec => <ReportChart key={spec.titleKey} report={report} spec={spec} timeFormat={timeFormat} leftLanePx={leftLanePx} />)}
           </div>
         )}
       </div>
@@ -123,7 +128,7 @@ function CaptureStat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ReportChart({ report, spec, timeFormat }: { report: GameReport; spec: ChartSpec; timeFormat: TimeFormat }) {
+function ReportChart({ report, spec, timeFormat, leftLanePx }: { report: GameReport; spec: ChartSpec; timeFormat: TimeFormat; leftLanePx: number }) {
   const { t } = useTranslation();
   const series = spec.series
     .map(s => ({ id: s.id, name: t(s.nameKey), color: s.color, points: pointsOf(report, s.id, spec.convert) }))
@@ -138,6 +143,8 @@ function ReportChart({ report, spec, timeFormat }: { report: GameReport; spec: C
         bands={report.away.map(b => ({ startT: b.startUtcMs, endT: b.endUtcMs, color: 'var(--text-dim)' }))}
         valueFormat={spec.format}
         yDomain={spec.yDomain}
+        yTickCount={REPORT_Y_TICKS}
+        minLeftGutterPx={leftLanePx}
         xTickCount={REPORT_TICKS}
         xTickFormat={reportTickFormat(report.endedUtcMs - report.startedUtcMs, REPORT_TICKS, timeFormat)}
       />
@@ -158,6 +165,8 @@ function pointsOf(report: GameReport, id: string, convert?: (v: number) => numbe
 }
 
 const REPORT_TICKS = 3;
+// Matches TimeSeriesChart's own default y tick count, stated so the shared lane is measured on the ticks the charts draw.
+const REPORT_Y_TICKS = 5;
 const GRID_CHART_HEIGHT = 160;
 
 function chartSpecs(numberFormat: NumberFormat, tempUnit: TempUnit): ChartSpec[] {

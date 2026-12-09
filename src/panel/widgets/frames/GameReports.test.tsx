@@ -155,6 +155,21 @@ describe('SessionCapture', () => {
     expect(screen.queryByText('frames.reports.chart.clock')).not.toBeInTheDocument();
   });
 
+  it('gives every chart the same plot left edge, sized to the widest axis label', async () => {
+    fetchGameReportMock.mockResolvedValue({
+      ...report,
+      series: { fps: [140, 150, 160], 'cpu.load': [10, 20, 30], 'cpu.clock': [4000, 4250, 4500], 'ram.used': [100000, 200000, 400000] },
+    });
+    const { container } = renderCapture();
+    await screen.findByText('frames.reports.chart.fps');
+    const edges = Array.from(container.querySelectorAll('svg'))
+      .map(svg => svg.querySelector('line[stroke="var(--border)"]')?.getAttribute('x1'))
+      .filter((x): x is string => x !== undefined && x !== null);
+    expect(edges.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(edges).size).toBe(1);
+    expect(Number(edges[0])).toBeGreaterThan(56);
+  });
+
   it('omits the frametime chart for an older report without that series', async () => {
     renderCapture();
     await screen.findByText('176°F');

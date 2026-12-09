@@ -16,8 +16,8 @@ import {
   medianSpacingMs,
   medianSpacingOfPoints,
   nearestPoint,
-  niceTicks,
   axisGutterPx,
+  yAxisTicks,
   resolveValueDomain,
   ribbonOpacityFraction,
   splitIntoSegments,
@@ -104,6 +104,8 @@ export interface TimeSeriesChartProps {
   xTickFormat: (t: number) => string;
   xTickCount?: number;
   yTickCount?: number;
+  /** A floor for the left y-axis lane width (px), so sibling charts can share one plot edge; ignored when the axis is on the right. */
+  minLeftGutterPx?: number;
   /** Short labels for the tooltip's avg/max rows (e.g. "Avg" / "Max"), translated by the caller.
    *  Omit both for a chart whose series hold one value per point: the tooltip then shows that value alone. */
   avgLabel?: string;
@@ -276,7 +278,7 @@ function EventClusterTooltipBody({ events, render }: { events: readonly Timeline
 }
 
 export function TimeSeriesChart({
-  series, height = 260, valueFormat, xTickFormat, xTickCount = 5, yTickCount = 5,
+  series, height = 260, valueFormat, xTickFormat, xTickCount = 5, yTickCount = 5, minLeftGutterPx,
   avgLabel, maxLabel, bands, thresholds, showLegend = true, activeSeriesId, onSeriesSelect, domain, tooltipExtra, yDomain,
   fillGradient = false, hideSeriesRows = false, onRangeSelect, stepSeconds, tooltipHeaderExtra, onWheelZoom, wheelZoomNeedsModifier = false,
   events, onEventClick, onAddEventAt, renderEventTooltip,
@@ -293,10 +295,10 @@ export function TimeSeriesChart({
   // ribbon's fill and value label. Dropping ticks under minV removes only
   // ones with no line data to reference in the first place.
   // The same goes for a tick rounded above maxV: its y sits over the plot's top edge, where its label clips.
-  const yTicks = useMemo(() => niceTicks(minV, maxV, yTickCount).filter(tick => tick >= minV && tick <= maxV), [minV, maxV, yTickCount]);
+  const yTicks = useMemo(() => yAxisTicks(series, yDomain, yTickCount), [series, yDomain, yTickCount]);
   // The lane grows past its default when the widest tick label would not fit,
   // so a wide value (e.g. a four-digit millisecond hitch) is never cropped.
-  const axisPx = axisGutterPx(yTicks.map(valueFormat), yAxisSide === 'right' ? CHART_PAD_RIGHT_AXIS.right : CHART_PAD.left);
+  const axisPx = axisGutterPx(yTicks.map(valueFormat), yAxisSide === 'right' ? CHART_PAD_RIGHT_AXIS.right : Math.max(CHART_PAD.left, minLeftGutterPx ?? 0));
   const basePad = yAxisSide === 'right' ? { ...CHART_PAD_RIGHT_AXIS, right: axisPx } : { ...CHART_PAD, left: axisPx };
   // `events` passed at all (even []) reserves the lane's space, so the
   // layout doesn't jump as events come and go while panning/zooming - only
