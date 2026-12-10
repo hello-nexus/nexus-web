@@ -22,6 +22,7 @@ import { resolveSelectedFrame, type FanRoleMap, type HistoryMetric } from '../pa
 import type { MetricHistorySeries } from '../api/monitoringHistory';
 import type { ReportMonitoring } from './payload';
 import type { ReportPayload, ReportSpecs } from './payload';
+import { fillAppGaps } from '../panel/widgets/monitoring/page/appWindowHelpers';
 import { appUsageValues, appsInWindow, memoryTotalMbOf } from './reportApps';
 import { unpackMonitoring } from './historyPack';
 import { staticHistory, useReportViewport, type ReportViewport } from './staticHistory';
@@ -130,12 +131,22 @@ function MonitoringTab({ metric, payload, monitoring, viewport }: { metric: Hist
     () => new Map(monitoring.fanRoles.map(f => [f.id, { role: f.role, name: f.name }])),
     [monitoring.fanRoles],
   );
+  // The page gap-fills every app window once per response; the file holds the raw points.
   const appsWindow = useMemo(
-    () => ({ apps: monitoring.apps[metric] ?? [], loading: false, supported: true, mocked: false, ready: true }),
+    () => ({ apps: (monitoring.apps[metric] ?? []).map(a => ({ ...a, points: fillAppGaps(a.points) })), loading: false, supported: true, mocked: false, ready: true }),
     [monitoring.apps, metric],
   );
 
-  const processItems = useMemo(() => appsInWindow(appsWindow.apps, history.domain, payload.gameName), [appsWindow.apps, history.domain, payload.gameName]);
+  // A click pins the frame, as on the page; a pin that leaves the viewed window is forgotten, as there.
+  const [clickedFrameMs, setClickedFrameMs] = useState<number | null>(null);
+  const { selectedFrameMs, isPinned } = resolveSelectedFrame(clickedFrameMs, history.domain);
+  if (clickedFrameMs !== null && !isPinned) setClickedFrameMs(null);
+  const clearSnapshot = useCallback(() => setClickedFrameMs(null), []);
+
+  const processItems = useMemo(
+    () => appsInWindow(appsWindow.apps, history.domain, selectedFrameMs, payload.gameName, monitoring.appsUnion === true),
+    [appsWindow.apps, history.domain, selectedFrameMs, payload.gameName, monitoring.appsUnion],
+  );
   const [selectedApp, setSelectedApp] = useState<string | null>(null);
   const selectApp = useCallback((name: string) => setSelectedApp(prev => (prev === name ? null : name)), []);
   const memoryTotalMb = useMemo(() => memoryTotalMbOf(specs?.memory), [specs?.memory]);
@@ -145,10 +156,6 @@ function MonitoringTab({ metric, payload, monitoring, viewport }: { metric: Hist
     if (metric === 'storage' || metric === 'network') return (v: number) => formatRate(v, numberFormat);
     return (v: number) => localizeNumbers(`${Math.round(v)}%`, numberFormat);
   }, [metric, numberFormat]);
-
-  // A click pins the snapshot line, as on the page; the report has no live edge to fall back to.
-  const [clickedFrameMs, setClickedFrameMs] = useState<number | null>(null);
-  const { selectedFrameMs } = resolveSelectedFrame(clickedFrameMs, history.domain);
 
   // The page's title row names the hardware on CPU, GPU and Memory, and the tab itself on the rest.
   const title = metric === 'cpu' ? (specs?.cpu ?? '')
@@ -160,13 +167,12 @@ function MonitoringTab({ metric, payload, monitoring, viewport }: { metric: Hist
     if (!selectedApp) return null;
     const app = appsWindow.apps.find(a => a.name === selectedApp);
     const points = app?.points.filter(p => p.t >= history.domain[0] && p.t <= history.domain[1]) ?? [];
-    const item = processItems.find(i => i.name === selectedApp);
     return {
-      tiles: buildUsageTiles(appUsageValues(monitoring.apps, selectedApp, history.domain), metric, t, numberFormat),
-      chart: app && item && points.length >= 2 ? { points, avg: item.current, max: app.max } : null,
+      tiles: buildUsageTiles(appUsageValues(monitoring.apps, selectedApp, selectedFrameMs), metric, t, numberFormat),
+      chart: app && points.length >= 2 ? { points, avg: app.avg, max: app.max } : null,
       info: monitoring.appInfo?.[selectedApp] ?? null,
     };
-  }, [selectedApp, appsWindow.apps, processItems, monitoring.apps, monitoring.appInfo, history.domain, metric, t, numberFormat]);
+  }, [selectedApp, appsWindow.apps, monitoring.apps, monitoring.appInfo, history.domain, selectedFrameMs, metric, t, numberFormat]);
 
   return (
     <div className={monitoringStyles.metricLayout}>
@@ -203,6 +209,8 @@ function MonitoringTab({ metric, payload, monitoring, viewport }: { metric: Hist
               onSelectProcess={selectApp}
               selectedProcessName={selectedApp}
               showChevron={false}
+              snapshotAtMs={isPinned ? selectedFrameMs : null}
+              onClearSnapshot={clearSnapshot}
             />
           </div>
         )}

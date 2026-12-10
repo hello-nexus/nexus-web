@@ -1,43 +1,47 @@
 import { describe, expect, it } from 'vitest';
-import { appsInWindow, memoryTotalMbOf } from './reportApps';
+import { appUsageValues, appsInWindow, memoryTotalMbOf } from './reportApps';
 
 const app = (name: string, ...avgs: number[]) => ({
-  name, avg: 0, max: 0, points: avgs.map((avg, i) => ({ t: i * 1000, avg })),
+  name, avg: 7, max: 0, points: avgs.map((avg, i) => ({ t: i * 1000, avg })),
 });
+const win: [number, number] = [0, 5000];
 
 describe('appsInWindow', () => {
-  it('averages the points inside the window', () => {
-    const [item] = appsInWindow([app('a', 10, 20, 30, 40)], [1000, 2000], 'Game');
-    expect(item.current).toBe(25);
+  it('reads the value at the selected frame and the sparkline inside the window', () => {
+    const [item] = appsInWindow([app('a', 10, 20, 30, 40)], [1000, 2000], 2000, 'Game', true);
+    expect(item.current).toBe(30);
     expect(item.values).toEqual([20, 30]);
   });
 
   it('drops an app with no points in the window', () => {
-    expect(appsInWindow([app('a', 10), app('b', 1, 2, 3)], [2000, 3000], 'Game').map(i => i.name)).toEqual(['b']);
+    expect(appsInWindow([app('a', 10), app('b', 1, 2, 3)], [2000, 3000], 2000, 'Game', true).map(i => i.name)).toEqual(['b']);
   });
-});
-
-describe('appsInWindow grouping', () => {
-  const win: [number, number] = [0, 5000];
 
   it('uses the exported flag', () => {
-    const items = appsInWindow([{ ...app('chrome', 1), isApp: true }, { ...app('svchost', 1), isApp: false }], win, 'Game');
+    const items = appsInWindow([{ ...app('chrome', 1), isApp: true }, { ...app('svchost', 1), isApp: false }], win, 0, 'Game', true);
     expect(items.map(i => i.isApp)).toEqual([true, false]);
   });
 
   it('counts the game as an app when the report carries no flags', () => {
-    const items = appsInWindow([app('Game-Win64-Shipping', 1), app('System', 1)], win, 'Game');
+    const items = appsInWindow([app('Game-Win64-Shipping', 1), app('System', 1)], win, 0, 'Game', true);
     expect(items.map(i => i.isApp)).toEqual([true, false]);
   });
 
-  it('falls back to the first row when no name matches the game', () => {
-    const items = appsInWindow([app('SWGR-Win64-Shipping', 1), app('System', 1)], win, 'Star Wars: Galactic Racer');
+  it('treats the first row of a report from before the union as the game', () => {
+    const items = appsInWindow([app('SWGR-Win64-Shipping', 1), app('System', 1)], win, 0, 'Star Wars: Galactic Racer', false);
     expect(items.map(i => i.isApp)).toEqual([true, false]);
   });
 
   it('does not guess once the report carries flags', () => {
-    const items = appsInWindow([{ ...app('Game-Win64-Shipping', 1), isApp: false }, { ...app('Gamer', 1), isApp: true }], win, 'Game');
+    const items = appsInWindow([{ ...app('Game-Win64-Shipping', 1), isApp: false }, { ...app('Gamer', 1), isApp: true }], win, 0, 'Game', true);
     expect(items.map(i => i.isApp)).toEqual([false, true]);
+  });
+});
+
+describe('appUsageValues', () => {
+  it('gives a figure only for the tabs that list the app, at the selected frame', () => {
+    const values = appUsageValues({ cpu: [app('a', 10, 20)], memory: [app('b', 5)] }, 'a', 1000);
+    expect(values).toEqual({ cpu: 20 });
   });
 });
 

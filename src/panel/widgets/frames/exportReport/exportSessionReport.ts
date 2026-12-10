@@ -77,7 +77,6 @@ export async function exportSessionReport(input: ExportInput): Promise<boolean> 
     report?.endedUtcMs ?? session.endedUtcMs,
     rawSpecs?.pcName ?? '',
     rawSpecs?.primaryGpu ?? '',
-    gameName,
     undefined,
     liveAppFlags(),
   );

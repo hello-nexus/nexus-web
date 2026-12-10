@@ -54,10 +54,43 @@ export function unpackPoints(packed: PackedPoints): MetricHistoryPoint[] {
 const packSeries = (s: MetricHistorySeries): PackedSeries => ({ id: s.id, kind: s.kind, name: s.name, adapterLuid: s.adapterLuid, p: packPoints(s.points) });
 const unpackSeries = (s: PackedSeries): MetricHistorySeries => ({ id: s.id, kind: s.kind, name: s.name, adapterLuid: s.adapterLuid, points: unpackPoints(s.p) });
 
-const packApp = (a: AppWindowSeries): PackedApp => ({ name: a.name, startedAtMs: a.startedAtMs, avg: a.avg, max: a.max, vramAvgMb: a.vramAvgMb, isApp: a.isApp, p: packPoints(a.points) });
+// Runs of the same non-negative value as [-count, value]: an idle app is a stretch of zeros on a regular grid.
+const MIN_RUN = 3;
+export function packRuns(values: readonly number[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < values.length;) {
+    let j = i;
+    while (j < values.length && values[j] === values[i]) j++;
+    if (j - i >= MIN_RUN) out.push(-(j - i), values[i]);
+    else for (let k = i; k < j; k++) out.push(values[k]);
+    i = j;
+  }
+  return out;
+}
+
+export function unpackRuns(packed: readonly number[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < packed.length; i++) {
+    if (packed[i] < 0) {
+      const value = packed[++i];
+      for (let k = 0; k < -packed[i - 1]; k++) out.push(value);
+    } else {
+      out.push(packed[i]);
+    }
+  }
+  return out;
+}
+
+const packAppPoints = (points: AppWindowSeries['points']): PackedPoints => {
+  const p = packPoints(points);
+  return { ...p, dt: packRuns(p.dt), avg: packRuns(p.avg), runs: true };
+};
+const unpackAppPoints = (p: PackedPoints) => unpackPoints(p.runs ? { ...p, dt: unpackRuns(p.dt), avg: unpackRuns(p.avg) } : p);
+
+const packApp = (a: AppWindowSeries): PackedApp => ({ name: a.name, startedAtMs: a.startedAtMs, avg: a.avg, max: a.max, vramAvgMb: a.vramAvgMb, isApp: a.isApp, p: packAppPoints(a.points) });
 const unpackApp = (a: PackedApp): AppWindowSeries => ({
   name: a.name, startedAtMs: a.startedAtMs, avg: a.avg, max: a.max, vramAvgMb: a.vramAvgMb, isApp: a.isApp,
-  points: unpackPoints(a.p).map(p => ({ t: p.t, avg: p.avg })),
+  points: unpackAppPoints(a.p).map(p => ({ t: p.t, avg: p.avg })),
 });
 
 const mapRecord = <T, U>(rec: Partial<Record<string, T>>, fn: (v: T) => U): Partial<Record<string, U>> =>

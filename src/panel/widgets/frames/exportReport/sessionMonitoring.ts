@@ -3,39 +3,22 @@ import { fetchFanChannels } from '../../../../api/cooling';
 import { fetchMonitoringHistory, type MetricHistoryFetchResult, type MetricHistorySeries } from '../../../../api/monitoringHistory';
 import { fetchMonitoringHistoryApps } from '../../../../api/monitoringHistoryApps';
 import { fetchMonitoringProcessInfo } from '../../../../api/monitoringProcessInfo';
-import type { AppWindowSeries } from '../../../../api/monitoringHistoryApps';
 import type { AppInfo, PackedMonitoring, ReportMonitoring } from '../../../../reportViewer/payload';
 import { packMonitoring } from '../../../../reportViewer/historyPack';
 import { monitoringViewerTabs } from '../../../../reportViewer/viewerTabs';
-import { fillAppGaps } from '../../monitoring/page/appWindowHelpers';
+import { HOVER_TOP_APPS, appsInHoverTopAtAnyMoment, fillAppGaps } from '../../monitoring/page/appWindowHelpers';
+import { quantize } from '../../../../reportViewer/historyPack';
 import { appsSeriesParamFor, seriesQueryFor, type HistoryMetric } from '../../monitoring/page/metricHistoryHelpers';
-import { looselyMatchesGame, normalizeName } from '../../../../reportViewer/gameMatch';
 import { scrub } from './reportSpecs';
 
 /** The service's ceiling on points per history response (its MaxMaxPoints): the finest step it will give a span. */
 export const FINEST_MAX_POINTS = 2_000;
-// The page's own ask for the per-app windows.
-const APPS_MAX_POINTS = 100;
+// The service's ceiling for per-app points: the finest the page can get from it at any zoom (raw samples are 5 s apart).
+const APPS_MAX_POINTS = 2_000;
 // The page's own ask for the sessions that mask the FPS overlay.
 const SESSION_LIMIT = 5_000;
 
 const METRICS: readonly HistoryMetric[] = ['cpu', 'gpu', 'memory', 'storage', 'network'];
-
-// Apps kept beside the game for each tab's hover rows.
-export const TOP_OTHER_APPS = 5;
-
-
-/** The game's own process plus the busiest few others by the tab metric; every other process name is dropped. */
-export function trimApps(apps: readonly AppWindowSeries[], gameName: string): AppWindowSeries[] {
-  const game = normalizeName(gameName);
-  const exact = apps.filter(a => game.length > 0 && normalizeName(a.name) === game);
-  // Without an exact match the busiest process whose name contains the game's (or the reverse) stands in,
-  // never several, so a short or generic title cannot pull unrelated processes in.
-  const loose = apps.filter(a => looselyMatchesGame(a.name, gameName)).sort((x, y) => y.avg - x.avg);
-  const gameApp = exact[0] ?? loose[0];
-  const others = apps.filter(a => a !== gameApp).sort((x, y) => y.avg - x.avg).slice(0, TOP_OTHER_APPS);
-  return gameApp ? [{ ...gameApp, isApp: true }, ...others] : others;
-}
 
 export interface SessionMonitoringDeps {
   history: typeof fetchMonitoringHistory;
@@ -67,7 +50,6 @@ export async function fetchSessionMonitoring(
   to: number,
   hostname: string,
   primaryGpu: string,
-  gameName: string,
   deps: SessionMonitoringDeps = DEFAULT_DEPS,
   // Name to foreground-app flag from the live process list, which the history endpoint does not carry.
   appFlags: ReadonlyMap<string, boolean> = new Map(),
@@ -108,10 +90,15 @@ export async function fetchSessionMonitoring(
   METRICS.forEach((metric, i) => {
     const data = apps[i].data && !apps[i].mocked && apps[i].data!.supported ? apps[i].data! : null;
     if (!data || !tabs[metric]) return;
-    const kept = trimApps(data.apps, gameName);
+    // Quantized first, so the ranking below sees the values the report keeps.
+    const raw = data.apps.map(app => ({ ...app, points: app.points.map(p => ({ t: p.t, avg: quantize(p.avg) })) }));
+    // The page ranks the gap-filled series; the file keeps the raw points and the viewer fills them again.
+    const filled = raw.map(app => ({ ...app, points: fillAppGaps(app.points) }));
+    const keep = new Set(appsInHoverTopAtAnyMoment(filled, HOVER_TOP_APPS).map(a => a.name));
+    const kept = raw.filter(app => keep.has(app.name));
     for (const app of kept) infoNames.add(app.name);
     appsByMetric[metric] = kept
-      .map(app => ({ ...app, isApp: app.isApp ?? appFlags.get(app.name), name: clean(app.name), points: fillAppGaps(app.points) }))
+      .map(app => ({ ...app, isApp: app.isApp ?? appFlags.get(app.name), name: clean(app.name) }))
       .filter(app => app.name.length > 0);
   });
 
@@ -139,6 +126,7 @@ export async function fetchSessionMonitoring(
     fps: usable(fpsResult)?.series.find(s => s.kind === 'fps')?.points ?? [],
     fpsSessions: sessions?.sessions ?? [],
     apps: appsByMetric,
+    appsUnion: true,
     ...(Object.keys(appInfo).length > 0 ? { appInfo } : {}),
     fanRoles: (fans?.channels ?? []).flatMap(ch => {
       const role = ch.role;

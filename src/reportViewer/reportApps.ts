@@ -1,21 +1,33 @@
 import type { AppWindowSeries } from '../api/monitoringHistoryApps';
 import type { HistoryMetric } from '../panel/widgets/monitoring/page/metricHistoryHelpers';
 import type { ProcessUsageValues } from '../panel/widgets/monitoring/page/ProcessDetailView';
+import { currentAppValueMap, nearestAppValueAt } from '../panel/widgets/monitoring/page/appWindowHelpers';
 import { looselyMatchesGame } from './gameMatch';
 import type { ProcessListItem } from '../panel/widgets/monitoring/page/ProcessListSection';
 
-/** The apps list for the visible window: each app's mean over the points inside it, as the page's window query returns. A report from before the flag was exported counts the session's game as an app. */
-export function appsInWindow(apps: readonly AppWindowSeries[], [from, to]: readonly [number, number], gameName: string): ProcessListItem[] {
-  const items: ProcessListItem[] = [];
-  // Without flags the game is the process matching its name, else the exporter's first slot, which it reserves for the game.
+/**
+ * The list rows, as the page builds them from its window response: the sparkline is the app's points inside
+ * the window, the value is the app's value at the selected frame (nearest point, as currentAppValueMap reads it).
+ * A report from before the hover union carried no flags and reserved its first slot for the game, which then
+ * counts as an app.
+ */
+export function appsInWindow(
+  apps: readonly AppWindowSeries[], [from, to]: readonly [number, number], selectedFrameMs: number, gameName: string, union: boolean,
+): ProcessListItem[] {
+  const values = currentAppValueMap(apps, selectedFrameMs);
   const unflagged = apps.every(a => a.isApp === undefined);
-  const gameRow = apps.find(a => looselyMatchesGame(a.name, gameName)) ?? apps[0];
+  const gameRow = apps.find(a => looselyMatchesGame(a.name, gameName)) ?? (union ? undefined : apps[0]);
+  const items: ProcessListItem[] = [];
   for (const app of apps) {
     const points = app.points.filter(p => p.t >= from && p.t <= to);
     if (points.length === 0) continue;
-    const values = points.map(p => p.avg);
-    const isApp = app.isApp ?? (unflagged && app === gameRow);
-    items.push({ name: app.name, current: values.reduce((a, b) => a + b, 0) / values.length, values, isApp });
+    items.push({
+      name: app.name,
+      current: values.get(app.name) ?? app.avg,
+      values: points.map(p => p.avg),
+      startedAtMs: app.startedAtMs,
+      isApp: app.isApp ?? (unflagged && app === gameRow),
+    });
   }
   return items;
 }
@@ -28,14 +40,15 @@ export function memoryTotalMbOf(memorySpec: string | undefined): number | null {
 
 const TAB_VALUE: Partial<Record<HistoryMetric, keyof ProcessUsageValues>> = { cpu: 'cpu', memory: 'memory', gpu: 'gpu', storage: 'storage', network: 'network' };
 
-/** One app's usage figures for the detail panel: its mean over the window on each tab that lists it; a tab without it gives no figure. */
-export function appUsageValues(apps: Partial<Record<HistoryMetric, AppWindowSeries[]>>, name: string, window: readonly [number, number]): ProcessUsageValues {
+/** One app's usage figures at the selected frame, on each tab that lists it; a tab without it gives no figure. */
+export function appUsageValues(apps: Partial<Record<HistoryMetric, AppWindowSeries[]>>, name: string, selectedFrameMs: number): ProcessUsageValues {
   const values: ProcessUsageValues = {};
   for (const [metric, key] of Object.entries(TAB_VALUE) as [HistoryMetric, keyof ProcessUsageValues][]) {
     const app = apps[metric]?.find(a => a.name === name);
-    const item = app && appsInWindow([app], window, '')[0];
-    if (!item) continue;
-    values[key] = item.current;
+    if (!app) continue;
+    const value = nearestAppValueAt(app.points, selectedFrameMs);
+    if (value == null) continue;
+    values[key] = value;
     if (metric === 'gpu' && app.vramAvgMb != null) values.vram = app.vramAvgMb;
   }
   return values;

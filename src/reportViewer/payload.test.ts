@@ -7,10 +7,8 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 // Read only by the range-preset picker, which the report's session window never renders.
 const RANGE_CONTROL_KEYS = [
   'monitoring.history.rangeAriaLabel',
-  // The process list's live-only parts: the snapshot badge, the frozen notice, privacy icons and the Unsigned badge.
-  'monitoring.history.process.clearSnapshot',
+  // The process list's live-only parts: the frozen notice, privacy icons and the Unsigned badge.
   'monitoring.history.process.frozenNotice',
-  'monitoring.history.process.snapshotAt',
   'monitoring.privacy.icon.screen',
   'monitoring.privacy.since',
   'monitoring.privacy.until',

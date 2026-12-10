@@ -61,3 +61,12 @@ describe('packMonitoring', () => {
     expect(JSON.stringify(packMonitoring(m)).length).toBeLessThan(JSON.stringify(m).length * 0.6);
   });
 });
+
+describe('app runs', () => {
+  it('round-trips and packs an idle app small', async () => {
+    const { packRuns, unpackRuns } = await import('./historyPack');
+    const values = [0, 0, 0, 0, 0, 0, 5, 5, 7, 0, 0, 0, 0];
+    expect(unpackRuns(packRuns(values))).toEqual(values);
+    expect(packRuns(new Array(720).fill(0))).toEqual([-720, 0]);
+  });
+});

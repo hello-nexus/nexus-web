@@ -46,6 +46,9 @@ export function currentAppValueMap(apps: readonly AppWindowSeries[], t: number):
   return map;
 }
 
+/** How many apps the hero chart's hover tooltip lists. */
+export const HOVER_TOP_APPS = 8;
+
 export interface HoverAppEntry {
   name: string;
   value: number;
@@ -66,6 +69,29 @@ export function topAppsAtHover(apps: readonly AppWindowSeries[], hoverT: number,
     if (value !== null) entries.push({ name: app.name, value, vramAvgMb: app.vramAvgMb });
   }
   return entries.sort((a, b) => b.value - a.value).slice(0, limit);
+}
+
+/**
+ * The apps topAppsAtHover can return for ANY hover instant: the union over every instant at which some
+ * app's nearest point changes (each app's midpoints between its own points) and every stretch between them.
+ * `apps` must be gap-filled the way the page fills them, since the page ranks the filled series. Input order
+ * is kept, so a tie ranks the same way on the kept subset as on the full list.
+ */
+export function appsInHoverTopAtAnyMoment<T extends AppWindowSeries>(apps: readonly T[], limit: number): T[] {
+  const cuts = new Set<number>();
+  for (const app of apps) {
+    for (let i = 1; i < app.points.length; i++) cuts.add((app.points[i - 1].t + app.points[i].t) / 2);
+  }
+  const sorted = [...cuts].sort((a, b) => a - b);
+  // Each cut itself (a tie picks the earlier point) and one instant inside every stretch between cuts.
+  const probes: number[] = sorted.length === 0 ? [apps.reduce((m, a) => (a.points.length ? a.points[0].t : m), 0)] : [sorted[0] - 1, sorted[sorted.length - 1] + 1];
+  for (let i = 0; i < sorted.length; i++) {
+    probes.push(sorted[i]);
+    if (i + 1 < sorted.length) probes.push((sorted[i] + sorted[i + 1]) / 2);
+  }
+  const keep = new Set<string>();
+  for (const t of probes) for (const e of topAppsAtHover(apps, t, limit)) keep.add(e.name);
+  return apps.filter(a => keep.has(a.name));
 }
 
 /** Maps a window-scoped apps response onto ProcessListSection's row shape -

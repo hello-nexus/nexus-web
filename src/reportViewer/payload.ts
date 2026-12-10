@@ -58,6 +58,8 @@ export interface ReportMonitoring {
   fpsSessions: FpsRangeSession[];
   /** `/monitoring/history/apps` for each tab, as the page asks for it. */
   apps: Partial<Record<HistoryMetric, AppWindowSeries[]>>;
+  /** True when each tab's apps are exactly those the hover tooltip can list at some instant (older reports kept the game plus the top 5). */
+  appsUnion?: boolean;
   /** Version, description and publisher of each listed app, by name. Never a path or hash. Absent in older reports. */
   appInfo?: Record<string, AppInfo>;
   /** Fans marked for the CPU or the GPU in Cooling, which decide the fan-speed ribbon; `id` is the history series id. */
@@ -72,6 +74,8 @@ export interface PackedPoints {
   step: number;
   dt: number[];
   avg: number[];
+  /** The per-app packs write `dt` and `avg` as runs (see historyPack.packRuns). */
+  runs?: boolean;
   /** Absent when the series has no separate peak (the per-app windows). */
   max?: number[];
 }
@@ -167,6 +171,7 @@ export const VIEWER_STRING_KEYS: readonly string[] = [
   'monitoring.history.rpm.hintCpu',
   'monitoring.history.rpm.hintGpu',
   'monitoring.history.rpm.markedFans',
+  'monitoring.history.process.clearSnapshot',
   'monitoring.history.process.group.apps',
   'monitoring.history.process.group.background',
   'monitoring.history.process.noMatches',
@@ -175,6 +180,7 @@ export const VIEWER_STRING_KEYS: readonly string[] = [
   'monitoring.history.process.sortAriaLabel',
   'monitoring.history.process.sortName',
   'monitoring.history.process.sortRecent',
+  'monitoring.history.process.snapshotAt',
   'monitoring.history.process.sortUsage',
   'monitoring.history.unsupported',
   'monitoring.history.upload',
