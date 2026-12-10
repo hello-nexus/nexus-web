@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WingmanStatus } from '../../../api/wingman';
-import { BILLING_ME_ACTIVE, BILLING_ME_EXHAUSTED, BILLING_ME_NONE } from '../../../api/billingMock';
-import { cloudListed, wingmanCloudState } from './wingmanCloud';
+import { BILLING_CONFIG, BILLING_ME_ACTIVE, BILLING_ME_CANCELED, BILLING_ME_COMPLIMENTARY, BILLING_ME_EXHAUSTED, BILLING_ME_NONE } from '../../../api/billingMock';
+import { cloudListed, wingmanCloudOffer, wingmanCloudState } from './wingmanCloud';
 
 const LOCAL = { id: 'ollama', label: 'Local', available: true, models: [{ id: 'q', label: 'Q' }] };
 const CLOUD = { id: 'nexus-cloud', label: 'Wingman Cloud', available: true, models: [{ id: 'm', label: 'M' }] };
@@ -130,5 +130,31 @@ describe('wingmanCloudState unavailable', () => {
   it('ignores a local-provider reason while Local is selected and the cloud one works', () => {
     const local = status({ provider: LOCAL.id, available: false, reason: 'model_downloading' });
     expect(cloudState({ status: local, signedIn: false, me: null }).unavailable).toBeNull();
+  });
+});
+
+describe('wingmanCloudOffer', () => {
+  const PLAN = BILLING_CONFIG.plans[0];
+
+  it('offers the one plan with Wingman Cloud to an account that may subscribe and lacks it or ran out', () => {
+    expect(wingmanCloudOffer(BILLING_ME_NONE, [PLAN], 'not_entitled')).toBe(PLAN);
+    expect(wingmanCloudOffer(BILLING_ME_CANCELED, [PLAN], 'not_entitled')).toBe(PLAN);
+    expect(wingmanCloudOffer(BILLING_ME_COMPLIMENTARY, [PLAN], 'allowance_exhausted')).toBe(PLAN);
+  });
+
+  it('offers nothing to an account that may not subscribe', () => {
+    expect(wingmanCloudOffer(BILLING_ME_ACTIVE, [PLAN], 'not_entitled')).toBeNull();
+    expect(wingmanCloudOffer(BILLING_ME_EXHAUSTED, [PLAN], 'allowance_exhausted')).toBeNull();
+  });
+
+  it.each(['signed_out', 'ai_disabled', 'offline', 'not_available'] as const)('offers nothing for %s, which a subscription does not fix', (reason) => {
+    expect(wingmanCloudOffer(BILLING_ME_NONE, [PLAN], reason)).toBeNull();
+  });
+
+  it('offers nothing when no plan, or more than one, carries Wingman Cloud', () => {
+    expect(wingmanCloudOffer(BILLING_ME_NONE, [], 'not_entitled')).toBeNull();
+    expect(wingmanCloudOffer(BILLING_ME_NONE, [{ ...PLAN, features: [] }], 'not_entitled')).toBeNull();
+    expect(wingmanCloudOffer(BILLING_ME_NONE, [PLAN, { ...PLAN, id: 'pro-year' }], 'not_entitled')).toBeNull();
+    expect(wingmanCloudOffer(BILLING_ME_NONE, [PLAN, { ...PLAN, id: 'other', features: [] }], 'not_entitled')).toBe(PLAN);
   });
 });

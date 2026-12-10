@@ -4,10 +4,9 @@ import { ServiceRequired } from '../../ServiceRequired';
 import type { ConnectionState } from '../../../../hooks/useServiceStatus';
 import type { UseCloudAccountsResult } from '../../../../hooks/useCloudAccounts';
 import { localServiceBackend } from '../../../../api/localServiceBackend';
-import { localBillingBackend } from '../../../../api/localBillingBackend';
 import { AccountSignedOut, type AccountSignedOutSubtab } from './AccountSignedOut';
 import { AccountSignedIn, type AccountSignedInTab } from './AccountSignedIn';
-import { useBillingAccess } from './useBillingAccess';
+import { useAppBilling } from '../../../../lib/appBilling';
 import { ViewHeader } from '../../../common/ViewHeader/ViewHeader';
 import type { TabDef } from '../../../common/Tabs/Tabs';
 import { useTranslation } from '../../../../lib/i18n';
@@ -79,13 +78,15 @@ export function AccountView({ serviceOnline, connectionState, accounts, tab, onT
   }, [accounts]);
 
   const account = accounts.activeAccountId != null ? accounts.activeAccount : null;
-  // Billing is compiled into dev-tools builds and internal alphas, and exists only for an account whose own
+  // Billing is switched on in dev-tools builds and internal alphas, and exists only for an account whose own
   // billing state says so; until that answers, and for everyone else, the page is the one without it: no tab,
-  // no request beyond that one read, and the billing route shows the Account tab.
+  // and the billing route shows the Account tab. The state is the app's (lib/appBilling), read once by the
+  // dashboard, so a change or a running checkout wait is the same on every page.
   const billingBuild = DEV_TOOLS || INTERNAL_ALPHA;
-  // Held here, above the tabs, so a change or a running checkout wait survives leaving the Billing tab.
-  const { access, controller } = useBillingAccess(localBillingBackend, billingBuild && serviceOnline && account ? account.accountId : null);
-  const billing = access.status === 'on' ? access : null;
+  const { access, controller } = useAppBilling();
+  const billing = billingBuild && serviceOnline && account && access.status === 'on' ? access : null;
+  // Opening the page reads the state again, so billing switched on for the account since the app started shows.
+  useEffect(() => { void controller.reload(); }, [controller]);
   const hasBilling = billing !== null;
 
   const tabs: TabDef[] = useMemo(() => [

@@ -51,7 +51,10 @@ const cloud = vi.hoisted(() => ({
   canOpenBilling: true,
   refresh: vi.fn(async () => {}),
 }));
-vi.mock('../../../hooks/useWingmanCloud', () => ({ useWingmanCloud: () => ({ ...cloud.state, canOpenBilling: cloud.canOpenBilling, refresh: cloud.refresh }) }));
+vi.mock('../../../hooks/useWingmanCloud', () => ({
+  useWingmanCloud: () => ({ ...cloud.state, canOpenBilling: cloud.canOpenBilling, billingReadAt: 0, refresh: cloud.refresh }),
+  useRefreshOnBillingChange: () => {},
+}));
 
 vi.mock('../../../api/aiIntegration', () => ({ fetchAssistantStatus: vi.fn(), loadModel: vi.fn(), unloadModel: vi.fn(), selectModel: vi.fn(), selectActiveModel: vi.fn() }));
 vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopic: () => null, useTopicCallback: () => undefined }));

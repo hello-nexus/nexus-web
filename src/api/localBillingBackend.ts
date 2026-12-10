@@ -4,7 +4,6 @@
 
 import { authFetchWithStatus } from './service';
 import { openExternalUrl } from '../sandbox/ui/openExternal';
-import { billingEpoch, noteBillingMe } from '../lib/proAccess';
 import {
   billingErrorCode,
   type BillingBackend, type BillingConfig, type BillingInvoice, type BillingMe, type BillingResult, type BillingUrl,
@@ -24,15 +23,6 @@ async function call<T>(path: string, method: 'GET' | 'POST', body?: unknown, tim
   }
 }
 
-// Every account state that comes back is recorded for the sidebar's PRO badge, unless the account signed out
-// or switched while the call was in flight.
-async function callMe(path: string, method: 'GET' | 'POST', body?: unknown, timeoutMs?: number): Promise<BillingResult<BillingMe>> {
-  const startedIn = billingEpoch();
-  const res = await call<BillingMe>(path, method, body, timeoutMs);
-  if (res.ok) noteBillingMe(res.data, startedIn);
-  return res;
-}
-
 const SURFACE = 'app';
 
 export const localBillingBackend: BillingBackend = {
@@ -43,16 +33,16 @@ export const localBillingBackend: BillingBackend = {
     return res.ok ? res.data : null;
   },
 
-  getMe: options => callMe('/me', 'GET', undefined, options?.timeoutMs),
+  getMe: options => call<BillingMe>('/me', 'GET', undefined, options?.timeoutMs),
 
   checkout: (planId, acceptedTermsVersion) =>
     call<BillingUrl>('/checkout', 'POST', { planId, surface: SURFACE, acceptedTermsVersion }),
 
-  cancel: () => callMe('/cancel', 'POST'),
+  cancel: () => call<BillingMe>('/cancel', 'POST'),
 
-  resume: () => callMe('/resume', 'POST'),
+  resume: () => call<BillingMe>('/resume', 'POST'),
 
-  withdraw: () => callMe('/withdraw', 'POST', { confirm: true }),
+  withdraw: () => call<BillingMe>('/withdraw', 'POST', { confirm: true }),
 
   paymentMethod: () => call<BillingUrl>('/payment-method', 'POST', { surface: SURFACE }),
 

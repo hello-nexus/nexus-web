@@ -21,7 +21,10 @@ vi.mock('../../../api/wingman', () => ({
 const cloud = vi.hoisted(() => ({
   state: { selected: false, usage: null, unavailable: null } as import('../WingmanPage/wingmanCloud').WingmanCloudState,
 }));
-vi.mock('../../../hooks/useWingmanCloud', () => ({ useWingmanCloud: () => ({ ...cloud.state, canOpenBilling: true, refresh: async () => {} }) }));
+vi.mock('../../../hooks/useWingmanCloud', () => ({
+  useWingmanCloud: () => ({ ...cloud.state, canOpenBilling: true, billingReadAt: 0, refresh: async () => {} }),
+  useRefreshOnBillingChange: () => {},
+}));
 
 vi.mock('./AiIntegrationSection', () => ({
   AiIntegrationSection: ({ children, afterMaster }: { children?: ReactNode; afterMaster?: ReactNode }) => <div>mcp-section{afterMaster}{children}</div>,

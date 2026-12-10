@@ -73,6 +73,8 @@ interface TopBarProps {
   onManageProfiles: () => void;
   // Profile dropdown's top account entry target (standalone Account page).
   onNavigateAccount: () => void;
+  /** Opens Account > Billing; passed only while billing exists for the signed-in account. */
+  onNavigateBilling?: () => void;
   // True only inside the Nexus Windows --app shell (custom caption buttons).
   isWindowsApp: boolean;
   // True only inside the Nexus macOS shell. The native traffic lights overlay
@@ -173,6 +175,7 @@ export function TopBar({
   onInstall,
   onManageProfiles,
   onNavigateAccount,
+  onNavigateBilling,
   isWindowsApp,
   isMacApp,
   fullscreenCapable,
@@ -345,6 +348,7 @@ export function TopBar({
                   onPreferencesChanged={onPreferencesChanged}
                   onNavigateSettings={onManageProfiles}
                   onNavigateAccount={onNavigateAccount}
+                  onNavigateBilling={onNavigateBilling}
                   accountAvatarUrl={cloudAccounts.activeAccount?.avatar?.small}
                   accountInitial={cloudAccounts.activeAccount?.username?.charAt(0).toUpperCase()}
                   accountUsername={cloudAccounts.activeAccount?.username}

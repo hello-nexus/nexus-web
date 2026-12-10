@@ -4,7 +4,7 @@ import {
   BILLING_ME_COMPLIMENTARY_SUBSCRIBED, BILLING_ME_NONE, BILLING_ME_PAST_DUE, BILLING_ME_TRIALING,
 } from '../../../../api/billingMock';
 import {
-  billingErrorMessage, billingView, cardBrandName, featureKeys, firstChargeAt, formatBillingDate, formatMoney,
+  billingErrorMessage, billingView, cardBrandName, clickwrapKey, featureKeys, firstChargeAt, formatBillingDate, formatMoney,
   hasLiveSubscription, invoiceStatusKey, isStripeUrl, priceLine, subscriptionStatus,
 } from './billingUtils';
 
@@ -41,6 +41,13 @@ describe('priceLine', () => {
   it('names the interval', () => {
     expect(priceLine(t, PLANS[0], 'en-US')).toBe('account.billing.price.month {"price":"$9.99"}');
     expect(priceLine(t, { ...PLANS[0], interval: 'year' }, 'en-US')).toBe('account.billing.price.year {"price":"$9.99"}');
+  });
+});
+
+describe('clickwrapKey', () => {
+  it('names the interval the charge recurs on', () => {
+    expect(clickwrapKey('month')).toBe('account.billing.clickwrap.month');
+    expect(clickwrapKey('year')).toBe('account.billing.clickwrap.year');
   });
 });
 

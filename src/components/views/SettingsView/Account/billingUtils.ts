@@ -40,12 +40,14 @@ const RENEWS_KEYS: Record<BillingInterval, string> = {
 
 export const renewsKey = (interval: BillingInterval): string => RENEWS_KEYS[interval] ?? RENEWS_KEYS.month;
 
-const CONSENT_KEYS: Record<BillingInterval, string> = {
-  month: 'account.billing.consent.month',
-  year: 'account.billing.consent.year',
+const CLICKWRAP_KEYS: Record<BillingInterval, string> = {
+  month: 'account.billing.clickwrap.month',
+  year: 'account.billing.clickwrap.year',
 };
 
-export const consentKey = (interval: BillingInterval): string => CONSENT_KEYS[interval] ?? CONSENT_KEYS.month;
+export const clickwrapKey = (interval: BillingInterval): string => CLICKWRAP_KEYS[interval] ?? CLICKWRAP_KEYS.month;
+
+export const TERMS_URL = 'https://hellonexus.com/terms';
 
 // The api's entitlement ids; one it adds later lists nothing until it has copy here.
 const FEATURE_KEYS: Record<string, string> = {

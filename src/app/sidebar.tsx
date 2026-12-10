@@ -4,7 +4,7 @@ import { ConflictWarningBadge } from '../components/common/Sidebar/ConflictWarni
 import { HoverTooltip } from '../components/common/HoverTooltip/HoverTooltip';
 import { NexusMark, NexusWordmark } from '../components/icons/NexusBrand';
 import { NexusProBadge } from '../components/icons/NexusProBadge';
-import { useHasProAccess } from '../lib/proAccess';
+import { useHasProAccess } from '../lib/appBilling';
 import { DEV_TOOLS } from '../lib/devTools';
 import { INTERNAL_ALPHA } from '../lib/internalAlpha';
 import { useUiSettings } from '../hooks/useUiSettings';

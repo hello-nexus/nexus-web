@@ -24,6 +24,23 @@
   display: flex;
   align-items: center;
   gap: var(--space-sm);
+
+  // The spinner keeps its size beside text that wraps.
+  > :first-child {
+    flex: 0 0 auto;
+  }
+}
+
+.waitingText {
+  display: flex;
+  flex-direction: column;
+}
+
+// The agreement line under a Subscribe button.
+.clickwrap {
+  @include text-body;
+  font-size: var(--type-small);
+  color: var(--text-dim);
 }
 
 // ── Plan offer ───────────────────────────────────────────────────────────────
@@ -59,23 +76,6 @@
   color: var(--text);
   margin: 0;
   padding-left: 1.2rem;
-}
-
-.consent {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-xs);
-  margin-top: var(--space-xs);
-}
-
-// A wrapped consent sentence keeps the box level with its first line.
-.consent .consentBox {
-  align-items: flex-start;
-
-  input {
-    margin-top: 0.15rem;
-  }
 }
 
 .link {

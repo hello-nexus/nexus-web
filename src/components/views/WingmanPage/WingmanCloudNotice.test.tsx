@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { WingmanCloudNotice, WingmanCloudUsageSummary } from './WingmanCloudNotice';
+import { WingmanCloudNotice, WingmanCloudUsageSummary, type WingmanCloudSubscribe } from './WingmanCloudNotice';
 import type { WingmanCloudNoticeReason } from './wingmanCloud';
+import { BILLING_CONFIG } from '../../../api/billingMock';
 
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({
@@ -50,6 +51,35 @@ describe('WingmanCloudNotice', () => {
     expect(screen.getByText('wingman.cloud.unavailable.signedOut')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'account.signIn.submit' }));
     expect(onOpenBilling).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('WingmanCloudNotice with a direct Subscribe', () => {
+  const offer = (overrides: Partial<WingmanCloudSubscribe> = {}): WingmanCloudSubscribe => ({
+    plan: BILLING_CONFIG.plans[0], firstChargeNote: null, busy: false, error: null, onSubscribe: vi.fn(), onOpenTerms: vi.fn(), ...overrides,
+  });
+
+  it.each(['notice', 'card'] as const)('%s: Subscribe takes the place of the Billing link, with the terms line and its link', (variant) => {
+    const onOpenBilling = vi.fn();
+    const subscribe = offer();
+    render(<WingmanCloudNotice unavailable={{ reason: 'not_entitled', resetsAt: null }} onOpenBilling={onOpenBilling} subscribe={subscribe} variant={variant} />);
+
+    expect(screen.getByText('wingman.cloud.unavailable.notEntitled')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'wingman.cloud.openBilling' })).toBeNull();
+    expect(screen.getByText('account.billing.clickwrap.month {"plan":"Nexus Pro","price":"$9.99"}')).toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'account.billing.subscribe' }));
+    expect(subscribe.onSubscribe).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('link', { name: 'account.billing.terms' }));
+    expect(subscribe.onOpenTerms).toHaveBeenCalledExactlyOnceWith('https://hellonexus.com/terms');
+    expect(onOpenBilling).not.toHaveBeenCalled();
+  });
+
+  it('shows the deferred first charge and a failed start', () => {
+    render(<WingmanCloudNotice unavailable={{ reason: 'not_entitled', resetsAt: null }} subscribe={offer({ firstChargeNote: 'first charge later', error: 'could not start' })} />);
+    expect(screen.getByText('first charge later')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('could not start');
   });
 });
 

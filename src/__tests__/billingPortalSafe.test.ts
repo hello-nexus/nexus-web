@@ -10,6 +10,8 @@ describe('the billing modules the Build portal mounts stay portal-safe', () => {
   it.each([
     'components/views/SettingsView/Account/AccountBillingSection.tsx',
     'components/views/SettingsView/Account/useBillingAccess.ts',
+    'components/views/SettingsView/Account/billingSession.ts',
+    'components/views/SettingsView/Account/BillingSubscribe.tsx',
     'components/views/SettingsView/Account/useBillingEnabled.ts',
     'components/icons/NexusProBadge.tsx',
     'api/directApiBackend.ts',

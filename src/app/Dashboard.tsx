@@ -132,7 +132,7 @@ import { isWindowsAppShell, isMacAppShell, postResizeStart, NEXUS_RESIZE_EDGES, 
 import { useWindowMaximized } from './useWindowMaximized';
 import { DEV_TOOLS } from '../lib/devTools';
 import { INTERNAL_ALPHA } from '../lib/internalAlpha';
-import { useProAccessLoader } from '../hooks/useProAccessLoader';
+import { useAppBilling, useAppBillingLoader } from '../lib/appBilling';
 import { requestLightingEffect } from '../lib/lightingIntent';
 import { OFFICIAL_BUILD } from '../lib/officialBuild';
 import styles from '../App.module.scss';
@@ -687,8 +687,9 @@ export function Dashboard() {
     }
     navigate('system', 'account');
   }, [cloudAccounts.activeAccount, navigate]);
-  // The sidebar's PRO badge: only builds that carry Billing ask, and only for a signed-in account.
-  useProAccessLoader(OFFICIAL_BUILD && (DEV_TOOLS || INTERNAL_ALPHA) && online ? cloudAccounts.activeAccountId : null);
+  // One billing read per signed-in account feeds the Billing tab, the Wingman Cloud surfaces and the PRO badge.
+  useAppBillingLoader(cloudAccounts.activeAccountId, online);
+  const billingOn = useAppBilling().access.status === 'on';
   // Signed out, the Account page shows its sign-in form on the same route and lands on Billing afterwards.
   const openBilling = useMemo(() => (OFFICIAL_BUILD ? () => navigate('system', 'account', 'billing') : undefined), [navigate]);
   // Refresh before navigating, or the Account page mounts signed-out for one round trip.
@@ -1204,6 +1205,7 @@ export function Dashboard() {
               onInstall={handleInstall}
               onManageProfiles={handleManageProfiles}
               onNavigateAccount={handleNavigateAccount}
+              onNavigateBilling={billingOn ? openBilling : undefined}
               isWindowsApp={isWindowsAppShell()}
               isMacApp={isMacAppShell()}
               fullscreenCapable={fullscreenCapable}

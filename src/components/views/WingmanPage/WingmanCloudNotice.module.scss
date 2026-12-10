@@ -25,3 +25,23 @@
   color: var(--warn);
   white-space: nowrap;
 }
+
+// The message with its agreement line (and any first-charge note or error) beneath it.
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.terms {
+  @include text-body;
+  font-size: var(--type-small);
+  color: var(--text-dim);
+}
+
+.cardTerms {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  text-align: center;
+}

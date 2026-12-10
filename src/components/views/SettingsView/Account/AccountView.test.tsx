@@ -1,6 +1,7 @@
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountView } from './AccountView';
+import { useAppBillingLoader } from '../../../../lib/appBilling';
 import { ToastProvider } from '../../../common/Toast/Toast';
 import type { UseCloudAccountsResult } from '../../../../hooks/useCloudAccounts';
 import type { UseSyncStatusResult } from '../../../../hooks/useSyncStatus';
@@ -77,9 +78,16 @@ const SYNC: UseSyncStatusResult = {
   refresh: vi.fn(),
 };
 
+/** Stands in for the dashboard, which points the app's billing state at the signed-in account. */
+function BillingLoader({ accountId }: { accountId: string | null }) {
+  useAppBillingLoader(accountId, true);
+  return null;
+}
+
 function renderView(tab: string | null, activeAccountId: string | null = null) {
   return render(
     <ToastProvider>
+      <BillingLoader accountId={activeAccountId} />
       <AccountView
         serviceOnline
         accounts={makeAccounts(activeAccountId)}
@@ -217,6 +225,7 @@ describe('AccountView billing tab', () => {
     billing.cancel.mockResolvedValue({ ok: true, data: BILLING_ME_CANCELING });
     const ui = (tab: string) => (
       <ToastProvider>
+        <BillingLoader accountId="acct-1" />
         <AccountView serviceOnline accounts={makeAccounts('acct-1')} sync={SYNC} tab={tab} onTabChange={vi.fn()} />
       </ToastProvider>
     );
@@ -232,6 +241,23 @@ describe('AccountView billing tab', () => {
     expect(await screen.findByRole('button', { name: 'account.billing.resume.button' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'account.billing.cancel.button' })).toBeNull();
     expect(billing.getMe).toHaveBeenCalledTimes(1);
+  });
+
+  it('opening the page reads again, so billing switched on for the account since the app started shows its tab', async () => {
+    billing.getMe.mockResolvedValue(enabled(false));
+    const ui = (page: boolean) => (
+      <ToastProvider>
+        <BillingLoader accountId="acct-1" />
+        {page && <AccountView serviceOnline accounts={makeAccounts('acct-1')} sync={SYNC} tab="billing" onTabChange={vi.fn()} />}
+      </ToastProvider>
+    );
+    const view = render(ui(false));
+    await act(async () => { await Promise.resolve(); });
+    billing.getMe.mockResolvedValue(enabled(true));
+
+    view.rerender(ui(true));
+    expect(await screen.findByRole('tab', { name: 'account.tab.billing' })).toBeInTheDocument();
+    expect(billing.getMe).toHaveBeenCalledTimes(2);
   });
 
   it('never reads billing while signed out', async () => {

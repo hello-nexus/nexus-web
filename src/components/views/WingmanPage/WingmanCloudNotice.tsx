@@ -1,5 +1,8 @@
 import { Button } from '../../common/Button/Button';
+import { InlineError } from '../../common/InlineError/InlineError';
 import { Notice } from '../../common/Notice/Notice';
+import type { BillingConfigPlan } from '../../../api/billingBackend';
+import { BillingClickwrap } from '../SettingsView/Account/BillingSubscribe';
 import { useTranslation } from '../../../lib/i18n';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { formatBillingDate } from '../SettingsView/Account/billingUtils';
@@ -15,16 +18,30 @@ const MESSAGE_KEYS: Record<WingmanCloudNoticeReason, string> = {
   offline: 'wingman.cloud.unavailable.offline',
 };
 
+/** A one-click subscribe in place of the Billing link: the plan, its agreement line and the state of the click. */
+export interface WingmanCloudSubscribe {
+  plan: BillingConfigPlan;
+  /** When the first charge is deferred (trial, complimentary period): the sentence saying so. */
+  firstChargeNote: string | null;
+  busy: boolean;
+  /** Translated copy for a start that failed. */
+  error: string | null;
+  onSubscribe: () => void;
+  onOpenTerms: (url: string) => void;
+}
+
 interface WingmanCloudNoticeProps {
   unavailable: WingmanCloudUnavailable;
   /** Opens Account > Billing, which shows the sign-in form to a signed-out user. Omitted where the app has no account page. */
   onOpenBilling?: () => void;
+  /** Goes straight to Checkout; takes the place of the Billing link. */
+  subscribe?: WingmanCloudSubscribe;
   /** 'card' stacks the message over a full-width button, for the setup screen's plan column. */
   variant?: 'notice' | 'card';
 }
 
 /** Why Wingman Cloud cannot run right now, with the way to fix it. */
-export function WingmanCloudNotice({ unavailable, onOpenBilling, variant = 'notice' }: WingmanCloudNoticeProps) {
+export function WingmanCloudNotice({ unavailable, onOpenBilling, subscribe, variant = 'notice' }: WingmanCloudNoticeProps) {
   const { t, language } = useTranslation();
   const { dateFormat } = useUnitPrefs();
   const date = formatBillingDate(unavailable.resetsAt, dateFormat, language);
@@ -32,22 +49,31 @@ export function WingmanCloudNotice({ unavailable, onOpenBilling, variant = 'noti
     ? t('wingman.cloud.unavailable.allowanceExhaustedUntil', { date })
     : t(MESSAGE_KEYS[unavailable.reason]);
   const label = unavailable.reason === 'signed_out' ? t('account.signIn.submit') : t('wingman.cloud.openBilling');
+  const terms = subscribe && (
+    <>
+      <BillingClickwrap plan={subscribe.plan} onOpenTerms={subscribe.onOpenTerms} className={styles.terms} />
+      {subscribe.firstChargeNote && <span className={styles.terms}>{subscribe.firstChargeNote}</span>}
+      {subscribe.error && <InlineError>{subscribe.error}</InlineError>}
+    </>
+  );
 
   if (variant === 'card') {
     return (
       <div className={styles.card} role="status">
         <span className={styles.message}>{message}</span>
-        {onOpenBilling && <Button tone="accent" size="lg" block onClick={onOpenBilling}>{label}</Button>}
+        {subscribe
+          ? <Button tone="accent" size="lg" block loading={subscribe.busy} onClick={subscribe.onSubscribe}>{t('account.billing.subscribe')}</Button>
+          : onOpenBilling && <Button tone="accent" size="lg" block onClick={onOpenBilling}>{label}</Button>}
+        {terms && <span className={styles.cardTerms}>{terms}</span>}
       </div>
     );
   }
+  const action = subscribe
+    ? <Button size="sm" tone="accent" loading={subscribe.busy} onClick={subscribe.onSubscribe}>{t('account.billing.subscribe')}</Button>
+    : onOpenBilling ? <Button size="sm" tone="accent" onClick={onOpenBilling}>{label}</Button> : undefined;
   return (
-    <Notice
-      tone="warning"
-      role="status"
-      actions={onOpenBilling ? <Button size="sm" tone="accent" onClick={onOpenBilling}>{label}</Button> : undefined}
-    >
-      {message}
+    <Notice tone="warning" role="status" actions={action}>
+      {terms ? <span className={styles.stack}><span>{message}</span>{terms}</span> : message}
     </Notice>
   );
 }

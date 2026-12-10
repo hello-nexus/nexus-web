@@ -11,7 +11,7 @@ describe('the panel carries no billing', () => {
   });
 
   it('reaches no billing, subscription, PRO badge or Wingman Cloud usage module from the panel entry', () => {
-    const forbidden = /(^|\/)(AccountBilling|billing|localBillingBackend|WingmanCloud|wingmanCloud|useWingmanCloud|AccountView|AccountSignedIn|proAccess|useProAccessLoader|NexusProBadge)[^/]*$/i;
+    const forbidden = /(^|\/)(AccountBilling|billing|localBillingBackend|WingmanCloud|wingmanCloud|useWingmanCloud|AccountView|AccountSignedIn|proAccess|appBilling|NexusProBadge)[^/]*$/i;
     expect(reached.filter(f => forbidden.test(f))).toEqual([]);
   });
 });

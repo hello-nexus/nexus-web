@@ -63,12 +63,11 @@ async function renderSection(backend: ReturnType<typeof makeBackend>, options: R
 }
 
 const subscribeButton = () => screen.getByRole('button', { name: 'account.billing.subscribe' });
-const consentBox = () => screen.getByRole('checkbox');
 
 afterEach(() => { vi.useRealTimers(); });
 
 describe('AccountBillingSection states', () => {
-  it('no access: shows the plan card with price, renewal, what is included, how to cancel and a locked Subscribe', async () => {
+  it('no access: shows the plan card with price, renewal, what is included, how to cancel, and Subscribe ready with the terms line under it, no tick box', async () => {
     await renderSection(makeBackend(BILLING_ME_NONE));
 
     expect(screen.getByText('Nexus Pro')).toBeInTheDocument();
@@ -80,8 +79,10 @@ describe('AccountBillingSection states', () => {
     expect(screen.queryByText('account.billing.subscription.title')).toBeNull();
     expect(screen.queryByRole('meter')).toBeNull();
     expect(screen.queryByRole('img', { name: 'PRO' })).toBeNull();
-    expect(consentBox()).not.toBeChecked();
-    expect(subscribeButton()).toBeDisabled();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(subscribeButton()).toBeEnabled();
+    expect(screen.getByText('account.billing.clickwrap.month {"plan":"Nexus Pro","price":"$9.99"}')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'account.billing.terms' })).toBeInTheDocument();
   });
 
   it('no access: states the trial terms only for a plan with a trial', async () => {
@@ -97,7 +98,7 @@ describe('AccountBillingSection states', () => {
     expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '12');
     expect(screen.getByText(/^account\.billing\.firstCharge\.complimentary /)).toBeInTheDocument();
     expect(screen.queryByText(/account\.billing\.firstCharge\.trial/)).toBeNull();
-    expect(subscribeButton()).toBeDisabled();
+    expect(subscribeButton()).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'account.billing.cancel.button' })).toBeNull();
   });
 
@@ -211,9 +212,8 @@ describe('AccountBillingSection across tab switches', () => {
     const backend = makeBackend(BILLING_ME_NONE);
     const view = await renderSection(backend);
     vi.useFakeTimers();
-    fireEvent.click(consentBox());
     await act(async () => { fireEvent.click(subscribeButton()); });
-    expect(screen.getByText('account.billing.waiting')).toBeInTheDocument();
+    expect(screen.getByText('account.billing.wait.title')).toBeInTheDocument();
 
     view.show(false);
     const readsAway = backend.getMe.mock.calls.length;
@@ -227,57 +227,70 @@ describe('AccountBillingSection across tab switches', () => {
 
     expect(screen.getByText('account.billing.status.active')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'account.billing.subscribe' })).toBeNull();
-    expect(screen.queryByText('account.billing.waiting')).toBeNull();
+    expect(screen.queryByText('account.billing.wait.title')).toBeNull();
   });
 
   it('still shows the wait when the tab comes back before the payment lands', async () => {
     const backend = makeBackend(BILLING_ME_NONE);
     const view = await renderSection(backend);
     vi.useFakeTimers();
-    fireEvent.click(consentBox());
     await act(async () => { fireEvent.click(subscribeButton()); });
 
     view.show(false);
     view.show(true);
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
 
-    expect(screen.getByText('account.billing.waiting')).toBeInTheDocument();
+    expect(screen.getByText('account.billing.wait.title')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'account.billing.subscribe' })).toBeNull();
   });
 });
 
 describe('AccountBillingSection subscribe', () => {
-  it('needs the consent tick, sends the config terms version, opens checkout and waits', async () => {
+  it('one click sends the config terms version, opens checkout and waits, with the page on offer again', async () => {
     const backend = makeBackend(BILLING_ME_NONE);
     await renderSection(backend);
 
-    fireEvent.click(subscribeButton());
-    expect(backend.checkout).not.toHaveBeenCalled();
-
-    fireEvent.click(consentBox());
     await act(async () => { fireEvent.click(subscribeButton()); });
 
     expect(backend.checkout).toHaveBeenCalledExactlyOnceWith('pro', '2026-12-01');
     expect(backend.openHosted).toHaveBeenCalledExactlyOnceWith(CHECKOUT_URL);
-    expect(screen.getByText('account.billing.waiting')).toBeInTheDocument();
+    expect(screen.getByText('account.billing.wait.title')).toBeInTheDocument();
+    expect(screen.getByText('account.billing.wait.body')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'account.billing.subscribe' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'account.billing.wait.reopen' }));
+    expect(backend.openHosted.mock.calls).toEqual([[CHECKOUT_URL], [CHECKOUT_URL]]);
+    expect(backend.checkout).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts one checkout for a double click', async () => {
+    const backend = makeBackend(BILLING_ME_NONE);
+    let finish: (value: BillingResult<{ url: string }>) => void = () => {};
+    backend.checkout.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    await renderSection(backend);
+
+    fireEvent.click(subscribeButton());
+    fireEvent.click(subscribeButton());
+    await act(async () => { finish(ok({ url: CHECKOUT_URL })); });
+
+    expect(backend.checkout).toHaveBeenCalledTimes(1);
+    expect(backend.openHosted).toHaveBeenCalledTimes(1);
   });
 
   it('polls every interval while waiting and shows the subscription once access changes', async () => {
     const backend = makeBackend(BILLING_ME_NONE);
     await renderSection(backend);
     vi.useFakeTimers();
-    fireEvent.click(consentBox());
     await act(async () => { fireEvent.click(subscribeButton()); });
     const readsBefore = backend.getMe.mock.calls.length;
 
     await act(async () => { await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS); });
     expect(backend.getMe).toHaveBeenCalledTimes(readsBefore + 1);
-    expect(screen.getByText('account.billing.waiting')).toBeInTheDocument();
+    expect(screen.getByText('account.billing.wait.title')).toBeInTheDocument();
 
     backend.getMe.mockResolvedValue(ok(BILLING_ME_ACTIVE));
     await act(async () => { await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS); });
-    expect(screen.queryByText('account.billing.waiting')).toBeNull();
+    expect(screen.queryByText('account.billing.wait.title')).toBeNull();
     expect(screen.getByText('account.billing.status.active')).toBeInTheDocument();
 
     const readsAfter = backend.getMe.mock.calls.length;
@@ -289,7 +302,6 @@ describe('AccountBillingSection subscribe', () => {
     const backend = makeBackend(BILLING_ME_NONE);
     await renderSection(backend);
     vi.useFakeTimers();
-    fireEvent.click(consentBox());
     await act(async () => { fireEvent.click(subscribeButton()); });
 
     fireEvent.click(screen.getByRole('button', { name: 'account.billing.stopWaiting' }));
@@ -297,7 +309,7 @@ describe('AccountBillingSection subscribe', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS * 5); });
 
     expect(backend.getMe).toHaveBeenCalledTimes(reads);
-    expect(screen.queryByText('account.billing.waiting')).toBeNull();
+    expect(screen.queryByText('account.billing.wait.title')).toBeNull();
     expect(subscribeButton()).toBeInTheDocument();
   });
 
@@ -305,12 +317,11 @@ describe('AccountBillingSection subscribe', () => {
     const backend = makeBackend(BILLING_ME_NONE);
     await renderSection(backend);
     vi.useFakeTimers();
-    fireEvent.click(consentBox());
     await act(async () => { fireEvent.click(subscribeButton()); });
 
     await act(async () => { await vi.advanceTimersByTimeAsync(BILLING_POLL_TIMEOUT_MS); });
     expect(screen.getByText('account.billing.waitTimedOut')).toBeInTheDocument();
-    expect(screen.queryByText('account.billing.waiting')).toBeNull();
+    expect(screen.queryByText('account.billing.wait.title')).toBeNull();
 
     const reads = backend.getMe.mock.calls.length;
     await act(async () => { await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS * 5); });
@@ -321,12 +332,11 @@ describe('AccountBillingSection subscribe', () => {
     const backend = makeBackend(BILLING_ME_COMPLIMENTARY);
     await renderSection(backend);
     vi.useFakeTimers();
-    fireEvent.click(consentBox());
     await act(async () => { fireEvent.click(subscribeButton()); });
 
     backend.getMe.mockResolvedValue(ok(BILLING_ME_COMPLIMENTARY_SUBSCRIBED));
     await act(async () => { await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS); });
-    expect(screen.queryByText('account.billing.waiting')).toBeNull();
+    expect(screen.queryByText('account.billing.wait.title')).toBeNull();
     expect(screen.getByText('account.billing.status.trialing')).toBeInTheDocument();
   });
 
@@ -339,43 +349,39 @@ describe('AccountBillingSection subscribe', () => {
     const backend = makeBackend(BILLING_ME_NONE);
     backend.checkout.mockResolvedValueOnce(fail(status, code));
     await renderSection(backend);
-    fireEvent.click(consentBox());
     await act(async () => { fireEvent.click(subscribeButton()); });
 
     expect(screen.getByRole('alert')).toHaveTextContent(key);
     expect(backend.openHosted).not.toHaveBeenCalled();
-    expect(screen.queryByText('account.billing.waiting')).toBeNull();
+    expect(screen.queryByText('account.billing.wait.title')).toBeNull();
   });
 
-  it('outdated terms: clears the consent and reads the config again, so the next try sends the new version', async () => {
+  it('outdated terms: reads the config again, so the next click sends the new version', async () => {
     const backend = makeBackend(BILLING_ME_NONE);
     backend.checkout.mockResolvedValueOnce(fail(400, 'terms_outdated'));
     await renderSection(backend);
     backend.getConfig.mockResolvedValue({ ...BILLING_CONFIG, termsVersion: '2027-01-01' });
-    fireEvent.click(consentBox());
     await act(async () => { fireEvent.click(subscribeButton()); });
     await flush();
 
     expect(screen.getByRole('alert')).toHaveTextContent('account.billing.error.termsOutdated');
     expect(backend.getConfig).toHaveBeenCalledTimes(2);
-    expect(consentBox()).not.toBeChecked();
-    expect(subscribeButton()).toBeDisabled();
+    expect(backend.openHosted).not.toHaveBeenCalled();
 
-    fireEvent.click(consentBox());
     await act(async () => { fireEvent.click(subscribeButton()); });
     expect(backend.checkout).toHaveBeenLastCalledWith('pro', '2027-01-01');
+    expect(backend.openHosted).toHaveBeenCalledExactlyOnceWith(CHECKOUT_URL);
   });
 
   it.each(['javascript:alert(1)', 'https://evil.example/pay', 'https://checkout.stripe.com.evil.example/c/pay'])('refuses the checkout link %s: only a Stripe page is opened', async (url) => {
     const backend = makeBackend(BILLING_ME_NONE);
     backend.checkout.mockResolvedValueOnce(ok({ url }));
     await renderSection(backend);
-    fireEvent.click(consentBox());
     await act(async () => { fireEvent.click(subscribeButton()); });
 
     expect(backend.openHosted).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('account.error.generic');
-    expect(screen.queryByText('account.billing.waiting')).toBeNull();
+    expect(screen.queryByText('account.billing.wait.title')).toBeNull();
   });
 
   it('refuses a card-change link that is not a Stripe page', async () => {
@@ -479,11 +485,10 @@ describe('AccountBillingSection on the website', () => {
     const backend = makeBackend(BILLING_ME_NONE, 'web');
     await renderSection(backend);
     vi.useFakeTimers();
-    fireEvent.click(consentBox());
     await act(async () => { fireEvent.click(subscribeButton()); });
 
     expect(backend.openHosted).toHaveBeenCalledExactlyOnceWith(CHECKOUT_URL);
-    expect(screen.queryByText('account.billing.waiting')).toBeNull();
+    expect(screen.queryByText('account.billing.wait.title')).toBeNull();
     const reads = backend.getMe.mock.calls.length;
     await act(async () => { await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS * 3); });
     expect(backend.getMe).toHaveBeenCalledTimes(reads);
@@ -497,6 +502,8 @@ describe('AccountBillingSection on the website', () => {
     for (let i = 0; i < 4; i += 1) await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByText('account.billing.activating')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'account.billing.subscribe' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'account.billing.wait.reopen' })).toBeNull();
+    expect(screen.queryByText('account.billing.wait.body')).toBeNull();
 
     backend.getMe.mockResolvedValue(ok(BILLING_ME_ACTIVE));
     await act(async () => { await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS * 2); });

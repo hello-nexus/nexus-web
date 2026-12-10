@@ -191,6 +191,31 @@ describe('ProfileDropdown account entry', () => {
     expect(onNavigateAccount).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('nicola')).not.toBeInTheDocument();
   });
+
+  it('signed in, with billing: a Billing row under the account opens Billing in one click and closes the menu', () => {
+    const onNavigateAccount = vi.fn();
+    const onNavigateBilling = vi.fn();
+    openDropdown(buildProfiles(), { onNavigateAccount, onNavigateBilling, signedIn: true, accountUsername: 'nicola', accountInitial: 'N' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'account.tab.billing' }));
+
+    expect(onNavigateBilling).toHaveBeenCalledTimes(1);
+    expect(onNavigateAccount).not.toHaveBeenCalled();
+    expect(screen.queryByText('nicola')).not.toBeInTheDocument();
+  });
+
+  it('has no Billing row without billing, and none while signed out even when billing is passed', () => {
+    const signedIn = render(
+      <ProfileDropdown profiles={buildProfiles()} onPreferencesChanged={vi.fn()} onNavigateSettings={vi.fn()} onNavigateAccount={vi.fn()} signedIn accountUsername="nicola" />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /profile.label/ }));
+    expect(screen.queryByRole('button', { name: 'account.tab.billing' })).toBeNull();
+    signedIn.unmount();
+
+    openDropdown(buildProfiles(), { onNavigateAccount: vi.fn(), onNavigateBilling: vi.fn() });
+    expect(screen.getByText('account.dropdown.logIn')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'account.tab.billing' })).toBeNull();
+  });
 });
 
 describe('ProfileDropdown per-account locks', () => {

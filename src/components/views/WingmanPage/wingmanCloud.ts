@@ -1,5 +1,5 @@
 import type { WingmanStatus } from '../../../api/wingman';
-import type { BillingMe } from '../../../api/billingBackend';
+import type { BillingConfigPlan, BillingMe } from '../../../api/billingBackend';
 import { LOCAL_PROVIDER_IDS } from './premiumProvider';
 
 /** Why the Wingman Cloud provider cannot run, as the service and nexus-api name it. */
@@ -87,4 +87,17 @@ export function wingmanCloudState({ status, signedIn, me, billingEnabled }: Wing
   if (me && !me.features.includes(WINGMAN_CLOUD_FEATURE)) return { selected, usage, unavailable: { reason: 'not_entitled', resetsAt: null } };
   if (usage?.exhausted) return { selected, usage, unavailable: { reason: 'allowance_exhausted', resetsAt } };
   return none;
+}
+
+// The reasons a subscription answers: the account has none, or has used up what its plan gives.
+const OFFER_REASONS: readonly string[] = ['not_entitled', 'allowance_exhausted'];
+
+/**
+ * The plan a blocked notice can subscribe to in one click, or null. Only for an account that may subscribe,
+ * and only when exactly one plan carries Wingman Cloud: with a choice to make, the Billing tab is the place.
+ */
+export function wingmanCloudOffer(me: BillingMe, plans: readonly BillingConfigPlan[], reason: WingmanCloudNoticeReason): BillingConfigPlan | null {
+  if (!me.canSubscribe || !OFFER_REASONS.includes(reason)) return null;
+  const withCloud = plans.filter(plan => plan.features.includes(WINGMAN_CLOUD_FEATURE));
+  return withCloud.length === 1 ? withCloud[0] : null;
 }

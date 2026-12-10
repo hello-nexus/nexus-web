@@ -2,12 +2,10 @@ import { useEffect, useState } from 'react';
 import { CreditCard, ExternalLink, FileDown } from 'lucide-react';
 import { Badge } from '../../../common/Badge/Badge';
 import { Button } from '../../../common/Button/Button';
-import { Checkbox } from '../../../common/Checkbox/Checkbox';
 import { ConfirmModal } from '../../../common/ConfirmModal/ConfirmModal';
 import { Notice } from '../../../common/Notice/Notice';
 import { SettingRow } from '../../../common/SettingRow/SettingRow';
 import { SettingsBlock, SettingsSection } from '../../../common/SettingsSection/SettingsSection';
-import { Spinner } from '../../../common/Spinner/Spinner';
 import { useToastSafe } from '../../../common/Toast/Toast';
 import { useTranslation } from '../../../../lib/i18n';
 import type { DateFormat } from '../../../../lib/units';
@@ -16,13 +14,12 @@ import { NexusProBadge } from '../../../icons/NexusProBadge';
 import type { BillingBackend, BillingConfigPlan, BillingInvoice, BillingResult } from '../../../../api/billingBackend';
 import type { BillingCheckoutReturn, BillingController, BillingOn } from './useBillingAccess';
 import {
-  billingErrorMessage, billingView, cardBrandName, consentKey, featureKeys, firstChargeAt, formatBillingDate,
+  billingErrorMessage, billingView, cardBrandName, featureKeys, firstChargeAt, formatBillingDate,
   formatMoney, invoiceStatusKey, isStripeUrl, priceLine, renewsKey, subscriptionStatus, type StatusTone,
 } from './billingUtils';
+import { BillingCheckoutWait, BillingClickwrap } from './BillingSubscribe';
 import { WingmanCloudMeter } from './WingmanCloudMeter';
 import styles from './AccountBilling.module.scss';
-
-const TERMS_URL = 'https://hellonexus.com/terms';
 
 // A window focus sooner after the last read than this reuses what is shown.
 const FOCUS_RELOAD_MIN_GAP_MS = 5000;
@@ -38,7 +35,7 @@ type Busy = 'checkout' | 'cancel' | 'resume' | 'withdraw' | 'card';
 
 interface AccountBillingSectionProps {
   backend: BillingBackend;
-  /** The account's billing state, held by the caller (useBillingAccess) so it outlives this section's mounts. */
+  /** The account's billing state, held by the caller (a billing session) so it outlives this section's mounts. */
   billing: BillingOn;
   controller: BillingController;
   /** How Stripe Checkout sent the browser back to this page. Website only. */
@@ -49,14 +46,15 @@ interface AccountBillingSectionProps {
 
 /**
  * The subscription page body, shared by the in-app Account > Billing tab and the website's /account/billing:
- * status, Wingman Cloud usage, the plans on offer with their consent, and invoices.
+ * status, Wingman Cloud usage, the plans on offer (Subscribe goes straight to Stripe Checkout, the agreement
+ * line under it standing in for a consent step), and invoices.
  */
 export function AccountBillingSection({ backend, billing, controller, checkoutReturn = null, dateFormat = 'system' }: AccountBillingSectionProps) {
   const { t, language } = useTranslation();
   const { push } = useToastSafe();
   const { me, config, readAt, waiting, timedOut } = billing;
   const [invoices, setInvoices] = useState<BillingInvoice[]>([]);
-  const [consentedPlan, setConsentedPlan] = useState<string | null>(null);
+  const [checkoutPlan, setCheckoutPlan] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -96,35 +94,32 @@ export function AccountBillingSection({ backend, billing, controller, checkoutRe
     setBusy(null);
     if (res.ok) return res.data;
     setError(billingErrorMessage(t, res));
-    if (res.code === 'terms_outdated') {
-      setConsentedPlan(null);
-      void controller.reloadConfig();
-    } else if (res.code === 'already_subscribed' || res.code === 'no_subscription' || res.code === 'withdrawal_not_available') {
-      void controller.reload();
-    }
+    if (res.code === 'no_subscription' || res.code === 'withdrawal_not_available') void controller.reload();
     return null;
   };
 
-  // A Stripe page: the app opens it in the system browser and stays; the website leaves for it.
-  const openHosted = (url: string, kind: Busy): boolean => {
-    if (!isStripeUrl(url)) {
-      setError(t('account.error.generic'));
-      return false;
-    }
-    backend.openHosted(url);
-    if (backend.surface === 'web') setBusy(kind);
-    return true;
-  };
-
+  // One click: the controller records consent, opens Checkout and, in the app, starts the wait.
   const subscribe = async (plan: BillingConfigPlan) => {
-    const data = await run('checkout', () => backend.checkout(plan.id, config.termsVersion));
-    if (!data || !openHosted(data.url, 'checkout')) return;
-    if (backend.surface === 'app') controller.startWaiting();
+    if (busy) return;
+    setBusy('checkout');
+    setCheckoutPlan(plan.id);
+    setError(null);
+    const res = await controller.checkout(plan);
+    // The website is leaving for Stripe: the button stays busy until the page goes, or comes back from the cache.
+    if (res?.ok && backend.surface === 'web') return;
+    setBusy(null);
+    if (res && !res.ok) setError(billingErrorMessage(t, res));
   };
 
   const changeCard = async () => {
     const data = await run('card', () => backend.paymentMethod());
-    if (data) openHosted(data.url, 'card');
+    if (!data) return;
+    if (!isStripeUrl(data.url)) {
+      setError(t('account.error.generic'));
+      return;
+    }
+    backend.openHosted(data.url);
+    if (backend.surface === 'web') setBusy('card');
   };
 
   const cancel = async () => {
@@ -191,18 +186,7 @@ export function AccountBillingSection({ backend, billing, controller, checkoutRe
         </SettingsBlock>
       )}
       {waiting && (
-        <SettingsBlock>
-          <Notice
-            tone="info"
-            role="status"
-            actions={<Button size="sm" onClick={controller.stopWaiting}>{t('account.billing.stopWaiting')}</Button>}
-          >
-            <span className={styles.waiting}>
-              <Spinner size={16} />
-              <span>{t(waiting.activating ? 'account.billing.activating' : 'account.billing.waiting')}</span>
-            </span>
-          </Notice>
-        </SettingsBlock>
+        <SettingsBlock><BillingCheckoutWait waiting={waiting} controller={controller} /></SettingsBlock>
       )}
 
       {view.showStatus && (
@@ -285,7 +269,6 @@ export function AccountBillingSection({ backend, billing, controller, checkoutRe
         const price = formatMoney(plan.priceCents, plan.currency, language);
         const features = featureKeys(plan.features);
         const firstCharge = date(firstChargeAt(plan, view.complimentaryUntil, readAt));
-        const consented = consentedPlan === plan.id;
         return (
           <SettingsSection key={plan.id} title={plan.name}>
             <div className={styles.offer}>
@@ -306,31 +289,15 @@ export function AccountBillingSection({ backend, billing, controller, checkoutRe
                 <p className={styles.terms}>{t('account.billing.firstCharge.trial', { days: String(plan.trialDays), date: firstCharge, price })}</p>
               )}
               <p className={styles.terms}>{t('account.billing.howToCancel')}</p>
-              <div className={styles.consent}>
-                <Checkbox
-                  className={styles.consentBox}
-                  checked={consented}
-                  onChange={checked => setConsentedPlan(checked ? plan.id : null)}
-                  label={t(consentKey(plan.interval), { price })}
-                />
-                <a
-                  className={styles.link}
-                  href={TERMS_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => { e.preventDefault(); backend.openDocument(TERMS_URL); }}
-                >
-                  {t('account.billing.terms')}
-                </a>
-              </div>
               <Button
                 tone="accent"
-                loading={busy === 'checkout' && consented}
-                disabled={!consented || busy !== null}
+                loading={busy === 'checkout' && checkoutPlan === plan.id}
+                disabled={busy !== null}
                 onClick={() => { void subscribe(plan); }}
               >
                 {t('account.billing.subscribe')}
               </Button>
+              <BillingClickwrap plan={plan} onOpenTerms={backend.openDocument} />
             </div>
           </SettingsSection>
         );

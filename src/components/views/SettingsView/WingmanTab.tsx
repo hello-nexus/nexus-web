@@ -4,10 +4,10 @@ import { WingmanIcon } from '../../icons/WingmanIcon';
 import { WingmanPicker } from '../WingmanPage/WingmanPicker';
 import { WingmanModeSwitch } from '../WingmanPage/WingmanModeSwitch';
 import { LOCAL_PROVIDER_IDS } from '../WingmanPage/premiumProvider';
-import { WingmanCloudNotice } from '../WingmanPage/WingmanCloudNotice';
+import { WingmanCloudGate } from '../WingmanPage/WingmanCloudGate';
 import { WingmanCloudMeter } from './Account/WingmanCloudMeter';
 import { useWingmanStatus } from '../../../hooks/useWingmanStatus';
-import { useWingmanCloud } from '../../../hooks/useWingmanCloud';
+import { useRefreshOnBillingChange, useWingmanCloud } from '../../../hooks/useWingmanCloud';
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
 import { useTranslation } from '../../../lib/i18n';
 import { DEV_TOOLS } from '../../../lib/devTools';
@@ -31,8 +31,9 @@ interface WingmanTabProps {
 export function WingmanTab({ settings, serviceOnline, onOpenBilling }: WingmanTabProps) {
   const { t } = useTranslation();
   const wingmanBuild = DEV_TOOLS || INTERNAL_ALPHA;
-  const { status, setConfig } = useWingmanStatus(wingmanBuild && serviceOnline);
+  const { status, setConfig, refresh } = useWingmanStatus(wingmanBuild && serviceOnline);
   const cloud = useWingmanCloud(wingmanBuild && OFFICIAL_BUILD && serviceOnline, status);
+  useRefreshOnBillingChange(cloud.billingReadAt, refresh);
   const cloudSelected = status !== null && !LOCAL_PROVIDER_IDS.includes(status.provider);
   return (
     <div className={styles.tabPanel}>
@@ -56,7 +57,7 @@ export function WingmanTab({ settings, serviceOnline, onOpenBilling }: WingmanTa
       >
         {wingmanBuild && status && cloud.unavailable && (
           <SettingsBlock>
-            <WingmanCloudNotice unavailable={cloud.unavailable} onOpenBilling={cloud.canOpenBilling ? onOpenBilling : undefined} />
+            <WingmanCloudGate unavailable={cloud.unavailable} onOpenBilling={cloud.canOpenBilling ? onOpenBilling : undefined} />
           </SettingsBlock>
         )}
         {wingmanBuild && status && cloudSelected && (

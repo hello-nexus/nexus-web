@@ -10,13 +10,6 @@ vi.mock('../sandbox/ui/openExternal', () => ({
   openExternalUrl: (...args: unknown[]) => openExternalUrl(...args),
 }));
 
-const noteBillingMe = vi.fn();
-const epoch = { now: 7 };
-vi.mock('../lib/proAccess', () => ({
-  billingEpoch: () => epoch.now,
-  noteBillingMe: (...args: unknown[]) => noteBillingMe(...args),
-}));
-
 import { localBillingBackend } from './localBillingBackend';
 
 function answer(status: number, body: unknown) {
@@ -59,38 +52,6 @@ describe('localBillingBackend', () => {
     answer(200, BILLING_ME_ACTIVE);
     await localBillingBackend.resume();
     expect(authFetchWithStatus).toHaveBeenLastCalledWith('/cloud/billing/resume', { method: 'POST', body: undefined, signal: undefined });
-  });
-
-  it('records every account state it reads or changes, with the epoch the call started in', async () => {
-    answer(200, BILLING_ME_ACTIVE);
-    await localBillingBackend.getMe();
-    expect(noteBillingMe).toHaveBeenLastCalledWith(BILLING_ME_ACTIVE, 7);
-
-    for (const change of [localBillingBackend.cancel, localBillingBackend.resume, localBillingBackend.withdraw]) {
-      noteBillingMe.mockClear();
-      answer(200, BILLING_ME_ACTIVE);
-      await change();
-      expect(noteBillingMe).toHaveBeenCalledExactlyOnceWith(BILLING_ME_ACTIVE, 7);
-    }
-  });
-
-  it('stamps a read with the epoch from before the request, so a sign-out in flight is visible to the store', async () => {
-    let finish: (value: unknown) => void = () => {};
-    authFetchWithStatus.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
-    const pending = localBillingBackend.getMe();
-    epoch.now = 8;
-    finish({ response: new Response(JSON.stringify(BILLING_ME_ACTIVE), { status: 200 }), status: 200 });
-    await pending;
-    expect(noteBillingMe).toHaveBeenCalledExactlyOnceWith(BILLING_ME_ACTIVE, 7);
-    epoch.now = 7;
-  });
-
-  it('records nothing from a failed call or from a call that answers no account state', async () => {
-    answer(403, { code: 'no_session', message: 'Not logged in.' });
-    expect(await localBillingBackend.getMe()).toEqual({ ok: false, status: 403, code: 'no_session' });
-    answer(200, { url: 'https://checkout.stripe.com/x' });
-    await localBillingBackend.checkout('pro', 'v1');
-    expect(noteBillingMe).not.toHaveBeenCalled();
   });
 
   it('keeps the machine code of a refusal, the api\'s or the service\'s own', async () => {
