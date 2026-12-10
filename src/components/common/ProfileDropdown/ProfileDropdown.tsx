@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { ChevronDown, CreditCard, Lock, Plus, UsersRound, UserRound, LogIn } from 'lucide-react';
+import { ChevronDown, Lock, Plus, UsersRound, UserRound, LogIn } from 'lucide-react';
 import classNames from 'classnames';
 import { useTranslation } from '../../../lib/i18n';
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
@@ -25,9 +25,6 @@ interface ProfileDropdownProps {
   // Cloud account management page (distinct from in-app profiles above).
   // Optional so every existing call site keeps working unchanged.
   onNavigateAccount?: () => void;
-  // Opens Account > Billing in one step. Passed only while billing exists for
-  // the signed-in account; the row is absent otherwise.
-  onNavigateBilling?: () => void;
   // Active cloud account's avatar, for the 'avatar' variant trigger and the
   // dropdown's top account entry. Both undefined when logged out - the
   // trigger then renders its original generic person icon, unchanged.
@@ -47,7 +44,7 @@ interface ProfileDropdownProps {
 }
 
 export function ProfileDropdown({
-  profiles, libraryDecisionPending = false, onDecideLibrary, onPreferencesChanged, onNavigateSettings, onNavigateAccount, onNavigateBilling,
+  profiles, libraryDecisionPending = false, onDecideLibrary, onPreferencesChanged, onNavigateSettings, onNavigateAccount,
   accountAvatarUrl, accountInitial, accountUsername, signedIn = false,
   compact = false, variant = 'sidebar',
 }: ProfileDropdownProps) {
@@ -209,11 +206,6 @@ export function ProfileDropdown({
                     <span className={styles.accountEntrySub}>{t('account.title')}</span>
                   </span>
                 </button>
-                {signedIn && onNavigateBilling && (
-                  <button type="button" className={styles.actionBtn} onClick={() => { setOpen(false); onNavigateBilling(); }}>
-                    <CreditCard size={14} /> {t('account.tab.billing')}
-                  </button>
-                )}
               </div>
               <MenuDivider />
             </>
