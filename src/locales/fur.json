@@ -4638,6 +4638,7 @@
   "panel.background.importMedia": "Impuarte media",
   "panel.background.options": "Opzions dal sfont",
   "panel.batteries.empty": "Nissun dispositîf cu batarie",
+  "panel.batteries.more": "+{count} altris",
   "panel.connectedTo": "Conetût a",
   "panel.controlCenter.airplane": "Mode aereo",
   "panel.controlCenter.back": "Indaûr",

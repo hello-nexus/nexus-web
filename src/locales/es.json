@@ -4638,6 +4638,7 @@
   "panel.background.importMedia": "Importar multimedia",
   "panel.background.options": "Opciones de fondo",
   "panel.batteries.empty": "No hay dispositivos con batería",
+  "panel.batteries.more": "+{count} más",
   "panel.connectedTo": "Conectado a",
   "panel.controlCenter.airplane": "Modo avión",
   "panel.controlCenter.back": "Atrás",

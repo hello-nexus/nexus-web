@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import type { ExtrasComponent } from '../../../hooks/useSensorExtras';
 import { BATTERIES_PREVIEW } from './batteriesPreviewData';
 
@@ -17,10 +17,10 @@ vi.mock('../../../hooks/useSensorAlerts', () => ({
   useSensorAlerts: () => ({ rules: h.rules }),
 }));
 vi.mock('../../../lib/i18n', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string, params?: Record<string, unknown>) => (params ? `${key}:${JSON.stringify(params)}` : key) }),
 }));
 
-import { BatteriesWidget } from './BatteriesWidget';
+import { BatteriesWidget, visibleRows } from './BatteriesWidget';
 
 // StableDigits draws each digit as a hidden sizer plus a glyph; the shown reading is the glyphs and the unit.
 const shown = (row: HTMLElement) => Array.from(row.querySelectorAll('[data-skin-part="digit"] > span:last-child')).map(g => g.textContent).join('');
@@ -110,5 +110,34 @@ describe('BatteriesWidget', () => {
     }];
     render(<BatteriesWidget />);
     expect(shown(screen.getByRole('listitem'))).toBe('57');
+  });
+
+  it('swaps the last row that fits for a "+N more" line when devices do not fit', () => {
+    let fire: ((height: number) => void) | null = null;
+    const Original = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(cb: ResizeObserverCallback) { fire = h => cb([{ contentRect: { height: h } } as ResizeObserverEntry], this as unknown as ResizeObserver); }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      h.batteries = BATTERIES_PREVIEW;
+      render(<BatteriesWidget />);
+      expect(screen.getAllByRole('listitem')).toHaveLength(BATTERIES_PREVIEW.length);
+      act(() => fire?.(130));
+      expect(screen.getAllByRole('listitem')).toHaveLength(2);
+      expect(screen.getByText(`panel.batteries.more:{"count":${BATTERIES_PREVIEW.length - 1}}`)).toBeInTheDocument();
+    } finally {
+      globalThis.ResizeObserver = Original;
+    }
+  });
+});
+
+describe('visibleRows', () => {
+  it('shows every row that fits, else all but one plus the rest as a count', () => {
+    expect(visibleRows([1, 2, 3], 3)).toEqual({ shown: [1, 2, 3], more: 0 });
+    expect(visibleRows([1, 2, 3, 4, 5], 3)).toEqual({ shown: [1, 2], more: 3 });
+    expect(visibleRows([1, 2], 1)).toEqual({ shown: [], more: 2 });
   });
 });

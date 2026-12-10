@@ -4638,6 +4638,7 @@
   "panel.background.importMedia": "匯入媒體",
   "panel.background.options": "背景選項",
   "panel.batteries.empty": "沒有電池裝置",
+  "panel.batteries.more": "另外 {count} 個",
   "panel.connectedTo": "已連線到",
   "panel.controlCenter.airplane": "飛航模式",
   "panel.controlCenter.back": "返回",

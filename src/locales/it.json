@@ -4638,6 +4638,7 @@
   "panel.background.importMedia": "Importa media",
   "panel.background.options": "Opzioni dello sfondo",
   "panel.batteries.empty": "Nessun dispositivo a batteria",
+  "panel.batteries.more": "+{count} altri",
   "panel.connectedTo": "Connesso a",
   "panel.controlCenter.airplane": "Modalità aereo",
   "panel.controlCenter.back": "Indietro",

@@ -4638,6 +4638,7 @@
   "panel.background.importMedia": "Medien importieren",
   "panel.background.options": "Hintergrundoptionen",
   "panel.batteries.empty": "Keine Geräte mit Akku",
+  "panel.batteries.more": "+{count} weitere",
   "panel.connectedTo": "Verbunden mit",
   "panel.controlCenter.airplane": "Flugmodus",
   "panel.controlCenter.back": "Zurück",

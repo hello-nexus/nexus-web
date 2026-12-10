@@ -4638,6 +4638,7 @@
   "panel.background.importMedia": "メディアをインポート",
   "panel.background.options": "背景のオプション",
   "panel.batteries.empty": "バッテリー搭載デバイスなし",
+  "panel.batteries.more": "他 {count} 件",
   "panel.connectedTo": "接続先",
   "panel.controlCenter.airplane": "機内モード",
   "panel.controlCenter.back": "戻る",

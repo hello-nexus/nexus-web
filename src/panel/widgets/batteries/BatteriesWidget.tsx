@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BatteryMedium } from 'lucide-react';
 import { EMPTY_SENSOR_EXTRAS, useSensorExtras } from '../../../hooks/useSensorExtras';
 import { useFeatureFlags, useUnitPrefs } from '../../../hooks/useUiSettings';
@@ -12,6 +12,31 @@ import { batteryRows, isLowBattery, rowLabelKey } from './batteriesData';
 import styles from './BatteriesWidget.module.scss';
 
 const GAUGE_DOMAIN: [number, number] = [0, 100];
+// Matches .batteries grid-template-rows in BatteriesWidget.module.scss.
+const ROW_PX = 60;
+
+/** Rows to draw and how many devices the "+N more" line stands for, given how many rows fit. */
+export function visibleRows<T>(rows: readonly T[], fit: number): { shown: readonly T[]; more: number } {
+  if (rows.length <= fit) return { shown: rows, more: 0 };
+  const shown = rows.slice(0, Math.max(0, fit - 1));
+  return { shown, more: rows.length - shown.length };
+}
+
+/** Whole rows that fit in the list's content box; every row while it has not been measured. A callback ref, since the list mounts after the first extras frame. */
+function useRowsThatFit(): [(el: HTMLUListElement | null) => void, number] {
+  const [el, setEl] = useState<HTMLUListElement | null>(null);
+  const [fit, setFit] = useState(Number.POSITIVE_INFINITY);
+  useEffect(() => {
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(entries => {
+      const height = entries[entries.length - 1]?.contentRect.height ?? 0;
+      if (height > 0) setFit(Math.max(1, Math.floor(height / ROW_PX)));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return [setEl, fit];
+}
 
 /** One row of BatteryGauge per battery device in the extras topic; a sleeping or unreachable device keeps its last level, dimmed, with its state. */
 export function BatteriesWidget() {
@@ -22,6 +47,8 @@ export function BatteriesWidget() {
   const rows = useMemo(() => batteryRows(preview ? BATTERIES_PREVIEW : extras.batteries), [preview, extras.batteries]);
   const flags = useFeatureFlags();
   const alerts = useSensorAlerts(!preview && flags.diagnostics);
+  const [listRef, fit] = useRowsThatFit();
+  const { shown, more } = visibleRows(rows, fit);
 
   // The shared empty placeholder stands in until the first extras frame lands.
   if (!preview && extras === EMPTY_SENSOR_EXTRAS) return <div className={styles.batteries} />;
@@ -38,8 +65,8 @@ export function BatteriesWidget() {
   }
 
   return (
-    <ul className={styles.batteries} aria-label={t('panel.widget.batteries')}>
-      {rows.map(row => {
+    <ul ref={listRef} className={styles.batteries} aria-label={t('panel.widget.batteries')}>
+      {shown.map(row => {
         const labelKey = rowLabelKey(row);
         const label = labelKey ? t(labelKey) : '';
         return (
@@ -66,6 +93,7 @@ export function BatteriesWidget() {
           </li>
         );
       })}
+      {more > 0 && <li className={styles.more}>{t('panel.batteries.more', { count: more })}</li>}
     </ul>
   );
 }

@@ -4638,6 +4638,7 @@
   "panel.background.importMedia": "Media importeren",
   "panel.background.options": "Achtergrondopties",
   "panel.batteries.empty": "Geen apparaten met batterij",
+  "panel.batteries.more": "+{count} meer",
   "panel.connectedTo": "Verbonden met",
   "panel.controlCenter.airplane": "Vliegtuigmodus",
   "panel.controlCenter.back": "Terug",
