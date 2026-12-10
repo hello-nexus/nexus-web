@@ -1,5 +1,4 @@
 @use '../../../styles/flexGap' as *;
-@use 'caption';
 
 .text {
   display: flex;
@@ -28,7 +27,8 @@
   font-weight: var(--weight-strong);
   color: var(--text-dim);
   letter-spacing: calc(0.04em + var(--small-tracking, 0em));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   max-width: 100%;
-
-  @include caption.wrap-caption;
 }

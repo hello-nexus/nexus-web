@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { BatteryMedium } from 'lucide-react';
 import { EMPTY_SENSOR_EXTRAS, useSensorExtras } from '../../../hooks/useSensorExtras';
 import { useFeatureFlags, useUnitPrefs } from '../../../hooks/useUiSettings';
@@ -12,8 +12,9 @@ import { batteryRows, isLowBattery, rowLabelKey } from './batteriesData';
 import styles from './BatteriesWidget.module.scss';
 
 const GAUGE_DOMAIN: [number, number] = [0, 100];
-// Matches .batteries grid-template-rows in BatteriesWidget.module.scss.
+// Row height, handed to the stylesheet as --battery-row so the fit count and the grid agree.
 const ROW_PX = 60;
+const ROW_STYLE = { '--battery-row': `${ROW_PX}px` } as CSSProperties;
 
 /** Rows to draw and how many devices the "+N more" line stands for, given how many rows fit. */
 export function visibleRows<T>(rows: readonly T[], fit: number): { shown: readonly T[]; more: number } {
@@ -65,7 +66,7 @@ export function BatteriesWidget() {
   }
 
   return (
-    <ul ref={listRef} className={styles.batteries} aria-label={t('panel.widget.batteries')}>
+    <ul ref={listRef} className={styles.batteries} style={ROW_STYLE} aria-label={t('panel.widget.batteries')}>
       {shown.map(row => {
         const labelKey = rowLabelKey(row);
         const label = labelKey ? t(labelKey) : '';

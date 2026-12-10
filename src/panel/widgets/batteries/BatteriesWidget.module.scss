@@ -3,7 +3,7 @@
 .batteries {
   display: grid;
   // Rows that fit are laid out whole; the widget swaps the last one for a "+N more" line when devices do not fit.
-  grid-template-rows: repeat(auto-fill, 60px);
+  grid-template-rows: repeat(auto-fill, var(--battery-row));
   grid-auto-rows: 0;
   align-content: start;
   height: 100%;
