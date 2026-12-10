@@ -12,6 +12,8 @@ export interface HardwareSensor {
   formatted: string;
   /** Set by the service on a sensor that reports a coarse band: `formatted` is then already the localized level word and `value` only positions a bar. */
   coarse?: boolean;
+  /** Set by the service on a peripheral charge level while the device charges: the percent is the charge voltage, so the level shows as charging. */
+  charging?: boolean;
   /** Capacity ceiling in the same units as `value` (e.g. installed RAM in GB
    *  on a `Memory Used` sensor). 0 / absent = no objective max, scale auto. */
   theoreticalMaximum?: number;
