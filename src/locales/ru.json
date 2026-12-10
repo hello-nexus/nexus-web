@@ -4923,6 +4923,7 @@
   "panel.background.importMedia": "Импорт медиа",
   "panel.background.options": "Параметры фона",
   "panel.batteries.empty": "Нет устройств с батареей",
+  "panel.batteries.more": "ещё {count}",
   "panel.calculator.error": "Ошибка",
   "panel.connectedTo": "Подключено к",
   "panel.controlCenter.airplane": "Режим полёта",

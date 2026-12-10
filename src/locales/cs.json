@@ -4923,6 +4923,7 @@
   "panel.background.importMedia": "Importovat média",
   "panel.background.options": "Možnosti pozadí",
   "panel.batteries.empty": "Žádná zařízení s baterií",
+  "panel.batteries.more": "+{count} další",
   "panel.calculator.error": "Chyba",
   "panel.connectedTo": "Připojeno k",
   "panel.controlCenter.airplane": "Režim Letadlo",

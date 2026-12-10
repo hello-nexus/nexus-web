@@ -1,0 +1,9 @@
+// Gauge captions wrap to a second line rather than cutting a long name; only a third line is clipped.
+@mixin wrap-caption {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: var(--leading-tight);
+}

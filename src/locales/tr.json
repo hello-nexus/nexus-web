@@ -4874,6 +4874,7 @@
   "panel.background.importMedia": "Medya aktar",
   "panel.background.options": "Arka plan seçenekleri",
   "panel.batteries.empty": "Pilli cihaz yok",
+  "panel.batteries.more": "+{count} tane daha",
   "panel.calculator.error": "Hata",
   "panel.connectedTo": "Bağlanılan",
   "panel.controlCenter.airplane": "Uçak modu",

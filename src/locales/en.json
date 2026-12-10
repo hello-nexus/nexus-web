@@ -4874,6 +4874,7 @@
   "panel.background.importMedia": "Import media",
   "panel.background.options": "Background options",
   "panel.batteries.empty": "No battery devices",
+  "panel.batteries.more": "+{count} more",
   "panel.calculator.error": "Error",
   "panel.connectedTo": "Connected to",
   "panel.controlCenter.airplane": "Airplane mode",

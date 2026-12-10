@@ -4923,6 +4923,7 @@
   "panel.background.importMedia": "Importuj media",
   "panel.background.options": "Opcje tła",
   "panel.batteries.empty": "Brak urządzeń z baterią",
+  "panel.batteries.more": "+{count} więcej",
   "panel.calculator.error": "Błąd",
   "panel.connectedTo": "Połączono z",
   "panel.controlCenter.airplane": "Tryb samolotowy",
