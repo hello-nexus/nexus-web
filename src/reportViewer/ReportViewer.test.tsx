@@ -173,19 +173,32 @@ describe('ReportViewer monitoring tabs', () => {
     for (const label of labels) expect(label).not.toMatch(/\d/);
   });
 
-  it('has no actionable controls beyond the tabs, the seek bar and the zoom reset', () => {
+  it('offers no service or OS actions, only the tabs, the seek bar, the zoom reset and the app list', () => {
     const { container } = show();
     const check = () => {
       expect(screen.queryByText(/end task/i)).not.toBeInTheDocument();
-      const buttons = screen.queryAllByRole('button').map(b => b.textContent);
-      expect(buttons.every(text => text === 'monitoring.history.zoomOut' || text === '')).toBe(true);
-      expect(container.querySelector('input, select, textarea, [role="menu"], [role="switch"]')).toBeNull();
+            const buttons = screen.queryAllByRole('button').map(b => `${b.textContent} ${b.getAttribute('aria-label') ?? ''}`);
+      expect(buttons.filter(text => /end task|kill|file location/i.test(text))).toEqual([]);
+      expect(container.querySelector('[role="menu"], [role="switch"], textarea')).toBeNull();
     };
     check();
     for (const name of ['CPU', 'GPU', 'Memory', 'Storage', 'Network']) {
       fireEvent.click(screen.getByRole('tab', { name }));
       check();
     }
+  });
+
+  it('lists the apps under the chart, filters them by search and selects a row', () => {
+    show({}, { 'monitoring.history.process.openDetails': 'Open {name}' });
+    fireEvent.click(screen.getByRole('tab', { name: 'CPU' }));
+    const row = screen.getByRole('button', { name: 'Open game.exe' });
+    expect(row).not.toHaveAttribute('aria-current');
+    fireEvent.click(row);
+    expect(screen.getByRole('button', { name: 'Open game.exe' })).toHaveAttribute('aria-current', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Open game.exe' }));
+    expect(screen.getByRole('button', { name: 'Open game.exe' })).not.toHaveAttribute('aria-current');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'zzz' } });
+    expect(screen.queryByText('game.exe')).not.toBeInTheDocument();
   });
 
   it('names the tab itself on Storage and Network, as the page does', () => {

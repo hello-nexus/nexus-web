@@ -5,7 +5,17 @@ import { VIEWER_STRING_KEYS } from './payload';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 // Read only by the range-preset picker, which the report's session window never renders.
-const RANGE_CONTROL_KEYS = ['monitoring.history.rangeAriaLabel'];
+const RANGE_CONTROL_KEYS = [
+  'monitoring.history.rangeAriaLabel',
+  // The process list's live-only parts: the snapshot badge, the frozen notice, privacy icons and the Unsigned badge.
+  'monitoring.history.process.clearSnapshot',
+  'monitoring.history.process.frozenNotice',
+  'monitoring.history.process.snapshotAt',
+  'monitoring.privacy.icon.screen',
+  'monitoring.privacy.since',
+  'monitoring.privacy.until',
+  'monitoring.processDetail.info.unsigned',
+];
 const keysIn = (source: string) => [...source.matchAll(/\bt\(\s*['"]([a-zA-Z0-9_.]+)['"]/g)].map(m => m[1]);
 
 describe('VIEWER_STRING_KEYS', () => {
@@ -13,12 +23,14 @@ describe('VIEWER_STRING_KEYS', () => {
     const sources = [
       '../components/common/TimeSeriesChart/TimeSeriesChart.tsx',
       '../components/common/Tabs/Tabs.tsx',
+      '../components/common/SearchInput/SearchInput.tsx',
       '../components/common/HoverTooltip/HoverTooltip.tsx',
       './ReportViewer.tsx',
       '../panel/widgets/frames/ReportChart.tsx',
       '../panel/widgets/frames/reportSummary.ts',
       '../panel/widgets/frames/SessionCaptureBody.tsx',
       '../panel/widgets/monitoring/page/MetricHistorySection.tsx',
+      '../panel/widgets/monitoring/page/ProcessListSection.tsx',
       '../panel/widgets/monitoring/page/appWindowHelpers.ts',
       '../panel/widgets/monitoring/page/metricHistoryHelpers.ts',
     ];
