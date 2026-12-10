@@ -8,6 +8,15 @@ vi.mock('../../../lib/i18n', () => ({
   }),
 }));
 
+vi.mock('../../common/MediaCropper/MediaCropper', () => ({
+  MediaCropper: ({ onConfirm, onCancel, aspect }: { onConfirm: (c: unknown) => void; onCancel: () => void; aspect: number }) => (
+    <div>
+      <button type="button" onClick={() => onConfirm({ x: 0.1, y: 0.2, w: 0.5, h: 0.4 })}>{`cropper:${aspect.toFixed(3)}`}</button>
+      <button type="button" onClick={onCancel}>cropper-cancel</button>
+    </div>
+  ),
+}));
+
 const mockGet = vi.fn();
 const mockSet = vi.fn();
 const mockUpload = vi.fn();
@@ -21,7 +30,7 @@ vi.mock('../../common/Toast/Toast', () => ({
 vi.mock('../../../api/asus-ryujin-extreme', () => ({
   getRyujinDisplay: () => mockGet(),
   setRyujinDisplay: (patch: unknown) => mockSet(patch),
-  uploadRyujinMedia: (file: File) => mockUpload(file),
+  uploadRyujinMedia: (file: File, crop?: unknown) => (crop === undefined ? mockUpload(file) : mockUpload(file, crop)),
   canUploadRyujinMedia: () => mockCanUpload(),
   RYUJIN_MIN_BRIGHTNESS: 10,
   RYUJIN_MAX_BRIGHTNESS: 100,
@@ -57,6 +66,8 @@ beforeEach(() => {
   mockSet.mockResolvedValue(true);
   mockUpload.mockResolvedValue({ ok: true, msg: '' });
   mockCanUpload.mockReturnValue(true);
+  URL.createObjectURL = vi.fn(() => 'blob:x');
+  URL.revokeObjectURL = vi.fn();
 });
 
 describe('AsusRyujinExtremeDevicePage', () => {
@@ -334,5 +345,44 @@ describe('AsusRyujinExtremeDevicePage', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('crop before upload', () => {
+    const screens = [
+      { name: 'Extreme', width: 640, height: 480 },
+      { name: 'White Edition', width: 320, height: 240 },
+    ];
+
+    it.each(screens)('opens the cropper at the $name screen aspect and uploads with the confirmed crop', async ({ width, height }) => {
+      await mount({ ...base, screenWidth: width, screenHeight: height } as typeof base);
+      const file = new File(['x'], 'b.gif', { type: 'image/gif' });
+      await act(async () => {
+        fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+      });
+      expect(mockUpload).not.toHaveBeenCalled();
+      await act(async () => { fireEvent.click(await screen.findByText(`cropper:${(width / height).toFixed(3)}`)); });
+      await waitFor(() => expect(mockUpload).toHaveBeenCalledWith(file, { x: 0.1, y: 0.2, w: 0.5, h: 0.4 }));
+      await waitFor(() => expect(screen.queryByText(/^cropper:/)).toBeNull());
+    });
+
+    it('cancelling the cropper uploads nothing', async () => {
+      await mount({ ...base, screenWidth: 640, screenHeight: 480 } as typeof base);
+      await act(async () => {
+        fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['x'], 'b.gif')] } });
+      });
+      await act(async () => { fireEvent.click(await screen.findByText('cropper-cancel')); });
+      expect(mockUpload).not.toHaveBeenCalled();
+      expect(screen.queryByText(/^cropper:/)).toBeNull();
+    });
+
+    it('uploads without a crop when the service does not report the screen size', async () => {
+      await mount();
+      const file = new File(['x'], 'b.gif');
+      await act(async () => {
+        fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+      });
+      await waitFor(() => expect(mockUpload).toHaveBeenCalledWith(file));
+      expect(screen.queryByText(/^cropper:/)).toBeNull();
+    });
   });
 });

@@ -11,6 +11,17 @@ vi.mock('../../../lib/i18n', () => ({
   }),
 }));
 
+const CROP = { x: 0.1, y: 0.2, w: 0.5, h: 0.5 };
+
+vi.mock('../../common/MediaCropper/MediaCropper', () => ({
+  MediaCropper: ({ onConfirm, onCancel, aspect }: any) => (
+    <div>
+      <button type="button" onClick={() => onConfirm({ x: 0.1, y: 0.2, w: 0.5, h: 0.5 })}>{`cropper:${aspect.toFixed(3)}`}</button>
+      <button type="button" onClick={onCancel}>cropper-cancel</button>
+    </div>
+  ),
+}));
+
 const mockGetKrakenState = vi.fn();
 const mockSetKrakenLcd = vi.fn();
 const mockUpload = vi.fn();
@@ -67,6 +78,8 @@ beforeEach(() => {
   mockUploadGif.mockResolvedValue(true);
   mockUploadKlipy.mockResolvedValue(true);
   mockEncode.mockResolvedValue(new Uint8Array(4));
+  URL.createObjectURL = vi.fn(() => 'blob:x');
+  URL.revokeObjectURL = vi.fn();
   vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 2, height: 2, close: vi.fn() }));
 });
 
@@ -121,6 +134,7 @@ describe('KrakenDevicePage - GIF screen', () => {
   const pick = async (file: File) => {
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
+    await act(async () => { fireEvent.click(screen.getByText(/^cropper:/)); });
   };
 
   it('hides the GIFs button when the model does not play GIFs', async () => {
@@ -136,7 +150,7 @@ describe('KrakenDevicePage - GIF screen', () => {
     const gif = new File(['GIF89a'], 'a.gif', { type: 'image/gif' });
     await pick(gif);
 
-    expect(mockUploadGif).toHaveBeenCalledWith(gif);
+    expect(mockUploadGif).toHaveBeenCalledWith(gif, CROP);
     expect(mockUpload).not.toHaveBeenCalled();
   });
 
@@ -146,8 +160,23 @@ describe('KrakenDevicePage - GIF screen', () => {
 
     await pick(new File(['png'], 'a.png', { type: 'image/png' }));
 
+    expect(mockEncode).toHaveBeenCalledWith(expect.anything(), 640, 640, 2, 2, CROP);
     expect(mockUpload).toHaveBeenCalledTimes(1);
     expect(mockUploadGif).not.toHaveBeenCalled();
+  });
+
+  it('opens the cropper at the panel aspect and uploads nothing until confirmed', async () => {
+    mockGetKrakenState.mockResolvedValue({ ...connectedState, lcdWidth: 640, lcdHeight: 640, lcdGif: true });
+    await act(async () => { render(<KrakenDevicePage />); });
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await act(async () => { fireEvent.change(input, { target: { files: [new File(['GIF89a'], 'a.gif', { type: 'image/gif' })] } }); });
+
+    expect(screen.getByText('cropper:1.000')).toBeInTheDocument();
+    expect(mockUploadGif).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByText('cropper-cancel')); });
+    expect(screen.queryByText(/^cropper:/)).not.toBeInTheDocument();
+    expect(mockUploadGif).not.toHaveBeenCalled();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:x');
   });
 
   it('treats a GIF as a still frame when the model does not play GIFs', async () => {

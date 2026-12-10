@@ -1,3 +1,4 @@
+import { serializeCrop, type NormalizedCrop } from '../components/common/MediaCropper/mediaCrop';
 import { fetchService, isTunnelActive, postServiceFormResult, putService } from './service';
 
 export type RyujinRotation = 0 | 90;
@@ -29,6 +30,9 @@ export interface RyujinDisplayState {
   uploadMessage: string;
   /** Why an upload failed: failed, controlOff, bulkUnavailable or bulkInUse; empty otherwise. */
   uploadReason: string;
+  /** The screen's pixel size as the service reports it, for the cropper's aspect; absent on an older service. */
+  screenWidth?: number;
+  screenHeight?: number;
 }
 
 export interface RyujinDisplayPatch {
@@ -64,9 +68,10 @@ export function canUploadRyujinMedia(): boolean {
 }
 
 /** Converts the file and queues it for upload to the cooler; the service sends it on its next cycle. Null on a transport failure. */
-export async function uploadRyujinMedia(file: File): Promise<{ ok: boolean; msg: string } | null> {
+export async function uploadRyujinMedia(file: File, crop?: NormalizedCrop): Promise<{ ok: boolean; msg: string } | null> {
   const form = new FormData();
   form.append('file', file, file.name);
+  if (crop) form.append('crop', serializeCrop(crop));
   const res = await postServiceFormResult<{ error: boolean; msg: string }>(`${DISPLAY}/media`, form);
   return res === null ? null : { ok: !res.error, msg: res.msg };
 }

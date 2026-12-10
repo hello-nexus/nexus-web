@@ -1,3 +1,4 @@
+import { normalizeRotate, serializeCrop, type NormalizedCrop } from '../components/common/MediaCropper/mediaCrop';
 import { fetchService, putService, postService, postServiceBytes } from './service';
 
 export interface KrakenChannel {
@@ -89,10 +90,11 @@ export async function uploadKrakenLcdImage(rgba: Uint8Array): Promise<boolean> {
   return r !== null;
 }
 
-/** Sends the picked GIF as-is; the service converts it and uploads it to the pump. */
-export async function uploadKrakenLcdGif(file: Blob): Promise<boolean> {
+/** Sends the picked GIF as-is, with the cropper's rectangle when there is one; the service crops, converts and uploads it to the pump. */
+export async function uploadKrakenLcdGif(file: Blob, crop?: NormalizedCrop): Promise<boolean> {
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const r = await postServiceBytes('/devices/nzxt-kraken/lcd/gif', bytes, 'image/gif');
+  const query = crop ? `?crop=${encodeURIComponent(serializeCrop(crop))}` : '';
+  const r = await postServiceBytes(`/devices/nzxt-kraken/lcd/gif${query}`, bytes, 'image/gif');
   return r !== null;
 }
 
@@ -116,6 +118,7 @@ export async function encodeKrakenFrame(
   height: number,
   sourceWidth: number,
   sourceHeight: number,
+  crop?: NormalizedCrop,
 ): Promise<Uint8Array> {
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -126,10 +129,28 @@ export async function encodeKrakenFrame(
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, width, height);
 
-  const scale = Math.max(width / sourceWidth, height / sourceHeight);
-  const drawW = sourceWidth * scale;
-  const drawH = sourceHeight * scale;
-  ctx.drawImage(source, (width - drawW) / 2, (height - drawH) / 2, drawW, drawH);
+  if (crop) {
+    // The cropper's rectangle is normalized against the oriented frame (mirror, then clockwise turn).
+    const rotate = normalizeRotate(crop.rotate);
+    const swap = rotate === 90 || rotate === 270;
+    const ow = swap ? sourceHeight : sourceWidth;
+    const oh = swap ? sourceWidth : sourceHeight;
+    const oriented = document.createElement('canvas');
+    oriented.width = ow;
+    oriented.height = oh;
+    const octx = oriented.getContext('2d');
+    if (!octx) throw new Error('canvas 2d context unavailable');
+    octx.translate(ow / 2, oh / 2);
+    octx.rotate((rotate * Math.PI) / 180);
+    if (crop.mirror) octx.scale(-1, 1);
+    octx.drawImage(source, -sourceWidth / 2, -sourceHeight / 2, sourceWidth, sourceHeight);
+    ctx.drawImage(oriented, crop.x * ow, crop.y * oh, crop.w * ow, crop.h * oh, 0, 0, width, height);
+  } else {
+    const scale = Math.max(width / sourceWidth, height / sourceHeight);
+    const drawW = sourceWidth * scale;
+    const drawH = sourceHeight * scale;
+    ctx.drawImage(source, (width - drawW) / 2, (height - drawH) / 2, drawW, drawH);
+  }
 
   const { data } = ctx.getImageData(0, 0, width, height);
   const out = new Uint8Array(width * height * 4);

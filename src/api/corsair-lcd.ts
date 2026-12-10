@@ -1,3 +1,4 @@
+import { serializeCrop, type NormalizedCrop } from '../components/common/MediaCropper/mediaCrop';
 import { authFetchWithStatus, fetchService, postServiceFormResult, putService } from './service';
 
 /** Live state of the iCUE LINK cooler's LCD module. */
@@ -10,6 +11,9 @@ export interface CorsairLcdState {
   sleepWhenLocked?: boolean | null;
   /** Library item stored in the cooler's flash, shown while Nexus is closed; null/absent is the built-in coolant screen. */
   deviceMediaId?: string | null;
+  /** The panel's pixel size as the service reports it, for the cropper's aspect; absent on an older service. */
+  screenWidth?: number;
+  screenHeight?: number;
 }
 
 export interface CorsairLcdPatch {
@@ -38,9 +42,10 @@ export function getCorsairLcdMedia(): Promise<{ items: CorsairLcdMediaItem[] } |
 }
 
 /** The new library item, or null when the upload was refused or the service was unreachable. */
-export async function uploadCorsairLcdMedia(file: File): Promise<CorsairLcdMediaItem | null> {
+export async function uploadCorsairLcdMedia(file: File, crop?: NormalizedCrop): Promise<CorsairLcdMediaItem | null> {
   const form = new FormData();
   form.append('file', file);
+  if (crop) form.append('crop', serializeCrop(crop));
   const r = await postServiceFormResult<{ error: boolean; msg: string; item?: CorsairLcdMediaItem }>(
     '/devices/corsair/lcd/media/upload',
     form,

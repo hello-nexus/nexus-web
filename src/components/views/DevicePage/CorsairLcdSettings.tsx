@@ -2,6 +2,7 @@ import { Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SettingSelect, SettingSlider, SettingToggle } from '../../common/SettingRow/SettingRow';
 import { Button } from '../../common/Button/Button';
+import { MediaCropper, type NormalizedCrop } from '../../common/MediaCropper/MediaCropper';
 import { Notice } from '../../common/Notice/Notice';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import {
@@ -56,6 +57,8 @@ export function CorsairLcdSettings() {
   const [screenError, setScreenError] = useState<string | null>(null);
   const aliveRef = useRef(true);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  // The picked file waiting in the cropper; its object URL is revoked when it closes.
+  const [cropState, setCropState] = useState<{ file: File; src: string } | null>(null);
   // Set while the brightness thumb is being dragged, so the poll below keeps the local
   // value instead of snapping it back to whatever the service last reported.
   const brightnessDirtyRef = useRef(false);
@@ -114,11 +117,10 @@ export function CorsairLcdSettings() {
     setSavingScreen(false);
   }, [refresh, failureText, t]);
 
-  const onPickFile = useCallback(async (file: File | undefined) => {
-    if (!file) return;
+  const upload = useCallback(async (file: File, crop?: NormalizedCrop) => {
     setSavingScreen(true);
     setScreenError(null);
-    const uploaded = await uploadCorsairLcdMedia(file);
+    const uploaded = await uploadCorsairLcdMedia(file, crop);
     if (!aliveRef.current) return;
     if (!uploaded) {
       setScreenError(t('devices.corsair.deviceScreenUploadFailed'));
@@ -128,6 +130,33 @@ export function CorsairLcdSettings() {
     await refreshMedia();
     await applyDeviceScreen(uploaded.id);
   }, [applyDeviceScreen, refreshMedia, t]);
+
+  // The cropper needs the panel's real aspect from the service; an older service that does not report it gets the plain upload.
+  const screenAspect = state?.screenWidth && state?.screenHeight ? state.screenWidth / state.screenHeight : null;
+
+  const onPickFile = useCallback((file: File | undefined) => {
+    if (!file) return;
+    if (screenAspect === null) {
+      void upload(file);
+      return;
+    }
+    setCropState({ file, src: URL.createObjectURL(file) });
+  }, [screenAspect, upload]);
+
+  const closeCropper = useCallback(() => {
+    setCropState(prev => {
+      if (prev) URL.revokeObjectURL(prev.src);
+      return null;
+    });
+  }, []);
+
+  const onCropConfirm = useCallback(async (crop: NormalizedCrop) => {
+    if (!cropState) return;
+    // Hide the cropper first: the page shows its own saving state through the upload and the apply.
+    const { file } = cropState;
+    closeCropper();
+    await upload(file, crop);
+  }, [cropState, closeCropper, upload]);
 
   // The state route answers 200 with hasDevice:false when the screen module is not
   // attached; without this the controls look live and every write is silently dropped.
@@ -219,7 +248,7 @@ export function CorsairLcdSettings() {
           accept="image/*"
           hidden
           onChange={e => {
-            void onPickFile(e.target.files?.[0]);
+            onPickFile(e.target.files?.[0]);
             e.target.value = '';
           }}
         />
@@ -234,6 +263,15 @@ export function CorsairLcdSettings() {
           {t('devices.corsair.deviceScreenUpload')}
         </Button>
         {screenError !== null && <Notice tone="critical" role="alert">{screenError}</Notice>}
+        {cropState && screenAspect !== null && (
+          <MediaCropper
+            src={cropState.src}
+            aspect={screenAspect}
+            round
+            onConfirm={crop => { void onCropConfirm(crop); }}
+            onCancel={closeCropper}
+          />
+        )}
       </SettingsSection>
     </>
   );

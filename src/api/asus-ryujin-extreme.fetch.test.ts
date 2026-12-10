@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getRyujinDisplay, setRyujinDisplay } from './asus-ryujin-extreme';
+import { getRyujinDisplay, setRyujinDisplay, uploadRyujinMedia } from './asus-ryujin-extreme';
 import { setActiveTransport } from './service';
 
 const fetchMock = vi.fn();
@@ -31,5 +31,16 @@ describe('asus ryujin extreme api over fetch', () => {
     fetchMock.mockImplementation(() => reply({ error: true, msg: 'rotation must be 0 or 90' }));
     expect(await setRyujinDisplay({ rotation: 90 })).toBe(false);
     expect(await getRyujinDisplay()).toBeNull();
+  });
+
+  it('sends the crop with the media upload, and none when absent', async () => {
+    fetchMock.mockImplementation(() => reply({ error: false, msg: '' }));
+    const file = new File(['x'], 'a.gif', { type: 'image/gif' });
+    await uploadRyujinMedia(file, { x: 0.1, y: 0.2, w: 0.5, h: 0.4, rotate: 90, mirror: true });
+    await uploadRyujinMedia(file);
+    const withCrop = (fetchMock.mock.calls[0] as [string, RequestInit])[1].body as FormData;
+    const without = (fetchMock.mock.calls[1] as [string, RequestInit])[1].body as FormData;
+    expect(withCrop.get('crop')).toBe('0.100000,0.200000,0.500000,0.400000,90,1');
+    expect(without.has('crop')).toBe(false);
   });
 });

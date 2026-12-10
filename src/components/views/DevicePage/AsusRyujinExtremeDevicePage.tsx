@@ -5,6 +5,7 @@ import { FlashProgress } from '../../common/FlashProgress/FlashProgress';
 import { SettingRow, SettingSelect } from '../../common/SettingRow/SettingRow';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
+import { MediaCropper, type NormalizedCrop } from '../../common/MediaCropper/MediaCropper';
 import { Slider } from '../../common/Slider/Slider';
 import { useToast } from '../../common/Toast/Toast';
 import {
@@ -78,6 +79,8 @@ export function AsusRyujinExtremeDevicePage() {
   const draggingRef = useRef(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [converting, setConverting] = useState(false);
+  // The picked file waiting in the cropper; its object URL is revoked when it closes.
+  const [cropState, setCropState] = useState<{ file: File; src: string; kind: 'image' | 'video' } | null>(null);
 
   const refresh = useCallback(async () => {
     if (busyRef.current > 0 || draggingRef.current) return;
@@ -109,14 +112,11 @@ export function AsusRyujinExtremeDevicePage() {
 
   useEffect(() => () => window.clearTimeout(awaitTimerRef.current), []);
 
-  const onPickFile = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const sendFile = useCallback(async (file: File, crop?: NormalizedCrop) => {
     setConverting(true);
     let result: { ok: boolean; msg: string } | null = null;
     try {
-      result = await uploadRyujinMedia(file);
+      result = await uploadRyujinMedia(file, crop);
     } catch {
       result = null;
     } finally {
@@ -142,6 +142,34 @@ export function AsusRyujinExtremeDevicePage() {
       setState(next);
     }
   }, [push, t]);
+
+  // The cropper needs the screen's real aspect from the service; an older service that does not report it gets the plain upload.
+  const screenAspect = state?.screenWidth && state?.screenHeight ? state.screenWidth / state.screenHeight : null;
+
+  const onPickFile = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (screenAspect === null) {
+      void sendFile(file);
+      return;
+    }
+    setCropState({ file, src: URL.createObjectURL(file), kind: file.type.startsWith('video/') ? 'video' : 'image' });
+  }, [screenAspect, sendFile]);
+
+  const closeCropper = useCallback(() => {
+    setCropState(prev => {
+      if (prev) URL.revokeObjectURL(prev.src);
+      return null;
+    });
+  }, []);
+
+  const onCropConfirm = useCallback(async (crop: NormalizedCrop) => {
+    if (!cropState) return;
+    // The cropper stays up and busy through the conversion, which is slow for a GIF.
+    await sendFile(cropState.file, crop);
+    if (aliveRef.current) closeCropper();
+  }, [cropState, sendFile, closeCropper]);
 
   const commit = useCallback(async (patch: RyujinDisplayPatch) => {
     busyRef.current += 1;
@@ -274,7 +302,17 @@ export function AsusRyujinExtremeDevicePage() {
           {!canUpload && remoteNote && state?.screenMode !== 'image' && (
             <p className={styles.customNote}>{t('devices.asus-ryujin-extreme.mediaRemote')}</p>
           )}
-          <input ref={fileRef} type="file" accept="image/*" className={styles.hiddenInput} onChange={e => { void onPickFile(e); }} />
+          <input ref={fileRef} type="file" accept="image/*" className={styles.hiddenInput} onChange={onPickFile} />
+          {cropState && screenAspect !== null && (
+            <MediaCropper
+              src={cropState.src}
+              kind={cropState.kind}
+              aspect={screenAspect}
+              busy={converting}
+              onConfirm={crop => { void onCropConfirm(crop); }}
+              onCancel={closeCropper}
+            />
+          )}
           {!white && state?.screenMode !== 'image' && (
             <SettingRow label={t('devices.asus-ryujin-extreme.readings')}>
               <ChipGroup

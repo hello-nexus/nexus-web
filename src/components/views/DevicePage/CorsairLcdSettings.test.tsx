@@ -10,6 +10,15 @@ vi.mock('../../../lib/i18n', () => ({
   }),
 }));
 
+vi.mock('../../common/MediaCropper/MediaCropper', () => ({
+  MediaCropper: ({ onConfirm, onCancel, aspect }: any) => (
+    <div>
+      <button type="button" onClick={() => onConfirm({ x: 0.1, y: 0.2, w: 0.5, h: 0.4 })}>{`cropper:${aspect.toFixed(3)}`}</button>
+      <button type="button" onClick={onCancel}>cropper-cancel</button>
+    </div>
+  ),
+}));
+
 const mockState = vi.fn();
 const mockMedia = vi.fn();
 const mockSetScreen = vi.fn();
@@ -30,6 +39,8 @@ beforeEach(() => {
   mockMedia.mockReset().mockResolvedValue({ items: [{ id: 'a1', name: 'Fire', type: 'animated' }] });
   mockSetScreen.mockReset().mockResolvedValue(null);
   mockUpload.mockReset();
+  URL.createObjectURL = vi.fn(() => 'blob:x');
+  URL.revokeObjectURL = vi.fn();
 });
 
 async function renderSettings() {
@@ -115,11 +126,42 @@ describe('CorsairLcdSettings closed-screen setting', () => {
       fireEvent.change(input, { target: { files: [new File(['x'], 'new.png', { type: 'image/png' })] } });
     });
     expect(mockSetScreen).toHaveBeenCalledWith('n2');
+    expect(mockUpload).toHaveBeenCalledWith(expect.any(File), undefined);
 
     mockUpload.mockResolvedValueOnce(null);
     await act(async () => {
       fireEvent.change(input, { target: { files: [new File(['x'], 'bad.png', { type: 'image/png' })] } });
     });
     expect(screen.getByRole('alert')).toHaveTextContent('devices.corsair.deviceScreenUploadFailed');
+  });
+
+  describe('crop before upload', () => {
+    const sized = { ...base, screenWidth: 480, screenHeight: 480 };
+
+    it('opens the cropper at the panel aspect and uploads with the confirmed crop', async () => {
+      mockState.mockResolvedValue(sized);
+      mockUpload.mockResolvedValueOnce({ id: 'n3', name: 'New', type: 'static' });
+      await renderSettings();
+      const file = new File(['x'], 'new.png', { type: 'image/png' });
+      await act(async () => {
+        fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+      });
+      expect(mockUpload).not.toHaveBeenCalled();
+      await act(async () => { fireEvent.click(await screen.findByText('cropper:1.000')); });
+      expect(mockUpload).toHaveBeenCalledWith(file, { x: 0.1, y: 0.2, w: 0.5, h: 0.4 });
+      expect(mockSetScreen).toHaveBeenCalledWith('n3');
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:x');
+    });
+
+    it('cancelling the cropper uploads nothing', async () => {
+      mockState.mockResolvedValue(sized);
+      await renderSettings();
+      await act(async () => {
+        fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['x'], 'a.png')] } });
+      });
+      await act(async () => { fireEvent.click(await screen.findByText('cropper-cancel')); });
+      expect(mockUpload).not.toHaveBeenCalled();
+      expect(screen.queryByText(/^cropper:/)).toBeNull();
+    });
   });
 });

@@ -3,6 +3,7 @@ import { Image as ImageIcon, Lightbulb, Sparkles, Unplug } from 'lucide-react';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { SettingSelect, SettingSlider, SettingToggle } from '../../common/SettingRow/SettingRow';
 import { Button } from '../../common/Button/Button';
+import { MediaCropper, type NormalizedCrop } from '../../common/MediaCropper/MediaCropper';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import {
   encodeKrakenFrame,
@@ -58,6 +59,8 @@ export function KrakenCoolerSettings({ onSectionNavigate, screenStreamed = false
   const [klipyBusy, setKlipyBusy] = useState<string | null>(null);
   const aliveRef = useRef(true);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  // The picked file waiting in the cropper; its object URL is revoked when it closes.
+  const [cropState, setCropState] = useState<{ file: File; src: string } | null>(null);
   // Set while the brightness thumb is being dragged, so the poll below keeps the local
   // value instead of snapping it back to whatever the cooler last reported.
   const brightnessDirtyRef = useRef(false);
@@ -105,13 +108,13 @@ export function KrakenCoolerSettings({ onSectionNavigate, screenStreamed = false
     }
   }, [refresh]);
 
-  const onPickImage = useCallback(async (file: File | undefined) => {
-    if (!file || !state) return;
+  const sendImage = useCallback(async (file: File, crop?: NormalizedCrop) => {
+    if (!state) return;
     setSaving(true);
     setUploadError(false);
     try {
       if (state.lcdGif && file.type === 'image/gif') {
-        const ok = await uploadKrakenLcdGif(file);
+        const ok = await uploadKrakenLcdGif(file, crop);
         if (aliveRef.current && !ok) setUploadError(true);
         await refresh();
         return;
@@ -119,7 +122,7 @@ export function KrakenCoolerSettings({ onSectionNavigate, screenStreamed = false
       const bitmap = await createImageBitmap(file);
       try {
         const rgba = await encodeKrakenFrame(
-          bitmap, state.lcdWidth, state.lcdHeight, bitmap.width, bitmap.height);
+          bitmap, state.lcdWidth, state.lcdHeight, bitmap.width, bitmap.height, crop);
         const ok = await uploadKrakenLcdImage(rgba);
         if (aliveRef.current && !ok) setUploadError(true);
       } finally {
@@ -132,6 +135,32 @@ export function KrakenCoolerSettings({ onSectionNavigate, screenStreamed = false
       if (aliveRef.current) setSaving(false);
     }
   }, [state, refresh]);
+
+  // The cropper needs the panel's real aspect, which the service reports with the state.
+  const screenAspect = state?.lcdWidth && state?.lcdHeight ? state.lcdWidth / state.lcdHeight : null;
+
+  const onPickImage = useCallback((file: File | undefined) => {
+    if (!file || !state) return;
+    if (screenAspect === null) {
+      void sendImage(file);
+      return;
+    }
+    setCropState({ file, src: URL.createObjectURL(file) });
+  }, [state, screenAspect, sendImage]);
+
+  const closeCropper = useCallback(() => {
+    setCropState(prev => {
+      if (prev) URL.revokeObjectURL(prev.src);
+      return null;
+    });
+  }, []);
+
+  const onCropConfirm = useCallback(async (crop: NormalizedCrop) => {
+    if (!cropState) return;
+    const { file } = cropState;
+    closeCropper();
+    await sendImage(file, crop);
+  }, [cropState, closeCropper, sendImage]);
 
   const onPickKlipy = useCallback(async (gif: KlipyGif) => {
     setKlipyBusy(gif.slug);
@@ -272,7 +301,7 @@ export function KrakenCoolerSettings({ onSectionNavigate, screenStreamed = false
               accept="image/*"
               hidden
               onChange={e => {
-                void onPickImage(e.target.files?.[0]);
+                onPickImage(e.target.files?.[0]);
                 e.target.value = '';
               }}
             />
@@ -311,6 +340,14 @@ export function KrakenCoolerSettings({ onSectionNavigate, screenStreamed = false
               <p className={styles.customNote} data-settings-aside="true">
                 {t('devices.nzxt-kraken.screenUploadFailed')}
               </p>
+            )}
+            {cropState && screenAspect !== null && (
+              <MediaCropper
+                src={cropState.src}
+                aspect={screenAspect}
+                onConfirm={crop => { void onCropConfirm(crop); }}
+                onCancel={closeCropper}
+              />
             )}
               </>
             )}
