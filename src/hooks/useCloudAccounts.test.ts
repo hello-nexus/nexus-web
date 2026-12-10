@@ -52,3 +52,26 @@ describe('useCloudAccounts push refresh', () => {
     expect(fetchCloudAccounts).not.toHaveBeenCalled();
   });
 });
+
+describe('useCloudAccounts fetched', () => {
+  beforeEach(() => {
+    fetchCloudAccounts.mockReset();
+  });
+
+  it('stays false when the accounts fetch fails, though loaded turns true', async () => {
+    fetchCloudAccounts.mockResolvedValue(null);
+
+    const { result } = renderHook(() => useCloudAccounts(true));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    expect(result.current.fetched).toBe(false);
+  });
+
+  it('turns true once a fetch succeeds', async () => {
+    fetchCloudAccounts.mockResolvedValue({ accounts: [], activeAccountId: null });
+
+    const { result } = renderHook(() => useCloudAccounts(true));
+
+    await waitFor(() => expect(result.current.fetched).toBe(true));
+  });
+});

@@ -42,6 +42,7 @@ vi.mock('../../../hooks/useAudioState', () => ({
 
 vi.mock('../../../hooks/useMultiplexSocket', () => ({
   useTopicCallback: vi.fn(),
+  useMultiplex: () => null,
   useTopic: vi.fn(() => null),
 }));
 

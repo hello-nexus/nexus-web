@@ -344,15 +344,21 @@ export async function allocatePanelDeviceWithStatus(
   // Remote origin without a usable relay yet ⇒ never hit http://localhost.
   if (isLocalhostUnreachable()) return { ok: false, status: 0 };
   try {
-    const token = await getToken();
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-    const res = await fetch(resolveHttp('/panel/devices'), {
-      ...directFetchInit(),
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ displayName, capabilities }),
-    });
+    let token = await getToken();
+    const url = resolveHttp('/panel/devices');
+    const buildInit = (): RequestInit => {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      return { ...directFetchInit(), method: 'POST', headers, body: JSON.stringify({ displayName, capabilities }) };
+    };
+    let res = await fetch(url, buildInit());
+    if (res.status === 401) {
+      const refreshed = await handleUnauthorized();
+      if (refreshed) {
+        token = refreshed;
+        res = await fetch(url, buildInit());
+      }
+    }
     if (!res.ok) return { ok: false, status: res.status };
     const record = canonicalPanelRecord((await res.json()) as PanelDeviceRecord);
     return { ok: true, record };
@@ -440,9 +446,12 @@ export const resetPanelDeviceHardware = (id: string) =>
 export const factoryResetPanelDevice = (id: string): Promise<unknown | null> =>
   postService(`/panel/devices/${encodeURIComponent(id)}/factory-reset`, {});
 
+// Set by the service on a 404 served over the Q-series tunnel listener: the surface of the panel that asked.
+const PANEL_SURFACE_HEADER = 'X-Nexus-Panel-Surface';
+
 export type PanelDeviceFetchResult =
   | { found: true; record: PanelDeviceRecord }
-  | { found: false; status: number };
+  | { found: false; status: number; serviceSurface?: string };
 
 // Status-aware variants so usePanelLayout can distinguish a 404 ("device
 // record was wiped, e.g. after a profile switch") from a network failure.
@@ -477,7 +486,7 @@ export async function fetchPanelDeviceWithStatus(id: string): Promise<PanelDevic
         res = await fetch(url, buildInit());
       }
     }
-    if (res.status === 404) return { found: false, status: 404 };
+    if (res.status === 404) return { found: false, status: 404, serviceSurface: res.headers.get(PANEL_SURFACE_HEADER) ?? undefined };
     if (!res.ok) return { found: false, status: res.status };
     return { found: true, record: canonicalPanelRecord((await res.json()) as PanelDeviceRecord) };
   } catch {

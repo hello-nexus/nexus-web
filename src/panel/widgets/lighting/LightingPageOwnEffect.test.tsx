@@ -29,6 +29,7 @@ vi.mock('../../../hooks/useMultiplexSocket', () => ({
   useTopicCallback: (topic: string, _enabled: boolean, cb: () => void) => {
     lightingTopicCallbacks.latest.set(topic, cb);
   },
+  useMultiplex: () => null,
   useTopic: vi.fn(() => null),
 }));
 vi.mock('../../../hooks/useLightingFrames', () => ({

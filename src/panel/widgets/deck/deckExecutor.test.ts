@@ -135,6 +135,7 @@ describe('executeDeckAction → REST', () => {
   it('toggling the performance overlay has no route from a touch widget', async () => {
     postService.mockClear();
     await executeDeckAction({ type: 'nexus', action: { op: 'perfOverlayToggle' } });
+    await executeDeckAction({ type: 'nexus', action: { op: 'perfOverlayNextPreset' } });
     expect(postService).not.toHaveBeenCalled();
   });
   it('nexus lighting effect, Animation mode, starts the named effect', async () => {

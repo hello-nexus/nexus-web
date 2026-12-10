@@ -134,14 +134,14 @@ export const NEXUS_OP_GROUPS = {
   cooling: ['fanProfile', 'coolingPreset'],
   display: ['displayPreset'],
   y70: ['y70Power', 'y70Brightness', 'y70Rotation'],
-  nexusApp: ['toggleWindow', 'perfOverlayToggle'],
+  nexusApp: ['toggleWindow', 'perfOverlayToggle', 'perfOverlayNextPreset'],
 } as const satisfies Record<'lighting' | 'cooling' | 'display' | 'y70' | 'nexusApp', readonly DeckNexusOp[]>;
 
 /** Ops a touch widget has no route for; only the service (a physical deck or a hotkey) can run them. */
-export const SERVICE_ONLY_NEXUS_OPS: ReadonlySet<DeckNexusOp> = new Set<DeckNexusOp>(['toggleWindow', 'perfOverlayToggle']);
+export const SERVICE_ONLY_NEXUS_OPS: ReadonlySet<DeckNexusOp> = new Set<DeckNexusOp>(['toggleWindow', 'perfOverlayToggle', 'perfOverlayNextPreset']);
 
 /** Ops the service performs only on a Windows host. */
-export const WINDOWS_ONLY_NEXUS_OPS: ReadonlySet<DeckNexusOp> = new Set<DeckNexusOp>(['perfOverlayToggle']);
+export const WINDOWS_ONLY_NEXUS_OPS: ReadonlySet<DeckNexusOp> = new Set<DeckNexusOp>(['perfOverlayToggle', 'perfOverlayNextPreset']);
 
 export type DeckNexusGroup = keyof typeof NEXUS_OP_GROUPS;
 

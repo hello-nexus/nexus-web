@@ -63,6 +63,13 @@ export const STUDIO_STARTERS: readonly StudioStarter[] = [
     build: () => recipe([['wipe', { shape: 2 }], twoColors([1, 0.6, 0], [0.5, 0, 1])], [[0, 'speed'], [0, 'softness']]),
   },
   {
+    id: 'progressBar',
+    build: () => recipe(
+      [['wipefill', { shape: 0, angle: 0, softness: 0.05 }], twoColors([0, 0, 0], CYAN)],
+      [[0, 'speed'], [0, 'softness'], [0, 'hold'], [0, 'drain']],
+    ),
+  },
+  {
     id: 'rainbowWheel',
     build: () => recipe([['sweep', { tail: 1, speed: 0.5 }], ['palette', { palette: 0, spread: 1, shade: 0 }]], [[0, 'speed'], [0, 'count']]),
   },
@@ -222,7 +229,7 @@ export const STUDIO_STARTERS: readonly StudioStarter[] = [
 export const STARTER_GROUPS: readonly { key: 'pattern' | 'organic' | 'cosmic' | 'geometric' | 'audio' | 'sensor'; ids: readonly string[] }[] = [
   {
     key: 'pattern',
-    ids: ['colorCycle', 'breathing', 'horizontalWipe', 'verticalWipe', 'radialFill', 'clockWipe', 'rainbowWheel', 'larsonScanner', 'theaterChase', 'pulseRings', 'retroBands'],
+    ids: ['colorCycle', 'breathing', 'horizontalWipe', 'verticalWipe', 'radialFill', 'clockWipe', 'progressBar', 'rainbowWheel', 'larsonScanner', 'theaterChase', 'pulseRings', 'retroBands'],
   },
   { key: 'organic', ids: ['campfire', 'lavaLamp', 'oceanCaustics', 'aurora'] },
   { key: 'cosmic', ids: ['starWarp', 'cometOrbit', 'radar'] },

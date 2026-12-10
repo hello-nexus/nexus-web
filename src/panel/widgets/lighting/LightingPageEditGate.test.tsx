@@ -23,6 +23,7 @@ vi.mock('../../../hooks/useMultiplexSocket', () => ({
       topicHandlers.lighting.push(cb);
     }
   },
+  useMultiplex: () => null,
   useTopic: vi.fn(() => null),
 }));
 

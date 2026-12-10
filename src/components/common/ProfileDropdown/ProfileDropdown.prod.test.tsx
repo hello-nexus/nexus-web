@@ -17,6 +17,9 @@ const PROFILE_A: ProfileEntry = { id: 'a', name: 'Gaming', createdAt: '', update
 const profiles: UseProfilesResult = {
   profiles: [PROFILE_A],
   activeId: 'a',
+  libraryDecisionAccountId: null,
+  libraryRestorePending: false,
+  forAccountId: null,
   switchProfile: vi.fn().mockResolvedValue(null),
   createProfile: vi.fn(),
   renameProfile: vi.fn(),

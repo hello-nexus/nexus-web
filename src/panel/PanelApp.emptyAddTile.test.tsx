@@ -1,8 +1,8 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PanelLayout } from './types';
 
-// An empty mouse-edited display panel centers the tray's Add widget tile; it opens the catalog.
+// An empty display panel shows no large Add widget tile, locked or not.
 
 const fetchMock = vi.fn();
 const patchMock = vi.fn();
@@ -95,23 +95,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('PanelApp empty page add tile', () => {
-  it('shows the large tray tile on an empty mouse-edited panel and opens the catalog', async () => {
+describe('PanelApp empty page', () => {
+  it('offers no add widget control on the page of an empty mouse-edited panel', async () => {
     await mount({ clickThrough: false, alwaysOnTop: false });
+    // The tray tile proves the panel rendered.
     const tiles = screen.getAllByRole('button', { name: 'panel.actions.addWidget', hidden: true });
-    const emptyTile = tiles.find(el => el.closest('[data-panel-hit="true"]'));
-    expect(emptyTile).toBeDefined();
-    expect(emptyTile!.className).toContain('tileLarge');
-    expect(screen.queryByText('panel.addWidgets')).toBeNull();
-
-    fireEvent.click(emptyTile!);
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
-  });
-
-  it('keeps the tray tile at its regular size', async () => {
-    await mount({ clickThrough: false, alwaysOnTop: false });
-    const tiles = screen.getAllByRole('button', { name: 'panel.actions.addWidget', hidden: true });
-    expect(tiles.filter(el => el.className.includes('tileLarge'))).toHaveLength(1);
-    expect(tiles.length).toBeGreaterThan(1);
+    expect(tiles.length).toBeGreaterThan(0);
+    expect(tiles.filter(el => el.closest('[data-panel-hit="true"]'))).toHaveLength(0);
   });
 });

@@ -210,7 +210,6 @@ const CURATED_SHORT_NAMES: Record<string, string> = {
   'nzxt-kraken': 'NZXT Kraken',
   'asiahorse-umbra': 'Asiahorse Umbra V2',
   'asus-glacial-lcd': 'ROG Crosshair X870E Glacial',
-  'asus-ryujin-extreme': 'ROG Ryujin III Extreme',
   'asus-astral': 'ROG Astral',
   'deepcool-mystique': 'DeepCool Mystique',
 };
@@ -412,7 +411,7 @@ function buildUnifiedList(
     const displayName = d.id === 'smbus-dram' ? t('devices.smbusDram.name') : d.name;
     list.push({
       key: `curated-${d.id}`,
-      shortName: (isLianLiHubId(d.id) ? lianLiHubName(d.id) : d.id === 'lianli-flex' ? flexShortName(d.name) : CURATED_SHORT_NAMES[d.id]) || displayName,
+      shortName: (isLianLiHubId(d.id) ? lianLiHubName(d.id) : d.id === 'lianli-flex' ? flexShortName(d.name) : d.id === 'asus-ryujin-extreme' ? d.name.replace(/^ASUS /, '') : CURATED_SHORT_NAMES[d.id]) || displayName,
       name: displayName,
       subtitle: d.category,
       category: d.category,

@@ -27,11 +27,11 @@ export const DEFAULT_PANEL_GRID_SHORT_SIDE_JUMP_INCHES = 4;
 // Past the jump, the short axis keeps about one slot per this many inches.
 export const PANEL_GRID_CELL_INCHES = 1;
 
-// The Theme "Widget padding" control is a 0-100% slider. Gap and page padding
+// The Theme "Widget padding" control is a percent slider. Gap and page padding
 // are both solved as a fraction of the resolved cell size (resolvePanelSpacing),
 // so the inset reads as the same proportion of a widget on every device
 // instead of a flat px value that reads thicker on a small cell and thinner
-// on a large one. This constant is the ratio at 100%; tune it to change the
+// on a large one. This constant is the ratio at the stock padding; tune it to change the
 // slider's entire range proportionally.
 export const PANEL_WIDGET_PADDING_MAX_RATIO = 0.09;
 // The slider's stock value. Widget content and the touch chrome render at the
@@ -39,9 +39,19 @@ export const PANEL_WIDGET_PADDING_MAX_RATIO = 0.09;
 // the gaps and page inset only, never text size (see panelGridCapacityForCanvas).
 export const PANEL_WIDGET_PADDING_DEFAULT_PERCENT = 100;
 
+export const PANEL_WIDGET_PADDING_MAX_PERCENT = 200;
+
+function clampPaddingPercent(percent: number): number {
+  return Math.min(PANEL_WIDGET_PADDING_MAX_PERCENT, Math.max(0, percent));
+}
+
 export function panelWidgetPaddingRatio(percent: number): number {
-  const safePercent = Math.min(100, Math.max(0, percent));
-  return (safePercent / 100) * PANEL_WIDGET_PADDING_MAX_RATIO;
+  return (clampPaddingPercent(percent) / 100) * PANEL_WIDGET_PADDING_MAX_RATIO;
+}
+
+// Multiplies every card radius (--panel-radius-factor): 1 at the stock padding, 0 flush.
+export function panelWidgetRadiusFactor(percent: number): number {
+  return clampPaddingPercent(percent) / 100;
 }
 
 export interface PanelGridCapacity {

@@ -2,6 +2,7 @@
 // All settings stored in localStorage, exposed via typed getters/setters.
 import type { UpdateChannel, UpdateMode } from '../api/update';
 import { DEFAULT_SMART_POLL_SECONDS } from '../api/smartPoll';
+import { DEFAULT_HISTORY_RETENTION_DAYS } from '../api/historyStorage';
 import {
   DEFAULT_TEMP_UNIT, DEFAULT_TIME_FORMAT, DEFAULT_NUMBER_FORMAT, DEFAULT_MONITORING_WHOLE_NUMBERS, DEFAULT_DATE_FORMAT,
   type TempUnit, type TimeFormat, type NumberFormat, type DateFormat,
@@ -153,6 +154,7 @@ export interface GeneralSettings {
   smartPollDefaultSeconds: number;
   smartPollPerDrive: boolean;
   liveDriveActivity: boolean;
+  historyRetentionDays: number;
   monitoringEventKindsHidden: string[];
   showMacStatusBarIcon: boolean;
   showWindowsTrayIcon: boolean;
@@ -264,6 +266,7 @@ export function getDefaultSettings(): NexusSettings {
       smartPollDefaultSeconds: DEFAULT_SMART_POLL_SECONDS,
       smartPollPerDrive: false,
       liveDriveActivity: true,
+      historyRetentionDays: DEFAULT_HISTORY_RETENTION_DAYS,
       monitoringEventKindsHidden: [],
       showMacStatusBarIcon: true,
       showWindowsTrayIcon: true,

@@ -157,6 +157,17 @@ describe('PanelSimulatorCard', () => {
     expect(mockAllocate.mock.calls[0][0]).toBeUndefined();
   });
 
+  it('adds the Horizon as a portrait monitor with its own record', async () => {
+    await renderCard();
+    openPicker();
+    await act(async () => { fireEvent.click(option('Horizon')); });
+
+    expect(getConnectedSimulatedPanelIds()).toEqual(['horizon']);
+    const spec = screen.getByText(/^tools\.panelSim\.spec:/).textContent ?? '';
+    expect(JSON.parse(spec.slice(spec.indexOf(':') + 1))).toMatchObject({ surface: 'monitor', width: 440, height: 1920 });
+    expect(mockAllocate).toHaveBeenCalledWith(undefined, 'Horizon');
+  });
+
   it('greys out a panel simulator that is active so it cannot be added twice', async () => {
     await renderCard();
     openPicker();

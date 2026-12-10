@@ -13,6 +13,7 @@ import { SensorSignalContext } from '../../../../hooks/SensorSignalContext';
 import { DEFAULT_SENSOR_BINDING, type SensorSignal } from '../../../../lib/sensorBinding';
 import { SensorBindingEditor } from '../../monitoring/picker/SensorBindingEditor';
 import { ParamToggle } from '../page/ParamToggle';
+import { secondsDisplay } from '../secondsDisplay';
 import { blocksForStage, type StudioBlockDef, type StudioParam } from './studioBlocks';
 import {
   MOD_GATE, MOD_RATE, STUDIO_MOD_SOURCES, blockParams, isMusicSource, isSensorSource,
@@ -165,6 +166,7 @@ export function StudioBlockCard({
       );
     }
     const scale = scaleOf(p);
+    const seconds = p.unit === 'seconds' ? secondsDisplay(scale, n => t('lighting.controls.seconds', { n })) : undefined;
     const mod = block.mods?.[p.key];
     // As the shader does: value + amount x the param's span x the audio source's level (0 to 1), clamped.
     // The slider's band is how far full volume moves the knob; its marker, where the music has it now.
@@ -208,6 +210,7 @@ export function StudioBlockCard({
               </HoverTooltip>
             </span>
           )}
+          formatValue={seconds?.formatValue} entryMap={seconds?.entryMap}
           value={Math.round(value * scale)}
           min={Math.round(p.min * scale)}
           max={Math.round(p.max * scale)}

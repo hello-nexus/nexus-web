@@ -89,8 +89,9 @@
   // Cell-scaled card radius. Surfaces opt in by assigning it to
   // --panel-card-radius (PanelApp.module.scss); it lives here so the grid and
   // the drag clone portaled out of the panel root share one formula. Scales
-  // with --panel-scale, so the radius follows the cell size.
-  --panel-card-radius-auto: clamp(var(--radius-lg), calc(var(--panel-scale, 1) * 12.6px), 40px);
+  // with --panel-scale, so the radius follows the cell size. --panel-radius-factor
+  // is widgetPadding / 100, so the radius tracks the Widget padding setting.
+  --panel-card-radius-auto: calc(clamp(var(--radius-lg), calc(var(--panel-scale, 1) * 12.6px), 40px) * var(--panel-radius-factor, 1));
   // The .panel-card fill. Defaults to translucent --surface so embedded hosts
   // (desktop dashboard, floating overlay - both buildEmbeddedPanelThemeVars)
   // keep their frosted look. Live device panels (buildPanelThemeVars) swap in

@@ -56,6 +56,8 @@ export interface MonitoringSettings {
   /** False: the default governs every drive. True: each drive uses its own entry. */
   smartPollPerDrive?: boolean;
   liveDriveActivity?: boolean;
+  /** Days of monitoring history kept on disk. */
+  historyRetentionDays?: number;
 }
 
 export interface PanelSettings {
@@ -298,6 +300,12 @@ export interface SessionAccount {
 interface GetProfilesResponse {
   profiles: ProfileEntry[];
   activeId: string;
+  /** Set, with an empty list, while the signed-in account has not decided about a library that belongs to another account. */
+  libraryDecisionAccountId?: string | null;
+  /** True, with an empty list, while the previous account's profiles are still being restored; a missing field reads as false. */
+  libraryRestorePending?: boolean;
+  /** The account the service computed this answer for, so a list fetched before a sign-in is recognizable as stale. */
+  forAccountId?: string | null;
   /** Absent from a service that predates per-account profiles. */
   assignments?: ProfileAssignment[];
   session?: SessionUser;

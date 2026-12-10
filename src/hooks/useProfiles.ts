@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { onLibraryRestorePending } from '../api/libraryNotice';
 import { useTranslation } from '../lib/i18n';
 import { useToastSafe } from '../components/common/Toast/Toast';
 import { useTopicCallback } from './useMultiplexSocket';
@@ -13,6 +14,9 @@ import {
   type ProfileEntry, type Preferences, type ProfileCategory, type SharingConfig,
   type ProfileFetchResult, type ProfileResponse,
 } from '../api/profiles';
+
+/** How often the list is re-read while the service reports the restore as still running. */
+const RESTORE_POLL_MS = 5000;
 
 const ORDER_KEY = 'nexus_profile_order';
 
@@ -38,6 +42,12 @@ function sortByOrder(profiles: ProfileEntry[], order: string[]): ProfileEntry[] 
 export interface UseProfilesResult {
   profiles: ProfileEntry[];
   activeId: string;
+  /** Account that has to answer for a library belonging to another account; the service sends no profiles meanwhile. */
+  libraryDecisionAccountId: string | null;
+  /** The service hides the list, and refuses changes, until the previous account's profiles are restored. */
+  libraryRestorePending: boolean;
+  /** Account the current list was computed for; null when signed out or before the first answer. */
+  forAccountId: string | null;
   switchProfile: (id: string) => Promise<Preferences | null>;
   createProfile: (name: string) => Promise<ProfileFetchResult<ProfileResponse>>;
   renameProfile: (id: string, name: string) => Promise<ProfileFetchResult<ProfileResponse>>;
@@ -58,6 +68,9 @@ export function useProfiles(enabled: boolean): UseProfilesResult {
   const [profiles, setProfiles] = useState<ProfileEntry[]>([]);
   const [activeId, setActiveId] = useState('');
   const [loading, setLoading] = useState(false);
+  const [libraryDecisionAccountId, setLibraryDecisionAccountId] = useState<string | null>(null);
+  const [libraryRestorePending, setLibraryRestorePending] = useState(false);
+  const [forAccountId, setForAccountId] = useState<string | null>(null);
   const [assignments, setAssignments] = useState<ProfileAssignment[]>([]);
   const [session, setSession] = useState<SessionUser | null>(null);
   const { t } = useTranslation();
@@ -71,11 +84,30 @@ export function useProfiles(enabled: boolean): UseProfilesResult {
       const order = loadOrder();
       setProfiles(sortByOrder(data.profiles ?? [], order));
       setActiveId(data.activeId ?? '');
+      setLibraryDecisionAccountId(data.libraryDecisionAccountId ?? null);
+      setLibraryRestorePending(data.libraryRestorePending === true);
+      setForAccountId(data.forAccountId ?? null);
     }
   }, []);
 
+  // A refused change means the flag is already set; re-read so the notice shows.
+  useEffect(() => (enabled ? onLibraryRestorePending(() => { void refresh(); }) : undefined), [enabled, refresh]);
+
+  // Nothing signals the end of the restore, so poll only while it runs.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !libraryRestorePending) return undefined;
+    const timer = setInterval(() => { void refresh(); }, RESTORE_POLL_MS);
+    return () => clearInterval(timer);
+  }, [enabled, libraryRestorePending, refresh]);
+
+  useEffect(() => {
+    if (!enabled) {
+      // A list kept while nobody is looking could be another account's by the next look.
+      setProfiles([]);
+      setActiveId('');
+      setLibraryRestorePending(false);
+      return;
+    }
     setLoading(true);
     refresh().finally(() => setLoading(false));
   }, [enabled, refresh]);
@@ -123,13 +155,14 @@ export function useProfiles(enabled: boolean): UseProfilesResult {
 
   const createProfileFn = useCallback(async (name: string) => {
     const result = await apiCreate(name);
-    if (result.status >= 200 && result.status < 300) await refresh();
+    // A refused change is re-read too, so the list never shows what did not happen.
+    await refresh();
     return result;
   }, [refresh]);
 
   const renameProfileFn = useCallback(async (id: string, name: string) => {
     const result = await apiRename(id, name);
-    if (result.status >= 200 && result.status < 300) await refresh();
+    await refresh();
     return result;
   }, [refresh]);
 
@@ -155,7 +188,7 @@ export function useProfiles(enabled: boolean): UseProfilesResult {
   }, []);
 
   return {
-    profiles, activeId, switchProfile: switchProfileFn,
+    profiles, activeId, libraryDecisionAccountId, libraryRestorePending, forAccountId, switchProfile: switchProfileFn,
     createProfile: createProfileFn, renameProfile: renameProfileFn,
     deleteProfile: deleteProfileFn, exportProfile: exportProfileFn,
     importProfile: importProfileFn, reorderProfiles: reorderProfilesFn,

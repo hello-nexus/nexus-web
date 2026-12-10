@@ -132,11 +132,13 @@ describe('NexusFields - the performance overlay toggle needs a Windows host', ()
   it('offers it on a physical deck when the service runs on Windows', async () => {
     await openOpsOn('windows');
     expect(await screen.findByText('panel.settings.deck.nexus.perfOverlayToggle')).toBeInTheDocument();
+    expect(screen.getByText('panel.settings.deck.nexus.perfOverlayNextPreset')).toBeInTheDocument();
   });
 
   it('hides it when the service runs on macOS', async () => {
     await openOpsOn('macos');
     expect(screen.queryByText('panel.settings.deck.nexus.perfOverlayToggle')).not.toBeInTheDocument();
+    expect(screen.queryByText('panel.settings.deck.nexus.perfOverlayNextPreset')).not.toBeInTheDocument();
   });
 });
 

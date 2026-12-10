@@ -1,9 +1,9 @@
 .container {
-  border-radius: var(--radius);
+  border-radius: var(--preview-corner-radius, var(--radius));
   overflow: hidden;
   // The iframe is composited (transform-scaled) and a GIF or video background takes its own
   // layer, which Blink does not clip against an ancestor's border-radius; the clip path does.
-  clip-path: inset(0 round var(--radius));
+  clip-path: inset(0 round var(--preview-corner-radius, var(--radius)));
   border: 1px solid transparent;
   background: #0a0a10;
   flex-shrink: 0;

@@ -8,6 +8,7 @@ import { SettingRow } from '../../common/SettingRow/SettingRow';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { Spinner } from '../../common/Spinner/Spinner';
 import { SyncConflictModal } from '../../common/SyncConflictModal/SyncConflictModal';
+import { LibraryDecisionPending } from './LibraryDecisionPending';
 import { AccountSignInModal } from './Account/AccountSignInModal';
 import { Notice } from '../../common/Notice/Notice';
 import { setupSkipped } from '../../../api/pcSetup';
@@ -117,6 +118,22 @@ export function CloudProfilesSection(
           title={t('account.signIn.title')}
         />
       </div>
+    );
+  }
+
+  // The question replaces the list until the signed-in account answers.
+  const pendingAccountId = profiles.libraryDecisionAccountId ?? sync.libraryDecisionAccountId;
+  if (pendingAccountId !== null) {
+    return (
+      <LibraryDecisionPending
+        accountId={pendingAccountId}
+        onRetry={() => { void profiles.refresh(); void sync.refresh(); }}
+        onResolved={() => {
+          void sync.refresh();
+          void profiles.refresh();
+          loadLibrary();
+        }}
+      />
     );
   }
 

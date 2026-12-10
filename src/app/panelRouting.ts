@@ -56,3 +56,6 @@ export function forgetCachedPanelDeviceId(id: string): void {
   delete map[key];
   localStorage.setItem(PANEL_DEVICE_IDS_KEY, JSON.stringify(map));
 }
+
+// Surfaces the service keeps one record for per host (PanelSurfaces.SingleInstance); an allocate reuses it.
+export const SINGLE_RECORD_PANEL_SURFACES: ReadonlySet<string> = new Set(['y70', 'q60', 'kraken', 'lcd-round', 'lcd-square', 'lcd-wide']);

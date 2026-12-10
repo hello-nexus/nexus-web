@@ -42,7 +42,7 @@ import { normalizeSkinOverrides, resetSkinOverride, setSkinBackground, setSkinOv
 import { saveAnimateTemplates } from '../../api/lighting';
 import type { EffectState, EffectTemplateBundle } from '../../types/lighting';
 import type { PanelSlideshowSettings, PanelThemeSettingsState, ResolvedPanelThemeMode } from '../editor/PanelThemeSettings';
-import { isSingleWidgetSurface, panelLayoutSurface, surfaceDefaultsToAnimatedBackground, type PanelSurface } from '../types';
+import { isSingleWidgetSurface, panelFamilyDefaultWidgetPadding, panelLayoutSurface, surfaceDefaultsToAnimatedBackground, type PanelSurface } from '../types';
 import { supportsDesktopWallpaper } from '../device/wiredPanel';
 
 export type PanelThemeState = PanelThemeSettingsState;
@@ -206,7 +206,7 @@ export function buildPanelThemeVars(theme: PanelThemeState, resolvedThemeMode: R
 // floats clean over the background with no card chrome. The embedded desktop
 // dashboard has no per-device theme record (INERT_PANEL_RECORD), so its
 // widgetPadding never resolves past the initial default; this forces it to the
-// slider's maximum (100%) as a surface-level default instead.
+// slider's stock value as a surface-level default instead.
 export function resolveEffectivePanelTheme(skinnedTheme: PanelThemeState, surface: PanelSurface): PanelThemeState {
   const baseTheme = applyPanelSkin(skinnedTheme);
   if (isSingleWidgetSurface(surface)) {
@@ -237,10 +237,12 @@ export function usePanelLanguageSync(enabled: boolean, prefs: Preferences | null
  * The panel's theme as the service describes it: desktop preferences supply
  * the sync sources (theme mode, accent), the device record everything
  * per-panel. Both may be absent, in which case every field takes its default.
+ * A simulator record carries no capabilities, so its family comes from the caller.
  */
-export function buildPanelTheme(prefs: Preferences | null, record: PanelDeviceRecord | null): PanelThemeState {
+export function buildPanelTheme(prefs: Preferences | null, record: PanelDeviceRecord | null, fallbackFamily?: string): PanelThemeState {
   const t = prefs?.theme;
   const r = record;
+  const family = r?.capabilities?.family ?? fallbackFamily;
   const surface = r?.capabilities?.surface as PanelSurface;
   // Card defaults follow the layout (Widget size); the background default follows the glass.
   const single = isSingleWidgetSurface(panelLayoutSurface(surface, r?.capabilities?.family, r?.widgetSize));
@@ -297,7 +299,7 @@ export function buildPanelTheme(prefs: Preferences | null, record: PanelDeviceRe
     immersiveBackdrop: r?.immersiveBackdrop !== false,
     widgetOpacity: r?.widgetOpacity == null && single ? 0 : normalizePanelWidgetOpacity(r?.widgetOpacity),
     widgetLabels: normalizePanelWidgetLabels(r?.widgetLabels),
-    widgetPadding: r?.widgetPadding == null && single ? 0 : normalizePanelWidgetPadding(r?.widgetPadding),
+    widgetPadding: r?.widgetPadding == null && single ? 0 : normalizePanelWidgetPadding(r?.widgetPadding, panelFamilyDefaultWidgetPadding(family)),
     textColorMode: normalizeTextColorMode(r?.textColorMode),
     textColor: r?.textColor ?? '',
     font: normalizePanelFont(r?.font),
@@ -367,6 +369,7 @@ export function usePanelTheme(
   enabled = true,
   persist = true,
   history?: PanelThemeHistory,
+  fallbackFamily?: string,
 ) {
   const { record, loaded: recordLoaded } = recordState;
   const prefs = usePanelPreferences(enabled);
@@ -414,11 +417,11 @@ export function usePanelTheme(
   useEffect(() => {
     if (!recordLoaded) return;
     previewingRef.current = false;
-    const rebuilt = buildPanelTheme(prefs, record);
+    const rebuilt = buildPanelTheme(prefs, record, fallbackFamily);
     if (themeWritesInFlight.current === 0 || !recordReadOnce.current) historyRef.current?.recordRead(rebuilt, !recordReadOnce.current);
     recordReadOnce.current = true;
     setTheme(rebuilt);
-  }, [prefs, record, recordLoaded]);
+  }, [prefs, record, recordLoaded, fallbackFamily]);
 
   // `persist=false` (e.g. simulator) or a missing deviceId keeps changes
   // local-only (preview reacts, no write). Writes go to THIS panel's device

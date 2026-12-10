@@ -18,6 +18,8 @@ export interface StudioParam {
   whole?: boolean;
   /** An on/off param (0 or 1) the block card shows as a switch rather than a two-option select. */
   toggle?: boolean;
+  /** The value is a count of seconds: the slider shows and accepts real seconds. */
+  unit?: 'seconds';
 }
 
 export interface StudioColor {
@@ -202,6 +204,38 @@ export const STUDIO_BLOCKS: readonly StudioBlockDef[] = [
       'else { x = fract(atan(p.y, p.x) / 6.2831853 + 0.25); }',
       'float ph = t * $speed * 0.25; float e = fract(ph) * (1.0 + $softness); float a0 = mod(floor(ph), 2.0);',
       'f = mix(a0, 1.0 - a0, 1.0 - smoothstep(e - $softness, e, x));',
+    ].join('\n'),
+  },
+  {
+    // A loading bar: color A fills in over B along x, holds full, then drains, and repeats. It is its own type because a new param on `wipe` would change the shader of every saved wipe.
+    // The cycle runs in fill lengths: 1 to fill, `hold` seconds as fill lengths, then 1 / drain to empty.
+    // Both edges overrun the strip by their width so the soft band fully clears at the end of the fill and the drain.
+    type: 'wipefill', stage: 'pattern', cost: 1,
+    params: [
+      { key: 'shape', min: 0, max: 2, step: 1, def: 0, options: ['lighting.studio.shape.linear', 'lighting.studio.shape.radial', 'lighting.studio.shape.clock'] },
+      { key: 'angle', min: 0, max: 360, step: 1, def: 0 },
+      { key: 'speed', min: -4, max: 4, step: 0.01, def: 1 },
+      { key: 'softness', min: 0.002, max: 0.5, step: 0.002, def: 0.02 },
+      { key: 'hold', min: 0, max: 10, step: 0.1, def: 1, unit: 'seconds' },
+      { key: 'drain', min: 0.25, max: 8, step: 0.05, def: 3 },
+      { key: 'drainDir', min: 0, max: 1, step: 1, def: 0, options: ['lighting.studio.drainDir.back', 'lighting.studio.drainDir.same'] },
+    ],
+    code: [
+      'float ar = u_resolution.x / u_resolution.y; float x;',
+      'if ($shape < 0.5) { float a = radians($angle); vec2 dir = vec2(cos(a), sin(a)); x = dot(p, dir) / (2.0 * (abs(dir.x) * ar + abs(dir.y))) + 0.5; }',
+      'else if ($shape < 1.5) { x = length(p) / length(vec2(ar, 1.0)); }',
+      'else { x = fract(atan(p.y, p.x) / 6.2831853 + 0.25); }',
+      'if ($speed < 0.0) x = 1.0 - x;',
+      'float rate = abs($speed) * 0.25; float hl = $hold * rate; float dr = $drain; float w = $softness;',
+      // The half-fill offset puts speed 0 mid-fill, so a frozen frame shows both colors.
+      'float c = mod(t * rate + 0.5, 1.0 + hl + 1.0 / dr);',
+      'if (c < 1.0) { float e = c * (1.0 + w); f = 1.0 - smoothstep(e - w, e, x); }',
+      'else if (c < 1.0 + hl) { f = 1.0; }',
+      'else {',
+      '  float d = clamp((c - 1.0 - hl) * dr, 0.0, 1.0);',
+      '  if ($drainDir < 0.5) { float g = (1.0 - d) * (1.0 + w); f = 1.0 - smoothstep(g - w, g, x); }',
+      '  else { float h = d * (1.0 + 2.0 * w) - w; f = smoothstep(h - w, h, x); }',
+      '}',
     ].join('\n'),
   },
   {

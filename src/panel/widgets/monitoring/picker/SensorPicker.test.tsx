@@ -6,11 +6,11 @@ vi.mock('../../../../lib/i18n', () => ({ useTranslation: () => ({ t: (key: strin
 
 // The native <select> stands in for the themed one: these tests exercise the picker's wiring, not the menu.
 vi.mock('../../../../components/common/Select/Select', () => ({
-  Select: ({ value, onChange, options, ariaLabel }: {
-    value: string; onChange: (v: string) => void; options?: { value: string; label: string; disabled?: boolean }[]; ariaLabel?: string;
+  Select: ({ value, onChange, options, ariaLabel, placeholder }: {
+    value: string; onChange: (v: string) => void; options?: { value: string; label: string; disabled?: boolean }[]; ariaLabel?: string; placeholder?: string;
   }) => (
     <select aria-label={ariaLabel} value={value} onChange={e => onChange(e.target.value)}>
-      <option value="" />
+      <option value="" data-testid={ariaLabel === 'monitoring.settings.sensor' ? 'placeholder' : undefined} data-placeholder={placeholder} />
       {(options ?? []).map(o => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
     </select>
   ),
@@ -33,7 +33,8 @@ vi.mock('../../../../hooks/useSensors', async importOriginal => {
     }),
   };
 });
-vi.mock('../../../../hooks/useSensorExtras', () => ({
+vi.mock('../../../../hooks/useSensorExtras', async importOriginal => ({
+  EMPTY_SENSOR_EXTRAS: (await importOriginal<typeof import('../../../../hooks/useSensorExtras')>()).EMPTY_SENSOR_EXTRAS,
   useSensorExtras: () => ({ batteries: [], nics: [], coolers: [], psus: [], nvmeStorage: [], fanSensors: [], embeddedControllers: [], memoryModules: [] }),
 }));
 
@@ -119,5 +120,40 @@ describe('SensorPicker unavailable sensors', () => {
     expect(Array.from(categorySelect().options).find(o => o.value === 'motherboard')!.disabled).toBe(true);
     fireEvent.change(categorySelect(), { target: { value: 'motherboard' } });
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('SensorPicker with a caller source', () => {
+  const source = {
+    categories: ['quick', 'gpu', 'igpu'],
+    optionsFor: (c: string) => (c === 'quick' ? [{ value: 'm:fps', label: 'FPS' }] : c === 'gpu' ? [{ value: 'g/load', label: 'Core (Load)' }] : [{ value: 'i/load', label: 'Core (Load)' }]),
+  };
+
+  it('offers the source categories under the monitoring labels, and its options', () => {
+    render(<SensorPicker source={source} category="gpu" sensor="g/load" onChange={vi.fn()} />);
+    expect(Array.from(categorySelect().options).map(o => o.textContent).filter(Boolean)).toEqual([
+      'monitoring.settings.category.quick', 'monitoring.settings.category.gpu', 'monitoring.settings.category.igpu',
+    ]);
+    expect(sensorSelect().value).toBe('g/load');
+  });
+
+  it('picks the first option of a new category, with no resolved sensor', () => {
+    const onChange = vi.fn();
+    render(<SensorPicker source={source} category="gpu" sensor="g/load" onChange={onChange} />);
+    fireEvent.change(categorySelect(), { target: { value: 'quick' } });
+    expect(onChange).toHaveBeenCalledWith({ category: 'quick', sensor: 'm:fps' }, undefined);
+  });
+
+  it('says a stored source the list lacks is missing, but not before the source has loaded', () => {
+    const { unmount } = render(<SensorPicker source={source} category="gpu" sensor="gone" onChange={vi.fn()} />);
+    expect(screen.getByTestId('placeholder')).toHaveAttribute('data-placeholder', 'monitoring.sensorMissing');
+    unmount();
+    render(<SensorPicker source={{ categories: [], optionsFor: () => [] }} category="gpu" sensor="gone" onChange={vi.fn()} />);
+    expect(screen.getByTestId('placeholder')).toHaveAttribute('data-placeholder', 'lighting.sensor.unavailable');
+  });
+
+  it('never offers a category it has no label for', () => {
+    render(<SensorPicker source={{ categories: ['quick'], optionsFor: () => [{ value: 'm:fps', label: 'FPS' }] }} category="hologram" sensor="x" onChange={vi.fn()} />);
+    expect(Array.from(categorySelect().options).map(o => o.value).filter(Boolean)).toEqual(['quick']);
   });
 });

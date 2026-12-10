@@ -9,7 +9,7 @@ import { SystemAccentSync } from './SystemAccentSync';
 const h = vi.hoisted(() => ({
   update: vi.fn(),
   settings: { accentSource: 'system' as 'system' | 'custom', accentColor: '#0000ff' },
-  hydrated: true,
+  accentSourceKnown: true,
   accentCb: null as null | ((hex: string) => void),
   topicCb: null as null | ((frame: unknown) => void),
   requestSystemAccent: vi.fn(),
@@ -17,7 +17,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('../hooks/useUiSettings', () => ({
-  useUiSettings: () => ({ settings: h.settings, update: h.update, hydrated: h.hydrated }),
+  useUiSettings: () => ({ settings: h.settings, update: h.update, accentSourceKnown: h.accentSourceKnown }),
 }));
 vi.mock('./windowActions', () => ({
   requestSystemAccent: h.requestSystemAccent,
@@ -41,7 +41,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.clearAllMocks();
   h.settings = { accentSource: 'system', accentColor: '#0000ff' };
-  h.hydrated = true;
+  h.accentSourceKnown = true;
   h.accentCb = null;
   h.topicCb = null;
 });
@@ -112,20 +112,34 @@ describe('SystemAccentSync', () => {
     expect(h.update).toHaveBeenCalledWith({ accentColor: '#875aa4' });
   });
 
-  it('does not write the OS accent before the first server hydrate', () => {
+  it('does not write the OS accent before the server source is known', () => {
     // A fresh window seeds accentSource='system' from a localStorage default
     // before hydrate; writing the OS accent here would clobber the real accent.
-    h.hydrated = false;
+    h.accentSourceKnown = false;
     h.settings = { accentSource: 'system', accentColor: '#0000ff' };
     const { rerender } = render(<SystemAccentSync />);
 
     act(() => h.accentCb!('#875aa4'));
     expect(h.update).not.toHaveBeenCalled();
 
-    // Once hydrated (server said this really is 'system'), the held OS accent applies.
-    h.hydrated = true;
+    // Once known (server said this really is 'system'), the held OS accent applies.
+    h.accentSourceKnown = true;
     rerender(<SystemAccentSync />);
     expect(h.update).toHaveBeenCalledWith({ accentColor: '#875aa4' });
+  });
+
+  // A defaults-only window (second dashboard window, panel, overlay) hydrates
+  // against a server with no stored source and keeps the 'system' default; the
+  // hook reports the source as unknown, so the custom accent is left alone.
+  it('does not write the OS accent in a defaults-only window whose source is unknown', () => {
+    h.accentSourceKnown = false;
+    h.settings = { accentSource: 'system', accentColor: '#112233' };
+    render(<SystemAccentSync />);
+
+    act(() => h.accentCb!('#875aa4'));
+    act(() => h.topicCb!({ hex: '#569fcc' }));
+
+    expect(h.update).not.toHaveBeenCalled();
   });
 
   it('ignores a live WS accent when the source is custom', () => {

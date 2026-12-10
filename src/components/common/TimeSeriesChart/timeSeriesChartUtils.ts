@@ -367,3 +367,20 @@ export function dropRepeatedLabels(ticks: readonly number[], format: (t: number)
   }
   return out;
 }
+
+// Advance per character of the axis label's mono font, and the gap between the
+// label's edge and the plot plus the margin on its outer side.
+const AXIS_LABEL_CHAR_PX = 6.8;
+const AXIS_LABEL_SPACING_PX = 8;
+
+/** The y-axis lane width that fits the widest tick label, never narrower than `minPx`. */
+export function axisGutterPx(labels: readonly string[], minPx: number): number {
+  const widest = labels.reduce((m, l) => Math.max(m, l.length), 0);
+  return Math.max(minPx, Math.ceil(widest * AXIS_LABEL_CHAR_PX) + AXIS_LABEL_SPACING_PX);
+}
+
+/** The y-axis tick values a chart draws for these series: nice ticks, minus any that round past the value range (their labels would clip). */
+export function yAxisTicks(series: readonly TimeSeriesSeries[], yDomain: readonly [number | null, number | null] | undefined, yTickCount: number): number[] {
+  const [min, max] = resolveValueDomain(series, yDomain);
+  return niceTicks(min, max, yTickCount).filter(tick => tick >= min && tick <= max);
+}

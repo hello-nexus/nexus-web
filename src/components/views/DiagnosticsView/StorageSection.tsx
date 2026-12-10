@@ -17,7 +17,7 @@ import { UsageBar } from '../../common/UsageBar/UsageBar';
 import type { DiagnosticsDrive, DiagnosticsFetchOptions, DiagnosticsSmartResponse, SmartAttribute } from '../../../api/diagnostics';
 import { fetchSmartPoll, SMART_POLL_CHOICES, type SmartPollDrive } from '../../../api/smartPoll';
 import { NotAvailableNote, SectionLoadError } from './DiagnosticsSectionStates';
-import { driveStatusColor, driveStatusLabelKey, formatBytes, resolveSectionState, UNAVAILABLE } from './diagnosticsHelpers';
+import { driveStatusColor, driveStatusLabelKey, formatBytes, groupSpaceMembers, resolveSectionState, UNAVAILABLE } from './diagnosticsHelpers';
 import { MonitorToggle } from './MonitorToggle';
 import {
   driveIntervalValue, pairPollDrives, setDriveInterval, smartPollIntervalLabel, SMART_POLL_FOLLOW_DEFAULT,
@@ -49,6 +49,7 @@ export function StorageSection({ data, loading, error, onRefresh }: StorageSecti
   useEffect(() => { loadPoll(); }, [loadPoll]);
   useTopicCallback('smart-poll', true, loadPoll);
   const paired = useMemo(() => pairPollDrives(data?.drives ?? [], pollDrives), [data, pollDrives]);
+  const groups = useMemo(() => groupSpaceMembers(data?.drives ?? []), [data]);
 
   return (
     <section className={styles.section}>
@@ -57,7 +58,16 @@ export function StorageSection({ data, loading, error, onRefresh }: StorageSecti
       {state === 'empty' && <EmptyState compact icon={<HardDrive size={22} />} title={t('diagnostics.storage.empty')} />}
       {state === 'content' && data && (
         <div className={styles.driveGrid}>
-          {data.drives.map(drive => <DriveCard key={drive.id} drive={drive} pollDrive={paired.get(drive.id)} allPollDrives={pollDrives} onPollChanged={loadPoll} />)}
+          {groups.map(({ drive, members }) => (
+            <div key={drive.id} className={styles.driveGroup}>
+              <DriveCard drive={drive} pollDrive={paired.get(drive.id)} allPollDrives={pollDrives} onPollChanged={loadPoll} />
+              {members.length > 0 && (
+                <div className={styles.driveMembers}>
+                  {members.map(member => <DriveCard key={member.id} drive={member} pollDrive={paired.get(member.id)} allPollDrives={pollDrives} onPollChanged={loadPoll} />)}
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       )}
     </section>
