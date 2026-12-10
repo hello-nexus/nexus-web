@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, normalizePath, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import hoverGuard from './scripts/hover-guard-postcss'
 import { resolve } from 'path'
@@ -10,12 +10,15 @@ import { resolve } from 'path'
 // The shared chart and tab components import lib/i18n and hooks/useUiSettings. The real i18n module globs all
 // locale files and the settings hook drags in the service client; here both resolve to small shims that read
 // the strings and unit preferences embedded in the report, so the bundle carries neither.
-const SHIMS: Record<string, string> = {
-  [resolve(__dirname, 'src/lib/i18n.tsx')]: resolve(__dirname, 'src/reportViewer/shims/i18n.ts'),
-  [resolve(__dirname, 'src/hooks/useUiSettings.tsx')]: resolve(__dirname, 'src/reportViewer/shims/uiSettings.ts'),
-  // The tooltip's app rows look icons up on the service; the report has none, so every row keeps its dot.
-  [resolve(__dirname, 'src/panel/widgets/monitoring/page/ProcessIcon.tsx')]: resolve(__dirname, 'src/reportViewer/shims/ProcessIcon.tsx'),
-}
+// Keys are normalized: Vite ids use forward slashes, path.resolve gives backslashes on Windows.
+const SHIMS: Record<string, string> = Object.fromEntries(
+  [
+    ['src/lib/i18n.tsx', 'src/reportViewer/shims/i18n.ts'],
+    ['src/hooks/useUiSettings.tsx', 'src/reportViewer/shims/uiSettings.ts'],
+    // The tooltip's app rows look icons up on the service; the report has none, so every row keeps its dot.
+    ['src/panel/widgets/monitoring/page/ProcessIcon.tsx', 'src/reportViewer/shims/ProcessIcon.tsx'],
+  ].map(([from, to]) => [normalizePath(resolve(__dirname, from)), normalizePath(resolve(__dirname, to))]),
+)
 
 function viewerShims(): Plugin {
   return {
@@ -24,7 +27,12 @@ function viewerShims(): Plugin {
     async resolveId(source, importer, options) {
       if (!importer || !source.startsWith('.')) return null
       const resolved = await this.resolve(source, importer, { ...options, skipSelf: true })
-      return resolved && SHIMS[resolved.id] ? SHIMS[resolved.id] : null
+      return (resolved && SHIMS[normalizePath(resolved.id)]) ?? null
+    },
+    // A real module that slips past its shim pulls the app's service client in, and the report crashes on app-only globals.
+    load(id) {
+      if (SHIMS[normalizePath(id)]) this.error(`report viewer shim bypassed: ${id}`)
+      return null
     },
   }
 }
