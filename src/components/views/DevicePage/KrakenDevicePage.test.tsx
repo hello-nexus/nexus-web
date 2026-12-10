@@ -14,10 +14,10 @@ vi.mock('../../../lib/i18n', () => ({
 const CROP = { x: 0.1, y: 0.2, w: 0.5, h: 0.5 };
 
 vi.mock('../../common/MediaCropper/MediaCropper', () => ({
-  MediaCropper: ({ onConfirm, onCancel, aspect }: any) => (
+  MediaCropper: ({ onConfirm, onCancel, aspect, round }: any) => (
     <div>
       <button type="button" onClick={() => onConfirm({ x: 0.1, y: 0.2, w: 0.5, h: 0.5 })}>{`cropper:${aspect.toFixed(3)}`}</button>
-      <button type="button" onClick={onCancel}>cropper-cancel</button>
+      <button type="button" onClick={onCancel}>cropper-cancel</button>{round ? <i>round</i> : null}
     </div>
   ),
 }));
@@ -144,7 +144,7 @@ describe('KrakenDevicePage - GIF screen', () => {
   });
 
   it('sends a picked GIF to the gif call when the model plays GIFs', async () => {
-    mockGetKrakenState.mockResolvedValue({ ...connectedState, lcdGif: true });
+    mockGetKrakenState.mockResolvedValue({ ...connectedState, lcdGif: true, lcdGifCrop: true });
     await act(async () => { render(<KrakenDevicePage />); });
 
     const gif = new File(['GIF89a'], 'a.gif', { type: 'image/gif' });
@@ -154,8 +154,19 @@ describe('KrakenDevicePage - GIF screen', () => {
     expect(mockUpload).not.toHaveBeenCalled();
   });
 
-  it('keeps the still-frame path for a PNG even when the model plays GIFs', async () => {
+  it('uploads a GIF without the cropper when the service does not report GIF crop support', async () => {
     mockGetKrakenState.mockResolvedValue({ ...connectedState, lcdGif: true });
+    await act(async () => { render(<KrakenDevicePage />); });
+    const gif = new File(['GIF89a'], 'a.gif', { type: 'image/gif' });
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await act(async () => { fireEvent.change(input, { target: { files: [gif] } }); });
+
+    expect(screen.queryByText(/^cropper:/)).not.toBeInTheDocument();
+    expect(mockUploadGif).toHaveBeenCalledWith(gif, undefined);
+  });
+
+  it('keeps the still-frame path for a PNG even when the model plays GIFs', async () => {
+    mockGetKrakenState.mockResolvedValue({ ...connectedState, lcdGif: true, lcdGifCrop: true });
     await act(async () => { render(<KrakenDevicePage />); });
 
     await pick(new File(['png'], 'a.png', { type: 'image/png' }));
@@ -166,12 +177,13 @@ describe('KrakenDevicePage - GIF screen', () => {
   });
 
   it('opens the cropper at the panel aspect and uploads nothing until confirmed', async () => {
-    mockGetKrakenState.mockResolvedValue({ ...connectedState, lcdWidth: 640, lcdHeight: 640, lcdGif: true });
+    mockGetKrakenState.mockResolvedValue({ ...connectedState, lcdWidth: 640, lcdHeight: 640, lcdGif: true, lcdGifCrop: true });
     await act(async () => { render(<KrakenDevicePage />); });
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     await act(async () => { fireEvent.change(input, { target: { files: [new File(['GIF89a'], 'a.gif', { type: 'image/gif' })] } }); });
 
     expect(screen.getByText('cropper:1.000')).toBeInTheDocument();
+    expect(screen.getByText('round')).toBeInTheDocument();
     expect(mockUploadGif).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByText('cropper-cancel')); });
     expect(screen.queryByText(/^cropper:/)).not.toBeInTheDocument();
@@ -189,7 +201,7 @@ describe('KrakenDevicePage - GIF screen', () => {
   });
 
   it('uploads a Klipy pick through the klipy call', async () => {
-    mockGetKrakenState.mockResolvedValue({ ...connectedState, lcdGif: true });
+    mockGetKrakenState.mockResolvedValue({ ...connectedState, lcdGif: true, lcdGifCrop: true });
     await act(async () => { render(<KrakenDevicePage />); });
 
     fireEvent.click(screen.getByRole('button', { name: 'lighting.controls.klipyBrowse' }));
@@ -199,7 +211,7 @@ describe('KrakenDevicePage - GIF screen', () => {
   });
 
   it('shows the upload error when a GIF upload fails', async () => {
-    mockGetKrakenState.mockResolvedValue({ ...connectedState, lcdGif: true });
+    mockGetKrakenState.mockResolvedValue({ ...connectedState, lcdGif: true, lcdGifCrop: true });
     mockUploadGif.mockResolvedValue(false);
     await act(async () => { render(<KrakenDevicePage />); });
 

@@ -25,6 +25,8 @@ export interface KrakenState {
   lcdSleepWhenLocked?: boolean | null;
   /** True when the attached model plays an uploaded GIF by itself (Kraken Z3 only). */
   lcdGif?: boolean;
+  /** True when the service crops an uploaded GIF itself; an older service ignores a crop sent with it. */
+  lcdGifCrop?: boolean;
   channels: KrakenChannel[];
 }
 
@@ -108,6 +110,59 @@ export async function uploadKrakenLcdKlipy(slug: string): Promise<boolean> {
   }
 }
 
+export interface KrakenCropPlan {
+  /** Canvas transform (a, b, c, d, e, f) taking source-centered pixels to panel pixels. */
+  matrix: [number, number, number, number, number, number];
+  /** The part of the source the crop covers, in source pixels. */
+  source: { x: number; y: number; w: number; h: number };
+}
+
+/**
+ * Where a cropper rectangle lands on the panel. The crop is normalized against the oriented
+ * frame, which the service builds as a horizontal flip then a clockwise quarter turn (ffmpeg
+ * hflip, then transpose), so the same order is applied here. Pure so it runs without a canvas.
+ */
+export function krakenCropPlan(
+  crop: NormalizedCrop,
+  sourceWidth: number,
+  sourceHeight: number,
+  width: number,
+  height: number,
+): KrakenCropPlan {
+  const rotate = normalizeRotate(crop.rotate);
+  const swap = rotate === 90 || rotate === 270;
+  const ow = swap ? sourceHeight : sourceWidth;
+  const oh = swap ? sourceWidth : sourceHeight;
+  // Exact quarter-turn sines and cosines, so no float noise leaks into the pixel edges.
+  const cos = rotate === 0 ? 1 : rotate === 180 ? -1 : 0;
+  const sin = rotate === 90 ? 1 : rotate === 270 ? -1 : 0;
+  const m = crop.mirror ? -1 : 1;
+  const cx = crop.x * ow;
+  const cy = crop.y * oh;
+  const cw = crop.w * ow;
+  const ch = crop.h * oh;
+  const kx = width / cw;
+  const ky = height / ch;
+  const matrix: KrakenCropPlan['matrix'] = [kx * cos * m, ky * sin * m, -kx * sin, ky * cos, kx * (ow / 2 - cx), ky * (oh / 2 - cy)];
+
+  // The crop's corners mapped back through the inverse orientation bound the source region.
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const [px, py] of [[cx, cy], [cx + cw, cy], [cx, cy + ch], [cx + cw, cy + ch]]) {
+    const rx = px - ow / 2;
+    const ry = py - oh / 2;
+    const u = (cos * rx + sin * ry) * m + sourceWidth / 2;
+    const v = -sin * rx + cos * ry + sourceHeight / 2;
+    minX = Math.min(minX, u);
+    maxX = Math.max(maxX, u);
+    minY = Math.min(minY, v);
+    maxY = Math.max(maxY, v);
+  }
+  return { matrix, source: { x: minX, y: minY, w: maxX - minX, h: maxY - minY } };
+}
+
 /**
  * Draws an image cover-cropped to the panel and returns it as RGBA. The alpha byte is
  * forced to 0: the cooler mangles colours when it is anything else.
@@ -130,21 +185,13 @@ export async function encodeKrakenFrame(
   ctx.fillRect(0, 0, width, height);
 
   if (crop) {
-    // The cropper's rectangle is normalized against the oriented frame (mirror, then clockwise turn).
-    const rotate = normalizeRotate(crop.rotate);
-    const swap = rotate === 90 || rotate === 270;
-    const ow = swap ? sourceHeight : sourceWidth;
-    const oh = swap ? sourceWidth : sourceHeight;
-    const oriented = document.createElement('canvas');
-    oriented.width = ow;
-    oriented.height = oh;
-    const octx = oriented.getContext('2d');
-    if (!octx) throw new Error('canvas 2d context unavailable');
-    octx.translate(ow / 2, oh / 2);
-    octx.rotate((rotate * Math.PI) / 180);
-    if (crop.mirror) octx.scale(-1, 1);
-    octx.drawImage(source, -sourceWidth / 2, -sourceHeight / 2, sourceWidth, sourceHeight);
-    ctx.drawImage(oriented, crop.x * ow, crop.y * oh, crop.w * ow, crop.h * oh, 0, 0, width, height);
+    // One drawImage of the cropped source region under the orientation transform: no
+    // full-size intermediate canvas, which a large photo would push past the browser's canvas limit.
+    const plan = krakenCropPlan(crop, sourceWidth, sourceHeight, width, height);
+    ctx.setTransform(...plan.matrix);
+    const { x, y, w, h } = plan.source;
+    ctx.drawImage(source, x, y, w, h, x - sourceWidth / 2, y - sourceHeight / 2, w, h);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
   } else {
     const scale = Math.max(width / sourceWidth, height / sourceHeight);
     const drawW = sourceWidth * scale;

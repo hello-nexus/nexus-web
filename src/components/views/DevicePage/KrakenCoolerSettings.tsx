@@ -141,7 +141,9 @@ export function KrakenCoolerSettings({ onSectionNavigate, screenStreamed = false
 
   const onPickImage = useCallback((file: File | undefined) => {
     if (!file || !state) return;
-    if (screenAspect === null) {
+    // A GIF goes to the service to crop; a service that does not report support would ignore the crop.
+    const gifUnsupported = state.lcdGif && file.type === 'image/gif' && !state.lcdGifCrop;
+    if (screenAspect === null || gifUnsupported) {
       void sendImage(file);
       return;
     }
@@ -345,6 +347,7 @@ export function KrakenCoolerSettings({ onSectionNavigate, screenStreamed = false
               <MediaCropper
                 src={cropState.src}
                 aspect={screenAspect}
+                round
                 onConfirm={crop => { void onCropConfirm(crop); }}
                 onCancel={closeCropper}
               />

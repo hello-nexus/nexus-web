@@ -9,12 +9,24 @@ vi.mock('../../../lib/i18n', () => ({
 }));
 
 vi.mock('../../common/MediaCropper/MediaCropper', () => ({
-  MediaCropper: ({ onConfirm, onCancel, aspect }: { onConfirm: (c: unknown) => void; onCancel: () => void; aspect: number }) => (
-    <div>
+  MediaCropper: ({ onConfirm, onCancel, aspect, src, fallbackSrc }: { onConfirm: (c: unknown) => void; onCancel: () => void; aspect: number; src: string; fallbackSrc?: string }) => (
+    <div data-src={src} data-fallback={fallbackSrc ?? ''}>
       <button type="button" onClick={() => onConfirm({ x: 0.1, y: 0.2, w: 0.5, h: 0.4 })}>{`cropper:${aspect.toFixed(3)}`}</button>
       <button type="button" onClick={onCancel}>cropper-cancel</button>
     </div>
   ),
+}));
+
+const mockStage = vi.fn();
+const mockCancelStage = vi.fn();
+
+vi.mock('../../../api/mediaLibrary', () => ({
+  stageMedia: (file: File) => mockStage(file),
+  cancelMediaStage: (id: string) => mockCancelStage(id),
+  mediaStageRawUrl: (id: string) => `raw:${id}`,
+  mediaStagePreviewUrl: (id: string) => `preview:${id}`,
+  stagePreviewFor: (kind: string | undefined, raw: string, preview: string) =>
+    kind === 'video' ? { src: raw, kind: 'video', fallbackSrc: preview } : { src: preview, kind: 'image', fallbackSrc: preview },
 }));
 
 const mockGet = vi.fn();
@@ -66,6 +78,8 @@ beforeEach(() => {
   mockSet.mockResolvedValue(true);
   mockUpload.mockResolvedValue({ ok: true, msg: '' });
   mockCanUpload.mockReturnValue(true);
+  mockStage.mockResolvedValue({ stageId: 's1', mediaKind: 'gif', error: false, msg: '' });
+  mockCancelStage.mockResolvedValue(undefined);
   URL.createObjectURL = vi.fn(() => 'blob:x');
   URL.revokeObjectURL = vi.fn();
 });
@@ -373,6 +387,27 @@ describe('AsusRyujinExtremeDevicePage', () => {
       await act(async () => { fireEvent.click(await screen.findByText('cropper-cancel')); });
       expect(mockUpload).not.toHaveBeenCalled();
       expect(screen.queryByText(/^cropper:/)).toBeNull();
+      expect(mockCancelStage).toHaveBeenCalledWith('s1');
+    });
+
+    it('gives the cropper the staged still as the fallback for a file the browser cannot decode', async () => {
+      await mount({ ...base, screenWidth: 640, screenHeight: 480 } as typeof base);
+      await act(async () => {
+        fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['x'], 'a.heic')] } });
+      });
+      const cropper = (await screen.findByText(/^cropper:/)).parentElement as HTMLElement;
+      expect(cropper.dataset.fallback).toBe('preview:s1');
+    });
+
+    it('falls back to the local file when staging fails', async () => {
+      mockStage.mockResolvedValue(null);
+      await mount({ ...base, screenWidth: 640, screenHeight: 480 } as typeof base);
+      await act(async () => {
+        fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['x'], 'a.png')] } });
+      });
+      const cropper = (await screen.findByText(/^cropper:/)).parentElement as HTMLElement;
+      expect(cropper.dataset.src).toBe('blob:x');
+      expect(cropper.dataset.fallback).toBe('');
     });
 
     it('uploads without a crop when the service does not report the screen size', async () => {

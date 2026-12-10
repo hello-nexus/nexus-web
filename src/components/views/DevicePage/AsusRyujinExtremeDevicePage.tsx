@@ -22,6 +22,7 @@ import {
   type RyujinScreenMode,
   type RyujinSensorCount,
 } from '../../../api/asus-ryujin-extreme';
+import { cancelMediaStage, mediaStagePreviewUrl, mediaStageRawUrl, stageMedia, stagePreviewFor } from '../../../api/mediaLibrary';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { useTranslation } from '../../../lib/i18n';
 import { localizeNumbers } from '../../../lib/units';
@@ -29,6 +30,17 @@ import { useReportDeviceWaiting } from './deviceDetecting';
 import styles from './LianLiDevicePage.module.scss';
 
 const POLL_MS = 3000;
+
+interface CropState {
+  file: File;
+  src: string;
+  kind: 'image' | 'video';
+  /** A still the service extracted, for a file the browser cannot decode (TIFF, HEIC, an exotic codec). */
+  fallbackSrc?: string;
+  stageId?: string;
+  /** Set when src is a local object URL, which is revoked on close. */
+  objectUrl?: string;
+}
 const UPLOAD_POLL_MS = 1000;
 const AWAIT_UPLOAD_MS = 30000;
 const FAILED_REASON_KEYS: Record<string, string> = {
@@ -80,7 +92,7 @@ export function AsusRyujinExtremeDevicePage() {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [converting, setConverting] = useState(false);
   // The picked file waiting in the cropper; its object URL is revoked when it closes.
-  const [cropState, setCropState] = useState<{ file: File; src: string; kind: 'image' | 'video' } | null>(null);
+  const [cropState, setCropState] = useState<CropState | null>(null);
 
   const refresh = useCallback(async () => {
     if (busyRef.current > 0 || draggingRef.current) return;
@@ -146,7 +158,7 @@ export function AsusRyujinExtremeDevicePage() {
   // The cropper needs the screen's real aspect from the service; an older service that does not report it gets the plain upload.
   const screenAspect = state?.screenWidth && state?.screenHeight ? state.screenWidth / state.screenHeight : null;
 
-  const onPickFile = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+  const onPickFile = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -154,12 +166,31 @@ export function AsusRyujinExtremeDevicePage() {
       void sendFile(file);
       return;
     }
-    setCropState({ file, src: URL.createObjectURL(file), kind: file.type.startsWith('video/') ? 'video' : 'image' });
+    // Staging gives the cropper a decodable still when the browser cannot show the file itself.
+    setConverting(true);
+    let staged: Awaited<ReturnType<typeof stageMedia>> = null;
+    try {
+      staged = await stageMedia(file);
+    } catch {
+      staged = null;
+    }
+    if (!aliveRef.current) {
+      if (staged?.stageId) cancelMediaStage(staged.stageId).catch(() => {});
+      return;
+    }
+    setConverting(false);
+    if (staged && !staged.error && staged.stageId) {
+      setCropState({ file, ...stagePreviewFor(staged.mediaKind, mediaStageRawUrl(staged.stageId), mediaStagePreviewUrl(staged.stageId)), stageId: staged.stageId });
+      return;
+    }
+    const objectUrl = URL.createObjectURL(file);
+    setCropState({ file, src: objectUrl, objectUrl, kind: file.type.startsWith('video/') ? 'video' : 'image' });
   }, [screenAspect, sendFile]);
 
   const closeCropper = useCallback(() => {
     setCropState(prev => {
-      if (prev) URL.revokeObjectURL(prev.src);
+      if (prev?.objectUrl) URL.revokeObjectURL(prev.objectUrl);
+      if (prev?.stageId) cancelMediaStage(prev.stageId).catch(() => {});
       return null;
     });
   }, []);
@@ -302,11 +333,12 @@ export function AsusRyujinExtremeDevicePage() {
           {!canUpload && remoteNote && state?.screenMode !== 'image' && (
             <p className={styles.customNote}>{t('devices.asus-ryujin-extreme.mediaRemote')}</p>
           )}
-          <input ref={fileRef} type="file" accept="image/*" className={styles.hiddenInput} onChange={onPickFile} />
+          <input ref={fileRef} type="file" accept="image/*" className={styles.hiddenInput} onChange={e => { void onPickFile(e); }} />
           {cropState && screenAspect !== null && (
             <MediaCropper
               src={cropState.src}
               kind={cropState.kind}
+              fallbackSrc={cropState.fallbackSrc}
               aspect={screenAspect}
               busy={converting}
               onConfirm={crop => { void onCropConfirm(crop); }}
