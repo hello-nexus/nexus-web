@@ -2038,6 +2038,8 @@
   "devices.y70.theme.accent": "Color de acento",
   "devices.y70.theme.background": "Fondo",
   "devices.y70.title": "Pantalla táctil HYTE Y70",
+  "devices.y70.touchMissing.body": "Windows perdió el controlador táctil de esta pantalla. Apaga el PC, desconecta la fuente de alimentación durante 10 segundos y vuelve a encenderla. Si sigue ocurriendo, conecta el cable USB táctil de la pantalla a otro conector USB de la placa base.",
+  "devices.y70.touchMissing.title": "El táctil no funciona",
   "devices.y70.touchRepair": "Asignación táctil",
   "devices.y70.touchRepair.alreadyCorrect": "La asignación táctil ya es correcta.",
   "devices.y70.touchRepair.error.failed": "La reparación automática no lo solucionó.",

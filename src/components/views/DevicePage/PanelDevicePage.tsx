@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ArrowLeft, Trash2, Upload, Sparkles, LayoutDashboard, Palette, Settings, Download, Unplug, Camera, Wallpaper, ExternalLink } from 'lucide-react';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
-import { Notice } from '../../common/Notice/Notice';
+import { Notice, NoticeHeadline, NoticeSecondary } from '../../common/Notice/Notice';
 import { splitPanelFontStyle } from '../../../panel/theme/panelFont';
 import { WidgetContextMenu } from '../../../panel/widgets/common/WidgetContextMenu';
 import { BackgroundQuickImport, type BackgroundQuickImportHandle } from '../../../panel/background/BackgroundQuickImport';
@@ -476,6 +476,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
   // Serial/USB up but no video display attached: the panel has nothing to
   // render on, so prompt the user to connect the display cable.
   const displayDisconnected = device?.warning === 'display-disconnected';
+  const touchMissing = device?.touchState === 'missing';
   // Promoted monitor panels: bound to an OS display (per-panel reserve +
   // rotation live on the record / displays API).
   const isMonitorPanel = !!device?.displayId && !!device?.panelRecordId;
@@ -2070,6 +2071,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                       showAutoLaunch={supportsAutoLaunch}
                       usbDisconnected={usbDisconnected}
                       displayDisconnected={displayDisconnected}
+                      touchMissing={touchMissing}
                       // The handler reports the plain id until the serial
                       // controller identifies the variant; showing that
                       // fallback would read as an identified base model.
@@ -3115,6 +3117,8 @@ interface SettingsPanelProps {
   usbDisconnected: boolean;
   // Y70 serial/USB up but no video display attached: nothing to render on.
   displayDisconnected: boolean;
+  // The display is attached but its touch controller has dropped off USB.
+  touchMissing: boolean;
   // Firmware-catalog variant key (e.g. "y70-truly") for support diagnosis.
   variant?: string;
 }
@@ -3135,6 +3139,7 @@ function SettingsPanel({
   showAutoLaunch,
   usbDisconnected,
   displayDisconnected,
+  touchMissing,
   variant,
 }: SettingsPanelProps) {
   const { t } = useTranslation();
@@ -3183,6 +3188,13 @@ function SettingsPanel({
 
           {displayDisconnected && (
             <Notice tone="warning" role="status">{t('devices.y70.displayDisconnectedNotice')}</Notice>
+          )}
+
+          {touchMissing && (
+            <Notice tone="warning" role="status">
+              <NoticeHeadline>{t('devices.y70.touchMissing.title')}</NoticeHeadline>
+              <NoticeSecondary>{t('devices.y70.touchMissing.body')}</NoticeSecondary>
+            </Notice>
           )}
 
           <SettingToggle

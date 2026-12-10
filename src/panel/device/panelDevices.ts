@@ -59,6 +59,8 @@ export interface PanelDevice {
   // Stamped from the backing curated DeviceListItem.warning (e.g. the Y70
   // connected as a monitor only, no USB serial channel).
   warning?: string | null;
+  // Stamped from the backing curated DeviceListItem.touchState.
+  touchState?: 'ok' | 'missing';
   // Firmware-catalog key of the connected variant from the curated device
   // list (e.g. "y70-truly"); shown in settings for support diagnosis.
   firmwareType?: string;

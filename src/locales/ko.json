@@ -2038,6 +2038,8 @@
   "devices.y70.theme.accent": "강조 색상",
   "devices.y70.theme.background": "배경",
   "devices.y70.title": "HYTE Y70 터치 디스플레이",
+  "devices.y70.touchMissing.body": "Windows가 이 디스플레이의 터치 컨트롤러를 인식하지 못합니다. PC를 종료하고 파워 서플라이를 10초간 끈 다음 다시 켜세요. 계속 발생하면 디스플레이의 터치 USB 케이블을 메인보드의 다른 USB 헤더에 연결하세요.",
+  "devices.y70.touchMissing.title": "터치가 작동하지 않습니다",
   "devices.y70.touchRepair": "터치 매핑",
   "devices.y70.touchRepair.alreadyCorrect": "터치 매핑이 이미 올바릅니다.",
   "devices.y70.touchRepair.error.failed": "자동 복구로 문제가 해결되지 않았습니다.",

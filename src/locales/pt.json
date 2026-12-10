@@ -2038,6 +2038,8 @@
   "devices.y70.theme.accent": "Cor de destaque",
   "devices.y70.theme.background": "Fundo",
   "devices.y70.title": "Ecrã tátil HYTE Y70",
+  "devices.y70.touchMissing.body": "O Windows perdeu o controlador de toque deste ecrã. Desligue o PC, desligue a fonte de alimentação durante 10 segundos e volte a ligá-la. Se continuar a acontecer, ligue o cabo USB de toque do ecrã a outro conector USB da placa-mãe.",
+  "devices.y70.touchMissing.title": "O toque não está a funcionar",
   "devices.y70.touchRepair": "Mapeamento do toque",
   "devices.y70.touchRepair.alreadyCorrect": "O mapeamento do toque já está correto.",
   "devices.y70.touchRepair.error.failed": "A reparação automática não resolveu o problema.",

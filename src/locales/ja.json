@@ -2038,6 +2038,8 @@
   "devices.y70.theme.accent": "アクセントカラー",
   "devices.y70.theme.background": "背景",
   "devices.y70.title": "HYTE Y70 タッチディスプレイ",
+  "devices.y70.touchMissing.body": "Windows がこのディスプレイのタッチコントローラーを認識できなくなりました。PC をシャットダウンし、電源ユニットを 10 秒間オフにしてから、もう一度オンにしてください。繰り返し発生する場合は、ディスプレイのタッチ用 USB ケーブルをマザーボードの別の USB ヘッダーに接続してください。",
+  "devices.y70.touchMissing.title": "タッチが動作していません",
   "devices.y70.touchRepair": "タッチマッピング",
   "devices.y70.touchRepair.alreadyCorrect": "タッチマッピングはすでに正しく設定されています。",
   "devices.y70.touchRepair.error.failed": "自動修復では解決しませんでした。",

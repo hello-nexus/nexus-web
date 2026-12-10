@@ -2047,6 +2047,8 @@
   "devices.y70.theme.accent": "Цвет акцента",
   "devices.y70.theme.background": "Фон",
   "devices.y70.title": "Сенсорный дисплей HYTE Y70",
+  "devices.y70.touchMissing.body": "Windows потеряла сенсорный контроллер этого дисплея. Выключите ПК, отключите блок питания на 10 секунд, затем включите снова. Если проблема повторяется, подключите сенсорный USB-кабель дисплея к другому USB-разъему на материнской плате.",
+  "devices.y70.touchMissing.title": "Сенсорный ввод не работает",
   "devices.y70.touchRepair": "Сопоставление сенсора",
   "devices.y70.touchRepair.alreadyCorrect": "Сопоставление сенсора уже верное.",
   "devices.y70.touchRepair.error.failed": "Автоматическое исправление не помогло.",

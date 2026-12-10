@@ -2038,6 +2038,8 @@
   "devices.y70.theme.accent": "Cor de Destaque",
   "devices.y70.theme.background": "Fundo",
   "devices.y70.title": "Tela Touch HYTE Y70",
+  "devices.y70.touchMissing.body": "O Windows perdeu o controlador de toque desta tela. Desligue o PC, desligue a fonte de alimentação por 10 segundos e ligue-a novamente. Se continuar acontecendo, conecte o cabo USB de toque da tela a outro conector USB da placa-mãe.",
+  "devices.y70.touchMissing.title": "O toque não está funcionando",
   "devices.y70.touchRepair": "Mapeamento do toque",
   "devices.y70.touchRepair.alreadyCorrect": "O mapeamento do toque já está correto.",
   "devices.y70.touchRepair.error.failed": "O reparo automático não resolveu o problema.",
