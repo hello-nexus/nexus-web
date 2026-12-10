@@ -41,6 +41,12 @@ export interface FpsPoint {
  * `/monitoring/history` series each tab requests (the FPS series held apart, since every tab overlays the
  * same one), the sessions that mask the FPS overlay, and the per-app windows behind the hover tooltip.
  */
+export interface AppInfo {
+  version?: string;
+  description?: string;
+  publisher?: string;
+}
+
 export interface ReportMonitoring {
   /** Point spacing of the history responses, as the service reported it. */
   stepSeconds: number | null;
@@ -52,6 +58,8 @@ export interface ReportMonitoring {
   fpsSessions: FpsRangeSession[];
   /** `/monitoring/history/apps` for each tab, as the page asks for it. */
   apps: Partial<Record<HistoryMetric, AppWindowSeries[]>>;
+  /** Version, description and publisher of each listed app, by name. Never a path or hash. Absent in older reports. */
+  appInfo?: Record<string, AppInfo>;
   /** Fans marked for the CPU or the GPU in Cooling, which decide the fan-speed ribbon; `id` is the history series id. */
   fanRoles: { id: string; role: 'cpu' | 'gpu'; name: string }[];
   /** The GPU the Monitoring GPU tab shows; empty lets the viewer take the first GPU the history carries. */
@@ -107,6 +115,7 @@ export interface ReportPayload {
  * listed here too; a test keeps that list in step with their source.
  */
 export const VIEWER_STRING_KEYS: readonly string[] = [
+  'app.window.close',
   'chart.addEvent',
   'chart.waiting',
   'common.clearSearch',
@@ -171,6 +180,15 @@ export const VIEWER_STRING_KEYS: readonly string[] = [
   'monitoring.history.upload',
   'monitoring.history.zoomOut',
   'monitoring.history.write',
+  'monitoring.processDetail.ariaLabel',
+  'monitoring.processDetail.info.description',
+  'monitoring.processDetail.info.publisher',
+  'monitoring.processDetail.info.title',
+  'monitoring.processDetail.info.version',
+  'monitoring.processDetail.live.cpu',
+  'monitoring.processDetail.live.gpu',
+  'monitoring.processDetail.live.memory',
+  'monitoring.processDetail.live.vram',
   'monitoring.ranked.empty',
   'monitoring.tab.cpu',
   'monitoring.tab.gpu',

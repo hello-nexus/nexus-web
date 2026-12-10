@@ -201,6 +201,18 @@ describe('ReportViewer monitoring tabs', () => {
     expect(screen.queryByText('game.exe')).not.toBeInTheDocument();
   });
 
+  it('opens a detail card for the selected app with no actions, and omits what the payload lacks', () => {
+    show({}, { 'monitoring.history.process.openDetails': 'Open {name}', 'monitoring.processDetail.ariaLabel': 'Details for {name}', 'monitoring.processDetail.live.cpu': 'CPU' });
+    fireEvent.click(screen.getByRole('tab', { name: 'CPU' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open game.exe' }));
+    const card = screen.getByRole('region', { name: 'Details for game.exe' });
+    expect(within(card).getByText('CPU')).toBeInTheDocument();
+    expect(within(card).queryAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['app.window.close']);
+    expect(card.textContent).not.toMatch(/unavailable|no data|loading|monitoring\.processDetail\.info/i);
+    fireEvent.click(within(card).getByRole('button'));
+    expect(screen.queryByRole('region', { name: 'Details for game.exe' })).not.toBeInTheDocument();
+  });
+
   it('names the tab itself on Storage and Network, as the page does', () => {
     show();
     fireEvent.click(screen.getByRole('tab', { name: 'Storage' }));

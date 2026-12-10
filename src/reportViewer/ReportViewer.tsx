@@ -12,6 +12,7 @@ import { localizeNumbers } from '../lib/units';
 import { formatDateTimeWithYear, reportTickFormat } from '../panel/widgets/frames/framesFormat';
 import { REPORT_TICKS } from '../panel/widgets/frames/reportCharts';
 import { SessionCaptureBody } from '../panel/widgets/frames/SessionCaptureBody';
+import { ProcessDetailView, buildUsageTiles } from '../panel/widgets/monitoring/page/ProcessDetailView';
 import { ProcessListSection } from '../panel/widgets/monitoring/page/ProcessListSection';
 import { ROW_VALUE_RATE_MIN_WIDTH } from '../panel/widgets/monitoring/page/tabChipValue';
 import { formatRate } from '../panel/widgets/monitoring/page/shared';
@@ -21,7 +22,7 @@ import { resolveSelectedFrame, type FanRoleMap, type HistoryMetric } from '../pa
 import type { MetricHistorySeries } from '../api/monitoringHistory';
 import type { ReportMonitoring } from './payload';
 import type { ReportPayload, ReportSpecs } from './payload';
-import { appsInWindow, memoryTotalMbOf } from './reportApps';
+import { appUsageValues, appsInWindow, memoryTotalMbOf } from './reportApps';
 import { unpackMonitoring } from './historyPack';
 import { staticHistory, useReportViewport, type ReportViewport } from './staticHistory';
 import { gpuComponentsOf, monitoringViewerTabs } from './viewerTabs';
@@ -155,6 +156,18 @@ function MonitoringTab({ metric, payload, monitoring, viewport }: { metric: Hist
     : metric === 'memory' ? (specs?.memory ?? '')
     : t(metric === 'storage' ? 'monitoring.tab.storage' : 'monitoring.tab.network');
 
+  const detail = useMemo(() => {
+    if (!selectedApp) return null;
+    const app = appsWindow.apps.find(a => a.name === selectedApp);
+    const points = app?.points.filter(p => p.t >= history.domain[0] && p.t <= history.domain[1]) ?? [];
+    const item = processItems.find(i => i.name === selectedApp);
+    return {
+      tiles: buildUsageTiles(appUsageValues(monitoring.apps, selectedApp, history.domain), metric, t, numberFormat),
+      chart: app && item && points.length >= 2 ? { points, avg: item.current, max: app.max } : null,
+      info: monitoring.appInfo?.[selectedApp] ?? null,
+    };
+  }, [selectedApp, appsWindow.apps, processItems, monitoring.apps, monitoring.appInfo, history.domain, metric, t, numberFormat]);
+
   return (
     <div className={monitoringStyles.metricLayout}>
       <div className={monitoringStyles.metricMain}>
@@ -194,6 +207,18 @@ function MonitoringTab({ metric, payload, monitoring, viewport }: { metric: Hist
           </div>
         )}
       </div>
+      {selectedApp && detail && (
+        <div className={monitoringStyles.metricDetail}>
+          <ProcessDetailView
+            name={selectedApp}
+            onClose={() => setSelectedApp(null)}
+            tiles={detail.tiles}
+            chart={detail.chart}
+            info={detail.info}
+            valueFormat={formatValue}
+          />
+        </div>
+      )}
     </div>
   );
 }

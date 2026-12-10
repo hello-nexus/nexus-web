@@ -28,7 +28,11 @@ function deps(over: Partial<SessionMonitoringDeps> = {}) {
   }));
   const sessions = vi.fn(async () => ({ sessions: [{ id: 's', gameKey: 'steam:1', name: 'G', store: 'steam', startedUtcMs: FROM, endedUtcMs: TO, avgFps: 100 }] }));
   const fans = vi.fn(async () => ({ channels: [{ seriesId: 'f1', role: 'cpu', name: 'CPU Fan' }, { seriesId: 'f2', role: 'none', name: 'Case' }] }) as never);
-  return { history, apps, sessions, fans, ...over } as SessionMonitoringDeps & { history: typeof history; apps: typeof apps; sessions: typeof sessions };
+  const processInfo = vi.fn(async (name: string) => ({
+    data: { supported: true, name, path: 'C:\\Users\\bob\\game.exe', instanceCount: 1, sha256: 'abc', version: '1.2', description: 'Game', publisher: 'Acme DESKTOP-ABC123' },
+    mocked: false, unsupported: false,
+  }));
+  return { history, apps, sessions, fans, processInfo, ...over } as SessionMonitoringDeps & { history: typeof history; apps: typeof apps; sessions: typeof sessions };
 }
 
 const load = async (...args: Parameters<typeof fetchSessionMonitoring>) => {
@@ -75,6 +79,14 @@ describe('fetchSessionMonitoring', () => {
     const d = deps({ apps: vi.fn(async () => ({ data: { supported: true, apps: list }, mocked: false, unsupported: false })) });
     const m = await load(FROM, TO, '', '', 'Game', d, new Map([['chrome', true], ['svchost', false]]));
     expect(Object.fromEntries(m!.apps.cpu!.map(a => [a.name, a.isApp]))).toEqual({ 'game.exe': true, chrome: true, svchost: false });
+  });
+
+  it('keeps only version, description and publisher of each listed app, never a path or hash', async () => {
+    const m = await load(FROM, TO, 'DESKTOP-ABC123', '', 'Game', deps());
+    expect(m!.appInfo!['game.exe']).toEqual({ version: '1.2', description: 'Game', publisher: 'Acme' });
+    const json = JSON.stringify(m);
+    expect(json).not.toContain('abc');
+    expect(json).not.toContain('bob');
   });
 
   it('asks for exactly the session span at the finest step, with the series each Monitoring tab asks for', async () => {

@@ -2,8 +2,9 @@ import { fetchFpsSessionsInRange } from '../../../../api/fps';
 import { fetchFanChannels } from '../../../../api/cooling';
 import { fetchMonitoringHistory, type MetricHistoryFetchResult, type MetricHistorySeries } from '../../../../api/monitoringHistory';
 import { fetchMonitoringHistoryApps } from '../../../../api/monitoringHistoryApps';
+import { fetchMonitoringProcessInfo } from '../../../../api/monitoringProcessInfo';
 import type { AppWindowSeries } from '../../../../api/monitoringHistoryApps';
-import type { PackedMonitoring, ReportMonitoring } from '../../../../reportViewer/payload';
+import type { AppInfo, PackedMonitoring, ReportMonitoring } from '../../../../reportViewer/payload';
 import { packMonitoring } from '../../../../reportViewer/historyPack';
 import { monitoringViewerTabs } from '../../../../reportViewer/viewerTabs';
 import { fillAppGaps } from '../../monitoring/page/appWindowHelpers';
@@ -41,6 +42,7 @@ export interface SessionMonitoringDeps {
   apps: typeof fetchMonitoringHistoryApps;
   sessions: typeof fetchFpsSessionsInRange;
   fans: typeof fetchFanChannels;
+  processInfo: typeof fetchMonitoringProcessInfo;
 }
 
 const DEFAULT_DEPS: SessionMonitoringDeps = {
@@ -48,6 +50,7 @@ const DEFAULT_DEPS: SessionMonitoringDeps = {
   apps: fetchMonitoringHistoryApps,
   sessions: fetchFpsSessionsInRange,
   fans: fetchFanChannels,
+  processInfo: fetchMonitoringProcessInfo,
 };
 
 // A mocked answer is dev-build fixture data, never the machine's own.
@@ -101,13 +104,33 @@ export async function fetchSessionMonitoring(
   });
 
   const appsByMetric: ReportMonitoring['apps'] = {};
+  const infoNames = new Set<string>();
   METRICS.forEach((metric, i) => {
     const data = apps[i].data && !apps[i].mocked && apps[i].data!.supported ? apps[i].data! : null;
     if (!data || !tabs[metric]) return;
-    appsByMetric[metric] = trimApps(data.apps, gameName)
+    const kept = trimApps(data.apps, gameName);
+    for (const app of kept) infoNames.add(app.name);
+    appsByMetric[metric] = kept
       .map(app => ({ ...app, isApp: app.isApp ?? appFlags.get(app.name), name: clean(app.name), points: fillAppGaps(app.points) }))
       .filter(app => app.name.length > 0);
   });
+
+  // Only these three fields of the process info are kept: its path, hash and dates identify the machine.
+  const appInfo: Record<string, AppInfo> = {};
+  await Promise.all([...infoNames].map(async name => {
+    const result = await deps.processInfo(name).catch(() => null);
+    const data = result?.data;
+    if (!data || result.mocked || !data.supported) return;
+    const key = clean(name);
+    const info: AppInfo = {};
+    const version = clean(data.version ?? '');
+    const description = clean(data.description ?? '');
+    const publisher = clean(data.publisher ?? '');
+    if (version) info.version = version;
+    if (description) info.description = description;
+    if (publisher) info.publisher = publisher;
+    if (key && Object.keys(info).length > 0) appInfo[key] = info;
+  }));
 
   const monitoring: ReportMonitoring = {
     stepSeconds,
@@ -116,6 +139,7 @@ export async function fetchSessionMonitoring(
     fps: usable(fpsResult)?.series.find(s => s.kind === 'fps')?.points ?? [],
     fpsSessions: sessions?.sessions ?? [],
     apps: appsByMetric,
+    ...(Object.keys(appInfo).length > 0 ? { appInfo } : {}),
     fanRoles: (fans?.channels ?? []).flatMap(ch => {
       const role = ch.role;
       return ch.seriesId && (role === 'cpu' || role === 'gpu') ? [{ id: `fan:${ch.seriesId}`, role, name: clean(ch.name) }] : [];

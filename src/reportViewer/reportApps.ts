@@ -1,4 +1,6 @@
 import type { AppWindowSeries } from '../api/monitoringHistoryApps';
+import type { HistoryMetric } from '../panel/widgets/monitoring/page/metricHistoryHelpers';
+import type { ProcessUsageValues } from '../panel/widgets/monitoring/page/ProcessDetailView';
 import { looselyMatchesGame } from './gameMatch';
 import type { ProcessListItem } from '../panel/widgets/monitoring/page/ProcessListSection';
 
@@ -22,4 +24,19 @@ export function appsInWindow(apps: readonly AppWindowSeries[], [from, to]: reado
 export function memoryTotalMbOf(memorySpec: string | undefined): number | null {
   const gb = memorySpec?.match(/^\s*(\d+(?:[.,]\d+)?)\s*GB/i)?.[1];
   return gb ? parseFloat(gb.replace(',', '.')) * 1024 : null;
+}
+
+const TAB_VALUE: Partial<Record<HistoryMetric, keyof ProcessUsageValues>> = { cpu: 'cpu', memory: 'memory', gpu: 'gpu', storage: 'storage', network: 'network' };
+
+/** One app's usage figures for the detail panel: its mean over the window on each tab that lists it; a tab without it gives no figure. */
+export function appUsageValues(apps: Partial<Record<HistoryMetric, AppWindowSeries[]>>, name: string, window: readonly [number, number]): ProcessUsageValues {
+  const values: ProcessUsageValues = {};
+  for (const [metric, key] of Object.entries(TAB_VALUE) as [HistoryMetric, keyof ProcessUsageValues][]) {
+    const app = apps[metric]?.find(a => a.name === name);
+    const item = app && appsInWindow([app], window, '')[0];
+    if (!item) continue;
+    values[key] = item.current;
+    if (metric === 'gpu' && app.vramAvgMb != null) values.vram = app.vramAvgMb;
+  }
+  return values;
 }
