@@ -71,12 +71,7 @@ export function topAppsAtHover(apps: readonly AppWindowSeries[], hoverT: number,
   return entries.sort((a, b) => b.value - a.value).slice(0, limit);
 }
 
-/**
- * The apps topAppsAtHover can return for ANY hover instant: the union over every instant at which some
- * app's nearest point changes (each app's midpoints between its own points) and every stretch between them.
- * `apps` must be gap-filled the way the page fills them, since the page ranks the filled series. Input order
- * is kept, so a tie ranks the same way on the kept subset as on the full list.
- */
+/** Every app topAppsAtHover can return at some instant, in input order; `apps` must be gap-filled as the page fills them. */
 export function appsInHoverTopAtAnyMoment<T extends AppWindowSeries>(apps: readonly T[], limit: number): T[] {
   const cuts = new Set<number>();
   for (const app of apps) {
@@ -221,7 +216,7 @@ const MAX_FILLED_POINTS = 500;
  * per-app) never goes through this, so a genuine service-downtime gap stays
  * a gap.
  */
-export function fillAppGaps(points: readonly AppWindowPoint[]): AppWindowPoint[] {
+export function fillAppGaps(points: readonly AppWindowPoint[], maxFilledPoints: number = MAX_FILLED_POINTS): AppWindowPoint[] {
   if (points.length < 2) return points as AppWindowPoint[];
   const spacing = medianSpacingOfPoints(points);
   if (!spacing || spacing <= 0) return points as AppWindowPoint[];
@@ -234,13 +229,13 @@ export function fillAppGaps(points: readonly AppWindowPoint[]): AppWindowPoint[]
     const gap = cur.t - prev.t;
     if (gap > maxGapMs) {
       // Reserves room for `cur` itself, pushed unconditionally below, so
-      // `filled.length` never exceeds MAX_FILLED_POINTS.
-      const budget = MAX_FILLED_POINTS - filled.length - 1;
+      // `filled.length` never exceeds the cap.
+      const budget = maxFilledPoints - filled.length - 1;
       const steps = Math.min(Math.round(gap / spacing) - 1, budget);
       for (let s = 1; s <= steps; s++) filled.push({ t: prev.t + s * spacing, avg: 0 });
     }
     filled.push(cur);
-    if (filled.length >= MAX_FILLED_POINTS) return filled;
+    if (filled.length >= maxFilledPoints) return filled;
   }
   return filled;
 }

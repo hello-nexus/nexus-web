@@ -56,10 +56,8 @@ export interface ReportMonitoring {
   fans: MetricHistorySeries[];
   fps: MetricHistoryPoint[];
   fpsSessions: FpsRangeSession[];
-  /** `/monitoring/history/apps` for each tab, as the page asks for it. */
+  /** Per tab, the apps the hover list can show at any instant, as `/monitoring/history/apps` returns them. */
   apps: Partial<Record<HistoryMetric, AppWindowSeries[]>>;
-  /** True when each tab's apps are exactly those the hover tooltip can list at some instant (older reports kept the game plus the top 5). */
-  appsUnion?: boolean;
   /** Version, description and publisher of each listed app, by name. Never a path or hash. Absent in older reports. */
   appInfo?: Record<string, AppInfo>;
   /** Fans marked for the CPU or the GPU in Cooling, which decide the fan-speed ribbon; `id` is the history series id. */

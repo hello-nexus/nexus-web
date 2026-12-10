@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AppWindowSeries } from '../../../../api/monitoringHistoryApps';
 import { unpackMonitoring } from '../../../../reportViewer/historyPack';
 import { HOVER_TOP_APPS, fillAppGaps, topAppsAtHover } from '../../monitoring/page/appWindowHelpers';
+import { fillReportAppGaps } from '../../../../reportViewer/reportApps';
 import { fetchSessionMonitoring, type SessionMonitoringDeps } from './sessionMonitoring';
 
 const FROM = 1_000_000;
@@ -85,5 +86,22 @@ describe('the report keeps every bucket of the hover top list exact', () => {
     for (let t = FROM - 1_000; t <= TO + 1_000; t += 250) {
       expect(topAppsAtHover(filledKept, t, HOVER_TOP_APPS)).toEqual(topAppsAtHover(filledFull, t, HOVER_TOP_APPS));
     }
+  });
+
+  it('keeps the late-session top list exact on a series past the page\'s own fill cap', async () => {
+    const samples = 1_200;
+    const end = FROM + (samples - 1) * STEP;
+    // The first app leads the early session, the second takes over after the page's own cap would have cut the series.
+    const early: AppWindowSeries = { name: 'early', avg: 1, max: 2, points: Array.from({ length: samples }, (_, i) => ({ t: FROM + i * STEP, avg: i < 700 ? 50 : 1 })) };
+    const late: AppWindowSeries = { name: 'late', avg: 1, max: 2, points: Array.from({ length: samples }, (_, i) => ({ t: FROM + i * STEP, avg: i < 700 ? 1 : 80 })) };
+    const fillers = Array.from({ length: 12 }, (_, a) => ({ name: `f${a}`, avg: 1, max: 2, points: Array.from({ length: samples }, (_, i) => ({ t: FROM + i * STEP, avg: 10 + a })) }));
+    const full = [early, late, ...fillers];
+    const kept = unpackMonitoring((await fetchSessionMonitoring(FROM, end, '', '', depsFor(full)))!).apps.cpu!;
+    const fill = (list: AppWindowSeries[]) => list.map(a => ({ ...a, points: fillReportAppGaps(a.points) }));
+    const t = FROM + 1_100 * STEP;
+    const fromReport = topAppsAtHover(fill(kept), t, HOVER_TOP_APPS);
+    expect(fromReport).toEqual(topAppsAtHover(fill(full), t, HOVER_TOP_APPS));
+    expect(fromReport[0]).toMatchObject({ name: 'late', value: 80 });
+    expect(kept.find(a => a.name === 'late')!.points).toHaveLength(samples);
   });
 });

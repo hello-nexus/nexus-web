@@ -1,22 +1,22 @@
 import type { AppWindowSeries } from '../api/monitoringHistoryApps';
 import type { HistoryMetric } from '../panel/widgets/monitoring/page/metricHistoryHelpers';
 import type { ProcessUsageValues } from '../panel/widgets/monitoring/page/ProcessDetailView';
-import { currentAppValueMap, nearestAppValueAt } from '../panel/widgets/monitoring/page/appWindowHelpers';
+import { currentAppValueMap, fillAppGaps, nearestAppValueAt } from '../panel/widgets/monitoring/page/appWindowHelpers';
 import { looselyMatchesGame } from './gameMatch';
 import type { ProcessListItem } from '../panel/widgets/monitoring/page/ProcessListSection';
 
-/**
- * The list rows, as the page builds them from its window response: the sparkline is the app's points inside
- * the window, the value is the app's value at the selected frame (nearest point, as currentAppValueMap reads it).
- * A report from before the hover union carried no flags and reserved its first slot for the game, which then
- * counts as an app.
- */
+// Room for a full-resolution series; the page's own cap would cut a long session short.
+const REPORT_MAX_FILLED_POINTS = 10_000;
+
+export const fillReportAppGaps = (points: AppWindowSeries['points']) => fillAppGaps(points, REPORT_MAX_FILLED_POINTS);
+
+/** The list rows as the page builds them: sparkline inside the window, value at the selected frame. */
 export function appsInWindow(
-  apps: readonly AppWindowSeries[], [from, to]: readonly [number, number], selectedFrameMs: number, gameName: string, union: boolean,
+  apps: readonly AppWindowSeries[], [from, to]: readonly [number, number], selectedFrameMs: number, gameName: string,
 ): ProcessListItem[] {
   const values = currentAppValueMap(apps, selectedFrameMs);
   const unflagged = apps.every(a => a.isApp === undefined);
-  const gameRow = apps.find(a => looselyMatchesGame(a.name, gameName)) ?? (union ? undefined : apps[0]);
+  const gameRow = apps.find(a => looselyMatchesGame(a.name, gameName));
   const items: ProcessListItem[] = [];
   for (const app of apps) {
     const points = app.points.filter(p => p.t >= from && p.t <= to);
@@ -52,4 +52,11 @@ export function appUsageValues(apps: Partial<Record<HistoryMetric, AppWindowSeri
     if (metric === 'gpu' && app.vramAvgMb != null) values.vram = app.vramAvgMb;
   }
   return values;
+}
+
+/** Mean and peak of the app's series inside the window, as a window fetch reports them. */
+export function appWindowStats(points: AppWindowSeries['points'], [from, to]: readonly [number, number]): { points: AppWindowSeries['points']; avg: number; max: number } {
+  const inside = points.filter(p => p.t >= from && p.t <= to);
+  const sum = inside.reduce((acc, p) => acc + p.avg, 0);
+  return { points: inside, avg: inside.length ? sum / inside.length : 0, max: inside.reduce((m, p) => Math.max(m, p.avg), 0) };
 }

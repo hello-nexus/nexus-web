@@ -22,8 +22,7 @@ import { resolveSelectedFrame, type FanRoleMap, type HistoryMetric } from '../pa
 import type { MetricHistorySeries } from '../api/monitoringHistory';
 import type { ReportMonitoring } from './payload';
 import type { ReportPayload, ReportSpecs } from './payload';
-import { fillAppGaps } from '../panel/widgets/monitoring/page/appWindowHelpers';
-import { appUsageValues, appsInWindow, memoryTotalMbOf } from './reportApps';
+import { appUsageValues, appWindowStats, fillReportAppGaps, appsInWindow, memoryTotalMbOf } from './reportApps';
 import { unpackMonitoring } from './historyPack';
 import { staticHistory, useReportViewport, type ReportViewport } from './staticHistory';
 import { gpuComponentsOf, monitoringViewerTabs } from './viewerTabs';
@@ -133,9 +132,13 @@ function MonitoringTab({ metric, payload, monitoring, viewport }: { metric: Hist
     [monitoring.fanRoles],
   );
   // The page gap-fills every app window once per response; the file holds the raw points.
+  const filledApps = useMemo(
+    () => Object.fromEntries(Object.entries(monitoring.apps).map(([k, list]) => [k, list!.map(a => ({ ...a, points: fillReportAppGaps(a.points) }))])) as ReportMonitoring['apps'],
+    [monitoring.apps],
+  );
   const appsWindow = useMemo(
-    () => ({ apps: (monitoring.apps[metric] ?? []).map(a => ({ ...a, points: fillAppGaps(a.points) })), loading: false, supported: true, mocked: false, ready: true }),
-    [monitoring.apps, metric],
+    () => ({ apps: filledApps[metric] ?? [], loading: false, supported: true, mocked: false, ready: true }),
+    [filledApps, metric],
   );
 
   // A click pins the frame, as on the page; a pin that leaves the viewed window is forgotten, as there.
@@ -145,8 +148,8 @@ function MonitoringTab({ metric, payload, monitoring, viewport }: { metric: Hist
   const clearSnapshot = useCallback(() => setClickedFrameMs(null), []);
 
   const processItems = useMemo(
-    () => appsInWindow(appsWindow.apps, history.domain, selectedFrameMs, payload.gameName, monitoring.appsUnion === true),
-    [appsWindow.apps, history.domain, selectedFrameMs, payload.gameName, monitoring.appsUnion],
+    () => appsInWindow(appsWindow.apps, history.domain, selectedFrameMs, payload.gameName),
+    [appsWindow.apps, history.domain, selectedFrameMs, payload.gameName],
   );
   const [selectedApp, setSelectedApp] = useState<string | null>(null);
   const selectApp = useCallback((name: string) => setSelectedApp(prev => (prev === name ? null : name)), []);
@@ -167,13 +170,13 @@ function MonitoringTab({ metric, payload, monitoring, viewport }: { metric: Hist
   const detail = useMemo(() => {
     if (!selectedApp) return null;
     const app = appsWindow.apps.find(a => a.name === selectedApp);
-    const points = app?.points.filter(p => p.t >= history.domain[0] && p.t <= history.domain[1]) ?? [];
+    const stats = app ? appWindowStats(app.points, history.domain) : null;
     return {
-      tiles: buildUsageTiles(appUsageValues(monitoring.apps, selectedApp, selectedFrameMs), metric, t, numberFormat),
-      chart: app && points.length >= 2 ? { points, avg: app.avg, max: app.max } : null,
+      tiles: buildUsageTiles(appUsageValues(filledApps, selectedApp, selectedFrameMs), metric, t, numberFormat),
+      chart: stats && stats.points.length >= 2 ? stats : null,
       info: monitoring.appInfo?.[selectedApp] ?? null,
     };
-  }, [selectedApp, appsWindow.apps, monitoring.apps, monitoring.appInfo, history.domain, selectedFrameMs, metric, t, numberFormat]);
+  }, [selectedApp, appsWindow.apps, filledApps, monitoring.appInfo, history.domain, selectedFrameMs, metric, t, numberFormat]);
 
   return (
     <div className={monitoringStyles.metricLayout}>

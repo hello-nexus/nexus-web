@@ -54,9 +54,10 @@ export function unpackPoints(packed: PackedPoints): MetricHistoryPoint[] {
 const packSeries = (s: MetricHistorySeries): PackedSeries => ({ id: s.id, kind: s.kind, name: s.name, adapterLuid: s.adapterLuid, p: packPoints(s.points) });
 const unpackSeries = (s: PackedSeries): MetricHistorySeries => ({ id: s.id, kind: s.kind, name: s.name, adapterLuid: s.adapterLuid, points: unpackPoints(s.p) });
 
-// Runs of the same non-negative value as [-count, value]: an idle app is a stretch of zeros on a regular grid.
+// Runs as [-count, value]; values are clamped to zero or more so none reads as a run header.
 const MIN_RUN = 3;
-export function packRuns(values: readonly number[]): number[] {
+export function packRuns(input: readonly number[]): number[] {
+  const values = input.map(v => Math.max(0, v));
   const out: number[] = [];
   for (let i = 0; i < values.length;) {
     let j = i;

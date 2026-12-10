@@ -70,3 +70,22 @@ describe('app runs', () => {
     expect(packRuns(new Array(720).fill(0))).toEqual([-720, 0]);
   });
 });
+
+describe('older reports', () => {
+  it('unpacks an app pack with no runs, flags or info', async () => {
+    const { unpackMonitoring } = await import('./historyPack');
+    const packed = {
+      stepSeconds: 5, tabs: {}, fans: [], fps: { t0: 0, step: 1, dt: [], avg: [] }, fpsSessions: [], fanRoles: [], primaryGpu: '',
+      apps: { cpu: [{ name: 'game.exe', avg: 4, max: 9, p: { t0: 1000, step: 5000, dt: [0, 1, 1], avg: [0, 0, 3] } }] },
+    };
+    const m = unpackMonitoring(packed as never);
+    expect(m.apps.cpu![0].points).toEqual([{ t: 1000, avg: 0 }, { t: 6000, avg: 0 }, { t: 11000, avg: 3 }]);
+    expect(m.apps.cpu![0].isApp).toBeUndefined();
+    expect(m.appInfo).toBeUndefined();
+  });
+
+  it('never writes a negative value that could read as a run header', async () => {
+    const { packRuns, unpackRuns } = await import('./historyPack');
+    expect(unpackRuns(packRuns([-3, 2, -1]))).toEqual([0, 2, 0]);
+  });
+});

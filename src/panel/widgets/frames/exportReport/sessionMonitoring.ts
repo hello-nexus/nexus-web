@@ -6,15 +6,17 @@ import { fetchMonitoringProcessInfo } from '../../../../api/monitoringProcessInf
 import type { AppInfo, PackedMonitoring, ReportMonitoring } from '../../../../reportViewer/payload';
 import { packMonitoring } from '../../../../reportViewer/historyPack';
 import { monitoringViewerTabs } from '../../../../reportViewer/viewerTabs';
-import { HOVER_TOP_APPS, appsInHoverTopAtAnyMoment, fillAppGaps } from '../../monitoring/page/appWindowHelpers';
+import { HOVER_TOP_APPS, appsInHoverTopAtAnyMoment } from '../../monitoring/page/appWindowHelpers';
 import { quantize } from '../../../../reportViewer/historyPack';
+import { fillReportAppGaps } from '../../../../reportViewer/reportApps';
 import { appsSeriesParamFor, seriesQueryFor, type HistoryMetric } from '../../monitoring/page/metricHistoryHelpers';
 import { scrub } from './reportSpecs';
 
 /** The service's ceiling on points per history response (its MaxMaxPoints): the finest step it will give a span. */
 export const FINEST_MAX_POINTS = 2_000;
-// The service's ceiling for per-app points: the finest the page can get from it at any zoom (raw samples are 5 s apart).
+// The service's ceiling: the finest per-app resolution any zoom of the page can get.
 const APPS_MAX_POINTS = 2_000;
+const PROCESS_INFO_CONCURRENCY = 4;
 // The page's own ask for the sessions that mask the FPS overlay.
 const SESSION_LIMIT = 5_000;
 
@@ -93,7 +95,7 @@ export async function fetchSessionMonitoring(
     // Quantized first, so the ranking below sees the values the report keeps.
     const raw = data.apps.map(app => ({ ...app, points: app.points.map(p => ({ t: p.t, avg: quantize(p.avg) })) }));
     // The page ranks the gap-filled series; the file keeps the raw points and the viewer fills them again.
-    const filled = raw.map(app => ({ ...app, points: fillAppGaps(app.points) }));
+    const filled = raw.map(app => ({ ...app, points: fillReportAppGaps(app.points) }));
     const keep = new Set(appsInHoverTopAtAnyMoment(filled, HOVER_TOP_APPS).map(a => a.name));
     const kept = raw.filter(app => keep.has(app.name));
     for (const app of kept) infoNames.add(app.name);
@@ -104,7 +106,8 @@ export async function fetchSessionMonitoring(
 
   // Only these three fields of the process info are kept: its path, hash and dates identify the machine.
   const appInfo: Record<string, AppInfo> = {};
-  await Promise.all([...infoNames].map(async name => {
+  const queue = [...infoNames];
+  const fetchOne = async (name: string) => {
     const result = await deps.processInfo(name).catch(() => null);
     const data = result?.data;
     if (!data || result.mocked || !data.supported) return;
@@ -117,6 +120,10 @@ export async function fetchSessionMonitoring(
     if (description) info.description = description;
     if (publisher) info.publisher = publisher;
     if (key && Object.keys(info).length > 0) appInfo[key] = info;
+  };
+  // Each cold lookup hashes the executable on the service, so only a few run at once.
+  await Promise.all(Array.from({ length: Math.min(PROCESS_INFO_CONCURRENCY, queue.length) }, async () => {
+    for (let name = queue.shift(); name !== undefined; name = queue.shift()) await fetchOne(name);
   }));
 
   const monitoring: ReportMonitoring = {
@@ -126,7 +133,6 @@ export async function fetchSessionMonitoring(
     fps: usable(fpsResult)?.series.find(s => s.kind === 'fps')?.points ?? [],
     fpsSessions: sessions?.sessions ?? [],
     apps: appsByMetric,
-    appsUnion: true,
     ...(Object.keys(appInfo).length > 0 ? { appInfo } : {}),
     fanRoles: (fans?.channels ?? []).flatMap(ch => {
       const role = ch.role;
