@@ -22,6 +22,8 @@ export interface BatteryRow {
   levelText: string | null;
   /** Id of the sensor the level was read from, to match its alert rule. */
   levelId: string | null;
+  /** Unrounded reading, compared the way the service alert compares it. */
+  levelValue: number | null;
 }
 
 /** The service's `/status` sensor carries the state enum as its value. */
@@ -83,6 +85,7 @@ export function batteryRows(batteries: readonly ExtrasComponent[]): BatteryRow[]
       levelKey: level && level.type === 'Level' && !level.coarse ? batteryValueKey(level) : null,
       levelText: level?.coarse ? level.formatted : null,
       levelId: level?.id ?? null,
+      levelValue: percent === null || !level ? null : level.value,
     };
   });
 }
@@ -91,7 +94,7 @@ export function batteryRows(batteries: readonly ExtrasComponent[]): BatteryRow[]
 export function isLowBattery(row: BatteryRow, rules: readonly Pick<SensorAlertRule, 'enabled' | 'low' | 'sensor'>[]): boolean {
   if (row.percent === null || row.charging || row.state !== 'connected') return false;
   const rule = row.levelId ? rules.find(r => r.enabled && r.low !== null && r.sensor.id === row.levelId) : undefined;
-  return row.percent < (rule?.low ?? LOW_BATTERY_PERCENT);
+  return (row.levelValue ?? row.percent) < (rule?.low ?? LOW_BATTERY_PERCENT);
 }
 
 /** The text a row shows beside (or instead of) its gauge: the device state, else charging, else connected when there is no level to draw. */
@@ -113,9 +116,13 @@ export function batterySensorOptionLabel(
   return `${device ? `${device}: ` : ''}${name} (${sensorTypeLabel(sensor.type, t)})`;
 }
 
-/** Battery charge levels show as whole percents on every surface; undefined leaves any other sensor to the type rule. */
-export function batteryLevelDecimals(sensor: Pick<HardwareSensor, 'id' | 'type'>): number | undefined {
-  return sensor.type === 'Level' && sensor.id.startsWith('battery/') ? 0 : undefined;
+// Linux and peripheral ids start "battery/", Windows LHM ids "/battery/".
+const BATTERY_ID = /^\/?battery\//;
+
+/** Battery charge levels show as whole percents on every surface; undefined leaves any other sensor (health, wear) to the type rule. */
+export function batteryLevelDecimals(sensor: Pick<HardwareSensor, 'id' | 'type'> & Partial<Pick<HardwareSensor, 'name'>>): number | undefined {
+  if (sensor.type !== 'Level' || !BATTERY_ID.test(sensor.id)) return undefined;
+  return NOT_CHARGE.test(sensor.id) || NOT_CHARGE.test(sensor.name ?? '') ? undefined : 0;
 }
 
 /** Caption of a peripheral battery sensor: the device name for its level, "<device>: <translated name>" for the rest; null for any other sensor. */
@@ -146,7 +153,7 @@ export function batteryValueKey(sensor: Pick<HardwareSensor, 'type' | 'formatted
   return LEVEL_KEYS[sensor.formatted.trim().toLowerCase()] ?? null;
 }
 
-type ValueSensor = Pick<HardwareSensor, 'id' | 'type' | 'formatted'> & Partial<Pick<HardwareSensor, 'coarse' | 'charging'>>;
+type ValueSensor = Pick<HardwareSensor, 'id' | 'type' | 'formatted'> & Partial<Pick<HardwareSensor, 'coarse' | 'charging' | 'value' | 'name'>>;
 
 /** The word a peripheral level shows instead of a number (charging, else its coarse level), or null when the sensor shows an exact reading. */
 export function peripheralLevelText(sensor: ValueSensor, t: (key: string) => string): string | null {
@@ -159,11 +166,17 @@ export function peripheralLevelText(sensor: ValueSensor, t: (key: string) => str
 
 /** The text to show for a peripheral battery sensor: its level word or translated status, else the service string unchanged. */
 export function localizeBatteryValue(sensor: ValueSensor, t: (key: string) => string): string {
-  if (!sensor.id.startsWith(PERIPHERAL_PREFIX)) return sensor.formatted;
+  if (!sensor.id.startsWith(PERIPHERAL_PREFIX)) return wholeBatteryLevel(sensor);
   const level = peripheralLevelText(sensor, t);
   if (level !== null) return level;
   const key = batteryValueKey(sensor);
-  return key ? t(key) : sensor.formatted;
+  return key ? t(key) : wholeBatteryLevel(sensor);
+}
+
+// A battery charge level's service string with its number rounded to a whole percent; any other string unchanged.
+function wholeBatteryLevel(sensor: ValueSensor & Partial<Pick<HardwareSensor, 'value' | 'name'>>): string {
+  if (batteryLevelDecimals(sensor) !== 0 || sensor.value === undefined || !Number.isFinite(sensor.value)) return sensor.formatted;
+  return sensor.formatted.replace(/-?\d+(?:[.,]\d+)?/, String(Math.round(sensor.value)));
 }
 
 /** Battery sensors with their name and status text translated; every other sensor is returned unchanged. */

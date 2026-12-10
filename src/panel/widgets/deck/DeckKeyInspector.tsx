@@ -3,6 +3,7 @@ import { AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJusti
 import { useDraggable } from '@dnd-kit/core';
 import { Button } from '../../../components/common/Button/Button';
 import { useTranslation } from '../../../lib/i18n';
+import { batteryCaptionName } from '../batteries/batteriesData';
 import { DECK_SWATCHES } from '../../../lib/settings';
 import { fetchService, isDirectActive, isRelayActive, pickSystemPath } from '../../../api/service';
 import { isMacAppShell, isWindowsAppShell } from '../../../app/windowActions';
@@ -777,7 +778,7 @@ function MonitoringFields({ action, onChange, surface, desktopEditor }: {
   }, [sensorValue, action, onChange]);
 
   const canType = canEditFreeText(surface, desktopEditor);
-  const autoLabel = labelForDevice(action.category, activeSensor?.name ?? '');
+  const autoLabel = labelForDevice(action.category, activeSensor ? (batteryCaptionName(activeSensor, t) ?? activeSensor.name) : '');
   const labelOverride = action.labelText ?? '';
   // Derived, not stored: Hide wins regardless of labelText (kept intact so a
   // later Custom pick restores it); otherwise labelText's presence alone

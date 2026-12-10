@@ -17,7 +17,7 @@ describe('batteryRows', () => {
       sensor('charging', 'Text', 1, 'Charging'),
       sensor('status', 'Text', 0, 'Connected'),
     ])]);
-    expect(row).toEqual({ id: 'battery/peripheral/k', name: 'Dev', percent: 61, charging: true, state: 'connected', levelKey: null, levelText: null, levelId: 'battery/peripheral/k/level' });
+    expect(row).toEqual({ id: 'battery/peripheral/k', name: 'Dev', percent: 61, charging: true, state: 'connected', levelKey: null, levelText: null, levelId: 'battery/peripheral/k/level', levelValue: 61 });
   });
 
   it('shows charging instead of a percent while the level is flagged charging, and the percent again once unplugged', () => {
@@ -225,13 +225,20 @@ describe('battery captions, decimals and low rows', () => {
   it('gives every battery level whole numbers and leaves other sensors to the type rule', () => {
     expect(batteryLevelDecimals({ id: 'battery/peripheral/k/level', type: 'Level' })).toBe(0);
     expect(batteryLevelDecimals({ id: 'battery/internal/level', type: 'Level' })).toBe(0);
+    expect(batteryLevelDecimals({ id: '/battery/0/level/0', type: 'Level', name: 'Charge Level' })).toBe(0);
+    expect(batteryLevelDecimals({ id: '/battery/0/level/1', type: 'Level', name: 'Degradation Level' })).toBeUndefined();
+    expect(batteryLevelDecimals({ id: 'battery/0/health', type: 'Level', name: 'Capacity Health' })).toBeUndefined();
     expect(batteryLevelDecimals({ id: 'gpu/level', type: 'Level' })).toBeUndefined();
+    const t = (k: string) => k;
+    expect(localizeBatteryValue({ id: '/battery/0/level/0', type: 'Level', name: 'Charge Level', value: 87.4, formatted: '87.4 %' }, t)).toBe('87 %');
+    expect(localizeBatteryValue({ id: 'battery/peripheral/k/level', type: 'Level', value: 61.5, formatted: '61.5%' }, t)).toBe('62%');
   });
 
   it('reads low under the rule limit, else the preset, and never while charging or asleep', () => {
     const [row] = batteryRows([component([sensor('level', 'Level', 15, '15%')])]);
     expect(isLowBattery(row, [])).toBe(true);
-    expect(isLowBattery({ ...row, percent: 20 }, [])).toBe(false);
+    expect(isLowBattery({ ...row, percent: 20, levelValue: 20 }, [])).toBe(false);
+    expect(isLowBattery({ ...row, percent: 20, levelValue: 19.6 }, [])).toBe(true);
     expect(isLowBattery(row, [{ enabled: true, low: 10, sensor: { id: 'battery/peripheral/k/level' } as never }])).toBe(false);
     expect(isLowBattery(row, [{ enabled: false, low: 10, sensor: { id: 'battery/peripheral/k/level' } as never }])).toBe(true);
     expect(isLowBattery({ ...row, charging: true }, [])).toBe(false);

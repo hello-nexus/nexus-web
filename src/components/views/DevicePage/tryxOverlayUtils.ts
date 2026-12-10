@@ -372,6 +372,7 @@ export function tryxOverlayPreviewValue(
   if (!live) return tryxSensorPlaceholder(fallbackType);
   // The panel shows the service's word for a charging or coarse peripheral level, as TryxPanoramaHub.FormatSensorValue does.
   if (live.charging || live.coarse) return live.formatted;
+  if (live.type === 'Level' && live.id.startsWith('battery/peripheral/')) return `${Math.round(live.value)}%`;
   return formatTryxSensorValue(live.type, live.value, wholeNumbers);
 }
 
