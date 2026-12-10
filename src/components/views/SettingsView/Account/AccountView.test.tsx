@@ -1,10 +1,11 @@
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountView } from './AccountView';
 import { ToastProvider } from '../../../common/Toast/Toast';
 import type { UseCloudAccountsResult } from '../../../../hooks/useCloudAccounts';
 import type { UseSyncStatusResult } from '../../../../hooks/useSyncStatus';
 import type { CloudAccountSummary } from '../../../../api/cloud';
+import { BILLING_CONFIG, BILLING_CONFIG_DISABLED, BILLING_ME_ACTIVE } from '../../../../api/billingMock';
 
 vi.mock('../../../../lib/i18n', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -26,6 +27,24 @@ vi.mock('../../../../api/localServiceBackend', () => ({
     uploadAvatar: vi.fn(),
   },
 }));
+
+const billing = vi.hoisted(() => ({
+  getMe: vi.fn(async (): Promise<unknown> => ({ ok: false, status: 0, code: null })),
+  getConfig: vi.fn(async (): Promise<unknown> => null),
+  listInvoices: vi.fn(async (): Promise<unknown> => []),
+}));
+vi.mock('../../../../api/localBillingBackend', () => ({
+  localBillingBackend: {
+    surface: 'app',
+    getMe: () => billing.getMe(),
+    getConfig: () => billing.getConfig(),
+    listInvoices: () => billing.listInvoices(),
+  },
+}));
+
+const build = vi.hoisted(() => ({ devTools: true, internalAlpha: false }));
+vi.mock('../../../../lib/devTools', () => ({ get DEV_TOOLS() { return build.devTools; } }));
+vi.mock('../../../../lib/internalAlpha', () => ({ get INTERNAL_ALPHA() { return build.internalAlpha; } }));
 
 const ACCOUNT: CloudAccountSummary = {
   accountId: 'acct-1',
@@ -130,6 +149,91 @@ describe('AccountView tabs', () => {
 
     expect(await screen.findByText('account.purchases.title')).toBeInTheDocument();
     expect(screen.queryByText('account.authentication.title')).toBeNull();
+  });
+});
+
+describe('AccountView billing tab', () => {
+  const enabled = (on: boolean) => ({ ok: true, data: { ...BILLING_ME_ACTIVE, enabled: on } });
+
+  beforeEach(() => {
+    build.devTools = true;
+    build.internalAlpha = false;
+    billing.getMe.mockReset().mockResolvedValue(enabled(true));
+    billing.getConfig.mockReset().mockResolvedValue(BILLING_CONFIG);
+    billing.listInvoices.mockReset().mockResolvedValue([]);
+  });
+
+  it('shows the Billing tab and its page once the account says billing is on', async () => {
+    renderView('billing', 'acct-1');
+
+    expect(await screen.findByRole('tab', { name: 'account.tab.billing' })).toBeInTheDocument();
+    expect(await screen.findByText('account.billing.subscription.title')).toBeInTheDocument();
+    expect(screen.queryByText('account.authentication.title')).toBeNull();
+  });
+
+  it('decides from the account alone: a config that says disabled does not hide an enabled account\'s tab', async () => {
+    billing.getConfig.mockResolvedValue(BILLING_CONFIG_DISABLED);
+    renderView('billing', 'acct-1');
+    expect(await screen.findByRole('tab', { name: 'account.tab.billing' })).toBeInTheDocument();
+  });
+
+  it('never flashes billing while the account is being read: the billing route shows the Account tab', async () => {
+    let answer: (value: unknown) => void = () => {};
+    billing.getMe.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    renderView('billing', 'acct-1');
+
+    expect(screen.getByText('account.authentication.title')).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'account.tab.billing' })).toBeNull();
+    expect(screen.queryByText(/account\.billing\./)).toBeNull();
+
+    await act(async () => { answer(enabled(false)); });
+    expect(screen.getByText('account.authentication.title')).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'account.tab.billing' })).toBeNull();
+  });
+
+  it('an account billing is off for sees the page as it is without billing, and nothing else is requested', async () => {
+    billing.getMe.mockResolvedValue({ ok: false, status: 404, code: null });
+    const without = renderView('billing', 'acct-1');
+    await act(async () => { await Promise.resolve(); });
+    const baseline = without.container.innerHTML;
+    without.unmount();
+
+    billing.getMe.mockClear().mockResolvedValue(enabled(false));
+    const off = renderView('billing', 'acct-1');
+    await act(async () => { await Promise.resolve(); });
+
+    expect(off.container.innerHTML).toBe(baseline);
+    expect(screen.queryByRole('tab', { name: 'account.tab.billing' })).toBeNull();
+    expect(screen.queryByText(/account\.billing\./)).toBeNull();
+    expect(billing.getMe).toHaveBeenCalledTimes(1);
+    expect(billing.getConfig).not.toHaveBeenCalled();
+    expect(billing.listInvoices).not.toHaveBeenCalled();
+  });
+
+  it('never reads billing while signed out', async () => {
+    renderView('billing');
+    expect(screen.getByRole('button', { name: 'account.signIn.submit' })).toBeInTheDocument();
+    await act(async () => { await Promise.resolve(); });
+    expect(billing.getMe).not.toHaveBeenCalled();
+    expect(billing.getConfig).not.toHaveBeenCalled();
+  });
+
+  it('a build with neither dev tools nor the internal-alpha flag has no billing and asks nothing', async () => {
+    build.devTools = false;
+    renderView('billing', 'acct-1');
+    await act(async () => { await Promise.resolve(); });
+
+    expect(screen.getByText('account.authentication.title')).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'account.tab.billing' })).toBeNull();
+    expect(billing.getMe).not.toHaveBeenCalled();
+    expect(billing.getConfig).not.toHaveBeenCalled();
+  });
+
+  it('an internal alpha build (dev tools off) has billing for an enabled account', async () => {
+    build.devTools = false;
+    build.internalAlpha = true;
+    renderView('billing', 'acct-1');
+    expect(await screen.findByRole('tab', { name: 'account.tab.billing' })).toBeInTheDocument();
   });
 });
 

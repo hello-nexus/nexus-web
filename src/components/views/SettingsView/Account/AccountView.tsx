@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { KeyRound, Store } from 'lucide-react';
+import { CreditCard, KeyRound, Store } from 'lucide-react';
 import { ServiceRequired } from '../../ServiceRequired';
 import type { ConnectionState } from '../../../../hooks/useServiceStatus';
 import type { UseCloudAccountsResult } from '../../../../hooks/useCloudAccounts';
 import { localServiceBackend } from '../../../../api/localServiceBackend';
+import { localBillingBackend } from '../../../../api/localBillingBackend';
 import { AccountSignedOut, type AccountSignedOutSubtab } from './AccountSignedOut';
 import { AccountSignedIn, type AccountSignedInTab } from './AccountSignedIn';
+import { useBillingAccess } from './AccountBillingSection';
 import { ViewHeader } from '../../../common/ViewHeader/ViewHeader';
 import type { TabDef } from '../../../common/Tabs/Tabs';
 import { useTranslation } from '../../../../lib/i18n';
+import { DEV_TOOLS } from '../../../../lib/devTools';
+import { INTERNAL_ALPHA } from '../../../../lib/internalAlpha';
 import styles from '../SettingsView.module.scss';
 
 interface AccountViewProps {
@@ -25,6 +29,7 @@ interface AccountViewProps {
 
 const SIGNED_OUT_SUBTABS: readonly AccountSignedOutSubtab[] = ['login', 'register', 'recover'];
 const PURCHASES_TAB = 'purchases';
+const BILLING_TAB = 'billing';
 
 function isSignedOutSubtab(value: string | null): value is AccountSignedOutSubtab {
   return value != null && (SIGNED_OUT_SUBTABS as readonly string[]).includes(value);
@@ -73,10 +78,19 @@ export function AccountView({ serviceOnline, connectionState, accounts, tab, onT
     void accounts.refresh();
   }, [accounts]);
 
+  const signedIn = accounts.activeAccountId != null && accounts.activeAccount != null;
+  // Billing is compiled into dev-tools builds and internal alphas, and exists only for an account whose own
+  // billing state says so; until that answers, and for everyone else, the page is the one without it: no tab,
+  // no request beyond that one read, and the billing route shows the Account tab.
+  const billingBuild = DEV_TOOLS || INTERNAL_ALPHA;
+  const { access, reloadConfig } = useBillingAccess(localBillingBackend, billingBuild && serviceOnline && signedIn ? accounts.activeAccountId : null);
+  const billing = access.status === 'on' ? access : null;
+
   const tabs: TabDef[] = useMemo(() => [
     { key: 'account', label: t('account.tab.account'), icon: <KeyRound size={14} /> },
     { key: PURCHASES_TAB, label: t('account.tab.purchases'), icon: <Store size={14} /> },
-  ], [t]);
+    ...(billing ? [{ key: BILLING_TAB, label: t('account.tab.billing'), icon: <CreditCard size={14} /> }] : []),
+  ], [t, billing]);
 
   if (!serviceOnline) {
     return (
@@ -86,7 +100,9 @@ export function AccountView({ serviceOnline, connectionState, accounts, tab, onT
     );
   }
 
-  const signedInTab: AccountSignedInTab = tab === PURCHASES_TAB ? PURCHASES_TAB : 'account';
+  const signedInTab: AccountSignedInTab = tab === PURCHASES_TAB ? PURCHASES_TAB
+    : tab === BILLING_TAB && billing ? BILLING_TAB
+    : 'account';
 
   return (
     <div className={styles.settings}>
@@ -96,7 +112,7 @@ export function AccountView({ serviceOnline, connectionState, accounts, tab, onT
         <ViewHeader title={t('account.title')} tabs={tabs} activeTab={signedInTab} onTabChange={onTabChange} />
       )}
       <div className={`${styles.tabContent} pageBody`}>
-        {accounts.activeAccountId == null || !accounts.activeAccount
+        {!signedIn || !accounts.activeAccount
           ? (
             <AccountSignedOut
               backend={localServiceBackend}
@@ -114,6 +130,8 @@ export function AccountView({ serviceOnline, connectionState, accounts, tab, onT
               recoveryFresh={recoveryFresh}
               onRecoveryFreshConsumed={handleRecoveryFreshConsumed}
               tab={signedInTab}
+              billing={billing}
+              onBillingConfigStale={() => { void reloadConfig(); }}
               onOpenStoreApp={onOpenStoreApp}
               onOpenStoreEffect={onOpenStoreEffect}
             />

@@ -1,0 +1,173 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BILLING_CONFIG, BILLING_CONFIG_TRIAL, BILLING_ME_ACTIVE, BILLING_ME_CANCELED, BILLING_ME_CANCELING, BILLING_ME_COMPLIMENTARY,
+  BILLING_ME_COMPLIMENTARY_SUBSCRIBED, BILLING_ME_NONE, BILLING_ME_PAST_DUE, BILLING_ME_TRIALING,
+} from '../../../../api/billingMock';
+import {
+  billingErrorMessage, billingView, cardBrandName, featureKeys, firstChargeAt, formatBillingDate, formatMoney,
+  invoiceStatusKey, isHttpsUrl, priceLine, subscriptionStatus,
+} from './billingUtils';
+
+const t = (key: string, params?: Record<string, string | number>) => (params ? `${key} ${JSON.stringify(params)}` : key);
+const PLANS = BILLING_CONFIG.plans;
+
+describe('formatMoney', () => {
+  it('formats cents in the given currency and language', () => {
+    expect(formatMoney(999, 'usd', 'en-US')).toBe('$9.99');
+    expect(formatMoney(1499, 'EUR', 'en-US')).toBe('€14.99');
+  });
+
+  it('treats a zero-decimal currency amount as whole units', () => {
+    expect(formatMoney(1500, 'jpy', 'en-US')).toBe('¥1,500');
+  });
+
+  it('still shows the amount for a currency code Intl rejects', () => {
+    expect(formatMoney(999, 'not-a-code', 'en-US')).toBe('9.99 NOT-A-CODE');
+  });
+});
+
+describe('formatBillingDate', () => {
+  it('is empty for a missing or unreadable date', () => {
+    expect(formatBillingDate(null, 'system', 'en-US')).toBe('');
+    expect(formatBillingDate('nope', 'system', 'en-US')).toBe('');
+  });
+
+  it('formats an ISO time with the year', () => {
+    expect(formatBillingDate('2027-01-10T12:00:00Z', 'system', 'en-US')).toBe('Jan 10, 2027');
+  });
+});
+
+describe('priceLine', () => {
+  it('names the interval', () => {
+    expect(priceLine(t, PLANS[0], 'en-US')).toBe('account.billing.price.month {"price":"$9.99"}');
+    expect(priceLine(t, { ...PLANS[0], interval: 'year' }, 'en-US')).toBe('account.billing.price.year {"price":"$9.99"}');
+  });
+});
+
+describe('featureKeys', () => {
+  it('lists copy for known features and drops ids this build has no copy for', () => {
+    expect(featureKeys(['wingman_cloud', 'future_thing'])).toEqual(['account.billing.feature.wingmanCloud']);
+    expect(featureKeys(['toString'])).toEqual([]);
+  });
+});
+
+describe('billingErrorMessage', () => {
+  it.each([
+    ['billing_disabled', 'account.billing.error.billingDisabled'],
+    ['email_unverified', 'account.billing.error.emailUnverified'],
+    ['terms_outdated', 'account.billing.error.termsOutdated'],
+    ['plan_not_found', 'account.billing.error.planNotFound'],
+    ['already_subscribed', 'account.billing.error.alreadySubscribed'],
+    ['no_subscription', 'account.billing.error.noSubscription'],
+    ['withdrawal_not_available', 'account.billing.error.withdrawalNotAvailable'],
+    ['offline', 'account.billing.error.offline'],
+  ])('maps the contract code %s to its own message', (code, key) => {
+    expect(billingErrorMessage(t, { status: 409, code })).toBe(key);
+  });
+
+  it('asks for a new sign-in on a 401 with no known code', () => {
+    expect(billingErrorMessage(t, { status: 401, code: null })).toBe('account.billing.error.signedOut');
+    expect(billingErrorMessage(t, { status: 401, code: 'Unauthorized' })).toBe('account.billing.error.signedOut');
+    expect(billingErrorMessage(t, { status: 401, code: 'no_session' })).toBe('account.billing.error.signedOut');
+  });
+
+  it('never shows an unknown code or a network failure as raw text', () => {
+    expect(billingErrorMessage(t, { status: 500, code: 'Could not reach the Nexus cloud.' })).toBe('account.error.generic');
+    expect(billingErrorMessage(t, { status: 0, code: null })).toBe('account.error.generic');
+    expect(billingErrorMessage(t, { status: 400, code: 'constructor' })).toBe('account.error.generic');
+  });
+});
+
+describe('subscriptionStatus and invoiceStatusKey', () => {
+  it('know every contract status and nothing else', () => {
+    for (const status of ['trialing', 'active', 'past_due', 'canceled', 'unpaid', 'incomplete', 'incomplete_expired', 'paused']) {
+      expect(subscriptionStatus(status)?.key).toMatch(/^account\.billing\.status\./);
+    }
+    expect(subscriptionStatus('something_new')).toBeNull();
+    expect(invoiceStatusKey('paid')).toBe('account.billing.invoices.status.paid');
+    expect(invoiceStatusKey('something_new')).toBeNull();
+  });
+});
+
+describe('cardBrandName', () => {
+  it('names known brands and leaves unknown ones to the caller', () => {
+    expect(cardBrandName('visa')).toBe('Visa');
+    expect(cardBrandName('AMEX')).toBe('American Express');
+    expect(cardBrandName('unknown')).toBeNull();
+  });
+});
+
+describe('isHttpsUrl', () => {
+  it('accepts only absolute https links', () => {
+    expect(isHttpsUrl('https://checkout.stripe.com/c/pay/cs_test_1')).toBe(true);
+    expect(isHttpsUrl('http://checkout.stripe.com/x')).toBe(false);
+    expect(isHttpsUrl('javascript:alert(1)')).toBe(false);
+    expect(isHttpsUrl('/account/billing')).toBe(false);
+    expect(isHttpsUrl(undefined)).toBe(false);
+  });
+});
+
+describe('billingView', () => {
+  it('no access: offers every plan and shows no status', () => {
+    expect(billingView(BILLING_ME_NONE, PLANS)).toEqual({
+      showStatus: false, offers: PLANS, pastDue: false, canChangeCard: false, canCancel: false, canResume: false, complimentaryUntil: null,
+    });
+  });
+
+  it('complimentary: shows the status and still offers the plan, with the complimentary end as the first charge', () => {
+    const view = billingView(BILLING_ME_COMPLIMENTARY, PLANS);
+    expect(view.showStatus).toBe(true);
+    expect(view.offers).toEqual(PLANS);
+    expect(view.complimentaryUntil).toBe('2027-03-01T00:00:00Z');
+    expect(view.canCancel).toBe(false);
+  });
+
+  it('subscribed: can cancel and change the card, offers nothing', () => {
+    expect(billingView(BILLING_ME_ACTIVE, PLANS)).toEqual({
+      showStatus: true, offers: [], pastDue: false, canChangeCard: true, canCancel: true, canResume: false, complimentaryUntil: null,
+    });
+    expect(billingView(BILLING_ME_TRIALING, PLANS).canCancel).toBe(true);
+  });
+
+  it('past due: flags it and keeps the card change', () => {
+    const view = billingView(BILLING_ME_PAST_DUE, PLANS);
+    expect(view.pastDue).toBe(true);
+    expect(view.canChangeCard).toBe(true);
+    expect(view.canCancel).toBe(true);
+  });
+
+  it('set to cancel at the period end: offers resume in place of cancel', () => {
+    const view = billingView(BILLING_ME_CANCELING, PLANS);
+    expect(view.canResume).toBe(true);
+    expect(view.canCancel).toBe(false);
+  });
+
+  it('subscribed during a complimentary period: both shown, nothing offered', () => {
+    const view = billingView(BILLING_ME_COMPLIMENTARY_SUBSCRIBED, PLANS);
+    expect(view.showStatus).toBe(true);
+    expect(view.offers).toEqual([]);
+    expect(view.canCancel).toBe(true);
+  });
+
+  it('a canceled subscription: status stays, no card or cancel actions, the plan is offered again', () => {
+    const view = billingView(BILLING_ME_CANCELED, PLANS);
+    expect(view).toMatchObject({ showStatus: true, canChangeCard: false, canCancel: false, canResume: false });
+    expect(view.offers).toEqual(PLANS);
+  });
+});
+
+describe('firstChargeAt', () => {
+  const now = Date.parse('2026-12-10T00:00:00Z');
+
+  it('is immediate for a plan with no trial', () => {
+    expect(firstChargeAt(PLANS[0], null, now)).toBeNull();
+  });
+
+  it('follows the trial length', () => {
+    expect(firstChargeAt(BILLING_CONFIG_TRIAL.plans[0], null, now)).toBe('2026-12-17T00:00:00.000Z');
+  });
+
+  it('waits for the complimentary period, whatever the trial says', () => {
+    expect(firstChargeAt(BILLING_CONFIG_TRIAL.plans[0], '2027-03-01T00:00:00Z', now)).toBe('2027-03-01T00:00:00Z');
+  });
+});

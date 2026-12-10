@@ -13,6 +13,7 @@ import {
 } from '../../../api/aiIntegration';
 import { useTranslation } from '../../../lib/i18n';
 import { DEV_TOOLS } from '../../../lib/devTools';
+import { INTERNAL_ALPHA } from '../../../lib/internalAlpha';
 import { AI_INTEGRATION_GUIDE_URL } from '../../../lib/externalLinks';
 import { DEFAULT_NUMBER_FORMAT, type NumberFormat } from '../../../lib/units';
 import { LocalAssistantControls } from './LocalAssistantControls';
@@ -94,7 +95,9 @@ export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUM
   const copyResetTimer = useRef<number | null>(null);
 
   // Dev-tools builds only; a release build carries the MCP rows alone.
-  const assistantEnabled = DEV_TOOLS && serviceOnline && status?.enabled === true;
+  // Wingman Local and the widgets permission ship with Wingman: dev-tools builds and internal alphas.
+  const wingmanBuild = DEV_TOOLS || INTERNAL_ALPHA;
+  const assistantEnabled = wingmanBuild && serviceOnline && status?.enabled === true;
 
 
   useEffect(() => {
@@ -217,7 +220,7 @@ export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUM
       {status !== null && status.enabled && (
         <>
           <SettingsSection title={t('settings.ai.access.title')}>
-            {CAPABILITY_KEYS.filter(key => key !== 'widgets' || DEV_TOOLS).map(key => (
+            {CAPABILITY_KEYS.filter(key => key !== 'widgets' || wingmanBuild).map(key => (
               <SettingToggle
                 key={key}
                 label={t(`settings.ai.capability.${key}.label`)}

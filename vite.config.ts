@@ -20,6 +20,10 @@ const isServiceBuild = process.env.BUILD_TARGET === 'service'
 // automatically via import.meta.env.DEV at the use site.
 const devTools = process.env.DEV_TOOLS === '1'
 
+// Internal alpha builds opt in with INTERNAL_ALPHA=1 (the service half is
+// -p:InternalAlpha=true): dev tools stay off, Wingman and Billing are compiled in.
+const internalAlpha = process.env.INTERNAL_ALPHA === '1'
+
 // Presence of the build credential is the single switch for the cloud surfaces.
 // Resolution matches Nexus.Service.csproj's env-then-file order; the csproj also
 // accepts -p:NexusClientToken=, which a publish passing it must therefore also
@@ -83,6 +87,7 @@ export default defineConfig({
     __SERVICE_BUILD__: JSON.stringify(isServiceBuild),
     __DEV_TOOLS__: JSON.stringify(devTools),
     __OFFICIAL_BUILD__: JSON.stringify(officialBuild),
+    __INTERNAL_ALPHA__: JSON.stringify(internalAlpha),
   },
   // The HYTE Q60 ships Android System WebView v83 (Chromium 83, June 2020).
   // Vite's default `modules` target uses class field declarations and other

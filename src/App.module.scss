@@ -191,6 +191,17 @@
   // nav icons below) so the mark stays put when the sidebar toggles.
   padding: 0 0.75rem 0 calc(var(--rail-width) / 2 - 14px);
   flex-shrink: 0;
+  // Anchors the collapsed rail's PRO badge.
+  position: relative;
+}
+
+// Collapsed rail: the PRO badge hangs under the mark on the rail centerline, out of flow.
+.sidebarBrandProRail {
+  position: absolute;
+  left: calc(var(--rail-width) / 2);
+  top: 32px;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 // The sidebar brand row drags the window in the Windows shell, wired in

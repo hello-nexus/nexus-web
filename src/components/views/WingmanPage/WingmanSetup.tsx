@@ -2,7 +2,7 @@ import { ArrowLeft, Cloud, Cpu } from 'lucide-react';
 import { WingmanIcon } from '../../icons/WingmanIcon';
 import classNames from 'classnames';
 import { useTranslation } from '../../../lib/i18n';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import type { WingmanConfigPatch, WingmanStatus } from '../../../api/wingman';
 import { Badge } from '../../common/Badge/Badge';
 import { Button } from '../../common/Button/Button';
@@ -27,6 +27,8 @@ interface WingmanSetupProps {
   onCancel?: () => void;
   /** The service reports a local install or download in flight or unfinished: open the local screen straight away. */
   resumeLocal?: boolean;
+  /** Shown in place of the Cloud button while a listed cloud provider cannot run: the reason and the way to fix it. */
+  cloudBlocked?: ReactNode;
 }
 
 // One comparison per line; both columns share a grid row so the pairs line up.
@@ -38,7 +40,7 @@ const ROWS = [
 ] as const;
 
 /** Shown in place of the stream while no Wingman provider is available. */
-export function WingmanSetup({ status, serviceOnline, onEnable, onChooseLocal, onConfigChange, onLocalReady, onChooseProvider, onCancel, resumeLocal = false }: WingmanSetupProps) {
+export function WingmanSetup({ status, serviceOnline, onEnable, onChooseLocal, onConfigChange, onLocalReady, onChooseProvider, onCancel, resumeLocal = false, cloudBlocked }: WingmanSetupProps) {
   const { t } = useTranslation();
   const [localOpen, setLocalOpen] = useState(resumeLocal);
   const [stage, setStage] = useState<'runtime' | 'model' | 'ready'>('runtime');
@@ -145,9 +147,11 @@ export function WingmanSetup({ status, serviceOnline, onEnable, onChooseLocal, o
           <Button tone="accent" size="lg" block loading={starting} onClick={() => { void startLocal(); }}>{t('wingman.setup.choose')}</Button>
         </div>
         <div className={classNames(styles.cell, styles.right, styles.last, styles.action)}>
-          <Button tone="accent" size="lg" block disabled={!premium} loading={starting} onClick={() => { void choosePremium(); }}>
-            {premium ? t('wingman.setup.choose') : t('wingman.setup.premium.soon')}
-          </Button>
+          {!premium && cloudBlocked ? cloudBlocked : (
+            <Button tone="accent" size="lg" block disabled={!premium} loading={starting} onClick={() => { void choosePremium(); }}>
+              {premium ? t('wingman.setup.choose') : t('wingman.setup.premium.soon')}
+            </Button>
+          )}
         </div>
       </div>
     </div>

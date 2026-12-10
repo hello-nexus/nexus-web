@@ -3,6 +3,10 @@ import classNames from 'classnames';
 import { ConflictWarningBadge } from '../components/common/Sidebar/ConflictWarning';
 import { HoverTooltip } from '../components/common/HoverTooltip/HoverTooltip';
 import { NexusMark, NexusWordmark } from '../components/icons/NexusBrand';
+import { NexusProBadge } from '../components/icons/NexusProBadge';
+import { useHasProAccess } from '../lib/proAccess';
+import { DEV_TOOLS } from '../lib/devTools';
+import { INTERNAL_ALPHA } from '../lib/internalAlpha';
 import { useUiSettings } from '../hooks/useUiSettings';
 import { useConflictApps } from '../hooks/useConflictApps';
 import { useTopicCallback } from '../hooks/useMultiplexSocket';
@@ -15,6 +19,12 @@ import styles from '../App.module.scss';
 
 // ── Sidebar brand (logo + wordmark at top of sidebar) ───────────────────
 
+const WORDMARK_HEIGHT = 16;
+// The collapsed rail's badge: small enough to sit under the mark inside the brand row.
+const RAIL_BADGE_HEIGHT = 12;
+// Lifts the gold off the mark it overlaps. Inline: a design-locked artwork value, not a theme surface.
+const RAIL_BADGE_SHADOW = 'drop-shadow(0 .5px 1px rgba(0,0,0,.5))';
+
 export function SidebarBrand({ compact, onLogoClick, logoLabel }: {
   compact: boolean;
   onLogoClick: () => void;
@@ -24,6 +34,9 @@ export function SidebarBrand({ compact, onLogoClick, logoLabel }: {
   // top bar now (plus the invisible right-edge strip in SidebarColumn).
   // The row's empty area drags the window (Windows shell only).
   const dragRegion = useWindowDragRegion();
+  // The PRO badge marks an account with Pro access, in the builds that carry Billing.
+  const hasPro = useHasProAccess();
+  const pro = (DEV_TOOLS || INTERNAL_ALPHA) && hasPro;
   return (
     <div className={styles.sidebarBrand} {...dragRegion}>
       <HoverTooltip body={logoLabel} side="right">
@@ -41,12 +54,21 @@ export function SidebarBrand({ compact, onLogoClick, logoLabel }: {
             <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <NexusMark size={28} />
               <span style={{ display: 'inline-flex', marginLeft: 4 }}>
-                <NexusWordmark height={16} />
+                <NexusWordmark height={WORDMARK_HEIGHT} />
               </span>
+              {pro && (
+                <span style={{ display: 'inline-flex', marginLeft: 2 }}>
+                  <NexusProBadge height={WORDMARK_HEIGHT} />
+                </span>
+              )}
             </span>
           )}
         </button>
       </HoverTooltip>
+      {/* Outside the logo button, whose overflow would clip it; absolute, so no rail item moves. */}
+      {pro && compact && (
+        <NexusProBadge height={RAIL_BADGE_HEIGHT} className={styles.sidebarBrandProRail} style={{ filter: RAIL_BADGE_SHADOW }} />
+      )}
     </div>
   );
 }

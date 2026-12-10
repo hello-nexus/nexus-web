@@ -94,7 +94,11 @@ profile pages from the same components as the in-app Settings > Account view
 swapped onto an `AuthBackend` adapter that talks to `api.hellonexus.com`
 directly (`api/directApiBackend.ts`) instead of the in-app adapter that
 proxies through the local service (`api/localServiceBackend.ts`). In-app
-profile links go through `lib/publicProfile.ts`.
+profile links go through `lib/publicProfile.ts`. The subscription page works
+the same way: `AccountBillingSection` runs over a `BillingBackend`
+(`api/billingBackend.ts`), the service's `/cloud/billing/*` passthrough in the
+app (`api/localBillingBackend.ts`) and `api.hellonexus.com` on the portal
+(`directBillingBackend` in `api/directApiBackend.ts`).
 
 Cloud profiles are not part of the account surface: their backup status and
 the cross-machine import live under Settings > Profiles
@@ -177,6 +181,12 @@ file, so avoid writing it in a fixture or a doc comment.
   default, and every public clone) those surfaces are absent and the client is
   local-only; the token itself is never put in the bundle. Falls back to
   `~/.nexus-build/client-token` so a lab machine does not have to export it.
+- `INTERNAL_ALPHA` - set to `1` for an internal alpha build (the service half
+  is `-p:InternalAlpha=true`). Sets the `__INTERNAL_ALPHA__` define: dev tools
+  stay off while Wingman, the Account > Billing tab and the PRO badge are
+  compiled in, as they are in a `DEV_TOOLS=1` build. Billing still shows only
+  for an account whose own `/cloud/billing/me` says `enabled`. Unset (every
+  release build) none of them exist.
 - `WEB_SOURCEMAPS` - set to `1` (release CI does) to write hidden sourcemaps
   for symbolicating error reports. They hold paths and mappings but no source
   text, land in `sourcemaps/` rather than `dist/`, and leave the shipped

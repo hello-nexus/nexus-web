@@ -1,0 +1,27 @@
+@use '../../../styles/text' as *;
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.message {
+  @include text-body;
+  color: var(--text);
+  text-align: center;
+}
+
+.summary {
+  @include text-body;
+  font-size: var(--type-small);
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.summaryExhausted {
+  @include text-body;
+  font-size: var(--type-small);
+  color: var(--warn);
+  white-space: nowrap;
+}

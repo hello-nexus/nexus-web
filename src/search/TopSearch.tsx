@@ -32,6 +32,7 @@ import { WingmanModelNotice } from '../components/views/WingmanPage/WingmanModel
 import { LOCAL_PROVIDER_IDS } from '../components/views/WingmanPage/premiumProvider';
 import { modelNoticeKind, MAX_ASK_CHARS } from '../components/views/WingmanPage/wingmanUtils';
 import { DEV_TOOLS } from '../lib/devTools';
+import { INTERNAL_ALPHA } from '../lib/internalAlpha';
 import { emitRadialBloomFromElement } from '../lib/backgroundEffects';
 import { HelloGreeting } from './HelloGreeting';
 import { dismissHelloGreeting, useHelloGreetingPending } from './helloGreetingStore';
@@ -79,7 +80,9 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
       if (latest) adoptWingman(latest);
     }).catch(() => {});
   }, [wingmanState, adoptWingman, resetWingman]);
-  const { status: wingmanStatus, pending: wingmanPending, refresh: refreshWingman } = useWingmanStatus(DEV_TOOLS && isOpen && online, adoptLatest);
+  // Wingman ships in dev-tools builds and internal alphas.
+  const wingmanBuild = DEV_TOOLS || INTERNAL_ALPHA;
+  const { status: wingmanStatus, pending: wingmanPending, refresh: refreshWingman } = useWingmanStatus(wingmanBuild && isOpen && online, adoptLatest);
   // A refusal because Wingman is not ready is explained by the status, not an error of its own: re-read it and clear.
   useEffect(() => {
     if (wingmanState !== 'unavailable') return;
@@ -88,14 +91,14 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
   }, [wingmanState, refreshWingman, resetWingman]);
   const [lastAnswerOpen, setLastAnswerOpen] = useState(false);
   const localSelected = wingmanStatus !== null && LOCAL_PROVIDER_IDS.includes(wingmanStatus.provider);
-  const { setup: localSetup } = useLocalAssistantSetup(DEV_TOOLS && isOpen && online && localSelected);
+  const { setup: localSetup } = useLocalAssistantSetup(wingmanBuild && isOpen && online && localSelected);
   // A local model that is not installed and ready (or still arriving) means no ask: say so instead of failing.
   const noticeKind = modelNoticeKind(localSetup, wingmanStatus);
   const modelPending = noticeKind !== null;
   const modelNotReady = modelPending || (localSetup !== null && !localSetup.modelReady);
-  const wingmanUsable = DEV_TOOLS && online && wingmanStatus?.available === true && !modelNotReady;
-  const bannerHint = useOnboardingHint(WINGMAN_BANNER_HINT_ID, DEV_TOOLS && isOpen && online);
-  const showWingmanBanner = shouldShowWingmanBanner({ devTools: DEV_TOOLS, online, available: wingmanStatus?.available, dismissed: bannerHint.dismissed });
+  const wingmanUsable = wingmanBuild && online && wingmanStatus?.available === true && !modelNotReady;
+  const bannerHint = useOnboardingHint(WINGMAN_BANNER_HINT_ID, wingmanBuild && isOpen && online);
+  const showWingmanBanner = shouldShowWingmanBanner({ devTools: wingmanBuild, online, available: wingmanStatus?.available, dismissed: bannerHint.dismissed });
 
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);

@@ -1,0 +1,175 @@
+import type {
+  BillingConfigPlan, BillingInterval, BillingMe, BillingSubscriptionStatus,
+} from '../../../../api/billingBackend';
+import { formatDate, type DateFormat } from '../../../../lib/units';
+
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/** A price in the currency's own minor unit (cents, or whole yen), in the viewer's language. */
+export function formatMoney(minorUnits: number, currency: string, locale: string): string {
+  const code = currency.toUpperCase();
+  try {
+    const format = new Intl.NumberFormat(locale, { style: 'currency', currency: code });
+    return format.format(minorUnits / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2));
+  } catch {
+    return `${(minorUnits / 100).toFixed(2)} ${code}`;
+  }
+}
+
+/** Empty for a date the api did not send or sent unreadable. */
+export function formatBillingDate(iso: string | null | undefined, dateFormat: DateFormat, locale: string): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return formatDate(date, dateFormat, { variant: 'year', locale, system: { year: 'numeric', month: 'short', day: 'numeric' } });
+}
+
+const PRICE_KEYS: Record<BillingInterval, string> = {
+  month: 'account.billing.price.month',
+  year: 'account.billing.price.year',
+};
+
+export function priceLine(t: Translate, plan: { priceCents: number; currency: string; interval: BillingInterval }, locale: string): string {
+  return t(PRICE_KEYS[plan.interval] ?? PRICE_KEYS.month, { price: formatMoney(plan.priceCents, plan.currency, locale) });
+}
+
+const RENEWS_KEYS: Record<BillingInterval, string> = {
+  month: 'account.billing.renews.month',
+  year: 'account.billing.renews.year',
+};
+
+export const renewsKey = (interval: BillingInterval): string => RENEWS_KEYS[interval] ?? RENEWS_KEYS.month;
+
+const CONSENT_KEYS: Record<BillingInterval, string> = {
+  month: 'account.billing.consent.month',
+  year: 'account.billing.consent.year',
+};
+
+export const consentKey = (interval: BillingInterval): string => CONSENT_KEYS[interval] ?? CONSENT_KEYS.month;
+
+// The api's entitlement ids; one it adds later lists nothing until it has copy here.
+const FEATURE_KEYS: Record<string, string> = {
+  wingman_cloud: 'account.billing.feature.wingmanCloud',
+};
+
+/** Translation keys for the plan features this build has copy for. */
+export function featureKeys(features: readonly string[]): string[] {
+  return features.flatMap(id => (Object.hasOwn(FEATURE_KEYS, id) ? [FEATURE_KEYS[id]] : []));
+}
+
+const ERROR_KEYS: Record<string, string> = {
+  billing_disabled: 'account.billing.error.billingDisabled',
+  email_unverified: 'account.billing.error.emailUnverified',
+  terms_outdated: 'account.billing.error.termsOutdated',
+  plan_not_found: 'account.billing.error.planNotFound',
+  already_subscribed: 'account.billing.error.alreadySubscribed',
+  no_subscription: 'account.billing.error.noSubscription',
+  withdrawal_not_available: 'account.billing.error.withdrawalNotAvailable',
+  // The service passthrough's own code for a cloud it could not reach.
+  offline: 'account.billing.error.offline',
+};
+
+const UNAUTHORIZED = 401;
+
+/** Translated copy for a failed billing call; the api's raw code or message never reaches the page. */
+export function billingErrorMessage(t: Translate, failure: { status: number; code: string | null }): string {
+  if (failure.code && Object.hasOwn(ERROR_KEYS, failure.code)) return t(ERROR_KEYS[failure.code]);
+  if (failure.status === UNAUTHORIZED) return t('account.billing.error.signedOut');
+  return t('account.error.generic');
+}
+
+export type StatusTone = 'neutral' | 'accent' | 'good' | 'warn';
+
+const STATUS: Record<BillingSubscriptionStatus, { key: string; tone: StatusTone }> = {
+  trialing: { key: 'account.billing.status.trialing', tone: 'accent' },
+  active: { key: 'account.billing.status.active', tone: 'good' },
+  past_due: { key: 'account.billing.status.pastDue', tone: 'warn' },
+  canceled: { key: 'account.billing.status.canceled', tone: 'neutral' },
+  unpaid: { key: 'account.billing.status.unpaid', tone: 'warn' },
+  incomplete: { key: 'account.billing.status.incomplete', tone: 'warn' },
+  incomplete_expired: { key: 'account.billing.status.expired', tone: 'neutral' },
+  paused: { key: 'account.billing.status.paused', tone: 'neutral' },
+};
+
+/** Null for a status this build does not know. */
+export function subscriptionStatus(status: string): { key: string; tone: StatusTone } | null {
+  return Object.hasOwn(STATUS, status) ? STATUS[status as BillingSubscriptionStatus] : null;
+}
+
+const INVOICE_STATUS_KEYS: Record<string, string> = {
+  paid: 'account.billing.invoices.status.paid',
+  open: 'account.billing.invoices.status.open',
+  void: 'account.billing.invoices.status.void',
+  uncollectible: 'account.billing.invoices.status.uncollectible',
+  draft: 'account.billing.invoices.status.draft',
+};
+
+export function invoiceStatusKey(status: string): string | null {
+  return Object.hasOwn(INVOICE_STATUS_KEYS, status) ? INVOICE_STATUS_KEYS[status] : null;
+}
+
+// Stripe's card brand ids; the names are proper nouns and stay untranslated.
+const CARD_BRANDS: Record<string, string> = {
+  amex: 'American Express',
+  diners: 'Diners Club',
+  discover: 'Discover',
+  jcb: 'JCB',
+  mastercard: 'Mastercard',
+  unionpay: 'UnionPay',
+  visa: 'Visa',
+};
+
+/** Null for a brand with no known name; the caller then names it generically. */
+export function cardBrandName(brand: string): string | null {
+  const id = brand.toLowerCase();
+  return Object.hasOwn(CARD_BRANDS, id) ? CARD_BRANDS[id] : null;
+}
+
+const HTTPS = /^https:\/\/[^\s/]+/i;
+
+/** Billing only ever follows https links the api hands back (Stripe pages, invoices). */
+export function isHttpsUrl(url: unknown): url is string {
+  return typeof url === 'string' && HTTPS.test(url);
+}
+
+const PAID_STATUSES: readonly string[] = ['trialing', 'active', 'past_due'];
+const ENDED_STATUSES: readonly string[] = ['canceled', 'incomplete_expired'];
+
+/** What the page offers for one account state. */
+export interface BillingView {
+  /** The status block: a subscription row set, a complimentary period, or both. */
+  showStatus: boolean;
+  /** The plans the account may subscribe to; empty when it may not. */
+  offers: BillingConfigPlan[];
+  pastDue: boolean;
+  canChangeCard: boolean;
+  canCancel: boolean;
+  canResume: boolean;
+  /** When a new subscription's first charge waits for the complimentary period to end. */
+  complimentaryUntil: string | null;
+}
+
+export function billingView(me: BillingMe, plans: readonly BillingConfigPlan[]): BillingView {
+  const sub = me.subscription;
+  const paid = sub !== null && PAID_STATUSES.includes(sub.status);
+  return {
+    showStatus: sub !== null || me.complimentary !== null,
+    offers: me.canSubscribe ? [...plans] : [],
+    pastDue: sub?.status === 'past_due',
+    canChangeCard: sub !== null && !ENDED_STATUSES.includes(sub.status),
+    canCancel: paid && !sub.cancelAtPeriodEnd,
+    canResume: paid && sub.cancelAtPeriodEnd,
+    complimentaryUntil: me.complimentary?.endsAt ?? null,
+  };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * When a subscription started now is first charged: after the complimentary period when one runs (the api sets
+ * the trial end to it), else after the plan's trial. Null when the charge is immediate.
+ */
+export function firstChargeAt(plan: BillingConfigPlan, complimentaryUntil: string | null, now: number): string | null {
+  if (complimentaryUntil) return complimentaryUntil;
+  return plan.trialDays > 0 ? new Date(now + plan.trialDays * DAY_MS).toISOString() : null;
+}

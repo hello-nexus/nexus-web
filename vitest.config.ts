@@ -8,6 +8,8 @@ import viteConfig from './vite.config';
 export default mergeConfig(viteConfig, defineConfig({
   define: {
     __OFFICIAL_BUILD__: JSON.stringify(true),
+    // Off whatever the machine's environment says; the alpha shape is covered by files that mock lib/internalAlpha.
+    __INTERNAL_ALPHA__: JSON.stringify(false),
   },
   resolve: {
     alias: {

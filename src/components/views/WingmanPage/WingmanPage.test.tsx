@@ -46,6 +46,13 @@ vi.mock('./WingmanSetup', () => ({
   ),
 }));
 
+const cloud = vi.hoisted(() => ({
+  state: { selected: false, usage: null, unavailable: null } as import('./wingmanCloud').WingmanCloudState,
+  canOpenBilling: true,
+  refresh: vi.fn(async () => {}),
+}));
+vi.mock('../../../hooks/useWingmanCloud', () => ({ useWingmanCloud: () => ({ ...cloud.state, canOpenBilling: cloud.canOpenBilling, refresh: cloud.refresh }) }));
+
 vi.mock('../../../api/aiIntegration', () => ({ fetchAssistantStatus: vi.fn(), loadModel: vi.fn(), unloadModel: vi.fn(), selectModel: vi.fn(), selectActiveModel: vi.fn() }));
 vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopic: () => null, useTopicCallback: () => undefined }));
 
@@ -136,6 +143,8 @@ beforeEach(() => {
   workspace.exchangeId = null;
   workspace.creating = false;
   workspace.loaded = true;
+  cloud.state = { selected: false, usage: null, unavailable: null };
+  cloud.canOpenBilling = true;
   vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus());
   vi.mocked(fetchAssistantStatus).mockResolvedValue(makeAssistant());
   vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [makeExchange('e1'), makeExchange('e2')], hasMore: false });
@@ -865,6 +874,42 @@ describe('WingmanPage', () => {
 
     expect(await screen.findByText('wingman.unavailable')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'wingman.input.placeholder' })).toBeDisabled();
+  });
+
+  it('names why Wingman Cloud cannot run in place of the generic notice, with the way to Billing', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, reason: 'not_entitled' }));
+    cloud.state = { selected: true, usage: null, unavailable: { reason: 'not_entitled', resetsAt: null } };
+    const onOpenBilling = vi.fn();
+    render(<WingmanPage serviceOnline onOpenBilling={onOpenBilling} />);
+
+    expect(await screen.findByText('wingman.cloud.unavailable.notEntitled')).toBeInTheDocument();
+    expect(screen.queryByText('wingman.unavailable')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'wingman.input.placeholder' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.cloud.openBilling' }));
+    expect(onOpenBilling).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the reason without a Billing link while billing does not exist for the account', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, reason: 'not_entitled' }));
+    cloud.state = { selected: true, usage: null, unavailable: { reason: 'not_entitled', resetsAt: null } };
+    cloud.canOpenBilling = false;
+    render(<WingmanPage serviceOnline onOpenBilling={vi.fn()} />);
+
+    expect(await screen.findByText('wingman.cloud.unavailable.notEntitled')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'wingman.cloud.openBilling' })).not.toBeInTheDocument();
+  });
+
+  it('shows the Wingman Cloud usage beside the tabs while Cloud is selected', async () => {
+    cloud.state = { selected: true, usage: { usedPercent: 42, resetsAt: null, exhausted: false }, unavailable: null };
+    render(<WingmanPage serviceOnline />);
+    expect(await screen.findByText(/^wingman\.cloud\.usage\.value/)).toBeInTheDocument();
+  });
+
+  it('shows no Wingman Cloud usage while Local is selected', async () => {
+    cloud.state = { selected: false, usage: { usedPercent: 42, resetsAt: null, exhausted: false }, unavailable: null };
+    render(<WingmanPage serviceOnline />);
+    expect(await screen.findByRole('log')).toBeInTheDocument();
+    expect(screen.queryByText(/^wingman\.cloud\.usage\.value/)).not.toBeInTheDocument();
   });
 
   it('has no separator above the composer: it is marked as a section aside', async () => {

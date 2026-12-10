@@ -30,7 +30,7 @@ const GalleryPage = lazy(() => import('../panel/widgets/gallery/page/GalleryPage
 const ScreentimePage = lazy(() => import('../panel/widgets/screentime/ScreentimePage').then(m => ({ default: m.ScreentimePage })));
 const BenchmarkPage = lazy(() => import('../panel/widgets/benchmark/BenchmarkPage').then(m => ({ default: m.BenchmarkPage })));
 const DiagnosticsPage = lazy(() => import('../panel/widgets/diagnostics/DiagnosticsPage').then(m => ({ default: m.DiagnosticsPage })));
-const WingmanPage = DEV_TOOLS
+const WingmanPage = DEV_TOOLS || INTERNAL_ALPHA
   ? lazy(() => import('../components/views/WingmanPage/WingmanPage').then(m => ({ default: m.WingmanPage })))
   : null;
 const FramesPage = lazy(() => import('../panel/widgets/frames/FramesPage').then(m => ({ default: m.FramesPage })));
@@ -131,6 +131,8 @@ import { useMonitoringStoreBridge } from './monitoringBridge';
 import { isWindowsAppShell, isMacAppShell, postResizeStart, NEXUS_RESIZE_EDGES, type NexusResizeEdge } from './windowActions';
 import { useWindowMaximized } from './useWindowMaximized';
 import { DEV_TOOLS } from '../lib/devTools';
+import { INTERNAL_ALPHA } from '../lib/internalAlpha';
+import { useProAccessLoader } from '../hooks/useProAccessLoader';
 import { requestLightingEffect } from '../lib/lightingIntent';
 import { OFFICIAL_BUILD } from '../lib/officialBuild';
 import styles from '../App.module.scss';
@@ -685,6 +687,10 @@ export function Dashboard() {
     }
     navigate('system', 'account');
   }, [cloudAccounts.activeAccount, navigate]);
+  // The sidebar's PRO badge: only builds that carry Billing ask, and only for a signed-in account.
+  useProAccessLoader(OFFICIAL_BUILD && (DEV_TOOLS || INTERNAL_ALPHA) && online ? cloudAccounts.activeAccountId : null);
+  // Signed out, the Account page shows its sign-in form on the same route and lands on Billing afterwards.
+  const openBilling = useMemo(() => (OFFICIAL_BUILD ? () => navigate('system', 'account', 'billing') : undefined), [navigate]);
   // Refresh before navigating, or the Account page mounts signed-out for one round trip.
   const handleAccountSignedIn = useCallback(async () => {
     setAccountSignInOpen(false);
@@ -1080,10 +1086,10 @@ export function Dashboard() {
       case 'weather':    return <WeatherPage tab={subtab ?? undefined} />;
       case 'steam':      return <SteamPage />;
       case 'gallery':    return <GalleryPage />;
-      case 'settings':   return <SettingsView serviceOnline={online} connectionState={status.state} platform={status.ping?.platform ?? ''} tab={subtab} onTabChange={setSubtab} onOpenDeckEditor={target => handleOpenDeckEditor({ ...target, token: 0 })} onOpenDevices={() => navigate('system', 'devices')} />;
+      case 'settings':   return <SettingsView serviceOnline={online} connectionState={status.state} platform={status.ping?.platform ?? ''} tab={subtab} onTabChange={setSubtab} onOpenDeckEditor={target => handleOpenDeckEditor({ ...target, token: 0 })} onOpenDevices={() => navigate('system', 'devices')} onOpenBilling={openBilling} />;
       case 'profiles':   return <ProfilesView serviceOnline={online} connectionState={status.state} profiles={visibleProfiles} tab={subtab} onTabChange={setSubtab} />;
       case 'account':    return OFFICIAL_BUILD ? <AccountView serviceOnline={online} connectionState={status.state} accounts={cloudAccounts} tab={subtab} onTabChange={setSubtab} onOpenStoreApp={appId => navigate('system', 'store', appId)} onOpenStoreEffect={id => navigate('system', 'store', `effects/${id}`)} /> : <Placeholder title={activeView} />;
-      case 'wingman':    return WingmanPage ? <WingmanPage serviceOnline={online} connectionState={status.state} devices={unifiedDevices.unified} tab={subtab} /> : <Placeholder title={activeView} />;
+      case 'wingman':    return WingmanPage ? <WingmanPage serviceOnline={online} connectionState={status.state} devices={unifiedDevices.unified} tab={subtab} onOpenBilling={openBilling} /> : <Placeholder title={activeView} />;
       case 'tools':      return DEV_TOOLS ? <ToolsView serviceOnline={online} connectionState={status.state} /> : <Placeholder title={activeView} />;
       default: {
         // Page-capable marketplace (SDK) widget: render its bundle's page surface
@@ -1397,7 +1403,7 @@ export function Dashboard() {
           <ChannelSwitchModal open channel={channelSwitchTarget} onClose={() => setChannelSwitchTarget(null)} />
         )}
         <AppConfirmHost />
-        {DEV_TOOLS && <WingmanConfirmHost enabled={online} />}
+        {(DEV_TOOLS || INTERNAL_ALPHA) && <WingmanConfirmHost enabled={online} />}
       </div>
       </PageChromeProvider>
       </ToastProvider>

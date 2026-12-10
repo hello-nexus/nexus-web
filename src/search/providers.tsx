@@ -42,6 +42,7 @@ import { EFFECTS, MODES, BASE_DEFAULTS, categoryOf, type LightingMode } from '..
 import { appAvailableForSurface, getCatalogEntries } from '../panel/widgets/registry';
 import { PAGE_ONLY_APPS } from '../app/pageOnlyApps';
 import { DEV_TOOLS } from '../lib/devTools';
+import { INTERNAL_ALPHA } from '../lib/internalAlpha';
 import { DISCORD_INVITE_URL } from '../lib/externalLinks';
 import type { CommandContext, SearchEntry, SearchSource } from './types';
 import { requestSearchScroll } from './scroll';
@@ -165,7 +166,7 @@ const SETTINGS_TABS: { tab: string; labelKey: string; keywords: string[] }[] = [
 // `sectionKey` prefixes a label that is ambiguous on its own ("Status", "Model").
 // A row that renders only once another setting is on, or lives in a modal,
 // anchors to the always-rendered row that reveals it.
-const SETTINGS_ITEMS: { tab: string; tabLabelKey: string; labelKey: string; sectionKey?: string; anchor: string; keywords: string[]; icon?: ReactNode; platforms?: string[]; official?: boolean; devTools?: boolean; selfUpdating?: boolean; applicable?: (s: UiSettingsValue) => boolean }[] = [
+const SETTINGS_ITEMS: { tab: string; tabLabelKey: string; labelKey: string; sectionKey?: string; anchor: string; keywords: string[]; icon?: ReactNode; platforms?: string[]; official?: boolean; wingman?: boolean; selfUpdating?: boolean; applicable?: (s: UiSettingsValue) => boolean }[] = [
   { tab: 'general', tabLabelKey: 'settings.general', labelKey: 'settings.windowsTray.label',  anchor: 'set-tray',       keywords: ['tray', 'system tray', 'notification area', 'taskbar', 'icon', 'windows'], platforms: ['windows'] },
   { tab: 'general', tabLabelKey: 'settings.general', labelKey: 'settings.macStatusBar.label',  anchor: 'set-menubar',    keywords: ['menu bar', 'status bar', 'menubar', 'macos', 'mac', 'icon'], platforms: ['macos'] },
   { tab: 'general', tabLabelKey: 'settings.general', labelKey: 'settings.systemStartup.label', anchor: 'set-startup',    keywords: ['startup', 'boot', 'systemd', 'login', 'autostart', 'auto start', 'launch', 'start with windows'], platforms: ['windows', 'linux'] },
@@ -227,8 +228,8 @@ const SETTINGS_ITEMS: { tab: string; tabLabelKey: string; labelKey: string; sect
   ...(['telemetry', 'cooling', 'lighting', 'profiles', 'history'] as const).map(key => (
     { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: `settings.ai.capability.${key}.label`, sectionKey: 'settings.ai.access.title', anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'capability', 'permission', 'access', 'allow', key] }
   )),
-  { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.assistant.runtime.label',           sectionKey: 'settings.ai.local.title', anchor: 'set-ai-integration', keywords: ['ai', 'assistant', 'local', 'runtime', 'ollama', 'install', 'llm'], devTools: true },
-  { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.assistant.model.label',             sectionKey: 'settings.ai.local.title', anchor: 'set-ai-integration', keywords: ['ai', 'assistant', 'model', 'llm', 'ollama', 'download'], devTools: true },
+  { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.assistant.runtime.label',           sectionKey: 'settings.ai.local.title', anchor: 'set-ai-integration', keywords: ['ai', 'assistant', 'local', 'runtime', 'ollama', 'install', 'llm'], wingman: true },
+  { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.assistant.model.label',             sectionKey: 'settings.ai.local.title', anchor: 'set-ai-integration', keywords: ['ai', 'assistant', 'model', 'llm', 'ollama', 'download'], wingman: true },
   { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'nexus2Welcome.settingsEntry.rowLabel', anchor: 'set-nexus2-import', keywords: ['nexus 2', 'hyte', 'import', 'migration', 'personalization'] },
 ];
 
@@ -293,7 +294,7 @@ const settingsItems: SearchSource = (ctx) =>
   SETTINGS_ITEMS
     .filter((s) => !s.platforms || s.platforms.includes(ctx.platform))
     .filter((s) => !s.official || OFFICIAL_BUILD)
-    .filter((s) => !s.devTools || DEV_TOOLS)
+    .filter((s) => !s.wingman || DEV_TOOLS || INTERNAL_ALPHA)
     .filter((s) => !s.selfUpdating || selfUpdating(ctx))
     .filter((s) => !s.applicable || s.applicable(ctx.settings))
     .map((s) => go(`setting:${s.labelKey}`, {

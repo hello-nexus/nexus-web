@@ -40,6 +40,9 @@ import { useIsFullscreen, usePageTabsSlot } from '../../../app/PageChrome';
 import { WingmanModeSwitch } from './WingmanModeSwitch';
 import { WingmanModelControl } from './WingmanModelControl';
 import { WingmanModelNotice } from './WingmanModelNotice';
+import { WingmanCloudNotice, WingmanCloudUsageSummary } from './WingmanCloudNotice';
+import { useWingmanCloud } from '../../../hooks/useWingmanCloud';
+import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
 import { LOCAL_PROVIDER_IDS } from './premiumProvider';
 import { appendExchange, formatCostUsd, modelForProvider, modelNoticeKind, prependOlder, totalCostUsd } from './wingmanUtils';
 import styles from './WingmanPage.module.scss';
@@ -55,16 +58,22 @@ interface WingmanPageProps {
   devices?: readonly UnifiedDevice[];
   /** The route subtab: opens the Widgets tab, and with a widget id selects it and focuses the composer to edit it. */
   tab?: string | null;
+  /** Opens Account > Billing from a Wingman Cloud notice. */
+  onOpenBilling?: () => void;
 }
 
 const NO_DEVICES: readonly UnifiedDevice[] = [];
 
 /** The whole Wingman stream: oldest at the top, newest at the bottom, older pages load on scroll up. */
-export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVICES, tab: routeTab }: WingmanPageProps) {
+export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVICES, tab: routeTab, onOpenBilling }: WingmanPageProps) {
   const { t } = useTranslation();
   const { push } = useToastSafe();
   const catchUpRef = useRef<() => Promise<unknown>>(undefined);
-  const { status, pending, refresh, setConfig } = useWingmanStatus(serviceOnline, () => { void catchUpRef.current?.(); });
+  const cloudRefreshRef = useRef<() => Promise<void>>(undefined);
+  // A finished ask spent Wingman Cloud allowance, so the meter reads again with the stream.
+  const { status, pending, refresh, setConfig } = useWingmanStatus(serviceOnline, () => { void catchUpRef.current?.(); void cloudRefreshRef.current?.(); });
+  const cloud = useWingmanCloud(OFFICIAL_BUILD && serviceOnline, status);
+  useEffect(() => { cloudRefreshRef.current = cloud.refresh; });
   const asker = useWingmanAsk();
   const { debug, enabled: debugOn, setEnabled: setDebugOn } = useWingmanDebug();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -341,6 +350,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const modelPending = noticeKind !== null;
   const showSetup = status !== null && (choosing || localSetupOpen || (!loading && !loadFailed && !status.available && exchanges.length === 0 && !asking));
   useEffect(() => { setupShownRef.current = showSetup; }, [showSetup]);
+  // The selected cloud provider cannot run: its own notice names the reason in place of the generic one.
+  const cloudBlocked = cloud.selected && unavailable ? cloud.unavailable : null;
   const working = asking || activity.active > 0;
   // The field stays editable while Wingman works; only an unusable Wingman locks it.
   const inputLocked = unavailable || status === null;
@@ -439,6 +450,9 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
       {debug && exchanges.length > 0 && (
         <span className={classNames(styles.totalCost, styles.optional)}>{t('wingman.cost.total', { cost: formatCostUsd(totalCostUsd(exchanges)) })}</span>
       )}
+      {cloud.selected && cloud.usage && (
+        <WingmanCloudUsageSummary usage={cloud.usage} className={styles.optional} />
+      )}
       {assistant && (
         <div className={styles.optional}>
           <WingmanModelControl assistant={assistant} serviceOnline={serviceOnline} onStatus={applyAssistant} askPending={asking} />
@@ -491,6 +505,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
           resumeLocal={setupResuming}
           onChooseProvider={(patch) => { void setConfig(patch).then(() => setChoosing(false)); }}
           onCancel={choosing && status.available ? () => setChoosing(false) : undefined}
+          cloudBlocked={cloud.unavailable ? <WingmanCloudNotice unavailable={cloud.unavailable} onOpenBilling={cloud.canOpenBilling ? onOpenBilling : undefined} variant="card" /> : undefined}
         />
       ) : (
         <div className={styles.body}>
@@ -560,7 +575,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
               {status?.enabled !== false && noticeKind !== null && (
                 <WingmanModelNotice progress={localSetup?.progress ?? null} kind={noticeKind} />
               )}
-              {unavailable && status?.enabled !== false && !modelPending && <Notice tone="warning" role="status">{t('wingman.unavailable')}</Notice>}
+              {cloudBlocked && <WingmanCloudNotice unavailable={cloudBlocked} onOpenBilling={cloud.canOpenBilling ? onOpenBilling : undefined} />}
+              {unavailable && status?.enabled !== false && !modelPending && !cloudBlocked && <Notice tone="warning" role="status">{t('wingman.unavailable')}</Notice>}
               {widgetsTab && widgetsBlocked === 'unsupported' && <Notice tone="info" role="status">{t('wingman.widgets.needsCloud')}</Notice>}
               {widgetsTab && widgetsBlocked === null && (
                 <>

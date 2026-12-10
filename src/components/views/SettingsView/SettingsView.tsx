@@ -26,6 +26,8 @@ interface SettingsViewProps {
   // Opens a deck's editor on a key or dial, from a Hotkeys row.
   onOpenDeckEditor?: (target: DeckEditorTarget) => void;
   onOpenDevices?: () => void;
+  /** Opens Account > Billing from the Wingman tab's cloud notice. */
+  onOpenBilling?: () => void;
 }
 
 export type SettingsTabKey = 'general' | 'appearance' | 'lighting-cooling' | 'monitoring' | 'hotkeys' | 'privacy' | 'wingman';
@@ -50,7 +52,7 @@ function isValidTab(key: string): key is SettingsTabKey {
 
 // Profiles live on their own page (the top-bar profile menu) and the developer
 // Dev Tools page hangs off the top-bar "..." menu; neither is a Settings tab.
-export function SettingsView({ serviceOnline, connectionState, platform, tab: urlTab, onTabChange, onOpenDeckEditor, onOpenDevices }: SettingsViewProps) {
+export function SettingsView({ serviceOnline, connectionState, platform, tab: urlTab, onTabChange, onOpenDeckEditor, onOpenDevices, onOpenBilling }: SettingsViewProps) {
   const { t } = useTranslation();
   // All server persistence + local mirror + theme/accent application goes
   // through this hook. No fetchPreferences/savePreferences in this file.
@@ -150,7 +152,7 @@ export function SettingsView({ serviceOnline, connectionState, platform, tab: ur
       case 'privacy':
         return <PrivacyTab serviceOnline={serviceOnline} />;
       case 'wingman':
-        return <WingmanTab settings={settings} serviceOnline={serviceOnline} />;
+        return <WingmanTab settings={settings} serviceOnline={serviceOnline} onOpenBilling={onOpenBilling} />;
       case 'general':
       default:
         return <GeneralTab settings={settings} updateGeneral={updateGeneral} serviceOnline={serviceOnline} platform={platform} />;

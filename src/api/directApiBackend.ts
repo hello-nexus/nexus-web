@@ -16,6 +16,10 @@
 // of a server process holding it.
 
 import { clearAccountHint } from './accountHint';
+import {
+  billingErrorCode,
+  type BillingBackend, type BillingConfig, type BillingInvoice, type BillingMe, type BillingResult, type BillingUrl,
+} from './billingBackend';
 import type {
   AccountBuild, AccountCheck, AccountDeviceItem, AuthAccount, AuthAvatar, AuthBackend, AuthDeleteResponse, AuthDeviceUpsertResponse, AuthEnvelope,
   AuthLoginResponse, SharedBuild, AuthPasswordResponse, AuthRegisterResponse, AuthUsernameResponse,
@@ -672,4 +676,51 @@ export const directApiBackend: AuthBackend = {
     const res = await authedRequest(`/benchmarks/${encodeURIComponent(id)}`, 'DELETE');
     return Boolean(res?.ok);
   },
+};
+
+async function toBillingResult<T>(res: Response | null): Promise<BillingResult<T>> {
+  if (!res) return { ok: false, status: 0, code: null };
+  const body = await tryParseJson<T>(res);
+  if (res.ok && body !== null) return { ok: true, data: body };
+  return { ok: false, status: res.status, code: billingErrorCode(body) };
+}
+
+const BILLING_SURFACE = 'web';
+
+export const directBillingBackend: BillingBackend = {
+  surface: BILLING_SURFACE,
+
+  // The api answers the config per caller, so the session goes along when there is one.
+  getConfig: async () => {
+    try {
+      const res = await authedRequest('/billing/config', 'GET') ?? await fetch(`${BASE}/billing/config`);
+      return res.ok ? await tryParseJson<BillingConfig>(res) : null;
+    } catch {
+      return null;
+    }
+  },
+
+  getMe: async () => toBillingResult<BillingMe>(await authedRequest('/billing/me', 'GET')),
+
+  checkout: async (planId, acceptedTermsVersion) =>
+    toBillingResult<BillingUrl>(await authedRequest('/billing/checkout', 'POST', { json: { planId, surface: BILLING_SURFACE, acceptedTermsVersion } })),
+
+  cancel: async () => toBillingResult<BillingMe>(await authedRequest('/billing/cancel', 'POST')),
+
+  resume: async () => toBillingResult<BillingMe>(await authedRequest('/billing/resume', 'POST')),
+
+  withdraw: async () => toBillingResult<BillingMe>(await authedRequest('/billing/withdraw', 'POST', { json: { confirm: true } })),
+
+  paymentMethod: async () =>
+    toBillingResult<BillingUrl>(await authedRequest('/billing/payment-method', 'POST', { json: { surface: BILLING_SURFACE } })),
+
+  listInvoices: async () => {
+    const res = await authedRequest('/billing/invoices', 'GET');
+    if (!res?.ok) return null;
+    return (await tryParseJson<{ invoices: BillingInvoice[] }>(res))?.invoices ?? null;
+  },
+
+  openHosted: (url) => window.location.assign(url),
+
+  openDocument: (url) => { window.open(url, '_blank', 'noopener,noreferrer'); },
 };

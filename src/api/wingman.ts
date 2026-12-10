@@ -1,5 +1,5 @@
 // Wingman (the Nexus AI agent) client. One persistent stream of exchanges;
-// routes exist only in DEV_TOOLS service builds.
+// routes exist only in dev-tools and internal-alpha service builds.
 
 import { authFetchWithStatus, fetchService, postService } from './service';
 import { postAiConfig } from './aiIntegration';
@@ -18,6 +18,16 @@ export interface WingmanProvider {
   /** The provider can write widgets; absent on a service that predates it. */
   supportsAuthoring?: boolean;
   models: WingmanModel[];
+  /** The provider's metered allowance as the service last saw it; absent for a provider without one or before the first read. */
+  allowance?: WingmanAllowance | null;
+}
+
+/** Wingman Cloud allowance: the share used this period, as nexus-api reports it. */
+export interface WingmanAllowance {
+  /** Integer in [0, 100]. */
+  usedPercent: number;
+  resetsAt?: string | null;
+  exhausted: boolean;
 }
 
 export interface WingmanPending {
@@ -47,7 +57,7 @@ export interface WingmanStatus {
   providers: WingmanProvider[];
   /** The ask the service is working on right now, set until it finishes. */
   pending?: WingmanPending | null;
-  /** Why available is false (disabled, provider_unavailable, runtime_not_installed, runtime_installing, runtime_starting, runtime_error, model_downloading, no_model); null when available. */
+  /** Why available is false (disabled, provider_unavailable, runtime_not_installed, runtime_installing, runtime_starting, runtime_error, model_downloading, no_model, or a Wingman Cloud code: signed_out, not_entitled, allowance_exhausted, ai_disabled, offline); null when available. */
   reason?: string | null;
 }
 

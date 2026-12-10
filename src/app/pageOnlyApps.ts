@@ -12,6 +12,7 @@ import { WingmanIcon } from '../components/icons/WingmanIcon';
 import { BUILD_ICON } from './buildEntry';
 import type { AppIcon } from '../panel/widgets/types';
 import { DEV_TOOLS } from '../lib/devTools';
+import { INTERNAL_ALPHA } from '../lib/internalAlpha';
 
 export interface PageOnlyApp {
   i18nKey: string;
@@ -25,7 +26,7 @@ export const PAGE_ONLY_APPS: Record<string, PageOnlyApp> = {
   store: { i18nKey: 'apps.tabs.store', icon: Store },
   settings: { i18nKey: 'settings.title', icon: Settings },
   build: { i18nKey: 'panel.widget.build', icon: BUILD_ICON },
-  ...(DEV_TOOLS ? { wingman: { i18nKey: 'wingman.title', icon: WingmanIcon } } : {}),
+  ...(DEV_TOOLS || INTERNAL_ALPHA ? { wingman: { i18nKey: 'wingman.title', icon: WingmanIcon } } : {}),
 };
 
 export function isPageOnlyAppKey(key: string): boolean {

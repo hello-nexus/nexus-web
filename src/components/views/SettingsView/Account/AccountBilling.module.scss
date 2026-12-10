@@ -1,0 +1,156 @@
+@use '../../../../styles/text' as *;
+
+.value {
+  @include text-body;
+  color: var(--text);
+}
+
+// Beside text: as tall as a capital letter, on the baseline. The em height covers engines without the cap unit.
+.planBadge {
+  height: 0.7em;
+  height: 1cap;
+  width: auto;
+  margin-left: 0.45em;
+  vertical-align: baseline;
+}
+
+.valueDim {
+  @include text-body;
+  font-size: var(--type-small);
+  color: var(--text-dim);
+}
+
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+// ── Plan offer ───────────────────────────────────────────────────────────────
+
+.offer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: 0.5rem 0;
+}
+
+.price {
+  @include text-heading;
+  color: var(--text);
+}
+
+.terms {
+  @include text-body;
+  font-size: var(--type-small);
+  color: var(--text-dim);
+  margin: 0;
+}
+
+.includes {
+  @include text-body;
+  color: var(--text);
+  margin: var(--space-xs) 0 0;
+}
+
+.features {
+  @include text-body;
+  color: var(--text);
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.consent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+}
+
+// A wrapped consent sentence keeps the box level with its first line.
+.consent .consentBox {
+  align-items: flex-start;
+
+  input {
+    margin-top: 0.15rem;
+  }
+}
+
+.link {
+  font-size: var(--type-small);
+  color: var(--accent-glow);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+// ── Usage meter ──────────────────────────────────────────────────────────────
+
+.meter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: 0.5rem 0;
+  min-width: 0;
+}
+
+.meterHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-md);
+}
+
+.meterValue {
+  @include text-body;
+  color: var(--text);
+}
+
+.meterExhausted {
+  @include text-body;
+  color: var(--warn);
+}
+
+.meterResets {
+  @include text-body;
+  font-size: var(--type-small);
+  color: var(--text-dim);
+}
+
+// ── Invoices ─────────────────────────────────────────────────────────────────
+
+.invoices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.invoice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  padding: 0.6rem 0;
+
+  & + & {
+    border-top: var(--border-width) solid var(--separator);
+  }
+}
+
+.invoiceInfo {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 8rem;
+}
+
+.invoiceActions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
