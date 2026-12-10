@@ -228,10 +228,11 @@ function microAutoLabel(
   networkSensors: ReturnType<typeof buildNetworkSensors>,
   extras: ReturnType<typeof useSensorExtras>,
   prefixed: boolean,
+  t: (key: string) => string,
 ): string {
   const effectiveName = device === 'network' && !rawName ? NETWORK_SENSOR_TOTAL : rawName;
   const sensor = resolveSensor(sensors, [], networkSensors, device, effectiveName, undefined, extras);
-  const name = sensorCaptionName(device, sensors, sensor) ?? '';
+  const name = sensorCaptionName(device, sensors, sensor, t) ?? '';
   if (prefixed) return labelForDevice(device, name || effectiveName);
   return bareSensorLabel(device, name) || name || effectiveName;
 }
@@ -535,7 +536,7 @@ export function MonitoringSettings({ widget, surface, desktopEditor, onUpdate, s
                 ? sensorsForDevice(sensors, networkSensors, extras, rowDevice, t)
                 : microSensorOptions;
               const sOverride = (widget.config?.[`micro_sensor${i}_label`] as string | undefined) ?? '';
-              const sAuto = microAutoLabel(rowDevice, name, sensors, networkSensors, extras, multiDevice);
+              const sAuto = microAutoLabel(rowDevice, name, sensors, networkSensors, extras, multiDevice, t);
               const sensorSelect = (
                 <Select
                   className={styles.selectWide}
@@ -635,7 +636,7 @@ export function MonitoringSettings({ widget, surface, desktopEditor, onUpdate, s
                   <SettingsToggle
                     key={i}
                     label={t('monitoring.settings.valueColorReverseRow', {
-                      sensor: microAutoLabel(rowDevices[i], name, sensors, networkSensors, extras, multiDevice),
+                      sensor: microAutoLabel(rowDevices[i], name, sensors, networkSensors, extras, multiDevice, t),
                     })}
                     checked={(widget.config?.[`micro_sensor${i}_valueColorReverse`] as boolean | undefined) ?? defaultValueColorReverse(rowDevices[i], microRowSensors[i]?.name ?? name)}
                     onChange={next => onUpdate({ [`micro_sensor${i}_valueColorReverse`]: next })}
@@ -655,7 +656,7 @@ export function MonitoringSettings({ widget, surface, desktopEditor, onUpdate, s
     ?? (activeConfig ? defaultValueColorReverse(activeConfig.device, activeSensor?.name ?? activeConfig.sensorName) : false);
   const slotLabelMode = (widget.config?.[`slot${activeSlot}_labelMode`] as string | undefined) ?? 'auto';
   const slotLabelOverride = (widget.config?.[`slot${activeSlot}_label`] as string | undefined) ?? '';
-  const slotAutoLabel = activeConfig ? labelForDevice(activeConfig.device, sensorCaptionName(activeConfig.device, sensors, activeSensor) ?? activeConfig.sensorName) : '';
+  const slotAutoLabel = activeConfig ? labelForDevice(activeConfig.device, sensorCaptionName(activeConfig.device, sensors, activeSensor, t) ?? activeConfig.sensorName) : '';
 
   return (
     <div className={styles.settingsRoot}>

@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import type { ExtrasComponent } from '../../../hooks/useSensorExtras';
 import { BATTERIES_PREVIEW } from './batteriesPreviewData';
 
-const h = vi.hoisted(() => ({ batteries: [] as ExtrasComponent[], loaded: true }));
+const h = vi.hoisted(() => ({ batteries: [] as ExtrasComponent[], loaded: true, rules: [] as { enabled: boolean; low: number | null; sensor: { id: string } }[] }));
 
 vi.mock('../../../hooks/useSensorExtras', () => {
   const empty = { batteries: [] };
@@ -11,6 +11,10 @@ vi.mock('../../../hooks/useSensorExtras', () => {
 });
 vi.mock('../../../hooks/useUiSettings', () => ({
   useUnitPrefs: () => ({ numberFormat: 'system' }),
+  useFeatureFlags: () => ({ diagnostics: true }),
+}));
+vi.mock('../../../hooks/useSensorAlerts', () => ({
+  useSensorAlerts: () => ({ rules: h.rules }),
 }));
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -21,9 +25,24 @@ import { BatteriesWidget } from './BatteriesWidget';
 // StableDigits draws each digit as a hidden sizer plus a glyph; the shown reading is the glyphs and the unit.
 const shown = (row: HTMLElement) => Array.from(row.querySelectorAll('[data-skin-part="digit"] > span:last-child')).map(g => g.textContent).join('');
 
-beforeEach(() => { h.batteries = []; h.loaded = true; });
+beforeEach(() => { h.batteries = []; h.loaded = true; h.rules = []; });
 
 describe('BatteriesWidget', () => {
+  it('marks a discharging row under the preset limit as low, and uses the device rule limit when one is set', () => {
+    const device = (key: string, percent: number): ExtrasComponent => {
+      const id = `battery/peripheral/${key}`;
+      const parent = { id, name: key };
+      return { id, name: key, sensors: [{ id: `${id}/level`, name: 'Charge Level', type: 'Level', value: percent, units: '%', formatted: `${percent}%`, parent }] };
+    };
+    h.batteries = [device('a', 12), device('b', 25)];
+    const { rerender } = render(<BatteriesWidget />);
+    const rows = () => screen.getAllByRole('listitem').map(r => r.getAttribute('data-low'));
+    expect(rows()).toEqual(['true', null]);
+    h.rules = [{ enabled: true, low: 30, sensor: { id: 'battery/peripheral/b/level' } }];
+    rerender(<BatteriesWidget />);
+    expect(rows()).toEqual(['true', 'true']);
+  });
+
   it('shows nothing, not the empty state, before the first extras frame', () => {
     h.loaded = false;
     render(<BatteriesWidget />);

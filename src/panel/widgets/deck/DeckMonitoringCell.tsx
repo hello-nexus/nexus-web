@@ -18,7 +18,7 @@ import { useSharedSensorHistory } from '../common/useSharedSensorHistory';
 import { usePanelPreview } from '../common/PanelPreviewContext';
 import { Sparkline } from '../../../components/common/Sparkline/Sparkline';
 import { formatSensorValue } from '../monitoring/sensorValueFormat';
-import { localizeBatteryValue } from '../batteries/batteriesData';
+import { batteryCaptionName, batteryLevelDecimals, localizeBatteryValue } from '../batteries/batteriesData';
 import { useTranslation } from '../../../lib/i18n';
 import { splitFormatted } from '../monitoring/gauges/format';
 import { labelForDevice } from '../monitoring/MonitoringWidget';
@@ -101,10 +101,10 @@ export function DeckMonitoringCell({ action, title }: DeckMonitoringCellProps) {
   const history = preview ? PREVIEW_HISTORY : (liveHistory as number[]);
   // An unresolved sensor still shows the tile chrome (name + background),
   // falling back to the category's generic label instead of blanking.
-  const name = action.labelText || (preview ? PREVIEW_SENSOR_NAME : labelForDevice(action.category, sensor?.name ?? ''));
+  const name = action.labelText || (preview ? PREVIEW_SENSOR_NAME : labelForDevice(action.category, sensor ? (batteryCaptionName(sensor, t) ?? sensor.name) : ''));
   const formatted = preview
     ? PREVIEW_FORMATTED
-    : sensor ? formatSensorValue(sensor.value, sensor.units, localizeBatteryValue(sensor, t), monitoringTempUnit, numberFormat, sensor.type, monitoringWholeNumbers) : '--';
+    : sensor ? formatSensorValue(sensor.value, sensor.units, localizeBatteryValue(sensor, t), monitoringTempUnit, numberFormat, sensor.type, monitoringWholeNumbers, batteryLevelDecimals(sensor)) : '--';
   const showName = action.showName ?? true;
   const accent = action.color || DECK_MONITORING_DEFAULT_COLOR;
   const titleStyle = resolveDeckTitleStyle(title);

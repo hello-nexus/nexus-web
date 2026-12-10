@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ExtrasComponent } from '../../../hooks/useSensorExtras';
 import type { HardwareSensor } from '../../../hooks/useSensors';
 import { BATTERIES_PREVIEW } from './batteriesPreviewData';
-import { batterySensorNameKey, batterySensorOptionLabel, batteryRows, rowLabelKey, batteryValueKey, localizeBatterySensors, localizeBatteryValue, peripheralLevelText } from './batteriesData';
+import { batteryCaptionName, batteryLevelDecimals, isLowBattery, batterySensorNameKey, batterySensorOptionLabel, batteryRows, rowLabelKey, batteryValueKey, localizeBatterySensors, localizeBatteryValue, peripheralLevelText } from './batteriesData';
 
 const parent = { id: 'battery/peripheral/k', name: 'Dev' };
 const sensor = (suffix: string, type: string, value: number, formatted: string, name = suffix): HardwareSensor => ({
@@ -17,7 +17,7 @@ describe('batteryRows', () => {
       sensor('charging', 'Text', 1, 'Charging'),
       sensor('status', 'Text', 0, 'Connected'),
     ])]);
-    expect(row).toEqual({ id: 'battery/peripheral/k', name: 'Dev', percent: 61, charging: true, state: 'connected', levelKey: null, levelText: null });
+    expect(row).toEqual({ id: 'battery/peripheral/k', name: 'Dev', percent: 61, charging: true, state: 'connected', levelKey: null, levelText: null, levelId: 'battery/peripheral/k/level' });
   });
 
   it('shows charging instead of a percent while the level is flagged charging, and the percent again once unplugged', () => {
@@ -209,5 +209,32 @@ describe('peripheral sensor names read apart from their type', () => {
   it('shows "Charge Level" once in the English picker label', () => {
     const level = { id: 'battery/peripheral/k/level', name: 'Charge Level', type: 'Level' };
     expect(batterySensorOptionLabel(level, 'Xbox Wireless Controller')).toBe('Xbox Wireless Controller: Charge Level (Level)');
+  });
+});
+
+describe('battery captions, decimals and low rows', () => {
+  const t = (k: string) => `<${k}>`;
+
+  it('names the device for a level and pairs it with the translated name otherwise', () => {
+    expect(batteryCaptionName(sensor('level', 'Level', 61, '61%'), t)).toBe('Dev');
+    expect(batteryCaptionName(sensor('charging', 'Text', 1, 'Charging', 'Charge State'), t)).toBe('Dev: <monitoring.battery.name.charging>');
+    const other: HardwareSensor = { id: 'cpu/load', name: 'CPU Total', type: 'Load', value: 1, units: '%', formatted: '1%', parent };
+    expect(batteryCaptionName(other, t)).toBeNull();
+  });
+
+  it('gives every battery level whole numbers and leaves other sensors to the type rule', () => {
+    expect(batteryLevelDecimals({ id: 'battery/peripheral/k/level', type: 'Level' })).toBe(0);
+    expect(batteryLevelDecimals({ id: 'battery/internal/level', type: 'Level' })).toBe(0);
+    expect(batteryLevelDecimals({ id: 'gpu/level', type: 'Level' })).toBeUndefined();
+  });
+
+  it('reads low under the rule limit, else the preset, and never while charging or asleep', () => {
+    const [row] = batteryRows([component([sensor('level', 'Level', 15, '15%')])]);
+    expect(isLowBattery(row, [])).toBe(true);
+    expect(isLowBattery({ ...row, percent: 20 }, [])).toBe(false);
+    expect(isLowBattery(row, [{ enabled: true, low: 10, sensor: { id: 'battery/peripheral/k/level' } as never }])).toBe(false);
+    expect(isLowBattery(row, [{ enabled: false, low: 10, sensor: { id: 'battery/peripheral/k/level' } as never }])).toBe(true);
+    expect(isLowBattery({ ...row, charging: true }, [])).toBe(false);
+    expect(isLowBattery({ ...row, state: 'asleep' }, [])).toBe(false);
   });
 });

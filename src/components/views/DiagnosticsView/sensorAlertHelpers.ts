@@ -4,7 +4,7 @@ import { CATEGORY_LABEL_KEYS } from '../../../panel/widgets/monitoring/sensorPic
 import { bareSensorLabel } from '../../../panel/widgets/monitoring/sensorNames';
 import { smartSensorOptionLabel } from '../../../panel/widgets/monitoring/sensorCategories';
 import type { DeviceKey } from '../../../panel/widgets/monitoring/perfSlots';
-import { batterySensorNameKey, batterySensorOptionLabel } from '../../../panel/widgets/batteries/batteriesData';
+import { LOW_BATTERY_PERCENT, batterySensorNameKey, batterySensorOptionLabel } from '../../../panel/widgets/batteries/batteriesData';
 import { sensorTypeLabel } from '../../../panel/widgets/monitoring/sensorTypeLabel';
 import type { HardwareSensor } from '../../../hooks/useSensors';
 import type { ExtrasComponent } from '../../../hooks/useSensorExtras';
@@ -219,7 +219,7 @@ export function defaultRule(sensor: SensorRef, observed: number | null): NewSens
 }
 
 /** Charge percent the Low battery preset alerts below. */
-export const LOW_BATTERY_PERCENT = 20;
+export { LOW_BATTERY_PERCENT };
 
 /** The Low battery preset: a lower limit on the first battery level sensor no rule tracks yet; null when none is left. */
 export function lowBatteryPreset(batteries: readonly ExtrasComponent[], rules: readonly SensorAlertRule[]): NewSensorAlertRule | null {

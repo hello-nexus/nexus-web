@@ -1,9 +1,13 @@
 import type { ExtrasComponent } from '../../../hooks/useSensorExtras';
 import type { HardwareSensor } from '../../../hooks/useSensors';
+import type { SensorAlertRule } from '../../../api/diagnosticsAlerts';
 import { bareSensorLabel } from '../monitoring/sensorNames';
 import { sensorTypeLabel } from '../monitoring/sensorTypeLabel';
 
 export type BatteryState = 'connected' | 'asleep' | 'off' | 'unavailable';
+
+/** Limit the Low battery alert preset starts at; a level under it reads as low. */
+export const LOW_BATTERY_PERCENT = 20;
 
 export interface BatteryRow {
   id: string;
@@ -16,6 +20,8 @@ export interface BatteryRow {
   levelKey: string | null;
   /** The service's own localized level word for a coarse sensor; shown as-is. */
   levelText: string | null;
+  /** Id of the sensor the level was read from, to match its alert rule. */
+  levelId: string | null;
 }
 
 /** The service's `/status` sensor carries the state enum as its value. */
@@ -76,8 +82,16 @@ export function batteryRows(batteries: readonly ExtrasComponent[]): BatteryRow[]
       state: (status && STATE_BY_VALUE[status.value]) || 'connected',
       levelKey: level && level.type === 'Level' && !level.coarse ? batteryValueKey(level) : null,
       levelText: level?.coarse ? level.formatted : null,
+      levelId: level?.id ?? null,
     };
   });
+}
+
+/** True when a live, discharging row is under its alert limit: the enabled rule's low on that level, else the preset's. */
+export function isLowBattery(row: BatteryRow, rules: readonly Pick<SensorAlertRule, 'enabled' | 'low' | 'sensor'>[]): boolean {
+  if (row.percent === null || row.charging || row.state !== 'connected') return false;
+  const rule = row.levelId ? rules.find(r => r.enabled && r.low !== null && r.sensor.id === row.levelId) : undefined;
+  return row.percent < (rule?.low ?? LOW_BATTERY_PERCENT);
 }
 
 /** The text a row shows beside (or instead of) its gauge: the device state, else charging, else connected when there is no level to draw. */
@@ -97,6 +111,21 @@ export function batterySensorOptionLabel(
   const key = t ? batterySensorNameKey(sensor) : null;
   const name = key && t ? t(key) : sensor.name;
   return `${device ? `${device}: ` : ''}${name} (${sensorTypeLabel(sensor.type, t)})`;
+}
+
+/** Battery charge levels show as whole percents on every surface; undefined leaves any other sensor to the type rule. */
+export function batteryLevelDecimals(sensor: Pick<HardwareSensor, 'id' | 'type'>): number | undefined {
+  return sensor.type === 'Level' && sensor.id.startsWith('battery/') ? 0 : undefined;
+}
+
+/** Caption of a peripheral battery sensor: the device name for its level, "<device>: <translated name>" for the rest; null for any other sensor. */
+export function batteryCaptionName(sensor: Pick<HardwareSensor, 'id' | 'name' | 'parent'>, t: (key: string) => string): string | null {
+  if (!sensor.id.startsWith(PERIPHERAL_PREFIX)) return null;
+  const device = sensor.parent?.name ?? '';
+  if (sensor.id.endsWith('/level')) return device || t(NAME_KEYS.level);
+  const key = batterySensorNameKey(sensor);
+  const name = key ? t(key) : sensor.name;
+  return device ? `${device}: ${name}` : name;
 }
 
 /** The i18n key of a service-supplied battery sensor name ("Level", "Charging", "Status"), or null for any other name. */
