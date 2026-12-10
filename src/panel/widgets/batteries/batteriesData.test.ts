@@ -20,6 +20,19 @@ describe('batteryRows', () => {
     expect(row).toEqual({ id: 'battery/peripheral/k', name: 'Dev', percent: 61, charging: true, state: 'connected', levelKey: null, levelText: null });
   });
 
+  it('shows charging instead of a percent while the level is flagged charging, and the percent again once unplugged', () => {
+    const level = { ...sensor('level', 'Level', 1, 'Charging'), charging: true };
+    const [row] = batteryRows([component([level, sensor('charging', 'Text', 1, 'Charging')])]);
+    expect(row).toMatchObject({ percent: null, charging: true });
+    expect(rowLabelKey(row)).toBe('monitoring.battery.value.charging');
+    const t = (k: string) => `<${k}>`;
+    expect(localizeBatteryValue(level, t)).toBe('<monitoring.battery.value.charging>');
+    expect(localizeBatterySensors([level], t)[0].formatted).toBe('<monitoring.battery.value.charging>');
+    const [unplugged] = batteryRows([component([sensor('level', 'Level', 99, '99%'), sensor('charging', 'Text', 0, 'Discharging')])]);
+    expect(unplugged).toMatchObject({ percent: 99, charging: false });
+    expect(localizeBatteryValue(sensor('level', 'Level', 99, '99%'), t)).toBe('99%');
+  });
+
   it('keeps the last level of an asleep device and never turns it into zero', () => {
     const [row] = batteryRows([component([sensor('level', 'Level', 27, '27%'), sensor('status', 'Text', 1, 'Asleep')])]);
     expect(row.percent).toBe(27);

@@ -66,12 +66,13 @@ export function batteryRows(batteries: readonly ExtrasComponent[]): BatteryRow[]
     const level = component.sensors.find(s => endsWithId(s, '/level')) ?? chargeSensor(component.sensors);
     const charging = component.sensors.find(s => endsWithId(s, '/charging'));
     const status = component.sensors.find(s => endsWithId(s, '/status'));
-    const percent = level && Number.isFinite(level.value) ? Math.max(0, Math.min(100, Math.round(level.value))) : null;
+    const levelCharging = level?.charging === true;
+    const percent = level && !levelCharging && Number.isFinite(level.value) ? Math.max(0, Math.min(100, Math.round(level.value))) : null;
     return {
       id: component.id || String(index),
       name: component.name,
       percent,
-      charging: charging?.value === 1,
+      charging: levelCharging || charging?.value === 1,
       state: (status && STATE_BY_VALUE[status.value]) || 'connected',
       levelKey: level && level.type === 'Level' && !level.coarse ? batteryValueKey(level) : null,
       levelText: level?.coarse ? level.formatted : null,
@@ -109,17 +110,19 @@ export function batterySensorNameKey(sensor: Pick<HardwareSensor, 'id' | 'name'>
  * sensor, or an English level word on a peripheral Level sensor (a service that does not flag coarse sensors).
  * A level is keyed only by the word in `formatted`, never inferred from the reading. Null for any other sensor.
  */
-export function batteryValueKey(sensor: Pick<HardwareSensor, 'type' | 'formatted'> & Partial<Pick<HardwareSensor, 'id' | 'coarse'>>): string | null {
+export function batteryValueKey(sensor: Pick<HardwareSensor, 'type' | 'formatted'> & Partial<Pick<HardwareSensor, 'id' | 'coarse' | 'charging'>>): string | null {
+  if (sensor.charging && sensor.id?.startsWith(PERIPHERAL_PREFIX)) return VALUE_KEYS.charging;
   if (sensor.type === 'Text') return VALUE_KEYS[sensor.formatted.trim().toLowerCase()] ?? null;
   if (sensor.coarse || sensor.type !== 'Level' || !sensor.id?.startsWith(PERIPHERAL_PREFIX)) return null;
   return LEVEL_KEYS[sensor.formatted.trim().toLowerCase()] ?? null;
 }
 
-type ValueSensor = Pick<HardwareSensor, 'id' | 'type' | 'formatted'> & Partial<Pick<HardwareSensor, 'coarse'>>;
+type ValueSensor = Pick<HardwareSensor, 'id' | 'type' | 'formatted'> & Partial<Pick<HardwareSensor, 'coarse' | 'charging'>>;
 
-/** The level word of a peripheral coarse sensor (the service's localized text, else a translated English word), or null when the sensor shows an exact reading. */
+/** The word a peripheral level shows instead of a number (charging, else its coarse level), or null when the sensor shows an exact reading. */
 export function peripheralLevelText(sensor: ValueSensor, t: (key: string) => string): string | null {
   if (!sensor.id.startsWith(PERIPHERAL_PREFIX)) return null;
+  if (sensor.charging) return t(CHARGING_LABEL_KEY);
   if (sensor.coarse) return sensor.formatted;
   const key = sensor.type === 'Level' ? batteryValueKey(sensor) : null;
   return key ? t(key) : null;
