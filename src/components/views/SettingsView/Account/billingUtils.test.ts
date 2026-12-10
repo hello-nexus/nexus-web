@@ -4,7 +4,7 @@ import {
   BILLING_ME_COMPLIMENTARY_SUBSCRIBED, BILLING_ME_NONE, BILLING_ME_PAST_DUE, BILLING_ME_TRIALING,
 } from '../../../../api/billingMock';
 import {
-  billingErrorMessage, billingView, cardBrandName, clickwrapKey, featureKeys, firstChargeAt, formatBillingDate, formatMoney,
+  billingEmbedFrame, billingEmbedState, billingErrorMessage, billingView, cardBrandName, clickwrapKey, featureKeys, firstChargeAt, formatBillingDate, formatMoney,
   hasLiveSubscription, invoiceStatusKey, isStripeUrl, priceLine, subscriptionStatus,
 } from './billingUtils';
 
@@ -65,6 +65,7 @@ describe('billingErrorMessage', () => {
     ['terms_outdated', 'account.billing.error.termsOutdated'],
     ['plan_not_found', 'account.billing.error.planNotFound'],
     ['already_subscribed', 'account.billing.error.alreadySubscribed'],
+    ['checkout_in_progress', 'account.billing.error.checkoutInProgress'],
     ['no_subscription', 'account.billing.error.noSubscription'],
     ['withdrawal_not_available', 'account.billing.error.withdrawalNotAvailable'],
     ['offline', 'account.billing.error.offline'],
@@ -137,6 +138,61 @@ describe('isStripeUrl', () => {
     expect(isStripeUrl(undefined)).toBe(false);
     expect(isStripeUrl(null)).toBe(false);
     expect(isStripeUrl({ href: 'https://checkout.stripe.com/' })).toBe(false);
+  });
+});
+
+describe('billingEmbedFrame', () => {
+  const session = (embedUrl: unknown, clientSecret: unknown = 'cs_test_a/b+c') => ({ embedUrl, clientSecret });
+
+  it('frames an https page with the secret, encoded, in the fragment and names its origin', () => {
+    expect(billingEmbedFrame(session('https://api.hellonexus.com/billing/embed'))).toEqual({
+      src: 'https://api.hellonexus.com/billing/embed#cs=cs_test_a%2Fb%2Bc', origin: 'https://api.hellonexus.com',
+    });
+    expect(billingEmbedFrame(session('https://api.hellonexus.com:8443/billing/embed?m=card#old'))).toEqual({
+      src: 'https://api.hellonexus.com:8443/billing/embed?m=card#cs=cs_test_a%2Fb%2Bc', origin: 'https://api.hellonexus.com:8443',
+    });
+  });
+
+  it('encodes a secret that carries percent signs of its own, whole', () => {
+    const secret = 'cs_test_a1%2Fb%3D_secret_x%25y';
+    const framed = billingEmbedFrame(session('https://api.hellonexus.com/billing/embed', secret));
+    expect(framed?.src).toBe(`https://api.hellonexus.com/billing/embed#cs=${encodeURIComponent(secret)}`);
+    expect(decodeURIComponent(new URL(framed?.src ?? '').hash.slice('#cs='.length))).toBe(secret);
+  });
+
+  it('allows plain http only for an api on this machine', () => {
+    expect(billingEmbedFrame(session('http://localhost:3000/billing/embed'))?.origin).toBe('http://localhost:3000');
+    expect(billingEmbedFrame(session('http://127.0.0.1:3000/billing/embed'))?.origin).toBe('http://127.0.0.1:3000');
+    expect(billingEmbedFrame(session('http://api.hellonexus.com/billing/embed'))).toBeNull();
+    expect(billingEmbedFrame(session('http://localhost.evil.example/billing/embed'))).toBeNull();
+  });
+
+  it.each([
+    'javascript:alert(1)', 'data:text/html,x', '/billing/embed', '', 'https://user:pw@api.hellonexus.com/billing/embed', 42, null,
+  ])('frames nothing for the address %s', (embedUrl) => {
+    expect(billingEmbedFrame(session(embedUrl))).toBeNull();
+  });
+
+  it('frames nothing without a session secret, or for an answer of another form', () => {
+    expect(billingEmbedFrame(session('https://api.hellonexus.com/billing/embed', ''))).toBeNull();
+    expect(billingEmbedFrame({ embedUrl: 'https://api.hellonexus.com/billing/embed' })).toBeNull();
+    expect(billingEmbedFrame({ url: 'https://checkout.stripe.com/c/pay/x' })).toBeNull();
+    expect(billingEmbedFrame(null)).toBeNull();
+    expect(billingEmbedFrame('https://api.hellonexus.com/billing/embed')).toBeNull();
+  });
+});
+
+describe('billingEmbedState', () => {
+  it('reads the embed page\'s three messages and nothing else', () => {
+    expect(billingEmbedState({ type: 'nexus-billing', state: 'complete' })).toBe('complete');
+    expect(billingEmbedState({ type: 'nexus-billing', state: 'complete', extra: 1 })).toBe('complete');
+    expect(billingEmbedState({ type: 'nexus-billing', state: 'ready' })).toBe('ready');
+    expect(billingEmbedState({ type: 'nexus-billing', state: 'error' })).toBe('error');
+    expect(billingEmbedState({ type: 'nexus-billing', state: 'paid' })).toBeNull();
+    expect(billingEmbedState({ type: 'nexus-billing', state: 7 })).toBeNull();
+    expect(billingEmbedState({ type: 'stripe', state: 'complete' })).toBeNull();
+    expect(billingEmbedState('complete')).toBeNull();
+    expect(billingEmbedState(null)).toBeNull();
   });
 });
 

@@ -98,7 +98,11 @@ profile links go through `lib/publicProfile.ts`. The subscription page works
 the same way: `AccountBillingSection` runs over a `BillingBackend`
 (`api/billingBackend.ts`), the service's `/cloud/billing/*` passthrough in the
 app (`api/localBillingBackend.ts`) and `api.hellonexus.com` on the portal
-(`directBillingBackend` in `api/directApiBackend.ts`).
+(`directBillingBackend` in `api/directApiBackend.ts`). Subscribe and Change
+card open Stripe's form in a dialog over the page (`BillingEmbedModal`): an
+iframe to nexus-api's embed page, which the page's CSP `frame-src` must allow.
+Where the api cannot serve the form, or the form does not come up, they fall
+back to the Stripe-hosted page.
 
 Cloud profiles are not part of the account surface: their backup status and
 the cross-machine import live under Settings > Profiles

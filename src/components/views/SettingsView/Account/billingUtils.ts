@@ -65,6 +65,7 @@ const ERROR_KEYS: Record<string, string> = {
   terms_outdated: 'account.billing.error.termsOutdated',
   plan_not_found: 'account.billing.error.planNotFound',
   already_subscribed: 'account.billing.error.alreadySubscribed',
+  checkout_in_progress: 'account.billing.error.checkoutInProgress',
   no_subscription: 'account.billing.error.noSubscription',
   withdrawal_not_available: 'account.billing.error.withdrawalNotAvailable',
   // The service passthrough's own codes: no signed-in account (whatever status it rides on), and a cloud it could not reach.
@@ -141,6 +142,49 @@ export function isStripeUrl(url: unknown): url is string {
     return false;
   }
   return parsed.protocol === 'https:' && parsed.username === '' && parsed.password === '' && STRIPE_HOSTS.includes(parsed.hostname);
+}
+
+const LOOPBACK_HOSTS: readonly string[] = ['localhost', '127.0.0.1'];
+
+/** Where an in-page Stripe form is framed from, and the one origin its messages are accepted from. */
+export interface BillingEmbedFrame {
+  src: string;
+  origin: string;
+}
+
+/**
+ * The frame for an embedded session, or null when what the api returned cannot be framed: the page must be
+ * https (http only on this machine, for a dev api) and carry no credentials. The session secret rides in the
+ * fragment, which is never sent to a server. Which hosts may be framed at all is the page's CSP frame-src.
+ */
+export function billingEmbedFrame(session: unknown): BillingEmbedFrame | null {
+  if (!session || typeof session !== 'object') return null;
+  const { embedUrl, clientSecret } = session as { embedUrl?: unknown; clientSecret?: unknown };
+  if (typeof embedUrl !== 'string' || typeof clientSecret !== 'string' || clientSecret === '') return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(embedUrl);
+  } catch {
+    return null;
+  }
+  const secure = parsed.protocol === 'https:' || (parsed.protocol === 'http:' && LOOPBACK_HOSTS.includes(parsed.hostname));
+  if (!secure || parsed.username !== '' || parsed.password !== '') return null;
+  // The secret carries percent signs of its own, so it is encoded whole, as the embed page expects.
+  return { src: `${embedUrl.split('#')[0]}#cs=${encodeURIComponent(clientSecret)}`, origin: parsed.origin };
+}
+
+export type BillingEmbedState = 'ready' | 'complete' | 'error';
+
+const EMBED_STATES: readonly string[] = ['ready', 'complete', 'error'];
+
+/**
+ * What a message from nexus-api's embed page says: `ready` once the Stripe form is on screen, `complete` once
+ * it has finished, `error` when it could not start. Null for anything else.
+ */
+export function billingEmbedState(data: unknown): BillingEmbedState | null {
+  if (!data || typeof data !== 'object') return null;
+  const { type, state } = data as { type?: unknown; state?: unknown };
+  return type === 'nexus-billing' && typeof state === 'string' && EMBED_STATES.includes(state) ? state as BillingEmbedState : null;
 }
 
 const PAID_STATUSES: readonly string[] = ['trialing', 'active', 'past_due'];

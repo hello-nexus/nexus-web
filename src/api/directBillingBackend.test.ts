@@ -97,6 +97,23 @@ describe('directBillingBackend', () => {
     });
   });
 
+  it('asks for the in-page form with the same bodies plus the embedded mode', async () => {
+    const embed = { clientSecret: 'cs_test_secret', embedUrl: `${BASE}/billing/embed` };
+    const bodies: Record<string, unknown> = {};
+    route((url, init) => {
+      bodies[`${init.method} ${url.slice(BASE.length)}`] = init.body ? JSON.parse(init.body as string) : null;
+      return json(200, embed);
+    });
+    const backend = await freshBackend();
+
+    expect(await backend.checkoutEmbedded('pro', '2026-12-01')).toEqual({ ok: true, data: embed });
+    expect(await backend.paymentMethodEmbedded()).toEqual({ ok: true, data: embed });
+    expect(bodies).toEqual({
+      'POST /billing/checkout': { planId: 'pro', surface: 'web', acceptedTermsVersion: '2026-12-01', ui: 'embedded' },
+      'POST /billing/payment-method': { surface: 'web', ui: 'embedded' },
+    });
+  });
+
   it('keeps the api machine code of a refusal', async () => {
     route(() => json(409, { code: 'already_subscribed', message: 'Already subscribed' }));
     const backend = await freshBackend();

@@ -10,6 +10,10 @@ vi.mock('../sandbox/ui/openExternal', () => ({
   openExternalUrl: (...args: unknown[]) => openExternalUrl(...args),
 }));
 
+const build = vi.hoisted(() => ({ devTools: true, internalAlpha: false }));
+vi.mock('../lib/devTools', () => ({ get DEV_TOOLS() { return build.devTools; } }));
+vi.mock('../lib/internalAlpha', () => ({ get INTERNAL_ALPHA() { return build.internalAlpha; } }));
+
 import { localBillingBackend } from './localBillingBackend';
 
 function answer(status: number, body: unknown) {
@@ -37,6 +41,17 @@ describe('localBillingBackend', () => {
       method: 'POST', body: { planId: 'pro', surface: 'app', acceptedTermsVersion: '2026-12-01' }, signal: undefined,
     });
 
+    const embed = { clientSecret: 'cs_test_secret', embedUrl: 'https://api.hellonexus.com/billing/embed' };
+    answer(200, embed);
+    expect(await localBillingBackend.checkoutEmbedded('pro', '2026-12-01')).toEqual({ ok: true, data: embed });
+    expect(authFetchWithStatus).toHaveBeenLastCalledWith('/cloud/billing/checkout', {
+      method: 'POST', body: { planId: 'pro', surface: 'app', acceptedTermsVersion: '2026-12-01', ui: 'embedded' }, signal: undefined,
+    });
+
+    answer(200, embed);
+    await localBillingBackend.paymentMethodEmbedded();
+    expect(authFetchWithStatus).toHaveBeenLastCalledWith('/cloud/billing/payment-method', { method: 'POST', body: { surface: 'app', ui: 'embedded' }, signal: undefined });
+
     answer(200, { url: 'https://billing.stripe.com/x' });
     await localBillingBackend.paymentMethod();
     expect(authFetchWithStatus).toHaveBeenLastCalledWith('/cloud/billing/payment-method', { method: 'POST', body: { surface: 'app' }, signal: undefined });
@@ -52,6 +67,38 @@ describe('localBillingBackend', () => {
     answer(200, BILLING_ME_ACTIVE);
     await localBillingBackend.resume();
     expect(authFetchWithStatus).toHaveBeenLastCalledWith('/cloud/billing/resume', { method: 'POST', body: undefined, signal: undefined });
+  });
+
+  it.each([
+    ['dev tools', true, false],
+    ['the internal alpha flag', false, true],
+  ])('asks for the in-page form in a build with %s', async (_name, devTools, internalAlpha) => {
+    vi.resetModules();
+    build.devTools = devTools;
+    build.internalAlpha = internalAlpha;
+    const { localBillingBackend: backend } = await import('./localBillingBackend');
+    answer(200, { clientSecret: 'cs_test_secret', embedUrl: 'https://api.hellonexus.com/billing/embed' });
+    expect((await backend.checkoutEmbedded('pro', 'v1')).ok).toBe(true);
+    expect(authFetchWithStatus).toHaveBeenCalledTimes(1);
+    build.devTools = true;
+    build.internalAlpha = false;
+  });
+
+  it('a build with neither never asks for the in-page form: it answers unavailable itself, and the hosted calls still go out', async () => {
+    vi.resetModules();
+    build.devTools = false;
+    build.internalAlpha = false;
+    const { localBillingBackend: backend } = await import('./localBillingBackend');
+    expect(await backend.checkoutEmbedded('pro', 'v1')).toEqual({ ok: false, status: 0, code: 'embedded_unavailable' });
+    expect(await backend.paymentMethodEmbedded()).toEqual({ ok: false, status: 0, code: 'embedded_unavailable' });
+    expect(authFetchWithStatus).not.toHaveBeenCalled();
+
+    answer(200, { url: 'https://checkout.stripe.com/x' });
+    await backend.checkout('pro', 'v1');
+    expect(authFetchWithStatus).toHaveBeenLastCalledWith('/cloud/billing/checkout', {
+      method: 'POST', body: { planId: 'pro', surface: 'app', acceptedTermsVersion: 'v1' }, signal: undefined,
+    });
+    build.devTools = true;
   });
 
   it('keeps the machine code of a refusal, the api\'s or the service\'s own', async () => {

@@ -80,6 +80,12 @@ export interface BillingUrl {
   url: string;
 }
 
+/** An in-page Stripe form: nexus-api's page that runs it, and the session secret that page takes in its fragment. */
+export interface BillingEmbedSession {
+  clientSecret: string;
+  embedUrl: string;
+}
+
 /** A failed call keeps the api's machine code (null for a network failure or an unreadable body). */
 export type BillingResult<T> =
   | { ok: true; data: T }
@@ -95,10 +101,14 @@ export interface BillingBackend {
   /** `timeoutMs` abandons a read that takes longer and answers it as failed. */
   getMe(options?: { timeoutMs?: number }): Promise<BillingResult<BillingMe>>;
   checkout(planId: string, acceptedTermsVersion: string): Promise<BillingResult<BillingUrl>>;
+  /** Checkout as a form to frame in this page instead of a Stripe-hosted page. */
+  checkoutEmbedded(planId: string, acceptedTermsVersion: string): Promise<BillingResult<BillingEmbedSession>>;
   cancel(): Promise<BillingResult<BillingMe>>;
   resume(): Promise<BillingResult<BillingMe>>;
   withdraw(): Promise<BillingResult<BillingMe>>;
   paymentMethod(): Promise<BillingResult<BillingUrl>>;
+  /** The card change as a form to frame in this page. */
+  paymentMethodEmbedded(): Promise<BillingResult<BillingEmbedSession>>;
   /** Null when the request failed. */
   listInvoices(): Promise<BillingInvoice[] | null>;
   /** Sends the user to a Stripe-hosted page: the system browser in the app, this tab on the website. */

@@ -98,28 +98,30 @@ export function AccountBillingSection({ backend, billing, controller, checkoutRe
     return null;
   };
 
-  // One click: the controller records consent, opens Checkout and, in the app, starts the wait.
+  // The website leaves for Stripe's own page: the button stays busy until the page goes, or comes back from the cache.
+  const leavesPage = (res: { mode: 'embedded' | 'hosted' }) => res.mode === 'hosted' && backend.surface === 'web';
+
+  // One click: the controller records consent and opens Checkout, over this page where it can.
   const subscribe = async (plan: BillingConfigPlan) => {
     if (busy) return;
     setBusy('checkout');
     setCheckoutPlan(plan.id);
     setError(null);
     const res = await controller.checkout(plan);
-    // The website is leaving for Stripe: the button stays busy until the page goes, or comes back from the cache.
-    if (res?.ok && backend.surface === 'web') return;
+    if (res?.ok && leavesPage(res)) return;
     setBusy(null);
     if (res && !res.ok) setError(billingErrorMessage(t, res));
   };
 
+  // One click: the form opens over this page, or Stripe's own page where the form cannot be served.
   const changeCard = async () => {
-    const data = await run('card', () => backend.paymentMethod());
-    if (!data) return;
-    if (!isStripeUrl(data.url)) {
-      setError(t('account.error.generic'));
-      return;
-    }
-    backend.openHosted(data.url);
-    if (backend.surface === 'web') setBusy('card');
+    if (busy) return;
+    setBusy('card');
+    setError(null);
+    const res = await controller.changeCard();
+    if (res?.ok && leavesPage(res)) return;
+    setBusy(null);
+    if (res && !res.ok) setError(billingErrorMessage(t, res));
   };
 
   const cancel = async () => {

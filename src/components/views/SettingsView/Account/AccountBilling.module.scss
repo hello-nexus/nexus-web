@@ -36,6 +36,30 @@
   flex-direction: column;
 }
 
+// Stripe's form in a dialog: a fixed, tall box the frame fills and scrolls inside.
+.embed {
+  position: relative;
+  height: min(70vh, 680px);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.embedFrame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.embedLoading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
 // The agreement line under a Subscribe button.
 .clickwrap {
   @include text-body;

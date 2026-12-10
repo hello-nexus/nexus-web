@@ -18,6 +18,7 @@ vi.mock('../api/localBillingBackend', () => ({
     getMe: (...args: unknown[]) => backend.getMe(...args),
     getConfig: () => backend.getConfig(),
     checkout: (...args: unknown[]) => backend.checkout(...args),
+    checkoutEmbedded: async () => ({ ok: false, status: 400, code: null }),
     openHosted: (...args: unknown[]) => backend.openHosted(...args),
   },
 }));

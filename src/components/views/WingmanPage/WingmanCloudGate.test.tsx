@@ -19,6 +19,7 @@ const backend = vi.hoisted(() => ({
   config: null as unknown,
   getMe: vi.fn(),
   checkout: vi.fn(),
+  checkoutEmbedded: vi.fn(),
   openHosted: vi.fn(),
   openDocument: vi.fn(),
 }));
@@ -28,12 +29,14 @@ vi.mock('../../../api/localBillingBackend', () => ({
     getMe: (...args: unknown[]) => backend.getMe(...args),
     getConfig: async () => backend.config,
     checkout: (...args: unknown[]) => backend.checkout(...args),
+    checkoutEmbedded: (...args: unknown[]) => backend.checkoutEmbedded(...args),
     openHosted: (...args: unknown[]) => backend.openHosted(...args),
     openDocument: (...args: unknown[]) => backend.openDocument(...args),
   },
 }));
 
 import { appBilling } from '../../../lib/appBilling';
+import { AppBillingEmbed } from '../SettingsView/Account/AppBillingEmbed';
 import { WingmanCloudGate } from './WingmanCloudGate';
 
 let serial = 0;
@@ -54,6 +57,8 @@ const billingButton = () => screen.queryByRole('button', { name: 'wingman.cloud.
 beforeEach(() => {
   backend.getMe.mockReset();
   backend.checkout.mockReset().mockResolvedValue({ ok: true, data: { url: CHECKOUT_URL } });
+  // An api without the embedded mode, so Subscribe takes the hosted page unless a test gives it a form.
+  backend.checkoutEmbedded.mockReset().mockResolvedValue({ ok: false, status: 400, code: null });
   backend.openHosted.mockReset();
   backend.openDocument.mockReset();
 });
@@ -95,6 +100,19 @@ describe('WingmanCloudGate', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS); });
     expect(screen.queryByText('account.billing.wait.title')).toBeNull();
     expect(subscribeButton()).toBeNull();
+  });
+
+  it('with the in-page form: one click opens Checkout in the app\'s dialog, nothing opens in the browser and the notice stays as it was', async () => {
+    await signIn(BILLING_ME_NONE);
+    backend.checkoutEmbedded.mockResolvedValue({ ok: true, data: { clientSecret: 'cs_test_secret', embedUrl: 'https://api.hellonexus.com/billing/embed' } });
+    render(<><AppBillingEmbed /><WingmanCloudGate unavailable={{ reason: 'not_entitled', resetsAt: null }} onOpenBilling={() => {}} /></>);
+    await act(async () => { fireEvent.click(subscribeButton() as HTMLElement); });
+
+    expect(backend.checkoutEmbedded).toHaveBeenCalledExactlyOnceWith('pro', BILLING_CONFIG.termsVersion);
+    expect(document.querySelector('iframe')?.getAttribute('src')).toBe('https://api.hellonexus.com/billing/embed#cs=cs_test_secret');
+    expect(backend.openHosted).not.toHaveBeenCalled();
+    expect(screen.queryByText('account.billing.wait.title')).toBeNull();
+    expect(subscribeButton()).not.toBeNull();
   });
 
   it('stopping the wait brings Subscribe back', async () => {

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { BillingBackend, BillingConfig, BillingMe, BillingResult, BillingSurface } from '../../../../api/billingBackend';
+import type { BillingBackend, BillingConfig, BillingEmbedSession, BillingMe, BillingResult, BillingSurface } from '../../../../api/billingBackend';
 import {
   BILLING_CONFIG, BILLING_CONFIG_TRIAL, BILLING_INVOICES, BILLING_ME_ACTIVE, BILLING_ME_CANCELED, BILLING_ME_CANCELING,
   BILLING_ME_COMPLIMENTARY, BILLING_ME_COMPLIMENTARY_SUBSCRIBED, BILLING_ME_EXHAUSTED, BILLING_ME_NONE, BILLING_ME_PAST_DUE,
@@ -8,6 +8,7 @@ import {
 } from '../../../../api/billingMock';
 import { ToastProvider } from '../../../common/Toast/Toast';
 import { AccountBillingSection } from './AccountBillingSection';
+import { BillingEmbedHost } from './BillingEmbedModal';
 import { useBillingAccess, type BillingCheckoutReturn } from './useBillingAccess';
 import { BILLING_POLL_INTERVAL_MS, BILLING_POLL_TIMEOUT_MS } from './billingPoll';
 
@@ -29,10 +30,13 @@ function makeBackend(me: BillingMe, surface: BillingSurface = 'app') {
     getConfig: vi.fn(async () => BILLING_CONFIG),
     getMe: vi.fn(async (): Promise<BillingResult<BillingMe>> => ok(me)),
     checkout: vi.fn(async () => ok({ url: CHECKOUT_URL })),
+    // An api without the embedded mode, so these tests run the Stripe-hosted flow; the in-page form has its own below.
+    checkoutEmbedded: vi.fn(async (): Promise<BillingResult<BillingEmbedSession>> => fail(400, null)),
     cancel: vi.fn(async (): Promise<BillingResult<BillingMe>> => ok(BILLING_ME_CANCELING)),
     resume: vi.fn(async (): Promise<BillingResult<BillingMe>> => ok(BILLING_ME_ACTIVE)),
     withdraw: vi.fn(async (): Promise<BillingResult<BillingMe>> => ok(BILLING_ME_NONE)),
     paymentMethod: vi.fn(async () => ok({ url: PORTAL_URL })),
+    paymentMethodEmbedded: vi.fn(async (): Promise<BillingResult<BillingEmbedSession>> => fail(400, null)),
     listInvoices: vi.fn(async () => BILLING_INVOICES),
     openHosted: vi.fn(),
     openDocument: vi.fn(),
@@ -48,8 +52,13 @@ interface RenderOptions {
 function Harness({ backend, checkoutReturn = null, show = true }: { backend: BillingBackend; checkoutReturn?: BillingCheckoutReturn | null; show?: boolean }) {
   const { access, controller } = useBillingAccess(backend, 'acct-1', checkoutReturn);
   if (access.status !== 'on') return <div data-testid="no-billing">{access.status}</div>;
-  if (!show) return <div data-testid="other-tab" />;
-  return <AccountBillingSection backend={backend} billing={access} controller={controller} checkoutReturn={checkoutReturn} />;
+  if (!show) return <><BillingEmbedHost access={access} controller={controller} /><div data-testid="other-tab" /></>;
+  return (
+    <>
+      <BillingEmbedHost access={access} controller={controller} />
+      <AccountBillingSection backend={backend} billing={access} controller={controller} checkoutReturn={checkoutReturn} />
+    </>
+  );
 }
 
 const flush = async () => { for (let i = 0; i < 4; i += 1) await act(async () => {}); };
@@ -392,6 +401,85 @@ describe('AccountBillingSection subscribe', () => {
 
     expect(backend.openHosted).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('account.error.generic');
+  });
+});
+
+describe('AccountBillingSection in-page form', () => {
+  const EMBED: BillingEmbedSession = { clientSecret: 'cs_test_secret', embedUrl: 'https://api.hellonexus.com/billing/embed' };
+  const SRC = 'https://api.hellonexus.com/billing/embed#cs=cs_test_secret';
+  const frame = () => document.querySelector('iframe');
+  const done = () => act(() => {
+    window.dispatchEvent(new MessageEvent('message', { origin: 'https://api.hellonexus.com', source: frame()?.contentWindow, data: { type: 'nexus-billing', state: 'complete' } }));
+  });
+
+  it.each(['app', 'web'] as const)('%s: one click on Subscribe opens Checkout over the page, with no browser, no navigation and the offer still behind it', async (surface) => {
+    const backend = makeBackend(BILLING_ME_NONE, surface);
+    backend.checkoutEmbedded.mockResolvedValue(ok(EMBED));
+    await renderSection(backend);
+    await act(async () => { fireEvent.click(subscribeButton()); });
+
+    expect(backend.checkoutEmbedded).toHaveBeenCalledExactlyOnceWith('pro', '2026-12-01');
+    expect(frame()?.getAttribute('src')).toBe(SRC);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('account.billing.embed.title {"plan":"Nexus Pro"}');
+    expect(backend.openHosted).not.toHaveBeenCalled();
+    expect(backend.checkout).not.toHaveBeenCalled();
+    expect(screen.queryByText('account.billing.wait.title')).toBeNull();
+    expect(subscribeButton()).toBeEnabled();
+  });
+
+  it('the form reporting done closes it and shows the plan activating, then the subscription once the account has it', async () => {
+    const backend = makeBackend(BILLING_ME_NONE);
+    backend.checkoutEmbedded.mockResolvedValue(ok(EMBED));
+    await renderSection(backend);
+    vi.useFakeTimers();
+    await act(async () => { fireEvent.click(subscribeButton()); });
+    done();
+
+    expect(frame()).toBeNull();
+    expect(screen.getByText('account.billing.activating')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'account.billing.wait.reopen' })).toBeNull();
+
+    backend.getMe.mockResolvedValue(ok(BILLING_ME_ACTIVE));
+    await act(async () => { await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS); });
+    expect(screen.getByText('account.billing.status.active')).toBeInTheDocument();
+  });
+
+  it('Cancel closes the form and leaves the offer as it was', async () => {
+    const backend = makeBackend(BILLING_ME_NONE);
+    backend.checkoutEmbedded.mockResolvedValue(ok(EMBED));
+    await renderSection(backend);
+    await act(async () => { fireEvent.click(subscribeButton()); });
+    await act(async () => { fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'confirm.cancel' })); });
+
+    expect(frame()).toBeNull();
+    expect(subscribeButton()).toBeEnabled();
+    expect(screen.queryByText('account.billing.wait.title')).toBeNull();
+  });
+
+  it('the form stays open over another tab of the page', async () => {
+    const backend = makeBackend(BILLING_ME_NONE);
+    backend.checkoutEmbedded.mockResolvedValue(ok(EMBED));
+    const view = await renderSection(backend);
+    await act(async () => { fireEvent.click(subscribeButton()); });
+    view.show(false);
+    expect(frame()?.getAttribute('src')).toBe(SRC);
+  });
+
+  it('Change card opens its form over the page and reads the account when it is done', async () => {
+    const backend = makeBackend(BILLING_ME_ACTIVE);
+    backend.paymentMethodEmbedded.mockResolvedValue(ok(EMBED));
+    await renderSection(backend);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'account.billing.changeCard' })); });
+
+    expect(frame()?.getAttribute('src')).toBe(SRC);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('account.billing.changeCard');
+    expect(backend.paymentMethod).not.toHaveBeenCalled();
+    expect(backend.openHosted).not.toHaveBeenCalled();
+
+    const reads = backend.getMe.mock.calls.length;
+    await done();
+    expect(frame()).toBeNull();
+    expect(backend.getMe).toHaveBeenCalledTimes(reads + 1);
   });
 });
 

@@ -18,7 +18,7 @@
 import { clearAccountHint } from './accountHint';
 import {
   billingErrorCode,
-  type BillingBackend, type BillingConfig, type BillingInvoice, type BillingMe, type BillingResult, type BillingUrl,
+  type BillingBackend, type BillingConfig, type BillingEmbedSession, type BillingInvoice, type BillingMe, type BillingResult, type BillingUrl,
 } from './billingBackend';
 import type {
   AccountBuild, AccountCheck, AccountDeviceItem, AuthAccount, AuthAvatar, AuthBackend, AuthDeleteResponse, AuthDeviceUpsertResponse, AuthEnvelope,
@@ -705,6 +705,9 @@ export const directBillingBackend: BillingBackend = {
   checkout: async (planId, acceptedTermsVersion) =>
     toBillingResult<BillingUrl>(await authedRequest('/billing/checkout', 'POST', { json: { planId, surface: BILLING_SURFACE, acceptedTermsVersion } })),
 
+  checkoutEmbedded: async (planId, acceptedTermsVersion) =>
+    toBillingResult<BillingEmbedSession>(await authedRequest('/billing/checkout', 'POST', { json: { planId, surface: BILLING_SURFACE, acceptedTermsVersion, ui: 'embedded' } })),
+
   cancel: async () => toBillingResult<BillingMe>(await authedRequest('/billing/cancel', 'POST')),
 
   resume: async () => toBillingResult<BillingMe>(await authedRequest('/billing/resume', 'POST')),
@@ -713,6 +716,9 @@ export const directBillingBackend: BillingBackend = {
 
   paymentMethod: async () =>
     toBillingResult<BillingUrl>(await authedRequest('/billing/payment-method', 'POST', { json: { surface: BILLING_SURFACE } })),
+
+  paymentMethodEmbedded: async () =>
+    toBillingResult<BillingEmbedSession>(await authedRequest('/billing/payment-method', 'POST', { json: { surface: BILLING_SURFACE, ui: 'embedded' } })),
 
   listInvoices: async () => {
     const res = await authedRequest('/billing/invoices', 'GET');
