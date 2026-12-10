@@ -143,7 +143,11 @@ export type DeckAction =
     }
   // Full native audio playback - see the service's AudioFilePlayer. volume is
   // 0-100; absent means the platform default.
-  | { type: 'playAudio'; path: string; volume?: number };
+  | { type: 'playAudio'; path: string; volume?: number }
+  // Soundpad (Windows) over its remote-control pipe. soundIndex is 1-based in
+  // Soundpad's "All sounds" list; path is that sound's file, so the service
+  // re-finds a sound whose index shifted.
+  | { type: 'soundpad'; op: 'play' | 'stop'; soundIndex?: number; path?: string };
 
 export type DeckActionType = DeckAction['type'];
 

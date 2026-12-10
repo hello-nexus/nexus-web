@@ -16,7 +16,7 @@ import {
 import { getDeckPreset } from '../../../api/deck';
 import { useStreamDecks } from '../../../hooks/useStreamDecks';
 import {
-  ActionEditor, DeckEditContext, NESTED_KINDS, type DeckPickerKind,
+  ActionEditor, DeckEditContext, NESTED_KINDS, kindsForPlatform, type DeckPickerKind,
 } from '../../../panel/widgets/deck/DeckKeyInspector';
 import { HotkeyRecorder } from '../../../panel/widgets/deck/HotkeyRecorder';
 import {
@@ -311,7 +311,7 @@ function NewHotkeyForm({ bindings, platform, error, nameOf, onCancel, onSave }: 
     <SettingsSection title={t('hotkeys.new.title')}>
       <DeckEditContext.Provider value={editContext}>
         <div className={styles.form}>
-          <ActionEditor action={action} onChange={setAction} showType allowed={GLOBAL_KINDS} desktopEditor />
+          <ActionEditor action={action} onChange={setAction} showType allowed={kindsForPlatform(GLOBAL_KINDS, platform)} desktopEditor />
         </div>
       </DeckEditContext.Provider>
       <SettingRow label={t('hotkeys.new.label')}>

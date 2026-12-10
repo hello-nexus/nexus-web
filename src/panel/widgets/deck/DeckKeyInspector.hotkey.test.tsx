@@ -15,6 +15,7 @@ vi.mock('../../../api/service', () => ({
   isDirectActive: () => false,
   isRelayActive: () => false,
   pickSystemPath: vi.fn(),
+  pingService: vi.fn(() => Promise.resolve(null)),
 }));
 vi.mock('../../../api/hotkeys', async importActual => ({
   ...(await importActual<typeof import('../../../api/hotkeys')>()),

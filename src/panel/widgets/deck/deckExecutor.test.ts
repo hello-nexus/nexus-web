@@ -286,6 +286,24 @@ describe('executeDeckAction → playAudio', () => {
   });
 });
 
+describe('executeDeckAction → soundpad', () => {
+  beforeEach(() => { postService.mockClear(); });
+
+  it('posts the bound index and file to the Soundpad play route', async () => {
+    await executeDeckAction({ type: 'soundpad', op: 'play', soundIndex: 4, path: 'C:\\s\\horn.mp3' });
+    expect(postService).toHaveBeenCalledWith('/system/soundpad/play', { index: 4, path: 'C:\\s\\horn.mp3' });
+  });
+
+  it('posts stop to the Soundpad stop route', async () => {
+    await executeDeckAction({ type: 'soundpad', op: 'stop' });
+    expect(postService).toHaveBeenCalledWith('/system/soundpad/stop', {});
+  });
+
+  it('is not privileged, so a panel runs it directly', () => {
+    expect(isPrivilegedDeckAction({ type: 'soundpad', op: 'play', soundIndex: 1 })).toBe(false);
+  });
+});
+
 describe('isPrivilegedDeckAction', () => {
   it('is true for each desktop-token-only action type', () => {
     expect(isPrivilegedDeckAction({ type: 'openFile', path: '' })).toBe(true);

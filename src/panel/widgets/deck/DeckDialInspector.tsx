@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
 import { useDraggable } from '@dnd-kit/core';
 import { Button } from '../../../components/common/Button/Button';
@@ -12,10 +12,11 @@ import { IconPicker } from '../common/IconPicker';
 import { canEditFreeText } from '../../types';
 import type { PanelSurface } from '../../types';
 import {
-  ActionEditor, DeckEditContext, canBindGlobalHotkey, Field, NESTED_KINDS, SelectField, SwatchRow, kindsForTarget, useDisplayOptions, useMonitoringPicker, useServiceOptions,
+  ActionEditor, DeckEditContext, canBindGlobalHotkey, Field, NESTED_KINDS, SelectField, SwatchRow, kindsForPlatform, kindsForTarget, useDisplayOptions, useMonitoringPicker, useServiceOptions,
   defaultActionFor,
 } from './DeckKeyInspector';
 import { DeckHotkeyField } from './DeckHotkeyField';
+import { useServicePlatform } from '../../../hooks/useServicePlatform';
 import { DECK_ICONS } from './deckIcons';
 import {
   DIAL_PICKER_CATEGORIES, MAX_DIAL_STACK, assignDialAction, dialAutoIconName, dialEntryAt, isDialStack, stackAddEntry,
@@ -198,7 +199,9 @@ function CustomDialFields({ action, onChange, target, surface, desktopEditor, ho
   hotkeys: boolean;
 }) {
   const { t } = useTranslation();
-  const allowed = kindsForTarget(NESTED_KINDS, target.kind);
+  const { platform: knownPlatform } = useContext(DeckEditContext);
+  const pingedPlatform = useServicePlatform(knownPlatform === undefined);
+  const allowed = kindsForPlatform(kindsForTarget(NESTED_KINDS, target.kind), knownPlatform ?? pingedPlatform);
   const set = (slot: typeof CUSTOM_SLOTS[number], next: DeckAction | undefined) => {
     const copy = { ...action };
     if (next) copy[slot] = next;
