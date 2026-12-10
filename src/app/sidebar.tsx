@@ -21,7 +21,7 @@ import styles from '../App.module.scss';
 
 const WORDMARK_HEIGHT = 16;
 // The collapsed rail's badge: a little wider than the mark, hanging off its lower edge inside the brand row.
-const RAIL_BADGE_HEIGHT = 15;
+const RAIL_BADGE_HEIGHT = 16;
 // Lifts the gold off the mark it overlaps. Inline: a design-locked artwork value, not a theme surface.
 const RAIL_BADGE_SHADOW = 'drop-shadow(0 .5px 1px rgba(0,0,0,.5))';
 

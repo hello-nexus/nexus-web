@@ -66,7 +66,7 @@ describe('SidebarBrand PRO badge', () => {
     await signIn(BILLING_ME_ACTIVE);
     const { container } = renderBrand(true);
     const svg = badge();
-    expect(svg?.getAttribute('height')).toBe('15');
+    expect(svg?.getAttribute('height')).toBe('16');
     const button = screen.getByRole('button', { name: 'Apps' });
     expect(button).not.toContainElement(svg as unknown as HTMLElement);
     expect(button.innerHTML).toBe(markBefore);
