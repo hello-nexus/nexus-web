@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildPanelDevices, isTurnedOffPlainMonitor, titanIiLcdNames } from './usePanelDevices';
 import type { PanelDeviceRecord } from '../api/panel';
+import { SIMULATED_SCREEN_CATALOG } from '../lib/simulatedScreenCatalog';
 
 const LABELS = {
   simulated: 'Simulated',
@@ -107,6 +108,15 @@ describe('buildPanelDevices promoted-monitor branding', () => {
       expect(device.iconSrc).toBe('/assets/devices/hyte.svg');
       expect(device.experimental).toBeUndefined();
     }
+  });
+
+  it('brands the Horizon from its PnP identity with the generic monitor icon', () => {
+    const record = xeneonRecord('IPA 0100');
+    record.capabilities = { ...record.capabilities, family: 'horizon', touch: true };
+    const device = firstDevice(record);
+    expect(device.name).toBe('Horizon');
+    expect(device.iconSrc).toBe('/assets/devices/monitor.svg');
+    expect(device.experimental).toBeUndefined();
   });
 
   it('brands the iCUE LINK 5" LCD from its PnP identity, as a TITAN II LCD when that pump is on the hub', () => {
@@ -310,6 +320,23 @@ describe('buildPanelDevices streamed panels', () => {
       simulatedPanels: [],
       labels: LABELS,
     })).toHaveLength(0);
+  });
+});
+
+describe('buildPanelDevices simulated Horizon', () => {
+  it('lists it as a generic touch panel carrying its family', () => {
+    const sim = SIMULATED_SCREEN_CATALOG.find(s => s.id === 'horizon')!;
+    const [device] = buildPanelDevices({ curatedDevices: [], phoneSessions: [], records: [], status: null, simulatedPanels: [sim], labels: LABELS });
+
+    expect(device).toMatchObject({
+      id: 'simulated:horizon',
+      connectionKind: 'simulated',
+      family: 'horizon',
+      runtimeSurface: 'monitor',
+      iconSrc: '/assets/devices/monitor.svg',
+      modalKind: 'panel-editor',
+    });
+    expect(device.capabilities).toMatchObject({ displayControls: false, launchClose: false, layout: true, touch: true });
   });
 });
 

@@ -60,8 +60,14 @@
 
 // Radius tokens in one place.
 @mixin kit-radius($card, $el: $card, $pill: $el) {
-  --skin-card-radius: #{$card};
-  --panel-card-radius: #{$card};
+  // A zero radius stays a plain 0 rather than a calc product.
+  @if $card == 0 {
+    --skin-card-radius: #{$card};
+    --panel-card-radius: #{$card};
+  } @else {
+    --skin-card-radius: calc(#{$card} * var(--panel-radius-factor, 1));
+    --panel-card-radius: calc(#{$card} * var(--panel-radius-factor, 1));
+  }
   --panel-element-radius: #{$el};
   --radius-sm: #{$el};
   --radius: #{$el};

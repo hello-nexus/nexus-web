@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { buildPanelTheme, buildPanelThemeVars } from './panelTheme';
 import type { PanelDeviceRecord } from '../../api/panel';
 import type { Preferences } from '../../api/profiles';
+import { HORIZON_FAMILY, PANEL_FAMILY_DEFAULT_WIDGET_PADDING } from '../types';
 
 const y70 = (over: Partial<PanelDeviceRecord> = {}): PanelDeviceRecord => ({
   id: 'dev1',
@@ -11,6 +12,33 @@ const y70 = (over: Partial<PanelDeviceRecord> = {}): PanelDeviceRecord => ({
   capabilities: { surface: 'y70' },
   ...over,
 } as PanelDeviceRecord);
+
+describe('buildPanelTheme widget padding default', () => {
+  const horizon = (over: Partial<PanelDeviceRecord> = {}) => y70({ capabilities: { surface: 'monitor', family: 'horizon' }, ...over });
+
+  it('starts the Horizon at its family default when nothing is stored', () => {
+    expect(buildPanelTheme(null, horizon()).widgetPadding).toBe(PANEL_FAMILY_DEFAULT_WIDGET_PADDING[HORIZON_FAMILY]);
+    expect(buildPanelTheme(null, horizon({ widgetPadding: null as unknown as undefined })).widgetPadding).toBe(150);
+  });
+
+  it('takes the family from the caller for a simulator record with no capabilities', () => {
+    const sim = y70({ capabilities: undefined as unknown as PanelDeviceRecord['capabilities'] });
+    expect(buildPanelTheme(null, sim, HORIZON_FAMILY).widgetPadding).toBe(PANEL_FAMILY_DEFAULT_WIDGET_PADDING[HORIZON_FAMILY]);
+    expect(buildPanelTheme(null, sim).widgetPadding).toBe(100);
+    expect(buildPanelTheme(null, { ...sim, widgetPadding: 75 }, HORIZON_FAMILY).widgetPadding).toBe(75);
+  });
+
+  it('never overrides a stored value, including the stock one', () => {
+    expect(buildPanelTheme(null, horizon({ widgetPadding: 100 })).widgetPadding).toBe(100);
+    expect(buildPanelTheme(null, horizon({ widgetPadding: 0 })).widgetPadding).toBe(0);
+    expect(buildPanelTheme(null, horizon({ widgetPadding: 200 })).widgetPadding).toBe(200);
+  });
+
+  it('leaves every other family at the stock default', () => {
+    expect(buildPanelTheme(null, y70()).widgetPadding).toBe(100);
+    expect(buildPanelTheme(null, y70({ capabilities: { surface: 'monitor', family: 'xeneon-edge' } })).widgetPadding).toBe(100);
+  });
+});
 
 describe('buildPanelTheme', () => {
   it('falls back to the theme backdrop with nothing to read', () => {

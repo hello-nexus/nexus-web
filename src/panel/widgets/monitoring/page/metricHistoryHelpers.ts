@@ -41,7 +41,7 @@ export function appsSeriesParamFor(metric: HistoryMetric): string {
   }
 }
 
-export type RangeKey = '30m' | '3h' | '24h' | '3d' | '7d' | 'custom';
+export type RangeKey = '30m' | '3h' | '24h' | '3d' | '7d' | '30d' | '90d' | '6mo' | '1y' | 'custom';
 export type PresetKey = Exclude<RangeKey, 'custom'>;
 
 const MINUTE_MS = 60_000;
@@ -60,7 +60,17 @@ export const RANGE_OPTIONS: readonly RangeOption[] = [
   { key: '24h', windowMs: DAY_MS, labelKey: 'monitoring.history.range.24h' },
   { key: '3d', windowMs: 3 * DAY_MS, labelKey: 'monitoring.history.range.3d' },
   { key: '7d', windowMs: 7 * DAY_MS, labelKey: 'monitoring.history.range.7d' },
+  { key: '30d', windowMs: 30 * DAY_MS, labelKey: 'monitoring.history.range.30d' },
+  { key: '90d', windowMs: 90 * DAY_MS, labelKey: 'monitoring.history.range.90d' },
+  // These two presets equal the service's longest retention choices.
+  { key: '6mo', windowMs: 182 * DAY_MS, labelKey: 'monitoring.history.range.6mo' },
+  { key: '1y', windowMs: 365 * DAY_MS, labelKey: 'monitoring.history.range.1y' },
 ];
+
+/** The presets that fit inside the service's history retention. */
+export function rangeOptionsWithin(retentionDays: number): readonly RangeOption[] {
+  return RANGE_OPTIONS.filter(o => o.windowMs <= retentionDays * DAY_MS);
+}
 
 const DEFAULT_RANGE_KEY: PresetKey = '30m';
 
@@ -306,11 +316,22 @@ export function viewportReducer(state: ViewportState, action: ViewportAction): V
   }
 }
 
-/** X-axis tick label granularity appropriate to the visible window width. */
-export function xTickFormatForWindow(windowMs: number, timeFormat: TimeFormat, dateFormat: DateFormat): (t: number) => string {
+// A span past this many days is long enough that month and day alone are ambiguous.
+const YEAR_LABEL_SPAN_DAYS = 180;
+const YEAR_DATE_OPTS: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'short', day: 'numeric' };
+
+/** True when date labels over [fromMs, toMs] need a year: a long span or a year boundary inside it. */
+export function spanNeedsYear(fromMs: number, toMs: number): boolean {
+  return toMs - fromMs > YEAR_LABEL_SPAN_DAYS * DAY_MS || new Date(fromMs).getFullYear() !== new Date(toMs).getFullYear();
+}
+
+/** X-axis tick label granularity appropriate to the visible window width.
+ *  `withYear` adds the year to date ticks (see spanNeedsYear). */
+export function xTickFormatForWindow(windowMs: number, timeFormat: TimeFormat, dateFormat: DateFormat, withYear = false): (t: number) => string {
   const hour12 = resolveHour12(timeFormat);
   if (windowMs <= DAY_MS) return (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12 });
   if (windowMs < 7 * DAY_MS) return (t: number) => new Date(t).toLocaleDateString(undefined, { weekday: 'short', hour: 'numeric', hour12 });
+  if (withYear) return (t: number) => formatDate(new Date(t), dateFormat, { variant: 'year', system: YEAR_DATE_OPTS });
   return (t: number) => formatDate(new Date(t), dateFormat, { variant: 'short', system: { month: 'short', day: 'numeric' } });
 }
 
@@ -406,13 +427,16 @@ export function findFpsSessionAt<T extends MaskableFpsSession>(sessions: readonl
   return sessions.find(s => t >= s.startedUtcMs && (s.inProgress === true || t <= s.endedUtcMs)) ?? null;
 }
 
-/** Drops every fps point that falls outside every known session's range. */
+/** Drops every fps point that falls outside every known session's range.
+ *  Points before `completeFromMs` (the sessions list was cut at a limit there)
+ *  are kept, since no session list can rule them out. */
 export function maskFpsPointsToSessions(
   points: readonly MetricHistoryPoint[],
   sessions: readonly MaskableFpsSession[],
+  completeFromMs: number | null = null,
 ): MetricHistoryPoint[] {
   if (sessions.length === 0) return [];
-  return points.filter(p => findFpsSessionAt(sessions, p.t) !== null);
+  return points.filter(p => (completeFromMs !== null && p.t < completeFromMs) || findFpsSessionAt(sessions, p.t) !== null);
 }
 
 /**
@@ -607,7 +631,8 @@ const BRUSH_LABEL_DAY_OPTS: Intl.DateTimeFormatOptions = { month: 'short', day: 
  * both edges fall on the same calendar day; a short localized day is set on
  * both when they don't (a strip spanning midnight would otherwise show two
  * same-looking times with no way to tell them apart) - TimelineBrush renders
- * it as a badge stacked above the time.
+ * it as a badge stacked above the time. A strip over half a year or across a
+ * year boundary adds the year to that day.
  */
 export function formatBrushEdgeLabels(startMs: number, endMs: number, timeFormat: TimeFormat, dateFormat: DateFormat, locale?: string): [TimelineBrushEdgeLabel, TimelineBrushEdgeLabel] {
   const start = new Date(startMs);
@@ -615,9 +640,10 @@ export function formatBrushEdgeLabels(startMs: number, endMs: number, timeFormat
   const sameDay = start.getFullYear() === end.getFullYear()
     && start.getMonth() === end.getMonth()
     && start.getDate() === end.getDate();
+  const withYear = spanNeedsYear(startMs, endMs);
   const label = (d: Date): TimelineBrushEdgeLabel => ({
     time: d.toLocaleString(locale, { ...BRUSH_LABEL_TIME_OPTS, hour12: hour12OptionFor(timeFormat) }),
-    ...(sameDay ? {} : { day: formatDate(d, dateFormat, { variant: 'short', locale, system: BRUSH_LABEL_DAY_OPTS }) }),
+    ...(sameDay ? {} : { day: formatDate(d, dateFormat, withYear ? { variant: 'year', locale, system: YEAR_DATE_OPTS } : { variant: 'short', locale, system: BRUSH_LABEL_DAY_OPTS }) }),
   });
   return [label(start), label(end)];
 }

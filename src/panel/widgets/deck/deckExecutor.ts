@@ -286,6 +286,7 @@ async function runNexus(a: DeckNexusAction): Promise<void> {
     // The Nexus window and the performance overlay belong to the desktop; a touch widget has no route to them.
     case 'toggleWindow':
     case 'perfOverlayToggle':
+    case 'perfOverlayNextPreset':
       return;
     case 'lightingPreset':
       if (a.presetId) await activateLayoutPreset(a.presetId);

@@ -2,12 +2,15 @@ import { fetchService, isTunnelActive, postServiceFormResult, putService } from 
 
 export type RyujinRotation = 0 | 90;
 export type RyujinSensorCount = 2 | 3;
-export type RyujinScreenMode = 'monitor' | 'image';
+/** The White Edition has no hardware-monitor screen: its non-image mode is the built-in animation, 'default'. */
+export type RyujinScreenMode = 'monitor' | 'image' | 'default';
 export type RyujinUploadPhase = 'idle' | 'uploading' | 'done' | 'failed';
 
 export interface RyujinDisplayState {
   isConnected: boolean;
-  /** 10-100. */
+  /** Which screen the service drives: the Extreme (readings, rotation) or the White Edition (stored GIF, brightness). */
+  model?: 'extreme' | 'white';
+  /** The brightness the screen last reported, else the stored setting. */
   brightness: number;
   rotation: number;
   sensorCount: RyujinSensorCount;
@@ -35,6 +38,9 @@ export interface RyujinDisplayPatch {
   slots?: string[];
   screenMode?: RyujinScreenMode;
 }
+
+/** The message the service gives when a pick is refused because no cooler is attached. */
+export const RYUJIN_NO_COOLER = 'noCooler';
 
 export const RYUJIN_MIN_BRIGHTNESS = 10;
 export const RYUJIN_MAX_BRIGHTNESS = 100;

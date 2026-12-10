@@ -24,6 +24,7 @@ vi.mock('../../../hooks/useLightingSync', async (importOriginal) => ({
 }));
 vi.mock('../../../hooks/useMultiplexSocket', () => ({
   useTopicCallback: vi.fn(),
+  useMultiplex: () => null,
   useTopic: vi.fn(() => null),
 }));
 vi.mock('../../../hooks/useLightingFrames', () => ({

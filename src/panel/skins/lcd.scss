@@ -15,7 +15,7 @@
   --skin-ink: var(--skin-deep);
   --skin-ink-rgb: var(--skin-deep-rgb);
   --skin-dim: rgba(var(--skin-deep-rgb), 0.92);
-  --skin-card-radius: 4px;
+  --skin-card-radius: calc(4px * var(--panel-radius-factor, 1));
   --skin-card-image: none;
   --skin-card-frame: inset 0 0 0 2px var(--skin-ink);
   --skin-text-shadow: none;
@@ -38,7 +38,7 @@
   --radius: 2px;
   --radius-lg: 4px;
   --radius-pill: 1px;
-  --panel-card-radius: 4px;
+  --panel-card-radius: calc(4px * var(--panel-radius-factor, 1));
   --panel-element-radius: 2px;
 }
 // Backlight on: the cell glows in the accent hue inside a dark bezel, and the

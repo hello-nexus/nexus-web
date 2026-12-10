@@ -45,6 +45,8 @@ export interface PopoverProps {
   manageFocus?: boolean;
   /** With portal and a top or bottom placement: the distance, px, between the anchor and the popover on whichever side it opens. Defaults to the standard gap. */
   gap?: number;
+  /** Called once per open, when the popover can take focus: at once inline, or after a portaled one has measured its position. */
+  onPositioned?: () => void;
 }
 
 // Matches the inline placement offsets in Popover.module.scss.
@@ -96,6 +98,7 @@ export function Popover({
   shrinkToBounds = false,
   manageFocus = false,
   gap = GAP,
+  onPositioned,
 }: PopoverProps) {
   const popoverRef = useRef<HTMLDivElement | null>(null);
   // Set by a press that React routes through this popover's tree, which includes a popover portaled out of it
@@ -138,6 +141,16 @@ export function Popover({
   useLayoutEffect(() => {
     if (open && portal) reposition();
   }, [open, portal, reposition]);
+
+  const onPositionedRef = useRef(onPositioned);
+  useEffect(() => { onPositionedRef.current = onPositioned; }, [onPositioned]);
+  const positionedRef = useRef(false);
+  useEffect(() => {
+    if (!open) { positionedRef.current = false; return; }
+    if (positionedRef.current || (portal && !coords)) return;
+    positionedRef.current = true;
+    onPositionedRef.current?.();
+  }, [open, portal, coords]);
 
   useEffect(() => {
     if (!open || !portal) return;

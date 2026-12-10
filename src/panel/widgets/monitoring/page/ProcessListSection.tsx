@@ -11,6 +11,7 @@ import { useUnitPrefs } from '../../../../hooks/useUiSettings';
 import type { PrivacySession } from '../../../../api/monitoringPrivacy';
 import { PRIVACY_ICONS, formatPrivacyTime, privacyIndicatorsForProcess, type PrivacyIndicator } from './privacyHelpers';
 import { useStableRanking } from './useStableRanking';
+import { SPARKLINE_SAMPLES } from './shared';
 import { ProcessIcon } from './ProcessIcon';
 import type { RankableItem, SortMode } from './processRanking';
 import styles from './ProcessListSection.module.scss';
@@ -75,10 +76,6 @@ export interface ProcessListSectionProps {
   valueMinWidth?: string;
 }
 
-// Exported so appWindowHelpers.ts's flat-history fallback can size itself to
-// match - a shorter flat array would let this component's own left-zero-pad
-// (values.length < sampleCount) draw a fake ramp instead of a flat line.
-export const SPARKLINE_SAMPLES = 30;
 
 // Stable identity for a caller that omits privacySessions - a fresh `[]`
 // literal as the destructuring default would recreate itself every render,

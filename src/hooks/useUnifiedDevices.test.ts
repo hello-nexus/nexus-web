@@ -665,3 +665,21 @@ describe('flexShortName', () => {
     expect(flexShortName('Lian Li P28 V2')).toBe('Lian Li P28 V2');
   });
 });
+
+describe('useUnifiedDevices - Ryujin III short names', () => {
+  it.each([
+    ['ASUS ROG Ryujin III Extreme', 'ROG Ryujin III Extreme'],
+    ['ASUS ROG Ryujin III White Edition', 'ROG Ryujin III White Edition'],
+  ])('shows %s without the brand prefix', (serviceName, short) => {
+    mockUseDevices.mockReturnValue({
+      devices: [makeHandlerRow({ id: 'asus-ryujin-extreme', name: serviceName, category: 'cooler', connected: true })],
+      controlDevice: vi.fn(),
+    });
+    mockUseStreamDecks.mockReturnValue({ decks: [] });
+
+    const { result } = renderHook(() => useUnifiedDevices(true));
+    const entry = result.current.unified.find(d => d.curatedId === 'asus-ryujin-extreme');
+
+    expect(entry?.shortName).toBe(short);
+  });
+});

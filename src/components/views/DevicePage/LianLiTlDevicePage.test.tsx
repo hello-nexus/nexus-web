@@ -76,6 +76,90 @@ describe('LianLiTlDevicePage motherboard ARGB', () => {
   });
 });
 
+describe('LianLiTlDevicePage motherboard ARGB header', () => {
+  const sources = [{ id: 'openrgb-1', name: 'Header 1' }, { id: 'openrgb-2', name: 'Header 2' }];
+  const toggle = () => screen.getByRole('switch', { name: 'devices.motherboardArgb.label' });
+  const picker = () => screen.queryByRole('button', { name: 'devices.lianli.argbSyncSource' });
+  const renderWith = async (extra: Record<string, unknown>) => {
+    mockGet.mockResolvedValue({ ...lighting, argbSyncSources: sources, ...extra });
+    await act(async () => { render(<LianLiTlDevicePage />); });
+  };
+
+  it('with no header saved, switching on shows the picker and the pick turns sync on', async () => {
+    await renderWith({});
+    expect(picker()).not.toBeInTheDocument();
+    fireEvent.click(toggle());
+    expect(picker()).toHaveTextContent('devices.lianli.argbSyncChoose');
+    expect(mockSet).not.toHaveBeenCalled();
+    fireEvent.click(picker()!);
+    await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Header 2' })); });
+    expect(mockSet).toHaveBeenCalledWith({ argbSync: true, argbSyncSource: 'openrgb-2' });
+    expect(toggle()).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('with a header saved, switching on sends it along', async () => {
+    await renderWith({ argbSyncSource: 'openrgb-1' });
+    await act(async () => { fireEvent.click(toggle()); });
+    expect(mockSet).toHaveBeenCalledWith({ argbSync: true, argbSyncSource: 'openrgb-1' });
+  });
+
+  it('with sync already on and no header saved, the picker is shown to choose one', async () => {
+    await renderWith({ argbSync: true });
+    expect(picker()).toHaveTextContent('devices.lianli.argbSyncChoose');
+  });
+
+  it('changing the header while on saves the new one', async () => {
+    await renderWith({ argbSync: true, argbSyncSource: 'openrgb-1' });
+    fireEvent.click(picker()!);
+    await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Header 2' })); });
+    expect(mockSet).toHaveBeenCalledWith({ argbSync: true, argbSyncSource: 'openrgb-2' });
+  });
+
+  it('offers no empty "choose" row, so nothing can save an empty header', async () => {
+    await renderWith({ argbSync: true });
+    fireEvent.click(picker()!);
+    expect(screen.queryByRole('option', { name: 'devices.lianli.argbSyncChoose' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+    expect(mockSet).not.toHaveBeenCalled();
+  });
+
+  it('a refused toggle save reverts the switch', async () => {
+    mockSet.mockResolvedValue(null);
+    await renderWith({ argbSyncSources: [] });
+    await act(async () => { fireEvent.click(toggle()); });
+    expect(mockSet).toHaveBeenCalledWith({ argbSync: true });
+    expect(toggle()).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('a refused header change reverts the picker to the saved header', async () => {
+    mockSet.mockResolvedValue(null);
+    await renderWith({ argbSync: true, argbSyncSource: 'openrgb-1' });
+    fireEvent.click(picker()!);
+    await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Header 2' })); });
+    expect(mockSet).toHaveBeenCalledWith({ argbSync: true, argbSyncSource: 'openrgb-2' });
+    expect(picker()).toHaveTextContent('Header 1');
+  });
+
+  it('locks the switch and the picker while a save is in flight', async () => {
+    let finish: (v: unknown) => void = () => undefined;
+    mockSet.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    await renderWith({ argbSync: true, argbSyncSource: 'openrgb-1' });
+    fireEvent.click(picker()!);
+    await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Header 2' })); });
+    expect(toggle()).toBeDisabled();
+    expect(picker()).toBeDisabled();
+    await act(async () => { finish({ success: true }); });
+    expect(toggle()).not.toBeDisabled();
+  });
+
+  it('with no listed header it stays a plain switch', async () => {
+    await renderWith({ argbSyncSources: [] });
+    await act(async () => { fireEvent.click(toggle()); });
+    expect(picker()).not.toBeInTheDocument();
+    expect(mockSet).toHaveBeenCalledWith({ argbSync: true });
+  });
+});
+
 describe('LianLiTlDevicePage screens tab', () => {
   const fans = [{ port: 1, fanIndex: 1, rpm: 900, duty: 40 }];
   const tlScreen = {

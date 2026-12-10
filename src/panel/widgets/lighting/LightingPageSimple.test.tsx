@@ -30,6 +30,7 @@ vi.mock('../../../api/profiles', async importOriginal => ({
 
 vi.mock('../../../hooks/useMultiplexSocket', () => ({
   useTopicCallback: vi.fn(),
+  useMultiplex: () => null,
   useTopic: vi.fn(() => null),
 }));
 

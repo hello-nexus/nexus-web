@@ -703,7 +703,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       panelEnd.set(device.id, { ...panelEnd.get(device.id), theme: key });
     },
   }), [device.id]);
-  const panelTheme = usePanelTheme(panelRecord, editingDeviceId, true, true, themeHistory);
+  const panelTheme = usePanelTheme(panelRecord, editingDeviceId, true, true, themeHistory, recordFamily);
   const theme = panelTheme.theme;
   const { getSettledTheme, restoreTheme, restoreTemplate, getTemplateState } = panelTheme;
   // Our own commits move the settled theme; the read that echoes them must not look like someone else's.
@@ -826,7 +826,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       if (match?.capabilities?.orientation) setOrientation(normalizeOrientation(match.capabilities.orientation));
       setRecordTouch(match?.capabilities?.touch);
       const loaded = layoutSurfaceOf(match, match?.capabilities?.touch ?? device?.capabilities.touch);
-      const savedLayout = match?.layout ?? defaultLayoutForSurface(loaded.surface);
+      const savedLayout = match?.layout ?? defaultLayoutForSurface(loaded.surface, match?.capabilities?.family ?? device?.family);
       if (match?.layout) {
         // A layout written while this page was closed is not the one the kept history ended on.
         const ended = panelEnd.get(device.id)?.layout;
@@ -845,7 +845,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       if (!isXeneonEdgePanel) setResettingHardware(false);
     }).catch(() => { if (!cancelled) { setLoaded(true); setResettingHardware(false); } });
     return () => { cancelled = true; };
-  }, [glassSurface, layoutSurfaceOf, supportsDisplayControls, isQSeries, isXeneonEdgePanel, boundRecordId, isSimulated, device?.capabilities.touch, settingsRefreshNonce, device.id, setKnownLayout]);
+  }, [glassSurface, layoutSurfaceOf, supportsDisplayControls, isQSeries, isXeneonEdgePanel, boundRecordId, isSimulated, device?.capabilities.touch, device?.family, settingsRefreshNonce, device.id, setKnownLayout]);
 
   const pushBrightness = (value: number) => {
     setBrightness(value);
@@ -1004,9 +1004,9 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       // A layout that is not the one this page last read or wrote came from the service, the panel or another window.
       if (record.layout && knownLayoutRef.current && layoutEditsDiffer(knownLayoutRef.current, record.layout)) resetHistoryRef.current();
       if (record.layout) setKnownLayout(record.layout);
-      setLayout(normalizePanelLayout(record.layout ?? defaultLayoutForSurface(synced.surface), synced.surface, synced.touch, synced.forcedGrid, !!record.displayId, synced.transposedTile));
+      setLayout(normalizePanelLayout(record.layout ?? defaultLayoutForSurface(synced.surface, record.capabilities?.family ?? device?.family), synced.surface, synced.touch, synced.forcedGrid, !!record.displayId, synced.transposedTile));
     }).catch(() => {});
-  }, [editingDeviceId, glassSurface, glassTouch, layoutSurfaceOf, setKnownLayout]);
+  }, [editingDeviceId, glassSurface, glassTouch, layoutSurfaceOf, setKnownLayout, device?.family]);
 
   // Every broadcast-driven read goes through this. A write of ours in flight
   // must defer rather than apply, or the echo reverts a controlled field
@@ -2424,6 +2424,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                 // The simulator takes its surface once, at init: a Widget size change remounts it.
                 key={surface}
                 surface={surface}
+                family={recordFamily}
                 captureRef={embedFrameRef}
                 layout={layout}
                 theme={theme}

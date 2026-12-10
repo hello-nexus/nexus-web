@@ -188,6 +188,7 @@ export function autoIconName(action: DeckAction | undefined, isFolder = false): 
         case 'rgbEffect': return 'Palette';
         case 'toggleWindow': return 'AppWindow';
         case 'perfOverlayToggle': return 'Activity';
+        case 'perfOverlayNextPreset': return 'Layers';
         case 'lightingBrightness':
         case 'lightingPowerToggle':
         case 'lightingBrightnessStep':

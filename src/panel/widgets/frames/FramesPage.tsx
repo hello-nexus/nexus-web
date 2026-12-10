@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowLeft, ChartLine, Compass, Film, Gamepad2, History, Trash2, Users, Wrench } from 'lucide-react';
+import { Activity, ArrowLeft, ChartLine, Compass, Film, Gamepad2, History, Trash2, Users, Wrench } from 'lucide-react';
 import { requestOpenBuild } from '../../../components/views/BuildPage/buildNav';
 import { EpicIcon, SteamIcon } from '../../../components/icons/PlatformIcons';
 import { ViewHeader } from '../../../components/common/ViewHeader/ViewHeader';
@@ -19,11 +19,14 @@ import { TimeSeriesChart } from '../../../components/common/TimeSeriesChart/Time
 import { fpsGameArtUrl,
   deleteFpsGame,
   deleteFpsSession,
+  deleteGameReport,
   fetchFpsGameSessions,
+  fetchGameReports,
   getFpsTrackingStatus,
   setFpsTrackingEnabled,
   type FpsGameSummary,
   type FpsSession,
+  type GameReportSummary,
 } from '../../../api/fps';
 import { fetchMonitoringHistory } from '../../../api/monitoringHistory';
 import { useFpsEstimates } from '../../../hooks/useFpsEstimates';
@@ -35,15 +38,17 @@ import {
   type DateFormat, type NumberFormat, type TimeFormat,
 } from '../../../lib/units';
 import type { FpsEstimateConfidence, FpsTableGameItem } from '../../../types/fps-estimates';
+import { formatDurationMinutes, formatSessionDate } from './framesFormat';
+import { SessionCapture } from './GameReports';
+import { ExportReportButton } from './ExportReportButton';
+import { resolveFramesTab } from './framesNav';
+import { groupCaptureRows } from './sessionReportMatch';
+import { monitoringHistoryCovers, requestOpenMonitoringRange } from '../monitoring/monitoringRangeNav';
+import { useMonitoringRetention } from '../../../hooks/useMonitoringRetentionDays';
 import styles from './FramesPage.module.scss';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
 
 const SESSIONS_LIMIT = 50;
-// The service's own fps scalar series retention (see the FPS benchmarks
-// plan) - a session ending before this has no timeline left to fetch.
-const HISTORY_RETENTION_DAYS = 7;
-
-type FramesTab = 'history' | 'discover';
 
 interface FramesPageProps {
   tab: string | null;
@@ -53,15 +58,15 @@ interface FramesPageProps {
 /**
  * Frames: the local FPS history browser. A History tab (every game with
  * sessions) leading into a per-game detail (stats, sessions, the selected
- * session's own timeline), plus a Discover tab for community FPS estimates
+ * session's capture: its report graphs, or the FPS timeline), plus a Discover tab for community FPS estimates
  * on this rig. Page-only: registered in app/pageOnlyApps.ts, no panel tile.
  */
 export function FramesPage({ tab, onTabChange }: FramesPageProps) {
   const { t } = useTranslation();
-  const activeTab: FramesTab = tab === 'discover' ? 'discover' : 'history';
-  // Any tab value besides 'history'/'discover' is a deep-linked gameKey (see
-  // framesNav.ts, used by the Steam page's own FPS chip).
-  const selectedGameKey = tab && tab !== 'history' && tab !== 'discover' ? tab : null;
+  // A tab value that is no tab is a deep-linked gameKey (see framesNav.ts,
+  // used by the Steam page's own FPS chip); the retired 'reports' tab maps
+  // to History.
+  const { activeTab, selectedGameKey } = resolveFramesTab(tab);
 
   const { supported, gamesByKey, refetch: refetchGames } = useFpsGames();
   const games = useMemo(() => [...gamesByKey.values()], [gamesByKey]);
@@ -267,8 +272,12 @@ function GameDetail({
   onGamesChanged: () => void;
 }) {
   const { t } = useTranslation();
+  const { days: retentionDays, settled: retentionSettled } = useMonitoringRetention();
   const { numberFormat, timeFormat, dateFormat } = useUnitPrefs();
   const [sessions, setSessions] = useState<FpsSession[]>([]);
+  const [reports, setReports] = useState<GameReportSummary[]>([]);
+  // Until the reports arrive every session is its own row, so a delete then would remove only a fragment of a run.
+  const [reportsLoaded, setReportsLoaded] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [pendingDeleteSessionId, setPendingDeleteSessionId] = useState<string | null>(null);
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
@@ -286,14 +295,41 @@ function GameDetail({
     return () => { cancelled = true; };
   }, [gameKey]);
 
+  useEffect(() => {
+    let cancelled = false;
+    setReportsLoaded(false);
+    fetchGameReports().then(r => {
+      if (cancelled) return;
+      setReports(r?.reports ?? []);
+      setReportsLoaded(true);
+    });
+    return () => { cancelled = true; };
+  }, [gameKey]);
+
+  const rows = useMemo(() => groupCaptureRows(sessions, gameKey, reports), [sessions, gameKey, reports]);
+  const selectedRow = rows.find(r => r.sessions.some(x => x.id === selectedSessionId)) ?? null;
+  const pendingDeleteRow = rows.find(r => r.sessions.some(x => x.id === pendingDeleteSessionId)) ?? null;
+
+  // A row is a whole run: its report and every session it groups go together.
   const confirmDeleteSession = async () => {
-    if (!pendingDeleteSessionId || deleting) return;
+    if (!pendingDeleteRow || deleting) return;
     setDeleting(true);
-    await deleteFpsSession(pendingDeleteSessionId);
+    const deletedIds: string[] = [];
+    for (const s of pendingDeleteRow.sessions) {
+      if (await deleteFpsSession(s.id)) deletedIds.push(s.id);
+    }
+    if (deletedIds.length === 0) {
+      setDeleting(false);
+      return;
+    }
+    const { report } = pendingDeleteRow;
+    if (report && deletedIds.length === pendingDeleteRow.sessions.length && await deleteGameReport(report.id)) {
+      setReports(prev => prev.filter(r => r.id !== report.id));
+    }
     setDeleting(false);
-    const remaining = sessions.filter(s => s.id !== pendingDeleteSessionId);
+    const remaining = sessions.filter(s => !deletedIds.includes(s.id));
     setSessions(remaining);
-    setSelectedSessionId(prev => (prev === pendingDeleteSessionId ? remaining[0]?.id ?? null : prev));
+    setSelectedSessionId(prev => (prev !== null && deletedIds.includes(prev) ? remaining[0]?.id ?? null : prev));
     setPendingDeleteSessionId(null);
     onGamesChanged();
     if (remaining.length === 0) onBack();
@@ -309,8 +345,14 @@ function GameDetail({
     onBack();
   };
 
-  const selectedSession = sessions.find(s => s.id === selectedSessionId) ?? null;
+  // The run's first session carries its display mode and frame cap.
+  const selectedSession = selectedRow?.sessions[0] ?? null;
   const title = summary?.name ?? gameKey;
+  const selectedReport = selectedRow?.report ?? null;
+  // The whole run's span, for the fallback timeline and View in Monitoring.
+  const runSession = selectedSession && selectedRow
+    ? { ...selectedSession, startedUtcMs: selectedRow.startedUtcMs, endedUtcMs: selectedRow.endedUtcMs }
+    : null;
 
   return (
     <div className={styles.detail}>
@@ -355,50 +397,71 @@ function GameDetail({
             <EmptyState compact title={t('frames.drill.noSessions')} />
           ) : (
             <div className={styles.sessionScroller}>
-              {sessions.map(s => (
-                <Card
-                  key={s.id}
-                  compact
-                  onClick={() => setSelectedSessionId(s.id)}
-                  // Pins the card's own accessible name so it can't absorb
-                  // the nested delete button's aria-label.
-                  ariaLabel={formatSessionDate(s.startedUtcMs, dateFormat, timeFormat)}
-                  className={s.id === selectedSessionId ? `${styles.sessionCard} ${styles.sessionCardActive}` : styles.sessionCard}
-                >
-                  <div className={styles.sessionRow}>
-                    <span className={styles.sessionMain}>
-                      <span>{formatSessionDate(s.startedUtcMs, dateFormat, timeFormat)}</span>
-                      <span className={styles.sessionMeta}>
-                        {`${formatResolution(`${s.dispW}x${s.dispH}`)} @ ${s.refreshHz} Hz - ${formatDurationMinutes(s.focusedSec)}`}
+              {rows.map(row => {
+                const first = row.sessions[0];
+                return (
+                  <Card
+                    key={row.id}
+                    compact
+                    onClick={() => setSelectedSessionId(first.id)}
+                    // Pins the card's own accessible name so it can't absorb
+                    // the nested delete button's aria-label.
+                    ariaLabel={formatSessionDate(row.startedUtcMs, dateFormat, timeFormat)}
+                    className={row.id === selectedRow?.id ? `${styles.sessionCard} ${styles.sessionCardActive}` : styles.sessionCard}
+                  >
+                    <div className={styles.sessionRow}>
+                      <span className={styles.sessionMain}>
+                        <span className={styles.sessionHead}>
+                          <span>{formatSessionDate(row.startedUtcMs, dateFormat, timeFormat)}</span>
+                          <span>{formatDurationMinutes(row.durationSec)}</span>
+                        </span>
+                        <span className={styles.sessionMeta}>
+                          {`${formatResolution(`${first.dispW}x${first.dispH}`)} @ ${first.refreshHz} Hz`}
+                        </span>
+                        <span className={styles.sessionMeta}>{`${t('steam.stat.fpsAvg')} ${Math.round(row.avgFps)}`}</span>
                       </span>
-                    </span>
-                    <span className={styles.sessionStats}>
-                      <span>{t('steam.fps.sessionAvg', { value: Math.round(s.avgFps) })}</span>
-                      <span>{t('steam.stat.fps1pctLow')} {Math.round(s.p1Fps)}</span>
-                      {!s.fullscreen && <Badge label={t('frames.session.windowed')} />}
-                      {s.capped && <Badge label={t('steam.fps.capped')} />}
-                    </span>
-                    <Button
-                      size="sm"
-                      tone="ghost"
-                      icon={<Trash2 size={14} />}
-                      aria-label={t('frames.session.deleteAria')}
-                      onClick={e => { e.stopPropagation(); setPendingDeleteSessionId(s.id); }}
-                    />
-                  </div>
-                </Card>
-              ))}
+                    </div>
+                  </Card>
+                );
+              })}
             </div>
           )}
         </div>
 
-        <Card title={t('frames.drill.timeline')} className={styles.detailCol}>
-          {selectedSession ? (
-            <SessionTimeline session={selectedSession} numberFormat={numberFormat} timeFormat={timeFormat} />
-          ) : (
+        {selectedSession && runSession ? (
+          <SessionCapture
+            session={selectedSession}
+            reportId={selectedReport?.id ?? null}
+            onDelete={() => setPendingDeleteSessionId(selectedSession.id)}
+            fallback={(
+              <div className={styles.captureCol}>
+                <div className={styles.captureActions}>
+                  {monitoringHistoryCovers(runSession.endedUtcMs, retentionDays) && (
+                    <Button
+                      size="sm"
+                      tone="neutral"
+                      icon={<Activity size={14} />}
+                      onClick={() => requestOpenMonitoringRange(runSession.startedUtcMs, runSession.endedUtcMs, retentionDays)}
+                    >
+                      {t('frames.viewInMonitoring')}
+                    </Button>
+                  )}
+                  <ExportReportButton session={runSession} gameName={title} reportId={selectedReport?.id ?? null} />
+                  <Button size="sm" tone="danger" icon={<Trash2 size={14} />} disabled={!reportsLoaded} onClick={() => setPendingDeleteSessionId(selectedSession.id)}>
+                    {t('frames.reports.delete')}
+                  </Button>
+                </div>
+                <Card title={t('frames.drill.timeline')} className={styles.detailCol}>
+                  <SessionTimeline session={runSession} retentionDays={retentionDays} retentionSettled={retentionSettled} numberFormat={numberFormat} timeFormat={timeFormat} />
+                </Card>
+              </div>
+            )}
+          />
+        ) : (
+          <Card title={t('frames.drill.timeline')} className={styles.detailCol}>
             <EmptyState compact title={t('frames.drill.noSessions')} />
-          )}
-        </Card>
+          </Card>
+        )}
       </div>
 
       <ConfirmModal
@@ -425,20 +488,27 @@ function GameDetail({
 
 function SessionTimeline({
   session,
+  retentionDays,
+  retentionSettled,
   numberFormat,
   timeFormat,
 }: {
   session: FpsSession;
+  retentionDays: number;
+  retentionSettled: boolean;
   numberFormat: NumberFormat;
   timeFormat: TimeFormat;
 }) {
   const { t } = useTranslation();
   const [points, setPoints] = useState<{ t: number; avg: number; max: number }[] | null>(null);
   const [tooOld, setTooOld] = useState(false);
+  const [stepSeconds, setStepSeconds] = useState<number | null>(null);
 
   useEffect(() => {
-    const isTooOld = Date.now() - session.endedUtcMs > HISTORY_RETENTION_DAYS * 86_400_000;
-    setTooOld(isTooOld);
+    const isTooOld = !monitoringHistoryCovers(session.endedUtcMs, retentionDays);
+    // The fallback retention is not an answer: wait for the real one before
+    // calling a session too old.
+    setTooOld(isTooOld && retentionSettled);
     if (isTooOld) {
       setPoints(null);
       return;
@@ -448,10 +518,11 @@ function SessionTimeline({
     fetchMonitoringHistory({ from: session.startedUtcMs, to: session.endedUtcMs, series: 'fps' }).then(r => {
       if (cancelled) return;
       const series = r.data?.series.find(s => s.kind === 'fps');
+      setStepSeconds(r.data?.stepSeconds ?? null);
       setPoints(series?.points ?? []);
     });
     return () => { cancelled = true; };
-  }, [session.id, session.startedUtcMs, session.endedUtcMs]);
+  }, [session.id, session.startedUtcMs, session.endedUtcMs, retentionDays, retentionSettled]);
 
   if (tooOld) {
     return <EmptyState compact title={t('frames.timeline.tooOld')} />;
@@ -474,6 +545,7 @@ function SessionTimeline({
       avgLabel={t('monitoring.history.avg')}
       maxLabel={t('monitoring.history.max')}
       showLegend={false}
+      stepSeconds={stepSeconds}
       fillGradient
     />
   );
@@ -675,17 +747,3 @@ function DiscoverGameCard({ game, requestedRes }: { game: FpsTableGameItem; requ
   );
 }
 
-function formatDurationMinutes(focusedSec: number): string {
-  const minutes = Math.round(focusedSec / 60);
-  if (minutes < 60) return `${minutes}m`;
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return m === 0 ? `${h}h` : `${h}h ${m}m`;
-}
-
-function formatSessionDate(unixMs: number, dateFormat: DateFormat, timeFormat: TimeFormat): string {
-  const d = new Date(unixMs);
-  const datePart = formatDate(d, dateFormat, { variant: 'short', system: { month: 'short', day: 'numeric' } });
-  const timePart = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: hour12OptionFor(timeFormat) });
-  return `${datePart}, ${timePart}`;
-}

@@ -2,13 +2,15 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalDataStoreSection } from './LocalDataStoreSection';
 import { ToastProvider } from '../../common/Toast/Toast';
-import { getFpsTrackingStatus, setFpsTrackingEnabled } from '../../../api/fps';
+import { getFpsTrackingStatus, getGameReportsEnabled, setFpsTrackingEnabled, setGameReportsEnabled } from '../../../api/fps';
 import { getTrackingStatus, setTrackingEnabled } from '../../../hooks/useScreenTimeBrowse';
 import type { ClearDataScope } from './ClearDataModal';
 
 vi.mock('../../../api/fps', () => ({
   getFpsTrackingStatus: vi.fn(),
   setFpsTrackingEnabled: vi.fn(),
+  getGameReportsEnabled: vi.fn(),
+  setGameReportsEnabled: vi.fn(),
 }));
 
 vi.mock('../../../hooks/useScreenTimeBrowse', () => ({
@@ -47,6 +49,8 @@ beforeEach(() => {
   vi.mocked(getFpsTrackingStatus).mockResolvedValue({ enabled: true });
   vi.mocked(setTrackingEnabled).mockResolvedValue({ enabled: false });
   vi.mocked(setFpsTrackingEnabled).mockResolvedValue({ enabled: false });
+  vi.mocked(getGameReportsEnabled).mockResolvedValue({ enabled: true });
+  vi.mocked(setGameReportsEnabled).mockResolvedValue({ enabled: false });
 });
 
 describe('LocalDataStoreSection - toggle round trip', () => {
@@ -58,6 +62,17 @@ describe('LocalDataStoreSection - toggle round trip', () => {
     fireEvent.click(toggle);
 
     expect(setFpsTrackingEnabled).toHaveBeenCalledWith(false);
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
+  });
+
+  it('loads and flips the game session reports toggle, applying the echoed value', async () => {
+    renderSection();
+    const toggle = await screen.findByRole('switch', { name: 'settings.localDataStore.reports.label' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+    fireEvent.click(toggle);
+
+    expect(setGameReportsEnabled).toHaveBeenCalledWith(false);
     await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
   });
 

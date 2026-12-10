@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type RefObject } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Store, X } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { dismissDashboardBanner, fetchDashboardBanner } from '../../../api/onboarding';
@@ -64,7 +64,6 @@ interface DashboardBannerProps {
 export function DashboardBanner({ gridHostRef, onOpen }: DashboardBannerProps) {
   const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
-  const grid = useGridMetrics(gridHostRef, visible);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,12 +75,41 @@ export function DashboardBanner({ gridHostRef, onOpen }: DashboardBannerProps) {
     return () => { cancelled = true; };
   }, []);
 
-  if (!visible || !grid) return null;
+  if (!visible) return null;
 
   const dismiss = () => {
     setVisible(false);
     void dismissDashboardBanner(DASHBOARD_BANNER_KEY).catch(() => {});
   };
+
+  return (
+    <DashboardBannerCard
+      gridHostRef={gridHostRef}
+      icon={<Store size={22} />}
+      title={t('dashboard.banner.marketplace.title')}
+      body={t('dashboard.banner.marketplace.body')}
+      cta={t('dashboard.banner.marketplace.open')}
+      onOpen={() => { dismiss(); onOpen(); }}
+      onDismiss={dismiss}
+    />
+  );
+}
+
+interface DashboardBannerCardProps {
+  gridHostRef: RefObject<HTMLElement | null>;
+  icon: ReactNode;
+  title: string;
+  body: string;
+  cta: string;
+  onOpen: () => void;
+  onDismiss: () => void;
+}
+
+/** The home-dashboard banner itself: one grid row tall, COLUMNS wide, a click anywhere opens it. */
+export function DashboardBannerCard({ gridHostRef, icon, title, body, cta, onOpen, onDismiss }: DashboardBannerCardProps) {
+  const { t } = useTranslation();
+  const grid = useGridMetrics(gridHostRef, true);
+  if (!grid) return null;
 
   const sizing = {
     '--banner-width': `${grid.cell * COLUMNS + grid.gap * (COLUMNS - 1)}px`,
@@ -90,24 +118,20 @@ export function DashboardBanner({ gridHostRef, onOpen }: DashboardBannerProps) {
 
   return (
     <div className={styles.banner} style={sizing}>
-      <button
-        type="button"
-        className={styles.open}
-        onClick={() => { dismiss(); onOpen(); }}
-      >
-        <span className={styles.icon} aria-hidden><Store size={22} /></span>
+      <button type="button" className={styles.open} onClick={onOpen}>
+        <span className={styles.icon} aria-hidden>{icon}</span>
         <span className={styles.text}>
-          <span className={styles.title}>{t('dashboard.banner.marketplace.title')}</span>
-          <span className={styles.body}>{t('dashboard.banner.marketplace.body')}</span>
+          <span className={styles.title}>{title}</span>
+          <span className={styles.body}>{body}</span>
         </span>
-        <span className={styles.cta}>{t('dashboard.banner.marketplace.open')}</span>
+        <span className={styles.cta}>{cta}</span>
       </button>
       <HoverTooltip body={t('dashboard.banner.dismiss')}>
         <button
           type="button"
           className={styles.close}
           aria-label={t('dashboard.banner.dismiss')}
-          onClick={dismiss}
+          onClick={onDismiss}
         >
           <X size={16} aria-hidden />
         </button>

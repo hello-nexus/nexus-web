@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   avgValueRange,
+  axisGutterPx,
   dropRepeatedLabels,
   clusterChartEvents,
   formatTooltipTimestamp,
@@ -524,5 +525,14 @@ describe('dropRepeatedLabels', () => {
   });
   it('keeps every tick when the labels differ', () => {
     expect(dropRepeatedLabels([1, 2, 3], (t) => `t${t}`)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('axisGutterPx', () => {
+  it('keeps the default lane for short labels and widens it for a long one', () => {
+    expect(axisGutterPx(['0', '100 FPS'], 56)).toBe(56);
+    expect(axisGutterPx([], 56)).toBe(56);
+    expect(axisGutterPx(['1000 ms'], 56)).toBe(56);
+    expect(axisGutterPx(['1000.0 ms'], 56)).toBeGreaterThan(56);
   });
 });

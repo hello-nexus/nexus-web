@@ -265,7 +265,7 @@ describe('useMonitoringEvents', () => {
     const { result } = renderHook(() => useMonitoringEvents([0, 5000], true, true));
     await advance(DEBOUNCE_MS);
 
-    expect(fetchEventsMock).toHaveBeenCalledWith(0, 5000, undefined);
+    expect(fetchEventsMock).toHaveBeenCalledWith(0, 5000, 10_000);
     expect(result.current.events.map(e => e.t)).toEqual([1000, 3000]);
   });
 
@@ -309,7 +309,7 @@ describe('useMonitoringEvents', () => {
 
     await advance(DEBOUNCE_MS);
     expect(fetchEventsMock).toHaveBeenCalledTimes(1);
-    expect(fetchEventsMock).toHaveBeenCalledWith(0, 12_000, undefined);
+    expect(fetchEventsMock).toHaveBeenCalledWith(0, 12_000, 10_000);
   });
 
   it('tail-driven domain advance (within the coverage slack) causes zero events/privacy fetches', async () => {
@@ -344,7 +344,7 @@ describe('useMonitoringEvents', () => {
     await advance(DEBOUNCE_MS);
 
     expect(fetchEventsMock).toHaveBeenCalledTimes(1);
-    expect(fetchEventsMock).toHaveBeenCalledWith(0, 30_000, undefined);
+    expect(fetchEventsMock).toHaveBeenCalledWith(0, 30_000, 10_000);
   });
 
   it('refetch() fires immediately, bypassing the domain-change debounce', async () => {
@@ -587,7 +587,7 @@ describe('useMonitoringEvents', () => {
     await advance(DEBOUNCE_MS);
 
     expect(fetchEventsMock).toHaveBeenCalledTimes(1);
-    expect(fetchEventsMock).toHaveBeenCalledWith(500, 1500, undefined);
+    expect(fetchEventsMock).toHaveBeenCalledWith(500, 1500, 10_000);
   });
 
   it('extends coverage with Math.max instead of shrinking it on a leftward pan while following', async () => {

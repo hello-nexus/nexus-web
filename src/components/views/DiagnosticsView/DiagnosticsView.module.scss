@@ -217,6 +217,21 @@
   gap: 0.75rem;
 }
 
+.driveGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+// Storage Space pool members, under their space.
+.driveMembers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-left: 1rem;
+  border-left: 2px solid var(--border);
+}
+
 // One drive: its name row sits above the container, which holds only content.
 .driveBlock {
   display: flex;

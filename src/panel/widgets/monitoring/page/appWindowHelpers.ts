@@ -7,7 +7,8 @@ import {
   GAP_MULTIPLIER, medianSpacingOfPoints,
 } from '../../../../components/common/TimeSeriesChart/timeSeriesChartUtils';
 import type { AppWindowPoint, AppWindowSeries } from '../../../../api/monitoringHistoryApps';
-import { SPARKLINE_SAMPLES, type ProcessListItem } from './ProcessListSection';
+import type { ProcessListItem } from './ProcessListSection';
+import { SPARKLINE_SAMPLES } from './shared';
 
 /** Index of the point nearest `target` in an ascending-by-t array, via
  *  binary search. -1 for an empty array. */

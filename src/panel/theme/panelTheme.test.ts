@@ -52,7 +52,7 @@ describe('resolveEffectivePanelTheme', () => {
     expect(effective.backgroundFrost).toBe(baseTheme.backgroundFrost);
   });
 
-  it('forces widgetPadding to 100 (the slider max) on the embedded desktop dashboard, leaving other fields untouched', () => {
+  it('forces widgetPadding to 100 (the stock value) on the embedded desktop dashboard, leaving other fields untouched', () => {
     const effective = resolveEffectivePanelTheme(baseTheme, 'desktop');
     expect(effective.widgetPadding).toBe(100);
     expect(effective.widgetLabels).toBe(baseTheme.widgetLabels);

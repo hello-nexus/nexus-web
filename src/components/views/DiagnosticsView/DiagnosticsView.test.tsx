@@ -869,12 +869,27 @@ describe('DiagnosticsView tabs', () => {
     expect(onTabChange).toHaveBeenCalledWith('cooling');
   });
 
-  it('fetches the Cooling chart\'s sustained-high-temperature episodes with a fixed 7-day window, regardless of tab', () => {
+  it('fetches the Cooling chart\'s episodes back to the strip start, regardless of tab', () => {
     const temperaturesSpy = vi.mocked(useDiagnosticsTemperatures);
     temperaturesSpy.mockClear();
     renderDiagnosticsView({ tab: 'memory', onTabChange: vi.fn() });
 
     expect(temperaturesSpy.mock.calls.at(-1)?.[1]).toEqual({ hours: 168 });
+  });
+
+  it('asks for 720 hours of episodes when the strip reaches back 30 days', () => {
+    const historySpy = vi.mocked(useMetricHistory);
+    const base = historySpy.getMockImplementation()!;
+    const start = Date.now() - 30 * 24 * 3_600_000;
+    historySpy.mockImplementation((...args) => ({ ...base(...args), stripDomain: [start, Date.now()], retentionDays: 90 }));
+    const temperaturesSpy = vi.mocked(useDiagnosticsTemperatures);
+    temperaturesSpy.mockClear();
+    try {
+      renderDiagnosticsView({ tab: 'cooling', onTabChange: vi.fn() });
+      expect(temperaturesSpy.mock.calls.at(-1)?.[1]).toEqual({ hours: 720 });
+    } finally {
+      historySpy.mockImplementation(base);
+    }
   });
 
   it('enables useMetricHistory with the cooling series query only while the Cooling tab is active', () => {

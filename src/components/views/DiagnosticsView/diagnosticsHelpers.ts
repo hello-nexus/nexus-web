@@ -5,6 +5,7 @@ import { Gauge, HardDrive, MemoryStick, ShieldCheck, type LucideIcon } from 'luc
 import type {
   CoolingDeviceStatus,
   DiagnosticsComponent,
+  DiagnosticsDrive,
   DiagnosticsDriveStatus,
   DiagnosticsIncidentApp,
   DiagnosticsIncidentSeverity,
@@ -322,4 +323,11 @@ export function formatBytes(bytes: number, numberFormat: NumberFormat): string {
   }
   const decimals = index === 0 || Number.isInteger(scaled) ? 0 : 1;
   return localizeNumbers(`${scaled.toFixed(decimals)} ${BYTE_UNITS[index]}`, numberFormat);
+}
+
+/** Each top-level drive with the Storage Space pool members listed under it; a member whose space is missing stands alone. */
+export function groupSpaceMembers(drives: DiagnosticsDrive[]): { drive: DiagnosticsDrive; members: DiagnosticsDrive[] }[] {
+  const topLevel = new Set(drives.filter(d => d.memberOf === undefined || d.memberOf === null).map(d => d.id));
+  const isMember = (d: DiagnosticsDrive) => d.memberOf !== undefined && topLevel.has(d.memberOf);
+  return drives.filter(d => !isMember(d)).map(drive => ({ drive, members: drives.filter(d => isMember(d) && d.memberOf === drive.id) }));
 }

@@ -15,7 +15,7 @@
   --skin-ink: var(--skin-lit);
   --skin-ink-rgb: var(--skin-lit-rgb);
   --skin-dim: rgba(var(--skin-lit-rgb), 0.92);
-  --skin-card-radius: 6px;
+  --skin-card-radius: calc(6px * var(--panel-radius-factor, 1));
   --skin-card-frame: inset 0 0 0 1px rgba(var(--skin-ink-rgb), 0.3);
   --skin-text-shadow: 0 0 4px rgba(var(--skin-ink-rgb), 0.5);
   --skin-text-case: uppercase;
@@ -35,7 +35,7 @@
   --radius: 3px;
   --radius-lg: 6px;
   --radius-pill: 1px;
-  --panel-card-radius: 6px;
+  --panel-card-radius: calc(6px * var(--panel-radius-factor, 1));
   --panel-element-radius: 3px;
 }
 // Unlit segments ghosted behind each numeral, drawn in the same face.

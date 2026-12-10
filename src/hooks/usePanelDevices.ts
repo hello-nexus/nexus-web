@@ -111,6 +111,7 @@ export const STREAMED_FAMILY_ICONS: Partial<Record<string, string>> = {
   'lianli-screen88': '/assets/devices/lianli.svg',
   'zmatrices-lcd': PANEL_MONITOR_ICON,
   'zmatrices-max-e87': PANEL_MONITOR_ICON,
+  'arc': PANEL_MONITOR_ICON,
   'steelseries-apex-oled': '/assets/devices/keyboard.svg',
 };
 
@@ -140,6 +141,7 @@ const WIDGET_PANEL_IDS = new Set(Object.keys(WIDGET_PANEL_PROFILES));
 const PROMOTED_FAMILY_BRANDING: Partial<Record<string, { name: string; icon: string; defaultNames: readonly string[]; experimental?: boolean }>> = {
   'xeneon-edge': { name: 'Corsair Xeneon Edge', icon: '/assets/devices/corsair.svg', defaultNames: ['crx ed00', 'xeneon edge'] },
   'icue-link-lcd5': { name: 'Corsair iCUE LINK 5" LCD', icon: '/assets/devices/corsair.svg', defaultNames: ['xmd 00ea', "icue link 5''"], experimental: true },
+  horizon: { name: 'Horizon', icon: PANEL_MONITOR_ICON, defaultNames: ['ipa 0100'] },
   'hyte-y60': { name: 'HYTE Y60 Display', icon: '/assets/devices/hyte.svg', defaultNames: ['rtk bc32', 'rtk fhd hdr'] },
 };
 
