@@ -3,12 +3,13 @@ import { Notice } from '../../common/Notice/Notice';
 import { useTranslation } from '../../../lib/i18n';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { formatBillingDate } from '../SettingsView/Account/billingUtils';
-import type { WingmanCloudReason, WingmanCloudUnavailable, WingmanCloudUsageView } from './wingmanCloud';
+import type { WingmanCloudNoticeReason, WingmanCloudUnavailable, WingmanCloudUsageView } from './wingmanCloud';
 import styles from './WingmanCloudNotice.module.scss';
 
-const MESSAGE_KEYS: Record<WingmanCloudReason, string> = {
+const MESSAGE_KEYS: Record<WingmanCloudNoticeReason, string> = {
   signed_out: 'wingman.cloud.unavailable.signedOut',
   not_entitled: 'wingman.cloud.unavailable.notEntitled',
+  not_available: 'wingman.cloud.unavailable.notAvailable',
   allowance_exhausted: 'wingman.cloud.unavailable.allowanceExhausted',
   ai_disabled: 'wingman.cloud.unavailable.aiDisabled',
   offline: 'wingman.cloud.unavailable.offline',

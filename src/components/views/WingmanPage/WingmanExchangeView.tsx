@@ -42,6 +42,7 @@ export function WingmanExchangeView({ exchange, latest, optionsDisabled, onOptio
               {exchange.error && <Notice tone="critical" role="alert">{exchange.error}</Notice>}
               {exchange.answer && <WingmanMarkdown text={exchange.answer} />}
               {exchange.stopped && <span className={styles.stoppedNote}>{t('wingman.stopped')}</span>}
+              {exchange.truncated && <span className={styles.stoppedNote}>{t('wingman.truncated')}</span>}
             </div>
             {onOption && <WingmanOptions options={options} disabled={optionsDisabled} onPick={onOption} />}
             {debug && (

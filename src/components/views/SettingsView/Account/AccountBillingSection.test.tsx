@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BillingBackend, BillingConfig, BillingMe, BillingResult, BillingSurface } from '../../../../api/billingBackend';
 import {
@@ -7,7 +7,8 @@ import {
   BILLING_ME_TRIALING, BILLING_ME_WITHDRAWABLE,
 } from '../../../../api/billingMock';
 import { ToastProvider } from '../../../common/Toast/Toast';
-import { AccountBillingSection, useBillingAccess, useBillingEnabled, type BillingCheckoutReturn } from './AccountBillingSection';
+import { AccountBillingSection } from './AccountBillingSection';
+import { useBillingAccess, type BillingCheckoutReturn } from './useBillingAccess';
 import { BILLING_POLL_INTERVAL_MS, BILLING_POLL_TIMEOUT_MS } from './billingPoll';
 
 vi.mock('../../../../lib/i18n', () => ({
@@ -41,30 +42,24 @@ function makeBackend(me: BillingMe, surface: BillingSurface = 'app') {
 interface RenderOptions {
   config?: BillingConfig;
   checkoutReturn?: BillingCheckoutReturn | null;
-  onConfigStale?: () => void;
 }
 
-const READ_AT = Date.parse('2026-12-10T12:00:00Z');
+/** The section the way its callers mount it: under the hook that holds the account's billing state. `show` false is another Account tab. */
+function Harness({ backend, checkoutReturn = null, show = true }: { backend: BillingBackend; checkoutReturn?: BillingCheckoutReturn | null; show?: boolean }) {
+  const { access, controller } = useBillingAccess(backend, 'acct-1', checkoutReturn);
+  if (access.status !== 'on') return <div data-testid="no-billing">{access.status}</div>;
+  if (!show) return <div data-testid="other-tab" />;
+  return <AccountBillingSection backend={backend} billing={access} controller={controller} checkoutReturn={checkoutReturn} />;
+}
 
-/** Mounts the section the way its callers do: with the account state that said billing is on. */
+const flush = async () => { for (let i = 0; i < 4; i += 1) await act(async () => {}); };
+
 async function renderSection(backend: ReturnType<typeof makeBackend>, options: RenderOptions = {}) {
-  const read = await backend.getMe();
-  if (!read.ok) throw new Error('the fixture backend always answers');
-  backend.getMe.mockClear();
-  const view = render(
-    <ToastProvider>
-      <AccountBillingSection
-        backend={backend}
-        config={options.config ?? BILLING_CONFIG}
-        me={read.data}
-        readAt={READ_AT}
-        checkoutReturn={options.checkoutReturn}
-        onConfigStale={options.onConfigStale}
-      />
-    </ToastProvider>,
-  );
-  await act(async () => {});
-  return view;
+  if (options.config) backend.getConfig.mockResolvedValue(options.config);
+  const ui = (show: boolean) => <ToastProvider><Harness backend={backend} checkoutReturn={options.checkoutReturn} show={show} /></ToastProvider>;
+  const view = render(ui(true));
+  await flush();
+  return { ...view, show: (show: boolean) => view.rerender(ui(show)) };
 }
 
 const subscribeButton = () => screen.getByRole('button', { name: 'account.billing.subscribe' });
@@ -183,106 +178,71 @@ describe('AccountBillingSection states', () => {
     expect(screen.queryByRole('img', { name: 'PRO' })).toBeNull();
   });
 
-  it('starts from the state it was given: no account read on mount, only the invoices', async () => {
+  it('goes away when a later read says billing was turned off for the account', async () => {
     const backend = makeBackend(BILLING_ME_ACTIVE);
+    backend.cancel.mockResolvedValue(fail(409, 'no_subscription'));
     await renderSection(backend);
-    expect(backend.getMe).not.toHaveBeenCalled();
-    expect(backend.getConfig).not.toHaveBeenCalled();
-    expect(backend.listInvoices).toHaveBeenCalledTimes(1);
-  });
-
-  it('counts a trial\'s first charge date from when the account was read', async () => {
-    await renderSection(makeBackend(BILLING_ME_NONE), { config: BILLING_CONFIG_TRIAL });
-    expect(screen.getByText(/^account\.billing\.firstCharge\.trial \{"days":"7","date":"Dec 17, 2026"/)).toBeInTheDocument();
-  });
-});
-
-describe('useBillingAccess', () => {
-  it('is off for a signed-out visitor without asking anything', async () => {
-    const backend = makeBackend(BILLING_ME_ACTIVE);
-    const { result } = renderHook(() => useBillingAccess(backend, null));
-    await act(async () => {});
-    expect(result.current.access).toEqual({ status: 'off' });
-    expect(backend.getMe).not.toHaveBeenCalled();
-    expect(backend.getConfig).not.toHaveBeenCalled();
-  });
-
-  it('is unknown until the account answers, then on with its state and the config', async () => {
-    const backend = makeBackend(BILLING_ME_ACTIVE);
-    const { result } = renderHook(() => useBillingAccess(backend, 'acct-1'));
-    expect(result.current.access).toEqual({ status: 'loading' });
-    await waitFor(() => expect(result.current.access.status).toBe('on'));
-    expect(result.current.access).toMatchObject({ status: 'on', me: BILLING_ME_ACTIVE, config: BILLING_CONFIG });
-  });
-
-  it('is off when the account says billing is not enabled, and never reads the config', async () => {
-    const backend = makeBackend({ ...BILLING_ME_NONE, enabled: false });
-    const { result } = renderHook(() => useBillingAccess(backend, 'acct-1'));
-    await waitFor(() => expect(result.current.access.status).toBe('off'));
-    expect(backend.getConfig).not.toHaveBeenCalled();
-    expect(backend.listInvoices).not.toHaveBeenCalled();
-  });
-
-  it('is off when the account cannot be read, whatever the config would say', async () => {
-    const backend = makeBackend(BILLING_ME_ACTIVE);
-    backend.getMe.mockResolvedValue(fail(0, null));
-    const { result } = renderHook(() => useBillingAccess(backend, 'acct-1'));
-    await waitFor(() => expect(result.current.access.status).toBe('off'));
-    expect(backend.getConfig).not.toHaveBeenCalled();
-  });
-
-  it('stays on, with nothing on offer, when the account is enabled but the config cannot be read or says disabled', async () => {
-    const backend = makeBackend(BILLING_ME_ACTIVE);
-    backend.getConfig.mockResolvedValue(null as never);
-    const { result } = renderHook(() => useBillingAccess(backend, 'acct-1'));
-    await waitFor(() => expect(result.current.access.status).toBe('on'));
-    expect(result.current.access).toMatchObject({ config: { plans: [] } });
-
-    const anonymous = makeBackend(BILLING_ME_ACTIVE);
-    anonymous.getConfig.mockResolvedValue({ enabled: false, termsVersion: '', plans: [] });
-    const second = renderHook(() => useBillingAccess(anonymous, 'acct-1'));
-    await waitFor(() => expect(second.result.current.access.status).toBe('on'));
-  });
-
-  it('reads again for another account and is unknown in between', async () => {
-    const backend = makeBackend(BILLING_ME_ACTIVE);
-    const { result, rerender } = renderHook(({ id }: { id: string }) => useBillingAccess(backend, id), { initialProps: { id: 'acct-1' } });
-    await waitFor(() => expect(result.current.access.status).toBe('on'));
     backend.getMe.mockResolvedValue(ok({ ...BILLING_ME_NONE, enabled: false }));
-    rerender({ id: 'acct-2' });
-    expect(result.current.access).toEqual({ status: 'loading' });
-    await waitFor(() => expect(result.current.access.status).toBe('off'));
+    fireEvent.click(screen.getByRole('button', { name: 'account.billing.cancel.button' }));
+    await act(async () => { fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'account.billing.cancel.button' })); });
+    await flush();
+    expect(screen.getByTestId('no-billing')).toHaveTextContent('off');
   });
 });
 
-describe('useBillingEnabled', () => {
-  it('is true only once the account says billing is on, from one read and no config', async () => {
+describe('AccountBillingSection across tab switches', () => {
+  it('shows the state as changed, not the one it first mounted with, after leaving and returning', async () => {
     const backend = makeBackend(BILLING_ME_ACTIVE);
-    const { result } = renderHook(() => useBillingEnabled(backend, 'acct-1'));
-    expect(result.current).toBe(false);
-    await waitFor(() => expect(result.current).toBe(true));
-    expect(backend.getMe).toHaveBeenCalledTimes(1);
-    expect(backend.getConfig).not.toHaveBeenCalled();
+    const view = await renderSection(backend);
+    fireEvent.click(screen.getByRole('button', { name: 'account.billing.cancel.button' }));
+    await act(async () => { fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'account.billing.cancel.button' })); });
+    expect(screen.getByRole('button', { name: 'account.billing.resume.button' })).toBeInTheDocument();
+
+    view.show(false);
+    expect(screen.getByTestId('other-tab')).toBeInTheDocument();
+    view.show(true);
+    await flush();
+
+    expect(screen.getByRole('button', { name: 'account.billing.resume.button' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'account.billing.cancel.button' })).toBeNull();
   });
 
-  it('stays false when the account says it is off, cannot be read, or nobody is signed in', async () => {
-    const off = makeBackend({ ...BILLING_ME_NONE, enabled: false });
-    const first = renderHook(() => useBillingEnabled(off, 'acct-1'));
-    await waitFor(() => expect(off.getMe).toHaveBeenCalled());
-    await act(async () => {});
-    expect(first.result.current).toBe(false);
+  it('keeps a checkout wait running while the tab is away, and returns to the subscription it found', async () => {
+    const backend = makeBackend(BILLING_ME_NONE);
+    const view = await renderSection(backend);
+    vi.useFakeTimers();
+    fireEvent.click(consentBox());
+    await act(async () => { fireEvent.click(subscribeButton()); });
+    expect(screen.getByText('account.billing.waiting')).toBeInTheDocument();
 
-    const failing = makeBackend(BILLING_ME_ACTIVE);
-    failing.getMe.mockResolvedValue(fail(401, 'no_session'));
-    const second = renderHook(() => useBillingEnabled(failing, 'acct-1'));
-    await act(async () => {});
-    expect(second.result.current).toBe(false);
+    view.show(false);
+    const readsAway = backend.getMe.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS); });
+    expect(backend.getMe).toHaveBeenCalledTimes(readsAway + 1);
 
-    const signedOut = makeBackend(BILLING_ME_ACTIVE);
-    const third = renderHook(() => useBillingEnabled(signedOut, null));
-    await act(async () => {});
-    expect(third.result.current).toBe(false);
-    expect(signedOut.getMe).not.toHaveBeenCalled();
+    backend.getMe.mockResolvedValue(ok(BILLING_ME_ACTIVE));
+    await act(async () => { await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS); });
+    view.show(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+    expect(screen.getByText('account.billing.status.active')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'account.billing.subscribe' })).toBeNull();
+    expect(screen.queryByText('account.billing.waiting')).toBeNull();
+  });
+
+  it('still shows the wait when the tab comes back before the payment lands', async () => {
+    const backend = makeBackend(BILLING_ME_NONE);
+    const view = await renderSection(backend);
+    vi.useFakeTimers();
+    fireEvent.click(consentBox());
+    await act(async () => { fireEvent.click(subscribeButton()); });
+
+    view.show(false);
+    view.show(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+    expect(screen.getByText('account.billing.waiting')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'account.billing.subscribe' })).toBeNull();
   });
 });
 
@@ -387,26 +347,42 @@ describe('AccountBillingSection subscribe', () => {
     expect(screen.queryByText('account.billing.waiting')).toBeNull();
   });
 
-  it('outdated terms: clears the consent and asks the caller for the new config', async () => {
+  it('outdated terms: clears the consent and reads the config again, so the next try sends the new version', async () => {
     const backend = makeBackend(BILLING_ME_NONE);
     backend.checkout.mockResolvedValueOnce(fail(400, 'terms_outdated'));
-    const onConfigStale = vi.fn();
-    await renderSection(backend, { onConfigStale });
+    await renderSection(backend);
+    backend.getConfig.mockResolvedValue({ ...BILLING_CONFIG, termsVersion: '2027-01-01' });
     fireEvent.click(consentBox());
     await act(async () => { fireEvent.click(subscribeButton()); });
+    await flush();
 
     expect(screen.getByRole('alert')).toHaveTextContent('account.billing.error.termsOutdated');
-    expect(onConfigStale).toHaveBeenCalledTimes(1);
+    expect(backend.getConfig).toHaveBeenCalledTimes(2);
     expect(consentBox()).not.toBeChecked();
     expect(subscribeButton()).toBeDisabled();
+
+    fireEvent.click(consentBox());
+    await act(async () => { fireEvent.click(subscribeButton()); });
+    expect(backend.checkout).toHaveBeenLastCalledWith('pro', '2027-01-01');
   });
 
-  it('refuses a checkout link that is not https', async () => {
+  it.each(['javascript:alert(1)', 'https://evil.example/pay', 'https://checkout.stripe.com.evil.example/c/pay'])('refuses the checkout link %s: only a Stripe page is opened', async (url) => {
     const backend = makeBackend(BILLING_ME_NONE);
-    backend.checkout.mockResolvedValueOnce(ok({ url: 'javascript:alert(1)' }));
+    backend.checkout.mockResolvedValueOnce(ok({ url }));
     await renderSection(backend);
     fireEvent.click(consentBox());
     await act(async () => { fireEvent.click(subscribeButton()); });
+
+    expect(backend.openHosted).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('account.error.generic');
+    expect(screen.queryByText('account.billing.waiting')).toBeNull();
+  });
+
+  it('refuses a card-change link that is not a Stripe page', async () => {
+    const backend = makeBackend(BILLING_ME_ACTIVE);
+    backend.paymentMethod.mockResolvedValueOnce(ok({ url: 'https://evil.example/portal' }));
+    await renderSection(backend);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'account.billing.changeCard' })); });
 
     expect(backend.openHosted).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('account.error.generic');
@@ -468,6 +444,23 @@ describe('AccountBillingSection manage', () => {
     expect(backend.getMe.mock.calls.length).toBeGreaterThan(reads);
   });
 
+  it('opens no invoice link that is not a Stripe page', async () => {
+    const backend = makeBackend(BILLING_ME_ACTIVE);
+    backend.listInvoices.mockResolvedValue([{ ...BILLING_INVOICES[0], hostedUrl: 'https://evil.example/i', pdfUrl: 'javascript:alert(1)' }]);
+    await renderSection(backend);
+
+    fireEvent.click(screen.getByRole('button', { name: 'account.billing.invoices.view' }));
+    fireEvent.click(screen.getByRole('button', { name: 'account.billing.invoices.pdf' }));
+    expect(backend.openDocument).not.toHaveBeenCalled();
+  });
+
+  it('opens the terms through the backend', async () => {
+    const backend = makeBackend(BILLING_ME_NONE);
+    await renderSection(backend);
+    fireEvent.click(screen.getByRole('link', { name: 'account.billing.terms' }));
+    expect(backend.openDocument).toHaveBeenCalledExactlyOnceWith('https://hellonexus.com/terms');
+  });
+
   it('opens an invoice page and its PDF beside the app', async () => {
     const backend = makeBackend(BILLING_ME_ACTIVE);
     await renderSection(backend);
@@ -496,13 +489,14 @@ describe('AccountBillingSection on the website', () => {
     expect(backend.getMe).toHaveBeenCalledTimes(reads);
   });
 
-  it('a successful return that still reads unsubscribed waits for the plan to activate', async () => {
-    // Fake timers from the start: the wait begins on mount, before the test can swap clocks.
+  it('a paid return that still reads unsubscribed waits for the plan to activate', async () => {
+    // Fake timers from the start: the wait begins with the first read, before the test can swap clocks.
     vi.useFakeTimers();
     const backend = makeBackend(BILLING_ME_NONE, 'web');
-    render(<ToastProvider><AccountBillingSection backend={backend} config={BILLING_CONFIG} me={BILLING_ME_NONE} readAt={READ_AT} checkoutReturn="success" /></ToastProvider>);
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    render(<ToastProvider><Harness backend={backend} checkoutReturn="success" /></ToastProvider>);
+    for (let i = 0; i < 4; i += 1) await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByText('account.billing.activating')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'account.billing.subscribe' })).toBeNull();
 
     backend.getMe.mockResolvedValue(ok(BILLING_ME_ACTIVE));
     await act(async () => { await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS * 2); });
@@ -510,7 +504,37 @@ describe('AccountBillingSection on the website', () => {
     expect(screen.getByText('account.billing.status.active')).toBeInTheDocument();
   });
 
-  it('a successful return that already reads subscribed does not wait', async () => {
+  it('a paid return waits even when the api still answers an ended subscription', async () => {
+    vi.useFakeTimers();
+    const backend = makeBackend(BILLING_ME_CANCELED, 'web');
+    render(<ToastProvider><Harness backend={backend} checkoutReturn="success" /></ToastProvider>);
+    for (let i = 0; i < 4; i += 1) await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByText('account.billing.activating')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'account.billing.subscribe' })).toBeNull();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS); });
+    expect(screen.getByText('account.billing.activating')).toBeInTheDocument();
+
+    backend.getMe.mockResolvedValue(ok(BILLING_ME_ACTIVE));
+    await act(async () => { await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS); });
+    expect(screen.queryByText('account.billing.activating')).toBeNull();
+    expect(screen.getByText('account.billing.status.active')).toBeInTheDocument();
+  });
+
+  it('a paid return of a complimentary account waits for the subscription', async () => {
+    vi.useFakeTimers();
+    const backend = makeBackend(BILLING_ME_COMPLIMENTARY, 'web');
+    render(<ToastProvider><Harness backend={backend} checkoutReturn="success" /></ToastProvider>);
+    for (let i = 0; i < 4; i += 1) await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByText('account.billing.activating')).toBeInTheDocument();
+
+    backend.getMe.mockResolvedValue(ok(BILLING_ME_COMPLIMENTARY_SUBSCRIBED));
+    await act(async () => { await vi.advanceTimersByTimeAsync(BILLING_POLL_INTERVAL_MS); });
+    expect(screen.queryByText('account.billing.activating')).toBeNull();
+    expect(screen.getByText('account.billing.status.trialing')).toBeInTheDocument();
+  });
+
+  it('a paid return that already reads a running subscription does not wait', async () => {
     await renderSection(makeBackend(BILLING_ME_ACTIVE, 'web'), { checkoutReturn: 'success' });
     expect(screen.queryByText('account.billing.activating')).toBeNull();
     expect(screen.getByText('account.billing.status.active')).toBeInTheDocument();

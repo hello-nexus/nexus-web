@@ -899,6 +899,40 @@ describe('WingmanPage', () => {
     expect(screen.queryByRole('button', { name: 'wingman.cloud.openBilling' })).not.toBeInTheDocument();
   });
 
+  it('shows the reset date a refused ask carried when the status names none', async () => {
+    cloud.state = { selected: true, usage: null, unavailable: null };
+    render(<WingmanPage serviceOnline />);
+    const input = await screen.findByRole('textbox', { name: 'wingman.input.placeholder' });
+    fireEvent.input(input, { target: { value: 'hello' } });
+
+    vi.mocked(askWingman).mockImplementation(async () => {
+      vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, reason: 'allowance_exhausted' }));
+      cloud.state = { selected: true, usage: null, unavailable: { reason: 'allowance_exhausted', resetsAt: null } };
+      return { kind: 'unavailable', reason: 'allowance_exhausted', resetsAt: '2027-01-10T12:00:00Z' };
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.input.send' }));
+
+    expect(await screen.findByText(/^wingman\.cloud\.unavailable\.allowanceExhaustedUntil/)).toBeInTheDocument();
+    expect(screen.getByText(/Jan 10, 2027/)).toBeInTheDocument();
+  });
+
+  it('keeps the status reset date over a refused ask\'s', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, reason: 'allowance_exhausted' }));
+    cloud.state = { selected: true, usage: null, unavailable: { reason: 'allowance_exhausted', resetsAt: '2027-02-01T12:00:00Z' } };
+    render(<WingmanPage serviceOnline />);
+    expect(await screen.findByText(/Feb 1, 2027/)).toBeInTheDocument();
+  });
+
+  it('notes under the answer when the model was cut off, and leaves the answer as it is', async () => {
+    vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [makeExchange('e1', { truncated: true }), makeExchange('e2')], hasMore: false });
+    render(<WingmanPage serviceOnline />);
+
+    expect(await screen.findByText('answer e1')).toBeInTheDocument();
+    expect(screen.getAllByText('wingman.truncated')).toHaveLength(1);
+    const cutOff = screen.getByText('wingman.truncated').closest('article');
+    expect(cutOff).toHaveAttribute('data-exchange-id', 'e1');
+  });
+
   it('shows the Wingman Cloud usage beside the tabs while Cloud is selected', async () => {
     cloud.state = { selected: true, usage: { usedPercent: 42, resetsAt: null, exhausted: false }, unavailable: null };
     render(<WingmanPage serviceOnline />);

@@ -492,6 +492,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
               {wingman.exchange.error && <p className={classNames(styles.assistantError, 'selectable')}>{wingman.exchange.error}</p>}
               {wingman.exchange.answer && <WingmanMarkdown text={wingman.exchange.answer} />}
               {wingman.exchange.stopped && <p className={styles.stoppedNote}>{t('wingman.stopped')}</p>}
+              {wingman.exchange.truncated && <p className={styles.stoppedNote}>{t('wingman.truncated')}</p>}
               <WingmanActions actions={wingman.exchange.actions} />
               <WingmanOptions
                 options={wingman.exchange.options ?? []}

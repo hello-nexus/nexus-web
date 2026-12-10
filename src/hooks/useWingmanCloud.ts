@@ -8,9 +8,10 @@ import { cloudListed, wingmanCloudState, type WingmanCloudState } from '../compo
 interface AccountRead {
   signedIn: boolean | null;
   me: BillingMe | null;
+  billingEnabled: boolean | null;
 }
 
-const UNREAD: AccountRead = { signedIn: null, me: null };
+const UNREAD: AccountRead = { signedIn: null, me: null, billingEnabled: null };
 
 /**
  * Wingman Cloud's usage and unavailable reason for the Wingman surfaces. Reads the account and its billing state
@@ -27,6 +28,7 @@ export function useWingmanCloud(enabled: boolean, status: WingmanStatus | null):
     setAccount({
       signedIn: accounts ? accounts.activeAccountId != null : null,
       me: me.ok && me.data.enabled ? me.data : null,
+      billingEnabled: me.ok ? me.data.enabled : null,
     });
   }, [active]);
 

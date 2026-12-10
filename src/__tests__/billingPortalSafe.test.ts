@@ -9,6 +9,8 @@ describe('the billing modules the Build portal mounts stay portal-safe', () => {
 
   it.each([
     'components/views/SettingsView/Account/AccountBillingSection.tsx',
+    'components/views/SettingsView/Account/useBillingAccess.ts',
+    'components/views/SettingsView/Account/useBillingEnabled.ts',
     'components/icons/NexusProBadge.tsx',
     'api/directApiBackend.ts',
     'api/billingMock.ts',
@@ -16,6 +18,11 @@ describe('the billing modules the Build portal mounts stay portal-safe', () => {
     const reached = reachableFrom(entry);
     expect(reached).toContain(entry);
     expect(reached.filter(f => forbidden.test(f))).toEqual([]);
+  });
+
+  it('the portal header\'s billing switch pulls in none of the billing page', () => {
+    const reached = reachableFrom('components/views/SettingsView/Account/useBillingEnabled.ts');
+    expect(reached.filter(f => f !== 'components/views/SettingsView/Account/useBillingEnabled.ts')).toEqual([]);
   });
 
   it('would catch the app-only modules: the in-app Account view does reach them', () => {

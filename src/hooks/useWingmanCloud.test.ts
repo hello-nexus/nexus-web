@@ -38,10 +38,19 @@ describe('useWingmanCloud', () => {
 
     getMe.mockResolvedValue({ ok: true, data: { ...BILLING_ME_NONE, enabled: false } });
     const off = renderHook(() => useWingmanCloud(true, status()));
-    await waitFor(() => expect(getMe).toHaveBeenCalledTimes(2));
-    await Promise.resolve();
+    await waitFor(() => expect(off.result.current.unavailable).toEqual({ reason: 'not_available', resetsAt: null }));
     expect(off.result.current.canOpenBilling).toBe(false);
-    expect(off.result.current.unavailable).toEqual({ reason: 'not_entitled', resetsAt: null });
+  });
+
+  it('holds back the subscription copy until the account says billing exists for it', async () => {
+    let answer: (value: unknown) => void = () => {};
+    getMe.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderHook(() => useWingmanCloud(true, status()));
+    expect(result.current.unavailable).toEqual({ reason: 'not_available', resetsAt: null });
+    expect(result.current.canOpenBilling).toBe(false);
+    answer({ ok: true, data: BILLING_ME_NONE });
+    await waitFor(() => expect(result.current.unavailable).toEqual({ reason: 'not_entitled', resetsAt: null }));
+    expect(result.current.canOpenBilling).toBe(true);
   });
 
   it('always links a signed-out user to the sign-in form', async () => {

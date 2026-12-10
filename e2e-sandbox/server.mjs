@@ -71,6 +71,9 @@ await build({
   bundle: true, format: 'esm', platform: 'browser', target: 'es2020',
   jsx: 'automatic', jsxImportSource: 'react', sourcemap: false,
   plugins: [scssStub, i18nStub],
+  // The host bundle reaches the built-in widgets through the app's registry; their images, sounds and
+  // shaders are Vite asset imports esbuild has no loader for by default.
+  loader: { '.png': 'dataurl', '.mp3': 'dataurl', '.frag': 'text' },
   define: {
     'process.env.NODE_ENV': '"production"',
     // The SDK host (proxyClient) pulls in the app's service client, which reads
@@ -80,7 +83,7 @@ await build({
       VITE_SERVICE_PROTOCOL: 'http:', VITE_SERVICE_HOST: 'localhost', VITE_SERVICE_PORT: String(PORT),
       DEV: false, PROD: true, MODE: 'production', BASE_URL: '/',
     }),
-    __APP_VERSION__: '"harness"', __SERVICE_BUILD__: 'false', __DEV_TOOLS__: 'false', __OFFICIAL_BUILD__: 'false',
+    __APP_VERSION__: '"harness"', __SERVICE_BUILD__: 'false', __DEV_TOOLS__: 'false', __OFFICIAL_BUILD__: 'false', __INTERNAL_ALPHA__: 'false',
   },
   logLevel: 'warning',
 });

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { localBillingBackend } from '../api/localBillingBackend';
-import { noteBillingMe } from '../lib/proAccess';
+import { resetProAccess } from '../lib/proAccess';
 
 /**
  * Reads the billing state of the account named by `accountId` once it is signed in, for the sidebar's PRO
@@ -11,6 +11,6 @@ export function useProAccessLoader(accountId: string | null): void {
     if (accountId === null) return undefined;
     // localBillingBackend records every state it reads.
     void localBillingBackend.getMe();
-    return () => noteBillingMe(null);
+    return resetProAccess;
   }, [accountId]);
 }

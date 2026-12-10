@@ -70,6 +70,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const { push } = useToastSafe();
   const catchUpRef = useRef<() => Promise<unknown>>(undefined);
   const cloudRefreshRef = useRef<() => Promise<void>>(undefined);
+  const [refusedResetsAt, setRefusedResetsAt] = useState<string | null>(null);
   // A finished ask spent Wingman Cloud allowance, so the meter reads again with the stream.
   const { status, pending, refresh, setConfig } = useWingmanStatus(serviceOnline, () => { void catchUpRef.current?.(); void cloudRefreshRef.current?.(); });
   const cloud = useWingmanCloud(OFFICIAL_BUILD && serviceOnline, status);
@@ -267,6 +268,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
       asker.reset();
     } else if (result.kind === 'busy' || result.kind === 'tooLong' || result.kind === 'unavailable') {
       if (override === undefined) editDraft('chat', (cur) => (cur === '' ? text : cur));
+      // A refusal for a used-up allowance names the reset time; the notice shows it when the status does not.
+      if (result.kind === 'unavailable') setRefusedResetsAt(result.reason === 'allowance_exhausted' ? result.resetsAt ?? null : null);
       await refresh();
       return null;
     } else {
@@ -351,7 +354,10 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const showSetup = status !== null && (choosing || localSetupOpen || (!loading && !loadFailed && !status.available && exchanges.length === 0 && !asking));
   useEffect(() => { setupShownRef.current = showSetup; }, [showSetup]);
   // The selected cloud provider cannot run: its own notice names the reason in place of the generic one.
-  const cloudBlocked = cloud.selected && unavailable ? cloud.unavailable : null;
+  const cloudReason = cloud.selected && unavailable ? cloud.unavailable : null;
+  const cloudBlocked = cloudReason && cloudReason.reason === 'allowance_exhausted' && cloudReason.resetsAt === null
+    ? { ...cloudReason, resetsAt: refusedResetsAt }
+    : cloudReason;
   const working = asking || activity.active > 0;
   // The field stays editable while Wingman works; only an unusable Wingman locks it.
   const inputLocked = unavailable || status === null;

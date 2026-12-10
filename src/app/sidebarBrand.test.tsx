@@ -1,7 +1,10 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BILLING_ME_ACTIVE, BILLING_ME_COMPLIMENTARY, BILLING_ME_NONE } from '../api/billingMock';
-import { noteBillingMe } from '../lib/proAccess';
+import { billingEpoch, noteBillingMe as note, resetProAccess } from '../lib/proAccess';
+import type { BillingMe } from '../api/billingBackend';
+
+const noteBillingMe = (me: BillingMe | null) => (me ? note(me, billingEpoch()) : resetProAccess());
 
 vi.mock('../lib/i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 const build = vi.hoisted(() => ({ devTools: true, internalAlpha: false }));

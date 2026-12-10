@@ -17,8 +17,11 @@ export interface WingmanCloudUsageView {
   exhausted: boolean;
 }
 
+/** What a notice says: a service reason, or `not_available` for an account billing does not exist for, which is never offered a subscription. */
+export type WingmanCloudNoticeReason = WingmanCloudReason | 'not_available';
+
 export interface WingmanCloudUnavailable {
-  reason: WingmanCloudReason;
+  reason: WingmanCloudNoticeReason;
   /** For allowance_exhausted: when the allowance resets, if known. */
   resetsAt: string | null;
 }
@@ -36,6 +39,8 @@ interface WingmanCloudInput {
   signedIn: boolean | null;
   /** The account's billing state; null when unread, unreadable or billing is off. */
   me: BillingMe | null;
+  /** Whether billing exists for the account: its own /billing/me `enabled`. Null while unread or unreadable. */
+  billingEnabled: boolean | null;
 }
 
 function isCloudReason(reason: string | null | undefined): reason is WingmanCloudReason {
@@ -59,7 +64,7 @@ function usageOf(status: WingmanStatus | null, me: BillingMe | null): WingmanClo
  * comes first (its reason and the provider's allowance are what the provider last saw), the account's billing
  * state fills in.
  */
-export function wingmanCloudState({ status, signedIn, me }: WingmanCloudInput): WingmanCloudState {
+export function wingmanCloudState({ status, signedIn, me, billingEnabled }: WingmanCloudInput): WingmanCloudState {
   const selected = status !== null && cloudListed(status) && !LOCAL_PROVIDER_IDS.includes(status.provider);
   const usage = usageOf(status, me);
   const none: WingmanCloudState = { selected, usage, unavailable: null };
@@ -72,9 +77,13 @@ export function wingmanCloudState({ status, signedIn, me }: WingmanCloudInput): 
 
   const resetsAt = usage?.resetsAt ?? null;
   if (selected && isCloudReason(status.reason)) {
+    // Subscription copy only for an account known to have billing; anyone else is told it is not available.
+    if (status.reason === 'not_entitled' && billingEnabled !== true) return { selected, usage, unavailable: { reason: 'not_available', resetsAt: null } };
     return { selected, usage, unavailable: { reason: status.reason, resetsAt: status.reason === 'allowance_exhausted' ? resetsAt : null } };
   }
   if (signedIn === false) return { selected, usage, unavailable: { reason: 'signed_out', resetsAt: null } };
+  // Entitlement needs billing to exist for the account as well as the feature.
+  if (billingEnabled === false) return { selected, usage, unavailable: { reason: 'not_available', resetsAt: null } };
   if (me && !me.features.includes(WINGMAN_CLOUD_FEATURE)) return { selected, usage, unavailable: { reason: 'not_entitled', resetsAt: null } };
   if (usage?.exhausted) return { selected, usage, unavailable: { reason: 'allowance_exhausted', resetsAt } };
   return none;

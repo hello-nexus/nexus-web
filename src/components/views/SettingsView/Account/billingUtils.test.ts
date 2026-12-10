@@ -5,7 +5,7 @@ import {
 } from '../../../../api/billingMock';
 import {
   billingErrorMessage, billingView, cardBrandName, featureKeys, firstChargeAt, formatBillingDate, formatMoney,
-  invoiceStatusKey, isHttpsUrl, priceLine, subscriptionStatus,
+  hasLiveSubscription, invoiceStatusKey, isStripeUrl, priceLine, subscriptionStatus,
 } from './billingUtils';
 
 const t = (key: string, params?: Record<string, string | number>) => (params ? `${key} ${JSON.stringify(params)}` : key);
@@ -68,7 +68,9 @@ describe('billingErrorMessage', () => {
   it('asks for a new sign-in on a 401 with no known code', () => {
     expect(billingErrorMessage(t, { status: 401, code: null })).toBe('account.billing.error.signedOut');
     expect(billingErrorMessage(t, { status: 401, code: 'Unauthorized' })).toBe('account.billing.error.signedOut');
-    expect(billingErrorMessage(t, { status: 401, code: 'no_session' })).toBe('account.billing.error.signedOut');
+    expect(billingErrorMessage(t, { status: 403, code: 'no_session' })).toBe('account.billing.error.signedOut');
+    expect(billingErrorMessage(t, { status: 200, code: 'no_session' })).toBe('account.billing.error.signedOut');
+    expect(billingErrorMessage(t, { status: 403, code: null })).toBe('account.error.generic');
   });
 
   it('never shows an unknown code or a network failure as raw text', () => {
@@ -97,13 +99,49 @@ describe('cardBrandName', () => {
   });
 });
 
-describe('isHttpsUrl', () => {
-  it('accepts only absolute https links', () => {
-    expect(isHttpsUrl('https://checkout.stripe.com/c/pay/cs_test_1')).toBe(true);
-    expect(isHttpsUrl('http://checkout.stripe.com/x')).toBe(false);
-    expect(isHttpsUrl('javascript:alert(1)')).toBe(false);
-    expect(isHttpsUrl('/account/billing')).toBe(false);
-    expect(isHttpsUrl(undefined)).toBe(false);
+describe('isStripeUrl', () => {
+  it.each([
+    'https://checkout.stripe.com/c/pay/cs_test_1',
+    'https://billing.stripe.com/p/session/test_1',
+    'https://invoice.stripe.com/i/acct_1/test_1',
+    'https://pay.stripe.com/invoice/acct_1/test_1/pdf?s=ap',
+  ])('accepts the Stripe page %s', (url) => {
+    expect(isStripeUrl(url)).toBe(true);
+  });
+
+  it.each([
+    'https://example.com/checkout',
+    'https://checkout.stripe.com.example.com/c/pay',
+    'https://evil.example/?next=https://checkout.stripe.com/',
+    'https://checkout.stripe.com@evil.example/',
+    'https://user:pw@checkout.stripe.com/',
+    'https://dashboard.stripe.com/customers/cus_1',
+    'https://stripe.com/',
+    'http://checkout.stripe.com/c/pay',
+    'javascript:alert(1)',
+    '//checkout.stripe.com/c/pay',
+    '/account/billing',
+    '',
+  ])('refuses %s', (url) => {
+    expect(isStripeUrl(url)).toBe(false);
+  });
+
+  it('refuses anything that is not a string', () => {
+    expect(isStripeUrl(undefined)).toBe(false);
+    expect(isStripeUrl(null)).toBe(false);
+    expect(isStripeUrl({ href: 'https://checkout.stripe.com/' })).toBe(false);
+  });
+});
+
+describe('hasLiveSubscription', () => {
+  it('is true only for a subscription on trial, active or retrying a payment', () => {
+    expect(hasLiveSubscription(BILLING_ME_ACTIVE)).toBe(true);
+    expect(hasLiveSubscription(BILLING_ME_TRIALING)).toBe(true);
+    expect(hasLiveSubscription(BILLING_ME_PAST_DUE)).toBe(true);
+    expect(hasLiveSubscription(BILLING_ME_COMPLIMENTARY_SUBSCRIBED)).toBe(true);
+    expect(hasLiveSubscription(BILLING_ME_CANCELED)).toBe(false);
+    expect(hasLiveSubscription(BILLING_ME_COMPLIMENTARY)).toBe(false);
+    expect(hasLiveSubscription(BILLING_ME_NONE)).toBe(false);
   });
 });
 
@@ -142,8 +180,10 @@ describe('billingView', () => {
     expect(view.canCancel).toBe(false);
   });
 
-  it('subscribed during a complimentary period: both shown, nothing offered', () => {
+  it('subscribed during a complimentary period (access is the paid one): both shown, nothing offered', () => {
+    expect(BILLING_ME_COMPLIMENTARY_SUBSCRIBED.access).toBe('subscription');
     const view = billingView(BILLING_ME_COMPLIMENTARY_SUBSCRIBED, PLANS);
+    expect(view.complimentaryUntil).toBe('2027-03-01T00:00:00Z');
     expect(view.showStatus).toBe(true);
     expect(view.offers).toEqual([]);
     expect(view.canCancel).toBe(true);

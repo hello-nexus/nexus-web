@@ -86,9 +86,10 @@ export const BILLING_ME_EXHAUSTED: BillingMe = {
   wingmanCloud: { usedPercent: 100, resetsAt: '2027-01-10T00:00:00Z', exhausted: true },
 };
 
-/** Subscribed while a complimentary period still runs: the first charge waits for its end. */
+/** Subscribed while a complimentary period still runs: the paid subscription decides the access, and the first charge waits for the period's end. */
 export const BILLING_ME_COMPLIMENTARY_SUBSCRIBED: BillingMe = {
   ...BILLING_ME_COMPLIMENTARY,
+  access: 'subscription',
   canSubscribe: false,
   subscription: {
     ...ACTIVE_SUBSCRIPTION,

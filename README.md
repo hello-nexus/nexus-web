@@ -184,9 +184,10 @@ file, so avoid writing it in a fixture or a doc comment.
 - `INTERNAL_ALPHA` - set to `1` for an internal alpha build (the service half
   is `-p:InternalAlpha=true`). Sets the `__INTERNAL_ALPHA__` define: dev tools
   stay off while Wingman, the Account > Billing tab and the PRO badge are
-  compiled in, as they are in a `DEV_TOOLS=1` build. Billing still shows only
+  switched on, as they are in a `DEV_TOOLS=1` build. Billing still shows only
   for an account whose own `/cloud/billing/me` says `enabled`. Unset (every
-  release build) none of them exist.
+  release build) their modules still ship in the bundle but stay inert:
+  nothing renders them and no billing request is made.
 - `WEB_SOURCEMAPS` - set to `1` (release CI does) to write hidden sourcemaps
   for symbolicating error reports. They hold paths and mappings but no source
   text, land in `sourcemaps/` rather than `dist/`, and leave the shipped

@@ -7,7 +7,7 @@ import { Suspense, lazy } from 'react';
 import { AccountPurchasesSection } from './AccountPurchasesSection';
 import { AccountBillingSection } from './AccountBillingSection';
 import { localBillingBackend } from '../../../../api/localBillingBackend';
-import type { BillingConfig, BillingMe } from '../../../../api/billingBackend';
+import type { BillingController, BillingOn } from './useBillingAccess';
 import { useUnitPrefs } from '../../../../hooks/useUiSettings';
 import styles from './Account.module.scss';
 
@@ -26,9 +26,9 @@ interface AccountSignedInProps {
   onRecoveryFreshConsumed: () => void;
   /** Which tab the route names; the caller owns the tab strip. */
   tab: AccountSignedInTab;
-  /** What the billing tab starts from; null when billing does not exist for this account, and the tab then shows nothing. */
-  billing?: { me: BillingMe; config: BillingConfig; readAt: number } | null;
-  onBillingConfigStale?: () => void;
+  /** The account's billing state, held by the caller; null when billing does not exist for this account, and the tab then shows nothing. */
+  billing?: BillingOn | null;
+  billingController?: BillingController;
   /** Opens an app's store page from Marketplace downloads. */
   onOpenStoreApp?: (appId: string) => void;
   /** Opens a lighting effect's Marketplace page from Marketplace downloads. */
@@ -37,20 +37,13 @@ interface AccountSignedInProps {
 
 // Identity and devices only. Cloud profile backup and cross-machine import
 // live under Manage Profiles, next to the profiles they act on.
-export function AccountSignedIn({ backend, account, accounts, recoveryFresh, onRecoveryFreshConsumed, tab, billing, onBillingConfigStale, onOpenStoreApp, onOpenStoreEffect }: AccountSignedInProps) {
+export function AccountSignedIn({ backend, account, accounts, recoveryFresh, onRecoveryFreshConsumed, tab, billing, billingController, onOpenStoreApp, onOpenStoreEffect }: AccountSignedInProps) {
   const { dateFormat } = useUnitPrefs();
   if (tab === 'billing') {
     return (
       <div className={styles.tabPanel}>
-        {billing && (
-          <AccountBillingSection
-            backend={localBillingBackend}
-            config={billing.config}
-            me={billing.me}
-            readAt={billing.readAt}
-            onConfigStale={onBillingConfigStale}
-            dateFormat={dateFormat}
-          />
+        {billing && billingController && (
+          <AccountBillingSection backend={localBillingBackend} billing={billing} controller={billingController} dateFormat={dateFormat} />
         )}
       </div>
     );

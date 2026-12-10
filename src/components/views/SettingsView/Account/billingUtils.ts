@@ -65,7 +65,8 @@ const ERROR_KEYS: Record<string, string> = {
   already_subscribed: 'account.billing.error.alreadySubscribed',
   no_subscription: 'account.billing.error.noSubscription',
   withdrawal_not_available: 'account.billing.error.withdrawalNotAvailable',
-  // The service passthrough's own code for a cloud it could not reach.
+  // The service passthrough's own codes: no signed-in account (whatever status it rides on), and a cloud it could not reach.
+  no_session: 'account.billing.error.signedOut',
   offline: 'account.billing.error.offline',
 };
 
@@ -125,15 +126,28 @@ export function cardBrandName(brand: string): string | null {
   return Object.hasOwn(CARD_BRANDS, id) ? CARD_BRANDS[id] : null;
 }
 
-const HTTPS = /^https:\/\/[^\s/]+/i;
+// Where Stripe serves what nexus-api hands back: Checkout, the billing portal, a hosted invoice, an invoice PDF.
+const STRIPE_HOSTS: readonly string[] = ['checkout.stripe.com', 'billing.stripe.com', 'invoice.stripe.com', 'pay.stripe.com'];
 
-/** Billing only ever follows https links the api hands back (Stripe pages, invoices). */
-export function isHttpsUrl(url: unknown): url is string {
-  return typeof url === 'string' && HTTPS.test(url);
+/** True for an https link to one of Stripe's hosted pages. Billing follows nothing else the api returns, since the website navigates to it. */
+export function isStripeUrl(url: unknown): url is string {
+  if (typeof url !== 'string') return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  return parsed.protocol === 'https:' && parsed.username === '' && parsed.password === '' && STRIPE_HOSTS.includes(parsed.hostname);
 }
 
 const PAID_STATUSES: readonly string[] = ['trialing', 'active', 'past_due'];
 const ENDED_STATUSES: readonly string[] = ['canceled', 'incomplete_expired'];
+
+/** True while the account holds a subscription that is running: on trial, active or retrying a payment. */
+export function hasLiveSubscription(me: BillingMe): boolean {
+  return me.subscription !== null && PAID_STATUSES.includes(me.subscription.status);
+}
 
 /** What the page offers for one account state. */
 export interface BillingView {

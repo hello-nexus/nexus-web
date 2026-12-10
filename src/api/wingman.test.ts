@@ -124,6 +124,13 @@ describe('askWingman', () => {
     expect(await askWingman('hello')).toEqual({ kind: 'busy' });
   });
 
+  it('maps a 409 with a reason to unavailable, with the reset time of a used-up allowance when the service sends it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(409, { error: true, msg: 'x', reason: 'allowance_exhausted', resetsAt: '2027-01-10T00:00:00Z' })));
+    expect(await askWingman('hello')).toEqual({ kind: 'unavailable', reason: 'allowance_exhausted', resetsAt: '2027-01-10T00:00:00Z' });
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(409, { error: true, msg: 'x', reason: 'not_entitled' })));
+    expect(await askWingman('hello')).toEqual({ kind: 'unavailable', reason: 'not_entitled', resetsAt: null });
+  });
+
   it('maps other failures and an unreachable service to error', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(500, {})));
     expect(await askWingman('hello')).toEqual({ kind: 'error' });

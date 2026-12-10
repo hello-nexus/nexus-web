@@ -99,6 +99,8 @@ export interface WingmanExchange {
   stopped?: boolean;
   /** Suggested follow-up asks, 0 to 4. Absent on a service that predates them. */
   options?: WingmanOption[];
+  /** The model hit its output limit, so the answer ends early. Absent on a service that predates it. */
+  truncated?: boolean;
 }
 
 export interface WingmanStreamPage {
@@ -112,8 +114,8 @@ export type WingmanAskResult =
   /** sessionId is the session the exchange landed in: for a new-widget draft that created a widget, that widget's id. */
   | { kind: 'ok'; exchange: WingmanExchange; sessionId?: string | null }
   | { kind: 'busy' }
-  /** The service refused because Wingman is not ready; reason is its machine-readable code. */
-  | { kind: 'unavailable'; reason: string }
+  /** The service refused because Wingman is not ready; reason is its machine-readable code. resetsAt comes with allowance_exhausted when the cloud named the reset time. */
+  | { kind: 'unavailable'; reason: string; resetsAt?: string | null }
   /** The question exceeded the length limit; decided client side, never from a response. */
   | { kind: 'tooLong' }
   | { kind: 'error' };
@@ -144,8 +146,8 @@ export async function askWingman(text: string, askId?: string, signal?: AbortSig
   const { response, status } = await authFetchWithStatus('/wingman/ask', { method: 'POST', body: { text, askId, sessionId }, signal });
   if (status === 409) {
     // Busy carries no reason; a not-ready refusal does.
-    const body = (await response?.json().catch(() => null)) as { reason?: string } | null;
-    return body?.reason ? { kind: 'unavailable', reason: body.reason } : { kind: 'busy' };
+    const body = (await response?.json().catch(() => null)) as { reason?: string; resetsAt?: string | null } | null;
+    return body?.reason ? { kind: 'unavailable', reason: body.reason, resetsAt: body.resetsAt ?? null } : { kind: 'busy' };
   }
   if (!response || !response.ok) return { kind: 'error' };
   try {

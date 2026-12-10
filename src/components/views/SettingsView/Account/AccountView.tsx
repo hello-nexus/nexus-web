@@ -7,7 +7,7 @@ import { localServiceBackend } from '../../../../api/localServiceBackend';
 import { localBillingBackend } from '../../../../api/localBillingBackend';
 import { AccountSignedOut, type AccountSignedOutSubtab } from './AccountSignedOut';
 import { AccountSignedIn, type AccountSignedInTab } from './AccountSignedIn';
-import { useBillingAccess } from './AccountBillingSection';
+import { useBillingAccess } from './useBillingAccess';
 import { ViewHeader } from '../../../common/ViewHeader/ViewHeader';
 import type { TabDef } from '../../../common/Tabs/Tabs';
 import { useTranslation } from '../../../../lib/i18n';
@@ -78,19 +78,21 @@ export function AccountView({ serviceOnline, connectionState, accounts, tab, onT
     void accounts.refresh();
   }, [accounts]);
 
-  const signedIn = accounts.activeAccountId != null && accounts.activeAccount != null;
+  const account = accounts.activeAccountId != null ? accounts.activeAccount : null;
   // Billing is compiled into dev-tools builds and internal alphas, and exists only for an account whose own
   // billing state says so; until that answers, and for everyone else, the page is the one without it: no tab,
   // no request beyond that one read, and the billing route shows the Account tab.
   const billingBuild = DEV_TOOLS || INTERNAL_ALPHA;
-  const { access, reloadConfig } = useBillingAccess(localBillingBackend, billingBuild && serviceOnline && signedIn ? accounts.activeAccountId : null);
+  // Held here, above the tabs, so a change or a running checkout wait survives leaving the Billing tab.
+  const { access, controller } = useBillingAccess(localBillingBackend, billingBuild && serviceOnline && account ? account.accountId : null);
   const billing = access.status === 'on' ? access : null;
+  const hasBilling = billing !== null;
 
   const tabs: TabDef[] = useMemo(() => [
     { key: 'account', label: t('account.tab.account'), icon: <KeyRound size={14} /> },
     { key: PURCHASES_TAB, label: t('account.tab.purchases'), icon: <Store size={14} /> },
-    ...(billing ? [{ key: BILLING_TAB, label: t('account.tab.billing'), icon: <CreditCard size={14} /> }] : []),
-  ], [t, billing]);
+    ...(hasBilling ? [{ key: BILLING_TAB, label: t('account.tab.billing'), icon: <CreditCard size={14} /> }] : []),
+  ], [t, hasBilling]);
 
   if (!serviceOnline) {
     return (
@@ -108,11 +110,11 @@ export function AccountView({ serviceOnline, connectionState, accounts, tab, onT
     <div className={styles.settings}>
       {/* The signed-out flows own the same route segment, so the tab strip
           only exists once there is an account to show. */}
-      {accounts.activeAccount && (
+      {account && (
         <ViewHeader title={t('account.title')} tabs={tabs} activeTab={signedInTab} onTabChange={onTabChange} />
       )}
       <div className={`${styles.tabContent} pageBody`}>
-        {!signedIn || !accounts.activeAccount
+        {!account
           ? (
             <AccountSignedOut
               backend={localServiceBackend}
@@ -125,13 +127,13 @@ export function AccountView({ serviceOnline, connectionState, accounts, tab, onT
           : (
             <AccountSignedIn
               backend={localServiceBackend}
-              account={accounts.activeAccount}
+              account={account}
               accounts={accounts}
               recoveryFresh={recoveryFresh}
               onRecoveryFreshConsumed={handleRecoveryFreshConsumed}
               tab={signedInTab}
               billing={billing}
-              onBillingConfigStale={() => { void reloadConfig(); }}
+              billingController={controller}
               onOpenStoreApp={onOpenStoreApp}
               onOpenStoreEffect={onOpenStoreEffect}
             />

@@ -1,12 +1,18 @@
 import type { BillingMe } from '../../../../api/billingBackend';
 
-// The billing contract's waiting cadence: one /billing/me read every 3 s, given up after 10 min.
+// The waiting cadence and its limit are set by the billing contract.
 export const BILLING_POLL_INTERVAL_MS = 3000;
 export const BILLING_POLL_TIMEOUT_MS = 10 * 60 * 1000;
+// A read slower than this counts as failed, so one hung request can hold neither the next tick nor the stop.
+export const BILLING_POLL_READ_TIMEOUT_MS = 10 * 1000;
 
-/** True once checkout has landed: access changed, or a subscription exists where none did. */
+/**
+ * True once checkout has landed: access changed, or the subscription is not in the state it started from.
+ * The api keeps answering with an ended subscription, so "a subscription exists" says nothing by itself.
+ */
 export function billingAccessChanged(before: BillingMe, after: BillingMe): boolean {
-  return after.access !== before.access || (before.subscription === null && after.subscription !== null);
+  return after.access !== before.access
+    || (before.subscription?.status ?? null) !== (after.subscription?.status ?? null);
 }
 
 interface BillingPollOptions {
@@ -18,6 +24,7 @@ interface BillingPollOptions {
   onTimeout: () => void;
   intervalMs?: number;
   timeoutMs?: number;
+  readTimeoutMs?: number;
 }
 
 /**
@@ -26,11 +33,17 @@ interface BillingPollOptions {
  */
 export function startBillingPoll({
   fetchMe, baseline, onChanged, onTimeout,
-  intervalMs = BILLING_POLL_INTERVAL_MS, timeoutMs = BILLING_POLL_TIMEOUT_MS,
+  intervalMs = BILLING_POLL_INTERVAL_MS, timeoutMs = BILLING_POLL_TIMEOUT_MS, readTimeoutMs = BILLING_POLL_READ_TIMEOUT_MS,
 }: BillingPollOptions): () => void {
   const startedAt = Date.now();
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const read = (): Promise<BillingMe | null> => {
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => { deadline = setTimeout(() => resolve(null), readTimeoutMs); });
+    return Promise.race([fetchMe().catch(() => null), late]).finally(() => clearTimeout(deadline));
+  };
 
   const tick = async () => {
     if (stopped) return;
@@ -39,7 +52,7 @@ export function startBillingPoll({
       onTimeout();
       return;
     }
-    const me = await fetchMe().catch(() => null);
+    const me = await read();
     if (stopped) return;
     if (me && billingAccessChanged(baseline, me)) {
       stopped = true;

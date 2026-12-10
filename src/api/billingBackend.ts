@@ -92,7 +92,8 @@ export interface BillingBackend {
   surface: BillingSurface;
   /** Null when the request failed. */
   getConfig(): Promise<BillingConfig | null>;
-  getMe(): Promise<BillingResult<BillingMe>>;
+  /** `timeoutMs` abandons a read that takes longer and answers it as failed. */
+  getMe(options?: { timeoutMs?: number }): Promise<BillingResult<BillingMe>>;
   checkout(planId: string, acceptedTermsVersion: string): Promise<BillingResult<BillingUrl>>;
   cancel(): Promise<BillingResult<BillingMe>>;
   resume(): Promise<BillingResult<BillingMe>>;
@@ -106,10 +107,9 @@ export interface BillingBackend {
   openDocument(url: string): void;
 }
 
-/** The machine code of a failed response: nexus-api sends `code`, the service passthrough relays it as `msg`. */
+/** The machine code of a failed response: nexus-api's `code`, which the service passthrough relays and also uses for its own refusals. */
 export function billingErrorCode(body: unknown): string | null {
   if (!body || typeof body !== 'object') return null;
-  const { code, msg } = body as { code?: unknown; msg?: unknown };
-  if (typeof code === 'string' && code) return code;
-  return typeof msg === 'string' && msg ? msg : null;
+  const { code } = body as { code?: unknown };
+  return typeof code === 'string' && code ? code : null;
 }

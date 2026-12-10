@@ -700,7 +700,7 @@ export const directBillingBackend: BillingBackend = {
     }
   },
 
-  getMe: async () => toBillingResult<BillingMe>(await authedRequest('/billing/me', 'GET')),
+  getMe: async options => toBillingResult<BillingMe>(await authedRequest('/billing/me', 'GET', undefined, { timeoutMs: options?.timeoutMs })),
 
   checkout: async (planId, acceptedTermsVersion) =>
     toBillingResult<BillingUrl>(await authedRequest('/billing/checkout', 'POST', { json: { planId, surface: BILLING_SURFACE, acceptedTermsVersion } })),

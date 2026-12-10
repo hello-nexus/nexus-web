@@ -1,11 +1,11 @@
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountView } from './AccountView';
 import { ToastProvider } from '../../../common/Toast/Toast';
 import type { UseCloudAccountsResult } from '../../../../hooks/useCloudAccounts';
 import type { UseSyncStatusResult } from '../../../../hooks/useSyncStatus';
 import type { CloudAccountSummary } from '../../../../api/cloud';
-import { BILLING_CONFIG, BILLING_CONFIG_DISABLED, BILLING_ME_ACTIVE } from '../../../../api/billingMock';
+import { BILLING_CONFIG, BILLING_CONFIG_DISABLED, BILLING_ME_ACTIVE, BILLING_ME_CANCELING } from '../../../../api/billingMock';
 
 vi.mock('../../../../lib/i18n', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -32,6 +32,7 @@ const billing = vi.hoisted(() => ({
   getMe: vi.fn(async (): Promise<unknown> => ({ ok: false, status: 0, code: null })),
   getConfig: vi.fn(async (): Promise<unknown> => null),
   listInvoices: vi.fn(async (): Promise<unknown> => []),
+  cancel: vi.fn(async (): Promise<unknown> => ({ ok: false, status: 0, code: null })),
 }));
 vi.mock('../../../../api/localBillingBackend', () => ({
   localBillingBackend: {
@@ -39,6 +40,7 @@ vi.mock('../../../../api/localBillingBackend', () => ({
     getMe: () => billing.getMe(),
     getConfig: () => billing.getConfig(),
     listInvoices: () => billing.listInvoices(),
+    cancel: () => billing.cancel(),
   },
 }));
 
@@ -161,6 +163,7 @@ describe('AccountView billing tab', () => {
     billing.getMe.mockReset().mockResolvedValue(enabled(true));
     billing.getConfig.mockReset().mockResolvedValue(BILLING_CONFIG);
     billing.listInvoices.mockReset().mockResolvedValue([]);
+    billing.cancel.mockReset().mockResolvedValue({ ok: false, status: 0, code: null });
   });
 
   it('shows the Billing tab and its page once the account says billing is on', async () => {
@@ -208,6 +211,27 @@ describe('AccountView billing tab', () => {
     expect(billing.getMe).toHaveBeenCalledTimes(1);
     expect(billing.getConfig).not.toHaveBeenCalled();
     expect(billing.listInvoices).not.toHaveBeenCalled();
+  });
+
+  it('keeps a change made on the Billing tab after a visit to another tab, without reading the account again', async () => {
+    billing.cancel.mockResolvedValue({ ok: true, data: BILLING_ME_CANCELING });
+    const ui = (tab: string) => (
+      <ToastProvider>
+        <AccountView serviceOnline accounts={makeAccounts('acct-1')} sync={SYNC} tab={tab} onTabChange={vi.fn()} />
+      </ToastProvider>
+    );
+    const view = render(ui('billing'));
+    fireEvent.click(await screen.findByRole('button', { name: 'account.billing.cancel.button' }));
+    await act(async () => { fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'account.billing.cancel.button' })); });
+    expect(screen.getByRole('button', { name: 'account.billing.resume.button' })).toBeInTheDocument();
+
+    view.rerender(ui('account'));
+    expect(await screen.findByText('account.authentication.title')).toBeInTheDocument();
+    view.rerender(ui('billing'));
+
+    expect(await screen.findByRole('button', { name: 'account.billing.resume.button' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'account.billing.cancel.button' })).toBeNull();
+    expect(billing.getMe).toHaveBeenCalledTimes(1);
   });
 
   it('never reads billing while signed out', async () => {

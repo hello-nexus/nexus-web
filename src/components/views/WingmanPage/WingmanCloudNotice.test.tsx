@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { WingmanCloudNotice, WingmanCloudUsageSummary } from './WingmanCloudNotice';
-import type { WingmanCloudReason } from './wingmanCloud';
+import type { WingmanCloudNoticeReason } from './wingmanCloud';
 
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({
@@ -11,7 +11,7 @@ vi.mock('../../../lib/i18n', () => ({
 }));
 
 describe('WingmanCloudNotice', () => {
-  it.each<[WingmanCloudReason, string, string]>([
+  it.each<[WingmanCloudNoticeReason, string, string]>([
     ['signed_out', 'wingman.cloud.unavailable.signedOut', 'account.signIn.submit'],
     ['not_entitled', 'wingman.cloud.unavailable.notEntitled', 'wingman.cloud.openBilling'],
     ['allowance_exhausted', 'wingman.cloud.unavailable.allowanceExhausted', 'wingman.cloud.openBilling'],
@@ -24,6 +24,13 @@ describe('WingmanCloudNotice', () => {
     expect(screen.getByText(message)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: action }));
     expect(onOpenBilling).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells an account without billing that Wingman Cloud is not available, with no subscription copy and no link', () => {
+    render(<WingmanCloudNotice unavailable={{ reason: 'not_available', resetsAt: null }} />);
+    expect(screen.getByText('wingman.cloud.unavailable.notAvailable')).toBeInTheDocument();
+    expect(screen.queryByText('wingman.cloud.unavailable.notEntitled')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('names the reset date of an exhausted allowance when it is known', () => {
