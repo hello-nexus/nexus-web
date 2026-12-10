@@ -369,7 +369,10 @@ export function tryxOverlayPreviewValue(
 ): string {
   if (device === 'clock') return clock ? formatTryxClockPreview(sensorId, clock) : tryxSensorPlaceholder('');
   const live = (sensorsByGroup[device] ?? []).find(s => s.id === sensorId);
-  return live ? formatTryxSensorValue(live.type, live.value, wholeNumbers) : tryxSensorPlaceholder(fallbackType);
+  if (!live) return tryxSensorPlaceholder(fallbackType);
+  // The panel shows the service's word for a charging or coarse peripheral level, as TryxPanoramaHub.FormatSensorValue does.
+  if (live.charging || live.coarse) return live.formatted;
+  return formatTryxSensorValue(live.type, live.value, wholeNumbers);
 }
 
 // ── Media storage ────────────────────────────────────────────────────────────

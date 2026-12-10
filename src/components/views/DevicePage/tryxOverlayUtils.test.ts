@@ -357,6 +357,14 @@ describe('tryxOverlayPreviewValue', () => {
   it('falls back to the fps placeholder when the sensor is not live', () => {
     expect(tryxOverlayPreviewValue('fps', 'missing-id', 'FrameTime', sensorsByGroup)).toBe('16.7ms');
   });
+
+  it('shows the service word of a charging peripheral level, as the panel does', () => {
+    const withBattery: TryxSensorsByGroup = {
+      ...sensorsByGroup,
+      quick: [sensor({ id: 'battery/peripheral/k/level', name: 'Charge Level', type: 'Level', value: 1, formatted: 'Charging', charging: true })],
+    };
+    expect(tryxOverlayPreviewValue('quick', 'battery/peripheral/k/level', 'Level', withBattery)).toBe('Charging');
+  });
 });
 
 describe('clock pseudo-device', () => {
