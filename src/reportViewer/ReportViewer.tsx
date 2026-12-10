@@ -134,7 +134,7 @@ function MonitoringTab({ metric, payload, monitoring, viewport }: { metric: Hist
     [monitoring.apps, metric],
   );
 
-  const processItems = useMemo(() => appsInWindow(appsWindow.apps, history.domain), [appsWindow.apps, history.domain]);
+  const processItems = useMemo(() => appsInWindow(appsWindow.apps, history.domain, payload.gameName), [appsWindow.apps, history.domain, payload.gameName]);
   const [selectedApp, setSelectedApp] = useState<string | null>(null);
   const selectApp = useCallback((name: string) => setSelectedApp(prev => (prev === name ? null : name)), []);
   const memoryTotalMb = useMemo(() => memoryTotalMbOf(specs?.memory), [specs?.memory]);
@@ -189,6 +189,7 @@ function MonitoringTab({ metric, payload, monitoring, viewport }: { metric: Hist
               valueMinWidth={metric === 'storage' || metric === 'network' ? ROW_VALUE_RATE_MIN_WIDTH : undefined}
               onSelectProcess={selectApp}
               selectedProcessName={selectedApp}
+              showChevron={false}
             />
           </div>
         )}

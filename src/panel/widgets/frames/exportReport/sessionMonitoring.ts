@@ -8,6 +8,7 @@ import { packMonitoring } from '../../../../reportViewer/historyPack';
 import { monitoringViewerTabs } from '../../../../reportViewer/viewerTabs';
 import { fillAppGaps } from '../../monitoring/page/appWindowHelpers';
 import { appsSeriesParamFor, seriesQueryFor, type HistoryMetric } from '../../monitoring/page/metricHistoryHelpers';
+import { looselyMatchesGame, normalizeName } from '../../../../reportViewer/gameMatch';
 import { scrub } from './reportSpecs';
 
 /** The service's ceiling on points per history response (its MaxMaxPoints): the finest step it will give a span. */
@@ -22,7 +23,6 @@ const METRICS: readonly HistoryMetric[] = ['cpu', 'gpu', 'memory', 'storage', 'n
 // Apps kept beside the game for each tab's hover rows.
 export const TOP_OTHER_APPS = 5;
 
-const normalizeName = (s: string) => s.toLowerCase().replace(/\.exe$/, '').replace(/[^a-z0-9]/g, '');
 
 /** The game's own process plus the busiest few others by the tab metric; every other process name is dropped. */
 export function trimApps(apps: readonly AppWindowSeries[], gameName: string): AppWindowSeries[] {
@@ -30,15 +30,10 @@ export function trimApps(apps: readonly AppWindowSeries[], gameName: string): Ap
   const exact = apps.filter(a => game.length > 0 && normalizeName(a.name) === game);
   // Without an exact match the busiest process whose name contains the game's (or the reverse) stands in,
   // never several, so a short or generic title cannot pull unrelated processes in.
-  const loose = apps
-    .filter(a => {
-      const n = normalizeName(a.name);
-      return game.length >= 4 && n.length >= 4 && (n.includes(game) || game.includes(n));
-    })
-    .sort((x, y) => y.avg - x.avg);
+  const loose = apps.filter(a => looselyMatchesGame(a.name, gameName)).sort((x, y) => y.avg - x.avg);
   const gameApp = exact[0] ?? loose[0];
   const others = apps.filter(a => a !== gameApp).sort((x, y) => y.avg - x.avg).slice(0, TOP_OTHER_APPS);
-  return gameApp ? [gameApp, ...others] : others;
+  return gameApp ? [{ ...gameApp, isApp: true }, ...others] : others;
 }
 
 export interface SessionMonitoringDeps {
@@ -71,6 +66,8 @@ export async function fetchSessionMonitoring(
   primaryGpu: string,
   gameName: string,
   deps: SessionMonitoringDeps = DEFAULT_DEPS,
+  // Name to foreground-app flag from the live process list, which the history endpoint does not carry.
+  appFlags: ReadonlyMap<string, boolean> = new Map(),
 ): Promise<PackedMonitoring | null> {
   const clean = (name: string) => scrub(name, hostname);
 
@@ -108,7 +105,7 @@ export async function fetchSessionMonitoring(
     const data = apps[i].data && !apps[i].mocked && apps[i].data!.supported ? apps[i].data! : null;
     if (!data || !tabs[metric]) return;
     appsByMetric[metric] = trimApps(data.apps, gameName)
-      .map(app => ({ ...app, name: clean(app.name), points: fillAppGaps(app.points) }))
+      .map(app => ({ ...app, isApp: app.isApp ?? appFlags.get(app.name), name: clean(app.name), points: fillAppGaps(app.points) }))
       .filter(app => app.name.length > 0);
   });
 

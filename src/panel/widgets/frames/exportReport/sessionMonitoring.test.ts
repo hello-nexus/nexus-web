@@ -70,6 +70,13 @@ describe('fetchSessionMonitoring', () => {
     for (const n of many.map(a => a.name)) expect(json.includes(`"${n}"`)).toBe(kept.includes(n));
   });
 
+  it('flags the game and live foreground apps, and leaves the rest unflagged', async () => {
+    const list = [app('game.exe', 1), app('chrome', 9), app('svchost', 8)];
+    const d = deps({ apps: vi.fn(async () => ({ data: { supported: true, apps: list }, mocked: false, unsupported: false })) });
+    const m = await load(FROM, TO, '', '', 'Game', d, new Map([['chrome', true], ['svchost', false]]));
+    expect(Object.fromEntries(m!.apps.cpu!.map(a => [a.name, a.isApp]))).toEqual({ 'game.exe': true, chrome: true, svchost: false });
+  });
+
   it('asks for exactly the session span at the finest step, with the series each Monitoring tab asks for', async () => {
     const d = deps();
     await load(FROM, TO, 'DESKTOP-ABC123', '', 'Game', d);

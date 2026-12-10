@@ -92,6 +92,13 @@ describe('ProcessListSection', () => {
     expect(names).toEqual(['AcmeApp', 'Chrome', 'Nexus']);
   });
 
+  it('shows the detail chevron on each row unless showChevron is false', () => {
+    const { container, rerender } = render(<ProcessListSection items={items()} formatValue={v => `${v}%`} onSelectProcess={onSelectProcessMock} />);
+    expect(container.querySelectorAll('.lucide-chevron-right')).toHaveLength(3);
+    rerender(<ProcessListSection items={items()} formatValue={v => `${v}%`} onSelectProcess={onSelectProcessMock} showChevron={false} />);
+    expect(container.querySelectorAll('.lucide-chevron-right')).toHaveLength(0);
+  });
+
   it('renders the app icon in place of the dot when one resolves', () => {
     processIconMock.mockImplementation(name => (name === 'Chrome' ? 'blob:chrome-icon' : null));
     const { container } = render(<ProcessListSection items={items()} formatValue={v => `${v}%`} onSelectProcess={onSelectProcessMock} />);

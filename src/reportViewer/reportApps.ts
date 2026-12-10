@@ -1,14 +1,19 @@
 import type { AppWindowSeries } from '../api/monitoringHistoryApps';
+import { looselyMatchesGame } from './gameMatch';
 import type { ProcessListItem } from '../panel/widgets/monitoring/page/ProcessListSection';
 
-/** The apps list for the visible window: each app's mean over the points inside it, as the page's window query returns. */
-export function appsInWindow(apps: readonly AppWindowSeries[], [from, to]: readonly [number, number]): ProcessListItem[] {
+/** The apps list for the visible window: each app's mean over the points inside it, as the page's window query returns. A report from before the flag was exported counts the session's game as an app. */
+export function appsInWindow(apps: readonly AppWindowSeries[], [from, to]: readonly [number, number], gameName: string): ProcessListItem[] {
   const items: ProcessListItem[] = [];
+  // Without flags the game is the process matching its name, else the exporter's first slot, which it reserves for the game.
+  const unflagged = apps.every(a => a.isApp === undefined);
+  const gameRow = apps.find(a => looselyMatchesGame(a.name, gameName)) ?? apps[0];
   for (const app of apps) {
     const points = app.points.filter(p => p.t >= from && p.t <= to);
     if (points.length === 0) continue;
     const values = points.map(p => p.avg);
-    items.push({ name: app.name, current: values.reduce((a, b) => a + b, 0) / values.length, values });
+    const isApp = app.isApp ?? (unflagged && app === gameRow);
+    items.push({ name: app.name, current: values.reduce((a, b) => a + b, 0) / values.length, values, isApp });
   }
   return items;
 }

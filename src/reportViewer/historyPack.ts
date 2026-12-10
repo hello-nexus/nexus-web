@@ -54,9 +54,9 @@ export function unpackPoints(packed: PackedPoints): MetricHistoryPoint[] {
 const packSeries = (s: MetricHistorySeries): PackedSeries => ({ id: s.id, kind: s.kind, name: s.name, adapterLuid: s.adapterLuid, p: packPoints(s.points) });
 const unpackSeries = (s: PackedSeries): MetricHistorySeries => ({ id: s.id, kind: s.kind, name: s.name, adapterLuid: s.adapterLuid, points: unpackPoints(s.p) });
 
-const packApp = (a: AppWindowSeries): PackedApp => ({ name: a.name, startedAtMs: a.startedAtMs, avg: a.avg, max: a.max, vramAvgMb: a.vramAvgMb, p: packPoints(a.points) });
+const packApp = (a: AppWindowSeries): PackedApp => ({ name: a.name, startedAtMs: a.startedAtMs, avg: a.avg, max: a.max, vramAvgMb: a.vramAvgMb, isApp: a.isApp, p: packPoints(a.points) });
 const unpackApp = (a: PackedApp): AppWindowSeries => ({
-  name: a.name, startedAtMs: a.startedAtMs, avg: a.avg, max: a.max, vramAvgMb: a.vramAvgMb,
+  name: a.name, startedAtMs: a.startedAtMs, avg: a.avg, max: a.max, vramAvgMb: a.vramAvgMb, isApp: a.isApp,
   points: unpackPoints(a.p).map(p => ({ t: p.t, avg: p.avg })),
 });
 

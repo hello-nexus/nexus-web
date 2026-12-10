@@ -7,6 +7,7 @@ import type { DateFormat, NumberFormat, TempUnit, TimeFormat } from '../../../..
 import { VIEWER_STRING_KEYS, type ReportPayload } from '../../../../reportViewer/payload';
 import { buildReportHtml, reportFileName } from './buildReportHtml';
 import { reportSpecsFrom } from './reportSpecs';
+import { getAllCpuMemSeries } from '../../../../lib/monitoringStore';
 import { fetchSessionMonitoring } from './sessionMonitoring';
 
 export interface ExportInput {
@@ -43,6 +44,14 @@ async function fontBase64(): Promise<string | undefined> {
   }
 }
 
+/** Foreground-app flags by process name from the live process list: the same source the Monitoring list groups by. */
+function liveAppFlags(): Map<string, boolean> {
+  const { cpuSeries, memSeries } = getAllCpuMemSeries();
+  const flags = new Map<string, boolean>();
+  for (const s of [...cpuSeries, ...memSeries]) if (s.isApp !== undefined) flags.set(s.name, s.isApp);
+  return flags;
+}
+
 /** Builds the session's report file and saves it. Resolves false when the user cancels the save dialog; rejects when the viewer or its data cannot be had. */
 export async function exportSessionReport(input: ExportInput): Promise<boolean> {
   const { session, gameName, reportId } = input;
@@ -69,6 +78,8 @@ export async function exportSessionReport(input: ExportInput): Promise<boolean> 
     rawSpecs?.pcName ?? '',
     rawSpecs?.primaryGpu ?? '',
     gameName,
+    undefined,
+    liveAppFlags(),
   );
 
   const payload: ReportPayload = {
