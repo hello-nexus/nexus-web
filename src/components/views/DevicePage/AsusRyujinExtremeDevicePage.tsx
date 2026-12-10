@@ -187,13 +187,22 @@ export function AsusRyujinExtremeDevicePage() {
     setCropState({ file, src: objectUrl, objectUrl, kind: file.type.startsWith('video/') ? 'video' : 'image' });
   }, [screenAspect, sendFile]);
 
-  const closeCropper = useCallback(() => {
-    setCropState(prev => {
-      if (prev?.objectUrl) URL.revokeObjectURL(prev.objectUrl);
-      if (prev?.stageId) cancelMediaStage(prev.stageId).catch(() => {});
-      return null;
-    });
+  // The open crop state, readable from the unmount cleanup and the close handler without an updater side effect.
+  const cropRef = useRef<CropState | null>(null);
+  cropRef.current = cropState;
+
+  const releaseCrop = useCallback((crop: CropState | null) => {
+    if (crop?.objectUrl) URL.revokeObjectURL(crop.objectUrl);
+    if (crop?.stageId) cancelMediaStage(crop.stageId).catch(() => {});
   }, []);
+
+  const closeCropper = useCallback(() => {
+    releaseCrop(cropRef.current);
+    cropRef.current = null;
+    setCropState(null);
+  }, [releaseCrop]);
+
+  useEffect(() => () => { releaseCrop(cropRef.current); }, [releaseCrop]);
 
   const onCropConfirm = useCallback(async (crop: NormalizedCrop) => {
     if (!cropState) return;

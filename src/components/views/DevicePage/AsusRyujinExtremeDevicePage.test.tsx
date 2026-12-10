@@ -390,6 +390,19 @@ describe('AsusRyujinExtremeDevicePage', () => {
       expect(mockCancelStage).toHaveBeenCalledWith('s1');
     });
 
+    it('cancels the stage when the page unmounts with the cropper open', async () => {
+      mockGet.mockResolvedValue({ ...base, screenWidth: 640, screenHeight: 480 });
+      let unmount = () => {};
+      await act(async () => { unmount = render(<AsusRyujinExtremeDevicePage />).unmount; });
+      await act(async () => {
+        fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['x'], 'a.gif')] } });
+      });
+      await screen.findByText(/^cropper:/);
+      unmount();
+      expect(mockCancelStage).toHaveBeenCalledTimes(1);
+      expect(mockCancelStage).toHaveBeenCalledWith('s1');
+    });
+
     it('gives the cropper the staged still as the fallback for a file the browser cannot decode', async () => {
       await mount({ ...base, screenWidth: 640, screenHeight: 480 } as typeof base);
       await act(async () => {

@@ -46,7 +46,7 @@ describe('krakenCropPlan', () => {
   });
 
   it('flips before turning, like the service', () => {
-    // hflip then transpose=1: the top-left corner ends bottom-left.
+    // hflip sends the top-left corner to the top-right, the clockwise turn then to the bottom-right.
     const plan = krakenCropPlan({ ...full, rotate: 90, mirror: true }, 400, 200, 100, 100);
     expect(toPanel(plan, 400, 200, [0, 0])).toEqual([100, 100]);
     expect(toPanel(plan, 400, 200, [400, 0])).toEqual([100, 0]);
