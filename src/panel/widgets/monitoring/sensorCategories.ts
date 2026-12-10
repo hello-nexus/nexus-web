@@ -3,6 +3,7 @@ import type { SensorExtras } from '../../../hooks/useSensorExtras';
 import type { GpuComponent } from '../../../lib/gpuResolver';
 import type { DeviceKey } from './perfSlots';
 import { sensorTypeLabel } from './sensorTypeLabel';
+import { batteryCaptionName } from '../batteries/batteriesData';
 
 // Shared category set for both sensor pickers (monitoring widget + Tryx
 // overlay) so the two can never list different devices.
@@ -109,10 +110,11 @@ export function driveSensorLabel(componentName: string, mount: string, sensorNam
   return `${drive} ${sensorName}`;
 }
 
-/** Name a sensor's caption/option is derived from: drive-qualified for storage, the plain name elsewhere. */
-export function sensorCaptionName(device: DeviceKey, sensors: SensorState, sensor: HardwareSensor | undefined): string | undefined {
+/** Name a sensor's caption/option is derived from: drive-qualified for storage, device-named and translated for a peripheral battery, the plain name elsewhere. */
+export function sensorCaptionName(device: DeviceKey, sensors: SensorState, sensor: HardwareSensor | undefined, t?: (key: string) => string): string | undefined {
   if (!sensor) return undefined;
-  return device === 'storage' ? storageSensorLabel(sensors, sensor) : sensor.name;
+  if (device === 'storage') return storageSensorLabel(sensors, sensor);
+  return (t && batteryCaptionName(sensor, t)) || sensor.name;
 }
 
 /** Flattened sensors from every smart/*-keyed storage component. */

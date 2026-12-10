@@ -84,7 +84,7 @@ const FIRST_NUMBER_RE = /-?\d+(?:\.\d+)?/;
  */
 export function formatSensorValue(
   value: number, units: string, formatted: string, tempUnit: TempUnit, numberFormat: NumberFormat,
-  type = '', wholeNumbers = false,
+  type = '', wholeNumbers = false, decimalsOverride?: number,
 ): string {
   const celsius = isCelsiusUnit(units);
   const rule = type && Number.isFinite(value) ? decimalRuleFor(type) : null;
@@ -100,7 +100,7 @@ export function formatSensorValue(
   const scaled = formatScaledDataValue(value, units);
   if (scaled !== null) return localizeNumbers(scaled, numberFormat);
   if (!FIRST_NUMBER_RE.test(formatted)) return formatted;
-  const decimals = decimalsForType(type, wholeNumbers) ?? rule.decimals;
+  const decimals = decimalsOverride ?? decimalsForType(type, wholeNumbers) ?? rule.decimals;
   if (celsius && tempUnit === 'f') {
     return localizeNumbers(`${toFixedAway(convertTemperature(value, 'f'), decimals)} ${tempUnitSymbol('f')}`, numberFormat);
   }

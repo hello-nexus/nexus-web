@@ -25,7 +25,7 @@ import { currentFanProbeName, extrasSensorsForDevice, fanProbeAlias, gpu2Sensors
 import { MicroMonitoringWidget } from './MicroMonitoringWidget';
 import { buildNetworkSensors, networkMaxValue, NETWORK_SENSOR_TOTAL } from './networkSensors';
 import { formatSensorValue } from './sensorValueFormat';
-import { localizeBatteryValue } from '../batteries/batteriesData';
+import { batteryLevelDecimals, localizeBatteryValue } from '../batteries/batteriesData';
 import { adaptiveFillMax, chartDomainForScale, DEFAULT_SCALE_MODE, defaultFixedMax, designIsFill, fixedFillPercent, staticMaxForDevice, type ScaleMode } from './perfDomain';
 import { usePanelGaugeGradient, type PanelGaugeGradientValue } from '../common/PanelGaugeGradientContext';
 import { remapGaugeGradientToDomain } from '../../theme/gaugeGradient';
@@ -356,10 +356,10 @@ export function PerfSlot({ slotIndex, sensors, fpsSensors, networkSensors, extra
   const sensor = resolveSensor(sensors, fpsSensors, networkSensors, device, effectiveSensorName, tempPrefs, extras);
   const sensorMissing = isSavedSensorMissing(device, effectiveSensorName, sensor, extras);
   const rawValue = sensor?.value ?? 0;
-  const formatted = sensor ? formatSensorValue(sensor.value, sensor.units, localizeBatteryValue(sensor, t), monitoringTempUnit, numberFormat, sensor.type, monitoringWholeNumbers) : '-';
+  const formatted = sensor ? formatSensorValue(sensor.value, sensor.units, localizeBatteryValue(sensor, t), monitoringTempUnit, numberFormat, sensor.type, monitoringWholeNumbers, batteryLevelDecimals(sensor)) : '-';
   // Auto / hide / custom caption; the stored custom text survives sensor
   // changes and mode switches. The a11y name stays meaningful even when hidden.
-  const autoLabel = sensorMissing ? t('monitoring.sensorMissing') : labelForDevice(device, sensorCaptionName(device, sensors, sensor) ?? effectiveSensorName);
+  const autoLabel = sensorMissing ? t('monitoring.sensorMissing') : labelForDevice(device, sensorCaptionName(device, sensors, sensor, t) ?? effectiveSensorName);
   const label = displayLabel(labelMode, labelOverride, autoLabel);
   const resolvedLabel = labelMode === 'custom' ? (labelOverride?.trim() || autoLabel) : autoLabel;
   // Shared key so the tile + immersive instance for the same sensor share one

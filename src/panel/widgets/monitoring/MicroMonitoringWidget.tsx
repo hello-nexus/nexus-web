@@ -30,7 +30,7 @@ import { usePanelGaugeGradient, type PanelGaugeGradientValue } from '../common/P
 import { defaultValueColorReverse, gaugeAccentVars, hasValueColorReading, reverseGaugeGradient, sensorSupportsValueColor } from './valueColor';
 import { accentShadowAlpha } from '../../../lib/settings';
 import { formatSensorValue } from './sensorValueFormat';
-import { localizeBatteryValue } from '../batteries/batteriesData';
+import { batteryLevelDecimals, localizeBatteryValue } from '../batteries/batteriesData';
 import type { NumberFormat, TempUnit } from '../../../lib/units';
 import styles from './MicroMonitoringWidget.module.scss';
 import perfStyles from './MonitoringWidget.module.scss';
@@ -270,8 +270,8 @@ function MicroRow({ sensors, fpsSensors, networkSensors, extras, device, prefixe
   const effectiveSensorName = device === 'network' && !sensorName ? NETWORK_SENSOR_TOTAL : sensorName;
   const sensor = resolveSensor(sensors, fpsSensors, networkSensors, device, effectiveSensorName, tempPrefs, extras);
   const rawValue = sensor?.value ?? 0;
-  const formatted = sensor ? formatSensorValue(sensor.value, sensor.units, localizeBatteryValue(sensor, t), monitoringTempUnit, numberFormat, sensor.type, monitoringWholeNumbers) : '-';
-  const sensorDisplayName = sensorCaptionName(device, sensors, sensor) ?? '';
+  const formatted = sensor ? formatSensorValue(sensor.value, sensor.units, localizeBatteryValue(sensor, t), monitoringTempUnit, numberFormat, sensor.type, monitoringWholeNumbers, batteryLevelDecimals(sensor)) : '-';
+  const sensorDisplayName = sensorCaptionName(device, sensors, sensor, t) ?? '';
   const sensorMissing = isSavedSensorMissing(device, effectiveSensorName, sensor, extras);
   const autoLabel = sensorMissing ? t('monitoring.sensorMissing') : prefixed
     ? labelForDevice(device, sensorDisplayName || effectiveSensorName)
