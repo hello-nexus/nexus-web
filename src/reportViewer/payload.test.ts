@@ -9,6 +9,11 @@ const RANGE_CONTROL_KEYS = [
   'monitoring.history.rangeAriaLabel',
   // The process list's live-only parts: the frozen notice, privacy icons and the Unsigned badge.
   'monitoring.history.process.frozenNotice',
+  // The sort dropdown is hidden in the report.
+  'monitoring.history.process.sortAriaLabel',
+  'monitoring.history.process.sortName',
+  'monitoring.history.process.sortRecent',
+  'monitoring.history.process.sortUsage',
   'monitoring.privacy.icon.screen',
   'monitoring.privacy.since',
   'monitoring.privacy.until',

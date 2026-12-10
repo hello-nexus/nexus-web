@@ -76,6 +76,8 @@ export interface ProcessListSectionProps {
   valueMinWidth?: string;
   /** False where selecting a row opens nothing (the exported report), so no detail chevron is promised. */
   showChevron?: boolean;
+  /** Fixes the order and hides the sort dropdown (the exported report ranks by usage, as the chart hover does). */
+  fixedSort?: SortMode;
 }
 
 
@@ -274,12 +276,13 @@ function formatSnapshotTime(ms: number, timeFormat: TimeFormat): string {
 export function ProcessListSection({
   items, formatValue, rankResetKey = '', frozen = false, onSelectProcess,
   privacySessions = EMPTY_PRIVACY_SESSIONS, privacyAsOfMs = 0, showPrivacy = false, snapshotAtMs, onClearSnapshot,
-  selectedProcessName = null, valueMinWidth, showChevron = true,
+  selectedProcessName = null, valueMinWidth, showChevron = true, fixedSort,
 }: ProcessListSectionProps) {
   const { t } = useTranslation();
   const { timeFormat } = useUnitPrefs();
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<SortMode>('recent');
+  const [pickedSort, setSort] = useState<SortMode>('recent');
+  const sort = fixedSort ?? pickedSort;
 
   const ranked = useStableRanking(items, sort, rankResetKey);
 
@@ -309,12 +312,14 @@ export function ProcessListSection({
           onChange={setQuery}
           placeholder={t('monitoring.history.process.searchPlaceholder')}
         />
-        <Select
-          value={sort}
-          onChange={v => setSort(v as SortMode)}
-          options={sortOptions}
-          ariaLabel={t('monitoring.history.process.sortAriaLabel')}
-        />
+        {!fixedSort && (
+          <Select
+            value={sort}
+            onChange={v => setSort(v as SortMode)}
+            options={sortOptions}
+            ariaLabel={t('monitoring.history.process.sortAriaLabel')}
+          />
+        )}
       </div>
       {snapshotAtMs != null && (
         <div className={styles.snapshotBadge}>

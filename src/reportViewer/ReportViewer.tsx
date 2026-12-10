@@ -113,6 +113,7 @@ function SummaryTab({ payload, specs }: { payload: ReportPayload; specs: ReportS
 }
 
 const FPS_SERIES_ID = 'fps';
+const USAGE_SORT = 'usage' as const;
 
 function MonitoringTab({ metric, payload, monitoring, viewport }: { metric: HistoryMetric; payload: ReportPayload; monitoring: ReportMonitoring; viewport: ReportViewport }) {
   const { t } = useTranslation();
@@ -209,6 +210,7 @@ function MonitoringTab({ metric, payload, monitoring, viewport }: { metric: Hist
               onSelectProcess={selectApp}
               selectedProcessName={selectedApp}
               showChevron={false}
+              fixedSort={USAGE_SORT}
               snapshotAtMs={isPinned ? selectedFrameMs : null}
               onClearSnapshot={clearSnapshot}
             />
