@@ -8,6 +8,7 @@ import type { TryxOverlay, TryxOverlayItem } from '../../../api/tryx';
 import type { HardwareSensor } from '../../../hooks/useSensors';
 import { bareSensorLabel, prefixedSensorLabel } from '../../../panel/widgets/monitoring/sensorNames';
 import { sensorTypeLabel } from '../../../panel/widgets/monitoring/sensorTypeLabel';
+import { batteryLevelDecimals } from '../../../panel/widgets/batteries/batteriesData';
 import { decimalsForType, toFixedAway } from '../../../panel/widgets/monitoring/sensorValueFormat';
 import { SENSOR_CATEGORIES } from '../../../panel/widgets/monitoring/sensorCategories';
 import { DATE_FORMATS, formatDate, localizeNumbers, resolveHour12, type DateFormat, type NumberFormat, type TimeFormat } from '../../../lib/units';
@@ -372,7 +373,7 @@ export function tryxOverlayPreviewValue(
   if (!live) return tryxSensorPlaceholder(fallbackType);
   // The panel shows the service's word for a charging or coarse peripheral level, as TryxPanoramaHub.FormatSensorValue does.
   if (live.charging || live.coarse) return live.formatted;
-  if (live.type === 'Level' && live.id.startsWith('battery/peripheral/')) return `${Math.round(live.value)}%`;
+  if (batteryLevelDecimals(live) === 0) return `${Math.round(live.value)}%`;
   return formatTryxSensorValue(live.type, live.value, wholeNumbers);
 }
 
