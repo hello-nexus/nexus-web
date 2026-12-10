@@ -49,7 +49,7 @@
   color: var(--text-dim);
 }
 
-// Long device names wrap onto a second line instead of cutting off.
+// Device names wrap to two lines; only a name longer than that is clipped.
 .name {
   display: -webkit-box;
   -webkit-box-orient: vertical;

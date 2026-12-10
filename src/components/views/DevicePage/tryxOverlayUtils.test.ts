@@ -364,6 +364,8 @@ describe('tryxOverlayPreviewValue', () => {
       quick: [sensor({ id: 'battery/peripheral/k/level', name: 'Charge Level', type: 'Level', value: 1, formatted: 'Charging', charging: true })],
     };
     expect(tryxOverlayPreviewValue('quick', 'battery/peripheral/k/level', 'Level', withBattery)).toBe('Charging');
+    const exact: TryxSensorsByGroup = { ...sensorsByGroup, quick: [sensor({ id: 'battery/peripheral/k/level', name: 'Charge Level', type: 'Level', value: 61.5, formatted: '62%' })] };
+    expect(tryxOverlayPreviewValue('quick', 'battery/peripheral/k/level', 'Level', exact)).toBe('62%');
   });
 });
 
