@@ -1,4 +1,4 @@
-import type { Color, Scene, Vector3 } from 'three';
+import type { Color, Object3D, Vector3 } from 'three';
 
 /** Grading the projection pass applies to a scene's image. */
 export interface SceneLook {
@@ -24,12 +24,18 @@ export interface SceneLight {
  * world, looking toward -z with y up, so a scene only decides what the world holds.
  */
 export interface WindowScene {
+  /**
+   * 'far' scenes are a distant world seen by direction, and the renderer moves their camera in scaled units. A 'near'
+   * scene is built in inches with its front plane at z = 0, and is placed flush behind the window's opening, with the
+   * eye where it really is, so everything in it shifts with the eye by its true depth.
+   */
+  readonly mode?: 'far' | 'near';
   /** How the picture is graded for the display; a scene of photographs is already display-referred and wants none of the filmic curve. */
   readonly look?: SceneLook;
   /** The light of the world outside, which the window's reveal borrows so its walls belong to the same evening. */
   readonly light: SceneLight;
-  /** Adds the scene's objects to the graph. Called once. */
-  build(scene: Scene): void;
+  /** Adds the scene's objects under `root`. Called once. */
+  build(root: Object3D): void;
   /** Advances the animation to `timeSec`, seconds since the window started. */
   update(timeSec: number): void;
   /** Frees what `build` allocated. */

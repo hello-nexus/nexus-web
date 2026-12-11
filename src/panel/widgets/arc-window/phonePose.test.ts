@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eyeFromPose, followTarget, parsePoseEvent, POSE_MAX_OFF_AXIS_RAD, POSE_STALE_MS, rotateByQuat, type Quat } from './phonePose';
+import { eyeFromPose, parsePoseEvent, parsePoseFrame, POSE_MAX_OFF_AXIS_RAD, rotateByQuat, type Quat } from './phonePose';
 
 const IDENTITY: Quat = [0, 0, 0, 1];
 const yaw = (deg: number): Quat => { const h = (deg * Math.PI) / 360; return [0, Math.sin(h), 0, Math.cos(h)]; };
@@ -17,6 +17,13 @@ describe('parsePoseEvent', () => {
     expect(parsePoseEvent('{"q":[0,0,"a",1]}')).toBeNull();
     expect(parsePoseEvent('{"q":[0,0,0,0]}')).toBeNull();
     expect(parsePoseEvent('{"seq":1}')).toBeNull();
+  });
+});
+
+describe('parsePoseFrame', () => {
+  it('carries the sender timestamp, or NaN without one', () => {
+    expect(parsePoseFrame('{"ts":1234.5,"q":[0,0,0,1]}')).toEqual({ q: [0, 0, 0, 1], ts: 1234.5 });
+    expect(parsePoseFrame('{"q":[0,0,0,1]}')?.ts).toBeNaN();
   });
 });
 
@@ -56,25 +63,5 @@ describe('rotateByQuat', () => {
     const v = rotateByQuat(yaw(90), { x: 0, y: 0, z: 1 });
     expect(v.x).toBeCloseTo(1, 9);
     expect(v.z).toBeCloseTo(0, 9);
-  });
-});
-
-describe('followTarget', () => {
-  const saved = { x: 1, y: 2, z: 12 };
-
-  it('uses the saved view before any frame arrives', () => {
-    expect(followTarget(null, 1000, saved, 12)).toEqual({ eye: saved, smoothMs: 0 });
-  });
-
-  it('follows the phone while frames are fresh, then holds it up to the stale limit', () => {
-    const last = { q: yaw(30), at: 1000 };
-    const fresh = followTarget(last, 1000 + POSE_STALE_MS - 1, saved, 12);
-    expect(fresh.eye.x).toBeCloseTo(6, 9);
-  });
-
-  it('eases back to the saved view slowly once the stream has been quiet too long', () => {
-    const back = followTarget({ q: yaw(30), at: 1000 }, 1000 + POSE_STALE_MS, saved, 12);
-    expect(back.eye).toEqual(saved);
-    expect(back.smoothMs).toBeGreaterThan(300);
   });
 });

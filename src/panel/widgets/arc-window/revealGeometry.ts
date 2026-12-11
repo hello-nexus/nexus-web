@@ -2,8 +2,9 @@ import { BufferGeometry, Float32BufferAttribute } from 'three';
 import { cylinderPoint, type WindowParams } from './curvedWindow';
 
 // The window's reveal: the walls of the opening behind the curved display, the jambs, head and sill. Each wall
-// is a ribbon that starts on one edge of the display surface and runs straight back into the scene by the
-// reveal depth, so the walls follow the curve of the display like the cut of a thick curved wall.
+// is a ribbon that starts on one edge of the display surface and runs straight back to one flat plane, the
+// reveal depth behind the most recessed edge, so the walls follow the curve of the display like the cut of a thick
+// wall and end in an opening whatever lies behind can be built flush against.
 
 export type RevealGeometryParams = Pick<WindowParams, 'widthIn' | 'heightIn' | 'curveRad' | 'mount'>;
 
@@ -20,6 +21,18 @@ const SIDES: ReadonlyArray<readonly [number, number, number, number]> = [
   [0, 1, 0, 0],
 ];
 
+/** The flat plane the walls end on: the reveal depth behind the display's most recessed edge point. */
+export function revealBackZ(p: RevealGeometryParams, depthIn: number): number {
+  let zMin = Infinity;
+  for (const [u0, v0, u1, v1] of SIDES) {
+    for (let i = 0; i <= EDGE_STEPS; i++) {
+      const f = i / EDGE_STEPS;
+      zMin = Math.min(zMin, cylinderPoint(u0 + (u1 - u0) * f, v0 + (v1 - v0) * f, p).z);
+    }
+  }
+  return zMin - Math.max(0, depthIn);
+}
+
 export interface RevealBuffers {
   position: number[];
   normal: number[];
@@ -34,6 +47,7 @@ export interface RevealBuffers {
 export function revealBuffers(p: RevealGeometryParams, depthIn: number): RevealBuffers {
   const out: RevealBuffers = { position: [], normal: [], depth: [], corner: [], index: [] };
   if (!(depthIn > 0)) return out;
+  const backZ = revealBackZ(p, depthIn);
   for (const [u0, v0, u1, v1] of SIDES) {
     const horizontalSide = v0 === v1;
     // Physical length of this side: its pixel-space run times the display's size on that axis.
@@ -58,7 +72,7 @@ export function revealBuffers(p: RevealGeometryParams, depthIn: number): RevealB
       const corner = Math.min(along, sideLength - along);
       for (let k = 0; k <= DEPTH_STEPS; k++) {
         const s = k / DEPTH_STEPS;
-        out.position.push(edge.x, edge.y, edge.z - s * depthIn);
+        out.position.push(edge.x, edge.y, edge.z + s * (backZ - edge.z));
         out.normal.push(nx, ny, 0);
         out.depth.push(s);
         out.corner.push(corner);

@@ -1,4 +1,4 @@
-import { parsePoseEvent, POSE_SSE_URL, POSE_WS_URL, type Quat } from './phonePose';
+import { parsePoseFrame, POSE_SSE_URL, POSE_WS_URL, type PoseFrame } from './phonePose';
 
 // How the pose frames reach the page. The WebSocket is the primary: the service's CSP allows ws: from its pages.
 // Server-Sent Events are the fallback, used only where the page has no CSP (an HTTP connection to the relay would be
@@ -24,8 +24,14 @@ export async function pageHasCsp(): Promise<boolean> {
   }
 }
 
-/** Starts receiving poses; the returned function stops it. `onState` reports whether frames are flowing in. */
-export function connectPoseStream(onPose: (q: Quat) => void, deps: PoseTransportDeps = {}): () => void {
+export interface PoseConnection {
+  stop: () => void;
+  /** Sends a text message up the WebSocket when it is open; false otherwise. The relay logs what the page reports about itself. */
+  send: (text: string) => boolean;
+}
+
+/** Starts receiving poses; `stop` ends it. */
+export function connectPoseStream(onPose: (frame: PoseFrame) => void, deps: PoseTransportDeps = {}): PoseConnection {
   const createSocket = deps.createSocket ?? (url => new WebSocket(url));
   const createEventSource = deps.createEventSource ?? (url => new EventSource(url));
   const hasCsp = deps.pageHasCsp ?? pageHasCsp;
@@ -37,8 +43,8 @@ export function connectPoseStream(onPose: (q: Quat) => void, deps: PoseTransport
 
   const handle = (data: unknown) => {
     if (typeof data !== 'string') return;
-    const q = parsePoseEvent(data);
-    if (q) onPose(q);
+    const frame = parsePoseFrame(data);
+    if (frame) onPose(frame);
   };
 
   const useSse = () => {
@@ -71,10 +77,17 @@ export function connectPoseStream(onPose: (q: Quat) => void, deps: PoseTransport
   };
   connect();
 
-  return () => {
-    stopped = true;
-    clearTimeout(timer);
-    if (socket) { socket.onclose = null; socket.close(); }
-    source?.close();
+  return {
+    stop: () => {
+      stopped = true;
+      clearTimeout(timer);
+      if (socket) { socket.onclose = null; socket.close(); }
+      source?.close();
+    },
+    send: text => {
+      if (!socket || socket.readyState !== 1) return false;
+      socket.send(text);
+      return true;
+    },
   };
 }

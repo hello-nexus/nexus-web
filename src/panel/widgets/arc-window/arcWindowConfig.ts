@@ -16,15 +16,21 @@ export interface ArcWindowConfig {
   /** Dev tools only: the phone's attitude drives the eye whenever its stream is reachable. */
   followPhone: boolean;
   scene: ArcSceneId;
+  /** Scales how far the eye moves for a given phone motion. */
+  motionStrength: number;
+  /** Scales the angular range the eye can reach. */
+  viewRange: number;
 }
 
-export const ARC_WINDOW_DEFAULTS: ArcWindowConfig = { mount: 'vertical', curveDeg: 90, povX: 0, povY: 0, povDist: 12, revealIn: 1.5, followPhone: true, scene: DEFAULT_ARC_SCENE };
+export const ARC_WINDOW_DEFAULTS: ArcWindowConfig = { mount: 'vertical', curveDeg: 90, povX: 0, povY: 0, povDist: 12, revealIn: 0.25, followPhone: true, scene: DEFAULT_ARC_SCENE, motionStrength: 0.7, viewRange: 1 };
 
 export const POV_OFFSET_LIMIT_IN = 4;
 // Looking much above or below the horizon leaves only sky or water, so the eye's height moves less than its side.
 export const POV_HEIGHT_LIMIT_IN = 2.5;
 export const POV_DIST_RANGE = { min: 5, max: 30 } as const;
 export const REVEAL_RANGE = { min: 0, max: 3 } as const;
+export const MOTION_STRENGTH_RANGE = { min: 0.2, max: 1 } as const;
+export const VIEW_RANGE_RANGE = { min: 0.5, max: 1.2 } as const;
 export const CURVE_RANGE = { min: 10, max: 120 } as const;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -45,6 +51,8 @@ export function readArcWindowConfig(config: Record<string, PanelConfigValue> | u
     revealIn: clamp(num(config?.revealIn, d.revealIn), REVEAL_RANGE.min, REVEAL_RANGE.max),
     followPhone: config?.followPhone !== false,
     scene: ARC_SCENE_IDS.find(id => id === config?.scene) ?? DEFAULT_ARC_SCENE,
+    motionStrength: clamp(num(config?.motionStrength, d.motionStrength), MOTION_STRENGTH_RANGE.min, MOTION_STRENGTH_RANGE.max),
+    viewRange: clamp(num(config?.viewRange, d.viewRange), VIEW_RANGE_RANGE.min, VIEW_RANGE_RANGE.max),
   };
 }
 

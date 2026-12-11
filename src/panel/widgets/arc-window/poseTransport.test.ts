@@ -31,7 +31,7 @@ describe('connectPoseStream', () => {
 
   it('reads frames from the WebSocket', () => {
     const got: unknown[] = [];
-    connectPoseStream(q => got.push(q), deps(true));
+    connectPoseStream(f => got.push(f.q), deps(true));
     const ws = FakeSocket.all[0];
     expect(ws.url).toBe('ws://127.0.0.1:47902/pose');
     ws.onopen?.();
@@ -58,7 +58,7 @@ describe('connectPoseStream', () => {
 
   it('without a CSP falls back to SSE when the WebSocket never opens', async () => {
     const got: unknown[] = [];
-    connectPoseStream(q => got.push(q), deps(false));
+    connectPoseStream(f => got.push(f.q), deps(false));
     FakeSocket.all[0].onclose?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(FakeSource.all[0]?.url).toBe('http://127.0.0.1:47901/pose-stream');
@@ -67,7 +67,7 @@ describe('connectPoseStream', () => {
   });
 
   it('stops everything when closed', async () => {
-    const stop = connectPoseStream(() => {}, deps(true));
+    const { stop } = connectPoseStream(() => {}, deps(true));
     const ws = FakeSocket.all[0];
     stop();
     expect(ws.closed).toBe(true);

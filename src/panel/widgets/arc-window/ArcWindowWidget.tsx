@@ -1,22 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import type { WidgetProps } from '../types';
+import { usePanelPreview } from '../common/PanelPreviewContext';
 import { dragEye, readArcWindowConfig, zoomEye, type ArcWindowConfig } from './arcWindowConfig';
-import { createArcWindowRenderer, type ArcWindowRenderer } from './arcWindowRenderer';
+import { createArcWindowRenderer, type ArcWindowRenderer, type EyeSource } from './arcWindowRenderer';
 import { ARC_DIAGONAL_IN, displaySize, type WindowParams } from './curvedWindow';
 import { DEV_TOOLS } from '../../../lib/devTools';
-import { followTarget, POSE_STALE_MS, type PoseSample } from './phonePose';
+import { eyeFromPose, POSE_RETURN_MS, POSE_STALE_MS, type Quat } from './phonePose';
+import { EyeFilter } from './oneEuro';
+import { shapeEye } from './eyeShaping';
 import { connectPoseStream } from './poseTransport';
 import { createArcScene } from './scenes';
 import styles from './ArcWindowWidget.module.scss';
 
 // A wheel burst persists once, after it settles.
 const WHEEL_PERSIST_MS = 300;
+// How often the page reports its frame pacing up the pose socket.
+const STATS_REPORT_MS = 3000;
 
 type Pov = Pick<ArcWindowConfig, 'povX' | 'povY' | 'povDist'>;
 
 export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps) {
   const { t } = useTranslation();
+  // The add-widget catalog shows a still tile: no render loop, no sockets.
+  const preview = usePanelPreview();
   const config = useMemo(() => readArcWindowConfig(widget.config), [widget.config]);
   const tileRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -32,7 +39,7 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
   const activeDrag = useRef<{ x: number; y: number; pov: Pov } | null>(null);
-  const poseRef = useRef<PoseSample | null>(null);
+  const latestPose = useRef<{ q: Quat; at: number } | null>(null);
   const wheelTimer = useRef<number | undefined>(undefined);
 
   const push = useCallback(() => {
@@ -45,21 +52,16 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
       curveRad: (cfg.curveDeg * Math.PI) / 180,
       mount: cfg.mount,
       revealIn: cfg.revealIn,
-      eye: { x: pov.povX, y: pov.povY, z: pov.povDist },
+      // The same range closes softly on a dragged view and on the phone's.
+      eye: shapeEye({ x: pov.povX, y: pov.povY, z: pov.povDist }, { gain: 1, range: cfg.viewRange }),
     };
-    // The phone, when followed, overrides the dragged view while its frames keep coming.
-    if (DEV_TOOLS && cfg.followPhone) {
-      const t = followTarget(poseRef.current, performance.now(), params.eye, pov.povDist);
-      rendererRef.current?.setParams({ ...params, eye: t.eye }, t.smoothMs);
-      return;
-    }
     rendererRef.current?.setParams(params);
   }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const tile = tileRef.current;
-    if (!canvas || !tile) return undefined;
+    if (!canvas || !tile || preview) return undefined;
     let renderer: ArcWindowRenderer;
     try {
       renderer = createArcWindowRenderer(canvas, createArcScene(configRef.current.scene));
@@ -86,7 +88,7 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
       renderer.dispose();
       rendererRef.current = null;
     };
-  }, [push]);
+  }, [push, preview]);
 
   const sceneId = useRef(config.scene);
   useEffect(() => {
@@ -102,24 +104,54 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
     push();
   }, [config, push]);
 
-  // Dev tools: the relay's pose stream drives the eye. The transport reconnects by itself; a dropped stream is
-  // noticed by its silence, which hands the eye back to the saved view.
+  // Dev tools: the relay's pose stream drives the eye. Each frame draws the newest attitude, gained down by the motion
+  // strength and closed softly at the view range, then passed through a One Euro filter: still, the eye is held
+  // steady against hand tremor and sensor noise; moving, it follows with little lag. Nothing is predicted ahead, which
+  // would only amplify that noise. A dropped stream is noticed by its silence, which eases the eye back to the saved view.
   useEffect(() => {
-    if (!DEV_TOOLS || !config.followPhone) return undefined;
-    poseRef.current = null;
-    const stop = connectPoseStream(q => {
-      poseRef.current = { q, at: performance.now() };
-      push();
+    const renderer = rendererRef.current;
+    if (preview || !DEV_TOOLS || !config.followPhone || !renderer) return undefined;
+    const filter = new EyeFilter();
+    latestPose.current = null;
+    let followed: { x: number; y: number; z: number } | null = null;
+    let lastDrawAt = 0;
+    const source: EyeSource = now => {
+      const pov = povRef.current;
+      const cfg = configRef.current;
+      const saved = shapeEye({ x: pov.povX, y: pov.povY, z: pov.povDist }, { gain: 1, range: cfg.viewRange });
+      const dt = lastDrawAt ? Math.min(100, now - lastDrawAt) : 0;
+      lastDrawAt = now;
+      const latest = latestPose.current;
+      if (latest && now - latest.at < POSE_STALE_MS) {
+        const shaped = shapeEye(eyeFromPose(latest.q, pov.povDist), { gain: cfg.motionStrength, range: cfg.viewRange });
+        followed = filter.filter(shaped, now);
+        return { eye: followed, ageMs: now - latest.at };
+      }
+      if (followed) {
+        // Ease from where the phone left the eye back to the saved view.
+        const k = 1 - Math.exp(-dt / POSE_RETURN_MS);
+        followed = { x: followed.x + (saved.x - followed.x) * k, y: followed.y + (saved.y - followed.y) * k, z: followed.z + (saved.z - followed.z) * k };
+        filter.reset();
+        return { eye: followed };
+      }
+      return { eye: saved };
+    };
+    renderer.setEyeSource(source);
+    const connection = connectPoseStream(frame => {
+      latestPose.current = { q: frame.q, at: performance.now() };
+      if (!Number.isNaN(frame.ts)) renderer.stats.pose(Date.now() - frame.ts);
     });
-    // Frames stop without an event when the relay goes quiet, so staleness is polled rather than waited for.
-    const watch = window.setInterval(push, POSE_STALE_MS / 3);
+    // The page tells the relay how its own loop is pacing, so the Arc path can be measured from inside the streamhost.
+    const report = window.setInterval(() => {
+      connection.send(JSON.stringify({ type: 'stats', ...renderer.stats.take(performance.now()) }));
+    }, STATS_REPORT_MS);
     return () => {
-      stop();
-      window.clearInterval(watch);
-      poseRef.current = null;
+      connection.stop();
+      window.clearInterval(report);
+      renderer.setEyeSource(null);
       push();
     };
-  }, [config.followPhone, push]);
+  }, [config.followPhone, preview, push]);
 
   const persist = useCallback(() => {
     const pov = povRef.current;

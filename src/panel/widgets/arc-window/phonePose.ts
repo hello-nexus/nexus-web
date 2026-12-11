@@ -11,24 +11,34 @@ export const POSE_WS_URL = 'ws://127.0.0.1:47902/pose';
 export const POSE_SSE_URL = 'http://127.0.0.1:47901/pose-stream';
 /** Without a frame for this long the stream counts as dropped. */
 export const POSE_STALE_MS = 3000;
-/** Light smoothing while the phone drives the eye; short enough that it adds no visible lag. */
-export const POSE_SMOOTH_MS = 70;
-/** How slowly the eye eases back to the saved point of view once the stream drops. */
-export const POSE_RETURN_MS = 900;
+/** Time constant of the eye's ease back to the saved point of view once the stream drops, ms. */
+export const POSE_RETURN_MS = 350;
 /** Beyond this angle off the display's normal the eye is held, since the display cannot be seen from the side. */
 export const POSE_MAX_OFF_AXIS_RAD = (62 * Math.PI) / 180;
 
 export type Quat = readonly [number, number, number, number];
 
-/** The attitude in one event's data, normalized; null when the frame is not the contract's shape. */
-export function parsePoseEvent(data: string): Quat | null {
+export interface PoseFrame {
+  q: Quat;
+  /** The sender's timestamp, ms; NaN when the frame carries none. */
+  ts: number;
+}
+
+/** One event's data as an attitude (normalized) and its timestamp; null when the frame is not the contract's shape. */
+export function parsePoseFrame(data: string): PoseFrame | null {
   let parsed: unknown;
   try { parsed = JSON.parse(data); } catch { return null; }
-  const q = (parsed as { q?: unknown } | null)?.q;
+  const frame = parsed as { q?: unknown; ts?: unknown } | null;
+  const q = frame?.q;
   if (!Array.isArray(q) || q.length !== 4 || !q.every(n => typeof n === 'number' && Number.isFinite(n))) return null;
   const len = Math.hypot(q[0], q[1], q[2], q[3]);
   if (len < 1e-6) return null;
-  return [q[0] / len, q[1] / len, q[2] / len, q[3] / len];
+  return { q: [q[0] / len, q[1] / len, q[2] / len, q[3] / len], ts: typeof frame?.ts === 'number' && Number.isFinite(frame.ts) ? frame.ts : NaN };
+}
+
+/** The attitude in one event's data, normalized; null when the frame is not the contract's shape. */
+export function parsePoseEvent(data: string): Quat | null {
+  return parsePoseFrame(data)?.q ?? null;
 }
 
 /** A vector turned by a unit quaternion (x, y, z, w). */
@@ -56,23 +66,3 @@ export function eyeFromPose(q: Quat, distance: number): Vec3 {
   return { x: v.x * k, y: v.y * k, z: Math.cos(POSE_MAX_OFF_AXIS_RAD) * distance };
 }
 
-export interface PoseSample {
-  q: Quat;
-  /** Local time the frame arrived, ms. */
-  at: number;
-}
-
-export interface EyeTarget {
-  eye: Vec3;
-  /** Smoothing time constant the renderer should ease with, ms. */
-  smoothMs: number;
-}
-
-/**
- * The eye to aim for: the phone's while frames keep arriving, otherwise the saved point of view. A dropped
- * stream holds the last pose for the stale window, then the slow return starts.
- */
-export function followTarget(last: PoseSample | null, now: number, saved: Vec3, distance: number): EyeTarget {
-  if (last && now - last.at < POSE_STALE_MS) return { eye: eyeFromPose(last.q, distance), smoothMs: POSE_SMOOTH_MS };
-  return { eye: saved, smoothMs: last ? POSE_RETURN_MS : 0 };
-}

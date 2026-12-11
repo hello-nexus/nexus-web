@@ -1,5 +1,5 @@
 import {
-  BackSide, Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, SphereGeometry, Vector3, type Scene,
+  BackSide, Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, SphereGeometry, Vector3, type Object3D,
 } from 'three';
 import type { WindowScene } from '../windowScene';
 
@@ -193,8 +193,8 @@ export function createDuskSea(): WindowScene {
       skyColor: new Color(0.30, 0.17, 0.34),
       bounceColor: new Color(0.42, 0.17, 0.12),
     },
-    build(scene: Scene) {
-      scene.add(dome, sea);
+    build(root: Object3D) {
+      root.add(dome, sea);
     },
     update(timeSec: number) {
       uniforms.uTime.value = timeSec;

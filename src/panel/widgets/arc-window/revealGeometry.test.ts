@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cylinderPoint } from './curvedWindow';
-import { revealBuffers, type RevealGeometryParams } from './revealGeometry';
+import { revealBackZ, revealBuffers, type RevealGeometryParams } from './revealGeometry';
 
 const p: RevealGeometryParams = { widthIn: 5.6, heightIn: 2.7, curveRad: Math.PI / 3, mount: 'horizontal' };
 
@@ -10,17 +10,21 @@ describe('revealBuffers', () => {
     expect(revealBuffers(p, -1).index).toHaveLength(0);
   });
 
-  it('starts every wall on the display edge and recedes straight back by the depth', () => {
+  it('starts every wall on the display edge and ends them all on one flat plane behind the most recessed edge', () => {
     const b = revealBuffers(p, 1.5);
     const top = cylinderPoint(0.5, 1, p);
+    const end = cylinderPoint(1, 1, p);
+    const backZ = revealBackZ(p, 1.5);
+    expect(backZ).toBeCloseTo(Math.min(top.z, end.z) - 1.5, 9);
     let near = false;
     let far = false;
     for (let i = 0; i < b.position.length; i += 3) {
       const [x, y, z] = [b.position[i], b.position[i + 1], b.position[i + 2]];
       if (Math.abs(x - top.x) < 1e-6 && Math.abs(y - top.y) < 1e-6) {
         if (Math.abs(z - top.z) < 1e-6) near = true;
-        if (Math.abs(z - (top.z - 1.5)) < 1e-6) far = true;
+        if (Math.abs(z - backZ) < 1e-6) far = true;
       }
+      expect(z).toBeGreaterThanOrEqual(backZ - 1e-9);
     }
     expect(near).toBe(true);
     expect(far).toBe(true);

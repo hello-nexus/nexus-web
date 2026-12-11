@@ -5,7 +5,7 @@ import { Slider } from '../../../components/common/Slider/Slider';
 import { useTranslation } from '../../../lib/i18n';
 import type { PanelConfigValue, PanelWidget } from '../../types';
 import { SettingsButton, SettingsSelect, SettingsToggle } from '../common/SettingsRow/SettingsRow';
-import { CURVE_RANGE, POV_DIST_RANGE, readArcWindowConfig, resetViewPatch, REVEAL_RANGE } from './arcWindowConfig';
+import { CURVE_RANGE, MOTION_STRENGTH_RANGE, POV_DIST_RANGE, readArcWindowConfig, resetViewPatch, REVEAL_RANGE, VIEW_RANGE_RANGE } from './arcWindowConfig';
 import styles from './ArcWindowControls.module.scss';
 
 /**
@@ -19,9 +19,9 @@ export function ArcWindowControls({ widget, onUpdate }: { widget: PanelWidget; o
   const [open, setOpen] = useState(false);
   const curtainId = useId();
   // A controlled slider needs somewhere for the drag to land before it commits.
-  const [drag, setDrag] = useState<{ key: 'curveDeg' | 'povDist' | 'revealIn'; value: number } | null>(null);
-  const shown = (key: 'curveDeg' | 'povDist' | 'revealIn') => (drag?.key === key ? drag.value : cfg[key]);
-  const commit = (key: 'curveDeg' | 'povDist' | 'revealIn', v: number) => { setDrag(null); onUpdate({ [key]: v }); };
+  const [drag, setDrag] = useState<{ key: 'curveDeg' | 'povDist' | 'revealIn' | 'motionStrength' | 'viewRange'; value: number } | null>(null);
+  const shown = (key: 'curveDeg' | 'povDist' | 'revealIn' | 'motionStrength' | 'viewRange') => (drag?.key === key ? drag.value : cfg[key]);
+  const commit = (key: 'curveDeg' | 'povDist' | 'revealIn' | 'motionStrength' | 'viewRange', v: number) => { setDrag(null); onUpdate({ [key]: v }); };
 
   return (
     <div className={styles.dock}>
@@ -84,6 +84,36 @@ export function ArcWindowControls({ widget, onUpdate }: { widget: PanelWidget; o
         formatValue={v => t('arcWindow.settings.inches', { n: Math.round(v * 10) / 10 })}
         onChange={v => setDrag({ key: 'revealIn', value: v })}
         onCommit={v => commit('revealIn', v)}
+      />
+      <Slider
+        label={t('arcWindow.settings.motionStrength')}
+        value={shown('motionStrength')}
+        min={MOTION_STRENGTH_RANGE.min}
+        max={MOTION_STRENGTH_RANGE.max}
+        step={0.05}
+        // eslint-disable-next-line i18next/no-literal-string -- slider layout enum
+        orientation="stacked"
+        editable
+        trackFill
+        formatValue={v => t('arcWindow.settings.percent', { n: Math.round(v * 100) })}
+        entryMap={{ toEntry: v => Math.round(v * 100), fromEntry: v => v / 100 }}
+        onChange={v => setDrag({ key: 'motionStrength', value: v })}
+        onCommit={v => commit('motionStrength', v)}
+      />
+      <Slider
+        label={t('arcWindow.settings.viewRange')}
+        value={shown('viewRange')}
+        min={VIEW_RANGE_RANGE.min}
+        max={VIEW_RANGE_RANGE.max}
+        step={0.05}
+        // eslint-disable-next-line i18next/no-literal-string -- slider layout enum
+        orientation="stacked"
+        editable
+        trackFill
+        formatValue={v => t('arcWindow.settings.percent', { n: Math.round(v * 100) })}
+        entryMap={{ toEntry: v => Math.round(v * 100), fromEntry: v => v / 100 }}
+        onChange={v => setDrag({ key: 'viewRange', value: v })}
+        onCommit={v => commit('viewRange', v)}
       />
       <SettingsButton variant="muted" icon={<RotateCcw size={14} />} onClick={() => onUpdate(resetViewPatch())}>
         {t('arcWindow.settings.resetView')}

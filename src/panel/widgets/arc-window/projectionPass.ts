@@ -13,6 +13,7 @@ void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 const FRAG = /* glsl */ `
 uniform sampler2D uEyeImage;
 uniform vec3 uEye;
+uniform vec3 uEyeBlur;
 uniform vec2 uSize;
 uniform float uCurve;
 uniform float uVertical;
@@ -26,6 +27,13 @@ vec3 acesFilm(vec3 x) {
 }
 
 float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+
+// Where a display point lands in the eye image, for an eye at e.
+vec2 imageCoord(vec3 pt, vec3 e) {
+  float back = e.z - pt.z;
+  vec2 tang = (pt.xy - e.xy) / back;
+  return (tang - uBounds.xz) / (uBounds.yw - uBounds.xz);
+}
 
 void main() {
   vec2 c = vUv - 0.5;
@@ -41,10 +49,12 @@ void main() {
     float depth = radius * (cos(phi) - 1.0);
     pt = mix(vec3(lateral, c.y * uSize.y, depth), vec3(c.x * uSize.x, lateral, depth), uVertical);
   }
-  float back = uEye.z - pt.z;
-  vec2 tang = (pt.xy - uEye.xy) / back;
-  vec2 st = (tang - uBounds.xz) / (uBounds.yw - uBounds.xz);
-  vec3 hdr = texture2D(uEyeImage, st).rgb;
+  // A short smear along the eye's own motion, so the steps of a slow display read as movement.
+  vec2 a = imageCoord(pt, uEye);
+  vec2 b = imageCoord(pt, uEyeBlur);
+  vec3 hdr = vec3(0.0);
+  for (int i = 0; i < 6; i++) hdr += texture2D(uEyeImage, mix(a, b, (float(i) + 0.5) / 6.0)).rgb;
+  hdr /= 6.0;
 
   // Filmic tone map, a touch of lift in the shadows, then the display's gamma.
   vec3 col = mix(clamp(hdr * uExposure, 0.0, 1.0), acesFilm(hdr * uExposure), uFilmic);
@@ -61,7 +71,7 @@ export interface ProjectionPass {
   camera: OrthographicCamera;
   setImage(texture: Texture): void;
   setLook(look: SceneLook): void;
-  setUniforms(eye: Vector3, size: Vector2, curveRad: number, vertical: boolean, bounds: Vector4): void;
+  setUniforms(eye: Vector3, blurEye: Vector3, size: Vector2, curveRad: number, vertical: boolean, bounds: Vector4): void;
   dispose(): void;
 }
 
@@ -74,6 +84,7 @@ export function createProjectionPass(): ProjectionPass {
     uniforms: {
       uEyeImage: { value: null },
       uEye: { value: new Vector3() },
+      uEyeBlur: { value: new Vector3() },
       uSize: { value: new Vector2(1, 1) },
       uCurve: { value: 0 },
       uVertical: { value: 1 },
@@ -93,8 +104,9 @@ export function createProjectionPass(): ProjectionPass {
       material.uniforms.uExposure.value = look.exposure;
       material.uniforms.uFilmic.value = look.filmic ? 1 : 0;
     },
-    setUniforms(eye, size, curveRad, vertical, bounds) {
+    setUniforms(eye, blurEye, size, curveRad, vertical, bounds) {
       material.uniforms.uEye.value.copy(eye);
+      material.uniforms.uEyeBlur.value.copy(blurEye);
       material.uniforms.uSize.value.copy(size);
       material.uniforms.uCurve.value = curveRad;
       material.uniforms.uVertical.value = vertical ? 1 : 0;
