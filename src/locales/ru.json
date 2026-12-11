@@ -1332,6 +1332,7 @@
   "devices.lianli-wireless.frameRateClipHint": "Сколько кадров в секунду показывает экран. Значение «Выкл.» воспроизводит клип с его собственной частотой.",
   "devices.lianli-wireless.identify": "Определить",
   "devices.lianli-wireless.linkBusy": "Беспроводной контроллер занят другим приложением. Закройте его, чтобы Nexus смог подключиться.",
+  "devices.lianli-wireless.linkBusyBy": "Беспроводной контроллер занят приложением {app} или его фоновой службой. Закройте {app} и остановите его фоновую службу, чтобы Nexus смог подключиться.",
   "devices.lianli-wireless.linkNoResponse": "Контроллер найден, но не отвечает. Переподключите его USB-кабель.",
   "devices.lianli-wireless.linkOpenFailed": "Не удалось открыть беспроводной контроллер. Переподключите его USB-кабель.",
   "devices.lianli-wireless.linkRxMissing": "Обнаружен только передатчик контроллера. Переподключите его USB-кабель.",

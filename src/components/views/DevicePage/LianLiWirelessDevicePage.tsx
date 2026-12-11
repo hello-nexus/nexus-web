@@ -89,6 +89,7 @@ export function LianLiWirelessDevicePage({ onSectionNavigate, flex = false }: Li
   const sentSeqRef = useRef(0);
   const appliedSeqRef = useRef(0);
   const [linkStatus, setLinkStatus] = useState<LianLiWirelessLinkStatus | undefined>(undefined);
+  const [busyHolder, setBusyHolder] = useState<string | undefined>(undefined);
   const [activeTab, setActiveTab] = useState<LianLiWirelessTab>('fans');
   // A deep link to a chain's look (the Lighting page's cards) opens the tab that holds it.
   useRevealForAnchors(isLianLiChainLightingAnchor, () => setActiveTab('lighting'));
@@ -106,6 +107,7 @@ export function LianLiWirelessDevicePage({ onSectionNavigate, flex = false }: Li
     if (s === null || seq < appliedSeqRef.current) return;
     appliedSeqRef.current = seq;
     setLinkStatus(s.linkStatus);
+    setBusyHolder(s.busyHolder);
     if (!s.isConnected) {
       connectedRef.current = false;
       setConnection('disconnected');
@@ -126,6 +128,7 @@ export function LianLiWirelessDevicePage({ onSectionNavigate, flex = false }: Li
     if (!aliveRef.current || s === null || seq < appliedSeqRef.current) return;
     appliedSeqRef.current = seq;
     setLinkStatus(s.linkStatus);
+    setBusyHolder(s.busyHolder);
     if (!s.isConnected) {
       connectedRef.current = false;
       setConnection('disconnected');
@@ -263,7 +266,9 @@ export function LianLiWirelessDevicePage({ onSectionNavigate, flex = false }: Li
           <EmptyState
             icon={<Unplug size={40} />}
             title={t(flex ? 'devices.lianli-flex.notConnected' : 'devices.lianli-wireless.notConnected')}
-            hint={hintKey ? t(hintKey) : undefined}
+            hint={linkStatus === 'busy' && busyHolder && !blockingApp
+              ? t('devices.lianli-wireless.linkBusyBy', { app: busyHolder })
+              : hintKey ? t(hintKey) : undefined}
             action={blockingApp ? <ConflictAppCard conflict={blockingApp} /> : undefined}
           />
         )}

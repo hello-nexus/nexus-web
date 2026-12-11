@@ -1323,6 +1323,7 @@
   "devices.lianli-wireless.frameRateClipHint": "画面に表示する1秒あたりのフレーム数です。オフにすると、クリップ本来のレートで再生します。",
   "devices.lianli-wireless.identify": "識別",
   "devices.lianli-wireless.linkBusy": "別のアプリがワイヤレスコントローラーを使用しています。Nexus が接続できるように終了してください。",
+  "devices.lianli-wireless.linkBusyBy": "{app} またはそのバックグラウンドサービスがワイヤレスコントローラーを使用しています。Nexus が接続できるように、{app} を終了してバックグラウンドサービスを停止してください。",
   "devices.lianli-wireless.linkNoResponse": "コントローラーは見つかりましたが応答しません。USB ケーブルを接続し直してください。",
   "devices.lianli-wireless.linkOpenFailed": "ワイヤレスコントローラーを開けませんでした。USB ケーブルを接続し直してください。",
   "devices.lianli-wireless.linkRxMissing": "コントローラーの送信機のみが検出されました。USB ケーブルを接続し直してください。",

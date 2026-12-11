@@ -1323,6 +1323,7 @@
   "devices.lianli-wireless.frameRateClipHint": "屏幕每秒显示的帧数。关闭时按剪辑自身的帧率播放。",
   "devices.lianli-wireless.identify": "识别",
   "devices.lianli-wireless.linkBusy": "另一个应用正在占用无线控制器。请关闭该应用，Nexus 才能连接。",
+  "devices.lianli-wireless.linkBusyBy": "{app} 或其后台服务正在占用无线控制器。请退出 {app} 并停止其后台服务，Nexus 才能连接。",
   "devices.lianli-wireless.linkNoResponse": "已找到控制器，但它没有响应。请重新连接其 USB 线缆。",
   "devices.lianli-wireless.linkOpenFailed": "无法打开无线控制器。请重新连接其 USB 线缆。",
   "devices.lianli-wireless.linkRxMissing": "仅检测到控制器的发射端。请重新连接其 USB 线缆。",

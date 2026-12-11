@@ -1323,6 +1323,7 @@
   "devices.lianli-wireless.frameRateClipHint": "Cuántos fotogramas por segundo muestra la pantalla. Desactivado reproduce el clip a su propia velocidad.",
   "devices.lianli-wireless.identify": "Identificar",
   "devices.lianli-wireless.linkBusy": "Otra aplicación está usando el controlador inalámbrico. Ciérrala para que Nexus pueda conectarse.",
+  "devices.lianli-wireless.linkBusyBy": "{app} o su servicio en segundo plano está usando el controlador inalámbrico. Cierra {app} y detén su servicio en segundo plano para que Nexus pueda conectarse.",
   "devices.lianli-wireless.linkNoResponse": "Se encontró el controlador, pero no responde. Vuelve a conectar su cable USB.",
   "devices.lianli-wireless.linkOpenFailed": "No se pudo abrir el controlador inalámbrico. Vuelve a conectar su cable USB.",
   "devices.lianli-wireless.linkRxMissing": "Solo se detectó el transmisor del controlador. Vuelve a conectar su cable USB.",

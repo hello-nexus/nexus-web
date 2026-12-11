@@ -1332,6 +1332,7 @@
   "devices.lianli-wireless.frameRateClipHint": "Kolik snímků za sekundu obrazovka zobrazuje. Vyp. přehraje klip jeho vlastní rychlostí.",
   "devices.lianli-wireless.identify": "Identifikovat",
   "devices.lianli-wireless.linkBusy": "Bezdrátový řadič používá jiná aplikace. Zavřete ji, aby se Nexus mohl připojit.",
+  "devices.lianli-wireless.linkBusyBy": "Bezdrátový řadič používá {app} nebo jeho služba na pozadí. Ukončete {app} a zastavte jeho službu na pozadí, aby se Nexus mohl připojit.",
   "devices.lianli-wireless.linkNoResponse": "Řadič byl nalezen, ale neodpovídá. Znovu připojte jeho kabel USB.",
   "devices.lianli-wireless.linkOpenFailed": "Bezdrátový řadič se nepodařilo otevřít. Znovu připojte jeho kabel USB.",
   "devices.lianli-wireless.linkRxMissing": "Byl zjištěn pouze vysílač řadiče. Znovu připojte jeho kabel USB.",
