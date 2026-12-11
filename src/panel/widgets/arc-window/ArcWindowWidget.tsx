@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { useTranslation } from '../../../lib/i18n';
 import type { WidgetProps } from '../types';
 import { usePanelPreview } from '../common/PanelPreviewContext';
-import { dragEye, readArcWindowConfig, zoomEye, type ArcWindowConfig } from './arcWindowConfig';
+import { dragEye, readArcWindowConfig, resolveMount, zoomEye, type ArcWindowConfig } from './arcWindowConfig';
 import { createArcWindowRenderer, type ArcWindowRenderer, type EyeSource } from './arcWindowRenderer';
 import { ARC_DIAGONAL_IN, displaySize, type WindowParams } from './curvedWindow';
 import { DEV_TOOLS } from '../../../lib/devTools';
@@ -13,6 +13,8 @@ import { connectPoseStream } from './poseTransport';
 import { createArcScene } from './scenes';
 import styles from './ArcWindowWidget.module.scss';
 
+/** The message the panel page's viewpoint puck sends to the preview. */
+export const ARC_POV_MESSAGE = 'arc-window-pov';
 // A wheel burst persists once, after it settles.
 const WHEEL_PERSIST_MS = 300;
 // How often the page reports its frame pacing up the pose socket.
@@ -50,7 +52,7 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
       widthIn,
       heightIn,
       curveRad: (cfg.curveDeg * Math.PI) / 180,
-      mount: cfg.mount,
+      mount: resolveMount(cfg.mount, aspectRef.current),
       revealIn: cfg.revealIn,
       // The same range closes softly on a dragged view and on the phone's.
       eye: shapeEye({ x: pov.povX, y: pov.povY, z: pov.povDist }, { gain: 1, range: cfg.viewRange }),
@@ -195,6 +197,21 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
     tile.addEventListener('wheel', onWheel, { passive: false });
     return () => tile.removeEventListener('wheel', onWheel);
   }, [editorPreview, push, persist]);
+
+  // The panel page's viewpoint puck moves the eye live without saving: it posts the position here, and saves on release.
+  useEffect(() => {
+    if (!editorPreview) return undefined;
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin) return;
+      const m = e.data as { type?: string; widgetId?: string; povX?: number; povY?: number } | null;
+      if (!m || m.type !== ARC_POV_MESSAGE || m.widgetId !== widget.id) return;
+      if (typeof m.povX !== 'number' || typeof m.povY !== 'number' || activeDrag.current) return;
+      povRef.current = { ...povRef.current, povX: m.povX, povY: m.povY };
+      push();
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [editorPreview, push, widget.id]);
 
   const interactive = Boolean(editorPreview && onUpdate);
   return (

@@ -1,11 +1,13 @@
 import { Orbit, RotateCcw } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '../../../components/common/Button/Button';
 import { Slider } from '../../../components/common/Slider/Slider';
 import { useTranslation } from '../../../lib/i18n';
 import type { PanelConfigValue, PanelWidget } from '../../types';
 import { SettingsButton, SettingsSelect, SettingsToggle } from '../common/SettingsRow/SettingsRow';
 import { CURVE_RANGE, MOTION_STRENGTH_RANGE, POV_DIST_RANGE, readArcWindowConfig, resetViewPatch, REVEAL_RANGE, VIEW_RANGE_RANGE } from './arcWindowConfig';
+import { ViewPuck } from './ViewPuck';
 import styles from './ArcWindowControls.module.scss';
 
 /**
@@ -18,13 +20,17 @@ export function ArcWindowControls({ widget, onUpdate }: { widget: PanelWidget; o
   const cfg = readArcWindowConfig(widget.config);
   const [open, setOpen] = useState(false);
   const curtainId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+  // The panel page's preview pane this sits under, which the puck is placed in.
+  const [pane, setPane] = useState<HTMLElement | null>(null);
+  useEffect(() => { setPane(rootRef.current?.closest<HTMLElement>('[data-controls="true"]') ?? null); }, []);
   // A controlled slider needs somewhere for the drag to land before it commits.
   const [drag, setDrag] = useState<{ key: 'curveDeg' | 'povDist' | 'revealIn' | 'motionStrength' | 'viewRange'; value: number } | null>(null);
   const shown = (key: 'curveDeg' | 'povDist' | 'revealIn' | 'motionStrength' | 'viewRange') => (drag?.key === key ? drag.value : cfg[key]);
   const commit = (key: 'curveDeg' | 'povDist' | 'revealIn' | 'motionStrength' | 'viewRange', v: number) => { setDrag(null); onUpdate({ [key]: v }); };
 
   return (
-    <div className={styles.dock}>
+    <div className={styles.dock} ref={rootRef}>
       <Button size="sm" icon={<Orbit size={14} />} aria-expanded={open} aria-controls={curtainId} onClick={() => setOpen(o => !o)}>
         {t('arcWindow.panelButton')}
       </Button>
@@ -36,6 +42,8 @@ export function ArcWindowControls({ widget, onUpdate }: { widget: PanelWidget; o
         label={t('arcWindow.settings.mount')}
         value={cfg.mount}
         options={[
+          // eslint-disable-next-line i18next/no-literal-string -- config enum value
+          { value: 'auto', label: t('arcWindow.settings.mountAuto') },
           // eslint-disable-next-line i18next/no-literal-string -- config enum value
           { value: 'vertical', label: t('arcWindow.settings.mountVertical') },
           // eslint-disable-next-line i18next/no-literal-string -- config enum value
@@ -121,6 +129,10 @@ export function ArcWindowControls({ widget, onUpdate }: { widget: PanelWidget; o
           </div>
         </div>
       </div>
+      {open && !cfg.followPhone && pane && createPortal(
+        <ViewPuck pane={pane} widgetId={widget.id} povX={cfg.povX} povY={cfg.povY} onCommit={(x, y) => onUpdate({ povX: Math.round(x * 100) / 100, povY: Math.round(y * 100) / 100 })} />,
+        pane,
+      )}
     </div>
   );
 }

@@ -257,7 +257,7 @@ export function createRoomScene(): WindowScene {
   const group = new Group();
   const lampGlow = addGlow(new Vector3(...anchors.lampBulb), 3.6, new Color(1.0, 0.5, 0.2), 0.55, 0);
   const lampHalo = addGlow(new Vector3(...anchors.lampBulb), 5, new Color(1.0, 0.45, 0.15), 0.1, 1);
-  addGlow(new Vector3(...anchors.pendant), 3.0, new Color(1.0, 0.6, 0.28), 0.5, 3);
+  anchors.pendants.forEach((q, i) => addGlow(new Vector3(...q), 3.0, new Color(1.0, 0.6, 0.28), 0.45, 3 + i));
   anchors.bulbs.forEach((p, i) => addGlow(new Vector3(...p), 0.75, new Color(1.0, 0.65, 0.3), 0.8, i * 1.7));
   addGlow(new Vector3(w.x, w.y, w.z + 0.4), 5.6, new Color(0.22, 0.28, 0.7), 0.1, 2);
   void lampGlow; void lampHalo;

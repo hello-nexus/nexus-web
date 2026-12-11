@@ -1,0 +1,37 @@
+// A small puck over the preview canvas: round, quiet until reached, the accent ring when held.
+.puck {
+  position: absolute;
+  z-index: 3;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid rgb(255 255 255 / var(--alpha-strong));
+  background: rgb(10 12 24 / var(--alpha-medium));
+  color: rgb(255 255 255 / var(--alpha-strong));
+  backdrop-filter: blur(var(--blur-chip));
+  box-shadow: var(--shadow-sm);
+  cursor: grab;
+  touch-action: none;
+  transition: transform var(--ease-fast) ease, border-color var(--ease-fast) ease;
+
+  &:hover,
+  &:focus-visible {
+    transform: scale(1.12);
+    border-color: var(--accent);
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+
+  &[data-dragging='true'] {
+    cursor: grabbing;
+    transform: scale(1.18);
+    border-color: var(--accent);
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARC_WINDOW_DEFAULTS, dragEye, POV_DIST_RANGE, readArcWindowConfig, resetViewPatch, zoomEye } from './arcWindowConfig';
+import { ARC_WINDOW_DEFAULTS, dragEye, POV_DIST_RANGE, readArcWindowConfig, resolveMount, resetViewPatch, zoomEye } from './arcWindowConfig';
 
 describe('readArcWindowConfig', () => {
   it('returns the defaults for an empty config', () => {
@@ -15,6 +15,21 @@ describe('readArcWindowConfig', () => {
     expect(cfg.povDist).toBe(POV_DIST_RANGE.min);
     expect(readArcWindowConfig({ revealIn: 99, followPhone: false })).toMatchObject({ revealIn: 0.5, followPhone: false });
     expect(readArcWindowConfig({ revealIn: -3 })).toMatchObject({ revealIn: 0.05, followPhone: true });
+  });
+});
+
+describe('resolveMount', () => {
+  it('follows the tile\'s shape unless a mount is set', () => {
+    expect(resolveMount('auto', 540 / 1120)).toBe('vertical');
+    expect(resolveMount('auto', 1120 / 540)).toBe('horizontal');
+    expect(resolveMount('auto', 1)).toBe('horizontal');
+    expect(resolveMount('vertical', 2)).toBe('vertical');
+    expect(resolveMount('horizontal', 0.5)).toBe('horizontal');
+  });
+
+  it('reads anything unknown as automatic', () => {
+    expect(readArcWindowConfig({ mount: 'sideways' }).mount).toBe('auto');
+    expect(readArcWindowConfig({}).mount).toBe('auto');
   });
 });
 

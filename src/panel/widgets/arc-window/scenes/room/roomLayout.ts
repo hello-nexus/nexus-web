@@ -49,7 +49,7 @@ export interface Placed {
     catPivot: V3;
     windowRect: { x: number; y: number; w: number; h: number; z: number };
     rugCenter: [number, number];
-    pendant: V3;
+    pendants: V3[];
   };
 }
 
@@ -240,24 +240,32 @@ export function buildRoom(): Placed {
     }
   }
 
-  // A paper lantern hanging from the ceiling toward the front of the room: something to look at when looking up.
-  const pendant: V3 = [-0.8, ceilY - 1.7, -5.4];
-  em.add(new SphereGeometry(0.5, 16, 12), place(pendant, [0, 0, 0], [1, 1.15, 1]), [1.0, 0.78, 0.46]);
-  b.add(new CylinderGeometry(0.012, 0.012, 1.2, 4), place([pendant[0], ceilY - 0.6, pendant[2]]), [0.1, 0.07, 0.05]);
-  b.add(new CylinderGeometry(0.12, 0.12, 0.04, 10), place([pendant[0], ceilY - 0.02, pendant[2]]), C.trim);
+  // Paper lanterns hanging from the ceiling at different heights and sizes: something to look at when looking up.
+  const pendants: Array<{ at: V3; r: number }> = [
+    { at: [-0.8, ceilY - 1.7, -5.4], r: 0.5 },
+    { at: [2.6, ceilY - 1.2, -4.2], r: 0.36 },
+    { at: [-3.4, ceilY - 2.1, -6.6], r: 0.42 },
+    { at: [4.0, ceilY - 1.5, -7.0], r: 0.3 },
+  ];
+  for (const { at, r } of pendants) {
+    em.add(new SphereGeometry(r, 16, 12), place(at, [0, 0, 0], [1, 1.15, 1]), [1.0, 0.78, 0.46]);
+    const cord = ceilY - at[1];
+    b.add(new CylinderGeometry(0.012, 0.012, cord, 4), place([at[0], ceilY - cord / 2, at[2]]), [0.1, 0.07, 0.05]);
+    b.add(new CylinderGeometry(0.12, 0.12, 0.04, 10), place([at[0], ceilY - 0.02, at[2]]), C.trim);
+  }
 
   // Lights for the bake.
   const lampSamples: V3[] = [[bulb[0] + 0.18, bulb[1], bulb[2]], [bulb[0] - 0.18, bulb[1], bulb[2]], [bulb[0], bulb[1], bulb[2] + 0.18], [bulb[0], bulb[1], bulb[2] - 0.18], [bulb[0], bulb[1] + 0.12, bulb[2]]];
   const lampLights: BakeLight[] = [
     { samples: lampSamples, color: [1.0, 0.66, 0.38], intensity: 3.0, reach: 3.8 },
-    { samples: [pendant], color: [1.0, 0.7, 0.4], intensity: 1.6, reach: 3.4 },
+    ...pendants.map((q): BakeLight => ({ samples: [q.at], color: [1.0, 0.7, 0.4], intensity: 1.5, reach: 3.4 })),
     ...bulbs.map((p): BakeLight => ({ samples: [p], color: [1.0, 0.76, 0.46], intensity: 0.22, reach: 2.4 })),
   ];
   const winSamples: V3[] = [];
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) winSamples.push([win.x + (i - 1) * win.w * 0.4, win.y + (j - 1) * win.h * 0.4, win.z + 0.05]);
   const fillLights: BakeLight[] = [{ samples: winSamples, color: [0.3, 0.42, 0.95], intensity: 1.5, reach: 4.5, facing: [0, 0, 1] }];
 
-  return { catHull, builder: b, cat, emissive: em, lampLights, fillLights, anchors: { lampBulb: bulb, mug, bulbs, catPivot, windowRect: win, rugCenter: rug, pendant } };
+  return { catHull, builder: b, cat, emissive: em, lampLights, fillLights, anchors: { lampBulb: bulb, mug, bulbs, catPivot, windowRect: win, rugCenter: rug, pendants: pendants.map(q => q.at) } };
 }
 
 /** A clay-style plant: a tapered pot, soil and rounded leaf blades fanned out. */
