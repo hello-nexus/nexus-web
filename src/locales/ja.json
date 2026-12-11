@@ -15,7 +15,6 @@
   "account.billing.cancel.done": "プランは {date} に終了します。",
   "account.billing.cancel.keep": "プランを継続",
   "account.billing.cancel.label": "プランを解約",
-  "account.billing.celebration.skip": "アニメーションをスキップ",
   "account.billing.celebration.welcome": "プランが有効になりました。ようこそ。",
   "account.billing.changeCard": "カードを変更",
   "account.billing.checkoutCanceled": "お支払いはキャンセルされました。請求は発生していません。",

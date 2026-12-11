@@ -13,7 +13,7 @@ const on = (over: Partial<BillingOn>): BillingOn => ({
   status: 'on', me: BILLING_ME_NONE, config: BILLING_CONFIG, readAt: 0, waiting: null, timedOut: false, embed: null, ...over,
 });
 const waiting = { baseline: BILLING_ME_NONE, activating: true, checkoutUrl: null };
-const overlay = () => screen.queryByRole('button', { name: 'account.billing.celebration.skip' });
+const overlay = () => screen.queryByRole('dialog');
 
 beforeEach(() => {
   vi.useFakeTimers();

@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EXIT_MS, HOLD_MS, REDUCED_EXIT_MS, REDUCED_HOLD_MS, makeBurst, particleAlpha, stepParticles } from './celebrationTiming';
+import { EXIT_MS, HOLD_MS, REDUCED_EXIT_MS, REDUCED_HOLD_MS } from './celebrationTiming';
+import { fade, makeConfetti, makeSparks, makeStreaks, stepConfetti, stepSparks, streakProgress } from './celebrationParticles';
 import { ProCelebration } from './ProCelebration';
+import * as sound from './celebrationSound';
 
 vi.mock('../../../lib/i18n', () => ({ useTranslation: () => ({ language: 'en', t: (key: string) => key }) }));
 
@@ -46,10 +48,18 @@ describe('ProCelebration', () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
-  it('a click or Enter on the overlay skips too', () => {
+  it('a click or Enter on the overlay skips too, and there is no visible skip button', () => {
     const onReveal = vi.fn();
     render(<ProCelebration planName="Nexus Pro" onReveal={onReveal} onDone={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: 'account.billing.celebration.skip' }));
+    expect(screen.queryByRole('button')).toBeNull();
+    fireEvent.click(screen.getByRole('dialog'));
+    expect(onReveal).toHaveBeenCalledTimes(1);
+  });
+
+  it('Enter on the focused overlay skips', () => {
+    const onReveal = vi.fn();
+    render(<ProCelebration planName="Nexus Pro" onReveal={onReveal} onDone={() => {}} />);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter' });
     expect(onReveal).toHaveBeenCalledTimes(1);
   });
 
@@ -60,6 +70,28 @@ describe('ProCelebration', () => {
     expect(document.documentElement.hasAttribute('data-pro-celebration')).toBe(false);
     act(() => { vi.advanceTimersByTime(HOLD_MS + EXIT_MS); });
     expect(onDone).not.toHaveBeenCalled();
+  });
+});
+
+describe('sound wiring', () => {
+  it('skips the sound on Escape and disposes it on unmount', () => {
+    const skip = vi.fn();
+    const dispose = vi.fn();
+    vi.spyOn(sound, 'playCelebrationSound').mockReturnValue({ skip, dispose });
+    const { unmount } = render(<ProCelebration planName="Nexus Pro" onDone={() => {}} />);
+    expect(sound.playCelebrationSound).toHaveBeenCalledWith({ reduced: false });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(skip).toHaveBeenCalledTimes(1);
+    expect(dispose).not.toHaveBeenCalled();
+    unmount();
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for the reduced cue under reduced motion', () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
+    const spy = vi.spyOn(sound, 'playCelebrationSound').mockReturnValue({ skip: () => {}, dispose: () => {} });
+    render(<ProCelebration planName="Nexus Pro" onDone={() => {}} />);
+    expect(spy).toHaveBeenCalledWith({ reduced: true });
   });
 });
 
@@ -77,12 +109,28 @@ describe('reduced motion', () => {
 });
 
 describe('particles', () => {
-  it('a burst spreads and every particle expires', () => {
-    let particles = makeBurst(50, () => 0.5);
-    expect(particles).toHaveLength(50);
-    particles = stepParticles(particles, 0.1);
-    expect(particles[0].x).not.toBe(0);
-    expect(particleAlpha(particles[0])).toBeLessThan(1);
-    expect(stepParticles(particles, 10)).toEqual([]);
+  it('sparks spread, fall and expire', () => {
+    let sparks = makeSparks(50, () => 0.5);
+    expect(sparks).toHaveLength(50);
+    sparks = stepSparks(sparks, 0.1);
+    expect(sparks[0].x).not.toBe(0);
+    expect(fade(sparks[0].age, sparks[0].life)).toBeLessThan(1);
+    expect(stepSparks(sparks, 10)).toEqual([]);
+  });
+
+  it('confetti tumbles: its flip and angle advance, then it expires', () => {
+    const [piece] = makeConfetti(1, () => 0.5);
+    const [next] = stepConfetti([piece], 0.1);
+    expect(next.flip).toBeGreaterThan(piece.flip);
+    expect(stepConfetti([piece], 10)).toEqual([]);
+  });
+
+  it('streaks travel inward and are only live inside their window', () => {
+    const [streak] = makeStreaks(1, 500, () => 0.5);
+    expect(streakProgress(streak, 0)).toBeNull();
+    const mid = streakProgress(streak, streak.delay + streak.dur / 2);
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(1);
+    expect(streakProgress(streak, streak.delay + streak.dur + 1)).toBeNull();
   });
 });

@@ -3,42 +3,50 @@
 $gold: #e2b84e;
 $gold-light: #fff2bc;
 $enter: cubic-bezier(0.16, 1, 0.3, 1);
-$t0_25: 0.25s;
-$t0_3: 0.3s;
-$t0_4: 0.4s;
-$t0_45: 0.45s;
-$t0_5: 0.5s;
-$t0_6: 0.6s;
-$t0_7: 0.7s;
-$t0_8: 0.8s;
-$t0_85: 0.85s;
-$t0_9: 0.9s;
-$t1: 1s;
-$t1_1: 1.1s;
-$t1_2: 1.2s;
-$t1_3: 1.3s;
-$t1_35: 1.35s;
-$t1_6: 1.6s;
+$slam: cubic-bezier(0.6, 0.05, 0.95, 0.5);
+
+// These mirror celebrationTiming.ts: the sound and the canvas are scheduled from the same numbers.
+$stage-in: 0.7s;
+$ray-in: 1.2s;
+$ray-at: 1s;
+$stamp-at: 0.9s;
+$stamp-dur: 0.77s;
+$impact-at: 1.56s;
+$shake-dur: 0.28s;
+$flash-dur: 0.34s;
+$ring-dur: 1.4s;
+$ring-late-at: 1.66s;
+$glow-dur: 1.8s;
+$sheen-dur: 1.1s;
+$sheen-1-at: 2.3s;
+$sheen-2-at: 3.9s;
+$title-at: 1.85s;
+$welcome-at: 2.15s;
+$rise-dur: 0.8s;
+$hero-out: 0.6s;
+$fade-out: 0.4s;
+$stage-out: 0.5s;
+$stage-out-late: 0.3s;
+$recede: 0.7s;
+$restore: 0.8s;
+$reduced-fade: 0.25s;
 $recede-blur: 8px;
 
 // The app under the overlay recedes: smaller, soft and dim. Set on <html> by the component while it plays.
 :global(html[data-pro-celebration]) :global(#root) {
   transform: scale(0.94);
   filter: blur($recede-blur) brightness(0.45);
-  transition: transform $t0_7 $enter, filter $t0_7 $enter;
+  transition: transform $recede $enter, filter $recede $enter;
 }
 
 :global(html[data-pro-celebration-exit]) :global(#root) {
-  transition: transform $t0_8 $enter, filter $t0_8 $enter;
+  transition: transform $restore $enter, filter $restore $enter;
 }
 
 .root {
   position: fixed;
   inset: 0;
   z-index: var(--z-celebration);
-  display: flex;
-  align-items: center;
-  justify-content: center;
   overflow: hidden;
   cursor: pointer;
   outline: none;
@@ -49,18 +57,22 @@ $recede-blur: 8px;
   position: absolute;
   top: 0;
   bottom: 0;
-  background:
-    radial-gradient(60% 60% at 50% 50%, color-mix(in srgb, $gold 16%, #0a0805), #050403 75%);
+  background: radial-gradient(60% 60% at 50% 50%, color-mix(in srgb, $gold 16%, #0a0805), #050403 75%);
   opacity: 0;
-  animation: stageIn $t0_7 ease-out forwards;
+  animation: stageIn $stage-in ease-out forwards;
 }
 
-.stagePage {
-  right: 0;
-}
+.stagePage { right: 0; }
+.stageRail { left: 0; }
 
-.stageRail {
-  left: 0;
+// Everything that jolts on impact; the stage layers stay still behind it.
+.fx {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: shake $shake-dur $impact-at linear;
 }
 
 .rays {
@@ -77,7 +89,7 @@ $recede-blur: 8px;
   );
   mask-image: radial-gradient(closest-side, #000 0%, transparent 62%);
   opacity: 0;
-  animation: raysIn $t1_2 $t0_5 ease-out forwards, raysSpin 24s linear infinite;
+  animation: raysIn $ray-in $ray-at ease-out forwards, raysSpin 24s linear infinite;
   will-change: transform, opacity;
 }
 
@@ -89,19 +101,15 @@ $recede-blur: 8px;
   height: 40vmin;
   margin: -20vmin 0 0 -20vmin;
   border-radius: 50%;
-  border: 2px solid color-mix(in srgb, $gold-light 80%, transparent);
-  box-shadow: 0 0 40px color-mix(in srgb, $gold 70%, transparent), inset 0 0 40px color-mix(in srgb, $gold 50%, transparent);
+  border: 3px solid color-mix(in srgb, $gold-light 85%, transparent);
+  box-shadow: 0 0 50px color-mix(in srgb, $gold 75%, transparent), inset 0 0 50px color-mix(in srgb, $gold 55%, transparent);
   opacity: 0;
-  animation: ringBurst $t1_3 $t0_85 cubic-bezier(0.1, 0.8, 0.2, 1) forwards;
+  animation: ringBurst $ring-dur $impact-at cubic-bezier(0.1, 0.8, 0.2, 1) forwards;
 }
 
-.skip {
-  position: absolute;
-  left: 50%;
-  bottom: var(--space-xl);
-  transform: translateX(-50%);
-  opacity: 0;
-  animation: fadeIn $t0_8 $t1_35 linear forwards;
+.ringLate {
+  border-width: 1px;
+  animation-delay: $ring-late-at;
 }
 
 .particles {
@@ -112,14 +120,27 @@ $recede-blur: 8px;
   pointer-events: none;
 }
 
+.flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(50% 50% at 50% 50%, #fff, color-mix(in srgb, $gold-light 60%, transparent) 40%, transparent 75%);
+  opacity: 0;
+  animation: flash $flash-dur $impact-at ease-out forwards;
+}
+
 .hero {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-lg);
+}
+
+// Lands at $stamp-at + $stamp-dur * 0.86, which must equal $impact-at (the 86% keyframe below).
+.badgeSlot {
   opacity: 0;
-  animation: heroIn $t0_9 $t0_45 $enter forwards;
+  animation: stamp $stamp-dur $stamp-at $slam forwards;
 }
 
 .badge {
@@ -127,17 +148,17 @@ $recede-blur: 8px;
   display: flex;
   border-radius: calc(var(--radius-lg) * 1.2);
   overflow: hidden;
-  animation: glowPulse $t1_6 $t1 ease-in-out infinite;
+  animation: glowPulse $glow-dur $impact-at ease-in-out infinite;
 }
 
-// A bright diagonal band that crosses the badge once, after it lands.
+// A bright diagonal band that crosses the stamped badge twice while it is held.
 .sheen {
   position: absolute;
   inset: 0;
   background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, #fff 85%, transparent) 50%, transparent 65%);
   transform: translateX(-120%);
   mix-blend-mode: soft-light;
-  animation: sheen $t1_1 $t1_35 ease-in-out forwards;
+  animation: sheen $sheen-dur $sheen-1-at ease-in-out, sheen $sheen-dur $sheen-2-at ease-in-out;
 }
 
 .title {
@@ -146,7 +167,7 @@ $recede-blur: 8px;
   color: #fff;
   text-shadow: 0 0 32px color-mix(in srgb, $gold 75%, transparent);
   opacity: 0;
-  animation: rise $t0_8 $t1_1 $enter forwards;
+  animation: rise $rise-dur $title-at $enter forwards;
 }
 
 .welcome {
@@ -154,7 +175,7 @@ $recede-blur: 8px;
   margin: 0;
   color: color-mix(in srgb, $gold-light 85%, transparent);
   opacity: 0;
-  animation: rise $t0_8 $t1_35 $enter forwards;
+  animation: rise $rise-dur $welcome-at $enter forwards;
 }
 
 // ── Exit: the hero dissolves, then the rail layer, then the page layer ─────────
@@ -162,60 +183,48 @@ $recede-blur: 8px;
 .root[data-phase='exit'] {
   pointer-events: none;
 
-  .hero {
-    animation: heroOut $t0_6 ease-in forwards;
-  }
+  .hero { animation: heroOut $hero-out ease-in forwards; }
 
   .rays,
   .ring,
-  .particles {
-    animation: fadeOut $t0_4 ease-in forwards;
-  }
+  .particles,
+  .flash { animation: fadeOut $fade-out ease-in forwards; }
 
-  .stageRail {
-    animation: stageOut $t0_5 ease-in forwards;
-  }
-
-  .stagePage {
-    animation: stageOut $t0_5 $t0_3 ease-in forwards;
-  }
+  .fx { animation: none; }
+  .stageRail { animation: stageOut $stage-out ease-in forwards; }
+  .stagePage { animation: stageOut $stage-out $stage-out-late ease-in forwards; }
 }
 
 // ── Reduced motion: a plain fade, the static badge, nothing moving ─────────────
 
 .reduced {
   .stage {
-    animation: stageIn $t0_25 linear forwards;
+    animation: stageIn $reduced-fade linear forwards;
     background: #050403;
   }
+
+  .fx { animation: none; }
 
   .rays,
   .ring,
   .particles,
-  .sheen {
-    display: none;
-  }
+  .flash,
+  .sheen { display: none; }
 
-  .hero,
+  .badgeSlot,
   .title,
   .welcome {
     transform: none;
-    animation: fadeIn $t0_25 linear forwards;
+    animation: fadeIn $reduced-fade linear forwards;
   }
 
-  .badge {
-    animation: none;
-  }
+  .badge { animation: none; }
 
   &[data-phase='exit'] {
-    .hero {
-      animation: fadeOut $t0_25 linear forwards;
-    }
+    .hero { animation: fadeOut $reduced-fade linear forwards; }
 
     .stageRail,
-    .stagePage {
-      animation: stageOut $t0_25 linear forwards;
-    }
+    .stagePage { animation: stageOut $reduced-fade linear forwards; }
   }
 }
 
@@ -239,9 +248,29 @@ $recede-blur: 8px;
   to { opacity: 0; }
 }
 
-@keyframes heroIn {
-  from { opacity: 0; transform: scale(0.55); filter: blur(12px); }
-  to { opacity: 1; transform: scale(1); filter: blur(0); }
+@keyframes stamp {
+  0% { opacity: 0; transform: scale(3.6) rotate(-16deg); filter: blur(12px); }
+  18% { opacity: 1; filter: blur(0); }
+  86% { opacity: 1; transform: scale(1) rotate(-1.5deg); animation-timing-function: ease-out; }
+  91% { transform: scale(1.18, 0.82) rotate(0deg); animation-timing-function: ease-out; }
+  96% { transform: scale(0.97, 1.05); animation-timing-function: ease-in-out; }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes shake {
+  0% { transform: translate(0, 0); }
+  10% { transform: translate(-11px, 7px); }
+  22% { transform: translate(9px, -8px); }
+  36% { transform: translate(-7px, 6px); }
+  52% { transform: translate(5px, -4px); }
+  72% { transform: translate(-2px, 2px); }
+  100% { transform: translate(0, 0); }
+}
+
+@keyframes flash {
+  0% { opacity: 0; }
+  14% { opacity: 0.95; }
+  100% { opacity: 0; }
 }
 
 @keyframes heroOut {
@@ -265,8 +294,8 @@ $recede-blur: 8px;
 }
 
 @keyframes ringBurst {
-  0% { opacity: 0.9; transform: scale(0.25); }
-  100% { opacity: 0; transform: scale(2.6); }
+  0% { opacity: 0.95; transform: scale(0.25); }
+  100% { opacity: 0; transform: scale(3); }
 }
 
 @keyframes glowPulse {

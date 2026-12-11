@@ -19,6 +19,7 @@ import { StatTile } from '../components/common/StatTile/StatTile';
 import { SystemSpecsPanel } from '../components/common/SystemSpecsPanel/SystemSpecsPanel';
 import { Avatar } from '../components/common/Avatar/Avatar';
 import { ProCelebration } from '../components/common/ProCelebration/ProCelebration';
+import { primeCelebrationAudio } from '../components/common/ProCelebration/celebrationSound';
 import { AppIconTile } from '../components/common/AppIconTile/AppIconTile';
 import { Slider } from '../components/common/Slider/Slider';
 import { RangeSlider } from '../components/common/Slider/RangeSlider';
@@ -2693,7 +2694,7 @@ function PreviewProCelebration() {
   const [playing, setPlaying] = useState(false);
   return (
     <>
-      <Button tone="accent" onClick={() => setPlaying(true)}>Play</Button>
+      <Button tone="accent" onClick={() => { primeCelebrationAudio(); setPlaying(true); }}>Play</Button>
       {playing && <ProCelebration planName="Nexus Pro" onDone={() => setPlaying(false)} />}
     </>
   );
@@ -3786,7 +3787,7 @@ export const REGISTRY: StorybookEntry[] = [
   {
     name: 'ProCelebration', category: 'modals',
     filePath: 'src/components/common/ProCelebration/ProCelebration.tsx',
-    description: 'Full-window moment shown once when a checkout turns the account Pro: the app recedes under a dark stage, the PRO badge lands with a sheen, glow, rays and a sparkle burst, then it dissolves and the app returns, sidebar first. Click, Enter or Escape skips to the way out; reduced motion gets a plain fade. Mounted at the app root by ProActivationHost. The preview is the way to see it without paying.',
+    description: 'Full-window moment shown once when a checkout turns the account Pro: the app recedes under a dark stage, the PRO badge lands with a sheen, glow, rays and a sparkle burst, then it dissolves and the app returns, sidebar first. Click, Enter or Escape skips to the way out; reduced motion gets a plain fade. Mounted at the app root by ProActivationHost. Synthesizes its own sound with Web Audio, primed by the Subscribe click. The preview is the way to see and hear it without paying.',
     Preview: PreviewProCelebration,
   },
   {

@@ -15,7 +15,6 @@
   "account.billing.cancel.done": "Ваш план закончится {date}.",
   "account.billing.cancel.keep": "Оставить план",
   "account.billing.cancel.label": "Отменить план",
-  "account.billing.celebration.skip": "Пропустить анимацию",
   "account.billing.celebration.welcome": "Ваш тариф активен. Добро пожаловать на борт.",
   "account.billing.changeCard": "Сменить карту",
   "account.billing.checkoutCanceled": "Оплата отменена. Деньги не списаны.",

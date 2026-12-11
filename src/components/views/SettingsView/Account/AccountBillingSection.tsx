@@ -17,6 +17,7 @@ import {
   formatMoney, invoiceStatusKey, isStripeUrl, priceLine, renewsKey, subscriptionStatus, type StatusTone,
 } from './billingUtils';
 import { BillingCheckoutWait, BillingClickwrap } from './BillingSubscribe';
+import { primeCelebrationAudio } from '../../../common/ProCelebration/celebrationSound';
 import { ProFeatureList, ProHero, proFeatures } from './NexusProOffer';
 import { WingmanCloudMeter } from './WingmanCloudMeter';
 import styles from './AccountBilling.module.scss';
@@ -104,6 +105,7 @@ export function AccountBillingSection({ backend, billing, controller, checkoutRe
   // One click: the controller records consent and opens Checkout, over this page where it can.
   const subscribe = async (plan: BillingConfigPlan) => {
     if (busy) return;
+    primeCelebrationAudio();
     setBusy('checkout');
     setCheckoutPlan(plan.id);
     setError(null);

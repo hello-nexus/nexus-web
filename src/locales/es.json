@@ -15,7 +15,6 @@
   "account.billing.cancel.done": "Tu plan termina el {date}.",
   "account.billing.cancel.keep": "Mantener plan",
   "account.billing.cancel.label": "Cancelar plan",
-  "account.billing.celebration.skip": "Omitir la animación",
   "account.billing.celebration.welcome": "Tu plan está activo. Te damos la bienvenida.",
   "account.billing.changeCard": "Cambiar tarjeta",
   "account.billing.checkoutCanceled": "El pago se canceló. No se te ha cobrado nada.",
