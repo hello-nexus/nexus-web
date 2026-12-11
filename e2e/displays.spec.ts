@@ -213,9 +213,9 @@ test('devices page displays tab shows the monitor map', async ({ page }) => {
   const state = { promoted: false, promotePosts: [] as string[] };
   await mockService(page, state);
 
-  await page.goto('/system/devices');
+  await page.goto('/system/hardware');
   await page.getByRole('tab', { name: 'Displays', exact: true }).click();
 
-  await expect(page).toHaveURL(/\/system\/devices\/displays/);
+  await expect(page).toHaveURL(/\/system\/hardware\/displays/);
   await expect(page.getByRole('option')).toHaveCount(3);
 });

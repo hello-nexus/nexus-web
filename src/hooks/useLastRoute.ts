@@ -1,7 +1,7 @@
 import { startTransition, useEffect, useRef, useState } from 'react';
 import { fetchLastRoute, saveLastRoute } from '../api/session';
 import { loadSettings } from '../lib/settings';
-import type { Section } from './useRoute';
+import { viewForUrlSegment, type Section } from './useRoute';
 
 /** How long one save may hold back the next; a request can stall without ever settling. */
 const SAVE_TURN_MS = 5000;
@@ -92,7 +92,7 @@ export function useLastRoute(
         // for sitting on a page that cannot be fullscreen.
         settledWithNavigate = true;
         startTransition(() => {
-          navigate('system', parts[1], parts[2] ?? null);
+          navigate('system', viewForUrlSegment(parts[1]), parts[2] ?? null);
           // Same transition, so a consumer of the flag never sees it set while
           // the page is still the landing one.
           setRestoreSettled(true);
