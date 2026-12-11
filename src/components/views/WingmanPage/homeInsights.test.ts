@@ -139,7 +139,7 @@ describe('session cards', () => {
   const from = NOW - 7 * DAY;
   it('shows the longest session, clipped to the week', () => {
     const card = longestSessionCard([play('Doom', NOW - 5 * HOUR, 2), play('Halo', NOW - 3 * DAY, 6.2), play('Old', from - 3 * DAY, 30)], from, NOW, fmt);
-    expect(card).toMatchObject({ value: '6h 12m', detailParams: { game: 'Halo' } });
+    expect(card).toMatchObject({ value: '6h 12m', detailParams: { game: 'Halo' }, target: { place: 'frames', with: { game: 'Halo' } } });
   });
   it('shows time played and the average FPS of the most played game, or no FPS', () => {
     expect(mostPlayedCard([play('Doom', NOW - 5 * HOUR, 2, 120)], from, NOW, fmt)).toMatchObject({ value: '2h 0m', detailKey: 'wingman.home.card.mostPlayed.detail', detailParams: { game: 'Doom', fps: '120' } });

@@ -210,7 +210,7 @@ export function longestSessionCard(sessions: readonly FpsRangeSession[], fromMs:
     value: fmt.duration(s.ms),
     detailKey: 'wingman.home.card.longestSession.detail',
     detailParams: { game: s.game },
-    target: { place: 'frames', with: { range: RANGE, app: s.game } },
+    target: { place: 'frames', with: { range: RANGE, game: s.gameKey } },
   };
 }
 
@@ -223,7 +223,7 @@ export function mostPlayedCard(sessions: readonly FpsRangeSession[], fromMs: num
     value: fmt.duration(g.ms),
     detailKey: g.topAvgFps !== null ? 'wingman.home.card.mostPlayed.detail' : 'wingman.home.card.mostPlayed.detailNoFps',
     detailParams: g.topAvgFps !== null ? { game: g.topGame, fps: fmt.whole(g.topAvgFps) } : { game: g.topGame },
-    target: { place: 'frames', with: { range: RANGE, app: g.topGame } },
+    target: { place: 'frames', with: { range: RANGE, game: g.topGameKey } },
   };
 }
 

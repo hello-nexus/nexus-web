@@ -8,7 +8,8 @@ import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { useCommandPaletteOptional } from '../../../search/CommandPaletteContext';
 import { buildHomeCards, exampleContext, makeHomeFormat } from './homeInsights';
 import { homeExamples, shortenNameParams, type HomeExampleGroup } from './homeSummary';
-import { resolveHomeTarget, type HomeTarget } from './homeTargets';
+import { homeOpenArgs, type HomeTarget } from './homeTargets';
+import { openDestination } from './wingmanDestinations';
 import { useHomeInputs } from './useHomeInputs';
 import styles from './WingmanHome.module.scss';
 
@@ -38,8 +39,8 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
   // No navigation host (the kiosk) leaves a card informational rather than a dead button.
   const open = (target: HomeTarget) => {
     if (!host) return undefined;
-    const route = resolveHomeTarget(target);
-    return () => host.goView(route.view, route.subtab);
+    const { id, params } = homeOpenArgs(target);
+    return () => { openDestination(host, id, params); };
   };
 
   return (

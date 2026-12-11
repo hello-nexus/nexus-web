@@ -1,17 +1,32 @@
-/**
- * Where a Home card or example points. One small data object per target, resolved to an in-app route in
- * resolveHomeTarget below, so moving to the deep-link contract (time range and app filter) is a change to this file only.
- */
+/** Where a Home card points: a place and the context that frames it, mapped to the deep-link contract in homeOpenArgs. */
 export type HomePlace = 'monitoring' | 'diagnostics' | 'cooling' | 'screentime' | 'frames';
 
 export interface HomeTarget {
   place: HomePlace;
-  with?: { sub?: string; range?: '7d' | '30d'; app?: string };
+  with?: { sub?: string; range?: '7d' | '30d'; app?: string; game?: string };
 }
 
-export interface HomeRoute { view: string; subtab: string | null }
-
-/** The route for a target. Only the place and subtab are honored today; range and app wait for the deep-link contract. */
-export function resolveHomeTarget(target: HomeTarget): HomeRoute {
-  return { view: target.place, subtab: target.with?.sub ?? null };
+/** The destination id and params for openDestination. Context a place cannot honor is left out, and the place still opens. */
+export function homeOpenArgs(target: HomeTarget): { id: string; params: Record<string, string> } {
+  const w = target.with ?? {};
+  const params: Record<string, string> = {};
+  switch (target.place) {
+    case 'monitoring':
+      if (w.sub) params.metric = w.sub;
+      if (w.range) params.range = w.range;
+      if (w.app) params.app = w.app;
+      break;
+    case 'diagnostics':
+      if (w.sub) params.section = w.sub === 'cooling' ? 'thermals' : w.sub;
+      break;
+    case 'screentime':
+      if (w.sub) params.section = w.sub;
+      break;
+    case 'frames':
+      if (w.game) params.game = w.game;
+      break;
+    case 'cooling':
+      break;
+  }
+  return { id: target.place, params };
 }

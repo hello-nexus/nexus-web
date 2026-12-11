@@ -55,7 +55,7 @@ describe('longestSession', () => {
   const from = 10 * 24 * HOUR;
   const to = from + 7 * 24 * HOUR;
   it('names the longest single session, clipped to the window', () => {
-    expect(longestSession([play('A', from + HOUR, 1), play('B', from + 5 * HOUR, 3), play('A', from - 2 * HOUR, 10)], from, to)).toEqual({ ms: 8 * HOUR, game: 'A' });
+    expect(longestSession([play('A', from + HOUR, 1), play('B', from + 5 * HOUR, 3), play('A', from - 2 * HOUR, 10)], from, to)).toEqual({ ms: 8 * HOUR, game: 'A', gameKey: 'A' });
   });
   it('is null with no play in the window', () => {
     expect(longestSession([], from, to)).toBeNull();

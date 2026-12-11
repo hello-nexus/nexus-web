@@ -46,6 +46,7 @@ const METRICS: ReadonlySet<string> = new Set(['cpu', 'gpu', 'memory', 'storage',
 const SETTINGS_SECTIONS: ReadonlySet<string> = new Set(['general', 'appearance', 'lighting-cooling', 'monitoring', 'hotkeys', 'privacy', 'wingman']);
 // The wire says thermals; the Diagnostics route key for that tab is cooling.
 const DIAGNOSTICS_SECTIONS: Readonly<Record<string, string>> = { summary: 'summary', thermals: 'cooling', storage: 'storage', memory: 'memory', system: 'system' };
+const SCREENTIME_SECTIONS: ReadonlySet<string> = new Set(['day', 'week', 'month', 'app']);
 const UNIT_MS: Readonly<Record<string, number>> = { m: 60_000, h: 3_600_000, d: 86_400_000 };
 
 export function wingmanDestination(id: string): WingmanDestination | null {
@@ -102,6 +103,10 @@ export function resolveWingmanOpen(id: string, params: WingmanOpenParams, now = 
     case 'frames': {
       const game = text(params, 'game');
       return game && GAME_KEY.test(game) ? { ...dest, subtab: game } : dest;
+    }
+    case 'screentime': {
+      const section = pick(params, 'section', SCREENTIME_SECTIONS);
+      return section ? { ...dest, subtab: section } : dest;
     }
     case 'settings': {
       const section = pick(params, 'section', SETTINGS_SECTIONS);

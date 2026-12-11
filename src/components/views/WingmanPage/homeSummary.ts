@@ -15,7 +15,7 @@ export function guardCatch(guard: GuardResponse | null, nowMs: number): HomeGuar
   return { peakC: trip.peakC, atUtcMs: trip.atUtcMs };
 }
 
-export interface HomeGaming { ms: number; topGame: string; topAvgFps: number | null }
+export interface HomeGaming { ms: number; topGame: string; topGameKey: string; topAvgFps: number | null }
 
 /**
  * Time played in the window (wall clock from start to end; the sessions route has no focused seconds), the most
@@ -23,29 +23,29 @@ export interface HomeGaming { ms: number; topGame: string; topAvgFps: number | n
  * inside it. A session reporting no FPS keeps its time but is left out of the average. Null when nothing was played.
  */
 export function gamingWeek(sessions: readonly FpsRangeSession[], fromMs: number, toMs: number): HomeGaming | null {
-  const perGame = new Map<string, { name: string; ms: number; fpsMs: number; fpsTime: number }>();
+  const perGame = new Map<string, { key: string; name: string; ms: number; fpsMs: number; fpsTime: number }>();
   let total = 0;
   for (const s of sessions) {
     const ms = Math.min(s.endedUtcMs, toMs) - Math.max(s.startedUtcMs, fromMs);
     if (!(ms > 0)) continue;
     total += ms;
-    const g = perGame.get(s.gameKey) ?? { name: s.name, ms: 0, fpsMs: 0, fpsTime: 0 };
+    const g = perGame.get(s.gameKey) ?? { key: s.gameKey, name: s.name, ms: 0, fpsMs: 0, fpsTime: 0 };
     g.ms += ms;
     if (Number.isFinite(s.avgFps) && s.avgFps > 0) { g.fpsMs += s.avgFps * ms; g.fpsTime += ms; }
     perGame.set(s.gameKey, g);
   }
-  let top: { name: string; ms: number; fpsMs: number; fpsTime: number } | null = null;
+  let top: { key: string; name: string; ms: number; fpsMs: number; fpsTime: number } | null = null;
   for (const g of perGame.values()) if (top === null || g.ms > top.ms) top = g;
   if (!top || total <= 0) return null;
-  return { ms: total, topGame: top.name, topAvgFps: top.fpsTime > 0 ? top.fpsMs / top.fpsTime : null };
+  return { ms: total, topGame: top.name, topGameKey: top.key, topAvgFps: top.fpsTime > 0 ? top.fpsMs / top.fpsTime : null };
 }
 
 /** The longest single play session inside the window, clipped to it. Null when nothing was played. */
-export function longestSession(sessions: readonly FpsRangeSession[], fromMs: number, toMs: number): { ms: number; game: string } | null {
-  let best: { ms: number; game: string } | null = null;
+export function longestSession(sessions: readonly FpsRangeSession[], fromMs: number, toMs: number): { ms: number; game: string; gameKey: string } | null {
+  let best: { ms: number; game: string; gameKey: string } | null = null;
   for (const s of sessions) {
     const ms = Math.min(s.endedUtcMs, toMs) - Math.max(s.startedUtcMs, fromMs);
-    if (ms > 0 && (best === null || ms > best.ms)) best = { ms, game: s.name };
+    if (ms > 0 && (best === null || ms > best.ms)) best = { ms, game: s.name, gameKey: s.gameKey };
   }
   return best;
 }

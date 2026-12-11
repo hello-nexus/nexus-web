@@ -1,3 +1,4 @@
+import { takeMonitoringApp } from '../../../panel/widgets/monitoring/monitoringRangeNav';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommandPaletteCtx, type PaletteController } from '../../../search/CommandPaletteContext';
@@ -84,6 +85,7 @@ describe('WingmanHome summary', () => {
     renderHome();
     fireEvent.click(screen.getByText('wingman.home.card.appPeak.detail {"app":"Chrome"}'));
     expect(goView).toHaveBeenCalledWith('monitoring', 'cpu');
+    expect(takeMonitoringApp()).toBe('Chrome');
     fireEvent.click(screen.getByText('wingman.home.card.peakTemp.detail {"part":"GPU","day":"Friday"}'));
     expect(goView).toHaveBeenLastCalledWith('diagnostics', 'cooling');
   });
