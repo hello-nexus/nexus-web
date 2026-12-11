@@ -18,7 +18,8 @@
     "audit:locales": "node scripts/audit-locales.mjs",
     "audit:text-styles": "node scripts/audit-text-styles.mjs",
     "audit:styles": "node scripts/audit-styles.mjs",
-    "export:deck-icons": "node scripts/export-deck-icons.mjs"
+    "export:deck-icons": "node scripts/export-deck-icons.mjs",
+    "export:dashboard-routes": "node -e \"require('fs').copyFileSync('src/app/dashboardRoutes.json', process.argv[1] || '../nexus-service/data/dashboard-routes.json')\""
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
