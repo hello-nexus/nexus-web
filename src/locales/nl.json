@@ -2038,7 +2038,7 @@
   "devices.y70.theme.accent": "Accentkleur",
   "devices.y70.theme.background": "Achtergrond",
   "devices.y70.title": "HYTE Y70 Touch Display",
-  "devices.y70.touchMissing.body": "Windows is de aanraakcontroller van dit scherm kwijtgeraakt. Zet de pc uit, schakel de voeding 10 seconden uit en schakel hem daarna weer in. Als het blijft gebeuren, sluit je de USB-kabel voor aanraken van het scherm aan op een andere USB-header van het moederbord.",
+  "devices.y70.touchMissing.body": "Windows is de aanraakcontroller van dit scherm kwijtgeraakt. Start de pc opnieuw op om hem terug te krijgen. Als het blijft gebeuren, sluit je de USB-kabel voor aanraken van het scherm aan op een andere USB-header van het moederbord.",
   "devices.y70.touchMissing.title": "Aanraken werkt niet",
   "devices.y70.touchRepair": "Touch-toewijzing",
   "devices.y70.touchRepair.alreadyCorrect": "De touch-toewijzing is al correct.",

@@ -2038,7 +2038,7 @@
   "devices.y70.theme.accent": "Couleur d'accent",
   "devices.y70.theme.background": "Fond",
   "devices.y70.title": "Écran tactile HYTE Y70",
-  "devices.y70.touchMissing.body": "Windows a perdu le contrôleur tactile de cet écran. Éteignez le PC, coupez l'alimentation pendant 10 secondes, puis rallumez-la. Si le problème persiste, branchez le câble USB tactile de l'écran sur un autre connecteur USB de la carte mère.",
+  "devices.y70.touchMissing.body": "Windows a perdu le contrôleur tactile de cet écran. Redémarrez le PC pour le récupérer. Si le problème persiste, branchez le câble USB tactile de l'écran sur un autre connecteur USB de la carte mère.",
   "devices.y70.touchMissing.title": "Le tactile ne fonctionne pas",
   "devices.y70.touchRepair": "Mappage tactile",
   "devices.y70.touchRepair.alreadyCorrect": "Le mappage tactile est déjà correct.",

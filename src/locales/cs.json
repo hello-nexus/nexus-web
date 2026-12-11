@@ -2047,7 +2047,7 @@
   "devices.y70.theme.accent": "Barva zvýraznění",
   "devices.y70.theme.background": "Pozadí",
   "devices.y70.title": "Dotykový displej HYTE Y70",
-  "devices.y70.touchMissing.body": "Windows ztratil dotykový ovladač tohoto displeje. Vypněte počítač, vypněte na 10 sekund napájecí zdroj a poté jej znovu zapněte. Pokud se to bude opakovat, připojte dotykový kabel USB displeje do jiného USB konektoru na základní desce.",
+  "devices.y70.touchMissing.body": "Windows ztratil dotykový ovladač tohoto displeje. Restartujte počítač, aby se obnovil. Pokud se to bude opakovat, připojte dotykový kabel USB displeje do jiného USB konektoru na základní desce.",
   "devices.y70.touchMissing.title": "Dotyk nefunguje",
   "devices.y70.touchRepair": "Mapování dotyku",
   "devices.y70.touchRepair.alreadyCorrect": "Mapování dotyku je již správné.",

@@ -2038,7 +2038,7 @@
   "devices.y70.theme.accent": "Akzentfarbe",
   "devices.y70.theme.background": "Hintergrund",
   "devices.y70.title": "HYTE Y70 Touch-Display",
-  "devices.y70.touchMissing.body": "Windows hat den Touch-Controller dieses Displays verloren. Fahren Sie den PC herunter, schalten Sie das Netzteil für 10 Sekunden aus und danach wieder ein. Tritt das Problem erneut auf, stecken Sie das Touch-USB-Kabel des Displays an einen anderen USB-Anschluss des Mainboards.",
+  "devices.y70.touchMissing.body": "Windows hat den Touch-Controller dieses Displays verloren. Starten Sie den PC neu, um ihn wiederherzustellen. Tritt das Problem erneut auf, stecken Sie das Touch-USB-Kabel des Displays an einen anderen USB-Anschluss des Mainboards.",
   "devices.y70.touchMissing.title": "Touch funktioniert nicht",
   "devices.y70.touchRepair": "Touch-Zuordnung",
   "devices.y70.touchRepair.alreadyCorrect": "Die Touch-Zuordnung ist bereits korrekt.",

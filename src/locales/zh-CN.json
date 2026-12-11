@@ -2038,7 +2038,7 @@
   "devices.y70.theme.accent": "强调色",
   "devices.y70.theme.background": "背景",
   "devices.y70.title": "HYTE Y70 触控显示屏",
-  "devices.y70.touchMissing.body": "Windows 丢失了此显示屏的触控控制器。请关闭电脑，将电源关闭 10 秒后再重新打开。如果问题反复出现，请将显示屏的触控 USB 线连接到主板上的其他 USB 接口。",
+  "devices.y70.touchMissing.body": "Windows 丢失了此显示屏的触控控制器。请重启电脑以恢复。如果问题反复出现，请将显示屏的触控 USB 线连接到主板上的其他 USB 接口。",
   "devices.y70.touchMissing.title": "触控无法使用",
   "devices.y70.touchRepair": "触控映射",
   "devices.y70.touchRepair.alreadyCorrect": "触控映射已经正确。",
