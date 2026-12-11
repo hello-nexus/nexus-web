@@ -381,6 +381,11 @@
   }
 }
 
+// Fit to space: the content box spans the whole diameter, so the tile grows as one unit.
+.panel-root[data-fit-to-space='true'] .panel-card[data-size='2x2round'] {
+  --panel-round-fit: 1;
+}
+
 .panel-chip {
   display: inline-flex;
   align-items: center;

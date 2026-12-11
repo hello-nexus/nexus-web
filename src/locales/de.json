@@ -5100,6 +5100,7 @@
   "panel.settings.deck.toggle.stateSource": "Statusquelle",
   "panel.settings.deck.value": "Wert",
   "panel.settings.deck.volume": "Lautstärke",
+  "panel.settings.fitToSpace": "An Platz anpassen",
   "panel.settings.font": "Schriftart",
   "panel.settings.font.bundled": "Mitgeliefert",
   "panel.settings.font.system": "System",

@@ -5150,6 +5150,7 @@
   "panel.settings.deck.toggle.stateSource": "Источник состояния",
   "panel.settings.deck.value": "Значение",
   "panel.settings.deck.volume": "Громкость",
+  "panel.settings.fitToSpace": "Подогнать под размер",
   "panel.settings.font": "Шрифт",
   "panel.settings.font.bundled": "Встроенные",
   "panel.settings.font.system": "Системные",

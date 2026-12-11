@@ -34,6 +34,7 @@ import {
 import { findWidgetById } from '../../../panel/engine/panelLayoutHelpers';
 import { takePanelEditorTarget, type PanelEditorTarget } from '../../../panel/engine/panelEditorLink';
 import { resolveWidgetsLocked } from '../../../panel/engine/widgetLock';
+import { panelFitToSpaceAvailable } from '../../../panel/engine/fitToSpace';
 import { recordWidgetSizeOf } from '../../../panel/engine/recordWidgetSize';
 import { percentAtTrackIndex, stopForWidgetSize, trackIndexOfPercent, widgetSizeStops as widgetSizeStops_, widgetSizeTrackStops } from '../../../panel/engine/widgetSizeStops';
 import { monitorGridCapacity, recordCanvasOf } from '../../../panel/engine/recordCanvas';
@@ -1886,6 +1887,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                             onWidgetOpacityPreview={panelTheme.previewWidgetOpacity}
                             onWidgetOpacityCommit={panelTheme.commitWidgetOpacity}
                             onWidgetLabelsCommit={panelTheme.commitWidgetLabels}
+                            onFitToSpaceCommit={panelFitToSpaceAvailable(surface) ? panelTheme.commitFitToSpace : undefined}
                             onWidgetPaddingPreview={panelTheme.previewWidgetPadding}
                             onWidgetPaddingCommit={panelTheme.commitWidgetPadding}
                             onTextColorModeCommit={panelTheme.commitTextColorMode}

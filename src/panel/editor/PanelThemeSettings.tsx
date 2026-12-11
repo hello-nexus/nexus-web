@@ -107,6 +107,8 @@ export interface PanelThemeSettingsState {
   immersiveBackdrop: boolean;
   widgetOpacity: number;
   widgetLabels: boolean;
+  // Single-widget panels: the tile grows to the display's sides.
+  fitToSpace: boolean;
   // Percent up to PANEL_WIDGET_PADDING_MAX_PERCENT (see defaultPanelWidgetPadding, PANEL_WIDGET_PADDING_MAX_RATIO).
   widgetPadding: number;
   textColorMode: TextColorMode;
@@ -151,6 +153,8 @@ export interface PanelThemeSettingsProps {
   onWidgetOpacityPreview: (opacity: number) => void;
   onWidgetOpacityCommit: (opacity: number) => void;
   onWidgetLabelsCommit: (enabled: boolean) => void;
+  // Set only where the panel holds one widget; the toggle shows only then.
+  onFitToSpaceCommit?: (enabled: boolean) => void;
   onWidgetPaddingPreview: (percent: number) => void;
   onWidgetPaddingCommit: (percent: number) => void;
   onTextColorModeCommit: (mode: TextColorMode) => void;
@@ -229,6 +233,7 @@ export function PanelThemeSettings({
   onWidgetOpacityPreview,
   onWidgetOpacityCommit,
   onWidgetLabelsCommit,
+  onFitToSpaceCommit,
   onWidgetPaddingPreview,
   onWidgetPaddingCommit,
   onTextColorModeCommit,
@@ -401,9 +406,16 @@ export function PanelThemeSettings({
 
   return (
     <div className={styles.themePanel}>
-      {showTheme && (!hideWidgetLabelsToggle || !hideWidgetChromeControls || widgetScaleRow) && (
+      {showTheme && (!hideWidgetLabelsToggle || !hideWidgetChromeControls || widgetScaleRow || onFitToSpaceCommit) && (
         <SettingsSection title={label('panel.settings.widgets', 'Widgets')} boxClassName={styles.themeBox}>
           {widgetScaleRow}
+          {onFitToSpaceCommit && (
+            <SettingToggle
+              label={label('panel.settings.fitToSpace', 'Fit to space')}
+              checked={theme.fitToSpace}
+              onChange={onFitToSpaceCommit}
+            />
+          )}
           {!hideWidgetLabelsToggle && (
             <SettingToggle
               label={label('panel.settings.widgetLabels', 'Widget labels')}

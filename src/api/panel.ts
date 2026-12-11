@@ -128,6 +128,8 @@ export interface PanelDeviceRecord {
   widgetOpacity?: number;
   widgetLabels?: boolean;
   widgetPadding?: number;
+  // Single-widget panels: grow the tile to the display's sides. Absent = off.
+  fitToSpace?: boolean;
   textColorMode?: string;
   textColor?: string;
   // Panel font id (panel/theme/panelFont.ts); unknown ids fall back to the default.
@@ -256,6 +258,7 @@ export interface PanelDevicePatch {
   widgetOpacity?: number;
   widgetLabels?: boolean;
   widgetPadding?: number;
+  fitToSpace?: boolean;
   textColorMode?: string;
   textColor?: string;
   // Panel font id (panel/theme/panelFont.ts); unknown ids fall back to the default.

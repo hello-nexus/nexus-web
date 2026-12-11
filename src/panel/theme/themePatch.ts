@@ -39,6 +39,7 @@ export function themePatchFromState(s: PanelThemeSettingsState): PanelDevicePatc
     widgetOpacity: s.widgetOpacity,
     widgetLabels: s.widgetLabels,
     widgetPadding: s.widgetPadding,
+    fitToSpace: s.fitToSpace,
     textColorMode: s.textColorMode,
     textColor: s.textColor,
     font: s.font ?? '',

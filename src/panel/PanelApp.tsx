@@ -110,6 +110,7 @@ import {
   sanitizePinnedTail,
 } from '../app/sidebarApps';
 import { useCrossZoneDrag } from '../app/CrossZoneDrag';
+import { fitToSpaceActive } from './engine/fitToSpace';
 import { PanelOfflineOverlay } from './overlays/PanelOfflineOverlay';
 import { isInsecureBrowserPanel } from './overlays/PanelInsecureBanner';
 import { PanelSentry } from './overlays/PanelSentry';
@@ -2458,6 +2459,7 @@ export function PanelContent({
         data-simulator={simulator ? 'true' : undefined}
         data-stream={streamFrameCap(window.location.search) !== null ? 'true' : undefined}
         data-show-widget-labels={effectiveTheme.widgetLabels ? 'true' : 'false'}
+        data-fit-to-space={fitToSpaceActive(surface, effectiveTheme.fitToSpace) ? 'true' : undefined}
         data-immersive-see-through={immersiveSeeThrough ? 'true' : undefined}
         // Omitted on single-widget surfaces: they force widgetPadding 0
         // internally, and squaring their corners would round-trip onto a

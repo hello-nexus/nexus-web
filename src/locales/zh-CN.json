@@ -5100,6 +5100,7 @@
   "panel.settings.deck.toggle.stateSource": "状态来源",
   "panel.settings.deck.value": "数值",
   "panel.settings.deck.volume": "音量",
+  "panel.settings.fitToSpace": "适应空间",
   "panel.settings.font": "字体",
   "panel.settings.font.bundled": "内置",
   "panel.settings.font.system": "系统",
