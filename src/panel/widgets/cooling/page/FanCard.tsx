@@ -138,7 +138,12 @@ export const FanCard = memo(function FanCard({
   const { numberFormat } = useUnitPrefs();
   const dutyPct = Math.max(0, Math.min(100, channel.dutyPercent));
   // The driver refusing writes outranks a curve hazard: no curve reaches the fan at all.
-  const warning = channel.controlBlocked === 'amd-auto-tuning' ? t('cooling.fan.amdAutoTuning') : hazard;
+  const warning =
+    channel.controlBlocked === 'amd-auto-tuning'
+      ? t('cooling.fan.amdAutoTuning')
+      : channel.controlBlocked === 'amd-driver-unavailable'
+        ? t('cooling.fan.amdDriverUnavailable')
+        : hazard;
   const swEnabled = state?.softwareControl ?? false;
   const assignedCurveId = state?.curveId ?? '';
   // The hub's "off" / hand-off mode: BIOS (motherboard) when supported;

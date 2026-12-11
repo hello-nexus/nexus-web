@@ -44,8 +44,10 @@ describe('shared status ladder', () => {
     expect(driveStatusLabelKey('unknown')).toBe('diagnostics.status.unknown');
     expect(coolingStatusLabelKey('ok')).toBe('diagnostics.status.ok');
     expect(coolingStatusLabelKey('suspect')).toBe('diagnostics.status.watch');
+    expect(coolingStatusLabelKey('blocked')).toBe('diagnostics.status.watch');
     expect(coolingStatusLabelKey('stalled')).toBe('diagnostics.status.act');
     expect(coolingDetailKey('stalled')).toBe('diagnostics.cooling.status.stalled');
+    expect(coolingDetailKey('blocked')).toBe('diagnostics.cooling.status.blocked');
     expect(coolingDetailKey('ok')).toBeNull();
   });
 });
@@ -58,6 +60,7 @@ describe('driveStatusColor / coolingStatusColor / incidentSeverityColor', () => 
     expect(driveStatusColor('bad')).toBe('var(--bad)');
     expect(coolingStatusColor('stalled')).toBe('var(--bad)');
     expect(coolingStatusColor('suspect')).toBe('var(--warn)');
+    expect(coolingStatusColor('blocked')).toBe('var(--warn)');
     expect(incidentSeverityColor('critical')).toBe('var(--bad)');
     expect(incidentSeverityColor('info')).toBe('var(--text-dim)');
   });

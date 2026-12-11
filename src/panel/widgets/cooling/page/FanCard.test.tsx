@@ -577,6 +577,11 @@ describe('FanCard driver-block warning', () => {
     expect(screen.getByLabelText('cooling.fan.amdAutoTuning')).toBeInTheDocument();
   });
 
+  it('flags a fan whose AMD driver control is unavailable', () => {
+    renderWith(makeChannel({ controlBlocked: 'amd-driver-unavailable' }));
+    expect(screen.getByLabelText('cooling.fan.amdDriverUnavailable')).toBeInTheDocument();
+  });
+
   it('shows the block over a curve hazard, since no curve reaches the fan', () => {
     renderWith(makeChannel({ controlBlocked: 'amd-auto-tuning' }), 'stops while the CPU is hot');
     expect(screen.getByLabelText('cooling.fan.amdAutoTuning')).toBeInTheDocument();
@@ -586,5 +591,6 @@ describe('FanCard driver-block warning', () => {
   it('shows no triangle once writes land again', () => {
     renderWith(makeChannel({ controlBlocked: null }));
     expect(screen.queryByLabelText('cooling.fan.amdAutoTuning')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('cooling.fan.amdDriverUnavailable')).not.toBeInTheDocument();
   });
 });

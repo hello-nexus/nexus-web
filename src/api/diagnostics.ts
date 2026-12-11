@@ -191,7 +191,7 @@ export interface DiagnosticsGpuResponse {
 }
 
 export type CoolingDeviceType = 'pump' | 'fan';
-export type CoolingDeviceStatus = 'ok' | 'stalled' | 'suspect' | 'unknown';
+export type CoolingDeviceStatus = 'ok' | 'stalled' | 'suspect' | 'blocked' | 'unknown';
 
 // rpm/targetDutyPercent are nullable per CoolingStallDevice (nexus-service
 // CoolingStallDetector.cs). The only production feeder sources both from
@@ -204,6 +204,7 @@ export interface DiagnosticsCoolingDevice {
   targetDutyPercent: number | null;
   status: CoolingDeviceStatus;
   sinceUtc: string | null;
+  controlBlocked?: string | null;
 }
 
 export interface DiagnosticsCoolingResponse {

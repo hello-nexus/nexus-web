@@ -58,7 +58,8 @@ export function driveStatusLabelKey(status: DiagnosticsDriveStatus): string {
 export function coolingStatusLevel(status: CoolingDeviceStatus): DiagnosticsStatus {
   switch (status) {
     case 'ok': return 'ok';
-    case 'suspect': return 'watch';
+    case 'suspect':
+    case 'blocked': return 'watch';
     case 'stalled': return 'act';
     default: return 'unknown';
   }
@@ -74,7 +75,7 @@ export function coolingStatusLabelKey(status: CoolingDeviceStatus): string {
 
 /** The specific wording behind a fan's level chip; null when the level says it all. */
 export function coolingDetailKey(status: CoolingDeviceStatus): string | null {
-  return status === 'suspect' || status === 'stalled' ? `diagnostics.cooling.status.${status}` : null;
+  return status === 'suspect' || status === 'stalled' || status === 'blocked' ? `diagnostics.cooling.status.${status}` : null;
 }
 
 export function incidentSeverityColor(severity: DiagnosticsIncidentSeverity): string {
