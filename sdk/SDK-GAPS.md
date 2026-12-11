@@ -15,7 +15,7 @@ Items marked **planned** are part of the SDK-open work (Developer mode, SDK expa
 ## Control an app cannot do
 
 - **Cooling writes are the Cooling page's, not more.** `cooling.setFanSpeed`, `cooling.releaseFan`, `cooling.applyProfile` and `cooling.applyPreset` run the code the page and the Stream Deck run, so the CPU thermal guard stays in charge while it is on. Nothing else limits a speed, apart from the pump minimum some coolers enforce themselves. There are no writes for curves, the guard's settings, fan pins, roles or calibration.
-- **There is no per-zone or per-device lighting write.** `lighting.setColor` and `lighting.setEffect` act on every light that follows the global mode. Planned: `lighting.devices`, `lighting.setZone`.
+- **There is no per-zone lighting write, and no per-device hue or speed on animate effects.** `lighting.setColor` and `lighting.setEffect` take `devices` (ids from `lighting.devices`) to change only those devices, and `followGlobal` on `lighting.setEffect` returns them to the global mode. Without `devices` they act on every light that follows the global mode. Planned: `lighting.setZone`.
 - **`rgb.read` and `rgb.write` grants do nothing.** No action consumes them. Planned: make them real.
 - No macros or deck control, app launching, or power actions.
 

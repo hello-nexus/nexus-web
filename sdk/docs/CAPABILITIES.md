@@ -151,9 +151,9 @@ host handles one more (`diagnostics.supportBundle`), 28 in all:
 | `lighting.brightness` | read | none |
 | `lighting.setBrightness` | write | `{ value: 0..100 }` |
 | `lighting.setMode` | write | `{ mode }` |
-| `lighting.setColor` | write | `{ hex }` (exact color) |
+| `lighting.setColor` | write | `{ hex, devices? }` (exact color, optionally on only those devices) |
 | `lighting.effects` | read | `{ key? }` |
-| `lighting.setEffect` | write | `{ key, params? }` |
+| `lighting.setEffect` | write | `{ key, params?, devices?, followGlobal? }` |
 | `lighting.presets` | read | none |
 | `lighting.applyPreset` | write | `{ id }` |
 | `media.nowPlaying` | read | none |

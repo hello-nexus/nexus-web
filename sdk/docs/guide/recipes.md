@@ -418,7 +418,7 @@ File `manifest.json`:
 
 ## device-lights
 
-Device Lights. Path A. Use it for per-device lighting controls: lighting.devices lists the cards of the Lighting page with opaque per-install ids, and lighting.setDevicePower and lighting.setDeviceBrightness change one card. The ids are not hardware ids, so keep them out of anything you export.
+Device Lights. Path A. Use it for per-device lighting controls: lighting.devices lists the cards of the Lighting page with opaque per-install ids, and lighting.setDevicePower and lighting.setDeviceBrightness change one card. The same ids target lighting.setColor and lighting.setEffect through their devices argument, for example a keyboard-only effect gallery, and lighting.setEffect with followGlobal returns those devices to the global mode. The ids are not hardware ids, so keep them out of anything you export.
 
 File `index.tsx`:
 
@@ -989,7 +989,7 @@ File `manifest.json`:
 
 ## lighting-color
 
-Lighting Color. Path A. Use it for a control that sets the lights to one exact color: lighting.setColor takes a hex string and the lights show those exact red, green and blue values, not just the hue.
+Lighting Color. Path A. Use it for a control that sets the lights to one exact color: lighting.setColor takes a hex string and the lights show those exact red, green and blue values, not just the hue. Pass devices (ids from lighting.devices) to color only those devices and leave the rest on the global mode.
 
 File `index.tsx`:
 
@@ -1044,7 +1044,7 @@ File `manifest.json`:
 
 ## lighting-effects
 
-Lighting Effects. Path A. Use it to start a lighting effect and tune its values, or switch saved lighting presets: lighting.effects lists every effect key with its display name and parameter ranges, lighting.setEffect starts one by key, and lighting.presets with lighting.applyPreset handle presets.
+Lighting Effects. Path A. Use it to start a lighting effect and tune its values, or switch saved lighting presets: lighting.effects lists every effect key with its display name and parameter ranges, lighting.setEffect starts one by key (pass devices to start it on only those devices, for example a keyboard-only effect gallery, or followGlobal to return them to the global mode), and lighting.presets with lighting.applyPreset handle presets.
 
 File `index.tsx`:
 
