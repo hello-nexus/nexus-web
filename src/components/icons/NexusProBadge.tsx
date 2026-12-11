@@ -1,11 +1,15 @@
 import { useId, type CSSProperties } from 'react';
+import styles from './NexusProBadge.module.scss';
 
 const VIEWBOX_WIDTH = 146;
 const VIEWBOX_HEIGHT = 72;
+const LARGE_HEIGHT = 80;
 
 interface NexusProBadgeProps {
   /** Rendered height in px; the width follows the artwork's aspect. Omit to size it from CSS (className). */
   height?: number;
+  /** 'lg' is the hero size: a tall badge with a soft gold glow. An explicit height still wins. */
+  size?: 'lg';
   className?: string;
   style?: CSSProperties;
 }
@@ -14,8 +18,9 @@ interface NexusProBadgeProps {
  * The Nexus Pro "PRO" badge, owner-approved artwork (PRO is one path traced from Tektur Bold). The gradient
  * ids are unique per instance, so several badges on one page never resolve to each other's defs.
  */
-export function NexusProBadge({ height, className, style }: NexusProBadgeProps) {
+export function NexusProBadge({ height: heightProp, size, className, style }: NexusProBadgeProps) {
   const id = useId();
+  const height = heightProp ?? (size === 'lg' ? LARGE_HEIGHT : undefined);
   const gold = `${id}-nxpro-gold`;
   const depth = `${id}-nxpro-depth`;
   return (
@@ -26,7 +31,7 @@ export function NexusProBadge({ height, className, style }: NexusProBadgeProps) 
       height={height}
       role="img"
       aria-label="PRO"
-      className={className}
+      className={[size === 'lg' ? styles.large : '', className ?? ''].filter(Boolean).join(' ') || undefined}
       style={style}
     >
       <defs>

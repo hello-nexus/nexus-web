@@ -80,15 +80,16 @@ describe('AccountBillingSection states', () => {
   it('no access: shows the plan card with price, renewal, what is included, how to cancel, and Subscribe ready with the terms line under it, no tick box', async () => {
     await renderSection(makeBackend(BILLING_ME_NONE));
 
-    expect(screen.getByText('Nexus Pro')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Nexus Pro' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'PRO' })).toBeInTheDocument();
     expect(screen.getByText('account.billing.price.month {"price":"$9.99"}')).toBeInTheDocument();
     expect(screen.getByText('account.billing.renews.month')).toBeInTheDocument();
-    expect(screen.getByText('account.billing.feature.wingmanCloud')).toBeInTheDocument();
+    expect(screen.getByText('wingman.mode.cloud')).toBeInTheDocument();
+    expect(screen.getByText('account.billing.pro.wingman.description')).toBeInTheDocument();
     expect(screen.getByText('account.billing.howToCancel')).toBeInTheDocument();
     expect(screen.queryByText(/account\.billing\.firstCharge/)).toBeNull();
     expect(screen.queryByText('account.billing.subscription.title')).toBeNull();
     expect(screen.queryByRole('meter')).toBeNull();
-    expect(screen.queryByRole('img', { name: 'PRO' })).toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(subscribeButton()).toBeEnabled();
     expect(screen.getByText('account.billing.clickwrap.month {"plan":"Nexus Pro","price":"$9.99"}')).toBeInTheDocument();
@@ -115,7 +116,7 @@ describe('AccountBillingSection states', () => {
   it('subscribed: shows plan, status, next charge, card, usage, invoices and the cancel and card actions', async () => {
     await renderSection(makeBackend(BILLING_ME_ACTIVE));
 
-    expect(screen.getByText('Nexus Pro')).toBeInTheDocument();
+    expect(screen.getAllByText('Nexus Pro')).toHaveLength(2);
     expect(screen.getByRole('img', { name: 'PRO' })).toBeInTheDocument();
     expect(screen.getByText('account.billing.status.active')).toBeInTheDocument();
     expect(screen.getByText(/^account\.billing\.nextCharge\.value \{"amount":"\$9\.99","date":"/)).toBeInTheDocument();
@@ -176,7 +177,8 @@ describe('AccountBillingSection states', () => {
   it('a canceled subscription: shows the status with no card or cancel actions and offers the plan again', async () => {
     await renderSection(makeBackend(BILLING_ME_CANCELED));
     expect(screen.getByText('account.billing.status.canceled')).toBeInTheDocument();
-    expect(screen.queryByRole('img', { name: 'PRO' })).toBeNull();
+    expect(screen.queryByText('account.billing.pro.activePitch')).toBeNull();
+    expect(screen.getByText('account.billing.pro.pitch')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'account.billing.changeCard' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'account.billing.cancel.button' })).toBeNull();
     expect(subscribeButton()).toBeInTheDocument();

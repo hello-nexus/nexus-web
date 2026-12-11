@@ -1,0 +1,92 @@
+@use '../../../../styles/text' as *;
+
+// The badge artwork's golds, as tints: they sit over the themed surface, so the hero reads on light and dark skins.
+$gold: #e2b84e;
+
+.hero {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xl);
+  padding: var(--space-xl);
+  border-radius: var(--radius-lg);
+  border: var(--border-width) solid color-mix(in srgb, $gold 40%, transparent);
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, $gold 20%, transparent), transparent 60%),
+    var(--surface);
+
+  @media (max-width: 520px) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-lg);
+  }
+}
+
+.heroText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.heroTitle {
+  @include text-display;
+  color: var(--text);
+  margin: 0;
+}
+
+.heroPitch {
+  @include text-body;
+  color: var(--text-dim);
+  margin: 0;
+}
+
+.features {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feature {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-lg);
+}
+
+.featureIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius);
+  color: $gold;
+  background: color-mix(in srgb, $gold 14%, transparent);
+  border: var(--border-width) solid color-mix(in srgb, $gold 35%, transparent);
+}
+
+.featureText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.featureTitle {
+  @include text-heading;
+  color: var(--text);
+}
+
+.featureDescription {
+  @include text-body;
+  color: var(--text-dim);
+}
+
+.featureNote {
+  @include text-body;
+  font-size: var(--type-small);
+  color: var(--text);
+}

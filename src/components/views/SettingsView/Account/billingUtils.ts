@@ -49,16 +49,6 @@ export const clickwrapKey = (interval: BillingInterval): string => CLICKWRAP_KEY
 
 export const TERMS_URL = 'https://hellonexus.com/terms';
 
-// The api's entitlement ids; one it adds later lists nothing until it has copy here.
-const FEATURE_KEYS: Record<string, string> = {
-  wingman_cloud: 'account.billing.feature.wingmanCloud',
-};
-
-/** Translation keys for the plan features this build has copy for. */
-export function featureKeys(features: readonly string[]): string[] {
-  return features.flatMap(id => (Object.hasOwn(FEATURE_KEYS, id) ? [FEATURE_KEYS[id]] : []));
-}
-
 const ERROR_KEYS: Record<string, string> = {
   billing_disabled: 'account.billing.error.billingDisabled',
   email_unverified: 'account.billing.error.emailUnverified',

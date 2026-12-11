@@ -4,7 +4,7 @@ import {
   BILLING_ME_COMPLIMENTARY_SUBSCRIBED, BILLING_ME_NONE, BILLING_ME_PAST_DUE, BILLING_ME_TRIALING,
 } from '../../../../api/billingMock';
 import {
-  billingEmbedFrame, billingEmbedState, billingErrorMessage, billingView, cardBrandName, clickwrapKey, featureKeys, firstChargeAt, formatBillingDate, formatMoney,
+  billingEmbedFrame, billingEmbedState, billingErrorMessage, billingView, cardBrandName, clickwrapKey, firstChargeAt, formatBillingDate, formatMoney,
   hasLiveSubscription, invoiceStatusKey, isStripeUrl, priceLine, subscriptionStatus,
 } from './billingUtils';
 
@@ -48,13 +48,6 @@ describe('clickwrapKey', () => {
   it('names the interval the charge recurs on', () => {
     expect(clickwrapKey('month')).toBe('account.billing.clickwrap.month');
     expect(clickwrapKey('year')).toBe('account.billing.clickwrap.year');
-  });
-});
-
-describe('featureKeys', () => {
-  it('lists copy for known features and drops ids this build has no copy for', () => {
-    expect(featureKeys(['wingman_cloud', 'future_thing'])).toEqual(['account.billing.feature.wingmanCloud']);
-    expect(featureKeys(['toString'])).toEqual([]);
   });
 });
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { CreditCard, ExternalLink, FileDown } from 'lucide-react';
 import { Badge } from '../../../common/Badge/Badge';
 import { Button } from '../../../common/Button/Button';
@@ -10,14 +10,14 @@ import { useToastSafe } from '../../../common/Toast/Toast';
 import { useTranslation } from '../../../../lib/i18n';
 import type { DateFormat } from '../../../../lib/units';
 import { hasProAccess } from '../../../../lib/proAccess';
-import { NexusProBadge } from '../../../icons/NexusProBadge';
 import type { BillingBackend, BillingConfigPlan, BillingInvoice, BillingResult } from '../../../../api/billingBackend';
 import type { BillingCheckoutReturn, BillingController, BillingOn } from './useBillingAccess';
 import {
-  billingErrorMessage, billingView, cardBrandName, featureKeys, firstChargeAt, formatBillingDate,
+  billingErrorMessage, billingView, cardBrandName, firstChargeAt, formatBillingDate,
   formatMoney, invoiceStatusKey, isStripeUrl, priceLine, renewsKey, subscriptionStatus, type StatusTone,
 } from './billingUtils';
 import { BillingCheckoutWait, BillingClickwrap } from './BillingSubscribe';
+import { ProFeatureList, ProHero, proFeatures } from './NexusProOffer';
 import { WingmanCloudMeter } from './WingmanCloudMeter';
 import styles from './AccountBilling.module.scss';
 
@@ -150,6 +150,8 @@ export function AccountBillingSection({ backend, billing, controller, checkoutRe
   const openInvoice = (url: string) => { if (isStripeUrl(url)) backend.openDocument(url); };
 
   const view = billingView(me, config.plans);
+  // A complimentary period is access without a subscription: the status hero shows, so the offer below skips its own.
+  const proHero = view.showStatus && hasProAccess(me) && me.plan !== null;
   const sub = me.subscription;
   const status = sub ? subscriptionStatus(sub.status) : null;
   const periodEnd = date(sub?.currentPeriodEnd);
@@ -191,14 +193,15 @@ export function AccountBillingSection({ backend, billing, controller, checkoutRe
         <SettingsBlock><BillingCheckoutWait waiting={waiting} controller={controller} /></SettingsBlock>
       )}
 
+      {proHero && me.plan && (
+        <SettingsBlock><ProHero planName={me.plan.name} pitch={t('account.billing.pro.activePitch')} /></SettingsBlock>
+      )}
+
       {view.showStatus && (
         <SettingsSection title={t('account.billing.subscription.title')}>
           {me.plan && (
             <SettingRow label={t('account.billing.plan.label')} description={sub ? priceLine(t, me.plan, language) : undefined}>
-              <span className={styles.value}>
-                {me.plan.name}
-                {hasProAccess(me) && <NexusProBadge className={styles.planBadge} />}
-              </span>
+              <span className={styles.value}>{me.plan.name}</span>
             </SettingRow>
           )}
           <SettingRow
@@ -269,39 +272,44 @@ export function AccountBillingSection({ backend, billing, controller, checkoutRe
 
       {!waiting && view.offers.map((plan) => {
         const price = formatMoney(plan.priceCents, plan.currency, language);
-        const features = featureKeys(plan.features);
+        const features = proFeatures(plan.features);
         const firstCharge = date(firstChargeAt(plan, view.complimentaryUntil, readAt));
         return (
-          <SettingsSection key={plan.id} title={plan.name}>
-            <div className={styles.offer}>
-              <span className={styles.price}>{priceLine(t, plan, language)}</span>
-              <p className={styles.terms}>{t(renewsKey(plan.interval))}</p>
-              {features.length > 0 && (
-                <>
-                  <p className={styles.includes}>{t('account.billing.includes')}</p>
-                  <ul className={styles.features}>
-                    {features.map(key => <li key={key}>{t(key)}</li>)}
-                  </ul>
-                </>
-              )}
-              {view.complimentaryUntil && (
-                <p className={styles.terms}>{t('account.billing.firstCharge.complimentary', { date: firstCharge, price })}</p>
-              )}
-              {!view.complimentaryUntil && plan.trialDays > 0 && (
-                <p className={styles.terms}>{t('account.billing.firstCharge.trial', { days: String(plan.trialDays), date: firstCharge, price })}</p>
-              )}
-              <p className={styles.terms}>{t('account.billing.howToCancel')}</p>
-              <Button
-                tone="accent"
-                loading={busy === 'checkout' && checkoutPlan === plan.id}
-                disabled={busy !== null}
-                onClick={() => { void subscribe(plan); }}
-              >
-                {t('account.billing.subscribe')}
-              </Button>
-              <BillingClickwrap plan={plan} onOpenTerms={backend.openDocument} />
-            </div>
-          </SettingsSection>
+          <Fragment key={plan.id}>
+            {!proHero && <SettingsBlock><ProHero planName={plan.name} pitch={t('account.billing.pro.pitch')} /></SettingsBlock>}
+            {features.length > 0 && (
+              <SettingsSection title={t('account.billing.includes')}>
+                <ProFeatureList features={features} />
+              </SettingsSection>
+            )}
+            <SettingsSection>
+              <div className={styles.offer}>
+                <div className={styles.offerPrice}>
+                  <span className={styles.price}>{priceLine(t, plan, language)}</span>
+                  <p className={styles.terms}>{t(renewsKey(plan.interval))}</p>
+                  {view.complimentaryUntil && (
+                    <p className={styles.terms}>{t('account.billing.firstCharge.complimentary', { date: firstCharge, price })}</p>
+                  )}
+                  {!view.complimentaryUntil && plan.trialDays > 0 && (
+                    <p className={styles.terms}>{t('account.billing.firstCharge.trial', { days: String(plan.trialDays), date: firstCharge, price })}</p>
+                  )}
+                  <p className={styles.terms}>{t('account.billing.howToCancel')}</p>
+                </div>
+                <div className={styles.offerAction}>
+                  <Button
+                    size="lg"
+                    tone="accent"
+                    loading={busy === 'checkout' && checkoutPlan === plan.id}
+                    disabled={busy !== null}
+                    onClick={() => { void subscribe(plan); }}
+                  >
+                    {t('account.billing.subscribe')}
+                  </Button>
+                  <BillingClickwrap plan={plan} onOpenTerms={backend.openDocument} />
+                </div>
+              </div>
+            </SettingsSection>
+          </Fragment>
         );
       })}
 

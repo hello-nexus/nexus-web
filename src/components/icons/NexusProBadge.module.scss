@@ -1,0 +1,6 @@
+// The glow follows the badge's own rounded rectangle, so it reads on both light and dark surfaces.
+.large {
+  display: block;
+  flex: 0 0 auto;
+  filter: drop-shadow(0 4px 16px color-mix(in srgb, #e2b84e 38%, transparent));
+}

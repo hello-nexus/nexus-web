@@ -35,3 +35,14 @@ describe('NexusProBadge', () => {
     }
   });
 });
+
+describe('NexusProBadge hero size', () => {
+  it('lg renders tall with the glow class, and an explicit height still wins', () => {
+    const { getAllByRole } = render(<><NexusProBadge size="lg" /><NexusProBadge size="lg" height={30} /></>);
+    const [big, sized] = getAllByRole('img', { name: 'PRO' });
+    expect(big.getAttribute('height')).toBe('80');
+    expect(big.getAttribute('class')).toMatch(/large/);
+    expect(sized.getAttribute('class')).toMatch(/large/);
+    expect(sized.getAttribute('height')).toBe('30');
+  });
+});
