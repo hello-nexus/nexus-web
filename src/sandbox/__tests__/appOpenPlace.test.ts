@@ -5,13 +5,10 @@ vi.mock('../../api/diagnostics', () => ({ downloadSupportBundle: vi.fn() }));
 vi.mock('../../api/service', () => ({ postService: (...a: unknown[]) => postService(...a) }));
 
 import { createAppDispatch } from '../appDispatch';
-import { _setLastGestureForTests, hasRecentUserGestureIn, onOpenPlace, parseOpenPlaceAnswer } from '../appOpenPlace';
+import { onOpenPlace, parseOpenPlaceAnswer } from '../appOpenPlace';
 import { setRenderCapture } from '../renderCapture';
 
-const root = document.createElement('div');
-const inside = root.appendChild(document.createElement('button'));
-const outside = document.createElement('button');
-const ctx = { root };
+const ctx = { sinceGestureMs: 100 };
 const dispatch = (extra: { unattached?: boolean } = {}) => createAppDispatch({ appId: 'com.test.app', allowed: ['nexus.open'], ...extra });
 
 describe('parseOpenPlaceAnswer', () => {
@@ -27,7 +24,7 @@ describe('parseOpenPlaceAnswer', () => {
 });
 
 describe('a nexus.open dispatch', () => {
-  beforeEach(() => { postService.mockReset(); _setLastGestureForTests(Date.now(), inside); });
+  beforeEach(() => { postService.mockReset(); });
   afterEach(() => { setRenderCapture(null); });
 
   it('asks the host to open what the service kept, and returns the service answer', async () => {
@@ -51,14 +48,13 @@ describe('a nexus.open dispatch', () => {
     off();
   });
 
-  it('refuses without a recent click or key press, before the service is asked', async () => {
-    _setLastGestureForTests(Date.now() - 6_000);
-    expect(hasRecentUserGestureIn(root)).toBe(false);
+  it('refuses when the user last acted on the app too long ago, or never, before the service is asked', async () => {
     const seen = vi.fn();
     const off = onOpenPlace(seen);
 
-    const answer = await dispatch()('nexus.open', { place: 'cooling' }, ctx);
-    expect(answer).toMatchObject({ ok: false });
+    expect(await dispatch()('nexus.open', { place: 'cooling' }, { sinceGestureMs: 6_000 })).toMatchObject({ ok: false });
+    expect(await dispatch()('nexus.open', { place: 'cooling' }, { sinceGestureMs: Number.POSITIVE_INFINITY })).toMatchObject({ ok: false });
+    expect(await dispatch()('nexus.open', { place: 'cooling' })).toMatchObject({ ok: false });
     expect(postService).not.toHaveBeenCalled();
     expect(seen).not.toHaveBeenCalled();
     off();
@@ -88,18 +84,5 @@ describe('a nexus.open dispatch', () => {
     postService.mockResolvedValue({ ok: true, result: { ok: true, place: 'cooling' } });
 
     expect(await dispatch()('nexus.open', { place: 'cooling' }, ctx)).toEqual({ ok: true, result: { ok: false, message: 'there is no Nexus window to open it in' } });
-  });
-
-  it('refuses a click outside the widget, such as the sidebar or another widget, and a call with no root', async () => {
-    _setLastGestureForTests(Date.now(), outside);
-    expect(hasRecentUserGestureIn(root)).toBe(false);
-    expect(await dispatch()('nexus.open', { place: 'cooling' }, ctx)).toMatchObject({ ok: false });
-    _setLastGestureForTests(Date.now(), inside);
-    expect(await dispatch()('nexus.open', { place: 'cooling' })).toMatchObject({ ok: false });
-    expect(postService).not.toHaveBeenCalled();
-  });
-
-  it('accepts a click inside the widget', () => {
-    expect(hasRecentUserGestureIn(root)).toBe(true);
   });
 });

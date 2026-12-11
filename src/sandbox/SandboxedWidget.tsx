@@ -134,7 +134,7 @@ interface LiveWidget {
   // drive this one worker, which holds one size. Newest mount last: it owns the
   // size, and when it leaves the one below re-asserts its own, else the cell
   // stays drawn at fullscreen scale. Disposal waits for the last mount.
-  mounts: Array<{ pushSize: () => void; exitImmersive: () => void; enterImmersive: () => void; wakeAppData: () => void; setOpaque: (opaque: boolean) => void; respawn: () => void }>;
+  mounts: Array<{ dispatch: (action: string, args?: Record<string, unknown>, context?: DispatchContext) => Promise<unknown>; pushSize: () => void; exitImmersive: () => void; enterImmersive: () => void; wakeAppData: () => void; setOpaque: (opaque: boolean) => void; respawn: () => void }>;
   // The worker's last useOpaque() report, for the life of the WORKER: a
   // remount that adopts it never hears the report again, so it reads this.
   opaque: boolean;
@@ -158,6 +158,12 @@ interface LiveWidget {
   interactedAt: number;
 }
 const liveWidgets = new Map<string, LiveWidget>();
+
+/** The worker outlives its mounts, so a call goes through the newest mount's current handler, never the first mount's. */
+function dispatchViaNewestMount(key: string, action: string, args?: Record<string, unknown>, context?: DispatchContext): Promise<unknown> {
+  const e = liveWidgets.get(key);
+  return e?.mounts[e.mounts.length - 1]?.dispatch(action, args, context) ?? Promise.resolve(null);
+}
 const KEEP_ALIVE_MS = 2500;
 /** How long after a press the host passed to a widget it may still open its immersive view, so only a tap opens it. */
 const ENTER_AFTER_PRESS_MS = 1500;
@@ -285,6 +291,7 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
   const mountRef = useRef<LiveWidget["mounts"][number] | null>(null);
   if (mountRef.current === null) {
     mountRef.current = {
+      dispatch: (action, args, context) => (context ? onDispatchRef.current?.(action, args, context) : args ? onDispatchRef.current?.(action, args) : onDispatchRef.current?.(action)) ?? Promise.resolve(null),
       pushSize: () => pushOwnSize(),
       exitImmersive: () => exitImmersiveRef.current?.(),
       enterImmersive: () => enterImmersiveRef.current?.(),
@@ -324,7 +331,7 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
         : createAppTopics({
             appId: widgetId,
             getAllowed: () => dispatchAllowRef.current ?? [],
-            dispatch: (action) => onDispatchRef.current?.(action) ?? Promise.resolve(null),
+            dispatch: (action) => dispatchViaNewestMount(key, action),
             getMux: () => muxRef.current,
           });
       const context: SandboxContext = {
@@ -363,7 +370,8 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
                   const e = liveWidgets.get(key);
                   if (!e || performance.now() - e.interactedAt > INTERACT_WINDOW_MS) return Promise.resolve({ ok: false });
                 }
-                return onDispatchRef.current?.(action, args, { root: wrapRef.current }) ?? Promise.resolve(null);
+                const e = liveWidgets.get(key);
+                return dispatchViaNewestMount(key, action, args, { sinceGestureMs: e ? performance.now() - e.interactedAt : Number.POSITIVE_INFINITY });
               },
           subscribeTopic: topics ? (topic, onMessage) => Promise.resolve(topics.subscribe(topic, onMessage)) : undefined,
           unsubscribeTopic: topics ? (id) => topics.unsubscribe(id) : undefined,
