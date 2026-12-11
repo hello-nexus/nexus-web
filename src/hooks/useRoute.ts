@@ -43,6 +43,11 @@ const VIEW_BY_URL_SEGMENT: Readonly<Record<string, string>> = Object.fromEntries
   Object.entries(URL_SEGMENT_BY_VIEW).map(([view, segment]) => [segment, view]),
 );
 
+/** The view id a /system path segment opens. */
+export function viewForUrlSegment(segment: string): string {
+  return VIEW_BY_URL_SEGMENT[segment] ?? segment;
+}
+
 function isSection(s: string): s is Section {
   return VALID_SECTIONS.includes(s);
 }

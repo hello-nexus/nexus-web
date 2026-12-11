@@ -102,6 +102,18 @@ describe('useLastRoute', () => {
     expect(navigate).toHaveBeenCalledWith('system', 'monitoring', 'cpu');
   });
 
+  it('restores the devices view from its /system/hardware path and from a saved /system/devices', async () => {
+    for (const path of ['/system/hardware/displays', '/system/devices/displays']) {
+      navigate.mockReset();
+      mockFetch.mockResolvedValue(stored(path));
+
+      const { unmount } = await act(async () => render(<Harness path="/system/dashboard" />));
+
+      expect(navigate, path).toHaveBeenCalledWith('system', 'devices', 'displays');
+      unmount();
+    }
+  });
+
   it('leaves a deep-linked window where it was pointed', async () => {
     // A tray balloon opens /?openUpdate=1; restoring over it would lose the
     // destination the click asked for.
