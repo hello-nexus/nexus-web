@@ -390,7 +390,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     return ok !== null;
   };
 
-  useWingmanProArrival({ status, entitled, enable: ensureEnabled, choose: (patch) => setConfig(patch).then(() => setChoosing(false)), refresh });
+  useWingmanProArrival({ status, entitled, blocked: asking || setupResuming, enable: ensureEnabled, choose: (patch) => setConfig(patch).then(() => setChoosing(false)), refresh });
 
   // Focus the field whenever it becomes usable (page ready, ask done, option tapped); never on touch-only surfaces.
   useEffect(() => {

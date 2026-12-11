@@ -2,6 +2,7 @@ import { Cloud, Cpu } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import type { WingmanConfigPatch, WingmanStatus } from '../../../api/wingman';
+import { clearWingmanProIntent } from '../../../lib/wingmanProIntent';
 import { LOCAL_PROVIDER_IDS } from './premiumProvider';
 import { modelForProvider } from './wingmanUtils';
 import styles from './WingmanModeSwitch.module.scss';
@@ -23,6 +24,7 @@ export function WingmanModeSwitch({ status, disabled, iconsOnNarrow, onChange }:
   const pick = (key: string) => {
     const provider = key === 'local' ? local : cloud;
     if (!provider || key === mode) return;
+    clearWingmanProIntent();
     onChange({ provider: provider.id, model: modelForProvider(provider, status.model) });
   };
   // A disabled chip cannot take focus, so it carries no tooltip (its accessible name stays).

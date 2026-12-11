@@ -78,7 +78,7 @@ export function WingmanSetup({ status, serviceOnline, onEnable, onChooseLocal, o
     return (
       <div className={styles.setup}>
         <div className={styles.localScreen}>
-          <Button size="sm" tone="ghost" icon={<ArrowLeft size={14} />} className={styles.back} onClick={() => setLocalOpen(false)}>
+          <Button size="sm" tone="ghost" icon={<ArrowLeft size={14} />} className={styles.back} onClick={() => { clearWingmanProIntent(); setLocalOpen(false); }}>
             {t('wingman.setup.back')}
           </Button>
           <div className={styles.localHeader}>

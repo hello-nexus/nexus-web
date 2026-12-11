@@ -137,7 +137,7 @@ import { AppBillingEmbed } from '../components/views/SettingsView/Account/AppBil
 import { ProActivationHost } from './ProActivationHost';
 import { requestLightingEffect } from '../lib/lightingIntent';
 import { OFFICIAL_BUILD } from '../lib/officialBuild';
-import { convertWingmanProIntentToArrival, hasWingmanProArrival, hasWingmanProIntent } from '../lib/wingmanProIntent';
+import { convertWingmanProIntentToArrival, hasWingmanProArrival, hasWingmanProIntent, signedInDestination } from '../lib/wingmanProIntent';
 import { useWingmanProIntent } from '../lib/useWingmanProIntent';
 import styles from '../App.module.scss';
 
@@ -701,8 +701,8 @@ export function Dashboard() {
   // Refresh before navigating, or the Account page mounts signed-out for one round trip.
   const handleAccountSignedIn = useCallback(async () => {
     setAccountSignInOpen(false);
-    // Decided before the refresh: the intent hook may convert it while the refresh runs.
-    const toWingman = hasWingmanProIntent() || hasWingmanProArrival();
+    // Decided before the refresh, which the intent hook reacts to; an account switch is never a return to Wingman.
+    const toWingman = signedInDestination(cloudAccounts.activeAccountId == null, hasWingmanProIntent() || hasWingmanProArrival()) === 'wingman';
     await cloudAccounts.refresh();
     if (toWingman) {
       convertWingmanProIntentToArrival();

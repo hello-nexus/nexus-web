@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   checkoutAbandoned, clearWingmanProArrival, clearWingmanProIntent, convertWingmanProIntentToArrival, hasWingmanProArrival,
-  hasWingmanProIntent, markWingmanProIntent, stepIntentAccount,
+  hasWingmanProIntent, markWingmanProIntent, signedInDestination, stepIntentAccount,
 } from './wingmanProIntent';
 
 const MIN = 60 * 1000;
@@ -71,5 +71,13 @@ describe('checkoutAbandoned', () => {
     expect(checkoutAbandoned(on({ waiting: {} }), on({ timedOut: true }))).toBe(false);
     expect(checkoutAbandoned(on({}), on({}))).toBe(false);
     expect(checkoutAbandoned({ status: 'loading' }, on({}))).toBe(false);
+  });
+});
+
+describe('signedInDestination', () => {
+  it('returns to Wingman only for a sign-in from signed out with the choice held', () => {
+    expect(signedInDestination(true, true)).toBe('wingman');
+    expect(signedInDestination(true, false)).toBe('account');
+    expect(signedInDestination(false, true)).toBe('account');
   });
 });
