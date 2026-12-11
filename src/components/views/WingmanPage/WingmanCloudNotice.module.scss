@@ -14,16 +14,20 @@
 
 .summary {
   @include text-body;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
   font-size: var(--type-small);
   color: var(--text-dim);
   white-space: nowrap;
 }
 
 .summaryExhausted {
-  @include text-body;
-  font-size: var(--type-small);
   color: var(--warn);
-  white-space: nowrap;
+}
+
+.summaryBar {
+  width: 4.5rem;
 }
 
 // The message with its agreement line (and any first-charge note or error) beneath it.

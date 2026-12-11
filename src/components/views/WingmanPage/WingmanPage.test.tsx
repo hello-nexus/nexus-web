@@ -513,12 +513,12 @@ describe('WingmanPage', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'wingman.widgets.example.cpu' })).toBeNull());
   });
 
-  it('puts the mode controls on the tab row and titles the middle column Preview then Chat', async () => {
+  it('puts the page controls on the tab row and titles the middle column Preview then Chat', async () => {
     render(<WingmanPage serviceOnline />);
     await screen.findByText('question e1');
     fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
     const row = screen.getByTestId('view-header-tab-row');
-    expect(within(row).getByRole('radiogroup', { name: 'wingman.picker.provider' })).toBeInTheDocument();
+    expect(within(row).queryByRole('radiogroup', { name: 'wingman.picker.provider' })).toBeNull();
     // Clear empties the main stream, so the Widgets tab, whose chats are per widget, does not offer it.
     expect(within(row).queryByRole('button', { name: 'wingman.clear.button' })).toBeNull();
     const preview = screen.getByRole('region', { name: 'wingman.widgets.preview.title' });
@@ -936,17 +936,31 @@ describe('WingmanPage', () => {
     expect(cutOff).toHaveAttribute('data-exchange-id', 'e1');
   });
 
-  it('shows the Wingman Cloud usage beside the tabs while Cloud is selected', async () => {
+  it('shows the Wingman Pro usage bar beside the tabs while Wingman Pro is selected', async () => {
     cloud.state = { selected: true, usage: { usedPercent: 42, resetsAt: null, exhausted: false }, unavailable: null };
     render(<WingmanPage serviceOnline />);
-    expect(await screen.findByText(/^wingman\.cloud\.usage\.value/)).toBeInTheDocument();
+    expect(await screen.findByText(/^wingman\.cloud\.usage\.percent/)).toBeInTheDocument();
   });
 
-  it('shows no Wingman Cloud usage while Local is selected', async () => {
+  it('shows no Wingman Pro usage while Local is selected', async () => {
     cloud.state = { selected: false, usage: { usedPercent: 42, resetsAt: null, exhausted: false }, unavailable: null };
     render(<WingmanPage serviceOnline />);
     expect(await screen.findByRole('log')).toBeInTheDocument();
-    expect(screen.queryByText(/^wingman\.cloud\.usage\.value/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^wingman\.cloud\.usage\.percent/)).not.toBeInTheDocument();
+  });
+
+  it('shows nothing for the usage while it is still unknown', async () => {
+    cloud.state = { selected: true, usage: null, unavailable: null };
+    render(<WingmanPage serviceOnline />);
+    expect(await screen.findByRole('log')).toBeInTheDocument();
+    expect(screen.queryByRole('meter')).not.toBeInTheDocument();
+  });
+
+  it('has no provider switch in the page header', async () => {
+    render(<WingmanPage serviceOnline />);
+    expect(await screen.findByRole('log')).toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: 'wingman.picker.provider' })).not.toBeInTheDocument();
+    expect(screen.queryByText('wingman.mode.local')).not.toBeInTheDocument();
   });
 
   it('has no separator above the composer: it is marked as a section aside', async () => {
@@ -1119,27 +1133,6 @@ describe('WingmanPage', () => {
 
     expect(await screen.findByText('question e1')).toBeInTheDocument();
     expect(screen.queryByText('setup-screen')).not.toBeInTheDocument();
-  });
-
-  it('shows the Local or Cloud switch on the top row and writes the provider when Cloud is picked', async () => {
-    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({
-      provider: 'ollama',
-      providers: [{ id: 'ollama', label: 'Local', available: true, models: [{ id: 'q', label: 'Q' }] }, { id: 'cloud-x', label: 'Cloud', available: true, models: [{ id: 'm', label: 'M' }] }],
-    }));
-    vi.mocked(postWingmanConfig).mockResolvedValue(makeStatus({ provider: 'cloud-x' }));
-    render(<WingmanPage serviceOnline />);
-    await screen.findByRole('radiogroup', { name: 'wingman.picker.provider' });
-
-    expect(screen.getByRole('radio', { name: 'wingman.mode.local' })).toBeChecked();
-    fireEvent.click(screen.getByRole('radio', { name: 'wingman.mode.cloud' }));
-    await waitFor(() => expect(postWingmanConfig).toHaveBeenCalledWith({ provider: 'cloud-x', model: 'm' }));
-  });
-
-  it('marks a cloud provider as the selected mode', async () => {
-    render(<WingmanPage serviceOnline />);
-    await screen.findByText('question e1');
-
-    expect(screen.getByRole('radio', { name: 'wingman.mode.cloud' })).toBeChecked();
   });
 
   describe('local setup across a remount', () => {

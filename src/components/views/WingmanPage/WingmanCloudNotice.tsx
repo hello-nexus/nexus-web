@@ -1,4 +1,6 @@
 import { Button } from '../../common/Button/Button';
+import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
+import { UsageBar } from '../../common/UsageBar/UsageBar';
 import { InlineError } from '../../common/InlineError/InlineError';
 import { Notice } from '../../common/Notice/Notice';
 import type { BillingConfigPlan } from '../../../api/billingBackend';
@@ -78,14 +80,30 @@ export function WingmanCloudNotice({ unavailable, onOpenBilling, subscribe, vari
   );
 }
 
-/** One line beside the Wingman page tabs: the share of the Wingman Pro allowance used and when it resets. */
+/** Small bar beside the Wingman page tabs: the share of the Wingman Pro allowance used, with the reset date on hover. */
 export function WingmanCloudUsageSummary({ usage, className }: { usage: WingmanCloudUsageView; className?: string }) {
   const { t, language } = useTranslation();
   const { dateFormat } = useUnitPrefs();
-  const percent = String(Math.max(0, Math.min(100, Math.round(usage.usedPercent))));
+  if (!Number.isFinite(usage.usedPercent)) return null;
+  const percent = Math.max(0, Math.min(100, Math.round(usage.usedPercent)));
   const date = formatBillingDate(usage.resetsAt, dateFormat, language);
-  const text = date ? t('wingman.cloud.usage.summary', { percent, date }) : t('wingman.cloud.usage.value', { percent });
-  return (
-    <span className={`${usage.exhausted ? styles.summaryExhausted : styles.summary} ${className ?? ''}`}>{text}</span>
+  const resets = date ? t('wingman.cloud.usage.resets', { date }) : '';
+  const text = t('wingman.cloud.usage.percent', { percent: String(percent) });
+  const meter = (
+    <div
+      className={`${styles.summary} ${usage.exhausted ? styles.summaryExhausted : ''} ${className ?? ''}`}
+      role="meter"
+      aria-label={t('wingman.cloud.usage.label')}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent}
+      aria-valuetext={resets ? `${text}. ${resets}` : text}
+    >
+      <div className={styles.summaryBar}>
+        <UsageBar value={percent / 100} color={usage.exhausted ? 'var(--warn)' : undefined} />
+      </div>
+      <span>{text}</span>
+    </div>
   );
+  return resets ? <HoverTooltip body={resets}>{meter}</HoverTooltip> : meter;
 }

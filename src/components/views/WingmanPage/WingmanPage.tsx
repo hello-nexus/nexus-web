@@ -37,7 +37,6 @@ import { CHAT_MIN_HEIGHT, widgetAskPrompt, widgetTextLimit } from './widgetsWork
 import { Tabs } from '../../common/Tabs/Tabs';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
 import { useIsFullscreen, usePageTabsSlot } from '../../../app/PageChrome';
-import { WingmanModeSwitch } from './WingmanModeSwitch';
 import { WingmanModelControl } from './WingmanModelControl';
 import { WingmanModelNotice } from './WingmanModelNotice';
 import { WingmanCloudUsageSummary } from './WingmanCloudNotice';
@@ -462,7 +461,6 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   // At narrow widths the secondary controls drop away and the rest turns icon-only.
   const modeControls = (
     <div className={styles.modeControls}>
-      {status && <WingmanModeSwitch status={status} iconsOnNarrow onChange={(patch) => { void setConfig(patch); }} />}
       {debug && exchanges.length > 0 && (
         <span className={classNames(styles.totalCost, styles.optional)}>{t('wingman.cost.total', { cost: formatCostUsd(totalCostUsd(exchanges)) })}</span>
       )}

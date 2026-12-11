@@ -5,18 +5,15 @@ import type { WingmanConfigPatch, WingmanStatus } from '../../../api/wingman';
 import { clearWingmanProIntent } from '../../../lib/wingmanProIntent';
 import { LOCAL_PROVIDER_IDS } from './premiumProvider';
 import { modelForProvider } from './wingmanUtils';
-import styles from './WingmanModeSwitch.module.scss';
 
 interface WingmanModeSwitchProps {
   status: WingmanStatus;
   disabled?: boolean;
-  /** Drops the words to icons on a narrow page, where the switch shares the tab row. */
-  iconsOnNarrow?: boolean;
   onChange: (patch: WingmanConfigPatch) => void;
 }
 
-/** Local or Cloud: the one provider choice, used by the Wingman page and Settings so both write the same setting. */
-export function WingmanModeSwitch({ status, disabled, iconsOnNarrow, onChange }: WingmanModeSwitchProps) {
+/** Local or Wingman Pro: the one provider choice, shown in Settings. */
+export function WingmanModeSwitch({ status, disabled, onChange }: WingmanModeSwitchProps) {
   const { t } = useTranslation();
   const local = status.providers.find((p) => LOCAL_PROVIDER_IDS.includes(p.id));
   const cloud = status.providers.find((p) => !LOCAL_PROVIDER_IDS.includes(p.id) && p.available && p.models.length > 0);
@@ -34,9 +31,9 @@ export function WingmanModeSwitch({ status, disabled, iconsOnNarrow, onChange }:
     <ChipGroup
       options={[
         // eslint-disable-next-line i18next/no-literal-string -- mode enum value
-        { key: 'local', label: <><Cpu size={14} aria-hidden /><span className={iconsOnNarrow ? styles.narrowHide : undefined}>{t('wingman.mode.local')}</span></>, ariaLabel: t('wingman.mode.local'), tooltip: iconsOnNarrow && !localOff ? t('wingman.mode.local') : undefined, disabled: localOff },
+        { key: 'local', label: <><Cpu size={14} aria-hidden /><span>{t('wingman.mode.local')}</span></>, ariaLabel: t('wingman.mode.local'), disabled: localOff },
         // eslint-disable-next-line i18next/no-literal-string -- mode enum value
-        { key: 'cloud', label: <><Cloud size={14} aria-hidden /><span className={iconsOnNarrow ? styles.narrowHide : undefined}>{t('wingman.mode.cloud')}</span></>, ariaLabel: t('wingman.mode.cloud'), tooltip: iconsOnNarrow && !cloudOff ? t('wingman.mode.cloud') : undefined, disabled: cloudOff },
+        { key: 'cloud', label: <><Cloud size={14} aria-hidden /><span>{t('wingman.mode.cloud')}</span></>, ariaLabel: t('wingman.mode.cloud'), disabled: cloudOff },
       ]}
       activeKey={mode}
       onChange={pick}

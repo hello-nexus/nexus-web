@@ -84,13 +84,29 @@ describe('WingmanCloudNotice with a direct Subscribe', () => {
 });
 
 describe('WingmanCloudUsageSummary', () => {
-  it('shows the percent used and the reset date', () => {
+  it('shows the percent used as text and as the meter value', () => {
     render(<WingmanCloudUsageSummary usage={{ usedPercent: 42, resetsAt: '2027-01-10T12:00:00Z', exhausted: false }} />);
-    expect(screen.getByText('wingman.cloud.usage.summary {"percent":"42","date":"Jan 10, 2027"}')).toBeInTheDocument();
+    expect(screen.getByText('wingman.cloud.usage.percent {"percent":"42"}')).toBeInTheDocument();
+    expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '42');
   });
 
-  it('shows the percent alone when no reset date is known', () => {
-    render(<WingmanCloudUsageSummary usage={{ usedPercent: 142, resetsAt: null, exhausted: true }} />);
-    expect(screen.getByText('wingman.cloud.usage.value {"percent":"100"}')).toBeInTheDocument();
+  it('puts the reset date in the hover tooltip, not in the visible text', () => {
+    render(<WingmanCloudUsageSummary usage={{ usedPercent: 42, resetsAt: '2027-01-10T12:00:00Z', exhausted: false }} />);
+    expect(screen.queryByText(/wingman\.cloud\.usage\.resets/)).not.toBeInTheDocument();
+    expect(screen.getByRole('meter')).not.toHaveAttribute('title');
+    fireEvent.focus(screen.getByRole('meter'));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('wingman.cloud.usage.resets {"date":"Jan 10, 2027"}');
+  });
+
+  it('clamps above 100 and below 0', () => {
+    const { rerender } = render(<WingmanCloudUsageSummary usage={{ usedPercent: 142, resetsAt: null, exhausted: true }} />);
+    expect(screen.getByText('wingman.cloud.usage.percent {"percent":"100"}')).toBeInTheDocument();
+    rerender(<WingmanCloudUsageSummary usage={{ usedPercent: -5, resetsAt: null, exhausted: false }} />);
+    expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '0');
+  });
+
+  it('renders nothing for a non-finite percent', () => {
+    const { container } = render(<WingmanCloudUsageSummary usage={{ usedPercent: Number.NaN, resetsAt: null, exhausted: false }} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });
