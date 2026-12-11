@@ -1,5 +1,8 @@
 @use '../../../styles/text' as *;
 
+// The Nexus Pro badge artwork's gold, as in the Billing offer.
+$gold: #e2b84e;
+
 // Centered in the page. One grid shared by both choices keeps each comparison row level across the
 // two columns (no subgrid on Chromium 83); the cells are the card backgrounds.
 .setup {
@@ -137,4 +140,45 @@
   height: 1.5rem;
   border-radius: var(--radius-pill);
   border: var(--border-width) solid currentColor;
+}
+
+// Outlined in the badge gold, as the Billing tab Pro hero is.
+.pro {
+  border-left: var(--border-width) solid color-mix(in srgb, $gold 40%, transparent);
+  border-right: var(--border-width) solid color-mix(in srgb, $gold 40%, transparent);
+
+  &.first {
+    border-top: var(--border-width) solid color-mix(in srgb, $gold 40%, transparent);
+    background:
+      radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, $gold 20%, transparent), transparent 60%),
+      var(--surface);
+  }
+
+  &.last {
+    border-bottom: var(--border-width) solid color-mix(in srgb, $gold 40%, transparent);
+  }
+}
+
+.unavailable {
+  @include text-body;
+  color: var(--text-dim);
+  text-align: center;
+}
+
+.intro {
+  @include text-body;
+  color: var(--text-dim);
+  text-align: center;
+  margin: 0 auto;
+  max-width: 40rem;
+}
+
+.stepText {
+  display: flex;
+  flex-direction: column;
+}
+
+.stepHint {
+  font-size: var(--type-small);
+  color: var(--text-dim);
 }

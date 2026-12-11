@@ -13,6 +13,8 @@ interface WingmanCloudGateProps {
   /** Opens Account > Billing (the sign-in form for a signed-out user). Omitted where the notice may not link there. */
   onOpenBilling?: () => void;
   variant?: 'notice' | 'card';
+  /** Called as Subscribe starts a checkout, before it opens. */
+  onSubscribeStart?: () => void;
 }
 
 /**
@@ -20,7 +22,7 @@ interface WingmanCloudGateProps {
  * the account may subscribe and one plan carries Wingman Pro, and a checkout already open in the browser
  * shows its wait here. Everything else falls back to the plain notice.
  */
-export function WingmanCloudGate({ unavailable, onOpenBilling, variant }: WingmanCloudGateProps) {
+export function WingmanCloudGate({ unavailable, onOpenBilling, variant, onSubscribeStart }: WingmanCloudGateProps) {
   const { t, language } = useTranslation();
   const { dateFormat } = useUnitPrefs();
   const { access, controller } = useAppBilling();
@@ -41,6 +43,7 @@ export function WingmanCloudGate({ unavailable, onOpenBilling, variant }: Wingma
 
   const subscribe = async () => {
     if (busy) return;
+    onSubscribeStart?.();
     setBusy(true);
     setError(null);
     const res = await controller.checkout(plan);

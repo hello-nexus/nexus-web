@@ -45,6 +45,7 @@ import { WingmanCloudGate } from './WingmanCloudGate';
 import { useRefreshOnBillingChange, useWingmanCloud } from '../../../hooks/useWingmanCloud';
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
 import { LOCAL_PROVIDER_IDS } from './premiumProvider';
+import { markWingmanProIntent } from '../../../lib/wingmanProIntent';
 import { appendExchange, formatCostUsd, modelForProvider, modelNoticeKind, prependOlder, totalCostUsd } from './wingmanUtils';
 import styles from './WingmanPage.module.scss';
 
@@ -513,7 +514,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
           resumeLocal={setupResuming}
           onChooseProvider={(patch) => { void setConfig(patch).then(() => setChoosing(false)); }}
           onCancel={choosing && status.available ? () => setChoosing(false) : undefined}
-          cloudBlocked={cloud.unavailable ? <WingmanCloudGate unavailable={cloud.unavailable} onOpenBilling={cloud.canOpenBilling ? onOpenBilling : undefined} variant="card" /> : undefined}
+          cloudBlocked={cloud.unavailable ? <WingmanCloudGate unavailable={cloud.unavailable} onOpenBilling={cloud.canOpenBilling && onOpenBilling ? () => { markWingmanProIntent(); onOpenBilling(); } : undefined} onSubscribeStart={markWingmanProIntent} variant="card" /> : undefined}
         />
       ) : (
         <div className={styles.body}>

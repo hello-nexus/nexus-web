@@ -1,5 +1,6 @@
-import { ArrowLeft, Cloud, Cpu } from 'lucide-react';
+import { ArrowLeft, Cpu } from 'lucide-react';
 import { WingmanIcon } from '../../icons/WingmanIcon';
+import { NexusProBadge } from '../../icons/NexusProBadge';
 import classNames from 'classnames';
 import { useTranslation } from '../../../lib/i18n';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
@@ -8,6 +9,7 @@ import { Badge } from '../../common/Badge/Badge';
 import { Button } from '../../common/Button/Button';
 import { LocalAssistantControls } from '../SettingsView/LocalAssistantControls';
 import { WingmanLocalModelEffort } from '../SettingsView/WingmanLocalModelEffort';
+import { clearWingmanProIntent, hasWingmanProIntent } from '../../../lib/wingmanProIntent';
 import { premiumProvider } from './premiumProvider';
 import styles from './WingmanSetup.module.scss';
 
@@ -27,7 +29,7 @@ interface WingmanSetupProps {
   onCancel?: () => void;
   /** The service reports a local install or download in flight or unfinished: open the local screen straight away. */
   resumeLocal?: boolean;
-  /** Shown in place of the Cloud button while a listed cloud provider cannot run: the reason and the way to fix it. */
+  /** Shown in place of the Wingman Pro button while it cannot run: the reason and the way to sign in or subscribe. */
   cloudBlocked?: ReactNode;
 }
 
@@ -52,6 +54,7 @@ export function WingmanSetup({ status, serviceOnline, onEnable, onChooseLocal, o
   const [starting, setStarting] = useState(false);
 
   const startLocal = async () => {
+    clearWingmanProIntent();
     setStarting(true);
     const ok = await onChooseLocal();
     setStarting(false);
@@ -60,16 +63,21 @@ export function WingmanSetup({ status, serviceOnline, onEnable, onChooseLocal, o
 
   const choosePremium = async () => {
     if (!premium) return;
+    clearWingmanProIntent();
     setStarting(true);
     const ok = await onEnable();
     setStarting(false);
     if (ok) onChooseProvider({ provider: premium.id, model: premium.models[0]?.id });
   };
 
+  // Back from signing in or subscribing with Wingman Pro chosen: switch it on without asking again.
+  const autoChoose = premium !== null && hasWingmanProIntent() && !localOpen;
+  useEffect(() => { if (autoChoose) void choosePremium(); }, [autoChoose]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (localOpen) {
     const steps = [
-      { key: 'runtime', label: t('wingman.setup.step.runtime') },
-      { key: 'model', label: t('wingman.setup.step.model') },
+      { key: 'runtime', label: t('wingman.setup.step.runtime'), hint: t('wingman.setup.step.runtime.hint') },
+      { key: 'model', label: t('wingman.setup.step.model'), hint: t('wingman.setup.step.model.hint') },
     ] as const;
     const activeIndex = stage === 'runtime' ? 0 : 1;
     return (
@@ -82,11 +90,15 @@ export function WingmanSetup({ status, serviceOnline, onEnable, onChooseLocal, o
             <Cpu size={48} aria-hidden />
             <h2 className={styles.title}>{t('wingman.mode.local')}</h2>
           </div>
+          <p className={styles.intro}>{t('wingman.setup.local.intro')}</p>
           <ol className={styles.steps}>
             {steps.map((step, i) => (
               <li key={step.key} className={classNames(styles.step, i === activeIndex && styles.stepActive, i < activeIndex && styles.stepDone)} aria-current={i === activeIndex ? 'step' : undefined}>
                 <span className={styles.stepNumber}>{String(i + 1)}</span>
-                <span>{step.label}</span>
+                <span className={styles.stepText}>
+                  <span>{step.label}</span>
+                  {i === activeIndex && <span className={styles.stepHint}>{step.hint}</span>}
+                </span>
               </li>
             ))}
           </ol>
@@ -114,7 +126,7 @@ export function WingmanSetup({ status, serviceOnline, onEnable, onChooseLocal, o
   return (
     <div className={styles.setup}>
       {onCancel && (
-        <Button size="sm" tone="ghost" icon={<ArrowLeft size={14} />} className={styles.back} onClick={onCancel}>
+        <Button size="sm" tone="ghost" icon={<ArrowLeft size={14} />} className={styles.back} onClick={() => { clearWingmanProIntent(); onCancel(); }}>
           {t('wingman.setup.back')}
         </Button>
       )}
@@ -128,11 +140,11 @@ export function WingmanSetup({ status, serviceOnline, onEnable, onChooseLocal, o
           <h2 className={styles.title}>{t('wingman.mode.local')}</h2>
           <Badge label={t('wingman.setup.local.badge')} color="var(--good)" />
         </div>
-        <div className={classNames(styles.cell, styles.right, styles.first, styles.header)}>
-          <div className={styles.iconPair} aria-hidden>
-            <WingmanIcon size={48} />
-            <span className={styles.plus}>+</span>
-            <Cloud size={48} />
+        <div className={classNames(styles.cell, styles.right, styles.first, styles.header, styles.pro)}>
+          <div className={styles.iconPair}>
+            <span aria-hidden><WingmanIcon size={48} /></span>
+            <span className={styles.plus} aria-hidden>+</span>
+            <NexusProBadge height={48} />
           </div>
           <h2 className={styles.title}>{t('wingman.mode.cloud')}</h2>
           <Badge label={t('wingman.setup.premium.badge')} color="var(--accent)" uppercase={false} />
@@ -140,18 +152,16 @@ export function WingmanSetup({ status, serviceOnline, onEnable, onChooseLocal, o
         {ROWS.map((row) => (
           <Fragment key={row.local}>
             <div className={classNames(styles.cell, styles.left, styles.row)}>{'emphasized' in row ? <strong>{t(row.local)}</strong> : t(row.local)}</div>
-            <div className={classNames(styles.cell, styles.right, styles.row)}>{'emphasized' in row ? <strong>{t(row.premium)}</strong> : t(row.premium)}</div>
+            <div className={classNames(styles.cell, styles.right, styles.row, styles.pro)}>{'emphasized' in row ? <strong>{t(row.premium)}</strong> : t(row.premium)}</div>
           </Fragment>
         ))}
         <div className={classNames(styles.cell, styles.left, styles.last, styles.action)}>
           <Button tone="accent" size="lg" block loading={starting} onClick={() => { void startLocal(); }}>{t('wingman.setup.choose')}</Button>
         </div>
-        <div className={classNames(styles.cell, styles.right, styles.last, styles.action)}>
-          {!premium && cloudBlocked ? cloudBlocked : (
-            <Button tone="accent" size="lg" block disabled={!premium} loading={starting} onClick={() => { void choosePremium(); }}>
-              {premium ? t('wingman.setup.choose') : t('wingman.setup.premium.soon')}
-            </Button>
-          )}
+        <div className={classNames(styles.cell, styles.right, styles.last, styles.action, styles.pro)}>
+          {premium ? (
+            <Button tone="accent" size="lg" block loading={starting} onClick={() => { void choosePremium(); }}>{t('wingman.setup.choose')}</Button>
+          ) : cloudBlocked ?? <span className={styles.unavailable} role="status">{t('wingman.setup.premium.unavailable')}</span>}
         </div>
       </div>
     </div>

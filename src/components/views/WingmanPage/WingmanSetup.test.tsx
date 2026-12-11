@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WingmanSetup } from './WingmanSetup';
 import type { WingmanStatus } from '../../../api/wingman';
+import { clearWingmanProIntent, hasWingmanProIntent, markWingmanProIntent } from '../../../lib/wingmanProIntent';
 
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -25,6 +26,7 @@ const status = (providers: WingmanStatus['providers']): WingmanStatus => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clearWingmanProIntent();
   ready.cb = null;
 });
 
@@ -34,6 +36,7 @@ describe('WingmanSetup', () => {
 
     expect(screen.getByText('wingman.mode.local')).toBeInTheDocument();
     expect(screen.getByText('wingman.mode.cloud')).toBeInTheDocument();
+    expect(screen.queryByText(/premium\.soon/)).not.toBeInTheDocument();
     // The emphasized summary is the last paired row, not a header line.
     const localSummary = screen.getByText('wingman.setup.local.summary');
     expect(localSummary.tagName).toBe('STRONG');
@@ -85,9 +88,41 @@ describe('WingmanSetup', () => {
     await waitFor(() => expect(onEnable).toHaveBeenCalledTimes(1));
   });
 
-  it('shows Premium as coming soon and disabled when no cloud provider is listed', () => {
+  it('says Wingman Pro is unavailable, never coming soon, when no provider is listed and nothing explains why', () => {
     render(<WingmanSetup status={status([])} serviceOnline onEnable={vi.fn().mockResolvedValue(true)} onChooseLocal={vi.fn().mockResolvedValue(true)} onConfigChange={vi.fn()} onLocalReady={vi.fn()} onChooseProvider={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'wingman.setup.premium.soon' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('wingman.setup.premium.unavailable');
+    expect(screen.getAllByRole('button', { name: 'wingman.setup.choose' })).toHaveLength(1);
+    expect(screen.getByText('wingman.setup.premium.badge')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'PRO' })).toBeInTheDocument();
+  });
+
+  it('puts the blocked node (sign in or subscribe) in the Wingman Pro column', () => {
+    render(<WingmanSetup status={status([])} serviceOnline onEnable={vi.fn()} onChooseLocal={vi.fn()} onConfigChange={vi.fn()} onLocalReady={vi.fn()} onChooseProvider={vi.fn()} cloudBlocked={<button>gate-action</button>} />);
+    expect(screen.getByRole('button', { name: 'gate-action' })).toBeInTheDocument();
+    expect(screen.queryByText('wingman.setup.premium.unavailable')).not.toBeInTheDocument();
+  });
+
+  it('switches Wingman Pro on by itself when the user returns from signing in or subscribing with it chosen', async () => {
+    markWingmanProIntent();
+    const onChoose = vi.fn();
+    render(<WingmanSetup status={status([{ id: 'cloud-x', label: 'Pro', available: true, models: [{ id: 'm1', label: 'M1' }] }])} serviceOnline onEnable={vi.fn().mockResolvedValue(true)} onChooseLocal={vi.fn()} onConfigChange={vi.fn()} onLocalReady={vi.fn()} onChooseProvider={onChoose} />);
+    await waitFor(() => expect(onChoose).toHaveBeenCalledWith({ provider: 'cloud-x', model: 'm1' }));
+    expect(hasWingmanProIntent()).toBe(false);
+  });
+
+  it('does not switch Wingman Pro on by itself without the intent', () => {
+    const onChoose = vi.fn();
+    render(<WingmanSetup status={status([{ id: 'cloud-x', label: 'Pro', available: true, models: [{ id: 'm1', label: 'M1' }] }])} serviceOnline onEnable={vi.fn().mockResolvedValue(true)} onChooseLocal={vi.fn()} onConfigChange={vi.fn()} onLocalReady={vi.fn()} onChooseProvider={onChoose} />);
+    expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  it('drops the Wingman Pro intent when Local is chosen, and explains Ollama and the download on the local screen', async () => {
+    markWingmanProIntent();
+    render(<WingmanSetup status={status([])} serviceOnline onEnable={vi.fn()} onChooseLocal={vi.fn().mockResolvedValue(true)} onConfigChange={vi.fn()} onLocalReady={vi.fn()} onChooseProvider={vi.fn()} />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'wingman.setup.choose' })[0]);
+    expect(await screen.findByText('wingman.setup.local.intro')).toBeInTheDocument();
+    expect(screen.getByText('wingman.setup.step.runtime.hint')).toBeInTheDocument();
+    expect(hasWingmanProIntent()).toBe(false);
   });
 
   it('turns Wingman on, then selects the listed cloud provider and its first model from Premium', async () => {
