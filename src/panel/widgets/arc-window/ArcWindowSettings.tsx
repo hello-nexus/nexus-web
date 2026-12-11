@@ -5,6 +5,7 @@ import { useTranslation } from '../../../lib/i18n';
 import type { WidgetSettingsProps } from '../types';
 import { DEV_TOOLS } from '../../../lib/devTools';
 import { SettingsButton, SettingsHint, SettingsSection, SettingsSelect, SettingsToggle } from '../common/SettingsRow/SettingsRow';
+import { ARC_SCENE_IDS } from './sceneIds';
 import { CURVE_RANGE, POV_DIST_RANGE, readArcWindowConfig, resetViewPatch, REVEAL_RANGE } from './arcWindowConfig';
 
 export function ArcWindowSettings({ widget, onUpdate }: WidgetSettingsProps) {
@@ -17,6 +18,12 @@ export function ArcWindowSettings({ widget, onUpdate }: WidgetSettingsProps) {
 
   return (
     <SettingsSection title={t('arcWindow.settings.title')}>
+      <SettingsSelect
+        label={t('arcWindow.settings.scene')}
+        value={cfg.scene}
+        options={ARC_SCENE_IDS.map(id => ({ value: id, label: t(`arcWindow.scene.${id}`) }))}
+        onChange={v => onUpdate({ scene: v })}
+      />
       <SettingsSelect
         label={t('arcWindow.settings.mount')}
         value={cfg.mount}

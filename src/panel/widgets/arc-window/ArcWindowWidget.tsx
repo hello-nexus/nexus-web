@@ -5,8 +5,9 @@ import { dragEye, readArcWindowConfig, zoomEye, type ArcWindowConfig } from './a
 import { createArcWindowRenderer, type ArcWindowRenderer } from './arcWindowRenderer';
 import { ARC_DIAGONAL_IN, displaySize, type WindowParams } from './curvedWindow';
 import { DEV_TOOLS } from '../../../lib/devTools';
-import { followTarget, parsePoseEvent, POSE_STALE_MS, POSE_STREAM_URL, type PoseSample } from './phonePose';
-import { createDuskSea } from './scenes/duskSea';
+import { followTarget, POSE_STALE_MS, type PoseSample } from './phonePose';
+import { connectPoseStream } from './poseTransport';
+import { createArcScene } from './scenes';
 import styles from './ArcWindowWidget.module.scss';
 
 // A wheel burst persists once, after it settles.
@@ -61,7 +62,7 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
     if (!canvas || !tile) return undefined;
     let renderer: ArcWindowRenderer;
     try {
-      renderer = createArcWindowRenderer(canvas, createDuskSea());
+      renderer = createArcWindowRenderer(canvas, createArcScene(configRef.current.scene));
     } catch {
       setFailed(true);
       return undefined;
@@ -84,6 +85,13 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
     };
   }, [push]);
 
+  const sceneId = useRef(config.scene);
+  useEffect(() => {
+    if (sceneId.current === config.scene) return;
+    sceneId.current = config.scene;
+    rendererRef.current?.setScene(createArcScene(config.scene));
+  }, [config.scene]);
+
   // The saved config wins whenever the user is not mid-gesture: a reset, a settings change or another editor.
   useEffect(() => {
     if (activeDrag.current) return;
@@ -91,22 +99,19 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
     push();
   }, [config, push]);
 
-  // Dev tools: the relay's pose stream drives the eye. The stream reconnects by itself; a dropped one is noticed by
-  // its silence, which hands the eye back to the saved view.
+  // Dev tools: the relay's pose stream drives the eye. The transport reconnects by itself; a dropped stream is
+  // noticed by its silence, which hands the eye back to the saved view.
   useEffect(() => {
-    if (!DEV_TOOLS || !config.followPhone || typeof EventSource === 'undefined') return undefined;
+    if (!DEV_TOOLS || !config.followPhone) return undefined;
     poseRef.current = null;
-    const source = new EventSource(POSE_STREAM_URL);
-    source.onmessage = (e: MessageEvent<string>) => {
-      const q = parsePoseEvent(e.data);
-      if (!q) return;
+    const stop = connectPoseStream(q => {
       poseRef.current = { q, at: performance.now() };
       push();
-    };
+    });
     // Frames stop without an event when the relay goes quiet, so staleness is polled rather than waited for.
     const watch = window.setInterval(push, POSE_STALE_MS / 3);
     return () => {
-      source.close();
+      stop();
       window.clearInterval(watch);
       poseRef.current = null;
       push();

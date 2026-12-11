@@ -1,8 +1,9 @@
 import { HalfFloatType, LinearFilter, Mesh, PerspectiveCamera, Scene, Vector2, Vector3, Vector4, WebGLRenderTarget, WebGLRenderer } from 'three';
 import { viewBounds, type WindowParams } from './curvedWindow';
 import { createProjectionPass } from './projectionPass';
-import { createRevealMaterial } from './revealMaterial';
+import { createRevealMaterial, setRevealLight } from './revealMaterial';
 import { revealGeometry } from './revealGeometry';
+import { createPlantMaterial, plantGeometry, setPlantLight } from './sillPlant';
 import { SCENE_EYE_HEIGHT, SCENE_UNITS_PER_INCH, type WindowScene } from './windowScene';
 
 // The panel streams at 30 Hz, so drawing faster only burns the GPU.
@@ -16,6 +17,8 @@ const MIN_CAMERA_HEIGHT = 1.5;
 export interface ArcWindowRenderer {
   /** `eyeSmoothMs` eases the drawn eye toward the params' eye; zero follows it exactly. */
   setParams(params: WindowParams, eyeSmoothMs?: number): void;
+  /** Swaps the world outside the window; the old one is disposed. */
+  setScene(next: WindowScene): void;
   /** Re-reads the canvas's size. */
   resize(): void;
   /** Draws one frame at a fixed time; used by tests and stills. */
@@ -27,22 +30,27 @@ export interface ArcWindowRenderer {
  * Two passes with the engine the cooling view uses: the scene is drawn once from the eye into a render target
  * sized like the display, then a full-screen pass maps every display pixel through the curved surface into it.
  */
-export function createArcWindowRenderer(canvas: HTMLCanvasElement, windowScene: WindowScene): ArcWindowRenderer {
+export function createArcWindowRenderer(canvas: HTMLCanvasElement, initialScene: WindowScene): ArcWindowRenderer {
   const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   const eyeScene = new Scene();
+  let windowScene = initialScene;
   windowScene.build(eyeScene);
   // The reveal is drawn after the world with a cleared depth buffer: it always stands between the eye and the world.
   const revealScene = new Scene();
   const revealMaterial = createRevealMaterial(windowScene.light);
   const revealMesh = new Mesh(undefined, revealMaterial);
   revealMesh.frustumCulled = false;
-  revealScene.add(revealMesh);
+  const plantMaterial = createPlantMaterial(windowScene.light);
+  const plantMesh = new Mesh(undefined, plantMaterial);
+  plantMesh.frustumCulled = false;
+  revealScene.add(revealMesh, plantMesh);
   let revealKey = '';
   const eyeCamera = new PerspectiveCamera(60, 1, NEAR, FAR);
   const target = new WebGLRenderTarget(2, 2, { type: HalfFloatType, samples: MSAA_SAMPLES, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: true });
   const pass = createProjectionPass();
   pass.setImage(target.texture);
+  pass.setLook(windowScene.look ?? { exposure: 0.72, filmic: true });
 
   renderer.autoClear = false;
   let params: WindowParams | null = null;
@@ -92,10 +100,13 @@ export function createArcWindowRenderer(canvas: HTMLCanvasElement, windowScene: 
         revealKey = key;
         revealMesh.geometry.dispose();
         revealMesh.geometry = revealGeometry(params, reveal);
+        plantMesh.geometry.dispose();
+        plantMesh.geometry = plantGeometry(params, reveal);
         revealMaterial.uniforms.uDepthIn.value = reveal;
       }
       // The walls are modeled in the display frame; around the camera that frame is offset by the eye.
       revealMesh.position.copy(eyeCamera.position).sub(eye.set(view.eye.x, view.eye.y, view.eye.z));
+      plantMesh.position.copy(revealMesh.position);
       renderer.clearDepth();
       renderer.render(revealScene, eyeCamera);
     }
@@ -118,6 +129,14 @@ export function createArcWindowRenderer(canvas: HTMLCanvasElement, windowScene: 
   raf = requestAnimationFrame(loop);
 
   return {
+    setScene(next) {
+      windowScene.dispose();
+      windowScene = next;
+      windowScene.build(eyeScene);
+      pass.setLook(windowScene.look ?? { exposure: 0.72, filmic: true });
+      setRevealLight(revealMaterial, windowScene.light);
+      setPlantLight(plantMaterial, windowScene.light);
+    },
     setParams(next, eyeSmoothMs = 0) { params = next; smoothMs = eyeSmoothMs; },
     resize,
     renderAt: draw,
@@ -126,6 +145,8 @@ export function createArcWindowRenderer(canvas: HTMLCanvasElement, windowScene: 
       windowScene.dispose();
       revealMesh.geometry.dispose();
       revealMaterial.dispose();
+      plantMesh.geometry.dispose();
+      plantMaterial.dispose();
       pass.dispose();
       target.dispose();
       renderer.dispose();

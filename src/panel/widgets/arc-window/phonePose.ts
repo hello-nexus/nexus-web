@@ -1,11 +1,14 @@
 import type { Vec3 } from './curvedWindow';
 
-// A phone's attitude, relayed on the Mac, drives the eye. The contract: Server-Sent Events whose data is
-// {"seq":n,"ts":<ms>,"q":[x,y,z,w]}, q being the phone attitude relative to a "straight on" reference, in the
+// A phone's attitude, relayed on the Mac, drives the eye. The contract: WebSocket messages (or, as the fallback,
+// Server-Sent Events) whose data is {"seq":n,"ts":<ms>,"q":[x,y,z,w]}, q being the phone attitude relative to a "straight on" reference, in the
 // display frame (x right, y up, z out of the display toward the viewer). Identity puts the eye on the display
 // center's normal; the eye sits at rotate(q, (0, 0, distance)), so roll about the camera axis moves nothing.
 
-export const POSE_STREAM_URL = 'http://127.0.0.1:47901/pose-stream';
+/** The service's CSP allows ws: but not a plain http connection, so the WebSocket is the way in from the real panel page. */
+export const POSE_WS_URL = 'ws://127.0.0.1:47902/pose';
+/** Only reachable from a page without a CSP, such as the vite dev server. */
+export const POSE_SSE_URL = 'http://127.0.0.1:47901/pose-stream';
 /** Without a frame for this long the stream counts as dropped. */
 export const POSE_STALE_MS = 3000;
 /** Light smoothing while the phone drives the eye; short enough that it adds no visible lag. */

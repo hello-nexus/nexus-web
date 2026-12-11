@@ -1,3 +1,4 @@
+import type { SceneLook } from './windowScene';
 import { Mesh, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, Vector2, Vector3, Vector4, type Texture } from 'three';
 
 // The full-screen pass that turns the eye camera's picture into the curved window. Per display pixel it finds
@@ -16,6 +17,8 @@ uniform vec2 uSize;
 uniform float uCurve;
 uniform float uVertical;
 uniform vec4 uBounds;
+uniform float uExposure;
+uniform float uFilmic;
 varying vec2 vUv;
 
 vec3 acesFilm(vec3 x) {
@@ -44,7 +47,7 @@ void main() {
   vec3 hdr = texture2D(uEyeImage, st).rgb;
 
   // Filmic tone map, a touch of lift in the shadows, then the display's gamma.
-  vec3 col = acesFilm(hdr * 0.72);
+  vec3 col = mix(clamp(hdr * uExposure, 0.0, 1.0), acesFilm(hdr * uExposure), uFilmic);
   col = pow(col, vec3(1.0 / 2.2));
   col = mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.06);
   // A fixed dither keeps the slow sky gradient from banding on the display and cannot flicker.
@@ -57,6 +60,7 @@ export interface ProjectionPass {
   scene: Scene;
   camera: OrthographicCamera;
   setImage(texture: Texture): void;
+  setLook(look: SceneLook): void;
   setUniforms(eye: Vector3, size: Vector2, curveRad: number, vertical: boolean, bounds: Vector4): void;
   dispose(): void;
 }
@@ -74,6 +78,8 @@ export function createProjectionPass(): ProjectionPass {
       uCurve: { value: 0 },
       uVertical: { value: 1 },
       uBounds: { value: new Vector4(-1, 1, -1, 1) },
+      uExposure: { value: 0.72 },
+      uFilmic: { value: 1 },
     },
   });
   const geometry = new PlaneGeometry(2, 2);
@@ -83,6 +89,10 @@ export function createProjectionPass(): ProjectionPass {
     scene,
     camera: new OrthographicCamera(-1, 1, 1, -1, 0, 1),
     setImage(texture) { material.uniforms.uEyeImage.value = texture; },
+    setLook(look) {
+      material.uniforms.uExposure.value = look.exposure;
+      material.uniforms.uFilmic.value = look.filmic ? 1 : 0;
+    },
     setUniforms(eye, size, curveRad, vertical, bounds) {
       material.uniforms.uEye.value.copy(eye);
       material.uniforms.uSize.value.copy(size);

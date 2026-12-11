@@ -1,5 +1,6 @@
 import type { PanelConfigValue } from '../../types';
 import type { ArcMount } from './curvedWindow';
+import { ARC_SCENE_IDS, DEFAULT_ARC_SCENE, type ArcSceneId } from './sceneIds';
 
 export interface ArcWindowConfig {
   mount: ArcMount;
@@ -14,16 +15,17 @@ export interface ArcWindowConfig {
   revealIn: number;
   /** Dev tools only: the phone's attitude drives the eye. */
   followPhone: boolean;
+  scene: ArcSceneId;
 }
 
-export const ARC_WINDOW_DEFAULTS: ArcWindowConfig = { mount: 'vertical', curveDeg: 40, povX: 0, povY: 0, povDist: 12, revealIn: 1.5, followPhone: false };
+export const ARC_WINDOW_DEFAULTS: ArcWindowConfig = { mount: 'vertical', curveDeg: 90, povX: 0, povY: 0, povDist: 12, revealIn: 1.5, followPhone: false, scene: DEFAULT_ARC_SCENE };
 
 export const POV_OFFSET_LIMIT_IN = 4;
 // Looking much above or below the horizon leaves only sky or water, so the eye's height moves less than its side.
 export const POV_HEIGHT_LIMIT_IN = 2.5;
 export const POV_DIST_RANGE = { min: 5, max: 30 } as const;
 export const REVEAL_RANGE = { min: 0, max: 3 } as const;
-export const CURVE_RANGE = { min: 10, max: 90 } as const;
+export const CURVE_RANGE = { min: 10, max: 120 } as const;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -42,6 +44,7 @@ export function readArcWindowConfig(config: Record<string, PanelConfigValue> | u
     povDist: clamp(num(config?.povDist, d.povDist), POV_DIST_RANGE.min, POV_DIST_RANGE.max),
     revealIn: clamp(num(config?.revealIn, d.revealIn), REVEAL_RANGE.min, REVEAL_RANGE.max),
     followPhone: config?.followPhone === true,
+    scene: ARC_SCENE_IDS.find(id => id === config?.scene) ?? DEFAULT_ARC_SCENE,
   };
 }
 

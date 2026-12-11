@@ -9,7 +9,7 @@ describe('readArcWindowConfig', () => {
   it('clamps out-of-range values and ignores the wrong types', () => {
     const cfg = readArcWindowConfig({ mount: 'horizontal', curveDeg: 500, povX: -99, povY: 'x', povDist: 1 });
     expect(cfg.mount).toBe('horizontal');
-    expect(cfg.curveDeg).toBe(90);
+    expect(cfg.curveDeg).toBe(120);
     expect(cfg.povX).toBe(-4);
     expect(cfg.povY).toBe(0);
     expect(cfg.povDist).toBe(POV_DIST_RANGE.min);

@@ -186,6 +186,7 @@ export function createDuskSea(): WindowScene {
   sea.frustumCulled = false;
 
   return {
+    look: { exposure: 0.72, filmic: true },
     light: {
       sunDir: new Vector3(-0.045, 0.03, -0.9985).normalize(),
       sunColor: new Color(1.0, 0.5, 0.22),

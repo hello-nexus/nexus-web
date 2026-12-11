@@ -78,6 +78,13 @@ void main() {
 }
 `;
 
+export function setRevealLight(material: ShaderMaterial, light: SceneLight): void {
+  material.uniforms.uSunDir.value.copy(light.sunDir);
+  material.uniforms.uSunColor.value.copy(light.sunColor);
+  material.uniforms.uSkyColor.value.copy(light.skyColor);
+  material.uniforms.uBounceColor.value.copy(light.bounceColor);
+}
+
 export function createRevealMaterial(light: SceneLight): ShaderMaterial {
   return new ShaderMaterial({
     vertexShader: VERT,
