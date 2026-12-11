@@ -15,6 +15,8 @@
   "account.billing.cancel.done": "你的套餐将于 {date} 结束。",
   "account.billing.cancel.keep": "保留套餐",
   "account.billing.cancel.label": "取消套餐",
+  "account.billing.celebration.skip": "跳过动画",
+  "account.billing.celebration.welcome": "您的套餐已生效。欢迎加入。",
   "account.billing.changeCard": "更换银行卡",
   "account.billing.checkoutCanceled": "结账已取消，未向你收取任何费用。",
   "account.billing.clickwrap.month": "订阅 {plan} 即表示你同意服务条款，并授权在你取消之前每月收取 {price}。",

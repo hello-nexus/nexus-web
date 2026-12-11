@@ -18,6 +18,7 @@ import { SpecList } from '../components/common/SpecList/SpecList';
 import { StatTile } from '../components/common/StatTile/StatTile';
 import { SystemSpecsPanel } from '../components/common/SystemSpecsPanel/SystemSpecsPanel';
 import { Avatar } from '../components/common/Avatar/Avatar';
+import { ProCelebration } from '../components/common/ProCelebration/ProCelebration';
 import { AppIconTile } from '../components/common/AppIconTile/AppIconTile';
 import { Slider } from '../components/common/Slider/Slider';
 import { RangeSlider } from '../components/common/Slider/RangeSlider';
@@ -2688,6 +2689,16 @@ function PreviewAppIconTile() {
   );
 }
 
+function PreviewProCelebration() {
+  const [playing, setPlaying] = useState(false);
+  return (
+    <>
+      <Button tone="accent" onClick={() => setPlaying(true)}>Play</Button>
+      {playing && <ProCelebration planName="Nexus Pro" onDone={() => setPlaying(false)} />}
+    </>
+  );
+}
+
 function PreviewAvatar() {
   return (
     <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
@@ -3771,6 +3782,12 @@ export const REGISTRY: StorybookEntry[] = [
     filePath: 'src/components/common/AppIconTile/AppIconTile.tsx',
     description: 'A Marketplace app icon at any px size: no border, corners rounded in proportion to the edge. An app without an icon, or whose image fails to load, gets a placeholder glyph on a surface tile. Used by the Marketplace page and Account > Purchased apps.',
     Preview: PreviewAppIconTile,
+  },
+  {
+    name: 'ProCelebration', category: 'modals',
+    filePath: 'src/components/common/ProCelebration/ProCelebration.tsx',
+    description: 'Full-window moment shown once when a checkout turns the account Pro: the app recedes under a dark stage, the PRO badge lands with a sheen, glow, rays and a sparkle burst, then it dissolves and the app returns, sidebar first. Click, Enter or Escape skips to the way out; reduced motion gets a plain fade. Mounted at the app root by ProActivationHost. The preview is the way to see it without paying.',
+    Preview: PreviewProCelebration,
   },
   {
     name: 'Avatar', category: 'status',

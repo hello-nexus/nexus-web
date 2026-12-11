@@ -15,6 +15,8 @@
   "account.billing.cancel.done": "你的方案將於 {date} 結束。",
   "account.billing.cancel.keep": "保留方案",
   "account.billing.cancel.label": "取消方案",
+  "account.billing.celebration.skip": "略過動畫",
+  "account.billing.celebration.welcome": "您的方案已生效。歡迎加入。",
   "account.billing.changeCard": "更換卡片",
   "account.billing.checkoutCanceled": "結帳已取消，未向你收取任何費用。",
   "account.billing.clickwrap.month": "訂閱 {plan} 即表示你同意服務條款，並授權在你取消前每月收取 {price}。",

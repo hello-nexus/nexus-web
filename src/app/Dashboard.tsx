@@ -134,6 +134,7 @@ import { DEV_TOOLS } from '../lib/devTools';
 import { INTERNAL_ALPHA } from '../lib/internalAlpha';
 import { useAppBillingLoader } from '../lib/appBilling';
 import { AppBillingEmbed } from '../components/views/SettingsView/Account/AppBillingEmbed';
+import { ProActivationHost } from './ProActivationHost';
 import { requestLightingEffect } from '../lib/lightingIntent';
 import { OFFICIAL_BUILD } from '../lib/officialBuild';
 import styles from '../App.module.scss';
@@ -1406,6 +1407,7 @@ export function Dashboard() {
         <AppConfirmHost />
         {(DEV_TOOLS || INTERNAL_ALPHA) && <WingmanConfirmHost enabled={online} />}
         <AppBillingEmbed />
+        <ProActivationHost onReveal={openBilling} />
       </div>
       </PageChromeProvider>
       </ToastProvider>

@@ -15,6 +15,8 @@
   "account.billing.cancel.done": "O seu plano termina em {date}.",
   "account.billing.cancel.keep": "Manter plano",
   "account.billing.cancel.label": "Cancelar plano",
+  "account.billing.celebration.skip": "Saltar a animação",
+  "account.billing.celebration.welcome": "O seu plano está ativo. Bem-vindo a bordo.",
   "account.billing.changeCard": "Alterar cartão",
   "account.billing.checkoutCanceled": "O pagamento foi cancelado. Nada foi cobrado.",
   "account.billing.clickwrap.month": "Ao subscrever o {plan}, aceita os Termos de Serviço e autoriza a cobrança de {price} todos os meses até cancelar.",

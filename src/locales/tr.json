@@ -15,6 +15,8 @@
   "account.billing.cancel.done": "Planınız {date} tarihinde sona erecek.",
   "account.billing.cancel.keep": "Planı koru",
   "account.billing.cancel.label": "Planı iptal et",
+  "account.billing.celebration.skip": "Animasyonu atla",
+  "account.billing.celebration.welcome": "Planınız etkin. Aramıza hoş geldiniz.",
   "account.billing.changeCard": "Kartı değiştir",
   "account.billing.checkoutCanceled": "Ödeme iptal edildi. Sizden ücret alınmadı.",
   "account.billing.clickwrap.month": "{plan} planına abone olarak Hizmet Şartları'nı kabul eder ve iptal edene kadar her ay {price} tahsil edilmesine izin verirsiniz.",

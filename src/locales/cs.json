@@ -15,6 +15,8 @@
   "account.billing.cancel.done": "Váš tarif skončí {date}.",
   "account.billing.cancel.keep": "Ponechat tarif",
   "account.billing.cancel.label": "Zrušit tarif",
+  "account.billing.celebration.skip": "Přeskočit animaci",
+  "account.billing.celebration.welcome": "Váš tarif je aktivní. Vítejte na palubě.",
   "account.billing.changeCard": "Změnit kartu",
   "account.billing.checkoutCanceled": "Platba byla zrušena. Nic vám nebylo strženo.",
   "account.billing.clickwrap.month": "Předplacením tarifu {plan} souhlasíte s Podmínkami služby a povolujete strhávat {price} každý měsíc, dokud tarif nezrušíte.",

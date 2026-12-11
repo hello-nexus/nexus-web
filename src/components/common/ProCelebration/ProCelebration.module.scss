@@ -1,0 +1,279 @@
+@use '../../../styles/text' as *;
+
+$gold: #e2b84e;
+$gold-light: #fff2bc;
+$enter: cubic-bezier(0.16, 1, 0.3, 1);
+$t0_25: 0.25s;
+$t0_3: 0.3s;
+$t0_4: 0.4s;
+$t0_45: 0.45s;
+$t0_5: 0.5s;
+$t0_6: 0.6s;
+$t0_7: 0.7s;
+$t0_8: 0.8s;
+$t0_85: 0.85s;
+$t0_9: 0.9s;
+$t1: 1s;
+$t1_1: 1.1s;
+$t1_2: 1.2s;
+$t1_3: 1.3s;
+$t1_35: 1.35s;
+$t1_6: 1.6s;
+$recede-blur: 8px;
+
+// The app under the overlay recedes: smaller, soft and dim. Set on <html> by the component while it plays.
+:global(html[data-pro-celebration]) :global(#root) {
+  transform: scale(0.94);
+  filter: blur($recede-blur) brightness(0.45);
+  transition: transform $t0_7 $enter, filter $t0_7 $enter;
+}
+
+:global(html[data-pro-celebration-exit]) :global(#root) {
+  transition: transform $t0_8 $enter, filter $t0_8 $enter;
+}
+
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-celebration);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: pointer;
+  outline: none;
+}
+
+// Two dark layers, one over the sidebar and one over the page, so the sidebar can come back first.
+.stage {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background:
+    radial-gradient(60% 60% at 50% 50%, color-mix(in srgb, $gold 16%, #0a0805), #050403 75%);
+  opacity: 0;
+  animation: stageIn $t0_7 ease-out forwards;
+}
+
+.stagePage {
+  right: 0;
+}
+
+.stageRail {
+  left: 0;
+}
+
+.rays {
+  position: absolute;
+  width: 160vmax;
+  height: 160vmax;
+  left: 50%;
+  top: 50%;
+  margin: -80vmax 0 0 -80vmax;
+  background: repeating-conic-gradient(
+    from 0deg,
+    color-mix(in srgb, $gold 26%, transparent) 0deg 3deg,
+    transparent 3deg 15deg
+  );
+  mask-image: radial-gradient(closest-side, #000 0%, transparent 62%);
+  opacity: 0;
+  animation: raysIn $t1_2 $t0_5 ease-out forwards, raysSpin 24s linear infinite;
+  will-change: transform, opacity;
+}
+
+.ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 40vmin;
+  height: 40vmin;
+  margin: -20vmin 0 0 -20vmin;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, $gold-light 80%, transparent);
+  box-shadow: 0 0 40px color-mix(in srgb, $gold 70%, transparent), inset 0 0 40px color-mix(in srgb, $gold 50%, transparent);
+  opacity: 0;
+  animation: ringBurst $t1_3 $t0_85 cubic-bezier(0.1, 0.8, 0.2, 1) forwards;
+}
+
+.skip {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-xl);
+  transform: translateX(-50%);
+  opacity: 0;
+  animation: fadeIn $t0_8 $t1_35 linear forwards;
+}
+
+.particles {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-lg);
+  opacity: 0;
+  animation: heroIn $t0_9 $t0_45 $enter forwards;
+}
+
+.badge {
+  position: relative;
+  display: flex;
+  border-radius: calc(var(--radius-lg) * 1.2);
+  overflow: hidden;
+  animation: glowPulse $t1_6 $t1 ease-in-out infinite;
+}
+
+// A bright diagonal band that crosses the badge once, after it lands.
+.sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, #fff 85%, transparent) 50%, transparent 65%);
+  transform: translateX(-120%);
+  mix-blend-mode: soft-light;
+  animation: sheen $t1_1 $t1_35 ease-in-out forwards;
+}
+
+.title {
+  @include text-display;
+  margin: 0;
+  color: #fff;
+  text-shadow: 0 0 32px color-mix(in srgb, $gold 75%, transparent);
+  opacity: 0;
+  animation: rise $t0_8 $t1_1 $enter forwards;
+}
+
+.welcome {
+  @include text-body;
+  margin: 0;
+  color: color-mix(in srgb, $gold-light 85%, transparent);
+  opacity: 0;
+  animation: rise $t0_8 $t1_35 $enter forwards;
+}
+
+// ── Exit: the hero dissolves, then the rail layer, then the page layer ─────────
+
+.root[data-phase='exit'] {
+  pointer-events: none;
+
+  .hero {
+    animation: heroOut $t0_6 ease-in forwards;
+  }
+
+  .rays,
+  .ring,
+  .particles {
+    animation: fadeOut $t0_4 ease-in forwards;
+  }
+
+  .stageRail {
+    animation: stageOut $t0_5 ease-in forwards;
+  }
+
+  .stagePage {
+    animation: stageOut $t0_5 $t0_3 ease-in forwards;
+  }
+}
+
+// ── Reduced motion: a plain fade, the static badge, nothing moving ─────────────
+
+.reduced {
+  .stage {
+    animation: stageIn $t0_25 linear forwards;
+    background: #050403;
+  }
+
+  .rays,
+  .ring,
+  .particles,
+  .sheen {
+    display: none;
+  }
+
+  .hero,
+  .title,
+  .welcome {
+    transform: none;
+    animation: fadeIn $t0_25 linear forwards;
+  }
+
+  .badge {
+    animation: none;
+  }
+
+  &[data-phase='exit'] {
+    .hero {
+      animation: fadeOut $t0_25 linear forwards;
+    }
+
+    .stageRail,
+    .stagePage {
+      animation: stageOut $t0_25 linear forwards;
+    }
+  }
+}
+
+@keyframes stageIn {
+  from { opacity: 0; }
+  to { opacity: 0.97; }
+}
+
+@keyframes stageOut {
+  from { opacity: 0.97; }
+  to { opacity: 0; }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes fadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes heroIn {
+  from { opacity: 0; transform: scale(0.55); filter: blur(12px); }
+  to { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+
+@keyframes heroOut {
+  from { opacity: 1; transform: scale(1); filter: blur(0); }
+  to { opacity: 0; transform: scale(1.18); filter: blur(14px); }
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes raysIn {
+  from { opacity: 0; }
+  to { opacity: 0.9; }
+}
+
+@keyframes raysSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ringBurst {
+  0% { opacity: 0.9; transform: scale(0.25); }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+
+@keyframes glowPulse {
+  0%, 100% { box-shadow: 0 0 40px color-mix(in srgb, $gold 45%, transparent), 0 0 120px color-mix(in srgb, $gold 25%, transparent); }
+  50% { box-shadow: 0 0 70px color-mix(in srgb, $gold 75%, transparent), 0 0 200px color-mix(in srgb, $gold 40%, transparent); }
+}
+
+@keyframes sheen {
+  to { transform: translateX(120%); }
+}

@@ -15,6 +15,8 @@
   "account.billing.cancel.done": "Je abonnement eindigt op {date}.",
   "account.billing.cancel.keep": "Abonnement behouden",
   "account.billing.cancel.label": "Abonnement opzeggen",
+  "account.billing.celebration.skip": "Animatie overslaan",
+  "account.billing.celebration.welcome": "Je abonnement is actief. Welkom aan boord.",
   "account.billing.changeCard": "Kaart wijzigen",
   "account.billing.checkoutCanceled": "De betaling is geannuleerd. Er is niets afgeschreven.",
   "account.billing.clickwrap.month": "Door je op {plan} te abonneren ga je akkoord met de Servicevoorwaarden en geef je toestemming om elke maand {price} af te schrijven totdat je opzegt.",

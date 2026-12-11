@@ -15,6 +15,8 @@
   "account.billing.cancel.done": "Il to plan al finìs ai {date}.",
   "account.billing.cancel.keep": "Ten il plan",
   "account.billing.cancel.label": "Anule il plan",
+  "account.billing.celebration.skip": "Salte la animazion",
+  "account.billing.celebration.welcome": "Il to plan al è ativ. Benvignût a bord.",
   "account.billing.changeCard": "Gambie cjarte",
   "account.billing.checkoutCanceled": "Il paiament al è stât anulât. No ti è stât contât nuie.",
   "account.billing.clickwrap.month": "Abonanti a {plan} tu acetis i Tiermins di servizi e tu autorizis un adebit di {price} ogni mês fintremai che no tu anulis.",

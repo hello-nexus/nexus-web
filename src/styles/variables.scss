@@ -204,6 +204,7 @@
   --z-popover:   1050;     // anchored pickers (Select, DatePicker) above modals
   --z-tooltip:   1100;     // hover / info tooltips, above popovers so a tooltip on a popover row reads
   --z-particles: 1200;     // transient decorative particles (HeartBurst) - pointer-events: none, so sitting above all interactive chrome blocks nothing
+  --z-celebration: 100000; // full-window Pro celebration: above every modal, toast and the window chrome micro-ladder
 
   // Control size scale (heights). Buttons, chips, inputs, status badges,
   // icon-only buttons all pick from this scale. Icon glyphs and avatars

@@ -15,6 +15,8 @@
   "account.billing.cancel.done": "Votre offre prend fin le {date}.",
   "account.billing.cancel.keep": "Conserver l'offre",
   "account.billing.cancel.label": "Résilier l'offre",
+  "account.billing.celebration.skip": "Passer l'animation",
+  "account.billing.celebration.welcome": "Votre offre est active. Bienvenue à bord.",
   "account.billing.changeCard": "Changer de carte",
   "account.billing.checkoutCanceled": "Le paiement a été annulé. Vous n'avez pas été débité.",
   "account.billing.clickwrap.month": "En vous abonnant à {plan}, vous acceptez les Conditions d'utilisation et autorisez un prélèvement de {price} chaque mois jusqu'à votre résiliation.",

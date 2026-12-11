@@ -15,6 +15,8 @@
   "account.billing.cancel.done": "Ihr Tarif endet am {date}.",
   "account.billing.cancel.keep": "Tarif behalten",
   "account.billing.cancel.label": "Tarif kündigen",
+  "account.billing.celebration.skip": "Animation überspringen",
+  "account.billing.celebration.welcome": "Ihr Tarif ist aktiv. Willkommen an Bord.",
   "account.billing.changeCard": "Karte ändern",
   "account.billing.checkoutCanceled": "Der Bezahlvorgang wurde abgebrochen. Es wurde nichts abgebucht.",
   "account.billing.clickwrap.month": "Mit dem Abonnieren von {plan} stimmen Sie den Nutzungsbedingungen zu und genehmigen eine Abbuchung von {price} pro Monat, bis Sie kündigen.",
