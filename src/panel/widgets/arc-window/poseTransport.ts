@@ -16,7 +16,8 @@ export interface PoseTransportDeps {
 /** Reads the page's own response headers; a page whose headers cannot be read is assumed to have a CSP. */
 export async function pageHasCsp(): Promise<boolean> {
   try {
-    const res = await fetch(window.location.href, { method: 'HEAD', cache: 'no-store' });
+    // The shell at the origin's root carries the service's CSP header; a HEAD of the panel route is refused.
+    const res = await fetch(`${window.location.origin}/`, { cache: 'no-store' });
     return res.headers.has('content-security-policy');
   } catch {
     return true;

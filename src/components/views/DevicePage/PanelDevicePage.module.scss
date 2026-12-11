@@ -64,6 +64,17 @@
   justify-content: center;
 }
 
+// A control strip under the preview (the Arc Window's perspective controls): the stage takes what the strip leaves.
+.previewPane[data-controls='true'] {
+  flex-direction: column;
+  justify-content: flex-start;
+
+  .previewStage {
+    flex: 1 1 0;
+    height: auto;
+  }
+}
+
 // Cap stays under the Q-series CSS viewport height (1280 native / 1.5 DPR ≈
 // 853 CSS px) so the preview never up-scales past native (at most 1:1
 // against the panel runtime's design pixels). The iCUE LINK 5" LCD is the

@@ -77,8 +77,11 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(tile);
+    // A scale change by transform does not resize the box, so the window's own resize covers it too.
+    window.addEventListener('resize', measure);
     return () => {
       observer.disconnect();
+      window.removeEventListener('resize', measure);
       window.clearTimeout(wheelTimer.current);
       renderer.dispose();
       rendererRef.current = null;
@@ -175,7 +178,6 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
     >
       <canvas ref={canvasRef} className={styles.canvas} />
       {failed && <div className={styles.unavailable}>{t('arcWindow.unavailable')}</div>}
-      {interactive && !failed && <div className={styles.hint}>{t('arcWindow.hint')}</div>}
     </div>
   );
 }

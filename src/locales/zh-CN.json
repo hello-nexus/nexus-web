@@ -166,7 +166,7 @@
   "app.window.restore": "还原",
   "apps.store.comingSoon": "Marketplace 即将推出",
   "apps.tabs.store": "Marketplace",
-  "arcWindow.hint": "拖动以移动视角。滚动以拉近或拉远。",
+  "arcWindow.panelButton": "3D 视图",
   "arcWindow.scene.duskSea": "黄昏的海面",
   "arcWindow.scene.goldenBay": "黄昏的港口",
   "arcWindow.scene.lakePier": "日落时的湖泊",

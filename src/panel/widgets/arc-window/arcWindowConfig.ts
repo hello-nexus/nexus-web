@@ -13,12 +13,12 @@ export interface ArcWindowConfig {
   povDist: number;
   /** How far the walls of the opening run back behind the display, inches. */
   revealIn: number;
-  /** Dev tools only: the phone's attitude drives the eye. */
+  /** Dev tools only: the phone's attitude drives the eye whenever its stream is reachable. */
   followPhone: boolean;
   scene: ArcSceneId;
 }
 
-export const ARC_WINDOW_DEFAULTS: ArcWindowConfig = { mount: 'vertical', curveDeg: 90, povX: 0, povY: 0, povDist: 12, revealIn: 1.5, followPhone: false, scene: DEFAULT_ARC_SCENE };
+export const ARC_WINDOW_DEFAULTS: ArcWindowConfig = { mount: 'vertical', curveDeg: 90, povX: 0, povY: 0, povDist: 12, revealIn: 1.5, followPhone: true, scene: DEFAULT_ARC_SCENE };
 
 export const POV_OFFSET_LIMIT_IN = 4;
 // Looking much above or below the horizon leaves only sky or water, so the eye's height moves less than its side.
@@ -43,7 +43,7 @@ export function readArcWindowConfig(config: Record<string, PanelConfigValue> | u
     povY: clamp(num(config?.povY, d.povY), -POV_HEIGHT_LIMIT_IN, POV_HEIGHT_LIMIT_IN),
     povDist: clamp(num(config?.povDist, d.povDist), POV_DIST_RANGE.min, POV_DIST_RANGE.max),
     revealIn: clamp(num(config?.revealIn, d.revealIn), REVEAL_RANGE.min, REVEAL_RANGE.max),
-    followPhone: config?.followPhone === true,
+    followPhone: config?.followPhone !== false,
     scene: ARC_SCENE_IDS.find(id => id === config?.scene) ?? DEFAULT_ARC_SCENE,
   };
 }

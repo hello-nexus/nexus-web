@@ -25,27 +25,6 @@
   display: block;
 }
 
-.hint {
-  position: absolute;
-  left: 50%;
-  bottom: 10px;
-  transform: translateX(-50%);
-  max-width: 90%;
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
-  @include text-caption;
-  text-align: center;
-  color: rgb(255 255 255 / var(--alpha-strong));
-  background: rgb(10 12 24 / var(--alpha-medium));
-  backdrop-filter: blur(var(--blur-chip));
-  pointer-events: none;
-  transition: opacity var(--ease-slow) ease;
-
-  [data-dragging='true'] > & {
-    opacity: 0;
-  }
-}
-
 .unavailable {
   position: absolute;
   inset: 0;

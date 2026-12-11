@@ -166,7 +166,7 @@
   "app.window.restore": "이전 크기로 복원",
   "apps.store.comingSoon": "Marketplace 출시 예정",
   "apps.tabs.store": "Marketplace",
-  "arcWindow.hint": "드래그하여 시점을 이동하세요. 스크롤하여 가까이 또는 멀리 이동하세요.",
+  "arcWindow.panelButton": "3D 보기",
   "arcWindow.scene.duskSea": "해질녘의 바다",
   "arcWindow.scene.goldenBay": "해질녘의 항구",
   "arcWindow.scene.lakePier": "해질녘의 호수",

@@ -166,7 +166,7 @@
   "app.window.restore": "Restore",
   "apps.store.comingSoon": "Marketplace coming soon",
   "apps.tabs.store": "Marketplace",
-  "arcWindow.hint": "Drag to move your view. Scroll to move closer or farther.",
+  "arcWindow.panelButton": "3D view",
   "arcWindow.scene.duskSea": "Sea at dusk",
   "arcWindow.scene.goldenBay": "Harbor at dusk",
   "arcWindow.scene.lakePier": "Lake at sunset",

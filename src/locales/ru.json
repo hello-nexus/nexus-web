@@ -166,7 +166,7 @@
   "app.window.restore": "Восстановить",
   "apps.store.comingSoon": "Marketplace скоро откроется",
   "apps.tabs.store": "Marketplace",
-  "arcWindow.hint": "Перетащите, чтобы сдвинуть вид. Прокрутите, чтобы приблизиться или отдалиться.",
+  "arcWindow.panelButton": "3D-вид",
   "arcWindow.scene.duskSea": "Море в сумерках",
   "arcWindow.scene.goldenBay": "Гавань в сумерках",
   "arcWindow.scene.lakePier": "Озеро на закате",

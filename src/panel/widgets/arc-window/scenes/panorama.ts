@@ -5,7 +5,8 @@ import type { SceneLight, WindowScene } from '../windowScene';
 // from any eye position. The pictures are CC0 panoramas from Poly Haven (polyhaven.com), downscaled to 4096 px.
 
 export interface PanoramaSpec {
-  url: string;
+  /** Resolves to the picture's URL; loaded on demand so a build without dev tools carries no panorama. */
+  url: () => Promise<string>;
   /** Degrees added to the view's longitude, to turn the best part of the picture toward the display. */
   yawDeg: number;
   light: SceneLight;
@@ -69,15 +70,18 @@ export function createPanoramaScene(spec: PanoramaSpec): WindowScene {
     light: spec.light,
     build(scene: Scene) {
       scene.add(dome);
-      new TextureLoader().load(spec.url, tex => {
-        if (disposed) { tex.dispose(); return; }
-        tex.colorSpace = SRGBColorSpace;
-        tex.generateMipmaps = true;
-        tex.minFilter = LinearMipmapLinearFilter;
-        tex.anisotropy = 8;
-        texture = tex;
-        uniforms.uPano.value = tex;
-        loadedAt = lastTime;
+      void spec.url().then(url => {
+        if (disposed) return;
+        new TextureLoader().load(url, tex => {
+          if (disposed) { tex.dispose(); return; }
+          tex.colorSpace = SRGBColorSpace;
+          tex.generateMipmaps = true;
+          tex.minFilter = LinearMipmapLinearFilter;
+          tex.anisotropy = 8;
+          texture = tex;
+          uniforms.uPano.value = tex;
+          loadedAt = lastTime;
+        });
       });
     },
     update(timeSec: number) {

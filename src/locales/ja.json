@@ -166,7 +166,7 @@
   "app.window.restore": "元に戻す",
   "apps.store.comingSoon": "Marketplace は近日公開予定",
   "apps.tabs.store": "Marketplace",
-  "arcWindow.hint": "ドラッグして視点を動かします。スクロールで近づいたり離れたりできます。",
+  "arcWindow.panelButton": "3Dビュー",
   "arcWindow.scene.duskSea": "夕暮れの海",
   "arcWindow.scene.goldenBay": "夕暮れの港",
   "arcWindow.scene.lakePier": "夕日の湖",

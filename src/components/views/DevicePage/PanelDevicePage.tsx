@@ -114,6 +114,8 @@ import { SettingRow, SettingSelect, SettingSlider, SettingToggle } from '../../c
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { useToast, useToastSafe } from '../../common/Toast/Toast';
 import { PanelEmbedFrame, type PanelEmbedFrameHandle } from './PanelEmbedFrame';
+import { ArcWindowControls } from '../../../panel/widgets/arc-window/ArcWindowControls';
+import { DEV_TOOLS } from '../../../lib/devTools';
 import { MonoPreviewFilter } from './MonoPreviewFilter';
 import { MONO_FILTER_ID, isMonoFamily, keepsSidePreview } from './monoPreview';
 import { PanelPresetToolbar } from './PanelPresetToolbar';
@@ -1343,6 +1345,12 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     updateLayout(patchWidgetById(layout, widgetId, w => ({ ...w, config }), editorCapacity));
   }, [editorCapacity, layout, updateLayout]);
 
+  // Dev tools: the Arc Window's perspective controls live under the preview, so they show only while one is on the layout.
+  const arcWindowWidget = useMemo(
+    () => (DEV_TOOLS ? layout.pages.flatMap(p => p.widgets).find(w => w.type === 'arc-window') : undefined),
+    [layout],
+  );
+
   const handleImmersiveOnLoad = useCallback((widgetId: string, on: boolean) => {
     updateLayout(setImmersiveOnLoadWidgetId(layout, on ? widgetId : null));
   }, [layout, updateLayout]);
@@ -2381,6 +2389,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
             data-surface={glassSurface}
             data-family={recordFamily}
             data-troubleshoot={showPreviewTroubleshoot || undefined}
+            data-controls={arcWindowWidget ? 'true' : undefined}
             ref={previewPaneRef}
           >
             {isMonoFamily(recordFamily) && <MonoPreviewFilter />}
@@ -2469,6 +2478,12 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
               )}
               </>
             </div>
+            {arcWindowWidget && (
+              <ArcWindowControls
+                widget={arcWindowWidget}
+                onUpdate={config => handleUpdateWidgetConfig(arcWindowWidget.id, { ...arcWindowWidget.config, ...config })}
+              />
+            )}
             {previewNoticeVisible && (
               <div className={styles.previewNotice} data-below={noticeBelow ? 'true' : 'false'} ref={previewNoticeRef}>
                 <Notice tone="info" role="status" onDismiss={mediaNotice.dismiss} dismissLabel={t('app.window.close')}>

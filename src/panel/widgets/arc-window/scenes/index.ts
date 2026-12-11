@@ -1,10 +1,12 @@
 import { Color } from 'three';
 import type { ArcSceneId } from '../sceneIds';
 import type { WindowScene } from '../windowScene';
-import lakePierUrl from '../assets/lake-pier.jpg';
-import goldenBayUrl from '../assets/golden-bay.jpg';
 import { createDuskSea } from './duskSea';
 import { createPanoramaScene, directionAt } from './panorama';
+
+// The pictures are imported only under dev tools, so a distribution build never carries them.
+const lakePierUrl = () => (import.meta.env.DEV || __DEV_TOOLS__ ? import('../assets/lake-pier.jpg').then(m => m.default) : Promise.reject(new Error('dev tools only')));
+const goldenBayUrl = () => (import.meta.env.DEV || __DEV_TOOLS__ ? import('../assets/golden-bay.jpg').then(m => m.default) : Promise.reject(new Error('dev tools only')));
 
 // Lake Pier by Alexander Scholten and Golden Bay by Greg Zaal, both CC0 from Poly Haven (polyhaven.com).
 export function createArcScene(id: ArcSceneId): WindowScene {

@@ -65,8 +65,11 @@ export function createArcWindowRenderer(canvas: HTMLCanvasElement, initialScene:
   const bounds = new Vector4();
 
   const resize = () => {
-    const w = Math.max(2, Math.round(canvas.clientWidth));
-    const h = Math.max(2, Math.round(canvas.clientHeight));
+    // The box as drawn on screen, not its layout size: a panel scales its tiles by a transform, and rendering at the
+    // layout size would then be stretched blurry across the display.
+    const box = canvas.getBoundingClientRect();
+    const w = Math.max(2, Math.round(box.width));
+    const h = Math.max(2, Math.round(box.height));
     renderer.setSize(w, h, false);
     const px = renderer.getPixelRatio();
     target.setSize(Math.round(w * px), Math.round(h * px));

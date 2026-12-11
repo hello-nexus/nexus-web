@@ -13,8 +13,8 @@ describe('readArcWindowConfig', () => {
     expect(cfg.povX).toBe(-4);
     expect(cfg.povY).toBe(0);
     expect(cfg.povDist).toBe(POV_DIST_RANGE.min);
-    expect(readArcWindowConfig({ revealIn: 99, followPhone: 'yes' })).toMatchObject({ revealIn: 3, followPhone: false });
-    expect(readArcWindowConfig({ revealIn: -3, followPhone: true })).toMatchObject({ revealIn: 0, followPhone: true });
+    expect(readArcWindowConfig({ revealIn: 99, followPhone: false })).toMatchObject({ revealIn: 3, followPhone: false });
+    expect(readArcWindowConfig({ revealIn: -3 })).toMatchObject({ revealIn: 0, followPhone: true });
   });
 });
 
