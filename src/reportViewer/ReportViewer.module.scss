@@ -1,0 +1,50 @@
+@use '../styles/text' as *;
+
+.page {
+  // The app's universal page body cap, so tabs and content line up as they do in the app.
+  width: 100%;
+  max-width: var(--page-max);
+  padding: var(--space-xl) var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  flex-wrap: wrap;
+}
+
+.title {
+  @include text-heading;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.brandBlock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-xs);
+}
+
+.exported {
+  @include text-caption;
+  color: var(--text-dim);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  @include text-button;
+  color: var(--text-dim);
+  text-decoration: none;
+
+  &:hover {
+    color: var(--text);
+  }
+}

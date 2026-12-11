@@ -1,4 +1,4 @@
-import { formatDate, hour12OptionFor, type DateFormat, type TimeFormat } from '../../../lib/units';
+import { formatDate, formatDateTime, hour12OptionFor, type DateFormat, type TimeFormat } from '../../../lib/units';
 
 export function formatDurationMinutes(focusedSec: number): string {
   const minutes = Math.round(focusedSec / 60);
@@ -15,6 +15,13 @@ export function formatSessionDate(unixMs: number, dateFormat: DateFormat, timeFo
   return `${datePart}, ${timePart}`;
 }
 
+/** A moment with its year, for a stamp such as when a report was exported. */
+export function formatDateTimeWithYear(unixMs: number, dateFormat: DateFormat, timeFormat: TimeFormat): string {
+  return formatDateTime(new Date(unixMs), dateFormat, {
+    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: hour12OptionFor(timeFormat),
+  }, { variant: 'year' });
+}
+
 /** Chart tick labels for a report spanning spanMs: seconds join the label once ticks fall less than a minute apart. */
 export function reportTickFormat(spanMs: number, tickCount: number, timeFormat: TimeFormat): (t: number) => string {
   const seconds = tickCount > 1 && spanMs / (tickCount - 1) < 60_000;
@@ -27,4 +34,9 @@ export function reportTickFormat(spanMs: number, tickCount: number, timeFormat: 
 export function formatClockGhz(mhz: number): string {
   const tens = Math.round(mhz / 10);
   return `${(tens / 100).toFixed(tens % 10 === 0 ? 1 : 2)} GHz`;
+}
+
+/** A frame time in ms: whole milliseconds from 10 up so a hitch like "1000 ms" stays narrow, one decimal below. */
+export function formatFrametimeMs(ms: number): string {
+  return `${ms >= 10 ? Math.round(ms) : ms.toFixed(1)} ms`;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatClockGhz, reportTickFormat } from './framesFormat';
+import { formatClockGhz, formatDateTimeWithYear, formatFrametimeMs, reportTickFormat } from './framesFormat';
 
 describe('reportTickFormat', () => {
   const at = new Date(2026, 11, 7, 11, 48, 30).getTime();
@@ -22,5 +22,27 @@ describe('formatClockGhz', () => {
     expect(formatClockGhz(4_900)).toBe('4.9 GHz');
     expect(formatClockGhz(5_975)).toBe('5.98 GHz');
     expect(formatClockGhz(4_998)).toBe('5.0 GHz');
+  });
+});
+
+describe('formatFrametimeMs', () => {
+  it('uses whole milliseconds from 10 up and one decimal below', () => {
+    expect(formatFrametimeMs(1000)).toBe('1000 ms');
+    expect(formatFrametimeMs(16.7)).toBe('17 ms');
+    expect(formatFrametimeMs(10)).toBe('10 ms');
+    expect(formatFrametimeMs(2.64)).toBe('2.6 ms');
+    expect(formatFrametimeMs(0)).toBe('0.0 ms');
+  });
+});
+
+describe('formatDateTimeWithYear', () => {
+  const at = new Date(2026, 11, 9, 14, 5).getTime();
+
+  it('includes the year on the system format and honors the clock format', () => {
+    expect(formatDateTimeWithYear(at, 'system', '24h')).toMatch(/2026.*14:05/);
+  });
+
+  it('includes the year on a custom date pattern that omits it by default', () => {
+    expect(formatDateTimeWithYear(at, 'mmm d', '24h')).toMatch(/2026/);
   });
 });

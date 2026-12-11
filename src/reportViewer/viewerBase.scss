@@ -1,0 +1,22 @@
+@use '../styles/text' as *;
+
+// Page-level base for the exported report: the app's global.scss is not part of this bundle.
+html {
+  background: var(--backdrop-base);
+}
+
+body {
+  margin: 0;
+  background: var(--backdrop-base);
+  color: var(--text);
+  @include text-body;
+  -webkit-text-size-adjust: 100%;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+button {
+  font-family: inherit;
+}

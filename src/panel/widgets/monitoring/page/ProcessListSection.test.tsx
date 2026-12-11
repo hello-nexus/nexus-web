@@ -92,6 +92,19 @@ describe('ProcessListSection', () => {
     expect(names).toEqual(['AcmeApp', 'Chrome', 'Nexus']);
   });
 
+  it('shows the detail chevron on each row unless showChevron is false', () => {
+    const { container, rerender } = render(<ProcessListSection items={items()} formatValue={v => `${v}%`} onSelectProcess={onSelectProcessMock} />);
+    expect(container.querySelectorAll('.lucide-chevron-right')).toHaveLength(3);
+    rerender(<ProcessListSection items={items()} formatValue={v => `${v}%`} onSelectProcess={onSelectProcessMock} showChevron={false} />);
+    expect(container.querySelectorAll('.lucide-chevron-right')).toHaveLength(0);
+  });
+
+  it('hides the sort dropdown and ranks by usage when fixedSort is set', () => {
+    render(<ProcessListSection items={items()} formatValue={v => `${v}%`} onSelectProcess={onSelectProcessMock} fixedSort="usage" />);
+    expect(screen.queryByRole('button', { name: 'monitoring.history.process.sortAriaLabel' })).not.toBeInTheDocument();
+    expect(screen.getAllByText(/Chrome|AcmeApp|Nexus/).map(el => el.textContent)).toEqual(['AcmeApp', 'Chrome', 'Nexus']);
+  });
+
   it('renders the app icon in place of the dot when one resolves', () => {
     processIconMock.mockImplementation(name => (name === 'Chrome' ? 'blob:chrome-icon' : null));
     const { container } = render(<ProcessListSection items={items()} formatValue={v => `${v}%`} onSelectProcess={onSelectProcessMock} />);

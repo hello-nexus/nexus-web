@@ -290,6 +290,30 @@ describe('MonitoringPage', () => {
     historyOverride = {};
   });
 
+  it('turns the FPS overlay on when a span from another page opens, and leaves an on overlay alone', () => {
+    fpsOverlayState = false;
+    updateMock.mockClear();
+    const start = Date.now() - 3_600_000;
+    requestOpenMonitoringRange(start, start + 600_000, 7);
+    const page = <MonitoringPage serviceOnline={false} connectionState="offline" tab={null} onTabChange={() => {}} />;
+    const { unmount } = render(page);
+    expect(updateMock).toHaveBeenCalledWith({ monitoringFpsOverlayEnabled: true });
+    unmount();
+
+    updateMock.mockClear();
+    requestOpenMonitoringRange(start, start + 600_000, 7);
+    render(page);
+    expect(updateMock).not.toHaveBeenCalledWith({ monitoringFpsOverlayEnabled: true });
+    fpsOverlayState = false;
+  });
+
+  it('leaves the FPS overlay as it is when Monitoring opens without a span', () => {
+    fpsOverlayState = false;
+    updateMock.mockClear();
+    render(<MonitoringPage serviceOnline={false} connectionState="offline" tab={null} onTabChange={() => {}} />);
+    expect(updateMock).not.toHaveBeenCalledWith({ monitoringFpsOverlayEnabled: true });
+  });
+
   it('holds a span from another page until the retention is known, then frames it once', () => {
     const onChartDragSelect = vi.fn();
     historyOverride = { onChartDragSelect, retentionKnown: false };

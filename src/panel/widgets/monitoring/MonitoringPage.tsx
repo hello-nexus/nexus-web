@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Cpu, Gpu, MemoryStick, HardDrive, Network, History, List, CalendarClock, Gamepad2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { History, CalendarClock, Gamepad2 } from 'lucide-react';
 import type { ConnectionState } from '../../../hooks/useServiceStatus';
 import { useNetworkMonitor, useAllNetworkSeries } from '../../../hooks/useNetworkMonitor';
 import { useAllProcesses, useGpuProcessFeed, useGpuProcessData } from '../../../hooks/useProcessMonitor';
@@ -21,6 +21,7 @@ import { LiveFollowControl } from '../../../components/common/LiveFollowControl/
 import { ServiceRequired } from '../../../components/views/ServiceRequired';
 import { DetailedTab } from './page/DetailedTab';
 import { MetricHistorySection } from './page/MetricHistorySection';
+import { TAB_DEFS, type MonitoringTab } from './page/monitoringTabs';
 import { ProcessListSection, type ProcessListItem } from './page/ProcessListSection';
 import { ProcessDetailPanel } from './page/ProcessDetailPanel';
 import { MonitoringSettingsModal } from './page/MonitoringSettingsModal';
@@ -38,36 +39,12 @@ import { seriesQueryFor, appsSeriesParamFor, currentDiskRateBytesPerSec, deriveM
 import { appsToProcessListItems, currentAppValueMap, reconcileLiveWithWindow, zeroedGpuFallback } from './page/appWindowHelpers';
 import { buildLiveUsageByName } from './page/processDetailHelpers';
 import { formatRate } from './page/shared';
-import { formatTabChipValue, tabChipLoadPercent, TAB_CHIP_PERCENT_MIN_WIDTH, TAB_CHIP_RATE_MIN_WIDTH, ROW_VALUE_RATE_MIN_WIDTH } from './page/tabChipValue';
+import { formatTabChipValue, tabChipLoadPercent, ROW_VALUE_RATE_MIN_WIDTH } from './page/tabChipValue';
 import { createPortal } from 'react-dom';
 import { Tabs } from '../../../components/common/Tabs/Tabs';
 import { useIsFullscreen, usePageTabsSlot } from '../../../app/PageChrome';
 import { useSensorHistoryFeed } from '../common/useSharedSensorHistory';
 import styles from './MonitoringPage.module.scss';
-
-type MonitoringTab = HistoryMetric | 'detailed';
-
-interface MonitoringTabDef {
-  key: MonitoringTab;
-  icon: ReactNode;
-  labelKey: string;
-  /** Omitted for 'detailed', which has no live chip - metric and minWidth
-   *  are one field so a tab can't define one without the other. */
-  chip?: { metric: HistoryMetric; minWidth: string };
-}
-
-// The single source of truth for every monitoring tab - key, icon, label,
-// and chip config all live here in display order, so tab validity (isValidTab
-// below) and the rendered tab bar (tabs, built once history/storageBytesPerSec
-// are available) can never disagree about which tabs exist.
-const TAB_DEFS: readonly MonitoringTabDef[] = [
-  { key: 'cpu', icon: <Cpu size={14} />, labelKey: 'monitoring.tab.cpu', chip: { metric: 'cpu', minWidth: TAB_CHIP_PERCENT_MIN_WIDTH } },
-  { key: 'gpu', icon: <Gpu size={14} />, labelKey: 'monitoring.tab.gpu', chip: { metric: 'gpu', minWidth: TAB_CHIP_PERCENT_MIN_WIDTH } },
-  { key: 'memory', icon: <MemoryStick size={14} />, labelKey: 'monitoring.tab.memory', chip: { metric: 'memory', minWidth: TAB_CHIP_PERCENT_MIN_WIDTH } },
-  { key: 'storage', icon: <HardDrive size={14} />, labelKey: 'monitoring.tab.storage', chip: { metric: 'storage', minWidth: TAB_CHIP_RATE_MIN_WIDTH } },
-  { key: 'network', icon: <Network size={14} />, labelKey: 'monitoring.tab.network', chip: { metric: 'network', minWidth: TAB_CHIP_RATE_MIN_WIDTH } },
-  { key: 'detailed', icon: <List size={14} />, labelKey: 'monitoring.tab.detailed' },
-];
 
 interface MonitoringViewProps {
   serviceOnline: boolean;
@@ -202,6 +179,13 @@ export function MonitoringPage({ serviceOnline, connectionState, tab: urlTab, on
     pendingRangeAppliedRef.current = true;
     onChartDragSelect(pendingRange.from, pendingRange.to);
   }, [pendingRange, onChartDragSelect, retentionKnown, history.error]);
+  // A range opened from a Frames session turns the FPS overlay on, once.
+  const pendingRangeOverlayRef = useRef(false);
+  useEffect(() => {
+    if (!pendingRange || pendingRangeOverlayRef.current) return;
+    pendingRangeOverlayRef.current = true;
+    if (!fpsOverlayEnabled) update({ monitoringFpsOverlayEnabled: true });
+  }, [pendingRange, fpsOverlayEnabled, update]);
   // Session ranges mask the overlay to actual game time (see
   // maskFpsPointsToSessions) - fetched only while the overlay is on, for
   // whatever window the chart currently shows.

@@ -17,7 +17,7 @@ import { useUnitPrefs } from '../../../../hooks/useUiSettings';
 import { useTranslation } from '../../../../lib/i18n';
 import { formatRate } from './shared';
 import { ProcessIcon } from './ProcessIcon';
-import { topAppsAtHover } from './appWindowHelpers';
+import { HOVER_TOP_APPS, topAppsAtHover } from './appWindowHelpers';
 import {
   rangeOptionsWithin,
   adaptivePercentYMax,
@@ -92,12 +92,14 @@ export interface MetricHistorySectionProps {
   fpsSessions: readonly FpsRangeSession[];
   /** See UseFpsSessionsInRangeResult.completeFromMs. */
   fpsCompleteFromMs?: number | null;
+  /** The standalone report's session-bound window: the range presets (which describe live windows) are
+   *  not offered, while the seek bar, drag-select, wheel zoom and the reset to the whole span stay. */
+  sessionWindow?: boolean;
 }
 
 // Tall enough to keep the line/area's own plot area comfortable even with
 // both ribbons present (temperature + fan speed, cpu/gpu tabs).
 const CHART_HEIGHT = 238;
-const TOOLTIP_APPS_LIMIT = 8;
 // Matches the persistent selection line's own color (TimeSeriesChart's
 // selectedT) so the overlaid app line reads as the same "highlighted on top"
 // treatment, distinct from --accent (the base metric line underneath it).
@@ -133,7 +135,7 @@ function initYCeilingFreeze(dragging: boolean, liveYMax: number | null): YCeilin
 export function MetricHistorySection({
   metric, gpuComponents, preferredGpuId, history, appsWindow, fanRoles, selectedFrameMs, onGraphClick,
   selectedAppName, memoryTotalMb, events, onEventClick, onAddEventAt, renderEventTooltip,
-  fpsOverlayEnabled, fpsSessions, fpsCompleteFromMs = null,
+  fpsOverlayEnabled, fpsSessions, fpsCompleteFromMs = null, sessionWindow = false,
 }: MetricHistorySectionProps) {
   const { t, language } = useTranslation();
   const { monitoringTempUnit, numberFormat, timeFormat, dateFormat } = useUnitPrefs();
@@ -443,7 +445,7 @@ export function MetricHistorySection({
   const tooltipExtra = (hoverT: number) => {
     const topRow = tooltipRateRow?.(hoverT) ?? null;
     const fpsRow = fpsTooltipRow(hoverT);
-    const apps = appsWindow.supported && appsWindow.ready ? topAppsAtHover(appsWindow.apps, hoverT, TOOLTIP_APPS_LIMIT) : [];
+    const apps = appsWindow.supported && appsWindow.ready ? topAppsAtHover(appsWindow.apps, hoverT, HOVER_TOP_APPS) : [];
     if (!topRow && !fpsRow && apps.length === 0) return null;
     return (
       <div className={styles.tooltipCustom}>
@@ -530,7 +532,7 @@ export function MetricHistorySection({
                 <ZoomOut size={13} aria-hidden />
                 {t('monitoring.history.zoomOut')}
               </button>
-            ) : (
+            ) : sessionWindow ? null : (
               <Select
                 className={styles.rangeSelect}
                 height={TIMELINE_BRUSH_DEFAULT_HEIGHT}

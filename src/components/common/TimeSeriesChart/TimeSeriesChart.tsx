@@ -16,7 +16,8 @@ import {
   medianSpacingMs,
   medianSpacingOfPoints,
   nearestPoint,
-  niceTicks,
+  axisGutterPx,
+  yAxisTicks,
   resolveValueDomain,
   ribbonOpacityFraction,
   splitIntoSegments,
@@ -60,6 +61,10 @@ export interface TimeSeriesBand {
   startT: number;
   endT: number;
   color?: string;
+  /** Names the span in the hover tooltip while the cursor is inside it; a band without one adds nothing to the tooltip. */
+  label?: string;
+  /** A value shown beside the label, e.g. the span's duration. */
+  detail?: string;
 }
 
 export interface TimeSeriesThreshold {
@@ -103,9 +108,12 @@ export interface TimeSeriesChartProps {
   xTickFormat: (t: number) => string;
   xTickCount?: number;
   yTickCount?: number;
-  /** Short labels for the tooltip's avg/max rows (e.g. "Avg" / "Max"), translated by the caller. */
-  avgLabel: string;
-  maxLabel: string;
+  /** A floor for the left y-axis lane width (px), so sibling charts can share one plot edge; ignored when the axis is on the right. */
+  minLeftGutterPx?: number;
+  /** Short labels for the tooltip's avg/max rows (e.g. "Avg" / "Max"), translated by the caller.
+   *  Omit both for a chart whose series hold one value per point: the tooltip then shows that value alone. */
+  avgLabel?: string;
+  maxLabel?: string;
   /** Subtle translucent vertical bands (e.g. sustained-high-temperature episodes). */
   bands?: readonly TimeSeriesBand[];
   /** Dashed horizontal lines across the plot at fixed values (e.g. alert limits); a value outside the y range is not drawn. */
@@ -274,7 +282,7 @@ function EventClusterTooltipBody({ events, render }: { events: readonly Timeline
 }
 
 export function TimeSeriesChart({
-  series, height = 260, valueFormat, xTickFormat, xTickCount = 5, yTickCount = 5,
+  series, height = 260, valueFormat, xTickFormat, xTickCount = 5, yTickCount = 5, minLeftGutterPx,
   avgLabel, maxLabel, bands, thresholds, showLegend = true, activeSeriesId, onSeriesSelect, domain, tooltipExtra, yDomain,
   fillGradient = false, hideSeriesRows = false, onRangeSelect, stepSeconds, tooltipHeaderExtra, onWheelZoom, wheelZoomNeedsModifier = false,
   events, onEventClick, onAddEventAt, renderEventTooltip,
@@ -282,7 +290,20 @@ export function TimeSeriesChart({
 }: TimeSeriesChartProps) {
   const { t, language } = useTranslation();
   const { timeFormat, dateFormat } = useUnitPrefs();
-  const basePad = yAxisSide === 'right' ? CHART_PAD_RIGHT_AXIS : CHART_PAD;
+  const [minV, maxV] = useMemo(() => resolveValueDomain(series, yDomain), [series, yDomain]);
+  // niceTicks can round its floor below the actual value minimum. Harmless
+  // when the floor is already forced to a round number (monitoring's
+  // yDomain=[0, ...] never rounds below 0), but on a purely data-driven
+  // floor (cooling, no yDomain) that below-minimum tick's y falls below the
+  // line's own plot area, into the ribbon gap/band, colliding with the
+  // ribbon's fill and value label. Dropping ticks under minV removes only
+  // ones with no line data to reference in the first place.
+  // The same goes for a tick rounded above maxV: its y sits over the plot's top edge, where its label clips.
+  const yTicks = useMemo(() => yAxisTicks(series, yDomain, yTickCount), [series, yDomain, yTickCount]);
+  // The lane grows past its default when the widest tick label would not fit,
+  // so a wide value (e.g. a four-digit millisecond hitch) is never cropped.
+  const axisPx = axisGutterPx(yTicks.map(valueFormat), yAxisSide === 'right' ? CHART_PAD_RIGHT_AXIS.right : Math.max(CHART_PAD.left, minLeftGutterPx ?? 0));
+  const basePad = yAxisSide === 'right' ? { ...CHART_PAD_RIGHT_AXIS, right: axisPx } : { ...CHART_PAD, left: axisPx };
   // `events` passed at all (even []) reserves the lane's space, so the
   // layout doesn't jump as events come and go while panning/zooming - only
   // omitting both `events` and `onAddEventAt` keeps the plot at its
@@ -328,7 +349,6 @@ export function TimeSeriesChart({
   // span blank; otherwise fall back to the data's own extent.
   const dataDomain = useMemo(() => timeDomain(series), [series]);
   const domainT = domain ?? dataDomain;
-  const [minV, maxV] = useMemo(() => resolveValueDomain(series, yDomain), [series, yDomain]);
   const spacingMs = useMemo(() => medianSpacingMs(series), [series]);
   const maxGapMs = spacingMs !== null ? spacingMs * GAP_MULTIPLIER : Infinity;
 
@@ -407,15 +427,6 @@ export function TimeSeriesChart({
     [series],
   );
 
-  // niceTicks can round its floor below the actual value minimum. Harmless
-  // when the floor is already forced to a round number (monitoring's
-  // yDomain=[0, ...] never rounds below 0), but on a purely data-driven
-  // floor (cooling, no yDomain) that below-minimum tick's y falls below the
-  // line's own plot area, into the ribbon gap/band, colliding with the
-  // ribbon's fill and value label. Dropping ticks under minV removes only
-  // ones with no line data to reference in the first place.
-  // The same goes for a tick rounded above maxV: its y sits over the plot's top edge, where its label clips.
-  const yTicks = useMemo(() => niceTicks(minV, maxV, yTickCount).filter(tick => tick >= minV && tick <= maxV), [minV, maxV, yTickCount]);
 
   const xTicks = useMemo(() => {
     if (!domainT) return [];
@@ -433,9 +444,10 @@ export function TimeSeriesChart({
     const rows = series
       .map(s => ({ id: s.id, name: s.name, color: s.color, point: nearestPoint(s.points, hoverT, maxGapMs) }))
       .filter((r): r is { id: string; name: string; color: string; point: NonNullable<typeof r.point> } => r.point !== null);
-    if (rows.length === 0) return null;
-    return { t: rows[0].point.t, rows };
-  }, [hoverT, series, maxGapMs]);
+    const band = bands?.find(b => b.label !== undefined && hoverT >= b.startT && hoverT <= b.endT) ?? null;
+    if (rows.length === 0 && band === null) return null;
+    return { t: rows[0]?.point.t ?? hoverT, rows, band };
+  }, [hoverT, series, maxGapMs, bands]);
 
   const { tooltipRef, trackCursor } = useChartHoverTooltip(wrapRef, tooltip !== null);
 
@@ -948,7 +960,7 @@ export function TimeSeriesChart({
           </ChartTooltipHeader>
           {!hideSeriesRows && tooltip.rows.map(row => (
             <ChartTooltipRow key={row.id} color={row.color} name={row.name}>
-              {singleValueTooltip ? (
+              {singleValueTooltip || avgLabel === undefined || maxLabel === undefined ? (
                 <ChartTooltipVal>{valueFormat(row.point.avg)}</ChartTooltipVal>
               ) : (
                 <>
@@ -958,6 +970,11 @@ export function TimeSeriesChart({
               )}
             </ChartTooltipRow>
           ))}
+          {tooltip.band && (
+            <ChartTooltipRow color={tooltip.band.color} name={tooltip.band.label}>
+              {tooltip.band.detail !== undefined && <ChartTooltipVal>{tooltip.band.detail}</ChartTooltipVal>}
+            </ChartTooltipRow>
+          )}
           {tooltipExtra?.(tooltip.t)}
         </ChartHoverTooltip>
       )}

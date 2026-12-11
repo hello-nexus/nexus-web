@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionCapture } from './GameReports';
 import type { FpsSession, GameReport, GameReportSummary } from '../../../api/fps';
@@ -10,9 +10,9 @@ vi.mock('../../../api/fps', () => ({
   deleteGameReport: (id: string) => deleteGameReportMock(id),
 }));
 
-const saveBlobToFileMock = vi.fn();
-vi.mock('../../../lib/saveFile', () => ({
-  saveBlobToFile: (blob: Blob, name: string) => saveBlobToFileMock(blob, name),
+const exportSessionReportMock = vi.fn();
+vi.mock('./exportReport/exportSessionReport', () => ({
+  exportSessionReport: (input: unknown) => exportSessionReportMock(input),
 }));
 
 let retentionDays = 7;
@@ -100,20 +100,26 @@ describe('SessionCapture', () => {
     expect(screen.queryByRole('button', { name: 'frames.viewInMonitoring' })).not.toBeInTheDocument();
   });
 
-  it('shows the stats as label/value rows in the chosen temperature unit, and exports CSV', async () => {
+  it('shows the stats as label/value rows in the chosen temperature unit, and exports the report', async () => {
     renderCapture();
 
     expect(await screen.findByText('176°F')).toBeInTheDocument();
     expect(screen.getByText('frames.reports.stat.maxCpuTemp')).toBeInTheDocument();
     expect(screen.getByText('144')).toBeInTheDocument();
-    expect(screen.getByText('frames.reports.awayNote')).toBeInTheDocument();
+    expect(screen.queryByText('frames.reports.awayNote')).not.toBeInTheDocument();
     expect(fetchGameReportMock).toHaveBeenCalledWith(summary.id);
     expect(screen.queryByText(FALLBACK)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'frames.reports.export' }));
-    const [blob, name] = saveBlobToFileMock.mock.calls[0] as [Blob, string];
-    expect(name).toBe('Test-Game-2026-12-07.csv');
-    expect(await blob.text()).toContain('fps');
+    await waitFor(() => expect(exportSessionReportMock).toHaveBeenCalledTimes(1));
+    expect(exportSessionReportMock.mock.calls[0][0]).toMatchObject({ gameName: 'Test Game', reportId: summary.id, session: fpsSession });
+  });
+
+  it('says so when the report could not be exported', async () => {
+    exportSessionReportMock.mockRejectedValueOnce(new Error('viewer missing'));
+    renderCapture();
+    fireEvent.click(await screen.findByRole('button', { name: 'frames.reports.export' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('frames.reports.exportFailed');
   });
 
   it('adds display mode and frame cap to the stats block from the session data', async () => {
@@ -128,6 +134,53 @@ describe('SessionCapture', () => {
     await screen.findByText('176°F');
     expect(screen.getByText('frames.session.displayMode').nextSibling).toHaveTextContent('frames.session.windowed');
     expect(screen.getByText('frames.session.frameCap').nextSibling).toHaveTextContent('steam.fps.capped');
+  });
+
+  it('lays out frame rate full width above a grid that starts with frametime', async () => {
+    fetchGameReportMock.mockResolvedValue({
+      ...report,
+      series: {
+        ...report.series,
+        frametime: [8.3, 8.5, 9], 'frametime.max': [12, 14, 20],
+        'cpu.load': [10, 20, 30], 'ram.used': [8192, 8192, 8192],
+        'gpu.vram': [4096, 4096, 4096],
+      },
+    });
+    renderCapture();
+    await screen.findByText('176°F');
+    const inGrid = (title: string) => screen.getByText(title).closest('[class*="reportGrid"]') !== null;
+
+    expect(inGrid('frames.reports.chart.fps')).toBe(false);
+    const gridTitles = ['settings.perfOverlay.item.frametime', 'frames.reports.chart.load', 'frames.reports.chart.temp', 'frames.reports.chart.memory'];
+    for (const title of gridTitles) expect(inGrid(title)).toBe(true);
+    const fps = screen.getByText('frames.reports.chart.fps');
+    const nodes = gridTitles.map(title => screen.getByText(title));
+    expect(fps.compareDocumentPosition(nodes[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    nodes.slice(1).forEach((n, i) => expect(nodes[i].compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+    // Series with no data stay hidden.
+    expect(screen.queryByText('frames.reports.chart.clock')).not.toBeInTheDocument();
+  });
+
+  it('gives every chart the same plot left edge, sized to the widest axis label', async () => {
+    fetchGameReportMock.mockResolvedValue({
+      ...report,
+      series: { fps: [140, 150, 160], 'cpu.load': [10, 20, 30], 'cpu.clock': [4000, 4250, 4500], 'ram.used': [100000, 200000, 400000] },
+    });
+    const { container } = renderCapture();
+    await screen.findByText('frames.reports.chart.fps');
+    const edges = Array.from(container.querySelectorAll('svg'))
+      .map(svg => svg.querySelector('line[stroke="var(--border)"]')?.getAttribute('x1'))
+      .filter((x): x is string => x !== undefined && x !== null);
+    expect(edges.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(edges).size).toBe(1);
+    expect(Number(edges[0])).toBeGreaterThan(56);
+  });
+
+  it('omits the frametime chart for an older report without that series', async () => {
+    renderCapture();
+    await screen.findByText('176°F');
+    expect(screen.queryByText('settings.perfOverlay.item.frametime')).not.toBeInTheDocument();
+    expect(screen.getByText('frames.reports.chart.fps')).toBeInTheDocument();
   });
 
   it('asks the parent to delete the recording from the action bar', async () => {

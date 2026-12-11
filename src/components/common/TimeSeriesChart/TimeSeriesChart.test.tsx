@@ -760,6 +760,82 @@ describe('TimeSeriesChart', () => {
     });
   });
 
+  describe('band hover label', () => {
+    const hoverRows = (bands: { startT: number; endT: number; label?: string; detail?: string }[]) => {
+      const { container } = render(<TimeSeriesChart series={makeSeries()} {...baseProps} bands={bands} />);
+      const svg = container.querySelector('svg')!;
+      vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({
+        left: 0, top: 0, width: 440, height: 260, right: 440, bottom: 260, x: 0, y: 0, toJSON: () => ({}),
+      });
+      fireEvent.mouseMove(svg, { clientX: 60 });
+      return Array.from(container.querySelectorAll('[class*="tooltipRow"]')).map(r => r.textContent);
+    };
+
+    it('adds a labelled row with its detail while the cursor is inside the band', () => {
+      expect(hoverRows([{ startT: 0, endT: 1e15, label: 'Outside the game', detail: '2m' }])).toContain('Outside the game2m');
+    });
+
+    it('still shows the tooltip over a labelled band where no series point is near', () => {
+      const { container } = render(
+        <TimeSeriesChart series={makeSeries()} {...baseProps} domain={[0, 1000 * HOUR]} bands={[{ startT: 0, endT: 1000 * HOUR, label: 'Outside the game' }]} />,
+      );
+      const svg = container.querySelector('svg')!;
+      vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({
+        left: 0, top: 0, width: 440, height: 260, right: 440, bottom: 260, x: 0, y: 0, toJSON: () => ({}),
+      });
+      fireEvent.mouseMove(svg, { clientX: 400 });
+      const rows = Array.from(container.querySelectorAll('[class*="tooltipRow"]')).map(r => r.textContent);
+      expect(rows).toEqual(['Outside the game']);
+    });
+
+    it('adds nothing for a band without a label or one the cursor is outside', () => {
+      expect(hoverRows([{ startT: 0, endT: 1e15 }]).join('|')).not.toContain('Outside');
+      expect(hoverRows([{ startT: 1e14, endT: 1e15, label: 'Outside the game' }]).join('|')).not.toContain('Outside');
+    });
+  });
+
+  describe('y-axis lane width', () => {
+    const plotLeft = (valueFormat: (v: number) => string) => {
+      const { container } = render(<TimeSeriesChart series={makeSeries()} {...baseProps} valueFormat={valueFormat} />);
+      return Number(container.querySelector('line[stroke="var(--border)"]')!.getAttribute('x1'));
+    };
+
+    it('keeps the default lane for short labels', () => {
+      expect(plotLeft(v => `${Math.round(v)}C`)).toBe(56);
+    });
+
+    it('honors a shared minimum lane on the left axis', () => {
+      const { container } = render(<TimeSeriesChart series={makeSeries()} {...baseProps} minLeftGutterPx={90} />);
+      expect(container.querySelector('line[stroke="var(--border)"]')!.getAttribute('x1')).toBe('90');
+    });
+
+    it('widens the lane so a long tick label is not cropped', () => {
+      expect(plotLeft(v => `${Math.round(v)}.0 ms and more`)).toBeGreaterThan(56);
+    });
+  });
+
+  describe('omitted avg/max labels', () => {
+    const hover = (props: { avgLabel?: string; maxLabel?: string }) => {
+      const { container } = render(<TimeSeriesChart series={makeSeries()} valueFormat={baseProps.valueFormat} xTickFormat={baseProps.xTickFormat} {...props} />);
+      const svg = container.querySelector('svg')!;
+      vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({
+        left: 0, top: 0, width: 440, height: 260, right: 440, bottom: 260, x: 0, y: 0, toJSON: () => ({}),
+      });
+      fireEvent.mouseMove(svg, { clientX: 60 });
+      return container.querySelectorAll('[class*="tooltipRow"]')[0].textContent;
+    };
+
+    it('renders one value per row when both labels are omitted', () => {
+      expect(hover({})).toBe('CPU40C');
+    });
+
+    it('still renders Avg and Max when both labels are passed', () => {
+      const text = hover({ avgLabel: 'Avg', maxLabel: 'Max' });
+      expect(text).toContain('Avg');
+      expect(text).toContain('Max');
+    });
+  });
+
   describe('singleValueTooltip', () => {
     it('renders one value per series row, with no avg/max labels, when set', () => {
       const { container } = render(<TimeSeriesChart series={makeSeries()} {...baseProps} singleValueTooltip />);
