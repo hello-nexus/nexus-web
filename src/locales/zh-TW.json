@@ -57,7 +57,7 @@
   "account.billing.price.month": "每月 {price}",
   "account.billing.price.year": "每年 {price}",
   "account.billing.pro.activePitch": "您的方案包含 Nexus Pro 的所有功能。",
-  "account.billing.pro.pitch": "升級至在雲端執行、無需任何設定的 AI 助理。",
+  "account.billing.pro.pitch": "藉由進階功能，充分發揮 Nexus 的潛力。",
   "account.billing.pro.wingman.allowance": "包含每月使用額度。",
   "account.billing.pro.wingman.description": "託管式 AI 助理。可以請它個人化燈光、調整散熱、排除問題並製作小工具。它在雲端執行，因此不必下載模型，也不需要 GPU，任何電腦都能使用。",
   "account.billing.refresh": "重新整理",

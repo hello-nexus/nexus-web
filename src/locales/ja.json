@@ -57,7 +57,7 @@
   "account.billing.price.month": "月額 {price}",
   "account.billing.price.year": "年額 {price}",
   "account.billing.pro.activePitch": "ご契約のプランには Nexus Pro のすべてが含まれています。",
-  "account.billing.pro.pitch": "設定不要で、クラウドで動作する AI アシスタントにステップアップしましょう。",
+  "account.billing.pro.pitch": "プレミアム機能で Nexus をもっと活用しましょう。",
   "account.billing.pro.wingman.allowance": "毎月の利用枠が含まれます。",
   "account.billing.pro.wingman.description": "ホスト型の AI アシスタントです。ライティングの個性化、冷却の調整、問題の解決、ウィジェットの作成を任せられます。クラウドで動作するため、モデルのダウンロードも GPU も不要で、どの PC でも使えます。",
   "account.billing.refresh": "更新",

@@ -57,7 +57,7 @@
   "account.billing.price.month": "월 {price}",
   "account.billing.price.year": "연 {price}",
   "account.billing.pro.activePitch": "구독 중인 플랜에 Nexus Pro의 모든 기능이 포함되어 있습니다.",
-  "account.billing.pro.pitch": "설정 없이 클라우드에서 실행되는 AI 어시스턴트로 업그레이드하세요.",
+  "account.billing.pro.pitch": "프리미엄 기능으로 Nexus를 더 폭넓게 활용하세요.",
   "account.billing.pro.wingman.allowance": "월간 사용 한도가 포함되어 있습니다.",
   "account.billing.pro.wingman.description": "호스팅형 AI 어시스턴트입니다. 조명 개인화, 쿨링 조정, 문제 해결, 위젯 제작을 맡길 수 있습니다. 클라우드에서 실행되므로 모델을 내려받거나 GPU가 있을 필요 없이 어떤 PC에서나 사용할 수 있습니다.",
   "account.billing.refresh": "새로 고침",
