@@ -1,4 +1,5 @@
 import { Card } from '../Card/Card';
+import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 import styles from './StatTile.module.scss';
 
 /**
@@ -6,12 +7,27 @@ import styles from './StatTile.module.scss';
  * drilldown, Frames' game detail) - a bounded Card per stat, matching the
  * benchmark results page's subsystem cards. One shared component so every
  * stat-tile grid in the app reads identically.
+ *
+ * `heading` adds a caption above the value. `clamp` keeps the tile one height
+ * whatever the text: the value stays on one line and the label is cut at two
+ * lines, with the full label in a hover tooltip (community-sourced names make
+ * the length unbounded). `onClick` makes the tile a keyboard-reachable button.
  */
-export function StatTile({ label, value, valueColor }: { label: string; value: string; valueColor?: string }) {
+export function StatTile({ label, value, valueColor, heading, clamp, onClick, className }: {
+  label: string;
+  value: string;
+  valueColor?: string;
+  heading?: string;
+  clamp?: boolean;
+  onClick?: () => void;
+  className?: string;
+}) {
+  const labelNode = <span className={`${styles.statTileLabel} ${clamp ? styles.clamped : ''}`}>{label}</span>;
   return (
-    <Card compact className={styles.statTile}>
-      <span className={styles.statTileValue} style={valueColor ? { color: valueColor } : undefined}>{value}</span>
-      <span className={styles.statTileLabel}>{label}</span>
+    <Card compact className={`${styles.statTile} ${clamp ? styles.fixed : ''} ${className ?? ''}`} onClick={onClick}>
+      {heading && <span className={styles.statTileHeading}>{heading}</span>}
+      <span className={`${styles.statTileValue} ${clamp ? styles.valueOneLine : ''}`} style={valueColor ? { color: valueColor } : undefined}>{value}</span>
+      {clamp ? <HoverTooltip body={label}>{labelNode}</HoverTooltip> : labelNode}
     </Card>
   );
 }

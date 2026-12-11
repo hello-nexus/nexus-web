@@ -13,3 +13,32 @@
   @include text-caption;
   color: var(--text-dim);
 }
+
+.statTileHeading {
+  @include text-caption;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+// One height for every tile in a grid, whatever the label length.
+.fixed {
+  min-height: 8.5rem;
+  min-width: 0;
+}
+
+.valueOneLine {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
