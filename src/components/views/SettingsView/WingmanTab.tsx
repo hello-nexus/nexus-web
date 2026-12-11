@@ -50,8 +50,6 @@ export function WingmanTab({ settings, serviceOnline, onOpenBilling }: WingmanTa
             assistant={assistant}
             serviceOnline={serviceOnline}
             onStatus={apply}
-            effort={status.effort}
-            onEffort={(effort) => { void setConfig({ effort }); }}
           />
         )}
       >

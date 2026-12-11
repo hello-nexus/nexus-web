@@ -1,10 +1,45 @@
 // Held in memory only: the intent has to survive the trip to Account > Billing (sign-in, checkout) inside one
 // session, and must never outlive it or reach disk.
-let pending = false;
+const INTENT_TTL_MS = 30 * 60 * 1000;
+// The hop from the reveal to the mounted setup is short; a longer arrival could hijack a later visit.
+const ARRIVAL_TTL_MS = 2 * 60 * 1000;
+
+let intentAt: number | null = null;
+let arrivalAt: number | null = null;
+
+const live = (at: number | null, ttl: number, now: number) => at !== null && now - at < ttl;
 
 /** The user chose Wingman Pro in the Wingman setup and left to sign in or subscribe. */
-export function markWingmanProIntent(): void { pending = true; }
+export function markWingmanProIntent(now = Date.now()): void { intentAt = now; }
 
-export function hasWingmanProIntent(): boolean { return pending; }
+export function hasWingmanProIntent(now = Date.now()): boolean { return live(intentAt, INTENT_TTL_MS, now); }
 
-export function clearWingmanProIntent(): void { pending = false; }
+/** Drops the choice and any pending arrival. */
+export function clearWingmanProIntent(): void { intentAt = null; arrivalAt = null; }
+
+export function clearWingmanProArrival(): void { arrivalAt = null; }
+
+/** Turns a live intent into an arrival at the Wingman setup; true when there was one to turn. */
+export function convertWingmanProIntentToArrival(now = Date.now()): boolean {
+  const had = hasWingmanProIntent(now);
+  intentAt = null;
+  arrivalAt = had ? now : null;
+  return had;
+}
+
+/** True for the setup that opens right after a sign-in or subscribe that began there. */
+export function hasWingmanProArrival(now = Date.now()): boolean { return live(arrivalAt, ARRIVAL_TTL_MS, now); }
+
+/** What a change of the signed-in account does to a held intent. */
+export function stepIntentAccount(prev: string | null, next: string | null, intent: boolean): 'route' | 'clear' | 'none' {
+  if (prev === next || !intent) return 'none';
+  return prev === null ? 'route' : 'clear';
+}
+
+interface IntentBilling { status: string; embed?: unknown; waiting?: unknown; pro?: boolean }
+
+/** True when a checkout that was open or awaited has closed without the account turning Pro. */
+export function checkoutAbandoned(prev: IntentBilling, next: IntentBilling): boolean {
+  if (prev.status !== 'on' || next.status !== 'on' || next.pro || next.embed || next.waiting) return false;
+  return Boolean(prev.embed || prev.waiting);
+}

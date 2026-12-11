@@ -18,15 +18,13 @@ const assistant: AiAssistantStatus = {
 beforeEach(() => { vi.clearAllMocks(); });
 
 describe('WingmanLocalModelEffort', () => {
-  it('lists installed models, selects the chosen one, and says effort belongs to Cloud', async () => {
+  it('lists installed models, selects the chosen one, and shows no effort control, since Wingman Local ignores effort', async () => {
     vi.mocked(selectActiveModel).mockResolvedValue({ kind: 'ok', status: { ...assistant, activeModel: 'b' } });
     const onStatus = vi.fn();
-    const onEffort = vi.fn();
-    render(<WingmanLocalModelEffort assistant={assistant} serviceOnline onStatus={onStatus} effort="medium" onEffort={onEffort} />);
+    render(<WingmanLocalModelEffort assistant={assistant} serviceOnline onStatus={onStatus} />);
 
-    expect(screen.getByText('wingman.effort.localHint')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('radio', { name: 'wingman.effort.high' }));
-    expect(onEffort).toHaveBeenCalledWith('high');
+    expect(screen.queryByRole('radio', { name: 'wingman.effort.high' })).not.toBeInTheDocument();
+    expect(screen.queryByText('wingman.effort.localHint')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'wingman.picker.model' }));
     fireEvent.click(await screen.findByRole('option', { name: 'Beta' }));
     await waitFor(() => expect(selectActiveModel).toHaveBeenCalledWith('b'));

@@ -1,7 +1,5 @@
 @use '../../../../styles/text' as *;
-
-// The badge artwork's golds, as tints: they sit over the themed surface, so the hero reads on light and dark skins.
-$gold: #e2b84e;
+@use '../../../../styles/proGold' as *;
 
 .hero {
   display: flex;

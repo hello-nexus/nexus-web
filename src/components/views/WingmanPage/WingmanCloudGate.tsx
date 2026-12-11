@@ -15,6 +15,8 @@ interface WingmanCloudGateProps {
   variant?: 'notice' | 'card';
   /** Called as Subscribe starts a checkout, before it opens. */
   onSubscribeStart?: () => void;
+  /** Called when the checkout could not start. */
+  onSubscribeFailed?: () => void;
 }
 
 /**
@@ -22,7 +24,7 @@ interface WingmanCloudGateProps {
  * the account may subscribe and one plan carries Wingman Pro, and a checkout already open in the browser
  * shows its wait here. Everything else falls back to the plain notice.
  */
-export function WingmanCloudGate({ unavailable, onOpenBilling, variant, onSubscribeStart }: WingmanCloudGateProps) {
+export function WingmanCloudGate({ unavailable, onOpenBilling, variant, onSubscribeStart, onSubscribeFailed }: WingmanCloudGateProps) {
   const { t, language } = useTranslation();
   const { dateFormat } = useUnitPrefs();
   const { access, controller } = useAppBilling();
@@ -48,7 +50,7 @@ export function WingmanCloudGate({ unavailable, onOpenBilling, variant, onSubscr
     setError(null);
     const res = await controller.checkout(plan);
     setBusy(false);
-    if (res && !res.ok) setError(billingErrorMessage(t, res));
+    if (res && !res.ok) { onSubscribeFailed?.(); setError(billingErrorMessage(t, res)); }
   };
 
   return (

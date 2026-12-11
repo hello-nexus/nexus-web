@@ -1,7 +1,5 @@
 @use '../../../styles/text' as *;
-
-// The Nexus Pro badge artwork's gold, as in the Billing offer.
-$gold: #e2b84e;
+@use '../../../styles/proGold' as *;
 
 // Centered in the page. One grid shared by both choices keeps each comparison row level across the
 // two columns (no subgrid on Chromium 83); the cells are the card backgrounds.

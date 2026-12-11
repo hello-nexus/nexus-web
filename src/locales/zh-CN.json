@@ -7341,7 +7341,6 @@
   "wingman.cost.total": "总费用 {cost}",
   "wingman.debug": "调试",
   "wingman.effort.high": "高",
-  "wingman.effort.localHint": "投入程度适用于 Wingman Pro，本地模型会忽略它。",
   "wingman.effort.low": "低",
   "wingman.effort.medium": "中",
   "wingman.empty": "这里还没有内容。请在下方向 Wingman 提问。",

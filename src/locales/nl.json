@@ -7341,7 +7341,6 @@
   "wingman.cost.total": "Totale kosten {cost}",
   "wingman.debug": "Debug",
   "wingman.effort.high": "Hoog",
-  "wingman.effort.localHint": "Inspanning geldt voor Wingman Pro. Lokale modellen negeren dit.",
   "wingman.effort.low": "Laag",
   "wingman.effort.medium": "Gemiddeld",
   "wingman.empty": "Nog niets hier. Stel hieronder een vraag aan Wingman.",

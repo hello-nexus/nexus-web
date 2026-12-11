@@ -1,7 +1,6 @@
 @use '../../../styles/text' as *;
+@use '../../../styles/proGold' as *;
 
-$gold: #e2b84e;
-$gold-light: #fff2bc;
 $enter: cubic-bezier(0.16, 1, 0.3, 1);
 $slam: cubic-bezier(0.6, 0.05, 0.95, 0.5);
 

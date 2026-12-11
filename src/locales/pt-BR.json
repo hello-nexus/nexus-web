@@ -7341,7 +7341,6 @@
   "wingman.cost.total": "Custo total {cost}",
   "wingman.debug": "Depuração",
   "wingman.effort.high": "Alto",
-  "wingman.effort.localHint": "O esforço se aplica ao Wingman Pro. Modelos locais o ignoram.",
   "wingman.effort.low": "Baixo",
   "wingman.effort.medium": "Médio",
   "wingman.empty": "Nada por aqui ainda. Pergunte algo ao Wingman abaixo.",

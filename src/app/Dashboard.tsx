@@ -137,7 +137,8 @@ import { AppBillingEmbed } from '../components/views/SettingsView/Account/AppBil
 import { ProActivationHost } from './ProActivationHost';
 import { requestLightingEffect } from '../lib/lightingIntent';
 import { OFFICIAL_BUILD } from '../lib/officialBuild';
-import { hasWingmanProIntent } from '../lib/wingmanProIntent';
+import { convertWingmanProIntentToArrival } from '../lib/wingmanProIntent';
+import { useWingmanProIntent } from '../lib/useWingmanProIntent';
 import styles from '../App.module.scss';
 
 const PORTAL_URL = 'https://hellonexus.com';
@@ -695,7 +696,8 @@ export function Dashboard() {
   // Signed out, the Account page shows its sign-in form on the same route and lands on Billing afterwards.
   const openBilling = useMemo(() => (OFFICIAL_BUILD ? () => navigate('system', 'account', 'billing') : undefined), [navigate]);
   // A subscribe that began in the Wingman setup returns there, where Wingman Pro switches on; any other lands on Billing.
-  const revealAfterPro = useMemo(() => (OFFICIAL_BUILD ? () => (hasWingmanProIntent() ? navigate('system', 'wingman') : navigate('system', 'account', 'billing')) : undefined), [navigate]);
+  const revealAfterPro = useMemo(() => (OFFICIAL_BUILD ? () => (convertWingmanProIntentToArrival() ? navigate('system', 'wingman') : navigate('system', 'account', 'billing')) : undefined), [navigate]);
+  useWingmanProIntent(cloudAccounts.activeAccountId, useCallback(() => navigate('system', 'wingman'), [navigate]));
   // Refresh before navigating, or the Account page mounts signed-out for one round trip.
   const handleAccountSignedIn = useCallback(async () => {
     setAccountSignInOpen(false);

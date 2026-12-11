@@ -3,8 +3,6 @@ import { Select } from '../../common/Select/Select';
 import { SettingRow } from '../../common/SettingRow/SettingRow';
 import { useToastSafe } from '../../common/Toast/Toast';
 import { selectActiveModel, type AiAssistantStatus } from '../../../api/aiIntegration';
-import type { WingmanEffort } from '../../../api/wingman';
-import { WingmanEffortChips } from '../WingmanPage/WingmanPicker';
 import { useTranslation } from '../../../lib/i18n';
 import styles from './SettingsView.module.scss';
 
@@ -12,12 +10,10 @@ interface WingmanLocalModelEffortProps {
   assistant: AiAssistantStatus;
   serviceOnline: boolean;
   onStatus: (next: AiAssistantStatus) => void;
-  effort: WingmanEffort;
-  onEffort: (effort: WingmanEffort) => void;
 }
 
-/** Model and effort inside Wingman Local: installed models set the active one, as the page picker does. */
-export function WingmanLocalModelEffort({ assistant, serviceOnline, onStatus, effort, onEffort }: WingmanLocalModelEffortProps) {
+/** The model inside Wingman Local: installed models set the active one, as the page picker does. */
+export function WingmanLocalModelEffort({ assistant, serviceOnline, onStatus }: WingmanLocalModelEffortProps) {
   const { t } = useTranslation();
   const { push } = useToastSafe();
   const [mutating, setMutating] = useState(false);
@@ -45,8 +41,6 @@ export function WingmanLocalModelEffort({ assistant, serviceOnline, onStatus, ef
           disabled={!serviceOnline || mutating || assistant.busy != null || options.length === 0}
           ariaLabel={t('wingman.picker.model')}
         />
-        <WingmanEffortChips effort={effort} onChange={onEffort} />
-        <p className={styles.note}>{t('wingman.effort.localHint')}</p>
       </div>
     </SettingRow>
   );

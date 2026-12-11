@@ -131,6 +131,17 @@ describe('WingmanCloudGate', () => {
     expect(screen.getByText(/^account\.billing\.firstCharge\.trial \{"days":"7"/)).toBeInTheDocument();
   });
 
+  it('reports the start and, when it is refused, the failure so a held Wingman Pro choice can be dropped', async () => {
+    await signIn(BILLING_ME_NONE);
+    backend.checkout.mockResolvedValue({ ok: false, status: 400, code: 'email_unverified' });
+    const onSubscribeStart = vi.fn();
+    const onSubscribeFailed = vi.fn();
+    render(<WingmanCloudGate unavailable={{ reason: 'not_entitled', resetsAt: null }} onSubscribeStart={onSubscribeStart} onSubscribeFailed={onSubscribeFailed} />);
+    await act(async () => { fireEvent.click(subscribeButton() as HTMLElement); });
+    expect(onSubscribeStart).toHaveBeenCalledTimes(1);
+    expect(onSubscribeFailed).toHaveBeenCalledTimes(1);
+  });
+
   it('shows why a start was refused and opens nothing', async () => {
     await signIn(BILLING_ME_NONE);
     backend.checkout.mockResolvedValue({ ok: false, status: 400, code: 'email_unverified' });

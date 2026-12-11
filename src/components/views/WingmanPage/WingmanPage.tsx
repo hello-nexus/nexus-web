@@ -45,7 +45,9 @@ import { WingmanCloudGate } from './WingmanCloudGate';
 import { useRefreshOnBillingChange, useWingmanCloud } from '../../../hooks/useWingmanCloud';
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
 import { LOCAL_PROVIDER_IDS } from './premiumProvider';
-import { markWingmanProIntent } from '../../../lib/wingmanProIntent';
+import { WINGMAN_CLOUD_FEATURE } from './wingmanCloud';
+import { useAppBilling } from '../../../lib/appBilling';
+import { clearWingmanProIntent, markWingmanProIntent } from '../../../lib/wingmanProIntent';
 import { appendExchange, formatCostUsd, modelForProvider, modelNoticeKind, prependOlder, totalCostUsd } from './wingmanUtils';
 import styles from './WingmanPage.module.scss';
 
@@ -76,6 +78,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   // A finished ask spent Wingman Pro allowance, so the meter reads again with the stream.
   const { status, pending, refresh, setConfig } = useWingmanStatus(serviceOnline, () => { void catchUpRef.current?.(); void cloudRefreshRef.current?.(); });
   const cloud = useWingmanCloud(OFFICIAL_BUILD && serviceOnline, status);
+  const { access: billingAccess } = useAppBilling();
+  const entitled = billingAccess.status === 'on' && billingAccess.me.features.includes(WINGMAN_CLOUD_FEATURE);
   useEffect(() => { cloudRefreshRef.current = cloud.refresh; });
   useRefreshOnBillingChange(cloud.billingReadAt, refresh);
   const asker = useWingmanAsk();
@@ -509,12 +513,13 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
           serviceOnline={serviceOnline}
           onEnable={ensureEnabled}
           onChooseLocal={chooseLocal}
-          onConfigChange={(patch) => { void setConfig(patch); }}
           onLocalReady={() => { void refreshLocalSetup(); void switchToLocal(); }}
           resumeLocal={setupResuming}
           onChooseProvider={(patch) => { void setConfig(patch).then(() => setChoosing(false)); }}
           onCancel={choosing && status.available ? () => setChoosing(false) : undefined}
-          cloudBlocked={cloud.unavailable ? <WingmanCloudGate unavailable={cloud.unavailable} onOpenBilling={cloud.canOpenBilling && onOpenBilling ? () => { markWingmanProIntent(); onOpenBilling(); } : undefined} onSubscribeStart={markWingmanProIntent} variant="card" /> : undefined}
+          cloudBlocked={cloud.unavailable ? <WingmanCloudGate unavailable={cloud.unavailable} onOpenBilling={cloud.canOpenBilling && onOpenBilling ? () => { markWingmanProIntent(); onOpenBilling(); } : undefined} onSubscribeStart={markWingmanProIntent} onSubscribeFailed={clearWingmanProIntent} variant="card" /> : undefined}
+          entitled={entitled}
+          onRefreshStatus={refresh}
         />
       ) : (
         <div className={styles.body}>

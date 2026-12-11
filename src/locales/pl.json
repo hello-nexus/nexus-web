@@ -7400,7 +7400,6 @@
   "wingman.cost.total": "Łączny koszt {cost}",
   "wingman.debug": "Debugowanie",
   "wingman.effort.high": "Wysoki",
-  "wingman.effort.localHint": "Wysiłek dotyczy Wingman Pro. Modele lokalne go ignorują.",
   "wingman.effort.low": "Niski",
   "wingman.effort.medium": "Średni",
   "wingman.empty": "Na razie nic tu nie ma. Zadaj Wingmanowi pytanie poniżej.",
