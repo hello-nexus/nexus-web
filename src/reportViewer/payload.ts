@@ -108,6 +108,10 @@ export interface ReportPayload {
  */
 export const VIEWER_STRING_KEYS: readonly string[] = [
   'chart.addEvent',
+  'chart.candle.close',
+  'chart.candle.high',
+  'chart.candle.low',
+  'chart.candle.open',
   'chart.waiting',
   'common.tabs.scrollLeft',
   'common.tabs.scrollRight',
