@@ -1,12 +1,12 @@
 import { useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, within, fireEvent, waitFor } from '@testing-library/react';
 import { MonitoringPage } from './MonitoringPage';
 import type { GpuComponent } from '../../../lib/gpuResolver';
 import type { AppWindowSeries } from '../../../api/monitoringHistoryApps';
 import type { MetricHistorySeries } from '../../../api/monitoringHistory';
 import { formatSelectedFrameTime } from './page/metricHistoryHelpers';
-import { requestOpenMonitoringRange } from './monitoringRangeNav';
+import { requestOpenMonitoringRange, stageMonitoringView } from './monitoringRangeNav';
 
 // The mocked useMetricHistory below fixes domain at [0, 1] and no test here
 // pins a click, so resolveSelectedFrame always lands on domain[1] (1ms) -
@@ -287,6 +287,32 @@ describe('MonitoringPage', () => {
     unmount();
     render(page);
     expect(onChartDragSelect).toHaveBeenCalledTimes(1);
+    historyOverride = {};
+  });
+
+  it('opens on a staged window and app without turning the FPS overlay on', () => {
+    const onChartDragSelect = vi.fn();
+    historyOverride = { onChartDragSelect };
+    fpsOverlayState = false;
+    updateMock.mockClear();
+    const now = Date.now();
+    stageMonitoringView({ from: now - 7 * 86_400_000, to: now, app: 'Unity' }, now);
+    render(<MonitoringPage serviceOnline={true} connectionState="online" tab="cpu" onTabChange={() => {}} />);
+    expect(onChartDragSelect).toHaveBeenCalledWith(now - 7 * 86_400_000, now);
+    expect(screen.getByTestId('process-detail-panel')).toHaveTextContent('detail:Unity');
+    expect(updateMock).not.toHaveBeenCalledWith({ monitoringFpsOverlayEnabled: true });
+    historyOverride = {};
+  });
+
+  it('reframes an already open page when a view is staged', () => {
+    const onChartDragSelect = vi.fn();
+    historyOverride = { onChartDragSelect };
+    render(<MonitoringPage serviceOnline={true} connectionState="online" tab="cpu" onTabChange={() => {}} />);
+    expect(onChartDragSelect).not.toHaveBeenCalled();
+    const now = Date.now();
+    act(() => stageMonitoringView({ from: now - 86_400_000, to: now, app: 'Chrome' }, now));
+    expect(onChartDragSelect).toHaveBeenCalledWith(now - 86_400_000, now);
+    expect(screen.getByTestId('process-detail-panel')).toHaveTextContent('detail:Chrome');
     historyOverride = {};
   });
 

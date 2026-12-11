@@ -5,6 +5,9 @@ import type { Section } from '../hooks/useRoute';
 import type { CommandHost } from './types';
 import { CommandPaletteCtx, type PaletteController } from './CommandPaletteContext';
 import { useSearchAnchorScroller } from './scroll';
+import { fireSearchSignal } from './signals';
+import { onOpenPlace } from '../sandbox/appOpenPlace';
+import { performWingmanOpen } from '../components/views/WingmanPage/wingmanDestinations';
 import './searchHighlight.css';
 
 interface Props {
@@ -64,6 +67,8 @@ export function CommandPaletteProvider({ navigate, onPairPhone, children }: Prop
     goSection: (section) => navigate(section as Section),
     pairPhone: onPairPhone,
   }), [navigate, onPairPhone]);
+
+  useEffect(() => onOpenPlace((req) => { performWingmanOpen(host, req.place, req.params, fireSearchSignal); }), [host]);
 
   const controller = useMemo<PaletteController>(
     () => ({ isOpen, open, close, toggle, host }),

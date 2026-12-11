@@ -6841,6 +6841,23 @@
         "entry": "notify.show"
       },
       "topic": false
+    },
+    {
+      "name": "nexus.open",
+      "kind": "write",
+      "origin": "service",
+      "args": "`{ place: string, with?: object }`",
+      "argKeys": [
+        "place",
+        "with"
+      ],
+      "result": "`{ ok, place?, with?, message? }`",
+      "notes": "Opens a page of Nexus in the window the app runs in, optionally framed on what the user is looking at. `place` is `lighting`, `lighting.studio`, `cooling`, `monitoring`, `diagnostics`, `frames`, `profiles`, `screentime`, `devices`, `settings` or `settings.wingman`; anything else returns `message: \"unknown place\"` and opens nothing. `with` is optional and takes only these keys, each a string (a number is accepted for text): `monitoring` takes `metric` (`cpu`, `gpu`, `memory`, `storage` or `network`), `range` (`90m`, `24h`, `7d` or `2w`, back from now), `from` and `to` (ISO times, used when there is no `range`; `from` alone runs to now) and `app` (an app name exactly as the Monitoring process list shows it, which the page then selects); `diagnostics` takes `section` (`summary`, `thermals`, `storage`, `memory` or `system`); `cooling` takes `fan` (a fan channel `id` from `cooling.state`); `frames` takes `game` (a game key from `fps.sessions`); `settings` takes `section` (`general`, `appearance`, `lighting-cooling`, `monitoring`, `hotkeys`, `privacy` or `wingman`). Other keys, bad values and values over 120 characters are dropped, never an error: the page still opens. `result.place` and `result.with` are what Nexus kept. It does not need a confirmation, but an app gets 6 a minute: more come back with `message: \"rate limit exceeded\"`. It only moves the Nexus window, it changes nothing. Desktop only: an app running on a paired phone gets the rule 8 refusal (`null`).",
+      "requiredGrant": {
+        "capability": "dispatch",
+        "entry": "nexus.open"
+      },
+      "topic": false
     }
   ],
   "topics": [

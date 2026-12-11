@@ -50,6 +50,7 @@ export const KNOWN_DISPATCH_ACTIONS: readonly string[] = [
   'media.seek',
   'media.setVolume',
   'media.transport',
+  'nexus.open',
   'notify.show',
   'obs.setScene',
   'obs.status',

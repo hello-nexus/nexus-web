@@ -29,7 +29,7 @@ import { PrivacyHistoryModal } from './page/PrivacyHistoryModal';
 import { MonitoringEventsModal } from './page/MonitoringEventsModal';
 import { useEventKindVisibility } from './page/useEventKindVisibility';
 import { eventTooltipText } from './page/monitoringEventLabels';
-import { takeMonitoringRange } from './monitoringRangeNav';
+import { onMonitoringStaged, takeMonitoringApp, takeMonitoringRange } from './monitoringRangeNav';
 import { useMonitoringEvents } from '../../../hooks/useMonitoringEvents';
 import { useFpsSessionsInRange } from '../../../hooks/useFpsSessionsInRange';
 import { createCustomEvent, deleteCustomEvent, type TimelineEvent } from '../../../api/monitoringEvents';
@@ -79,7 +79,7 @@ export function MonitoringPage({ serviceOnline, connectionState, tab: urlTab, on
   // already-selected row again (a toggle - closes the sidebar and clears the
   // chart overlay/row highlight exactly like the close button), or selecting
   // a different row.
-  const [selectedProcess, setSelectedProcess] = useState<string | null>(null);
+  const [selectedProcess, setSelectedProcess] = useState<string | null>(() => takeMonitoringApp());
   const handleSelectProcess = useCallback((name: string) => {
     setSelectedProcess(prev => (prev === name ? null : name));
   }, []);
@@ -172,8 +172,18 @@ export function MonitoringPage({ serviceOnline, connectionState, tab: urlTab, on
   const { onChartDragSelect, retentionKnown } = history;
   // The range is applied only once the retention is known, so the box and the
   // strip are framed against the same limit instead of the legacy fallback.
-  const [pendingRange] = useState(() => takeMonitoringRange());
+  const [pendingRange, setPendingRange] = useState(() => takeMonitoringRange());
   const pendingRangeAppliedRef = useRef(false);
+  // A view staged while this page is already open (Wingman over Monitoring) reframes it in place.
+  useEffect(() => onMonitoringStaged(() => {
+    const range = takeMonitoringRange();
+    if (range) {
+      pendingRangeAppliedRef.current = false;
+      setPendingRange(range);
+    }
+    const app = takeMonitoringApp();
+    if (app) setSelectedProcess(app);
+  }), []);
   useEffect(() => {
     if (!pendingRange || pendingRangeAppliedRef.current || !(retentionKnown || history.error)) return;
     pendingRangeAppliedRef.current = true;
@@ -182,7 +192,7 @@ export function MonitoringPage({ serviceOnline, connectionState, tab: urlTab, on
   // A range opened from a Frames session turns the FPS overlay on, once.
   const pendingRangeOverlayRef = useRef(false);
   useEffect(() => {
-    if (!pendingRange || pendingRangeOverlayRef.current) return;
+    if (!pendingRange?.overlay || pendingRangeOverlayRef.current) return;
     pendingRangeOverlayRef.current = true;
     if (!fpsOverlayEnabled) update({ monitoringFpsOverlayEnabled: true });
   }, [pendingRange, fpsOverlayEnabled, update]);

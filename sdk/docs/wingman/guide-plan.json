@@ -38,11 +38,12 @@
     },
     {
       "name": "actions-system",
-      "summary": "args, result and notes of the system, focus, notification, screen time and Home Assistant actions",
+      "summary": "args, result and notes of the system, focus, notification, Nexus page opening, screen time and Home Assistant actions",
       "actionGroups": [
         "system",
         "focus",
         "notify",
+        "nexus",
         "screentime",
         "homeAssistant"
       ]

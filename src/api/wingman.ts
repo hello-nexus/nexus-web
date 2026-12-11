@@ -44,6 +44,8 @@ export interface WingmanOption {
   label: string;
   prompt?: string;
   open?: string;
+  /** Params for `open`, already whitelisted by the service. */
+  with?: Record<string, string>;
 }
 
 export interface WingmanStatus {

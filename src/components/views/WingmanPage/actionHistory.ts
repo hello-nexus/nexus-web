@@ -40,6 +40,30 @@ export function historyEntries(exchanges: readonly WingmanExchange[]): HistoryEn
   return out.sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));
 }
 
+/** Where a change shows up: the page and the context that frames it, or null when no page fits. */
+export function actionDestination(action: WingmanAction): { open: string; with?: Record<string, string> } | null {
+  switch (action.tool) {
+    case 'set_static_color':
+    case 'set_brightness':
+    case 'stop_lighting':
+    case 'apply_lighting_scenario':
+      return { open: 'lighting' };
+    case 'set_global_fan_speed':
+    case 'apply_cooling_preset':
+    case 'calibrate_fans':
+      return { open: 'cooling' };
+    case 'set_fan_curve': {
+      const outputs = action.args.outputs;
+      const fan = Array.isArray(outputs) && outputs.length === 1 ? text(outputs[0]) : null;
+      return fan ? { open: 'cooling', with: { fan } } : { open: 'cooling' };
+    }
+    case 'apply_profile':
+      return { open: 'profiles' };
+    default:
+      return null;
+  }
+}
+
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null);
 

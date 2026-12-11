@@ -2,6 +2,7 @@ import { postService } from '../api/service';
 import { downloadSupportBundle } from '../api/diagnostics';
 import { getRenderCapture } from './renderCapture';
 import { beginSwitchDispatch, PROFILE_SWITCH_ACTION } from './appDispatchIdle';
+import { OPEN_PLACE_ACTION, parseOpenPlaceAnswer, requestOpenPlace } from './appOpenPlace';
 import { askUser, dropConfirmsFor, needsConfirmation, type ConfirmOutcome } from './appConfirm';
 
 /** Host actions the web host performs itself because the result is a browser download. */
@@ -198,7 +199,12 @@ export function createAppDispatch({ appId, appName, allowed, onSupportBundleFail
           enqueueOrdered(`${appId}|${action}|${args.id as string}`, { send, settle: resolve }, args.live === true);
         });
       }
-      return await send();
+      const answer = await send();
+      if (action === OPEN_PLACE_ACTION && !renderCapture) {
+        const req = parseOpenPlaceAnswer(answer);
+        if (req) requestOpenPlace(req);
+      }
+      return answer;
     } finally {
       done();
     }

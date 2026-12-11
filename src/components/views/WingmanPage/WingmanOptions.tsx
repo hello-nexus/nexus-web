@@ -3,8 +3,7 @@ import { useTranslation } from '../../../lib/i18n';
 import type { WingmanOption } from '../../../api/wingman';
 import { Button } from '../../common/Button/Button';
 import { useCommandPaletteOptional } from '../../../search/CommandPaletteContext';
-import { fireSearchSignal } from '../../../search/signals';
-import { wingmanDestination } from './wingmanDestinations';
+import { openDestination, wingmanDestination } from './wingmanDestinations';
 import styles from './WingmanOptions.module.scss';
 
 interface WingmanOptionsProps {
@@ -23,12 +22,9 @@ export function WingmanOptions({ options, disabled, onPick, onOpened }: WingmanO
   // An open option with no known destination, or no navigation host (kiosk), would be a dead button.
   const shown = options.filter((o) => (o.prompt !== undefined && o.prompt !== '') || (o.open !== undefined && host !== null && wingmanDestination(o.open) !== null));
   if (shown.length === 0) return null;
-  const openDestination = (id: string) => {
-    const dest = wingmanDestination(id);
-    if (!dest || !host) return;
-    host.goView(dest.view, dest.subtab ?? null);
-    if (dest.signal) fireSearchSignal(dest.signal);
-    onOpened?.();
+  const openOption = (option: WingmanOption) => {
+    if (option.open === undefined || !host) return;
+    if (openDestination(host, option.open, option.with)) onOpened?.();
   };
   return (
     <div className={styles.options} role="group" aria-label={t('wingman.options')}>
@@ -40,7 +36,7 @@ export function WingmanOptions({ options, disabled, onPick, onOpened }: WingmanO
           block
           disabled={disabled && option.open === undefined}
           icon={option.open !== undefined ? <ArrowUpRight size={16} aria-hidden /> : undefined}
-          onClick={() => { if (option.open !== undefined) openDestination(option.open); else if (option.prompt) onPick(option.prompt); }}
+          onClick={() => { if (option.open !== undefined) openOption(option); else if (option.prompt) onPick(option.prompt); }}
         >
           {option.label}
         </Button>

@@ -5,6 +5,7 @@ import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { useTranslation } from '../../../lib/i18n';
 import { runWingmanAction, type WingmanExchange } from '../../../api/wingman';
 import { useToastSafe } from '../../common/Toast/Toast';
+import { ActionOpenButton } from './ActionOpenButton';
 import { describeAction, historyEntries, type HistoryEntry } from './actionHistory';
 import styles from './WingmanHistoryPanel.module.scss';
 
@@ -72,6 +73,7 @@ export function WingmanHistoryPanel({ exchanges, onNearEnd, onSelect }: WingmanH
               </button>
             </HoverTooltip>
             {running === entry.key && <Loader2 size={14} className={styles.spin} role="img" aria-label={t('wingman.history.running')} />}
+            <ActionOpenButton action={entry.action} />
             <button
               type="button"
               className={styles.jump}

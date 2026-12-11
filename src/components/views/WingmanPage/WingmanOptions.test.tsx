@@ -51,3 +51,23 @@ describe('WingmanOptions', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });
+
+describe('WingmanOptions with params', () => {
+  it('opens Monitoring on the metric tab with the staged window and app', async () => {
+    const { takeMonitoringApp, takeMonitoringRange } = await import('../../../panel/widgets/monitoring/monitoringRangeNav');
+    renderOptions([{ label: 'Unity CPU', open: 'monitoring', with: { metric: 'cpu', range: '7d', app: 'Unity' } }]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unity CPU' }));
+    expect(goView).toHaveBeenCalledWith('monitoring', 'cpu');
+    const range = takeMonitoringRange();
+    expect(range && range.to - range.from).toBe(7 * 86_400_000);
+    expect(takeMonitoringApp()).toBe('Unity');
+  });
+
+  it('still opens the page when the params are junk', () => {
+    renderOptions([{ label: 'Open settings', open: 'settings', with: { section: 'zzz' } }]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
+    expect(goView).toHaveBeenCalledWith('settings', null);
+  });
+});

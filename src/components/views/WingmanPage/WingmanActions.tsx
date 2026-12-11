@@ -5,6 +5,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { pluralKey } from '../../../lib/pluralKey';
 import { useWingmanDebug } from '../../../hooks/useWingmanDebug';
 import type { WingmanAction } from '../../../api/wingman';
+import { ActionOpenButton } from './ActionOpenButton';
 import { describeAction, isHistoryAction } from './actionHistory';
 import styles from './WingmanActions.module.scss';
 
@@ -38,7 +39,10 @@ export function WingmanActions({ actions }: { actions: readonly WingmanAction[] 
                   <span className={styles.summary}>{JSON.stringify(action.args)}</span>
                 </>
               ) : (
-                <span className={styles.summary}>{describeAction(t, action)}</span>
+                <>
+                  <span className={styles.summary}>{describeAction(t, action)}</span>
+                  <ActionOpenButton action={action} />
+                </>
               )}
             </li>
           ))}
