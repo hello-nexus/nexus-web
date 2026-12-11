@@ -1323,6 +1323,7 @@
   "devices.lianli-wireless.frameRateClipHint": "Quanti fotogrammi al secondo mostra lo schermo. Disattivato riproduce la clip alla sua frequenza originale.",
   "devices.lianli-wireless.identify": "Identifica",
   "devices.lianli-wireless.linkBusy": "Un'altra app sta usando il controller wireless. Chiudila per consentire la connessione di Nexus.",
+  "devices.lianli-wireless.linkBusyBy": "{app} o il suo servizio in background sta usando il controller wireless. Chiudi {app} e arresta il suo servizio in background per consentire la connessione di Nexus.",
   "devices.lianli-wireless.linkNoResponse": "Il controller è stato trovato ma non risponde. Ricollega il suo cavo USB.",
   "devices.lianli-wireless.linkOpenFailed": "Impossibile aprire il controller wireless. Ricollega il suo cavo USB.",
   "devices.lianli-wireless.linkRxMissing": "È stato rilevato solo il trasmettitore del controller. Ricollega il suo cavo USB.",

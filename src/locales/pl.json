@@ -1332,6 +1332,7 @@
   "devices.lianli-wireless.frameRateClipHint": "Ile klatek na sekundę wyświetla ekran. Wyłączone odtwarza klip z jego własną szybkością.",
   "devices.lianli-wireless.identify": "Identyfikuj",
   "devices.lianli-wireless.linkBusy": "Inna aplikacja używa kontrolera bezprzewodowego. Zamknij ją, aby Nexus mógł się połączyć.",
+  "devices.lianli-wireless.linkBusyBy": "{app} lub jego usługa w tle używa kontrolera bezprzewodowego. Zamknij {app} i zatrzymaj jego usługę w tle, aby Nexus mógł się połączyć.",
   "devices.lianli-wireless.linkNoResponse": "Kontroler został znaleziony, ale nie odpowiada. Podłącz ponownie jego kabel USB.",
   "devices.lianli-wireless.linkOpenFailed": "Nie można otworzyć kontrolera bezprzewodowego. Podłącz ponownie jego kabel USB.",
   "devices.lianli-wireless.linkRxMissing": "Wykryto tylko nadajnik kontrolera. Podłącz ponownie jego kabel USB.",

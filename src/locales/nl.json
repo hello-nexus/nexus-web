@@ -1323,6 +1323,7 @@
   "devices.lianli-wireless.frameRateClipHint": "Hoeveel beelden per seconde het scherm toont. Uit speelt de clip af met zijn eigen snelheid.",
   "devices.lianli-wireless.identify": "Identificeren",
   "devices.lianli-wireless.linkBusy": "Een andere app gebruikt de draadloze controller. Sluit die af zodat Nexus verbinding kan maken.",
+  "devices.lianli-wireless.linkBusyBy": "{app} of de achtergrondservice ervan gebruikt de draadloze controller. Sluit {app} af en stop de achtergrondservice zodat Nexus verbinding kan maken.",
   "devices.lianli-wireless.linkNoResponse": "De controller is gevonden maar reageert niet. Sluit de USB-kabel opnieuw aan.",
   "devices.lianli-wireless.linkOpenFailed": "De draadloze controller kon niet worden geopend. Sluit de USB-kabel opnieuw aan.",
   "devices.lianli-wireless.linkRxMissing": "Alleen de zender van de controller is gedetecteerd. Sluit de USB-kabel opnieuw aan.",

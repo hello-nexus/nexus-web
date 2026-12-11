@@ -1323,6 +1323,7 @@
   "devices.lianli-wireless.frameRateClipHint": "화면이 1초에 표시하는 프레임 수입니다. 끔으로 두면 클립 자체의 속도로 재생합니다.",
   "devices.lianli-wireless.identify": "식별",
   "devices.lianli-wireless.linkBusy": "다른 앱이 무선 컨트롤러를 사용하고 있습니다. Nexus가 연결할 수 있도록 종료하세요.",
+  "devices.lianli-wireless.linkBusyBy": "{app} 또는 해당 백그라운드 서비스가 무선 컨트롤러를 사용하고 있습니다. Nexus가 연결할 수 있도록 {app}을(를) 종료하고 백그라운드 서비스를 중지하세요.",
   "devices.lianli-wireless.linkNoResponse": "컨트롤러를 찾았지만 응답하지 않습니다. USB 케이블을 다시 연결하세요.",
   "devices.lianli-wireless.linkOpenFailed": "무선 컨트롤러를 열 수 없습니다. USB 케이블을 다시 연결하세요.",
   "devices.lianli-wireless.linkRxMissing": "컨트롤러의 송신기만 감지되었습니다. USB 케이블을 다시 연결하세요.",

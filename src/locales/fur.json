@@ -1323,6 +1323,7 @@
   "devices.lianli-wireless.frameRateClipHint": "Trops fotograms al secont al mostre il schermi. Disativât al riprodûs la clip cu la sô frecuence.",
   "devices.lianli-wireless.identify": "Identifiche",
   "devices.lianli-wireless.linkBusy": "Une altre aplicazion e dopre il controlôr cence fîl. Sierile par lassâ conetâ Nexus.",
+  "devices.lianli-wireless.linkBusyBy": "{app} o il so servizi in sotfont al dopre il controlôr cence fîl. Siere {app} e ferme il so servizi in sotfont par lassâ conetâ Nexus.",
   "devices.lianli-wireless.linkNoResponse": "Il controlôr al è stât cjatât ma nol rispuint. Torne a tacâ il so cabli USB.",
   "devices.lianli-wireless.linkOpenFailed": "No si è rivâts a vierzi il controlôr cence fîl. Torne a tacâ il so cabli USB.",
   "devices.lianli-wireless.linkRxMissing": "Al è stât rilevât dome il trasmetidôr dal controlôr. Torne a tacâ il so cabli USB.",

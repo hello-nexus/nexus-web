@@ -1323,6 +1323,7 @@
   "devices.lianli-wireless.frameRateClipHint": "Ekranın saniyede kaç kare gösterdiği. Kapalı, klibi kendi hızında oynatır.",
   "devices.lianli-wireless.identify": "Tanımla",
   "devices.lianli-wireless.linkBusy": "Kablosuz denetleyiciyi başka bir uygulama kullanıyor. Nexus'un bağlanabilmesi için onu kapatın.",
+  "devices.lianli-wireless.linkBusyBy": "Kablosuz denetleyiciyi {app} veya arka plan hizmeti kullanıyor. Nexus'un bağlanabilmesi için {app} uygulamasını kapatın ve arka plan hizmetini durdurun.",
   "devices.lianli-wireless.linkNoResponse": "Denetleyici bulundu ancak yanıt vermiyor. USB kablosunu yeniden takın.",
   "devices.lianli-wireless.linkOpenFailed": "Kablosuz denetleyici açılamadı. USB kablosunu yeniden takın.",
   "devices.lianli-wireless.linkRxMissing": "Yalnızca denetleyicinin vericisi algılandı. USB kablosunu yeniden takın.",

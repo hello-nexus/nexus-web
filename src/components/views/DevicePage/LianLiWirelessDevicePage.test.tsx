@@ -292,6 +292,23 @@ describe('LianLiWirelessDevicePage', () => {
     expect(mockConflicts.enabledWith).toContain(true);
   });
 
+  it('names the holder the service found when no conflict app is detected', async () => {
+    mockConflicts.conflicts = [];
+    mockGetLianLiWirelessState.mockResolvedValue({
+      isConnected: false,
+      linkStatus: 'busy',
+      busyHolder: 'Lian Li L-Connect',
+      masterMac: '',
+      channel: 0,
+      txFirmwareVersion: 0,
+      fans: [],
+    });
+    await act(async () => {
+      render(<LianLiWirelessDevicePage />);
+    });
+    expect(screen.getByText('devices.lianli-wireless.linkBusyBy:{"app":"Lian Li L-Connect"}')).toBeInTheDocument();
+  });
+
   it('shows the empty-fans note when connected but nothing is paired', async () => {
     mockGetLianLiWirelessState.mockResolvedValue({
       ...connectedState,

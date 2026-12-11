@@ -1323,6 +1323,7 @@
   "devices.lianli-wireless.frameRateClipHint": "Nombre d'images par seconde affichées par l'écran. Désactivée lit le clip à sa propre cadence.",
   "devices.lianli-wireless.identify": "Identifier",
   "devices.lianli-wireless.linkBusy": "Une autre application utilise le contrôleur sans fil. Fermez-la pour que Nexus puisse se connecter.",
+  "devices.lianli-wireless.linkBusyBy": "{app} ou son service en arrière-plan utilise le contrôleur sans fil. Quittez {app} et arrêtez son service en arrière-plan pour que Nexus puisse se connecter.",
   "devices.lianli-wireless.linkNoResponse": "Le contrôleur a été détecté mais ne répond pas. Rebranchez son câble USB.",
   "devices.lianli-wireless.linkOpenFailed": "Impossible d'ouvrir le contrôleur sans fil. Rebranchez son câble USB.",
   "devices.lianli-wireless.linkRxMissing": "Seul l'émetteur du contrôleur a été détecté. Rebranchez son câble USB.",

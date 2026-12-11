@@ -1323,6 +1323,7 @@
   "devices.lianli-wireless.frameRateClipHint": "How many frames per second the screen shows. Off plays the clip at its own rate.",
   "devices.lianli-wireless.identify": "Identify",
   "devices.lianli-wireless.linkBusy": "Another app is using the wireless controller. Close it so Nexus can connect.",
+  "devices.lianli-wireless.linkBusyBy": "{app} or its background service is using the wireless controller. Quit {app} and stop its background service so Nexus can connect.",
   "devices.lianli-wireless.linkNoResponse": "The controller was found but is not responding. Reconnect its USB cable.",
   "devices.lianli-wireless.linkOpenFailed": "The wireless controller could not be opened. Reconnect its USB cable.",
   "devices.lianli-wireless.linkRxMissing": "Only the controller's transmitter was detected. Reconnect its USB cable.",
