@@ -4,7 +4,7 @@ import type { GuardResponse } from '../../../api/cooling';
 import type { TemperatureAppUsage } from '../../../api/homeInsights';
 import {
   EMPTY_HOME_INPUTS, activeDayCard, appPeakCard, buildHomeCards, busiestHourCard, guardCard, hotAppCard, localDateKey, longestSessionCard,
-  makeHomeFormat, mostPlayedCard, peakTempCard, powerOnCard, stabilityCard, uptimeCard, HOME_CARD_COUNT, type HomeInputs,
+  makeHomeFormat, mostPlayedCard, peakTempCard, powerOnCard, stabilityCard, HOME_CARD_COUNT, exampleContext, weekDayKeys, type HomeInputs,
 } from './homeInsights';
 
 const fmt = makeHomeFormat('en-US', 'c', 'system');
@@ -21,27 +21,71 @@ const play = (name: string, startedUtcMs: number, hours: number, avgFps = 100) =
 
 describe('hotAppCard', () => {
   const t0 = NOW - 2 * DAY;
+  const MIN = 60_000;
   it('counts the episodes and names the app in the foreground for most of them', () => {
     const card = hotAppCard(
-      temps({ episodes: [episode(t0, t0 + 10 * 60_000), episode(t0 + 3 * HOUR, t0 + 3 * HOUR + 60_000)] }),
+      temps({ episodes: [episode(t0, t0 + 10 * MIN), episode(t0 + 3 * HOUR, t0 + 3 * HOUR + 5 * MIN)] }),
       tempApps([
         { startUtcMs: t0, apps: [slice('Unity', 200_000), slice('Chrome', 50_000)] },
-        { startUtcMs: t0 + 5 * 60_000, apps: [slice('Unity', 100_000)] },
+        { startUtcMs: t0 + 5 * MIN, apps: [slice('Unity', 100_000)] },
         { startUtcMs: t0 + 3 * HOUR, apps: [slice('Chrome', 60_000)] },
         { startUtcMs: t0 + 9 * HOUR, apps: [slice('Excel', 999_999)] },
       ]),
+      fmt,
     );
     expect(card).toMatchObject({ id: 'hotApp', value: '2', detailKey: 'wingman.home.card.hotApp.detail', detailParams: { app: 'Unity' } });
     expect(card?.target).toEqual({ place: 'diagnostics', with: { sub: 'cooling', range: '7d', app: 'Unity' } });
   });
+  it('formats the count for the locale', () => {
+    const de = makeHomeFormat('de-DE', 'c', 'system');
+    expect(hotAppCard(temps({ episodes: [episode(t0, t0 + 1000)], episodeTotal: 1234 }), null, de)?.value).toBe('1.234');
+  });
+  it('treats the end of an episode as exclusive: a bucket that starts at the end is not counted', () => {
+    const card = hotAppCard(
+      temps({ episodes: [episode(t0, t0 + 5 * MIN)] }),
+      tempApps([{ startUtcMs: t0, apps: [slice('Unity', 100_000)] }, { startUtcMs: t0 + 5 * MIN, apps: [slice('Chrome', 300_000)] }]),
+      fmt,
+    );
+    expect(card?.detailParams).toEqual({ app: 'Unity' });
+  });
+  it('weights a bucket by how much of it the episode covers', () => {
+    const card = hotAppCard(
+      temps({ episodes: [episode(t0 + 4 * MIN, t0 + 5 * MIN)] }),
+      tempApps([{ startUtcMs: t0, apps: [slice('Long', 280_000)] }, { startUtcMs: t0 + 5 * MIN, apps: [slice('Short', 100_000)] }]),
+      fmt,
+    );
+    // Long covers 1 of 5 minutes of its bucket (56 s of weight); the next bucket is outside the episode.
+    expect(card?.detailParams).toEqual({ app: 'Long' });
+  });
+  it('does not count a bucket twice when two episodes share it', () => {
+    const card = hotAppCard(
+      temps({ episodes: [episode(t0, t0 + MIN), episode(t0 + 2 * MIN, t0 + 3 * MIN)] }),
+      tempApps([
+        { startUtcMs: t0, apps: [slice('Shared', 100_000)] },
+        { startUtcMs: t0 + HOUR, apps: [slice('Other', 70_000)] },
+      ]),
+      fmt,
+    );
+    // Shared is covered 2 of 5 minutes once (40 s); counted per episode it would be 80 s and beat a full-bucket rival.
+    expect(card?.detailParams).toEqual({ app: 'Shared' });
+    const rival = hotAppCard(
+      temps({ episodes: [episode(t0, t0 + MIN), episode(t0 + 2 * MIN, t0 + 3 * MIN), episode(t0 + HOUR, t0 + HOUR + 5 * MIN)] }),
+      tempApps([
+        { startUtcMs: t0, apps: [slice('Shared', 100_000)] },
+        { startUtcMs: t0 + HOUR, apps: [slice('Rival', 60_000)] },
+      ]),
+      fmt,
+    );
+    expect(rival?.detailParams).toEqual({ app: 'Rival' });
+  });
   it('uses the service total when the list was cut, and drops the app when none overlaps', () => {
-    const card = hotAppCard(temps({ episodes: [episode(t0, t0 + 1000)], episodeTotal: 40 }), tempApps([]));
+    const card = hotAppCard(temps({ episodes: [episode(t0, t0 + 1000)], episodeTotal: 40 }), tempApps([]), fmt);
     expect(card).toMatchObject({ value: '40', detailKey: 'wingman.home.card.hotApp.detailNoApp', detailParams: {} });
   });
   it('is hidden with no episodes, unsupported or missing temperatures', () => {
-    expect(hotAppCard(temps(), null)).toBeNull();
-    expect(hotAppCard(temps({ supported: false, episodes: [episode(t0, t0 + 1)] }), null)).toBeNull();
-    expect(hotAppCard(null, null)).toBeNull();
+    expect(hotAppCard(temps(), null, fmt)).toBeNull();
+    expect(hotAppCard(temps({ supported: false, episodes: [episode(t0, t0 + 1)] }), null, fmt)).toBeNull();
+    expect(hotAppCard(null, null, fmt)).toBeNull();
   });
 });
 
@@ -79,10 +123,11 @@ describe('appPeakCard', () => {
 
 describe('busiestHourCard', () => {
   const day = (hours: Record<number, number>) => ({ date: '2026-12-10', totalMs: 0, pickups: 0, apps: [], hourlyMs: Array.from({ length: 24 }, (_, h) => hours[h] ?? 0) });
-  it('picks the hour with the most time across the days and its share', () => {
+  it('picks the hour in which the most session time starts, across the days', () => {
     const card = busiestHourCard([day({ 21: 3 * HOUR, 9: HOUR }), day({ 21: 2 * HOUR })], fmt);
     expect(card?.value).toBe('9 PM');
-    expect(card?.detailParams.share).toBe('83%');
+    expect(card?.detailKey).toBe('wingman.home.card.busiestHour.detail');
+    expect(card?.detailParams).toEqual({});
   });
   it('is hidden with no screen time', () => {
     expect(busiestHourCard([day({})], fmt)).toBeNull();
@@ -114,20 +159,6 @@ describe('activeDayCard', () => {
   it('is hidden with no screen time', () => {
     expect(activeDayCard([{ date: '2026-12-08', totalMs: 0, pickups: 0 }], fmt)).toBeNull();
     expect(activeDayCard([], fmt)).toBeNull();
-  });
-});
-
-describe('uptimeCard', () => {
-  it('reads the uptime from the boot id', () => {
-    const boot = String((NOW - (3 * DAY + 4 * HOUR)) / 1000);
-    expect(uptimeCard(boot, NOW, fmt)?.value).toBe('3d 4h');
-    expect(uptimeCard(String((NOW - 5 * HOUR) / 1000), NOW, fmt)?.value).toBe('5h');
-  });
-  it('is hidden for a missing, invalid, future or fresh boot', () => {
-    expect(uptimeCard(null, NOW, fmt)).toBeNull();
-    expect(uptimeCard('abc', NOW, fmt)).toBeNull();
-    expect(uptimeCard(String((NOW + HOUR) / 1000), NOW, fmt)).toBeNull();
-    expect(uptimeCard(String((NOW - 60_000) / 1000), NOW, fmt)).toBeNull();
   });
 });
 
@@ -175,7 +206,6 @@ describe('buildHomeCards', () => {
     sessions: [play('Doom', NOW - 5 * HOUR, 2)],
     days: [{ date: '2026-12-10', totalMs: HOUR, pickups: 1, apps: [], hourlyMs: Array.from({ length: 24 }, (_, h) => (h === 21 ? HOUR : 0)) }],
     range: [{ date: '2026-12-10', totalMs: HOUR, pickups: 1 }],
-    bootId: String((NOW - 2 * DAY) / 1000),
     system: { supported: true, pnpProblems: [], counts30d: { whea: 0, bugchecks: 0, dirtyShutdowns: 0, diskErrors: 0, tdrs: 0, appCrashes: 0 } },
   });
   it('shows exactly the six most interesting cards that have data, in order', () => {
@@ -185,7 +215,7 @@ describe('buildHomeCards', () => {
   });
   it('lets later cards step up when earlier ones have no data', () => {
     const inputs = { ...full(), temps: null, apps: null, sessions: [] };
-    expect(buildHomeCards(inputs, fmt).map(c => c.id)).toEqual(['busiestHour', 'activeDay', 'uptime', 'stability']);
+    expect(buildHomeCards(inputs, fmt).map(c => c.id)).toEqual(['busiestHour', 'activeDay', 'stability']);
   });
   it('is empty when no source has data', () => {
     expect(buildHomeCards(EMPTY_HOME_INPUTS, fmt)).toEqual([]);
@@ -195,5 +225,58 @@ describe('buildHomeCards', () => {
 describe('localDateKey', () => {
   it('formats the local calendar day', () => {
     expect(localDateKey(new Date(2026, 0, 5, 23, 30).getTime())).toBe('2026-01-05');
+  });
+});
+
+describe('weekDayKeys', () => {
+  // The days around the US and EU daylight saving changes, at an hour that a 24 hour step would land on the wrong day.
+  const seven = (y: number, m: number, d: number) =>
+    Array.from({ length: 7 }, (_, i) => { const x = new Date(Date.UTC(y, m, d - i)); return `${x.getUTCFullYear()}-${String(x.getUTCMonth() + 1).padStart(2, '0')}-${String(x.getUTCDate()).padStart(2, '0')}`; });
+  it('lists seven consecutive calendar days across a spring-forward change', () => {
+    for (const [m, d] of [[2, 10], [2, 29], [2, 30], [3, 1]]) {
+      for (const hour of [0, 0.5, 23.5]) {
+        expect(weekDayKeys(new Date(2026, m, d, 0, hour * 60).getTime())).toEqual(seven(2026, m, d));
+      }
+    }
+  });
+  it('lists seven consecutive calendar days across a fall-back change', () => {
+    for (const [m, d] of [[10, 2], [10, 3], [9, 25], [9, 26]]) {
+      for (const hour of [0, 0.5, 23.5]) {
+        expect(weekDayKeys(new Date(2026, m, d, 0, hour * 60).getTime())).toEqual(seven(2026, m, d));
+      }
+    }
+  });
+  it('matches the screen time day key of the same day', () => {
+    const ms = new Date(2026, 0, 5, 23, 30).getTime();
+    expect(weekDayKeys(ms)[0]).toBe(localDateKey(ms));
+  });
+});
+
+describe('exampleContext', () => {
+  const base = (): HomeInputs => ({
+    ...EMPTY_HOME_INPUTS,
+    nowMs: NOW,
+    fromMs: NOW - 7 * DAY,
+    apps: [{ name: 'Steady', avg: 40, max: 50, points: [] }, { name: 'Spiky', avg: 5, max: 90, points: [] }],
+    temps: temps({
+      series: [{ id: 'gpu', kind: 'gpu', name: 'GPU', points: [{ t: NOW, avg: 80, max: 88 }] }],
+      episodes: [{ ...episode(NOW - HOUR, NOW), kind: 'gpu' }],
+    }),
+    sessions: [play('Doom', NOW - 30 * HOUR, 2), play('Halo', NOW - 20 * HOUR, 4)],
+  });
+  it('names the same app the card shows (highest peak), the most played game and the hot part', () => {
+    expect(exampleContext(base())).toEqual({ topApp: 'Spiky', hottestPart: 'GPU', topGame: 'Halo' });
+    expect(buildHomeCards(base(), fmt).find(c => c.id === 'appPeak')?.detailParams.app).toBe('Spiky');
+  });
+  it('picks the top game by clipped time in the week, not raw session length', () => {
+    const inputs = { ...base(), sessions: [play('Old', NOW - 7 * DAY - 10 * HOUR, 12), play('Doom', NOW - 30 * HOUR, 3)] };
+    expect(exampleContext(inputs).topGame).toBe('Doom');
+  });
+  it('calls a part hot only when it crossed its threshold (an episode of that kind exists)', () => {
+    expect(exampleContext({ ...base(), temps: { ...base().temps!, episodes: [] } }).hottestPart).toBeNull();
+    expect(exampleContext({ ...base(), temps: { ...base().temps!, episodes: [{ ...episode(NOW - HOUR, NOW), kind: 'cpu' }] } }).hottestPart).toBeNull();
+  });
+  it('is all null with no data', () => {
+    expect(exampleContext(EMPTY_HOME_INPUTS)).toEqual({ topApp: null, hottestPart: null, topGame: null });
   });
 });

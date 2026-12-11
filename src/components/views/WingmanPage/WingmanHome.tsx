@@ -6,7 +6,7 @@ import { StatTile } from '../../common/StatTile/StatTile';
 import { useTranslation } from '../../../lib/i18n';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { useCommandPaletteOptional } from '../../../search/CommandPaletteContext';
-import { buildHomeCards, makeHomeFormat } from './homeInsights';
+import { buildHomeCards, exampleContext, makeHomeFormat } from './homeInsights';
 import { homeExamples, shortenNameParams, type HomeExampleGroup } from './homeSummary';
 import { resolveHomeTarget, type HomeTarget } from './homeTargets';
 import { useHomeInputs } from './useHomeInputs';
@@ -32,27 +32,8 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
 
   const fmt = useMemo(() => makeHomeFormat(language, monitoringTempUnit, dateFormat), [language, monitoringTempUnit, dateFormat]);
   const cards = useMemo(() => buildHomeCards(inputs, fmt), [inputs, fmt]);
-  const busiest = useMemo(() => {
-    let top: { name: string; max: number } | null = null;
-    for (const a of inputs.apps ?? []) if (top === null || a.avg > top.max) top = { name: a.name, max: a.avg };
-    return top?.name ?? null;
-  }, [inputs.apps]);
-  const hottestPart = useMemo(() => {
-    let best: { kind: string; c: number } | null = null;
-    for (const s of inputs.temps?.supported ? inputs.temps.series : []) {
-      if (s.kind !== 'cpu' && s.kind !== 'gpu') continue;
-      for (const p of s.points) if (Number.isFinite(p.max) && (best === null || p.max > best.c)) best = { kind: s.kind, c: p.max };
-    }
-    return best ? best.kind.toUpperCase() : null;
-  }, [inputs.temps]);
-  const topGame = useMemo(() => {
-    const ms = new Map<string, number>();
-    for (const s of inputs.sessions) ms.set(s.name, (ms.get(s.name) ?? 0) + Math.max(0, s.endedUtcMs - s.startedUtcMs));
-    let top: [string, number] | null = null;
-    for (const e of ms) if (top === null || e[1] > top[1]) top = e;
-    return top?.[0] ?? null;
-  }, [inputs.sessions]);
-  const examples = useMemo(() => homeExamples({ topApp: busiest, hottestPart, topGame }), [busiest, hottestPart, topGame]);
+  const context = useMemo(() => exampleContext(inputs), [inputs]);
+  const examples = useMemo(() => homeExamples(context), [context]);
 
   // No navigation host (the kiosk) leaves a card informational rather than a dead button.
   const open = (target: HomeTarget) => {
@@ -77,6 +58,7 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
                   label={t(card.detailKey, shortenNameParams(card.detailParams))}
                   fullLabel={t(card.detailKey, card.detailParams)}
                   onClick={open(card.target)}
+                  ariaLabel={open(card.target) ? `${t(`wingman.home.card.${card.id}.title`)}: ${card.value}. ${t(card.detailKey, card.detailParams)}` : undefined}
                 />
               ))}
             </div>

@@ -94,15 +94,23 @@ export function homeExamples(ctx: HomeExampleContext): HomeExample[] {
 }
 
 const MAX_NAME_CHARS = 24;
-// Names that come from other people's software: a bracketed suffix or a long tail adds length, not meaning.
-const NAME_SUFFIX = /\s*[([][^)\]]*[)\]]\s*$/;
+// Names that come from other people's software: a bracketed suffix (ASCII or full-width) adds length, not meaning.
+const NAME_SUFFIX = /\s*(?:\([^)]*\)|\[[^\]]*\]|\uFF08[^\uFF09]*\uFF09|\u3010[^\u3011]*\u3011)\s*$/;
 const NAME_PARAMS = ['app', 'game', 'drive'];
+
+/** User-perceived characters, so a cut never splits an emoji or a combined accent. */
+function graphemes(text: string): string[] {
+  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+    return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), x => x.segment);
+  }
+  return Array.from(text);
+}
 
 /** A name short enough for a button label or a sentence: a trailing bracketed suffix is dropped, then the rest is cut with an ellipsis. */
 export function shortenName(name: string, max = MAX_NAME_CHARS): string {
   const stripped = name.replace(NAME_SUFFIX, '').trim();
-  const base = stripped === '' ? name : stripped;
-  return base.length > max ? `${base.slice(0, max - 1).trimEnd()}\u2026` : base;
+  const base = graphemes(stripped === '' ? name : stripped);
+  return base.length > max ? `${base.slice(0, max - 1).join('').trimEnd()}\u2026` : base.join('');
 }
 
 /** The same params with every name value shortened, for display; the full params stay for the prompt actually sent. */

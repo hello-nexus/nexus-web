@@ -72,6 +72,14 @@ describe('WingmanHome summary', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(`wingman.home.card.appPeak.detail {"app":"${long}"}`);
   });
 
+  it('names a clickable card for assistive tech with its full text, and shows no tooltip when nothing was shortened', () => {
+    renderHome();
+    const card = screen.getByRole('button', { name: 'wingman.home.card.appPeak.title: 80%. wingman.home.card.appPeak.detail {"app":"Chrome"}' });
+    fireEvent.pointerEnter(screen.getByText('wingman.home.card.appPeak.detail {"app":"Chrome"}'), { pointerType: 'mouse' });
+    expect(card).toBeInTheDocument();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
   it('opens the place a card refers to', () => {
     renderHome();
     fireEvent.click(screen.getByText('wingman.home.card.appPeak.detail {"app":"Chrome"}'));

@@ -3,10 +3,10 @@ import { fetchMonitoringHistoryApps } from '../../../api/monitoringHistoryApps';
 import { fetchDiagnosticsSmart, fetchDiagnosticsSystem, fetchDiagnosticsTemperatures } from '../../../api/diagnostics';
 import { fetchFpsSessionsInRange } from '../../../api/fps';
 import { fetchGuard } from '../../../api/cooling';
-import { fetchSystemBoot, fetchTemperatureApps } from '../../../api/homeInsights';
+import { fetchTemperatureApps } from '../../../api/homeInsights';
 import { fetchService } from '../../../api/service';
 import type { DayBreakdown, DayTotal } from '../../../hooks/useScreenTimeBrowse';
-import { EMPTY_HOME_INPUTS, localDateKey, type HomeInputs } from './homeInsights';
+import { EMPTY_HOME_INPUTS, weekDayKeys, type HomeInputs } from './homeInsights';
 import { HOME_TEMPERATURE_HOURS, HOME_WINDOW_DAYS } from './homeSummary';
 
 const DAY_MS = 86_400_000;
@@ -27,15 +27,14 @@ const settled = <T,>(r: PromiseSettledResult<T>): T | null => (r.status === 'ful
 
 /** Every source of the Home cards, each read once per range and never polled; a source that fails or is sample data stays empty. */
 async function loadHomeInputs(fromMs: number, toMs: number): Promise<HomeInputs> {
-  const dayKeys = Array.from({ length: HOME_WINDOW_DAYS }, (_, i) => localDateKey(toMs - i * DAY_MS));
-  const [apps, temps, tempApps, guard, sessions, range, boot, system, smart, ...days] = await Promise.allSettled([
+  const dayKeys = weekDayKeys(toMs, HOME_WINDOW_DAYS);
+  const [apps, temps, tempApps, guard, sessions, range, system, smart, ...days] = await Promise.allSettled([
     fetchMonitoringHistoryApps({ from: fromMs, to: toMs, series: 'cpu', maxPoints: 1 }),
     fetchDiagnosticsTemperatures({ hours: HOME_TEMPERATURE_HOURS }),
     fetchTemperatureApps(HOME_TEMPERATURE_HOURS),
     fetchGuard(),
     fetchFpsSessionsInRange(fromMs, toMs, SESSION_LIMIT),
     fetchService<DayTotal[]>(`/api/screentime/range?from=${dayKeys[dayKeys.length - 1]}&to=${dayKeys[0]}`),
-    fetchSystemBoot(),
     fetchDiagnosticsSystem(),
     fetchDiagnosticsSmart(),
     ...dayKeys.map(k => fetchService<DayBreakdown>(`/api/screentime/day/${k}`)),
@@ -56,7 +55,6 @@ async function loadHomeInputs(fromMs: number, toMs: number): Promise<HomeInputs>
     sessions: settled(sessions)?.sessions ?? [],
     days: days.map(settled).filter((d): d is DayBreakdown => d !== null && Array.isArray(d.hourlyMs)),
     range: Array.isArray(rangeRes) ? rangeRes : [],
-    bootId: settled(boot)?.bootId ?? null,
     system: systemRes && !systemRes.mocked ? systemRes.data : null,
     smart: smartRes && !smartRes.mocked ? smartRes.data : null,
   };

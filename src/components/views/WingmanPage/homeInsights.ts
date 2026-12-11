@@ -7,7 +7,7 @@ import type { TemperatureAppUsage } from '../../../api/homeInsights';
 import { convertTemperature, tempUnitSymbol, type DateFormat, type TempUnit } from '../../../lib/units';
 import { formatDuration } from '../../../lib/formatDuration';
 import { formatBillingDate } from '../SettingsView/Account/billingUtils';
-import { gamingWeek, guardCatch, longestSession } from './homeSummary';
+import { gamingWeek, guardCatch, longestSession, type HomeExampleContext } from './homeSummary';
 import type { HomeTarget } from './homeTargets';
 
 /** How many insight cards Home shows: the most interesting ones that have data. */
@@ -25,18 +25,17 @@ export interface HomeInputs {
   sessions: readonly FpsRangeSession[];
   days: readonly DayBreakdown[];
   range: readonly DayTotal[];
-  bootId: string | null;
   system: DiagnosticsSystemResponse | null;
   smart: DiagnosticsSmartResponse | null;
 }
 
 export const EMPTY_HOME_INPUTS: HomeInputs = {
-  nowMs: 0, fromMs: 0, apps: null, temps: null, tempApps: null, guard: null, sessions: [], days: [], range: [], bootId: null, system: null, smart: null,
+  nowMs: 0, fromMs: 0, apps: null, temps: null, tempApps: null, guard: null, sessions: [], days: [], range: [], system: null, smart: null,
 };
 
 export type HomeCardId =
   | 'hotApp' | 'peakTemp' | 'appPeak' | 'busiestHour' | 'longestSession' | 'mostPlayed'
-  | 'activeDay' | 'uptime' | 'guard' | 'stability' | 'powerOn';
+  | 'activeDay' | 'guard' | 'stability' | 'powerOn';
 
 export interface HomeCard {
   id: HomeCardId;
@@ -56,7 +55,6 @@ export interface HomeFormat {
   weekday(ms: number): string;
   hour(h: number): string;
   days(n: number): string;
-  uptime(ms: number): string;
   date(ms: number): string;
 }
 
@@ -64,8 +62,6 @@ export function makeHomeFormat(language: string, tempUnit: TempUnit, dateFormat:
   const whole = new Intl.NumberFormat(language, { maximumFractionDigits: 0 });
   const percent = new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 });
   const day = new Intl.NumberFormat(language, { style: 'unit', unit: 'day', unitDisplay: 'long', maximumFractionDigits: 0 });
-  const dayShort = new Intl.NumberFormat(language, { style: 'unit', unit: 'day', unitDisplay: 'narrow', maximumFractionDigits: 0 });
-  const hourShort = new Intl.NumberFormat(language, { style: 'unit', unit: 'hour', unitDisplay: 'narrow', maximumFractionDigits: 0 });
   const weekday = new Intl.DateTimeFormat(language, { weekday: 'long' });
   const hour = new Intl.DateTimeFormat(language, { hour: 'numeric' });
   return {
@@ -76,10 +72,6 @@ export function makeHomeFormat(language: string, tempUnit: TempUnit, dateFormat:
     weekday: ms => weekday.format(new Date(ms)),
     hour: h => hour.format(new Date(2000, 0, 1, h)),
     days: n => day.format(n),
-    uptime: ms => {
-      const hours = Math.floor(ms / 3_600_000);
-      return hours >= 24 ? `${dayShort.format(Math.floor(hours / 24))} ${hourShort.format(hours % 24)}` : hourShort.format(hours);
-    },
     date: ms => formatBillingDate(new Date(ms).toISOString(), dateFormat, language),
   };
 }
@@ -98,24 +90,39 @@ function dayKeyMs(key: string): number {
 
 const RANGE = '7d' as const;
 
-/** Overheating episodes this week, and the app that was in the foreground for most of them. */
-export function hotAppCard(temps: DiagnosticsTemperaturesResponse | null, tempApps: TemperatureAppUsage | null): HomeCard | null {
+/** Episode spans merged into disjoint intervals, so a bucket shared by two episodes is counted once. */
+function mergedSpans(spans: Array<[number, number]>): Array<[number, number]> {
+  const sorted = spans.filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && b > a).sort((x, y) => x[0] - y[0]);
+  const out: Array<[number, number]> = [];
+  for (const [a, b] of sorted) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
+
+/**
+ * Overheating episodes this week, and the app that was in the foreground for most of them. A bucket's app time is
+ * weighted by how much of the bucket the episodes cover (the end of an episode is exclusive).
+ */
+export function hotAppCard(temps: DiagnosticsTemperaturesResponse | null, tempApps: TemperatureAppUsage | null, fmt: HomeFormat): HomeCard | null {
   if (!temps || !temps.supported) return null;
   const count = temps.episodeTotal ?? temps.episodes.length;
   if (!(count > 0)) return null;
   const perApp = new Map<string, { name: string; ms: number }>();
-  if (tempApps?.supported) {
+  if (tempApps?.supported && tempApps.bucketMinutes > 0) {
     const widthMs = tempApps.bucketMinutes * 60_000;
-    for (const e of temps.episodes) {
-      const start = Date.parse(e.startUtc);
-      const end = Date.parse(e.endUtc);
-      if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
-      for (const b of tempApps.buckets) {
-        if (b.startUtcMs + widthMs <= start || b.startUtcMs > end) continue;
-        for (const a of b.apps) {
-          const prev = perApp.get(a.appId);
-          perApp.set(a.appId, { name: a.appName, ms: (prev?.ms ?? 0) + a.ms });
-        }
+    const spans = mergedSpans(temps.episodes.map(e => [Date.parse(e.startUtc), Date.parse(e.endUtc)]));
+    for (const b of tempApps.buckets) {
+      const bucketEnd = b.startUtcMs + widthMs;
+      let covered = 0;
+      for (const [a, z] of spans) covered += Math.max(0, Math.min(z, bucketEnd) - Math.max(a, b.startUtcMs));
+      if (covered <= 0) continue;
+      const weight = Math.min(1, covered / widthMs);
+      for (const a of b.apps) {
+        const prev = perApp.get(a.appId);
+        perApp.set(a.appId, { name: a.appName, ms: (prev?.ms ?? 0) + a.ms * weight });
       }
     }
   }
@@ -123,23 +130,30 @@ export function hotAppCard(temps: DiagnosticsTemperaturesResponse | null, tempAp
   for (const a of perApp.values()) if (a.ms > 0 && (top === null || a.ms > top.ms)) top = a;
   return {
     id: 'hotApp',
-    value: String(count),
+    value: fmt.whole(count),
     detailKey: top ? 'wingman.home.card.hotApp.detail' : 'wingman.home.card.hotApp.detailNoApp',
     detailParams: top ? { app: top.name } : {},
     target: { place: 'diagnostics', with: { sub: 'cooling', range: RANGE, app: top?.name } },
   };
 }
 
-/** The hottest CPU or GPU reading of the week and the weekday it happened. */
-export function peakTempCard(temps: DiagnosticsTemperaturesResponse | null, fmt: HomeFormat): HomeCard | null {
+interface PeakReading { kind: DiagnosticsTemperatureKind; c: number; t: number }
+
+function peakReading(temps: DiagnosticsTemperaturesResponse | null): PeakReading | null {
   if (!temps || !temps.supported) return null;
-  let best: { kind: DiagnosticsTemperatureKind; c: number; t: number } | null = null;
+  let best: PeakReading | null = null;
   for (const s of temps.series) {
     if (s.kind !== 'cpu' && s.kind !== 'gpu') continue;
     for (const p of s.points) {
       if (Number.isFinite(p.max) && p.max > 0 && Number.isFinite(p.t) && (best === null || p.max > best.c)) best = { kind: s.kind, c: p.max, t: p.t };
     }
   }
+  return best;
+}
+
+/** The hottest CPU or GPU reading of the week and the weekday it happened. */
+export function peakTempCard(temps: DiagnosticsTemperaturesResponse | null, fmt: HomeFormat): HomeCard | null {
+  const best = peakReading(temps);
   if (!best) return null;
   return {
     id: 'peakTemp',
@@ -150,11 +164,15 @@ export function peakTempCard(temps: DiagnosticsTemperaturesResponse | null, fmt:
   };
 }
 
+function topPeakApp(apps: readonly AppWindowSeries[] | null): AppWindowSeries | null {
+  let top: AppWindowSeries | null = null;
+  for (const a of apps ?? []) if (Number.isFinite(a.max) && a.max >= MIN_APP_PEAK_PERCENT && (top === null || a.max > top.max)) top = a;
+  return top;
+}
+
 /** The app that reached the highest share of the CPU this week. */
 export function appPeakCard(apps: readonly AppWindowSeries[] | null, fmt: HomeFormat): HomeCard | null {
-  if (!apps) return null;
-  let top: AppWindowSeries | null = null;
-  for (const a of apps) if (Number.isFinite(a.max) && a.max >= MIN_APP_PEAK_PERCENT && (top === null || a.max > top.max)) top = a;
+  const top = topPeakApp(apps);
   if (!top) return null;
   return {
     id: 'appPeak',
@@ -165,18 +183,20 @@ export function appPeakCard(apps: readonly AppWindowSeries[] | null, fmt: HomeFo
   };
 }
 
-/** The clock hour that holds the largest share of this week's screen time. */
+/**
+ * The clock hour in which most of this week's screen time starts. The service files a focus session's whole duration
+ * under the hour it began, so this reads as when sessions usually start, not where the time is spent.
+ */
 export function busiestHourCard(days: readonly DayBreakdown[], fmt: HomeFormat): HomeCard | null {
   const hours = new Array<number>(24).fill(0);
   for (const d of days) d.hourlyMs?.forEach((ms, h) => { if (h < 24 && Number.isFinite(ms) && ms > 0) hours[h] += ms; });
-  const total = hours.reduce((a, b) => a + b, 0);
-  if (!(total > 0)) return null;
+  if (!(hours.some(ms => ms > 0))) return null;
   const best = hours.indexOf(Math.max(...hours));
   return {
     id: 'busiestHour',
     value: fmt.hour(best),
     detailKey: 'wingman.home.card.busiestHour.detail',
-    detailParams: { share: fmt.percent(hours[best] / total) },
+    detailParams: {},
     target: { place: 'screentime', with: { sub: 'week', range: RANGE } },
   };
 }
@@ -218,21 +238,6 @@ export function activeDayCard(range: readonly DayTotal[], fmt: HomeFormat): Home
     detailKey: 'wingman.home.card.activeDay.detail',
     detailParams: { duration: fmt.duration(best.totalMs) },
     target: { place: 'screentime', with: { sub: 'week', range: RANGE } },
-  };
-}
-
-/** How long the PC has run since its last restart; the boot id is the quantized boot time in seconds. */
-export function uptimeCard(bootId: string | null, nowMs: number, fmt: HomeFormat): HomeCard | null {
-  const bootMs = bootId ? Number(bootId) * 1000 : Number.NaN;
-  if (!Number.isFinite(bootMs) || bootMs <= 0 || bootMs >= nowMs) return null;
-  const up = nowMs - bootMs;
-  if (up < 3_600_000) return null;
-  return {
-    id: 'uptime',
-    value: fmt.uptime(up),
-    detailKey: 'wingman.home.card.uptime.detail',
-    detailParams: {},
-    target: { place: 'diagnostics', with: { sub: 'system' } },
   };
 }
 
@@ -285,7 +290,7 @@ export function powerOnCard(smart: DiagnosticsSmartResponse | null, fmt: HomeFor
 export function buildHomeCards(inputs: HomeInputs, fmt: HomeFormat): HomeCard[] {
   const { nowMs, fromMs } = inputs;
   const candidates: Array<HomeCard | null> = [
-    hotAppCard(inputs.temps, inputs.tempApps),
+    hotAppCard(inputs.temps, inputs.tempApps, fmt),
     appPeakCard(inputs.apps, fmt),
     peakTempCard(inputs.temps, fmt),
     busiestHourCard(inputs.days, fmt),
@@ -293,9 +298,32 @@ export function buildHomeCards(inputs: HomeInputs, fmt: HomeFormat): HomeCard[] 
     mostPlayedCard(inputs.sessions, fromMs, nowMs, fmt),
     activeDayCard(inputs.range, fmt),
     guardCard(inputs.guard, nowMs, fmt),
-    uptimeCard(inputs.bootId, nowMs, fmt),
     stabilityCard(inputs.system, fmt),
     powerOnCard(inputs.smart, fmt),
   ];
   return candidates.filter((c): c is HomeCard => c !== null).slice(0, HOME_CARD_COUNT);
+}
+
+/**
+ * The last seven local calendar days, newest first. The local year, month and day are stepped as plain calendar
+ * numbers (in UTC arithmetic), so a daylight saving change, in any zone, cannot repeat or skip a day.
+ */
+export function weekDayKeys(toMs: number, count = 7): string[] {
+  const end = new Date(toMs);
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(Date.UTC(end.getFullYear(), end.getMonth(), end.getDate() - i));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+  });
+}
+
+/** What the examples name, taken from the same logic as the cards so the two agree. */
+export function exampleContext(inputs: HomeInputs): HomeExampleContext {
+  const peak = peakReading(inputs.temps);
+  // Only a part that crossed its hot threshold (the service logged an episode for it) is called hot.
+  const hot = peak !== null && (inputs.temps?.episodes ?? []).some(e => e.kind === peak.kind);
+  return {
+    topApp: topPeakApp(inputs.apps)?.name ?? null,
+    hottestPart: hot ? peak.kind.toUpperCase() : null,
+    topGame: gamingWeek(inputs.sessions, inputs.fromMs, inputs.nowMs)?.topGame ?? null,
+  };
 }

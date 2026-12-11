@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useHomeInputs } from './useHomeInputs';
 
 const api = vi.hoisted(() => ({
-  apps: vi.fn(), temps: vi.fn(), tempApps: vi.fn(), guard: vi.fn(), sessions: vi.fn(), service: vi.fn(), boot: vi.fn(), system: vi.fn(), smart: vi.fn(),
+  apps: vi.fn(), temps: vi.fn(), tempApps: vi.fn(), guard: vi.fn(), sessions: vi.fn(), service: vi.fn(), system: vi.fn(), smart: vi.fn(),
 }));
 vi.mock('../../../api/monitoringHistoryApps', () => ({ fetchMonitoringHistoryApps: api.apps }));
 vi.mock('../../../api/diagnostics', () => ({ fetchDiagnosticsTemperatures: api.temps, fetchDiagnosticsSystem: api.system, fetchDiagnosticsSmart: api.smart }));
-vi.mock('../../../api/homeInsights', () => ({ fetchTemperatureApps: api.tempApps, fetchSystemBoot: api.boot }));
+vi.mock('../../../api/homeInsights', () => ({ fetchTemperatureApps: api.tempApps }));
 vi.mock('../../../api/cooling', () => ({ fetchGuard: api.guard }));
 vi.mock('../../../api/fps', () => ({ fetchFpsSessionsInRange: api.sessions }));
 vi.mock('../../../api/service', () => ({ fetchService: api.service }));
@@ -22,7 +22,6 @@ beforeEach(() => {
   api.guard.mockResolvedValue(null);
   api.sessions.mockResolvedValue({ sessions: [] });
   api.service.mockImplementation(async (path: string) => (path.includes('/day/') ? { date: 'd', totalMs: 0, pickups: 0, apps: [], hourlyMs: [] } : []));
-  api.boot.mockResolvedValue({ bootId: '1000' });
   api.system.mockResolvedValue({ data: system, mocked: false });
   api.smart.mockResolvedValue({ data: { supported: true, drives: [] }, mocked: false });
 });
@@ -32,7 +31,7 @@ describe('useHomeInputs', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const { result } = renderHook(() => useHomeInputs(true));
-      await waitFor(() => expect(result.current.bootId).toBe('1000'));
+      await waitFor(() => expect(result.current.apps).not.toBeNull());
       await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
       expect(api.apps).toHaveBeenCalledTimes(1);
       expect(api.temps).toHaveBeenCalledTimes(1);
@@ -51,7 +50,7 @@ describe('useHomeInputs', () => {
     api.temps.mockResolvedValue({ data: { supported: true, bucketMinutes: 5, retentionDays: 30, series: [], episodes: [] }, mocked: true });
     api.system.mockRejectedValue(new Error('offline'));
     const { result } = renderHook(() => useHomeInputs(true));
-    await waitFor(() => expect(result.current.bootId).toBe('1000'));
+    await waitFor(() => expect(result.current.smart).not.toBeNull());
     expect(result.current.apps).toBeNull();
     expect(result.current.temps).toBeNull();
     expect(result.current.system).toBeNull();

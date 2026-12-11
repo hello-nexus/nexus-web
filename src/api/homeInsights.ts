@@ -14,7 +14,3 @@ export interface TemperatureAppUsage {
 
 export const fetchTemperatureApps = (hours: number) =>
   fetchService<TemperatureAppUsage>(`/diagnostics/temperatures/apps?hours=${hours}`);
-
-export interface SystemBoot { bootId: string }
-
-export const fetchSystemBoot = () => fetchService<SystemBoot>('/system/boot');

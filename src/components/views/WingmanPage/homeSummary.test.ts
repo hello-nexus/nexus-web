@@ -102,6 +102,14 @@ describe('shortenName', () => {
     expect(out.endsWith('\u2026')).toBe(true);
     expect(shortenName('(only brackets)')).toBe('(only brackets)');
   });
+  it('strips full-width brackets and cuts by user-perceived character, never inside an emoji', () => {
+    expect(shortenName('\u30c4\u30fc\u30eb\uff08\u30d9\u30fc\u30bf\u7248\uff09')).toBe('\u30c4\u30fc\u30eb');
+    expect(shortenName('\u30b2\u30fc\u30e0\u3010\u4f53\u9a13\u7248\u3011')).toBe('\u30b2\u30fc\u30e0');
+    const emoji = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}'.repeat(30);
+    const out = shortenName(emoji);
+    expect(Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(out)).length).toBe(24);
+    expect(out.endsWith('\u2026')).toBe(true);
+  });
   it('shortens only the name params', () => {
     expect(shortenNameParams({ app: 'B'.repeat(40), part: 'CPU' })).toEqual({ app: `${'B'.repeat(23)}\u2026`, part: 'CPU' });
     expect(shortenNameParams(undefined)).toBeUndefined();

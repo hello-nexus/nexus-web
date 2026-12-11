@@ -10,26 +10,28 @@ import styles from './StatTile.module.scss';
  *
  * `heading` adds a caption above the value. `clamp` keeps the tile one height
  * whatever the text: the value stays on one line and the label is cut at two
- * lines, with the full label in a hover tooltip (community-sourced names make
+ * lines, with the full label in a hover tooltip when `fullLabel` differs (community-sourced names make
  * the length unbounded). `onClick` makes the tile a keyboard-reachable button.
  */
-export function StatTile({ label, value, valueColor, heading, fullLabel, clamp, onClick, className }: {
+export function StatTile({ label, value, valueColor, heading, fullLabel, ariaLabel, clamp, onClick, className }: {
   label: string;
   value: string;
   valueColor?: string;
   heading?: string;
   /** The untruncated label for the tooltip, when `label` was shortened. */
   fullLabel?: string;
+  /** Accessible name of a clickable tile: the heading, value and full label in one phrase. */
+  ariaLabel?: string;
   clamp?: boolean;
   onClick?: () => void;
   className?: string;
 }) {
   const labelNode = <span className={`${styles.statTileLabel} ${clamp ? styles.clamped : ''}`}>{label}</span>;
   return (
-    <Card compact className={`${styles.statTile} ${clamp ? styles.fixed : ''} ${className ?? ''}`} onClick={onClick}>
+    <Card compact className={`${styles.statTile} ${clamp ? styles.fixed : ''} ${className ?? ''}`} onClick={onClick} ariaLabel={ariaLabel}>
       {heading && <span className={styles.statTileHeading}>{heading}</span>}
       <span className={`${styles.statTileValue} ${clamp ? styles.valueOneLine : ''}`} style={valueColor ? { color: valueColor } : undefined}>{value}</span>
-      {clamp ? <HoverTooltip body={fullLabel ?? label}>{labelNode}</HoverTooltip> : labelNode}
+      {clamp && fullLabel !== undefined && fullLabel !== label ? <HoverTooltip body={fullLabel}>{labelNode}</HoverTooltip> : labelNode}
     </Card>
   );
 }
