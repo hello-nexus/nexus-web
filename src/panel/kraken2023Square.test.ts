@@ -32,6 +32,11 @@ describe('NZXT Kraken (2023) as square glass', () => {
     expect(normalizePanelWidgetSizeForSurface('2x2round', 'lcd-square')).toBe('2x2');
   });
 
+  it('snaps a stored tile to the display shape both ways, so a profile from the other shape applies cleanly', () => {
+    expect(normalizePanelWidgetSizeForSurface('2x2', 'lcd-round')).toBe('2x2round');
+    expect(normalizePanelWidgetSizeForSurface('2x2round', 'lcd-square')).toBe('2x2');
+  });
+
   it('takes no mount orientation, as every Kraken', () => {
     expect(surfaceSupportsMountOrientation('lcd-square', NZXT_KRAKEN_FAMILY)).toBe(false);
   });

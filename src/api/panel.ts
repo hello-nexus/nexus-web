@@ -305,8 +305,8 @@ export interface PanelDevicePatch {
   capabilities?: PanelDeviceCapabilitiesDto;
 }
 
-// The service persists every Kraken record under the legacy 'kraken' surface; here it
-// reads as lcd-round with the Kraken's family and density (filled when a stored record
+// The service persists the round Krakens under the legacy 'kraken' surface (the 2023 Kraken
+// reports lcd-square and is left as is); here it reads as lcd-round with the Kraken's family and density (filled when a stored record
 // lacks them), so every consumer sees one shape. Nothing is written back from here.
 export function canonicalPanelRecord<T extends PanelDeviceRecord | null | undefined>(record: T): T {
   const caps = record?.capabilities;
