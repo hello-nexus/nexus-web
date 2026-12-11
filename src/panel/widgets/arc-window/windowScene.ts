@@ -26,8 +26,9 @@ export interface SceneLight {
 export interface WindowScene {
   /**
    * 'far' scenes are a distant world seen by direction, and the renderer moves their camera in scaled units. A 'near'
-   * scene is built in inches with its front plane at z = 0, and is placed flush behind the window's opening, with the
-   * eye where it really is, so everything in it shifts with the eye by its true depth.
+   * scene is built in inches with its open front at z = 0, the display's apex plane, and is wider than the display so that
+   * every ray through the display stays inside it. The eye is where it really is, so everything in the scene shifts
+   * with the eye by its true depth.
    */
   readonly mode?: 'far' | 'near';
   /** How the picture is graded for the display; a scene of photographs is already display-referred and wants none of the filmic curve. */

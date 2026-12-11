@@ -22,13 +22,13 @@ export interface ArcWindowConfig {
   viewRange: number;
 }
 
-export const ARC_WINDOW_DEFAULTS: ArcWindowConfig = { mount: 'vertical', curveDeg: 90, povX: 0, povY: 0, povDist: 12, revealIn: 0.25, followPhone: true, scene: DEFAULT_ARC_SCENE, motionStrength: 0.7, viewRange: 1 };
+export const ARC_WINDOW_DEFAULTS: ArcWindowConfig = { mount: 'vertical', curveDeg: 90, povX: 0, povY: 0, povDist: 12, revealIn: 0.35, followPhone: true, scene: DEFAULT_ARC_SCENE, motionStrength: 0.7, viewRange: 1 };
 
 export const POV_OFFSET_LIMIT_IN = 4;
 // Looking much above or below the horizon leaves only sky or water, so the eye's height moves less than its side.
 export const POV_HEIGHT_LIMIT_IN = 2.5;
 export const POV_DIST_RANGE = { min: 5, max: 30 } as const;
-export const REVEAL_RANGE = { min: 0, max: 3 } as const;
+export const REVEAL_RANGE = { min: 0.05, max: 0.5 } as const;
 export const MOTION_STRENGTH_RANGE = { min: 0.2, max: 1 } as const;
 export const VIEW_RANGE_RANGE = { min: 0.5, max: 1.2 } as const;
 export const CURVE_RANGE = { min: 10, max: 120 } as const;

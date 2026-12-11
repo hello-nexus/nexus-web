@@ -1,4 +1,4 @@
-import { Color, ShaderMaterial, Vector3, DoubleSide } from 'three';
+import { Color, FrontSide, ShaderMaterial, Vector3 } from 'three';
 import type { SceneLight } from './windowScene';
 
 // Painted plaster walls with a wooden sill, lit by the evening outside: soft sky from above, warm light thrown
@@ -29,6 +29,8 @@ uniform vec3 uSunColor;
 uniform vec3 uSkyColor;
 uniform vec3 uBounceColor;
 uniform float uDepthIn;
+uniform float uRadius;
+uniform float uVertical;
 varying vec3 vNormal;
 varying vec3 vLocal;
 varying vec3 vWorld;
@@ -46,6 +48,14 @@ float vnoise3(vec3 p) {
 }
 
 void main() {
+  // Nothing may stand between the eye and the display's surface: a fragment outside the display's cylinder (or in
+  // front of its plane when it is flat) is dropped, so geometry that strays forward never hides a display pixel.
+  if (uRadius > 0.0) {
+    float r = uVertical > 0.5 ? length(vec2(vLocal.y, vLocal.z + uRadius)) : length(vec2(vLocal.x, vLocal.z + uRadius));
+    if (r > uRadius + 0.002) discard;
+  } else if (vLocal.z > 0.002) {
+    discard;
+  }
   vec3 V = normalize(cameraPosition - vWorld);
   vec3 N = normalize(vNormal);
   // The wall is seen from inside the opening, so its lit side is the one toward the viewer.
@@ -89,13 +99,15 @@ export function createRevealMaterial(light: SceneLight): ShaderMaterial {
   return new ShaderMaterial({
     vertexShader: VERT,
     fragmentShader: FRAG,
-    side: DoubleSide,
+    side: FrontSide,
     uniforms: {
       uSunDir: { value: new Vector3().copy(light.sunDir) },
       uSunColor: { value: new Color().copy(light.sunColor) },
       uSkyColor: { value: new Color().copy(light.skyColor) },
       uBounceColor: { value: new Color().copy(light.bounceColor) },
       uDepthIn: { value: 1 },
+      uRadius: { value: 0 },
+      uVertical: { value: 0 },
     },
   });
 }

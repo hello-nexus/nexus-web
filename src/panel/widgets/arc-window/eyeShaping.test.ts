@@ -12,11 +12,11 @@ describe('softLimit', () => {
   });
 
   it('eases in: continuous at the knee and slower than the input beyond it', () => {
-    const k = 0.6;
+    const k = 0.8;
     expect(softLimit(k + 1e-9, 1)).toBeCloseTo(k, 6);
     const step = 0.01;
     expect(softLimit(0.9 + step, 1) - softLimit(0.9, 1)).toBeLessThan(step);
-    expect(softLimit(0.7, 1) - softLimit(0.65, 1)).toBeGreaterThan(softLimit(0.95, 1) - softLimit(0.9, 1));
+    expect(softLimit(0.82, 1) - softLimit(0.81, 1)).toBeGreaterThan(softLimit(0.98, 1) - softLimit(0.97, 1));
   });
 
   it('is monotonic, so the eye never reverses near the edge', () => {
@@ -50,9 +50,9 @@ describe('shapeEye', () => {
   it('closes the range softly at the default sideways and up/down limits', () => {
     const a = anglesOf(shapeEye(at(89, 80), { gain: 1, range: 1 }));
     expect(a.yaw).toBeLessThan(VIEW_RANGE_YAW_DEG);
-    expect(a.yaw).toBeGreaterThan(VIEW_RANGE_YAW_DEG - 1);
+    expect(a.yaw).toBeGreaterThan(VIEW_RANGE_YAW_DEG - 3);
     expect(a.pitch).toBeLessThan(VIEW_RANGE_PITCH_DEG);
-    expect(a.pitch).toBeGreaterThan(VIEW_RANGE_PITCH_DEG - 1);
+    expect(a.pitch).toBeGreaterThan(VIEW_RANGE_PITCH_DEG - 3);
   });
 
   it('scales the range', () => {

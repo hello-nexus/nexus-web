@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BufferGeometry, Color, DataTexture, DoubleSide, Float32BufferAttribute, Group, LinearFilter, Mesh,
+  AdditiveBlending, BufferGeometry, Color, DataTexture, DoubleSide, Float32BufferAttribute, FrontSide, Group, LinearFilter, Mesh,
   PlaneGeometry, RGBAFormat, ShaderMaterial, Sprite, SpriteMaterial, UnsignedByteType, Vector2, Vector3, type Object3D,
 } from 'three';
 import type { WindowScene } from '../windowScene';
@@ -210,7 +210,7 @@ export function createRoomScene(): WindowScene {
   const catGeo = geometryOf(cat, baked.lamp.slice(mainCount * 3), baked.fill.slice(mainCount * 3));
 
   const uniforms = { uLamp: { value: 1 }, uRug: { value: new Vector2(anchors.rugCenter[0], anchors.rugCenter[1]) } };
-  const roomMat = new ShaderMaterial({ uniforms, vertexShader: ROOM_VERT, fragmentShader: ROOM_FRAG, side: DoubleSide });
+  const roomMat = new ShaderMaterial({ uniforms, vertexShader: ROOM_VERT, fragmentShader: ROOM_FRAG, side: FrontSide });
   const roomMesh = new Mesh(roomGeo, roomMat);
   roomMesh.frustumCulled = false;
   const catMesh = new Mesh(catGeo, roomMat);
@@ -245,7 +245,7 @@ export function createRoomScene(): WindowScene {
   };
   const group = new Group();
   const lampGlow = addGlow(new Vector3(...anchors.lampBulb), 3.6, new Color(1.0, 0.5, 0.2), 0.55, 0);
-  const lampHalo = addGlow(new Vector3(...anchors.lampBulb), 8, new Color(1.0, 0.45, 0.15), 0.16, 1);
+  const lampHalo = addGlow(new Vector3(...anchors.lampBulb), 5, new Color(1.0, 0.45, 0.15), 0.1, 1);
   anchors.bulbs.forEach((p, i) => addGlow(new Vector3(...p), 0.75, new Color(1.0, 0.65, 0.3), 0.8, i * 1.7));
   addGlow(new Vector3(w.x, w.y, w.z + 0.4), 5.6, new Color(0.22, 0.28, 0.7), 0.1, 2);
   void lampGlow; void lampHalo;
@@ -282,7 +282,7 @@ export function createRoomScene(): WindowScene {
         s.position.set(mug[0] + Math.sin(phase * 7 + i * 2) * 0.09 * phase, mug[1] + 0.22 + phase * 1.35, mug[2]);
         const size = 0.22 + phase * 0.7;
         s.scale.set(size, size, 1);
-        s.material.opacity = 0.2 * Math.pow(Math.sin(Math.PI * phase), 1.3);
+        s.material.opacity = 0.1 * Math.pow(Math.sin(Math.PI * phase), 1.3);
       });
     },
     dispose() {

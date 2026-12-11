@@ -3,14 +3,20 @@ import { viewBounds, type Vec3, type WindowParams } from './curvedWindow';
 import { StreamStats } from './streamStats';
 import { createProjectionPass } from './projectionPass';
 import { createRevealMaterial, setRevealLight } from './revealMaterial';
-import { revealBackZ, revealGeometry } from './revealGeometry';
+import { revealGeometry } from './revealGeometry';
 import { SCENE_EYE_HEIGHT, SCENE_UNITS_PER_INCH, type WindowScene } from './windowScene';
 
-const NEAR = 1;
-const FAR = 100000;
+// The near plane sits well inside the closest the eye can come to any reveal surface (the viewing distance is at
+// least 5 inches and the walls start at the display's apex); a far scene needs the long reach, a near one does not.
+const NEAR = 0.5;
+const FAR_SCENE = 100000;
+const FAR_ROOM = 300;
 const MSAA_SAMPLES = 4;
-// Half of one 30 Hz stream frame: the exposure the motion blur imitates.
-const BLUR_SHUTTER_MS = 16;
+const MIN_REVEAL_IN = 0.05;
+/** An eye that has not moved this far (inches) since the last frame draws nothing new. */
+const EYE_EPSILON_IN = 0.0002;
+/** The idle animation (a flickering lamp, steam, a breathing cat) is slow, so it is drawn every this many stream frames. */
+const IDLE_ANIMATION_EVERY = 2;
 // The camera never goes below the water, however far the eye is led down.
 const MIN_CAMERA_HEIGHT = 1.5;
 
@@ -57,7 +63,7 @@ export function createArcWindowRenderer(canvas: HTMLCanvasElement, initialScene:
   revealMesh.frustumCulled = false;
   revealScene.add(revealMesh);
   let revealKey = '';
-  const eyeCamera = new PerspectiveCamera(60, 1, NEAR, FAR);
+  const eyeCamera = new PerspectiveCamera(60, 1, NEAR, FAR_SCENE);
   const target = new WebGLRenderTarget(2, 2, { type: HalfFloatType, samples: MSAA_SAMPLES, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: true });
   const pass = createProjectionPass();
   pass.setImage(target.texture);
@@ -69,14 +75,13 @@ export function createArcWindowRenderer(canvas: HTMLCanvasElement, initialScene:
   let drawnEye: Vector3 | null = null;
   let lastDraw = 0;
   let eyeSource: EyeSource | null = null;
+  // Set by anything that changes the picture apart from the idle animation, so the next frame is drawn.
+  let dirty = true;
   let poseAge: number | undefined;
   const stats = new StreamStats();
   let raf = 0;
   const startedAt = performance.now();
   const eye = new Vector3();
-  const blurEye = new Vector3();
-  const lastEye = new Vector3();
-  let haveLastEye = false;
   const size = new Vector2();
   const bounds = new Vector4();
 
@@ -89,14 +94,15 @@ export function createArcWindowRenderer(canvas: HTMLCanvasElement, initialScene:
     renderer.setSize(w, h, false);
     const px = renderer.getPixelRatio();
     target.setSize(Math.round(w * px), Math.round(h * px));
+    dirty = true;
   };
 
-  const draw = (timeSec: number) => {
+  const draw = (timeSec: number, pre?: EyeSample | null) => {
     if (!params) return;
     // Ease the drawn eye toward the target; a first frame, or no smoothing, lands on it at once.
     const dtMs = lastDraw ? Math.min(250, Math.max(0, (timeSec - lastDraw) * 1000)) : 0;
     lastDraw = timeSec;
-    const sourced = eyeSource ? eyeSource(performance.now()) : null;
+    const sourced = pre !== undefined ? pre : eyeSource ? eyeSource(performance.now()) : null;
     poseAge = sourced?.ageMs;
     const goal = sourced ? sourced.eye : params.eye;
     if (!drawnEye || smoothMs <= 0 || sourced) drawnEye = new Vector3(goal.x, goal.y, goal.z);
@@ -109,27 +115,33 @@ export function createArcWindowRenderer(canvas: HTMLCanvasElement, initialScene:
     if (near) {
       // A near scene is in the display's own frame, in inches: the eye is where it is, and the scene stands flush behind the opening.
       eyeCamera.position.set(view.eye.x, view.eye.y, view.eye.z);
-      worldRoot.position.set(0, 0, revealBackZ(params, params.revealIn ?? 0));
+      // The room's open front is the display's apex plane, so every ray through the bulge, side or center, runs inside the room.
+      worldRoot.position.set(0, 0, 0);
     } else {
       eyeCamera.position.set(view.eye.x * SCENE_UNITS_PER_INCH, Math.max(MIN_CAMERA_HEIGHT, SCENE_EYE_HEIGHT + view.eye.y * SCENE_UNITS_PER_INCH), 0);
       worldRoot.position.set(0, 0, 0);
     }
-    eyeCamera.projectionMatrix.makePerspective(b.minX * NEAR, b.maxX * NEAR, b.maxY * NEAR, b.minY * NEAR, NEAR, FAR);
+    const far = near ? FAR_ROOM : FAR_SCENE;
+    eyeCamera.projectionMatrix.makePerspective(b.minX * NEAR, b.maxX * NEAR, b.maxY * NEAR, b.minY * NEAR, NEAR, far);
     eyeCamera.projectionMatrixInverse.copy(eyeCamera.projectionMatrix).invert();
     eyeCamera.updateMatrixWorld();
     windowScene.update(timeSec);
     renderer.setRenderTarget(target);
     renderer.clear();
     renderer.render(eyeScene, eyeCamera);
-    const reveal = params.revealIn ?? 0;
-    revealMesh.visible = reveal > 0;
-    if (reveal > 0) {
+    // The walls always close the opening, however thin the reveal is set: without them the display's edges let rays
+    // out past the frame.
+    const reveal = Math.max(MIN_REVEAL_IN, params.revealIn ?? 0);
+    {
       const key = `${params.widthIn}|${params.heightIn}|${params.curveRad}|${params.mount}|${reveal}`;
       if (key !== revealKey) {
         revealKey = key;
         revealMesh.geometry.dispose();
         revealMesh.geometry = revealGeometry(params, reveal);
         revealMaterial.uniforms.uDepthIn.value = reveal;
+        const curved = Math.abs(params.curveRad) >= 1e-4;
+        revealMaterial.uniforms.uRadius.value = curved ? (params.mount === 'vertical' ? params.heightIn : params.widthIn) / params.curveRad : 0;
+        revealMaterial.uniforms.uVertical.value = params.mount === 'vertical' ? 1 : 0;
       }
       // The walls are modeled in the display frame; around the camera that frame is offset by the eye.
       if (near) revealMesh.position.set(0, 0, 0);
@@ -141,24 +153,44 @@ export function createArcWindowRenderer(canvas: HTMLCanvasElement, initialScene:
     eye.set(view.eye.x, view.eye.y, view.eye.z);
     size.set(params.widthIn, params.heightIn);
     bounds.set(b.minX, b.maxX, b.minY, b.maxY);
-    // The eye's velocity over the last frame, applied for half a stream frame: a light smear along the motion.
-    if (haveLastEye && dtMs > 0) blurEye.copy(eye).addScaledVector(eye.clone().sub(lastEye), -Math.min(1.5, BLUR_SHUTTER_MS / dtMs));
-    else blurEye.copy(eye);
-    lastEye.copy(eye);
-    haveLastEye = true;
-    pass.setUniforms(eye, blurEye, size, params.curveRad, params.mount === 'vertical', bounds);
+    pass.setUniforms(eye, size, params.curveRad, params.mount === 'vertical', bounds);
     renderer.clear();
     renderer.render(pass.scene, pass.camera);
   };
 
+  // The device takes frames at the stream's rate, which the streamhost passes in the page's address; drawing faster
+  // only burns the CPU and GPU. Elsewhere (an editor preview) the page draws at the display's own rate.
+  const streamHz = Math.min(60, Math.max(1, Number(new URLSearchParams(window.location.search).get('streamFps')) || 60));
+  let emaDt = 16.7;
+  let lastTick = 0;
+  let ticks = 0;
+  let sinceDraw = 0;
+  let lastSourcedEye: Vector3 | null = null;
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop);
     stats.raf(now);
+    if (lastTick > 0) emaDt = emaDt * 0.9 + (now - lastTick) * 0.1;
+    lastTick = now;
     if (document.hidden) return;
-    // Every frame the page is offered is drawn: the capture takes what it needs at its own rate, and skipping frames
-    // here against a 60 Hz clock is what made the picture alternate between long and short steps.
+    // Every n-th display frame, n fixed by the ratio of the two rates, so the steps are even instead of drifting
+    // between long and short.
+    ticks++;
+    if (ticks < Math.max(1, Math.round(1000 / streamHz / emaDt))) return;
+    ticks = 0;
+    // Draw only when something moved: the eye, the settings, or the slow idle animation's own tick.
     const began = performance.now();
-    draw((began - startedAt) / 1000);
+    const sourced = eyeSource ? eyeSource(began) : null;
+    let moved = dirty;
+    if (sourced) {
+      const e = sourced.eye;
+      if (!lastSourcedEye || Math.abs(e.x - lastSourcedEye.x) + Math.abs(e.y - lastSourcedEye.y) + Math.abs(e.z - lastSourcedEye.z) > EYE_EPSILON_IN) moved = true;
+      lastSourcedEye = new Vector3(e.x, e.y, e.z);
+    }
+    sinceDraw++;
+    if (!moved && sinceDraw < IDLE_ANIMATION_EVERY) return;
+    dirty = false;
+    sinceDraw = 0;
+    draw((began - startedAt) / 1000, sourced);
     stats.draw(now, performance.now() - began, poseAge);
   };
   resize();
@@ -171,9 +203,10 @@ export function createArcWindowRenderer(canvas: HTMLCanvasElement, initialScene:
       windowScene.build(worldRoot);
       pass.setLook(windowScene.look ?? { exposure: 0.72, filmic: true });
       setRevealLight(revealMaterial, windowScene.light);
+      dirty = true;
     },
-    setParams(next, eyeSmoothMs = 0) { params = next; smoothMs = eyeSmoothMs; },
-    setEyeSource(source) { eyeSource = source; },
+    setParams(next, eyeSmoothMs = 0) { params = next; smoothMs = eyeSmoothMs; dirty = true; },
+    setEyeSource(source) { eyeSource = source; lastSourcedEye = null; dirty = true; },
     stats,
     resize,
     renderAt: draw,

@@ -4,10 +4,10 @@ import type { Vec3 } from './curvedWindow';
 // rough, so the eye's motion is gained down, and the range it can reach is closed softly: near its edge the eye
 // slows and settles, where a hard stop would show as a stutter.
 
-export const VIEW_RANGE_YAW_DEG = 35;
-export const VIEW_RANGE_PITCH_DEG = 25;
-/** The share of the limit the eye moves freely within; the rest is the easing. */
-const FREE_SHARE = 0.6;
+export const VIEW_RANGE_YAW_DEG = 60;
+export const VIEW_RANGE_PITCH_DEG = 45;
+/** The share of the limit the eye moves freely within; the rest is the easing, so the range stays wide and only its outer edge is soft. */
+const FREE_SHARE = 0.8;
 
 /** `a` closed against `limit`: unchanged up to a share of it, then easing in asymptotically so it never quite arrives. */
 export function softLimit(a: number, limit: number): number {

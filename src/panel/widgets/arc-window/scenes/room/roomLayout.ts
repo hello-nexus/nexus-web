@@ -6,7 +6,7 @@ import { MeshBuilder, place, rng, type Albedo, type Rgb } from './meshBuilder';
 // A small, warmly lit room, built from rounded primitives in inches. Its front plane is z = 0, where the window's
 // opening is; the room runs back to z = -DEPTH. Everything near the opening shifts strongly with the eye.
 
-export const ROOM = { halfW: 6, floorY: -3.4, ceilY: 3.4, depth: 8 } as const;
+export const ROOM = { halfW: 6.5, floorY: -3.9, ceilY: 3.9, depth: 8 } as const;
 export const ROOM_BOX: Aabb = { min: [-ROOM.halfW, ROOM.floorY, -ROOM.depth], max: [ROOM.halfW, ROOM.ceilY, 0] };
 
 // Pattern ids the shader draws on top of the albedo.
