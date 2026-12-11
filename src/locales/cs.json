@@ -174,7 +174,6 @@
   "arcWindow.settings.degrees": "{n}°",
   "arcWindow.settings.distance": "Vzdálenost pohledu",
   "arcWindow.settings.followPhone": "Sledovat telefon",
-  "arcWindow.settings.followPhoneHint": "Posouvá pohled podle orientace telefonu, dokud běží relay telefonu.",
   "arcWindow.settings.hint": "Přetáhněte widget v náhledu panelu a posuňte bod pohledu. Kolečkem změníte vzdálenost.",
   "arcWindow.settings.inches": "{n} in",
   "arcWindow.settings.motionStrength": "Síla pohybu",

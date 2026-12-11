@@ -174,7 +174,6 @@
   "arcWindow.settings.degrees": "{n}°",
   "arcWindow.settings.distance": "Distância de visualização",
   "arcWindow.settings.followPhone": "Seguir o celular",
-  "arcWindow.settings.followPhoneHint": "Move a visão com a orientação do seu celular enquanto o relay do celular estiver ativo.",
   "arcWindow.settings.hint": "Arraste o widget na pré-visualização do painel para mover o ponto de vista. Role para alterar a distância.",
   "arcWindow.settings.inches": "{n} pol.",
   "arcWindow.settings.motionStrength": "Intensidade do movimento",

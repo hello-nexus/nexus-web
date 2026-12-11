@@ -18,7 +18,6 @@ uniform float uCurve;
 uniform float uVertical;
 uniform vec4 uBounds;
 uniform float uExposure;
-uniform float uFilmic;
 uniform vec3 uTrim;
 uniform vec2 uPixels;
 varying vec2 vUv;
@@ -89,7 +88,7 @@ void main() {
   }
 
   // Filmic tone map, a touch of lift in the shadows, then the display's gamma.
-  vec3 col = mix(clamp(hdr * uExposure, 0.0, 1.0), acesFilm(hdr * uExposure), uFilmic);
+  vec3 col = acesFilm(hdr * uExposure);
   col = pow(col, vec3(1.0 / 2.2));
   col = mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.06);
   // A fixed dither keeps the slow sky gradient from banding on the display and cannot flicker.
@@ -121,7 +120,6 @@ export function createProjectionPass(): ProjectionPass {
       uVertical: { value: 1 },
       uBounds: { value: new Vector4(-1, 1, -1, 1) },
       uExposure: { value: 0.72 },
-      uFilmic: { value: 1 },
       uTrim: { value: new Vector3(0.1, 0.055, 0.028) },
       uPixels: { value: new Vector2(1120, 540) },
     },
@@ -135,7 +133,6 @@ export function createProjectionPass(): ProjectionPass {
     setImage(texture) { material.uniforms.uEyeImage.value = texture; },
     setLook(look) {
       material.uniforms.uExposure.value = look.exposure;
-      material.uniforms.uFilmic.value = look.filmic ? 1 : 0;
     },
     setUniforms(eye, size, curveRad, vertical, bounds, pixels) {
       material.uniforms.uPixels.value.copy(pixels);

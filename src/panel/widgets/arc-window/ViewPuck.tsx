@@ -1,7 +1,7 @@
 import { Eye } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from '../../../lib/i18n';
-import { ARC_POV_MESSAGE } from './ArcWindowWidget';
+import { ARC_POV_MESSAGE } from './povMessage';
 import { POV_HEIGHT_LIMIT_IN, POV_OFFSET_LIMIT_IN } from './arcWindowConfig';
 import { eyeToPuck, puckToEye } from './puckMath';
 import styles from './ViewPuck.module.scss';
@@ -44,10 +44,10 @@ export function ViewPuck({ pane, widgetId, povX, povY, onCommit }: Props) {
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(pane);
+    // The curtain animates the preview's size; the frame's own box reports it.
     const frame = pane.querySelector('iframe');
     if (frame) observer.observe(frame);
     window.addEventListener('resize', measure);
-    // The curtain animates the preview's size; the frame's own box reports it.
     return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
   }, [pane]);
 

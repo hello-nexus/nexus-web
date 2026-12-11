@@ -16,6 +16,8 @@ export const POSE_RETURN_MS = 350;
 /** Beyond this angle off the display's normal the eye is held, since the display cannot be seen from the side. */
 export const POSE_MAX_OFF_AXIS_RAD = (62 * Math.PI) / 180;
 
+const LATERAL_EPSILON = 1e-9;
+
 export type Quat = readonly [number, number, number, number];
 
 export interface PoseFrame {
@@ -36,11 +38,6 @@ export function parsePoseFrame(data: string): PoseFrame | null {
   return { q: [q[0] / len, q[1] / len, q[2] / len, q[3] / len], ts: typeof frame?.ts === 'number' && Number.isFinite(frame.ts) ? frame.ts : NaN };
 }
 
-/** The attitude in one event's data, normalized; null when the frame is not the contract's shape. */
-export function parsePoseEvent(data: string): Quat | null {
-  return parsePoseFrame(data)?.q ?? null;
-}
-
 /** A vector turned by a unit quaternion (x, y, z, w). */
 export function rotateByQuat(q: Quat, v: Vec3): Vec3 {
   const [qx, qy, qz, qw] = q;
@@ -59,6 +56,8 @@ export function rotateByQuat(q: Quat, v: Vec3): Vec3 {
 export function eyeFromPose(q: Quat, distance: number): Vec3 {
   const v = rotateByQuat(q, { x: 0, y: 0, z: distance });
   const lateral = Math.hypot(v.x, v.y);
+  // Pointed straight away from the display there is no lean to keep, so the eye goes back on the normal.
+  if (lateral < LATERAL_EPSILON) return v.z >= 0 ? v : { x: 0, y: 0, z: distance };
   const off = Math.atan2(lateral, v.z);
   if (off <= POSE_MAX_OFF_AXIS_RAD) return v;
   // Keep the direction of the lean, and hold it at the limit.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARC_WINDOW_DEFAULTS, dragEye, POV_DIST_RANGE, readArcWindowConfig, resolveMount, resetViewPatch, zoomEye } from './arcWindowConfig';
+import { ARC_WINDOW_DEFAULTS, clampPov, dragEye, POV_HEIGHT_LIMIT_IN, POV_OFFSET_LIMIT_IN, POV_DIST_RANGE, readArcWindowConfig, resolveMount, resetViewPatch, zoomEye } from './arcWindowConfig';
 
 describe('readArcWindowConfig', () => {
   it('returns the defaults for an empty config', () => {
@@ -53,5 +53,12 @@ describe('view gestures', () => {
 
   it('resets to the default eye', () => {
     expect(resetViewPatch()).toEqual({ povX: 0, povY: 0, povDist: ARC_WINDOW_DEFAULTS.povDist });
+  });
+});
+
+describe('clampPov', () => {
+  it('holds an eye offset inside the range the curtain reaches', () => {
+    expect(clampPov(99, -99)).toEqual({ povX: POV_OFFSET_LIMIT_IN, povY: -POV_HEIGHT_LIMIT_IN });
+    expect(clampPov(1, 0.5)).toEqual({ povX: 1, povY: 0.5 });
   });
 });

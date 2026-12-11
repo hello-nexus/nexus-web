@@ -83,6 +83,11 @@ export function dragEye(cfg: Pick<ArcWindowConfig, 'povX' | 'povY'>, dxPx: numbe
   };
 }
 
+/** An eye offset held inside the range the curtain and the drag can reach. */
+export function clampPov(povX: number, povY: number): { povX: number; povY: number } {
+  return { povX: clamp(povX, -POV_OFFSET_LIMIT_IN, POV_OFFSET_LIMIT_IN), povY: clamp(povY, -POV_HEIGHT_LIMIT_IN, POV_HEIGHT_LIMIT_IN) };
+}
+
 /** The eye distance after a wheel notch; scrolling down moves the eye away. */
 export function zoomEye(dist: number, wheelDeltaY: number): number {
   return clamp(dist * Math.exp(wheelDeltaY * 0.0015), POV_DIST_RANGE.min, POV_DIST_RANGE.max);

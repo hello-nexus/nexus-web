@@ -174,7 +174,6 @@
   "arcWindow.settings.degrees": "{n}°",
   "arcWindow.settings.distance": "Viewing distance",
   "arcWindow.settings.followPhone": "Follow phone",
-  "arcWindow.settings.followPhoneHint": "Moves the view with your phone's orientation while the phone relay is running.",
   "arcWindow.settings.hint": "Drag the widget in the panel preview to move the point of view. Scroll to change the distance.",
   "arcWindow.settings.inches": "{n} in",
   "arcWindow.settings.motionStrength": "Motion strength",

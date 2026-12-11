@@ -48,6 +48,31 @@ describe('connectPoseStream', () => {
     expect(FakeSocket.all).toHaveLength(2);
   });
 
+  it('backs off between failed attempts and starts over after a successful open', async () => {
+    connectPoseStream(() => {}, deps(true));
+    FakeSocket.all[0].onclose?.();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(FakeSocket.all).toHaveLength(2);
+    FakeSocket.all[1].onclose?.();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(FakeSocket.all).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(FakeSocket.all).toHaveLength(3);
+    FakeSocket.all[2].onopen?.();
+    FakeSocket.all[2].onclose?.();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(FakeSocket.all).toHaveLength(4);
+  });
+
+  it('caps the wait at thirty seconds', async () => {
+    connectPoseStream(() => {}, deps(true));
+    for (let i = 0; i < 12; i++) {
+      FakeSocket.all[FakeSocket.all.length - 1].onclose?.();
+      await vi.advanceTimersByTimeAsync(30000);
+    }
+    expect(FakeSocket.all).toHaveLength(13);
+  });
+
   it('under a CSP never falls back to SSE, and keeps retrying the WebSocket', async () => {
     connectPoseStream(() => {}, deps(true));
     FakeSocket.all[0].onclose?.();

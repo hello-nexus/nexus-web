@@ -132,7 +132,7 @@ describe('reveal geometry invariants', () => {
       const buf = revealBuffers(p, t);
       for (let k = 0; k < 4; k++) {
         const faceTris = triangles(buf, faceRanges[k][0] * 3, faceRanges[k][1] * 3);
-        const allJambs = triangles(buf, 0, buf.jambIndexCount);
+        const allJambs = triangles(buf, 0, buf.index.length);
         for (const e of eyes) {
           for (let i = 1; i < 12; i++) {
             const [u, v] = borderPixel(p, k, i / 12, 1e-3);
@@ -184,7 +184,7 @@ describe('reveal geometry invariants', () => {
       let total = 0;
       for (const p of variants) {
         const buf = revealBuffers(p, t);
-        const tris = triangles(buf, 0, buf.jambIndexCount);
+        const tris = triangles(buf, 0, buf.index.length);
         for (const e of eyes) {
           for (let i = 1; i < 8; i++) for (let j = 1; j < 8; j++) {
             const q = cylinderPoint(i / 8, j / 8, p);
@@ -207,7 +207,7 @@ describe('reveal geometry invariants', () => {
       const all = triangles(buf, 0, buf.index.length);
       for (const tri of all) expect(dot(cross(sub(tri.b, tri.a), sub(tri.c, tri.a)), tri.n)).toBeGreaterThan(0);
       // Jamb faces look toward the origin side of their own plane.
-      for (const tri of triangles(buf, 0, buf.jambIndexCount)) {
+      for (const tri of triangles(buf, 0, buf.index.length)) {
         const mid: V = [(tri.a[0] + tri.b[0] + tri.c[0]) / 3, (tri.a[1] + tri.b[1] + tri.c[1]) / 3, (tri.a[2] + tri.b[2] + tri.c[2]) / 3];
         expect(dot(tri.n, [-mid[0], -mid[1], -mid[2]])).toBeGreaterThan(-1e-9);
       }

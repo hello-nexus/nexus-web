@@ -174,7 +174,6 @@
   "arcWindow.settings.degrees": "{n}°",
   "arcWindow.settings.distance": "Odległość widzenia",
   "arcWindow.settings.followPhone": "Śledź telefon",
-  "arcWindow.settings.followPhoneHint": "Przesuwa widok zgodnie z orientacją telefonu, gdy działa przekaźnik telefonu.",
   "arcWindow.settings.hint": "Przeciągnij widżet w podglądzie panelu, aby przesunąć punkt widzenia. Przewiń, aby zmienić odległość.",
   "arcWindow.settings.inches": "{n} cala",
   "arcWindow.settings.motionStrength": "Siła ruchu",

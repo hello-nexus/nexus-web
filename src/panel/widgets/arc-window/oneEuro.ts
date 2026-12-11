@@ -25,9 +25,14 @@ const alpha = (cutoffHz: number, dtSec: number) => {
 export class EyeFilter {
   private readonly options: OneEuroOptions;
   private last: Vec3 | null = null;
-  private lastRaw: Vec3 | null = null;
+  private hasRaw = false;
+  private rawX = 0;
+  private rawY = 0;
+  private rawZ = 0;
   private lastT = 0;
-  private speed = { x: 0, y: 0, z: 0 };
+  private speedX = 0;
+  private speedY = 0;
+  private speedZ = 0;
 
   constructor(options: OneEuroOptions = EYE_FILTER) {
     this.options = options;
@@ -35,14 +40,18 @@ export class EyeFilter {
 
   reset(): void {
     this.last = null;
-    this.lastRaw = null;
+    this.hasRaw = false;
   }
 
-  /** The filtered eye for a raw one observed at `tMs`. */
+  /** The filtered eye for a raw one observed at `tMs`. A non-finite input is ignored and the last output held. */
   filter(raw: Vec3, tMs: number): Vec3 {
-    if (!this.last || !this.lastRaw) {
-      this.last = raw;
-      this.lastRaw = raw;
+    if (!Number.isFinite(raw.x) || !Number.isFinite(raw.y) || !Number.isFinite(raw.z) || !Number.isFinite(tMs)) return this.last ?? raw;
+    if (!this.last || !this.hasRaw) {
+      this.last = { x: raw.x, y: raw.y, z: raw.z };
+      this.hasRaw = true;
+      this.rawX = raw.x;
+      this.rawY = raw.y;
+      this.rawZ = raw.z;
       this.lastT = tMs;
       return raw;
     }
@@ -51,16 +60,16 @@ export class EyeFilter {
     const { minCutoff, beta, dCutoff } = this.options;
     // The speed of the raw eye, smoothed, in degrees of travel per second.
     const ad = alpha(dCutoff, dt);
-    const raw3 = [raw.x - this.lastRaw.x, raw.y - this.lastRaw.y, raw.z - this.lastRaw.z];
-    this.speed = {
-      x: this.speed.x + ad * (raw3[0] / dt - this.speed.x),
-      y: this.speed.y + ad * (raw3[1] / dt - this.speed.y),
-      z: this.speed.z + ad * (raw3[2] / dt - this.speed.z),
-    };
-    this.lastRaw = raw;
+    this.speedX += ad * ((raw.x - this.rawX) / dt - this.speedX);
+    this.speedY += ad * ((raw.y - this.rawY) / dt - this.speedY);
+    this.speedZ += ad * ((raw.z - this.rawZ) / dt - this.speedZ);
+    this.rawX = raw.x;
+    this.rawY = raw.y;
+    this.rawZ = raw.z;
     const dist = Math.max(1, Math.hypot(raw.x, raw.y, raw.z));
-    const degPerSec = (Math.hypot(this.speed.x, this.speed.y, this.speed.z) / dist) * (180 / Math.PI);
+    const degPerSec = (Math.hypot(this.speedX, this.speedY, this.speedZ) / dist) * (180 / Math.PI);
     const a = alpha(minCutoff + beta * degPerSec, dt);
+    // A fresh object per call: callers keep what they were given.
     this.last = {
       x: this.last.x + a * (raw.x - this.last.x),
       y: this.last.y + a * (raw.y - this.last.y),

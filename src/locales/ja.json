@@ -174,7 +174,6 @@
   "arcWindow.settings.degrees": "{n}°",
   "arcWindow.settings.distance": "視聴距離",
   "arcWindow.settings.followPhone": "スマートフォンに追従",
-  "arcWindow.settings.followPhoneHint": "スマートフォンのリレーが動作している間、スマートフォンの向きに合わせてビューを動かします。",
   "arcWindow.settings.hint": "パネルのプレビューでウィジェットをドラッグすると視点を動かせます。スクロールで距離を変更できます。",
   "arcWindow.settings.inches": "{n} インチ",
   "arcWindow.settings.motionStrength": "モーションの強さ",

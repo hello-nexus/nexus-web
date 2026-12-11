@@ -174,7 +174,6 @@
   "arcWindow.settings.degrees": "{n}°",
   "arcWindow.settings.distance": "Kijkafstand",
   "arcWindow.settings.followPhone": "Telefoon volgen",
-  "arcWindow.settings.followPhoneHint": "Verplaatst het zicht met de oriëntatie van uw telefoon zolang de telefoonrelay draait.",
   "arcWindow.settings.hint": "Sleep de widget in het paneelvoorbeeld om het gezichtspunt te verplaatsen. Scrol om de afstand te wijzigen.",
   "arcWindow.settings.inches": "{n} inch",
   "arcWindow.settings.motionStrength": "Bewegingssterkte",

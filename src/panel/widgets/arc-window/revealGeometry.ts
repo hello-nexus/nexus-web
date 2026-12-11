@@ -34,8 +34,6 @@ export interface RevealBuffers {
   /** Inches from the nearest corner of the opening along a face, for the shading of the corners. */
   corner: number[];
   index: number[];
-  /** How many entries of `index` belong to the jambs: all of them. */
-  jambIndexCount: number;
 }
 
 /** Where a display-surface point sits on the shell's inner surface: `t` inches toward the cylinder's axis. */
@@ -83,7 +81,7 @@ export function frameBackLoop(p: RevealGeometryParams, depthIn: number): Opening
 
 /** The jambs as raw buffers, in the display frame with the display's apex at the origin. */
 export function revealBuffers(p: RevealGeometryParams, depthIn: number): RevealBuffers {
-  const out: RevealBuffers = { position: [], normal: [], depth: [], corner: [], index: [], jambIndexCount: 0 };
+  const out: RevealBuffers = { position: [], normal: [], depth: [], corner: [], index: [] };
   const t = Math.max(0.01, depthIn);
   const vertical = p.mount === 'vertical';
   const curvedLen = vertical ? p.heightIn : p.widthIn;
@@ -140,7 +138,6 @@ export function revealBuffers(p: RevealGeometryParams, depthIn: number): RevealB
     jamb(uvs, i => along(line[i]));
   }
 
-  out.jambIndexCount = out.index.length;
   return out;
 }
 

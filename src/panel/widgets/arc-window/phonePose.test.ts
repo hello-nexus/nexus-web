@@ -1,26 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { eyeFromPose, parsePoseEvent, parsePoseFrame, POSE_MAX_OFF_AXIS_RAD, rotateByQuat, type Quat } from './phonePose';
+import { eyeFromPose, parsePoseFrame, POSE_MAX_OFF_AXIS_RAD, rotateByQuat, type Quat } from './phonePose';
 
 const IDENTITY: Quat = [0, 0, 0, 1];
 const yaw = (deg: number): Quat => { const h = (deg * Math.PI) / 360; return [0, Math.sin(h), 0, Math.cos(h)]; };
 const pitch = (deg: number): Quat => { const h = (deg * Math.PI) / 360; return [Math.sin(h), 0, 0, Math.cos(h)]; };
 const roll = (deg: number): Quat => { const h = (deg * Math.PI) / 360; return [0, 0, Math.sin(h), Math.cos(h)]; };
 
-describe('parsePoseEvent', () => {
+describe('parsePoseFrame', () => {
   it('reads the contract frame and normalizes q', () => {
-    expect(parsePoseEvent('{"seq":1,"ts":5,"q":[0,0,0,2]}')).toEqual([0, 0, 0, 1]);
+    expect(parsePoseFrame('{"seq":1,"ts":5,"q":[0,0,0,2]}')?.q).toEqual([0, 0, 0, 1]);
   });
 
   it('rejects anything that is not four finite numbers', () => {
-    expect(parsePoseEvent('nope')).toBeNull();
-    expect(parsePoseEvent('{"q":[0,0,0]}')).toBeNull();
-    expect(parsePoseEvent('{"q":[0,0,"a",1]}')).toBeNull();
-    expect(parsePoseEvent('{"q":[0,0,0,0]}')).toBeNull();
-    expect(parsePoseEvent('{"seq":1}')).toBeNull();
+    expect(parsePoseFrame('nope')).toBeNull();
+    expect(parsePoseFrame('{"q":[0,0,0]}')).toBeNull();
+    expect(parsePoseFrame('{"q":[0,0,"a",1]}')).toBeNull();
+    expect(parsePoseFrame('{"q":[0,0,0,0]}')).toBeNull();
+    expect(parsePoseFrame('{"seq":1}')).toBeNull();
   });
-});
 
-describe('parsePoseFrame', () => {
   it('carries the sender timestamp, or NaN without one', () => {
     expect(parsePoseFrame('{"ts":1234.5,"q":[0,0,0,1]}')).toEqual({ q: [0, 0, 0, 1], ts: 1234.5 });
     expect(parsePoseFrame('{"q":[0,0,0,1]}')?.ts).toBeNaN();
@@ -28,6 +26,11 @@ describe('parsePoseFrame', () => {
 });
 
 describe('eyeFromPose', () => {
+  it('stays finite and in front when the phone faces straight away', () => {
+    expect(eyeFromPose([1, 0, 0, 0], 12)).toEqual({ x: 0, y: 0, z: 12 });
+    expect(eyeFromPose([0, 1, 0, 0], 12)).toEqual({ x: 0, y: 0, z: 12 });
+  });
+
   it('puts the eye on the display normal at identity', () => {
     expect(eyeFromPose(IDENTITY, 12)).toEqual({ x: 0, y: 0, z: 12 });
   });

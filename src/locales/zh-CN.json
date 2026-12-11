@@ -174,7 +174,6 @@
   "arcWindow.settings.degrees": "{n}°",
   "arcWindow.settings.distance": "观看距离",
   "arcWindow.settings.followPhone": "跟随手机",
-  "arcWindow.settings.followPhoneHint": "手机中继运行时，视图会随手机的朝向移动。",
   "arcWindow.settings.hint": "在面板预览中拖动小组件以移动视点。滚动可更改距离。",
   "arcWindow.settings.inches": "{n} 英寸",
   "arcWindow.settings.motionStrength": "运动强度",

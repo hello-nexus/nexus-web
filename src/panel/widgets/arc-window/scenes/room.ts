@@ -11,8 +11,10 @@ import { lin } from './room/meshBuilder';
 import { buildRoom, PAT, ROOM, ROOM_BOX, type Placed } from './room/roomLayout';
 
 // A cozy diorama room behind the window: a lamp-lit corner of a small room, rounded and clay-like, with the evening
-// in its window. The lighting is baked once, so the room draws as cheaply as flat color and the Arc's 30 Hz stream
-// has frames to spare; only the lamp's glow, the string lights, the steam and the cat's breath move.
+// in its window. The lighting is baked, so the room draws about as cheaply as flat color; only the lamp's glow, the
+// string lights, the steam and the cat's breath move.
+
+const AMBIENT: { sky: [number, number, number]; ground: [number, number, number] } = { sky: [0.34, 0.25, 0.27], ground: [0.22, 0.15, 0.11] };
 
 const COMMON = /* glsl */ `
 float hash21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -204,19 +206,18 @@ export function createRoomScene(): WindowScene {
     occluders,
     lamp: placed.lampLights,
     fill: placed.fillLights,
-    ambient: { sky: [0.34, 0.25, 0.27], ground: [0.22, 0.15, 0.11] },
+    ambient: AMBIENT,
     aoRays: 10,
     aoReach: 2.6,
   });
   const total = positions.length / 3;
-  const mainN = builder.position.length / 3;
-  const roomBake = bake(0, mainN, [...builder.occluders, placed.catHull]);
-  const catBake = bake(mainN, total, builder.occluders);
+  const mainCount = builder.position.length / 3;
+  const roomBake = bake(0, mainCount, [...builder.occluders, placed.catHull]);
+  const catBake = bake(mainCount, total, builder.occluders);
   const baked = {
     lamp: new Float32Array([...roomBake.lamp, ...catBake.lamp]),
     fill: new Float32Array([...roomBake.fill, ...catBake.fill]),
   };
-  const mainCount = builder.position.length / 3;
   const roomGeo = geometryOf(builder, baked.lamp.slice(0, mainCount * 3), baked.fill.slice(0, mainCount * 3));
   const catGeo = geometryOf(cat, baked.lamp.slice(mainCount * 3), baked.fill.slice(mainCount * 3));
 
@@ -255,12 +256,11 @@ export function createRoomScene(): WindowScene {
     return s;
   };
   const group = new Group();
-  const lampGlow = addGlow(new Vector3(...anchors.lampBulb), 3.6, new Color(1.0, 0.5, 0.2), 0.55, 0);
-  const lampHalo = addGlow(new Vector3(...anchors.lampBulb), 5, new Color(1.0, 0.45, 0.15), 0.1, 1);
+  addGlow(new Vector3(...anchors.lampBulb), 3.6, new Color(1.0, 0.5, 0.2), 0.55, 0);
+  addGlow(new Vector3(...anchors.lampBulb), 5, new Color(1.0, 0.45, 0.15), 0.1, 1);
   anchors.pendants.forEach((q, i) => addGlow(new Vector3(...q), 3.0, new Color(1.0, 0.6, 0.28), 0.45, 3 + i));
   anchors.bulbs.forEach((p, i) => addGlow(new Vector3(...p), 0.75, new Color(1.0, 0.65, 0.3), 0.8, i * 1.7));
   addGlow(new Vector3(w.x, w.y, w.z + 0.4), 5.6, new Color(0.22, 0.28, 0.7), 0.1, 2);
-  void lampGlow; void lampHalo;
 
   const steam: Sprite[] = [];
   for (let i = 0; i < 5; i++) {
@@ -297,7 +297,7 @@ export function createRoomScene(): WindowScene {
       occluders: [...builder.occluders, placed.catHull],
       lamp: lights,
       fill: placed.fillLights,
-      ambient: { sky: [0.34, 0.25, 0.27], ground: [0.22, 0.15, 0.11] },
+      ambient: AMBIENT,
       aoRays: 8,
       aoReach: 2.2,
     });
@@ -316,7 +316,7 @@ export function createRoomScene(): WindowScene {
   return {
     mode: 'near',
     setOpening: bakeFunnel,
-    look: { exposure: 0.92, filmic: true },
+    look: { exposure: 0.92 },
     light: {
       sunDir: new Vector3(0.5, -0.25, -0.8).normalize(),
       sunColor: new Color(1.0, 0.6, 0.3),

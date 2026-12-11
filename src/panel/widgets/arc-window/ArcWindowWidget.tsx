@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { useTranslation } from '../../../lib/i18n';
 import type { WidgetProps } from '../types';
 import { usePanelPreview } from '../common/PanelPreviewContext';
-import { dragEye, readArcWindowConfig, resolveMount, zoomEye, type ArcWindowConfig } from './arcWindowConfig';
+import { clampPov, dragEye, readArcWindowConfig, resolveMount, zoomEye, type ArcWindowConfig } from './arcWindowConfig';
+import { ARC_POV_MESSAGE } from './povMessage';
 import { createArcWindowRenderer, type ArcWindowRenderer, type EyeSource } from './arcWindowRenderer';
 import { ARC_DIAGONAL_IN, displaySize, type WindowParams } from './curvedWindow';
 import { DEV_TOOLS } from '../../../lib/devTools';
@@ -13,14 +14,13 @@ import { connectPoseStream } from './poseTransport';
 import { createArcScene } from './scenes';
 import styles from './ArcWindowWidget.module.scss';
 
-/** The message the panel page's viewpoint puck sends to the preview. */
-export const ARC_POV_MESSAGE = 'arc-window-pov';
 // A wheel burst persists once, after it settles.
 const WHEEL_PERSIST_MS = 300;
-// How often the page reports its frame pacing up the pose socket.
-const STATS_REPORT_MS = 3000;
 
 type Pov = Pick<ArcWindowConfig, 'povX' | 'povY' | 'povDist'>;
+
+// The saved point of view, closed softly at the view range the same way on a dragged view and on the phone's.
+const savedEye = (pov: Pov, cfg: ArcWindowConfig) => shapeEye({ x: pov.povX, y: pov.povY, z: pov.povDist }, { gain: 1, range: cfg.viewRange });
 
 export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps) {
   const { t } = useTranslation();
@@ -54,8 +54,7 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
       curveRad: (cfg.curveDeg * Math.PI) / 180,
       mount: resolveMount(cfg.mount, aspectRef.current),
       revealIn: cfg.revealIn,
-      // The same range closes softly on a dragged view and on the phone's.
-      eye: shapeEye({ x: pov.povX, y: pov.povY, z: pov.povDist }, { gain: 1, range: cfg.viewRange }),
+      eye: savedEye(pov, cfg),
     };
     rendererRef.current?.setParams(params);
   }, []);
@@ -86,7 +85,6 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', measure);
-      window.clearTimeout(wheelTimer.current);
       renderer.dispose();
       rendererRef.current = null;
     };
@@ -106,10 +104,9 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
     push();
   }, [config, push]);
 
-  // Dev tools: the relay's pose stream drives the eye. Each frame draws the newest attitude, gained down by the motion
-  // strength and closed softly at the view range, then passed through a One Euro filter: still, the eye is held
-  // steady against hand tremor and sensor noise; moving, it follows with little lag. Nothing is predicted ahead, which
-  // would only amplify that noise. A dropped stream is noticed by its silence, which eases the eye back to the saved view.
+  // Dev tools: the relay's pose stream drives the eye. The newest attitude is gained by the motion strength, closed at
+  // the view range and One Euro filtered; nothing is predicted ahead, which would only amplify sensor noise. A dropped
+  // stream is noticed by its silence, which eases the eye back to the saved view.
   useEffect(() => {
     const renderer = rendererRef.current;
     if (preview || !DEV_TOOLS || !config.followPhone || !renderer) return undefined;
@@ -120,17 +117,16 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
     const source: EyeSource = now => {
       const pov = povRef.current;
       const cfg = configRef.current;
-      const saved = shapeEye({ x: pov.povX, y: pov.povY, z: pov.povDist }, { gain: 1, range: cfg.viewRange });
       const dt = lastDrawAt ? Math.min(100, now - lastDrawAt) : 0;
       lastDrawAt = now;
       const latest = latestPose.current;
       if (latest && now - latest.at < POSE_STALE_MS) {
         const shaped = shapeEye(eyeFromPose(latest.q, pov.povDist), { gain: cfg.motionStrength, range: cfg.viewRange });
         followed = filter.filter(shaped, now);
-        return { eye: followed, ageMs: now - latest.at };
+        return { eye: followed };
       }
+      const saved = savedEye(pov, cfg);
       if (followed) {
-        // Ease from where the phone left the eye back to the saved view.
         const k = 1 - Math.exp(-dt / POSE_RETURN_MS);
         followed = { x: followed.x + (saved.x - followed.x) * k, y: followed.y + (saved.y - followed.y) * k, z: followed.z + (saved.z - followed.z) * k };
         filter.reset();
@@ -141,15 +137,9 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
     renderer.setEyeSource(source);
     const connection = connectPoseStream(frame => {
       latestPose.current = { q: frame.q, at: performance.now() };
-      if (!Number.isNaN(frame.ts)) renderer.stats.pose(Date.now() - frame.ts);
     });
-    // The page tells the relay how its own loop is pacing, so the Arc path can be measured from inside the streamhost.
-    const report = window.setInterval(() => {
-      connection.send(JSON.stringify({ type: 'stats', ...renderer.stats.take(performance.now()) }));
-    }, STATS_REPORT_MS);
     return () => {
       connection.stop();
-      window.clearInterval(report);
       renderer.setEyeSource(null);
       push();
     };
@@ -195,7 +185,10 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
       wheelTimer.current = window.setTimeout(persist, WHEEL_PERSIST_MS);
     };
     tile.addEventListener('wheel', onWheel, { passive: false });
-    return () => tile.removeEventListener('wheel', onWheel);
+    return () => {
+      tile.removeEventListener('wheel', onWheel);
+      window.clearTimeout(wheelTimer.current);
+    };
   }, [editorPreview, push, persist]);
 
   // The panel page's viewpoint puck moves the eye live without saving: it posts the position here, and saves on release.
@@ -205,8 +198,8 @@ export function ArcWindowWidget({ widget, onUpdate, editorPreview }: WidgetProps
       if (e.origin !== window.location.origin) return;
       const m = e.data as { type?: string; widgetId?: string; povX?: number; povY?: number } | null;
       if (!m || m.type !== ARC_POV_MESSAGE || m.widgetId !== widget.id) return;
-      if (typeof m.povX !== 'number' || typeof m.povY !== 'number' || activeDrag.current) return;
-      povRef.current = { ...povRef.current, povX: m.povX, povY: m.povY };
+      if (!Number.isFinite(m.povX) || !Number.isFinite(m.povY) || activeDrag.current) return;
+      povRef.current = { ...povRef.current, ...clampPov(m.povX as number, m.povY as number) };
       push();
     };
     window.addEventListener('message', onMessage);

@@ -174,7 +174,6 @@
   "arcWindow.settings.degrees": "{n}°",
   "arcWindow.settings.distance": "Betrachtungsabstand",
   "arcWindow.settings.followPhone": "Handy folgen",
-  "arcWindow.settings.followPhoneHint": "Bewegt die Ansicht mit der Ausrichtung Ihres Handys, solange das Handy-Relay läuft.",
   "arcWindow.settings.hint": "Ziehen Sie das Widget in der Panel-Vorschau, um den Blickpunkt zu verschieben. Scrollen Sie, um den Abstand zu ändern.",
   "arcWindow.settings.inches": "{n} Zoll",
   "arcWindow.settings.motionStrength": "Bewegungsstärke",

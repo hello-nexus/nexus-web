@@ -174,7 +174,6 @@
   "arcWindow.settings.degrees": "{n}°",
   "arcWindow.settings.distance": "시청 거리",
   "arcWindow.settings.followPhone": "휴대폰 따라가기",
-  "arcWindow.settings.followPhoneHint": "휴대폰 릴레이가 실행 중일 때 휴대폰의 방향에 맞춰 시점을 움직입니다.",
   "arcWindow.settings.hint": "패널 미리보기에서 위젯을 드래그하여 시점을 이동하세요. 스크롤하여 거리를 변경하세요.",
   "arcWindow.settings.inches": "{n}인치",
   "arcWindow.settings.motionStrength": "움직임 강도",

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowLeft, Trash2, Upload, Sparkles, LayoutDashboard, Palette, Settings, Download, Unplug, Camera, Wallpaper, ExternalLink } from 'lucide-react';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
@@ -114,7 +114,6 @@ import { SettingRow, SettingSelect, SettingSlider, SettingToggle } from '../../c
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { useToast, useToastSafe } from '../../common/Toast/Toast';
 import { PanelEmbedFrame, type PanelEmbedFrameHandle } from './PanelEmbedFrame';
-import { ArcWindowControls } from '../../../panel/widgets/arc-window/ArcWindowControls';
 import { DEV_TOOLS } from '../../../lib/devTools';
 import { MonoPreviewFilter } from './MonoPreviewFilter';
 import { MONO_FILTER_ID, isMonoFamily, keepsSidePreview } from './monoPreview';
@@ -169,6 +168,8 @@ import '../../../panel/styles/tokens.scss';
 import { useFocusStaticBackground } from '../../../panel/background/focusStaticBackground';
 import styles from './PanelDevicePage.module.scss';
 import { TabScroller } from './TabScroller';
+
+const ArcWindowControls = lazy(() => import('../../../panel/widgets/arc-window/ArcWindowControls').then(m => ({ default: m.ArcWindowControls })));
 
 function isLandscapeCanvas(canvas?: { width?: number | null; height?: number | null }): boolean {
   return !!canvas?.width && !!canvas.height && canvas.width > canvas.height;
@@ -2480,10 +2481,12 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
               </>
             </div>
             {arcWindowWidget && (
-              <ArcWindowControls
-                widget={arcWindowWidget}
-                onUpdate={config => handleUpdateWidgetConfig(arcWindowWidget.id, { ...arcWindowWidget.config, ...config })}
-              />
+              <Suspense fallback={null}>
+                <ArcWindowControls
+                  widget={arcWindowWidget}
+                  onUpdate={config => handleUpdateWidgetConfig(arcWindowWidget.id, { ...arcWindowWidget.config, ...config })}
+                />
+              </Suspense>
             )}
             {previewNoticeVisible && (
               <div className={styles.previewNotice} data-below={noticeBelow ? 'true' : 'false'} ref={previewNoticeRef}>

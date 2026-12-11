@@ -40,4 +40,15 @@ describe('EyeFilter', () => {
     const out = run(new EyeFilter(), 400, i => ({ x: i < 100 ? 0 : 3, y: 0, z: 12 }));
     expect(out[out.length - 1].x).toBeCloseTo(3, 1);
   });
+
+  it('ignores a non-finite frame and keeps the last output', () => {
+    const f = new EyeFilter();
+    f.filter({ x: 1, y: 0, z: 12 }, 0);
+    const before = f.filter({ x: 1.2, y: 0, z: 12 }, 16);
+    expect(f.filter({ x: NaN, y: 0, z: 12 }, 32)).toEqual(before);
+    expect(f.filter({ x: 1, y: Infinity, z: 12 }, 48)).toEqual(before);
+    expect(f.filter({ x: 1, y: 0, z: 12 }, NaN)).toEqual(before);
+    const after = f.filter({ x: 1.2, y: 0, z: 12 }, 64);
+    for (const v of [after.x, after.y, after.z]) expect(Number.isFinite(v)).toBe(true);
+  });
 });

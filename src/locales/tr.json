@@ -174,7 +174,6 @@
   "arcWindow.settings.degrees": "{n}°",
   "arcWindow.settings.distance": "Görüntüleme mesafesi",
   "arcWindow.settings.followPhone": "Telefonu takip et",
-  "arcWindow.settings.followPhoneHint": "Telefon rölesi çalıştığı sürece görünümü telefonunuzun yönüne göre hareket ettirir.",
   "arcWindow.settings.hint": "Bakış noktasını taşımak için panel önizlemesinde widget'ı sürükleyin. Mesafeyi değiştirmek için kaydırın.",
   "arcWindow.settings.inches": "{n} inç",
   "arcWindow.settings.motionStrength": "Hareket gücü",

@@ -174,7 +174,6 @@
   "arcWindow.settings.degrees": "{n}°",
   "arcWindow.settings.distance": "觀看距離",
   "arcWindow.settings.followPhone": "跟隨手機",
-  "arcWindow.settings.followPhoneHint": "手機中繼執行時，檢視會隨手機的朝向移動。",
   "arcWindow.settings.hint": "在面板預覽中拖曳小工具以移動視點。捲動可變更距離。",
   "arcWindow.settings.inches": "{n} 英吋",
   "arcWindow.settings.motionStrength": "動作強度",
