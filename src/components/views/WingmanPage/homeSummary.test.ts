@@ -31,7 +31,7 @@ describe('topApps', () => {
 
 describe('hottestMoment', () => {
   const point = (max: number) => ({ t: 0, avg: max, max });
-  const ep = (componentId: string) => ({ componentId, name: componentId, startUtc: '', endUtc: '', peakC: 90, thresholdC: 85 });
+  const ep = (componentId: string, kind: 'cpu' | 'gpu' | 'storage' | null = componentId.startsWith('gpu') ? 'gpu' : componentId === 'ssd' ? 'storage' : 'cpu') => ({ componentId, kind: kind ?? undefined, name: componentId, startUtc: '', endUtc: '', peakC: 90, thresholdC: 85 });
   const series = [
     { id: 'cpu', kind: 'cpu' as const, name: 'CPU', points: [point(60), point(81.4)] },
     { id: 'gpu:0', kind: 'gpu' as const, name: 'GPU', points: [point(70)] },
@@ -47,7 +47,11 @@ describe('hottestMoment', () => {
   it('gives no count when the list was cut and mixes kinds, rather than an undercount', () => {
     expect(hottestMoment(temps({ series, episodes: [ep('cpu'), ep('ssd')], episodeTotal: 700 }))?.episodes).toBeNull();
   });
+  it('gives no count when the service sent no episode kind', () => {
+    expect(hottestMoment(temps({ series, episodes: [ep('cpu', null)] }))?.episodes).toBeNull();
+  });
   it('is null when unsupported, missing or empty', () => {
+    expect(hottestMoment(temps({ series, episodes: [] }))?.episodes).toBe(0);
     expect(hottestMoment(null)).toBeNull();
     expect(hottestMoment(temps({ supported: false, series }))).toBeNull();
     expect(hottestMoment(temps({ series: [{ id: 'cpu', kind: 'cpu', name: 'CPU', points: [] }] }))).toBeNull();
@@ -72,15 +76,23 @@ describe('guardCatch', () => {
 describe('gamingWeek', () => {
   const from = 10 * 24 * HOUR;
   const to = from + 7 * 24 * HOUR;
-  it('sums the hours in the window, names the most played game and weights its FPS by time', () => {
+  it('sums the time in the window, names the most played game and weights its FPS by time', () => {
     const result = gamingWeek([play('A', from + HOUR, 1, 90), play('B', from + 5 * HOUR, 2, 140), play('B', from + 10 * HOUR, 1, 80)], from, to);
-    expect(result?.hours).toBeCloseTo(4);
+    expect(result?.ms).toBe(4 * HOUR);
     expect(result?.topGame).toBe('B');
     expect(result?.topAvgFps).toBeCloseTo(120);
   });
+  it('keeps the time of a session with no FPS but leaves it out of the average', () => {
+    const result = gamingWeek([play('B', from + HOUR, 2, 100), play('B', from + 5 * HOUR, 2, 0)], from, to);
+    expect(result?.ms).toBe(4 * HOUR);
+    expect(result?.topAvgFps).toBe(100);
+  });
+  it('has no average when no session of the top game reports FPS', () => {
+    expect(gamingWeek([play('B', from + HOUR, 2, 0)], from, to)).toMatchObject({ ms: 2 * HOUR, topGame: 'B', topAvgFps: null });
+  });
   it('counts only the part of a session inside the window and ignores one outside it', () => {
     const result = gamingWeek([play('A', from - 2 * HOUR, 3, 100), play('Old', from - 30 * HOUR, 2, 100)], from, to);
-    expect(result?.hours).toBeCloseTo(1);
+    expect(result?.ms).toBe(HOUR);
     expect(result?.topGame).toBe('A');
   });
   it('is null with no play in the window', () => {

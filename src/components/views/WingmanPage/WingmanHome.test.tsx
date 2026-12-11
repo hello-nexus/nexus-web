@@ -18,7 +18,8 @@ const data = vi.hoisted(() => ({
 vi.mock('../../../hooks/useMetricHistoryApps', () => ({ useMetricHistoryApps: () => data.apps }));
 vi.mock('../../../hooks/useDiagnosticsTemperatures', () => ({ useDiagnosticsTemperatures: () => data.temps }));
 vi.mock('../../../api/cooling', () => ({ fetchGuard: async () => data.guard }));
-vi.mock('../../../hooks/useFpsSessionsInRange', () => ({ useFpsSessionsInRange: () => ({ sessions: data.sessions, completeFromMs: null, loading: false }) }));
+const fpsApi = vi.hoisted(() => ({ fetchFpsSessionsInRange: vi.fn() }));
+vi.mock('../../../api/fps', () => fpsApi);
 
 const goodApps = [{ name: 'Chrome', avg: 31.24, max: 80, points: [] }, { name: 'Game', avg: 12, max: 50, points: [] }];
 const goodTemps = { supported: true, bucketMinutes: 5, retentionDays: 30, episodes: [], series: [{ id: 'cpu', kind: 'cpu', name: 'CPU', points: [{ t: 0, avg: 70, max: 88.4 }] }] };
@@ -30,6 +31,8 @@ beforeEach(() => {
   data.temps = { data: null, mocked: false };
   data.guard = null;
   data.sessions = [];
+  fpsApi.fetchFpsSessionsInRange.mockReset();
+  fpsApi.fetchFpsSessionsInRange.mockImplementation(async () => ({ sessions: data.sessions }));
 });
 
 const renderHome = (props: Partial<React.ComponentProps<typeof WingmanHome>> = {}) =>
@@ -84,15 +87,34 @@ describe('WingmanHome summary', () => {
     await waitFor(() => expect(screen.queryByText('96°C')).toBeNull());
   });
 
-  it('shows this week of play from the sessions, and hides it with none', () => {
+  it('shows this week of play from the sessions, and hides it with none', async () => {
     data.sessions = goodSessions();
     const { unmount } = renderHome();
-    expect(screen.getByText('wingman.home.gaming.value {"hours":"2.0"}')).toBeInTheDocument();
+    expect(await screen.findByText('2h 0m')).toBeInTheDocument();
     expect(screen.getByText('wingman.home.gaming.label {"game":"Doom","fps":"120"}')).toBeInTheDocument();
     unmount();
     data.sessions = [];
     renderHome();
-    expect(screen.queryByText(/wingman\.home\.gaming\.value/)).toBeNull();
+    await waitFor(() => expect(fpsApi.fetchFpsSessionsInRange).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/wingman\.home\.gaming\.label/)).toBeNull();
+  });
+
+  it('leaves out the FPS when the sessions report none', async () => {
+    data.sessions = goodSessions().map(s => ({ ...s, avgFps: 0 }));
+    renderHome();
+    expect(await screen.findByText('wingman.home.gaming.labelNoFps {"game":"Doom"}')).toBeInTheDocument();
+  });
+
+  it('asks for the sessions once, and does not ask again after a failure', async () => {
+    fpsApi.fetchFpsSessionsInRange.mockRejectedValue(new Error('offline'));
+    vi.useFakeTimers();
+    try {
+      renderHome();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fpsApi.fetchFpsSessionsInRange).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

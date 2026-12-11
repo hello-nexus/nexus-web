@@ -114,8 +114,6 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   // The suggested prompts belong to a new widget that has not been started: any message sent to Wingman spends them, and + brings them back.
   const [suggestionsSpent, setSuggestionsSpent] = useState(false);
   const draft = drafts[tab];
-  // Typing or sending means the user is working here: Home never takes the page from them.
-  useEffect(() => { if (drafts.chat !== '' || drafts.widgets !== '') setLeftHome(true); }, [drafts]);
   const editDraft = (which: 'chat' | 'widgets', next: string | ((cur: string) => string)) =>
     setDrafts((cur) => ({ ...cur, [which]: typeof next === 'function' ? next(cur[which]) : next }));
   const workspace = useWidgetsWorkspace(serviceOnline && widgetsTab);
@@ -550,7 +548,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
         <WingmanHome
           serviceOnline={serviceOnline}
           blocked={cloudBlocked
-            ? <WingmanCloudGate unavailable={cloudBlocked} onOpenBilling={cloud.canOpenBilling ? onOpenBilling : undefined} onOpenSettings={onOpenSettings} />
+            ? <WingmanCloudGate unavailable={cloudBlocked} onOpenBilling={cloud.canOpenBilling && onOpenBilling ? () => { markWingmanProIntent(); onOpenBilling(); } : undefined} onSubscribeStart={markWingmanProIntent} onSubscribeFailed={clearWingmanProIntent} onOpenSettings={onOpenSettings} />
             : unavailable && status?.enabled === false
               ? <Notice tone="warning" role="status" actions={<Button size="sm" tone="accent" onClick={() => { void ensureEnabled(); }}>{t('wingman.turnOn')}</Button>}>{t('wingman.off')}</Notice>
               : unavailable ? <Notice tone="warning" role="status">{t('wingman.unavailable')}</Notice> : undefined}
@@ -653,7 +651,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
                       ariaLabel={widgetsTab ? t(workspace.changing ? 'wingman.widgets.create.changePlaceholder' : 'wingman.widgets.create.placeholder') : t('wingman.input.placeholder')}
                       disabled={inputLocked}
                       maxLength={widgetsTab ? widgetLimit : undefined}
-                      onInput={(value) => { editDraft(tab, value); if (asker.state === 'tooLong') asker.reset(); }}
+                      onInput={(value) => { setLeftHome(true); editDraft(tab, value); if (asker.state === 'tooLong') asker.reset(); }}
                       onSubmit={(value) => { void (widgetsTab ? submitWidgets(value) : send()); }}
                     />
                   </div>

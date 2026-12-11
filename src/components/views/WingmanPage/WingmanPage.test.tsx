@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearWingmanProIntent, hasWingmanProIntent } from '../../../lib/wingmanProIntent';
 import { WingmanPage } from './WingmanPage';
 import { CHAT_MIN_HEIGHT } from './widgetsWorkspace';
 import styles from './WingmanPage.module.scss';
@@ -49,7 +50,7 @@ vi.mock('./WingmanSetup', () => ({
 vi.mock('./WingmanHome', () => ({
   WingmanHome: ({ disabled, blocked, onRun }: { disabled: boolean; blocked?: unknown; onRun: (prompt: string, group: 'analyze' | 'report' | 'build') => void }) => (
     <div data-testid="home">
-      {blocked ? 'home-blocked' : null}
+      {blocked as never}
       <button type="button" disabled={disabled} onClick={() => onRun('analyze it', 'analyze')}>home-analyze</button>
       <button type="button" disabled={disabled} onClick={() => onRun('build it', 'build')}>home-build</button>
     </div>
@@ -937,12 +938,24 @@ describe('WingmanPage', () => {
       expect(await screen.findByTestId('home')).toBeInTheDocument();
     });
 
+    it('marks the Wingman Pro intent when billing is opened from Home, so checkout or sign-in returns to Wingman', async () => {
+      clearWingmanProIntent();
+      vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, reason: 'not_entitled' }));
+      cloud.state = { selected: true, usage: null, unavailable: { reason: 'not_entitled', resetsAt: null } };
+      const onOpenBilling = vi.fn();
+      render(<WingmanPage serviceOnline onOpenBilling={onOpenBilling} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'wingman.cloud.openBilling' }));
+      expect(onOpenBilling).toHaveBeenCalledTimes(1);
+      expect(hasWingmanProIntent()).toBe(true);
+      clearWingmanProIntent();
+    });
+
     it('shows Home, not the setup screen, for a blocked Wingman Pro with an empty stream', async () => {
       vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [], hasMore: false } as never);
       vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, reason: 'not_entitled' }));
       cloud.state = { selected: true, usage: null, unavailable: { reason: 'not_entitled', resetsAt: null } };
       render(<WingmanPage serviceOnline />);
-      expect(await screen.findByText('home-blocked')).toBeInTheDocument();
+      expect(await screen.findByText('wingman.cloud.unavailable.notEntitled')).toBeInTheDocument();
       expect(screen.queryByText('setup-screen')).toBeNull();
     });
 
@@ -975,7 +988,7 @@ describe('WingmanPage', () => {
       vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, reason: 'not_entitled' }));
       cloud.state = { selected: true, usage: null, unavailable: { reason: 'not_entitled', resetsAt: null } };
       render(<WingmanPage serviceOnline />);
-      expect(await screen.findByText('home-blocked')).toBeInTheDocument();
+      expect(await screen.findByText('wingman.cloud.unavailable.notEntitled')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'home-analyze' })).toBeDisabled();
     });
   });

@@ -228,6 +228,8 @@ export interface DiagnosticsTemperatureSeries {
 
 export interface DiagnosticsTemperatureEpisode {
   componentId: string;
+  /** The component kind the episode belongs to; absent on an older service. */
+  kind?: DiagnosticsTemperatureKind;
   name: string;
   startUtc: string;
   endUtc: string;

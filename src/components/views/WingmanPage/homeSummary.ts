@@ -6,7 +6,7 @@ import type { GuardResponse } from '../../../api/cooling';
 export const HOME_WINDOW_DAYS = 7;
 export const HOME_TEMPERATURE_HOURS = HOME_WINDOW_DAYS * 24;
 const DAY_MS = 86_400_000;
-// Below this a whole-machine share reads as 0.0 with one decimal, so the app is left out.
+// Below this a share would show as zero at the displayed precision, so the app is left out.
 const MIN_APP_PERCENT = 0.05;
 
 export interface HomeApp { name: string; percent: number }
@@ -40,12 +40,11 @@ export function hottestMoment(temps: DiagnosticsTemperaturesResponse | null): Ho
     }
   }
   if (!best) return null;
-  const kindOf = new Map(temps.series.map(s => [s.id, s.kind]));
-  // A component id names its series, or at least starts with the kind (`gpu:0`).
-  const episodeKind = (id: string) => kindOf.get(id) ?? id.split(':')[0];
-  const own = temps.episodes.filter(e => episodeKind(e.componentId) === best.kind);
+  // An older service sends no episode kind: the count is then unknown, never a guess.
+  const known = temps.episodes.every(e => e.kind !== undefined);
+  const own = temps.episodes.filter(e => e.kind === best.kind);
   const cut = temps.episodeTotal !== undefined && temps.episodeTotal > temps.episodes.length;
-  const episodes = !cut ? own.length : own.length === temps.episodes.length ? temps.episodeTotal! : null;
+  const episodes = !known ? null : !cut ? own.length : own.length === temps.episodes.length ? temps.episodeTotal! : null;
   return { ...best, episodes };
 }
 
@@ -59,28 +58,29 @@ export function guardCatch(guard: GuardResponse | null, nowMs: number): HomeGuar
   return { peakC: trip.peakC, atUtcMs: trip.atUtcMs };
 }
 
-export interface HomeGaming { hours: number; topGame: string; topAvgFps: number }
+export interface HomeGaming { ms: number; topGame: string; topAvgFps: number | null }
 
 /**
- * Time played in the window, the most played game and its average FPS, from the recorded sessions.
- * A session that began before the window counts only the part inside it. Null when nothing was played.
+ * Time played in the window (wall clock from start to end; the sessions route has no focused seconds), the most
+ * played game and its time-weighted average FPS. A session that began before the window counts only the part
+ * inside it. A session reporting no FPS keeps its time but is left out of the average. Null when nothing was played.
  */
 export function gamingWeek(sessions: readonly FpsRangeSession[], fromMs: number, toMs: number): HomeGaming | null {
-  const perGame = new Map<string, { name: string; ms: number; fpsMs: number }>();
+  const perGame = new Map<string, { name: string; ms: number; fpsMs: number; fpsTime: number }>();
   let total = 0;
   for (const s of sessions) {
     const ms = Math.min(s.endedUtcMs, toMs) - Math.max(s.startedUtcMs, fromMs);
     if (!(ms > 0)) continue;
     total += ms;
-    const g = perGame.get(s.gameKey) ?? { name: s.name, ms: 0, fpsMs: 0 };
+    const g = perGame.get(s.gameKey) ?? { name: s.name, ms: 0, fpsMs: 0, fpsTime: 0 };
     g.ms += ms;
-    if (Number.isFinite(s.avgFps)) g.fpsMs += s.avgFps * ms;
+    if (Number.isFinite(s.avgFps) && s.avgFps > 0) { g.fpsMs += s.avgFps * ms; g.fpsTime += ms; }
     perGame.set(s.gameKey, g);
   }
-  let top: { name: string; ms: number; fpsMs: number } | null = null;
+  let top: { name: string; ms: number; fpsMs: number; fpsTime: number } | null = null;
   for (const g of perGame.values()) if (top === null || g.ms > top.ms) top = g;
   if (!top || total <= 0) return null;
-  return { hours: total / 3_600_000, topGame: top.name, topAvgFps: top.fpsMs / top.ms };
+  return { ms: total, topGame: top.name, topAvgFps: top.fpsTime > 0 ? top.fpsMs / top.fpsTime : null };
 }
 
 export type HomeExampleGroup = 'analyze' | 'report' | 'build';

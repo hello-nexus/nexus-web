@@ -8,7 +8,8 @@ import { convertTemperature, tempUnitSymbol } from '../../../lib/units';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { useMetricHistoryApps } from '../../../hooks/useMetricHistoryApps';
 import { useDiagnosticsTemperatures } from '../../../hooks/useDiagnosticsTemperatures';
-import { useFpsSessionsInRange } from '../../../hooks/useFpsSessionsInRange';
+import { fetchFpsSessionsInRange, type FpsRangeSession } from '../../../api/fps';
+import { formatDuration } from '../../../lib/formatDuration';
 import { fetchGuard, type GuardResponse } from '../../../api/cooling';
 import { formatBillingDate } from '../SettingsView/Account/billingUtils';
 import { gamingWeek, guardCatch, homeExamples, hottestMoment, topApps, HOME_TEMPERATURE_HOURS, HOME_WINDOW_DAYS, type HomeExampleGroup } from './homeSummary';
@@ -38,6 +39,22 @@ function useWeekRange() {
   return useMemo(() => ({ from: now - HOME_WINDOW_DAYS * DAY_MS, to: now }), [now]);
 }
 
+const SESSION_LIMIT = 5000;
+
+/** The week's play sessions, fetched once per range (mount, or the page becoming visible), never polled. */
+function useWeekSessions(enabled: boolean, range: { from: number; to: number }): FpsRangeSession[] {
+  const [sessions, setSessions] = useState<FpsRangeSession[]>([]);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    void fetchFpsSessionsInRange(range.from, range.to, SESSION_LIMIT)
+      .then(r => { if (live) setSessions(r?.sessions ?? []); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [enabled, range]);
+  return sessions;
+}
+
 /** The thermal guard once, on mount: the summary only needs the last trip, not a live poll. */
 function useGuardOnce(enabled: boolean): GuardResponse | null {
   const [guard, setGuard] = useState<GuardResponse | null>(null);
@@ -58,8 +75,7 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
   const apps = useMetricHistoryApps(serviceOnline, 'cpu', range.from, range.to, false);
   const temps = useDiagnosticsTemperatures(serviceOnline, TEMPERATURE_QUERY);
   const guard = useGuardOnce(serviceOnline);
-  const domain = useMemo(() => [range.from, range.to] as const, [range]);
-  const { sessions } = useFpsSessionsInRange(domain, serviceOnline);
+  const sessions = useWeekSessions(serviceOnline, range);
 
   const decimal = useMemo(() => new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), [language]);
   const whole = useMemo(() => new Intl.NumberFormat(language, { maximumFractionDigits: 0 }), [language]);
@@ -102,8 +118,10 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
             )}
             {gaming && (
               <StatTile
-                value={t('wingman.home.gaming.value', { hours: decimal.format(gaming.hours) })}
-                label={t('wingman.home.gaming.label', { game: gaming.topGame, fps: whole.format(gaming.topAvgFps) })}
+                value={formatDuration(gaming.ms)}
+                label={gaming.topAvgFps !== null
+                  ? t('wingman.home.gaming.label', { game: gaming.topGame, fps: whole.format(gaming.topAvgFps) })
+                  : t('wingman.home.gaming.labelNoFps', { game: gaming.topGame })}
               />
             )}
           </div>
