@@ -82,7 +82,7 @@ import { RailSearchButton, RailSearchField, useRailSearch } from '../../../compo
 import { FanGroupHeader } from './page/FanGroupHeader';
 import { coolingFanAnchor, coolingGroupAnchor } from '../../../lib/pageAnchors';
 import { useRevealForAnchors } from '../../../search/scroll';
-import { takeCoolingFan } from '../../../lib/coolingFanIntent';
+import { onCoolingFanRequested, takeCoolingFan } from '../../../lib/coolingFanIntent';
 import { ServiceRequired } from '../../../components/views/ServiceRequired';
 import { ThermalGuardPanel } from './page/ThermalGuardPanel';
 import { hazardMessages, isManagedCurve, latestError, newGuardError, type GuardErrorState } from './page/guardUtils';
@@ -1150,16 +1150,25 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
 
   // A device page's jump to one of its fans: select it once it is listed, which opens its curve.
   const fanIntentRef = useRef<string | null>(null);
+  const [fanIntentTick, setFanIntentTick] = useState(0);
   useEffect(() => {
     const id = takeCoolingFan();
     if (id) fanIntentRef.current = id;
+    // A fan requested while this page is already open reselects in place.
+    return onCoolingFanRequested(() => {
+      const next = takeCoolingFan();
+      if (next) {
+        fanIntentRef.current = next;
+        setFanIntentTick((n) => n + 1);
+      }
+    });
   }, []);
   useEffect(() => {
     const id = fanIntentRef.current;
-    if (!id || !fanStates[id]) return;
+    if (!id || !Object.hasOwn(fanStates, id)) return;
     fanIntentRef.current = null;
     setSelectedFanIds(new Set([id]));
-  }, [fanStates, setSelectedFanIds]);
+  }, [fanStates, setSelectedFanIds, fanIntentTick]);
 
   const addCurve = useCallback((): string => {
     if (curves.length >= MAX_CURVES) return '';

@@ -44,6 +44,8 @@ describe('resolveWingmanOpen', () => {
 
   it('routes frames game, settings section and cooling fan', () => {
     expect(resolveWingmanOpen('frames', { game: 'steam:730' })?.subtab).toBe('steam:730');
+    expect(resolveWingmanOpen('frames', { game: 'epic:ヴァルハラ' })?.subtab).toBe('epic:ヴァルハラ');
+    for (const game of ['../../store/x', 'steam:1?a=b#c', 'steam:1/2', 'x', 'steam:a b']) expect(resolveWingmanOpen('frames', { game })).toEqual({ view: 'frames' });
     expect(resolveWingmanOpen('settings', { section: 'privacy' })).toEqual({ view: 'settings', subtab: 'privacy' });
     expect(resolveWingmanOpen('settings', { section: 'bogus' })).toEqual({ view: 'settings' });
     resolveWingmanOpen('cooling', { fan: 'fan-3' })!.stage!();

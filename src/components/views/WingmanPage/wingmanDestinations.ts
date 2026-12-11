@@ -40,6 +40,8 @@ const DESTINATIONS: Readonly<Record<string, WingmanDestination>> = {
 };
 
 const MAX_TEXT = 120;
+// A game key is `<store>:<slug>`; the slug is the name's letters and digits (GameCatalog.BuildGameKey). It goes into the route unencoded, so nothing else may pass.
+const GAME_KEY = /^[a-z0-9]{1,24}:[\p{L}\p{N}]{1,100}$/u;
 const METRICS: ReadonlySet<string> = new Set(['cpu', 'gpu', 'memory', 'storage', 'network']);
 const SETTINGS_SECTIONS: ReadonlySet<string> = new Set(['general', 'appearance', 'lighting-cooling', 'monitoring', 'hotkeys', 'privacy', 'wingman']);
 // The wire says thermals; the Diagnostics route key for that tab is cooling.
@@ -99,7 +101,7 @@ export function resolveWingmanOpen(id: string, params: WingmanOpenParams, now = 
     }
     case 'frames': {
       const game = text(params, 'game');
-      return game ? { ...dest, subtab: game } : dest;
+      return game && GAME_KEY.test(game) ? { ...dest, subtab: game } : dest;
     }
     case 'settings': {
       const section = pick(params, 'section', SETTINGS_SECTIONS);

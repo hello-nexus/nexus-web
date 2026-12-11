@@ -135,9 +135,10 @@ export function SdkMarketplaceWidget({ listing, instanceId, sandboxSurface, size
       appId: listing.id,
       appName: listing.name,
       allowed: dispatchAllow ?? [],
+      unattached,
       onSupportBundleFailed: () => push({ title: t('settings.diagnostics.supportBundleFailed') }),
     }),
-    [listing.id, listing.name, dispatchAllow, push, t],
+    [listing.id, listing.name, dispatchAllow, unattached, push, t],
   );
   useEffect(() => () => onDispatch.dispose(), [onDispatch]);
 

@@ -2,7 +2,7 @@ import { postService } from '../api/service';
 import { downloadSupportBundle } from '../api/diagnostics';
 import { getRenderCapture } from './renderCapture';
 import { beginSwitchDispatch, PROFILE_SWITCH_ACTION } from './appDispatchIdle';
-import { OPEN_PLACE_ACTION, parseOpenPlaceAnswer, requestOpenPlace } from './appOpenPlace';
+import { OPEN_PLACE_ACTION, hasRecentUserGesture, parseOpenPlaceAnswer, requestOpenPlace } from './appOpenPlace';
 import { askUser, dropConfirmsFor, needsConfirmation, type ConfirmOutcome } from './appConfirm';
 
 /** Host actions the web host performs itself because the result is a browser download. */
@@ -14,6 +14,8 @@ interface AppDispatchOptions {
   appName?: string;
   /** The manifest's capabilities.dispatch allowlist; a host-handled action runs only when listed. */
   allowed: readonly string[];
+  /** An editor or catalog preview: it is attached to nothing, so it may not move the window. */
+  unattached?: boolean;
   /** Called when the support bundle download fails. */
   onSupportBundleFailed?: () => void;
 }
@@ -141,7 +143,7 @@ function pumpLane(lane: Lane): void {
  * here (same download as the Diagnostics page button); every other action goes
  * to the service. Both resolve the { ok, result } envelope.
  */
-export function createAppDispatch({ appId, appName, allowed, onSupportBundleFailed }: AppDispatchOptions) {
+export function createAppDispatch({ appId, appName, allowed, unattached, onSupportBundleFailed }: AppDispatchOptions) {
   // Ties this widget's open questions to it, so they are withdrawn when it unmounts.
   const owner = {};
   let disposed = false;
@@ -166,6 +168,10 @@ export function createAppDispatch({ appId, appName, allowed, onSupportBundleFail
       return gate.inflight;
     }
     const renderCapture = getRenderCapture();
+    if (action === OPEN_PLACE_ACTION && !renderCapture) {
+      if (disposed || unattached) return { ok: false, error: 'a preview cannot open pages' };
+      if (!hasRecentUserGesture()) return { ok: false, error: 'opening a page needs a click or key press just before' };
+    }
     // An action that acts on the user's machine needs the user's yes to this exact call. A render capture never asks:
     // the service answers it with a preview, so nothing is shown and nothing runs.
     let confirmToken: string | undefined;
@@ -200,9 +206,9 @@ export function createAppDispatch({ appId, appName, allowed, onSupportBundleFail
         });
       }
       const answer = await send();
-      if (action === OPEN_PLACE_ACTION && !renderCapture) {
+      if (action === OPEN_PLACE_ACTION && !renderCapture && !disposed) {
         const req = parseOpenPlaceAnswer(answer);
-        if (req) requestOpenPlace(req);
+        if (req && !requestOpenPlace(req)) return { ok: true, result: { ok: false, message: 'there is no Nexus window to open it in' } };
       }
       return answer;
     } finally {

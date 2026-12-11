@@ -5,10 +5,10 @@ vi.mock('../../api/diagnostics', () => ({ downloadSupportBundle: vi.fn() }));
 vi.mock('../../api/service', () => ({ postService: (...a: unknown[]) => postService(...a) }));
 
 import { createAppDispatch } from '../appDispatch';
-import { onOpenPlace, parseOpenPlaceAnswer } from '../appOpenPlace';
+import { _setLastGestureForTests, hasRecentUserGesture, onOpenPlace, parseOpenPlaceAnswer } from '../appOpenPlace';
 import { setRenderCapture } from '../renderCapture';
 
-const dispatch = () => createAppDispatch({ appId: 'com.test.app', allowed: ['nexus.open'] });
+const dispatch = (extra: { unattached?: boolean } = {}) => createAppDispatch({ appId: 'com.test.app', allowed: ['nexus.open'], ...extra });
 
 describe('parseOpenPlaceAnswer', () => {
   it('reads the place and params the service kept', () => {
@@ -23,7 +23,7 @@ describe('parseOpenPlaceAnswer', () => {
 });
 
 describe('a nexus.open dispatch', () => {
-  beforeEach(() => { postService.mockReset(); });
+  beforeEach(() => { postService.mockReset(); _setLastGestureForTests(Date.now()); });
   afterEach(() => { setRenderCapture(null); });
 
   it('asks the host to open what the service kept, and returns the service answer', async () => {
@@ -45,5 +45,44 @@ describe('a nexus.open dispatch', () => {
     await dispatch()('nexus.open', { place: 'nowhere' });
     expect(seen).not.toHaveBeenCalled();
     off();
+  });
+
+  it('refuses without a recent click or key press, before the service is asked', async () => {
+    _setLastGestureForTests(Date.now() - 6_000);
+    expect(hasRecentUserGesture()).toBe(false);
+    const seen = vi.fn();
+    const off = onOpenPlace(seen);
+
+    const answer = await dispatch()('nexus.open', { place: 'cooling' });
+    expect(answer).toMatchObject({ ok: false });
+    expect(postService).not.toHaveBeenCalled();
+    expect(seen).not.toHaveBeenCalled();
+    off();
+  });
+
+  it('refuses from a preview and from a disposed widget', async () => {
+    expect(await dispatch({ unattached: true })('nexus.open', { place: 'cooling' })).toMatchObject({ ok: false });
+    const gone = dispatch();
+    gone.dispose();
+    expect(await gone('nexus.open', { place: 'cooling' })).toMatchObject({ ok: false });
+    expect(postService).not.toHaveBeenCalled();
+  });
+
+  it('does not navigate when the widget is disposed while the service answers', async () => {
+    postService.mockResolvedValue({ ok: true, result: { ok: true, place: 'cooling' } });
+    const seen = vi.fn();
+    const off = onOpenPlace(seen);
+    const d = dispatch();
+    const pending = d('nexus.open', { place: 'cooling' });
+    d.dispose();
+    await pending;
+    expect(seen).not.toHaveBeenCalled();
+    off();
+  });
+
+  it('says so when no Nexus window can open it', async () => {
+    postService.mockResolvedValue({ ok: true, result: { ok: true, place: 'cooling' } });
+
+    expect(await dispatch()('nexus.open', { place: 'cooling' })).toEqual({ ok: true, result: { ok: false, message: 'there is no Nexus window to open it in' } });
   });
 });
