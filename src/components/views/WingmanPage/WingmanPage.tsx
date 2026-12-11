@@ -1,7 +1,7 @@
 import classNames from 'classnames';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { History, LayoutGrid, Send, Square, Trash2, Zap } from 'lucide-react';
+import { History, House, LayoutGrid, Send, Square, Trash2, Zap } from 'lucide-react';
 import type { ConnectionState } from '../../../hooks/useServiceStatus';
 import { useTranslation } from '../../../lib/i18n';
 import { useWingmanStatus } from '../../../hooks/useWingmanStatus';
@@ -41,6 +41,8 @@ import { WingmanModelControl } from './WingmanModelControl';
 import { WingmanModelNotice } from './WingmanModelNotice';
 import { WingmanCloudUsageSummary } from './WingmanCloudNotice';
 import { WingmanCloudGate } from './WingmanCloudGate';
+import { WingmanHome } from './WingmanHome';
+import type { HomeExampleGroup } from './homeSummary';
 import { useRefreshOnBillingChange, useWingmanCloud } from '../../../hooks/useWingmanCloud';
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
 import { LOCAL_PROVIDER_IDS } from './premiumProvider';
@@ -98,6 +100,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderFailed, setOlderFailed] = useState(false);
   const [tab, setTab] = useState<'chat' | 'widgets'>(() => parseWingmanSubtab(routeTab).tab ?? 'chat');
+  // Home is the Wingman Pro landing tab: it shows until the user (or a route) picks Chat or Widgets.
+  const [leftHome, setLeftHome] = useState(() => parseWingmanSubtab(routeTab).tab !== null);
   // One draft per tab, so text typed on one tab is never wiped by the other, and an ask that resolves later
   // can restore its own text without overwriting what was typed since.
   const [drafts, setDrafts] = useState<Record<'chat' | 'widgets', string>>({ chat: '', widgets: '' });
@@ -141,6 +145,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     const { tab: routedTab, widgetId } = parseWingmanSubtab(routeTab);
     if (!routedTab) return;
     setTab(routedTab);
+    setLeftHome(true);
     if (widgetId) {
       selectInWorkspace(widgetId);
       setFocusRequest(n => n + 1);
@@ -317,6 +322,18 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     if (sent === null && fromBox) editDraft('widgets', (cur) => (cur === '' ? request : cur));
   };
 
+  // A Home example opens the tab it belongs to and sends its prompt there: Build goes through the widget flow.
+  const runHomePrompt = (prompt: string, group: HomeExampleGroup) => {
+    setLeftHome(true);
+    if (group === 'build') {
+      setTab('widgets');
+      void submitWidgets(prompt, null, false);
+    } else {
+      setTab('chat');
+      void send(prompt);
+    }
+  };
+
   const clearStream = async () => {
     setConfirmClear(false);
     generation.current += 1;
@@ -436,7 +453,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   };
 
   const switchTab = (key: string) => {
-    setTab(key === 'widgets' ? 'widgets' : 'chat');
+      setLeftHome(key !== 'home');
+    if (key !== 'home') setTab(key === 'widgets' ? 'widgets' : 'chat');
     setDrawerOpen(false);
   };
 
@@ -448,7 +466,10 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     );
   }
 
+  const homeTab = cloud.selected && !leftHome;
+  const activeTabKey = homeTab ? 'home' : tab;
   const tabDefs = [
+    ...(cloud.selected ? [{ key: 'home', label: t('wingman.home.tab'), icon: <House size={14} aria-hidden /> }] : []),
     { key: 'chat', label: t('wingman.actions.tab'), icon: <Zap size={14} aria-hidden /> },
     { key: 'widgets', label: t('wingman.widgets.tab'), icon: <LayoutGrid size={14} aria-hidden /> },
   ];
@@ -480,7 +501,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
           <Toggle checked={debugOn} onChange={setDebugOn} ariaLabel={t('wingman.debug')} size="sm" />
         </label>
       )}
-      <HoverTooltip body={drawerLabel}>
+      {!homeTab && <HoverTooltip body={drawerLabel}>
         <Button
           size="sm"
           className={styles.drawerToggle}
@@ -489,8 +510,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
           aria-pressed={drawerOpen}
           onClick={() => setDrawerOpen((o) => !o)}
         />
-      </HoverTooltip>
-      {!widgetsTab && <HoverTooltip body={t('wingman.clear.button')}>
+      </HoverTooltip>}
+      {!homeTab && !widgetsTab && <HoverTooltip body={t('wingman.clear.button')}>
         <Button size="sm" icon={<Trash2 size={14} />} aria-label={t('wingman.clear.button')} onClick={() => setConfirmClear(true)} disabled={asking || exchanges.length === 0}>
           <span className={styles.narrowHide}>{t('wingman.clear.button')}</span>
         </Button>
@@ -503,12 +524,12 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
       {!showSetup && (fullscreen && tabsSlot
         ? createPortal(
           <div className={styles.fullscreenTabRow}>
-            <Tabs tabs={tabDefs} activeKey={tab} onChange={switchTab} ariaLabel={t('wingman.title')} />
+            <Tabs tabs={tabDefs} activeKey={activeTabKey} onChange={switchTab} ariaLabel={t('wingman.title')} />
             {modeControls}
           </div>,
           tabsSlot,
         )
-        : <ViewHeader title={t('wingman.title')} tabs={tabDefs} activeTab={tab} onTabChange={switchTab} tabActions={modeControls} />)}
+        : <ViewHeader title={t('wingman.title')} tabs={tabDefs} activeTab={activeTabKey} onTabChange={switchTab} tabActions={modeControls} />)}
 
       {showSetup && status ? (
         <WingmanSetup
@@ -521,6 +542,13 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
           onChooseProvider={(patch) => { void setConfig(patch).then(() => setChoosing(false)); }}
           onCancel={choosing && status.available ? () => setChoosing(false) : undefined}
           cloudBlocked={cloud.unavailable ? <WingmanCloudGate unavailable={cloud.unavailable} onOpenBilling={cloud.canOpenBilling && onOpenBilling ? () => { markWingmanProIntent(); onOpenBilling(); } : undefined} onSubscribeStart={markWingmanProIntent} onSubscribeFailed={clearWingmanProIntent} variant="card" /> : undefined}
+        />
+      ) : homeTab ? (
+        <WingmanHome
+          serviceOnline={serviceOnline}
+          blocked={cloudBlocked ? <WingmanCloudGate unavailable={cloudBlocked} onOpenBilling={cloud.canOpenBilling ? onOpenBilling : undefined} onOpenSettings={onOpenSettings} /> : undefined}
+          disabled={interactionBlocked}
+          onRun={runHomePrompt}
         />
       ) : (
         <div className={styles.body}>

@@ -46,6 +46,16 @@ vi.mock('./WingmanSetup', () => ({
   ),
 }));
 
+vi.mock('./WingmanHome', () => ({
+  WingmanHome: ({ disabled, blocked, onRun }: { disabled: boolean; blocked?: unknown; onRun: (prompt: string, group: 'analyze' | 'report' | 'build') => void }) => (
+    <div data-testid="home">
+      {blocked ? 'home-blocked' : null}
+      <button type="button" disabled={disabled} onClick={() => onRun('analyze it', 'analyze')}>home-analyze</button>
+      <button type="button" disabled={disabled} onClick={() => onRun('build it', 'build')}>home-build</button>
+    </div>
+  ),
+}));
+
 const cloud = vi.hoisted(() => ({
   state: { selected: false, usage: null, unavailable: null } as import('./wingmanCloud').WingmanCloudState,
   canOpenBilling: true,
@@ -883,18 +893,72 @@ describe('WingmanPage', () => {
     vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, reason: 'not_entitled' }));
     cloud.state = { selected: true, usage: null, unavailable: { reason: 'not_entitled', resetsAt: null } };
     const onOpenSettings = vi.fn();
-    render(<WingmanPage serviceOnline onOpenSettings={onOpenSettings} />);
+    render(<WingmanPage serviceOnline tab="chat" onOpenSettings={onOpenSettings} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'wingman.mode.change' }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('radiogroup', { name: 'wingman.picker.provider' })).toBeNull();
   });
 
+  describe('Home tab', () => {
+    it('is not offered while Wingman Local is selected', async () => {
+      render(<WingmanPage serviceOnline />);
+      expect(await screen.findByRole('log')).toBeInTheDocument();
+      expect(screen.queryByRole('tab', { name: 'wingman.home.tab' })).toBeNull();
+      expect(screen.queryByTestId('home')).toBeNull();
+    });
+
+    it('is the default tab for Wingman Pro and keeps Chat and Widgets', async () => {
+      cloud.state = { selected: true, usage: null, unavailable: null };
+      render(<WingmanPage serviceOnline />);
+      expect(await screen.findByTestId('home')).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'wingman.home.tab' })).toHaveAttribute('aria-selected', 'true');
+      fireEvent.click(screen.getByRole('tab', { name: 'wingman.actions.tab' }));
+      expect(await screen.findByRole('log')).toBeInTheDocument();
+      expect(screen.queryByTestId('home')).toBeNull();
+      fireEvent.click(screen.getByRole('tab', { name: 'wingman.home.tab' }));
+      expect(await screen.findByTestId('home')).toBeInTheDocument();
+    });
+
+    it('opens on the tab a route names, not on Home', async () => {
+      cloud.state = { selected: true, usage: null, unavailable: null };
+      render(<WingmanPage serviceOnline tab="chat" />);
+      expect(await screen.findByRole('log')).toBeInTheDocument();
+      expect(screen.queryByTestId('home')).toBeNull();
+    });
+
+    it('sends an analyze example in Chat', async () => {
+      cloud.state = { selected: true, usage: null, unavailable: null };
+      render(<WingmanPage serviceOnline />);
+      fireEvent.click(await screen.findByRole('button', { name: 'home-analyze' }));
+      await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(askWingman).mock.calls[0][0]).toBe('analyze it');
+      expect(await screen.findByRole('log')).toBeInTheDocument();
+    });
+
+    it('sends a build example through the widget flow', async () => {
+      cloud.state = { selected: true, usage: null, unavailable: null };
+      render(<WingmanPage serviceOnline />);
+      fireEvent.click(await screen.findByRole('button', { name: 'home-build' }));
+      await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(askWingman).mock.calls[0][0]).toContain('build it');
+      expect(vi.mocked(askWingman).mock.calls[0][1]).toBeDefined();
+    });
+
+    it('shows the blocked state on Home and disables the examples', async () => {
+      vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, reason: 'not_entitled' }));
+      cloud.state = { selected: true, usage: null, unavailable: { reason: 'not_entitled', resetsAt: null } };
+      render(<WingmanPage serviceOnline />);
+      expect(await screen.findByText('home-blocked')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'home-analyze' })).toBeDisabled();
+    });
+  });
+
   it('names why Wingman Cloud cannot run in place of the generic notice, with the way to Billing', async () => {
     vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, reason: 'not_entitled' }));
     cloud.state = { selected: true, usage: null, unavailable: { reason: 'not_entitled', resetsAt: null } };
     const onOpenBilling = vi.fn();
-    render(<WingmanPage serviceOnline onOpenBilling={onOpenBilling} />);
+    render(<WingmanPage serviceOnline tab="chat" onOpenBilling={onOpenBilling} />);
 
     expect(await screen.findByText('wingman.cloud.unavailable.notEntitled')).toBeInTheDocument();
     expect(screen.queryByText('wingman.unavailable')).not.toBeInTheDocument();
@@ -907,7 +971,7 @@ describe('WingmanPage', () => {
     vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, reason: 'not_entitled' }));
     cloud.state = { selected: true, usage: null, unavailable: { reason: 'not_entitled', resetsAt: null } };
     cloud.canOpenBilling = false;
-    render(<WingmanPage serviceOnline onOpenBilling={vi.fn()} />);
+    render(<WingmanPage serviceOnline tab="chat" onOpenBilling={vi.fn()} />);
 
     expect(await screen.findByText('wingman.cloud.unavailable.notEntitled')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'wingman.cloud.openBilling' })).not.toBeInTheDocument();
@@ -915,7 +979,7 @@ describe('WingmanPage', () => {
 
   it('shows the reset date a refused ask carried when the status names none', async () => {
     cloud.state = { selected: true, usage: null, unavailable: null };
-    render(<WingmanPage serviceOnline />);
+    render(<WingmanPage serviceOnline tab="chat" />);
     const input = await screen.findByRole('textbox', { name: 'wingman.input.placeholder' });
     fireEvent.input(input, { target: { value: 'hello' } });
 
@@ -933,7 +997,7 @@ describe('WingmanPage', () => {
   it('keeps the status reset date over a refused ask\'s', async () => {
     vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, reason: 'allowance_exhausted' }));
     cloud.state = { selected: true, usage: null, unavailable: { reason: 'allowance_exhausted', resetsAt: '2027-02-01T12:00:00Z' } };
-    render(<WingmanPage serviceOnline />);
+    render(<WingmanPage serviceOnline tab="chat" />);
     expect(await screen.findByText(/Feb 1, 2027/)).toBeInTheDocument();
   });
 
@@ -962,7 +1026,7 @@ describe('WingmanPage', () => {
 
   it('shows nothing for the usage while it is still unknown', async () => {
     cloud.state = { selected: true, usage: null, unavailable: null };
-    render(<WingmanPage serviceOnline />);
+    render(<WingmanPage serviceOnline tab="chat" />);
     expect(await screen.findByRole('log')).toBeInTheDocument();
     expect(screen.queryByRole('meter')).not.toBeInTheDocument();
   });
