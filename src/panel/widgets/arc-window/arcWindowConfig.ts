@@ -1,0 +1,69 @@
+import type { PanelConfigValue } from '../../types';
+import type { ArcMount } from './curvedWindow';
+
+export interface ArcWindowConfig {
+  mount: ArcMount;
+  /** Total bend of the display in degrees. */
+  curveDeg: number;
+  /** Eye offset from the display center, inches. */
+  povX: number;
+  povY: number;
+  /** Eye distance from the display, inches. */
+  povDist: number;
+  /** How far the walls of the opening run back behind the display, inches. */
+  revealIn: number;
+  /** Dev tools only: the phone's attitude drives the eye. */
+  followPhone: boolean;
+}
+
+export const ARC_WINDOW_DEFAULTS: ArcWindowConfig = { mount: 'vertical', curveDeg: 40, povX: 0, povY: 0, povDist: 12, revealIn: 1.5, followPhone: false };
+
+export const POV_OFFSET_LIMIT_IN = 4;
+// Looking much above or below the horizon leaves only sky or water, so the eye's height moves less than its side.
+export const POV_HEIGHT_LIMIT_IN = 2.5;
+export const POV_DIST_RANGE = { min: 5, max: 30 } as const;
+export const REVEAL_RANGE = { min: 0, max: 3 } as const;
+export const CURVE_RANGE = { min: 10, max: 90 } as const;
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+function num(v: PanelConfigValue | undefined, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+}
+
+/** The widget's settings with every field in range, so a stale or hand-edited config never breaks the view. */
+export function readArcWindowConfig(config: Record<string, PanelConfigValue> | undefined): ArcWindowConfig {
+  const d = ARC_WINDOW_DEFAULTS;
+  return {
+    mount: config?.mount === 'horizontal' ? 'horizontal' : 'vertical',
+    curveDeg: clamp(num(config?.curveDeg, d.curveDeg), CURVE_RANGE.min, CURVE_RANGE.max),
+    povX: clamp(num(config?.povX, d.povX), -POV_OFFSET_LIMIT_IN, POV_OFFSET_LIMIT_IN),
+    povY: clamp(num(config?.povY, d.povY), -POV_HEIGHT_LIMIT_IN, POV_HEIGHT_LIMIT_IN),
+    povDist: clamp(num(config?.povDist, d.povDist), POV_DIST_RANGE.min, POV_DIST_RANGE.max),
+    revealIn: clamp(num(config?.revealIn, d.revealIn), REVEAL_RANGE.min, REVEAL_RANGE.max),
+    followPhone: config?.followPhone === true,
+  };
+}
+
+/** The config patch that puts the eye back where it starts. */
+export function resetViewPatch(): Record<string, PanelConfigValue> {
+  const d = ARC_WINDOW_DEFAULTS;
+  return { povX: d.povX, povY: d.povY, povDist: d.povDist };
+}
+
+/**
+ * The eye after a drag of (dxPx, dyPx) on a tile `tileWidthPx` wide that shows a display `widthIn` wide.
+ * Dragging right moves the eye right and dragging up moves it up, as if the head followed the hand.
+ */
+export function dragEye(cfg: Pick<ArcWindowConfig, 'povX' | 'povY'>, dxPx: number, dyPx: number, tileWidthPx: number, widthIn: number): { povX: number; povY: number } {
+  const inchesPerPx = tileWidthPx > 0 ? widthIn / tileWidthPx : 0;
+  return {
+    povX: clamp(cfg.povX + dxPx * inchesPerPx, -POV_OFFSET_LIMIT_IN, POV_OFFSET_LIMIT_IN),
+    povY: clamp(cfg.povY - dyPx * inchesPerPx, -POV_HEIGHT_LIMIT_IN, POV_HEIGHT_LIMIT_IN),
+  };
+}
+
+/** The eye distance after a wheel notch; scrolling down moves the eye away. */
+export function zoomEye(dist: number, wheelDeltaY: number): number {
+  return clamp(dist * Math.exp(wheelDeltaY * 0.0015), POV_DIST_RANGE.min, POV_DIST_RANGE.max);
+}
