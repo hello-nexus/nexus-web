@@ -2,11 +2,14 @@ import { postService } from '../api/service';
 import { downloadSupportBundle } from '../api/diagnostics';
 import { getRenderCapture } from './renderCapture';
 import { beginSwitchDispatch, PROFILE_SWITCH_ACTION } from './appDispatchIdle';
-import { OPEN_PLACE_ACTION, hasRecentUserGesture, parseOpenPlaceAnswer, requestOpenPlace } from './appOpenPlace';
+import { OPEN_PLACE_ACTION, hasRecentUserGestureIn, parseOpenPlaceAnswer, requestOpenPlace } from './appOpenPlace';
 import { askUser, dropConfirmsFor, needsConfirmation, type ConfirmOutcome } from './appConfirm';
 
 /** Host actions the web host performs itself because the result is a browser download. */
 export const SUPPORT_BUNDLE_ACTION = 'diagnostics.supportBundle';
+
+/** What the host knows about the call: the element the calling widget renders in. */
+export interface DispatchContext { root: Element | null }
 
 interface AppDispatchOptions {
   appId: string;
@@ -147,7 +150,7 @@ export function createAppDispatch({ appId, appName, allowed, unattached, onSuppo
   // Ties this widget's open questions to it, so they are withdrawn when it unmounts.
   const owner = {};
   let disposed = false;
-  const dispatch = async (action: string, args?: Record<string, unknown>): Promise<unknown> => {
+  const dispatch = async (action: string, args?: Record<string, unknown>, context?: DispatchContext): Promise<unknown> => {
     if (action === SUPPORT_BUNDLE_ACTION) {
       if (!allowed.includes(action)) return { ok: false, error: `action '${action}' not in manifest allowlist` };
       const gate = bundleGates.get(appId) ?? { inflight: null, until: 0 };
@@ -170,7 +173,7 @@ export function createAppDispatch({ appId, appName, allowed, unattached, onSuppo
     const renderCapture = getRenderCapture();
     if (action === OPEN_PLACE_ACTION && !renderCapture) {
       if (disposed || unattached) return { ok: false, error: 'a preview cannot open pages' };
-      if (!hasRecentUserGesture()) return { ok: false, error: 'opening a page needs a click or key press just before' };
+      if (!hasRecentUserGestureIn(context?.root)) return { ok: false, error: 'opening a page needs a click or key press on the app just before' };
     }
     // An action that acts on the user's machine needs the user's yes to this exact call. A render capture never asks:
     // the service answers it with a preview, so nothing is shown and nothing runs.

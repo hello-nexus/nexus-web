@@ -21,6 +21,7 @@ import { afterSwitchDispatches } from './appDispatchIdle';
 import { APP_DATA_RESET_TOPIC, getAppDataEpoch, noteAppDataReset, subscribeAppDataEpoch } from './appDataEpoch';
 import { AudioInstanceEngine, isWebAudioSupported } from './audioEngine';
 import { sendAppTelemetry } from './appTelemetryClient';
+import type { DispatchContext } from './appDispatch';
 import type { WidgetDisplay } from '../../sdk/runtime/context';
 
 // Mirrors the service's key contract (`^[a-z0-9][a-z0-9._-]{0,63}$`) and its
@@ -80,7 +81,7 @@ export interface SandboxedWidgetProps {
   /** Runs for real but attached to no placement: nothing is read from or written to local storage, the worker is never shared with a placed tile, and a dispatch goes through only right after a user press. */
   detached?: boolean;
   /** Host dispatch for gated control/host actions; returns the dispatch envelope. */
-  onDispatch?: (action: string, args?: Record<string, unknown>) => Promise<unknown>;
+  onDispatch?: (action: string, args?: Record<string, unknown>, context?: DispatchContext) => Promise<unknown>;
   /** Opens this widget's own immersive view; absent, the worker's useImmersive().enter is undefined. */
   onEnterImmersive?: () => void;
   /** The worker's useOpaque(): whether the tile paints every pixel of its box. Cell surface only. */
@@ -362,7 +363,7 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
                   const e = liveWidgets.get(key);
                   if (!e || performance.now() - e.interactedAt > INTERACT_WINDOW_MS) return Promise.resolve({ ok: false });
                 }
-                return onDispatchRef.current?.(action, args) ?? Promise.resolve(null);
+                return onDispatchRef.current?.(action, args, { root: wrapRef.current }) ?? Promise.resolve(null);
               },
           subscribeTopic: topics ? (topic, onMessage) => Promise.resolve(topics.subscribe(topic, onMessage)) : undefined,
           unsubscribeTopic: topics ? (id) => topics.unsubscribe(id) : undefined,

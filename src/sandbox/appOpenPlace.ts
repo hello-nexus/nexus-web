@@ -36,20 +36,21 @@ export function onOpenPlace(handler: (req: OpenPlaceRequest) => void): () => voi
 }
 
 const GESTURE_WINDOW_MS = 5_000;
-let lastGestureAt = Number.NEGATIVE_INFINITY;
+let lastGesture: { at: number; target: EventTarget | null } = { at: Number.NEGATIVE_INFINITY, target: null };
 
 // The worker's UI is rendered in this document, so the user's click or key press on it lands here.
 if (typeof window !== 'undefined') {
-  const note = (e: Event) => { if (e.isTrusted) lastGestureAt = Date.now(); };
+  const note = (e: Event) => { if (e.isTrusted) lastGesture = { at: Date.now(), target: e.target }; };
   for (const type of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(type, note, { capture: true, passive: true });
 }
 
-/** True when the user clicked, tapped or pressed a key a moment ago, so an app cannot navigate on its own. */
-export function hasRecentUserGesture(now = Date.now()): boolean {
-  return now - lastGestureAt <= GESTURE_WINDOW_MS;
+/** True when the user's latest click, tap or key press landed inside this widget's own root a moment ago. */
+export function hasRecentUserGestureIn(root: Element | null | undefined, now = Date.now()): boolean {
+  const { at, target } = lastGesture;
+  return !!root && now - at <= GESTURE_WINDOW_MS && target instanceof Node && root.contains(target);
 }
 
-/** Test seam: pretend the last gesture happened at `at`. */
-export function _setLastGestureForTests(at: number): void {
-  lastGestureAt = at;
+/** Test seam: pretend the last gesture landed on `target` at `at`. */
+export function _setLastGestureForTests(at: number, target: EventTarget | null = null): void {
+  lastGesture = { at, target };
 }
