@@ -7330,7 +7330,7 @@
   "wingman.cloud.unavailable.offline": "Wingman Pro'ya ulaşılamıyor. İnternet bağlantınızı kontrol edin.",
   "wingman.cloud.unavailable.signedOut": "Wingman Pro'yu kullanmak için Nexus hesabınızda oturum açın.",
   "wingman.cloud.usage.label": "Wingman Pro kullanımı",
-  "wingman.cloud.usage.percent": "{percent}%",
+  "wingman.cloud.usage.percent": "%{percent}",
   "wingman.cloud.usage.resets": "{date} tarihinde sıfırlanır",
   "wingman.cloud.usage.value": "%{percent} kullanıldı",
   "wingman.confirm.end": "Uygulamayı sonlandır",

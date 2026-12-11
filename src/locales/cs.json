@@ -7389,7 +7389,7 @@
   "wingman.cloud.unavailable.offline": "Wingman Pro je nedostupný. Zkontrolujte připojení k internetu.",
   "wingman.cloud.unavailable.signedOut": "Chcete-li používat Wingman Pro, přihlaste se ke svému účtu Nexus.",
   "wingman.cloud.usage.label": "Využití Wingman Pro",
-  "wingman.cloud.usage.percent": "{percent}%",
+  "wingman.cloud.usage.percent": "{percent} %",
   "wingman.cloud.usage.resets": "Obnoví se {date}",
   "wingman.cloud.usage.value": "Využito {percent} %",
   "wingman.confirm.end": "Ukončit aplikaci",

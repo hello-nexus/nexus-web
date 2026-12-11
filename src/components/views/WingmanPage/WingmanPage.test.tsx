@@ -879,6 +879,17 @@ describe('WingmanPage', () => {
     expect(screen.getByRole('textbox', { name: 'wingman.input.placeholder' })).toBeDisabled();
   });
 
+  it('lets a blocked Wingman Pro user open Settings > Wingman, with no provider switch on the page', async () => {
+    vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, reason: 'not_entitled' }));
+    cloud.state = { selected: true, usage: null, unavailable: { reason: 'not_entitled', resetsAt: null } };
+    const onOpenSettings = vi.fn();
+    render(<WingmanPage serviceOnline onOpenSettings={onOpenSettings} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.mode.change' }));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('radiogroup', { name: 'wingman.picker.provider' })).toBeNull();
+  });
+
   it('names why Wingman Cloud cannot run in place of the generic notice, with the way to Billing', async () => {
     vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, reason: 'not_entitled' }));
     cloud.state = { selected: true, usage: null, unavailable: { reason: 'not_entitled', resetsAt: null } };

@@ -64,12 +64,14 @@ interface WingmanPageProps {
   tab?: string | null;
   /** Opens Account > Billing from a Wingman Pro notice. */
   onOpenBilling?: () => void;
+  /** Opens Settings > Wingman, the only place the provider is switched. */
+  onOpenSettings?: () => void;
 }
 
 const NO_DEVICES: readonly UnifiedDevice[] = [];
 
 /** The whole Wingman stream: oldest at the top, newest at the bottom, older pages load on scroll up. */
-export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVICES, tab: routeTab, onOpenBilling }: WingmanPageProps) {
+export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVICES, tab: routeTab, onOpenBilling, onOpenSettings }: WingmanPageProps) {
   const { t } = useTranslation();
   const { push } = useToastSafe();
   const catchUpRef = useRef<() => Promise<unknown>>(undefined);
@@ -588,7 +590,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
               {status?.enabled !== false && noticeKind !== null && (
                 <WingmanModelNotice progress={localSetup?.progress ?? null} kind={noticeKind} />
               )}
-              {cloudBlocked && <WingmanCloudGate unavailable={cloudBlocked} onOpenBilling={cloud.canOpenBilling ? onOpenBilling : undefined} />}
+              {cloudBlocked && <WingmanCloudGate unavailable={cloudBlocked} onOpenBilling={cloud.canOpenBilling ? onOpenBilling : undefined} onOpenSettings={onOpenSettings} />}
               {unavailable && status?.enabled !== false && !modelPending && !cloudBlocked && <Notice tone="warning" role="status">{t('wingman.unavailable')}</Notice>}
               {widgetsTab && widgetsBlocked === 'unsupported' && <Notice tone="info" role="status">{t('wingman.widgets.needsCloud')}</Notice>}
               {widgetsTab && widgetsBlocked === null && (

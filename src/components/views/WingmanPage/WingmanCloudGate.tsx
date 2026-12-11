@@ -12,6 +12,8 @@ interface WingmanCloudGateProps {
   unavailable: WingmanCloudUnavailable;
   /** Opens Account > Billing (the sign-in form for a signed-out user). Omitted where the notice may not link there. */
   onOpenBilling?: () => void;
+  /** Opens Settings > Wingman so a blocked Wingman Pro user can switch provider. */
+  onOpenSettings?: () => void;
   variant?: 'notice' | 'card';
   /** Called as Subscribe starts a checkout, before it opens. */
   onSubscribeStart?: () => void;
@@ -24,7 +26,7 @@ interface WingmanCloudGateProps {
  * the account may subscribe and one plan carries Wingman Pro, and a checkout already open in the browser
  * shows its wait here. Everything else falls back to the plain notice.
  */
-export function WingmanCloudGate({ unavailable, onOpenBilling, variant, onSubscribeStart, onSubscribeFailed }: WingmanCloudGateProps) {
+export function WingmanCloudGate({ unavailable, onOpenBilling, onOpenSettings, variant, onSubscribeStart, onSubscribeFailed }: WingmanCloudGateProps) {
   const { t, language } = useTranslation();
   const { dateFormat } = useUnitPrefs();
   const { access, controller } = useAppBilling();
@@ -34,7 +36,7 @@ export function WingmanCloudGate({ unavailable, onOpenBilling, variant, onSubscr
   if (access.status === 'on' && access.waiting) return <BillingCheckoutWait waiting={access.waiting} controller={controller} />;
 
   const plan = access.status === 'on' ? wingmanCloudOffer(access.me, access.config.plans, unavailable.reason) : null;
-  if (access.status !== 'on' || !plan) return <WingmanCloudNotice unavailable={unavailable} onOpenBilling={onOpenBilling} variant={variant} />;
+  if (access.status !== 'on' || !plan) return <WingmanCloudNotice unavailable={unavailable} onOpenBilling={onOpenBilling} onOpenSettings={onOpenSettings} variant={variant} />;
 
   const complimentaryUntil = access.me.complimentary?.endsAt ?? null;
   const firstCharge = formatBillingDate(firstChargeAt(plan, complimentaryUntil, access.readAt), dateFormat, language);
@@ -58,6 +60,7 @@ export function WingmanCloudGate({ unavailable, onOpenBilling, variant, onSubscr
     <WingmanCloudNotice
       unavailable={unavailable}
       variant={variant}
+      onOpenSettings={onOpenSettings}
       subscribe={{ plan, firstChargeNote, busy, error, onSubscribe: () => { void subscribe(); }, onOpenTerms: localBillingBackend.openDocument }}
     />
   );

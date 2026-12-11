@@ -38,12 +38,14 @@ interface WingmanCloudNoticeProps {
   onOpenBilling?: () => void;
   /** Goes straight to Checkout; takes the place of the Billing link. */
   subscribe?: WingmanCloudSubscribe;
+  /** Opens Settings > Wingman, where the provider is chosen. Shown as a secondary action in the notice variant only. */
+  onOpenSettings?: () => void;
   /** 'card' stacks the message over a full-width button, for the setup screen's plan column. */
   variant?: 'notice' | 'card';
 }
 
 /** Why Wingman Pro cannot run right now, with the way to fix it. */
-export function WingmanCloudNotice({ unavailable, onOpenBilling, subscribe, variant = 'notice' }: WingmanCloudNoticeProps) {
+export function WingmanCloudNotice({ unavailable, onOpenBilling, subscribe, onOpenSettings, variant = 'notice' }: WingmanCloudNoticeProps) {
   const { t, language } = useTranslation();
   const { dateFormat } = useUnitPrefs();
   const date = formatBillingDate(unavailable.resetsAt, dateFormat, language);
@@ -70,9 +72,15 @@ export function WingmanCloudNotice({ unavailable, onOpenBilling, subscribe, vari
       </div>
     );
   }
-  const action = subscribe
+  const primary = subscribe
     ? <Button size="sm" tone="accent" loading={subscribe.busy} onClick={subscribe.onSubscribe}>{t('account.billing.subscribe')}</Button>
     : onOpenBilling ? <Button size="sm" tone="accent" onClick={onOpenBilling}>{label}</Button> : undefined;
+  const action = primary || onOpenSettings ? (
+    <>
+      {primary}
+      {onOpenSettings && <Button size="sm" onClick={onOpenSettings}>{t('wingman.mode.change')}</Button>}
+    </>
+  ) : undefined;
   return (
     <Notice tone="warning" role="status" actions={action}>
       {terms ? <span className={styles.stack}><span>{message}</span>{terms}</span> : message}
@@ -93,6 +101,7 @@ export function WingmanCloudUsageSummary({ usage, className }: { usage: WingmanC
     <div
       className={`${styles.summary} ${usage.exhausted ? styles.summaryExhausted : ''} ${className ?? ''}`}
       role="meter"
+      tabIndex={0}
       aria-label={t('wingman.cloud.usage.label')}
       aria-valuemin={0}
       aria-valuemax={100}
@@ -105,5 +114,5 @@ export function WingmanCloudUsageSummary({ usage, className }: { usage: WingmanC
       <span>{text}</span>
     </div>
   );
-  return resets ? <HoverTooltip body={resets}>{meter}</HoverTooltip> : meter;
+  return <HoverTooltip body={resets}>{meter}</HoverTooltip>;
 }

@@ -7330,7 +7330,7 @@
   "wingman.cloud.unavailable.offline": "No se puede conectar con Wingman Pro. Comprueba tu conexión a Internet.",
   "wingman.cloud.unavailable.signedOut": "Inicia sesión en tu cuenta de Nexus para usar Wingman Pro.",
   "wingman.cloud.usage.label": "Uso de Wingman Pro",
-  "wingman.cloud.usage.percent": "{percent}%",
+  "wingman.cloud.usage.percent": "{percent} %",
   "wingman.cloud.usage.resets": "Se restablece el {date}",
   "wingman.cloud.usage.value": "{percent} % usado",
   "wingman.confirm.end": "Cerrar app",

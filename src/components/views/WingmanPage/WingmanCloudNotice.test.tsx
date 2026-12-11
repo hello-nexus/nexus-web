@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { WingmanCloudNotice, WingmanCloudUsageSummary, type WingmanCloudSubscribe } from './WingmanCloudNotice';
 import type { WingmanCloudNoticeReason } from './wingmanCloud';
@@ -83,6 +83,21 @@ describe('WingmanCloudNotice with a direct Subscribe', () => {
   });
 });
 
+describe('WingmanCloudNotice settings action', () => {
+  it('offers a secondary action that opens Settings > Wingman, beside the billing action', () => {
+    const onOpenSettings = vi.fn();
+    render(<WingmanCloudNotice unavailable={{ reason: 'not_entitled', resetsAt: null }} onOpenBilling={() => {}} onOpenSettings={onOpenSettings} />);
+    expect(screen.getByRole('button', { name: 'wingman.cloud.openBilling' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.mode.change' }));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no settings action when none is given', () => {
+    render(<WingmanCloudNotice unavailable={{ reason: 'not_entitled', resetsAt: null }} onOpenBilling={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'wingman.mode.change' })).toBeNull();
+  });
+});
+
 describe('WingmanCloudUsageSummary', () => {
   it('shows the percent used as text and as the meter value', () => {
     render(<WingmanCloudUsageSummary usage={{ usedPercent: 42, resetsAt: '2027-01-10T12:00:00Z', exhausted: false }} />);
@@ -94,7 +109,8 @@ describe('WingmanCloudUsageSummary', () => {
     render(<WingmanCloudUsageSummary usage={{ usedPercent: 42, resetsAt: '2027-01-10T12:00:00Z', exhausted: false }} />);
     expect(screen.queryByText(/wingman\.cloud\.usage\.resets/)).not.toBeInTheDocument();
     expect(screen.getByRole('meter')).not.toHaveAttribute('title');
-    fireEvent.focus(screen.getByRole('meter'));
+    act(() => { screen.getByRole('meter').focus(); });
+    expect(screen.getByRole('meter')).toHaveFocus();
     expect(screen.getByRole('tooltip')).toHaveTextContent('wingman.cloud.usage.resets {"date":"Jan 10, 2027"}');
   });
 
