@@ -34,32 +34,23 @@ describe('ProCelebration', () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
-  it('Escape skips straight to the way out', () => {
+  it('cannot be skipped: Escape, Enter and a click change nothing', () => {
     const onDone = vi.fn();
     const onReveal = vi.fn();
     render(<ProCelebration planName="Nexus Pro" onReveal={onReveal} onDone={onDone} />);
+    expect(screen.queryByRole('button')).toBeNull();
     act(() => { vi.advanceTimersByTime(300); });
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onReveal).toHaveBeenCalledTimes(1);
-    act(() => { vi.advanceTimersByTime(EXIT_MS); });
-    expect(onDone).toHaveBeenCalledTimes(1);
-    act(() => { vi.advanceTimersByTime(HOLD_MS * 2); });
-    expect(onReveal).toHaveBeenCalledTimes(1);
-    expect(onDone).toHaveBeenCalledTimes(1);
-  });
-
-  it('a click or Enter on the overlay skips too, and there is no visible skip button', () => {
-    const onReveal = vi.fn();
-    render(<ProCelebration planName="Nexus Pro" onReveal={onReveal} onDone={() => {}} />);
-    expect(screen.queryByRole('button')).toBeNull();
-    fireEvent.click(screen.getByRole('dialog'));
-    expect(onReveal).toHaveBeenCalledTimes(1);
-  });
-
-  it('Enter on the focused overlay skips', () => {
-    const onReveal = vi.fn();
-    render(<ProCelebration planName="Nexus Pro" onReveal={onReveal} onDone={() => {}} />);
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('dialog'));
+    expect(onReveal).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog').getAttribute('data-phase')).toBe('play');
+    const reachedApp = vi.fn();
+    document.addEventListener('keydown', reachedApp);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    document.removeEventListener('keydown', reachedApp);
+    expect(reachedApp).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(HOLD_MS); });
     expect(onReveal).toHaveBeenCalledTimes(1);
   });
 
@@ -74,14 +65,11 @@ describe('ProCelebration', () => {
 });
 
 describe('sound wiring', () => {
-  it('skips the sound on Escape and disposes it on unmount', () => {
-    const skip = vi.fn();
+  it('starts the sound on mount and disposes it on unmount', () => {
     const dispose = vi.fn();
-    vi.spyOn(sound, 'playCelebrationSound').mockReturnValue({ skip, dispose });
+    vi.spyOn(sound, 'playCelebrationSound').mockReturnValue({ dispose });
     const { unmount } = render(<ProCelebration planName="Nexus Pro" onDone={() => {}} />);
     expect(sound.playCelebrationSound).toHaveBeenCalledWith({ reduced: false });
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(skip).toHaveBeenCalledTimes(1);
     expect(dispose).not.toHaveBeenCalled();
     unmount();
     expect(dispose).toHaveBeenCalledTimes(1);
@@ -89,7 +77,7 @@ describe('sound wiring', () => {
 
   it('asks for the reduced cue under reduced motion', () => {
     vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
-    const spy = vi.spyOn(sound, 'playCelebrationSound').mockReturnValue({ skip: () => {}, dispose: () => {} });
+    const spy = vi.spyOn(sound, 'playCelebrationSound').mockReturnValue({ dispose: () => {} });
     render(<ProCelebration planName="Nexus Pro" onDone={() => {}} />);
     expect(spy).toHaveBeenCalledWith({ reduced: true });
   });

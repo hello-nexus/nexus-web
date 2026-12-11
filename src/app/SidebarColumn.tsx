@@ -270,7 +270,7 @@ export function SidebarColumn({
   };
 
   return (
-    <div className={classNames(styles.sidebarColumn, { [styles.sidebarCompact]: compact })} data-app-sidebar>
+    <div className={classNames(styles.sidebarColumn, { [styles.sidebarCompact]: compact })}>
       <SidebarBrand
         compact={compact}
         onLogoClick={() => onServiceNavChange(DASHBOARD_APP_KEY)}

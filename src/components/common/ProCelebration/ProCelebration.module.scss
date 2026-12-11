@@ -26,7 +26,6 @@ $rise-dur: 0.8s;
 $hero-out: 0.6s;
 $fade-out: 0.4s;
 $stage-out: 0.5s;
-$stage-out-late: 0.3s;
 $recede: 0.7s;
 $restore: 0.8s;
 $reduced-fade: 0.25s;
@@ -48,24 +47,28 @@ $recede-blur: 8px;
   inset: 0;
   z-index: var(--z-celebration);
   overflow: hidden;
-  cursor: pointer;
   outline: none;
 }
 
-// Two dark layers, one over the sidebar and one over the page, so the sidebar can come back first.
+// One uniform dark stage over the receded app.
 .stage {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  background: radial-gradient(60% 60% at 50% 50%, color-mix(in srgb, $gold 16%, #0a0805), #050403 75%);
+  inset: 0;
+  background: #050403;
   opacity: 0;
   animation: stageIn $stage-in ease-out forwards;
 }
 
-.stagePage { right: 0; }
-.stageRail { left: 0; }
+// The one background glow, centered behind the badge.
+.glow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  animation: fadeIn $stage-in ease-out forwards;
+  background: radial-gradient(40% 45% at 50% 50%, color-mix(in srgb, $gold 20%, transparent), transparent 70%);
+}
 
-// Everything that jolts on impact; the stage layers stay still behind it.
+// Everything that jolts on impact; the stage and glow stay still behind it.
 .fx {
   position: absolute;
   inset: 0;
@@ -178,21 +181,19 @@ $recede-blur: 8px;
   animation: rise $rise-dur $welcome-at $enter forwards;
 }
 
-// ── Exit: the hero dissolves, then the rail layer, then the page layer ─────────
+// ── Exit: the hero dissolves, then the stage fades to the app ─────────────────
 
 .root[data-phase='exit'] {
-  pointer-events: none;
-
   .hero { animation: heroOut $hero-out ease-in forwards; }
 
+  .glow,
   .rays,
   .ring,
   .particles,
   .flash { animation: fadeOut $fade-out ease-in forwards; }
 
   .fx { animation: none; }
-  .stageRail { animation: stageOut $stage-out ease-in forwards; }
-  .stagePage { animation: stageOut $stage-out $stage-out-late ease-in forwards; }
+  .stage { animation: stageOut $stage-out ease-in forwards; }
 }
 
 // ── Reduced motion: a plain fade, the static badge, nothing moving ─────────────
@@ -200,11 +201,11 @@ $recede-blur: 8px;
 .reduced {
   .stage {
     animation: stageIn $reduced-fade linear forwards;
-    background: #050403;
   }
 
   .fx { animation: none; }
 
+  .glow,
   .rays,
   .ring,
   .particles,
@@ -223,8 +224,7 @@ $recede-blur: 8px;
   &[data-phase='exit'] {
     .hero { animation: fadeOut $reduced-fade linear forwards; }
 
-    .stageRail,
-    .stagePage { animation: stageOut $reduced-fade linear forwards; }
+    .stage { animation: stageOut $reduced-fade linear forwards; }
   }
 }
 
@@ -249,10 +249,10 @@ $recede-blur: 8px;
 }
 
 @keyframes stamp {
-  0% { opacity: 0; transform: scale(3.6) rotate(-16deg); filter: blur(12px); }
+  0% { opacity: 0; transform: scale(3.6); filter: blur(12px); }
   18% { opacity: 1; filter: blur(0); }
-  86% { opacity: 1; transform: scale(1) rotate(-1.5deg); animation-timing-function: ease-out; }
-  91% { transform: scale(1.18, 0.82) rotate(0deg); animation-timing-function: ease-out; }
+  86% { opacity: 1; transform: scale(1); animation-timing-function: ease-out; }
+  91% { transform: scale(1.18, 0.82); animation-timing-function: ease-out; }
   96% { transform: scale(0.97, 1.05); animation-timing-function: ease-in-out; }
   100% { opacity: 1; transform: scale(1); }
 }

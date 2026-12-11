@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from '../../../lib/i18n';
 import { NexusProBadge } from '../../icons/NexusProBadge';
@@ -13,9 +13,9 @@ import {
 import styles from './ProCelebration.module.scss';
 
 const BADGE_HEIGHT = 140;
-const SPARK_COUNT = 260;
-const CONFETTI_COUNT = 46;
-const STREAK_COUNT = 34;
+const SPARK_COUNT = 90;
+const CONFETTI_COUNT = 22;
+const STREAK_COUNT = 14;
 const EMBER_RATE_PER_S = 22;
 const MAX_DPR = 1.5;
 const RECEDE_ATTRIBUTE = 'data-pro-celebration';
@@ -36,7 +36,6 @@ export function ProCelebration({ planName, onReveal, onDone }: ProCelebrationPro
   const { t } = useTranslation();
   const [phase, setPhase] = useState<'play' | 'exit'>('play');
   const [reduced] = useState(prefersReducedMotion);
-  const [railWidth] = useState(() => document.querySelector('[data-app-sidebar]')?.getBoundingClientRect().width ?? 0);
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const callbacks = useRef({ onReveal, onDone });
@@ -44,7 +43,6 @@ export function ProCelebration({ planName, onReveal, onDone }: ProCelebrationPro
   const sound = useRef<CelebrationSound | null>(null);
 
   const leave = useCallback(() => setPhase(current => (current === 'play' ? 'exit' : current)), []);
-  const skip = useCallback(() => { sound.current?.skip(); leave(); }, [leave]);
 
   useEffect(() => {
     sound.current = playCelebrationSound({ reduced });
@@ -83,16 +81,15 @@ export function ProCelebration({ planName, onReveal, onDone }: ProCelebrationPro
     return () => window.clearTimeout(timer);
   }, [phase, reduced, leave]);
 
+  // Input is swallowed for the overlay's whole life so nothing reaches the app behind it (Tab stays for focus).
   useEffect(() => {
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
+    const block = (event: globalThis.KeyboardEvent) => {
       event.stopPropagation();
-      skip();
+      if (event.key !== 'Tab') event.preventDefault();
     };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [skip]);
+    window.addEventListener('keydown', block, true);
+    return () => window.removeEventListener('keydown', block, true);
+  }, []);
 
   useEffect(() => {
     const el = canvas.current;
@@ -196,10 +193,6 @@ export function ProCelebration({ planName, onReveal, onDone }: ProCelebrationPro
     return () => cancelAnimationFrame(frame);
   }, [reduced]);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); skip(); }
-  };
-
   return createPortal(
     <div
       ref={root}
@@ -209,11 +202,9 @@ export function ProCelebration({ planName, onReveal, onDone }: ProCelebrationPro
       aria-modal="true"
       aria-label={planName}
       tabIndex={-1}
-      onClick={skip}
-      onKeyDown={onKeyDown}
     >
-      <div className={`${styles.stage} ${styles.stageRail}`} style={{ width: railWidth }} />
-      <div className={`${styles.stage} ${styles.stagePage}`} style={{ left: railWidth }} />
+      <div className={styles.stage} />
+      <div className={styles.glow} aria-hidden="true" />
       <div className={styles.fx}>
         <div className={styles.rays} aria-hidden="true" />
         <div className={styles.ring} aria-hidden="true" />

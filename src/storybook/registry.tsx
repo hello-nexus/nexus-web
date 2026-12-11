@@ -3787,7 +3787,7 @@ export const REGISTRY: StorybookEntry[] = [
   {
     name: 'ProCelebration', category: 'modals',
     filePath: 'src/components/common/ProCelebration/ProCelebration.tsx',
-    description: 'Full-window moment shown once when a checkout turns the account Pro: the app recedes under a dark stage, the PRO badge lands with a sheen, glow, rays and a sparkle burst, then it dissolves and the app returns, sidebar first. Click, Enter or Escape skips to the way out; reduced motion gets a plain fade. Mounted at the app root by ProActivationHost. Synthesizes its own sound with Web Audio, primed by the Subscribe click. The preview is the way to see and hear it without paying.',
+    description: 'Full-window moment shown once when a checkout turns the account Pro: the app recedes under a dark stage, the PRO badge lands with a sheen, glow, rays and a sparkle burst, then it dissolves and the app returns. It cannot be skipped and blocks the app while it plays; reduced motion gets a plain fade. Mounted at the app root by ProActivationHost. Synthesizes its own sound with Web Audio, primed by the Subscribe click. The preview is the way to see and hear it without paying.',
     Preview: PreviewProCelebration,
   },
   {

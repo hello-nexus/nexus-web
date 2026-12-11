@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BILLING_CONFIG, BILLING_ME_ACTIVE, BILLING_ME_NONE } from '../api/billingMock';
 import type { BillingAccess, BillingOn } from '../components/views/SettingsView/Account/billingSession';
-import { EXIT_MS } from '../components/common/ProCelebration/celebrationTiming';
+import { EXIT_MS, HOLD_MS } from '../components/common/ProCelebration/celebrationTiming';
 import { ProActivationHost } from './ProActivationHost';
 
 let access: BillingAccess;
@@ -30,7 +30,7 @@ describe('ProActivationHost', () => {
     expect(overlay()).toBeNull();
   });
 
-  it('plays once when a finished checkout turns the account Pro, and Escape skips it', () => {
+  it('plays once when a finished checkout turns the account Pro, ignores Escape, then reveals', () => {
     const onReveal = vi.fn();
     access = on({});
     const { rerender } = render(<ProActivationHost onReveal={onReveal} />);
@@ -42,6 +42,8 @@ describe('ProActivationHost', () => {
     expect(overlay()).not.toBeNull();
 
     fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onReveal).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(HOLD_MS); });
     expect(onReveal).toHaveBeenCalledTimes(1);
     act(() => { vi.advanceTimersByTime(EXIT_MS); });
     expect(overlay()).toBeNull();

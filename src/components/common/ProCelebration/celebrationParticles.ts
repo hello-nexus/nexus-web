@@ -18,7 +18,7 @@ export function makeSparks(count: number, rand: Rand = Math.random): Spark[] {
     const speed = 220 + rand() * 1100;
     return {
       x: 0, y: 0, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-      age: 0, life: 0.7 + rand() * 1, size: 1.2 + rand() * 2.6, color: pick(GOLD, rand),
+      age: 0, life: 0.7 + rand() * 1, size: 3 + rand() * 3.5, color: pick(GOLD, rand),
     };
   });
 }
@@ -29,7 +29,7 @@ export function makeConfetti(count: number, rand: Rand = Math.random): Confetti[
     const speed = 380 + rand() * 760;
     return {
       x: 0, y: 0, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, life: 2.2 + rand() * 1.4,
-      w: 7 + rand() * 9, h: 4 + rand() * 6, angle: rand() * Math.PI * 2, spin: (rand() - 0.5) * 12,
+      w: 13 + rand() * 14, h: 8 + rand() * 9, angle: rand() * Math.PI * 2, spin: (rand() - 0.5) * 12,
       flip: rand() * Math.PI * 2, flipRate: 5 + rand() * 9, color: pick(GOLD, rand),
     };
   });
@@ -44,7 +44,7 @@ export function makeEmber(width: number, height: number, rand: Rand = Math.rando
 
 export function makeStreaks(count: number, reach: number, rand: Rand = Math.random): Streak[] {
   return Array.from({ length: count }, () => ({
-    angle: rand() * Math.PI * 2, from: reach * (0.7 + rand() * 0.5), delay: rand() * 0.45, dur: 0.45 + rand() * 0.35, width: 1.2 + rand() * 2.2,
+    angle: rand() * Math.PI * 2, from: reach * (0.7 + rand() * 0.5), delay: rand() * 0.45, dur: 0.45 + rand() * 0.35, width: 3.5 + rand() * 3.5,
   }));
 }
 

@@ -9,7 +9,7 @@ function installAudioContext(state: 'running' | 'suspended') {
     value: 0, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn(),
   });
   const node = (): FakeNode => ({ connect: vi.fn(), disconnect: vi.fn() });
-  const created = { oscillators: 0, noises: 0, contexts: 0 };
+  const created = { oscillators: 0, noises: 0, contexts: 0, convolvers: 0, shapers: 0 };
   const close = vi.fn(async () => {});
   class FakeContext {
     state = state;
@@ -22,10 +22,12 @@ function installAudioContext(state: 'running' | 'suspended') {
     createGain() { return { ...node(), gain: param() }; }
     createDynamicsCompressor() { return { ...node(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() }; }
     createBiquadFilter() { return { ...node(), type: 'lowpass', Q: param(), frequency: param() }; }
+    createConvolver() { created.convolvers += 1; return { ...node(), buffer: null }; }
+    createWaveShaper() { created.shapers += 1; return { ...node(), curve: null, oversample: 'none' }; }
     createBuffer(_c: number, length: number) { return { getChannelData: () => new Float32Array(length) }; }
     createOscillator() {
       created.oscillators += 1;
-      const o = { ...node(), type: 'sine', frequency: param(), start: vi.fn(), stop: vi.fn() };
+      const o = { ...node(), type: 'sine', frequency: param(), detune: { value: 0 }, start: vi.fn(), stop: vi.fn() };
       sources.push(o);
       return o;
     }
@@ -49,7 +51,7 @@ describe('celebration sound', () => {
     vi.stubGlobal('AudioContext', undefined);
     expect(() => primeCelebrationAudio()).not.toThrow();
     const sound = playCelebrationSound({ reduced: false });
-    expect(() => { sound.skip(); sound.dispose(); }).not.toThrow();
+    expect(() => sound.dispose()).not.toThrow();
   });
 
   it('stays silent when the context is still suspended', () => {
@@ -57,7 +59,7 @@ describe('celebration sound', () => {
     primeCelebrationAudio();
     const sound = playCelebrationSound({ reduced: false });
     expect(fake.sources).toHaveLength(0);
-    expect(() => { sound.skip(); sound.dispose(); }).not.toThrow();
+    expect(() => sound.dispose()).not.toThrow();
   });
 
   it('never throws when the context constructor does', () => {
@@ -66,19 +68,19 @@ describe('celebration sound', () => {
     expect(() => playCelebrationSound({ reduced: false })).not.toThrow();
   });
 
-  it('plays the full cue, skip stops every source, dispose closes the context', () => {
+  it('plays the full cue, dispose stops every source and then closes the context', () => {
     const fake = installAudioContext('running');
     primeCelebrationAudio();
     const sound = playCelebrationSound({ reduced: false });
     expect(fake.created.noises).toBeGreaterThan(0);
-    expect(fake.sources.length).toBeGreaterThan(8);
-    sound.skip();
-    for (const source of fake.sources) expect(source.stop).toHaveBeenCalledWith(expect.any(Number));
-    for (const source of fake.sources) source.stop.mockClear();
+    expect(fake.sources.length).toBeGreaterThan(20);
+    expect(fake.created.convolvers).toBe(1);
+    expect(fake.created.shapers).toBe(1);
     sound.dispose();
+    vi.advanceTimersByTime(150);
     for (const source of fake.sources) expect(source.stop).toHaveBeenCalled();
     expect(fake.close).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(100);
+    vi.advanceTimersByTime(300);
     expect(fake.close).toHaveBeenCalledTimes(1);
   });
 
@@ -87,6 +89,8 @@ describe('celebration sound', () => {
     primeCelebrationAudio();
     playCelebrationSound({ reduced: true });
     expect(fake.created.noises).toBe(0);
+    expect(fake.created.convolvers).toBe(0);
+    expect(fake.created.shapers).toBe(0);
     expect(fake.created.oscillators).toBe(8);
   });
 
@@ -96,7 +100,7 @@ describe('celebration sound', () => {
     playCelebrationSound({ reduced: false }).dispose();
     const before = fake.sources.length;
     playCelebrationSound({ reduced: false });
-    vi.advanceTimersByTime(100);
+    vi.advanceTimersByTime(400);
     expect(fake.sources.length).toBeGreaterThan(before);
     expect(fake.close).not.toHaveBeenCalled();
   });
