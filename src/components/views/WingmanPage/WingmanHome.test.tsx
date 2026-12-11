@@ -61,11 +61,12 @@ describe('WingmanHome summary', () => {
     expect(screen.getByText('wingman.home.examples.title')).toBeInTheDocument();
   });
 
-  it('keeps a long app name on one clamped line and offers the full text in a tooltip', async () => {
-    const long = 'A'.repeat(120);
+  it('shortens a long app name in the card detail and keeps the full text in the tooltip', async () => {
+    const long = `${'A'.repeat(40)} (Build Pipeline)`;
     state.inputs = { ...goodInputs(), apps: [{ name: long, avg: 10, max: 90, points: [] }] };
     renderHome();
-    const detail = screen.getByText(`wingman.home.card.appPeak.detail {"app":"${long}"}`);
+    const short = `${'A'.repeat(23)}\u2026`;
+    const detail = screen.getByText(`wingman.home.card.appPeak.detail {"app":"${short}"}`);
     expect(detail.className).toMatch(/clamped/);
     fireEvent.pointerEnter(detail, { pointerType: 'mouse' });
     expect(await screen.findByRole('tooltip')).toHaveTextContent(`wingman.home.card.appPeak.detail {"app":"${long}"}`);
@@ -113,6 +114,16 @@ describe('WingmanHome examples', () => {
     expect(screen.getByRole('button', { name: 'wingman.home.example.hot {"part":"GPU"}' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'wingman.home.example.gamePerf {"game":"Halo"}' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'wingman.home.example.lightingGame {"game":"Halo"}' })).toBeInTheDocument();
+  });
+
+  it('shortens a long name in the example label but sends the full name', () => {
+    const long = `${'G'.repeat(40)} (Edition)`;
+    state.inputs = { ...goodInputs(), sessions: [play(long, 30, 4)] };
+    const onRun = vi.fn();
+    renderHome({ onRun });
+    const short = `${'G'.repeat(23)}\u2026`;
+    fireEvent.click(screen.getByRole('button', { name: `wingman.home.example.gamePerf {"game":"${short}"}` }));
+    expect(onRun).toHaveBeenCalledWith(`wingman.home.example.gamePerf {"game":"${long}"}`, 'analyze');
   });
 
   it('uses the general prompts when the PC has no data', () => {

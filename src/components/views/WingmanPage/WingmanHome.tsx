@@ -1,12 +1,13 @@
 import { useMemo, type ReactNode } from 'react';
 import { Button } from '../../common/Button/Button';
+import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { StatTile } from '../../common/StatTile/StatTile';
 import { useTranslation } from '../../../lib/i18n';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { useCommandPaletteOptional } from '../../../search/CommandPaletteContext';
 import { buildHomeCards, makeHomeFormat } from './homeInsights';
-import { homeExamples, type HomeExampleGroup } from './homeSummary';
+import { homeExamples, shortenNameParams, type HomeExampleGroup } from './homeSummary';
 import { resolveHomeTarget, type HomeTarget } from './homeTargets';
 import { useHomeInputs } from './useHomeInputs';
 import styles from './WingmanHome.module.scss';
@@ -73,7 +74,8 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
                   className={styles.tile}
                   heading={t(`wingman.home.card.${card.id}.title`)}
                   value={card.value}
-                  label={t(card.detailKey, card.detailParams)}
+                  label={t(card.detailKey, shortenNameParams(card.detailParams))}
+                  fullLabel={t(card.detailKey, card.detailParams)}
                   onClick={open(card.target)}
                 />
               ))}
@@ -87,11 +89,16 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
           <div key={group} className={styles.group} role="group" aria-label={t(`wingman.home.group.${group}`)}>
             <span className={styles.groupLabel}>{t(`wingman.home.group.${group}`)}</span>
             <div className={styles.examples}>
-              {examples.filter(e => e.group === group).map(e => (
-                <Button key={e.id} size="md" tone="accent" block disabled={disabled} onClick={() => onRun(t(e.key, e.params), group)}>
-                  {t(e.key, e.params)}
-                </Button>
-              ))}
+              {examples.filter(e => e.group === group).map(e => {
+                const label = t(e.key, shortenNameParams(e.params));
+                const full = t(e.key, e.params);
+                const button = (
+                  <Button key={e.id} size="md" tone="accent" block disabled={disabled} onClick={() => onRun(full, group)}>
+                    {label}
+                  </Button>
+                );
+                return label === full ? button : <HoverTooltip key={e.id} body={full}>{button}</HoverTooltip>;
+              })}
             </div>
           </div>
         ))}

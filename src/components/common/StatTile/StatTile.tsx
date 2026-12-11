@@ -13,11 +13,13 @@ import styles from './StatTile.module.scss';
  * lines, with the full label in a hover tooltip (community-sourced names make
  * the length unbounded). `onClick` makes the tile a keyboard-reachable button.
  */
-export function StatTile({ label, value, valueColor, heading, clamp, onClick, className }: {
+export function StatTile({ label, value, valueColor, heading, fullLabel, clamp, onClick, className }: {
   label: string;
   value: string;
   valueColor?: string;
   heading?: string;
+  /** The untruncated label for the tooltip, when `label` was shortened. */
+  fullLabel?: string;
   clamp?: boolean;
   onClick?: () => void;
   className?: string;
@@ -27,7 +29,7 @@ export function StatTile({ label, value, valueColor, heading, clamp, onClick, cl
     <Card compact className={`${styles.statTile} ${clamp ? styles.fixed : ''} ${className ?? ''}`} onClick={onClick}>
       {heading && <span className={styles.statTileHeading}>{heading}</span>}
       <span className={`${styles.statTileValue} ${clamp ? styles.valueOneLine : ''}`} style={valueColor ? { color: valueColor } : undefined}>{value}</span>
-      {clamp ? <HoverTooltip body={label}>{labelNode}</HoverTooltip> : labelNode}
+      {clamp ? <HoverTooltip body={fullLabel ?? label}>{labelNode}</HoverTooltip> : labelNode}
     </Card>
   );
 }

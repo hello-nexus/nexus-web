@@ -92,3 +92,21 @@ export function homeExamples(ctx: HomeExampleContext): HomeExample[] {
     grounded('lightingGame', 'tune', ctx.topGame, 'game'),
   ];
 }
+
+const MAX_NAME_CHARS = 24;
+// Names that come from other people's software: a bracketed suffix or a long tail adds length, not meaning.
+const NAME_SUFFIX = /\s*[([][^)\]]*[)\]]\s*$/;
+const NAME_PARAMS = ['app', 'game', 'drive'];
+
+/** A name short enough for a button label or a sentence: a trailing bracketed suffix is dropped, then the rest is cut with an ellipsis. */
+export function shortenName(name: string, max = MAX_NAME_CHARS): string {
+  const stripped = name.replace(NAME_SUFFIX, '').trim();
+  const base = stripped === '' ? name : stripped;
+  return base.length > max ? `${base.slice(0, max - 1).trimEnd()}\u2026` : base;
+}
+
+/** The same params with every name value shortened, for display; the full params stay for the prompt actually sent. */
+export function shortenNameParams(params: Record<string, string> | undefined): Record<string, string> | undefined {
+  if (!params) return params;
+  return Object.fromEntries(Object.entries(params).map(([k, v]) => [k, NAME_PARAMS.includes(k) ? shortenName(v) : v]));
+}

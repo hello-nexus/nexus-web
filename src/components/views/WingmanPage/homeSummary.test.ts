@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FpsRangeSession } from '../../../api/fps';
 import type { GuardResponse } from '../../../api/cooling';
-import { gamingWeek, guardCatch, homeExamples, longestSession } from './homeSummary';
+import { gamingWeek, guardCatch, homeExamples, longestSession, shortenName, shortenNameParams } from './homeSummary';
 
 const HOUR = 3_600_000;
 const play = (gameKey: string, startedUtcMs: number, hours: number, avgFps = 100): FpsRangeSession => ({
@@ -87,5 +87,23 @@ describe('homeExamples', () => {
       expect(new Set(examples.map(e => e.id)).size).toBe(examples.length);
       expect([...new Set(examples.map(e => e.group))].sort()).toEqual(['analyze', 'build', 'report', 'tune']);
     }
+  });
+});
+
+describe('shortenName', () => {
+  it('keeps a short name and drops a trailing bracketed suffix', () => {
+    expect(shortenName('Chrome')).toBe('Chrome');
+    expect(shortenName('Unity Hub Editor (Very Long Project Name Build Pipeline)')).toBe('Unity Hub Editor');
+    expect(shortenName('Tool [x64]')).toBe('Tool');
+  });
+  it('cuts a long name with an ellipsis, and never returns an empty one', () => {
+    const out = shortenName('A'.repeat(60));
+    expect(out).toHaveLength(24);
+    expect(out.endsWith('\u2026')).toBe(true);
+    expect(shortenName('(only brackets)')).toBe('(only brackets)');
+  });
+  it('shortens only the name params', () => {
+    expect(shortenNameParams({ app: 'B'.repeat(40), part: 'CPU' })).toEqual({ app: `${'B'.repeat(23)}\u2026`, part: 'CPU' });
+    expect(shortenNameParams(undefined)).toBeUndefined();
   });
 });

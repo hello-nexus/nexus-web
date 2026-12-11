@@ -16,7 +16,7 @@
 .stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-lg);
+  gap: var(--space-md);
 
   @container (min-width: 44rem) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -26,7 +26,7 @@
 .home .tile {
   padding: var(--space-lg);
   gap: var(--space-sm);
-  min-height: 8.5rem;
+  min-height: 7rem;
 }
 
 .group {
