@@ -1809,6 +1809,8 @@
   "devices.qseries.sleepWithHost": "Display ausschalten, wenn der PC im Ruhezustand oder aus ist",
   "devices.qseries.troubleshoot.connection": "Fehlerbehebung",
   "devices.qseries.troubleshoot.mismatch": "Bildschirm stimmt nicht überein? Fehlerbehebung",
+  "devices.qseries.unauthorized.hint": "Das Q-Series-Panel ist per USB verbunden, lehnt aber die Verbindung von diesem PC ab. Verbindung reparieren versucht es erneut.",
+  "devices.qseries.unauthorized.title": "Panel akzeptiert diesen PC nicht",
   "devices.qseries.unresponsive.cta": "Verbindung reparieren",
   "devices.qseries.unresponsive.hint": "Das Q-Series-Panel ist per USB verbunden, antwortet aber nicht. Nexus versucht automatisch, die Verbindung wiederherzustellen.",
   "devices.qseries.unresponsive.title": "Panel reagiert nicht",

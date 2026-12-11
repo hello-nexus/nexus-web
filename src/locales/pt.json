@@ -1809,6 +1809,8 @@
   "devices.qseries.sleepWithHost": "Desligar o ecrã quando o PC estiver em suspensão ou desligado",
   "devices.qseries.troubleshoot.connection": "Resolução de problemas",
   "devices.qseries.troubleshoot.mismatch": "O ecrã não corresponde? Resolução de problemas",
+  "devices.qseries.unauthorized.hint": "O painel Q-Series está ligado por USB, mas está a recusar a ligação deste PC. Reparar ligação tenta novamente.",
+  "devices.qseries.unauthorized.title": "O painel não aceita este PC",
   "devices.qseries.unresponsive.cta": "Reparar ligação",
   "devices.qseries.unresponsive.hint": "O painel Q-Series está ligado por USB, mas não está a responder. O Nexus está a tentar ligar novamente de forma automática.",
   "devices.qseries.unresponsive.title": "O painel não está a responder",

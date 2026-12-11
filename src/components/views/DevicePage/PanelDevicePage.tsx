@@ -1669,6 +1669,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
 
   const showQseriesUnresponsive = showDisconnected
     && !!qseriesLinkState?.usbPresent && !qseriesLinkState.adbOnline && !qseriesLinkState.hostRebootPending;
+  const qseriesUnauthorized = showQseriesUnresponsive && !!qseriesLinkState?.adbUnauthorized;
   const showQseriesNeedsHostReboot = showDisconnected
     && !!qseriesLinkState?.usbPresent && !qseriesLinkState.adbOnline && qseriesLinkState.hostRebootPending;
 
@@ -1721,8 +1722,8 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       ) : showQseriesUnresponsive ? (
         <EmptyState
           icon={<Unplug size={48} />}
-          title={t('devices.qseries.unresponsive.title')}
-          hint={t('devices.qseries.unresponsive.hint')}
+          title={t(qseriesUnauthorized ? 'devices.qseries.unauthorized.title' : 'devices.qseries.unresponsive.title')}
+          hint={t(qseriesUnauthorized ? 'devices.qseries.unauthorized.hint' : 'devices.qseries.unresponsive.hint')}
           action={
             <div className={styles.emptyActions}>
               <Button type="button" tone="accent" loading={repairingQseriesLink} onClick={() => { void repairQseriesLinkNow(); }}>

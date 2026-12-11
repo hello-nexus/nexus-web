@@ -1818,6 +1818,8 @@
   "devices.qseries.sleepWithHost": "Vypnout displej, když je PC v režimu spánku nebo vypnuté",
   "devices.qseries.troubleshoot.connection": "Řešení potíží",
   "devices.qseries.troubleshoot.mismatch": "Obrazovka nesouhlasí? Řešení potíží",
+  "devices.qseries.unauthorized.hint": "Panel řady Q je připojen přes USB, ale odmítá připojení z tohoto počítače. Opravit připojení to zkusí znovu.",
+  "devices.qseries.unauthorized.title": "Panel nepřijímá tento počítač",
   "devices.qseries.unresponsive.cta": "Opravit připojení",
   "devices.qseries.unresponsive.hint": "Panel řady Q je připojen přes USB, ale neodpovídá. Nexus automaticky opakuje pokus o připojení.",
   "devices.qseries.unresponsive.title": "Panel neodpovídá",

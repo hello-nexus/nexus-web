@@ -1818,6 +1818,8 @@
   "devices.qseries.sleepWithHost": "Выключать экран, когда ПК в спящем режиме или выключен",
   "devices.qseries.troubleshoot.connection": "Устранение неполадок",
   "devices.qseries.troubleshoot.mismatch": "Экран не совпадает? Устранение неполадок",
+  "devices.qseries.unauthorized.hint": "Панель Q-Series подключена по USB, но отклоняет подключение с этого ПК. «Исправить подключение» попробует ещё раз.",
+  "devices.qseries.unauthorized.title": "Панель не принимает этот ПК",
   "devices.qseries.unresponsive.cta": "Исправить подключение",
   "devices.qseries.unresponsive.hint": "Панель Q-Series подключена по USB, но не отвечает. Nexus автоматически пытается восстановить подключение.",
   "devices.qseries.unresponsive.title": "Панель не отвечает",

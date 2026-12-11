@@ -1809,6 +1809,8 @@
   "devices.qseries.sleepWithHost": "Scherm uitschakelen wanneer pc in slaapstand of uit is",
   "devices.qseries.troubleshoot.connection": "Probleemoplossing",
   "devices.qseries.troubleshoot.mismatch": "Scherm komt niet overeen? Probleemoplossing",
+  "devices.qseries.unauthorized.hint": "Het Q-serie-paneel is via USB verbonden, maar weigert de verbinding van deze pc. Verbinding herstellen probeert het opnieuw.",
+  "devices.qseries.unauthorized.title": "Paneel accepteert deze pc niet",
   "devices.qseries.unresponsive.cta": "Verbinding herstellen",
   "devices.qseries.unresponsive.hint": "Het Q-serie-paneel is via USB verbonden, maar reageert niet. Nexus probeert de verbinding automatisch opnieuw.",
   "devices.qseries.unresponsive.title": "Paneel reageert niet",
