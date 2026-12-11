@@ -20,6 +20,7 @@ uniform vec4 uBounds;
 uniform float uExposure;
 uniform float uFilmic;
 uniform vec3 uTrim;
+uniform vec2 uPixels;
 varying vec2 vUv;
 
 vec3 acesFilm(vec3 x) {
@@ -35,20 +36,28 @@ vec2 imageCoord(vec3 pt, vec3 e) {
   return (tang - uBounds.xz) / (uBounds.yw - uBounds.xz);
 }
 
-void main() {
-  vec2 c = vUv - 0.5;
+// The display point behind a pixel, c in [-0.5, 0.5] on each axis.
+vec3 surfacePoint(vec2 c) {
   float along = mix(c.x, c.y, uVertical);
   float len = mix(uSize.x, uSize.y, uVertical);
-  vec3 pt;
-  if (abs(uCurve) < 1e-4) {
-    pt = vec3(c * uSize, 0.0);
-  } else {
-    float radius = len / uCurve;
-    float phi = along * uCurve;
-    float lateral = radius * sin(phi);
-    float depth = radius * (cos(phi) - 1.0);
-    pt = mix(vec3(lateral, c.y * uSize.y, depth), vec3(c.x * uSize.x, lateral, depth), uVertical);
-  }
+  if (abs(uCurve) < 1e-4) return vec3(c * uSize, 0.0);
+  float radius = len / uCurve;
+  float phi = along * uCurve;
+  float lateral = radius * sin(phi);
+  float depth = radius * (cos(phi) - 1.0);
+  return mix(vec3(lateral, c.y * uSize.y, depth), vec3(c.x * uSize.x, lateral, depth), uVertical);
+}
+
+void main() {
+  vec2 c = vUv - 0.5;
+  // The eye image is a texture, and at a steep eye one of its texels covers several display pixels, so a border pixel
+  // sampled on the edge of the frame's front face can read the texel across it, the room just outside. The outermost
+  // pixels read from a little further in, by the width of a texel, so the frame always meets the border.
+  float footprint = length(fwidth(imageCoord(surfacePoint(c), uEye)) * uPixels);
+  float inset = 1.5 + clamp(1.0 / max(footprint, 0.1) - 1.0, 0.0, 8.0);
+  vec2 edge = 0.5 - inset / uPixels;
+  c = clamp(c, -edge, edge);
+  vec3 pt = surfacePoint(c);
   vec3 hdr = texture2D(uEyeImage, imageCoord(pt, uEye)).rgb;
 
   // A display pixel the eye cannot see the front of (the bulge turns the far part of the display away from it), or whose
@@ -94,7 +103,7 @@ export interface ProjectionPass {
   camera: OrthographicCamera;
   setImage(texture: Texture): void;
   setLook(look: SceneLook): void;
-  setUniforms(eye: Vector3, size: Vector2, curveRad: number, vertical: boolean, bounds: Vector4): void;
+  setUniforms(eye: Vector3, size: Vector2, curveRad: number, vertical: boolean, bounds: Vector4, pixels: Vector2): void;
   dispose(): void;
 }
 
@@ -114,6 +123,7 @@ export function createProjectionPass(): ProjectionPass {
       uExposure: { value: 0.72 },
       uFilmic: { value: 1 },
       uTrim: { value: new Vector3(0.1, 0.055, 0.028) },
+      uPixels: { value: new Vector2(1120, 540) },
     },
   });
   const geometry = new PlaneGeometry(2, 2);
@@ -127,7 +137,8 @@ export function createProjectionPass(): ProjectionPass {
       material.uniforms.uExposure.value = look.exposure;
       material.uniforms.uFilmic.value = look.filmic ? 1 : 0;
     },
-    setUniforms(eye, size, curveRad, vertical, bounds) {
+    setUniforms(eye, size, curveRad, vertical, bounds, pixels) {
+      material.uniforms.uPixels.value.copy(pixels);
       material.uniforms.uEye.value.copy(eye);
       material.uniforms.uSize.value.copy(size);
       material.uniforms.uCurve.value = curveRad;

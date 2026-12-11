@@ -84,6 +84,7 @@ export function createArcWindowRenderer(canvas: HTMLCanvasElement, initialScene:
   const eye = new Vector3();
   const size = new Vector2();
   const bounds = new Vector4();
+  const pixels = new Vector2();
 
   const resize = () => {
     // The box as drawn on screen, not its layout size: a panel scales its tiles by a transform, and rendering at the
@@ -154,7 +155,7 @@ export function createArcWindowRenderer(canvas: HTMLCanvasElement, initialScene:
     eye.set(view.eye.x, view.eye.y, view.eye.z);
     size.set(params.widthIn, params.heightIn);
     bounds.set(b.minX, b.maxX, b.minY, b.maxY);
-    pass.setUniforms(eye, size, params.curveRad, params.mount === 'vertical', bounds);
+    pass.setUniforms(eye, size, params.curveRad, params.mount === 'vertical', bounds, pixels.set(target.width, target.height));
     renderer.clear();
     renderer.render(pass.scene, pass.camera);
   };

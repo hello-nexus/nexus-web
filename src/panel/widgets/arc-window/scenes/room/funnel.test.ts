@@ -151,4 +151,41 @@ describe('the funnel', () => {
     }
     expect(bad.slice(0, 10)).toEqual([]);
   });
+
+  it('closes the rows nearest the border for a high eye over the horizontal mount, where the frame\'s straight edges are the top and bottom', () => {
+    // The case an owner reported: horizontal mount, the eye high above looking down, at 5 and 12 inches.
+    for (const deg of [60, 90, 120]) {
+      const p: RevealGeometryParams = { ...base, mount: 'horizontal', curveRad: (deg * Math.PI) / 180 };
+      const funnel = buildFunnel(frameBackLoop(p, 0.35), BOX);
+      const jambs = revealBuffers(p, 0.35);
+      const tris: Array<{ a: V; b: V; c: V; n: V }> = shell();
+      const add = (pos: number[], nor: number[], idx: number[]) => {
+        for (let i = 0; i < idx.length; i += 3) {
+          const v = (k: number): V => [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]];
+          tris.push({ a: v(idx[i]), b: v(idx[i + 1]), c: v(idx[i + 2]), n: [nor[idx[i] * 3], nor[idx[i] * 3 + 1], nor[idx[i] * 3 + 2]] });
+        }
+      };
+      add(funnel.position, funnel.normal, funnel.index);
+      add(jambs.position, jambs.normal, jambs.index);
+      for (const dist of [5, 12]) {
+        const eye: V = [0, dist * Math.sin(Math.PI / 4), dist * Math.cos(Math.PI / 4)];
+        for (const v of [0.002, 0.01, 0.03, 0.1, 0.9, 0.97, 0.99, 0.998]) {
+          for (let i = 1; i < 16; i++) {
+            const q = cylinderPoint(i / 16, v, p);
+            const pv: V = [q.x, q.y, q.z];
+            if (reentersDisplay(p, eye, pv)) continue;
+            const dir = norm(sub(pv, eye));
+            const sP = Math.hypot(...sub(pv, eye));
+            let first: { s: number; n: V } | null = null;
+            for (const tri of tris) {
+              const s = hit(eye, dir, tri.a, tri.b, tri.c);
+              if (s !== null && s > sP + 1e-6 && (!first || s < first.s)) first = { s, n: tri.n };
+            }
+            expect(first).not.toBeNull();
+            if (first) expect(dot(first.n, dir)).toBeLessThan(1e-6);
+          }
+        }
+      }
+    }
+  });
 });
