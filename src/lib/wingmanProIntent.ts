@@ -21,10 +21,10 @@ export function clearWingmanProArrival(): void { arrivalAt = null; }
 
 /** Turns a live intent into an arrival at the Wingman setup; true when there was one to turn. */
 export function convertWingmanProIntentToArrival(now = Date.now()): boolean {
-  const had = hasWingmanProIntent(now);
+  if (!hasWingmanProIntent(now)) return false;
   intentAt = null;
-  arrivalAt = had ? now : null;
-  return had;
+  arrivalAt = now;
+  return true;
 }
 
 /** True for the setup that opens right after a sign-in or subscribe that began there. */
@@ -36,10 +36,10 @@ export function stepIntentAccount(prev: string | null, next: string | null, inte
   return prev === null ? 'route' : 'clear';
 }
 
-interface IntentBilling { status: string; embed?: unknown; waiting?: unknown; pro?: boolean }
+export interface IntentBilling { status: string; embed?: unknown; waiting?: unknown; pro?: boolean; timedOut?: boolean }
 
-/** True when a checkout that was open or awaited has closed without the account turning Pro. */
+/** True when a checkout that was open or awaited has closed without the account turning Pro; a wait that gave up on its own stays valid. */
 export function checkoutAbandoned(prev: IntentBilling, next: IntentBilling): boolean {
-  if (prev.status !== 'on' || next.status !== 'on' || next.pro || next.embed || next.waiting) return false;
+  if (prev.status !== 'on' || next.status !== 'on' || next.pro || next.embed || next.waiting || next.timedOut) return false;
   return Boolean(prev.embed || prev.waiting);
 }

@@ -3,13 +3,13 @@ import { WingmanIcon } from '../../icons/WingmanIcon';
 import { NexusProBadge } from '../../icons/NexusProBadge';
 import classNames from 'classnames';
 import { useTranslation } from '../../../lib/i18n';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import type { WingmanConfigPatch, WingmanStatus } from '../../../api/wingman';
 import { Badge } from '../../common/Badge/Badge';
 import { Button } from '../../common/Button/Button';
 import { LocalAssistantControls } from '../SettingsView/LocalAssistantControls';
 import { WingmanLocalModelEffort } from '../SettingsView/WingmanLocalModelEffort';
-import { clearWingmanProArrival, clearWingmanProIntent, hasWingmanProArrival } from '../../../lib/wingmanProIntent';
+import { clearWingmanProIntent } from '../../../lib/wingmanProIntent';
 import { premiumProvider } from './premiumProvider';
 import styles from './WingmanSetup.module.scss';
 
@@ -29,14 +29,8 @@ interface WingmanSetupProps {
   resumeLocal?: boolean;
   /** Shown in place of the Wingman Pro button while it cannot run: the reason and the way to sign in or subscribe. */
   cloudBlocked?: ReactNode;
-  /** The account's billing confirms Wingman Pro; the setup never switches it on by itself without this. */
-  entitled?: boolean;
-  /** Reads the Wingman status again; used while a just-confirmed subscription has not reached the provider yet. */
-  onRefreshStatus?: () => Promise<unknown>;
 }
 
-const ARRIVAL_RETRY_MS = 2000;
-const ARRIVAL_RETRY_MAX = 5;
 
 // One comparison per line; both columns share a grid row so the pairs line up.
 const ROWS = [
@@ -47,7 +41,7 @@ const ROWS = [
 ] as const;
 
 /** Shown in place of the stream while no Wingman provider is available. */
-export function WingmanSetup({ status, serviceOnline, onEnable, onChooseLocal, onLocalReady, onChooseProvider, onCancel, resumeLocal = false, cloudBlocked, entitled = false, onRefreshStatus }: WingmanSetupProps) {
+export function WingmanSetup({ status, serviceOnline, onEnable, onChooseLocal, onLocalReady, onChooseProvider, onCancel, resumeLocal = false, cloudBlocked }: WingmanSetupProps) {
   const { t } = useTranslation();
   const [localOpen, setLocalOpen] = useState(resumeLocal);
   const [stage, setStage] = useState<'runtime' | 'model' | 'ready'>('runtime');
@@ -74,31 +68,6 @@ export function WingmanSetup({ status, serviceOnline, onEnable, onChooseLocal, o
     setStarting(false);
     if (ok) onChooseProvider({ provider: premium.id, model: premium.models[0]?.id });
   };
-
-  // Back from signing in or subscribing with Wingman Pro chosen: switch it on without asking again.
-  // Read once into state (a pure read) so a StrictMode remount sees the same answer; leaving drops it.
-  const [arrived] = useState(hasWingmanProArrival);
-  useEffect(() => clearWingmanProArrival, []);
-  const autoRan = useRef(false);
-  const autoChoose = arrived && entitled && premium !== null && !localOpen;
-  useEffect(() => {
-    if (!autoChoose || autoRan.current) return;
-    autoRan.current = true;
-    void choosePremium();
-  }, [autoChoose]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // The service's billing view can trail the app's by a moment: re-read a few times until the provider shows up.
-  const waitingForProvider = arrived && entitled && premium === null && !localOpen;
-  useEffect(() => {
-    if (!waitingForProvider || !onRefreshStatus) return undefined;
-    let attempts = 0;
-    const timer = window.setInterval(() => {
-      attempts += 1;
-      void onRefreshStatus();
-      if (attempts >= ARRIVAL_RETRY_MAX) window.clearInterval(timer);
-    }, ARRIVAL_RETRY_MS);
-    return () => window.clearInterval(timer);
-  }, [waitingForProvider, onRefreshStatus]);
 
   if (localOpen) {
     const steps = [

@@ -50,7 +50,8 @@ export function WingmanCloudGate({ unavailable, onOpenBilling, variant, onSubscr
     setError(null);
     const res = await controller.checkout(plan);
     setBusy(false);
-    if (res && !res.ok) { onSubscribeFailed?.(); setError(billingErrorMessage(t, res)); }
+    if (!res || !res.ok) onSubscribeFailed?.();
+    if (res && !res.ok) setError(billingErrorMessage(t, res));
   };
 
   return (

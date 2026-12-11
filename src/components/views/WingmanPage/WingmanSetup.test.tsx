@@ -2,9 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WingmanSetup } from './WingmanSetup';
 import type { WingmanStatus } from '../../../api/wingman';
-import { StrictMode } from 'react';
-import { act } from '@testing-library/react';
-import { clearWingmanProIntent, convertWingmanProIntentToArrival, hasWingmanProArrival, hasWingmanProIntent, markWingmanProIntent } from '../../../lib/wingmanProIntent';
+import { clearWingmanProIntent, hasWingmanProIntent, markWingmanProIntent } from '../../../lib/wingmanProIntent';
 
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -102,55 +100,6 @@ describe('WingmanSetup', () => {
     render(<WingmanSetup status={status([])} serviceOnline onEnable={vi.fn()} onChooseLocal={vi.fn()} onLocalReady={vi.fn()} onChooseProvider={vi.fn()} cloudBlocked={<button>gate-action</button>} />);
     expect(screen.getByRole('button', { name: 'gate-action' })).toBeInTheDocument();
     expect(screen.queryByText('wingman.setup.premium.unavailable')).not.toBeInTheDocument();
-  });
-
-  const proStatus = status([{ id: 'cloud-x', label: 'Pro', available: true, models: [{ id: 'm1', label: 'M1' }] }]);
-  const arrive = () => { markWingmanProIntent(); convertWingmanProIntentToArrival(); };
-
-  it('switches Wingman Pro on by itself, once even under StrictMode, when the user arrives back entitled', async () => {
-    arrive();
-    const onChoose = vi.fn();
-    const onEnable = vi.fn().mockResolvedValue(true);
-    render(<StrictMode><WingmanSetup status={proStatus} serviceOnline entitled onEnable={onEnable} onChooseLocal={vi.fn()} onLocalReady={vi.fn()} onChooseProvider={onChoose} /></StrictMode>);
-    await waitFor(() => expect(onChoose).toHaveBeenCalledWith({ provider: 'cloud-x', model: 'm1' }));
-    expect(onChoose).toHaveBeenCalledTimes(1);
-    expect(onEnable).toHaveBeenCalledTimes(1);
-    expect(hasWingmanProArrival()).toBe(false);
-  });
-
-  it('never switches Wingman Pro on by itself for an account billing does not show as entitled', () => {
-    arrive();
-    const onChoose = vi.fn();
-    render(<WingmanSetup status={proStatus} serviceOnline onEnable={vi.fn().mockResolvedValue(true)} onChooseLocal={vi.fn()} onLocalReady={vi.fn()} onChooseProvider={onChoose} />);
-    expect(onChoose).not.toHaveBeenCalled();
-    expect(screen.getAllByRole('button', { name: 'wingman.setup.choose' })).toHaveLength(2);
-  });
-
-  it('does not switch Wingman Pro on by itself without arriving from a choice', () => {
-    const onChoose = vi.fn();
-    render(<WingmanSetup status={proStatus} serviceOnline entitled onEnable={vi.fn().mockResolvedValue(true)} onChooseLocal={vi.fn()} onLocalReady={vi.fn()} onChooseProvider={onChoose} />);
-    expect(onChoose).not.toHaveBeenCalled();
-  });
-
-  it('re-reads the status a bounded number of times while entitled but the provider has not appeared', () => {
-    vi.useFakeTimers();
-    try {
-      arrive();
-      const onRefreshStatus = vi.fn().mockResolvedValue(undefined);
-      render(<WingmanSetup status={status([])} serviceOnline entitled onRefreshStatus={onRefreshStatus} onEnable={vi.fn()} onChooseLocal={vi.fn()} onLocalReady={vi.fn()} onChooseProvider={vi.fn()} />);
-      act(() => { vi.advanceTimersByTime(60_000); });
-      expect(onRefreshStatus).toHaveBeenCalledTimes(5);
-    } finally { vi.useRealTimers(); }
-  });
-
-  it('does not poll without an arrival', () => {
-    vi.useFakeTimers();
-    try {
-      const onRefreshStatus = vi.fn().mockResolvedValue(undefined);
-      render(<WingmanSetup status={status([])} serviceOnline entitled onRefreshStatus={onRefreshStatus} onEnable={vi.fn()} onChooseLocal={vi.fn()} onLocalReady={vi.fn()} onChooseProvider={vi.fn()} />);
-      act(() => { vi.advanceTimersByTime(60_000); });
-      expect(onRefreshStatus).not.toHaveBeenCalled();
-    } finally { vi.useRealTimers(); }
   });
 
   it('drops the Wingman Pro intent when Local is chosen, and explains Ollama and the download on the local screen', async () => {

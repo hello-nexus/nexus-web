@@ -30,6 +30,7 @@ describe('wingmanProIntent', () => {
     expect(hasWingmanProArrival(1000)).toBe(true);
     expect(hasWingmanProArrival(3 * MIN)).toBe(false);
     expect(convertWingmanProIntentToArrival(2000)).toBe(false);
+    expect(hasWingmanProArrival(2000)).toBe(true);
   });
 
   it('clearing drops a pending arrival too, and the arrival can be dropped alone', () => {
@@ -67,6 +68,7 @@ describe('checkoutAbandoned', () => {
   it('is false while a checkout continues, when Pro arrived, or when nothing was open', () => {
     expect(checkoutAbandoned(on({ embed: {} }), on({ waiting: {} }))).toBe(false);
     expect(checkoutAbandoned(on({ waiting: {} }), on({ pro: true }))).toBe(false);
+    expect(checkoutAbandoned(on({ waiting: {} }), on({ timedOut: true }))).toBe(false);
     expect(checkoutAbandoned(on({}), on({}))).toBe(false);
     expect(checkoutAbandoned({ status: 'loading' }, on({}))).toBe(false);
   });

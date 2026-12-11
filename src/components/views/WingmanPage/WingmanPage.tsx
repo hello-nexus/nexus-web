@@ -46,6 +46,7 @@ import { useRefreshOnBillingChange, useWingmanCloud } from '../../../hooks/useWi
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
 import { LOCAL_PROVIDER_IDS } from './premiumProvider';
 import { WINGMAN_CLOUD_FEATURE } from './wingmanCloud';
+import { useWingmanProArrival } from './useWingmanProArrival';
 import { useAppBilling } from '../../../lib/appBilling';
 import { clearWingmanProIntent, markWingmanProIntent } from '../../../lib/wingmanProIntent';
 import { appendExchange, formatCostUsd, modelForProvider, modelNoticeKind, prependOlder, totalCostUsd } from './wingmanUtils';
@@ -389,6 +390,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     return ok !== null;
   };
 
+  useWingmanProArrival({ status, entitled, enable: ensureEnabled, choose: (patch) => setConfig(patch).then(() => setChoosing(false)), refresh });
+
   // Focus the field whenever it becomes usable (page ready, ask done, option tapped); never on touch-only surfaces.
   useEffect(() => {
     if (!interactionBlocked && hasMouse && !showSetup) inputWrapRef.current?.querySelector('input')?.focus();
@@ -518,8 +521,6 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
           onChooseProvider={(patch) => { void setConfig(patch).then(() => setChoosing(false)); }}
           onCancel={choosing && status.available ? () => setChoosing(false) : undefined}
           cloudBlocked={cloud.unavailable ? <WingmanCloudGate unavailable={cloud.unavailable} onOpenBilling={cloud.canOpenBilling && onOpenBilling ? () => { markWingmanProIntent(); onOpenBilling(); } : undefined} onSubscribeStart={markWingmanProIntent} onSubscribeFailed={clearWingmanProIntent} variant="card" /> : undefined}
-          entitled={entitled}
-          onRefreshStatus={refresh}
         />
       ) : (
         <div className={styles.body}>
