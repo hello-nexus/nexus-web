@@ -118,6 +118,8 @@ describe('AccountBillingSection states', () => {
 
     expect(screen.getAllByText('Nexus Pro')).toHaveLength(2);
     expect(screen.getByRole('img', { name: 'PRO' })).toBeInTheDocument();
+    expect(screen.getByText('wingman.cloud.usage.label')).toBeInTheDocument();
+    expect(screen.queryByText('account.billing.price.month {"price":"$9.99"}')).toBeNull();
     expect(screen.getByText('account.billing.status.active')).toBeInTheDocument();
     expect(screen.getByText(/^account\.billing\.nextCharge\.value \{"amount":"\$9\.99","date":"/)).toBeInTheDocument();
     expect(screen.getByText('account.billing.paymentMethod.value {"brand":"Visa","last4":"4242"}')).toBeInTheDocument();

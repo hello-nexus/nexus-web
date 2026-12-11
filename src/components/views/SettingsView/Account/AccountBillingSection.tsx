@@ -202,7 +202,7 @@ export function AccountBillingSection({ backend, billing, controller, checkoutRe
       {view.showStatus && (
         <SettingsSection title={t('account.billing.subscription.title')}>
           {me.plan && (
-            <SettingRow label={t('account.billing.plan.label')} description={sub ? priceLine(t, me.plan, language) : undefined}>
+            <SettingRow label={t('account.billing.plan.label')}>
               <span className={styles.value}>{me.plan.name}</span>
             </SettingRow>
           )}
@@ -262,7 +262,7 @@ export function AccountBillingSection({ backend, billing, controller, checkoutRe
       )}
 
       {me.wingmanCloud && (
-        <SettingsSection title={t('wingman.mode.cloud')}>
+        <SettingsSection title={t('wingman.cloud.usage.label')}>
           <WingmanCloudMeter
             usedPercent={me.wingmanCloud.usedPercent}
             resetsAt={me.wingmanCloud.resetsAt}

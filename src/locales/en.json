@@ -7329,7 +7329,7 @@
   "wingman.cloud.unavailable.notEntitled": "Wingman Pro needs an active subscription.",
   "wingman.cloud.unavailable.offline": "Wingman Pro cannot be reached. Check your internet connection.",
   "wingman.cloud.unavailable.signedOut": "Sign in to your Nexus account to use Wingman Pro.",
-  "wingman.cloud.usage.label": "Wingman Pro usage",
+  "wingman.cloud.usage.label": "Wingman Pro Usage",
   "wingman.cloud.usage.resets": "Resets on {date}",
   "wingman.cloud.usage.summary": "{percent}% used, resets {date}",
   "wingman.cloud.usage.value": "{percent}% used",
