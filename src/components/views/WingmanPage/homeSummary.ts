@@ -1,52 +1,9 @@
-import type { AppWindowSeries } from '../../../api/monitoringHistoryApps';
-import type { DiagnosticsTemperaturesResponse, DiagnosticsTemperatureKind } from '../../../api/diagnostics';
 import type { FpsRangeSession } from '../../../api/fps';
 import type { GuardResponse } from '../../../api/cooling';
 
 export const HOME_WINDOW_DAYS = 7;
 export const HOME_TEMPERATURE_HOURS = HOME_WINDOW_DAYS * 24;
 const DAY_MS = 86_400_000;
-// Below this a share would show as zero at the displayed precision, so the app is left out.
-const MIN_APP_PERCENT = 0.05;
-
-export interface HomeApp { name: string; percent: number }
-
-/**
- * The apps with the largest share of the machine's CPU over the window, busiest first. A share is averaged over
- * every tick, so it is small: ranking uses the unrounded value and the caller shows one decimal.
- */
-export function topApps(apps: readonly AppWindowSeries[], limit = 3): HomeApp[] {
-  return apps
-    .map(a => ({ name: a.name, percent: a.avg }))
-    .filter(a => Number.isFinite(a.percent) && a.percent >= MIN_APP_PERCENT)
-    .sort((a, b) => b.percent - a.percent)
-    .slice(0, limit);
-}
-
-export interface HomeHottest { kind: DiagnosticsTemperatureKind; peakC: number; episodes: number | null }
-
-/**
- * The hottest CPU or GPU reading of the window, with the overheating episodes of that same component kind.
- * The episode list is cut by the service: when it was cut and holds other kinds too, the count is unknown (null)
- * rather than an undercount. Null when nothing was recorded.
- */
-export function hottestMoment(temps: DiagnosticsTemperaturesResponse | null): HomeHottest | null {
-  if (!temps || !temps.supported) return null;
-  let best: { kind: DiagnosticsTemperatureKind; peakC: number } | null = null;
-  for (const series of temps.series) {
-    if (series.kind !== 'cpu' && series.kind !== 'gpu') continue;
-    for (const p of series.points) {
-      if (Number.isFinite(p.max) && p.max > 0 && (best === null || p.max > best.peakC)) best = { kind: series.kind, peakC: p.max };
-    }
-  }
-  if (!best) return null;
-  // An older service sends no episode kind: the count is then unknown, never a guess.
-  const known = temps.episodes.every(e => e.kind !== undefined);
-  const own = temps.episodes.filter(e => e.kind === best.kind);
-  const cut = temps.episodeTotal !== undefined && temps.episodeTotal > temps.episodes.length;
-  const episodes = !known ? null : !cut ? own.length : own.length === temps.episodes.length ? temps.episodeTotal! : null;
-  return { ...best, episodes };
-}
 
 export interface HomeGuardCatch { peakC: number; atUtcMs: number }
 
@@ -83,7 +40,17 @@ export function gamingWeek(sessions: readonly FpsRangeSession[], fromMs: number,
   return { ms: total, topGame: top.name, topAvgFps: top.fpsTime > 0 ? top.fpsMs / top.fpsTime : null };
 }
 
-export type HomeExampleGroup = 'analyze' | 'report' | 'build';
+/** The longest single play session inside the window, clipped to it. Null when nothing was played. */
+export function longestSession(sessions: readonly FpsRangeSession[], fromMs: number, toMs: number): { ms: number; game: string } | null {
+  let best: { ms: number; game: string } | null = null;
+  for (const s of sessions) {
+    const ms = Math.min(s.endedUtcMs, toMs) - Math.max(s.startedUtcMs, fromMs);
+    if (ms > 0 && (best === null || ms > best.ms)) best = { ms, game: s.name };
+  }
+  return best;
+}
+
+export type HomeExampleGroup = 'analyze' | 'report' | 'build' | 'tune';
 
 export interface HomeExample {
   id: string;
@@ -93,17 +60,61 @@ export interface HomeExample {
   params?: Record<string, string>;
 }
 
-/** The one-click prompts; the first analysis names the busiest app when one is known. */
-export function homeExamples(topApp: string | null): HomeExample[] {
+/** What this PC's data can ground the prompts in; each is null when unknown and the prompt then reads generally. */
+export interface HomeExampleContext {
+  topApp: string | null;
+  hottestPart: string | null;
+  topGame: string | null;
+}
+
+/** The one-click prompts, grouped. A prompt names the busiest app, hottest part or most played game when known. */
+export function homeExamples(ctx: HomeExampleContext): HomeExample[] {
+  const grounded = (id: string, group: HomeExampleGroup, value: string | null, param: string): HomeExample =>
+    value
+      ? { id, group, key: `wingman.home.example.${id}`, params: { [param]: value } }
+      : { id: `${id}General`, group, key: `wingman.home.example.${id}General` };
+  const plain = (id: string, group: HomeExampleGroup): HomeExample => ({ id, group, key: `wingman.home.example.${id}` });
   return [
-    topApp
-      ? { id: 'appCpu', group: 'analyze', key: 'wingman.home.example.appCpu', params: { app: topApp } }
-      : { id: 'heavyApps', group: 'analyze', key: 'wingman.home.example.heavyApps' },
-    { id: 'hot', group: 'analyze', key: 'wingman.home.example.hot' },
-    { id: 'health', group: 'analyze', key: 'wingman.home.example.health' },
-    { id: 'week', group: 'report', key: 'wingman.home.example.week' },
-    { id: 'cooling', group: 'report', key: 'wingman.home.example.cooling' },
-    { id: 'tempsWidget', group: 'build', key: 'wingman.home.example.tempsWidget' },
-    { id: 'appsWidget', group: 'build', key: 'wingman.home.example.appsWidget' },
+    grounded('appCpu', 'analyze', ctx.topApp, 'app'),
+    grounded('hot', 'analyze', ctx.hottestPart, 'part'),
+    plain('health', 'analyze'),
+    grounded('gamePerf', 'analyze', ctx.topGame, 'game'),
+    plain('unusual', 'analyze'),
+    plain('week', 'report'),
+    plain('cooling', 'report'),
+    plain('gaming', 'report'),
+    plain('screenTime', 'report'),
+    plain('tempsWidget', 'build'),
+    plain('appsWidget', 'build'),
+    plain('networkWidget', 'build'),
+    plain('quieter', 'tune'),
+    plain('coolerWhenHot', 'tune'),
+    grounded('lightingGame', 'tune', ctx.topGame, 'game'),
   ];
+}
+
+const MAX_NAME_CHARS = 24;
+// Names that come from other people's software: a bracketed suffix (ASCII or full-width) adds length, not meaning.
+const NAME_SUFFIX = /\s*(?:\([^)]*\)|\[[^\]]*\]|\uFF08[^\uFF09]*\uFF09|\u3010[^\u3011]*\u3011)\s*$/;
+const NAME_PARAMS = ['app', 'game', 'drive'];
+
+/** User-perceived characters, so a cut never splits an emoji or a combined accent. */
+function graphemes(text: string): string[] {
+  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+    return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), x => x.segment);
+  }
+  return Array.from(text);
+}
+
+/** A name short enough for a button label or a sentence: a trailing bracketed suffix is dropped, then the rest is cut with an ellipsis. */
+export function shortenName(name: string, max = MAX_NAME_CHARS): string {
+  const stripped = name.replace(NAME_SUFFIX, '').trim();
+  const base = graphemes(stripped === '' ? name : stripped);
+  return base.length > max ? `${base.slice(0, max - 1).join('').trimEnd()}\u2026` : base.join('');
+}
+
+/** The same params with every name value shortened, for display; the full params stay for the prompt actually sent. */
+export function shortenNameParams(params: Record<string, string> | undefined): Record<string, string> | undefined {
+  if (!params) return params;
+  return Object.fromEntries(Object.entries(params).map(([k, v]) => [k, NAME_PARAMS.includes(k) ? shortenName(v) : v]));
 }

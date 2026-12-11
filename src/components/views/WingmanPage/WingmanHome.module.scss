@@ -8,46 +8,33 @@
   overflow-y: auto;
 }
 
+// Three across when there is room, two otherwise; every tile one height.
+.statsHost {
+  container-type: inline-size;
+}
+
 .stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-md);
-}
 
-.appsCard {
-  min-width: 0;
-}
-
-.apps {
-  @include text-body;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  li {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-sm);
+  @container (min-width: 44rem) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
-.appName {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.home .tile {
+  padding: var(--space-lg);
+  gap: var(--space-sm);
 }
 
 .group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
+  gap: var(--space-md);
 
   & + & {
-    margin-top: var(--space-md);
+    margin-top: var(--space-lg);
   }
 }
 
@@ -57,7 +44,7 @@
 }
 
 .examples {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: var(--space-md);
 }
