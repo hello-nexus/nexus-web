@@ -114,6 +114,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   // The suggested prompts belong to a new widget that has not been started: any message sent to Wingman spends them, and + brings them back.
   const [suggestionsSpent, setSuggestionsSpent] = useState(false);
   const draft = drafts[tab];
+  // Typing or sending means the user is working here: Home never takes the page from them.
+  useEffect(() => { if (drafts.chat !== '' || drafts.widgets !== '') setLeftHome(true); }, [drafts]);
   const editDraft = (which: 'chat' | 'widgets', next: string | ((cur: string) => string)) =>
     setDrafts((cur) => ({ ...cur, [which]: typeof next === 'function' ? next(cur[which]) : next }));
   const workspace = useWidgetsWorkspace(serviceOnline && widgetsTab);
@@ -257,6 +259,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const send = async (override?: string, origin: 'chat' | 'widgets' = 'chat', session?: string): Promise<WingmanExchange | 'running' | null> => {
     const text = (override ?? draft).trim();
     if (!text || asker.state === 'loading' || pending || activity.active > 0) return null;
+    setLeftHome(true);
     setAskOrigin(origin);
     setAskSession(session ?? null);
     pickedDuringAsk.current = false;
@@ -377,7 +380,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const runtimeUnreachable = localSelected && status?.reason === 'runtime_unreachable';
   const noticeKind = modelNoticeKind(localSetup, status);
   const modelPending = noticeKind !== null;
-  const showSetup = status !== null && (choosing || localSetupOpen || (!loading && !loadFailed && !status.available && exchanges.length === 0 && !asking));
+  const showSetup = status !== null && (choosing || localSetupOpen || (!loading && !loadFailed && !status.available && exchanges.length === 0 && !asking && !cloud.selected));
   useEffect(() => { setupShownRef.current = showSetup; }, [showSetup]);
   // The selected cloud provider cannot run: its own notice names the reason in place of the generic one.
   const cloudReason = cloud.selected && unavailable ? cloud.unavailable : null;
@@ -453,7 +456,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   };
 
   const switchTab = (key: string) => {
-      setLeftHome(key !== 'home');
+    setLeftHome(key !== 'home');
     if (key !== 'home') setTab(key === 'widgets' ? 'widgets' : 'chat');
     setDrawerOpen(false);
   };
@@ -546,7 +549,11 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
       ) : homeTab ? (
         <WingmanHome
           serviceOnline={serviceOnline}
-          blocked={cloudBlocked ? <WingmanCloudGate unavailable={cloudBlocked} onOpenBilling={cloud.canOpenBilling ? onOpenBilling : undefined} onOpenSettings={onOpenSettings} /> : undefined}
+          blocked={cloudBlocked
+            ? <WingmanCloudGate unavailable={cloudBlocked} onOpenBilling={cloud.canOpenBilling ? onOpenBilling : undefined} onOpenSettings={onOpenSettings} />
+            : unavailable && status?.enabled === false
+              ? <Notice tone="warning" role="status" actions={<Button size="sm" tone="accent" onClick={() => { void ensureEnabled(); }}>{t('wingman.turnOn')}</Button>}>{t('wingman.off')}</Notice>
+              : unavailable ? <Notice tone="warning" role="status">{t('wingman.unavailable')}</Notice> : undefined}
           disabled={interactionBlocked}
           onRun={runHomePrompt}
         />

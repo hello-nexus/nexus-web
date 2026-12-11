@@ -1,23 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import type { AppWindowSeries } from '../../../api/monitoringHistoryApps';
 import type { DiagnosticsTemperaturesResponse } from '../../../api/diagnostics';
-import type { FpsGameSummary } from '../../../api/fps';
+import type { FpsRangeSession } from '../../../api/fps';
 import type { GuardResponse } from '../../../api/cooling';
-import { gamingTotals, guardCatch, homeExamples, hottestMoment, topApps } from './homeSummary';
+import { gamingWeek, guardCatch, homeExamples, hottestMoment, topApps } from './homeSummary';
 
 const app = (name: string, avg: number): AppWindowSeries => ({ name, avg, max: avg, points: [] });
-const game = (name: string, focusedSec: number, sessions: number, avgFps = 100): FpsGameSummary => ({
-  gameKey: name, name, store: 'steam', steamAppId: null, sessions, focusedSec, avgFps, p1Fps: 0, p99Fps: 0, minFps: 0, maxFps: 0, lastPlayedUtcMs: 0,
+const HOUR = 3_600_000;
+const play = (gameKey: string, startedUtcMs: number, hours: number, avgFps = 100): FpsRangeSession => ({
+  id: `${gameKey}-${startedUtcMs}`, gameKey, name: gameKey, store: 'steam', startedUtcMs, endedUtcMs: startedUtcMs + hours * HOUR, avgFps,
 });
 const temps = (over: Partial<DiagnosticsTemperaturesResponse>): DiagnosticsTemperaturesResponse => ({
   supported: true, bucketMinutes: 5, retentionDays: 30, series: [], episodes: [], ...over,
 });
 
 describe('topApps', () => {
-  it('returns the busiest apps first, capped, without apps that rounded to zero', () => {
-    expect(topApps([app('a', 3.4), app('b', 20.2), app('c', 0.2), app('d', 9), app('e', 5), app('f', 1)])).toEqual([
-      { name: 'b', percent: 20 }, { name: 'd', percent: 9 }, { name: 'e', percent: 5 },
+  it('ranks on the unrounded share, busiest first, capped', () => {
+    expect(topApps([app('a', 3.44), app('b', 20.26), app('c', 0.2), app('d', 9), app('e', 5), app('f', 1)])).toEqual([
+      { name: 'b', percent: 20.26 }, { name: 'd', percent: 9 }, { name: 'e', percent: 5 },
     ]);
+  });
+  it('keeps a small share that a whole number would round to zero, and drops one that shows as 0.0', () => {
+    expect(topApps([app('small', 0.4), app('none', 0.01)])).toEqual([{ name: 'small', percent: 0.4 }]);
   });
   it('is empty when there is nothing to show', () => {
     expect(topApps([])).toEqual([]);
@@ -27,20 +31,25 @@ describe('topApps', () => {
 
 describe('hottestMoment', () => {
   const point = (max: number) => ({ t: 0, avg: max, max });
-  it('picks the hottest CPU or GPU point and counts the episodes', () => {
-    const result = hottestMoment(temps({
-      series: [
-        { id: 'cpu', kind: 'cpu', name: 'CPU', points: [point(60), point(81.4)] },
-        { id: 'gpu', kind: 'gpu', name: 'GPU', points: [point(70)] },
-        { id: 'ssd', kind: 'storage', name: 'SSD', points: [point(99)] },
-      ],
-      episodes: [{ componentId: 'cpu', name: 'CPU', startUtc: '', endUtc: '', peakC: 90, thresholdC: 85 }],
-    }));
-    expect(result).toEqual({ kind: 'cpu', peakC: 81, episodes: 1 });
+  const ep = (componentId: string) => ({ componentId, name: componentId, startUtc: '', endUtc: '', peakC: 90, thresholdC: 85 });
+  const series = [
+    { id: 'cpu', kind: 'cpu' as const, name: 'CPU', points: [point(60), point(81.4)] },
+    { id: 'gpu:0', kind: 'gpu' as const, name: 'GPU', points: [point(70)] },
+    { id: 'ssd', kind: 'storage' as const, name: 'SSD', points: [point(99)] },
+  ];
+  it('picks the hottest CPU or GPU point unrounded and counts only that kind of episode', () => {
+    const result = hottestMoment(temps({ series, episodes: [ep('cpu'), ep('cpu'), ep('gpu:0'), ep('ssd')] }));
+    expect(result).toEqual({ kind: 'cpu', peakC: 81.4, episodes: 2 });
+  });
+  it('uses the service total when the list was cut and holds only this kind', () => {
+    expect(hottestMoment(temps({ series, episodes: [ep('cpu'), ep('cpu')], episodeTotal: 700 }))?.episodes).toBe(700);
+  });
+  it('gives no count when the list was cut and mixes kinds, rather than an undercount', () => {
+    expect(hottestMoment(temps({ series, episodes: [ep('cpu'), ep('ssd')], episodeTotal: 700 }))?.episodes).toBeNull();
   });
   it('is null when unsupported, missing or empty', () => {
     expect(hottestMoment(null)).toBeNull();
-    expect(hottestMoment(temps({ supported: false, series: [{ id: 'cpu', kind: 'cpu', name: 'CPU', points: [point(80)] }] }))).toBeNull();
+    expect(hottestMoment(temps({ supported: false, series }))).toBeNull();
     expect(hottestMoment(temps({ series: [{ id: 'cpu', kind: 'cpu', name: 'CPU', points: [] }] }))).toBeNull();
   });
 });
@@ -49,23 +58,34 @@ describe('guardCatch', () => {
   const now = 100 * 86_400_000;
   const guardWith = (lastTrip: GuardResponse['lastTrip']) => ({ lastTrip } as GuardResponse);
   it('reports a recent ended trip', () => {
-    expect(guardCatch(guardWith({ atUtcMs: now - 1000, peakC: 94.6, reason: 'limit', escalated: false, endedAtUtcMs: now - 500 }), now)).toEqual({ peakC: 95, atUtcMs: now - 1000 });
+    expect(guardCatch(guardWith({ atUtcMs: now - 1000, peakC: 94.6, reason: 'limit', escalated: false, endedAtUtcMs: now - 500 }), now)).toEqual({ peakC: 94.6, atUtcMs: now - 1000 });
   });
   it('ignores a trip still active, an old one, or none', () => {
     expect(guardCatch(guardWith({ atUtcMs: now - 1000, peakC: 94, reason: 'limit', escalated: false, endedAtUtcMs: null }), now)).toBeNull();
-    expect(guardCatch(guardWith({ atUtcMs: now - 40 * 86_400_000, peakC: 94, reason: 'limit', escalated: false, endedAtUtcMs: now - 39 * 86_400_000 }), now)).toBeNull();
+    expect(guardCatch(guardWith({ atUtcMs: now - 8 * 86_400_000, peakC: 94, reason: 'limit', escalated: false, endedAtUtcMs: now - 8 * 86_400_000 + 1000 }), now)).toBeNull();
+    expect(guardCatch(guardWith({ atUtcMs: now - 1000, peakC: Number.NaN, reason: 'limit', escalated: false, endedAtUtcMs: now }), now)).toBeNull();
     expect(guardCatch(guardWith(null), now)).toBeNull();
     expect(guardCatch(null, now)).toBeNull();
   });
 });
 
-describe('gamingTotals', () => {
-  it('sums hours and names the most played game', () => {
-    expect(gamingTotals([game('A', 3600, 2, 90.4), game('B', 7200, 3, 144.6)])).toEqual({ hours: 3, sessions: 5, topGame: 'B', topAvgFps: 145 });
+describe('gamingWeek', () => {
+  const from = 10 * 24 * HOUR;
+  const to = from + 7 * 24 * HOUR;
+  it('sums the hours in the window, names the most played game and weights its FPS by time', () => {
+    const result = gamingWeek([play('A', from + HOUR, 1, 90), play('B', from + 5 * HOUR, 2, 140), play('B', from + 10 * HOUR, 1, 80)], from, to);
+    expect(result?.hours).toBeCloseTo(4);
+    expect(result?.topGame).toBe('B');
+    expect(result?.topAvgFps).toBeCloseTo(120);
   });
-  it('is null with no recorded play', () => {
-    expect(gamingTotals([])).toBeNull();
-    expect(gamingTotals([game('A', 0, 0)])).toBeNull();
+  it('counts only the part of a session inside the window and ignores one outside it', () => {
+    const result = gamingWeek([play('A', from - 2 * HOUR, 3, 100), play('Old', from - 30 * HOUR, 2, 100)], from, to);
+    expect(result?.hours).toBeCloseTo(1);
+    expect(result?.topGame).toBe('A');
+  });
+  it('is null with no play in the window', () => {
+    expect(gamingWeek([], from, to)).toBeNull();
+    expect(gamingWeek([play('Old', from - 30 * HOUR, 2)], from, to)).toBeNull();
   });
 });
 

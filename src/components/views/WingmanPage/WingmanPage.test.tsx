@@ -920,6 +920,32 @@ describe('WingmanPage', () => {
       expect(await screen.findByTestId('home')).toBeInTheDocument();
     });
 
+    it('does not take the page from a user who has typed into Chat before Wingman Pro was known', async () => {
+      const { rerender } = render(<WingmanPage serviceOnline />);
+      fireEvent.input(await screen.findByRole('textbox', { name: 'wingman.input.placeholder' }), { target: { value: 'half a question' } });
+      cloud.state = { selected: true, usage: null, unavailable: null };
+      rerender(<WingmanPage serviceOnline />);
+      expect(screen.queryByTestId('home')).toBeNull();
+      expect(screen.getByRole('textbox', { name: 'wingman.input.placeholder' })).toHaveValue('half a question');
+    });
+
+    it('moves an untouched page to Home once Wingman Pro is known', async () => {
+      const { rerender } = render(<WingmanPage serviceOnline />);
+      expect(await screen.findByRole('log')).toBeInTheDocument();
+      cloud.state = { selected: true, usage: null, unavailable: null };
+      rerender(<WingmanPage serviceOnline />);
+      expect(await screen.findByTestId('home')).toBeInTheDocument();
+    });
+
+    it('shows Home, not the setup screen, for a blocked Wingman Pro with an empty stream', async () => {
+      vi.mocked(fetchWingmanStream).mockResolvedValue({ exchanges: [], hasMore: false } as never);
+      vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, reason: 'not_entitled' }));
+      cloud.state = { selected: true, usage: null, unavailable: { reason: 'not_entitled', resetsAt: null } };
+      render(<WingmanPage serviceOnline />);
+      expect(await screen.findByText('home-blocked')).toBeInTheDocument();
+      expect(screen.queryByText('setup-screen')).toBeNull();
+    });
+
     it('opens on the tab a route names, not on Home', async () => {
       cloud.state = { selected: true, usage: null, unavailable: null };
       render(<WingmanPage serviceOnline tab="chat" />);

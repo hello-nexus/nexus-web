@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '../../common/Button/Button';
 import { Card } from '../../common/Card/Card';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
@@ -8,10 +8,10 @@ import { convertTemperature, tempUnitSymbol } from '../../../lib/units';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { useMetricHistoryApps } from '../../../hooks/useMetricHistoryApps';
 import { useDiagnosticsTemperatures } from '../../../hooks/useDiagnosticsTemperatures';
-import { useThermalGuard } from '../../../hooks/useThermalGuard';
-import { useFpsGames } from '../../../hooks/useFpsGames';
+import { useFpsSessionsInRange } from '../../../hooks/useFpsSessionsInRange';
+import { fetchGuard, type GuardResponse } from '../../../api/cooling';
 import { formatBillingDate } from '../SettingsView/Account/billingUtils';
-import { gamingTotals, guardCatch, homeExamples, hottestMoment, topApps, HOME_TEMPERATURE_HOURS, HOME_WINDOW_DAYS, type HomeExampleGroup } from './homeSummary';
+import { gamingWeek, guardCatch, homeExamples, hottestMoment, topApps, HOME_TEMPERATURE_HOURS, HOME_WINDOW_DAYS, type HomeExampleGroup } from './homeSummary';
 import styles from './WingmanHome.module.scss';
 
 const DAY_MS = 86_400_000;
@@ -27,21 +27,48 @@ interface WingmanHomeProps {
   onRun: (prompt: string, group: HomeExampleGroup) => void;
 }
 
+/** The last 7 days, read when the tab opens and again whenever the page becomes visible. */
+function useWeekRange() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') setNow(Date.now()); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
+  return useMemo(() => ({ from: now - HOME_WINDOW_DAYS * DAY_MS, to: now }), [now]);
+}
+
+/** The thermal guard once, on mount: the summary only needs the last trip, not a live poll. */
+function useGuardOnce(enabled: boolean): GuardResponse | null {
+  const [guard, setGuard] = useState<GuardResponse | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    void fetchGuard().then(g => { if (live) setGuard(g); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [enabled]);
+  return guard;
+}
+
 /** Wingman Pro landing tab: facts read from this PC with no AI call, then one-click prompts. */
 export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: WingmanHomeProps) {
   const { t, language } = useTranslation();
   const { monitoringTempUnit, dateFormat } = useUnitPrefs();
-  const [range] = useState(() => { const to = Date.now(); return { from: to - HOME_WINDOW_DAYS * DAY_MS, to, now: to }; });
+  const range = useWeekRange();
   const apps = useMetricHistoryApps(serviceOnline, 'cpu', range.from, range.to, false);
   const temps = useDiagnosticsTemperatures(serviceOnline, TEMPERATURE_QUERY);
-  const { guard } = useThermalGuard(serviceOnline);
-  const fps = useFpsGames();
+  const guard = useGuardOnce(serviceOnline);
+  const domain = useMemo(() => [range.from, range.to] as const, [range]);
+  const { sessions } = useFpsSessionsInRange(domain, serviceOnline);
 
-  const busiest = apps.supported ? topApps(apps.apps) : [];
-  const hottest = hottestMoment(temps.data);
-  const caught = guardCatch(guard, range.now);
-  const gaming = fps.supported ? gamingTotals(fps.gamesByKey.values()) : null;
-  const temperature = (c: number) => `${Math.round(convertTemperature(c, monitoringTempUnit))}${tempUnitSymbol(monitoringTempUnit)}`;
+  const decimal = useMemo(() => new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), [language]);
+  const whole = useMemo(() => new Intl.NumberFormat(language, { maximumFractionDigits: 0 }), [language]);
+  // Sample data from a build without the service must never read as this PC's facts.
+  const busiest = apps.supported && !apps.mocked ? topApps(apps.apps) : [];
+  const hottest = temps.mocked ? null : hottestMoment(temps.data);
+  const caught = guardCatch(guard, range.to);
+  const gaming = gamingWeek(sessions, range.from, range.to);
+  const temperature = (c: number) => `${whole.format(convertTemperature(c, monitoringTempUnit))}${tempUnitSymbol(monitoringTempUnit)}`;
   const hasSummary = busiest.length > 0 || hottest !== null || caught !== null || gaming !== null;
   const examples = homeExamples(busiest[0]?.name ?? null);
 
@@ -54,7 +81,7 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
               <Card compact title={t('wingman.home.apps.title')} className={styles.appsCard}>
                 <ul className={styles.apps}>
                   {busiest.map(app => (
-                    <li key={app.name}><span className={styles.appName}>{app.name}</span><span>{t('wingman.home.apps.value', { percent: String(app.percent) })}</span></li>
+                    <li key={app.name}><span className={styles.appName}>{app.name}</span><span>{t('wingman.home.apps.value', { percent: decimal.format(app.percent) })}</span></li>
                   ))}
                 </ul>
               </Card>
@@ -62,8 +89,8 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
             {hottest && (
               <StatTile
                 value={temperature(hottest.peakC)}
-                label={hottest.episodes > 0
-                  ? t('wingman.home.hottest.withEpisodes', { part: hottest.kind.toUpperCase(), count: String(hottest.episodes) })
+                label={hottest.episodes !== null && hottest.episodes > 0
+                  ? t('wingman.home.hottest.withEpisodes', { part: hottest.kind.toUpperCase(), count: whole.format(hottest.episodes) })
                   : t('wingman.home.hottest.label', { part: hottest.kind.toUpperCase() })}
               />
             )}
@@ -75,8 +102,8 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
             )}
             {gaming && (
               <StatTile
-                value={t('wingman.home.gaming.value', { hours: String(gaming.hours) })}
-                label={t('wingman.home.gaming.label', { game: gaming.topGame, fps: String(gaming.topAvgFps) })}
+                value={t('wingman.home.gaming.value', { hours: decimal.format(gaming.hours) })}
+                label={t('wingman.home.gaming.label', { game: gaming.topGame, fps: whole.format(gaming.topAvgFps) })}
               />
             )}
           </div>

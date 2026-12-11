@@ -7371,7 +7371,7 @@
   "wingman.history.title": "Actions",
   "wingman.home.apps.title": "Busiest apps",
   "wingman.home.apps.value": "{percent}% CPU",
-  "wingman.home.example.appCpu": "Why did {app} use so much CPU this week?",
+  "wingman.home.example.appCpu": "Why is {app} my busiest app this week?",
   "wingman.home.example.appsWidget": "Build a widget that shows the apps using the most CPU",
   "wingman.home.example.cooling": "Report on my cooling: temperatures and fan behavior",
   "wingman.home.example.health": "Check my PC's health and tell me if anything needs attention",

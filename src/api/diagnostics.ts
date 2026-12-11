@@ -241,6 +241,8 @@ export interface DiagnosticsTemperaturesResponse {
   retentionDays: number;
   series: DiagnosticsTemperatureSeries[];
   episodes: DiagnosticsTemperatureEpisode[];
+  /** Episodes in the window before the service cut the list; absent on an older service. */
+  episodeTotal?: number;
 }
 
 /** A relative window (hours back from now) or a single service-host-local

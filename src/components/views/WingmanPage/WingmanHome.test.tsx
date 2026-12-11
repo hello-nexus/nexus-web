@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WingmanHome } from './WingmanHome';
 
@@ -10,26 +10,26 @@ vi.mock('../../../lib/i18n', () => ({
 }));
 
 const data = vi.hoisted(() => ({
-  apps: { apps: [] as unknown[], supported: true },
-  temps: { data: null as unknown },
-  guard: { guard: null as unknown },
-  fps: { supported: true, gamesByKey: new Map<string, unknown>() },
+  apps: { apps: [] as unknown[], supported: true, mocked: false },
+  temps: { data: null as unknown, mocked: false },
+  guard: null as unknown,
+  sessions: [] as unknown[],
 }));
 vi.mock('../../../hooks/useMetricHistoryApps', () => ({ useMetricHistoryApps: () => data.apps }));
 vi.mock('../../../hooks/useDiagnosticsTemperatures', () => ({ useDiagnosticsTemperatures: () => data.temps }));
-vi.mock('../../../hooks/useThermalGuard', () => ({ useThermalGuard: () => data.guard }));
-vi.mock('../../../hooks/useFpsGames', () => ({ useFpsGames: () => data.fps }));
+vi.mock('../../../api/cooling', () => ({ fetchGuard: async () => data.guard }));
+vi.mock('../../../hooks/useFpsSessionsInRange', () => ({ useFpsSessionsInRange: () => ({ sessions: data.sessions, completeFromMs: null, loading: false }) }));
 
-const goodApps = [{ name: 'Chrome', avg: 31.2, max: 80, points: [] }, { name: 'Game', avg: 12, max: 50, points: [] }];
-const goodTemps = { supported: true, bucketMinutes: 5, retentionDays: 30, episodes: [], series: [{ id: 'cpu', kind: 'cpu', name: 'CPU', points: [{ t: 0, avg: 70, max: 88 }] }] };
-const goodGuard = { lastTrip: { atUtcMs: Date.now() - 1000, peakC: 96, reason: 'limit', escalated: false, endedAtUtcMs: Date.now() } };
-const goodGames = new Map([['g', { gameKey: 'g', name: 'Doom', sessions: 2, focusedSec: 7200, avgFps: 120 }]]);
+const goodApps = [{ name: 'Chrome', avg: 31.24, max: 80, points: [] }, { name: 'Game', avg: 12, max: 50, points: [] }];
+const goodTemps = { supported: true, bucketMinutes: 5, retentionDays: 30, episodes: [], series: [{ id: 'cpu', kind: 'cpu', name: 'CPU', points: [{ t: 0, avg: 70, max: 88.4 }] }] };
+const goodGuard = () => ({ lastTrip: { atUtcMs: Date.now() - 1000, peakC: 96, reason: 'limit', escalated: false, endedAtUtcMs: Date.now() } });
+const goodSessions = () => [{ id: 's1', gameKey: 'doom', name: 'Doom', store: 'steam', startedUtcMs: Date.now() - 3 * 3_600_000, endedUtcMs: Date.now() - 3_600_000, avgFps: 120 }];
 
 beforeEach(() => {
-  data.apps = { apps: [], supported: true };
-  data.temps = { data: null };
-  data.guard = { guard: null };
-  data.fps = { supported: true, gamesByKey: new Map() };
+  data.apps = { apps: [], supported: true, mocked: false };
+  data.temps = { data: null, mocked: false };
+  data.guard = null;
+  data.sessions = [];
 });
 
 const renderHome = (props: Partial<React.ComponentProps<typeof WingmanHome>> = {}) =>
@@ -42,46 +42,55 @@ describe('WingmanHome summary', () => {
     expect(screen.getByText('wingman.home.examples.title')).toBeInTheDocument();
   });
 
-  it('shows the busiest apps', () => {
-    data.apps = { apps: goodApps, supported: true };
+  it('shows the busiest apps with one decimal', () => {
+    data.apps = { apps: goodApps, supported: true, mocked: false };
     renderHome();
     expect(screen.getByText('Chrome')).toBeInTheDocument();
-    expect(screen.getByText('wingman.home.apps.value {"percent":"31"}')).toBeInTheDocument();
+    expect(screen.getByText('wingman.home.apps.value {"percent":"31.2"}')).toBeInTheDocument();
   });
 
-  it('hides the busiest apps when monitoring history is unsupported', () => {
-    data.apps = { apps: goodApps, supported: false };
+  it('hides the busiest apps when unsupported or sample data', () => {
+    data.apps = { apps: goodApps, supported: false, mocked: false };
+    const { unmount } = renderHome();
+    expect(screen.queryByText('Chrome')).toBeNull();
+    unmount();
+    data.apps = { apps: goodApps, supported: true, mocked: true };
     renderHome();
     expect(screen.queryByText('Chrome')).toBeNull();
   });
 
-  it('shows the hottest reading, and hides it when unsupported', () => {
-    data.temps = { data: goodTemps };
+  it('shows the hottest reading, and hides it when unsupported or sample data', () => {
+    data.temps = { data: goodTemps, mocked: false };
     const { unmount } = renderHome();
     expect(screen.getByText('88°C')).toBeInTheDocument();
     expect(screen.getByText('wingman.home.hottest.label {"part":"CPU"}')).toBeInTheDocument();
     unmount();
-    data.temps = { data: { ...goodTemps, supported: false } };
+    data.temps = { data: { ...goodTemps, supported: false }, mocked: false };
+    const second = renderHome();
+    expect(screen.queryByText('88°C')).toBeNull();
+    second.unmount();
+    data.temps = { data: goodTemps, mocked: true };
     renderHome();
     expect(screen.queryByText('88°C')).toBeNull();
   });
 
-  it('shows a handled thermal trip, and nothing while the trip is still active', () => {
-    data.guard = { guard: goodGuard };
+  it('shows a handled thermal trip once fetched, and nothing while the trip is still active', async () => {
+    data.guard = goodGuard();
     const { unmount } = renderHome();
-    expect(screen.getByText('96°C')).toBeInTheDocument();
+    expect(await screen.findByText('96°C')).toBeInTheDocument();
     unmount();
-    data.guard = { guard: { lastTrip: { ...goodGuard.lastTrip, endedAtUtcMs: null } } };
+    data.guard = { lastTrip: { ...goodGuard().lastTrip, endedAtUtcMs: null } };
     renderHome();
-    expect(screen.queryByText('96°C')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('96°C')).toBeNull());
   });
 
-  it('shows gaming, and hides it when capture is unsupported or empty', () => {
-    data.fps = { supported: true, gamesByKey: goodGames };
+  it('shows this week of play from the sessions, and hides it with none', () => {
+    data.sessions = goodSessions();
     const { unmount } = renderHome();
-    expect(screen.getByText('wingman.home.gaming.value {"hours":"2"}')).toBeInTheDocument();
+    expect(screen.getByText('wingman.home.gaming.value {"hours":"2.0"}')).toBeInTheDocument();
+    expect(screen.getByText('wingman.home.gaming.label {"game":"Doom","fps":"120"}')).toBeInTheDocument();
     unmount();
-    data.fps = { supported: false, gamesByKey: goodGames };
+    data.sessions = [];
     renderHome();
     expect(screen.queryByText(/wingman\.home\.gaming\.value/)).toBeNull();
   });
@@ -98,7 +107,7 @@ describe('WingmanHome examples', () => {
   });
 
   it('grounds the first analysis in the busiest app', () => {
-    data.apps = { apps: goodApps, supported: true };
+    data.apps = { apps: goodApps, supported: true, mocked: false };
     renderHome();
     expect(screen.getByRole('button', { name: 'wingman.home.example.appCpu {"app":"Chrome"}' })).toBeInTheDocument();
   });
