@@ -8,7 +8,7 @@ import { OFFICIAL_BUILD } from './officialBuild';
 import { hasProAccess } from './proAccess';
 
 /**
- * The signed-in account's billing state for the whole app: one read feeds the Billing tab, the Wingman Cloud
+ * The signed-in account's billing state for the whole app: one read feeds the Billing tab, the Wingman Pro
  * surfaces and the sidebar's PRO badge, and a checkout started anywhere is waited on everywhere.
  */
 export const appBilling = createBillingSession(localBillingBackend);

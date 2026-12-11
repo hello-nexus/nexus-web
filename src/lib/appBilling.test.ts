@@ -19,6 +19,7 @@ vi.mock('../api/localBillingBackend', () => ({
     getConfig: () => backend.getConfig(),
     checkout: (...args: unknown[]) => backend.checkout(...args),
     checkoutEmbedded: async () => ({ ok: false, status: 400, code: null }),
+    allowsEmbedOrigin: (origin: string) => origin === 'https://api.hellonexus.com',
     openHosted: (...args: unknown[]) => backend.openHosted(...args),
   },
 }));

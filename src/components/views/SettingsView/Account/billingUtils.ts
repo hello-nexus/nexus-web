@@ -144,8 +144,6 @@ export function isStripeUrl(url: unknown): url is string {
   return parsed.protocol === 'https:' && parsed.username === '' && parsed.password === '' && STRIPE_HOSTS.includes(parsed.hostname);
 }
 
-const LOOPBACK_HOSTS: readonly string[] = ['localhost', '127.0.0.1'];
-
 /** Where an in-page Stripe form is framed from, and the one origin its messages are accepted from. */
 export interface BillingEmbedFrame {
   src: string;
@@ -153,11 +151,14 @@ export interface BillingEmbedFrame {
 }
 
 /**
- * The frame for an embedded session, or null when what the api returned cannot be framed: the page must be
- * https (http only on this machine, for a dev api) and carry no credentials. The session secret rides in the
- * fragment, which is never sent to a server. Which hosts may be framed at all is the page's CSP frame-src.
+ * The frame for an embedded session, or null when what the api returned must not be framed: the page has to
+ * be on an origin the backend allows (the cloud API it is configured for), over https unless that origin is
+ * plain http by configuration, and carry no credentials. The session secret rides in the fragment, which is
+ * never sent to a server; it carries percent signs of its own, so it is encoded whole. The frame is loaded
+ * without a referrer, so this page's origin goes along as `parent` for a browser that tells the framed page
+ * nothing else about who frames it; the page checks it against its own list.
  */
-export function billingEmbedFrame(session: unknown): BillingEmbedFrame | null {
+export function billingEmbedFrame(session: unknown, allowsOrigin: (origin: string) => boolean, parentOrigin: string): BillingEmbedFrame | null {
   if (!session || typeof session !== 'object') return null;
   const { embedUrl, clientSecret } = session as { embedUrl?: unknown; clientSecret?: unknown };
   if (typeof embedUrl !== 'string' || typeof clientSecret !== 'string' || clientSecret === '') return null;
@@ -167,10 +168,11 @@ export function billingEmbedFrame(session: unknown): BillingEmbedFrame | null {
   } catch {
     return null;
   }
-  const secure = parsed.protocol === 'https:' || (parsed.protocol === 'http:' && LOOPBACK_HOSTS.includes(parsed.hostname));
-  if (!secure || parsed.username !== '' || parsed.password !== '') return null;
-  // The secret carries percent signs of its own, so it is encoded whole, as the embed page expects.
-  return { src: `${embedUrl.split('#')[0]}#cs=${encodeURIComponent(clientSecret)}`, origin: parsed.origin };
+  const web = parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  if (!web || parsed.username !== '' || parsed.password !== '' || !allowsOrigin(parsed.origin)) return null;
+  parsed.hash = '';
+  parsed.searchParams.set('parent', parentOrigin);
+  return { src: `${parsed.toString()}#cs=${encodeURIComponent(clientSecret)}`, origin: parsed.origin };
 }
 
 export type BillingEmbedState = 'ready' | 'complete' | 'error';

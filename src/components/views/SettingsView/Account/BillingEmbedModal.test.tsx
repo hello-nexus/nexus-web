@@ -40,6 +40,8 @@ describe('BillingEmbedModal', () => {
     expect(screen.getByRole('alertdialog')).toHaveTextContent('account.billing.embed.title {"plan":"Nexus Pro"}');
     expect(frame().getAttribute('src')).toBe(CHECKOUT.src);
     expect(frame().getAttribute('allow')).toBe('payment');
+    expect(frame().getAttribute('referrerpolicy')).toBe('no-referrer');
+    expect(frame().hasAttribute('sandbox')).toBe(false);
     expect(frame().getAttribute('title')).toBe('account.billing.embed.title {"plan":"Nexus Pro"}');
     expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['confirm.cancel']);
   });

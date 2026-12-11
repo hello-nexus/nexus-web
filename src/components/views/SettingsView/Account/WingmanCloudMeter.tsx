@@ -14,7 +14,7 @@ interface WingmanCloudMeterProps {
   dateFormat?: DateFormat;
 }
 
-/** Wingman Cloud allowance: the share used this period and when it resets. Used by Billing and the Wingman surfaces. */
+/** Wingman Pro allowance: the share used this period and when it resets. Used by Billing and the Wingman surfaces. */
 export function WingmanCloudMeter({ usedPercent, resetsAt, exhausted, dateFormat = 'system' }: WingmanCloudMeterProps) {
   const { t, language } = useTranslation();
   const percent = Math.max(0, Math.min(100, Math.round(usedPercent)));

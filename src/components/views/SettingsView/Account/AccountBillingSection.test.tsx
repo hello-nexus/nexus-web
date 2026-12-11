@@ -37,6 +37,7 @@ function makeBackend(me: BillingMe, surface: BillingSurface = 'app') {
     withdraw: vi.fn(async (): Promise<BillingResult<BillingMe>> => ok(BILLING_ME_NONE)),
     paymentMethod: vi.fn(async () => ok({ url: PORTAL_URL })),
     paymentMethodEmbedded: vi.fn(async (): Promise<BillingResult<BillingEmbedSession>> => fail(400, null)),
+    allowsEmbedOrigin: (origin: string) => origin === 'https://api.hellonexus.com',
     listInvoices: vi.fn(async () => BILLING_INVOICES),
     openHosted: vi.fn(),
     openDocument: vi.fn(),
@@ -406,7 +407,7 @@ describe('AccountBillingSection subscribe', () => {
 
 describe('AccountBillingSection in-page form', () => {
   const EMBED: BillingEmbedSession = { clientSecret: 'cs_test_secret', embedUrl: 'https://api.hellonexus.com/billing/embed' };
-  const SRC = 'https://api.hellonexus.com/billing/embed#cs=cs_test_secret';
+  const SRC = `https://api.hellonexus.com/billing/embed?parent=${encodeURIComponent(window.location.origin)}#cs=cs_test_secret`;
   const frame = () => document.querySelector('iframe');
   const done = () => act(() => {
     window.dispatchEvent(new MessageEvent('message', { origin: 'https://api.hellonexus.com', source: frame()?.contentWindow, data: { type: 'nexus-billing', state: 'complete' } }));

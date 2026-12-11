@@ -142,43 +142,55 @@ describe('isStripeUrl', () => {
 });
 
 describe('billingEmbedFrame', () => {
+  const API = 'https://api.hellonexus.com';
+  const APP = 'https://localhost:9443';
   const session = (embedUrl: unknown, clientSecret: unknown = 'cs_test_a/b+c') => ({ embedUrl, clientSecret });
+  const onlyApi = (origin: string) => origin === API;
+  const framed = (value: unknown, allows: (origin: string) => boolean = onlyApi) => billingEmbedFrame(value, allows, APP);
 
-  it('frames an https page with the secret, encoded, in the fragment and names its origin', () => {
-    expect(billingEmbedFrame(session('https://api.hellonexus.com/billing/embed'))).toEqual({
-      src: 'https://api.hellonexus.com/billing/embed#cs=cs_test_a%2Fb%2Bc', origin: 'https://api.hellonexus.com',
+  it('frames a page on the allowed origin: this page named as parent, the secret encoded in the fragment', () => {
+    expect(framed(session(`${API}/billing/embed`))).toEqual({
+      src: `${API}/billing/embed?parent=https%3A%2F%2Flocalhost%3A9443#cs=cs_test_a%2Fb%2Bc`, origin: API,
     });
-    expect(billingEmbedFrame(session('https://api.hellonexus.com:8443/billing/embed?m=card#old'))).toEqual({
-      src: 'https://api.hellonexus.com:8443/billing/embed?m=card#cs=cs_test_a%2Fb%2Bc', origin: 'https://api.hellonexus.com:8443',
-    });
+    expect(framed(session(`${API}/billing/embed?m=card#old`))?.src).toBe(`${API}/billing/embed?m=card&parent=https%3A%2F%2Flocalhost%3A9443#cs=cs_test_a%2Fb%2Bc`);
   });
 
   it('encodes a secret that carries percent signs of its own, whole', () => {
     const secret = 'cs_test_a1%2Fb%3D_secret_x%25y';
-    const framed = billingEmbedFrame(session('https://api.hellonexus.com/billing/embed', secret));
-    expect(framed?.src).toBe(`https://api.hellonexus.com/billing/embed#cs=${encodeURIComponent(secret)}`);
-    expect(decodeURIComponent(new URL(framed?.src ?? '').hash.slice('#cs='.length))).toBe(secret);
+    const src = framed(session(`${API}/billing/embed`, secret))?.src ?? '';
+    expect(src.endsWith(`#cs=${encodeURIComponent(secret)}`)).toBe(true);
+    expect(decodeURIComponent(new URL(src).hash.slice('#cs='.length))).toBe(secret);
   });
 
-  it('allows plain http only for an api on this machine', () => {
-    expect(billingEmbedFrame(session('http://localhost:3000/billing/embed'))?.origin).toBe('http://localhost:3000');
-    expect(billingEmbedFrame(session('http://127.0.0.1:3000/billing/embed'))?.origin).toBe('http://127.0.0.1:3000');
-    expect(billingEmbedFrame(session('http://api.hellonexus.com/billing/embed'))).toBeNull();
-    expect(billingEmbedFrame(session('http://localhost.evil.example/billing/embed'))).toBeNull();
+  it.each([
+    'https://evil.example/billing/embed',
+    'https://api.hellonexus.com.evil.example/billing/embed',
+    'https://api.hellonexus.com:8443/billing/embed',
+    'http://api.hellonexus.com/billing/embed',
+    'http://localhost:3000/billing/embed',
+    'http://127.0.0.1:3000/billing/embed',
+  ])('frames nothing from %s when only the cloud API is allowed', (embedUrl) => {
+    expect(framed(session(embedUrl))).toBeNull();
+  });
+
+  it('frames an api on this machine only where the backend allows that origin', () => {
+    const withLocal = (origin: string) => origin === API || origin === 'http://localhost:3000';
+    expect(framed(session('http://localhost:3000/billing/embed'), withLocal)?.origin).toBe('http://localhost:3000');
+    expect(framed(session('http://localhost:3001/billing/embed'), withLocal)).toBeNull();
   });
 
   it.each([
     'javascript:alert(1)', 'data:text/html,x', '/billing/embed', '', 'https://user:pw@api.hellonexus.com/billing/embed', 42, null,
-  ])('frames nothing for the address %s', (embedUrl) => {
-    expect(billingEmbedFrame(session(embedUrl))).toBeNull();
+  ])('frames nothing for the address %s, whatever is allowed', (embedUrl) => {
+    expect(framed(session(embedUrl), () => true)).toBeNull();
   });
 
   it('frames nothing without a session secret, or for an answer of another form', () => {
-    expect(billingEmbedFrame(session('https://api.hellonexus.com/billing/embed', ''))).toBeNull();
-    expect(billingEmbedFrame({ embedUrl: 'https://api.hellonexus.com/billing/embed' })).toBeNull();
-    expect(billingEmbedFrame({ url: 'https://checkout.stripe.com/c/pay/x' })).toBeNull();
-    expect(billingEmbedFrame(null)).toBeNull();
-    expect(billingEmbedFrame('https://api.hellonexus.com/billing/embed')).toBeNull();
+    expect(framed(session(`${API}/billing/embed`, ''))).toBeNull();
+    expect(framed({ embedUrl: `${API}/billing/embed` })).toBeNull();
+    expect(framed({ url: 'https://checkout.stripe.com/c/pay/x' })).toBeNull();
+    expect(framed(null)).toBeNull();
+    expect(framed(`${API}/billing/embed`)).toBeNull();
   });
 });
 

@@ -59,7 +59,7 @@ interface WingmanPageProps {
   devices?: readonly UnifiedDevice[];
   /** The route subtab: opens the Widgets tab, and with a widget id selects it and focuses the composer to edit it. */
   tab?: string | null;
-  /** Opens Account > Billing from a Wingman Cloud notice. */
+  /** Opens Account > Billing from a Wingman Pro notice. */
   onOpenBilling?: () => void;
 }
 
@@ -72,7 +72,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const catchUpRef = useRef<() => Promise<unknown>>(undefined);
   const cloudRefreshRef = useRef<() => Promise<void>>(undefined);
   const [refusedResetsAt, setRefusedResetsAt] = useState<string | null>(null);
-  // A finished ask spent Wingman Cloud allowance, so the meter reads again with the stream.
+  // A finished ask spent Wingman Pro allowance, so the meter reads again with the stream.
   const { status, pending, refresh, setConfig } = useWingmanStatus(serviceOnline, () => { void catchUpRef.current?.(); void cloudRefreshRef.current?.(); });
   const cloud = useWingmanCloud(OFFICIAL_BUILD && serviceOnline, status);
   useEffect(() => { cloudRefreshRef.current = cloud.refresh; });

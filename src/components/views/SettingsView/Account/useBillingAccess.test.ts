@@ -28,6 +28,7 @@ function makeBackend(me: BillingMe, surface: BillingSurface = 'app') {
     withdraw: vi.fn(),
     paymentMethod: vi.fn<BillingBackend['paymentMethod']>(async () => ok({ url: PORTAL_URL })),
     paymentMethodEmbedded: vi.fn(async (): Promise<BillingResult<BillingEmbedSession>> => fail(400, null)),
+    allowsEmbedOrigin: (origin: string) => origin === 'https://api.hellonexus.com',
     listInvoices: vi.fn(async () => []),
     openHosted: vi.fn(),
     openDocument: vi.fn(),
@@ -393,7 +394,7 @@ describe('useBillingAccess in-page form', () => {
     await act(async () => { res = await call(); });
     return res;
   };
-  const FRAME = { src: 'https://api.hellonexus.com/billing/embed#cs=cs_test_secret', origin: 'https://api.hellonexus.com' };
+  const FRAME = { src: `https://api.hellonexus.com/billing/embed?parent=${encodeURIComponent(window.location.origin)}#cs=cs_test_secret`, origin: 'https://api.hellonexus.com' };
 
   it('checkout opens the form over the page: the terms version is sent, nothing leaves for Stripe and no browser wait shows', async () => {
     const { backend, result, unmount } = await mountedFake(BILLING_ME_NONE);
@@ -464,6 +465,9 @@ describe('useBillingAccess in-page form', () => {
     ['an api that does not know the embedded mode', fail(400, null)],
     ['an api that says the form is unavailable', fail(503, 'embedded_unavailable')],
     ['a page that is not https', ok({ clientSecret: 'cs_test_secret', embedUrl: 'http://api.hellonexus.com/billing/embed' })],
+    ['a page on another origin', ok({ clientSecret: 'cs_test_secret', embedUrl: 'https://evil.example/billing/embed' })],
+    ['a page on a lookalike origin', ok({ clientSecret: 'cs_test_secret', embedUrl: 'https://api.hellonexus.com.evil.example/billing/embed' })],
+    ['a page on this machine', ok({ clientSecret: 'cs_test_secret', embedUrl: 'http://localhost:3000/billing/embed' })],
     ['a page address with credentials', ok({ clientSecret: 'cs_test_secret', embedUrl: 'https://user:pw@api.hellonexus.com/billing/embed' })],
     ['no session secret', ok({ clientSecret: '', embedUrl: 'https://api.hellonexus.com/billing/embed' })],
     ['a script address', ok({ clientSecret: 'cs_test_secret', embedUrl: 'javascript:alert(1)' })],

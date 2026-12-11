@@ -20,12 +20,12 @@ import styles from './SettingsView.module.scss';
 interface WingmanTabProps {
   settings: NexusSettings;
   serviceOnline: boolean;
-  /** Opens Account > Billing from a Wingman Cloud notice. */
+  /** Opens Account > Billing from a Wingman Pro notice. */
   onOpenBilling?: () => void;
 }
 
 /**
- * All AI settings, top to bottom: master, the Local or Cloud switch, Access, MCP, Wingman Local, and Wingman Cloud
+ * All AI settings, top to bottom: master, the Local or Cloud switch, Access, MCP, Wingman Local, and Wingman Pro
  * while Cloud is selected. Everything past MCP, and the switch, ships in dev-tools builds and internal alphas only.
  */
 export function WingmanTab({ settings, serviceOnline, onOpenBilling }: WingmanTabProps) {

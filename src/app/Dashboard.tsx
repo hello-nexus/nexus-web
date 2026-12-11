@@ -688,7 +688,7 @@ export function Dashboard() {
     }
     navigate('system', 'account');
   }, [cloudAccounts.activeAccount, navigate]);
-  // One billing read per signed-in account feeds the Billing tab, the Wingman Cloud surfaces and the PRO badge.
+  // One billing read per signed-in account feeds the Billing tab, the Wingman Pro surfaces and the PRO badge.
   useAppBillingLoader(cloudAccounts.activeAccountId, online);
   // Signed out, the Account page shows its sign-in form on the same route and lands on Billing afterwards.
   const openBilling = useMemo(() => (OFFICIAL_BUILD ? () => navigate('system', 'account', 'billing') : undefined), [navigate]);

@@ -14,7 +14,7 @@ export interface WingmanCloud extends WingmanCloudState {
 }
 
 /**
- * Wingman Cloud's usage and unavailable reason for the Wingman surfaces, from the service's Wingman status and
+ * Wingman Pro's usage and unavailable reason for the Wingman surfaces, from the service's Wingman status and
  * the app's billing state. Asks who is signed in once the service lists a cloud provider.
  */
 export function useWingmanCloud(enabled: boolean, status: WingmanStatus | null): WingmanCloud {

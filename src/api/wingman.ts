@@ -22,7 +22,7 @@ export interface WingmanProvider {
   allowance?: WingmanAllowance | null;
 }
 
-/** Wingman Cloud allowance: the share used this period, as nexus-api reports it. */
+/** Wingman Pro allowance: the share used this period, as nexus-api reports it. */
 export interface WingmanAllowance {
   /** Integer in [0, 100]. */
   usedPercent: number;
@@ -57,7 +57,7 @@ export interface WingmanStatus {
   providers: WingmanProvider[];
   /** The ask the service is working on right now, set until it finishes. */
   pending?: WingmanPending | null;
-  /** Why available is false (disabled, provider_unavailable, runtime_not_installed, runtime_installing, runtime_starting, runtime_error, model_downloading, no_model, or a Wingman Cloud code: signed_out, not_entitled, allowance_exhausted, ai_disabled, offline); null when available. */
+  /** Why available is false (disabled, provider_unavailable, runtime_not_installed, runtime_installing, runtime_starting, runtime_error, model_downloading, no_model, or a Wingman Pro code: signed_out, not_entitled, allowance_exhausted, ai_disabled, offline); null when available. */
   reason?: string | null;
 }
 

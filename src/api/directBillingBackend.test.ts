@@ -114,6 +114,14 @@ describe('directBillingBackend', () => {
     });
   });
 
+  it('frames a form only from the api it is configured for', async () => {
+    const backend = await freshBackend();
+    expect(backend.allowsEmbedOrigin(new URL(BASE).origin)).toBe(true);
+    for (const origin of ['https://evil.example', `${new URL(BASE).origin}.evil.example`, 'http://localhost:3000', 'http://127.0.0.1:3000']) {
+      expect(backend.allowsEmbedOrigin(origin)).toBe(new URL(BASE).origin === origin);
+    }
+  });
+
   it('keeps the api machine code of a refusal', async () => {
     route(() => json(409, { code: 'already_subscribed', message: 'Already subscribed' }));
     const backend = await freshBackend();

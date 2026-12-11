@@ -32,6 +32,10 @@ const SURFACE = 'app';
 const EMBEDDED = DEV_TOOLS || INTERNAL_ALPHA;
 const NO_EMBED: BillingResult<never> = { ok: false, status: 0, code: 'embedded_unavailable' };
 
+// The one origin a form is framed from. A dev-tools build may also run against a cloud API on this machine.
+const CLOUD_API_ORIGIN = 'https://api.hellonexus.com';
+const LOCAL_API_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
 export const localBillingBackend: BillingBackend = {
   surface: SURFACE,
 
@@ -60,6 +64,8 @@ export const localBillingBackend: BillingBackend = {
   paymentMethodEmbedded: async () => (EMBEDDED
     ? call<BillingEmbedSession>('/payment-method', 'POST', { surface: SURFACE, ui: 'embedded' })
     : NO_EMBED),
+
+  allowsEmbedOrigin: origin => origin === CLOUD_API_ORIGIN || (DEV_TOOLS && LOCAL_API_ORIGIN.test(origin)),
 
   listInvoices: async () => {
     const res = await call<{ invoices: BillingInvoice[] }>('/invoices', 'GET');

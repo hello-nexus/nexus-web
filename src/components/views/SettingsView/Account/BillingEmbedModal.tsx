@@ -89,6 +89,7 @@ export function BillingEmbedModal({ embed, controller }: BillingEmbedModalProps)
           src={embed.src}
           title={title}
           allow="payment"
+          referrerPolicy="no-referrer"
         />
       </div>
       {error && <InlineError>{error}</InlineError>}

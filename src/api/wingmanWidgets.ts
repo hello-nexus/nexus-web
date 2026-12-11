@@ -1,4 +1,4 @@
-// Widgets Wingman Cloud authored. The service owns the files and the approvals;
+// Widgets Wingman Pro authored. The service owns the files and the approvals;
 // this client lists them, grants or revokes per-widget access, and forwards
 // their runtime errors so the model can read them back.
 

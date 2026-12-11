@@ -40,7 +40,7 @@ interface WingmanCloudNoticeProps {
   variant?: 'notice' | 'card';
 }
 
-/** Why Wingman Cloud cannot run right now, with the way to fix it. */
+/** Why Wingman Pro cannot run right now, with the way to fix it. */
 export function WingmanCloudNotice({ unavailable, onOpenBilling, subscribe, variant = 'notice' }: WingmanCloudNoticeProps) {
   const { t, language } = useTranslation();
   const { dateFormat } = useUnitPrefs();
@@ -78,7 +78,7 @@ export function WingmanCloudNotice({ unavailable, onOpenBilling, subscribe, vari
   );
 }
 
-/** One line beside the Wingman page tabs: the share of the Wingman Cloud allowance used and when it resets. */
+/** One line beside the Wingman page tabs: the share of the Wingman Pro allowance used and when it resets. */
 export function WingmanCloudUsageSummary({ usage, className }: { usage: WingmanCloudUsageView; className?: string }) {
   const { t, language } = useTranslation();
   const { dateFormat } = useUnitPrefs();

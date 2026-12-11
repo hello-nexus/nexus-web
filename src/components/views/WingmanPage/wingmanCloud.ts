@@ -2,12 +2,12 @@ import type { WingmanStatus } from '../../../api/wingman';
 import type { BillingConfigPlan, BillingMe } from '../../../api/billingBackend';
 import { LOCAL_PROVIDER_IDS } from './premiumProvider';
 
-/** Why the Wingman Cloud provider cannot run, as the service and nexus-api name it. */
+/** Why the Wingman Pro provider cannot run, as the service and nexus-api name it. */
 export type WingmanCloudReason = 'signed_out' | 'not_entitled' | 'allowance_exhausted' | 'ai_disabled' | 'offline';
 
 const REASONS: readonly string[] = ['signed_out', 'not_entitled', 'allowance_exhausted', 'ai_disabled', 'offline'];
 
-/** The plan feature that grants Wingman Cloud. */
+/** The plan feature that grants Wingman Pro. */
 export const WINGMAN_CLOUD_FEATURE = 'wingman_cloud';
 
 export interface WingmanCloudUsageView {
@@ -60,7 +60,7 @@ function usageOf(status: WingmanStatus | null, me: BillingMe | null): WingmanClo
 }
 
 /**
- * Wingman Cloud's usage and why it cannot run, from whichever source has it: the service's Wingman status
+ * Wingman Pro's usage and why it cannot run, from whichever source has it: the service's Wingman status
  * comes first (its reason and the provider's allowance are what the provider last saw), the account's billing
  * state fills in.
  */
@@ -94,7 +94,7 @@ const OFFER_REASONS: readonly string[] = ['not_entitled', 'allowance_exhausted']
 
 /**
  * The plan a blocked notice can subscribe to in one click, or null. Only for an account that may subscribe,
- * and only when exactly one plan carries Wingman Cloud: with a choice to make, the Billing tab is the place.
+ * and only when exactly one plan carries Wingman Pro: with a choice to make, the Billing tab is the place.
  */
 export function wingmanCloudOffer(me: BillingMe, plans: readonly BillingConfigPlan[], reason: WingmanCloudNoticeReason): BillingConfigPlan | null {
   if (!me.canSubscribe || !OFFER_REASONS.includes(reason)) return null;

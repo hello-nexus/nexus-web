@@ -16,8 +16,8 @@ interface WingmanCloudGateProps {
 }
 
 /**
- * Why Wingman Cloud cannot run, with the shortest way out: Subscribe goes straight to Stripe Checkout when
- * the account may subscribe and one plan carries Wingman Cloud, and a checkout already open in the browser
+ * Why Wingman Pro cannot run, with the shortest way out: Subscribe goes straight to Stripe Checkout when
+ * the account may subscribe and one plan carries Wingman Pro, and a checkout already open in the browser
  * shows its wait here. Everything else falls back to the plain notice.
  */
 export function WingmanCloudGate({ unavailable, onOpenBilling, variant }: WingmanCloudGateProps) {

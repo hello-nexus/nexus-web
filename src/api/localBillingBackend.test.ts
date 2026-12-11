@@ -101,6 +101,25 @@ describe('localBillingBackend', () => {
     build.devTools = true;
   });
 
+  it('frames a form only from the cloud API, and from this machine only in a dev-tools build', async () => {
+    const origins = ['https://api.hellonexus.com', 'http://localhost:3000', 'http://127.0.0.1:3000', 'http://localhost'];
+    const allowedIn = async (devTools: boolean, internalAlpha: boolean) => {
+      vi.resetModules();
+      build.devTools = devTools;
+      build.internalAlpha = internalAlpha;
+      const { localBillingBackend: backend } = await import('./localBillingBackend');
+      return origins.filter(origin => backend.allowsEmbedOrigin(origin));
+    };
+    expect(await allowedIn(false, true)).toEqual(['https://api.hellonexus.com']);
+    expect(await allowedIn(false, false)).toEqual(['https://api.hellonexus.com']);
+    expect(await allowedIn(true, false)).toEqual(origins);
+
+    const { localBillingBackend: backend } = await import('./localBillingBackend');
+    for (const origin of ['https://evil.example', 'https://api.hellonexus.com.evil.example', 'http://api.hellonexus.com', 'https://localhost:3000', 'http://localhost.evil.example', 'http://localhost:3000.evil.example']) {
+      expect(backend.allowsEmbedOrigin(origin)).toBe(false);
+    }
+  });
+
   it('keeps the machine code of a refusal, the api\'s or the service\'s own', async () => {
     answer(400, { code: 'terms_outdated', message: 'Terms changed' });
     expect(await localBillingBackend.checkout('pro', 'v1')).toEqual({ ok: false, status: 400, code: 'terms_outdated' });

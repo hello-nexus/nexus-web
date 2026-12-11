@@ -30,6 +30,7 @@ vi.mock('../../../api/localBillingBackend', () => ({
     getConfig: async () => backend.config,
     checkout: (...args: unknown[]) => backend.checkout(...args),
     checkoutEmbedded: (...args: unknown[]) => backend.checkoutEmbedded(...args),
+    allowsEmbedOrigin: (origin: string) => origin === 'https://api.hellonexus.com',
     openHosted: (...args: unknown[]) => backend.openHosted(...args),
     openDocument: (...args: unknown[]) => backend.openDocument(...args),
   },
@@ -109,7 +110,7 @@ describe('WingmanCloudGate', () => {
     await act(async () => { fireEvent.click(subscribeButton() as HTMLElement); });
 
     expect(backend.checkoutEmbedded).toHaveBeenCalledExactlyOnceWith('pro', BILLING_CONFIG.termsVersion);
-    expect(document.querySelector('iframe')?.getAttribute('src')).toBe('https://api.hellonexus.com/billing/embed#cs=cs_test_secret');
+    expect(document.querySelector('iframe')?.getAttribute('src')).toBe(`https://api.hellonexus.com/billing/embed?parent=${encodeURIComponent(window.location.origin)}#cs=cs_test_secret`);
     expect(backend.openHosted).not.toHaveBeenCalled();
     expect(screen.queryByText('account.billing.wait.title')).toBeNull();
     expect(subscribeButton()).not.toBeNull();

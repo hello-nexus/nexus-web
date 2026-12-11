@@ -30,6 +30,7 @@ const BUILD_TIMEOUT_MS = 20000;
 
 const DEFAULT_API = 'https://api.hellonexus.com';
 const BASE = import.meta.env.VITE_API_URL ?? DEFAULT_API;
+const API_ORIGIN = new URL(BASE).origin;
 
 const REFRESH_STORAGE_KEY = 'nexus_direct_refresh_token';
 const RECOVERY_GRANT_STORAGE_KEY = 'nexus_direct_recovery_grant';
@@ -719,6 +720,9 @@ export const directBillingBackend: BillingBackend = {
 
   paymentMethodEmbedded: async () =>
     toBillingResult<BillingEmbedSession>(await authedRequest('/billing/payment-method', 'POST', { json: { surface: BILLING_SURFACE, ui: 'embedded' } })),
+
+  // The api this build is configured for is the only place a form is framed from.
+  allowsEmbedOrigin: origin => origin === API_ORIGIN,
 
   listInvoices: async () => {
     const res = await authedRequest('/billing/invoices', 'GET');

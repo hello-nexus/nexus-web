@@ -109,6 +109,8 @@ export interface BillingBackend {
   paymentMethod(): Promise<BillingResult<BillingUrl>>;
   /** The card change as a form to frame in this page. */
   paymentMethodEmbedded(): Promise<BillingResult<BillingEmbedSession>>;
+  /** Whether a form may be framed from this origin: only the cloud API this backend is configured for. */
+  allowsEmbedOrigin(origin: string): boolean;
   /** Null when the request failed. */
   listInvoices(): Promise<BillingInvoice[] | null>;
   /** Sends the user to a Stripe-hosted page: the system browser in the app, this tab on the website. */

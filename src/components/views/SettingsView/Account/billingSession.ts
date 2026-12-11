@@ -186,9 +186,9 @@ export function createBillingSession(backend: BillingBackend): BillingSession {
     return { ok: true, mode: 'hosted' };
   };
 
-  // The form in this page first. An api that cannot serve the form (it says so, answers one that cannot be
-  // framed, or refuses the request without a reason, as one that does not know the mode yet does) gets the
-  // hosted page, with nothing shown about the detour.
+  // The form in this page first. An api that cannot serve the form (it says so, answers a page that is not
+  // on the cloud API's own origin, or refuses the request without a reason, as one that does not know the
+  // mode yet does) gets the hosted page, with nothing shown about the detour.
   const start = async (
     embedded: (on: BillingOn) => Promise<BillingResult<BillingEmbedSession>>,
     hosted: (on: BillingOn) => Promise<BillingResult<BillingUrl>>,
@@ -202,7 +202,7 @@ export function createBillingSession(backend: BillingBackend): BillingSession {
       const res = await embedded(access);
       if (started !== generation) return null;
       if (!res.ok && res.code !== null && res.code !== EMBEDDED_UNAVAILABLE) return failure(res, kind);
-      const frame = res.ok ? billingEmbedFrame(res.data) : null;
+      const frame = res.ok ? billingEmbedFrame(res.data, backend.allowsEmbedOrigin, window.location.origin) : null;
       if (!frame) return await startHosted(hosted, kind, started);
       patch(on => ({ ...on, timedOut: false, waiting: null, embed: { ...frame, kind, plan, baseline: on.me } }));
       return { ok: true, mode: 'embedded' };

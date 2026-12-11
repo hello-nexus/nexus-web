@@ -46,7 +46,7 @@ interface AccountBillingSectionProps {
 
 /**
  * The subscription page body, shared by the in-app Account > Billing tab and the website's /account/billing:
- * status, Wingman Cloud usage, the plans on offer (Subscribe goes straight to Stripe Checkout, the agreement
+ * status, Wingman Pro usage, the plans on offer (Subscribe goes straight to Stripe Checkout, the agreement
  * line under it standing in for a consent step), and invoices.
  */
 export function AccountBillingSection({ backend, billing, controller, checkoutReturn = null, dateFormat = 'system' }: AccountBillingSectionProps) {
