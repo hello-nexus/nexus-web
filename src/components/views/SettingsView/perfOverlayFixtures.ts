@@ -68,7 +68,7 @@ export const PRESETS: PerfOverlayPreset[] = [
 ];
 
 export const stateOf = (patch: Partial<PerfOverlayState> = {}): PerfOverlayState => ({
-  supported: true, captureExclusionSupported: true, enabled: true,
+  supported: true, captureExclusionSupported: true, mode: 'always',
   displayId: '', hideFromCapture: false, corner: 'top-left', offsetX: 0, offsetY: 0, scalePercent: 100,
   preset: 'standard',
   ...baseLook,

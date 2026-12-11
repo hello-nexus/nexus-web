@@ -71,8 +71,7 @@ export function PerfOverlayModal({ open, onClose, api, serviceOnline }: ModalPro
   const [resetFailed, setResetFailed] = useState(false);
   const [resetting, setResetting] = useState(false);
   const onSelectPreset = useCallback((id: string) => { void apply({ preset: id }); }, [apply]);
-  const turnOverlayOn = useCallback(() => { void apply({ enabled: true }); }, [apply]);
-  usePerfOverlayEditing(open, serviceOnline, state ? state.enabled : null, turnOverlayOn);
+  usePerfOverlayEditing(open, serviceOnline);
   const { sources } = usePerfOverlaySources(open, serviceOnline);
 
   // A draft lives exactly as long as its gesture: its own release clears it, and each control clears it on unmount.

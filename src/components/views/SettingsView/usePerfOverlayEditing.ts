@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { setPerfOverlayEditing } from '../../../api/perfOverlay';
 
 /** The service drops the lease after a longer silence than this. */
@@ -11,12 +11,8 @@ export function newEditingClientId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
-/** Holds the editing lease while the modal is open and visible (renewed on a heartbeat, released on hide, close and unmount), and switches the overlay on once per open. */
-export function usePerfOverlayEditing(
-  open: boolean, serviceOnline: boolean, enabled: boolean | null, turnOn: () => void,
-): void {
-  const turnedOnRef = useRef(false);
-
+/** Holds the editing lease while the modal is open and visible (renewed on a heartbeat, released on hide, close and unmount). */
+export function usePerfOverlayEditing(open: boolean, serviceOnline: boolean): void {
   useEffect(() => {
     if (!open || !serviceOnline) return;
     let client = newEditingClientId();
@@ -51,11 +47,4 @@ export function usePerfOverlayEditing(
       release();
     };
   }, [open, serviceOnline]);
-
-  useEffect(() => {
-    if (!open) { turnedOnRef.current = false; return; }
-    if (!serviceOnline || enabled === null || turnedOnRef.current) return;
-    turnedOnRef.current = true;
-    if (!enabled) turnOn();
-  }, [open, serviceOnline, enabled, turnOn]);
 }
