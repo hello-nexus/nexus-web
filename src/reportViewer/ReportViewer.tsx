@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { LayoutDashboard } from 'lucide-react';
 import { NexusMark } from '../components/icons/NexusBrand';
 import { SystemSpecsPanel } from '../components/common/SystemSpecsPanel/SystemSpecsPanel';
@@ -12,11 +12,17 @@ import { localizeNumbers } from '../lib/units';
 import { formatDateTimeWithYear, reportTickFormat } from '../panel/widgets/frames/framesFormat';
 import { REPORT_TICKS } from '../panel/widgets/frames/reportCharts';
 import { SessionCaptureBody } from '../panel/widgets/frames/SessionCaptureBody';
+import { ProcessDetailView, buildUsageTiles } from '../panel/widgets/monitoring/page/ProcessDetailView';
+import { ProcessListSection } from '../panel/widgets/monitoring/page/ProcessListSection';
+import { ROW_VALUE_RATE_MIN_WIDTH } from '../panel/widgets/monitoring/page/tabChipValue';
+import { formatRate } from '../panel/widgets/monitoring/page/shared';
+import { formatMemoryMb } from '../lib/formatMemory';
 import { MetricHistorySection } from '../panel/widgets/monitoring/page/MetricHistorySection';
 import { resolveSelectedFrame, type FanRoleMap, type HistoryMetric } from '../panel/widgets/monitoring/page/metricHistoryHelpers';
 import type { MetricHistorySeries } from '../api/monitoringHistory';
 import type { ReportMonitoring } from './payload';
 import type { ReportPayload, ReportSpecs } from './payload';
+import { appUsageValues, appWindowStats, fillReportAppGaps, appsInWindow, memoryTotalMbOf } from './reportApps';
 import { unpackMonitoring } from './historyPack';
 import { staticHistory, useReportViewport, type ReportViewport } from './staticHistory';
 import { gpuComponentsOf, monitoringViewerTabs } from './viewerTabs';
@@ -106,6 +112,7 @@ function SummaryTab({ payload, specs }: { payload: ReportPayload; specs: ReportS
 }
 
 const FPS_SERIES_ID = 'fps';
+const USAGE_SORT = 'usage' as const;
 
 function MonitoringTab({ metric, payload, monitoring, viewport }: { metric: HistoryMetric; payload: ReportPayload; monitoring: ReportMonitoring; viewport: ReportViewport }) {
   const { t } = useTranslation();
@@ -124,20 +131,52 @@ function MonitoringTab({ metric, payload, monitoring, viewport }: { metric: Hist
     () => new Map(monitoring.fanRoles.map(f => [f.id, { role: f.role, name: f.name }])),
     [monitoring.fanRoles],
   );
+  // The page gap-fills every app window once per response; the file holds the raw points.
+  const filledApps = useMemo(
+    () => Object.fromEntries(Object.entries(monitoring.apps).map(([k, list]) => [k, list!.map(a => ({ ...a, points: fillReportAppGaps(a.points) }))])) as ReportMonitoring['apps'],
+    [monitoring.apps],
+  );
   const appsWindow = useMemo(
-    () => ({ apps: monitoring.apps[metric] ?? [], loading: false, supported: true, mocked: false, ready: true }),
-    [monitoring.apps, metric],
+    () => ({ apps: filledApps[metric] ?? [], loading: false, supported: true, mocked: false, ready: true }),
+    [filledApps, metric],
   );
 
-  // A click pins the snapshot line, as on the page; the report has no live edge to fall back to.
+  // A click pins the frame, as on the page; a pin that leaves the viewed window is forgotten, as there.
   const [clickedFrameMs, setClickedFrameMs] = useState<number | null>(null);
-  const { selectedFrameMs } = resolveSelectedFrame(clickedFrameMs, history.domain);
+  const { selectedFrameMs, isPinned } = resolveSelectedFrame(clickedFrameMs, history.domain);
+  if (clickedFrameMs !== null && !isPinned) setClickedFrameMs(null);
+  const clearSnapshot = useCallback(() => setClickedFrameMs(null), []);
+
+  const processItems = useMemo(
+    () => appsInWindow(appsWindow.apps, history.domain, selectedFrameMs, payload.gameName),
+    [appsWindow.apps, history.domain, selectedFrameMs, payload.gameName],
+  );
+  const [selectedApp, setSelectedApp] = useState<string | null>(null);
+  const selectApp = useCallback((name: string) => setSelectedApp(prev => (prev === name ? null : name)), []);
+  const memoryTotalMb = useMemo(() => memoryTotalMbOf(specs?.memory), [specs?.memory]);
+  const numberFormat = payload.prefs.numberFormat;
+  const formatValue = useMemo(() => {
+    if (metric === 'memory') return (v: number) => formatMemoryMb(v, numberFormat);
+    if (metric === 'storage' || metric === 'network') return (v: number) => formatRate(v, numberFormat);
+    return (v: number) => localizeNumbers(`${Math.round(v)}%`, numberFormat);
+  }, [metric, numberFormat]);
 
   // The page's title row names the hardware on CPU, GPU and Memory, and the tab itself on the rest.
   const title = metric === 'cpu' ? (specs?.cpu ?? '')
     : metric === 'gpu' ? (resolvePrimaryGpu(gpuComponents, monitoring.primaryGpu)?.name ?? '')
     : metric === 'memory' ? (specs?.memory ?? '')
     : t(metric === 'storage' ? 'monitoring.tab.storage' : 'monitoring.tab.network');
+
+  const detail = useMemo(() => {
+    if (!selectedApp) return null;
+    const app = appsWindow.apps.find(a => a.name === selectedApp);
+    const stats = app ? appWindowStats(app.points, history.domain) : null;
+    return {
+      tiles: buildUsageTiles(appUsageValues(filledApps, selectedApp, selectedFrameMs), metric, t, numberFormat),
+      chart: stats && stats.points.length >= 2 ? stats : null,
+      info: monitoring.appInfo?.[selectedApp] ?? null,
+    };
+  }, [selectedApp, appsWindow.apps, filledApps, monitoring.appInfo, history.domain, selectedFrameMs, metric, t, numberFormat]);
 
   return (
     <div className={monitoringStyles.metricLayout}>
@@ -156,15 +195,43 @@ function MonitoringTab({ metric, payload, monitoring, viewport }: { metric: Hist
           fanRoles={fanRoles}
           selectedFrameMs={selectedFrameMs}
           onGraphClick={setClickedFrameMs}
-          selectedAppName={null}
-          memoryTotalMb={null}
+          selectedAppName={selectedApp}
+          memoryTotalMb={memoryTotalMb}
           onEventClick={noop}
           renderEventTooltip={noEventTooltip}
           fpsOverlayEnabled
           fpsSessions={monitoring.fpsSessions}
           sessionWindow
         />
+        {processItems.length > 0 && (
+          <div className={monitoringStyles.listScroll}>
+            <ProcessListSection
+              items={processItems}
+              formatValue={formatValue}
+              rankResetKey={`${metric}:${history.viewportGeneration}`}
+              valueMinWidth={metric === 'storage' || metric === 'network' ? ROW_VALUE_RATE_MIN_WIDTH : undefined}
+              onSelectProcess={selectApp}
+              selectedProcessName={selectedApp}
+              showChevron={false}
+              fixedSort={USAGE_SORT}
+              snapshotAtMs={isPinned ? selectedFrameMs : null}
+              onClearSnapshot={clearSnapshot}
+            />
+          </div>
+        )}
       </div>
+      {selectedApp && detail && (
+        <div className={monitoringStyles.metricDetail}>
+          <ProcessDetailView
+            name={selectedApp}
+            onClose={() => setSelectedApp(null)}
+            tiles={detail.tiles}
+            chart={detail.chart}
+            info={detail.info}
+            valueFormat={formatValue}
+          />
+        </div>
+      )}
     </div>
   );
 }

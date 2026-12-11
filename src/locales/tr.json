@@ -1786,6 +1786,8 @@
   "devices.qseries.sleepWithHost": "PC uykuda veya kapalıyken ekranı kapat",
   "devices.qseries.troubleshoot.connection": "Sorun giderme",
   "devices.qseries.troubleshoot.mismatch": "Ekran eşleşmiyor mu? Sorun giderme",
+  "devices.qseries.unauthorized.hint": "Q-Series panel USB üzerinden bağlı ancak bu bilgisayarın bağlantısını reddediyor. Bağlantıyı onar yeniden dener.",
+  "devices.qseries.unauthorized.title": "Panel bu bilgisayarı kabul etmiyor",
   "devices.qseries.unresponsive.cta": "Bağlantıyı onar",
   "devices.qseries.unresponsive.hint": "Q-Series panel USB üzerinden bağlı ancak yanıt vermiyor. Nexus bağlantıyı otomatik olarak yeniden deniyor.",
   "devices.qseries.unresponsive.title": "Panel yanıt vermiyor",

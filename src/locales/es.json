@@ -1786,6 +1786,8 @@
   "devices.qseries.sleepWithHost": "Apagar la pantalla cuando el PC esté en reposo o apagado",
   "devices.qseries.troubleshoot.connection": "Solución de problemas",
   "devices.qseries.troubleshoot.mismatch": "¿La pantalla no coincide? Solución de problemas",
+  "devices.qseries.unauthorized.hint": "El panel Q-Series está conectado por USB pero rechaza la conexión de este PC. Reparar conexión lo intenta de nuevo.",
+  "devices.qseries.unauthorized.title": "El panel no acepta este PC",
   "devices.qseries.unresponsive.cta": "Reparar conexión",
   "devices.qseries.unresponsive.hint": "El panel Q-Series está conectado por USB pero no responde. Nexus está reintentando la conexión automáticamente.",
   "devices.qseries.unresponsive.title": "El panel no responde",
