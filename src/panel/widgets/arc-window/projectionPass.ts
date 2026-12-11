@@ -19,6 +19,7 @@ uniform float uVertical;
 uniform vec4 uBounds;
 uniform float uExposure;
 uniform float uFilmic;
+uniform vec3 uTrim;
 varying vec2 vUv;
 
 vec3 acesFilm(vec3 x) {
@@ -49,6 +50,34 @@ void main() {
     pt = mix(vec3(lateral, c.y * uSize.y, depth), vec3(c.x * uSize.x, lateral, depth), uVertical);
   }
   vec3 hdr = texture2D(uEyeImage, imageCoord(pt, uEye)).rgb;
+
+  // A display pixel the eye cannot see the front of (the bulge turns the far part of the display away from it), or whose
+  // ray, once through the surface, would leave through the surface again, has no room behind it: it shows the frame's
+  // trim, never what lies outside the frame.
+  if (abs(uCurve) > 1e-4) {
+    float radius = mix(uSize.x, uSize.y, uVertical) / uCurve;
+    vec3 d = normalize(pt - uEye);
+    float a = mix(pt.x, pt.y, uVertical);
+    float phi = atan(a, pt.z + radius);
+    vec3 outward = mix(vec3(sin(phi), 0.0, cos(phi)), vec3(0.0, sin(phi), cos(phi)), uVertical);
+    float facing = dot(outward, -d);
+    float hide = 1.0 - smoothstep(0.0, 0.06, facing);
+    vec2 q = vec2(mix(d.x, d.y, uVertical), d.z);
+    float s2 = -2.0 * (a * q.x + (pt.z + radius) * q.y) / dot(q, q);
+    if (s2 > 0.0) {
+      float a2 = a + q.x * s2;
+      float z2 = pt.z + d.z * s2;
+      float b2 = mix(pt.y + d.y * s2, pt.x + d.x * s2, uVertical);
+      float halfB = mix(uSize.y, uSize.x, uVertical) * 0.5;
+      float phi2 = atan(a2, z2 + radius);
+      float inCap = step(abs(phi2), uCurve * 0.5) * step(abs(b2), halfB);
+      hide = max(hide, inCap * smoothstep(0.0, 0.03, s2));
+    }
+    // The trim has a grain along its length and a soft light across it, so a hidden stretch reads as wood, not a fill.
+    float grain = 0.85 + 0.3 * fract(sin(dot(floor(vec2(a * 7.0, mix(pt.y, pt.x, uVertical) * 90.0)), vec2(12.9898, 78.233))) * 43758.5453);
+    float across = 0.8 + 0.4 * smoothstep(-1.0, 1.0, sin(a * 1.3 + 0.6));
+    hdr = mix(hdr, uTrim * grain * across, hide);
+  }
 
   // Filmic tone map, a touch of lift in the shadows, then the display's gamma.
   vec3 col = mix(clamp(hdr * uExposure, 0.0, 1.0), acesFilm(hdr * uExposure), uFilmic);
@@ -84,6 +113,7 @@ export function createProjectionPass(): ProjectionPass {
       uBounds: { value: new Vector4(-1, 1, -1, 1) },
       uExposure: { value: 0.72 },
       uFilmic: { value: 1 },
+      uTrim: { value: new Vector3(0.1, 0.055, 0.028) },
     },
   });
   const geometry = new PlaneGeometry(2, 2);

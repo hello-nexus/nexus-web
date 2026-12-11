@@ -67,8 +67,8 @@ void main() {
   float grain = vnoise3(vLocal * 9.0) * 0.6 + vnoise3(vLocal * 31.0) * 0.4;
   float grainAmt = 0.07 * (1.0 - smoothstep(0.02, 0.07, px));
   float sill = smoothstep(0.55, 0.8, N.y);
-  vec3 plaster = vec3(0.74, 0.66, 0.58);
-  vec3 wood = vec3(0.34, 0.20, 0.11) * (0.85 + 0.3 * vnoise3(vec3(vLocal.x * 3.0, vLocal.y * 40.0, vLocal.z * 40.0)));
+  vec3 plaster = vec3(0.50, 0.31, 0.18);
+  vec3 wood = vec3(0.40, 0.24, 0.13) * (0.85 + 0.3 * vnoise3(vec3(vLocal.x * 3.0, vLocal.y * 40.0, vLocal.z * 40.0)));
   vec3 albedo = mix(plaster, wood, sill) * (1.0 + (grain - 0.5) * grainAmt * 2.0);
 
   // Light from the outside gathers toward the outer opening and falls off toward the display.

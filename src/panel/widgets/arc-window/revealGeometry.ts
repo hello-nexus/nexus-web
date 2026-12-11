@@ -13,6 +13,12 @@ import { cylinderPoint, type WindowParams } from './curvedWindow';
 // Every face is drawn from the side a ray reaches it, from inside the opening; the shell's outer face and its back are
 // never drawn, so nothing is ever between an eye and the display's surface. Behind the shell is the room.
 
+/** The frame's back edge: a closed loop of points, counter-clockwise from the front, and where each of the four sides (bottom, right, top, left) starts in it. */
+export interface OpeningLoop {
+  points: Array<[number, number, number]>;
+  sideStarts: number[];
+}
+
 export type RevealGeometryParams = Pick<WindowParams, 'widthIn' | 'heightIn' | 'curveRad' | 'mount'>;
 
 /** Steps along the curved axis and across a thin face. */
@@ -47,6 +53,33 @@ const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const norm = (a: V): V => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+/**
+ * The frame's back edge as a closed loop, counter-clockwise seen from the front: the display's border moved `t` inches
+ * toward the cylinder's axis. The room's walls start exactly on this loop.
+ */
+export function frameBackLoop(p: RevealGeometryParams, depthIn: number): OpeningLoop {
+  const t = Math.max(0.01, depthIn);
+  const points: Array<[number, number, number]> = [];
+  const sideStarts: number[] = [];
+  const vertical = p.mount === 'vertical';
+  // The four sides in walking order: bottom, right, top, left; each runs its corner to the next, without repeating it.
+  const sides: Array<{ n: number; at: (f: number) => [number, number] }> = [
+    { n: vertical ? 8 : ARC_STEPS, at: f => [f, 0] },
+    { n: vertical ? ARC_STEPS : 8, at: f => [1, f] },
+    { n: vertical ? 8 : ARC_STEPS, at: f => [1 - f, 1] },
+    { n: vertical ? ARC_STEPS : 8, at: f => [0, 1 - f] },
+  ];
+  for (const side of sides) {
+    sideStarts.push(points.length);
+    for (let i = 0; i < side.n; i++) {
+      const [u, v] = side.at(i / side.n);
+      const q = cylinderPoint(u, v, p);
+      points.push(inward(p, [q.x, q.y, q.z], t));
+    }
+  }
+  return { points, sideStarts };
+}
 
 /** The jambs as raw buffers, in the display frame with the display's apex at the origin. */
 export function revealBuffers(p: RevealGeometryParams, depthIn: number): RevealBuffers {

@@ -3,7 +3,7 @@ import { viewBounds, type Vec3, type WindowParams } from './curvedWindow';
 import { StreamStats } from './streamStats';
 import { createProjectionPass } from './projectionPass';
 import { createRevealMaterial, setRevealLight } from './revealMaterial';
-import { revealGeometry } from './revealGeometry';
+import { frameBackLoop, revealGeometry } from './revealGeometry';
 import { SCENE_EYE_HEIGHT, SCENE_UNITS_PER_INCH, type WindowScene } from './windowScene';
 
 // The near plane sits well inside the closest the eye can come to any reveal surface (the viewing distance is at
@@ -136,6 +136,7 @@ export function createArcWindowRenderer(canvas: HTMLCanvasElement, initialScene:
       const key = `${params.widthIn}|${params.heightIn}|${params.curveRad}|${params.mount}|${reveal}`;
       if (key !== revealKey) {
         revealKey = key;
+        windowScene.setOpening?.(frameBackLoop(params, reveal));
         revealMesh.geometry.dispose();
         revealMesh.geometry = revealGeometry(params, reveal);
         revealMaterial.uniforms.uDepthIn.value = reveal;
@@ -203,6 +204,7 @@ export function createArcWindowRenderer(canvas: HTMLCanvasElement, initialScene:
       windowScene.build(worldRoot);
       pass.setLook(windowScene.look ?? { exposure: 0.72, filmic: true });
       setRevealLight(revealMaterial, windowScene.light);
+      revealKey = '';
       dirty = true;
     },
     setParams(next, eyeSmoothMs = 0) { params = next; smoothMs = eyeSmoothMs; dirty = true; },

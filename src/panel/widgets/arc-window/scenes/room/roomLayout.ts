@@ -6,11 +6,12 @@ import { MeshBuilder, place, rng, type Albedo, type Rgb } from './meshBuilder';
 // A small, warmly lit room, built from rounded primitives in inches. Its front plane is z = 0, where the window's
 // opening is; the room runs back to z = -DEPTH. Everything near the opening shifts strongly with the eye.
 
-export const ROOM = { halfW: 6.5, floorY: -3.9, ceilY: 3.9, depth: 8 } as const;
+// `splay` is where the funnel from the window's opening ends and the room's own walls begin.
+export const ROOM = { halfW: 6.5, floorY: -3.9, ceilY: 3.9, depth: 8, splay: 3.5 } as const;
 export const ROOM_BOX: Aabb = { min: [-ROOM.halfW, ROOM.floorY, -ROOM.depth], max: [ROOM.halfW, ROOM.ceilY, 0] };
 
 // Pattern ids the shader draws on top of the albedo.
-export const PAT = { none: 0, planks: 1, wallpaper: 2, rug: 3, wood: 4 } as const;
+export const PAT = { none: 0, planks: 1, wallpaper: 2, rug: 3, wood: 4, beams: 5 } as const;
 
 const C = {
   wallpaper: [0.88, 0.70, 0.56] as Rgb,
@@ -48,6 +49,7 @@ export interface Placed {
     catPivot: V3;
     windowRect: { x: number; y: number; w: number; h: number; z: number };
     rugCenter: [number, number];
+    pendant: V3;
   };
 }
 
@@ -61,30 +63,32 @@ export function buildRoom(): Placed {
   const { halfW, floorY, ceilY, depth } = ROOM;
   const height = ceilY - floorY;
 
+  const len = depth - ROOM.splay;
+  const zc = -(depth + ROOM.splay) / 2;
   // Shell: a floor, ceiling and three walls, finely enough tessellated that the baked light is smooth across them.
   const plane = (w: number, h: number, sx: number, sy: number) => new PlaneGeometry(w, h, sx, sy);
-  b.add(plane(2 * halfW, depth, 30, 20), place([0, floorY, -depth / 2], [-Math.PI / 2, 0, 0]), C.floor, PAT.planks);
-  b.add(plane(2 * halfW, depth, 14, 10), place([0, ceilY, -depth / 2], [Math.PI / 2, 0, 0]), C.ceiling);
+  b.add(plane(2 * halfW, len, 30, 20), place([0, floorY, zc], [-Math.PI / 2, 0, 0]), C.floor, PAT.planks);
+  b.add(plane(2 * halfW, len, 14, 10), place([0, ceilY, zc], [Math.PI / 2, 0, 0]), C.ceiling, PAT.beams);
   b.add(plane(2 * halfW, height, 30, 18), place([0, 0, -depth]), C.wallpaper, PAT.wallpaper);
-  b.add(plane(depth, height, 20, 18), place([-halfW, 0, -depth / 2], [0, Math.PI / 2, 0]), C.wallpaper, PAT.wallpaper);
-  b.add(plane(depth, height, 20, 18), place([halfW, 0, -depth / 2], [0, -Math.PI / 2, 0]), C.wallpaper, PAT.wallpaper);
+  b.add(plane(len, height, 12, 18), place([-halfW, 0, zc], [0, Math.PI / 2, 0]), C.wallpaper, PAT.wallpaper);
+  b.add(plane(len, height, 12, 18), place([halfW, 0, zc], [0, -Math.PI / 2, 0]), C.wallpaper, PAT.wallpaper);
 
   // Wainscot, chair rail, baseboard and crown: soft, thick trim that gives the walls a lower, calmer band.
   const wainH = 1.5;
   const wainY = floorY + wainH / 2;
   b.add(rbox(2 * halfW, wainH, 0.08, 0.03), place([0, wainY, -depth + 0.04]), C.wainscot, PAT.wood);
-  b.add(rbox(0.08, wainH, depth, 0.03), place([-halfW + 0.04, wainY, -depth / 2]), C.wainscot, PAT.wood);
-  b.add(rbox(0.08, wainH, depth, 0.03), place([halfW - 0.04, wainY, -depth / 2]), C.wainscot, PAT.wood);
+  b.add(rbox(0.08, wainH, len, 0.03), place([-halfW + 0.04, wainY, zc]), C.wainscot, PAT.wood);
+  b.add(rbox(0.08, wainH, len, 0.03), place([halfW - 0.04, wainY, zc]), C.wainscot, PAT.wood);
   const rail = floorY + wainH + 0.04;
   b.add(rbox(2 * halfW, 0.12, 0.16, 0.05), place([0, rail, -depth + 0.08]), C.trim, PAT.wood);
-  b.add(rbox(0.16, 0.12, depth, 0.05), place([-halfW + 0.08, rail, -depth / 2]), C.trim, PAT.wood);
-  b.add(rbox(0.16, 0.12, depth, 0.05), place([halfW - 0.08, rail, -depth / 2]), C.trim, PAT.wood);
+  b.add(rbox(0.16, 0.12, len, 0.05), place([-halfW + 0.08, rail, zc]), C.trim, PAT.wood);
+  b.add(rbox(0.16, 0.12, len, 0.05), place([halfW - 0.08, rail, zc]), C.trim, PAT.wood);
   b.add(rbox(2 * halfW, 0.22, 0.14, 0.05), place([0, floorY + 0.11, -depth + 0.07]), C.trim, PAT.wood);
-  b.add(rbox(0.14, 0.22, depth, 0.05), place([-halfW + 0.07, floorY + 0.11, -depth / 2]), C.trim, PAT.wood);
-  b.add(rbox(0.14, 0.22, depth, 0.05), place([halfW - 0.07, floorY + 0.11, -depth / 2]), C.trim, PAT.wood);
+  b.add(rbox(0.14, 0.22, len, 0.05), place([-halfW + 0.07, floorY + 0.11, zc]), C.trim, PAT.wood);
+  b.add(rbox(0.14, 0.22, len, 0.05), place([halfW - 0.07, floorY + 0.11, zc]), C.trim, PAT.wood);
   b.add(rbox(2 * halfW, 0.2, 0.2, 0.06), place([0, ceilY - 0.1, -depth + 0.1]), C.cream);
-  b.add(rbox(0.2, 0.2, depth, 0.06), place([-halfW + 0.1, ceilY - 0.1, -depth / 2]), C.cream);
-  b.add(rbox(0.2, 0.2, depth, 0.06), place([halfW - 0.1, ceilY - 0.1, -depth / 2]), C.cream);
+  b.add(rbox(0.2, 0.2, len, 0.06), place([-halfW + 0.1, ceilY - 0.1, zc]), C.cream);
+  b.add(rbox(0.2, 0.2, len, 0.06), place([halfW - 0.1, ceilY - 0.1, zc]), C.cream);
 
   // Window in the back wall: a deep frame, a sill, two curtains on a rod.
   const win = { x: 1.1, y: 0.55, w: 3.0, h: 2.7, z: -depth + 0.02 };
@@ -236,17 +240,24 @@ export function buildRoom(): Placed {
     }
   }
 
+  // A paper lantern hanging from the ceiling toward the front of the room: something to look at when looking up.
+  const pendant: V3 = [-0.8, ceilY - 1.7, -5.4];
+  em.add(new SphereGeometry(0.5, 16, 12), place(pendant, [0, 0, 0], [1, 1.15, 1]), [1.0, 0.78, 0.46]);
+  b.add(new CylinderGeometry(0.012, 0.012, 1.2, 4), place([pendant[0], ceilY - 0.6, pendant[2]]), [0.1, 0.07, 0.05]);
+  b.add(new CylinderGeometry(0.12, 0.12, 0.04, 10), place([pendant[0], ceilY - 0.02, pendant[2]]), C.trim);
+
   // Lights for the bake.
   const lampSamples: V3[] = [[bulb[0] + 0.18, bulb[1], bulb[2]], [bulb[0] - 0.18, bulb[1], bulb[2]], [bulb[0], bulb[1], bulb[2] + 0.18], [bulb[0], bulb[1], bulb[2] - 0.18], [bulb[0], bulb[1] + 0.12, bulb[2]]];
   const lampLights: BakeLight[] = [
     { samples: lampSamples, color: [1.0, 0.66, 0.38], intensity: 3.0, reach: 3.8 },
+    { samples: [pendant], color: [1.0, 0.7, 0.4], intensity: 1.6, reach: 3.4 },
     ...bulbs.map((p): BakeLight => ({ samples: [p], color: [1.0, 0.76, 0.46], intensity: 0.22, reach: 2.4 })),
   ];
   const winSamples: V3[] = [];
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) winSamples.push([win.x + (i - 1) * win.w * 0.4, win.y + (j - 1) * win.h * 0.4, win.z + 0.05]);
   const fillLights: BakeLight[] = [{ samples: winSamples, color: [0.3, 0.42, 0.95], intensity: 1.5, reach: 4.5, facing: [0, 0, 1] }];
 
-  return { catHull, builder: b, cat, emissive: em, lampLights, fillLights, anchors: { lampBulb: bulb, mug, bulbs, catPivot, windowRect: win, rugCenter: rug } };
+  return { catHull, builder: b, cat, emissive: em, lampLights, fillLights, anchors: { lampBulb: bulb, mug, bulbs, catPivot, windowRect: win, rugCenter: rug, pendant } };
 }
 
 /** A clay-style plant: a tapered pot, soil and rounded leaf blades fanned out. */

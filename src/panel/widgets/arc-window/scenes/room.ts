@@ -3,9 +3,12 @@ import {
   PlaneGeometry, RGBAFormat, ShaderMaterial, Sprite, SpriteMaterial, UnsignedByteType, Vector2, Vector3, type Object3D,
 } from 'three';
 import type { WindowScene } from '../windowScene';
-import { bakeLighting } from './room/bake';
+import { bakeLighting, type BakeLight } from './room/bake';
+import { buildFunnel, FUNNEL_SURFACE } from './room/funnel';
+import type { OpeningLoop } from '../revealGeometry';
 import type { MeshBuilder } from './room/meshBuilder';
-import { buildRoom, ROOM_BOX, type Placed } from './room/roomLayout';
+import { lin } from './room/meshBuilder';
+import { buildRoom, PAT, ROOM, ROOM_BOX, type Placed } from './room/roomLayout';
 
 // A cozy diorama room behind the window: a lamp-lit corner of a small room, rounded and clay-like, with the evening
 // in its window. The lighting is baked once, so the room draws as cheaply as flat color and the Arc's 30 Hz stream
@@ -81,6 +84,14 @@ void main() {
     col = mix(col, cream, ring(r, 1.2, 1.3, fw));
     col = mix(col, terracotta, 1.0 - smoothstep(0.7 - fw, 0.7 + fw, r));
     albedo = col;
+  } else if (vPat > 4.5) {
+    // Ceiling beams across the room: dark timber bands with soft edges, faded when a band is under a pixel.
+    float t = vP.z / 2.2;
+    float f = fract(t);
+    float fw = fwidth(t) * 1.5;
+    float beam = smoothstep(0.0, 0.03 + fw, f) * (1.0 - smoothstep(0.17 - fw, 0.17 + 0.03 + fw, f));
+    float fade = 1.0 - smoothstep(0.25, 0.6, fw);
+    albedo = mix(albedo, vec3(0.20, 0.09, 0.035), beam * fade * 0.9);
   } else if (vPat > 3.5) {
     float px = length(fwidth(vP));
     float g = vnoise(vec2(vP.x * 3.0 + vP.z * 2.0, vP.y * 38.0 + vP.z * 5.0));
@@ -102,7 +113,7 @@ uniform float uLamp;
 uniform float uGain;
 varying vec3 vAlbedo;
 varying vec3 vN;
-void main() { gl_FragColor = vec4(vAlbedo * uGain * uLamp, 1.0); }
+void main() { float shade = 0.78 + 0.34 * normalize(vN).y; gl_FragColor = vec4(vAlbedo * uGain * uLamp * shade, 1.0); }
 `;
 
 const SKY_VERT = /* glsl */ `
@@ -246,6 +257,7 @@ export function createRoomScene(): WindowScene {
   const group = new Group();
   const lampGlow = addGlow(new Vector3(...anchors.lampBulb), 3.6, new Color(1.0, 0.5, 0.2), 0.55, 0);
   const lampHalo = addGlow(new Vector3(...anchors.lampBulb), 5, new Color(1.0, 0.45, 0.15), 0.1, 1);
+  addGlow(new Vector3(...anchors.pendant), 3.0, new Color(1.0, 0.6, 0.28), 0.5, 3);
   anchors.bulbs.forEach((p, i) => addGlow(new Vector3(...p), 0.75, new Color(1.0, 0.65, 0.3), 0.8, i * 1.7));
   addGlow(new Vector3(w.x, w.y, w.z + 0.4), 5.6, new Color(0.22, 0.28, 0.7), 0.1, 2);
   void lampGlow; void lampHalo;
@@ -257,8 +269,53 @@ export function createRoomScene(): WindowScene {
     steam.push(s);
   }
 
+  // The funnel: the room's walls from the frame's back edge out to the room proper, rebuilt whenever the opening changes.
+  const funnelMesh = new Mesh(new BufferGeometry(), roomMat);
+  funnelMesh.frustumCulled = false;
+  const funnelAlbedo = (surface: number, y: number): [number, number, number] => {
+    if (surface === FUNNEL_SURFACE.floor) return [0.62, 0.42, 0.26];
+    if (surface === FUNNEL_SURFACE.ceiling) return [0.92, 0.82, 0.7];
+    // Walls carry the same wainscot band as the room's own.
+    return y < ROOM.floorY + 1.5 ? [0.42, 0.64, 0.6] : [0.88, 0.7, 0.56];
+  };
+  const bakeFunnel = (opening: OpeningLoop) => {
+    const f = buildFunnel(opening, { halfW: ROOM.halfW, floorY: ROOM.floorY, ceilY: ROOM.ceilY, zEnd: -ROOM.splay });
+    const count = f.position.length / 3;
+    const color: number[] = [];
+    const pattern: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const surface = f.surface[i];
+      const c = lin(funnelAlbedo(surface, f.position[i * 3 + 1]));
+      color.push(c[0], c[1], c[2]);
+      pattern.push(surface === FUNNEL_SURFACE.floor ? PAT.planks : surface === FUNNEL_SURFACE.ceiling ? PAT.beams : PAT.wallpaper);
+    }
+    const lights: BakeLight[] = placed.lampLights;
+    const baked = bakeLighting({
+      positions: f.position,
+      normals: f.normal,
+      room: ROOM_BOX,
+      occluders: [...builder.occluders, placed.catHull],
+      lamp: lights,
+      fill: placed.fillLights,
+      ambient: { sky: [0.34, 0.25, 0.27], ground: [0.22, 0.15, 0.11] },
+      aoRays: 8,
+      aoReach: 2.2,
+    });
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(f.position, 3));
+    g.setAttribute('normal', new Float32BufferAttribute(f.normal, 3));
+    g.setAttribute('aAlbedo', new Float32BufferAttribute(color, 3));
+    g.setAttribute('aLamp', new Float32BufferAttribute(baked.lamp, 3));
+    g.setAttribute('aFill', new Float32BufferAttribute(baked.fill, 3));
+    g.setAttribute('aPat', new Float32BufferAttribute(pattern, 1));
+    g.setIndex(f.index);
+    funnelMesh.geometry.dispose();
+    funnelMesh.geometry = g;
+  };
+
   return {
     mode: 'near',
+    setOpening: bakeFunnel,
     look: { exposure: 0.92, filmic: true },
     light: {
       sunDir: new Vector3(0.5, -0.25, -0.8).normalize(),
@@ -267,7 +324,7 @@ export function createRoomScene(): WindowScene {
       bounceColor: new Color(0.5, 0.3, 0.2),
     },
     build(root: Object3D) {
-      group.add(roomMesh, catMesh, emissiveMesh, sky, ...glows.map(g => g.sprite), ...steam);
+      group.add(roomMesh, funnelMesh, catMesh, emissiveMesh, sky, ...glows.map(g => g.sprite), ...steam);
       root.add(group);
     },
     update(t: number) {
@@ -286,7 +343,7 @@ export function createRoomScene(): WindowScene {
       });
     },
     dispose() {
-      for (const m of [roomMesh, catMesh, emissiveMesh, sky]) m.geometry.dispose();
+      for (const m of [roomMesh, funnelMesh, catMesh, emissiveMesh, sky]) m.geometry.dispose();
       for (const m of [roomMat, emissiveMat, skyMat]) m.dispose();
       for (const g of glows) g.sprite.material.dispose();
       for (const s of steam) s.material.dispose();

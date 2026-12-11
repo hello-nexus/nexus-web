@@ -1,4 +1,5 @@
 import type { Color, Object3D, Vector3 } from 'three';
+import type { OpeningLoop } from './revealGeometry';
 
 /** Grading the projection pass applies to a scene's image. */
 export interface SceneLook {
@@ -35,6 +36,11 @@ export interface WindowScene {
   readonly look?: SceneLook;
   /** The light of the world outside, which the window's reveal borrows so its walls belong to the same evening. */
   readonly light: SceneLight;
+  /**
+   * Gives a near scene the frame's back edge whenever it changes, so the scene's own walls can start exactly on it and
+   * continue the frame's inner faces straight back: no ray that passes the frame can reach anything but them.
+   */
+  setOpening?(opening: OpeningLoop): void;
   /** Adds the scene's objects under `root`. Called once. */
   build(root: Object3D): void;
   /** Advances the animation to `timeSec`, seconds since the window started. */
