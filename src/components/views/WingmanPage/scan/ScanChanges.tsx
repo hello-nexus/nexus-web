@@ -25,7 +25,7 @@ export function ScanChangeList({ changes, names }: { changes: readonly ScanChang
     <ul className={styles.changes}>
       {changes.slice(0, CHANGE_LIMIT).map((c, i) => {
         const Icon = ICONS[c.type];
-        const name = names.get(c.key) ?? c.key.split('|').pop() ?? c.key;
+        const name = c.name || names.get(c.key) || c.key.split('|').pop() || c.key;
         return (
           <li key={`${c.tUtcMs}:${c.key}:${c.type}:${i}`} className={styles.change}>
             <Icon size={16} className={styles.changeIcon} aria-hidden />

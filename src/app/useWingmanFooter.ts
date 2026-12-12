@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { useAppBilling } from '../lib/appBilling';
 import { getWingmanActivity, setWingmanScanning, subscribeWingmanActivity } from '../lib/wingmanActivity';
 import { fetchScanStatus } from '../api/wingmanScan';
@@ -27,7 +27,6 @@ export function useWingmanFooter(online: boolean, wingmanActive: boolean): Wingm
   const { load, refresh } = useScanFindings(show && online);
   // The user may mark or clear findings on the Wingman page; read again when they leave it.
   useEffect(() => { if (show && online && !wingmanActive) void refresh(); }, [show, online, wingmanActive, refresh]);
-  const [readMs] = useState(() => Date.now());
   const activity = useSyncExternalStore(subscribeWingmanActivity, getWingmanActivity);
   // The Scan tab follows a scan only while it is open; the footer keeps the flag honest after the user leaves it.
   useEffect(() => {
@@ -35,5 +34,5 @@ export function useWingmanFooter(online: boolean, wingmanActive: boolean): Wingm
     const id = setInterval(() => { void fetchScanStatus().then(s => { if (s && !s.running) setWingmanScanning(false); }); }, SCAN_POLL_MS);
     return () => clearInterval(id);
   }, [show, online, activity.scanning, wingmanActive]);
-  return { show, working: activity.active > 0 || activity.scanning, badge: load.kind === 'ok' ? unreviewedFlaggedCount(load.data, readMs) : 0 };
+  return { show, working: activity.active > 0 || activity.scanning, badge: load.kind === 'ok' ? unreviewedFlaggedCount(load.data) : 0 };
 }

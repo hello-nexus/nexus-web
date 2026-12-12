@@ -71,8 +71,8 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
 
   // Only what the scan measured: nothing is shown for a scan that has not run, or on a system it does not support.
   const scanFacts = useMemo(
-    () => (scan.kind === 'ok' && scan.data.supported && scan.data.lastScanUtcMs > 0 ? scanHomeFacts(scan.data, handledNow) : null),
-    [scan, handledNow],
+    () => (scan.kind === 'ok' && scan.data.supported && scan.data.lastScanUtcMs > 0 ? scanHomeFacts(scan.data) : null),
+    [scan],
   );
   const scanFirstRun = scan.kind === 'ok' && scan.data.supported && scan.data.lastScanUtcMs === 0;
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ScanFindings } from '../../../../api/wingmanScan';
-import { FIXTURE_FINDINGS, FIXTURE_ITEMS, SCAN_NOW } from './scanFixtures';
+import { FIXTURE_FINDINGS, FIXTURE_ITEMS } from './scanFixtures';
 import {
-  canToggleStartup, canUninstall, changesFor, cleanedUpItems, filterItems, flagReasons, formatMemory, isNewItem,
+  canToggleStartup, canUninstall, changesFor, cleanedUpItems, filterItems, flagReasons, formatMemory,
   scanCounts, scanHomeFacts, scanPanelState, sortItems, unreviewedFlaggedCount,
   availableActions, cleanupCandidates, cleanupTotals, defaultAction, firstScanPending, groupCandidates, isPreselected,
 } from './scanUtils';
@@ -12,28 +12,28 @@ const item = (name: string) => FIXTURE_ITEMS.find(i => i.name === name)!;
 
 describe('filterItems', () => {
   it('Needs attention lists the flagged, present items only', () => {
-    expect(names(filterItems(FIXTURE_ITEMS, 'attention', SCAN_NOW)).sort()).toEqual(['HikCentral Lite', 'RtkAudUService', 'SoftLandingRefreshForExpirationTask']);
+    expect(names(filterItems(FIXTURE_ITEMS, 'attention')).sort()).toEqual(['HikCentral Lite', 'RtkAudUService', 'SoftLandingRefreshForExpirationTask']);
   });
 
   it('All excludes items that are gone', () => {
-    const all = filterItems(FIXTURE_ITEMS, 'all', SCAN_NOW);
+    const all = filterItems(FIXTURE_ITEMS, 'all');
     expect(all).toHaveLength(FIXTURE_ITEMS.length - 1);
     expect(names(all)).not.toContain('Proton VPN');
   });
 
   it('Bloat and Suspicious follow the explanation category, and a marked bloat item still shows under Bloat', () => {
-    expect(names(filterItems(FIXTURE_ITEMS, 'bloat', SCAN_NOW)).sort()).toEqual(['Clipchamp', 'HikCentral Lite', 'SoftLandingRefreshForExpirationTask']);
-    expect(filterItems(FIXTURE_ITEMS, 'suspicious', SCAN_NOW)).toEqual([]);
+    expect(names(filterItems(FIXTURE_ITEMS, 'bloat')).sort()).toEqual(['Clipchamp', 'HikCentral Lite', 'SoftLandingRefreshForExpirationTask']);
+    expect(filterItems(FIXTURE_ITEMS, 'suspicious')).toEqual([]);
   });
 
-  it('New is an item first seen after the first scan, within a week, and never the first scan itself', () => {
-    expect(names(filterItems(FIXTURE_ITEMS, 'new', SCAN_NOW))).toEqual(['Phone Link']);
-    expect(filterItems(FIXTURE_ITEMS, 'new', SCAN_NOW + 30 * 86_400_000)).toEqual([]);
+  it('New is what the service marks new, and only while the item is present', () => {
+    expect(names(filterItems(FIXTURE_ITEMS, 'new'))).toEqual(['Phone Link']);
+    expect(filterItems(FIXTURE_ITEMS.map(i => ({ ...i, status: 'gone' as const })), 'new')).toEqual([]);
   });
 
   it('Gone and Marked pick by status and by mark', () => {
-    expect(names(filterItems(FIXTURE_ITEMS, 'gone', SCAN_NOW))).toEqual(['Proton VPN']);
-    expect(names(filterItems(FIXTURE_ITEMS, 'marked', SCAN_NOW))).toEqual(['Clipchamp']);
+    expect(names(filterItems(FIXTURE_ITEMS, 'gone'))).toEqual(['Proton VPN']);
+    expect(names(filterItems(FIXTURE_ITEMS, 'marked'))).toEqual(['Clipchamp']);
   });
 });
 
@@ -56,17 +56,17 @@ describe('flagReasons', () => {
 
 describe('scanCounts', () => {
   it('counts explained, flagged, new, gone and marked from present items', () => {
-    expect(scanCounts(FIXTURE_FINDINGS, SCAN_NOW)).toEqual({ explained: 6 + 1, flagged: 3, fresh: 1, gone: 1, marked: 1 });
+    expect(scanCounts(FIXTURE_FINDINGS)).toEqual({ explained: 6 + 1, flagged: 3, fresh: 1, gone: 1, marked: 1 });
   });
 
   it('counts a Nexus-owned item as explained without an AI result', () => {
-    expect(scanCounts({ ...FIXTURE_FINDINGS, items: [item('Nexus')] }, SCAN_NOW).explained).toBe(1);
+    expect(scanCounts({ ...FIXTURE_FINDINGS, items: [item('Nexus')] }).explained).toBe(1);
   });
 });
 
 describe('sortItems', () => {
   it('puts flagged first, then the heaviest memory, then the name', () => {
-    expect(names(sortItems(filterItems(FIXTURE_ITEMS, 'all', SCAN_NOW))).slice(0, 4)).toEqual(['HikCentral Lite', 'RtkAudUService', 'SoftLandingRefreshForExpirationTask', 'RustDesk']);
+    expect(names(sortItems(filterItems(FIXTURE_ITEMS, 'all'))).slice(0, 4)).toEqual(['HikCentral Lite', 'RtkAudUService', 'SoftLandingRefreshForExpirationTask', 'RustDesk']);
   });
 });
 
@@ -94,9 +94,9 @@ describe('cleaned up and memory freed', () => {
   });
 
   it('sums the last measured memory of the cleaned-up items, and reports none when nothing was measured', () => {
-    expect(scanHomeFacts(FIXTURE_FINDINGS, SCAN_NOW)).toEqual({ explained: 7, flagged: 3, cleaned: 1, freedMb: 381, reclaimedMemMb: null, reclaimedDiskMb: null, firstScanPending: false });
+    expect(scanHomeFacts(FIXTURE_FINDINGS)).toEqual({ explained: 7, flagged: 3, cleaned: 1, freedMb: 381, reclaimedMemMb: null, reclaimedDiskMb: null, firstScanPending: false });
     const unmeasured = { ...FIXTURE_FINDINGS, items: FIXTURE_ITEMS.map(i => ({ ...i, memMb: 0 })) };
-    expect(scanHomeFacts(unmeasured, SCAN_NOW).freedMb).toBeNull();
+    expect(scanHomeFacts(unmeasured).freedMb).toBeNull();
   });
 });
 
@@ -124,12 +124,6 @@ describe('row capabilities', () => {
   });
 });
 
-describe('isNewItem', () => {
-  it('treats items within an hour of the earliest as the first scan', () => {
-    expect(isNewItem({ ...item('Phone Link'), firstSeenUtcMs: 1_000 + 1_800_000 }, 1_000, 1_000 + 1_800_000)).toBe(false);
-  });
-});
-
 describe('formatMemory', () => {
   it('uses MB below a gigabyte and one-decimal GB above', () => {
     expect(formatMemory(498, 'en-US')).toBe('498 MB');
@@ -142,16 +136,16 @@ describe('unreviewedFlaggedCount', () => {
   const withItems = (...extra: typeof FIXTURE_ITEMS) => ({ ...FIXTURE_FINDINGS, items: [...FIXTURE_ITEMS, ...extra] });
 
   it('counts flagged items that appeared after the first scan, and not flagged items from the first scan', () => {
-    expect(unreviewedFlaggedCount(FIXTURE_FINDINGS, SCAN_NOW)).toBe(0);
-    expect(unreviewedFlaggedCount(withItems({ ...flaggedNew, key: 'a' }, { ...flaggedNew, key: 'b' }, { ...flaggedNew, key: 'c' }), SCAN_NOW)).toBe(3);
+    expect(unreviewedFlaggedCount(FIXTURE_FINDINGS)).toBe(0);
+    expect(unreviewedFlaggedCount(withItems({ ...flaggedNew, key: 'a' }, { ...flaggedNew, key: 'b' }, { ...flaggedNew, key: 'c' }))).toBe(3);
   });
 
   it('skips a new item that is not flagged, one that is gone, and one marked and so no longer flagged', () => {
-    expect(unreviewedFlaggedCount(withItems({ ...flaggedNew, key: 'a', flagged: false }, { ...flaggedNew, key: 'b', status: 'gone' }), SCAN_NOW)).toBe(0);
+    expect(unreviewedFlaggedCount(withItems({ ...flaggedNew, key: 'a', flagged: false }, { ...flaggedNew, key: 'b', status: 'gone' }))).toBe(0);
   });
 
   it('is 0 on an unsupported system', () => {
-    expect(unreviewedFlaggedCount({ ...withItems({ ...flaggedNew, key: 'a' }), supported: false }, SCAN_NOW)).toBe(0);
+    expect(unreviewedFlaggedCount({ ...withItems({ ...flaggedNew, key: 'a' }), supported: false })).toBe(0);
   });
 });
 
@@ -164,9 +158,10 @@ describe('clean-up selection', () => {
     expect(availableActions(item('Proton VPN'))).toEqual([]);
   });
 
-  it('falls back to reading the kinds when an older service sends no can flags', () => {
+  it('reads the service can flags, store apps and startup-only items included', () => {
     expect(availableActions(item('Clipchamp'))).toEqual(['remove-store-app']);
     expect(availableActions(item('RustDesk'))).toEqual(['uninstall', 'disable-startup']);
+    expect(availableActions({ ...item('RustDesk'), canUninstall: false })).toEqual(['disable-startup']);
   });
 
   it('defaults to the recommended action when it is allowed, else the most thorough one', () => {
@@ -211,7 +206,7 @@ describe('clean-up selection', () => {
   });
 
   it('reports reclaimed totals only from what the service measured', () => {
-    const facts = scanHomeFacts({ ...FIXTURE_FINDINGS, reclaimed: { memMb: 1200, diskMb: 0, startupItems: 2, since: 1 } }, SCAN_NOW);
+    const facts = scanHomeFacts({ ...FIXTURE_FINDINGS, reclaimed: { memMb: 1200, diskMb: 0, startupItems: 2, sinceUtcMs: 1 } });
     expect(facts.reclaimedMemMb).toBe(1200);
     expect(facts.reclaimedDiskMb).toBeNull();
   });

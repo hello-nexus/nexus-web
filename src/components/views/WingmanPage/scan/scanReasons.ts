@@ -14,27 +14,30 @@ function ago(ms: number, nowMs: number, language: string): string {
   return rtf.format(-Math.max(1, Math.floor(age / DAY_MS)), 'day');
 }
 
-// The codes the service sends map onto the flag texts the rows already use.
-const FLAG_CODES: Readonly<Record<string, string>> = {
-  bloat: 'bloat', suspicious: 'suspicious', orphan: 'orphan', 'missing-file': 'missingFile', 'unsigned-system': 'unsignedSystem',
+// Every code the service can send: category-bloat, category-suspicious, category-optional, unused-60d, hardware-absent, nexus-replaces.
+const CATEGORY_CODES: Readonly<Record<string, string>> = {
+  'category-bloat': 'wingman.scan.flag.bloat',
+  'category-suspicious': 'wingman.scan.flag.suspicious',
+  'category-optional': 'wingman.scan.reason.optional',
 };
 
 /** The short human lines for why an item is recommended; a code the web does not know is left out rather than shown raw. */
 export function reasonLines(item: ScanItem, t: Translate, language: string, nowMs: number): string[] {
   const lines: string[] = [];
   for (const code of item.recommended?.reasons ?? []) {
-    if (code === 'unused') {
+    if (code === 'unused-60d') {
       lines.push(item.lastUsedUtcMs ? t('wingman.scan.reason.unused', { when: ago(item.lastUsedUtcMs, nowMs, language) }) : t('wingman.scan.reason.unusedNoDate'));
-    } else if (code === 'hardware-absent' && item.hardwareLink && !item.hardwareLink.present) {
-      const seen = item.hardwareLink.lastSeenUtcMs;
-      lines.push(seen
-        ? t('wingman.scan.reason.hardwareAbsent', { vendor: item.hardwareLink.vendor, when: new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' }).format(new Date(seen)) })
-        : t('wingman.scan.reason.hardwareNever', { vendor: item.hardwareLink.vendor }));
+    } else if (code === 'hardware-absent') {
+      const link = item.hardwareLink;
+      const seen = link?.lastSeenUtcMs;
+      lines.push(!link ? t('wingman.scan.reason.hardwareNone') : seen
+        ? t('wingman.scan.reason.hardwareAbsent', { vendor: link.vendor, when: new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' }).format(new Date(seen)) })
+        : t('wingman.scan.reason.hardwareNever', { vendor: link.vendor }));
     } else if (code === 'nexus-replaces') {
-      const vendor = typeof item.nexusReplaces === 'string' ? item.nexusReplaces : item.hardwareLink?.vendor;
+      const vendor = item.hardwareLink?.vendor;
       lines.push(vendor ? t('wingman.scan.reason.nexusReplaces', { vendor }) : t('wingman.scan.reason.nexusReplacesGeneric'));
-    } else if (FLAG_CODES[code]) {
-      lines.push(t(`wingman.scan.flag.${FLAG_CODES[code]}`));
+    } else if (CATEGORY_CODES[code]) {
+      lines.push(t(CATEGORY_CODES[code]));
     }
   }
   return lines;

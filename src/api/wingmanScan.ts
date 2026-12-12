@@ -54,42 +54,54 @@ export interface ScanItem {
   ai?: ScanAi;
   mark?: ScanMark;
   flagged: boolean;
-  /** Disk the item holds, when known. */
-  diskMb?: number | null;
+  /** The service leaves null fields out, so the optional ones below are absent rather than null. */
+  diskMb?: number;
   /** What the service will let the user do to it; false for system parts, drivers, Nexus, essentials and marked items. */
-  canUninstall?: boolean;
-  canRemoveStoreApp?: boolean;
-  canDisableStartup?: boolean;
-  canStop?: boolean;
-  lastUsedUtcMs?: number | null;
-  usedDays30?: number;
-  hardwareLink?: ScanHardwareLink | null;
-  /** The vendor whose devices Nexus already controls, or true without a name. */
-  nexusReplaces?: string | boolean | null;
+  canUninstall: boolean;
+  canRemoveStoreApp: boolean;
+  canDisableStartup: boolean;
+  canStop: boolean;
+  lastUsedUtcMs?: number;
+  usedDays30: number;
+  hardwareLink?: ScanHardwareLink;
+  /** Nexus already controls this vendor's present hardware. */
+  nexusReplaces: boolean;
   /** A game the user plays needs it: never offered for removal. */
-  neededByGames?: boolean;
-  recommended?: ScanRecommendation | null;
+  neededByGames: boolean;
+  /** First seen after the baseline scan and within the service's new window; the service decides. */
+  isNew: boolean;
+  recommended?: ScanRecommendation;
 }
 
 export type ScanChangeType = 'appeared' | 'gone' | 'startup-disabled' | 'startup-enabled' | 'uninstalled' | 'marked' | 'unmarked' | 'explained' | 'cleaned';
 
-export interface ScanChange { tUtcMs: number; key: string; type: ScanChangeType; detail?: string }
+export interface ScanChange {
+  tUtcMs: number;
+  key: string;
+  name: string;
+  type: ScanChangeType;
+  detail?: string;
+  action?: CleanupAction;
+  freedMemMb?: number;
+  freedDiskMb?: number;
+}
 
 export interface ScanFindings {
   lastScanUtcMs: number;
   supported: boolean;
   items: ScanItem[];
   changes: ScanChange[];
-  /** Set once the automatic first scan finished; `reviewed` goes true when the user has seen the report. */
-  firstScan?: { completedUtcMs: number; reviewed: boolean } | null;
-  /** Totals the service measured across every clean-up so far. */
-  reclaimed?: { memMb: number; diskMb: number; startupItems: number; since: number } | null;
+  /** `completedUtcMs` is 0 until the automatic first scan finishes; `reviewed` goes true when the user has seen the report. */
+  firstScan: { completedUtcMs: number; reviewed: boolean };
+  /** Totals the service measured across every clean-up so far; all 0 before the first one. */
+  reclaimed: { memMb: number; diskMb: number; startupItems: number; sinceUtcMs: number };
 }
 
 export type CleanupStatus = 'queued' | 'running' | 'done' | 'failed' | 'needs-user';
 
 export interface CleanupActionState {
   key: string;
+  name?: string;
   action: CleanupAction;
   status: CleanupStatus;
   message?: string;
@@ -97,7 +109,13 @@ export interface CleanupActionState {
   freedDiskMb?: number;
 }
 
-export interface CleanupJob { actions: CleanupActionState[] }
+export interface CleanupJob {
+  jobId?: string;
+  /** running until every action is done or failed. */
+  state?: 'running' | 'done';
+  actions: CleanupActionState[];
+  restorePoint?: { created: boolean; note?: string };
+}
 
 export interface ScanStatus {
   running: boolean;
@@ -132,8 +150,8 @@ export async function fetchScanFindings(): Promise<ScanFindingsResult> {
       supported: data.supported !== false,
       items: Array.isArray(data.items) ? data.items : [],
       changes: Array.isArray(data.changes) ? data.changes : [],
-      firstScan: data.firstScan ?? null,
-      reclaimed: data.reclaimed ?? null,
+      firstScan: data.firstScan ?? { completedUtcMs: 0, reviewed: false },
+      reclaimed: data.reclaimed ?? { memMb: 0, diskMb: 0, startupItems: 0, sinceUtcMs: 0 },
     },
   };
 }
@@ -182,5 +200,5 @@ export async function startCleanup(actions: { key: string; action: CleanupAction
 
 export async function fetchCleanupJob(jobId: string): Promise<CleanupJob | null> {
   const { data } = await getJson<Partial<CleanupJob>>(`/scan/cleanup/${encodeURIComponent(jobId)}`);
-  return data && Array.isArray(data.actions) ? { actions: data.actions } : null;
+  return data && Array.isArray(data.actions) ? { jobId: data.jobId, state: data.state, actions: data.actions, restorePoint: data.restorePoint } : null;
 }

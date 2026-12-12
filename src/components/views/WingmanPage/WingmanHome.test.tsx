@@ -257,13 +257,13 @@ describe('WingmanHome handled for you', () => {
 
 describe('WingmanHome scan section', () => {
   it('says what Wingman freed only from measured totals', () => {
-    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, reclaimed: { memMb: 1200, diskMb: 15_360, startupItems: 3, since: 1 } } };
+    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, reclaimed: { memMb: 1200, diskMb: 15_360, startupItems: 3, sinceUtcMs: 1 } } };
     renderHome();
     expect(screen.getByText('wingman.home.scan.freedBoth {"disk":"15 GB","mem":"1.2 GB"}')).toBeInTheDocument();
   });
 
   it('says only the part that was measured, and nothing without a measured total', () => {
-    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, reclaimed: { memMb: 0, diskMb: 2048, startupItems: 0, since: 1 } } };
+    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, reclaimed: { memMb: 0, diskMb: 2048, startupItems: 0, sinceUtcMs: 1 } } };
     renderHome();
     expect(screen.getByText('wingman.home.scan.freedDisk {"disk":"2 GB"}')).toBeInTheDocument();
     expect(screen.queryByText(/freedBoth|freedMem/)).toBeNull();

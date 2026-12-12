@@ -18,7 +18,7 @@ import { ScanChangeList } from './ScanChanges';
 import { ScanMarked } from './ScanMarked';
 import { ScanRow, type ScanRowActions } from './ScanRow';
 import {
-  changesFor, filterItems, firstScanPending, isNewItem, SCAN_FILTERS, scanCounts, scanPanelState, sortItems, type ScanFilter,
+  changesFor, filterItems, firstScanPending, SCAN_FILTERS, scanCounts, scanPanelState, sortItems, type ScanFilter,
 } from './scanUtils';
 import { useScanFindings, useScanRun } from './useScanFindings';
 import styles from './Scan.module.scss';
@@ -48,7 +48,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
   const now = nowMs ?? openedMs;
 
   const findings: ScanFindings | null = load.kind === 'ok' ? load.data : null;
-  const counts = useMemo(() => (findings ? scanCounts(findings, now) : null), [findings, now]);
+  const counts = useMemo(() => (findings ? scanCounts(findings) : null), [findings]);
   const names = useMemo(() => new Map((findings?.items ?? []).map(i => [i.key, i.name])), [findings]);
 
   if (load.kind === 'loading') return <div className={styles.center}><Spinner size={18} /></div>;
@@ -98,14 +98,13 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
 
   const finishFirstReview = () => { void markFirstScanReviewed().then(() => refresh()); };
   const finishCleanup = () => { setCleaning(false); void refresh(); };
-  const baseline = Math.min(...findings.items.map(i => i.firstSeenUtcMs).filter(ms => ms > 0));
-  const shown = sortItems(filterItems(findings.items, filter, now));
+  const shown = sortItems(filterItems(findings.items, filter));
   const marked = findings.items.filter(i => i.mark !== undefined);
   const filterCount: Record<ScanFilter, number> = {
     attention: counts.flagged,
     all: findings.items.filter(i => i.status === 'present').length,
-    bloat: filterItems(findings.items, 'bloat', now).length,
-    suspicious: filterItems(findings.items, 'suspicious', now).length,
+    bloat: filterItems(findings.items, 'bloat').length,
+    suspicious: filterItems(findings.items, 'suspicious').length,
     new: counts.fresh,
     gone: counts.gone,
     marked: counts.marked,
@@ -175,7 +174,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
                       item={item}
                       changes={changesFor(findings.changes, item.key)}
                       names={names}
-                      fresh={isNewItem(item, baseline, now)}
+                      fresh={item.isNew}
                       nowMs={now}
                       busy={busyKey === item.key}
                       actions={actions}

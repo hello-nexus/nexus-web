@@ -4,7 +4,7 @@ import { fetchCleanupJob, startCleanup, type CleanupAction, type CleanupActionSt
 const POLL_MS = 1500;
 const FINISHED: readonly string[] = ['done', 'failed'];
 
-export const jobFinished = (job: CleanupJob): boolean => job.actions.length > 0 && job.actions.every(a => FINISHED.includes(a.status));
+export const jobFinished = (job: CleanupJob): boolean => job.state === 'done' || (job.actions.length > 0 && job.actions.every(a => FINISHED.includes(a.status)));
 
 export interface CleanupRun {
   job: CleanupJob | null;
