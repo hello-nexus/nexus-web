@@ -76,6 +76,14 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
   );
   const scanFirstRun = scan.kind === 'ok' && scan.data.supported && scan.data.lastScanUtcMs === 0;
 
+  const reclaimedLine = scanFacts
+    ? scanFacts.reclaimedDiskMb !== null && scanFacts.reclaimedMemMb !== null
+      ? t('wingman.home.scan.freedBoth', { disk: formatMemory(scanFacts.reclaimedDiskMb, language), mem: formatMemory(scanFacts.reclaimedMemMb, language) })
+      : scanFacts.reclaimedDiskMb !== null
+        ? t('wingman.home.scan.freedDisk', { disk: formatMemory(scanFacts.reclaimedDiskMb, language) })
+        : t('wingman.home.scan.freedMem', { mem: formatMemory(scanFacts.reclaimedMemMb ?? 0, language) })
+    : '';
+
   // No navigation host (the kiosk) leaves a card informational rather than a dead button.
   const open = (target: HomeTarget) => {
     if (!host) return undefined;
@@ -96,6 +104,12 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
               <ScanSearch className={styles.heroIcon} size={36} aria-hidden />
               <div className={styles.heroText}>
                 <p className={styles.hero}>{t(pluralKey('wingman.home.scan.hero', language as Language, scanFacts.explained), { count: fmt.whole(scanFacts.explained) })}</p>
+                {(scanFacts.reclaimedMemMb !== null || scanFacts.reclaimedDiskMb !== null) && (
+                  <p className={styles.heroSub}>{reclaimedLine}</p>
+                )}
+                {scanFacts.firstScanPending && onOpenScan && (
+                  <p className={styles.heroSub}>{t('wingman.home.scan.firstReady')}</p>
+                )}
               </div>
             </div>
             <div className={styles.statsHost}>

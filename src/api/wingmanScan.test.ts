@@ -13,7 +13,7 @@ beforeEach(() => fetchMock.mockReset());
 describe('fetchScanFindings', () => {
   it('reads the findings and fills what an older payload leaves out', async () => {
     fetchMock.mockResolvedValue(reply(200, { lastScanUtcMs: 5, items: [{ key: 'a' }] }));
-    expect(await fetchScanFindings()).toEqual({ kind: 'ok', data: { lastScanUtcMs: 5, supported: true, items: [{ key: 'a' }], changes: [] } });
+    expect(await fetchScanFindings()).toEqual({ kind: 'ok', data: { lastScanUtcMs: 5, supported: true, items: [{ key: 'a' }], changes: [], firstScan: null, reclaimed: null } });
   });
 
   it('reads a 404 as a service that predates Scan, and any other failure as failed', async () => {

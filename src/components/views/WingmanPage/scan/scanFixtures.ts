@@ -3,6 +3,7 @@ import type { ScanAi, ScanFindings, ScanItem } from '../../../../api/wingmanScan
 export const SCAN_NOW = Date.UTC(2026, 11, 12, 12, 0, 0);
 const DAY = 86_400_000;
 const FIRST_SCAN = SCAN_NOW - 30 * DAY;
+const MONTH = 30 * DAY;
 
 const ai = (what: string, category: ScanAi['category'], gamingImpact: ScanAi['gamingImpact'], safeToRemove: ScanAi['safeToRemove'], note: string): ScanAi =>
   ({ what, category, gamingImpact, safeToRemove, note, explainedUtcMs: FIRST_SCAN });
@@ -32,11 +33,17 @@ export const FIXTURE_ITEMS: ScanItem[] = [
     key: 'hikvision|hikcentral lite', name: 'HikCentral Lite', publisher: 'Hikvision', kinds: ['app', 'service'],
     sources: [{ kind: 'service', detail: 'HikCentralServer' }], memMb: 917, cpuPct7d: 3.4, inGameCpuPct: 2.1, inGameMemMb: 880,
     startupEnabled: true, runsAsSystem: true, flagged: true,
+    diskMb: 14_336, canUninstall: true, canDisableStartup: true, canStop: true,
+    lastUsedUtcMs: SCAN_NOW - 4 * MONTH, usedDays30: 0,
+    hardwareLink: { vendor: 'Hikvision', present: false, lastSeenUtcMs: Date.UTC(2026, 2, 10) },
+    recommended: { action: 'uninstall', reasons: ['unused', 'hardware-absent'] },
     ai: ai('Hikvision camera and video management server suite', 'bloat', 'high', 'maybe', 'Remove if you have no cameras.'),
   }),
   base({
     key: 'microsoft|softlanding refresh task', name: 'SoftLandingRefreshForExpirationTask', publisher: 'Microsoft', kinds: ['task'],
     sources: [{ kind: 'task', detail: 'Microsoft\\Windows\\SoftLanding' }], startupEnabled: true, flagged: true,
+    canUninstall: false, canRemoveStoreApp: false, canDisableStartup: true,
+    recommended: { action: 'disable-startup', reasons: ['bloat'] },
     ai: ai('Windows tips and promotion refresh task', 'bloat', 'none', 'yes', 'Part of the Windows suggestions feature.'),
   }),
   base({
@@ -46,6 +53,8 @@ export const FIXTURE_ITEMS: ScanItem[] = [
   base({
     key: 'nzxt|nzxt cam', name: 'NZXT CAM', publisher: 'NZXT', kinds: ['app', 'service'], sources: [{ kind: 'service', detail: 'CAMService' }],
     memMb: 5, cpuPct7d: 0.1, startupEnabled: true,
+    nexusReplaces: 'NZXT', canUninstall: true, canStop: true,
+    recommended: { action: 'stop', reasons: ['nexus-replaces'] },
     ai: ai('NZXT hardware monitoring and cooler control software', 'driver-hardware', 'low', 'maybe', 'Needed only if you own NZXT hardware.'),
   }),
   base({
@@ -62,6 +71,10 @@ export const FIXTURE_ITEMS: ScanItem[] = [
     key: 'microsoft|phone link', name: 'Phone Link', publisher: 'Microsoft', kinds: ['store-app'], memMb: 155,
     firstSeenUtcMs: SCAN_NOW - 2 * DAY,
     ai: ai('Windows phone integration app', 'optional', 'low', 'yes', 'Remove if unused.'),
+  }),
+  base({
+    key: 'razer|razer game manager service 3', name: 'Razer Game Manager Service 3', publisher: 'Razer', kinds: ['app', 'service'],
+    memMb: 235, neededByGames: true, canUninstall: true, canDisableStartup: true,
   }),
   base({
     key: 'nexus|nexus', name: 'Nexus', publisher: 'Nexus', kinds: ['app', 'service'], memMb: 210, localClass: 'nexus', startupEnabled: true,

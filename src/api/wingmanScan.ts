@@ -21,6 +21,13 @@ export interface ScanAi {
   explainedUtcMs: number;
 }
 
+export type CleanupAction = 'disable-startup' | 'stop' | 'uninstall' | 'remove-store-app';
+
+/** What the service recommends for an item and why; `reasons` are codes the web turns into short lines. */
+export interface ScanRecommendation { action: CleanupAction; reasons: string[] }
+
+export interface ScanHardwareLink { vendor: string; present: boolean; lastSeenUtcMs?: number }
+
 export interface ScanMark { mark: ScanMarkKind; note?: string; markedUtcMs: number }
 
 export interface ScanItem {
@@ -47,9 +54,24 @@ export interface ScanItem {
   ai?: ScanAi;
   mark?: ScanMark;
   flagged: boolean;
+  /** Disk the item holds, when known. */
+  diskMb?: number | null;
+  /** What the service will let the user do to it; false for system parts, drivers, Nexus, essentials and marked items. */
+  canUninstall?: boolean;
+  canRemoveStoreApp?: boolean;
+  canDisableStartup?: boolean;
+  canStop?: boolean;
+  lastUsedUtcMs?: number | null;
+  usedDays30?: number;
+  hardwareLink?: ScanHardwareLink | null;
+  /** The vendor whose devices Nexus already controls, or true without a name. */
+  nexusReplaces?: string | boolean | null;
+  /** A game the user plays needs it: never offered for removal. */
+  neededByGames?: boolean;
+  recommended?: ScanRecommendation | null;
 }
 
-export type ScanChangeType = 'appeared' | 'gone' | 'startup-disabled' | 'startup-enabled' | 'uninstalled' | 'marked' | 'unmarked' | 'explained';
+export type ScanChangeType = 'appeared' | 'gone' | 'startup-disabled' | 'startup-enabled' | 'uninstalled' | 'marked' | 'unmarked' | 'explained' | 'cleaned';
 
 export interface ScanChange { tUtcMs: number; key: string; type: ScanChangeType; detail?: string }
 
@@ -58,7 +80,24 @@ export interface ScanFindings {
   supported: boolean;
   items: ScanItem[];
   changes: ScanChange[];
+  /** Set once the automatic first scan finished; `reviewed` goes true when the user has seen the report. */
+  firstScan?: { completedUtcMs: number; reviewed: boolean } | null;
+  /** Totals the service measured across every clean-up so far. */
+  reclaimed?: { memMb: number; diskMb: number; startupItems: number; since: number } | null;
 }
+
+export type CleanupStatus = 'queued' | 'running' | 'done' | 'failed' | 'needs-user';
+
+export interface CleanupActionState {
+  key: string;
+  action: CleanupAction;
+  status: CleanupStatus;
+  message?: string;
+  freedMemMb?: number;
+  freedDiskMb?: number;
+}
+
+export interface CleanupJob { actions: CleanupActionState[] }
 
 export interface ScanStatus {
   running: boolean;
@@ -93,6 +132,8 @@ export async function fetchScanFindings(): Promise<ScanFindingsResult> {
       supported: data.supported !== false,
       items: Array.isArray(data.items) ? data.items : [],
       changes: Array.isArray(data.changes) ? data.changes : [],
+      firstScan: data.firstScan ?? null,
+      reclaimed: data.reclaimed ?? null,
     },
   };
 }
@@ -124,3 +165,22 @@ export const putScanMark = (key: string, mark: ScanMarkKind, note?: string) =>
 export const deleteScanMark = (key: string) => send(`/scan/marks/${itemPath(key)}`, 'DELETE');
 export const setScanStartup = (key: string, enabled: boolean) => send(`/scan/items/${itemPath(key)}/startup`, 'POST', { enabled });
 export const uninstallScanItem = (key: string) => send(`/scan/items/${itemPath(key)}/uninstall`, 'POST');
+
+export const markFirstScanReviewed = () => send('/scan/first-review', 'POST');
+
+/** Starts one batch; the service runs it item by item and answers with a job to follow, or null when it refused. */
+export async function startCleanup(actions: { key: string; action: CleanupAction }[]): Promise<string | null> {
+  const { response } = await authFetchWithStatus('/scan/cleanup', { method: 'POST', body: { actions } });
+  if (!response || !response.ok) return null;
+  try {
+    const body = await response.json() as Envelope & { jobId?: string };
+    return body.error === true || !body.jobId ? null : body.jobId;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchCleanupJob(jobId: string): Promise<CleanupJob | null> {
+  const { data } = await getJson<Partial<CleanupJob>>(`/scan/cleanup/${encodeURIComponent(jobId)}`);
+  return data && Array.isArray(data.actions) ? { actions: data.actions } : null;
+}

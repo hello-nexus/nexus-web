@@ -4,6 +4,7 @@ import { FIXTURE_FINDINGS, FIXTURE_ITEMS, SCAN_NOW } from './scanFixtures';
 import {
   canToggleStartup, canUninstall, changesFor, cleanedUpItems, filterItems, flagReasons, formatMemory, isNewItem,
   scanCounts, scanHomeFacts, scanPanelState, sortItems, unreviewedFlaggedCount,
+  availableActions, cleanupCandidates, cleanupTotals, defaultAction, firstScanPending, groupCandidates, isPreselected,
 } from './scanUtils';
 
 const names = (items: { name: string }[]) => items.map(i => i.name);
@@ -93,7 +94,7 @@ describe('cleaned up and memory freed', () => {
   });
 
   it('sums the last measured memory of the cleaned-up items, and reports none when nothing was measured', () => {
-    expect(scanHomeFacts(FIXTURE_FINDINGS, SCAN_NOW)).toEqual({ explained: 7, flagged: 3, cleaned: 1, freedMb: 381 });
+    expect(scanHomeFacts(FIXTURE_FINDINGS, SCAN_NOW)).toEqual({ explained: 7, flagged: 3, cleaned: 1, freedMb: 381, reclaimedMemMb: null, reclaimedDiskMb: null, firstScanPending: false });
     const unmeasured = { ...FIXTURE_FINDINGS, items: FIXTURE_ITEMS.map(i => ({ ...i, memMb: 0 })) };
     expect(scanHomeFacts(unmeasured, SCAN_NOW).freedMb).toBeNull();
   });
@@ -151,5 +152,67 @@ describe('unreviewedFlaggedCount', () => {
 
   it('is 0 on an unsupported system', () => {
     expect(unreviewedFlaggedCount({ ...withItems({ ...flaggedNew, key: 'a' }), supported: false }, SCAN_NOW)).toBe(0);
+  });
+});
+
+describe('clean-up selection', () => {
+  it('offers the actions the service allows, and none for an item a game needs', () => {
+    expect(availableActions(item('HikCentral Lite'))).toEqual(['uninstall', 'disable-startup', 'stop']);
+    expect(availableActions(item('SoftLandingRefreshForExpirationTask'))).toEqual(['disable-startup']);
+    expect(availableActions(item('Razer Game Manager Service 3'))).toEqual([]);
+    expect(availableActions(item('Nexus'))).toEqual([]);
+    expect(availableActions(item('Proton VPN'))).toEqual([]);
+  });
+
+  it('falls back to reading the kinds when an older service sends no can flags', () => {
+    expect(availableActions(item('Clipchamp'))).toEqual(['remove-store-app']);
+    expect(availableActions(item('RustDesk'))).toEqual(['uninstall', 'disable-startup']);
+  });
+
+  it('defaults to the recommended action when it is allowed, else the most thorough one', () => {
+    expect(defaultAction(item('HikCentral Lite'))).toBe('uninstall');
+    expect(defaultAction(item('NZXT CAM'))).toBe('stop');
+    expect(defaultAction({ ...item('HikCentral Lite'), recommended: { action: 'remove-store-app', reasons: [] } })).toBe('uninstall');
+    expect(defaultAction(item('Nexus'))).toBeNull();
+  });
+
+  it('offers flagged, recommended and removable-category items, never a marked, protected or gone one', () => {
+    expect(names(cleanupCandidates(FIXTURE_ITEMS)).sort()).toEqual(['HikCentral Lite', 'NZXT CAM', 'Phone Link', 'RtkAudUService', 'RustDesk', 'SoftLandingRefreshForExpirationTask']);
+    expect(names(cleanupCandidates(FIXTURE_ITEMS))).not.toContain('Clipchamp');
+    expect(names(cleanupCandidates(FIXTURE_ITEMS))).not.toContain('Razer Game Manager Service 3');
+  });
+
+  it('pre-checks only items the service recommends', () => {
+    expect(cleanupCandidates(FIXTURE_ITEMS).filter(isPreselected).map(i => i.name).sort()).toEqual(['HikCentral Lite', 'NZXT CAM', 'SoftLandingRefreshForExpirationTask']);
+    expect(isPreselected(item('RtkAudUService'))).toBe(false);
+  });
+
+  it('groups bloat first, then suspicious and optional, heaviest memory first', () => {
+    const groups = groupCandidates(cleanupCandidates(FIXTURE_ITEMS));
+    expect(groups.map(g => g.category)).toEqual(['bloat', 'optional', 'unknown', 'driver-hardware']);
+    expect(names(groups[1].items)).toEqual(['RustDesk', 'Phone Link']);
+    expect(names(groups[0].items)).toEqual(['HikCentral Lite', 'SoftLandingRefreshForExpirationTask']);
+  });
+
+  it('totals an estimate from current memory, disk only where an uninstall frees it, and startup entries', () => {
+    const picks = [
+      { item: item('HikCentral Lite'), action: 'uninstall' as const },
+      { item: item('SoftLandingRefreshForExpirationTask'), action: 'disable-startup' as const },
+      { item: item('NZXT CAM'), action: 'stop' as const },
+    ];
+    expect(cleanupTotals(picks)).toEqual({ memMb: 922, diskMb: 14_336, diskKnown: true, startupItems: 2 });
+    expect(cleanupTotals([{ item: item('HikCentral Lite'), action: 'stop' }]).diskKnown).toBe(false);
+  });
+
+  it('shows the first-scan report once: finished and not reviewed', () => {
+    expect(firstScanPending(FIXTURE_FINDINGS)).toBe(false);
+    expect(firstScanPending({ ...FIXTURE_FINDINGS, firstScan: { completedUtcMs: 1, reviewed: false } })).toBe(true);
+    expect(firstScanPending({ ...FIXTURE_FINDINGS, firstScan: { completedUtcMs: 1, reviewed: true } })).toBe(false);
+  });
+
+  it('reports reclaimed totals only from what the service measured', () => {
+    const facts = scanHomeFacts({ ...FIXTURE_FINDINGS, reclaimed: { memMb: 1200, diskMb: 0, startupItems: 2, since: 1 } }, SCAN_NOW);
+    expect(facts.reclaimedMemMb).toBe(1200);
+    expect(facts.reclaimedDiskMb).toBeNull();
   });
 });

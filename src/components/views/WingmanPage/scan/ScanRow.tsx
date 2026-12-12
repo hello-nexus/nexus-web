@@ -7,7 +7,9 @@ import { HoverTooltip } from '../../../common/HoverTooltip/HoverTooltip';
 import { Toggle } from '../../../common/Toggle/Toggle';
 import { useTranslation } from '../../../../lib/i18n';
 import type { ScanCategory, ScanChange, ScanItem, ScanMarkKind } from '../../../../api/wingmanScan';
+import { GameLock } from './CleanupPanel';
 import { ScanChangeList } from './ScanChanges';
+import { reasonLines } from './scanReasons';
 import { canToggleStartup, canUninstall, flagReasons, formatMemory } from './scanUtils';
 import styles from './Scan.module.scss';
 
@@ -35,12 +37,13 @@ interface ScanRowProps {
   changes: readonly ScanChange[];
   names: ReadonlyMap<string, string>;
   fresh: boolean;
+  nowMs: number;
   busy: boolean;
   actions: ScanRowActions;
 }
 
 /** One finding: what it is, the facts measured on this PC, and the choices the user has. Names are community text and render as plain nodes. */
-export function ScanRow({ item, changes, names, fresh, busy, actions }: ScanRowProps) {
+export function ScanRow({ item, changes, names, fresh, nowMs, busy, actions }: ScanRowProps) {
   const { t, language } = useTranslation();
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState<'uninstall' | 'startupOff' | null>(null);
@@ -48,6 +51,7 @@ export function ScanRow({ item, changes, names, fresh, busy, actions }: ScanRowP
   const present = item.status === 'present';
   const what = item.ai?.what
     ?? (item.localClass ? t(`wingman.scan.local.${item.localClass}`) : t('wingman.scan.pending'));
+  const recommendedLines = reasonLines(item, t, language, nowMs);
   const memory = (mb: number) => formatMemory(mb, language);
 
   const facts: { id: string; text: string; color?: string }[] = [];
@@ -76,11 +80,14 @@ export function ScanRow({ item, changes, names, fresh, busy, actions }: ScanRowP
             <Badge label={t('wingman.scan.flagged')} color="var(--warn)" tooltip={{ body: reasons.map(r => t(`wingman.scan.flag.${r}`)).join('\n') }} />
           )}
           {item.ai && <Badge label={t(`wingman.scan.category.${item.ai.category}`)} color={CATEGORY_COLOR[item.ai.category]} />}
+          {item.neededByGames && <GameLock />}
           {item.mark && <Badge label={t(`wingman.scan.mark.${item.mark.mark}`)} />}
         </div>
       </div>
       <p className={styles.what}>{what}</p>
       {item.ai?.note && <p className={styles.note}>{item.ai.note}</p>}
+      {recommendedLines.length > 0 && <ul className={styles.facts} aria-label={t('wingman.scan.reasons')}>{recommendedLines.map(r => <li key={r} className={styles.fact}>{r}</li>)}</ul>}
+      {item.neededByGames && <p className={styles.note}>{t('wingman.scan.reason.neededByGames')}</p>}
       {facts.length > 0 && (
         <ul className={styles.facts} aria-label={t('wingman.scan.facts')}>
           {facts.map(f => <li key={f.id} className={styles.fact}>{f.text}</li>)}

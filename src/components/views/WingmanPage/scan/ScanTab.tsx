@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CircleMinus, CirclePlus, Flag, ScanSearch, Sparkles } from 'lucide-react';
+import { CircleMinus, CirclePlus, Flag, ScanSearch, Sparkles, Trash2 } from 'lucide-react';
 import { ChipGroup } from '../../../common/ChipGroup/ChipGroup';
 import { Button } from '../../../common/Button/Button';
 import { EmptyState } from '../../../common/EmptyState/EmptyState';
@@ -10,14 +10,15 @@ import { StatTile } from '../../../common/StatTile/StatTile';
 import { useToastSafe } from '../../../common/Toast/Toast';
 import { useTranslation } from '../../../../lib/i18n';
 import {
-  deleteScanMark, putScanMark, setScanStartup, uninstallScanItem,
+  deleteScanMark, markFirstScanReviewed, putScanMark, setScanStartup, uninstallScanItem,
   type ScanFindings, type ScanItem, type ScanMarkKind,
 } from '../../../../api/wingmanScan';
+import { CleanupPanel } from './CleanupPanel';
 import { ScanChangeList } from './ScanChanges';
 import { ScanMarked } from './ScanMarked';
 import { ScanRow, type ScanRowActions } from './ScanRow';
 import {
-  changesFor, filterItems, isNewItem, SCAN_FILTERS, scanCounts, scanPanelState, sortItems, type ScanFilter,
+  changesFor, filterItems, firstScanPending, isNewItem, SCAN_FILTERS, scanCounts, scanPanelState, sortItems, type ScanFilter,
 } from './scanUtils';
 import { useScanFindings, useScanRun } from './useScanFindings';
 import styles from './Scan.module.scss';
@@ -42,6 +43,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
   const [view, setView] = useState<ScanView>('findings');
   const [filter, setFilter] = useState<ScanFilter>('attention');
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [cleaning, setCleaning] = useState(false);
   const [openedMs] = useState(() => Date.now());
   const now = nowMs ?? openedMs;
 
@@ -94,6 +96,8 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
     ask: item => onAsk(t('wingman.scan.askPrompt', { name: item.name })),
   };
 
+  const finishFirstReview = () => { void markFirstScanReviewed().then(() => refresh()); };
+  const finishCleanup = () => { setCleaning(false); void refresh(); };
   const baseline = Math.min(...findings.items.map(i => i.firstSeenUtcMs).filter(ms => ms > 0));
   const shown = sortItems(filterItems(findings.items, filter, now));
   const marked = findings.items.filter(i => i.mark !== undefined);
@@ -110,6 +114,17 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
 
   return (
     <div className={styles.tab}>
+      {firstScanPending(findings) && (
+        <SettingsSection title={t('wingman.scan.first.title')} ariaLabel={t('wingman.scan.first.title')}>
+          <CleanupPanel
+            items={findings.items}
+            firstScan
+            nowMs={now}
+            onSkip={finishFirstReview}
+            onDone={() => { finishFirstReview(); }}
+          />
+        </SettingsSection>
+      )}
       <SettingsSection title={t('wingman.scan.tab')} ariaLabel={t('wingman.scan.tab')} action={scanButton}>
         <div className={styles.header}>
           <p className={styles.lastScan}>{t('wingman.scan.lastScan', { when: lastScan })}</p>
@@ -137,8 +152,12 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
           />
         )}
       >
-        {view === 'findings' && (
+        {view === 'findings' && cleaning && (
+          <CleanupPanel items={findings.items} firstScan={false} nowMs={now} onSkip={() => setCleaning(false)} onDone={finishCleanup} />
+        )}
+        {view === 'findings' && !cleaning && (
           <div className={styles.findings}>
+            <div><Button size="sm" icon={<Trash2 size={14} />} onClick={() => setCleaning(true)}>{t('wingman.scan.cleanup.open')}</Button></div>
             <ChipGroup
               wrap
               ariaLabel={t('wingman.scan.filter.label')}
@@ -157,6 +176,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
                       changes={changesFor(findings.changes, item.key)}
                       names={names}
                       fresh={isNewItem(item, baseline, now)}
+                      nowMs={now}
                       busy={busyKey === item.key}
                       actions={actions}
                     />

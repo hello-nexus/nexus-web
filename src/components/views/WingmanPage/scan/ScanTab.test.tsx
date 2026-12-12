@@ -19,6 +19,9 @@ const api = vi.hoisted(() => ({
   deleteScanMark: vi.fn(),
   setScanStartup: vi.fn(),
   uninstallScanItem: vi.fn(),
+  markFirstScanReviewed: vi.fn(),
+  startCleanup: vi.fn(),
+  fetchCleanupJob: vi.fn(),
 }));
 vi.mock('../../../../api/wingmanScan', () => api);
 
@@ -35,6 +38,7 @@ beforeEach(() => {
   api.deleteScanMark.mockResolvedValue(true);
   api.setScanStartup.mockResolvedValue(true);
   api.uninstallScanItem.mockResolvedValue(true);
+  api.markFirstScanReviewed.mockResolvedValue(true);
   serve(ok());
 });
 
@@ -272,5 +276,49 @@ describe('ScanTab marked apps and changes', () => {
     await screen.findByText('wingman.scan.flaggedHelp');
     fireEvent.click(screen.getByRole('radio', { name: 'wingman.scan.view.changes' }));
     expect(screen.getByText('wingman.scan.changes.empty')).toBeInTheDocument();
+  });
+});
+
+describe('ScanTab first-scan report and clean-up', () => {
+  const pending = { ...FIXTURE_FINDINGS, firstScan: { completedUtcMs: SCAN_NOW - 3_600_000, reviewed: false } };
+
+  it('shows the first-scan report above the tab until it is reviewed', async () => {
+    serve(ok(pending));
+    renderTab();
+    const report = await screen.findByRole('region', { name: 'wingman.scan.first.title' });
+    expect(within(report).getByText('wingman.scan.first.headline {"count":3}')).toBeInTheDocument();
+  });
+
+  it('shows no report once reviewed, or when the service sends no first-scan state', async () => {
+    serve(ok({ ...pending, firstScan: { completedUtcMs: 1, reviewed: true } }));
+    renderTab();
+    await screen.findByText('wingman.scan.flaggedHelp');
+    expect(screen.queryByRole('region', { name: 'wingman.scan.first.title' })).toBeNull();
+  });
+
+  it('marks the report reviewed when the user skips it, then reads the findings again', async () => {
+    serve(ok(pending));
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.scan.first.skip' }));
+    await waitFor(() => expect(api.markFirstScanReviewed).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.fetchScanFindings).toHaveBeenCalledTimes(2));
+  });
+
+  it('offers the same clean-up on the normal list afterwards, and goes back with Cancel', async () => {
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.scan.cleanup.open' }));
+    expect(screen.getByRole('button', { name: /wingman\.scan\.cleanup\.button/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'confirm.cancel' }));
+    expect(screen.getByRole('button', { name: 'wingman.scan.cleanup.open' })).toBeInTheDocument();
+  });
+
+  it('shows the reasons on a row, and a lock with no uninstall for an item games need', async () => {
+    renderTab();
+    fireEvent.click(await screen.findByRole('radio', { name: /wingman\.scan\.filter\.all/ }));
+    expect(within(row('HikCentral Lite')).getByText('wingman.scan.reason.unused {"when":"4 months ago"}')).toBeInTheDocument();
+    const razer = within(row('Razer Game Manager Service 3'));
+    expect(razer.getByRole('img', { name: 'wingman.scan.reason.neededByGames' })).toBeInTheDocument();
+    expect(razer.queryByRole('button', { name: 'wingman.scan.action.uninstall' })).toBeNull();
+    expect(razer.queryByRole('switch')).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import type { ScanChange, ScanFindings, ScanItem } from '../../../../api/wingmanScan';
+import type { CleanupAction, ScanCategory, ScanChange, ScanFindings, ScanItem } from '../../../../api/wingmanScan';
 
 export const SCAN_FILTERS = ['attention', 'all', 'bloat', 'suspicious', 'new', 'gone', 'marked'] as const;
 export type ScanFilter = (typeof SCAN_FILTERS)[number];
@@ -105,13 +105,26 @@ export interface ScanHomeFacts {
   cleaned: number;
   /** MB the cleaned-up items held when last measured; null when none was measured. */
   freedMb: number | null;
+  /** Totals the service measured across its clean-ups; null for a part it never measured. */
+  reclaimedMemMb: number | null;
+  reclaimedDiskMb: number | null;
+  firstScanPending: boolean;
 }
 
 export function scanHomeFacts(findings: ScanFindings, nowMs: number): ScanHomeFacts {
   const counts = scanCounts(findings, nowMs);
   const cleaned = cleanedUpItems(findings);
   const measured = cleaned.reduce((sum, i) => sum + (Number.isFinite(i.memMb) && i.memMb > 0 ? i.memMb : 0), 0);
-  return { explained: counts.explained, flagged: counts.flagged, cleaned: cleaned.length, freedMb: measured > 0 ? measured : null };
+  const r = findings.reclaimed;
+  return {
+    explained: counts.explained,
+    flagged: counts.flagged,
+    cleaned: cleaned.length,
+    freedMb: measured > 0 ? measured : null,
+    reclaimedMemMb: r && positive(r.memMb) > 0 ? r.memMb : null,
+    reclaimedDiskMb: r && positive(r.diskMb) > 0 ? r.diskMb : null,
+    firstScanPending: firstScanPending(findings),
+  };
 }
 
 export type ScanPanelState = 'ready' | 'unsupported' | 'firstRun';
@@ -123,10 +136,13 @@ export function scanPanelState(findings: ScanFindings): ScanPanelState {
 
 /** An item whose startup entries can be switched: a startup entry, scheduled task or service, still present. */
 export function canToggleStartup(item: ScanItem): boolean {
+  if (item.canDisableStartup !== undefined) return item.status === 'present' && item.canDisableStartup && !item.neededByGames;
   return item.status === 'present' && item.localClass !== 'nexus' && item.kinds.some(k => k === 'startup' || k === 'task' || k === 'service');
 }
 
 export function canUninstall(item: ScanItem): boolean {
+  if (item.neededByGames) return false;
+  if (item.canUninstall !== undefined) return item.status === 'present' && item.canUninstall;
   return item.status === 'present' && item.localClass !== 'nexus' && item.kinds.includes('app');
 }
 
@@ -144,3 +160,70 @@ export function unreviewedFlaggedCount(findings: ScanFindings, nowMs: number): n
   const base = baselineMs(findings.items);
   return findings.items.filter(i => i.flagged && isNewItem(i, base, nowMs)).length;
 }
+
+const ACTION_ORDER: readonly CleanupAction[] = ['uninstall', 'remove-store-app', 'disable-startup', 'stop'];
+
+/** What a clean-up may do to an item. Nothing for an item a game needs; the service's own flags win over the web's reading of `kinds`. */
+export function availableActions(item: ScanItem): CleanupAction[] {
+  if (item.status !== 'present' || item.neededByGames || item.localClass === 'nexus') return [];
+  const can: Record<CleanupAction, boolean> = {
+    uninstall: item.canUninstall ?? item.kinds.includes('app'),
+    'remove-store-app': item.canRemoveStoreApp ?? item.kinds.includes('store-app'),
+    'disable-startup': item.canDisableStartup ?? item.kinds.some(k => k === 'startup' || k === 'task' || k === 'service'),
+    stop: item.canStop ?? false,
+  };
+  return ACTION_ORDER.filter(a => can[a]);
+}
+
+/** The service's recommendation when this item can take it, else the most thorough action it allows. */
+export function defaultAction(item: ScanItem): CleanupAction | null {
+  const actions = availableActions(item);
+  const wanted = item.recommended?.action;
+  if (wanted && actions.includes(wanted)) return wanted;
+  return actions[0] ?? null;
+}
+
+const CLEANUP_CATEGORIES: readonly ScanCategory[] = ['bloat', 'suspicious', 'optional'];
+const CATEGORY_ORDER: readonly ScanCategory[] = ['bloat', 'suspicious', 'optional', 'unknown', 'useful', 'game-launcher', 'driver-hardware', 'essential'];
+
+/** Items worth offering for a clean-up: something can be done to them, nothing protects them, and they are flagged, recommended or of a removable kind. */
+export function cleanupCandidates(items: readonly ScanItem[]): ScanItem[] {
+  return items.filter(i => !i.mark && availableActions(i).length > 0
+    && (i.recommended != null || i.flagged || (i.ai !== undefined && CLEANUP_CATEGORIES.includes(i.ai.category))));
+}
+
+/** Only an item the service recommends starts ticked. */
+export const isPreselected = (item: ScanItem): boolean => item.recommended != null && defaultAction(item) !== null;
+
+export interface CleanupGroup { category: ScanCategory; items: ScanItem[] }
+
+/** Bloat first, then suspicious, optional and the rest; heaviest memory first inside a group. */
+export function groupCandidates(items: readonly ScanItem[]): CleanupGroup[] {
+  const groups = new Map<ScanCategory, ScanItem[]>();
+  for (const item of items) {
+    const category = item.ai?.category ?? 'unknown';
+    groups.set(category, [...(groups.get(category) ?? []), item]);
+  }
+  return CATEGORY_ORDER.filter(c => groups.has(c)).map(category => ({
+    category,
+    items: [...groups.get(category)!].sort((a, b) => (b.memMb || 0) - (a.memMb || 0) || a.name.localeCompare(b.name)),
+  }));
+}
+
+export interface CleanupTotals { memMb: number; diskMb: number; diskKnown: boolean; startupItems: number }
+
+const positive = (n: number | null | undefined): number => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0);
+
+/** What the chosen actions could give back, from today's numbers: an estimate, never a measurement. */
+export function cleanupTotals(picks: readonly { item: ScanItem; action: CleanupAction }[]): CleanupTotals {
+  const t: CleanupTotals = { memMb: 0, diskMb: 0, diskKnown: false, startupItems: 0 };
+  for (const { item, action } of picks) {
+    t.memMb += positive(item.memMb);
+    if ((action === 'uninstall' || action === 'remove-store-app') && positive(item.diskMb) > 0) { t.diskMb += positive(item.diskMb); t.diskKnown = true; }
+    if (item.startupEnabled && action !== 'stop') t.startupItems += 1;
+  }
+  return t;
+}
+
+/** The first-scan report shows once: the scan finished and the user has not reviewed it. */
+export const firstScanPending = (findings: ScanFindings): boolean => findings.firstScan != null && !findings.firstScan.reviewed;

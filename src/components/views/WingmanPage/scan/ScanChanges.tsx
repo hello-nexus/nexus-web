@@ -1,4 +1,4 @@
-import { Ban, CircleMinus, CirclePlus, Power, PowerOff, Sparkles, Tag, Trash2, type LucideIcon } from 'lucide-react';
+import { Ban, BrushCleaning, CircleMinus, CirclePlus, Power, PowerOff, Sparkles, Tag, Trash2, type LucideIcon } from 'lucide-react';
 import { useTranslation } from '../../../../lib/i18n';
 import type { ScanChange, ScanChangeType } from '../../../../api/wingmanScan';
 import styles from './Scan.module.scss';
@@ -12,6 +12,7 @@ const ICONS: Record<ScanChangeType, LucideIcon> = {
   marked: Tag,
   unmarked: Ban,
   explained: Sparkles,
+  cleaned: BrushCleaning,
 };
 
 const CHANGE_LIMIT = 200;

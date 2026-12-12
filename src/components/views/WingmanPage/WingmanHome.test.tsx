@@ -256,6 +256,29 @@ describe('WingmanHome handled for you', () => {
 });
 
 describe('WingmanHome scan section', () => {
+  it('says what Wingman freed only from measured totals', () => {
+    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, reclaimed: { memMb: 1200, diskMb: 15_360, startupItems: 3, since: 1 } } };
+    renderHome();
+    expect(screen.getByText('wingman.home.scan.freedBoth {"disk":"15 GB","mem":"1.2 GB"}')).toBeInTheDocument();
+  });
+
+  it('says only the part that was measured, and nothing without a measured total', () => {
+    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, reclaimed: { memMb: 0, diskMb: 2048, startupItems: 0, since: 1 } } };
+    renderHome();
+    expect(screen.getByText('wingman.home.scan.freedDisk {"disk":"2 GB"}')).toBeInTheDocument();
+    expect(screen.queryByText(/freedBoth|freedMem/)).toBeNull();
+  });
+
+  it('shows no freed line without totals, and points at the first-scan report while it is unreviewed', () => {
+    state.scan = { kind: 'ok', data: FIXTURE_FINDINGS };
+    renderHome({ onOpenScan: vi.fn() });
+    expect(screen.queryByText(/wingman\.home\.scan\.freed/)).toBeNull();
+    expect(screen.queryByText('wingman.home.scan.firstReady')).toBeNull();
+    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, firstScan: { completedUtcMs: 1, reviewed: false } } };
+    renderHome({ onOpenScan: vi.fn() });
+    expect(screen.getByText('wingman.home.scan.firstReady')).toBeInTheDocument();
+  });
+
   it('shows only real scan numbers: explained, flagged, cleaned up and the memory those held', () => {
     state.scan = { kind: 'ok', data: FIXTURE_FINDINGS };
     renderHome({ onOpenScan: vi.fn() });

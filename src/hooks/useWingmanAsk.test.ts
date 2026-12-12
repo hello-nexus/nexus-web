@@ -62,6 +62,6 @@ describe('useWingmanAsk', () => {
     expect(vi.mocked(askWingman).mock.calls[0][2]).toBeUndefined();
     await act(async () => { finish({ kind: 'busy' }); await pending; });
     // The shared activity counter the Wingman page watches still moves, so the page refetches the answer.
-    expect(getWingmanActivity()).toEqual({ active: before.active, finished: before.finished + 1 });
+    expect(getWingmanActivity()).toEqual({ active: before.active, finished: before.finished + 1, scanning: false });
   });
 });
