@@ -19,6 +19,12 @@
   @include clock-date-scale;
 }
 
+// Flip-card corners cross the round bezel if grown past the default 0.85 inset.
+:global(.panel-root[data-fit-to-space='true'] .panel-card[data-size='2x2round']) .container {
+  transform: scale(calc(0.85 / var(--panel-round-fit, 0.85)));
+  transform-origin: 50% 50%;
+}
+
 .fitBox {
   display: flex;
   justify-content: center;

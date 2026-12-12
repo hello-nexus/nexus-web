@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { PanelDeviceRecord } from '../../api/panel';
@@ -80,5 +82,31 @@ describe('fit to space default', () => {
     expect(patchPanelDeviceMock).toHaveBeenCalledWith('round-device-a', { fitToSpace: true });
     expect(hookA.result.current.theme.fitToSpace).toBe(true);
     expect(hookB.result.current.theme.fitToSpace).toBe(false);
+  });
+});
+
+describe('fit to space round clipping exclusions', () => {
+  const readPanelFile = (rel: string) => fs.readFileSync(path.resolve(__dirname, '..', rel), 'utf8');
+
+  it('cancels fit-to-space growth back to 0.85 for multi-slot Monitoring and corner-clipping designs', () => {
+    const cancelRe = /:global\(\.panel-root\[data-fit-to-space='true'\]\s+\.panel-card\[data-size='2x2round'\]\)[^{]+\{[^}]*scale\(calc\(0\.85\s*\/\s*var\(--panel-round-fit,\s*0\.85\)\)\)/s;
+    for (const rel of [
+      'widgets/monitoring/MonitoringWidget.module.scss',
+      'widgets/monitoring/MicroMonitoringWidget.module.scss',
+      'widgets/monitoring/gauges/CaterpillarGauge.module.scss',
+      'widgets/monitoring/gauges/DotGridGauge.module.scss',
+      'widgets/clock/designs/SplitFlapClock.module.scss',
+      'widgets/media/MediaWidget.module.scss',
+    ]) {
+      expect(readPanelFile(rel), rel).toMatch(cancelRe);
+    }
+    expect(readPanelFile('widgets/clock/designs/AbstractClock.module.scss')).toMatch(
+      /:global\(\.panel-root\[data-fit-to-space='true'\]\s+\.panel-card\[data-size='2x2round'\]\)[^{]+\{[^}]*padding-bottom:/s,
+    );
+  });
+
+  it('marks MonitoringWidget root with multiSlot only when count > 1', () => {
+    const tsx = readPanelFile('widgets/monitoring/MonitoringWidget.tsx');
+    expect(tsx).toMatch(/count\s*>\s*1\s*\?\s*`\s*\$\{styles\.multiSlot\}`\s*:\s*''/);
   });
 });
