@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const fetchMock = vi.hoisted(() => vi.fn());
 vi.mock('./service', () => ({ authFetchWithStatus: fetchMock }));
 
-import { deleteScanMark, fetchScanFindings, putScanMark, setScanStartup, startCleanup, uninstallScanItem } from './wingmanScan';
+import { deleteScanMark, fetchScanFindings, fetchScanStatus, putScanMark, setScanStartup, startCleanup, uninstallScanItem } from './wingmanScan';
 
 const reply = (status: number, body?: unknown) =>
   ({ response: { ok: status >= 200 && status < 300, status, json: async () => body } as Response, status });
@@ -62,5 +62,18 @@ describe('scan writes', () => {
     expect(fetchMock).toHaveBeenLastCalledWith('/scan/cleanup', { method: 'POST', body: { actions: [{ key: 'k', action: 'uninstall' }], continueWithoutRestorePoint: true } });
     fetchMock.mockResolvedValue(reply(400, { error: true, msg: 'x', code: 'cleanup-running' }));
     expect(await startCleanup([{ key: 'k', action: 'stop' }])).toEqual({ jobId: null, code: 'cleanup-running' });
+  });
+});
+
+describe('fetchScanStatus', () => {
+  it('reads running and progress, and marks a missing route or an unsupported system as unavailable', async () => {
+    fetchMock.mockResolvedValue(reply(200, { running: true, progress: 0.5, supported: true }));
+    expect(await fetchScanStatus()).toEqual({ running: true, progress: 0.5 });
+    fetchMock.mockResolvedValue(reply(404));
+    expect(await fetchScanStatus()).toEqual({ running: false, unavailable: true });
+    fetchMock.mockResolvedValue(reply(200, { running: false, supported: false }));
+    expect(await fetchScanStatus()).toEqual({ running: false, unavailable: true });
+    fetchMock.mockResolvedValue(reply(500));
+    expect(await fetchScanStatus()).toBeNull();
   });
 });

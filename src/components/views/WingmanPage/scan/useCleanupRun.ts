@@ -10,7 +10,9 @@ const FINISHED: readonly string[] = ['done', 'failed'];
 // The job this page session started or adopted, so a tab that is closed and reopened mid-job picks it up again
 // even before the service reports it.
 let rememberedJobId: string | null = null;
-export const forgetCleanupJob = () => { rememberedJobId = null; };
+// The job the user closed: a findings read that still names it must not bring it back.
+let closedJobId: string | null = null;
+export const forgetCleanupJob = () => { rememberedJobId = null; closedJobId = null; };
 
 export const jobFinished = (job: CleanupJob): boolean =>
   job.state === 'done' || (job.actions.length > 0 && job.actions.every(a => FINISHED.includes(a.status)));
@@ -43,11 +45,13 @@ export function useCleanupRun(activeJobId?: string): CleanupRun {
   const [lost, setLost] = useState(false);
   const live = useRef(true);
   const busy = useRef(false);
+  const latest = useRef<{ jobId: string | null; job: CleanupJob | null }>({ jobId, job });
+  useEffect(() => { latest.current = { jobId, job }; });
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
   // The service knows a job this tab did not start (another window, or this tab before it was reopened).
   useEffect(() => {
-    if (activeJobId && !jobId && !busy.current) { rememberedJobId = activeJobId; setJobId(activeJobId); }
+    if (activeJobId && activeJobId !== closedJobId && !jobId && !busy.current) { rememberedJobId = activeJobId; setJobId(activeJobId); }
   }, [activeJobId, jobId]);
 
   useEffect(() => {
@@ -82,6 +86,7 @@ export function useCleanupRun(activeJobId?: string): CleanupRun {
   const start = useCallback((actions: { key: string; action: CleanupAction }[], continueWithoutRestorePoint = false) => {
     if (busy.current) return;
     busy.current = true;
+    const previous = latest.current.job;
     setStartFailed(false);
     setStartCode(undefined);
     setStarting(true);
@@ -92,12 +97,14 @@ export function useCleanupRun(activeJobId?: string): CleanupRun {
       busy.current = false;
       if (!live.current) { if (id) rememberedJobId = id; return; }
       setStarting(false);
-      if (id) { rememberedJobId = id; setJobId(id); }
-      else { setJob(null); setStartFailed(true); setStartCode(code); }
+      if (id) { rememberedJobId = id; closedJobId = id === closedJobId ? null : closedJobId; setJobId(id); }
+      // A refused batch leaves what was on screen as it was: a finished job's result, or the selection list.
+      else { setJob(previous); setStartFailed(true); setStartCode(code); }
     });
   }, []);
 
   const clear = useCallback(() => {
+    closedJobId = latest.current.jobId ?? closedJobId;
     rememberedJobId = null;
     busy.current = false;
     setJobId(null);

@@ -123,6 +123,8 @@ export interface CleanupJob {
 
 export interface ScanStatus {
   running: boolean;
+  /** The service has no Scan routes (404) or Scan does not run on this system: nothing more to poll. */
+  unavailable?: boolean;
   /** 0 to 1 while running, when the service can tell. */
   progress?: number;
 }
@@ -162,8 +164,10 @@ export async function fetchScanFindings(): Promise<ScanFindingsResult> {
 }
 
 export async function fetchScanStatus(): Promise<ScanStatus | null> {
-  const { data } = await getJson<Partial<ScanStatus>>('/scan/status');
+  const { data, status } = await getJson<Partial<ScanStatus> & { supported?: boolean }>('/scan/status');
+  if (status === 404) return { running: false, unavailable: true };
   if (!data) return null;
+  if (data.supported === false) return { running: false, unavailable: true };
   return { running: data.running === true, progress: typeof data.progress === 'number' ? data.progress : undefined };
 }
 

@@ -243,4 +243,37 @@ describe('restore point', () => {
     fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.restoreFailed.continue' }));
     await waitFor(() => expect(api.startCleanup).toHaveBeenCalledWith([{ key: 'hikvision|hikcentral lite', action: 'uninstall' }], true));
   });
+
+  it('keeps the finished job on screen when the Continue is refused, so Close and a new selection work again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    api.startCleanup.mockResolvedValueOnce({ jobId: 'job1' });
+    api.fetchCleanupJob.mockResolvedValue(blocked);
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.button {"count":3}' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.cleanup.confirm.ok' }));
+    const cont = await screen.findByRole('button', { name: 'wingman.scan.cleanup.restoreFailed.continue' });
+    api.startCleanup.mockResolvedValueOnce({ jobId: null, code: 'cleanup-running' });
+    fireEvent.click(cont);
+    expect(await screen.findByText('wingman.scan.code.cleanup-running')).toBeInTheDocument();
+    expect(screen.getByText('wingman.scan.cleanup.restoreFailed.message')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'wingman.scan.cleanup.restoreFailed.continue' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.close' }));
+    expect(await screen.findByRole('button', { name: /wingman\.scan\.cleanup\.button/ })).toBeEnabled();
+  });
+});
+
+describe('a closed job stays closed', () => {
+  it('does not bring a closed job back when the findings still name it', async () => {
+    api.fetchCleanupJob.mockResolvedValue({ jobId: 'old', state: 'done', actions: [{ key: 'hikvision|hikcentral lite', action: 'uninstall', status: 'done' }] });
+    const onDone = vi.fn();
+    const onSkip = vi.fn();
+    const view = render(<Harness onDone={onDone} onSkip={onSkip} activeJobId="old" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.scan.cleanup.close' }));
+    view.rerender(<Harness onDone={onDone} onSkip={onSkip} activeJobId="old" />);
+    expect(await screen.findByRole('button', { name: /wingman\.scan\.cleanup\.button/ })).toBeInTheDocument();
+    expect(screen.queryByText('wingman.scan.cleanup.result.title')).toBeNull();
+    api.fetchCleanupJob.mockResolvedValue({ jobId: 'newer', state: 'running', actions: [{ key: 'nzxt|nzxt cam', action: 'stop', status: 'running' }] });
+    view.rerender(<Harness onDone={onDone} onSkip={onSkip} activeJobId="newer" />);
+    expect(await screen.findByText('wingman.scan.cleanup.running')).toBeInTheDocument();
+  });
 });

@@ -47,7 +47,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
   const [filter, setFilter] = useState<ScanFilter>('attention');
   const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set());
   // Items whose uninstaller was launched: kept as waiting until the service reports them gone.
-  const [waiting, setWaiting] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const [waiting, setWaiting] = useState<ReadonlyMap<string, { since: number; known: boolean }>>(() => new Map());
   const [cleaning, setCleaning] = useState(false);
   const [openedMs] = useState(() => Date.now());
   const now = nowMs ?? openedMs;
@@ -73,7 +73,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
     if (waiting.size === 0 || !findings) return;
     const present = new Set(findings.items.filter(i => i.status === 'present').map(i => i.key));
     const nowMs = Date.now();
-    const keep = [...waiting].filter(([key, since]) => present.has(key) && (since === 0 || nowMs - since < UNINSTALL_WAIT_MS));
+    const keep = [...waiting].filter(([key, w]) => present.has(key) && nowMs - w.since < UNINSTALL_WAIT_MS);
     if (keep.length !== waiting.size) setWaiting(new Map(keep));
   }, [findings, waiting]);
 
@@ -124,9 +124,9 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
     setStartup: (item, enabled) => { void act(item, () => setScanStartup(item.key, enabled)); },
     // Its uninstaller still running from an earlier launch is not an error: the row waits for it, start time unknown.
     uninstall: item => {
-      void act(item, () => uninstallScanItem(item.key), () => setWaiting(prev => new Map(prev).set(item.key, Date.now())), code => {
+      void act(item, () => uninstallScanItem(item.key), () => setWaiting(prev => new Map(prev).set(item.key, { since: Date.now(), known: true })), code => {
         if (code !== 'uninstaller-running') return false;
-        setWaiting(prev => (prev.has(item.key) ? prev : new Map(prev).set(item.key, 0)));
+        setWaiting(prev => (prev.has(item.key) ? prev : new Map(prev).set(item.key, { since: Date.now(), known: false })));
         return true;
       });
     },
@@ -220,7 +220,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
                       nowMs={now}
                       busy={busyKeys.has(item.key)}
                       waiting={waiting.has(item.key)}
-                      waitingSince={waiting.get(item.key)}
+                      waitingSince={waiting.get(item.key)?.known ? waiting.get(item.key)?.since : undefined}
                       actions={actions}
                     />
                   ))}

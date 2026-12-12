@@ -11,8 +11,8 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('../lib/appBilling', () => ({ useAppBilling: () => ({ access: h.access }) }));
 vi.mock('../components/views/WingmanPage/scan/useScanFindings', () => ({ useScanFindings: () => ({ load: h.scan, refresh: h.refresh }) }));
-const status = vi.hoisted(() => ({ running: false }));
-vi.mock('../api/wingmanScan', () => ({ fetchScanStatus: async () => ({ running: status.running }) }));
+const status = vi.hoisted(() => ({ running: false, unavailable: false, calls: 0 }));
+vi.mock('../api/wingmanScan', () => ({ fetchScanStatus: async () => { status.calls += 1; return status.unavailable ? { running: false, unavailable: true } : { running: status.running }; } }));
 vi.mock('./sidebarApps', () => ({ getSidebarAppMeta: () => (h.pageExists ? { icon: null, i18nKey: 'wingman.title' } : null) }));
 
 import { useWingmanFooter } from './useWingmanFooter';
@@ -76,6 +76,51 @@ describe('useWingmanFooter', () => {
     } finally {
       vi.useRealTimers();
       status.running = false;
+    }
+  });
+
+  it('polls slowly when idle, quickly while a scan runs, and stops for good when Scan is unavailable', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      status.calls = 0;
+      status.running = false;
+      renderHook(() => useWingmanFooter(true, false));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(status.calls).toBeLessThanOrEqual(2);
+      status.calls = 0;
+      status.running = true;
+      act(() => setWingmanScanning(true));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(status.calls).toBeGreaterThanOrEqual(5);
+      status.unavailable = true;
+      await vi.advanceTimersByTimeAsync(12_000);
+      status.calls = 0;
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(status.calls).toBe(0);
+    } finally {
+      vi.useRealTimers();
+      status.unavailable = false;
+      status.running = false;
+      act(() => setWingmanScanning(false));
+    }
+  });
+
+  it('does not poll while the window is hidden and reads again when it comes back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const visibility = vi.spyOn(document, 'visibilityState', 'get');
+    try {
+      visibility.mockReturnValue('hidden');
+      status.calls = 0;
+      renderHook(() => useWingmanFooter(true, false));
+      await vi.advanceTimersByTimeAsync(130_000);
+      expect(status.calls).toBe(0);
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(status.calls).toBe(1);
+    } finally {
+      visibility.mockRestore();
+      vi.useRealTimers();
     }
   });
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScanFindings, ScanFindingsResult } from '../../../../api/wingmanScan';
 import { FIXTURE_FINDINGS, SCAN_NOW } from './scanFixtures';
@@ -372,6 +372,25 @@ describe('ScanTab one job, per-item busy, waiting uninstaller', () => {
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
     await waitFor(() => expect(row('HikCentral Lite').textContent).toContain('wingman.scan.uninstall.waiting'));
     expect(row('HikCentral Lite').textContent).not.toContain('waitingSince');
+  });
+
+  it('returns an unconfirmed wait to a normal row after 15 minutes, with Uninstall available again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      api.uninstallScanItem.mockResolvedValue({ ok: false, code: 'uninstaller-running' });
+      // Each read is a new object, as from the service, so the tab sees the findings change.
+      api.fetchScanFindings.mockImplementation(async () => ({ kind: 'ok', data: { ...FIXTURE_FINDINGS } }));
+      renderTab();
+      fireEvent.click(within(await screen.findByRole('listitem', { name: 'HikCentral Lite' })).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+      fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+      await waitFor(() => expect(row('HikCentral Lite').textContent).toContain('wingman.scan.uninstall.waiting'));
+      await act(async () => { await vi.advanceTimersByTimeAsync(14 * 60_000); });
+      expect(row('HikCentral Lite').textContent).toContain('wingman.scan.uninstall.waiting');
+      await act(async () => { await vi.advanceTimersByTimeAsync(2 * 60_000 + 6000); });
+      await waitFor(() => expect(within(row('HikCentral Lite')).getByRole('button', { name: 'wingman.scan.action.uninstall' })).toBeEnabled());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('busy is per item: working on one leaves another item usable', async () => {

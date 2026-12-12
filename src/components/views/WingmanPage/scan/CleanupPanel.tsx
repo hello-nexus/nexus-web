@@ -49,6 +49,7 @@ export function CleanupJobView({ run, names, onClose }: CleanupJobViewProps) {
   const nameOf = (a: CleanupActionState) => a.name || names.get(a.key) || a.key;
   return (
     <div className={styles.findings}>
+      {run.startFailed && <Notice tone="critical" role="alert">{run.startCode ? codeLine(run.startCode, t) : t('wingman.scan.cleanup.startFailed')}</Notice>}
       <h3 className={styles.detailTitle}>{t(finished ? 'wingman.scan.cleanup.result.title' : 'wingman.scan.cleanup.running')}</h3>
       <ul className={styles.list}>
         {job.actions.map(a => (
