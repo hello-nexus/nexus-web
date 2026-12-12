@@ -77,19 +77,20 @@ const secondsOf = (detail: string | null): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
+const CATEGORY: Readonly<Record<string, HandledTileId>> = Object.fromEntries(TILE_DEFS.flatMap(d => d.kinds.map(k => [k, d.id])));
+
 const keyOf = (id: HandledTileId, variant?: string) => `wingman.home.handled.tile.${id}${variant ? `.${variant}` : ''}`;
 
-/** Focus mode: sessions (a session whose start fell before the window has only its end inside) and held seconds clipped to the window. */
+/** Focus mode: one session per on event plus one per off event with no on before it (its start came before the window or was never recorded); held seconds are clipped to the window. */
 function focusFigures(events: readonly HandledEvent[], fromMs: number): { sessions: number; heldSec: number } {
   let sessions = 0;
   let heldSec = 0;
-  for (const e of events) {
-    if (e.kind === 'auto.focus-on') { sessions++; continue; }
+  let open = 0;
+  for (const e of [...events].sort((x, y) => x.t - y.t)) {
+    if (e.kind === 'auto.focus-on') { sessions++; open++; continue; }
     if (e.kind !== 'auto.focus-off') continue;
-    const sec = secondsOf(e.detail);
-    if (sec <= 0) continue;
-    if (e.t - sec * 1000 < fromMs) sessions++;
-    heldSec += Math.min(sec, Math.max(0, (e.t - fromMs) / 1000));
+    if (open > 0) open--; else sessions++;
+    heldSec += Math.min(secondsOf(e.detail), Math.max(0, (e.t - fromMs) / 1000));
   }
   return { sessions, heldSec };
 }
@@ -187,10 +188,11 @@ export function buildHandledFeed(events: readonly HandledEvent[], fmt: HomeForma
     if (items.length >= limit) break;
     const def = Object.hasOwn(FEED_DEFS, e.kind) ? FEED_DEFS[e.kind] : null;
     const d = def?.describe(e, fmt);
-    if (!def || !d) continue;
+    const category = CATEGORY[e.kind];
+    if (!def || !d || !category) continue;
     const full = { ...d.names, ...d.plain };
     const short = Object.fromEntries(Object.entries(d.names ?? {}).map(([k, v]) => [k, shortenName(v)]));
-    items.push({ id: e.id, category: TILE_DEFS.find(d => d.kinds.includes(e.kind))?.id ?? 'alerts', t: e.t, key: d.key, params: { ...short, ...d.plain }, fullParams: full, target: def.target });
+    items.push({ id: e.id, category, t: e.t, key: d.key, params: { ...short, ...d.plain }, fullParams: full, target: def.target });
   }
   return items;
 }

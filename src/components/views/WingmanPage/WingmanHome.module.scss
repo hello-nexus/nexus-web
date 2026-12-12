@@ -75,7 +75,8 @@
 }
 
 .hero {
-  @include text-display;
+  @include text-heading;
+  font-size: 26px;
   margin: 0;
   color: var(--text);
 }

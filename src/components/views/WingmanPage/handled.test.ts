@@ -86,6 +86,22 @@ describe('buildHandledTiles', () => {
     expect(tiles[0]).toMatchObject({ count: 1, value: '2h 0m' });
   });
 
+  it('counts a session for an off with no on before it, even when its start is inside the window', () => {
+    const tiles = buildHandledTiles([ev('auto.focus-off', 1000, '7200')], fmt, NOW - 7 * DAY);
+    expect(tiles[0]).toMatchObject({ id: 'focus', count: 1, value: '2h 0m' });
+  });
+
+  it('counts an off event with zero held time as a session with nothing held', () => {
+    const tiles = buildHandledTiles([ev('auto.focus-off', 1000, '0')], fmt, NOW - 7 * DAY);
+    expect(tiles[0]).toMatchObject({ count: 1, value: '1', plural: true });
+    expect(tiles[0].labelKey).toMatch(/focus\.on$/);
+  });
+
+  it('pairs each off with the on before it, so a finished session counts once', () => {
+    const tiles = buildHandledTiles([ev('auto.focus-on', 5000, 'A'), ev('auto.focus-off', 4000, '600'), ev('auto.focus-off', 1000, '600')], fmt, NOW - 7 * DAY);
+    expect(tiles[0].count).toBe(2);
+  });
+
   it('counts focus sessions when no held time was recorded', () => {
     const tile = buildHandledTiles([ev('auto.focus-on', 1, 'OBS')], fmt)[0];
     expect(tile.labelKey).toMatch(/focus\.on$/);
