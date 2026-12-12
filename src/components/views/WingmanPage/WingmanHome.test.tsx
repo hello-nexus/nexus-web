@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommandPaletteCtx, type PaletteController } from '../../../search/CommandPaletteContext';
 import { WingmanHome } from './WingmanHome';
 import { EMPTY_HOME_INPUTS, type HomeInputs } from './homeInsights';
+import type { HandledInputs } from './useHandledEvents';
 
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({
@@ -12,8 +13,9 @@ vi.mock('../../../lib/i18n', () => ({
   }),
 }));
 
-const state = vi.hoisted(() => ({ inputs: null as unknown as HomeInputs }));
+const state = vi.hoisted(() => ({ inputs: null as unknown as HomeInputs, handled: null as unknown as HandledInputs }));
 vi.mock('./useHomeInputs', () => ({ useHomeInputs: () => state.inputs }));
+vi.mock('./useHandledEvents', () => ({ useHandledEvents: () => state.handled, EMPTY_HANDLED_INPUTS: { nowMs: 0, events: [], games: 0, reports: 0 } }));
 
 const HOUR = 3_600_000;
 const NOW = new Date(2026, 11, 11, 12).getTime();
@@ -39,7 +41,20 @@ const renderHome = (props: Partial<React.ComponentProps<typeof WingmanHome>> = {
     </CommandPaletteCtx.Provider>,
   );
 
+const he = (id: number, kind: string, ageMs: number, detail: string | null = null) => ({ id, t: NOW - ageMs, kind, detail });
+const handledInputs = (): HandledInputs => ({
+  nowMs: NOW,
+  games: 0,
+  reports: 0,
+  events: [
+    he(1, 'auto.lighting-restored', 1 * HOUR, 'resume'), he(2, 'auto.lighting-restored', 5 * HOUR, 'unlock'), he(3, 'auto.lights-off', 6 * HOUR, 'sleep'),
+    he(4, 'auto.conflict-ended', 2 * HOUR, 'Armoury Crate'), he(5, 'thermalGuard', 3 * HOUR, '96'),
+    he(6, 'auto.device-reconnected', 20 * 24 * HOUR, 'LCD'),
+  ],
+});
+
 beforeEach(() => {
+  state.handled = { nowMs: 0, events: [], games: 0, reports: 0 };
   state.inputs = goodInputs();
   goView.mockReset();
 });
@@ -147,5 +162,65 @@ describe('WingmanHome examples', () => {
     renderHome({ disabled: true, blocked: <p>blocked-gate</p> });
     expect(screen.getByText('blocked-gate')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'wingman.home.example.health' })).toBeDisabled();
+  });
+});
+
+describe('WingmanHome handled for you', () => {
+  beforeEach(() => { state.handled = handledInputs(); });
+
+  it('shows the week total in the hero and one tile per category, biggest first', () => {
+    renderHome();
+    expect(screen.getByText('wingman.home.handled.hero.week.other {"count":"5"}')).toBeInTheDocument();
+    const section = screen.getByRole('region', { name: 'wingman.home.handled.title' });
+    const tiles = within(section).getAllByRole('button').filter(b => b.textContent?.match(/^\d/));
+    expect(tiles[0]).toHaveTextContent('3');
+    expect(within(section).getByText('wingman.home.handled.tile.conflicts.named {"app":"Armoury Crate"}')).toBeInTheDocument();
+    expect(within(section).getByText('wingman.home.handled.tile.guard.peak {"temp":"96\u00B0C"}')).toBeInTheDocument();
+    expect(within(section).queryByText('wingman.home.handled.tile.devices')).toBeNull();
+  });
+
+  it('switches to 30 days and counts the older event', () => {
+    renderHome();
+    fireEvent.click(screen.getByRole('radio', { name: 'wingman.home.handled.range.30' }));
+    expect(screen.getByText('wingman.home.handled.hero.month.other {"count":"6"}')).toBeInTheDocument();
+    expect(screen.getByText('wingman.home.handled.tile.devices')).toBeInTheDocument();
+  });
+
+  it('lists recent activity as sentences and opens the place behind one', () => {
+    renderHome();
+    const feed = screen.getByRole('region', { name: 'wingman.home.handled.feed.title' });
+    expect(within(feed).getAllByRole('listitem').length).toBe(6);
+    fireEvent.click(within(feed).getByRole('button', { name: /wingman\.home\.handled\.feed\.lightingRestored\.resume/ }));
+    expect(goView).toHaveBeenCalledWith('lighting', null);
+  });
+
+  it('opens the place behind a tile', () => {
+    renderHome();
+    fireEvent.click(screen.getByText('wingman.home.handled.tile.guard.peak {"temp":"96\u00B0C"}'));
+    expect(goView).toHaveBeenCalledWith('cooling', null);
+    fireEvent.click(screen.getByText('wingman.home.handled.tile.conflicts.named {"app":"Armoury Crate"}'));
+    expect(goView).toHaveBeenLastCalledWith('settings', 'general');
+  });
+
+  it('shows no counts and no switch on a new install, with only what is already known', () => {
+    state.handled = { nowMs: NOW, events: [], games: 3, reports: 2 };
+    state.inputs = { ...goodInputs(), guard: { state: 'normal', lastTrip: null, heal: { state: 'idle' } } as unknown as HomeInputs['guard'] };
+    renderHome();
+    expect(screen.getByText('wingman.home.handled.empty')).toBeInTheDocument();
+    expect(screen.queryByText(/wingman\.home\.handled\.hero/)).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'wingman.home.handled.range.30' })).toBeNull();
+    expect(screen.getByText('wingman.home.handled.known.games')).toBeInTheDocument();
+    expect(screen.getByText('wingman.home.handled.known.reports')).toBeInTheDocument();
+    expect(screen.getByText('wingman.home.handled.known.guard')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'wingman.home.handled.feed.title' })).toBeNull();
+  });
+
+  it('shows no known-fact tiles that are zero', () => {
+    state.handled = { nowMs: NOW, events: [], games: 0, reports: 0 };
+    state.inputs = EMPTY_HOME_INPUTS;
+    renderHome();
+    expect(screen.getByText('wingman.home.handled.empty')).toBeInTheDocument();
+    expect(screen.queryByText('wingman.home.handled.known.games')).toBeNull();
+    expect(screen.queryByText('wingman.home.handled.known.guard')).toBeNull();
   });
 });

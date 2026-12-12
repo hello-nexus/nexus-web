@@ -23,4 +23,15 @@ describe('homeOpenArgs', () => {
     expect(resolveWingmanOpen('screentime', { section: 'week' })).toEqual({ view: 'screentime', subtab: 'week' });
     expect(resolveWingmanOpen('frames', homeOpenArgs({ place: 'frames', with: { game: 'steam:730' } }).params)?.subtab).toBe('steam:730');
   });
+
+  it('resolves the handled-tile places to routes', () => {
+    for (const place of ['lighting', 'devices', 'profiles'] as const) {
+      const { id, params } = homeOpenArgs({ place });
+      expect(resolveWingmanOpen(id, params)?.view).toBe(place);
+    }
+    const settings = homeOpenArgs({ place: 'settings', with: { section: 'general' } });
+    expect(resolveWingmanOpen(settings.id, settings.params)).toMatchObject({ view: 'settings', subtab: 'general' });
+    const alerts = homeOpenArgs({ place: 'diagnostics', with: { sub: 'summary' } });
+    expect(resolveWingmanOpen(alerts.id, alerts.params)).toMatchObject({ view: 'diagnostics', subtab: 'summary' });
+  });
 });

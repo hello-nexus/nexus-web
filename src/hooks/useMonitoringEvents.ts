@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  fetchMonitoringEvents, normaliseEventDto,
+  fetchMonitoringEvents, isAutoEventKind, normaliseEventDto,
   type MonitoringEventDto, type MonitoringEventKind, type TimelineEvent,
 } from '../api/monitoringEvents';
 import { fetchMonitoringPrivacy, type PrivacySession } from '../api/monitoringPrivacy';
@@ -36,7 +36,8 @@ const PRIVACY_KIND_BY_ICON_KIND: Record<PrivacyIconKind, MonitoringEventKind> = 
  * so the kind mapping and label extraction don't need a hook harness.
  */
 export function mergeTimelineEvents(stored: readonly MonitoringEventDto[], privacySessions: readonly PrivacySession[]): TimelineEvent[] {
-  const storedEvents: TimelineEvent[] = stored.map(e => ({
+  // Handled-for-you events feed the Wingman Home tab only; the timeline shows what was observed.
+  const storedEvents: TimelineEvent[] = stored.filter(e => !isAutoEventKind(e.kind)).map(e => ({
     key: `stored:${e.id}`,
     id: e.id,
     t: e.t,

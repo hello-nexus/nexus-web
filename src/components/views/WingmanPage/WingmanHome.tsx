@@ -1,4 +1,7 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
+import { pluralKey } from '../../../lib/pluralKey';
+import type { Language } from '../../../lib/settings';
 import { Button } from '../../common/Button/Button';
 import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
@@ -11,6 +14,8 @@ import { homeExamples, shortenNameParams, type HomeExampleGroup } from './homeSu
 import { homeOpenArgs, type HomeTarget } from './homeTargets';
 import { openDestination } from './wingmanDestinations';
 import { useHomeInputs } from './useHomeInputs';
+import { useHandledEvents } from './useHandledEvents';
+import { buildHandledFeed, buildHandledTiles, handledInRange, HANDLED_RANGES, type HandledRange } from './handled';
 import styles from './WingmanHome.module.scss';
 
 const GROUPS: HomeExampleGroup[] = ['analyze', 'report', 'build', 'tune'];
@@ -30,11 +35,22 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
   const { monitoringTempUnit, dateFormat } = useUnitPrefs();
   const host = useCommandPaletteOptional()?.host ?? null;
   const inputs = useHomeInputs(serviceOnline);
+  const handledInputs = useHandledEvents(serviceOnline);
+  const [days, setDays] = useState<HandledRange>(7);
 
   const fmt = useMemo(() => makeHomeFormat(language, monitoringTempUnit, dateFormat), [language, monitoringTempUnit, dateFormat]);
   const cards = useMemo(() => buildHomeCards(inputs, fmt), [inputs, fmt]);
   const context = useMemo(() => exampleContext(inputs), [inputs]);
   const examples = useMemo(() => homeExamples(context), [context]);
+
+  const handledNow = handledInputs.nowMs;
+  const inRange = useMemo(() => handledInRange(handledInputs.events, handledNow, days), [handledInputs.events, handledNow, days]);
+  const otherDays = HANDLED_RANGES.find(d => d !== days) ?? days;
+  const otherHasAny = useMemo(() => handledInRange(handledInputs.events, handledNow, otherDays).length > 0, [handledInputs.events, handledNow, otherDays]);
+  const tiles = useMemo(() => buildHandledTiles(inRange, fmt), [inRange, fmt]);
+  const feed = useMemo(() => buildHandledFeed(handledInputs.events, fmt), [handledInputs.events, fmt]);
+  const rangeKey = days === 7 ? 'week' : 'month';
+  const guardWatching = inputs.guard !== null && inputs.guard.enabled !== false && (inputs.guard.state === 'normal' || inputs.guard.state === 'floor');
 
   // No navigation host (the kiosk) leaves a card informational rather than a dead button.
   const open = (target: HomeTarget) => {
@@ -45,6 +61,87 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
 
   return (
     <div className={styles.home}>
+      <SettingsSection
+        title={t('wingman.home.handled.title')}
+        ariaLabel={t('wingman.home.handled.title')}
+        action={(inRange.length > 0 || otherHasAny) ? (
+          <ChipGroup
+            ariaLabel={t('wingman.home.handled.range')}
+            activeKey={String(days)}
+            onChange={key => setDays(key === '30' ? 30 : 7)}
+            options={HANDLED_RANGES.map(d => ({ key: String(d), label: t(`wingman.home.handled.range.${d}`) }))}
+          />
+        ) : undefined}
+      >
+        {inRange.length > 0 ? (
+          <div className={styles.handled}>
+            <p className={styles.hero}>{t(pluralKey(`wingman.home.handled.hero.${rangeKey}`, language as Language, inRange.length), { count: fmt.whole(inRange.length) })}</p>
+            <div className={styles.statsHost}>
+              <div className={styles.stats}>
+                {tiles.map(tile => {
+                  const go = open(tile.target);
+                  const label = t(tile.labelKey, tile.labelParams);
+                  const full = t(tile.labelKey, tile.fullParams);
+                  return (
+                    <StatTile
+                      key={tile.id}
+                      clamp
+                      className={styles.tile}
+                      value={tile.value}
+                      label={label}
+                      fullLabel={full}
+                      onClick={go}
+                      ariaLabel={go ? `${tile.value}. ${full}` : undefined}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className={styles.handled}>
+            <p className={styles.hero}>{t('wingman.home.handled.empty')}</p>
+            <div className={styles.statsHost}>
+              <div className={styles.stats}>
+                {handledInputs.games > 0 && (
+                  <StatTile clamp className={styles.tile} value={fmt.whole(handledInputs.games)} label={t('wingman.home.handled.known.games')} onClick={open({ place: 'frames' })} />
+                )}
+                {handledInputs.reports > 0 && (
+                  <StatTile clamp className={styles.tile} value={fmt.whole(handledInputs.reports)} label={t('wingman.home.handled.known.reports')} onClick={open({ place: 'frames' })} />
+                )}
+                {guardWatching && (
+                  <StatTile clamp className={styles.tile} value={t('wingman.home.handled.known.guardValue')} label={t('wingman.home.handled.known.guard')} onClick={open({ place: 'cooling' })} />
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </SettingsSection>
+      {feed.length > 0 && inRange.length > 0 && (
+        <SettingsSection title={t('wingman.home.handled.feed.title')} ariaLabel={t('wingman.home.handled.feed.title')}>
+          <ul className={styles.feed}>
+            {feed.map(item => {
+              const go = open(item.target);
+              const text = t(item.key, item.params);
+              const full = t(item.key, item.fullParams);
+              const body = (
+                <>
+                  <span className={styles.feedText}>{text}</span>
+                  <span className={styles.feedTime}>{fmt.ago(item.t, handledNow)}</span>
+                </>
+              );
+              const row = go
+                ? <button type="button" className={styles.feedRow} aria-label={`${full}, ${fmt.ago(item.t, handledNow)}`} onClick={go}>{body}</button>
+                : <div className={styles.feedRow}>{body}</div>;
+              return (
+                <li key={item.id} className={styles.feedItem}>
+                  {text === full ? row : <HoverTooltip body={full}>{row}</HoverTooltip>}
+                </li>
+              );
+            })}
+          </ul>
+        </SettingsSection>
+      )}
       {cards.length > 0 && (
         <SettingsSection title={t('wingman.home.summary.title')} ariaLabel={t('wingman.home.summary.title')}>
           <div className={styles.statsHost}>

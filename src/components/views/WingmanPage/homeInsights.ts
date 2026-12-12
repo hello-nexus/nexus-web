@@ -56,6 +56,8 @@ export interface HomeFormat {
   hour(h: number): string;
   days(n: number): string;
   date(ms: number): string;
+  /** "5 minutes ago" style, relative to nowMs. */
+  ago(ms: number, nowMs: number): string;
 }
 
 export function makeHomeFormat(language: string, tempUnit: TempUnit, dateFormat: DateFormat): HomeFormat {
@@ -64,6 +66,7 @@ export function makeHomeFormat(language: string, tempUnit: TempUnit, dateFormat:
   const day = new Intl.NumberFormat(language, { style: 'unit', unit: 'day', unitDisplay: 'long', maximumFractionDigits: 0 });
   const weekday = new Intl.DateTimeFormat(language, { weekday: 'long' });
   const hour = new Intl.DateTimeFormat(language, { hour: 'numeric' });
+  const relative = new Intl.RelativeTimeFormat(language, { numeric: 'auto' });
   return {
     whole: n => whole.format(n),
     percent: f => percent.format(f),
@@ -73,6 +76,14 @@ export function makeHomeFormat(language: string, tempUnit: TempUnit, dateFormat:
     hour: h => hour.format(new Date(2000, 0, 1, h)),
     days: n => day.format(n),
     date: ms => formatBillingDate(new Date(ms).toISOString(), dateFormat, language),
+    ago: (ms, nowMs) => {
+      const sec = Math.round((ms - nowMs) / 1000);
+      const abs = Math.abs(sec);
+      if (abs < 60) return relative.format(Math.min(sec, 0), 'second');
+      if (abs < 3600) return relative.format(Math.round(sec / 60), 'minute');
+      if (abs < 86_400) return relative.format(Math.round(sec / 3600), 'hour');
+      return relative.format(Math.round(sec / 86_400), 'day');
+    },
   };
 }
 

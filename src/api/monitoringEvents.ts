@@ -10,7 +10,16 @@
 import { classifyFetchOutcome } from './fetchOutcome';
 import { authFetchWithStatus } from './service';
 
-/** Kinds the service event log actually stores. */
+/** Things Nexus did on its own, one event per occurrence. The `auto.` prefix tells them apart from observed events. */
+export type AutoEventKind =
+  | 'auto.lighting-restored' | 'auto.lights-off' | 'auto.idle-dim' | 'auto.rgb-recovered' | 'auto.rgb-redetected'
+  | 'auto.rgb-reclaimed' | 'auto.conflict-ended' | 'auto.dynamic-lighting-off' | 'auto.setup-restored'
+  | 'auto.profile-switched' | 'auto.focus-on' | 'auto.focus-off' | 'auto.fan-retaken' | 'auto.gpu-fan-handoff'
+  | 'auto.fans-watchdog' | 'auto.fan-curve-healed' | 'auto.device-reconnected' | 'auto.settings-rescued'
+  | 'auto.updated' | 'auto.alert';
+/** Stored kinds the Wingman Home tab reports as handled for the user. */
+export type HandledEventKind = AutoEventKind | 'thermalGuard';
+/** Kinds the service event log stores that the timeline shows. */
 export type StoredEventKind = 'app-open' | 'uac-escalation' | 'usb-attach' | 'usb-detach' | 'custom';
 /** Web-only kinds derived from privacy-access sessions - never appear in a
  *  MonitoringEventDto and never round-trip through the service. */
@@ -24,6 +33,9 @@ export const MONITORING_EVENT_KINDS: MonitoringEventKind[] = [
   'privacy-webcam', 'privacy-microphone', 'privacy-location', 'privacy-screen',
   'custom',
 ];
+
+/** True for an event Nexus recorded about its own automatic action. */
+export const isAutoEventKind = (kind: string): boolean => kind.startsWith('auto.');
 
 /** Wire shape of GET /monitoring/events. `detail` is `null` on GET but the
  *  key is absent on the POST response, so it is optional AND nullable -

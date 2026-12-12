@@ -54,6 +54,14 @@ function okPrivacy(sessions: PrivacySession[] = []): PrivacyFetchResult {
 }
 
 describe('mergeTimelineEvents', () => {
+  it('keeps Nexus automatic actions off the timeline', () => {
+    const merged = mergeTimelineEvents([
+      { id: 1, t: 1, kind: 'auto.idle-dim', label: 'x', detail: null, custom: false },
+      { id: 2, t: 2, kind: 'app-open', label: 'y', detail: null, custom: false },
+    ], []);
+    expect(merged.map(e => e.kind)).toEqual(['app-open']);
+  });
+
   it('maps webcam, microphone, and location to their own dedicated kind', () => {
     const merged = mergeTimelineEvents([], [
       privacySession({ capability: 'webcam' }),
