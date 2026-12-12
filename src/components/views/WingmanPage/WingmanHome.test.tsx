@@ -5,6 +5,8 @@ import { CommandPaletteCtx, type PaletteController } from '../../../search/Comma
 import { WingmanHome } from './WingmanHome';
 import { EMPTY_HOME_INPUTS, type HomeInputs } from './homeInsights';
 import type { HandledInputs } from './useHandledEvents';
+import type { ScanLoad } from './scan/useScanFindings';
+import { FIXTURE_FINDINGS } from './scan/scanFixtures';
 
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({
@@ -13,8 +15,9 @@ vi.mock('../../../lib/i18n', () => ({
   }),
 }));
 
-const state = vi.hoisted(() => ({ inputs: null as unknown as HomeInputs, handled: null as unknown as HandledInputs }));
+const state = vi.hoisted(() => ({ inputs: null as unknown as HomeInputs, handled: null as unknown as HandledInputs, scan: { kind: 'unavailable' } as ScanLoad }));
 vi.mock('./useHomeInputs', () => ({ useHomeInputs: () => state.inputs }));
+vi.mock('./scan/useScanFindings', () => ({ useScanFindings: () => ({ load: state.scan, refresh: async () => undefined }) }));
 vi.mock('./useHandledEvents', () => ({ useHandledEvents: () => state.handled, EMPTY_HANDLED_INPUTS: { nowMs: 0, events: [], games: 0, reports: 0 } }));
 
 const HOUR = 3_600_000;
@@ -56,6 +59,7 @@ const handledInputs = (): HandledInputs => ({
 beforeEach(() => {
   state.handled = { nowMs: 0, events: [], games: 0, reports: 0 };
   state.inputs = goodInputs();
+  state.scan = { kind: 'unavailable' };
   goView.mockReset();
 });
 
@@ -118,8 +122,8 @@ describe('WingmanHome examples', () => {
     for (const group of ['analyze', 'report', 'build', 'tune']) {
       expect(screen.getByRole('group', { name: `wingman.home.group.${group}` })).toBeInTheDocument();
     }
-    expect(within(screen.getByRole('group', { name: 'wingman.home.group.tune' })).getAllByRole('button')).toHaveLength(3);
-    expect(within(screen.getByRole('group', { name: 'wingman.home.group.analyze' })).getAllByRole('button')).toHaveLength(5);
+    expect(within(screen.getByRole('group', { name: 'wingman.home.group.tune' })).getAllByRole('button')).toHaveLength(4);
+    expect(within(screen.getByRole('group', { name: 'wingman.home.group.analyze' })).getAllByRole('button')).toHaveLength(7);
   });
 
   it('runs an example prompt with its group', () => {
@@ -165,11 +169,30 @@ describe('WingmanHome examples', () => {
   });
 });
 
+const expand = () => fireEvent.click(screen.getByRole('button', { name: 'wingman.home.handled.expand' }));
+
 describe('WingmanHome handled for you', () => {
   beforeEach(() => { state.handled = handledInputs(); });
 
+  it('collapses to one compact line with the week total and no tiles until expanded', () => {
+    renderHome();
+    const section = screen.getByRole('region', { name: 'wingman.home.handled.title' });
+    expect(within(section).getByText('wingman.home.handled.hero.week.other {"count":"5"}')).toBeInTheDocument();
+    expect(within(section).queryByText(/wingman\.home\.handled\.tile/)).toBeNull();
+    expect(screen.queryByRole('region', { name: 'wingman.home.handled.feed.title' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'wingman.home.handled.range.30' })).toBeNull();
+    const toggle = screen.getByRole('button', { name: 'wingman.home.handled.expand' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'wingman.home.handled.collapse' })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(section).getByText('wingman.home.handled.tile.guard.one')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.home.handled.collapse' }));
+    expect(within(section).queryByText(/wingman\.home\.handled\.tile/)).toBeNull();
+  });
+
   it('shows the week total in the hero and one tile per category, biggest first', () => {
     renderHome();
+    expand();
     expect(screen.getByText('wingman.home.handled.hero.week.other {"count":"5"}')).toBeInTheDocument();
     expect(screen.getByText(/wingman\.home\.handled\.latest/)).toBeInTheDocument();
     const section = screen.getByRole('region', { name: 'wingman.home.handled.title' });
@@ -182,6 +205,7 @@ describe('WingmanHome handled for you', () => {
 
   it('switches to 30 days and counts the older event', () => {
     renderHome();
+    expand();
     fireEvent.click(screen.getByRole('radio', { name: 'wingman.home.handled.range.30' }));
     expect(screen.getByText('wingman.home.handled.hero.month.other {"count":"6"}')).toBeInTheDocument();
     expect(screen.getByText('wingman.home.handled.tile.devices.one')).toBeInTheDocument();
@@ -190,6 +214,7 @@ describe('WingmanHome handled for you', () => {
 
   it('lists recent activity as sentences and opens the place behind one', () => {
     renderHome();
+    expand();
     const feed = screen.getByRole('region', { name: 'wingman.home.handled.feed.title' });
     expect(within(feed).getAllByRole('listitem').length).toBe(5);
     fireEvent.click(within(feed).getByRole('button', { name: /wingman\.home\.handled\.feed\.lightingRestored\.resume/ }));
@@ -198,6 +223,7 @@ describe('WingmanHome handled for you', () => {
 
   it('opens the place behind a tile', () => {
     renderHome();
+    expand();
     fireEvent.click(screen.getByText('wingman.home.handled.tile.guard.one'));
     expect(goView).toHaveBeenCalledWith('cooling', null);
     fireEvent.click(screen.getByText('wingman.home.handled.tile.conflicts.named.one {"app":"Armoury Crate"}'));
@@ -208,6 +234,7 @@ describe('WingmanHome handled for you', () => {
     state.handled = { nowMs: NOW, events: [], games: 3, reports: 2 };
     state.inputs = { ...goodInputs(), guard: { state: 'normal', lastTrip: null, heal: { state: 'idle' } } as unknown as HomeInputs['guard'] };
     renderHome();
+    expand();
     expect(screen.getByText('wingman.home.handled.empty')).toBeInTheDocument();
     expect(screen.queryByText(/wingman\.home\.handled\.hero/)).toBeNull();
     expect(screen.queryByRole('radio', { name: 'wingman.home.handled.range.30' })).toBeNull();
@@ -221,8 +248,71 @@ describe('WingmanHome handled for you', () => {
     state.handled = { nowMs: NOW, events: [], games: 0, reports: 0 };
     state.inputs = EMPTY_HOME_INPUTS;
     renderHome();
+    expand();
     expect(screen.getByText('wingman.home.handled.empty')).toBeInTheDocument();
     expect(screen.queryByText('wingman.home.handled.known.games')).toBeNull();
     expect(screen.queryByText('wingman.home.handled.known.guard')).toBeNull();
+  });
+});
+
+describe('WingmanHome scan section', () => {
+  it('shows only real scan numbers: explained, flagged, cleaned up and the memory those held', () => {
+    state.scan = { kind: 'ok', data: FIXTURE_FINDINGS };
+    renderHome({ onOpenScan: vi.fn() });
+    const section = screen.getByRole('region', { name: 'wingman.home.scan.title' });
+    expect(within(section).getByText('wingman.home.scan.hero.other {"count":"7"}')).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: '3 wingman.home.scan.tile.flagged' })).toBeInTheDocument();
+    expect(within(section).getByText('wingman.home.scan.tile.cleaned')).toBeInTheDocument();
+    expect(within(section).getByText('381 MB')).toBeInTheDocument();
+    expect(within(section).getByText('wingman.home.scan.tile.freed')).toBeInTheDocument();
+  });
+
+  it('shows no memory figure when nothing cleaned up was measured', () => {
+    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, memMb: 0 })) } };
+    renderHome();
+    expect(screen.queryByText('wingman.home.scan.tile.freed')).toBeNull();
+  });
+
+  it('shows no cleaned-up tile when nothing was cleaned up', () => {
+    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, changes: [] } };
+    renderHome();
+    expect(screen.queryByText('wingman.home.scan.tile.cleaned')).toBeNull();
+    expect(screen.queryByText('wingman.home.scan.tile.freed')).toBeNull();
+  });
+
+  it('sits first, above the collapsed handled line', () => {
+    state.scan = { kind: 'ok', data: FIXTURE_FINDINGS };
+    renderHome();
+    const regions = screen.getAllByRole('region').map(r => r.getAttribute('aria-label'));
+    expect(regions.slice(0, 2)).toEqual(['wingman.home.scan.title', 'wingman.home.handled.title']);
+  });
+
+  it('opens the Scan tab from the button and from a tile', () => {
+    const onOpenScan = vi.fn();
+    state.scan = { kind: 'ok', data: FIXTURE_FINDINGS };
+    renderHome({ onOpenScan });
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.home.scan.open' }));
+    fireEvent.click(screen.getByRole('button', { name: '3 wingman.home.scan.tile.flagged' }));
+    expect(onOpenScan).toHaveBeenCalledTimes(2);
+  });
+
+  it('invites the first scan when none has run, and shows nothing on an unsupported system or an older service', () => {
+    const onOpenScan = vi.fn();
+    state.scan = { kind: 'ok', data: { lastScanUtcMs: 0, supported: true, items: [], changes: [] } };
+    renderHome({ onOpenScan });
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.home.scan.run' }));
+    expect(onOpenScan).toHaveBeenCalledTimes(1);
+    state.scan = { kind: 'ok', data: { lastScanUtcMs: 0, supported: false, items: [], changes: [] } };
+    renderHome();
+    state.scan = { kind: 'unavailable' };
+    renderHome();
+    expect(screen.getAllByRole('region', { name: 'wingman.home.scan.title' })).toHaveLength(1);
+  });
+
+  it('offers scan-related examples', () => {
+    renderHome();
+    expect(screen.getByRole('button', { name: 'wingman.home.example.scanSlowing' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'wingman.home.example.scanFlagged' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'wingman.home.example.scanStartup' })).toBeInTheDocument();
   });
 });

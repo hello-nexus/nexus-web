@@ -79,14 +79,17 @@ describe('homeExamples', () => {
     expect(examples.map(e => e.key)).toContain('wingman.home.example.hotGeneral');
     expect(examples.every(e => e.params === undefined)).toBe(true);
   });
-  it('offers 12 to 16 examples across analyze, report, build and tune, each id once', () => {
+  it('offers 12 to 18 examples across analyze, report, build and tune, each id once', () => {
     for (const ctx of [none, all]) {
       const examples = homeExamples(ctx);
       expect(examples.length).toBeGreaterThanOrEqual(12);
-      expect(examples.length).toBeLessThanOrEqual(16);
+      expect(examples.length).toBeLessThanOrEqual(18);
       expect(new Set(examples.map(e => e.id)).size).toBe(examples.length);
       expect([...new Set(examples.map(e => e.group))].sort()).toEqual(['analyze', 'build', 'report', 'tune']);
     }
+  });
+  it('adds three scan examples that need no context', () => {
+    expect(homeExamples(none).filter(e => e.id.startsWith('scan')).map(e => [e.id, e.group])).toEqual([['scanSlowing', 'analyze'], ['scanFlagged', 'analyze'], ['scanStartup', 'tune']]);
   });
 });
 

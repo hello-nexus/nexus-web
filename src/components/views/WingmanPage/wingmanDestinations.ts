@@ -37,6 +37,7 @@ const DESTINATIONS: Readonly<Record<string, WingmanDestination>> = {
   'devices': { view: 'devices' },
   'settings': { view: 'settings' },
   'settings.wingman': { view: 'settings', subtab: 'wingman' },
+  'wingman.scan': { view: 'wingman', subtab: 'scan' },
 };
 
 const MAX_TEXT = 120;

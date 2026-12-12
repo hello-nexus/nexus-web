@@ -80,6 +80,8 @@ export function homeExamples(ctx: HomeExampleContext): HomeExample[] {
     plain('health', 'analyze'),
     grounded('gamePerf', 'analyze', ctx.topGame, 'game'),
     plain('unusual', 'analyze'),
+    plain('scanSlowing', 'analyze'),
+    plain('scanFlagged', 'analyze'),
     plain('week', 'report'),
     plain('cooling', 'report'),
     plain('gaming', 'report'),
@@ -89,6 +91,7 @@ export function homeExamples(ctx: HomeExampleContext): HomeExample[] {
     plain('networkWidget', 'build'),
     plain('quieter', 'tune'),
     plain('coolerWhenHot', 'tune'),
+    plain('scanStartup', 'tune'),
     grounded('lightingGame', 'tune', ctx.topGame, 'game'),
   ];
 }

@@ -75,8 +75,7 @@
 }
 
 .hero {
-  @include text-heading;
-  font-size: 26px;
+  @include text-display;
   margin: 0;
   color: var(--text);
 }
@@ -154,4 +153,23 @@ button.feedRow {
 .home .example {
   justify-content: flex-start;
   text-align: left;
+}
+
+.handledLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.lineIcon {
+  flex: none;
+  color: var(--accent);
+}
+
+.lineText {
+  @include text-body;
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }

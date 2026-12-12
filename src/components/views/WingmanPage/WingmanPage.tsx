@@ -1,7 +1,7 @@
 import classNames from 'classnames';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { History, House, LayoutGrid, Send, Square, Trash2, Zap } from 'lucide-react';
+import { History, House, LayoutGrid, ScanSearch, Send, Square, Trash2, Zap } from 'lucide-react';
 import type { ConnectionState } from '../../../hooks/useServiceStatus';
 import { useTranslation } from '../../../lib/i18n';
 import { useWingmanStatus } from '../../../hooks/useWingmanStatus';
@@ -42,6 +42,7 @@ import { WingmanModelNotice } from './WingmanModelNotice';
 import { WingmanCloudUsageSummary } from './WingmanCloudNotice';
 import { WingmanCloudGate } from './WingmanCloudGate';
 import { WingmanHome } from './WingmanHome';
+import { ScanTab } from './scan/ScanTab';
 import type { HomeExampleGroup } from './homeSummary';
 import { useRefreshOnBillingChange, useWingmanCloud } from '../../../hooks/useWingmanCloud';
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
@@ -99,7 +100,9 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderFailed, setOlderFailed] = useState(false);
-  const [tab, setTab] = useState<'chat' | 'widgets'>(() => parseWingmanSubtab(routeTab).tab ?? 'chat');
+  const [tab, setTab] = useState<'chat' | 'widgets'>(() => { const routed = parseWingmanSubtab(routeTab).tab; return routed === 'widgets' ? 'widgets' : 'chat'; });
+  // The Scan tab keeps no draft or session of its own, so it sits beside the chat/widgets tab rather than in it.
+  const [scanOpen, setScanOpen] = useState(() => parseWingmanSubtab(routeTab).tab === 'scan');
   // Home is the Wingman Pro landing tab: it shows until the user (or a route) picks Chat or Widgets.
   const [leftHome, setLeftHome] = useState(() => parseWingmanSubtab(routeTab).tab !== null);
   // One draft per tab, so text typed on one tab is never wiped by the other, and an ask that resolves later
@@ -144,7 +147,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   useEffect(() => {
     const { tab: routedTab, widgetId } = parseWingmanSubtab(routeTab);
     if (!routedTab) return;
-    setTab(routedTab);
+    setScanOpen(routedTab === 'scan');
+    if (routedTab !== 'scan') setTab(routedTab);
     setLeftHome(true);
     if (widgetId) {
       selectInWorkspace(widgetId);
@@ -335,6 +339,14 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     }
   };
 
+  // Ask Wingman on a scan row: the question waits in the chat box for the user to send or reword.
+  const askAboutItem = (prompt: string) => {
+    setScanOpen(false);
+    setLeftHome(true);
+    setTab('chat');
+    editDraft('chat', prompt);
+  };
+
   const clearStream = async () => {
     setConfirmClear(false);
     generation.current += 1;
@@ -455,7 +467,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
 
   const switchTab = (key: string) => {
     setLeftHome(key !== 'home');
-    if (key !== 'home') setTab(key === 'widgets' ? 'widgets' : 'chat');
+    setScanOpen(key === 'scan');
+    if (key !== 'home' && key !== 'scan') setTab(key === 'widgets' ? 'widgets' : 'chat');
     setDrawerOpen(false);
   };
 
@@ -468,9 +481,11 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   }
 
   const homeTab = cloud.selected && !leftHome;
-  const activeTabKey = homeTab ? 'home' : tab;
+  const scanTab = cloud.selected && scanOpen && leftHome;
+  const activeTabKey = scanTab ? 'scan' : homeTab ? 'home' : tab;
   const tabDefs = [
     ...(cloud.selected ? [{ key: 'home', label: t('wingman.home.tab'), icon: <House size={14} aria-hidden /> }] : []),
+    ...(cloud.selected ? [{ key: 'scan', label: t('wingman.scan.tab'), icon: <ScanSearch size={14} aria-hidden /> }] : []),
     { key: 'chat', label: t('wingman.actions.tab'), icon: <Zap size={14} aria-hidden /> },
     { key: 'widgets', label: t('wingman.widgets.tab'), icon: <LayoutGrid size={14} aria-hidden /> },
   ];
@@ -502,7 +517,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
           <Toggle checked={debugOn} onChange={setDebugOn} ariaLabel={t('wingman.debug')} size="sm" />
         </label>
       )}
-      {!homeTab && <HoverTooltip body={drawerLabel}>
+      {!homeTab && !scanTab && <HoverTooltip body={drawerLabel}>
         <Button
           size="sm"
           className={styles.drawerToggle}
@@ -512,7 +527,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
           onClick={() => setDrawerOpen((o) => !o)}
         />
       </HoverTooltip>}
-      {!homeTab && !widgetsTab && <HoverTooltip body={t('wingman.clear.button')}>
+      {!homeTab && !scanTab && !widgetsTab && <HoverTooltip body={t('wingman.clear.button')}>
         <Button size="sm" icon={<Trash2 size={14} />} aria-label={t('wingman.clear.button')} onClick={() => setConfirmClear(true)} disabled={asking || exchanges.length === 0}>
           <span className={styles.narrowHide}>{t('wingman.clear.button')}</span>
         </Button>
@@ -554,7 +569,10 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
               : unavailable ? <Notice tone="warning" role="status">{t('wingman.unavailable')}</Notice> : undefined}
           disabled={interactionBlocked}
           onRun={runHomePrompt}
+          onOpenScan={() => switchTab('scan')}
         />
+      ) : scanTab ? (
+        <ScanTab serviceOnline={serviceOnline} onAsk={askAboutItem} />
       ) : (
         <div className={styles.body}>
           <div

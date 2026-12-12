@@ -23,6 +23,10 @@ describe('monitoringWindow', () => {
 });
 
 describe('resolveWingmanOpen', () => {
+  it('opens the Scan tab of the Wingman page', () => {
+    expect(resolveWingmanOpen('wingman.scan', undefined, NOW)).toEqual({ view: 'wingman', subtab: 'scan' });
+  });
+
   it('opens monitoring on the metric tab and stages the window and app', () => {
     const plan = resolveWingmanOpen('monitoring', { metric: 'cpu', range: '7d', app: 'Unity' }, NOW)!;
     expect(plan.view).toBe('monitoring');

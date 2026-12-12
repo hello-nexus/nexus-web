@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import { pluralKey } from '../../../lib/pluralKey';
 import type { Language } from '../../../lib/settings';
-import { Bell, BellOff, ChevronRight, Download, Fan, FileText, Gamepad2, Lightbulb, Moon, Palette, PlugZap, RotateCcw, ShieldAlert, ShieldCheck, Sparkles, Thermometer, type LucideIcon } from 'lucide-react';
+import { Bell, BellOff, BrushCleaning, ChevronDown, ChevronRight, Download, Fan, FileText, Flag, Gamepad2, Lightbulb, MemoryStick, Moon, Palette, PlugZap, RotateCcw, ScanSearch, ShieldAlert, ShieldCheck, Sparkles, Thermometer, type LucideIcon } from 'lucide-react';
 import { Button } from '../../common/Button/Button';
 import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
@@ -17,6 +17,8 @@ import { openDestination } from './wingmanDestinations';
 import { useHomeInputs } from './useHomeInputs';
 import { useHandledEvents } from './useHandledEvents';
 import { buildHandledFeed, buildHandledTiles, handledInRange, handledTotal, HANDLED_RANGES, type HandledRange, type HandledTileId } from './handled';
+import { useScanFindings } from './scan/useScanFindings';
+import { formatMemory, scanHomeFacts } from './scan/scanUtils';
 import styles from './WingmanHome.module.scss';
 
 const DAY_MS = 86_400_000;
@@ -35,16 +37,20 @@ interface WingmanHomeProps {
   /** Examples cannot run now (Wingman Pro blocked, or an ask is running). */
   disabled: boolean;
   onRun: (prompt: string, group: HomeExampleGroup) => void;
+  /** Opens the Scan tab; without it the scan section is informational. */
+  onOpenScan?: () => void;
 }
 
 /** Wingman Pro landing tab: findings read from this PC with no AI call, then one-click prompts. */
-export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: WingmanHomeProps) {
+export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenScan }: WingmanHomeProps) {
   const { t, language } = useTranslation();
   const { monitoringTempUnit, dateFormat } = useUnitPrefs();
   const host = useCommandPaletteOptional()?.host ?? null;
   const inputs = useHomeInputs(serviceOnline);
   const handledInputs = useHandledEvents(serviceOnline);
   const [days, setDays] = useState<HandledRange>(7);
+  const [handledOpen, setHandledOpen] = useState(false);
+  const { load: scan } = useScanFindings(serviceOnline);
 
   const fmt = useMemo(() => makeHomeFormat(language, monitoringTempUnit, dateFormat), [language, monitoringTempUnit, dateFormat]);
   const cards = useMemo(() => buildHomeCards(inputs, fmt), [inputs, fmt]);
@@ -63,6 +69,13 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
   const rangeKey = days === 7 ? 'week' : 'month';
   const guardWatching = inputs.guard !== null && inputs.guard.enabled !== false && (inputs.guard.state === 'normal' || inputs.guard.state === 'floor');
 
+  // Only what the scan measured: nothing is shown for a scan that has not run, or on a system it does not support.
+  const scanFacts = useMemo(
+    () => (scan.kind === 'ok' && scan.data.supported && scan.data.lastScanUtcMs > 0 ? scanHomeFacts(scan.data, handledNow) : null),
+    [scan, handledNow],
+  );
+  const scanFirstRun = scan.kind === 'ok' && scan.data.supported && scan.data.lastScanUtcMs === 0;
+
   // No navigation host (the kiosk) leaves a card informational rather than a dead button.
   const open = (target: HomeTarget) => {
     if (!host) return undefined;
@@ -72,10 +85,45 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
 
   return (
     <div className={styles.home}>
+      {scanFacts && (
+        <SettingsSection
+          title={t('wingman.home.scan.title')}
+          ariaLabel={t('wingman.home.scan.title')}
+          action={onOpenScan ? <Button size="sm" tone="accent" icon={<ScanSearch size={14} />} onClick={onOpenScan}>{t('wingman.home.scan.open')}</Button> : undefined}
+        >
+          <div className={styles.handled}>
+            <div className={styles.heroRow}>
+              <ScanSearch className={styles.heroIcon} size={36} aria-hidden />
+              <div className={styles.heroText}>
+                <p className={styles.hero}>{t(pluralKey('wingman.home.scan.hero', language as Language, scanFacts.explained), { count: fmt.whole(scanFacts.explained) })}</p>
+              </div>
+            </div>
+            <div className={styles.statsHost}>
+              <div className={styles.stats}>
+                <StatTile clamp className={styles.tile} icon={<Flag size={20} />} value={fmt.whole(scanFacts.flagged)} label={t('wingman.home.scan.tile.flagged')} onClick={onOpenScan} ariaLabel={onOpenScan ? `${fmt.whole(scanFacts.flagged)} ${t('wingman.home.scan.tile.flagged')}` : undefined} />
+                {scanFacts.cleaned > 0 && (
+                  <StatTile clamp className={styles.tile} icon={<BrushCleaning size={20} />} value={fmt.whole(scanFacts.cleaned)} label={t('wingman.home.scan.tile.cleaned')} onClick={onOpenScan} />
+                )}
+                {scanFacts.freedMb !== null && (
+                  <StatTile clamp className={styles.tile} icon={<MemoryStick size={20} />} value={formatMemory(scanFacts.freedMb, language)} label={t('wingman.home.scan.tile.freed')} fullLabel={t('wingman.home.scan.tile.freed')} onClick={onOpenScan} />
+                )}
+              </div>
+            </div>
+          </div>
+        </SettingsSection>
+      )}
+      {scanFirstRun && (
+        <SettingsSection title={t('wingman.home.scan.title')} ariaLabel={t('wingman.home.scan.title')}>
+          <div className={styles.handled}>
+            <p className={styles.heroSub}>{t('wingman.home.scan.none')}</p>
+            {onOpenScan && <div><Button size="sm" tone="accent" icon={<ScanSearch size={14} />} onClick={onOpenScan}>{t('wingman.home.scan.run')}</Button></div>}
+          </div>
+        </SettingsSection>
+      )}
       <SettingsSection
         title={t('wingman.home.handled.title')}
         ariaLabel={t('wingman.home.handled.title')}
-        action={(inRange.length > 0 || otherHasAny) ? (
+        action={handledOpen && (inRange.length > 0 || otherHasAny) ? (
           <ChipGroup
             ariaLabel={t('wingman.home.handled.range')}
             activeKey={String(days)}
@@ -84,17 +132,20 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
           />
         ) : undefined}
       >
-        {total > 0 ? (
+        <div className={styles.handledLine}>
+          <ShieldCheck className={styles.lineIcon} size={20} aria-hidden />
+          <span className={styles.lineText}>
+            {total > 0 ? t(pluralKey(`wingman.home.handled.hero.${rangeKey}`, language as Language, total), { count: fmt.whole(total) }) : t('wingman.home.handled.empty')}
+          </span>
+          <Button size="sm" icon={handledOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />} aria-expanded={handledOpen} onClick={() => setHandledOpen(o => !o)}>
+            {t(handledOpen ? 'wingman.home.handled.collapse' : 'wingman.home.handled.expand')}
+          </Button>
+        </div>
+        {handledOpen && (total > 0 ? (
           <div className={styles.handled}>
-            <div className={styles.heroRow}>
-              <ShieldCheck className={styles.heroIcon} size={36} aria-hidden />
-              <div className={styles.heroText}>
-                <p className={styles.hero}>{t(pluralKey(`wingman.home.handled.hero.${rangeKey}`, language as Language, total), { count: fmt.whole(total) })}</p>
-                {latest && (
-                  <p className={styles.heroSub}>{t('wingman.home.handled.latest', { what: t(latest.key, latest.params), when: fmt.ago(latest.t, handledNow) })}</p>
-                )}
-              </div>
-            </div>
+            {latest && (
+              <p className={styles.heroSub}>{t('wingman.home.handled.latest', { what: t(latest.key, latest.params), when: fmt.ago(latest.t, handledNow) })}</p>
+            )}
             <div className={styles.statsHost}>
               <div className={styles.stats}>
                 {tiles.map(tile => {
@@ -122,7 +173,6 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
           </div>
         ) : (
           <div className={styles.handled}>
-            <p className={styles.hero}>{t('wingman.home.handled.empty')}</p>
             <div className={styles.statsHost}>
               <div className={styles.stats}>
                 {handledInputs.games > 0 && (
@@ -137,9 +187,9 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
               </div>
             </div>
           </div>
-        )}
+        ))}
       </SettingsSection>
-      {feed.length > 0 && (
+      {handledOpen && feed.length > 0 && (
         <SettingsSection title={t('wingman.home.handled.feed.title')} ariaLabel={t('wingman.home.handled.feed.title')}>
           <ul className={styles.feed}>
             {feed.map(item => {

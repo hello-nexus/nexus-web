@@ -1,0 +1,156 @@
+import { useState } from 'react';
+import { Ban, Check, ChevronDown, ChevronRight, Sparkles, Trash2, Undo2 } from 'lucide-react';
+import { Badge } from '../../../common/Badge/Badge';
+import { Button } from '../../../common/Button/Button';
+import { ConfirmModal } from '../../../common/ConfirmModal/ConfirmModal';
+import { HoverTooltip } from '../../../common/HoverTooltip/HoverTooltip';
+import { Toggle } from '../../../common/Toggle/Toggle';
+import { useTranslation } from '../../../../lib/i18n';
+import type { ScanCategory, ScanChange, ScanItem, ScanMarkKind } from '../../../../api/wingmanScan';
+import { ScanChangeList } from './ScanChanges';
+import { canToggleStartup, canUninstall, flagReasons, formatMemory } from './scanUtils';
+import styles from './Scan.module.scss';
+
+const CATEGORY_COLOR: Record<ScanCategory, string> = {
+  essential: 'var(--good)',
+  'driver-hardware': 'var(--accent)',
+  'game-launcher': 'var(--accent)',
+  useful: 'var(--good)',
+  optional: 'var(--text-dim)',
+  bloat: 'var(--warn)',
+  suspicious: 'var(--bad)',
+  unknown: 'var(--text-dim)',
+};
+
+export interface ScanRowActions {
+  mark: (item: ScanItem, mark: ScanMarkKind) => void;
+  unmark: (item: ScanItem) => void;
+  setStartup: (item: ScanItem, enabled: boolean) => void;
+  uninstall: (item: ScanItem) => void;
+  ask: (item: ScanItem) => void;
+}
+
+interface ScanRowProps {
+  item: ScanItem;
+  changes: readonly ScanChange[];
+  names: ReadonlyMap<string, string>;
+  fresh: boolean;
+  busy: boolean;
+  actions: ScanRowActions;
+}
+
+/** One finding: what it is, the facts measured on this PC, and the choices the user has. Names are community text and render as plain nodes. */
+export function ScanRow({ item, changes, names, fresh, busy, actions }: ScanRowProps) {
+  const { t, language } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState<'uninstall' | 'startupOff' | null>(null);
+  const reasons = flagReasons(item);
+  const present = item.status === 'present';
+  const what = item.ai?.what
+    ?? (item.localClass ? t(`wingman.scan.local.${item.localClass}`) : t('wingman.scan.pending'));
+  const memory = (mb: number) => formatMemory(mb, language);
+
+  const facts: { id: string; text: string; color?: string }[] = [];
+  if (present && item.memMb > 0) facts.push({ id: 'memory', text: t('wingman.scan.fact.memory', { value: memory(item.memMb) }) });
+  if (present && item.cpuPct7d > 0) facts.push({ id: 'cpu', text: t('wingman.scan.fact.cpu', { value: `${item.cpuPct7d.toFixed(1)}%` }) });
+  if (item.inGameCpuPct !== undefined && item.inGameCpuPct > 0) facts.push({ id: 'gameCpu', text: t('wingman.scan.fact.gameCpu', { value: `${item.inGameCpuPct.toFixed(1)}%` }) });
+  if (item.inGameMemMb !== undefined && item.inGameMemMb > 0) facts.push({ id: 'gameMem', text: t('wingman.scan.fact.gameMem', { value: memory(item.inGameMemMb) }) });
+  if (item.runsAsSystem) facts.push({ id: 'system', text: t('wingman.scan.fact.system') });
+  if (!item.signed) facts.push({ id: 'unsigned', text: t('wingman.scan.fact.unsigned') });
+  if (item.orphan) facts.push({ id: 'orphan', text: t('wingman.scan.fact.orphan') });
+  if (item.missingFile) facts.push({ id: 'missing', text: t('wingman.scan.fact.missing') });
+
+  const toggleStartup = canToggleStartup(item);
+  return (
+    <li className={styles.row} aria-label={item.name}>
+      <div className={styles.rowHead}>
+        <button type="button" className={styles.rowToggle} aria-expanded={open} onClick={() => setOpen(o => !o)}>
+          {open ? <ChevronDown size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
+          <span className={styles.rowName}>{item.name}</span>
+          {item.publisher && <span className={styles.rowPublisher}>{item.publisher}</span>}
+        </button>
+        <div className={styles.badges}>
+          {item.status === 'gone' && <Badge label={t('wingman.scan.filter.gone')} />}
+          {fresh && <Badge label={t('wingman.scan.filter.new')} color="var(--accent)" />}
+          {reasons.length > 0 && (
+            <Badge label={t('wingman.scan.flagged')} color="var(--warn)" tooltip={{ body: reasons.map(r => t(`wingman.scan.flag.${r}`)).join('\n') }} />
+          )}
+          {item.ai && <Badge label={t(`wingman.scan.category.${item.ai.category}`)} color={CATEGORY_COLOR[item.ai.category]} />}
+          {item.mark && <Badge label={t(`wingman.scan.mark.${item.mark.mark}`)} />}
+        </div>
+      </div>
+      <p className={styles.what}>{what}</p>
+      {item.ai?.note && <p className={styles.note}>{item.ai.note}</p>}
+      {facts.length > 0 && (
+        <ul className={styles.facts} aria-label={t('wingman.scan.facts')}>
+          {facts.map(f => <li key={f.id} className={styles.fact}>{f.text}</li>)}
+        </ul>
+      )}
+      <div className={styles.actions}>
+        {present && !item.mark && (
+          <>
+            <HoverTooltip body={t('wingman.scan.action.known.tip')}>
+              <Button size="sm" icon={<Check size={14} />} disabled={busy} onClick={() => actions.mark(item, 'known')}>{t('wingman.scan.action.known')}</Button>
+            </HoverTooltip>
+            <HoverTooltip body={t('wingman.scan.action.ignore.tip')}>
+              <Button size="sm" icon={<Ban size={14} />} disabled={busy} onClick={() => actions.mark(item, 'ignored')}>{t('wingman.scan.action.ignore')}</Button>
+            </HoverTooltip>
+          </>
+        )}
+        {item.mark && <Button size="sm" icon={<Undo2 size={14} />} disabled={busy} onClick={() => actions.unmark(item)}>{t('wingman.scan.action.unmark')}</Button>}
+        <Button size="sm" icon={<Sparkles size={14} />} onClick={() => actions.ask(item)}>{t('wingman.scan.action.ask')}</Button>
+        {toggleStartup && (
+          <label className={styles.startup}>
+            <span>{t('wingman.scan.startup.label')}</span>
+            <Toggle
+              checked={item.startupEnabled}
+              disabled={busy}
+              ariaLabel={`${t('wingman.scan.startup.label')}: ${item.name}`}
+              onChange={next => (next ? actions.setStartup(item, true) : setConfirm('startupOff'))}
+              size="sm"
+            />
+          </label>
+        )}
+        {canUninstall(item) && (
+          <Button size="sm" tone="danger" icon={<Trash2 size={14} />} disabled={busy} onClick={() => setConfirm('uninstall')}>{t('wingman.scan.action.uninstall')}</Button>
+        )}
+      </div>
+      {open && (
+        <div className={styles.detail}>
+          {item.sources.length > 0 && (
+            <>
+              <h4 className={styles.detailTitle}>{t('wingman.scan.detail.sources')}</h4>
+              <ul className={styles.sources}>
+                {item.sources.map((s, i) => <li key={`${s.kind}:${s.detail}:${i}`}>{`${s.kind}: ${s.detail}`}</li>)}
+              </ul>
+            </>
+          )}
+          {item.ai && (
+            <p className={styles.note}>
+              {`${t('wingman.scan.impact', { level: t(`wingman.scan.impact.${item.ai.gamingImpact}`) })}. ${t(`wingman.scan.safe.${item.ai.safeToRemove}`)}.`}
+            </p>
+          )}
+          <h4 className={styles.detailTitle}>{t('wingman.scan.detail.history')}</h4>
+          {changes.length > 0 ? <ScanChangeList changes={changes} names={names} /> : <p className={styles.note}>{t('wingman.scan.detail.noHistory')}</p>}
+        </div>
+      )}
+      <ConfirmModal
+        open={confirm === 'uninstall'}
+        title={t('wingman.scan.uninstall.title', { name: item.name })}
+        message={t('wingman.scan.uninstall.message')}
+        confirmLabel={t('wingman.scan.action.uninstall')}
+        onConfirm={() => { setConfirm(null); actions.uninstall(item); }}
+        onCancel={() => setConfirm(null)}
+      />
+      <ConfirmModal
+        open={confirm === 'startupOff'}
+        title={t('wingman.scan.startup.off.title', { name: item.name })}
+        message={t('wingman.scan.startup.off.message')}
+        confirmLabel={t('wingman.scan.startup.off.confirm')}
+        destructive={false}
+        onConfirm={() => { setConfirm(null); actions.setStartup(item, false); }}
+        onCancel={() => setConfirm(null)}
+      />
+    </li>
+  );
+}
