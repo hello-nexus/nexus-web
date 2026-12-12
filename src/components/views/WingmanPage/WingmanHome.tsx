@@ -91,7 +91,7 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun }: Wingman
               <div className={styles.heroText}>
                 <p className={styles.hero}>{t(pluralKey(`wingman.home.handled.hero.${rangeKey}`, language as Language, total), { count: fmt.whole(total) })}</p>
                 {latest && (
-                  <p className={styles.heroSub}>{t('wingman.home.handled.latest', { what: t(latest.key, latest.fullParams), when: fmt.ago(latest.t, handledNow) })}</p>
+                  <p className={styles.heroSub}>{t('wingman.home.handled.latest', { what: t(latest.key, latest.params), when: fmt.ago(latest.t, handledNow) })}</p>
                 )}
               </div>
             </div>
