@@ -1,9 +1,32 @@
-import { describe, expect, it } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import type { PanelDeviceRecord } from '../../api/panel';
 import { PANEL_SURFACES, type PanelSurface } from '../types';
-import { buildPanelTheme } from '../theme/panelTheme';
+import { buildPanelTheme, usePanelTheme } from '../theme/panelTheme';
 import { themePatchFromState } from '../theme/themePatch';
 import { fitToSpaceActive, panelFitToSpaceAvailable } from './fitToSpace';
+
+const patchPanelDeviceMock = vi.fn(async () => null);
+
+vi.mock('../../api/panel', async importOriginal => ({
+  ...await importOriginal<typeof import('../../api/panel')>(),
+  patchPanelDevice: (...args: unknown[]) => patchPanelDeviceMock(...args),
+}));
+
+vi.mock('./panelSync', () => ({
+  broadcastLayoutChanged: vi.fn(),
+  onLayoutChanged: () => () => {},
+}));
+
+vi.mock('../../hooks/useMultiplexSocket', () => ({
+  useMultiplex: () => null,
+  useTopic: () => null,
+  useTopicCallback: () => {},
+}));
+
+vi.mock('../../hooks/useAnimateTemplates', () => ({
+  useAnimateTemplates: () => ({ templates: {}, saveTemplates: vi.fn() }),
+}));
 
 const recordWith = (patch: object, surface: PanelSurface = 'lcd-round') => ({
   id: 'd', capabilities: { surface, family: 'nzxt-kraken' }, ...patch,
@@ -37,5 +60,25 @@ describe('fit to space default', () => {
     expect(on.fitToSpace).toBe(true);
     expect(themePatchFromState(on).fitToSpace).toBe(true);
     expect(themePatchFromState(fresh).fitToSpace).toBe(false);
+  });
+
+  it('patches only the targeted device id when toggled', async () => {
+    patchPanelDeviceMock.mockClear();
+    const recordA = recordWith({ id: 'round-device-a' }, 'lcd-round');
+    const recordB = recordWith({ id: 'round-device-b' }, 'lcd-round');
+    const stateA = { record: recordA, loaded: true, refresh: vi.fn(), setLocalRecord: vi.fn() };
+    const stateB = { record: recordB, loaded: true, refresh: vi.fn(), setLocalRecord: vi.fn() };
+
+    const hookA = renderHook(() => usePanelTheme(stateA as never, 'round-device-a', false, true));
+    const hookB = renderHook(() => usePanelTheme(stateB as never, 'round-device-b', false, true));
+
+    await act(async () => {
+      hookA.result.current.commitFitToSpace(true);
+    });
+
+    expect(patchPanelDeviceMock).toHaveBeenCalledTimes(1);
+    expect(patchPanelDeviceMock).toHaveBeenCalledWith('round-device-a', { fitToSpace: true });
+    expect(hookA.result.current.theme.fitToSpace).toBe(true);
+    expect(hookB.result.current.theme.fitToSpace).toBe(false);
   });
 });
