@@ -6664,6 +6664,7 @@
   "sidebar.section.apps": "Aplicações",
   "sidebar.section.devices": "Dispositivos",
   "sidebar.unpin": "Remover da barra lateral",
+  "sidebar.wingman.newFindings": "Novos resultados: {count}",
   "site.about.cta": "Dê-nos uma estrela no GitHub",
   "site.about.p1": "O software dos fabricantes de hardware para PC é pesado, fechado e para nas fronteiras da própria marca. Queríamos uma única app rápida que tratasse todo o seu sistema - cada ventoinha, sensor e LED - como um todo, independentemente de quem fabricou as peças.",
   "site.about.p2": "Por isso criámos o Nexus: de código aberto, nativo e concebido com o mesmo cuidado que o hardware que controla. Corre no seu sistema, os seus dados continuam a ser seus e a comunidade decide o rumo que se segue.",

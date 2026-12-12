@@ -6664,6 +6664,7 @@
   "sidebar.section.apps": "应用",
   "sidebar.section.devices": "设备",
   "sidebar.unpin": "从侧边栏取消固定",
+  "sidebar.wingman.newFindings": "新发现：{count}",
   "site.about.cta": "在 GitHub 上为我们加星标",
   "site.about.p1": "PC 硬件厂商自带的软件普遍臃肿、封闭，只服务于自家品牌的产品。我们想要一款轻快的应用，把风扇、传感器、LED 等所有部件，当作同一台整机来统一管理，无论它们来自哪个品牌。",
   "site.about.p2": "于是我们打造了 Nexus：开源、原生运行，设计时倾注了不亚于硬件本身的用心。它运行在您自己的电脑上，数据始终归您所有，未来的方向也由社区共同决定。",

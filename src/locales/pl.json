@@ -6718,6 +6718,7 @@
   "sidebar.section.apps": "Aplikacje",
   "sidebar.section.devices": "Urządzenia",
   "sidebar.unpin": "Odepnij z paska bocznego",
+  "sidebar.wingman.newFindings": "Nowe wyniki: {count}",
   "site.about.cta": "Zostaw nam gwiazdkę na GitHubie",
   "site.about.p1": "Oprogramowanie producentów podzespołów PC jest ciężkie, zamknięte i kończy się na granicy własnej marki. Chcieliśmy jednej szybkiej aplikacji, która traktuje cały Twój system - każdy wentylator, czujnik i diodę LED - jako jedną całość, niezależnie od tego, kto wyprodukował podzespoły.",
   "site.about.p2": "Dlatego stworzyliśmy Nexus: open source, natywny i zaprojektowany z taką samą starannością jak sprzęt, którym steruje. Działa na Twoim systemie, Twoje dane pozostają Twoje, a społeczność kształtuje jego dalszy rozwój.",

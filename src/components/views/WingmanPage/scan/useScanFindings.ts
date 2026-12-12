@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { setWingmanScanning } from '../../../../lib/wingmanActivity';
 import { fetchScanFindings, fetchScanStatus, runScan, type ScanFindingsResult } from '../../../../api/wingmanScan';
 
 export type ScanLoad = { kind: 'loading' } | ScanFindingsResult;
@@ -34,6 +35,9 @@ export function useScanRun(enabled: boolean, onDone: () => Promise<void>): ScanR
   const [progress, setProgress] = useState<number | null>(null);
   const [startFailed, setStartFailed] = useState(false);
   const doneRef = useRef(onDone);
+  // The sidebar reads this; a scan that outlives the tab must clear it, so it also clears on unmount.
+  useEffect(() => { setWingmanScanning(running); }, [running]);
+  useEffect(() => () => setWingmanScanning(false), []);
   useEffect(() => { doneRef.current = onDone; });
 
   // A scan already running when the tab opens is followed too.

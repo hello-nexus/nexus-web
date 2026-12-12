@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 
@@ -8,7 +8,9 @@ const h = vi.hoisted(() => ({
   pinned: [] as string[],
   recentsStore: [] as string[],
   saveRecents: vi.fn(),
+  wingman: { show: false, working: false, badge: 0 },
 }));
+vi.mock('./useWingmanFooter', () => ({ WINGMAN_APP_KEY: 'wingman', useWingmanFooter: () => h.wingman }));
 
 vi.mock('../lib/i18n', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 vi.mock('../components/common/Sidebar/Sidebar', () => ({
@@ -42,7 +44,7 @@ vi.mock('./sidebarApps', async () => {
     ...actual,
     getSidebarAppMeta: (key: string) => ({ i18nKey: key, icon: null }),
     isPinnableAppKey: (key: string) => key !== 'dashboard',
-    listSidebarAppKeys: () => ['monitoring', 'lighting', 'cooling', 'frames', 'clock'],
+    listSidebarAppKeys: () => ['monitoring', 'lighting', 'cooling', 'frames', 'clock', 'wingman'],
     sanitizePinnedTail: (keys: string[]) => keys,
   };
 });
@@ -165,5 +167,77 @@ describe('SidebarColumn arrange', () => {
     view.rerender(<SidebarColumn {...props('frames')} />);
     expect(keys(h.sidebarProps!.recentItems)).toEqual(['frames']);
     expect(h.saveRecents).toHaveBeenLastCalledWith(['frames']);
+  });
+});
+
+describe('SidebarColumn Wingman placement', () => {
+  beforeEach(() => {
+    h.pinned = ['monitoring', 'wingman'];
+    h.recentsStore = ['wingman'];
+    h.wingman = { show: false, working: false, badge: 0 };
+    h.update.mockReset();
+    h.saveRecents.mockReset();
+    resetSettledForTest();
+  });
+
+  const everywhere = () => [...keys(h.sidebarProps!.recentItems), ...keys(h.sidebarProps!.moreItems)];
+
+  it('without Pro, Wingman stays in the menu and there is no footer row', () => {
+    h.pinned = ['monitoring'];
+    h.recentsStore = [];
+    render(<SidebarColumn {...props('monitoring')} />);
+    expect(everywhere()).toContain('wingman');
+    expect(screen.queryByRole('button', { name: /^wingman\.title/ })).toBeNull();
+  });
+
+  it('with Pro, Wingman is one footer row and leaves the pinned list, the recent row and More', () => {
+    h.wingman = { show: true, working: false, badge: 3 };
+    render(<SidebarColumn {...props('monitoring')} />);
+    expect(everywhere()).not.toContain('wingman');
+    expect(h.sidebarProps).toMatchObject({ items: [{ key: 'monitoring' }] });
+    expect(screen.getAllByRole('button', { name: /^wingman\.title/ })).toHaveLength(1);
+  });
+
+  it('opening Wingman from the footer does not make it the recent row or pin it', () => {
+    h.wingman = { show: true, working: false, badge: 0 };
+    h.recentsStore = [];
+    render(<SidebarColumn {...props('wingman')} />);
+    expect(everywhere()).not.toContain('wingman');
+    expect(h.saveRecents).not.toHaveBeenCalled();
+  });
+
+  it('the footer row opens Wingman, is current on the Wingman view, and names its findings', () => {
+    h.wingman = { show: true, working: false, badge: 3 };
+    const p = props('monitoring');
+    const view = render(<SidebarColumn {...p} />);
+    const row = screen.getByRole('button', { name: 'wingman.title, sidebar.wingman.newFindings' });
+    expect(row).not.toHaveAttribute('aria-current');
+    expect(row).toHaveTextContent('3');
+    fireEvent.click(row);
+    expect(p.onServiceNavChange).toHaveBeenCalledWith('wingman');
+    view.rerender(<SidebarColumn {...props('wingman')} />);
+    expect(screen.getByRole('button', { name: /^wingman\.title/ })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('shows no badge at zero and no spinner when idle', () => {
+    h.wingman = { show: true, working: false, badge: 0 };
+    render(<SidebarColumn {...props('monitoring')} />);
+    const row = screen.getByRole('button', { name: 'wingman.title' });
+    expect(row).toHaveTextContent(/^wingman\.title$/);
+  });
+
+  it('shows a spinner on the right only while Wingman is working, and names it', () => {
+    h.wingman = { show: true, working: true, badge: 0 };
+    render(<SidebarColumn {...props('monitoring')} />);
+    const row = screen.getByRole('button', { name: 'wingman.title, common.loading' });
+    expect(row.querySelector('svg[role="img"]')).not.toBeNull();
+  });
+
+  it('on the compact rail the row is icon-only but keeps its badge and its name', () => {
+    h.wingman = { show: true, working: false, badge: 3 };
+    render(<SidebarColumn {...props('monitoring')} compact />);
+    const row = screen.getByRole('button', { name: /^wingman\.title/ });
+    expect(row).not.toHaveTextContent('wingman.title');
+    expect(row).toHaveTextContent('3');
   });
 });

@@ -6664,6 +6664,7 @@
   "sidebar.section.apps": "앱",
   "sidebar.section.devices": "장치",
   "sidebar.unpin": "사이드바에서 고정 해제",
+  "sidebar.wingman.newFindings": "새 결과: {count}",
   "site.about.cta": "GitHub에서 Star 하기",
   "site.about.p1": "PC 하드웨어용 제조사 소프트웨어는 무겁고 폐쇄적이며, 자사 브랜드의 경계를 넘지 못합니다. 저희는 부품을 누가 만들었든 상관없이 팬, 센서, LED까지 시스템 전체를 하나의 기기로 다루는 빠른 앱을 원했습니다.",
   "site.about.p2": "그래서 저희는 Nexus를 만들었습니다. 오픈소스이자 네이티브 앱으로, 구동하는 하드웨어만큼의 정성을 담아 설계했습니다. 여러분의 PC에서 직접 실행되고, 데이터는 온전히 여러분의 것으로 남으며, 다음 방향은 커뮤니티가 함께 만들어갑니다.",

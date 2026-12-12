@@ -8,6 +8,9 @@ import { useSessionRecents } from '../hooks/useSessionRecents';
 import { useTranslation } from '../lib/i18n';
 import { SidebarBrand } from './sidebar';
 import { PairPhoneButton } from './PairPhoneModal';
+import { SidebarFooterRow } from './SidebarFooterRow';
+import { WINGMAN_APP_KEY, useWingmanFooter } from './useWingmanFooter';
+import { WingmanIcon } from '../components/icons/WingmanIcon';
 import { SidebarContextMenu } from './SidebarContextMenu';
 import { SidebarDevicesSection } from './SidebarDevicesSection';
 import { ICON_SIZE } from './sidebarNav';
@@ -114,7 +117,10 @@ export function SidebarColumn({
   // "Dashboard" row. The pinned-apps list below is the user-ordered tail.
   // sanitizePinnedTail() drops unknown / duplicate server keys so a stale
   // or hand-edited prefs blob can't render gaps.
-  const tail = sanitizePinnedTail(settings.pinnedSidebarApps);
+  // With Wingman Pro the footer row replaces the menu entry, so no list below may carry it too.
+  const wingman = useWingmanFooter(online, serviceNavActive === WINGMAN_APP_KEY);
+  const hidden = wingman.show ? WINGMAN_APP_KEY : null;
+  const tail = sanitizePinnedTail(settings.pinnedSidebarApps).filter(k => k !== hidden);
   const offTooltip = t('featureDisabled.sidebarTooltip');
   const navItem = (key: string) => {
     const meta = getSidebarAppMeta(key);
@@ -144,7 +150,8 @@ export function SidebarColumn({
 
   // The last unpinned app opened (appendRecent caps the list) is the row above
   // More. The filter guards a list stored before a pin landed.
-  const storedRecents = storedRecentsRaw.filter(k => !tail.includes(k));
+  const storedRecents = storedRecentsRaw.filter(k => !tail.includes(k) && k !== hidden);
+  const recentable = isPinnableAppKey(serviceNavActive) && serviceNavActive !== hidden;
   // The page already appended; a later drag-unpin must not be overridden by it. Honored on a remount only
   // while the freshly loaded list still equals the one it was settled against (a service restart clears it).
   const settledMemo = getSettled();
@@ -153,7 +160,7 @@ export function SidebarColumn({
     : null;
   // Render the just-opened app immediately, a tick before the effect below
   // persists it, so a newly opened app never flashes an empty slot.
-  const recents = isPinnableAppKey(serviceNavActive) && !tail.includes(serviceNavActive)
+  const recents = recentable && !tail.includes(serviceNavActive)
       && settledActive !== serviceNavActive
     ? appendRecent(storedRecents, serviceNavActive)
     : storedRecents;
@@ -163,7 +170,7 @@ export function SidebarColumn({
   // `tail` / `recents` are reallocated every render and would loop.
   useEffect(() => {
     if (!recentsLoaded) return;
-    if (!isPinnableAppKey(serviceNavActive) || sanitizePinnedTail(settings.pinnedSidebarApps).includes(serviceNavActive)) {
+    if (!recentable || sanitizePinnedTail(settings.pinnedSidebarApps).includes(serviceNavActive)) {
       setSettled(null);
       return;
     }
@@ -171,7 +178,7 @@ export function SidebarColumn({
     const next = appendRecent(storedRecentsRaw, serviceNavActive);
     setSettled({ active: serviceNavActive, recents: next });
     if (next !== storedRecentsRaw) saveStoredRecents(next);
-  }, [recentsLoaded, serviceNavActive, settings.pinnedSidebarApps, storedRecentsRaw, saveStoredRecents, settledActive]);
+  }, [recentsLoaded, recentable, serviceNavActive, settings.pinnedSidebarApps, storedRecentsRaw, saveStoredRecents, settledActive]);
 
   // Every unpinned app, in the saved order, then the rest by name. The recent
   // row shows above More; the menu lists the others.
@@ -184,9 +191,9 @@ export function SidebarColumn({
     return subscribeMarketplaceRegistry(forceRender);
   }, [forceRender]);
   const order = settings.sidebarAppOrder;
-  const unpinned = listSidebarAppKeys().filter(key => !tail.includes(key));
+  const unpinned = listSidebarAppKeys().filter(key => !tail.includes(key) && key !== hidden);
   // A recent app the catalog doesn't browse (delisted, opened from search).
-  for (const key of recents) if (!unpinned.includes(key)) unpinned.push(key);
+  for (const key of recents) if (!unpinned.includes(key) && key !== hidden) unpinned.push(key);
   const lowerItems = [
     ...order.filter(key => unpinned.includes(key)).flatMap(navItem),
     ...unpinned.filter(key => !order.includes(key)).flatMap(navItem).sort((a, b) => a.label.localeCompare(b.label)),
@@ -310,13 +317,32 @@ export function SidebarColumn({
           />
         }
       />
-      <PairPhoneButton
-        connectedCount={phoneSubscribers}
-        remoteEnabled={remoteControlEnabled}
-        disabled={!online}
-        compact={compact}
-        onClick={onPairPhoneOpen}
-      />
+      <div className={styles.sidebarFooter}>
+        {wingman.show && (
+          <SidebarFooterRow
+            icon={<WingmanIcon size={ICON_SIZE} />}
+            label={t('wingman.title')}
+            ariaLabel={[
+              t('wingman.title'),
+              wingman.working ? t('common.loading') : '',
+              wingman.badge > 0 ? t('sidebar.wingman.newFindings', { count: wingman.badge }) : '',
+            ].filter(Boolean).join(', ')}
+            busy={wingman.working}
+            badge={wingman.badge}
+            active={serviceNavActive === WINGMAN_APP_KEY}
+            compact={compact}
+            disabled={!online}
+            onClick={() => onServiceNavChange(WINGMAN_APP_KEY)}
+          />
+        )}
+        <PairPhoneButton
+          connectedCount={phoneSubscribers}
+          remoteEnabled={remoteControlEnabled}
+          disabled={!online}
+          compact={compact}
+          onClick={onPairPhoneOpen}
+        />
+      </div>
       {ctxMenu && (
         <SidebarContextMenu
           x={ctxMenu.x}

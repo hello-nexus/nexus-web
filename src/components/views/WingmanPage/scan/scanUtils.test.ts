@@ -3,7 +3,7 @@ import type { ScanFindings } from '../../../../api/wingmanScan';
 import { FIXTURE_FINDINGS, FIXTURE_ITEMS, SCAN_NOW } from './scanFixtures';
 import {
   canToggleStartup, canUninstall, changesFor, cleanedUpItems, filterItems, flagReasons, formatMemory, isNewItem,
-  scanCounts, scanHomeFacts, scanPanelState, sortItems,
+  scanCounts, scanHomeFacts, scanPanelState, sortItems, unreviewedFlaggedCount,
 } from './scanUtils';
 
 const names = (items: { name: string }[]) => items.map(i => i.name);
@@ -133,5 +133,23 @@ describe('formatMemory', () => {
   it('uses MB below a gigabyte and one-decimal GB above', () => {
     expect(formatMemory(498, 'en-US')).toBe('498 MB');
     expect(formatMemory(1229, 'en-US')).toBe('1.2 GB');
+  });
+});
+
+describe('unreviewedFlaggedCount', () => {
+  const flaggedNew = { ...item('Phone Link'), flagged: true };
+  const withItems = (...extra: typeof FIXTURE_ITEMS) => ({ ...FIXTURE_FINDINGS, items: [...FIXTURE_ITEMS, ...extra] });
+
+  it('counts flagged items that appeared after the first scan, and not flagged items from the first scan', () => {
+    expect(unreviewedFlaggedCount(FIXTURE_FINDINGS, SCAN_NOW)).toBe(0);
+    expect(unreviewedFlaggedCount(withItems({ ...flaggedNew, key: 'a' }, { ...flaggedNew, key: 'b' }, { ...flaggedNew, key: 'c' }), SCAN_NOW)).toBe(3);
+  });
+
+  it('skips a new item that is not flagged, one that is gone, and one marked and so no longer flagged', () => {
+    expect(unreviewedFlaggedCount(withItems({ ...flaggedNew, key: 'a', flagged: false }, { ...flaggedNew, key: 'b', status: 'gone' }), SCAN_NOW)).toBe(0);
+  });
+
+  it('is 0 on an unsupported system', () => {
+    expect(unreviewedFlaggedCount({ ...withItems({ ...flaggedNew, key: 'a' }), supported: false }, SCAN_NOW)).toBe(0);
   });
 });

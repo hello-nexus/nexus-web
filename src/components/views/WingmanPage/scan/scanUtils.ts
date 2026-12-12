@@ -137,3 +137,10 @@ export function formatMemory(mb: number, locale: string): string {
   const text = new Intl.NumberFormat(locale, { maximumFractionDigits: gb ? 1 : 0 }).format(value);
   return `${text} ${gb ? 'GB' : 'MB'}`;
 }
+
+/** Flagged items that appeared since the first scan and are still present: what the sidebar badge counts. */
+export function unreviewedFlaggedCount(findings: ScanFindings, nowMs: number): number {
+  if (!findings.supported) return 0;
+  const base = baselineMs(findings.items);
+  return findings.items.filter(i => i.flagged && isNewItem(i, base, nowMs)).length;
+}

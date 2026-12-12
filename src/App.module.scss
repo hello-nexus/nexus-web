@@ -320,7 +320,7 @@
 
 // Bordered card around the profile selector at the top of the sidebar nav.
 // Matches the Pair Remote button's horizontal sizing (the .serviceHeader
-// parent supplies the same 0.75rem horizontal pad as .phonePairWrap, and
+// parent supplies the same 0.75rem horizontal pad as .sidebarFooter, and
 // width:100% inside lines the box edges up with the pair-remote box below).
 // Vertical padding is tighter than the pair button on purpose so this box
 // reads slightly shorter than its sibling.
@@ -342,87 +342,12 @@
 
 // ── Sidebar footer ───────────────────────────────────────────────────────
 
-.phonePairWrap {
+.sidebarFooter {
   margin-top: auto;
-  padding: 0.55rem 0.75rem 0.4rem;
-}
-
-// The shared Button supplies the fill / border / hover / disabled states; these
-// rules only lay out the full-width two-line content and pin it left in the
-// rail. Scoped under .phonePairWrap so they win over Button's centered base.
-.phonePairWrap .phonePairBtn {
-  width: 100%;
-  justify-content: flex-start;
-  gap: 0.55rem;
-  min-height: 46px;
-  padding: 0.45rem 0.55rem;
-  text-align: left;
-}
-
-// Collapsed sidebar: only the icon renders, centered in the button box.
-.phonePairWrap .phonePairBtnCompact {
-  justify-content: center;
-}
-
-// Stacked title + state to the right of the icon. Button wraps all children in
-// one flex row with no gap, so the icon offset lives here.
-.phonePairText {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 0.1rem;
-  min-width: 0;
-  margin-left: 0.55rem;
-}
-
-.phonePairIcon {
-  position: relative;
-  display: grid;
-  place-items: center;
-}
-
-.phonePairDot {
-  position: absolute;
-  right: -4px;
-  bottom: -3px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--text-dim);
-  box-shadow: 0 0 0 2px var(--bg);
-
-  // Devices connected. When remote is OFF the dot isn't rendered at all, so
-  // there's no separate "disabled" colour - the dot's presence means remote
-  // is on, green means at least one device is connected.
-  &[data-state='connected'] {
-    background: var(--good);
-    box-shadow: 0 0 0 2px var(--bg), 0 0 8px color-mix(in srgb, var(--good) 60%, transparent);
-  }
-}
-
-// Legacy class kept for any consumer still toggling .phonePairDotOn.
-.phonePairDotOn {
-  background: var(--good);
-  box-shadow: 0 0 0 2px var(--bg), 0 0 8px color-mix(in srgb, var(--good) 60%, transparent);
-}
-
-// Match the sidebar nav rows (`.item`): same step-down font size and body
-// weight so "Pair Remote" reads at the same scale as Monitoring / Settings
-// rather than the larger inherited body size. Color is inherited from the
-// button (--text-dim), which already matches the nav rows.
-.phonePairTitle {
-  font-size: var(--type-small);
-  font-weight: var(--weight-body);
-  line-height: 1.2;
-}
-
-.phonePairState {
-  @include text-caption;
-  color: var(--text-dim);
-  line-height: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  gap: var(--space-xs);
+  padding: 0.55rem 0.75rem 0.4rem;
 }
 
 .phonePairContent {

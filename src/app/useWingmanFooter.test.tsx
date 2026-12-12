@@ -1,0 +1,71 @@
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { setWingmanScanning, wingmanAskFinished, wingmanAskStarted } from '../lib/wingmanActivity';
+import { FIXTURE_FINDINGS } from '../components/views/WingmanPage/scan/scanFixtures';
+
+const h = vi.hoisted(() => ({
+  access: { status: 'loading' } as unknown,
+  scan: { kind: 'loading' } as unknown,
+  pageExists: true,
+  refresh: vi.fn(),
+}));
+vi.mock('../lib/appBilling', () => ({ useAppBilling: () => ({ access: h.access }) }));
+vi.mock('../components/views/WingmanPage/scan/useScanFindings', () => ({ useScanFindings: () => ({ load: h.scan, refresh: h.refresh }) }));
+vi.mock('../api/wingmanScan', () => ({ fetchScanStatus: async () => ({ running: false }) }));
+vi.mock('./sidebarApps', () => ({ getSidebarAppMeta: () => (h.pageExists ? { icon: null, i18nKey: 'wingman.title' } : null) }));
+
+import { useWingmanFooter } from './useWingmanFooter';
+
+const on = (features: string[], used?: number) => ({ status: 'on', me: { features, wingmanCloud: used === undefined ? null : { usedPercent: used, resetsAt: null, exhausted: false } } });
+
+beforeEach(() => {
+  h.access = on(['wingman_cloud'], 41.6);
+  h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: [...FIXTURE_FINDINGS.items, ...[1, 2, 3].map(n => ({ ...FIXTURE_FINDINGS.items[6], key: `n${n}`, flagged: true }))] } };
+  h.pageExists = true;
+  h.refresh.mockReset();
+});
+
+describe('useWingmanFooter', () => {
+  it('shows for an account with the Wingman Pro feature, with the unreviewed count', () => {
+    const { result } = renderHook(() => useWingmanFooter(true, false));
+    expect(result.current).toEqual({ show: true, working: false, badge: 3 });
+  });
+
+  it('stays off without the feature, while billing loads, or when billing is off', () => {
+    for (const access of [on(['other']), { status: 'loading' }, { status: 'off' }]) {
+      h.access = access;
+      expect(renderHook(() => useWingmanFooter(true, false)).result.current.show).toBe(false);
+    }
+  });
+
+  it('stays off in a build with no Wingman page', () => {
+    h.pageExists = false;
+    expect(renderHook(() => useWingmanFooter(true, false)).result.current.show).toBe(false);
+  });
+
+  it('has no badge when Scan is unavailable or unread, ', () => {
+    h.access = on(['wingman_cloud']);
+    h.scan = { kind: 'unavailable' };
+    expect(renderHook(() => useWingmanFooter(true, false)).result.current).toEqual({ show: true, working: false, badge: 0 });
+  });
+
+  it('is working while a chat reply or widget build is in flight, and while a scan runs, and idle otherwise', () => {
+    const { result } = renderHook(() => useWingmanFooter(true, false));
+    expect(result.current.working).toBe(false);
+    act(() => wingmanAskStarted());
+    expect(result.current.working).toBe(true);
+    act(() => wingmanAskFinished());
+    expect(result.current.working).toBe(false);
+    act(() => setWingmanScanning(true));
+    expect(result.current.working).toBe(true);
+    act(() => setWingmanScanning(false));
+    expect(result.current.working).toBe(false);
+  });
+
+  it('reads the findings again when the user leaves the Wingman page', () => {
+    const { rerender } = renderHook(({ active }) => useWingmanFooter(true, active), { initialProps: { active: true } });
+    h.refresh.mockReset();
+    rerender({ active: false });
+    expect(h.refresh).toHaveBeenCalled();
+  });
+});
