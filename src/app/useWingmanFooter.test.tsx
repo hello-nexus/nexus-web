@@ -11,7 +11,8 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('../lib/appBilling', () => ({ useAppBilling: () => ({ access: h.access }) }));
 vi.mock('../components/views/WingmanPage/scan/useScanFindings', () => ({ useScanFindings: () => ({ load: h.scan, refresh: h.refresh }) }));
-vi.mock('../api/wingmanScan', () => ({ fetchScanStatus: async () => ({ running: false }) }));
+const status = vi.hoisted(() => ({ running: false }));
+vi.mock('../api/wingmanScan', () => ({ fetchScanStatus: async () => ({ running: status.running }) }));
 vi.mock('./sidebarApps', () => ({ getSidebarAppMeta: () => (h.pageExists ? { icon: null, i18nKey: 'wingman.title' } : null) }));
 
 import { useWingmanFooter } from './useWingmanFooter';
@@ -60,6 +61,22 @@ describe('useWingmanFooter', () => {
     expect(result.current.working).toBe(true);
     act(() => setWingmanScanning(false));
     expect(result.current.working).toBe(false);
+  });
+
+  it('follows the scan status by itself, on any page, so a scan the Scan tab no longer watches ends the spinner', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      status.running = true;
+      const { result } = renderHook(() => useWingmanFooter(true, true));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(result.current.working).toBe(true);
+      status.running = false;
+      await vi.advanceTimersByTimeAsync(5500);
+      expect(result.current.working).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      status.running = false;
+    }
   });
 
   it('reads the findings again when the user leaves the Wingman page', () => {

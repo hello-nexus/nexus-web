@@ -8,7 +8,7 @@ import { unreviewedFlaggedCount } from '../components/views/WingmanPage/scan/sca
 import { getSidebarAppMeta } from './sidebarApps';
 
 export const WINGMAN_APP_KEY = 'wingman';
-const SCAN_POLL_MS = 3000;
+const SCAN_POLL_MS = 5000;
 
 export interface WingmanFooter {
   /** Wingman Pro is active and the Wingman page exists in this build: the row replaces the menu entry. */
@@ -28,11 +28,15 @@ export function useWingmanFooter(online: boolean, wingmanActive: boolean): Wingm
   // The user may mark or clear findings on the Wingman page; read again when they leave it.
   useEffect(() => { if (show && online && !wingmanActive) void refresh(); }, [show, online, wingmanActive, refresh]);
   const activity = useSyncExternalStore(subscribeWingmanActivity, getWingmanActivity);
-  // The Scan tab follows a scan only while it is open; the footer keeps the flag honest after the user leaves it.
+  // The footer follows the scan itself, whichever page is open: the Scan tab only follows a scan while it is mounted,
+  // and the first scan starts on its own.
   useEffect(() => {
-    if (!show || !online || !activity.scanning || wingmanActive) return;
-    const id = setInterval(() => { void fetchScanStatus().then(s => { if (s && !s.running) setWingmanScanning(false); }); }, SCAN_POLL_MS);
-    return () => clearInterval(id);
-  }, [show, online, activity.scanning, wingmanActive]);
+    if (!show || !online) return;
+    let alive = true;
+    const read = () => { void fetchScanStatus().then(s => { if (alive && s) setWingmanScanning(s.running); }); };
+    read();
+    const id = setInterval(read, SCAN_POLL_MS);
+    return () => { alive = false; clearInterval(id); };
+  }, [show, online]);
   return { show, working: activity.active > 0 || activity.scanning, badge: load.kind === 'ok' ? unreviewedFlaggedCount(load.data) : 0 };
 }

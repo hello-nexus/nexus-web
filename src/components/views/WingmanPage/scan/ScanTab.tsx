@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CircleMinus, CirclePlus, Flag, ScanSearch, Sparkles, Trash2 } from 'lucide-react';
 import { ChipGroup } from '../../../common/ChipGroup/ChipGroup';
 import { Button } from '../../../common/Button/Button';
@@ -11,20 +11,23 @@ import { useToastSafe } from '../../../common/Toast/Toast';
 import { useTranslation } from '../../../../lib/i18n';
 import {
   deleteScanMark, markFirstScanReviewed, putScanMark, setScanStartup, uninstallScanItem,
-  type ScanFindings, type ScanItem, type ScanMarkKind,
+  type ScanActionResult, type ScanFindings, type ScanItem, type ScanMarkKind,
 } from '../../../../api/wingmanScan';
-import { CleanupPanel } from './CleanupPanel';
+import { CleanupJobView, CleanupPanel } from './CleanupPanel';
 import { ScanChangeList } from './ScanChanges';
 import { ScanMarked } from './ScanMarked';
 import { ScanRow, type ScanRowActions } from './ScanRow';
 import {
-  changesFor, filterItems, firstScanPending, SCAN_FILTERS, scanCounts, scanPanelState, sortItems, type ScanFilter,
+  changesFor, codeLine, filterItems, firstScanPending, SCAN_FILTERS, scanCounts, scanPanelState, sortItems, type ScanFilter,
 } from './scanUtils';
+import { useCleanupRun } from './useCleanupRun';
 import { useScanFindings, useScanRun } from './useScanFindings';
 import styles from './Scan.module.scss';
 
 type ScanView = 'findings' | 'marked' | 'changes';
 const VIEWS: readonly ScanView[] = ['findings', 'marked', 'changes'];
+const UNINSTALL_POLL_MS = 5000;
+const UNINSTALL_WAIT_MS = 15 * 60_000;
 
 interface ScanTabProps {
   serviceOnline: boolean;
@@ -42,7 +45,9 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
   const run = useScanRun(serviceOnline && load.kind === 'ok' && load.data.supported, refresh);
   const [view, setView] = useState<ScanView>('findings');
   const [filter, setFilter] = useState<ScanFilter>('attention');
-  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set());
+  // Items whose uninstaller was launched: kept as waiting until the service reports them gone.
+  const [waiting, setWaiting] = useState<ReadonlyMap<string, number>>(() => new Map());
   const [cleaning, setCleaning] = useState(false);
   const [openedMs] = useState(() => Date.now());
   const now = nowMs ?? openedMs;
@@ -50,6 +55,27 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
   const findings: ScanFindings | null = load.kind === 'ok' ? load.data : null;
   const counts = useMemo(() => (findings ? scanCounts(findings) : null), [findings]);
   const names = useMemo(() => new Map((findings?.items ?? []).map(i => [i.key, i.name])), [findings]);
+  // One clean-up job for the whole tab: the first-scan report and the list panel both run through it.
+  const cleanup = useCleanupRun(findings?.activeCleanupJobId);
+
+  // The service says a clean-up is already running (started elsewhere): read the findings so the tab adopts that job.
+  useEffect(() => {
+    if (cleanup.startCode === 'cleanup-running' || cleanup.startCode === 'already-queued') void refresh();
+  }, [cleanup.startCode, refresh]);
+
+  // An uninstaller the user is still working through: read the findings until the item is gone, and stop waiting after a while.
+  useEffect(() => {
+    if (waiting.size === 0) return;
+    const id = setInterval(() => { void refresh(); }, UNINSTALL_POLL_MS);
+    return () => clearInterval(id);
+  }, [waiting.size, refresh]);
+  useEffect(() => {
+    if (waiting.size === 0 || !findings) return;
+    const present = new Set(findings.items.filter(i => i.status === 'present').map(i => i.key));
+    const nowMs = Date.now();
+    const keep = [...waiting].filter(([key, since]) => present.has(key) && (since === 0 || nowMs - since < UNINSTALL_WAIT_MS));
+    if (keep.length !== waiting.size) setWaiting(new Map(keep));
+  }, [findings, waiting]);
 
   if (load.kind === 'loading') return <div className={styles.center}><Spinner size={18} /></div>;
   if (load.kind === 'unavailable') return <Notice tone="info" role="status">{t('wingman.scan.unavailable')}</Notice>;
@@ -81,23 +107,40 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
     );
   }
 
-  const act = async (item: ScanItem, work: () => Promise<boolean>) => {
-    setBusyKey(item.key);
-    const ok = await work();
-    if (!ok) push({ title: t('wingman.scan.actionFailed') });
+  const setBusy = (key: string, on: boolean) => setBusyKeys(prev => { const next = new Set(prev); if (on) next.add(key); else next.delete(key); return next; });
+  const act = async (item: ScanItem, work: () => Promise<boolean | ScanActionResult>, afterOk?: () => void, onCode?: (code: string) => boolean) => {
+    setBusy(item.key, true);
+    const result = await work();
+    const ok = typeof result === 'boolean' ? result : result.ok;
+    const code = typeof result === 'boolean' ? undefined : result.code;
+    if (ok) afterOk?.();
+    else if (!(code && onCode?.(code))) push({ title: code ? codeLine(code, t) : t('wingman.scan.actionFailed') });
     await refresh();
-    setBusyKey(null);
+    setBusy(item.key, false);
   };
   const actions: ScanRowActions = {
     mark: (item, mark: ScanMarkKind) => { void act(item, () => putScanMark(item.key, mark)); },
     unmark: item => { void act(item, () => deleteScanMark(item.key)); },
     setStartup: (item, enabled) => { void act(item, () => setScanStartup(item.key, enabled)); },
-    uninstall: item => { void act(item, () => uninstallScanItem(item.key)); },
+    // Its uninstaller still running from an earlier launch is not an error: the row waits for it, start time unknown.
+    uninstall: item => {
+      void act(item, () => uninstallScanItem(item.key), () => setWaiting(prev => new Map(prev).set(item.key, Date.now())), code => {
+        if (code !== 'uninstaller-running') return false;
+        setWaiting(prev => (prev.has(item.key) ? prev : new Map(prev).set(item.key, 0)));
+        return true;
+      });
+    },
     ask: item => onAsk(t('wingman.scan.askPrompt', { name: item.name })),
   };
 
   const finishFirstReview = () => { void markFirstScanReviewed().then(() => refresh()); };
-  const finishCleanup = () => { setCleaning(false); void refresh(); };
+  const jobShown = cleanup.job !== null || cleanup.lost;
+  const closeJob = () => {
+    cleanup.clear();
+    setCleaning(false);
+    if (firstScanPending(findings)) finishFirstReview();
+    else void refresh();
+  };
   const shown = sortItems(filterItems(findings.items, filter));
   const marked = findings.items.filter(i => i.mark !== undefined);
   const filterCount: Record<ScanFilter, number> = {
@@ -113,15 +156,14 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
 
   return (
     <div className={styles.tab}>
-      {firstScanPending(findings) && (
+      {jobShown && (
+        <SettingsSection title={t('wingman.scan.cleanup.title')} ariaLabel={t('wingman.scan.cleanup.title')}>
+          <CleanupJobView run={cleanup} names={names} onClose={closeJob} />
+        </SettingsSection>
+      )}
+      {!jobShown && firstScanPending(findings) && (
         <SettingsSection title={t('wingman.scan.first.title')} ariaLabel={t('wingman.scan.first.title')}>
-          <CleanupPanel
-            items={findings.items}
-            firstScan
-            nowMs={now}
-            onSkip={finishFirstReview}
-            onDone={() => { finishFirstReview(); }}
-          />
+          <CleanupPanel items={findings.items} run={cleanup} firstScan nowMs={now} onSkip={finishFirstReview} />
         </SettingsSection>
       )}
       <SettingsSection title={t('wingman.scan.tab')} ariaLabel={t('wingman.scan.tab')} action={scanButton}>
@@ -151,12 +193,12 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
           />
         )}
       >
-        {view === 'findings' && cleaning && (
-          <CleanupPanel items={findings.items} firstScan={false} nowMs={now} onSkip={() => setCleaning(false)} onDone={finishCleanup} />
+        {view === 'findings' && cleaning && !jobShown && (
+          <CleanupPanel items={findings.items} run={cleanup} firstScan={false} nowMs={now} onSkip={() => setCleaning(false)} />
         )}
-        {view === 'findings' && !cleaning && (
+        {view === 'findings' && (!cleaning || jobShown) && (
           <div className={styles.findings}>
-            <div><Button size="sm" icon={<Trash2 size={14} />} onClick={() => setCleaning(true)}>{t('wingman.scan.cleanup.open')}</Button></div>
+            <div><Button size="sm" icon={<Trash2 size={14} />} disabled={cleanup.active} onClick={() => setCleaning(true)}>{t('wingman.scan.cleanup.open')}</Button></div>
             <ChipGroup
               wrap
               ariaLabel={t('wingman.scan.filter.label')}
@@ -176,7 +218,9 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
                       names={names}
                       fresh={item.isNew}
                       nowMs={now}
-                      busy={busyKey === item.key}
+                      busy={busyKeys.has(item.key)}
+                      waiting={waiting.has(item.key)}
+                      waitingSince={waiting.get(item.key)}
                       actions={actions}
                     />
                   ))}
@@ -187,7 +231,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
         {view === 'marked' && (
           <ScanMarked
             items={marked}
-            busy={busyKey !== null}
+            busy={busyKeys.size > 0}
             onUnmark={actions.unmark}
             onNote={(item, note) => { if (item.mark) void act(item, () => putScanMark(item.key, item.mark!.mark, note || undefined)); }}
           />

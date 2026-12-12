@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FIXTURE_ITEMS, SCAN_NOW } from './scanFixtures';
-import { CleanupPanel } from './CleanupPanel';
+import { CleanupJobView, CleanupPanel } from './CleanupPanel';
+import { forgetCleanupJob, LOST_AFTER_MS, useCleanupRun } from './useCleanupRun';
 
 vi.mock('../../../../lib/i18n', () => ({
   useTranslation: () => ({
@@ -13,16 +14,32 @@ vi.mock('../../../../lib/i18n', () => ({
 const api = vi.hoisted(() => ({ startCleanup: vi.fn(), fetchCleanupJob: vi.fn() }));
 vi.mock('../../../../api/wingmanScan', () => api);
 
-const renderPanel = (over: Partial<React.ComponentProps<typeof CleanupPanel>> = {}) => {
+// Mirrors the Scan tab: one run feeds both the selection panel and the job view.
+function Harness({ onDone, onSkip, firstScan = true, activeJobId, items = FIXTURE_ITEMS, second = false }: { onDone: () => void; onSkip: () => void; firstScan?: boolean; activeJobId?: string; items?: typeof FIXTURE_ITEMS; second?: boolean }) {
+  const run = useCleanupRun(activeJobId);
+  const names = new Map(items.map(i => [i.key, i.name]));
+  const shown = run.job !== null || run.lost;
+  return (
+    <>
+      {shown
+        ? <CleanupJobView run={run} names={names} onClose={() => { run.clear(); onDone(); }} />
+        : <CleanupPanel items={items} run={run} firstScan={firstScan} nowMs={SCAN_NOW} onSkip={onSkip} />}
+      {second && !shown && <CleanupPanel items={items} run={run} firstScan={false} nowMs={SCAN_NOW} onSkip={onSkip} />}
+    </>
+  );
+}
+
+const renderPanel = (over: Partial<React.ComponentProps<typeof Harness>> = {}) => {
   const onDone = vi.fn();
   const onSkip = vi.fn();
-  render(<CleanupPanel items={FIXTURE_ITEMS} firstScan nowMs={SCAN_NOW} onDone={onDone} onSkip={onSkip} {...over} />);
-  return { onDone, onSkip };
+  const view = render(<Harness onDone={onDone} onSkip={onSkip} {...over} />);
+  return { onDone, onSkip, view };
 };
 const row = (name: string) => screen.getByRole('listitem', { name });
 const box = (name: string) => within(row(name)).getByRole('checkbox');
 
 beforeEach(() => {
+  forgetCleanupJob();
   api.startCleanup.mockReset();
   api.fetchCleanupJob.mockReset();
 });
@@ -92,7 +109,7 @@ describe('CleanupPanel confirm and run', () => {
 
   it('sends the chosen actions only, then follows each item to a measured result', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    api.startCleanup.mockResolvedValue('job1');
+    api.startCleanup.mockResolvedValue({ jobId: 'job1' });
     const hik = (status: string, extra = {}) => ({ key: 'hikvision|hikcentral lite', action: 'uninstall', status, ...extra });
     api.fetchCleanupJob
       .mockResolvedValueOnce({ actions: [hik('needs-user'), { key: 'microsoft|softlanding refresh task', action: 'disable-startup', status: 'queued' }] })
@@ -104,12 +121,13 @@ describe('CleanupPanel confirm and run', () => {
     await waitFor(() => expect(api.startCleanup).toHaveBeenCalledWith([
       { key: 'hikvision|hikcentral lite', action: 'uninstall' },
       { key: 'microsoft|softlanding refresh task', action: 'disable-startup' },
-    ]));
+    ], false));
     expect(await screen.findByText('wingman.scan.cleanup.needsUser')).toBeInTheDocument();
     await vi.advanceTimersByTimeAsync(1600);
     expect(await screen.findByText('wingman.scan.cleanup.result.title')).toBeInTheDocument();
     expect(screen.getByText('wingman.scan.cleanup.result.summary {"done":1,"failed":1}')).toBeInTheDocument();
-    expect(screen.getByText('Access denied')).toBeInTheDocument();
+    expect(screen.getByText('wingman.scan.code.generic')).toBeInTheDocument();
+    expect(screen.queryByText('Access denied')).toBeNull();
     expect(screen.getByText(/wingman\.scan\.cleanup\.result\.freedMem \{"mem":"917 MB"\}.*wingman\.scan\.cleanup\.result\.freedDisk \{"disk":"14 GB"\}/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.close' }));
     expect(onDone).toHaveBeenCalledTimes(1);
@@ -117,7 +135,7 @@ describe('CleanupPanel confirm and run', () => {
 
   it('claims nothing freed when the service measured nothing', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    api.startCleanup.mockResolvedValue('job1');
+    api.startCleanup.mockResolvedValue({ jobId: 'job1' });
     api.fetchCleanupJob.mockResolvedValue({ actions: [{ key: 'hikvision|hikcentral lite', action: 'uninstall', status: 'done' }] });
     renderPanel();
     fireEvent.click(box('NZXT CAM'));
@@ -128,11 +146,101 @@ describe('CleanupPanel confirm and run', () => {
   });
 
   it('reports a batch the service refused and returns to the list', async () => {
-    api.startCleanup.mockResolvedValue(null);
+    api.startCleanup.mockResolvedValue({ jobId: null });
     renderPanel();
     fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.button {"count":3}' }));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.cleanup.confirm.ok' }));
     expect(await screen.findByText('wingman.scan.cleanup.startFailed')).toBeInTheDocument();
     expect(box('HikCentral Lite')).toBeInTheDocument();
+  });
+});
+
+describe('CleanupPanel confirm wording', () => {
+  it('mentions the restore point only when the batch uninstalls or removes something', async () => {
+    renderPanel();
+    fireEvent.click(box('HikCentral Lite'));
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.button {"count":2}' }));
+    expect(within(await screen.findByRole('alertdialog')).queryByText('wingman.scan.cleanup.confirm.restore')).toBeNull();
+  });
+});
+
+describe('one clean-up job at a time', () => {
+  it('refuses a second batch while one runs and shows its progress instead of a new confirm', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    api.startCleanup.mockResolvedValue({ jobId: 'job1' });
+    api.fetchCleanupJob.mockResolvedValue({ jobId: 'job1', state: 'running', actions: [{ key: 'hikvision|hikcentral lite', action: 'uninstall', status: 'running' }] });
+    renderPanel({ second: true });
+    fireEvent.click(screen.getAllByRole('button', { name: /wingman\.scan\.cleanup\.button/ })[0]);
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.cleanup.confirm.ok' }));
+    expect(await screen.findByText('wingman.scan.cleanup.running')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /wingman\.scan\.cleanup\.button/ })).toBeNull();
+    expect(api.startCleanup).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a job outlives its panel', () => {
+  it('picks the job up again after a remount, from the page session or from the service', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    api.startCleanup.mockResolvedValue({ jobId: 'job1' });
+    api.fetchCleanupJob.mockResolvedValue({ jobId: 'job1', state: 'running', actions: [{ key: 'hikvision|hikcentral lite', action: 'uninstall', status: 'running' }] });
+    const first = renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.button {"count":3}' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.cleanup.confirm.ok' }));
+    await screen.findByText('wingman.scan.cleanup.running');
+    first.view.unmount();
+    renderPanel();
+    expect(await screen.findByText('wingman.scan.cleanup.running')).toBeInTheDocument();
+    expect(api.fetchCleanupJob).toHaveBeenLastCalledWith('job1');
+  });
+
+  it('adopts the job the service reports as active', async () => {
+    api.fetchCleanupJob.mockResolvedValue({ jobId: 'other', state: 'running', actions: [{ key: 'nzxt|nzxt cam', action: 'stop', status: 'running' }] });
+    renderPanel({ activeJobId: 'other' });
+    expect(await screen.findByText('wingman.scan.cleanup.running')).toBeInTheDocument();
+    expect(api.fetchCleanupJob).toHaveBeenCalledWith('other');
+    expect(screen.queryByRole('button', { name: /wingman\.scan\.cleanup\.button/ })).toBeNull();
+  });
+
+  it('gives up on a job the service stops answering for, backs off, and offers Close', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    api.fetchCleanupJob.mockResolvedValue(null);
+    const { onDone } = renderPanel({ activeJobId: 'gone' });
+    await vi.advanceTimersByTimeAsync(5000);
+    const early = api.fetchCleanupJob.mock.calls.length;
+    expect(early).toBeLessThan(5);
+    await vi.advanceTimersByTimeAsync(LOST_AFTER_MS + 20_000);
+    expect(await screen.findByText('wingman.scan.cleanup.lost')).toBeInTheDocument();
+    const calls = api.fetchCleanupJob.mock.calls.length;
+    expect(calls).toBeLessThan(25);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(api.fetchCleanupJob.mock.calls.length).toBe(calls);
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.close' }));
+    expect(onDone).toHaveBeenCalled();
+  });
+});
+
+describe('restore point', () => {
+  const blocked = {
+    jobId: 'job1', state: 'done', restorePoint: { created: false, note: 'Windows said no' },
+    actions: [
+      { key: 'hikvision|hikcentral lite', action: 'uninstall', status: 'needs-user', code: 'restore-point-failed', message: 'Windows could not create a restore point first.' },
+      { key: 'microsoft|softlanding refresh task', action: 'disable-startup', status: 'done' },
+    ],
+  };
+
+  it('says Windows could not make a restore point, offers to continue, and resubmits only the blocked removals', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    api.startCleanup.mockResolvedValue({ jobId: 'job1' });
+    api.fetchCleanupJob.mockResolvedValue(blocked);
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.button {"count":3}' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.cleanup.confirm.ok' }));
+    expect(await screen.findByText('wingman.scan.cleanup.restoreFailed.message')).toBeInTheDocument();
+    expect(screen.queryByText('Windows said no')).toBeNull();
+    expect(screen.queryByText('wingman.scan.cleanup.needsUser')).toBeNull();
+    expect(screen.getByText('wingman.scan.cleanup.result.needsUser {"count":1}')).toBeInTheDocument();
+    api.startCleanup.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.restoreFailed.continue' }));
+    await waitFor(() => expect(api.startCleanup).toHaveBeenCalledWith([{ key: 'hikvision|hikcentral lite', action: 'uninstall' }], true));
   });
 });

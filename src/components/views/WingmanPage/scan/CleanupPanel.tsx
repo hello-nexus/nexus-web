@@ -8,83 +8,115 @@ import { Notice } from '../../../common/Notice/Notice';
 import { Select } from '../../../common/Select/Select';
 import { Spinner } from '../../../common/Spinner/Spinner';
 import { useTranslation } from '../../../../lib/i18n';
-import type { CleanupAction, ScanItem } from '../../../../api/wingmanScan';
+import type { CleanupAction, CleanupActionState, ScanItem } from '../../../../api/wingmanScan';
 import { reasonLines } from './scanReasons';
 import {
-  availableActions, cleanupCandidates, cleanupTotals, defaultAction, groupCandidates, isPreselected, formatMemory,
+  availableActions, cleanupCandidates, codeLine, cleanupTotals, defaultAction, groupCandidates, isPreselected, formatDisk, formatMemory,
 } from './scanUtils';
-import { jobFinished, useCleanupRun } from './useCleanupRun';
+import { jobFinished, type CleanupRun } from './useCleanupRun';
 import styles from './Scan.module.scss';
+
+const REMOVES: readonly CleanupAction[] = ['uninstall', 'remove-store-app'];
+
+interface CleanupJobViewProps {
+  run: CleanupRun;
+  names: ReadonlyMap<string, string>;
+  /** Leave the job (finished or lost) and read the findings again. */
+  onClose: () => void;
+}
+
+/** Progress, then the measured result, of the tab's one clean-up job. */
+export function CleanupJobView({ run, names, onClose }: CleanupJobViewProps) {
+  const { t, language } = useTranslation();
+  const job = run.job;
+  if (run.lost) {
+    return (
+      <div className={styles.findings}>
+        <Notice tone="warning" role="alert">{t('wingman.scan.cleanup.lost')}</Notice>
+        <div className={styles.actions}><Button size="sm" onClick={onClose}>{t('wingman.scan.cleanup.close')}</Button></div>
+      </div>
+    );
+  }
+  if (!job) return null;
+  const finished = jobFinished(job);
+  const count = (status: string) => job.actions.filter(a => a.status === status).length;
+  const freedMem = job.actions.reduce((n, a) => n + (a.freedMemMb ?? 0), 0);
+  const freedDisk = job.actions.reduce((n, a) => n + (a.freedDiskMb ?? 0), 0);
+  // A finished job with removals left waiting means Windows could not make the restore point first.
+  const blocked = finished && job.restorePoint?.created === false
+    ? job.actions.filter(a => a.status === 'needs-user' && REMOVES.includes(a.action))
+    : [];
+  const nameOf = (a: CleanupActionState) => a.name || names.get(a.key) || a.key;
+  return (
+    <div className={styles.findings}>
+      <h3 className={styles.detailTitle}>{t(finished ? 'wingman.scan.cleanup.result.title' : 'wingman.scan.cleanup.running')}</h3>
+      <ul className={styles.list}>
+        {job.actions.map(a => (
+          <li key={`${a.key}:${a.action}`} className={styles.row} aria-label={nameOf(a)}>
+            <div className={styles.rowHead}>
+              <span className={styles.rowName}>{nameOf(a)}</span>
+              <span className={styles.rowPublisher}>{t(`wingman.scan.cleanup.action.${a.action}`)}</span>
+              <span className={styles.badges}>
+                {a.status === 'running' && <Spinner size={14} />}
+                <span className={styles.fact}>{t(`wingman.scan.cleanup.status.${a.status}`)}</span>
+              </span>
+            </div>
+            {a.status === 'needs-user' && !blocked.includes(a) && <p className={styles.note}>{t('wingman.scan.cleanup.needsUser')}</p>}
+            {a.status === 'failed' && <p className={styles.note}>{codeLine(a.code, t)}</p>}
+            {a.status === 'done' && a.code === 'startup-partial' && <p className={styles.note}>{codeLine(a.code, t)}</p>}
+          </li>
+        ))}
+      </ul>
+      {blocked.length > 0 && (
+        <Notice
+          tone="warning"
+          role="alert"
+          actions={<Button size="sm" onClick={() => run.start(blocked.map(a => ({ key: a.key, action: a.action })), true)} disabled={run.active}>{t('wingman.scan.cleanup.restoreFailed.continue')}</Button>}
+        >
+          {t('wingman.scan.cleanup.restoreFailed.message')}
+        </Notice>
+      )}
+      {finished && (
+        <>
+          <p className={styles.lastScan}>{t('wingman.scan.cleanup.result.summary', { done: count('done'), failed: count('failed') })}</p>
+          {count('needs-user') > 0 && <p className={styles.note}>{t('wingman.scan.cleanup.result.needsUser', { count: count('needs-user') })}</p>}
+          <p className={styles.note}>
+            {freedMem > 0 || freedDisk > 0
+              ? [freedMem > 0 ? t('wingman.scan.cleanup.result.freedMem', { mem: formatMemory(freedMem, language) }) : '', freedDisk > 0 ? t('wingman.scan.cleanup.result.freedDisk', { disk: formatDisk(freedDisk, language) }) : ''].filter(Boolean).join(' ')
+              : t('wingman.scan.cleanup.result.none')}
+          </p>
+          <div className={styles.actions}><Button size="sm" tone="accent" onClick={onClose}>{t('wingman.scan.cleanup.close')}</Button></div>
+        </>
+      )}
+    </div>
+  );
+}
 
 interface CleanupPanelProps {
   items: readonly ScanItem[];
+  run: CleanupRun;
   /** The first-scan report: a headline over the totals and a way to skip it. */
   firstScan: boolean;
   nowMs: number;
-  /** After a batch, or when the user leaves without one: read the findings again. */
-  onDone: () => void;
   /** Leave the report or panel without cleaning. */
   onSkip: () => void;
 }
 
-/** Pick what to remove, see exactly what will happen, run it item by item, and read the measured result. */
-export function CleanupPanel({ items, firstScan, nowMs, onDone, onSkip }: CleanupPanelProps) {
+/** Pick what to remove and confirm exactly what will happen. Never offered while a job is active. */
+export function CleanupPanel({ items, run, firstScan, nowMs, onSkip }: CleanupPanelProps) {
   const { t, language } = useTranslation();
   const candidates = useMemo(() => cleanupCandidates(items), [items]);
   const groups = useMemo(() => groupCandidates(candidates), [candidates]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(candidates.filter(isPreselected).map(i => i.key)));
   const [chosen, setChosen] = useState<Readonly<Record<string, CleanupAction>>>({});
   const [confirming, setConfirming] = useState(false);
-  const run = useCleanupRun();
-  const byKey = useMemo(() => new Map(items.map(i => [i.key, i])), [items]);
 
   const actionOf = (item: ScanItem): CleanupAction => chosen[item.key] ?? defaultAction(item)!;
   const picks = candidates.filter(i => selected.has(i.key)).map(item => ({ item, action: actionOf(item) }));
   const recommended = candidates.filter(isPreselected);
   const totals = cleanupTotals(recommended.map(item => ({ item, action: actionOf(item) })));
-  const mem = (mb: number) => formatMemory(mb, language);
   const toggle = (key: string, on: boolean) => setSelected(prev => { const next = new Set(prev); if (on) next.add(key); else next.delete(key); return next; });
   const actionLabel = (a: CleanupAction) => t(`wingman.scan.cleanup.action.${a}`);
-
-  if (run.job) {
-    const finished = jobFinished(run.job);
-    const done = run.job.actions.filter(a => a.status === 'done').length;
-    const failed = run.job.actions.filter(a => a.status === 'failed').length;
-    const freedMem = run.job.actions.reduce((n, a) => n + (a.freedMemMb ?? 0), 0);
-    const freedDisk = run.job.actions.reduce((n, a) => n + (a.freedDiskMb ?? 0), 0);
-    return (
-      <div className={styles.findings}>
-        <h3 className={styles.detailTitle}>{t(finished ? 'wingman.scan.cleanup.result.title' : 'wingman.scan.cleanup.running')}</h3>
-        <ul className={styles.list}>
-          {run.job.actions.map(a => (
-            <li key={`${a.key}:${a.action}`} className={styles.row} aria-label={byKey.get(a.key)?.name ?? a.key}>
-              <div className={styles.rowHead}>
-                <span className={styles.rowName}>{byKey.get(a.key)?.name ?? a.key}</span>
-                <span className={styles.rowPublisher}>{actionLabel(a.action)}</span>
-                <span className={styles.badges}>
-                  {a.status === 'running' && <Spinner size={14} />}
-                  <span className={styles.fact}>{t(`wingman.scan.cleanup.status.${a.status}`)}</span>
-                </span>
-              </div>
-              {a.status === 'needs-user' && <p className={styles.note}>{t('wingman.scan.cleanup.needsUser')}</p>}
-              {a.status === 'failed' && a.message && <p className={styles.note}>{a.message}</p>}
-            </li>
-          ))}
-        </ul>
-        {finished && (
-          <>
-            <p className={styles.lastScan}>{t('wingman.scan.cleanup.result.summary', { done, failed })}</p>
-            <p className={styles.note}>
-              {freedMem > 0 || freedDisk > 0
-                ? [freedMem > 0 ? t('wingman.scan.cleanup.result.freedMem', { mem: mem(freedMem) }) : '', freedDisk > 0 ? t('wingman.scan.cleanup.result.freedDisk', { disk: mem(freedDisk) }) : ''].filter(Boolean).join(' ')
-                : t('wingman.scan.cleanup.result.none')}
-            </p>
-            <div className={styles.actions}><Button size="sm" tone="accent" onClick={onDone}>{t('wingman.scan.cleanup.close')}</Button></div>
-          </>
-        )}
-      </div>
-    );
-  }
 
   return (
     <div className={styles.findings}>
@@ -94,13 +126,13 @@ export function CleanupPanel({ items, firstScan, nowMs, onDone, onSkip }: Cleanu
           {recommended.length > 0 && (
             <p className={styles.note}>
               {totals.diskKnown
-                ? t('wingman.scan.first.estimate', { mem: mem(totals.memMb), disk: mem(totals.diskMb), startup: totals.startupItems })
-                : t('wingman.scan.first.estimateNoDisk', { mem: mem(totals.memMb), startup: totals.startupItems })}
+                ? t('wingman.scan.first.estimate', { mem: formatMemory(totals.memMb, language), disk: formatDisk(totals.diskMb, language), startup: totals.startupItems })
+                : t('wingman.scan.first.estimateNoDisk', { mem: formatMemory(totals.memMb, language), startup: totals.startupItems })}
             </p>
           )}
         </div>
       )}
-      {run.startFailed && <Notice tone="critical" role="alert">{t('wingman.scan.cleanup.startFailed')}</Notice>}
+      {run.startFailed && <Notice tone="critical" role="alert">{run.startCode ? codeLine(run.startCode, t) : t('wingman.scan.cleanup.startFailed')}</Notice>}
       {groups.map(group => (
         <section key={group.category} className={styles.findings} aria-label={t(`wingman.scan.category.${group.category}`)}>
           <h3 className={styles.detailTitle}>{t(`wingman.scan.category.${group.category}`)}</h3>
@@ -132,17 +164,17 @@ export function CleanupPanel({ items, firstScan, nowMs, onDone, onSkip }: Cleanu
         </section>
       ))}
       <div className={styles.actions}>
-        <Button size="sm" tone="accent" disabled={picks.length === 0 || run.starting} onClick={() => setConfirming(true)}>
+        <Button size="sm" tone="accent" disabled={picks.length === 0 || run.active} onClick={() => setConfirming(true)}>
           {t('wingman.scan.cleanup.button', { count: picks.length })}
         </Button>
         <Button size="sm" onClick={onSkip}>{t(firstScan ? 'wingman.scan.first.skip' : 'confirm.cancel')}</Button>
       </div>
       <ConfirmModal
-        open={confirming}
+        open={confirming && !run.active}
         title={t('wingman.scan.cleanup.confirm.title', { count: picks.length })}
         message={t('wingman.scan.cleanup.confirm.message')}
         bullets={picks.map(p => t('wingman.scan.cleanup.confirm.line', { action: actionLabel(p.action), name: p.item.name }))}
-        note={t('wingman.scan.cleanup.confirm.restore')}
+        note={picks.some(p => REMOVES.includes(p.action)) ? t('wingman.scan.cleanup.confirm.restore') : undefined}
         confirmLabel={t('wingman.scan.cleanup.confirm.ok')}
         size="wide"
         onConfirm={() => { setConfirming(false); run.start(picks.map(p => ({ key: p.item.key, action: p.action }))); }}

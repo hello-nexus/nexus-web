@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const fetchMock = vi.hoisted(() => vi.fn());
 vi.mock('./service', () => ({ authFetchWithStatus: fetchMock }));
 
-import { deleteScanMark, fetchScanFindings, putScanMark, setScanStartup } from './wingmanScan';
+import { deleteScanMark, fetchScanFindings, putScanMark, setScanStartup, startCleanup, uninstallScanItem } from './wingmanScan';
 
 const reply = (status: number, body?: unknown) =>
   ({ response: { ok: status >= 200 && status < 300, status, json: async () => body } as Response, status });
@@ -42,13 +42,25 @@ describe('scan writes', () => {
     expect(fetchMock).toHaveBeenLastCalledWith('/scan/marks/k', { method: 'DELETE', body: undefined });
   });
 
-  it('reports failure on an error envelope or a failed request', async () => {
-    fetchMock.mockResolvedValue(reply(200, { error: true, msg: 'no' }));
-    expect(await setScanStartup('k', false)).toBe(false);
+  it('reports failure with the service code on a refusal, and ok otherwise', async () => {
+    fetchMock.mockResolvedValue(reply(400, { error: true, msg: 'no', code: 'uninstaller-running' }));
+    expect(await uninstallScanItem('k')).toEqual({ ok: false, code: 'uninstaller-running' });
     fetchMock.mockResolvedValue(reply(500, {}));
-    expect(await setScanStartup('k', false)).toBe(false);
+    expect(await setScanStartup('k', false)).toEqual({ ok: false, code: undefined });
+    fetchMock.mockResolvedValue({ response: null, status: 0 });
+    expect(await setScanStartup('k', false)).toEqual({ ok: false });
     fetchMock.mockResolvedValue(reply(200, { error: false, msg: '' }));
-    expect(await setScanStartup('k', true)).toBe(true);
+    expect(await setScanStartup('k', true)).toEqual({ ok: true });
     expect(fetchMock).toHaveBeenLastCalledWith('/scan/items/k/startup', { method: 'POST', body: { enabled: true } });
+  });
+
+  it('starts a batch and passes the restore-point flag only when asked', async () => {
+    fetchMock.mockResolvedValue(reply(200, { error: false, jobId: 'j1' }));
+    expect(await startCleanup([{ key: 'k', action: 'uninstall' }])).toEqual({ jobId: 'j1' });
+    expect(fetchMock).toHaveBeenLastCalledWith('/scan/cleanup', { method: 'POST', body: { actions: [{ key: 'k', action: 'uninstall' }] } });
+    await startCleanup([{ key: 'k', action: 'uninstall' }], true);
+    expect(fetchMock).toHaveBeenLastCalledWith('/scan/cleanup', { method: 'POST', body: { actions: [{ key: 'k', action: 'uninstall' }], continueWithoutRestorePoint: true } });
+    fetchMock.mockResolvedValue(reply(400, { error: true, msg: 'x', code: 'cleanup-running' }));
+    expect(await startCleanup([{ key: 'k', action: 'stop' }])).toEqual({ jobId: null, code: 'cleanup-running' });
   });
 });

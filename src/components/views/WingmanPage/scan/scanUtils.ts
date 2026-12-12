@@ -83,8 +83,6 @@ export interface ScanHomeFacts {
   explained: number;
   flagged: number;
   cleaned: number;
-  /** MB the cleaned-up items held when last measured; null when none was measured. */
-  freedMb: number | null;
   /** Totals the service measured across its clean-ups; null for a part it never measured. */
   reclaimedMemMb: number | null;
   reclaimedDiskMb: number | null;
@@ -94,13 +92,11 @@ export interface ScanHomeFacts {
 export function scanHomeFacts(findings: ScanFindings): ScanHomeFacts {
   const counts = scanCounts(findings);
   const cleaned = cleanedUpItems(findings);
-  const measured = cleaned.reduce((sum, i) => sum + (Number.isFinite(i.memMb) && i.memMb > 0 ? i.memMb : 0), 0);
   const r = findings.reclaimed;
   return {
     explained: counts.explained,
     flagged: counts.flagged,
     cleaned: cleaned.length,
-    freedMb: measured > 0 ? measured : null,
     reclaimedMemMb: positive(r.memMb) > 0 ? r.memMb : null,
     reclaimedDiskMb: positive(r.diskMb) > 0 ? r.diskMb : null,
     firstScanPending: firstScanPending(findings),
@@ -122,12 +118,18 @@ export function canUninstall(item: ScanItem): boolean {
   return item.status === 'present' && item.canUninstall && !item.neededByGames && item.localClass !== 'nexus';
 }
 
-/** MB as a short size: whole MB under a gigabyte, one decimal in GB beyond. */
+const sizeFormat = (locale: string, unit: 'megabyte' | 'gigabyte' | 'terabyte', digits: number) =>
+  new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: digits });
+
+/** Memory in MB, or GB with one decimal from a gigabyte up; the unit text comes from the locale. */
 export function formatMemory(mb: number, locale: string): string {
-  const gb = mb >= 1024;
-  const value = gb ? mb / 1024 : mb;
-  const text = new Intl.NumberFormat(locale, { maximumFractionDigits: gb ? 1 : 0 }).format(value);
-  return `${text} ${gb ? 'GB' : 'MB'}`;
+  return mb >= 1024 ? sizeFormat(locale, 'gigabyte', 1).format(mb / 1024) : sizeFormat(locale, 'megabyte', 0).format(mb);
+}
+
+/** Disk in MB below a gigabyte, GB with one decimal up to a terabyte, TB beyond. */
+export function formatDisk(mb: number, locale: string): string {
+  if (mb >= 1024 * 1024) return sizeFormat(locale, 'terabyte', 1).format(mb / (1024 * 1024));
+  return mb >= 1024 ? sizeFormat(locale, 'gigabyte', 1).format(mb / 1024) : sizeFormat(locale, 'megabyte', 0).format(mb);
 }
 
 /** Flagged items the service marks new and that are still present: what the sidebar badge counts. */
@@ -201,4 +203,15 @@ export function cleanupTotals(picks: readonly { item: ScanItem; action: CleanupA
 }
 
 /** The first-scan report shows once: the scan finished and the user has not reviewed it. */
+const KNOWN_CODES: readonly string[] = [
+  'restore-point-failed', 'refused-protected', 'not-found', 'uninstaller-running', 'uninstaller-refused', 'uninstaller-not-finished',
+  'nothing-stopped', 'startup-partial', 'store-package-invalid', 'store-remove-failed', 'already-queued', 'cleanup-running',
+  'scan-running', 'unsupported', 'invalid-request', 'unexpected', 'store-unavailable',
+];
+
+/** The localized line for a service result code; a code the web does not know gets the generic line, never the service's English. */
+export function codeLine(code: string | undefined, t: (key: string) => string): string {
+  return t(`wingman.scan.code.${code && KNOWN_CODES.includes(code) ? code : 'generic'}`);
+}
+
 export const firstScanPending = (findings: ScanFindings): boolean => findings.firstScan.completedUtcMs > 0 && !findings.firstScan.reviewed;

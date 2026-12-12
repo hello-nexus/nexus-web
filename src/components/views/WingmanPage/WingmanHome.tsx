@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import { pluralKey } from '../../../lib/pluralKey';
 import type { Language } from '../../../lib/settings';
-import { Bell, BellOff, BrushCleaning, ChevronDown, ChevronRight, Download, Fan, FileText, Flag, Gamepad2, Lightbulb, MemoryStick, Moon, Palette, PlugZap, RotateCcw, ScanSearch, ShieldAlert, ShieldCheck, Sparkles, Thermometer, type LucideIcon } from 'lucide-react';
+import { Bell, BellOff, BrushCleaning, ChevronDown, ChevronRight, Download, Fan, FileText, Flag, Gamepad2, Lightbulb, Moon, Palette, PlugZap, RotateCcw, ScanSearch, ShieldAlert, ShieldCheck, Sparkles, Thermometer, type LucideIcon } from 'lucide-react';
 import { Button } from '../../common/Button/Button';
 import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
@@ -18,7 +18,7 @@ import { useHomeInputs } from './useHomeInputs';
 import { useHandledEvents } from './useHandledEvents';
 import { buildHandledFeed, buildHandledTiles, handledInRange, handledTotal, HANDLED_RANGES, type HandledRange, type HandledTileId } from './handled';
 import { useScanFindings } from './scan/useScanFindings';
-import { formatMemory, scanHomeFacts } from './scan/scanUtils';
+import { formatDisk, formatMemory, scanHomeFacts } from './scan/scanUtils';
 import styles from './WingmanHome.module.scss';
 
 const DAY_MS = 86_400_000;
@@ -78,9 +78,9 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
 
   const reclaimedLine = scanFacts
     ? scanFacts.reclaimedDiskMb !== null && scanFacts.reclaimedMemMb !== null
-      ? t('wingman.home.scan.freedBoth', { disk: formatMemory(scanFacts.reclaimedDiskMb, language), mem: formatMemory(scanFacts.reclaimedMemMb, language) })
+      ? t('wingman.home.scan.freedBoth', { disk: formatDisk(scanFacts.reclaimedDiskMb, language), mem: formatMemory(scanFacts.reclaimedMemMb, language) })
       : scanFacts.reclaimedDiskMb !== null
-        ? t('wingman.home.scan.freedDisk', { disk: formatMemory(scanFacts.reclaimedDiskMb, language) })
+        ? t('wingman.home.scan.freedDisk', { disk: formatDisk(scanFacts.reclaimedDiskMb, language) })
         : t('wingman.home.scan.freedMem', { mem: formatMemory(scanFacts.reclaimedMemMb ?? 0, language) })
     : '';
 
@@ -117,9 +117,6 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
                 <StatTile clamp className={styles.tile} icon={<Flag size={20} />} value={fmt.whole(scanFacts.flagged)} label={t('wingman.home.scan.tile.flagged')} onClick={onOpenScan} ariaLabel={onOpenScan ? `${fmt.whole(scanFacts.flagged)} ${t('wingman.home.scan.tile.flagged')}` : undefined} />
                 {scanFacts.cleaned > 0 && (
                   <StatTile clamp className={styles.tile} icon={<BrushCleaning size={20} />} value={fmt.whole(scanFacts.cleaned)} label={t('wingman.home.scan.tile.cleaned')} onClick={onOpenScan} />
-                )}
-                {scanFacts.freedMb !== null && (
-                  <StatTile clamp className={styles.tile} icon={<MemoryStick size={20} />} value={formatMemory(scanFacts.freedMb, language)} label={t('wingman.home.scan.tile.freed')} fullLabel={t('wingman.home.scan.tile.freed')} onClick={onOpenScan} />
                 )}
               </div>
             </div>

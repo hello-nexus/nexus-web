@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ScanFindings } from '../../../../api/wingmanScan';
 import { FIXTURE_FINDINGS, FIXTURE_ITEMS } from './scanFixtures';
 import {
-  canToggleStartup, canUninstall, changesFor, cleanedUpItems, filterItems, flagReasons, formatMemory,
+  canToggleStartup, canUninstall, changesFor, cleanedUpItems, filterItems, flagReasons, codeLine, formatDisk, formatMemory,
   scanCounts, scanHomeFacts, scanPanelState, sortItems, unreviewedFlaggedCount,
   availableActions, cleanupCandidates, cleanupTotals, defaultAction, firstScanPending, groupCandidates, isPreselected,
 } from './scanUtils';
@@ -93,10 +93,8 @@ describe('cleaned up and memory freed', () => {
     expect(cleanedUpItems(findings)).toEqual([]);
   });
 
-  it('sums the last measured memory of the cleaned-up items, and reports none when nothing was measured', () => {
-    expect(scanHomeFacts(FIXTURE_FINDINGS)).toEqual({ explained: 7, flagged: 3, cleaned: 1, freedMb: 381, reclaimedMemMb: null, reclaimedDiskMb: null, firstScanPending: false });
-    const unmeasured = { ...FIXTURE_FINDINGS, items: FIXTURE_ITEMS.map(i => ({ ...i, memMb: 0 })) };
-    expect(scanHomeFacts(unmeasured).freedMb).toBeNull();
+  it('counts what was cleaned up and takes freed memory only from the service totals', () => {
+    expect(scanHomeFacts(FIXTURE_FINDINGS)).toEqual({ explained: 7, flagged: 3, cleaned: 1, reclaimedMemMb: null, reclaimedDiskMb: null, firstScanPending: false });
   });
 });
 
@@ -124,10 +122,21 @@ describe('row capabilities', () => {
   });
 });
 
-describe('formatMemory', () => {
+describe('formatMemory and formatDisk', () => {
   it('uses MB below a gigabyte and one-decimal GB above', () => {
     expect(formatMemory(498, 'en-US')).toBe('498 MB');
     expect(formatMemory(1229, 'en-US')).toBe('1.2 GB');
+  });
+
+  it('takes the unit text from the locale', () => {
+    expect(formatMemory(1229, 'de-DE')).toMatch(/^1,2\sGB$/);
+    expect(formatMemory(498, 'fr-FR')).toMatch(/498\s?Mo/);
+  });
+
+  it('shows disk in GB with a decimal and TB from a terabyte', () => {
+    expect(formatDisk(14_336, 'en-US')).toBe('14 GB');
+    expect(formatDisk(512, 'en-US')).toBe('512 MB');
+    expect(formatDisk(2_621_440, 'en-US')).toBe('2.5 TB');
   });
 });
 
@@ -209,5 +218,18 @@ describe('clean-up selection', () => {
     const facts = scanHomeFacts({ ...FIXTURE_FINDINGS, reclaimed: { memMb: 1200, diskMb: 0, startupItems: 2, sinceUtcMs: 1 } });
     expect(facts.reclaimedMemMb).toBe(1200);
     expect(facts.reclaimedDiskMb).toBeNull();
+  });
+});
+
+describe('codeLine', () => {
+  const t = (k: string) => k;
+  it('maps every code the service can send to its own localized line', () => {
+    const codes = ['restore-point-failed', 'refused-protected', 'not-found', 'uninstaller-running', 'uninstaller-refused', 'uninstaller-not-finished', 'nothing-stopped', 'startup-partial', 'store-package-invalid', 'store-remove-failed', 'already-queued', 'cleanup-running', 'scan-running', 'unsupported', 'invalid-request', 'unexpected', 'store-unavailable'];
+    for (const code of codes) expect(codeLine(code, t)).toBe(`wingman.scan.code.${code}`);
+  });
+
+  it('falls back to the generic line for a missing or unknown code', () => {
+    expect(codeLine(undefined, t)).toBe('wingman.scan.code.generic');
+    expect(codeLine('future-code', t)).toBe('wingman.scan.code.generic');
   });
 });

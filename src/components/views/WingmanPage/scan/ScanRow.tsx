@@ -4,6 +4,7 @@ import { Badge } from '../../../common/Badge/Badge';
 import { Button } from '../../../common/Button/Button';
 import { ConfirmModal } from '../../../common/ConfirmModal/ConfirmModal';
 import { HoverTooltip } from '../../../common/HoverTooltip/HoverTooltip';
+import { Spinner } from '../../../common/Spinner/Spinner';
 import { Toggle } from '../../../common/Toggle/Toggle';
 import { useTranslation } from '../../../../lib/i18n';
 import type { ScanCategory, ScanChange, ScanItem, ScanMarkKind } from '../../../../api/wingmanScan';
@@ -39,11 +40,15 @@ interface ScanRowProps {
   fresh: boolean;
   nowMs: number;
   busy: boolean;
+  /** The item's own uninstaller was launched and has not finished: no second Uninstall. */
+  waiting?: boolean;
+  /** When the uninstaller was launched, if this page launched it. */
+  waitingSince?: number;
   actions: ScanRowActions;
 }
 
 /** One finding: what it is, the facts measured on this PC, and the choices the user has. Names are community text and render as plain nodes. */
-export function ScanRow({ item, changes, names, fresh, nowMs, busy, actions }: ScanRowProps) {
+export function ScanRow({ item, changes, names, fresh, nowMs, busy, waiting, waitingSince, actions }: ScanRowProps) {
   const { t, language } = useTranslation();
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState<'uninstall' | 'startupOff' | null>(null);
@@ -118,7 +123,10 @@ export function ScanRow({ item, changes, names, fresh, nowMs, busy, actions }: S
             />
           </label>
         )}
-        {canUninstall(item) && (
+        {canUninstall(item) && waiting && (
+          <span className={styles.startup}><Spinner size={14} />{waitingSince ? t('wingman.scan.uninstall.waitingSince', { time: new Intl.DateTimeFormat(language, { timeStyle: 'short' }).format(new Date(waitingSince)) }) : t('wingman.scan.uninstall.waiting')}</span>
+        )}
+        {canUninstall(item) && !waiting && (
           <Button size="sm" tone="danger" icon={<Trash2 size={14} />} disabled={busy} onClick={() => setConfirm('uninstall')}>{t('wingman.scan.action.uninstall')}</Button>
         )}
       </div>

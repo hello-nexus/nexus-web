@@ -95,6 +95,8 @@ export interface ScanFindings {
   firstScan: { completedUtcMs: number; reviewed: boolean };
   /** Totals the service measured across every clean-up so far; all 0 before the first one. */
   reclaimed: { memMb: number; diskMb: number; startupItems: number; sinceUtcMs: number };
+  /** The clean-up job still running, so a reopened tab can follow it. */
+  activeCleanupJobId?: string;
 }
 
 export type CleanupStatus = 'queued' | 'running' | 'done' | 'failed' | 'needs-user';
@@ -104,6 +106,8 @@ export interface CleanupActionState {
   name?: string;
   action: CleanupAction;
   status: CleanupStatus;
+  /** Machine-readable reason for a failed or waiting step; the web shows its own localized line for it, never `message`. */
+  code?: string;
   message?: string;
   freedMemMb?: number;
   freedDiskMb?: number;
@@ -150,6 +154,7 @@ export async function fetchScanFindings(): Promise<ScanFindingsResult> {
       supported: data.supported !== false,
       items: Array.isArray(data.items) ? data.items : [],
       changes: Array.isArray(data.changes) ? data.changes : [],
+      activeCleanupJobId: data.activeCleanupJobId,
       firstScan: data.firstScan ?? { completedUtcMs: 0, reviewed: false },
       reclaimed: data.reclaimed ?? { memMb: 0, diskMb: 0, startupItems: 0, sinceUtcMs: 0 },
     },
@@ -162,7 +167,10 @@ export async function fetchScanStatus(): Promise<ScanStatus | null> {
   return { running: data.running === true, progress: typeof data.progress === 'number' ? data.progress : undefined };
 }
 
-interface Envelope { error?: boolean; msg?: string }
+interface Envelope { error?: boolean; msg?: string; code?: string }
+
+/** The outcome of one write, with the service's stable reason code on a refusal; its English text is never shown. */
+export interface ScanActionResult { ok: boolean; code?: string }
 
 async function send(path: string, method: 'POST' | 'PUT' | 'DELETE', body?: unknown): Promise<boolean> {
   const { response } = await authFetchWithStatus(path, { method, body });
@@ -174,6 +182,14 @@ async function send(path: string, method: 'POST' | 'PUT' | 'DELETE', body?: unkn
   }
 }
 
+async function sendForResult(path: string, body?: unknown): Promise<ScanActionResult> {
+  const { response } = await authFetchWithStatus(path, { method: 'POST', body });
+  if (!response) return { ok: false };
+  let envelope: Envelope = {};
+  try { envelope = await response.json() as Envelope; } catch { /* a body-less answer carries no code */ }
+  return response.ok && envelope.error !== true ? { ok: true } : { ok: false, code: envelope.code };
+}
+
 const itemPath = (key: string) => encodeURIComponent(key);
 
 /** Starts a scan; a scan already running counts as started, since the service keeps one at a time. */
@@ -181,20 +197,20 @@ export const runScan = () => send('/scan/run', 'POST');
 export const putScanMark = (key: string, mark: ScanMarkKind, note?: string) =>
   send(`/scan/marks/${itemPath(key)}`, 'PUT', note ? { mark, note } : { mark });
 export const deleteScanMark = (key: string) => send(`/scan/marks/${itemPath(key)}`, 'DELETE');
-export const setScanStartup = (key: string, enabled: boolean) => send(`/scan/items/${itemPath(key)}/startup`, 'POST', { enabled });
-export const uninstallScanItem = (key: string) => send(`/scan/items/${itemPath(key)}/uninstall`, 'POST');
+export const setScanStartup = (key: string, enabled: boolean) => sendForResult(`/scan/items/${itemPath(key)}/startup`, { enabled });
+export const uninstallScanItem = (key: string) => sendForResult(`/scan/items/${itemPath(key)}/uninstall`);
 
 export const markFirstScanReviewed = () => send('/scan/first-review', 'POST');
 
-/** Starts one batch; the service runs it item by item and answers with a job to follow, or null when it refused. */
-export async function startCleanup(actions: { key: string; action: CleanupAction }[]): Promise<string | null> {
-  const { response } = await authFetchWithStatus('/scan/cleanup', { method: 'POST', body: { actions } });
-  if (!response || !response.ok) return null;
+/** Starts one batch; the service runs it item by item and answers with a job to follow, or a refusal code. */
+export async function startCleanup(actions: { key: string; action: CleanupAction }[], continueWithoutRestorePoint = false): Promise<{ jobId: string | null; code?: string }> {
+  const { response } = await authFetchWithStatus('/scan/cleanup', { method: 'POST', body: continueWithoutRestorePoint ? { actions, continueWithoutRestorePoint } : { actions } });
+  if (!response) return { jobId: null };
   try {
     const body = await response.json() as Envelope & { jobId?: string };
-    return body.error === true || !body.jobId ? null : body.jobId;
+    return response.ok && body.error !== true && body.jobId ? { jobId: body.jobId } : { jobId: null, code: body.code };
   } catch {
-    return null;
+    return { jobId: null };
   }
 }
 

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScanFindings, ScanFindingsResult } from '../../../../api/wingmanScan';
 import { FIXTURE_FINDINGS, SCAN_NOW } from './scanFixtures';
 import { ScanTab } from './ScanTab';
+import { forgetCleanupJob } from './useCleanupRun';
 
 vi.mock('../../../../lib/i18n', () => ({
   useTranslation: () => ({
@@ -31,13 +32,14 @@ const renderTab = (onAsk = vi.fn()) => render(<ScanTab serviceOnline nowMs={SCAN
 const row = (name: string) => screen.getByRole('listitem', { name });
 
 beforeEach(() => {
+  forgetCleanupJob();
   Object.values(api).forEach(fn => fn.mockReset());
   api.fetchScanStatus.mockResolvedValue({ running: false });
   api.runScan.mockResolvedValue(true);
   api.putScanMark.mockResolvedValue(true);
   api.deleteScanMark.mockResolvedValue(true);
-  api.setScanStartup.mockResolvedValue(true);
-  api.uninstallScanItem.mockResolvedValue(true);
+  api.setScanStartup.mockResolvedValue({ ok: true });
+  api.uninstallScanItem.mockResolvedValue({ ok: true });
   api.markFirstScanReviewed.mockResolvedValue(true);
   serve(ok());
 });
@@ -320,5 +322,65 @@ describe('ScanTab first-scan report and clean-up', () => {
     expect(razer.getByRole('img', { name: 'wingman.scan.reason.neededByGames' })).toBeInTheDocument();
     expect(razer.queryByRole('button', { name: 'wingman.scan.action.uninstall' })).toBeNull();
     expect(razer.queryByRole('switch')).toBeNull();
+  });
+});
+
+describe('ScanTab one job, per-item busy, waiting uninstaller', () => {
+  const pending = { ...FIXTURE_FINDINGS, firstScan: { completedUtcMs: SCAN_NOW - 3_600_000, reviewed: false } };
+  const runningJob = { jobId: 'j9', state: 'running', actions: [{ key: 'hikvision|hikcentral lite', name: 'HikCentral Lite', action: 'uninstall', status: 'running' }] };
+
+  it('shows the running job instead of the first-scan report and the list panel, so a second batch cannot start', async () => {
+    serve(ok({ ...pending, activeCleanupJobId: 'j9' }));
+    api.fetchCleanupJob.mockResolvedValue(runningJob);
+    renderTab();
+    expect(await screen.findByText('wingman.scan.cleanup.running')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'wingman.scan.first.title' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'wingman.scan.cleanup.open' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /wingman\.scan\.cleanup\.button/ })).toBeNull();
+  });
+
+  it('closing a finished first-scan job marks the report reviewed', async () => {
+    serve(ok({ ...pending, activeCleanupJobId: 'j9' }));
+    api.fetchCleanupJob.mockResolvedValue({ ...runningJob, state: 'done', actions: [{ ...runningJob.actions[0], status: 'done' }] });
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.scan.cleanup.close' }));
+    await waitFor(() => expect(api.markFirstScanReviewed).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps an uninstalled item in a waiting state, with no second Uninstall, until the service reports it gone', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderTab();
+      const hik = within(await screen.findByRole('listitem', { name: 'HikCentral Lite' }));
+      fireEvent.click(hik.getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+      fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+      await waitFor(() => expect(api.uninstallScanItem).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(screen.getByRole('listitem', { name: 'HikCentral Lite' }).textContent).toContain('wingman.scan.uninstall.waitingSince'));
+      expect(within(row('HikCentral Lite')).queryByRole('button', { name: 'wingman.scan.action.uninstall' })).toBeNull();
+      serve(ok({ ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => (i.name === 'HikCentral Lite' ? { ...i, status: 'gone' as const } : i)) }));
+      await vi.advanceTimersByTimeAsync(5500);
+      await waitFor(() => expect(screen.queryByRole('listitem', { name: 'HikCentral Lite' })).toBeNull());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('treats uninstaller-running as waiting, without a start time and without an error', async () => {
+    api.uninstallScanItem.mockResolvedValue({ ok: false, code: 'uninstaller-running' });
+    renderTab();
+    fireEvent.click(within(await screen.findByRole('listitem', { name: 'HikCentral Lite' })).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    await waitFor(() => expect(row('HikCentral Lite').textContent).toContain('wingman.scan.uninstall.waiting'));
+    expect(row('HikCentral Lite').textContent).not.toContain('waitingSince');
+  });
+
+  it('busy is per item: working on one leaves another item usable', async () => {
+    let release: (v: boolean) => void = () => undefined;
+    api.putScanMark.mockReturnValueOnce(new Promise<boolean>(resolve => { release = resolve; }));
+    renderTab();
+    fireEvent.click(within(await screen.findByRole('listitem', { name: 'HikCentral Lite' })).getByRole('button', { name: 'wingman.scan.action.known' }));
+    expect(within(row('HikCentral Lite')).getByRole('button', { name: 'wingman.scan.action.known' })).toBeDisabled();
+    expect(within(row('RtkAudUService')).getByRole('button', { name: 'wingman.scan.action.known' })).toBeEnabled();
+    release(true);
   });
 });

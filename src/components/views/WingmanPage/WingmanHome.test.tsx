@@ -279,28 +279,22 @@ describe('WingmanHome scan section', () => {
     expect(screen.getByText('wingman.home.scan.firstReady')).toBeInTheDocument();
   });
 
-  it('shows only real scan numbers: explained, flagged, cleaned up and the memory those held', () => {
+  it('shows only real scan numbers: explained, flagged and cleaned up, and no memory figure built from current usage', () => {
     state.scan = { kind: 'ok', data: FIXTURE_FINDINGS };
     renderHome({ onOpenScan: vi.fn() });
     const section = screen.getByRole('region', { name: 'wingman.home.scan.title' });
     expect(within(section).getByText('wingman.home.scan.hero.other {"count":"7"}')).toBeInTheDocument();
     expect(within(section).getByRole('button', { name: '3 wingman.home.scan.tile.flagged' })).toBeInTheDocument();
     expect(within(section).getByText('wingman.home.scan.tile.cleaned')).toBeInTheDocument();
-    expect(within(section).getByText('381 MB')).toBeInTheDocument();
-    expect(within(section).getByText('wingman.home.scan.tile.freed')).toBeInTheDocument();
-  });
-
-  it('shows no memory figure when nothing cleaned up was measured', () => {
-    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, memMb: 0 })) } };
-    renderHome();
-    expect(screen.queryByText('wingman.home.scan.tile.freed')).toBeNull();
+    expect(within(section).queryByText('381 MB')).toBeNull();
+    expect(within(section).queryByText(/tile\.freed/)).toBeNull();
   });
 
   it('shows no cleaned-up tile when nothing was cleaned up', () => {
     state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, changes: [] } };
     renderHome();
     expect(screen.queryByText('wingman.home.scan.tile.cleaned')).toBeNull();
-    expect(screen.queryByText('wingman.home.scan.tile.freed')).toBeNull();
+    expect(screen.queryByText(/freed/)).toBeNull();
   });
 
   it('sits first, above the collapsed handled line', () => {
