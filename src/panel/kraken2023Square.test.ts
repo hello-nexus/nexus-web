@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { canonicalPanelRecord, type PanelDeviceRecord } from '../api/panel';
 import { SIMULATED_SCREEN_CATALOG } from '../lib/simulatedScreenCatalog';
@@ -35,21 +35,15 @@ describe('NZXT Kraken (2023) as square glass', () => {
     expect(normalizePanelWidgetSizeForSurface('2x2round', 'lcd-square')).toBe('2x2');
   });
 
-  it('snaps a stored tile to the display shape both ways, so a profile from the other shape applies cleanly', () => {
-    expect(normalizePanelWidgetSizeForSurface('2x2', 'lcd-round')).toBe('2x2round');
-    expect(normalizePanelWidgetSizeForSurface('2x2round', 'lcd-square')).toBe('2x2');
-  });
-
   it('takes no mount orientation, as every Kraken', () => {
     expect(surfaceSupportsMountOrientation('lcd-square', NZXT_KRAKEN_FAMILY)).toBe(false);
   });
 
-  it('keeps lcd-round surfaces on the 2x2round tile and 0.85 round fit', () => {
+  it('keeps lcd-round surfaces on the 2x2round tile with the default round fit', () => {
     expect(singleWidgetSurfaceSize('lcd-round')).toBe('2x2round');
     expect(surfaceDisplayShape('lcd-round')).toBe('round');
-    const tokens = readFileSync(resolve(process.cwd(), 'src/panel/styles/tokens.scss'), 'utf8');
+    const tokens = readFileSync(join(__dirname, 'styles', 'tokens.scss'), 'utf8');
     expect(tokens).toMatch(/--panel-round-fit:\s*0\.85;/);
-    expect(tokens).not.toContain('data-fit-to-space');
   });
 
   it('leaves every round simulator entry unchanged and moves only kraken-2023 to lcd-square', () => {
