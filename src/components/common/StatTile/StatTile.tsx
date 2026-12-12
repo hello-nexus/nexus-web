@@ -1,3 +1,5 @@
+import { ChevronRight } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Card } from '../Card/Card';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 import styles from './StatTile.module.scss';
@@ -13,7 +15,7 @@ import styles from './StatTile.module.scss';
  * lines, with the full label in a hover tooltip when `fullLabel` differs (community-sourced names make
  * the length unbounded). `onClick` makes the tile a keyboard-reachable button.
  */
-export function StatTile({ label, value, valueColor, heading, fullLabel, ariaLabel, clamp, onClick, className }: {
+export function StatTile({ label, value, valueColor, heading, fullLabel, ariaLabel, clamp, onClick, className, icon }: {
   label: string;
   value: string;
   valueColor?: string;
@@ -25,10 +27,18 @@ export function StatTile({ label, value, valueColor, heading, fullLabel, ariaLab
   clamp?: boolean;
   onClick?: () => void;
   className?: string;
+  /** A leading glyph above the value; a clickable tile then also shows a trailing chevron. */
+  icon?: ReactNode;
 }) {
   const labelNode = <span className={`${styles.statTileLabel} ${clamp ? styles.clamped : ''}`}>{label}</span>;
   return (
     <Card compact className={`${styles.statTile} ${clamp ? styles.fixed : ''} ${className ?? ''}`} onClick={onClick} ariaLabel={ariaLabel}>
+      {icon && (
+        <span className={styles.statTileTop} aria-hidden="true">
+          <span className={styles.statTileIcon}>{icon}</span>
+          {onClick && <ChevronRight size={16} className={styles.statTileChevron} />}
+        </span>
+      )}
       {heading && <span className={styles.statTileHeading}>{heading}</span>}
       <span className={`${styles.statTileValue} ${clamp ? styles.valueOneLine : ''}`} style={valueColor ? { color: valueColor } : undefined}>{value}</span>
       {clamp && fullLabel !== undefined && fullLabel !== label ? <HoverTooltip body={fullLabel}>{labelNode}</HoverTooltip> : labelNode}

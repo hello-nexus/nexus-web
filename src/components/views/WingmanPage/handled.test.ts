@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildHandledFeed, buildHandledTiles, guardPeakC, handledInRange, handledTotal, type HandledEvent } from './handled';
+const total = (events: HandledEvent[], days: number) => handledTotal(buildHandledTiles(handledInRange(events, NOW, days), fmt, NOW - days * DAY));
 import { makeHomeFormat } from './homeInsights';
 
 const fmt = makeHomeFormat('en-US', 'c', 'system');
@@ -11,13 +12,17 @@ const ev = (kind: string, ageMs: number, detail: string | null = null): HandledE
 describe('handledInRange', () => {
   it('counts auto kinds and thermalGuard, and nothing observed', () => {
     const events = [ev('auto.idle-dim', 1000), ev('thermalGuard', 2000), ev('app-open', 3000), ev('custom', 4000)];
-    expect(handledTotal(events, NOW, 7)).toBe(2);
+    expect(total(events, 7)).toBe(2);
+  });
+
+  it('leaves a kind this client does not know out of the total, so the hero equals the tiles', () => {
+    expect(total([ev('auto.idle-dim', 1000), ev('auto.something-new', 2000)], 7)).toBe(1);
   });
 
   it('switches between 7 and 30 days', () => {
     const events = [ev('auto.idle-dim', 2 * DAY), ev('auto.idle-dim', 10 * DAY), ev('auto.idle-dim', 29 * DAY), ev('auto.idle-dim', 31 * DAY)];
-    expect(handledTotal(events, NOW, 7)).toBe(1);
-    expect(handledTotal(events, NOW, 30)).toBe(3);
+    expect(total(events, 7)).toBe(1);
+    expect(total(events, 30)).toBe(3);
   });
 
   it('returns newest first', () => {
@@ -62,24 +67,29 @@ describe('buildHandledTiles', () => {
     expect(tile.fullParams.app).toBe(long);
   });
 
-  it('shows the hottest guard peak when the detail carries one', () => {
+  it('counts guard trips without claiming a temperature', () => {
     const tile = buildHandledTiles([ev('thermalGuard', 1, '91'), ev('thermalGuard', 2, '96 C')], fmt)[0];
-    expect(tile.labelKey).toMatch(/guard\.peak$/);
-    expect(tile.labelParams).toEqual({ temp: '96°C' });
-    expect(buildHandledTiles([ev('thermalGuard', 1)], fmt)[0].labelKey).toMatch(/guard$/);
+    expect(tile).toMatchObject({ id: 'guard', count: 2, labelParams: {}, plural: true });
+    expect(tile.labelKey).toMatch(/guard$/);
   });
 
-  it('adds up held seconds from focus-off events', () => {
-    const held = buildHandledTiles([ev('auto.focus-on', 1, 'Doom'), ev('auto.focus-off', 2, '7200'), ev('auto.focus-off', 3, '3600')], fmt)[0];
-    expect(held.labelKey).toMatch(/focus\.held$/);
-    expect(held.value).toBe('3h 0m');
-    expect(held.count).toBe(3);
+  it('counts a focus session once and adds up held seconds from the off events', () => {
+    const tiles = buildHandledTiles([ev('auto.focus-on', 20_000, 'Doom'), ev('auto.focus-off', 10_000, '7200'), ev('auto.focus-on', 9_000_000, 'OBS'), ev('auto.focus-off', 8_000_000, '3600')], fmt, NOW - 7 * DAY);
+    expect(tiles[0]).toMatchObject({ id: 'focus', count: 2, value: '3h 0m', plural: false });
+    expect(tiles[0].labelKey).toMatch(/focus\.held$/);
+    expect(handledTotal(tiles)).toBe(2);
   });
 
-  it('counts focus-on events when no held time was recorded', () => {
+  it('counts a session that started before the window once and clips its held time to the window', () => {
+    const from = NOW - DAY;
+    const tiles = buildHandledTiles([ev('auto.focus-off', DAY - 2 * 3_600_000, '36000')], fmt, from);
+    expect(tiles[0]).toMatchObject({ count: 1, value: '2h 0m' });
+  });
+
+  it('counts focus sessions when no held time was recorded', () => {
     const tile = buildHandledTiles([ev('auto.focus-on', 1, 'OBS')], fmt)[0];
     expect(tile.labelKey).toMatch(/focus\.on$/);
-    expect(tile.value).toBe('1');
+    expect(tile).toMatchObject({ value: '1', count: 1, plural: true });
   });
 
   it('leaves an unknown future auto kind out of the tiles', () => {
@@ -116,6 +126,7 @@ describe('buildHandledFeed', () => {
     const items = buildHandledFeed([ev('auto.alert', 1, 'CPU'), ev('auto.conflict-ended', 2, 'iCUE'), ev('thermalGuard', 3, '95')], fmt);
     expect(items.map(i => i.target.place)).toEqual(['diagnostics', 'settings', 'cooling']);
     expect(items[2].key).toMatch(/guardPeak$/);
+    expect(items[2].params).toEqual({ temp: '95\u00B0C' });
   });
 });
 

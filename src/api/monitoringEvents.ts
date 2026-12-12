@@ -114,16 +114,21 @@ const loadMonitoringEventsMock = (import.meta.env.DEV || __DEV_TOOLS__)
   ? (): Promise<MonitoringEventsMockModule> => import('./monitoringEventsMock')
   : null;
 
-function buildQuery(from: number, to: number, limit?: number): string {
+/** Kind filters the service applies before the limit; a trailing `.` matches a prefix. */
+export interface EventKindFilters { kinds?: string; excludeKinds?: string }
+
+function buildQuery(from: number, to: number, limit?: number, filters?: EventKindFilters): string {
   const params = new URLSearchParams();
   params.set('from', String(Math.round(from)));
   params.set('to', String(Math.round(to)));
   if (limit != null) params.set('limit', String(limit));
+  if (filters?.kinds) params.set('kinds', filters.kinds);
+  if (filters?.excludeKinds) params.set('excludeKinds', filters.excludeKinds);
   return params.toString();
 }
 
-export async function fetchMonitoringEvents(from: number, to: number, limit?: number): Promise<MonitoringEventDto[]> {
-  const { data, status } = await requestJson<MonitoringEventsResponse>(`/monitoring/events?${buildQuery(from, to, limit)}`);
+export async function fetchMonitoringEvents(from: number, to: number, limit?: number, filters?: EventKindFilters): Promise<MonitoringEventDto[]> {
+  const { data, status } = await requestJson<MonitoringEventsResponse>(`/monitoring/events?${buildQuery(from, to, limit, filters)}`);
   const outcome = classifyFetchOutcome(data, status, loadMonitoringEventsMock !== null);
   switch (outcome) {
     case 'ok':

@@ -34,7 +34,7 @@
   gap: var(--space-md);
 
   & + & {
-    margin-top: var(--space-lg);
+    margin-top: var(--space-xl);
   }
 }
 
@@ -55,10 +55,36 @@
   gap: var(--space-lg);
 }
 
+.heroRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  padding: var(--space-md) 0;
+}
+
+.heroIcon {
+  flex: none;
+  color: var(--accent);
+}
+
+.heroText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
 .hero {
-  @include text-heading;
+  @include text-display;
   margin: 0;
   color: var(--text);
+}
+
+.heroSub {
+  @include text-body;
+  margin: 0;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
 }
 
 .feed {
@@ -76,11 +102,10 @@
 
 .feedRow {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-lg);
+  align-items: center;
+  gap: var(--space-md);
   width: 100%;
-  padding: var(--space-sm) var(--space-md);
+  padding: var(--space-md);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -101,7 +126,13 @@ button.feedRow {
   }
 }
 
+.feedIcon {
+  flex: none;
+  color: var(--accent);
+}
+
 .feedText {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -112,4 +143,14 @@ button.feedRow {
   @include text-caption;
   flex: none;
   color: var(--text-dim);
+}
+
+.feedChevron {
+  flex: none;
+  color: var(--text-dim);
+}
+
+.home .example {
+  justify-content: flex-start;
+  text-align: left;
 }

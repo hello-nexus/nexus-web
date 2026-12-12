@@ -42,3 +42,21 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+
+.statTileTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-dim);
+  margin-bottom: var(--space-xs);
+}
+
+.statTileIcon {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.statTileChevron {
+  flex: none;
+  opacity: 0.6;
+}

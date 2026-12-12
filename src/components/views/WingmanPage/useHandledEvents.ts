@@ -20,7 +20,7 @@ export const EMPTY_HANDLED_INPUTS: HandledInputs = { nowMs: 0, events: [], games
 
 async function load(nowMs: number): Promise<HandledInputs> {
   const [events, games, reports] = await Promise.allSettled([
-    fetchMonitoringEvents(nowMs - LONGEST_DAYS * DAY_MS, nowMs, EVENTS_LIMIT),
+    fetchMonitoringEvents(nowMs - LONGEST_DAYS * DAY_MS, nowMs, EVENTS_LIMIT, { kinds: 'auto.,thermalGuard' }),
     fetchFpsGames(),
     fetchGameReports(),
   ]);

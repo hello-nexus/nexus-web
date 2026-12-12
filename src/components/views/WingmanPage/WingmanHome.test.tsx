@@ -171,34 +171,36 @@ describe('WingmanHome handled for you', () => {
   it('shows the week total in the hero and one tile per category, biggest first', () => {
     renderHome();
     expect(screen.getByText('wingman.home.handled.hero.week.other {"count":"5"}')).toBeInTheDocument();
+    expect(screen.getByText(/wingman\.home\.handled\.latest/)).toBeInTheDocument();
     const section = screen.getByRole('region', { name: 'wingman.home.handled.title' });
     const tiles = within(section).getAllByRole('button').filter(b => b.textContent?.match(/^\d/));
     expect(tiles[0]).toHaveTextContent('3');
-    expect(within(section).getByText('wingman.home.handled.tile.conflicts.named {"app":"Armoury Crate"}')).toBeInTheDocument();
-    expect(within(section).getByText('wingman.home.handled.tile.guard.peak {"temp":"96\u00B0C"}')).toBeInTheDocument();
-    expect(within(section).queryByText('wingman.home.handled.tile.devices')).toBeNull();
+    expect(within(section).getByText('wingman.home.handled.tile.conflicts.named.one {"app":"Armoury Crate"}')).toBeInTheDocument();
+    expect(within(section).getByText('wingman.home.handled.tile.guard.one')).toBeInTheDocument();
+    expect(within(section).queryByText('wingman.home.handled.tile.devices.one')).toBeNull();
   });
 
   it('switches to 30 days and counts the older event', () => {
     renderHome();
     fireEvent.click(screen.getByRole('radio', { name: 'wingman.home.handled.range.30' }));
     expect(screen.getByText('wingman.home.handled.hero.month.other {"count":"6"}')).toBeInTheDocument();
-    expect(screen.getByText('wingman.home.handled.tile.devices')).toBeInTheDocument();
+    expect(screen.getByText('wingman.home.handled.tile.devices.one')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'wingman.home.handled.feed.title' })).getAllByRole('listitem')).toHaveLength(6);
   });
 
   it('lists recent activity as sentences and opens the place behind one', () => {
     renderHome();
     const feed = screen.getByRole('region', { name: 'wingman.home.handled.feed.title' });
-    expect(within(feed).getAllByRole('listitem').length).toBe(6);
+    expect(within(feed).getAllByRole('listitem').length).toBe(5);
     fireEvent.click(within(feed).getByRole('button', { name: /wingman\.home\.handled\.feed\.lightingRestored\.resume/ }));
     expect(goView).toHaveBeenCalledWith('lighting', null);
   });
 
   it('opens the place behind a tile', () => {
     renderHome();
-    fireEvent.click(screen.getByText('wingman.home.handled.tile.guard.peak {"temp":"96\u00B0C"}'));
+    fireEvent.click(screen.getByText('wingman.home.handled.tile.guard.one'));
     expect(goView).toHaveBeenCalledWith('cooling', null);
-    fireEvent.click(screen.getByText('wingman.home.handled.tile.conflicts.named {"app":"Armoury Crate"}'));
+    fireEvent.click(screen.getByText('wingman.home.handled.tile.conflicts.named.one {"app":"Armoury Crate"}'));
     expect(goView).toHaveBeenLastCalledWith('settings', 'general');
   });
 

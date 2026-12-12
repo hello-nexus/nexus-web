@@ -45,11 +45,13 @@ const TILE_DEFS: readonly TileDef[] = [
 
 export interface HandledTile {
   id: HandledTileId;
-  /** How many events the tile stands for; what the tiles sort by and what the hero sums. */
+  /** What the tile counts: events, or sessions for focus mode. The hero is the sum of these. */
   count: number;
   /** The big text: a count, or the time notifications were held. */
   value: string;
+  /** Translation key; a plural tile takes the `.one` / `.other` suffix for `count`. */
   labelKey: string;
+  plural: boolean;
   /** Names shortened for display. */
   labelParams: Record<string, string>;
   /** The same params untouched, for the tooltip and the accessible name. */
@@ -62,10 +64,6 @@ export function handledInRange(events: readonly HandledEvent[], nowMs: number, d
   const from = nowMs - days * DAY_MS;
   return events.filter(e => isHandledKind(e.kind) && e.t >= from && e.t <= nowMs).sort((a, b) => b.t - a.t);
 }
-
-/** The number in the hero line: every handled event inside the window. */
-export const handledTotal = (events: readonly HandledEvent[], nowMs: number, days: number): number =>
-  handledInRange(events, nowMs, days).length;
 
 /** A temperature in a guard trip's detail, when the service wrote one (for example `96` or `96.5 C`). */
 export function guardPeakC(detail: string | null): number | null {
@@ -81,28 +79,39 @@ const secondsOf = (detail: string | null): number => {
 
 const keyOf = (id: HandledTileId, variant?: string) => `wingman.home.handled.tile.${id}${variant ? `.${variant}` : ''}`;
 
-/** One tile per category with a nonzero count, biggest first. */
-export function buildHandledTiles(events: readonly HandledEvent[], fmt: HomeFormat): HandledTile[] {
+/** Focus mode: sessions (a session whose start fell before the window has only its end inside) and held seconds clipped to the window. */
+function focusFigures(events: readonly HandledEvent[], fromMs: number): { sessions: number; heldSec: number } {
+  let sessions = 0;
+  let heldSec = 0;
+  for (const e of events) {
+    if (e.kind === 'auto.focus-on') { sessions++; continue; }
+    if (e.kind !== 'auto.focus-off') continue;
+    const sec = secondsOf(e.detail);
+    if (sec <= 0) continue;
+    if (e.t - sec * 1000 < fromMs) sessions++;
+    heldSec += Math.min(sec, Math.max(0, (e.t - fromMs) / 1000));
+  }
+  return { sessions, heldSec };
+}
+
+/** One tile per category with a nonzero count, biggest first. `events` are the window's handled events. */
+export function buildHandledTiles(events: readonly HandledEvent[], fmt: HomeFormat, fromMs = 0): HandledTile[] {
   const tiles: HandledTile[] = [];
   for (const def of TILE_DEFS) {
     const mine = events.filter(e => def.kinds.includes(e.kind));
     if (mine.length === 0) continue;
-    const base = { id: def.id, count: mine.length, value: fmt.whole(mine.length), target: def.target, labelParams: {}, fullParams: {} };
+    const base = { id: def.id, count: mine.length, value: fmt.whole(mine.length), target: def.target, plural: true, labelParams: {}, fullParams: {} };
     if (def.id === 'conflicts') {
       const apps = [...new Set(mine.map(e => e.detail?.trim() ?? '').filter(a => a !== ''))];
       tiles.push(apps.length === 1
         ? { ...base, labelKey: keyOf('conflicts', 'named'), labelParams: { app: shortenName(apps[0]) }, fullParams: { app: apps[0] } }
         : { ...base, labelKey: keyOf('conflicts') });
-    } else if (def.id === 'guard') {
-      const peak = Math.max(0, ...mine.map(e => guardPeakC(e.detail) ?? 0));
-      tiles.push(peak > 0
-        ? { ...base, labelKey: keyOf('guard', 'peak'), labelParams: { temp: fmt.temp(peak) }, fullParams: { temp: fmt.temp(peak) } }
-        : { ...base, labelKey: keyOf('guard') });
     } else if (def.id === 'focus') {
-      const held = mine.filter(e => e.kind === 'auto.focus-off').reduce((sum, e) => sum + secondsOf(e.detail), 0);
-      tiles.push(held >= MIN_FOCUS_HELD_SEC
-        ? { ...base, value: fmt.duration(held * 1000), labelKey: keyOf('focus', 'held') }
-        : { ...base, labelKey: keyOf('focus', 'on') });
+      const { sessions, heldSec } = focusFigures(mine, fromMs);
+      if (sessions === 0) continue;
+      tiles.push(heldSec >= MIN_FOCUS_HELD_SEC
+        ? { ...base, count: sessions, value: fmt.duration(heldSec * 1000), labelKey: keyOf('focus', 'held'), plural: false }
+        : { ...base, count: sessions, value: fmt.whole(sessions), labelKey: keyOf('focus', 'on') });
     } else {
       tiles.push({ ...base, labelKey: keyOf(def.id) });
     }
@@ -111,8 +120,12 @@ export function buildHandledTiles(events: readonly HandledEvent[], fmt: HomeForm
   return tiles.sort((a, b) => b.count - a.count);
 }
 
+/** The hero number: exactly the sum of the tiles shown. */
+export const handledTotal = (tiles: readonly HandledTile[]): number => tiles.reduce((sum, t) => sum + t.count, 0);
+
 export interface HandledFeedItem {
   id: number;
+  category: HandledTileId;
   t: number;
   /** Translation key of the sentence. */
   key: string;
@@ -177,7 +190,7 @@ export function buildHandledFeed(events: readonly HandledEvent[], fmt: HomeForma
     if (!def || !d) continue;
     const full = { ...d.names, ...d.plain };
     const short = Object.fromEntries(Object.entries(d.names ?? {}).map(([k, v]) => [k, shortenName(v)]));
-    items.push({ id: e.id, t: e.t, key: d.key, params: { ...short, ...d.plain }, fullParams: full, target: def.target });
+    items.push({ id: e.id, category: TILE_DEFS.find(d => d.kinds.includes(e.kind))?.id ?? 'alerts', t: e.t, key: d.key, params: { ...short, ...d.plain }, fullParams: full, target: def.target });
   }
   return items;
 }

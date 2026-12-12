@@ -177,7 +177,7 @@ export function useMonitoringEvents(domain: [number, number], enabled: boolean, 
     setLoading(true);
     void (async () => {
       const [storedOutcome, privacyOutcome] = await Promise.allSettled([
-        fetchMonitoringEvents(from, to, EVENTS_LIMIT),
+        fetchMonitoringEvents(from, to, EVENTS_LIMIT, { excludeKinds: 'auto.' }),
         fetchMonitoringPrivacy({ from, to }),
       ]);
       if (!mountedRef.current || seq !== seqRef.current) return;
