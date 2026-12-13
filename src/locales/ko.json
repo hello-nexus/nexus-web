@@ -4431,6 +4431,7 @@
   "monitoring.processDetail.openLocation.failed": "파일 위치를 열 수 없습니다.",
   "monitoring.processDetail.privacy.title": "개인정보",
   "monitoring.processDetail.timeframe.asOf": "{time} 기준",
+  "monitoring.ramTemperatures.offHint": "RAM 온도 읽기가 꺼져 있습니다. 모듈별 온도를 보려면 설정 > 모니터링에서 RAM 온도 읽기를 켜세요.",
   "monitoring.ranked.empty": "프로세스 데이터를 기다리는 중...",
   "monitoring.sensorMissing": "센서 없음",
   "monitoring.settings.align": "정렬",

@@ -4475,6 +4475,7 @@
   "monitoring.processDetail.openLocation.failed": "Nie udało się otworzyć lokalizacji pliku.",
   "monitoring.processDetail.privacy.title": "Prywatność",
   "monitoring.processDetail.timeframe.asOf": "Stan na {time}",
+  "monitoring.ramTemperatures.offHint": "Odczyt temperatur pamięci RAM jest wyłączony. Włącz Odczytuj temperatury pamięci RAM w Ustawienia > Monitorowanie, aby wyświetlić temperatury poszczególnych modułów.",
   "monitoring.ranked.empty": "Oczekiwanie na dane procesów...",
   "monitoring.sensorMissing": "Brak czujnika",
   "monitoring.settings.align": "Wyrównanie",

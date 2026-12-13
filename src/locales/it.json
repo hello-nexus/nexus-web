@@ -4431,6 +4431,7 @@
   "monitoring.processDetail.openLocation.failed": "Impossibile aprire il percorso del file.",
   "monitoring.processDetail.privacy.title": "Privacy",
   "monitoring.processDetail.timeframe.asOf": "Alle {time}",
+  "monitoring.ramTemperatures.offHint": "La lettura delle temperature della RAM è disattivata. Attiva Leggi le temperature della RAM in Impostazioni > Monitoraggio per mostrare le temperature dei singoli moduli.",
   "monitoring.ranked.empty": "In attesa dei dati sui processi...",
   "monitoring.sensorMissing": "Sensore mancante",
   "monitoring.settings.align": "Allineamento",

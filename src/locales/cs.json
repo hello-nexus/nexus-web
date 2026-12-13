@@ -4475,6 +4475,7 @@
   "monitoring.processDetail.openLocation.failed": "Umístění souboru se nepodařilo otevřít.",
   "monitoring.processDetail.privacy.title": "Soukromí",
   "monitoring.processDetail.timeframe.asOf": "K {time}",
+  "monitoring.ramTemperatures.offHint": "Čtení teplot RAM je vypnuto. Zapněte Číst teploty RAM v Nastavení > Monitorování, abyste zobrazili teploty jednotlivých modulů.",
   "monitoring.ranked.empty": "Čekání na data procesů...",
   "monitoring.sensorMissing": "Senzor chybí",
   "monitoring.settings.align": "Zarovnání",

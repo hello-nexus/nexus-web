@@ -4431,6 +4431,7 @@
   "monitoring.processDetail.openLocation.failed": "ファイルの場所を開けませんでした。",
   "monitoring.processDetail.privacy.title": "プライバシー",
   "monitoring.processDetail.timeframe.asOf": "{time}時点",
+  "monitoring.ramTemperatures.offHint": "RAM温度の読み取りはオフです。モジュールごとの温度を表示するには、設定 > モニタリングで「RAM温度を読み取る」をオンにしてください。",
   "monitoring.ranked.empty": "プロセスデータを待機中...",
   "monitoring.sensorMissing": "センサーが見つかりません",
   "monitoring.settings.align": "配置",

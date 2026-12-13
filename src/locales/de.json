@@ -4431,6 +4431,7 @@
   "monitoring.processDetail.openLocation.failed": "Der Dateipfad konnte nicht geöffnet werden.",
   "monitoring.processDetail.privacy.title": "Datenschutz",
   "monitoring.processDetail.timeframe.asOf": "Stand: {time}",
+  "monitoring.ramTemperatures.offHint": "Das Auslesen der RAM-Temperaturen ist aus. Aktiviere RAM-Temperaturen auslesen unter Einstellungen > Überwachung, um die Temperaturen der einzelnen Module anzuzeigen.",
   "monitoring.ranked.empty": "Warte auf Prozessdaten...",
   "monitoring.sensorMissing": "Sensor fehlt",
   "monitoring.settings.align": "Ausrichtung",

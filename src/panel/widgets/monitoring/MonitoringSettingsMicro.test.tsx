@@ -92,6 +92,14 @@ vi.mock('../../../hooks/useNetworkMonitor', () => ({
   }),
 }));
 
+vi.mock('../../../hooks/useUiSettings', () => ({
+  useUiSettings: () => ({
+    settings: { readRamTemperatures: false },
+    update: vi.fn(),
+    reload: vi.fn(),
+  }),
+}));
+
 function microWidget(initialCount: number): PanelWidget {
   return {
     id: 'monitoring-micro',

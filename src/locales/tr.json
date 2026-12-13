@@ -4431,6 +4431,7 @@
   "monitoring.processDetail.openLocation.failed": "Dosya konumu açılamadı.",
   "monitoring.processDetail.privacy.title": "Gizlilik",
   "monitoring.processDetail.timeframe.asOf": "{time} itibarıyla",
+  "monitoring.ramTemperatures.offHint": "RAM sıcaklığı okuma kapalı. Modül bazlı sıcaklıkları göstermek için Ayarlar > İzleme bölümünden RAM sıcaklıklarını oku seçeneğini açın.",
   "monitoring.ranked.empty": "Islem verisi bekleniyor...",
   "monitoring.sensorMissing": "Sensör yok",
   "monitoring.settings.align": "Hizalama",

@@ -4431,6 +4431,7 @@
   "monitoring.processDetail.openLocation.failed": "Kon de bestandslocatie niet openen.",
   "monitoring.processDetail.privacy.title": "Privacy",
   "monitoring.processDetail.timeframe.asOf": "Per {time}",
+  "monitoring.ramTemperatures.offHint": "Het uitlezen van RAM-temperaturen staat uit. Zet RAM-temperaturen uitlezen aan in Instellingen > Monitoring om de temperaturen per module weer te geven.",
   "monitoring.ranked.empty": "Wachten op procesgegevens...",
   "monitoring.sensorMissing": "Sensor ontbreekt",
   "monitoring.settings.align": "Uitlijnen",

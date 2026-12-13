@@ -4431,6 +4431,7 @@
   "monitoring.processDetail.openLocation.failed": "Não foi possível abrir a localização do ficheiro.",
   "monitoring.processDetail.privacy.title": "Privacidade",
   "monitoring.processDetail.timeframe.asOf": "Às {time}",
+  "monitoring.ramTemperatures.offHint": "A leitura das temperaturas da RAM está desativada. Ative Ler as temperaturas da RAM em Definições > Monitorização para mostrar as temperaturas por módulo.",
   "monitoring.ranked.empty": "A aguardar dados de processos...",
   "monitoring.sensorMissing": "Sensor em falta",
   "monitoring.settings.align": "Alinhamento",

@@ -4475,6 +4475,7 @@
   "monitoring.processDetail.openLocation.failed": "Не удалось открыть расположение файла.",
   "monitoring.processDetail.privacy.title": "Конфиденциальность",
   "monitoring.processDetail.timeframe.asOf": "По состоянию на {time}",
+  "monitoring.ramTemperatures.offHint": "Считывание температур ОЗУ отключено. Включите «Считывать температуры ОЗУ» в разделе Настройки > Мониторинг, чтобы видеть температуру каждого модуля.",
   "monitoring.ranked.empty": "Ожидание данных процессов...",
   "monitoring.sensorMissing": "Датчик отсутствует",
   "monitoring.settings.align": "Выравнивание",

@@ -4431,6 +4431,7 @@
   "monitoring.processDetail.openLocation.failed": "Impussibil vierzi il percors dal file.",
   "monitoring.processDetail.privacy.title": "Privacy",
   "monitoring.processDetail.timeframe.asOf": "A lis {time}",
+  "monitoring.ramTemperatures.offHint": "La leture des temperaduris de RAM e je disativade. Ative Lei lis temperaduris de RAM in Impostazions > Monitoraç par mostrâ lis temperaduris par modul.",
   "monitoring.ranked.empty": "In spiete dai dâts dai procès...",
   "monitoring.sensorMissing": "Sensôr mancjant",
   "monitoring.settings.align": "Aliniament",

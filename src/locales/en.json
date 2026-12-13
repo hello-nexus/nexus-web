@@ -4431,6 +4431,7 @@
   "monitoring.processDetail.openLocation.failed": "Couldn't open the file location.",
   "monitoring.processDetail.privacy.title": "Privacy",
   "monitoring.processDetail.timeframe.asOf": "As of {time}",
+  "monitoring.ramTemperatures.offHint": "RAM temperature reading is off. Turn on Read RAM temperatures in Settings > Monitoring to show per-module temperatures.",
   "monitoring.ranked.empty": "Waiting for process data...",
   "monitoring.sensorMissing": "Sensor missing",
   "monitoring.settings.align": "Align",

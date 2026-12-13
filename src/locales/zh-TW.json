@@ -4431,6 +4431,7 @@
   "monitoring.processDetail.openLocation.failed": "無法開啟檔案所在位置。",
   "monitoring.processDetail.privacy.title": "隱私",
   "monitoring.processDetail.timeframe.asOf": "截至{time}",
+  "monitoring.ramTemperatures.offHint": "記憶體溫度讀取已關閉。在設定 > 監控中開啟「讀取記憶體溫度」以顯示每條記憶體的溫度。",
   "monitoring.ranked.empty": "正在等待程序資料...",
   "monitoring.sensorMissing": "找不到感測器",
   "monitoring.settings.align": "對齊",
