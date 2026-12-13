@@ -29,6 +29,8 @@ const TILE_ICONS: Record<HandledTileId, LucideIcon> = {
   fans: Fan, guard: Thermometer, focus: BellOff, setup: RotateCcw, updates: Download, alerts: Bell,
 };
 
+/** Past this many characters an example row may be cut by the width, so its full text goes on hover. */
+const EXAMPLE_FIT_CHARS = 60;
 const GROUPS: HomeExampleGroup[] = ['analyze', 'report', 'build', 'tune'];
 
 interface WingmanHomeProps {
@@ -275,18 +277,24 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
         {GROUPS.map(group => (
           <div key={group} className={styles.group} role="group" aria-label={t(`wingman.home.group.${group}`)}>
             <span className={styles.groupLabel}>{t(`wingman.home.group.${group}`)}</span>
-            <div className={styles.examples}>
+            <ul className={styles.examples}>
               {examples.filter(e => e.group === group).map(e => {
                 const label = t(e.key, shortenNameParams(e.params));
                 const full = t(e.key, e.params);
                 const button = (
-                  <Button key={e.id} size="md" block className={styles.example} disabled={disabled} onClick={() => onRun(full, group)}>
-                    {label}
-                  </Button>
+                  <button type="button" className={styles.example} disabled={disabled} onClick={() => onRun(full, group)}>
+                    <span className={styles.exampleText}>{label}</span>
+                    <ChevronRight size={14} className={styles.exampleChevron} aria-hidden />
+                  </button>
                 );
-                return label === full ? button : <HoverTooltip key={e.id} body={full}>{button}</HoverTooltip>;
+                // One line per example: the full sentence is on hover when the row may cut it.
+                return (
+                  <li key={e.id}>
+                    {label === full && full.length <= EXAMPLE_FIT_CHARS ? button : <HoverTooltip body={full}>{button}</HoverTooltip>}
+                  </li>
+                );
               })}
-            </div>
+            </ul>
           </div>
         ))}
       </SettingsSection>

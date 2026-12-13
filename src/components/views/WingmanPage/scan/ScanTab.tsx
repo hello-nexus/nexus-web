@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BrushCleaning, CircleMinus, CirclePlus, Flag, ScanSearch, Sparkles } from 'lucide-react';
+import { BrushCleaning, CircleMinus, CirclePlus, Flag, ScanSearch } from 'lucide-react';
 import { ChipGroup } from '../../../common/ChipGroup/ChipGroup';
 import { Button } from '../../../common/Button/Button';
 import { EmptyState } from '../../../common/EmptyState/EmptyState';
@@ -213,7 +213,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
           {run.startFailed && <Notice tone="critical" role="alert">{t('wingman.scan.startFailed')}</Notice>}
           <div className={styles.statsHost}>
             <div className={styles.stats}>
-              <StatTile clamp icon={<Sparkles size={20} />} value={String(counts.explained)} label={t('wingman.scan.count.explained')} />
+              <StatTile clamp icon={<ScanSearch size={20} />} value={String(filterCount.all)} label={t('wingman.scan.count.scanned')} onClick={() => { setView('findings'); setFilter('all'); }} />
               <StatTile clamp icon={<Flag size={20} />} value={String(counts.flagged)} label={t('wingman.scan.count.flagged')} onClick={() => { setView('findings'); setFilter('attention'); }} />
               <StatTile clamp icon={<CirclePlus size={20} />} value={String(counts.fresh)} label={t('wingman.scan.count.new')} onClick={() => { setView('findings'); setFilter('new'); }} />
               <StatTile clamp icon={<CircleMinus size={20} />} value={String(counts.gone)} label={t('wingman.scan.count.gone')} onClick={() => { setView('findings'); setFilter('gone'); }} />
