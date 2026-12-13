@@ -175,7 +175,7 @@ describe('Tryx Panorama source under Device setting', () => {
   it('the action picker no longer lists a separate Tryx Panorama entry', async () => {
     renderInspector([{}]);
     expect(screen.getByRole('option', { name: 'panel.settings.deck.action.deviceSetting' })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: 'panel.settings.deck.action.tryx' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /tryx/i })).not.toBeInTheDocument();
   });
 
   it('a saved tryxSource key opens under Device setting with the detected Tryx and Source selected', async () => {
@@ -267,11 +267,13 @@ describe('Tryx Panorama source under Device setting', () => {
 });
 
 describe('phone sessions and the Nexus device entries', () => {
-  it('locks Device setting authoring in the picker and still lets a saved tryxSource key switch target', async () => {
+  it('locks Device setting authoring in the picker', () => {
     renderWidgetInspector([{}], { surface: 'phone' });
-    expect(screen.queryByRole('option', { name: 'panel.settings.deck.action.tryx' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /tryx/i })).not.toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'panel.settings.deck.action.deviceSetting' })).toBeDisabled();
+  });
 
+  it('still lets a saved tryxSource key switch target without showing the dashboard-only preset picker', async () => {
     renderWidgetInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'toggle' } } }], { surface: 'phone' });
     expect(await screen.findByLabelText('panel.settings.deck.tryx.source')).toBeInTheDocument();
     expect(screen.queryByLabelText('panel.settings.deck.preset')).not.toBeInTheDocument();
