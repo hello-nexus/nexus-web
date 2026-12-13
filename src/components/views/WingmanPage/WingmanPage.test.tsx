@@ -62,6 +62,7 @@ const cloud = vi.hoisted(() => ({
   canOpenBilling: true,
   refresh: vi.fn(async () => {}),
 }));
+vi.mock('./scan/ScanTab', () => ({ ScanTab: ({ onAsk }: { onAsk: (p: string) => void }) => <button type="button" onClick={() => onAsk('')}>scan-stub</button> }));
 vi.mock('../../../hooks/useWingmanCloud', () => ({
   useWingmanCloud: () => ({ ...cloud.state, canOpenBilling: cloud.canOpenBilling, billingReadAt: 0, refresh: cloud.refresh }),
   useRefreshOnBillingChange: () => {},
@@ -1371,6 +1372,26 @@ describe('WingmanPage', () => {
 
       expect(await screen.findByRole('log')).toBeInTheDocument();
       expect(screen.queryByText('setup-screen-local')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('tab history', () => {
+    it('reports every tab change to the host so Back returns to it, and follows the route when Back changes it', async () => {
+      cloud.state = { selected: true, usage: null, unavailable: null };
+      const onTabChange = vi.fn();
+      const { rerender } = render(<WingmanPage serviceOnline tab="scan" onTabChange={onTabChange} />);
+      expect(await screen.findByRole('button', { name: 'scan-stub' })).toBeInTheDocument();
+      // Scan -> chat (the Ask hand-off): the page records the chat as a history entry.
+      fireEvent.click(screen.getByRole('button', { name: 'scan-stub' }));
+      expect(onTabChange).toHaveBeenLastCalledWith('chat');
+      rerender(<WingmanPage serviceOnline tab="chat" onTabChange={onTabChange} />);
+      expect(screen.queryByRole('button', { name: 'scan-stub' })).toBeNull();
+      // Back: the route returns to the Scan subtab and the Scan tab is shown again.
+      rerender(<WingmanPage serviceOnline tab="scan" onTabChange={onTabChange} />);
+      expect(await screen.findByRole('button', { name: 'scan-stub' })).toBeInTheDocument();
+      // A tab click is recorded too, and Home is a routable tab.
+      fireEvent.click(screen.getByRole('tab', { name: /wingman\.home\.tab/ }));
+      expect(onTabChange).toHaveBeenLastCalledWith('home');
     });
   });
 });

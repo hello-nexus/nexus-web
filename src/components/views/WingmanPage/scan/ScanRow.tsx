@@ -1,12 +1,16 @@
 import { useState } from 'react';
-import { Ban, Check, ChevronDown, ChevronRight, Sparkles, Trash2, Undo2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, MessageSquare, Trash2, Undo2 } from 'lucide-react';
 import { Badge } from '../../../common/Badge/Badge';
 import { Button } from '../../../common/Button/Button';
 import { ConfirmModal } from '../../../common/ConfirmModal/ConfirmModal';
 import { HoverTooltip } from '../../../common/HoverTooltip/HoverTooltip';
+import { Notice } from '../../../common/Notice/Notice';
 import { Spinner } from '../../../common/Spinner/Spinner';
 import { Toggle } from '../../../common/Toggle/Toggle';
 import { useTranslation } from '../../../../lib/i18n';
+import { useWingmanAsk } from '../../../../hooks/useWingmanAsk';
+import { WingmanIcon } from '../../../icons/WingmanIcon';
+import { WingmanMarkdown } from '../WingmanMarkdown';
 import type { ScanCategory, ScanChange, ScanItem, ScanMarkKind } from '../../../../api/wingmanScan';
 import { GameLock } from './CleanupPanel';
 import { ScanChangeList } from './ScanChanges';
@@ -30,7 +34,8 @@ export interface ScanRowActions {
   unmark: (item: ScanItem) => void;
   setStartup: (item: ScanItem, enabled: boolean) => void;
   uninstall: (item: ScanItem) => void;
-  ask: (item: ScanItem) => void;
+  /** Opens the main chat; the inline answer already lives in its stream. */
+  continueInChat: (item: ScanItem) => void;
 }
 
 interface ScanRowProps {
@@ -51,6 +56,8 @@ interface ScanRowProps {
 export function ScanRow({ item, changes, names, fresh, nowMs, busy, waiting, waitingSince, actions }: ScanRowProps) {
   const { t, language } = useTranslation();
   const [open, setOpen] = useState(false);
+  const asker = useWingmanAsk();
+  const asked = asker.state !== 'idle';
   const [confirm, setConfirm] = useState<'uninstall' | 'startupOff' | null>(null);
   const reasons = flagReasons(item);
   const present = item.status === 'present';
@@ -78,60 +85,72 @@ export function ScanRow({ item, changes, names, fresh, nowMs, busy, waiting, wai
           <span className={styles.rowName}>{item.name}</span>
           {item.publisher && <span className={styles.rowPublisher}>{item.publisher}</span>}
         </button>
-        <div className={styles.badges}>
-          {item.status === 'gone' && <Badge label={t('wingman.scan.filter.gone')} />}
-          {fresh && <Badge label={t('wingman.scan.filter.new')} color="var(--accent)" />}
-          {reasons.length > 0 && (
-            <Badge label={t('wingman.scan.flagged')} color="var(--warn)" tooltip={{ body: reasons.map(r => t(`wingman.scan.flag.${r}`)).join('\n') }} />
-          )}
-          {item.ai && <Badge label={t(`wingman.scan.category.${item.ai.category}`)} color={CATEGORY_COLOR[item.ai.category]} />}
-          {item.neededByGames && <GameLock />}
-          {item.mark && <Badge label={t(`wingman.scan.mark.${item.mark.mark}`)} />}
+        <div className={styles.rowEnd}>
+          <div className={styles.badges}>
+            {item.status === 'gone' && <Badge label={t('wingman.scan.filter.gone')} />}
+            {fresh && <Badge label={t('wingman.scan.filter.new')} color="var(--accent)" />}
+            {reasons.length > 0 && (
+              <Badge label={t('wingman.scan.flagged')} color="var(--warn)" tooltip={{ body: reasons.map(r => t(`wingman.scan.flag.${r}`)).join('\n') }} />
+            )}
+            {item.ai && <Badge label={t(`wingman.scan.category.${item.ai.category}`)} color={CATEGORY_COLOR[item.ai.category]} />}
+            {item.neededByGames && <GameLock />}
+            {item.mark && <Badge label={t('wingman.scan.mark.known')} />}
+          </div>
+          <div className={styles.actions}>
+            {present && !item.mark && (
+              <HoverTooltip body={t('wingman.scan.action.known.tip')}>
+                <Button size="sm" icon={<Check size={14} />} disabled={busy} onClick={() => actions.mark(item, 'known')}>{t('wingman.scan.action.known')}</Button>
+              </HoverTooltip>
+            )}
+            {item.mark && <Button size="sm" icon={<Undo2 size={14} />} disabled={busy} onClick={() => actions.unmark(item)}>{t('wingman.scan.action.unmark')}</Button>}
+            <Button size="sm" icon={<WingmanIcon size={14} />} disabled={asker.state === 'loading'} onClick={() => { void asker.ask(t('wingman.scan.askPrompt', { name: item.name })); }}>{t('wingman.scan.action.ask')}</Button>
+            {toggleStartup && (
+              <label className={styles.startup}>
+                <span>{t('wingman.scan.startup.label')}</span>
+                <Toggle
+                  checked={item.startupEnabled}
+                  disabled={busy}
+                  ariaLabel={`${t('wingman.scan.startup.label')}: ${item.name}`}
+                  onChange={next => (next ? actions.setStartup(item, true) : setConfirm('startupOff'))}
+                  size="sm"
+                />
+              </label>
+            )}
+            {canUninstall(item) && waiting && (
+              <span className={styles.startup}><Spinner size={14} />{waitingSince ? t('wingman.scan.uninstall.waitingSince', { time: new Intl.DateTimeFormat(language, { timeStyle: 'short' }).format(new Date(waitingSince)) }) : t('wingman.scan.uninstall.waiting')}</span>
+            )}
+            {canUninstall(item) && !waiting && (
+              <Button size="sm" tone="danger" icon={<Trash2 size={14} />} disabled={busy} onClick={() => setConfirm('uninstall')}>{t('wingman.scan.action.uninstall')}</Button>
+            )}
+          </div>
         </div>
       </div>
       <p className={styles.what}>{what}</p>
-      {item.ai?.note && <p className={styles.note}>{item.ai.note}</p>}
       {recommendedLines.length > 0 && <ul className={styles.facts} aria-label={t('wingman.scan.reasons')}>{recommendedLines.map(r => <li key={r} className={styles.fact}>{r}</li>)}</ul>}
       {item.neededByGames && <p className={styles.note}>{t('wingman.scan.reason.neededByGames')}</p>}
-      {facts.length > 0 && (
-        <ul className={styles.facts} aria-label={t('wingman.scan.facts')}>
-          {facts.map(f => <li key={f.id} className={styles.fact}>{f.text}</li>)}
-        </ul>
+      {asked && (
+        <div className={styles.answer} aria-live="polite">
+          {asker.state === 'loading' && <p className={styles.note}><Spinner size={14} /> {t('wingman.scan.ask.loading')}</p>}
+          {asker.state === 'success' && asker.exchange && !asker.exchange.error && asker.exchange.answer && <WingmanMarkdown text={asker.exchange.answer} />}
+          {(asker.state === 'success' && (!asker.exchange || !!asker.exchange.error || !asker.exchange.answer)) && <Notice tone="critical" role="alert">{t('wingman.scan.ask.error')}</Notice>}
+          {asker.state === 'busy' && <Notice tone="warning" role="alert">{t('wingman.scan.ask.busy')}</Notice>}
+          {(asker.state === 'unavailable' || asker.state === 'tooLong' || asker.state === 'error') && <Notice tone="critical" role="alert">{t('wingman.scan.ask.error')}</Notice>}
+          {asker.state !== 'loading' && (
+            <div className={styles.actions}>
+              {asker.state === 'success' && <Button size="sm" icon={<MessageSquare size={14} />} onClick={() => actions.continueInChat(item)}>{t('wingman.scan.ask.continue')}</Button>}
+              <Button size="sm" onClick={asker.reset}>{t('wingman.scan.ask.dismiss')}</Button>
+            </div>
+          )}
+        </div>
       )}
-      <div className={styles.actions}>
-        {present && !item.mark && (
-          <>
-            <HoverTooltip body={t('wingman.scan.action.known.tip')}>
-              <Button size="sm" icon={<Check size={14} />} disabled={busy} onClick={() => actions.mark(item, 'known')}>{t('wingman.scan.action.known')}</Button>
-            </HoverTooltip>
-            <HoverTooltip body={t('wingman.scan.action.ignore.tip')}>
-              <Button size="sm" icon={<Ban size={14} />} disabled={busy} onClick={() => actions.mark(item, 'ignored')}>{t('wingman.scan.action.ignore')}</Button>
-            </HoverTooltip>
-          </>
-        )}
-        {item.mark && <Button size="sm" icon={<Undo2 size={14} />} disabled={busy} onClick={() => actions.unmark(item)}>{t('wingman.scan.action.unmark')}</Button>}
-        <Button size="sm" icon={<Sparkles size={14} />} onClick={() => actions.ask(item)}>{t('wingman.scan.action.ask')}</Button>
-        {toggleStartup && (
-          <label className={styles.startup}>
-            <span>{t('wingman.scan.startup.label')}</span>
-            <Toggle
-              checked={item.startupEnabled}
-              disabled={busy}
-              ariaLabel={`${t('wingman.scan.startup.label')}: ${item.name}`}
-              onChange={next => (next ? actions.setStartup(item, true) : setConfirm('startupOff'))}
-              size="sm"
-            />
-          </label>
-        )}
-        {canUninstall(item) && waiting && (
-          <span className={styles.startup}><Spinner size={14} />{waitingSince ? t('wingman.scan.uninstall.waitingSince', { time: new Intl.DateTimeFormat(language, { timeStyle: 'short' }).format(new Date(waitingSince)) }) : t('wingman.scan.uninstall.waiting')}</span>
-        )}
-        {canUninstall(item) && !waiting && (
-          <Button size="sm" tone="danger" icon={<Trash2 size={14} />} disabled={busy} onClick={() => setConfirm('uninstall')}>{t('wingman.scan.action.uninstall')}</Button>
-        )}
-      </div>
       {open && (
         <div className={styles.detail}>
+          {item.ai?.note && <p className={styles.note}>{item.ai.note}</p>}
+          {facts.length > 0 && (
+            <ul className={styles.facts} aria-label={t('wingman.scan.facts')}>
+              {facts.map(f => <li key={f.id} className={styles.fact}>{f.text}</li>)}
+            </ul>
+          )}
           {item.sources.length > 0 && (
             <>
               <h4 className={styles.detailTitle}>{t('wingman.scan.detail.sources')}</h4>

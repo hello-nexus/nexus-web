@@ -1,6 +1,6 @@
 import type { CleanupAction, ScanCategory, ScanChange, ScanFindings, ScanItem } from '../../../../api/wingmanScan';
 
-export const SCAN_FILTERS = ['attention', 'all', 'bloat', 'suspicious', 'new', 'gone', 'marked'] as const;
+export const SCAN_FILTERS = ['cleanup', 'attention', 'all', 'bloat', 'suspicious', 'new', 'gone', 'marked'] as const;
 export type ScanFilter = (typeof SCAN_FILTERS)[number];
 
 export type FlagReason = 'bloat' | 'suspicious' | 'orphan' | 'missingFile' | 'unsignedSystem';
@@ -42,6 +42,7 @@ export function scanCounts(findings: ScanFindings): ScanCounts {
 export function filterItems(items: readonly ScanItem[], filter: ScanFilter): ScanItem[] {
   const present = (i: ScanItem) => i.status === 'present';
   switch (filter) {
+    case 'cleanup': return recommendedItems(items);
     case 'attention': return items.filter(i => present(i) && i.flagged);
     case 'all': return items.filter(present);
     case 'bloat': return items.filter(i => present(i) && i.ai?.category === 'bloat');
@@ -80,6 +81,10 @@ export function cleanedUpItems(findings: ScanFindings): ScanItem[] {
 }
 
 export interface ScanHomeFacts {
+  /** Every item the scan covered that is still on the PC. */
+  scanned: number;
+  /** What the recommended clean-up could give back, from today's numbers; null when nothing is recommended. */
+  reclaimable: (CleanupTotals & { count: number }) | null;
   explained: number;
   flagged: number;
   cleaned: number;
@@ -94,6 +99,8 @@ export function scanHomeFacts(findings: ScanFindings): ScanHomeFacts {
   const cleaned = cleanedUpItems(findings);
   const r = findings.reclaimed;
   return {
+    scanned: findings.items.filter(i => i.status === 'present').length,
+    reclaimable: reclaimableTotals(findings.items),
     explained: counts.explained,
     flagged: counts.flagged,
     cleaned: cleaned.length,
@@ -215,3 +222,20 @@ export function codeLine(code: string | undefined, t: (key: string) => string): 
 }
 
 export const firstScanPending = (findings: ScanFindings): boolean => findings.firstScan.completedUtcMs > 0 && !findings.firstScan.reviewed;
+
+/** Items the service recommends cleaning up and that can take its action: what the Debloat view offers. */
+export function recommendedItems(items: readonly ScanItem[]): ScanItem[] {
+  return cleanupCandidates(items).filter(isPreselected);
+}
+
+/** The estimate for the recommended items, each with its default action; null when there are none. */
+export function reclaimableTotals(items: readonly ScanItem[]): (CleanupTotals & { count: number }) | null {
+  const picks = recommendedItems(items).map(item => ({ item, action: defaultAction(item)! }));
+  return picks.length === 0 ? null : { ...cleanupTotals(picks), count: picks.length };
+}
+
+/** The chip a first visit lands on: Debloat on an unreviewed first scan with something recommended, else what needs attention, else everything. */
+export function defaultScanFilter(findings: ScanFindings): ScanFilter {
+  if (firstScanPending(findings) && recommendedItems(findings.items).length > 0) return 'cleanup';
+  return scanCounts(findings).flagged > 0 ? 'attention' : 'all';
+}

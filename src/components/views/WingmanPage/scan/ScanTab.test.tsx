@@ -4,6 +4,7 @@ import type { ScanFindings, ScanFindingsResult } from '../../../../api/wingmanSc
 import { FIXTURE_FINDINGS, SCAN_NOW } from './scanFixtures';
 import { ScanTab } from './ScanTab';
 import { forgetCleanupJob } from './useCleanupRun';
+import { clearScanView } from './scanViewMemory';
 
 vi.mock('../../../../lib/i18n', () => ({
   useTranslation: () => ({
@@ -25,6 +26,8 @@ const api = vi.hoisted(() => ({
   fetchCleanupJob: vi.fn(),
 }));
 vi.mock('../../../../api/wingmanScan', () => api);
+const ask = vi.hoisted(() => ({ askWingman: vi.fn() }));
+vi.mock('../../../../api/wingman', () => ask);
 
 const serve = (result: ScanFindingsResult) => api.fetchScanFindings.mockResolvedValue(result);
 const ok = (data: ScanFindings = FIXTURE_FINDINGS): ScanFindingsResult => ({ kind: 'ok', data });
@@ -33,6 +36,8 @@ const row = (name: string) => screen.getByRole('listitem', { name });
 
 beforeEach(() => {
   forgetCleanupJob();
+  clearScanView();
+  ask.askWingman.mockReset();
   Object.values(api).forEach(fn => fn.mockReset());
   api.fetchScanStatus.mockResolvedValue({ running: false });
   api.runScan.mockResolvedValue(true);
@@ -118,6 +123,9 @@ describe('ScanTab findings', () => {
     expect(hik.getByText('Hikvision camera and video management server suite')).toBeInTheDocument();
     expect(hik.getByText('wingman.scan.category.bloat')).toBeInTheDocument();
     expect(hik.getByText('wingman.scan.flagged')).toBeInTheDocument();
+    // The measured facts live in the expanded detail so the row stays one line plus its explanation.
+    expect(hik.queryByText('wingman.scan.fact.memory {"value":"917 MB"}')).toBeNull();
+    fireEvent.click(hik.getByRole('button', { name: /HikCentral Lite/ }));
     expect(hik.getByText('wingman.scan.fact.memory {"value":"917 MB"}')).toBeInTheDocument();
     expect(hik.getByText('wingman.scan.fact.gameCpu {"value":"2.1%"}')).toBeInTheDocument();
     expect(hik.getByText('wingman.scan.fact.system')).toBeInTheDocument();
@@ -127,6 +135,7 @@ describe('ScanTab findings', () => {
     renderTab();
     const rtk = within(await screen.findByRole('listitem', { name: 'RtkAudUService' }));
     expect(rtk.getByText('wingman.scan.pending')).toBeInTheDocument();
+    fireEvent.click(rtk.getByRole('button', { name: /RtkAudUService/ }));
     expect(rtk.getByText('wingman.scan.fact.orphan')).toBeInTheDocument();
     expect(rtk.getByText('wingman.scan.fact.unsigned')).toBeInTheDocument();
   });
@@ -148,7 +157,9 @@ describe('ScanTab findings', () => {
   it('says nothing needs attention when no item is flagged', async () => {
     serve(ok({ ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, flagged: false })) }));
     renderTab();
-    expect(await screen.findByText('wingman.scan.empty.attention')).toBeInTheDocument();
+    expect(await screen.findByRole('radio', { name: /wingman\.scan\.filter\.all/ })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: /wingman\.scan\.filter\.attention/ }));
+    expect(screen.getByText('wingman.scan.empty.attention')).toBeInTheDocument();
   });
 
   it('renders a community-sourced name as text, never as markup', async () => {
@@ -176,13 +187,6 @@ describe('ScanTab actions', () => {
     fireEvent.click(hik.getByRole('button', { name: 'wingman.scan.action.known' }));
     await waitFor(() => expect(api.putScanMark).toHaveBeenCalledWith('hikvision|hikcentral lite', 'known'));
     await waitFor(() => expect(api.fetchScanFindings).toHaveBeenCalledTimes(2));
-  });
-
-  it('ignores an item', async () => {
-    renderTab();
-    const hik = within(await screen.findByRole('listitem', { name: 'HikCentral Lite' }));
-    fireEvent.click(hik.getByRole('button', { name: 'wingman.scan.action.ignore' }));
-    await waitFor(() => expect(api.putScanMark).toHaveBeenCalledWith('hikvision|hikcentral lite', 'ignored'));
   });
 
   it('asks before uninstalling, cancels cleanly, and then starts the uninstaller', async () => {
@@ -216,11 +220,43 @@ describe('ScanTab actions', () => {
     await waitFor(() => expect(api.setScanStartup).toHaveBeenCalledWith('hikvision|hikcentral lite', true));
   });
 
-  it('hands Ask Wingman a question naming the item', async () => {
+  it('answers Ask Wingman inside the row, then continues in the chat without a second question', async () => {
+    ask.askWingman.mockResolvedValue({ kind: 'ok', exchange: { id: 'e1', question: 'q', answer: 'It is a camera suite.', error: null, actions: [] } });
     const onAsk = vi.fn();
     renderTab(onAsk);
     fireEvent.click(within(await screen.findByRole('listitem', { name: 'HikCentral Lite' })).getByRole('button', { name: 'wingman.scan.action.ask' }));
-    expect(onAsk).toHaveBeenCalledWith('wingman.scan.askPrompt {"name":"HikCentral Lite"}');
+    expect(ask.askWingman.mock.calls[0][0]).toBe('wingman.scan.askPrompt {"name":"HikCentral Lite"}');
+    expect(await within(row('HikCentral Lite')).findByText('It is a camera suite.')).toBeInTheDocument();
+    expect(onAsk).not.toHaveBeenCalled();
+    fireEvent.click(within(row('HikCentral Lite')).getByRole('button', { name: 'wingman.scan.ask.continue' }));
+    expect(onAsk).toHaveBeenCalledWith('');
+  });
+
+  it('shows a loading state, then an error, for an ask that fails', async () => {
+    let finish: (v: unknown) => void = () => undefined;
+    ask.askWingman.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    renderTab();
+    fireEvent.click(within(await screen.findByRole('listitem', { name: 'HikCentral Lite' })).getByRole('button', { name: 'wingman.scan.action.ask' }));
+    expect(within(row('HikCentral Lite')).getByText(/wingman\.scan\.ask\.loading/)).toBeInTheDocument();
+    await act(async () => { finish({ kind: 'error' }); });
+    expect(await within(row('HikCentral Lite')).findByText('wingman.scan.ask.error')).toBeInTheDocument();
+    expect(within(row('HikCentral Lite')).queryByRole('button', { name: 'wingman.scan.ask.continue' })).toBeNull();
+  });
+
+  it('offers one mark action that writes the known mark', async () => {
+    renderTab();
+    const hik = within(await screen.findByRole('listitem', { name: 'HikCentral Lite' }));
+    expect(hik.queryByRole('button', { name: 'wingman.scan.action.ignore' })).toBeNull();
+    fireEvent.click(hik.getByRole('button', { name: 'wingman.scan.action.known' }));
+    await waitFor(() => expect(api.putScanMark).toHaveBeenCalledWith('hikvision|hikcentral lite', 'known'));
+  });
+
+  it('restores the view and chip it was left on when it opens again', async () => {
+    const first = renderTab();
+    fireEvent.click(await screen.findByRole('radio', { name: /wingman\.scan\.filter\.all/ }));
+    first.unmount();
+    renderTab();
+    expect(await screen.findByRole('radio', { name: /wingman\.scan\.filter\.all/ })).toBeChecked();
   });
 
   it('tells the user when an action did not work, and still reads the findings again', async () => {
@@ -284,18 +320,27 @@ describe('ScanTab marked apps and changes', () => {
 describe('ScanTab first-scan report and clean-up', () => {
   const pending = { ...FIXTURE_FINDINGS, firstScan: { completedUtcMs: SCAN_NOW - 3_600_000, reviewed: false } };
 
-  it('shows the first-scan report above the tab until it is reviewed', async () => {
+  it('opens on the Debloat chip with the recommendation on top while the first scan is unreviewed', async () => {
     serve(ok(pending));
     renderTab();
-    const report = await screen.findByRole('region', { name: 'wingman.scan.first.title' });
-    expect(within(report).getByText('wingman.scan.first.headline {"count":3}')).toBeInTheDocument();
+    expect(await screen.findByText('wingman.scan.first.headline {"count":3}')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /wingman\.scan\.filter\.cleanup/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: /wingman\.scan\.cleanup\.button/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'wingman.scan.first.skip' })).toBeInTheDocument();
+  });
+
+  it('lands on Needs attention once reviewed, and Debloat now opens the Debloat chip', async () => {
+    renderTab();
+    expect(await screen.findByRole('radio', { name: /wingman\.scan\.filter\.attention/ })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.debloat.now' }));
+    expect(screen.getByRole('radio', { name: /wingman\.scan\.filter\.cleanup/ })).toBeChecked();
   });
 
   it('shows no report once reviewed, or when the service sends no first-scan state', async () => {
     serve(ok({ ...pending, firstScan: { completedUtcMs: 1, reviewed: true } }));
     renderTab();
     await screen.findByText('wingman.scan.flaggedHelp');
-    expect(screen.queryByRole('region', { name: 'wingman.scan.first.title' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'wingman.scan.first.skip' })).toBeNull();
   });
 
   it('marks the report reviewed when the user skips it, then reads the findings again', async () => {
@@ -306,12 +351,19 @@ describe('ScanTab first-scan report and clean-up', () => {
     await waitFor(() => expect(api.fetchScanFindings).toHaveBeenCalledTimes(2));
   });
 
-  it('offers the same clean-up on the normal list afterwards, and goes back with Cancel', async () => {
+  it('offers the same clean-up on the Debloat chip afterwards, and goes back with Cancel', async () => {
     renderTab();
-    fireEvent.click(await screen.findByRole('button', { name: 'wingman.scan.cleanup.open' }));
+    fireEvent.click(await screen.findByRole('radio', { name: /wingman\.scan\.filter\.cleanup/ }));
     expect(screen.getByRole('button', { name: /wingman\.scan\.cleanup\.button/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'confirm.cancel' }));
-    expect(screen.getByRole('button', { name: 'wingman.scan.cleanup.open' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /wingman\.scan\.filter\.attention/ })).toBeChecked();
+    expect(screen.queryByRole('button', { name: /wingman\.scan\.cleanup\.button/ })).toBeNull();
+  });
+
+  it('keeps optional items off the page until their chip is picked', async () => {
+    renderTab();
+    await screen.findByText('wingman.scan.flaggedHelp');
+    expect(screen.queryByRole('listitem', { name: 'RustDesk' })).toBeNull();
   });
 
   it('shows the reasons on a row, and a lock with no uninstall for an item games need', async () => {
@@ -334,8 +386,7 @@ describe('ScanTab one job, per-item busy, waiting uninstaller', () => {
     api.fetchCleanupJob.mockResolvedValue(runningJob);
     renderTab();
     expect(await screen.findByText('wingman.scan.cleanup.running')).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'wingman.scan.first.title' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'wingman.scan.cleanup.open' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'wingman.scan.debloat.now' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /wingman\.scan\.cleanup\.button/ })).toBeNull();
   });
 

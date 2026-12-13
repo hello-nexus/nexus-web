@@ -3,7 +3,7 @@ import type { ScanFindings } from '../../../../api/wingmanScan';
 import { FIXTURE_FINDINGS, FIXTURE_ITEMS } from './scanFixtures';
 import {
   canToggleStartup, canUninstall, changesFor, cleanedUpItems, filterItems, flagReasons, codeLine, formatDisk, formatMemory,
-  scanCounts, scanHomeFacts, scanPanelState, sortItems, unreviewedFlaggedCount,
+  scanCounts, scanHomeFacts, scanPanelState, sortItems, unreviewedFlaggedCount, reclaimableTotals, recommendedItems, defaultScanFilter,
   availableActions, cleanupCandidates, cleanupTotals, defaultAction, firstScanPending, groupCandidates, isPreselected,
 } from './scanUtils';
 
@@ -94,7 +94,7 @@ describe('cleaned up and memory freed', () => {
   });
 
   it('counts what was cleaned up and takes freed memory only from the service totals', () => {
-    expect(scanHomeFacts(FIXTURE_FINDINGS)).toEqual({ explained: 7, flagged: 3, cleaned: 1, reclaimedMemMb: null, reclaimedDiskMb: null, firstScanPending: false });
+    expect(scanHomeFacts(FIXTURE_FINDINGS)).toEqual({ scanned: 9, reclaimable: expect.anything(), explained: 7, flagged: 3, cleaned: 1, reclaimedMemMb: null, reclaimedDiskMb: null, firstScanPending: false });
   });
 });
 
@@ -231,5 +231,20 @@ describe('codeLine', () => {
   it('falls back to the generic line for a missing or unknown code', () => {
     expect(codeLine(undefined, t)).toBe('wingman.scan.code.generic');
     expect(codeLine('future-code', t)).toBe('wingman.scan.code.generic');
+  });
+});
+
+describe('debloat', () => {
+  it('totals only the recommended items, with their default action', () => {
+    const r = reclaimableTotals(FIXTURE_FINDINGS.items);
+    expect(r?.count).toBe(recommendedItems(FIXTURE_FINDINGS.items).length);
+    expect(r?.memMb).toBeGreaterThan(0);
+    expect(reclaimableTotals([])).toBeNull();
+  });
+
+  it('opens on Debloat for an unreviewed first scan with recommendations, else Needs attention, else All', () => {
+    expect(defaultScanFilter({ ...FIXTURE_FINDINGS, firstScan: { completedUtcMs: 1, reviewed: false } })).toBe('cleanup');
+    expect(defaultScanFilter(FIXTURE_FINDINGS)).toBe('attention');
+    expect(defaultScanFilter({ ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, flagged: false })) })).toBe('all');
   });
 });

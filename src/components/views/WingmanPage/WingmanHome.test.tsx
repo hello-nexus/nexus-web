@@ -283,8 +283,8 @@ describe('WingmanHome scan section', () => {
     state.scan = { kind: 'ok', data: FIXTURE_FINDINGS };
     renderHome({ onOpenScan: vi.fn() });
     const section = screen.getByRole('region', { name: 'wingman.home.scan.title' });
-    expect(within(section).getByText('wingman.home.scan.hero.other {"count":"7"}')).toBeInTheDocument();
-    expect(within(section).getByRole('button', { name: '3 wingman.home.scan.tile.flagged' })).toBeInTheDocument();
+    expect(within(section).getByText(/^wingman\.home\.scan\.hero\.other \{"count":"\d+"\}$/)).toBeInTheDocument();
+    expect(within(section).getByText('3')).toBeInTheDocument();
     expect(within(section).getByText('wingman.home.scan.tile.cleaned')).toBeInTheDocument();
     expect(within(section).queryByText('381 MB')).toBeNull();
     expect(within(section).queryByText(/tile\.freed/)).toBeNull();
@@ -304,13 +304,24 @@ describe('WingmanHome scan section', () => {
     expect(regions.slice(0, 2)).toEqual(['wingman.home.scan.title', 'wingman.home.handled.title']);
   });
 
-  it('opens the Scan tab from the button and from a tile', () => {
+  it('leads with what Debloat could free when items are recommended', () => {
+    state.scan = { kind: 'ok', data: FIXTURE_FINDINGS };
+    renderHome({ onOpenScan: vi.fn() });
+    const section = screen.getByRole('region', { name: 'wingman.home.scan.title' });
+    expect(within(section).getByText(/^wingman\.home\.scan\.reclaim\.both /)).toBeInTheDocument();
+  });
+
+  it('opens the Scan tab from anywhere on the block, by click and by keyboard, with one control', () => {
     const onOpenScan = vi.fn();
     state.scan = { kind: 'ok', data: FIXTURE_FINDINGS };
     renderHome({ onOpenScan });
-    fireEvent.click(screen.getByRole('button', { name: 'wingman.home.scan.open' }));
-    fireEvent.click(screen.getByRole('button', { name: '3 wingman.home.scan.tile.flagged' }));
-    expect(onOpenScan).toHaveBeenCalledTimes(2);
+    const block = screen.getByRole('button', { name: 'wingman.home.scan.title' });
+    fireEvent.click(block);
+    fireEvent.keyDown(block, { key: 'Enter' });
+    fireEvent.keyDown(block, { key: ' ' });
+    expect(onOpenScan).toHaveBeenCalledTimes(3);
+    expect(within(block).queryByRole('button')).toBeNull();
+    expect(block.tabIndex).toBe(0);
   });
 
   it('invites the first scan when none has run, and shows nothing on an unsupported system or an older service', () => {

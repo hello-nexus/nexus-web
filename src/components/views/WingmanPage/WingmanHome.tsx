@@ -1,3 +1,4 @@
+import classNames from 'classnames';
 import { useMemo, useState, type ReactNode } from 'react';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import { pluralKey } from '../../../lib/pluralKey';
@@ -76,6 +77,17 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
   );
   const scanFirstRun = scan.kind === 'ok' && scan.data.supported && scan.data.lastScanUtcMs === 0;
 
+  const scannedLine = scanFacts ? t(pluralKey('wingman.home.scan.hero', language as Language, scanFacts.scanned), { count: fmt.whole(scanFacts.scanned) }) : '';
+  // Debloat leads when the recommended items would give something back; counts of startup entries alone do not lead.
+  const rc = scanFacts?.reclaimable ?? null;
+  const reclaimLead = rc && (rc.memMb > 0 || rc.diskKnown)
+    ? rc.diskKnown && rc.memMb > 0
+      ? t('wingman.home.scan.reclaim.both', { mem: formatMemory(rc.memMb, language), disk: formatDisk(rc.diskMb, language) })
+      : rc.diskKnown
+        ? t('wingman.home.scan.reclaim.disk', { disk: formatDisk(rc.diskMb, language) })
+        : t('wingman.home.scan.reclaim.mem', { mem: formatMemory(rc.memMb, language) })
+    : null;
+
   const reclaimedLine = scanFacts
     ? scanFacts.reclaimedDiskMb !== null && scanFacts.reclaimedMemMb !== null
       ? t('wingman.home.scan.freedBoth', { disk: formatDisk(scanFacts.reclaimedDiskMb, language), mem: formatMemory(scanFacts.reclaimedMemMb, language) })
@@ -97,13 +109,22 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
         <SettingsSection
           title={t('wingman.home.scan.title')}
           ariaLabel={t('wingman.home.scan.title')}
-          action={onOpenScan ? <Button size="sm" tone="accent" icon={<ScanSearch size={14} />} onClick={onOpenScan}>{t('wingman.home.scan.open')}</Button> : undefined}
+          boxClassName={styles.scanBox}
         >
-          <div className={styles.handled}>
+          {/* The whole block opens the Scan tab; the tiles inside are plain, so no control nests in another. */}
+          <div
+            className={classNames(styles.handled, styles.scanInner, onOpenScan && styles.scanLink)}
+            role={onOpenScan ? 'button' : undefined}
+            tabIndex={onOpenScan ? 0 : undefined}
+            aria-label={onOpenScan ? t('wingman.home.scan.title') : undefined}
+            onClick={onOpenScan}
+            onKeyDown={onOpenScan ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenScan(); } } : undefined}
+          >
             <div className={styles.heroRow}>
               <ScanSearch className={styles.heroIcon} size={36} aria-hidden />
               <div className={styles.heroText}>
-                <p className={styles.hero}>{t(pluralKey('wingman.home.scan.hero', language as Language, scanFacts.explained), { count: fmt.whole(scanFacts.explained) })}</p>
+                <p className={styles.hero}>{reclaimLead ?? scannedLine}</p>
+                {reclaimLead && <p className={styles.heroSub}>{scannedLine}</p>}
                 {(scanFacts.reclaimedMemMb !== null || scanFacts.reclaimedDiskMb !== null) && (
                   <p className={styles.heroSub}>{reclaimedLine}</p>
                 )}
@@ -114,9 +135,9 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
             </div>
             <div className={styles.statsHost}>
               <div className={styles.stats}>
-                <StatTile clamp className={styles.tile} icon={<Flag size={20} />} value={fmt.whole(scanFacts.flagged)} label={t('wingman.home.scan.tile.flagged')} onClick={onOpenScan} ariaLabel={onOpenScan ? `${fmt.whole(scanFacts.flagged)} ${t('wingman.home.scan.tile.flagged')}` : undefined} />
+                <StatTile clamp className={styles.tile} icon={<Flag size={20} />} value={fmt.whole(scanFacts.flagged)} label={t('wingman.home.scan.tile.flagged')} />
                 {scanFacts.cleaned > 0 && (
-                  <StatTile clamp className={styles.tile} icon={<BrushCleaning size={20} />} value={fmt.whole(scanFacts.cleaned)} label={t('wingman.home.scan.tile.cleaned')} onClick={onOpenScan} />
+                  <StatTile clamp className={styles.tile} icon={<BrushCleaning size={20} />} value={fmt.whole(scanFacts.cleaned)} label={t('wingman.home.scan.tile.cleaned')} />
                 )}
               </div>
             </div>

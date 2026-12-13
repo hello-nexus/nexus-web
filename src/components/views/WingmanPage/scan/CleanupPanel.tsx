@@ -98,13 +98,15 @@ interface CleanupPanelProps {
   run: CleanupRun;
   /** The first-scan report: a headline over the totals and a way to skip it. */
   firstScan: boolean;
+  /** Show the headline and estimate over the list; defaults to the first-scan report, off where the page already shows them. */
+  summary?: boolean;
   nowMs: number;
   /** Leave the report or panel without cleaning. */
   onSkip: () => void;
 }
 
 /** Pick what to remove and confirm exactly what will happen. Never offered while a job is active. */
-export function CleanupPanel({ items, run, firstScan, nowMs, onSkip }: CleanupPanelProps) {
+export function CleanupPanel({ items, run, firstScan, summary = firstScan, nowMs, onSkip }: CleanupPanelProps) {
   const { t, language } = useTranslation();
   const candidates = useMemo(() => cleanupCandidates(items), [items]);
   const groups = useMemo(() => groupCandidates(candidates), [candidates]);
@@ -121,7 +123,7 @@ export function CleanupPanel({ items, run, firstScan, nowMs, onSkip }: CleanupPa
 
   return (
     <div className={styles.findings}>
-      {firstScan && (
+      {summary && (
         <div className={styles.header}>
           <p className={styles.lastScan}>{candidates.length > 0 ? t('wingman.scan.first.headline', { count: recommended.length }) : t('wingman.scan.first.nothing')}</p>
           {recommended.length > 0 && (

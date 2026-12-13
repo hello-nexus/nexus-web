@@ -16,7 +16,7 @@ interface ScanMarkedProps {
   onNote: (item: ScanItem, note: string) => void;
 }
 
-/** Everything the user marked known or ignored, with its note: the one place to take a mark back. */
+/** Everything the user marked marked OK, with its note: the one place to take a mark back. */
 export function ScanMarked({ items, busy, onUnmark, onNote }: ScanMarkedProps) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState<ScanItem | null>(null);
@@ -31,7 +31,7 @@ export function ScanMarked({ items, busy, onUnmark, onNote }: ScanMarkedProps) {
                 <span className={styles.rowName}>{item.name}</span>
                 {item.publisher && <span className={styles.rowPublisher}>{item.publisher}</span>}
               </span>
-              <div className={styles.badges}>{item.mark && <Badge label={t(`wingman.scan.mark.${item.mark.mark}`)} />}</div>
+              <div className={styles.badges}>{item.mark && <Badge label={t('wingman.scan.mark.known')} />}</div>
             </div>
             {item.mark?.note ? <p className={styles.what}>{item.mark.note}</p> : <p className={styles.note}>{t('wingman.scan.marked.noNote')}</p>}
             <div className={styles.actions}>

@@ -69,12 +69,14 @@ interface WingmanPageProps {
   onOpenBilling?: () => void;
   /** Opens Settings > Wingman, the only place the provider is switched. */
   onOpenSettings?: () => void;
+  /** The user changed the page tab: the host records it as a history entry so Back returns to it. */
+  onTabChange?: (subtab: string) => void;
 }
 
 const NO_DEVICES: readonly UnifiedDevice[] = [];
 
 /** The whole Wingman stream: oldest at the top, newest at the bottom, older pages load on scroll up. */
-export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVICES, tab: routeTab, onOpenBilling, onOpenSettings }: WingmanPageProps) {
+export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVICES, tab: routeTab, onOpenBilling, onOpenSettings, onTabChange }: WingmanPageProps) {
   const { t } = useTranslation();
   const { push } = useToastSafe();
   const catchUpRef = useRef<() => Promise<unknown>>(undefined);
@@ -104,7 +106,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   // The Scan tab keeps no draft or session of its own, so it sits beside the chat/widgets tab rather than in it.
   const [scanOpen, setScanOpen] = useState(() => parseWingmanSubtab(routeTab).tab === 'scan');
   // Home is the Wingman Pro landing tab: it shows until the user (or a route) picks Chat or Widgets.
-  const [leftHome, setLeftHome] = useState(() => parseWingmanSubtab(routeTab).tab !== null);
+  const [leftHome, setLeftHome] = useState(() => { const routed = parseWingmanSubtab(routeTab).tab; return routed !== null && routed !== 'home'; });
   // One draft per tab, so text typed on one tab is never wiped by the other, and an ask that resolves later
   // can restore its own text without overwriting what was typed since.
   const [drafts, setDrafts] = useState<Record<'chat' | 'widgets', string>>({ chat: '', widgets: '' });
@@ -147,6 +149,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   useEffect(() => {
     const { tab: routedTab, widgetId } = parseWingmanSubtab(routeTab);
     if (!routedTab) return;
+    if (routedTab === 'home') { setScanOpen(false); setLeftHome(false); return; }
     setScanOpen(routedTab === 'scan');
     if (routedTab !== 'scan') setTab(routedTab);
     setLeftHome(true);
@@ -344,7 +347,9 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     setScanOpen(false);
     setLeftHome(true);
     setTab('chat');
-    editDraft('chat', prompt);
+    if (prompt) editDraft('chat', prompt);
+    // A history entry, so Back returns to the Scan tab the question came from.
+    onTabChange?.('chat');
   };
 
   const clearStream = async () => {
@@ -470,6 +475,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     setScanOpen(key === 'scan');
     if (key !== 'home' && key !== 'scan') setTab(key === 'widgets' ? 'widgets' : 'chat');
     setDrawerOpen(false);
+    onTabChange?.(key);
   };
 
   if (!serviceOnline) {
