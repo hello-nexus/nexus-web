@@ -33,6 +33,11 @@ const serve = (result: ScanFindingsResult) => api.fetchScanFindings.mockResolved
 const ok = (data: ScanFindings = FIXTURE_FINDINGS): ScanFindingsResult => ({ kind: 'ok', data });
 const renderTab = (onAsk = vi.fn()) => render(<ScanTab serviceOnline nowMs={SCAN_NOW} onAsk={onAsk} />);
 const row = (name: string) => screen.getByRole('listitem', { name });
+/** Opens the row's More menu and returns the menu item by name; the secondary actions live there. */
+const menuItem = (name: string, item: string) => {
+  fireEvent.click(within(row(name)).getByRole('button', { name: 'wingman.scan.action.more' }));
+  return screen.getByRole('menuitem', { name: item });
+};
 
 beforeEach(() => {
   forgetCleanupJob();
@@ -183,8 +188,8 @@ describe('ScanTab findings', () => {
 describe('ScanTab actions', () => {
   it('marks an item as known and reads the findings again', async () => {
     renderTab();
-    const hik = within(await screen.findByRole('listitem', { name: 'HikCentral Lite' }));
-    fireEvent.click(hik.getByRole('button', { name: 'wingman.scan.action.known' }));
+    await screen.findByRole('listitem', { name: 'HikCentral Lite' });
+    fireEvent.click(menuItem('HikCentral Lite', 'wingman.scan.action.known'));
     await waitFor(() => expect(api.putScanMark).toHaveBeenCalledWith('hikvision|hikcentral lite', 'known'));
     await waitFor(() => expect(api.fetchScanFindings).toHaveBeenCalledTimes(2));
   });
@@ -206,8 +211,7 @@ describe('ScanTab actions', () => {
   it('confirms before turning startup off, and turns it back on without a prompt', async () => {
     renderTab();
     fireEvent.click(await screen.findByRole('radio', { name: /wingman\.scan\.filter\.all/ }));
-    const rust = within(row('RustDesk'));
-    fireEvent.click(rust.getByRole('switch'));
+    fireEvent.click(menuItem('RustDesk', 'wingman.scan.startup.turnOff'));
     expect(api.setScanStartup).not.toHaveBeenCalled();
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.startup.off.confirm' }));
     await waitFor(() => expect(api.setScanStartup).toHaveBeenCalledWith('purslane tech|rustdesk', false));
@@ -216,7 +220,8 @@ describe('ScanTab actions', () => {
   it('enables startup directly for an item that is switched off', async () => {
     serve(ok({ ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => (i.name === 'HikCentral Lite' ? { ...i, startupEnabled: false } : i)) }));
     renderTab();
-    fireEvent.click(within(await screen.findByRole('listitem', { name: 'HikCentral Lite' })).getByRole('switch'));
+    await screen.findByRole('listitem', { name: 'HikCentral Lite' });
+    fireEvent.click(menuItem('HikCentral Lite', 'wingman.scan.startup.turnOn'));
     await waitFor(() => expect(api.setScanStartup).toHaveBeenCalledWith('hikvision|hikcentral lite', true));
   });
 
@@ -245,9 +250,9 @@ describe('ScanTab actions', () => {
 
   it('offers one mark action that writes the known mark', async () => {
     renderTab();
-    const hik = within(await screen.findByRole('listitem', { name: 'HikCentral Lite' }));
-    expect(hik.queryByRole('button', { name: 'wingman.scan.action.ignore' })).toBeNull();
-    fireEvent.click(hik.getByRole('button', { name: 'wingman.scan.action.known' }));
+    await screen.findByRole('listitem', { name: 'HikCentral Lite' });
+    expect(within(row('HikCentral Lite')).queryByRole('button', { name: 'wingman.scan.action.ignore' })).toBeNull();
+    fireEvent.click(menuItem('HikCentral Lite', 'wingman.scan.action.known'));
     await waitFor(() => expect(api.putScanMark).toHaveBeenCalledWith('hikvision|hikcentral lite', 'known'));
   });
 
@@ -262,7 +267,8 @@ describe('ScanTab actions', () => {
   it('tells the user when an action did not work, and still reads the findings again', async () => {
     api.putScanMark.mockResolvedValue(false);
     renderTab();
-    fireEvent.click(within(await screen.findByRole('listitem', { name: 'HikCentral Lite' })).getByRole('button', { name: 'wingman.scan.action.known' }));
+    await screen.findByRole('listitem', { name: 'HikCentral Lite' });
+    fireEvent.click(menuItem('HikCentral Lite', 'wingman.scan.action.known'));
     await waitFor(() => expect(api.fetchScanFindings).toHaveBeenCalledTimes(2));
   });
 });
@@ -448,9 +454,11 @@ describe('ScanTab one job, per-item busy, waiting uninstaller', () => {
     let release: (v: boolean) => void = () => undefined;
     api.putScanMark.mockReturnValueOnce(new Promise<boolean>(resolve => { release = resolve; }));
     renderTab();
-    fireEvent.click(within(await screen.findByRole('listitem', { name: 'HikCentral Lite' })).getByRole('button', { name: 'wingman.scan.action.known' }));
-    expect(within(row('HikCentral Lite')).getByRole('button', { name: 'wingman.scan.action.known' })).toBeDisabled();
-    expect(within(row('RtkAudUService')).getByRole('button', { name: 'wingman.scan.action.known' })).toBeEnabled();
+    await screen.findByRole('listitem', { name: 'HikCentral Lite' });
+    fireEvent.click(menuItem('HikCentral Lite', 'wingman.scan.action.known'));
+    expect(menuItem('HikCentral Lite', 'wingman.scan.action.known')).toBeDisabled();
+    fireEvent.click(within(row('HikCentral Lite')).getByRole('button', { name: 'wingman.scan.action.more' }));
+    expect(menuItem('RtkAudUService', 'wingman.scan.action.known')).toBeEnabled();
     release(true);
   });
 });
