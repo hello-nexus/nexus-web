@@ -292,7 +292,7 @@ function DeviceBody({ device, controlDevice, platform, onOpenFirmware, onSection
   }
 
   if (device.curatedId === 'asus-ryujin-extreme') {
-    return <AsusRyujinExtremeDevicePage key={device.key} />;
+    return <AsusRyujinExtremeDevicePage key={device.key} onSectionNavigate={onSectionNavigate} />;
   }
 
   if (device.curatedId === 'asus-astral') {

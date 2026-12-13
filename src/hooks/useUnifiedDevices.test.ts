@@ -670,6 +670,7 @@ describe('useUnifiedDevices - Ryujin III short names', () => {
   it.each([
     ['ASUS ROG Ryujin III Extreme', 'ROG Ryujin III Extreme'],
     ['ASUS ROG Ryujin III White Edition', 'ROG Ryujin III White Edition'],
+    ['ASUS ROG Ryujin II', 'ROG Ryujin II'],
   ])('shows %s without the brand prefix', (serviceName, short) => {
     mockUseDevices.mockReturnValue({
       devices: [makeHandlerRow({ id: 'asus-ryujin-extreme', name: serviceName, category: 'cooler', connected: true })],
