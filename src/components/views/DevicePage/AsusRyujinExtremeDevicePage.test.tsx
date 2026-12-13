@@ -215,11 +215,11 @@ describe('AsusRyujinExtremeDevicePage', () => {
     expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeImage' })).toBeInTheDocument();
   });
 
-  it('a Ryujin II renders its model title and cooling link with no screen controls', async () => {
+  it('a Ryujin II renders its model title and cooling link with no screen controls before display poll resolves', async () => {
     const onNavigate = vi.fn();
-    mockGet.mockResolvedValue({ ...base, model: 'ryujin2', screenMode: 'default' });
+    mockGet.mockResolvedValue(null);
     await act(async () => {
-      render(<AsusRyujinExtremeDevicePage onSectionNavigate={onNavigate} />);
+      render(<AsusRyujinExtremeDevicePage initialModel="ryujin2" onSectionNavigate={onNavigate} />);
     });
     expect(ryujinModelTitle('ryujin2')).toBe('ROG Ryujin II');
     expect(ryujinModelTitle('white')).toBe('ROG Ryujin III White Edition');

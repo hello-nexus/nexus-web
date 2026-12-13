@@ -292,7 +292,12 @@ function DeviceBody({ device, controlDevice, platform, onOpenFirmware, onSection
   }
 
   if (device.curatedId === 'asus-ryujin-extreme') {
-    return <AsusRyujinExtremeDevicePage key={device.key} onSectionNavigate={onSectionNavigate} />;
+    const initialModel = device.shortName === 'ROG Ryujin II'
+      ? 'ryujin2'
+      : device.shortName === 'ROG Ryujin III White Edition'
+        ? 'white'
+        : undefined;
+    return <AsusRyujinExtremeDevicePage key={device.key} initialModel={initialModel} onSectionNavigate={onSectionNavigate} />;
   }
 
   if (device.curatedId === 'asus-astral') {

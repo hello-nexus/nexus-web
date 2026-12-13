@@ -62,16 +62,19 @@ export function ryujinModelTitle(model: RyujinDisplayState['model']): string {
 }
 
 interface AsusRyujinExtremeDevicePageProps {
+  initialModel?: RyujinDisplayState['model'];
   onSectionNavigate?: (section: string) => void;
 }
 
 /** The ROG Ryujin III Extreme, White Edition, and Ryujin II page. Pump and fans live on the Cooling page. */
-export function AsusRyujinExtremeDevicePage({ onSectionNavigate }: AsusRyujinExtremeDevicePageProps = {}) {
+export function AsusRyujinExtremeDevicePage({ initialModel, onSectionNavigate }: AsusRyujinExtremeDevicePageProps = {}) {
   const { t } = useTranslation();
   const { push } = useToast();
   const { numberFormat } = useUnitPrefs();
   const [state, setState] = useState<RyujinDisplayState | null>(null);
-  useReportDeviceWaiting(state === null || !state.isConnected);
+  const model = state?.model ?? initialModel;
+  const ryujin2 = model === 'ryujin2';
+  useReportDeviceWaiting(!ryujin2 && (state === null || !state.isConnected));
   // After a pick the service has not reported progress yet; the fast poll starts at once instead of waiting a slow cycle.
   const [awaitingUpload, setAwaitingUpload] = useState(false);
   // Fetch order, so a state read before the pick cannot end the wait for the new upload's first report.
@@ -175,10 +178,9 @@ export function AsusRyujinExtremeDevicePage({ onSectionNavigate }: AsusRyujinExt
   }, [push, t]);
 
   const ready = state !== null && state.isConnected;
-  const ryujin2 = state?.model === 'ryujin2';
   // The White Edition has no hardware-monitor screen and no rotation setting: brightness and a stored GIF only.
-  const white = state?.model === 'white';
-  const title = ryujinModelTitle(state?.model);
+  const white = model === 'white';
+  const title = ryujinModelTitle(model);
   const sensorCount = state?.sensorCount === 2 ? 2 : 3;
   const sensorOptions = (state?.availableSensors ?? [])
     .filter(id => id in SENSOR_LABEL_KEYS)
