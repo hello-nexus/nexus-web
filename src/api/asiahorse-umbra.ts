@@ -48,6 +48,7 @@ export interface UmbraEffectSpec {
 
 export interface UmbraState {
   isConnected: boolean;
+  model?: string;
   deviceId?: string;
   firmware?: string;
   lighting: UmbraLighting;

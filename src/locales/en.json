@@ -788,7 +788,7 @@
   "devices.asiahorse-umbra.modeMergeHint": "All ports play as one continuous strip.",
   "devices.asiahorse-umbra.modeSync": "Sync",
   "devices.asiahorse-umbra.modeSyncHint": "Every port plays the same effect.",
-  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra V2 not connected",
+  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra not connected",
   "devices.asiahorse-umbra.order": "Order",
   "devices.asiahorse-umbra.port": "Port",
   "devices.asiahorse-umbra.portChip": "{port} ({leds})",

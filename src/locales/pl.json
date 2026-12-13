@@ -796,7 +796,7 @@
   "devices.asiahorse-umbra.modeMergeHint": "Wszystkie porty działają jako jedna ciągła taśma.",
   "devices.asiahorse-umbra.modeSync": "Synchroniczny",
   "devices.asiahorse-umbra.modeSyncHint": "Wszystkie porty odtwarzają ten sam efekt.",
-  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra V2 nie jest połączony",
+  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra nie jest połączony",
   "devices.asiahorse-umbra.order": "Kolejność",
   "devices.asiahorse-umbra.port": "Port",
   "devices.asiahorse-umbra.portChip": "{port} ({leds})",

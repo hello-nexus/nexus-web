@@ -788,7 +788,7 @@
   "devices.asiahorse-umbra.modeMergeHint": "Tous les ports forment une seule bande continue.",
   "devices.asiahorse-umbra.modeSync": "Synchronisé",
   "devices.asiahorse-umbra.modeSyncHint": "Tous les ports jouent le même effet.",
-  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra V2 non connecté",
+  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra non connecté",
   "devices.asiahorse-umbra.order": "Ordre",
   "devices.asiahorse-umbra.port": "Port",
   "devices.asiahorse-umbra.portChip": "{port} ({leds})",

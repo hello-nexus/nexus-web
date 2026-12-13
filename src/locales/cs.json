@@ -796,7 +796,7 @@
   "devices.asiahorse-umbra.modeMergeHint": "Všechny porty hrají jako jeden souvislý pásek.",
   "devices.asiahorse-umbra.modeSync": "Synchronizace",
   "devices.asiahorse-umbra.modeSyncHint": "Všechny porty přehrávají stejný efekt.",
-  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra V2 není připojen",
+  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra není připojen",
   "devices.asiahorse-umbra.order": "Pořadí",
   "devices.asiahorse-umbra.port": "Port",
   "devices.asiahorse-umbra.portChip": "{port} ({leds})",

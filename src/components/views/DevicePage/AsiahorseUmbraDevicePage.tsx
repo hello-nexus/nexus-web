@@ -207,8 +207,8 @@ export function AsiahorseUmbraDevicePage({ onSectionNavigate }: AsiahorseUmbraDe
   if (connection === 'disconnected') {
     return (
       <div className={styles.page}>
-        {/* eslint-disable-next-line i18next/no-literal-string -- brand + model name */}
-        <ViewHeader title="Asiahorse Umbra V2" />
+        {/* eslint-disable-next-line i18next/no-literal-string -- brand + product name */}
+        <ViewHeader title="Asiahorse Umbra" />
         <div className={`${styles.pageBody} pageBody`}>
           <EmptyState icon={<Unplug size={40} />} title={t('devices.asiahorse-umbra.notConnected')} />
         </div>
@@ -272,8 +272,8 @@ export function AsiahorseUmbraDevicePage({ onSectionNavigate }: AsiahorseUmbraDe
     <div className={styles.page}>
       <div className={own.visuallyHidden} role="status" aria-live="polite">{announcement}</div>
       <ViewHeader
-        // eslint-disable-next-line i18next/no-literal-string -- brand + model name
-        title="Asiahorse Umbra V2"
+        // eslint-disable-next-line i18next/no-literal-string -- brand + product name fallback
+        title={state?.model || 'Asiahorse Umbra'}
         tabs={tabs}
         activeTab={tab}
         onTabChange={key => setTab(key as UmbraTab)}

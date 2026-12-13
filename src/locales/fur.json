@@ -788,7 +788,7 @@
   "devices.asiahorse-umbra.modeMergeHint": "Dutis lis puartis a funzionin come une sole strisse continue.",
   "devices.asiahorse-umbra.modeSync": "Sincronizât",
   "devices.asiahorse-umbra.modeSyncHint": "Dutis lis puartis a zuin il stes efiet.",
-  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra V2 no connetût",
+  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra no connetût",
   "devices.asiahorse-umbra.order": "Ordin",
   "devices.asiahorse-umbra.port": "Puarte",
   "devices.asiahorse-umbra.portChip": "{port} ({leds})",

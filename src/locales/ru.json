@@ -796,7 +796,7 @@
   "devices.asiahorse-umbra.modeMergeHint": "Все порты работают как одна непрерывная лента.",
   "devices.asiahorse-umbra.modeSync": "Синхронный",
   "devices.asiahorse-umbra.modeSyncHint": "Все порты воспроизводят один и тот же эффект.",
-  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra V2 не подключен",
+  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra не подключен",
   "devices.asiahorse-umbra.order": "Порядок",
   "devices.asiahorse-umbra.port": "Порт",
   "devices.asiahorse-umbra.portChip": "{port} ({leds})",

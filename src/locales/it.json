@@ -788,7 +788,7 @@
   "devices.asiahorse-umbra.modeMergeHint": "Tutte le porte funzionano come un'unica striscia continua.",
   "devices.asiahorse-umbra.modeSync": "Sincrono",
   "devices.asiahorse-umbra.modeSyncHint": "Tutte le porte riproducono lo stesso effetto.",
-  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra V2 non connesso",
+  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra non connesso",
   "devices.asiahorse-umbra.order": "Ordine",
   "devices.asiahorse-umbra.port": "Porta",
   "devices.asiahorse-umbra.portChip": "{port} ({leds})",

@@ -788,7 +788,7 @@
   "devices.asiahorse-umbra.modeMergeHint": "所有連接埠作為一條連續燈條播放。",
   "devices.asiahorse-umbra.modeSync": "同步",
   "devices.asiahorse-umbra.modeSyncHint": "所有連接埠播放相同的效果。",
-  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra V2 未連線",
+  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra 未連線",
   "devices.asiahorse-umbra.order": "順序",
   "devices.asiahorse-umbra.port": "連接埠",
   "devices.asiahorse-umbra.portChip": "{port}（{leds}）",

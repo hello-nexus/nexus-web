@@ -788,7 +788,7 @@
   "devices.asiahorse-umbra.modeMergeHint": "Alle poorten spelen als één doorlopende strip.",
   "devices.asiahorse-umbra.modeSync": "Synchroon",
   "devices.asiahorse-umbra.modeSyncHint": "Elke poort speelt hetzelfde effect.",
-  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra V2 niet verbonden",
+  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra niet verbonden",
   "devices.asiahorse-umbra.order": "Volgorde",
   "devices.asiahorse-umbra.port": "Poort",
   "devices.asiahorse-umbra.portChip": "{port} ({leds})",
