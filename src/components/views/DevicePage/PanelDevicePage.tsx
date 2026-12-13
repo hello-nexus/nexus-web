@@ -34,6 +34,7 @@ import {
 import { findWidgetById } from '../../../panel/engine/panelLayoutHelpers';
 import { takePanelEditorTarget, type PanelEditorTarget } from '../../../panel/engine/panelEditorLink';
 import { resolveWidgetsLocked } from '../../../panel/engine/widgetLock';
+import { fitToSpaceActive, panelFitToSpaceAvailable } from '../../../panel/engine/fitToSpace';
 import { recordWidgetSizeOf } from '../../../panel/engine/recordWidgetSize';
 import { percentAtTrackIndex, stopForWidgetSize, trackIndexOfPercent, widgetSizeStops as widgetSizeStops_, widgetSizeTrackStops } from '../../../panel/engine/widgetSizeStops';
 import { monitorGridCapacity, recordCanvasOf } from '../../../panel/engine/recordCanvas';
@@ -703,7 +704,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       panelEnd.set(device.id, { ...panelEnd.get(device.id), theme: key });
     },
   }), [device.id]);
-  const panelTheme = usePanelTheme(panelRecord, editingDeviceId, true, true, themeHistory);
+  const panelTheme = usePanelTheme(panelRecord, editingDeviceId, true, true, themeHistory, recordFamily);
   const theme = panelTheme.theme;
   const { getSettledTheme, restoreTheme, restoreTemplate, getTemplateState } = panelTheme;
   // Our own commits move the settled theme; the read that echoes them must not look like someone else's.
@@ -826,7 +827,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       if (match?.capabilities?.orientation) setOrientation(normalizeOrientation(match.capabilities.orientation));
       setRecordTouch(match?.capabilities?.touch);
       const loaded = layoutSurfaceOf(match, match?.capabilities?.touch ?? device?.capabilities.touch);
-      const savedLayout = match?.layout ?? defaultLayoutForSurface(loaded.surface);
+      const savedLayout = match?.layout ?? defaultLayoutForSurface(loaded.surface, match?.capabilities?.family ?? device?.family);
       if (match?.layout) {
         // A layout written while this page was closed is not the one the kept history ended on.
         const ended = panelEnd.get(device.id)?.layout;
@@ -845,7 +846,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       if (!isXeneonEdgePanel) setResettingHardware(false);
     }).catch(() => { if (!cancelled) { setLoaded(true); setResettingHardware(false); } });
     return () => { cancelled = true; };
-  }, [glassSurface, layoutSurfaceOf, supportsDisplayControls, isQSeries, isXeneonEdgePanel, boundRecordId, isSimulated, device?.capabilities.touch, settingsRefreshNonce, device.id, setKnownLayout]);
+  }, [glassSurface, layoutSurfaceOf, supportsDisplayControls, isQSeries, isXeneonEdgePanel, boundRecordId, isSimulated, device?.capabilities.touch, device?.family, settingsRefreshNonce, device.id, setKnownLayout]);
 
   const pushBrightness = (value: number) => {
     setBrightness(value);
@@ -1004,9 +1005,9 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       // A layout that is not the one this page last read or wrote came from the service, the panel or another window.
       if (record.layout && knownLayoutRef.current && layoutEditsDiffer(knownLayoutRef.current, record.layout)) resetHistoryRef.current();
       if (record.layout) setKnownLayout(record.layout);
-      setLayout(normalizePanelLayout(record.layout ?? defaultLayoutForSurface(synced.surface), synced.surface, synced.touch, synced.forcedGrid, !!record.displayId, synced.transposedTile));
+      setLayout(normalizePanelLayout(record.layout ?? defaultLayoutForSurface(synced.surface, record.capabilities?.family ?? device?.family), synced.surface, synced.touch, synced.forcedGrid, !!record.displayId, synced.transposedTile));
     }).catch(() => {});
-  }, [editingDeviceId, glassSurface, glassTouch, layoutSurfaceOf, setKnownLayout]);
+  }, [editingDeviceId, glassSurface, glassTouch, layoutSurfaceOf, setKnownLayout, device?.family]);
 
   // Every broadcast-driven read goes through this. A write of ours in flight
   // must defer rather than apply, or the echo reverts a controlled field
@@ -1661,6 +1662,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
 
   const showQseriesUnresponsive = showDisconnected
     && !!qseriesLinkState?.usbPresent && !qseriesLinkState.adbOnline && !qseriesLinkState.hostRebootPending;
+  const qseriesUnauthorized = showQseriesUnresponsive && !!qseriesLinkState?.adbUnauthorized;
   const showQseriesNeedsHostReboot = showDisconnected
     && !!qseriesLinkState?.usbPresent && !qseriesLinkState.adbOnline && qseriesLinkState.hostRebootPending;
 
@@ -1713,8 +1715,8 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       ) : showQseriesUnresponsive ? (
         <EmptyState
           icon={<Unplug size={48} />}
-          title={t('devices.qseries.unresponsive.title')}
-          hint={t('devices.qseries.unresponsive.hint')}
+          title={t(qseriesUnauthorized ? 'devices.qseries.unauthorized.title' : 'devices.qseries.unresponsive.title')}
+          hint={t(qseriesUnauthorized ? 'devices.qseries.unauthorized.hint' : 'devices.qseries.unresponsive.hint')}
           action={
             <div className={styles.emptyActions}>
               <Button type="button" tone="accent" loading={repairingQseriesLink} onClick={() => { void repairQseriesLinkNow(); }}>
@@ -1770,6 +1772,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                 themeMode={desktopResolvedThemeMode}
                 themeStyle={panelPreviewThemeStyle}
                 skinAttrs={panelPreviewSkinAttrs}
+                fitToSpace={fitToSpaceActive(surface, theme.fitToSpace)}
                 docked={dockPreview}
                 onBack={() => setConfiguringWidgetId(null)}
                 onUpdate={handleUpdateWidgetConfig}
@@ -1885,6 +1888,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                             onWidgetOpacityPreview={panelTheme.previewWidgetOpacity}
                             onWidgetOpacityCommit={panelTheme.commitWidgetOpacity}
                             onWidgetLabelsCommit={panelTheme.commitWidgetLabels}
+                            onFitToSpaceCommit={panelFitToSpaceAvailable(surface) ? panelTheme.commitFitToSpace : undefined}
                             onWidgetPaddingPreview={panelTheme.previewWidgetPadding}
                             onWidgetPaddingCommit={panelTheme.commitWidgetPadding}
                             onTextColorModeCommit={panelTheme.commitTextColorMode}
@@ -2424,6 +2428,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                 // The simulator takes its surface once, at init: a Widget size change remounts it.
                 key={surface}
                 surface={surface}
+                family={recordFamily}
                 captureRef={embedFrameRef}
                 layout={layout}
                 theme={theme}
@@ -2603,6 +2608,8 @@ interface InlineWidgetSettingsProps {
   forcedGrid?: ForcedGrid;
   transposedTile?: boolean;
   themeMode?: 'dark' | 'light';
+  // The panel's Fit to space, so the preview tile is sized like the live one.
+  fitToSpace?: boolean;
   // Panel accent vars injected onto the preview root so the widget preview
   // highlights in the panel's accent, not the desktop chrome's.
   themeStyle?: CSSProperties;
@@ -2623,7 +2630,7 @@ interface InlineWidgetSettingsProps {
   onSectionNavigate?: (section: string) => void;
 }
 
-function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, transposedTile = false, themeMode = 'dark', themeStyle, skinAttrs, docked, onBack, onUpdate, onResize, onRemove, initialDeckKey, immersiveOnLoadAvailable = false, immersiveOnLoad = false, onImmersiveOnLoadChange, onSectionNavigate }: InlineWidgetSettingsProps) {
+function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, transposedTile = false, themeMode = 'dark', themeStyle, skinAttrs, fitToSpace = false, docked, onBack, onUpdate, onResize, onRemove, initialDeckKey, immersiveOnLoadAvailable = false, immersiveOnLoad = false, onImmersiveOnLoadChange, onSectionNavigate }: InlineWidgetSettingsProps) {
   const { t } = useTranslation();
   const def = lookupApp(widget.type);
   const widgetLabel = def ? (t(def.meta.i18nKey) || widget.type) : widget.type;
@@ -2721,6 +2728,7 @@ function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, transp
                 className={`panel-root ${usesSlotSelection ? styles.inlineSettingsPreviewRootInteractive : styles.inlineSettingsPreviewRoot}`}
                 {...skinAttrs}
                 data-theme={themeMode}
+                data-fit-to-space={fitToSpace ? 'true' : undefined}
                 style={{ ...themeStyle, width: previewW, height: previewH, ...(fit.scale < 1 ? { transform: `scale(${fit.scale})`, transformOrigin: 'top left' } : {}) }}
               >
                 <div className={`panel-card ${styles.inlineSettingsPreviewCard}`} data-size={widget.size} data-widget-type={widget.type}>

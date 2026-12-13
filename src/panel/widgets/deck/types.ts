@@ -36,8 +36,8 @@ export type DeckNexusOp =
   | 'fanProfile' | 'coolingPreset' | 'displayPreset'
   | 'y70Power' | 'y70Brightness' | 'y70Rotation'
   | 'tryxSource' | 'deviceSetting'
-  // Global hotkey ops; toggleWindow and perfOverlayToggle are service-only (see SERVICE_ONLY_NEXUS_OPS).
-  | 'toggleWindow' | 'perfOverlayToggle' | 'lightingPowerToggle' | 'lightingBrightnessStep';
+  // Global hotkey ops; toggleWindow and the perfOverlay ops are service-only (see SERVICE_ONLY_NEXUS_OPS).
+  | 'toggleWindow' | 'perfOverlayToggle' | 'perfOverlayNextPreset' | 'lightingPowerToggle' | 'lightingBrightnessStep';
 
 /** rgbEffect targets one of the lighting page's three live modes. */
 export type DeckLightingMode = 'animate' | 'gif' | 'screen';
@@ -151,7 +151,11 @@ export type DeckAction =
     }
   // Full native audio playback - see the service's AudioFilePlayer. volume is
   // 0-100; absent means the platform default.
-  | { type: 'playAudio'; path: string; volume?: number };
+  | { type: 'playAudio'; path: string; volume?: number }
+  // Soundpad (Windows) over its remote-control pipe. soundIndex is 1-based in
+  // Soundpad's "All sounds" list; path is that sound's file, so the service
+  // re-finds a sound whose index shifted.
+  | { type: 'soundpad'; op: 'play' | 'stop'; soundIndex?: number; path?: string };
 
 export type DeckActionType = DeckAction['type'];
 

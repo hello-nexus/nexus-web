@@ -67,10 +67,11 @@ describe('normalizePanelWidgetPadding', () => {
     expect(normalizePanelWidgetPadding(Number.NaN)).toBe(100);
   });
 
-  it('clamps to 0-100 and snaps to the slider step', () => {
+  it('clamps to the slider range and snaps to the slider step', () => {
     expect(normalizePanelWidgetPadding(0)).toBe(0);
     expect(normalizePanelWidgetPadding(-5)).toBe(0);
-    expect(normalizePanelWidgetPadding(140)).toBe(100);
+    expect(normalizePanelWidgetPadding(140)).toBe(150);
+    expect(normalizePanelWidgetPadding(300)).toBe(200);
     // Records from the 1%-step slider read as a value the slider can show.
     expect(normalizePanelWidgetPadding(45)).toBe(50);
     expect(normalizePanelWidgetPadding(37)).toBe(25);

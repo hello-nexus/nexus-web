@@ -72,14 +72,34 @@ export function Tabs({ tabs, activeKey, onChange, disabled, ariaLabel = 'Tabs', 
   const { t } = useTranslation();
   const hostRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const arrowsRef = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState<OverflowEdges>({ overflow: false, atStart: true, atEnd: true });
   const navClass = classNames(styles.tabs, fullWidth && styles.fullWidth);
 
   const measure = useCallback(() => {
     const el = scrollerRef.current;
     if (!el) return;
-    const next = computeEdges(el.scrollLeft, el.scrollWidth, el.clientWidth, hostRef.current?.clientWidth);
+    const host = hostRef.current;
+    let hostWidth = host?.clientWidth;
+    // Judge the fit with the arrows hidden: they widen the host's flex basis and would flip their own visibility.
+    const arrows = arrowsRef.current;
+    if (host && arrows && hostWidth !== undefined && el.scrollWidth - hostWidth <= 1) {
+      const scrollLeft = el.scrollLeft;
+      arrows.style.display = 'none';
+      hostWidth = host.clientWidth;
+      arrows.style.display = '';
+      if (el.scrollLeft !== scrollLeft) el.scrollLeft = scrollLeft;
+    }
+    const next = computeEdges(el.scrollLeft, el.scrollWidth, el.clientWidth, hostWidth);
     setEdges(prev => (prev.overflow === next.overflow && prev.atStart === next.atStart && prev.atEnd === next.atEnd ? prev : next));
+  }, []);
+
+  // A scroll changes no width, and the hidden-arrows measure above would clamp scrollLeft and cut a smooth scroll short.
+  const measureScroll = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const next = computeEdges(el.scrollLeft, el.scrollWidth, el.clientWidth);
+    setEdges(prev => (prev.atStart === next.atStart && prev.atEnd === next.atEnd ? prev : { ...prev, atStart: next.atStart, atEnd: next.atEnd }));
   }, []);
 
   const revealActive = useCallback(() => {
@@ -125,7 +145,7 @@ export function Tabs({ tabs, activeKey, onChange, disabled, ariaLabel = 'Tabs', 
   } : {};
   return (
     <div ref={hostRef} className={classNames(styles.host, fullWidth && styles.hostFull, className)}>
-      <div ref={scrollerRef} className={styles.scroller} onScroll={measure}>
+      <div ref={scrollerRef} className={styles.scroller} onScroll={measureScroll}>
     <nav className={navClass} role="tablist" aria-label={ariaLabel}>
       {tabs.map(tab => {
         const isActive = tab.key === activeKey;
@@ -187,7 +207,7 @@ export function Tabs({ tabs, activeKey, onChange, disabled, ariaLabel = 'Tabs', 
     </nav>
       </div>
       {edges.overflow && (
-        <div className={styles.arrows}>
+        <div ref={arrowsRef} className={styles.arrows}>
           <Button size="sm" tone="ghost" icon={<ChevronLeft size={16} />} aria-label={t('common.tabs.scrollLeft')} disabled={edges.atStart} onClick={() => scrollBy(-1)} />
           <Button size="sm" tone="ghost" icon={<ChevronRight size={16} />} aria-label={t('common.tabs.scrollRight')} disabled={edges.atEnd} onClick={() => scrollBy(1)} />
         </div>

@@ -349,11 +349,12 @@ describe('HotkeysTab', () => {
     expect(sent.id).toMatch(/^custom:/);
   });
 
-  it('offers the performance overlay toggle only when the service runs on Windows', async () => {
+  it('offers the performance overlay toggle and next preset only when the service runs on Windows', async () => {
     const { unmount } = render(<HotkeysTab serviceOnline />);
     fireEvent.click(screen.getByRole('button', { name: 'hotkeys.addButton' }));
     fireEvent.click(await screen.findByLabelText('panel.settings.deck.nexusOp'));
     expect(screen.queryByText('panel.settings.deck.nexus.perfOverlayToggle')).not.toBeInTheDocument();
+    expect(screen.queryByText('panel.settings.deck.nexus.perfOverlayNextPreset')).not.toBeInTheDocument();
     unmount();
 
     current = state([win()], { platform: 'windows' });
@@ -361,6 +362,7 @@ describe('HotkeysTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'hotkeys.addButton' }));
     fireEvent.click(await screen.findByLabelText('panel.settings.deck.nexusOp'));
     expect(await screen.findByText('panel.settings.deck.nexus.perfOverlayToggle')).toBeInTheDocument();
+    expect(screen.getByText('panel.settings.deck.nexus.perfOverlayNextPreset')).toBeInTheDocument();
   });
 
   it('blocks adding a duplicate combo with an inline message', async () => {

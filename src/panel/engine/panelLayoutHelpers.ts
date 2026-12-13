@@ -52,7 +52,7 @@ export function widgetOpenTab(widget: Pick<PanelWidget, 'type'> & Partial<Pick<P
 export function appRouteForWidget(widget: Pick<PanelWidget, 'id' | 'type'> & Partial<Pick<PanelWidget, 'config'>>, recordId?: string, deckKey?: PanelEditorTarget['deckKey']): string | null {
   const { type } = widget;
   if (type === 'deck') return recordId ? panelEditorRoute({ recordId, widgetId: widget.id, deckKey }) : null;
-  if (type === 'displays') return '/system/devices/displays';
+  if (type === 'displays') return '/system/hardware/displays';
   if (!isDashboardClickthroughType(type)) return null;
   // An SDK app type carries a colon, which the open-app route rejects; useRoute maps /system/app/<id> back.
   const appId = marketplaceIdFromType(type);

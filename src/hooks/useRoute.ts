@@ -31,6 +31,23 @@ const VALID_SECTIONS: readonly string[] = ['system'];
 /** Lives at /store rather than /system/store; still a 'system' section view internally. */
 const STORE_VIEW = 'store';
 
+// A view whose URL segment differs from its id: the service owns GET /system/devices,
+// so a window opened or reloaded there would load the API, not the page.
+const URL_SEGMENT_BY_VIEW: Readonly<Record<string, string>> = { devices: 'hardware' };
+/** The path segment a view id is served at under /system. */
+export function urlSegmentForView(view: string): string {
+  return URL_SEGMENT_BY_VIEW[view] ?? view;
+}
+
+const VIEW_BY_URL_SEGMENT: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(URL_SEGMENT_BY_VIEW).map(([view, segment]) => [segment, view]),
+);
+
+/** The view id a /system path segment opens. */
+export function viewForUrlSegment(segment: string): string {
+  return VIEW_BY_URL_SEGMENT[segment] ?? segment;
+}
+
 function isSection(s: string): s is Section {
   return VALID_SECTIONS.includes(s);
 }
@@ -73,6 +90,9 @@ function parsePath(): Route {
 // Advanced tab was dissolved into General and Privacy & Data, so old
 // bookmarks to it land on the General tab (the settings default) instead.
 function normalizeSystemRoute(route: Route): Route {
+  if (route.section === 'system' && route.view && VIEW_BY_URL_SEGMENT[route.view]) {
+    return normalizeSystemRoute({ ...route, view: VIEW_BY_URL_SEGMENT[route.view] });
+  }
   if (route.section === 'system' && route.view === 'displays') {
     return { ...route, view: 'devices', subtab: 'displays' };
   }
@@ -98,7 +118,7 @@ function buildPath(section: Section, view?: string | null, subtab?: string | nul
   }
   let path = `/${section}`;
   if (view) {
-    path += `/${view}`;
+    path += `/${urlSegmentForView(view)}`;
     if (subtab) {
       path += `/${subtab}`;
     }

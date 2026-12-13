@@ -132,11 +132,13 @@ describe('NexusFields - the performance overlay toggle needs a Windows host', ()
   it('offers it on a physical deck when the service runs on Windows', async () => {
     await openOpsOn('windows');
     expect(await screen.findByText('panel.settings.deck.nexus.perfOverlayToggle')).toBeInTheDocument();
+    expect(screen.getByText('panel.settings.deck.nexus.perfOverlayNextPreset')).toBeInTheDocument();
   });
 
   it('hides it when the service runs on macOS', async () => {
     await openOpsOn('macos');
     expect(screen.queryByText('panel.settings.deck.nexus.perfOverlayToggle')).not.toBeInTheDocument();
+    expect(screen.queryByText('panel.settings.deck.nexus.perfOverlayNextPreset')).not.toBeInTheDocument();
   });
 });
 
@@ -1108,6 +1110,54 @@ describe('DeckKeyInspector - weather action', () => {
     render(<Harness initialSlots={[{ action: { type: 'weather', units: 'auto' } }]} surface="y70" />);
     expect(screen.queryByPlaceholderText('panel.widget.weather.settings.searchLocation')).toBeNull();
     expect(screen.getByText('common.desktopOnly')).toBeInTheDocument();
+  });
+});
+
+describe('DeckKeyInspector - soundpad action', () => {
+  const sounds = {
+    state: 'ready',
+    sounds: [
+      { index: 1, title: 'Air horn', url: 'C:\\s\\horn.mp3' },
+      { index: 2, title: 'Bruh', url: 'C:\\s\\bruh.wav' },
+    ],
+  };
+
+  async function renderOn(platform: string, slots: DeckSlot[] = [{}]) {
+    vi.mocked(pingService).mockResolvedValue({ platform } as Awaited<ReturnType<typeof pingService>>);
+    renderInspector(slots);
+    await waitFor(() => expect(pingService).toHaveBeenCalled());
+    await act(async () => {});
+  }
+
+  afterEach(() => {
+    vi.mocked(pingService).mockReset();
+    vi.mocked(pingService).mockResolvedValue(null);
+    vi.mocked(fetchService).mockReset();
+    vi.mocked(fetchService).mockResolvedValue(null);
+  });
+
+  it('is offered only when the service runs on Windows', async () => {
+    await renderOn('windows');
+    expect(screen.getByRole('option', { name: 'panel.settings.deck.action.soundpad' })).toBeInTheDocument();
+  });
+
+  it('is not offered on a macOS host', async () => {
+    await renderOn('macos');
+    expect(screen.queryByRole('option', { name: 'panel.settings.deck.action.soundpad' })).not.toBeInTheDocument();
+  });
+
+  it('lists Soundpad sounds and binds the picked one by index and file', async () => {
+    vi.mocked(fetchService).mockImplementation(async (path: string) => (path === '/system/soundpad/sounds' ? sounds : null) as never);
+    await renderOn('windows', [{ action: { type: 'soundpad', op: 'play' } }]);
+    fireEvent.click(await screen.findByLabelText('panel.settings.deck.soundpad.sound'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Bruh' }));
+    await waitFor(() => expect(screen.getByLabelText('panel.settings.deck.soundpad.sound')).toHaveTextContent('Bruh'));
+  });
+
+  it('says so when Soundpad is not running', async () => {
+    vi.mocked(fetchService).mockImplementation(async (path: string) => (path === '/system/soundpad/sounds' ? { state: 'notRunning', sounds: [] } : null) as never);
+    await renderOn('windows', [{ action: { type: 'soundpad', op: 'play' } }]);
+    expect(await screen.findByText('panel.settings.deck.soundpad.notRunning')).toBeInTheDocument();
   });
 });
 

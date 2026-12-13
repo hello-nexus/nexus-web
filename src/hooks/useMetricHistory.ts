@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchMonitoringHistory, type MetricHistoryFetchResult, type MetricHistoryQuery, type MetricHistoryResponse, type MetricHistorySeries } from '../api/monitoringHistory';
+import { fetchMonitoringHistory, getMonitoringRetentionDays, isMonitoringRetentionKnown, type MetricHistoryFetchResult, type MetricHistoryQuery, type MetricHistoryResponse, type MetricHistorySeries } from '../api/monitoringHistory';
 import { MonitoringHistoryCache, sliceToWindow } from '../lib/monitoringHistoryCache';
 import { useMultiplex, useTopicCallback } from './useMultiplexSocket';
 import {
@@ -80,6 +80,9 @@ export interface UseMetricHistoryResult {
   mocked: boolean;
   supported: boolean;
   retentionDays: number;
+  /** True once the retention is known (cached from an earlier response or
+   *  reported by this hook's own); until then retentionDays is the legacy fallback. */
+  retentionKnown: boolean;
   /** The current chart window's actual point spacing in seconds, as reported
    *  by the most recent viewport response - null before the first response
    *  lands. Drives the hover tooltip's time-label granularity (seconds
@@ -229,7 +232,8 @@ export function useMetricHistory(
   const [silhouette, setSilhouette] = useState<MetricHistorySeries[]>([]);
   const [series, setSeries] = useState<MetricHistorySeries[]>([]);
   const [supported, setSupported] = useState(true);
-  const [retentionDays, setRetentionDays] = useState(7);
+  const [retentionDays, setRetentionDays] = useState(getMonitoringRetentionDays);
+  const [retentionKnown, setRetentionKnown] = useState(isMonitoringRetentionKnown);
   const retentionDaysRef = useRef(retentionDays);
   useEffect(() => { retentionDaysRef.current = retentionDays; }, [retentionDays]);
   const [loading, setLoading] = useState(true);
@@ -360,6 +364,7 @@ export function useMetricHistory(
         setSilhouette(result.data.series);
         setSupported(result.data.supported);
         setRetentionDays(result.data.retentionDays);
+        setRetentionKnown(true);
         setMocked(result.mocked);
         setError(false);
         bumpNow(result.data.series);
@@ -485,6 +490,7 @@ export function useMetricHistory(
         fineSnapshotRef.current = result.data.series;
         setSupported(result.data.supported);
         setRetentionDays(result.data.retentionDays);
+        setRetentionKnown(true);
         setStepSeconds(result.data.stepSeconds);
         setMocked(result.mocked);
         setError(false);
@@ -845,6 +851,7 @@ export function useMetricHistory(
     mocked,
     supported,
     retentionDays,
+    retentionKnown,
     stepSeconds,
     viewportGeneration,
     setRange,

@@ -135,6 +135,7 @@ describe('executeDeckAction → REST', () => {
   it('toggling the performance overlay has no route from a touch widget', async () => {
     postService.mockClear();
     await executeDeckAction({ type: 'nexus', action: { op: 'perfOverlayToggle' } });
+    await executeDeckAction({ type: 'nexus', action: { op: 'perfOverlayNextPreset' } });
     expect(postService).not.toHaveBeenCalled();
   });
   it('nexus lighting effect, Animation mode, starts the named effect', async () => {
@@ -282,6 +283,24 @@ describe('executeDeckAction → playAudio', () => {
   it('passes an undefined volume through unchanged (server-side default)', async () => {
     await executeDeckAction({ type: 'playAudio', path: '/tmp/boop.wav' });
     expect(postService).toHaveBeenCalledWith('/system/audio/play', { path: '/tmp/boop.wav', volume: undefined });
+  });
+});
+
+describe('executeDeckAction → soundpad', () => {
+  beforeEach(() => { postService.mockClear(); });
+
+  it('posts the bound index and file to the Soundpad play route', async () => {
+    await executeDeckAction({ type: 'soundpad', op: 'play', soundIndex: 4, path: 'C:\\s\\horn.mp3' });
+    expect(postService).toHaveBeenCalledWith('/system/soundpad/play', { index: 4, path: 'C:\\s\\horn.mp3' });
+  });
+
+  it('posts stop to the Soundpad stop route', async () => {
+    await executeDeckAction({ type: 'soundpad', op: 'stop' });
+    expect(postService).toHaveBeenCalledWith('/system/soundpad/stop', {});
+  });
+
+  it('is not privileged, so a panel runs it directly', () => {
+    expect(isPrivilegedDeckAction({ type: 'soundpad', op: 'play', soundIndex: 1 })).toBe(false);
   });
 });
 

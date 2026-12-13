@@ -189,6 +189,37 @@
 
 // ---------- Game detail ----------
 
+.captureCol {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.captureActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.reportCharts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.reportGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+
+  @media (max-width: 760px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .detail {
   display: flex;
   flex-direction: column;
@@ -205,6 +236,8 @@
 
 .detailTitle {
   @include text-heading;
+  flex: 1;
+  min-width: 0;
   margin: 0;
 }
 
@@ -216,7 +249,7 @@
 
 .detailColumns {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
   gap: 14px;
   min-height: 0;
 
@@ -264,9 +297,6 @@
 
 .sessionRow {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
   width: 100%;
 }
 
@@ -275,20 +305,47 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  flex: 1;
+}
+
+.sessionHead {
+  @include text-button;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
 }
 
 .sessionMeta {
   @include text-caption;
   color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
 }
 
-.sessionStats {
+.captureStats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin: 0;
+
+  @media (max-width: 760px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.captureStat {
+  min-width: 0;
+}
+
+.captureStatLabel {
   @include text-caption;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+
+.captureStatValue {
+  @include text-button;
+  margin: 0;
 }
 
 // ---------- Discover ----------

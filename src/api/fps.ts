@@ -96,8 +96,9 @@ export const fetchFpsGames = () =>
 export const fetchFpsGameSessions = (gameKey: string, limit = 50) =>
   fetchService<FpsSessionsResponse>(`/api/fps/games/${encodeURIComponent(gameKey)}/sessions?limit=${limit}`);
 
-/** Every session overlapping [from, to], newest first - for the monitoring
- *  history FPS overlay's session-range masking and hover-tooltip game name. */
+/** The sessions overlapping [from, to], newest first, up to `limit` (the
+ *  service clamps it to its own maximum) - for the monitoring history FPS
+ *  overlay's session-range masking and hover-tooltip game name. */
 export const fetchFpsSessionsInRange = (from: number, to: number, limit = 200) =>
   fetchService<FpsSessionsInRangeResponse>(`/api/fps/sessions?from=${Math.round(from)}&to=${Math.round(to)}&limit=${limit}`);
 
@@ -113,3 +114,41 @@ export const deleteFpsGame = (gameKey: string) =>
 export function steamGameKey(appId: number): string {
   return `steam:${appId}`;
 }
+
+/** One game run (launch to exit) as the reports list shows it. */
+export interface GameReportSummary {
+  id: string;
+  gameKey: string;
+  gameName: string;
+  store: string;
+  startedUtcMs: number;
+  endedUtcMs: number;
+  /** Seconds the game had focus; the rest of the run was alt-tabbed. */
+  focusedSec: number;
+  avgFps: number | null;
+  low1Fps: number | null;
+  maxCpuTemp: number | null;
+  maxGpuTemp: number | null;
+}
+
+/** A full report: each series is one value per `stepSec` from `startedUtcMs`, null where nothing was read. */
+export interface GameReport extends GameReportSummary {
+  stepSec: number;
+  series: Record<string, (number | null)[]>;
+  away: { startUtcMs: number; endUtcMs: number }[];
+}
+
+export const getGameReportsEnabled = () =>
+  fetchService<FpsTrackingStatus>('/api/fps/reports/enabled');
+
+export const setGameReportsEnabled = (enabled: boolean) =>
+  postService<FpsTrackingStatus>('/api/fps/reports/enabled', { enabled });
+
+export const fetchGameReports = () =>
+  fetchService<{ reports: GameReportSummary[] }>('/api/fps/reports');
+
+export const fetchGameReport = (id: string) =>
+  fetchService<GameReport>(`/api/fps/reports/${encodeURIComponent(id)}`);
+
+export const deleteGameReport = (id: string) =>
+  deleteService<unknown>(`/api/fps/reports/${encodeURIComponent(id)}`);

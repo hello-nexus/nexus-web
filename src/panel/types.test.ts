@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   canEditFreeText, hostedDisplayKeyboard, surfaceSupportsTextInput, isGenericDisplayPanel, isStreamedPanelSurface, normalizeGridSlots, panelCanvasEditable, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, surfaceAllowsPages, genericSinglePage, isSingleWidgetSurface, LIANLI_SCREEN88_FAMILY,
-  cellInputOf, surfaceDisplayShape, surfaceInputMode, surfaceSupportsTouch, widgetDisplayShape, widgetInputOf, largeChromeGrid, type PanelSurface,
+  cellInputOf, HORIZON_FAMILY, PANEL_FAMILY_PREVIEW_CORNER_RATIO, panelPreviewCornerRadius, surfaceDisplayShape, surfaceInputMode, surfaceSupportsTouch, widgetDisplayShape, widgetInputOf, largeChromeGrid, type PanelSurface,
 } from './types';
 import { panelGridCapacityForCanvas } from './engine/grid';
 import { DEFAULT_SURFACE_DPI } from './engine/panelGrid';
@@ -134,6 +134,9 @@ describe('Widget size', () => {
     expect(panelLayoutSurface('lcd-wide', 'zmatrices-lcd', 'small')).toBe('monitor');
     expect(panelLayoutDpi('lcd-wide', 'zmatrices-lcd', 'small', null, DEFAULT_SURFACE_DPI)).toBe(DEFAULT_SURFACE_DPI['lcd-wide']);
     expect(panelLayoutDpi('lcd-wide', 'zmatrices-lcd', 'large', null, DEFAULT_SURFACE_DPI)).toBeUndefined();
+    // Arc is the same glass under another VID.
+    expect(panelLayoutSurface('lcd-wide', 'arc', null)).toBe('lcd-wide');
+    expect(panelLayoutSurface('lcd-wide', 'arc', 'small')).toBe('monitor');
   });
 
   it('doubles the Glacier Matrix grid at small and leaves the stored large tile at four by two', async () => {
@@ -152,6 +155,14 @@ describe('Widget size', () => {
     expect(panelWidgetSizeOptions('lcd-square', 'asus-ryujin-lcd')).toBeUndefined();
   });
 
+  it('gives the Horizon its own 75/100/150% sizes at 6/4/2 columns', () => {
+    const options = panelWidgetSizeOptions('monitor', 'horizon')!;
+    expect(options.percentLabels).toEqual({ midlarge: 150, small: 100, medium: 75 });
+    expect(['medium', 'small', 'midlarge'].map(size => panelShortSideSlots('monitor', 'horizon', size))).toEqual([6, 4, 2]);
+    expect(panelShortSideSlots('monitor', 'horizon', undefined)).toBe(4);
+    expect(Object.keys(options.layoutSurface).sort()).toEqual(['medium', 'midlarge', 'small']);
+  });
+
   it('keeps a stored coarse Large at two columns on the Lian Li 8.8 and HYTE Y60, and adds a doubled-columns 50%', () => {
     expect(panelShortSideSlots('monitor', 'lianli-screen88', 'large')).toBe(2);
     expect(panelShortSideSlots('monitor', 'lianli-screen88', 'small')).toBeUndefined();
@@ -159,6 +170,7 @@ describe('Widget size', () => {
     expect(panelLayoutSurface('monitor', 'lianli-screen88', 'large')).toBe('monitor');
     expect(panelShortSideSlots('monitor', 'hyte-y60', 'large')).toBe(2);
     expect(panelShortSideSlots('monitor', 'hyte-y60', 'small')).toBeUndefined();
+    expect(panelWidgetSizeOptions('monitor', 'horizon')).toMatchObject({ default: 'small' });
     expect(panelWidgetSizeOptions('monitor', 'hyte-y60')).toMatchObject({ default: 'small', layoutSurface: { large: 'monitor', small: 'monitor', compact: 'monitor' } });
     expect(panelShortSideSlots('monitor', 'hyte-y60', 'compact', 4)).toBe(8);
     expect(panelShortSideSlots('monitor', 'lianli-screen88', 'compact', 6)).toBe(12);
@@ -506,6 +518,7 @@ describe('largeChromeGrid', () => {
     // The record's own density wins (MAX E87), then the surface estimate.
     expect(largeChromeGrid('lcd-wide', 'zmatrices-max-e87', 218, tiles, 4)).toEqual({ surface: 'monitor', shortSideSlots: undefined, dpi: 218 });
     expect(largeChromeGrid('lcd-wide', 'zmatrices-lcd', null, tiles, 4)).toEqual({ surface: 'monitor', shortSideSlots: undefined, dpi: 109 });
+    expect(largeChromeGrid('lcd-wide', 'arc', null, tiles, 4)).toEqual({ surface: 'monitor', shortSideSlots: undefined, dpi: 109 });
   });
 
   it('is absent where no size choice exists, so chrome follows the grid in use', () => {
@@ -530,12 +543,26 @@ describe('stored widget size per device', () => {
       'large/y70/-', 'large/y70/-', 'large/y70/-', 'large/y70/-', 'medium/y70/6', 'compact/y70/8',
     ]);
     // Tile devices: large is the tile (100%), small the grid (50%); xsmall is not offered.
-    for (const [surface, family] of [['q60', undefined], ['lcd-square', 'asus-glacial-lcd'], ['lcd-wide', 'lianli-hydroshift2-curve'], ['lcd-wide', 'zmatrices-lcd'], ['lcd-wide', 'zmatrices-max-e87']] as const) {
+    for (const [surface, family] of [['q60', undefined], ['lcd-square', 'asus-glacial-lcd'], ['lcd-wide', 'lianli-hydroshift2-curve'], ['lcd-wide', 'zmatrices-lcd'], ['lcd-wide', 'zmatrices-max-e87'], ['lcd-wide', 'arc']] as const) {
       expect([undefined, 'large', 'small', 'xsmall'].map(v => resolvePanelWidgetSize(surface, family, v))).toEqual(['large', 'large', 'small', 'large']);
     }
     // Grid devices: unset and small are 100%, a stored large keeps its own 200% stop, xsmall was never offered so it stays the default, compact is the 50%.
     for (const family of ['lianli-screen88', 'hyte-y60', 'icue-link-lcd5']) {
       expect([undefined, 'small', 'large', 'xsmall', 'compact'].map(v => resolvePanelWidgetSize('monitor', family, v))).toEqual(['small', 'small', 'large', 'small', 'compact']);
     }
+  });
+});
+
+describe('panelPreviewCornerRadius', () => {
+  it('scales the Horizon curve with the short edge of the preview', () => {
+    const ratio = PANEL_FAMILY_PREVIEW_CORNER_RATIO[HORIZON_FAMILY];
+    expect(panelPreviewCornerRadius(HORIZON_FAMILY, 220, 960)).toBeCloseTo(ratio * 220, 1);
+    expect(panelPreviewCornerRadius(HORIZON_FAMILY, 960, 220)).toBeCloseTo(ratio * 220, 1);
+    expect(panelPreviewCornerRadius(HORIZON_FAMILY, 440, 1920)).toBeCloseTo(ratio * 440, 1);
+  });
+
+  it('leaves every other family, and an unknown one, square', () => {
+    expect(panelPreviewCornerRadius('xeneon-edge', 440, 1920)).toBeUndefined();
+    expect(panelPreviewCornerRadius(undefined, 440, 1920)).toBeUndefined();
   });
 });

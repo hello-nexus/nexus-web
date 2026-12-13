@@ -215,6 +215,39 @@ describe('Tabs overflow arrows', () => {
     expect(scroller.scrollLeft).toBe(250);
   });
 
+  // The host's flex basis grows with the arrows: `without` is its width with them hidden, `withArrows` while shown.
+  const hostWidths = (without: number, withArrows: number) => {
+    const arrowsShown = (host: Element) => {
+      const last = host.lastElementChild as HTMLElement | null;
+      return !!last && last !== host.firstElementChild && last.style.display !== 'none';
+    };
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.querySelector(':scope > [role="tablist"]')) return arrowsShown(this.parentElement!) ? without - 60 : without;
+      if (this.querySelector('[role="tablist"]')) return arrowsShown(this) ? withArrows : without;
+      return 0;
+    });
+  };
+
+  it('keeps the arrows across re-renders when only the host they widen holds the tabs', () => {
+    metrics = { scrollWidth: 511, clientWidth: 0 };
+    hostWidths(509, 512);
+    const { rerender } = render(<Tabs tabs={[...tabs]} activeKey="one" onChange={() => {}} />);
+    for (let i = 0; i < 4; i++) {
+      rerender(<Tabs tabs={[...tabs]} activeKey="one" onChange={() => {}} />);
+      expect(right()).toBeInTheDocument();
+    }
+  });
+
+  it('drops the arrows once the tabs fit the host without them', () => {
+    metrics = { scrollWidth: 511, clientWidth: 0 };
+    hostWidths(509, 512);
+    const { rerender } = render(<Tabs tabs={[...tabs]} activeKey="one" onChange={() => {}} />);
+    expect(right()).toBeInTheDocument();
+    hostWidths(511, 514);
+    rerender(<Tabs tabs={[...tabs]} activeKey="one" onChange={() => {}} />);
+    expect(right()).toBeNull();
+  });
+
   it('removes the resize listener and disconnects the observer on unmount', () => {
     const add = vi.spyOn(window, 'addEventListener');
     const remove = vi.spyOn(window, 'removeEventListener');

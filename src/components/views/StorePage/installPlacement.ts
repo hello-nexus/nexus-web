@@ -27,6 +27,7 @@ import { broadcastLayoutChanged } from '../../../panel/engine/panelSync';
 import { normalizePanelLayout } from '../../../panel/engine/usePanelLayout';
 import {
   isSingleWidgetSurface, panelLayoutDpi, forcedGridOf, panelLayoutSurface, panelShortSideSlots, singleWidgetSurfaceSize, surfaceAllowsPages, isGenericDisplayPanel, genericSinglePage, surfaceSupportsTouch,
+  panelFamilyDefaultWidgetPadding,
   type ForcedGrid, type PanelLayout, type PanelPage, type PanelSurface, type PanelWidget, type PanelWidgetSize,
 } from '../../../panel/types';
 import { appAvailableForSurface, pickerSizeFor, sizesForSurface } from '../../../panel/widgets/registry';
@@ -167,7 +168,7 @@ function panelCapacity(target: PlacementTarget, record?: PanelDeviceRecord): Pag
         sizing: getPanelGridSizingSettings(),
         shortSideSlots,
         transposedTile,
-        paddingRatio: panelWidgetPaddingRatio(normalizePanelWidgetPadding(record?.widgetPadding)),
+        paddingRatio: panelWidgetPaddingRatio(normalizePanelWidgetPadding(record?.widgetPadding, panelFamilyDefaultWidgetPadding(record?.capabilities?.family ?? target.family))),
       },
     );
     return { gridCols: capacity.columns, pageRows: capacity.rows };
@@ -248,7 +249,7 @@ export async function loadTarget(target: PlacementTarget): Promise<LoadedTarget 
   }
   const laidOut = layoutOf(target, record);
   const layout = normalizePanelLayout(
-    record?.layout ?? defaultLayoutForSurface(laidOut.surface),
+    record?.layout ?? defaultLayoutForSurface(laidOut.surface, record?.capabilities?.family ?? target.family),
     laidOut.surface,
     laidOut.deviceTouch,
     laidOut.forcedGrid,

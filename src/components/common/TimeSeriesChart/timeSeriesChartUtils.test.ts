@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   avgValueRange,
+  axisGutterPx,
   clusterChartEvents,
   formatTooltipTimestamp,
   GAP_BRIDGE_FLOOR_MS,
@@ -513,5 +514,14 @@ describe('clusterChartEvents', () => {
     const events = [ev('privacy:webcam:100', 0)];
     const clusters = clusterChartEvents(events, identityXFor, 10);
     expect(clusters[0].events[0].id).toBe('privacy:webcam:100');
+  });
+});
+
+describe('axisGutterPx', () => {
+  it('keeps the default lane for short labels and widens it for a long one', () => {
+    expect(axisGutterPx(['0', '100 FPS'], 56)).toBe(56);
+    expect(axisGutterPx([], 56)).toBe(56);
+    expect(axisGutterPx(['1000 ms'], 56)).toBe(56);
+    expect(axisGutterPx(['1000.0 ms'], 56)).toBeGreaterThan(56);
   });
 });

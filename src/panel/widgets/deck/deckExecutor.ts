@@ -150,6 +150,10 @@ export async function executeDeckAction(action: DeckAction, location?: DeckDispa
       // service side must confirm or correct the route/payload shape.
       await postService('/system/audio/play', { path: action.path, volume: action.volume });
       return;
+    case 'soundpad':
+      if (action.op === 'stop') await postService('/system/soundpad/stop', {});
+      else await postService('/system/soundpad/play', { index: action.soundIndex ?? 0, path: action.path });
+      return;
     case 'nexus':
       await runNexus(action.action);
       return;
@@ -288,6 +292,7 @@ async function runNexus(a: DeckNexusAction): Promise<void> {
     // The Nexus window and the performance overlay belong to the desktop; a touch widget has no route to them.
     case 'toggleWindow':
     case 'perfOverlayToggle':
+    case 'perfOverlayNextPreset':
       return;
     case 'lightingPreset':
       if (a.presetId) await activateLayoutPreset(a.presetId);

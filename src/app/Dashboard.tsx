@@ -52,6 +52,7 @@ import { useRoute, type Section } from '../hooks/useRoute';
 import { useLastRoute } from '../hooks/useLastRoute';
 import { onDeckOpenMonitoring } from '../panel/widgets/deck/deckMonitoringNav';
 import { onOpenFramesGame } from '../panel/widgets/frames/framesNav';
+import { onOpenMonitoringRange } from '../panel/widgets/monitoring/monitoringRangeNav';
 import { onOpenBuild, useBuildFrameHistory } from '../components/views/BuildPage/buildNav';
 import { requestBenchmarkStart, takeBenchmarkStartRequest } from '../panel/widgets/benchmark/benchmarkNav';
 import { requestOpenDeckEditor } from '../panel/widgets/deck/deckOpenEditorNav';
@@ -654,6 +655,7 @@ export function Dashboard() {
   // has no router access) to this surface's in-app Monitoring page.
   useEffect(() => onDeckOpenMonitoring(() => navigate('system', 'monitoring')), [navigate]);
   useEffect(() => onOpenFramesGame(gameKey => navigate('system', 'frames', gameKey)), [navigate]);
+  useEffect(() => onOpenMonitoringRange(() => navigate('system', 'monitoring', 'cpu')), [navigate]);
   useEffect(() => onOpenBuild(path => navigate('system', 'build', path)), [navigate]);
 
   // Navigate to the held deck's editor and hand the target to the (possibly
@@ -1014,7 +1016,7 @@ export function Dashboard() {
       case 'monitoring': return <FeatureGate feature="monitoring"><MonitoringPage serviceOnline={online} connectionState={status.state} tab={subtab} onTabChange={setSubtab} /></FeatureGate>;
       case 'screentime': return <ScreentimePage serviceOnline={online} connectionState={status.state} tab={subtab} onTabChange={setSubtab} />;
       case 'benchmark':  return <BenchmarkPage serviceOnline={online} connectionState={status.state} tab={subtab} onTabChange={setSubtab} />;
-      case 'lighting':   return <FeatureGate feature="lighting"><LightingPage serviceOnline={online} serviceState={serviceState} accountUsername={cloudAccounts.activeAccount?.username ?? null} connectionState={status.state} activeProfileId={profilesHook.activeId} platform={status.ping?.platform ?? ''} onSectionNavigate={(target, payload) => {
+      case 'lighting':   return <FeatureGate feature="lighting"><LightingPage serviceOnline={online} serviceState={serviceState} accountUsername={cloudAccounts.activeAccount?.username ?? null} connectionState={status.state} activeProfileId={profilesHook.activeId} onRefreshProfiles={profilesHook.refresh} platform={status.ping?.platform ?? ''} onSectionNavigate={(target, payload) => {
         // The LED-map hub composition panel deep-links to a device page.
         if (target === 'device' && payload?.deviceKey) {
           navigate('system', 'device', payload.deviceKey);

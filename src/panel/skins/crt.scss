@@ -12,7 +12,7 @@
   --skin-ink: var(--crt-ink, #33ff66);
   --skin-ink-rgb: var(--crt-ink-rgb, 51, 255, 102);
   --skin-dim: var(--crt-dim, #2fd35a);
-  --skin-card-radius: 8px;
+  --skin-card-radius: calc(8px * var(--panel-radius-factor, 1));
   --skin-card-frame: inset 0 0 0 1px rgba(var(--skin-ink-rgb), 0.55);
   --skin-text-shadow: 0 0 4px rgba(var(--skin-ink-rgb), 0.45);
   --skin-bar-height: 8px;
@@ -28,7 +28,7 @@
   --radius: 6px;
   --radius-lg: 14px;
   --radius-pill: 3px;
-  --panel-card-radius: 8px;
+  --panel-card-radius: calc(8px * var(--panel-radius-factor, 1));
   --panel-element-radius: 6px;
 }
 @include mono-warn('crt', var(--skin-ink), var(--skin-bg));

@@ -26,6 +26,36 @@ describe('useRoute', () => {
     expect(window.location.pathname).toBe('/system/dashboard');
   });
 
+  it('serves the devices view at /system/hardware, off the service API path', () => {
+    const { result } = renderHook(() => useRoute());
+
+    act(() => {
+      result.current.setView('devices');
+    });
+
+    expect(result.current.view).toBe('devices');
+    expect(window.location.pathname).toBe('/system/hardware');
+  });
+
+  it('opens /system/hardware/<tab> on the devices view', () => {
+    window.history.replaceState(null, '', '/system/hardware/displays');
+
+    const { result } = renderHook(() => useRoute());
+
+    expect(result.current.view).toBe('devices');
+    expect(result.current.subtab).toBe('displays');
+    expect(window.location.pathname).toBe('/system/hardware/displays');
+  });
+
+  it('moves an old /system/devices link to /system/hardware', () => {
+    window.history.replaceState(null, '', '/system/devices/displays');
+
+    const { result } = renderHook(() => useRoute());
+
+    expect(result.current.view).toBe('devices');
+    expect(window.location.pathname).toBe('/system/hardware/displays');
+  });
+
   it('does not rewrite user navigation from monitoring to cooling', () => {
     const { result } = renderHook(() => useRoute());
 

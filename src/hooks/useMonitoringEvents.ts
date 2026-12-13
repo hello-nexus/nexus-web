@@ -114,6 +114,10 @@ export interface UseMonitoringEventsResult {
   loading: boolean;
 }
 
+// The service's own default is far smaller than a long window holds, and an
+// older service clamps this down to its maximum.
+const EVENTS_LIMIT = 10_000;
+
 /**
  * Fetches stored monitoring events and privacy-access sessions for `domain`
  * and merges them into one timeline, then keeps that coverage current via
@@ -172,7 +176,7 @@ export function useMonitoringEvents(domain: [number, number], enabled: boolean, 
     setLoading(true);
     void (async () => {
       const [storedOutcome, privacyOutcome] = await Promise.allSettled([
-        fetchMonitoringEvents(from, to),
+        fetchMonitoringEvents(from, to, EVENTS_LIMIT),
         fetchMonitoringPrivacy({ from, to }),
       ]);
       if (!mountedRef.current || seq !== seqRef.current) return;

@@ -4,6 +4,7 @@ import { DOMAIN_ICON, domainTitleKey } from './diagnosticsHelpers';
 import { describe, expect, it } from 'vitest';
 import en from '../../../locales/en.json';
 import {
+  groupSpaceMembers,
   aggregateDomainTiles,
   coolingDetailKey,
   coolingStatusColor,
@@ -23,7 +24,7 @@ import {
   visibleDiagnosticsTabs,
   worstReason,
 } from './diagnosticsHelpers';
-import type { DiagnosticsComponent, DiagnosticsIncidentApp, DiagnosticsReason } from '../../../api/diagnostics';
+import type { DiagnosticsComponent, DiagnosticsDrive, DiagnosticsIncidentApp, DiagnosticsReason } from '../../../api/diagnostics';
 
 describe('statusColor', () => {
   it('maps every status to its token', () => {
@@ -322,5 +323,27 @@ describe('cooling domain tile', () => {
     expect(domainTitleKey('cooling')).toBe('diagnostics.tab.thermals');
     expect(domainTitleKey('storage')).toBe('diagnostics.kind.storage');
     expect(DOMAIN_ICON.cooling).toBe(Gauge);
+  });
+});
+
+describe('groupSpaceMembers', () => {
+  const drive = (id: string, memberOf?: string): DiagnosticsDrive => ({
+    id, name: id, serial: '', bus: 'nvme', sizeBytes: null, temperatureC: null, powerOnHours: null, powerCycles: null,
+    healthPercent: null, status: 'unknown', statusReasons: [], attributes: [], nvme: null, ...(memberOf ? { memberOf } : {}),
+  });
+
+  it('lists pool members under their space and keeps drive order', () => {
+    const groups = groupSpaceMembers([drive('os'), drive('m1', 'space'), drive('space'), drive('m2', 'space')]);
+    expect(groups.map(g => [g.drive.id, g.members.map(m => m.id)])).toEqual([['os', []], ['space', ['m1', 'm2']]]);
+  });
+
+  it('keeps a member whose space is not listed as its own entry', () => {
+    const groups = groupSpaceMembers([drive('m1', 'gone')]);
+    expect(groups.map(g => g.drive.id)).toEqual(['m1']);
+  });
+
+  it('never drops drives that point at each other', () => {
+    const groups = groupSpaceMembers([drive('a', 'b'), drive('b', 'a')]);
+    expect(groups.map(g => g.drive.id)).toEqual(['a', 'b']);
   });
 });

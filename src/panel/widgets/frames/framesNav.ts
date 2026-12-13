@@ -15,3 +15,17 @@ export function requestOpenFramesGame(gameKey: string): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent(NAV_EVENT, { detail: gameKey }));
 }
+
+export type FramesTab = 'history' | 'discover';
+
+/**
+ * Maps the page's raw tab string to the active tab plus a deep-linked game.
+ * The retired 'reports' tab (Session Reports, now Session Captures inside
+ * Frame Captures) resolves to History so old links keep landing somewhere.
+ * Any other value is a gameKey.
+ */
+export function resolveFramesTab(tab: string | null): { activeTab: FramesTab; selectedGameKey: string | null } {
+  if (tab === 'discover') return { activeTab: 'discover', selectedGameKey: null };
+  if (!tab || tab === 'history' || tab === 'reports') return { activeTab: 'history', selectedGameKey: null };
+  return { activeTab: 'history', selectedGameKey: tab };
+}

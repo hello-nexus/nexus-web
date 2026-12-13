@@ -31,7 +31,7 @@ export const SIMULATED_SCREEN_CATALOG: readonly SimulatedScreen[] = [
   { id: 'kraken', name: 'NZXT Kraken Elite V2', vendor: 'NZXT', surface: 'lcd-round', family: 'nzxt-kraken', width: 640, height: 640, dpi: KRAKEN_DPI },
   { id: 'kraken-plus-v2', name: 'NZXT Kraken Plus V2', vendor: 'NZXT', surface: 'lcd-round', family: 'nzxt-kraken', width: 240, height: 240, dpi: KRAKEN_DPI },
   { id: 'kraken-elite-2023', name: 'NZXT Kraken Elite (2023)', vendor: 'NZXT', surface: 'lcd-round', family: 'nzxt-kraken', width: 640, height: 640, dpi: KRAKEN_DPI },
-  { id: 'kraken-2023', name: 'NZXT Kraken (2023)', vendor: 'NZXT', surface: 'lcd-round', family: 'nzxt-kraken', width: 240, height: 240, dpi: KRAKEN_DPI },
+  { id: 'kraken-2023', name: 'NZXT Kraken (2023)', vendor: 'NZXT', surface: 'lcd-square', family: 'nzxt-kraken', width: 240, height: 240, dpi: KRAKEN_DPI },
   { id: 'kraken-z3', name: 'NZXT Kraken Z3', vendor: 'NZXT', surface: 'lcd-round', family: 'nzxt-kraken', width: 320, height: 320, dpi: KRAKEN_DPI },
 
   { id: 'lianli-hydroshift-lcd', name: 'Lian Li HydroShift LCD', vendor: 'Lian Li', surface: 'lcd-square', family: 'lianli-hydroshift-lcd', width: 480, height: 480, dpi: LCD_DPI },
@@ -69,10 +69,12 @@ export const SIMULATED_SCREEN_CATALOG: readonly SimulatedScreen[] = [
   { id: 'idcooling-fx-lcd', name: 'ID-Cooling FX-LCD', vendor: 'ID-Cooling', surface: 'lcd-round', family: 'idcooling-fx-lcd', width: 240, height: 240, dpi: LCD_DPI },
   { id: 'asrock-lcd', name: 'ASRock AIO LCD', vendor: 'ASRock', surface: 'lcd-square', family: 'asrock-lcd', width: 480, height: 480, dpi: LCD_DPI },
   { id: 'zmatrices-lcd', name: 'Aftershock Glacier Matrix', vendor: 'Aftershock', surface: 'lcd-wide', family: 'zmatrices-lcd', width: 1120, height: 540, dpi: LCD_DPI, touch: true },
+  { id: 'arc', name: 'Arc', vendor: 'ZMatrices', surface: 'lcd-wide', family: 'arc', width: 1120, height: 540, dpi: LCD_DPI },
   { id: 'zmatrices-max-e87', name: 'ZMatrices MAX E87', vendor: 'ZMatrices', surface: 'lcd-wide', family: 'zmatrices-max-e87', width: 1280, height: 440, dpi: 218, touch: true },
 
   { id: 'phone', name: 'Phone Panel', vendor: GENERIC_VENDOR, surface: 'phone', width: 1206, height: 2622, dpi: 460 },
   { id: 'tablet', name: 'Tablet Panel', vendor: GENERIC_VENDOR, surface: 'phone', width: 1640, height: 2360, dpi: 264 },
+  { id: 'horizon', name: 'Horizon', vendor: GENERIC_VENDOR, surface: 'monitor', family: 'horizon', width: 440, height: 1920, dpi: MONITOR_DPI, touch: true },
   { id: 'monitor', name: 'Monitor', vendor: GENERIC_VENDOR, surface: 'monitor', width: 2560, height: 1440, dpi: MONITOR_DPI },
 ];
 

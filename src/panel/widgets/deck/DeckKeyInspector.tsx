@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, FolderInput, FolderOpen, Plus, Trash2, X } from 'lucide-react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, FolderInput, FolderOpen, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { useDraggable } from '@dnd-kit/core';
 import { Button } from '../../../components/common/Button/Button';
 import { useTranslation } from '../../../lib/i18n';
@@ -104,7 +104,7 @@ export function canBindGlobalHotkey(surface?: PanelSurface, desktopEditor?: bool
 // which doesn't fit a continuously-rendered sensor tile.
 export const NESTED_KINDS: DeckPickerKind[] = [
   'launchApp', 'openUrl', 'openFile', 'openFolder', 'system', 'hotkey', 'hotkeySwitch',
-  'text', 'power', 'lighting', 'cooling', 'display', 'y70', 'deviceSetting', 'nexusApp', 'deckBrightness', 'deckSleep', 'playAudio',
+  'text', 'power', 'lighting', 'cooling', 'display', 'y70', 'deviceSetting', 'nexusApp', 'deckBrightness', 'deckSleep', 'playAudio', 'soundpad',
 ];
 
 // deckBrightness/deckSleep control a physical Stream Deck's own screen (see
@@ -116,6 +116,11 @@ const PHYSICAL_ONLY_KINDS = new Set(['deckBrightness', 'deckSleep', 'nexusApp'])
 
 export function kindsForTarget<K extends string>(kinds: K[], targetKind: DeckTarget['kind']): K[] {
   return targetKind === 'physical' ? kinds : kinds.filter(k => !PHYSICAL_ONLY_KINDS.has(k));
+}
+
+/** Soundpad is a Windows app; other hosts never offer it. */
+export function kindsForPlatform<K extends string>(kinds: K[], platform: string): K[] {
+  return platform === 'windows' ? kinds : kinds.filter(k => k !== 'soundpad');
 }
 
 // A slot's action-type picker is two-tier (category, then a kind within it),
@@ -140,14 +145,14 @@ export const NEXUS_OP_GROUPS = {
   display: ['displayPreset'],
   y70: ['y70Power', 'y70Brightness', 'y70Rotation'],
   deviceSetting: ['deviceSetting'],
-  nexusApp: ['toggleWindow', 'perfOverlayToggle'],
+  nexusApp: ['toggleWindow', 'perfOverlayToggle', 'perfOverlayNextPreset'],
 } as const satisfies Record<'lighting' | 'cooling' | 'display' | 'y70' | 'deviceSetting' | 'nexusApp', readonly DeckNexusOp[]>;
 
 /** Ops a touch widget has no route for; only the service (a physical deck or a hotkey) can run them. */
-export const SERVICE_ONLY_NEXUS_OPS: ReadonlySet<DeckNexusOp> = new Set<DeckNexusOp>(['toggleWindow', 'perfOverlayToggle']);
+export const SERVICE_ONLY_NEXUS_OPS: ReadonlySet<DeckNexusOp> = new Set<DeckNexusOp>(['toggleWindow', 'perfOverlayToggle', 'perfOverlayNextPreset']);
 
 /** Ops the service performs only on a Windows host. */
-export const WINDOWS_ONLY_NEXUS_OPS: ReadonlySet<DeckNexusOp> = new Set<DeckNexusOp>(['perfOverlayToggle']);
+export const WINDOWS_ONLY_NEXUS_OPS: ReadonlySet<DeckNexusOp> = new Set<DeckNexusOp>(['perfOverlayToggle', 'perfOverlayNextPreset']);
 
 export type DeckNexusGroup = keyof typeof NEXUS_OP_GROUPS;
 
@@ -181,7 +186,7 @@ const DECK_ACTION_CATEGORIES: DeckActionCategory[] = [
   {
     key: 'system',
     labelKey: 'panel.settings.deck.category.system',
-    kinds: ['launchApp', 'openUrl', 'openFile', 'openFolder', 'system', 'hotkey', 'hotkeySwitch', 'text', 'power', 'playAudio'],
+    kinds: ['launchApp', 'openUrl', 'openFile', 'openFolder', 'system', 'hotkey', 'hotkeySwitch', 'text', 'power', 'playAudio', 'soundpad'],
   },
   {
     key: 'nexus',
@@ -234,6 +239,7 @@ export function defaultActionFor(kind: DeckActionType): DeckAction {
     };
     case 'weather': return { type: 'weather', units: 'auto' };
     case 'playAudio': return { type: 'playAudio', path: '', volume: 100 };
+    case 'soundpad': return { type: 'soundpad', op: 'play' };
     case 'sequence': return { type: 'sequence', steps: [] };
     case 'toggle': return { type: 'toggle', on: { type: 'system', action: { op: 'muteToggle' } }, off: { type: 'system', action: { op: 'muteToggle' } }, state: { kind: 'mute' } };
     case 'page': return { type: 'page', op: 'next' };
@@ -488,6 +494,8 @@ function ActionFields({ action, onChange, allowed, surface, desktopEditor, pageC
       return <WeatherFields action={action} onChange={onChange} surface={surface} desktopEditor={desktopEditor} />;
     case 'playAudio':
       return <PlayAudioFields action={action} onChange={onChange} surface={surface} desktopEditor={desktopEditor} />;
+    case 'soundpad':
+      return <SoundpadFields action={action} onChange={onChange} />;
     case 'sequence':
       return <SequenceEditor action={action} onChange={onChange} allowed={allowed} surface={surface} desktopEditor={desktopEditor} />;
     case 'toggle':
@@ -1225,6 +1233,86 @@ function PlayAudioFields({ action, onChange, surface, desktopEditor }: {
   );
 }
 
+type SoundpadAction = Extract<DeckAction, { type: 'soundpad' }>;
+
+const SOUNDPAD_OPS: SoundpadAction['op'][] = ['play', 'stop'];
+
+interface SoundpadSoundsResponse {
+  state: 'unsupported' | 'noSession' | 'notRunning' | 'ready' | 'error';
+  sounds: { index: number; title: string; url: string }[];
+}
+
+function fileStem(path: string): string {
+  const name = path.slice(Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/')) + 1);
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(0, dot) : name;
+}
+
+function SoundpadFields({ action, onChange }: { action: SoundpadAction; onChange: (a: DeckAction) => void }) {
+  const { t } = useTranslation();
+  const [list, setList] = useState<SoundpadSoundsResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setList(await fetchService<SoundpadSoundsResponse>('/system/soundpad/sounds') ?? { state: 'error', sounds: [] });
+    } catch {
+      setList({ state: 'error', sounds: [] });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (action.op === 'play') void load();
+  }, [action.op, load]);
+
+  const sounds = list?.state === 'ready' ? list.sounds : [];
+  const bound = sounds.find(s => s.url === action.path) ?? (action.path ? undefined : sounds.find(s => s.index === action.soundIndex));
+  const options = sounds.map(s => ({ value: String(s.index), label: s.title }));
+  // A bound sound Soundpad no longer lists (or cannot list right now) stays visible by its file name.
+  const staleValue = `stale:${action.soundIndex}`;
+  if (action.soundIndex && !bound) {
+    options.unshift({ value: staleValue, label: action.path ? fileStem(action.path) : String(action.soundIndex) });
+  }
+  const status = !list || list.state === 'ready'
+    ? (list && sounds.length === 0 ? t('panel.settings.deck.soundpad.empty') : null)
+    : t(list.state === 'notRunning' ? 'panel.settings.deck.soundpad.notRunning' : 'panel.settings.deck.soundpad.unavailable');
+
+  return (
+    <>
+      <SelectField
+        label={t('panel.settings.deck.soundpad.op')}
+        value={action.op}
+        options={SOUNDPAD_OPS.map(o => ({ value: o, label: t(`panel.settings.deck.soundpad.${o}`) }))}
+        onChange={op => onChange(op === 'stop' ? { type: 'soundpad', op: 'stop' } : { type: 'soundpad', op: 'play' })}
+      />
+      {action.op === 'play' && (
+        <Field label={t('panel.settings.deck.soundpad.sound')}>
+          <div className={styles.pathRow}>
+            <Select
+              className={styles.selectWide}
+              value={bound ? String(bound.index) : action.soundIndex ? staleValue : ''}
+              options={[{ value: '', label: t('panel.settings.deck.soundpad.pick'), disabled: true }, ...options]}
+              ariaLabel={t('panel.settings.deck.soundpad.sound')}
+              disabled={sounds.length === 0}
+              onChange={v => {
+                const s = sounds.find(x => String(x.index) === v);
+                if (s) onChange({ type: 'soundpad', op: 'play', soundIndex: s.index, path: s.url });
+              }}
+            />
+            <Button type="button" size="sm" tone="neutral" icon={<RefreshCw size={14} aria-hidden />} disabled={loading} onClick={() => void load()}>
+              {t('panel.settings.deck.soundpad.refresh')}
+            </Button>
+          </div>
+          {status && <p className={styles.description}>{status}</p>}
+        </Field>
+      )}
+    </>
+  );
+}
+
 function SequenceEditor({ action, onChange, allowed, surface, desktopEditor }: { action: Extract<DeckAction, { type: 'sequence' }>; onChange: (a: DeckAction) => void; allowed: DeckPickerKind[]; surface?: PanelSurface; desktopEditor?: boolean }) {
   const { t } = useTranslation();
   const steps = action.steps;
@@ -1666,12 +1754,13 @@ export function DeckKeyInspector({ target, page, folderPath, onFolderPathChange,
   // A widget target has no physical Stream Deck to act on, so deckBrightness/
   // deckSleep are hidden here (and from every nested sequence/toggle step
   // below) rather than offered as a silent no-op button.
-  const nestedAllowed = kindsForTarget(NESTED_KINDS, target.kind);
-  const categories = target.kind === 'physical'
-    ? DECK_ACTION_CATEGORIES
-    : DECK_ACTION_CATEGORIES
-        .map(c => ({ ...c, kinds: kindsForTarget(c.kinds, target.kind) }))
-        .filter(c => c.kinds.length > 0);
+  const { platform: knownPlatform } = useContext(DeckEditContext);
+  const pingedPlatform = useServicePlatform(knownPlatform === undefined);
+  const hostPlatform = knownPlatform ?? pingedPlatform;
+  const nestedAllowed = kindsForPlatform(kindsForTarget(NESTED_KINDS, target.kind), hostPlatform);
+  const categories = DECK_ACTION_CATEGORIES
+    .map(c => ({ ...c, kinds: kindsForPlatform(kindsForTarget(c.kinds, target.kind), hostPlatform) }))
+    .filter(c => c.kinds.length > 0);
 
   // A slot with no assigned action or folder has nothing to style, so the
   // editor stays empty until one is picked from the action list.

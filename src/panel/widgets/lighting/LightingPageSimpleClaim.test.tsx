@@ -13,7 +13,7 @@ vi.mock('../../../hooks/useLightingSync', async (importOriginal) => ({
 vi.mock('../../../hooks/useLightingFrames', () => ({ useLightingFrames: () => ({ connected: false, live: false }) }));
 vi.mock('../../../hooks/useUsbDevices', () => ({ useUsbDevices: () => ({ devices: [] }) }));
 vi.mock('../../../hooks/useAudioState', () => ({ useAudioState: () => ({ current: null }) }));
-vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopicCallback: vi.fn(), useTopic: vi.fn(() => null) }));
+vi.mock('../../../hooks/useMultiplexSocket', () => ({ useTopicCallback: vi.fn(), useTopic: vi.fn(() => null), useMultiplex: () => null }));
 vi.mock('../../../lib/controlSync', () => ({ publishControlSync: vi.fn(), subscribeControlSync: vi.fn(() => () => {}) }));
 
 vi.mock('../../../components/views/ServiceRequired', () => ({ ServiceRequired: () => null }));

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AsusRyujinExtremeDevicePage } from './AsusRyujinExtremeDevicePage';
 
@@ -25,6 +25,7 @@ vi.mock('../../../api/asus-ryujin-extreme', () => ({
   canUploadRyujinMedia: () => mockCanUpload(),
   RYUJIN_MIN_BRIGHTNESS: 10,
   RYUJIN_MAX_BRIGHTNESS: 100,
+  RYUJIN_NO_COOLER: 'noCooler',
 }));
 
 const base = {
@@ -189,6 +190,46 @@ describe('AsusRyujinExtremeDevicePage', () => {
     expect(mockGet).not.toHaveBeenCalled();
     await act(async () => { release(true); });
   });
+  it('shows its own translated text when the pick is refused for lack of a cooler', async () => {
+    mockUpload.mockResolvedValue({ ok: false, msg: 'noCooler' });
+    await mount({ ...base, screenMode: 'image' });
+    await act(async () => {
+      fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File(['x'], 'a.gif')] } });
+    });
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(expect.objectContaining({ body: 'devices.asus-ryujin-extreme.uploadNoCooler' })));
+  });
+
+  it('a pick made for another cooler model shows its translated reason, not service text', async () => {
+    await mount({ ...base, screenMode: 'image', mediaName: 'a.gif', uploadState: 'failed', uploadReason: 'wrongCooler', uploadMessage: 'english service text' });
+    expect(screen.getByText('devices.asus-ryujin-extreme.mediaReasonWrongCooler')).toBeInTheDocument();
+    expect(screen.queryByText(/english service text/)).toBeNull();
+  });
+
+  it('a White Edition offers brightness and the stored GIF only, with the built-in animation as its other mode', async () => {
+    await mount({ ...base, model: 'white', screenMode: 'default' });
+    expect(screen.getByRole('slider', { name: /brightnessAria/ })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /rotationDegrees/ })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeMonitor' })).toBeNull();
+    expect(screen.queryByText(/devices.asus-ryujin-extreme.readings/)).toBeNull();
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeDefault' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeImage' })).toBeInTheDocument();
+  });
+
+  it('the slot note shows for a White Edition picture and not for an Extreme one', async () => {
+    await mount({ ...base, model: 'white', screenMode: 'image', mediaName: 'a.gif' });
+    expect(screen.getByText('devices.asus-ryujin-extreme.mediaSlotNote')).toBeInTheDocument();
+    cleanup();
+    await mount({ ...base, model: 'extreme', screenMode: 'image', mediaName: 'a.gif' });
+    expect(screen.queryByText('devices.asus-ryujin-extreme.mediaSlotNote')).toBeNull();
+  });
+
+  it('an Extreme keeps rotation and the hardware monitor choice', async () => {
+    await mount({ ...base, model: 'extreme' });
+    expect(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"90"\}/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeMonitor' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeDefault' })).toBeNull();
+  });
+
   it('switching to the hardware monitor sends only the screen mode', async () => {
     await mount({ ...base, screenMode: 'image', mediaName: 'a.gif', mediaHeld: true });
     await act(async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Film, Hourglass, LineChart, Trash2 } from 'lucide-react';
+import { FileChartColumn, Film, Hourglass, LineChart, Trash2 } from 'lucide-react';
 import { Button } from '../../common/Button/Button';
 import { SettingRow } from '../../common/SettingRow/SettingRow';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
@@ -7,7 +7,7 @@ import { Toggle } from '../../common/Toggle/Toggle';
 import { useToastSafe } from '../../common/Toast/Toast';
 import { ClearDataModal, type ClearDataScope } from './ClearDataModal';
 import { getTrackingStatus, setTrackingEnabled } from '../../../hooks/useScreenTimeBrowse';
-import { getFpsTrackingStatus, setFpsTrackingEnabled } from '../../../api/fps';
+import { getFpsTrackingStatus, getGameReportsEnabled, setFpsTrackingEnabled, setGameReportsEnabled } from '../../../api/fps';
 import { useTranslation } from '../../../lib/i18n';
 import styles from './LocalDataStoreSection.module.scss';
 
@@ -16,10 +16,11 @@ interface LocalDataStoreSectionProps {
 }
 
 /**
- * Privacy & Data's "Local data store" section: the screen-time tracking
- * toggle, the FPS capture toggle, and the tracking-less monitoring history
- * graphs. Every toggle row carries a second "Clear data" line underneath,
- * which opens the shared ClearDataModal scoped to that row's data.
+ * Privacy & Data's "Local data store" section: the screen-time, FPS capture
+ * and game session report toggles, and the tracking-less monitoring history
+ * graphs. Rows with bulk data carry a "Clear data" line underneath, which
+ * opens the shared ClearDataModal scoped to that row's data; reports are
+ * deleted one by one in Frames, or with all FPS data.
  */
 export function LocalDataStoreSection({ serviceOnline }: LocalDataStoreSectionProps) {
   const { t } = useTranslation();
@@ -29,6 +30,8 @@ export function LocalDataStoreSection({ serviceOnline }: LocalDataStoreSectionPr
   const [fpsOn, setFpsOn] = useState<boolean | null>(null);
   const [togglingScreenTime, setTogglingScreenTime] = useState(false);
   const [togglingFps, setTogglingFps] = useState(false);
+  const [reportsOn, setReportsOn] = useState<boolean | null>(null);
+  const [togglingReports, setTogglingReports] = useState(false);
   const [clearScope, setClearScope] = useState<ClearDataScope | null>(null);
 
   useEffect(() => {
@@ -42,6 +45,7 @@ export function LocalDataStoreSection({ serviceOnline }: LocalDataStoreSectionPr
     if (!serviceOnline) return;
     let cancelled = false;
     getFpsTrackingStatus().then(s => { if (!cancelled && s) setFpsOn(s.enabled); });
+    getGameReportsEnabled().then(s => { if (!cancelled && s) setReportsOn(s.enabled); });
     return () => { cancelled = true; };
   }, [serviceOnline]);
 
@@ -53,6 +57,16 @@ export function LocalDataStoreSection({ serviceOnline }: LocalDataStoreSectionPr
     const resp = await setTrackingEnabled(next);
     setScreenTimeOn(resp ? resp.enabled : previous);
     setTogglingScreenTime(false);
+  };
+
+  const toggleReports = async (next: boolean) => {
+    if (togglingReports) return;
+    const previous = reportsOn;
+    setTogglingReports(true);
+    setReportsOn(next);
+    const resp = await setGameReportsEnabled(next);
+    setReportsOn(resp ? resp.enabled : previous);
+    setTogglingReports(false);
   };
 
   const toggleFps = async (next: boolean) => {
@@ -136,6 +150,25 @@ export function LocalDataStoreSection({ serviceOnline }: LocalDataStoreSectionPr
               {t('settings.localDataStore.clearButton')}
             </Button>
           </div>
+        </div>
+
+        <div className={styles.rowGroup}>
+          <SettingRow
+            label={t('settings.localDataStore.reports.label')}
+            icon={<FileChartColumn />}
+            iconLeading="subtle"
+            anchorId="set-game-reports"
+            description={t('settings.localDataStore.reports.description')}
+          >
+            {reportsOn !== null && (
+              <Toggle
+                checked={reportsOn}
+                onChange={toggleReports}
+                disabled={!serviceOnline || togglingReports}
+                ariaLabel={t('settings.localDataStore.reports.label')}
+              />
+            )}
+          </SettingRow>
         </div>
 
         <div className={styles.rowGroup}>

@@ -35,6 +35,9 @@
   min-width: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  // Room for the rows' own negative margin, so a selected or hovered row's border is not clipped at the edge.
+  padding-inline: 0.4rem;
+  margin-inline: -0.4rem;
   @include scrollbar-visible;
 }
 

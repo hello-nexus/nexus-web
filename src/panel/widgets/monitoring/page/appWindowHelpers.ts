@@ -7,7 +7,8 @@ import {
   GAP_MULTIPLIER, medianSpacingOfPoints,
 } from '../../../../components/common/TimeSeriesChart/timeSeriesChartUtils';
 import type { AppWindowPoint, AppWindowSeries } from '../../../../api/monitoringHistoryApps';
-import { SPARKLINE_SAMPLES, type ProcessListItem } from './ProcessListSection';
+import type { ProcessListItem } from './ProcessListSection';
+import { SPARKLINE_SAMPLES } from './shared';
 
 /** Index of the point nearest `target` in an ascending-by-t array, via
  *  binary search. -1 for an empty array. */
@@ -45,6 +46,9 @@ export function currentAppValueMap(apps: readonly AppWindowSeries[], t: number):
   return map;
 }
 
+/** How many apps the hero chart's hover tooltip lists. */
+export const HOVER_TOP_APPS = 8;
+
 export interface HoverAppEntry {
   name: string;
   value: number;
@@ -65,6 +69,24 @@ export function topAppsAtHover(apps: readonly AppWindowSeries[], hoverT: number,
     if (value !== null) entries.push({ name: app.name, value, vramAvgMb: app.vramAvgMb });
   }
   return entries.sort((a, b) => b.value - a.value).slice(0, limit);
+}
+
+/** Every app topAppsAtHover can return at some instant, in input order; `apps` must be gap-filled as the page fills them. */
+export function appsInHoverTopAtAnyMoment<T extends AppWindowSeries>(apps: readonly T[], limit: number): T[] {
+  const cuts = new Set<number>();
+  for (const app of apps) {
+    for (let i = 1; i < app.points.length; i++) cuts.add((app.points[i - 1].t + app.points[i].t) / 2);
+  }
+  const sorted = [...cuts].sort((a, b) => a - b);
+  // Each cut itself (a tie picks the earlier point) and one instant inside every stretch between cuts.
+  const probes: number[] = sorted.length === 0 ? [apps.reduce((m, a) => (a.points.length ? a.points[0].t : m), 0)] : [sorted[0] - 1, sorted[sorted.length - 1] + 1];
+  for (let i = 0; i < sorted.length; i++) {
+    probes.push(sorted[i]);
+    if (i + 1 < sorted.length) probes.push((sorted[i] + sorted[i + 1]) / 2);
+  }
+  const keep = new Set<string>();
+  for (const t of probes) for (const e of topAppsAtHover(apps, t, limit)) keep.add(e.name);
+  return apps.filter(a => keep.has(a.name));
 }
 
 /** Maps a window-scoped apps response onto ProcessListSection's row shape -
@@ -194,7 +216,7 @@ const MAX_FILLED_POINTS = 500;
  * per-app) never goes through this, so a genuine service-downtime gap stays
  * a gap.
  */
-export function fillAppGaps(points: readonly AppWindowPoint[]): AppWindowPoint[] {
+export function fillAppGaps(points: readonly AppWindowPoint[], maxFilledPoints: number = MAX_FILLED_POINTS): AppWindowPoint[] {
   if (points.length < 2) return points as AppWindowPoint[];
   const spacing = medianSpacingOfPoints(points);
   if (!spacing || spacing <= 0) return points as AppWindowPoint[];
@@ -207,13 +229,13 @@ export function fillAppGaps(points: readonly AppWindowPoint[]): AppWindowPoint[]
     const gap = cur.t - prev.t;
     if (gap > maxGapMs) {
       // Reserves room for `cur` itself, pushed unconditionally below, so
-      // `filled.length` never exceeds MAX_FILLED_POINTS.
-      const budget = MAX_FILLED_POINTS - filled.length - 1;
+      // `filled.length` never exceeds the cap.
+      const budget = maxFilledPoints - filled.length - 1;
       const steps = Math.min(Math.round(gap / spacing) - 1, budget);
       for (let s = 1; s <= steps; s++) filled.push({ t: prev.t + s * spacing, avg: 0 });
     }
     filled.push(cur);
-    if (filled.length >= MAX_FILLED_POINTS) return filled;
+    if (filled.length >= maxFilledPoints) return filled;
   }
   return filled;
 }

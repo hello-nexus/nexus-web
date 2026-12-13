@@ -87,7 +87,8 @@ export function deckCategory(action: DeckAction | undefined): DeckCategory {
     case 'nexus': return 'nexus';
     case 'monitoring': return 'monitoring';
     case 'weather': return 'weather';
-    case 'playAudio': return 'media';
+    case 'playAudio':
+    case 'soundpad': return 'media';
     case 'sequence': return 'sequence';
     case 'toggle': return 'toggle';
     case 'page':
@@ -188,6 +189,7 @@ export function autoIconName(action: DeckAction | undefined, isFolder = false): 
         case 'rgbEffect': return 'Palette';
         case 'toggleWindow': return 'AppWindow';
         case 'perfOverlayToggle': return 'Activity';
+        case 'perfOverlayNextPreset': return 'Layers';
         case 'lightingBrightness':
         case 'lightingPowerToggle':
         case 'lightingBrightnessStep':
@@ -205,6 +207,7 @@ export function autoIconName(action: DeckAction | undefined, isFolder = false): 
     case 'monitoring': return 'Activity';
     case 'weather': return 'CloudSun';
     case 'playAudio': return 'Music';
+    case 'soundpad': return action.op === 'stop' ? 'VolumeX' : 'Speaker';
     case 'sequence': return 'ListOrdered';
     case 'toggle': return 'ToggleLeft';
     case 'page':

@@ -20,6 +20,7 @@ import {
   nearestTempAt,
   pickGpuHistorySeries,
   rangeKeyForWindow,
+  rangeOptionsWithin,
   resolveSelectedFrame,
   seriesQueryFor,
   sumRpmSeriesForRole,
@@ -27,6 +28,7 @@ import {
   toHistoryChartSeries,
   viewportReducer,
   windowMsForRangeKey,
+  spanNeedsYear,
   xTickFormatForWindow,
   formatSelectedFrameTime,
   type FanRoleMap,
@@ -47,11 +49,22 @@ function series(id: string, points: MetricHistorySeries['points'], over: Partial
 }
 
 describe('RANGE_OPTIONS', () => {
-  it('covers the five presets in ascending window order', () => {
-    expect(RANGE_OPTIONS.map(o => o.key)).toEqual(['30m', '3h', '24h', '3d', '7d']);
+  it('covers the presets in ascending window order', () => {
+    expect(RANGE_OPTIONS.map(o => o.key)).toEqual(['30m', '3h', '24h', '3d', '7d', '30d', '90d', '6mo', '1y']);
     for (let i = 1; i < RANGE_OPTIONS.length; i++) {
       expect(RANGE_OPTIONS[i].windowMs).toBeGreaterThan(RANGE_OPTIONS[i - 1].windowMs);
     }
+  });
+});
+
+describe('rangeOptionsWithin', () => {
+  it('offers only the presets that fit the retention', () => {
+    expect(rangeOptionsWithin(7).map(o => o.key)).toEqual(['30m', '3h', '24h', '3d', '7d']);
+    expect(rangeOptionsWithin(30).map(o => o.key)).toEqual(['30m', '3h', '24h', '3d', '7d', '30d']);
+    expect(rangeOptionsWithin(90).map(o => o.key)).toEqual(['30m', '3h', '24h', '3d', '7d', '30d', '90d']);
+    expect(rangeOptionsWithin(182).map(o => o.key)).toContain('6mo');
+    expect(rangeOptionsWithin(182).map(o => o.key)).not.toContain('1y');
+    expect(rangeOptionsWithin(365).map(o => o.key)).toContain('1y');
   });
 });
 
@@ -244,6 +257,17 @@ describe('viewportReducer', () => {
     expect(next.stripTo).toBeGreaterThanOrEqual(selTo);
   });
 
+  it('chartDragSelect frames a 9-day-old span inside the strip when the retention is 90 days', () => {
+    const selFrom = now - 9 * DAY;
+    const selTo = selFrom + 10 * MINUTE;
+    const next = viewportReducer(base, { type: 'chartDragSelect', from: selFrom, to: selTo, now, retentionMs: 90 * DAY });
+    expect(next.from).toBe(selFrom);
+    expect(next.to).toBe(selTo);
+    expect(next.stripFrom).toBeLessThanOrEqual(next.from);
+    expect(next.stripTo).toBeGreaterThanOrEqual(next.to);
+    expect(next.stripFrom).toBeGreaterThanOrEqual(now - 90 * DAY);
+  });
+
   it('chartDragSelect clamps the re-derived strip to the live edge and retention floor', () => {
     // Selecting near "now" would otherwise want a strip extending past now.
     const selFrom = now - 10 * MINUTE;
@@ -415,6 +439,30 @@ describe('xTickFormatForWindow', () => {
   it('uses month+day format for a window at or over a week', () => {
     const t = new Date('2026-07-08T14:32:00Z').getTime();
     expect(xTickFormatForWindow(7 * DAY, 'system', 'system')(t)).toContain('Jul');
+  });
+});
+
+describe('year in date labels', () => {
+  const T = new Date('2026-07-08T14:32:00Z').getTime();
+
+  it('spanNeedsYear is true past half a year or across a year boundary only', () => {
+    expect(spanNeedsYear(T - 30 * DAY, T)).toBe(false);
+    expect(spanNeedsYear(T - 200 * DAY, T)).toBe(true);
+    const jan = new Date(2027, 0, 5, 12).getTime();
+    expect(spanNeedsYear(jan - 10 * DAY, jan)).toBe(true);
+  });
+
+  it('date ticks carry the year only when asked', () => {
+    expect(xTickFormatForWindow(30 * DAY, 'system', 'system', false)(T)).not.toContain('2026');
+    expect(xTickFormatForWindow(30 * DAY, 'system', 'system', true)(T)).toContain('2026');
+  });
+
+  it('brush edge day badges carry the year for a long strip and not for a short one', () => {
+    const [shortA] = formatBrushEdgeLabels(T - 3 * DAY, T, '24h', 'system', 'en-US');
+    expect(shortA.day).not.toContain('2026');
+    const [longA, longB] = formatBrushEdgeLabels(T - 300 * DAY, T, '24h', 'system', 'en-US');
+    expect(longA.day).toMatch(/\d{4}/);
+    expect(longB.day).toContain('2026');
   });
 });
 
@@ -812,6 +860,13 @@ describe('findFpsSessionAt / maskFpsPointsToSessions / buildFpsOverlaySeries', (
     expect(findFpsSessionAt([live, done], 9000)?.id).toBe('live');
     expect(findFpsSessionAt([done], 900)).toBeNull();
     expect(maskFpsPointsToSessions([{ t: 400, avg: 1, max: 1 }, { t: 700, avg: 1, max: 1 }, { t: 9000, avg: 1, max: 1 }], [live, done]).map(p => p.t)).toEqual([400, 9000]);
+  });
+
+  it('keeps points older than a truncated reply\'s complete-from instant, and masks the rest', () => {
+    const sess = [{ id: 's', gameKey: 'g', name: 'G', store: 'steam', startedUtcMs: 1000, endedUtcMs: 2000, avgFps: 60 }];
+    const pts = [{ t: 500, avg: 1, max: 1 }, { t: 1500, avg: 1, max: 1 }, { t: 3000, avg: 1, max: 1 }];
+    expect(maskFpsPointsToSessions(pts, sess, 1000).map(p => p.t)).toEqual([500, 1500]);
+    expect(maskFpsPointsToSessions(pts, sess).map(p => p.t)).toEqual([1500]);
   });
 
   function fpsSession(over: Partial<FpsRangeSession> = {}): FpsRangeSession {

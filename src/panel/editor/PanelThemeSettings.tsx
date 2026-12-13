@@ -17,6 +17,7 @@ import { loadRecentSystemFonts, pushRecentSystemFont } from '../theme/recentSyst
 import { loadSystemFonts, useSystemFonts } from '../theme/systemFontsCache';
 import type { EffectState } from '../../types/lighting';
 import type { GaugeGradientStop } from '../theme/gaugeGradient';
+import { PANEL_WIDGET_PADDING_MAX_PERCENT } from '../engine/grid';
 import {
   PANEL_BACKGROUND_EFFECTS,
   PANEL_BACKGROUND_EFFECTS_WITH_AUDIO,
@@ -106,7 +107,9 @@ export interface PanelThemeSettingsState {
   immersiveBackdrop: boolean;
   widgetOpacity: number;
   widgetLabels: boolean;
-  // Percent 0-100 (see defaultPanelWidgetPadding, PANEL_WIDGET_PADDING_MAX_RATIO).
+  // Single-widget panels: the tile grows to the display's sides.
+  fitToSpace: boolean;
+  // Percent up to PANEL_WIDGET_PADDING_MAX_PERCENT (see defaultPanelWidgetPadding, PANEL_WIDGET_PADDING_MAX_RATIO).
   widgetPadding: number;
   textColorMode: TextColorMode;
   // Hex for 'custom'; empty falls back to DEFAULT_CUSTOM_TEXT_COLOR.
@@ -150,6 +153,8 @@ export interface PanelThemeSettingsProps {
   onWidgetOpacityPreview: (opacity: number) => void;
   onWidgetOpacityCommit: (opacity: number) => void;
   onWidgetLabelsCommit: (enabled: boolean) => void;
+  // Set only where the panel holds one widget; the toggle shows only then.
+  onFitToSpaceCommit?: (enabled: boolean) => void;
   onWidgetPaddingPreview: (percent: number) => void;
   onWidgetPaddingCommit: (percent: number) => void;
   onTextColorModeCommit: (mode: TextColorMode) => void;
@@ -228,6 +233,7 @@ export function PanelThemeSettings({
   onWidgetOpacityPreview,
   onWidgetOpacityCommit,
   onWidgetLabelsCommit,
+  onFitToSpaceCommit,
   onWidgetPaddingPreview,
   onWidgetPaddingCommit,
   onTextColorModeCommit,
@@ -400,9 +406,16 @@ export function PanelThemeSettings({
 
   return (
     <div className={styles.themePanel}>
-      {showTheme && (!hideWidgetLabelsToggle || !hideWidgetChromeControls || widgetScaleRow) && (
+      {showTheme && (!hideWidgetLabelsToggle || !hideWidgetChromeControls || widgetScaleRow || onFitToSpaceCommit) && (
         <SettingsSection title={label('panel.settings.widgets', 'Widgets')} boxClassName={styles.themeBox}>
           {widgetScaleRow}
+          {onFitToSpaceCommit && (
+            <SettingToggle
+              label={label('panel.settings.fitToSpace', 'Fit to space')}
+              checked={theme.fitToSpace}
+              onChange={onFitToSpaceCommit}
+            />
+          )}
           {!hideWidgetLabelsToggle && (
             <SettingToggle
               label={label('panel.settings.widgetLabels', 'Widget labels')}
@@ -435,7 +448,7 @@ export function PanelThemeSettings({
               label={widgetPaddingLabel}
               value={theme.widgetPadding}
               min={0}
-              max={100}
+              max={PANEL_WIDGET_PADDING_MAX_PERCENT}
               step={PANEL_WIDGET_PADDING_STEP}
               formatValue={v => `${v}%`}
               onChange={(v, commit) => {
