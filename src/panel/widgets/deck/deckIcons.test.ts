@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { slotAppId, slotSiteUrl } from './deckIcons';
+import { DECK_ICONS, autoIconName, slotAppId, slotSiteUrl } from './deckIcons';
 import type { DeckAction } from './types';
 
 describe('slotAppId', () => {
@@ -49,5 +49,13 @@ describe('slotSiteUrl', () => {
 
   it('trims surrounding whitespace off the url it returns', () => {
     expect(slotSiteUrl({ type: 'openUrl', url: '  https://example.com  ' })).toBe('https://example.com');
+  });
+});
+
+describe('tryxSource default icon', () => {
+  it('differs per mode and every icon is in the set (mirrors DeckIconDefaults.cs and data/deck-icons)', () => {
+    const icon = (mode?: 'gallery' | 'presets' | 'toggle') => autoIconName({ type: 'nexus', action: { op: 'tryxSource', mode } });
+    expect([icon('gallery'), icon('presets'), icon('toggle'), icon()]).toEqual(['Images', 'LayoutGrid', 'ArrowLeftRight', 'Images']);
+    for (const name of ['Images', 'LayoutGrid', 'ArrowLeftRight']) expect(DECK_ICONS[name]).toBeDefined();
   });
 });

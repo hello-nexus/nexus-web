@@ -8,7 +8,7 @@ import {
   Download, Upload, Link, Bell, Sliders, Cpu, RefreshCw, Disc, Video, Tv, Speaker,
   ArrowUp, ArrowDown, Command, MousePointer, Clipboard, Save, Copy, Eye,
   Sparkles, Flame, Snowflake, Wind, Battery, Plug, Rocket, Coffee, Briefcase,
-  Activity, CloudSun, List, ShoppingCart, Bookmark, Gift, Images,
+  Activity, CloudSun, List, ShoppingCart, Bookmark, Gift, Images, LayoutGrid, ArrowLeftRight,
   type LucideIcon,
 } from 'lucide-react';
 import type { DeckAction, DeckIcon, DeckSlot } from './types';
@@ -24,7 +24,7 @@ export const DECK_ICONS: Record<string, LucideIcon> = {
   Download, Upload, Link, Bell, Sliders, Cpu, RefreshCw, Disc, Video, Tv, Speaker,
   ArrowUp, ArrowDown, Command, MousePointer, Clipboard, Save, Copy, Eye,
   Sparkles, Flame, Snowflake, Wind, Battery, Plug, Rocket, Coffee, Briefcase,
-  Activity, CloudSun, List, ShoppingCart, Bookmark, Gift, Images,
+  Activity, CloudSun, List, ShoppingCart, Bookmark, Gift, Images, LayoutGrid, ArrowLeftRight,
 };
 
 export const DECK_ICON_NAMES: string[] = Object.keys(DECK_ICONS);
@@ -200,7 +200,7 @@ export function autoIconName(action: DeckAction | undefined, isFolder = false): 
         case 'y70Power':
         case 'y70Brightness':
         case 'y70Rotation': return 'Monitor';
-        case 'tryxSource': return 'Images';
+        case 'tryxSource': return action.action.mode === 'presets' ? 'LayoutGrid' : action.action.mode === 'toggle' ? 'ArrowLeftRight' : 'Images';
         case 'deviceSetting': return 'Sliders';
         default: return 'Zap';
       }
