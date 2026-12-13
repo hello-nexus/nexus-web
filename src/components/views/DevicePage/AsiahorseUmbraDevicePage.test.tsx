@@ -117,6 +117,14 @@ describe('AsiahorseUmbraDevicePage', () => {
     expect(screen.getByRole('tablist', { name: 'Asiahorse Umbra' })).toBeInTheDocument();
   });
 
+  it('hides the Fans tab when supportsCooling is false', async () => {
+    await mount(makeState({ model: 'Asiahorse Umbra V1', supportsCooling: false }), 'device');
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual([
+      `${P}statusSection`, 'lighting.title', 'nav.settings',
+    ]);
+    expect(screen.queryByRole('tab', { name: new RegExp(`^${P}fanSection$`) })).not.toBeInTheDocument();
+  });
+
   it('opens on the Device tab and switches between the four tabs', async () => {
     mockGet.mockResolvedValue(makeState());
     await act(async () => { render(<AsiahorseUmbraDevicePage />); });

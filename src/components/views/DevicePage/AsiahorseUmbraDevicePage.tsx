@@ -258,10 +258,12 @@ export function AsiahorseUmbraDevicePage({ onSectionNavigate }: AsiahorseUmbraDe
 
   const commitBoot = (patch: UmbraBootPatch) => { void write('boot', () => setUmbraBoot(patch)); };
 
+  const supportsCooling = state?.supportsCooling !== false;
+  const activeTab: UmbraTab = !supportsCooling && tab === 'fans' ? 'device' : tab;
   const tabs = [
     { key: 'device', label: t('devices.asiahorse-umbra.statusSection'), icon: <Cpu size={14} /> },
     { key: 'lighting', label: t('lighting.title'), icon: <Lightbulb size={14} /> },
-    { key: 'fans', label: t('devices.asiahorse-umbra.fanSection'), icon: <Fan size={14} /> },
+    ...(supportsCooling ? [{ key: 'fans', label: t('devices.asiahorse-umbra.fanSection'), icon: <Fan size={14} /> }] : []),
     { key: 'settings', label: t('nav.settings'), icon: <Settings size={14} /> },
   ];
 
@@ -275,11 +277,11 @@ export function AsiahorseUmbraDevicePage({ onSectionNavigate }: AsiahorseUmbraDe
         // eslint-disable-next-line i18next/no-literal-string -- brand + product name fallback
         title={state?.model || 'Asiahorse Umbra'}
         tabs={tabs}
-        activeTab={tab}
+        activeTab={activeTab}
         onTabChange={key => setTab(key as UmbraTab)}
       />
       <div ref={scrollRef} className={`${styles.pageBody} pageBody`}>
-        {tab === 'device' && (
+        {activeTab === 'device' && (
           <>
             <SettingsSection title={t('devices.asiahorse-umbra.statusSection')} boxClassName={styles.sectionBox}>
               <SettingRow
@@ -402,7 +404,7 @@ export function AsiahorseUmbraDevicePage({ onSectionNavigate }: AsiahorseUmbraDe
           </>
         )}
 
-        {tab === 'lighting' && (
+        {activeTab === 'lighting' && (
           <>
             <SettingsSection title={t('devices.asiahorse-umbra.lightingSection')} boxClassName={styles.sectionBox}>
               <div className={styles.colorBlock} data-settings-aside="true">
@@ -602,7 +604,7 @@ export function AsiahorseUmbraDevicePage({ onSectionNavigate }: AsiahorseUmbraDe
           </>
         )}
 
-        {tab === 'fans' && (
+        {activeTab === 'fans' && supportsCooling && (
           <>
             <SettingsSection title={t('devices.asiahorse-umbra.fanSection')} boxClassName={styles.sectionBox}>
               <SettingToggle
@@ -624,7 +626,7 @@ export function AsiahorseUmbraDevicePage({ onSectionNavigate }: AsiahorseUmbraDe
           </>
         )}
 
-        {tab === 'settings' && (
+        {activeTab === 'settings' && (
           <>
             <SettingsSection title={t('devices.asiahorse-umbra.bootSection')} boxClassName={styles.sectionBox}>
               <SettingSelect
