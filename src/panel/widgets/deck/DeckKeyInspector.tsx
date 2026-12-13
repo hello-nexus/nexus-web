@@ -75,9 +75,7 @@ export const DeckEditContext = createContext<DeckEditContextValue>({ freezeSeed:
 function isPrivilegedPickerKind(kind: DeckPickerKind): boolean {
   // 'display' runs through the service dispatch path like the privileged types
   // (its activation route is dashboard-only), so a phone session cannot author it,
-  // and so does 'deviceSetting' because its write route is dashboard-only. 'tryx' only
-  // selects media on the panel, so authoring it needs no privilege; a press still runs
-  // in the service (see isPrivilegedDeckAction).
+  // and so does 'deviceSetting' because its write route is dashboard-only.
   return kind === 'display' || kind === 'deviceSetting' || (PRIVILEGED_DECK_ACTION_TYPES as ReadonlySet<string>).has(kind);
 }
 
@@ -106,7 +104,7 @@ export function canBindGlobalHotkey(surface?: PanelSurface, desktopEditor?: bool
 // which doesn't fit a continuously-rendered sensor tile.
 export const NESTED_KINDS: DeckPickerKind[] = [
   'launchApp', 'openUrl', 'openFile', 'openFolder', 'system', 'hotkey', 'hotkeySwitch',
-  'text', 'power', 'lighting', 'cooling', 'display', 'y70', 'tryx', 'deviceSetting', 'nexusApp', 'deckBrightness', 'deckSleep', 'playAudio',
+  'text', 'power', 'lighting', 'cooling', 'display', 'y70', 'deviceSetting', 'nexusApp', 'deckBrightness', 'deckSleep', 'playAudio',
 ];
 
 // deckBrightness/deckSleep control a physical Stream Deck's own screen (see
@@ -133,7 +131,7 @@ export function kindsForTarget<K extends string>(kinds: K[], targetKind: DeckTar
 export type DeckPickerKind =
   | Exclude<DeckActionType, 'page' | 'nexus'>
   | 'folder' | 'pagePrev' | 'pageNext' | 'pageGoto'
-  | 'lighting' | 'cooling' | 'display' | 'y70' | 'tryx' | 'deviceSetting' | 'nexusApp';
+  | 'lighting' | 'cooling' | 'display' | 'y70' | 'deviceSetting' | 'nexusApp';
 
 /** Which picker entry (and op dropdown) a nexus op belongs to. */
 export const NEXUS_OP_GROUPS = {
@@ -141,10 +139,9 @@ export const NEXUS_OP_GROUPS = {
   cooling: ['fanProfile', 'coolingPreset'],
   display: ['displayPreset'],
   y70: ['y70Power', 'y70Brightness', 'y70Rotation'],
-  tryx: ['tryxSource'],
   deviceSetting: ['deviceSetting'],
   nexusApp: ['toggleWindow', 'perfOverlayToggle'],
-} as const satisfies Record<'lighting' | 'cooling' | 'display' | 'y70' | 'tryx' | 'deviceSetting' | 'nexusApp', readonly DeckNexusOp[]>;
+} as const satisfies Record<'lighting' | 'cooling' | 'display' | 'y70' | 'deviceSetting' | 'nexusApp', readonly DeckNexusOp[]>;
 
 /** Ops a touch widget has no route for; only the service (a physical deck or a hotkey) can run them. */
 export const SERVICE_ONLY_NEXUS_OPS: ReadonlySet<DeckNexusOp> = new Set<DeckNexusOp>(['toggleWindow', 'perfOverlayToggle']);
@@ -158,8 +155,8 @@ export function nexusGroupForOp(op: DeckNexusOp): DeckNexusGroup {
   if ((NEXUS_OP_GROUPS.cooling as readonly string[]).includes(op)) return 'cooling';
   if ((NEXUS_OP_GROUPS.display as readonly string[]).includes(op)) return 'display';
   if ((NEXUS_OP_GROUPS.y70 as readonly string[]).includes(op)) return 'y70';
-  if ((NEXUS_OP_GROUPS.tryx as readonly string[]).includes(op)) return 'tryx';
-  if ((NEXUS_OP_GROUPS.deviceSetting as readonly string[]).includes(op)) return 'deviceSetting';
+  // tryxSource stays on the wire as its own op, but is authored under Device setting for a detected Tryx.
+  if (op === 'tryxSource' || (NEXUS_OP_GROUPS.deviceSetting as readonly string[]).includes(op)) return 'deviceSetting';
   if ((NEXUS_OP_GROUPS.nexusApp as readonly string[]).includes(op)) return 'nexusApp';
   return 'lighting';
 }
@@ -189,7 +186,7 @@ const DECK_ACTION_CATEGORIES: DeckActionCategory[] = [
   {
     key: 'nexus',
     labelKey: 'panel.settings.deck.category.nexus',
-    kinds: ['nexusApp', 'lighting', 'cooling', 'display', 'y70', 'tryx', 'deviceSetting', 'monitoring', 'weather'],
+    kinds: ['nexusApp', 'lighting', 'cooling', 'display', 'y70', 'deviceSetting', 'monitoring', 'weather'],
   },
   {
     key: 'multi',
@@ -256,7 +253,6 @@ function defaultActionForPickerKind(kind: Exclude<DeckPickerKind, 'folder'>): De
     case 'cooling':
     case 'display':
     case 'y70':
-    case 'tryx':
     case 'deviceSetting':
     case 'nexusApp': return { type: 'nexus', action: defaultNexusAction(NEXUS_OP_GROUPS[kind][0]) };
     default: return defaultActionFor(kind);
@@ -537,6 +533,9 @@ const TRYX_SOURCE_LABEL_KEYS: Record<DeckTryxSourceTarget, string> = {
   presets: 'devices.tryx.presetsSection',
   toggle: 'panel.settings.deck.deviceSetting.modeToggle',
 };
+// UI-only dropdown sentinels for Tryx Source inside Device setting; never persisted.
+const TRYX_SOURCE_SETTING_ID = '__tryx_source__';
+const MISSING_TRYX_DEVICE_ID = '__tryx_missing__';
 
 /**
  * A freshly picked op carries every field its executor branch reads, so a key
@@ -596,13 +595,20 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
   const displayPresetMissing = !!displayTarget && !!a.presetId && !displayTarget.presets.some(p => p.id === a.presetId);
 
   const isDeviceSetting = a.op === 'deviceSetting';
+  const isTryxSource = a.op === 'tryxSource';
+  const isDeviceSettingPanel = isDeviceSetting || isTryxSource;
   // The settings list is a dashboard route, so a panel session cannot browse it.
   const deviceSettingsLocked = !canBindGlobalHotkey(surface, desktopEditor);
-  const { devices: settingDevices, loaded: settingDevicesLoaded } = useDeviceSettings(isDeviceSetting && !deviceSettingsLocked);
-  const settingDevice = settingDevices.find(d => d.id === a.deviceId);
-  const settingField = settingDevice?.fields.find(f => f.name === a.settingId);
+  const { devices: settingDevices, loaded: settingDevicesLoaded } = useDeviceSettings(isDeviceSettingPanel && !deviceSettingsLocked);
+  const detectedTryx = settingDevices.find(d => d.family === 'tryx');
+  const settingDevice = isTryxSource ? detectedTryx : settingDevices.find(d => d.id === a.deviceId);
+  const settingField = isDeviceSetting ? settingDevice?.fields.find(f => f.name === a.settingId) : undefined;
   // A picked field is armed at once: bool flips, the others write the value the device holds now.
   const pickSetting = (device: DeviceSettingsDevice, name: string | undefined) => {
+    if (name === TRYX_SOURCE_SETTING_ID) {
+      onChange({ type: 'nexus', action: defaultNexusAction('tryxSource') });
+      return;
+    }
     const field = device.fields.find(f => f.name === name);
     onChange({
       type: 'nexus',
@@ -618,7 +624,6 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
     // pickSetting is rebuilt every render from the same onChange
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDeviceSetting, deviceSettingsLocked, settingDevices, a, freezeSeed]);
-  const isTryxSource = a.op === 'tryxSource';
   // The clip and preset lists are dashboard routes, so a panel session cannot browse them.
   const tryxItemsLocked = !canBindGlobalHotkey(surface, desktopEditor);
   const tryxClips = useServiceOptions(isTryxSource && !tryxItemsLocked ? '/tryx/media' : '', d =>
@@ -655,9 +660,12 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
     <>
       <SelectField
         label={t('panel.settings.deck.nexusOp')}
-        value={a.op}
+        value={isDeviceSettingPanel ? 'deviceSetting' : a.op}
         options={groupOps.map(o => ({ value: o, label: t(`panel.settings.deck.nexus.${o}`) }))}
-        onChange={op => onChange({ type: 'nexus', action: defaultNexusAction(op as DeckNexusOp) })}
+        onChange={op => {
+          if (op === (isDeviceSettingPanel ? 'deviceSetting' : a.op)) return;
+          onChange({ type: 'nexus', action: defaultNexusAction(op as DeckNexusOp) });
+        }}
       />
       {a.op === 'rgbEffect' && (
         <SelectField
@@ -766,7 +774,7 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
         </>
       ))}
       {isDeviceSetting && deviceSettingsLocked && <DesktopOnlyBadge />}
-      {isDeviceSetting && !deviceSettingsLocked && (settingDevicesLoaded && settingDevices.length === 0 && !a.deviceId ? (
+      {isDeviceSettingPanel && !deviceSettingsLocked && (isDeviceSetting && settingDevicesLoaded && settingDevices.length === 0 && !a.deviceId ? (
         <Field label={t('panel.settings.deck.deviceSetting.device')}>
           <p className={styles.description}>{t('panel.settings.deck.deviceSetting.noDevices')}</p>
         </Field>
@@ -774,31 +782,38 @@ function NexusFields({ action, onChange, surface, desktopEditor }: { action: Ext
         <>
           <SelectField
             label={t('panel.settings.deck.deviceSetting.device')}
-            value={a.deviceId ?? ''}
+            value={isTryxSource ? (detectedTryx?.id ?? MISSING_TRYX_DEVICE_ID) : (a.deviceId ?? '')}
             options={[
               ...settingDevices.map(d => ({ value: d.id, label: d.name })),
-              ...(a.deviceId && !settingDevice && settingDevicesLoaded
+              ...(isTryxSource && !detectedTryx && settingDevicesLoaded
+                ? [{ value: MISSING_TRYX_DEVICE_ID, label: t('panel.settings.deck.deviceSetting.missingDevice') }]
+                : []),
+              ...(isDeviceSetting && a.deviceId && !settingDevice && settingDevicesLoaded
                 ? [{ value: a.deviceId, label: t('panel.settings.deck.deviceSetting.missingDevice') }]
                 : []),
             ]}
             onChange={id => {
+              if (id === (isTryxSource ? detectedTryx?.id : a.deviceId)) return;
               const next = settingDevices.find(d => d.id === id);
               if (next) pickSetting(next, next.fields[0]?.name);
             }}
           />
           <SelectField
             label={t('panel.settings.deck.deviceSetting.setting')}
-            value={a.settingId ?? ''}
+            value={isTryxSource ? TRYX_SOURCE_SETTING_ID : (a.settingId ?? '')}
             options={[
               ...(settingDevice?.fields ?? []).map(f => ({ value: f.name, label: deviceSettingFieldLabel(t, settingDevice!.family, f.name) })),
-              ...(a.settingId && settingDevicesLoaded && !settingField
+              ...((settingDevice?.family === 'tryx' || isTryxSource)
+                ? [{ value: TRYX_SOURCE_SETTING_ID, label: t('panel.settings.deck.tryx.source') }]
+                : []),
+              ...(isDeviceSetting && a.settingId && settingDevicesLoaded && !settingField
                 ? [{ value: a.settingId, label: t('panel.settings.deck.deviceSetting.missingSetting') }]
                 : []),
             ]}
             onChange={name => { if (settingDevice) pickSetting(settingDevice, name); }}
             disabled={!settingDevice}
           />
-          {settingDevice && settingField && (
+          {isDeviceSetting && settingDevice && settingField && (
             <>
               <SelectField
                 label={t('panel.settings.deck.deviceSetting.mode')}
