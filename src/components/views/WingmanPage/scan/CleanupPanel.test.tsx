@@ -245,7 +245,6 @@ describe('restore point', () => {
   };
 
   it('says Windows could not make a restore point, offers to continue, and resubmits only the blocked removals', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
     api.startCleanup.mockResolvedValue({ jobId: 'job1' });
     api.fetchCleanupJob.mockResolvedValue(blocked);
     renderPanel();
@@ -261,7 +260,6 @@ describe('restore point', () => {
   });
 
   it('keeps the finished job on screen when the Continue is refused, so Close and a new selection work again', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
     api.startCleanup.mockResolvedValueOnce({ jobId: 'job1' });
     api.fetchCleanupJob.mockResolvedValue(blocked);
     renderPanel();

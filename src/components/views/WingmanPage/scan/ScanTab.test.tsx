@@ -146,6 +146,18 @@ describe('ScanTab states', () => {
   });
 });
 
+describe('ScanTab refused scan while a clean-up runs', () => {
+  it('uses the clean-up-running wording when a clean-up is known to be active', async () => {
+    api.runScan.mockResolvedValue(false);
+    api.fetchCleanupJob.mockResolvedValue({ jobId: 'j1', state: 'running', actions: [{ key: 'a', action: 'uninstall', status: 'running' }] });
+    serve(ok({ ...FIXTURE_FINDINGS, activeCleanupJobId: 'j1' }));
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: /wingman\.hero\.again/ }));
+    expect(await screen.findByText('wingman.scan.code.cleanup-running')).toBeInTheDocument();
+    expect(screen.queryByText('wingman.scan.startFailed')).toBeNull();
+  });
+});
+
 describe('ScanTab findings', () => {
   it('opens on Worth a look with the counts, and a plain summary instead of stat tiles', async () => {
     renderTab();

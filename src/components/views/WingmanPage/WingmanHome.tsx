@@ -26,7 +26,7 @@ import { HomeHandled } from './home/HomeHandled';
 import { HomeAsk } from './home/HomeAsk';
 import { useScanFindings, useScanRun } from './scan/useScanFindings';
 import { useCleanupRun } from './scan/useCleanupRun';
-import { formatDisk, formatMemory, scanHomeFacts, topRecommended } from './scan/scanUtils';
+import { codeLine, formatDisk, formatMemory, scanHomeFacts, topRecommended } from './scan/scanUtils';
 import styles from './home/Home.module.scss';
 
 const RECOMMENDED_SHOWN = 3;
@@ -94,7 +94,7 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
     ? <Notice tone="info" role="status">{t('wingman.hero.offline.title')}. {t('wingman.hero.offline.sub')}</Notice>
     : source === 'failed'
       ? <Notice tone="warning" role="status" actions={<Button size="sm" onClick={() => { void refresh(); }}>{t('wingman.scan.retry')}</Button>}>{t('wingman.hero.failed.title')}. {t('wingman.hero.failed.sub')}</Notice>
-      : run.startFailed ? <Notice tone="critical" role="alert">{t('wingman.scan.startFailed')}</Notice> : undefined;
+      : run.startFailed ? <Notice tone="critical" role="alert">{cleanup.active || findings?.activeCleanupJobId ? codeLine('cleanup-running', t) : t('wingman.scan.startFailed')}</Notice> : undefined;
 
   const handledNow = handledInputs.nowMs;
   const inRange = useMemo(() => handledInRange(handledInputs.events, handledNow, HANDLED_DAYS), [handledInputs.events, handledNow]);

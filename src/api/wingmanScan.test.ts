@@ -79,11 +79,15 @@ describe('fetchScanStatus', () => {
 });
 
 describe('runScan', () => {
-  it('counts a started scan as started, and an answer of started=false as not started', async () => {
+  it('counts a started scan as started, a scan already running (started=false with its id) as followed, and started=false with no id as not started', async () => {
     fetchMock.mockResolvedValue(reply(200, { error: false, started: true }));
     expect(await runScan()).toBe(true);
     fetchMock.mockResolvedValue(reply(200, { error: false }));
     expect(await runScan()).toBe(true);
+    fetchMock.mockResolvedValue(reply(200, { error: false, scanId: 'running-1', started: false }));
+    expect(await runScan()).toBe(true);
+    fetchMock.mockResolvedValue(reply(200, { error: false, scanId: '', started: false }));
+    expect(await runScan()).toBe(false);
     fetchMock.mockResolvedValue(reply(200, { error: false, started: false }));
     expect(await runScan()).toBe(false);
     fetchMock.mockResolvedValue(reply(500));

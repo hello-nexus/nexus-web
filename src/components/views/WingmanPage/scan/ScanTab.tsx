@@ -176,7 +176,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
     return (
       <>
         <StatusHero model={hero} ago={ago} onCheck={run.start} checking={run.running} />
-        {run.startFailed && <Notice tone="critical" role="alert">{t('wingman.scan.startFailed')}</Notice>}
+        {run.startFailed && <Notice tone="critical" role="alert">{cleanup.active || findings?.activeCleanupJobId ? codeLine('cleanup-running', t) : t('wingman.scan.startFailed')}</Notice>}
       </>
     );
   }
@@ -248,7 +248,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
         {hero.kind === 'locked' && askBlocked}
         {hero.kind !== 'checking' && <p className={styles.note}>{summary}</p>}
       </StatusHero>
-      {run.startFailed && <Notice tone="critical" role="alert">{t('wingman.scan.startFailed')}</Notice>}
+      {run.startFailed && <Notice tone="critical" role="alert">{cleanup.active || findings?.activeCleanupJobId ? codeLine('cleanup-running', t) : t('wingman.scan.startFailed')}</Notice>}
       <SettingsSection
         title={t(`wingman.scan.view.${view}`)}
         ariaLabel={t(`wingman.scan.view.${view}`)}
