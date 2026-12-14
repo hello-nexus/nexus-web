@@ -225,8 +225,10 @@ export function panelPreviewCornerRadius(family: string | undefined, width: numb
 export const ASUS_GLACIAL_LCD_FAMILY = 'asus-glacial-lcd';
 export const ZMATRICES_LCD_FAMILY = 'zmatrices-lcd';
 export const ZMATRICES_MAX_E87_FAMILY = 'zmatrices-max-e87';
+export const LMK100_FAMILY = 'lmk100';
 export const ARC_FAMILY = 'arc';
-const ZMATRICES_FAMILIES: readonly string[] = [ZMATRICES_LCD_FAMILY, ZMATRICES_MAX_E87_FAMILY, ARC_FAMILY];
+const E87_EXACT_GRID_FAMILIES: readonly string[] = [ZMATRICES_MAX_E87_FAMILY, LMK100_FAMILY];
+const ZMATRICES_FAMILIES: readonly string[] = [ZMATRICES_LCD_FAMILY, ZMATRICES_MAX_E87_FAMILY, LMK100_FAMILY, ARC_FAMILY];
 
 export interface ExactGrid {
   columns: number;
@@ -276,8 +278,8 @@ export function panelWidgetSizeOptions(surface: PanelSurface, family?: string | 
   if (surface === 'lcd-square' && family === ASUS_GLACIAL_LCD_FAMILY) {
     return { default: 'large', layoutSurface: { large: 'lcd-square', small: 'monitor' }, percentLabels: TILE_AND_GRID_LABELS };
   }
-  // ZMatrices MAX E87: Large single tile stays the default (an unset record keeps it), plus 6x2, 8x3 and 10x4 (stored Small) grids.
-  if (surface === 'lcd-wide' && family === ZMATRICES_MAX_E87_FAMILY) {
+  // ZMatrices MAX E87 and iBUYPOWER LMK100: Large single tile stays the default (an unset record keeps it), plus 6x2, 8x3 and 10x4 (stored Small) grids.
+  if (surface === 'lcd-wide' && family && E87_EXACT_GRID_FAMILIES.includes(family)) {
     return {
       default: 'large',
       layoutSurface: { large: 'lcd-wide', midlarge: 'monitor', medium: 'monitor', small: 'monitor' },

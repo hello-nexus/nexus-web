@@ -71,6 +71,7 @@ export const SIMULATED_SCREEN_CATALOG: readonly SimulatedScreen[] = [
   { id: 'zmatrices-lcd', name: 'Aftershock Glacier Matrix', vendor: 'Aftershock', surface: 'lcd-wide', family: 'zmatrices-lcd', width: 1120, height: 540, dpi: LCD_DPI, touch: true },
   { id: 'arc', name: 'Arc', vendor: 'ZMatrices', surface: 'lcd-wide', family: 'arc', width: 1120, height: 540, dpi: LCD_DPI },
   { id: 'zmatrices-max-e87', name: 'ZMatrices MAX E87', vendor: 'ZMatrices', surface: 'lcd-wide', family: 'zmatrices-max-e87', width: 1280, height: 440, dpi: 218, touch: true },
+  { id: 'lmk100', name: 'LMK100', vendor: 'iBUYPOWER', surface: 'lcd-wide', family: 'lmk100', width: 1280, height: 440, dpi: 218, touch: true },
 
   { id: 'phone', name: 'Phone Panel', vendor: GENERIC_VENDOR, surface: 'phone', width: 1206, height: 2622, dpi: 460 },
   { id: 'tablet', name: 'Tablet Panel', vendor: GENERIC_VENDOR, surface: 'phone', width: 1640, height: 2360, dpi: 264 },
