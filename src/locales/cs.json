@@ -947,6 +947,8 @@
   "devices.asus-ryujin-extreme.sensor.gpuTemp": "Teplota GPU",
   "devices.asus-ryujin-extreme.sensor.liquidTemp": "Teplota kapaliny",
   "devices.asus-ryujin-extreme.sensor.pumpRpm": "Rychlost čerpadla",
+  "devices.asus-ryujin-extreme.theme": "Motiv",
+  "devices.asus-ryujin-extreme.themeOption": "Motiv {n}",
   "devices.asus-ryujin-extreme.uploadFailedBody": "Obrázek nebo GIF se nepodařilo převést nebo odeslat.",
   "devices.asus-ryujin-extreme.uploadFailedTitle": "Nahrání se nezdařilo",
   "devices.asus-ryujin-extreme.uploadNoCooler": "Připojte chladič a zapněte Nexus Control, potom soubor vyberte znovu.",

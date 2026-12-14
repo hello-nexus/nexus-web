@@ -938,6 +938,8 @@
   "devices.asus-ryujin-extreme.sensor.gpuTemp": "Temperadure de GPU",
   "devices.asus-ryujin-extreme.sensor.liquidTemp": "Temperadure dal licuit",
   "devices.asus-ryujin-extreme.sensor.pumpRpm": "Velocitât de pompe",
+  "devices.asus-ryujin-extreme.theme": "Teme",
+  "devices.asus-ryujin-extreme.themeOption": "Teme {n}",
   "devices.asus-ryujin-extreme.uploadFailedBody": "No si à rivât a convertî o mandâ la imagjin o la GIF.",
   "devices.asus-ryujin-extreme.uploadFailedTitle": "Cjariament falît",
   "devices.asus-ryujin-extreme.uploadNoCooler": "Conete il frescadôr e ative Nexus Control, daspò siele di gnûf il file.",

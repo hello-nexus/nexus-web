@@ -938,6 +938,8 @@
   "devices.asus-ryujin-extreme.sensor.gpuTemp": "GPU 溫度",
   "devices.asus-ryujin-extreme.sensor.liquidTemp": "液溫",
   "devices.asus-ryujin-extreme.sensor.pumpRpm": "水泵轉速",
+  "devices.asus-ryujin-extreme.theme": "主題",
+  "devices.asus-ryujin-extreme.themeOption": "主題 {n}",
   "devices.asus-ryujin-extreme.uploadFailedBody": "無法轉換或傳送該圖片或 GIF。",
   "devices.asus-ryujin-extreme.uploadFailedTitle": "上傳失敗",
   "devices.asus-ryujin-extreme.uploadNoCooler": "請連接散熱器並開啟 Nexus Control，然後重新選擇檔案。",

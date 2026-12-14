@@ -947,6 +947,8 @@
   "devices.asus-ryujin-extreme.sensor.gpuTemp": "Температура ГП",
   "devices.asus-ryujin-extreme.sensor.liquidTemp": "Температура жидкости",
   "devices.asus-ryujin-extreme.sensor.pumpRpm": "Скорость помпы",
+  "devices.asus-ryujin-extreme.theme": "Тема",
+  "devices.asus-ryujin-extreme.themeOption": "Тема {n}",
   "devices.asus-ryujin-extreme.uploadFailedBody": "Не удалось преобразовать или отправить изображение или GIF.",
   "devices.asus-ryujin-extreme.uploadFailedTitle": "Не удалось загрузить",
   "devices.asus-ryujin-extreme.uploadNoCooler": "Подключите кулер и включите Nexus Control, затем снова выберите файл.",

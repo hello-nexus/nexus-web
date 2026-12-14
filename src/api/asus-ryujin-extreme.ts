@@ -1,22 +1,25 @@
 import { fetchService, isTunnelActive, postServiceFormResult, putService } from './service';
 
-export type RyujinRotation = 0 | 90;
-export type RyujinSensorCount = 2 | 3;
+export type RyujinRotation = 0 | 90 | 180;
+export type RyujinSensorCount = 2 | 3 | 4;
+export type RyujinTheme = 0 | 1 | 2;
 /** The White Edition has no hardware-monitor screen: its non-image mode is the built-in animation, 'default'. */
 export type RyujinScreenMode = 'monitor' | 'image' | 'default';
 export type RyujinUploadPhase = 'idle' | 'uploading' | 'done' | 'failed';
 
 export interface RyujinDisplayState {
   isConnected: boolean;
-  /** Which model the service drives: extreme (readings, rotation), white (stored GIF, brightness), or ryujin2 (cooling only). */
+  /** Which model the service drives: extreme, white, or ryujin2. */
   model?: 'extreme' | 'white' | 'ryujin2';
   /** The brightness the screen last reported, else the stored setting. */
   brightness: number;
   rotation: number;
   sensorCount: RyujinSensorCount;
-  /** Sensor ids per reading position; the unused third slot is still sent. */
+  /** Sensor ids per reading position; 3 for Extreme, 4 for Ryujin II. */
   slots: string[];
   availableSensors: string[];
+  /** Hardware-monitor theme (0..2) for Ryujin II. */
+  theme?: number;
   screenMode: RyujinScreenMode;
   /** File name of the picked picture or GIF; empty when none. */
   mediaName: string;
@@ -37,6 +40,7 @@ export interface RyujinDisplayPatch {
   sensorCount?: RyujinSensorCount;
   slots?: string[];
   screenMode?: RyujinScreenMode;
+  theme?: RyujinTheme;
 }
 
 /** The message the service gives when a pick is refused because no cooler is attached. */

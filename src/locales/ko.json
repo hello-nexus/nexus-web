@@ -938,6 +938,8 @@
   "devices.asus-ryujin-extreme.sensor.gpuTemp": "GPU 온도",
   "devices.asus-ryujin-extreme.sensor.liquidTemp": "냉각수 온도",
   "devices.asus-ryujin-extreme.sensor.pumpRpm": "펌프 속도",
+  "devices.asus-ryujin-extreme.theme": "테마",
+  "devices.asus-ryujin-extreme.themeOption": "테마 {n}",
   "devices.asus-ryujin-extreme.uploadFailedBody": "이미지 또는 GIF를 변환하거나 전송하지 못했습니다.",
   "devices.asus-ryujin-extreme.uploadFailedTitle": "업로드 실패",
   "devices.asus-ryujin-extreme.uploadNoCooler": "쿨러를 연결하고 Nexus Control을 켠 다음 파일을 다시 선택하세요.",

@@ -938,6 +938,8 @@
   "devices.asus-ryujin-extreme.sensor.gpuTemp": "GPU temperature",
   "devices.asus-ryujin-extreme.sensor.liquidTemp": "Liquid temperature",
   "devices.asus-ryujin-extreme.sensor.pumpRpm": "Pump speed",
+  "devices.asus-ryujin-extreme.theme": "Theme",
+  "devices.asus-ryujin-extreme.themeOption": "Theme {n}",
   "devices.asus-ryujin-extreme.uploadFailedBody": "The picture or GIF could not be converted or sent.",
   "devices.asus-ryujin-extreme.uploadFailedTitle": "Upload failed",
   "devices.asus-ryujin-extreme.uploadNoCooler": "Connect the cooler and turn on Nexus Control, then choose the file again.",

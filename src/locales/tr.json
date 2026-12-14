@@ -938,6 +938,8 @@
   "devices.asus-ryujin-extreme.sensor.gpuTemp": "GPU sıcaklığı",
   "devices.asus-ryujin-extreme.sensor.liquidTemp": "Sıvı sıcaklığı",
   "devices.asus-ryujin-extreme.sensor.pumpRpm": "Pompa hızı",
+  "devices.asus-ryujin-extreme.theme": "Tema",
+  "devices.asus-ryujin-extreme.themeOption": "Tema {n}",
   "devices.asus-ryujin-extreme.uploadFailedBody": "Resim veya GIF dönüştürülemedi ya da gönderilemedi.",
   "devices.asus-ryujin-extreme.uploadFailedTitle": "Yükleme başarısız",
   "devices.asus-ryujin-extreme.uploadNoCooler": "Soğutucuyu bağla ve Nexus Control'ü aç, ardından dosyayı yeniden seç.",

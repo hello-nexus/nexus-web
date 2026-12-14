@@ -938,6 +938,8 @@
   "devices.asus-ryujin-extreme.sensor.gpuTemp": "GPU-temperatuur",
   "devices.asus-ryujin-extreme.sensor.liquidTemp": "Vloeistoftemperatuur",
   "devices.asus-ryujin-extreme.sensor.pumpRpm": "Pompsnelheid",
+  "devices.asus-ryujin-extreme.theme": "Thema",
+  "devices.asus-ryujin-extreme.themeOption": "Thema {n}",
   "devices.asus-ryujin-extreme.uploadFailedBody": "De afbeelding of GIF kon niet worden geconverteerd of verzonden.",
   "devices.asus-ryujin-extreme.uploadFailedTitle": "Uploaden mislukt",
   "devices.asus-ryujin-extreme.uploadNoCooler": "Sluit de koeler aan en zet Nexus Control aan; kies het bestand daarna opnieuw.",

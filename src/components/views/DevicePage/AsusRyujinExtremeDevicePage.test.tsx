@@ -215,23 +215,64 @@ describe('AsusRyujinExtremeDevicePage', () => {
     expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeImage' })).toBeInTheDocument();
   });
 
-  it('a Ryujin II renders its model title and cooling link with no screen controls before display poll resolves', async () => {
-    const onNavigate = vi.fn();
-    mockGet.mockResolvedValue(null);
-    await act(async () => {
-      render(<AsusRyujinExtremeDevicePage initialModel="ryujin2" onSectionNavigate={onNavigate} />);
+  it('a Ryujin II shows rotation 0/180, hardware monitor with 4 sensors and theme, built-in animation, and image mode while hiding brightness', async () => {
+    await mount({
+      ...base,
+      model: 'ryujin2',
+      rotation: 0,
+      sensorCount: 4,
+      slots: ['cpu-temp', 'gpu-temp', 'liquid-temp', 'pump-rpm'],
+      theme: 0,
+      screenMode: 'monitor',
     });
     expect(ryujinModelTitle('ryujin2')).toBe('ROG Ryujin II');
     expect(ryujinModelTitle('white')).toBe('ROG Ryujin III White Edition');
     expect(ryujinModelTitle('extreme')).toBe('ROG Ryujin III Extreme');
     expect(screen.queryByRole('slider', { name: /brightnessAria/ })).toBeNull();
-    expect(screen.queryByRole('radio', { name: /rotationDegrees/ })).toBeNull();
-    expect(screen.queryByRole('radio', { name: /screenMode/ })).toBeNull();
-    expect(screen.queryByText(/devices.asus-ryujin-extreme.displaySection/)).toBeNull();
-    expect(document.querySelector('input[type="file"]')).toBeNull();
-    expect(screen.getByText('devices.coolingPage.speedHint')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'devices.coolingPage.go' }));
-    expect(onNavigate).toHaveBeenCalledWith('cooling');
+    expect(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"0"\}/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"180"\}/ })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByRole('radio', { name: /rotationDegrees:\{"n":"90"\}/ })).toBeNull();
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeMonitor' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeDefault' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeImage' })).toBeInTheDocument();
+    expect(screen.queryByText('devices.asus-ryujin-extreme.readings')).toBeNull();
+    expect(screen.getAllByRole('button', { name: /devices\.asus-ryujin-extreme\.reading:/ })).toHaveLength(4);
+    expect(screen.getByRole('radio', { name: /themeOption:\{"n":"1"\}/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: /themeOption:\{"n":"2"\}/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /themeOption:\{"n":"3"\}/ })).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"180"\}/ }));
+    });
+    expect(mockSet).toHaveBeenCalledWith({ rotation: 180 });
+
+    mockSet.mockClear();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('radio', { name: /themeOption:\{"n":"2"\}/ }));
+    });
+    expect(mockSet).toHaveBeenCalledWith({ theme: 1 });
+
+    mockSet.mockClear();
+    const pickers = screen.getAllByRole('button', { name: /devices\.asus-ryujin-extreme\.reading:/ });
+    await act(async () => { fireEvent.click(pickers[3]); });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('option', { name: 'devices.asus-ryujin-extreme.sensor.fanRpm' }));
+    });
+    expect(mockSet).toHaveBeenCalledWith({ slots: ['cpu-temp', 'gpu-temp', 'liquid-temp', 'fan-rpm'] });
+  });
+
+  it('a Ryujin II in image mode shows the S750 slot note and hides monitor theme and sensor pickers', async () => {
+    await mount({
+      ...base,
+      model: 'ryujin2',
+      screenMode: 'image',
+      mediaName: 'a.gif',
+      mediaHeld: true,
+    });
+    expect(screen.queryByRole('slider', { name: /brightnessAria/ })).toBeNull();
+    expect(screen.getByText('devices.asus-ryujin-extreme.mediaSlotNote')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /themeOption/ })).toBeNull();
+    expect(screen.queryAllByRole('button', { name: /devices\.asus-ryujin-extreme\.reading:/ })).toHaveLength(0);
   });
 
   it('the slot note shows for a White Edition picture and not for an Extreme one', async () => {
