@@ -29,6 +29,8 @@ export interface HomeInputs {
   system: DiagnosticsSystemResponse | null;
   smart: DiagnosticsSmartResponse | null;
   update: UpdateStatus | null;
+  /** Every source has answered (or failed), so a verdict built from them will not change when the rest arrives. */
+  loaded?: boolean;
 }
 
 export const EMPTY_HOME_INPUTS: HomeInputs = {

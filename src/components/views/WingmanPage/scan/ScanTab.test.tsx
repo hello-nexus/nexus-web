@@ -80,6 +80,20 @@ describe('ScanTab states', () => {
     expect(screen.queryByRole('button', { name: /wingman\.hero\./ })).toBeNull();
   });
 
+  it('words a clear result for the apps only, never as the whole PC being in good shape', async () => {
+    serve(ok({ ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined })) }));
+    renderTab();
+    expect(await screen.findByText('wingman.hero.clear.scopedTitle')).toBeInTheDocument();
+    expect(screen.queryByText('wingman.hero.clear.title')).toBeNull();
+  });
+
+  it('gives no verdict when Wingman Pro did not judge the apps', async () => {
+    serve(ok({ ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined, explainState: 'unavailable' as const, explainReason: 'not-entitled' })) }));
+    renderTab();
+    expect(await screen.findByText('wingman.hero.locked.title')).toBeInTheDocument();
+    expect(screen.queryByText(/wingman\.hero\.clear/)).toBeNull();
+  });
+
   it('invites the first scan before any has run, and starts one', async () => {
     serve(ok({ lastScanUtcMs: 0, supported: true, items: [], changes: [] }));
     renderTab();

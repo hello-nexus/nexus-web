@@ -51,8 +51,9 @@ export function HomeHandled({ feed, total, reclaimed, nowMs, fmt, open }: HomeHa
         <ul className={styles.feed}>
           {shown.map(item => {
             const go = open(item);
-            const text = t(item.key, item.params);
-            const full = t(item.key, item.fullParams);
+            const key = item.count === undefined ? item.key : pluralKey(item.key, language as Language, item.count);
+            const text = t(key, item.params);
+            const full = t(key, item.fullParams);
             const Icon = ICONS[item.category];
             const body = (
               <>

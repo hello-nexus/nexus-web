@@ -292,3 +292,26 @@ export function giveBack(item: ScanItem, action: CleanupAction): GiveBack {
   const t = cleanupTotals([{ item, action }]);
   return { memMb: t.memMb, diskMb: t.diskKnown ? t.diskMb : 0, startup: t.startupItems > 0 };
 }
+
+/** Whether the scan actually weighed the apps: the service recommends only apps it could explain, so an empty list proves nothing until they were. */
+export type Judgement = 'judged' | 'locked' | 'looking';
+
+const LOCKED_SHARE = 0.5;
+const LOOKING_SHARE = 0.25;
+
+export function judgement(items: readonly ScanItem[]): Judgement {
+  if (recommendedItems(items).length > 0) return 'judged';
+  const weighable = items.filter(i => i.status === 'present' && i.explainState !== 'local');
+  if (weighable.length === 0) return 'judged';
+  const share = (match: (i: ScanItem) => boolean) => weighable.filter(match).length / weighable.length;
+  if (share(i => i.explainState === 'unavailable' && i.explainReason === 'not-entitled') >= LOCKED_SHARE) return 'locked';
+  if (share(i => i.explainState === 'pending') >= LOOKING_SHARE) return 'looking';
+  return 'judged';
+}
+
+/** Some recommended item gives back memory or stops starting with the PC, so "slowing your PC down" is true of it. */
+export const hasSpeedImpact = (items: readonly ScanItem[]): boolean =>
+  recommendedItems(items).some(i => {
+    const give = giveBack(i, defaultAction(i)!);
+    return give.memMb > 0 || give.startup;
+  });

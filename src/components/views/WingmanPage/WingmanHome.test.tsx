@@ -16,13 +16,13 @@ vi.mock('../../../lib/i18n', () => ({
   }),
 }));
 
-const state = vi.hoisted(() => ({ inputs: null as unknown as HomeInputs, handled: null as unknown as HandledInputs, scan: { kind: 'unavailable' } as ScanLoad, start: vi.fn() }));
+const state = vi.hoisted(() => ({ inputs: null as unknown as HomeInputs, handled: null as unknown as HandledInputs, scan: { kind: 'unavailable' } as ScanLoad, start: vi.fn(), refresh: vi.fn(async () => undefined), running: false }));
 const api = vi.hoisted(() => ({ putScanMark: vi.fn(), startCleanup: vi.fn(), fetchCleanupJob: vi.fn() }));
 vi.mock('../../../api/wingmanScan', () => api);
 vi.mock('./useHomeInputs', () => ({ useHomeInputs: () => state.inputs }));
 vi.mock('./scan/useScanFindings', () => ({
-  useScanFindings: () => ({ load: state.scan, refresh: async () => undefined }),
-  useScanRun: () => ({ running: false, progress: null, startFailed: false, start: state.start }),
+  useScanFindings: () => ({ load: state.scan, refresh: state.refresh }),
+  useScanRun: () => ({ running: state.running, progress: null, startFailed: false, start: state.start }),
 }));
 vi.mock('./useHandledEvents', () => ({ useHandledEvents: () => state.handled, EMPTY_HANDLED_INPUTS: { nowMs: 0, events: [] } }));
 
@@ -31,6 +31,7 @@ const NOW = new Date(2026, 11, 11, 12).getTime();
 const play = (name: string, hoursAgo: number, hours: number, avgFps = 100) => ({ id: name, gameKey: name, name, store: 'steam', startedUtcMs: NOW - hoursAgo * HOUR, endedUtcMs: NOW - (hoursAgo - hours) * HOUR, avgFps });
 const goodInputs = (): HomeInputs => ({
   ...EMPTY_HOME_INPUTS,
+  loaded: true,
   nowMs: NOW,
   fromMs: NOW - 7 * 24 * HOUR,
   apps: [{ name: 'Chrome', avg: 31.2, max: 80, points: [] }, { name: 'Game', avg: 12, max: 50, points: [] }],
@@ -65,6 +66,8 @@ beforeEach(() => {
   state.inputs = goodInputs();
   state.scan = { kind: 'unavailable' };
   state.start.mockReset();
+  state.refresh.mockClear();
+  state.running = false;
   goView.mockReset();
 });
 
@@ -153,7 +156,7 @@ describe('WingmanHome status hero', () => {
   it('says the PC is in good shape when nothing is recommended, and opens Scan from anywhere on the hero', () => {
     const onOpenScan = vi.fn();
     state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined })) } };
-    state.inputs = EMPTY_HOME_INPUTS;
+    state.inputs = { ...goodInputs(), temps: { ...goodInputs().temps!, episodes: [] } };
     renderHome({ onOpenScan });
     expect(screen.getByText('wingman.hero.clear.title')).toBeInTheDocument();
     const hero = screen.getByRole('button', { name: /wingman\.hero\.clear\.title/ });
@@ -169,6 +172,61 @@ describe('WingmanHome status hero', () => {
     expect(screen.getByText('wingman.hero.never.title')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /wingman\.hero\.never\.button/ }));
     expect(state.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('words the verdict for the apps only when nothing else was read', () => {
+    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined })) } };
+    state.inputs = { ...EMPTY_HOME_INPUTS, loaded: true };
+    renderHome();
+    expect(screen.getByText('wingman.hero.clear.scopedTitle')).toBeInTheDocument();
+    expect(screen.queryByText('wingman.hero.clear.title')).toBeNull();
+  });
+
+  it('claims nothing before the checkup inputs have answered', () => {
+    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined })) } };
+    state.inputs = EMPTY_HOME_INPUTS;
+    renderHome();
+    expect(screen.getByText('wingman.hero.loading.title')).toBeInTheDocument();
+    expect(screen.queryByText(/wingman\.hero\.clear/)).toBeNull();
+  });
+
+  it('makes no claim while loading, offline, or after a failed read, and offers a retry', () => {
+    state.scan = { kind: 'loading' };
+    const view = renderHome();
+    expect(screen.getByText('wingman.hero.loading.title')).toBeInTheDocument();
+    expect(screen.queryByText('wingman.hero.checking.title')).toBeNull();
+    view.unmount();
+    state.scan = { kind: 'failed' };
+    const failed = renderHome();
+    expect(screen.getByText('wingman.hero.failed.title')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.retry' }));
+    expect(state.refresh).toHaveBeenCalled();
+    failed.unmount();
+    renderHome({ serviceOnline: false });
+    expect(screen.getByText('wingman.hero.offline.title')).toBeInTheDocument();
+  });
+
+  it('gives no verdict when the apps were not judged, and carries the Wingman Pro gate in the hero', () => {
+    const gate = <div>GATE</div>;
+    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined, explainState: 'unavailable' as const, explainReason: 'not-entitled' })) } };
+    renderHome({ blocked: gate });
+    expect(screen.getByText('wingman.hero.locked.title')).toBeInTheDocument();
+    expect(screen.queryByText(/wingman\.hero\.clear/)).toBeNull();
+    expect(screen.getAllByText('GATE')).toHaveLength(1);
+    expect(screen.queryByText('wingman.home.checkup.apps.good {"count":"9"}')).toBeNull();
+  });
+
+  it('says Wingman is still looking while a share of the apps awaits an explanation', () => {
+    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined, explainState: 'pending' as const, explainReason: 'queued' })) } };
+    renderHome();
+    expect(screen.getByText('wingman.hero.looking.title')).toBeInTheDocument();
+  });
+
+  it('shows no scan hero when this service has no scan', () => {
+    state.scan = { kind: 'unavailable' };
+    state.inputs = { ...EMPTY_HOME_INPUTS, loaded: true };
+    renderHome();
+    expect(screen.queryByRole('heading', { level: 2, name: /wingman\.hero/ })).toBeNull();
   });
 
   it('points at a worry outside the app clean-up instead of claiming good shape', () => {
@@ -271,6 +329,47 @@ describe('WingmanHome recommendations', () => {
     expect(screen.getByText('14 GB')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.close' }));
     expect(await screen.findByText(/wingman\.hero\.attention\.title/)).toBeInTheDocument();
+  });
+
+  it('says so on Home when the service refuses the clean-up, and keeps the buttons usable', async () => {
+    api.startCleanup.mockResolvedValue({ jobId: null, code: 'restore-point-failed' });
+    renderHome();
+    fireEvent.click(recCard('HikCentral Lite').getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('wingman.scan.code.restore-point-failed');
+    expect(recCard('HikCentral Lite').getByRole('button', { name: 'wingman.scan.action.uninstall' })).toBeEnabled();
+  });
+
+  it('says the clean-up could not start when the service gave no reason', async () => {
+    api.startCleanup.mockResolvedValue({ jobId: null });
+    renderHome();
+    fireEvent.click(recCard('HikCentral Lite').getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('wingman.scan.cleanup.startFailed');
+  });
+
+  it('reads the findings again to adopt a clean-up that is already running elsewhere', async () => {
+    api.startCleanup.mockResolvedValue({ jobId: null, code: 'cleanup-running' });
+    renderHome();
+    fireEvent.click(recCard('HikCentral Lite').getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    await waitFor(() => expect(state.refresh).toHaveBeenCalled());
+  });
+
+  it('keeps every card button off while a scan is running', () => {
+    state.running = true;
+    renderHome();
+    for (const card of recCards()) {
+      for (const button of within(card).getAllByRole('button')) expect(button).toBeDisabled();
+    }
+  });
+
+  it('titles the section as the clean-up while a result is showing', async () => {
+    renderHome();
+    fireEvent.click(recCard('HikCentral Lite').getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    expect(await screen.findByRole('region', { name: 'wingman.home.rec.result' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'wingman.home.rec.title' })).toBeNull();
   });
 
   it('sends See all to the Scan tab', () => {

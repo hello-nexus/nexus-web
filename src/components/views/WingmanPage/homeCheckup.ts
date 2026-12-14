@@ -2,7 +2,7 @@ import type { ScanFindings } from '../../../api/wingmanScan';
 import type { UpdateStatus } from '../../../api/update';
 import type { HomeInputs } from './homeInsights';
 import type { HomeTarget } from './homeTargets';
-import { defaultAction, recommendedItems, startupItems } from './scan/scanUtils';
+import { defaultAction, judgement, recommendedItems, startupItems } from './scan/scanUtils';
 
 export type CheckupId = 'apps' | 'startup' | 'temps' | 'stability' | 'drives' | 'update';
 export type CheckupState = 'good' | 'warn';
@@ -24,6 +24,8 @@ function appsRow(findings: ScanFindings | null): CheckupRow | null {
   if (!findings || !findings.supported || findings.lastScanUtcMs === 0) return null;
   const todo = recommendedItems(findings.items).length;
   if (todo > 0) return { id: 'apps', state: 'warn', detailKey: `${KEY}apps.warn`, count: todo, target: 'scan' };
+  // An empty list vouches for nothing until the apps were actually weighed.
+  if (judgement(findings.items) !== 'judged') return null;
   const checked = findings.items.filter(i => i.status === 'present').length;
   return { id: 'apps', state: 'good', detailKey: `${KEY}apps.good`, count: checked, target: 'scan' };
 }
@@ -32,6 +34,7 @@ function startupRow(findings: ScanFindings | null): CheckupRow | null {
   if (!findings || !findings.supported || findings.lastScanUtcMs === 0) return null;
   const starting = startupItems(findings.items).length;
   if (starting === 0) return null;
+  if (judgement(findings.items) !== 'judged') return null;
   const off = recommendedItems(findings.items).filter(i => defaultAction(i) === 'disable-startup' && i.startupEnabled).length;
   return off > 0
     ? { id: 'startup', state: 'warn', detailKey: `${KEY}startup.warn`, count: starting, params: { off }, target: 'scan' }
@@ -50,7 +53,8 @@ function tempsRow(temps: HomeInputs['temps']): CheckupRow | null {
 function stabilityRow(system: HomeInputs['system']): CheckupRow | null {
   if (!system || !system.supported || !system.counts30d) return null;
   const c = system.counts30d;
-  const n = c.whea + c.bugchecks + c.dirtyShutdowns + c.diskErrors + c.tdrs + c.appCrashes;
+  // Only whole-PC crashes count: app crashes are routine, and the hardware-error count cannot tell corrected errors from real ones.
+  const n = c.bugchecks + c.dirtyShutdowns;
   if (!Number.isFinite(n)) return null;
   const target: HomeTarget = { place: 'diagnostics', with: { sub: 'system', range: '30d' } };
   return n > 0
@@ -84,3 +88,7 @@ export function buildCheckup(findings: ScanFindings | null, inputs: Pick<HomeInp
 /** Rows outside the scan that the hero counts as worth a look; an available update is not a worry about the PC. */
 export const watchCount = (rows: readonly CheckupRow[]): number =>
   rows.filter(r => r.state === 'warn' && (r.id === 'temps' || r.id === 'stability' || r.id === 'drives')).length;
+
+/** A row outside the scan reads good, so "in good shape" rests on the PC itself; an up-to-date app is not evidence of that. */
+export const hasGoodSign = (rows: readonly CheckupRow[]): boolean =>
+  rows.some(r => r.state === 'good' && (r.id === 'temps' || r.id === 'stability' || r.id === 'drives'));

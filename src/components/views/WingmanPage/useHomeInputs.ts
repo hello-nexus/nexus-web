@@ -60,6 +60,7 @@ async function loadHomeInputs(fromMs: number, toMs: number): Promise<HomeInputs>
     system: systemRes && !systemRes.mocked ? systemRes.data : null,
     smart: smartRes && !smartRes.mocked ? smartRes.data : null,
     update: settled(update),
+    loaded: true,
   };
 }
 

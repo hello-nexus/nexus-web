@@ -4,7 +4,7 @@ import { FIXTURE_FINDINGS, FIXTURE_ITEMS } from './scanFixtures';
 import {
   canToggleStartup, canUninstall, changesFor, cleanedUpItems, filterItems, flagReasons, codeLine, formatDisk, formatMemory,
   scanCounts, scanHomeFacts, scanPanelState, sortItems, unreviewedFlaggedCount, reclaimableTotals, recommendedItems, defaultScanFilter,
-  availableActions, cleanupCandidates, giveBack, resolveFilter, rowVerdict, startupItems, topRecommended, undoKind, visibleFilters, cleanupTotals, defaultAction, firstScanPending, groupCandidates, isPreselected,
+  availableActions, cleanupCandidates, giveBack, resolveFilter, rowVerdict, startupItems, topRecommended, undoKind, visibleFilters, cleanupTotals, defaultAction, firstScanPending, groupCandidates, isPreselected, judgement, hasSpeedImpact,
 } from './scanUtils';
 
 const names = (items: { name: string }[]) => items.map(i => i.name);
@@ -311,5 +311,36 @@ describe('startupItems, topRecommended, giveBack', () => {
     const g = giveBack(it0, defaultAction(it0)!);
     expect(g.memMb).toBeGreaterThanOrEqual(0);
     expect(giveBack({ ...it0, memMb: 0, diskMb: undefined }, 'stop')).toMatchObject({ memMb: 0, diskMb: 0, startup: false });
+  });
+});
+
+describe('judgement', () => {
+  const plain = FIXTURE_ITEMS.map(i => ({ ...i, recommended: undefined }));
+  const withState = (state: 'explained' | 'pending' | 'local' | 'unavailable', reason: string | null = null) => plain.map(i => ({ ...i, explainState: state, explainReason: reason }));
+
+  it('counts as judged whenever something is recommended, or the service predates the field', () => {
+    expect(judgement(FIXTURE_ITEMS)).toBe('judged');
+    expect(judgement(plain)).toBe('judged');
+    expect(judgement(withState('explained'))).toBe('judged');
+  });
+
+  it('is locked when most apps were left unjudged for lack of Wingman Pro', () => {
+    expect(judgement(withState('unavailable', 'not-entitled'))).toBe('locked');
+    expect(judgement(withState('unavailable', 'unsendable'))).toBe('judged');
+  });
+
+  it('is looking while a real share still waits for an explanation, and ignores local classes', () => {
+    expect(judgement(withState('pending', 'queued'))).toBe('looking');
+    expect(judgement(withState('local', 'nexus'))).toBe('judged');
+    const few = plain.map((i, n) => ({ ...i, explainState: n === 0 ? ('pending' as const) : ('explained' as const) }));
+    expect(judgement(few)).toBe('judged');
+  });
+});
+
+describe('hasSpeedImpact', () => {
+  it('is true only when a recommended item gives back memory or a startup slot', () => {
+    expect(hasSpeedImpact(FIXTURE_ITEMS)).toBe(true);
+    expect(hasSpeedImpact(FIXTURE_ITEMS.map(i => ({ ...i, memMb: 0, startupEnabled: false })))).toBe(false);
+    expect(hasSpeedImpact([])).toBe(false);
   });
 });

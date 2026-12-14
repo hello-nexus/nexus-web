@@ -73,11 +73,13 @@ export interface HandledFeedItem {
   key: string;
   params: Record<string, string>;
   fullParams: Record<string, string>;
+  /** Set when the sentence has plural forms: they follow this number. */
+  count?: number;
   /** `scan` opens the Scan tab, which is not a place the command palette can open. */
   target: HomeTarget | 'scan';
 }
 
-type Describe = (e: HandledEvent, fmt: HomeFormat) => { key: string; names?: Record<string, string>; plain?: Record<string, string> } | null;
+type Describe = (e: HandledEvent, fmt: HomeFormat) => { key: string; names?: Record<string, string>; plain?: Record<string, string>; count?: number } | null;
 
 const FEED = 'wingman.home.handled.feed.';
 
@@ -125,9 +127,9 @@ const FEED_DEFS: Readonly<Record<string, { describe: Describe; target: HomeTarge
   'auto.updated': { describe: named('updated', 'version'), target: { place: 'settings', with: { section: 'general' } } },
   'auto.alert': { describe: named('alert', 'sensor'), target: { place: 'diagnostics', with: { sub: 'summary' } } },
   'auto.scan-checked': {
-    describe: e => {
+    describe: (e, fmt) => {
       const found = scanDetail(e.detail);
-      return found ? { key: `${FEED}scanChecked`, plain: { items: String(found.items), new: String(found.fresh) } } : { key: `${FEED}scanCheckedNone` };
+      return found ? { key: `${FEED}scanChecked`, count: found.items, plain: { items: fmt.whole(found.items), new: fmt.whole(found.fresh) } } : { key: `${FEED}scanCheckedNone` };
     },
     target: 'scan',
   },
@@ -152,7 +154,7 @@ export function buildHandledFeed(events: readonly HandledEvent[], fmt: HomeForma
     if (!def || !d || !category) continue;
     const full = { ...d.names, ...d.plain };
     const short = Object.fromEntries(Object.entries(d.names ?? {}).map(([k, v]) => [k, shortenName(v)]));
-    items.push({ id: e.id, category, t: e.t, key: d.key, params: { ...short, ...d.plain }, fullParams: full, target: def.target });
+    items.push({ id: e.id, category, t: e.t, key: d.key, params: { ...short, ...d.plain }, fullParams: full, count: d.count, target: def.target });
   }
   return items;
 }

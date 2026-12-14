@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { HardDrive, MemoryStick, Power } from 'lucide-react';
 import { Button } from '../../../common/Button/Button';
 import { Card } from '../../../common/Card/Card';
+import { Notice } from '../../../common/Notice/Notice';
 import { ConfirmModal } from '../../../common/ConfirmModal/ConfirmModal';
 import { HoverTooltip } from '../../../common/HoverTooltip/HoverTooltip';
 import { SettingsSection } from '../../../common/SettingsSection/SettingsSection';
@@ -11,7 +12,7 @@ import { ClippedText } from '../ClippedText';
 import { CleanupJobView } from '../scan/CleanupPanel';
 import { itemLabel } from '../scan/itemLabel';
 import { specificReasonLines } from '../scan/scanReasons';
-import { defaultAction, formatDisk, formatMemory, giveBack, undoKind } from '../scan/scanUtils';
+import { codeLine, defaultAction, formatDisk, formatMemory, giveBack, undoKind } from '../scan/scanUtils';
 import type { CleanupRun } from '../scan/useCleanupRun';
 import styles from './Home.module.scss';
 
@@ -22,6 +23,8 @@ interface HomeRecommendationsProps {
   nowMs: number;
   /** Keys whose Keep is in flight. */
   busyKeys: ReadonlySet<string>;
+  /** A scan is running: no clean-up may start on a list that is about to change. */
+  scanBusy?: boolean;
   onKeep: (item: ScanItem) => void;
   onSeeAll?: () => void;
   /** Leave a finished or lost clean-up and read the findings again. */
@@ -29,13 +32,14 @@ interface HomeRecommendationsProps {
 }
 
 /** The first few things worth cleaning up, each with its one button: the same confirm, restore point and job as the Scan tab. App names are community text and render as plain nodes. */
-export function HomeRecommendations({ items, run, names, nowMs, busyKeys, onKeep, onSeeAll, onCloseJob }: HomeRecommendationsProps) {
+export function HomeRecommendations({ items, run, names, nowMs, busyKeys, scanBusy = false, onKeep, onSeeAll, onCloseJob }: HomeRecommendationsProps) {
   const { t, language } = useTranslation();
   const [confirming, setConfirming] = useState<{ item: ScanItem; action: CleanupAction } | null>(null);
   const jobShown = run.job !== null || run.lost;
   if (items.length === 0 && !jobShown) return null;
 
-  const title = t('wingman.home.rec.title');
+  const title = t(jobShown ? 'wingman.home.rec.result' : 'wingman.home.rec.title');
+  const locked = run.active || scanBusy;
   const confirmCopy = (item: ScanItem, action: CleanupAction) => {
     const undo = undoKind([action]);
     const name = itemLabel(item, t).title;
@@ -52,6 +56,9 @@ export function HomeRecommendations({ items, run, names, nowMs, busyKeys, onKeep
       boxClassName={styles.bareBox}
       action={onSeeAll && !jobShown ? <Button size="sm" onClick={onSeeAll}>{t('wingman.home.rec.seeAll')}</Button> : undefined}
     >
+      {run.startFailed && !jobShown && (
+        <Notice tone="critical" role="alert">{run.startCode ? codeLine(run.startCode, t) : t('wingman.scan.cleanup.startFailed')}</Notice>
+      )}
       {jobShown ? (
         <CleanupJobView run={run} names={names} onClose={onCloseJob} />
       ) : (
@@ -79,11 +86,11 @@ export function HomeRecommendations({ items, run, names, nowMs, busyKeys, onKeep
                     </ul>
                   )}
                   <div className={styles.recActions}>
-                    <Button tone="accent" size="sm" disabled={run.active} onClick={() => setConfirming({ item, action })}>
+                    <Button tone="accent" size="sm" disabled={locked} onClick={() => setConfirming({ item, action })}>
                       {action === 'uninstall' || action === 'remove-store-app' ? t('wingman.scan.action.uninstall') : t(`wingman.scan.cleanup.action.${action}`)}
                     </Button>
                     <HoverTooltip body={t('wingman.scan.action.known.hint')}>
-                      <Button size="sm" disabled={busyKeys.has(item.key) || run.active} onClick={() => onKeep(item)}>{t('wingman.scan.action.known')}</Button>
+                      <Button size="sm" disabled={busyKeys.has(item.key) || locked} onClick={() => onKeep(item)}>{t('wingman.scan.action.known')}</Button>
                     </HoverTooltip>
                   </div>
                 </Card>
@@ -94,7 +101,7 @@ export function HomeRecommendations({ items, run, names, nowMs, busyKeys, onKeep
       )}
       {copy && confirming && (
         <ConfirmModal
-          open={!run.active}
+          open={!locked}
           title={copy.title}
           message={copy.message}
           confirmLabel={copy.confirm}

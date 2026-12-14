@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCheckup, watchCount } from './homeCheckup';
+import { buildCheckup, hasGoodSign, watchCount } from './homeCheckup';
 import { EMPTY_HOME_INPUTS, type HomeInputs } from './homeInsights';
 import { FIXTURE_FINDINGS } from './scan/scanFixtures';
 
@@ -9,7 +9,7 @@ const temps = (episodes: number): HomeInputs['temps'] => ({
   episodes: Array.from({ length: episodes }, () => ({ componentId: 'gpu', kind: 'gpu', name: 'GPU', startUtc: '', endUtc: '', peakC: 95, thresholdC: 90 })),
   series: [{ id: 'gpu', kind: 'gpu', name: 'GPU', points: [{ t: NOW, avg: 60, max: 70 }] }],
 }) as HomeInputs['temps'];
-const system = (crashes: number): HomeInputs['system'] => ({ supported: true, pnpProblems: [], counts30d: { whea: 0, bugchecks: 0, dirtyShutdowns: 0, diskErrors: 0, tdrs: 0, appCrashes: crashes } }) as HomeInputs['system'];
+const system = (crashes: number, over: object = {}): HomeInputs['system'] => ({ supported: true, pnpProblems: [], counts30d: { whea: 0, bugchecks: crashes, dirtyShutdowns: 0, diskErrors: 0, tdrs: 0, appCrashes: 0, ...over } }) as HomeInputs['system'];
 const smart = (status: string): HomeInputs['smart'] => ({ supported: true, drives: [{ status }] }) as unknown as HomeInputs['smart'];
 const update = (over: object): HomeInputs['update'] => ({ lastCheckedUnix: 1, updateAvailable: false, ...over }) as HomeInputs['update'];
 const ids = (rows: { id: string }[]) => rows.map(r => r.id);
@@ -62,6 +62,20 @@ describe('buildCheckup', () => {
     expect(buildCheckup(null, { ...EMPTY_HOME_INPUTS, update: update({ updateAvailable: true }) })[0]).toMatchObject({ id: 'update', state: 'warn' });
   });
 
+  it('warns on blue screens and unexpected shutdowns only, not app crashes or corrected hardware errors', () => {
+    const noisy = buildCheckup(null, { ...EMPTY_HOME_INPUTS, system: system(0, { appCrashes: 40, whea: 12, tdrs: 3, diskErrors: 2 }) });
+    expect(noisy[0]).toMatchObject({ id: 'stability', state: 'good' });
+    expect(buildCheckup(null, { ...EMPTY_HOME_INPUTS, system: system(0, { dirtyShutdowns: 2 }) })[0]).toMatchObject({ state: 'warn', count: 2 });
+    expect(buildCheckup(null, { ...EMPTY_HOME_INPUTS, system: system(1, { dirtyShutdowns: 2 }) })[0]).toMatchObject({ state: 'warn', count: 3 });
+  });
+
+  it('vouches for the apps only once they were weighed', () => {
+    const unweighed: typeof FIXTURE_FINDINGS = { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined, explainState: 'unavailable' as const, explainReason: 'not-entitled' })) };
+    expect(ids(buildCheckup(unweighed, EMPTY_HOME_INPUTS))).toEqual([]);
+    const weighed: typeof FIXTURE_FINDINGS = { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined })) };
+    expect(buildCheckup(weighed, EMPTY_HOME_INPUTS)[0]).toMatchObject({ id: 'apps', state: 'good' });
+  });
+
   it('lists the worth-a-look rows first', () => {
     const rows = buildCheckup(null, { ...EMPTY_HOME_INPUTS, temps: temps(0), system: system(3) });
     expect(ids(rows)).toEqual(['stability', 'temps']);
@@ -72,5 +86,12 @@ describe('watchCount', () => {
   it('counts only the worries about the PC, not an available update or the app clean-up', () => {
     const rows = buildCheckup(FIXTURE_FINDINGS, { ...EMPTY_HOME_INPUTS, temps: temps(1), system: system(0), update: update({ updateAvailable: true }) });
     expect(watchCount(rows)).toBe(1);
+  });
+});
+
+describe('hasGoodSign', () => {
+  it('rests on the PC itself, never on the update row or the apps', () => {
+    expect(hasGoodSign(buildCheckup(null, { ...EMPTY_HOME_INPUTS, update: update({}) }))).toBe(false);
+    expect(hasGoodSign(buildCheckup(null, { ...EMPTY_HOME_INPUTS, smart: smart('good') }))).toBe(true);
   });
 });

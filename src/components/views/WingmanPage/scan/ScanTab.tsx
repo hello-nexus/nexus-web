@@ -157,7 +157,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
     return <EmptyState icon={<ScanSearch size={32} />} title={t('wingman.scan.unsupported.title')} hint={t('wingman.scan.unsupported.hint')} />;
   }
 
-  const hero = buildHero({ findings, loading: false, running: run.running, progress: run.progress, watchCount: 0, hasGood: false, cleanup: cleanupOutcome(cleanup.job) });
+  const hero = buildHero({ source: 'ready', findings, running: run.running, progress: run.progress, watchCount: 0, hasGood: false, inputsReady: true, scope: 'scan', cleanup: cleanupOutcome(cleanup.job, cleanup.lost) });
 
   if (state === 'firstRun') {
     return (
@@ -224,6 +224,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
   return (
     <div className={styles.tab} ref={tabRef}>
       <StatusHero model={hero} compact ago={ago} showChecked={false} onCleanup={active === 'cleanup' ? undefined : goCleanup} onCheck={run.start} checking={run.running}>
+        {hero.kind === 'locked' && askBlocked}
         {hero.kind !== 'checking' && <p className={styles.note}>{summary}</p>}
       </StatusHero>
       {run.startFailed && <Notice tone="critical" role="alert">{t('wingman.scan.startFailed')}</Notice>}

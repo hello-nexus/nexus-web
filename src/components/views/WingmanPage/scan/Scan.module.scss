@@ -144,7 +144,8 @@
   z-index: 1;
   padding: var(--space-sm) 0;
   border-top: var(--border-width) solid var(--border);
-  background: var(--surface);
+  // The panel fill is translucent, so a fill here would stack and read darker; blur keeps rows scrolling underneath legible.
+  backdrop-filter: blur(var(--space-sm));
 }
 
 .startup {

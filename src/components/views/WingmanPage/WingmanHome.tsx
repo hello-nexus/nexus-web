@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '../../common/Button/Button';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
@@ -15,8 +15,8 @@ import { openDestination } from './wingmanDestinations';
 import { useHomeInputs } from './useHomeInputs';
 import { useHandledEvents } from './useHandledEvents';
 import { buildHandledFeed, handledCount, handledInRange, HANDLED_DAYS, HANDLED_FEED_COUNT } from './handled';
-import { buildCheckup, watchCount, type CheckupRow } from './homeCheckup';
-import { buildHero, cleanupOutcome } from './heroModel';
+import { buildCheckup, hasGoodSign, watchCount, type CheckupRow } from './homeCheckup';
+import { buildHero, cleanupOutcome, type HeroSource } from './heroModel';
 import { titleMap } from './scan/itemLabel';
 import { StatusHero } from './StatusHero';
 import { HomeCheckup } from './home/HomeCheckup';
@@ -63,10 +63,29 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
   const suggestions = useMemo(() => homeSuggestions(examples), [examples]);
 
   const checkup = useMemo(() => buildCheckup(findings, inputs), [findings, inputs]);
+  const source: HeroSource = !serviceOnline ? 'offline'
+    : load.kind === 'loading' ? 'loading'
+      : load.kind === 'failed' ? 'failed'
+        : load.kind === 'unavailable' || (findings !== null && !findings.supported) ? 'unsupported'
+          : 'ready';
   const hero = useMemo(
-    () => buildHero({ findings, loading: load.kind === 'loading', running: run.running, progress: run.progress, watchCount: watchCount(checkup), hasGood: checkup.some(r => r.state === 'good'), cleanup: cleanupOutcome(cleanup.job) }),
-    [findings, load.kind, run.running, run.progress, checkup, cleanup.job],
+    () => buildHero({
+      source,
+      findings,
+      running: run.running,
+      progress: run.progress,
+      watchCount: watchCount(checkup),
+      hasGood: hasGoodSign(checkup),
+      inputsReady: inputs.loaded === true,
+      scope: 'home',
+      cleanup: cleanupOutcome(cleanup.job, cleanup.lost),
+    }),
+    [source, findings, run.running, run.progress, checkup, inputs.loaded, cleanup.job, cleanup.lost],
   );
+  // The service says a clean-up is already running (started elsewhere): read the findings so this page adopts that job.
+  useEffect(() => {
+    if (cleanup.startCode === 'cleanup-running' || cleanup.startCode === 'already-queued') void refresh();
+  }, [cleanup.startCode, refresh]);
 
   const handledNow = handledInputs.nowMs;
   const inRange = useMemo(() => handledInRange(handledInputs.events, handledNow, HANDLED_DAYS), [handledInputs.events, handledNow]);
@@ -117,9 +136,12 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
         onCleanup={onOpenScan}
         onCheck={run.start}
         checking={run.running}
+        onRetry={() => { void refresh(); }}
         onLook={onLook}
         onActivate={hero.kind === 'clear' && hero.checkedMs !== null ? onOpenScan : undefined}
-      />
+      >
+        {hero.kind === 'locked' ? blocked : null}
+      </StatusHero>
       {run.startFailed && <p className={styles.startFailed} role="alert">{t('wingman.scan.startFailed')}</p>}
       <HomeCheckup rows={checkup} open={openRow} />
       <HomeRecommendations
@@ -128,6 +150,7 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
         names={names}
         nowMs={openedMs}
         busyKeys={keeping}
+        scanBusy={run.running}
         onKeep={keep}
         onSeeAll={onOpenScan}
         onCloseJob={closeJob}
@@ -140,7 +163,7 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
         fmt={fmt}
         open={item => (item.target === 'scan' ? onOpenScan : open(item.target))}
       />
-      <HomeAsk blocked={blocked} disabled={disabled} suggestions={suggestions} examples={examples} onRun={onRun} />
+      <HomeAsk blocked={hero.kind === 'locked' ? undefined : blocked} disabled={disabled} suggestions={suggestions} examples={examples} onRun={onRun} />
       {cards.length > 0 && (
         <>
           <div>

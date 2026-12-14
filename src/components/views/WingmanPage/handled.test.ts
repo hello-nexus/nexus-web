@@ -68,7 +68,9 @@ describe('daily check event', () => {
   it('reads the counts from its detail and links to the Scan tab', () => {
     const [item] = buildHandledFeed([ev('auto.scan-checked', 1, 'items=144;new=3;recommended=9')], fmt);
     expect(item.key).toMatch(/scanChecked$/);
+    expect(buildHandledFeed([ev('auto.scan-checked', 1, 'items=1234;new=0')], fmt)[0].params.items).toBe('1,234');
     expect(item.params).toEqual({ items: '144', new: '3' });
+    expect(item.count).toBe(144);
     expect(item.target).toBe('scan');
   });
 
