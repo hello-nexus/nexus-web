@@ -35,8 +35,9 @@ describe('buildCheckup', () => {
     expect(apps).toMatchObject({ state: 'good', detailKey: 'wingman.home.checkup.apps.good' });
   });
 
-  it('leaves the scan rows out before the first check', () => {
-    expect(buildCheckup({ ...FIXTURE_FINDINGS, lastScanUtcMs: 0 }, EMPTY_HOME_INPUTS)).toEqual([]);
+  it('shows only an informational apps line before the first check, and while a scan runs', () => {
+    expect(buildCheckup({ ...FIXTURE_FINDINGS, lastScanUtcMs: 0 }, EMPTY_HOME_INPUTS)).toMatchObject([{ id: 'apps', state: 'info' }]);
+    expect(buildCheckup(FIXTURE_FINDINGS, EMPTY_HOME_INPUTS, true).find(r => r.id === 'apps')).toMatchObject({ id: 'apps', state: 'info', detailKey: 'wingman.hero.checking.title' });
   });
 
   it('reads temperatures, stability and drives from what the page already has', () => {
@@ -71,7 +72,7 @@ describe('buildCheckup', () => {
 
   it('vouches for the apps only once they were weighed', () => {
     const unweighed: typeof FIXTURE_FINDINGS = { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined, explainState: 'unavailable' as const, explainReason: 'not-entitled' })) };
-    expect(ids(buildCheckup(unweighed, EMPTY_HOME_INPUTS))).toEqual([]);
+    expect(buildCheckup(unweighed, EMPTY_HOME_INPUTS)).toMatchObject([{ id: 'apps', state: 'info', detailKey: 'wingman.hero.locked.title' }]);
     const weighed: typeof FIXTURE_FINDINGS = { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined })) };
     expect(buildCheckup(weighed, EMPTY_HOME_INPUTS)[0]).toMatchObject({ id: 'apps', state: 'good' });
   });

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
+import { Notice } from '../../common/Notice/Notice';
 import { Button } from '../../common/Button/Button';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { StatTile } from '../../common/StatTile/StatTile';
@@ -18,7 +19,7 @@ import { buildHandledFeed, handledCount, handledInRange, HANDLED_DAYS, HANDLED_F
 import { buildCheckup, hasGoodSign, watchCount, type CheckupRow } from './homeCheckup';
 import { buildHero, cleanupOutcome, type HeroSource } from './heroModel';
 import { titleMap } from './scan/itemLabel';
-import { StatusHero } from './StatusHero';
+import { giveItems } from './StatusHero';
 import { HomeCheckup } from './home/HomeCheckup';
 import { HomeRecommendations } from './home/HomeRecommendations';
 import { HomeHandled } from './home/HomeHandled';
@@ -62,7 +63,7 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
   const examples = useMemo(() => homeExamples(exampleContext(inputs)), [inputs]);
   const suggestions = useMemo(() => homeSuggestions(examples), [examples]);
 
-  const checkup = useMemo(() => buildCheckup(findings, inputs), [findings, inputs]);
+  const checkup = useMemo(() => buildCheckup(findings, inputs, run.running), [findings, inputs, run.running]);
   const source: HeroSource = !serviceOnline ? 'offline'
     : load.kind === 'loading' ? 'loading'
       : load.kind === 'failed' ? 'failed'
@@ -86,6 +87,23 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
   useEffect(() => {
     if (cleanup.startCode === 'cleanup-running' || cleanup.startCode === 'already-queued') void refresh();
   }, [cleanup.startCode, refresh]);
+
+  const introGives = useMemo(
+    () => (hero.kind === 'attention' || hero.kind === 'cleaned' || hero.kind === 'cleanedPartial' ? giveItems(hero.gives, language, t) : []),
+    [hero, language, t],
+  );
+  const checkedLine = hero.checkedMs !== null && source === 'ready' && hero.kind !== 'locked' ? t('wingman.hero.checked', { when: fmt.ago(hero.checkedMs, openedMs) }) : null;
+  const canCheck = source === 'ready' && findings !== null && findings.supported && hero.kind !== 'locked';
+  const checkAction = canCheck
+    ? (findings.lastScanUtcMs === 0
+      ? <Button size="sm" tone="accent" loading={run.running} onClick={run.start}>{t('wingman.hero.never.button')}</Button>
+      : <Button size="sm" loading={run.running} onClick={run.start}>{t('wingman.hero.again')}</Button>)
+    : undefined;
+  const status = source === 'offline'
+    ? <Notice tone="info" role="status">{t('wingman.hero.offline.title')}. {t('wingman.hero.offline.sub')}</Notice>
+    : source === 'failed'
+      ? <Notice tone="warning" role="status" actions={<Button size="sm" onClick={() => { void refresh(); }}>{t('wingman.scan.retry')}</Button>}>{t('wingman.hero.failed.title')}. {t('wingman.hero.failed.sub')}</Notice>
+      : run.startFailed ? <Notice tone="critical" role="alert">{t('wingman.scan.startFailed')}</Notice> : undefined;
 
   const handledNow = handledInputs.nowMs;
   const inRange = useMemo(() => handledInRange(handledInputs.events, handledNow, HANDLED_DAYS), [handledInputs.events, handledNow]);
@@ -112,8 +130,6 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
     return () => { openDestination(host, id, params); };
   };
   const openRow = (row: CheckupRow) => (row.target === 'scan' ? onOpenScan : row.target ? open(row.target) : undefined);
-  const firstLook = checkup.find(r => r.state === 'warn' && r.id !== 'apps' && r.id !== 'startup');
-  const onLook = firstLook ? openRow(firstLook) : undefined;
 
   const keep = (item: ScanItem) => {
     if (keeping.has(item.key)) return;
@@ -130,20 +146,15 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
 
   return (
     <div className={styles.home}>
-      <StatusHero
-        model={hero}
-        ago={ms => fmt.ago(ms, openedMs)}
-        onCleanup={onOpenScan}
-        onCheck={run.start}
-        checking={run.running}
-        onRetry={() => { void refresh(); }}
-        onLook={onLook}
-        onActivate={hero.kind === 'clear' && hero.checkedMs !== null ? onOpenScan : undefined}
-      >
-        {hero.kind === 'locked' ? blocked : null}
-      </StatusHero>
-      {run.startFailed && <p className={styles.startFailed} role="alert">{t('wingman.scan.startFailed')}</p>}
-      <HomeCheckup rows={checkup} open={openRow} />
+      <HomeCheckup
+        rows={checkup}
+        open={openRow}
+        checked={checkedLine}
+        action={checkAction}
+        loading={source === 'loading' || (source === 'ready' && inputs.loaded !== true && checkup.length === 0)}
+        status={status}
+      />
+      {hero.kind === 'locked' && blocked && <div className={styles.gate}>{blocked}</div>}
       <HomeRecommendations
         items={recommended}
         run={cleanup}
@@ -151,6 +162,9 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
         nowMs={openedMs}
         busyKeys={keeping}
         scanBusy={run.running}
+        gives={introGives}
+        givesLabel={hero.kind === 'attention' ? t('wingman.hero.gives.title') : t('wingman.hero.cleaned.gives')}
+        undoText={hero.kind === 'attention' && hero.undo === 'restore' ? t('wingman.undo.restore') : hero.kind === 'attention' && hero.undo === 'startup' ? t('wingman.undo.startup') : null}
         onKeep={keep}
         onSeeAll={onOpenScan}
         onCloseJob={closeJob}

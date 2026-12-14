@@ -27,12 +27,6 @@
   gap: var(--space-sm);
 }
 
-.startFailed {
-  @include text-body;
-  margin: 0;
-  color: var(--bad);
-}
-
 .flushBox {
   padding: var(--space-xs);
 }
@@ -50,6 +44,55 @@
 .checkWarn {
   flex: none;
   color: var(--warn);
+}
+
+.checkInfo {
+  flex: none;
+  color: var(--text-dim);
+}
+
+.checkedLine {
+  @include text-caption;
+  color: var(--text-dim);
+}
+
+.skeleton {
+  display: block;
+  width: 100%;
+  height: 2.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+  animation: skeletonPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes skeletonPulse {
+  50% { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+}
+
+.recIntro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.recUndo {
+  @include text-body;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+  color: var(--good);
+}
+
+.recGivesTitle {
+  @include text-caption;
+  margin: 0;
+  color: var(--text-dim);
+  text-transform: uppercase;
 }
 
 .checkup {
@@ -348,4 +391,8 @@ button.feedRow {
   padding: 0;
   border: 0;
   background: transparent;
+}
+
+.gate {
+  margin-bottom: var(--space-lg);
 }

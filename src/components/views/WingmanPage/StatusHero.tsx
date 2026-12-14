@@ -21,9 +21,9 @@ export function giveItems(gives: HeroModel['gives'], language: string, t: (key: 
   });
 }
 
-const BUSY_KINDS: readonly string[] = ['loading', 'checking', 'cleaning', 'looking'];
+const BUSY_KINDS: readonly string[] = ['checking', 'cleaning', 'looking'];
 /** The kinds that offer the quiet "Check again" on the Scan tab: a settled verdict, not a state the check cannot improve. */
-const SETTLED_KINDS: readonly string[] = ['attention', 'watch', 'clear', 'cleaned', 'cleanedPartial', 'looking'];
+const SETTLED_KINDS: readonly string[] = ['attention', 'clear', 'cleaned', 'cleanedPartial', 'looking'];
 
 interface StatusHeroProps {
   model: HeroModel;
@@ -36,10 +36,6 @@ interface StatusHeroProps {
   /** Starts a check: the one action of a PC never checked, and the quiet "Check again" elsewhere. */
   onCheck?: () => void;
   checking?: boolean;
-  /** Reads the findings again after a failed read. */
-  onRetry?: () => void;
-  /** Opens the first thing worth a look. */
-  onLook?: () => void;
   /** Makes the whole hero one target; only used when the hero holds no button. */
   onActivate?: () => void;
   /** Extra text under the verdict (the Scan tab's one summary line). */
@@ -49,7 +45,7 @@ interface StatusHeroProps {
 }
 
 /** The verdict on this PC with the state color and the Wingman mark: what Wingman found, what it gives back, and the one next step. */
-export function StatusHero({ model, compact, ago, onCleanup, onCheck, checking, onRetry, onLook, onActivate, children, showChecked = true }: StatusHeroProps) {
+export function StatusHero({ model, compact, ago, onCleanup, onCheck, checking, onActivate, children, showChecked = true }: StatusHeroProps) {
   const { t, language } = useTranslation();
   const lang = language as Language;
   const fmt = new Intl.NumberFormat(language);
@@ -60,21 +56,6 @@ export function StatusHero({ model, compact, ago, onCleanup, onCheck, checking, 
   switch (model.kind) {
     case 'attention':
       title = t(pluralKey(model.impact ? 'wingman.hero.attention.title' : 'wingman.hero.attention.generic', lang, model.count), { count: fmt.format(model.count) });
-      break;
-    case 'watch':
-      title = t(pluralKey('wingman.hero.watch.title', lang, model.count), { count: fmt.format(model.count) });
-      sub = t('wingman.hero.watch.sub');
-      break;
-    case 'loading':
-      title = t('wingman.hero.loading.title');
-      break;
-    case 'offline':
-      title = t('wingman.hero.offline.title');
-      sub = t('wingman.hero.offline.sub');
-      break;
-    case 'failed':
-      title = t('wingman.hero.failed.title');
-      sub = t('wingman.hero.failed.sub');
       break;
     case 'locked':
       title = t('wingman.hero.locked.title');
@@ -89,8 +70,8 @@ export function StatusHero({ model, compact, ago, onCleanup, onCheck, checking, 
       sub = t('wingman.scan.cleanup.result.failedNext');
       break;
     case 'clear':
-      title = t(model.scoped ? 'wingman.hero.clear.scopedTitle' : 'wingman.hero.clear.title');
-      sub = model.checkedMs !== null ? t(pluralKey('wingman.hero.clear.sub', lang, model.count), { count: fmt.format(model.count) }) : t('wingman.hero.clear.subOther');
+      title = t('wingman.hero.clear.scopedTitle');
+      sub = t(pluralKey('wingman.hero.clear.sub', lang, model.count), { count: fmt.format(model.count) });
       break;
     case 'checking':
       title = t('wingman.hero.checking.title');
@@ -117,14 +98,8 @@ export function StatusHero({ model, compact, ago, onCleanup, onCheck, checking, 
   if (model.kind === 'attention' && onCleanup) {
     buttons.push(<Button key="cleanup" tone="accent" icon={<BrushCleaning size={16} />} onClick={onCleanup}>{t('wingman.hero.cleanup')}</Button>);
   }
-  if (model.kind === 'watch' && onLook) {
-    buttons.push(<Button key="look" tone="accent" onClick={onLook}>{t('wingman.hero.watch.button')}</Button>);
-  }
   if (model.kind === 'never' && onCheck) {
     buttons.push(<Button key="check" tone="accent" icon={<ScanSearch size={16} />} loading={checking} onClick={onCheck}>{t('wingman.hero.never.button')}</Button>);
-  }
-  if (model.kind === 'failed' && onRetry) {
-    buttons.push(<Button key="retry" tone="accent" onClick={onRetry}>{t('wingman.scan.retry')}</Button>);
   }
   if (compact && onCheck && SETTLED_KINDS.includes(model.kind)) {
     buttons.push(<Button key="again" icon={<ScanSearch size={14} />} loading={checking} onClick={onCheck}>{t('wingman.hero.again')}</Button>);

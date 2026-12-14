@@ -143,97 +143,96 @@ const recs = () => homeRegion('wingman.home.rec.title');
 const recCards = () => Array.from(recs().querySelectorAll<HTMLElement>('li[class*="recItem"]'));
 const recCard = (name: string) => within(recCards().find(li => li.textContent?.includes(name))!);
 
-describe('WingmanHome status hero', () => {
-  it('says what Wingman found and offers the one clean-up button', () => {
+describe('WingmanHome leads with the PC checkup', () => {
+  const clearItems = (extra: object = {}) => ({ ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined, ...extra })) });
+  const checkup = () => homeRegion('wingman.home.checkup.title');
+
+  it('has no status hero, and carries the scan verdict in the Apps row that opens Scan', () => {
     const onOpenScan = vi.fn();
     state.scan = { kind: 'ok', data: FIXTURE_FINDINGS };
     renderHome({ onOpenScan });
-    expect(screen.getByText('wingman.hero.attention.title.other {"count":"3"}')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /wingman\.hero\.cleanup/ }));
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+    fireEvent.click(within(checkup()).getByRole('button', { name: /wingman\.home\.checkup\.row\.apps/ }));
     expect(onOpenScan).toHaveBeenCalledTimes(1);
+    expect(within(checkup()).getByText('wingman.home.checkup.apps.warn.other {"count":"3"}')).toBeInTheDocument();
   });
 
-  it('says the PC is in good shape when nothing is recommended, and opens Scan from anywhere on the hero', () => {
-    const onOpenScan = vi.fn();
-    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined })) } };
-    state.inputs = { ...goodInputs(), temps: { ...goodInputs().temps!, episodes: [] } };
-    renderHome({ onOpenScan });
-    expect(screen.getByText('wingman.hero.clear.title')).toBeInTheDocument();
-    const hero = screen.getByRole('button', { name: /wingman\.hero\.clear\.title/ });
-    fireEvent.click(hero);
-    fireEvent.keyDown(hero, { key: 'Enter' });
-    expect(onOpenScan).toHaveBeenCalledTimes(2);
-    expect(hero.tabIndex).toBe(0);
-  });
-
-  it('invites the first check when none has run, and starts it from the hero', () => {
-    state.scan = { kind: 'ok', data: { lastScanUtcMs: 0, supported: true, items: [], changes: [] } };
+  it('shows what cleaning up gives back and the undo reassurance under the clean-up title', () => {
+    state.scan = { kind: 'ok', data: FIXTURE_FINDINGS };
     renderHome();
-    expect(screen.getByText('wingman.hero.never.title')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /wingman\.hero\.never\.button/ }));
+    const section = recs();
+    expect(within(section).getByText('wingman.undo.restore')).toBeInTheDocument();
+    expect(within(section).getByText('wingman.hero.gives.title')).toBeInTheDocument();
+    expect(within(section).getByText('922 MB')).toBeInTheDocument();
+  });
+
+  it('keeps the last-checked line and a check-again button in the checkup', () => {
+    state.scan = { kind: 'ok', data: FIXTURE_FINDINGS };
+    renderHome();
+    expect(within(checkup()).getByText(/wingman\.hero\.checked/)).toBeInTheDocument();
+    fireEvent.click(within(checkup()).getByRole('button', { name: 'wingman.hero.again' }));
     expect(state.start).toHaveBeenCalledTimes(1);
   });
 
-  it('words the verdict for the apps only when nothing else was read', () => {
-    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined })) } };
-    state.inputs = { ...EMPTY_HOME_INPUTS, loaded: true };
+  it('invites the first check in the Apps row and starts it from the checkup', () => {
+    state.scan = { kind: 'ok', data: { lastScanUtcMs: 0, supported: true, items: [], changes: [] } };
     renderHome();
-    expect(screen.getByText('wingman.hero.clear.scopedTitle')).toBeInTheDocument();
-    expect(screen.queryByText('wingman.hero.clear.title')).toBeNull();
+    expect(within(checkup()).getByText('wingman.hero.never.sub')).toBeInTheDocument();
+    fireEvent.click(within(checkup()).getByRole('button', { name: 'wingman.hero.never.button' }));
+    expect(state.start).toHaveBeenCalledTimes(1);
   });
 
-  it('claims nothing before the checkup inputs have answered', () => {
-    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined })) } };
+  it('says the apps are being checked while a scan runs', () => {
+    state.running = true;
+    state.scan = { kind: 'ok', data: FIXTURE_FINDINGS };
+    renderHome();
+    expect(within(checkup()).getByText('wingman.hero.checking.title')).toBeInTheDocument();
+  });
+
+  it('makes no claim about the apps when nothing was judged, and carries the gate where the cards would be', () => {
+    state.scan = { kind: 'ok', data: clearItems({ explainState: 'unavailable', explainReason: 'not-entitled' }) };
+    renderHome({ blocked: <div>GATE</div> });
+    expect(within(checkup()).getByText('wingman.hero.locked.title')).toBeInTheDocument();
+    expect(within(checkup()).queryByText(/wingman\.home\.checkup\.apps\.good/)).toBeNull();
+    expect(screen.getAllByText('GATE')).toHaveLength(1);
+  });
+
+  it('says Wingman is still looking while a share of the apps awaits an explanation', () => {
+    state.scan = { kind: 'ok', data: clearItems({ explainState: 'pending', explainReason: 'queued' }) };
+    renderHome();
+    expect(within(checkup()).getByText('wingman.hero.looking.title')).toBeInTheDocument();
+  });
+
+  it('vouches for the apps once they were judged', () => {
+    state.scan = { kind: 'ok', data: clearItems() };
+    renderHome();
+    expect(within(checkup()).getByText('wingman.home.checkup.apps.good.other {"count":"9"}')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'wingman.home.rec.title' })).toBeNull();
+  });
+
+  it('shows placeholder rows and no claim while the findings load', () => {
+    state.scan = { kind: 'loading' };
     state.inputs = EMPTY_HOME_INPUTS;
     renderHome();
-    expect(screen.getByText('wingman.hero.loading.title')).toBeInTheDocument();
-    expect(screen.queryByText(/wingman\.hero\.clear/)).toBeNull();
+    expect(checkup().querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(screen.queryByText(/wingman\.home\.checkup\.apps/)).toBeNull();
   });
 
-  it('makes no claim while loading, offline, or after a failed read, and offers a retry', () => {
-    state.scan = { kind: 'loading' };
-    const view = renderHome();
-    expect(screen.getByText('wingman.hero.loading.title')).toBeInTheDocument();
-    expect(screen.queryByText('wingman.hero.checking.title')).toBeNull();
-    view.unmount();
+  it('says so quietly when the service is offline or the read failed, and offers a retry', () => {
     state.scan = { kind: 'failed' };
     const failed = renderHome();
-    expect(screen.getByText('wingman.hero.failed.title')).toBeInTheDocument();
+    expect(screen.getByText(/wingman\.hero\.failed\.title/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.retry' }));
     expect(state.refresh).toHaveBeenCalled();
     failed.unmount();
     renderHome({ serviceOnline: false });
-    expect(screen.getByText('wingman.hero.offline.title')).toBeInTheDocument();
+    expect(screen.getByText(/wingman\.hero\.offline\.title/)).toBeInTheDocument();
   });
 
-  it('gives no verdict when the apps were not judged, and carries the Wingman Pro gate in the hero', () => {
-    const gate = <div>GATE</div>;
-    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined, explainState: 'unavailable' as const, explainReason: 'not-entitled' })) } };
-    renderHome({ blocked: gate });
-    expect(screen.getByText('wingman.hero.locked.title')).toBeInTheDocument();
-    expect(screen.queryByText(/wingman\.hero\.clear/)).toBeNull();
-    expect(screen.getAllByText('GATE')).toHaveLength(1);
-    expect(screen.queryByText('wingman.home.checkup.apps.good {"count":"9"}')).toBeNull();
-  });
-
-  it('says Wingman is still looking while a share of the apps awaits an explanation', () => {
-    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined, explainState: 'pending' as const, explainReason: 'queued' })) } };
-    renderHome();
-    expect(screen.getByText('wingman.hero.looking.title')).toBeInTheDocument();
-  });
-
-  it('shows no scan hero when this service has no scan', () => {
+  it('shows nothing about the apps when this service has no scan', () => {
     state.scan = { kind: 'unavailable' };
-    state.inputs = { ...EMPTY_HOME_INPUTS, loaded: true };
     renderHome();
-    expect(screen.queryByRole('heading', { level: 2, name: /wingman\.hero/ })).toBeNull();
-  });
-
-  it('points at a worry outside the app clean-up instead of claiming good shape', () => {
-    state.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined })) } };
-    renderHome();
-    expect(screen.getByText('wingman.hero.watch.title.one {"count":"1"}')).toBeInTheDocument();
-    expect(screen.queryByText('wingman.hero.clear.title')).toBeNull();
+    expect(screen.queryByText(/wingman\.home\.checkup\.row\.apps/)).toBeNull();
   });
 });
 
@@ -317,18 +316,17 @@ describe('WingmanHome recommendations', () => {
     await waitFor(() => expect(keep).toBeEnabled());
   });
 
-  it('turns the hero into the outcome once the clean-up finishes, with only measured amounts', async () => {
+  it('shows the outcome in the clean-up section once it finishes, with only measured amounts', async () => {
     api.fetchCleanupJob.mockResolvedValue({ jobId: 'j1', state: 'done', actions: [{ key: 'hikvision|hikcentral lite', action: 'uninstall', status: 'done', freedMemMb: 917, freedDiskMb: 14_336 }] });
     renderHome();
-    expect(screen.getByText(/wingman\.hero\.attention\.title/)).toBeInTheDocument();
     fireEvent.click(recCard('HikCentral Lite').getByRole('button', { name: 'wingman.scan.action.uninstall' }));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
-    expect(await screen.findByText('wingman.hero.cleaned.title')).toBeInTheDocument();
-    expect(screen.queryByText(/wingman\.hero\.attention\.title/)).toBeNull();
-    expect(screen.getByText('917 MB')).toBeInTheDocument();
-    expect(screen.getByText('14 GB')).toBeInTheDocument();
+    expect(await screen.findByText('wingman.hero.cleaned.gives')).toBeInTheDocument();
+    const result = screen.getByRole('region', { name: 'wingman.home.rec.result' });
+    expect(within(result).getByText('917 MB')).toBeInTheDocument();
+    expect(within(result).getByText('14 GB')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.close' }));
-    expect(await screen.findByText(/wingman\.hero\.attention\.title/)).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'wingman.home.rec.title' })).toBeInTheDocument();
   });
 
   it('says so on Home when the service refuses the clean-up, and keeps the buttons usable', async () => {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { HardDrive, MemoryStick, Power } from 'lucide-react';
+import { HardDrive, MemoryStick, Power, ShieldCheck } from 'lucide-react';
 import { Button } from '../../../common/Button/Button';
 import { Card } from '../../../common/Card/Card';
 import { Notice } from '../../../common/Notice/Notice';
@@ -9,6 +9,7 @@ import { SettingsSection } from '../../../common/SettingsSection/SettingsSection
 import { useTranslation } from '../../../../lib/i18n';
 import type { CleanupAction, ScanItem } from '../../../../api/wingmanScan';
 import { ClippedText } from '../ClippedText';
+import { GiveStats, type GiveItem } from '../GiveStats';
 import { CleanupJobView } from '../scan/CleanupPanel';
 import { itemLabel } from '../scan/itemLabel';
 import { specificReasonLines } from '../scan/scanReasons';
@@ -27,12 +28,17 @@ interface HomeRecommendationsProps {
   scanBusy?: boolean;
   onKeep: (item: ScanItem) => void;
   onSeeAll?: () => void;
+  /** What cleaning up all of it gives back, or what the finished clean-up freed. */
+  gives?: readonly GiveItem[];
+  givesLabel?: string;
+  /** The undo reassurance under the title. */
+  undoText?: string | null;
   /** Leave a finished or lost clean-up and read the findings again. */
   onCloseJob: () => void;
 }
 
 /** The first few things worth cleaning up, each with its one button: the same confirm, restore point and job as the Scan tab. App names are community text and render as plain nodes. */
-export function HomeRecommendations({ items, run, names, nowMs, busyKeys, scanBusy = false, onKeep, onSeeAll, onCloseJob }: HomeRecommendationsProps) {
+export function HomeRecommendations({ items, run, names, nowMs, busyKeys, scanBusy = false, gives = [], givesLabel = '', undoText = null, onKeep, onSeeAll, onCloseJob }: HomeRecommendationsProps) {
   const { t, language } = useTranslation();
   const [confirming, setConfirming] = useState<{ item: ScanItem; action: CleanupAction } | null>(null);
   const jobShown = run.job !== null || run.lost;
@@ -54,6 +60,12 @@ export function HomeRecommendations({ items, run, names, nowMs, busyKeys, scanBu
       title={title}
       ariaLabel={title}
       boxClassName={styles.bareBox}
+      description={(undoText || gives.length > 0) ? (
+        <div className={styles.recIntro}>
+          {undoText && <p className={styles.recUndo}><ShieldCheck size={16} aria-hidden />{undoText}</p>}
+          {gives.length > 0 && <><p className={styles.recGivesTitle}>{givesLabel}</p><GiveStats items={gives} ariaLabel={givesLabel} /></>}
+        </div>
+      ) : undefined}
       action={onSeeAll && !jobShown ? <Button size="sm" onClick={onSeeAll}>{t('wingman.home.rec.seeAll')}</Button> : undefined}
     >
       {run.startFailed && !jobShown && (

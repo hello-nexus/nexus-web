@@ -5,7 +5,8 @@ import type { HomeTarget } from './homeTargets';
 import { defaultAction, judgement, recommendedItems, startupItems } from './scan/scanUtils';
 
 export type CheckupId = 'apps' | 'startup' | 'temps' | 'stability' | 'drives' | 'update';
-export type CheckupState = 'good' | 'warn';
+/** `info` is a line that makes no judgement yet: not checked, still looking, or needs Wingman Pro. */
+export type CheckupState = 'good' | 'warn' | 'info';
 
 export interface CheckupRow {
   id: CheckupId;
@@ -20,12 +21,16 @@ export interface CheckupRow {
 
 const KEY = 'wingman.home.checkup.';
 
-function appsRow(findings: ScanFindings | null): CheckupRow | null {
-  if (!findings || !findings.supported || findings.lastScanUtcMs === 0) return null;
+function appsRow(findings: ScanFindings | null, scanRunning: boolean): CheckupRow | null {
+  if (!findings || !findings.supported) return null;
+  if (scanRunning) return { id: 'apps', state: 'info', detailKey: 'wingman.hero.checking.title', target: null };
+  if (findings.lastScanUtcMs === 0) return { id: 'apps', state: 'info', detailKey: 'wingman.hero.never.sub', target: null };
   const todo = recommendedItems(findings.items).length;
   if (todo > 0) return { id: 'apps', state: 'warn', detailKey: `${KEY}apps.warn`, count: todo, target: 'scan' };
   // An empty list vouches for nothing until the apps were actually weighed.
-  if (judgement(findings.items) !== 'judged') return null;
+  const weighed = judgement(findings.items);
+  if (weighed === 'locked') return { id: 'apps', state: 'info', detailKey: 'wingman.hero.locked.title', target: null };
+  if (weighed === 'looking') return { id: 'apps', state: 'info', detailKey: 'wingman.hero.looking.title', target: 'scan' };
   const checked = findings.items.filter(i => i.status === 'present').length;
   return { id: 'apps', state: 'good', detailKey: `${KEY}apps.good`, count: checked, target: 'scan' };
 }
@@ -79,10 +84,11 @@ function updateRow(update: UpdateStatus | null): CheckupRow | null {
 }
 
 /** Plain status lines for what Wingman can vouch for: each from data the page read, and left out when that data is missing. Worth-a-look rows lead. */
-export function buildCheckup(findings: ScanFindings | null, inputs: Pick<HomeInputs, 'temps' | 'system' | 'smart' | 'update'>): CheckupRow[] {
-  const rows = [appsRow(findings), startupRow(findings), tempsRow(inputs.temps), stabilityRow(inputs.system), drivesRow(inputs.smart), updateRow(inputs.update)]
+export function buildCheckup(findings: ScanFindings | null, inputs: Pick<HomeInputs, 'temps' | 'system' | 'smart' | 'update'>, scanRunning = false): CheckupRow[] {
+  const rows = [appsRow(findings, scanRunning), startupRow(findings), tempsRow(inputs.temps), stabilityRow(inputs.system), drivesRow(inputs.smart), updateRow(inputs.update)]
     .filter((r): r is CheckupRow => r !== null);
-  return rows.sort((a, b) => Number(b.state === 'warn') - Number(a.state === 'warn'));
+  const rank = (r: CheckupRow) => (r.state === 'warn' ? 0 : r.id === 'apps' ? 1 : 2);
+  return rows.sort((a, b) => rank(a) - rank(b));
 }
 
 /** Rows outside the scan that the hero counts as worth a look; an available update is not a worry about the PC. */
