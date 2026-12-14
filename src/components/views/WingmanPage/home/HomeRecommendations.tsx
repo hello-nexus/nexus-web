@@ -62,57 +62,58 @@ export function HomeRecommendations({ items, run, names, nowMs, busyKeys, scanBu
       title={title}
       ariaLabel={title}
       boxClassName={styles.bareBox}
-      description={(undoText || gives.length > 0) ? (
-        <div className={styles.recIntro}>
-          {undoText && <p className={styles.recUndo}><ShieldCheck size={16} aria-hidden />{undoText}</p>}
-          {gives.length > 0 && <><p className={styles.recGivesTitle}>{givesLabel}</p><GiveStats items={gives} ariaLabel={givesLabel} /></>}
-        </div>
-      ) : undefined}
       action={onSeeAll && !jobShown ? <Button size="sm" onClick={onSeeAll}>{t('wingman.home.rec.seeAll')}</Button> : undefined}
     >
-      {run.startFailed && !jobShown && (
-        <Notice tone="critical" role="alert">{run.startCode ? codeLine(run.startCode, t) : t('wingman.scan.cleanup.startFailed')}</Notice>
-      )}
-      {jobShown ? (
-        <CleanupJobView run={run} names={names} onClose={onCloseJob} />
-      ) : (
-        <ul className={styles.recs}>
-          {items.map(item => {
-            const action = defaultAction(item)!;
-            const give = giveBack(item, action);
-            const reasons = specificReasonLines(item, t, language, nowMs).slice(0, 2);
-            const label = itemLabel(item, t);
-            return (
-              <li key={item.key} className={styles.recItem}>
-                <Card compact className={styles.rec} ariaLabel={item.name}>
-                  <div className={styles.recHead}>
-                    <ClippedText className={styles.recName} text={label.title} lines={2} />
-                    {label.tech && <ClippedText className={styles.recPublisher} text={label.tech} />}
-                    {item.publisher && !label.tech && <span className={styles.recPublisher}>{item.publisher}</span>}
-                  </div>
-                  {label.detail && <p className={styles.recText}>{label.detail}</p>}
-                  {reasons.map(r => <p key={r} className={styles.recReason}>{r}</p>)}
-                  {(give.memMb > 0 || give.diskMb > 0 || give.startup) && (
-                    <ul className={styles.recGives} aria-label={t('wingman.home.rec.gives')}>
-                      {give.memMb > 0 && <li className={styles.recGive}><MemoryStick size={14} aria-hidden />{t('wingman.home.rec.give.mem', { value: formatMemory(give.memMb, language) })}</li>}
-                      {give.diskMb > 0 && <li className={styles.recGive}><HardDrive size={14} aria-hidden />{t('wingman.home.rec.give.disk', { value: formatDisk(give.diskMb, language) })}</li>}
-                      {give.startup && <li className={styles.recGive}><Power size={14} aria-hidden />{t('wingman.home.rec.give.startup')}</li>}
-                    </ul>
-                  )}
-                  <div className={styles.recActions}>
-                    <Button tone="accent" size="sm" disabled={locked} onClick={() => setConfirming({ item, action })}>
-                      {action === 'uninstall' || action === 'remove-store-app' ? t('wingman.scan.action.uninstall') : t(`wingman.scan.cleanup.action.${action}`)}
-                    </Button>
-                    <HoverTooltip body={t('wingman.scan.action.known.hint')}>
-                      <Button size="sm" disabled={busyKeys.has(item.key) || locked} onClick={() => onKeep(item)}>{t('wingman.scan.action.known')}</Button>
-                    </HoverTooltip>
-                  </div>
-                </Card>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <div className={styles.recBody}>
+        {(jobShown || undoText || gives.length > 0) && (
+          <Card className={styles.recIntro}>
+            {gives.length > 0 && <><p className={styles.recGivesTitle}>{givesLabel}</p><GiveStats flat items={gives} ariaLabel={givesLabel} /></>}
+            {undoText && <p className={styles.recUndo}><ShieldCheck size={16} aria-hidden />{undoText}</p>}
+            {jobShown && <CleanupJobView run={run} names={names} onClose={onCloseJob} />}
+          </Card>
+        )}
+        {run.startFailed && !jobShown && (
+          <Notice tone="critical" role="alert">{run.startCode ? codeLine(run.startCode, t) : t('wingman.scan.cleanup.startFailed')}</Notice>
+        )}
+        {!jobShown && (
+          <ul className={styles.recs}>
+            {items.map(item => {
+              const action = defaultAction(item)!;
+              const give = giveBack(item, action);
+              const reasons = specificReasonLines(item, t, language, nowMs).slice(0, 2);
+              const label = itemLabel(item, t);
+              return (
+                <li key={item.key} className={styles.recItem}>
+                  <Card compact className={styles.rec} ariaLabel={item.name}>
+                    <div className={styles.recHead}>
+                      <ClippedText className={styles.recName} text={label.title} lines={2} />
+                      {label.tech && <ClippedText className={styles.recPublisher} text={label.tech} />}
+                      {item.publisher && !label.tech && <span className={styles.recPublisher}>{item.publisher}</span>}
+                    </div>
+                    {label.detail && <p className={styles.recText}>{label.detail}</p>}
+                    {reasons.map(r => <p key={r} className={styles.recReason}>{r}</p>)}
+                    {(give.memMb > 0 || give.diskMb > 0 || give.startup) && (
+                      <ul className={styles.recGives} aria-label={t('wingman.home.rec.gives')}>
+                        {give.memMb > 0 && <li className={styles.recGive}><MemoryStick size={14} aria-hidden />{t('wingman.home.rec.give.mem', { value: formatMemory(give.memMb, language) })}</li>}
+                        {give.diskMb > 0 && <li className={styles.recGive}><HardDrive size={14} aria-hidden />{t('wingman.home.rec.give.disk', { value: formatDisk(give.diskMb, language) })}</li>}
+                        {give.startup && <li className={styles.recGive}><Power size={14} aria-hidden />{t('wingman.home.rec.give.startup')}</li>}
+                      </ul>
+                    )}
+                    <div className={styles.recActions}>
+                      <Button tone="accent" size="sm" disabled={locked} onClick={() => setConfirming({ item, action })}>
+                        {action === 'uninstall' || action === 'remove-store-app' ? t('wingman.scan.action.uninstall') : t(`wingman.scan.cleanup.action.${action}`)}
+                      </Button>
+                      <HoverTooltip body={t('wingman.scan.action.known.hint')}>
+                        <Button size="sm" disabled={busyKeys.has(item.key) || locked} onClick={() => onKeep(item)}>{t('wingman.scan.action.known')}</Button>
+                      </HoverTooltip>
+                    </div>
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
       {copy && confirming && (
         <ConfirmModal
           open={!locked}
