@@ -1,0 +1,156 @@
+@use '../../../styles/text' as *;
+
+// The state color drives the halo, the border and the tint; every value is a design token.
+.hero {
+  --hero-tone: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: var(--space-xl);
+  padding: var(--space-xl);
+  border: var(--border-width) solid color-mix(in srgb, var(--hero-tone) 40%, transparent);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--hero-tone) 14%, transparent), color-mix(in srgb, var(--hero-tone) 4%, transparent));
+  color: var(--text);
+  flex-wrap: wrap;
+}
+
+.good { --hero-tone: var(--good); }
+.warn { --hero-tone: var(--warn); }
+.info { --hero-tone: var(--accent); }
+
+.link {
+  cursor: pointer;
+  transition: background var(--ease-fast), border-color var(--ease-fast);
+
+  &:hover {
+    border-color: var(--hero-tone);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 84px;
+  height: 84px;
+  border-radius: var(--radius-pill);
+  color: var(--hero-tone);
+  background: radial-gradient(circle, color-mix(in srgb, var(--hero-tone) 30%, transparent) 0%, transparent 72%);
+}
+
+.body {
+  display: flex;
+  flex: 1 1 22rem;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.title {
+  @include text-display;
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.sub {
+  @include text-body;
+  margin: 0;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.givesTitle {
+  @include text-label;
+  margin: var(--space-sm) 0 0;
+  color: var(--text-dim);
+}
+
+.gives {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.give {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas: 'icon value' 'label label';
+  align-items: center;
+  justify-content: start;
+  column-gap: var(--space-sm);
+  row-gap: 0;
+  min-width: 9rem;
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.giveIcon {
+  grid-area: icon;
+  display: inline-flex;
+  color: var(--hero-tone, var(--good));
+}
+
+.giveValue {
+  @include text-heading;
+  grid-area: value;
+  color: var(--text);
+}
+
+.giveLabel {
+  @include text-caption;
+  grid-area: label;
+  color: var(--text-dim);
+}
+
+.undo {
+  @include text-body;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: var(--space-xs) 0 0;
+  color: var(--text-dim);
+
+  > svg {
+    flex: none;
+    color: var(--good);
+  }
+}
+
+.checked {
+  @include text-caption;
+  margin: var(--space-xs) 0 0;
+  color: var(--text-dim);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.compact {
+  gap: var(--space-lg);
+  padding: var(--space-lg);
+
+  .mark {
+    width: 56px;
+    height: 56px;
+  }
+
+  .title {
+    @include text-heading;
+  }
+}

@@ -96,6 +96,18 @@ export function homeExamples(ctx: HomeExampleContext): HomeExample[] {
   ];
 }
 
+const SUGGESTION_ORDER = ['appCpu', 'hot', 'gamePerf', 'health', 'week', 'unusual'];
+const baseId = (e: HomeExample) => e.id.replace(/General$/, '');
+
+/** The few examples Home shows first: ones that name this PC's own app, part or game lead, and the lighting game example always stays. */
+export function homeSuggestions(examples: readonly HomeExample[], count = 4): HomeExample[] {
+  const lighting = examples.find(e => baseId(e) === 'lightingGame');
+  const ranked = SUGGESTION_ORDER.map(id => examples.find(e => baseId(e) === id)).filter((e): e is HomeExample => e !== undefined);
+  const ordered = [...ranked.filter(e => e.params !== undefined), ...ranked.filter(e => e.params === undefined)];
+  const picks = ordered.slice(0, lighting ? count - 1 : count);
+  return lighting ? [...picks, lighting] : picks;
+}
+
 const MAX_NAME_CHARS = 24;
 // Names that come from other people's software: a bracketed suffix (ASCII or full-width) adds length, not meaning.
 const NAME_SUFFIX = /\s*(?:\([^)]*\)|\[[^\]]*\]|\uFF08[^\uFF09]*\uFF09|\u3010[^\u3011]*\u3011)\s*$/;

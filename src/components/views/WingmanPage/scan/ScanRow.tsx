@@ -11,22 +11,18 @@ import { useTranslation } from '../../../../lib/i18n';
 import { useWingmanAsk } from '../../../../hooks/useWingmanAsk';
 import { WingmanIcon } from '../../../icons/WingmanIcon';
 import { WingmanMarkdown } from '../WingmanMarkdown';
-import type { ScanCategory, ScanChange, ScanItem, ScanMarkKind } from '../../../../api/wingmanScan';
+import type { ScanChange, ScanItem, ScanMarkKind } from '../../../../api/wingmanScan';
 import { GameLock } from './CleanupPanel';
 import { ScanChangeList } from './ScanChanges';
-import { reasonLines } from './scanReasons';
-import { canToggleStartup, canUninstall, flagReasons, formatMemory } from './scanUtils';
+import { specificReasonLines } from './scanReasons';
+import { canToggleStartup, canUninstall, flagReasons, formatMemory, rowVerdict } from './scanUtils';
 import styles from './Scan.module.scss';
 
-const CATEGORY_COLOR: Record<ScanCategory, string> = {
-  essential: 'var(--good)',
-  'driver-hardware': 'var(--accent)',
-  'game-launcher': 'var(--accent)',
-  useful: 'var(--good)',
-  optional: 'var(--text-dim)',
-  bloat: 'var(--warn)',
+const VERDICT_COLOR: Record<'suspicious' | 'notNeeded' | 'lookAt' | 'new', string> = {
   suspicious: 'var(--bad)',
-  unknown: 'var(--text-dim)',
+  notNeeded: 'var(--warn)',
+  lookAt: 'var(--warn)',
+  new: 'var(--accent)',
 };
 
 export interface ScanRowActions {
@@ -42,7 +38,6 @@ interface ScanRowProps {
   item: ScanItem;
   changes: readonly ScanChange[];
   names: ReadonlyMap<string, string>;
-  fresh: boolean;
   nowMs: number;
   busy: boolean;
   /** The item's own uninstaller was launched and has not finished: no second Uninstall. */
@@ -54,10 +49,12 @@ interface ScanRowProps {
   askBlocked?: ReactNode;
   /** Another ask is running, so this row cannot start its own. */
   askBusy?: boolean;
+  /** A scan is running, so an item with no explanation yet is still being looked into. */
+  checking?: boolean;
 }
 
 /** One finding: what it is, the facts measured on this PC, and the choices the user has. Names are community text and render as plain nodes. */
-export function ScanRow({ item, changes, names, fresh, nowMs, busy, waiting, waitingSince, actions, askBlocked, askBusy }: ScanRowProps) {
+export function ScanRow({ item, changes, names, nowMs, busy, waiting, waitingSince, actions, askBlocked, askBusy, checking }: ScanRowProps) {
   const { t, language } = useTranslation();
   const [open, setOpen] = useState(false);
   const asker = useWingmanAsk();
@@ -71,10 +68,17 @@ export function ScanRow({ item, changes, names, fresh, nowMs, busy, waiting, wai
   const [confirm, setConfirm] = useState<'uninstall' | 'startupOff' | null>(null);
   const reasons = flagReasons(item);
   const present = item.status === 'present';
-  const what = item.ai?.what
-    ?? (item.localClass ? t(`wingman.scan.local.${item.localClass}`) : t('wingman.scan.pending'));
-  const recommendedLines = reasonLines(item, t, language, nowMs);
   const memory = (mb: number) => formatMemory(mb, language);
+  const localFacts = [
+    present && item.memMb > 0 ? t('wingman.scan.plain.memory', { value: memory(item.memMb) }) : '',
+    present && item.startupEnabled ? t('wingman.scan.plain.startup') : '',
+  ].filter(Boolean).join(' ');
+  const retrying = item.explainState === 'pending' && !!item.explainReason && item.explainReason !== 'queued';
+  const looking = present && (item.explainState === 'pending' || (item.explainState === undefined && checking));
+  const what = item.ai?.what
+    ?? (item.localClass ? t(`wingman.scan.local.${item.localClass}`) : looking ? t(retrying ? 'wingman.scan.lookupRetry' : 'wingman.scan.looking') : localFacts);
+  const recommendedLines = specificReasonLines(item, t, language, nowMs);
+  const verdict = rowVerdict(item);
 
   const facts: { id: string; text: string; color?: string }[] = [];
   if (present && item.memMb > 0) facts.push({ id: 'memory', text: t('wingman.scan.fact.memory', { value: memory(item.memMb) }) });
@@ -106,10 +110,10 @@ export function ScanRow({ item, changes, names, fresh, nowMs, busy, waiting, wai
   // The service's recommendation leads when this row can take it; otherwise the most thorough action the row offers.
   const wantsStartup = item.recommended?.action === 'disable-startup' && item.startupEnabled && toggleStartup;
   const primary: 'uninstall' | 'startup' | null = wantsStartup ? 'startup' : uninstallable ? 'uninstall' : toggleStartup ? 'startup' : null;
-  const menuItems: { id: string; label: string; icon: ReactNode; run: () => void }[] = [];
+  const menuItems: { id: string; label: string; icon: ReactNode; run: () => void; hint?: string }[] = [];
   if (primary !== 'uninstall' && uninstallable) menuItems.push({ id: 'uninstall', label: t('wingman.scan.action.uninstall'), icon: <Trash2 size={14} aria-hidden />, run: runUninstall });
   if (primary !== 'startup' && toggleStartup) menuItems.push({ id: 'startup', label: startupLabel, icon: <Power size={14} aria-hidden />, run: runStartup });
-  if (present && !item.mark) menuItems.push({ id: 'known', label: t('wingman.scan.action.known'), icon: <Check size={14} aria-hidden />, run: () => actions.mark(item, 'known') });
+  if (present && !item.mark) menuItems.push({ id: 'known', label: t('wingman.scan.action.known'), icon: <Check size={14} aria-hidden />, run: () => actions.mark(item, 'known'), hint: t('wingman.scan.action.known.hint') });
   if (item.mark) menuItems.push({ id: 'unmark', label: t('wingman.scan.action.unmark'), icon: <Undo2 size={14} aria-hidden />, run: () => actions.unmark(item) });
   return (
     <li className={styles.row} aria-label={item.name}>
@@ -120,12 +124,15 @@ export function ScanRow({ item, changes, names, fresh, nowMs, busy, waiting, wai
           {item.publisher && <span className={styles.rowPublisher}>{item.publisher}</span>}
         </button>
         <div className={styles.badges}>
-          {item.status === 'gone' && <Badge label={t('wingman.scan.filter.gone')} />}
-          {fresh && <Badge label={t('wingman.scan.filter.new')} color="var(--accent)" />}
-          {reasons.length > 0 && (
-            <Badge label={t('wingman.scan.flagged')} color="var(--warn)" tooltip={{ body: reasons.map(r => t(`wingman.scan.flag.${r}`)).join('\n') }} />
+          {verdict === 'gone' && <Badge label={t('wingman.scan.filter.gone')} />}
+          {verdict === 'new' && <Badge label={t('wingman.scan.filter.new')} color={VERDICT_COLOR.new} />}
+          {verdict !== null && verdict !== 'gone' && verdict !== 'new' && (
+            <Badge
+              label={t(`wingman.scan.verdict.${verdict}`)}
+              color={VERDICT_COLOR[verdict]}
+              tooltip={reasons.length > 0 ? { body: reasons.map(r => t(`wingman.scan.flag.${r}`)).join('\n') } : undefined}
+            />
           )}
-          {item.ai && <Badge label={t(`wingman.scan.category.${item.ai.category}`)} color={CATEGORY_COLOR[item.ai.category]} />}
           {item.neededByGames && <GameLock />}
           {item.mark && <Badge label={t('wingman.scan.mark.known')} />}
         </div>
@@ -151,9 +158,11 @@ export function ScanRow({ item, changes, names, fresh, nowMs, busy, waiting, wai
               <Popover open={menuOpen} onClose={() => setMenuOpen(false)} anchorRef={menuAnchor} placement="bottom-end" role="menu" ariaLabel={t('wingman.scan.action.more')} portal manageFocus>
                 <div className={styles.menu} onKeyDown={moveInMenu}>
                   {menuItems.map(m => (
-                    <button key={m.id} type="button" role="menuitem" className={styles.menuItem} disabled={busy} onClick={() => { setMenuOpen(false); m.run(); }}>
-                      {m.icon}{m.label}
-                    </button>
+                    <HoverTooltip key={m.id} body={m.hint}>
+                      <button type="button" role="menuitem" className={styles.menuItem} disabled={busy} onClick={() => { setMenuOpen(false); m.run(); }}>
+                        {m.icon}{m.label}
+                      </button>
+                    </HoverTooltip>
                   ))}
                 </div>
               </Popover>

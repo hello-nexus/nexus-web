@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FpsRangeSession } from '../../../api/fps';
 import type { GuardResponse } from '../../../api/cooling';
-import { gamingWeek, guardCatch, homeExamples, longestSession, shortenName, shortenNameParams } from './homeSummary';
+import { gamingWeek, guardCatch, homeExamples, homeSuggestions, longestSession, shortenName, shortenNameParams } from './homeSummary';
 
 const HOUR = 3_600_000;
 const play = (gameKey: string, startedUtcMs: number, hours: number, avgFps = 100): FpsRangeSession => ({
@@ -90,6 +90,25 @@ describe('homeExamples', () => {
   });
   it('adds three scan examples that need no context', () => {
     expect(homeExamples(none).filter(e => e.id.startsWith('scan')).map(e => [e.id, e.group])).toEqual([['scanSlowing', 'analyze'], ['scanFlagged', 'analyze'], ['scanStartup', 'tune']]);
+  });
+});
+
+describe('homeSuggestions', () => {
+  const none = { topApp: null, hottestPart: null, topGame: null };
+  const all = { topApp: 'Chrome', hottestPart: 'GPU', topGame: 'Doom' };
+  it('picks four, naming this PC first and always keeping the lighting game example', () => {
+    const picks = homeSuggestions(homeExamples(all));
+    expect(picks).toHaveLength(4);
+    expect(picks.map(e => e.id)).toEqual(['appCpu', 'hot', 'gamePerf', 'lightingGame']);
+  });
+  it('falls back to general prompts with nothing personal to name', () => {
+    const picks = homeSuggestions(homeExamples(none));
+    expect(picks).toHaveLength(4);
+    expect(picks.every(e => e.params === undefined)).toBe(true);
+  });
+  it('puts grounded prompts ahead of general ones', () => {
+    const picks = homeSuggestions(homeExamples({ topApp: 'Chrome', hottestPart: null, topGame: null }));
+    expect(picks[0].id).toBe('appCpu');
   });
 });
 

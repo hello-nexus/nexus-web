@@ -34,20 +34,6 @@
   overflow-wrap: anywhere;
 }
 
-.statsHost {
-  container-type: inline-size;
-}
-
-.stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-md);
-
-  @container (min-width: 44rem) {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
 .list {
   display: flex;
   flex-direction: column;
@@ -211,32 +197,7 @@
   color: var(--text-dim);
 }
 
-// The reclaimable estimate and its one action, leading the top block.
-.debloat {
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-  padding: var(--space-md);
-  border: var(--border-width) solid var(--accent);
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  flex-wrap: wrap;
-}
-
-.debloatIcon {
-  flex: none;
-  color: var(--accent);
-}
-
-.debloatText {
-  display: flex;
-  flex: 1 1 16rem;
-  flex-direction: column;
-  gap: var(--space-xs);
-  min-width: 0;
-}
-
-.debloatChip {
+.cleanupChip {
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
@@ -316,4 +277,23 @@
   border-left: 2px solid var(--accent);
   background: var(--bg);
   border-radius: var(--radius-sm);
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.resultTitle {
+  @include text-heading;
+  margin: 0;
+  color: var(--text);
+}
+
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  padding-top: var(--space-sm);
 }

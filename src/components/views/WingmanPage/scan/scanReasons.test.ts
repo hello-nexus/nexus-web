@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FIXTURE_ITEMS, SCAN_NOW } from './scanFixtures';
-import { reasonLines } from './scanReasons';
+import { reasonLines, specificReasonLines } from './scanReasons';
 
 const t = (key: string, params?: Record<string, string | number>) => (params ? `${key} ${JSON.stringify(params)}` : key);
 const item = (name: string) => FIXTURE_ITEMS.find(i => i.name === name)!;
@@ -35,5 +35,19 @@ describe('reasonLines', () => {
     const present = { ...item('HikCentral Lite'), recommended: { action: 'uninstall' as const, reasons: ['unused-60d'] }, hardwareLink: { vendor: 'Hikvision', present: true } };
     expect(reasonLines(present, t, 'en-US', SCAN_NOW)).toEqual(['wingman.scan.reason.unused {"when":"4 months ago"}']);
     expect(reasonLines(item('RustDesk'), t, 'en-US', SCAN_NOW)).toEqual([]);
+  });
+});
+
+describe('specificReasonLines', () => {
+  it('drops the generic category line when something specific is known', () => {
+    expect(specificReasonLines(item('HikCentral Lite'), t, 'en-US', SCAN_NOW)).toEqual([
+      'wingman.scan.reason.unused {"when":"4 months ago"}',
+      'wingman.scan.reason.hardwareAbsent {"vendor":"Hikvision","when":"March 2026"}',
+    ]);
+  });
+
+  it('keeps the category line when it is the only reason', () => {
+    const only = { ...item('HikCentral Lite'), recommended: { action: 'uninstall' as const, reasons: ['category-bloat'] } };
+    expect(specificReasonLines(only, t, 'en-US', SCAN_NOW)).toEqual(['wingman.scan.flag.bloat']);
   });
 });

@@ -1,6 +1,6 @@
 import type { CleanupAction, ScanCategory, ScanChange, ScanFindings, ScanItem } from '../../../../api/wingmanScan';
 
-export const SCAN_FILTERS = ['cleanup', 'attention', 'all', 'bloat', 'suspicious', 'new', 'gone', 'marked'] as const;
+export const SCAN_FILTERS = ['cleanup', 'attention', 'all', 'new', 'gone', 'marked'] as const;
 export type ScanFilter = (typeof SCAN_FILTERS)[number];
 
 export type FlagReason = 'bloat' | 'suspicious' | 'orphan' | 'missingFile' | 'unsignedSystem';
@@ -39,14 +39,37 @@ export function scanCounts(findings: ScanFindings): ScanCounts {
   return c;
 }
 
+export type RowVerdict = 'gone' | 'suspicious' | 'notNeeded' | 'lookAt' | 'new';
+
+/** The one plain-language badge a row carries; a kept item has none, since its Kept badge says it. */
+export function rowVerdict(item: ScanItem): RowVerdict | null {
+  if (item.status === 'gone') return 'gone';
+  if (item.mark) return null;
+  if (item.ai?.category === 'suspicious') return 'suspicious';
+  if (item.recommended != null || item.ai?.category === 'bloat') return 'notNeeded';
+  if (item.flagged) return 'lookAt';
+  return item.isNew ? 'new' : null;
+}
+
+const FILTER_ORDER: readonly ScanFilter[] = SCAN_FILTERS;
+
+/** The chips worth showing: Clean up while there is something to clean or a job to show, All always, the rest only with something behind them. */
+export function visibleFilters(counts: Readonly<Record<ScanFilter, number>>, cleanupShown: boolean): ScanFilter[] {
+  return FILTER_ORDER.filter(f => (f === 'cleanup' ? cleanupShown : f === 'all' || counts[f] > 0));
+}
+
+/** The chip to show active: the picked one while it is still visible, else Worth a look, else All. */
+export function resolveFilter(picked: ScanFilter, visible: readonly ScanFilter[]): ScanFilter {
+  if (visible.includes(picked)) return picked;
+  return visible.includes('attention') ? 'attention' : 'all';
+}
+
 export function filterItems(items: readonly ScanItem[], filter: ScanFilter): ScanItem[] {
   const present = (i: ScanItem) => i.status === 'present';
   switch (filter) {
     case 'cleanup': return recommendedItems(items);
     case 'attention': return items.filter(i => present(i) && i.flagged);
     case 'all': return items.filter(present);
-    case 'bloat': return items.filter(i => present(i) && i.ai?.category === 'bloat');
-    case 'suspicious': return items.filter(i => present(i) && i.ai?.category === 'suspicious');
     case 'new': return items.filter(i => i.status === 'present' && i.isNew);
     case 'gone': return items.filter(i => i.status === 'gone');
     case 'marked': return items.filter(i => i.mark !== undefined);
@@ -223,7 +246,7 @@ export function codeLine(code: string | undefined, t: (key: string) => string): 
 
 export const firstScanPending = (findings: ScanFindings): boolean => findings.firstScan.completedUtcMs > 0 && !findings.firstScan.reviewed;
 
-/** Items the service recommends cleaning up and that can take its action: what the Debloat view offers. */
+/** Items the service recommends cleaning up and that can take its action: what the Clean up view offers. */
 export function recommendedItems(items: readonly ScanItem[]): ScanItem[] {
   return cleanupCandidates(items).filter(isPreselected);
 }
@@ -234,8 +257,38 @@ export function reclaimableTotals(items: readonly ScanItem[]): (CleanupTotals & 
   return picks.length === 0 ? null : { ...cleanupTotals(picks), count: picks.length };
 }
 
-/** The chip a first visit lands on: Debloat on an unreviewed first scan with something recommended, else what needs attention, else everything. */
+/** The chip a first visit lands on: Clean up on an unreviewed first scan with something recommended, else what needs attention, else everything. */
 export function defaultScanFilter(findings: ScanFindings): ScanFilter {
   if (firstScanPending(findings) && recommendedItems(findings.items).length > 0) return 'cleanup';
   return scanCounts(findings).flagged > 0 ? 'attention' : 'all';
+}
+
+export const REMOVE_ACTIONS: readonly CleanupAction[] = ['uninstall', 'remove-store-app'];
+
+export type UndoKind = 'restore' | 'startup';
+
+/** What lets the user take these actions back: a restore point when anything is removed, the startup switch when that is all there is. */
+export function undoKind(actions: readonly CleanupAction[]): UndoKind | null {
+  if (actions.length === 0) return null;
+  if (actions.some(a => REMOVE_ACTIONS.includes(a))) return 'restore';
+  return actions.every(a => a === 'disable-startup') ? 'startup' : null;
+}
+
+/** What starts with the PC today, Nexus's own entries left out. */
+export const startupItems = (items: readonly ScanItem[]): ScanItem[] =>
+  items.filter(i => i.status === 'present' && i.startupEnabled && i.localClass !== 'nexus');
+
+/** The recommended items biggest in memory first, then by name: the ones Home puts forward. */
+export function topRecommended(items: readonly ScanItem[], limit: number): ScanItem[] {
+  return [...recommendedItems(items)]
+    .sort((a, b) => (b.memMb || 0) - (a.memMb || 0) || a.name.localeCompare(b.name))
+    .slice(0, limit);
+}
+
+export interface GiveBack { memMb: number; diskMb: number; startup: boolean }
+
+/** What one item gives back with an action, from its own fields only. */
+export function giveBack(item: ScanItem, action: CleanupAction): GiveBack {
+  const t = cleanupTotals([{ item, action }]);
+  return { memMb: t.memMb, diskMb: t.diskKnown ? t.diskMb : 0, startup: t.startupItems > 0 };
 }

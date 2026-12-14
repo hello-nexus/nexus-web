@@ -4,10 +4,9 @@ import type { HomeTarget } from './homeTargets';
 import { isAutoEventKind } from '../../../api/monitoringEvents';
 
 const DAY_MS = 86_400_000;
-export const HANDLED_RANGES = [7, 30] as const;
-export type HandledRange = (typeof HANDLED_RANGES)[number];
+export const HANDLED_DAYS = 7;
 export const HANDLED_FEED_COUNT = 8;
-/** Held time under this reads as noise, so the focus tile counts occurrences instead. */
+/** Held time under this reads as noise, so the focus-off line names no duration. */
 const MIN_FOCUS_HELD_SEC = 60;
 
 /** The slice of a stored monitoring event the Home tab reads. */
@@ -21,43 +20,25 @@ export interface HandledEvent {
 /** Everything Nexus did on its own: the `auto.` kinds plus the thermal guard's trips. */
 export const isHandledKind = (kind: string): boolean => isAutoEventKind(kind) || kind === 'thermalGuard';
 
-export type HandledTileId =
+export type HandledCategory =
   | 'lighting' | 'idleDim' | 'conflicts' | 'dynamicLighting' | 'rgb' | 'devices' | 'fans'
-  | 'guard' | 'focus' | 'setup' | 'updates' | 'alerts';
+  | 'guard' | 'focus' | 'setup' | 'updates' | 'alerts' | 'scan';
 
-interface TileDef { id: HandledTileId; kinds: readonly string[]; target: HomeTarget }
-
-// Order is the tie-break when two tiles have the same count.
-const TILE_DEFS: readonly TileDef[] = [
-  { id: 'lighting', kinds: ['auto.lighting-restored', 'auto.lights-off'], target: { place: 'lighting' } },
-  { id: 'guard', kinds: ['thermalGuard'], target: { place: 'cooling' } },
-  { id: 'conflicts', kinds: ['auto.conflict-ended'], target: { place: 'settings', with: { section: 'general' } } },
-  { id: 'devices', kinds: ['auto.device-reconnected'], target: { place: 'devices' } },
-  { id: 'fans', kinds: ['auto.fan-retaken', 'auto.gpu-fan-handoff', 'auto.fans-watchdog', 'auto.fan-curve-healed'], target: { place: 'cooling' } },
-  { id: 'rgb', kinds: ['auto.rgb-recovered', 'auto.rgb-redetected', 'auto.rgb-reclaimed'], target: { place: 'devices' } },
-  { id: 'idleDim', kinds: ['auto.idle-dim'], target: { place: 'lighting' } },
-  { id: 'dynamicLighting', kinds: ['auto.dynamic-lighting-off'], target: { place: 'lighting' } },
-  { id: 'focus', kinds: ['auto.focus-on', 'auto.focus-off'], target: { place: 'monitoring', with: { range: '7d' } } },
-  { id: 'setup', kinds: ['auto.setup-restored', 'auto.settings-rescued', 'auto.profile-switched'], target: { place: 'profiles' } },
-  { id: 'updates', kinds: ['auto.updated'], target: { place: 'settings', with: { section: 'general' } } },
-  { id: 'alerts', kinds: ['auto.alert'], target: { place: 'diagnostics', with: { sub: 'summary' } } },
-];
-
-export interface HandledTile {
-  id: HandledTileId;
-  /** What the tile counts: events, or sessions for focus mode. The hero is the sum of these. */
-  count: number;
-  /** The big text: a count, or the time notifications were held. */
-  value: string;
-  /** Translation key; a plural tile takes the `.one` / `.other` suffix for `count`. */
-  labelKey: string;
-  plural: boolean;
-  /** Names shortened for display. */
-  labelParams: Record<string, string>;
-  /** The same params untouched, for the tooltip and the accessible name. */
-  fullParams: Record<string, string>;
-  target: HomeTarget;
-}
+const CATEGORY_KINDS: Readonly<Record<HandledCategory, readonly string[]>> = {
+  lighting: ['auto.lighting-restored', 'auto.lights-off'],
+  guard: ['thermalGuard'],
+  conflicts: ['auto.conflict-ended'],
+  devices: ['auto.device-reconnected'],
+  fans: ['auto.fan-retaken', 'auto.gpu-fan-handoff', 'auto.fans-watchdog', 'auto.fan-curve-healed'],
+  rgb: ['auto.rgb-recovered', 'auto.rgb-redetected', 'auto.rgb-reclaimed'],
+  idleDim: ['auto.idle-dim'],
+  dynamicLighting: ['auto.dynamic-lighting-off'],
+  focus: ['auto.focus-on', 'auto.focus-off'],
+  setup: ['auto.setup-restored', 'auto.settings-rescued', 'auto.profile-switched'],
+  updates: ['auto.updated'],
+  alerts: ['auto.alert'],
+  scan: ['auto.scan-checked'],
+};
 
 /** Handled events inside the window, newest first. */
 export function handledInRange(events: readonly HandledEvent[], nowMs: number, days: number): HandledEvent[] {
@@ -77,74 +58,46 @@ const secondsOf = (detail: string | null): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-const CATEGORY: Readonly<Record<string, HandledTileId>> = Object.fromEntries(TILE_DEFS.flatMap(d => d.kinds.map(k => [k, d.id])));
+const CATEGORY: Readonly<Record<string, HandledCategory>> = Object.fromEntries(
+  Object.entries(CATEGORY_KINDS).flatMap(([id, kinds]) => kinds.map(k => [k, id as HandledCategory])),
+);
 
-const keyOf = (id: HandledTileId, variant?: string) => `wingman.home.handled.tile.${id}${variant ? `.${variant}` : ''}`;
-
-/** Focus mode: one session per on event plus one per off event with no on before it (its start came before the window or was never recorded); held seconds are clipped to the window. */
-function focusFigures(events: readonly HandledEvent[], fromMs: number): { sessions: number; heldSec: number } {
-  let sessions = 0;
-  let heldSec = 0;
-  let open = 0;
-  for (const e of [...events].sort((x, y) => x.t - y.t)) {
-    if (e.kind === 'auto.focus-on') { sessions++; open++; continue; }
-    if (e.kind !== 'auto.focus-off') continue;
-    if (open > 0) open--; else sessions++;
-    heldSec += Math.min(secondsOf(e.detail), Math.max(0, (e.t - fromMs) / 1000));
-  }
-  return { sessions, heldSec };
-}
-
-/** One tile per category with a nonzero count, biggest first. `events` are the window's handled events. */
-export function buildHandledTiles(events: readonly HandledEvent[], fmt: HomeFormat, fromMs = 0): HandledTile[] {
-  const tiles: HandledTile[] = [];
-  for (const def of TILE_DEFS) {
-    const mine = events.filter(e => def.kinds.includes(e.kind));
-    if (mine.length === 0) continue;
-    const base = { id: def.id, count: mine.length, value: fmt.whole(mine.length), target: def.target, plural: true, labelParams: {}, fullParams: {} };
-    if (def.id === 'conflicts') {
-      const apps = [...new Set(mine.map(e => e.detail?.trim() ?? '').filter(a => a !== ''))];
-      tiles.push(apps.length === 1
-        ? { ...base, labelKey: keyOf('conflicts', 'named'), labelParams: { app: shortenName(apps[0]) }, fullParams: { app: apps[0] } }
-        : { ...base, labelKey: keyOf('conflicts') });
-    } else if (def.id === 'focus') {
-      const { sessions, heldSec } = focusFigures(mine, fromMs);
-      if (sessions === 0) continue;
-      tiles.push(heldSec >= MIN_FOCUS_HELD_SEC
-        ? { ...base, count: sessions, value: fmt.duration(heldSec * 1000), labelKey: keyOf('focus', 'held'), plural: false }
-        : { ...base, count: sessions, value: fmt.whole(sessions), labelKey: keyOf('focus', 'on') });
-    } else {
-      tiles.push({ ...base, labelKey: keyOf(def.id) });
-    }
-  }
-  // Array.prototype.sort is stable, so equal counts keep the definition order.
-  return tiles.sort((a, b) => b.count - a.count);
-}
-
-/** The hero number: exactly the sum of the tiles shown. */
-export const handledTotal = (tiles: readonly HandledTile[]): number => tiles.reduce((sum, t) => sum + t.count, 0);
+/** How many things Nexus did on its own that this client can describe; the daily check is a feed line, not a tally entry. */
+export const handledCount = (events: readonly HandledEvent[]): number => events.filter(e => Object.hasOwn(CATEGORY, e.kind) && CATEGORY[e.kind] !== 'scan').length;
 
 export interface HandledFeedItem {
   id: number;
-  category: HandledTileId;
+  category: HandledCategory;
   t: number;
   /** Translation key of the sentence. */
   key: string;
   params: Record<string, string>;
   fullParams: Record<string, string>;
-  target: HomeTarget;
+  /** `scan` opens the Scan tab, which is not a place the command palette can open. */
+  target: HomeTarget | 'scan';
 }
 
 type Describe = (e: HandledEvent, fmt: HomeFormat) => { key: string; names?: Record<string, string>; plain?: Record<string, string> } | null;
 
 const FEED = 'wingman.home.handled.feed.';
+
+/** The counts in `items=144;new=3;recommended=9`; null unless both numbers are there. */
+function scanDetail(detail: string | null): { items: number; fresh: number } | null {
+  const num = (name: string) => {
+    const m = detail ? new RegExp(`(?:^|;)${name}=(\\d{1,6})(?:;|$)`).exec(detail) : null;
+    return m ? Number(m[1]) : null;
+  };
+  const items = num('items');
+  const fresh = num('new');
+  return items !== null && fresh !== null ? { items, fresh } : null;
+}
 const named = (key: string, param: string): Describe => (e) => {
   const v = e.detail?.trim();
   return v ? { key: `${FEED}${key}`, names: { [param]: v } } : { key: `${FEED}${key}None` };
 };
 const plainKey = (key: string): Describe => () => ({ key: `${FEED}${key}` });
 
-const FEED_DEFS: Readonly<Record<string, { describe: Describe; target: HomeTarget }>> = {
+const FEED_DEFS: Readonly<Record<string, { describe: Describe; target: HomeTarget | 'scan' }>> = {
   'auto.lighting-restored': { describe: e => ({ key: `${FEED}lightingRestored.${e.detail === 'unlock' ? 'unlock' : 'resume'}` }), target: { place: 'lighting' } },
   'auto.lights-off': { describe: e => ({ key: `${FEED}lightsOff.${e.detail === 'lock' ? 'lock' : 'sleep'}` }), target: { place: 'lighting' } },
   'auto.idle-dim': { describe: plainKey('idleDim'), target: { place: 'lighting' } },
@@ -171,6 +124,13 @@ const FEED_DEFS: Readonly<Record<string, { describe: Describe; target: HomeTarge
   'auto.settings-rescued': { describe: plainKey('settingsRescued'), target: { place: 'settings', with: { section: 'general' } } },
   'auto.updated': { describe: named('updated', 'version'), target: { place: 'settings', with: { section: 'general' } } },
   'auto.alert': { describe: named('alert', 'sensor'), target: { place: 'diagnostics', with: { sub: 'summary' } } },
+  'auto.scan-checked': {
+    describe: e => {
+      const found = scanDetail(e.detail);
+      return found ? { key: `${FEED}scanChecked`, plain: { items: String(found.items), new: String(found.fresh) } } : { key: `${FEED}scanCheckedNone` };
+    },
+    target: 'scan',
+  },
   thermalGuard: {
     describe: (e, fmt) => {
       const peak = guardPeakC(e.detail);

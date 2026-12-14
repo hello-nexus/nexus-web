@@ -23,8 +23,18 @@ const CATEGORY_CODES: Readonly<Record<string, string>> = {
 
 /** The short human lines for why an item is recommended; a code the web does not know is left out rather than shown raw. */
 export function reasonLines(item: ScanItem, t: Translate, language: string, nowMs: number): string[] {
+  return linesFor(item.recommended?.reasons ?? [], item, t, language, nowMs);
+}
+
+/** The reasons that are about this item in particular (when it was last opened, its device), with the generic category line only when nothing else is known. */
+export function specificReasonLines(item: ScanItem, t: Translate, language: string, nowMs: number): string[] {
+  const specific = linesFor((item.recommended?.reasons ?? []).filter(code => !(code in CATEGORY_CODES)), item, t, language, nowMs);
+  return specific.length > 0 ? specific : reasonLines(item, t, language, nowMs);
+}
+
+function linesFor(codes: readonly string[], item: ScanItem, t: Translate, language: string, nowMs: number): string[] {
   const lines: string[] = [];
-  for (const code of item.recommended?.reasons ?? []) {
+  for (const code of codes) {
     if (code === 'unused-60d') {
       lines.push(item.lastUsedUtcMs ? t('wingman.scan.reason.unused', { when: ago(item.lastUsedUtcMs, nowMs, language) }) : t('wingman.scan.reason.unusedNoDate'));
     } else if (code === 'hardware-absent') {

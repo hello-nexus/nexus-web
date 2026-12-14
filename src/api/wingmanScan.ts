@@ -30,6 +30,8 @@ export interface ScanHardwareLink { vendor: string; present: boolean; lastSeenUt
 
 export interface ScanMark { mark: ScanMarkKind; note?: string; markedUtcMs: number }
 
+export type ScanExplainState = 'explained' | 'pending' | 'local' | 'unavailable';
+
 export interface ScanItem {
   key: string;
   name: string;
@@ -71,6 +73,9 @@ export interface ScanItem {
   /** First seen after the baseline scan and within the service's new window; the service decides. */
   isNew: boolean;
   recommended?: ScanRecommendation;
+  /** Absent on a service that predates it; only `pending` means a lookup is under way. */
+  explainState?: ScanExplainState;
+  explainReason?: string | null;
 }
 
 export type ScanChangeType = 'appeared' | 'gone' | 'startup-disabled' | 'startup-enabled' | 'uninstalled' | 'marked' | 'unmarked' | 'explained' | 'cleaned';

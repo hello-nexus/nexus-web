@@ -580,7 +580,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
           blocked={blockedNotice}
           disabled={interactionBlocked}
           onRun={runHomePrompt}
-          onOpenScan={() => { requestScanIntent('debloat'); goTab('scan'); }}
+          onOpenScan={() => { requestScanIntent('cleanup'); goTab('scan'); }}
         />
       ) : scanTab ? (
         <ScanTab serviceOnline={serviceOnline} onAsk={askAboutItem} askBlocked={blockedNotice} askBusy={asking || activity.active > 0} />

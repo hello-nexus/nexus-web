@@ -1,24 +1,29 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { BrushCleaning, CircleMinus, CirclePlus, Flag, ScanSearch } from 'lucide-react';
+import { BrushCleaning, ScanSearch } from 'lucide-react';
 import { ChipGroup } from '../../../common/ChipGroup/ChipGroup';
 import { Button } from '../../../common/Button/Button';
 import { EmptyState } from '../../../common/EmptyState/EmptyState';
 import { Notice } from '../../../common/Notice/Notice';
 import { SettingsSection } from '../../../common/SettingsSection/SettingsSection';
 import { Spinner } from '../../../common/Spinner/Spinner';
-import { StatTile } from '../../../common/StatTile/StatTile';
 import { useToastSafe } from '../../../common/Toast/Toast';
 import { useTranslation } from '../../../../lib/i18n';
+import { pluralKey } from '../../../../lib/pluralKey';
+import type { Language } from '../../../../lib/settings';
+import { useUnitPrefs } from '../../../../hooks/useUiSettings';
 import {
   deleteScanMark, markFirstScanReviewed, putScanMark, setScanStartup, uninstallScanItem,
   type ScanActionResult, type ScanFindings, type ScanItem, type ScanMarkKind,
 } from '../../../../api/wingmanScan';
+import { buildHero } from '../heroModel';
+import { makeHomeFormat } from '../homeInsights';
+import { StatusHero } from '../StatusHero';
 import { CleanupJobView, CleanupPanel } from './CleanupPanel';
 import { ScanChangeList } from './ScanChanges';
 import { ScanMarked } from './ScanMarked';
 import { ScanRow, type ScanRowActions } from './ScanRow';
 import {
-  changesFor, codeLine, defaultScanFilter, filterItems, firstScanPending, formatDisk, formatMemory, reclaimableTotals, SCAN_FILTERS, scanCounts, scanPanelState, sortItems, type ScanFilter,
+  changesFor, codeLine, defaultScanFilter, filterItems, firstScanPending, resolveFilter, SCAN_FILTERS, scanCounts, scanPanelState, sortItems, visibleFilters, type ScanFilter,
 } from './scanUtils';
 import { useCleanupRun } from './useCleanupRun';
 import { clearScanIntent, peekScanIntent, readScanView, scrollParent, writeScanView } from './scanViewMemory';
@@ -26,7 +31,6 @@ import { useScanFindings, useScanRun } from './useScanFindings';
 import styles from './Scan.module.scss';
 
 type ScanView = 'findings' | 'marked' | 'changes';
-const VIEWS: readonly ScanView[] = ['findings', 'marked', 'changes'];
 const UNINSTALL_POLL_MS = 5000;
 const UNINSTALL_WAIT_MS = 15 * 60_000;
 
@@ -45,6 +49,7 @@ interface ScanTabProps {
 /** The Scan tab: what runs on this PC, what Wingman thinks of it, and the choices the user has. */
 export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: ScanTabProps) {
   const { t, language } = useTranslation();
+  const { monitoringTempUnit, dateFormat } = useUnitPrefs();
   const { push } = useToastSafe();
   const { load, refresh } = useScanFindings(serviceOnline);
   const run = useScanRun(serviceOnline && load.kind === 'ok' && load.data.supported, refresh);
@@ -58,6 +63,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
   const [waiting, setWaiting] = useState<ReadonlyMap<string, { since: number; known: boolean }>>(() => new Map());
   const [openedMs] = useState(() => Date.now());
   const now = nowMs ?? openedMs;
+  const ago = (ms: number) => makeHomeFormat(language, monitoringTempUnit, dateFormat).ago(ms, now);
 
   const findings: ScanFindings | null = load.kind === 'ok' ? load.data : null;
   const counts = useMemo(() => (findings ? scanCounts(findings) : null), [findings]);
@@ -77,8 +83,8 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
     if (!ready || restored.current) return;
     restored.current = true;
     clearScanIntent();
-    // Opening from the Home card asks for Debloat and beats the remembered view; a newer scan makes the remembered view stale.
-    if (intent === 'debloat' && findings && recommended.length > 0) {
+    // Opening from Home asks for Clean up and beats the remembered view; a newer scan makes the remembered view stale.
+    if (intent === 'cleanup' && findings && recommended.length > 0) {
       setView('findings');
       setFilter('cleanup');
       scrollTop.current = 0;
@@ -150,16 +156,12 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
     return <EmptyState icon={<ScanSearch size={32} />} title={t('wingman.scan.unsupported.title')} hint={t('wingman.scan.unsupported.hint')} />;
   }
 
-  const scanButton = (
-    <Button size="sm" tone="accent" icon={<ScanSearch size={14} />} loading={run.running} onClick={run.start}>
-      {run.running ? (run.progress !== null ? t('wingman.scan.runningPct', { percent: `${Math.round(run.progress * 100)}%` }) : t('wingman.scan.running')) : t('wingman.scan.run')}
-    </Button>
-  );
+  const hero = buildHero({ findings, loading: false, running: run.running, progress: run.progress, watchCount: 0, hasGood: false });
 
   if (state === 'firstRun') {
     return (
       <>
-        <EmptyState hero icon={<ScanSearch size={32} />} title={t('wingman.scan.firstRun.title')} hint={t('wingman.scan.firstRun.hint')} action={scanButton} />
+        <StatusHero model={hero} ago={ago} onCheck={run.start} checking={run.running} />
         {run.startFailed && <Notice tone="critical" role="alert">{t('wingman.scan.startFailed')}</Notice>}
       </>
     );
@@ -198,67 +200,36 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
     if (firstScanPending(findings)) finishFirstReview();
     else void refresh();
   };
-  const debloatShown = recommended.length > 0 || jobShown;
-  // Debloat leaves the row once nothing is recommended any more; the row then falls back to what needs attention.
-  const picked = filter ?? defaultScanFilter(findings);
-  const active: ScanFilter = picked === 'cleanup' && !debloatShown ? 'attention' : picked;
-  const reclaim = reclaimableTotals(findings.items);
-  const shown = sortItems(filterItems(findings.items, active));
-  const marked = findings.items.filter(i => i.mark !== undefined);
+  const cleanupShown = recommended.length > 0 || jobShown;
   const filterCount: Record<ScanFilter, number> = {
     cleanup: recommended.length,
     attention: counts.flagged,
     all: findings.items.filter(i => i.status === 'present').length,
-    bloat: filterItems(findings.items, 'bloat').length,
-    suspicious: filterItems(findings.items, 'suspicious').length,
     new: counts.fresh,
     gone: counts.gone,
     marked: counts.marked,
   };
-  const lastScan = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(findings.lastScanUtcMs));
+  const visible = visibleFilters(filterCount, cleanupShown);
+  const active = resolveFilter(filter ?? defaultScanFilter(findings), visible);
+  const shown = sortItems(filterItems(findings.items, active));
+  const marked = findings.items.filter(i => i.mark !== undefined);
+  const checkedOn = new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(findings.lastScanUtcMs));
+  const summary = [
+    t(pluralKey('wingman.scan.summary', language as Language, filterCount.all), { count: filterCount.all, date: checkedOn }),
+    counts.fresh > 0 ? t('wingman.scan.summary.new', { count: counts.fresh }) : '',
+  ].filter(Boolean).join(' ');
+  const goCleanup = () => { setView('findings'); setFilter('cleanup'); };
 
   return (
     <div className={styles.tab} ref={tabRef}>
-      <SettingsSection title={t('wingman.scan.tab')} ariaLabel={t('wingman.scan.tab')} action={scanButton}>
-        <div className={styles.header}>
-          <p className={styles.lastScan}>{t('wingman.scan.lastScan', { when: lastScan })}</p>
-          <p className={styles.note}>{t('wingman.scan.flaggedHelp')}</p>
-          {reclaim && (
-            <div className={styles.debloat}>
-              <BrushCleaning size={28} className={styles.debloatIcon} aria-hidden />
-              <div className={styles.debloatText}>
-                <p className={styles.lastScan}>{t('wingman.scan.first.headline', { count: reclaim.count })}</p>
-                <p className={styles.note}>
-                  {reclaim.diskKnown
-                    ? t('wingman.scan.first.estimate', { mem: formatMemory(reclaim.memMb, language), disk: formatDisk(reclaim.diskMb, language), startup: reclaim.startupItems })
-                    : t('wingman.scan.first.estimateNoDisk', { mem: formatMemory(reclaim.memMb, language), startup: reclaim.startupItems })}
-                </p>
-              </div>
-              <Button size="sm" tone="accent" icon={<BrushCleaning size={14} />} disabled={cleanup.active} onClick={() => { setView('findings'); setFilter('cleanup'); }}>{t('wingman.scan.debloat.now')}</Button>
-            </div>
-          )}
-          {run.startFailed && <Notice tone="critical" role="alert">{t('wingman.scan.startFailed')}</Notice>}
-          <div className={styles.statsHost}>
-            <div className={styles.stats}>
-              <StatTile clamp icon={<ScanSearch size={20} />} value={String(filterCount.all)} label={t('wingman.scan.count.scanned')} onClick={() => { setView('findings'); setFilter('all'); }} />
-              <StatTile clamp icon={<Flag size={20} />} value={String(counts.flagged)} label={t('wingman.scan.count.flagged')} onClick={() => { setView('findings'); setFilter('attention'); }} />
-              <StatTile clamp icon={<CirclePlus size={20} />} value={String(counts.fresh)} label={t('wingman.scan.count.new')} onClick={() => { setView('findings'); setFilter('new'); }} />
-              <StatTile clamp icon={<CircleMinus size={20} />} value={String(counts.gone)} label={t('wingman.scan.count.gone')} onClick={() => { setView('findings'); setFilter('gone'); }} />
-            </div>
-          </div>
-        </div>
-      </SettingsSection>
+      <StatusHero model={hero} compact ago={ago} showChecked={false} onCleanup={active === 'cleanup' ? undefined : goCleanup} onCheck={run.start} checking={run.running}>
+        {hero.kind !== 'checking' && <p className={styles.note}>{summary}</p>}
+      </StatusHero>
+      {run.startFailed && <Notice tone="critical" role="alert">{t('wingman.scan.startFailed')}</Notice>}
       <SettingsSection
         title={t(`wingman.scan.view.${view}`)}
         ariaLabel={t(`wingman.scan.view.${view}`)}
-        action={(
-          <ChipGroup
-            ariaLabel={t('wingman.scan.view.label')}
-            activeKey={view}
-            onChange={key => setView(VIEWS.find(v => v === key) ?? 'findings')}
-            options={VIEWS.map(v => ({ key: v, label: t(`wingman.scan.view.${v}`) }))}
-          />
-        )}
+        action={view !== 'findings' ? <Button size="sm" onClick={() => setView('findings')}>{t('wingman.scan.back')}</Button> : undefined}
       >
         {view === 'findings' && (
           <div className={styles.findings}>
@@ -267,12 +238,13 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
               ariaLabel={t('wingman.scan.filter.label')}
               activeKey={active}
               onChange={key => setFilter(SCAN_FILTERS.find(f => f === key) ?? 'attention')}
-              options={SCAN_FILTERS.filter(f => f !== 'cleanup' || debloatShown).map(f => ({
-                key: f,
-                label: f === 'cleanup'
-                  ? <span className={styles.debloatChip}><BrushCleaning size={14} aria-hidden />{`${t('wingman.scan.filter.cleanup')} ${filterCount[f]}`}</span>
-                  : `${t(`wingman.scan.filter.${f}`)} ${filterCount[f]}`,
-              }))}
+              options={visible.map(f => {
+                const text = filterCount[f] > 0 ? `${t(`wingman.scan.filter.${f}`)} ${filterCount[f]}` : t(`wingman.scan.filter.${f}`);
+                return {
+                  key: f,
+                  label: f === 'cleanup' ? <span className={styles.cleanupChip}><BrushCleaning size={14} aria-hidden />{text}</span> : text,
+                };
+              })}
             />
             {jobShown && <CleanupJobView run={cleanup} names={names} onClose={closeJob} />}
             {!jobShown && active === 'cleanup' && (
@@ -280,7 +252,6 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
                 items={recommended}
                 run={cleanup}
                 firstScan={firstScanPending(findings)}
-                summary={false}
                 nowMs={now}
                 onSkip={() => { if (firstScanPending(findings)) finishFirstReview(); setFilter('attention'); }}
               />
@@ -295,7 +266,6 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
                       item={item}
                       changes={changesFor(findings.changes, item.key)}
                       names={names}
-                      fresh={item.isNew}
                       nowMs={now}
                       busy={busyKeys.has(item.key)}
                       waiting={waiting.has(item.key)}
@@ -303,10 +273,15 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
                       actions={actions}
                       askBlocked={askBlocked}
                       askBusy={askBusy}
+                      checking={run.running}
                     />
                   ))}
                 </ul>
               ))}
+            <div className={styles.footerLinks}>
+              {counts.marked > 0 && <Button size="sm" tone="ghost" onClick={() => setView('marked')}>{t('wingman.scan.link.kept', { count: counts.marked })}</Button>}
+              <Button size="sm" tone="ghost" onClick={() => setView('changes')}>{t('wingman.scan.view.changes')}</Button>
+            </div>
           </div>
         )}
         {view === 'marked' && (

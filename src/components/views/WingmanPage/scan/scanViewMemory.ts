@@ -15,10 +15,10 @@ export const readScanView = (): ScanViewMemory | null => remembered;
 export const writeScanView = (next: ScanViewMemory): void => { remembered = next; };
 export const clearScanView = (): void => { remembered = null; };
 
-let intent: 'debloat' | null = null;
-/** Opening Scan from the Home card asks for Debloat; the next Scan tab takes it, and it beats the remembered view. */
-export const requestScanIntent = (next: 'debloat'): void => { intent = next; };
-export const peekScanIntent = (): 'debloat' | null => intent;
+let intent: 'cleanup' | null = null;
+/** Opening Scan from the Home card asks for Clean up; the next Scan tab takes it, and it beats the remembered view. */
+export const requestScanIntent = (next: 'cleanup'): void => { intent = next; };
+export const peekScanIntent = (): 'cleanup' | null => intent;
 export const clearScanIntent = (): void => { intent = null; };
 
 /** The nearest ancestor that scrolls, which is what holds the position the user left. */

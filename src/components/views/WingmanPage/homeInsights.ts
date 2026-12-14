@@ -3,6 +3,7 @@ import type { DiagnosticsSmartResponse, DiagnosticsSystemResponse, DiagnosticsTe
 import type { DayBreakdown, DayTotal } from '../../../hooks/useScreenTimeBrowse';
 import type { FpsRangeSession } from '../../../api/fps';
 import type { GuardResponse } from '../../../api/cooling';
+import type { UpdateStatus } from '../../../api/update';
 import type { TemperatureAppUsage } from '../../../api/homeInsights';
 import { convertTemperature, tempUnitSymbol, type DateFormat, type TempUnit } from '../../../lib/units';
 import { formatDuration } from '../../../lib/formatDuration';
@@ -27,10 +28,11 @@ export interface HomeInputs {
   range: readonly DayTotal[];
   system: DiagnosticsSystemResponse | null;
   smart: DiagnosticsSmartResponse | null;
+  update: UpdateStatus | null;
 }
 
 export const EMPTY_HOME_INPUTS: HomeInputs = {
-  nowMs: 0, fromMs: 0, apps: null, temps: null, tempApps: null, guard: null, sessions: [], days: [], range: [], system: null, smart: null,
+  nowMs: 0, fromMs: 0, apps: null, temps: null, tempApps: null, guard: null, sessions: [], days: [], range: [], system: null, smart: null, update: null,
 };
 
 export type HomeCardId =

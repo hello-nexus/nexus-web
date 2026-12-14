@@ -46,16 +46,9 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('CleanupPanel first-scan report', () => {
-  it('leads with the recommended count and an estimate from current usage', () => {
-    renderPanel();
-    expect(screen.getByText('wingman.scan.first.headline {"count":3}')).toBeInTheDocument();
-    expect(screen.getByText('wingman.scan.first.estimate {"mem":"922 MB","disk":"14 GB","startup":2}')).toBeInTheDocument();
-  });
-
-  it('says so when nothing is worth cleaning', () => {
+  it('offers nothing to run when nothing is worth cleaning', () => {
     renderPanel({ items: FIXTURE_ITEMS.filter(i => i.name === 'Nexus') });
-    expect(screen.getByText('wingman.scan.first.nothing')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /wingman\.scan\.cleanup\.button/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'wingman.scan.cleanup.button {"count":0}' })).toBeDisabled();
   });
 
   it('pre-checks only the recommended items and groups bloat first', () => {
@@ -101,7 +94,7 @@ describe('CleanupPanel confirm and run', () => {
     expect(within(dialog).getByText('wingman.scan.cleanup.confirm.line {"action":"wingman.scan.cleanup.action.uninstall","name":"HikCentral Lite"}')).toBeInTheDocument();
     expect(within(dialog).getByText('wingman.scan.cleanup.confirm.line {"action":"wingman.scan.cleanup.action.disable-startup","name":"SoftLandingRefreshForExpirationTask"}')).toBeInTheDocument();
     expect(within(dialog).getByText('wingman.scan.cleanup.confirm.line {"action":"wingman.scan.cleanup.action.stop","name":"NZXT CAM"}')).toBeInTheDocument();
-    expect(within(dialog).getByText('wingman.scan.cleanup.confirm.restore')).toBeInTheDocument();
+    expect(within(dialog).getByText('wingman.undo.restore')).toBeInTheDocument();
     expect(within(dialog).getAllByRole('button')[0]).toHaveTextContent('confirm.cancel');
     fireEvent.click(within(dialog).getAllByRole('button')[0]);
     expect(api.startCleanup).not.toHaveBeenCalled();
@@ -128,7 +121,10 @@ describe('CleanupPanel confirm and run', () => {
     expect(screen.getByText('wingman.scan.cleanup.result.summary {"done":1,"failed":1}')).toBeInTheDocument();
     expect(screen.getByText('wingman.scan.code.generic')).toBeInTheDocument();
     expect(screen.queryByText('Access denied')).toBeNull();
-    expect(screen.getByText(/wingman\.scan\.cleanup\.result\.freedMem \{"mem":"917 MB"\}.*wingman\.scan\.cleanup\.result\.freedDisk \{"disk":"14 GB"\}/)).toBeInTheDocument();
+    expect(screen.getByText('917 MB')).toBeInTheDocument();
+    expect(screen.getByText('14 GB')).toBeInTheDocument();
+    expect(screen.getByText('wingman.scan.cleanup.result.freedMem')).toBeInTheDocument();
+    expect(screen.getByText('wingman.scan.cleanup.result.freedDisk')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.close' }));
     expect(onDone).toHaveBeenCalledTimes(1);
   });
@@ -142,7 +138,7 @@ describe('CleanupPanel confirm and run', () => {
     fireEvent.click(box('SoftLandingRefreshForExpirationTask'));
     fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.button {"count":1}' }));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.cleanup.confirm.ok' }));
-    expect(await screen.findByText('wingman.scan.cleanup.result.none')).toBeInTheDocument();
+    expect(await screen.findByText('wingman.scan.cleanup.result.titleNone')).toBeInTheDocument();
   });
 
   it('reports a batch the service refused and returns to the list', async () => {
@@ -160,7 +156,27 @@ describe('CleanupPanel confirm wording', () => {
     renderPanel();
     fireEvent.click(box('HikCentral Lite'));
     fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.button {"count":2}' }));
-    expect(within(await screen.findByRole('alertdialog')).queryByText('wingman.scan.cleanup.confirm.restore')).toBeNull();
+    expect(within(await screen.findByRole('alertdialog')).queryByText('wingman.undo.restore')).toBeNull();
+  });
+});
+
+describe('confirm wording by action', () => {
+  it('says nothing is uninstalled when the batch only turns off startup, and titles an all-removal batch as a removal', async () => {
+    renderPanel();
+    fireEvent.click(box('HikCentral Lite'));
+    fireEvent.click(box('NZXT CAM'));
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.button {"count":1}' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('wingman.undo.startup')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getAllByRole('button')[0]);
+  });
+
+  it('uses the removal title when every pick is a removal', async () => {
+    renderPanel();
+    fireEvent.click(box('SoftLandingRefreshForExpirationTask'));
+    fireEvent.click(box('NZXT CAM'));
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.button {"count":1}' }));
+    expect(await screen.findByText(/wingman\.scan\.cleanup\.confirm\.titleRemove/)).toBeInTheDocument();
   });
 });
 

@@ -4,7 +4,7 @@ import { FIXTURE_FINDINGS, FIXTURE_ITEMS } from './scanFixtures';
 import {
   canToggleStartup, canUninstall, changesFor, cleanedUpItems, filterItems, flagReasons, codeLine, formatDisk, formatMemory,
   scanCounts, scanHomeFacts, scanPanelState, sortItems, unreviewedFlaggedCount, reclaimableTotals, recommendedItems, defaultScanFilter,
-  availableActions, cleanupCandidates, cleanupTotals, defaultAction, firstScanPending, groupCandidates, isPreselected,
+  availableActions, cleanupCandidates, giveBack, resolveFilter, rowVerdict, startupItems, topRecommended, undoKind, visibleFilters, cleanupTotals, defaultAction, firstScanPending, groupCandidates, isPreselected,
 } from './scanUtils';
 
 const names = (items: { name: string }[]) => items.map(i => i.name);
@@ -21,9 +21,8 @@ describe('filterItems', () => {
     expect(names(all)).not.toContain('Proton VPN');
   });
 
-  it('Bloat and Suspicious follow the explanation category, and a marked bloat item still shows under Bloat', () => {
-    expect(names(filterItems(FIXTURE_ITEMS, 'bloat')).sort()).toEqual(['Clipchamp', 'HikCentral Lite', 'SoftLandingRefreshForExpirationTask']);
-    expect(filterItems(FIXTURE_ITEMS, 'suspicious')).toEqual([]);
+  it('Clean up lists the recommended items that can take an action', () => {
+    expect(names(filterItems(FIXTURE_ITEMS, 'cleanup'))).toEqual(names(recommendedItems(FIXTURE_ITEMS)));
   });
 
   it('New is what the service marks new, and only while the item is present', () => {
@@ -242,9 +241,75 @@ describe('debloat', () => {
     expect(reclaimableTotals([])).toBeNull();
   });
 
-  it('opens on Debloat for an unreviewed first scan with recommendations, else Needs attention, else All', () => {
+  it('opens on Clean up for an unreviewed first scan with recommendations, else Needs attention, else All', () => {
     expect(defaultScanFilter({ ...FIXTURE_FINDINGS, firstScan: { completedUtcMs: 1, reviewed: false } })).toBe('cleanup');
     expect(defaultScanFilter(FIXTURE_FINDINGS)).toBe('attention');
     expect(defaultScanFilter({ ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, flagged: false })) })).toBe('all');
+  });
+});
+
+const base = FIXTURE_ITEMS.find(i => i.name === 'Phone Link')!;
+const plain = { ...base, mark: undefined, flagged: false, isNew: false, recommended: undefined, ai: undefined, status: 'present' as const };
+
+describe('rowVerdict', () => {
+  it('picks one plain verdict, strongest first', () => {
+    expect(rowVerdict({ ...plain, status: 'gone' })).toBe('gone');
+    expect(rowVerdict({ ...plain, ai: { ...(base.ai ?? ({} as never)), category: 'suspicious' } as never, flagged: true })).toBe('suspicious');
+    expect(rowVerdict({ ...plain, recommended: { action: 'uninstall', reasons: [] } as never })).toBe('notNeeded');
+    expect(rowVerdict({ ...plain, flagged: true })).toBe('lookAt');
+    expect(rowVerdict({ ...plain, isNew: true })).toBe('new');
+    expect(rowVerdict(plain)).toBeNull();
+  });
+
+  it('gives a kept item no verdict, since its Kept badge says it', () => {
+    expect(rowVerdict({ ...plain, mark: { kind: 'known', note: '' } as never, flagged: true })).toBeNull();
+  });
+});
+
+describe('visibleFilters and resolveFilter', () => {
+  const zero = { cleanup: 0, attention: 0, all: 9, new: 0, gone: 0, marked: 0 };
+
+  it('shows All always, Clean up only when asked, and other chips only with something behind them', () => {
+    expect(visibleFilters(zero, false)).toEqual(['all']);
+    expect(visibleFilters({ ...zero, attention: 2, new: 1, marked: 3 }, true)).toEqual(['cleanup', 'attention', 'all', 'new', 'marked']);
+  });
+
+  it('keeps the picked chip while visible, else Worth a look, else All', () => {
+    expect(resolveFilter('new', ['attention', 'all', 'new'])).toBe('new');
+    expect(resolveFilter('new', ['attention', 'all'])).toBe('attention');
+    expect(resolveFilter('gone', ['all'])).toBe('all');
+  });
+});
+
+describe('undoKind', () => {
+  it('names a restore point when anything is removed, the startup switch when that is all, else nothing', () => {
+    expect(undoKind([])).toBeNull();
+    expect(undoKind(['disable-startup', 'uninstall'])).toBe('restore');
+    expect(undoKind(['remove-store-app'])).toBe('restore');
+    expect(undoKind(['disable-startup'])).toBe('startup');
+    expect(undoKind(['stop'])).toBeNull();
+  });
+});
+
+describe('startupItems, topRecommended, giveBack', () => {
+  it('lists what starts with the PC without Nexus itself or gone items', () => {
+    const list = startupItems(FIXTURE_ITEMS);
+    expect(list.length).toBeGreaterThan(0);
+    expect(names(list)).not.toContain('Nexus');
+    expect(list.every(i => i.status === 'present' && i.startupEnabled)).toBe(true);
+  });
+
+  it('puts the heaviest recommended items first, up to the limit', () => {
+    const top = topRecommended(FIXTURE_ITEMS, 2);
+    expect(top.length).toBeLessThanOrEqual(2);
+    for (let i = 1; i < top.length; i++) expect(top[i - 1].memMb || 0).toBeGreaterThanOrEqual(top[i].memMb || 0);
+    expect(topRecommended(FIXTURE_ITEMS, 0)).toEqual([]);
+  });
+
+  it('reports only what the item itself carries', () => {
+    const it0 = recommendedItems(FIXTURE_ITEMS)[0];
+    const g = giveBack(it0, defaultAction(it0)!);
+    expect(g.memMb).toBeGreaterThanOrEqual(0);
+    expect(giveBack({ ...it0, memMb: 0, diskMb: undefined }, 'stop')).toMatchObject({ memMb: 0, diskMb: 0, startup: false });
   });
 });

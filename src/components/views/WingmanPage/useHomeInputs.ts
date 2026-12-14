@@ -5,6 +5,7 @@ import { fetchFpsSessionsInRange } from '../../../api/fps';
 import { fetchGuard } from '../../../api/cooling';
 import { fetchTemperatureApps } from '../../../api/homeInsights';
 import { fetchService } from '../../../api/service';
+import { getUpdateStatus } from '../../../api/update';
 import type { DayBreakdown, DayTotal } from '../../../hooks/useScreenTimeBrowse';
 import { EMPTY_HOME_INPUTS, weekDayKeys, type HomeInputs } from './homeInsights';
 import { HOME_TEMPERATURE_HOURS, HOME_WINDOW_DAYS } from './homeSummary';
@@ -28,7 +29,7 @@ const settled = <T,>(r: PromiseSettledResult<T>): T | null => (r.status === 'ful
 /** Every source of the Home cards, each read once per range and never polled; a source that fails or is sample data stays empty. */
 async function loadHomeInputs(fromMs: number, toMs: number): Promise<HomeInputs> {
   const dayKeys = weekDayKeys(toMs, HOME_WINDOW_DAYS);
-  const [apps, temps, tempApps, guard, sessions, range, system, smart, ...days] = await Promise.allSettled([
+  const [apps, temps, tempApps, guard, sessions, range, system, smart, update, ...days] = await Promise.allSettled([
     fetchMonitoringHistoryApps({ from: fromMs, to: toMs, series: 'cpu', maxPoints: 1 }),
     fetchDiagnosticsTemperatures({ hours: HOME_TEMPERATURE_HOURS }),
     fetchTemperatureApps(HOME_TEMPERATURE_HOURS),
@@ -37,6 +38,7 @@ async function loadHomeInputs(fromMs: number, toMs: number): Promise<HomeInputs>
     fetchService<DayTotal[]>(`/api/screentime/range?from=${dayKeys[dayKeys.length - 1]}&to=${dayKeys[0]}`),
     fetchDiagnosticsSystem(),
     fetchDiagnosticsSmart(),
+    getUpdateStatus(),
     ...dayKeys.map(k => fetchService<DayBreakdown>(`/api/screentime/day/${k}`)),
   ]);
   const appsRes = settled(apps);
@@ -57,6 +59,7 @@ async function loadHomeInputs(fromMs: number, toMs: number): Promise<HomeInputs>
     range: Array.isArray(rangeRes) ? rangeRes : [],
     system: systemRes && !systemRes.mocked ? systemRes.data : null,
     smart: smartRes && !smartRes.mocked ? smartRes.data : null,
+    update: settled(update),
   };
 }
 
