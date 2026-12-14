@@ -1,4 +1,4 @@
-import { panelLayoutSurface, type PanelSurface } from '../panel/types';
+import { panelExactGrid, panelLayoutSurface, type PanelSurface } from '../panel/types';
 import {
   DEFAULT_PANEL_GRID_SHORT_SIDE_JUMP_INCHES,
   panelGridCapacityForCanvas,
@@ -186,9 +186,12 @@ export function getConnectedSimulatedPanels(): SimulatedPanelDefinition[] {
 }
 
 export function getSimulatedPanelGridCapacity(panel: SimulatedPanelDefinition): PanelGridCapacity {
+  const surface = panelLayoutSurface(panel.surface, panel.family, undefined);
+  const exactGrid = panelExactGrid(panel.surface, panel.family, undefined);
   return panelGridCapacityForCanvas(panel.width, panel.height, {
-    surface: panel.surface,
+    surface,
     dpi: panel.dpi,
+    exactGrid,
     sizing: getPanelGridSizingSettings(),
   });
 }

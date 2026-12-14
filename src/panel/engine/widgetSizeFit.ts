@@ -1,4 +1,4 @@
-import type { PanelLayout, PanelSurface, PanelWidget } from '../types';
+import type { ExactGrid, PanelLayout, PanelSurface, PanelWidget } from '../types';
 import { reflowLayoutToPages, fitLayoutToSinglePage, type PaginateCapacity } from './paginate';
 import { monitorGridCapacity, y70GridCapacity } from './recordCanvas';
 
@@ -13,10 +13,11 @@ export function widgetSizeCapacity(
   dpi: number,
   paddingRatio: number,
   slots: number | undefined,
+  exactGrid?: ExactGrid,
 ): PaginateCapacity | undefined {
   if (target === 'y70') return y70GridCapacity(canvas, canvasDpr, dpi, paddingRatio, slots);
-  if (slots === undefined && target !== 'monitor') return undefined;
-  return monitorGridCapacity(canvas, canvasDpr, dpi, paddingRatio, slots);
+  if (slots === undefined && exactGrid === undefined && target !== 'monitor') return undefined;
+  return monitorGridCapacity(canvas, canvasDpr, dpi, paddingRatio, slots, exactGrid);
 }
 
 export type WidgetSizeFitMode = 'pages' | 'single';

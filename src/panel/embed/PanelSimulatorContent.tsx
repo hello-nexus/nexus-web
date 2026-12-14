@@ -25,6 +25,7 @@ export function PanelSimulatorContent() {
           deviceTouch={sim.deviceTouch}
           deviceDpi={sim.dpi}
           shortSideSlots={sim.shortSideSlots}
+          exactGrid={sim.exactGrid}
           transposedTile={sim.transposedTile}
           chromeGrid={sim.chromeGrid}
           simulatorPreviewScale={sim.previewScale}

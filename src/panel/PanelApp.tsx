@@ -140,13 +140,14 @@ import {
   type PanelWidget,
   type PanelWidgetSize,
   type ForcedGrid,
+  type ExactGrid,
   type ChromeGrid,
 } from './types';
 import { keepStoredSizes, placedSize, shownWidget, shrinkToGrid } from './engine/shownWidget';
 import { recordWidgetSizeOf } from './engine/recordWidgetSize';
 import { kioskViewportSettled, recordCanvasOf } from './engine/recordCanvas';
 import { kioskViewportReporter } from './engine/kioskViewportReport';
-import { largeChromeGrid, isSingleWidgetSurface, surfaceDisplayShape, cellInputOf, widgetInputOf, panelCanvasEditable, panelLayoutDpi, forcedGridOf, panelLayoutSurface, panelShortSideSlots, surfaceAllowsDock, surfaceAllowsPages, surfaceSupportsTouch, isGenericDisplayPanel, genericSinglePage, allLayoutWidgets, canDockWidget, isWidgetDocked } from './types';
+import { largeChromeGrid, isSingleWidgetSurface, surfaceDisplayShape, cellInputOf, widgetInputOf, panelCanvasEditable, panelLayoutDpi, forcedGridOf, panelLayoutSurface, panelShortSideSlots, surfaceAllowsDock, surfaceAllowsPages, surfaceSupportsTouch, isGenericDisplayPanel, genericSinglePage, allLayoutWidgets, canDockWidget, isWidgetDocked, panelExactGrid } from './types';
 import { PanelGlassSurfaceProvider } from './widgets/common/PanelGlassSurfaceContext';
 import { q60OfflineClockPages } from './engine/q60OfflineClock';
 import { tileTransposed } from './engine/tileOrientation';
@@ -350,6 +351,7 @@ export default function PanelApp({ deviceId, onRecordMissing, onRecordSurface }:
       touch: relaid ? surfaceSupportsTouch(glassSurface, caps?.touch) : caps?.touch,
       dpi,
       shortSideSlots: panelShortSideSlots(glassSurface, caps?.family, widgetSize, densitySlots),
+      exactGrid: panelExactGrid(glassSurface, caps?.family, widgetSize),
       densitySlots,
       chromeGrid: largeChromeGrid(glassSurface, caps?.family, caps?.dpi, DEFAULT_SURFACE_DPI, densitySlots),
       widgetSize,
@@ -463,6 +465,7 @@ export default function PanelApp({ deviceId, onRecordMissing, onRecordSurface }:
       deviceTouch={resolved.touch}
       deviceDpi={resolved.dpi}
       shortSideSlots={resolved.shortSideSlots}
+      exactGrid={resolved.exactGrid}
       transposedTile={resolved.transposedTile}
       chromeGrid={resolved.chromeGrid}
       displayBound={resolved.displayBound}
@@ -495,9 +498,9 @@ export function PanelEmbeddedContent({ layoutState, openCatalogSignal = 0, appAc
   );
 }
 
-function PanelKioskContent({ recordState, deviceId, surface, glassSurface, deviceTouch, deviceDpi, shortSideSlots, transposedTile, chromeGrid, displayBound }: { recordState: PanelRecordState; deviceId: string; surface: PanelSurface; glassSurface: PanelSurface; deviceTouch?: boolean; deviceDpi?: number; shortSideSlots?: number; transposedTile?: boolean; chromeGrid?: ChromeGrid; displayBound?: boolean }) {
+function PanelKioskContent({ recordState, deviceId, surface, glassSurface, deviceTouch, deviceDpi, shortSideSlots, exactGrid, transposedTile, chromeGrid, displayBound }: { recordState: PanelRecordState; deviceId: string; surface: PanelSurface; glassSurface: PanelSurface; deviceTouch?: boolean; deviceDpi?: number; shortSideSlots?: number; exactGrid?: ExactGrid; transposedTile?: boolean; chromeGrid?: ChromeGrid; displayBound?: boolean }) {
   const landscape = useViewportLandscape();
-  const forcedGrid = useMemo(() => forcedGridOf(shortSideSlots, landscape), [shortSideSlots, landscape]);
+  const forcedGrid = useMemo(() => forcedGridOf(shortSideSlots, landscape, exactGrid), [shortSideSlots, landscape, exactGrid]);
   const layoutState = usePanelLayout(recordState, deviceId, surface, widgetInputOf(deviceTouch, !!displayBound), forcedGrid, transposedTile);
   return (
     <ErrorBoundary
@@ -507,7 +510,7 @@ function PanelKioskContent({ recordState, deviceId, surface, glassSurface, devic
       <PanelDeviceIdProvider value={deviceId}>
       <PanelDisplayBoundProvider value={!!displayBound}>
         <PanelGlassSurfaceProvider value={glassSurface}>
-          <PanelContent recordState={recordState} surface={surface} glassSurface={glassSurface} deviceId={deviceId} deviceTouch={deviceTouch} deviceDpi={deviceDpi} shortSideSlots={shortSideSlots} transposedTile={transposedTile} chromeGrid={chromeGrid} displayBound={displayBound} layoutState={layoutState} />
+          <PanelContent recordState={recordState} surface={surface} glassSurface={glassSurface} deviceId={deviceId} deviceTouch={deviceTouch} deviceDpi={deviceDpi} shortSideSlots={shortSideSlots} exactGrid={exactGrid} transposedTile={transposedTile} chromeGrid={chromeGrid} displayBound={displayBound} layoutState={layoutState} />
         </PanelGlassSurfaceProvider>
       </PanelDisplayBoundProvider>
       </PanelDeviceIdProvider>
@@ -523,6 +526,7 @@ export function PanelContent({
   deviceTouch,
   deviceDpi,
   shortSideSlots,
+  exactGrid,
   transposedTile = false,
   chromeGrid,
   displayBound = false,
@@ -557,6 +561,7 @@ export function PanelContent({
   deviceDpi?: number;
   // Short-axis slot count Widget size forces on the grid.
   shortSideSlots?: number;
+  exactGrid?: ExactGrid;
   // The single-widget tile has its axes swapped (a quarter-turn render).
   transposedTile?: boolean;
   // The Large-size grid that sizes floating chrome; absent = the grid in use.
@@ -784,12 +789,12 @@ export function PanelContent({
   // inside the iframe like on a real touch surface.
   usePanelTextSelectionGuard(rootRef, !embedded || simulator);
   const widgetPaddingRatio = panelWidgetPaddingRatio(effectiveTheme.widgetPadding);
-  const runtimeGrid = useRuntimePanelGrid(surface, rootRef, simulator, deviceDpi, widgetPaddingRatio, shortSideSlots, transposedTile);
+  const runtimeGrid = useRuntimePanelGrid(surface, rootRef, simulator, deviceDpi, widgetPaddingRatio, shortSideSlots, transposedTile, exactGrid);
   // Floating chrome (menus, sheets, tray) sizes from the Large grid, so a finer Widget size never shrinks it.
-  const chromeRuntimeGrid = useRuntimePanelGrid(chromeGrid?.surface ?? surface, rootRef, simulator, chromeGrid ? chromeGrid.dpi : deviceDpi, widgetPaddingRatio, chromeGrid ? chromeGrid.shortSideSlots : shortSideSlots, transposedTile);
+  const chromeRuntimeGrid = useRuntimePanelGrid(chromeGrid?.surface ?? surface, rootRef, simulator, chromeGrid ? chromeGrid.dpi : deviceDpi, widgetPaddingRatio, chromeGrid ? chromeGrid.shortSideSlots : shortSideSlots, transposedTile, chromeGrid ? undefined : exactGrid);
   // The runtime grid already follows the canvas, so its shape gives the forced axis.
   const runtimeLandscape = runtimeGrid.columns > runtimeGrid.rows;
-  const forcedGrid = useMemo(() => forcedGridOf(shortSideSlots, runtimeLandscape), [shortSideSlots, runtimeLandscape]);
+  const forcedGrid = useMemo(() => forcedGridOf(shortSideSlots, runtimeLandscape, exactGrid), [shortSideSlots, runtimeLandscape, exactGrid]);
   const desktopEmbedded = embedded && surface === 'desktop';
   // Whole cells the dashboard shows; null until measured and off the desktop.
   const fitColumns = useDesktopFitColumns(rootRef, desktopEmbedded, runtimeGrid.gap);

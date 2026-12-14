@@ -73,7 +73,7 @@ import {
   isImmersiveOnLoadWidget,
   setImmersiveOnLoadWidgetId,
 } from '../../../panel/engine/immersiveOnLoad';
-import { allLayoutWidgets, canDockWidget, isWidgetDocked, largeChromeGrid, previewChromeGrid, forcedGridOf, isSingleWidgetSurface, PANEL_WIDGET_SIZE_MODES, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, singleWidgetSurfaceSize, surfaceAllowsDock, surfaceAllowsPages, isGenericDisplayPanel, genericSinglePage, surfaceSupportsMountOrientation, surfaceDisplayShape, surfaceSupportsTouch, widgetSizeShortSideSlots, type ForcedGrid, type PanelWidgetSizeMode } from '../../../panel/types';
+import { allLayoutWidgets, canDockWidget, isWidgetDocked, largeChromeGrid, previewChromeGrid, forcedGridOf, isSingleWidgetSurface, PANEL_WIDGET_SIZE_MODES, panelExactGrid, panelLayoutDpi, panelLayoutSurface, panelShortSideSlots, panelWidgetSizeOptions, resolvePanelWidgetSize, singleWidgetSurfaceSize, surfaceAllowsDock, surfaceAllowsPages, isGenericDisplayPanel, genericSinglePage, surfaceSupportsMountOrientation, surfaceDisplayShape, surfaceSupportsTouch, widgetSizeExactGrid, widgetSizeShortSideSlots, type ForcedGrid, type PanelWidgetSizeMode } from '../../../panel/types';
 import { supportsDesktopWallpaper } from '../../../panel/device/wiredPanel';
 import { fetchService, postService } from '../../../api/service';
 import {
@@ -520,6 +520,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     ? densityShortSideSlots(editorCanvas.width, editorCanvas.height, canvasDpr, layoutDpi ?? device?.previewDpi ?? DEFAULT_SURFACE_DPI.monitor)
     : undefined;
   const shortSideSlots = panelShortSideSlots(glassSurface, recordFamily, recordWidgetSize, densitySlots);
+  const exactGrid = panelExactGrid(glassSurface, recordFamily, recordWidgetSize);
   const chromeGrid = useMemo(
     () => largeChromeGrid(glassSurface, recordFamily, liveDpi, DEFAULT_SURFACE_DPI, densitySlots),
     [glassSurface, recordFamily, liveDpi, densitySlots],
@@ -531,7 +532,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       : undefined);
   const previewChrome = useMemo(() => previewChromeGrid(chromeGrid, surface, previewGridDpi, canvasDpr), [chromeGrid, surface, previewGridDpi, canvasDpr]);
   const gridLandscape = isLandscapeCanvas(liveCanvas ?? device?.previewSize);
-  const forcedGrid = useMemo(() => forcedGridOf(shortSideSlots, gridLandscape), [shortSideSlots, gridLandscape]);
+  const forcedGrid = useMemo(() => forcedGridOf(shortSideSlots, gridLandscape, exactGrid), [shortSideSlots, gridLandscape, exactGrid]);
   // The layout surface and input a fetched record implies, for normalizing its
   // layout before the record's widget size reaches state.
   const layoutSurfaceOf = useCallback((record: PanelDeviceRecord | null | undefined, touch: boolean | undefined) => {
@@ -554,6 +555,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       forcedGrid: forcedGridOf(
         panelShortSideSlots(glassSurface, family, sizeOf, canvasDensitySlots),
         isLandscapeCanvas(canvas),
+        panelExactGrid(glassSurface, family, sizeOf),
       ),
     };
   }, [glassSurface, device?.family, device?.previewSize, device?.previewDpi, device?.previewDpr]);
@@ -910,7 +912,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     const paddingRatio = panelWidgetPaddingRatio(normalizePanelWidgetPadding(theme.widgetPadding));
     const monitorCanvas = surface === 'monitor' ? (liveCanvas ?? device?.previewSize) : undefined;
     if (surface === 'monitor' && monitorCanvas) {
-      return monitorGridCapacity(monitorCanvas, canvasDpr, layoutDpi ?? device?.previewDpi ?? DEFAULT_SURFACE_DPI.monitor, paddingRatio, shortSideSlots);
+      return monitorGridCapacity(monitorCanvas, canvasDpr, layoutDpi ?? device?.previewDpi ?? DEFAULT_SURFACE_DPI.monitor, paddingRatio, shortSideSlots, exactGrid);
     }
     if (surface === 'monitor') return { gridCols: 8, pageRows: 6 };
     if (surface === 'y70') {
@@ -953,7 +955,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       );
     }
     return { gridCols: 4, pageRows: 16 };
-  }, [surface, transposedTile, shortSideSlots, liveCanvas, liveDpr, canvasDpr, liveDpi, layoutDpi, device?.previewSize, device?.previewDpi, device?.previewDpr, theme.widgetPadding]);
+  }, [surface, transposedTile, shortSideSlots, exactGrid, liveCanvas, liveDpr, canvasDpr, liveDpi, layoutDpi, device?.previewSize, device?.previewDpi, device?.previewDpr, theme.widgetPadding]);
 
   // True when editorCapacity reflects the device's real grid rather than a
   // fallback guess. Single-widget and y70 fixed grids ARE the runtime grid; monitor is
@@ -1434,7 +1436,8 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     const target = widgetSizeOptions.layoutSurface[mode] ?? glassSurface;
     const targetTouch = isMonitorPanel ? true : target === glassSurface ? glassTouch : surfaceSupportsTouch(glassSurface, glassTouch);
     const targetSlots = widgetSizeShortSideSlots(widgetSizeOptions, mode, densitySlots);
-    const normalized = normalizePanelLayout(layout, target, targetTouch, forcedGridOf(targetSlots, isLandscapeCanvas(liveCanvas ?? device?.previewSize)), isMonitorPanel, tileTransposed(target, recordRotation, liveCanvas ?? device?.previewSize));
+    const targetExactGrid = widgetSizeExactGrid(widgetSizeOptions, mode);
+    const normalized = normalizePanelLayout(layout, target, targetTouch, forcedGridOf(targetSlots, isLandscapeCanvas(liveCanvas ?? device?.previewSize), targetExactGrid), isMonitorPanel, tileTransposed(target, recordRotation, liveCanvas ?? device?.previewSize));
     const kept = new Set(allLayoutWidgets(normalized).map(w => w.id));
     const removed = allLayoutWidgets(layout).filter(w => !kept.has(w.id));
     // A size can leave widgets without room, forced grid or not (Large returns to the fixed grid):
@@ -1443,7 +1446,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
     if (!canvas) return { layout: normalized, removed };
     const paddingRatio = panelWidgetPaddingRatio(normalizePanelWidgetPadding(theme.widgetPadding));
     const dpi = target === 'y70' ? liveDpi ?? device?.previewDpi ?? DEFAULT_SURFACE_DPI.y70 : layoutDpi ?? device?.previewDpi ?? DEFAULT_SURFACE_DPI.monitor;
-    const capacity = widgetSizeCapacity(target, canvas, canvasDpr, dpi, paddingRatio, targetSlots);
+    const capacity = widgetSizeCapacity(target, canvas, canvasDpr, dpi, paddingRatio, targetSlots, targetExactGrid);
     if (!capacity) return { layout: normalized, removed };
     const fitMode = surfaceAllowsPages(target, targetTouch, isMonitorPanel, genericDisplay) && !genericSinglePage(genericDisplay, glassSurface, glassTouch) ? 'pages' : 'single';
     const fit = fitLayoutForWidgetSize(shrinkToGrid(normalized, capacity), capacity, fitMode, MAX_PANEL_PAGES);
@@ -2552,6 +2555,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                 deviceId={editingDeviceId ?? undefined}
                 deviceTouch={deviceTouch}
                 shortSideSlots={shortSideSlots}
+                exactGrid={exactGrid}
                 transposedTile={transposedTile}
                 chromeGrid={previewChrome}
                 displayBound={!!device?.displayId}

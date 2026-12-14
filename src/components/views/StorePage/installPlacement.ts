@@ -26,9 +26,9 @@ import { appendWidget, swapSingleWidget } from '../../../panel/engine/panelLayou
 import { broadcastLayoutChanged } from '../../../panel/engine/panelSync';
 import { normalizePanelLayout } from '../../../panel/engine/usePanelLayout';
 import {
-  isSingleWidgetSurface, panelLayoutDpi, forcedGridOf, panelLayoutSurface, panelShortSideSlots, singleWidgetSurfaceSize, surfaceAllowsPages, isGenericDisplayPanel, genericSinglePage, surfaceSupportsTouch,
+  isSingleWidgetSurface, panelExactGrid, panelLayoutDpi, forcedGridOf, panelLayoutSurface, panelShortSideSlots, singleWidgetSurfaceSize, surfaceAllowsPages, isGenericDisplayPanel, genericSinglePage, surfaceSupportsTouch,
   panelFamilyDefaultWidgetPadding,
-  type ForcedGrid, type PanelLayout, type PanelPage, type PanelSurface, type PanelWidget, type PanelWidgetSize,
+  type ExactGrid, type ForcedGrid, type PanelLayout, type PanelPage, type PanelSurface, type PanelWidget, type PanelWidgetSize,
 } from '../../../panel/types';
 import { appAvailableForSurface, pickerSizeFor, sizesForSurface } from '../../../panel/widgets/registry';
 import type { AppManifest } from '../../../panel/widgets/types';
@@ -117,21 +117,24 @@ function deviceTouchOf(target: PlacementTarget, record?: PanelDeviceRecord): boo
 }
 
 // The surface the panel lays out as once its record is known, with the glass's own input.
-function layoutOf(target: PlacementTarget, record?: PanelDeviceRecord): { surface: PanelSurface; deviceTouch?: boolean; shortSideSlots?: number; forcedGrid?: ForcedGrid; transposedTile: boolean } {
+function layoutOf(target: PlacementTarget, record?: PanelDeviceRecord): { surface: PanelSurface; deviceTouch?: boolean; shortSideSlots?: number; exactGrid?: ExactGrid; forcedGrid?: ForcedGrid; transposedTile: boolean } {
   const touch = deviceTouchOf(target, record);
-  const surface = panelLayoutSurface(target.surface, record?.capabilities?.family ?? target.family, record?.widgetSize);
+  const family = record?.capabilities?.family ?? target.family;
+  const surface = panelLayoutSurface(target.surface, family, record?.widgetSize);
   const screen = screenOf(target, record);
   const shortSideSlots = panelShortSideSlots(
-    target.surface, record?.capabilities?.family ?? target.family, record?.widgetSize,
+    target.surface, family, record?.widgetSize,
     screen ? densityShortSideSlots(screen.width, screen.height, screen.dpr, dpiOf(target, record)) : undefined,
   );
+  const exactGrid = panelExactGrid(target.surface, family, record?.widgetSize);
   return {
     surface,
     transposedTile: tileTransposed(surface, resolveRecordRotation(record), screen),
     // A display's mouse reaches widgets that need a pointer.
     deviceTouch: record?.displayId ? true : surface === target.surface ? touch : surfaceSupportsTouch(target.surface, touch),
     shortSideSlots,
-    forcedGrid: forcedGridOf(shortSideSlots, !!screen && screen.width > screen.height),
+    exactGrid,
+    forcedGrid: forcedGridOf(shortSideSlots, !!screen && screen.width > screen.height, exactGrid),
   };
 }
 
@@ -151,7 +154,7 @@ function dpiOf(target: PlacementTarget, record?: PanelDeviceRecord): number {
 
 // Mirrors PanelDevicePage's editor grid; the runtime re-fits any drift on render.
 function panelCapacity(target: PlacementTarget, record?: PanelDeviceRecord): PaginateCapacity {
-  const { surface, shortSideSlots, transposedTile } = layoutOf(target, record);
+  const { surface, shortSideSlots, exactGrid, transposedTile } = layoutOf(target, record);
   const single = singleWidgetSurfaceSize(surface, transposedTile);
   if (single) {
     const span = sizeToSpan(single);
@@ -167,6 +170,7 @@ function panelCapacity(target: PlacementTarget, record?: PanelDeviceRecord): Pag
         dpi: dpiOf(target, record),
         sizing: getPanelGridSizingSettings(),
         shortSideSlots,
+        exactGrid,
         transposedTile,
         paddingRatio: panelWidgetPaddingRatio(normalizePanelWidgetPadding(record?.widgetPadding, panelFamilyDefaultWidgetPadding(record?.capabilities?.family ?? target.family))),
       },
