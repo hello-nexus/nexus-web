@@ -23,8 +23,8 @@ function Harness({ onDone, onSkip, firstScan = true, activeJobId, items = FIXTUR
     <>
       {shown
         ? <CleanupJobView run={run} names={names} onClose={() => { run.clear(); onDone(); }} />
-        : <CleanupPanel items={items} run={run} firstScan={firstScan} nowMs={SCAN_NOW} onSkip={onSkip} />}
-      {second && !shown && <CleanupPanel items={items} run={run} firstScan={false} nowMs={SCAN_NOW} onSkip={onSkip} />}
+        : <CleanupPanel items={items} run={run} firstScan={firstScan} nowMs={SCAN_NOW} onKeep={vi.fn()} onSkip={onSkip} />}
+      {second && !shown && <CleanupPanel items={items} run={run} firstScan={false} nowMs={SCAN_NOW} onKeep={vi.fn()} onSkip={onSkip} />}
     </>
   );
 }

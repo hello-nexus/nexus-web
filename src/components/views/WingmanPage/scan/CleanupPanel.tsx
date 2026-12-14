@@ -98,12 +98,14 @@ interface CleanupPanelProps {
   /** The first-scan report: its skip button reads Not now. */
   firstScan: boolean;
   nowMs: number;
+  /** Mark an item as fine so Wingman stops bringing it up. */
+  onKeep: (item: ScanItem) => void;
   /** Leave the report or panel without cleaning. */
   onSkip: () => void;
 }
 
 /** Pick what to remove and confirm exactly what will happen. Never offered while a job is active. */
-export function CleanupPanel({ items, run, firstScan, nowMs, onSkip }: CleanupPanelProps) {
+export function CleanupPanel({ items, run, firstScan, nowMs, onKeep, onSkip }: CleanupPanelProps) {
   const { t, language } = useTranslation();
   const candidates = useMemo(() => cleanupCandidates(items), [items]);
   const groups = useMemo(() => groupCandidates(candidates), [candidates]);
@@ -142,12 +144,17 @@ export function CleanupPanel({ items, run, firstScan, nowMs, onSkip }: CleanupPa
                         </span>
                       )}
                     />
-                    <Select
-                      value={actionOf(item)}
-                      onChange={value => setChosen(prev => ({ ...prev, [item.key]: value as CleanupAction }))}
-                      ariaLabel={t('wingman.scan.cleanup.actionFor', { name: item.name })}
-                      options={actions.map(a => ({ value: a, label: actionLabel(a) }))}
-                    />
+                    <div className={styles.rowControls}>
+                      <HoverTooltip body={t('wingman.scan.action.known.hint')}>
+                        <Button size="sm" disabled={run.active} onClick={() => onKeep(item)}>{t('wingman.scan.action.known')}</Button>
+                      </HoverTooltip>
+                      <Select
+                        value={actionOf(item)}
+                        onChange={value => setChosen(prev => ({ ...prev, [item.key]: value as CleanupAction }))}
+                        ariaLabel={t('wingman.scan.cleanup.actionFor', { name: item.name })}
+                        options={actions.map(a => ({ value: a, label: actionLabel(a) }))}
+                      />
+                    </div>
                   </div>
                   {label.detail && <p className={styles.what}>{label.detail}</p>}
                   {reasons.length > 0 && <ul className={styles.facts}>{reasons.map(r => <li key={r} className={styles.fact}>{r}</li>)}</ul>}

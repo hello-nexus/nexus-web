@@ -66,7 +66,13 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
   const now = nowMs ?? openedMs;
   const ago = (ms: number) => makeHomeFormat(language, monitoringTempUnit, dateFormat).ago(ms, now);
 
-  const findings: ScanFindings | null = load.kind === 'ok' ? load.data : null;
+  // Keys kept from the clean-up list, hidden at once while the mark is written.
+  const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set());
+  const loaded = load.kind === 'ok' ? load.data : null;
+  const findings: ScanFindings | null = useMemo(
+    () => (loaded && kept.size > 0 ? { ...loaded, items: loaded.items.map(i => (kept.has(i.key) && !i.mark ? { ...i, mark: { mark: 'known' as const, markedUtcMs: 0 } } : i)) } : loaded),
+    [loaded, kept],
+  );
   const counts = useMemo(() => (findings ? scanCounts(findings) : null), [findings]);
   const recommended = useMemo(() => (findings ? filterItems(findings.items, 'cleanup') : []), [findings]);
   const names = useMemo(() => titleMap(findings?.items ?? [], t), [findings, t]);
@@ -194,6 +200,14 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
     continueInChat: () => onAsk(''),
   };
 
+  const keepFromCleanup = (item: ScanItem) => {
+    setKept(prev => new Set(prev).add(item.key));
+    const release = () => setKept(prev => { const next = new Set(prev); next.delete(item.key); return next; });
+    void putScanMark(item.key, 'known')
+      .then(ok => { if (!ok) push({ title: t('wingman.scan.actionFailed') }); return refresh(); })
+      .catch(() => { push({ title: t('wingman.scan.actionFailed') }); })
+      .finally(release);
+  };
   const finishFirstReview = () => { void markFirstScanReviewed().then(() => refresh()); };
   const jobShown = cleanup.job !== null || cleanup.lost;
   const closeJob = () => {
@@ -255,6 +269,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
                 run={cleanup}
                 firstScan={firstScanPending(findings)}
                 nowMs={now}
+                onKeep={keepFromCleanup}
                 onSkip={() => { if (firstScanPending(findings)) finishFirstReview(); setFilter('attention'); }}
               />
             )}

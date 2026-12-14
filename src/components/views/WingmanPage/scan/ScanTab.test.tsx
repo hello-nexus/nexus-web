@@ -401,6 +401,47 @@ describe('ScanTab first-scan report and clean-up', () => {
     expect(screen.getByRole('button', { name: 'wingman.scan.first.skip' })).toBeInTheDocument();
   });
 
+  describe('Keep in the clean-up list', () => {
+    const keepIn = (name: string) => fireEvent.click(within(screen.getByRole('listitem', { name })).getByRole('button', { name: 'wingman.scan.action.known' }));
+    const marked = (keys: string[]): ScanFindings => ({ ...pending, items: pending.items.map(i => (keys.includes(i.key) ? { ...i, mark: { mark: 'known' as const, markedUtcMs: 1 } } : i)) });
+
+    it('writes the mark and drops the row, the count and the selected total at once', async () => {
+      let release: (v: boolean) => void = () => undefined;
+      api.putScanMark.mockReturnValue(new Promise<boolean>(r => { release = r; }));
+      serve(ok(pending));
+      renderTab();
+      await screen.findByRole('button', { name: /wingman\.scan\.cleanup\.button \{"count":3\}/ });
+      keepIn('HikCentral Lite');
+      expect(api.putScanMark).toHaveBeenCalledWith('hikvision|hikcentral lite', 'known');
+      expect(screen.queryByRole('listitem', { name: 'HikCentral Lite' })).toBeNull();
+      expect(screen.getByRole('button', { name: /wingman\.scan\.cleanup\.button \{"count":2\}/ })).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: /wingman\.scan\.filter\.cleanup 2/ })).toBeInTheDocument();
+      serve(ok(marked(['hikvision|hikcentral lite'])));
+      release(true);
+      await waitFor(() => expect(screen.queryByRole('listitem', { name: 'HikCentral Lite' })).toBeNull());
+    });
+
+    it('puts the row back when the mark could not be written', async () => {
+      api.putScanMark.mockResolvedValue(false);
+      serve(ok(pending));
+      renderTab();
+      await screen.findByRole('listitem', { name: 'HikCentral Lite' });
+      keepIn('HikCentral Lite');
+      expect(await screen.findByRole('listitem', { name: 'HikCentral Lite' })).toBeInTheDocument();
+    });
+
+    it('falls to the all-clear view when the last one is kept', async () => {
+      const all = ['hikvision|hikcentral lite', ...pending.items.filter(i => i.name !== 'HikCentral Lite' && i.recommended != null).map(i => i.key)];
+      api.putScanMark.mockImplementation(async () => { serve(ok(marked(all))); return true; });
+      serve(ok(pending));
+      renderTab();
+      await screen.findByRole('listitem', { name: 'HikCentral Lite' });
+      for (const name of ['HikCentral Lite', 'SoftLandingRefreshForExpirationTask', 'NZXT CAM']) keepIn(name);
+      await waitFor(() => expect(screen.queryByRole('radio', { name: /wingman\.scan\.filter\.cleanup/ })).toBeNull());
+      expect(screen.getByText('wingman.hero.clear.scopedTitle')).toBeInTheDocument();
+    });
+  });
+
   it('lands on Needs attention once reviewed, and the hero Clean up button opens the Clean up chip', async () => {
     renderTab();
     expect(await screen.findByRole('radio', { name: /wingman\.scan\.filter\.attention/ })).toBeChecked();
