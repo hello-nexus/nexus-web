@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const fetchMock = vi.hoisted(() => vi.fn());
 vi.mock('./service', () => ({ authFetchWithStatus: fetchMock }));
 
-import { deleteScanMark, fetchScanFindings, fetchScanStatus, putScanMark, setScanStartup, startCleanup, uninstallScanItem } from './wingmanScan';
+import { deleteScanMark, fetchScanFindings, fetchScanStatus, putScanMark, runScan, setScanStartup, startCleanup, uninstallScanItem } from './wingmanScan';
 
 const reply = (status: number, body?: unknown) =>
   ({ response: { ok: status >= 200 && status < 300, status, json: async () => body } as Response, status });
@@ -75,5 +75,18 @@ describe('fetchScanStatus', () => {
     expect(await fetchScanStatus()).toEqual({ running: false, unavailable: true });
     fetchMock.mockResolvedValue(reply(500));
     expect(await fetchScanStatus()).toBeNull();
+  });
+});
+
+describe('runScan', () => {
+  it('counts a started scan as started, and an answer of started=false as not started', async () => {
+    fetchMock.mockResolvedValue(reply(200, { error: false, started: true }));
+    expect(await runScan()).toBe(true);
+    fetchMock.mockResolvedValue(reply(200, { error: false }));
+    expect(await runScan()).toBe(true);
+    fetchMock.mockResolvedValue(reply(200, { error: false, started: false }));
+    expect(await runScan()).toBe(false);
+    fetchMock.mockResolvedValue(reply(500));
+    expect(await runScan()).toBe(false);
   });
 });

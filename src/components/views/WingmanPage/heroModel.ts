@@ -1,10 +1,8 @@
 import type { CleanupJob, ScanFindings } from '../../../api/wingmanScan';
 import { jobFinished } from './scan/useCleanupRun';
-import { defaultAction, hasSpeedImpact, judgement, reclaimableTotals, recommendedItems, undoKind, type UndoKind } from './scan/scanUtils';
+import { defaultAction, hasSpeedImpact, judgement, reclaimableTotals, recommendedItems, undoKind, unjudgedCount, type UndoKind } from './scan/scanUtils';
 
-export type HeroKind =
-  | 'loading' | 'offline' | 'failed' | 'none' | 'locked' | 'looking'
-  | 'checking' | 'cleaning' | 'cleaned' | 'cleanedPartial' | 'never' | 'attention' | 'watch' | 'clear';
+export type HeroKind = 'locked' | 'looking' | 'checking' | 'cleaning' | 'cleaned' | 'cleanedPartial' | 'never' | 'attention' | 'clear';
 export type HeroTone = 'good' | 'warn' | 'info';
 
 export interface GiveStat { id: 'mem' | 'disk' | 'startup'; value: number }
@@ -12,7 +10,7 @@ export interface GiveStat { id: 'mem' | 'disk' | 'startup'; value: number }
 export interface HeroModel {
   kind: HeroKind;
   tone: HeroTone;
-  /** Items to clean up for attention, things worth a look for watch, apps checked for clear, steps finished for a clean-up outcome. */
+  /** Items to clean up for attention, apps checked for clear, steps finished for a clean-up outcome. */
   count: number;
   /** Steps that could not be finished, for a partial clean-up outcome. */
   failed: number;
@@ -21,8 +19,8 @@ export interface HeroModel {
   undo: UndoKind | null;
   /** When the scan last finished; null when it has not or the scan is not available here. */
   checkedMs: number | null;
-  /** The verdict covers the apps only (the Scan tab, or no other part of the PC was read), so it must not claim the whole PC. */
-  scoped: boolean;
+  /** Looking only: how many apps are still unjudged. */
+  unjudged: number;
   /** Attention only: some item gives back memory or stops starting with the PC. */
   impact: boolean;
   /** Cleaning only: a removal is in the batch, which can wait on a vendor uninstaller. */
@@ -59,29 +57,17 @@ export function cleanupOutcome(job: CleanupJob | null, lost = false): CleanupOut
   };
 }
 
-/** How far the findings read got: still loading, the service is not reachable, the read failed, or this service has no scan. */
-export type HeroSource = 'ready' | 'loading' | 'offline' | 'failed' | 'unsupported';
-
 export interface HeroInput {
-  source: HeroSource;
   /** Null while loading, unavailable or failed. */
   findings: ScanFindings | null;
   running: boolean;
   progress: number | null;
-  /** Checkup rows outside the scan that are worth a look. */
-  watchCount: number;
-  /** A row about the PC itself (temperatures, crashes, drives) reads good, so "in good shape" rests on something. */
-  hasGood: boolean;
-  /** Every checkup input has answered, so a good verdict cannot flip when the rest arrives. */
-  inputsReady: boolean;
-  /** The Scan tab words its verdict for the apps only. */
-  scope: 'home' | 'scan';
   /** The clean-up on screen, if any: its outcome leads until the user closes it. */
   cleanup?: CleanupOutcome | null;
 }
 
 const base = (kind: HeroKind, tone: HeroTone, over: Partial<HeroModel> = {}): HeroModel =>
-  ({ kind, tone, count: 0, failed: 0, progress: null, gives: [], undo: null, checkedMs: null, scoped: false, impact: false, removal: false, ...over });
+  ({ kind, tone, count: 0, failed: 0, progress: null, gives: [], undo: null, checkedMs: null, unjudged: 0, impact: false, removal: false, ...over });
 
 function outcomeHero(c: CleanupOutcome, checkedMs: number | null): HeroModel | null {
   if (c.running) return base('cleaning', 'info', { checkedMs, removal: c.removal });
@@ -94,24 +80,19 @@ function outcomeHero(c: CleanupOutcome, checkedMs: number | null): HeroModel | n
     : base('cleaned', 'good', { count: c.done, gives, checkedMs });
 }
 
-/** The one verdict Home and Scan lead with, from what the scan found and what else the PC reports. */
-export function buildHero(input: HeroInput): HeroModel {
+/** The verdict on the app scan; null when there is no scan data to speak of. The verdict covers the apps only, never the whole PC. */
+export function buildHero(input: HeroInput): HeroModel | null {
   const { findings } = input;
   const scanned = findings !== null && findings.supported;
   const checkedMs = scanned && findings.lastScanUtcMs > 0 ? findings.lastScanUtcMs : null;
   const outcome = input.cleanup ? outcomeHero(input.cleanup, checkedMs) : null;
   if (outcome) return outcome;
-  if (input.source === 'offline') return base('offline', 'info');
-  if (input.source === 'loading') return base('loading', 'info');
-  if (input.source === 'failed') return base('failed', 'info');
   if (input.running) return base('checking', 'info', { progress: input.progress, checkedMs });
-  if (input.source === 'unsupported' || !scanned) {
-    return input.inputsReady && input.watchCount > 0 ? base('watch', 'warn', { count: input.watchCount }) : base('none', 'info');
-  }
+  if (!scanned) return null;
   if (checkedMs === null) return base('never', 'info');
   const weighed = judgement(findings.items);
   if (weighed === 'locked') return base('locked', 'info', { checkedMs });
-  if (weighed === 'looking') return base('looking', 'info', { checkedMs });
+  if (weighed === 'looking') return base('looking', 'info', { checkedMs, unjudged: unjudgedCount(findings.items) });
   const recommended = recommendedItems(findings.items);
   if (recommended.length > 0) {
     const totals = reclaimableTotals(findings.items)!;
@@ -122,9 +103,5 @@ export function buildHero(input: HeroInput): HeroModel {
     const undo = undoKind(recommended.map(i => defaultAction(i)!));
     return base('attention', 'warn', { count: recommended.length, gives, undo, checkedMs, impact: hasSpeedImpact(findings.items) });
   }
-  const apps = findings.items.filter(i => i.status === 'present').length;
-  if (input.scope === 'scan') return base('clear', 'good', { count: apps, checkedMs, scoped: true });
-  if (!input.inputsReady) return base('loading', 'info');
-  if (input.watchCount > 0) return base('watch', 'warn', { count: input.watchCount, checkedMs });
-  return base('clear', 'good', { count: apps, checkedMs, scoped: !input.hasGood });
+  return base('clear', 'good', { count: findings.items.filter(i => i.status === 'present').length, checkedMs });
 }

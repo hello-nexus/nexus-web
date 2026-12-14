@@ -10,10 +10,13 @@ const POLL_MS = 1500;
 export function useScanFindings(enabled: boolean): { load: ScanLoad; refresh: () => Promise<void> } {
   const [load, setLoad] = useState<ScanLoad>({ kind: 'loading' });
   const live = useRef(true);
+  // A read that left before a later change finished must not overwrite the newer data when it lands.
+  const latest = useRef(0);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const refresh = useCallback(async () => {
+    const mine = ++latest.current;
     const next = await fetchScanFindings();
-    if (live.current) setLoad(next);
+    if (live.current && mine === latest.current) setLoad(next);
   }, []);
   useEffect(() => {
     if (enabled) void refresh();

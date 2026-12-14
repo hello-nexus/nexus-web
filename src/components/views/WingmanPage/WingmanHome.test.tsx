@@ -354,6 +354,33 @@ describe('WingmanHome recommendations', () => {
     await waitFor(() => expect(state.refresh).toHaveBeenCalled());
   });
 
+  it('shows no "gives you back" or undo line above a result where nothing was done', async () => {
+    api.fetchCleanupJob.mockResolvedValue({ jobId: 'j1', state: 'done', actions: [{ key: 'hikvision|hikcentral lite', action: 'uninstall', status: 'failed' }] });
+    renderHome();
+    fireEvent.click(recCard('HikCentral Lite').getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    const result = await screen.findByRole('region', { name: 'wingman.home.rec.result' });
+    await waitFor(() => expect(within(result).queryByText('wingman.scan.cleanup.running')).toBeNull());
+    expect(within(result).queryByText('wingman.hero.gives.title')).toBeNull();
+    expect(within(result).queryByText('wingman.undo.restore')).toBeNull();
+  });
+
+  it('locks Clean up and Keep when the service goes offline after a load, and says so', () => {
+    renderHome({ serviceOnline: false });
+    for (const card of recCards()) for (const button of within(card).getAllByRole('button')) expect(button).toBeDisabled();
+    expect(screen.getByText(/wingman\.hero\.offline\.title/)).toBeInTheDocument();
+    expect(within(homeRegion('wingman.home.checkup.title')).queryByRole('button', { name: /wingman\.home\.checkup\.row/ })).toBeNull();
+  });
+
+  it('offers no new check while a clean-up runs', async () => {
+    renderHome();
+    expect(within(homeRegion('wingman.home.checkup.title')).getByRole('button', { name: 'wingman.hero.again' })).toBeInTheDocument();
+    fireEvent.click(recCard('HikCentral Lite').getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    await screen.findByText('wingman.scan.cleanup.running');
+    expect(within(homeRegion('wingman.home.checkup.title')).queryByRole('button', { name: 'wingman.hero.again' })).toBeNull();
+  });
+
   it('keeps every card button off while a scan is running', () => {
     state.running = true;
     renderHome();

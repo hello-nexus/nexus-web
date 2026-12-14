@@ -26,6 +26,8 @@ interface HomeRecommendationsProps {
   busyKeys: ReadonlySet<string>;
   /** A scan is running: no clean-up may start on a list that is about to change. */
   scanBusy?: boolean;
+  /** The service is not answering: the last readings stay, but nothing can be started or kept. */
+  readOnly?: boolean;
   onKeep: (item: ScanItem) => void;
   onSeeAll?: () => void;
   /** What cleaning up all of it gives back, or what the finished clean-up freed. */
@@ -38,14 +40,14 @@ interface HomeRecommendationsProps {
 }
 
 /** The first few things worth cleaning up, each with its one button: the same confirm, restore point and job as the Scan tab. App names are community text and render as plain nodes. */
-export function HomeRecommendations({ items, run, names, nowMs, busyKeys, scanBusy = false, gives = [], givesLabel = '', undoText = null, onKeep, onSeeAll, onCloseJob }: HomeRecommendationsProps) {
+export function HomeRecommendations({ items, run, names, nowMs, busyKeys, scanBusy = false, readOnly = false, gives = [], givesLabel = '', undoText = null, onKeep, onSeeAll, onCloseJob }: HomeRecommendationsProps) {
   const { t, language } = useTranslation();
   const [confirming, setConfirming] = useState<{ item: ScanItem; action: CleanupAction } | null>(null);
   const jobShown = run.job !== null || run.lost;
   if (items.length === 0 && !jobShown) return null;
 
   const title = t(jobShown ? 'wingman.home.rec.result' : 'wingman.home.rec.title');
-  const locked = run.active || scanBusy;
+  const locked = run.active || scanBusy || readOnly;
   const confirmCopy = (item: ScanItem, action: CleanupAction) => {
     const undo = undoKind([action]);
     const name = itemLabel(item, t).title;

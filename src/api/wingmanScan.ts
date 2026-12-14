@@ -201,8 +201,17 @@ async function sendForResult(path: string, body?: unknown): Promise<ScanActionRe
 
 const itemPath = (key: string) => encodeURIComponent(key);
 
-/** Starts a scan; a scan already running counts as started, since the service keeps one at a time. */
-export const runScan = () => send('/scan/run', 'POST');
+/** Starts a scan; false when the service did not start one (it answers started=false while a clean-up runs). */
+export async function runScan(): Promise<boolean> {
+  const { response } = await authFetchWithStatus('/scan/run', { method: 'POST' });
+  if (!response || !response.ok) return false;
+  try {
+    const body = await response.json() as Envelope & { started?: boolean };
+    return body.error !== true && body.started !== false;
+  } catch {
+    return true;
+  }
+}
 export const putScanMark = (key: string, mark: ScanMarkKind, note?: string) =>
   send(`/scan/marks/${itemPath(key)}`, 'PUT', note ? { mark, note } : { mark });
 export const deleteScanMark = (key: string) => send(`/scan/marks/${itemPath(key)}`, 'DELETE');

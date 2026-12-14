@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCheckup, hasGoodSign, watchCount } from './homeCheckup';
+import { buildCheckup } from './homeCheckup';
 import { EMPTY_HOME_INPUTS, type HomeInputs } from './homeInsights';
 import { FIXTURE_FINDINGS } from './scan/scanFixtures';
 
@@ -80,19 +80,5 @@ describe('buildCheckup', () => {
   it('lists the worth-a-look rows first', () => {
     const rows = buildCheckup(null, { ...EMPTY_HOME_INPUTS, temps: temps(0), system: system(3) });
     expect(ids(rows)).toEqual(['stability', 'temps']);
-  });
-});
-
-describe('watchCount', () => {
-  it('counts only the worries about the PC, not an available update or the app clean-up', () => {
-    const rows = buildCheckup(FIXTURE_FINDINGS, { ...EMPTY_HOME_INPUTS, temps: temps(1), system: system(0), update: update({ updateAvailable: true }) });
-    expect(watchCount(rows)).toBe(1);
-  });
-});
-
-describe('hasGoodSign', () => {
-  it('rests on the PC itself, never on the update row or the apps', () => {
-    expect(hasGoodSign(buildCheckup(null, { ...EMPTY_HOME_INPUTS, update: update({}) }))).toBe(false);
-    expect(hasGoodSign(buildCheckup(null, { ...EMPTY_HOME_INPUTS, smart: smart('good') }))).toBe(true);
   });
 });

@@ -25,10 +25,12 @@ interface CleanupJobViewProps {
   names: ReadonlyMap<string, string>;
   /** Leave the job (finished or lost) and read the findings again. */
   onClose: () => void;
+  /** The caller's own header already states the counts and what to do next. */
+  hideSummary?: boolean;
 }
 
 /** Progress, then the measured result, of the tab's one clean-up job. */
-export function CleanupJobView({ run, names, onClose }: CleanupJobViewProps) {
+export function CleanupJobView({ run, names, onClose, hideSummary = false }: CleanupJobViewProps) {
   const { t, language } = useTranslation();
   const job = run.job;
   if (run.lost) {
@@ -53,8 +55,8 @@ export function CleanupJobView({ run, names, onClose }: CleanupJobViewProps) {
       {finished && (
         <div className={styles.result}>
           {count('failed') === 0 && count('done') > 0 && <h3 className={styles.resultTitle}>{t(pluralKey('wingman.scan.cleanup.result.allDone', language as Language, count('done')), { count: count('done') })}</h3>}
-          {count('failed') > 0 && <h3 className={styles.resultTitle}>{t('wingman.scan.cleanup.result.partial', { done: count('done'), failed: count('failed') })}</h3>}
-          {count('failed') > 0 && <p className={styles.note}>{t('wingman.scan.cleanup.result.failedNext')}</p>}
+          {count('failed') > 0 && !hideSummary && <h3 className={styles.resultTitle}>{t('wingman.scan.cleanup.result.partial', { done: count('done'), failed: count('failed') })}</h3>}
+          {count('failed') > 0 && !hideSummary && <p className={styles.note}>{t('wingman.scan.cleanup.result.failedNext')}</p>}
           {count('needs-user') > 0 && <p className={styles.note}>{t('wingman.scan.cleanup.result.needsUser', { count: count('needs-user') })}</p>}
         </div>
       )}
@@ -100,19 +102,23 @@ interface CleanupPanelProps {
   nowMs: number;
   /** Mark an item as fine so Wingman stops bringing it up. */
   onKeep: (item: ScanItem) => void;
+  /** A scan is running: the list is about to change, so nothing may start or be kept. */
+  scanBusy?: boolean;
   /** Leave the report or panel without cleaning. */
   onSkip: () => void;
 }
 
 /** Pick what to remove and confirm exactly what will happen. Never offered while a job is active. */
-export function CleanupPanel({ items, run, firstScan, nowMs, onKeep, onSkip }: CleanupPanelProps) {
+export function CleanupPanel({ items, run, firstScan, nowMs, onKeep, scanBusy = false, onSkip }: CleanupPanelProps) {
   const { t, language } = useTranslation();
-  const candidates = useMemo(() => cleanupCandidates(items), [items]);
+  // Only what is present and unmarked in the current findings can be sent, whatever the ticks say.
+  const candidates = useMemo(() => cleanupCandidates(items).filter(i => i.status === 'present' && !i.mark), [items]);
   const groups = useMemo(() => groupCandidates(candidates), [candidates]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(candidates.filter(isPreselected).map(i => i.key)));
   const [chosen, setChosen] = useState<Readonly<Record<string, CleanupAction>>>({});
   const [confirming, setConfirming] = useState(false);
 
+  const locked = run.active || scanBusy;
   const actionOf = (item: ScanItem): CleanupAction => chosen[item.key] ?? defaultAction(item)!;
   const picks = candidates.filter(i => selected.has(i.key)).map(item => ({ item, action: actionOf(item) }));
   const toggle = (key: string, on: boolean) => setSelected(prev => { const next = new Set(prev); if (on) next.add(key); else next.delete(key); return next; });
@@ -146,7 +152,7 @@ export function CleanupPanel({ items, run, firstScan, nowMs, onKeep, onSkip }: C
                     />
                     <div className={styles.rowControls}>
                       <HoverTooltip body={t('wingman.scan.action.known.hint')}>
-                        <Button size="sm" disabled={run.active} onClick={() => onKeep(item)}>{t('wingman.scan.action.known')}</Button>
+                        <Button size="sm" disabled={locked} onClick={() => { toggle(item.key, false); onKeep(item); }}>{t('wingman.scan.action.known')}</Button>
                       </HoverTooltip>
                       <Select
                         value={actionOf(item)}
@@ -165,13 +171,13 @@ export function CleanupPanel({ items, run, firstScan, nowMs, onKeep, onSkip }: C
         </section>
       ))}
       <div className={`${styles.actions} ${styles.stickyBar}`}>
-        <Button size="sm" tone="accent" disabled={picks.length === 0 || run.active} onClick={() => setConfirming(true)}>
+        <Button size="sm" tone="accent" disabled={picks.length === 0 || locked} onClick={() => setConfirming(true)}>
           {t('wingman.scan.cleanup.button', { count: picks.length })}
         </Button>
         <Button size="sm" onClick={onSkip}>{t(firstScan ? 'wingman.scan.first.skip' : 'confirm.cancel')}</Button>
       </div>
       <ConfirmModal
-        open={confirming && !run.active}
+        open={confirming && !locked}
         title={t(pluralKey(picks.every(p => REMOVE_ACTIONS.includes(p.action)) ? 'wingman.scan.cleanup.confirm.titleRemove' : 'wingman.scan.cleanup.confirm.title', language as Language, picks.length), { count: picks.length })}
         message={t('wingman.scan.cleanup.confirm.message')}
         bullets={picks.map(p => t('wingman.scan.cleanup.confirm.line', { action: actionLabel(p.action), name: itemLabel(p.item, t).title }))}

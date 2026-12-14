@@ -84,7 +84,7 @@ describe('ScanTab states', () => {
     serve(ok({ ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined })) }));
     renderTab();
     expect(await screen.findByText('wingman.hero.clear.scopedTitle')).toBeInTheDocument();
-    expect(screen.queryByText('wingman.hero.clear.title')).toBeNull();
+    expect(screen.getByText('wingman.hero.clear.sub.other {"count":"9"}')).toBeInTheDocument();
   });
 
   it('gives no verdict when Wingman Pro did not judge the apps', async () => {
@@ -92,6 +92,22 @@ describe('ScanTab states', () => {
     renderTab();
     expect(await screen.findByText('wingman.hero.locked.title')).toBeInTheDocument();
     expect(screen.queryByText(/wingman\.hero\.clear/)).toBeNull();
+  });
+
+  it('says how many apps Wingman is still looking at, with the real count', async () => {
+    serve(ok({ ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined, explainState: 'pending' as const, explainReason: 'queued' })) }));
+    renderTab();
+    expect(await screen.findByText('wingman.hero.looking.sub.other {"count":"9"}')).toBeInTheDocument();
+  });
+
+  it('shows the partial clean-up result once, in the hero', async () => {
+    api.startCleanup.mockResolvedValue({ jobId: 'j1' });
+    api.fetchCleanupJob.mockResolvedValue({ jobId: 'j1', state: 'done', actions: [{ key: 'hikvision|hikcentral lite', action: 'uninstall', status: 'done' }, { key: 'nzxt|cam', action: 'stop', status: 'failed' }] });
+    serve(ok({ ...FIXTURE_FINDINGS, firstScan: { completedUtcMs: SCAN_NOW - 3_600_000, reviewed: false } }));
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: /wingman\.scan\.cleanup\.button/ }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.cleanup.confirm.ok' }));
+    await waitFor(() => expect(screen.getAllByText('wingman.scan.cleanup.result.failedNext')).toHaveLength(1));
   });
 
   it('invites the first scan before any has run, and starts one', async () => {
@@ -419,6 +435,27 @@ describe('ScanTab first-scan report and clean-up', () => {
       serve(ok(marked(['hikvision|hikcentral lite'])));
       release(true);
       await waitFor(() => expect(screen.queryByRole('listitem', { name: 'HikCentral Lite' })).toBeNull());
+    });
+
+    it('keeps the row hidden after a good write until the service shows the mark, even if a stale read lands', async () => {
+      serve(ok(pending));
+      renderTab();
+      await screen.findByRole('listitem', { name: 'HikCentral Lite' });
+      keepIn('HikCentral Lite');
+      await waitFor(() => expect(api.putScanMark).toHaveBeenCalled());
+      await waitFor(() => expect(api.fetchScanFindings.mock.calls.length).toBeGreaterThan(1));
+      expect(screen.queryByRole('listitem', { name: 'HikCentral Lite' })).toBeNull();
+      expect(screen.getByRole('button', { name: /wingman\.scan\.cleanup\.button \{"count":2\}/ })).toBeInTheDocument();
+    });
+
+    it('does not mark the first scan reviewed from the temporary hide', async () => {
+      const onlyOne: ScanFindings = { ...pending, items: pending.items.map(i => (i.recommended != null && i.key !== 'hikvision|hikcentral lite' ? { ...i, recommended: undefined, flagged: false } : i)) };
+      serve(ok(onlyOne));
+      renderTab();
+      await screen.findByRole('listitem', { name: 'HikCentral Lite' });
+      keepIn('HikCentral Lite');
+      await waitFor(() => expect(api.putScanMark).toHaveBeenCalled());
+      expect(api.markFirstScanReviewed).not.toHaveBeenCalled();
     });
 
     it('puts the row back when the mark could not be written', async () => {

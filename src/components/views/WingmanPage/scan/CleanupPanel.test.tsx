@@ -15,7 +15,7 @@ const api = vi.hoisted(() => ({ startCleanup: vi.fn(), fetchCleanupJob: vi.fn() 
 vi.mock('../../../../api/wingmanScan', () => api);
 
 // Mirrors the Scan tab: one run feeds both the selection panel and the job view.
-function Harness({ onDone, onSkip, firstScan = true, activeJobId, items = FIXTURE_ITEMS, second = false }: { onDone: () => void; onSkip: () => void; firstScan?: boolean; activeJobId?: string; items?: typeof FIXTURE_ITEMS; second?: boolean }) {
+function Harness({ onDone, onSkip, firstScan = true, activeJobId, items = FIXTURE_ITEMS, second = false, scanBusy = false }: { onDone: () => void; onSkip: () => void; firstScan?: boolean; activeJobId?: string; items?: typeof FIXTURE_ITEMS; second?: boolean; scanBusy?: boolean }) {
   const run = useCleanupRun(activeJobId);
   const names = new Map(items.map(i => [i.key, i.name]));
   const shown = run.job !== null || run.lost;
@@ -23,7 +23,7 @@ function Harness({ onDone, onSkip, firstScan = true, activeJobId, items = FIXTUR
     <>
       {shown
         ? <CleanupJobView run={run} names={names} onClose={() => { run.clear(); onDone(); }} />
-        : <CleanupPanel items={items} run={run} firstScan={firstScan} nowMs={SCAN_NOW} onKeep={vi.fn()} onSkip={onSkip} />}
+        : <CleanupPanel items={items} run={run} firstScan={firstScan} nowMs={SCAN_NOW} scanBusy={scanBusy} onKeep={vi.fn()} onSkip={onSkip} />}
       {second && !shown && <CleanupPanel items={items} run={run} firstScan={false} nowMs={SCAN_NOW} onKeep={vi.fn()} onSkip={onSkip} />}
     </>
   );
@@ -291,5 +291,47 @@ describe('a closed job stays closed', () => {
     api.fetchCleanupJob.mockResolvedValue({ jobId: 'newer', state: 'running', actions: [{ key: 'nzxt|nzxt cam', action: 'stop', status: 'running' }] });
     view.rerender(<Harness onDone={onDone} onSkip={onSkip} activeJobId="newer" />);
     expect(await screen.findByText('wingman.scan.cleanup.running')).toBeInTheDocument();
+  });
+});
+
+describe('CleanupPanel guards', () => {
+  it('disables Keep and the clean-up button while a scan runs', () => {
+    renderPanel({ scanBusy: true });
+    expect(screen.getByRole('button', { name: /wingman\.scan\.cleanup\.button/ })).toBeDisabled();
+    for (const keep of screen.getAllByRole('button', { name: 'wingman.scan.action.known' })) expect(keep).toBeDisabled();
+  });
+
+  it('unticks a kept item, so it is not sent if it reappears from a stale read', async () => {
+    api.startCleanup.mockResolvedValue({ jobId: 'j1' });
+    api.fetchCleanupJob.mockResolvedValue({ jobId: 'j1', state: 'running', actions: [] });
+    const { view } = renderPanel({ firstScan: false });
+    fireEvent.click(within(row('HikCentral Lite')).getByRole('button', { name: 'wingman.scan.action.known' }));
+    expect(box('HikCentral Lite')).not.toBeChecked();
+    view.rerender(<Harness onDone={vi.fn()} onSkip={vi.fn()} firstScan={false} items={[...FIXTURE_ITEMS]} />);
+    fireEvent.click(screen.getByRole('button', { name: /wingman\.scan\.cleanup\.button/ }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.cleanup.confirm.ok' }));
+    await waitFor(() => expect(api.startCleanup).toHaveBeenCalled());
+    expect((api.startCleanup.mock.calls[0][0] as { key: string }[]).map(a => a.key)).not.toContain('hikvision|hikcentral lite');
+  });
+
+  it('never sends an item that is marked in the current findings, whatever the selection says', async () => {
+    api.startCleanup.mockResolvedValue({ jobId: 'j1' });
+    api.fetchCleanupJob.mockResolvedValue({ jobId: 'j1', state: 'running', actions: [] });
+    const marked = FIXTURE_ITEMS.map(i => (i.name === 'HikCentral Lite' ? { ...i, mark: { mark: 'known' as const, markedUtcMs: 1 } } : i));
+    renderPanel({ firstScan: false, items: marked });
+    fireEvent.click(screen.getByRole('button', { name: /wingman\.scan\.cleanup\.button/ }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.cleanup.confirm.ok' }));
+    await waitFor(() => expect(api.startCleanup).toHaveBeenCalled());
+    expect((api.startCleanup.mock.calls[0][0] as { key: string }[]).map(a => a.key)).not.toContain('hikvision|hikcentral lite');
+  });
+
+  it('hides the failed summary lines when the caller already states them', () => {
+    api.fetchCleanupJob.mockResolvedValue(null);
+    const run = { job: { jobId: 'j', state: 'done' as const, actions: [{ key: 'a', action: 'uninstall' as const, status: 'done' as const }, { key: 'b', action: 'uninstall' as const, status: 'failed' as const }] }, active: false, starting: false, startFailed: false, lost: false, start: vi.fn(), clear: vi.fn() };
+    const view = render(<CleanupJobView run={run} names={new Map()} onClose={vi.fn()} />);
+    expect(screen.getByText('wingman.scan.cleanup.result.failedNext')).toBeInTheDocument();
+    view.unmount();
+    render(<CleanupJobView run={run} names={new Map()} onClose={vi.fn()} hideSummary />);
+    expect(screen.queryByText('wingman.scan.cleanup.result.failedNext')).toBeNull();
   });
 });

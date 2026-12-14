@@ -16,8 +16,8 @@ import { openDestination } from './wingmanDestinations';
 import { useHomeInputs } from './useHomeInputs';
 import { useHandledEvents } from './useHandledEvents';
 import { buildHandledFeed, handledCount, handledInRange, HANDLED_DAYS, HANDLED_FEED_COUNT } from './handled';
-import { buildCheckup, hasGoodSign, watchCount, type CheckupRow } from './homeCheckup';
-import { buildHero, cleanupOutcome, type HeroSource } from './heroModel';
+import { buildCheckup, type CheckupRow } from './homeCheckup';
+import { buildHero, cleanupOutcome } from './heroModel';
 import { titleMap } from './scan/itemLabel';
 import { giveItems } from './StatusHero';
 import { HomeCheckup } from './home/HomeCheckup';
@@ -64,36 +64,27 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
   const suggestions = useMemo(() => homeSuggestions(examples), [examples]);
 
   const checkup = useMemo(() => buildCheckup(findings, inputs, run.running), [findings, inputs, run.running]);
-  const source: HeroSource = !serviceOnline ? 'offline'
+  const source: 'ready' | 'loading' | 'offline' | 'failed' | 'unsupported' = !serviceOnline ? 'offline'
     : load.kind === 'loading' ? 'loading'
       : load.kind === 'failed' ? 'failed'
         : load.kind === 'unavailable' || (findings !== null && !findings.supported) ? 'unsupported'
           : 'ready';
   const hero = useMemo(
-    () => buildHero({
-      source,
-      findings,
-      running: run.running,
-      progress: run.progress,
-      watchCount: watchCount(checkup),
-      hasGood: hasGoodSign(checkup),
-      inputsReady: inputs.loaded === true,
-      scope: 'home',
-      cleanup: cleanupOutcome(cleanup.job, cleanup.lost),
-    }),
-    [source, findings, run.running, run.progress, checkup, inputs.loaded, cleanup.job, cleanup.lost],
+    () => buildHero({ findings, running: run.running, progress: run.progress, cleanup: cleanupOutcome(cleanup.job, cleanup.lost) }),
+    [findings, run.running, run.progress, cleanup.job, cleanup.lost],
   );
   // The service says a clean-up is already running (started elsewhere): read the findings so this page adopts that job.
   useEffect(() => {
     if (cleanup.startCode === 'cleanup-running' || cleanup.startCode === 'already-queued') void refresh();
   }, [cleanup.startCode, refresh]);
 
-  const introGives = useMemo(
-    () => (hero.kind === 'attention' || hero.kind === 'cleaned' || hero.kind === 'cleanedPartial' ? giveItems(hero.gives, language, t) : []),
-    [hero, language, t],
-  );
-  const checkedLine = hero.checkedMs !== null && source === 'ready' && hero.kind !== 'locked' ? t('wingman.hero.checked', { when: fmt.ago(hero.checkedMs, openedMs) }) : null;
-  const canCheck = source === 'ready' && findings !== null && findings.supported && hero.kind !== 'locked';
+  // The section intro follows the clean-up on screen, never the scan verdict: a result with nothing done carries no "gives you back".
+  const jobShown = cleanup.job !== null || cleanup.lost;
+  const introKind = jobShown ? (hero?.kind === 'cleaned' || hero?.kind === 'cleanedPartial' ? hero.kind : null) : (hero?.kind === 'attention' ? 'attention' : null);
+  const introGives = useMemo(() => (hero && introKind ? giveItems(hero.gives, language, t) : []), [hero, introKind, language, t]);
+  const introUndo = introKind === 'attention' && hero ? hero.undo : null;
+  const checkedLine = findings !== null && findings.supported && findings.lastScanUtcMs > 0 && hero?.kind !== 'locked' ? t('wingman.hero.checked', { when: fmt.ago(findings.lastScanUtcMs, openedMs) }) : null;
+  const canCheck = source === 'ready' && findings !== null && findings.supported && hero?.kind !== 'locked' && !cleanup.active;
   const checkAction = canCheck
     ? (findings.lastScanUtcMs === 0
       ? <Button size="sm" tone="accent" loading={run.running} onClick={run.start}>{t('wingman.hero.never.button')}</Button>
@@ -129,7 +120,8 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
     const { id, params } = homeOpenArgs(target);
     return () => { openDestination(host, id, params); };
   };
-  const openRow = (row: CheckupRow) => (row.target === 'scan' ? onOpenScan : row.target ? open(row.target) : undefined);
+  // A page whose service went away keeps its last readings but opens nothing.
+  const openRow = (row: CheckupRow) => (source === 'offline' ? undefined : row.target === 'scan' ? onOpenScan : row.target ? open(row.target) : undefined);
 
   const keep = (item: ScanItem) => {
     if (keeping.has(item.key)) return;
@@ -154,7 +146,7 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
         loading={source === 'loading' || (source === 'ready' && inputs.loaded !== true && checkup.length === 0)}
         status={status}
       />
-      {hero.kind === 'locked' && blocked && <div className={styles.gate}>{blocked}</div>}
+      {hero?.kind === 'locked' && blocked && <div className={styles.gate}>{blocked}</div>}
       <HomeRecommendations
         items={recommended}
         run={cleanup}
@@ -163,8 +155,9 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
         busyKeys={keeping}
         scanBusy={run.running}
         gives={introGives}
-        givesLabel={hero.kind === 'attention' ? t('wingman.hero.gives.title') : t('wingman.hero.cleaned.gives')}
-        undoText={hero.kind === 'attention' && hero.undo === 'restore' ? t('wingman.undo.restore') : hero.kind === 'attention' && hero.undo === 'startup' ? t('wingman.undo.startup') : null}
+        givesLabel={introKind === 'attention' ? t('wingman.hero.gives.title') : t('wingman.hero.cleaned.gives')}
+        undoText={introUndo === 'restore' ? t('wingman.undo.restore') : introUndo === 'startup' ? t('wingman.undo.startup') : null}
+        readOnly={source !== 'ready'}
         onKeep={keep}
         onSeeAll={onOpenScan}
         onCloseJob={closeJob}
@@ -177,7 +170,7 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
         fmt={fmt}
         open={item => (item.target === 'scan' ? onOpenScan : open(item.target))}
       />
-      <HomeAsk blocked={hero.kind === 'locked' ? undefined : blocked} disabled={disabled} suggestions={suggestions} examples={examples} onRun={onRun} />
+      <HomeAsk blocked={hero?.kind === 'locked' ? undefined : blocked} disabled={disabled} suggestions={suggestions} examples={examples} onRun={onRun} />
       {cards.length > 0 && (
         <>
           <div>

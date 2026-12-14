@@ -296,17 +296,23 @@ export function giveBack(item: ScanItem, action: CleanupAction): GiveBack {
 /** Whether the scan actually weighed the apps: the service recommends only apps it could explain, so an empty list proves nothing until they were. */
 export type Judgement = 'judged' | 'locked' | 'looking';
 
-const LOCKED_SHARE = 0.5;
-const LOOKING_SHARE = 0.25;
+/** The share of weighable apps left unjudged (pending or not covered by Wingman Pro) above which no verdict is given. */
+const UNJUDGED_SHARE = 0.25;
+
+const isLockedOut = (i: ScanItem) => i.explainState === 'unavailable' && i.explainReason === 'not-entitled';
+const weighable = (items: readonly ScanItem[]) => items.filter(i => i.status === 'present' && i.explainState !== 'local');
+
+/** How many apps the scan has not judged yet: still queued, or beyond what Wingman Pro covers. */
+export const unjudgedCount = (items: readonly ScanItem[]): number => weighable(items).filter(i => i.explainState === 'pending' || isLockedOut(i)).length;
 
 export function judgement(items: readonly ScanItem[]): Judgement {
   if (recommendedItems(items).length > 0) return 'judged';
-  const weighable = items.filter(i => i.status === 'present' && i.explainState !== 'local');
-  if (weighable.length === 0) return 'judged';
-  const share = (match: (i: ScanItem) => boolean) => weighable.filter(match).length / weighable.length;
-  if (share(i => i.explainState === 'unavailable' && i.explainReason === 'not-entitled') >= LOCKED_SHARE) return 'locked';
-  if (share(i => i.explainState === 'pending') >= LOOKING_SHARE) return 'looking';
-  return 'judged';
+  const all = weighable(items);
+  if (all.length === 0) return 'judged';
+  const locked = all.filter(isLockedOut).length;
+  const pending = all.filter(i => i.explainState === 'pending').length;
+  if ((locked + pending) / all.length < UNJUDGED_SHARE) return 'judged';
+  return locked > pending ? 'locked' : 'looking';
 }
 
 /** Some recommended item gives back memory or stops starting with the PC, so "slowing your PC down" is true of it. */

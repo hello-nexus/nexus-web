@@ -63,7 +63,7 @@ export function StatusHero({ model, compact, ago, onCleanup, onCheck, checking, 
       break;
     case 'looking':
       title = t('wingman.hero.looking.title');
-      sub = t('wingman.hero.looking.sub');
+      sub = t(pluralKey('wingman.hero.looking.sub', lang, model.unjudged), { count: fmt.format(model.unjudged) });
       break;
     case 'cleanedPartial':
       title = t('wingman.scan.cleanup.result.partial', { done: fmt.format(model.count), failed: fmt.format(model.failed) });

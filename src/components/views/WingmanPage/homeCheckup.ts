@@ -90,11 +90,3 @@ export function buildCheckup(findings: ScanFindings | null, inputs: Pick<HomeInp
   const rank = (r: CheckupRow) => (r.state === 'warn' ? 0 : r.id === 'apps' ? 1 : 2);
   return rows.sort((a, b) => rank(a) - rank(b));
 }
-
-/** Rows outside the scan that the hero counts as worth a look; an available update is not a worry about the PC. */
-export const watchCount = (rows: readonly CheckupRow[]): number =>
-  rows.filter(r => r.state === 'warn' && (r.id === 'temps' || r.id === 'stability' || r.id === 'drives')).length;
-
-/** A row outside the scan reads good, so "in good shape" rests on the PC itself; an up-to-date app is not evidence of that. */
-export const hasGoodSign = (rows: readonly CheckupRow[]): boolean =>
-  rows.some(r => r.state === 'good' && (r.id === 'temps' || r.id === 'stability' || r.id === 'drives'));

@@ -119,13 +119,20 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
     };
   }, []);
   // A first scan with nothing recommended has no report to review: viewing the scan is the review, so Home stops pointing at it.
+  // Judged on what the service reports, never on the temporary hide of a Keep still being written.
   const autoReviewed = useRef(false);
   useEffect(() => {
-    if (!findings || !findings.supported || findings.lastScanUtcMs === 0 || autoReviewed.current) return;
-    if (!firstScanPending(findings) || recommended.length > 0 || findings.activeCleanupJobId) return;
+    if (!loaded || !loaded.supported || loaded.lastScanUtcMs === 0 || autoReviewed.current) return;
+    if (!firstScanPending(loaded) || filterItems(loaded.items, 'cleanup').length > 0 || loaded.activeCleanupJobId) return;
     autoReviewed.current = true;
     void markFirstScanReviewed().then(() => refresh());
-  }, [findings, recommended, refresh]);
+  }, [loaded, refresh]);
+  // A kept item stays hidden until the service shows its mark (or it is gone), so a read that left earlier cannot bring it back.
+  useEffect(() => {
+    if (kept.size === 0 || !loaded) return;
+    const settled = [...kept].filter(key => { const item = loaded.items.find(i => i.key === key); return !item || item.mark !== undefined || item.status !== 'present'; });
+    if (settled.length > 0) setKept(prev => new Set([...prev].filter(k => !settled.includes(k))));
+  }, [kept, loaded]);
   // One clean-up job for the whole tab: the first-scan report and the list panel both run through it.
   const cleanup = useCleanupRun(findings?.activeCleanupJobId);
 
@@ -163,7 +170,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
     return <EmptyState icon={<ScanSearch size={32} />} title={t('wingman.scan.unsupported.title')} hint={t('wingman.scan.unsupported.hint')} />;
   }
 
-  const hero = buildHero({ source: 'ready', findings, running: run.running, progress: run.progress, watchCount: 0, hasGood: false, inputsReady: true, scope: 'scan', cleanup: cleanupOutcome(cleanup.job, cleanup.lost) });
+  const hero = buildHero({ findings, running: run.running, progress: run.progress, cleanup: cleanupOutcome(cleanup.job, cleanup.lost) })!;
 
   if (state === 'firstRun') {
     return (
@@ -203,10 +210,10 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
   const keepFromCleanup = (item: ScanItem) => {
     setKept(prev => new Set(prev).add(item.key));
     const release = () => setKept(prev => { const next = new Set(prev); next.delete(item.key); return next; });
+    const failed = () => { push({ title: t('wingman.scan.actionFailed') }); release(); };
     void putScanMark(item.key, 'known')
-      .then(ok => { if (!ok) push({ title: t('wingman.scan.actionFailed') }); return refresh(); })
-      .catch(() => { push({ title: t('wingman.scan.actionFailed') }); })
-      .finally(release);
+      .then(ok => { if (!ok) { failed(); return undefined; } return refresh(); })
+      .catch(failed);
   };
   const finishFirstReview = () => { void markFirstScanReviewed().then(() => refresh()); };
   const jobShown = cleanup.job !== null || cleanup.lost;
@@ -262,7 +269,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
                 };
               })}
             />
-            {jobShown && <CleanupJobView run={cleanup} names={names} onClose={closeJob} />}
+            {jobShown && <CleanupJobView run={cleanup} names={names} onClose={closeJob} hideSummary={hero.kind === 'cleanedPartial'} />}
             {!jobShown && active === 'cleanup' && (
               <CleanupPanel
                 items={recommended}
@@ -270,6 +277,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
                 firstScan={firstScanPending(findings)}
                 nowMs={now}
                 onKeep={keepFromCleanup}
+                scanBusy={run.running}
                 onSkip={() => { if (firstScanPending(findings)) finishFirstReview(); setFilter('attention'); }}
               />
             )}
