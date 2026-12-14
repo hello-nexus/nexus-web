@@ -1,4 +1,5 @@
 import { deleteService, fetchService, postService } from './service';
+import { exportPresetFile, importPresetFile } from './presetTransfer';
 
 /** One EQ preset: G HUB's own, Flat, or the user's. */
 export interface SpeakerEqPreset {
@@ -67,6 +68,12 @@ export const saveSpeakerPreset = (name: string, bands: number[]) =>
 
 export const deleteSpeakerPreset = (name: string) =>
   deleteService<SpeakerState>(`${BASE}/presets/${encodeURIComponent(name)}`);
+
+export const exportSpeakerPreset = (name: string) =>
+  exportPresetFile(`${BASE}/presets/${encodeURIComponent(name)}/export`, name);
+
+export const importSpeakerPreset = (file: File) =>
+  importPresetFile<SpeakerState>(`${BASE}/presets/import`, file);
 
 /** Plays a short sound from one channel; null when it could not play. */
 export const testSpeakerChannel = (channel: number) =>

@@ -1,6 +1,7 @@
 // Lighting API wrapper - authenticated fetch/post to the local service.
 
 import { fetchService, postService, deleteService, putService, authFetchWithStatus, resolveAuthWs } from './service';
+import { exportPresetFile, importPresetFile } from './presetTransfer';
 import { lianLiHubQuery } from './lianli';
 import { type DeviceGroup } from '../lib/deviceGroups';
 import { type DeviceStack } from '../lib/stackSlots';
@@ -691,6 +692,12 @@ export async function setLayoutPresetApps(id: string, apps: PresetApp[]): Promis
 
 export const activateLayoutPreset = (id: string) =>
   postService('/devices/lighting-devices/layout-presets/' + encodeURIComponent(id) + '/activate', {});
+
+export const exportLayoutPreset = (id: string, name: string) =>
+  exportPresetFile('/devices/lighting-devices/layout-presets/' + encodeURIComponent(id) + '/export', name);
+
+export const importLayoutPreset = (file: File) =>
+  importPresetFile<{ preset: LayoutPreset; activeId: string }>('/devices/lighting-devices/layout-presets/import', file);
 
 export const applyDeviceLayouts = (layouts: Record<string, DeviceLayoutDto>) =>
   postService('/devices/lighting-devices/layouts', { layouts });
