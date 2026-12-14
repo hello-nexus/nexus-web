@@ -790,7 +790,7 @@
   "devices.asiahorse-umbra.modeMergeHint": "모든 포트가 하나의 연속된 스트립으로 재생됩니다.",
   "devices.asiahorse-umbra.modeSync": "동기",
   "devices.asiahorse-umbra.modeSyncHint": "모든 포트가 같은 효과를 재생합니다.",
-  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra V2가 연결되지 않았습니다",
+  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra가 연결되지 않았습니다",
   "devices.asiahorse-umbra.order": "순서",
   "devices.asiahorse-umbra.port": "포트",
   "devices.asiahorse-umbra.portChip": "{port} ({leds})",

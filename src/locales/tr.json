@@ -790,7 +790,7 @@
   "devices.asiahorse-umbra.modeMergeHint": "Tüm bağlantı noktaları tek bir sürekli şerit gibi çalışır.",
   "devices.asiahorse-umbra.modeSync": "Eşzamanlı",
   "devices.asiahorse-umbra.modeSyncHint": "Tüm bağlantı noktaları aynı efekti oynatır.",
-  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra V2 bağlı değil",
+  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra bağlı değil",
   "devices.asiahorse-umbra.order": "Sıra",
   "devices.asiahorse-umbra.port": "Bağlantı noktası",
   "devices.asiahorse-umbra.portChip": "{port} ({leds})",

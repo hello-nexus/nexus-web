@@ -790,7 +790,7 @@
   "devices.asiahorse-umbra.modeMergeHint": "すべてのポートが 1 本の連続したストリップとして再生されます。",
   "devices.asiahorse-umbra.modeSync": "同期",
   "devices.asiahorse-umbra.modeSyncHint": "すべてのポートが同じエフェクトを再生します。",
-  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra V2 は接続されていません",
+  "devices.asiahorse-umbra.notConnected": "Asiahorse Umbra は接続されていません",
   "devices.asiahorse-umbra.order": "順序",
   "devices.asiahorse-umbra.port": "ポート",
   "devices.asiahorse-umbra.portChip": "{port}（{leds}）",
