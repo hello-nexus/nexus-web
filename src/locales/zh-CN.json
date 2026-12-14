@@ -7777,7 +7777,6 @@
   "wingman.usage.cost": "费用 {cost}",
   "wingman.usage.duration": "{seconds} 秒",
   "wingman.usage.tokens": "令牌 输入 {input},输出 {output}",
-  "wingman.widgets.allowed": "已允许",
   "wingman.widgets.approvalTitle": "{name} 正在等待你的批准",
   "wingman.widgets.approve": "批准",
   "wingman.widgets.approveAll": "全部批准",

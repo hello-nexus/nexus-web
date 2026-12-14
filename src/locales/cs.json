@@ -7854,7 +7854,6 @@
   "wingman.usage.cost": "Náklady {cost}",
   "wingman.usage.duration": "{seconds} s",
   "wingman.usage.tokens": "Tokeny: {input} vstup, {output} výstup",
-  "wingman.widgets.allowed": "Povoleno",
   "wingman.widgets.approvalTitle": "{name} čeká na vaše schválení",
   "wingman.widgets.approve": "Schválit",
   "wingman.widgets.approveAll": "Schválit vše",

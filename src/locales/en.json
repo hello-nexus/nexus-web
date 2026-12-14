@@ -7777,7 +7777,6 @@
   "wingman.usage.cost": "Cost {cost}",
   "wingman.usage.duration": "{seconds}s",
   "wingman.usage.tokens": "Tokens {input} in, {output} out",
-  "wingman.widgets.allowed": "Allowed",
   "wingman.widgets.approvalTitle": "{name} is waiting for your approval",
   "wingman.widgets.approve": "Approve",
   "wingman.widgets.approveAll": "Approve all",

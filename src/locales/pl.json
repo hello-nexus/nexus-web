@@ -7854,7 +7854,6 @@
   "wingman.usage.cost": "Koszt {cost}",
   "wingman.usage.duration": "{seconds} s",
   "wingman.usage.tokens": "Tokeny: {input} wejście, {output} wyjście",
-  "wingman.widgets.allowed": "Dozwolone",
   "wingman.widgets.approvalTitle": "{name} czeka na Twoje zatwierdzenie",
   "wingman.widgets.approve": "Zatwierdź",
   "wingman.widgets.approveAll": "Zatwierdź wszystko",

@@ -17,7 +17,6 @@ vi.mock('../../../api/wingmanWidgets', async (importActual) => ({
   ...(await importActual<typeof import('../../../api/wingmanWidgets')>()),
   fetchWingmanWidgets: vi.fn(),
   approveWingmanWidget: vi.fn(),
-  revokeWingmanWidget: vi.fn(),
   deleteWingmanWidget: vi.fn(),
   renameWingmanWidget: vi.fn(),
 }));
@@ -42,7 +41,7 @@ vi.mock('./WingmanWidgetPreview', () => ({
 }));
 
 import {
-  approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, renameWingmanWidget, revokeWingmanWidget, type WingmanWidget,
+  approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, renameWingmanWidget, type WingmanWidget,
 } from '../../../api/wingmanWidgets';
 import { CHAT_MIN_HEIGHT } from './widgetsWorkspace';
 import cardStyles from '../../common/Card/Card.module.scss';
@@ -431,15 +430,24 @@ describe('widgets workspace', () => {
     expect(screen.queryByText('wingman.widgets.identityWarning')).toBeNull();
   });
 
-  it('approves and revokes single entries from the selected list entry', async () => {
+  it('approves a single entry from the selected list entry, and the approved host leaves the list for good', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
     vi.mocked(approveWingmanWidget).mockResolvedValue(approvedAll);
-    vi.mocked(revokeWingmanWidget).mockResolvedValue(widget());
     render(<Harness />);
     fireEvent.click((await screen.findAllByRole('button', { name: 'wingman.widgets.approve' }))[0]);
     expect(approveWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'] });
-    fireEvent.click((await screen.findAllByRole('button', { name: 'wingman.widgets.revoke' }))[0]);
-    expect(revokeWingmanWidget).toHaveBeenCalledWith('local.wingman.weather', { hosts: ['api.open-meteo.com'] });
+    await waitFor(() => expect(screen.queryByText('api.open-meteo.com')).toBeNull());
+    expect(screen.queryByRole('button', { name: 'wingman.widgets.approve' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'wingman.widgets.revoke' })).toBeNull();
+    expect(screen.queryByText('wingman.widgets.allowed')).toBeNull();
+  });
+
+  it('drops the identity warning once nothing is left to approve', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget({ readsPcIdentity: true, approved: { hosts: ['api.open-meteo.com'] }, pending: { hosts: [] } })]);
+    render(<Harness />);
+    await screen.findByRole('region', { name: 'wingman.widgets.preview.label name=Weather' });
+    expect(screen.queryByText('wingman.widgets.identityWarning')).toBeNull();
+    expect(screen.queryByText('api.open-meteo.com')).toBeNull();
   });
 
   it('hands the selected widget to the screen picker from its Add button', async () => {

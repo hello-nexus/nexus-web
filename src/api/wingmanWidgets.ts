@@ -78,9 +78,6 @@ const widgetPath = (id: string) => `/wingman/widgets/${encodeURIComponent(id)}`;
 export const approveWingmanWidget = (id: string, grant: WingmanWidgetGrant) =>
   postService<WingmanWidget>(`${widgetPath(id)}/approve`, grant);
 
-export const revokeWingmanWidget = (id: string, grant: WingmanWidgetGrant) =>
-  postService<WingmanWidget>(`${widgetPath(id)}/revoke`, grant);
-
 export type WingmanRenameResult = { kind: 'ok' } | { kind: 'taken' } | { kind: 'failed' };
 
 /** The only field a user edits. 409 means the name is taken; any other refusal is a failure. */

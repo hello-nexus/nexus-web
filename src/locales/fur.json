@@ -7777,7 +7777,6 @@
   "wingman.usage.cost": "Cost {cost}",
   "wingman.usage.duration": "{seconds}s",
   "wingman.usage.tokens": "Token {input} in jentrade, {output} in jessude",
-  "wingman.widgets.allowed": "Permetût",
   "wingman.widgets.approvalTitle": "{name} al spiete la tô aprovazion",
   "wingman.widgets.approve": "Aprove",
   "wingman.widgets.approveAll": "Aprove dut",

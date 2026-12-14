@@ -7777,7 +7777,6 @@
   "wingman.usage.cost": "費用 {cost}",
   "wingman.usage.duration": "{seconds} 秒",
   "wingman.usage.tokens": "權杖 輸入 {input},輸出 {output}",
-  "wingman.widgets.allowed": "已允許",
   "wingman.widgets.approvalTitle": "{name} 正在等待你的核准",
   "wingman.widgets.approve": "核准",
   "wingman.widgets.approveAll": "全部核准",

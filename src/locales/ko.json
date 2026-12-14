@@ -7777,7 +7777,6 @@
   "wingman.usage.cost": "비용 {cost}",
   "wingman.usage.duration": "{seconds}초",
   "wingman.usage.tokens": "토큰 입력 {input}, 출력 {output}",
-  "wingman.widgets.allowed": "허용됨",
   "wingman.widgets.approvalTitle": "{name}이(가) 승인을 기다리고 있습니다",
   "wingman.widgets.approve": "승인",
   "wingman.widgets.approveAll": "모두 승인",

@@ -7777,7 +7777,6 @@
   "wingman.usage.cost": "Maliyet {cost}",
   "wingman.usage.duration": "{seconds} sn",
   "wingman.usage.tokens": "Token {input} giriş, {output} çıkış",
-  "wingman.widgets.allowed": "İzin verildi",
   "wingman.widgets.approvalTitle": "{name} onayınızı bekliyor",
   "wingman.widgets.approve": "Onayla",
   "wingman.widgets.approveAll": "Tümünü onayla",

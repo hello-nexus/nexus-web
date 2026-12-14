@@ -7777,7 +7777,6 @@
   "wingman.usage.cost": "コスト {cost}",
   "wingman.usage.duration": "{seconds} 秒",
   "wingman.usage.tokens": "トークン 入力 {input}、出力 {output}",
-  "wingman.widgets.allowed": "許可済み",
   "wingman.widgets.approvalTitle": "{name} は承認待ちです",
   "wingman.widgets.approve": "承認",
   "wingman.widgets.approveAll": "すべて承認",

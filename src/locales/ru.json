@@ -7854,7 +7854,6 @@
   "wingman.usage.cost": "Стоимость {cost}",
   "wingman.usage.duration": "{seconds} с",
   "wingman.usage.tokens": "Токены: {input} на входе, {output} на выходе",
-  "wingman.widgets.allowed": "Разрешено",
   "wingman.widgets.approvalTitle": "{name} ожидает вашего одобрения",
   "wingman.widgets.approve": "Одобрить",
   "wingman.widgets.approveAll": "Одобрить всё",
