@@ -929,6 +929,8 @@
   "devices.asus-ryujin-extreme.readings": "Anzeigewerte",
   "devices.asus-ryujin-extreme.rotation": "Drehung",
   "devices.asus-ryujin-extreme.rotationDegrees": "{n}°",
+  "devices.asus-ryujin-extreme.rotationDefault": "Standard",
+  "devices.asus-ryujin-extreme.rotationFlipped": "Gespiegelt",
   "devices.asus-ryujin-extreme.screenMode": "Bildschirminhalt",
   "devices.asus-ryujin-extreme.screenModeDefault": "Integrierte Animation",
   "devices.asus-ryujin-extreme.screenModeImage": "Bild oder GIF",

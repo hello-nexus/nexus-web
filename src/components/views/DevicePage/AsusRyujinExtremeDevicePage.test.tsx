@@ -229,9 +229,9 @@ describe('AsusRyujinExtremeDevicePage', () => {
     expect(ryujinModelTitle('white')).toBe('ROG Ryujin III White Edition');
     expect(ryujinModelTitle('extreme')).toBe('ROG Ryujin III Extreme');
     expect(screen.queryByRole('slider', { name: /brightnessAria/ })).toBeNull();
-    expect(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"0"\}/ })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"180"\}/ })).toHaveAttribute('aria-checked', 'false');
-    expect(screen.queryByRole('radio', { name: /rotationDegrees:\{"n":"90"\}/ })).toBeNull();
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.rotationDefault' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.rotationFlipped' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByRole('radio', { name: /rotationDegrees/ })).toBeNull();
     expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeMonitor' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeDefault' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeImage' })).toBeInTheDocument();
@@ -242,7 +242,7 @@ describe('AsusRyujinExtremeDevicePage', () => {
     expect(screen.getByRole('radio', { name: /themeOption:\{"n":"3"\}/ })).toBeInTheDocument();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"180"\}/ }));
+      fireEvent.click(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.rotationFlipped' }));
     });
     expect(mockSet).toHaveBeenCalledWith({ rotation: 180 });
 

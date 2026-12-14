@@ -929,6 +929,8 @@
   "devices.asus-ryujin-extreme.readings": "读数数量",
   "devices.asus-ryujin-extreme.rotation": "旋转",
   "devices.asus-ryujin-extreme.rotationDegrees": "{n}°",
+  "devices.asus-ryujin-extreme.rotationDefault": "默认",
+  "devices.asus-ryujin-extreme.rotationFlipped": "翻转",
   "devices.asus-ryujin-extreme.screenMode": "屏幕内容",
   "devices.asus-ryujin-extreme.screenModeDefault": "内置动画",
   "devices.asus-ryujin-extreme.screenModeImage": "图片或 GIF",

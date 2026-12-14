@@ -938,6 +938,8 @@
   "devices.asus-ryujin-extreme.readings": "Hodnoty",
   "devices.asus-ryujin-extreme.rotation": "Otočení",
   "devices.asus-ryujin-extreme.rotationDegrees": "{n}°",
+  "devices.asus-ryujin-extreme.rotationDefault": "Výchozí",
+  "devices.asus-ryujin-extreme.rotationFlipped": "Převráceno",
   "devices.asus-ryujin-extreme.screenMode": "Obsah obrazovky",
   "devices.asus-ryujin-extreme.screenModeDefault": "Vestavěná animace",
   "devices.asus-ryujin-extreme.screenModeImage": "Obrázek nebo GIF",

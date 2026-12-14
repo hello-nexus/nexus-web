@@ -222,7 +222,9 @@ export function AsusRyujinExtremeDevicePage({ initialModel }: AsusRyujinExtremeD
               activeKey={String(state?.rotation ?? '')}
               options={rotationOptions.map(r => ({
                 key: String(r),
-                label: t('devices.asus-ryujin-extreme.rotationDegrees', { n: localizeNumbers(String(r), numberFormat) }),
+                label: ryujin2
+                  ? t(r === 180 ? 'devices.asus-ryujin-extreme.rotationFlipped' : 'devices.asus-ryujin-extreme.rotationDefault')
+                  : t('devices.asus-ryujin-extreme.rotationDegrees', { n: localizeNumbers(String(r), numberFormat) }),
                 disabled: !ready,
               }))}
               onChange={key => {
