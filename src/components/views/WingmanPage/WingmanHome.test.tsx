@@ -122,7 +122,7 @@ describe('WingmanHome examples', () => {
     for (const group of ['analyze', 'report', 'build', 'tune']) {
       expect(screen.getByRole('group', { name: `wingman.home.group.${group}` })).toBeInTheDocument();
     }
-    expect(within(screen.getByRole('group', { name: 'wingman.home.group.tune' })).getAllByRole('button')).toHaveLength(3);
+    expect(within(screen.getByRole('group', { name: 'wingman.home.group.tune' })).getAllByRole('button')).toHaveLength(4);
     expect(within(screen.getByRole('group', { name: 'wingman.home.group.analyze' })).getAllByRole('button')).toHaveLength(7);
   });
 
@@ -142,8 +142,7 @@ describe('WingmanHome examples', () => {
     expect(screen.getByRole('button', { name: 'wingman.home.example.appCpu {"app":"Chrome"}' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'wingman.home.example.hot {"part":"GPU"}' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'wingman.home.example.gamePerf {"game":"Halo"}' })).toBeInTheDocument();
-    // The lighting-to-game examples are gated until the service tools exist.
-    expect(screen.queryByRole('button', { name: /wingman\.home\.example\.lightingGame/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'wingman.home.example.lightingGame {"game":"Halo"}' })).toBeInTheDocument();
   });
 
   it('shortens a long name in the example label but sends the full name', () => {

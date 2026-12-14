@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BrushCleaning, CircleMinus, CirclePlus, Flag, ScanSearch } from 'lucide-react';
 import { ChipGroup } from '../../../common/ChipGroup/ChipGroup';
 import { Button } from '../../../common/Button/Button';
@@ -21,7 +21,7 @@ import {
   changesFor, codeLine, defaultScanFilter, filterItems, firstScanPending, formatDisk, formatMemory, reclaimableTotals, SCAN_FILTERS, scanCounts, scanPanelState, sortItems, type ScanFilter,
 } from './scanUtils';
 import { useCleanupRun } from './useCleanupRun';
-import { readScanView, scrollParent, writeScanView } from './scanViewMemory';
+import { clearScanIntent, peekScanIntent, readScanView, scrollParent, writeScanView } from './scanViewMemory';
 import { useScanFindings, useScanRun } from './useScanFindings';
 import styles from './Scan.module.scss';
 
@@ -36,15 +36,20 @@ interface ScanTabProps {
   onAsk: (prompt: string) => void;
   /** Clock for "new"; the time the tab opened unless a test pins it. */
   nowMs?: number;
+  /** What stands in the way of asking Wingman (its gate or enable prompt); shown in the row in place of an answer. */
+  askBlocked?: ReactNode;
+  /** Another ask is running, so a row cannot start its own. */
+  askBusy?: boolean;
 }
 
 /** The Scan tab: what runs on this PC, what Wingman thinks of it, and the choices the user has. */
-export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
+export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: ScanTabProps) {
   const { t, language } = useTranslation();
   const { push } = useToastSafe();
   const { load, refresh } = useScanFindings(serviceOnline);
   const run = useScanRun(serviceOnline && load.kind === 'ok' && load.data.supported, refresh);
   const [saved] = useState(readScanView);
+  const [intent] = useState(peekScanIntent);
   const [view, setView] = useState<ScanView>(saved?.view ?? 'findings');
   // Null until the findings arrive: the first chip is picked from what the scan found, then left to the user.
   const [filter, setFilter] = useState<ScanFilter | null>(saved?.filter ?? null);
@@ -56,24 +61,39 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
 
   const findings: ScanFindings | null = load.kind === 'ok' ? load.data : null;
   const counts = useMemo(() => (findings ? scanCounts(findings) : null), [findings]);
+  const recommended = useMemo(() => (findings ? filterItems(findings.items, 'cleanup') : []), [findings]);
   const names = useMemo(() => new Map((findings?.items ?? []).map(i => [i.key, i.name])), [findings]);
   useEffect(() => {
     if (filter === null && findings && findings.supported && findings.lastScanUtcMs > 0) setFilter(defaultScanFilter(findings));
   }, [filter, findings]);
   // Remember the view, chip and scroll on the way out, and put the scroll back once the content is on screen.
   const tabRef = useRef<HTMLDivElement>(null);
-  const live = useRef({ view, filter });
-  live.current = { view, filter };
+  const live = useRef({ view, filter, lastScanUtcMs: saved?.lastScanUtcMs ?? 0 });
+  live.current = { view, filter, lastScanUtcMs: findings?.lastScanUtcMs ?? live.current.lastScanUtcMs };
   const restored = useRef(false);
+  const scrollTop = useRef(saved?.scrollTop ?? 0);
   const ready = load.kind === 'ok';
   useLayoutEffect(() => {
     if (!ready || restored.current) return;
     restored.current = true;
+    clearScanIntent();
+    // Opening from the Home card asks for Debloat and beats the remembered view; a newer scan makes the remembered view stale.
+    if (intent === 'debloat' && findings && recommended.length > 0) {
+      setView('findings');
+      setFilter('cleanup');
+      scrollTop.current = 0;
+      return;
+    }
+    if (saved && findings && saved.lastScanUtcMs !== findings.lastScanUtcMs) {
+      setView('findings');
+      setFilter(null);
+      scrollTop.current = 0;
+      return;
+    }
     const parent = scrollParent(tabRef.current);
     if (saved && parent) parent.scrollTop = saved.scrollTop;
-  }, [ready, saved]);
+  }, [ready, saved, intent, findings, recommended]);
   // Scroll events do not bubble, and the scroller is gone by unmount, so the position is tracked as it changes.
-  const scrollTop = useRef(saved?.scrollTop ?? 0);
   useEffect(() => {
     const onScroll = (e: Event) => {
       const target = e.target;
@@ -85,6 +105,14 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
       writeScanView({ ...live.current, scrollTop: scrollTop.current });
     };
   }, []);
+  // A first scan with nothing recommended has no report to review: viewing the scan is the review, so Home stops pointing at it.
+  const autoReviewed = useRef(false);
+  useEffect(() => {
+    if (!findings || !findings.supported || findings.lastScanUtcMs === 0 || autoReviewed.current) return;
+    if (!firstScanPending(findings) || recommended.length > 0 || findings.activeCleanupJobId) return;
+    autoReviewed.current = true;
+    void markFirstScanReviewed().then(() => refresh());
+  }, [findings, recommended, refresh]);
   // One clean-up job for the whole tab: the first-scan report and the list panel both run through it.
   const cleanup = useCleanupRun(findings?.activeCleanupJobId);
 
@@ -170,7 +198,6 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
     if (firstScanPending(findings)) finishFirstReview();
     else void refresh();
   };
-  const recommended = filterItems(findings.items, 'cleanup');
   const debloatShown = recommended.length > 0 || jobShown;
   // Debloat leaves the row once nothing is recommended any more; the row then falls back to what needs attention.
   const picked = filter ?? defaultScanFilter(findings);
@@ -274,6 +301,8 @@ export function ScanTab({ serviceOnline, onAsk, nowMs }: ScanTabProps) {
                       waiting={waiting.has(item.key)}
                       waitingSince={waiting.get(item.key)?.known ? waiting.get(item.key)?.since : undefined}
                       actions={actions}
+                      askBlocked={askBlocked}
+                      askBusy={askBusy}
                     />
                   ))}
                 </ul>

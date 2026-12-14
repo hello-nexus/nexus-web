@@ -71,7 +71,7 @@ describe('homeExamples', () => {
     expect(keys.find(e => e.id === 'appCpu')).toMatchObject({ key: 'wingman.home.example.appCpu', params: { app: 'Chrome' } });
     expect(keys.find(e => e.id === 'hot')).toMatchObject({ params: { part: 'GPU' } });
     expect(keys.find(e => e.id === 'gamePerf')).toMatchObject({ params: { game: 'Doom' } });
-    expect(keys.some(e => e.id.startsWith('lightingGame'))).toBe(false);
+    expect(keys.find(e => e.id === 'lightingGame')).toMatchObject({ params: { game: 'Doom' } });
   });
   it('falls back to a general prompt, with no params, when it knows nothing', () => {
     const examples = homeExamples(none);

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Check, ChevronDown, ChevronRight, Ellipsis, MessageSquare, Power, Trash2, Undo2 } from 'lucide-react';
 import { Badge } from '../../../common/Badge/Badge';
 import { Button } from '../../../common/Button/Button';
@@ -50,14 +50,24 @@ interface ScanRowProps {
   /** When the uninstaller was launched, if this page launched it. */
   waitingSince?: number;
   actions: ScanRowActions;
+  /** What stands in the way of asking Wingman (its gate or enable prompt); shown in place of an answer. */
+  askBlocked?: ReactNode;
+  /** Another ask is running, so this row cannot start its own. */
+  askBusy?: boolean;
 }
 
 /** One finding: what it is, the facts measured on this PC, and the choices the user has. Names are community text and render as plain nodes. */
-export function ScanRow({ item, changes, names, fresh, nowMs, busy, waiting, waitingSince, actions }: ScanRowProps) {
+export function ScanRow({ item, changes, names, fresh, nowMs, busy, waiting, waitingSince, actions, askBlocked, askBusy }: ScanRowProps) {
   const { t, language } = useTranslation();
   const [open, setOpen] = useState(false);
   const asker = useWingmanAsk();
-  const asked = asker.state !== 'idle';
+  const [gateShown, setGateShown] = useState(false);
+  const asked = asker.state !== 'idle' || gateShown;
+  // Ask follows the chat's rules: a blocked Wingman shows its own gate or enable prompt, and one ask runs at a time.
+  const startAsk = () => {
+    if (askBlocked) { setGateShown(true); return; }
+    void asker.ask(t('wingman.scan.askPrompt', { name: item.name }));
+  };
   const [confirm, setConfirm] = useState<'uninstall' | 'startupOff' | null>(null);
   const reasons = flagReasons(item);
   const present = item.status === 'present';
@@ -79,6 +89,16 @@ export function ScanRow({ item, changes, names, fresh, nowMs, busy, waiting, wai
   const toggleStartup = canToggleStartup(item);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuAnchor = useRef<HTMLSpanElement>(null);
+  // Arrow keys move between the menu items; Escape and outside presses close it through the popover.
+  const moveInMenu = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+    if (buttons.length === 0) return;
+    e.preventDefault();
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const next = e.key === 'ArrowDown' ? (at + 1) % buttons.length : at <= 0 ? buttons.length - 1 : at - 1;
+    buttons[next]?.focus();
+  };
   const uninstallable = canUninstall(item) && !waiting;
   const runUninstall = () => setConfirm('uninstall');
   const runStartup = () => (item.startupEnabled ? setConfirm('startupOff') : actions.setStartup(item, true));
@@ -113,7 +133,7 @@ export function ScanRow({ item, changes, names, fresh, nowMs, busy, waiting, wai
       <div className={styles.rowBody}>
         <p className={styles.what}>{what}</p>
         <div className={styles.actions}>
-          <Button size="sm" icon={<WingmanIcon size={14} />} disabled={asker.state === 'loading'} onClick={() => { void asker.ask(t('wingman.scan.askPrompt', { name: item.name })); }}>{t('wingman.scan.action.ask')}</Button>
+          <Button size="sm" icon={<WingmanIcon size={14} />} disabled={asker.state === 'loading' || (askBusy === true && !askBlocked)} onClick={startAsk}>{t('wingman.scan.action.ask')}</Button>
           {waiting && canUninstall(item) && (
             <span className={styles.startup}><Spinner size={14} />{waitingSince ? t('wingman.scan.uninstall.waitingSince', { time: new Intl.DateTimeFormat(language, { timeStyle: 'short' }).format(new Date(waitingSince)) }) : t('wingman.scan.uninstall.waiting')}</span>
           )}
@@ -128,8 +148,8 @@ export function ScanRow({ item, changes, names, fresh, nowMs, busy, waiting, wai
               <HoverTooltip body={t('wingman.scan.action.more')}>
                 <Button size="sm" icon={<Ellipsis size={14} />} aria-label={t('wingman.scan.action.more')} aria-expanded={menuOpen} onClick={() => setMenuOpen(o => !o)} />
               </HoverTooltip>
-              <Popover open={menuOpen} onClose={() => setMenuOpen(false)} anchorRef={menuAnchor} placement="bottom-end" role="menu" ariaLabel={t('wingman.scan.action.more')} portal>
-                <div className={styles.menu}>
+              <Popover open={menuOpen} onClose={() => setMenuOpen(false)} anchorRef={menuAnchor} placement="bottom-end" role="menu" ariaLabel={t('wingman.scan.action.more')} portal manageFocus>
+                <div className={styles.menu} onKeyDown={moveInMenu}>
                   {menuItems.map(m => (
                     <button key={m.id} type="button" role="menuitem" className={styles.menuItem} disabled={busy} onClick={() => { setMenuOpen(false); m.run(); }}>
                       {m.icon}{m.label}
@@ -145,6 +165,7 @@ export function ScanRow({ item, changes, names, fresh, nowMs, busy, waiting, wai
       {item.neededByGames && <p className={styles.note}>{t('wingman.scan.reason.neededByGames')}</p>}
       {asked && (
         <div className={styles.answer} aria-live="polite">
+          {gateShown && askBlocked}
           {asker.state === 'loading' && <p className={styles.note}><Spinner size={14} /> {t('wingman.scan.ask.loading')}</p>}
           {asker.state === 'success' && asker.exchange && !asker.exchange.error && asker.exchange.answer && <WingmanMarkdown text={asker.exchange.answer} />}
           {(asker.state === 'success' && (!asker.exchange || !!asker.exchange.error || !asker.exchange.answer)) && <Notice tone="critical" role="alert">{t('wingman.scan.ask.error')}</Notice>}
@@ -153,7 +174,7 @@ export function ScanRow({ item, changes, names, fresh, nowMs, busy, waiting, wai
           {asker.state !== 'loading' && (
             <div className={styles.actions}>
               {asker.state === 'success' && <Button size="sm" icon={<MessageSquare size={14} />} onClick={() => actions.continueInChat(item)}>{t('wingman.scan.ask.continue')}</Button>}
-              <Button size="sm" onClick={asker.reset}>{t('wingman.scan.ask.dismiss')}</Button>
+              <Button size="sm" onClick={() => { setGateShown(false); asker.reset(); }}>{t('wingman.scan.ask.dismiss')}</Button>
             </div>
           )}
         </div>

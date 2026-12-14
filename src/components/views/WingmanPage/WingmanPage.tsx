@@ -43,6 +43,7 @@ import { WingmanCloudUsageSummary } from './WingmanCloudNotice';
 import { WingmanCloudGate } from './WingmanCloudGate';
 import { WingmanHome } from './WingmanHome';
 import { ScanTab } from './scan/ScanTab';
+import { requestScanIntent } from './scan/scanViewMemory';
 import type { HomeExampleGroup } from './homeSummary';
 import { useRefreshOnBillingChange, useWingmanCloud } from '../../../hooks/useWingmanCloud';
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
@@ -147,8 +148,9 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const [focusRequest, setFocusRequest] = useState(0);
   const { select: selectInWorkspace } = workspace;
   useEffect(() => {
-    const { tab: routedTab, widgetId } = parseWingmanSubtab(routeTab);
-    if (!routedTab) return;
+    const { tab: parsedTab, widgetId } = parseWingmanSubtab(routeTab);
+    // No subtab is the landing state (the sidebar entry): Home, so a later tab change and Back return to it.
+    const routedTab = parsedTab ?? 'home';
     if (routedTab === 'home') { setScanOpen(false); setLeftHome(false); return; }
     setScanOpen(routedTab === 'scan');
     if (routedTab !== 'scan') setTab(routedTab);
@@ -158,6 +160,13 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
       setFocusRequest(n => n + 1);
     }
   }, [routeTab, selectInWorkspace]);
+  // The one way to change tabs: the view and the route move together, so Back always lands where the user was.
+  const goTab = (key: 'home' | 'scan' | 'chat' | 'widgets') => {
+    setLeftHome(key !== 'home');
+    setScanOpen(key === 'scan');
+    if (key === 'chat' || key === 'widgets') setTab(key);
+    onTabChange?.(key);
+  };
   const tabsSlot = usePageTabsSlot();
   const fullscreen = useIsFullscreen();
   // A cancel is on its way; the Stop button holds until the ask returns its stopped exchange.
@@ -332,24 +341,20 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
 
   // A Home example opens the tab it belongs to and sends its prompt there: Build goes through the widget flow.
   const runHomePrompt = (prompt: string, group: HomeExampleGroup) => {
-    setLeftHome(true);
     if (group === 'build') {
-      setTab('widgets');
+      goTab('widgets');
       void submitWidgets(prompt, null, false);
     } else {
-      setTab('chat');
+      goTab('chat');
       void send(prompt);
     }
   };
 
   // Ask Wingman on a scan row: the question waits in the chat box for the user to send or reword.
   const askAboutItem = (prompt: string) => {
-    setScanOpen(false);
-    setLeftHome(true);
-    setTab('chat');
-    if (prompt) editDraft('chat', prompt);
     // A history entry, so Back returns to the Scan tab the question came from.
-    onTabChange?.('chat');
+    goTab('chat');
+    if (prompt) editDraft('chat', prompt);
   };
 
   const clearStream = async () => {
@@ -471,12 +476,16 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   };
 
   const switchTab = (key: string) => {
-    setLeftHome(key !== 'home');
-    setScanOpen(key === 'scan');
-    if (key !== 'home' && key !== 'scan') setTab(key === 'widgets' ? 'widgets' : 'chat');
+    goTab(key === 'home' || key === 'scan' || key === 'widgets' ? key : 'chat');
     setDrawerOpen(false);
-    onTabChange?.(key);
   };
+
+  // What stands in the way of an ask: the Wingman Pro gate, the off switch with its CTA, or the generic unavailable line.
+  const blockedNotice = cloudBlocked
+            ? <WingmanCloudGate unavailable={cloudBlocked} onOpenBilling={cloud.canOpenBilling && onOpenBilling ? () => { markWingmanProIntent(); onOpenBilling(); } : undefined} onSubscribeStart={markWingmanProIntent} onSubscribeFailed={clearWingmanProIntent} onOpenSettings={onOpenSettings} />
+            : unavailable && status?.enabled === false
+              ? <Notice tone="warning" role="status" actions={<Button size="sm" tone="accent" onClick={() => { void ensureEnabled(); }}>{t('wingman.turnOn')}</Button>}>{t('wingman.off')}</Notice>
+              : unavailable ? <Notice tone="warning" role="status">{t('wingman.unavailable')}</Notice> : undefined;
 
   if (!serviceOnline) {
     return (
@@ -568,17 +577,13 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
       ) : homeTab ? (
         <WingmanHome
           serviceOnline={serviceOnline}
-          blocked={cloudBlocked
-            ? <WingmanCloudGate unavailable={cloudBlocked} onOpenBilling={cloud.canOpenBilling && onOpenBilling ? () => { markWingmanProIntent(); onOpenBilling(); } : undefined} onSubscribeStart={markWingmanProIntent} onSubscribeFailed={clearWingmanProIntent} onOpenSettings={onOpenSettings} />
-            : unavailable && status?.enabled === false
-              ? <Notice tone="warning" role="status" actions={<Button size="sm" tone="accent" onClick={() => { void ensureEnabled(); }}>{t('wingman.turnOn')}</Button>}>{t('wingman.off')}</Notice>
-              : unavailable ? <Notice tone="warning" role="status">{t('wingman.unavailable')}</Notice> : undefined}
+          blocked={blockedNotice}
           disabled={interactionBlocked}
           onRun={runHomePrompt}
-          onOpenScan={() => switchTab('scan')}
+          onOpenScan={() => { requestScanIntent('debloat'); goTab('scan'); }}
         />
       ) : scanTab ? (
-        <ScanTab serviceOnline={serviceOnline} onAsk={askAboutItem} />
+        <ScanTab serviceOnline={serviceOnline} onAsk={askAboutItem} askBlocked={blockedNotice} askBusy={asking || activity.active > 0} />
       ) : (
         <div className={styles.body}>
           <div

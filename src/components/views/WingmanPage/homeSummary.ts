@@ -67,9 +67,6 @@ export interface HomeExampleContext {
   topGame: string | null;
 }
 
-/** The lighting-to-game prompts wait for the service tools that make them work; flip this to show them. */
-const LIGHTING_GAME_EXAMPLES_ENABLED = false;
-
 /** The one-click prompts, grouped. A prompt names the busiest app, hottest part or most played game when known. */
 export function homeExamples(ctx: HomeExampleContext): HomeExample[] {
   const grounded = (id: string, group: HomeExampleGroup, value: string | null, param: string): HomeExample =>
@@ -95,7 +92,7 @@ export function homeExamples(ctx: HomeExampleContext): HomeExample[] {
     plain('quieter', 'tune'),
     plain('coolerWhenHot', 'tune'),
     plain('scanStartup', 'tune'),
-    ...(LIGHTING_GAME_EXAMPLES_ENABLED ? [grounded('lightingGame', 'tune', ctx.topGame, 'game')] : []),
+    grounded('lightingGame', 'tune', ctx.topGame, 'game'),
   ];
 }
 

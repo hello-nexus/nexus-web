@@ -1,10 +1,10 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScanFindings, ScanFindingsResult } from '../../../../api/wingmanScan';
 import { FIXTURE_FINDINGS, SCAN_NOW } from './scanFixtures';
 import { ScanTab } from './ScanTab';
 import { forgetCleanupJob } from './useCleanupRun';
-import { clearScanView } from './scanViewMemory';
+import { clearScanIntent, clearScanView, requestScanIntent, writeScanView } from './scanViewMemory';
 
 vi.mock('../../../../lib/i18n', () => ({
   useTranslation: () => ({
@@ -31,7 +31,7 @@ vi.mock('../../../../api/wingman', () => ask);
 
 const serve = (result: ScanFindingsResult) => api.fetchScanFindings.mockResolvedValue(result);
 const ok = (data: ScanFindings = FIXTURE_FINDINGS): ScanFindingsResult => ({ kind: 'ok', data });
-const renderTab = (onAsk = vi.fn()) => render(<ScanTab serviceOnline nowMs={SCAN_NOW} onAsk={onAsk} />);
+const renderTab = (onAsk = vi.fn(), extra: Partial<React.ComponentProps<typeof ScanTab>> = {}) => render(<ScanTab serviceOnline nowMs={SCAN_NOW} onAsk={onAsk} {...extra} />);
 const row = (name: string) => screen.getByRole('listitem', { name });
 /** Opens the row's More menu and returns the menu item by name; the secondary actions live there. */
 const menuItem = (name: string, item: string) => {
@@ -42,6 +42,7 @@ const menuItem = (name: string, item: string) => {
 beforeEach(() => {
   forgetCleanupJob();
   clearScanView();
+  clearScanIntent();
   ask.askWingman.mockReset();
   Object.values(api).forEach(fn => fn.mockReset());
   api.fetchScanStatus.mockResolvedValue({ running: false });
@@ -248,6 +249,17 @@ describe('ScanTab actions', () => {
     expect(within(row('HikCentral Lite')).queryByRole('button', { name: 'wingman.scan.ask.continue' })).toBeNull();
   });
 
+  it('shows the chat gate in the row instead of asking when Wingman is blocked, and holds Ask while another ask runs', async () => {
+    renderTab(vi.fn(), { askBlocked: <p>gate-notice</p> });
+    await screen.findByRole('listitem', { name: 'HikCentral Lite' });
+    fireEvent.click(within(row('HikCentral Lite')).getByRole('button', { name: 'wingman.scan.action.ask' }));
+    expect(within(row('HikCentral Lite')).getByText('gate-notice')).toBeInTheDocument();
+    expect(ask.askWingman).not.toHaveBeenCalled();
+    cleanup();
+    renderTab(vi.fn(), { askBusy: true });
+    expect(await within(await screen.findByRole('listitem', { name: 'HikCentral Lite' })).findByRole('button', { name: 'wingman.scan.action.ask' })).toBeDisabled();
+  });
+
   it('offers one mark action that writes the known mark', async () => {
     renderTab();
     await screen.findByRole('listitem', { name: 'HikCentral Lite' });
@@ -380,6 +392,41 @@ describe('ScanTab first-scan report and clean-up', () => {
     expect(razer.getByRole('img', { name: 'wingman.scan.reason.neededByGames' })).toBeInTheDocument();
     expect(razer.queryByRole('button', { name: 'wingman.scan.action.uninstall' })).toBeNull();
     expect(razer.queryByRole('switch')).toBeNull();
+  });
+});
+
+describe('ScanTab review and remembered view', () => {
+  it('marks a first scan with nothing recommended as reviewed once it is viewed, so Home stops pointing at it', async () => {
+    const none = { ...FIXTURE_FINDINGS, firstScan: { completedUtcMs: 1, reviewed: false }, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined })) };
+    serve(ok(none));
+    renderTab();
+    await waitFor(() => expect(api.markFirstScanReviewed).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not mark it reviewed while something is recommended', async () => {
+    serve(ok({ ...FIXTURE_FINDINGS, firstScan: { completedUtcMs: 1, reviewed: false } }));
+    renderTab();
+    await screen.findByText('wingman.scan.flaggedHelp');
+    expect(api.markFirstScanReviewed).not.toHaveBeenCalled();
+  });
+
+  it('drops a remembered view from an older scan', async () => {
+    writeScanView({ view: 'marked', filter: 'all', scrollTop: 50, lastScanUtcMs: 1 });
+    renderTab();
+    expect(await screen.findByRole('radio', { name: /wingman\.scan\.filter\.attention/ })).toBeChecked();
+  });
+
+  it('opens on Debloat from the Home card even when another view was remembered', async () => {
+    writeScanView({ view: 'findings', filter: 'all', scrollTop: 0, lastScanUtcMs: FIXTURE_FINDINGS.lastScanUtcMs });
+    requestScanIntent('debloat');
+    renderTab();
+    await waitFor(() => expect(screen.getByRole('radio', { name: /wingman\.scan\.filter\.cleanup/ })).toBeChecked());
+  });
+
+  it('keeps a remembered view from the same scan', async () => {
+    writeScanView({ view: 'findings', filter: 'all', scrollTop: 0, lastScanUtcMs: FIXTURE_FINDINGS.lastScanUtcMs });
+    renderTab();
+    expect(await screen.findByRole('radio', { name: /wingman\.scan\.filter\.all/ })).toBeChecked();
   });
 });
 

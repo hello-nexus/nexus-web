@@ -1,5 +1,5 @@
 import classNames from 'classnames';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import { pluralKey } from '../../../lib/pluralKey';
 import type { Language } from '../../../lib/settings';
@@ -29,8 +29,6 @@ const TILE_ICONS: Record<HandledTileId, LucideIcon> = {
   fans: Fan, guard: Thermometer, focus: BellOff, setup: RotateCcw, updates: Download, alerts: Bell,
 };
 
-/** Past this many characters an example row may be cut by the width, so its full text goes on hover. */
-const EXAMPLE_FIT_CHARS = 60;
 const GROUPS: HomeExampleGroup[] = ['analyze', 'report', 'build', 'tune'];
 
 interface WingmanHomeProps {
@@ -44,6 +42,30 @@ interface WingmanHomeProps {
   onOpenScan?: () => void;
 }
 
+/** One example as a single-line row. The full sentence is on hover only when the row actually cuts it (or a long name was shortened). */
+function ExampleRow({ label, full, disabled, onRun }: { label: string; full: string; disabled: boolean; onRun: () => void }) {
+  const textRef = useRef<HTMLSpanElement>(null);
+  const [cut, setCut] = useState(false);
+  useEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    const measure = () => setCut(el.scrollWidth > el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [label]);
+  return (
+    <HoverTooltip body={cut || label !== full ? full : undefined}>
+      <button type="button" className={styles.example} disabled={disabled} onClick={onRun}>
+        <span ref={textRef} className={styles.exampleText}>{label}</span>
+        <ChevronRight size={14} className={styles.exampleChevron} aria-hidden />
+      </button>
+    </HoverTooltip>
+  );
+}
+
 /** Wingman Pro landing tab: findings read from this PC with no AI call, then one-click prompts. */
 export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenScan }: WingmanHomeProps) {
   const { t, language } = useTranslation();
@@ -53,6 +75,7 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
   const handledInputs = useHandledEvents(serviceOnline);
   const [days, setDays] = useState<HandledRange>(7);
   const [handledOpen, setHandledOpen] = useState(false);
+  const heroId = useId();
   const { load: scan } = useScanFindings(serviceOnline);
 
   const fmt = useMemo(() => makeHomeFormat(language, monitoringTempUnit, dateFormat), [language, monitoringTempUnit, dateFormat]);
@@ -119,13 +142,14 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
             role={onOpenScan ? 'button' : undefined}
             tabIndex={onOpenScan ? 0 : undefined}
             aria-label={onOpenScan ? t('wingman.home.scan.title') : undefined}
+            aria-describedby={onOpenScan ? heroId : undefined}
             onClick={onOpenScan}
             onKeyDown={onOpenScan ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenScan(); } } : undefined}
           >
             <div className={styles.heroRow}>
               <ScanSearch className={styles.heroIcon} size={36} aria-hidden />
               <div className={styles.heroText}>
-                <p className={styles.hero}>{reclaimLead ?? scannedLine}</p>
+                <p id={heroId} className={styles.hero}>{reclaimLead ?? scannedLine}</p>
                 {reclaimLead && <p className={styles.heroSub}>{scannedLine}</p>}
                 {(scanFacts.reclaimedMemMb !== null || scanFacts.reclaimedDiskMb !== null) && (
                   <p className={styles.heroSub}>{reclaimedLine}</p>
@@ -278,22 +302,11 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
           <div key={group} className={styles.group} role="group" aria-label={t(`wingman.home.group.${group}`)}>
             <span className={styles.groupLabel}>{t(`wingman.home.group.${group}`)}</span>
             <ul className={styles.examples}>
-              {examples.filter(e => e.group === group).map(e => {
-                const label = t(e.key, shortenNameParams(e.params));
-                const full = t(e.key, e.params);
-                const button = (
-                  <button type="button" className={styles.example} disabled={disabled} onClick={() => onRun(full, group)}>
-                    <span className={styles.exampleText}>{label}</span>
-                    <ChevronRight size={14} className={styles.exampleChevron} aria-hidden />
-                  </button>
-                );
-                // One line per example: the full sentence is on hover when the row may cut it.
-                return (
-                  <li key={e.id}>
-                    {label === full && full.length <= EXAMPLE_FIT_CHARS ? button : <HoverTooltip body={full}>{button}</HoverTooltip>}
-                  </li>
-                );
-              })}
+              {examples.filter(e => e.group === group).map(e => (
+                <li key={e.id}>
+                  <ExampleRow label={t(e.key, shortenNameParams(e.params))} full={t(e.key, e.params)} disabled={disabled} onRun={() => onRun(t(e.key, e.params), group)} />
+                </li>
+              ))}
             </ul>
           </div>
         ))}

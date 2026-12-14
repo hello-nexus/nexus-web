@@ -16,7 +16,7 @@ interface ScanMarkedProps {
   onNote: (item: ScanItem, note: string) => void;
 }
 
-/** Everything the user marked marked OK, with its note: the one place to take a mark back. */
+/** Everything the user marked as OK, with its note: the one place to take a mark back. */
 export function ScanMarked({ items, busy, onUnmark, onNote }: ScanMarkedProps) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState<ScanItem | null>(null);

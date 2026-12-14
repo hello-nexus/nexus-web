@@ -1393,5 +1393,18 @@ describe('WingmanPage', () => {
       fireEvent.click(screen.getByRole('tab', { name: /wingman\.home\.tab/ }));
       expect(onTabChange).toHaveBeenLastCalledWith('home');
     });
+
+    it('treats no subtab as Home, so Back from a tab change returns to it', async () => {
+      cloud.state = { selected: true, usage: null, unavailable: null };
+      const onTabChange = vi.fn();
+      const { rerender } = render(<WingmanPage serviceOnline tab={null} onTabChange={onTabChange} />);
+      fireEvent.click(await screen.findByRole('tab', { name: /wingman\.scan\.tab/ }));
+      expect(onTabChange).toHaveBeenLastCalledWith('scan');
+      rerender(<WingmanPage serviceOnline tab="scan" onTabChange={onTabChange} />);
+      expect(await screen.findByRole('button', { name: 'scan-stub' })).toBeInTheDocument();
+      rerender(<WingmanPage serviceOnline tab={null} onTabChange={onTabChange} />);
+      expect(screen.queryByRole('button', { name: 'scan-stub' })).toBeNull();
+      expect(screen.getByRole('tab', { name: /wingman\.home\.tab/ })).toHaveAttribute('aria-selected', 'true');
+    });
   });
 });
