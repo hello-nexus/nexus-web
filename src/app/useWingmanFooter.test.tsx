@@ -130,4 +130,29 @@ describe('useWingmanFooter', () => {
     rerender({ active: false });
     expect(h.refresh).toHaveBeenCalled();
   });
+
+  it('reads the findings while a clean-up runs, so the quick poll ends when the job does', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, activeCleanupJobId: 'j1' } };
+      const { rerender } = renderHook(() => useWingmanFooter(true, true));
+      await vi.advanceTimersByTimeAsync(100);
+      const before = status.calls;
+      h.refresh.mockClear();
+      await vi.advanceTimersByTimeAsync(5200);
+      expect(h.refresh).toHaveBeenCalled();
+      expect(status.calls).toBeGreaterThan(before);
+      // The job is over: the next reads are the slow ones, with no findings read and no 5 s cadence.
+      h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, activeCleanupJobId: undefined } };
+      rerender();
+      await vi.advanceTimersByTimeAsync(100);
+      h.refresh.mockClear();
+      const calls = status.calls;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(h.refresh).not.toHaveBeenCalled();
+      expect(status.calls).toBe(calls);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

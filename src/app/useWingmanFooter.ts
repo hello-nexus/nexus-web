@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useAppBilling } from '../lib/appBilling';
 import { getWingmanActivity, setWingmanScanning, subscribeWingmanActivity } from '../lib/wingmanActivity';
 import { fetchScanStatus } from '../api/wingmanScan';
@@ -33,12 +33,19 @@ export function useWingmanFooter(online: boolean, wingmanActive: boolean): Wingm
   // and the first scan starts on its own. Quick while a scan or clean-up runs, slow when idle, paused while the window is
   // hidden, and over for good once the service has no Scan routes or Scan does not run here.
   const [unavailable, setUnavailable] = useState(false);
-  const fast = activity.scanning || (load.kind === 'ok' && !!load.data.activeCleanupJobId);
+  const cleanupActive = load.kind === 'ok' && !!load.data.activeCleanupJobId;
+  const fast = activity.scanning || cleanupActive;
+  const cleanupRef = useRef(cleanupActive);
+  const refreshRef = useRef(refresh);
+  useEffect(() => { cleanupRef.current = cleanupActive; refreshRef.current = refresh; });
   useEffect(() => {
     if (!show || !online || unavailable) return;
     let alive = true;
     const read = () => {
       if (document.visibilityState === 'hidden') return;
+      // While a clean-up is the reason for the quick rate, read the findings too: that is what tells the footer the job ended,
+      // and without it the rate would stay quick for as long as the Wingman page is open.
+      if (cleanupRef.current) void refreshRef.current();
       void fetchScanStatus().then(s => {
         if (!alive || !s) return;
         if (s.unavailable) { setWingmanScanning(false); setUnavailable(true); return; }
