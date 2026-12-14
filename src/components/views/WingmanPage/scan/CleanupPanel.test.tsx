@@ -92,7 +92,7 @@ describe('CleanupPanel confirm and run', () => {
     fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.button {"count":3}' }));
     const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByText('wingman.scan.cleanup.confirm.line {"action":"wingman.scan.cleanup.action.uninstall","name":"HikCentral Lite"}')).toBeInTheDocument();
-    expect(within(dialog).getByText('wingman.scan.cleanup.confirm.line {"action":"wingman.scan.cleanup.action.disable-startup","name":"SoftLandingRefreshForExpirationTask"}')).toBeInTheDocument();
+    expect(within(dialog).getByText('wingman.scan.cleanup.confirm.line {"action":"wingman.scan.cleanup.action.disable-startup","name":"Windows tips and promotion refresh task"}')).toBeInTheDocument();
     expect(within(dialog).getByText('wingman.scan.cleanup.confirm.line {"action":"wingman.scan.cleanup.action.stop","name":"NZXT CAM"}')).toBeInTheDocument();
     expect(within(dialog).getByText('wingman.undo.restore')).toBeInTheDocument();
     expect(within(dialog).getAllByRole('button')[0]).toHaveTextContent('confirm.cancel');
@@ -117,19 +117,18 @@ describe('CleanupPanel confirm and run', () => {
     ], false));
     expect(await screen.findByText('wingman.scan.cleanup.needsUser')).toBeInTheDocument();
     await vi.advanceTimersByTimeAsync(1600);
-    expect(await screen.findByText('wingman.scan.cleanup.result.title')).toBeInTheDocument();
-    expect(screen.getByText('wingman.scan.cleanup.result.summary {"done":1,"failed":1}')).toBeInTheDocument();
+    expect(await screen.findByText('wingman.scan.cleanup.result.partial {"done":1,"failed":1}')).toBeInTheDocument();
+    expect(screen.getByText('wingman.scan.cleanup.result.failedNext')).toBeInTheDocument();
+    expect(within(row('HikCentral Lite')).getByText('wingman.scan.cleanup.did.uninstall')).toBeInTheDocument();
+    expect(within(row('HikCentral Lite')).queryByText('wingman.scan.cleanup.action.uninstall')).toBeNull();
     expect(screen.getByText('wingman.scan.code.generic')).toBeInTheDocument();
     expect(screen.queryByText('Access denied')).toBeNull();
-    expect(screen.getByText('917 MB')).toBeInTheDocument();
-    expect(screen.getByText('14 GB')).toBeInTheDocument();
-    expect(screen.getByText('wingman.scan.cleanup.result.freedMem')).toBeInTheDocument();
-    expect(screen.getByText('wingman.scan.cleanup.result.freedDisk')).toBeInTheDocument();
+    expect(screen.getByText('wingman.scan.cleanup.status.failed')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.close' }));
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
-  it('claims nothing freed when the service measured nothing', async () => {
+  it('says plainly that everything finished, without inventing amounts', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     api.startCleanup.mockResolvedValue({ jobId: 'job1' });
     api.fetchCleanupJob.mockResolvedValue({ actions: [{ key: 'hikvision|hikcentral lite', action: 'uninstall', status: 'done' }] });
@@ -138,7 +137,8 @@ describe('CleanupPanel confirm and run', () => {
     fireEvent.click(box('SoftLandingRefreshForExpirationTask'));
     fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.button {"count":1}' }));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.cleanup.confirm.ok' }));
-    expect(await screen.findByText('wingman.scan.cleanup.result.titleNone')).toBeInTheDocument();
+    expect(await screen.findByText('wingman.scan.cleanup.result.allDone.one {"count":1}')).toBeInTheDocument();
+    expect(screen.queryByText(/MB|GB/)).toBeNull();
   });
 
   it('reports a batch the service refused and returns to the list', async () => {
@@ -287,7 +287,7 @@ describe('a closed job stays closed', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'wingman.scan.cleanup.close' }));
     view.rerender(<Harness onDone={onDone} onSkip={onSkip} activeJobId="old" />);
     expect(await screen.findByRole('button', { name: /wingman\.scan\.cleanup\.button/ })).toBeInTheDocument();
-    expect(screen.queryByText('wingman.scan.cleanup.result.title')).toBeNull();
+    expect(screen.queryByText(/wingman\.scan\.cleanup\.result\.allDone/)).toBeNull();
     api.fetchCleanupJob.mockResolvedValue({ jobId: 'newer', state: 'running', actions: [{ key: 'nzxt|nzxt cam', action: 'stop', status: 'running' }] });
     view.rerender(<Harness onDone={onDone} onSkip={onSkip} activeJobId="newer" />);
     expect(await screen.findByText('wingman.scan.cleanup.running')).toBeInTheDocument();

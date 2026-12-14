@@ -78,18 +78,29 @@
 
 .rowToggle {
   cursor: pointer;
+  max-width: 100%;
+}
+
+.rowTitles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .rowName {
   @include text-body;
   font-weight: var(--weight-strong);
-  overflow-wrap: anywhere;
+}
+
+.rowTech {
+  @include text-caption;
+  color: var(--text-dim);
 }
 
 .rowPublisher {
   @include text-caption;
   color: var(--text-dim);
-  overflow-wrap: anywhere;
+  flex: none;
 }
 
 .badges {
@@ -103,7 +114,7 @@
   @include text-body;
   margin: 0;
   color: var(--text-dim);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .facts {
@@ -125,6 +136,15 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-sm);
+}
+
+.stickyBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: var(--space-sm) 0;
+  border-top: var(--border-width) solid var(--border);
+  background: var(--surface);
 }
 
 .startup {

@@ -7,7 +7,9 @@ import { HoverTooltip } from '../../../common/HoverTooltip/HoverTooltip';
 import { SettingsSection } from '../../../common/SettingsSection/SettingsSection';
 import { useTranslation } from '../../../../lib/i18n';
 import type { CleanupAction, ScanItem } from '../../../../api/wingmanScan';
+import { ClippedText } from '../ClippedText';
 import { CleanupJobView } from '../scan/CleanupPanel';
+import { itemLabel } from '../scan/itemLabel';
 import { specificReasonLines } from '../scan/scanReasons';
 import { defaultAction, formatDisk, formatMemory, giveBack, undoKind } from '../scan/scanUtils';
 import type { CleanupRun } from '../scan/useCleanupRun';
@@ -36,9 +38,10 @@ export function HomeRecommendations({ items, run, names, nowMs, busyKeys, onKeep
   const title = t('wingman.home.rec.title');
   const confirmCopy = (item: ScanItem, action: CleanupAction) => {
     const undo = undoKind([action]);
-    if (action === 'disable-startup') return { title: t('wingman.scan.startup.off.title', { name: item.name }), message: t('wingman.scan.startup.off.message'), confirm: t('wingman.scan.startup.off.confirm'), destructive: false };
-    if (action === 'stop') return { title: t('wingman.home.rec.stop.title', { name: item.name }), message: t('wingman.home.rec.stop.message'), confirm: t('wingman.scan.cleanup.action.stop'), destructive: false };
-    return { title: t('wingman.scan.uninstall.title', { name: item.name }), message: undo === 'restore' ? t('wingman.undo.restore') : '', confirm: t('wingman.scan.action.uninstall'), destructive: true };
+    const name = itemLabel(item, t).title;
+    if (action === 'disable-startup') return { title: t('wingman.scan.startup.off.title', { name }), message: t('wingman.scan.startup.off.message'), confirm: t('wingman.scan.startup.off.confirm'), destructive: false };
+    if (action === 'stop') return { title: t('wingman.home.rec.stop.title', { name }), message: t('wingman.home.rec.stop.message'), confirm: t('wingman.scan.cleanup.action.stop'), destructive: false };
+    return { title: t('wingman.scan.uninstall.title', { name }), message: undo === 'restore' ? t('wingman.undo.restore') : '', confirm: t('wingman.scan.action.uninstall'), destructive: true };
   };
   const copy = confirming ? confirmCopy(confirming.item, confirming.action) : null;
 
@@ -57,14 +60,16 @@ export function HomeRecommendations({ items, run, names, nowMs, busyKeys, onKeep
             const action = defaultAction(item)!;
             const give = giveBack(item, action);
             const reasons = specificReasonLines(item, t, language, nowMs).slice(0, 2);
+            const label = itemLabel(item, t);
             return (
               <li key={item.key} className={styles.recItem}>
                 <Card compact className={styles.rec} ariaLabel={item.name}>
                   <div className={styles.recHead}>
-                    <span className={styles.recName}>{item.name}</span>
-                    {item.publisher && <span className={styles.recPublisher}>{item.publisher}</span>}
+                    <ClippedText className={styles.recName} text={label.title} lines={2} />
+                    {label.tech && <ClippedText className={styles.recPublisher} text={label.tech} />}
+                    {item.publisher && !label.tech && <span className={styles.recPublisher}>{item.publisher}</span>}
                   </div>
-                  {item.ai?.what && <p className={styles.recText}>{item.ai.what}</p>}
+                  {label.detail && <p className={styles.recText}>{label.detail}</p>}
                   {reasons.map(r => <p key={r} className={styles.recReason}>{r}</p>)}
                   {(give.memMb > 0 || give.diskMb > 0 || give.startup) && (
                     <ul className={styles.recGives} aria-label={t('wingman.home.rec.gives')}>

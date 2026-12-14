@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { HardDrive, Lock, MemoryStick } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { Button } from '../../../common/Button/Button';
 import { Checkbox } from '../../../common/Checkbox/Checkbox';
 import { ConfirmModal } from '../../../common/ConfirmModal/ConfirmModal';
@@ -11,10 +11,11 @@ import { useTranslation } from '../../../../lib/i18n';
 import { pluralKey } from '../../../../lib/pluralKey';
 import type { Language } from '../../../../lib/settings';
 import type { CleanupAction, CleanupActionState, ScanItem } from '../../../../api/wingmanScan';
-import { GiveStats, type GiveItem } from '../GiveStats';
+import { ClippedText } from '../ClippedText';
+import { itemLabel } from './itemLabel';
 import { specificReasonLines } from './scanReasons';
 import {
-  availableActions, cleanupCandidates, codeLine, defaultAction, groupCandidates, isPreselected, formatDisk, formatMemory, REMOVE_ACTIONS, undoKind,
+  availableActions, cleanupCandidates, codeLine, defaultAction, groupCandidates, isPreselected, REMOVE_ACTIONS, undoKind,
 } from './scanUtils';
 import { jobFinished, type CleanupRun } from './useCleanupRun';
 import styles from './Scan.module.scss';
@@ -41,25 +42,19 @@ export function CleanupJobView({ run, names, onClose }: CleanupJobViewProps) {
   if (!job) return null;
   const finished = jobFinished(job);
   const count = (status: string) => job.actions.filter(a => a.status === status).length;
-  const freedMem = job.actions.reduce((n, a) => n + (a.freedMemMb ?? 0), 0);
-  const freedDisk = job.actions.reduce((n, a) => n + (a.freedDiskMb ?? 0), 0);
   // A finished job with removals left waiting means Windows could not make the restore point first.
   const blocked = finished && job.restorePoint?.created === false
     ? job.actions.filter(a => a.status === 'needs-user' && REMOVE_ACTIONS.includes(a.action))
     : [];
-  const gave: GiveItem[] = [
-    ...(freedMem > 0 ? [{ id: 'mem', icon: <MemoryStick size={16} />, value: formatMemory(freedMem, language), label: t('wingman.scan.cleanup.result.freedMem') }] : []),
-    ...(freedDisk > 0 ? [{ id: 'disk', icon: <HardDrive size={16} />, value: formatDisk(freedDisk, language), label: t('wingman.scan.cleanup.result.freedDisk') }] : []),
-  ];
-  const nameOf = (a: CleanupActionState) => a.name || names.get(a.key) || a.key;
+  const nameOf = (a: CleanupActionState) => names.get(a.key) || a.name || a.key;
   return (
     <div className={styles.findings}>
       {run.startFailed && <Notice tone="critical" role="alert">{run.startCode ? codeLine(run.startCode, t) : t('wingman.scan.cleanup.startFailed')}</Notice>}
       {finished && (
         <div className={styles.result}>
-          <h3 className={styles.resultTitle}>{t(gave.length > 0 ? 'wingman.scan.cleanup.result.title' : 'wingman.scan.cleanup.result.titleNone')}</h3>
-          <GiveStats items={gave} ariaLabel={t('wingman.scan.cleanup.result.title')} />
-          <p className={styles.note}>{t('wingman.scan.cleanup.result.summary', { done: count('done'), failed: count('failed') })}</p>
+          {count('failed') === 0 && count('done') > 0 && <h3 className={styles.resultTitle}>{t(pluralKey('wingman.scan.cleanup.result.allDone', language as Language, count('done')), { count: count('done') })}</h3>}
+          {count('failed') > 0 && <h3 className={styles.resultTitle}>{t('wingman.scan.cleanup.result.partial', { done: count('done'), failed: count('failed') })}</h3>}
+          {count('failed') > 0 && <p className={styles.note}>{t('wingman.scan.cleanup.result.failedNext')}</p>}
           {count('needs-user') > 0 && <p className={styles.note}>{t('wingman.scan.cleanup.result.needsUser', { count: count('needs-user') })}</p>}
         </div>
       )}
@@ -68,11 +63,11 @@ export function CleanupJobView({ run, names, onClose }: CleanupJobViewProps) {
         {job.actions.map(a => (
           <li key={`${a.key}:${a.action}`} className={styles.row} aria-label={nameOf(a)}>
             <div className={styles.rowHead}>
-              <span className={styles.rowName}>{nameOf(a)}</span>
-              <span className={styles.rowPublisher}>{t(`wingman.scan.cleanup.action.${a.action}`)}</span>
+              <ClippedText className={styles.rowName} text={nameOf(a)} />
+              {a.status !== 'done' && <span className={styles.rowPublisher}>{t(`wingman.scan.cleanup.action.${a.action}`)}</span>}
               <span className={styles.badges}>
                 {a.status === 'running' && <Spinner size={14} />}
-                <span className={styles.fact}>{t(`wingman.scan.cleanup.status.${a.status}`)}</span>
+                <span className={styles.fact}>{t(a.status === 'done' ? `wingman.scan.cleanup.did.${a.action}` : `wingman.scan.cleanup.status.${a.status}`)}</span>
               </span>
             </div>
             {a.status === 'needs-user' && !blocked.includes(a) && <p className={styles.note}>{t('wingman.scan.cleanup.needsUser')}</p>}
@@ -133,13 +128,19 @@ export function CleanupPanel({ items, run, firstScan, nowMs, onSkip }: CleanupPa
             {group.items.map(item => {
               const actions = availableActions(item);
               const reasons = specificReasonLines(item, t, language, nowMs);
+              const label = itemLabel(item, t);
               return (
                 <li key={item.key} className={styles.row} aria-label={item.name}>
                   <div className={styles.rowHead}>
                     <Checkbox
                       checked={selected.has(item.key)}
                       onChange={on => toggle(item.key, on)}
-                      label={<span className={styles.rowName}>{item.name}</span>}
+                      label={(
+                        <span className={styles.rowTitles}>
+                          <ClippedText className={styles.rowName} text={label.title} />
+                          {label.tech && <ClippedText className={styles.rowTech} text={label.tech} />}
+                        </span>
+                      )}
                     />
                     <Select
                       value={actionOf(item)}
@@ -148,7 +149,7 @@ export function CleanupPanel({ items, run, firstScan, nowMs, onSkip }: CleanupPa
                       options={actions.map(a => ({ value: a, label: actionLabel(a) }))}
                     />
                   </div>
-                  <p className={styles.what}>{item.ai?.what ?? item.publisher}</p>
+                  {label.detail && <p className={styles.what}>{label.detail}</p>}
                   {reasons.length > 0 && <ul className={styles.facts}>{reasons.map(r => <li key={r} className={styles.fact}>{r}</li>)}</ul>}
                 </li>
               );
@@ -156,7 +157,7 @@ export function CleanupPanel({ items, run, firstScan, nowMs, onSkip }: CleanupPa
           </ul>
         </section>
       ))}
-      <div className={styles.actions}>
+      <div className={`${styles.actions} ${styles.stickyBar}`}>
         <Button size="sm" tone="accent" disabled={picks.length === 0 || run.active} onClick={() => setConfirming(true)}>
           {t('wingman.scan.cleanup.button', { count: picks.length })}
         </Button>
@@ -166,7 +167,7 @@ export function CleanupPanel({ items, run, firstScan, nowMs, onSkip }: CleanupPa
         open={confirming && !run.active}
         title={t(pluralKey(picks.every(p => REMOVE_ACTIONS.includes(p.action)) ? 'wingman.scan.cleanup.confirm.titleRemove' : 'wingman.scan.cleanup.confirm.title', language as Language, picks.length), { count: picks.length })}
         message={t('wingman.scan.cleanup.confirm.message')}
-        bullets={picks.map(p => t('wingman.scan.cleanup.confirm.line', { action: actionLabel(p.action), name: p.item.name }))}
+        bullets={picks.map(p => t('wingman.scan.cleanup.confirm.line', { action: actionLabel(p.action), name: itemLabel(p.item, t).title }))}
         note={undoNote}
         confirmLabel={t('wingman.scan.cleanup.confirm.ok')}
         size="wide"

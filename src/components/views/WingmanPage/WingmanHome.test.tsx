@@ -259,6 +259,20 @@ describe('WingmanHome recommendations', () => {
     await waitFor(() => expect(keep).toBeEnabled());
   });
 
+  it('turns the hero into the outcome once the clean-up finishes, with only measured amounts', async () => {
+    api.fetchCleanupJob.mockResolvedValue({ jobId: 'j1', state: 'done', actions: [{ key: 'hikvision|hikcentral lite', action: 'uninstall', status: 'done', freedMemMb: 917, freedDiskMb: 14_336 }] });
+    renderHome();
+    expect(screen.getByText(/wingman\.hero\.attention\.title/)).toBeInTheDocument();
+    fireEvent.click(recCard('HikCentral Lite').getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    expect(await screen.findByText('wingman.hero.cleaned.title')).toBeInTheDocument();
+    expect(screen.queryByText(/wingman\.hero\.attention\.title/)).toBeNull();
+    expect(screen.getByText('917 MB')).toBeInTheDocument();
+    expect(screen.getByText('14 GB')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.scan.cleanup.close' }));
+    expect(await screen.findByText(/wingman\.hero\.attention\.title/)).toBeInTheDocument();
+  });
+
   it('sends See all to the Scan tab', () => {
     const onOpenScan = vi.fn();
     renderHome({ onOpenScan });

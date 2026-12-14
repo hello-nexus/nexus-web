@@ -12,7 +12,9 @@ import { useWingmanAsk } from '../../../../hooks/useWingmanAsk';
 import { WingmanIcon } from '../../../icons/WingmanIcon';
 import { WingmanMarkdown } from '../WingmanMarkdown';
 import type { ScanChange, ScanItem, ScanMarkKind } from '../../../../api/wingmanScan';
+import { ClippedText } from '../ClippedText';
 import { GameLock } from './CleanupPanel';
+import { itemLabel } from './itemLabel';
 import { ScanChangeList } from './ScanChanges';
 import { specificReasonLines } from './scanReasons';
 import { canToggleStartup, canUninstall, flagReasons, formatMemory, rowVerdict } from './scanUtils';
@@ -69,14 +71,10 @@ export function ScanRow({ item, changes, names, nowMs, busy, waiting, waitingSin
   const reasons = flagReasons(item);
   const present = item.status === 'present';
   const memory = (mb: number) => formatMemory(mb, language);
-  const localFacts = [
-    present && item.memMb > 0 ? t('wingman.scan.plain.memory', { value: memory(item.memMb) }) : '',
-    present && item.startupEnabled ? t('wingman.scan.plain.startup') : '',
-  ].filter(Boolean).join(' ');
   const retrying = item.explainState === 'pending' && !!item.explainReason && item.explainReason !== 'queued';
   const looking = present && (item.explainState === 'pending' || (item.explainState === undefined && checking));
-  const what = item.ai?.what
-    ?? (item.localClass ? t(`wingman.scan.local.${item.localClass}`) : looking ? t(retrying ? 'wingman.scan.lookupRetry' : 'wingman.scan.looking') : localFacts);
+  const status = item.localClass ? t(`wingman.scan.local.${item.localClass}`) : looking ? t(retrying ? 'wingman.scan.lookupRetry' : 'wingman.scan.looking') : '';
+  const label = itemLabel(item, t, status);
   const recommendedLines = specificReasonLines(item, t, language, nowMs);
   const verdict = rowVerdict(item);
 
@@ -120,7 +118,10 @@ export function ScanRow({ item, changes, names, nowMs, busy, waiting, waitingSin
       <div className={styles.rowHead}>
         <button type="button" className={styles.rowToggle} aria-expanded={open} onClick={() => setOpen(o => !o)}>
           {open ? <ChevronDown size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
-          <span className={styles.rowName}>{item.name}</span>
+          <span className={styles.rowTitles}>
+            <ClippedText className={styles.rowName} text={label.title} />
+            {label.tech && <ClippedText className={styles.rowTech} text={label.tech} />}
+          </span>
           {item.publisher && <span className={styles.rowPublisher}>{item.publisher}</span>}
         </button>
         <div className={styles.badges}>
@@ -138,7 +139,7 @@ export function ScanRow({ item, changes, names, nowMs, busy, waiting, waitingSin
         </div>
       </div>
       <div className={styles.rowBody}>
-        <p className={styles.what}>{what}</p>
+        {label.detail ? <p className={styles.what}>{label.detail}</p> : <span className={styles.what} />}
         <div className={styles.actions}>
           <Button size="sm" icon={<WingmanIcon size={14} />} disabled={asker.state === 'loading' || (askBusy === true && !askBlocked)} onClick={startAsk}>{t('wingman.scan.action.ask')}</Button>
           {waiting && canUninstall(item) && (
@@ -215,7 +216,7 @@ export function ScanRow({ item, changes, names, nowMs, busy, waiting, waitingSin
       )}
       <ConfirmModal
         open={confirm === 'uninstall'}
-        title={t('wingman.scan.uninstall.title', { name: item.name })}
+        title={t('wingman.scan.uninstall.title', { name: label.title })}
         message={t('wingman.scan.uninstall.message')}
         confirmLabel={t('wingman.scan.action.uninstall')}
         onConfirm={() => { setConfirm(null); actions.uninstall(item); }}
@@ -223,7 +224,7 @@ export function ScanRow({ item, changes, names, nowMs, busy, waiting, waitingSin
       />
       <ConfirmModal
         open={confirm === 'startupOff'}
-        title={t('wingman.scan.startup.off.title', { name: item.name })}
+        title={t('wingman.scan.startup.off.title', { name: label.title })}
         message={t('wingman.scan.startup.off.message')}
         confirmLabel={t('wingman.scan.startup.off.confirm')}
         destructive={false}

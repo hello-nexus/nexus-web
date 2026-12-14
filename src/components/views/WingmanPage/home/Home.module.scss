@@ -125,6 +125,7 @@ button.checkRow {
 
 .home .rec {
   flex: 1;
+  min-width: 0;
   gap: var(--space-sm);
   padding: var(--space-lg);
 }

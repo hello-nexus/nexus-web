@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildHero, type HeroInput } from './heroModel';
+import { buildHero, cleanupOutcome, type HeroInput } from './heroModel';
 import { FIXTURE_FINDINGS, FIXTURE_ITEMS } from './scan/scanFixtures';
 import type { ScanFindings } from '../../../api/wingmanScan';
 
@@ -37,5 +37,37 @@ describe('buildHero', () => {
 
   it('checks while the findings load', () => {
     expect(buildHero(input({ findings: null, loading: true })).kind).toBe('checking');
+  });
+});
+
+describe('cleanupOutcome and the hero', () => {
+  const job = (statuses: string[], extra: object = {}) => ({ state: 'done' as const, actions: statuses.map((status, i) => ({ key: `k${i}`, action: 'uninstall' as const, status: status as 'done', ...extra })) });
+
+  it('reports a running job as cleaning', () => {
+    const outcome = cleanupOutcome({ state: 'running', actions: [{ key: 'a', action: 'uninstall', status: 'running' }] });
+    expect(outcome).toMatchObject({ running: true, done: 0 });
+    expect(buildHero(input({ cleanup: outcome })).kind).toBe('cleaning');
+  });
+
+  it('shows what a finished job measurably freed, adding up only the steps that finished', () => {
+    const outcome = cleanupOutcome({
+      state: 'done',
+      actions: [
+        { key: 'a', action: 'uninstall', status: 'done', freedMemMb: 917, freedDiskMb: 14_336 },
+        { key: 'b', action: 'uninstall', status: 'failed', freedMemMb: 500 },
+      ],
+    });
+    const hero = buildHero(input({ cleanup: outcome }));
+    expect(hero).toMatchObject({ kind: 'cleaned', tone: 'good', gives: [{ id: 'mem', value: 917 }, { id: 'disk', value: 14_336 }] });
+  });
+
+  it('claims no amount when nothing was measured', () => {
+    expect(buildHero(input({ cleanup: cleanupOutcome(job(['done'])) }))).toMatchObject({ kind: 'cleaned', gives: [] });
+  });
+
+  it('falls back to the normal verdict when no step finished, and when there is no job', () => {
+    expect(buildHero(input({ cleanup: cleanupOutcome(job(['failed'])) })).kind).toBe('attention');
+    expect(cleanupOutcome(null)).toBeNull();
+    expect(buildHero(input({ cleanup: null })).kind).toBe('attention');
   });
 });

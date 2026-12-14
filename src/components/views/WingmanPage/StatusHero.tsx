@@ -67,6 +67,14 @@ export function StatusHero({ model, compact, ago, onCleanup, onCheck, checking, 
       title = t('wingman.hero.checking.title');
       sub = percent ? t('wingman.hero.checking.progress', { percent }) : t('wingman.hero.checking.sub');
       break;
+    case 'cleaning':
+      title = t('wingman.hero.cleaning.title');
+      sub = t('wingman.hero.cleaning.sub');
+      break;
+    case 'cleaned':
+      title = t('wingman.hero.cleaned.title');
+      sub = model.gives.length === 0 ? t('wingman.hero.cleaned.none') : null;
+      break;
     case 'never':
       title = t('wingman.hero.never.title');
       sub = t('wingman.hero.never.sub');
@@ -76,7 +84,7 @@ export function StatusHero({ model, compact, ago, onCleanup, onCheck, checking, 
       sub = t('wingman.hero.ready.sub');
   }
 
-  const gives = model.kind === 'attention' ? giveItems(model.gives, language, t) : [];
+  const gives = model.kind === 'attention' || model.kind === 'cleaned' ? giveItems(model.gives, language, t) : [];
   const buttons: ReactNode[] = [];
   if (model.kind === 'attention' && onCleanup) {
     buttons.push(<Button key="cleanup" tone="accent" icon={<BrushCleaning size={16} />} onClick={onCleanup}>{t('wingman.hero.cleanup')}</Button>);
@@ -87,7 +95,7 @@ export function StatusHero({ model, compact, ago, onCleanup, onCheck, checking, 
   if (model.kind === 'never' && onCheck) {
     buttons.push(<Button key="check" tone="accent" icon={<ScanSearch size={16} />} loading={checking} onClick={onCheck}>{t('wingman.hero.never.button')}</Button>);
   }
-  if (compact && onCheck && model.kind !== 'never' && model.kind !== 'checking') {
+  if (compact && onCheck && model.kind !== 'never' && model.kind !== 'checking' && model.kind !== 'cleaning') {
     buttons.push(<Button key="again" icon={<ScanSearch size={14} />} loading={checking} onClick={onCheck}>{t('wingman.hero.again')}</Button>);
   }
 
@@ -105,14 +113,14 @@ export function StatusHero({ model, compact, ago, onCleanup, onCheck, checking, 
       onKeyDown={whole ? onKey : undefined}
     >
       <span className={styles.mark} aria-hidden>
-        {model.kind === 'checking' ? <Spinner size={28} /> : <WingmanIcon size={30} />}
+        {model.kind === 'checking' || model.kind === 'cleaning' ? <Spinner size={28} /> : <WingmanIcon size={30} />}
       </span>
       <div className={styles.body}>
         <h2 className={styles.title}>{title}</h2>
         {sub && <p className={styles.sub}>{sub}</p>}
         {gives.length > 0 && (
           <>
-            <p className={styles.givesTitle}>{t('wingman.hero.gives.title')}</p>
+            <p className={styles.givesTitle}>{t(model.kind === 'cleaned' ? 'wingman.hero.cleaned.gives' : 'wingman.hero.gives.title')}</p>
             <GiveStats items={gives} ariaLabel={t('wingman.hero.gives.title')} />
           </>
         )}

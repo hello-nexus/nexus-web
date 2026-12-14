@@ -15,10 +15,11 @@ import {
   deleteScanMark, markFirstScanReviewed, putScanMark, setScanStartup, uninstallScanItem,
   type ScanActionResult, type ScanFindings, type ScanItem, type ScanMarkKind,
 } from '../../../../api/wingmanScan';
-import { buildHero } from '../heroModel';
+import { buildHero, cleanupOutcome } from '../heroModel';
 import { makeHomeFormat } from '../homeInsights';
 import { StatusHero } from '../StatusHero';
 import { CleanupJobView, CleanupPanel } from './CleanupPanel';
+import { titleMap } from './itemLabel';
 import { ScanChangeList } from './ScanChanges';
 import { ScanMarked } from './ScanMarked';
 import { ScanRow, type ScanRowActions } from './ScanRow';
@@ -68,7 +69,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
   const findings: ScanFindings | null = load.kind === 'ok' ? load.data : null;
   const counts = useMemo(() => (findings ? scanCounts(findings) : null), [findings]);
   const recommended = useMemo(() => (findings ? filterItems(findings.items, 'cleanup') : []), [findings]);
-  const names = useMemo(() => new Map((findings?.items ?? []).map(i => [i.key, i.name])), [findings]);
+  const names = useMemo(() => titleMap(findings?.items ?? [], t), [findings, t]);
   useEffect(() => {
     if (filter === null && findings && findings.supported && findings.lastScanUtcMs > 0) setFilter(defaultScanFilter(findings));
   }, [filter, findings]);
@@ -156,7 +157,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
     return <EmptyState icon={<ScanSearch size={32} />} title={t('wingman.scan.unsupported.title')} hint={t('wingman.scan.unsupported.hint')} />;
   }
 
-  const hero = buildHero({ findings, loading: false, running: run.running, progress: run.progress, watchCount: 0, hasGood: false });
+  const hero = buildHero({ findings, loading: false, running: run.running, progress: run.progress, watchCount: 0, hasGood: false, cleanup: cleanupOutcome(cleanup.job) });
 
   if (state === 'firstRun') {
     return (

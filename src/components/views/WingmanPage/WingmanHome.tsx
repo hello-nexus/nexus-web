@@ -16,7 +16,8 @@ import { useHomeInputs } from './useHomeInputs';
 import { useHandledEvents } from './useHandledEvents';
 import { buildHandledFeed, handledCount, handledInRange, HANDLED_DAYS, HANDLED_FEED_COUNT } from './handled';
 import { buildCheckup, watchCount, type CheckupRow } from './homeCheckup';
-import { buildHero } from './heroModel';
+import { buildHero, cleanupOutcome } from './heroModel';
+import { titleMap } from './scan/itemLabel';
 import { StatusHero } from './StatusHero';
 import { HomeCheckup } from './home/HomeCheckup';
 import { HomeRecommendations } from './home/HomeRecommendations';
@@ -63,8 +64,8 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
 
   const checkup = useMemo(() => buildCheckup(findings, inputs), [findings, inputs]);
   const hero = useMemo(
-    () => buildHero({ findings, loading: load.kind === 'loading', running: run.running, progress: run.progress, watchCount: watchCount(checkup), hasGood: checkup.some(r => r.state === 'good') }),
-    [findings, load.kind, run.running, run.progress, checkup],
+    () => buildHero({ findings, loading: load.kind === 'loading', running: run.running, progress: run.progress, watchCount: watchCount(checkup), hasGood: checkup.some(r => r.state === 'good'), cleanup: cleanupOutcome(cleanup.job) }),
+    [findings, load.kind, run.running, run.progress, checkup, cleanup.job],
   );
 
   const handledNow = handledInputs.nowMs;
@@ -83,7 +84,7 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
           : '';
 
   const recommended = useMemo(() => (findings ? topRecommended(findings.items, RECOMMENDED_SHOWN) : []), [findings]);
-  const names = useMemo(() => new Map((findings?.items ?? []).map(i => [i.key, i.name])), [findings]);
+  const names = useMemo(() => titleMap(findings?.items ?? [], t), [findings, t]);
 
   // No navigation host (the kiosk) leaves a row informational rather than a dead button.
   const open = (target: HomeTarget) => {

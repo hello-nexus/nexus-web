@@ -194,6 +194,15 @@ describe('ScanTab findings', () => {
     expect(within(rtk).queryByText(/wingman\.scan\.looking|wingman\.scan\.lookupRetry/)).toBeNull();
   });
 
+  it('leads a task with what it is and keeps its technical name as small secondary text', async () => {
+    renderTab();
+    const task = within(await screen.findByRole('listitem', { name: 'SoftLandingRefreshForExpirationTask' }));
+    expect(task.getByText('Windows tips and promotion refresh task')).toBeInTheDocument();
+    expect(task.getByText('SoftLandingRefreshForExpirationTask')).toBeInTheDocument();
+    const rtk = within(screen.getByRole('listitem', { name: 'RtkAudUService' }));
+    expect(rtk.getByText('wingman.scan.describe.startup.unknown')).toBeInTheDocument();
+  });
+
   it('drops the Worth a look chip and lands on All when no item is flagged', async () => {
     serve(ok({ ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, flagged: false })) }));
     renderTab();
