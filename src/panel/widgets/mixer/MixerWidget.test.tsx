@@ -561,4 +561,21 @@ describe('MixerWidget', () => {
     expect(screen.queryByLabelText(NEXT_FADERS)).toBeNull();
   });
 
+
+  it('lays the faders out in the saved slider order, skipping hidden apps', async () => {
+    renderWidget({ sliderOrder: ['spotify', '@master', 'game'], hiddenSliders: ['game'] });
+    await waitFor(() => expect(screen.getByText('Spotify')).toBeTruthy());
+
+    expect(screen.getAllByRole('slider').map(s => s.getAttribute('aria-valuenow'))).toEqual(['20', '50']);
+    expect(screen.queryByText('Helldivers 2')).toBeNull();
+  });
+
+  it('2x2 shows the first two of the saved slider order', async () => {
+    renderWidget({ sliderOrder: ['spotify', 'game', '@master'] }, '2x2');
+    await waitFor(() => expect(screen.getByText('Spotify')).toBeTruthy());
+
+    expect(screen.getAllByRole('slider').map(s => s.getAttribute('aria-valuenow'))).toEqual(['20', '55']);
+    fireEvent.click(screen.getByLabelText(NEXT_FADERS));
+    expect(screen.getAllByRole('slider').map(s => s.getAttribute('aria-valuenow'))).toEqual(['50']);
+  });
 });

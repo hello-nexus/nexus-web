@@ -15,6 +15,7 @@ import { MixerOutputSection } from './MixerOutputSection';
 import { MixerOutputPicker } from './MixerOutputPicker';
 import { MixerStrip } from './MixerStrip';
 import { MIXER_PREVIEW } from './mixerPreviewData';
+import { MASTER_SLIDER_ID, orderSliders, readIdList } from './mixerSliders';
 import styles from './MixerWidget.module.scss';
 
 // Four is what fits across a 4x4 tile at a usable fader width; past that the
@@ -35,6 +36,8 @@ export interface MixerView {
   master: MasterStrip | null;
   output: OutputHeader;
   sessions: AudioSession[];
+  /** Fader row in display order; null is the master. */
+  faders: Array<AudioSession | null>;
   presets: AudioMixerPreset[];
   /** False hides the names above the faders. */
   showLabels: boolean;
@@ -94,7 +97,14 @@ export function useMixerView(
   const showLabels = (config?.showLabels as boolean | undefined) ?? true;
 
   const sessions = preview ? MIXER_PREVIEW.sessions : mixer.sessions;
-  const visible = hideIdle ? sessions.filter(s => s.active) : sessions;
+  const hidden = new Set(readIdList(config?.hiddenSliders));
+  const visible = sessions.filter(s => !hidden.has(s.id) && (!hideIdle || s.active));
+  const byId = new Map(visible.map(s => [s.id, s]));
+  const faderIds = orderSliders(
+    [...(showMaster ? [MASTER_SLIDER_ID] : []), ...visible.map(s => s.id)],
+    readIdList(config?.sliderOrder),
+  );
+  const faders = faderIds.map(id => (id === MASTER_SLIDER_ID ? null : byId.get(id)!));
   const previewMaster = MIXER_PREVIEW.master;
 
   const master: MasterStrip | null = !showMaster ? null : preview
@@ -140,6 +150,7 @@ export function useMixerView(
     master,
     output,
     sessions: visible,
+    faders,
     showLabels,
     showOutput,
     presets: showPresets ? (preview ? MIXER_PREVIEW.presets : mixer.presets) : [],
@@ -157,6 +168,7 @@ export function MixerBody({
   master,
   output,
   sessions,
+  faders,
   presets,
   showLabels,
   showOutput,
@@ -175,8 +187,6 @@ export function MixerBody({
     setSawOutput(showOutput);
     if (!showOutput) setPickerOpen(false);
   }
-  // Master rides the same row, so it pages with everything else.
-  const faders: Array<AudioSession | null> = [...(master ? [null] : []), ...sessions];
   const pager = useFaderPager(faders, size === '2x2' ? COMPACT_FADERS_PER_PAGE : FADERS_PER_PAGE);
   const presetPager = useMeasuredPager(presets, p => p.name, {
     gap: PRESET_GAP,
