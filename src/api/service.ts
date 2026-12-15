@@ -371,7 +371,7 @@ export async function resolveAuthWs(path: string): Promise<string> {
 
 export interface PingResponse {
   service: string;
-  version: string;
+  version?: string;
   initialized: boolean;
   platform?: 'macos' | 'windows' | 'linux' | '';
   machineName?: string;

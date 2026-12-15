@@ -728,6 +728,13 @@ export interface PanelHostNameResponse {
 export const setPanelHostName = (name: string) =>
   postService<PanelHostNameResponse>('/panel/host-name', { name });
 
+/**
+ * Authenticated host display name for paired phone panels (LAN and relay).
+ * Non-loopback /ping omits machineName, so paired panels read it here.
+ */
+export const fetchPanelServiceInfo = () =>
+  fetchService<PanelHostNameResponse>('/panel/phone/service-info');
+
 // Manual pair-code flow (BT-SSP Numeric Comparison), alongside the QR flow.
 // The dashboard generates a 6-digit code the user types into a phone (no
 // camera). The phone POSTs the code and gets a SAS; both sides visually

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Check, ClipboardCopy, Image as ImageIcon, X } from 'lucide-react';
 import { pingService } from '../../../api/service';
+import { fetchPanelServiceInfo } from '../../../api/panel';
 import { sendTransferClipboard, uploadTransferItems } from '../../../api/transfer';
 import { useNativeTransferBridge, type NativeTransferState } from '../../device/panelNativeBridge';
 import { useTranslation } from '../../../lib/i18n';
@@ -61,9 +62,15 @@ export function TransferWidget({ widget }: WidgetProps) {
   useEffect(() => {
     if (preview) return;
     let cancelled = false;
-    void pingService().then(res => {
-      if (!cancelled && res?.machineName) setMachineName(res.machineName);
-    });
+    void pingService().then(async res => {
+      if (cancelled || !res) return;
+      if (res.machineName) {
+        setMachineName(res.machineName);
+        return;
+      }
+      const info = await fetchPanelServiceInfo();
+      if (!cancelled && info?.machineName) setMachineName(info.machineName);
+    }).catch(() => {});
     return () => { cancelled = true; };
   }, [preview]);
 
