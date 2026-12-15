@@ -1,0 +1,15 @@
+import { getTokenSync } from './auth';
+import { resolveHttp } from './service';
+
+/**
+ * Resolves a service-proxied app/store media URL (`/apps-api/...`) onto the
+ * service origin and appends `?token=` so `<img>` elements authenticate after
+ * the static-suffix auth bypass was removed (M8). External URLs pass through
+ * untouched.
+ */
+export function storeMediaUrl(url: string): string {
+  if (!url.startsWith('/apps-api/')) return url;
+  const abs = resolveHttp(url);
+  const tok = getTokenSync();
+  return tok ? `${abs}${abs.includes('?') ? '&' : '?'}token=${encodeURIComponent(tok)}` : abs;
+}
