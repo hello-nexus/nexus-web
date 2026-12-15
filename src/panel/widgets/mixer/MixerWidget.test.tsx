@@ -72,8 +72,8 @@ function state(overrides: Partial<AudioMixerState> = {}): AudioMixerState {
   };
 }
 
-function renderWidget(config: Record<string, PanelConfigValue> = {}) {
-  const widget: PanelWidget = { id: 'mixer-1', type: 'mixer', size: '4x4', col: 0, row: 0, config };
+function renderWidget(config: Record<string, PanelConfigValue> = {}, size: PanelWidget['size'] = '4x4') {
+  const widget: PanelWidget = { id: 'mixer-1', type: 'mixer', size, col: 0, row: 0, config };
   return render(<MixerWidget widget={widget} surface="y70" />);
 }
 
@@ -525,5 +525,29 @@ describe('MixerWidget', () => {
     expect(row.children.length).toBe(3);
     expect(row.children[0].querySelector('[role="slider"]')?.getAttribute('aria-valuenow')).toBe('50');
     expect(screen.getByLabelText(PICK_OUTPUT)).toBeTruthy();
+  });
+
+  it('4x2 keeps the faders but drops the output band and presets', async () => {
+    fetchAudioMixer.mockResolvedValue(state({
+      presets: [{ id: 'p1', name: 'Gaming', masterVolume: 0.7, apps: [] }],
+    }));
+    renderWidget({}, '4x2');
+    await waitFor(() => expect(screen.getByText('Helldivers 2')).toBeTruthy());
+
+    expect(screen.getAllByRole('slider').map(s => s.getAttribute('aria-valuenow'))).toEqual(['50', '55', '20']);
+    expect(screen.queryByLabelText(PICK_OUTPUT)).toBeNull();
+    expect(screen.queryByText('Gaming')).toBeNull();
+    expect(fetchAudioDevices).not.toHaveBeenCalled();
+  });
+
+  it('2x2 shows only the master fader, even with master hidden in config', async () => {
+    renderWidget({ showMaster: false }, '2x2');
+
+    expect(screen.getAllByRole('slider').map(s => s.getAttribute('aria-valuenow'))).toEqual(['50']);
+    expect(screen.getByRole('button', { name: MUTE })).toBeTruthy();
+    expect(screen.queryByLabelText(PICK_OUTPUT)).toBeNull();
+    expect(screen.queryByText(EMPTY)).toBeNull();
+    expect(fetchAudioMixer).not.toHaveBeenCalled();
+    expect(fetchAudioDevices).not.toHaveBeenCalled();
   });
 });

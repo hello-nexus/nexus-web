@@ -9,7 +9,7 @@ export const mixerApp: AppManifest = {
     type: 'mixer',
     i18nKey: 'panel.widget.mixer',
     icon: SlidersVertical,
-    sizes: ['4x4'],
+    sizes: ['2x2', '4x2', '4x4'],
     defaultSize: '4x4',
     supportsImmersive: { portrait: true, landscape: true },
     hasConfig: true,

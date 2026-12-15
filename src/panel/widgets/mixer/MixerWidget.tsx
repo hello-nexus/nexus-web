@@ -5,6 +5,7 @@ import { useAudioMixer } from '../../../hooks/useAudioMixer';
 import { useSystemVolume } from '../../../hooks/useSystemVolume';
 import type { AudioDevice, AudioMixerPreset, AudioSession, AudioSpatialState } from '../../../api/mixer';
 import type { WidgetProps } from '../types';
+import type { PanelWidgetSize } from '../../types';
 import { usePanelPreview } from '../common/PanelPreviewContext';
 import { useFaderPager } from '../common/useFaderPager';
 import { useMeasuredPager } from '../common/useMeasuredPager';
@@ -25,7 +26,7 @@ const PRESET_GAP = 6;
 const PRESET_ARROW_RESERVE = 38;
 
 export function MixerWidget({ widget }: WidgetProps) {
-  return <MixerBody {...useMixerView(widget.config)} />;
+  return <MixerBody {...useMixerView(widget.config, widget.size)} size={widget.size} />;
 }
 
 export interface MixerView {
@@ -43,6 +44,8 @@ export interface MixerView {
   toggleMuted: (id: string, muted: boolean) => void;
   applyPreset: (id: string) => void;
   immersive?: boolean;
+  /** Tile size; 2x2 and 4x2 drop the output band and presets, 2x2 keeps only master. */
+  size?: PanelWidgetSize;
 }
 
 interface MasterStrip {
@@ -71,23 +74,26 @@ interface OutputHeader {
  */
 export function useMixerView(
   config: WidgetProps['widget']['config'],
+  size?: PanelWidgetSize,
 ): MixerView {
   const preview = usePanelPreview();
   const live = !preview;
-  const showOutput = (config?.showOutput as boolean | undefined) ?? true;
+  const compact = size === '2x2' || size === '4x2';
+  const masterOnly = size === '2x2';
+  const showOutput = !compact && ((config?.showOutput as boolean | undefined) ?? true);
   // The list feeds only the output band and its picker, so a hidden band polls nothing.
   const devices = useAudioDevices(live && showOutput);
   // The endpoints ride the mixer's config revision, so a switch made anywhere
   // re-reads the device list instead of waiting out its 5s poll.
-  const mixer = useAudioMixer(live, devices.refresh);
+  const mixer = useAudioMixer(live && !masterOnly, devices.refresh);
   const volume = useSystemVolume(live);
 
-  const showMaster = (config?.showMaster as boolean | undefined) ?? true;
+  const showMaster = masterOnly || ((config?.showMaster as boolean | undefined) ?? true);
   const hideIdle = (config?.hideIdle as boolean | undefined) ?? false;
-  const showPresets = (config?.showPresets as boolean | undefined) ?? true;
+  const showPresets = !compact && ((config?.showPresets as boolean | undefined) ?? true);
   const showLabels = (config?.showLabels as boolean | undefined) ?? true;
 
-  const sessions = preview ? MIXER_PREVIEW.sessions : mixer.sessions;
+  const sessions = masterOnly ? [] : preview ? MIXER_PREVIEW.sessions : mixer.sessions;
   const visible = hideIdle ? sessions.filter(s => s.active) : sessions;
   const previewMaster = MIXER_PREVIEW.master;
 
@@ -155,6 +161,7 @@ export function MixerBody({
   showLabels,
   showOutput,
   immersive,
+  size,
   changeVolume,
   commitVolume,
   toggleMuted,
@@ -193,7 +200,7 @@ export function MixerBody({
   }
 
   return (
-    <div className={styles.mixer} data-immersive={immersive ? 'true' : 'false'}>
+    <div className={styles.mixer} data-immersive={immersive ? 'true' : 'false'} data-size={size}>
       {showOutput && <MixerOutputSection name={output.name} onClick={() => setPickerOpen(true)} />}
 
       <div className={styles.faderStage} data-paged={pager.paged ? 'true' : 'false'}>
@@ -246,7 +253,7 @@ export function MixerBody({
         )}
       </div>
 
-      {sessions.length === 0 && (
+      {sessions.length === 0 && size !== '2x2' && (
         <div className={styles.hint}>
           {supported ? t('panel.widget.mixer.empty') : t('panel.widget.mixer.unsupported')}
         </div>

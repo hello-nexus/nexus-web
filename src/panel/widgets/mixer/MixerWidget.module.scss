@@ -330,3 +330,18 @@
     height: 58px;
   }
 }
+
+// Half-height tiles take the display-brightness widget's fader widths; the
+// track keeps the 4x4 max so it fills whatever height the tile has.
+.mixer[data-size='4x2'],
+.mixer[data-size='2x2'] {
+  padding: 10px 12px;
+
+  .sliderCell .mixerSlider {
+    max-width: 72px;
+    --mixer-track-min: 68px;
+    --mixer-touch-width: 62px;
+    --mixer-pill-width: 46px;
+    --mixer-icon-size: 34px;
+  }
+}
