@@ -215,12 +215,25 @@ describe('AsusRyujinExtremeDevicePage', () => {
     expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeImage' })).toBeInTheDocument();
   });
 
+  it('a STRIX LC III LCD offers custom image and built-in animation with no brightness, rotation, or slot note', async () => {
+    await mount({ ...base, model: 'strix-lc3', screenMode: 'image', mediaName: 'photo.jpg', mediaHeld: true });
+    expect(screen.queryByRole('slider', { name: /brightnessAria/ })).toBeNull();
+    expect(screen.queryByRole('radio', { name: /rotationDegrees/ })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeMonitor' })).toBeNull();
+    expect(screen.queryByText(/devices.asus-ryujin-extreme.readings/)).toBeNull();
+    expect(screen.queryByText('devices.asus-ryujin-extreme.mediaSlotNote')).toBeNull();
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeDefault' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeImage' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('button', { name: 'devices.asus-ryujin-extreme.mediaReplace' })).toBeInTheDocument();
+  });
+
   it('a Ryujin II renders its model title and cooling link with no screen controls before display poll resolves', async () => {
     const onNavigate = vi.fn();
     mockGet.mockResolvedValue(null);
     await act(async () => {
       render(<AsusRyujinExtremeDevicePage initialModel="ryujin2" onSectionNavigate={onNavigate} />);
     });
+    expect(ryujinModelTitle('strix-lc3')).toBe('ROG STRIX LC III LCD');
     expect(ryujinModelTitle('ryujin2')).toBe('ROG Ryujin II');
     expect(ryujinModelTitle('white')).toBe('ROG Ryujin III White Edition');
     expect(ryujinModelTitle('extreme')).toBe('ROG Ryujin III Extreme');
