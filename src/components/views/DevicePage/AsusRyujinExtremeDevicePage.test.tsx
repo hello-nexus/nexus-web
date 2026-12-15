@@ -267,9 +267,23 @@ describe('AsusRyujinExtremeDevicePage', () => {
 
   it('an Extreme keeps rotation and the hardware monitor choice', async () => {
     await mount({ ...base, model: 'extreme' });
+    expect(screen.getByRole('slider', { name: /brightnessAria/ })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /rotationDegrees:\{"n":"90"\}/ })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeMonitor' })).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeDefault' })).toBeNull();
+    expect(screen.getByText('devices.asus-ryujin-extreme.readings')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /devices\.asus-ryujin-extreme\.reading:/ })).toHaveLength(3);
+  });
+
+  it('a White Edition keeps brightness in image mode and hides sensor reading dropdowns in default mode', async () => {
+    await mount({ ...base, model: 'white', screenMode: 'default' });
+    expect(screen.getByRole('slider', { name: /brightnessAria/ })).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { name: /devices\.asus-ryujin-extreme\.reading:/ })).toHaveLength(0);
+    cleanup();
+    await mount({ ...base, model: 'white', screenMode: 'image', mediaName: 'a.gif', mediaHeld: true });
+    expect(screen.getByRole('slider', { name: /brightnessAria/ })).toBeInTheDocument();
+    expect(screen.getByText('devices.asus-ryujin-extreme.mediaSlotNote')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /rotationDegrees/ })).toBeNull();
   });
 
   it('switching to the hardware monitor sends only the screen mode', async () => {
