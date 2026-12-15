@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AsusRyujinExtremeDevicePage } from './AsusRyujinExtremeDevicePage';
+import { AsusRyujinExtremeDevicePage, ryujinModelTitle } from './AsusRyujinExtremeDevicePage';
 
 vi.mock('../../../lib/i18n', () => ({
   useTranslation: () => ({
@@ -213,6 +213,25 @@ describe('AsusRyujinExtremeDevicePage', () => {
     expect(screen.queryByText(/devices.asus-ryujin-extreme.readings/)).toBeNull();
     expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeDefault' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeImage' })).toBeInTheDocument();
+  });
+
+  it('a Ryujin II renders its model title and cooling link with no screen controls before display poll resolves', async () => {
+    const onNavigate = vi.fn();
+    mockGet.mockResolvedValue(null);
+    await act(async () => {
+      render(<AsusRyujinExtremeDevicePage initialModel="ryujin2" onSectionNavigate={onNavigate} />);
+    });
+    expect(ryujinModelTitle('ryujin2')).toBe('ROG Ryujin II');
+    expect(ryujinModelTitle('white')).toBe('ROG Ryujin III White Edition');
+    expect(ryujinModelTitle('extreme')).toBe('ROG Ryujin III Extreme');
+    expect(screen.queryByRole('slider', { name: /brightnessAria/ })).toBeNull();
+    expect(screen.queryByRole('radio', { name: /rotationDegrees/ })).toBeNull();
+    expect(screen.queryByRole('radio', { name: /screenMode/ })).toBeNull();
+    expect(screen.queryByText(/devices.asus-ryujin-extreme.displaySection/)).toBeNull();
+    expect(document.querySelector('input[type="file"]')).toBeNull();
+    expect(screen.getByText('devices.coolingPage.speedHint')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'devices.coolingPage.go' }));
+    expect(onNavigate).toHaveBeenCalledWith('cooling');
   });
 
   it('the slot note shows for a White Edition picture and not for an Extreme one', async () => {
