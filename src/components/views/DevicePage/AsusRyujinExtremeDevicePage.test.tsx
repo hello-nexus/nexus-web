@@ -227,6 +227,16 @@ describe('AsusRyujinExtremeDevicePage', () => {
     expect(screen.getByRole('button', { name: 'devices.asus-ryujin-extreme.mediaReplace' })).toBeInTheDocument();
   });
 
+  it('a STRIX LC III LCD in default mode renders no sensor reading dropdowns', async () => {
+    await mount({ ...base, model: 'strix-lc3', screenMode: 'default' });
+    expect(screen.queryByRole('slider', { name: /brightnessAria/ })).toBeNull();
+    expect(screen.queryByRole('radio', { name: /rotationDegrees/ })).toBeNull();
+    expect(screen.queryByText(/devices\.asus-ryujin-extreme\.readings/)).toBeNull();
+    expect(screen.queryAllByRole('button', { name: /devices\.asus-ryujin-extreme\.reading:/ })).toHaveLength(0);
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeDefault' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeImage' })).toBeInTheDocument();
+  });
+
   it('a Ryujin II renders its model title and cooling link with no screen controls before display poll resolves', async () => {
     const onNavigate = vi.fn();
     mockGet.mockResolvedValue(null);

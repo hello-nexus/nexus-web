@@ -313,7 +313,7 @@ export function AsusRyujinExtremeDevicePage({ initialModel, onSectionNavigate }:
               />
             </SettingRow>
           )}
-          {!white && state?.screenMode !== 'image' && Array.from({ length: sensorCount }, (_, i) => (
+          {!storedOnly && state?.screenMode !== 'image' && Array.from({ length: sensorCount }, (_, i) => (
             <SettingSelect
               key={i}
               label={t('devices.asus-ryujin-extreme.reading', { n: localizeNumbers(String(i + 1), numberFormat) })}
