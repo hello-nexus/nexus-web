@@ -16,6 +16,11 @@ vi.mock('@quilted/threads', () => ({
 }));
 vi.mock('@remote-dom/core', () => ({ RemoteReceiver: class {} }));
 vi.mock('../../lib/monitoringStore', () => ({ subscribe: vi.fn(), unsubscribe: vi.fn(), getMonitoringFrame: () => null }));
+vi.mock('../opaqueWorker', () => ({
+  createSandboxWorker: () => new FakeWorker(),
+  getRegisteredBlob: () => new Blob(['']),
+  resolveModuleBlob: () => Promise.resolve(new Blob([''])),
+}));
 
 class FakeWorker {
   static last: FakeWorker;

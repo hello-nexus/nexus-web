@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; worker-src blob:; connect-src blob: data:;">
+</head>
+<body>
+<script>
+(function () {
+  "use strict";
+
+  // Fail closed if ever opened outside an opaque-origin sandboxed iframe
+  // (e.g. direct navigation on a host that stripped the sandbox CSP header).
+  if (self.origin !== "null" || window.parent === window) return;
+
+  function moduleToBlobUrl(mod) {
+    return URL.createObjectURL(new Blob([mod], { type: "text/javascript" }));
+  }
+
+  function collectTransferables(data, ports) {
+    var xfer = ports && ports.length ? Array.prototype.slice.call(ports) : [];
+    if (data && typeof data === "object") {
+      if (typeof OffscreenCanvas !== "undefined" && data.canvas instanceof OffscreenCanvas) {
+        xfer.push(data.canvas);
+      }
+      if (data.data instanceof ArrayBuffer) {
+        xfer.push(data.data);
+      }
+    }
+    return xfer;
+  }
+
+  function makeNonce() {
+    var arr = new Uint8Array(16);
+    crypto.getRandomValues(arr);
+    var out = "";
+    for (var i = 0; i < arr.length; i++) out += arr[i].toString(16).padStart(2, "0");
+    return out;
+  }
+
+  var booted = false;
+  window.addEventListener("message", function (ev) {
+    if (ev.source !== window.parent) return;
+    var d = ev.data;
+    if (booted || !d || d.type !== "nexus.sandbox.boot" || !ev.ports || !ev.ports[0]) return;
+    booted = true;
+
+    var controlPort = ev.ports[0];
+    var errorMsgType = typeof d.errorMsgType === "string" ? d.errorMsgType : "nexus.error";
+    var modules = Array.isArray(d.modules) ? d.modules : [];
+    var bootPrefix = typeof d.bootPrefix === "string" ? d.bootPrefix : "";
+    var name = typeof d.name === "string" ? d.name : "sdk";
+
+    var urls = [];
+    var bootUrl = "";
+    var revokeAll = function () {
+      if (bootUrl) {
+        try { URL.revokeObjectURL(bootUrl); } catch (_) {}
+        bootUrl = "";
+      }
+      for (var i = 0; i < urls.length; i++) {
+        try { URL.revokeObjectURL(urls[i]); } catch (_) {}
+      }
+      urls = [];
+    };
+
+    try {
+      var settledNonce = makeNonce();
+      urls = modules.map(moduleToBlobUrl);
+      var imports = urls.map(function (u) { return "    await import(" + JSON.stringify(u) + ");"; }).join("\n");
+      var bootSrc = bootPrefix + "\n(async function () {\n  var _sandboxPost = self.postMessage.bind(self);\n  try {\n" + imports + "\n  } catch (err) {\n    _sandboxPost({ type: " + JSON.stringify(errorMsgType) + ", message: String((err && err.message) || err) });\n  } finally {\n    _sandboxPost({ __nexusSandboxSettled: " + JSON.stringify(settledNonce) + " });\n  }\n})();\n";
+      bootUrl = URL.createObjectURL(new Blob([bootSrc], { type: "application/javascript" }));
+
+      // Classic worker on blob:null/... avoids Chromium's CORS-mode failure on
+      // opaque-origin module workers while dynamic import() still loads ESM
+      // modules of arbitrary size (no 2 MB data: URL cap).
+      var worker = new Worker(bootUrl, { name: name });
+
+      worker.onmessage = function (we) {
+        if (we.data && typeof we.data === "object" && we.data.__nexusSandboxSettled === settledNonce) {
+          revokeAll();
+          return;
+        }
+        try {
+          controlPort.postMessage({ __nexusSandboxMsg: we.data }, collectTransferables(we.data, we.ports));
+        } catch (_) { /* port closed */ }
+      };
+      worker.onerror = function (we) {
+        revokeAll();
+        try {
+          controlPort.postMessage({
+            __nexusSandboxError: {
+              message: we.message || "worker error",
+              filename: we.filename || "",
+              lineno: we.lineno || 0,
+            },
+          });
+        } catch (_) { /* port closed */ }
+      };
+      controlPort.onmessage = function (ce) {
+        if (ce.data && ce.data.__nexusSandboxCmd === "terminate") {
+          revokeAll();
+          try { worker.terminate(); } catch (_) {}
+          try { controlPort.close(); } catch (_) {}
+          return;
+        }
+        try {
+          worker.postMessage(ce.data, collectTransferables(ce.data, ce.ports));
+        } catch (_) { /* worker gone */ }
+      };
+      controlPort.start();
+    } catch (err) {
+      revokeAll();
+      try {
+        controlPort.postMessage({
+          __nexusSandboxError: {
+            message: String((err && err.message) || err),
+            filename: "",
+            lineno: 0,
+          },
+        });
+      } catch (_) {}
+    }
+  });
+})();
+</script>
+</body>
+</html>

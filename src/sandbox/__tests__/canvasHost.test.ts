@@ -8,6 +8,10 @@ const proxyFetch = vi.fn();
 vi.mock('../proxyClient', () => ({ proxyFetch: (...a: unknown[]) => proxyFetch(...a) }));
 const reportAppError = vi.fn();
 vi.mock('../../telemetry/appErrorReporting', () => ({ reportAppError: (...a: unknown[]) => reportAppError(...a) }));
+let workerFactory: (opts: unknown) => unknown = (opts) => new FakeWorker('sandbox', opts);
+vi.mock('../opaqueWorker', () => ({
+  createSandboxWorker: (opts: unknown) => workerFactory(opts),
+}));
 
 import {
   acquireCanvas, canvasKey, cappedPixelRatio, framePacing, inViewFromEntries, normaliseAssetPath, releaseCanvas,
@@ -61,7 +65,7 @@ beforeEach(() => {
   fetchServiceBlob.mockReset();
   proxyFetch.mockReset();
   reportAppError.mockReset();
-  vi.stubGlobal('Worker', FakeWorker);
+  workerFactory = (opts) => new FakeWorker('sandbox', opts);
   let n = 0;
   URL.createObjectURL = () => `blob:test/${n++}`;
   URL.revokeObjectURL = () => {};
@@ -121,7 +125,7 @@ describe('CanvasSession protocol', () => {
     await flush();
     expect(fetchBundleFile).toHaveBeenCalledWith('com.test.app', 'renderer.mjs', '1.0.0');
     const worker = FakeWorker.all[0];
-    expect(worker.options).toMatchObject({ type: 'module' });
+    expect(worker.options).toMatchObject({ name: 'canvas:com.test.app', errorMsgType: 'error' });
     expect(worker.posted).toHaveLength(0);
     expect(session.phase).toBe('loading');
     expect(session.element.style.opacity).toBe('0');
@@ -165,14 +169,17 @@ describe('CanvasSession protocol', () => {
     expect(worker.sent('resize')).toHaveLength(1);
   });
 
-  it('revokes both blob URLs once the renderer has booted', async () => {
-    const revoked: string[] = [];
-    URL.revokeObjectURL = (u) => { revoked.push(u); };
+  it('spawns the renderer through the opaque-origin sandbox worker without host blob URLs', async () => {
+    const created: string[] = [];
+    URL.createObjectURL = () => { created.push('blob'); return 'blob:unexpected'; };
     const session = acquireCanvas(freshKey(), spec, makeWrap(), claimOf());
     await flush();
-    expect(revoked).toHaveLength(0);
-    FakeWorker.all[0].emit({ type: 'booted' });
-    expect(revoked).toHaveLength(2);
+    expect(created).toHaveLength(0);
+    expect(FakeWorker.all).toHaveLength(1);
+    const opts = FakeWorker.all[0].options as { name: string; modules: Blob[]; errorMsgType: string };
+    expect(opts.name).toBe('canvas:com.test.app');
+    expect(opts.modules).toHaveLength(1);
+    expect(opts.errorMsgType).toBe('error');
     void session;
   });
 

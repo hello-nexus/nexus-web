@@ -202,6 +202,15 @@ app.use(express.static(join(__dirname, 'dist'), {
     // forces a conditional revalidation against origin every time so the worker
     // the browser holds is always the current one.
     const name = basename(filePath);
+    if (name === 'sandbox.html') {
+      res.setHeader(
+        'Content-Security-Policy',
+        "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; worker-src blob:; connect-src blob: data:;",
+      );
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'no-store, no-cache, max-age=0, must-revalidate');
+      return;
+    }
     if (name === 'sw.js' || name === 'index.html' || name.endsWith('.webmanifest')) {
       res.setHeader('Cache-Control', 'no-cache');
     }
