@@ -179,7 +179,7 @@ export function AsusRyujinExtremeDevicePage({ initialModel, onSectionNavigate }:
   }, [push, t]);
 
   const ready = state !== null && state.isConnected;
-  // White Edition and STRIX LC III have no hardware-monitor screen or rotation; STRIX LC III also omits brightness.
+  // White Edition has no hardware-monitor screen or rotation; STRIX LC III has brightness, 0/90 rotation, and stored image/GIF.
   const white = model === 'white';
   const strixLc3 = model === 'strix-lc3';
   const storedOnly = white || strixLc3;
@@ -199,7 +199,7 @@ export function AsusRyujinExtremeDevicePage({ initialModel, onSectionNavigate }:
           </SettingsSection>
         ) : (
         <SettingsSection title={t('devices.asus-ryujin-extreme.displaySection')} boxClassName={styles.sectionBox}>
-          {!strixLc3 && <Slider
+          <Slider
             editable
             trackFill
             orientation={STACKED}
@@ -216,8 +216,8 @@ export function AsusRyujinExtremeDevicePage({ initialModel, onSectionNavigate }:
               setState(prev => prev && { ...prev, brightness: v });
             }}
             onCommit={v => { void commit({ brightness: v }); }}
-          />}
-          {!storedOnly && <SettingRow label={t('devices.asus-ryujin-extreme.rotation')}>
+          />
+          {!white && <SettingRow label={t('devices.asus-ryujin-extreme.rotation')}>
             <ChipGroup
               ariaLabel={t('devices.asus-ryujin-extreme.rotation')}
               activeKey={String(state?.rotation ?? '')}

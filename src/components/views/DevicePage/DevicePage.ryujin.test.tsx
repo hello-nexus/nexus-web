@@ -75,12 +75,13 @@ describe('DevicePage Ryujin initialModel routing', () => {
     expect(screen.queryByRole('radio', { name: /screenMode/ })).toBeNull();
   });
 
-  it('routes ROG STRIX LC III LCD with stored-only modes and no brightness slider', async () => {
+  it('routes ROG STRIX LC III LCD with brightness, 0/90 rotation, and stored-only modes', async () => {
     unifiedState.unified = [makeRyujinDevice('asus-ryujin-extreme:1b4f', 'ROG STRIX LC III LCD')];
     await act(async () => {
       render(<DevicePage deviceKey="asus-ryujin-extreme:1b4f" serviceOnline connectionState="online" />);
     });
-    expect(screen.queryByRole('slider', { name: /brightnessAria/ })).toBeNull();
+    expect(screen.getByRole('slider', { name: /brightnessAria/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('radio', { name: /rotationDegrees/ })).toHaveLength(2);
     expect(screen.getByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeDefault' })).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: 'devices.asus-ryujin-extreme.screenModeMonitor' })).toBeNull();
   });
