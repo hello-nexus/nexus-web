@@ -243,7 +243,7 @@ function SliderOrder({ sessions, showMaster, order, hidden, onUpdate }: {
     }
     onUpdate({ hiddenSliders: value ? hidden.filter(h => h !== id) : [...hidden, id] });
   };
-  // Saved ids of apps not running now keep their place at the end, so a reorder never forgets them.
+  // Saved ids of apps not running now move to the end, so a reorder never forgets them.
   const reorder = (next: string[]) => onUpdate({ sliderOrder: [...next, ...order.filter(id => !next.includes(id))] });
   const title = t('panel.widget.mixer.settings.sliders');
   return (

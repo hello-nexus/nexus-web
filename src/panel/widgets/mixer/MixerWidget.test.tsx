@@ -578,4 +578,11 @@ describe('MixerWidget', () => {
     fireEvent.click(screen.getByLabelText(NEXT_FADERS));
     expect(screen.getAllByRole('slider').map(s => s.getAttribute('aria-valuenow'))).toEqual(['50']);
   });
+
+  it('does not claim nothing is playing when every app is hidden', async () => {
+    renderWidget({ hiddenSliders: ['game', 'spotify'] });
+    await waitFor(() => expect(fetchAudioMixer).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getAllByRole('slider')).toHaveLength(1));
+    expect(screen.queryByText(EMPTY)).toBeNull();
+  });
 });

@@ -48,7 +48,7 @@ export interface MixerView {
   toggleMuted: (id: string, muted: boolean) => void;
   applyPreset: (id: string) => void;
   immersive?: boolean;
-  /** Tile size; 2x2 and 4x2 drop the output band and presets, 2x2 pages two faders at a time. */
+  /** Tile size; 2x2 and 4x2 drop the output band and presets, and 2x2 pages fewer faders. */
   size?: PanelWidgetSize;
 }
 
@@ -97,8 +97,9 @@ export function useMixerView(
   const showLabels = (config?.showLabels as boolean | undefined) ?? true;
 
   const sessions = preview ? MIXER_PREVIEW.sessions : mixer.sessions;
+  const playing = hideIdle ? sessions.filter(s => s.active) : sessions;
   const hidden = new Set(readIdList(config?.hiddenSliders));
-  const visible = sessions.filter(s => !hidden.has(s.id) && (!hideIdle || s.active));
+  const visible = playing.filter(s => !hidden.has(s.id));
   const byId = new Map(visible.map(s => [s.id, s]));
   const faderIds = orderSliders(
     [...(showMaster ? [MASTER_SLIDER_ID] : []), ...visible.map(s => s.id)],
@@ -149,7 +150,7 @@ export function useMixerView(
     supported: preview ? true : mixer.supported,
     master,
     output,
-    sessions: visible,
+    sessions: playing,
     faders,
     showLabels,
     showOutput,
@@ -263,7 +264,7 @@ export function MixerBody({
         )}
       </div>
 
-      {sessions.length === 0 && (size !== '2x2' || faders.length === 0) && (
+      {sessions.length === 0 && (size === undefined || size === '4x4' || faders.length === 0) && (
         <div className={styles.hint}>
           {supported ? t('panel.widget.mixer.empty') : t('panel.widget.mixer.unsupported')}
         </div>
