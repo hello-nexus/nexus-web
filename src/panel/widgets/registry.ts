@@ -308,6 +308,7 @@ export function pickerSizeFor(meta: AppManifest['meta'], surface?: PanelSurface,
   if (surface && singleWidgetSurfaceSize(surface) && sizes.length > 0) {
     return sizes[0];
   }
+  if (meta.pickerSize && sizes.includes(meta.pickerSize)) return meta.pickerSize;
   if (sizes.includes('4x2')) return '4x2';
   if (sizes.length === 1) return sizes[0];
   // Mixed sizes without 4x2 (e.g. 2x2 + 4x4) - no current widget produces

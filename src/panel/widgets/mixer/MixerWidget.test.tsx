@@ -540,14 +540,25 @@ describe('MixerWidget', () => {
     expect(fetchAudioDevices).not.toHaveBeenCalled();
   });
 
-  it('2x2 shows only the master fader, even with master hidden in config', async () => {
-    renderWidget({ showMaster: false }, '2x2');
+  it('2x2 pages master and the apps two at a time, without the output band', async () => {
+    renderWidget({}, '2x2');
+    await waitFor(() => expect(screen.getByText('Helldivers 2')).toBeTruthy());
 
-    expect(screen.getAllByRole('slider').map(s => s.getAttribute('aria-valuenow'))).toEqual(['50']);
-    expect(screen.getByRole('button', { name: MUTE })).toBeTruthy();
+    expect(screen.getAllByRole('slider').map(s => s.getAttribute('aria-valuenow'))).toEqual(['50', '55']);
+    expect(screen.getAllByRole('button', { name: MUTE })).toHaveLength(2);
     expect(screen.queryByLabelText(PICK_OUTPUT)).toBeNull();
-    expect(screen.queryByText(EMPTY)).toBeNull();
-    expect(fetchAudioMixer).not.toHaveBeenCalled();
     expect(fetchAudioDevices).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText(NEXT_FADERS));
+    expect(screen.getAllByRole('slider').map(s => s.getAttribute('aria-valuenow'))).toEqual(['20']);
   });
+
+  it('2x2 with master hidden starts at the first two apps', async () => {
+    renderWidget({ showMaster: false }, '2x2');
+    await waitFor(() => expect(screen.getByText('Helldivers 2')).toBeTruthy());
+
+    expect(screen.getAllByRole('slider').map(s => s.getAttribute('aria-valuenow'))).toEqual(['55', '20']);
+    expect(screen.queryByLabelText(NEXT_FADERS)).toBeNull();
+  });
+
 });

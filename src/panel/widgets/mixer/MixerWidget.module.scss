@@ -344,3 +344,14 @@
     --mixer-icon-size: 34px;
   }
 }
+
+.mixer[data-size='2x2'] .sliderGrid {
+  @include hgap(8px);
+}
+
+.mixer[data-size='2x2'] .sliderCell .mixerSlider {
+  max-width: 64px;
+  --mixer-touch-width: 58px;
+  --mixer-pill-width: 40px;
+  --mixer-icon-size: 30px;
+}

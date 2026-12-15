@@ -20,6 +20,7 @@ import styles from './MixerWidget.module.scss';
 // Four is what fits across a 4x4 tile at a usable fader width; past that the
 // row pages rather than shrinking the controls.
 const FADERS_PER_PAGE = 4;
+const COMPACT_FADERS_PER_PAGE = 2;
 // Chips are as wide as their name, so how many fit is measured, not counted.
 // Both values mirror .presets' hgap and .presetStage's paged padding.
 const PRESET_GAP = 6;
@@ -44,7 +45,7 @@ export interface MixerView {
   toggleMuted: (id: string, muted: boolean) => void;
   applyPreset: (id: string) => void;
   immersive?: boolean;
-  /** Tile size; 2x2 and 4x2 drop the output band and presets, 2x2 keeps only master. */
+  /** Tile size; 2x2 and 4x2 drop the output band and presets, 2x2 pages two faders at a time. */
   size?: PanelWidgetSize;
 }
 
@@ -79,21 +80,20 @@ export function useMixerView(
   const preview = usePanelPreview();
   const live = !preview;
   const compact = size === '2x2' || size === '4x2';
-  const masterOnly = size === '2x2';
   const showOutput = !compact && ((config?.showOutput as boolean | undefined) ?? true);
   // The list feeds only the output band and its picker, so a hidden band polls nothing.
   const devices = useAudioDevices(live && showOutput);
   // The endpoints ride the mixer's config revision, so a switch made anywhere
   // re-reads the device list instead of waiting out its 5s poll.
-  const mixer = useAudioMixer(live && !masterOnly, devices.refresh);
+  const mixer = useAudioMixer(live, devices.refresh);
   const volume = useSystemVolume(live);
 
-  const showMaster = masterOnly || ((config?.showMaster as boolean | undefined) ?? true);
+  const showMaster = (config?.showMaster as boolean | undefined) ?? true;
   const hideIdle = (config?.hideIdle as boolean | undefined) ?? false;
   const showPresets = !compact && ((config?.showPresets as boolean | undefined) ?? true);
   const showLabels = (config?.showLabels as boolean | undefined) ?? true;
 
-  const sessions = masterOnly ? [] : preview ? MIXER_PREVIEW.sessions : mixer.sessions;
+  const sessions = preview ? MIXER_PREVIEW.sessions : mixer.sessions;
   const visible = hideIdle ? sessions.filter(s => s.active) : sessions;
   const previewMaster = MIXER_PREVIEW.master;
 
@@ -177,7 +177,7 @@ export function MixerBody({
   }
   // Master rides the same row, so it pages with everything else.
   const faders: Array<AudioSession | null> = [...(master ? [null] : []), ...sessions];
-  const pager = useFaderPager(faders, FADERS_PER_PAGE);
+  const pager = useFaderPager(faders, size === '2x2' ? COMPACT_FADERS_PER_PAGE : FADERS_PER_PAGE);
   const presetPager = useMeasuredPager(presets, p => p.name, {
     gap: PRESET_GAP,
     arrowReserve: PRESET_ARROW_RESERVE,
@@ -253,7 +253,7 @@ export function MixerBody({
         )}
       </div>
 
-      {sessions.length === 0 && size !== '2x2' && (
+      {sessions.length === 0 && (size !== '2x2' || faders.length === 0) && (
         <div className={styles.hint}>
           {supported ? t('panel.widget.mixer.empty') : t('panel.widget.mixer.unsupported')}
         </div>

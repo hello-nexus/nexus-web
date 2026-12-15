@@ -11,6 +11,7 @@ export const mixerApp: AppManifest = {
     icon: SlidersVertical,
     sizes: ['2x2', '4x2', '4x4'],
     defaultSize: '4x4',
+    pickerSize: '4x4',
     supportsImmersive: { portrait: true, landscape: true },
     hasConfig: true,
     // Every control is a fader or a mute button, so a display-only surface
