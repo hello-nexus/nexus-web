@@ -179,7 +179,7 @@ export function AsusRyujinExtremeDevicePage({ initialModel, onSectionNavigate }:
   }, [push, t]);
 
   const ready = state !== null && state.isConnected;
-  // White Edition has no hardware-monitor screen or rotation; STRIX LC III has brightness, 0/90 rotation, and stored image/GIF.
+  // White Edition has no hardware-monitor screen or rotation; STRIX LC III has brightness, rotation, and stored image or GIF.
   const white = model === 'white';
   const strixLc3 = model === 'strix-lc3';
   const storedOnly = white || strixLc3;
