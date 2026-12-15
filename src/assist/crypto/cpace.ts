@@ -195,6 +195,8 @@ async function startRole(
   const publicShareOut = copyBytes(ownPublicShare);
   const internalShare = ownPublicShare;
   let consumed = false;
+  let disposed = false;
+  let inFlight = false;
 
   return {
     get publicShare(): Uint8Array<ArrayBuffer> {
@@ -203,15 +205,17 @@ async function startRole(
 
     async finish(peerPublicShare: Uint8Array, peerAd: Uint8Array): Promise<CryptoKey> {
       // Synchronous single-use guard before any await.
-      if (consumed || !privateKey) {
+      if (consumed || disposed || !privateKey) {
         throw new AssistCryptoError('SESSION_CONSUMED', 'CPace session already finished or disposed');
       }
       consumed = true;
+      inFlight = true;
 
       const key = privateKey;
       privateKey = null;
 
       if (peerPublicShare.length !== 32) {
+        inFlight = false;
         wipeBytes(sidCopy);
         wipeBytes(adCopy);
         wipeBytes(internalShare);
@@ -231,6 +235,9 @@ async function startRole(
 
       try {
         k = await x25519ScalarMultVfy(key, peerShareCopy);
+        if (disposed) {
+          throw new AssistCryptoError('SESSION_CONSUMED', 'CPace session disposed during finish');
+        }
         const ya = role === 'initiator' ? internalShare : peerShareCopy;
         const adA = role === 'initiator' ? adCopy : peerAdCopy;
         const yb = role === 'initiator' ? peerShareCopy : internalShare;
@@ -238,15 +245,23 @@ async function startRole(
 
         preimage = buildIskPreimageIr(sidCopy, k, ya, adA, yb, adB);
         isk = await sha512(preimage);
+        if (disposed) {
+          throw new AssistCryptoError('SESSION_CONSUMED', 'CPace session disposed during finish');
+        }
 
-        return await crypto.subtle.importKey(
+        const hkdfKey = await crypto.subtle.importKey(
           'raw',
           isk,
           'HKDF',
           false,
           ['deriveKey', 'deriveBits'],
         );
+        if (disposed) {
+          throw new AssistCryptoError('SESSION_CONSUMED', 'CPace session disposed during finish');
+        }
+        return hkdfKey;
       } finally {
+        inFlight = false;
         wipeBytes(k);
         wipeBytes(preimage);
         wipeBytes(isk);
@@ -259,11 +274,16 @@ async function startRole(
     },
 
     dispose(): void {
+      disposed = true;
       consumed = true;
       privateKey = null;
-      wipeBytes(sidCopy);
-      wipeBytes(adCopy);
-      wipeBytes(internalShare);
+      // If finish() is currently in flight, it owns the buffers, checks `disposed`
+      // after its current await, rejects with SESSION_CONSUMED, and wipes them in finally.
+      if (!inFlight) {
+        wipeBytes(sidCopy);
+        wipeBytes(adCopy);
+        wipeBytes(internalShare);
+      }
     },
   };
 }

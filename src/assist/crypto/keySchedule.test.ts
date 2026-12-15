@@ -1,10 +1,13 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   AssistAeadChannel,
   AssistDir,
   AssistLeg,
-  ascii,
+  buildAeadAad,
+  buildAeadNonce,
   buildChannelId,
   buildClientInitSigMessage,
   buildConsoleSigMessage,
@@ -22,7 +25,6 @@ import {
   computeResumptionTranscriptHash,
   computeTabCode,
   computeTranscriptHash,
-  concatBytes,
   deriveInitialSessionKeys,
   hexToBytes,
   startResumptionEphemeral,
@@ -33,337 +35,454 @@ import {
   verifyResumptionKeyConfirmationB,
   x25519ScalarMultVfy,
 } from './index.ts';
+import type { EpochSessionKeys } from './index.ts';
 import {
   deriveResumptionSessionKeysFromDh,
   importX25519PrivateKeyForTest,
-  startDeterministicCPaceForTest,
 } from './testing.ts';
 
-// Independent RFC 5869 HKDF-SHA256 + 32-byte HMAC-SHA256 reference using raw
-// deriveBits(256) so we verify explicit 256-bit HMAC key length interop with .NET.
-async function refHkdfDerive32(
-  ikmBytes: Uint8Array<ArrayBuffer>,
-  salt: Uint8Array<ArrayBuffer>,
-  info: Uint8Array<ArrayBuffer>,
-): Promise<Uint8Array<ArrayBuffer>> {
-  const baseKey = await crypto.subtle.importKey('raw', ikmBytes, 'HKDF', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits(
-    { name: 'HKDF', hash: 'SHA-256', salt, info },
-    baseKey,
-    256,
-  );
-  return new Uint8Array(bits);
+// SHA-256 recorded in plans/remote-assist/vectors/README.md (spec repo ra-phase0-spec).
+const EXPECTED_VECTORS_SHA256 =
+  '34464b2675f9d1e1a8cecb11d17abb570f4a8a252adfe0142ea9a46a1e07c0a5';
+
+interface AeadFrameVector {
+  leg: AssistLeg;
+  dir: AssistDir;
+  epoch: number;
+  counter: number;
+  plaintext_hex: string;
+  plaintext_utf8: string;
+  nonce_hex: string;
+  aad_hex: string;
+  ciphertext_hex: string;
+  tag_hex: string;
+  frame_hex: string;
 }
 
-async function refHmacSha256(
-  keyBytes: Uint8Array<ArrayBuffer>,
-  msg: Uint8Array<ArrayBuffer>,
-): Promise<Uint8Array<ArrayBuffer>> {
-  const key = await crypto.subtle.importKey(
-    'raw',
-    keyBytes,
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
-  );
-  return new Uint8Array(await crypto.subtle.sign('HMAC', key, msg));
+interface ResumptionEpochVector {
+  epoch: number;
+  inputs: {
+    session_id: string;
+    c_nonce_hex: string;
+    s_nonce_hex: string;
+    e_c_priv_hex: string;
+    e_s_priv_hex: string;
+    e_c_pub_hex: string;
+    e_s_pub_hex: string;
+    lease_hash_hex: string;
+  };
+  outputs: {
+    dh_shared_hex: string;
+    mac_r1_hex: string;
+    r_hash_hex: string;
+    psk_salt_hex: string;
+    keys: Record<string, string>;
+    kc_a_hex: string;
+    kc_b_hex: string;
+    aead_frames: AeadFrameVector[];
+  };
 }
 
-describe('Nexus Assist v3 transcript, key schedule, and resumption', () => {
-  const sessionId = '550e8400-e29b-41d4-a716-446655440000';
-  const brandId = 'ibuypower';
-  const locator4 = '4821';
-  const prs = ascii('907315');
-  const deviceKeyFp = new Uint8Array(32).fill(0xa1);
-  const consoleKeyFp = new Uint8Array(32).fill(0xb2);
-  const deviceKeySpkiDer = new Uint8Array(91).fill(0x30);
-  const repCredHash = new Uint8Array(32).fill(0xc3);
-  const leaseHash = new Uint8Array(32).fill(0xd4);
-  const cNonce = hexToBytes('000102030405060708090a0b0c0d0e0f');
-  const sNonce = hexToBytes('101112131415161718191a1b1c1d1e1f');
-  const sid = concatBytes(cNonce, sNonce);
-  const serviceVersion = '2.4.0';
-  const webCommit = '0123456789abcdef0123456789abcdef01234567';
-  const ya = new Uint8Array(32).fill(0x11);
-  const yb = new Uint8Array(32).fill(0x22);
+interface AssistV3Vectors {
+  schema_version: number;
+  spec_tag: string;
+  protocol_version: number;
+  cpace_interop_v0: {
+    prs_hex: string;
+    ci_hex: string;
+    sid_hex: string;
+    ada_hex: string;
+    adb_hex: string;
+    ya_hex: string;
+    yb_hex: string;
+    expected: {
+      g_hex: string;
+      ya_pub_hex: string;
+      yb_pub_hex: string;
+      k_hex: string;
+      isk_hex: string;
+    };
+  };
+  handshake_v3: {
+    inputs: {
+      session_id: string;
+      brand_id: string;
+      locator_4: string;
+      service_version: string;
+      web_commit: string;
+      device_key_spki_der_hex: string;
+      console_key_spki_der_hex: string;
+      device_key_fp_hex: string;
+      console_key_fp_hex: string;
+      rep_cred_hash_hex: string;
+      lease_hash_hex: string;
+      c_nonce_hex: string;
+      s_nonce_hex: string;
+      sid_hex: string;
+      client_init_bytes_hex: string;
+      client_init_hash_hex: string;
+      ya_pub_hex: string;
+      yb_pub_hex: string;
+      isk_hex: string;
+    };
+    outputs: {
+      ci_hex: string;
+      ada_hex: string;
+      adb_hex: string;
+      t_init_hash_hex: string;
+      t_hash_hex: string;
+      signature_preimages: {
+        init_sig_msg_hex: string;
+        server_init_sig_msg_hex: string;
+        console_sig_msg_hex: string;
+        dev_sig_msg_hex: string;
+      };
+      keys: Record<string, string>;
+      kc_b_hex: string;
+      kc_a_hex: string;
+      aead_frames: AeadFrameVector[];
+    };
+  };
+  resumption_epochs: ResumptionEpochVector[];
+}
 
-  it('runs deterministic full v3 handshake KAT with non-extractable keys and 256-bit HMAC interop', async () => {
-    const ci = buildChannelId({ brandId, locator4, deviceKeyFp, consoleKeyFp });
+const VECTORS_URL = new URL('./assist-v3-vectors.json', import.meta.url);
+const VECTORS_RAW_BYTES = readFileSync(VECTORS_URL);
+const VECTORS = JSON.parse(VECTORS_RAW_BYTES.toString('utf8')) as AssistV3Vectors;
+
+async function verifyAeadFrameVectors(
+  sessionId: string,
+  epoch: number,
+  keys: EpochSessionKeys,
+  frames: readonly AeadFrameVector[],
+): Promise<void> {
+  const restClient = new AssistAeadChannel({
+    sessionId,
+    leg: AssistLeg.REST,
+    epoch,
+    sendDir: AssistDir.CLIENT_TO_HOST,
+    recvDir: AssistDir.HOST_TO_CLIENT,
+    sendKey: keys.restC2h,
+    recvKey: keys.restH2c,
+  });
+  const restHost = new AssistAeadChannel({
+    sessionId,
+    leg: AssistLeg.REST,
+    epoch,
+    sendDir: AssistDir.HOST_TO_CLIENT,
+    recvDir: AssistDir.CLIENT_TO_HOST,
+    sendKey: keys.restH2c,
+    recvKey: keys.restC2h,
+  });
+  const liveClient = new AssistAeadChannel({
+    sessionId,
+    leg: AssistLeg.LIVE,
+    epoch,
+    sendDir: AssistDir.CLIENT_TO_HOST,
+    recvDir: AssistDir.HOST_TO_CLIENT,
+    sendKey: keys.liveC2h,
+    recvKey: keys.liveH2c,
+  });
+  const liveHost = new AssistAeadChannel({
+    sessionId,
+    leg: AssistLeg.LIVE,
+    epoch,
+    sendDir: AssistDir.HOST_TO_CLIENT,
+    recvDir: AssistDir.CLIENT_TO_HOST,
+    sendKey: keys.liveH2c,
+    recvKey: keys.liveC2h,
+  });
+
+  for (const fv of frames) {
+    expect(bytesToHex(buildAeadNonce(fv.dir, fv.counter))).toBe(fv.nonce_hex);
+    expect(bytesToHex(buildAeadAad(sessionId, fv.leg, fv.dir, fv.epoch))).toBe(fv.aad_hex);
+
+    const sender =
+      fv.leg === AssistLeg.REST
+        ? fv.dir === AssistDir.CLIENT_TO_HOST
+          ? restClient
+          : restHost
+        : fv.dir === AssistDir.CLIENT_TO_HOST
+          ? liveClient
+          : liveHost;
+    const receiver =
+      fv.leg === AssistLeg.REST
+        ? fv.dir === AssistDir.CLIENT_TO_HOST
+          ? restHost
+          : restClient
+        : fv.dir === AssistDir.CLIENT_TO_HOST
+          ? liveHost
+          : liveClient;
+
+    const pt = hexToBytes(fv.plaintext_hex);
+    const sealed = await sender.seal(pt);
+    expect(bytesToHex(sealed)).toBe(fv.frame_hex);
+
+    const opened = await receiver.open(hexToBytes(fv.frame_hex));
+    expect(bytesToHex(opened)).toBe(fv.plaintext_hex);
+  }
+}
+
+describe('Nexus Assist v3 independent reference vectors', () => {
+  it('verifies assist-v3-vectors.json SHA-256 matches spec repo README', () => {
+    const actualSha256 = createHash('sha256').update(VECTORS_RAW_BYTES).digest('hex');
+    expect(actualSha256).toBe(EXPECTED_VECTORS_SHA256);
+    expect(VECTORS.spec_tag).toBe('ra-spec-frozen-v3');
+    expect(VECTORS.protocol_version).toBe(0x0003);
+  });
+
+  it('matches all handshake v3 transcript, key schedule, KC, signature preimage, and epoch 0 AEAD vectors', async () => {
+    const inp = VECTORS.handshake_v3.inputs;
+    const out = VECTORS.handshake_v3.outputs;
+
+    const deviceKeyFp = hexToBytes(inp.device_key_fp_hex);
+    const consoleKeyFp = hexToBytes(inp.console_key_fp_hex);
+    const deviceKeySpkiDer = hexToBytes(inp.device_key_spki_der_hex);
+    const repCredHash = hexToBytes(inp.rep_cred_hash_hex);
+    const leaseHash = hexToBytes(inp.lease_hash_hex);
+    const cNonce = hexToBytes(inp.c_nonce_hex);
+    const sid = hexToBytes(inp.sid_hex);
+    const ya = hexToBytes(inp.ya_pub_hex);
+    const yb = hexToBytes(inp.yb_pub_hex);
+    const clientInitBytes = hexToBytes(inp.client_init_bytes_hex);
+    const clientInitHash = hexToBytes(inp.client_init_hash_hex);
+
+    const ci = buildChannelId({
+      brandId: inp.brand_id,
+      locator4: inp.locator_4,
+      deviceKeyFp,
+      consoleKeyFp,
+    });
+    expect(bytesToHex(ci)).toBe(out.ci_hex);
+
     const adA = buildInitiatorAd({
-      sessionId,
-      brandId,
+      sessionId: inp.session_id,
+      brandId: inp.brand_id,
       deviceKeyFp,
       deviceKeySpkiDer,
       consoleKeyFp,
-      serviceVersion,
-      webCommit,
+      serviceVersion: inp.service_version,
+      webCommit: inp.web_commit,
       repCredHash,
       leaseHash,
     });
+    expect(bytesToHex(adA)).toBe(out.ada_hex);
+
     const adB = buildResponderAd({
-      sessionId,
-      brandId,
+      sessionId: inp.session_id,
+      brandId: inp.brand_id,
       deviceKeyFp,
       consoleKeyFp,
-      webCommit,
+      webCommit: inp.web_commit,
       repCredHash,
       leaseHash,
     });
+    expect(bytesToHex(adB)).toBe(out.adb_hex);
 
-    const pc = await startDeterministicCPaceForTest({ role: 'initiator', prs, ci, sid, ad: adA, scalar: ya });
-    const consoleSide = await startDeterministicCPaceForTest({ role: 'responder', prs, ci, sid, ad: adB, scalar: yb });
-
-    const clientInitBytes = concatBytes(new Uint8Array([0x01]), cNonce);
-    const tInitHash = await computeInitTranscriptHash({
+    const tInitFromBytes = await computeInitTranscriptHash({
       ci,
       sid,
-      ya: pc.publicShare,
+      ya,
       adA,
       clientInitBytes,
     });
-    expect(tInitHash.length).toBe(32);
-
-    const tHash = await computeTranscriptHash({
+    const tInitFromHash = await computeInitTranscriptHash({
       ci,
       sid,
-      ya: pc.publicShare,
+      ya,
       adA,
-      yb: consoleSide.publicShare,
-      adB,
+      clientInitHash,
     });
-    expect(tHash.length).toBe(32);
+    expect(bytesToHex(tInitFromBytes)).toBe(out.t_init_hash_hex);
+    expect(bytesToHex(tInitFromHash)).toBe(out.t_init_hash_hex);
 
-    const pcRes = await pc.finish(consoleSide.publicShare, adB);
-    const conRes = await consoleSide.finish(pc.publicShare, adA);
-    expect(bytesToHex(pcRes.ISK)).toBe(bytesToHex(conRes.ISK));
+    const tHash = await computeTranscriptHash({ ci, sid, ya, adA, yb, adB });
+    expect(bytesToHex(tHash)).toBe(out.t_hash_hex);
 
-    const pcKeys = await deriveInitialSessionKeys(pcRes.iskKey, tHash);
-    const conKeys = await deriveInitialSessionKeys(conRes.iskKey, tHash);
+    const iskKey = await crypto.subtle.importKey(
+      'raw',
+      hexToBytes(inp.isk_hex),
+      'HKDF',
+      false,
+      ['deriveKey', 'deriveBits'],
+    );
+    const keys = await deriveInitialSessionKeys(iskKey, tHash);
 
     // Every derived CryptoKey MUST be non-extractable
     for (const k of [
-      conKeys.kcKeyA,
-      conKeys.kcKeyB,
-      conKeys.restC2h,
-      conKeys.restH2c,
-      conKeys.liveC2h,
-      conKeys.liveH2c,
-      conKeys.resumeAuthKey,
-      conKeys.resumptionSecret,
+      keys.kcKeyA,
+      keys.kcKeyB,
+      keys.restC2h,
+      keys.restH2c,
+      keys.liveC2h,
+      keys.liveH2c,
+      keys.resumeAuthKey,
+      keys.resumptionSecret,
     ]) {
       expect(k.extractable).toBe(false);
       await expect(crypto.subtle.exportKey('raw', k)).rejects.toThrow();
     }
 
-    // Verify 256-bit HMAC key length interop against independent raw 32-byte HKDF+HMAC
-    const refKcKeyB = await refHkdfDerive32(pcRes.ISK, tHash, ascii('nexus-assist-v3-kc-console-to-pc'));
-    const refKcKeyA = await refHkdfDerive32(pcRes.ISK, tHash, ascii('nexus-assist-v3-kc-pc-to-console'));
-    const refKcB = await refHmacSha256(refKcKeyB, concatBytes(ascii('nexus-assist-kc-b-v3'), tHash));
-    const refKcA = await refHmacSha256(refKcKeyA, concatBytes(ascii('nexus-assist-kc-a-v3'), tHash));
+    const kcB = await computeKeyConfirmationB(keys.kcKeyB, tHash);
+    const kcA = await computeKeyConfirmationA(keys.kcKeyA, tHash);
+    expect(bytesToHex(kcB)).toBe(out.kc_b_hex);
+    expect(bytesToHex(kcA)).toBe(out.kc_a_hex);
 
-    const kcB = await computeKeyConfirmationB(conKeys.kcKeyB, tHash);
-    const kcA = await computeKeyConfirmationA(pcKeys.kcKeyA, tHash);
-    expect(bytesToHex(kcB)).toBe(bytesToHex(refKcB));
-    expect(bytesToHex(kcA)).toBe(bytesToHex(refKcA));
-
-    expect(await verifyKeyConfirmationB(pcKeys.kcKeyB, tHash, kcB)).toBe(true);
-    expect(await verifyKeyConfirmationA(conKeys.kcKeyA, tHash, kcA)).toBe(true);
-    // Tampered tag rejected
+    expect(await verifyKeyConfirmationB(keys.kcKeyB, tHash, kcB)).toBe(true);
+    expect(await verifyKeyConfirmationA(keys.kcKeyA, tHash, kcA)).toBe(true);
     const badTag = new Uint8Array(kcB);
     badTag[0] ^= 0x01;
-    expect(await verifyKeyConfirmationB(pcKeys.kcKeyB, tHash, badTag)).toBe(false);
-    // Cross-direction tag rejected
-    expect(await verifyKeyConfirmationB(pcKeys.kcKeyB, tHash, kcA)).toBe(false);
-    expect(await verifyKeyConfirmationA(conKeys.kcKeyA, tHash, kcB)).toBe(false);
+    expect(await verifyKeyConfirmationB(keys.kcKeyB, tHash, badTag)).toBe(false);
+    expect(await verifyKeyConfirmationB(keys.kcKeyB, tHash, kcA)).toBe(false);
+    expect(await verifyKeyConfirmationA(keys.kcKeyA, tHash, kcB)).toBe(false);
 
-    // Sealed ClientFinishAck round-trip on REST leg epoch 0
-    const conRest = new AssistAeadChannel({
-      sessionId,
-      leg: AssistLeg.REST,
-      epoch: 0,
-      sendDir: AssistDir.CLIENT_TO_HOST,
-      recvDir: AssistDir.HOST_TO_CLIENT,
-      sendKey: conKeys.restC2h,
-      recvKey: conKeys.restH2c,
-    });
-    const pcRest = new AssistAeadChannel({
-      sessionId,
-      leg: AssistLeg.REST,
-      epoch: 0,
-      sendDir: AssistDir.HOST_TO_CLIENT,
-      recvDir: AssistDir.CLIENT_TO_HOST,
-      sendKey: pcKeys.restH2c,
-      recvKey: pcKeys.restC2h,
-    });
+    // Signature preimages
+    expect(bytesToHex(buildClientInitSigMessage(cNonce, repCredHash, leaseHash))).toBe(
+      out.signature_preimages.init_sig_msg_hex,
+    );
+    expect(bytesToHex(buildServerCPaceSigMessage(tInitFromBytes))).toBe(
+      out.signature_preimages.server_init_sig_msg_hex,
+    );
+    expect(bytesToHex(buildConsoleSigMessage(tHash, kcB))).toBe(
+      out.signature_preimages.console_sig_msg_hex,
+    );
+    expect(bytesToHex(buildDeviceSigMessage(tHash))).toBe(
+      out.signature_preimages.dev_sig_msg_hex,
+    );
 
-    const ackPt = ascii('{"t":"client_ready","epoch":0}');
-    const ackFrame = await conRest.seal(ackPt);
-    const openedAck = await pcRest.open(ackFrame);
-    expect(bytesToHex(openedAck)).toBe(bytesToHex(ackPt));
+    // Epoch 0 AEAD frames (REST and LIVE legs, both directions)
+    await verifyAeadFrameVectors(inp.session_id, 0, keys, out.aead_frames);
   });
 
-  it('runs deterministic epoch 1 and epoch 2 resumption KATs with 256-bit HMAC interop', async () => {
-    const ci = buildChannelId({ brandId, locator4, deviceKeyFp, consoleKeyFp });
-    const adA = buildInitiatorAd({
-      sessionId,
-      brandId,
-      deviceKeyFp,
-      deviceKeySpkiDer,
-      consoleKeyFp,
-      serviceVersion,
-      webCommit,
-      repCredHash,
-      leaseHash,
-    });
-    const adB = buildResponderAd({
-      sessionId,
-      brandId,
-      deviceKeyFp,
-      consoleKeyFp,
-      webCommit,
-      repCredHash,
-      leaseHash,
-    });
+  it('matches chained resumption epochs 1 and 2 vectors (MAC_R1, R_hash, keys, KC, and AEAD)', async () => {
+    const inp0 = VECTORS.handshake_v3.inputs;
+    const out0 = VECTORS.handshake_v3.outputs;
+    const tHash = hexToBytes(out0.t_hash_hex);
 
-    const pc = await startDeterministicCPaceForTest({ role: 'initiator', prs, ci, sid, ad: adA, scalar: ya });
-    const con = await startDeterministicCPaceForTest({ role: 'responder', prs, ci, sid, ad: adB, scalar: yb });
-    const tHash = await computeTranscriptHash({
-      ci,
-      sid,
-      ya: pc.publicShare,
-      adA,
-      yb: con.publicShare,
-      adB,
-    });
-    const pcRes = await pc.finish(con.publicShare, adB);
-    const conRes = await con.finish(pc.publicShare, adA);
+    const iskKey = await crypto.subtle.importKey(
+      'raw',
+      hexToBytes(inp0.isk_hex),
+      'HKDF',
+      false,
+      ['deriveKey', 'deriveBits'],
+    );
+    let prevKeys = await deriveInitialSessionKeys(iskKey, tHash);
 
-    const epoch0Pc = await deriveInitialSessionKeys(pcRes.iskKey, tHash);
-    const epoch0Con = await deriveInitialSessionKeys(conRes.iskKey, tHash);
-
-    // Reference raw epoch 0 resumption secrets
-    const refRes0 = await refHkdfDerive32(pcRes.ISK, tHash, ascii('nexus-assist-v3-resumption'));
-    const refAuth0 = await refHkdfDerive32(pcRes.ISK, tHash, ascii('nexus-assist-v3-resume-auth'));
-
-    // Epoch 1 deterministic ephemeral X25519
-    const cNonce1 = hexToBytes('202122232425262728292a2b2c2d2e2f');
-    const sNonce1 = hexToBytes('303132333435363738393a3b3c3d3e3f');
     const basepoint = new Uint8Array(32);
     basepoint[0] = 9;
-    const ec1Key = await importX25519PrivateKeyForTest(new Uint8Array(32).fill(0x33));
-    const es1Key = await importX25519PrivateKeyForTest(new Uint8Array(32).fill(0x44));
-    const ec1Pub = await x25519ScalarMultVfy(ec1Key, basepoint);
-    const es1Pub = await x25519ScalarMultVfy(es1Key, basepoint);
-    const dh1Con = await x25519ScalarMultVfy(ec1Key, es1Pub);
-    const dh1Pc = await x25519ScalarMultVfy(es1Key, ec1Pub);
-    expect(bytesToHex(dh1Con)).toBe(bytesToHex(dh1Pc));
 
-    // MAC_R1 check
-    const macParams1 = { sessionId, epoch: 1, cNonce: cNonce1, clientEphemeralPub: ec1Pub, leaseHash };
-    const macR1 = await computeResumptionInitMac(epoch0Con.resumeAuthKey, macParams1);
-    expect(await verifyResumptionInitMac(epoch0Pc.resumeAuthKey, macR1, macParams1)).toBe(true);
-    expect(
-      await verifyResumptionInitMac(epoch0Pc.resumeAuthKey, macR1, { ...macParams1, epoch: 2 }),
-    ).toBe(false);
+    expect(VECTORS.resumption_epochs.length).toBe(2);
+    for (const ep of VECTORS.resumption_epochs) {
+      const ecPriv = await importX25519PrivateKeyForTest(hexToBytes(ep.inputs.e_c_priv_hex));
+      const esPriv = await importX25519PrivateKeyForTest(hexToBytes(ep.inputs.e_s_priv_hex));
+      const ecPub = await x25519ScalarMultVfy(ecPriv, basepoint);
+      const esPub = await x25519ScalarMultVfy(esPriv, basepoint);
+      expect(bytesToHex(ecPub)).toBe(ep.inputs.e_c_pub_hex);
+      expect(bytesToHex(esPub)).toBe(ep.inputs.e_s_pub_hex);
 
-    // Verify MAC_R1 matches raw 32-byte HMAC reference
-    const r1Ref = await refHmacSha256(
-      refAuth0,
-      concatBytes(
-        ascii('nexus-assist-resume-init-v3'),
-        hexToBytes('0003'),
-        hexToBytes('0024'),
-        ascii(sessionId),
-        hexToBytes('00000001'),
-        cNonce1,
-        ec1Pub,
+      const dhC = await x25519ScalarMultVfy(ecPriv, esPub);
+      const dhS = await x25519ScalarMultVfy(esPriv, ecPub);
+      expect(bytesToHex(dhC)).toBe(ep.outputs.dh_shared_hex);
+      expect(bytesToHex(dhS)).toBe(ep.outputs.dh_shared_hex);
+
+      const cNonce = hexToBytes(ep.inputs.c_nonce_hex);
+      const sNonce = hexToBytes(ep.inputs.s_nonce_hex);
+      const leaseHash = hexToBytes(ep.inputs.lease_hash_hex);
+
+      const macParams = {
+        sessionId: ep.inputs.session_id,
+        epoch: ep.epoch,
+        cNonce,
+        clientEphemeralPub: ecPub,
         leaseHash,
-      ),
-    );
-    expect(bytesToHex(macR1)).toBe(bytesToHex(r1Ref));
+      };
+      const macR1 = await computeResumptionInitMac(prevKeys.resumeAuthKey, macParams);
+      expect(bytesToHex(macR1)).toBe(ep.outputs.mac_r1_hex);
+      expect(await verifyResumptionInitMac(prevKeys.resumeAuthKey, macR1, macParams)).toBe(true);
+      expect(
+        await verifyResumptionInitMac(prevKeys.resumeAuthKey, macR1, {
+          ...macParams,
+          epoch: ep.epoch + 1,
+        }),
+      ).toBe(false);
 
-    const rHash1 = await computeResumptionTranscriptHash({
-      sessionId,
-      epoch: 1,
-      tHash,
-      cNonce: cNonce1,
-      sNonce: sNonce1,
-      clientEphemeralPub: ec1Pub,
-      serverEphemeralPub: es1Pub,
-      leaseHash,
-    });
+      const rHash = await computeResumptionTranscriptHash({
+        sessionId: ep.inputs.session_id,
+        epoch: ep.epoch,
+        tHash,
+        cNonce,
+        sNonce,
+        clientEphemeralPub: ecPub,
+        serverEphemeralPub: esPub,
+        leaseHash,
+      });
+      expect(bytesToHex(rHash)).toBe(ep.outputs.r_hash_hex);
 
-    const epoch1Pc = await deriveResumptionSessionKeysFromDh(epoch0Pc.resumptionSecret, dh1Pc, rHash1);
-    const epoch1Con = await deriveResumptionSessionKeysFromDh(epoch0Con.resumptionSecret, dh1Con, rHash1);
+      const nextKeys = await deriveResumptionSessionKeysFromDh(
+        prevKeys.resumptionSecret,
+        dhC,
+        rHash,
+      );
+      for (const k of [
+        nextKeys.kcKeyA,
+        nextKeys.kcKeyB,
+        nextKeys.restC2h,
+        nextKeys.restH2c,
+        nextKeys.liveC2h,
+        nextKeys.liveH2c,
+        nextKeys.resumeAuthKey,
+        nextKeys.resumptionSecret,
+      ]) {
+        expect(k.extractable).toBe(false);
+      }
 
-    // Reference epoch 1 key derivation
-    const refPskSalt1 = await refHkdfDerive32(
-      refRes0,
-      new Uint8Array(new ArrayBuffer(32)),
-      concatBytes(ascii('nexus-assist-v3-resume-psk-salt'), rHash1),
-    );
-    const refKcA1Key = await refHkdfDerive32(
-      dh1Pc,
-      refPskSalt1,
-      concatBytes(ascii('nexus-assist-v3-resume-kc-pc-to-console'), rHash1),
-    );
-    const refKcB1Key = await refHkdfDerive32(
-      dh1Pc,
-      refPskSalt1,
-      concatBytes(ascii('nexus-assist-v3-resume-kc-console-to-pc'), rHash1),
-    );
-    const refKcA1 = await refHmacSha256(refKcA1Key, concatBytes(ascii('nexus-assist-resume-kc-a-v3'), rHash1));
-    const refKcB1 = await refHmacSha256(refKcB1Key, concatBytes(ascii('nexus-assist-resume-kc-b-v3'), rHash1));
+      const kcA = await computeResumptionKeyConfirmationA(nextKeys.kcKeyA, rHash);
+      const kcB = await computeResumptionKeyConfirmationB(nextKeys.kcKeyB, rHash);
+      expect(bytesToHex(kcA)).toBe(ep.outputs.kc_a_hex);
+      expect(bytesToHex(kcB)).toBe(ep.outputs.kc_b_hex);
+      expect(await verifyResumptionKeyConfirmationA(nextKeys.kcKeyA, rHash, kcA)).toBe(true);
+      expect(await verifyResumptionKeyConfirmationB(nextKeys.kcKeyB, rHash, kcB)).toBe(true);
 
-    const kcA1 = await computeResumptionKeyConfirmationA(epoch1Pc.kcKeyA, rHash1);
-    const kcB1 = await computeResumptionKeyConfirmationB(epoch1Con.kcKeyB, rHash1);
-    expect(bytesToHex(kcA1)).toBe(bytesToHex(refKcA1));
-    expect(bytesToHex(kcB1)).toBe(bytesToHex(refKcB1));
-    expect(await verifyResumptionKeyConfirmationA(epoch1Con.kcKeyA, rHash1, kcA1)).toBe(true);
-    expect(await verifyResumptionKeyConfirmationB(epoch1Pc.kcKeyB, rHash1, kcB1)).toBe(true);
+      await verifyAeadFrameVectors(ep.inputs.session_id, ep.epoch, nextKeys, ep.outputs.aead_frames);
 
-    // Epoch 2 using production startResumptionEphemeral()
-    const conEph2 = await startResumptionEphemeral();
-    const pcEph2 = await startResumptionEphemeral();
-    const cNonce2 = hexToBytes('404142434445464748494a4b4c4d4e4f');
-    const sNonce2 = hexToBytes('505152535455565758595a5b5c5d5e5f');
-    const rHash2 = await computeResumptionTranscriptHash({
-      sessionId,
-      epoch: 2,
-      tHash,
-      cNonce: cNonce2,
-      sNonce: sNonce2,
-      clientEphemeralPub: conEph2.publicKey,
-      serverEphemeralPub: pcEph2.publicKey,
-      leaseHash,
-    });
+      prevKeys = nextKeys;
+    }
 
-    const epoch2Con = await conEph2.deriveKeys(epoch1Con.resumptionSecret, pcEph2.publicKey, rHash2);
-    const epoch2Pc = await pcEph2.deriveKeys(epoch1Pc.resumptionSecret, conEph2.publicKey, rHash2);
+    // Production startResumptionEphemeral(): single-use, low-order abort, and retry
+    const conEph = await startResumptionEphemeral();
+    const pcEph = await startResumptionEphemeral();
+    const rHashLive = hexToBytes(VECTORS.resumption_epochs[1].outputs.r_hash_hex);
+    const liveCon = await conEph.deriveKeys(prevKeys.resumptionSecret, pcEph.publicKey, rHashLive);
+    const livePc = await pcEph.deriveKeys(prevKeys.resumptionSecret, conEph.publicKey, rHashLive);
+    const liveKcA = await computeResumptionKeyConfirmationA(livePc.kcKeyA, rHashLive);
+    expect(await verifyResumptionKeyConfirmationA(liveCon.kcKeyA, rHashLive, liveKcA)).toBe(true);
 
-    const kcA2 = await computeResumptionKeyConfirmationA(epoch2Pc.kcKeyA, rHash2);
-    const kcB2 = await computeResumptionKeyConfirmationB(epoch2Con.kcKeyB, rHash2);
-    expect(await verifyResumptionKeyConfirmationA(epoch2Con.kcKeyA, rHash2, kcA2)).toBe(true);
-    expect(await verifyResumptionKeyConfirmationB(epoch2Pc.kcKeyB, rHash2, kcB2)).toBe(true);
-
-    // Single-use enforcement on ResumptionEphemeral
     await expect(
-      conEph2.deriveKeys(epoch1Con.resumptionSecret, pcEph2.publicKey, rHash2),
+      conEph.deriveKeys(prevKeys.resumptionSecret, pcEph.publicKey, rHashLive),
     ).rejects.toMatchObject({ code: 'SESSION_CONSUMED' });
 
-    // Low-order peer share aborts and leaves resumptionSecretPrev usable for retry
     const conEphBad = await startResumptionEphemeral();
     await expect(
-      conEphBad.deriveKeys(epoch1Con.resumptionSecret, new Uint8Array(32), rHash2),
+      conEphBad.deriveKeys(prevKeys.resumptionSecret, new Uint8Array(32), rHashLive),
     ).rejects.toMatchObject({ code: 'CPACE_ABORT' });
-    // Retry with fresh ephemeral succeeds with unchanged epoch1Con.resumptionSecret
+
     const conEphRetry = await startResumptionEphemeral();
     const pcEphRetry = await startResumptionEphemeral();
-    const retryKeys = await conEphRetry.deriveKeys(epoch1Con.resumptionSecret, pcEphRetry.publicKey, rHash2);
+    const retryKeys = await conEphRetry.deriveKeys(
+      prevKeys.resumptionSecret,
+      pcEphRetry.publicKey,
+      rHashLive,
+    );
     expect(retryKeys.restC2h.extractable).toBe(false);
   });
 
   it('computes tab_code in XXXX-XXXX format and signs P-256 preimages in 64-byte IEEE P1363 format', async () => {
+    const inp = VECTORS.handshake_v3.inputs;
+    const consoleKeyFp = hexToBytes(inp.console_key_fp_hex);
+    const cNonce = hexToBytes(inp.c_nonce_hex);
+    const repCredHash = hexToBytes(inp.rep_cred_hash_hex);
+    const leaseHash = hexToBytes(inp.lease_hash_hex);
+
     const code1 = await computeTabCode('dGVzdC1iaW5kLWlkLTEyMzQ', consoleKeyFp);
     const code2 = await computeTabCode('dGVzdC1iaW5kLWlkLTEyMzQ', consoleKeyFp);
     expect(code1).toMatch(/^[0-9A-F]{4}-[0-9A-F]{4}$/);
@@ -376,14 +495,24 @@ describe('Nexus Assist v3 transcript, key schedule, and resumption', () => {
     );
     const msgs = [
       buildClientInitSigMessage(cNonce, repCredHash, leaseHash),
-      buildServerCPaceSigMessage(new Uint8Array(32).fill(1)),
-      buildConsoleSigMessage(new Uint8Array(32).fill(2), new Uint8Array(32).fill(3)),
-      buildDeviceSigMessage(new Uint8Array(32).fill(4)),
+      buildServerCPaceSigMessage(hexToBytes(VECTORS.handshake_v3.outputs.t_init_hash_hex)),
+      buildConsoleSigMessage(
+        hexToBytes(VECTORS.handshake_v3.outputs.t_hash_hex),
+        hexToBytes(VECTORS.handshake_v3.outputs.kc_b_hex),
+      ),
+      buildDeviceSigMessage(hexToBytes(VECTORS.handshake_v3.outputs.t_hash_hex)),
     ];
     for (const msg of msgs) {
-      const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, kp.privateKey, msg));
+      const sig = new Uint8Array(
+        await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, kp.privateKey, msg),
+      );
       expect(sig.length).toBe(64);
-      const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, kp.publicKey, sig, msg);
+      const ok = await crypto.subtle.verify(
+        { name: 'ECDSA', hash: 'SHA-256' },
+        kp.publicKey,
+        sig,
+        msg,
+      );
       expect(ok).toBe(true);
     }
   });

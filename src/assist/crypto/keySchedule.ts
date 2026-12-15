@@ -7,7 +7,7 @@
 // browser engines derive 256-bit keys matching .NET HKDF.DeriveKey(..., 32).
 
 import { x25519ScalarMultVfy } from './cpace.ts';
-import { ascii, concatBytes, copyBytes, wipeBytes } from './encoding.ts';
+import { ascii, concatBytes, copyBytes, isAllZero, wipeBytes } from './encoding.ts';
 import { AssistCryptoError } from './errors.ts';
 
 // Epoch 0 HKDF info labels (Section 3.7)
@@ -187,6 +187,9 @@ export async function deriveResumptionSessionKeysFromDh(
   if (dhShared.length !== 32) {
     throw new AssistCryptoError('INVALID_INPUT', `Expected 32-byte dhShared, got ${dhShared.length}`);
   }
+  if (isAllZero(dhShared)) {
+    throw new AssistCryptoError('CPACE_ABORT', 'Resumption DH shared secret is all-zero');
+  }
   if (rHash.length !== 32) {
     throw new AssistCryptoError('INVALID_INPUT', `Expected 32-byte R_hash, got ${rHash.length}`);
   }
@@ -272,6 +275,7 @@ export async function startResumptionEphemeral(): Promise<ResumptionEphemeral> {
   }
 
   let consumed = false;
+  let disposed = false;
 
   return {
     get publicKey(): Uint8Array<ArrayBuffer> {
@@ -283,7 +287,7 @@ export async function startResumptionEphemeral(): Promise<ResumptionEphemeral> {
       peerPublicKey: Uint8Array,
       rHash: Uint8Array,
     ): Promise<EpochSessionKeys> {
-      if (consumed || !privateKey) {
+      if (consumed || disposed || !privateKey) {
         throw new AssistCryptoError('SESSION_CONSUMED', 'Resumption ephemeral key already used or disposed');
       }
       consumed = true;
@@ -295,13 +299,23 @@ export async function startResumptionEphemeral(): Promise<ResumptionEphemeral> {
       let dhShared: Uint8Array<ArrayBuffer> | null = null;
       try {
         dhShared = await x25519ScalarMultVfy(key, peerCopy);
-        return await deriveResumptionSessionKeysFromDh(resumptionSecretPrev, dhShared, rHashCopy);
+        if (disposed) {
+          throw new AssistCryptoError('SESSION_CONSUMED', 'Resumption ephemeral key disposed during deriveKeys');
+        }
+        const derived = await deriveResumptionSessionKeysFromDh(resumptionSecretPrev, dhShared, rHashCopy);
+        if (disposed) {
+          throw new AssistCryptoError('SESSION_CONSUMED', 'Resumption ephemeral key disposed during deriveKeys');
+        }
+        return derived;
       } finally {
         wipeBytes(dhShared);
+        wipeBytes(peerCopy);
+        wipeBytes(rHashCopy);
       }
     },
 
     dispose(): void {
+      disposed = true;
       consumed = true;
       privateKey = null;
     },

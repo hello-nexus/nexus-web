@@ -194,6 +194,66 @@ async function runSuite() {
     eq(bytesToHex(elligator2Curve25519Bytes(hi)), bytesToHex(z), 'bit 255 ignored');
   });
 
+  let elligatorTiming = null;
+  await check('elligator2 coarse timing-variance smoke check (not a dudect proof)', async () => {
+    // Coarse browser smoke check for gross branch/JIT timing regressions across
+    // distinct input classes. Browser performance.now() is coarsened for Spectre
+    // mitigation, so this is NOT a formal constant-time / dudect proof.
+    const batchSize = 300;
+    const rounds = 7;
+    const boundarySeeds = [
+      new Uint8Array(32),
+      hexToBytes('0100000000000000000000000000000000000000000000000000000000000000'),
+      hexToBytes('ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f'),
+      hexToBytes('ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f'),
+      new Uint8Array(32).fill(0xff),
+    ];
+    const fixedInputs = Array.from({ length: batchSize }, (_, i) => boundarySeeds[i % boundarySeeds.length]);
+    const randomInputs = Array.from({ length: batchSize }, () => {
+      const b = new Uint8Array(32);
+      crypto.getRandomValues(b);
+      return b;
+    });
+
+    // Warm up JIT before measuring
+    let sink = 0;
+    for (let i = 0; i < 200; i++) {
+      sink ^= elligator2Curve25519Bytes(randomInputs[i % batchSize])[0];
+    }
+
+    const fixedTimes = [];
+    const randomTimes = [];
+    for (let r = 0; r < rounds; r++) {
+      const t0 = performance.now();
+      for (let i = 0; i < batchSize; i++) {
+        sink ^= elligator2Curve25519Bytes(fixedInputs[i])[0];
+      }
+      fixedTimes.push(performance.now() - t0);
+
+      const t1 = performance.now();
+      for (let i = 0; i < batchSize; i++) {
+        sink ^= elligator2Curve25519Bytes(randomInputs[i])[0];
+      }
+      randomTimes.push(performance.now() - t1);
+    }
+
+    const median = (arr) => {
+      const sorted = arr.slice().sort((a, b) => a - b);
+      return sorted[Math.floor(sorted.length / 2)];
+    };
+    const medFixedMs = median(fixedTimes);
+    const medRandomMs = median(randomTimes);
+    const ratio = Math.max(medFixedMs, medRandomMs) / Math.max(Math.min(medFixedMs, medRandomMs), 1.0);
+    elligatorTiming = { medFixedMs, medRandomMs, ratio, sink };
+    if (ratio > 3.0) {
+      throw new Error(
+        'Elligator 2 coarse timing ratio ' + ratio.toFixed(2) +
+        ' exceeded smoke threshold 3.0 (fixed=' + medFixedMs.toFixed(2) +
+        'ms, random=' + medRandomMs.toFixed(2) + 'ms)',
+      );
+    }
+  });
+
   await check('full v3 CPace + key schedule + resumption + AEAD + non-extractable', async () => {
     const sessionId = '550e8400-e29b-41d4-a716-446655440000';
     const fpA = new Uint8Array(32).fill(0xa1);
@@ -268,7 +328,7 @@ async function runSuite() {
     eq(await verifyResumptionKeyConfirmationB(kPc1.kcKeyB, rHash, kcB1), true, 'KC_B_1');
   });
 
-  return { passed, failed, failures };
+  return { passed, failed, failures, elligatorTiming };
 }
 
 runSuite().then((res) => {
@@ -318,7 +378,10 @@ try {
       await page.goto(url);
       await page.waitForFunction(() => Boolean(window.__ASSIST_CRYPTO_RESULT__), { timeout: 30_000 });
       const res = await page.evaluate(() => window.__ASSIST_CRYPTO_RESULT__);
-      console.log(`${name} (${browser.version()}): ${res.passed} passed, ${res.failed} failed`);
+      const timing = res.elligatorTiming
+        ? ` [elligator2 smoke: fixed=${res.elligatorTiming.medFixedMs.toFixed(2)}ms random=${res.elligatorTiming.medRandomMs.toFixed(2)}ms ratio=${res.elligatorTiming.ratio.toFixed(2)}]`
+        : '';
+      console.log(`${name} (${browser.version()}): ${res.passed} passed, ${res.failed} failed${timing}`);
       if (res.failed > 0) {
         anyFailed = true;
         for (const f of res.failures) {

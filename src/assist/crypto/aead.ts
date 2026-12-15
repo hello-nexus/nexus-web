@@ -18,6 +18,7 @@ import {
   u32be,
   u8,
   utf8,
+  wipeBytes,
 } from './encoding.ts';
 import { AssistCryptoError } from './errors.ts';
 
@@ -209,50 +210,57 @@ export class AssistAeadChannel {
     const isRekeyControl = options?.isRekeyControl === true;
 
     const task = this.sendQueue.then(async (): Promise<Uint8Array<ArrayBuffer>> => {
-      if (this.frozen || !this.sendKey) {
-        throw new AssistCryptoError('AEAD_FROZEN', 'AEAD channel is frozen');
-      }
-
-      const allowHeadroom = isRekeyControl && this.leg === AssistLeg.REST;
-      const frameCap = allowHeadroom ? MAX_FRAMES_PER_KEY : MAX_APP_FRAMES_PER_KEY;
-      const byteCap = allowHeadroom ? MAX_BYTES_PER_KEY : MAX_APP_BYTES_PER_KEY;
-
-      if (this.sendCounter >= frameCap) {
-        this.freeze();
-        throw new AssistCryptoError('AEAD_LIMIT_EXCEEDED', 'AEAD send frame limit exceeded');
-      }
-      if (this.bytesSent + ptCopy.length > byteCap) {
-        this.freeze();
-        throw new AssistCryptoError('AEAD_LIMIT_EXCEEDED', 'AEAD send byte limit exceeded');
-      }
-
-      const counter = this.sendCounter;
-      const nonce = buildAeadNonce(this.sendDir, counter);
-      const key = this.sendKey;
-
       try {
-        const cipherBuf = await crypto.subtle.encrypt(
-          {
-            name: 'AES-GCM',
-            iv: nonce,
-            additionalData: this.sendAad,
-            tagLength: AEAD_TAG_BYTES * 8,
-          },
-          key,
-          ptCopy,
-        );
-        const cipherBytes = new Uint8Array(cipherBuf);
-        const frame = new Uint8Array(new ArrayBuffer(AEAD_NONCE_BYTES + cipherBytes.length));
-        frame.set(nonce, 0);
-        frame.set(cipherBytes, AEAD_NONCE_BYTES);
+        if (this.frozen || !this.sendKey) {
+          throw new AssistCryptoError('AEAD_FROZEN', 'AEAD channel is frozen');
+        }
 
-        this.sendCounter = counter + 1;
-        this.bytesSent += ptCopy.length;
-        return frame;
-      } catch (err) {
-        this.freeze();
-        if (err instanceof AssistCryptoError) throw err;
-        throw new AssistCryptoError('AEAD_AUTH_FAILED', 'AEAD encryption failed', { cause: err });
+        const allowHeadroom = isRekeyControl && this.leg === AssistLeg.REST;
+        const frameCap = allowHeadroom ? MAX_FRAMES_PER_KEY : MAX_APP_FRAMES_PER_KEY;
+        const byteCap = allowHeadroom ? MAX_BYTES_PER_KEY : MAX_APP_BYTES_PER_KEY;
+
+        if (this.sendCounter >= frameCap) {
+          this.freeze();
+          throw new AssistCryptoError('AEAD_LIMIT_EXCEEDED', 'AEAD send frame limit exceeded');
+        }
+        if (this.bytesSent + ptCopy.length > byteCap) {
+          this.freeze();
+          throw new AssistCryptoError('AEAD_LIMIT_EXCEEDED', 'AEAD send byte limit exceeded');
+        }
+
+        const counter = this.sendCounter;
+        const nonce = buildAeadNonce(this.sendDir, counter);
+        const key = this.sendKey;
+
+        try {
+          const cipherBuf = await crypto.subtle.encrypt(
+            {
+              name: 'AES-GCM',
+              iv: nonce,
+              additionalData: this.sendAad,
+              tagLength: AEAD_TAG_BYTES * 8,
+            },
+            key,
+            ptCopy,
+          );
+          if (this.frozen || !this.sendKey) {
+            throw new AssistCryptoError('AEAD_FROZEN', 'AEAD channel frozen during seal');
+          }
+          const cipherBytes = new Uint8Array(cipherBuf);
+          const frame = new Uint8Array(new ArrayBuffer(AEAD_NONCE_BYTES + cipherBytes.length));
+          frame.set(nonce, 0);
+          frame.set(cipherBytes, AEAD_NONCE_BYTES);
+
+          this.sendCounter = counter + 1;
+          this.bytesSent += ptCopy.length;
+          return frame;
+        } catch (err) {
+          this.freeze();
+          if (err instanceof AssistCryptoError) throw err;
+          throw new AssistCryptoError('AEAD_AUTH_FAILED', 'AEAD encryption failed', { cause: err });
+        }
+      } finally {
+        wipeBytes(ptCopy);
       }
     });
 
@@ -347,10 +355,15 @@ export class AssistAeadChannel {
           key,
           cipherAndTag,
         );
+        const plainBytes = new Uint8Array(plainBuf);
+        if (this.frozen || !this.recvKey) {
+          wipeBytes(plainBytes);
+          throw new AssistCryptoError('AEAD_FROZEN', 'AEAD channel frozen during open');
+        }
         // Advance counter and byte count ONLY after tag verification succeeds.
         this.recvCounter = counter + 1;
         this.bytesReceived += plaintextLen;
-        return new Uint8Array(plainBuf);
+        return plainBytes;
       } catch (err) {
         this.freeze();
         if (err instanceof AssistCryptoError) throw err;

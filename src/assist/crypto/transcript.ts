@@ -80,6 +80,18 @@ export interface InitiatorAdParams {
 }
 
 export function buildInitiatorAd(params: InitiatorAdParams): Uint8Array<ArrayBuffer> {
+  if (!params.sessionId) {
+    throw new AssistCryptoError('INVALID_INPUT', 'sessionId must be non-empty');
+  }
+  if (!params.brandId) {
+    throw new AssistCryptoError('INVALID_INPUT', 'brandId must be non-empty');
+  }
+  if (!params.serviceVersion) {
+    throw new AssistCryptoError('INVALID_INPUT', 'serviceVersion must be non-empty');
+  }
+  if (!params.webCommit) {
+    throw new AssistCryptoError('INVALID_INPUT', 'webCommit must be non-empty');
+  }
   assertLength('deviceKeyFp', params.deviceKeyFp, 32);
   assertLength('consoleKeyFp', params.consoleKeyFp, 32);
   assertLength('repCredHash', params.repCredHash, 32);
@@ -114,6 +126,15 @@ export interface ResponderAdParams {
 }
 
 export function buildResponderAd(params: ResponderAdParams): Uint8Array<ArrayBuffer> {
+  if (!params.sessionId) {
+    throw new AssistCryptoError('INVALID_INPUT', 'sessionId must be non-empty');
+  }
+  if (!params.brandId) {
+    throw new AssistCryptoError('INVALID_INPUT', 'brandId must be non-empty');
+  }
+  if (!params.webCommit) {
+    throw new AssistCryptoError('INVALID_INPUT', 'webCommit must be non-empty');
+  }
   assertLength('deviceKeyFp', params.deviceKeyFp, 32);
   assertLength('consoleKeyFp', params.consoleKeyFp, 32);
   assertLength('repCredHash', params.repCredHash, 32);
@@ -144,14 +165,29 @@ export interface InitTranscriptParams {
 export async function computeInitTranscriptHash(
   params: InitTranscriptParams,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  if (params.ci.length === 0) {
+    throw new AssistCryptoError('INVALID_INPUT', 'ci must be non-empty');
+  }
+  if (params.adA.length === 0) {
+    throw new AssistCryptoError('INVALID_INPUT', 'adA must be non-empty');
+  }
   assertLength('sid', params.sid, 32);
   assertLength('ya', params.ya, 32);
+
+  // Synchronously snapshot all mutable inputs before any await.
+  const ciCopy = copyBytes(params.ci);
+  const sidCopy = copyBytes(params.sid);
+  const yaCopy = copyBytes(params.ya);
+  const adACopy = copyBytes(params.adA);
 
   let clientInitDigest: Uint8Array<ArrayBuffer>;
   if (params.clientInitHash) {
     assertLength('clientInitHash', params.clientInitHash, 32);
     clientInitDigest = copyBytes(params.clientInitHash);
   } else if (params.clientInitBytes) {
+    if (params.clientInitBytes.length === 0) {
+      throw new AssistCryptoError('INVALID_INPUT', 'clientInitBytes must be non-empty');
+    }
     clientInitDigest = await sha256(copyBytes(params.clientInitBytes));
   } else {
     throw new AssistCryptoError('INVALID_INPUT', 'Either clientInitBytes or clientInitHash is required');
@@ -159,10 +195,10 @@ export async function computeInitTranscriptHash(
 
   const preimage = concatBytes(
     LABEL_INIT_TRANSCRIPT,
-    lv16(params.ci),
-    lv16(params.sid),
-    lv16(params.ya),
-    lv16(params.adA),
+    lv16(ciCopy),
+    lv16(sidCopy),
+    lv16(yaCopy),
+    lv16(adACopy),
     clientInitDigest,
   );
   return sha256(preimage);
@@ -180,6 +216,15 @@ export interface TranscriptParams {
 export async function computeTranscriptHash(
   params: TranscriptParams,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  if (params.ci.length === 0) {
+    throw new AssistCryptoError('INVALID_INPUT', 'ci must be non-empty');
+  }
+  if (params.adA.length === 0) {
+    throw new AssistCryptoError('INVALID_INPUT', 'adA must be non-empty');
+  }
+  if (params.adB.length === 0) {
+    throw new AssistCryptoError('INVALID_INPUT', 'adB must be non-empty');
+  }
   assertLength('sid', params.sid, 32);
   assertLength('ya', params.ya, 32);
   assertLength('yb', params.yb, 32);
@@ -210,6 +255,9 @@ export interface ResumptionTranscriptParams {
 export async function computeResumptionTranscriptHash(
   params: ResumptionTranscriptParams,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  if (!params.sessionId) {
+    throw new AssistCryptoError('INVALID_INPUT', 'sessionId must be non-empty');
+  }
   if (!Number.isInteger(params.epoch) || params.epoch < 1) {
     throw new AssistCryptoError('INVALID_INPUT', `Resumption epoch must be >= 1, got ${params.epoch}`);
   }
@@ -276,6 +324,9 @@ export interface ResumptionInitMacParams {
 export function buildResumptionInitMacMessage(
   params: ResumptionInitMacParams,
 ): Uint8Array<ArrayBuffer> {
+  if (!params.sessionId) {
+    throw new AssistCryptoError('INVALID_INPUT', 'sessionId must be non-empty');
+  }
   if (!Number.isInteger(params.epoch) || params.epoch < 1) {
     throw new AssistCryptoError('INVALID_INPUT', `Resumption epoch must be >= 1, got ${params.epoch}`);
   }

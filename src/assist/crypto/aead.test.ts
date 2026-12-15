@@ -293,4 +293,29 @@ describe('AssistAeadChannel (Spec Section 3.8)', () => {
     await expect(receiver.open(f5)).rejects.toMatchObject({ code: 'AEAD_LIMIT_EXCEEDED' });
     expect(receiver.isFrozen).toBe(true);
   });
+
+  it('re-checks freeze state after await during in-flight seal() and open()', async () => {
+    // Freeze while seal() is awaiting subtle.encrypt
+    {
+      const { client } = await makeChannelPair();
+      const pendingSeal = client.seal(ascii('in-flight-seal'));
+      client.freeze();
+      await expect(pendingSeal).rejects.toMatchObject({ code: 'AEAD_FROZEN' });
+      expect(client.isFrozen).toBe(true);
+      expect(client.nextSendCounter).toBe(0);
+      expect(client.totalBytesSent).toBe(0);
+    }
+
+    // Freeze while open() is awaiting subtle.decrypt
+    {
+      const { client, host } = await makeChannelPair();
+      const frame = await client.seal(ascii('in-flight-open'));
+      const pendingOpen = host.open(frame);
+      host.freeze();
+      await expect(pendingOpen).rejects.toMatchObject({ code: 'AEAD_FROZEN' });
+      expect(host.isFrozen).toBe(true);
+      expect(host.expectedRecvCounter).toBe(0);
+      expect(host.totalBytesReceived).toBe(0);
+    }
+  });
 });

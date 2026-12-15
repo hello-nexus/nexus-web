@@ -306,6 +306,13 @@ describe('CPace production API hardening and misuse tests', () => {
     const a4 = await startCPaceInitiator(base);
     await expect(a4.finish(new Uint8Array(32), base.ad)).rejects.toMatchObject({ code: 'CPACE_ABORT' });
     await expect(a4.finish(b2.publicShare, base.ad)).rejects.toMatchObject({ code: 'SESSION_CONSUMED' });
+
+    // Dispose during an in-flight finish() rejects cleanly without use-after-wipe
+    const a5 = await startCPaceInitiator(base);
+    const b5 = await startCPaceResponder(base);
+    const inFlight = a5.finish(b5.publicShare, base.ad);
+    a5.dispose();
+    await expect(inFlight).rejects.toMatchObject({ code: 'SESSION_CONSUMED' });
   });
 
   it('defensively copies all inputs so caller mutation cannot corrupt the handshake', async () => {
