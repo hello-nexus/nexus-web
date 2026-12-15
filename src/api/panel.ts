@@ -676,6 +676,32 @@ export const fetchPanelRelay = () =>
 export const setPanelRelay = (enabled: boolean) =>
   postService<RelayState>('/panel/phone/relay', { enabled });
 
+export interface PublicNetworkState {
+  enabled: boolean;
+  supported: boolean;
+  applied?: boolean;
+  error?: string | null;
+}
+
+// Windows Public-network firewall toggle. On (default): reachable from the
+// local subnet only on networks Windows marks as Public. Off: blocked on
+// Public networks. Private and Domain networks remain unrestricted either way.
+export const fetchPanelPublicNetwork = () =>
+  fetchService<PublicNetworkState>('/panel/phone/public-network');
+
+export const setPanelPublicNetwork = async (enabled: boolean): Promise<PublicNetworkState | null> => {
+  const { response } = await authFetchWithStatus('/panel/phone/public-network', {
+    method: 'POST',
+    body: { enabled },
+  });
+  if (!response) return null;
+  try {
+    return (await response.json()) as PublicNetworkState;
+  } catch {
+    return null;
+  }
+};
+
 // Wi-Fi (mDNS) discoverability preference. AirDrop-style three-state. QR + manual
 // pair-code flows are unaffected; this only gates the iOS app's "find device on
 // Wi-Fi" capability.
