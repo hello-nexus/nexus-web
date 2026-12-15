@@ -276,6 +276,11 @@ describe('pickerSizeFor', () => {
     }
   });
 
+  it('honors a widget\'s own pickerSize ahead of 4x2', () => {
+    expect(APP_REGISTRY.mixer.meta.sizes).toContain('4x2');
+    expect(pickerSizeFor(APP_REGISTRY.mixer.meta, 'y70')).toBe('4x4');
+  });
+
   it('falls back to a sole supported size when 4x2 is unavailable', () => {
     // 4x4-only widgets fall back to their sole supported size.
     expect(pickerSizeFor(APP_REGISTRY.calculator.meta, 'y70')).toBe('4x4');

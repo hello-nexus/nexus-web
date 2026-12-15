@@ -540,6 +540,22 @@ describe('TryxDevicePage - custom upload', () => {
 
     expect(screen.queryByTestId('cropper')).not.toBeInTheDocument();
   });
+
+  it('shows the failure when the service rejects a full-screen upload', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:clip');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    mockUploadTryxMedia.mockResolvedValue(null);
+    const { container } = await renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'devices.tryx.tabMedia' }));
+    expect(screen.queryByText('devices.tryx.uploadFailed')).not.toBeInTheDocument();
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(['x'], 'clip.mp4', { type: 'video/mp4' })] } });
+
+    await act(async () => { fireEvent.click(screen.getByText('crop-confirm')); });
+
+    expect(screen.getByText('devices.tryx.uploadFailed')).toBeInTheDocument();
+    expect(screen.queryByTestId('cropper')).not.toBeInTheDocument();
+  });
 });
 
 describe('TryxDevicePage - Klipy', () => {

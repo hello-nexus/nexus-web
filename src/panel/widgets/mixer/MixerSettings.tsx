@@ -4,7 +4,10 @@ import { useTranslation } from '../../../lib/i18n';
 import { useAudioDevices } from '../../../hooks/useAudioDevices';
 import { useAudioMixer } from '../../../hooks/useAudioMixer';
 import { useSystemVolume } from '../../../hooks/useSystemVolume';
-import { MAX_PRESETS, MAX_PRESET_NAME, presetNameTaken, type AudioDevice } from '../../../api/mixer';
+import { MAX_PRESETS, MAX_PRESET_NAME, presetNameTaken, type AudioDevice, type AudioSession } from '../../../api/mixer';
+import { Toggle } from '../../../components/common/Toggle/Toggle';
+import { AudioMixerIds } from './mixerIds';
+import { MASTER_SLIDER_ID, orderSliders, readIdList } from './mixerSliders';
 import { SortableList } from '../../../components/common/SortableList/SortableList';
 import { MixerPresetRow } from './MixerPresetRow';
 import styles from './MixerSettings.module.scss';
@@ -75,11 +78,6 @@ export function MixerSettings({ widget, surface, desktopEditor, onUpdate }: Widg
     <>
       <SettingsSection title={t('panel.widget.mixer.settings.display')}>
         <SettingsToggle
-          label={t('panel.widget.mixer.settings.showMaster')}
-          checked={showMaster}
-          onChange={value => onUpdate({ showMaster: value })}
-        />
-        <SettingsToggle
           label={t('panel.widget.mixer.settings.showIdle')}
           description={t('panel.widget.mixer.settings.showIdleHint')}
           checked={showIdle}
@@ -101,6 +99,14 @@ export function MixerSettings({ widget, surface, desktopEditor, onUpdate }: Widg
           onChange={value => onUpdate({ showPresets: value })}
         />
       </SettingsSection>
+
+      <SliderOrder
+        sessions={mixer.sessions}
+        showMaster={showMaster}
+        order={readIdList(widget.config?.sliderOrder)}
+        hidden={readIdList(widget.config?.hiddenSliders)}
+        onUpdate={onUpdate}
+      />
 
       <DeviceOrder
         title={t('panel.widget.mixer.settings.outputOrder')}
@@ -209,6 +215,68 @@ export function MixerSettings({ widget, surface, desktopEditor, onUpdate }: Widg
         )}
       </SettingsSection>
     </>
+  );
+}
+
+/** Master and every known app: a show switch each, dragged into the order the tile pages through. */
+function SliderOrder({ sessions, showMaster, order, hidden, onUpdate }: {
+  sessions: AudioSession[];
+  showMaster: boolean;
+  order: string[];
+  hidden: string[];
+  onUpdate: WidgetSettingsProps['onUpdate'];
+}) {
+  const { t } = useTranslation();
+  // An app that quits mid-drag keeps its name on the overlay and the aria label.
+  const names = useRef(new Map<string, string>());
+  names.current.set(MASTER_SLIDER_ID, t('panel.widget.mixer.master'));
+  for (const s of sessions) {
+    names.current.set(s.id, s.id === AudioMixerIds.SystemSounds ? t('panel.widget.mixer.systemSounds') : s.name);
+  }
+  const nameOf = (id: string) => names.current.get(id) ?? '';
+  const ids = orderSliders([MASTER_SLIDER_ID, ...sessions.map(s => s.id)], order);
+  const shown = (id: string) => (id === MASTER_SLIDER_ID ? showMaster : !hidden.includes(id));
+  const setShown = (id: string, value: boolean) => {
+    if (id === MASTER_SLIDER_ID) {
+      onUpdate({ showMaster: value });
+      return;
+    }
+    onUpdate({ hiddenSliders: value ? hidden.filter(h => h !== id) : [...hidden, id] });
+  };
+  // Saved ids of apps not running now move to the end, so a reorder never forgets them.
+  const reorder = (next: string[]) => onUpdate({ sliderOrder: [...next, ...order.filter(id => !next.includes(id))] });
+  const title = t('panel.widget.mixer.settings.sliders');
+  return (
+    <SettingsSection title={title} description={t('panel.widget.mixer.settings.slidersHint')}>
+      <SortableList
+        opaqueOverlay
+        ariaLabel={title}
+        ids={ids}
+        onReorder={reorder}
+        renderRow={(id, a) => (
+          <div
+            ref={a.ref}
+            style={a.style}
+            className={`${styles.orderRow} ${a.isDragging ? a.placeholderClassName : ''}`}
+          >
+            <span
+              className={styles.orderHandle}
+              {...a.attributes}
+              {...a.listeners}
+              aria-label={t('panel.widget.mixer.aria.moveDevice', { name: nameOf(id) })}
+            >
+              <GripVertical size={18} strokeWidth={2} />
+            </span>
+            <span className={styles.orderName}>{nameOf(id)}</span>
+            <Toggle
+              checked={shown(id)}
+              onChange={value => setShown(id, value)}
+              ariaLabel={t('panel.widget.mixer.aria.showSlider', { name: nameOf(id) })}
+            />
+          </div>
+        )}
+      />
+    </SettingsSection>
   );
 }
 

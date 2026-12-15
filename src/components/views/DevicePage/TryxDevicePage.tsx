@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { Monitor, MonitorOff, Film, Download, Sparkles } from 'lucide-react';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
+import { InlineError } from '../../common/InlineError/InlineError';
 import { Spinner } from '../../common/Spinner/Spinner';
 import { SettingRow, SettingSelect, SettingSlider, SettingToggle } from '../../common/SettingRow/SettingRow';
 import { UsageBar } from '../../common/UsageBar/UsageBar';
@@ -580,6 +581,8 @@ export function TryxDevicePage() {
   };
   const handleSplitMode = (enabled: boolean) => {
     if (!split) return;
+    // The two layouts share the upload error; one view's failure must not show in the other.
+    setUploadError(false);
     commitSplit({ ...split, enabled }, () => setTryxSplitMode(enabled));
   };
   // Debounced like the full-screen overlay: the edit shows at once, one request follows a burst of drag or slider ticks.
@@ -687,6 +690,8 @@ export function TryxDevicePage() {
           if (uploaded && aliveRef.current) {
             setSelectedPreset(null);
             setSelectedMedia(uploaded);
+          } else if (!uploaded && aliveRef.current) {
+            setUploadError(true);
           }
         }
         await refreshMedia();
@@ -957,6 +962,7 @@ export function TryxDevicePage() {
                     </div>
                   </div>
 
+                  {uploadError && <InlineError>{t('devices.tryx.uploadFailed')}</InlineError>}
                   {media.length > 0 ? (
                     <div className={styles.mediaGrid}>
                       {media.map(item => (
