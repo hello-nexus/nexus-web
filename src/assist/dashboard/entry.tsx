@@ -147,6 +147,8 @@ export function mount(
     send({ k: 'w', dx: Math.round(e.deltaX), dy: Math.round(e.deltaY), ...toCustomer(e) });
   };
   const onKey = (e: KeyboardEvent) => {
+    const t = e.target;
+    if (t instanceof HTMLElement && t !== overlay && t.closest('input,textarea,select,[contenteditable="true"]')) return;
     if (e.key === 'Tab' || e.key === 'Escape' || e.key.length === 1 || e.key === 'Backspace' || e.key === 'Enter' || e.key.startsWith('Arrow')) e.preventDefault();
     send({ k: 'key', key: e.key, code: e.code, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey });
   };
@@ -156,7 +158,7 @@ export function mount(
   overlay.addEventListener('click', onClick);
   overlay.addEventListener('contextmenu', onContext);
   overlay.addEventListener('wheel', onWheel, { passive: false });
-  overlay.addEventListener('keydown', onKey);
+  document.addEventListener('keydown', onKey);
   send({ k: 'hello' });
   const helloTimer = window.setInterval(() => { if (!replayer) send({ k: 'hello' }); }, 2000);
 
@@ -168,6 +170,7 @@ export function mount(
       offUi();
       window.clearInterval(statsTimer);
       window.clearInterval(helloTimer);
+      document.removeEventListener('keydown', onKey);
       resizeObserver.disconnect();
       replayer?.destroy();
       stage.remove();

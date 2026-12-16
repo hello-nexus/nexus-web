@@ -117,7 +117,7 @@ import { IncomingAssistModal, IncomingPairModal } from './IncomingPairModal';
 import { AssistSessionChip } from './AssistSessionChip';
 import { useAssistHostStatus } from './assistHostStatus';
 import { applyRepUiChanges, publishCustomerUiState, reportCustomerViewing, resetCustomerUiMirror } from './assistUiMirror';
-import { startCustomerCobrowse } from './assistCobrowse';
+import { resetCustomerCobrowse, startCustomerCobrowse } from './assistCobrowse';
 import { describePingTarget, playPingAt, playPingOn, resolvePingTarget } from './assistPing';
 import { ToastProvider } from '../components/common/Toast/Toast';
 import { TransferToasts } from './TransferToasts';
@@ -867,6 +867,7 @@ export function Dashboard() {
       unsubscribe: (topic, listener) => multiplexRef.current?.unsubscribe(topic, listener),
     });
   }, [assistMode, hostActive, multiplexReady]);
+  useEffect(() => { if (!hostActive) resetCustomerCobrowse(); }, [hostActive]);
   const repUiSeq = hostActive ? assistHost?.uiSeq ?? 0 : 0;
   const repUi = assistHost?.ui;
   const appliedUiSeqRef = useRef(0);

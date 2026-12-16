@@ -22,6 +22,12 @@ type RepInput =
   | { k: 'key'; key: string; code?: string; ctrl?: boolean; shift?: boolean; alt?: boolean; meta?: boolean };
 
 let repMarkUntil = 0;
+// Set once the rep's replay asked for the page; a restarted recorder then starts at once.
+let repWatching = false;
+
+export function resetCustomerCobrowse(): void {
+  repWatching = false;
+}
 let fetchPatched = false;
 
 function patchFetchOnce(): void {
@@ -149,6 +155,7 @@ export function startCustomerCobrowse(topics: TopicSource): () => void {
     }
     if (!msg || typeof msg !== 'object') return;
     if (msg.k === 'hello') {
+      repWatching = true;
       if (takeFullSnapshot) takeFullSnapshot(true);
       else startRecording();
       return;
@@ -158,6 +165,7 @@ export function startCustomerCobrowse(topics: TopicSource): () => void {
       const target = document.activeElement ?? document.body;
       const init = { key: msg.key, code: msg.code ?? '', ctrlKey: !!msg.ctrl, shiftKey: !!msg.shift, altKey: !!msg.alt, metaKey: !!msg.meta, bubbles: true, cancelable: true, composed: true };
       const proceed = target.dispatchEvent(new KeyboardEvent('keydown', init));
+      console.info(`[cobrowse] key ${msg.key} -> ${target.tagName.toLowerCase()} handled=${!proceed}`);
       if (proceed && !msg.ctrl && !msg.meta && !msg.alt) typeInto(msg.key);
       if (proceed && msg.key === 'Enter' && target instanceof HTMLElement && (target.tagName === 'BUTTON' || target.getAttribute('role') === 'button')) target.click();
       target.dispatchEvent(new KeyboardEvent('keyup', init));
@@ -201,6 +209,7 @@ export function startCustomerCobrowse(topics: TopicSource): () => void {
     }
   };
   topics.subscribe(COBROWSE_TOPIC, onInput);
+  if (repWatching) startRecording();
 
   return () => {
     stopped = true;
