@@ -5351,6 +5351,7 @@
   "panel.widget.clipboard.imageSize": "Image, {width} × {height}",
   "panel.widget.clipboard.loadFailed": "Clipboard history could not be loaded",
   "panel.widget.clipboard.notSupported": "Clipboard history is not available on this system",
+  "panel.widget.clipboard.pausedNote": "History is paused",
   "panel.widget.clipboard.record": "Save history",
   "panel.widget.clipboard.recordHint": "Saves new clipboard items while on",
   "panel.widget.clipboard.remove": "Remove from history",

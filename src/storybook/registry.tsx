@@ -1469,6 +1469,7 @@ function PreviewClipboardRow() {
           status={statuses[n]}
           onCopy={() => {}}
           onRemove={() => {}}
+          showRemove={n < 3}
           loadThumbnail={false}
           thumbnailSrc={item.kind === 'image' ? CLIPBOARD_PREVIEW_THUMBNAIL : undefined}
         />
@@ -4138,7 +4139,13 @@ export const REGISTRY: StorybookEntry[] = [
   {
     name: 'ClipboardRow', category: 'panel-kit',
     filePath: 'src/panel/widgets/clipboard/ClipboardRow.tsx',
-    description: 'One clipboard-history row: kind icon or image thumbnail, clamped text preview, file names (first name plus a count), relative time and a small remove button. Tapping the row copies it; the time slot swaps to Copied or Copy failed without moving the row. An unavailable item (missing files, oversize image) is dimmed, not tappable, and says why. The list shows every state: idle, copied, failed, an image, files, and both unavailable reasons.', Preview: PreviewClipboardRow,
+    description: 'One clipboard-history row: kind icon or image thumbnail, clamped text preview, file names (first name plus a count), relative time and a small remove button (left out at the 2x2 size, shown here on the first three rows only). Tapping the row copies it; the time slot swaps to Copied or Copy failed without moving the row. An unavailable item (missing files, oversize image) is dimmed, not tappable, and says why. The list shows every state: idle, copied, failed, an image, files, and both unavailable reasons.', Preview: PreviewClipboardRow,
+  },
+  {
+    name: 'ClipboardSettings', category: 'panel-kit',
+    filePath: 'src/panel/widgets/clipboard/ClipboardSettings.tsx',
+    description: 'Edit section of the Clipboard widget: the Save history switch (pauses or resumes recording) and a Clear all button, both shown on the standard settings rows. They moved out of the widget body so the 2x2 tile stays a plain list.',
+    notes: 'No live preview - reads and changes the PC clipboard history through the service.',
   },
   {
     name: 'HomeAssistantWidget', category: 'panel-kit',

@@ -5351,6 +5351,7 @@
   "panel.widget.clipboard.imageSize": "Imagen, {width} × {height}",
   "panel.widget.clipboard.loadFailed": "No se pudo cargar el historial del portapapeles",
   "panel.widget.clipboard.notSupported": "El historial del portapapeles no está disponible en este sistema",
+  "panel.widget.clipboard.pausedNote": "El historial está en pausa",
   "panel.widget.clipboard.record": "Guardar historial",
   "panel.widget.clipboard.recordHint": "Guarda los nuevos elementos del portapapeles mientras está activado",
   "panel.widget.clipboard.remove": "Quitar del historial",

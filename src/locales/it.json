@@ -5351,6 +5351,7 @@
   "panel.widget.clipboard.imageSize": "Immagine, {width} × {height}",
   "panel.widget.clipboard.loadFailed": "Impossibile caricare la cronologia degli appunti",
   "panel.widget.clipboard.notSupported": "La cronologia degli appunti non è disponibile su questo sistema",
+  "panel.widget.clipboard.pausedNote": "La cronologia è in pausa",
   "panel.widget.clipboard.record": "Salva cronologia",
   "panel.widget.clipboard.recordHint": "Salva i nuovi elementi degli appunti quando è attivo",
   "panel.widget.clipboard.remove": "Rimuovi dalla cronologia",

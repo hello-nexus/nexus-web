@@ -5351,6 +5351,7 @@
   "panel.widget.clipboard.imageSize": "Image, {width} × {height}",
   "panel.widget.clipboard.loadFailed": "Impossible de charger l'historique du presse-papiers",
   "panel.widget.clipboard.notSupported": "L'historique du presse-papiers n'est pas disponible sur ce système",
+  "panel.widget.clipboard.pausedNote": "L'historique est en pause",
   "panel.widget.clipboard.record": "Enregistrer l'historique",
   "panel.widget.clipboard.recordHint": "Enregistre les nouveaux éléments du presse-papiers lorsque l'option est activée",
   "panel.widget.clipboard.remove": "Retirer de l'historique",

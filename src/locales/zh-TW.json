@@ -5351,6 +5351,7 @@
   "panel.widget.clipboard.imageSize": "圖片，{width} × {height}",
   "panel.widget.clipboard.loadFailed": "無法載入剪貼簿歷史記錄",
   "panel.widget.clipboard.notSupported": "此系統不支援剪貼簿歷史記錄",
+  "panel.widget.clipboard.pausedNote": "歷史記錄已暫停",
   "panel.widget.clipboard.record": "儲存歷史記錄",
   "panel.widget.clipboard.recordHint": "開啟時儲存新的剪貼簿項目",
   "panel.widget.clipboard.remove": "從歷史記錄中移除",

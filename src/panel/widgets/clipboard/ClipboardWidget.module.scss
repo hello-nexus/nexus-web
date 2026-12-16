@@ -14,42 +14,14 @@
   @include vgap(6px);
 }
 
-.controls {
-  flex: none;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  @include hgap(8px);
-}
-
-.record {
-  flex: none;
-  display: flex;
-  align-items: center;
-  @include hgap(8px);
-}
-
-.recordLabel {
-  @include text-caption;
-  color: var(--text-dim);
-  white-space: nowrap;
-}
-
-// Reserves the error's line so a failed action never moves the list.
 .status {
   @include text-caption;
-  flex: 1;
+  flex: none;
   min-width: 0;
-  min-height: 1.3em;
+  color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.clear {
-  flex: none;
-  padding: 4px 12px;
-  @include text-caption;
 }
 
 .list {

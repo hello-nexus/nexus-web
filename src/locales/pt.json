@@ -5351,6 +5351,7 @@
   "panel.widget.clipboard.imageSize": "Imagem, {width} × {height}",
   "panel.widget.clipboard.loadFailed": "Não foi possível carregar o histórico da área de transferência",
   "panel.widget.clipboard.notSupported": "O histórico da área de transferência não está disponível neste sistema",
+  "panel.widget.clipboard.pausedNote": "O histórico está em pausa",
   "panel.widget.clipboard.record": "Guardar histórico",
   "panel.widget.clipboard.recordHint": "Guarda os novos itens da área de transferência enquanto estiver ativado",
   "panel.widget.clipboard.remove": "Remover do histórico",

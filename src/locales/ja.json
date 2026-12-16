@@ -5351,6 +5351,7 @@
   "panel.widget.clipboard.imageSize": "画像、{width} × {height}",
   "panel.widget.clipboard.loadFailed": "クリップボード履歴を読み込めませんでした",
   "panel.widget.clipboard.notSupported": "このシステムではクリップボード履歴は利用できません",
+  "panel.widget.clipboard.pausedNote": "履歴は一時停止中です",
   "panel.widget.clipboard.record": "履歴を保存",
   "panel.widget.clipboard.recordHint": "オンの間、新しいクリップボードの項目を保存します",
   "panel.widget.clipboard.remove": "履歴から削除",

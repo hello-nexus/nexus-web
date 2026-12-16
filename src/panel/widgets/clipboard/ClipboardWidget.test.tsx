@@ -96,10 +96,9 @@ describe('ClipboardWidget', () => {
     expect(screen.queryByRole('switch')).toBeNull();
   });
 
-  it('shows the empty state and disables Clear all', async () => {
+  it('shows the empty state', async () => {
     await renderWidget(payload([]));
     expect(screen.getByText('panel.widget.clipboard.empty')).toBeTruthy();
-    expect((screen.getByText('panel.widget.clipboard.clear') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('shows a load failure when the first fetch returns nothing', async () => {
@@ -158,26 +157,27 @@ describe('ClipboardWidget', () => {
     await waitFor(() => expect(screen.queryByText('hello world')).toBeNull());
   });
 
-  it('clears the whole history', async () => {
-    deleteService.mockResolvedValue(payload([]));
+  it('keeps the recording switch and Clear all out of the body', async () => {
     await renderWidget(payload([textItem]));
-    fireEvent.click(screen.getByText('panel.widget.clipboard.clear'));
-    await waitFor(() => expect(deleteService).toHaveBeenCalledWith('/clipboard/history'));
-    await waitFor(() => expect(screen.getByText('panel.widget.clipboard.empty')).toBeTruthy());
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByText('panel.widget.clipboard.clear')).toBeNull();
   });
 
-  it('pauses through the toggle and reports a failed action inline', async () => {
-    putService.mockResolvedValueOnce(payload([textItem], { paused: true }));
-    await renderWidget(payload([textItem]));
-    const toggle = screen.getByRole('switch');
-    expect(toggle.getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(toggle);
-    await waitFor(() => expect(putService).toHaveBeenCalledWith('/clipboard/history/paused', { paused: true }));
-    await waitFor(() => expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false'));
+  it('notes a paused history in the body', async () => {
+    await renderWidget(payload([textItem], { paused: true }));
+    expect(screen.getByText('panel.widget.clipboard.pausedNote')).toBeTruthy();
+  });
 
-    putService.mockResolvedValueOnce(null);
-    fireEvent.click(screen.getByRole('switch'));
-    await waitFor(() => expect(screen.getByText('panel.widget.clipboard.actionFailed')).toBeTruthy());
+  it('leaves out the per-item remove button at 2x2 but still copies on tap', async () => {
+    authFetchWithStatus.mockResolvedValue(answer(200, payload([textItem])));
+    fetchService.mockResolvedValue(payload([textItem]));
+    render(<Wrap><ClipboardWidget widget={{ ...widget, size: '2x2' }} /></Wrap>);
+    await act(async () => {});
+    expect(screen.queryByLabelText('panel.widget.clipboard.remove')).toBeNull();
+    fireEvent.click(within(rowOf('hello world')).getAllByRole('button')[0]);
+    await waitFor(() => {
+      expect(rowOf('hello world').querySelector('[data-active="true"]')?.textContent).toBe('panel.widget.clipboard.copied');
+    });
   });
 
   it('replaces the list from a pushed frame', async () => {

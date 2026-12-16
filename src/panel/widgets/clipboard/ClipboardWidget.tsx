@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ClipboardList, ClipboardX } from 'lucide-react';
 import {
-  clearClipboardHistory,
   copyClipboardItem,
   removeClipboardItem,
-  setClipboardHistoryPaused,
   type ClipboardHistoryPayload,
 } from '../../../api/clipboardHistory';
-import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
 import { InlineError } from '../../../components/common/InlineError/InlineError';
-import { Toggle } from '../../../components/common/Toggle/Toggle';
 import { useTranslation } from '../../../lib/i18n';
 import { usePanelPreview } from '../common/PanelPreviewContext';
 import type { WidgetProps } from '../types';
@@ -104,30 +100,13 @@ export function ClipboardWidget({ widget }: WidgetProps) {
 
   return (
     <div className={styles.container} data-size={widget.size}>
-      <div className={styles.controls}>
-        <HoverTooltip body={t('panel.widget.clipboard.recordHint')} side="bottom">
-          <span className={styles.record}>
-            <Toggle
-              size="sm"
-              checked={!payload.paused}
-              ariaLabel={t('panel.widget.clipboard.record')}
-              onChange={next => void runAction(() => setClipboardHistoryPaused(!next))}
-            />
-            <span className={styles.recordLabel}>{t('panel.widget.clipboard.record')}</span>
-          </span>
-        </HoverTooltip>
-        <span className={styles.status}>
-          {actionFailed && <InlineError>{t('panel.widget.clipboard.actionFailed')}</InlineError>}
-        </span>
-        <button
-          type="button"
-          className={`panel-chip ${styles.clear}`}
-          disabled={items.length === 0}
-          onClick={() => void runAction(clearClipboardHistory)}
-        >
-          {t('panel.widget.clipboard.clear')}
-        </button>
-      </div>
+      {(payload.paused || actionFailed) && (
+        <div className={styles.status}>
+          {actionFailed
+            ? <InlineError>{t('panel.widget.clipboard.actionFailed')}</InlineError>
+            : t('panel.widget.clipboard.pausedNote')}
+        </div>
+      )}
       {items.length === 0 ? (
         <div className={styles.empty}>
           <ClipboardList className={styles.emptyIcon} aria-hidden />
@@ -144,6 +123,7 @@ export function ClipboardWidget({ widget }: WidgetProps) {
               failureKey={failureKeys[item.id]}
               onCopy={id => void handleCopy(id)}
               onRemove={handleRemove}
+              showRemove={widget.size !== '2x2'}
               loadThumbnail={!preview}
               thumbnailSrc={preview && item.kind === 'image' ? CLIPBOARD_PREVIEW_THUMBNAIL : undefined}
             />

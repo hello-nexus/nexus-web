@@ -18,6 +18,8 @@ interface ClipboardRowProps {
   failureKey?: string;
   onCopy: (id: string) => void;
   onRemove: (id: string) => void;
+  /** The per-item remove button; the smallest size leaves it out. */
+  showRemove?: boolean;
   /** Fetch the thumbnail from the service; false in previews and stories. */
   loadThumbnail: boolean;
   /** Replaces the fetched thumbnail (preview fixtures, stories). */
@@ -33,7 +35,7 @@ const REASON_KEY = {
 } as const;
 
 export const ClipboardRow = memo(function ClipboardRow({
-  item, nowMs, status, failureKey, onCopy, onRemove, loadThumbnail, thumbnailSrc,
+  item, nowMs, status, failureKey, showRemove = true, onCopy, onRemove, loadThumbnail, thumbnailSrc,
 }: ClipboardRowProps) {
   const { t } = useTranslation();
   const reason = unavailableReason(item);
@@ -85,6 +87,7 @@ export const ClipboardRow = memo(function ClipboardRow({
           </span>
         </span>
       </button>
+      {showRemove && (
       <HoverTooltip body={removeLabel} side="left">
         <button
           type="button"
@@ -95,6 +98,7 @@ export const ClipboardRow = memo(function ClipboardRow({
           <X size={14} aria-hidden />
         </button>
       </HoverTooltip>
+      )}
     </li>
   );
 });

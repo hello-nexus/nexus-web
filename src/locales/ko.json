@@ -5351,6 +5351,7 @@
   "panel.widget.clipboard.imageSize": "이미지, {width} × {height}",
   "panel.widget.clipboard.loadFailed": "클립보드 기록을 불러오지 못했습니다",
   "panel.widget.clipboard.notSupported": "이 시스템에서는 클립보드 기록을 사용할 수 없습니다",
+  "panel.widget.clipboard.pausedNote": "기록이 일시 중지되었습니다",
   "panel.widget.clipboard.record": "기록 저장",
   "panel.widget.clipboard.recordHint": "켜져 있는 동안 새 클립보드 항목을 저장합니다",
   "panel.widget.clipboard.remove": "기록에서 제거",
