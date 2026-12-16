@@ -857,15 +857,14 @@ export function Dashboard() {
     return () => { window.clearInterval(id); resetCustomerUiMirror(); };
   }, [assistMode, hostActive]);
   // Customer: stream this page to the rep and replay the rep's input (co-browse).
-  const multiplexRef = useRef(multiplex);
-  multiplexRef.current = multiplex;
-  const multiplexReady = multiplex !== null;
+  // subscribe/unsubscribe are stable; the context goes null while the service status blips offline, which must not stop co-browse.
+  const multiplexTopicsRef = useRef<Pick<NonNullable<typeof multiplex>, 'subscribe' | 'unsubscribe'> | null>(null);
+  if (multiplex) multiplexTopicsRef.current = { subscribe: multiplex.subscribe, unsubscribe: multiplex.unsubscribe };
+  const multiplexReady = multiplexTopicsRef.current !== null;
   useEffect(() => {
-    if (assistMode || !hostActive || !multiplexReady) return;
-    return startCustomerCobrowse({
-      subscribe: (topic, listener) => multiplexRef.current?.subscribe(topic, listener),
-      unsubscribe: (topic, listener) => multiplexRef.current?.unsubscribe(topic, listener),
-    });
+    const topics = multiplexTopicsRef.current;
+    if (assistMode || !hostActive || !topics) return;
+    return startCustomerCobrowse(topics);
   }, [assistMode, hostActive, multiplexReady]);
   useEffect(() => { if (!hostActive) resetCustomerCobrowse(); }, [hostActive]);
   const repUiSeq = hostActive ? assistHost?.uiSeq ?? 0 : 0;
