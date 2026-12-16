@@ -1,96 +1,144 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Button } from '../../components/common/Button/Button';
 import { Notice, NoticeHeadline, NoticeSecondary } from '../../components/common/Notice/Notice';
 import { TextInput } from '../../components/common/TextInput/TextInput';
 import { useTranslation } from '../../lib/i18n';
-import { isLocator4, sanitizeDisplayText } from '../shared/encoding';
+import {
+  isTrustedMessage,
+  parseClaimRequest,
+  parseFrameState,
+  type ClaimRequestMessage,
+} from '../shared/embedProtocol';
 import { runWebAuthnAuthentication } from '../shared/webauthn';
 import type {
   BeginClaimChallengeResponse,
   RepApiClient,
   VerifyClaimAssertionResponse,
 } from './repApi';
-import type { PrefillRejectionSource } from './prefillGuard';
 import styles from './RepApp.module.scss';
 
 export interface ClaimTabProps {
   api: RepApiClient;
-  prefillRejectedSources?: PrefillRejectionSource[];
+  /** Exact origin of the console frame; messages from any other origin are ignored. */
+  consoleOrigin: string;
+  /** Shared with the prefill guard so it can exempt the console frame's own messages. */
+  frameRef?: RefObject<HTMLIFrameElement | null>;
 }
 
-export function ClaimTab({ api, prefillRejectedSources = [] }: ClaimTabProps) {
+type ClaimPhase = 'idle' | 'checking' | 'passkey' | 'claimed';
+
+export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
   const { t } = useTranslation();
-  const [locator4, setLocator4] = useState('');
-  const [bindId, setBindId] = useState('');
-  const [pendingChallenge, setPendingChallenge] = useState<
-    (BeginClaimChallengeResponse & { local_tab_code: string }) | null
-  >(null);
+  const ownFrameRef = useRef<HTMLIFrameElement | null>(null);
+  const iframeRef = frameRef ?? ownFrameRef;
+  const [frameKey, setFrameKey] = useState(0);
+  const [frameActive, setFrameActive] = useState(false);
+  const [phase, setPhase] = useState<ClaimPhase>('idle');
   const [claimedSession, setClaimedSession] = useState<VerifyClaimAssertionResponse | null>(null);
   const [manualCancelId, setManualCancelId] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const challengeRef = useRef<BeginClaimChallengeResponse | null>(null);
+  const claimInFlightRef = useRef(false);
+  const wasActiveRef = useRef(false);
 
-  const handlePrepareClaim = async (e: FormEvent) => {
-    e.preventDefault();
+  const reset = useCallback(() => {
+    challengeRef.current = null;
+    claimInFlightRef.current = false;
+    wasActiveRef.current = false;
+    setPhase('idle');
+    setClaimedSession(null);
+    setFrameActive(false);
+    setLoading(false);
+    setFrameKey((k) => k + 1);
+  }, []);
+
+  const runPasskey = useCallback(async () => {
+    const challenge = challengeRef.current;
+    if (!challenge) return;
     setError(null);
-    setStatusMessage(null);
-    const cleanLocator = locator4.trim();
-    const cleanBind = bindId.trim();
-    if (!isLocator4(cleanLocator)) {
-      setError(t('assist.rep.claim.errorLocator'));
-      return;
-    }
-    if (!cleanBind) {
-      setError(t('assist.rep.claim.errorBindId'));
-      return;
-    }
     setLoading(true);
     try {
-      const challenge = await api.beginClaimChallenge(cleanLocator, cleanBind);
-      setPendingChallenge(challenge);
-      setClaimedSession(null);
-    } catch (err) {
-      setPendingChallenge(null);
-      setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleConfirmPasskey = async () => {
-    if (!pendingChallenge) return;
-    setError(null);
-    setStatusMessage(null);
-    setLoading(true);
-    try {
-      const assertion = await runWebAuthnAuthentication(pendingChallenge.webauthn_options);
-      const verified = await api.verifyClaimAssertion(pendingChallenge.challenge_id, assertion);
+      const assertion = await runWebAuthnAuthentication(challenge.webauthn_options);
+      const verified = await api.verifyClaimAssertion(challenge.challenge_id, assertion);
+      challengeRef.current = null;
       setClaimedSession(verified);
-      setPendingChallenge(null);
-      setLocator4('');
-      setBindId('');
-      setStatusMessage(t('assist.rep.claim.claimedSuccess', { sessionId: verified.session_id }));
+      setPhase('claimed');
     } catch (err) {
+      setPhase('passkey');
       setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
     } finally {
       setLoading(false);
     }
-  };
+  }, [api, t]);
+
+  const startClaim = useCallback(
+    async (req: ClaimRequestMessage) => {
+      if (claimInFlightRef.current) return;
+      claimInFlightRef.current = true;
+      setError(null);
+      setPhase('checking');
+      try {
+        const challenge = await api.beginClaimChallenge(req.locator4, req.bindId);
+        // The console computed this code from its own key. A server that
+        // answers with another key for this bind id cannot match it.
+        if (challenge.tab_code !== req.tabCode) {
+          throw new Error(t('assist.rep.connect.errorVerify'));
+        }
+        challengeRef.current = challenge;
+        setPhase('passkey');
+        await runPasskey();
+      } catch (err) {
+        challengeRef.current = null;
+        claimInFlightRef.current = false;
+        setPhase('idle');
+        setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
+        setFrameKey((k) => k + 1);
+      }
+    },
+    [api, runPasskey, t],
+  );
+
+  const startClaimRef = useRef(startClaim);
+  useEffect(() => {
+    startClaimRef.current = startClaim;
+  }, [startClaim]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (!isTrustedMessage(event, consoleOrigin, iframeRef.current?.contentWindow)) return;
+      const claim = parseClaimRequest(event.data);
+      if (claim) {
+        void startClaimRef.current(claim);
+        return;
+      }
+      const state = parseFrameState(event.data);
+      if (state === 'active') {
+        wasActiveRef.current = true;
+        setFrameActive(true);
+      } else if (state === 'idle' && wasActiveRef.current) {
+        // The session ended inside the frame; the frame keeps its own ended
+        // screen, so only the rep side is released for the next claim.
+        claimInFlightRef.current = false;
+        wasActiveRef.current = false;
+        setPhase('idle');
+        setClaimedSession(null);
+        setFrameActive(false);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [consoleOrigin, iframeRef]);
 
   const handleCancelSession = async (sessionId: string) => {
     const cleanId = sessionId.trim();
     if (!cleanId) return;
     setError(null);
-    setStatusMessage(null);
     setLoading(true);
     try {
       await api.cancelClaimedSession(cleanId);
-      if (claimedSession?.session_id === cleanId) {
-        setClaimedSession(null);
-      }
       setManualCancelId('');
-      setStatusMessage(t('assist.rep.claim.cancelledSuccess', { sessionId: cleanId }));
+      reset();
     } catch (err) {
       setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
     } finally {
@@ -98,143 +146,81 @@ export function ClaimTab({ api, prefillRejectedSources = [] }: ClaimTabProps) {
     }
   };
 
+  const frameClass = frameActive ? styles.consoleFrameActive : styles.consoleFrame;
+
   return (
     <div className={styles.list}>
-      <Notice tone="warning" role="status">
-        <NoticeHeadline>{t('assist.rep.claim.localConsoleWarningTitle')}</NoticeHeadline>
-        <NoticeSecondary>{t('assist.rep.claim.localConsoleWarningBody')}</NoticeSecondary>
-      </Notice>
-
-      {prefillRejectedSources.length > 0 && (
-        <Notice tone="critical" role="alert">
-          <NoticeHeadline>{t('assist.rep.claim.prefillRejectedTitle')}</NoticeHeadline>
-          <NoticeSecondary>{t('assist.rep.claim.prefillRejectedBody')}</NoticeSecondary>
-        </Notice>
-      )}
-
       {error && (
         <Notice tone="critical" role="alert">
           {error}
         </Notice>
       )}
 
-      {statusMessage && (
-        <Notice tone="info" role="status">
-          {statusMessage}
-        </Notice>
-      )}
-
       <section className={styles.card}>
-        <h2 className={styles.sectionTitle}>{t('assist.rep.claim.heading')}</h2>
-        <form className={styles.form} onSubmit={(e) => void handlePrepareClaim(e)}>
-          <label className={styles.field}>
-            <span className={styles.fieldLabel}>{t('assist.rep.claim.locatorLabel')}</span>
-            <TextInput
-              id="assist-locator4"
-              name="locator_4"
-              value={locator4}
-              maxLength={4}
-              mono
-              autoComplete="off"
-              ariaLabel={t('assist.rep.claim.locatorLabel')}
-              placeholder={t('assist.rep.claim.locatorPlaceholder')}
-              sanitize={(v) => v.replace(/[^0-9]/g, '').slice(0, 4)}
-              onInput={setLocator4}
-            />
-          </label>
-          <label className={styles.field}>
-            <span className={styles.fieldLabel}>{t('assist.rep.claim.bindIdLabel')}</span>
-            <TextInput
-              id="assist-bind-id"
-              name="bind_id"
-              value={bindId}
-              maxLength={32}
-              mono
-              autoComplete="off"
-              ariaLabel={t('assist.rep.claim.bindIdLabel')}
-              placeholder={t('assist.rep.claim.bindIdPlaceholder')}
-              onInput={setBindId}
-            />
-          </label>
-          <div className={styles.row}>
-            <Button type="submit" tone="accent" loading={loading}>
-              {t('assist.rep.claim.prepareButton')}
-            </Button>
-          </div>
-        </form>
+        <h2 className={styles.sectionTitle}>{t('assist.rep.connect.title')}</h2>
+        <p className={styles.subtitle}>{t('assist.rep.connect.hint')}</p>
+        {consoleOrigin ? (
+          <iframe
+            key={frameKey}
+            ref={iframeRef}
+            className={frameClass}
+            src={`${consoleOrigin}/`}
+            title={t('assist.rep.connect.frameTitle')}
+            referrerPolicy="no-referrer"
+          />
+        ) : (
+          <Notice tone="critical" role="alert">
+            {t('assist.rep.errorGeneric')}
+          </Notice>
+        )}
 
-        {pendingChallenge && (
-          <div className={styles.confirmBox} data-testid="claim-confirmation">
-            <h3 className={styles.sectionTitle}>{t('assist.rep.claim.confirmHeading')}</h3>
-            <div className={styles.metaGrid}>
-              <div className={styles.metaItem}>
-                <span className={styles.metaLabel}>{t('assist.rep.claim.tabCodeLabel')}</span>
-                <span className={styles.tabCode} data-testid="claim-tab-code">
-                  {pendingChallenge.local_tab_code}
-                </span>
-              </div>
-              <div className={styles.metaItem}>
-                <span className={styles.metaLabel}>{t('assist.rep.claim.locatorLabel')}</span>
-                <span className={styles.metaValue} data-testid="claim-locator4">
-                  {pendingChallenge.locator_4}
-                </span>
-              </div>
-              <div className={styles.metaItem}>
-                <span className={styles.metaLabel}>{t('assist.rep.claim.brandLabel')}</span>
-                <span className={styles.metaValue} data-testid="claim-brand-name">
-                  {sanitizeDisplayText(pendingChallenge.brand_name)}
-                </span>
-              </div>
-            </div>
-            <p className={styles.subtitle}>{t('assist.rep.claim.compareInstruction')}</p>
-            <div className={styles.row}>
-              <Button
-                type="button"
-                tone="accent"
-                loading={loading}
-                onClick={() => void handleConfirmPasskey()}
-              >
-                {t('assist.rep.claim.confirmPasskeyButton')}
-              </Button>
-              <Button
-                type="button"
-                tone="neutral"
-                disabled={loading}
-                onClick={() => setPendingChallenge(null)}
-              >
-                {t('assist.rep.claim.abortButton')}
-              </Button>
-            </div>
-          </div>
+        {phase === 'checking' && (
+          <p className={styles.subtitle} role="status">
+            {t('assist.rep.connect.checking')}
+          </p>
+        )}
+
+        {phase === 'passkey' && (
+          <Notice tone="info" role="status">
+            <NoticeHeadline>{t('assist.rep.connect.passkeyPrompt')}</NoticeHeadline>
+            <NoticeSecondary>
+              <span className={styles.row}>
+                <Button
+                  type="button"
+                  tone="accent"
+                  loading={loading}
+                  onClick={() => void runPasskey()}
+                >
+                  {t('assist.rep.connect.passkeyButton')}
+                </Button>
+                <Button type="button" tone="neutral" disabled={loading} onClick={reset}>
+                  {t('assist.rep.connect.startOverButton')}
+                </Button>
+              </span>
+            </NoticeSecondary>
+          </Notice>
         )}
       </section>
 
-      <section className={styles.card}>
-        <h2 className={styles.sectionTitle}>{t('assist.rep.claim.cancelHeading')}</h2>
-        {claimedSession ? (
-          <div className={styles.listItem}>
-            <div className={styles.metaGrid}>
-              <div className={styles.metaItem}>
-                <span className={styles.metaLabel}>{t('assist.rep.claim.sessionIdLabel')}</span>
-                <span className={styles.mono}>{claimedSession.session_id}</span>
-              </div>
-              <div className={styles.metaItem}>
-                <span className={styles.metaLabel}>{t('assist.rep.claim.locatorLabel')}</span>
-                <span className={styles.metaValue}>{claimedSession.locator_4}</span>
-              </div>
-            </div>
-            <div className={styles.row}>
-              <Button
-                type="button"
-                tone="danger"
-                loading={loading}
-                onClick={() => void handleCancelSession(claimedSession.session_id)}
-              >
-                {t('assist.rep.claim.cancelSessionButton')}
-              </Button>
-            </div>
+      {phase === 'claimed' && claimedSession && !frameActive && (
+        <section className={styles.card}>
+          <h2 className={styles.sectionTitle}>{t('assist.rep.claim.cancelHeading')}</h2>
+          <div className={styles.row}>
+            <Button
+              type="button"
+              tone="danger"
+              loading={loading}
+              onClick={() => void handleCancelSession(claimedSession.session_id)}
+            >
+              {t('assist.rep.claim.cancelSessionButton')}
+            </Button>
           </div>
-        ) : (
+        </section>
+      )}
+
+      {phase === 'idle' && (
+        <section className={styles.card}>
+          <h2 className={styles.sectionTitle}>{t('assist.rep.claim.cancelHeading')}</h2>
           <div className={styles.form}>
             <label className={styles.field}>
               <span className={styles.fieldLabel}>{t('assist.rep.claim.manualSessionIdLabel')}</span>
@@ -259,8 +245,8 @@ export function ClaimTab({ api, prefillRejectedSources = [] }: ClaimTabProps) {
               </Button>
             </div>
           </div>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   );
 }

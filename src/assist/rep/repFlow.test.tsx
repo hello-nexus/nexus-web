@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { AuthBackend } from '../../api/authBackend';
 import { I18nProvider } from '../../lib/i18n';
 import enTranslations from '../../locales/en.json';
@@ -69,6 +69,42 @@ describe('Rep pages prefill rejection, tab_code verification, and UI flows', () 
     }
   });
 
+  it('prefill guard exempts only the embedded console frame message, not other senders with the same payload', () => {
+    const frameWindow = {} as MessageEventSource;
+    const rejected: string[] = [];
+    const cleanup = installPrefillGuard(
+      (src) => rejected.push(src),
+      window,
+      (event) => event.origin === 'https://console.assist.test:18446' && event.source === frameWindow,
+    );
+    const payload = { type: 'nexus-assist/claim-request', bindId: 'dGVzdC1iaW5kLWlkLTEyMzQ', locator4: '4821' };
+    try {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: 'https://console.assist.test:18446',
+          source: frameWindow,
+          data: { bind_id: 'dGVzdC1iaW5kLWlkLTEyMzQ' },
+        }),
+      );
+      expect(rejected).toEqual([]);
+
+      window.dispatchEvent(
+        new MessageEvent('message', { origin: 'https://evil.example', source: frameWindow, data: { bind_id: 'x' } }),
+      );
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: 'https://console.assist.test:18446',
+          source: window,
+          data: { bind_id: 'x' },
+        }),
+      );
+      expect(rejected).toEqual(['postMessage', 'postMessage']);
+      expect(payload.bindId).toHaveLength(23);
+    } finally {
+      cleanup();
+    }
+  });
+
   it('recomputes tab_code locally and rejects tab_code and locator_4 mismatches in beginClaimChallenge (M4)', async () => {
     const bindId = 'dGVzdC1iaW5kLWlkLTEyMzQ';
     const consoleKeyFp = '28e263695ae4b6ae394b366193d827c923a619f95e97daa35d218aede9f6e504';
@@ -132,94 +168,201 @@ describe('Rep pages prefill rejection, tab_code verification, and UI flows', () 
     expect((lastInit?.headers as Record<string, string>)['X-Nexus-Assist']).toBe('1');
   });
 
-  it('displays confirmation before WebAuthn (without invoking credentials.get early), confirms with passkey, and cancels claimed session', async () => {
-    const credentialsGetSpy = vi.fn();
-    Object.defineProperty(navigator, 'credentials', {
-      configurable: true,
-      value: { get: credentialsGetSpy, create: vi.fn() },
-    });
+  describe('one-code claim through the embedded console frame', () => {
+    const CONSOLE_ORIGIN = 'https://console.assist.test:18446';
+    const BIND_ID = 'dGVzdC1iaW5kLWlkLTEyMzQ';
+    const SESSION_ID = '550e8400-e29b-41d4-a716-446655440000';
+    const claimRequest = {
+      type: 'nexus-assist/claim-request',
+      bindId: BIND_ID,
+      locator4: '4821',
+      tabCode: 'A3F9-04C2',
+    };
 
-    const authSpy = vi.spyOn(webauthn, 'runWebAuthnAuthentication').mockResolvedValue({
-      id: 'pk-1',
-      rawId: 'pk-1',
-      type: 'public-key',
-      response: {
-        clientDataJSON: 'cdj',
-        authenticatorData: 'ad',
-        signature: 'sig',
-      },
-      clientExtensionResults: {},
-    });
+    function makeApi(overrides: Partial<Record<keyof RepApiClient, unknown>> = {}) {
+      return {
+        beginClaimChallenge: vi.fn().mockResolvedValue({
+          challenge_id: SESSION_ID,
+          webauthn_options: {
+            challenge: bytesToBase64Url(new Uint8Array(32).fill(1)),
+            rpId: window.location.hostname,
+            userVerification: 'required',
+          },
+          locator_4: '4821',
+          brand_name: 'iBUYPOWER',
+          console_key_fp: '28e263695ae4b6ae394b366193d827c923a619f95e97daa35d218aede9f6e504',
+          tab_code: 'A3F9-04C2',
+          local_tab_code: 'A3F9-04C2',
+        }),
+        verifyClaimAssertion: vi.fn().mockResolvedValue({
+          status: 'claimed',
+          session_id: SESSION_ID,
+          locator_4: '4821',
+          brand_id: 'ibuypower',
+          expires_at: 9999999999,
+        }),
+        cancelClaimedSession: vi.fn().mockResolvedValue({ status: 'ended' }),
+        ...overrides,
+      } as unknown as RepApiClient & {
+        beginClaimChallenge: ReturnType<typeof vi.fn>;
+        verifyClaimAssertion: ReturnType<typeof vi.fn>;
+        cancelClaimedSession: ReturnType<typeof vi.fn>;
+      };
+    }
 
-    const verifyClaimAssertion = vi.fn().mockResolvedValue({
-      status: 'claimed',
-      session_id: '550e8400-e29b-41d4-a716-446655440000',
-      locator_4: '4821',
-      brand_id: 'ibuypower',
-      expires_at: 9999999999,
-    });
-    const cancelClaimedSession = vi.fn().mockResolvedValue({ status: 'ended' });
-
-    const mockApi = {
-      beginClaimChallenge: vi.fn().mockResolvedValue({
-        challenge_id: '550e8400-e29b-41d4-a716-446655440000',
-        webauthn_options: {
-          challenge: bytesToBase64Url(new Uint8Array(32).fill(1)),
-          rpId: window.location.hostname,
-          userVerification: 'required',
-        },
-        locator_4: '4821',
-        brand_name: 'iBUYPOWER',
-        console_key_fp: '28e263695ae4b6ae394b366193d827c923a619f95e97daa35d218aede9f6e504',
-        tab_code: 'A3F9-04C2',
-        local_tab_code: 'A3F9-04C2',
-      }),
-      verifyClaimAssertion,
-      cancelClaimedSession,
-    } as unknown as RepApiClient;
-
-    try {
-      render(
+    function renderClaim(api: RepApiClient) {
+      const view = render(
         <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
-          <ClaimTab api={mockApi} prefillRejectedSources={['query']} />
+          <ClaimTab api={api} consoleOrigin={CONSOLE_ORIGIN} />
         </I18nProvider>,
       );
+      const frame = view.container.querySelector('iframe') as HTMLIFrameElement;
+      return { ...view, frame };
+    }
 
-      expect(screen.getByText(/Use only your own local console tab/i)).toBeInTheDocument();
-      expect(screen.getByText(/Prefilled claim parameters rejected/i)).toBeInTheDocument();
-
-      fireEvent.input(screen.getByLabelText(/4-digit locator/i), { target: { value: '4821' } });
-      fireEvent.input(screen.getByLabelText(/Console Bind ID/i), {
-        target: { value: 'dGVzdC1iaW5kLWlkLTEyMzQ' },
-      });
-      fireEvent.click(screen.getByRole('button', { name: /Prepare claim/i }));
-
-      await waitFor(() => {
-        expect(screen.getByTestId('claim-tab-code')).toHaveTextContent('A3F9-04C2');
-        expect(screen.getByTestId('claim-locator4')).toHaveTextContent('4821');
-        expect(screen.getByTestId('claim-brand-name')).toHaveTextContent('iBUYPOWER');
-      });
-
-      // Weak test #3 fix: WebAuthn MUST NOT be invoked before clicking "Confirm with passkey"
-      expect(authSpy).not.toHaveBeenCalled();
-      expect(credentialsGetSpy).not.toHaveBeenCalled();
-
-      fireEvent.click(screen.getByRole('button', { name: /Confirm and verify with passkey/i }));
-      await waitFor(() => {
-        expect(authSpy).toHaveBeenCalledTimes(1);
-        expect(verifyClaimAssertion).toHaveBeenCalledWith(
-          '550e8400-e29b-41d4-a716-446655440000',
-          expect.objectContaining({ id: 'pk-1' }),
+    function post(origin: string, source: unknown, data: unknown) {
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', { origin, source: source as MessageEventSource, data }),
         );
       });
-
-      fireEvent.click(screen.getByRole('button', { name: /Cancel claimed session/i }));
-      await waitFor(() => {
-        expect(cancelClaimedSession).toHaveBeenCalledWith('550e8400-e29b-41d4-a716-446655440000');
-      });
-    } finally {
-      authSpy.mockRestore();
     }
+
+    const assertion = {
+      id: 'pk-1',
+      rawId: 'pk-1',
+      type: 'public-key' as const,
+      response: { clientDataJSON: 'cdj', authenticatorData: 'ad', signature: 'sig' },
+      clientExtensionResults: {},
+    };
+
+    it('shows no bind id, tab code or locator fields, and frames only the console origin', () => {
+      const { frame } = renderClaim(makeApi());
+      expect(frame.getAttribute('src')).toBe(`${CONSOLE_ORIGIN}/`);
+      expect(screen.queryByLabelText(/bind id/i)).toBeNull();
+      expect(screen.queryByText(/tab code/i)).toBeNull();
+      expect(screen.queryByLabelText(/locator/i)).toBeNull();
+      expect(screen.getByText('Connect to a customer')).toBeInTheDocument();
+    });
+
+    it('claims from the console frame message: one passkey prompt, no click, then cancel works', async () => {
+      const authSpy = vi.spyOn(webauthn, 'runWebAuthnAuthentication').mockResolvedValue(assertion);
+      const api = makeApi();
+      try {
+        const { frame } = renderClaim(api);
+        post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
+
+        await waitFor(() => {
+          expect(api.verifyClaimAssertion).toHaveBeenCalledWith(
+            SESSION_ID,
+            expect.objectContaining({ id: 'pk-1' }),
+          );
+        });
+        expect(api.beginClaimChallenge).toHaveBeenCalledWith('4821', BIND_ID);
+        expect(authSpy).toHaveBeenCalledTimes(1);
+
+        // A second request for the same session is ignored while one is claimed.
+        post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
+        expect(api.beginClaimChallenge).toHaveBeenCalledTimes(1);
+
+        fireEvent.click(await screen.findByRole('button', { name: /Cancel claimed session/i }));
+        await waitFor(() => {
+          expect(api.cancelClaimedSession).toHaveBeenCalledWith(SESSION_ID);
+        });
+      } finally {
+        authSpy.mockRestore();
+      }
+    });
+
+    it('offers one Confirm with passkey button when the browser refuses the automatic prompt', async () => {
+      const authSpy = vi
+        .spyOn(webauthn, 'runWebAuthnAuthentication')
+        .mockRejectedValueOnce(new Error('NotAllowedError'))
+        .mockResolvedValueOnce(assertion);
+      const api = makeApi();
+      try {
+        const { frame } = renderClaim(api);
+        post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
+
+        const button = await screen.findByRole('button', { name: /Confirm with passkey/i });
+        expect(api.verifyClaimAssertion).not.toHaveBeenCalled();
+        fireEvent.click(button);
+        await waitFor(() => {
+          expect(api.verifyClaimAssertion).toHaveBeenCalledTimes(1);
+        });
+        expect(api.beginClaimChallenge).toHaveBeenCalledTimes(1);
+        expect(authSpy).toHaveBeenCalledTimes(2);
+      } finally {
+        authSpy.mockRestore();
+      }
+    });
+
+    it('ignores messages from the wrong origin, the wrong window, or with a wrong shape', async () => {
+      const authSpy = vi.spyOn(webauthn, 'runWebAuthnAuthentication').mockResolvedValue(assertion);
+      const api = makeApi();
+      try {
+        const { frame } = renderClaim(api);
+        const other = document.createElement('iframe');
+        document.body.appendChild(other);
+
+        post('https://evil.example', frame.contentWindow, claimRequest);
+        post('https://assist.test:18445', frame.contentWindow, claimRequest);
+        post(CONSOLE_ORIGIN, window, claimRequest);
+        post(CONSOLE_ORIGIN, other.contentWindow, claimRequest);
+        post(CONSOLE_ORIGIN, null, claimRequest);
+        post(CONSOLE_ORIGIN, frame.contentWindow, { ...claimRequest, locator4: '48210' });
+        post(CONSOLE_ORIGIN, frame.contentWindow, { ...claimRequest, secret6: '907315' });
+        post(CONSOLE_ORIGIN, frame.contentWindow, { ...claimRequest, bindId: 'short' });
+        post(CONSOLE_ORIGIN, frame.contentWindow, JSON.stringify(claimRequest));
+
+        await new Promise((r) => setTimeout(r, 20));
+        expect(api.beginClaimChallenge).not.toHaveBeenCalled();
+        expect(authSpy).not.toHaveBeenCalled();
+        other.remove();
+      } finally {
+        authSpy.mockRestore();
+      }
+    });
+
+    it('aborts before the passkey prompt when the server tab code differs from the console tab code', async () => {
+      const authSpy = vi.spyOn(webauthn, 'runWebAuthnAuthentication').mockResolvedValue(assertion);
+      const api = makeApi();
+      try {
+        const { frame } = renderClaim(api);
+        post(CONSOLE_ORIGIN, frame.contentWindow, { ...claimRequest, tabCode: 'FFFF-FFFF' });
+        await waitFor(() => {
+          expect(screen.getByRole('alert')).toHaveTextContent(/could not be verified/i);
+        });
+        expect(authSpy).not.toHaveBeenCalled();
+        expect(api.verifyClaimAssertion).not.toHaveBeenCalled();
+      } finally {
+        authSpy.mockRestore();
+      }
+    });
+
+    it('never sends the secret digits: only locator, bind id and tab code leave the console frame, and the rep page posts nothing', async () => {
+      const authSpy = vi.spyOn(webauthn, 'runWebAuthnAuthentication').mockResolvedValue(assertion);
+      const api = makeApi();
+      const winPost = vi.spyOn(window, 'postMessage');
+      try {
+        const { frame } = renderClaim(api);
+        const framePost = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+        post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
+        await waitFor(() => expect(api.verifyClaimAssertion).toHaveBeenCalled());
+
+        const apiCalls = JSON.stringify([
+          api.beginClaimChallenge.mock.calls,
+          api.verifyClaimAssertion.mock.calls,
+        ]);
+        expect(apiCalls).not.toContain('907315');
+        expect(Object.keys(claimRequest).sort()).toEqual(['bindId', 'locator4', 'tabCode', 'type']);
+        expect(framePost).not.toHaveBeenCalled();
+        expect(winPost).not.toHaveBeenCalled();
+      } finally {
+        winPost.mockRestore();
+        authSpy.mockRestore();
+      }
+    });
   });
 
   it('renders PC proof accurately, fetches missing conflictWithDeviceId when filtered (L2), and approves conflict', async () => {
@@ -368,7 +511,11 @@ describe('Rep pages prefill rejection, tab_code verification, and UI flows', () 
       // 1. Signed-out view shows prefill rejection warning immediately (L4)
       const first = render(
         <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
-          <RepApp authBackend={authBackend} apiClient={api} />
+          <RepApp
+            authBackend={authBackend}
+            apiClient={api}
+            consoleOrigin="https://console.assist.test:18446"
+          />
         </I18nProvider>,
       );
       await waitFor(() => {
@@ -381,7 +528,11 @@ describe('Rep pages prefill rejection, tab_code verification, and UI flows', () 
       currentAccount = { accountId: 'acc-1', email: 'rep@ibp.test' };
       render(
         <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
-          <RepApp authBackend={authBackend} apiClient={api} />
+          <RepApp
+            authBackend={authBackend}
+            apiClient={api}
+            consoleOrigin="https://console.assist.test:18446"
+          />
         </I18nProvider>,
       );
 

@@ -120,6 +120,7 @@ function assistSriAndManifestPlugin(): Plugin {
   const apiOrigin = parseExactHttpsOrigin(process.env.VITE_API_URL) ?? 'https://api.hellonexus.com'
   const directoryOrigin = parseExactHttpsOrigin(process.env.VITE_ASSIST_DIRECTORY_URL)
   const relayOrigins = parseExactWssOrigins(process.env.VITE_ASSIST_RELAY_ORIGINS)
+  const consoleFrameOrigin = parseExactHttpsOrigin(process.env.VITE_ASSIST_CONSOLE_ORIGIN)
 
   return {
     name: 'nexus-assist-sri-and-manifest',
@@ -128,10 +129,13 @@ function assistSriAndManifestPlugin(): Plugin {
       const normalizedPath = ctx.filename.replace(/\\/g, '/')
       if (normalizedPath.endsWith('src/assist/rep/index.html')) {
         const connectSources = ["'self'", apiOrigin]
-        return html.replace(
+        const withConnect = html.replace(
           /connect-src\s+[^;]+;/,
           `connect-src ${connectSources.join(' ')};`,
         )
+        return consoleFrameOrigin
+          ? withConnect.replace(/frame-src\s+[^;]+;/, `frame-src ${consoleFrameOrigin};`)
+          : withConnect
       }
       if (!normalizedPath.endsWith('src/assist/console/index.html')) {
         return html

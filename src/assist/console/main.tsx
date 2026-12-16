@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import '../../styles/variables.scss';
 import '../../styles/global.scss';
 import { I18nProvider } from '../../lib/i18n';
 import enTranslations from '../../locales/en.json';
@@ -46,6 +47,7 @@ function loadBootstrapConfig(): ConsoleBootstrapConfig {
     directoryUrl,
     pinnedDirKeys,
     pinnedMinVersion,
+    repOrigin: import.meta.env.VITE_ASSIST_REP_ORIGIN as string | undefined,
   };
 }
 
