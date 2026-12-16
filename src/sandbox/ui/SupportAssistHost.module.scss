@@ -87,7 +87,7 @@
   padding: 1rem;
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius);
-  background: var(--bg-elev);
+  background: var(--bg-elevated);
 }
 
 .codeValue {
@@ -117,7 +117,7 @@
   padding: 0.6rem 0.75rem;
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius);
-  background: var(--bg-elev);
+  background: var(--bg-elevated);
 }
 
 .statusLabel {
@@ -155,7 +155,7 @@
   padding: 0.45rem 0.7rem;
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius);
-  background: var(--bg-elev);
+  background: var(--bg-elevated);
   color: var(--text-dim);
 
   @include text-body;
@@ -191,7 +191,7 @@
   padding: 0.6rem 0.75rem;
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius);
-  background: var(--bg-elev);
+  background: var(--bg-elevated);
 }
 
 .receiptInfo {

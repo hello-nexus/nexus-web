@@ -209,6 +209,7 @@ export function SupportAssistHost(p: HostProps) {
   const emitRef = useRef(p.__events?.statechange);
   emitRef.current = p.__events?.statechange;
   const lastEmittedRef = useRef<CoarseWorkerState | null>(null);
+  const offerSeqRef = useRef(0);
 
   const emitCoarseTransition = useCallback((nextState: AssistSessionState) => {
     const coarse = toCoarseState(nextState);
@@ -259,8 +260,9 @@ export function SupportAssistHost(p: HostProps) {
   useEffect(() => {
     if (!renderable || !approved) return;
     const controller = new AbortController();
+    const seq = offerSeqRef.current;
     void fetchSupportAssistStatus(controller.signal).then((s) => {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || seq !== offerSeqRef.current) return;
       if (s) syncStatus(s);
     });
     void loadReceipts(controller.signal);
@@ -280,8 +282,9 @@ export function SupportAssistHost(p: HostProps) {
     if (!shouldPoll) return;
     const controller = new AbortController();
     const id = window.setInterval(() => {
+      const seq = offerSeqRef.current;
       void fetchSupportAssistStatus(controller.signal).then((s) => {
-        if (controller.signal.aborted || !s) return;
+        if (controller.signal.aborted || !s || seq !== offerSeqRef.current) return;
         syncStatus(s);
         if (s.state === 'ended' || s.state === 'off') {
           void loadReceipts(controller.signal);
@@ -318,6 +321,7 @@ export function SupportAssistHost(p: HostProps) {
     e.stopPropagation();
     if (!isTrustedClick(e)) return;
     if (!appId || !eligibility || busy) return;
+    offerSeqRef.current += 1;
     setBusy(true);
     setError(null);
     try {
@@ -338,6 +342,7 @@ export function SupportAssistHost(p: HostProps) {
         return;
       }
 
+      offerSeqRef.current += 1;
       setEligibility((prev) => (prev ? {
         ...prev,
         approved: true,

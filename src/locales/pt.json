@@ -214,7 +214,7 @@
   "assist.host.code.expired": "Este código de suporte expirou. Gere um novo código para continuar.",
   "assist.host.code.expiresIn": "Expira em {time}",
   "assist.host.code.shareWarning": "Partilhe este código apenas numa chamada iniciada por si.",
-  "assist.host.consent.hint": "O seu especialista de suporte poderá ver o Nexus neste PC. Aprova antes de ele se ligar.",
+  "assist.host.consent.hint": "O seu especialista de suporte poderá ver o Nexus neste PC e transferir os respetivos registos. Aprova antes de ele se ligar.",
   "assist.host.error.approveFailed": "Não foi possível ativar o suporte remoto para esta aplicação.",
   "assist.host.error.cancelFailed": "Não foi possível cancelar o código de suporte.",
   "assist.host.error.endFailed": "Não foi possível terminar a sessão de suporte.",

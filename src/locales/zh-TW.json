@@ -214,7 +214,7 @@
   "assist.host.code.expired": "此支援代碼已過期。請產生新代碼以繼續。",
   "assist.host.code.expiresIn": "{time} 後過期",
   "assist.host.code.shareWarning": "僅在您主動發起的通話中分享此代碼。",
-  "assist.host.consent.hint": "支援專員可以檢視這台電腦上的 Nexus。連線前須經您核准。",
+  "assist.host.consent.hint": "支援專員可以檢視這台電腦上的 Nexus 並下載其記錄檔。連線前須經您核准。",
   "assist.host.error.approveFailed": "無法為此應用程式啟用遠端支援。",
   "assist.host.error.cancelFailed": "無法取消支援代碼。",
   "assist.host.error.endFailed": "無法結束支援工作階段。",
