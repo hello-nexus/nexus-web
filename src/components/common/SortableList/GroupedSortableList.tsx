@@ -20,6 +20,7 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from '@dnd-kit/utilities';
 import { bodyDroppableId, containerOf, moveTo, resolveDrop, ROOT, sameArrangement, TAIL, type Arrangement, type NestingRules } from './groupedDrag';
 import { type SortableRowArgs } from './SortableList';
+import { useReadOnly } from '../../../lib/readOnlyContext';
 import styles from './SortableList.module.scss';
 
 /**
@@ -74,7 +75,8 @@ class GuardedPointerSensor extends PointerSensor {
 }
 
 function Row({ id, render }: { id: string; render: (id: string, args: SortableRowArgs) => ReactNode }) {
-  const { setNodeRef, transform, transition, attributes, listeners, isDragging } = useSortable({ id });
+  const readOnly = useReadOnly();
+  const { setNodeRef, transform, transition, attributes, listeners, isDragging } = useSortable({ id, disabled: readOnly });
   // The dragged row's own gap snaps; only the rows it displaces animate. When
   // it changes container it is inserted at one slot and previewed at another
   // (dnd-kit puts a row hovering a tall neighbour on that neighbour's far
@@ -88,7 +90,7 @@ function Row({ id, render }: { id: string; render: (id: string, args: SortableRo
     ref: setNodeRef,
     style,
     attributes: attributes as unknown as Record<string, unknown>,
-    listeners: listeners as unknown as Record<string, unknown> | undefined,
+    listeners: readOnly ? undefined : (listeners as unknown as Record<string, unknown> | undefined),
     isDragging,
     placeholderClassName: styles.placeholder,
   })}</>;

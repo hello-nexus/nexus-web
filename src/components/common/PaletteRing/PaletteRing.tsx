@@ -5,6 +5,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { useReadOnly } from "../../../lib/readOnlyContext";
 import { MAX_COLORIZE } from "../../../types/lightingTemplates";
 import styles from "./PaletteRing.module.scss";
 
@@ -196,6 +197,7 @@ export function PaletteRing({
   saturation,
   contrast,
 }: PaletteRingProps) {
+  const readOnly = useReadOnly();
   const svgRef = useRef<SVGSVGElement>(null);
   const rainbowFills = useMemo(
     () => RAINBOW_PATHS.map(p => toCss(p.rgb, saturation, contrast)),
@@ -260,6 +262,7 @@ export function PaletteRing({
     e: ReactPointerEvent<SVGElement>,
     forceSeparated = false,
   ) => {
+    if (readOnly) return;
     e.stopPropagation();
     const initialCursor = cursorAngle(e.clientX, e.clientY);
     if (initialCursor === null) return;

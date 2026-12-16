@@ -324,7 +324,7 @@ function matchPanelRecord(
 
 export function PanelDevicePage(props: PanelDevicePageProps) {
   const { t } = useTranslation();
-  if (isAssistMode()) {
+  if (__ASSIST_DASHBOARD__ && isAssistMode()) {
     return (
       <section className={styles.page}>
         <ViewHeader title={props.device?.name || t('devices.title')} />

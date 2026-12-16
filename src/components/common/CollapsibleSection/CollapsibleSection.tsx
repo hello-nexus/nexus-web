@@ -5,6 +5,7 @@ import type { EditableTextHandle } from '../Editable/EditableText';
 import { DEVICE_NAME_MAX_LENGTH } from '../Editable/editableLimits';
 import { useEditable } from '../Editable/useEditable';
 import editableStyles from '../Editable/Editable.module.scss';
+import { useReadOnly } from '../../../lib/readOnlyContext';
 import styles from './CollapsibleSection.module.scss';
 
 /**
@@ -104,6 +105,8 @@ export function CollapsibleSection({
   });
   useImperativeHandle(titleRenameRef, () => ({ startEditing: () => rename.start() }));
 
+  const readOnly = useReadOnly();
+  const effectiveHeaderContextMenu = readOnly ? undefined : onHeaderContextMenu;
   const classNames = [
     styles.section,
     className ?? '',
@@ -124,10 +127,10 @@ export function CollapsibleSection({
         className={styles.header}
         data-compact={compact ? 'true' : undefined}
         data-collapsed={open ? undefined : 'true'}
-        data-menu-arrow-host={onHeaderContextMenu ? 'true' : undefined}
-        onContextMenu={onHeaderContextMenu && (e => {
+        data-menu-arrow-host={effectiveHeaderContextMenu ? 'true' : undefined}
+        onContextMenu={effectiveHeaderContextMenu && (e => {
           if ((e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return;
-          onHeaderContextMenu(e);
+          effectiveHeaderContextMenu(e);
         })}
       >
         {/* The toggle (chevron + title + any non-interactive `right` content) is

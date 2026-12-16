@@ -26,6 +26,9 @@ import {
   buildConsoleBindSigMessage,
 } from './consoleCrypto';
 import { ConsoleApp } from './ConsoleApp';
+import { SupportSession, type SupportSessionDeps, type SupportSessionSnapshot } from './supportSession';
+import type { AssistDashboardLoader, AssistDashboardContext } from './assistDashboardLoader';
+import { installAssistTransport, isAssistMode } from '../../api/assistTransport';
 import type { AssistConsoleHandoffContext } from './sessionHandoff';
 
 async function generateTestKeyPair() {
@@ -581,5 +584,119 @@ describe('ConsoleApp end-to-end bootstrap, redemption, and failure paths', () =>
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(/HTTP 503/);
     });
+  });
+
+  it('mounts the assist dashboard on ACTIVE_CONNECTED with serviceVersion and tears down on handleEndSession, ENDED, and pagehide', async () => {
+    const scenarios: Array<'endButton' | 'sessionEnded' | 'pagehide'> = ['endButton', 'sessionEnded', 'pagehide'];
+
+    for (const scenario of scenarios) {
+      const fixture = await buildSignedConsoleFixture();
+      let capturedDeps: SupportSessionDeps | null = null;
+      let capturedTransport: ReturnType<SupportSession['getTransport']> | null = null;
+      let capturedContext: AssistDashboardContext | null = null;
+      let unmountCalls = 0;
+
+      const startSpy = vi
+        .spyOn(SupportSession.prototype, 'startHandshake')
+        .mockImplementation(function (this: SupportSession) {
+          const self = this as unknown as { deps: SupportSessionDeps; serviceVersion: string };
+          self.serviceVersion = '2.9.1';
+          capturedDeps = self.deps;
+          capturedTransport = this.getTransport();
+          const activeSnap: SupportSessionSnapshot = {
+            ...this.getSnapshot(),
+            state: 'ACTIVE_CONNECTED',
+            serviceVersion: '2.9.1',
+          };
+          capturedDeps.onStateChange?.(activeSnap);
+          capturedDeps.onActive?.(capturedTransport);
+        });
+      const endSpy = vi
+        .spyOn(SupportSession.prototype, 'endSession')
+        .mockResolvedValue(undefined);
+
+      const dashboardLoader: AssistDashboardLoader = {
+        load: vi.fn(async () => ({
+          mount: (_container, transport, context) => {
+            capturedContext = context;
+            const uninstall = installAssistTransport(transport, context);
+            return {
+              unmount() {
+                unmountCalls += 1;
+                uninstall();
+              },
+            };
+          },
+        })),
+      };
+
+      const view = render(
+        <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
+          <ConsoleApp
+            config={{
+              directoryUrl: STATIC_DIR_URL,
+              pinnedDirKeys: { 'dir-1': fixture.dirKey.spkiB64 },
+              pinnedMinVersion: 1,
+              pollIntervalMs: 1000,
+            }}
+            watermarkStore={createConsoleDirectoryWatermarkStore(createFakeIndexedDb())}
+            fetchImpl={fixture.fetchMock}
+            dashboardLoader={dashboardLoader}
+          />
+        </I18nProvider>,
+      );
+
+      await waitFor(
+        () => {
+          expect(screen.getByTestId('console-code-entry')).toBeInTheDocument();
+        },
+        { timeout: 3000 },
+      );
+
+      fireEvent.input(screen.getByLabelText(/6-digit secret code/i), {
+        target: { value: '907315' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Continue to secure session/i }));
+
+      await waitFor(() => {
+        expect(capturedContext).not.toBeNull();
+        expect(isAssistMode()).toBe(true);
+      });
+      expect(capturedContext!.serviceVersion).toBe('2.9.1');
+      expect(unmountCalls).toBe(0);
+
+      if (scenario === 'endButton') {
+        await capturedContext!.onEndSession?.();
+      } else if (scenario === 'sessionEnded') {
+        capturedDeps!.onStateChange?.({
+          state: 'ENDED',
+          epoch: 1,
+          consoleAttempts: 1,
+          leaseSeq: 1,
+          maxSessionExp: 0,
+          grantState: {
+            granted: false,
+            grantEpoch: 0,
+            changeChallengeId: null,
+            lastChangeSeq: 0,
+            cooldownRetryAfterSec: null,
+          },
+          serviceVersion: '2.9.1',
+          endReason: 'host_end',
+          lastError: null,
+        });
+      } else {
+        window.dispatchEvent(new Event('pagehide'));
+      }
+
+      await waitFor(() => {
+        expect(unmountCalls).toBeGreaterThanOrEqual(1);
+        expect(isAssistMode()).toBe(false);
+      });
+
+      view.unmount();
+      startSpy.mockRestore();
+      endSpy.mockRestore();
+    }
   });
 });

@@ -11,6 +11,7 @@ import {
 import {
   ASSIST_DOMAIN_SEPARATORS,
   ENVELOPE_MAX_BASE64URL_LEN,
+  ENVELOPE_MAX_PAYLOAD_BYTES,
   ENVELOPE_MAX_TOTAL_BYTES,
   parseAndVerifyEnvelope,
   parseStrictJsonBytes,
@@ -775,6 +776,74 @@ describe('K_dir brand directory verification and monotonic persistence', () => {
       fetchAndVerifyBrandDirectory('https://api.hellonexus.com/assist/directory', baseOpts, fetchOversizedStream),
     ).rejects.toThrow(/size cap/i);
     expect(streamCancelled).toBe(true);
-    expect(pulls).toBeLessThanOrEqual(6);
+    expect(pulls).toBeLessThanOrEqual(Math.ceil(MAX_DIRECTORY_FETCH_BYTES / (16 * 1024)) + 1);
+  });
+
+  it('accepts a maximum-size JSON-wrapped directory envelope and rejects one byte over MAX_DIRECTORY_FETCH_BYTES', async () => {
+    const dirKey = await generateTestP256KeyPair();
+    const apiKey = await generateTestP256KeyPair();
+    const now = 1_760_000_000;
+    const basePayload = makeDirectoryPayload(apiKey.spkiB64, { version: 12 });
+    const baseJson = JSON.stringify(basePayload);
+    // Pad with legal JSON whitespace inside the payload so the signed payload
+    // sits at ENVELOPE_MAX_PAYLOAD_BYTES (65000 bytes), producing a JSON-wrapped
+    // base64url envelope larger than the old 70 KiB cap (~86.8 KB).
+    const padLen = ENVELOPE_MAX_PAYLOAD_BYTES - new TextEncoder().encode(baseJson).byteLength;
+    expect(padLen).toBeGreaterThan(0);
+    const maxPayloadJson = baseJson.slice(0, -1) + ' '.repeat(padLen) + '}';
+    expect(new TextEncoder().encode(maxPayloadJson).byteLength).toBe(ENVELOPE_MAX_PAYLOAD_BYTES);
+
+    const maxEnvelopeBytes = await signTestEnvelope(
+      dirKey.privateKey,
+      'dir-2026-01',
+      ASSIST_DOMAIN_SEPARATORS.brandDir,
+      maxPayloadJson,
+    );
+    const maxEnvelopeB64 = bytesToBase64Url(maxEnvelopeBytes);
+    const validJsonBody = JSON.stringify({ envelope: maxEnvelopeB64 });
+    const validBytes = new TextEncoder().encode(validJsonBody);
+    expect(validBytes.byteLength).toBeGreaterThan(70 * 1024);
+    expect(validBytes.byteLength).toBeLessThanOrEqual(MAX_DIRECTORY_FETCH_BYTES);
+
+    const fetchMaxValid = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(validBytes, {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    const verified = await fetchAndVerifyBrandDirectory(
+      'https://api.hellonexus.com/assist/directory',
+      {
+        pinnedDirKeys: { 'dir-2026-01': dirKey.spkiB64 },
+        pinnedMinVersion: 1,
+        nowSec: now,
+        watermarkStore: createMemoryWatermarkStore(),
+      },
+      fetchMaxValid,
+    );
+    expect(verified.directory.version).toBe(12);
+
+    // One byte over MAX_DIRECTORY_FETCH_BYTES must be refused.
+    const oneByteOver = new Uint8Array(MAX_DIRECTORY_FETCH_BYTES + 1);
+    oneByteOver.set(validBytes, 0);
+    oneByteOver.fill(0x20, validBytes.byteLength);
+    const fetchOneOver = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(oneByteOver, {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    await expect(
+      fetchAndVerifyBrandDirectory(
+        'https://api.hellonexus.com/assist/directory',
+        {
+          pinnedDirKeys: { 'dir-2026-01': dirKey.spkiB64 },
+          pinnedMinVersion: 1,
+          nowSec: now,
+          watermarkStore: createMemoryWatermarkStore(),
+        },
+        fetchOneOver,
+      ),
+    ).rejects.toThrow(/size cap/i);
   });
 });

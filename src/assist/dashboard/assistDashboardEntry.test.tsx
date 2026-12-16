@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from './entry';
 import type { AssistDashboardTransport, AssistExportResult, AssistRestRequest, AssistRestResponse } from '../console/supportRestClient';
@@ -25,6 +25,26 @@ import { TextInput } from '../../components/common/TextInput/TextInput';
 import { Stepper } from '../../components/common/Stepper/Stepper';
 import { CardDeleteButton } from '../../components/common/CardDeleteButton/CardDeleteButton';
 import { ColorSwatchButton } from '../../components/common/ColorSwatchButton/ColorSwatchButton';
+import { ChipGroup } from '../../components/common/ChipGroup/ChipGroup';
+import { IconLabelButton } from '../../components/common/IconLabelButton/IconLabelButton';
+import { HsvPicker } from '../../components/common/HsvPicker/HsvPicker';
+import { ColorSlots } from '../../components/common/ColorSlots/ColorSlots';
+import { GradientStopsEditor } from '../../components/common/GradientStopsEditor/GradientStopsEditor';
+import { EditableText } from '../../components/common/Editable/EditableText';
+import { EditableNumber } from '../../components/common/Editable/EditableNumber';
+import { SortableList } from '../../components/common/SortableList/SortableList';
+import { LedMapEditor } from '../../panel/widgets/lighting/page/LedMapEditor';
+import { CurveGraph } from '../../panel/widgets/cooling/page/CurveEditor';
+import { DeviceCanvas } from '../../components/common/DeviceCanvas/DeviceCanvas';
+import { AboutModal } from '../../components/common/AboutModal/AboutModal';
+import { ServiceRequired } from '../../components/views/ServiceRequired';
+import { PanelDevicePage } from '../../components/views/DevicePage/PanelDevicePage';
+import { KeebDevicePage } from '../../components/views/DevicePage/KeebDevicePage';
+import { DashboardTab } from '../../components/views/AppsView/DashboardTab';
+import { ManualRgbDevicesSection } from '../../components/views/SettingsView/ManualRgbDevicesSection';
+import { MonitoringEventsSettings } from '../../panel/widgets/monitoring/page/MonitoringEventsSettings';
+import { LightingCoolingSection } from '../../components/views/SettingsView/LightingCoolingSection';
+import { useHistoryShortcut } from '../../hooks/useUndoRedo';
 import { GeneralTab } from '../../components/views/SettingsView/GeneralTab';
 import { SettingsView } from '../../components/views/SettingsView/SettingsView';
 import { loadSettings } from '../../lib/settings';
@@ -411,8 +431,9 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
     bench.unmount();
   });
 
-  it('enforces global ReadOnlyProvider across shared input components (H3)', () => {
+  it('enforces global ReadOnlyProvider across all shared inputs, editors, canvas, context menus, and undo shortcut (H1, H3, M2)', () => {
     const onClick = vi.fn();
+    const onAllowedClick = vi.fn();
     const onToggle = vi.fn();
     const onSlide = vi.fn();
     const onSelect = vi.fn();
@@ -420,33 +441,287 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
     const onStep = vi.fn();
     const onDelete = vi.fn();
     const onSwatch = vi.fn();
+    const onChip = vi.fn();
+    const onIconPress = vi.fn();
+    const onHsvCommit = vi.fn();
+    const onColorSlot = vi.fn();
+    const onGradCommit = vi.fn();
+    const onEditText = vi.fn();
+    const onEditNum = vi.fn();
+    const onReorder = vi.fn();
+    const onCurveChange = vi.fn();
+    const onUndo = vi.fn();
+    const onRedo = vi.fn();
 
-    render(
+    function UndoHarness() {
+      useHistoryShortcut(onUndo, onRedo);
+      return null;
+    }
+
+    const { transport } = createFakeAssistTransport();
+    uninstall = installAssistTransport(transport, FAKE_CONTEXT);
+
+    const { container } = render(
       <I18nProvider>
         <ReadOnlyProvider value={true}>
-          <Button onClick={onClick}>Mutate</Button>
-          <Button allowInReadOnly onClick={onClick}>Allowed</Button>
-          <Toggle checked={false} onChange={onToggle} ariaLabel="Toggle test" />
-          <Slider value={50} min={0} max={100} onChange={onSlide} ariaLabel="Slider test" />
-          <Select value="a" onChange={onSelect} options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} ariaLabel="Select test" />
-          <Checkbox checked={false} onChange={onCheck} label="Check test" />
-          <TextInput value="hello" ariaLabel="Text test" />
-          <Stepper value={5} min={0} max={10} onChange={onStep} label="Step test" />
-          <CardDeleteButton onDelete={onDelete} ariaLabel="Delete card" />
-          <ColorSwatchButton color="#ff0000" ariaLabel="Color swatch" onClick={onSwatch} />
+          <ToastProvider>
+            <UndoHarness />
+            <Button onClick={onClick}>Mutate</Button>
+            <Button allowInReadOnly onClick={onAllowedClick}>Allowed</Button>
+            <Toggle checked={false} onChange={onToggle} ariaLabel="Toggle test" />
+            <Slider value={50} min={0} max={100} onChange={onSlide} ariaLabel="Slider test" />
+            <Select value="a" onChange={onSelect} options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} ariaLabel="Select test" />
+            <Checkbox checked={false} onChange={onCheck} label="Check test" />
+            <TextInput value="hello" ariaLabel="Text test" />
+            <Stepper value={5} min={0} max={10} onChange={onStep} label="Step test" />
+            <CardDeleteButton onDelete={onDelete} ariaLabel="Delete card" />
+            <ColorSwatchButton color="#ff0000" ariaLabel="Color swatch" onClick={onSwatch} />
+            <ChipGroup
+              ariaLabel="Chip test"
+              activeKey="a"
+              onChange={onChip}
+              options={[{ key: 'a', label: 'Alpha' }, { key: 'b', label: 'Beta' }]}
+            />
+            <IconLabelButton label="IconAction" onPress={onIconPress} />
+            <HsvPicker value="#ff0000" onPreview={onHsvCommit} onCommit={onHsvCommit} />
+            <ColorSlots colors={['#ff0000', '#00ff00']} activeIndex={0} onSelect={onColorSlot} slotLabel={(i) => `Slot ${i}`} />
+            <GradientStopsEditor
+              stops={[{ at: 0, color: '#ff0000' }, { at: 1, color: '#0000ff' }]}
+              accent="#00aaff"
+              onPreview={onGradCommit}
+              onCommit={onGradCommit}
+              minStops={2}
+              maxStops={5}
+            />
+            <EditableText value="Fan 1" onCommit={onEditText} ariaLabel="Edit fan name" />
+            <EditableNumber value={42} min={0} max={100} onCommit={onEditNum} ariaLabel="Edit fan duty" />
+            <SortableList
+              ids={['x', 'y']}
+              onReorder={onReorder}
+              renderRow={(id, args) => <div ref={args.ref} {...args.attributes} {...args.listeners} data-testid={`sort-${id}`}>{id}</div>}
+            />
+            <LedMapEditor deviceId="d1" devices={[]} onClose={() => undefined} />
+            <CurveGraph
+              points={[{ temp: 30, speed: 30 }, { temp: 80, speed: 100 }]}
+              editable
+              onChange={onCurveChange}
+            />
+            <DeviceCanvas
+              devices={[{
+                id: 'dev-1', name: 'Strip', type: 'strip', ledCount: 10,
+                canvasX: 10, canvasY: 10, canvasW: 40, canvasH: 20, canvasRotation: 0,
+                ledsOn: true, controlled: true,
+              } as never]}
+              selectedIds={new Set(['dev-1'])}
+              primaryDeviceId="dev-1"
+              onSelectDevice={() => undefined}
+              onSetSelection={() => undefined}
+              onCommitPositions={onClick}
+            />
+          </ToastProvider>
         </ReadOnlyProvider>
       </I18nProvider>,
     );
 
-    expect(screen.getByRole('button', { name: 'Mutate' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Allowed' })).not.toBeDisabled();
-    expect(screen.getByRole('switch', { name: 'Toggle test' })).toBeDisabled();
-    expect(screen.getByRole('slider', { name: 'Slider test' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Select test' })).toBeDisabled();
-    expect(screen.getByRole('checkbox', { name: 'Check test' })).toBeDisabled();
-    expect(screen.getByRole('textbox', { name: 'Text test' })).toBeDisabled();
+    // Every mutating control must be disabled or absent
+    const mutateBtn = screen.getByRole('button', { name: 'Mutate' });
+    const allowedBtn = screen.getByRole('button', { name: 'Allowed' });
+    const toggleBtn = screen.getByRole('switch', { name: 'Toggle test' });
+    const sliderInput = screen.getByRole('slider', { name: 'Slider test' });
+    const selectBtn = screen.getByRole('button', { name: 'Select test' });
+    const checkbox = screen.getByRole('checkbox', { name: 'Check test' });
+    const textInput = screen.getByRole('textbox', { name: 'Text test' });
+    const swatchBtn = screen.getByRole('button', { name: 'Color swatch' });
+    const incBtn = screen.getByRole('button', { name: /increment|increase/i });
+    const decBtn = screen.getByRole('button', { name: /decrement|decrease/i });
+    const betaChip = screen.getByRole('radio', { name: 'Beta' });
+    const iconActionBtn = screen.getByRole('button', { name: 'IconAction' });
+    const slot1 = screen.getByRole('radio', { name: 'Slot 1' });
+
+    expect(mutateBtn).toBeDisabled();
+    expect(allowedBtn).not.toBeDisabled();
+    expect(toggleBtn).toBeDisabled();
+    expect(sliderInput).toBeDisabled();
+    expect(selectBtn).toBeDisabled();
+    expect(checkbox).toBeDisabled();
+    expect(textInput).toBeDisabled();
+    expect(incBtn).toBeDisabled();
+    expect(decBtn).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Delete card' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Color swatch' })).toBeDisabled();
+    expect(swatchBtn).toBeDisabled();
+    expect(betaChip).toBeDisabled();
+    expect(iconActionBtn).toBeDisabled();
+    expect(slot1).toBeDisabled();
+
+    // Fire real user interactions and verify zero mutating callbacks fire
+    fireEvent.click(mutateBtn);
+    fireEvent.click(toggleBtn);
+    fireEvent.change(sliderInput, { target: { value: '75' } });
+    fireEvent.click(selectBtn);
+    fireEvent.click(checkbox);
+    fireEvent.click(incBtn);
+    fireEvent.click(decBtn);
+    fireEvent.click(swatchBtn);
+    fireEvent.click(betaChip);
+    fireEvent.pointerUp(iconActionBtn, { pointerType: 'mouse', button: 0 });
+    fireEvent.click(iconActionBtn);
+    fireEvent.click(slot1);
+    fireEvent.click(screen.getByText('Fan 1'));
+    fireEvent.click(screen.getByText('42'));
+
+    // Global Cmd/Ctrl+Z must not fire undo/redo in assist view-only mode
+    fireEvent.keyDown(window, { key: 'z', code: 'KeyZ', ctrlKey: true, metaKey: true });
+    fireEvent.keyDown(window, { key: 'z', code: 'KeyZ', ctrlKey: true, metaKey: true, shiftKey: true });
+
+    // DeviceCanvas must not open a context menu on right-click in read-only mode
+    const deviceEl = container.querySelector('[class*="device"]');
+    if (deviceEl) {
+      fireEvent.contextMenu(deviceEl);
+    }
+
+    expect(onClick).not.toHaveBeenCalled();
+    expect(onToggle).not.toHaveBeenCalled();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onCheck).not.toHaveBeenCalled();
+    expect(onStep).not.toHaveBeenCalled();
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(onSwatch).not.toHaveBeenCalled();
+    expect(onChip).not.toHaveBeenCalled();
+    expect(onIconPress).not.toHaveBeenCalled();
+    expect(onHsvCommit).not.toHaveBeenCalled();
+    expect(onColorSlot).not.toHaveBeenCalled();
+    expect(onGradCommit).not.toHaveBeenCalled();
+    expect(onEditText).not.toHaveBeenCalled();
+    expect(onEditNum).not.toHaveBeenCalled();
+    expect(onReorder).not.toHaveBeenCalled();
+    expect(onCurveChange).not.toHaveBeenCalled();
+    expect(onUndo).not.toHaveBeenCalled();
+    expect(onRedo).not.toHaveBeenCalled();
+
+    // Allowed button still fires
+    fireEvent.click(allowedBtn);
+    expect(onAllowedClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('uninstalls transport when mount() container fails createRoot (L3)', () => {
+    const { transport } = createFakeAssistTransport();
+    expect(() => mount(null as unknown as HTMLElement, transport, FAKE_CONTEXT)).toThrow();
+    expect(isAssistMode()).toBe(false);
+  });
+
+  it('renders AboutModal and ServiceRequired safely in assist mode without external links or 404 assets (H2)', () => {
+    const { transport } = createFakeAssistTransport();
+    uninstall = installAssistTransport(transport, FAKE_CONTEXT);
+
+    const onClose = vi.fn();
+    const about = render(
+      <I18nProvider>
+        <ReadOnlyProvider value={true}>
+          <AboutModal open onClose={onClose} onCheckUpdate={() => undefined} />
+        </ReadOnlyProvider>
+      </I18nProvider>,
+    );
+    expect(document.querySelector('img[src="/nexus-mark-color.png"]')).toBeNull();
+    expect(document.querySelectorAll('a[target="_blank"]')).toHaveLength(0);
+    const okBtn = screen.getByRole('button', { name: /ok|confirm\.ok/i });
+    expect(okBtn).not.toBeDisabled();
+    fireEvent.click(okBtn);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    about.unmount();
+
+    const offline = render(
+      <I18nProvider>
+        <ReadOnlyProvider value={true}>
+          <ServiceRequired page="nexus" state="offline" />
+        </ReadOnlyProvider>
+      </I18nProvider>,
+    );
+    expect(offline.container.querySelector('a[download]')).toBeNull();
+    expect(offline.container.querySelector('a[href*="hellonexus.com"]')).toBeNull();
+    offline.unmount();
+  });
+
+  it('degrades Never-GET views gracefully and does not schedule /preferences retries in useUiSettings (H3)', async () => {
+    const { transport, viewRequests } = createFakeAssistTransport();
+    uninstall = installAssistTransport(transport, FAKE_CONTEXT);
+
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+
+    const panelDev = render(
+      <I18nProvider>
+        <ReadOnlyProvider value={true}>
+          <PanelDevicePage device={{ key: 'y70', name: 'Y70 Touch', shortName: 'Y70', connected: true } as never} />
+        </ReadOnlyProvider>
+      </I18nProvider>,
+    );
+    expect(screen.getByText(/not shared in remote sessions|notSharedInRemoteSession/i)).toBeInTheDocument();
+    panelDev.unmount();
+
+    const keebDev = render(
+      <I18nProvider>
+        <ReadOnlyProvider value={true}>
+          <ToastProvider>
+            <KeebDevicePage />
+          </ToastProvider>
+        </ReadOnlyProvider>
+      </I18nProvider>,
+    );
+    expect(keebDev.container.querySelector('section')).not.toBeNull();
+    keebDev.unmount();
+
+    const dashTab = render(
+      <I18nProvider>
+        <ReadOnlyProvider value={true}>
+          <UiSettingsProvider serviceOnline activeProfileId="p1">
+            <ToastProvider>
+              <DashboardTab serviceOnline />
+            </ToastProvider>
+          </UiSettingsProvider>
+        </ReadOnlyProvider>
+      </I18nProvider>,
+    );
+    expect(screen.getByText(/not shared in remote sessions|notSharedInRemoteSession/i)).toBeInTheDocument();
+    dashTab.unmount();
+
+    const manualRgb = render(
+      <I18nProvider>
+        <ReadOnlyProvider value={true}>
+          <ManualRgbDevicesSection serviceOnline />
+        </ReadOnlyProvider>
+      </I18nProvider>,
+    );
+    expect(screen.getByText(/not shared in remote sessions|notSharedInRemoteSession/i)).toBeInTheDocument();
+    manualRgb.unmount();
+
+    const monEvents = render(
+      <I18nProvider>
+        <ReadOnlyProvider value={true}>
+          <UiSettingsProvider serviceOnline activeProfileId="p1">
+            <MonitoringEventsSettings />
+          </UiSettingsProvider>
+        </ReadOnlyProvider>
+      </I18nProvider>,
+    );
+    expect(screen.getByText(/not shared in remote sessions|notSharedInRemoteSession/i)).toBeInTheDocument();
+    monEvents.unmount();
+
+    const lcSection = render(
+      <I18nProvider>
+        <ReadOnlyProvider value={true}>
+          <UiSettingsProvider serviceOnline activeProfileId="p1">
+            <ToastProvider>
+              <LightingCoolingSection serviceOnline platform="windows" />
+            </ToastProvider>
+          </UiSettingsProvider>
+        </ReadOnlyProvider>
+      </I18nProvider>,
+    );
+    expect(lcSection.container.textContent?.length).toBeGreaterThan(0);
+    lcSection.unmount();
+
+    // GET /preferences must never be sent or retried in assist mode
+    expect(viewRequests.some((r) => r.path.startsWith('/preferences'))).toBe(false);
+    setTimeoutSpy.mockRestore();
   });
 
   it('hides Never tabs in SettingsView and Never actions in GeneralTab while keeping Support Bundle export (H3)', () => {
@@ -504,7 +779,7 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
     expect(screen.queryByText(/conflict/i)).toBeNull();
   });
 
-  it('walks every allowed view in assist mode with zero non-transport requests and zero enabled mutating inputs', async () => {
+  it('walks every allowed view in assist mode after /ping and lazy load with zero non-transport requests and zero enabled mutating inputs (M2)', async () => {
     const fetchSpy = vi.fn(() => {
       throw new Error('ESCAPE: global fetch called while walking allowed views');
     });
@@ -514,46 +789,74 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
     globalThis.fetch = fetchSpy as unknown as typeof fetch;
     globalThis.WebSocket = wsSpy as unknown as typeof WebSocket;
 
-    const allowedRoutes = [
-      '/system/dashboard',
-      '/system/monitoring',
-      '/system/diagnostics',
-      '/system/cooling',
-      '/system/lighting',
-      '/system/devices',
-      '/system/benchmark',
-      '/system/profiles',
-      '/system/settings',
+    const allowedRoutes: Array<{ route: string; expectedText: RegExp }> = [
+      { route: '/system/dashboard', expectedText: /not shared in remote sessions|dashboard|apps/i },
+      { route: '/system/monitoring', expectedText: /monitoring|summary|detailed/i },
+      { route: '/system/diagnostics', expectedText: /diagnostics|health|summary/i },
+      { route: '/system/cooling', expectedText: /cooling|fans|curves/i },
+      { route: '/system/lighting', expectedText: /lighting|effects|devices/i },
+      { route: '/system/devices', expectedText: /devices|connected|specs/i },
+      { route: '/system/benchmark', expectedText: /benchmark|results/i },
+      { route: '/system/profiles', expectedText: /profiles|default/i },
+      { route: '/system/settings', expectedText: /settings|language|general/i },
     ];
 
-    for (const route of allowedRoutes) {
+    let totalDisabledControlsSeen = 0;
+
+    for (const { route, expectedText } of allowedRoutes) {
       window.history.replaceState(null, '', route);
       const container = document.createElement('div');
       document.body.appendChild(container);
-      const { transport } = createFakeAssistTransport();
+      const { transport, viewRequests } = createFakeAssistTransport();
 
       act(() => {
         handle = mount(container, transport, FAKE_CONTEXT);
       });
 
-      await waitFor(() => {
-        expect(screen.getByTestId('assist-banner')).toBeInTheDocument();
-      });
+      // Wait for /ping to resolve AND the lazy view's real content to render.
+      await waitFor(
+        () => {
+          expect(screen.getByTestId('assist-banner')).toBeInTheDocument();
+          expect(viewRequests.some((r) => r.path === '/ping')).toBe(true);
+          const contentEl = container.querySelector('[class*="content"], section, [data-testid="assist-profiles-readonly"]');
+          expect(contentEl).not.toBeNull();
+          expect(container.textContent ?? '').toMatch(expectedText);
+        },
+        { timeout: 5000 },
+      );
 
-      // No enabled mutating native inputs (range, checkbox, switch, combobox, non-search text inputs)
-      const enabledRanges = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="range"]'))
-        .filter((el) => !el.disabled);
-      const enabledCheckboxes = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))
-        .filter((el) => !el.disabled);
-      const enabledSwitches = Array.from(container.querySelectorAll<HTMLButtonElement>('button[role="switch"]'))
-        .filter((el) => !el.disabled);
-      const enabledComboboxes = Array.from(container.querySelectorAll<HTMLButtonElement>('button[role="combobox"]'))
-        .filter((el) => !el.disabled);
+      // Verify capture-phase contextmenu guard blocks right-click inside container.
+      const ctxEv = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      container.dispatchEvent(ctxEv);
+      expect(ctxEv.defaultPrevented).toBe(true);
 
-      expect(enabledRanges, `Enabled range slider found on ${route}`).toHaveLength(0);
-      expect(enabledCheckboxes, `Enabled checkbox found on ${route}`).toHaveLength(0);
-      expect(enabledSwitches, `Enabled switch found on ${route}`).toHaveLength(0);
-      expect(enabledComboboxes, `Enabled select combobox found on ${route}`).toHaveLength(0);
+      const contentRoot = container.querySelector('[class*="content"]') ?? container;
+      const ranges = Array.from(contentRoot.querySelectorAll<HTMLInputElement>('input[type="range"]'));
+      const checkboxes = Array.from(contentRoot.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+      const switches = Array.from(contentRoot.querySelectorAll<HTMLButtonElement>('button[role="switch"]'));
+      const radios = Array.from(contentRoot.querySelectorAll<HTMLButtonElement>('button[role="radio"]'));
+      const plainInputs = Array.from(
+        contentRoot.querySelectorAll<HTMLInputElement>('input:not([type="search"]):not([type="range"]):not([type="checkbox"]):not([type="hidden"])'),
+      );
+      const allTracked = [...ranges, ...checkboxes, ...switches, ...radios, ...plainInputs];
+      totalDisabledControlsSeen += allTracked.filter((el) => el.disabled).length;
+
+      expect(ranges.filter((el) => !el.disabled), `Enabled range slider on ${route}`).toHaveLength(0);
+      expect(checkboxes.filter((el) => !el.disabled), `Enabled checkbox on ${route}`).toHaveLength(0);
+      expect(switches.filter((el) => !el.disabled), `Enabled switch on ${route}`).toHaveLength(0);
+      expect(radios.filter((el) => !el.disabled), `Enabled radio chip on ${route}`).toHaveLength(0);
+      expect(plainInputs.filter((el) => !el.disabled), `Enabled plain input on ${route}`).toHaveLength(0);
+
+      // On /system/settings (GeneralTab), language Select trigger button must be rendered and disabled.
+      if (route === '/system/settings') {
+        const disabledSelectBtns = Array.from(contentRoot.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="listbox"]'))
+          .filter((el) => el.disabled);
+        const enabledSelectBtns = Array.from(contentRoot.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="listbox"]'))
+          .filter((el) => !el.disabled);
+        expect(enabledSelectBtns, 'Enabled Select combobox on /system/settings').toHaveLength(0);
+        expect(disabledSelectBtns.length).toBeGreaterThan(0);
+        totalDisabledControlsSeen += disabledSelectBtns.length;
+      }
 
       act(() => {
         handle?.unmount();
@@ -562,7 +865,9 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
       container.remove();
     }
 
+    // Proves the walk actually inspected real rendered controls (non-vacuous).
+    expect(totalDisabledControlsSeen).toBeGreaterThan(0);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(wsSpy).not.toHaveBeenCalled();
-  });
+  }, 20_000);
 });

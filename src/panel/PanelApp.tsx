@@ -79,6 +79,7 @@ import {
   widgetSupportsImmersiveOnLoad,
 } from './engine/immersiveOnLoad';
 import { immersiveTeachesSwipeDown } from './overlays/immersiveSwipeHint';
+import { useReadOnly } from '../lib/readOnlyContext';
 import { lookupApp, sizesForSurface, appAvailableForSurface } from './widgets/registry';
 import type { DeckEditView } from './widgets/types';
 import { WidgetContextMenu } from './widgets/common/WidgetContextMenu';
@@ -584,6 +585,7 @@ export function PanelContent({
   // page-scroll lock, native bridges, language sync, watchdog). The simulator
   // iframe must not duplicate them - a second viewport lock fights the
   // parent's window scroll.
+  const readOnly = useReadOnly();
   const kioskBehavior = !embedded && !simulator;
   // Restricted mode (active while Windows is in OOBE) on a kiosk panel, never the phone app: only lighting, media and volume stay live.
   const restricted = useRestrictedMode(kioskBehavior && surface !== 'phone', recordState.record?.restrictedMode === true);
@@ -2498,7 +2500,7 @@ export function PanelContent({
         }}
         onPointerUp={backgroundLongPress.onPointerUp}
         onPointerCancel={backgroundLongPress.onPointerCancel}
-        onContextMenu={handleBackgroundContextMenu}
+        onContextMenu={readOnly ? e => e.preventDefault() : handleBackgroundContextMenu}
       >
         {skinOwnsBackdrop && <div data-skin-part="backdrop" data-panel-bg-layer aria-hidden="true" style={{ opacity: effectiveTheme.backgroundOpacity }} />}
         {showWallpaperLayer && <PanelBackgroundDesktop opacity={effectiveTheme.backgroundOpacity} />}

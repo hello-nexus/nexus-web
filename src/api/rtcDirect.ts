@@ -592,7 +592,7 @@ interface RtcOfferResponse {
  * tightly.
  */
 export async function openRtcDirect(sessionToken: string): Promise<RtcDirectConnection> {
-  if (isAssistMode()) throw new Error('rtc direct: disabled in assist mode');
+  if (__ASSIST_DASHBOARD__ && isAssistMode()) throw new Error('rtc direct: disabled in assist mode');
   if (!isRtcDirectEligible()) throw new Error('rtc direct: not eligible');
 
   const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });

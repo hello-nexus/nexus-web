@@ -17,6 +17,7 @@ import { DEV_TOOLS } from '../lib/devTools';
 import { setSimulatedPanelConnected } from '../lib/panelSimulation';
 import { setTryxSimulated } from '../lib/tryxSimulation';
 import { useTranslation } from '../lib/i18n';
+import { useReadOnly } from '../lib/readOnlyContext';
 import { isAssistMode, isAssistViewOnly } from '../api/assistTransport';
 import { useDisplayTopology } from '../hooks/useDisplayTopology';
 import { displayListNumber } from '../components/views/DisplaysView/monitorMapLayout';
@@ -69,7 +70,8 @@ export function SidebarDevicesSection({
 }: SidebarDevicesSectionProps) {
   const { t } = useTranslation();
   const assistMode = isAssistMode();
-  const assistViewOnly = isAssistViewOnly();
+  const readOnly = useReadOnly();
+  const assistViewOnly = isAssistViewOnly() || readOnly;
   const { push } = useToastSafe();
   const { hidden: hiddenDevices, setHidden } = useSidebarHiddenDevices();
   const { unified, controlDevice } = useUnifiedDevices(serviceOnline);
@@ -219,7 +221,7 @@ export function SidebarDevicesSection({
                 [styles.itemOffline]: !device.connected,
               })}
               onClick={() => onSelect(device.key)}
-              onContextMenu={e => {
+              onContextMenu={assistViewOnly ? e => e.preventDefault() : e => {
                 e.preventDefault();
                 setCtxMenu({ key: device.key, x: e.clientX, y: e.clientY });
               }}

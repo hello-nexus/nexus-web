@@ -18,7 +18,7 @@ import {
   type DiagnosticsComponentPrefs,
   type FeaturesPrefs,
 } from '../api/profiles';
-import { isAssistViewOnly } from '../api/assistTransport';
+import { isAssistMode, isAssistViewOnly } from '../api/assistTransport';
 import type { UpdateChannel, UpdateMode } from '../api/update';
 import {
   DEFAULT_TEMP_UNIT, DEFAULT_TIME_FORMAT, DEFAULT_NUMBER_FORMAT, DEFAULT_MONITORING_WHOLE_NUMBERS, DEFAULT_DATE_FORMAT, DATE_FORMATS,
@@ -751,6 +751,14 @@ export function UiSettingsProvider({
 
   const reload = useCallback((coalesceWithPendingWrite = false) => {
     if (!serviceOnline) return;
+    if (__ASSIST_DASHBOARD__ && isAssistMode()) {
+      // GET /preferences is SupportNever in Phase 1 assist sessions; mark
+      // hydrated with local defaults immediately and do not schedule retries.
+      setHydrated(true);
+      setHydrationFailed(false);
+      setFailedReads(0);
+      return;
+    }
     // The 'prefs' topic echoes our OWN writes back. A theme toggle writes
     // themeMode debounced via scheduleServerWrite, so an echo of an earlier
     // write can arrive first and re-hydrate the pre-toggle themeMode - the
@@ -831,7 +839,7 @@ export function UiSettingsProvider({
   // service is online, so the gates and the replayed features step get real
   // values. Stops on success, on going offline and on unmount.
   useEffect(() => {
-    if (!serviceOnline || hydrated || failedReads === 0) return undefined;
+    if (!serviceOnline || hydrated || failedReads === 0 || (__ASSIST_DASHBOARD__ && isAssistMode())) return undefined;
     const delay = Math.min(PREFERENCES_RETRY_BASE_MS * 2 ** (failedReads - 1), PREFERENCES_RETRY_MAX_MS);
     const timer = setTimeout(() => reload(), delay);
     return () => clearTimeout(timer);

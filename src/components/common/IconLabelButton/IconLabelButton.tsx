@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { useReadOnly } from '../../../lib/readOnlyContext';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 import styles from './IconLabelButton.module.scss';
 
@@ -17,6 +18,8 @@ export interface IconLabelButtonProps {
   type?: 'button' | 'submit' | 'reset';
   /** 'bare' drops the resting fill and border - glyph only, neutral square on hover/ON. */
   variant?: 'default' | 'bare';
+  /** Opts a non-mutating button (navigation/filter/dismiss) out of global read-only disabling. */
+  allowInReadOnly?: boolean;
 }
 
 export function IconLabelButton({
@@ -24,14 +27,17 @@ export function IconLabelButton({
   description,
   icon,
   active,
-  disabled = false,
+  disabled: disabledProp = false,
   className,
   title,
   ariaLabel,
   onPress,
   type = 'button',
   variant = 'default',
+  allowInReadOnly = false,
 }: IconLabelButtonProps) {
+  const readOnly = useReadOnly();
+  const disabled = disabledProp || (readOnly && !allowInReadOnly);
   const pointerHandledRef = useRef(false);
   const pointerResetRef = useRef<number | null>(null);
 

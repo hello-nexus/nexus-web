@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useTranslation } from '../../lib/i18n';
 import type { ConnectionState } from '../../hooks/useServiceStatus';
 import { detectOS, isSafari, type DetectedOS } from '../../lib/platform';
+import { isAssistMode } from '../../api/assistTransport';
 import { DOWNLOAD_URLS, type DownloadableOS } from '../../lib/downloads';
 import { ServiceLaunchButton } from '../common/ServiceLaunchButton/ServiceLaunchButton';
 import { Notice } from '../common/Notice/Notice';
@@ -39,8 +40,9 @@ export function ServiceRequired({ page, state = 'offline' }: ServiceRequiredProp
   const { t } = useTranslation();
   const primaryOS = useMemo(() => primaryDownloadOS(), []);
   const safariBlocked = useSafariLaunchBlocked();
+  const assistMode = __ASSIST_DASHBOARD__ && isAssistMode();
   // 'offline-installed' means a previous visit saw Nexus, possibly on another machine.
-  const showDownload = state === 'offline' || state === 'offline-installed';
+  const showDownload = !assistMode && (state === 'offline' || state === 'offline-installed');
   const downloadLabelKey = state === 'offline-installed'
     ? 'service.required.needReinstall'
     : 'service.required.dontHaveIt';

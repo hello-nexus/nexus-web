@@ -44,7 +44,7 @@ export function ManualRgbDevicesSection({ serviceOnline, lightingOff }: ManualRg
   const [e131Form, setE131Form] = useState({ name: '', ip: '', numLeds: '' });
 
   const load = useCallback(() => {
-    if (!serviceOnline || isAssistMode()) return;
+    if (!serviceOnline || (__ASSIST_DASHBOARD__ && isAssistMode())) return;
     fetchManualDevices()
       .then(r => { if (r) setData(r); })
       .catch(() => { /* section stays empty; nothing to recover */ });
@@ -89,7 +89,7 @@ export function ManualRgbDevicesSection({ serviceOnline, lightingOff }: ManualRg
   const canAddQmk = validHex(qmkForm.usbVid) && validHex(qmkForm.usbPid) && !busy;
   const canAddE131 = e131Form.ip.trim().length > 0 && !busy;
 
-  if (isAssistMode()) {
+  if (__ASSIST_DASHBOARD__ && isAssistMode()) {
     return (
       <SettingsSection title={t('settings.manualRgb.title')}>
         <EmptyState

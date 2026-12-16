@@ -3,6 +3,7 @@ import { isMultiSelectModifier } from '../../../../lib/platform';
 import { CircleSlash, Cpu, EyeOff, Fan, GaugeCircle, Gpu, Link2, Link2Off, MousePointerClick, Pencil, Pin, PinOff, Plus, RotateCcw, Unplug } from 'lucide-react';
 import { type FanChannel, type FanRole, isFanUnresponsive } from '../../../../api/cooling';
 import { useUnitPrefs } from '../../../../hooks/useUiSettings';
+import { useReadOnly } from '../../../../lib/readOnlyContext';
 import { useTranslation } from '../../../../lib/i18n';
 import { Badge } from '../../../../components/common/Badge/Badge';
 import { formatNumber } from '../../../../lib/units';
@@ -169,7 +170,8 @@ export const FanCard = memo(function FanCard({
   const isFixed = channel.classification === 'Fixed';
   // Telemetry-only channel (Q-series pump today): header readout only, no duty
   // bar or mode dropdown - nothing here drives it.
-  const isReadOnly = channel.readOnly ?? false;
+  const contextReadOnly = useReadOnly();
+  const isReadOnly = (channel.readOnly ?? false) || contextReadOnly;
   // A fan Nexus cannot drive says so in the badge under its name, and takes no
   // selection - the lighting rail's rule for an un-driven device.
   // Read-only channels render no badge at all (their branch is null), but they
@@ -265,7 +267,7 @@ export const FanCard = memo(function FanCard({
   };
 
   const onBarPointerDown = (e: React.PointerEvent) => {
-    if (!isManual) return;
+    if (!isManual || isReadOnly) return;
     e.preventDefault();
     (e.target as Element).setPointerCapture(e.pointerId);
     draggingRef.current = true;
@@ -485,7 +487,7 @@ export const FanCard = memo(function FanCard({
       } : undefined}
       onMouseEnter={onWireHover ? () => onWireHover(channel.id) : undefined}
       onMouseLeave={onWireHover ? () => onWireHover(null) : undefined}
-      onContextMenu={menuEnabled ? e => {
+      onContextMenu={menuEnabled && !isReadOnly ? e => {
         // The menu is portaled, so its own right-clicks still bubble through
         // the component tree and would reopen it at the new coords. Same guard
         // the card's onClick carries.

@@ -40,8 +40,18 @@ export function mount(
     // Best-effort theme initialization in restricted/cookieless console contexts.
   }
 
+  // Capture-phase contextmenu guard on the assist dashboard root so no
+  // component-local right-click menu can open in Phase 1 view-only mode.
+  const onContextMenuCapture = (e: Event) => {
+    if (!transport.getGrantState().granted) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
   let root: ReturnType<typeof createRoot>;
   try {
+    container.addEventListener('contextmenu', onContextMenuCapture, true);
     root = createRoot(container);
     root.render(
       <I18nProvider>
@@ -52,6 +62,11 @@ export function mount(
       </I18nProvider>,
     );
   } catch (err) {
+    try {
+      container?.removeEventListener?.('contextmenu', onContextMenuCapture, true);
+    } catch {
+      // Ignore cleanup errors on invalid containers.
+    }
     uninstallTransport();
     throw err;
   }
@@ -61,6 +76,7 @@ export function mount(
     unmount(): void {
       if (unmounted) return;
       unmounted = true;
+      container.removeEventListener('contextmenu', onContextMenuCapture, true);
       root.unmount();
       uninstallTransport();
     },

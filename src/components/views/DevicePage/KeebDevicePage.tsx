@@ -36,7 +36,7 @@ const TAB_KEYS: readonly { key: Tab; labelKey: string; icon: ReactNode }[] = [
 ];
 
 export function KeebDevicePage() {
-  const assistMode = isAssistMode();
+  const assistMode = __ASSIST_DASHBOARD__ && isAssistMode();
   const [tab, setTab] = useState<Tab>(assistMode ? 'settings' : 'key-assignment');
   const scrollRef = useScrollTopOnChange<HTMLDivElement>(tab);
   const { t } = useTranslation();

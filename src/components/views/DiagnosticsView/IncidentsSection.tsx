@@ -151,7 +151,7 @@ export function IncidentsSection({
     }
   }, [onLogsCleared, onRefresh, push, t]);
 
-  if (isAssistMode()) {
+  if (__ASSIST_DASHBOARD__ && isAssistMode()) {
     return (
       <section className={styles.section}>
         <div className={styles.sectionHeaderRow}>

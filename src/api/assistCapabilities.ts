@@ -141,8 +141,8 @@ function matchesSingleConstraint(segment: string, constraint: string): boolean {
     }
     return false;
   }
-  // Unknown constraint: match any non-empty segment so new constraints don't silently break.
-  return segment.length > 0;
+  // Fail closed on any unknown route constraint.
+  return false;
 }
 
 function matchRoute(route: CompiledRoute, pathSegments: readonly string[]): boolean {
@@ -230,26 +230,61 @@ function getCompiledCapabilities(): CompiledCapabilities {
   return cached;
 }
 
+const UNSAFE_RAW_PATH_RE = /\\|\0|\/\/|%2f|%5c|%00|%2e/i;
+
+function parseSafeRequestSegments(rawPath: string): string[] | null {
+  const clean = stripQueryAndHash(rawPath).trim();
+  if (!clean) return [];
+  if (UNSAFE_RAW_PATH_RE.test(clean)) return null;
+  const normalized = normalizeRoutePath(clean);
+  const segments = splitSegments(normalized);
+  for (const seg of segments) {
+    if (!seg || seg === '.' || seg === '..') return null;
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(seg);
+    } catch {
+      return null;
+    }
+    if (!decoded || decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\') || decoded.includes('\0')) {
+      return null;
+    }
+  }
+  return segments;
+}
+
 export function matchAssistRouteCapability(
   method: string,
   rawPath: string,
 ): AssistRouteClass | null {
+  const pathSegments = parseSafeRequestSegments(rawPath);
+  if (pathSegments === null) return null;
+
   const { byMethod } = getCompiledCapabilities();
   const normalizedMethod = method.toUpperCase();
-  const normalizedPath = normalizeRoutePath(rawPath);
-  const pathSegments = splitSegments(normalizedPath);
 
-  const candidates = byMethod.get(normalizedMethod);
-  if (candidates) {
-    for (const route of candidates) {
+  // For HEAD, ASP.NET Core MapGet also handles HEAD; evaluate non-catch-all
+  // HEAD and GET routes by specificity before falling back to catch-alls so
+  // HEAD /{*path:nonfile} [Never] does not shadow concrete GET View routes.
+  if (normalizedMethod === 'HEAD') {
+    const headList = byMethod.get('HEAD') ?? [];
+    const getList = byMethod.get('GET') ?? [];
+    const concrete = [...headList, ...getList]
+      .filter((r) => !r.hasCatchAll)
+      .sort(compareRouteSpecificity);
+    for (const route of concrete) {
       if (matchRoute(route, pathSegments)) return route.cls;
     }
-  }
-  // ASP.NET Core MapGet also responds to HEAD requests.
-  if (normalizedMethod === 'HEAD') {
-    const getCandidates = byMethod.get('GET');
-    if (getCandidates) {
-      for (const route of getCandidates) {
+    const catchAlls = [...headList, ...getList]
+      .filter((r) => r.hasCatchAll)
+      .sort(compareRouteSpecificity);
+    for (const route of catchAlls) {
+      if (matchRoute(route, pathSegments)) return route.cls;
+    }
+  } else {
+    const candidates = byMethod.get(normalizedMethod);
+    if (candidates) {
+      for (const route of candidates) {
         if (matchRoute(route, pathSegments)) return route.cls;
       }
     }

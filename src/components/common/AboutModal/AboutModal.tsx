@@ -4,6 +4,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { Overlay } from '../Overlay/Overlay';
 import { Button } from '../Button/Button';
 import { GithubGlyph, NexusWordmark } from '../../icons/NexusBrand';
+import { isAssistMode } from '../../../api/assistTransport';
 import { pingService } from '../../../api/service';
 import styles from './AboutModal.module.scss';
 
@@ -29,6 +30,7 @@ const OSS_PROJECTS = [
 // version, our links, and open-source acknowledgements.
 export function AboutModal({ open, onClose, onCheckUpdate }: AboutModalProps) {
   const { t } = useTranslation();
+  const assistMode = __ASSIST_DASHBOARD__ && isAssistMode();
   const [liveVersion, setLiveVersion] = useState<string | null>(null);
   useEffect(() => {
     if (!open) return;
@@ -42,42 +44,48 @@ export function AboutModal({ open, onClose, onCheckUpdate }: AboutModalProps) {
     <Overlay open={open} onClose={onClose} variant="alert" onEnter={onClose}
       className={styles.modal} ariaLabel={t('nav.about')}>
       <div className={styles.hero}>
-        <img className={styles.logo} src="/nexus-mark-color.png" alt="" width={84} height={84} />
+        {!assistMode && <img className={styles.logo} src="/nexus-mark-color.png" alt="" width={84} height={84} />}
         <NexusWordmark height={26} />
         <div className={styles.version}>{t('about.version', { version: liveVersion ?? __APP_VERSION__ })}</div>
-        {onCheckUpdate && (
+        {!assistMode && onCheckUpdate && (
           <button type="button" className={styles.checkUpdateLink} onClick={() => { onClose(); onCheckUpdate(); }}>
             {t('about.checkUpdate')}
           </button>
         )}
       </div>
 
-      <div className={styles.links}>
-        <a className={styles.link} href="https://github.com/hello-nexus" target="_blank" rel="noopener noreferrer">
-          <GithubGlyph size={15} />
-          {t('about.githubOrg')}
-        </a>
-        {/* eslint-disable i18next/no-literal-string -- brand domain */}
-        <a className={styles.link} href="https://hellonexus.com" target="_blank" rel="noopener noreferrer">
-          <Globe size={15} aria-hidden={true} />
-          hellonexus.com
-        </a>
-        {/* eslint-enable i18next/no-literal-string */}
-      </div>
+      {!assistMode && (
+        <div className={styles.links}>
+          <a className={styles.link} href="https://github.com/hello-nexus" target="_blank" rel="noopener noreferrer">
+            <GithubGlyph size={15} />
+            {t('about.githubOrg')}
+          </a>
+          {/* eslint-disable i18next/no-literal-string -- brand domain */}
+          <a className={styles.link} href="https://hellonexus.com" target="_blank" rel="noopener noreferrer">
+            <Globe size={15} aria-hidden={true} />
+            hellonexus.com
+          </a>
+          {/* eslint-enable i18next/no-literal-string */}
+        </div>
+      )}
 
       <p className={styles.credits}>{t('about.credits')}</p>
 
       <div className={styles.projects}>
         {OSS_PROJECTS.map(project => (
-          <a key={project.name} className={styles.link} href={project.url} target="_blank" rel="noopener noreferrer">
-            {project.name}
-            <ExternalLink size={12} aria-hidden={true} />
-          </a>
+          assistMode ? (
+            <span key={project.name} className={styles.link}>{project.name}</span>
+          ) : (
+            <a key={project.name} className={styles.link} href={project.url} target="_blank" rel="noopener noreferrer">
+              {project.name}
+              <ExternalLink size={12} aria-hidden={true} />
+            </a>
+          )
         ))}
       </div>
 
       <div className={styles.actions}>
-        <Button tone="accent" onClick={onClose}>
+        <Button tone="accent" allowInReadOnly onClick={onClose}>
           {t('confirm.ok')}
         </Button>
       </div>

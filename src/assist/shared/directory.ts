@@ -12,6 +12,7 @@ import {
 } from './encoding';
 import {
   ASSIST_DOMAIN_SEPARATORS,
+  ENVELOPE_MAX_BASE64URL_LEN,
   importCanonicalP256SpkiDer,
   parseAndVerifyEnvelope,
   parseStrictJsonBytes,
@@ -684,7 +685,11 @@ export async function verifyBrandDirectoryEnvelope(
   return { directory, persistence };
 }
 
-export const MAX_DIRECTORY_FETCH_BYTES = 70 * 1024; // 70 KiB (matches relay)
+// Bounded overhead for the JSON wrapper `{"envelope":"<b64url>"}` plus minor
+// whitespace/formatting around a maximum-size base64url-encoded envelope.
+export const DIRECTORY_JSON_OVERHEAD_BYTES = 256;
+export const MAX_DIRECTORY_FETCH_BYTES =
+  ENVELOPE_MAX_BASE64URL_LEN + DIRECTORY_JSON_OVERHEAD_BYTES;
 
 async function readResponseBytesWithCap(
   res: Response,

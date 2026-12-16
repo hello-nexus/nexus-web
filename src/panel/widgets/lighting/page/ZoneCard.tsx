@@ -13,6 +13,7 @@ import { DEVICE_NAME_MAX_LENGTH, EditableText, type EditableTextHandle } from '.
 import { bulkMenuLabel } from '../../../../components/common/DeviceCanvas/bulkMenuLabel';
 import { groupMenuItems, stackMenuItems, type GroupMove } from '../../../../components/common/DeviceCanvas/groupMenuItems';
 import { cardEnabledLedCount, IDENTIFY_MS } from './zoneUtils';
+import { useReadOnly } from '../../../../lib/readOnlyContext';
 import { useTranslation } from '../../../../lib/i18n';
 import { pluralKey } from '../../../../lib/pluralKey';
 import { isMultiSelectModifier } from '../../../../lib/platform';
@@ -153,7 +154,7 @@ export interface StackMenu {
  * The header row is the device: clicking it selects every zone, and its kebab
  * acts on them all.
  */
-export function ZoneCardStack({ name, anchorId, selected, drag, onSelect, menu, zoneCount = 0, children }: {
+export function ZoneCardStack({ name, anchorId, selected, drag, onSelect, menu: menuProp, zoneCount = 0, children }: {
   /** The device name, shown once above the zones. */
   name: string;
   /** Deep-link anchor the stack answers to; see CollapsibleSection's searchAnchor. */
@@ -174,6 +175,8 @@ export function ZoneCardStack({ name, anchorId, selected, drag, onSelect, menu, 
   children: ReactNode;
 }) {
   const { t, language } = useTranslation();
+  const readOnly = useReadOnly();
+  const menu = readOnly ? undefined : menuProp;
   // seq remounts the menu on every open; see ZoneCard for the same pattern.
   const [menuAt, setMenuAt] = useState<{ x: number; y: number; seq: number } | null>(null);
   const menuSeq = useRef(0);
@@ -441,6 +444,7 @@ export function ZoneCard({
   onOpenBinding?: () => void;
 }) {
   const { t, language } = useTranslation();
+  const readOnly = useReadOnly();
   const unpinHintId = useId();
   const isZone = device.parentDeviceId != null && device.zoneIndex != null;
   const resizable = device.zoneResizable === true && isZone;
@@ -720,10 +724,10 @@ export function ZoneCard({
         if (!clickable) return;
         // Toggle mode is how an un-driven device gets turned back on, so it
         // runs before the Nexus-Control gate rather than after it.
-        if (toggleMode) { onToggleControlled?.(); return; }
+        if (toggleMode) { if (!readOnly) onToggleControlled?.(); return; }
         onSelect(isMultiSelectModifier(e));
       }}
-      onContextMenu={menuEnabled ? e => {
+      onContextMenu={menuEnabled && !readOnly ? e => {
         e.preventDefault();
         e.stopPropagation();
         openMenu(e.clientX, e.clientY);

@@ -71,6 +71,28 @@ describe('supportCapabilities.json schema and ASP.NET matcher rules', () => {
     expect(isAssistRequestAllowedByCapabilities('POST', '/nonexistent/secret/route', true)).toBe(false);
     expect(isAssistRequestAllowedByCapabilities('GET', '/nonexistent/secret/route', false)).toBe(false);
     expect(isAssistRequestAllowedByCapabilities('GET', '/nonexistent/secret/route', true)).toBe(false);
+
+    // M1: dot segments, percent-encoded slashes/dots/nulls, backslashes, and double slashes are refused
+    for (const unsafePath of [
+      '/lighting/shaders/..%2Fcustom-effects',
+      '/devices/np50/..',
+      '/devices/np50/.',
+      '/devices/lianli-wireless/aio-screen/..%2Fmedia',
+      '/system//specs',
+      '/system/specs%5cfoo',
+      '/system/specs\\foo',
+      '/system/%2e%2e/pair',
+      '/system/specs%00',
+    ]) {
+      expect(matchAssistRouteCapability('GET', unsafePath), `${unsafePath} must return null`).toBeNull();
+      expect(isAssistRequestAllowedByCapabilities('GET', unsafePath, false)).toBe(false);
+    }
+
+    // L1: HEAD on concrete GET View routes must resolve to View, not be shadowed by HEAD /{*path:nonfile}
+    expect(matchAssistRouteCapability('HEAD', '/system/setup')).toBe('View');
+    expect(matchAssistRouteCapability('HEAD', '/ping')).toBe('View');
+    expect(matchAssistRouteCapability('HEAD', '/cooling/fans')).toBe('View');
+    expect(isAssistRequestAllowedByCapabilities('HEAD', '/system/setup', false)).toBe(true);
   });
 
   it('permits View routes without write grant, Change only with write grant, and never Never or unmatched', () => {

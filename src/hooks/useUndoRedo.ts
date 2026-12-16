@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { isAssistViewOnly } from '../api/assistTransport';
+import { useReadOnly } from '../lib/readOnlyContext';
 import { isApplePlatform } from '../lib/platform';
 import { isActiveHistoryScope } from '../components/common/Overlay/modalStack';
 
@@ -33,7 +35,7 @@ export function useHistoryShortcut(onUndo: () => void, onRedo: () => void, opts:
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const o = optsRef.current;
-      if (o.enabled === false || e.defaultPrevented) return;
+      if (o.enabled === false || e.defaultPrevented || (__ASSIST_DASHBOARD__ && isAssistViewOnly())) return;
       const mod = isMac ? e.metaKey : e.ctrlKey;
       if (!mod || e.code !== 'KeyZ') return;
       const target = e.target as HTMLElement | null;
@@ -119,7 +121,9 @@ export interface UseUndoRedoResult<T> {
 const resolve = <T,>(s: SnapshotSource<T>): T => (typeof s === 'function' ? (s as () => T)() : s);
 
 export function useUndoRedo<T>(opts: UseUndoRedoOptions<T> = {}): UseUndoRedoResult<T> {
-  const { maxDepth = 50, enabled = true, onUndo, onRedo } = opts;
+  const readOnly = useReadOnly();
+  const { maxDepth = 50, enabled: enabledProp = true, onUndo, onRedo } = opts;
+  const enabled = enabledProp && !readOnly;
   const [stacks, setStacks] = useState<{ undo: T[]; redo: T[] }>(() => opts.store?.read() ?? { undo: [], redo: [] });
   const stacksRef = useRef(stacks);
   stacksRef.current = stacks;

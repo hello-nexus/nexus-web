@@ -37,7 +37,7 @@ function DashboardOnline({ onSectionNavigate }: { onSectionNavigate?: DashboardS
   // The palette navigates to the dashboard first, then the pending signal lands here on mount.
   useSearchSignal('add-widget', useCallback(() => setAddWidgetSignal((value) => value + 1), []));
 
-  if (isAssistMode()) {
+  if (__ASSIST_DASHBOARD__ && isAssistMode()) {
     return (
       <div className={styles.dashboard}>
         <div className={`${styles.dashboardBody} pageBodyFill`}>

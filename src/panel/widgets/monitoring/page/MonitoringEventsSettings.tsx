@@ -24,7 +24,7 @@ export function MonitoringEventsSettings() {
   const enabled = settings.monitoringEventsEnabled;
   const monitoringOn = useFeatureFlags().monitoring;
 
-  if (isAssistMode()) {
+  if (__ASSIST_DASHBOARD__ && isAssistMode()) {
     return (
       <SettingsSection
         title={t('monitoring.events.settingsTitle')}
