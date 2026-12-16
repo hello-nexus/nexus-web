@@ -1622,7 +1622,6 @@
   "devices.msiMysticLight.applyFailed": "Не удалось применить это изменение к MSI Mystic Light.",
   "devices.msiMysticLight.boardDefault": "По умолчанию платы",
   "devices.msiMysticLight.brightness": "Яркость",
-  "devices.msiMysticLight.brightnessAria": "Яркость MSI Mystic Light",
   "devices.msiMysticLight.colorN": "Цвет {n}",
   "devices.msiMysticLight.effect.flame": "Пламя",
   "devices.msiMysticLight.effect.lightning": "Молния",

@@ -1613,7 +1613,6 @@
   "devices.msiMysticLight.applyFailed": "Could not apply that change to MSI Mystic Light.",
   "devices.msiMysticLight.boardDefault": "Board default",
   "devices.msiMysticLight.brightness": "Brightness",
-  "devices.msiMysticLight.brightnessAria": "MSI Mystic Light brightness",
   "devices.msiMysticLight.colorN": "Color {n}",
   "devices.msiMysticLight.effect.flame": "Flame",
   "devices.msiMysticLight.effect.lightning": "Lightning",

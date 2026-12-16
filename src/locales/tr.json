@@ -1613,7 +1613,6 @@
   "devices.msiMysticLight.applyFailed": "Bu değişiklik MSI Mystic Light üzerinde uygulanamadı.",
   "devices.msiMysticLight.boardDefault": "Anakart varsayılanı",
   "devices.msiMysticLight.brightness": "Parlaklık",
-  "devices.msiMysticLight.brightnessAria": "MSI Mystic Light parlaklığı",
   "devices.msiMysticLight.colorN": "Renk {n}",
   "devices.msiMysticLight.effect.flame": "Alev",
   "devices.msiMysticLight.effect.lightning": "Şimşek",

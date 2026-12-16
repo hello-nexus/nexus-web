@@ -176,3 +176,54 @@ describe('HsvPicker mixed', () => {
     expect(onCommit).toHaveBeenCalledWith('#00ff00');
   });
 });
+
+describe('HsvPicker disabled', () => {
+  beforeEach(stubRects);
+  afterEach(() => vi.restoreAllMocks());
+
+  it('blocks pointer drags on SV square and hue slider and disables the hex input', () => {
+    const onPreview = vi.fn();
+    const onCommit = vi.fn();
+    render(<HsvPicker value="#17524b" disabled onPreview={onPreview} onCommit={onCommit} />);
+    const { square, hue, cursor, hueCursor } = surfaces();
+    const startLeft = cursor.style.left;
+    const startTop = cursor.style.top;
+    const startHue = hueCursor.style.left;
+
+    down(square, 90, 10);
+    fireEvent.pointerMove(window, { clientX: 80, clientY: 20, pointerId: 1 });
+    fireEvent.pointerUp(window, { clientX: 80, clientY: 20, pointerId: 1 });
+
+    down(hue, 180, 5);
+    fireEvent.pointerUp(window, { clientX: 180, clientY: 5, pointerId: 1 });
+
+    const hexInput = screen.getByRole('textbox') as HTMLInputElement;
+    expect(hexInput).toBeDisabled();
+    fireEvent.focus(hexInput);
+    fireEvent.change(hexInput, { target: { value: '#00ff00' } });
+
+    expect(onPreview).not.toHaveBeenCalled();
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(cursor.style.left).toBe(startLeft);
+    expect(cursor.style.top).toBe(startTop);
+    expect(hueCursor.style.left).toBe(startHue);
+    expect(hexInput.value).toBe('#17524B');
+  });
+
+  it('aborts an active drag if disabled becomes true mid-drag', () => {
+    const onPreview = vi.fn();
+    const onCommit = vi.fn();
+    const { rerender } = render(<HsvPicker value="#17524b" onPreview={onPreview} onCommit={onCommit} />);
+    const { square } = surfaces();
+
+    down(square, 50, 50);
+    onPreview.mockClear();
+
+    rerender(<HsvPicker value="#17524b" disabled onPreview={onPreview} onCommit={onCommit} />);
+    fireEvent.pointerMove(window, { clientX: 90, clientY: 10, pointerId: 1 });
+    fireEvent.pointerUp(window, { clientX: 90, clientY: 10, pointerId: 1 });
+
+    expect(onPreview).not.toHaveBeenCalled();
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+});

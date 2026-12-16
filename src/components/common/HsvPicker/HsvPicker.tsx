@@ -27,11 +27,12 @@ export interface HsvPickerProps {
    *  hex field reads `mixedLabel`. Picking a color sets it on all. */
   mixed?: boolean;
   mixedLabel?: string;
+  disabled?: boolean;
 }
 
 interface Hsv { h: number; s: number; v: number }
 
-export function HsvPicker({ value, onPreview, onCommit, mixed = false, mixedLabel }: HsvPickerProps) {
+export function HsvPicker({ value, onPreview, onCommit, mixed = false, mixedLabel, disabled = false }: HsvPickerProps) {
   const { t } = useTranslation();
   const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(value));
   // The field reads from `hsv` unless the user is typing in it; a host that does
@@ -55,6 +56,13 @@ export function HsvPicker({ value, onPreview, onCommit, mixed = false, mixedLabe
 
   // A drag outliving its own UI would commit a color the user can no longer see.
   useEffect(() => () => endDragRef.current?.(), []);
+
+  useEffect(() => {
+    if (disabled) {
+      endDragRef.current?.();
+      setHexDraft(null);
+    }
+  }, [disabled]);
 
   const { h, s, v } = hsv;
   const hex = hsvToHex(h, s, v);
@@ -82,6 +90,7 @@ export function HsvPicker({ value, onPreview, onCommit, mixed = false, mixedLabe
     startEvent: React.PointerEvent,
     reader: (e: PointerEvent | React.PointerEvent) => Partial<Hsv> | null,
   ) => {
+    if (disabled) return;
     // The drag owns the triple for its whole lifetime, so an axis the pointer is
     // not moving (hue while dragging the square) is carried, never re-derived.
     let latest = hsvRef.current;
@@ -121,9 +130,10 @@ export function HsvPicker({ value, onPreview, onCommit, mixed = false, mixedLabe
     window.addEventListener('pointercancel', cancel);
     const startHex = apply(startEvent);
     if (startHex) onPreview(startHex);
-  }, [onPreview, onCommit]);
+  }, [disabled, onPreview, onCommit]);
 
   const handleHexChange = (raw: string) => {
+    if (disabled) return;
     setHexDraft(raw);
     const normalized = raw.trim().startsWith('#') ? raw.trim() : `#${raw.trim()}`;
     if (/^#[0-9a-f]{6}$/i.test(normalized)) {
@@ -133,12 +143,21 @@ export function HsvPicker({ value, onPreview, onCommit, mixed = false, mixedLabe
   };
 
   return (
-    <div className={styles.hsvPicker} data-mixed={mixed ? 'true' : undefined}>
+    <div
+      className={styles.hsvPicker}
+      data-mixed={mixed ? 'true' : undefined}
+      data-disabled={disabled ? 'true' : undefined}
+      aria-disabled={disabled || undefined}
+    >
       <div
         ref={svRef}
         className={styles.svSquare}
         style={{ backgroundColor: `hsl(${h}, 100%, 50%)` }}
-        onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); handleDrag(e, readSv); }}
+        onPointerDown={e => {
+          if (disabled) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          handleDrag(e, readSv);
+        }}
       >
         <div className={styles.svWhiteGradient} />
         <div className={styles.svBlackGradient} />
@@ -149,7 +168,11 @@ export function HsvPicker({ value, onPreview, onCommit, mixed = false, mixedLabe
       <div
         ref={hueRef}
         className={styles.hueSlider}
-        onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); handleDrag(e, readHue); }}
+        onPointerDown={e => {
+          if (disabled) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          handleDrag(e, readHue);
+        }}
       >
         {!mixed && <div className={styles.hueCursor} style={{ left: `${(h / 360) * 100}%` }} />}
       </div>
@@ -158,8 +181,9 @@ export function HsvPicker({ value, onPreview, onCommit, mixed = false, mixedLabe
         className={styles.hexInput}
         value={hexDraft ?? (mixed ? '' : hex.toUpperCase())}
         placeholder={mixed ? mixedLabel : undefined}
+        disabled={disabled}
         onChange={e => handleHexChange(e.target.value)}
-        onFocus={() => setHexDraft(hex.toUpperCase())}
+        onFocus={() => { if (!disabled) setHexDraft(hex.toUpperCase()); }}
         onBlur={() => setHexDraft(null)}
         spellCheck={false}
         maxLength={7}

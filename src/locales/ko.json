@@ -1613,7 +1613,6 @@
   "devices.msiMysticLight.applyFailed": "MSI Mystic Light에 변경 사항을 적용하지 못했습니다.",
   "devices.msiMysticLight.boardDefault": "보드 기본값",
   "devices.msiMysticLight.brightness": "밝기",
-  "devices.msiMysticLight.brightnessAria": "MSI Mystic Light 밝기",
   "devices.msiMysticLight.colorN": "색상 {n}",
   "devices.msiMysticLight.effect.flame": "불꽃",
   "devices.msiMysticLight.effect.lightning": "번개",

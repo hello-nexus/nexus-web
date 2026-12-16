@@ -1622,7 +1622,6 @@
   "devices.msiMysticLight.applyFailed": "Nie udało się zastosować tej zmiany w MSI Mystic Light.",
   "devices.msiMysticLight.boardDefault": "Domyślne płyty głównej",
   "devices.msiMysticLight.brightness": "Jasność",
-  "devices.msiMysticLight.brightnessAria": "Jasność MSI Mystic Light",
   "devices.msiMysticLight.colorN": "Kolor {n}",
   "devices.msiMysticLight.effect.flame": "Płomień",
   "devices.msiMysticLight.effect.lightning": "Błyskawica",

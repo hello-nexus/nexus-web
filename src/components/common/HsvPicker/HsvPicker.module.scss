@@ -6,6 +6,16 @@
   background: var(--bg-elevated);
   border: 1px solid transparent;
   border-radius: var(--radius);
+
+  &[data-disabled='true'] {
+    opacity: 0.5;
+    pointer-events: none;
+
+    .svSquare,
+    .hueSlider {
+      cursor: not-allowed;
+    }
+  }
 }
 
 .svSquare {
@@ -102,6 +112,7 @@
   text-align: center;
   transition: border-color var(--ease-fast), background var(--ease-fast);
 
-  &:hover { border-color: var(--accent); }
+  &:hover:not(:disabled) { border-color: var(--accent); }
   &:focus { border-color: var(--accent); }
+  &:disabled { cursor: not-allowed; }
 }

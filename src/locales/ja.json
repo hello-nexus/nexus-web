@@ -1613,7 +1613,6 @@
   "devices.msiMysticLight.applyFailed": "MSI Mystic Light に変更を適用できませんでした。",
   "devices.msiMysticLight.boardDefault": "マザーボードのデフォルト",
   "devices.msiMysticLight.brightness": "明るさ",
-  "devices.msiMysticLight.brightnessAria": "MSI Mystic Light の明るさ",
   "devices.msiMysticLight.colorN": "カラー {n}",
   "devices.msiMysticLight.effect.flame": "フレーム",
   "devices.msiMysticLight.effect.lightning": "ライトニング",
