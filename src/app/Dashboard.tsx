@@ -61,9 +61,8 @@ import { getPendingDeckEdit, type PendingDeckEdit } from '../api/streamdeck';
 import { useUnifiedDevices, deviceTitle } from '../hooks/useUnifiedDevices';
 import { fetchPanelRemoteControlState } from '../api/panel';
 import { isLocalhostUnreachable, isRemoteOrigin } from '../api/service';
-import { getAssistTransport, isAssistMode, isAssistViewAllowed } from '../api/assistTransport';
+import { getAssistTransport, isAssistMode } from '../api/assistTransport';
 import { AssistBanner } from './AssistBanner';
-import { Notice } from '../components/common/Notice/Notice';
 import { MultiplexContext, useMultiplexConnection, useTopicCallback } from '../hooks/useMultiplexSocket';
 import { UiSettingsProvider } from '../hooks/useUiSettings';
 import { LightingFeatureSeed } from './LightingFeatureSeed';
@@ -117,7 +116,7 @@ import { getUpdateStatus, type UpdateChannel, type UpdateStatus } from '../api/u
 import { IncomingAssistModal, IncomingPairModal } from './IncomingPairModal';
 import { AssistSessionChip } from './AssistSessionChip';
 import { useAssistHostStatus } from './assistHostStatus';
-import { applyMirroredUiState, publishCustomerUiState, reportCustomerViewing } from './assistUiMirror';
+import { applyRepUiChanges, publishCustomerUiState, reportCustomerViewing, resetCustomerUiMirror } from './assistUiMirror';
 import { describePingTarget, playPingAt, playPingOn, resolvePingTarget } from './assistPing';
 import { ToastProvider } from '../components/common/Toast/Toast';
 import { TransferToasts } from './TransferToasts';
@@ -820,31 +819,12 @@ export function Dashboard() {
     syncedPathRef.current = path;
     navigate('system', v || null, sub || null);
   }, [navigate]);
-  // Rep: poll the shared page and the customer's UI state.
+  // Rep: follow the customer's navigation.
   useEffect(() => {
     if (!assistMode) return;
-    const transport = getAssistTransport();
-    if (!transport) return;
-    let stopped = false;
-    let uiSeq = -1;
-    let timer = 0;
-    const tick = async () => {
-      try {
-        const res = await transport.requestView({ method: 'GET', path: `/assist/support/sync?uiSeq=${uiSeq}` });
-        if (!stopped && res.status === 200) {
-          const sync = JSON.parse(res.body) as { path?: string | null; seq: number; origin: string; ui?: string | null; uiSeq: number };
-          if (sync.ui) applyMirroredUiState(sync.ui);
-          uiSeq = sync.uiSeq;
-          if (sync.seq !== syncSeqRef.current) {
-            syncSeqRef.current = sync.seq;
-            if (sync.path && sync.origin === 'customer' && sync.path !== currentPathRef.current) openSyncedPath(sync.path);
-          }
-        }
-      } catch { /* next tick retries */ }
-      if (!stopped) timer = window.setTimeout(() => void tick(), 700);
-    };
-    void tick();
-    return () => { stopped = true; window.clearTimeout(timer); };
+    return getAssistTransport()?.onUiFrame((frame) => {
+      if (frame.t === 'ui_nav' && frame.route !== currentPathRef.current) openSyncedPath(frame.route);
+    });
   }, [assistMode, openSyncedPath]);
   // Customer: follow the rep's navigation from the status poll.
   useEffect(() => {
@@ -862,19 +842,27 @@ export function Dashboard() {
     if (syncedPathRef.current === currentPath) return;
     syncedPathRef.current = currentPath;
     if (assistMode) {
-      void getAssistTransport()?.requestView({ method: 'GET', path: `/assist/support/viewing?path=${encodeURIComponent(currentPath)}` }).catch(() => {});
+      void getAssistTransport()?.sendUiFrame({ t: 'ui_nav', route: currentPath }).catch(() => {});
     } else {
       void reportCustomerViewing(currentPath);
     }
   }, [reportActive, assistMode, currentPath]);
-  // Customer: publish browser-local UI state so the rep's dashboard matches.
+  // Customer: publish browser-local UI state so the rep's dashboard matches, and apply the rep's changes.
   useEffect(() => {
     if (assistMode || !hostActive) return;
     const push = () => void publishCustomerUiState();
     push();
     const id = window.setInterval(push, 2000);
-    return () => window.clearInterval(id);
+    return () => { window.clearInterval(id); resetCustomerUiMirror(); };
   }, [assistMode, hostActive]);
+  const repUiSeq = hostActive ? assistHost?.uiSeq ?? 0 : 0;
+  const repUi = assistHost?.ui;
+  const appliedUiSeqRef = useRef(0);
+  useEffect(() => {
+    if (assistMode || !hostActive || !repUi || repUiSeq === appliedUiSeqRef.current) return;
+    appliedUiSeqRef.current = repUiSeq;
+    applyRepUiChanges(repUi);
+  }, [assistMode, hostActive, repUiSeq, repUi]);
   // Rep: Alt+click, or Alt+P over the pointer, pings an element on the customer's screen.
   useEffect(() => {
     if (!assistMode) return;
@@ -884,8 +872,7 @@ export function Dashboard() {
       const x = r.width > 0 ? Math.min(1, Math.max(0, (cx - r.left) / r.width)) : 0.5;
       const y = r.height > 0 ? Math.min(1, Math.max(0, (cy - r.top) / r.height)) : 0.5;
       playPingAt(cx, cy);
-      const target = encodeURIComponent(describePingTarget(el));
-      void getAssistTransport()?.requestView({ method: 'GET', path: `/assist/support/ping?target=${target}&x=${x.toFixed(3)}&y=${y.toFixed(3)}` }).catch(() => {});
+      void getAssistTransport()?.sendUiFrame({ t: 'ping', target: describePingTarget(el), dx: Number(x.toFixed(3)), dy: Number(y.toFixed(3)) }).catch(() => {});
     };
     const onMove = (e: PointerEvent) => { last = { x: e.clientX, y: e.clientY }; };
     const onDown = (e: MouseEvent) => { if (e.altKey) { e.preventDefault(); e.stopPropagation(); } };
@@ -1130,28 +1117,6 @@ export function Dashboard() {
   };
 
   const renderSystemView = () => {
-    if (assistMode) {
-      if (activeView && isMarketplaceType(activeView)) {
-        const id = marketplaceIdFromType(activeView) ?? activeView;
-        const name = getMarketplaceListing(id)?.name ?? id;
-        return (
-          <div data-testid="assist-sdk-placeholder">
-            <Notice tone="info" role="status">
-              {t('assist.dashboard.sdkAppDisabled', { name })}
-            </Notice>
-          </div>
-        );
-      }
-      if (!isAssistViewAllowed(activeView)) {
-        return (
-          <div data-testid="assist-route-blocked">
-            <Notice tone="info" role="status">
-              {t('assist.dashboard.routeUnavailable')}
-            </Notice>
-          </div>
-        );
-      }
-    }
     switch (activeView) {
       case 'dashboard':  return (
         <AppsView
