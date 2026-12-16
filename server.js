@@ -239,7 +239,7 @@ export function createApp(options = {}) {
     if (!consoleConnectSources.includes(ro)) consoleConnectSources.push(ro);
   }
   const assistConsoleCspFor = () =>
-    `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src ${consoleConnectSources.join(' ')}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors ${repFrameOrigin};`;
+    `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src blob:; font-src 'self'; connect-src ${consoleConnectSources.join(' ')}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors ${repFrameOrigin};`;
 
   const app = express();
 
