@@ -102,14 +102,26 @@
 .row[data-compact='true'] {
   .metaTime { display: none; }
   .preview { -webkit-line-clamp: 1; line-clamp: 1; }
-  .meta { display: none; }
+  .main { position: relative; }
+  // Idle: visually gone but still in the accessibility tree, so the live region announces the next state.
+  .meta {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    max-width: none;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
   &:is([data-status='copied'], [data-status='failed']) {
     .body { display: none; }
     .meta {
-      display: grid;
+      position: static;
+      width: auto;
+      height: auto;
+      overflow: visible;
+      clip-path: none;
       flex: 1;
       min-width: 0;
-      max-width: none;
       justify-items: start;
     }
   }

@@ -44,6 +44,12 @@ export function ClipboardWidget({ widget }: WidgetProps) {
     setStatuses(prev => ({ ...prev, [id]: status }));
     timers.current.set(id, setTimeout(() => {
       setStatuses(prev => ({ ...prev, [id]: 'idle' }));
+      setFailureKeys(prev => {
+        if (!(id in prev)) return prev;
+        const rest = { ...prev };
+        delete rest[id];
+        return rest;
+      });
     }, STATUS_RESET_MS));
   }, []);
 
