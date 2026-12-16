@@ -319,7 +319,7 @@
   "conflicts.modal.autostartTargetService": "Служба Windows: {name}",
   "conflicts.modal.autostartTargetStartup": "Элемент автозагрузки Windows: {name}",
   "conflicts.modal.autostartTargetTask": "Запланированная задача: {name}",
-  "conflicts.modal.backgroundServiceHint": "Фоновая служба {app} все еще работает и удерживает ваше устройство, даже когда окно приложения закрыто. Остановите или отключите службу либо удалите {app}, чтобы Nexus мог управлять устройством.",
+  "conflicts.modal.backgroundServiceHint": "Фоновая служба {app} все еще работает и удерживает ваше устройство, даже когда окно приложения закрыто. Нажмите Завершить задачу, чтобы остановить ее и позволить Nexus управлять устройством.",
   "conflicts.modal.disableAutostart": "Отключить автозапуск",
   "conflicts.modal.empty": "Конфликтующие приложения сейчас не запущены.",
   "conflicts.modal.endTask": "Завершить задачу",

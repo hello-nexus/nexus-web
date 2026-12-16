@@ -319,7 +319,7 @@
   "conflicts.modal.autostartTargetService": "Windows service: {name}",
   "conflicts.modal.autostartTargetStartup": "Windows startup entry: {name}",
   "conflicts.modal.autostartTargetTask": "Scheduled task: {name}",
-  "conflicts.modal.backgroundServiceHint": "The {app} background service is still running and holding your device even with no app window open. Stop or disable the service, or uninstall {app}, so Nexus can drive it.",
+  "conflicts.modal.backgroundServiceHint": "The {app} background service is still running and holding your device even with no app window open. Use End task to stop it so Nexus can drive your device.",
   "conflicts.modal.disableAutostart": "Disable auto start",
   "conflicts.modal.empty": "No conflicting apps are currently running.",
   "conflicts.modal.endTask": "End task",

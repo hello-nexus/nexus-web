@@ -319,7 +319,7 @@
   "conflicts.modal.autostartTargetService": "Služba Windows: {name}",
   "conflicts.modal.autostartTargetStartup": "Položka po spuštění Windows: {name}",
   "conflicts.modal.autostartTargetTask": "Naplánovaná úloha: {name}",
-  "conflicts.modal.backgroundServiceHint": "Služba {app} na pozadí stále běží a drží vaše zařízení, i když není otevřené žádné okno aplikace. Zastavte nebo zakažte tuto službu, případně {app} odinstalujte, aby zařízení mohl ovládat Nexus.",
+  "conflicts.modal.backgroundServiceHint": "Služba {app} na pozadí stále běží a drží vaše zařízení, i když není otevřené žádné okno aplikace. Použijte Ukončit úlohu a zastavte ji, aby zařízení mohl ovládat Nexus.",
   "conflicts.modal.disableAutostart": "Vypnout automatické spuštění",
   "conflicts.modal.empty": "Momentálně neběží žádné konfliktní aplikace.",
   "conflicts.modal.endTask": "Ukončit úlohu",

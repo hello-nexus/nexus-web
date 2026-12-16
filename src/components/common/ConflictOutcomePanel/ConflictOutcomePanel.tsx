@@ -7,6 +7,7 @@ import { Card } from '../Card/Card';
 import { Checkbox } from '../Checkbox/Checkbox';
 import { ChipGroup } from '../ChipGroup/ChipGroup';
 import { ConflictAllClear } from '../ConflictAllClear/ConflictAllClear';
+import { ConflictServiceHint } from '../ConflictServiceHint/ConflictServiceHint';
 import { ExperimentalEnableModal } from '../ExperimentalEnableModal/ExperimentalEnableModal';
 import { useTranslation } from '../../../lib/i18n';
 import { useConflictAutostart } from '../../../hooks/useConflictAutostart';
@@ -228,9 +229,7 @@ export function ConflictOutcomePanel({
                           {autostartCount > 0 && <Badge label={t('conflicts.outcome.startsWithWindows')} />}
                         </div>
                         {entry.conflict.serviceProcessOnly && (
-                          <p className={styles.serviceHint}>
-                            {t('conflicts.modal.backgroundServiceHint', { app: entry.conflict.displayName })}
-                          </p>
+                          <ConflictServiceHint appName={entry.conflict.displayName} />
                         )}
                         {devices.length > 0 && (
                           <div className={styles.devices} onClick={e => e.stopPropagation()}>

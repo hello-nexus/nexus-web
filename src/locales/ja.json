@@ -319,7 +319,7 @@
   "conflicts.modal.autostartTargetService": "Windows サービス: {name}",
   "conflicts.modal.autostartTargetStartup": "Windows スタートアップ項目: {name}",
   "conflicts.modal.autostartTargetTask": "タスク スケジューラ: {name}",
-  "conflicts.modal.backgroundServiceHint": "アプリのウィンドウが開いていなくても、{app} のバックグラウンドサービスが実行中でデバイスを占有しています。Nexus で制御できるように、サービスを停止または無効にするか、{app} をアンインストールしてください。",
+  "conflicts.modal.backgroundServiceHint": "アプリのウィンドウが開いていなくても、{app} のバックグラウンドサービスが実行中でデバイスを占有しています。タスクを終了を使って停止すると、Nexus でデバイスを制御できます。",
   "conflicts.modal.disableAutostart": "自動起動を無効にする",
   "conflicts.modal.empty": "競合するアプリは現在実行されていません。",
   "conflicts.modal.endTask": "タスクを終了",
