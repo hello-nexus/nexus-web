@@ -19,7 +19,7 @@ export interface ClipboardHistoryItem {
   kind: ClipboardItemKind;
   /** ISO 8601 UTC. */
   copiedAt: string;
-  /** Preview of the first 2000 characters. */
+  /** Leading portion of the text; charCount and truncated describe the full item. */
   text?: string;
   charCount?: number;
   truncated?: boolean;
@@ -45,9 +45,6 @@ export function fetchClipboardHistory(): Promise<ClipboardHistoryPayload | null>
 export function fetchClipboardThumbnail(id: string): Promise<Blob | null> {
   return fetchServiceBlob(`${clipboardItemPath(id)}/thumbnail`);
 }
-
-/** Service error codes on a refused action; anything else is treated as a generic failure. */
-export type ClipboardErrorCode = 'notFound' | 'tooLarge' | 'missingFiles' | 'copyFailed' | 'unsupported';
 
 export type ClipboardCopyResult =
   | { ok: true; payload: ClipboardHistoryPayload }

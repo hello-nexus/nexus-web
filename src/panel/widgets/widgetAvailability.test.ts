@@ -137,6 +137,9 @@ describe('appAvailableForSurface', () => {
     expect(meta.localOnly).toBe(true);
     expect(appAvailableForSurface(meta, 'phone')).toBe(false);
     expect(appAvailableForSurface(meta, 'phone', { remote: true })).toBe(false);
+    for (const surface of ['y70', 'monitor', 'lcd-wide', 'lcd-round', 'lcd-square', 'q60'] as const) {
+      expect(appAvailableForSurface(meta, surface, { remote: false }), surface).toBe(false);
+    }
     expect(appAvailableForSurface(meta, 'desktop', { remote: false })).toBe(true);
     expect(getCatalogEntries().some(([type]) => type === 'clipboard')).toBe(true);
   });
