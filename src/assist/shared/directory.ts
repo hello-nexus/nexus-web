@@ -14,6 +14,7 @@ import {
   ASSIST_DOMAIN_SEPARATORS,
   importCanonicalP256SpkiDer,
   parseAndVerifyEnvelope,
+  parseStrictJsonBytes,
   requireBoolean,
   requireNonEmptyString,
   requireNonNegSafeInt,
@@ -106,13 +107,15 @@ const IDB_RECORD_KEY = 'k_dir';
 
 function isIpLiteralOrLocalhost(hostname: string): boolean {
   const lower = hostname.toLowerCase();
-  if (lower === 'localhost' || lower.endsWith('.localhost')) {
+  const bare = lower.startsWith('[') && lower.endsWith(']') ? lower.slice(1, -1) : lower;
+  const normalized = bare.replace(/\.+$/, '');
+  if (!normalized || normalized === 'localhost' || normalized.endsWith('.localhost')) {
     return true;
   }
-  if (lower.startsWith('[') || lower.includes(':')) {
+  if (lower.startsWith('[') || normalized.includes(':')) {
     return true;
   }
-  if (IPV4_RE.test(lower)) {
+  if (IPV4_RE.test(normalized)) {
     return true;
   }
   return false;
@@ -120,10 +123,37 @@ function isIpLiteralOrLocalhost(hostname: string): boolean {
 
 /**
  * Validates a relay_allowlist URL per Section 6.1:
- * exact wss:// scheme, non-empty hostname (no IP literals, no localhost),
- * no userinfo, explicit non-empty path, no query/fragment.
+ * exact wss:// scheme, ASCII printable <= 512 chars, no %, \, @, ?, #, or dot-segments
+ * before URL normalization, non-empty hostname (no IP literals, no localhost),
+ * explicit non-root path matching the raw path.
  */
 export function validateRelayAllowlistUrl(raw: string): string {
+  if (typeof raw !== 'string' || raw.trim().length === 0 || raw.length > 512) {
+    throw new Error(`invalid relay_allowlist URL: ${raw}`);
+  }
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw.charCodeAt(i);
+    if (ch < 0x21 || ch >= 0x7f || ch === 0x5c || ch === 0x25) {
+      throw new Error(`relay_allowlist URL contains forbidden characters: ${raw}`);
+    }
+  }
+  if (raw.includes('@') || raw.includes('?') || raw.includes('#')) {
+    throw new Error(`relay_allowlist URL must not contain userinfo, query, or fragment: ${raw}`);
+  }
+  if (!raw.startsWith('wss://')) {
+    throw new Error(`relay_allowlist URL must use wss:// scheme: ${raw}`);
+  }
+  const slashIdx = raw.indexOf('/', 'wss://'.length);
+  if (slashIdx === -1) {
+    throw new Error(`relay_allowlist URL must include an explicit path: ${raw}`);
+  }
+  const rawPath = raw.slice(slashIdx);
+  for (const seg of rawPath.split('/')) {
+    if (seg === '.' || seg === '..') {
+      throw new Error(`relay_allowlist URL forbids dot-segments: ${raw}`);
+    }
+  }
+
   let url: URL;
   try {
     url = new URL(raw);
@@ -139,8 +169,8 @@ export function validateRelayAllowlistUrl(raw: string): string {
   if (url.username || url.password) {
     throw new Error(`relay_allowlist URL must not contain userinfo: ${raw}`);
   }
-  if (!url.pathname || url.pathname === '/') {
-    throw new Error(`relay_allowlist URL must include an explicit path: ${raw}`);
+  if (!url.pathname || url.pathname === '/' || url.pathname !== rawPath) {
+    throw new Error(`relay_allowlist URL must include an explicit canonical non-root path: ${raw}`);
   }
   if (url.search || url.hash) {
     throw new Error(`relay_allowlist URL must not contain query or fragment: ${raw}`);
@@ -391,10 +421,19 @@ export async function verifyBrandDirectoryEnvelope(
   const nowSec = options.nowSec ?? Math.floor(Date.now() / 1000);
   const store = options.watermarkStore ?? createConsoleDirectoryWatermarkStore();
 
+  for (const dirKid of Object.keys(options.pinnedDirKeys)) {
+    if (!KID_RE.test(dirKid)) {
+      throw new Error(`invalid K_dir keyring kid: ${dirKid}`);
+    }
+  }
+
   const verified = await parseAndVerifyEnvelope(
     envelopeInput,
     ASSIST_DOMAIN_SEPARATORS.brandDir,
     async (kid) => {
+      if (!KID_RE.test(kid)) {
+        return null;
+      }
       const rawKey = options.pinnedDirKeys[kid];
       if (!rawKey) return null;
       const bytes =
@@ -405,7 +444,10 @@ export async function verifyBrandDirectoryEnvelope(
   );
 
   const p = verified.payload;
-  const version = requireNonNegSafeInt(p.version, 'version');
+  const version = requireSafeInt(p.version, 'version');
+  if (version < 1) {
+    throw new Error('field "version" must be >= 1');
+  }
   const issuedAt = requireSafeInt(p.issued_at, 'issued_at');
   const expiresAt = requireSafeInt(p.expires_at, 'expires_at');
   const lifetime = expiresAt - issuedAt;
@@ -424,9 +466,13 @@ export async function verifyBrandDirectoryEnvelope(
   if (!Array.isArray(p.revoked_api_kids)) {
     throw new Error('Brand directory revoked_api_kids must be an array');
   }
-  const revokedApiKids = p.revoked_api_kids.map((k, idx) =>
-    requireNonEmptyString(k, `revoked_api_kids[${idx}]`, 64),
-  );
+  const revokedApiKids = p.revoked_api_kids.map((k, idx) => {
+    const rkid = requireNonEmptyString(k, `revoked_api_kids[${idx}]`, 64);
+    if (!KID_RE.test(rkid)) {
+      throw new Error(`revoked_api_kids[${idx}] invalid kid: ${rkid}`);
+    }
+    return rkid;
+  });
 
   if (!Array.isArray(p.api_keys) || p.api_keys.length === 0) {
     throw new Error('Brand directory api_keys must be a non-empty array');
@@ -487,6 +533,7 @@ export async function verifyBrandDirectoryEnvelope(
   if (!Array.isArray(cb.allowed_bundles)) {
     throw new Error('console_bundles.allowed_bundles must be an array');
   }
+  const seenCommits = new Set<string>();
   const allowedBundles: BrandDirectoryConsoleBundle[] = cb.allowed_bundles.map((b, i) => {
     if (!b || typeof b !== 'object' || Array.isArray(b)) {
       throw new Error(`console_bundles.allowed_bundles[${i}] must be an object`);
@@ -496,6 +543,10 @@ export async function verifyBrandDirectoryEnvelope(
     if (!isCanonicalHex40(webCommit)) {
       throw new Error(`allowed_bundles[${i}].web_commit must be 40 lowercase hex chars`);
     }
+    if (seenCommits.has(webCommit)) {
+      throw new Error(`duplicate allowed_bundles web_commit: ${webCommit}`);
+    }
+    seenCommits.add(webCommit);
     return {
       web_commit: webCommit,
       security_version: requireNonNegSafeInt(
@@ -523,13 +574,19 @@ export async function verifyBrandDirectoryEnvelope(
   if (!Array.isArray(p.brands) || p.brands.length === 0) {
     throw new Error('Brand directory brands must be a non-empty array');
   }
+  const seenBrands = new Set<string>();
+  const seenAppIds = new Set<string>();
   const brands: BrandDirectoryEntry[] = p.brands.map((b, i) => {
     if (!b || typeof b !== 'object' || Array.isArray(b)) {
       throw new Error(`brands[${i}] must be an object`);
     }
     const bo = b as Record<string, unknown>;
     const brandId = requireNonEmptyString(bo.brand_id, `brands[${i}].brand_id`, 64);
-    const brandName = requireNonEmptyString(bo.brand_name, `brands[${i}].brand_name`, 120);
+    if (seenBrands.has(brandId)) {
+      throw new Error(`duplicate brand_id: ${brandId}`);
+    }
+    seenBrands.add(brandId);
+    const brandName = requireNonEmptyString(bo.brand_name, `brands[${i}].brand_name`, 64);
     const status = requireNonEmptyString(bo.status, `brands[${i}].status`, 16);
     if (status !== 'active' && status !== 'suspended') {
       throw new Error(`brands[${i}].status invalid: ${status}`);
@@ -537,9 +594,14 @@ export async function verifyBrandDirectoryEnvelope(
     if (!Array.isArray(bo.entry_point_app_ids)) {
       throw new Error(`brands[${i}].entry_point_app_ids must be an array`);
     }
-    const entryPointAppIds = bo.entry_point_app_ids.map((id, j) =>
-      requireNonEmptyString(id, `brands[${i}].entry_point_app_ids[${j}]`, 160),
-    );
+    const entryPointAppIds = bo.entry_point_app_ids.map((id, j) => {
+      const appId = requireNonEmptyString(id, `brands[${i}].entry_point_app_ids[${j}]`, 160);
+      if (seenAppIds.has(appId)) {
+        throw new Error(`duplicate entry_point_app_id across brands: ${appId}`);
+      }
+      seenAppIds.add(appId);
+      return appId;
+    });
     if (!bo.pc_proof || typeof bo.pc_proof !== 'object' || Array.isArray(bo.pc_proof)) {
       throw new Error(`brands[${i}].pc_proof must be an object`);
     }
@@ -555,7 +617,7 @@ export async function verifyBrandDirectoryEnvelope(
       requireNonEmptyString(m, `brands[${i}].pc_proof.smbios_manufacturers[${j}]`, 160),
     );
     const attestationPubkeys = pcProofObj.attestation_pubkeys.map((k, j) =>
-      requireNonEmptyString(k, `brands[${i}].pc_proof.attestation_pubkeys[${j}]`, 512),
+      requireNonEmptyString(k, `brands[${i}].pc_proof.attestation_pubkeys[${j}]`, 256),
     );
 
     if (!bo.session_policy || typeof bo.session_policy !== 'object' || Array.isArray(bo.session_policy)) {
@@ -622,6 +684,58 @@ export async function verifyBrandDirectoryEnvelope(
   return { directory, persistence };
 }
 
+export const MAX_DIRECTORY_FETCH_BYTES = 70 * 1024; // 70 KiB (matches relay)
+
+async function readResponseBytesWithCap(
+  res: Response,
+  maxBytes: number,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const contentLength = res.headers.get('content-length');
+  if (contentLength !== null) {
+    const declared = Number(contentLength);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await res.body?.cancel();
+      throw new Error(`Brand directory response exceeds size cap (${maxBytes} bytes)`);
+    }
+  }
+  if (!res.body) {
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.byteLength > maxBytes) {
+      throw new Error(`Brand directory response exceeds size cap (${maxBytes} bytes)`);
+    }
+    return buf;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (!value) {
+        continue;
+      }
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error(`Brand directory response exceeds size cap (${maxBytes} bytes)`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(new ArrayBuffer(total));
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
 /**
  * Fetches the K_dir-signed brand directory envelope with cache: 'no-store' and
  * credentials: 'omit', then verifies its signature, freshness, and monotonic
@@ -643,14 +757,20 @@ export async function fetchAndVerifyBrandDirectory(
   if (!res.ok) {
     throw new Error(`Failed to fetch brand directory (HTTP ${res.status})`);
   }
+  const rawBytes = await readResponseBytesWithCap(res, MAX_DIRECTORY_FETCH_BYTES);
   const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   if (contentType.includes('application/json')) {
-    const json = (await res.json()) as { envelope?: unknown };
-    if (typeof json?.envelope !== 'string' || !json.envelope) {
+    const json = parseStrictJsonBytes(rawBytes) as { envelope?: unknown };
+    if (
+      !json ||
+      typeof json !== 'object' ||
+      Array.isArray(json) ||
+      typeof json.envelope !== 'string' ||
+      !json.envelope
+    ) {
       throw new Error('Brand directory JSON response missing envelope');
     }
     return verifyBrandDirectoryEnvelope(json.envelope, options);
   }
-  const buf = new Uint8Array(await res.arrayBuffer());
-  return verifyBrandDirectoryEnvelope(buf, options);
+  return verifyBrandDirectoryEnvelope(rawBytes, options);
 }

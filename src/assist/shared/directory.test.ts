@@ -10,11 +10,15 @@ import {
 } from './encoding';
 import {
   ASSIST_DOMAIN_SEPARATORS,
+  ENVELOPE_MAX_BASE64URL_LEN,
+  ENVELOPE_MAX_TOTAL_BYTES,
+  parseAndVerifyEnvelope,
   parseStrictJsonBytes,
   type AssistEnvelopeDomainSeparator,
 } from './envelope';
 import {
   DirectoryWatermarkError,
+  MAX_DIRECTORY_FETCH_BYTES,
   createConsoleDirectoryWatermarkStore,
   createMemoryWatermarkStore,
   fetchAndVerifyBrandDirectory,
@@ -489,5 +493,288 @@ describe('K_dir brand directory verification and monotonic persistence', () => {
     await expect(
       idbStore.verifyAndAdvance({ version: 9, payloadDigestHex: 'bb' }, 1),
     ).rejects.toBeInstanceOf(DirectoryWatermarkError);
+  });
+
+  it('enforces aligned verifier rules (rows 1 to 11)', async () => {
+    const dirKey = await generateTestP256KeyPair();
+    const apiKey = await generateTestP256KeyPair();
+    const now = 1_760_000_000;
+    const pinnedDirKeys = { 'dir-2026-01': dirKey.spkiB64 };
+
+    const spkiStdB64 = Buffer.from(apiKey.spkiDer).toString('base64');
+    expect(apiKey.spkiDer.length).toBe(91);
+    expect(apiKey.spkiB64.length).toBe(122);
+    expect(spkiStdB64.length).toBe(124);
+    expect(spkiStdB64.endsWith('==')).toBe(true);
+
+    const verifyWith = async (
+      overrides: Record<string, unknown>,
+      opts?: { pinnedDirKeys?: Record<string, string>; pinnedMinVersion?: number; dirKid?: string },
+    ) => {
+      const env = await signTestEnvelope(
+        dirKey.privateKey,
+        opts?.dirKid ?? 'dir-2026-01',
+        ASSIST_DOMAIN_SEPARATORS.brandDir,
+        JSON.stringify(makeDirectoryPayload(apiKey.spkiB64, overrides)),
+      );
+      return verifyBrandDirectoryEnvelope(env, {
+        pinnedDirKeys: opts?.pinnedDirKeys ?? pinnedDirKeys,
+        pinnedMinVersion: opts?.pinnedMinVersion ?? 1,
+        nowSec: now,
+        watermarkStore: createMemoryWatermarkStore(),
+      });
+    };
+
+    // Row 1: 91-byte SPKI as 122-char unpadded canonical base64url accepted; padded standard base64 and non-zero trailing bits rejected.
+    await expect(verifyWith({})).resolves.toBeDefined();
+    await expect(
+      verifyWith({
+        api_keys: [
+          {
+            kid: 'api-p256-2026-01',
+            spki_der: spkiStdB64,
+            not_before: now - 3600,
+            not_after: now + 3600,
+            purposes: ['lease'],
+          },
+        ],
+      }),
+    ).rejects.toThrow();
+    const b64UrlAlphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const lastIdx = b64UrlAlphabet.indexOf(apiKey.spkiB64[apiKey.spkiB64.length - 1]);
+    expect(lastIdx >= 0 && (lastIdx & 0x0f) === 0).toBe(true);
+    const nonCanonicalSpki = apiKey.spkiB64.slice(0, -1) + b64UrlAlphabet[lastIdx + 1];
+    expect(nonCanonicalSpki.length).toBe(122);
+    await expect(
+      verifyWith({
+        api_keys: [
+          {
+            kid: 'api-p256-2026-01',
+            spki_der: nonCanonicalSpki,
+            not_before: now - 3600,
+            not_after: now + 3600,
+            purposes: ['lease'],
+          },
+        ],
+      }),
+    ).rejects.toThrow();
+
+    // Row 2: version == 0 rejected even if pinnedMinVersion is 0.
+    await expect(verifyWith({ version: 0 }, { pinnedMinVersion: 0 })).rejects.toThrow(/version/);
+
+    // Row 3: empty relay_allowlist, api_keys, brands rejected.
+    await expect(verifyWith({ relay_allowlist: [] })).rejects.toThrow(/relay_allowlist/);
+    await expect(verifyWith({ api_keys: [] })).rejects.toThrow(/api_keys/);
+    await expect(verifyWith({ brands: [] })).rejects.toThrow(/brands/);
+
+    // Row 4: relay_allowlist >512 chars, root path '/', '%', '\', and dot-segments pre-rejected.
+    const url513 = 'wss://relay.hellonexus.com/ws/' + 'a'.repeat(513 - 'wss://relay.hellonexus.com/ws/'.length);
+    expect(url513.length).toBe(513);
+    for (const badRelay of [
+      url513,
+      'wss://relay.hellonexus.com/',
+      'wss://relay.hellonexus.com/ws%2Fsupport',
+      'wss://relay.hellonexus.com/ws\\support',
+      'wss://relay.hellonexus.com/ws/./support',
+      'wss://relay.hellonexus.com/ws/../support',
+    ]) {
+      await expect(verifyWith({ relay_allowlist: [badRelay] })).rejects.toThrow();
+    }
+
+    // Row 5: api_keys[].not_after == not_before rejected.
+    await expect(
+      verifyWith({
+        api_keys: [
+          {
+            kid: 'api-p256-2026-01',
+            spki_der: apiKey.spkiB64,
+            not_before: now - 10,
+            not_after: now - 10,
+            purposes: ['lease'],
+          },
+        ],
+      }),
+    ).rejects.toThrow(/validity window/);
+
+    const baseBrand = (makeDirectoryPayload(apiKey.spkiB64).brands as Array<Record<string, unknown>>)[0];
+
+    // Row 6: brands[].brand_name <= 64.
+    await expect(verifyWith({ brands: [{ ...baseBrand, brand_name: 'A'.repeat(64) }] })).resolves.toBeDefined();
+    await expect(verifyWith({ brands: [{ ...baseBrand, brand_name: 'A'.repeat(65) }] })).rejects.toThrow();
+
+    // Row 7: 1 <= brands[].pc_proof.min_level <= 4.
+    await expect(
+      verifyWith({ brands: [{ ...baseBrand, pc_proof: { ...(baseBrand.pc_proof as object), min_level: 4 } }] }),
+    ).resolves.toBeDefined();
+    await expect(
+      verifyWith({ brands: [{ ...baseBrand, pc_proof: { ...(baseBrand.pc_proof as object), min_level: 0 } }] }),
+    ).rejects.toThrow();
+    await expect(
+      verifyWith({ brands: [{ ...baseBrand, pc_proof: { ...(baseBrand.pc_proof as object), min_level: 5 } }] }),
+    ).rejects.toThrow();
+
+    // Row 8: brands[].pc_proof.attestation_pubkeys[] items <= 256.
+    await expect(
+      verifyWith({
+        brands: [{ ...baseBrand, pc_proof: { ...(baseBrand.pc_proof as object), attestation_pubkeys: ['k'.repeat(256)] } }],
+      }),
+    ).resolves.toBeDefined();
+    await expect(
+      verifyWith({
+        brands: [{ ...baseBrand, pc_proof: { ...(baseBrand.pc_proof as object), attestation_pubkeys: ['k'.repeat(257)] } }],
+      }),
+    ).rejects.toThrow();
+
+    // Row 9: duplicate brand_id, duplicate entry_point_app_ids across brands, duplicate web_commit rejected.
+    await expect(
+      verifyWith({
+        brands: [
+          baseBrand,
+          { ...baseBrand, entry_point_app_ids: ['com.other.app'] },
+        ],
+      }),
+    ).rejects.toThrow(/duplicate brand_id/);
+    await expect(
+      verifyWith({
+        brands: [
+          baseBrand,
+          { ...baseBrand, brand_id: 'other-brand', entry_point_app_ids: ['com.ibuypower.control'] },
+        ],
+      }),
+    ).rejects.toThrow(/duplicate entry_point_app_id/);
+    await expect(
+      verifyWith({
+        console_bundles: {
+          min_security_version: 1,
+          allowed_bundles: [
+            {
+              web_commit: '0123456789abcdef0123456789abcdef01234567',
+              security_version: 1,
+              bundle_integrity_digest: 'sha384-a',
+            },
+            {
+              web_commit: '0123456789abcdef0123456789abcdef01234567',
+              security_version: 2,
+              bundle_integrity_digest: 'sha384-b',
+            },
+          ],
+          revoked_web_commits: [],
+        },
+      }),
+    ).rejects.toThrow(/duplicate allowed_bundles web_commit/);
+
+    // Row 10: directory kids use /^[a-zA-Z0-9._-]{1,64}$/, generic SignedEnvelope uses Spec 3.3 NUL-free ASCII.
+    await expect(
+      verifyWith({
+        api_keys: [
+          {
+            kid: 'api:bad/kid',
+            spki_der: apiKey.spkiB64,
+            not_before: now - 3600,
+            not_after: now + 3600,
+            purposes: ['lease'],
+          },
+        ],
+      }),
+    ).rejects.toThrow(/kid/);
+    await expect(verifyWith({ revoked_api_kids: ['bad kid!'] })).rejects.toThrow(/kid/);
+    await expect(
+      verifyWith({}, { pinnedDirKeys: { 'dir:bad/kid': dirKey.spkiB64 }, dirKid: 'dir:bad/kid' }),
+    ).rejects.toThrow(/kid/);
+    const genericEnv = await signTestEnvelope(
+      apiKey.privateKey,
+      'env:kid/1!',
+      ASSIST_DOMAIN_SEPARATORS.lease,
+      JSON.stringify({ ok: true }),
+    );
+    const verifiedGeneric = await parseAndVerifyEnvelope(
+      genericEnv,
+      ASSIST_DOMAIN_SEPARATORS.lease,
+      () => apiKey.publicKey,
+    );
+    expect(verifiedGeneric.kid).toBe('env:kid/1!');
+
+    // Row 11: whitespace-only strings rejected where non-empty required.
+    await expect(verifyWith({ brands: [{ ...baseBrand, brand_name: '   ' }] })).rejects.toThrow();
+    await expect(verifyWith({ brands: [{ ...baseBrand, brand_id: '\t\n' }] })).rejects.toThrow();
+  });
+
+  it('rejects oversized envelopes before decode/copy and aborts oversized directory fetch responses', async () => {
+    const dirKey = await generateTestP256KeyPair();
+    const resolveKey = vi.fn(() => dirKey.publicKey);
+
+    // Oversized string input rejected BEFORE base64url decoding (invalid '!' chars would otherwise throw base64url error).
+    await expect(
+      parseAndVerifyEnvelope(
+        '!'.repeat(ENVELOPE_MAX_BASE64URL_LEN + 1),
+        ASSIST_DOMAIN_SEPARATORS.brandDir,
+        resolveKey,
+      ),
+    ).rejects.toThrow(/exceeds max size/i);
+
+    // Oversized binary input rejected BEFORE copying or parsing kid/payload.
+    await expect(
+      parseAndVerifyEnvelope(
+        new Uint8Array(ENVELOPE_MAX_TOTAL_BYTES + 1),
+        ASSIST_DOMAIN_SEPARATORS.brandDir,
+        resolveKey,
+      ),
+    ).rejects.toThrow(/exceeds max size/i);
+    expect(resolveKey).not.toHaveBeenCalled();
+
+    const baseOpts = {
+      pinnedDirKeys: { 'dir-2026-01': dirKey.spkiB64 },
+      pinnedMinVersion: 1,
+      nowSec: 1_760_000_000,
+      watermarkStore: createMemoryWatermarkStore(),
+    };
+
+    // Declared Content-Length past cap aborts stream immediately.
+    let headerCancelled = false;
+    const headerStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(1024));
+      },
+      cancel() {
+        headerCancelled = true;
+      },
+    });
+    const fetchOversizedHeader = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(headerStream, {
+        status: 200,
+        headers: {
+          'content-type': 'application/octet-stream',
+          'content-length': String(MAX_DIRECTORY_FETCH_BYTES + 1),
+        },
+      }),
+    );
+    await expect(
+      fetchAndVerifyBrandDirectory('https://api.hellonexus.com/assist/directory', baseOpts, fetchOversizedHeader),
+    ).rejects.toThrow(/size cap/i);
+    expect(headerCancelled).toBe(true);
+
+    // Streaming body past cap without Content-Length aborts before reading remaining chunks.
+    let pulls = 0;
+    let streamCancelled = false;
+    const oversizedStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1;
+        controller.enqueue(new Uint8Array(16 * 1024));
+      },
+      cancel() {
+        streamCancelled = true;
+      },
+    });
+    const fetchOversizedStream = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(oversizedStream, {
+        status: 200,
+        headers: { 'content-type': 'application/octet-stream' },
+      }),
+    );
+    await expect(
+      fetchAndVerifyBrandDirectory('https://api.hellonexus.com/assist/directory', baseOpts, fetchOversizedStream),
+    ).rejects.toThrow(/size cap/i);
+    expect(streamCancelled).toBe(true);
+    expect(pulls).toBeLessThanOrEqual(6);
   });
 });
