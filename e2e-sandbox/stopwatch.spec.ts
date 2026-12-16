@@ -1,4 +1,13 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
+
+// Tabular text draws each digit beside an aria-hidden sizer glyph. The harness stubs the scss, so
+// the sizer is not visibility:hidden here and raw textContent/innerText doubles every digit.
+const visibleText = (loc: Locator) =>
+  loc.evaluate((el) => {
+    const clone = el.cloneNode(true) as Element;
+    clone.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
+    return (clone.textContent ?? '').trim();
+  });
 
 const URL = '/?entry=/widgets/com.hellonexus.stopwatch/widget.mjs&id=com.hellonexus.stopwatch&w=220&h=220';
 
@@ -39,7 +48,7 @@ test('stopwatch SDK widget: real worker -> remote-dom -> host render', async ({ 
 
   // Reset: back to zero.
   await page.getByRole('button', { name: 'Reset' }).click();
-  await expect(cell).toContainText(/^0?0:00/);
+  await expect.poll(() => visibleText(cell)).toMatch(/^0?0:00/);
 
   expect(bootMs).toBeLessThan(8000);
 });

@@ -18,6 +18,7 @@ import {
   ToggleHost, SelectHost, ChipGroupHost, CardHost, EmptyHost, ConfirmHost, ViewHeaderHost,
 } from '../ui/richComponents';
 import { SdkAppIdContext } from '../appIdContext';
+import { visibleText } from '../../__tests__/panel/visibleText';
 
 // Worker-shaped trees: children reach the host as RemoteChild elements, never as strings.
 type N = ReturnType<typeof el> | ReturnType<typeof tx>;
@@ -395,6 +396,12 @@ describe('Text', () => {
     expect((container.firstElementChild as HTMLElement).style.fontVariantNumeric).toBe('tabular-nums');
     const drawn = Array.from(container.querySelectorAll('[data-skin-part="digit"]')).map((d) => d.lastElementChild!.textContent).join('');
     expect(drawn).toBe('1234');
+  });
+  it('tabular value reads as the plain string once the hidden sizer glyphs are dropped', () => {
+    const { container } = mount(el('ui-text', { value: '00:00', tabular: true }));
+    // Raw textContent carries one hidden sizer per digit; a text assertion must use visibleText.
+    expect(container.textContent).toBe('0000:0000');
+    expect(visibleText(container)).toBe('00:00');
   });
   it('tabular with children keeps font-variant-numeric and adds no cells', () => {
     const { container } = mount(el('ui-text', { tabular: true }, [tx('12:34')]));
