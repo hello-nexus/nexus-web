@@ -36,8 +36,6 @@ const P256_SPKI_UNCOMPRESSED_PREFIX = hexToBytes(
   '3059301306072a8648ce3d020106082a8648ce3d03010703420004',
 );
 
-const KID_ASCII_RE = /^[a-zA-Z0-9._-]{1,64}$/;
-
 export interface ParsedP256PublicKey {
   publicKey: CryptoKey;
   spkiDer: Uint8Array<ArrayBuffer>;
@@ -377,15 +375,13 @@ export async function parseAndVerifyEnvelope(
     throw new Error('SignedEnvelope truncated before payload length');
   }
   const kidBytes = raw.slice(1, kidEnd);
-  let kid: string;
-  try {
-    kid = new TextDecoder('ascii', { fatal: true }).decode(kidBytes);
-  } catch {
-    throw new Error('SignedEnvelope kid is not valid ASCII');
+  for (let i = 0; i < kidBytes.length; i += 1) {
+    const b = kidBytes[i];
+    if (b === 0x00 || b > 0x7f) {
+      throw new Error('SignedEnvelope kid must be 1..64 NUL-free ASCII bytes');
+    }
   }
-  if (!KID_ASCII_RE.test(kid)) {
-    throw new Error('SignedEnvelope kid contains invalid characters');
-  }
+  const kid = new TextDecoder('ascii', { fatal: true }).decode(kidBytes);
 
   const payloadLen = (raw[kidEnd] << 8) | raw[kidEnd + 1];
   if (payloadLen < 1 || payloadLen > ENVELOPE_MAX_PAYLOAD_BYTES) {
@@ -447,7 +443,7 @@ export function requireNonNegSafeInt(value: unknown, field: string): number {
 }
 
 export function requireNonEmptyString(value: unknown, field: string, maxLen?: number): string {
-  if (typeof value !== 'string' || value.length === 0) {
+  if (typeof value !== 'string' || value.trim().length === 0) {
     throw new Error(`field "${field}" must be a non-empty string`);
   }
   if (maxLen !== undefined && value.length > maxLen) {
