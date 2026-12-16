@@ -79,6 +79,8 @@
 .meta {
   @include text-caption;
   flex: none;
+  // A long translation shortens instead of squeezing the preview out.
+  max-width: 45%;
   display: grid;
   justify-items: end;
   color: var(--text-dim);
@@ -86,10 +88,30 @@
 
   > span {
     grid-area: 1 / 1;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     visibility: hidden;
 
     &[data-active='true'] { visibility: visible; }
   }
+}
+
+// Compact tile: no room for a time slot, so the copy state takes over the row's text while it shows.
+.row[data-compact='true'] {
+  .main { position: relative; }
+  .metaTime { display: none; }
+  .meta {
+    position: absolute;
+    inset: 0;
+    max-width: none;
+    justify-items: start;
+    align-content: center;
+    padding: inherit;
+    pointer-events: none;
+  }
+  &:is([data-status='copied'], [data-status='failed']) .body { visibility: hidden; }
 }
 
 .metaCopied[data-active='true'] { color: var(--panel-ink-accent, var(--panel-accent-glow)); }

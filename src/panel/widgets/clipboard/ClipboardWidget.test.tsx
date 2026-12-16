@@ -180,6 +180,18 @@ describe('ClipboardWidget', () => {
     });
   });
 
+  it('shows a failed remove inline and clears it on the next payload', async () => {
+    deleteService.mockResolvedValue(null);
+    await renderWidget(payload([textItem], { paused: true }));
+    expect(screen.getByText('panel.widget.clipboard.pausedNote')).toBeTruthy();
+    fireEvent.click(within(rowOf('hello world')).getByLabelText('panel.widget.clipboard.remove'));
+    await waitFor(() => expect(screen.getByText('panel.widget.clipboard.actionFailed')).toBeTruthy());
+    expect(screen.queryByText('panel.widget.clipboard.pausedNote')).toBeNull();
+    act(() => { topicListener?.(payload([textItem], { paused: true })); });
+    expect(screen.queryByText('panel.widget.clipboard.actionFailed')).toBeNull();
+    expect(screen.getByText('panel.widget.clipboard.pausedNote')).toBeTruthy();
+  });
+
   it('replaces the list from a pushed frame', async () => {
     await renderWidget(payload([textItem]));
     act(() => { topicListener?.(payload([imageItem])); });

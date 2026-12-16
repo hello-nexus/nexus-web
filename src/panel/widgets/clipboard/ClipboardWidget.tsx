@@ -25,7 +25,8 @@ export function ClipboardWidget({ widget }: WidgetProps) {
   const live = useClipboardHistory(!preview);
   const [statuses, setStatuses] = useState<Record<string, ClipboardRowStatus>>({});
   const [failureKeys, setFailureKeys] = useState<Record<string, string>>({});
-  const [actionFailed, setActionFailed] = useState(false);
+  // The payload a failed action left in place; any newer payload (push or action answer) clears the error.
+  const [failedFor, setFailedFor] = useState<ClipboardHistoryPayload | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const previewPayload = useMemo(() => (preview ? clipboardPreview(nowMs) : null), [preview, nowMs]);
   const payload = preview ? previewPayload : live.payload;
@@ -54,7 +55,6 @@ export function ClipboardWidget({ widget }: WidgetProps) {
 
   const handleCopy = useCallback(async (id: string) => {
     if (preview) return;
-    setActionFailed(false);
     const res = await copyClipboardItem(id);
     if (res.ok) apply(res.payload);
     else setFailureKeys(prev => ({ ...prev, [id]: copyErrorKey(res.code) }));
@@ -64,15 +64,19 @@ export function ClipboardWidget({ widget }: WidgetProps) {
   const runAction = useCallback(async (action: () => Promise<ClipboardHistoryPayload | null>) => {
     if (preview) return;
     const res = await action();
-    setActionFailed(!res);
+    setFailedFor(res ? null : payload);
     apply(res);
-  }, [preview, apply]);
+  }, [preview, apply, payload]);
 
   const handleRemove = useCallback((id: string) => {
     void runAction(() => removeClipboardItem(id));
   }, [runAction]);
 
+  const actionFailed = payload !== null && failedFor === payload;
   const items = useMemo(() => visibleItems(payload?.items ?? []), [payload]);
+
+  // A failed remove can only happen where rows have the remove button; its line stays reserved so rows never shift under a second tap.
+  const reserveStatus = widget.size !== '2x2';
 
   if (payload && !payload.supported) {
     return (
@@ -100,7 +104,7 @@ export function ClipboardWidget({ widget }: WidgetProps) {
 
   return (
     <div className={styles.container} data-size={widget.size}>
-      {(payload.paused || actionFailed) && (
+      {(reserveStatus || payload.paused || actionFailed) && (
         <div className={styles.status}>
           {actionFailed
             ? <InlineError>{t('panel.widget.clipboard.actionFailed')}</InlineError>
@@ -123,7 +127,7 @@ export function ClipboardWidget({ widget }: WidgetProps) {
               failureKey={failureKeys[item.id]}
               onCopy={id => void handleCopy(id)}
               onRemove={handleRemove}
-              showRemove={widget.size !== '2x2'}
+              compact={widget.size === '2x2'}
               loadThumbnail={!preview}
               thumbnailSrc={preview && item.kind === 'image' ? CLIPBOARD_PREVIEW_THUMBNAIL : undefined}
             />

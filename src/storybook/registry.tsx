@@ -1469,7 +1469,7 @@ function PreviewClipboardRow() {
           status={statuses[n]}
           onCopy={() => {}}
           onRemove={() => {}}
-          showRemove={n < 3}
+          compact={n >= 3}
           loadThumbnail={false}
           thumbnailSrc={item.kind === 'image' ? CLIPBOARD_PREVIEW_THUMBNAIL : undefined}
         />
@@ -4139,7 +4139,7 @@ export const REGISTRY: StorybookEntry[] = [
   {
     name: 'ClipboardRow', category: 'panel-kit',
     filePath: 'src/panel/widgets/clipboard/ClipboardRow.tsx',
-    description: 'One clipboard-history row: kind icon or image thumbnail, clamped text preview, file names (first name plus a count), relative time and a small remove button (left out at the 2x2 size, shown here on the first three rows only). Tapping the row copies it; the time slot swaps to Copied or Copy failed without moving the row. An unavailable item (missing files, oversize image) is dimmed, not tappable, and says why. The list shows every state: idle, copied, failed, an image, files, and both unavailable reasons.', Preview: PreviewClipboardRow,
+    description: 'One clipboard-history row: kind icon or image thumbnail, clamped text preview, file names (first name plus a count), relative time and a small remove button (the compact 2x2 rows, the last three here, drop it and the time and let Copied or Copy failed replace the preview). Tapping the row copies it; the time slot swaps to Copied or Copy failed without moving the row. An unavailable item (missing files, oversize image) is dimmed, not tappable, and says why. The list shows every state: idle, copied, failed, an image, files, and both unavailable reasons.', Preview: PreviewClipboardRow,
   },
   {
     name: 'ClipboardSettings', category: 'panel-kit',
