@@ -697,6 +697,26 @@ describe('ScanTab one job, per-item busy, waiting uninstaller', () => {
     }
   });
 
+  it('still drops a waiting row when each read takes longer than the poll interval', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderTab();
+      const hik = within(await screen.findByRole('listitem', { name: 'HikCentral Lite' }));
+      fireEvent.click(hik.getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+      fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+      await waitFor(() => expect(api.uninstallScanItem).toHaveBeenCalledTimes(1));
+      const gone = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => (i.name === 'HikCentral Lite' ? { ...i, status: 'gone' as const } : i)) } };
+      api.fetchScanFindings.mockClear();
+      api.fetchScanFindings.mockImplementation(() => new Promise(resolve => { setTimeout(() => resolve(gone), 7000); }));
+      await vi.advanceTimersByTimeAsync(20_000);
+      await waitFor(() => expect(screen.queryByRole('listitem', { name: 'HikCentral Lite' })).toBeNull());
+      // Ticks shared the read under way instead of starting a new one each time.
+      expect(api.fetchScanFindings.mock.calls.length).toBeLessThanOrEqual(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('treats uninstaller-running as waiting, without a start time and without an error', async () => {
     api.uninstallScanItem.mockResolvedValue({ ok: false, code: 'uninstaller-running' });
     renderTab();

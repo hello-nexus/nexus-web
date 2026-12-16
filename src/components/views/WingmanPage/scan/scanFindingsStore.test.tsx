@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FIXTURE_FINDINGS } from './scanFixtures';
-import { refreshScanFindings, resetScanFindingsStore } from './scanFindingsStore';
+import { READ_TIMEOUT_MS, getScanLoad, refreshScanFindings, resetScanFindingsStore, subscribeReadFailure } from './scanFindingsStore';
 import { useScanFindings } from './useScanFindings';
 
 const api = vi.hoisted(() => ({ fetchScanFindings: vi.fn(), fetchScanStatus: vi.fn(), runScan: vi.fn() }));
@@ -42,5 +42,61 @@ describe('scan findings store', () => {
     expect(api.fetchScanFindings).toHaveBeenCalledTimes(2);
     release(ok);
     await Promise.all([a, b, c]);
+  });
+
+  it('abandons a read that never answers, so the next trigger reads again', async () => {
+    vi.useFakeTimers();
+    try {
+      api.fetchScanFindings.mockReturnValue(new Promise(() => undefined));
+      const first = refreshScanFindings();
+      await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS + 10);
+      await first;
+      api.fetchScanFindings.mockResolvedValue(ok);
+      await refreshScanFindings();
+      expect(api.fetchScanFindings).toHaveBeenCalledTimes(2);
+      expect(getScanLoad().kind).toBe('ok');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('tells listeners when a read after a write failed, and keeps the data; a background failure stays quiet', async () => {
+    api.fetchScanFindings.mockResolvedValueOnce(ok);
+    await refreshScanFindings();
+    const seen = vi.fn();
+    const off = subscribeReadFailure(seen);
+    api.fetchScanFindings.mockResolvedValueOnce({ kind: 'failed' });
+    await refreshScanFindings();
+    expect(seen).not.toHaveBeenCalled();
+    api.fetchScanFindings.mockResolvedValueOnce({ kind: 'failed' });
+    await refreshScanFindings(true);
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(getScanLoad().kind).toBe('ok');
+    off();
+  });
+
+  it('applies a slow successful read even when a newer read failed first', async () => {
+    let slow: (v: unknown) => void = () => undefined;
+    const newer = { kind: 'ok', data: { ...FIXTURE_FINDINGS, lastScanUtcMs: 111 } };
+    api.fetchScanFindings.mockReturnValueOnce(new Promise(r => { slow = r; }));
+    const older = refreshScanFindings();
+    api.fetchScanFindings.mockResolvedValueOnce({ kind: 'failed' });
+    await refreshScanFindings(true);
+    slow(newer);
+    await older;
+    const load = getScanLoad();
+    expect(load.kind === 'ok' && load.data.lastScanUtcMs).toBe(111);
+  });
+
+  it('does not let an older success overwrite a newer success that was already applied', async () => {
+    let slow: (v: unknown) => void = () => undefined;
+    api.fetchScanFindings.mockReturnValueOnce(new Promise(r => { slow = r; }));
+    const older = refreshScanFindings();
+    api.fetchScanFindings.mockResolvedValueOnce({ kind: 'ok', data: { ...FIXTURE_FINDINGS, lastScanUtcMs: 222 } });
+    await refreshScanFindings(true);
+    slow({ kind: 'ok', data: { ...FIXTURE_FINDINGS, lastScanUtcMs: 1 } });
+    await older;
+    const load = getScanLoad();
+    expect(load.kind === 'ok' && load.data.lastScanUtcMs).toBe(222);
   });
 });

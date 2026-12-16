@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { setWingmanScanning } from '../../../../lib/wingmanActivity';
 import { fetchScanStatus, runScan } from '../../../../api/wingmanScan';
-import { getScanLoad, getScanLoadedHidden, refreshScanFindings, subscribeScanFindings, type ScanLoad } from './scanFindingsStore';
+import { subscribeReadFailure, getScanLoad, getScanLoadedHidden, refreshScanFindings, subscribeScanFindings, type ScanLoad } from './scanFindingsStore';
 
 export type { ScanLoad };
 
@@ -78,4 +78,11 @@ export function useScanRun(enabled: boolean, onDone: () => Promise<void>): ScanR
   }, []);
 
   return { running, progress, startFailed, start };
+}
+
+/** Runs `onFailed` when a read made after a write failed; the last good findings stay on screen meanwhile. */
+export function useReadFailureNotice(onFailed: () => void): void {
+  const ref = useRef(onFailed);
+  useEffect(() => { ref.current = onFailed; });
+  useEffect(() => subscribeReadFailure(() => ref.current()), []);
 }

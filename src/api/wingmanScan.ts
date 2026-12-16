@@ -142,8 +142,8 @@ export type ScanFindingsResult =
   | { kind: 'unavailable' }
   | { kind: 'failed' };
 
-async function getJson<T>(path: string): Promise<{ status: number; data: T | null }> {
-  const { response, status } = await authFetchWithStatus(path, { cache: 'no-store' });
+async function getJson<T>(path: string, signal?: AbortSignal): Promise<{ status: number; data: T | null }> {
+  const { response, status } = await authFetchWithStatus(path, { cache: 'no-store', signal });
   if (!response || !response.ok) return { status, data: null };
   try {
     return { status, data: (await response.json()) as T };
@@ -152,8 +152,9 @@ async function getJson<T>(path: string): Promise<{ status: number; data: T | nul
   }
 }
 
-export async function fetchScanFindings(): Promise<ScanFindingsResult> {
-  const { status, data } = await getJson<Partial<ScanFindings>>('/scan/findings');
+/** `signal` ends a direct read; the tunnel takes none, so callers also stop waiting on their own. */
+export async function fetchScanFindings(signal?: AbortSignal): Promise<ScanFindingsResult> {
+  const { status, data } = await getJson<Partial<ScanFindings>>('/scan/findings', signal);
   if (status === 404) return { kind: 'unavailable' };
   if (!data) return { kind: 'failed' };
   return {

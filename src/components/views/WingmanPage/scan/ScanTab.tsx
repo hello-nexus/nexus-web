@@ -30,7 +30,7 @@ import { useCleanupRun } from './useCleanupRun';
 import { clearScanIntent, peekScanIntent, readScanView, scrollParent, writeScanView } from './scanViewMemory';
 import { useMarkFindingsSeen } from './useMarkFindingsSeen';
 import { useVisitNew } from './useVisitNew';
-import { useScanFindings, useScanRun } from './useScanFindings';
+import { useReadFailureNotice, useScanFindings, useScanRun } from './useScanFindings';
 import styles from './Scan.module.scss';
 
 type ScanView = 'findings' | 'marked' | 'changes';
@@ -63,8 +63,9 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
   const { t, language } = useTranslation();
   const { monitoringTempUnit, dateFormat } = useUnitPrefs();
   const { push } = useToastSafe();
-  const { load, refresh, loadedHidden } = useScanFindings(serviceOnline);
-  const run = useScanRun(serviceOnline && load.kind === 'ok' && load.data.supported, refresh);
+  const { load, refresh, reload, loadedHidden } = useScanFindings(serviceOnline);
+  useReadFailureNotice(() => push({ title: t('wingman.scan.loadFailed') }));
+  const run = useScanRun(serviceOnline && load.kind === 'ok' && load.data.supported, reload);
   const [saved] = useState(readScanView);
   const [intent] = useState(peekScanIntent);
   const [view, setView] = useState<ScanView>(saved?.view ?? 'findings');
@@ -164,9 +165,9 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
   // An uninstaller the user is still working through: read the findings until the item is gone, and stop waiting after a while.
   useEffect(() => {
     if (waiting.size === 0) return;
-    const id = setInterval(() => { void refresh(); }, UNINSTALL_POLL_MS);
+    const id = setInterval(() => { void reload(); }, UNINSTALL_POLL_MS);
     return () => clearInterval(id);
-  }, [waiting.size, refresh]);
+  }, [waiting.size, reload]);
   useEffect(() => {
     if (waiting.size === 0 || !findings) return;
     const present = new Set(findings.items.filter(i => i.status === 'present').map(i => i.key));

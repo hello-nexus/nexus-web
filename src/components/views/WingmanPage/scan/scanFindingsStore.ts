@@ -37,20 +37,51 @@ export function subscribeScanFindings(listener: () => void): () => void {
 }
 
 let inflight: Promise<void> | null = null;
+let applied = 0;
+const failureListeners = new Set<() => void>();
+
+/** A read that has not answered by now is abandoned, so a hung request cannot hold the shared read open for good. */
+export const READ_TIMEOUT_MS = 20_000;
+
+/** Told when a read the user is waiting on (after a write) failed, while the last good copy stays on screen. */
+export function subscribeReadFailure(listener: () => void): () => void {
+  failureListeners.add(listener);
+  return () => { failureListeners.delete(listener); };
+}
+
+async function readWithTimeout(): Promise<ScanFindingsResult> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<ScanFindingsResult>(resolve => {
+    timer = setTimeout(() => { controller.abort(); resolve({ kind: 'failed' }); }, READ_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([fetchScanFindings(controller.signal), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
- * Reads the findings again for everyone. A read that left before a later one must not overwrite the newer data, and a
- * failed read keeps the last good copy: the failure shows only while there is no data yet. Background callers share the
- * read already under way; pass `fresh` after a write, which must not be answered by a read that began before it.
+ * Reads the findings again for everyone. A successful read is applied unless a newer successful one already was, so a
+ * slow read is never lost to a newer one that failed. A failed read keeps the last good copy: the failure shows as the
+ * error state only while there is no data yet, and a forced read (after a write) also tells the listeners. Background
+ * callers share the read already under way; pass `fresh` after a write, which must not be answered by one that began
+ * before it.
  */
 export function refreshScanFindings(fresh = false): Promise<void> {
   if (!fresh && inflight) return inflight;
   const mine = ++latest;
   const hidden = isHidden();
-  const run = (async () => {
-    const next = await fetchScanFindings();
-    if (mine !== latest) return;
-    if (next.kind === 'failed' && raw.kind === 'ok') return;
+  const run: Promise<void> = (async () => {
+    const next = await readWithTimeout();
+    if (next.kind === 'failed') {
+      if (raw.kind === 'ok') { if (fresh) failureListeners.forEach(l => l()); return; }
+      if (mine < latest) return;
+    } else {
+      if (mine < applied) return;
+      applied = mine;
+    }
     raw = next;
     loadedHidden = hidden;
     if (next.kind === 'ok' && optimistic.size > 0) {
@@ -59,10 +90,9 @@ export function refreshScanFindings(fresh = false): Promise<void> {
       if (kept.length !== optimistic.size) optimistic = new Set(kept);
     }
     publish();
-  })().finally(() => { if (inflight === tracked) inflight = null; });
-  const tracked = run;
-  inflight = tracked;
-  return tracked;
+  })().finally(() => { if (inflight === run) inflight = null; });
+  inflight = run;
+  return run;
 }
 
 export function addOptimisticSeen(keys: Iterable<string>): void {
@@ -82,6 +112,7 @@ export function resetScanFindingsStore(): void {
   loadedHidden = false;
   optimistic = new Set();
   latest += 1;
+  applied = 0;
   inflight = null;
   view = raw;
   listeners.forEach(l => l());
