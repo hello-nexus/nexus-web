@@ -132,6 +132,15 @@ describe('appAvailableForSurface', () => {
     expect(appAvailableForSurface(APP_REGISTRY.clock.meta, 'phone', { remote: true })).toBe(true);
   });
 
+  it('keeps the clipboard widget off the phone panel but on the dashboard', () => {
+    const { meta } = APP_REGISTRY.clipboard;
+    expect(meta.localOnly).toBe(true);
+    expect(appAvailableForSurface(meta, 'phone')).toBe(false);
+    expect(appAvailableForSurface(meta, 'phone', { remote: true })).toBe(false);
+    expect(appAvailableForSurface(meta, 'desktop', { remote: false })).toBe(true);
+    expect(getCatalogEntries().some(([type]) => type === 'clipboard')).toBe(true);
+  });
+
   it('exposes every widget on the desktop dashboard (pointer + every multi-widget size)', () => {
     // Desktop has a mouse (pointer-capable) and accepts every multi-widget
     // size, so every widget in the registry should be reachable from the

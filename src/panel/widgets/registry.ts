@@ -50,6 +50,7 @@ import { deckApp } from './deck';
 import { emojiApp } from './emoji';
 import { galleryApp } from './gallery';
 import { transferApp } from './transfer';
+import { clipboardApp } from './clipboard';
 import { cameraApp } from './camera';
 import { benchmarkApp } from './benchmark';
 import { homeAssistantApp } from './home-assistant';
@@ -90,6 +91,7 @@ export const APP_REGISTRY: Record<string, AppManifest> = {
   emoji:      emojiApp,
   gallery:    galleryApp,
   transfer:   transferApp,
+  clipboard:  clipboardApp,
   camera:     cameraApp,
   benchmark:  benchmarkApp,
   diagnostics: diagnosticsApp,
