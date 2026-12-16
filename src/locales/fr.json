@@ -195,7 +195,7 @@
   "assist.console.tryAgainButton": "Réessayer",
   "assist.console.unsupportedBody": "Ce navigateur ne prend pas en charge WebCrypto X25519 requis pour l assistance a distance.",
   "assist.console.unsupportedTitle": "Navigateur non pris en charge",
-  "assist.console.waitingPasskey": "En attente de votre confirmation par clé d’accès...",
+  "assist.console.waitingPasskey": "Connexion...",
   "assist.dashboard.bannerAriaLabel": "État de la session d'assistance à distance",
   "assist.dashboard.pcProofSelfReported": "Preuve PC : fabricant (auto-déclaré)",
   "assist.host.action.done": "Terminé",

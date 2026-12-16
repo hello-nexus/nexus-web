@@ -60,7 +60,8 @@ class AssistLiveMultiplexAdapter implements MultiplexTransport {
   constructor(transport: AssistTransportLike) {
     this.transport = transport;
     this.unsubLive = transport.onLiveMessage((plaintext) => {
-      if (this.closed || !this.onmessage) return;
+      // Lighting frames (first byte 0x02/0x03) share the live leg; useLightingFrames reads them.
+      if (this.closed || !this.onmessage || plaintext[0] === 0x02 || plaintext[0] === 0x03) return;
       const text = this.decoder.decode(plaintext);
       this.onmessage({ data: text } as MessageEvent);
     });

@@ -40,7 +40,8 @@ export type AssistUiFrameLike =
 export type AssistUiOutboundLike =
   | { readonly t: 'ui_nav'; readonly route: string }
   | { readonly t: 'ui_state'; readonly key: string; readonly value: string | null }
-  | { readonly t: 'ping'; readonly target: string; readonly dx: number; readonly dy: number };
+  | { readonly t: 'ping'; readonly target: string; readonly dx: number; readonly dy: number }
+  | { readonly t: 'lighting'; readonly on: boolean };
 
 export interface AssistTransportLike {
   readonly sessionId: string;

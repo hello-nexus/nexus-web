@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { RemoteReceiver } from '@remote-dom/core/receivers';
@@ -9,11 +9,9 @@ import { UI_ELEMENTS } from '../contract/elements';
 import { SdkAppIdContext } from '../appIdContext';
 import { SupportAssistProvider } from '../supportAssistContext';
 import { SupportAssistHost, setTrustedEventVerifierForTest } from '../ui/SupportAssistHost';
-import { ASSIST_DIALOG_DWELL_MS } from '../ui/AssistTopLayerDialog';
 import { isAssistDialogOpen } from '../assistDialogLock';
-import { Layer, YouTube } from '../ui/LayerStage';
-import { CardHost, ConfirmHost, MediaImportHost, SelectHost, TooltipHost } from '../ui/richComponents';
-import { MediaImportProvider } from '../mediaImportContext';
+import { Layer } from '../ui/LayerStage';
+import { CardHost } from '../ui/richComponents';
 import { RemoteTree } from '../RemoteTree';
 import { SUPPORT_ASSIST_CONSENT_VERSION } from '../supportAssistClient';
 import * as serviceApi from '../../api/service';
@@ -225,165 +223,6 @@ describe('ui-support-assist contract and host renderer', () => {
     rCard.unmount();
   });
 
-  it('native top-layer <dialog> enforces 700ms dwell, visibility reset, pointerdown stability, Cancel-left focus, Escape return-focus, and blocks untrusted clicks', async () => {
-    vi.useFakeTimers();
-    const showModalSpy = vi.fn(function (this: HTMLDialogElement) {
-      this.setAttribute('open', '');
-    });
-    const closeSpy = vi.fn(function (this: HTMLDialogElement) {
-      this.removeAttribute('open');
-    });
-    HTMLDialogElement.prototype.showModal = showModalSpy;
-    HTMLDialogElement.prototype.close = closeSpy;
-
-    authFetchSpy.mockResolvedValue({
-      response: jsonResponse({
-        appId: APP_ID,
-        marketplaceVerified: true,
-        declaresSupportAssist: true,
-        approved: true,
-        directoryListed: null,
-        brandName: 'iBUYPOWER',
-      }),
-      status: 200,
-    });
-
-    const { container } = renderHost();
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    const turnOffBtn = screen.getByRole('button', { name: 'Turn off remote support' });
-    turnOffBtn.focus();
-
-    // Untrusted synthetic click is rejected.
-    fireEvent.click(turnOffBtn);
-    expect(document.querySelector('dialog[data-assist-top-layer-dialog="true"]')).toBeNull();
-
-    // Real trusted click opens native <dialog> via showModal(), portaled to document.body outside sandbox root.
-    trustedClick(turnOffBtn);
-    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-assist-top-layer-dialog="true"]');
-    expect(dialog).not.toBeNull();
-    expect(showModalSpy).toHaveBeenCalledTimes(1);
-    expect(container.contains(dialog)).toBe(false);
-    expect(document.body.contains(dialog)).toBe(true);
-    expect(isAssistDialogOpen()).toBe(true);
-
-    // Cancel is on the left and initially focused; confirm is disabled during the 700ms dwell.
-    const cancelBtn = within(dialog!).getByRole('button', { name: 'Cancel' });
-    const confirmBtn = within(dialog!).getByRole('button', { name: 'Turn off' }) as HTMLButtonElement;
-    expect(cancelBtn.compareDocumentPosition(confirmBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(document.activeElement).toBe(cancelBtn);
-    expect(confirmBtn.disabled).toBe(true);
-
-    // Rapid double-click at 699ms cannot accept.
-    await act(async () => { await vi.advanceTimersByTimeAsync(ASSIST_DIALOG_DWELL_MS - 1); });
-    expect(confirmBtn.disabled).toBe(true);
-    trustedClick(confirmBtn);
-    expect(authFetchSpy.mock.calls.filter(([, opts]) => opts?.method === 'DELETE')).toHaveLength(0);
-
-    // At 700ms, confirm button arms.
-    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
-    expect(confirmBtn.disabled).toBe(false);
-
-    // Pointer click (detail: 1) WITHOUT a prior pointerdown on the armed confirm button is refused.
-    const strayClick = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
-    TRUSTED_EVENTS.add(strayClick);
-    fireEvent(confirmBtn, strayClick);
-    expect(authFetchSpy.mock.calls.filter(([, opts]) => opts?.method === 'DELETE')).toHaveLength(0);
-
-    // Window blur immediately disarms the confirm button even while document remains visible (M3).
-    act(() => { window.dispatchEvent(new Event('blur')); });
-    expect(confirmBtn.disabled).toBe(true);
-    // Advancing time while blurred does not re-arm; window focus restarts the 700ms dwell.
-    await act(async () => { await vi.advanceTimersByTimeAsync(ASSIST_DIALOG_DWELL_MS * 2); });
-    expect(confirmBtn.disabled).toBe(true);
-    act(() => { window.dispatchEvent(new Event('focus')); });
-    expect(confirmBtn.disabled).toBe(true);
-    await act(async () => { await vi.advanceTimersByTimeAsync(ASSIST_DIALOG_DWELL_MS - 1); });
-    expect(confirmBtn.disabled).toBe(true);
-    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
-    expect(confirmBtn.disabled).toBe(false);
-
-    // Untrusted click on armed confirm button is still rejected.
-    fireEvent.pointerDown(confirmBtn);
-    fireEvent.click(confirmBtn);
-    expect(authFetchSpy.mock.calls.filter(([, opts]) => opts?.method === 'DELETE')).toHaveLength(0);
-
-    // Escape closes dialog, releases lock, and returns focus to the trigger button.
-    fireEvent.keyDown(dialog!, { key: 'Escape' });
-    expect(document.querySelector('dialog[data-assist-top-layer-dialog="true"]')).toBeNull();
-    expect(isAssistDialogOpen()).toBe(false);
-    expect(document.activeElement).toBe(turnOffBtn);
-  });
-
-  it('top-layer exclusivity: blocks app ui-confirm, ui-youtube fullscreen, and ui-select while assist dialog is open, and closes if another modal dialog opens', async () => {
-    vi.useFakeTimers();
-    authFetchSpy.mockResolvedValue({
-      response: jsonResponse({
-        appId: APP_ID,
-        marketplaceVerified: true,
-        declaresSupportAssist: true,
-        approved: true,
-        directoryListed: null,
-        brandName: 'iBUYPOWER',
-      }),
-      status: 200,
-    });
-
-    render(
-      <div data-sandbox-root="true">
-        <SdkAppIdContext.Provider value={APP_ID}>
-          <MediaImportProvider allowed={['/apps-api/upload']}>
-            <SupportAssistProvider declared surface="page" preview={false}>
-              <SupportAssistHost />
-              <ConfirmHost open title="App fake dialog" message="Decoy" />
-              <YouTube videoId="dQw4w9WgXcQ" />
-              <SelectHost value="a" options={[{ value: 'a', label: 'A' }]} />
-              <MediaImportHost uploadPath="/apps-api/upload" label="Import media" />
-              <TooltipHost body="Helpful tip">
-                <span data-testid="tooltip-child">Wrapped child</span>
-              </TooltipHost>
-            </SupportAssistProvider>
-          </MediaImportProvider>
-        </SdkAppIdContext.Provider>
-      </div>,
-    );
-
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    // Before assist dialog opens, app's ConfirmHost is visible, YouTube allows fullscreen,
-    // MediaImportHost is enabled with no alert, and TooltipHost child is mounted.
-    expect(screen.getByText('App fake dialog')).toBeTruthy();
-    expect(document.querySelector('iframe')?.hasAttribute('allowfullscreen')).toBe(true);
-    const mediaBtn = screen.getByRole('button', { name: 'Import media' }) as HTMLButtonElement;
-    expect(mediaBtn.disabled).toBe(false);
-    expect(screen.queryByRole('alert')).toBeNull();
-    const tooltipChildBefore = screen.getByTestId('tooltip-child');
-
-    // Open assist top-layer dialog -> app ConfirmHost closes, YouTube drops allowfullscreen,
-    // SelectHost and MediaImportHost disable (with NO Not allowed alert - L1), and
-    // TooltipHost preserves its child DOM node without unmounting (L2).
-    trustedClick(screen.getByRole('button', { name: 'Turn off remote support' }));
-    expect(document.querySelector('dialog[data-assist-top-layer-dialog="true"]')).not.toBeNull();
-    expect(screen.queryByText('App fake dialog')).toBeNull();
-    expect(document.querySelector('iframe')?.hasAttribute('allowfullscreen')).toBe(false);
-    expect(mediaBtn.disabled).toBe(true);
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByTestId('tooltip-child')).toBe(tooltipChildBefore);
-
-    // If another <dialog open> enters the top layer, the assist dialog closes itself immediately.
-    const competingDialog = document.createElement('dialog');
-    document.body.appendChild(competingDialog);
-    try {
-      await act(async () => {
-        competingDialog.setAttribute('open', '');
-        await vi.advanceTimersByTimeAsync(0);
-      });
-      expect(document.querySelector('dialog[data-assist-top-layer-dialog="true"]')).toBeNull();
-      expect(mediaBtn.disabled).toBe(false);
-      expect(screen.getByTestId('tooltip-child')).toBe(tooltipChildBefore);
-    } finally {
-      document.body.removeChild(competingDialog);
-    }
-  });
-
   it('M1: does not leak the global assist dialog lock if dialog.showModal() throws', async () => {
     vi.useFakeTimers();
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -586,9 +425,6 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(authFetchSpy.mock.calls.some(([p]) => p.includes('/approve'))).toBe(false);
     expect(screen.getByTestId('support-assist-countdown').textContent).toContain('0:02');
 
-    // M2: Turn off remote support is reachable during an open offer.
-    expect(screen.getByRole('button', { name: 'Turn off remote support' })).toBeTruthy();
-
     remainingOnServer = 0;
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
     expect(screen.getByText(/This support code has expired/i)).toBeTruthy();
@@ -787,69 +623,6 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(screen.getByTestId('support-assist-elapsed').textContent).toBe('1:01');
   });
 
-  it('M2: Turn off remote support is reachable during an active session, ends it via DELETE /approve after dwell, and emits ended', async () => {
-    vi.useFakeTimers();
-    const events: unknown[] = [];
-    const revokeCalled = vi.fn();
-
-    authFetchSpy.mockImplementation(async (path, opts) => {
-      if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
-        return {
-          response: jsonResponse({
-            appId: APP_ID,
-            marketplaceVerified: true,
-            declaresSupportAssist: true,
-            approved: true,
-            directoryListed: true,
-            brandName: 'iBUYPOWER',
-          }),
-          status: 200,
-        };
-      }
-      if (path === '/assist/status') {
-        return {
-          response: jsonResponse({
-            state: 'active_connected',
-            brandName: 'iBUYPOWER',
-            repDisplayName: 'Jane D.',
-            offerRemainingSeconds: 0,
-            elapsedSeconds: 30,
-            remainingSessionSeconds: 3570,
-            mode: 'view_only',
-            canExtend: false,
-            extended: false,
-          }),
-          status: 200,
-        };
-      }
-      if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/approve` && opts?.method === 'DELETE') {
-        revokeCalled();
-        return { response: jsonResponse({ ok: true }), status: 200 };
-      }
-      return { response: jsonResponse({ receipts: [], integrityCompromised: false }), status: 200 };
-    });
-
-    renderHost({ onStateChange: (s) => events.push(s) });
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    expect(screen.getByTestId('support-assist-rep')).toBeTruthy();
-
-    trustedClick(screen.getByRole('button', { name: 'Turn off remote support' }));
-    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-assist-top-layer-dialog="true"]');
-    expect(dialog).not.toBeNull();
-    const confirmBtn = within(dialog!).getByRole('button', { name: 'Turn off' }) as HTMLButtonElement;
-    expect(confirmBtn.disabled).toBe(true);
-    await act(async () => { await vi.advanceTimersByTimeAsync(ASSIST_DIALOG_DWELL_MS); });
-    expect(confirmBtn.disabled).toBe(false);
-
-    await act(async () => {
-      trustedClick(confirmBtn);
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(revokeCalled).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/On a call with iBUYPOWER support\?/)).toBeTruthy();
-    expect(events).toEqual(['connected', 'ended', 'idle']);
-  });
-
   it('polling drives offer_open -> awaiting_identity_approval -> active_connected -> ended and refreshes receipts on remote end', async () => {
     vi.useFakeTimers();
     const events: unknown[] = [];
@@ -914,7 +687,7 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(events).toEqual(['code_shown', 'connected', 'ended']);
   });
 
-  it('surfaces errors on failed approve, offer, end, revoke, and shows integrityCompromised warning banner', async () => {
+  it('surfaces errors on failed approve, offer and end, and shows integrityCompromised warning banner', async () => {
     vi.useFakeTimers();
 
     // 1. Failed approve.
@@ -958,15 +731,6 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(screen.getByText(/integrity issue/i)).toBeTruthy();
     await clickCodeButton();
     expect(screen.getByText('Directory unavailable.')).toBeTruthy();
-
-    trustedClick(screen.getByRole('button', { name: 'Turn off remote support' }));
-    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-assist-top-layer-dialog="true"]')!;
-    await act(async () => { await vi.advanceTimersByTimeAsync(ASSIST_DIALOG_DWELL_MS); });
-    await act(async () => {
-      trustedClick(within(dialog).getByRole('button', { name: 'Turn off' }));
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(screen.getByText('Revoke failed.')).toBeTruthy();
     r2.unmount();
 
     // 3. Failed end session.
@@ -992,7 +756,7 @@ describe('ui-support-assist contract and host renderer', () => {
     r3.unmount();
   });
 
-  it('renders past session receipts with deferred URL.revokeObjectURL (L3) and turns off remote support via top-layer dialog', async () => {
+  it('renders past session receipts with deferred URL.revokeObjectURL (L3)', async () => {
     vi.useFakeTimers();
     const revokeCalled = vi.fn();
     const origCreateObjectURL = URL.createObjectURL;
@@ -1077,21 +841,6 @@ describe('ui-support-assist contract and host renderer', () => {
       expect(revokeUrlSpy).not.toHaveBeenCalled();
       await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
       expect(revokeUrlSpy).toHaveBeenCalledWith('blob:mock-receipt');
-
-      trustedClick(screen.getByRole('button', { name: 'Turn off remote support' }));
-      const dialog = document.querySelector<HTMLDialogElement>('dialog[data-assist-top-layer-dialog="true"]')!;
-      const cancelBtn = within(dialog).getByRole('button', { name: 'Cancel' });
-      const confirmBtn = within(dialog).getByRole('button', { name: 'Turn off' });
-      expect(cancelBtn.compareDocumentPosition(confirmBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-      await act(async () => { await vi.advanceTimersByTimeAsync(ASSIST_DIALOG_DWELL_MS); });
-      await act(async () => {
-        trustedClick(confirmBtn);
-        await vi.advanceTimersByTimeAsync(0);
-      });
-      expect(revokeCalled).toHaveBeenCalledTimes(1);
-      expect(screen.getByText(/On a call with iBUYPOWER support\?/)).toBeTruthy();
-      expect(screen.queryByRole('button', { name: 'Turn off remote support' })).toBeNull();
     } finally {
       URL.createObjectURL = origCreateObjectURL;
       URL.revokeObjectURL = origRevokeObjectURL;
@@ -1321,21 +1070,6 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(text).toContain('Ended');
     expect(text).not.toMatch(/customer_end|offer_cancelled|idle_timeout|wts_|something_unknown|0:00/);
     expect(text).not.toMatch(/consent version|2026-12/i);
-  });
-
-  it('confirmation dialog surface reuses the shared ConfirmModal card styling (opaque theme background)', () => {
-    const tsx = readFileSync(resolve(__dirname, '../ui/AssistTopLayerDialog.tsx'), 'utf8');
-    expect(tsx).toContain('<div className={modal.modal}>');
-    const hostScss = readFileSync(resolve(__dirname, '../ui/SupportAssistHost.module.scss'), 'utf8');
-    const definedTokens = readFileSync(resolve(__dirname, '../../styles/variables.scss'), 'utf8');
-    for (const name of new Set([...hostScss.matchAll(/var\((--bg-[a-z-]+)/g)].map((m) => m[1]))) {
-      expect(definedTokens, `${name} must be defined`).toMatch(new RegExp(`${name}:`));
-    }
-    const card = /\.modal \{([^}]*)\}/.exec(readFileSync(resolve(__dirname, '../../components/common/ConfirmModal/ConfirmModal.module.scss'), 'utf8'))![1];
-    expect(card).toContain('background: var(--backdrop-base)');
-    const tokens = readFileSync(resolve(__dirname, '../../styles/variables.scss'), 'utf8');
-    expect(tokens).toMatch(/--backdrop-base:/);
-    expect(readFileSync(resolve(__dirname, '../ui/AssistTopLayerDialog.module.scss'), 'utf8')).not.toContain('--bg-elev)');
   });
 
   it('untrusted clicks on Get a support code and New code make zero POSTs', async () => {

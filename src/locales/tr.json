@@ -195,7 +195,7 @@
   "assist.console.tryAgainButton": "Tekrar dene",
   "assist.console.unsupportedBody": "Bu tarayici Uzaktan Destek icin gereken WebCrypto X25519 ozelligini desteklemiyor.",
   "assist.console.unsupportedTitle": "Desteklenmeyen tarayici",
-  "assist.console.waitingPasskey": "Geçiş anahtarı onayınız bekleniyor...",
+  "assist.console.waitingPasskey": "Bağlanıyor...",
   "assist.dashboard.bannerAriaLabel": "Uzaktan Yardım oturumu durumu",
   "assist.dashboard.pcProofSelfReported": "PC kanıtı: üretici (kendi beyanı)",
   "assist.host.action.done": "Bitti",

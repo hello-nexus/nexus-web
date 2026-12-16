@@ -195,7 +195,7 @@
   "assist.console.tryAgainButton": "Zkusit znovu",
   "assist.console.unsupportedBody": "Tento prohlizec nepodporuje WebCrypto X25519 nutne pro vzdalenou pomoc.",
   "assist.console.unsupportedTitle": "Nepodporovany prohlizec",
-  "assist.console.waitingPasskey": "Čeká se na potvrzení přístupovým klíčem...",
+  "assist.console.waitingPasskey": "Připojování...",
   "assist.dashboard.bannerAriaLabel": "Stav relace vzdálené pomoci",
   "assist.dashboard.pcProofSelfReported": "Ověření PC: výrobce (nahlášeno počítačem)",
   "assist.host.action.done": "Hotovo",

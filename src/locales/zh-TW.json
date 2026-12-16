@@ -195,7 +195,7 @@
   "assist.console.tryAgainButton": "重試",
   "assist.console.unsupportedBody": "此瀏覽器不支援遠端協助所需的 WebCrypto X25519。",
   "assist.console.unsupportedTitle": "不支援的瀏覽器",
-  "assist.console.waitingPasskey": "正在等待您以通行金鑰確認...",
+  "assist.console.waitingPasskey": "正在連線...",
   "assist.dashboard.bannerAriaLabel": "遠端協助工作階段狀態",
   "assist.dashboard.pcProofSelfReported": "PC 證明：製造商（自行回報）",
   "assist.host.action.done": "完成",

@@ -195,7 +195,7 @@
   "assist.console.tryAgainButton": "Tentar novamente",
   "assist.console.unsupportedBody": "Este navegador nao suporta WebCrypto X25519 necessario para a Assistencia Remota.",
   "assist.console.unsupportedTitle": "Navegador nao suportado",
-  "assist.console.waitingPasskey": "A aguardar a sua confirmação com a passkey...",
+  "assist.console.waitingPasskey": "A ligar...",
   "assist.dashboard.bannerAriaLabel": "Estado da sessão de assistência remota",
   "assist.dashboard.pcProofSelfReported": "Comprovação do PC: fabricante (autodeclarado)",
   "assist.host.action.done": "Concluído",

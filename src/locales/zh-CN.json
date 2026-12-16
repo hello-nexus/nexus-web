@@ -195,7 +195,7 @@
   "assist.console.tryAgainButton": "重试",
   "assist.console.unsupportedBody": "此浏览器不支持远程协助所需的 WebCrypto X25519。",
   "assist.console.unsupportedTitle": "不支持的浏览器",
-  "assist.console.waitingPasskey": "正在等待您通过通行密钥确认...",
+  "assist.console.waitingPasskey": "正在连接...",
   "assist.dashboard.bannerAriaLabel": "远程协助会话状态",
   "assist.dashboard.pcProofSelfReported": "PC 证明：制造商（自行报告）",
   "assist.host.action.done": "完成",

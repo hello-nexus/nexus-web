@@ -195,7 +195,7 @@
   "assist.console.tryAgainButton": "もう一度試す",
   "assist.console.unsupportedBody": "このブラウザはリモートアシストに必要な WebCrypto X25519 に対応していません。",
   "assist.console.unsupportedTitle": "非対応のブラウザ",
-  "assist.console.waitingPasskey": "パスキーでの確認を待っています...",
+  "assist.console.waitingPasskey": "接続しています...",
   "assist.dashboard.bannerAriaLabel": "リモートアシストセッションの状態",
   "assist.dashboard.pcProofSelfReported": "PC証明: メーカー（自己申告）",
   "assist.host.action.done": "完了",

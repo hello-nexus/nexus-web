@@ -195,7 +195,7 @@
   "assist.console.tryAgainButton": "다시 시도",
   "assist.console.unsupportedBody": "이 브라우저는 원격 지원에 필요한 WebCrypto X25519를 지원하지 않습니다.",
   "assist.console.unsupportedTitle": "지원되지 않는 브라우저",
-  "assist.console.waitingPasskey": "패스키 확인을 기다리는 중...",
+  "assist.console.waitingPasskey": "연결 중...",
   "assist.dashboard.bannerAriaLabel": "원격 지원 세션 상태",
   "assist.dashboard.pcProofSelfReported": "PC 증명: 제조사(자체 보고)",
   "assist.host.action.done": "완료",

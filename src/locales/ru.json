@@ -195,7 +195,7 @@
   "assist.console.tryAgainButton": "Повторить",
   "assist.console.unsupportedBody": "Этот браузер не поддерживает WebCrypto X25519, необходимый для удаленной помощи.",
   "assist.console.unsupportedTitle": "Неподдерживаемый браузер",
-  "assist.console.waitingPasskey": "Ожидание подтверждения ключом доступа...",
+  "assist.console.waitingPasskey": "Подключение...",
   "assist.dashboard.bannerAriaLabel": "Состояние сеанса удаленной помощи",
   "assist.dashboard.pcProofSelfReported": "Подтверждение ПК: производитель (сообщено самим ПК)",
   "assist.host.action.done": "Готово",

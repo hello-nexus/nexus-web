@@ -195,7 +195,7 @@
   "assist.console.tryAgainButton": "Spróbuj ponownie",
   "assist.console.unsupportedBody": "Ta przegladarka nie obsluguje WebCrypto X25519 wymaganego przez zdalna pomoc.",
   "assist.console.unsupportedTitle": "Nieobslugiwana przegladarka",
-  "assist.console.waitingPasskey": "Oczekiwanie na potwierdzenie kluczem dostępu...",
+  "assist.console.waitingPasskey": "Łączenie...",
   "assist.dashboard.bannerAriaLabel": "Stan sesji pomocy zdalnej",
   "assist.dashboard.pcProofSelfReported": "Dowód PC: producent (zgłoszony samodzielnie)",
   "assist.host.action.done": "Gotowe",

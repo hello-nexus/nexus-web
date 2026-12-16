@@ -195,7 +195,7 @@
   "assist.console.tryAgainButton": "Opnieuw proberen",
   "assist.console.unsupportedBody": "Deze browser ondersteunt geen WebCrypto X25519 dat vereist is voor Remote Assist.",
   "assist.console.unsupportedTitle": "Niet-ondersteunde browser",
-  "assist.console.waitingPasskey": "Wachten op je bevestiging met passkey...",
+  "assist.console.waitingPasskey": "Verbinden...",
   "assist.dashboard.bannerAriaLabel": "Status van sessie voor hulp op afstand",
   "assist.dashboard.pcProofSelfReported": "PC-bewijs: fabrikant (zelf gerapporteerd)",
   "assist.host.action.done": "Klaar",
