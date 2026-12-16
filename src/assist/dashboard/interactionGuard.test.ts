@@ -100,6 +100,16 @@ describe('installAssistInteractionGuard', () => {
     // Blocked pointerdown and mousedown each dispatched outside-dismiss without unblocking mutatingBtn.
     expect(dismissSpy).toHaveBeenCalledTimes(2);
 
+    // touchstart on a non-control scroll container does NOT preventDefault (native panning works),
+    // while still stopping propagation to app handlers and dispatching outside-dismiss.
+    const touchStartScrollSpy = vi.fn();
+    scrollBox.addEventListener('touchstart', touchStartScrollSpy);
+    const touchStartScrollEv = new Event('touchstart', { bubbles: true, cancelable: true });
+    scrollBox.dispatchEvent(touchStartScrollEv);
+    expect(touchStartScrollEv.defaultPrevented).toBe(false);
+    expect(touchStartScrollSpy).not.toHaveBeenCalled();
+    expect(dismissSpy).toHaveBeenCalledTimes(3);
+
     // touchmove stays unblocked for touch scrolling.
     const touchMoveEv = new Event('touchmove', { bubbles: true, cancelable: true });
     scrollBox.dispatchEvent(touchMoveEv);

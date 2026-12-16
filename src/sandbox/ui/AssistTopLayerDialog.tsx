@@ -102,29 +102,37 @@ export function AssistTopLayerDialog({
       void document.exitFullscreen().catch(() => {});
     }
 
-    const releaseLock = acquireAssistDialogLock();
-
     if (typeof dialog.showModal === 'function') {
       if (!dialog.open) dialog.showModal();
     } else {
       dialog.setAttribute('open', '');
     }
 
+    const releaseLock = acquireAssistDialogLock();
+
     cancelRef.current?.focus();
 
     let dwellTimer = armWithDwell();
+
+    const disarm = () => {
+      window.clearTimeout(dwellTimer);
+      pointerDownOnConfirmRef.current = false;
+      setArmed(false);
+    };
 
     const resetDwell = () => {
       window.clearTimeout(dwellTimer);
       if (document.visibilityState === 'visible') {
         dwellTimer = armWithDwell();
       } else {
+        pointerDownOnConfirmRef.current = false;
         setArmed(false);
       }
     };
 
     const handleVisibility = () => resetDwell();
     const handleFocus = () => resetDwell();
+    const handleBlur = () => disarm();
 
     // If anything else reaches the top layer while we are open, close immediately.
     const closeIfCompeted = () => {
@@ -167,6 +175,7 @@ export function AssistTopLayerDialog({
 
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('focus', handleFocus);
+    window.addEventListener('blur', handleBlur);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     document.addEventListener('toggle', handlePopoverToggle, true);
 
@@ -174,6 +183,7 @@ export function AssistTopLayerDialog({
       window.clearTimeout(dwellTimer);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('blur', handleBlur);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       document.removeEventListener('toggle', handlePopoverToggle, true);
       observer?.disconnect();

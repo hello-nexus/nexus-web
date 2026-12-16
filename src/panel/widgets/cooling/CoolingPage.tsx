@@ -3,6 +3,7 @@ import { Ban, CheckCheck, ChevronsDownUp, ChevronsUpDown, Eye, EyeOff, Fan, Fold
 import { Button } from '../../../components/common/Button/Button';
 import { HoverTooltip } from '../../../components/common/HoverTooltip/HoverTooltip';
 import { usePersistentState, usePersistentIdSet } from '../../../hooks/usePersistentState';
+import { isAssistViewOnly } from '../../../api/assistTransport';
 import { pluralKey } from '../../../lib/pluralKey';
 import { Badge } from '../../../components/common/Badge/Badge';
 import { FanStripIndicators } from './page/FanStripIndicators';
@@ -1020,9 +1021,18 @@ export function CoolingPage({ serviceOnline, serviceState, connectionState, acti
   const [selectedFanIds, setSelectedFanIds] = usePersistentIdSet('nexus.cooling.selectedFans');
   // A view that threw (no WebGL, a failed chunk) falls back to the curves for this visit; choosing Airflow again retries.
   const [case3dFailed, setCase3dFailed] = useState(false);
-  const view3d = settings.coolingView3d && !case3dFailed;
+  // In view-only assist mode, keep 2D/3D switching local like LightingPage without calling updateUi.
+  const [assistView3d, setAssistView3d] = useState<boolean | null>(null);
+  const view3d = (isAssistViewOnly() && assistView3d !== null ? assistView3d : settings.coolingView3d) && !case3dFailed;
   useEffect(() => { if (view3d) setAirflowWanted(true); }, [view3d]);
-  const setView3d = useCallback((next: boolean) => { setCase3dFailed(false); updateUi({ coolingView3d: next }); }, [updateUi]);
+  const setView3d = useCallback((next: boolean) => {
+    setCase3dFailed(false);
+    if (isAssistViewOnly()) {
+      setAssistView3d(next);
+      return;
+    }
+    updateUi({ coolingView3d: next });
+  }, [updateUi]);
 
   // A device page's jump to one of its fans: select it once it is listed, which opens its curve.
   const fanIntentRef = useRef<string | null>(null);

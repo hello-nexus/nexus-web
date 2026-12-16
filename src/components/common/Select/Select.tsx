@@ -500,7 +500,8 @@ export function Select({
       close();
     };
     const onAssistDismiss = (e: Event) => {
-      const t = (e as CustomEvent<{ target?: Node | null }>).detail?.target ?? null;
+      const raw = (e as CustomEvent<{ target?: unknown }>).detail?.target;
+      const t = raw instanceof Node ? raw : null;
       if (t && (wrapperRef.current?.contains(t) || menuRef.current?.contains(t))) return;
       close();
     };

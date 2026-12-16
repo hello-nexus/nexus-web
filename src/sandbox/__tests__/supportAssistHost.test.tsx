@@ -12,7 +12,8 @@ import { SupportAssistHost, setTrustedEventVerifierForTest } from '../ui/Support
 import { ASSIST_DIALOG_DWELL_MS } from '../ui/AssistTopLayerDialog';
 import { isAssistDialogOpen } from '../assistDialogLock';
 import { Layer, YouTube } from '../ui/LayerStage';
-import { CardHost, ConfirmHost, SelectHost } from '../ui/richComponents';
+import { CardHost, ConfirmHost, MediaImportHost, SelectHost, TooltipHost } from '../ui/richComponents';
+import { MediaImportProvider } from '../mediaImportContext';
 import { RemoteTree } from '../RemoteTree';
 import { SUPPORT_ASSIST_CONSENT_VERSION } from '../supportAssistClient';
 import * as serviceApi from '../../api/service';
@@ -296,10 +297,17 @@ describe('ui-support-assist contract and host renderer', () => {
     fireEvent(confirmBtn, strayClick);
     expect(authFetchSpy.mock.calls.filter(([, opts]) => opts?.method === 'POST')).toHaveLength(0);
 
-    // Window focus resets dwell back to disabled until another 700ms elapses.
+    // Window blur immediately disarms the confirm button even while document remains visible (M3).
+    act(() => { window.dispatchEvent(new Event('blur')); });
+    expect(confirmBtn.disabled).toBe(true);
+    // Advancing time while blurred does not re-arm; window focus restarts the 700ms dwell.
+    await act(async () => { await vi.advanceTimersByTimeAsync(ASSIST_DIALOG_DWELL_MS * 2); });
+    expect(confirmBtn.disabled).toBe(true);
     act(() => { window.dispatchEvent(new Event('focus')); });
     expect(confirmBtn.disabled).toBe(true);
-    await act(async () => { await vi.advanceTimersByTimeAsync(ASSIST_DIALOG_DWELL_MS); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(ASSIST_DIALOG_DWELL_MS - 1); });
+    expect(confirmBtn.disabled).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
     expect(confirmBtn.disabled).toBe(false);
 
     // Untrusted click on armed confirm button is still rejected.
@@ -331,26 +339,42 @@ describe('ui-support-assist contract and host renderer', () => {
     render(
       <div data-sandbox-root="true">
         <SdkAppIdContext.Provider value={APP_ID}>
-          <SupportAssistProvider declared surface="page" preview={false}>
-            <SupportAssistHost />
-            <ConfirmHost open title="App fake dialog" message="Decoy" />
-            <YouTube videoId="dQw4w9WgXcQ" />
-            <SelectHost value="a" options={[{ value: 'a', label: 'A' }]} />
-          </SupportAssistProvider>
+          <MediaImportProvider allowed={['/apps-api/upload']}>
+            <SupportAssistProvider declared surface="page" preview={false}>
+              <SupportAssistHost />
+              <ConfirmHost open title="App fake dialog" message="Decoy" />
+              <YouTube videoId="dQw4w9WgXcQ" />
+              <SelectHost value="a" options={[{ value: 'a', label: 'A' }]} />
+              <MediaImportHost uploadPath="/apps-api/upload" label="Import media" />
+              <TooltipHost body="Helpful tip">
+                <span data-testid="tooltip-child">Wrapped child</span>
+              </TooltipHost>
+            </SupportAssistProvider>
+          </MediaImportProvider>
         </SdkAppIdContext.Provider>
       </div>,
     );
 
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    // Before assist dialog opens, app's ConfirmHost is visible and YouTube iframe allows fullscreen.
+    // Before assist dialog opens, app's ConfirmHost is visible, YouTube allows fullscreen,
+    // MediaImportHost is enabled with no alert, and TooltipHost child is mounted.
     expect(screen.getByText('App fake dialog')).toBeTruthy();
     expect(document.querySelector('iframe')?.hasAttribute('allowfullscreen')).toBe(true);
+    const mediaBtn = screen.getByRole('button', { name: 'Import media' }) as HTMLButtonElement;
+    expect(mediaBtn.disabled).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+    const tooltipChildBefore = screen.getByTestId('tooltip-child');
 
-    // Open assist top-layer dialog -> app ConfirmHost closes, YouTube drops allowfullscreen, SelectHost disables.
+    // Open assist top-layer dialog -> app ConfirmHost closes, YouTube drops allowfullscreen,
+    // SelectHost and MediaImportHost disable (with NO Not allowed alert - L1), and
+    // TooltipHost preserves its child DOM node without unmounting (L2).
     trustedClick(screen.getByRole('button', { name: 'Show code' }));
     expect(document.querySelector('dialog[data-assist-top-layer-dialog="true"]')).not.toBeNull();
     expect(screen.queryByText('App fake dialog')).toBeNull();
     expect(document.querySelector('iframe')?.hasAttribute('allowfullscreen')).toBe(false);
+    expect(mediaBtn.disabled).toBe(true);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('tooltip-child')).toBe(tooltipChildBefore);
 
     // If another <dialog open> enters the top layer, the assist dialog closes itself immediately.
     const competingDialog = document.createElement('dialog');
@@ -361,8 +385,44 @@ describe('ui-support-assist contract and host renderer', () => {
         await vi.advanceTimersByTimeAsync(0);
       });
       expect(document.querySelector('dialog[data-assist-top-layer-dialog="true"]')).toBeNull();
+      expect(mediaBtn.disabled).toBe(false);
+      expect(screen.getByTestId('tooltip-child')).toBe(tooltipChildBefore);
     } finally {
       document.body.removeChild(competingDialog);
+    }
+  });
+
+  it('M1: does not leak the global assist dialog lock if dialog.showModal() throws', async () => {
+    vi.useFakeTimers();
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const origShowModal = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.showModal = function throwingShowModal() {
+      throw new DOMException('InvalidStateError', 'InvalidStateError');
+    };
+    try {
+      authFetchSpy.mockResolvedValue({
+        response: jsonResponse({
+          appId: APP_ID,
+          marketplaceVerified: true,
+          declaresSupportAssist: true,
+          approved: false,
+          directoryListed: null,
+          brandName: 'iBUYPOWER',
+        }),
+        status: 200,
+      });
+
+      renderHost();
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(isAssistDialogOpen()).toBe(false);
+
+      expect(() => {
+        trustedClick(screen.getByRole('button', { name: 'Show code' }));
+      }).toThrow();
+      expect(isAssistDialogOpen()).toBe(false);
+    } finally {
+      HTMLDialogElement.prototype.showModal = origShowModal;
+      consoleErrorSpy.mockRestore();
     }
   });
 

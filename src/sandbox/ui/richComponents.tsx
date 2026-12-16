@@ -257,12 +257,13 @@ export function MediaImportHost(p: HostProps) {
   const assistDialogOpen = useAssistDialogOpen();
   const allowlist = useMediaImportAllowlist();
   const uploadPath = str(p.uploadPath);
-  const allowed = !!uploadPath && allowlist.includes(uploadPath) && !assistDialogOpen;
+  const allowed = !!uploadPath && allowlist.includes(uploadPath);
 
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [cropState, setCropState] = useState<{ src: string; file: File } | null>(null);
   const [busy, setBusy] = useState(false);
   const [phase, setPhase] = useState<'idle' | 'cropping' | 'uploading'>('idle');
+  const disabled = busy || !allowed || assistDialogOpen;
 
   const label = str(p.label) ?? t('sdk.mediaimport.choose');
   const accept = str(p.accept) ?? 'video/*';
@@ -343,8 +344,8 @@ export function MediaImportHost(p: HostProps) {
     border: '1px solid var(--border, rgba(255,255,255,0.12))',
     background: 'var(--surface, rgba(255,255,255,0.06))',
     color: allowed ? 'var(--text, currentColor)' : 'var(--text-faded, rgba(255,255,255,0.35))',
-    opacity: (busy || !allowed) ? 0.5 : 1,
-    cursor: (busy || !allowed) ? 'default' : 'pointer',
+    opacity: disabled ? 0.5 : 1,
+    cursor: disabled ? 'default' : 'pointer',
     font: 'inherit', fontWeight: 600, lineHeight: 1,
   };
 
@@ -354,7 +355,7 @@ export function MediaImportHost(p: HostProps) {
 
   return (
     <>
-      {cropState && aspect !== undefined && (
+      {!assistDialogOpen && cropState && aspect !== undefined && (
         <MediaCropper
           src={cropState.src}
           kind={cropState.file.type.startsWith('video/') ? 'video' : 'image'}
@@ -368,9 +369,9 @@ export function MediaImportHost(p: HostProps) {
         <button
           type="button"
           style={buttonStyle}
-          disabled={busy || !allowed}
+          disabled={disabled}
           aria-busy={busy}
-          onClick={allowed && !busy ? () => fileRef.current?.click() : undefined}
+          onClick={!disabled ? () => fileRef.current?.click() : undefined}
         >
           {statusText ?? label}
         </button>
@@ -477,11 +478,8 @@ export function TooltipHost(p: HostProps) {
   const assistDialogOpen = useAssistDialogOpen();
   const rawSide = str(p.side);
   const side = rawSide === 'top' || rawSide === 'bottom' || rawSide === 'left' || rawSide === 'right' ? rawSide : undefined;
-  if (assistDialogOpen) {
-    return <span style={{ display: 'inline-flex', minWidth: 0 }}>{p.children}</span>;
-  }
   return (
-    <HoverTooltip title={str(p.title)} body={str(p.body) ?? ''} side={side}>
+    <HoverTooltip title={assistDialogOpen ? undefined : str(p.title)} body={assistDialogOpen ? '' : (str(p.body) ?? '')} side={side}>
       <span style={{ display: 'inline-flex', minWidth: 0 }}>{p.children}</span>
     </HoverTooltip>
   );

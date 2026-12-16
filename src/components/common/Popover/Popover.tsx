@@ -167,7 +167,8 @@ export function Popover({
       if (onClose(e) !== false) e.preventDefault();
     };
     const onAssistDismiss = (e: Event) => {
-      const target = (e as CustomEvent<{ target?: Node | null }>).detail?.target ?? null;
+      const raw = (e as CustomEvent<{ target?: unknown }>).detail?.target;
+      const target = raw instanceof Node ? raw : null;
       const inAnchor = target ? (anchorRef.current?.contains(target) ?? false) : false;
       const inPopover = target ? (popoverRef.current?.contains(target) ?? false) : false;
       if (!inAnchor && !inPopover) onClose(e);

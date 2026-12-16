@@ -13,10 +13,12 @@
 // keys so global shortcuts (Cmd/Ctrl+K, /, Cmd/Ctrl+Z) never fire.
 //
 // Hover and tooltips (pointermove, pointerenter, pointerleave, mouseover,
-// mouseout), touch scrolling (touchmove), and container wheel scrolling remain
-// functional. Blocked pointerdown/mousedown events dispatch a synthetic
-// `nexus:assist-outside-dismiss` event on `document` so open read-only menus and
-// popovers can close without unblocking the underlying control.
+// mouseout), touch scrolling (touchmove, plus non-prevented touchstart on
+// non-control containers so native panning works), and container wheel
+// scrolling remain functional. Blocked pointerdown/mousedown/touchstart events
+// dispatch a synthetic `nexus:assist-outside-dismiss` event on `document` so
+// open read-only menus and popovers can close without unblocking the
+// underlying control.
 
 export const ASSIST_ALLOW_ATTR = 'data-assist-allow';
 export const ASSIST_ALLOW_SELF_ATTR = 'data-assist-allow-self';
@@ -108,6 +110,12 @@ export function installAssistInteractionGuard(
     if (isAllowedTarget(e.target)) return;
     if (e.type === 'mousedown' || e.type === 'pointerdown') {
       document.dispatchEvent(new CustomEvent(ASSIST_OUTSIDE_DISMISS_EVENT, { detail: { target: e.target } }));
+    }
+    if (e.type === 'touchstart' && !isControlElement(targetElement(e.target))) {
+      document.dispatchEvent(new CustomEvent(ASSIST_OUTSIDE_DISMISS_EVENT, { detail: { target: e.target } }));
+      e.stopImmediatePropagation();
+      e.stopPropagation();
+      return;
     }
     blockEvent(e);
   };

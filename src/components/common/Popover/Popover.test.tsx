@@ -112,4 +112,23 @@ describe('Popover', () => {
     rerender(<Probe />);
     expect(seen).toEqual(['']);
   });
+
+  it('closes without throwing when nexus:assist-outside-dismiss carries a non-Node target', () => {
+    const onClose = vi.fn();
+    function Probe() {
+      const anchor = useRef<HTMLDivElement>(null);
+      return (
+        <div ref={anchor}>
+          <Popover open onClose={onClose} anchorRef={anchor} ariaLabel="picker">
+            body
+          </Popover>
+        </div>
+      );
+    }
+    render(<Probe />);
+    expect(() => {
+      document.dispatchEvent(new CustomEvent('nexus:assist-outside-dismiss', { detail: { target: {} } }));
+    }).not.toThrow();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

@@ -14,8 +14,8 @@ const ATLAS = 'data:image/webp;base64,UklGRhYAAABXRUJQ';
 
 function sprite(props: Record<string, unknown>) {
   // x/y default in: an unpositioned sprite deliberately renders nothing.
-  const { container } = render(<Sprite src={ATLAS} x={0} y={0} {...props} />);
-  return container.firstElementChild as HTMLElement | null;
+  const { container } = render(<Layer><Sprite src={ATLAS} x={0} y={0} {...props} /></Layer>);
+  return container.firstElementChild?.firstElementChild as HTMLElement | null;
 }
 
 describe('ui-sprite', () => {
@@ -54,9 +54,9 @@ describe('ui-sprite', () => {
     });
     try {
       const next = 'data:image/png;base64,iVBORw0KGgo';
-      const { container, rerender } = render(<Sprite src={ATLAS} x={0} y={0} cw={16} ch={16} cols={4} frame={1} scale={2} />);
-      rerender(<Sprite src={next} x={0} y={0} cw={24} ch={24} cols={2} frame={0} scale={2} />);
-      const el = () => container.firstElementChild as HTMLElement;
+      const { container, rerender } = render(<Layer><Sprite src={ATLAS} x={0} y={0} cw={16} ch={16} cols={4} frame={1} scale={2} /></Layer>);
+      rerender(<Layer><Sprite src={next} x={0} y={0} cw={24} ch={24} cols={2} frame={0} scale={2} /></Layer>);
+      const el = () => container.firstElementChild?.firstElementChild as HTMLElement;
       // The old image keeps the whole cell it was drawn with: box, atlas size and offset.
       expect(el().style.backgroundImage).toContain(ATLAS);
       expect([el().style.width, el().style.backgroundSize, el().style.backgroundPosition]).toEqual(['32px', '128px', '-32px 0px']);
@@ -74,10 +74,10 @@ describe('ui-sprite', () => {
       configurable: true, value: () => new Promise<void>(() => {}),
     });
     try {
-      const { container, rerender } = render(<Sprite src={ATLAS} x={0} y={0} />);
-      const el = () => container.firstElementChild as HTMLElement;
+      const { container, rerender } = render(<Layer><Sprite src={ATLAS} x={0} y={0} /></Layer>);
+      const el = () => container.firstElementChild?.firstElementChild as HTMLElement;
       for (let i = 0; i < 10; i++) {
-        rerender(<Sprite src={`data:image/png;base64,QUFB${i}`} x={0} y={0} />);
+        rerender(<Layer><Sprite src={`data:image/png;base64,QUFB${i}`} x={0} y={0} /></Layer>);
         act(() => { vi.advanceTimersByTime(100); });
       }
       expect(el().style.backgroundImage).not.toContain(ATLAS);
@@ -93,19 +93,24 @@ describe('ui-sprite', () => {
   });
 
   it('renders nothing for a src that is not an allowed scheme', () => {
-    const { container } = render(<Sprite src="http://evil.test/a.png" x={0} y={0} />);
-    expect(container.firstElementChild).toBeNull();
+    const { container } = render(<Layer><Sprite src="http://evil.test/a.png" x={0} y={0} /></Layer>);
+    expect(container.firstElementChild?.firstElementChild).toBeNull();
   });
 
   it('does not paint before it has a position, so a new sprite cannot flash at the origin', () => {
-    const { container } = render(<Sprite src={ATLAS} frame={3} cols={12} />);
-    expect(container.firstElementChild).toBeNull();
+    const { container } = render(<Layer><Sprite src={ATLAS} frame={3} cols={12} /></Layer>);
+    expect(container.firstElementChild?.firstElementChild).toBeNull();
   });
 
   it('paints at the origin when the origin is what the author asked for', () => {
-    const { container } = render(<Sprite src={ATLAS} x={0} y={0} />);
-    const el = container.firstElementChild as HTMLElement;
+    const { container } = render(<Layer><Sprite src={ATLAS} x={0} y={0} /></Layer>);
+    const el = container.firstElementChild?.firstElementChild as HTMLElement;
     expect(el.style.transform).toBe('translate3d(0px, 0px, 0)');
+  });
+
+  it('renders nothing when placed outside a Layer stage', () => {
+    const { container } = render(<Sprite src={ATLAS} x={0} y={0} z={99999} />);
+    expect(container.firstElementChild).toBeNull();
   });
 
   it('rejects a src that could break out of the CSS url() token', () => {
@@ -116,8 +121,8 @@ describe('ui-sprite', () => {
       'data:image/png;base64,AA\\22 ',
       'data:image/png;base64,AA B',
     ]) {
-      const { container } = render(<Sprite src={bad} x={0} y={0} />);
-      expect(container.firstElementChild, bad).toBeNull();
+      const { container } = render(<Layer><Sprite src={bad} x={0} y={0} /></Layer>);
+      expect(container.firstElementChild?.firstElementChild, bad).toBeNull();
       cleanup();
     }
   });

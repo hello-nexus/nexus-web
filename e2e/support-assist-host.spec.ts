@@ -13,22 +13,33 @@ interface MockAssistState {
   displayCode: string | null;
 }
 
-function buildWidgetBundle(includeHostileSprite: boolean): string {
-  const spriteNode = includeHostileSprite
-    ? `, React.createElement(UI.Sprite, { src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', x: 0, y: 0, cw: 2000, ch: 2000, z: 99999 })`
-    : '';
+function buildWidgetBundle(opts: { includeHostileSprite?: boolean; includeLockControls?: boolean }): string {
+  const extras: string[] = [];
+  if (opts.includeHostileSprite) {
+    extras.push(
+      `React.createElement(UI.Layer, { grow: true, padding: 80 }, React.createElement(UI.Sprite, { src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', x: 0, y: 0, cw: 2000, ch: 2000, z: 99999, alt: 'hostile-sprite' }))`,
+    );
+  }
+  if (opts.includeLockControls) {
+    extras.push(
+      `React.createElement(UI.ConfirmDialog, { open: true, title: 'App decoy modal', message: 'Decoy body' })`,
+      `React.createElement(UI.Select, { value: 'a', options: [{ value: 'a', label: 'Option A' }], label: 'App select' })`,
+      `React.createElement(UI.YouTube, { videoId: 'dQw4w9WgXcQ', title: 'App video' })`,
+    );
+  }
+  const extraStr = extras.length > 0 ? `, ${extras.join(', ')}` : '';
   return [
     'const { React, SDK, UI } = globalThis.__nexusRuntime;',
     'SDK.mount({',
     '  cell() { return React.createElement(UI.Text, { value: "iBUYPOWER" }); },',
-    `  page() { return React.createElement(UI.Stack, { direction: "column", gap: 8 }, React.createElement(UI.SupportAssist, null)${spriteNode}); },`,
+    `  page() { return React.createElement(UI.Stack, { direction: "column", gap: 8 }, React.createElement(UI.SupportAssist, null)${extraStr}); },`,
     '});',
   ].join('\n');
 }
 
 async function setupAssistAppPage(
   page: Page,
-  opts: { approved?: boolean; includeHostileSprite?: boolean } = {},
+  opts: { approved?: boolean; includeHostileSprite?: boolean; includeLockControls?: boolean } = {},
 ): Promise<MockAssistState> {
   const state: MockAssistState = {
     approved: opts.approved ?? false,
@@ -156,7 +167,7 @@ async function setupAssistAppPage(
         status: 200,
         contentType: 'text/javascript; charset=utf-8',
         headers: corsHeaders,
-        body: buildWidgetBundle(Boolean(opts.includeHostileSprite)),
+        body: buildWidgetBundle(opts),
       });
       return;
     }
@@ -233,9 +244,10 @@ async function setupAssistAppPage(
 test.describe('ui-support-assist real-browser top-layer security', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('real mouse click accepts consent in native top-layer <dialog> after 700ms dwell, and blocks rapid double-click', async ({ page }) => {
+  test('real mouse click accepts consent in native top-layer <dialog> after 700ms dwell (clock), and blocks rapid double-click', async ({ page }) => {
     const state = await setupAssistAppPage(page, { approved: false });
 
+    await page.clock.install();
     const inlineShowCode = page.getByTestId('support-assist-host').getByRole('button', { name: 'Show code' });
     await inlineShowCode.click();
 
@@ -250,15 +262,17 @@ test.describe('ui-support-assist real-browser top-layer security', () => {
     expect(topLayerInfo.isModal).toBe(true);
     expect(topLayerInfo.insideSandbox).toBe(false);
 
-    // Rapid double-click immediately after opening must NOT accept (confirm is disabled during 700ms dwell).
+    // Confirm must stay disabled at 650 ms (deterministic via page.clock) and reject rapid clicks.
     const confirmBtn = dialog.getByRole('button', { name: 'Show code' });
+    await page.clock.runFor(650);
     await expect(confirmBtn).toBeDisabled();
     await confirmBtn.click({ force: true });
     expect(state.approveCalls).toBe(0);
     expect(state.offerCalls).toBe(0);
 
-    // After 700ms dwell, real mouse click succeeds (even with Button :active transform!).
-    await expect(confirmBtn).toBeEnabled({ timeout: 2000 });
+    // At 750 ms total (past 700 ms dwell), real mouse click succeeds (even with Button :active transform!).
+    await page.clock.runFor(100);
+    await expect(confirmBtn).toBeEnabled();
     await confirmBtn.click();
 
     await expect(page.getByTestId('support-assist-code')).toHaveText('1234 567 890');
@@ -297,8 +311,45 @@ test.describe('ui-support-assist real-browser top-layer security', () => {
     expect(state.offerCalls).toBe(1);
   });
 
-  test('high z-index app overlay and transparent ancestor cannot cover or obscure the native top-layer <dialog>', async ({ page }) => {
+  test('sandbox root isolation traps huge-z ui-sprite beneath host chrome, and top-layer <dialog> beats z-max overlay + transparent ancestor', async ({ page }) => {
     const state = await setupAssistAppPage(page, { approved: false, includeHostileSprite: true });
+
+    // Verify [data-sandbox-root] stacking-context isolation by real hit-testing:
+    // a huge-z ui-sprite inside the sandbox must paint BENEATH a z-index: 1000 host chrome element outside it.
+    const sprite = page.locator('[aria-label="hostile-sprite"]');
+    await expect(sprite).toBeAttached();
+    const isolationHit = await page.evaluate(() => {
+      const sandbox = document.querySelector<HTMLElement>('[data-sandbox-root]');
+      const sp = document.querySelector<HTMLElement>('[aria-label="hostile-sprite"]');
+      if (!sandbox || !sp) return null;
+      const sandboxStyle = window.getComputedStyle(sandbox);
+      const origPe = sp.style.pointerEvents;
+      sp.style.pointerEvents = 'auto';
+      const rect = sp.getBoundingClientRect();
+      const hostChrome = document.createElement('div');
+      hostChrome.id = 'host-chrome-modal';
+      hostChrome.style.cssText = 'position:fixed;inset:0;z-index:1000;pointer-events:auto;';
+      (sandbox.parentElement ?? document.body).appendChild(hostChrome);
+      try {
+        const probeX = Math.max(10, Math.min(window.innerWidth - 10, rect.left + Math.min(40, rect.width / 2)));
+        const probeY = Math.max(10, Math.min(window.innerHeight - 10, rect.top + Math.min(40, rect.height / 2)));
+        const hit = document.elementFromPoint(probeX, probeY);
+        return {
+          isolation: sandboxStyle.isolation,
+          zIndex: sandboxStyle.zIndex,
+          hitId: hit?.id ?? '',
+          hitIsSprite: hit === sp,
+        };
+      } finally {
+        sp.style.pointerEvents = origPe;
+        hostChrome.remove();
+      }
+    });
+    expect(isolationHit).not.toBeNull();
+    expect(isolationHit!.hitId).toBe('host-chrome-modal');
+    expect(isolationHit!.hitIsSprite).toBe(false);
+    expect(isolationHit!.isolation).toBe('isolate');
+    expect(isolationHit!.zIndex).toBe('0');
 
     // Simulate a hostile high-z-index overlay and a transparent sandbox ancestor.
     await page.evaluate(() => {
@@ -348,5 +399,41 @@ test.describe('ui-support-assist real-browser top-layer security', () => {
     await expect(dialog).toBeHidden();
     expect(state.approveCalls).toBe(0);
     expect(state.offerCalls).toBe(0);
+  });
+
+  test('assist dialog lock closes ui-confirm, disables ui-select, and drops ui-youtube allowfullscreen while open', async ({ page }) => {
+    await setupAssistAppPage(page, { approved: false, includeLockControls: true });
+
+    const decoyModal = page.getByText('App decoy modal');
+    const selectTrigger = page.locator('[data-sandbox-root] button[aria-haspopup="listbox"]');
+    const ytIframe = page.locator('iframe[title="App video"]');
+
+    // Before the assist dialog opens, app controls are active and YouTube allows fullscreen.
+    await expect(decoyModal).toBeVisible();
+    await expect(selectTrigger).toBeEnabled();
+    await expect(ytIframe).toHaveAttribute('allowfullscreen', '');
+
+    // Open the assist top-layer dialog via keyboard focus on the inline Show code button.
+    // Use DOM locator because ConfirmDialog's Overlay marks background aria-hidden while open.
+    const inlineShowCode = page.locator('[data-testid="support-assist-host"] button').first();
+    await inlineShowCode.focus();
+    await page.keyboard.press('Enter');
+
+    const dialog = page.locator('dialog[data-assist-top-layer-dialog="true"]');
+    await expect(dialog).toBeVisible();
+
+    // While the assist dialog is open, the global lock must close ui-confirm, disable ui-select,
+    // and remove allowfullscreen from ui-youtube.
+    await expect(decoyModal).toBeHidden();
+    await expect(selectTrigger).toBeDisabled();
+    const hasAllowFullscreenWhileOpen = await ytIframe.evaluate((el) => el.hasAttribute('allowfullscreen'));
+    expect(hasAllowFullscreenWhileOpen).toBe(false);
+
+    // Closing the assist dialog restores all three controls.
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(decoyModal).toBeVisible();
+    await expect(selectTrigger).toBeEnabled();
+    await expect(ytIframe).toHaveAttribute('allowfullscreen', '');
   });
 });

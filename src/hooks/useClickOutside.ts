@@ -21,7 +21,8 @@ export function useClickOutside<T extends HTMLElement>(
     };
     const onAssistDismiss = (e: Event) => {
       const el = ref.current;
-      const target = (e as CustomEvent<{ target?: Node | null }>).detail?.target ?? null;
+      const raw = (e as CustomEvent<{ target?: unknown }>).detail?.target;
+      const target = raw instanceof Node ? raw : null;
       if (el && (!target || !el.contains(target))) onClose();
     };
     document.addEventListener('mousedown', handler);

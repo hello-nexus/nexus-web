@@ -109,6 +109,7 @@ export interface AssistReceiptSummary {
   repDisplayName?: string | null;
   brandName?: string | null;
   consentVersion?: string | null;
+  exports?: AssistExportActivity[] | null;
 }
 
 export interface AssistReceiptList {

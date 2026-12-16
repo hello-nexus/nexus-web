@@ -20,6 +20,7 @@ import type { ButtonTone } from '../../components/common/Button/Button';
 import { UsageBar } from '../../components/common/UsageBar/UsageBar';
 import { Sparkline as NativeSparkline } from '../../components/common/Sparkline/Sparkline';
 import { ICON_TABLE } from './icons';
+import { useInLayerStage } from './LayerStage';
 import { alignValue, justifyValue, weightValue, textToneVar, toneVar, thumbInkVar, cssSize } from './tokens';
 import { useLongPress } from './useLongPress';
 import { useTranslation } from '../../lib/i18n';
@@ -489,7 +490,9 @@ function useDecodedSrc(src: string | undefined): string | undefined {
 }
 
 // One atlas cell painted at its final size (a scale transform lets the compositor smooth it), scaled about its centre.
+// Requires an enclosing `ui-layer` (StageContext), consistent with Manipulable.
 export function Sprite(p: HostProps) {
+  const inStage = useInLayerStage();
   const want = safeAtlasUrl(str(p.src));
   const shown = useDecodedSrc(want);
   const cw = num(p.cw) ?? 32;
@@ -499,7 +502,7 @@ export function Sprite(p: HostProps) {
   // While a new source decodes, the old one keeps the cell it was drawn with.
   const held = useRef({ cw, ch, cols, frame });
   if (shown === want) held.current = { cw, ch, cols, frame };
-  if (!want || !shown) return null;
+  if (!inStage || !want || !shown) return null;
   // A sprite is placed by transform, so one that has not received a position
   // yet would paint at the layer's origin for a frame - a visible flash in the
   // top-left corner whenever the worker inserts a new sprite. Draw nothing

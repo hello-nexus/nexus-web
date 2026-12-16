@@ -39,6 +39,10 @@ interface StageApi {
 
 const StageContext = createContext<StageApi | null>(null);
 
+export function useInLayerStage(): boolean {
+  return useContext(StageContext) !== null;
+}
+
 interface ActiveGesture {
   id: string;
   reg: Registration;
