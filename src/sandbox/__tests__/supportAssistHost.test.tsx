@@ -67,18 +67,10 @@ function trustedClick(el: Element, opts: { detail?: number } = {}): void {
   fireEvent(el, ev);
 }
 
-/** Opens the top-layer consent dialog, waits for the 700ms dwell, and confirms with a trusted click. */
-async function clickShowCodeAndConfirm(label = 'Show code'): Promise<void> {
-  const openBtn = screen.getByRole('button', { name: label });
-  trustedClick(openBtn);
-  const dialog = document.querySelector<HTMLDialogElement>('dialog[data-assist-top-layer-dialog="true"]');
-  expect(dialog).not.toBeNull();
-  const confirmBtn = within(dialog!).getByRole('button', { name: label });
-  expect((confirmBtn as HTMLButtonElement).disabled).toBe(true);
-  await act(async () => { await vi.advanceTimersByTimeAsync(ASSIST_DIALOG_DWELL_MS); });
-  expect((confirmBtn as HTMLButtonElement).disabled).toBe(false);
+/** Clicks the code button with a trusted click and flushes the offer request. */
+async function clickShowCodeAndConfirm(label = 'Get a support code'): Promise<void> {
   await act(async () => {
-    trustedClick(confirmBtn);
+    trustedClick(screen.getByRole('button', { name: label }));
     await vi.advanceTimersByTimeAsync(0);
   });
 }
@@ -249,7 +241,7 @@ describe('ui-support-assist contract and host renderer', () => {
         appId: APP_ID,
         marketplaceVerified: true,
         declaresSupportAssist: true,
-        approved: false,
+        approved: true,
         directoryListed: null,
         brandName: 'iBUYPOWER',
       }),
@@ -258,7 +250,7 @@ describe('ui-support-assist contract and host renderer', () => {
 
     const { container } = renderHost();
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    const showCodeBtn = screen.getByRole('button', { name: 'Show code' });
+    const showCodeBtn = screen.getByRole('button', { name: 'Turn off remote support' });
     showCodeBtn.focus();
 
     // Untrusted synthetic click is rejected.
@@ -276,7 +268,7 @@ describe('ui-support-assist contract and host renderer', () => {
 
     // Cancel is on the left and initially focused; confirm is disabled during the 700ms dwell.
     const cancelBtn = within(dialog!).getByRole('button', { name: 'Cancel' });
-    const confirmBtn = within(dialog!).getByRole('button', { name: 'Show code' }) as HTMLButtonElement;
+    const confirmBtn = within(dialog!).getByRole('button', { name: 'Turn off' }) as HTMLButtonElement;
     expect(cancelBtn.compareDocumentPosition(confirmBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.activeElement).toBe(cancelBtn);
     expect(confirmBtn.disabled).toBe(true);
@@ -285,7 +277,7 @@ describe('ui-support-assist contract and host renderer', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(ASSIST_DIALOG_DWELL_MS - 1); });
     expect(confirmBtn.disabled).toBe(true);
     trustedClick(confirmBtn);
-    expect(authFetchSpy.mock.calls.filter(([, opts]) => opts?.method === 'POST')).toHaveLength(0);
+    expect(authFetchSpy.mock.calls.filter(([, opts]) => opts?.method === 'DELETE')).toHaveLength(0);
 
     // At 700ms, confirm button arms.
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
@@ -295,7 +287,7 @@ describe('ui-support-assist contract and host renderer', () => {
     const strayClick = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
     TRUSTED_EVENTS.add(strayClick);
     fireEvent(confirmBtn, strayClick);
-    expect(authFetchSpy.mock.calls.filter(([, opts]) => opts?.method === 'POST')).toHaveLength(0);
+    expect(authFetchSpy.mock.calls.filter(([, opts]) => opts?.method === 'DELETE')).toHaveLength(0);
 
     // Window blur immediately disarms the confirm button even while document remains visible (M3).
     act(() => { window.dispatchEvent(new Event('blur')); });
@@ -313,7 +305,7 @@ describe('ui-support-assist contract and host renderer', () => {
     // Untrusted click on armed confirm button is still rejected.
     fireEvent.pointerDown(confirmBtn);
     fireEvent.click(confirmBtn);
-    expect(authFetchSpy.mock.calls.filter(([, opts]) => opts?.method === 'POST')).toHaveLength(0);
+    expect(authFetchSpy.mock.calls.filter(([, opts]) => opts?.method === 'DELETE')).toHaveLength(0);
 
     // Escape closes dialog, releases lock, and returns focus to the trigger button.
     fireEvent.keyDown(dialog!, { key: 'Escape' });
@@ -329,7 +321,7 @@ describe('ui-support-assist contract and host renderer', () => {
         appId: APP_ID,
         marketplaceVerified: true,
         declaresSupportAssist: true,
-        approved: false,
+        approved: true,
         directoryListed: null,
         brandName: 'iBUYPOWER',
       }),
@@ -368,7 +360,7 @@ describe('ui-support-assist contract and host renderer', () => {
     // Open assist top-layer dialog -> app ConfirmHost closes, YouTube drops allowfullscreen,
     // SelectHost and MediaImportHost disable (with NO Not allowed alert - L1), and
     // TooltipHost preserves its child DOM node without unmounting (L2).
-    trustedClick(screen.getByRole('button', { name: 'Show code' }));
+    trustedClick(screen.getByRole('button', { name: 'Turn off remote support' }));
     expect(document.querySelector('dialog[data-assist-top-layer-dialog="true"]')).not.toBeNull();
     expect(screen.queryByText('App fake dialog')).toBeNull();
     expect(document.querySelector('iframe')?.hasAttribute('allowfullscreen')).toBe(false);
@@ -405,7 +397,7 @@ describe('ui-support-assist contract and host renderer', () => {
           appId: APP_ID,
           marketplaceVerified: true,
           declaresSupportAssist: true,
-          approved: false,
+          approved: true,
           directoryListed: null,
           brandName: 'iBUYPOWER',
         }),
@@ -417,7 +409,7 @@ describe('ui-support-assist contract and host renderer', () => {
       expect(isAssistDialogOpen()).toBe(false);
 
       expect(() => {
-        trustedClick(screen.getByRole('button', { name: 'Show code' }));
+        trustedClick(screen.getByRole('button', { name: 'Turn off remote support' }));
       }).toThrow();
       expect(isAssistDialogOpen()).toBe(false);
     } finally {
@@ -452,7 +444,7 @@ describe('ui-support-assist contract and host renderer', () => {
       </div>,
     );
 
-    const btn = await screen.findByRole('button', { name: 'Show code' });
+    const btn = await screen.findByRole('button', { name: 'Get a support code' });
     fireEvent.pointerDown(btn);
     trustedClick(btn);
     expect(ancestorPointerDown).not.toHaveBeenCalled();
@@ -501,11 +493,15 @@ describe('ui-support-assist contract and host renderer', () => {
     renderHost({ onStateChange: (s) => events.push(s), extraProps: { autoStart: true, brandName: 'EvilCorp' } });
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
 
-    expect(screen.getByText(/Get remote help from iBUYPOWER/i)).toBeTruthy();
-    expect(screen.getByText(/Never: firmware, your files/i)).toBeTruthy();
-    expect(screen.getByText(new RegExp(SUPPORT_ASSIST_CONSENT_VERSION))).toBeTruthy();
-    expect(authFetchSpy.mock.calls.map((c) => c[0])).toEqual([`/assist/apps/${encodeURIComponent(APP_ID)}/status`]);
-    expect(events).toEqual([]);
+    expect(screen.getByText('Get help from iBUYPOWER')).toBeTruthy();
+    expect(screen.getByText('On a call with iBUYPOWER support? Show them a code so they can look at this PC.')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/consent version/i);
+    expect(document.body.textContent).not.toContain(SUPPORT_ASSIST_CONSENT_VERSION);
+    expect(screen.queryByText(/Never: firmware/i)).toBeNull();
+
+    expect(screen.getByText("Your support specialist can view this PC's Nexus. You approve before they connect.")).toBeTruthy();
+    expect(screen.getAllByRole('button').map((x) => x.textContent)).toEqual(['Get a support code']);
+    expect(document.querySelector('dialog[data-assist-top-layer-dialog="true"]')).toBeNull();
 
     await clickShowCodeAndConfirm();
 
@@ -584,7 +580,7 @@ describe('ui-support-assist contract and host renderer', () => {
 
     renderHost({ onStateChange: (s) => events.push(s) });
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    await clickShowCodeAndConfirm('Show code');
+    await clickShowCodeAndConfirm();
     expect(screen.getByTestId('support-assist-code').textContent).toBe('9999 111 222');
 
     expect(authFetchSpy.mock.calls.some(([p]) => p.includes('/approve'))).toBe(false);
@@ -604,7 +600,7 @@ describe('ui-support-assist contract and host renderer', () => {
       trustedClick(screen.getByRole('button', { name: 'Cancel' }));
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(screen.getByRole('button', { name: 'Show code' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Get a support code' })).toBeTruthy();
     expect(events).toEqual(['code_shown', 'idle']);
   });
 
@@ -850,7 +846,7 @@ describe('ui-support-assist contract and host renderer', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(revokeCalled).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/Selecting Show code enables remote support/i)).toBeTruthy();
+    expect(screen.getByText(/On a call with iBUYPOWER support\?/)).toBeTruthy();
     expect(events).toEqual(['connected', 'ended', 'idle']);
   });
 
@@ -1093,7 +1089,7 @@ describe('ui-support-assist contract and host renderer', () => {
         await vi.advanceTimersByTimeAsync(0);
       });
       expect(revokeCalled).toHaveBeenCalledTimes(1);
-      expect(screen.getByText(/Selecting Show code enables remote support/i)).toBeTruthy();
+      expect(screen.getByText(/On a call with iBUYPOWER support\?/)).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Turn off remote support' })).toBeNull();
     } finally {
       URL.createObjectURL = origCreateObjectURL;
@@ -1155,7 +1151,7 @@ describe('ui-support-assist contract and host renderer', () => {
     });
 
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    expect(screen.getByText(/Get remote help from iBUYPOWER/i)).toBeTruthy();
+    expect(screen.getByText('Get help from iBUYPOWER')).toBeTruthy();
     expect(screen.queryByText(/ForgedBrand/)).toBeNull();
     await clickShowCodeAndConfirm();
     expect(screen.getByTestId('support-assist-code').textContent).toBe('4444 555 666');
@@ -1258,5 +1254,79 @@ describe('ui-support-assist contract and host renderer', () => {
         expect(data[key].trim().length, `${file} empty ${key}`).toBeGreaterThan(0);
       }
     }
+  });
+
+  it('receipt rows show date and plain outcomes, never raw end reasons or consent versions', async () => {
+    vi.useFakeTimers();
+    const mk = (id: string, endReason: string, durationMs: number, isClosed = true) => ({
+      localSessionId: `00000000-0000-4000-8000-0000000000${id}`,
+      sessionId: `sess-${id}`,
+      isClosed,
+      startedAtUtcMs: 1700000000000,
+      endedAtUtcMs: 1700000000000 + durationMs,
+      entryCount: 1,
+      checkpointCount: 0,
+      endReason,
+      consentVersion: '2026-12-15-v1',
+    });
+    authFetchSpy.mockImplementation(async (path) => {
+      if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
+        return {
+          response: jsonResponse({
+            appId: APP_ID,
+            marketplaceVerified: true,
+            declaresSupportAssist: true,
+            approved: true,
+            directoryListed: true,
+            brandName: 'iBUYPOWER',
+          }),
+          status: 200,
+        };
+      }
+      if (path === '/assist/status') {
+        return { response: jsonResponse({ state: 'off', offerRemainingSeconds: 0, elapsedSeconds: 0, remainingSessionSeconds: 0, mode: 'view_only', canExtend: false, extended: false }), status: 200 };
+      }
+      if (path === '/assist/receipts') {
+        return {
+          response: jsonResponse({
+            receipts: [
+              mk('11', 'customer_end', 12 * 60000),
+              mk('12', 'offer_cancelled', 0),
+              mk('13', 'idle_timeout', 5 * 60000),
+              mk('14', 'wts_lock_session_2', 3 * 60000),
+              mk('15', 'something_unknown', 0),
+            ],
+            integrityCompromised: false,
+          }),
+          status: 200,
+        };
+      }
+      return { response: jsonResponse({ ok: false }, 404), status: 404 };
+    });
+
+    renderHost();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+    expect(screen.getByText('Past sessions')).toBeTruthy();
+    const rows = screen.getAllByTestId('support-assist-receipt');
+    expect(rows).toHaveLength(5);
+    const text = rows.map((r) => r.textContent ?? '').join('|');
+    expect(text).toContain('12 min');
+    expect(text).toContain('Cancelled');
+    expect(text).toContain('5 min, Timed out');
+    expect(text).toContain('3 min, PC locked or asleep');
+    expect(text).toContain('Ended');
+    expect(text).not.toMatch(/customer_end|offer_cancelled|idle_timeout|wts_|something_unknown|0:00/);
+    expect(text).not.toMatch(/consent version|2026-12/i);
+  });
+
+  it('confirmation dialog surface reuses the shared ConfirmModal card styling (opaque theme background)', () => {
+    const tsx = readFileSync(resolve(__dirname, '../ui/AssistTopLayerDialog.tsx'), 'utf8');
+    expect(tsx).toContain('<div className={modal.modal}>');
+    const card = /\.modal \{([^}]*)\}/.exec(readFileSync(resolve(__dirname, '../../components/common/ConfirmModal/ConfirmModal.module.scss'), 'utf8'))![1];
+    expect(card).toContain('background: var(--backdrop-base)');
+    const tokens = readFileSync(resolve(__dirname, '../../styles/variables.scss'), 'utf8');
+    expect(tokens).toMatch(/--backdrop-base:/);
+    expect(readFileSync(resolve(__dirname, '../ui/AssistTopLayerDialog.module.scss'), 'utf8')).not.toContain('--bg-elev)');
   });
 });

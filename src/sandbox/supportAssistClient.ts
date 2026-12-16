@@ -6,7 +6,7 @@
 import { authFetchWithStatus, fetchServiceBlobWithHeaders } from '../api/service';
 
 /** Version identifier for the PLAN 4.8 consent text sent with offers so receipts can record it. */
-export const SUPPORT_ASSIST_CONSENT_VERSION = '2026-12-15-v1';
+export const SUPPORT_ASSIST_CONSENT_VERSION = '2026-12-16-v1';
 
 /**
  * Per-app eligibility and approval snapshot from `GET /assist/apps/{appId}/status`.

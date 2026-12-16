@@ -7,12 +7,10 @@
 //   approval/offer control.
 // - Approvals (identity and session extension) are native prompts: this element
 //   only shows that a native prompt is waiting and never renders an approve button.
-// - Every sensitive action (consent acceptance, first-use capability approval,
-//   Show code / New code, and Turn off remote support) runs only inside a
-//   host-owned native `<dialog>` opened with `showModal()` (top layer, inert
-//   background, 700ms dwell, Cancel focused on left, Enter does not accept).
-//   Inline entry buttons only open the top-layer dialog and never perform
-//   sensitive actions directly.
+// - Get code / New code act only on a trusted click; the rep's incoming connection
+//   is decided in the native identity prompt.
+// - Turn off remote support runs only inside a host-owned native `<dialog>` opened
+//   with `showModal()` (top layer, inert background, dwell, Cancel focused on left).
 
 import {
   useCallback,
@@ -63,7 +61,6 @@ import { AssistTopLayerDialog } from './AssistTopLayerDialog';
 import styles from './SupportAssistHost.module.scss';
 
 type CoarseWorkerState = 'idle' | 'code_shown' | 'connected' | 'ended';
-type ConsentDialogMode = 'show_code' | 'new_code' | null;
 
 const STATUS_POLL_MS = 2000;
 const BLOB_REVOKE_DELAY_MS = 1000;
@@ -100,6 +97,42 @@ function formatDuration(totalSeconds: number): string {
   return `${mins}:${pad(secs)}`;
 }
 
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+const RECEIPT_REASON_KEYS: Record<string, string> = {
+  offer_cancelled: 'assist.host.receipts.outcome.cancelled',
+  offer_expired: 'assist.host.receipts.outcome.codeExpired',
+  offer_burned: 'assist.host.receipts.outcome.codeExpired',
+  session_limit_reached: 'assist.host.receipts.outcome.timedOut',
+  lease_expired: 'assist.host.receipts.outcome.timedOut',
+  idle_timeout: 'assist.host.receipts.outcome.timedOut',
+  app_capability_revoked: 'assist.host.receipts.outcome.turnedOff',
+  app_removed: 'assist.host.receipts.outcome.turnedOff',
+  power_suspend: 'assist.host.receipts.outcome.pcLocked',
+  service_stop: 'assist.host.receipts.outcome.nexusStopped',
+  service_update: 'assist.host.receipts.outcome.nexusStopped',
+};
+
+function receiptReasonKey(reason: string | null | undefined): string | null {
+  if (!reason) return null;
+  if (reason.startsWith('wts_')) return 'assist.host.receipts.outcome.pcLocked';
+  return RECEIPT_REASON_KEYS[reason] ?? null;
+}
+
+/** Plain-words outcome for a receipt row; never exposes the raw end reason. */
+function receiptOutcome(r: AssistReceiptSummary, t: Translate): string {
+  const key = receiptReasonKey(r.endReason);
+  const neverConnected = r.endReason?.startsWith('offer_') === true;
+  const seconds = r.endedAtUtcMs && r.startedAtUtcMs && r.endedAtUtcMs >= r.startedAtUtcMs
+    ? (r.endedAtUtcMs - r.startedAtUtcMs) / 1000
+    : 0;
+  const minutes = !neverConnected && seconds > 0
+    ? t('assist.host.receipts.minutes', { n: Math.max(1, Math.round(seconds / 60)) })
+    : null;
+  if (key) return [minutes, t(key)].filter(Boolean).join(', ');
+  return minutes ?? t('assist.host.receipts.outcome.ended');
+}
+
 function formatByteSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const kb = bytes / 1024;
@@ -107,7 +140,7 @@ function formatByteSize(bytes: number): string {
   return `${(kb / 1024).toFixed(1)} MB`;
 }
 
-function exportKindLabel(kind: string, t: (key: string, params?: Record<string, string | number>) => string): string {
+function exportKindLabel(kind: string, t: Translate): string {
   if (kind === 'support_bundle') return t('assist.host.export.supportBundle');
   if (kind === 'diagnostics_report') return t('assist.host.export.diagnosticsReport');
   return t('assist.host.export.generic');
@@ -165,7 +198,6 @@ export function SupportAssistHost(p: HostProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [extensionPendingLocal, setExtensionPendingLocal] = useState(false);
-  const [consentDialogMode, setConsentDialogMode] = useState<ConsentDialogMode>(null);
   const [revokeOpen, setRevokeOpen] = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
 
@@ -281,27 +313,20 @@ export function SupportAssistHost(p: HostProps) {
     return undefined;
   }, [renderable, approved, currentState]);
 
-  // Inline entry buttons only open the top-layer <dialog>; they perform no sensitive action.
-  const handleOpenConsentDialog = useCallback((mode: 'show_code' | 'new_code', e: ReactMouseEvent<HTMLButtonElement>) => {
+  // The click is the consent: the offer carries the consent version and the native identity prompt decides.
+  const handleGetCode = useCallback(async (mode: 'get_code' | 'new_code', e: ReactMouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    if (busy || !isTrustedClick(e)) return;
-    setError(null);
-    setConsentDialogMode(mode);
-  }, [busy]);
-
-  const handleConfirmConsentDialog = useCallback(async (e: ReactMouseEvent<HTMLButtonElement>) => {
     if (!isTrustedClick(e)) return;
-    if (!appId || !eligibility || busy || !consentDialogMode) return;
+    if (!appId || !eligibility || busy) return;
     setBusy(true);
     setError(null);
     try {
-      if (consentDialogMode === 'new_code') {
+      if (mode === 'new_code') {
         await cancelSupportAssistOffer();
       } else if (!eligibility.approved) {
         const approval = await approveSupportAssistApp(appId);
         if (!approval.ok) {
           setError(approval.error ?? t('assist.host.error.approveFailed'));
-          setConsentDialogMode(null);
           return;
         }
         setEligibility((prev) => (prev ? { ...prev, approved: true } : prev));
@@ -310,11 +335,9 @@ export function SupportAssistHost(p: HostProps) {
       const offer = await startSupportAssistOffer(appId, SUPPORT_ASSIST_CONSENT_VERSION);
       if (!offer.ok || !offer.displayCode) {
         setError(offer.error ?? t('assist.host.error.offerFailed'));
-        setConsentDialogMode(null);
         return;
       }
 
-      setConsentDialogMode(null);
       setEligibility((prev) => (prev ? {
         ...prev,
         approved: true,
@@ -342,7 +365,7 @@ export function SupportAssistHost(p: HostProps) {
     } finally {
       setBusy(false);
     }
-  }, [appId, eligibility, busy, consentDialogMode, syncStatus, t]);
+  }, [appId, eligibility, busy, syncStatus, t]);
 
   const handleCancelOffer = useCallback(async (e: ReactMouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -440,7 +463,6 @@ export function SupportAssistHost(p: HostProps) {
         return;
       }
       setRevokeOpen(false);
-      setConsentDialogMode(null);
       setExtensionPendingLocal(false);
       const wasActive = currentState === 'active_connected' || currentState === 'frozen_for_resumption';
       setEligibility((prev) => (prev ? { ...prev, approved: false } : prev));
@@ -503,17 +525,6 @@ export function SupportAssistHost(p: HostProps) {
   const heading = brandName
     ? t('assist.host.titleWithBrand', { brand: brandName })
     : t('assist.host.title');
-
-  const consentBullets = [
-    brandName
-      ? t('assist.host.consent.bullet1WithBrand', { brand: brandName })
-      : t('assist.host.consent.bullet1Generic'),
-    t('assist.host.consent.bullet2'),
-    t('assist.host.consent.bullet3'),
-    t('assist.host.consent.bullet4'),
-    t('assist.host.consent.bullet5'),
-    t('assist.host.consent.bullet6'),
-  ];
 
   const formatTimestamp = (utcMs: number): string => {
     if (!utcMs) return '';
@@ -584,18 +595,10 @@ export function SupportAssistHost(p: HostProps) {
           {/* Consent / idle screen */}
           {(!approved || currentState === 'off') && (
             <>
-              <ul className={styles.consentList}>
-                {consentBullets.map((bullet, idx) => <li key={idx}>{bullet}</li>)}
-              </ul>
-
-              {!approved && (
-                <Notice tone="info">
-                  {t('assist.host.approval.firstUseNotice')}
-                </Notice>
-              )}
-
-              <p className={styles.consentMeta}>
-                {t('assist.host.consent.version', { version: SUPPORT_ASSIST_CONSENT_VERSION })}
+              <p className={styles.intro}>
+                {brandName
+                  ? t('assist.host.introWithBrand', { brand: brandName })
+                  : t('assist.host.intro')}
               </p>
 
               <div className={styles.actions}>
@@ -604,12 +607,14 @@ export function SupportAssistHost(p: HostProps) {
                     type="button"
                     tone="accent"
                     disabled={busy}
-                    onClick={(e) => handleOpenConsentDialog('show_code', e)}
+                    onClick={(e) => { void handleGetCode('get_code', e); }}
                   >
-                    {t('assist.host.action.showCode')}
+                    {t('assist.host.action.getCode')}
                   </Button>
                 </div>
               </div>
+
+              <p className={styles.hint}>{t('assist.host.consent.hint')}</p>
             </>
           )}
 
@@ -642,7 +647,7 @@ export function SupportAssistHost(p: HostProps) {
                     tone={isOfferExpired ? 'accent' : 'neutral'}
                     icon={<RefreshCw size={14} aria-hidden="true" />}
                     disabled={busy}
-                    onClick={(e) => handleOpenConsentDialog('new_code', e)}
+                    onClick={(e) => { void handleGetCode('new_code', e); }}
                   >
                     {t('assist.host.action.newCode')}
                   </Button>
@@ -833,14 +838,7 @@ export function SupportAssistHost(p: HostProps) {
             {receiptList.receipts.length > 0 && (
               <div className={styles.receiptList}>
                 {receiptList.receipts.map((r) => {
-                  const durationSec = r.endedAtUtcMs && r.startedAtUtcMs && r.endedAtUtcMs >= r.startedAtUtcMs
-                    ? Math.round((r.endedAtUtcMs - r.startedAtUtcMs) / 1000)
-                    : null;
-                  const metaParts: string[] = [];
-                  if (durationSec !== null) metaParts.push(formatDuration(durationSec));
-                  if (r.repDisplayName) metaParts.push(r.repDisplayName);
-                  if (r.endReason) metaParts.push(r.endReason);
-                  if (r.consentVersion) metaParts.push(t('assist.host.consent.version', { version: r.consentVersion }));
+                  const outcome = receiptOutcome(r, t);
 
                   return (
                     <div key={r.localSessionId} className={styles.receiptRow} data-testid="support-assist-receipt">
@@ -848,11 +846,7 @@ export function SupportAssistHost(p: HostProps) {
                         <span className={`${styles.receiptPrimary} selectable`}>
                           {formatTimestamp(r.startedAtUtcMs) || r.sessionId}
                         </span>
-                        {metaParts.length > 0 && (
-                          <span className={`${styles.receiptMeta} selectable`}>
-                            {metaParts.join(', ')}
-                          </span>
-                        )}
+                        <span className={`${styles.receiptMeta} selectable`}>{outcome}</span>
                       </div>
                       <Button
                         type="button"
@@ -872,22 +866,6 @@ export function SupportAssistHost(p: HostProps) {
           </div>
         </Card>
       )}
-
-      {/* Host-owned native <dialog>.showModal() for consent acceptance / Show code / New code. */}
-      <AssistTopLayerDialog
-        open={consentDialogMode !== null}
-        title={heading}
-        message={approved ? t('assist.host.code.shareWarning') : t('assist.host.approval.firstUseNotice')}
-        bullets={consentBullets}
-        note={t('assist.host.consent.version', { version: SUPPORT_ASSIST_CONSENT_VERSION })}
-        confirmLabel={consentDialogMode === 'new_code' ? t('assist.host.action.newCode') : t('assist.host.action.showCode')}
-        cancelLabel={t('confirm.cancel')}
-        destructive={false}
-        confirmDisabled={busy}
-        cancelDisabled={busy}
-        onConfirm={(e) => { void handleConfirmConsentDialog(e); }}
-        onCancel={() => setConsentDialogMode(null)}
-      />
 
       {/* Host-owned native <dialog>.showModal() for Turn off remote support (Cancel left, 700ms dwell). */}
       <AssistTopLayerDialog

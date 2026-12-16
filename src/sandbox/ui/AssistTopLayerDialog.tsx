@@ -24,8 +24,8 @@ import {
 import { createPortal } from 'react-dom';
 import { acquireAssistDialogLock } from '../assistDialogLock';
 import { Button } from '../../components/common/Button/Button';
-import { Notice } from '../../components/common/Notice/Notice';
 import { useTranslation } from '../../lib/i18n';
+import modal from '../../components/common/ConfirmModal/ConfirmModal.module.scss';
 import styles from './AssistTopLayerDialog.module.scss';
 
 export const ASSIST_DIALOG_DWELL_MS = 700;
@@ -33,9 +33,7 @@ export const ASSIST_DIALOG_DWELL_MS = 700;
 export interface AssistTopLayerDialogProps {
   open: boolean;
   title: string;
-  message: string;
-  bullets?: readonly string[];
-  note?: string;
+  message?: string;
   confirmLabel: string;
   cancelLabel?: string;
   destructive?: boolean;
@@ -51,8 +49,6 @@ export function AssistTopLayerDialog({
   open,
   title,
   message,
-  bullets,
-  note,
   confirmLabel,
   cancelLabel,
   destructive = false,
@@ -232,18 +228,12 @@ export function AssistTopLayerDialog({
         }
       }}
     >
-      <div className={styles.surface}>
-        <h2 id={titleId} className={styles.title}>{title}</h2>
-        <div id={descId} className={styles.body}>
-          <p className={styles.message}>{message}</p>
-          {bullets && bullets.length > 0 && (
-            <ul className={styles.bullets}>
-              {bullets.map((b, i) => <li key={i}>{b}</li>)}
-            </ul>
-          )}
-          {note && <Notice tone="info" role="status">{note}</Notice>}
+      <div className={modal.modal}>
+        <h2 id={titleId} className={modal.title}>{title}</h2>
+        <div id={descId} className={modal.body}>
+          {message && <p className={modal.text}>{message}</p>}
         </div>
-        <div className={styles.actions}>
+        <div className={modal.actions}>
           <Button
             ref={cancelRef}
             type="button"
@@ -257,7 +247,7 @@ export function AssistTopLayerDialog({
           >
             {cancelLabel ?? t('confirm.cancel')}
           </Button>
-          <div className={styles.actionsEnd}>
+          <div className={modal.actionsEnd}>
             <Button
               ref={confirmRef}
               type="button"

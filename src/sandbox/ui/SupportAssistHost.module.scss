@@ -50,22 +50,18 @@
   gap: 0.4rem;
 }
 
-.consentList {
+.hint {
   margin: 0;
-  padding-left: 1.25rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
+  color: var(--text-dim);
+
+  @include text-caption;
+}
+
+.intro {
+  margin: 0;
   color: var(--text-dim);
 
   @include text-body;
-}
-
-.consentMeta {
-  margin: 0;
-  color: var(--text-faded);
-
-  @include text-caption;
 }
 
 .actions {
@@ -125,7 +121,7 @@
 }
 
 .statusLabel {
-  color: var(--text-faded);
+  color: var(--text-dim);
 
   @include text-label;
 }
@@ -166,7 +162,7 @@
 }
 
 .exportMeta {
-  color: var(--text-faded);
+  color: var(--text-dim);
 
   @include text-caption;
 }
