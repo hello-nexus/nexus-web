@@ -514,7 +514,7 @@ describe('ui-support-assist contract and host renderer', () => {
     const postCalls = authFetchSpy.mock.calls.filter(([, opts]) => opts?.method === 'POST');
     expect(postCalls[0][0]).toBe(`/assist/apps/${encodeURIComponent(APP_ID)}/approve`);
     expect(postCalls[1][0]).toBe('/assist/offers');
-    expect(JSON.parse(String(postCalls[1][1]?.body))).toEqual({
+    expect(postCalls[1][1]?.body).toEqual({
       appId: APP_ID,
       consentVersion: SUPPORT_ASSIST_CONSENT_VERSION,
     });

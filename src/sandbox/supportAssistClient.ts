@@ -169,8 +169,7 @@ export async function startSupportAssistOffer(
 ): Promise<AssistStartOfferResult> {
   const { response } = await authFetchWithStatus('/assist/offers', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ appId, consentVersion }),
+    body: { appId, consentVersion },
   });
   const data = await readJson<AssistStartOfferResult>(response);
   if (response?.ok && data?.ok) return data;
