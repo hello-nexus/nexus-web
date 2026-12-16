@@ -34,20 +34,19 @@ const topics = vi.hoisted(() => ({ handlers: new Map<string, (d: unknown) => voi
 vi.mock('../../../hooks/useMultiplexSocket', () => ({
   useTopicCallback: (topic: string, enabled: boolean, fn: (d: unknown) => void) => { if (enabled) topics.handlers.set(topic, fn); },
 }));
-const NAMES: Record<string, string> = { 'app:local.wingman.cpu': 'CPU', 'app:local.wingman.weather': 'Weather', 'app:local.wingman.big': 'Big' };
 // The shared Add a widget catalog is covered by its own suite; this stands in for its tiles, selection and slots.
 vi.mock('../../../panel/editor/PanelWidgetCatalog', () => ({
   PanelWidgetCatalog: ({ collection, selectedWidgetType, onAdd }: {
-    collection: { types: string[]; emptyLabel: string; action: React.ReactNode; selection?: React.ReactNode };
+    collection: { items: { type: string; name: string; badge?: string }[]; emptyLabel: string; action: React.ReactNode; selection?: React.ReactNode };
     selectedWidgetType?: string;
     onAdd: (type: string, size: string) => void;
   }) => (
     <div data-testid="catalog">
       {collection.action}
       {collection.selection}
-      {collection.types.length === 0 && <span>{collection.emptyLabel}</span>}
-      {collection.types.map(type => (
-        <button key={type} type="button" aria-pressed={selectedWidgetType === type} onClick={() => onAdd(type, '2x2')}>{NAMES[type] ?? type}</button>
+      {collection.items.length === 0 && <span>{collection.emptyLabel}</span>}
+      {collection.items.map(item => (
+        <button key={item.type} type="button" aria-pressed={selectedWidgetType === item.type} onClick={() => onAdd(item.type, '2x2')}>{item.name}{item.badge && <span data-testid="badge">{item.badge}</span>}</button>
       ))}
     </div>
   ),
@@ -254,10 +253,19 @@ describe('widget list rows', () => {
     render(<Harness />);
     await screen.findByText('Weather');
     expect(screen.getByRole('button', { name: 'CPU' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Weather' })).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(screen.getByRole('button', { name: 'Weather' }));
-    expect(screen.getByRole('button', { name: 'Weather' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /^Weather/ })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByRole('button', { name: /^Weather/ }));
+    expect(screen.getByRole('button', { name: /^Weather/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'CPU' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('hands the catalog every widget in the service order, with a waiting note on the ones whose access is pending', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([cpu, widget()]);
+    render(<Harness />);
+    await screen.findByText('Weather');
+    expect(screen.getByRole('button', { name: 'CPU' })).toBeInTheDocument();
+    expect(screen.getAllByTestId('badge').map(b => b.textContent)).toEqual(['wingman.widgets.waiting']);
+    expect(screen.getByTestId('badge').closest('button')).toHaveTextContent(/^Weather/);
   });
 
   it('puts the one + New control in the catalog header slot, and nowhere else', async () => {
@@ -281,7 +289,7 @@ describe('widget list rows', () => {
     const detail = document.querySelector('[data-widget-id]') as HTMLElement;
     expect(detail.dataset.widgetId).toBe('local.wingman.cpu');
     expect(within(detail).getByRole('button', { name: 'store.place.add' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Weather' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Weather/ }));
     expect((document.querySelector('[data-widget-id]') as HTMLElement).dataset.widgetId).toBe('local.wingman.weather');
   });
 });
@@ -302,7 +310,7 @@ describe('widgets workspace', () => {
     render(<Harness />);
     await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu 2x2 max=186'));
     const entries = screen.getAllByRole('button', { pressed: undefined }).filter(b => b.hasAttribute('aria-pressed'));
-    expect(entries.map(b => b.textContent)).toEqual(['CPU', 'Weather']);
+    expect(entries.map(b => b.textContent)).toEqual(['CPU', 'Weatherwingman.widgets.waiting']);
     expect(entries[0]).toHaveAttribute('aria-pressed', 'true');
     expect(probe.current?.changing?.id).toBe('local.wingman.cpu');
   });

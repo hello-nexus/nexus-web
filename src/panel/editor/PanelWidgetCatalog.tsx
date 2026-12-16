@@ -13,6 +13,7 @@ import { sizeToSpan } from '../engine/grid';
 import { catalogRowSizeForGlass } from './catalogTileAspect';
 import { PHONE_WIDGET_REFERENCE_CELL } from '../engine/panelGrid';
 import { appendWidget } from '../engine/panelLayoutOps';
+import { flowTiles } from './catalogFlow';
 import { getCatalogEntries, pickerSizeFor, sizesForSurface, appAvailableForSurface } from '../widgets/registry';
 import {
   getMarketplaceListing,
@@ -149,10 +150,12 @@ export interface PanelWidgetCatalogProps {
   // Recycles the catalog as a list of one set of widgets (the ones the user
   // made) instead of the add picker: only `types` show, in that order, at the
   // 2x2 size, with `action` where the size chips sit and `selection` under the
-  // search row for the tile picked via selectedWidgetType. A tile that fails to
-  // render stays blank rather than showing the crash report.
+  // search row for the tile picked via selectedWidgetType. Tiles keep the order
+  // given. A tile that fails to render, or whose widget the registry does not
+  // list, stays blank under its name rather than showing the crash report or
+  // vanishing; `badge` is a short note under a tile's name.
   collection?: {
-    types: readonly string[];
+    items: readonly { type: string; name: string; badge?: string }[];
     emptyLabel: string;
     action: ReactNode;
     selection?: ReactNode;
@@ -219,30 +222,27 @@ export function PanelWidgetCatalog({
   // Already-placed instances always render via lookupApp; listed apps
   // co-mingle in one grid - no separate section.
   const catalogEntries = catalogEntriesFor(surface, { remote, deviceTouch, forcedGrid, displayBound, genericDisplay, transposedTile });
-  const collectionEntries: CatalogEntry[] | null = collection
-    ? (() => {
-        const byType = new Map(getCatalogEntries());
-        return collection.types.flatMap(type => {
-          const def = byType.get(type);
-          return def ? [[type, def] as CatalogEntry] : [];
-        });
-      })()
-    : null;
+  const collectionDefs = new Map(getCatalogEntries());
+  const collectionItems = collection?.items ?? null;
+  const itemByType = new Map((collectionItems ?? []).map(item => [item.type, item]));
   const playlistOrder = playlist
     ? playlistDisplayOrder(playlist.order, catalogEntries.map(([type]) => type))
     : null;
   const entryByType = new Map(catalogEntries);
-  const entries: CatalogEntry[] = collectionEntries
-    ?? (playlistOrder
+  const entries: CatalogEntry[] = collectionItems
+    ? []
+    : playlistOrder
       ? playlistOrder.map(type => [type, entryByType.get(type)!] as CatalogEntry)
-      : catalogEntries);
+      : catalogEntries;
   const matchesSearch = (type: string, def: { meta: { i18nKey: string } }) => {
     if (!normalised) return true;
     const label = (t(def.meta.i18nKey) || type).toLowerCase();
     return label.includes(normalised) || type.toLowerCase().includes(normalised);
   };
   const visible = entries.filter(([type, def]) => matchesSearch(type, def));
-  const visibleCount = visible.length;
+  const visibleItems = (collectionItems ?? []).filter(item =>
+    !normalised || item.name.toLowerCase().includes(normalised) || item.type.toLowerCase().includes(normalised));
+  const visibleCount = collectionItems ? visibleItems.length : visible.length;
 
 
   // No search field on a keyboard-less surface (Y70 kiosk, Q-series): it
@@ -308,9 +308,8 @@ export function PanelWidgetCatalog({
   // (sole-size widgets and single-widget surfaces keep their shape).
   const pickSize = (meta: CatalogEntry[1]['meta']): PanelWidgetSize => {
     const sizes = sizesForSurface(meta, surface, deviceTouch, forcedGrid, transposedTile);
-    const browseSize = collection ? '2x2' : preferredSize;
-    if (!(meta.pickerSize && sizes.includes(meta.pickerSize)) && sizes.includes(browseSize)) {
-      return browseSize;
+    if (!(meta.pickerSize && sizes.includes(meta.pickerSize)) && sizes.includes(preferredSize)) {
+      return preferredSize;
     }
     return pickerSizeFor(meta, surface, deviceTouch, forcedGrid, transposedTile);
   };
@@ -336,7 +335,7 @@ export function PanelWidgetCatalog({
     return [...placed, ...ones];
   };
 
-  const defByType = new Map(entries);
+  const defByType = collectionItems ? collectionDefs : new Map(entries);
   // Each probe is a full placement scan, and only a handful of distinct sizes
   // ever reach it; cache per render so a search keystroke does not rescan.
   const fitCache = new Map<PanelWidgetSize, boolean>();
@@ -377,9 +376,26 @@ export function PanelWidgetCatalog({
     return id && isSideLoadedListing(getMarketplaceListing(id)) ? t('marketplace.sideLoaded', { name }) : name;
   };
 
-  const renderPacked = (items: CatalogEntry[]) =>
-    packEntries(items).map(w => {
+  // A collection keeps its order: 2x2 where the widget has it (else its own size), flowed rather than packed.
+  const placeCollection = (): PanelWidget[] => flowTiles(
+    visibleItems.map(({ type }) => {
+      const def = collectionDefs.get(type);
+      const size: PanelWidgetSize = def
+        ? (sizesForSurface(def.meta, surface, deviceTouch, forcedGrid, transposedTile).includes('2x2')
+          ? '2x2'
+          : pickerSizeFor(def.meta, surface, deviceTouch, forcedGrid, transposedTile))
+        : '2x2';
+      return { type, size };
+    }),
+    cols,
+  );
+
+  const renderPacked = (items: CatalogEntry[]) => renderCells(collectionItems ? placeCollection() : packEntries(items));
+
+  const renderCells = (placed: PanelWidget[]) =>
+    placed.map(w => {
       const def = defByType.get(w.type);
+      const item = itemByType.get(w.type);
       const alreadyPlaced = !!def?.meta.singleInstance && !!placedTypes?.includes(w.type);
       const addable = fits(w.size) && !alreadyPlaced;
       const cell = (drag?: CatalogCellDrag) => (
@@ -390,7 +406,8 @@ export function PanelWidgetCatalog({
           previewScope={previewScope}
           surface={surface}
           deviceTouch={deviceTouch}
-          label={catalogLabel(w.type, def)}
+          label={def || !item ? catalogLabel(w.type, def) : item.name}
+          badge={item?.badge}
           quietFailure={!!collection}
           selected={playlist ? playlist.enabled.includes(w.type) : selectedWidgetType === w.type}
           // Playlist toggles are not placements, so grid room and single-instance limits do not apply.

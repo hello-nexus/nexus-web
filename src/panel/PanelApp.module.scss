@@ -755,6 +755,12 @@
   flex: 0 0 auto;
 }
 
+.cellBadge {
+  text-align: center;
+  font-size: var(--type-small);
+  color: var(--warn);
+}
+
 // Add-widget catalog cell (PanelCatalogCell): same cell chrome as a live
 // widget, plus a click affordance. Hover/selected ring on the card only.
 // The catalog is click-to-add with inert previews (pointer-events:none on the

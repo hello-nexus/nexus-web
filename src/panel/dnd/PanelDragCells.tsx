@@ -607,6 +607,8 @@ export interface CatalogCellDrag {
   dragging: boolean;
 }
 
+const BlankPreview = () => null;
+
 export function PanelCatalogCell({
   widget,
   surface,
@@ -625,10 +627,13 @@ export function PanelCatalogCell({
   previewScope,
   detached = false,
   quietFailure = false,
+  badge,
 }: {
   widget: PanelWidget;
   /** A widget that fails to render leaves an empty tile instead of the crash report, for a small thumbnail. */
   quietFailure?: boolean;
+  /** A short note under the name, for a collection whose tiles need one. */
+  badge?: string;
   /** Runs the widget for real (live data, working controls) but attached to no placement, instead of the inert catalog preview. */
   detached?: boolean;
   /** Applied to the preview alone, for a host whose chrome is not drawn in the panel's font. */
@@ -662,11 +667,12 @@ export function PanelCatalogCell({
   const hintId = useId();
   const def = lookupApp(widget.type);
   const span = sizeToSpan(widget.size);
-  if (!def) return null;
+  // A quiet tile whose widget is unknown still draws, blank, so it stays selectable.
+  if (!def && !quietFailure) return null;
   const hint = disabled ? disabledHint : undefined;
   // Prefer a static preview facet so streaming-data tiles (monitoring) show
   // frozen mock data in the catalog instead of animating live.
-  const Comp = detached ? def.Widget : def.Preview ?? def.Widget;
+  const Comp = def ? (detached ? def.Widget : def.Preview ?? def.Widget) : BlankPreview;
   // One activation path for click and keyboard: while the post-add overlay is
   // up the card adds nothing - the 'edit' beat opens the placed widget, and a
   // second add needs the overlay dismissed first (pointer out, or focus away).
@@ -765,6 +771,7 @@ export function PanelCatalogCell({
       {showLabel && (
         <div className={styles.cellLabelStrip}>
           <WidgetCellLabel label={label} />
+          {badge && <div className={styles.cellBadge}>{badge}</div>}
         </div>
       )}
       {hint && <span id={hintId} className={styles.cellHint}>{hint}</span>}

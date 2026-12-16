@@ -5,7 +5,7 @@ import { useWingmanWidgets } from '../../../hooks/useWingmanWidgets';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { APPS_CHANGED_TOPIC } from '../../../api/store';
 import { reloadMarketplaceApps, typeForMarketplace } from '../../../widgets/marketplaceRegistry';
-import { type WingmanWidget } from '../../../api/wingmanWidgets';
+import { hasPendingAccess, type WingmanWidget } from '../../../api/wingmanWidgets';
 import type { PanelWidgetSize } from '../../../panel/types';
 import { Button } from '../../common/Button/Button';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
@@ -193,7 +193,11 @@ export function WingmanWidgetsList({ workspace, onSelect, onAdd, onNew }: Wingma
   const taken = (widget: WingmanWidget, name: string) =>
     isNameTaken(widgets.map(w => ({ id: w.id, name: w.name })), name, widget.id)
     || isNameTaken(builtinItems, name);
-  const types = useMemo(() => widgets.map(w => typeForMarketplace(w.id)), [widgets]);
+  const waiting = t('wingman.widgets.waiting');
+  const items = useMemo(
+    () => widgets.map(w => ({ type: typeForMarketplace(w.id), name: w.name, badge: hasPendingAccess(w) ? waiting : undefined })),
+    [widgets, waiting],
+  );
   const themeStyle = useMemo(() => buildEmbeddedPanelThemeVars(settings.accentColor || DEFAULT_ACCENT, mode), [settings.accentColor, mode]);
 
   return (
@@ -214,7 +218,7 @@ export function WingmanWidgetsList({ workspace, onSelect, onAdd, onNew }: Wingma
           if (picked) onSelect(picked.id);
         }}
         collection={{
-          types,
+          items,
           emptyLabel: t('wingman.widgets.list.empty'),
           action: (
             <HoverTooltip body={t('wingman.widgets.createNew')}>

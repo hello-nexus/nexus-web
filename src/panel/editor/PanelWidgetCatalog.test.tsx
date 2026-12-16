@@ -100,6 +100,7 @@ vi.mock('../dnd/PanelDragCells', () => ({
     onEditAdded,
     onPointerLeave,
     previewScope,
+    badge,
   }: {
     widget: { size: string };
     previewScope?: { attrs: Record<string, string> };
@@ -110,6 +111,7 @@ vi.mock('../dnd/PanelDragCells', () => ({
     addedStage?: 'added' | 'edit' | null;
     onEditAdded?: () => void;
     onPointerLeave?: () => void;
+    badge?: string;
   }) => (
     <button
       type="button"
@@ -129,6 +131,7 @@ vi.mock('../dnd/PanelDragCells', () => ({
       onPointerLeave={onPointerLeave}
     >
       {label}
+      {badge && <span data-testid="badge">{badge}</span>}
       {addedStage && <span data-testid={`added-${label}`}>{addedStage}</span>}
     </button>
   ),
@@ -235,20 +238,40 @@ describe('PanelWidgetCatalog', () => {
   });
 
   describe('as a collection of chosen widgets', () => {
+    const item = (type: string, name: string, badge?: string) => ({ type, name, badge });
     const collection = (over: Partial<NonNullable<React.ComponentProps<typeof PanelWidgetCatalog>['collection']>> = {}) => ({
-      types: ['media', 'clock'],
+      items: [item('media', 'Media'), item('clock', 'Clock')],
       emptyLabel: 'nothing yet',
       action: <button type="button">new</button>,
       selection: <div data-testid="selection" />,
       ...over,
     });
+    const tiles = () => screen.getAllByRole('button').filter(b => b.hasAttribute('data-size'));
 
     it('lists only the chosen widgets in the given order, at 2x2 whatever size was saved', () => {
       localStorage.setItem('nexus.catalog.preferredSize', JSON.stringify('4x2'));
       render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} collection={collection()} />);
-      const tiles = screen.getAllByRole('button').filter(b => b.hasAttribute('data-size'));
-      expect(tiles.map(b => b.textContent)).toEqual(['panel.widget.media', 'panel.widget.clock']);
-      expect(tiles.map(b => b.getAttribute('data-size'))).toEqual(['2x2', '2x2']);
+      expect(tiles().map(b => b.textContent)).toEqual(['panel.widget.media', 'panel.widget.clock']);
+      expect(tiles().map(b => b.getAttribute('data-size'))).toEqual(['2x2', '2x2']);
+    });
+
+    it('keeps the given order even when a later widget is smaller', () => {
+      render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} collection={collection({ items: [item('lighting', 'L'), item('clock', 'C'), item('media', 'M')] })} />);
+      expect(tiles().map(b => b.textContent)).toEqual(['panel.widget.lighting', 'panel.widget.clock', 'panel.widget.media']);
+    });
+
+    it('still shows, and lets the user pick, a widget the registry does not list', () => {
+      const onAdd = vi.fn();
+      render(<PanelWidgetCatalog surface="desktop" onAdd={onAdd} collection={collection({ items: [item('app:gone', 'Gone'), item('clock', 'Clock')] })} />);
+      expect(tiles().map(b => b.textContent)).toEqual(['Gone', 'panel.widget.clock']);
+      fireEvent.click(screen.getByRole('button', { name: 'Gone' }));
+      expect(onAdd).toHaveBeenCalledWith('app:gone', '2x2');
+      expect(screen.queryByText('nothing yet')).toBeNull();
+    });
+
+    it('shows an item note under its tile, and none where there is no note', () => {
+      render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} collection={collection({ items: [item('media', 'Media', 'waiting'), item('clock', 'Clock')] })} />);
+      expect(screen.getAllByTestId('badge').map(b => b.textContent)).toEqual(['waiting']);
     });
 
     it('swaps the size chips for its action, keeps the search and shows the selection slot', () => {
@@ -259,11 +282,11 @@ describe('PanelWidgetCatalog', () => {
       expect(screen.getByPlaceholderText('panel.add.searchPlaceholder')).toBeInTheDocument();
     });
 
-    it('searches only its own widgets, and says so when it has none', () => {
-      const { rerender } = render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} collection={collection()} />);
-      fireEvent.change(screen.getByPlaceholderText('panel.add.searchPlaceholder'), { target: { value: 'clock' } });
-      expect(screen.getAllByRole('button').filter(b => b.hasAttribute('data-size')).map(b => b.textContent)).toEqual(['panel.widget.clock']);
-      rerender(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} collection={collection({ types: [] })} />);
+    it('searches only its own widgets by name, and says so when it has none', () => {
+      const { rerender } = render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} collection={collection({ items: [item('clock', 'Weather clock'), item('media', 'Player')] })} />);
+      fireEvent.change(screen.getByPlaceholderText('panel.add.searchPlaceholder'), { target: { value: 'weather' } });
+      expect(tiles().map(b => b.textContent)).toEqual(['panel.widget.clock']);
+      rerender(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} collection={collection({ items: [] })} />);
       fireEvent.change(screen.getByPlaceholderText('panel.add.searchPlaceholder'), { target: { value: '' } });
       expect(screen.getByText('nothing yet')).toBeInTheDocument();
     });
