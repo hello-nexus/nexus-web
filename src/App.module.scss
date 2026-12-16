@@ -336,13 +336,19 @@
 
 // ── Sidebar footer ───────────────────────────────────────────────────────
 
+// Pinned at the column bottom: the nav above it (flex: 1, min-height: 0) shrinks
+// and scrolls inside its own tail region, so this never moves or overlaps.
 .sidebarFooter {
   margin-top: auto;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   // Rows sit on the nav's own side pad so their icons line up with the nav icons.
   gap: var(--nav-row-gap);
-  padding: 0.55rem var(--nav-side-pad) 0.4rem;
+  // The separator is inset by the same pad the rows use, in expanded and compact alike.
+  margin-inline: var(--nav-side-pad);
+  padding: 0.55rem 0 0.4rem;
+  border-top: 1px solid var(--separator);
 }
 
 .phonePairContent {

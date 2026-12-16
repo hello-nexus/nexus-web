@@ -75,6 +75,16 @@ function props(active: string): ComponentProps<typeof SidebarColumn> {
 
 const keys = (items: { key: string }[]) => items.map(i => i.key);
 
+describe('SidebarColumn footer', () => {
+  it.each([false, true])('renders the footer as the last child of the column (compact=%s)', compact => {
+    const { container } = render(<SidebarColumn {...props('monitoring')} compact={compact} />);
+    const column = container.firstElementChild as HTMLElement;
+    const footer = column.lastElementChild as HTMLElement;
+    expect(footer.className).toContain('sidebarFooter');
+    expect(column.className).toContain(compact ? 'sidebarCompact' : 'sidebarColumn');
+  });
+});
+
 describe('SidebarColumn arrange', () => {
   beforeEach(() => {
     h.pinned = ['monitoring', 'lighting', 'cooling'];
