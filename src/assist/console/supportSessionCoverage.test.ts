@@ -2217,3 +2217,453 @@ describe('Group 5: Key Hygiene (M2) & Group 6: Sealed REST Client & Chunked Expo
     session2.teardown('done');
   });
 });
+
+describe('Group 7: Review 2 Residual Fixes (M1, L1, L2)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function advanceResumptionToAck(
+    fixture: Awaited<ReturnType<typeof createFixture>>,
+    session: SupportSession,
+    hostKeys: EpochSessionKeys,
+    tHash: Uint8Array<ArrayBuffer>,
+  ) {
+    const rWs = fixture.sockets[fixture.sockets.length - 1];
+    rWs.open(SUPPORT_RELAY_SUBPROTOCOL);
+    rWs.receiveText({ e: 'challenge', nonce: bytesToBase64Url(new Uint8Array(16).fill(0x55)) });
+    await waitForCondition(() => rWs.sentTexts.length >= 1, 'r1 hello');
+    rWs.receiveText({ e: 'peer-up' });
+    await waitForCondition(
+      () => session.getSnapshot().state === 'RESUMING_AWAITING_R2' && rWs.sentBinaries.length >= 1,
+      'R1 sent',
+    );
+    const r1 = rWs.sentBinaries[0];
+    let pos = 3;
+    const sidLen = (r1[pos] << 8) | r1[pos + 1];
+    pos += 2 + sidLen + 4;
+    const r1CNonce = r1.subarray(pos, pos + 16);
+    pos += 16;
+    const r1EC = r1.subarray(pos, pos + 32);
+    pos += 32;
+    const leaseLen = (r1[pos] << 8) | r1[pos + 1];
+    const r1Lease = r1.subarray(pos + 2, pos + 2 + leaseLen);
+
+    const hostEph = await startResumptionEphemeral();
+    const sNonce = new Uint8Array(new ArrayBuffer(16)).fill(0x99);
+    const rHash = await computeResumptionTranscriptHash({
+      sessionId: fixture.handoff.sessionId,
+      epoch: 1,
+      tHash,
+      cNonce: r1CNonce,
+      sNonce,
+      clientEphemeralPub: r1EC,
+      serverEphemeralPub: hostEph.publicKey,
+      leaseHash: await sha256(r1Lease),
+    });
+    const nextKeys = await hostEph.deriveKeys(hostKeys.resumptionSecret, r1EC, rHash);
+    const kcAN = await computeResumptionKeyConfirmationA(nextKeys.kcKeyA, rHash);
+    rWs.receiveBinary(encodeResumptionResponseFrame(sNonce, hostEph.publicKey, kcAN));
+    await waitForCondition(
+      () => session.getSnapshot().state === 'RESUMING_AWAITING_ACK',
+      'RESUMING_AWAITING_ACK',
+    );
+    const hostNextRestAead = new AssistAeadChannel({
+      sendKey: nextKeys.restH2c,
+      recvKey: nextKeys.restC2h,
+      sessionId: fixture.handoff.sessionId,
+      leg: AssistLeg.REST,
+      sendDir: AssistDir.HOST_TO_CLIENT,
+      recvDir: AssistDir.CLIENT_TO_HOST,
+      epoch: 1,
+    });
+    return { rWs, nextKeys, hostNextRestAead };
+  }
+
+  it('ignores stale epoch-0 liveAead.open() rejection during RESUMING_AWAITING_R2, RESUMING_AWAITING_ACK, and epoch-1 ACTIVE_CONNECTED (M1)', async () => {
+    // Case A: stale liveAead.open() rejects while in RESUMING_AWAITING_R2 -> must NOT abort resumption.
+    {
+      const fixture = await createFixture();
+      const session = new SupportSession(fixture.handoff, {
+        webSocketFactory: (u, p) => {
+          const s = new FakeWebSocket(u, p);
+          fixture.sockets.push(s);
+          return s;
+        },
+        nowMonoSec: () => fixture.monoSec,
+      });
+      const { restWs, liveWs } = await driveToActive(fixture, session);
+      const internal = session as unknown as {
+        liveAead: AssistAeadChannel | null;
+        restAead: AssistAeadChannel | null;
+      };
+      const epoch0LiveAead = internal.liveAead!;
+
+      let rejectStaleLiveOpen!: (err: Error) => void;
+      vi.spyOn(epoch0LiveAead, 'open').mockImplementationOnce(
+        () =>
+          new Promise<Uint8Array<ArrayBuffer>>((_resolve, reject) => {
+            rejectStaleLiveOpen = reject;
+          }),
+      );
+
+      liveWs.receiveBinary(new Uint8Array(32).fill(1));
+      await flushMicrotasks(5);
+
+      // Freeze epoch 0 and advance to RESUMING_AWAITING_R2.
+      restWs.receiveText({ e: 'peer-down' });
+      await waitForCondition(() => session.getSnapshot().state === 'FROZEN_FOR_RESUMPTION', 'frozen');
+      const rWs = fixture.sockets[fixture.sockets.length - 1];
+      rWs.open(SUPPORT_RELAY_SUBPROTOCOL);
+      rWs.receiveText({ e: 'challenge', nonce: bytesToBase64Url(new Uint8Array(16).fill(0x51)) });
+      await waitForCondition(() => rWs.sentTexts.length >= 1, 'hello');
+      rWs.receiveText({ e: 'peer-up' });
+      await waitForCondition(
+        () => session.getSnapshot().state === 'RESUMING_AWAITING_R2' && rWs.sentBinaries.length >= 1,
+        'RESUMING_AWAITING_R2',
+      );
+
+      // Stale epoch-0 liveAead.open() rejects with AEAD_FROZEN.
+      rejectStaleLiveOpen(new Error('AEAD_FROZEN'));
+      await flushMicrotasks(15);
+
+      expect(session.getSnapshot().state).toBe('RESUMING_AWAITING_R2');
+      expect(rWs.closeCalls.length).toBe(0);
+      session.teardown('done');
+    }
+
+    // Case B: stale liveAead.open() rejects while in RESUMING_AWAITING_ACK -> must NOT reset hasDiscardedPriorState or destroy epoch-1 keys.
+    {
+      const fixture = await createFixture();
+      const session = new SupportSession(fixture.handoff, {
+        webSocketFactory: (u, p) => {
+          const s = new FakeWebSocket(u, p);
+          fixture.sockets.push(s);
+          return s;
+        },
+        nowMonoSec: () => fixture.monoSec,
+      });
+      const { restWs, liveWs, hostKeys, tHash } = await driveToActive(fixture, session);
+      const internal = session as unknown as {
+        liveAead: AssistAeadChannel | null;
+        restAead: AssistAeadChannel | null;
+        hasDiscardedPriorState: boolean;
+      };
+      const epoch0LiveAead = internal.liveAead!;
+
+      let rejectStaleLiveOpen!: (err: Error) => void;
+      vi.spyOn(epoch0LiveAead, 'open').mockImplementationOnce(
+        () =>
+          new Promise<Uint8Array<ArrayBuffer>>((_resolve, reject) => {
+            rejectStaleLiveOpen = reject;
+          }),
+      );
+
+      liveWs.receiveBinary(new Uint8Array(32).fill(2));
+      await flushMicrotasks(5);
+
+      restWs.receiveText({ e: 'peer-down' });
+      await waitForCondition(() => session.getSnapshot().state === 'FROZEN_FOR_RESUMPTION', 'frozen');
+      const { rWs, hostNextRestAead } = await advanceResumptionToAck(fixture, session, hostKeys, tHash);
+      const epoch1RestAead = internal.restAead;
+      const epoch1LiveAead = internal.liveAead;
+      expect(epoch1RestAead).not.toBeNull();
+      expect(epoch1LiveAead).not.toBeNull();
+      expect(internal.hasDiscardedPriorState).toBe(true);
+
+      rejectStaleLiveOpen(new Error('AEAD_FROZEN'));
+      await flushMicrotasks(15);
+
+      expect(session.getSnapshot().state).toBe('RESUMING_AWAITING_ACK');
+      expect(internal.hasDiscardedPriorState).toBe(true);
+      expect(internal.restAead).toBe(epoch1RestAead);
+      expect(internal.liveAead).toBe(epoch1LiveAead);
+
+      // Complete epoch 1 activation to confirm epoch 1 still works cleanly.
+      rWs.receiveBinary(
+        await hostNextRestAead.seal(
+          utf8(JSON.stringify({ t: 'resume_ack', epoch: 1, granted: false, grant_epoch: 0, last_change_seq: 0 })),
+        ),
+      );
+      await waitForCondition(
+        () => session.getSnapshot().state === 'ACTIVE_CONNECTED' && session.getSnapshot().epoch === 1,
+        'epoch 1 active',
+      );
+      session.teardown('done');
+    }
+
+    // Case C: stale epoch-0 liveAead.open() rejects AFTER session reaches epoch-1 ACTIVE_CONNECTED -> must NOT freeze epoch 1.
+    {
+      const fixture = await createFixture();
+      const session = new SupportSession(fixture.handoff, {
+        webSocketFactory: (u, p) => {
+          const s = new FakeWebSocket(u, p);
+          fixture.sockets.push(s);
+          return s;
+        },
+        nowMonoSec: () => fixture.monoSec,
+      });
+      const { restWs, liveWs, hostKeys, tHash } = await driveToActive(fixture, session);
+      const internal = session as unknown as {
+        liveAead: AssistAeadChannel | null;
+        restAead: AssistAeadChannel | null;
+      };
+      const epoch0LiveAead = internal.liveAead!;
+
+      let rejectStaleLiveOpen!: (err: Error) => void;
+      vi.spyOn(epoch0LiveAead, 'open').mockImplementationOnce(
+        () =>
+          new Promise<Uint8Array<ArrayBuffer>>((_resolve, reject) => {
+            rejectStaleLiveOpen = reject;
+          }),
+      );
+
+      liveWs.receiveBinary(new Uint8Array(32).fill(3));
+      await flushMicrotasks(5);
+
+      restWs.receiveText({ e: 'peer-down' });
+      await waitForCondition(() => session.getSnapshot().state === 'FROZEN_FOR_RESUMPTION', 'frozen');
+      const { rWs, hostNextRestAead } = await advanceResumptionToAck(fixture, session, hostKeys, tHash);
+      rWs.receiveBinary(
+        await hostNextRestAead.seal(
+          utf8(JSON.stringify({ t: 'resume_ack', epoch: 1, granted: false, grant_epoch: 0, last_change_seq: 0 })),
+        ),
+      );
+      await waitForCondition(
+        () => session.getSnapshot().state === 'ACTIVE_CONNECTED' && session.getSnapshot().epoch === 1,
+        'epoch 1 active',
+      );
+      const epoch1RestAead = internal.restAead;
+      const epoch1LiveAead = internal.liveAead;
+
+      rejectStaleLiveOpen(new Error('AEAD_FROZEN'));
+      await flushMicrotasks(15);
+
+      expect(session.getSnapshot().state).toBe('ACTIVE_CONNECTED');
+      expect(session.getSnapshot().epoch).toBe(1);
+      expect(internal.restAead).toBe(epoch1RestAead);
+      expect(internal.liveAead).toBe(epoch1LiveAead);
+      session.teardown('done');
+    }
+  });
+
+  it('ignores stale epoch-0 restAead.open() rejection during RESUMING_AWAITING_ACK and guards freezeForResumption() (M1)', async () => {
+    const fixture = await createFixture();
+    const session = new SupportSession(fixture.handoff, {
+      webSocketFactory: (u, p) => {
+        const s = new FakeWebSocket(u, p);
+        fixture.sockets.push(s);
+        return s;
+      },
+      nowMonoSec: () => fixture.monoSec,
+    });
+    const { liveWs, hostKeys, tHash } = await driveToActive(fixture, session);
+    const internal = session as unknown as {
+      restRelay: unknown;
+      restAead: AssistAeadChannel | null;
+      liveAead: AssistAeadChannel | null;
+      hasDiscardedPriorState: boolean;
+      lifecycleGeneration: number;
+      handleSealedRestFrame: (relay: unknown, frame: Uint8Array<ArrayBuffer>) => Promise<void>;
+      freezeForResumption: (reason: string, guard?: { generation?: number; epoch?: number }) => void;
+    };
+    const epoch0RestRelay = internal.restRelay;
+    const epoch0RestAead = internal.restAead!;
+    const epoch0Gen = internal.lifecycleGeneration;
+
+    let rejectStaleRestOpen!: (err: Error) => void;
+    vi.spyOn(epoch0RestAead, 'open').mockImplementationOnce(
+      () =>
+        new Promise<Uint8Array<ArrayBuffer>>((_resolve, reject) => {
+          rejectStaleRestOpen = reject;
+        }),
+    );
+
+    // Start an in-flight epoch-0 handleSealedRestFrame() that pauses on aead.open().
+    const pendingStaleRest = internal.handleSealedRestFrame(
+      epoch0RestRelay,
+      new Uint8Array(new ArrayBuffer(32)).fill(4),
+    );
+    await flushMicrotasks(5);
+
+    // Freeze epoch 0 and advance resumption past point-of-no-return into RESUMING_AWAITING_ACK.
+    liveWs.receiveText({ e: 'peer-down' });
+    await waitForCondition(() => session.getSnapshot().state === 'FROZEN_FOR_RESUMPTION', 'frozen');
+    const { rWs, hostNextRestAead } = await advanceResumptionToAck(fixture, session, hostKeys, tHash);
+    const epoch1RestAead = internal.restAead;
+
+    // Stale epoch-0 restAead.open() rejects while in RESUMING_AWAITING_ACK -> must NOT teardown!
+    rejectStaleRestOpen(new Error('AEAD_FROZEN'));
+    await pendingStaleRest;
+    await flushMicrotasks(10);
+
+    expect(session.getSnapshot().state).toBe('RESUMING_AWAITING_ACK');
+    expect(internal.restAead).toBe(epoch1RestAead);
+    expect(internal.hasDiscardedPriorState).toBe(true);
+
+    // Direct freezeForResumption() during RESUMING_AWAITING_ACK MUST be ignored.
+    internal.freezeForResumption('late_freeze_in_ack');
+    expect(session.getSnapshot().state).toBe('RESUMING_AWAITING_ACK');
+    expect(internal.hasDiscardedPriorState).toBe(true);
+    expect(internal.restAead).toBe(epoch1RestAead);
+
+    // Advance to epoch 1 ACTIVE_CONNECTED, then verify stale generation/epoch guard is rejected.
+    rWs.receiveBinary(
+      await hostNextRestAead.seal(
+        utf8(JSON.stringify({ t: 'resume_ack', epoch: 1, granted: false, grant_epoch: 0, last_change_seq: 0 })),
+      ),
+    );
+    await waitForCondition(
+      () => session.getSnapshot().state === 'ACTIVE_CONNECTED' && session.getSnapshot().epoch === 1,
+      'epoch 1 active',
+    );
+    internal.freezeForResumption('stale_gen', { generation: epoch0Gen, epoch: 0 });
+    expect(session.getSnapshot().state).toBe('ACTIVE_CONNECTED');
+    expect(session.getSnapshot().epoch).toBe(1);
+    expect(internal.restAead).toBe(epoch1RestAead);
+
+    session.teardown('done');
+  });
+
+  it('blocks active operations, live frames, freeze, and renewal scheduling during endSession() microtask window (L1)', async () => {
+    const fixture = await createFixture();
+    const session = new SupportSession(fixture.handoff, {
+      webSocketFactory: (u, p) => {
+        const s = new FakeWebSocket(u, p);
+        fixture.sockets.push(s);
+        return s;
+      },
+      nowMonoSec: () => fixture.monoSec,
+    });
+    const { liveWs, hostLiveAead } = await driveToActive(fixture, session);
+    const internal = session as unknown as {
+      restAead: AssistAeadChannel | null;
+      renewalTimer: ReturnType<typeof setTimeout> | null;
+      freezeForResumption: (reason: string) => void;
+      scheduleNextRenewalTick: () => void;
+    };
+    const restAead = internal.restAead!;
+    const origSeal = restAead.seal.bind(restAead);
+
+    let resolveEndSeal!: (frame: Uint8Array<ArrayBuffer>) => void;
+    vi.spyOn(restAead, 'seal').mockImplementationOnce(
+      (plaintext, opts) =>
+        new Promise<Uint8Array<ArrayBuffer>>((resolve) => {
+          resolveEndSeal = (frame) => resolve(frame);
+          void origSeal(plaintext, opts); // keep reference unused until we resolve manually
+        }),
+    );
+
+    const liveListener = vi.fn();
+    session.getTransport().onLiveMessage(liveListener);
+
+    // Start endSession(): this.ending becomes true synchronously while state is still ACTIVE_CONNECTED.
+    const endPromise = session.endSession('rep_end');
+    await flushMicrotasks(5);
+    expect(session.getSnapshot().state).toBe('ACTIVE_CONNECTED');
+
+    // 1. isActiveConnected() rejects REST requests immediately.
+    await expect(
+      session.getTransport().requestView({ method: 'GET', path: '/api/health' }),
+    ).rejects.toThrow(/not active/i);
+
+    // 2. sendSealedLiveFrame() rejects live sends immediately.
+    await expect(session.getTransport().sendLiveFrame(utf8('live-during-end'))).rejects.toThrow(
+      /not active/i,
+    );
+
+    // 3. handleLiveBinaryFrame() ignores inbound live frames while ending.
+    liveWs.receiveBinary(await hostLiveAead.seal(utf8('inbound-during-end')));
+    await flushMicrotasks(10);
+    expect(liveListener).not.toHaveBeenCalled();
+
+    // 4. freezeForResumption() is a no-op while ending.
+    internal.freezeForResumption('late_freeze_during_end');
+    expect(session.getSnapshot().state).toBe('ACTIVE_CONNECTED');
+
+    // 5. triggerLeaseRenewal() and scheduleNextRenewalTick() bail while ending.
+    const renewCallsBefore = fixture.renewLeaseSpy.mock.calls.length;
+    await session.triggerLeaseRenewal();
+    expect(fixture.renewLeaseSpy.mock.calls.length).toBe(renewCallsBefore);
+    internal.scheduleNextRenewalTick();
+    expect(internal.renewalTimer).toBeNull();
+
+    // Complete the paused seal and finish endSession().
+    resolveEndSeal(new Uint8Array(new ArrayBuffer(32)));
+    await endPromise;
+    expect(session.getSnapshot().state).toBe('ENDED');
+  });
+
+  it('cleans up ephemeral, cNonce, and leaseSnapshot when teardown() runs during sha256(leaseSnapshot) in sendResumptionInit() (L2)', async () => {
+    const fixture = await createFixture();
+    const disposeSpy = vi.fn();
+    let capturedCNonce: Uint8Array<ArrayBuffer> | null = null;
+    const session = new SupportSession(fixture.handoff, {
+      webSocketFactory: (u, p) => {
+        const s = new FakeWebSocket(u, p);
+        fixture.sockets.push(s);
+        return s;
+      },
+      nowMonoSec: () => fixture.monoSec,
+      randomBytes: (len) => {
+        const buf = new Uint8Array(new ArrayBuffer(len)).fill(0xab);
+        if (len === 16) {
+          capturedCNonce = buf;
+        }
+        return buf;
+      },
+      resumptionEphemeralFactory: async () => ({
+        publicKey: new Uint8Array(new ArrayBuffer(32)).fill(0xcd),
+        deriveKeys: vi.fn(),
+        dispose: disposeSpy,
+      }),
+    });
+
+    const { restWs } = await driveToActive(fixture, session);
+    restWs.receiveText({ e: 'peer-down' });
+    await waitForCondition(() => session.getSnapshot().state === 'FROZEN_FOR_RESUMPTION', 'frozen');
+
+    const rWs = fixture.sockets[fixture.sockets.length - 1];
+    rWs.open(SUPPORT_RELAY_SUBPROTOCOL);
+    rWs.receiveText({ e: 'challenge', nonce: bytesToBase64Url(new Uint8Array(16).fill(0x52)) });
+    await waitForCondition(() => rWs.sentTexts.length >= 1, 'r1 hello');
+
+    // Intercept sha256(leaseSnapshot) inside sendResumptionInit() and call teardown() while it is awaiting.
+    const origDigest = crypto.subtle.digest.bind(crypto.subtle);
+    let capturedLeaseSnapshot: Uint8Array | null = null;
+    let resolveDigest!: (ab: ArrayBuffer) => void;
+    vi.spyOn(crypto.subtle, 'digest').mockImplementationOnce((algorithm, data) => {
+      if (ArrayBuffer.isView(data)) {
+        capturedLeaseSnapshot = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      }
+      const realPromise = origDigest(algorithm, data);
+      return new Promise<ArrayBuffer>((resolve) => {
+        resolveDigest = resolve;
+        void realPromise;
+      });
+    });
+
+    rWs.receiveText({ e: 'peer-up' });
+    await waitForCondition(() => Boolean(resolveDigest), 'sha256(leaseSnapshot) awaited');
+
+    expect(capturedCNonce).not.toBeNull();
+    expect(capturedLeaseSnapshot).not.toBeNull();
+    expect(capturedCNonce!.some((b) => b !== 0)).toBe(true);
+    expect(capturedLeaseSnapshot!.some((b) => b !== 0)).toBe(true);
+
+    // Teardown while sha256(leaseSnapshot) is in flight (nulls this.epochKeys).
+    session.teardown('tab_closed');
+    resolveDigest(new ArrayBuffer(32));
+    await flushMicrotasks(20);
+
+    expect(session.getSnapshot().state).toBe('ENDED');
+    expect(disposeSpy).toHaveBeenCalledTimes(1);
+    expect(capturedCNonce!.every((b) => b === 0)).toBe(true);
+    expect(capturedLeaseSnapshot!.every((b) => b === 0)).toBe(true);
+    expect(rWs.sentBinaries.length).toBe(0);
+  });
+});

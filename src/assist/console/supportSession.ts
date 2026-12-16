@@ -331,7 +331,7 @@ export class SupportSession {
     );
 
     this.restClient = new SupportRestClient({
-      isActiveConnected: () => this.state === 'ACTIVE_CONNECTED',
+      isActiveConnected: () => this.state === 'ACTIVE_CONNECTED' && !this.ending,
       getLeaseMaxBytes: () => this.leaseMaxBytes,
       sendSealedRest: (plaintext) => this.sendSealedRestFrame(plaintext, false),
     });
@@ -598,7 +598,7 @@ export class SupportSession {
       clearTimeout(this.expiryTimer);
       this.expiryTimer = null;
     }
-    if (this.state === 'ENDED') return;
+    if (this.state === 'ENDED' || this.ending) return;
     const remainingSec = this.getAuthDeadlineMonoSec() - this.nowMonoSec();
     if (remainingSec <= 0) {
       this.teardown('lease_expired', 'Session lease or duration ceiling expired');
@@ -606,7 +606,7 @@ export class SupportSession {
     }
     this.expiryTimer = setTimeout(() => {
       this.expiryTimer = null;
-      if (this.state === 'ENDED') return;
+      if (this.state === 'ENDED' || this.ending) return;
       if (this.nowMonoSec() >= this.getAuthDeadlineMonoSec()) {
         this.teardown('lease_expired', 'Session lease or duration ceiling expired');
       } else {
@@ -620,11 +620,13 @@ export class SupportSession {
       clearTimeout(this.livenessTimer);
       this.livenessTimer = null;
     }
-    if (this.state !== 'ACTIVE_CONNECTED') return;
+    if (this.state !== 'ACTIVE_CONNECTED' || this.ending) return;
+    const gen = this.lifecycleGeneration;
+    const epoch = this.epoch;
     this.livenessTimer = setTimeout(() => {
       this.livenessTimer = null;
-      if (this.state === 'ACTIVE_CONNECTED') {
-        this.freezeForResumption('liveness_timeout');
+      if (this.state === 'ACTIVE_CONNECTED' && !this.ending) {
+        this.freezeForResumption('liveness_timeout', { generation: gen, epoch });
       }
     }, CONSOLE_LIVENESS_TIMEOUT_SEC * 1000);
   }
@@ -667,9 +669,11 @@ export class SupportSession {
       },
       onBinaryFrame: (frame) => {
         if (this.restRelay !== relay) return;
+        const gen = this.lifecycleGeneration;
         this.restRecvQueue = this.restRecvQueue
           .then(() => this.handleRestBinaryFrame(relay, frame))
           .catch((err) => {
+            if (this.restRelay !== relay || gen !== this.lifecycleGeneration || this.ending) return;
             this.handleRestFatalError(err instanceof Error ? err : new Error(String(err)));
           });
       },
@@ -1272,7 +1276,7 @@ export class SupportSession {
 
   private sendSealedLiveFrame(plaintext: Uint8Array): Promise<void> {
     const run = async (): Promise<void> => {
-      if (this.state !== 'ACTIVE_CONNECTED') {
+      if (this.state !== 'ACTIVE_CONNECTED' || this.ending) {
         throw new Error('Session is not active');
       }
       const aead = this.liveAead;
@@ -1298,7 +1302,7 @@ export class SupportSession {
       }
       try {
         const frame = await aead.seal(plaintext);
-        if (this.liveAead !== aead || this.liveRelay !== relay) {
+        if (this.liveAead !== aead || this.liveRelay !== relay || this.ending) {
           throw new Error('rid_live channel changed during seal');
         }
         relay.sendBinary(frame);
@@ -1330,7 +1334,7 @@ export class SupportSession {
       leg === 'rest'
         ? this.restAead === aead && this.restRelay === relay
         : this.liveAead === aead && this.liveRelay === relay;
-    if (!stillCurrent || this.state === 'ENDED') {
+    if (!stillCurrent || this.state === 'ENDED' || this.ending) {
       return;
     }
     if (this.state === 'ACTIVE_CONNECTED') {
@@ -1395,22 +1399,41 @@ export class SupportSession {
     frame: Uint8Array<ArrayBuffer>,
   ): Promise<void> {
     const aead = this.restAead;
+    const gen = this.lifecycleGeneration;
+    const epoch = this.epoch;
     if (!aead || this.restRelay !== relay || this.ending) return;
 
     let plaintext: Uint8Array<ArrayBuffer>;
     try {
       plaintext = await aead.open(frame);
     } catch (err) {
+      if (
+        this.restAead !== aead ||
+        this.restRelay !== relay ||
+        gen !== this.lifecycleGeneration ||
+        this.epoch !== epoch ||
+        this.state === 'ENDED' ||
+        this.ending
+      ) {
+        return;
+      }
       const msg = err instanceof Error ? err.message : 'AEAD open failed on rid_rest';
       if (this.state === 'AWAITING_IDENTITY_APPROVAL' || this.state === 'RESUMING_AWAITING_ACK') {
         this.teardown('aead_error', msg);
       } else if (this.state === 'ACTIVE_CONNECTED') {
-        this.freezeForResumption('aead_error');
+        this.freezeForResumption('aead_error', { generation: gen, epoch });
       }
       return;
     }
 
-    if (this.restAead !== aead || this.restRelay !== relay || this.state === 'ENDED' || this.ending) {
+    if (
+      this.restAead !== aead ||
+      this.restRelay !== relay ||
+      gen !== this.lifecycleGeneration ||
+      this.epoch !== epoch ||
+      this.state === 'ENDED' ||
+      this.ending
+    ) {
       return;
     }
 
@@ -1627,11 +1650,19 @@ export class SupportSession {
       },
       onBinaryFrame: (frame) => {
         if (this.liveRelay !== relay) return;
+        const gen = this.lifecycleGeneration;
+        const epoch = this.epoch;
         this.liveRecvQueue = this.liveRecvQueue
           .then(() => this.handleLiveBinaryFrame(relay, frame))
           .catch(() => {
-            if (this.state === 'ACTIVE_CONNECTED') {
-              this.freezeForResumption('live_aead_error');
+            if (
+              this.liveRelay === relay &&
+              gen === this.lifecycleGeneration &&
+              this.epoch === epoch &&
+              this.state === 'ACTIVE_CONNECTED' &&
+              !this.ending
+            ) {
+              this.freezeForResumption('live_aead_error', { generation: gen, epoch });
             }
           });
       },
@@ -1659,17 +1690,44 @@ export class SupportSession {
     relay: SupportRelayClient,
     frame: Uint8Array<ArrayBuffer>,
   ): Promise<void> {
-    if (this.state !== 'ACTIVE_CONNECTED' || this.liveRelay !== relay || !this.liveAead) {
+    const aead = this.liveAead;
+    const gen = this.lifecycleGeneration;
+    const epoch = this.epoch;
+    if (
+      this.state !== 'ACTIVE_CONNECTED' ||
+      this.ending ||
+      this.liveRelay !== relay ||
+      !aead
+    ) {
       return;
     }
     let plaintext: Uint8Array<ArrayBuffer>;
     try {
-      plaintext = await this.liveAead.open(frame);
+      plaintext = await aead.open(frame);
     } catch {
-      this.freezeForResumption('live_aead_error');
+      if (
+        this.liveAead !== aead ||
+        this.liveRelay !== relay ||
+        gen !== this.lifecycleGeneration ||
+        this.epoch !== epoch ||
+        this.state !== 'ACTIVE_CONNECTED' ||
+        this.ending
+      ) {
+        return;
+      }
+      this.freezeForResumption('live_aead_error', { generation: gen, epoch });
       return;
     }
-    if (this.state !== 'ACTIVE_CONNECTED' || this.liveRelay !== relay) return;
+    if (
+      this.state !== 'ACTIVE_CONNECTED' ||
+      this.ending ||
+      this.liveAead !== aead ||
+      this.liveRelay !== relay ||
+      gen !== this.lifecycleGeneration ||
+      this.epoch !== epoch
+    ) {
+      return;
+    }
     for (const listener of this.liveListeners) {
       try {
         listener(plaintext);
@@ -1727,9 +1785,13 @@ export class SupportSession {
     }
   }
 
-  private freezeForResumption(reason: string): void {
-    if (this.state === 'ENDED') return;
-    if (this.state === 'FROZEN_FOR_RESUMPTION') return;
+  private freezeForResumption(
+    reason: string,
+    guard?: { generation?: number; epoch?: number },
+  ): void {
+    if (this.state !== 'ACTIVE_CONNECTED' || this.ending) return;
+    if (guard?.generation !== undefined && guard.generation !== this.lifecycleGeneration) return;
+    if (guard?.epoch !== undefined && guard.epoch !== this.epoch) return;
 
     if (this.epoch >= MAX_RECONNECTS) {
       this.teardown('max_reconnects_exhausted', `Maximum reconnects (${MAX_RECONNECTS}) exhausted`);
@@ -1891,9 +1953,11 @@ export class SupportSession {
       },
       onBinaryFrame: (frame) => {
         if (this.restRelay !== relay) return;
+        const gen = this.lifecycleGeneration;
         this.restRecvQueue = this.restRecvQueue
           .then(() => this.handleRestBinaryFrame(relay, frame))
           .catch((err) => {
+            if (this.restRelay !== relay || gen !== this.lifecycleGeneration || this.ending) return;
             this.handleRestFatalError(err instanceof Error ? err : new Error(String(err)));
           });
       },
@@ -1945,22 +2009,37 @@ export class SupportSession {
       this.handlePreDiscardResumptionRetry('r2_timeout');
     }, Math.ceil(stageSec * 1000));
 
+    let cNonce: Uint8Array<ArrayBuffer> | null = null;
+    let leaseSnapshot: Uint8Array<ArrayBuffer> | null = null;
+    let ephemeral: ResumptionEphemeral | null = null;
+    let ownershipTransferred = false;
     try {
       const nextEpoch = this.epoch + 1;
-      const cNonce = this.randomBytes(16);
-      const leaseSnapshot = copyBytes(this.activeLeaseEnvelope);
-      const ephemeral = this.deps.resumptionEphemeralFactory
+      cNonce = this.randomBytes(16);
+      leaseSnapshot = copyBytes(this.activeLeaseEnvelope);
+      ephemeral = this.deps.resumptionEphemeralFactory
         ? await this.deps.resumptionEphemeralFactory()
         : await startResumptionEphemeral();
 
-      if (this.currentState() !== 'RESUMING_AWAITING_R2' || this.restRelay !== relay || gen !== this.resumptionGeneration) {
-        ephemeral.dispose();
-        wipeBytes(cNonce);
-        wipeBytes(leaseSnapshot);
+      if (
+        this.currentState() !== 'RESUMING_AWAITING_R2' ||
+        this.restRelay !== relay ||
+        gen !== this.resumptionGeneration ||
+        !this.epochKeys
+      ) {
         return;
       }
 
       const leaseHash = await sha256(leaseSnapshot);
+      if (
+        this.currentState() !== 'RESUMING_AWAITING_R2' ||
+        this.restRelay !== relay ||
+        gen !== this.resumptionGeneration ||
+        !this.epochKeys
+      ) {
+        return;
+      }
+
       const macR1 = await computeResumptionInitMac(this.epochKeys.resumeAuthKey, {
         sessionId: this.handoff.sessionId,
         epoch: nextEpoch,
@@ -1969,10 +2048,11 @@ export class SupportSession {
         leaseHash,
       });
 
-      if (this.currentState() !== 'RESUMING_AWAITING_R2' || this.restRelay !== relay || gen !== this.resumptionGeneration) {
-        ephemeral.dispose();
-        wipeBytes(cNonce);
-        wipeBytes(leaseSnapshot);
+      if (
+        this.currentState() !== 'RESUMING_AWAITING_R2' ||
+        this.restRelay !== relay ||
+        gen !== this.resumptionGeneration
+      ) {
         return;
       }
 
@@ -1982,6 +2062,7 @@ export class SupportSession {
       this.resumeCNonce = cNonce;
       this.wipeBufferRef('resumeLeaseEnvelope');
       this.resumeLeaseEnvelope = leaseSnapshot;
+      ownershipTransferred = true;
 
       const r1Frame = encodeResumptionInit({
         sessionId: this.handoff.sessionId,
@@ -1997,6 +2078,12 @@ export class SupportSession {
       this.handlePreDiscardResumptionRetry(
         err instanceof Error ? err.message : 'Failed to send ResumptionInit',
       );
+    } finally {
+      if (!ownershipTransferred) {
+        ephemeral?.dispose();
+        if (cNonce) wipeBytes(cNonce);
+        if (leaseSnapshot) wipeBytes(leaseSnapshot);
+      }
     }
   }
 
@@ -2239,12 +2326,12 @@ export class SupportSession {
       clearTimeout(this.renewalTimer);
       this.renewalTimer = null;
     }
-    if (this.state === 'ENDED') return;
+    if (this.state === 'ENDED' || this.ending) return;
     this.renewalTimer = setTimeout(() => {
       this.renewalTimer = null;
-      if (this.state === 'ENDED') return;
+      if (this.state === 'ENDED' || this.ending) return;
       void this.triggerLeaseRenewal().finally(() => {
-        if (this.state !== 'ENDED') {
+        if (this.state !== 'ENDED' && !this.ending) {
           this.scheduleNextRenewalTick();
         }
       });
@@ -2258,7 +2345,7 @@ export class SupportSession {
    */
   triggerLeaseRenewal(): Promise<void> {
     const run = async (): Promise<void> => {
-      if (this.state === 'ENDED') return;
+      if (this.state === 'ENDED' || this.ending) return;
       if (this.nowMonoSec() >= this.getAuthDeadlineMonoSec()) {
         this.teardown('lease_expired', 'Lease expired before renewal');
         return;
@@ -2269,7 +2356,7 @@ export class SupportSession {
       try {
         renewResp = await this.handoff.renewLease(this.leaseSeq + 1, this.nextRenewChallenge);
       } catch (err) {
-        if (this.isEnded()) return;
+        if (this.isEnded() || this.ending) return;
         if (
           err instanceof ConsoleApiError &&
           (err.status === 403 || err.status === 404 || err.status === 409 || err.status === 410)
@@ -2287,12 +2374,12 @@ export class SupportSession {
         }
         try {
           const fresh = await this.handoff.fetchLeaseRenewChallenge();
-          if (this.isEnded()) return;
+          if (this.isEnded() || this.ending) return;
           this.nextRenewChallenge = fresh.renew_challenge;
           const retrySeq = Math.max(this.leaseSeq, fresh.lease_seq) + 1;
           renewResp = await this.handoff.renewLease(retrySeq, fresh.renew_challenge);
         } catch (retryErr) {
-          if (this.isEnded()) return;
+          if (this.isEnded() || this.ending) return;
           if (
             retryErr instanceof ConsoleApiError &&
             (retryErr.status === 403 ||
@@ -2306,7 +2393,7 @@ export class SupportSession {
         }
       }
 
-      if (this.isEnded()) return;
+      if (this.isEnded() || this.ending) return;
 
       // Independently verify the renewed lease envelope against K_dir (Spec Section 5.3).
       try {
@@ -2317,7 +2404,7 @@ export class SupportSession {
           ASSIST_DOMAIN_SEPARATORS.lease,
           (kid) => resolveActiveApiKey(this.handoff.directory, kid, 'lease', estNow),
         );
-        if (this.isEnded()) return;
+        if (this.isEnded() || this.ending) return;
 
         const p = verified.payload;
         if (requireSafeInt(p.v, 'lease.v') !== 3) throw new Error('lease.v must equal 3');
@@ -2411,7 +2498,7 @@ export class SupportSession {
           }
         }
         // Deliver renewed lease to nexus-service (sealed rid_rest control).
-        if (this.state === 'ACTIVE_CONNECTED') {
+        if (this.state === 'ACTIVE_CONNECTED' && !this.ending) {
           try {
             await this.sendSealedRestFrame(serializeLeaseUpdate(this.activeLeaseEnvelope), false);
           } catch {
@@ -2419,7 +2506,7 @@ export class SupportSession {
           }
         }
       } catch (err) {
-        if (this.isEnded()) return;
+        if (this.isEnded() || this.ending) return;
         this.teardown(
           'invalid_renewed_lease',
           err instanceof Error ? err.message : 'Renewed lease verification failed',
