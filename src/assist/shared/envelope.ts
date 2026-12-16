@@ -29,6 +29,9 @@ export type AssistEnvelopeDomainSeparator =
 export const ENVELOPE_MAX_KID_BYTES = 64;
 export const ENVELOPE_MAX_PAYLOAD_BYTES = 65000;
 export const ECDSA_P256_SIG_BYTES = 64;
+export const ENVELOPE_MAX_TOTAL_BYTES =
+  1 + ENVELOPE_MAX_KID_BYTES + 2 + ENVELOPE_MAX_PAYLOAD_BYTES + ECDSA_P256_SIG_BYTES;
+export const ENVELOPE_MAX_BASE64URL_LEN = Math.ceil((ENVELOPE_MAX_TOTAL_BYTES * 4) / 3);
 export const P256_SPKI_DER_BYTES = 91;
 
 // Canonical 27-byte ASN.1 DER prefix for an uncompressed NIST P-256 SPKI key.
@@ -353,6 +356,14 @@ export async function parseAndVerifyEnvelope(
   domainSep: AssistEnvelopeDomainSeparator,
   resolveKey: (kid: string) => Promise<CryptoKey | null> | CryptoKey | null,
 ): Promise<VerifiedEnvelope> {
+  if (typeof envelopeInput === 'string') {
+    if (envelopeInput.length > ENVELOPE_MAX_BASE64URL_LEN) {
+      throw new Error(`SignedEnvelope exceeds max size (${ENVELOPE_MAX_TOTAL_BYTES} bytes)`);
+    }
+  } else if (envelopeInput.length > ENVELOPE_MAX_TOTAL_BYTES) {
+    throw new Error(`SignedEnvelope exceeds max size (${ENVELOPE_MAX_TOTAL_BYTES} bytes)`);
+  }
+
   const raw =
     typeof envelopeInput === 'string'
       ? base64UrlToBytes(envelopeInput, 'SignedEnvelope')

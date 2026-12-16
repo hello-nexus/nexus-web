@@ -14,6 +14,7 @@ import {
   ASSIST_DOMAIN_SEPARATORS,
   importCanonicalP256SpkiDer,
   parseAndVerifyEnvelope,
+  parseStrictJsonBytes,
   requireBoolean,
   requireNonEmptyString,
   requireNonNegSafeInt,
@@ -683,6 +684,58 @@ export async function verifyBrandDirectoryEnvelope(
   return { directory, persistence };
 }
 
+export const MAX_DIRECTORY_FETCH_BYTES = 70 * 1024; // 70 KiB (matches relay)
+
+async function readResponseBytesWithCap(
+  res: Response,
+  maxBytes: number,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const contentLength = res.headers.get('content-length');
+  if (contentLength !== null) {
+    const declared = Number(contentLength);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await res.body?.cancel();
+      throw new Error(`Brand directory response exceeds size cap (${maxBytes} bytes)`);
+    }
+  }
+  if (!res.body) {
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.byteLength > maxBytes) {
+      throw new Error(`Brand directory response exceeds size cap (${maxBytes} bytes)`);
+    }
+    return buf;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (!value) {
+        continue;
+      }
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error(`Brand directory response exceeds size cap (${maxBytes} bytes)`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(new ArrayBuffer(total));
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
 /**
  * Fetches the K_dir-signed brand directory envelope with cache: 'no-store' and
  * credentials: 'omit', then verifies its signature, freshness, and monotonic
@@ -704,14 +757,20 @@ export async function fetchAndVerifyBrandDirectory(
   if (!res.ok) {
     throw new Error(`Failed to fetch brand directory (HTTP ${res.status})`);
   }
+  const rawBytes = await readResponseBytesWithCap(res, MAX_DIRECTORY_FETCH_BYTES);
   const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   if (contentType.includes('application/json')) {
-    const json = (await res.json()) as { envelope?: unknown };
-    if (typeof json?.envelope !== 'string' || !json.envelope) {
+    const json = parseStrictJsonBytes(rawBytes) as { envelope?: unknown };
+    if (
+      !json ||
+      typeof json !== 'object' ||
+      Array.isArray(json) ||
+      typeof json.envelope !== 'string' ||
+      !json.envelope
+    ) {
       throw new Error('Brand directory JSON response missing envelope');
     }
     return verifyBrandDirectoryEnvelope(json.envelope, options);
   }
-  const buf = new Uint8Array(await res.arrayBuffer());
-  return verifyBrandDirectoryEnvelope(buf, options);
+  return verifyBrandDirectoryEnvelope(rawBytes, options);
 }
