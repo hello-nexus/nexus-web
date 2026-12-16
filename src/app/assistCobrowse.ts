@@ -77,8 +77,9 @@ export function startCustomerCobrowse(topics: TopicSource): () => void {
     console.info(`[cobrowse] sent ${(sentChars / 1024).toFixed(0)} KiB in ${secs.toFixed(0)} s (${(sentChars / 1024 / secs).toFixed(1)} KiB/s)`);
   }, 10_000);
 
-  void import('rrweb').then(({ record }) => {
-    if (stopped) return;
+  // Recording starts on the rep's first hello, so nothing is sent before the rep can replay it.
+  const startRecording = () => void import('rrweb').then(({ record }) => {
+    if (stopped || stopRecord) return;
     takeFullSnapshot = record.takeFullSnapshot;
     stopRecord = record({
       emit: (event) => { buffer.push(event); },
@@ -88,7 +89,6 @@ export function startCustomerCobrowse(topics: TopicSource): () => void {
       maskInputOptions: { password: true },
       inlineStylesheet: true,
       inlineImages: true,
-      collectFonts: true,
     });
   });
 
@@ -149,7 +149,8 @@ export function startCustomerCobrowse(topics: TopicSource): () => void {
     }
     if (!msg || typeof msg !== 'object') return;
     if (msg.k === 'hello') {
-      takeFullSnapshot?.(true);
+      if (takeFullSnapshot) takeFullSnapshot(true);
+      else startRecording();
       return;
     }
     repMarkUntil = performance.now() + REP_MARK_MS;
@@ -183,10 +184,11 @@ export function startCustomerCobrowse(topics: TopicSource): () => void {
         mouse('pointerup', x, y, msg.b);
         mouse('mouseup', x, y, msg.b);
         break;
-      case 'c':
-        if ((msg.b ?? 0) === 2) mouse('contextmenu', x, y, 2);
-        else mouse('click', x, y, msg.b);
+      case 'c': {
+        const target = (msg.b ?? 0) === 2 ? mouse('contextmenu', x, y, 2) : mouse('click', x, y, msg.b);
+        console.info(`[cobrowse] click ${x},${y} -> ${target.tagName.toLowerCase()} ${(target.textContent ?? '').trim().slice(0, 30)}`);
         break;
+      }
       case 'w': {
         const target = at(x, y);
         const ok = target.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaX: msg.dx, deltaY: msg.dy }));

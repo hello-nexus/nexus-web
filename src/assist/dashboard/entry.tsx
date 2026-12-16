@@ -12,7 +12,7 @@ import type {
 import 'rrweb/dist/style.css';
 import './cobrowse.css';
 
-const LIVE_BUFFER_MS = 300;
+const LIVE_BUFFER_MS = 100;
 const MOVE_INTERVAL_MS = 50;
 
 export function mount(
@@ -38,6 +38,8 @@ export function mount(
   let receivedChars = 0;
   const startedAt = performance.now();
   const parts = new Map<number, string[]>();
+  const debug = { added: 0, lastType: -1, errors: [] as string[], batches: 0, bad: 0, replayer: () => replayer };
+  (window as unknown as { __cobrowse: typeof debug }).__cobrowse = debug;
 
   const fit = () => {
     const wrapper = host.querySelector<HTMLElement>('.replayer-wrapper');
@@ -53,8 +55,12 @@ export function mount(
   const resizeObserver = new ResizeObserver(fit);
   resizeObserver.observe(stage);
 
+  // Events are restamped with the arrival time so playback tracks arrival, independent of clock skew and backlog.
+  let lastStamp = 0;
   const addEvents = (events: eventWithTime[]) => {
-    for (const event of events) {
+    for (const raw of events) {
+      lastStamp = Math.max(Date.now(), lastStamp);
+      const event = { ...raw, timestamp: lastStamp } as eventWithTime;
       if (!replayer) {
         if (event.type !== 4) continue;
         replayer = new Replayer([], {
@@ -69,10 +75,16 @@ export function mount(
           size = { width: d.width, height: d.height };
           fit();
         });
-        replayer.startLive(event.timestamp - LIVE_BUFFER_MS);
+        replayer.startLive(Date.now() - LIVE_BUFFER_MS);
         status.remove();
       }
-      replayer.addEvent(event);
+      try {
+        replayer.addEvent(event);
+        debug.added += 1;
+        debug.lastType = event.type;
+      } catch (err) {
+        debug.errors.push(String(err).slice(0, 200));
+      }
     }
   };
 
@@ -91,8 +103,10 @@ export function mount(
     if (list.filter((p) => p !== undefined).length < chunk.c) return;
     parts.delete(chunk.i);
     try {
+      debug.batches += 1;
       addEvents(JSON.parse(list.join('')) as eventWithTime[]);
     } catch {
+      debug.bad += 1;
       // A malformed batch is dropped; the next full snapshot resyncs.
     }
   });
