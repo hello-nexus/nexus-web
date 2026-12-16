@@ -7743,6 +7743,7 @@
   "wingman.scan.summary.one": "{date} に {count} 個のアプリを確認しました。",
   "wingman.scan.summary.other": "{date} に {count} 個のアプリを確認しました。",
   "wingman.scan.tab": "スキャン",
+  "wingman.scan.tag.new": "新規",
   "wingman.scan.unavailable": "スキャンには、より新しい Nexus サービスが必要です。Nexus を更新してください。",
   "wingman.scan.uninstall.message": "プログラム自身のアンインストーラーが開きます。Windows が許可を求める場合があり、削除はそこで完了します。",
   "wingman.scan.uninstall.title": "{name} を削除しますか？",

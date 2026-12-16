@@ -7820,6 +7820,7 @@
   "wingman.scan.summary.one": "Zkontrolována {count} aplikace dne {date}.",
   "wingman.scan.summary.other": "Zkontrolováno {count} aplikací dne {date}.",
   "wingman.scan.tab": "Sken",
+  "wingman.scan.tag.new": "Nové",
   "wingman.scan.unavailable": "Sken vyžaduje novější službu Nexus. Aktualizujte Nexus, abyste ho mohli používat.",
   "wingman.scan.uninstall.message": "Otevře se vlastní odinstalační program aplikace. Windows může požádat o oprávnění a odebrání dokončíte tam.",
   "wingman.scan.uninstall.title": "Odebrat {name}?",

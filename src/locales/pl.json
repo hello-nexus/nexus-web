@@ -7820,6 +7820,7 @@
   "wingman.scan.summary.one": "Sprawdzono {count} aplikację dnia {date}.",
   "wingman.scan.summary.other": "Sprawdzono {count} aplikacji dnia {date}.",
   "wingman.scan.tab": "Skan",
+  "wingman.scan.tag.new": "Nowe",
   "wingman.scan.unavailable": "Skan wymaga nowszej usługi Nexus. Zaktualizuj Nexus, aby z niego korzystać.",
   "wingman.scan.uninstall.message": "Otworzy się własny program odinstalowujący. System Windows może poprosić o zgodę, a usuwanie dokończysz w nim.",
   "wingman.scan.uninstall.title": "Usunąć {name}?",

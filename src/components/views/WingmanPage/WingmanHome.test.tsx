@@ -7,7 +7,7 @@ import { EMPTY_HOME_INPUTS, type HomeInputs } from './homeInsights';
 import type { HandledInputs } from './useHandledEvents';
 import type { ScanLoad } from './scan/useScanFindings';
 import { FIXTURE_FINDINGS, FIXTURE_ITEMS } from './scan/scanFixtures';
-import { clearSeenKeys, getSeenKeys } from '../../../lib/wingmanSeen';
+import { resetScanFindingsStore } from './scan/scanFindingsStore';
 import type { ScanFindings, ScanItem } from '../../../api/wingmanScan';
 import { forgetCleanupJob } from './scan/useCleanupRun';
 
@@ -18,12 +18,12 @@ vi.mock('../../../lib/i18n', () => ({
   }),
 }));
 
-const state = vi.hoisted(() => ({ inputs: null as unknown as HomeInputs, handled: null as unknown as HandledInputs, scan: { kind: 'unavailable' } as ScanLoad, start: vi.fn(), refresh: vi.fn(async () => undefined), running: false }));
+const state = vi.hoisted(() => ({ inputs: null as unknown as HomeInputs, handled: null as unknown as HandledInputs, scan: { kind: 'unavailable' } as ScanLoad, start: vi.fn(), refresh: vi.fn(async () => undefined), running: false, loadedHidden: false }));
 const api = vi.hoisted(() => ({ putScanMark: vi.fn(), startCleanup: vi.fn(), fetchCleanupJob: vi.fn(), markScanSeen: vi.fn(), scanSeenSupported: vi.fn(() => true) }));
 vi.mock('../../../api/wingmanScan', () => api);
 vi.mock('./useHomeInputs', () => ({ useHomeInputs: () => state.inputs }));
 vi.mock('./scan/useScanFindings', () => ({
-  useScanFindings: () => ({ load: state.scan, refresh: state.refresh }),
+  useScanFindings: () => ({ load: state.scan, refresh: state.refresh, loadedHidden: state.loadedHidden }),
   useScanRun: () => ({ running: state.running, progress: null, startFailed: false, start: state.start }),
 }));
 vi.mock('./useHandledEvents', () => ({ useHandledEvents: () => state.handled, EMPTY_HANDLED_INPUTS: { nowMs: 0, events: [] } }));
@@ -70,10 +70,11 @@ beforeEach(() => {
   state.start.mockReset();
   state.refresh.mockClear();
   state.running = false;
+  state.loadedHidden = false;
   goView.mockReset();
   api.markScanSeen.mockReset().mockResolvedValue('ok');
   api.scanSeenSupported.mockReset().mockReturnValue(true);
-  clearSeenKeys();
+  resetScanFindingsStore();
 });
 
 describe('WingmanHome summary', () => {
@@ -557,7 +558,8 @@ describe('WingmanHome new since you last looked', () => {
   const rtk = FIXTURE_ITEMS.find(i => i.name === 'RtkAudUService')!;
   const hik = FIXTURE_ITEMS.find(i => i.name === 'HikCentral Lite')!;
   const fresh = (key: string, over: Partial<ScanItem> = {}): ScanItem => ({ ...rtk, key, name: key, isNew: true, unseen: true, ...over });
-  const findingsWith = (extra: ScanItem[], over: Partial<ScanFindings> = {}): ScanFindings => ({ ...FIXTURE_FINDINGS, seenUtcMs: 0, items: [...FIXTURE_ITEMS, ...extra], ...over });
+  const findingsWith = (extra: ScanItem[], over: Partial<ScanFindings> = {}): ScanFindings => ({ ...FIXTURE_FINDINGS, items: [...FIXTURE_ITEMS, ...extra], ...over });
+  const legacyScan = (): ScanFindings => { const f = findingsWith([fresh('Odd Helper')]); return { ...f, items: f.items.map(i => ({ ...i, unseen: undefined })) }; };
   const newBlock = () => screen.queryByRole('region', { name: 'wingman.home.new.title' });
   const newCards = () => Array.from(newBlock()!.querySelectorAll<HTMLElement>('li[class*="recItem"]'));
   const tree = () => (
@@ -566,7 +568,7 @@ describe('WingmanHome new since you last looked', () => {
     </CommandPaletteCtx.Provider>
   );
   const onNew = vi.fn();
-  beforeEach(() => onNew.mockReset());
+  beforeEach(() => { onNew.mockReset(); forgetCleanupJob(); });
 
   it('lists the unseen flagged findings with their plain reason and Keep, between the checkup and the clean-up cards', () => {
     state.scan = { kind: 'ok', data: findingsWith([fresh('Odd Helper')]) };
@@ -594,7 +596,7 @@ describe('WingmanHome new since you last looked', () => {
   it('shows an unseen finding that is also recommended once: marked new on its clean-up card, left out of the block', () => {
     state.scan = { kind: 'ok', data: findingsWith([], { items: FIXTURE_ITEMS.map(i => (i.key === hik.key ? { ...i, isNew: true, unseen: true } : i)) }) };
     render(tree());
-    expect(recCard('HikCentral Lite').getByText('wingman.scan.filter.new')).toBeInTheDocument();
+    expect(recCard('HikCentral Lite').getByText('wingman.scan.tag.new')).toBeInTheDocument();
     expect(newBlock()).toBeNull();
     expect(screen.getAllByText('HikCentral Lite')).toHaveLength(1);
   });
@@ -645,13 +647,15 @@ describe('WingmanHome new since you last looked', () => {
     expect(newCards().map(c => c.textContent).join(' ')).toContain('Late Arrival');
     expect(newCards().map(c => c.textContent).join(' ')).toContain('Odd Helper');
     await waitFor(() => expect(api.markScanSeen).toHaveBeenCalledTimes(2));
+    expect(api.markScanSeen).toHaveBeenNthCalledWith(1, ['Odd Helper']);
+    expect(api.markScanSeen).toHaveBeenNthCalledWith(2, ['Late Arrival']);
   });
 
-  it('tells the service once for the visit and makes the badge keys local at once', async () => {
+  it('tells the service once for the visit, with the keys of what it showed', async () => {
     state.scan = { kind: 'ok', data: findingsWith([fresh('Odd Helper')]) };
     const view = render(tree());
     await waitFor(() => expect(api.markScanSeen).toHaveBeenCalledTimes(1));
-    expect(getSeenKeys().has('Odd Helper')).toBe(true);
+    expect(api.markScanSeen).toHaveBeenCalledWith(['Odd Helper']);
     view.rerender(tree());
     view.rerender(tree());
     expect(api.markScanSeen).toHaveBeenCalledTimes(1);
@@ -669,11 +673,47 @@ describe('WingmanHome new since you last looked', () => {
   });
 
   it('on an older service falls back to isNew, shows the block, and never calls the seen route', async () => {
-    state.scan = { kind: 'ok', data: { ...findingsWith([fresh('Odd Helper', { unseen: undefined })]), seenUtcMs: undefined } };
+    state.scan = { kind: 'ok', data: legacyScan() };
     render(tree());
-    expect(newCards()).toHaveLength(1);
+    expect(screen.getByRole('region', { name: 'wingman.scan.tag.new' }).querySelectorAll('li[class*="recItem"]')).toHaveLength(1);
     await new Promise(r => setTimeout(r, 20));
     expect(api.markScanSeen).not.toHaveBeenCalled();
+  });
+
+  it('posts every item the block stands for, the ones behind "and N more" and the New-tagged clean-up cards, and nothing else', async () => {
+    const items = [...FIXTURE_ITEMS.map(i => (i.key === hik.key ? { ...i, isNew: true, unseen: true } : i)), ...['a', 'b', 'c', 'd', 'e'].map(k => fresh(`Odd ${k}`))];
+    state.scan = { kind: 'ok', data: findingsWith([], { items }) };
+    render(tree());
+    await waitFor(() => expect(api.markScanSeen).toHaveBeenCalledTimes(1));
+    expect([...api.markScanSeen.mock.calls[0][0]].sort()).toEqual([hik.key, 'Odd a', 'Odd b', 'Odd c', 'Odd d', 'Odd e'].sort());
+  });
+
+  it('posts nothing while a clean-up job hides the block and the New tags', async () => {
+    api.fetchCleanupJob.mockResolvedValue({ jobId: 'j1', state: 'running', actions: [{ key: 'x', action: 'uninstall', status: 'running' }] });
+    forgetCleanupJob();
+    state.scan = { kind: 'ok', data: findingsWith([fresh('Odd Helper')], { activeCleanupJobId: 'j1' }) };
+    render(tree());
+    await new Promise(r => setTimeout(r, 30));
+    expect(newBlock()).toBeNull();
+    expect(api.markScanSeen).not.toHaveBeenCalled();
+  });
+
+  it('reads a copy loaded while the window was hidden again before it posts anything', async () => {
+    state.loadedHidden = true;
+    state.scan = { kind: 'ok', data: findingsWith([fresh('Odd Helper')]) };
+    const view = render(tree());
+    await waitFor(() => expect(state.refresh).toHaveBeenCalled());
+    expect(api.markScanSeen).not.toHaveBeenCalled();
+    state.loadedHidden = false;
+    view.rerender(tree());
+    await waitFor(() => expect(api.markScanSeen).toHaveBeenCalledWith(['Odd Helper']));
+  });
+
+  it('titles the block with the plain New label on a service that does not track what was seen', () => {
+    state.scan = { kind: 'ok', data: legacyScan() };
+    render(tree());
+    expect(screen.queryByRole('region', { name: 'wingman.home.new.title' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'wingman.scan.tag.new' })).toBeInTheDocument();
   });
 
   it('says in the Apps row what is new instead of vouching for the apps, with the same count as the block', () => {

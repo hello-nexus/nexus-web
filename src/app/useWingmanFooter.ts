@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useAppBilling } from '../lib/appBilling';
-import { getSeenKeys, subscribeSeenKeys } from '../lib/wingmanSeen';
 import { getWingmanActivity, setWingmanScanning, subscribeWingmanActivity } from '../lib/wingmanActivity';
 import { fetchScanStatus } from '../api/wingmanScan';
 import { WINGMAN_CLOUD_FEATURE } from '../components/views/WingmanPage/wingmanCloud';
@@ -29,15 +28,31 @@ export function useWingmanFooter(online: boolean, wingmanActive: boolean): Wingm
   const { load, refresh } = useScanFindings(show && online);
   // The user may mark or clear findings on the Wingman page; read again when they leave it.
   useEffect(() => { if (show && online && !wingmanActive) void refresh(); }, [show, online, wingmanActive, refresh]);
+  // A finding made while another page is open (the daily check, a second window) must reach the badge: read again when the
+  // Wingman page opens, when a scan finishes, and when the window comes back. The status response carries no change signal
+  // (no last scan or check time), so there is no timer on the full findings.
+  useEffect(() => {
+    if (!show || !online || !wingmanActive) return;
+    void refresh();
+  }, [show, online, wingmanActive, refresh]);
   const activity = useSyncExternalStore(subscribeWingmanActivity, getWingmanActivity);
-  // The Wingman page reports what it showed at once, so the badge drops without leaving the page.
-  const seenKeys = useSyncExternalStore(subscribeSeenKeys, getSeenKeys);
   // The footer follows the scan itself, whichever page is open: the Scan tab only follows a scan while it is mounted,
   // and the first scan starts on its own. Quick while a scan or clean-up runs, slow when idle, paused while the window is
   // hidden, and over for good once the service has no Scan routes or Scan does not run here.
   const [unavailable, setUnavailable] = useState(false);
   const cleanupActive = load.kind === 'ok' && !!load.data.activeCleanupJobId;
   const fast = activity.scanning || cleanupActive;
+  const wasScanning = useRef(activity.scanning);
+  useEffect(() => {
+    if (wasScanning.current && !activity.scanning && show && online) void refresh();
+    wasScanning.current = activity.scanning;
+  }, [activity.scanning, show, online, refresh]);
+  useEffect(() => {
+    if (!show || !online) return;
+    const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [show, online, refresh]);
   const cleanupRef = useRef(cleanupActive);
   const refreshRef = useRef(refresh);
   useEffect(() => { cleanupRef.current = cleanupActive; refreshRef.current = refresh; });
@@ -60,5 +75,5 @@ export function useWingmanFooter(online: boolean, wingmanActive: boolean): Wingm
     document.addEventListener('visibilitychange', read);
     return () => { alive = false; clearInterval(id); document.removeEventListener('visibilitychange', read); };
   }, [show, online, unavailable, fast]);
-  return { show, working: activity.active > 0 || activity.scanning, badge: load.kind === 'ok' ? unreviewedFlaggedCount(load.data, seenKeys) : 0 };
+  return { show, working: activity.active > 0 || activity.scanning, badge: load.kind === 'ok' ? unreviewedFlaggedCount(load.data) : 0 };
 }

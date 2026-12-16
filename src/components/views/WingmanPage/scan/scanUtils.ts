@@ -162,19 +162,21 @@ export function formatDisk(mb: number, locale: string): string {
   return mb >= 1024 ? sizeFormat(locale, 'gigabyte', 1).format(mb / 1024) : sizeFormat(locale, 'megabyte', 0).format(mb);
 }
 
-/** Whether the user has not yet looked at this item: the service's `unseen`, or `isNew` on a service that predates it. */
-export const isUnseen = (item: ScanItem): boolean => item.unseen ?? item.isNew;
+/** The service keeps a record of what the user has seen: any item carries a boolean `unseen`. An older service sends none. */
+export const seenTracked = (findings: ScanFindings): boolean => findings.items.some(i => typeof i.unseen === 'boolean');
 
 /**
  * Flagged items still on the PC that the user has not looked at: what the sidebar badge counts and what Home lists.
- * `locallySeen` holds keys shown this session whose record the service has not returned yet.
+ * The service's `unseen` already means present, flagged, not kept, new and never shown; an older service sends none,
+ * so flagged and `isNew` stand in.
  */
-export function unseenFlaggedItems(findings: ScanFindings, locallySeen?: ReadonlySet<string>): ScanItem[] {
+export function unseenFlaggedItems(findings: ScanFindings): ScanItem[] {
   if (!findings.supported) return [];
-  return findings.items.filter(i => i.status === 'present' && i.flagged && isUnseen(i) && !locallySeen?.has(i.key));
+  const tracked = seenTracked(findings);
+  return findings.items.filter(i => i.status === 'present' && (tracked ? i.unseen === true : i.flagged && i.isNew));
 }
 
-export const unreviewedFlaggedCount = (findings: ScanFindings, locallySeen?: ReadonlySet<string>): number => unseenFlaggedItems(findings, locallySeen).length;
+export const unreviewedFlaggedCount = (findings: ScanFindings): number => unseenFlaggedItems(findings).length;
 
 const ACTION_ORDER: readonly CleanupAction[] = ['uninstall', 'remove-store-app', 'disable-startup', 'stop'];
 

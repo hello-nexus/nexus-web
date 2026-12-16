@@ -83,7 +83,7 @@ export function HomeRecommendations({ items, run, names, nowMs, newKeys, busyKey
                 <li key={item.key} className={styles.recItem}>
                   <Card compact className={styles.rec} ariaLabel={item.name}>
                     <div className={styles.recHead}>
-                      {newKeys?.has(item.key) && <span className={styles.recNew}><Badge label={t('wingman.scan.filter.new')} color="var(--accent)" /></span>}
+                      {newKeys?.has(item.key) && <span className={styles.recNew}><Badge label={t('wingman.scan.tag.new')} color="var(--accent)" /></span>}
                       <ClippedText className={styles.recName} text={label.title} lines={2} />
                       {label.tech && <ClippedText className={styles.recPublisher} text={label.tech} />}
                       {item.publisher && !label.tech && <span className={styles.recPublisher}>{item.publisher}</span>}

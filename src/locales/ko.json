@@ -7743,6 +7743,7 @@
   "wingman.scan.summary.one": "{date}에 앱 {count}개를 검사했습니다.",
   "wingman.scan.summary.other": "{date}에 앱 {count}개를 검사했습니다.",
   "wingman.scan.tab": "스캔",
+  "wingman.scan.tag.new": "새 항목",
   "wingman.scan.unavailable": "스캔에는 더 최신 Nexus 서비스가 필요합니다. Nexus를 업데이트해 주세요.",
   "wingman.scan.uninstall.message": "프로그램 자체의 제거 프로그램이 열립니다. Windows에서 권한을 요청할 수 있으며, 제거는 그곳에서 마무리합니다.",
   "wingman.scan.uninstall.title": "{name}을(를) 삭제할까요?",

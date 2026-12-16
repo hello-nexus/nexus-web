@@ -7743,6 +7743,7 @@
   "wingman.scan.summary.one": "Controlade {count} aplicazion ai {date}.",
   "wingman.scan.summary.other": "Controladis {count} aplicazions ai {date}.",
   "wingman.scan.tab": "Analisi",
+  "wingman.scan.tag.new": "Gnûf",
   "wingman.scan.unavailable": "Pe analisi al covente un servizi Nexus plui resint. Inzorne Nexus par doprâlu.",
   "wingman.scan.uninstall.message": "Si vierç il disinstalatôr dal program. Windows al pues domandâ il permès e tu finissis la gjavade culì.",
   "wingman.scan.uninstall.title": "Gjavâ {name}?",

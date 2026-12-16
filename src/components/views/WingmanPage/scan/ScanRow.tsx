@@ -53,10 +53,12 @@ interface ScanRowProps {
   askBusy?: boolean;
   /** A scan is running, so an item with no explanation yet is still being looked into. */
   checking?: boolean;
+  /** Unseen when this visit began: carries the New tag until the next visit. */
+  fresh?: boolean;
 }
 
 /** One finding: what it is, the facts measured on this PC, and the choices the user has. Names are community text and render as plain nodes. */
-export function ScanRow({ item, changes, names, nowMs, busy, waiting, waitingSince, actions, askBlocked, askBusy, checking }: ScanRowProps) {
+export function ScanRow({ item, changes, names, nowMs, busy, waiting, waitingSince, actions, askBlocked, askBusy, checking, fresh }: ScanRowProps) {
   const { t, language } = useTranslation();
   const [open, setOpen] = useState(false);
   const asker = useWingmanAsk();
@@ -126,7 +128,7 @@ export function ScanRow({ item, changes, names, nowMs, busy, waiting, waitingSin
         </button>
         <div className={styles.badges}>
           {verdict === 'gone' && <Badge label={t('wingman.scan.filter.gone')} />}
-          {verdict === 'new' && <Badge label={t('wingman.scan.filter.new')} color={VERDICT_COLOR.new} />}
+          {(fresh || verdict === 'new') && verdict !== 'gone' && <Badge label={t('wingman.scan.tag.new')} color={VERDICT_COLOR.new} />}
           {verdict !== null && verdict !== 'gone' && verdict !== 'new' && (
             <Badge
               label={t(`wingman.scan.verdict.${verdict}`)}

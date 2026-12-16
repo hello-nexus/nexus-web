@@ -72,7 +72,7 @@ export interface ScanItem {
   neededByGames: boolean;
   /** First seen after the baseline scan and within the service's new window; the service decides. */
   isNew: boolean;
-  /** Present, new, and first seen after the user last looked. Absent on a service that predates it: callers fall back to `isNew`. */
+  /** Present, flagged, not kept, new, and never marked seen by the user. Absent on a service that predates it: callers fall back to flagged and `isNew`. */
   unseen?: boolean;
   recommended?: ScanRecommendation;
   /** Absent on a service that predates it; only `pending` means a lookup is under way. */
@@ -100,8 +100,6 @@ export interface ScanFindings {
   changes: ScanChange[];
   /** `completedUtcMs` is 0 until the automatic first scan finishes; `reviewed` goes true when the user has seen the report. */
   firstScan: { completedUtcMs: number; reviewed: boolean };
-  /** When the user last looked, 0 when never; absent on a service that predates it, which also has no seen route. */
-  seenUtcMs?: number;
   /** Totals the service measured across every clean-up so far; all 0 before the first one. */
   reclaimed: { memMb: number; diskMb: number; startupItems: number; sinceUtcMs: number };
   /** The clean-up job still running, so a reopened tab can follow it. */
@@ -166,7 +164,6 @@ export async function fetchScanFindings(): Promise<ScanFindingsResult> {
       items: Array.isArray(data.items) ? data.items : [],
       changes: Array.isArray(data.changes) ? data.changes : [],
       activeCleanupJobId: data.activeCleanupJobId,
-      seenUtcMs: typeof data.seenUtcMs === 'number' && Number.isFinite(data.seenUtcMs) ? data.seenUtcMs : undefined,
       firstScan: data.firstScan ?? { completedUtcMs: 0, reviewed: false },
       reclaimed: data.reclaimed ?? { memMb: 0, diskMb: 0, startupItems: 0, sinceUtcMs: 0 },
     },
@@ -233,17 +230,21 @@ export const scanSeenSupported = (): boolean => !seenRouteMissing;
 /** Test hook: forget a remembered 404. */
 export const resetScanSeenSupport = (): void => { seenRouteMissing = false; };
 
-/** Records that the user has looked at the findings now. */
-export async function markScanSeen(): Promise<ScanSeenResult> {
+/** The service takes at most this many keys per call. */
+const SEEN_BATCH = 500;
+
+/** Marks exactly these items as seen: the ones the page showed. A 404 latches, so an older service is never asked again. */
+export async function markScanSeen(keys: readonly string[]): Promise<ScanSeenResult> {
   if (seenRouteMissing) return 'unsupported';
-  const { response, status } = await authFetchWithStatus('/scan/seen', { method: 'POST' });
-  if (status === 404) { seenRouteMissing = true; return 'unsupported'; }
-  if (!response || !response.ok) return 'failed';
-  try {
-    return (await response.json() as Envelope).error === true ? 'failed' : 'ok';
-  } catch {
-    return 'ok';
+  for (let at = 0; at < keys.length; at += SEEN_BATCH) {
+    const { response, status } = await authFetchWithStatus('/scan/seen', { method: 'POST', body: { keys: keys.slice(at, at + SEEN_BATCH) } });
+    if (status === 404) { seenRouteMissing = true; return 'unsupported'; }
+    if (!response || !response.ok) return 'failed';
+    try {
+      if ((await response.json() as Envelope).error === true) return 'failed';
+    } catch { /* a body-less answer is a success */ }
   }
+  return 'ok';
 }
 
 /** Starts one batch; the service runs it item by item and answers with a job to follow, or a refusal code. */

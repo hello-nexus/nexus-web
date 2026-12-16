@@ -1,17 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
-import { markScanSeen, scanSeenSupported, type ScanFindings } from '../../../../api/wingmanScan';
-import { addSeenKeys, removeSeenKeys } from '../../../../lib/wingmanSeen';
-import { isUnseen } from './scanUtils';
+import { markScanSeen, scanSeenSupported } from '../../../../api/wingmanScan';
+import { addOptimisticSeen, removeOptimisticSeen } from './scanFindingsStore';
 
 const isVisible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
 
+interface MarkSeenArgs {
+  /** The unseen items the page is showing right now and nothing else: what it did not show stays unseen. Empty for an older service. */
+  keys: readonly string[];
+  /** The copy these keys come from was read while the window was hidden. */
+  loadedHidden: boolean;
+  /** Reads the findings again for everyone. */
+  refresh: () => Promise<void>;
+}
+
 /**
- * Tells the service the user has looked once the findings are on screen: loaded, supported, and the window visible.
- * One call per visit for what was unseen then; a finding that arrives while the page stays open is shown on arrival and
- * counts as unseen until then, so it earns one more call. A failed call is not retried within the visit, and a service
- * that has no such route is never asked again. The sidebar badge drops at once and comes back if the call fails.
+ * Tells the service which findings the user was shown, once the window is visible. Once per key per visit: a finding
+ * that arrives while the page stays open is posted when it is shown, and a failed call is not retried. A copy read
+ * while the window was hidden is read again first, and the keys come from the fresh one. The sidebar badge drops at
+ * once and the keys are handed back if the call fails. A service with no such route (404) is never asked again.
  */
-export function useMarkFindingsSeen(findings: ScanFindings | null): void {
+export function useMarkFindingsSeen({ keys, loadedHidden, refresh }: MarkSeenArgs): void {
   const posted = useRef<Set<string>>(new Set());
   const [visible, setVisible] = useState(isVisible);
   useEffect(() => {
@@ -20,12 +28,14 @@ export function useMarkFindingsSeen(findings: ScanFindings | null): void {
     return () => document.removeEventListener('visibilitychange', onChange);
   }, []);
   useEffect(() => {
-    // `seenUtcMs` is how a service says it keeps the record; without it the badge keeps counting by `isNew`.
-    if (!visible || !findings || !findings.supported || findings.seenUtcMs === undefined || !scanSeenSupported()) return;
-    const keys = findings.items.filter(i => i.status === 'present' && isUnseen(i) && !posted.current.has(i.key)).map(i => i.key);
-    if (keys.length === 0) return;
-    keys.forEach(k => posted.current.add(k));
-    addSeenKeys(keys);
-    void markScanSeen().then(result => { if (result !== 'ok') removeSeenKeys(keys); }, () => removeSeenKeys(keys));
-  }, [visible, findings]);
+    if (visible && loadedHidden) void refresh();
+  }, [visible, loadedHidden, refresh]);
+  useEffect(() => {
+    if (!visible || loadedHidden || !scanSeenSupported()) return;
+    const fresh = keys.filter(k => !posted.current.has(k));
+    if (fresh.length === 0) return;
+    fresh.forEach(k => posted.current.add(k));
+    addOptimisticSeen(fresh);
+    void markScanSeen(fresh).then(result => { if (result !== 'ok') removeOptimisticSeen(fresh); }, () => removeOptimisticSeen(fresh));
+  }, [visible, loadedHidden, keys]);
 }

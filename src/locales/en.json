@@ -7743,6 +7743,7 @@
   "wingman.scan.summary.one": "Checked {count} app on {date}.",
   "wingman.scan.summary.other": "Checked {count} apps on {date}.",
   "wingman.scan.tab": "Scan",
+  "wingman.scan.tag.new": "New",
   "wingman.scan.unavailable": "Scan needs a newer Nexus service. Update Nexus to use it.",
   "wingman.scan.uninstall.message": "This opens the program's own uninstaller. Windows may ask for permission, and you finish the removal there.",
   "wingman.scan.uninstall.title": "Remove {name}?",

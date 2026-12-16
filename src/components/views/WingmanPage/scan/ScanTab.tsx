@@ -29,6 +29,7 @@ import {
 import { useCleanupRun } from './useCleanupRun';
 import { clearScanIntent, peekScanIntent, readScanView, scrollParent, writeScanView } from './scanViewMemory';
 import { useMarkFindingsSeen } from './useMarkFindingsSeen';
+import { useVisitNew } from './useVisitNew';
 import { useScanFindings, useScanRun } from './useScanFindings';
 import styles from './Scan.module.scss';
 
@@ -48,15 +49,20 @@ interface ScanTabProps {
   askBusy?: boolean;
 }
 
+/** Tells the service which unseen findings the list on screen shows. Renders nothing. */
+function MarkListedSeen({ items, loadedHidden, refresh }: { items: readonly ScanItem[]; loadedHidden: boolean; refresh: () => Promise<void> }) {
+  const keys = useMemo(() => items.filter(i => i.unseen === true && i.status === 'present').map(i => i.key), [items]);
+  useMarkFindingsSeen({ keys, loadedHidden, refresh });
+  return null;
+}
+
 /** The Scan tab: what runs on this PC, what Wingman thinks of it, and the choices the user has. */
 export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: ScanTabProps) {
   const { t, language } = useTranslation();
   const { monitoringTempUnit, dateFormat } = useUnitPrefs();
   const { push } = useToastSafe();
-  const { load, refresh } = useScanFindings(serviceOnline);
+  const { load, refresh, loadedHidden } = useScanFindings(serviceOnline);
   const run = useScanRun(serviceOnline && load.kind === 'ok' && load.data.supported, refresh);
-  // Showing the findings counts as looking at them: it clears the sidebar badge.
-  useMarkFindingsSeen(load.kind === 'ok' ? load.data : null);
   const [saved] = useState(readScanView);
   const [intent] = useState(peekScanIntent);
   const [view, setView] = useState<ScanView>(saved?.view ?? 'findings');
@@ -77,6 +83,9 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
     [loaded, kept],
   );
   const counts = useMemo(() => (findings ? scanCounts(findings) : null), [findings]);
+  // What was unseen when the tab opened keeps its New tag for the visit, even after showing it has cleared the badge.
+  const visitNew = useVisitNew(findings);
+  const visitNewKeys = useMemo(() => new Set(visitNew.map(i => i.key)), [visitNew]);
   const recommended = useMemo(() => (findings ? filterItems(findings.items, 'cleanup') : []), [findings]);
   const names = useMemo(() => titleMap(findings?.items ?? [], t), [findings, t]);
   useEffect(() => {
@@ -249,10 +258,13 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
     t(pluralKey('wingman.scan.summary', language as Language, filterCount.all), { count: filterCount.all, date: checkedOn }),
     counts.fresh > 0 ? t('wingman.scan.summary.new', { count: counts.fresh }) : '',
   ].filter(Boolean).join(' ');
+  // Showing the findings is what clears the sidebar badge: only the rows listed now, whichever chip is active.
+  const listed = view !== 'findings' || jobShown ? [] : active === 'cleanup' ? recommended : shown;
   const goCleanup = () => { setView('findings'); setFilter('cleanup'); };
 
   return (
     <div className={styles.tab} ref={tabRef}>
+      <MarkListedSeen items={listed} loadedHidden={loadedHidden} refresh={refresh} />
       <StatusHero model={hero} compact ago={ago} showChecked={false} onCleanup={active === 'cleanup' ? undefined : goCleanup} onCheck={run.start} checking={run.running}>
         {hero.kind === 'locked' && askBlocked}
         {hero.kind !== 'checking' && <p className={styles.note}>{summary}</p>}
@@ -308,6 +320,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
                       askBlocked={askBlocked}
                       askBusy={askBusy}
                       checking={run.running}
+                      fresh={visitNewKeys.has(item.key)}
                     />
                   ))}
                 </ul>

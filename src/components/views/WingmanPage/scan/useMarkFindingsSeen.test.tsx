@@ -1,101 +1,138 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearSeenKeys, getSeenKeys } from '../../../../lib/wingmanSeen';
 import { FIXTURE_FINDINGS, FIXTURE_ITEMS } from './scanFixtures';
+import { getScanLoad, refreshScanFindings, resetScanFindingsStore } from './scanFindingsStore';
 import { useMarkFindingsSeen } from './useMarkFindingsSeen';
-import type { ScanFindings, ScanItem } from '../../../../api/wingmanScan';
+import type { ScanItem } from '../../../../api/wingmanScan';
 
-const api = vi.hoisted(() => ({ markScanSeen: vi.fn(), scanSeenSupported: vi.fn(() => true) }));
+const api = vi.hoisted(() => ({ markScanSeen: vi.fn(), scanSeenSupported: vi.fn(() => true), fetchScanFindings: vi.fn() }));
 vi.mock('../../../../api/wingmanScan', () => api);
 
 const unseenItem = (key: string, over: Partial<ScanItem> = {}): ScanItem => ({ ...FIXTURE_ITEMS[2], key, flagged: true, isNew: true, unseen: true, recommended: undefined, ...over });
-const findings = (items: ScanItem[], over: Partial<ScanFindings> = {}): ScanFindings => ({ ...FIXTURE_FINDINGS, items, seenUtcMs: 0, ...over });
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
+const unseenOf = (key: string) => { const l = getScanLoad(); return l.kind === 'ok' ? l.data.items.find(i => i.key === key)?.unseen : undefined; };
+const serve = (...items: ScanItem[]) => api.fetchScanFindings.mockResolvedValue({ kind: 'ok', data: { ...FIXTURE_FINDINGS, items } });
+type Args = Parameters<typeof useMarkFindingsSeen>[0];
+const args = (keys: string[], over: Partial<Args> = {}): Args => ({ keys, loadedHidden: false, refresh: vi.fn().mockResolvedValue(undefined), ...over });
 
-beforeEach(() => {
+beforeEach(async () => {
   api.markScanSeen.mockReset().mockResolvedValue('ok');
   api.scanSeenSupported.mockReset().mockReturnValue(true);
-  clearSeenKeys();
+  api.fetchScanFindings.mockReset();
+  resetScanFindingsStore();
+  serve(unseenItem('a'), unseenItem('b'));
+  await refreshScanFindings();
 });
 afterEach(() => vi.restoreAllMocks());
 
 describe('useMarkFindingsSeen', () => {
-  it('tells the service once for a visit, however often the findings are read again', async () => {
-    const a = unseenItem('a');
-    const { rerender } = renderHook(({ f }) => useMarkFindingsSeen(f), { initialProps: { f: findings([a]) } });
+  it('posts exactly the keys it is given, once, however often it renders', async () => {
+    const { rerender } = renderHook(({ a }) => useMarkFindingsSeen(a), { initialProps: { a: args(['a']) } });
     await flush();
-    rerender({ f: findings([a]) });
-    rerender({ f: findings([{ ...a }]) });
+    rerender({ a: args(['a']) });
     await flush();
     expect(api.markScanSeen).toHaveBeenCalledTimes(1);
+    expect(api.markScanSeen).toHaveBeenCalledWith(['a']);
+    expect(unseenOf('b')).toBe(true);
   });
 
-  it('makes the badge keys local at once, before the service answers', () => {
+  it('drops the badge at once, before the service answers', () => {
     api.markScanSeen.mockReturnValue(new Promise(() => undefined));
-    renderHook(() => useMarkFindingsSeen(findings([unseenItem('a'), unseenItem('b')])));
-    expect([...getSeenKeys()].sort()).toEqual(['a', 'b']);
+    renderHook(() => useMarkFindingsSeen(args(['a', 'b'])));
+    expect(unseenOf('a')).toBe(false);
+    expect(unseenOf('b')).toBe(false);
   });
 
-  it('does nothing while the data has not loaded, failed to load, or nothing is unseen', async () => {
-    renderHook(() => useMarkFindingsSeen(null));
-    renderHook(() => useMarkFindingsSeen(findings([unseenItem('a', { unseen: false, isNew: false })])));
-    renderHook(() => useMarkFindingsSeen(findings([unseenItem('a', { status: 'gone' })])));
-    renderHook(() => useMarkFindingsSeen(findings([unseenItem('a')], { supported: false })));
+  it('posts nothing when nothing is given', async () => {
+    renderHook(() => useMarkFindingsSeen(args([])));
     await flush();
     expect(api.markScanSeen).not.toHaveBeenCalled();
   });
 
-  it('waits while the window is hidden and tells the service when it is visible again', async () => {
+  it('waits while the window is hidden and posts when it is visible again', async () => {
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-    renderHook(() => useMarkFindingsSeen(findings([unseenItem('a')])));
+    renderHook(() => useMarkFindingsSeen(args(['a'])));
     await flush();
     expect(api.markScanSeen).not.toHaveBeenCalled();
-    expect(getSeenKeys().size).toBe(0);
+    expect(unseenOf('a')).toBe(true);
     visibility.mockReturnValue('visible');
     act(() => { document.dispatchEvent(new Event('visibilitychange')); });
     await flush();
     expect(api.markScanSeen).toHaveBeenCalledTimes(1);
   });
 
-  it('counts a finding that arrives while the page is open as unseen, and tells the service again once it is shown', async () => {
-    const a = unseenItem('a');
-    const { rerender } = renderHook(({ f }) => useMarkFindingsSeen(f), { initialProps: { f: findings([a]) } });
+  it('reads a copy that was loaded while hidden again, and posts only after that', async () => {
+    const refresh = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = renderHook(({ a }) => useMarkFindingsSeen(a), { initialProps: { a: args(['a'], { loadedHidden: true, refresh }) } });
+    await flush();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(api.markScanSeen).not.toHaveBeenCalled();
+    rerender({ a: args(['b'], { loadedHidden: false, refresh }) });
     await flush();
     expect(api.markScanSeen).toHaveBeenCalledTimes(1);
-    expect(getSeenKeys().has('b')).toBe(false);
-    rerender({ f: findings([{ ...a, unseen: false }, unseenItem('b')]) });
+    expect(api.markScanSeen).toHaveBeenCalledWith(['b']);
+  });
+
+  it('posts a finding that arrives while the page is open, and not the ones already posted', async () => {
+    const { rerender } = renderHook(({ a }) => useMarkFindingsSeen(a), { initialProps: { a: args(['a']) } });
+    await flush();
+    rerender({ a: args(['a', 'b']) });
     await flush();
     expect(api.markScanSeen).toHaveBeenCalledTimes(2);
-    expect([...getSeenKeys()].sort()).toEqual(['a', 'b']);
+    expect(api.markScanSeen).toHaveBeenLastCalledWith(['b']);
   });
 
-  it('takes the keys back and does not retry in the visit when the call fails', async () => {
+  it('hands the keys back and does not retry in the visit when the call fails', async () => {
     api.markScanSeen.mockResolvedValue('failed');
-    const f = findings([unseenItem('a')]);
-    const { rerender } = renderHook(({ x }) => useMarkFindingsSeen(x), { initialProps: { x: f } });
+    const { rerender } = renderHook(({ a }) => useMarkFindingsSeen(a), { initialProps: { a: args(['a']) } });
     await flush();
-    rerender({ x: findings([unseenItem('a')]) });
+    rerender({ a: args(['a']) });
     await flush();
     expect(api.markScanSeen).toHaveBeenCalledTimes(1);
-    expect(getSeenKeys().size).toBe(0);
+    expect(unseenOf('a')).toBe(true);
   });
 
-  it('never calls an older service: no record on the findings, or a route that answered 404', async () => {
-    renderHook(() => useMarkFindingsSeen(findings([unseenItem('a', { unseen: undefined })], { seenUtcMs: undefined })));
+  it('never calls the service once the route is known to be missing', async () => {
     api.scanSeenSupported.mockReturnValue(false);
-    renderHook(() => useMarkFindingsSeen(findings([unseenItem('a')])));
+    renderHook(() => useMarkFindingsSeen(args(['a'])));
     await flush();
     expect(api.markScanSeen).not.toHaveBeenCalled();
-    expect(getSeenKeys().size).toBe(0);
+    expect(unseenOf('a')).toBe(true);
   });
 
-  it('drops the local keys when the service answers 404 once, and does not repeat the call in the visit', async () => {
+  it('hands the keys back and does not repeat the call when the service answers 404 once', async () => {
     api.markScanSeen.mockResolvedValue('unsupported');
-    const { rerender } = renderHook(({ x }) => useMarkFindingsSeen(x), { initialProps: { x: findings([unseenItem('a')]) } });
+    const { rerender } = renderHook(({ a }) => useMarkFindingsSeen(a), { initialProps: { a: args(['a']) } });
     await flush();
-    rerender({ x: findings([unseenItem('a')]) });
+    rerender({ a: args(['a']) });
     await flush();
     expect(api.markScanSeen).toHaveBeenCalledTimes(1);
-    expect(getSeenKeys().size).toBe(0);
+    expect(unseenOf('a')).toBe(true);
+  });
+});
+
+describe('shared findings store', () => {
+  it('lets a fresh read that confirms the keys release them, and one that still lists them keep them', async () => {
+    renderHook(() => useMarkFindingsSeen(args(['a'])));
+    await flush();
+    expect(unseenOf('a')).toBe(false);
+    serve(unseenItem('a'), unseenItem('b'));
+    await refreshScanFindings();
+    // The service still says unseen (its write has not landed): the local drop holds.
+    expect(unseenOf('a')).toBe(false);
+    serve(unseenItem('a', { unseen: false }), unseenItem('b'));
+    await refreshScanFindings();
+    expect(unseenOf('a')).toBe(false);
+    serve(unseenItem('a'), unseenItem('b'));
+    await refreshScanFindings();
+    // The service confirmed the drop earlier, so a later unseen item with that key is a new arrival.
+    expect(unseenOf('a')).toBe(true);
+  });
+
+  it('drops an item that is gone in a fresh read', async () => {
+    serve(unseenItem('b'));
+    await refreshScanFindings();
+    const l = getScanLoad();
+    expect(l.kind === 'ok' && l.data.items.some(i => i.key === 'a')).toBe(false);
   });
 });

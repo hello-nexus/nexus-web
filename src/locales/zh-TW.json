@@ -7743,6 +7743,7 @@
   "wingman.scan.summary.one": "{date}檢查了 {count} 個應用程式。",
   "wingman.scan.summary.other": "{date}檢查了 {count} 個應用程式。",
   "wingman.scan.tab": "掃描",
+  "wingman.scan.tag.new": "新增",
   "wingman.scan.unavailable": "掃描需要較新版本的 Nexus 服務。請更新 Nexus 後使用。",
   "wingman.scan.uninstall.message": "這會開啟該程式內建的解除安裝程式。Windows 可能會要求權限，你需要在那裡完成解除安裝。",
   "wingman.scan.uninstall.title": "要解除安裝 {name} 嗎？",

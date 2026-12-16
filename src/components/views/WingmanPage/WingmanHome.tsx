@@ -29,7 +29,7 @@ import { useScanFindings, useScanRun } from './scan/useScanFindings';
 import { useCleanupRun } from './scan/useCleanupRun';
 import { useMarkFindingsSeen } from './scan/useMarkFindingsSeen';
 import { useVisitNew } from './scan/useVisitNew';
-import { codeLine, formatDisk, formatMemory, scanHomeFacts, topRecommended } from './scan/scanUtils';
+import { codeLine, formatDisk, formatMemory, scanHomeFacts, seenTracked, topRecommended, unseenFlaggedItems } from './scan/scanUtils';
 import styles from './home/Home.module.scss';
 
 const RECOMMENDED_SHOWN = 3;
@@ -56,7 +56,7 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
   const host = useCommandPaletteOptional()?.host ?? null;
   const inputs = useHomeInputs(serviceOnline);
   const handledInputs = useHandledEvents(serviceOnline);
-  const { load, refresh } = useScanFindings(serviceOnline);
+  const { load, refresh, loadedHidden } = useScanFindings(serviceOnline);
   const findings = load.kind === 'ok' ? load.data : null;
   const run = useScanRun(serviceOnline && findings !== null && findings.supported, refresh);
   const cleanup = useCleanupRun(findings?.activeCleanupJobId);
@@ -69,8 +69,7 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
   const examples = useMemo(() => homeExamples(exampleContext(inputs)), [inputs]);
   const suggestions = useMemo(() => homeSuggestions(examples), [examples]);
 
-  // Showing the findings is what clears the sidebar badge; the list of new ones stays for this visit.
-  useMarkFindingsSeen(findings);
+  // The list of new ones stays for this visit, even after showing them has cleared the sidebar badge.
   const visitNew = useVisitNew(findings);
   const checkup = useMemo(() => buildCheckup(findings, inputs, run.running, visitNew.length), [findings, inputs, run.running, visitNew.length]);
   const source: 'ready' | 'loading' | 'offline' | 'failed' | 'unsupported' = !serviceOnline ? 'offline'
@@ -124,8 +123,19 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
   const recommendedKeys = useMemo(() => new Set(recommended.map(i => i.key)), [recommended]);
   const visitNewKeys = useMemo(() => new Set(visitNew.map(i => i.key)), [visitNew]);
   // An item the recommendations already show is marked new there and left out of the new block, so it appears once.
-  const jobOnScreen = cleanup.job !== null || cleanup.lost;
-  const newOnly = useMemo(() => visitNew.filter(i => jobOnScreen || !recommendedKeys.has(i.key)), [visitNew, recommendedKeys, jobOnScreen]);
+  const newOnly = useMemo(() => visitNew.filter(i => !recommendedKeys.has(i.key)), [visitNew, recommendedKeys]);
+  // Only what is on screen counts as shown: the New block, and the New tags on the clean-up cards. A clean-up job hides both.
+  // A job the service reports is on its way to the screen even before its first read lands, so it counts as hiding them.
+  const jobHides = jobShown || !!findings?.activeCleanupJobId;
+  const newBlockShown = !jobHides && source === 'ready' && newOnly.length > 0;
+  const cardsShown = !jobHides && recommended.length > 0;
+  const shownKeys = useMemo(() => {
+    if (!findings || !seenTracked(findings)) return [];
+    const unseen = new Set(unseenFlaggedItems(findings).map(i => i.key));
+    const onScreen = [...(newBlockShown ? newOnly : []), ...(cardsShown ? recommended.filter(i => visitNewKeys.has(i.key)) : [])];
+    return onScreen.map(i => i.key).filter(k => unseen.has(k));
+  }, [findings, newBlockShown, newOnly, cardsShown, recommended, visitNewKeys]);
+  useMarkFindingsSeen({ keys: shownKeys, loadedHidden, refresh });
   const names = useMemo(() => titleMap(findings?.items ?? [], t), [findings, t]);
 
   // No navigation host (the kiosk) leaves a row informational rather than a dead button.
@@ -161,8 +171,9 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
         status={status}
       />
       {hero?.kind === 'locked' && blocked && <div className={styles.gate}>{blocked}</div>}
-      {!jobOnScreen && (
+      {newBlockShown && (
         <HomeNewFindings
+          tracked={findings !== null && seenTracked(findings)}
           items={newOnly}
           limit={NEW_SHOWN}
           nowMs={openedMs}

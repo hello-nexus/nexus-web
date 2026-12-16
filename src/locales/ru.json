@@ -7820,6 +7820,7 @@
   "wingman.scan.summary.one": "{date}: проверено {count} приложение.",
   "wingman.scan.summary.other": "{date}: проверено {count} приложений.",
   "wingman.scan.tab": "Сканирование",
+  "wingman.scan.tag.new": "Новое",
   "wingman.scan.unavailable": "Для сканирования нужна более новая служба Nexus. Обновите Nexus, чтобы использовать его.",
   "wingman.scan.uninstall.message": "Откроется собственная программа удаления. Windows может запросить разрешение, а удаление вы завершите в ней.",
   "wingman.scan.uninstall.title": "Удалить {name}?",

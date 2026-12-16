@@ -4,7 +4,7 @@ import type { ScanFindings, ScanFindingsResult } from '../../../../api/wingmanSc
 import { FIXTURE_FINDINGS, SCAN_NOW } from './scanFixtures';
 import { ScanTab } from './ScanTab';
 import { forgetCleanupJob } from './useCleanupRun';
-import { clearSeenKeys } from '../../../../lib/wingmanSeen';
+import { resetScanFindingsStore } from './scanFindingsStore';
 import { clearScanIntent, clearScanView, requestScanIntent, writeScanView } from './scanViewMemory';
 
 vi.mock('../../../../lib/i18n', () => ({
@@ -59,7 +59,7 @@ beforeEach(() => {
   api.markFirstScanReviewed.mockResolvedValue(true);
   api.markScanSeen.mockResolvedValue('ok');
   api.scanSeenSupported.mockReturnValue(true);
-  clearSeenKeys();
+  resetScanFindingsStore();
   serve(ok());
 });
 
@@ -573,21 +573,80 @@ describe('ScanTab review and remembered view', () => {
     await waitFor(() => expect(screen.getByRole('radio', { name: /wingman\.scan\.filter\.cleanup/ })).toBeChecked());
   });
 
-  it('opens on the New chip from the Home block when something is new', async () => {
+  const HIK = 'hikvision|hikcentral lite';
+  const RTK = 'unknown|rtkauduservice';
+  const withUnseen = (...keys: string[]): ScanFindings => ({ ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => (keys.includes(i.key) ? { ...i, unseen: true } : { ...i, unseen: false })) });
+
+  it('opens on the New chip from the Home block when something is new, over a remembered view', async () => {
+    writeScanView({ view: 'marked', filter: 'all', scrollTop: 0, lastScanUtcMs: FIXTURE_FINDINGS.lastScanUtcMs });
     requestScanIntent('new');
     serve(ok({ ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map((i, n) => (n === 2 ? { ...i, isNew: true } : i)) }));
     renderTab();
     await waitFor(() => expect(screen.getByRole('radio', { name: /wingman\.scan\.filter\.new/ })).toBeChecked());
   });
 
-  it('tells the service the findings were looked at once, and not when nothing is unseen', async () => {
-    serve(ok({ ...FIXTURE_FINDINGS, seenUtcMs: 0, items: FIXTURE_FINDINGS.items.map((i, n) => (n === 2 ? { ...i, isNew: true, unseen: true } : i)) }));
-    const first = renderTab();
+  it('falls back to the usual chip when Home asked for New and nothing is new any more', async () => {
+    requestScanIntent('new');
+    serve(ok({ ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, isNew: false })) }));
+    renderTab();
+    await ready();
+    expect(screen.queryByRole('radio', { name: /wingman\.scan\.filter\.new/ })).toBeNull();
+    expect(screen.getByRole('radio', { name: /wingman\.scan\.filter\.attention/ })).toBeChecked();
+  });
+
+  it('tells the service only about the unseen rows in the list on screen, and the rest when their chip opens', async () => {
+    writeScanView({ view: 'findings', filter: 'cleanup', scrollTop: 0, lastScanUtcMs: FIXTURE_FINDINGS.lastScanUtcMs });
+    serve(ok(withUnseen(HIK, RTK)));
+    renderTab();
     await ready();
     await waitFor(() => expect(api.markScanSeen).toHaveBeenCalledTimes(1));
-    first.unmount();
-    api.markScanSeen.mockClear();
-    serve(ok({ ...FIXTURE_FINDINGS, seenUtcMs: 5, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, unseen: false })) }));
+    // Clean up lists the recommended items; the other unseen one is not on screen yet.
+    expect(api.markScanSeen).toHaveBeenCalledWith([HIK]);
+    fireEvent.click(screen.getByRole('radio', { name: /wingman\.scan\.filter\.attention/ }));
+    await waitFor(() => expect(api.markScanSeen).toHaveBeenCalledTimes(2));
+    expect(api.markScanSeen).toHaveBeenLastCalledWith([RTK]);
+  });
+
+  it('tags the rows that were unseen when the tab opened, and leaves the others alone', async () => {
+    serve(ok(withUnseen(RTK)));
+    renderTab();
+    await ready();
+    expect(within(row('RtkAudUService')).getByText('wingman.scan.tag.new')).toBeInTheDocument();
+    expect(within(row('HikCentral Lite')).queryByText('wingman.scan.tag.new')).toBeNull();
+    // Showing it cleared the unseen flag, and the row keeps its tag for the visit.
+    await waitFor(() => expect(api.markScanSeen).toHaveBeenCalledTimes(1));
+    expect(within(row('RtkAudUService')).getByText('wingman.scan.tag.new')).toBeInTheDocument();
+  });
+
+  it('posts nothing when nothing is unseen', async () => {
+    serve(ok(withUnseen()));
+    renderTab();
+    await ready();
+    expect(api.markScanSeen).not.toHaveBeenCalled();
+  });
+
+  it('reads again when the window becomes visible and posts from the fresh copy, never the stale one', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      serve(ok(withUnseen(HIK, RTK)));
+      renderTab();
+      await ready();
+      expect(api.markScanSeen).not.toHaveBeenCalled();
+      const before = api.fetchScanFindings.mock.calls.length;
+      // While hidden the Hik item went away: only Rtk is still unseen.
+      serve(ok(withUnseen(RTK)));
+      visibility.mockReturnValue('visible');
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      await waitFor(() => expect(api.markScanSeen).toHaveBeenCalledTimes(1));
+      expect(api.fetchScanFindings.mock.calls.length).toBeGreaterThan(before);
+      expect(api.markScanSeen).toHaveBeenCalledWith([RTK]);
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
+  it('never calls the seen route on an older service that sends no unseen flag', async () => {
+    serve(ok({ ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, unseen: undefined })) }));
     renderTab();
     await ready();
     expect(api.markScanSeen).not.toHaveBeenCalled();

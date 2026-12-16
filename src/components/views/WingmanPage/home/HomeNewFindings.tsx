@@ -14,6 +14,8 @@ import { cleanupConfirmCopy } from './cleanupConfirm';
 import styles from './Home.module.scss';
 
 interface HomeNewFindingsProps {
+  /** The service records what the user has seen; without that the title cannot say "since you last looked". */
+  tracked: boolean;
   /** Every new finding the visit has to show, the ones beyond `limit` summarized by a count. */
   items: readonly ScanItem[];
   limit: number;
@@ -28,11 +30,11 @@ interface HomeNewFindingsProps {
 }
 
 /** What the sidebar number refers to: the findings that arrived since the user last looked, each with its reason and its buttons. Names are community text and render as plain nodes. */
-export function HomeNewFindings({ items, limit, nowMs, busyKeys, locked, onKeep, onClean, onSeeAll }: HomeNewFindingsProps) {
+export function HomeNewFindings({ tracked, items, limit, nowMs, busyKeys, locked, onKeep, onClean, onSeeAll }: HomeNewFindingsProps) {
   const { t, language } = useTranslation();
   const [confirming, setConfirming] = useState<{ item: ScanItem; action: CleanupAction } | null>(null);
   if (items.length === 0) return null;
-  const title = t('wingman.home.new.title');
+  const title = tracked ? t('wingman.home.new.title') : t('wingman.scan.tag.new');
   const shown = items.slice(0, limit);
   const rest = items.length - shown.length;
   const copy = confirming ? cleanupConfirmCopy(confirming.item, confirming.action, t) : null;

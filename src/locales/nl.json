@@ -7743,6 +7743,7 @@
   "wingman.scan.summary.one": "{count} app gecontroleerd op {date}.",
   "wingman.scan.summary.other": "{count} apps gecontroleerd op {date}.",
   "wingman.scan.tab": "Scan",
+  "wingman.scan.tag.new": "Nieuw",
   "wingman.scan.unavailable": "Voor de scan is een nieuwere Nexus-service nodig. Werk Nexus bij om hem te gebruiken.",
   "wingman.scan.uninstall.message": "Hiermee open je het eigen verwijderprogramma van de app. Windows kan om toestemming vragen en je rondt de verwijdering daar af.",
   "wingman.scan.uninstall.title": "{name} verwijderen?",

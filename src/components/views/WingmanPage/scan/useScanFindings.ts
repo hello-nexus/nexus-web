@@ -1,27 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { setWingmanScanning } from '../../../../lib/wingmanActivity';
-import { fetchScanFindings, fetchScanStatus, runScan, type ScanFindingsResult } from '../../../../api/wingmanScan';
+import { fetchScanStatus, runScan } from '../../../../api/wingmanScan';
+import { getScanLoad, getScanLoadedHidden, refreshScanFindings, subscribeScanFindings, type ScanLoad } from './scanFindingsStore';
 
-export type ScanLoad = { kind: 'loading' } | ScanFindingsResult;
+export type { ScanLoad };
 
 const POLL_MS = 1500;
 
-/** The findings, read when the tab opens and again after every change; never polled on their own. */
-export function useScanFindings(enabled: boolean): { load: ScanLoad; refresh: () => Promise<void> } {
-  const [load, setLoad] = useState<ScanLoad>({ kind: 'loading' });
-  const live = useRef(true);
-  // A read that left before a later change finished must not overwrite the newer data when it lands.
-  const latest = useRef(0);
-  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
-  const refresh = useCallback(async () => {
-    const mine = ++latest.current;
-    const next = await fetchScanFindings();
-    if (live.current && mine === latest.current) setLoad(next);
-  }, []);
+/** The shared findings, read when the surface opens and again after every change; never polled on their own. */
+export function useScanFindings(enabled: boolean): { load: ScanLoad; refresh: () => Promise<void>; loadedHidden: boolean } {
+  const load = useSyncExternalStore(subscribeScanFindings, getScanLoad);
+  const loadedHidden = useSyncExternalStore(subscribeScanFindings, getScanLoadedHidden);
   useEffect(() => {
-    if (enabled) void refresh();
-  }, [enabled, refresh]);
-  return { load, refresh };
+    if (enabled) void refreshScanFindings();
+  }, [enabled]);
+  return { load, refresh: refreshScanFindings, loadedHidden };
 }
 
 export interface ScanRun {

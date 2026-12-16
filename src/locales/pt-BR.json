@@ -7743,6 +7743,7 @@
   "wingman.scan.summary.one": "{count} aplicativo verificado em {date}.",
   "wingman.scan.summary.other": "{count} aplicativos verificados em {date}.",
   "wingman.scan.tab": "Análise",
+  "wingman.scan.tag.new": "Novo",
   "wingman.scan.unavailable": "A análise precisa de um serviço Nexus mais recente. Atualize o Nexus para usá-la.",
   "wingman.scan.uninstall.message": "Isso abre o desinstalador do próprio programa. O Windows pode pedir permissão, e você conclui a remoção lá.",
   "wingman.scan.uninstall.title": "Remover {name}?",

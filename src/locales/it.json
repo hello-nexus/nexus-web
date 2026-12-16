@@ -7743,6 +7743,7 @@
   "wingman.scan.summary.one": "Controllata {count} app il {date}.",
   "wingman.scan.summary.other": "Controllate {count} app il {date}.",
   "wingman.scan.tab": "Scansione",
+  "wingman.scan.tag.new": "Nuovo",
   "wingman.scan.unavailable": "La scansione richiede un servizio Nexus più recente. Aggiorna Nexus per usarla.",
   "wingman.scan.uninstall.message": "Si apre il programma di disinstallazione del programma stesso. Windows può chiedere l'autorizzazione e la rimozione si completa lì.",
   "wingman.scan.uninstall.title": "Rimuovere {name}?",

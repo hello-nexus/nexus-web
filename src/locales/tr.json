@@ -7743,6 +7743,7 @@
   "wingman.scan.summary.one": "{date} tarihinde {count} uygulama kontrol edildi.",
   "wingman.scan.summary.other": "{date} tarihinde {count} uygulama kontrol edildi.",
   "wingman.scan.tab": "Tarama",
+  "wingman.scan.tag.new": "Yeni",
   "wingman.scan.unavailable": "Tarama için daha yeni bir Nexus hizmeti gerekiyor. Kullanmak için Nexus'u güncelleyin.",
   "wingman.scan.uninstall.message": "Programın kendi kaldırma aracı açılır. Windows izin isteyebilir ve kaldırmayı orada tamamlarsınız.",
   "wingman.scan.uninstall.title": "{name} kaldırılsın mı?",

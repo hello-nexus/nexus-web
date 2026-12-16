@@ -1,19 +1,18 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setWingmanScanning, wingmanAskFinished, wingmanAskStarted } from '../lib/wingmanActivity';
-import { addSeenKeys, clearSeenKeys } from '../lib/wingmanSeen';
+import { addOptimisticSeen, refreshScanFindings, resetScanFindingsStore } from '../components/views/WingmanPage/scan/scanFindingsStore';
 import { FIXTURE_FINDINGS } from '../components/views/WingmanPage/scan/scanFixtures';
 
 const h = vi.hoisted(() => ({
   access: { status: 'loading' } as unknown,
   scan: { kind: 'loading' } as unknown,
   pageExists: true,
-  refresh: vi.fn(),
 }));
 vi.mock('../lib/appBilling', () => ({ useAppBilling: () => ({ access: h.access }) }));
-vi.mock('../components/views/WingmanPage/scan/useScanFindings', () => ({ useScanFindings: () => ({ load: h.scan, refresh: h.refresh }) }));
+const reads = vi.hoisted(() => ({ count: 0 }));
 const status = vi.hoisted(() => ({ running: false, unavailable: false, calls: 0 }));
-vi.mock('../api/wingmanScan', () => ({ fetchScanStatus: async () => { status.calls += 1; return status.unavailable ? { running: false, unavailable: true } : { running: status.running }; } }));
+vi.mock('../api/wingmanScan', () => ({ fetchScanFindings: async () => { reads.count += 1; return h.scan; }, fetchScanStatus: async () => { status.calls += 1; return status.unavailable ? { running: false, unavailable: true } : { running: status.running }; } }));
 vi.mock('./sidebarApps', () => ({ getSidebarAppMeta: () => (h.pageExists ? { icon: null, i18nKey: 'wingman.title' } : null) }));
 
 import { useWingmanFooter } from './useWingmanFooter';
@@ -24,30 +23,48 @@ beforeEach(() => {
   h.access = on(['wingman_cloud'], 41.6);
   h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: [...FIXTURE_FINDINGS.items, ...[1, 2, 3].map(n => ({ ...FIXTURE_FINDINGS.items[6], key: `n${n}`, flagged: true }))] } };
   h.pageExists = true;
-  h.refresh.mockReset();
-  clearSeenKeys();
+  reads.count = 0;
+  resetScanFindingsStore();
 });
 
+// The footer reads the shared findings on mount; let that read land before asserting on the badge.
+const settle = () => act(async () => { for (let n = 0; n < 30; n += 1) await Promise.resolve(); });
+const item = (key: string, over: Record<string, unknown> = {}) => ({ ...FIXTURE_FINDINGS.items[6], key, flagged: true, isNew: true, unseen: true, ...over });
+
 describe('useWingmanFooter', () => {
-  it('shows for an account with the Wingman Pro feature, with the unreviewed count', () => {
+  it('shows for an account with the Wingman Pro feature, with the unreviewed count', async () => {
     const { result } = renderHook(() => useWingmanFooter(true, false));
+    await settle();
     expect(result.current).toEqual({ show: true, working: false, badge: 3 });
   });
 
-  it('counts only findings the service says are unseen', () => {
-    const items = FIXTURE_FINDINGS.items;
-    h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: [...items, ...['u1', 'u2'].map(key => ({ ...items[6], key, flagged: true, isNew: true, unseen: true })), { ...items[6], key: 's1', flagged: true, isNew: true, unseen: false }] } };
-    expect(renderHook(() => useWingmanFooter(true, false)).result.current.badge).toBe(2);
+  it('counts only findings the service says are unseen', async () => {
+    h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: [...FIXTURE_FINDINGS.items, item('u1'), item('u2'), item('s1', { unseen: false })] } };
+    const { result } = renderHook(() => useWingmanFooter(true, false));
+    await settle();
+    expect(result.current.badge).toBe(2);
   });
 
-  it('drops the badge as soon as the page reports what it showed, without leaving the page', () => {
-    h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: [...FIXTURE_FINDINGS.items, ...['u1', 'u2'].map(key => ({ ...FIXTURE_FINDINGS.items[6], key, flagged: true, isNew: true, unseen: true }))] } };
+  it('drops the badge as soon as the page reports what it showed, without leaving the page', async () => {
+    h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: [...FIXTURE_FINDINGS.items, item('u1'), item('u2')] } };
     const { result } = renderHook(() => useWingmanFooter(true, true));
+    await settle();
     expect(result.current.badge).toBe(2);
-    act(() => addSeenKeys(['u1']));
+    act(() => addOptimisticSeen(['u1']));
     expect(result.current.badge).toBe(1);
-    act(() => addSeenKeys(['u2']));
+    act(() => addOptimisticSeen(['u2']));
     expect(result.current.badge).toBe(0);
+  });
+
+  it('follows a refresh made by another surface, so a stale footer copy cannot keep the badge up', async () => {
+    h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: [...FIXTURE_FINDINGS.items, item('u1'), item('u2')] } };
+    const { result } = renderHook(() => useWingmanFooter(true, true));
+    await settle();
+    expect(result.current.badge).toBe(2);
+    // Home reads the shared store; one of the items is gone by then.
+    h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: [...FIXTURE_FINDINGS.items, item('u1')] } };
+    await act(async () => { await refreshScanFindings(); });
+    expect(result.current.badge).toBe(1);
   });
 
   it('stays off without the feature, while billing loads, or when billing is off', () => {
@@ -62,10 +79,12 @@ describe('useWingmanFooter', () => {
     expect(renderHook(() => useWingmanFooter(true, false)).result.current.show).toBe(false);
   });
 
-  it('has no badge when Scan is unavailable or unread, ', () => {
+  it('has no badge when Scan is unavailable or unread', async () => {
     h.access = on(['wingman_cloud']);
     h.scan = { kind: 'unavailable' };
-    expect(renderHook(() => useWingmanFooter(true, false)).result.current).toEqual({ show: true, working: false, badge: 0 });
+    const { result } = renderHook(() => useWingmanFooter(true, false));
+    await settle();
+    expect(result.current).toEqual({ show: true, working: false, badge: 0 });
   });
 
   it('is working while a chat reply or widget build is in flight, and while a scan runs, and idle otherwise', () => {
@@ -142,32 +161,61 @@ describe('useWingmanFooter', () => {
     }
   });
 
-  it('reads the findings again when the user leaves the Wingman page', () => {
-    const { rerender } = renderHook(({ active }) => useWingmanFooter(true, active), { initialProps: { active: true } });
-    h.refresh.mockReset();
+  it('reads the findings again when the user leaves the Wingman page, and when it opens', async () => {
+    const { rerender } = renderHook(({ active }) => useWingmanFooter(true, active), { initialProps: { active: false } });
+    await settle();
+    reads.count = 0;
+    rerender({ active: true });
+    await settle();
+    expect(reads.count).toBe(1);
     rerender({ active: false });
-    expect(h.refresh).toHaveBeenCalled();
+    await settle();
+    expect(reads.count).toBe(2);
+  });
+
+  it('raises the badge when a scan finishes while the user is on another page', async () => {
+    h.scan = { kind: 'ok', data: FIXTURE_FINDINGS };
+    const { result } = renderHook(() => useWingmanFooter(true, false));
+    await settle();
+    expect(result.current.badge).toBe(0);
+    // The scan finds something; the footer's own poll reports it over, and that edge is what reads the findings.
+    h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: [...FIXTURE_FINDINGS.items, item('found')] } };
+    act(() => setWingmanScanning(true));
+    await settle();
+    act(() => setWingmanScanning(false));
+    await settle();
+    expect(result.current.badge).toBe(1);
+  });
+
+  it('reads the findings again when the window becomes visible', async () => {
+    h.scan = { kind: 'ok', data: FIXTURE_FINDINGS };
+    const { result } = renderHook(() => useWingmanFooter(true, false));
+    await settle();
+    h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: [...FIXTURE_FINDINGS.items, item('late')] } };
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    expect(result.current.badge).toBe(1);
   });
 
   it('reads the findings while a clean-up runs, so the quick poll ends when the job does', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, activeCleanupJobId: 'j1' } };
-      const { rerender } = renderHook(() => useWingmanFooter(true, true));
+      renderHook(() => useWingmanFooter(true, true));
       await vi.advanceTimersByTimeAsync(100);
       const before = status.calls;
-      h.refresh.mockClear();
+      reads.count = 0;
       await vi.advanceTimersByTimeAsync(5200);
-      expect(h.refresh).toHaveBeenCalled();
+      expect(reads.count).toBeGreaterThan(0);
       expect(status.calls).toBeGreaterThan(before);
       // The job is over: the next reads are the slow ones, with no findings read and no 5 s cadence.
       h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, activeCleanupJobId: undefined } };
-      rerender();
+      await act(async () => { await refreshScanFindings(); });
       await vi.advanceTimersByTimeAsync(100);
-      h.refresh.mockClear();
+      reads.count = 0;
       const calls = status.calls;
       await vi.advanceTimersByTimeAsync(30_000);
-      expect(h.refresh).not.toHaveBeenCalled();
+      expect(reads.count).toBe(0);
       expect(status.calls).toBe(calls);
     } finally {
       vi.useRealTimers();

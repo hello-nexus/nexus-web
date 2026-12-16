@@ -3,7 +3,7 @@ import type { ScanFindings } from '../../../../api/wingmanScan';
 import { FIXTURE_FINDINGS, FIXTURE_ITEMS } from './scanFixtures';
 import {
   canToggleStartup, canUninstall, changesFor, cleanedUpItems, filterItems, flagReasons, codeLine, formatDisk, formatMemory,
-  scanCounts, scanHomeFacts, scanPanelState, sortItems, unreviewedFlaggedCount, unseenFlaggedItems, reclaimableTotals, recommendedItems, defaultScanFilter,
+  scanCounts, scanHomeFacts, scanPanelState, sortItems, unreviewedFlaggedCount, unseenFlaggedItems, reclaimableTotals, recommendedItems, seenTracked, defaultScanFilter,
   availableActions, cleanupCandidates, giveBack, resolveFilter, rowVerdict, startupItems, topRecommended, undoKind, visibleFilters, cleanupTotals, defaultAction, firstScanPending, groupCandidates, isPreselected, judgement, hasSpeedImpact,
 } from './scanUtils';
 
@@ -140,42 +140,29 @@ describe('formatMemory and formatDisk', () => {
 });
 
 describe('unreviewedFlaggedCount', () => {
-  const flaggedNew = { ...item('Phone Link'), flagged: true };
-  const withItems = (...extra: typeof FIXTURE_ITEMS) => ({ ...FIXTURE_FINDINGS, items: [...FIXTURE_ITEMS, ...extra] });
-
-  it('counts flagged items that appeared after the first scan, and not flagged items from the first scan', () => {
-    expect(unreviewedFlaggedCount(FIXTURE_FINDINGS)).toBe(0);
-    expect(unreviewedFlaggedCount(withItems({ ...flaggedNew, key: 'a' }, { ...flaggedNew, key: 'b' }, { ...flaggedNew, key: 'c' }))).toBe(3);
-  });
-
-  it('skips a new item that is not flagged, one that is gone, and one marked and so no longer flagged', () => {
-    expect(unreviewedFlaggedCount(withItems({ ...flaggedNew, key: 'a', flagged: false }, { ...flaggedNew, key: 'b', status: 'gone' }))).toBe(0);
-  });
-
-  it('is 0 on an unsupported system', () => {
-    expect(unreviewedFlaggedCount({ ...withItems({ ...flaggedNew, key: 'a' }), supported: false })).toBe(0);
-  });
-});
-
-describe('unseen flagged findings', () => {
   const base = { ...item('Phone Link'), flagged: true, isNew: true };
   const withItems = (...extra: typeof FIXTURE_ITEMS) => ({ ...FIXTURE_FINDINGS, items: [...FIXTURE_ITEMS, ...extra] });
 
-  it('counts only flagged present items the service says are unseen, even when they are new', () => {
-    const f = withItems({ ...base, key: 'a', unseen: true }, { ...base, key: 'b', unseen: false }, { ...base, key: 'c', unseen: true, flagged: false }, { ...base, key: 'd', unseen: true, status: 'gone' });
+  it('counts only present items the service says are unseen', () => {
+    const f = withItems({ ...base, key: 'a', unseen: true }, { ...base, key: 'b', unseen: false }, { ...base, key: 'c', unseen: true, status: 'gone' });
     expect(unseenFlaggedItems(f).map(i => i.key)).toEqual(['a']);
     expect(unreviewedFlaggedCount(f)).toBe(1);
   });
 
-  it('falls back to isNew for an item from a service that sends no unseen flag', () => {
-    const f = withItems({ ...base, key: 'a', unseen: undefined }, { ...base, key: 'b', unseen: undefined, isNew: false });
+  it('trusts the service flag over isNew and flagged once any item carries one', () => {
+    const f = withItems({ ...base, key: 'a', unseen: true, flagged: false }, { ...base, key: 'b', unseen: undefined });
     expect(unseenFlaggedItems(f).map(i => i.key)).toEqual(['a']);
   });
 
-  it('leaves out keys already shown this session', () => {
-    const f = withItems({ ...base, key: 'a', unseen: true }, { ...base, key: 'b', unseen: true });
-    expect(unreviewedFlaggedCount(f, new Set(['a']))).toBe(1);
-    expect(unreviewedFlaggedCount(f, new Set(['a', 'b']))).toBe(0);
+  it('falls back to flagged and new on a service that sends no unseen flag', () => {
+    const f = withItems({ ...base, key: 'a' }, { ...base, key: 'b', isNew: false }, { ...base, key: 'c', flagged: false }, { ...base, key: 'd', status: 'gone' });
+    expect(seenTracked(f)).toBe(false);
+    expect(unseenFlaggedItems(f).map(i => i.key)).toEqual(['a']);
+    expect(unreviewedFlaggedCount(FIXTURE_FINDINGS)).toBe(0);
+  });
+
+  it('is 0 on an unsupported system', () => {
+    expect(unreviewedFlaggedCount({ ...withItems({ ...base, key: 'a', unseen: true }), supported: false })).toBe(0);
   });
 });
 
