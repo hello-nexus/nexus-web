@@ -13,7 +13,6 @@ import {
   buildInitiatorAd,
   buildResponderAd,
   buildServerCPaceSigMessage,
-  bytesToHex,
   computeInitTranscriptHash,
   computeKeyConfirmationA,
   computeResumptionKeyConfirmationA,
@@ -47,10 +46,6 @@ import {
   SUPPORT_RELAY_SUBPROTOCOL,
   type RelaySocketLike,
 } from './supportRelayClient';
-import {
-  MAX_CONCURRENT_VIEW_REQUESTS,
-  SupportRestClient,
-} from './supportRestClient';
 import {
   MAX_PRE_PEER_UP_RECONNECT_ATTEMPTS,
   MAX_RECONNECTS,
@@ -1048,7 +1043,7 @@ describe('Group 2: AEAD Framing, Send Errors (H3), Key-Limit Rekey (H2) & Live L
       const { restWs, liveWs, hostRestAead, hostLiveAead } = await driveToActive(fixture, session);
       const pendingView = session
         .getTransport()
-        .requestView({ method: 'GET', path: '/api/ping' })
+        .request({ method: 'GET', path: '/api/ping' })
         .then(
           () => null,
           (err: Error) => err,
@@ -1087,7 +1082,7 @@ describe('Group 2: AEAD Framing, Send Errors (H3), Key-Limit Rekey (H2) & Live L
       if (leg === 'rest') {
         restWs.throwOnNextBinarySend = true;
         await expect(
-          session.getTransport().requestView({ method: 'GET', path: '/api/info' }),
+          session.getTransport().request({ method: 'GET', path: '/api/info' }),
         ).rejects.toThrow(/aead_send_error|Simulated WebSocket send failure/);
       } else {
         liveWs.throwOnNextBinarySend = true;
@@ -1120,7 +1115,7 @@ describe('Group 2: AEAD Framing, Send Errors (H3), Key-Limit Rekey (H2) & Live L
 
       const beforeLen = restWs.sentBinaries.length;
       await expect(
-        session.getTransport().requestView({ method: 'GET', path: '/api/ping' }),
+        session.getTransport().request({ method: 'GET', path: '/api/ping' }),
       ).rejects.toThrow(/key_limit|AEAD key limit/);
       expect(session.getSnapshot().state).toBe('FROZEN_FOR_RESUMPTION');
       expect(restWs.sentBinaries.length).toBe(beforeLen + 1);
@@ -1148,7 +1143,7 @@ describe('Group 2: AEAD Framing, Send Errors (H3), Key-Limit Rekey (H2) & Live L
       (restAead as unknown as { sendCounter: number }).sendCounter = MAX_FRAMES_PER_KEY;
       const beforeLen = restWs.sentBinaries.length;
       await expect(
-        session.getTransport().requestView({ method: 'GET', path: '/api/ping' }),
+        session.getTransport().request({ method: 'GET', path: '/api/ping' }),
       ).rejects.toThrow(/key_limit|AEAD key limit/);
       expect(session.getSnapshot().state).toBe('FROZEN_FOR_RESUMPTION');
       expect(restWs.sentBinaries.length).toBe(beforeLen);
@@ -1899,7 +1894,7 @@ describe('Group 4: Brand Policy Bounds, Lease Renewal Validation (H5), Expiry & 
   });
 });
 
-describe('Group 5: Key Hygiene (M2) & Group 6: Sealed REST Client & Chunked Export (M1, L1)', () => {
+describe('Group 5: Key Hygiene (M2) & Group 6: Liveness and Frame Bounds', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   });
@@ -1944,8 +1939,7 @@ describe('Group 5: Key Hygiene (M2) & Group 6: Sealed REST Client & Chunked Expo
     expect(internal.nextRenewChallenge).toBe('');
 
     const transport = session.getTransport();
-    await expect(transport.requestView({ method: 'GET', path: '/api/x' })).rejects.toThrow(/not active/);
-    await expect(transport.requestChange({ method: 'POST', path: '/api/x' })).rejects.toThrow(/not active/);
+    await expect(transport.request({ method: 'GET', path: '/api/x' })).rejects.toThrow(/not active/);
     await expect(transport.sendLiveFrame(utf8('x'))).rejects.toThrow(/not active/);
     expect(() => session.startHandshake('907315')).toThrow(/Session has ended/);
 
@@ -1959,192 +1953,7 @@ describe('Group 5: Key Hygiene (M2) & Group 6: Sealed REST Client & Chunked Expo
     await expect(kCon.sign(utf8('hello'))).rejects.toThrow(/disposed/i);
   });
 
-  it('enforces MAX_CONCURRENT_VIEW_REQUESTS = 32, frees export slots (M1), validates HTTP status/body (L1), and handles all export & grant edge cases', async () => {
-    const sent: Record<string, unknown>[] = [];
-    const client = new SupportRestClient({
-      isActiveConnected: () => true,
-      getLeaseMaxBytes: () => 536_870_912,
-      sendSealedRest: async (bytes) => {
-        sent.push(JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>);
-      },
-    });
-
-    // 1. M1: 35 sequential completed exports MUST NOT leak inFlightViews slots!
-    const exportId = '11111111-2222-3333-4444-555555555555';
-    const raw4 = utf8('abcd');
-    const digest4 = bytesToHex(await sha256(raw4));
-    for (let i = 0; i < 35; i += 1) {
-      const p = client.downloadExport('diagnostics_report', '/diagnostics/report.pdf');
-      client.handleExportStart({
-        t: 'export_start',
-        export_id: exportId,
-        kind: 'diagnostics_report',
-        total_bytes: 4,
-        total_chunks: 1,
-        sha256_digest: digest4,
-      });
-      await client.handleExportChunk(
-        { t: 'export_chunk', export_id: exportId, chunk_seq: 0, chunk_len: 4, data: btoa('abcd') },
-        120,
-      );
-      await p;
-    }
-
-    // 2. MAX_CONCURRENT_VIEW_REQUESTS = 32 cap (33rd rejected).
-    const views: Promise<unknown>[] = [];
-    for (let i = 0; i < MAX_CONCURRENT_VIEW_REQUESTS; i += 1) {
-      views.push(client.requestView({ method: 'GET', path: `/api/v/${i}` }));
-    }
-    await expect(client.requestView({ method: 'GET', path: '/api/v/33' })).rejects.toThrow(
-      /Max concurrent View requests/,
-    );
-    // Oversized non-export REST reply (HTTP 413 response_too_large) handled cleanly.
-    const firstViewId = (sent[sent.length - MAX_CONCURRENT_VIEW_REQUESTS].id as number);
-    expect(
-      client.handleHttpResponse({
-        id: firstViewId,
-        status: 413,
-        body: '{"error":"response_too_large"}',
-      }),
-    ).toBe(true);
-    expect(await views[0]).toMatchObject({ status: 413, body: '{"error":"response_too_large"}' });
-
-    // 3. L1: out-of-range status (99, 600) and non-string body rejected by handleHttpResponse.
-    expect(client.handleHttpResponse({ id: 999, status: 99, body: '' })).toBe(false);
-    expect(client.handleHttpResponse({ id: 999, status: 600, body: '' })).toBe(false);
-    expect(client.handleHttpResponse({ id: 999, status: 200, body: 12345 })).toBe(false);
-
-    client.cancelInFlight('cleanup');
-    await Promise.allSettled(views);
-
-    // 4. Export error cases: concurrent second export, duplicate export_start, mismatched export_id/kind,
-    //    chunk_len != decoded_len, receivedBytes != totalBytes, and cancelInFlight wipes buffered chunks.
-    const pExp1 = client.downloadExport('diagnostics_report', '/diagnostics/report.pdf');
-    await expect(
-      client.downloadExport('diagnostics_report', '/diagnostics/report.pdf'),
-    ).rejects.toThrow(/already active/);
-    client.handleExportStart({
-      t: 'export_start',
-      export_id: exportId,
-      kind: 'diagnostics_report',
-      total_bytes: 8,
-      total_chunks: 2,
-      sha256_digest: digest4,
-    });
-    // Duplicate export_start aborts!
-    client.handleExportStart({
-      t: 'export_start',
-      export_id: exportId,
-      kind: 'diagnostics_report',
-      total_bytes: 8,
-      total_chunks: 2,
-      sha256_digest: digest4,
-    });
-    await expect(pExp1).rejects.toThrow(/Duplicate export_start/);
-
-    // Mismatched kind -> aborts.
-    const pKind = client.downloadExport('support_bundle', '/diagnostics/support-bundle/download');
-    client.handleExportStart({
-      t: 'export_start',
-      export_id: exportId,
-      kind: 'diagnostics_report',
-      total_bytes: 4,
-      total_chunks: 1,
-      sha256_digest: digest4,
-    });
-    await expect(pKind).rejects.toThrow(/kind mismatch/);
-
-    // Mismatched export_id in chunk -> aborts.
-    const pBadId = client.downloadExport('diagnostics_report', '/diagnostics/report.pdf');
-    client.handleExportStart({
-      t: 'export_start',
-      export_id: exportId,
-      kind: 'diagnostics_report',
-      total_bytes: 4,
-      total_chunks: 1,
-      sha256_digest: digest4,
-    });
-    await client.handleExportChunk(
-      {
-        t: 'export_chunk',
-        export_id: '22222222-2222-3333-4444-555555555555',
-        chunk_seq: 0,
-        chunk_len: 4,
-        data: btoa('abcd'),
-      },
-      120,
-    );
-    await expect(pBadId).rejects.toThrow(/export_id mismatch/);
-
-    // chunk_len != decoded_len -> aborts.
-    const pLenMismatch = client.downloadExport('diagnostics_report', '/diagnostics/report.pdf');
-    client.handleExportStart({
-      t: 'export_start',
-      export_id: exportId,
-      kind: 'diagnostics_report',
-      total_bytes: 4,
-      total_chunks: 1,
-      sha256_digest: digest4,
-    });
-    await client.handleExportChunk(
-      { t: 'export_chunk', export_id: exportId, chunk_seq: 0, chunk_len: 4, data: btoa('ab') },
-      120,
-    );
-    await expect(pLenMismatch).rejects.toThrow(/decoded length/);
-
-    // receivedBytes != totalBytes -> aborts.
-    const pShort = client.downloadExport('diagnostics_report', '/diagnostics/report.pdf');
-    client.handleExportStart({
-      t: 'export_start',
-      export_id: exportId,
-      kind: 'diagnostics_report',
-      total_bytes: 8,
-      total_chunks: 1,
-      sha256_digest: digest4,
-    });
-    await client.handleExportChunk(
-      { t: 'export_chunk', export_id: exportId, chunk_seq: 0, chunk_len: 4, data: btoa('abcd') },
-      120,
-    );
-    await expect(pShort).rejects.toThrow(/incomplete/);
-
-    // Interrupted export on cancelInFlight wipes buffered chunks and rejects!
-    const pCancel = client.downloadExport('diagnostics_report', '/diagnostics/report.pdf');
-    client.handleExportStart({
-      t: 'export_start',
-      export_id: exportId,
-      kind: 'diagnostics_report',
-      total_bytes: 8,
-      total_chunks: 2,
-      sha256_digest: digest4,
-    });
-    await client.handleExportChunk(
-      { t: 'export_chunk', export_id: exportId, chunk_seq: 0, chunk_len: 4, data: btoa('abcd') },
-      120,
-    );
-    const activeChunkRef = (
-      client as unknown as { activeExport: { chunks: Uint8Array[] } }
-    ).activeExport.chunks[0];
-    client.cancelInFlight('frozen');
-    await expect(pCancel).rejects.toThrow(/frozen/);
-    expect(activeChunkRef.every((b) => b === 0)).toBe(true);
-
-    // 5. Grant state, change_challenge_id clearing, write_grant_cooldown, and reason sanitization (<= 120 chars).
-    client.applyGrantState({ granted: true, grantEpoch: 1, changeChallengeId: 'ch-1' });
-    client.applyGrantState({ granted: false, grantEpoch: 1 });
-    expect(client.getGrantState().changeChallengeId).toBeNull();
-    await expect(client.requestChange({ method: 'POST', path: '/api/x' })).rejects.toThrow(
-      /Write grant is not active/,
-    );
-    client.applyWriteGrantCooldown(30);
-    expect(client.getGrantState().cooldownRetryAfterSec).toBe(30);
-    await client.requestWriteGrant('a'.repeat(200) + '\u0007control');
-    const lastSent = sent[sent.length - 1] as { t: string; reason: string };
-    expect(lastSent.t).toBe('write_grant_request');
-    expect(lastSent.reason.length).toBeLessThanOrEqual(120);
-  });
-
-  it('handles liveness_challenge rotating change_challenge_id, wrong epoch freezing session, and wire frame > 262,144 rejected', async () => {
+  it('handles liveness_challenge, wrong epoch freezing session, and wire frame > 262,144 rejected', async () => {
     const fixture = await createFixture();
     const session = new SupportSession(fixture.handoff, {
       webSocketFactory: (u, p) => {
@@ -2155,31 +1964,6 @@ describe('Group 5: Key Hygiene (M2) & Group 6: Sealed REST Client & Chunked Expo
       nowMonoSec: () => fixture.monoSec,
     });
     const { restWs, hostRestAead } = await driveToActive(fixture, session);
-
-    // Grant writes, then liveness_challenge rotates change_challenge_id.
-    restWs.receiveBinary(
-      await hostRestAead.seal(
-        utf8(JSON.stringify({ t: 'grant_state', granted: true, grant_epoch: 1, change_challenge_id: 'ch-1' })),
-      ),
-    );
-    await waitForCondition(() => session.getSnapshot().grantState.granted, 'granted');
-    restWs.receiveBinary(
-      await hostRestAead.seal(
-        utf8(
-          JSON.stringify({
-            t: 'liveness_challenge',
-            epoch: 0,
-            challenge_id: 'l-1',
-            nonce: bytesToBase64Url(new Uint8Array(16).fill(1)),
-            change_challenge_id: 'ch-2',
-          }),
-        ),
-      ),
-    );
-    await waitForCondition(
-      () => session.getSnapshot().grantState.changeChallengeId === 'ch-2',
-      'rotated change_challenge_id',
-    );
 
     // Wrong epoch on liveness_challenge freezes session!
     restWs.receiveBinary(
@@ -2568,7 +2352,7 @@ describe('Group 7: Review 2 Residual Fixes (M1, L1, L2)', () => {
 
     // 1. isActiveConnected() rejects REST requests immediately.
     await expect(
-      session.getTransport().requestView({ method: 'GET', path: '/api/health' }),
+      session.getTransport().request({ method: 'GET', path: '/api/health' }),
     ).rejects.toThrow(/not active/i);
 
     // 2. sendSealedLiveFrame() rejects live sends immediately.

@@ -5,7 +5,6 @@
 // - Resumption (R1/R2/R3, resume_ack, resume_client_ready, up to 3 pre-discard R1 retries,
 //   lost R3, lost resume_ack, lost resume_client_ready, readiness at 59s vs 61s)
 // - Lease renewal loop, lost-response recovery, extension_approved, console end, teardown zeroing
-// - Sealed REST client (View vs Change, change_challenge_id, chunked export boundaries & digests)
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import vectors from '../crypto/assist-v3-vectors.json';
@@ -28,7 +27,6 @@ import {
   deriveInitialSessionKeys,
   hexToBytes,
   MAX_FRAME_BYTES,
-  MAX_FRAME_PLAINTEXT_BYTES,
   sha256,
   startCPaceInitiator,
   startCPaceResponder,
@@ -68,12 +66,6 @@ import {
   SupportRelayClient,
   type RelaySocketLike,
 } from './supportRelayClient';
-import {
-  MAX_DIAGNOSTICS_REPORT_BYTES,
-  MAX_EXPORT_CHUNK_RAW_BYTES,
-  MAX_SUPPORT_BUNDLE_BYTES,
-  SupportRestClient,
-} from './supportRestClient';
 import { SupportSession } from './supportSession';
 
 // --- Test Helpers ---
@@ -1607,9 +1599,6 @@ describe('SupportSession Section 11.2 Interrupted-Flow Resumption Traces (fake t
       expect(eCs.size).toBe(3);
       expect(session.getSnapshot().state).toBe('ACTIVE_CONNECTED');
       expect(session.getSnapshot().epoch).toBe(1);
-      expect(session.getSnapshot().grantState.granted).toBe(true);
-      expect(session.getSnapshot().grantState.grantEpoch).toBe(2);
-      expect(session.getSnapshot().grantState.lastChangeSeq).toBe(5);
 
       session.teardown('done');
     }
@@ -2025,267 +2014,5 @@ describe('SupportSession Lease Renewal, Extension, Console End & Teardown', () =
     await waitForCondition(() => session.getSnapshot().state === 'ENDED', '403 teardown');
     expect(session.getSnapshot().state).toBe('ENDED');
     expect(session.getSnapshot().endReason).toBe('lease_renewal_rejected');
-  });
-});
-
-describe('SupportRestClient (View vs Change, change_challenge_id, Chunked Exports)', () => {
-  it('enforces View vs Change separation, serialized change_seq, and change_challenge_id', async () => {
-    const sent: Record<string, unknown>[] = [];
-    const client = new SupportRestClient({
-      isActiveConnected: () => true,
-      getLeaseMaxBytes: () => 536_870_912,
-      sendSealedRest: async (bytes) => {
-        sent.push(JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>);
-      },
-    });
-
-    // View request works in VIEW_ONLY.
-    const viewPromise = client.requestView({ method: 'GET', path: '/api/system/info' });
-    expect(sent[0]).toMatchObject({ id: 1, method: 'GET', path: '/api/system/info' });
-    client.handleHttpResponse({ id: 1, status: 200, body: '{"ok":true}' });
-    expect((await viewPromise).status).toBe(200);
-
-    // Change request rejected without write grant.
-    await expect(
-      client.requestChange({ method: 'POST', path: '/api/lighting', body: '{}' }),
-    ).rejects.toThrow(/Write grant is not active/);
-
-    // Grant writes with challenge id.
-    client.applyGrantState({
-      granted: true,
-      grantEpoch: 1,
-      changeChallengeId: 'chg-abc',
-    });
-
-    // Two Change requests execute strictly serialized (concurrency = 1).
-    const c1 = client.requestChange({ method: 'POST', path: '/api/lighting', body: '{"r":255}' });
-    const c2 = client.requestChange({ method: 'POST', path: '/api/lighting', body: '{"r":0}' });
-    await flushMicrotasks();
-    // Only c1 has been sent so far!
-    expect(sent.length).toBe(2);
-    expect(sent[1]).toMatchObject({
-      method: 'POST',
-      path: '/api/lighting',
-      change_seq: 1,
-      grant_epoch: 1,
-      change_challenge_id: 'chg-abc',
-    });
-
-    client.handleHttpResponse({ id: sent[1].id as number, status: 200, body: '{"applied":1}' });
-    await c1;
-    await flushMicrotasks();
-    expect(sent.length).toBe(3);
-    expect(sent[2]).toMatchObject({
-      change_seq: 2,
-      grant_epoch: 1,
-      change_challenge_id: 'chg-abc',
-    });
-    client.handleHttpResponse({ id: sent[2].id as number, status: 200, body: '{"applied":2}' });
-    await c2;
-
-    // Request exceeding MAX_FRAME_PLAINTEXT_BYTES is rejected before sending.
-    await expect(
-      client.requestView({
-        method: 'POST',
-        path: '/api/huge',
-        body: 'x'.repeat(MAX_FRAME_PLAINTEXT_BYTES),
-      }),
-    ).rejects.toThrow(/MAX_FRAME_PLAINTEXT_BYTES/);
-  });
-
-  it('verifies chunked export bounds (184,320 raw cap, 64 MiB/16 MiB caps), ordering, and SHA-256 digest', async () => {
-    const client = new SupportRestClient({
-      isActiveConnected: () => true,
-      getLeaseMaxBytes: () => 536_870_912,
-      sendSealedRest: async () => {},
-    });
-
-    // Valid multi-chunk export with exact 184,320-byte first chunk.
-    const chunk0 = new Uint8Array(MAX_EXPORT_CHUNK_RAW_BYTES).fill(0x41);
-    const chunk1 = new Uint8Array(100).fill(0x42);
-    const full = new Uint8Array(chunk0.length + chunk1.length);
-    full.set(chunk0, 0);
-    full.set(chunk1, chunk0.length);
-    const expectedDigest = bytesToHex(await sha256(full));
-    const exportId = '11111111-2222-3333-4444-555555555555';
-
-    const dlPromise = client.downloadExport('support_bundle', '/diagnostics/support-bundle/download');
-    client.handleExportStart({
-      t: 'export_start',
-      export_id: exportId,
-      kind: 'support_bundle',
-      total_bytes: full.length,
-      total_chunks: 2,
-      sha256_digest: expectedDigest,
-    });
-
-    const toB64 = (u8: Uint8Array) => {
-      let s = '';
-      for (let i = 0; i < u8.length; i += 1) s += String.fromCharCode(u8[i]);
-      return btoa(s);
-    };
-    const chunk0Obj = {
-      t: 'export_chunk',
-      export_id: exportId,
-      chunk_seq: 0,
-      chunk_len: chunk0.length,
-      data: toB64(chunk0),
-    };
-    const chunk1Obj = {
-      t: 'export_chunk',
-      export_id: exportId,
-      chunk_seq: 1,
-      chunk_len: chunk1.length,
-      data: toB64(chunk1),
-    };
-    await client.handleExportChunk(chunk0Obj, utf8(JSON.stringify(chunk0Obj)).byteLength);
-    await client.handleExportChunk(chunk1Obj, utf8(JSON.stringify(chunk1Obj)).byteLength);
-
-    const res = await dlPromise;
-    expect(res.bytes.byteLength).toBe(full.length);
-    expect(res.sha256Digest).toBe(expectedDigest);
-
-    // Exact serialized UTF-8 envelope boundary: 262,116 succeeds vs 262,117 rejected (Spec Section 3.8 / 7.1).
-    {
-      const rawBoundary = new Uint8Array(100).fill(0x43);
-      const boundaryDigest = bytesToHex(await sha256(rawBoundary));
-      const baseChunkObj = {
-        t: 'export_chunk',
-        export_id: exportId,
-        chunk_seq: 0,
-        chunk_len: rawBoundary.length,
-        data: toB64(rawBoundary),
-        pad: '',
-      };
-      const baseLen = utf8(JSON.stringify(baseChunkObj)).byteLength;
-
-      // Exact 262,116 bytes succeeds.
-      const exactOkObj = {
-        ...baseChunkObj,
-        pad: 'p'.repeat(MAX_FRAME_PLAINTEXT_BYTES - baseLen),
-      };
-      const exactOkBytes = utf8(JSON.stringify(exactOkObj));
-      expect(exactOkBytes.byteLength).toBe(262_116);
-      const pBoundaryOk = client.downloadExport('diagnostics_report', '/diagnostics/report.pdf');
-      client.handleExportStart({
-        t: 'export_start',
-        export_id: exportId,
-        kind: 'diagnostics_report',
-        total_bytes: rawBoundary.length,
-        total_chunks: 1,
-        sha256_digest: boundaryDigest,
-      });
-      await client.handleExportChunk(exactOkObj, exactOkBytes.byteLength);
-      const boundaryRes = await pBoundaryOk;
-      expect(boundaryRes.sha256Digest).toBe(boundaryDigest);
-
-      // 262,117 bytes rejected!
-      const exactTooBigObj = {
-        ...baseChunkObj,
-        pad: 'p'.repeat(MAX_FRAME_PLAINTEXT_BYTES - baseLen + 1),
-      };
-      const exactTooBigBytes = utf8(JSON.stringify(exactTooBigObj));
-      expect(exactTooBigBytes.byteLength).toBe(262_117);
-      const pBoundaryFail = client.downloadExport('diagnostics_report', '/diagnostics/report.pdf');
-      client.handleExportStart({
-        t: 'export_start',
-        export_id: exportId,
-        kind: 'diagnostics_report',
-        total_bytes: rawBoundary.length,
-        total_chunks: 1,
-        sha256_digest: boundaryDigest,
-      });
-      await client.handleExportChunk(exactTooBigObj, exactTooBigBytes.byteLength);
-      await expect(pBoundaryFail).rejects.toThrow(/MAX_FRAME_PLAINTEXT_BYTES/);
-    }
-
-    // Negative 1: chunk_len = 184,321 rejected.
-    const pOverChunk = client.downloadExport('diagnostics_report', '/diagnostics/report.pdf');
-    client.handleExportStart({
-      t: 'export_start',
-      export_id: exportId,
-      kind: 'diagnostics_report',
-      total_bytes: 200_000,
-      total_chunks: 2,
-      sha256_digest: 'a'.repeat(64),
-    });
-    await client.handleExportChunk(
-      {
-        t: 'export_chunk',
-        export_id: exportId,
-        chunk_seq: 0,
-        chunk_len: MAX_EXPORT_CHUNK_RAW_BYTES + 1,
-        data: 'AAAA',
-      },
-      250_000,
-    );
-    await expect(pOverChunk).rejects.toThrow(/exceeds cap/);
-
-    // Negative 2: report > 16 MiB rejected; bundle > 64 MiB rejected.
-    const pOverReport = client.downloadExport('diagnostics_report', '/diagnostics/report.pdf');
-    client.handleExportStart({
-      t: 'export_start',
-      export_id: exportId,
-      kind: 'diagnostics_report',
-      total_bytes: MAX_DIAGNOSTICS_REPORT_BYTES + 1,
-      total_chunks: 100,
-      sha256_digest: 'a'.repeat(64),
-    });
-    await expect(pOverReport).rejects.toThrow(/out of bounds/);
-
-    const pOverBundle = client.downloadExport('support_bundle', '/diagnostics/support-bundle/download');
-    client.handleExportStart({
-      t: 'export_start',
-      export_id: exportId,
-      kind: 'support_bundle',
-      total_bytes: MAX_SUPPORT_BUNDLE_BYTES + 1,
-      total_chunks: 400,
-      sha256_digest: 'a'.repeat(64),
-    });
-    await expect(pOverBundle).rejects.toThrow(/out of bounds/);
-
-    // Negative 3: SHA-256 digest mismatch rejected.
-    const pBadDigest = client.downloadExport('diagnostics_report', '/diagnostics/report.pdf');
-    client.handleExportStart({
-      t: 'export_start',
-      export_id: exportId,
-      kind: 'diagnostics_report',
-      total_bytes: 4,
-      total_chunks: 1,
-      sha256_digest: 'f'.repeat(64),
-    });
-    await client.handleExportChunk(
-      {
-        t: 'export_chunk',
-        export_id: exportId,
-        chunk_seq: 0,
-        chunk_len: 4,
-        data: btoa('test'),
-      },
-      128,
-    );
-    await expect(pBadDigest).rejects.toThrow(/SHA-256 digest mismatch/);
-
-    // Negative 4: out-of-order chunk_seq rejected.
-    const pOutOfOrder = client.downloadExport('diagnostics_report', '/diagnostics/report.pdf');
-    client.handleExportStart({
-      t: 'export_start',
-      export_id: exportId,
-      kind: 'diagnostics_report',
-      total_bytes: 8,
-      total_chunks: 2,
-      sha256_digest: 'a'.repeat(64),
-    });
-    await client.handleExportChunk(
-      {
-        t: 'export_chunk',
-        export_id: exportId,
-        chunk_seq: 1,
-        chunk_len: 4,
-        data: btoa('test'),
-      },
-      128,
-    );
-    await expect(pOutOfOrder).rejects.toThrow(/Out-of-order/);
   });
 });

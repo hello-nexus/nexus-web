@@ -7,7 +7,6 @@ import {
 import {
   getAssistTransport,
   isAssistMode,
-  isAssistTopicAllowed,
   type AssistTransportLike,
 } from '../api/assistTransport';
 import { getToken } from '../api/auth';
@@ -970,7 +969,6 @@ export function useMultiplexConnection(enabled: boolean, wired = false): Multipl
   }, [wired, reconnect]);
 
   const subscribe = useCallback((topic: string, listener: (data: unknown) => void) => {
-    if (isAssistMode() && !isAssistTopicAllowed(topic)) return;
     const topics = topicsRef.current;
     let entry = topics.get(topic);
     if (!entry) {
@@ -993,7 +991,6 @@ export function useMultiplexConnection(enabled: boolean, wired = false): Multipl
   }, []);
 
   const unsubscribe = useCallback((topic: string, listener: (data: unknown) => void) => {
-    if (isAssistMode() && !isAssistTopicAllowed(topic)) return;
     const topics = topicsRef.current;
     const entry = topics.get(topic);
     if (!entry) return;

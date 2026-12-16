@@ -21,19 +21,7 @@ function createLiveTransport() {
     brandName: 'iBUYPOWER',
     webCommit: 'd'.repeat(40),
     bundleIntegrityDigest: 'sha384-live',
-    getGrantState: () => ({
-      granted: false,
-      grantEpoch: 0,
-      changeChallengeId: null,
-      lastChangeSeq: 0,
-      cooldownRetryAfterSec: null,
-    }),
-    requestView: async () => ({ id: 1, status: 200, body: '{}' }),
-    requestChange: async () => ({ id: 1, status: 403, body: '{}' }),
-    requestWriteGrant: async () => undefined,
-    downloadExport: async () => {
-      throw new Error('not implemented');
-    },
+    request: async () => new Response('{}'),
     sendLiveFrame: async (plaintext) => {
       sentFrames.push(decoder.decode(plaintext));
     },
@@ -43,7 +31,8 @@ function createLiveTransport() {
         listeners.delete(listener);
       };
     },
-    onGrantStateChange: () => () => undefined,
+    sendUiFrame: async () => undefined,
+    onUiFrame: () => () => undefined,
     endSession: async () => undefined,
   };
 
@@ -68,14 +57,13 @@ const FAKE_CONTEXT: AssistContextLike = {
   serviceVersion: '2.4.0',
 };
 
-function LiveHarness({ onAllowed, onDenied }: { onAllowed: (d: unknown) => void; onDenied: (d: unknown) => void }) {
+function LiveHarness({ onSummary, onMonitoring }: { onSummary: (d: unknown) => void; onMonitoring: (d: unknown) => void }) {
   const multiplex = useMultiplexConnection(true);
   return (
     <MultiplexContext.Provider value={multiplex}>
-      <Subscriber topic="summary" onData={onAllowed} />
-      <Subscriber topic="cooling-curves" onData={onAllowed} />
-      <Subscriber topic="monitoring" onData={onDenied} />
-      <Subscriber topic="panel/phone/presence" onData={onDenied} />
+      <Subscriber topic="summary" onData={onSummary} />
+      <Subscriber topic="monitoring" onData={onMonitoring} />
+      <Subscriber topic="panel/phone/presence" onData={onMonitoring} />
     </MultiplexContext.Provider>
   );
 }
@@ -96,7 +84,7 @@ describe('AssistLiveMultiplexAdapter', () => {
     globalThis.WebSocket = origWebSocket;
   });
 
-  it('routes allowed sub/unsub via transport.sendLiveFrame, drops Never topics, and dispatches incoming frames', async () => {
+  it('routes every topic sub/unsub via transport.sendLiveFrame and dispatches incoming frames', async () => {
     const wsSpy = vi.fn(() => {
       throw new Error('ESCAPE: global WebSocket must not be opened in assist mode');
     });
@@ -105,28 +93,25 @@ describe('AssistLiveMultiplexAdapter', () => {
     const { transport, sentFrames, emit, listeners } = createLiveTransport();
     uninstall = installAssistTransport(transport, FAKE_CONTEXT);
 
-    const onAllowed = vi.fn();
-    const onDenied = vi.fn();
-    const view = render(<LiveHarness onAllowed={onAllowed} onDenied={onDenied} />);
+    const onSummary = vi.fn();
+    const onMonitoring = vi.fn();
+    const view = render(<LiveHarness onSummary={onSummary} onMonitoring={onMonitoring} />);
 
     await waitFor(() => {
       expect(sentFrames.some((f) => f.includes('"summary"'))).toBe(true);
-      expect(sentFrames.some((f) => f.includes('"cooling-curves"'))).toBe(true);
+      expect(sentFrames.some((f) => f.includes('"monitoring"'))).toBe(true);
+      expect(sentFrames.some((f) => f.includes('panel/phone/presence'))).toBe(true);
     });
-
-    // Never topics must never be sent over sendLiveFrame
-    expect(sentFrames.some((f) => f.includes('"monitoring"'))).toBe(false);
-    expect(sentFrames.some((f) => f.includes('panel/phone/presence'))).toBe(false);
     expect(wsSpy).not.toHaveBeenCalled();
 
-    // Incoming live frame on allowed topic dispatches to subscriber
     act(() => {
       emit({ t: 'summary', d: { cpuTemp: 48 } });
+      emit({ t: 'monitoring', d: { fan: 1 } });
     });
     await waitFor(() => {
-      expect(onAllowed).toHaveBeenCalledWith({ cpuTemp: 48 });
+      expect(onSummary).toHaveBeenCalledWith({ cpuTemp: 48 });
+      expect(onMonitoring).toHaveBeenCalledWith({ fan: 1 });
     });
-    expect(onDenied).not.toHaveBeenCalled();
 
     // Unmount cleans up live listener
     view.unmount();

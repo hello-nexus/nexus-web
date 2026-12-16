@@ -1,6 +1,5 @@
 // Runtime bridge between the separate assist-mode dashboard entry and the
-// shared Nexus dashboard code (service.ts, useMultiplexSocket.ts, view-only
-// UI gates).
+// shared Nexus dashboard code (service.ts, useMultiplexSocket.ts).
 //
 // This module intentionally has ZERO imports from src/assist/ so the normal
 // dashboard, phone panel, and service-embedded bundles never pull in any
@@ -11,49 +10,37 @@
 // - False in vite.config.ts (normal web, phone panel, service-embedded) and
 //   vite.reportViewer.config.ts.
 // When false, installAssistTransport is a no-op, isAssistMode() is statically
-// false, and Rollup dead-code-eliminates assist-only branches, AssistBanner,
-// and supportCapabilities.json from normal bundles.
+// false, and Rollup dead-code-eliminates assist-only branches and AssistBanner
+// from normal bundles.
 
-import {
-  isAssistRequestAllowedByCapabilities,
-  isAssistTopicAllowedByCapabilities,
-  matchAssistRouteCapability,
-  type AssistRouteClass,
-} from './assistCapabilities';
+/** Origin that resolveHttp() gives service URLs in assist mode; assistUrlBridge routes it through the session. */
+export const ASSIST_URL_ORIGIN = 'https://assist.nexus.invalid';
 
-export type { AssistRouteClass };
-
-export type AssistExportKindLike = 'support_bundle' | 'diagnostics_report';
-
-export interface AssistRestRequestLike {
+export interface AssistStreamRequestLike {
   readonly method: string;
   readonly path: string;
-  readonly body?: string;
-  readonly contentType?: string;
+  readonly headers?: Record<string, string>;
+  readonly body?: string | Uint8Array | null;
+  readonly signal?: AbortSignal;
 }
 
-export interface AssistRestResponseLike {
-  readonly id: number;
-  readonly status: number;
-  readonly body: string;
-  readonly contentType?: string;
-  readonly base64?: boolean;
-}
+/** Frames received from the customer's Nexus. */
+export type AssistUiFrameLike =
+  | { readonly t: 'ui_nav'; readonly route: string; readonly from: string; readonly seq: number }
+  | {
+      readonly t: 'ui_state';
+      readonly key?: string;
+      readonly value?: string | null;
+      readonly snapshot?: Readonly<Record<string, string>>;
+      readonly from: string;
+      readonly seq: number;
+    };
 
-export interface AssistGrantStateLike {
-  readonly granted: boolean;
-  readonly grantEpoch: number;
-  readonly changeChallengeId: string | null;
-  readonly lastChangeSeq: number;
-  readonly cooldownRetryAfterSec: number | null;
-}
-
-export interface AssistExportResultLike {
-  readonly exportId: string;
-  readonly kind: AssistExportKindLike;
-  readonly bytes: Uint8Array<ArrayBuffer>;
-  readonly sha256Digest: string;
-}
+/** Frames the rep sends; the session stamps origin and sequence. */
+export type AssistUiOutboundLike =
+  | { readonly t: 'ui_nav'; readonly route: string }
+  | { readonly t: 'ui_state'; readonly key: string; readonly value: string | null }
+  | { readonly t: 'ping'; readonly target: string; readonly dx: number; readonly dy: number };
 
 export interface AssistTransportLike {
   readonly sessionId: string;
@@ -61,14 +48,12 @@ export interface AssistTransportLike {
   readonly brandName: string;
   readonly webCommit: string;
   readonly bundleIntegrityDigest: string;
-  getGrantState(): AssistGrantStateLike;
-  requestView(req: AssistRestRequestLike): Promise<AssistRestResponseLike>;
-  requestChange(req: AssistRestRequestLike): Promise<AssistRestResponseLike>;
-  requestWriteGrant(reason?: string): Promise<void>;
-  downloadExport(kind: AssistExportKindLike, path: string): Promise<AssistExportResultLike>;
+  /** Streams one HTTP request through the customer's service pipeline; the Response body is a credit-paced stream. */
+  request(req: AssistStreamRequestLike): Promise<Response>;
   sendLiveFrame(plaintext: Uint8Array): Promise<void>;
   onLiveMessage(listener: (plaintext: Uint8Array<ArrayBuffer>) => void): () => void;
-  onGrantStateChange(listener: (state: AssistGrantStateLike) => void): () => void;
+  sendUiFrame(frame: AssistUiOutboundLike): Promise<void>;
+  onUiFrame(listener: (frame: AssistUiFrameLike) => void): () => void;
   endSession(reason?: 'rep_end' | 'console_error'): Promise<void>;
 }
 
@@ -137,58 +122,10 @@ export function isAssistMode(): boolean {
   return __ASSIST_DASHBOARD__ && activeTransport !== null;
 }
 
-/**
- * Phase 1 is strictly view-only: even when assist mode is active, mutations
- * are not offered unless a write grant is active (which Phase 1 never issues).
- */
-export function isAssistViewOnly(): boolean {
-  return false;
-}
-
 export function subscribeAssistMode(listener: () => void): () => void {
   if (!__ASSIST_DASHBOARD__) return () => {};
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
-}
-
-/**
- * Returns the service capability class for (method, path) from
- * src/api/supportCapabilities.json, or null if unmatched (refused locally).
- */
-export function getAssistRouteCapability(
-  method: string,
-  rawPath: string,
-): AssistRouteClass | null {
-  if (!__ASSIST_DASHBOARD__) return null;
-  return matchAssistRouteCapability(method, rawPath);
-}
-
-/**
- * Returns true if (method, path) may be sent over the assist tunnel given the
- * current write-grant state. Only View routes (and Change routes when a write
- * grant is active) are permitted; Never and unmatched routes are refused.
- */
-export function isAssistRequestAllowed(
-  method: string,
-  rawPath: string,
-  hasWriteGrant = false,
-): boolean {
-  if (!__ASSIST_DASHBOARD__) return false;
-  return isAssistRequestAllowedByCapabilities(method, rawPath, hasWriteGrant);
-}
-
-// Every dashboard view is open to the rep; the service gates each read.
-export function isAssistViewAllowed(view?: string | null): boolean {
-  return view !== '';
-}
-
-/**
- * Returns true only on an exact (case-insensitive) match against the service's
- * SupportTopicAllowlist in src/api/supportCapabilities.json.
- */
-export function isAssistTopicAllowed(topic: string): boolean {
-  if (!__ASSIST_DASHBOARD__) return false;
-  return isAssistTopicAllowedByCapabilities(topic);
 }

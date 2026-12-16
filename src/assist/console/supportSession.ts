@@ -89,15 +89,7 @@ import {
   WS_CLOSE_NORMAL,
   type RelayWebSocketFactory,
 } from './supportRelayClient';
-import {
-  SupportRestClient,
-  type AssistDashboardTransport,
-  type AssistExportKind,
-  type AssistExportResult,
-  type AssistGrantState,
-  type AssistRestRequest,
-  type AssistRestResponse,
-} from './supportRestClient';
+import { SupportStreamClient, type AssistDashboardTransport } from './supportStreamClient';
 
 export const MAX_CONSOLE_HANDSHAKE_ATTEMPTS = 3;
 export const MAX_RECONNECTS = 20;
@@ -134,7 +126,6 @@ export interface SupportSessionSnapshot {
   readonly consoleAttempts: number;
   readonly leaseSeq: number;
   readonly maxSessionExp: number;
-  readonly grantState: AssistGrantState;
   readonly serviceVersion: string;
   readonly endReason: string | null;
   readonly lastError: string | null;
@@ -272,7 +263,7 @@ export class SupportSession {
   private renewalStarted = false;
 
   // Application REST & live client.
-  private readonly restClient: SupportRestClient;
+  private readonly streamClient: SupportStreamClient;
   private readonly liveListeners = new Set<(plaintext: Uint8Array<ArrayBuffer>) => void>();
   private readonly transport: AssistDashboardTransport;
   private disposed = false;
@@ -332,10 +323,9 @@ export class SupportSession {
       this.maxSessionDeadlineMonoSec,
     );
 
-    this.restClient = new SupportRestClient({
+    this.streamClient = new SupportStreamClient({
       isActiveConnected: () => this.state === 'ACTIVE_CONNECTED' && !this.ending,
-      getLeaseMaxBytes: () => this.leaseMaxBytes,
-      sendSealedRest: (plaintext) => this.sendSealedRestFrame(plaintext, false),
+      send: (plaintext) => this.sendSealedRestFrame(plaintext, false),
     });
 
     this.transport = {
@@ -344,15 +334,7 @@ export class SupportSession {
       brandName: handoff.brandName,
       webCommit: handoff.webCommit,
       bundleIntegrityDigest: handoff.bundleIntegrityDigest,
-      getGrantState: () => this.restClient.getGrantState(),
-      requestView: (req: AssistRestRequest): Promise<AssistRestResponse> =>
-        this.restClient.requestView(req),
-      requestChange: (req: AssistRestRequest): Promise<AssistRestResponse> =>
-        this.restClient.requestChange(req),
-      requestWriteGrant: (reason?: string): Promise<void> =>
-        this.restClient.requestWriteGrant(reason),
-      downloadExport: (kind: AssistExportKind, path: string): Promise<AssistExportResult> =>
-        this.restClient.downloadExport(kind, path),
+      request: (req) => this.streamClient.request(req),
       sendLiveFrame: (plaintext: Uint8Array): Promise<void> =>
         this.sendSealedLiveFrame(plaintext),
       onLiveMessage: (listener) => {
@@ -361,7 +343,8 @@ export class SupportSession {
           this.liveListeners.delete(listener);
         };
       },
-      onGrantStateChange: (listener) => this.restClient.onGrantStateChange(listener),
+      sendUiFrame: (frame) => this.streamClient.sendUi(frame),
+      onUiFrame: (listener) => this.streamClient.onUiFrame(listener),
       endSession: (reason = 'rep_end') => this.endSession(reason),
     };
   }
@@ -373,7 +356,6 @@ export class SupportSession {
       consoleAttempts: this.consoleAttempts,
       leaseSeq: this.leaseSeq,
       maxSessionExp: this.maxSessionExp,
-      grantState: this.restClient.getGrantState(),
       serviceVersion: this.serviceVersion,
       endReason: this.endReason,
       lastError: this.lastError,
@@ -480,7 +462,7 @@ export class SupportSession {
       this.liveRelay = null;
     }
 
-    this.restClient.cancelInFlight(`Session ended: ${reason}`);
+    this.streamClient.cancelAll(`Session ended: ${reason}`);
     this.liveListeners.clear();
 
     this.restAead?.freeze();
@@ -1490,20 +1472,16 @@ export class SupportSession {
 
     // ACTIVE_CONNECTED message dispatch.
     if (msgType !== null) {
-      await this.handleActiveControlMessage(msgType, obj, plaintext.byteLength);
+      await this.handleActiveControlMessage(msgType, obj);
       return;
     }
 
-    // Ordinary REST response (no 't' field, has 'id' and 'status').
-    if (!this.restClient.handleHttpResponse(obj)) {
-      this.freezeForResumption('unrecognized_rest_frame');
-    }
+    this.freezeForResumption('unrecognized_rest_frame');
   }
 
   private async handleActiveControlMessage(
     msgType: string,
     obj: Record<string, unknown>,
-    rawPlaintextLen: number,
   ): Promise<void> {
     switch (msgType) {
       case 'liveness_challenge': {
@@ -1519,9 +1497,6 @@ export class SupportSession {
           return;
         }
         this.resetLivenessWatchdog();
-        if (typeof obj.change_challenge_id === 'string' && obj.change_challenge_id.length > 0) {
-          this.restClient.applyChangeChallenge(obj.change_challenge_id);
-        }
         try {
           await this.sendSealedRestFrame(
             serializeLivenessResponse(epoch, challengeId, nonce),
@@ -1532,31 +1507,6 @@ export class SupportSession {
             this.freezeForResumption('liveness_response_send_failed');
           }
         }
-        return;
-      }
-
-      case 'grant_state': {
-        if (typeof obj.granted !== 'boolean') {
-          this.freezeForResumption('invalid_grant_state');
-          return;
-        }
-        const grantEpoch = requireSafeInt(obj.grant_epoch, 'grant_state.grant_epoch');
-        const changeChallengeId =
-          typeof obj.change_challenge_id === 'string' ? obj.change_challenge_id : null;
-        this.restClient.applyGrantState({
-          granted: obj.granted,
-          grantEpoch,
-          changeChallengeId,
-        });
-        return;
-      }
-
-      case 'write_grant_cooldown': {
-        const retryAfterSec = requireSafeInt(
-          obj.retry_after_sec,
-          'write_grant_cooldown.retry_after_sec',
-        );
-        this.restClient.applyWriteGrantCooldown(retryAfterSec);
         return;
       }
 
@@ -1590,19 +1540,10 @@ export class SupportSession {
         return;
       }
 
-      case 'export_start': {
-        this.restClient.handleExportStart(obj);
-        return;
-      }
-
-      case 'export_chunk': {
-        await this.restClient.handleExportChunk(obj, rawPlaintextLen);
-        return;
-      }
-
       default:
-        // Ignore unknown future advisory control messages? Spec fails closed on protocol errors.
-        this.freezeForResumption(`unknown_control_${msgType}`);
+        if (!this.streamClient.handleFrame(msgType, obj)) {
+          this.freezeForResumption(`unknown_control_${msgType}`);
+        }
     }
   }
 
@@ -1827,7 +1768,7 @@ export class SupportSession {
       this.liveRelay = null;
     }
 
-    this.restClient.cancelInFlight(`Session frozen for resumption (${reason})`);
+    this.streamClient.cancelAll(`Session frozen for resumption (${reason})`);
 
     // Single immutable absolute 60-second reconnect deadline measured from first loss.
     if (this.reconnectDeadlineMonoSec === null) {
@@ -2266,20 +2207,11 @@ export class SupportSession {
 
     const expectedEpoch = this.epoch + 1;
     let ackEpoch: number;
-    let granted: boolean;
-    let grantEpoch: number;
-    let lastChangeSeq: number;
     try {
       ackEpoch = requireSafeInt(obj.epoch, 'resume_ack.epoch');
       if (ackEpoch !== expectedEpoch) {
         throw new Error(`resume_ack epoch mismatch (expected ${expectedEpoch}, got ${ackEpoch})`);
       }
-      if (typeof obj.granted !== 'boolean') {
-        throw new Error('resume_ack.granted must be boolean');
-      }
-      granted = obj.granted;
-      grantEpoch = requireSafeInt(obj.grant_epoch, 'resume_ack.grant_epoch');
-      lastChangeSeq = requireSafeInt(obj.last_change_seq, 'resume_ack.last_change_seq');
     } catch (err) {
       this.teardown(
         'invalid_resume_ack',
@@ -2303,12 +2235,6 @@ export class SupportSession {
     }
 
     this.epoch = expectedEpoch;
-    this.restClient.applyGrantState({
-      granted,
-      grantEpoch,
-      changeChallengeId: null,
-      lastChangeSeq,
-    });
     this.enterActiveConnected(false);
   }
 

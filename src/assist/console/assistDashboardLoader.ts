@@ -6,7 +6,7 @@
 // loads the locally built assist-dashboard entry behind this typed interface
 // without statically bundling the dashboard into the console bootstrap.
 
-import type { AssistDashboardTransport } from './supportRestClient';
+import type { AssistDashboardTransport } from './supportStreamClient';
 
 export interface AssistDashboardContext {
   readonly sessionId: string;

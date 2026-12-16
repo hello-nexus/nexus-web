@@ -61,6 +61,7 @@ export default defineConfig({
     __DEV_TOOLS__: JSON.stringify(devTools),
     __OFFICIAL_BUILD__: JSON.stringify(officialBuild),
     __ASSIST_DASHBOARD__: JSON.stringify(true),
+    __ASSIST_BUILD__: JSON.stringify(true),
     'process.env.NODE_ENV': JSON.stringify('production'),
   },
   build: {

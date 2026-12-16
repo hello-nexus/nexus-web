@@ -8,6 +8,7 @@ import type { RelayResponse } from './httpTunnelFraming';
 import { markServiceAnswered } from '../lib/serviceLiveness';
 import { noteLibraryRefusal } from './libraryNotice';
 import {
+  ASSIST_URL_ORIGIN,
   getAssistTransport,
   isAssistMode,
 } from './assistTransport';
@@ -67,7 +68,9 @@ const isServedFromService = locationPort === DEFAULT_SERVICE_PORT || locationPor
 // http://localhost (wrong host - that's the phone, not the PC - and
 // mixed-content-blocked on an https page), so REST + /ws MUST go over the cloud
 // relay from the very first call. Deterministic from the origin, computed once.
-export const isRemoteOrigin = !isServedFromService;
+// The assist bundle is served from the console origin but behaves as the local dashboard.
+const isAssistBundle = typeof __ASSIST_BUILD__ !== 'undefined' && __ASSIST_BUILD__;
+export const isRemoteOrigin = !isServedFromService && !isAssistBundle;
 
 // True when the panel is served from a REMOTE host: a paired phone reaching the
 // PC over LAN (<pc-ip>:9400/9443) or over the relay (hellonexus.com), versus a
@@ -75,7 +78,7 @@ export const isRemoteOrigin = !isServedFromService;
 // from localhost). Gates the "Connected to <PC>" + lock indicator - a hardwired
 // display already knows what it's plugged into, so it's hidden there.
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '']);
-export const isRemotePaired = !LOCAL_HOSTS.has(locationHost);
+export const isRemotePaired = !LOCAL_HOSTS.has(locationHost) && !isAssistBundle;
 
 // LAN sealed transport (Phase 2). A phone reaching the PC over the LAN is served
 // from the service (so isRemoteOrigin is false) but from a real host IP
@@ -140,7 +143,7 @@ export const loopbackFetchInit: RequestInit = (() => {
 })();
 
 export function resolveHttp(path: string): string {
-  if (isAssistMode()) return '';
+  if (isAssistMode()) return `${ASSIST_URL_ORIGIN}${path}`;
   return `${SERVICE_PROTOCOL}//${endpoint}${path}`;
 }
 
@@ -232,7 +235,6 @@ export function isForceLanMode(): boolean {
  * while a phone/relay origin still fails closed.
  */
 export function isLocalhostUnreachable(): boolean {
-  if (isAssistMode()) return true;
   return isRemoteOrigin && !forceLanMode;
 }
 
@@ -408,31 +410,52 @@ async function serviceFetch(path: string, init: RequestInit, mayBeCached = false
   return response;
 }
 
+async function assistSend(
+  path: string,
+  method: string,
+  headers: Record<string, string>,
+  body: string | Uint8Array | null,
+  signal?: AbortSignal,
+  timeoutMs?: number,
+  mayBeCached?: boolean,
+): Promise<{ response: Response | null; status: number }> {
+  const transport = getAssistTransport();
+  if (!transport) return { response: null, status: 0 };
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
+  if (signal?.aborted) controller.abort();
+  const timer = timeoutMs ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
+  try {
+    const response = await transport.request({ method, path, headers, body, signal: controller.signal });
+    if (!mayBeCached) markServiceAnswered();
+    void noteLibraryRefusal(response);
+    return { response, status: response.status };
+  } catch {
+    return { response: null, status: 0 };
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
 async function assistRequestWithStatus(
   path: string,
   opts: RequestOptions = {},
   timeoutMs?: number,
 ): Promise<{ response: Response | null; status: number }> {
-  const transport = getAssistTransport();
-  if (!transport) return { response: null, status: 0 };
-  const method = (opts.method ?? 'GET').toUpperCase();
-  // The customer's service classifies and authorizes every route; the rep side sends everything.
-  try {
-    const hasBody = opts.body !== undefined;
-    const req = {
-      method,
-      path,
-      ...(hasBody ? { body: JSON.stringify(opts.body), contentType: 'application/json' } : {}),
-    };
-    const work = transport.requestView(req);
-    const res = timeoutMs ? await withTimeout(work, timeoutMs) : await work;
-    if (!opts.mayBeCached) markServiceAnswered();
-    const response = toResponse(res.status, res.body, res.contentType ?? null, res.base64 === true);
-    void noteLibraryRefusal(response);
-    return { response, status: res.status };
-  } catch {
-    return { response: null, status: 0 };
-  }
+  const hasBody = opts.body !== undefined;
+  const headers: Record<string, string> = { ...opts.headers };
+  if (hasBody) headers['Content-Type'] = 'application/json';
+  return assistSend(
+    path,
+    (opts.method ?? 'GET').toUpperCase(),
+    headers,
+    hasBody ? JSON.stringify(opts.body) : null,
+    opts.signal,
+    timeoutMs,
+    opts.mayBeCached,
+  );
 }
 
 async function assistAuthFetch(path: string, opts: RequestOptions = {}): Promise<Response | null> {
@@ -707,7 +730,13 @@ export async function patchService<T>(path: string, body: unknown): Promise<T | 
 // mixed-content request, fail closed like a non-2xx. (Media import is a
 // LAN/desktop affordance; off-LAN it's a no-op.)
 async function postForm(path: string, form: FormData): Promise<Response | null> {
-  if (isAssistMode() || isTunnelActive() || blockedLocalhostFetch()) return null;
+  if (isAssistMode()) {
+    const encoded = new Response(form);
+    const contentType = encoded.headers.get('Content-Type') ?? 'multipart/form-data';
+    const { response } = await assistSend(path, 'POST', { 'Content-Type': contentType }, new Uint8Array(await encoded.arrayBuffer()));
+    return response;
+  }
+  if (isTunnelActive() || blockedLocalhostFetch()) return null;
   try {
     const token = await getToken();
     const headers: Record<string, string> = {};
@@ -776,7 +805,8 @@ export async function postServiceBytes(path: string, bytes: Uint8Array, contentT
 }
 
 async function sendServiceBytesWithStatus(method: 'PUT' | 'POST', path: string, bytes: Uint8Array, contentType: string): Promise<{ response: Response | null; status: number }> {
-  if (isAssistMode() || isTunnelActive() || blockedLocalhostFetch()) return { response: null, status: 0 };
+  if (isAssistMode()) return assistSend(path, method, { 'Content-Type': contentType }, bytes);
+  if (isTunnelActive() || blockedLocalhostFetch()) return { response: null, status: 0 };
   try {
     const token = await getToken();
     const headers: Record<string, string> = { 'Content-Type': contentType };

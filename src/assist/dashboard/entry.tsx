@@ -1,4 +1,4 @@
-// Separate Vite entry for the Nexus dashboard in view-only Remote Assist mode.
+// Separate Vite entry for the Nexus dashboard in Remote Assist mode.
 // Built exclusively by vite.assistDashboard.config.ts (never part of the
 // service-embedded dashboard bundle, the phone panel, or the console bootstrap).
 //
@@ -11,11 +11,10 @@ import { createRoot } from 'react-dom/client';
 import { Dashboard } from '../../app/Dashboard';
 import { ContextMenuManager } from '../../components/common/ContextMenu/ContextMenuManager';
 import { I18nProvider } from '../../lib/i18n';
-import { ReadOnlyProvider } from '../../lib/readOnlyContext';
-import { applyAccentColor, applyBackgroundMode, applyThemeMode, loadSettings } from '../../lib/settings';
 import { installAssistTransport } from '../../api/assistTransport';
-import { installAssistInteractionGuard } from './interactionGuard';
-import type { AssistDashboardTransport } from '../console/supportRestClient';
+import { installAssistUrlBridge } from '../../api/assistUrlBridge';
+import { startRepUiMirror } from '../../app/assistUiMirror';
+import type { AssistDashboardTransport } from '../console/supportStreamClient';
 import type {
   AssistDashboardContext,
   AssistDashboardMountHandle,
@@ -28,40 +27,28 @@ export function mount(
   transport: AssistDashboardTransport,
   context: AssistDashboardContext,
 ): AssistDashboardMountHandle {
-  // Install the sealed transport synchronously BEFORE React mounts so no
-  // initial render or effect can ever attempt a direct localhost/network call.
+  // Installed synchronously BEFORE React mounts so no initial render or effect
+  // can attempt a direct localhost/network call or read the rep's own storage.
   const uninstallTransport = installAssistTransport(transport, context);
-
-  try {
-    const { general } = loadSettings();
-    applyThemeMode(general.themeMode);
-    applyAccentColor(general.accentColor);
-    applyBackgroundMode(general.backgroundMode);
-  } catch {
-    // Best-effort theme initialization in restricted/cookieless console contexts.
-  }
-
-  // Default-deny capture-phase interaction guard on document/window so no
-  // mutating pointer, drag, keyboard, input, or contextmenu event can reach
-  // React handlers, dnd-kit, canvas listeners, or global shortcuts in Phase 1
-  // view-only mode unless explicitly inside a [data-assist-allow] site.
-  // Changes are allowed from the customer's Allow, so the guard never blocks.
-  const removeInteractionGuard = installAssistInteractionGuard(() => false);
+  const stopMirror = startRepUiMirror(transport);
+  const uninstallBridge = installAssistUrlBridge(transport);
+  const teardown = () => {
+    uninstallBridge();
+    stopMirror();
+    uninstallTransport();
+  };
 
   let root: ReturnType<typeof createRoot>;
   try {
     root = createRoot(container);
     root.render(
       <I18nProvider>
-        <ReadOnlyProvider value={false}>
-          <ContextMenuManager />
-          <Dashboard />
-        </ReadOnlyProvider>
+        <ContextMenuManager />
+        <Dashboard />
       </I18nProvider>,
     );
   } catch (err) {
-    removeInteractionGuard();
-    uninstallTransport();
+    teardown();
     throw err;
   }
 
@@ -70,9 +57,8 @@ export function mount(
     unmount(): void {
       if (unmounted) return;
       unmounted = true;
-      removeInteractionGuard();
       root.unmount();
-      uninstallTransport();
+      teardown();
     },
   };
 }

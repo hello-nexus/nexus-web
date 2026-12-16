@@ -374,14 +374,6 @@ export function serializeSessionEnd(reason: string): Uint8Array<ArrayBuffer> {
   return utf8(JSON.stringify({ t: 'session_end', reason }));
 }
 
-export function serializeWriteGrantRequest(reason?: string): Uint8Array<ArrayBuffer> {
-  const payload: Record<string, string> = { t: 'write_grant_request' };
-  if (reason !== undefined && reason.length > 0) {
-    payload.reason = reason;
-  }
-  return utf8(JSON.stringify(payload));
-}
-
 export function parseStrictJsonObject(bytes: Uint8Array): Record<string, unknown> {
   const parsed = parseStrictJsonBytes(bytes);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
