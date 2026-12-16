@@ -1,5 +1,3 @@
-@use '../../../styles/text' as *;
-
 .previewPane {
   flex: none;
   display: flex;
@@ -16,34 +14,11 @@
   background: var(--bg);
 }
 
-.row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  padding-right: var(--space-sm);
-}
-
-.rowEntry {
-  flex: 1;
-  min-width: 0;
-}
-
-.rowActions {
-  display: flex;
-  flex: none;
-  gap: var(--space-xs);
-}
-
-.waiting {
-  @include text-caption;
-  color: var(--warn);
-}
-
 .detail {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
-  padding: 0 var(--space-sm) var(--space-sm);
+  padding: 0 0 var(--space-sm);
 }
 
 .actions {

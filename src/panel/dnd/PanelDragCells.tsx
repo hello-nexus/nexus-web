@@ -624,8 +624,11 @@ export function PanelCatalogCell({
   previewStyle,
   previewScope,
   detached = false,
+  quietFailure = false,
 }: {
   widget: PanelWidget;
+  /** A widget that fails to render leaves an empty tile instead of the crash report, for a small thumbnail. */
+  quietFailure?: boolean;
   /** Runs the widget for real (live data, working controls) but attached to no placement, instead of the inert catalog preview. */
   detached?: boolean;
   /** Applied to the preview alone, for a host whose chrome is not drawn in the panel's font. */
@@ -683,7 +686,7 @@ export function PanelCatalogCell({
   const cardEl = (
     <div className={`panel-card ${styles.cell}`} data-size={widget.size} data-widget-type={widget.type}>
       <div className={styles.cellScaler} style={detached ? previewStyle : { ...previewStyle, pointerEvents: 'none' }}>
-        <ErrorBoundary label={widget.type}>
+        <ErrorBoundary label={widget.type} fallback={quietFailure ? null : undefined}>
           <PanelPreviewProvider value={!detached}>
             <PanelDetachedProvider value={detached}>
               <Comp widget={widget} surface={surface} deviceTouch={deviceTouch} />

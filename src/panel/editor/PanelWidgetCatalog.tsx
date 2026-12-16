@@ -146,6 +146,17 @@ export interface PanelWidgetCatalogProps {
   // Target glass width / height. A single-widget surface's tile takes this
   // shape instead of the grid's square cells.
   glassAspect?: number;
+  // Recycles the catalog as a list of one set of widgets (the ones the user
+  // made) instead of the add picker: only `types` show, in that order, at the
+  // 2x2 size, with `action` where the size chips sit and `selection` under the
+  // search row for the tile picked via selectedWidgetType. A tile that fails to
+  // render stays blank rather than showing the crash report.
+  collection?: {
+    types: readonly string[];
+    emptyLabel: string;
+    action: ReactNode;
+    selection?: ReactNode;
+  };
 }
 
 export function PanelWidgetCatalog({
@@ -169,6 +180,7 @@ export function PanelWidgetCatalog({
   forcedGrid,
   transposedTile = false,
   glassAspect,
+  collection,
 }: PanelWidgetCatalogProps) {
   const scopeSkinAttrs = usePanelSkinAttrs();
   const skinAttrs = skinAttrsProp ? undefined : scopeSkinAttrs;
@@ -207,13 +219,23 @@ export function PanelWidgetCatalog({
   // Already-placed instances always render via lookupApp; listed apps
   // co-mingle in one grid - no separate section.
   const catalogEntries = catalogEntriesFor(surface, { remote, deviceTouch, forcedGrid, displayBound, genericDisplay, transposedTile });
+  const collectionEntries: CatalogEntry[] | null = collection
+    ? (() => {
+        const byType = new Map(getCatalogEntries());
+        return collection.types.flatMap(type => {
+          const def = byType.get(type);
+          return def ? [[type, def] as CatalogEntry] : [];
+        });
+      })()
+    : null;
   const playlistOrder = playlist
     ? playlistDisplayOrder(playlist.order, catalogEntries.map(([type]) => type))
     : null;
   const entryByType = new Map(catalogEntries);
-  const entries: CatalogEntry[] = playlistOrder
-    ? playlistOrder.map(type => [type, entryByType.get(type)!] as CatalogEntry)
-    : catalogEntries;
+  const entries: CatalogEntry[] = collectionEntries
+    ?? (playlistOrder
+      ? playlistOrder.map(type => [type, entryByType.get(type)!] as CatalogEntry)
+      : catalogEntries);
   const matchesSearch = (type: string, def: { meta: { i18nKey: string } }) => {
     if (!normalised) return true;
     const label = (t(def.meta.i18nKey) || type).toLowerCase();
@@ -229,7 +251,7 @@ export function PanelWidgetCatalog({
   // surface's. The size chips are tap-driven so they stay; single-widget
   // surfaces are locked to one size and get no chips.
   const showSearch = searchable && (variant === 'desktop-modal' || surfaceSupportsTextInput(surface));
-  const showSizeChips = singleWidgetSurfaceSize(surface) === undefined;
+  const showSizeChips = !collection && singleWidgetSurfaceSize(surface) === undefined;
 
   // Measure the available width, then pick a multiple-of-4 column count sized so
   // each cell sits near the target. Cell size drives the panel grid vars below.
@@ -286,8 +308,9 @@ export function PanelWidgetCatalog({
   // (sole-size widgets and single-widget surfaces keep their shape).
   const pickSize = (meta: CatalogEntry[1]['meta']): PanelWidgetSize => {
     const sizes = sizesForSurface(meta, surface, deviceTouch, forcedGrid, transposedTile);
-    if (!(meta.pickerSize && sizes.includes(meta.pickerSize)) && sizes.includes(preferredSize)) {
-      return preferredSize;
+    const browseSize = collection ? '2x2' : preferredSize;
+    if (!(meta.pickerSize && sizes.includes(meta.pickerSize)) && sizes.includes(browseSize)) {
+      return browseSize;
     }
     return pickerSizeFor(meta, surface, deviceTouch, forcedGrid, transposedTile);
   };
@@ -368,6 +391,7 @@ export function PanelWidgetCatalog({
           surface={surface}
           deviceTouch={deviceTouch}
           label={catalogLabel(w.type, def)}
+          quietFailure={!!collection}
           selected={playlist ? playlist.enabled.includes(w.type) : selectedWidgetType === w.type}
           // Playlist toggles are not placements, so grid room and single-instance limits do not apply.
           disabled={!playlist && !addable}
@@ -432,7 +456,7 @@ export function PanelWidgetCatalog({
       data-surface={surface}
       style={catalogStyle}
     >
-      {(showSearch || showSizeChips) && (
+      {(showSearch || showSizeChips || collection) && (
         <div className={styles.search}>
           {showSearch && (
             <SearchInput
@@ -444,9 +468,10 @@ export function PanelWidgetCatalog({
               // the desktop modal and the desktop dashboard's add-widget sheet.
               // The phone renders the field but stays unfocused so the on-screen
               // keyboard doesn't pop up.
-              autoFocus={variant === 'desktop-modal' || surface === 'desktop' || hostedDisplayKeyboard(surface)}
+              autoFocus={!collection && (variant === 'desktop-modal' || surface === 'desktop' || hostedDisplayKeyboard(surface))}
             />
           )}
+          {collection?.action}
           {showSizeChips && (
             <ChipGroup
               className={styles.sizeChips}
@@ -468,6 +493,7 @@ export function PanelWidgetCatalog({
           </div>
         )}
       </div>
+      {collection?.selection}
       <div className={styles.scroller}>
         <div ref={measureRef} className={styles.propWrap}>
           {playlist ? (
@@ -491,7 +517,7 @@ export function PanelWidgetCatalog({
           ) : (
             <div className={panelStyles.grid}>{renderPacked(visible)}</div>
           )}
-          {visibleCount === 0 && <div className={styles.empty}>{t('panel.add.noMatches')}</div>}
+          {visibleCount === 0 && <div className={styles.empty}>{collection && !normalised ? collection.emptyLabel : t('panel.add.noMatches')}</div>}
         </div>
       </div>
     </div>

@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import classNames from 'classnames';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { useWingmanWidgets } from '../../../hooks/useWingmanWidgets';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { APPS_CHANGED_TOPIC } from '../../../api/store';
-import { reloadMarketplaceApps } from '../../../widgets/marketplaceRegistry';
-import { hasPendingAccess, type WingmanWidget } from '../../../api/wingmanWidgets';
+import { reloadMarketplaceApps, typeForMarketplace } from '../../../widgets/marketplaceRegistry';
+import { type WingmanWidget } from '../../../api/wingmanWidgets';
 import type { PanelWidgetSize } from '../../../panel/types';
 import { Button } from '../../common/Button/Button';
-import { Card } from '../../common/Card/Card';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
 import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
@@ -22,8 +20,16 @@ import { WingmanWidgetAccess, WingmanWidgetApprovalNotice, useFailureToast } fro
 import { WingmanWidgetPreview } from './WingmanWidgetPreview';
 import { DEFAULT_PREVIEW_CHROME, orderWidgets, placedSizeOf, previewSize, previewStageHeight, previewSizes } from './widgetsWorkspace';
 import { useDashboardLayoutRead } from './useDashboardLayoutRead';
+import { PanelWidgetCatalog } from '../../../panel/editor/PanelWidgetCatalog';
+import { useUiSettings } from '../../../hooks/useUiSettings';
+import { DEFAULT_ACCENT } from '../../../lib/settings';
+import { buildEmbeddedPanelThemeVars, useDocumentResolvedThemeMode } from '../../../panel/theme/panelTheme';
 import historyStyles from './WingmanHistoryPanel.module.scss';
 import styles from './WingmanWidgetsTab.module.scss';
+
+// The catalog draws as the desktop app's Add a widget does.
+const CATALOG_SURFACE = 'desktop';
+const CATALOG_VARIANT = 'desktop-modal';
 
 // The service's name limit.
 const WIDGET_NAME_MAX = 40;
@@ -174,10 +180,12 @@ interface WingmanWidgetsListProps {
   onNew: () => void;
 }
 
-/** Widgets Wingman made, newest first; the selected one shows its access and its Add and Delete. */
+/** Widgets Wingman made, last modified first, in the Add a widget catalog; the selected one shows its access and its Rename, Delete and Add. */
 export function WingmanWidgetsList({ workspace, onSelect, onAdd, onNew }: WingmanWidgetsListProps) {
   const { t, language } = useTranslation();
   const guard = useFailureToast();
+  const mode = useDocumentResolvedThemeMode(true);
+  const { settings } = useUiSettings();
   const builtinItems = useMemo(() => builtinNameItems(language), [language]);
   const { api, widgets, selected } = workspace;
   const [deleting, setDeleting] = useState<WingmanWidget | null>(null);
@@ -185,56 +193,50 @@ export function WingmanWidgetsList({ workspace, onSelect, onAdd, onNew }: Wingma
   const taken = (widget: WingmanWidget, name: string) =>
     isNameTaken(widgets.map(w => ({ id: w.id, name: w.name })), name, widget.id)
     || isNameTaken(builtinItems, name);
+  const types = useMemo(() => widgets.map(w => typeForMarketplace(w.id)), [widgets]);
+  const themeStyle = useMemo(() => buildEmbeddedPanelThemeVars(settings.accentColor || DEFAULT_ACCENT, mode), [settings.accentColor, mode]);
 
   return (
     <SettingsSection
       title={t('wingman.widgets.catalog.title')}
-      action={(
-        <HoverTooltip body={t('wingman.widgets.createNew')}>
-          <Button size="sm" icon={<Plus size={14} aria-hidden />} aria-label={t('wingman.widgets.createNew')} onClick={onNew} />
-        </HoverTooltip>
-      )}
       fill
       flush
       boxClassName={historyStyles.panelBox}
     >
-      <ul className={historyStyles.list}>
-        {widgets.length === 0 && <li className={historyStyles.empty}>{t('wingman.widgets.list.empty')}</li>}
-        {widgets.map(widget => {
-          const isSelected = selected?.id === widget.id;
-          const waiting = hasPendingAccess(widget);
-          return (
-            <li key={widget.id} data-widget-id={widget.id}>
-              <Card compact interactive selected={isSelected}>
-              <div className={styles.row}>
-                <button type="button" className={classNames(historyStyles.entry, styles.rowEntry)} aria-pressed={isSelected} onClick={() => onSelect(widget.id)}>
-                  <span className={historyStyles.what}>{widget.name}</span>
-                  {waiting && <span className={styles.waiting}>{t('wingman.widgets.waiting')}</span>}
-                </button>
-                {isSelected && (
-                  <div className={styles.rowActions}>
-                    <HoverTooltip body={t('wingman.widgets.rename')}>
-                      <Button size="sm" icon={<Pencil size={14} aria-hidden />} aria-label={t('wingman.widgets.rename')} onClick={() => setRenaming(widget)} />
-                    </HoverTooltip>
-                    <HoverTooltip body={t('wingman.widgets.delete')}>
-                      <Button size="sm" tone="danger" icon={<Trash2 size={14} aria-hidden />} aria-label={t('wingman.widgets.delete')} onClick={() => setDeleting(widget)} />
-                    </HoverTooltip>
-                  </div>
-                )}
+      <PanelWidgetCatalog
+        surface={CATALOG_SURFACE}
+        variant={CATALOG_VARIANT}
+        themeMode={mode}
+        themeStyle={themeStyle}
+        selectedWidgetType={selected ? typeForMarketplace(selected.id) : undefined}
+        onAdd={(type) => {
+          const picked = widgets.find(w => typeForMarketplace(w.id) === type);
+          if (picked) onSelect(picked.id);
+        }}
+        collection={{
+          types,
+          emptyLabel: t('wingman.widgets.list.empty'),
+          action: (
+            <HoverTooltip body={t('wingman.widgets.createNew')}>
+              <Button size="sm" icon={<Plus size={14} aria-hidden />} aria-label={t('wingman.widgets.createNew')} onClick={onNew} />
+            </HoverTooltip>
+          ),
+          selection: selected && (
+            <div className={styles.detail} data-widget-id={selected.id}>
+              <div className={styles.actions}>
+                <HoverTooltip body={t('wingman.widgets.rename')}>
+                  <Button size="sm" icon={<Pencil size={14} aria-hidden />} aria-label={t('wingman.widgets.rename')} onClick={() => setRenaming(selected)} />
+                </HoverTooltip>
+                <HoverTooltip body={t('wingman.widgets.delete')}>
+                  <Button size="sm" tone="danger" icon={<Trash2 size={14} aria-hidden />} aria-label={t('wingman.widgets.delete')} onClick={() => setDeleting(selected)} />
+                </HoverTooltip>
+                <Button size="sm" tone="accent" icon={<Plus size={14} aria-hidden />} onClick={() => onAdd(selected)}>{t('store.place.add')}</Button>
               </div>
-              {isSelected && (
-                <div className={styles.detail}>
-                  <WingmanWidgetAccess widget={widget} api={api} />
-                  <div className={styles.actions}>
-                    <Button size="sm" tone="accent" icon={<Plus size={14} aria-hidden />} onClick={() => onAdd(widget)}>{t('store.place.add')}</Button>
-                  </div>
-                </div>
-              )}
-              </Card>
-            </li>
-          );
-        })}
-      </ul>
+              <WingmanWidgetAccess widget={selected} api={api} />
+            </div>
+          ),
+        }}
+      />
       <PromptModal
         open={renaming !== null}
         title={t('wingman.widgets.rename.title')}

@@ -234,6 +234,48 @@ describe('PanelWidgetCatalog', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('panel.add.preferSize');
   });
 
+  describe('as a collection of chosen widgets', () => {
+    const collection = (over: Partial<NonNullable<React.ComponentProps<typeof PanelWidgetCatalog>['collection']>> = {}) => ({
+      types: ['media', 'clock'],
+      emptyLabel: 'nothing yet',
+      action: <button type="button">new</button>,
+      selection: <div data-testid="selection" />,
+      ...over,
+    });
+
+    it('lists only the chosen widgets in the given order, at 2x2 whatever size was saved', () => {
+      localStorage.setItem('nexus.catalog.preferredSize', JSON.stringify('4x2'));
+      render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} collection={collection()} />);
+      const tiles = screen.getAllByRole('button').filter(b => b.hasAttribute('data-size'));
+      expect(tiles.map(b => b.textContent)).toEqual(['panel.widget.media', 'panel.widget.clock']);
+      expect(tiles.map(b => b.getAttribute('data-size'))).toEqual(['2x2', '2x2']);
+    });
+
+    it('swaps the size chips for its action, keeps the search and shows the selection slot', () => {
+      render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} collection={collection()} />);
+      expect(screen.queryByRole('radio', { name: '4x2' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'new' })).toBeInTheDocument();
+      expect(screen.getByTestId('selection')).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('panel.add.searchPlaceholder')).toBeInTheDocument();
+    });
+
+    it('searches only its own widgets, and says so when it has none', () => {
+      const { rerender } = render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} collection={collection()} />);
+      fireEvent.change(screen.getByPlaceholderText('panel.add.searchPlaceholder'), { target: { value: 'clock' } });
+      expect(screen.getAllByRole('button').filter(b => b.hasAttribute('data-size')).map(b => b.textContent)).toEqual(['panel.widget.clock']);
+      rerender(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} collection={collection({ types: [] })} />);
+      fireEvent.change(screen.getByPlaceholderText('panel.add.searchPlaceholder'), { target: { value: '' } });
+      expect(screen.getByText('nothing yet')).toBeInTheDocument();
+    });
+
+    it('leaves the add picker with its size chips and every widget', () => {
+      render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} />);
+      expect(screen.getByRole('radio', { name: '4x2' })).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: '2x2' })).toBeInTheDocument();
+      expect(screen.queryByTestId('selection')).toBeNull();
+    });
+  });
+
   it('switches supporting widgets to 4x2 via the size chips and persists the choice', () => {
     const onAdd = vi.fn();
     render(<PanelWidgetCatalog surface="desktop" onAdd={onAdd} />);

@@ -34,6 +34,26 @@ const topics = vi.hoisted(() => ({ handlers: new Map<string, (d: unknown) => voi
 vi.mock('../../../hooks/useMultiplexSocket', () => ({
   useTopicCallback: (topic: string, enabled: boolean, fn: (d: unknown) => void) => { if (enabled) topics.handlers.set(topic, fn); },
 }));
+const NAMES: Record<string, string> = { 'app:local.wingman.cpu': 'CPU', 'app:local.wingman.weather': 'Weather', 'app:local.wingman.big': 'Big' };
+// The shared Add a widget catalog is covered by its own suite; this stands in for its tiles, selection and slots.
+vi.mock('../../../panel/editor/PanelWidgetCatalog', () => ({
+  PanelWidgetCatalog: ({ collection, selectedWidgetType, onAdd }: {
+    collection: { types: string[]; emptyLabel: string; action: React.ReactNode; selection?: React.ReactNode };
+    selectedWidgetType?: string;
+    onAdd: (type: string, size: string) => void;
+  }) => (
+    <div data-testid="catalog">
+      {collection.action}
+      {collection.selection}
+      {collection.types.length === 0 && <span>{collection.emptyLabel}</span>}
+      {collection.types.map(type => (
+        <button key={type} type="button" aria-pressed={selectedWidgetType === type} onClick={() => onAdd(type, '2x2')}>{NAMES[type] ?? type}</button>
+      ))}
+    </div>
+  ),
+}));
+vi.mock('../../../hooks/useUiSettings', () => ({ useUiSettings: () => ({ settings: { accentColor: '' } }) }));
+vi.mock('../../../panel/theme/panelTheme', () => ({ buildEmbeddedPanelThemeVars: () => ({}), useDocumentResolvedThemeMode: () => 'dark' }));
 vi.mock('./WingmanWidgetPreview', () => ({
   WingmanWidgetPreview: ({ appId, size, maxHeight, grantsKey }: { appId: string; size: string; maxHeight: number; grantsKey: string }) => (
     <div data-testid="preview">{`${appId} ${size} max=${maxHeight} grants=${grantsKey}`}</div>
@@ -44,7 +64,6 @@ import {
   approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, renameWingmanWidget, type WingmanWidget,
 } from '../../../api/wingmanWidgets';
 import { CHAT_MIN_HEIGHT } from './widgetsWorkspace';
-import cardStyles from '../../common/Card/Card.module.scss';
 import { useWidgetsWorkspace, WingmanPreviewSizeChips, WingmanWidgetsList, WingmanWidgetsPreviewPane } from './WingmanWidgetsTab';
 
 function widget(over: Partial<WingmanWidget> = {}): WingmanWidget {
@@ -230,34 +249,40 @@ describe('preview size picker', () => {
 });
 
 describe('widget list rows', () => {
-  it('gives the selected widget the shared selected card state, and only that one', async () => {
+  it('marks only the selected widget as selected in the shared catalog', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([cpu, widget()]);
     render(<Harness />);
     await screen.findByText('Weather');
-    const card = (name: RegExp) => screen.getByRole('button', { name }).closest('li')!.firstElementChild as HTMLElement;
-    expect(card(/^CPU/).className).toContain(cardStyles.selected);
-    expect(card(/^CPU/).className).toContain(cardStyles.interactive);
-    expect(card(/^Weather/).className).not.toContain(cardStyles.selected);
-    fireEvent.click(screen.getByRole('button', { name: /^Weather/ }));
-    expect(card(/^Weather/).className).toContain(cardStyles.selected);
-    expect(card(/^CPU/).className).not.toContain(cardStyles.selected);
+    expect(screen.getByRole('button', { name: 'CPU' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Weather' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Weather' }));
+    expect(screen.getByRole('button', { name: 'Weather' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'CPU' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('shows Rename and Delete as icon-only buttons with accessible labels and no native title', async () => {
+  it('puts the one + New control in the catalog header slot, and nowhere else', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([cpu]);
     render(<Harness />);
     await screen.findByText('CPU');
+    expect(screen.getAllByRole('button', { name: 'wingman.widgets.createNew' })).toHaveLength(1);
+  });
+
+  it('shows Rename and Delete as icon-only buttons for the selected widget, with accessible labels and no native title', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([cpu, widget()]);
+    render(<Harness />);
+    await screen.findByText('Weather');
     for (const name of ['wingman.widgets.rename', 'wingman.widgets.delete']) {
-      const button = screen.getByRole('button', { name });
-      expect(button.textContent).toBe('');
-      expect(button.querySelector('svg')).not.toBeNull();
-      expect(button).not.toHaveAttribute('title');
+      const buttons = screen.getAllByRole('button', { name });
+      expect(buttons).toHaveLength(1);
+      expect(buttons[0].textContent).toBe('');
+      expect(buttons[0].querySelector('svg')).not.toBeNull();
+      expect(buttons[0]).not.toHaveAttribute('title');
     }
-    // Same row as the widget's name, ahead of the Add button below it.
-    const row = screen.getByRole('button', { name: /^CPU/ }).parentElement!;
-    expect(within(row).getByRole('button', { name: 'wingman.widgets.rename' })).toBeInTheDocument();
-    expect(within(row).getByRole('button', { name: 'wingman.widgets.delete' })).toBeInTheDocument();
-    expect(within(row).queryByRole('button', { name: 'store.place.add' })).toBeNull();
+    const detail = document.querySelector('[data-widget-id]') as HTMLElement;
+    expect(detail.dataset.widgetId).toBe('local.wingman.cpu');
+    expect(within(detail).getByRole('button', { name: 'store.place.add' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Weather' }));
+    expect((document.querySelector('[data-widget-id]') as HTMLElement).dataset.widgetId).toBe('local.wingman.weather');
   });
 });
 
@@ -277,7 +302,7 @@ describe('widgets workspace', () => {
     render(<Harness />);
     await waitFor(() => expect(screen.getByTestId('preview')).toHaveTextContent('local.wingman.cpu 2x2 max=186'));
     const entries = screen.getAllByRole('button', { pressed: undefined }).filter(b => b.hasAttribute('aria-pressed'));
-    expect(entries.map(b => b.textContent)).toEqual(['CPU', 'Weatherwingman.widgets.waiting']);
+    expect(entries.map(b => b.textContent)).toEqual(['CPU', 'Weather']);
     expect(entries[0]).toHaveAttribute('aria-pressed', 'true');
     expect(probe.current?.changing?.id).toBe('local.wingman.cpu');
   });
