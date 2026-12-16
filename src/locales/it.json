@@ -178,6 +178,7 @@
   "assist.console.copyBindIdButton": "Copia ID associazione",
   "assist.console.directoryMemoryFallback": "Indicatore directory: fallback in memoria",
   "assist.console.endSessionButton": "Termina sessione",
+  "assist.console.errorDirectoryUrlMissing": "L URL della directory dei marchi non e configurato per questa build.",
   "assist.console.errorGeneric": "Avvio console non riuscito.",
   "assist.console.handoffReady": "Sessione verificata e pronta per il passaggio al tunnel sicuro.",
   "assist.console.redeeming": "Riscatto richiesta e verifica credenziali in corso...",

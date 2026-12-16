@@ -178,6 +178,7 @@
   "assist.console.copyBindIdButton": "Koppel-ID kopieren",
   "assist.console.directoryMemoryFallback": "Directorystand: geheugen-fallback",
   "assist.console.endSessionButton": "Sessie beeindigen",
+  "assist.console.errorDirectoryUrlMissing": "De URL van de merkdirectory is niet geconfigureerd voor deze build.",
   "assist.console.errorGeneric": "Opstarten van console mislukt.",
   "assist.console.handoffReady": "Sessie geverifieerd en gereed voor overdracht naar beveiligde tunnel.",
   "assist.console.redeeming": "Claim inwisselen en gegevens verifiren...",

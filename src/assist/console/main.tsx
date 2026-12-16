@@ -5,10 +5,24 @@ import { I18nProvider } from '../../lib/i18n';
 import enTranslations from '../../locales/en.json';
 import { ConsoleApp, type ConsoleBootstrapConfig } from './ConsoleApp';
 
+function parseRequiredDirectoryUrl(raw: string | undefined): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' || !parsed.hostname) {
+      return '';
+    }
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
 function loadBootstrapConfig(): ConsoleBootstrapConfig {
-  const directoryUrl =
-    (import.meta.env.VITE_ASSIST_DIRECTORY_URL as string | undefined) ??
-    'https://api.hellonexus.com/assist/directory';
+  const directoryUrl = parseRequiredDirectoryUrl(
+    import.meta.env.VITE_ASSIST_DIRECTORY_URL as string | undefined,
+  );
   const rawKeys = import.meta.env.VITE_ASSIST_PINNED_DIR_KEYS as string | undefined;
   let pinnedDirKeys: Record<string, string> = {};
   if (rawKeys) {

@@ -178,6 +178,7 @@
   "assist.console.copyBindIdButton": "Baglama kimligini kopyala",
   "assist.console.directoryMemoryFallback": "Dizin izi: bellek yedegi",
   "assist.console.endSessionButton": "Oturumu sonlandir",
+  "assist.console.errorDirectoryUrlMissing": "Marka dizini URL si bu derleme icin yapilandirilmamis.",
   "assist.console.errorGeneric": "Konsol baslatilamadi.",
   "assist.console.handoffReady": "Oturum dogrulandi ve guvenli tunel devri icin hazir.",
   "assist.console.redeeming": "Talep kullaniliyor ve kimlik bilgileri dogrulaniyor...",

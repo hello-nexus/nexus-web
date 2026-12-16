@@ -265,6 +265,7 @@ export function RepsAdminTab({ api }: { api: RepApiClient }) {
 export function DevicesAdminTab({ api }: { api: RepApiClient }) {
   const { t } = useTranslation();
   const [devices, setDevices] = useState<AssistDevice[]>([]);
+  const [conflictTargets, setConflictTargets] = useState<Record<string, AssistDevice>>({});
   const [filter, setFilter] = useState<AssistDeviceEnrollmentStatus | 'all'>('all');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -276,6 +277,26 @@ export function DevicesAdminTab({ api }: { api: RepApiClient }) {
     try {
       const list = await api.listDevices(filter === 'all' ? undefined : filter);
       setDevices(list);
+      const presentIds = new Set(list.map((d) => d.id));
+      const missingConflictIds = Array.from(
+        new Set(
+          list
+            .map((d) => d.conflictWithDeviceId)
+            .filter((id): id is string => typeof id === 'string' && id.length > 0 && !presentIds.has(id)),
+        ),
+      );
+      if (missingConflictIds.length > 0 && typeof api.getDevice === 'function') {
+        const fetched = await Promise.all(
+          missingConflictIds.map((id) => api.getDevice(id).catch(() => null)),
+        );
+        const resolved: Record<string, AssistDevice> = {};
+        for (const item of fetched) {
+          if (item) resolved[item.id] = item;
+        }
+        setConflictTargets(resolved);
+      } else {
+        setConflictTargets({});
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
     } finally {
@@ -313,7 +334,10 @@ export function DevicesAdminTab({ api }: { api: RepApiClient }) {
     }
   };
 
-  const deviceById = new Map(devices.map((d) => [d.id, d]));
+  const deviceById = new Map<string, AssistDevice>(Object.entries(conflictTargets));
+  for (const d of devices) {
+    deviceById.set(d.id, d);
+  }
 
   return (
     <div className={styles.list}>
@@ -359,12 +383,15 @@ export function DevicesAdminTab({ api }: { api: RepApiClient }) {
                 ? deviceById.get(dev.conflictWithDeviceId)
                 : undefined;
               const proofText =
-                dev.proofLevel === 1 || dev.serialProof === 'self_reported'
-                  ? t('assist.pcProof.selfReportedWithModel', {
+                dev.proofLevel >= 3 && dev.serialProof === 'attested'
+                  ? t('assist.pcProof.attestedWithModel', {
                       model: sanitizeDisplayText(dev.smbiosModel, 80),
                     })
-                  : t('assist.pcProof.attestedWithModel', {
-                      model: sanitizeDisplayText(dev.smbiosModel, 80),
+                  : t('assist.pcProof.selfReportedWithModel', {
+                      model: sanitizeDisplayText(
+                        [dev.smbiosManufacturer, dev.smbiosModel].filter(Boolean).join(' '),
+                        120,
+                      ),
                     });
 
               return (

@@ -178,6 +178,7 @@
   "assist.console.copyBindIdButton": "複製綁定 ID",
   "assist.console.directoryMemoryFallback": "目錄水位: 記憶體備援模式",
   "assist.console.endSessionButton": "結束工作階段",
+  "assist.console.errorDirectoryUrlMissing": "此組建未設定品牌目錄 URL。",
   "assist.console.errorGeneric": "主控台初始化失敗。",
   "assist.console.handoffReady": "工作階段已驗證，準備移交至安全通道。",
   "assist.console.redeeming": "正在兌換認領並驗證憑證...",

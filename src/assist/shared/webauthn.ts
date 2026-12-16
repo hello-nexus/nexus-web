@@ -66,15 +66,40 @@ export function isWebAuthnSupported(): boolean {
   );
 }
 
+function assertExactRpId(rpId: string | undefined, label: string): string {
+  const expected = window.location.hostname.toLowerCase();
+  if (!rpId || rpId.toLowerCase() !== expected) {
+    throw new Error(
+      `WebAuthn ${label} rpId "${rpId ?? ''}" does not match exact origin host "${expected}"`,
+    );
+  }
+  return expected;
+}
+
+function assertRequiredUserVerification(
+  uv: UserVerificationRequirement | undefined,
+  label: string,
+): 'required' {
+  if (uv !== undefined && uv !== 'required') {
+    throw new Error(`WebAuthn ${label} must enforce userVerification "required" (got "${uv}")`);
+  }
+  return 'required';
+}
+
 export async function runWebAuthnRegistration(
   options: WebAuthnRegistrationOptionsJSON,
 ): Promise<WebAuthnRegistrationResponseJSON> {
   if (!isWebAuthnSupported()) {
     throw new Error('WebAuthn passkeys are not supported in this browser');
   }
+  const exactRpId = assertExactRpId(options.rp?.id, 'registration');
+  const uv = assertRequiredUserVerification(
+    options.authenticatorSelection?.userVerification,
+    'registration',
+  );
   const publicKey: PublicKeyCredentialCreationOptions = {
     challenge: base64UrlToBytes(options.challenge, 'registration.challenge'),
-    rp: options.rp,
+    rp: { ...options.rp, id: exactRpId },
     user: {
       id: base64UrlToBytes(options.user.id, 'registration.user.id'),
       name: options.user.name,
@@ -87,7 +112,10 @@ export async function runWebAuthnRegistration(
       type: c.type,
       transports: c.transports,
     })),
-    authenticatorSelection: options.authenticatorSelection,
+    authenticatorSelection: {
+      ...options.authenticatorSelection,
+      userVerification: uv,
+    },
     attestation: options.attestation,
   };
 
@@ -121,16 +149,18 @@ export async function runWebAuthnAuthentication(
   if (!isWebAuthnSupported()) {
     throw new Error('WebAuthn passkeys are not supported in this browser');
   }
+  const exactRpId = assertExactRpId(options.rpId, 'authentication');
+  const uv = assertRequiredUserVerification(options.userVerification, 'authentication');
   const publicKey: PublicKeyCredentialRequestOptions = {
     challenge: base64UrlToBytes(options.challenge, 'authentication.challenge'),
     timeout: options.timeout,
-    rpId: options.rpId,
+    rpId: exactRpId,
     allowCredentials: options.allowCredentials?.map((c) => ({
       id: base64UrlToBytes(c.id, 'allowCredentials.id'),
       type: c.type,
       transports: c.transports,
     })),
-    userVerification: options.userVerification ?? 'required',
+    userVerification: uv,
   };
 
   const cred = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential | null;

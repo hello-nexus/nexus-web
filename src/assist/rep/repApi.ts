@@ -371,6 +371,13 @@ export function createRepApiClient(deps: RepApiClientDeps = {}) {
       if (!isCanonicalHex64(resp.console_key_fp)) {
         throw new RepApiError(502, 'Invalid console_key_fp from server');
       }
+      if (resp.locator_4 !== cleanLocator) {
+        throw new RepApiError(
+          409,
+          'locator_4 mismatch between entered value and server response',
+          'locator_4_mismatch',
+        );
+      }
       // Spec Section 3.4 step 2: assist.hellonexus.com MUST recompute tab_code
       // locally from (entered bind_id, returned console_key_fp) and verify it
       // equals server-returned tab_code BEFORE launching WebAuthn.

@@ -178,6 +178,7 @@
   "assist.console.copyBindIdButton": "Kopiuj ID powiazania",
   "assist.console.directoryMemoryFallback": "Stan katalogu: tryb awaryjny w pamieci",
   "assist.console.endSessionButton": "Zakoncz sesje",
+  "assist.console.errorDirectoryUrlMissing": "Adres URL katalogu marek nie jest skonfigurowany dla tej kompilacji.",
   "assist.console.errorGeneric": "Inicjalizacja konsoli nie powiodla sie.",
   "assist.console.handoffReady": "Sesja zweryfikowana i gotowa do przekazania do bezpiecznego tunelu.",
   "assist.console.redeeming": "Realizacja roszczenia i weryfikacja poswiadczen...",

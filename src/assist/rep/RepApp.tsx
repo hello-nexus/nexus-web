@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { directApiBackend } from '../../api/directApiBackend';
 import type { AuthAccount, AuthBackend } from '../../api/authBackend';
 import { Button } from '../../components/common/Button/Button';
-import { Notice } from '../../components/common/Notice/Notice';
+import { Notice, NoticeHeadline, NoticeSecondary } from '../../components/common/Notice/Notice';
 import { Tabs, type TabDef } from '../../components/common/Tabs/Tabs';
 import { TextInput } from '../../components/common/TextInput/TextInput';
 import { SignInForm } from '../../components/views/SettingsView/Account/SignInForm';
@@ -152,10 +152,19 @@ export function RepApp({ authBackend = directApiBackend, apiClient }: RepAppProp
     { key: 'passkeys', label: t('assist.rep.tabs.passkeys') },
   ];
 
+  const prefillBanner =
+    prefillRejectedSources.length > 0 ? (
+      <Notice tone="critical" role="alert">
+        <NoticeHeadline>{t('assist.rep.claim.prefillRejectedTitle')}</NoticeHeadline>
+        <NoticeSecondary>{t('assist.rep.claim.prefillRejectedBody')}</NoticeSecondary>
+      </Notice>
+    ) : null;
+
   if (checkingAuth) {
     return (
       <main className={styles.shell}>
         <div className={styles.container}>
+          {prefillBanner}
           <p className={styles.subtitle}>{t('assist.rep.loading')}</p>
         </div>
       </main>
@@ -166,6 +175,7 @@ export function RepApp({ authBackend = directApiBackend, apiClient }: RepAppProp
     return (
       <main className={styles.shell}>
         <div className={styles.authWrap}>
+          {prefillBanner}
           <section className={styles.card}>
             <h1 className={styles.title}>{t('assist.rep.title')}</h1>
             <p className={styles.subtitle}>{t('assist.rep.signInSubtitle')}</p>
@@ -201,6 +211,8 @@ export function RepApp({ authBackend = directApiBackend, apiClient }: RepAppProp
             </Button>
           </div>
         </header>
+
+        {prefillBanner}
 
         {error && (
           <Notice tone="critical" role="alert">
@@ -261,9 +273,7 @@ export function RepApp({ authBackend = directApiBackend, apiClient }: RepAppProp
               ariaLabel={t('assist.rep.tabs.ariaLabel')}
               onChange={(key) => setActiveTab(key as RepViewTab)}
             />
-            {activeTab === 'claim' && (
-              <ClaimTab api={api} prefillRejectedSources={prefillRejectedSources} />
-            )}
+            {activeTab === 'claim' && <ClaimTab api={api} />}
             {activeTab === 'reps' && <RepsAdminTab api={api} />}
             {activeTab === 'devices' && <DevicesAdminTab api={api} />}
             {activeTab === 'audit' && <AuditTab api={api} />}

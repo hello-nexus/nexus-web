@@ -65,6 +65,7 @@ export interface ConsoleRedeemResponse {
   rid_live: string;
   relay_url: string;
   web_commit: string;
+  reported_manufacturer?: string;
   reported_model: string;
   proof_level: number;
   server_time: number;
@@ -81,6 +82,8 @@ export interface VerifiedRepCredentialPayload {
   device_key_fp: string;
   console_key_fp: string;
   web_commit: string;
+  auth_method: 'webauthn_passkey';
+  auth_time: number;
   iat: number;
   exp: number;
 }
@@ -94,6 +97,7 @@ export interface VerifiedLeasePayload {
   console_key_fp: string;
   rid_rest: string;
   rid_live: string;
+  max_bytes: number;
   seq: number;
   iat: number;
   exp: number;
@@ -107,6 +111,7 @@ export interface VerifiedRedemption {
   repCredential: VerifiedRepCredentialPayload;
   lease: VerifiedLeasePayload;
   brandName: string;
+  reportedManufacturerSanitized: string;
   reportedModelSanitized: string;
   bundleIntegrityDigest: string;
   estimatedServerNowSec: number;
@@ -334,9 +339,9 @@ function parseRepCredPayload(p: Record<string, unknown>): VerifiedRepCredentialP
   const sessionId = requireNonEmptyString(p.session_id, 'rep_cred.session_id', 64);
   if (!isCanonicalUuid(sessionId)) throw new Error('rep_cred.session_id must be canonical UUID');
   const brandId = requireNonEmptyString(p.brand_id, 'rep_cred.brand_id', 64);
-  const brandName = requireNonEmptyString(p.brand_name, 'rep_cred.brand_name', 120);
+  const brandName = requireNonEmptyString(p.brand_name, 'rep_cred.brand_name', 64);
   const repId = requireNonEmptyString(p.rep_id, 'rep_cred.rep_id', 64);
-  const repDisplayName = requireNonEmptyString(p.rep_display_name, 'rep_cred.rep_display_name', 120);
+  const repDisplayName = requireNonEmptyString(p.rep_display_name, 'rep_cred.rep_display_name', 64);
   const deviceKeyFp = requireNonEmptyString(p.device_key_fp, 'rep_cred.device_key_fp', 64);
   const consoleKeyFp = requireNonEmptyString(p.console_key_fp, 'rep_cred.console_key_fp', 64);
   const webCommit = requireNonEmptyString(p.web_commit, 'rep_cred.web_commit', 40);
@@ -346,8 +351,16 @@ function parseRepCredPayload(p: Record<string, unknown>): VerifiedRepCredentialP
   if (!isCanonicalHex40(webCommit)) {
     throw new Error('rep_cred.web_commit must be 40-char lowercase hex');
   }
+  if (p.auth_method !== 'webauthn_passkey') {
+    throw new Error('rep_cred.auth_method must equal webauthn_passkey');
+  }
+  const authTime = requireSafeInt(p.auth_time, 'rep_cred.auth_time');
   const iat = requireSafeInt(p.iat, 'rep_cred.iat');
   const exp = requireSafeInt(p.exp, 'rep_cred.exp');
+  const authDelta = iat - authTime;
+  if (authDelta < 0 || authDelta > 60) {
+    throw new Error('rep_cred.auth_time must satisfy 0 <= iat - auth_time <= 60');
+  }
   return {
     v: 3,
     session_id: sessionId,
@@ -358,6 +371,8 @@ function parseRepCredPayload(p: Record<string, unknown>): VerifiedRepCredentialP
     device_key_fp: deviceKeyFp,
     console_key_fp: consoleKeyFp,
     web_commit: webCommit,
+    auth_method: 'webauthn_passkey',
+    auth_time: authTime,
     iat,
     exp,
   };
@@ -375,8 +390,16 @@ function parseLeasePayload(p: Record<string, unknown>): VerifiedLeasePayload {
   if (!isCanonicalHex64(deviceKeyFp) || !isCanonicalHex64(consoleKeyFp)) {
     throw new Error('lease key fingerprints must be 64-char lowercase hex');
   }
-  const ridRest = requireNonEmptyString(p.rid_rest, 'lease.rid_rest', 128);
-  const ridLive = requireNonEmptyString(p.rid_live, 'lease.rid_live', 128);
+  const ridRest = requireNonEmptyString(p.rid_rest, 'lease.rid_rest', 32);
+  const ridLive = requireNonEmptyString(p.rid_live, 'lease.rid_live', 32);
+  if (base64UrlToBytes(ridRest, 'lease.rid_rest').length !== 16) {
+    throw new Error('lease.rid_rest must be canonical 128-bit base64url');
+  }
+  if (base64UrlToBytes(ridLive, 'lease.rid_live').length !== 16) {
+    throw new Error('lease.rid_live must be canonical 128-bit base64url');
+  }
+  const maxBytes = requireSafeInt(p.max_bytes, 'lease.max_bytes');
+  if (maxBytes <= 0) throw new Error('lease.max_bytes must be a positive integer');
   const seq = requireSafeInt(p.seq, 'lease.seq');
   if (seq < 1) throw new Error('lease.seq must be >= 1');
   const iat = requireSafeInt(p.iat, 'lease.iat');
@@ -391,6 +414,7 @@ function parseLeasePayload(p: Record<string, unknown>): VerifiedLeasePayload {
     console_key_fp: consoleKeyFp,
     rid_rest: ridRest,
     rid_live: ridLive,
+    max_bytes: maxBytes,
     seq,
     iat,
     exp,
@@ -446,6 +470,18 @@ export async function verifyRedemptionResponse(input: {
 
   const repCred = parseRepCredPayload(verifiedRepCred.payload);
   const lease = parseLeasePayload(verifiedLease.payload);
+
+  // Spec Section 5.2 / 5.3: initial redemption lease must have seq === 1.
+  if (lease.seq !== 1) {
+    throw new Error('Initial redemption lease.seq must equal 1');
+  }
+
+  // Validate API-supplied proof_level meets the verified brand directory minimum.
+  if (!Number.isSafeInteger(resp.proof_level) || resp.proof_level < dirBrand.pc_proof.min_level) {
+    throw new Error(
+      `proof_level ${String(resp.proof_level)} is below brand min_level ${dirBrand.pc_proof.min_level}`,
+    );
+  }
 
   // Verify web_commit against K_dir console_bundles allowlist and revocation list.
   const allowedBundle = verifyAllowedConsoleBundle(directory, resp.web_commit);
@@ -524,6 +560,10 @@ export async function verifyRedemptionResponse(input: {
     repCredential: repCred,
     lease,
     brandName: sanitizeDisplayText(dirBrand.brand_name, 80),
+    reportedManufacturerSanitized: sanitizeDisplayText(
+      typeof resp.reported_manufacturer === 'string' ? resp.reported_manufacturer : '',
+      120,
+    ),
     reportedModelSanitized: sanitizeDisplayText(resp.reported_model || '', 120),
     bundleIntegrityDigest: allowedBundle.bundle_integrity_digest,
     estimatedServerNowSec,

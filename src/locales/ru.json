@@ -178,6 +178,7 @@
   "assist.console.copyBindIdButton": "Копировать ID привязки",
   "assist.console.directoryMemoryFallback": "Метка каталога: резерв в памяти",
   "assist.console.endSessionButton": "Завершить сеанс",
+  "assist.console.errorDirectoryUrlMissing": "URL каталога брендов не настроен для этой сборки.",
   "assist.console.errorGeneric": "Ошибка инициализации консоли.",
   "assist.console.handoffReady": "Сеанс проверен и готов к передаче в защищенный туннель.",
   "assist.console.redeeming": "Получение заявки и проверка учетных данных...",

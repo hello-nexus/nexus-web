@@ -15,10 +15,10 @@ import styles from './RepApp.module.scss';
 
 export interface ClaimTabProps {
   api: RepApiClient;
-  prefillRejectedSources: PrefillRejectionSource[];
+  prefillRejectedSources?: PrefillRejectionSource[];
 }
 
-export function ClaimTab({ api, prefillRejectedSources }: ClaimTabProps) {
+export function ClaimTab({ api, prefillRejectedSources = [] }: ClaimTabProps) {
   const { t } = useTranslation();
   const [locator4, setLocator4] = useState('');
   const [bindId, setBindId] = useState('');

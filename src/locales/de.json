@@ -178,6 +178,7 @@
   "assist.console.copyBindIdButton": "Bind-ID kopieren",
   "assist.console.directoryMemoryFallback": "Verzeichnisstand: Speicher-Fallback",
   "assist.console.endSessionButton": "Sitzung beenden",
+  "assist.console.errorDirectoryUrlMissing": "Die URL des Markenverzeichnisses ist fuer diesen Build nicht konfiguriert.",
   "assist.console.errorGeneric": "Konsolenstart fehlgeschlagen.",
   "assist.console.handoffReady": "Sitzung verifiziert und bereit fuer die Tunneluebergabe.",
   "assist.console.redeeming": "Anspruch wird eingeloest und Nachweise werden geprueft...",

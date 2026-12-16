@@ -178,6 +178,7 @@
   "assist.console.copyBindIdButton": "Copie ID di leam",
   "assist.console.directoryMemoryFallback": "Segnal elenc: riserve in memorie",
   "assist.console.endSessionButton": "Finis session",
+  "assist.console.errorDirectoryUrlMissing": "L URL dal diretori des marchis no je configurade par cheste version.",
   "assist.console.errorGeneric": "Inviament de console falit.",
   "assist.console.handoffReady": "Session verificade e pronte pal pasaç al tunel sigurr.",
   "assist.console.redeeming": "Riscat de domande e verifiche des credenzials...",

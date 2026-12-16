@@ -217,6 +217,13 @@ export function verifyAllowedConsoleBundle(
   return bundle;
 }
 
+export class DirectoryWatermarkError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DirectoryWatermarkError';
+  }
+}
+
 function assertMonotonicAdvance(
   stored: DirectoryWatermark | null,
   candidate: DirectoryWatermark,
@@ -224,7 +231,7 @@ function assertMonotonicAdvance(
 ): DirectoryWatermark {
   const floor = stored ? Math.max(pinnedMinVersion, stored.version) : pinnedMinVersion;
   if (candidate.version < floor) {
-    throw new Error(
+    throw new DirectoryWatermarkError(
       `Brand directory rollback detected: version ${candidate.version} < floor ${floor}`,
     );
   }
@@ -233,7 +240,7 @@ function assertMonotonicAdvance(
     candidate.version === stored.version &&
     candidate.payloadDigestHex !== stored.payloadDigestHex
   ) {
-    throw new Error(
+    throw new DirectoryWatermarkError(
       `Brand directory digest conflict for version ${candidate.version}`,
     );
   }
@@ -352,8 +359,7 @@ export function createConsoleDirectoryWatermarkStore(
         return { persistence: 'indexeddb', watermark };
       } catch (err) {
         // Security rejections (rollback / digest conflict) MUST propagate, never fall back!
-        const msg = err instanceof Error ? err.message : '';
-        if (msg.includes('rollback detected') || msg.includes('digest conflict')) {
+        if (err instanceof DirectoryWatermarkError) {
           throw err;
         }
         return memoryFallback.verifyAndAdvance(candidate, pinnedMinVersion);
@@ -426,6 +432,7 @@ export async function verifyBrandDirectoryEnvelope(
     throw new Error('Brand directory api_keys must be a non-empty array');
   }
   const apiKeys: BrandDirectoryApiKey[] = [];
+  const seenApiKids = new Set<string>();
   for (let i = 0; i < p.api_keys.length; i += 1) {
     const raw = p.api_keys[i];
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -436,6 +443,10 @@ export async function verifyBrandDirectoryEnvelope(
     if (!KID_RE.test(kid)) {
       throw new Error(`api_keys[${i}].kid invalid`);
     }
+    if (seenApiKids.has(kid)) {
+      throw new Error(`api_keys[${i}].kid duplicate: ${kid}`);
+    }
+    seenApiKids.add(kid);
     const spkiB64 = requireNonEmptyString(obj.spki_der, `api_keys[${i}].spki_der`, 256);
     const spkiBytes = base64UrlToBytes(spkiB64, `api_keys[${i}].spki_der`);
     const parsedKey = await importCanonicalP256SpkiDer(spkiBytes);

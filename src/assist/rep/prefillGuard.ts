@@ -54,19 +54,33 @@ export function inspectLocationForPrefill(loc: {
   return { rejected: sources.length > 0, sources };
 }
 
-export function isSuspiciousPostMessage(data: unknown): boolean {
+const MAX_POSTMESSAGE_DEPTH = 6;
+const BARE_BIND_ID_RE = /^[A-Za-z0-9_-]{16,32}$/;
+
+export function isSuspiciousPostMessage(data: unknown, depth = 0): boolean {
+  if (depth > MAX_POSTMESSAGE_DEPTH) {
+    return false;
+  }
   if (typeof data === 'string') {
-    const lower = data.toLowerCase();
+    const trimmed = data.trim();
+    const lower = trimmed.toLowerCase();
     return (
       lower.includes('bind_id') ||
       lower.includes('bindid') ||
       lower.includes('locator_4') ||
-      lower.includes('claim_redeem_code')
+      lower.includes('claim_redeem_code') ||
+      BARE_BIND_ID_RE.test(trimmed)
     );
   }
+  if (Array.isArray(data)) {
+    return data.some((item) => isSuspiciousPostMessage(item, depth + 1));
+  }
   if (data && typeof data === 'object') {
-    for (const key of Object.keys(data as Record<string, unknown>)) {
+    for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
       if (DISALLOWED_PARAM_NAMES.has(key.toLowerCase())) {
+        return true;
+      }
+      if (isSuspiciousPostMessage(value, depth + 1)) {
         return true;
       }
     }

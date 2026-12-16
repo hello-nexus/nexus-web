@@ -1,37 +1,227 @@
 import express from 'express';
 import compression from 'compression';
+import { existsSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
-import { basename, dirname, join, sep } from 'path';
+import { basename, dirname, join, resolve, sep } from 'path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const app = express();
 const port = process.env.PORT || 3000;
 
-app.use(compression());
+function parseExactHttpsOrigin(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return null;
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== 'https:' || !u.hostname || u.username || u.password) return null;
+    return u.origin;
+  } catch {
+    return null;
+  }
+}
 
-// Apple's CDN fetches /.well-known/apple-app-site-association without a file
-// extension; without an explicit route, express.static skips dotfile dirs and
-// the SPA catchall returns index.html, breaking Universal Links. The explicit
-// route also forces Content-Type: application/json (the file has no extension
-// so mime detection would otherwise pick application/octet-stream).
-app.get('/.well-known/apple-app-site-association', (_req, res) => {
-  res.set('Cache-Control', 'public, max-age=3600');
-  res.type('application/json');
-  res.sendFile(join(__dirname, 'dist', '.well-known', 'apple-app-site-association'), {
-    dotfiles: 'allow',
-  });
-});
+function parseExactWssOrigins(rawList) {
+  const items = Array.isArray(rawList)
+    ? rawList
+    : String(rawList || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+  const out = [];
+  for (const item of items) {
+    try {
+      const u = new URL(item);
+      const host = u.hostname.toLowerCase();
+      if (
+        u.protocol !== 'wss:' ||
+        !host ||
+        host === 'localhost' ||
+        host.endsWith('.localhost') ||
+        host.includes(':') ||
+        /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ||
+        u.username ||
+        u.password
+      ) {
+        continue;
+      }
+      const origin = `wss://${host}${u.port ? `:${u.port}` : ''}`;
+      if (!out.includes(origin)) out.push(origin);
+    } catch {
+      // Ignore malformed origin.
+    }
+  }
+  return out;
+}
 
-// Android App Links fetch /.well-known/assetlinks.json - same dotfile-dir
-// problem as the Apple file above: express.static skips it and the SPA
-// catchall returns index.html, so Play can't verify the link.
-app.get('/.well-known/assetlinks.json', (_req, res) => {
-  res.set('Cache-Control', 'public, max-age=3600');
-  res.type('application/json');
-  res.sendFile(join(__dirname, 'dist', '.well-known', 'assetlinks.json'), {
-    dotfiles: 'allow',
+function extractHtmlAssets(htmlPath) {
+  if (!existsSync(htmlPath)) return [];
+  const html = readFileSync(htmlPath, 'utf8');
+  const assets = new Set();
+  for (const match of html.matchAll(/\b(?:src|href)="(\/assets\/[^"]+)"/g)) {
+    assets.add(match[1]);
+  }
+  return Array.from(assets);
+}
+
+function loadAssistManifest(distDir) {
+  const manifestPath = join(distDir, 'assist-asset-manifest.json');
+  if (existsSync(manifestPath)) {
+    try {
+      const raw = JSON.parse(readFileSync(manifestPath, 'utf8'));
+      return {
+        rep: new Set(Array.isArray(raw.rep) ? raw.rep : []),
+        console: new Set(Array.isArray(raw.console) ? raw.console : []),
+        apiOrigin: parseExactHttpsOrigin(raw.apiOrigin) ?? 'https://api.hellonexus.com',
+        directoryOrigin: parseExactHttpsOrigin(raw.directoryOrigin),
+        relayOrigins: parseExactWssOrigins(raw.relayOrigins),
+      };
+    } catch {
+      // Fall through to HTML parsing fallback.
+    }
+  }
+  return {
+    rep: new Set(extractHtmlAssets(join(distDir, 'src', 'assist', 'rep', 'index.html'))),
+    console: new Set(extractHtmlAssets(join(distDir, 'src', 'assist', 'console', 'index.html'))),
+    apiOrigin: 'https://api.hellonexus.com',
+    directoryOrigin: null,
+    relayOrigins: ['wss://relay.hellonexus.com'],
+  };
+}
+
+function hostOf(req) {
+  return String(req.headers.host || '').split(':')[0].toLowerCase();
+}
+
+function isMySystemHost(req) {
+  const host = hostOf(req);
+  return host === 'my.hellonexus.com' || host === 'my.localhost';
+}
+
+function isAssistRepHost(req) {
+  const host = hostOf(req);
+  return host === 'assist.hellonexus.com' || host === 'assist.localhost';
+}
+
+function isAssistConsoleHost(req) {
+  const host = hostOf(req);
+  return host === 'console.assist.hellonexus.com' || host === 'console.assist.localhost';
+}
+
+function setAssistSecurityHeaders(res, csp) {
+  res.setHeader('Content-Security-Policy', csp);
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Cache-Control', 'no-store');
+}
+
+export function createApp(options = {}) {
+  const distDir = options.distDir ?? join(__dirname, 'dist');
+  const manifest = loadAssistManifest(distDir);
+  const apiOrigin =
+    parseExactHttpsOrigin(options.apiOrigin ?? process.env.ASSIST_API_ORIGIN ?? process.env.VITE_API_URL) ??
+    manifest.apiOrigin;
+  const directoryOrigin =
+    parseExactHttpsOrigin(
+      options.directoryUrl ?? process.env.ASSIST_DIRECTORY_URL ?? process.env.VITE_ASSIST_DIRECTORY_URL,
+    ) ?? manifest.directoryOrigin;
+  const envRelayOrigins = parseExactWssOrigins(
+    options.relayOrigins ?? process.env.ASSIST_RELAY_ORIGINS ?? process.env.VITE_ASSIST_RELAY_ORIGINS,
+  );
+  const relayOrigins =
+    envRelayOrigins.length > 0
+      ? envRelayOrigins
+      : manifest.relayOrigins.length > 0
+        ? manifest.relayOrigins
+        : ['wss://relay.hellonexus.com'];
+
+  const assistRepCsp =
+    `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${apiOrigin}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none';`;
+
+  const consoleConnectSources = ["'self'", apiOrigin];
+  if (directoryOrigin && !consoleConnectSources.includes(directoryOrigin)) {
+    consoleConnectSources.push(directoryOrigin);
+  }
+  for (const ro of relayOrigins) {
+    if (!consoleConnectSources.includes(ro)) consoleConnectSources.push(ro);
+  }
+  const assistConsoleCsp =
+    `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src ${consoleConnectSources.join(' ')}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none';`;
+
+  const app = express();
+
+  app.use(compression());
+
+  // Strict host-gating for Remote Assist origins BEFORE any dashboard, marketing,
+  // redirect, or static middleware. On assist hosts, only that host's own built
+  // HTML entry and its exact built /assets/* files are reachable, and every
+  // response (including 404s, 405s, and errors) carries full assist security headers.
+  app.use((req, res, next) => {
+    const repHost = isAssistRepHost(req);
+    const consoleHost = isAssistConsoleHost(req);
+    if (!repHost && !consoleHost) {
+      return next();
+    }
+
+    const csp = repHost ? assistRepCsp : assistConsoleCsp;
+    setAssistSecurityHeaders(res, csp);
+
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.status(405).type('text/plain').send('Method Not Allowed');
+      return;
+    }
+
+    const entryFile = repHost
+      ? join('src', 'assist', 'rep', 'index.html')
+      : join('src', 'assist', 'console', 'index.html');
+    const allowedAssets = repHost ? manifest.rep : manifest.console;
+
+    if (req.path === '/') {
+      res.sendFile(entryFile, { root: distDir }, (err) => {
+        if (err && !res.headersSent) {
+          setAssistSecurityHeaders(res, csp);
+          res.status(err.statusCode || 500).type('text/plain').send('Not Found');
+        }
+      });
+      return;
+    }
+
+    if (req.path.startsWith('/assets/') && allowedAssets.has(req.path)) {
+      res.sendFile(req.path.slice(1), { root: distDir }, (err) => {
+        if (err && !res.headersSent) {
+          setAssistSecurityHeaders(res, csp);
+          res.status(err.statusCode || 404).type('text/plain').send('Not Found');
+        }
+      });
+      return;
+    }
+
+    res.status(404).type('text/plain').send('Not Found');
   });
-});
+
+  // Apple's CDN fetches /.well-known/apple-app-site-association without a file
+  // extension; without an explicit route, express.static skips dotfile dirs and
+  // the SPA catchall returns index.html, breaking Universal Links. The explicit
+  // route also forces Content-Type: application/json (the file has no extension
+  // so mime detection would otherwise pick application/octet-stream).
+  app.get('/.well-known/apple-app-site-association', (_req, res) => {
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.type('application/json');
+    res.sendFile(join(distDir, '.well-known', 'apple-app-site-association'), {
+      dotfiles: 'allow',
+    });
+  });
+
+  // Android App Links fetch /.well-known/assetlinks.json - same dotfile-dir
+  // problem as the Apple file above: express.static skips it and the SPA
+  // catchall returns index.html, so Play can't verify the link.
+  app.get('/.well-known/assetlinks.json', (_req, res) => {
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.type('application/json');
+    res.sendFile(join(distDir, '.well-known', 'assetlinks.json'), {
+      dotfiles: 'allow',
+    });
+  });
 
 // Public installer download redirects. The actual binaries live in
 // hello-nexus/nexus (a separate public repo). The per-OS routes are the
@@ -113,12 +303,12 @@ async function redirectToAsset(res, os) {
   return res.redirect(data?.byName?.[assetName] ?? `${RELEASES_BASE}/${assetName}`);
 }
 
-// Bare /download serves the marketing downloads page (all platforms +
-// version); the SPA-shell fallthrough below routes it in the site bundle.
-app.get(['/download', '/downloads'], (_req, res) => {
-  res.set('Cache-Control', 'no-cache');
-  res.sendFile(join('site', 'index.html'), { root: join(__dirname, 'dist') });
-});
+  // Bare /download serves the marketing downloads page (all platforms +
+  // version); the SPA-shell fallthrough below routes it in the site bundle.
+  app.get(['/download', '/downloads'], (_req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.sendFile(join('site', 'index.html'), { root: distDir });
+  });
 
 app.get(['/download/win', '/download/windows', '/downloads/win', '/downloads/windows'],
   (_req, res) => redirectToAsset(res, 'windows'));
@@ -157,124 +347,90 @@ app.get(['/login', '/register', '/recover', '/account', '/u', '/u/:username'], (
   res.redirect(302, `${BUILD_ORIGIN}${pathname}${search}`);
 });
 
-// Host-routed root: my.hellonexus.com (and my.localhost for local prod
-// preview - browsers resolve *.localhost to loopback) is the app surface and
-// gets the SPA shell; every other host (hellonexus.com, www, the Railway
-// internal domain, plain localhost) gets the marketing page. ONLY `/` is
-// host-dependent - every deeper path (/r/pair, /panel/phone, /auth/*,
-// /download*, .well-known) keeps serving identically on all hosts:
-// relay-paired phones hold session tokens under the hellonexus.com origin,
-// QR codes and account emails embed hellonexus.com URLs.
-const ASSIST_REP_CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.hellonexus.com; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none';";
+  // Host-routed root: my.hellonexus.com (and my.localhost for local prod
+  // preview - browsers resolve *.localhost to loopback) is the app surface and
+  // gets the SPA shell; every other host (hellonexus.com, www, the Railway
+  // internal domain, plain localhost) gets the marketing page. ONLY `/` is
+  // host-dependent - every deeper path (/r/pair, /panel/phone, /auth/*,
+  // /download*, .well-known) keeps serving identically on all hosts:
+  // relay-paired phones hold session tokens under the hellonexus.com origin,
+  // QR codes and account emails embed hellonexus.com URLs.
+  app.get('/', (req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    const file = isMySystemHost(req) ? 'index.html' : join('site', 'index.html');
+    res.sendFile(file, { root: distDir });
+  });
 
-const ASSIST_CONSOLE_CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.hellonexus.com wss:; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none';";
-
-function hostOf(req) {
-  return String(req.headers.host || '').split(':')[0].toLowerCase();
-}
-
-function isMySystemHost(req) {
-  const host = hostOf(req);
-  return host === 'my.hellonexus.com' || host === 'my.localhost';
-}
-
-function isAssistRepHost(req) {
-  const host = hostOf(req);
-  return host === 'assist.hellonexus.com' || host === 'assist.localhost';
-}
-
-function isAssistConsoleHost(req) {
-  const host = hostOf(req);
-  return host === 'console.assist.hellonexus.com' || host === 'console.assist.localhost';
-}
-
-function setAssistSecurityHeaders(res, csp) {
-  res.setHeader('Content-Security-Policy', csp);
-  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-  res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'no-referrer');
-  res.setHeader('Cache-Control', 'no-store');
-}
-
-app.get('/', (req, res) => {
-  if (isAssistRepHost(req)) {
-    setAssistSecurityHeaders(res, ASSIST_REP_CSP);
-    res.sendFile(join('src', 'assist', 'rep', 'index.html'), { root: join(__dirname, 'dist') });
-    return;
-  }
-  if (isAssistConsoleHost(req)) {
-    setAssistSecurityHeaders(res, ASSIST_CONSOLE_CSP);
-    res.sendFile(join('src', 'assist', 'console', 'index.html'), { root: join(__dirname, 'dist') });
-    return;
-  }
-  res.set('Cache-Control', 'no-cache');
-  const file = isMySystemHost(req) ? 'index.html' : join('site', 'index.html');
-  res.sendFile(file, { root: join(__dirname, 'dist') });
-});
-
-app.use(express.static(join(__dirname, 'dist'), {
-  maxAge: '1d',
-  setHeaders: (res, filePath) => {
-    // Vite emits content-hashed build outputs FLAT in dist/assets/ (e.g.
-    // index-B3qUJaPz.js); the URL changes whenever the bytes do, so cache them
-    // forever. Files copied verbatim from public/ keep their sub-path with a
-    // STABLE name (e.g. /assets/devices/y70.svg) - those must NOT be immutable
-    // or an icon edit is stuck stale for a year. So: immutable only for a direct
-    // child of /assets/, never a nested verbatim copy.
-    const assetsAt = filePath.indexOf(`${sep}assets${sep}`);
-    if (assetsAt !== -1) {
-      const rest = filePath.slice(assetsAt + `${sep}assets${sep}`.length);
-      if (!rest.includes(sep)) {
-        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  app.use(express.static(distDir, {
+    maxAge: '1d',
+    setHeaders: (res, filePath) => {
+      // Vite emits content-hashed build outputs FLAT in dist/assets/ (e.g.
+      // index-B3qUJaPz.js); the URL changes whenever the bytes do, so cache them
+      // forever. Files copied verbatim from public/ keep their sub-path with a
+      // STABLE name (e.g. /assets/devices/y70.svg) - those must NOT be immutable
+      // or an icon edit is stuck stale for a year. So: immutable only for a direct
+      // child of /assets/, never a nested verbatim copy.
+      const assetsAt = filePath.indexOf(`${sep}assets${sep}`);
+      if (assetsAt !== -1) {
+        const rest = filePath.slice(assetsAt + `${sep}assets${sep}`.length);
+        if (!rest.includes(sep)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          return;
+        }
+        // nested copy (assets/devices/*.svg) -> fall through to the maxAge default.
+      }
+      // sw.js, the SPA shell, and the manifests MUST always be revalidated.
+      // sw.js is the one that matters: served with a long max-age (the old blanket
+      // 1d) it gets pinned by the browser/CDN, and Safari's SW update check then
+      // re-activates a stale/duplicate worker on nearly every load, firing
+      // controllerchange -> window.location.reload() in an endless loop. no-cache
+      // forces a conditional revalidation against origin every time so the worker
+      // the browser holds is always the current one.
+      const name = basename(filePath);
+      if (name === 'sandbox.html') {
+        res.setHeader(
+          'Content-Security-Policy',
+          "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; worker-src blob:; connect-src blob: data:;",
+        );
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'no-store, no-cache, max-age=0, must-revalidate');
         return;
       }
-      // nested copy (assets/devices/*.svg) → fall through to the maxAge default.
-    }
-    // sw.js, the SPA shell, and the manifests MUST always be revalidated.
-    // sw.js is the one that matters: served with a long max-age (the old blanket
-    // 1d) it gets pinned by the browser/CDN, and Safari's SW update check then
-    // re-activates a stale/duplicate worker on nearly every load, firing
-    // controllerchange → window.location.reload() in an endless loop. no-cache
-    // forces a conditional revalidation against origin every time so the worker
-    // the browser holds is always the current one.
-    const name = basename(filePath);
-    if (name === 'sandbox.html') {
-      res.setHeader(
-        'Content-Security-Policy',
-        "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' blob: 'wasm-unsafe-eval'; worker-src blob:; connect-src blob: data:;",
-      );
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'no-store, no-cache, max-age=0, must-revalidate');
-      return;
-    }
-    if (name === 'sw.js' || name === 'index.html' || name.endsWith('.webmanifest')) {
-      res.setHeader('Cache-Control', 'no-cache');
-    }
-    // Everything else (favicon, fonts, device SVGs) keeps the
-    // maxAge:'1d' default set above - unchanged from prior behavior.
-  },
-}));
-// Express 5 / send v1+ requires an explicit `root` option for sendFile,
-// otherwise absolute paths come back with a NotFoundError even when the
-// file exists. The SPA catchall was returning 404 for every deep link
-// (e.g. /my-computer/devices) without it. The shell must revalidate (see
-// above) so a stale index.html never points at purged asset hashes.
-app.get('/{*path}', (req, res) => {
-  if (isAssistRepHost(req)) {
-    setAssistSecurityHeaders(res, ASSIST_REP_CSP);
-    res.sendFile(join('src', 'assist', 'rep', 'index.html'), { root: join(__dirname, 'dist') });
-    return;
-  }
-  if (isAssistConsoleHost(req)) {
-    setAssistSecurityHeaders(res, ASSIST_CONSOLE_CSP);
-    res.sendFile(join('src', 'assist', 'console', 'index.html'), { root: join(__dirname, 'dist') });
-    return;
-  }
-  res.set('Cache-Control', 'no-cache');
-  res.sendFile('index.html', { root: join(__dirname, 'dist') });
-});
+      if (name === 'sw.js' || name === 'index.html' || name.endsWith('.webmanifest')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+      // Everything else (favicon, fonts, device SVGs) keeps the
+      // maxAge:'1d' default set above - unchanged from prior behavior.
+    },
+  }));
+  // Express 5 / send v1+ requires an explicit `root` option for sendFile,
+  // otherwise absolute paths come back with a NotFoundError even when the
+  // file exists. The SPA catchall was returning 404 for every deep link
+  // (e.g. /my-computer/devices) without it. The shell must revalidate (see
+  // above) so a stale index.html never points at purged asset hashes.
+  app.get('/{*path}', (_req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.sendFile('index.html', { root: distDir });
+  });
 
-app.listen(port, () => console.log(`nexus-web on port ${port}`));
+  app.use((_err, req, res, _next) => {
+    if (isAssistRepHost(req)) {
+      setAssistSecurityHeaders(res, assistRepCsp);
+    } else if (isAssistConsoleHost(req)) {
+      setAssistSecurityHeaders(res, assistConsoleCsp);
+    }
+    if (!res.headersSent) {
+      res.status(500).type('text/plain').send('Internal Server Error');
+    }
+  });
+
+  return app;
+}
+
+const isDirectRun =
+  process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
+
+if (isDirectRun) {
+  const app = createApp();
+  app.listen(port, () => console.log(`nexus-web on port ${port}`));
+}

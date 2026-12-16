@@ -1,7 +1,8 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import hoverGuard from './scripts/hover-guard-postcss'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { createHash } from 'crypto'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { dirname, resolve, sep } from 'path'
 
 const appVersion = (() => {
@@ -72,8 +73,190 @@ function moveSourcemapsOutOfDist(): Plugin {
   }
 }
 
+function parseExactHttpsOrigin(raw: string | undefined): string | null {
+  const trimmed = (raw ?? '').trim()
+  if (!trimmed) return null
+  try {
+    const u = new URL(trimmed)
+    if (u.protocol !== 'https:' || !u.hostname || u.username || u.password) return null
+    return u.origin
+  } catch {
+    return null
+  }
+}
+
+function parseExactWssOrigins(raw: string | undefined): string[] {
+  const items = (raw ?? 'wss://relay.hellonexus.com')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const out: string[] = []
+  for (const item of items) {
+    try {
+      const u = new URL(item)
+      const host = u.hostname.toLowerCase()
+      if (
+        u.protocol !== 'wss:' ||
+        !host ||
+        host === 'localhost' ||
+        host.endsWith('.localhost') ||
+        host.includes(':') ||
+        /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ||
+        u.username ||
+        u.password
+      ) {
+        continue
+      }
+      const origin = `wss://${host}${u.port ? `:${u.port}` : ''}`
+      if (!out.includes(origin)) out.push(origin)
+    } catch {
+      // Ignore malformed origin entries.
+    }
+  }
+  return out
+}
+
+function assistSriAndManifestPlugin(): Plugin {
+  const apiOrigin = parseExactHttpsOrigin(process.env.VITE_API_URL) ?? 'https://api.hellonexus.com'
+  const directoryOrigin = parseExactHttpsOrigin(process.env.VITE_ASSIST_DIRECTORY_URL)
+  const relayOrigins = parseExactWssOrigins(process.env.VITE_ASSIST_RELAY_ORIGINS)
+
+  return {
+    name: 'nexus-assist-sri-and-manifest',
+    apply: 'build',
+    transformIndexHtml(html, ctx) {
+      if (!ctx.filename.replace(/\\/g, '/').endsWith('src/assist/console/index.html')) {
+        return html
+      }
+      const connectSources = ["'self'", apiOrigin]
+      if (directoryOrigin && !connectSources.includes(directoryOrigin)) {
+        connectSources.push(directoryOrigin)
+      }
+      for (const ro of relayOrigins) {
+        if (!connectSources.includes(ro)) connectSources.push(ro)
+      }
+      return html.replace(
+        /connect-src\s+[^;]+;/,
+        `connect-src ${connectSources.join(' ')};`,
+      )
+    },
+    writeBundle(options, bundle) {
+      const distDir = options.dir ?? resolve(__dirname, 'dist')
+      const entries = [
+        { key: 'rep', relHtml: 'src/assist/rep/index.html' },
+        { key: 'console', relHtml: 'src/assist/console/index.html' },
+      ] as const
+
+      const manifest: {
+        rep: string[]
+        console: string[]
+        apiOrigin: string
+        directoryOrigin: string | null
+        relayOrigins: string[]
+      } = {
+        rep: [],
+        console: [],
+        apiOrigin,
+        directoryOrigin,
+        relayOrigins,
+      }
+
+      const collectTransitiveAssets = (initialFiles: string[]): string[] => {
+        const assetSet = new Set<string>()
+        const visitedChunks = new Set<string>()
+        const queue: string[] = []
+
+        const addFile = (file: string) => {
+          const normalized = file.startsWith('/') ? file : `/${file}`
+          if (normalized.startsWith('/assets/')) {
+            assetSet.add(normalized)
+          }
+          const bundleKey = normalized.slice(1)
+          if (!visitedChunks.has(bundleKey) && bundle[bundleKey]?.type === 'chunk') {
+            visitedChunks.add(bundleKey)
+            queue.push(bundleKey)
+          }
+        }
+
+        for (const f of initialFiles) addFile(f)
+
+        while (queue.length > 0) {
+          const key = queue.shift()!
+          const item = bundle[key]
+          if (!item || item.type !== 'chunk') continue
+          for (const imp of item.imports) addFile(imp)
+          for (const dyn of item.dynamicImports) addFile(dyn)
+          const meta = (
+            item as unknown as {
+              viteMetadata?: { importedCss?: Set<string>; importedAssets?: Set<string> }
+            }
+          ).viteMetadata
+          if (meta?.importedCss) {
+            for (const css of meta.importedCss) addFile(css)
+          }
+          if (meta?.importedAssets) {
+            for (const asset of meta.importedAssets) addFile(asset)
+          }
+        }
+
+        return Array.from(assetSet).sort()
+      }
+
+      for (const entry of entries) {
+        const htmlPath = resolve(distDir, entry.relHtml)
+        if (!existsSync(htmlPath)) continue
+        let html = readFileSync(htmlPath, 'utf8')
+        const referenced: string[] = []
+
+        const injectIntegrity = (tag: string, attrName: 'src' | 'href'): string => {
+          const match = tag.match(new RegExp(`${attrName}="(\\/assets\\/[^"]+)"`))
+          if (!match) return tag
+          const assetUrl = match[1]
+          referenced.push(assetUrl)
+          const assetFile = resolve(distDir, assetUrl.slice(1))
+          if (!existsSync(assetFile)) {
+            this.error(`Assist SRI asset not found: ${assetUrl}`)
+          }
+          const digest = createHash('sha384').update(readFileSync(assetFile)).digest('base64')
+          const integrityAttr = `integrity="sha384-${digest}"`
+          let updated = tag
+          if (/\bintegrity="/.test(updated)) {
+            updated = updated.replace(/\bintegrity="[^"]*"/, integrityAttr)
+          } else {
+            updated = updated.replace(/(\s*\/?>)$/, ` ${integrityAttr}$1`)
+          }
+          if (!/\bcrossorigin\b/.test(updated)) {
+            updated = updated.replace(/(\s*\/?>)$/, ' crossorigin="anonymous"$1')
+          }
+          return updated
+        }
+
+        html = html.replace(/<script\b[^>]*\bsrc="\/assets\/[^"]+"[^>]*>/g, (tag) =>
+          injectIntegrity(tag, 'src'),
+        )
+        html = html.replace(/<link\b[^>]*\bhref="\/assets\/[^"]+"[^>]*>/g, (tag) =>
+          injectIntegrity(tag, 'href'),
+        )
+
+        writeFileSync(htmlPath, html, 'utf8')
+        manifest[entry.key] = collectTransitiveAssets(referenced)
+      }
+
+      writeFileSync(
+        resolve(distDir, 'assist-asset-manifest.json'),
+        JSON.stringify(manifest, null, 2) + '\n',
+        'utf8',
+      )
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: releaseSourcemaps ? [react(), moveSourcemapsOutOfDist()] : [react()],
+  plugins: [
+    react(),
+    ...(!isServiceBuild ? [assistSriAndManifestPlugin()] : []),
+    ...(releaseSourcemaps ? [moveSourcemapsOutOfDist()] : []),
+  ],
   // Runs after the sass preprocessor, so it sees resolved selectors rather
   // than the `&:hover` most of them are authored as. Pairs with
   // src/lib/hoverGuard.ts.

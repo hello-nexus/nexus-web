@@ -178,6 +178,7 @@
   "assist.console.copyBindIdButton": "Copiar ID de vinculacion",
   "assist.console.directoryMemoryFallback": "Marca de directorio: respaldo en memoria",
   "assist.console.endSessionButton": "Finalizar sesion",
+  "assist.console.errorDirectoryUrlMissing": "La URL del directorio de marcas no esta configurada para esta compilacion.",
   "assist.console.errorGeneric": "Error al iniciar la consola.",
   "assist.console.handoffReady": "Sesion verificada y lista para iniciar el tunel seguro.",
   "assist.console.redeeming": "Canjeando solicitud y verificando credenciales...",

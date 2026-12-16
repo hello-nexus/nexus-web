@@ -38,6 +38,7 @@ export interface AssistConsoleHandoffContext {
   readonly relayUrl: string;
   readonly webCommit: string;
   readonly bundleIntegrityDigest: string;
+  readonly reportedManufacturer: string;
   readonly reportedModel: string;
   readonly proofLevel: number;
   readonly repCredentialEnvelope: Uint8Array<ArrayBuffer>;
@@ -99,6 +100,7 @@ export function buildConsoleHandoffContext(params: {
     relayUrl: resp.relay_url,
     webCommit: resp.web_commit,
     bundleIntegrityDigest: verified.bundleIntegrityDigest,
+    reportedManufacturer: verified.reportedManufacturerSanitized,
     reportedModel: verified.reportedModelSanitized,
     proofLevel: resp.proof_level,
     repCredentialEnvelope: verified.repCredentialEnvelope,

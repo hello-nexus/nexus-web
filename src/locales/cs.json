@@ -178,6 +178,7 @@
   "assist.console.copyBindIdButton": "Kopirovat ID vazby",
   "assist.console.directoryMemoryFallback": "Stav adresare: zalozni rezim v pameti",
   "assist.console.endSessionButton": "Ukoncit relaci",
+  "assist.console.errorDirectoryUrlMissing": "URL adresare znacek neni pro toto sestaveni nakonfigurovana.",
   "assist.console.errorGeneric": "Spusteni konzole se nezdarilo.",
   "assist.console.handoffReady": "Relace je overena a pripravena k predani do zabezpeceneho tunelu.",
   "assist.console.redeeming": "Uplatnovani naroku a overovani povereni...",

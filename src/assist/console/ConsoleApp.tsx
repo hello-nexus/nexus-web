@@ -12,6 +12,7 @@ import {
 } from '../shared/directory';
 import { isSecret6 } from '../shared/encoding';
 import {
+  ConsoleApiError,
   createConsoleApiClient,
   verifyRedemptionResponse,
   type ConsoleApiClient,
@@ -102,6 +103,11 @@ export function ConsoleApp({
         return;
       }
 
+      // Spec Section 6.1: directory URL is a required build-time setting with no default.
+      if (!config.directoryUrl.trim()) {
+        throw new Error(t('assist.console.errorDirectoryUrlMissing'));
+      }
+
       // Spec Section 6.1: fetch and verify K_dir-signed brand directory before code entry.
       const { directory, persistence } = await fetchAndVerifyBrandDirectory(
         config.directoryUrl,
@@ -181,8 +187,19 @@ export function ConsoleApp({
         setPhase('redeeming');
       } catch (err) {
         if (!active) return;
-        setError(err instanceof Error ? err.message : t('assist.console.errorGeneric'));
-        setPhase('error');
+        const isTerminal =
+          (err instanceof ConsoleApiError &&
+            (err.status === 404 || err.status === 409 || err.status === 410)) ||
+          Date.now() / 1000 >= bindInfo.expires_at;
+        if (isTerminal) {
+          setError(err instanceof Error ? err.message : t('assist.console.errorGeneric'));
+          setPhase('error');
+          return;
+        }
+        // Spec Section 3.4 step 3: on transient poll error while bind_id is unexpired,
+        // clear the consumed challenge so the next tick fetches a fresh /poll/challenge.
+        pollChallengeRef.current = null;
+        scheduleNext();
       }
     };
 
@@ -377,9 +394,11 @@ export function ConsoleApp({
               <div className={styles.metaItem}>
                 <span className={styles.metaLabel}>{t('assist.rep.admin.pcProofLabel')}</span>
                 <span className={styles.metaValue} data-testid="console-pc-proof">
-                  {handoff.proofLevel === 1
-                    ? t('assist.pcProof.selfReportedWithModel', { model: handoff.reportedModel })
-                    : t('assist.pcProof.attestedWithModel', { model: handoff.reportedModel })}
+                  {t('assist.pcProof.selfReportedWithModel', {
+                    model: [handoff.reportedManufacturer, handoff.reportedModel]
+                      .filter(Boolean)
+                      .join(' '),
+                  })}
                 </span>
               </div>
             </div>

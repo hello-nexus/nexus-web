@@ -4,8 +4,20 @@ const PORT = Number(process.env.PLAYWRIGHT_PORT ?? 9400);
 const REP_URL = `http://assist.localhost:${PORT}`;
 const CONSOLE_URL = `http://console.assist.localhost:${PORT}`;
 
+function assertFullAssistHeaders(headers: Record<string, string>) {
+  expect(headers['cross-origin-opener-policy']).toBe('same-origin');
+  expect(headers['x-frame-options']).toBe('DENY');
+  expect(headers['x-content-type-options']).toBe('nosniff');
+  expect(headers['referrer-policy']).toBe('no-referrer');
+  expect(headers['cache-control']).toBe('no-store');
+  expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+  expect(headers['content-security-policy']).toContain("script-src 'self'");
+  expect(headers['content-security-policy']).not.toContain('unsafe-eval');
+  expect(headers['content-security-policy']).not.toContain('wasm-unsafe-eval');
+}
+
 test.describe('Remote Assist Phase 1 web smoke', () => {
-  test('rep entry serves strict CSP and COOP headers, scrubs prefilled bind_id, and shows sign-in', async ({ page }) => {
+  test('rep entry serves strict CSP, COOP, and SRI, scrubs prefilled bind_id, shows signed-out warning, and blocks non-rep paths', async ({ page, request }) => {
     const cspErrors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error' && /content security policy/i.test(msg.text())) {
@@ -22,21 +34,41 @@ test.describe('Remote Assist Phase 1 web smoke', () => {
       waitUntil: 'domcontentloaded',
     });
     expect(response?.status()).toBe(200);
+    assertFullAssistHeaders(response?.headers() ?? {});
 
-    const headers = response?.headers() ?? {};
-    expect(headers['cross-origin-opener-policy']).toBe('same-origin');
-    expect(headers['x-frame-options']).toBe('DENY');
-    expect(headers['content-security-policy']).toContain("script-src 'self'");
-    expect(headers['content-security-policy']).not.toContain('unsafe-eval');
-    expect(headers['content-security-policy']).not.toContain('wasm-unsafe-eval');
+    // Verify SRI on every script and stylesheet/modulepreload tag in built rep entry
+    const sriChecks = await page.evaluate(() => {
+      const els = [
+        ...Array.from(document.querySelectorAll('script[src]')),
+        ...Array.from(document.querySelectorAll('link[href]')),
+      ];
+      return els.map((el) => ({
+        tag: el.tagName,
+        url: el.getAttribute('src') ?? el.getAttribute('href'),
+        integrity: el.getAttribute('integrity'),
+      }));
+    });
+    expect(sriChecks.length).toBeGreaterThan(0);
+    for (const item of sriChecks) {
+      expect(item.integrity, `${item.tag} ${item.url} must have sha384 SRI`).toMatch(/^sha384-/);
+    }
 
     await expect(page.getByRole('heading', { name: 'Nexus Remote Assist' })).toBeVisible();
+    // L4: prefill rejection warning is visible immediately while signed out
+    await expect(page.getByText(/Prefilled claim parameters rejected/i)).toBeVisible();
     // Prefilled query/hash MUST have been scrubbed from URL
     expect(page.url()).toBe(`${REP_URL}/`);
     expect(cspErrors).toEqual([]);
+
+    // H3: direct /src/assist/*/index.html and /sandbox.html must 404 with full assist headers
+    for (const blockedPath of ['/src/assist/rep/index.html', '/sandbox.html', '/index.html']) {
+      const blockedRes = await request.get(`${REP_URL}${blockedPath}`);
+      expect(blockedRes.status(), `${blockedPath} must 404 on rep host`).toBe(404);
+      assertFullAssistHeaders(blockedRes.headers());
+    }
   });
 
-  test('console entry serves strict CSP and COOP headers and fails closed without pinned K_dir keys', async ({ page }) => {
+  test('console entry serves strict CSP (no wildcard wss:), COOP, SRI, fails closed without directory URL, and blocks non-console paths', async ({ page, request }) => {
     const cspErrors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error' && /content security policy/i.test(msg.text())) {
@@ -44,22 +76,39 @@ test.describe('Remote Assist Phase 1 web smoke', () => {
       }
     });
 
-    await page.route('https://api.hellonexus.com/assist/directory', (route) =>
-      route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'unavailable' }) }),
-    );
-
     const response = await page.goto(`${CONSOLE_URL}/`, { waitUntil: 'domcontentloaded' });
     expect(response?.status()).toBe(200);
-
     const headers = response?.headers() ?? {};
-    expect(headers['cross-origin-opener-policy']).toBe('same-origin');
-    expect(headers['x-frame-options']).toBe('DENY');
-    expect(headers['content-security-policy']).toContain("script-src 'self'");
-    expect(headers['content-security-policy']).not.toContain('unsafe-eval');
-    expect(headers['content-security-policy']).not.toContain('wasm-unsafe-eval');
+    assertFullAssistHeaders(headers);
+    expect(headers['content-security-policy']).not.toMatch(/\bwss:[\s;]/);
+    expect(headers['content-security-policy']).toContain('wss://relay.hellonexus.com');
+
+    // Verify SRI on every script and stylesheet/modulepreload tag in built console entry
+    const sriChecks = await page.evaluate(() => {
+      const els = [
+        ...Array.from(document.querySelectorAll('script[src]')),
+        ...Array.from(document.querySelectorAll('link[href]')),
+      ];
+      return els.map((el) => ({
+        tag: el.tagName,
+        url: el.getAttribute('src') ?? el.getAttribute('href'),
+        integrity: el.getAttribute('integrity'),
+      }));
+    });
+    expect(sriChecks.length).toBeGreaterThan(0);
+    for (const item of sriChecks) {
+      expect(item.integrity, `${item.tag} ${item.url} must have sha384 SRI`).toMatch(/^sha384-/);
+    }
 
     await expect(page.getByRole('heading', { name: 'Nexus Remote Assist Console' })).toBeVisible();
     await expect(page.getByRole('alert')).toBeVisible();
     expect(cspErrors).toEqual([]);
+
+    // H3: direct /src/assist/*/index.html and /sandbox.html must 404 with full assist headers
+    for (const blockedPath of ['/src/assist/console/index.html', '/sandbox.html', '/index.html']) {
+      const blockedRes = await request.get(`${CONSOLE_URL}${blockedPath}`);
+      expect(blockedRes.status(), `${blockedPath} must 404 on console host`).toBe(404);
+      assertFullAssistHeaders(blockedRes.headers());
+    }
   });
 });

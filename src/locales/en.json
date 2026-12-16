@@ -178,6 +178,7 @@
   "assist.console.copyBindIdButton": "Copy Bind ID",
   "assist.console.directoryMemoryFallback": "Directory watermark: in-memory fallback",
   "assist.console.endSessionButton": "End session",
+  "assist.console.errorDirectoryUrlMissing": "Brand directory URL is not configured for this build.",
   "assist.console.errorGeneric": "Console bootstrap failed.",
   "assist.console.handoffReady": "Session verified and ready for secure tunnel handoff.",
   "assist.console.redeeming": "Redeeming claim and verifying credentials...",

@@ -14,6 +14,7 @@ import {
   type AssistEnvelopeDomainSeparator,
 } from './envelope';
 import {
+  DirectoryWatermarkError,
   createConsoleDirectoryWatermarkStore,
   createMemoryWatermarkStore,
   fetchAndVerifyBrandDirectory,
@@ -361,5 +362,132 @@ describe('K_dir brand directory verification and monotonic persistence', () => {
     expect(validateRelayAllowlistUrl('wss://relay.hellonexus.com/ws/support')).toBe(
       'wss://relay.hellonexus.com/ws/support',
     );
+  });
+
+  it('rejects expired, future, >30d lifetime, bad signature, duplicate api_keys kid, invalid session_policy, revoked keys/commits, and propagates DirectoryWatermarkError', async () => {
+    const dirKey = await generateTestP256KeyPair();
+    const otherKey = await generateTestP256KeyPair();
+    const apiKey = await generateTestP256KeyPair();
+    const now = 1_760_000_000;
+    const pinnedDirKeys = { 'dir-2026-01': dirKey.spkiB64 };
+
+    const verifyWith = async (overrides: Record<string, unknown>, signingKey = dirKey.privateKey) => {
+      const env = await signTestEnvelope(
+        signingKey,
+        'dir-2026-01',
+        ASSIST_DOMAIN_SEPARATORS.brandDir,
+        JSON.stringify(makeDirectoryPayload(apiKey.spkiB64, overrides)),
+      );
+      return verifyBrandDirectoryEnvelope(env, {
+        pinnedDirKeys,
+        pinnedMinVersion: 1,
+        nowSec: now,
+        watermarkStore: createMemoryWatermarkStore(),
+      });
+    };
+
+    // Expired metadata
+    await expect(verifyWith({ issued_at: now - 1000, expires_at: now - 1 })).rejects.toThrow(/expired/);
+    // Future issued_at beyond 30s skew
+    await expect(verifyWith({ issued_at: now + 60, expires_at: now + 86_400 })).rejects.toThrow(/future/);
+    // Lifetime > 30 days (2,592,000s)
+    await expect(verifyWith({ issued_at: now, expires_at: now + 2_592_001 })).rejects.toThrow(/lifetime/);
+    // Bad signature
+    await expect(verifyWith({}, otherKey.privateKey)).rejects.toThrow(/signature/i);
+    // Duplicate api_keys[].kid (L3)
+    await expect(
+      verifyWith({
+        api_keys: [
+          {
+            kid: 'dup-kid',
+            spki_der: apiKey.spkiB64,
+            not_before: now - 3600,
+            not_after: now + 3600,
+            purposes: ['rep_cred'],
+          },
+          {
+            kid: 'dup-kid',
+            spki_der: apiKey.spkiB64,
+            not_before: now - 3600,
+            not_after: now + 3600,
+            purposes: ['lease'],
+          },
+        ],
+      }),
+    ).rejects.toThrow(/duplicate/);
+
+    // Invalid session_policy bounds
+    const baseBrand = (makeDirectoryPayload(apiKey.spkiB64).brands as Array<Record<string, unknown>>)[0];
+    await expect(
+      verifyWith({
+        brands: [{ ...baseBrand, session_policy: { default_duration_min: 0, max_duration_min: 60, allowed_change_groups: [] } }],
+      }),
+    ).rejects.toThrow(/session_policy/);
+    await expect(
+      verifyWith({
+        brands: [{ ...baseBrand, session_policy: { default_duration_min: 90, max_duration_min: 60, allowed_change_groups: [] } }],
+      }),
+    ).rejects.toThrow(/session_policy/);
+    await expect(
+      verifyWith({
+        brands: [{ ...baseBrand, session_policy: { default_duration_min: 60, max_duration_min: 121, allowed_change_groups: [] } }],
+      }),
+    ).rejects.toThrow(/session_policy/);
+
+    // API key resolution: revoked, expired/not-yet-valid, wrong purpose
+    const { directory } = await verifyWith({
+      api_keys: [
+        {
+          kid: 'api-revoked',
+          spki_der: apiKey.spkiB64,
+          not_before: now - 3600,
+          not_after: now + 3600,
+          purposes: ['rep_cred'],
+        },
+        {
+          kid: 'api-window',
+          spki_der: apiKey.spkiB64,
+          not_before: now + 100,
+          not_after: now + 3600,
+          purposes: ['lease'],
+        },
+      ],
+      revoked_api_kids: ['api-revoked'],
+      console_bundles: {
+        min_security_version: 5,
+        allowed_bundles: [
+          {
+            web_commit: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+            security_version: 4,
+            bundle_integrity_digest: 'sha384-low',
+          },
+          {
+            web_commit: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+            security_version: 6,
+            bundle_integrity_digest: 'sha384-revoked',
+          },
+        ],
+        revoked_web_commits: ['bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'],
+      },
+    });
+    expect(resolveActiveApiKey(directory, 'api-revoked', 'rep_cred', now)).toBeNull();
+    expect(resolveActiveApiKey(directory, 'api-window', 'lease', now)).toBeNull();
+    expect(resolveActiveApiKey(directory, 'api-window', 'rep_cred', now + 200)).toBeNull();
+    expect(resolveActiveApiKey(directory, 'api-window', 'lease', now + 200)).not.toBeNull();
+
+    // Revoked web_commit and below min_security_version
+    expect(() =>
+      verifyAllowedConsoleBundle(directory, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'),
+    ).toThrow(/revoked/);
+    expect(() =>
+      verifyAllowedConsoleBundle(directory, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'),
+    ).toThrow(/min_security_version/);
+
+    // DirectoryWatermarkError propagates instead of falling back to memory (L3)
+    const idbStore = createConsoleDirectoryWatermarkStore(createFakeIndexedDb());
+    await idbStore.verifyAndAdvance({ version: 10, payloadDigestHex: 'aa' }, 1);
+    await expect(
+      idbStore.verifyAndAdvance({ version: 9, payloadDigestHex: 'bb' }, 1),
+    ).rejects.toBeInstanceOf(DirectoryWatermarkError);
   });
 });

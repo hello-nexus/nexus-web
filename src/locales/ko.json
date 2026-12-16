@@ -178,6 +178,7 @@
   "assist.console.copyBindIdButton": "바인드 ID 복사",
   "assist.console.directoryMemoryFallback": "디렉터리 기준선: 메모리 폴백",
   "assist.console.endSessionButton": "세션 종료",
+  "assist.console.errorDirectoryUrlMissing": "이 빌드에는 브랜드 디렉터리 URL이 구성되어 있지 않습니다.",
   "assist.console.errorGeneric": "콘솔 초기화에 실패했습니다.",
   "assist.console.handoffReady": "세션이 검증되었으며 보안 터널 인계 준비가 완료되었습니다.",
   "assist.console.redeeming": "클레임을 교환하고 자격 증명을 확인하는 중...",

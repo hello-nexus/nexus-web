@@ -22,9 +22,12 @@ export function u8(value: number): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+const U64_MIN = BigInt(0);
+const U64_MAX = BigInt('0xffffffffffffffff');
+
 export function u64Be(value: number | bigint): Uint8Array<ArrayBuffer> {
   const big = typeof value === 'bigint' ? value : BigInt(value);
-  if (big < 0n || big > 0xffffffffffffffffn) {
+  if (big < U64_MIN || big > U64_MAX) {
     throw new Error(`u64_be out of range: ${String(value)}`);
   }
   const out = new Uint8Array(new ArrayBuffer(8));

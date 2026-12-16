@@ -178,6 +178,7 @@
   "assist.console.copyBindIdButton": "复制绑定 ID",
   "assist.console.directoryMemoryFallback": "目录水位: 内存回退模式",
   "assist.console.endSessionButton": "结束会话",
+  "assist.console.errorDirectoryUrlMissing": "此构建未配置品牌目录 URL。",
   "assist.console.errorGeneric": "控制台初始化失败。",
   "assist.console.handoffReady": "会话已验证，准备移交至安全隧道。",
   "assist.console.redeeming": "正在兑换认领并验证凭据...",

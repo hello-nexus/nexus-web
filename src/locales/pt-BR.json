@@ -178,6 +178,7 @@
   "assist.console.copyBindIdButton": "Copiar ID de vinculacao",
   "assist.console.directoryMemoryFallback": "Marca do diretorio: reserva em memoria",
   "assist.console.endSessionButton": "Encerrar sessao",
+  "assist.console.errorDirectoryUrlMissing": "A URL do diretorio de marcas nao esta configurada para esta compilacao.",
   "assist.console.errorGeneric": "Falha ao iniciar o console.",
   "assist.console.handoffReady": "Sessao verificada e pronta para entrega ao tunel seguro.",
   "assist.console.redeeming": "Resgatando solicitacao e verificando credenciais...",

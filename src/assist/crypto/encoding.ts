@@ -83,16 +83,21 @@ export function u32be(value: number): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+const U64_ZERO = BigInt(0);
+const U64_MAX = BigInt('0xffffffffffffffff');
+const U64_BYTE_MASK = BigInt(0xff);
+const U64_SHIFT_8 = BigInt(8);
+
 export function u64be(value: number | bigint): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(new ArrayBuffer(8));
   if (typeof value === 'bigint') {
-    if (value < 0n || value > 0xffff_ffff_ffff_ffffn) {
+    if (value < U64_ZERO || value > U64_MAX) {
       throw new AssistCryptoError('INVALID_INPUT', 'u64_be bigint out of range');
     }
     let v = value;
     for (let i = 7; i >= 0; i--) {
-      out[i] = Number(v & 0xffn);
-      v >>= 8n;
+      out[i] = Number(v & U64_BYTE_MASK);
+      v >>= U64_SHIFT_8;
     }
     return out;
   }
