@@ -336,11 +336,10 @@
 
 // ── Sidebar footer ───────────────────────────────────────────────────────
 
-// Pinned at the column bottom: the nav above it (flex: 1, min-height: 0) shrinks
-// and scrolls inside its own tail region, so this never moves or overlaps.
+// Pinned at the column bottom: the nav above it is clipped at this separator and
+// scrolls inside its own tail region, so this never moves or gets overlapped.
 .sidebarFooter {
   margin-top: auto;
-  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   // Rows sit on the nav's own side pad so their icons line up with the nav icons.

@@ -13,6 +13,10 @@
   // pair-phone / collapse-edge controls below the window edge once the
   // user pins enough apps.
   min-height: 0;
+  // Crop at the nav's bottom edge (the footer separator) when the window is too
+  // short for the fixed head. clip, not hidden: no scroll container, so focus
+  // can never scroll the nav itself. Menus and tooltips are portaled to body.
+  overflow: clip;
 }
 
 // Keep the same top padding as .nav so the profile slot / menu items don't
