@@ -182,7 +182,6 @@ const CURATED_ICONS: Record<string, string> = {
   'asus-ryujin-extreme': '/assets/devices/asus.svg',
   'asus-astral': '/assets/devices/asus.svg',
   'asiahorse-umbra': '/assets/devices/asiahorse.svg',
-  'msi-mystic-light': '/assets/devices/motherboard.svg',
 };
 
 /** The service names the handler for P28 V2 when every unit is one; otherwise the LCD Flex label stands. */

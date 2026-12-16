@@ -310,13 +310,186 @@ describe('MsiMysticLightDevicePage', () => {
     expect(screen.getByRole('switch', { name: 'devices.lightingPage.use' })).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByRole('alert')).toHaveTextContent('devices.msiMysticLight.applyFailed');
 
-    // Effect PUT failure renders inline alert at the effect control.
+    // Effect PUT failure rolls back to confirmed value and renders inline alert at the effect control.
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'devices.msiMysticLight.effectLabel' }));
     });
     await act(async () => {
       fireEvent.click(screen.getByRole('option', { name: 'devices.msiMysticLight.effect.wave' }));
     });
+    expect(screen.getAllByRole('alert')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'devices.msiMysticLight.effectLabel' })).toHaveTextContent('devices.msiMysticLight.effect.steady');
+  });
+
+  it('does not snap back when an older PUT response resolves after a newer value was sent', async () => {
+    vi.useFakeTimers();
+    currentState = makeLighting({ effect: 'steady', brightness: 5 });
+    mockGet.mockResolvedValue(currentState);
+
+    let resolveFirst!: (value: MsiMysticLightLighting | null) => void;
+    let resolveSecond!: (value: MsiMysticLightLighting | null) => void;
+    mockSet
+      .mockImplementationOnce(() => new Promise<MsiMysticLightLighting | null>(r => { resolveFirst = r; }))
+      .mockImplementationOnce(() => new Promise<MsiMysticLightLighting | null>(r => { resolveSecond = r; }));
+
+    await act(async () => {
+      render(<MsiMysticLightDevicePage />);
+    });
+
+    const slider = screen.getByRole('slider', { name: 'devices.msiMysticLight.brightnessAria' });
+
+    // Send first debounced drag (80% -> level 4).
+    fireEvent.change(slider, { target: { value: '80' } });
+    await act(async () => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(mockSet).toHaveBeenNthCalledWith(1, { brightness: 4 });
+
+    // Continue dragging to 40% -> level 2 and send second PUT before first resolves.
+    fireEvent.change(slider, { target: { value: '40' } });
+    await act(async () => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(mockSet).toHaveBeenNthCalledWith(2, { brightness: 2 });
+
+    // Older PUT response resolves first: slider must stay at 40%, never snap back to 80%.
+    await act(async () => {
+      resolveFirst(makeLighting({ effect: 'steady', brightness: 4 }));
+    });
+    expect(slider).toHaveValue('40');
+
+    // Newer PUT response resolves cleanly.
+    await act(async () => {
+      resolveSecond(makeLighting({ effect: 'steady', brightness: 2 }));
+    });
+    expect(slider).toHaveValue('40');
+  });
+
+  it('preserves the second color when editing a 1-color effect between 2-color effects', async () => {
+    currentState = makeLighting({ effect: 'flame', colors: ['#ff0000', '#ff6400'] });
+    mockGet.mockResolvedValue(currentState);
+
+    await act(async () => {
+      render(<MsiMysticLightDevicePage />);
+    });
+
+    // Switch Flame -> Steady.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'devices.msiMysticLight.effectLabel' }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('option', { name: 'devices.msiMysticLight.effect.steady' }));
+    });
+
+    // Edit Steady's single color: must send the full 2-color list so Flame's color 2 is not wiped.
+    const hexInput = screen.getByLabelText('common.hexColor');
+    await act(async () => {
+      fireEvent.change(hexInput, { target: { value: '#00ff00' } });
+      fireEvent.blur(hexInput);
+    });
+    expect(mockSet).toHaveBeenLastCalledWith({ colors: ['#00ff00', '#ff6400'] });
+
+    // Switch Steady -> Flame: color 2 is still intact.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'devices.msiMysticLight.effectLabel' }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('option', { name: 'devices.msiMysticLight.effect.flame' }));
+    });
+    const flameHexInputs = screen.getAllByLabelText('common.hexColor');
+    expect(flameHexInputs).toHaveLength(2);
+    expect(flameHexInputs[0]).toHaveValue('#00FF00');
+    expect(flameHexInputs[1]).toHaveValue('#FF6400');
+  });
+
+  it('rolls back failed PUT and keeps inline error even if a focus refresh runs during the PUT', async () => {
+    const confirmed = makeLighting({ effect: 'steady', brightness: 5 });
+    mockGet.mockResolvedValue(confirmed);
+
+    let resolvePut!: (value: MsiMysticLightLighting | null) => void;
+    mockSet.mockImplementationOnce(() => new Promise<MsiMysticLightLighting | null>(r => { resolvePut = r; }));
+
+    await act(async () => {
+      render(<MsiMysticLightDevicePage />);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'devices.msiMysticLight.effectLabel' }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('option', { name: 'devices.msiMysticLight.effect.wave' }));
+    });
+
+    // Trigger a window focus refresh while the PUT is still in flight.
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    // Now fail the PUT: failure must not be swallowed, error shows, and effect rolls back to Steady.
+    await act(async () => {
+      resolvePut(null);
+    });
     expect(screen.getByRole('alert')).toHaveTextContent('devices.msiMysticLight.applyFailed');
+    expect(screen.getByRole('button', { name: 'devices.msiMysticLight.effectLabel' })).toHaveTextContent('devices.msiMysticLight.effect.steady');
+  });
+
+  it('shows inline errors under every control in a failed merged PUT and rolls back all of them', async () => {
+    vi.useFakeTimers();
+    const confirmed = makeLighting({ effect: 'steady', brightness: 5, colors: ['#ff0000', '#ff6400'] });
+    mockGet.mockResolvedValue(confirmed);
+    mockSet.mockResolvedValueOnce(null);
+
+    await act(async () => {
+      render(<MsiMysticLightDevicePage />);
+    });
+
+    const slider = screen.getByRole('slider', { name: 'devices.msiMysticLight.brightnessAria' });
+    const hexInput = screen.getByLabelText('common.hexColor');
+
+    // Queue brightness (debounced) then commit color (merges into one PUT and flushes immediately).
+    fireEvent.change(slider, { target: { value: '40' } });
+    await act(async () => {
+      fireEvent.change(hexInput, { target: { value: '#00ff00' } });
+      fireEvent.blur(hexInput);
+    });
+
+    expect(mockSet).toHaveBeenCalledTimes(1);
+    expect(mockSet).toHaveBeenCalledWith({ brightness: 2, colors: ['#00ff00', '#ff6400'] });
+    expect(screen.getAllByRole('alert')).toHaveLength(2);
+    expect(slider).toHaveValue('100');
+    expect(hexInput).toHaveValue('#FF0000');
+  });
+
+  it('flushes a pending debounced change before toggling Nexus Control and on unmount', async () => {
+    vi.useFakeTimers();
+    const order: string[] = [];
+    currentState = makeLighting({ effect: 'steady', brightness: 5 });
+    mockGet.mockResolvedValue(currentState);
+    mockSet.mockImplementation(async (patch: Record<string, unknown>) => {
+      order.push(`put:${JSON.stringify(patch)}`);
+      currentState = { ...currentState, ...(patch as Partial<MsiMysticLightLighting>) };
+      return currentState;
+    });
+    const controlDevice = vi.fn().mockImplementation(async () => {
+      order.push('control');
+      return true;
+    });
+
+    const { unmount } = render(<MsiMysticLightDevicePage controlDevice={controlDevice} />);
+    await act(async () => {});
+
+    const slider = screen.getByRole('slider', { name: 'devices.msiMysticLight.brightnessAria' });
+
+    // Queue debounced brightness change, then toggle Nexus Control before debounce timer fires.
+    fireEvent.change(slider, { target: { value: '40' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'devices.lightingPage.use' }));
+    });
+    expect(order).toEqual(['put:{"brightness":2}', 'control']);
+
+    // Queue another debounced change and unmount before timer fires: must flush instead of drop.
+    fireEvent.change(slider, { target: { value: '60' } });
+    unmount();
+    expect(mockSet).toHaveBeenLastCalledWith({ brightness: 3 });
   });
 });
