@@ -6665,6 +6665,7 @@
   "sidebar.section.devices": "裝置",
   "sidebar.unpin": "從側邊欄取消釘選",
   "sidebar.wingman.newFindings": "自上次查看後的新發現：{count}",
+  "sidebar.wingman.newFindingsPlain": "新增：{count} 項",
   "site.about.cta": "在 GitHub 上為我們加星",
   "site.about.p1": "PC 硬體廠商附帶的軟體通常笨重、封閉，只服務於自家品牌的產品。我們想要一款輕快的應用程式，把風扇、感測器、LED 等所有零件，當作同一台整機來統一管理，無論它們來自哪個品牌。",
   "site.about.p2": "於是我們打造了 Nexus：開源、原生執行，設計時投入了不亞於硬體本身的用心。它執行在您自己的電腦上，資料始終歸您所有，未來的方向也由社群共同決定。",

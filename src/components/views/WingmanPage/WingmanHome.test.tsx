@@ -20,7 +20,7 @@ vi.mock('../../../lib/i18n', () => ({
 
 const state = vi.hoisted(() => ({ inputs: null as unknown as HomeInputs, handled: null as unknown as HandledInputs, scan: { kind: 'unavailable' } as ScanLoad, start: vi.fn(), refresh: vi.fn(async () => undefined), running: false, loadedHidden: false }));
 const api = vi.hoisted(() => ({ putScanMark: vi.fn(), startCleanup: vi.fn(), fetchCleanupJob: vi.fn(), markScanSeen: vi.fn(), scanSeenSupported: vi.fn(() => true) }));
-vi.mock('../../../api/wingmanScan', () => api);
+vi.mock('../../../api/wingmanScan', () => ({ ...api, seenKeyPostable: (k: string) => k.length > 0 && k.length <= 512 }));
 vi.mock('./useHomeInputs', () => ({ useHomeInputs: () => state.inputs }));
 vi.mock('./scan/useScanFindings', () => ({
   useScanFindings: () => ({ load: state.scan, refresh: state.refresh, loadedHidden: state.loadedHidden }),
@@ -72,7 +72,7 @@ beforeEach(() => {
   state.running = false;
   state.loadedHidden = false;
   goView.mockReset();
-  api.markScanSeen.mockReset().mockResolvedValue('ok');
+  api.markScanSeen.mockReset().mockResolvedValue({ result: 'ok', unmarked: [] });
   api.scanSeenSupported.mockReset().mockReturnValue(true);
   resetScanFindingsStore();
 });

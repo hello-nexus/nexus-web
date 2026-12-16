@@ -6665,6 +6665,7 @@
   "sidebar.section.devices": "Appareils",
   "sidebar.unpin": "Détacher de la barre latérale",
   "sidebar.wingman.newFindings": "Nouveautés depuis votre dernière visite : {count}",
+  "sidebar.wingman.newFindingsPlain": "Nouveaux : {count}",
   "site.about.cta": "Mettre une étoile sur GitHub",
   "site.about.p1": "Les logiciels constructeurs pour le matériel PC sont lourds, fermés et s'arrêtent à la frontière de leur propre marque. Nous voulions une seule application rapide qui traite tout votre système - chaque ventilateur, capteur et LED - comme un tout, peu importe qui a fabriqué les pièces.",
   "site.about.p2": "Alors nous avons créé Nexus : open source, natif, et conçu avec le même soin que le matériel qu'il pilote. Il fonctionne sur votre système, vos données restent les vôtres, et la communauté façonne la suite.",

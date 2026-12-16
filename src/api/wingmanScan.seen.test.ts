@@ -12,32 +12,49 @@ beforeEach(() => { service.authFetchWithStatus.mockReset(); resetScanSeenSupport
 describe('markScanSeen', () => {
   it('posts exactly the keys it is given', async () => {
     service.authFetchWithStatus.mockResolvedValueOnce(reply({ error: false, msg: 'ok' }));
-    expect(await markScanSeen(['a', 'b'])).toBe('ok');
+    expect((await markScanSeen(['a', 'b'])).result).toBe('ok');
     expect(service.authFetchWithStatus).toHaveBeenCalledWith('/scan/seen', { method: 'POST', body: { keys: ['a', 'b'] } });
   });
 
   it('splits more than 500 keys into calls of at most 500', async () => {
     service.authFetchWithStatus.mockResolvedValue(reply({ error: false }));
     const keys = Array.from({ length: 1100 }, (_, n) => `k${n}`);
-    expect(await markScanSeen(keys)).toBe('ok');
+    expect((await markScanSeen(keys)).result).toBe('ok');
     expect(service.authFetchWithStatus.mock.calls.map(c => c[1].body.keys.length)).toEqual([500, 500, 100]);
   });
 
   it('remembers a 404 from an older service and never asks again', async () => {
     service.authFetchWithStatus.mockResolvedValue(reply('', 404));
-    expect(await markScanSeen(['a'])).toBe('unsupported');
+    expect((await markScanSeen(['a'])).result).toBe('unsupported');
     expect(scanSeenSupported()).toBe(false);
-    expect(await markScanSeen(['a'])).toBe('unsupported');
-    expect(await markScanSeen(['a'])).toBe('unsupported');
+    expect((await markScanSeen(['a'])).result).toBe('unsupported');
+    expect((await markScanSeen(['a'])).result).toBe('unsupported');
     expect(service.authFetchWithStatus).toHaveBeenCalledTimes(1);
   });
 
   it('reports a refusal or an unreachable service as failed, and may try again later', async () => {
     service.authFetchWithStatus.mockResolvedValueOnce(reply({ error: true, msg: 'no' })).mockResolvedValueOnce({ response: null, status: 0 }).mockResolvedValueOnce(reply({ error: false }));
-    expect(await markScanSeen(['a'])).toBe('failed');
-    expect(await markScanSeen(['a'])).toBe('failed');
+    expect((await markScanSeen(['a'])).result).toBe('failed');
+    expect((await markScanSeen(['a'])).result).toBe('failed');
     expect(scanSeenSupported()).toBe(true);
-    expect(await markScanSeen(['a'])).toBe('ok');
+    expect((await markScanSeen(['a'])).result).toBe('ok');
+  });
+});
+
+describe('markScanSeen limits', () => {
+  it('never posts a key the service would refuse the whole call for', async () => {
+    service.authFetchWithStatus.mockResolvedValue(reply({ error: false }));
+    const outcome = await markScanSeen(['ok', 'x'.repeat(513), 'fine']);
+    expect(outcome).toEqual({ result: 'ok', unmarked: [] });
+    expect(service.authFetchWithStatus.mock.calls[0][1].body.keys).toEqual(['ok', 'fine']);
+  });
+
+  it('reports only the batch that failed and those after it, not the batches that succeeded', async () => {
+    service.authFetchWithStatus.mockResolvedValueOnce(reply({ error: false })).mockResolvedValueOnce(reply({ error: true })).mockResolvedValue(reply({ error: false }));
+    const keys = Array.from({ length: 1100 }, (_, n) => `k${n}`);
+    const outcome = await markScanSeen(keys);
+    expect(outcome.result).toBe('failed');
+    expect(outcome.unmarked).toEqual(keys.slice(500));
   });
 });
 

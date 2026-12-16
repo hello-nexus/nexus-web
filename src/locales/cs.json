@@ -6719,6 +6719,7 @@
   "sidebar.section.devices": "Zařízení",
   "sidebar.unpin": "Odepnout z postranního panelu",
   "sidebar.wingman.newFindings": "Nové od posledního zobrazení: {count}",
+  "sidebar.wingman.newFindingsPlain": "Nové: {count}",
   "site.about.cta": "Dejte nám hvězdičku na GitHubu",
   "site.about.p1": "Software výrobců pro hardware PC je těžkopádný, uzavřený a končí na hranici vlastní značky. Chtěli jsme jednu rychlou aplikaci, která s vaším systémem, tedy s každým ventilátorem, senzorem a LED, zachází jako s celkem, bez ohledu na to, kdo díly vyrobil.",
   "site.about.p2": "Proto vznikl Nexus: open source, nativní a navržený se stejnou péčí jako hardware, který ovládá. Běží ve vašem systému, vaše data zůstávají vaše a o jeho dalším směřování spolurozhoduje komunita.",

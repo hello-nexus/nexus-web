@@ -6,7 +6,7 @@ import { useMarkFindingsSeen } from './useMarkFindingsSeen';
 import type { ScanItem } from '../../../../api/wingmanScan';
 
 const api = vi.hoisted(() => ({ markScanSeen: vi.fn(), scanSeenSupported: vi.fn(() => true), fetchScanFindings: vi.fn() }));
-vi.mock('../../../../api/wingmanScan', () => api);
+vi.mock('../../../../api/wingmanScan', () => ({ ...api, seenKeyPostable: (k: string) => k.length > 0 && k.length <= 512 }));
 
 const unseenItem = (key: string, over: Partial<ScanItem> = {}): ScanItem => ({ ...FIXTURE_ITEMS[2], key, flagged: true, isNew: true, unseen: true, recommended: undefined, ...over });
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
@@ -16,7 +16,7 @@ type Args = Parameters<typeof useMarkFindingsSeen>[0];
 const args = (keys: string[], over: Partial<Args> = {}): Args => ({ keys, loadedHidden: false, refresh: vi.fn().mockResolvedValue(undefined), ...over });
 
 beforeEach(async () => {
-  api.markScanSeen.mockReset().mockResolvedValue('ok');
+  api.markScanSeen.mockReset().mockResolvedValue({ result: 'ok', unmarked: [] });
   api.scanSeenSupported.mockReset().mockReturnValue(true);
   api.fetchScanFindings.mockReset();
   resetScanFindingsStore();
@@ -83,7 +83,7 @@ describe('useMarkFindingsSeen', () => {
   });
 
   it('hands the keys back and does not retry in the visit when the call fails', async () => {
-    api.markScanSeen.mockResolvedValue('failed');
+    api.markScanSeen.mockImplementation(async (keys: string[]) => ({ result: 'failed', unmarked: keys }));
     const { rerender } = renderHook(({ a }) => useMarkFindingsSeen(a), { initialProps: { a: args(['a']) } });
     await flush();
     rerender({ a: args(['a']) });
@@ -101,13 +101,30 @@ describe('useMarkFindingsSeen', () => {
   });
 
   it('hands the keys back and does not repeat the call when the service answers 404 once', async () => {
-    api.markScanSeen.mockResolvedValue('unsupported');
+    api.markScanSeen.mockImplementation(async (keys: string[]) => ({ result: 'unsupported', unmarked: keys }));
     const { rerender } = renderHook(({ a }) => useMarkFindingsSeen(a), { initialProps: { a: args(['a']) } });
     await flush();
     rerender({ a: args(['a']) });
     await flush();
     expect(api.markScanSeen).toHaveBeenCalledTimes(1);
     expect(unseenOf('a')).toBe(true);
+  });
+});
+
+describe('useMarkFindingsSeen partial failure and long keys', () => {
+  it('hands back only the keys of the batch that failed', async () => {
+    api.markScanSeen.mockResolvedValue({ result: 'failed', unmarked: ['b'] });
+    renderHook(() => useMarkFindingsSeen(args(['a', 'b'])));
+    await flush();
+    expect(unseenOf('a')).toBe(false);
+    expect(unseenOf('b')).toBe(true);
+  });
+
+  it('never posts or drops a key over the service limit', async () => {
+    const long = 'x'.repeat(513);
+    renderHook(() => useMarkFindingsSeen(args(['a', long])));
+    await flush();
+    expect(api.markScanSeen).toHaveBeenCalledWith(['a']);
   });
 });
 

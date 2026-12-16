@@ -325,7 +325,7 @@ export function SidebarColumn({
             ariaLabel={[
               t('wingman.title'),
               wingman.working ? t('common.loading') : '',
-              wingman.badge > 0 ? t('sidebar.wingman.newFindings', { count: wingman.badge }) : '',
+              wingman.badge > 0 ? t(wingman.badgeTracked ? 'sidebar.wingman.newFindings' : 'sidebar.wingman.newFindingsPlain', { count: wingman.badge }) : '',
             ].filter(Boolean).join(', ')}
             busy={wingman.working}
             badge={wingman.badge}

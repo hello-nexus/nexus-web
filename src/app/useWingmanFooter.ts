@@ -4,7 +4,7 @@ import { getWingmanActivity, setWingmanScanning, subscribeWingmanActivity } from
 import { fetchScanStatus } from '../api/wingmanScan';
 import { WINGMAN_CLOUD_FEATURE } from '../components/views/WingmanPage/wingmanCloud';
 import { useScanFindings } from '../components/views/WingmanPage/scan/useScanFindings';
-import { unreviewedFlaggedCount } from '../components/views/WingmanPage/scan/scanUtils';
+import { seenTracked, unreviewedFlaggedCount } from '../components/views/WingmanPage/scan/scanUtils';
 import { getSidebarAppMeta } from './sidebarApps';
 
 export const WINGMAN_APP_KEY = 'wingman';
@@ -18,6 +18,8 @@ export interface WingmanFooter {
   working: boolean;
   /** Flagged Scan findings the user has not looked at yet; 0 when none or Scan is unavailable. */
   badge: number;
+  /** The service records what the user has seen, so the badge can say "since you last looked". */
+  badgeTracked: boolean;
 }
 
 /** The footer Wingman row's state: the same entitlement as the Wingman Pro gate, the billing read's usage, and the Scan findings. */
@@ -25,7 +27,7 @@ export function useWingmanFooter(online: boolean, wingmanActive: boolean): Wingm
   const { access } = useAppBilling();
   const entitled = access.status === 'on' && access.me.features.includes(WINGMAN_CLOUD_FEATURE);
   const show = entitled && getSidebarAppMeta(WINGMAN_APP_KEY) !== null;
-  const { load, refresh } = useScanFindings(show && online);
+  const { load, reload: refresh } = useScanFindings(show && online);
   // The user may mark or clear findings on the Wingman page; read again when they leave it.
   useEffect(() => { if (show && online && !wingmanActive) void refresh(); }, [show, online, wingmanActive, refresh]);
   // A finding made while another page is open (the daily check, a second window) must reach the badge: read again when the
@@ -75,5 +77,5 @@ export function useWingmanFooter(online: boolean, wingmanActive: boolean): Wingm
     document.addEventListener('visibilitychange', read);
     return () => { alive = false; clearInterval(id); document.removeEventListener('visibilitychange', read); };
   }, [show, online, unavailable, fast]);
-  return { show, working: activity.active > 0 || activity.scanning, badge: load.kind === 'ok' ? unreviewedFlaggedCount(load.data) : 0 };
+  return { show, working: activity.active > 0 || activity.scanning, badge: load.kind === 'ok' ? unreviewedFlaggedCount(load.data) : 0, badgeTracked: load.kind === 'ok' && seenTracked(load.data) };
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { markScanSeen, scanSeenSupported } from '../../../../api/wingmanScan';
+import { markScanSeen, scanSeenSupported, seenKeyPostable } from '../../../../api/wingmanScan';
 import { addOptimisticSeen, removeOptimisticSeen } from './scanFindingsStore';
 
 const isVisible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
@@ -32,10 +32,10 @@ export function useMarkFindingsSeen({ keys, loadedHidden, refresh }: MarkSeenArg
   }, [visible, loadedHidden, refresh]);
   useEffect(() => {
     if (!visible || loadedHidden || !scanSeenSupported()) return;
-    const fresh = keys.filter(k => !posted.current.has(k));
+    const fresh = keys.filter(k => seenKeyPostable(k) && !posted.current.has(k));
     if (fresh.length === 0) return;
     fresh.forEach(k => posted.current.add(k));
     addOptimisticSeen(fresh);
-    void markScanSeen(fresh).then(result => { if (result !== 'ok') removeOptimisticSeen(fresh); }, () => removeOptimisticSeen(fresh));
+    void markScanSeen(fresh).then(({ unmarked }) => { if (unmarked.length > 0) removeOptimisticSeen(unmarked); }, () => removeOptimisticSeen(fresh));
   }, [visible, loadedHidden, keys]);
 }

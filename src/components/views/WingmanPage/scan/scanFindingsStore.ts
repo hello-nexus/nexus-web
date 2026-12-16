@@ -36,20 +36,33 @@ export function subscribeScanFindings(listener: () => void): () => void {
   return () => { listeners.delete(listener); };
 }
 
-/** Reads the findings again for everyone. A read that left before a later one must not overwrite the newer data. */
-export async function refreshScanFindings(): Promise<void> {
+let inflight: Promise<void> | null = null;
+
+/**
+ * Reads the findings again for everyone. A read that left before a later one must not overwrite the newer data, and a
+ * failed read keeps the last good copy: the failure shows only while there is no data yet. Background callers share the
+ * read already under way; pass `fresh` after a write, which must not be answered by a read that began before it.
+ */
+export function refreshScanFindings(fresh = false): Promise<void> {
+  if (!fresh && inflight) return inflight;
   const mine = ++latest;
   const hidden = isHidden();
-  const next = await fetchScanFindings();
-  if (mine !== latest) return;
-  raw = next;
-  loadedHidden = hidden;
-  if (next.kind === 'ok' && optimistic.size > 0) {
-    const stillUnseen = new Set(next.data.items.filter(i => i.status === 'present' && i.unseen === true).map(i => i.key));
-    const kept = [...optimistic].filter(k => stillUnseen.has(k));
-    if (kept.length !== optimistic.size) optimistic = new Set(kept);
-  }
-  publish();
+  const run = (async () => {
+    const next = await fetchScanFindings();
+    if (mine !== latest) return;
+    if (next.kind === 'failed' && raw.kind === 'ok') return;
+    raw = next;
+    loadedHidden = hidden;
+    if (next.kind === 'ok' && optimistic.size > 0) {
+      const stillUnseen = new Set(next.data.items.filter(i => i.status === 'present' && i.unseen === true).map(i => i.key));
+      const kept = [...optimistic].filter(k => stillUnseen.has(k));
+      if (kept.length !== optimistic.size) optimistic = new Set(kept);
+    }
+    publish();
+  })().finally(() => { if (inflight === tracked) inflight = null; });
+  const tracked = run;
+  inflight = tracked;
+  return tracked;
 }
 
 export function addOptimisticSeen(keys: Iterable<string>): void {
@@ -69,6 +82,7 @@ export function resetScanFindingsStore(): void {
   loadedHidden = false;
   optimistic = new Set();
   latest += 1;
+  inflight = null;
   view = raw;
   listeners.forEach(l => l());
 }

@@ -28,7 +28,7 @@ const api = vi.hoisted(() => ({
   markScanSeen: vi.fn(),
   scanSeenSupported: vi.fn(),
 }));
-vi.mock('../../../../api/wingmanScan', () => api);
+vi.mock('../../../../api/wingmanScan', () => ({ ...api, seenKeyPostable: (k: string) => k.length > 0 && k.length <= 512 }));
 const ask = vi.hoisted(() => ({ askWingman: vi.fn() }));
 vi.mock('../../../../api/wingman', () => ask);
 
@@ -57,7 +57,7 @@ beforeEach(() => {
   api.setScanStartup.mockResolvedValue({ ok: true });
   api.uninstallScanItem.mockResolvedValue({ ok: true });
   api.markFirstScanReviewed.mockResolvedValue(true);
-  api.markScanSeen.mockResolvedValue('ok');
+  api.markScanSeen.mockResolvedValue({ result: 'ok', unmarked: [] });
   api.scanSeenSupported.mockReturnValue(true);
   resetScanFindingsStore();
   serve(ok());

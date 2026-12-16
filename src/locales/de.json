@@ -6665,6 +6665,7 @@
   "sidebar.section.devices": "Geräte",
   "sidebar.unpin": "Aus Seitenleiste lösen",
   "sidebar.wingman.newFindings": "Neu seit Ihrem letzten Besuch: {count}",
+  "sidebar.wingman.newFindingsPlain": "Neu: {count}",
   "site.about.cta": "Uns einen Stern auf GitHub geben",
   "site.about.p1": "Herstellersoftware für PC-Hardware ist schwerfällig, geschlossen und endet an der Grenze der eigenen Marke. Wir wollten eine einzige schnelle App, die Ihr gesamtes System - jeden Lüfter, Sensor und jede LED - als Einheit behandelt, egal von wem die Teile stammen.",
   "site.about.p2": "Also haben wir Nexus gebaut: Open Source, nativ und mit derselben Sorgfalt entwickelt wie die Hardware, die es steuert. Es läuft auf Ihrem System, Ihre Daten bleiben Ihre, und die Community bestimmt, wohin die Reise als Nächstes geht.",

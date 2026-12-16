@@ -233,18 +233,32 @@ export const resetScanSeenSupport = (): void => { seenRouteMissing = false; };
 /** The service takes at most this many keys per call. */
 const SEEN_BATCH = 500;
 
+/** The service refuses a whole call when any key is longer than this. */
+export const SEEN_KEY_MAX = 512;
+
+/** A key the service would accept; longer ones are never posted and simply stay unmarked. */
+export const seenKeyPostable = (key: string): boolean => key.length > 0 && key.length <= SEEN_KEY_MAX;
+
+export interface ScanSeenOutcome {
+  result: ScanSeenResult;
+  /** Keys that were not marked: the batch that failed and every batch after it. Earlier batches that succeeded are not here. */
+  unmarked: string[];
+}
+
 /** Marks exactly these items as seen: the ones the page showed. A 404 latches, so an older service is never asked again. */
-export async function markScanSeen(keys: readonly string[]): Promise<ScanSeenResult> {
-  if (seenRouteMissing) return 'unsupported';
-  for (let at = 0; at < keys.length; at += SEEN_BATCH) {
-    const { response, status } = await authFetchWithStatus('/scan/seen', { method: 'POST', body: { keys: keys.slice(at, at + SEEN_BATCH) } });
-    if (status === 404) { seenRouteMissing = true; return 'unsupported'; }
-    if (!response || !response.ok) return 'failed';
+export async function markScanSeen(keys: readonly string[]): Promise<ScanSeenOutcome> {
+  const postable = keys.filter(seenKeyPostable);
+  if (seenRouteMissing) return { result: 'unsupported', unmarked: postable };
+  for (let at = 0; at < postable.length; at += SEEN_BATCH) {
+    const batch = postable.slice(at, at + SEEN_BATCH);
+    const { response, status } = await authFetchWithStatus('/scan/seen', { method: 'POST', body: { keys: batch } });
+    if (status === 404) { seenRouteMissing = true; return { result: 'unsupported', unmarked: postable.slice(at) }; }
+    if (!response || !response.ok) return { result: 'failed', unmarked: postable.slice(at) };
     try {
-      if ((await response.json() as Envelope).error === true) return 'failed';
+      if ((await response.json() as Envelope).error === true) return { result: 'failed', unmarked: postable.slice(at) };
     } catch { /* a body-less answer is a success */ }
   }
-  return 'ok';
+  return { result: 'ok', unmarked: [] };
 }
 
 /** Starts one batch; the service runs it item by item and answers with a job to follow, or a refusal code. */

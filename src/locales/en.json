@@ -6665,6 +6665,7 @@
   "sidebar.section.devices": "Devices",
   "sidebar.unpin": "Unpin from sidebar",
   "sidebar.wingman.newFindings": "New since you last looked: {count}",
+  "sidebar.wingman.newFindingsPlain": "New: {count}",
   "site.about.cta": "Star us on GitHub",
   "site.about.p1": "Vendor software for PC hardware is heavy, closed, and stops at the edge of its own brand. We wanted one fast app that treats your whole system - every fan, sensor, and LED - as one, no matter who made the parts.",
   "site.about.p2": "So we built Nexus: open source, native, and designed with the same care as the hardware it drives. It runs on your system, your data stays yours, and the community shapes where it goes next.",

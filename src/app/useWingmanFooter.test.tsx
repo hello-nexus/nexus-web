@@ -35,7 +35,7 @@ describe('useWingmanFooter', () => {
   it('shows for an account with the Wingman Pro feature, with the unreviewed count', async () => {
     const { result } = renderHook(() => useWingmanFooter(true, false));
     await settle();
-    expect(result.current).toEqual({ show: true, working: false, badge: 3 });
+    expect(result.current).toEqual({ show: true, working: false, badge: 3, badgeTracked: false });
   });
 
   it('counts only findings the service says are unseen', async () => {
@@ -67,6 +67,12 @@ describe('useWingmanFooter', () => {
     expect(result.current.badge).toBe(1);
   });
 
+  it('makes one findings read when the Wingman page opens, not one per trigger', async () => {
+    renderHook(() => useWingmanFooter(true, true));
+    await settle();
+    expect(reads.count).toBe(1);
+  });
+
   it('stays off without the feature, while billing loads, or when billing is off', () => {
     for (const access of [on(['other']), { status: 'loading' }, { status: 'off' }]) {
       h.access = access;
@@ -84,7 +90,7 @@ describe('useWingmanFooter', () => {
     h.scan = { kind: 'unavailable' };
     const { result } = renderHook(() => useWingmanFooter(true, false));
     await settle();
-    expect(result.current).toEqual({ show: true, working: false, badge: 0 });
+    expect(result.current).toEqual({ show: true, working: false, badge: 0, badgeTracked: false });
   });
 
   it('is working while a chat reply or widget build is in flight, and while a scan runs, and idle otherwise', () => {

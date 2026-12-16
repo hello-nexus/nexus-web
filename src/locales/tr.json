@@ -6665,6 +6665,7 @@
   "sidebar.section.devices": "Cihazlar",
   "sidebar.unpin": "Kenar çubuğundan kaldır",
   "sidebar.wingman.newFindings": "Son bakışınızdan beri yeni olanlar: {count}",
+  "sidebar.wingman.newFindingsPlain": "Yeni: {count}",
   "site.about.cta": "GitHub'da bize yıldız ver",
   "site.about.p1": "PC donanımı için üretici yazılımları hantal, kapalı ve yalnızca kendi markasının sınırları içinde çalışır. Biz tüm sisteminizi - her fanı, sensörü ve LED'i - kim yaptığına bakmaksızın tek bir bütün gibi ele alan hızlı bir uygulama istedik.",
   "site.about.p2": "Bu yüzden Nexus'u yarattık: açık kaynaklı, native ve yönettiği donanım kadar özenle tasarlanmış. Kendi sisteminizde çalışır, verileriniz sizde kalır ve topluluk onun geleceğini şekillendirir.",

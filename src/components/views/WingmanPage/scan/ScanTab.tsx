@@ -51,7 +51,9 @@ interface ScanTabProps {
 
 /** Tells the service which unseen findings the list on screen shows. Renders nothing. */
 function MarkListedSeen({ items, loadedHidden, refresh }: { items: readonly ScanItem[]; loadedHidden: boolean; refresh: () => Promise<void> }) {
-  const keys = useMemo(() => items.filter(i => i.unseen === true && i.status === 'present').map(i => i.key), [items]);
+  // Memoized by content: the list is a new array every render, the keys only change when the unseen rows do.
+  const signature = JSON.stringify(items.filter(i => i.unseen === true && i.status === 'present').map(i => i.key));
+  const keys = useMemo(() => JSON.parse(signature) as string[], [signature]);
   useMarkFindingsSeen({ keys, loadedHidden, refresh });
   return null;
 }

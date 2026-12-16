@@ -155,7 +155,7 @@ describe('unreviewedFlaggedCount', () => {
   });
 
   it('falls back to flagged and new on a service that sends no unseen flag', () => {
-    const f = withItems({ ...base, key: 'a' }, { ...base, key: 'b', isNew: false }, { ...base, key: 'c', flagged: false }, { ...base, key: 'd', status: 'gone' });
+    const f = withItems({ ...base, key: 'a' }, { ...base, key: 'b', isNew: false }, { ...base, key: 'c', flagged: false }, { ...base, key: 'd', status: 'gone' }, { ...base, key: 'e', mark: { mark: 'known', markedUtcMs: 1 } });
     expect(seenTracked(f)).toBe(false);
     expect(unseenFlaggedItems(f).map(i => i.key)).toEqual(['a']);
     expect(unreviewedFlaggedCount(FIXTURE_FINDINGS)).toBe(0);

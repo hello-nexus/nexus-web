@@ -173,7 +173,7 @@ export const seenTracked = (findings: ScanFindings): boolean => findings.items.s
 export function unseenFlaggedItems(findings: ScanFindings): ScanItem[] {
   if (!findings.supported) return [];
   const tracked = seenTracked(findings);
-  return findings.items.filter(i => i.status === 'present' && (tracked ? i.unseen === true : i.flagged && i.isNew));
+  return findings.items.filter(i => i.status === 'present' && (tracked ? i.unseen === true : i.flagged && i.isNew && !i.mark));
 }
 
 export const unreviewedFlaggedCount = (findings: ScanFindings): number => unseenFlaggedItems(findings).length;
