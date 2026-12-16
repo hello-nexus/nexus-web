@@ -70,10 +70,10 @@ function formatDateTime(value: number, t: TranslateFn, dateFormat: DateFormat, t
 }
 
 export interface PairRemoteContentProps {
-  // Gates fetch/poll/clock/TTL effects. Desktop passes the modal's `open`; the
-  // panel sheet mounts this only while open, so it passes a constant `true`.
+  // Gates fetch/poll/clock/TTL effects. The desktop page and the panel sheet both pass a
+  // constant `true`; the sheet mounts this only while open.
   active: boolean;
-  // 'grid': desktop two-column modal layout. 'stacked': single column for the
+  // 'grid': desktop two-column page layout. 'stacked': single column for the
   // panel bottom-sheet, ordered code → connection options → authorized devices.
   layout: 'grid' | 'stacked';
   // Live connected-device count. Falls back to the sessions poll's count when
@@ -113,7 +113,7 @@ export function PairRemoteContent({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [confirmRemoveAllOpen, setConfirmRemoveAllOpen] = useState(false);
   const [confirmDisableOpen, setConfirmDisableOpen] = useState(false);
-  // Guards against double-trigger from the modal while the POST is in flight,
+  // Guards against double-trigger while the POST is in flight,
   // but does NOT disable the Toggle visual (Toggle's :disabled drops opacity
   // to 0.5 without a transition, which makes the post-confirm flip read as
   // "fading" instead of a crisp ON->OFF flip).
@@ -586,7 +586,7 @@ export function PairRemoteContent({
               const sessionName = hasCustomName ? persistedName : deviceType || persistedName || fallbackName;
               const showDeviceType = Boolean(session.deviceType && session.deviceType !== sessionName);
               // The panel sheet card is narrow; show only last-seen there.
-              // Paired-at + remote IP stay on the roomier desktop modal.
+              // Paired-at + remote IP stay on the roomier desktop page.
               const compactMeta = layout === 'stacked';
               const metaContent = (
                 <>
