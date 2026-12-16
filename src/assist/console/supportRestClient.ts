@@ -430,6 +430,13 @@ export class SupportRestClient {
     if (entry.kind === 'view') {
       this.inFlightViews = Math.max(0, this.inFlightViews - 1);
     }
+    if (obj.gzip === true) {
+      void gunzipBody(body, contentType).then(
+        (r) => entry.resolve({ id, status, body: r.body, contentType, base64: r.base64 }),
+        () => entry.resolve({ id, status: 502, body: '', contentType: undefined, base64: undefined }),
+      );
+      return true;
+    }
     entry.resolve({ id, status, body, contentType, base64 });
     return true;
   }
@@ -583,4 +590,21 @@ export class SupportRestClient {
     active.chunks = [];
     active.reject(new Error(reason));
   }
+}
+
+// The service gzips a read too large for one frame; the body arrives base64.
+async function gunzipBody(
+  b64: string,
+  contentType: string | undefined,
+): Promise<{ body: string; base64: true | undefined }> {
+  const packed = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  const textual = !contentType || /json|text|javascript|xml|svg/i.test(contentType);
+  if (textual) return { body: new TextDecoder().decode(bytes), base64: undefined };
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return { body: btoa(bin), base64: true };
 }

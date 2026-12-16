@@ -94,6 +94,19 @@ export interface AssistStatus {
   extensionPending?: boolean;
   activeExport?: AssistExportActivity | null;
   completedExports?: AssistExportActivity[] | null;
+  /** The connection or extension waiting for the customer's Allow or Deny. */
+  pendingApproval?: AssistPendingApproval | null;
+  /** Dashboard path the rep has open, e.g. `/system/monitoring`. */
+  viewingPath?: string | null;
+}
+
+export interface AssistPendingApproval {
+  kind: 'identity' | 'extension';
+  approvalId: string;
+  brandName: string;
+  repDisplayName: string;
+  repId: string;
+  extensionMinutes: number;
 }
 
 export interface AssistReceiptSummary {
@@ -189,6 +202,16 @@ export async function fetchSupportAssistStatus(signal?: AbortSignal): Promise<As
   const { response } = await authFetchWithStatus('/assist/status', { signal });
   if (!response || !response.ok) return null;
   return readJson<AssistStatus>(response);
+}
+
+export async function decideSupportAssistApproval(approvalId: string, allowed: boolean): Promise<AssistActionResult> {
+  const { response } = await authFetchWithStatus('/assist/approval/decide', {
+    method: 'POST',
+    body: { approvalId, allowed },
+  });
+  const data = await readJson<AssistActionResult>(response);
+  if (response?.ok && data?.ok) return { ok: true };
+  return { ok: false, error: data?.error };
 }
 
 export async function endSupportAssistSession(): Promise<AssistActionResult> {

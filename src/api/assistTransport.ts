@@ -180,28 +180,9 @@ export function isAssistRequestAllowed(
   return isAssistRequestAllowedByCapabilities(method, rawPath, hasWriteGrant);
 }
 
-/**
- * Top-level dashboard view ids whose backing routes are SupportView (or
- * read-only subsets of View+Change surfaces) and safe to offer in Phase 1
- * view-only assist mode. Any view not in this set is unreachable in assist mode.
- */
-export const ASSIST_ALLOWED_VIEWS = new Set<string>([
-  'dashboard',
-  'monitoring',
-  'diagnostics',
-  'cooling',
-  'lighting',
-  'devices',
-  'device',
-  'benchmark',
-  'profiles',
-  'settings',
-]);
-
-export function isAssistViewAllowed(view: string | null | undefined): boolean {
-  if (!__ASSIST_DASHBOARD__) return true;
-  if (!view) return true;
-  return ASSIST_ALLOWED_VIEWS.has(view);
+// Every dashboard view is open to the rep; the service gates each read.
+export function isAssistViewAllowed(view?: string | null): boolean {
+  return view !== '';
 }
 
 /**

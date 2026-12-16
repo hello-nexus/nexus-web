@@ -61,7 +61,7 @@ import { getPendingDeckEdit, type PendingDeckEdit } from '../api/streamdeck';
 import { useUnifiedDevices, deviceTitle } from '../hooks/useUnifiedDevices';
 import { fetchPanelRemoteControlState } from '../api/panel';
 import { isLocalhostUnreachable, isRemoteOrigin } from '../api/service';
-import { isAssistMode, isAssistViewAllowed } from '../api/assistTransport';
+import { getAssistTransport, isAssistMode, isAssistViewAllowed } from '../api/assistTransport';
 import { AssistBanner } from './AssistBanner';
 import { Notice } from '../components/common/Notice/Notice';
 import { MultiplexContext, useMultiplexConnection, useTopicCallback } from '../hooks/useMultiplexSocket';
@@ -114,7 +114,9 @@ import { UpdateModal } from '../components/common/UpdateModal/UpdateModal';
 import { ChannelSwitchModal } from '../components/common/ChannelSwitchModal/ChannelSwitchModal';
 import { useChannelSwitchRequests } from '../lib/channelSwitch';
 import { getUpdateStatus, type UpdateChannel, type UpdateStatus } from '../api/update';
-import { IncomingPairModal } from './IncomingPairModal';
+import { IncomingAssistModal, IncomingPairModal } from './IncomingPairModal';
+import { AssistSessionChip } from './AssistSessionChip';
+import { useAssistHostStatus } from './assistHostStatus';
 import { ToastProvider } from '../components/common/Toast/Toast';
 import { TransferToasts } from './TransferToasts';
 import { LibraryRestoreNotice } from './LibraryRestoreNotice';
@@ -772,7 +774,7 @@ export function Dashboard() {
   // nav.section label; inside /system the active view resolves through the
   // sidebar app meta (Dashboard, Lighting, Cooling, ...), with the device and
   // settings views special-cased since they aren't pinnable apps.
-  const pageTitle = (() => {
+  const titleFor = (section: string, activeView: string, subtab: string | null | undefined): string => {
     if (section !== 'system') return t(`nav.section.${section}`);
     if (activeView === 'settings') return t('settings.title');
     if (activeView === 'profiles') return t('settings.tab.profiles');
@@ -785,7 +787,7 @@ export function Dashboard() {
     // A specific device page shows the device's own name; the all-devices
     // landing keeps the generic "Devices" label.
     if (activeView === 'device') {
-      const shown = devicePageTitle?.key === subtab ? devicePageTitle.title : undefined;
+      const shown = devicePageTitle?.key === subtab ? devicePageTitle?.title : undefined;
       return shown ?? deviceTitle(unifiedDevices.unified, subtab) ?? t('sidebar.section.devices');
     }
     if (activeView === 'devices') return t('sidebar.section.devices');
@@ -797,6 +799,36 @@ export function Dashboard() {
     }
     const meta = getSidebarAppMeta(activeView);
     return meta ? t(meta.i18nKey) : t('sidebar.section.apps');
+  };
+  const pageTitle = titleFor(section, activeView, subtab);
+  const currentPath = view ? `/${section}/${view}${subtab ? `/${subtab}` : ''}` : `/${section}`;
+
+  // Remote Assist: the rep's dashboard reports the page it has open, and the
+  // customer's Nexus follows it so they see what the rep is looking at.
+  useEffect(() => {
+    if (!assistMode) return;
+    const transport = getAssistTransport();
+    if (!transport) return;
+    void transport.requestView({ method: 'GET', path: `/assist/support/viewing?path=${encodeURIComponent(currentPath)}` }).catch(() => {});
+  }, [assistMode, currentPath]);
+  const assistHost = useAssistHostStatus();
+  const repPath = assistHost?.state === 'active_connected' ? assistHost.viewingPath ?? null : null;
+  const followedRef = useRef<string | null>(null);
+  const openRepPath = useCallback((path: string) => {
+    const [, sec, v, sub] = path.split('/');
+    if (sec !== 'system') return;
+    navigate('system', v || null, sub || null);
+  }, [navigate]);
+  useEffect(() => {
+    if (!repPath) { followedRef.current = null; return; }
+    if (followedRef.current === repPath) return;
+    followedRef.current = repPath;
+    openRepPath(repPath);
+  }, [repPath, openRepPath]);
+  const repPathTitle = (() => {
+    if (!repPath) return '';
+    const [, sec, v, sub] = repPath.split('/');
+    return titleFor(sec || 'system', v || 'dashboard', sub);
   })();
   // null = auto (follow viewport), true = user-collapsed; false acts as null.
   // Seeded from the local settings cache so a reload doesn't flash expanded
@@ -1194,6 +1226,12 @@ export function Dashboard() {
         {showDashboard && (
           <>
             <TopBar
+              assistChip={assistMode ? undefined : (
+                <AssistSessionChip
+                  viewingLabel={repPathTitle}
+                  onOpenViewing={() => { if (repPath) openRepPath(repPath); }}
+                />
+              )}
               hasSidebar={hasSidebar}
               compact={compact}
               compactLocked={viewportNarrow}
@@ -1373,6 +1411,7 @@ export function Dashboard() {
         {/* Global incoming-pair prompt, at the layout root so it lands on top
             of any section. Pair Remote stays in its own modal below. */}
         <IncomingPairModal />
+        {!assistMode && <IncomingAssistModal />}
         {/* Incoming phone→PC transfer toasts, active regardless of view. */}
         <TransferToasts />
         {/* Community-layout auto-apply announcements with Undo, active regardless of view. */}

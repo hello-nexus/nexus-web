@@ -253,7 +253,19 @@ function parseSafeRequestSegments(rawPath: string): string[] | null {
   return segments;
 }
 
+// The service opens every GET read except its own deny list and redacts
+// secrets, so the rep side treats any read as View and lets the service decide.
 export function matchAssistRouteCapability(
+  method: string,
+  rawPath: string,
+): AssistRouteClass | null {
+  const cls = matchDeclaredRouteCapability(method, rawPath);
+  const m = method.toUpperCase();
+  if ((m === 'GET' || m === 'HEAD') && cls !== 'Change' && parseSafeRequestSegments(rawPath) !== null) return 'View';
+  return cls;
+}
+
+function matchDeclaredRouteCapability(
   method: string,
   rawPath: string,
 ): AssistRouteClass | null {
@@ -311,6 +323,5 @@ export function isAssistRequestAllowedByCapabilities(
 
 export function isAssistTopicAllowedByCapabilities(topic: string): boolean {
   const trimmed = topic.trim().toLowerCase();
-  if (!trimmed) return false;
-  return getCompiledCapabilities().topics.has(trimmed);
+  return trimmed.length > 0;
 }
