@@ -1,0 +1,195 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import type { ClipboardHistoryItem, ClipboardHistoryPayload } from '../../../api/clipboardHistory';
+
+const fetchService = vi.fn();
+const authFetchWithStatus = vi.fn();
+const putService = vi.fn();
+const deleteService = vi.fn();
+const fetchServiceBlob = vi.fn();
+vi.mock('../../../api/service', () => ({
+  fetchService: (...a: unknown[]) => fetchService(...a),
+  authFetchWithStatus: (...a: unknown[]) => authFetchWithStatus(...a),
+  putService: (...a: unknown[]) => putService(...a),
+  deleteService: (...a: unknown[]) => deleteService(...a),
+  fetchServiceBlob: (...a: unknown[]) => fetchServiceBlob(...a),
+}));
+
+import { ClipboardWidget } from './ClipboardWidget';
+import { MultiplexContext, type MultiplexContextValue } from '../../../hooks/useMultiplexSocket';
+import type { PanelWidget } from '../../types';
+
+const widget: PanelWidget = { id: 'w1', type: 'clipboard', size: '4x4', col: 0, row: 0 };
+
+function answer(status: number, body: unknown) {
+  return { response: new Response(JSON.stringify(body), { status }), status };
+}
+
+const NOW = Date.now();
+const ago = (ms: number) => new Date(NOW - ms).toISOString();
+
+const textItem: ClipboardHistoryItem = { id: 'a', kind: 'text', copiedAt: ago(60_000), text: 'hello world', available: true };
+const imageItem: ClipboardHistoryItem = {
+  id: 'b', kind: 'image', copiedAt: ago(120_000), available: true, image: { width: 800, height: 600, tooLarge: false },
+};
+const filesItem: ClipboardHistoryItem = {
+  id: 'c', kind: 'files', copiedAt: ago(180_000), available: true,
+  files: [{ name: 'a.pdf', path: '/a.pdf', exists: true }, { name: 'b.pdf', path: '/b.pdf', exists: true }],
+};
+const missingItem: ClipboardHistoryItem = {
+  id: 'd', kind: 'files', copiedAt: ago(240_000), available: false,
+  files: [{ name: 'gone.zip', path: '/gone.zip', exists: false }],
+};
+
+function payload(items: ClipboardHistoryItem[], extra: Partial<ClipboardHistoryPayload> = {}): ClipboardHistoryPayload {
+  return { supported: true, paused: false, items, ...extra };
+}
+
+let topicListener: ((data: unknown) => void) | null = null;
+const multiplex = {
+  subscribe: (topic: string, cb: (data: unknown) => void) => { if (topic === 'clipboard-history') topicListener = cb; },
+  unsubscribe: () => { topicListener = null; },
+  connected: true,
+  transport: 'lan',
+  remoteDisabled: false,
+} as unknown as MultiplexContextValue;
+
+function Wrap({ children }: { children: ReactNode }) {
+  return <MultiplexContext.Provider value={multiplex}>{children}</MultiplexContext.Provider>;
+}
+
+async function renderWidget(initial: ClipboardHistoryPayload | null) {
+  fetchService.mockResolvedValue(initial);
+  render(<Wrap><ClipboardWidget widget={widget} /></Wrap>);
+  await act(async () => {});
+}
+
+function rowOf(text: string): HTMLElement {
+  return screen.getByText(text).closest('li') as HTMLElement;
+}
+
+describe('ClipboardWidget', () => {
+  beforeEach(() => {
+    topicListener = null;
+    fetchService.mockReset();
+    authFetchWithStatus.mockReset();
+    putService.mockReset();
+    deleteService.mockReset();
+    fetchServiceBlob.mockReset().mockResolvedValue(null);
+  });
+
+  it('loads the history and renders each kind in service order', async () => {
+    await renderWidget(payload([filesItem, textItem, imageItem]));
+    expect(fetchService).toHaveBeenCalledWith('/clipboard/history');
+    expect(screen.getByText('hello world')).toBeTruthy();
+    expect(screen.getByText('panel.widget.clipboard.imageSize')).toBeTruthy();
+    expect(screen.getByText('panel.widget.clipboard.filesMore')).toBeTruthy();
+    const order = screen.getAllByRole('listitem').map(li => li.textContent ?? '');
+    expect(order[0]).toContain('panel.widget.clipboard.filesMore');
+    expect(order[1]).toContain('hello world');
+  });
+
+  it('shows the not-supported state with no controls', async () => {
+    await renderWidget(payload([], { supported: false }));
+    expect(screen.getByText('panel.widget.clipboard.notSupported')).toBeTruthy();
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  it('shows the empty state and disables Clear all', async () => {
+    await renderWidget(payload([]));
+    expect(screen.getByText('panel.widget.clipboard.empty')).toBeTruthy();
+    expect((screen.getByText('panel.widget.clipboard.clear') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('shows a load failure when the first fetch returns nothing', async () => {
+    await renderWidget(null);
+    expect(screen.getByText('panel.widget.clipboard.loadFailed')).toBeTruthy();
+  });
+
+  it('renders an unavailable row dimmed with its reason and never copies it', async () => {
+    await renderWidget(payload([missingItem]));
+    const row = rowOf('gone.zip');
+    expect(row.getAttribute('data-unavailable')).toBe('true');
+    expect(within(row).getByText('panel.widget.clipboard.unavailable.files')).toBeTruthy();
+    fireEvent.click(within(row).getAllByRole('button')[0]);
+    expect(authFetchWithStatus).not.toHaveBeenCalled();
+  });
+
+  it('copies on tap, confirms inline and adopts the answer', async () => {
+    authFetchWithStatus.mockResolvedValue(answer(200, payload([imageItem, textItem])));
+    await renderWidget(payload([textItem, imageItem]));
+    const row = rowOf('hello world');
+    fireEvent.click(within(row).getAllByRole('button')[0]);
+    await waitFor(() => expect(authFetchWithStatus).toHaveBeenCalledWith('/clipboard/history/a/copy', { method: 'POST', body: {} }));
+    await waitFor(() => {
+      const active = rowOf('hello world').querySelector('[data-active="true"]');
+      expect(active?.textContent).toBe('panel.widget.clipboard.copied');
+    });
+    expect(screen.getAllByRole('listitem')[0].textContent).toContain('panel.widget.clipboard.imageSize');
+  });
+
+  it('maps a refused copy code to its own message, never the raw msg', async () => {
+    authFetchWithStatus.mockResolvedValue(answer(409, { error: 'tooLarge', msg: 'raw service text' }));
+    await renderWidget(payload([textItem]));
+    fireEvent.click(within(rowOf('hello world')).getAllByRole('button')[0]);
+    await waitFor(() => {
+      const active = rowOf('hello world').querySelector('[data-active="true"]');
+      expect(active?.textContent).toBe('panel.widget.clipboard.copyError.tooLarge');
+    });
+    expect(screen.queryByText('raw service text')).toBeNull();
+  });
+
+  it('shows an inline error when the copy is refused', async () => {
+    authFetchWithStatus.mockResolvedValue({ response: null, status: 0 });
+    await renderWidget(payload([textItem]));
+    fireEvent.click(within(rowOf('hello world')).getAllByRole('button')[0]);
+    await waitFor(() => {
+      const active = rowOf('hello world').querySelector('[data-active="true"]');
+      expect(active?.textContent).toBe('panel.widget.clipboard.copyFailed');
+    });
+  });
+
+  it('removes one item', async () => {
+    deleteService.mockResolvedValue(payload([imageItem]));
+    await renderWidget(payload([textItem, imageItem]));
+    fireEvent.click(within(rowOf('hello world')).getByLabelText('panel.widget.clipboard.remove'));
+    await waitFor(() => expect(deleteService).toHaveBeenCalledWith('/clipboard/history/a'));
+    await waitFor(() => expect(screen.queryByText('hello world')).toBeNull());
+  });
+
+  it('clears the whole history', async () => {
+    deleteService.mockResolvedValue(payload([]));
+    await renderWidget(payload([textItem]));
+    fireEvent.click(screen.getByText('panel.widget.clipboard.clear'));
+    await waitFor(() => expect(deleteService).toHaveBeenCalledWith('/clipboard/history'));
+    await waitFor(() => expect(screen.getByText('panel.widget.clipboard.empty')).toBeTruthy());
+  });
+
+  it('pauses through the toggle and reports a failed action inline', async () => {
+    putService.mockResolvedValueOnce(payload([textItem], { paused: true }));
+    await renderWidget(payload([textItem]));
+    const toggle = screen.getByRole('switch');
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle);
+    await waitFor(() => expect(putService).toHaveBeenCalledWith('/clipboard/history/paused', { paused: true }));
+    await waitFor(() => expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false'));
+
+    putService.mockResolvedValueOnce(null);
+    fireEvent.click(screen.getByRole('switch'));
+    await waitFor(() => expect(screen.getByText('panel.widget.clipboard.actionFailed')).toBeTruthy());
+  });
+
+  it('replaces the list from a pushed frame', async () => {
+    await renderWidget(payload([textItem]));
+    act(() => { topicListener?.(payload([imageItem])); });
+    expect(screen.queryByText('hello world')).toBeNull();
+    expect(screen.getByText('panel.widget.clipboard.imageSize')).toBeTruthy();
+  });
+
+  it('ignores a malformed frame', async () => {
+    await renderWidget(payload([textItem]));
+    act(() => { topicListener?.({ nope: true }); });
+    expect(screen.getByText('hello world')).toBeTruthy();
+  });
+});
