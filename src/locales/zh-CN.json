@@ -211,7 +211,7 @@
   "assist.host.code.expired": "此支持代码已过期。请生成新代码以继续。",
   "assist.host.code.expiresIn": "{time} 后过期",
   "assist.host.code.shareWarning": "仅在您主动发起的通话中分享此代码。",
-  "assist.host.consent.hint": "支持专员可以查看这台电脑上的 Nexus。连接前须经您批准。",
+  "assist.host.consent.hint": "支持专员可以查看这台电脑上的 Nexus 并下载其日志。连接前须经您批准。",
   "assist.host.error.approveFailed": "无法为此应用启用远程支持。",
   "assist.host.error.cancelFailed": "无法取消支持代码。",
   "assist.host.error.endFailed": "无法结束支持会话。",

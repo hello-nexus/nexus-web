@@ -211,7 +211,7 @@
   "assist.host.code.expired": "This support code has expired. Generate a new code to continue.",
   "assist.host.code.expiresIn": "Expires in {time}",
   "assist.host.code.shareWarning": "Only share this code on a call you started.",
-  "assist.host.consent.hint": "Your support specialist can view this PC's Nexus. You approve before they connect.",
+  "assist.host.consent.hint": "Your support specialist can view this PC's Nexus and download its logs. You approve before they connect.",
   "assist.host.error.approveFailed": "Could not enable remote support for this app.",
   "assist.host.error.cancelFailed": "Could not cancel the support code.",
   "assist.host.error.endFailed": "Could not end the support session.",

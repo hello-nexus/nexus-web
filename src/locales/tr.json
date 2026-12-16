@@ -211,7 +211,7 @@
   "assist.host.code.expired": "Bu destek kodunun süresi doldu. Devam etmek için yeni bir kod oluşturun.",
   "assist.host.code.expiresIn": "{time} içinde süresi dolacak",
   "assist.host.code.shareWarning": "Bu kodu yalnızca sizin başlattığınız bir aramada paylaşın.",
-  "assist.host.consent.hint": "Destek uzmanınız bu bilgisayardaki Nexus'u görüntüleyebilir. Bağlanmadan önce siz onaylarsınız.",
+  "assist.host.consent.hint": "Destek uzmanınız bu bilgisayardaki Nexus'u görüntüleyebilir ve günlüklerini indirebilir. Bağlanmadan önce siz onaylarsınız.",
   "assist.host.error.approveFailed": "Bu uygulama için uzaktan destek etkinleştirilemedi.",
   "assist.host.error.cancelFailed": "Destek kodu iptal edilemedi.",
   "assist.host.error.endFailed": "Destek oturumu sonlandırılamadı.",

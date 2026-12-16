@@ -211,7 +211,7 @@
   "assist.host.code.expired": "Ce code d'assistance a expiré. Générez un nouveau code pour continuer.",
   "assist.host.code.expiresIn": "Expire dans {time}",
   "assist.host.code.shareWarning": "Ne partagez ce code que lors d'un appel que vous avez initié.",
-  "assist.host.consent.hint": "Votre spécialiste du support pourra voir Nexus sur ce PC. Vous approuvez avant qu'il se connecte.",
+  "assist.host.consent.hint": "Votre spécialiste du support pourra voir Nexus sur ce PC et télécharger ses journaux. Vous approuvez avant qu'il se connecte.",
   "assist.host.error.approveFailed": "Impossible d'activer l'assistance à distance pour cette application.",
   "assist.host.error.cancelFailed": "Impossible d'annuler le code d'assistance.",
   "assist.host.error.endFailed": "Impossible de terminer la session d'assistance.",

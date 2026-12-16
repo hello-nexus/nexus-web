@@ -211,7 +211,7 @@
   "assist.host.code.expired": "이 지원 코드가 만료되었습니다. 계속하려면 새 코드를 생성하세요.",
   "assist.host.code.expiresIn": "{time} 후 만료",
   "assist.host.code.shareWarning": "직접 건 통화에서만 이 코드를 공유하세요.",
-  "assist.host.consent.hint": "지원 담당자가 이 PC의 Nexus를 볼 수 있습니다. 연결하기 전에 직접 승인합니다.",
+  "assist.host.consent.hint": "지원 담당자가 이 PC의 Nexus를 보고 로그를 다운로드할 수 있습니다. 연결하기 전에 직접 승인합니다.",
   "assist.host.error.approveFailed": "이 앱의 원격 지원을 활성화할 수 없습니다.",
   "assist.host.error.cancelFailed": "지원 코드를 취소할 수 없습니다.",
   "assist.host.error.endFailed": "지원 세션을 종료할 수 없습니다.",

@@ -211,7 +211,7 @@
   "assist.host.code.expired": "Questo codice di supporto è scaduto. Genera un nuovo codice per continuare.",
   "assist.host.code.expiresIn": "Scade tra {time}",
   "assist.host.code.shareWarning": "Condividi questo codice solo durante una chiamata avviata da te.",
-  "assist.host.consent.hint": "Lo specialista dell'assistenza potrà vedere Nexus su questo PC. Approvi tu prima che si connetta.",
+  "assist.host.consent.hint": "Lo specialista dell'assistenza potrà vedere Nexus su questo PC e scaricarne i log. Approvi tu prima che si connetta.",
   "assist.host.error.approveFailed": "Impossibile abilitare l'assistenza remota per questa app.",
   "assist.host.error.cancelFailed": "Impossibile annullare il codice di supporto.",
   "assist.host.error.endFailed": "Impossibile terminare la sessione di supporto.",

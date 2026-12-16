@@ -211,7 +211,7 @@
   "assist.host.code.expired": "Platnost tohoto kódu podpory vypršela. Pro pokračování vygenerujte nový kód.",
   "assist.host.code.expiresIn": "Vyprší za {time}",
   "assist.host.code.shareWarning": "Tento kód sdílejte jen během hovoru, který jste sami zahájili.",
-  "assist.host.consent.hint": "Specialista podpory uvidí Nexus na tomto počítači. Před připojením to schválíte vy.",
+  "assist.host.consent.hint": "Specialista podpory uvidí Nexus na tomto počítači a stáhne jeho protokoly. Před připojením to schválíte vy.",
   "assist.host.error.approveFailed": "Nepodařilo se povolit vzdálenou podporu pro tuto aplikaci.",
   "assist.host.error.cancelFailed": "Nepodařilo se zrušit kód podpory.",
   "assist.host.error.endFailed": "Nepodařilo se ukončit relaci podpory.",

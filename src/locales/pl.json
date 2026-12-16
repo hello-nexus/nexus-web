@@ -211,7 +211,7 @@
   "assist.host.code.expired": "Ten kod pomocy wygasł. Wygeneruj nowy kod, aby kontynuować.",
   "assist.host.code.expiresIn": "Wygasa za {time}",
   "assist.host.code.shareWarning": "Udostępniaj ten kod tylko podczas rozmowy, którą sam rozpocząłeś.",
-  "assist.host.consent.hint": "Specjalista pomocy technicznej zobaczy Nexus na tym komputerze. Zatwierdzasz to przed połączeniem.",
+  "assist.host.consent.hint": "Specjalista pomocy technicznej zobaczy Nexus na tym komputerze i pobierze jego dzienniki. Zatwierdzasz to przed połączeniem.",
   "assist.host.error.approveFailed": "Nie udało się włączyć pomocy zdalnej dla tej aplikacji.",
   "assist.host.error.cancelFailed": "Nie udało się anulować kodu pomocy.",
   "assist.host.error.endFailed": "Nie udało się zakończyć sesji pomocy.",

@@ -211,7 +211,7 @@
   "assist.host.code.expired": "Chest codiç di assistence al è scjadût. Gjenere un gnûf codiç par continuâ.",
   "assist.host.code.expiresIn": "Al scjât in {time}",
   "assist.host.code.shareWarning": "Condivît chest codiç dome intune clamade che tu âs scomençât tu.",
-  "assist.host.consent.hint": "Il to specialist di assistence al podarà viodi Nexus su chest PC. Tu aprovis prime che si conetti.",
+  "assist.host.consent.hint": "Il to specialist di assistence al podarà viodi Nexus su chest PC e discjariâ i siei regjistris. Tu aprovis prime che si conetti.",
   "assist.host.error.approveFailed": "Impussibil abilitâ la assistence remote par cheste aplicazion.",
   "assist.host.error.cancelFailed": "Impussibil anulâ il codiç di assistence.",
   "assist.host.error.endFailed": "Impussibil sierâ la session di assistence.",

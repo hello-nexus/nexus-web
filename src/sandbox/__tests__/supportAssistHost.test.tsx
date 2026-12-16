@@ -68,7 +68,7 @@ function trustedClick(el: Element, opts: { detail?: number } = {}): void {
 }
 
 /** Clicks the code button with a trusted click and flushes the offer request. */
-async function clickShowCodeAndConfirm(label = 'Get a support code'): Promise<void> {
+async function clickCodeButton(label = 'Get a support code'): Promise<void> {
   await act(async () => {
     trustedClick(screen.getByRole('button', { name: label }));
     await vi.advanceTimersByTimeAsync(0);
@@ -250,15 +250,15 @@ describe('ui-support-assist contract and host renderer', () => {
 
     const { container } = renderHost();
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    const showCodeBtn = screen.getByRole('button', { name: 'Turn off remote support' });
-    showCodeBtn.focus();
+    const turnOffBtn = screen.getByRole('button', { name: 'Turn off remote support' });
+    turnOffBtn.focus();
 
     // Untrusted synthetic click is rejected.
-    fireEvent.click(showCodeBtn);
+    fireEvent.click(turnOffBtn);
     expect(document.querySelector('dialog[data-assist-top-layer-dialog="true"]')).toBeNull();
 
     // Real trusted click opens native <dialog> via showModal(), portaled to document.body outside sandbox root.
-    trustedClick(showCodeBtn);
+    trustedClick(turnOffBtn);
     const dialog = document.querySelector<HTMLDialogElement>('dialog[data-assist-top-layer-dialog="true"]');
     expect(dialog).not.toBeNull();
     expect(showModalSpy).toHaveBeenCalledTimes(1);
@@ -311,7 +311,7 @@ describe('ui-support-assist contract and host renderer', () => {
     fireEvent.keyDown(dialog!, { key: 'Escape' });
     expect(document.querySelector('dialog[data-assist-top-layer-dialog="true"]')).toBeNull();
     expect(isAssistDialogOpen()).toBe(false);
-    expect(document.activeElement).toBe(showCodeBtn);
+    expect(document.activeElement).toBe(turnOffBtn);
   });
 
   it('top-layer exclusivity: blocks app ui-confirm, ui-youtube fullscreen, and ui-select while assist dialog is open, and closes if another modal dialog opens', async () => {
@@ -451,7 +451,7 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(ancestorClick).not.toHaveBeenCalled();
   });
 
-  it('first-use consent screen makes zero offer/status calls before user confirms top-layer dialog, approves once then opens offer with consentVersion, and emits only coarse state', async () => {
+  it('first-use consent screen makes zero offer/status calls before the user clicks, approves once then opens offer with consentVersion, and emits only coarse state', async () => {
     vi.useFakeTimers();
     const events: unknown[] = [];
     authFetchSpy.mockImplementation(async (path, opts) => {
@@ -499,11 +499,11 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(document.body.textContent).not.toContain(SUPPORT_ASSIST_CONSENT_VERSION);
     expect(screen.queryByText(/Never: firmware/i)).toBeNull();
 
-    expect(screen.getByText("Your support specialist can view this PC's Nexus. You approve before they connect.")).toBeTruthy();
+    expect(screen.getByText("Your support specialist can view this PC's Nexus and download its logs. You approve before they connect.")).toBeTruthy();
     expect(screen.getAllByRole('button').map((x) => x.textContent)).toEqual(['Get a support code']);
     expect(document.querySelector('dialog[data-assist-top-layer-dialog="true"]')).toBeNull();
 
-    await clickShowCodeAndConfirm();
+    await clickCodeButton();
 
     expect(screen.getByTestId('support-assist-code').textContent).toBe('1234 567 890');
 
@@ -520,7 +520,7 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(JSON.stringify(events)).not.toContain('567');
   });
 
-  it('already-approved app opens offer without calling approve again, counts down to expiry, and supports New code (via top-layer dialog) and Cancel', async () => {
+  it('already-approved app opens offer without calling approve again, counts down to expiry, and supports New code and Cancel', async () => {
     vi.useFakeTimers();
     const events: unknown[] = [];
     let offerState: 'off' | 'offer_open' = 'off';
@@ -580,7 +580,7 @@ describe('ui-support-assist contract and host renderer', () => {
 
     renderHost({ onStateChange: (s) => events.push(s) });
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    await clickShowCodeAndConfirm();
+    await clickCodeButton();
     expect(screen.getByTestId('support-assist-code').textContent).toBe('9999 111 222');
 
     expect(authFetchSpy.mock.calls.some(([p]) => p.includes('/approve'))).toBe(false);
@@ -593,7 +593,7 @@ describe('ui-support-assist contract and host renderer', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
     expect(screen.getByText(/This support code has expired/i)).toBeTruthy();
 
-    await clickShowCodeAndConfirm('New code');
+    await clickCodeButton('New code');
     expect(screen.getByTestId('support-assist-code').textContent).toBe('9999 111 222');
 
     await act(async () => {
@@ -929,8 +929,9 @@ describe('ui-support-assist contract and host renderer', () => {
     });
     const r1 = renderHost();
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    await clickShowCodeAndConfirm();
+    await clickCodeButton();
     expect(screen.getByText('Approval refused by service.')).toBeTruthy();
+    expect(authFetchSpy.mock.calls.some(([path]) => path === '/assist/offers')).toBe(false);
     r1.unmount();
 
     // 2. Failed offer + integrityCompromised warning + failed revoke.
@@ -955,7 +956,7 @@ describe('ui-support-assist contract and host renderer', () => {
     const r2 = renderHost();
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByText(/integrity issue/i)).toBeTruthy();
-    await clickShowCodeAndConfirm();
+    await clickCodeButton();
     expect(screen.getByText('Directory unavailable.')).toBeTruthy();
 
     trustedClick(screen.getByRole('button', { name: 'Turn off remote support' }));
@@ -1153,7 +1154,7 @@ describe('ui-support-assist contract and host renderer', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByText('Get help from iBUYPOWER')).toBeTruthy();
     expect(screen.queryByText(/ForgedBrand/)).toBeNull();
-    await clickShowCodeAndConfirm();
+    await clickCodeButton();
     expect(screen.getByTestId('support-assist-code').textContent).toBe('4444 555 666');
     expect(receivedEvents).toEqual(['code_shown']);
     expect(onGesture).not.toHaveBeenCalled();
@@ -1311,6 +1312,8 @@ describe('ui-support-assist contract and host renderer', () => {
     const rows = screen.getAllByTestId('support-assist-receipt');
     expect(rows).toHaveLength(5);
     const text = rows.map((r) => r.textContent ?? '').join('|');
+    expect(rows[0].textContent).toMatch(/2023/);
+    expect(rows[0].textContent).toMatch(/\d:\d{2}/);
     expect(text).toContain('12 min');
     expect(text).toContain('Cancelled');
     expect(text).toContain('5 min, Timed out');
@@ -1323,10 +1326,104 @@ describe('ui-support-assist contract and host renderer', () => {
   it('confirmation dialog surface reuses the shared ConfirmModal card styling (opaque theme background)', () => {
     const tsx = readFileSync(resolve(__dirname, '../ui/AssistTopLayerDialog.tsx'), 'utf8');
     expect(tsx).toContain('<div className={modal.modal}>');
+    const hostScss = readFileSync(resolve(__dirname, '../ui/SupportAssistHost.module.scss'), 'utf8');
+    const definedTokens = readFileSync(resolve(__dirname, '../../styles/variables.scss'), 'utf8');
+    for (const name of new Set([...hostScss.matchAll(/var\((--bg-[a-z-]+)/g)].map((m) => m[1]))) {
+      expect(definedTokens, `${name} must be defined`).toMatch(new RegExp(`${name}:`));
+    }
     const card = /\.modal \{([^}]*)\}/.exec(readFileSync(resolve(__dirname, '../../components/common/ConfirmModal/ConfirmModal.module.scss'), 'utf8'))![1];
     expect(card).toContain('background: var(--backdrop-base)');
     const tokens = readFileSync(resolve(__dirname, '../../styles/variables.scss'), 'utf8');
     expect(tokens).toMatch(/--backdrop-base:/);
     expect(readFileSync(resolve(__dirname, '../ui/AssistTopLayerDialog.module.scss'), 'utf8')).not.toContain('--bg-elev)');
+  });
+
+  it('untrusted clicks on Get a support code and New code make zero POSTs', async () => {
+    vi.useFakeTimers();
+    let approved = false;
+    authFetchSpy.mockImplementation(async (path) => {
+      if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
+        return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved, directoryListed: true, brandName: 'iBUYPOWER' }), status: 200 };
+      }
+      if (path === '/assist/status') {
+        return { response: jsonResponse({ state: approved ? 'offer_open' : 'off', displayCode: '1111 222 333', offerRemainingSeconds: 500, elapsedSeconds: 0, remainingSessionSeconds: 0, mode: 'view_only', canExtend: false, extended: false }), status: 200 };
+      }
+      if (path === '/assist/receipts') {
+        return { response: jsonResponse({ receipts: [], integrityCompromised: false }), status: 200 };
+      }
+      return { response: jsonResponse({ ok: false }, 404), status: 404 };
+    });
+    const posts = () => authFetchSpy.mock.calls.filter(([, opts]) => opts?.method === 'POST');
+
+    const r1 = renderHost();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Get a support code' }));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(posts()).toHaveLength(0);
+    r1.unmount();
+
+    approved = true;
+    renderHost();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'New code' }));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(posts()).toHaveLength(0);
+  });
+
+  it('New code cancels first, and a poll started before it cannot wipe the new code', async () => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+    let statusCalls = 0;
+    let releaseStale: (() => void) | null = null;
+    const statusBody = (state: string, code: string | null) => jsonResponse({
+      state, displayCode: code, offerRemainingSeconds: code ? 500 : 0, elapsedSeconds: 0, remainingSessionSeconds: 0, mode: 'view_only', canExtend: false, extended: false,
+    });
+    authFetchSpy.mockImplementation(async (path, opts) => {
+      if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
+        return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: true, directoryListed: true, brandName: 'iBUYPOWER' }), status: 200 };
+      }
+      if (path === '/assist/status') {
+        statusCalls += 1;
+        if (statusCalls === 1) return { response: statusBody('offer_open', '1111 111 111'), status: 200 };
+        if (statusCalls === 2) {
+          await new Promise<void>((resolve) => { releaseStale = resolve; });
+          return { response: statusBody('off', null), status: 200 };
+        }
+        return { response: statusBody('offer_open', '2222 222 222'), status: 200 };
+      }
+      if (path === '/assist/receipts') {
+        return { response: jsonResponse({ receipts: [], integrityCompromised: false }), status: 200 };
+      }
+      if (path === '/assist/offers/cancel' && opts?.method === 'POST') {
+        calls.push('cancel');
+        return { response: jsonResponse({ ok: true }), status: 200 };
+      }
+      if (path === '/assist/offers' && opts?.method === 'POST') {
+        calls.push('offer');
+        return { response: jsonResponse({ ok: true, displayCode: '2222 222 222', offerTtlSeconds: 500, offerRemainingSeconds: 500 }), status: 200 };
+      }
+      return { response: jsonResponse({ ok: false }, 404), status: 404 };
+    });
+
+    renderHost();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByTestId('support-assist-code').textContent).toBe('1111 111 111');
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(statusCalls).toBe(2);
+
+    await clickCodeButton('New code');
+    expect(calls).toEqual(['cancel', 'offer']);
+    expect(screen.getByTestId('support-assist-code').textContent).toBe('2222 222 222');
+
+    await act(async () => {
+      releaseStale?.();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByTestId('support-assist-code').textContent).toBe('2222 222 222');
   });
 });

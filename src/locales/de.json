@@ -211,7 +211,7 @@
   "assist.host.code.expired": "Dieser Support-Code ist abgelaufen. Erzeugen Sie einen neuen Code, um fortzufahren.",
   "assist.host.code.expiresIn": "Läuft in {time} ab",
   "assist.host.code.shareWarning": "Geben Sie diesen Code nur in einem Anruf weiter, den Sie selbst gestartet haben.",
-  "assist.host.consent.hint": "Ihr Support-Mitarbeiter kann Nexus auf diesem PC einsehen. Sie geben die Verbindung vorher frei.",
+  "assist.host.consent.hint": "Ihr Support-Mitarbeiter kann Nexus auf diesem PC einsehen und dessen Protokolle herunterladen. Sie geben die Verbindung vorher frei.",
   "assist.host.error.approveFailed": "Fernsupport konnte für diese App nicht aktiviert werden.",
   "assist.host.error.cancelFailed": "Support-Code konnte nicht abgebrochen werden.",
   "assist.host.error.endFailed": "Support-Sitzung konnte nicht beendet werden.",

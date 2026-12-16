@@ -211,7 +211,7 @@
   "assist.host.code.expired": "このサポートコードは期限切れです。続行するには新しいコードを生成してください。",
   "assist.host.code.expiresIn": "有効期限: {time}",
   "assist.host.code.shareWarning": "このコードは、ご自身で発信した通話でのみ共有してください。",
-  "assist.host.consent.hint": "サポート担当者はこのPCのNexusを確認できます。接続前にあなたが承認します。",
+  "assist.host.consent.hint": "サポート担当者はこのPCのNexusを確認し、そのログをダウンロードできます。接続前にあなたが承認します。",
   "assist.host.error.approveFailed": "このアプリのリモートサポートを有効にできませんでした。",
   "assist.host.error.cancelFailed": "サポートコードをキャンセルできませんでした。",
   "assist.host.error.endFailed": "サポートセッションを終了できませんでした。",
