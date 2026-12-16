@@ -1,17 +1,10 @@
-// Typed API client for assist.hellonexus.com (AssistController + AssistPasskeyController).
+// Typed API client for assist.hellonexus.com (AssistController).
 // Uses the rep's Nexus account Bearer JWT + HttpOnly nexus_assist_session cookie
 // (credentials: 'include') + X-Nexus-Assist: 1 CSRF header on mutations.
 
 import { getDirectAccessToken } from '../../api/directApiBackend';
 import { computeTabCode } from '../crypto/transcript';
 import { hexToBytes, isCanonicalHex64, isLocator4 } from '../shared/encoding';
-import {
-  runWebAuthnAuthentication,
-  type WebAuthnAuthenticationOptionsJSON,
-  type WebAuthnAuthenticationResponseJSON,
-  type WebAuthnRegistrationOptionsJSON,
-  type WebAuthnRegistrationResponseJSON,
-} from '../shared/webauthn';
 
 const DEFAULT_API = 'https://api.hellonexus.com';
 
@@ -21,23 +14,7 @@ export function getAssistApiBase(): string {
 
 export const ASSIST_CSRF_HEADER = 'X-Nexus-Assist';
 export const ASSIST_CSRF_HEADER_VALUE = '1';
-export const ASSIST_STEP_UP_HEADER = 'X-Assist-Step-Up-Assertion';
 
-export const ASSIST_ACTIONS = {
-  sessionCreate: 'session.create',
-  passkeyRegister: 'passkey.register',
-  passkeyRevoke: 'passkey.revoke',
-  repInvite: 'rep.invite',
-  repEnrollmentLink: 'rep.enrollment_link',
-  repApprove: 'rep.approve',
-  repSuspend: 'rep.suspend',
-  deviceApproveConflict: 'device.approve_conflict',
-  deviceRejectConflict: 'device.reject_conflict',
-  deviceBlock: 'device.block',
-  sessionRevoke: 'session.revoke',
-} as const;
-
-export type AssistAction = (typeof ASSIST_ACTIONS)[keyof typeof ASSIST_ACTIONS];
 export type AssistRepRole = 'owner' | 'admin' | 'supervisor' | 'specialist' | 'auditor';
 export type AssistRepStatus = 'invited' | 'approved' | 'suspended';
 export type AssistDeviceEnrollmentStatus =
@@ -127,47 +104,8 @@ export interface AuditChainVerification {
   reason?: string;
 }
 
-export interface PublicPasskeySummary {
-  id: string;
-  credentialId: string;
-  deviceType: string;
-  backedUp: boolean;
-  label: string | null;
-  lastUsedAt: string | null;
-  createdAt: string;
-}
-
-export interface BeginPasskeyRegistrationResponse {
-  challengeId: string;
-  options: WebAuthnRegistrationOptionsJSON;
-}
-
-export interface BeginPasskeyAssertionResponse {
-  challengeId: string;
-  action: AssistAction;
-  options: WebAuthnAuthenticationOptionsJSON;
-}
-
-export type FinishPasskeyAssertionResponse =
-  | {
-      kind: 'session';
-      sessionId: string;
-      passkeyId: string;
-      verifiedAt: string;
-      expiresAt: string;
-    }
-  | {
-      kind: 'step_up';
-      assertionToken: string;
-      action: AssistAction;
-      passkeyId: string;
-      verifiedAt: string;
-      expiresAt: string;
-    };
-
 export interface BeginClaimChallengeResponse {
   challenge_id: string;
-  webauthn_options: WebAuthnAuthenticationOptionsJSON;
   locator_4: string;
   brand_name: string;
   console_key_fp: string;
@@ -198,21 +136,17 @@ export interface RepApiClientDeps {
   baseUrl?: string;
   fetchImpl?: typeof fetch;
   getToken?: () => Promise<string | null>;
-  runAssertion?: (
-    options: WebAuthnAuthenticationOptionsJSON,
-  ) => Promise<WebAuthnAuthenticationResponseJSON>;
 }
 
 export function createRepApiClient(deps: RepApiClientDeps = {}) {
   const baseUrl = (deps.baseUrl ?? getAssistApiBase()).replace(/\/+$/, '');
   const fetchImpl = deps.fetchImpl ?? fetch;
   const getToken = deps.getToken ?? getDirectAccessToken;
-  const runAssertion = deps.runAssertion ?? runWebAuthnAuthentication;
 
   async function request<T>(
     method: 'GET' | 'POST' | 'DELETE',
     path: string,
-    opts?: { body?: unknown; stepUpAssertion?: string },
+    opts?: { body?: unknown },
   ): Promise<T> {
     const token = await getToken();
     if (!token) {
@@ -226,9 +160,6 @@ export function createRepApiClient(deps: RepApiClientDeps = {}) {
     }
     if (opts?.body !== undefined) {
       headers['Content-Type'] = 'application/json';
-    }
-    if (opts?.stepUpAssertion) {
-      headers[ASSIST_STEP_UP_HEADER] = opts.stepUpAssertion;
     }
 
     const res = await fetchImpl(`${baseUrl}${path}`, {
@@ -259,97 +190,7 @@ export function createRepApiClient(deps: RepApiClientDeps = {}) {
     return (await res.json()) as T;
   }
 
-  async function obtainStepUpToken(
-    action: AssistAction,
-    params: Record<string, unknown>,
-  ): Promise<string> {
-    const begin = await request<BeginPasskeyAssertionResponse>(
-      'POST',
-      '/assist/passkeys/assert/options',
-      { body: { action, params } },
-    );
-    const assertion = await runAssertion(begin.options);
-    const verified = await request<FinishPasskeyAssertionResponse>(
-      'POST',
-      '/assist/passkeys/assert/verify',
-      { body: { challengeId: begin.challengeId, response: assertion } },
-    );
-    if (verified.kind !== 'step_up' || !verified.assertionToken) {
-      throw new RepApiError(401, 'Expected step-up assertion token');
-    }
-    return verified.assertionToken;
-  }
-
   return {
-    // --- Passkeys & Assist Step-Up Session ---
-    listPasskeys(): Promise<PublicPasskeySummary[]> {
-      return request('GET', '/assist/passkeys');
-    },
-
-    beginPasskeyRegistration(
-      enrollmentToken?: string,
-      stepUpAssertion?: string,
-    ): Promise<BeginPasskeyRegistrationResponse> {
-      return request('POST', '/assist/passkeys/register/options', {
-        body: enrollmentToken ? { enrollmentToken } : {},
-        stepUpAssertion,
-      });
-    },
-
-    finishPasskeyRegistration(params: {
-      challengeId: string;
-      response: WebAuthnRegistrationResponseJSON;
-      label?: string;
-      enrollmentToken?: string;
-    }): Promise<PublicPasskeySummary> {
-      return request('POST', '/assist/passkeys/register/verify', { body: params });
-    },
-
-    beginPasskeyAssertion(
-      action: AssistAction,
-      params: Record<string, unknown> = {},
-    ): Promise<BeginPasskeyAssertionResponse> {
-      return request('POST', '/assist/passkeys/assert/options', {
-        body: { action, params },
-      });
-    },
-
-    finishPasskeyAssertion(
-      challengeId: string,
-      response: WebAuthnAuthenticationResponseJSON,
-    ): Promise<FinishPasskeyAssertionResponse> {
-      return request('POST', '/assist/passkeys/assert/verify', {
-        body: { challengeId, response },
-      });
-    },
-
-    async createAssistSessionWithPasskey(): Promise<FinishPasskeyAssertionResponse> {
-      const begin = await request<BeginPasskeyAssertionResponse>(
-        'POST',
-        '/assist/passkeys/assert/options',
-        { body: { action: ASSIST_ACTIONS.sessionCreate, params: {} } },
-      );
-      const assertion = await runAssertion(begin.options);
-      return request<FinishPasskeyAssertionResponse>(
-        'POST',
-        '/assist/passkeys/assert/verify',
-        { body: { challengeId: begin.challengeId, response: assertion } },
-      );
-    },
-
-    logoutAssistSession(): Promise<{ ok?: boolean }> {
-      return request('POST', '/assist/passkeys/session/logout', { body: {} });
-    },
-
-    async revokePasskey(passkeyId: string): Promise<{ ok?: boolean }> {
-      const stepUp = await obtainStepUpToken(ASSIST_ACTIONS.passkeyRevoke, { passkeyId });
-      return request('DELETE', `/assist/passkeys/${encodeURIComponent(passkeyId)}`, {
-        stepUpAssertion: stepUp,
-      });
-    },
-
-    obtainStepUpToken,
-
     // --- Claim Ceremony (Spec Section 3.4 step 2) ---
     async beginClaimChallenge(
       locator4: string,
@@ -380,7 +221,7 @@ export function createRepApiClient(deps: RepApiClientDeps = {}) {
       }
       // Spec Section 3.4 step 2: assist.hellonexus.com MUST recompute tab_code
       // locally from (entered bind_id, returned console_key_fp) and verify it
-      // equals server-returned tab_code BEFORE launching WebAuthn.
+      // equals server-returned tab_code BEFORE claiming.
       const localTabCode = await computeTabCode(cleanBindId, hexToBytes(resp.console_key_fp));
       if (localTabCode !== resp.tab_code) {
         throw new RepApiError(
@@ -398,10 +239,6 @@ export function createRepApiClient(deps: RepApiClientDeps = {}) {
       });
     },
 
-    startAssistSession(): Promise<FinishPasskeyAssertionResponse> {
-      return request('POST', '/assist/passkeys/session/start', { body: {} });
-    },
-
     cancelClaimedSession(sessionId: string): Promise<{ status: 'ended' }> {
       return request('POST', `/assist/sessions/${encodeURIComponent(sessionId)}/cancel`, {
         body: {},
@@ -410,13 +247,8 @@ export function createRepApiClient(deps: RepApiClientDeps = {}) {
 
     async revokeSession(sessionId: string, reason?: string): Promise<{ status: 'ended' }> {
       const normalizedReason = reason?.trim() || 'supervisor_revoked';
-      const stepUp = await obtainStepUpToken(ASSIST_ACTIONS.sessionRevoke, {
-        sessionId,
-        reason: normalizedReason,
-      });
       return request('POST', `/assist/sessions/${encodeURIComponent(sessionId)}/revoke`, {
         body: { reason: normalizedReason },
-        stepUpAssertion: stepUp,
       });
     },
 
@@ -430,38 +262,27 @@ export function createRepApiClient(deps: RepApiClientDeps = {}) {
     },
 
     async inviteRep(accountId: string, role: AssistRepRole): Promise<InviteRepResult> {
-      const stepUp = await obtainStepUpToken(ASSIST_ACTIONS.repInvite, { accountId, role });
       return request('POST', '/assist/reps/invite', {
         body: { accountId, role },
-        stepUpAssertion: stepUp,
       });
     },
 
     async issueEnrollmentLink(membershipId: string): Promise<EnrollmentLinkResult> {
-      const stepUp = await obtainStepUpToken(ASSIST_ACTIONS.repEnrollmentLink, { membershipId });
       return request('POST', `/assist/reps/${encodeURIComponent(membershipId)}/enrollment-link`, {
         body: {},
-        stepUpAssertion: stepUp,
       });
     },
 
     async approveRep(membershipId: string): Promise<AssistRepMembership> {
-      const stepUp = await obtainStepUpToken(ASSIST_ACTIONS.repApprove, { membershipId });
       return request('POST', `/assist/reps/${encodeURIComponent(membershipId)}/approve`, {
         body: {},
-        stepUpAssertion: stepUp,
       });
     },
 
     async suspendRep(membershipId: string, reason?: string): Promise<AssistRepMembership> {
       const trimmedReason = reason?.trim() || null;
-      const stepUp = await obtainStepUpToken(ASSIST_ACTIONS.repSuspend, {
-        membershipId,
-        reason: trimmedReason,
-      });
       return request('POST', `/assist/reps/${encodeURIComponent(membershipId)}/suspend`, {
         body: trimmedReason ? { reason: trimmedReason } : {},
-        stepUpAssertion: stepUp,
       });
     },
 
@@ -480,26 +301,20 @@ export function createRepApiClient(deps: RepApiClientDeps = {}) {
     },
 
     async approveDeviceConflict(deviceId: string): Promise<AssistDevice> {
-      const stepUp = await obtainStepUpToken(ASSIST_ACTIONS.deviceApproveConflict, { deviceId });
       return request('POST', `/assist/devices/${encodeURIComponent(deviceId)}/approve-conflict`, {
         body: {},
-        stepUpAssertion: stepUp,
       });
     },
 
     async rejectDeviceConflict(deviceId: string): Promise<AssistDevice> {
-      const stepUp = await obtainStepUpToken(ASSIST_ACTIONS.deviceRejectConflict, { deviceId });
       return request('POST', `/assist/devices/${encodeURIComponent(deviceId)}/reject-conflict`, {
         body: {},
-        stepUpAssertion: stepUp,
       });
     },
 
     async blockDevice(deviceId: string): Promise<AssistDevice> {
-      const stepUp = await obtainStepUpToken(ASSIST_ACTIONS.deviceBlock, { deviceId });
       return request('POST', `/assist/devices/${encodeURIComponent(deviceId)}/block`, {
         body: {},
-        stepUpAssertion: stepUp,
       });
     },
 

@@ -4,16 +4,13 @@ import { Notice } from '../../components/common/Notice/Notice';
 import { TextInput } from '../../components/common/TextInput/TextInput';
 import { useTranslation } from '../../lib/i18n';
 import { sanitizeDisplayText } from '../shared/encoding';
-import { runWebAuthnRegistration } from '../shared/webauthn';
 import {
-  ASSIST_ACTIONS,
   type AssistAuditEvent,
   type AssistDevice,
   type AssistDeviceEnrollmentStatus,
   type AssistRepMembership,
   type AssistRepRole,
   type AuditChainVerification,
-  type PublicPasskeySummary,
   type RepApiClient,
 } from './repApi';
 import styles from './RepApp.module.scss';
@@ -598,114 +595,6 @@ export function AuditTab({ api }: { api: RepApiClient }) {
             ))}
           </div>
         )}
-      </section>
-    </div>
-  );
-}
-
-export function PasskeysTab({
-  api,
-  accountId,
-  passkeys,
-  onPasskeysChanged,
-}: {
-  api: RepApiClient;
-  accountId: string;
-  passkeys: PublicPasskeySummary[];
-  onPasskeysChanged: () => Promise<void>;
-}) {
-  const { t } = useTranslation();
-  const [label, setLabel] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-
-  const handleAddPasskey = async () => {
-    setLoading(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const stepUp = await api.obtainStepUpToken(ASSIST_ACTIONS.passkeyRegister, {
-        accountId,
-      });
-      const begin = await api.beginPasskeyRegistration(undefined, stepUp);
-      const regResp = await runWebAuthnRegistration(begin.options);
-      await api.finishPasskeyRegistration({
-        challengeId: begin.challengeId,
-        response: regResp,
-        label: label.trim() || undefined,
-      });
-      setLabel('');
-      setNotice(t('assist.rep.passkey.registered'));
-      await onPasskeysChanged();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleRevoke = async (id: string) => {
-    setLoading(true);
-    setError(null);
-    setNotice(null);
-    try {
-      await api.revokePasskey(id);
-      setNotice(t('assist.rep.passkey.revoked'));
-      await onPasskeysChanged();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className={styles.list}>
-      {error && (
-        <Notice tone="critical" role="alert">
-          {error}
-        </Notice>
-      )}
-      {notice && (
-        <Notice tone="info" role="status">
-          {notice}
-        </Notice>
-      )}
-
-      <section className={styles.card}>
-        <h2 className={styles.sectionTitle}>{t('assist.rep.passkey.manageHeading')}</h2>
-        <div className={styles.row}>
-          <TextInput
-            value={label}
-            ariaLabel={t('assist.rep.passkey.labelPlaceholder')}
-            placeholder={t('assist.rep.passkey.labelPlaceholder')}
-            onInput={setLabel}
-          />
-          <Button type="button" tone="accent" loading={loading} onClick={() => void handleAddPasskey()}>
-            {t('assist.rep.passkey.addButton')}
-          </Button>
-        </div>
-
-        <div className={styles.list}>
-          {passkeys.map((pk) => (
-            <div key={pk.id} className={styles.listItem}>
-              <div className={styles.listItemHeader}>
-                <span>{sanitizeDisplayText(pk.label || pk.deviceType, 80)}</span>
-                <Button
-                  type="button"
-                  size="sm"
-                  tone="danger"
-                  disabled={loading || passkeys.length <= 1}
-                  onClick={() => void handleRevoke(pk.id)}
-                >
-                  {t('assist.rep.passkey.revokeButton')}
-                </Button>
-              </div>
-              <span className={styles.mono}>{pk.credentialId}</span>
-            </div>
-          ))}
-        </div>
       </section>
     </div>
   );

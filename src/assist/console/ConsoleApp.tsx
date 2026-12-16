@@ -35,7 +35,7 @@ import {
   type AssistTunnelStarter,
 } from './sessionHandoff';
 import type { RelayWebSocketFactory } from './supportRelayClient';
-import type { AssistDashboardTransport } from './supportRestClient';
+import type { AssistDashboardTransport } from './supportStreamClient';
 import { SupportSession, type SupportSessionSnapshot } from './supportSession';
 import {
   createLocalAssistDashboardLoader,
@@ -70,7 +70,7 @@ export interface ConsoleAppProps {
 
 // Lifetime of an unclaimed bind.
 const BIND_TTL_MS = 120_000;
-// Time that must remain after the code is typed for the challenge, passkey and claim.
+// Time that must remain after the code is typed for the challenge and claim.
 const CLAIM_WINDOW_MS = 45_000;
 // Floor on the restart delay so a short TTL can never make the restart loop hot.
 const MIN_BIND_RESTART_DELAY_MS = 5_000;

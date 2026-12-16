@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { Button } from '../../components/common/Button/Button';
-import { Notice, NoticeHeadline, NoticeSecondary } from '../../components/common/Notice/Notice';
-import { TextInput } from '../../components/common/TextInput/TextInput';
+import { Notice } from '../../components/common/Notice/Notice';
 import { useTranslation } from '../../lib/i18n';
 import {
   isTrustedMessage,
@@ -24,7 +23,7 @@ export interface ClaimTabProps {
   frameRef?: RefObject<HTMLIFrameElement | null>;
 }
 
-type ClaimPhase = 'idle' | 'checking' | 'passkey' | 'claimed';
+type ClaimPhase = 'idle' | 'checking' | 'claimed';
 
 export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
   const { t } = useTranslation();
@@ -34,7 +33,6 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
   const [frameActive, setFrameActive] = useState(false);
   const [phase, setPhase] = useState<ClaimPhase>('idle');
   const [claimedSession, setClaimedSession] = useState<VerifyClaimAssertionResponse | null>(null);
-  const [manualCancelId, setManualCancelId] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const challengeRef = useRef<BeginClaimChallengeResponse | null>(null);
@@ -54,7 +52,7 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
     setFrameKey((k) => k + 1);
   }, []);
 
-  const runPasskey = useCallback(async () => {
+  const runVerify = useCallback(async () => {
     const challenge = challengeRef.current;
     if (!challenge) return;
     const gen = claimGenRef.current;
@@ -72,7 +70,7 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
     } finally {
       setLoading(false);
     }
-  }, [api, t]);
+  }, [api]);
 
   const startClaim = useCallback(
     async (req: ClaimRequestMessage) => {
@@ -90,7 +88,7 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
           throw new Error(t('assist.rep.connect.errorVerify'));
         }
         challengeRef.current = challenge;
-        await runPasskey();
+        await runVerify();
       } catch (err) {
         if (gen !== claimGenRef.current) return;
         challengeRef.current = null;
@@ -100,7 +98,7 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
         setFrameKey((k) => k + 1);
       }
     },
-    [api, runPasskey, t],
+    [api, runVerify, t],
   );
 
   const startClaimRef = useRef(startClaim);
@@ -144,7 +142,6 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
     setLoading(true);
     try {
       await api.cancelClaimedSession(cleanId);
-      setManualCancelId('');
       reset();
     } catch (err) {
       setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
@@ -186,27 +183,6 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
             {t('assist.rep.connect.checking')}
           </p>
         )}
-
-        {phase === 'passkey' && (
-          <Notice tone="info" role="status">
-            <NoticeHeadline>{t('assist.rep.connect.passkeyPrompt')}</NoticeHeadline>
-            <NoticeSecondary>
-              <span className={styles.row}>
-                <Button
-                  type="button"
-                  tone="accent"
-                  loading={loading}
-                  onClick={() => void runPasskey()}
-                >
-                  {t('assist.rep.connect.passkeyButton')}
-                </Button>
-                <Button type="button" tone="neutral" disabled={loading} onClick={reset}>
-                  {t('assist.rep.connect.startOverButton')}
-                </Button>
-              </span>
-            </NoticeSecondary>
-          </Notice>
-        )}
       </section>
 
       {phase === 'claimed' && claimedSession && !frameActive && (
@@ -221,36 +197,6 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
             >
               {t('assist.rep.claim.cancelSessionButton')}
             </Button>
-          </div>
-        </section>
-      )}
-
-      {phase === 'idle' && (
-        <section className={styles.card}>
-          <h2 className={styles.sectionTitle}>{t('assist.rep.claim.cancelHeading')}</h2>
-          <div className={styles.form}>
-            <label className={styles.field}>
-              <span className={styles.fieldLabel}>{t('assist.rep.claim.manualSessionIdLabel')}</span>
-              <TextInput
-                id="assist-cancel-session-id"
-                value={manualCancelId}
-                mono
-                autoComplete="off"
-                ariaLabel={t('assist.rep.claim.manualSessionIdLabel')}
-                placeholder={t('assist.rep.claim.manualSessionIdPlaceholder')}
-                onInput={setManualCancelId}
-              />
-            </label>
-            <div className={styles.row}>
-              <Button
-                type="button"
-                tone="danger"
-                disabled={!manualCancelId.trim() || loading}
-                onClick={() => void handleCancelSession(manualCancelId)}
-              >
-                {t('assist.rep.claim.cancelSessionButton')}
-              </Button>
-            </div>
           </div>
         </section>
       )}

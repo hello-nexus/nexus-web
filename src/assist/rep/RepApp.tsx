@@ -1,27 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { directApiBackend } from '../../api/directApiBackend';
 import type { AuthAccount, AuthBackend } from '../../api/authBackend';
 import { Button } from '../../components/common/Button/Button';
 import { Notice, NoticeHeadline, NoticeSecondary } from '../../components/common/Notice/Notice';
 import { Tabs, type TabDef } from '../../components/common/Tabs/Tabs';
-import { TextInput } from '../../components/common/TextInput/TextInput';
 import { SignInForm } from '../../components/views/SettingsView/Account/SignInForm';
 import { useTranslation } from '../../lib/i18n';
 import { sanitizeDisplayText } from '../shared/encoding';
 import { isTrustedMessage, resolveConsoleOrigin } from '../shared/embedProtocol';
-import { runWebAuthnRegistration } from '../shared/webauthn';
-import { AuditTab, DevicesAdminTab, PasskeysTab, RepsAdminTab } from './AdminTabs';
+import { AuditTab, DevicesAdminTab, RepsAdminTab } from './AdminTabs';
 import { ClaimTab } from './ClaimTab';
 import { installPrefillGuard, type PrefillRejectionSource } from './prefillGuard';
-import {
-  createRepApiClient,
-  type AssistBrand,
-  type PublicPasskeySummary,
-  type RepApiClient,
-} from './repApi';
+import { createRepApiClient, type AssistBrand, type RepApiClient } from './repApi';
 import styles from './RepApp.module.scss';
 
-type RepViewTab = 'claim' | 'reps' | 'devices' | 'audit' | 'passkeys';
+type RepViewTab = 'claim' | 'reps' | 'devices' | 'audit';
 
 export interface RepAppProps {
   authBackend?: AuthBackend;
@@ -45,15 +38,10 @@ export function RepApp({ authBackend = directApiBackend, apiClient, consoleOrigi
 
   const [account, setAccount] = useState<AuthAccount | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
-  const [passkeys, setPasskeys] = useState<PublicPasskeySummary[]>([]);
   const [brand, setBrand] = useState<AssistBrand | null>(null);
-  const [steppedUp, setSteppedUp] = useState(false);
   const [activeTab, setActiveTab] = useState<RepViewTab>('claim');
   const [prefillRejectedSources, setPrefillRejectedSources] = useState<PrefillRejectionSource[]>([]);
 
-  // First-passkey enrollment state
-  const [enrollmentToken, setEnrollmentToken] = useState('');
-  const [passkeyLabel, setPasskeyLabel] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,22 +58,7 @@ export function RepApp({ authBackend = directApiBackend, apiClient, consoleOrigi
   const refreshAssistState = useCallback(async () => {
     setError(null);
     try {
-      const pks = await api.listPasskeys();
-      setPasskeys(pks);
-      if (pks.length > 0) {
-        try {
-          await api.startAssistSession();
-          const b = await api.getBrand();
-          setBrand(b);
-          setSteppedUp(true);
-        } catch {
-          setBrand(null);
-          setSteppedUp(false);
-        }
-      } else {
-        setBrand(null);
-        setSteppedUp(false);
-      }
+      setBrand(await api.getBrand());
     } catch (err) {
       setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
     }
@@ -108,54 +81,12 @@ export function RepApp({ authBackend = directApiBackend, apiClient, consoleOrigi
     void checkSession();
   }, [checkSession]);
 
-  const handleFirstPasskeyEnroll = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!enrollmentToken.trim()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const begin = await api.beginPasskeyRegistration(enrollmentToken.trim());
-      const regResp = await runWebAuthnRegistration(begin.options);
-      await api.finishPasskeyRegistration({
-        challengeId: begin.challengeId,
-        response: regResp,
-        label: passkeyLabel.trim() || undefined,
-        enrollmentToken: enrollmentToken.trim(),
-      });
-      setEnrollmentToken('');
-      setPasskeyLabel('');
-      await refreshAssistState();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleStepUp = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await api.startAssistSession();
-      const b = await api.getBrand();
-      setBrand(b);
-      setSteppedUp(true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleSignOut = async () => {
     setBusy(true);
     try {
-      await api.logoutAssistSession().catch(() => {});
       await authBackend.logout();
       setAccount(null);
-      setPasskeys([]);
       setBrand(null);
-      setSteppedUp(false);
     } finally {
       setBusy(false);
     }
@@ -166,7 +97,6 @@ export function RepApp({ authBackend = directApiBackend, apiClient, consoleOrigi
     { key: 'reps', label: t('assist.rep.tabs.reps') },
     { key: 'devices', label: t('assist.rep.tabs.devices') },
     { key: 'audit', label: t('assist.rep.tabs.audit') },
-    { key: 'passkeys', label: t('assist.rep.tabs.passkeys') },
   ];
 
   const prefillBanner =
@@ -237,75 +167,18 @@ export function RepApp({ authBackend = directApiBackend, apiClient, consoleOrigi
           </Notice>
         )}
 
-        {passkeys.length === 0 ? (
-          <section className={styles.card}>
-            <h2 className={styles.sectionTitle}>{t('assist.rep.passkey.enrollHeading')}</h2>
-            <p className={styles.subtitle}>{t('assist.rep.passkey.enrollSubtitle')}</p>
-            <form className={styles.form} onSubmit={(e) => void handleFirstPasskeyEnroll(e)}>
-              <label className={styles.field}>
-                <span className={styles.fieldLabel}>{t('assist.rep.passkey.enrollmentTokenLabel')}</span>
-                <TextInput
-                  id="assist-enrollment-token"
-                  value={enrollmentToken}
-                  mono
-                  autoComplete="off"
-                  ariaLabel={t('assist.rep.passkey.enrollmentTokenLabel')}
-                  placeholder={t('assist.rep.passkey.enrollmentTokenPlaceholder')}
-                  onInput={setEnrollmentToken}
-                />
-              </label>
-              <label className={styles.field}>
-                <span className={styles.fieldLabel}>{t('assist.rep.passkey.labelPlaceholder')}</span>
-                <TextInput
-                  id="assist-passkey-label"
-                  value={passkeyLabel}
-                  autoComplete="off"
-                  ariaLabel={t('assist.rep.passkey.labelPlaceholder')}
-                  placeholder={t('assist.rep.passkey.labelPlaceholder')}
-                  onInput={setPasskeyLabel}
-                />
-              </label>
-              <div className={styles.row}>
-                <Button type="submit" tone="accent" loading={busy}>
-                  {t('assist.rep.passkey.enrollButton')}
-                </Button>
-              </div>
-            </form>
-          </section>
-        ) : !steppedUp ? (
-          <section className={styles.card}>
-            <h2 className={styles.sectionTitle}>{t('assist.rep.passkey.stepUpHeading')}</h2>
-            <p className={styles.subtitle}>{t('assist.rep.passkey.stepUpSubtitle')}</p>
-            <div className={styles.row}>
-              <Button type="button" tone="accent" loading={busy} onClick={() => void handleStepUp()}>
-                {t('assist.rep.passkey.stepUpButton')}
-              </Button>
-            </div>
-          </section>
-        ) : (
-          <>
-            <Tabs
-              tabs={tabs}
-              activeKey={activeTab}
-              ariaLabel={t('assist.rep.tabs.ariaLabel')}
-              onChange={(key) => setActiveTab(key as RepViewTab)}
-            />
-            {activeTab === 'claim' && (
-              <ClaimTab api={api} consoleOrigin={frameOrigin} frameRef={consoleFrameRef} />
-            )}
-            {activeTab === 'reps' && <RepsAdminTab api={api} />}
-            {activeTab === 'devices' && <DevicesAdminTab api={api} />}
-            {activeTab === 'audit' && <AuditTab api={api} />}
-            {activeTab === 'passkeys' && (
-              <PasskeysTab
-                api={api}
-                accountId={account.accountId}
-                passkeys={passkeys}
-                onPasskeysChanged={refreshAssistState}
-              />
-            )}
-          </>
+        <Tabs
+          tabs={tabs}
+          activeKey={activeTab}
+          ariaLabel={t('assist.rep.tabs.ariaLabel')}
+          onChange={(key) => setActiveTab(key as RepViewTab)}
+        />
+        {activeTab === 'claim' && (
+          <ClaimTab api={api} consoleOrigin={frameOrigin} frameRef={consoleFrameRef} />
         )}
+        {activeTab === 'reps' && <RepsAdminTab api={api} />}
+        {activeTab === 'devices' && <DevicesAdminTab api={api} />}
+        {activeTab === 'audit' && <AuditTab api={api} />}
       </div>
     </main>
   );
