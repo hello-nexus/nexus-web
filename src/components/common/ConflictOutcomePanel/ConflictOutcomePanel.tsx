@@ -227,6 +227,11 @@ export function ConflictOutcomePanel({
                           )}
                           {autostartCount > 0 && <Badge label={t('conflicts.outcome.startsWithWindows')} />}
                         </div>
+                        {entry.conflict.serviceProcessOnly && (
+                          <p className={styles.serviceHint}>
+                            {t('conflicts.modal.backgroundServiceHint', { app: entry.conflict.displayName })}
+                          </p>
+                        )}
                         {devices.length > 0 && (
                           <div className={styles.devices} onClick={e => e.stopPropagation()}>
                             <div className={styles.devicesLabel}>

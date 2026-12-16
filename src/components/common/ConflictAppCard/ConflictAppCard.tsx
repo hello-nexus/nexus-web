@@ -206,6 +206,12 @@ export function ConflictAppCard({
         </div>
       </div>
 
+      {conflict.serviceProcessOnly && (
+        <p className={styles.serviceHint}>
+          {t('conflicts.modal.backgroundServiceHint', { app: conflict.displayName })}
+        </p>
+      )}
+
       {showAutostart && (
         <ul className={styles.autostartTargets}>
           {autostart!.map(entry => (

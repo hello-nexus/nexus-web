@@ -91,6 +91,13 @@
   color: var(--warn);
 }
 
+.serviceHint {
+  margin: 0;
+  font-size: var(--type-small);
+  color: var(--text-dim);
+  line-height: 1.4;
+}
+
 // ── Recognized devices + owner switch ────────────────────────────────
 
 .devices {

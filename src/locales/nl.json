@@ -319,6 +319,7 @@
   "conflicts.modal.autostartTargetService": "Windows-service: {name}",
   "conflicts.modal.autostartTargetStartup": "Windows-opstartitem: {name}",
   "conflicts.modal.autostartTargetTask": "Geplande taak: {name}",
+  "conflicts.modal.backgroundServiceHint": "De achtergrondservice van {app} draait nog steeds en houdt je apparaat bezet, zelfs zonder geopend app-venster. Stop of schakel de service uit, of verwijder {app}, zodat Nexus het apparaat kan aansturen.",
   "conflicts.modal.disableAutostart": "Automatisch starten uitschakelen",
   "conflicts.modal.empty": "Er draaien momenteel geen conflicterende apps.",
   "conflicts.modal.endTask": "Taak beëindigen",

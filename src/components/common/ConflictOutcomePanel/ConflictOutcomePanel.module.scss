@@ -65,6 +65,13 @@
   gap: 0.3rem;
 }
 
+.serviceHint {
+  margin: 0;
+  font-size: var(--type-small);
+  color: var(--text-dim);
+  line-height: 1.4;
+}
+
 .devices {
   display: flex;
   flex-direction: column;
