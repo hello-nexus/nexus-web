@@ -55,11 +55,13 @@ export interface CardProps {
   // uses, not meant to be passed together.
   role?: string;
   ariaLabel?: string;
+  /** Opts a strictly read-only navigation/inspection card into Phase 1 assist interaction. */
+  allowInAssist?: boolean;
 }
 
 export function Card({
   title, subtitle, actions, icon, children, interactive, compact, className, onClick, truncateSubtitle, disableInteractiveRole, dashHover,
-  selected, pressed, fillHeight, role, ariaLabel,
+  selected, pressed, fillHeight, role, ariaLabel, allowInAssist = false,
 }: CardProps) {
   const hasHeader = title !== undefined || subtitle !== undefined || actions !== undefined || icon !== undefined;
   const interactiveRole = onClick && !disableInteractiveRole;
@@ -68,6 +70,7 @@ export function Card({
   return (
     <div
       className={`${styles.root} ${interactiveClass} ${compact ? styles.compact : ''} ${selected ? styles.selected : ''} ${fillHeight ? styles.fillHeight : ''} ${className ?? ''}`}
+      data-assist-allow={allowInAssist ? 'true' : undefined}
       onClick={onClick}
       role={interactiveRole ? 'button' : role}
       aria-selected={role === 'option' ? Boolean(selected) : undefined}

@@ -12,6 +12,7 @@ import {
   type SceneView,
 } from '../../../../api/lightingScene';
 import { fetchPcSetup, PC_SETUP_TOPIC, type PcSetupRecord } from '../../../../api/pcSetup';
+import { isAssistViewOnly } from '../../../../api/assistTransport';
 import { useTopicCallback } from '../../../../hooks/useMultiplexSocket';
 import { parseCaseLayout, sceneLayout } from '../../../../lib/cooling/caseLayout';
 import type { CaseScene } from '../../../../lib/scene/sceneRenderer';
@@ -170,6 +171,7 @@ export function useLightingScene(active: boolean): LightingSceneApi {
     const before = sceneRef.current?.view;
     const camera = before?.camera ?? (enabled ? presetCamera(sceneRef.current?.objects ?? [], 'angle') : undefined);
     setScene(s => (s ? { ...s, view: { enabled, camera: camera ?? s.view.camera } } : s));
+    if (isAssistViewOnly()) return;
     const saved = await sendView({ enabled, camera: camera ?? undefined }) as SceneView | null;
     // A failed save puts the switch back; a saved one keeps any camera moved while it was in flight.
     setScene(s => (s ? { ...s, view: saved ? { ...s.view, enabled: saved.enabled } : (before ?? s.view) } : s));
@@ -186,6 +188,7 @@ export function useLightingScene(active: boolean): LightingSceneApi {
 
   const setCamera = useCallback(async (camera: SceneCamera, final: boolean) => {
     setScene(s => (s ? { ...s, view: { ...s.view, camera } } : s));
+    if (isAssistViewOnly()) return;
     if (final) {
       pendingDraft.current = null;
       if (draftTimer.current) {

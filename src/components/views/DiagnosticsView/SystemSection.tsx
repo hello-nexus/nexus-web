@@ -90,6 +90,7 @@ function PnpProblemRow({ problem }: { problem: PnpProblem }) {
     <li className={styles.pnpItem}>
       <div
         className={styles.pnpItemMain}
+        data-assist-allow="true"
         role="button"
         tabIndex={0}
         aria-expanded={expanded}

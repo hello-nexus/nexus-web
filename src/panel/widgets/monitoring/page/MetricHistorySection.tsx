@@ -525,6 +525,7 @@ export function MetricHistorySection({
             {history.rangeKey === 'custom' ? (
               <button
                 type="button"
+                data-assist-allow="true"
                 className={styles.resetRange}
                 style={{ height: TIMELINE_BRUSH_DEFAULT_HEIGHT }}
                 onClick={() => history.setRange(history.lastPresetKey)}
@@ -537,6 +538,7 @@ export function MetricHistorySection({
                 className={styles.rangeSelect}
                 height={TIMELINE_BRUSH_DEFAULT_HEIGHT}
                 value={history.rangeKey}
+                allowInReadOnly
                 onChange={key => history.setRange(key as typeof history.lastPresetKey)}
                 options={rangeOptions}
                 ariaLabel={t('monitoring.history.rangeAriaLabel')}

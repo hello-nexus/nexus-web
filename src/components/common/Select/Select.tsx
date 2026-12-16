@@ -146,6 +146,8 @@ export interface SelectProps {
   /** Which trigger edge the open menu lines up with when it is wider than the trigger. `end` keeps a menu under
    *  a right-aligned control inside its container instead of running past it. Defaults to `start`. */
   menuAlign?: 'start' | 'end';
+  /** Opts a strictly read-only selector (e.g. history time range) out of global read-only disabling. */
+  allowInReadOnly?: boolean;
 }
 
 // Trigger-to-menu gap and viewport-edge inset, px.
@@ -295,9 +297,10 @@ export function Select({
   value, onChange, options, children, disabled: disabledProp,
   ariaLabel, className, accentValue, placeholder, height, menuAlign,
   triggerIconOnly, leadingAction, trailingAction, renderValue, grid,
+  allowInReadOnly = false,
 }: SelectProps) {
   const readOnly = useReadOnly();
-  const disabled = disabledProp || readOnly;
+  const disabled = disabledProp || (readOnly && !allowInReadOnly);
   const { t } = useTranslation();
   const resolved = options ? options : optionsFromChildren(children);
   const selectedIndex = resolved.findIndex(o => !o.header && !o.divider && !o.onAction && o.value === value);
@@ -496,14 +499,21 @@ export function Select({
       if (!onAction && (wrapperRef.current?.contains(t) || menuRef.current?.contains(t))) return;
       close();
     };
+    const onAssistDismiss = (e: Event) => {
+      const t = (e as CustomEvent<{ target?: Node | null }>).detail?.target ?? null;
+      if (t && (wrapperRef.current?.contains(t) || menuRef.current?.contains(t))) return;
+      close();
+    };
     // Capture scroll also fires for the list's own overflow scrolling, which
     // doesn't move the trigger; only reposition on scrolls outside the menu.
     const onScroll = (e: Event) => { if (!menuRef.current?.contains(e.target as Node)) reposition(); };
     document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('nexus:assist-outside-dismiss', onAssistDismiss);
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', reposition);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('nexus:assist-outside-dismiss', onAssistDismiss);
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', reposition);
     };
@@ -602,6 +612,7 @@ export function Select({
           className={classNames(styles.trigger, grid && styles.gridTrigger)}
           style={height != null ? { height } : undefined}
           disabled={disabled}
+          data-assist-allow={allowInReadOnly ? 'true' : undefined}
           aria-haspopup="listbox"
           aria-expanded={open}
           aria-controls={open ? listboxId : undefined}
@@ -637,6 +648,7 @@ export function Select({
           ref={menuRef}
           className={classNames(styles.menu, grid && styles.gridMenu)}
           data-select-menu=""
+          data-assist-allow={allowInReadOnly ? 'true' : undefined}
           data-skin-part="surface"
           style={{
             ...gridStyle,

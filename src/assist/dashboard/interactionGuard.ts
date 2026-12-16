@@ -1,34 +1,55 @@
 // Default-deny capture-phase interaction guard for Phase 1 view-only assist mode.
 //
-// Installed exclusively by src/assist/dashboard/entry.tsx on mount and removed
-// on teardown. When view-only is active, blocks every mutating pointer, mouse,
-// touch, drag, input, wheel-on-control, contextmenu, and keydown event in the
-// capture phase BEFORE any React handler, dnd-kit sensor, canvas listener, or
-// global shortcut listener (undo/redo, command palette) can run, unless the
-// event target is inside an element explicitly marked with `data-assist-allow`.
+// Installed exclusively by src/assist/dashboard/entry.tsx on mount (synchronously
+// before React mounts) and removed on teardown. Every listener is registered on
+// `window` in the capture phase so it runs before any React handler, dnd-kit
+// sensor, canvas listener, or global window capture listener.
+//
+// When view-only is active, blocks every mutating pointer, mouse, touch (except
+// touchmove for scrolling), drag, input, form, IME composition, wheel-on-control,
+// contextmenu, and keydown event unless the event target is inside an element
+// explicitly marked with `data-assist-allow` (or is itself `data-assist-allow-self`).
+// On allowed targets, keydown still allows only unmodified activation/navigation
+// keys so global shortcuts (Cmd/Ctrl+K, /, Cmd/Ctrl+Z) never fire.
 //
 // Hover and tooltips (pointermove, pointerenter, pointerleave, mouseover,
-// mouseout) and scroll navigation (wheel on non-control containers, Tab,
-// Shift+Tab, Escape, and arrow/Page/Home/End when focus is not on a control)
-// remain functional.
+// mouseout), touch scrolling (touchmove), and container wheel scrolling remain
+// functional. Blocked pointerdown/mousedown events dispatch a synthetic
+// `nexus:assist-outside-dismiss` event on `document` so open read-only menus and
+// popovers can close without unblocking the underlying control.
 
 export const ASSIST_ALLOW_ATTR = 'data-assist-allow';
 export const ASSIST_ALLOW_SELF_ATTR = 'data-assist-allow-self';
+export const ASSIST_OUTSIDE_DISMISS_EVENT = 'nexus:assist-outside-dismiss';
 
 const BLOCKED_INTERACTION_EVENTS: readonly string[] = [
   'pointerdown',
+  'pointerup',
+  'pointercancel',
   'mousedown',
   'mouseup',
   'click',
   'dblclick',
+  'auxclick',
   'dragstart',
+  'dragenter',
+  'dragover',
   'drop',
   'touchstart',
+  'touchend',
+  'touchcancel',
   'beforeinput',
   'input',
   'change',
   'paste',
   'cut',
+  'keyup',
+  'keypress',
+  'submit',
+  'reset',
+  'compositionstart',
+  'compositionupdate',
+  'compositionend',
 ];
 
 const CONTROL_SELECTOR =
@@ -43,6 +64,12 @@ const SCROLL_NAV_KEYS = new Set([
   'PageDown',
   'Home',
   'End',
+]);
+
+const ALLOWED_TARGET_KEYS = new Set([
+  'Enter',
+  ' ',
+  ...SCROLL_NAV_KEYS,
 ]);
 
 function targetElement(target: EventTarget | null): Element | null {
@@ -70,8 +97,8 @@ function blockEvent(e: Event): void {
 }
 
 /**
- * Installs the capture-phase default-deny interaction guard on `document` and
- * `window` while the assist dashboard is mounted. Returns a cleanup function.
+ * Installs the capture-phase default-deny interaction guard on `window` while
+ * the assist dashboard is mounted. Returns a cleanup function.
  */
 export function installAssistInteractionGuard(
   isViewOnly: () => boolean,
@@ -79,6 +106,9 @@ export function installAssistInteractionGuard(
   const onBlockedInteraction = (e: Event) => {
     if (!isViewOnly()) return;
     if (isAllowedTarget(e.target)) return;
+    if (e.type === 'mousedown' || e.type === 'pointerdown') {
+      document.dispatchEvent(new CustomEvent(ASSIST_OUTSIDE_DISMISS_EVENT, { detail: { target: e.target } }));
+    }
     blockEvent(e);
   };
 
@@ -100,13 +130,20 @@ export function installAssistInteractionGuard(
   };
 
   // Block all keydown events except focus navigation (Tab/Shift+Tab), Escape,
-  // scroll keys when focus is not on a control, or keys inside an allowed site.
+  // unmodified activation/navigation on allowed targets, and scroll keys when
+  // focus is not on a control. Global shortcuts (Cmd/Ctrl+K, /, Cmd/Ctrl+Z)
+  // are always blocked even when focus sits on an allowed element.
   const onKeyDown = (e: Event) => {
     if (!isViewOnly()) return;
     const ke = e as KeyboardEvent;
-    if (ke.key === 'Tab' || ke.key === 'Escape') return;
-    if (isAllowedTarget(ke.target)) return;
-    if (SCROLL_NAV_KEYS.has(ke.key) && !ke.metaKey && !ke.ctrlKey && !ke.altKey) {
+    const hasModifier = ke.metaKey || ke.ctrlKey || ke.altKey;
+    if (!hasModifier && (ke.key === 'Tab' || ke.key === 'Escape')) return;
+    if (isAllowedTarget(ke.target)) {
+      if (!hasModifier && ALLOWED_TARGET_KEYS.has(ke.key)) return;
+      blockEvent(e);
+      return;
+    }
+    if (!hasModifier && SCROLL_NAV_KEYS.has(ke.key)) {
       const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
       if (!isControlElement(targetElement(ke.target)) && !isControlElement(activeEl)) {
         return;
@@ -116,18 +153,18 @@ export function installAssistInteractionGuard(
   };
 
   for (const type of BLOCKED_INTERACTION_EVENTS) {
-    document.addEventListener(type, onBlockedInteraction, type === 'touchstart' ? { capture: true, passive: false } : true);
+    window.addEventListener(type, onBlockedInteraction, type === 'touchstart' ? { capture: true, passive: false } : true);
   }
-  document.addEventListener('contextmenu', onContextMenu, true);
-  document.addEventListener('wheel', onWheel, { capture: true, passive: false });
+  window.addEventListener('contextmenu', onContextMenu, true);
+  window.addEventListener('wheel', onWheel, { capture: true, passive: false });
   window.addEventListener('keydown', onKeyDown, true);
 
   return () => {
     for (const type of BLOCKED_INTERACTION_EVENTS) {
-      document.removeEventListener(type, onBlockedInteraction, true);
+      window.removeEventListener(type, onBlockedInteraction, true);
     }
-    document.removeEventListener('contextmenu', onContextMenu, true);
-    document.removeEventListener('wheel', onWheel, true);
+    window.removeEventListener('contextmenu', onContextMenu, true);
+    window.removeEventListener('wheel', onWheel, true);
     window.removeEventListener('keydown', onKeyDown, true);
   };
 }
