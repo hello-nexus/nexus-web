@@ -75,11 +75,28 @@ describe('useWingmanFooter', () => {
     expect(reads.count).toBe(1);
   });
 
-  it('stays off without the feature, while billing loads, or when billing is off', () => {
+  it('shows without the feature, while billing loads, or when billing is off, with no badge and no scan reads', async () => {
+    h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: [...FIXTURE_FINDINGS.items, item('u1'), item('u2')] } };
     for (const access of [on(['other']), { status: 'loading' }, { status: 'off' }]) {
       h.access = access;
-      expect(renderHook(() => useWingmanFooter(true, false)).result.current.show).toBe(false);
+      reads.count = 0;
+      status.calls = 0;
+      const { result, unmount } = renderHook(() => useWingmanFooter(true, true));
+      await settle();
+      expect(result.current).toEqual({ show: true, working: false, badge: 0, badgeTracked: false });
+      expect(reads.count).toBe(0);
+      expect(status.calls).toBe(0);
+      unmount();
     }
+  });
+
+  it('shows no badge from findings another surface already loaded when the account has no Wingman Pro', async () => {
+    h.access = on(['other']);
+    h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: [...FIXTURE_FINDINGS.items, item('u1')] } };
+    await act(async () => { await refreshScanFindings(); });
+    const { result } = renderHook(() => useWingmanFooter(true, false));
+    await settle();
+    expect(result.current.badge).toBe(0);
   });
 
   it('stays off in a build with no Wingman page', () => {

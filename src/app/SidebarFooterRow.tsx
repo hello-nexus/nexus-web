@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import classNames from 'classnames';
 import { Spinner } from '../components/common/Spinner/Spinner';
 import { HoverTooltip } from '../components/common/HoverTooltip/HoverTooltip';
+import navStyles from '../components/common/Sidebar/Sidebar.module.scss';
 import styles from './SidebarFooterRow.module.scss';
 
 const BADGE_CAP = 99;
@@ -13,11 +14,11 @@ interface SidebarFooterRowProps {
   ariaLabel: string;
   /** Muted text on the right; expanded sidebar only. */
   right?: ReactNode;
-  /** Red count on the icon; hidden when 0. */
+  /** A count: on the right when expanded, an accent dot on the icon when compact; hidden when 0. */
   badge?: number;
   /** A small spinner: on the right when expanded, on the icon when compact. */
   busy?: boolean;
-  /** Green dot on the icon, for the compact rail where `right` is hidden. */
+  /** Status dot on the icon, for the compact rail where `right` is hidden. */
   dot?: boolean;
   active?: boolean;
   compact: boolean;
@@ -25,26 +26,26 @@ interface SidebarFooterRowProps {
   onClick: () => void;
 }
 
-/** A quiet footer row styled like the nav rows; icon-only with a tooltip on the compact rail. */
+/** A footer row built from the nav row's own classes; icon-only with a tooltip on the compact rail. */
 export function SidebarFooterRow({ icon, label, ariaLabel, right, badge = 0, dot, busy, active, compact, disabled, onClick }: SidebarFooterRowProps) {
+  const trailing = badge > 0 ? (badge > BADGE_CAP ? `${BADGE_CAP}+` : badge) : right;
   const row = (
     <button
       type="button"
-      className={classNames(styles.row, { [styles.active]: active, [styles.compact]: compact })}
+      className={classNames(navStyles.item, styles.row, { [navStyles.active]: active, [navStyles.itemCompact]: compact })}
       aria-label={ariaLabel}
       aria-current={active ? 'page' : undefined}
       disabled={disabled}
       onClick={onClick}
     >
-      <span className={styles.icon} aria-hidden>
+      <span className={navStyles.icon} aria-hidden>
         {icon}
-        {badge > 0 && <span className={styles.badge}>{badge > BADGE_CAP ? `${BADGE_CAP}+` : badge}</span>}
-        {compact && dot && <span className={styles.dot} />}
+        {compact && (dot || badge > 0) && <span className={navStyles.statusIndicator} />}
         {compact && busy && <span className={styles.busyIcon}><Spinner size={10} /></span>}
       </span>
-      {!compact && <span className={styles.label}>{label}</span>}
+      {!compact && <span className={navStyles.label}>{label}</span>}
       {!compact && busy && <span className={styles.busy}><Spinner size={14} /></span>}
-      {!compact && right !== undefined && right !== null && <span className={styles.right}>{right}</span>}
+      {!compact && trailing !== undefined && trailing !== null && <span className={styles.right}>{trailing}</span>}
     </button>
   );
   return compact ? <HoverTooltip body={ariaLabel} side="right">{row}</HoverTooltip> : row;

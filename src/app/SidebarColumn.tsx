@@ -117,7 +117,7 @@ export function SidebarColumn({
   // "Dashboard" row. The pinned-apps list below is the user-ordered tail.
   // sanitizePinnedTail() drops unknown / duplicate server keys so a stale
   // or hand-edited prefs blob can't render gaps.
-  // With Wingman Pro the footer row replaces the menu entry, so no list below may carry it too.
+  // The footer row is Wingman's only entry (Pro or not), so no list below may carry it too.
   const wingman = useWingmanFooter(online, serviceNavActive === WINGMAN_APP_KEY);
   const hidden = wingman.show ? WINGMAN_APP_KEY : null;
   const tail = sanitizePinnedTail(settings.pinnedSidebarApps).filter(k => k !== hidden);

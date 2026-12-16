@@ -33,4 +33,14 @@ describe('SidebarFooterRow', () => {
     expect(button).not.toHaveAttribute('title');
     expect(button.tabIndex).toBe(0);
   });
+
+  it('reuses the nav row classes, and a count becomes a status dot on the compact rail', () => {
+    const view = row({ badge: 3 });
+    expect(screen.getByRole('button')).toHaveTextContent('3');
+    expect(screen.getByRole('button').className).toMatch(/item/);
+    view.unmount();
+    row({ badge: 3, compact: true });
+    expect(screen.getByRole('button')).not.toHaveTextContent('3');
+    expect(screen.getByRole('button').querySelector('[class*="statusIndicator"]')).not.toBeNull();
+  });
 });

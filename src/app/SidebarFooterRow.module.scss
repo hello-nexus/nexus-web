@@ -1,60 +1,12 @@
 @use '../styles/text' as *;
 
-// Same box as the Sidebar nav rows, so the footer reads as part of the list.
+// The box, hover, active and compact states all come from the Sidebar nav row's classes (Sidebar.module.scss .item);
+// only what a nav row has no equivalent for lives here.
 .row {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  width: 100%;
-  padding: 0.6rem var(--rail-item-pad);
-  border: var(--border-width) solid var(--border);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-dim);
-  font-size: var(--type-small);
-  font-weight: var(--weight-body);
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--ease-fast), color var(--ease-fast);
-
-  &:hover:not(:disabled) {
-    background: var(--surface-hover);
-    color: var(--text);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
-
   &:disabled {
     opacity: 0.5;
     cursor: default;
   }
-
-  &.active {
-    background: var(--bg);
-    border-color: var(--accent);
-    color: var(--text);
-
-    .icon {
-      color: var(--accent-glow);
-    }
-  }
-}
-
-.icon {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-}
-
-.label {
-  flex: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .right {
@@ -67,32 +19,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-dim);
-}
-
-.badge {
-  @include text-caption;
-  position: absolute;
-  top: -6px;
-  right: -8px;
-  min-width: 16px;
-  padding: 0 4px;
-  border-radius: var(--radius-pill);
-  background: var(--bad);
-  color: #fff;
-  line-height: 16px;
-  text-align: center;
-  box-shadow: 0 0 0 2px var(--bg);
-}
-
-.dot {
-  position: absolute;
-  right: -4px;
-  bottom: -3px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--good);
-  box-shadow: 0 0 0 2px var(--bg);
 }
 
 .dotInline {

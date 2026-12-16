@@ -346,8 +346,9 @@
   margin-top: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
-  padding: 0.55rem 0.75rem 0.4rem;
+  // Rows sit on the nav's own side pad so their icons line up with the nav icons.
+  gap: 2px;
+  padding: 0.55rem 0.5rem 0.4rem;
 }
 
 .phonePairContent {

@@ -49,11 +49,11 @@ describe('PairPhoneButton', () => {
     renderButton({ compact: true, connectedCount: 2 });
     const row = screen.getByRole('button', { name: /phonePair\.title/ });
     expect(row).not.toHaveTextContent('phonePair.title');
-    expect(row.querySelector('[class*=dot]')).not.toBeNull();
+    expect(row.querySelector('[class*=statusIndicator]')).not.toBeNull();
   });
 
   it('compact and idle: no dot', () => {
     renderButton({ compact: true });
-    expect(screen.getByRole('button').querySelector('[class*=dot]')).toBeNull();
+    expect(screen.getByRole('button').querySelector('[class*=statusIndicator]')).toBeNull();
   });
 });

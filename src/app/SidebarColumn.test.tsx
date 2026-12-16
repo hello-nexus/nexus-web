@@ -182,11 +182,19 @@ describe('SidebarColumn Wingman placement', () => {
 
   const everywhere = () => [...keys(h.sidebarProps!.recentItems), ...keys(h.sidebarProps!.moreItems)];
 
-  it('without Pro, Wingman stays in the menu and there is no footer row', () => {
+  it('without Pro, Wingman is still the footer row and is in no menu list', () => {
+    // No Pro: the hook still shows the row, with no badge and not working.
+    h.wingman = { show: true, working: false, badge: 0, badgeTracked: false };
+    render(<SidebarColumn {...props('monitoring')} />);
+    expect(everywhere()).not.toContain('wingman');
+    expect(h.sidebarProps).toMatchObject({ items: [{ key: 'monitoring' }] });
+    expect(screen.getAllByRole('button', { name: /^wingman\.title/ })).toHaveLength(1);
+  });
+
+  it('in a build with no Wingman page there is no footer row', () => {
     h.pinned = ['monitoring'];
     h.recentsStore = [];
     render(<SidebarColumn {...props('monitoring')} />);
-    expect(everywhere()).toContain('wingman');
     expect(screen.queryByRole('button', { name: /^wingman\.title/ })).toBeNull();
   });
 
@@ -239,11 +247,11 @@ describe('SidebarColumn Wingman placement', () => {
     expect(row.querySelector('svg[role="img"]')).not.toBeNull();
   });
 
-  it('on the compact rail the row is icon-only but keeps its badge and its name', () => {
+  it('on the compact rail the row is icon-only (a dot, no count) but keeps its name', () => {
     h.wingman = { show: true, working: false, badge: 3, badgeTracked: true };
     render(<SidebarColumn {...props('monitoring')} compact />);
     const row = screen.getByRole('button', { name: /^wingman\.title/ });
     expect(row).not.toHaveTextContent('wingman.title');
-    expect(row).toHaveTextContent('3');
+    expect(row).toHaveAccessibleName('wingman.title, sidebar.wingman.newFindings');
   });
 });
