@@ -7,16 +7,17 @@
 //   approval/offer control.
 // - Approvals (identity and session extension) are native prompts: this element
 //   only shows that a native prompt is waiting and never renders an approve button.
-// - First-use capability approval and consent acceptance go through a host-owned
-//   portaled ConfirmModal on document.body (outside the app's RemoteTree layout),
-//   require a trusted, visible, unobscured user activation, and refuse to render
-//   inside ui-layer/ui-manipulable/ui-sprite/interactive or redressing ancestors.
+// - Every sensitive action (consent acceptance, first-use capability approval,
+//   Show code / New code, and Turn off remote support) runs only inside a
+//   host-owned native `<dialog>` opened with `showModal()` (top layer, inert
+//   background, 700ms dwell, Cancel focused on left, Enter does not accept).
+//   Inline entry buttons only open the top-layer dialog and never perform
+//   sensitive actions directly.
 
 import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -48,7 +49,7 @@ import {
   type AssistSessionState,
   type AssistStatus,
 } from '../supportAssistClient';
-import { isRemotePaired, isTunnelActive } from '../../api/service';
+import { isForceLanMode, isRemotePaired, isTunnelActive } from '../../api/service';
 import { isAssistMode } from '../../api/assistTransport';
 import { useTranslation } from '../../lib/i18n';
 import { useUnitPrefs } from '../../hooks/useUiSettings';
@@ -57,18 +58,15 @@ import { Card } from '../../components/common/Card/Card';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
 import { Notice, NoticeSecondary } from '../../components/common/Notice/Notice';
-import { ConfirmModal } from '../../components/common/ConfirmModal/ConfirmModal';
 import { HoverTooltip } from '../../components/common/HoverTooltip/HoverTooltip';
+import { AssistTopLayerDialog } from './AssistTopLayerDialog';
 import styles from './SupportAssistHost.module.scss';
 
 type CoarseWorkerState = 'idle' | 'code_shown' | 'connected' | 'ended';
+type ConsentDialogMode = 'show_code' | 'new_code' | null;
 
 const STATUS_POLL_MS = 2000;
 const BLOB_REVOKE_DELAY_MS = 1000;
-const MIN_HOST_WIDTH_PX = 160;
-const MIN_HOST_HEIGHT_PX = 40;
-const MIN_BUTTON_WIDTH_PX = 24;
-const MIN_BUTTON_HEIGHT_PX = 16;
 
 function toCoarseState(state: AssistSessionState): CoarseWorkerState {
   switch (state) {
@@ -126,56 +124,6 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), BLOB_REVOKE_DELAY_MS);
 }
 
-function hasRedressingStyle(el: HTMLElement): boolean {
-  if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') return false;
-  const cs = window.getComputedStyle(el);
-  if (cs.visibility === 'hidden' || cs.visibility === 'collapse') return true;
-  if (cs.pointerEvents === 'none') return true;
-  if (cs.opacity !== '' && Number.parseFloat(cs.opacity) < 1) return true;
-  if (cs.transform && cs.transform !== 'none') return true;
-  if (cs.clipPath && cs.clipPath !== 'none') return true;
-  return false;
-}
-
-/**
- * Inspects ancestors inside the app's sandbox tree (stopping at `[data-sandbox-root]`
- * or `document.body`) for UI redressing: transparency, disabled pointer-events,
- * transforms, clip-path, or overflow clipping that hides or shrinks the host element.
- */
-function hasRedressingAncestor(el: HTMLElement | null): boolean {
-  if (!el || typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') {
-    return false;
-  }
-  const elRect = el.getBoundingClientRect();
-  const hasElBox = elRect.width > 0 || elRect.height > 0;
-  let cur: HTMLElement | null = el.parentElement;
-  while (cur && cur !== document.body && cur !== document.documentElement) {
-    if (cur.hasAttribute('data-sandbox-root')) break;
-    if (hasRedressingStyle(cur)) return true;
-
-    const cs = window.getComputedStyle(cur);
-    const clipX = cs.overflowX === 'hidden' || cs.overflowX === 'clip';
-    const clipY = cs.overflowY === 'hidden' || cs.overflowY === 'clip';
-    const clipBoth = (cs.overflow === 'hidden' || cs.overflow === 'clip') || (clipX && clipY);
-    if (clipBoth) return true;
-
-    if (clipX || clipY) {
-      const ancRect = cur.getBoundingClientRect();
-      const hasAncBox = ancRect.width > 0 || ancRect.height > 0;
-      if (hasAncBox) {
-        if (clipX && ancRect.width < MIN_HOST_WIDTH_PX) return true;
-        if (clipY && ancRect.height < MIN_HOST_HEIGHT_PX) return true;
-        if (hasElBox) {
-          if (clipX && (elRect.left < ancRect.left - 1 || elRect.right > ancRect.right + 1)) return true;
-          if (clipY && (elRect.top < ancRect.top - 1 || elRect.bottom > ancRect.bottom + 1)) return true;
-        }
-      }
-    }
-    cur = cur.parentElement;
-  }
-  return false;
-}
-
 type TrustedEventVerifier = (e: ReactMouseEvent<HTMLElement>) => boolean;
 const defaultTrustedEventVerifier: TrustedEventVerifier = (e) => e.isTrusted === true;
 let trustedEventVerifier: TrustedEventVerifier = defaultTrustedEventVerifier;
@@ -187,49 +135,8 @@ export function setTrustedEventVerifierForTest(fn: TrustedEventVerifier | null):
   trustedEventVerifier = fn ?? defaultTrustedEventVerifier;
 }
 
-/**
- * Verifies that a click on a host-owned control is a real, visible, unobscured
- * user activation: `isTrusted`, active `userActivation` when available, no
- * redressing styles/ancestors, non-shrunk dimensions, and hit-test target match.
- */
-function verifyTrustedVisibleClick(
-  e: ReactMouseEvent<HTMLElement> | undefined,
-  opts: { rootEl?: HTMLElement | null; isPortaled?: boolean } = {},
-): boolean {
-  if (!e || !trustedEventVerifier(e)) return false;
-
-  const ua = (navigator as Navigator & { userActivation?: { isActive?: boolean } }).userActivation;
-  if (ua && ua.isActive === false) return false;
-
-  const target = e.currentTarget;
-  if (!target || !target.isConnected) return false;
-  if (hasRedressingStyle(target)) return false;
-  if (!opts.isPortaled && hasRedressingAncestor(opts.rootEl ?? target)) return false;
-
-  const rect = target.getBoundingClientRect();
-  const hasRealLayout = rect.width > 0 || rect.height > 0;
-  if (hasRealLayout) {
-    if (rect.width < MIN_BUTTON_WIDTH_PX || rect.height < MIN_BUTTON_HEIGHT_PX) return false;
-    if (!opts.isPortaled && opts.rootEl) {
-      const rootRect = opts.rootEl.getBoundingClientRect();
-      if ((rootRect.width > 0 || rootRect.height > 0)
-        && (rootRect.width < MIN_HOST_WIDTH_PX || rootRect.height < MIN_HOST_HEIGHT_PX)) {
-        return false;
-      }
-    }
-  }
-
-  if (typeof document.elementFromPoint === 'function') {
-    if (e.clientX !== 0 || e.clientY !== 0) {
-      const hit = document.elementFromPoint(e.clientX, e.clientY);
-      if (!hit || (target !== hit && !target.contains(hit))) return false;
-    } else if (hasRealLayout) {
-      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-      if (!hit || (target !== hit && !target.contains(hit))) return false;
-    }
-  }
-
-  return true;
+function isTrustedClick(e: ReactMouseEvent<HTMLElement> | undefined): boolean {
+  return !!e && trustedEventVerifier(e);
 }
 
 function stopHostEvent(e: SyntheticEvent): void {
@@ -243,16 +150,12 @@ export function SupportAssistHost(p: HostProps) {
   const { declared, surface, preview } = useSupportAssistContext();
   const inDisallowedAncestor = useIsInDisallowedSupportAssistAncestor();
 
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const [containerBlocked, setContainerBlocked] = useState(false);
-
   const canAttempt = !!appId
     && declared
     && !preview
     && surface === 'page'
     && !inDisallowedAncestor
-    && !containerBlocked
-    && !isRemotePaired
+    && !(isRemotePaired && !isForceLanMode())
     && !isTunnelActive()
     && !isAssistMode();
 
@@ -262,7 +165,7 @@ export function SupportAssistHost(p: HostProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [extensionPendingLocal, setExtensionPendingLocal] = useState(false);
-  const [consentModalOpen, setConsentModalOpen] = useState(false);
+  const [consentDialogMode, setConsentDialogMode] = useState<ConsentDialogMode>(null);
   const [revokeOpen, setRevokeOpen] = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
 
@@ -302,14 +205,6 @@ export function SupportAssistHost(p: HostProps) {
     const list = await fetchSupportAssistReceipts(signal);
     if (list) setReceiptList(list);
   }, []);
-
-  // Inspect ancestor styles once mounted to refuse redressed containers.
-  useLayoutEffect(() => {
-    if (!rootRef.current) return;
-    if (hasRedressingAncestor(rootRef.current)) {
-      setContainerBlocked(true);
-    }
-  }, [eligibility, status]);
 
   // Initial eligibility check (local only; makes zero directory fetches before approval).
   useEffect(() => {
@@ -386,24 +281,27 @@ export function SupportAssistHost(p: HostProps) {
     return undefined;
   }, [renderable, approved, currentState]);
 
-  const handleOpenConsentModal = useCallback((e: ReactMouseEvent<HTMLButtonElement>) => {
+  // Inline entry buttons only open the top-layer <dialog>; they perform no sensitive action.
+  const handleOpenConsentDialog = useCallback((mode: 'show_code' | 'new_code', e: ReactMouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    if (busy || !verifyTrustedVisibleClick(e, { rootEl: rootRef.current })) return;
+    if (busy || !isTrustedClick(e)) return;
     setError(null);
-    setConsentModalOpen(true);
+    setConsentDialogMode(mode);
   }, [busy]);
 
-  const handleConfirmShowCode = useCallback(async (e?: ReactMouseEvent<HTMLButtonElement>) => {
-    if (!verifyTrustedVisibleClick(e, { isPortaled: true })) return;
-    if (!appId || !eligibility || busy) return;
+  const handleConfirmConsentDialog = useCallback(async (e: ReactMouseEvent<HTMLButtonElement>) => {
+    if (!isTrustedClick(e)) return;
+    if (!appId || !eligibility || busy || !consentDialogMode) return;
     setBusy(true);
     setError(null);
     try {
-      if (!eligibility.approved) {
+      if (consentDialogMode === 'new_code') {
+        await cancelSupportAssistOffer();
+      } else if (!eligibility.approved) {
         const approval = await approveSupportAssistApp(appId);
         if (!approval.ok) {
           setError(approval.error ?? t('assist.host.error.approveFailed'));
-          setConsentModalOpen(false);
+          setConsentDialogMode(null);
           return;
         }
         setEligibility((prev) => (prev ? { ...prev, approved: true } : prev));
@@ -412,11 +310,11 @@ export function SupportAssistHost(p: HostProps) {
       const offer = await startSupportAssistOffer(appId, SUPPORT_ASSIST_CONSENT_VERSION);
       if (!offer.ok || !offer.displayCode) {
         setError(offer.error ?? t('assist.host.error.offerFailed'));
-        setConsentModalOpen(false);
+        setConsentDialogMode(null);
         return;
       }
 
-      setConsentModalOpen(false);
+      setConsentDialogMode(null);
       setEligibility((prev) => (prev ? {
         ...prev,
         approved: true,
@@ -444,46 +342,11 @@ export function SupportAssistHost(p: HostProps) {
     } finally {
       setBusy(false);
     }
-  }, [appId, eligibility, busy, syncStatus, t]);
-
-  const handleNewCode = useCallback(async (e: ReactMouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-    if (!verifyTrustedVisibleClick(e, { rootEl: rootRef.current })) return;
-    if (!appId || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await cancelSupportAssistOffer();
-      const offer = await startSupportAssistOffer(appId, SUPPORT_ASSIST_CONSENT_VERSION);
-      if (!offer.ok || !offer.displayCode) {
-        setError(offer.error ?? t('assist.host.error.offerFailed'));
-        return;
-      }
-      syncStatus({
-        state: 'offer_open',
-        localSessionId: offer.localSessionId ?? null,
-        sessionId: offer.sessionId ?? null,
-        brandId: offer.brandId ?? eligibility?.brandId ?? null,
-        brandName: offer.brandName ?? eligibility?.brandName ?? null,
-        displayCode: offer.displayCode,
-        offerRemainingSeconds: offer.offerRemainingSeconds ?? offer.offerTtlSeconds ?? 600,
-        repDisplayName: null,
-        repId: null,
-        elapsedSeconds: 0,
-        remainingSessionSeconds: 0,
-        mode: 'view_only',
-        canExtend: false,
-        extended: false,
-      });
-    } finally {
-      setBusy(false);
-    }
-  }, [appId, busy, eligibility, syncStatus, t]);
+  }, [appId, eligibility, busy, consentDialogMode, syncStatus, t]);
 
   const handleCancelOffer = useCallback(async (e: ReactMouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    if (!verifyTrustedVisibleClick(e, { rootEl: rootRef.current })) return;
-    if (busy) return;
+    if (!isTrustedClick(e) || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -508,8 +371,7 @@ export function SupportAssistHost(p: HostProps) {
 
   const handleEndSession = useCallback(async (e: ReactMouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    if (!verifyTrustedVisibleClick(e, { rootEl: rootRef.current })) return;
-    if (busy) return;
+    if (!isTrustedClick(e) || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -535,8 +397,7 @@ export function SupportAssistHost(p: HostProps) {
 
   const handleExtend = useCallback(async (e: ReactMouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    if (!verifyTrustedVisibleClick(e, { rootEl: rootRef.current })) return;
-    if (busy) return;
+    if (!isTrustedClick(e) || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -559,15 +420,15 @@ export function SupportAssistHost(p: HostProps) {
     }
   }, [busy, t]);
 
-  const handleOpenRevokeModal = useCallback((e: ReactMouseEvent<HTMLButtonElement>) => {
+  const handleOpenRevokeDialog = useCallback((e: ReactMouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    if (busy || !verifyTrustedVisibleClick(e, { rootEl: rootRef.current })) return;
+    if (busy || !isTrustedClick(e)) return;
     setError(null);
     setRevokeOpen(true);
   }, [busy]);
 
-  const handleRevokeConfirm = useCallback(async (e?: ReactMouseEvent<HTMLButtonElement>) => {
-    if (!verifyTrustedVisibleClick(e, { isPortaled: true })) return;
+  const handleRevokeConfirm = useCallback(async (e: ReactMouseEvent<HTMLButtonElement>) => {
+    if (!isTrustedClick(e)) return;
     if (!appId || busy) return;
     setBusy(true);
     setError(null);
@@ -579,7 +440,7 @@ export function SupportAssistHost(p: HostProps) {
         return;
       }
       setRevokeOpen(false);
-      setConsentModalOpen(false);
+      setConsentDialogMode(null);
       setExtensionPendingLocal(false);
       const wasActive = currentState === 'active_connected' || currentState === 'frozen_for_resumption';
       setEligibility((prev) => (prev ? { ...prev, approved: false } : prev));
@@ -606,8 +467,7 @@ export function SupportAssistHost(p: HostProps) {
     receipt: AssistReceiptSummary,
   ) => {
     e.stopPropagation();
-    if (!verifyTrustedVisibleClick(e, { rootEl: rootRef.current })) return;
-    if (exportingId) return;
+    if (!isTrustedClick(e) || exportingId) return;
     setExportingId(receipt.localSessionId);
     setError(null);
     try {
@@ -624,7 +484,7 @@ export function SupportAssistHost(p: HostProps) {
 
   const handleDismissEnded = useCallback((e: ReactMouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    if (!verifyTrustedVisibleClick(e, { rootEl: rootRef.current })) return;
+    if (!isTrustedClick(e)) return;
     setError(null);
     syncStatus({
       state: 'off',
@@ -688,7 +548,6 @@ export function SupportAssistHost(p: HostProps) {
 
   return (
     <div
-      ref={rootRef}
       className={styles.root}
       data-testid="support-assist-host"
       onClick={stopHostEvent}
@@ -745,7 +604,7 @@ export function SupportAssistHost(p: HostProps) {
                     type="button"
                     tone="accent"
                     disabled={busy}
-                    onClick={handleOpenConsentModal}
+                    onClick={(e) => handleOpenConsentDialog('show_code', e)}
                   >
                     {t('assist.host.action.showCode')}
                   </Button>
@@ -783,7 +642,7 @@ export function SupportAssistHost(p: HostProps) {
                     tone={isOfferExpired ? 'accent' : 'neutral'}
                     icon={<RefreshCw size={14} aria-hidden="true" />}
                     disabled={busy}
-                    onClick={(e) => { void handleNewCode(e); }}
+                    onClick={(e) => handleOpenConsentDialog('new_code', e)}
                   >
                     {t('assist.host.action.newCode')}
                   </Button>
@@ -946,7 +805,7 @@ export function SupportAssistHost(p: HostProps) {
                   size="sm"
                   icon={<ShieldOff size={14} aria-hidden="true" />}
                   disabled={busy}
-                  onClick={handleOpenRevokeModal}
+                  onClick={handleOpenRevokeDialog}
                 >
                   {t('assist.host.action.turnOff')}
                 </Button>
@@ -1014,33 +873,30 @@ export function SupportAssistHost(p: HostProps) {
         </Card>
       )}
 
-      {/* Host-owned portaled consent modal (rendered on document.body outside app layout). */}
-      <ConfirmModal
-        open={consentModalOpen}
-        size="wide"
+      {/* Host-owned native <dialog>.showModal() for consent acceptance / Show code / New code. */}
+      <AssistTopLayerDialog
+        open={consentDialogMode !== null}
         title={heading}
         message={approved ? t('assist.host.code.shareWarning') : t('assist.host.approval.firstUseNotice')}
         bullets={consentBullets}
         note={t('assist.host.consent.version', { version: SUPPORT_ASSIST_CONSENT_VERSION })}
-        confirmLabel={t('assist.host.action.showCode')}
+        confirmLabel={consentDialogMode === 'new_code' ? t('assist.host.action.newCode') : t('assist.host.action.showCode')}
         cancelLabel={t('confirm.cancel')}
         destructive={false}
-        disableEnter
         confirmDisabled={busy}
         cancelDisabled={busy}
-        onConfirm={(e) => { void handleConfirmShowCode(e); }}
-        onCancel={() => setConsentModalOpen(false)}
+        onConfirm={(e) => { void handleConfirmConsentDialog(e); }}
+        onCancel={() => setConsentDialogMode(null)}
       />
 
-      {/* Host-owned portaled revoke confirmation modal (Cancel left, Enter disabled). */}
-      <ConfirmModal
+      {/* Host-owned native <dialog>.showModal() for Turn off remote support (Cancel left, 700ms dwell). */}
+      <AssistTopLayerDialog
         open={revokeOpen}
         title={t('assist.host.revoke.title')}
         message={t('assist.host.revoke.message')}
         confirmLabel={t('assist.host.revoke.confirm')}
         cancelLabel={t('confirm.cancel')}
         destructive
-        disableEnter
         confirmDisabled={busy}
         cancelDisabled={busy}
         onConfirm={(e) => { void handleRevokeConfirm(e); }}

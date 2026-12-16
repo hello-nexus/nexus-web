@@ -461,7 +461,7 @@ export function SandboxedWidget({ runtimeUrl, entryUrl, widgetId, instanceId, se
   const isNewestMount = !!liveEntry && liveEntry.mounts[liveEntry.mounts.length - 1] === mountRef.current;
 
   return (
-    <div ref={wrapRef} data-sandbox-root="true" style={{ width: '100%', height: '100%', display: 'flex', minWidth: 0, minHeight: 0 }}>
+    <div ref={wrapRef} data-sandbox-root="true" style={{ position: 'relative', isolation: 'isolate', zIndex: 0, width: '100%', height: '100%', display: 'flex', minWidth: 0, minHeight: 0 }}>
       {handle ? (
         <SdkErrorBoundary widgetId={widgetId} resetKey={handle.receiver}>
           <SdkAppIdContext.Provider value={widgetId}>

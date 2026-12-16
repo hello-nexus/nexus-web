@@ -15,6 +15,7 @@ import type { HostProps } from './components';
 import { isAssistMode } from '../../api/assistTransport';
 import { useTranslation } from '../../lib/i18n';
 import { SupportAssistDisallowedAncestorProvider } from '../supportAssistContext';
+import { useAssistDialogOpen } from '../assistDialogLock';
 import { toneVar } from './tokens';
 import {
   DEFAULT_MAX_SCALE, DEFAULT_MIN_SCALE, DEFAULT_SIZE_FRACTION, applyGesture, basePx, readTransform,
@@ -309,6 +310,7 @@ const VIDEO_ID = /^[A-Za-z0-9_-]{6,20}$/;
 
 /** YouTube embed by video id, privacy-enhanced host, 16:9 at full width. */
 export function YouTube(p: HostProps) {
+  const assistDialogOpen = useAssistDialogOpen();
   if (isAssistMode()) return null;
   const id = str(p.videoId);
   if (!id || !VIDEO_ID.test(id)) return null;
@@ -325,7 +327,7 @@ export function YouTube(p: HostProps) {
         src={src}
         title={str(p.title) ?? 'YouTube'}
         allow="autoplay; encrypted-media; picture-in-picture"
-        allowFullScreen
+        allowFullScreen={!assistDialogOpen}
         referrerPolicy="strict-origin-when-cross-origin"
         style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', border: 0 }}
       />

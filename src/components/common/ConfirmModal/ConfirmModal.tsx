@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { Overlay } from '../Overlay/Overlay';
 import { Button } from '../Button/Button';
@@ -47,7 +47,7 @@ interface ConfirmModalProps {
   enterOnPrimary?: boolean;
   /** Enter does nothing, for a prompt where no answer should be one keypress away. */
   disableEnter?: boolean;
-  onConfirm: (e?: MouseEvent<HTMLButtonElement>) => void;
+  onConfirm: () => void;
   onCancel: () => void;
   /** Esc or a backdrop click, when it should differ from the Cancel button; defaults to onCancel. */
   onDismiss?: () => void;
