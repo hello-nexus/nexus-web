@@ -18,7 +18,7 @@ interface ClipboardRowProps {
   failureKey?: string;
   onCopy: (id: string) => void;
   onRemove: (id: string) => void;
-  /** Smallest tile: no remove button or time, and the copy state replaces the preview while it shows. */
+  /** Tiles two columns wide or narrower: no remove button or time, and the copy state replaces the preview while it shows. */
   compact?: boolean;
   /** Fetch the thumbnail from the service; false in previews and stories. */
   loadThumbnail: boolean;

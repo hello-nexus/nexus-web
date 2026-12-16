@@ -13,8 +13,9 @@ export const clipboardApp: AppManifest = {
     supportsImmersive: { portrait: false, landscape: false },
     hasConfig: true,
     singleInstance: true,
-    // Any span past the declared sizes; the row count follows the grid rows (clipboardRowCap).
+    // Larger spans down to freeformMinSide; the row count follows the grid rows (clipboardRowCap).
     freeform: true,
+    freeformMinSide: 4,
     touch: false,
     // Dashboard-only: the desktop surface keeps it off kiosks and cooler LCDs, localOnly off remote panels.
     surfaces: ['desktop'],

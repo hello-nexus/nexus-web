@@ -17,6 +17,8 @@ import {
   LEGACY_KRAKEN_SURFACE,
   PANEL_SURFACES,
   SINGLE_WIDGET_SIZES,
+  isFreeformWidgetSize,
+  parseWidgetSizeSpan,
   singleWidgetSurfaceSize,
   surfaceSupportsTouch,
   type ForcedGrid,
@@ -141,6 +143,14 @@ export function appAvailableForSurface(
   }
   if (opts?.forcedGrid) return sizesForSlots(meta, opts.forcedGrid).length > 0;
   return meta.sizes.some(s => !SINGLE_WIDGET_SIZES.has(s));
+}
+
+/** Whether a stored size is a freeform span the widget keeps as it is, rather than one to snap to a declared size. */
+export function keepsFreeformSpan(meta: AppManifest['meta'], size: PanelWidgetSize): boolean {
+  if (!meta.freeform || !isFreeformWidgetSize(size)) return false;
+  const span = parseWidgetSizeSpan(size);
+  const min = meta.freeformMinSide ?? 0;
+  return span !== null && span.cols >= min && span.rows >= min;
 }
 
 export function lookupApp(type: string): AppManifest | undefined {
