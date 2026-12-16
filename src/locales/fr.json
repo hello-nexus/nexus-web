@@ -319,7 +319,7 @@
   "conflicts.modal.autostartTargetService": "Service Windows : {name}",
   "conflicts.modal.autostartTargetStartup": "Entrée de démarrage Windows : {name}",
   "conflicts.modal.autostartTargetTask": "Tâche planifiée : {name}",
-  "conflicts.modal.backgroundServiceHint": "Le service d'arrière-plan de {app} est toujours actif et bloque votre appareil même lorsqu'aucune fenêtre de l'application n'est ouverte. Utilisez Terminer la tâche pour l'arrêter afin que Nexus puisse piloter votre appareil.",
+  "conflicts.modal.backgroundServiceHint": "Le service d'arrière-plan de {app} est toujours actif et bloque votre appareil même lorsqu'aucune fenêtre de l'application n'est ouverte. Arrêtez-le ici pour que Nexus puisse piloter votre appareil.",
   "conflicts.modal.disableAutostart": "Désactiver le démarrage auto",
   "conflicts.modal.empty": "Aucune application en conflit n’est en cours d’exécution.",
   "conflicts.modal.endTask": "Terminer la tâche",

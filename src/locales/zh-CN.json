@@ -319,7 +319,7 @@
   "conflicts.modal.autostartTargetService": "Windows 服务：{name}",
   "conflicts.modal.autostartTargetStartup": "Windows 启动项：{name}",
   "conflicts.modal.autostartTargetTask": "计划任务：{name}",
-  "conflicts.modal.backgroundServiceHint": "即使没有打开应用窗口，{app} 后台服务仍在运行并占用您的设备。请使用结束任务停止该服务，以便 Nexus 控制您的设备。",
+  "conflicts.modal.backgroundServiceHint": "即使没有打开应用窗口，{app} 后台服务仍在运行并占用您的设备。请在此停止该服务，以便 Nexus 控制您的设备。",
   "conflicts.modal.disableAutostart": "关闭开机自启",
   "conflicts.modal.empty": "当前没有运行的冲突应用。",
   "conflicts.modal.endTask": "结束任务",
