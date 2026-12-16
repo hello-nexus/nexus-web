@@ -20,6 +20,7 @@ const DEFAULT_VALUE: SupportAssistHostContextValue = {
 };
 
 const SupportAssistContext = createContext<SupportAssistHostContextValue>(DEFAULT_VALUE);
+const SupportAssistDisallowedAncestorContext = createContext<boolean>(false);
 
 export function SupportAssistProvider({
   declared,
@@ -34,6 +35,20 @@ export function SupportAssistProvider({
   );
 }
 
+/** Marks a subtree (such as ui-layer, ui-manipulable, ui-sprite, or an interactive
+ *  app ancestor) where `ui-support-assist` must refuse to render. */
+export function SupportAssistDisallowedAncestorProvider({ children }: { children: ReactNode }) {
+  return (
+    <SupportAssistDisallowedAncestorContext.Provider value={true}>
+      {children}
+    </SupportAssistDisallowedAncestorContext.Provider>
+  );
+}
+
 export function useSupportAssistContext(): SupportAssistHostContextValue {
   return useContext(SupportAssistContext);
+}
+
+export function useIsInDisallowedSupportAssistAncestor(): boolean {
+  return useContext(SupportAssistDisallowedAncestorContext);
 }

@@ -14,6 +14,7 @@ import { X } from 'lucide-react';
 import type { HostProps } from './components';
 import { isAssistMode } from '../../api/assistTransport';
 import { useTranslation } from '../../lib/i18n';
+import { SupportAssistDisallowedAncestorProvider } from '../supportAssistContext';
 import { toneVar } from './tokens';
 import {
   DEFAULT_MAX_SCALE, DEFAULT_MIN_SCALE, DEFAULT_SIZE_FRACTION, applyGesture, basePx, readTransform,
@@ -216,7 +217,9 @@ export function Layer(p: HostProps) {
         onPointerUp={gestures ? endPointer : undefined}
         onPointerCancel={gestures ? endPointer : undefined}
       >
-        {p.children}
+        <SupportAssistDisallowedAncestorProvider>
+          {p.children}
+        </SupportAssistDisallowedAncestorProvider>
       </div>
     </StageContext.Provider>
   );

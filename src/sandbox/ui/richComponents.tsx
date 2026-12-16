@@ -37,6 +37,7 @@ import { HoverTooltip } from '../../components/common/HoverTooltip/HoverTooltip'
 import { postServiceForm } from '../../api/service';
 import { useTranslation } from '../../lib/i18n';
 import { useMediaImportAllowlist } from '../mediaImportContext';
+import { SupportAssistDisallowedAncestorProvider } from '../supportAssistContext';
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
@@ -213,7 +214,9 @@ export function CardHost(p: HostProps) {
         interactive={interactive}
         onClick={interactive ? lp.onClick : undefined}
       >
-        {p.children}
+        {interactive
+          ? <SupportAssistDisallowedAncestorProvider>{p.children}</SupportAssistDisallowedAncestorProvider>
+          : p.children}
       </Card>
     </div>
   );
