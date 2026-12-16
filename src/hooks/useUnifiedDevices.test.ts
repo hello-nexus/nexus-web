@@ -684,3 +684,31 @@ describe('useUnifiedDevices - Ryujin III short names', () => {
     expect(entry?.shortName).toBe(short);
   });
 });
+
+describe('useUnifiedDevices - MSI Mystic Light', () => {
+  it('assigns the curated short name and Lucide motherboard icon whether Nexus Control is on or off', () => {
+    mockUseDevices.mockReturnValue({
+      devices: [makeHandlerRow({
+        id: 'msi-mystic-light',
+        name: 'MSI Mystic Light',
+        category: 'motherboard',
+        connected: true,
+        hasPage: true,
+        nexusControlEnabled: false,
+        supportsNexusControl: false,
+      })],
+      controlDevice: vi.fn(),
+    });
+    mockUseStreamDecks.mockReturnValue({ decks: [] });
+
+    const { result } = renderHook(() => useUnifiedDevices(true));
+    const entry = result.current.unified.find(d => d.curatedId === 'msi-mystic-light');
+
+    expect(entry).toBeDefined();
+    expect(entry?.key).toBe('curated-msi-mystic-light');
+    expect(entry?.shortName).toBe('MSI Mystic Light');
+    expect(entry?.iconSrc).toBe('/assets/devices/motherboard.svg');
+    expect(entry?.navigable).toBe(true);
+    expect(entry?.connected).toBe(true);
+  });
+});

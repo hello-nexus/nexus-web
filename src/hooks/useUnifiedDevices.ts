@@ -110,6 +110,7 @@ const CATEGORY_ICONS: Record<string, string> = {
   display: '/assets/devices/monitor.svg',
   cooler: '/assets/devices/fan.svg',
   memory: '/assets/devices/memory.svg',
+  motherboard: '/assets/devices/motherboard.svg',
 };
 
 // Brand marks keyed by the brand prefix of a device name; the sidebar drops
@@ -181,6 +182,7 @@ const CURATED_ICONS: Record<string, string> = {
   'asus-ryujin-extreme': '/assets/devices/asus.svg',
   'asus-astral': '/assets/devices/asus.svg',
   'asiahorse-umbra': '/assets/devices/asiahorse.svg',
+  'msi-mystic-light': '/assets/devices/motherboard.svg',
 };
 
 /** The service names the handler for P28 V2 when every unit is one; otherwise the LCD Flex label stands. */
@@ -211,6 +213,7 @@ const CURATED_SHORT_NAMES: Record<string, string> = {
   'asus-glacial-lcd': 'ROG Crosshair X870E Glacial',
   'asus-astral': 'ROG Astral',
   'deepcool-mystique': 'DeepCool Mystique',
+  'msi-mystic-light': 'MSI Mystic Light',
 };
 
 const FALLBACK_ICON = '/assets/devices/device.svg';

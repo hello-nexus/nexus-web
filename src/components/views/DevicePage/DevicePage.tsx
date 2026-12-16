@@ -29,6 +29,7 @@ import { StrimerDevicePage } from './StrimerDevicePage';
 import { NollieDevicePage } from './NollieDevicePage';
 import { TryxDevicePage } from './TryxDevicePage';
 import { StreamDeckDevicePage } from './StreamDeckDevicePage';
+import { MsiMysticLightDevicePage } from './MsiMysticLightDevicePage';
 import { GalleonKeyboardLightingSection } from './GalleonKeyboardLightingSection';
 import { NexusControlCard } from '../../common/NexusControlCard/NexusControlCard';
 import { Notice, NoticeSecondary } from '../../common/Notice/Notice';
@@ -167,7 +168,9 @@ export function DevicePage({ deviceKey, serviceOnline, connectionState, platform
   // meaningless (Nexus holds no connection), so the page collapses to a single
   // re-enable switch instead of the normal body. Its key matches the detecting
   // screen's below, so the card (and its toggle) survives the switch.
-  if (device.supportsNexusControl && !device.nexusControlEnabled && device.curatedId) {
+  // MSI Mystic Light keeps its full page open when Nexus Control is off so
+  // built-in board effects and its LightingPageSwitch remain reachable.
+  if (device.supportsNexusControl && !device.nexusControlEnabled && device.curatedId && device.curatedId !== 'msi-mystic-light') {
     return (
       <NexusControlOff
         key={device.key}
@@ -340,6 +343,10 @@ function DeviceBody({ device, controlDevice, platform, onOpenFirmware, onSection
 
   if (device.curatedId === 'streamdeck') {
     return <StreamDeckDevicePage key={device.key} device={device} controlDevice={controlDevice} />;
+  }
+
+  if (device.curatedId === 'msi-mystic-light') {
+    return <MsiMysticLightDevicePage key={device.key} controlDevice={controlDevice} onSectionNavigate={onSectionNavigate} />;
   }
 
   if (device.kind === 'app-device') {
