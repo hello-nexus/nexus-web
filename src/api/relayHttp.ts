@@ -24,6 +24,7 @@
 // PC dispatches each request authorized as this relay session's phone session
 // (the tunnel is already authenticated server-side), so NO bearer is sent.
 
+import { isAssistMode } from './assistTransport';
 import {
   DIR_CLIENT_TO_HOST,
   DIR_HOST_TO_CLIENT,
@@ -369,6 +370,9 @@ export async function relayFetch(
   body: string | null = null,
   contentType: string | null = null,
 ): Promise<RelayResponse> {
+  if (isAssistMode()) {
+    throw new Error('relayFetch is disabled in assist mode');
+  }
   if (!tunnel) {
     tunnel = new RelayHttpTunnel(url, token, () => { tunnel = null; });
   }

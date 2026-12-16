@@ -196,6 +196,7 @@
   "assist.console.unsupportedTitle": "Browser non supportato",
   "assist.console.waitingForClaim": "In attesa della richiesta approvata con passkey dalla tua scheda operatore...",
   "assist.dashboard.bannerAriaLabel": "Stato della sessione di assistenza remota",
+  "assist.dashboard.notSharedInRemoteSession": "Non condiviso nelle sessioni remote",
   "assist.dashboard.pcProofSelfReported": "Prova PC: produttore (autodichiarato)",
   "assist.dashboard.routeUnavailable": "Questa pagina non è disponibile in modalità assistenza remota.",
   "assist.dashboard.sdkAppDisabled": "{name} è disabilitato in modalità assistenza remota.",

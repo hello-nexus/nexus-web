@@ -196,6 +196,7 @@
   "assist.console.unsupportedTitle": "Nepodporovany prohlizec",
   "assist.console.waitingForClaim": "Cekani na schvaleni pristupovym klicem z vasi karty operatora...",
   "assist.dashboard.bannerAriaLabel": "Stav relace vzdálené pomoci",
+  "assist.dashboard.notSharedInRemoteSession": "Ve vzdálených relacích není sdíleno",
   "assist.dashboard.pcProofSelfReported": "Ověření PC: výrobce (nahlášeno počítačem)",
   "assist.dashboard.routeUnavailable": "Tato stránka není v režimu vzdálené pomoci dostupná.",
   "assist.dashboard.sdkAppDisabled": "Aplikace {name} je v režimu vzdálené pomoci zakázána.",

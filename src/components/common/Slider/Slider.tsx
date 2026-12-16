@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type CSSProperties, type PointerEventHandler, type ReactNode } from 'react';
+import { useReadOnly } from '../../../lib/readOnlyContext';
 import { EditableNumber } from '../Editable/EditableNumber';
 import { HoverTooltip } from '../HoverTooltip/HoverTooltip';
 import { InfoTooltip } from '../InfoTooltip/InfoTooltip';
@@ -107,8 +108,10 @@ export function Slider({
   label = '', info, value, min, max, step = 1,
   orientation = 'inline', editable = false, zeroMarker = false, showRange = false,
   formatValue, entryMap, onChange, onCommit, onPointerDown, onPointerCancel, commitUnchanged,
-  disabled, trackFill, marker, markerLabel, markerTooltip, band, fillCap, fillColor, thumbNode, thumbInk, marks, ariaLabel, className, labelAction, mixed = false, mixedLabel, valueText,
+  disabled: disabledProp, trackFill, marker, markerLabel, markerTooltip, band, fillCap, fillColor, thumbNode, thumbInk, marks, ariaLabel, className, labelAction, mixed = false, mixedLabel, valueText,
 }: SliderProps) {
+  const readOnly = useReadOnly();
+  const disabled = disabledProp || readOnly;
   const rangeId = useId();
   // The inline label is a plain span, so it names the range and the value field unless an explicit ariaLabel wins.
   const accessibleName = ariaLabel ?? (orientation === 'inline' && label ? label : undefined);

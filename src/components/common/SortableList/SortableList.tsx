@@ -20,6 +20,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { useReadOnly } from '../../../lib/readOnlyContext';
 import { spawnDropRing } from '../../../lib/dropRing';
 import styles from './SortableList.module.scss';
 
@@ -88,12 +89,13 @@ class GuardedPointerSensor extends PointerSensor {
   ];
 }
 
-function SortableRow({ id, renderRow, registerNode }: {
+function SortableRow({ id, renderRow, registerNode, disabled }: {
   id: string;
   renderRow: SortableListProps['renderRow'];
   registerNode: (id: string, el: HTMLElement | null) => void;
+  disabled?: boolean;
 }) {
-  const { setNodeRef, transform, transition, attributes, listeners, isDragging } = useSortable({ id });
+  const { setNodeRef, transform, transition, attributes, listeners, isDragging } = useSortable({ id, disabled });
   const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -104,7 +106,7 @@ function SortableRow({ id, renderRow, registerNode }: {
         ref: (el) => { setNodeRef(el); registerNode(id, el); },
         style,
         attributes: attributes as unknown as Record<string, unknown>,
-        listeners: listeners as unknown as Record<string, unknown> | undefined,
+        listeners: disabled ? undefined : (listeners as unknown as Record<string, unknown> | undefined),
         isDragging,
         placeholderClassName: styles.placeholder,
       })}
@@ -113,6 +115,7 @@ function SortableRow({ id, renderRow, registerNode }: {
 }
 
 export function SortableList({ ids, onReorder, renderRow, renderOverlay, opaqueOverlay, className, ariaLabel }: SortableListProps) {
+  const readOnly = useReadOnly();
   const [activeId, setActiveId] = useState<string | null>(null);
   // Live row element refs so a drop can flash the confirm ring at the row's
   // final resting slot (read on the next frame, after the reorder re-renders).
@@ -126,9 +129,13 @@ export function SortableList({ ids, onReorder, renderRow, renderOverlay, opaqueO
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  const onDragStart = (e: DragStartEvent) => setActiveId(String(e.active.id));
+  const onDragStart = (e: DragStartEvent) => {
+    if (readOnly) return;
+    setActiveId(String(e.active.id));
+  };
   const onDragEnd = (e: DragEndEvent) => {
     setActiveId(null);
+    if (readOnly) return;
     const { active, over } = e;
     if (!over) return;
     const droppedId = String(active.id);
@@ -154,7 +161,7 @@ export function SortableList({ ids, onReorder, renderRow, renderOverlay, opaqueO
     >
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         <div className={className ? `${styles.list} ${className}` : styles.list} aria-label={ariaLabel} role="list">
-          {ids.map(id => <SortableRow key={id} id={id} renderRow={renderRow} registerNode={registerNode} />)}
+          {ids.map(id => <SortableRow key={id} id={id} renderRow={renderRow} registerNode={registerNode} disabled={readOnly} />)}
         </div>
       </SortableContext>
       <DragOverlay dropAnimation={null}>

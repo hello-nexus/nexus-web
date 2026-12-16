@@ -43,6 +43,7 @@ export default defineConfig({
   publicDir: false,
   css: { postcss: { plugins: [hoverGuard()] } },
   define: {
+    __ASSIST_DASHBOARD__: JSON.stringify(false),
     'process.env.NODE_ENV': JSON.stringify('production'),
   },
   build: {

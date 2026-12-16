@@ -8,9 +8,9 @@ import type { RelayResponse } from './httpTunnelFraming';
 import { markServiceAnswered } from '../lib/serviceLiveness';
 import { noteLibraryRefusal } from './libraryNotice';
 import {
+  getAssistRouteCapability,
   getAssistTransport,
   isAssistMode,
-  isAssistNeverPath,
 } from './assistTransport';
 
 const DEFAULT_SERVICE_PORT = '9400';
@@ -416,11 +416,15 @@ async function assistRequestWithStatus(
 ): Promise<{ response: Response | null; status: number }> {
   const transport = getAssistTransport();
   if (!transport) return { response: null, status: 0 };
-  if (isAssistNeverPath(path)) return { response: null, status: 403 };
   const method = (opts.method ?? 'GET').toUpperCase();
-  const isRead = method === 'GET' || method === 'HEAD';
-  // Phase 1 is view-only: reject mutations locally when no write grant is active.
-  if (!isRead && !transport.getGrantState().granted) {
+  const capability = getAssistRouteCapability(method, path);
+  // Fail closed: only View routes (and Change routes when a write grant is
+  // active, never in Phase 1) may be transmitted. Never and unmatched routes
+  // are refused locally before touching the transport.
+  if (capability === null || capability === 'Never') {
+    return { response: null, status: 403 };
+  }
+  if (capability === 'Change' && !transport.getGrantState().granted) {
     return { response: null, status: 403 };
   }
   try {
@@ -430,7 +434,7 @@ async function assistRequestWithStatus(
       path,
       ...(hasBody ? { body: JSON.stringify(opts.body), contentType: 'application/json' } : {}),
     };
-    const work = isRead ? transport.requestView(req) : transport.requestChange(req);
+    const work = capability === 'View' ? transport.requestView(req) : transport.requestChange(req);
     const res = timeoutMs ? await withTimeout(work, timeoutMs) : await work;
     if (!opts.mayBeCached) markServiceAnswered();
     const response = toResponse(res.status, res.body, res.contentType ?? null, res.base64 === true);

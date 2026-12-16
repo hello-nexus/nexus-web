@@ -196,6 +196,7 @@
   "assist.console.unsupportedTitle": "Неподдерживаемый браузер",
   "assist.console.waitingForClaim": "Ожидание подтверждения ключом доступа из вкладки специалиста...",
   "assist.dashboard.bannerAriaLabel": "Состояние сеанса удаленной помощи",
+  "assist.dashboard.notSharedInRemoteSession": "Не передаётся в удалённых сеансах",
   "assist.dashboard.pcProofSelfReported": "Подтверждение ПК: производитель (сообщено самим ПК)",
   "assist.dashboard.routeUnavailable": "Эта страница недоступна в режиме удаленной помощи.",
   "assist.dashboard.sdkAppDisabled": "Приложение {name} отключено в режиме удаленной помощи.",

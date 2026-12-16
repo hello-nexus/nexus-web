@@ -1,5 +1,6 @@
 import { Minus, Plus } from 'lucide-react';
 import type { CSSProperties } from 'react';
+import { useReadOnly } from '../../../lib/readOnlyContext';
 import { useTranslation } from '../../../lib/i18n';
 import styles from './Stepper.module.scss';
 
@@ -21,7 +22,9 @@ export interface StepperProps {
   onChange?: (value: number) => void;
 }
 
-export function Stepper({ value, step = 1, min, max, disabled = false, label, orientation = 'vertical', pad = true, onChange }: StepperProps) {
+export function Stepper({ value, step = 1, min, max, disabled: disabledProp = false, label, orientation = 'vertical', pad = true, onChange }: StepperProps) {
+  const readOnly = useReadOnly();
+  const disabled = disabledProp || readOnly;
   const { t } = useTranslation();
   const atMax = max != null && value >= max;
   const atMin = min != null && value <= min;

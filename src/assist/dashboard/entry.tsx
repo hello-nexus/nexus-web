@@ -11,6 +11,7 @@ import { createRoot } from 'react-dom/client';
 import { Dashboard } from '../../app/Dashboard';
 import { ContextMenuManager } from '../../components/common/ContextMenu/ContextMenuManager';
 import { I18nProvider } from '../../lib/i18n';
+import { ReadOnlyProvider } from '../../lib/readOnlyContext';
 import { applyAccentColor, applyBackgroundMode, applyThemeMode, loadSettings } from '../../lib/settings';
 import { installAssistTransport } from '../../api/assistTransport';
 import type { AssistDashboardTransport } from '../console/supportRestClient';
@@ -39,13 +40,21 @@ export function mount(
     // Best-effort theme initialization in restricted/cookieless console contexts.
   }
 
-  const root = createRoot(container);
-  root.render(
-    <I18nProvider>
-      <ContextMenuManager />
-      <Dashboard />
-    </I18nProvider>,
-  );
+  let root: ReturnType<typeof createRoot>;
+  try {
+    root = createRoot(container);
+    root.render(
+      <I18nProvider>
+        <ReadOnlyProvider value={!transport.getGrantState().granted}>
+          <ContextMenuManager />
+          <Dashboard />
+        </ReadOnlyProvider>
+      </I18nProvider>,
+    );
+  } catch (err) {
+    uninstallTransport();
+    throw err;
+  }
 
   let unmounted = false;
   return {

@@ -24,6 +24,7 @@
 // its normal backoff. The relay itself never sees the AEAD key - it only sees
 // rid + connSalt, both public.
 
+import { isAssistMode } from '../api/assistTransport';
 import {
   DIR_CLIENT_TO_HOST,
   DIR_HOST_TO_CLIENT,
@@ -99,6 +100,10 @@ export class RelayChannel {
 
   /** Begin connecting: derive keys, open the relay WSS, send the client hello. */
   async connect(): Promise<void> {
+    if (isAssistMode()) {
+      this.fail();
+      return;
+    }
     let rid: string;
     try {
       const relayRoot = await deriveRelayRoot(this.token);
@@ -490,6 +495,9 @@ export async function pairOverRelay(
   }
 
   async function runClaimConnection(): Promise<RelayClaimResult> {
+    if (isAssistMode()) {
+      throw new Error('relay claim is disabled in assist mode');
+    }
     // Fresh per connection: the PC accepts each salt once per link.
     const connSalt = crypto.getRandomValues(new Uint8Array(16));
     const claimKey = await deriveAeadKey(pairRoot, connSalt);

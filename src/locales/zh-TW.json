@@ -196,6 +196,7 @@
   "assist.console.unsupportedTitle": "不支援的瀏覽器",
   "assist.console.waitingForClaim": "正在等待來自客服分頁的通行金鑰核准...",
   "assist.dashboard.bannerAriaLabel": "遠端協助工作階段狀態",
+  "assist.dashboard.notSharedInRemoteSession": "遠端工作階段中不共享",
   "assist.dashboard.pcProofSelfReported": "PC 證明：製造商（自行回報）",
   "assist.dashboard.routeUnavailable": "此頁面在遠端協助模式下無法使用。",
   "assist.dashboard.sdkAppDisabled": "{name} 在遠端協助模式下已停用。",

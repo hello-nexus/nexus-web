@@ -196,6 +196,7 @@
   "assist.console.unsupportedTitle": "Nieobslugiwana przegladarka",
   "assist.console.waitingForClaim": "Oczekiwanie na zatwierdzenie kluczem dostepu z karty konsultanta...",
   "assist.dashboard.bannerAriaLabel": "Stan sesji pomocy zdalnej",
+  "assist.dashboard.notSharedInRemoteSession": "Nieudostępniane w sesjach zdalnych",
   "assist.dashboard.pcProofSelfReported": "Dowód PC: producent (zgłoszony samodzielnie)",
   "assist.dashboard.routeUnavailable": "Ta strona jest niedostępna w trybie pomocy zdalnej.",
   "assist.dashboard.sdkAppDisabled": "Aplikacja {name} jest wyłączona w trybie pomocy zdalnej.",

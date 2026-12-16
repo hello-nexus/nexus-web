@@ -196,6 +196,7 @@
   "assist.console.unsupportedTitle": "Navegador no compatible",
   "assist.console.waitingForClaim": "Esperando aprobacion con clave de acceso desde tu pestana de representante...",
   "assist.dashboard.bannerAriaLabel": "Estado de la sesión de asistencia remota",
+  "assist.dashboard.notSharedInRemoteSession": "No se comparte en sesiones remotas",
   "assist.dashboard.pcProofSelfReported": "Prueba de PC: fabricante (autoinformado)",
   "assist.dashboard.routeUnavailable": "Esta página no está disponible en el modo de asistencia remota.",
   "assist.dashboard.sdkAppDisabled": "{name} está deshabilitado en el modo de asistencia remota.",

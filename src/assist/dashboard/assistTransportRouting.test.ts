@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  getAssistRouteCapability,
   installAssistTransport,
   isAssistMode,
-  isAssistNeverPath,
+  isAssistRequestAllowed,
   isAssistTopicAllowed,
   isAssistViewOnly,
   type AssistContextLike,
@@ -26,6 +27,7 @@ import {
   resolveAuthWs,
   resolveHttp,
   resolveWs,
+  setForceLanMode,
   tokenParam,
 } from '../../api/service';
 import { downloadDiagnosticsReportResult, downloadSupportBundleResult } from '../../api/diagnostics';
@@ -40,6 +42,15 @@ import { linkRecoveryLocally } from '../../app/public/linkRecoveryLocally';
 import { fetchDownloadManifest } from '../../lib/downloads';
 import { createSandboxWorker, resolveModuleBlob } from '../../sandbox/opaqueWorker';
 import { getToken } from '../../api/auth';
+import { fpsGameArtUrl } from '../../api/fps';
+import { storeMediaUrl } from '../../api/storeMedia';
+import { triggerLaunch, isLaunching, resolveLaunch } from '../../hooks/useServiceLaunch';
+import { openExternalUrl } from '../../sandbox/ui/openExternal';
+import { relayFetch } from '../../api/relayHttp';
+import { RelayChannel } from '../../hooks/relayChannel';
+import { openRtcDirect } from '../../api/rtcDirect';
+import { buildEntries } from '../../search/providers';
+import type { CommandContext } from '../../search/types';
 
 function createFakeTransport(overrides: Partial<AssistTransportLike> = {}): {
   transport: AssistTransportLike;
@@ -123,6 +134,8 @@ describe('Assist mode transport routing and fail-closed isolation', () => {
   afterEach(() => {
     uninstall?.();
     uninstall = null;
+    resolveLaunch();
+    setForceLanMode(false);
     globalThis.fetch = origFetch;
     globalThis.WebSocket = origWebSocket;
     vi.restoreAllMocks();
@@ -164,7 +177,7 @@ describe('Assist mode transport routing and fail-closed isolation', () => {
     expect(wsSpy).not.toHaveBeenCalled();
   });
 
-  it('fails closed on all mutating calls, uploads, and SupportNever routes in Phase 1 view-only mode', async () => {
+  it('fails closed on all mutating calls, uploads, SupportNever, and unmatched routes in Phase 1', async () => {
     const fetchSpy = vi.fn(() => {
       throw new Error('global fetch must not be called in assist mode');
     });
@@ -173,7 +186,6 @@ describe('Assist mode transport routing and fail-closed isolation', () => {
     const { transport, viewRequests, changeRequests } = createFakeTransport();
     uninstall = installAssistTransport(transport, FAKE_CONTEXT);
 
-    // Mutating requests must fail closed without calling requestChange or fetch.
     expect(await postService('/cooling/fans', { speed: 50 })).toBeNull();
     expect(await putService('/lighting/brightness', { value: 50 })).toBeNull();
     expect(await patchService('/preferences', { themeMode: 'dark' })).toBeNull();
@@ -183,14 +195,12 @@ describe('Assist mode transport routing and fail-closed isolation', () => {
       status: 403,
     });
 
-    // Uploads must fail closed.
     const form = new FormData();
     expect(await postServiceForm('/tryx/media', form)).toBeNull();
     expect(await postServiceBytes('/devices/nzxt-kraken/lcd/image', new Uint8Array([1, 2]), 'application/octet-stream')).toBeNull();
     expect(await putServiceBytes('/system/preview', new Uint8Array([1, 2]), 'image/png')).toBeNull();
 
-    // Never routes must be rejected before hitting the transport.
-    const neverPaths = [
+    const blockedPaths = [
       '/cloud/accounts',
       '/onboarding',
       '/update/status',
@@ -204,24 +214,36 @@ describe('Assist mode transport routing and fail-closed isolation', () => {
       '/diagnostics/devices/open-manager',
       '/monitoring/process-kill',
       '/pair',
-      '/telemetry/event',
+      '/Pair/',
+      '/profiles/p1/export',
+      '/preferences',
+      '/diagnostics/incidents',
+      '/unmatched/unknown/path',
     ];
-    for (const p of neverPaths) {
-      expect(isAssistNeverPath(p), `${p} must be classified as Never`).toBe(true);
+    for (const p of blockedPaths) {
+      expect(isAssistRequestAllowed('GET', p, false), `${p} must be refused`).toBe(false);
       const res = await authFetchWithStatus(p);
       expect(res).toEqual({ response: null, status: 403 });
     }
 
+    expect(getAssistRouteCapability('GET', '/profiles/p1/export')).toBe('Never');
     expect(viewRequests).toHaveLength(0);
     expect(changeRequests).toHaveLength(0);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('blocks direct fetch/WebSocket/worker bypass sites in assist mode', async () => {
+  it('blocks direct fetch/WebSocket/worker/protocol/URL bypass sinks and defense-in-depth transports (H2, L4)', async () => {
     const fetchSpy = vi.fn(() => {
       throw new Error('global fetch must not be called in assist mode');
     });
+    const wsSpy = vi.fn(() => {
+      throw new Error('global WebSocket must not be called in assist mode');
+    });
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => {
+      throw new Error('window.open must not be called in assist mode');
+    });
     globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    globalThis.WebSocket = wsSpy as unknown as typeof WebSocket;
 
     const { transport } = createFakeTransport();
     uninstall = installAssistTransport(transport, FAKE_CONTEXT);
@@ -249,7 +271,66 @@ describe('Assist mode transport routing and fail-closed isolation', () => {
       }),
     ).toThrow(/assist mode/i);
 
+    // H2 sinks: fpsGameArtUrl, storeMediaUrl, triggerLaunch, openExternalUrl
+    expect(fpsGameArtUrl('steam:570', true)).toBe('');
+    expect(storeMediaUrl('https://cdn.example.com/banner.png')).toBe('');
+    expect(storeMediaUrl('/apps-api/store/media/icon.png')).toBe('');
+    triggerLaunch();
+    expect(isLaunching()).toBe(false);
+    expect(document.querySelector('iframe')).toBeNull();
+    await openExternalUrl('https://hellonexus.com/docs');
+    expect(openSpy).not.toHaveBeenCalled();
+
+    // H2: Command palette excludes Discord, update-modal, pairing, and Never views
+    const fakeCmdCtx = {
+      t: (k: string) => k,
+      online: true,
+      platform: 'windows',
+      host: {
+        goView: vi.fn(),
+        openPairPhone: vi.fn(),
+      },
+      settings: {
+        themeMode: 'dark',
+        backgroundMode: 'flat',
+        accentColor: '#00aaff',
+        language: 'en',
+        updateMode: 'always',
+        updateChannel: 'production',
+      },
+      updateSettings: vi.fn(),
+      profiles: [{ id: 'p1', name: 'Default' }],
+      activeProfileId: 'p1',
+      switchProfile: vi.fn(),
+      devices: [],
+      displays: [],
+      live: {
+        devices: [],
+        displays: [],
+        lightingDevices: [],
+        smartLights: [],
+        coolingCurves: [],
+        sensorAlerts: [],
+      },
+    } as unknown as CommandContext;
+    const paletteEntries = buildEntries(fakeCmdCtx);
+    expect(paletteEntries.some((e) => e.id === 'open:discord-invite')).toBe(false);
+    expect(paletteEntries.some((e) => e.id === 'open:check-updates')).toBe(false);
+    expect(paletteEntries.some((e) => e.id === 'open:add-widget')).toBe(false);
+    expect(paletteEntries.some((e) => e.id.startsWith('remote:'))).toBe(false);
+    expect(paletteEntries.some((e) => e.id === 'nav:gallery' || e.id === 'nav:account')).toBe(false);
+    expect(paletteEntries.some((e) => e.id === 'nav:devices/firmware')).toBe(false);
+    expect(paletteEntries.some((e) => e.id === 'settings:hotkeys' || e.id === 'settings:privacy')).toBe(false);
+
+    // L4 defense-in-depth: relayFetch, RelayChannel, openRtcDirect fail closed
+    await expect(relayFetch('tok', 'wss://relay.hellonexus.com', 'GET', '/ping')).rejects.toThrow(/assist mode/i);
+    const ch = new RelayChannel('wss://relay.hellonexus.com', 'tok');
+    await ch.connect();
+    expect(ch.readyState).toBe(RelayChannel.CLOSED);
+    await expect(openRtcDirect('tok')).rejects.toThrow(/assist mode/i);
+
     expect(fetchSpy).not.toHaveBeenCalled();
+    expect(wsSpy).not.toHaveBeenCalled();
   });
 
   it('routes support bundle and diagnostics report downloads through chunked export and surfaces errors cleanly', async () => {
@@ -276,22 +357,27 @@ describe('Assist mode transport routing and fail-closed isolation', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('filters WebSocket multiplex topics to View-allowed prefixes only', () => {
-    expect(isAssistTopicAllowed('sensors')).toBe(true);
+  it('filters WebSocket multiplex topics strictly to the 25 service-allowed exact topics (C2)', () => {
+    expect(isAssistTopicAllowed('summary')).toBe(true);
+    expect(isAssistTopicAllowed('cooling-curves')).toBe(true);
+    expect(isAssistTopicAllowed('cooling-realtime')).toBe(true);
     expect(isAssistTopicAllowed('cooling')).toBe(true);
-    expect(isAssistTopicAllowed('diagnostics:health')).toBe(true);
+    expect(isAssistTopicAllowed('diagnostics/alerts')).toBe(true);
+    expect(isAssistTopicAllowed('monitoring')).toBe(false);
+    expect(isAssistTopicAllowed('panel/phone/presence')).toBe(false);
+    expect(isAssistTopicAllowed('sensors')).toBe(false);
     expect(isAssistTopicAllowed('streamdeck')).toBe(false);
     expect(isAssistTopicAllowed('cloud/accounts')).toBe(false);
     expect(isAssistTopicAllowed('hotkeys')).toBe(false);
-    expect(isAssistTopicAllowed('pairing')).toBe(false);
-    expect(isAssistTopicAllowed('apps/data')).toBe(false);
   });
 
-  it('regression: normal mode uses existing localhost HTTP paths when assist transport is not installed', async () => {
+  it('regression: normal mode uses global fetch for localhost HTTP paths when assist transport is not installed (M2)', async () => {
     expect(isAssistMode()).toBe(false);
+    expect(isAssistViewOnly()).toBe(false);
     expect(resolveHttp('/ping')).toMatch(/^https?:\/\/[^/]+\/ping$/);
     expect(resolveWs('/ws')).toMatch(/^wss?:\/\/[^/]+\/ws$/);
 
+    setForceLanMode(true);
     const fetchSpy = vi.fn(async () =>
       new Response(JSON.stringify({ service: 'nexus', version: '2.4.0', initialized: true }), {
         status: 200,
@@ -300,9 +386,9 @@ describe('Assist mode transport routing and fail-closed isolation', () => {
     );
     globalThis.fetch = fetchSpy as unknown as typeof fetch;
 
-    // In jsdom, location.port is '' (remote origin unless forceLanMode is set).
-    // Even without forceLanMode, resolveHttp/resolveWs return real URLs (not '').
-    expect(resolveHttp('/system/specs')).toContain('/system/specs');
-    expect(isAssistViewOnly()).toBe(false);
+    const ping = await pingService();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toContain('/ping');
+    expect(ping).toMatchObject({ service: 'nexus', version: '2.4.0', initialized: true });
   });
 });

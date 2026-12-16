@@ -15,6 +15,19 @@ import { SdkMarketplacePage } from '../../panel/widgets/marketplace/SdkMarketpla
 import { installAssistTransport } from '../../api/assistTransport';
 import { UiSettingsProvider } from '../../hooks/useUiSettings';
 import type { UseProfilesResult } from '../../hooks/useProfiles';
+import { ReadOnlyProvider } from '../../lib/readOnlyContext';
+import { Button } from '../../components/common/Button/Button';
+import { Toggle } from '../../components/common/Toggle/Toggle';
+import { Slider } from '../../components/common/Slider/Slider';
+import { Select } from '../../components/common/Select/Select';
+import { Checkbox } from '../../components/common/Checkbox/Checkbox';
+import { TextInput } from '../../components/common/TextInput/TextInput';
+import { Stepper } from '../../components/common/Stepper/Stepper';
+import { CardDeleteButton } from '../../components/common/CardDeleteButton/CardDeleteButton';
+import { ColorSwatchButton } from '../../components/common/ColorSwatchButton/ColorSwatchButton';
+import { GeneralTab } from '../../components/views/SettingsView/GeneralTab';
+import { SettingsView } from '../../components/views/SettingsView/SettingsView';
+import { loadSettings } from '../../lib/settings';
 
 function createFakeAssistTransport(): {
   transport: AssistDashboardTransport;
@@ -111,7 +124,7 @@ function createFakeAssistTransport(): {
         return { id: viewRequests.length, status: 200, body: JSON.stringify({ supported: true, bucketMinutes: 5, retentionDays: 7, series: [], episodes: [] }), contentType: 'application/json' };
       }
       if (path === '/diagnostics/alerts') {
-        return { id: viewRequests.length, status: 200, body: JSON.stringify([]), contentType: 'application/json' };
+        return { id: viewRequests.length, status: 200, body: JSON.stringify({ rules: [], states: [] }), contentType: 'application/json' };
       }
       if (path === '/apps-api/installed') {
         return { id: viewRequests.length, status: 200, body: JSON.stringify([]), contentType: 'application/json' };
@@ -330,11 +343,15 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
         </UiSettingsProvider>
       </I18nProvider>,
     );
+    // Wait for /diagnostics/system content to actually load before asserting
+    // Device Manager / Event Viewer / Clear Logs buttons are absent (M2).
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /open device manager/i })).toBeNull();
-      expect(screen.queryByRole('button', { name: /open event viewer/i })).toBeNull();
-      expect(screen.queryByRole('button', { name: /clear event logs/i })).toBeNull();
+      expect(screen.getByText(/not shared in remote sessions/i)).toBeInTheDocument();
+      expect(screen.getByText(/no device problems detected/i)).toBeInTheDocument();
     });
+    expect(screen.queryByRole('button', { name: /open device manager/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /open event viewer/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /clear event logs/i })).toBeNull();
     diagSys.unmount();
 
     // 2. Devices: Firmware tab absent.
@@ -392,5 +409,160 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
     expect(screen.queryByRole('tab', { name: /^run$/i })).toBeNull();
     expect(screen.getByRole('tab', { name: /results/i })).toBeInTheDocument();
     bench.unmount();
+  });
+
+  it('enforces global ReadOnlyProvider across shared input components (H3)', () => {
+    const onClick = vi.fn();
+    const onToggle = vi.fn();
+    const onSlide = vi.fn();
+    const onSelect = vi.fn();
+    const onCheck = vi.fn();
+    const onStep = vi.fn();
+    const onDelete = vi.fn();
+    const onSwatch = vi.fn();
+
+    render(
+      <I18nProvider>
+        <ReadOnlyProvider value={true}>
+          <Button onClick={onClick}>Mutate</Button>
+          <Button allowInReadOnly onClick={onClick}>Allowed</Button>
+          <Toggle checked={false} onChange={onToggle} ariaLabel="Toggle test" />
+          <Slider value={50} min={0} max={100} onChange={onSlide} ariaLabel="Slider test" />
+          <Select value="a" onChange={onSelect} options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} ariaLabel="Select test" />
+          <Checkbox checked={false} onChange={onCheck} label="Check test" />
+          <TextInput value="hello" ariaLabel="Text test" />
+          <Stepper value={5} min={0} max={10} onChange={onStep} label="Step test" />
+          <CardDeleteButton onDelete={onDelete} ariaLabel="Delete card" />
+          <ColorSwatchButton color="#ff0000" ariaLabel="Color swatch" onClick={onSwatch} />
+        </ReadOnlyProvider>
+      </I18nProvider>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Mutate' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Allowed' })).not.toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'Toggle test' })).toBeDisabled();
+    expect(screen.getByRole('slider', { name: 'Slider test' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Select test' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Check test' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'Text test' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Delete card' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Color swatch' })).toBeDisabled();
+  });
+
+  it('hides Never tabs in SettingsView and Never actions in GeneralTab while keeping Support Bundle export (H3)', () => {
+    const { transport } = createFakeAssistTransport();
+    uninstall = installAssistTransport(transport, FAKE_CONTEXT);
+
+    const settings = loadSettings();
+    const settingsView = render(
+      <I18nProvider>
+        <ReadOnlyProvider value={true}>
+          <UiSettingsProvider serviceOnline activeProfileId="p1">
+            <ToastProvider>
+              <SettingsView
+                settings={settings}
+                updateGeneral={() => undefined}
+                serviceOnline
+                platform="windows"
+                tab="general"
+                onTabChange={() => undefined}
+              />
+            </ToastProvider>
+          </UiSettingsProvider>
+        </ReadOnlyProvider>
+      </I18nProvider>,
+    );
+    expect(screen.queryByRole('tab', { name: /hotkeys/i })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /privacy/i })).toBeNull();
+    settingsView.unmount();
+
+    render(
+      <I18nProvider>
+        <ReadOnlyProvider value={true}>
+          <UiSettingsProvider serviceOnline activeProfileId="p1">
+            <ToastProvider>
+              <GeneralTab
+                settings={settings}
+                updateGeneral={() => undefined}
+                serviceOnline
+                platform="windows"
+              />
+            </ToastProvider>
+          </UiSettingsProvider>
+        </ReadOnlyProvider>
+      </I18nProvider>,
+    );
+
+    // Support bundle export remains available and enabled in assist mode.
+    expect(screen.getByRole('button', { name: /support bundle|export|supportBundleButton/i })).not.toBeDisabled();
+    // Never actions must be completely hidden.
+    expect(screen.queryByRole('button', { name: /shut down/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /factory reset/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /open data folder/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /restart onboarding/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: /discord/i })).toBeNull();
+    expect(screen.queryByText(/conflict/i)).toBeNull();
+  });
+
+  it('walks every allowed view in assist mode with zero non-transport requests and zero enabled mutating inputs', async () => {
+    const fetchSpy = vi.fn(() => {
+      throw new Error('ESCAPE: global fetch called while walking allowed views');
+    });
+    const wsSpy = vi.fn(() => {
+      throw new Error('ESCAPE: global WebSocket called while walking allowed views');
+    });
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    globalThis.WebSocket = wsSpy as unknown as typeof WebSocket;
+
+    const allowedRoutes = [
+      '/system/dashboard',
+      '/system/monitoring',
+      '/system/diagnostics',
+      '/system/cooling',
+      '/system/lighting',
+      '/system/devices',
+      '/system/benchmark',
+      '/system/profiles',
+      '/system/settings',
+    ];
+
+    for (const route of allowedRoutes) {
+      window.history.replaceState(null, '', route);
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const { transport } = createFakeAssistTransport();
+
+      act(() => {
+        handle = mount(container, transport, FAKE_CONTEXT);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('assist-banner')).toBeInTheDocument();
+      });
+
+      // No enabled mutating native inputs (range, checkbox, switch, combobox, non-search text inputs)
+      const enabledRanges = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="range"]'))
+        .filter((el) => !el.disabled);
+      const enabledCheckboxes = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))
+        .filter((el) => !el.disabled);
+      const enabledSwitches = Array.from(container.querySelectorAll<HTMLButtonElement>('button[role="switch"]'))
+        .filter((el) => !el.disabled);
+      const enabledComboboxes = Array.from(container.querySelectorAll<HTMLButtonElement>('button[role="combobox"]'))
+        .filter((el) => !el.disabled);
+
+      expect(enabledRanges, `Enabled range slider found on ${route}`).toHaveLength(0);
+      expect(enabledCheckboxes, `Enabled checkbox found on ${route}`).toHaveLength(0);
+      expect(enabledSwitches, `Enabled switch found on ${route}`).toHaveLength(0);
+      expect(enabledComboboxes, `Enabled select combobox found on ${route}`).toHaveLength(0);
+
+      act(() => {
+        handle?.unmount();
+        handle = null;
+      });
+      container.remove();
+    }
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(wsSpy).not.toHaveBeenCalled();
   });
 });

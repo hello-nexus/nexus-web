@@ -3,6 +3,7 @@ import { Pipette } from 'lucide-react';
 import { HsvPicker } from '../HsvPicker/HsvPicker';
 import { Popover, type PopoverPlacement } from '../Popover/Popover';
 import { contrastTextOn } from '../../../lib/settings';
+import { useReadOnly } from '../../../lib/readOnlyContext';
 import { useTranslation } from '../../../lib/i18n';
 import styles from './ColorPickerWithPresets.module.scss';
 
@@ -70,12 +71,14 @@ export function ColorPickerWithPresets({
   allowCustom,
   customColor,
   onCustomCommit,
-  disabled = false,
+  disabled: disabledProp = false,
   extraSwatch,
   pickerPlacement = 'bottom-end',
   pickerPortal = false,
   className,
 }: ColorPickerWithPresetsProps) {
+  const readOnly = useReadOnly();
+  const disabled = disabledProp || readOnly;
   const { t } = useTranslation();
   const [pickerOpen, setPickerOpen] = useState(false);
   const slotRef = useRef<HTMLDivElement>(null);

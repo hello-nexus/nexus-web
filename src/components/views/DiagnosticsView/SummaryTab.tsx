@@ -75,13 +75,13 @@ export function SummaryTab({
             {anyMocked && <Badge label={t('diagnostics.mockDataBadge')} color="var(--warn)" />}
           </div>
           <div className={styles.actionBarButtons}>
-            <Button tone="neutral" size="sm" icon={<RefreshCw size={14} />} loading={anyLoading} onClick={onRefreshAll}>
+            <Button tone="neutral" size="sm" icon={<RefreshCw size={14} />} loading={anyLoading} allowInReadOnly onClick={onRefreshAll}>
               {t('diagnostics.refresh')}
             </Button>
-            <Button tone="neutral" size="sm" icon={<FileText size={14} aria-hidden />} loading={downloadingReport} onClick={onDownloadReport}>
+            <Button tone="neutral" size="sm" icon={<FileText size={14} aria-hidden />} loading={downloadingReport} allowInReadOnly onClick={onDownloadReport}>
               {t('diagnostics.header.downloadReport')}
             </Button>
-            <Button tone="neutral" size="sm" icon={<PackageOpen size={14} aria-hidden />} loading={downloading} onClick={onDownload}>
+            <Button tone="neutral" size="sm" icon={<PackageOpen size={14} aria-hidden />} loading={downloading} allowInReadOnly onClick={onDownload}>
               {t('settings.diagnostics.supportBundleButton')}
             </Button>
           </div>

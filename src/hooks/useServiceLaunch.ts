@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isAssistMode } from '../api/assistTransport';
 
 // Module-level launch state shared across every ServiceLaunchButton instance
 // AND useServiceStatus poller. Clicking Launch in any place sets a single
@@ -29,6 +30,7 @@ export function isLaunching(): boolean {
 }
 
 export function triggerLaunch(): void {
+  if (isAssistMode()) return;
   if (launching) return;
   launching = true;
   clearTimer();

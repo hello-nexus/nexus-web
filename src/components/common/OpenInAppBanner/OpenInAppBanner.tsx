@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { isAssistMode } from '../../../api/assistTransport';
 import { useTranslation } from '../../../lib/i18n';
 import { NexusMark } from '../../icons/NexusBrand';
 
@@ -24,6 +25,7 @@ export function OpenInAppBanner() {
   const [platform, setPlatform] = useState<AppPlatform | null>(null);
 
   useEffect(() => {
+    if (isAssistMode()) return;
     if (typeof window === 'undefined') return;
     if (localStorage.getItem(DISMISS_KEY) === '1') return;
 

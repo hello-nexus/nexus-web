@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent } from 'react';
+import { useReadOnly } from '../../../lib/readOnlyContext';
 import styles from './ColorSlots.module.scss';
 
 export interface ColorSlotsProps {
@@ -16,6 +17,7 @@ export interface ColorSlotsProps {
  * selects, the same radio behavior as ChipGroup.
  */
 export function ColorSlots({ colors, activeIndex, onSelect, slotLabel, ariaLabel }: ColorSlotsProps) {
+  const readOnly = useReadOnly();
   const tabStop = activeIndex >= 0 && activeIndex < colors.length ? activeIndex : 0;
   const groupRef = useRef<HTMLDivElement>(null);
 
@@ -41,9 +43,10 @@ export function ColorSlots({ colors, activeIndex, onSelect, slotLabel, ariaLabel
           aria-checked={i === activeIndex}
           aria-label={slotLabel(i)}
           tabIndex={i === tabStop ? 0 : -1}
+          disabled={readOnly}
           className={`${styles.swatch} ${i === activeIndex ? styles.active : ''}`}
           style={{ background: hex }}
-          onClick={() => onSelect(i)}
+          onClick={() => { if (!readOnly) onSelect(i); }}
         />
       ))}
     </div>

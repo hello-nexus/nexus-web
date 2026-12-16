@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useReadOnly } from '../../../lib/readOnlyContext';
 import { usePortalRoot } from '../ThemeScope/ThemeScope';
 import { useTranslation } from '../../../lib/i18n';
 import { useHasMousePointer } from '../../../lib/pointerKind';
@@ -291,10 +292,12 @@ function GridCells({ opt, count, headings }: { opt: SelectOption; count: number;
 interface MenuCoords { top: number; left: number; width: number; maxHeight: number; scale: number; }
 
 export function Select({
-  value, onChange, options, children, disabled,
+  value, onChange, options, children, disabled: disabledProp,
   ariaLabel, className, accentValue, placeholder, height, menuAlign,
   triggerIconOnly, leadingAction, trailingAction, renderValue, grid,
 }: SelectProps) {
+  const readOnly = useReadOnly();
+  const disabled = disabledProp || readOnly;
   const { t } = useTranslation();
   const resolved = options ? options : optionsFromChildren(children);
   const selectedIndex = resolved.findIndex(o => !o.header && !o.divider && !o.onAction && o.value === value);

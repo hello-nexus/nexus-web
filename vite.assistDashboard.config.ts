@@ -31,13 +31,20 @@ function assistDashboardManifestPlugin(): Plugin {
     apply: 'build',
     writeBundle(options, bundle) {
       const outDir = options.dir ?? resolve(__dirname, 'dist/assist-dashboard')
-      const files = Object.keys(bundle)
+      const bundleFiles = Object.keys(bundle)
         .filter((f) => !f.endsWith('.map'))
         .map((f) => `/assist-dashboard/${f}`)
-        .sort()
+      const entry =
+        bundleFiles.find((f) => f === '/assist-dashboard/assist-dashboard.js') ??
+        bundleFiles.find((f) => f.endsWith('.js')) ??
+        '/assist-dashboard/assist-dashboard.js'
+      const css =
+        bundleFiles.find((f) => f.endsWith('.css')) ??
+        '/assist-dashboard/assist-dashboard.css'
+      const files = Array.from(new Set([...bundleFiles, '/assist-dashboard/manifest.json'])).sort()
       writeFileSync(
         resolve(outDir, 'manifest.json'),
-        JSON.stringify({ files }, null, 2) + '\n',
+        JSON.stringify({ entry, css, files }, null, 2) + '\n',
         'utf8',
       )
     },
@@ -53,6 +60,7 @@ export default defineConfig({
     __SERVICE_BUILD__: JSON.stringify(false),
     __DEV_TOOLS__: JSON.stringify(devTools),
     __OFFICIAL_BUILD__: JSON.stringify(officialBuild),
+    __ASSIST_DASHBOARD__: JSON.stringify(true),
     'process.env.NODE_ENV': JSON.stringify('production'),
   },
   build: {
@@ -72,7 +80,13 @@ export default defineConfig({
         // Keep code-split lazy page chunks under /assist-dashboard/ so server.js
         // can strictly allowlist them on the console host.
         chunkFileNames: 'chunks/[name]-[hash].js',
-        assetFileNames: 'assets/[name]-[hash][extname]',
+        assetFileNames: (assetInfo) => {
+          const names = assetInfo.names ?? [];
+          if (names.some((n) => n.endsWith('.css'))) {
+            return 'assist-dashboard.css';
+          }
+          return 'assets/[name]-[hash][extname]';
+        },
       },
     },
   },

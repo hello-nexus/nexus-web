@@ -48,7 +48,7 @@ export function getRegisteredBlob(url: string): Blob | undefined {
 }
 
 export async function resolveModuleBlob(url: string): Promise<Blob> {
-  if (isAssistMode()) {
+  if (__ASSIST_DASHBOARD__ && isAssistMode()) {
     throw new Error('SDK app workers are disabled in assist mode');
   }
   const cached = blobUrlRegistry.get(url);
@@ -59,7 +59,7 @@ export async function resolveModuleBlob(url: string): Promise<Blob> {
 }
 
 export function createSandboxWorker(opts: CreateSandboxWorkerOptions): SandboxWorker {
-  if (isAssistMode()) {
+  if (__ASSIST_DASHBOARD__ && isAssistMode()) {
     throw new Error('SDK app workers are disabled in assist mode');
   }
   const messageListeners: Array<(ev: MessageEvent) => void> = [];

@@ -8,6 +8,7 @@ import viteConfig from './vite.config';
 export default mergeConfig(viteConfig, defineConfig({
   define: {
     __OFFICIAL_BUILD__: JSON.stringify(true),
+    __ASSIST_DASHBOARD__: JSON.stringify(true),
   },
   resolve: {
     alias: {

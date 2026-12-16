@@ -107,6 +107,7 @@ export function ConsoleApp({
   const sessionRef = useRef<SupportSession | null>(null);
   const dashboardContainerRef = useRef<HTMLDivElement | null>(null);
   const mountedDashboardRef = useRef<AssistDashboardMountHandle | null>(null);
+  const serviceVersionRef = useRef('');
   const endingSessionRef = useRef(false);
   const cancelledRef = useRef(false);
 
@@ -360,6 +361,7 @@ export function ConsoleApp({
           session = new SupportSession(handoff, {
             webSocketFactory,
             onStateChange: (snap) => {
+              serviceVersionRef.current = snap.serviceVersion;
               setSessionSnap(snap);
               if (snap.state === 'AWAITING_RETRY') {
                 setError(snap.lastError);
@@ -444,7 +446,7 @@ export function ConsoleApp({
           reportedModel: handoff.reportedModel,
           proofLevel: handoff.proofLevel,
           webCommit: activeTransport.webCommit,
-          serviceVersion: '',
+          serviceVersion: sessionRef.current?.getSnapshot().serviceVersion ?? serviceVersionRef.current,
           onEndSession: handleEndSession,
         });
         if (cancelled) {

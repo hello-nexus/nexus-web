@@ -1,3 +1,6 @@
+import { ShieldOff } from 'lucide-react';
+import { EmptyState } from '../../../../components/common/EmptyState/EmptyState';
+import { isAssistMode } from '../../../../api/assistTransport';
 import { SettingsSection } from '../../../../components/common/SettingsSection/SettingsSection';
 import { SettingToggle } from '../../../../components/common/SettingRow/SettingRow';
 import { useTranslation } from '../../../../lib/i18n';
@@ -20,6 +23,21 @@ export function MonitoringEventsSettings() {
   const { isHidden, setKindHidden } = useEventKindVisibility();
   const enabled = settings.monitoringEventsEnabled;
   const monitoringOn = useFeatureFlags().monitoring;
+
+  if (isAssistMode()) {
+    return (
+      <SettingsSection
+        title={t('monitoring.events.settingsTitle')}
+        description={t('monitoring.events.settingsDescription')}
+      >
+        <EmptyState
+          compact
+          icon={<ShieldOff size={20} />}
+          title={t('assist.dashboard.notSharedInRemoteSession')}
+        />
+      </SettingsSection>
+    );
+  }
 
   return (
     <SettingsSection

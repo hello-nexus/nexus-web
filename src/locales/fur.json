@@ -196,6 +196,7 @@
   "assist.console.unsupportedTitle": "Navigadour no supuartat",
   "assist.console.waitingForClaim": "In spiete de domande aprovade cu la passkey de to schede operadour...",
   "assist.dashboard.bannerAriaLabel": "Stât de session di assistence remote",
+  "assist.dashboard.notSharedInRemoteSession": "No condividût tes sessions a distance",
   "assist.dashboard.pcProofSelfReported": "Prove PC: produtôr (auto-dichiarât)",
   "assist.dashboard.routeUnavailable": "Cheste pagjine no je disponibile in modalitât di assistence remote.",
   "assist.dashboard.sdkAppDisabled": "{name} al è disabilitât in modalitât di assistence remote.",

@@ -46,11 +46,45 @@ export interface AssistDashboardLoader {
 export interface LocalAssistDashboardLoaderOptions {
   readonly entryUrl?: string;
   readonly cssUrl?: string;
+  readonly manifestUrl?: string;
+  readonly fetchImpl?: typeof fetch;
   readonly importer?: (url: string) => Promise<unknown>;
 }
 
+export interface AssistDashboardManifest {
+  readonly entry: string;
+  readonly css: string;
+  readonly files: readonly string[];
+}
+
+export const DEFAULT_ASSIST_DASHBOARD_MANIFEST_URL = '/assist-dashboard/manifest.json';
 export const DEFAULT_ASSIST_DASHBOARD_ENTRY_URL = '/assist-dashboard/assist-dashboard.js';
 export const DEFAULT_ASSIST_DASHBOARD_CSS_URL = '/assist-dashboard/assist-dashboard.css';
+
+function isSafeAssistDashboardPath(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.startsWith('/assist-dashboard/') &&
+    !value.includes('..') &&
+    !value.includes('\\')
+  );
+}
+
+async function resolveAssetUrlsFromManifest(
+  manifestUrl: string,
+  fetchImpl: typeof fetch,
+  fallbackEntry: string,
+  fallbackCss: string,
+): Promise<{ entryUrl: string; cssUrl: string }> {
+  const res = await fetchImpl(manifestUrl, { cache: 'no-store' });
+  if (!res.ok) {
+    throw new Error(`Failed to load assist dashboard manifest (${res.status})`);
+  }
+  const raw = (await res.json()) as Partial<AssistDashboardManifest>;
+  const entryUrl = isSafeAssistDashboardPath(raw.entry) ? raw.entry : fallbackEntry;
+  const cssUrl = isSafeAssistDashboardPath(raw.css) ? raw.css : fallbackCss;
+  return { entryUrl, cssUrl };
+}
 
 function ensureStylesheet(href: string): void {
   if (typeof document === 'undefined' || !href) return;
@@ -73,12 +107,27 @@ function assertValidModule(raw: unknown): AssistDashboardModule {
 export function createLocalAssistDashboardLoader(
   options: LocalAssistDashboardLoaderOptions = {},
 ): AssistDashboardLoader {
-  const entryUrl = options.entryUrl ?? DEFAULT_ASSIST_DASHBOARD_ENTRY_URL;
-  const cssUrl = options.cssUrl ?? DEFAULT_ASSIST_DASHBOARD_CSS_URL;
+  const explicitEntryUrl = options.entryUrl;
+  const explicitCssUrl = options.cssUrl;
+  const manifestUrl = options.manifestUrl ?? DEFAULT_ASSIST_DASHBOARD_MANIFEST_URL;
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
 
   return {
     async load(): Promise<AssistDashboardModule> {
       if (options.importer) {
+        let entryUrl = explicitEntryUrl ?? DEFAULT_ASSIST_DASHBOARD_ENTRY_URL;
+        let cssUrl = explicitCssUrl ?? DEFAULT_ASSIST_DASHBOARD_CSS_URL;
+        if (!explicitEntryUrl && !explicitCssUrl && options.fetchImpl) {
+          const resolved = await resolveAssetUrlsFromManifest(
+            manifestUrl,
+            options.fetchImpl,
+            entryUrl,
+            cssUrl,
+          );
+          entryUrl = resolved.entryUrl;
+          cssUrl = resolved.cssUrl;
+        }
+        ensureStylesheet(cssUrl);
         const loaded = await options.importer(entryUrl);
         return assertValidModule(loaded);
       }
@@ -89,6 +138,15 @@ export function createLocalAssistDashboardLoader(
         const mod = await import('../dashboard/entry');
         return assertValidModule(mod);
       }
+      const { entryUrl, cssUrl } =
+        explicitEntryUrl && explicitCssUrl
+          ? { entryUrl: explicitEntryUrl, cssUrl: explicitCssUrl }
+          : await resolveAssetUrlsFromManifest(
+              manifestUrl,
+              fetchImpl,
+              explicitEntryUrl ?? DEFAULT_ASSIST_DASHBOARD_ENTRY_URL,
+              explicitCssUrl ?? DEFAULT_ASSIST_DASHBOARD_CSS_URL,
+            );
       ensureStylesheet(cssUrl);
       const mod: unknown = await import(/* @vite-ignore */ entryUrl);
       return assertValidModule(mod);

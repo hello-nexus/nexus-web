@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { X } from 'lucide-react';
 import type { HostProps } from './components';
+import { isAssistMode } from '../../api/assistTransport';
 import { useTranslation } from '../../lib/i18n';
 import { toneVar } from './tokens';
 import {
@@ -305,6 +306,7 @@ const VIDEO_ID = /^[A-Za-z0-9_-]{6,20}$/;
 
 /** YouTube embed by video id, privacy-enhanced host, 16:9 at full width. */
 export function YouTube(p: HostProps) {
+  if (isAssistMode()) return null;
   const id = str(p.videoId);
   if (!id || !VIDEO_ID.test(id)) return null;
   const autoplay = p.autoplay !== false;

@@ -196,6 +196,7 @@
   "assist.console.unsupportedTitle": "Navegador nao suportado",
   "assist.console.waitingForClaim": "A aguardar aprovacao por passkey no seu separador de tecnico...",
   "assist.dashboard.bannerAriaLabel": "Estado da sessão de assistência remota",
+  "assist.dashboard.notSharedInRemoteSession": "Não partilhado em sessões remotas",
   "assist.dashboard.pcProofSelfReported": "Comprovação do PC: fabricante (autodeclarado)",
   "assist.dashboard.routeUnavailable": "Esta página não está disponível no modo de assistência remota.",
   "assist.dashboard.sdkAppDisabled": "{name} está desativado no modo de assistência remota.",

@@ -196,6 +196,7 @@
   "assist.console.unsupportedTitle": "非対応のブラウザ",
   "assist.console.waitingForClaim": "担当者タブからのパスキー承認を待っています...",
   "assist.dashboard.bannerAriaLabel": "リモートアシストセッションの状態",
+  "assist.dashboard.notSharedInRemoteSession": "リモートセッションでは共有されません",
   "assist.dashboard.pcProofSelfReported": "PC証明: メーカー（自己申告）",
   "assist.dashboard.routeUnavailable": "このページはリモートアシストモードでは利用できません。",
   "assist.dashboard.sdkAppDisabled": "{name} はリモートアシストモードでは無効です。",

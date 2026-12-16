@@ -135,6 +135,7 @@ export interface SupportSessionSnapshot {
   readonly leaseSeq: number;
   readonly maxSessionExp: number;
   readonly grantState: AssistGrantState;
+  readonly serviceVersion: string;
   readonly endReason: string | null;
   readonly lastError: string | null;
 }
@@ -221,6 +222,7 @@ export class SupportSession {
   private maxSessionDeadlineMonoSec: number;
 
   // Handshake & crypto state.
+  private serviceVersion = '';
   private consoleAttempts = 0;
   private lifecycleGeneration = 0;
   private ending = false;
@@ -372,6 +374,7 @@ export class SupportSession {
       leaseSeq: this.leaseSeq,
       maxSessionExp: this.maxSessionExp,
       grantState: this.restClient.getGrantState(),
+      serviceVersion: this.serviceVersion,
       endReason: this.endReason,
       lastError: this.lastError,
     };
@@ -844,6 +847,7 @@ export class SupportSession {
       if (!constantTimeEqual(adA.deviceKeyFp, this.deviceKeyFpBytes)) {
         throw new Error('ADa device_key_fp mismatch');
       }
+      this.serviceVersion = adA.serviceVersion;
       if (!constantTimeEqual(adA.consoleKeyFp, this.consoleKeyFpBytes)) {
         throw new Error('ADa console_key_fp mismatch');
       }

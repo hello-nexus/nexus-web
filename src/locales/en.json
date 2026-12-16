@@ -196,6 +196,7 @@
   "assist.console.unsupportedTitle": "Unsupported browser",
   "assist.console.waitingForClaim": "Waiting for passkey-approved claim from your rep tab...",
   "assist.dashboard.bannerAriaLabel": "Remote Assist session status",
+  "assist.dashboard.notSharedInRemoteSession": "Not shared in remote sessions",
   "assist.dashboard.pcProofSelfReported": "PC proof: manufacturer (self-reported)",
   "assist.dashboard.routeUnavailable": "This page is not available in Remote Assist mode.",
   "assist.dashboard.sdkAppDisabled": "{name} is disabled in Remote Assist mode.",

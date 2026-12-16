@@ -1,6 +1,7 @@
 // Thin client for the local service's FPS routes: the local-data toggle +
 // purge (Privacy & Data) and the per-game summary/session data the Steam
 // page reads. Envelope-free like screentime/steam - plain JSON payloads.
+import { isAssistMode } from './assistTransport';
 import { deleteService, fetchService, postService, resolveHttp, tokenParam } from './service';
 
 export interface FpsTrackingStatus {
@@ -74,8 +75,11 @@ export interface FpsSessionsInRangeResponse {
  *  the installed executable's icon when the store has none. 404 when neither
  *  exists, which leaves the caller on its placeholder. */
 export const fpsGameArtUrl = (gameKey: string, iconOnly = false) => {
+  if (isAssistMode()) return '';
+  const base = resolveHttp(`/api/fps/games/${encodeURIComponent(gameKey)}/art`);
+  if (!base) return '';
   const query = [tokenParam(), iconOnly ? 'iconOnly=true' : ''].filter(Boolean).join('&');
-  return resolveHttp(`/api/fps/games/${encodeURIComponent(gameKey)}/art`) + (query ? `?${query}` : '');
+  return base + (query ? `?${query}` : '');
 };
 
 export const getFpsTrackingStatus = () =>

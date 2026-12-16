@@ -1,4 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
+import { useReadOnly } from '../../../lib/readOnlyContext';
 import styles from './TextInput.module.scss';
 
 export interface TextInputProps {
@@ -29,7 +30,7 @@ export function TextInput({
   value = '',
   placeholder,
   type = 'text',
-  disabled = false,
+  disabled: disabledProp = false,
   maxLength,
   size = 'md',
   mono = false,
@@ -46,6 +47,8 @@ export function TextInput({
   onFocus,
   onBlur,
 }: TextInputProps) {
+  const readOnly = useReadOnly();
+  const disabled = disabledProp || (readOnly && type !== 'search');
   const ref = useRef<HTMLInputElement>(null);
   const lastSet = useRef<string | null>(null);
   // Only push value changes to DOM when the prop changes, not on re-renders,

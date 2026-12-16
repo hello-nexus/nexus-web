@@ -1,6 +1,6 @@
 import express from 'express';
 import compression from 'compression';
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { basename, dirname, join, resolve, sep } from 'path';
 
@@ -68,7 +68,11 @@ function loadAssistDashboardFiles(distDir) {
   try {
     const raw = JSON.parse(readFileSync(manifestPath, 'utf8'));
     if (Array.isArray(raw.files)) {
-      return new Set(raw.files.filter((f) => typeof f === 'string' && f.startsWith('/assist-dashboard/')));
+      const files = new Set(
+        raw.files.filter((f) => typeof f === 'string' && f.startsWith('/assist-dashboard/')),
+      );
+      files.add('/assist-dashboard/manifest.json');
+      return files;
     }
   } catch {
     // Fail closed if manifest is malformed.
@@ -76,8 +80,48 @@ function loadAssistDashboardFiles(distDir) {
   return new Set();
 }
 
+function loadDeviceIconFiles(distDir) {
+  const iconsDir = join(distDir, 'assets', 'devices');
+  if (!existsSync(iconsDir)) return new Set();
+  try {
+    return new Set(
+      readdirSync(iconsDir)
+        .filter((f) => f.endsWith('.svg') && !f.includes('/') && !f.includes('\\') && !f.includes('..'))
+        .map((f) => `/assets/devices/${f}`),
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+function loadFontFiles(distDir) {
+  const fontsDir = join(distDir, 'fonts');
+  const out = new Set();
+  if (!existsSync(fontsDir)) return out;
+  const walk = (dir, prefix) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.includes('..') || entry.name.includes('/') || entry.name.includes('\\')) continue;
+      const full = join(dir, entry.name);
+      const urlPath = `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) {
+        walk(full, urlPath);
+      } else if (entry.isFile() && /\.(?:woff2?|ttf|otf)$/i.test(entry.name)) {
+        out.add(urlPath);
+      }
+    }
+  };
+  try {
+    walk(fontsDir, '/fonts');
+  } catch {
+    // Fail closed if unreadable.
+  }
+  return out;
+}
+
 function loadAssistManifest(distDir) {
   const assistDashboard = loadAssistDashboardFiles(distDir);
+  const deviceIcons = loadDeviceIconFiles(distDir);
+  const fontFiles = loadFontFiles(distDir);
   const manifestPath = join(distDir, 'assist-asset-manifest.json');
   if (existsSync(manifestPath)) {
     try {
@@ -86,6 +130,8 @@ function loadAssistManifest(distDir) {
         rep: new Set(Array.isArray(raw.rep) ? raw.rep : []),
         console: new Set(Array.isArray(raw.console) ? raw.console : []),
         assistDashboard,
+        deviceIcons,
+        fontFiles,
         apiOrigin: parseExactHttpsOrigin(raw.apiOrigin) ?? 'https://api.hellonexus.com',
         directoryOrigin: parseExactHttpsOrigin(raw.directoryOrigin),
         relayOrigins: parseExactWssOrigins(raw.relayOrigins),
@@ -98,6 +144,8 @@ function loadAssistManifest(distDir) {
     rep: new Set(extractHtmlAssets(join(distDir, 'src', 'assist', 'rep', 'index.html'))),
     console: new Set(extractHtmlAssets(join(distDir, 'src', 'assist', 'console', 'index.html'))),
     assistDashboard,
+    deviceIcons,
+    fontFiles,
     apiOrigin: 'https://api.hellonexus.com',
     directoryOrigin: null,
     relayOrigins: ['wss://relay.hellonexus.com'],
@@ -229,7 +277,47 @@ export function createApp(options = {}) {
       return;
     }
 
+    if (consoleHost && req.path.startsWith('/assets/devices/') && manifest.deviceIcons.has(req.path)) {
+      res.sendFile(req.path.slice(1), { root: distDir }, (err) => {
+        if (err && !res.headersSent) {
+          setAssistSecurityHeaders(res, csp);
+          const status = err.statusCode || 404;
+          const body = status === 404 ? 'Not Found' : 'Internal Server Error';
+          res.status(status).type('text/plain').send(body);
+        }
+      });
+      return;
+    }
+
+    if (consoleHost && req.path.startsWith('/fonts/') && manifest.fontFiles.has(req.path)) {
+      res.sendFile(req.path.slice(1), { root: distDir }, (err) => {
+        if (err && !res.headersSent) {
+          setAssistSecurityHeaders(res, csp);
+          const status = err.statusCode || 404;
+          const body = status === 404 ? 'Not Found' : 'Internal Server Error';
+          res.status(status).type('text/plain').send(body);
+        }
+      });
+      return;
+    }
+
     res.status(404).type('text/plain').send('Not Found');
+  });
+
+  // Never serve assist-only built entries or bundles on non-assist hosts
+  // (hellonexus.com, my.hellonexus.com, localhost) where assist CSP headers
+  // are not applied.
+  app.use((req, res, next) => {
+    if (
+      req.path === '/assist-dashboard' ||
+      req.path.startsWith('/assist-dashboard/') ||
+      req.path === '/src/assist' ||
+      req.path.startsWith('/src/assist/')
+    ) {
+      res.status(404).type('text/plain').send('Not Found');
+      return;
+    }
+    next();
   });
 
   // Apple's CDN fetches /.well-known/apple-app-site-association without a file

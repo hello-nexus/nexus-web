@@ -1,4 +1,5 @@
 import { forwardRef, useImperativeHandle } from 'react';
+import { useReadOnly } from '../../../lib/readOnlyContext';
 import { useEditable } from './useEditable';
 import styles from './Editable.module.scss';
 
@@ -35,8 +36,10 @@ export interface EditableTextHandle {
 }
 
 export const EditableText = forwardRef<EditableTextHandle, EditableTextProps>(function EditableText(
-  { value, onCommit, maxLength = 20, className, ariaLabel, clickToEdit = true }, ref,
+  { value, onCommit, maxLength = 20, className, ariaLabel, clickToEdit: clickToEditProp = true }, ref,
 ) {
+  const readOnly = useReadOnly();
+  const clickToEdit = clickToEditProp && !readOnly;
   const editable = useEditable<string>({
     value,
     onCommit,
@@ -46,7 +49,7 @@ export const EditableText = forwardRef<EditableTextHandle, EditableTextProps>(fu
     },
   });
 
-  useImperativeHandle(ref, () => ({ startEditing: () => editable.start() }));
+  useImperativeHandle(ref, () => ({ startEditing: () => { if (!readOnly) editable.start(); } }));
 
   if (editable.editing) {
     // data-no-dnd: a press-drag inside the editor selects text, never the row.

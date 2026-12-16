@@ -1,4 +1,5 @@
 import { forwardRef } from 'react';
+import { useReadOnly } from '../../../lib/readOnlyContext';
 import styles from './ColorSwatchButton.module.scss';
 
 export interface ColorSwatchButtonProps {
@@ -16,7 +17,9 @@ export interface ColorSwatchButtonProps {
  * filled with the color that opens a picker. Never a dot.
  */
 export const ColorSwatchButton = forwardRef<HTMLButtonElement, ColorSwatchButtonProps>(
-  function ColorSwatchButton({ color, ariaLabel, open = false, disabled, onClick }, ref) {
+  function ColorSwatchButton({ color, ariaLabel, open = false, disabled: disabledProp, onClick }, ref) {
+    const readOnly = useReadOnly();
+    const disabled = disabledProp || readOnly;
     return (
       <button
         ref={ref}
@@ -24,7 +27,7 @@ export const ColorSwatchButton = forwardRef<HTMLButtonElement, ColorSwatchButton
         className={`${styles.swatch} ${open ? styles.open : ''}`}
         style={{ backgroundColor: color }}
         disabled={disabled}
-        onClick={onClick}
+        onClick={disabled ? undefined : onClick}
         aria-label={ariaLabel}
         aria-haspopup="dialog"
         aria-expanded={open}

@@ -23,6 +23,7 @@
 // channel on K0. RtcRuntimeChannel's readyState/onopen and RtcHttpTunnel's
 // request() gate are all held until this settles, per channel.
 
+import { isAssistMode } from './assistTransport';
 import {
   DIR_CLIENT_TO_HOST,
   DIR_HOST_TO_CLIENT,
@@ -591,6 +592,7 @@ interface RtcOfferResponse {
  * tightly.
  */
 export async function openRtcDirect(sessionToken: string): Promise<RtcDirectConnection> {
+  if (isAssistMode()) throw new Error('rtc direct: disabled in assist mode');
   if (!isRtcDirectEligible()) throw new Error('rtc direct: not eligible');
 
   const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });

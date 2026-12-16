@@ -6,9 +6,22 @@
 // dashboard, phone panel, and service-embedded bundles never pull in any
 // assist console or crypto code (enforced by securityIsolation.test.ts).
 //
-// In normal mode (dashboard, phone panel, Pair remote), installAssistTransport
-// is never called, so isAssistMode() is always false and every existing code
-// path runs untouched.
+// Build-time guard (__ASSIST_DASHBOARD__):
+// - True ONLY in vite.assistDashboard.config.ts (and Vitest).
+// - False in vite.config.ts (normal web, phone panel, service-embedded) and
+//   vite.reportViewer.config.ts.
+// When false, installAssistTransport is a no-op, isAssistMode() is statically
+// false, and Rollup dead-code-eliminates assist-only branches, AssistBanner,
+// and supportCapabilities.json from normal bundles.
+
+import {
+  isAssistRequestAllowedByCapabilities,
+  isAssistTopicAllowedByCapabilities,
+  matchAssistRouteCapability,
+  type AssistRouteClass,
+} from './assistCapabilities';
+
+export type { AssistRouteClass };
 
 export type AssistExportKindLike = 'support_bundle' | 'diagnostics_report';
 
@@ -88,12 +101,16 @@ function notify(): void {
 /**
  * Installs the active assist-mode transport and session context.
  * Called exclusively by the separate assist-mode dashboard entry's mount().
+ * Inert outside the assist-dashboard build (__ASSIST_DASHBOARD__ === false).
  * Returns a teardown function that clears the transport if it is still active.
  */
 export function installAssistTransport(
   transport: AssistTransportLike,
   context: AssistContextLike,
 ): () => void {
+  if (!__ASSIST_DASHBOARD__) {
+    return () => {};
+  }
   activeTransport = transport;
   activeContext = context;
   notify();
@@ -107,15 +124,17 @@ export function installAssistTransport(
 }
 
 export function getAssistTransport(): AssistTransportLike | null {
+  if (!__ASSIST_DASHBOARD__) return null;
   return activeTransport;
 }
 
 export function getAssistContext(): AssistContextLike | null {
+  if (!__ASSIST_DASHBOARD__) return null;
   return activeContext;
 }
 
 export function isAssistMode(): boolean {
-  return activeTransport !== null;
+  return __ASSIST_DASHBOARD__ && activeTransport !== null;
 }
 
 /**
@@ -123,133 +142,42 @@ export function isAssistMode(): boolean {
  * are not offered unless a write grant is active (which Phase 1 never issues).
  */
 export function isAssistViewOnly(): boolean {
-  if (!activeTransport) return false;
+  if (!__ASSIST_DASHBOARD__ || !activeTransport) return false;
   return !activeTransport.getGrantState().granted;
 }
 
 export function subscribeAssistMode(listener: () => void): () => void {
+  if (!__ASSIST_DASHBOARD__) return () => {};
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
 }
 
-// Routes classified as SupportNever in remote-assist-plan/route-capability-map.md.
-// The customer's service enforces the authoritative map on every request; this
-// client-side filter fails closed early so assist mode never even transmits
-// requests for Never surfaces (accounts, onboarding, updates, telemetry,
-// firmware, user media, processes, pairing, SDK app code/data, etc.).
-const ASSIST_NEVER_EXACT = new Set<string>([
-  '/pair',
-  '/ready',
-  '/service/flash-active',
-  '/service/pending-update',
-  '/diagnostics/client-mem',
-  '/diagnostics/open-logs',
-  '/diagnostics/temperatures/apps',
-  '/diagnostics/events/open-viewer',
-  '/diagnostics/devices/open-manager',
-  '/diagnostics/events/clear',
-  '/diagnostics/memory/test',
-  '/monitoring/process-info',
-  '/monitoring/process-kill',
-  '/monitoring/process-open-location',
-  '/monitoring/history/apps',
-  '/monitoring/privacy',
-  '/monitoring/process-icon',
-  '/panel/host-name',
-  '/panel/desktop-wallpaper',
-  '/system/pick-path',
-  '/system/open-path',
-  '/system/open-url',
-  '/system/open-settings',
-  '/system/open-task-manager',
-  '/system/launch-uri',
-  '/system/screen-capture',
-  '/lighting/output',
-  '/lighting/screen/preview',
-  '/lighting/headless-start',
-  '/lighting/audio-output',
-  '/lighting/studio-live',
-]);
-
-const ASSIST_NEVER_PREFIXES: readonly string[] = [
-  '/cloud/',
-  '/onboarding',
-  '/update',
-  '/service/',
-  '/telemetry',
-  '/migration/',
-  '/dev/',
-  '/start',
-  '/pawnio',
-  '/gallery',
-  '/media',
-  '/deck',
-  '/streamdeck',
-  '/transfer',
-  '/webcam',
-  '/hotkeys',
-  '/api/fps',
-  '/api/media',
-  '/api/screentime',
-  '/shortcuts',
-  '/api/steam',
-  '/api/discord',
-  '/api/twitch',
-  '/api/obs',
-  '/api/weather',
-  '/api/stock',
-  '/api/klipy',
-  '/api/focus',
-  '/api/reminders',
-  '/api/calendar',
-  '/home-assistant',
-  '/smart-lights',
-  '/ai',
-  '/mcp',
-  '/sentry',
-  '/rtc',
-  '/panel/phone',
-  '/devices/firmware',
-  '/overlay',
-  '/perf-overlay',
-  '/session',
-  '/system/audio',
-  '/system/mixer',
-  '/system/mic',
-  '/system/volume',
-  '/system/soundpad',
-  '/system/input',
-  '/system/power',
-  '/system/radios',
-];
-
-function stripQueryAndHash(rawPath: string): string {
-  const q = rawPath.indexOf('?');
-  const h = rawPath.indexOf('#');
-  let end = rawPath.length;
-  if (q !== -1 && q < end) end = q;
-  if (h !== -1 && h < end) end = h;
-  return rawPath.slice(0, end);
+/**
+ * Returns the service capability class for (method, path) from
+ * src/api/supportCapabilities.json, or null if unmatched (refused locally).
+ */
+export function getAssistRouteCapability(
+  method: string,
+  rawPath: string,
+): AssistRouteClass | null {
+  if (!__ASSIST_DASHBOARD__) return null;
+  return matchAssistRouteCapability(method, rawPath);
 }
 
 /**
- * Returns true if the given service route path is classified as SupportNever
- * and must never be requested in assist mode.
+ * Returns true if (method, path) may be sent over the assist tunnel given the
+ * current write-grant state. Only View routes (and Change routes when a write
+ * grant is active) are permitted; Never and unmatched routes are refused.
  */
-export function isAssistNeverPath(rawPath: string): boolean {
-  const path = stripQueryAndHash(rawPath);
-  if (path === '/cloud') return true;
-  if (ASSIST_NEVER_EXACT.has(path)) return true;
-  if (path === '/apps-api' || path.startsWith('/apps-api/')) {
-    // Route map: View for installed list only; all other /apps-api routes are Never.
-    return path !== '/apps-api/installed';
-  }
-  for (const prefix of ASSIST_NEVER_PREFIXES) {
-    if (path === prefix || path.startsWith(prefix)) return true;
-  }
-  return false;
+export function isAssistRequestAllowed(
+  method: string,
+  rawPath: string,
+  hasWriteGrant = false,
+): boolean {
+  if (!__ASSIST_DASHBOARD__) return false;
+  return isAssistRequestAllowedByCapabilities(method, rawPath, hasWriteGrant);
 }
 
 /**
@@ -271,58 +199,16 @@ export const ASSIST_ALLOWED_VIEWS = new Set<string>([
 ]);
 
 export function isAssistViewAllowed(view: string | null | undefined): boolean {
+  if (!__ASSIST_DASHBOARD__) return true;
   if (!view) return true;
   return ASSIST_ALLOWED_VIEWS.has(view);
 }
 
 /**
- * WebSocket multiplex topics permitted in assist mode (mirrors the service's
- * SupportTopicAllowlist). Never topics (pairing, hotkeys, media, screentime,
- * notifications, app-data, streamdeck, cloud, etc.) are filtered client-side
- * as well as server-side.
+ * Returns true only on an exact (case-insensitive) match against the service's
+ * SupportTopicAllowlist in src/api/supportCapabilities.json.
  */
-const ASSIST_ALLOWED_TOPIC_PREFIXES: readonly string[] = [
-  'sensors',
-  'monitoring',
-  'cooling',
-  'lighting',
-  'devices',
-  'displays',
-  'diagnostics',
-  'system',
-  'profiles',
-  'conflicts',
-  'service',
-  'panel',
-];
-
-const ASSIST_DENIED_TOPICS = new Set<string>([
-  'streamdeck',
-  'pairing',
-  'hotkeys',
-  'media',
-  'screentime',
-  'notifications',
-  'cloud',
-  'transfer',
-  'fps',
-  'obs',
-  'discord',
-  'twitch',
-  'steam',
-  'weather',
-  'calendar',
-  'reminders',
-  'focus',
-  'apps',
-]);
-
 export function isAssistTopicAllowed(topic: string): boolean {
-  const head = topic.split(':')[0]?.split('/')[0] ?? topic;
-  if (ASSIST_DENIED_TOPICS.has(topic) || ASSIST_DENIED_TOPICS.has(head)) {
-    return false;
-  }
-  return ASSIST_ALLOWED_TOPIC_PREFIXES.some(
-    (prefix) => topic === prefix || topic.startsWith(`${prefix}:`) || topic.startsWith(`${prefix}/`),
-  );
+  if (!__ASSIST_DASHBOARD__) return false;
+  return isAssistTopicAllowedByCapabilities(topic);
 }

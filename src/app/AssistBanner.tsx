@@ -52,6 +52,7 @@ export function AssistBanner() {
           tone="danger"
           size="sm"
           loading={ending}
+          allowInReadOnly
           onClick={() => void handleEndSession()}
         >
           {t('assist.console.endSessionButton')}

@@ -368,7 +368,7 @@ function ConflictOnboardingGate({
 }
 
 export function Dashboard() {
-  const assistMode = isAssistMode();
+  const assistMode = __ASSIST_DASHBOARD__ && isAssistMode();
   // Before useRoute: its canonical-path redirect drops the query this reads.
   useState(() => stashPanelEditorTarget(window.location.pathname, window.location.search));
   // Dev-tools only (statically null in distribution builds). Read here, before
@@ -1172,7 +1172,7 @@ export function Dashboard() {
         activeProfileId={profilesHook.activeId}
       >
       <CrossZoneDragProvider>
-      <CommandPaletteProvider navigate={navigate} onPairPhone={() => setPairPhoneOpen(true)}>
+      <CommandPaletteProvider navigate={navigate} onPairPhone={assistMode ? () => {} : () => setPairPhoneOpen(true)}>
       <ToastProvider>
       <PageChromeProvider fullscreen={fullscreenActive}>
       <div className={classNames(styles.layout, {

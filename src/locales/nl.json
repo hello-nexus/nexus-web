@@ -196,6 +196,7 @@
   "assist.console.unsupportedTitle": "Niet-ondersteunde browser",
   "assist.console.waitingForClaim": "Wachten op passkey-goedkeuring vanuit je medewerkerstabblad...",
   "assist.dashboard.bannerAriaLabel": "Status van sessie voor hulp op afstand",
+  "assist.dashboard.notSharedInRemoteSession": "Niet gedeeld in sessies op afstand",
   "assist.dashboard.pcProofSelfReported": "PC-bewijs: fabrikant (zelf gerapporteerd)",
   "assist.dashboard.routeUnavailable": "Deze pagina is niet beschikbaar in de modus voor hulp op afstand.",
   "assist.dashboard.sdkAppDisabled": "{name} is uitgeschakeld in de modus voor hulp op afstand.",

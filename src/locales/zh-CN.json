@@ -196,6 +196,7 @@
   "assist.console.unsupportedTitle": "不支持的浏览器",
   "assist.console.waitingForClaim": "正在等待来自客服标签页的通行密钥批准...",
   "assist.dashboard.bannerAriaLabel": "远程协助会话状态",
+  "assist.dashboard.notSharedInRemoteSession": "远程会话中不共享",
   "assist.dashboard.pcProofSelfReported": "PC 证明：制造商（自行报告）",
   "assist.dashboard.routeUnavailable": "此页面在远程协助模式下不可用。",
   "assist.dashboard.sdkAppDisabled": "{name} 在远程协助模式下已禁用。",

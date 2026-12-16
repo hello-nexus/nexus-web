@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Layers as LayersIcon, Keyboard, Repeat, Activity, Settings } from 'lucide-react';
+import { Layers as LayersIcon, Keyboard, Repeat, Activity, Settings, ShieldOff } from 'lucide-react';
+import { EmptyState } from '../../common/EmptyState/EmptyState';
+import { isAssistMode } from '../../../api/assistTransport';
 import { IconLabelButton } from '../../common/IconLabelButton/IconLabelButton';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
 import { useToast } from '../../common/Toast/Toast';
@@ -34,7 +36,8 @@ const TAB_KEYS: readonly { key: Tab; labelKey: string; icon: ReactNode }[] = [
 ];
 
 export function KeebDevicePage() {
-  const [tab, setTab] = useState<Tab>('key-assignment');
+  const assistMode = isAssistMode();
+  const [tab, setTab] = useState<Tab>(assistMode ? 'settings' : 'key-assignment');
   const scrollRef = useScrollTopOnChange<HTMLDivElement>(tab);
   const { t } = useTranslation();
   const { push } = useToast();
@@ -118,6 +121,13 @@ export function KeebDevicePage() {
       />
       <div ref={scrollRef} className={`${pageStyles.pageBody} pageBody`}>
         {(tab === 'settings' || (tab === 'key-assignment' && selected?.kind === 'wheel')) && <KeebLightingOffNotice />}
+        {assistMode && tab !== 'settings' ? (
+          <EmptyState
+            icon={<ShieldOff size={22} />}
+            title={t('assist.dashboard.notSharedInRemoteSession')}
+          />
+        ) : (
+        <>
         {showKeyboard && (
           <div ref={stage.ref} className={pageStyles.keyboardStageWrap}>
             <div className={pageStyles.keyboardStage} style={{ zoom: stage.zoom }}>
@@ -177,6 +187,8 @@ export function KeebDevicePage() {
             />
           )}
         </div>
+        </>
+        )}
       </div>
     </section>
   );

@@ -196,6 +196,7 @@
   "assist.console.unsupportedTitle": "Nicht unterstuetzter Browser",
   "assist.console.waitingForClaim": "Warte auf Passkey-freigegebenen Anspruch aus deinem Berater-Tab...",
   "assist.dashboard.bannerAriaLabel": "Status der Remote-Assist-Sitzung",
+  "assist.dashboard.notSharedInRemoteSession": "In Remotesitzungen nicht geteilt",
   "assist.dashboard.pcProofSelfReported": "PC-Nachweis: Hersteller (selbst gemeldet)",
   "assist.dashboard.routeUnavailable": "Diese Seite ist im Remote-Assist-Modus nicht verfügbar.",
   "assist.dashboard.sdkAppDisabled": "{name} ist im Remote-Assist-Modus deaktiviert.",

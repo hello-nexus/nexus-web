@@ -196,6 +196,7 @@
   "assist.console.unsupportedTitle": "Desteklenmeyen tarayici",
   "assist.console.waitingForClaim": "Temsilci sekmenizden gecis anahtari onayi bekleniyor...",
   "assist.dashboard.bannerAriaLabel": "Uzaktan Yardım oturumu durumu",
+  "assist.dashboard.notSharedInRemoteSession": "Uzak oturumlarda paylaşılmaz",
   "assist.dashboard.pcProofSelfReported": "PC kanıtı: üretici (kendi beyanı)",
   "assist.dashboard.routeUnavailable": "Bu sayfa Uzaktan Yardım modunda kullanılamaz.",
   "assist.dashboard.sdkAppDisabled": "{name}, Uzaktan Yardım modunda devre dışıdır.",
