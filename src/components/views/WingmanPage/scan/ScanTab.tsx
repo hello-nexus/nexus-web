@@ -28,6 +28,7 @@ import {
 } from './scanUtils';
 import { useCleanupRun } from './useCleanupRun';
 import { clearScanIntent, peekScanIntent, readScanView, scrollParent, writeScanView } from './scanViewMemory';
+import { useMarkFindingsSeen } from './useMarkFindingsSeen';
 import { useScanFindings, useScanRun } from './useScanFindings';
 import styles from './Scan.module.scss';
 
@@ -54,11 +55,13 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
   const { push } = useToastSafe();
   const { load, refresh } = useScanFindings(serviceOnline);
   const run = useScanRun(serviceOnline && load.kind === 'ok' && load.data.supported, refresh);
+  // Showing the findings counts as looking at them: it clears the sidebar badge.
+  useMarkFindingsSeen(load.kind === 'ok' ? load.data : null);
   const [saved] = useState(readScanView);
   const [intent] = useState(peekScanIntent);
   const [view, setView] = useState<ScanView>(saved?.view ?? 'findings');
-  // Null until the findings arrive: the first chip is picked from what the scan found, then left to the user.
-  const [filter, setFilter] = useState<ScanFilter | null>(saved?.filter ?? null);
+  // Null until the findings arrive: the first chip is picked from what the scan found, then left to the user. Opening from Home's New block asks for New, which falls back to another chip when nothing is new.
+  const [filter, setFilter] = useState<ScanFilter | null>(intent === 'new' ? 'new' : saved?.filter ?? null);
   const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set());
   // Items whose uninstaller was launched: kept as waiting until the service reports them gone.
   const [waiting, setWaiting] = useState<ReadonlyMap<string, { since: number; known: boolean }>>(() => new Map());
@@ -97,6 +100,12 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
       scrollTop.current = 0;
       return;
     }
+    if (intent === 'new' && findings && counts && counts.fresh > 0) {
+      setView('findings');
+      setFilter('new');
+      scrollTop.current = 0;
+      return;
+    }
     if (saved && findings && saved.lastScanUtcMs !== findings.lastScanUtcMs) {
       setView('findings');
       setFilter(null);
@@ -105,7 +114,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
     }
     const parent = scrollParent(tabRef.current);
     if (saved && parent) parent.scrollTop = saved.scrollTop;
-  }, [ready, saved, intent, findings, recommended]);
+  }, [ready, saved, intent, findings, recommended, counts]);
   // Scroll events do not bubble, and the scroller is gone by unmount, so the position is tracked as it changes.
   useEffect(() => {
     const onScroll = (e: Event) => {

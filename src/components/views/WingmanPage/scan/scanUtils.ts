@@ -162,11 +162,19 @@ export function formatDisk(mb: number, locale: string): string {
   return mb >= 1024 ? sizeFormat(locale, 'gigabyte', 1).format(mb / 1024) : sizeFormat(locale, 'megabyte', 0).format(mb);
 }
 
-/** Flagged items the service marks new and that are still present: what the sidebar badge counts. */
-export function unreviewedFlaggedCount(findings: ScanFindings): number {
-  if (!findings.supported) return 0;
-  return findings.items.filter(i => i.status === 'present' && i.flagged && i.isNew).length;
+/** Whether the user has not yet looked at this item: the service's `unseen`, or `isNew` on a service that predates it. */
+export const isUnseen = (item: ScanItem): boolean => item.unseen ?? item.isNew;
+
+/**
+ * Flagged items still on the PC that the user has not looked at: what the sidebar badge counts and what Home lists.
+ * `locallySeen` holds keys shown this session whose record the service has not returned yet.
+ */
+export function unseenFlaggedItems(findings: ScanFindings, locallySeen?: ReadonlySet<string>): ScanItem[] {
+  if (!findings.supported) return [];
+  return findings.items.filter(i => i.status === 'present' && i.flagged && isUnseen(i) && !locallySeen?.has(i.key));
 }
+
+export const unreviewedFlaggedCount = (findings: ScanFindings, locallySeen?: ReadonlySet<string>): number => unseenFlaggedItems(findings, locallySeen).length;
 
 const ACTION_ORDER: readonly CleanupAction[] = ['uninstall', 'remove-store-app', 'disable-startup', 'stop'];
 

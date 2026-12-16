@@ -400,3 +400,14 @@ button.feedRow {
 .gate {
   margin-bottom: var(--space-lg);
 }
+
+.recNew {
+  align-self: flex-start;
+  margin-bottom: var(--space-xs);
+}
+
+.recMore {
+  @include text-caption;
+  margin: 0;
+  color: var(--text-dim);
+}

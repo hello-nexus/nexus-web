@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useAppBilling } from '../lib/appBilling';
+import { getSeenKeys, subscribeSeenKeys } from '../lib/wingmanSeen';
 import { getWingmanActivity, setWingmanScanning, subscribeWingmanActivity } from '../lib/wingmanActivity';
 import { fetchScanStatus } from '../api/wingmanScan';
 import { WINGMAN_CLOUD_FEATURE } from '../components/views/WingmanPage/wingmanCloud';
@@ -16,7 +17,7 @@ export interface WingmanFooter {
   show: boolean;
   /** Wingman is working: a chat reply streaming, a widget being built, or a scan running. */
   working: boolean;
-  /** Unreviewed flagged Scan findings; 0 when none or Scan is unavailable. */
+  /** Flagged Scan findings the user has not looked at yet; 0 when none or Scan is unavailable. */
   badge: number;
 }
 
@@ -29,6 +30,8 @@ export function useWingmanFooter(online: boolean, wingmanActive: boolean): Wingm
   // The user may mark or clear findings on the Wingman page; read again when they leave it.
   useEffect(() => { if (show && online && !wingmanActive) void refresh(); }, [show, online, wingmanActive, refresh]);
   const activity = useSyncExternalStore(subscribeWingmanActivity, getWingmanActivity);
+  // The Wingman page reports what it showed at once, so the badge drops without leaving the page.
+  const seenKeys = useSyncExternalStore(subscribeSeenKeys, getSeenKeys);
   // The footer follows the scan itself, whichever page is open: the Scan tab only follows a scan while it is mounted,
   // and the first scan starts on its own. Quick while a scan or clean-up runs, slow when idle, paused while the window is
   // hidden, and over for good once the service has no Scan routes or Scan does not run here.
@@ -57,5 +60,5 @@ export function useWingmanFooter(online: boolean, wingmanActive: boolean): Wingm
     document.addEventListener('visibilitychange', read);
     return () => { alive = false; clearInterval(id); document.removeEventListener('visibilitychange', read); };
   }, [show, online, unavailable, fast]);
-  return { show, working: activity.active > 0 || activity.scanning, badge: load.kind === 'ok' ? unreviewedFlaggedCount(load.data) : 0 };
+  return { show, working: activity.active > 0 || activity.scanning, badge: load.kind === 'ok' ? unreviewedFlaggedCount(load.data, seenKeys) : 0 };
 }

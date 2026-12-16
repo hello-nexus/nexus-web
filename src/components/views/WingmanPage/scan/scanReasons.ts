@@ -1,4 +1,5 @@
 import type { ScanItem } from '../../../../api/wingmanScan';
+import { flagReasons } from './scanUtils';
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -30,6 +31,14 @@ export function reasonLines(item: ScanItem, t: Translate, language: string, nowM
 export function specificReasonLines(item: ScanItem, t: Translate, language: string, nowMs: number): string[] {
   const specific = linesFor((item.recommended?.reasons ?? []).filter(code => !(code in CATEGORY_CODES)), item, t, language, nowMs);
   return specific.length > 0 ? specific : reasonLines(item, t, language, nowMs);
+}
+
+/** The one line the Scan row gives for why an item is on the list: its recommendation reason, else the first thing flagged about it. */
+export function findingReason(item: ScanItem, t: Translate, language: string, nowMs: number): string {
+  const specific = specificReasonLines(item, t, language, nowMs)[0];
+  if (specific) return specific;
+  const flag = flagReasons(item)[0];
+  return t(flag ? `wingman.scan.flag.${flag}` : 'wingman.home.new.reason');
 }
 
 function linesFor(codes: readonly string[], item: ScanItem, t: Translate, language: string, nowMs: number): string[] {

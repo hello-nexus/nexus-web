@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setWingmanScanning, wingmanAskFinished, wingmanAskStarted } from '../lib/wingmanActivity';
+import { addSeenKeys, clearSeenKeys } from '../lib/wingmanSeen';
 import { FIXTURE_FINDINGS } from '../components/views/WingmanPage/scan/scanFixtures';
 
 const h = vi.hoisted(() => ({
@@ -24,12 +25,29 @@ beforeEach(() => {
   h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: [...FIXTURE_FINDINGS.items, ...[1, 2, 3].map(n => ({ ...FIXTURE_FINDINGS.items[6], key: `n${n}`, flagged: true }))] } };
   h.pageExists = true;
   h.refresh.mockReset();
+  clearSeenKeys();
 });
 
 describe('useWingmanFooter', () => {
   it('shows for an account with the Wingman Pro feature, with the unreviewed count', () => {
     const { result } = renderHook(() => useWingmanFooter(true, false));
     expect(result.current).toEqual({ show: true, working: false, badge: 3 });
+  });
+
+  it('counts only findings the service says are unseen', () => {
+    const items = FIXTURE_FINDINGS.items;
+    h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: [...items, ...['u1', 'u2'].map(key => ({ ...items[6], key, flagged: true, isNew: true, unseen: true })), { ...items[6], key: 's1', flagged: true, isNew: true, unseen: false }] } };
+    expect(renderHook(() => useWingmanFooter(true, false)).result.current.badge).toBe(2);
+  });
+
+  it('drops the badge as soon as the page reports what it showed, without leaving the page', () => {
+    h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: [...FIXTURE_FINDINGS.items, ...['u1', 'u2'].map(key => ({ ...FIXTURE_FINDINGS.items[6], key, flagged: true, isNew: true, unseen: true }))] } };
+    const { result } = renderHook(() => useWingmanFooter(true, true));
+    expect(result.current.badge).toBe(2);
+    act(() => addSeenKeys(['u1']));
+    expect(result.current.badge).toBe(1);
+    act(() => addSeenKeys(['u2']));
+    expect(result.current.badge).toBe(0);
   });
 
   it('stays off without the feature, while billing loads, or when billing is off', () => {

@@ -21,12 +21,14 @@ export interface CheckupRow {
 
 const KEY = 'wingman.home.checkup.';
 
-function appsRow(findings: ScanFindings | null, scanRunning: boolean): CheckupRow | null {
+function appsRow(findings: ScanFindings | null, scanRunning: boolean, newCount: number): CheckupRow | null {
   if (!findings || !findings.supported) return null;
   if (scanRunning) return { id: 'apps', state: 'info', detailKey: 'wingman.hero.checking.title', target: null };
   if (findings.lastScanUtcMs === 0) return { id: 'apps', state: 'info', detailKey: 'wingman.hero.never.sub', target: null };
   const todo = recommendedItems(findings.items).length;
   if (todo > 0) return { id: 'apps', state: 'warn', detailKey: `${KEY}apps.warn`, count: todo, target: 'scan' };
+  // Nothing to clean up, yet new findings the user has not looked at: say so instead of vouching for the apps.
+  if (newCount > 0) return { id: 'apps', state: 'warn', detailKey: `${KEY}apps.look`, params: { count: newCount }, target: 'scan' };
   // An empty list vouches for nothing until the apps were actually weighed.
   const weighed = judgement(findings.items);
   if (weighed === 'locked') return { id: 'apps', state: 'info', detailKey: 'wingman.hero.locked.title', target: null };
@@ -84,8 +86,8 @@ function updateRow(update: UpdateStatus | null): CheckupRow | null {
 }
 
 /** Plain status lines for what Wingman can vouch for: each from data the page read, and left out when that data is missing. Worth-a-look rows lead. */
-export function buildCheckup(findings: ScanFindings | null, inputs: Pick<HomeInputs, 'temps' | 'system' | 'smart' | 'update'>, scanRunning = false): CheckupRow[] {
-  const rows = [appsRow(findings, scanRunning), startupRow(findings), tempsRow(inputs.temps), stabilityRow(inputs.system), drivesRow(inputs.smart), updateRow(inputs.update)]
+export function buildCheckup(findings: ScanFindings | null, inputs: Pick<HomeInputs, 'temps' | 'system' | 'smart' | 'update'>, scanRunning = false, newCount = 0): CheckupRow[] {
+  const rows = [appsRow(findings, scanRunning, newCount), startupRow(findings), tempsRow(inputs.temps), stabilityRow(inputs.system), drivesRow(inputs.smart), updateRow(inputs.update)]
     .filter((r): r is CheckupRow => r !== null);
   const rank = (r: CheckupRow) => (r.state === 'warn' ? 0 : r.id === 'apps' ? 1 : 2);
   return rows.sort((a, b) => rank(a) - rank(b));

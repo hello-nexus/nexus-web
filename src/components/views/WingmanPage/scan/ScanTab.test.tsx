@@ -4,6 +4,7 @@ import type { ScanFindings, ScanFindingsResult } from '../../../../api/wingmanSc
 import { FIXTURE_FINDINGS, SCAN_NOW } from './scanFixtures';
 import { ScanTab } from './ScanTab';
 import { forgetCleanupJob } from './useCleanupRun';
+import { clearSeenKeys } from '../../../../lib/wingmanSeen';
 import { clearScanIntent, clearScanView, requestScanIntent, writeScanView } from './scanViewMemory';
 
 vi.mock('../../../../lib/i18n', () => ({
@@ -24,6 +25,8 @@ const api = vi.hoisted(() => ({
   markFirstScanReviewed: vi.fn(),
   startCleanup: vi.fn(),
   fetchCleanupJob: vi.fn(),
+  markScanSeen: vi.fn(),
+  scanSeenSupported: vi.fn(),
 }));
 vi.mock('../../../../api/wingmanScan', () => api);
 const ask = vi.hoisted(() => ({ askWingman: vi.fn() }));
@@ -54,6 +57,9 @@ beforeEach(() => {
   api.setScanStartup.mockResolvedValue({ ok: true });
   api.uninstallScanItem.mockResolvedValue({ ok: true });
   api.markFirstScanReviewed.mockResolvedValue(true);
+  api.markScanSeen.mockResolvedValue('ok');
+  api.scanSeenSupported.mockReturnValue(true);
+  clearSeenKeys();
   serve(ok());
 });
 
@@ -565,6 +571,26 @@ describe('ScanTab review and remembered view', () => {
     requestScanIntent('cleanup');
     renderTab();
     await waitFor(() => expect(screen.getByRole('radio', { name: /wingman\.scan\.filter\.cleanup/ })).toBeChecked());
+  });
+
+  it('opens on the New chip from the Home block when something is new', async () => {
+    requestScanIntent('new');
+    serve(ok({ ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map((i, n) => (n === 2 ? { ...i, isNew: true } : i)) }));
+    renderTab();
+    await waitFor(() => expect(screen.getByRole('radio', { name: /wingman\.scan\.filter\.new/ })).toBeChecked());
+  });
+
+  it('tells the service the findings were looked at once, and not when nothing is unseen', async () => {
+    serve(ok({ ...FIXTURE_FINDINGS, seenUtcMs: 0, items: FIXTURE_FINDINGS.items.map((i, n) => (n === 2 ? { ...i, isNew: true, unseen: true } : i)) }));
+    const first = renderTab();
+    await ready();
+    await waitFor(() => expect(api.markScanSeen).toHaveBeenCalledTimes(1));
+    first.unmount();
+    api.markScanSeen.mockClear();
+    serve(ok({ ...FIXTURE_FINDINGS, seenUtcMs: 5, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, unseen: false })) }));
+    renderTab();
+    await ready();
+    expect(api.markScanSeen).not.toHaveBeenCalled();
   });
 
   it('keeps a remembered view from the same scan', async () => {

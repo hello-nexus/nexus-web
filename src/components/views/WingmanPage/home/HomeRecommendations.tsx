@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { HardDrive, MemoryStick, Power, ShieldCheck } from 'lucide-react';
+import { Badge } from '../../../common/Badge/Badge';
 import { Button } from '../../../common/Button/Button';
 import { Card } from '../../../common/Card/Card';
 import { Notice } from '../../../common/Notice/Notice';
@@ -13,7 +14,8 @@ import { GiveStats, type GiveItem } from '../GiveStats';
 import { CleanupJobView } from '../scan/CleanupPanel';
 import { itemLabel } from '../scan/itemLabel';
 import { specificReasonLines } from '../scan/scanReasons';
-import { codeLine, defaultAction, formatDisk, formatMemory, giveBack, undoKind } from '../scan/scanUtils';
+import { codeLine, defaultAction, formatDisk, formatMemory, giveBack } from '../scan/scanUtils';
+import { cleanupConfirmCopy } from './cleanupConfirm';
 import type { CleanupRun } from '../scan/useCleanupRun';
 import styles from './Home.module.scss';
 
@@ -22,6 +24,8 @@ interface HomeRecommendationsProps {
   run: CleanupRun;
   names: ReadonlyMap<string, string>;
   nowMs: number;
+  /** Items that are new since the user last looked: their card says so. */
+  newKeys?: ReadonlySet<string>;
   /** Keys whose Keep is in flight. */
   busyKeys: ReadonlySet<string>;
   /** A scan is running: no clean-up may start on a list that is about to change. */
@@ -40,7 +44,7 @@ interface HomeRecommendationsProps {
 }
 
 /** The first few things worth cleaning up, each with its one button: the same confirm, restore point and job as the Scan tab. App names are community text and render as plain nodes. */
-export function HomeRecommendations({ items, run, names, nowMs, busyKeys, scanBusy = false, readOnly = false, gives = [], givesLabel = '', undoText = null, onKeep, onSeeAll, onCloseJob }: HomeRecommendationsProps) {
+export function HomeRecommendations({ items, run, names, nowMs, newKeys, busyKeys, scanBusy = false, readOnly = false, gives = [], givesLabel = '', undoText = null, onKeep, onSeeAll, onCloseJob }: HomeRecommendationsProps) {
   const { t, language } = useTranslation();
   const [confirming, setConfirming] = useState<{ item: ScanItem; action: CleanupAction } | null>(null);
   const jobShown = run.job !== null || run.lost;
@@ -48,14 +52,7 @@ export function HomeRecommendations({ items, run, names, nowMs, busyKeys, scanBu
 
   const title = t(jobShown ? 'wingman.home.rec.result' : 'wingman.home.rec.title');
   const locked = run.active || scanBusy || readOnly;
-  const confirmCopy = (item: ScanItem, action: CleanupAction) => {
-    const undo = undoKind([action]);
-    const name = itemLabel(item, t).title;
-    if (action === 'disable-startup') return { title: t('wingman.scan.startup.off.title', { name }), message: t('wingman.scan.startup.off.message'), confirm: t('wingman.scan.startup.off.confirm'), destructive: false };
-    if (action === 'stop') return { title: t('wingman.home.rec.stop.title', { name }), message: t('wingman.home.rec.stop.message'), confirm: t('wingman.scan.cleanup.action.stop'), destructive: false };
-    return { title: t('wingman.scan.uninstall.title', { name }), message: undo === 'restore' ? t('wingman.undo.restore') : '', confirm: t('wingman.scan.action.uninstall'), destructive: true };
-  };
-  const copy = confirming ? confirmCopy(confirming.item, confirming.action) : null;
+  const copy = confirming ? cleanupConfirmCopy(confirming.item, confirming.action, t) : null;
 
   return (
     <SettingsSection
@@ -86,6 +83,7 @@ export function HomeRecommendations({ items, run, names, nowMs, busyKeys, scanBu
                 <li key={item.key} className={styles.recItem}>
                   <Card compact className={styles.rec} ariaLabel={item.name}>
                     <div className={styles.recHead}>
+                      {newKeys?.has(item.key) && <span className={styles.recNew}><Badge label={t('wingman.scan.filter.new')} color="var(--accent)" /></span>}
                       <ClippedText className={styles.recName} text={label.title} lines={2} />
                       {label.tech && <ClippedText className={styles.recPublisher} text={label.tech} />}
                       {item.publisher && !label.tech && <span className={styles.recPublisher}>{item.publisher}</span>}

@@ -6,7 +6,9 @@ import { WingmanHome } from './WingmanHome';
 import { EMPTY_HOME_INPUTS, type HomeInputs } from './homeInsights';
 import type { HandledInputs } from './useHandledEvents';
 import type { ScanLoad } from './scan/useScanFindings';
-import { FIXTURE_FINDINGS } from './scan/scanFixtures';
+import { FIXTURE_FINDINGS, FIXTURE_ITEMS } from './scan/scanFixtures';
+import { clearSeenKeys, getSeenKeys } from '../../../lib/wingmanSeen';
+import type { ScanFindings, ScanItem } from '../../../api/wingmanScan';
 import { forgetCleanupJob } from './scan/useCleanupRun';
 
 vi.mock('../../../lib/i18n', () => ({
@@ -17,7 +19,7 @@ vi.mock('../../../lib/i18n', () => ({
 }));
 
 const state = vi.hoisted(() => ({ inputs: null as unknown as HomeInputs, handled: null as unknown as HandledInputs, scan: { kind: 'unavailable' } as ScanLoad, start: vi.fn(), refresh: vi.fn(async () => undefined), running: false }));
-const api = vi.hoisted(() => ({ putScanMark: vi.fn(), startCleanup: vi.fn(), fetchCleanupJob: vi.fn() }));
+const api = vi.hoisted(() => ({ putScanMark: vi.fn(), startCleanup: vi.fn(), fetchCleanupJob: vi.fn(), markScanSeen: vi.fn(), scanSeenSupported: vi.fn(() => true) }));
 vi.mock('../../../api/wingmanScan', () => api);
 vi.mock('./useHomeInputs', () => ({ useHomeInputs: () => state.inputs }));
 vi.mock('./scan/useScanFindings', () => ({
@@ -69,6 +71,9 @@ beforeEach(() => {
   state.refresh.mockClear();
   state.running = false;
   goView.mockReset();
+  api.markScanSeen.mockReset().mockResolvedValue('ok');
+  api.scanSeenSupported.mockReset().mockReturnValue(true);
+  clearSeenKeys();
 });
 
 describe('WingmanHome summary', () => {
@@ -545,5 +550,136 @@ describe('WingmanHome ask', () => {
     expect(screen.getByText('blocked-gate')).toBeInTheDocument();
     expect(box()).toBeDisabled();
     expect(screen.getByRole('button', { name: /wingman\.home\.example\.hot/ })).toBeDisabled();
+  });
+});
+
+describe('WingmanHome new since you last looked', () => {
+  const rtk = FIXTURE_ITEMS.find(i => i.name === 'RtkAudUService')!;
+  const hik = FIXTURE_ITEMS.find(i => i.name === 'HikCentral Lite')!;
+  const fresh = (key: string, over: Partial<ScanItem> = {}): ScanItem => ({ ...rtk, key, name: key, isNew: true, unseen: true, ...over });
+  const findingsWith = (extra: ScanItem[], over: Partial<ScanFindings> = {}): ScanFindings => ({ ...FIXTURE_FINDINGS, seenUtcMs: 0, items: [...FIXTURE_ITEMS, ...extra], ...over });
+  const newBlock = () => screen.queryByRole('region', { name: 'wingman.home.new.title' });
+  const newCards = () => Array.from(newBlock()!.querySelectorAll<HTMLElement>('li[class*="recItem"]'));
+  const tree = () => (
+    <CommandPaletteCtx.Provider value={palette}>
+      <WingmanHome serviceOnline disabled={false} onRun={vi.fn()} onOpenScanNew={onNew} />
+    </CommandPaletteCtx.Provider>
+  );
+  const onNew = vi.fn();
+  beforeEach(() => onNew.mockReset());
+
+  it('lists the unseen flagged findings with their plain reason and Keep, between the checkup and the clean-up cards', () => {
+    state.scan = { kind: 'ok', data: findingsWith([fresh('Odd Helper')]) };
+    render(tree());
+    const block = newBlock()!;
+    const cards = newCards();
+    expect(cards).toHaveLength(1);
+    expect(within(cards[0]).getByText('Odd Helper')).toBeInTheDocument();
+    expect(within(cards[0]).getByText('wingman.scan.flag.orphan')).toBeInTheDocument();
+    expect(within(cards[0]).getByRole('button', { name: 'wingman.scan.action.known' })).toBeInTheDocument();
+    // Not recommended: no clean-up button, only Keep.
+    expect(within(cards[0]).queryByRole('button', { name: /wingman\.scan\.(action\.uninstall|cleanup\.action)/ })).toBeNull();
+    const order = [homeRegion('wingman.home.checkup.title'), block, recs()];
+    expect(order[0].compareDocumentPosition(order[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(order[1].compareDocumentPosition(order[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(block).getByRole('button', { name: 'wingman.home.rec.seeAll' })).toBeInTheDocument();
+  });
+
+  it('does not render the block when nothing is unseen, nor for findings the service says were seen', () => {
+    state.scan = { kind: 'ok', data: findingsWith([fresh('Seen Already', { unseen: false })]) };
+    render(tree());
+    expect(newBlock()).toBeNull();
+  });
+
+  it('shows an unseen finding that is also recommended once: marked new on its clean-up card, left out of the block', () => {
+    state.scan = { kind: 'ok', data: findingsWith([], { items: FIXTURE_ITEMS.map(i => (i.key === hik.key ? { ...i, isNew: true, unseen: true } : i)) }) };
+    render(tree());
+    expect(recCard('HikCentral Lite').getByText('wingman.scan.filter.new')).toBeInTheDocument();
+    expect(newBlock()).toBeNull();
+    expect(screen.getAllByText('HikCentral Lite')).toHaveLength(1);
+  });
+
+  it('shows only the unseen ones in the block when others in the clean-up cards are new too', () => {
+    state.scan = { kind: 'ok', data: findingsWith([fresh('Odd Helper')], { items: [...FIXTURE_ITEMS.map(i => (i.key === hik.key ? { ...i, isNew: true, unseen: true } : i)), fresh('Odd Helper')] }) };
+    render(tree());
+    expect(newCards().map(c => c.textContent)).toEqual([expect.stringContaining('Odd Helper')]);
+    expect(within(newBlock()!).queryByText('HikCentral Lite')).toBeNull();
+  });
+
+  it('caps the block at a few and counts the rest in the body, never in the header', () => {
+    state.scan = { kind: 'ok', data: findingsWith(['a', 'b', 'c', 'd', 'e'].map(k => fresh(`Odd ${k}`))) };
+    render(tree());
+    expect(newCards()).toHaveLength(3);
+    expect(within(newBlock()!).getByText('wingman.home.new.more {"count":2}')).toBeInTheDocument();
+    const header = newBlock()!.querySelector('h2, h3, [class*="header"]');
+    expect(header?.textContent ?? '').not.toContain('wingman.home.new.more');
+  });
+
+  it('opens Scan on its New filter from See all', () => {
+    state.scan = { kind: 'ok', data: findingsWith([fresh('Odd Helper')]) };
+    render(tree());
+    fireEvent.click(within(newBlock()!).getByRole('button', { name: 'wingman.home.rec.seeAll' }));
+    expect(onNew).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the block for the rest of the visit after the findings were shown, and drops it on the next visit', () => {
+    const unseen = findingsWith([fresh('Odd Helper')]);
+    state.scan = { kind: 'ok', data: unseen };
+    const first = render(tree());
+    expect(newBlock()).not.toBeNull();
+    // The service now reports it seen; the visit still lists it.
+    state.scan = { kind: 'ok', data: findingsWith([fresh('Odd Helper', { unseen: false })]) };
+    first.rerender(tree());
+    expect(within(newBlock()!).getByText('Odd Helper')).toBeInTheDocument();
+    first.unmount();
+    render(tree());
+    expect(newBlock()).toBeNull();
+  });
+
+  it('adds a finding that arrives while the page is open, and tells the service about it', async () => {
+    state.scan = { kind: 'ok', data: findingsWith([fresh('Odd Helper')]) };
+    const view = render(tree());
+    await waitFor(() => expect(api.markScanSeen).toHaveBeenCalledTimes(1));
+    state.scan = { kind: 'ok', data: findingsWith([fresh('Odd Helper', { unseen: false }), fresh('Late Arrival')]) };
+    view.rerender(tree());
+    expect(newCards().map(c => c.textContent).join(' ')).toContain('Late Arrival');
+    expect(newCards().map(c => c.textContent).join(' ')).toContain('Odd Helper');
+    await waitFor(() => expect(api.markScanSeen).toHaveBeenCalledTimes(2));
+  });
+
+  it('tells the service once for the visit and makes the badge keys local at once', async () => {
+    state.scan = { kind: 'ok', data: findingsWith([fresh('Odd Helper')]) };
+    const view = render(tree());
+    await waitFor(() => expect(api.markScanSeen).toHaveBeenCalledTimes(1));
+    expect(getSeenKeys().has('Odd Helper')).toBe(true);
+    view.rerender(tree());
+    view.rerender(tree());
+    expect(api.markScanSeen).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not tell the service while the data failed to load or the window is hidden', async () => {
+    state.scan = { kind: 'failed' };
+    render(tree());
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    state.scan = { kind: 'ok', data: findingsWith([fresh('Odd Helper')]) };
+    render(tree());
+    await new Promise(r => setTimeout(r, 20));
+    expect(api.markScanSeen).not.toHaveBeenCalled();
+    visibility.mockRestore();
+  });
+
+  it('on an older service falls back to isNew, shows the block, and never calls the seen route', async () => {
+    state.scan = { kind: 'ok', data: { ...findingsWith([fresh('Odd Helper', { unseen: undefined })]), seenUtcMs: undefined } };
+    render(tree());
+    expect(newCards()).toHaveLength(1);
+    await new Promise(r => setTimeout(r, 20));
+    expect(api.markScanSeen).not.toHaveBeenCalled();
+  });
+
+  it('says in the Apps row what is new instead of vouching for the apps, with the same count as the block', () => {
+    state.scan = { kind: 'ok', data: findingsWith([fresh('Odd Helper')], { items: FIXTURE_ITEMS.map(i => ({ ...i, recommended: undefined })).concat(fresh('Odd Helper')) }) };
+    render(tree());
+    expect(within(homeRegion('wingman.home.checkup.title')).getByText('wingman.home.checkup.apps.look {"count":1}')).toBeInTheDocument();
+    expect(newCards()).toHaveLength(1);
   });
 });

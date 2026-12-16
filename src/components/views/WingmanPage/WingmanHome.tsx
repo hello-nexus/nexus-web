@@ -22,14 +22,18 @@ import { titleMap } from './scan/itemLabel';
 import { giveItems } from './StatusHero';
 import { HomeCheckup } from './home/HomeCheckup';
 import { HomeRecommendations } from './home/HomeRecommendations';
+import { HomeNewFindings } from './home/HomeNewFindings';
 import { HomeHandled } from './home/HomeHandled';
 import { HomeAsk } from './home/HomeAsk';
 import { useScanFindings, useScanRun } from './scan/useScanFindings';
 import { useCleanupRun } from './scan/useCleanupRun';
+import { useMarkFindingsSeen } from './scan/useMarkFindingsSeen';
+import { useVisitNew } from './scan/useVisitNew';
 import { codeLine, formatDisk, formatMemory, scanHomeFacts, topRecommended } from './scan/scanUtils';
 import styles from './home/Home.module.scss';
 
 const RECOMMENDED_SHOWN = 3;
+const NEW_SHOWN = 3;
 
 interface WingmanHomeProps {
   serviceOnline: boolean;
@@ -40,10 +44,12 @@ interface WingmanHomeProps {
   onRun: (prompt: string, group: HomeExampleGroup) => void;
   /** Opens the Scan tab on its clean-up view; without it the scan lines are informational. */
   onOpenScan?: () => void;
+  /** Opens the Scan tab on its New chip. */
+  onOpenScanNew?: () => void;
 }
 
 /** Wingman Pro landing tab: a verdict on this PC, what Wingman found and did, and a way to ask, all read from this PC with no AI call. */
-export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenScan }: WingmanHomeProps) {
+export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenScan, onOpenScanNew }: WingmanHomeProps) {
   const { t, language } = useTranslation();
   const { push } = useToastSafe();
   const { monitoringTempUnit, dateFormat } = useUnitPrefs();
@@ -63,7 +69,10 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
   const examples = useMemo(() => homeExamples(exampleContext(inputs)), [inputs]);
   const suggestions = useMemo(() => homeSuggestions(examples), [examples]);
 
-  const checkup = useMemo(() => buildCheckup(findings, inputs, run.running), [findings, inputs, run.running]);
+  // Showing the findings is what clears the sidebar badge; the list of new ones stays for this visit.
+  useMarkFindingsSeen(findings);
+  const visitNew = useVisitNew(findings);
+  const checkup = useMemo(() => buildCheckup(findings, inputs, run.running, visitNew.length), [findings, inputs, run.running, visitNew.length]);
   const source: 'ready' | 'loading' | 'offline' | 'failed' | 'unsupported' = !serviceOnline ? 'offline'
     : load.kind === 'loading' ? 'loading'
       : load.kind === 'failed' ? 'failed'
@@ -112,6 +121,11 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
           : '';
 
   const recommended = useMemo(() => (findings ? topRecommended(findings.items, RECOMMENDED_SHOWN) : []), [findings]);
+  const recommendedKeys = useMemo(() => new Set(recommended.map(i => i.key)), [recommended]);
+  const visitNewKeys = useMemo(() => new Set(visitNew.map(i => i.key)), [visitNew]);
+  // An item the recommendations already show is marked new there and left out of the new block, so it appears once.
+  const jobOnScreen = cleanup.job !== null || cleanup.lost;
+  const newOnly = useMemo(() => visitNew.filter(i => jobOnScreen || !recommendedKeys.has(i.key)), [visitNew, recommendedKeys, jobOnScreen]);
   const names = useMemo(() => titleMap(findings?.items ?? [], t), [findings, t]);
 
   // No navigation host (the kiosk) leaves a row informational rather than a dead button.
@@ -147,8 +161,21 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
         status={status}
       />
       {hero?.kind === 'locked' && blocked && <div className={styles.gate}>{blocked}</div>}
+      {!jobOnScreen && (
+        <HomeNewFindings
+          items={newOnly}
+          limit={NEW_SHOWN}
+          nowMs={openedMs}
+          busyKeys={keeping}
+          locked={cleanup.active || run.running || source !== 'ready'}
+          onKeep={keep}
+          onClean={(item, action) => cleanup.start([{ key: item.key, action }])}
+          onSeeAll={onOpenScanNew}
+        />
+      )}
       <HomeRecommendations
         items={recommended}
+        newKeys={visitNewKeys}
         run={cleanup}
         names={names}
         nowMs={openedMs}

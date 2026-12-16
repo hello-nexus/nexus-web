@@ -82,3 +82,20 @@ describe('buildCheckup', () => {
     expect(ids(rows)).toEqual(['stability', 'temps']);
   });
 });
+
+describe('buildCheckup apps row with new findings', () => {
+  const clean = { ...FIXTURE_FINDINGS, items: FIXTURE_FINDINGS.items.map(i => ({ ...i, recommended: undefined })) };
+
+  it('names the new findings instead of vouching for the apps when nothing is recommended', () => {
+    const apps = buildCheckup(clean, EMPTY_HOME_INPUTS, false, 2).find(r => r.id === 'apps')!;
+    expect(apps.state).toBe('warn');
+    expect(apps.detailKey).toBe('wingman.home.checkup.apps.look');
+    expect(apps.params).toEqual({ count: 2 });
+  });
+
+  it('keeps the clean-up count when something is recommended, and the vouching line when nothing is new', () => {
+    expect(buildCheckup(FIXTURE_FINDINGS, EMPTY_HOME_INPUTS, false, 2).find(r => r.id === 'apps')!.detailKey).toBe('wingman.home.checkup.apps.warn');
+    expect(buildCheckup(clean, EMPTY_HOME_INPUTS, false, 0).find(r => r.id === 'apps')!.detailKey).toBe('wingman.home.checkup.apps.good');
+  });
+});
+
