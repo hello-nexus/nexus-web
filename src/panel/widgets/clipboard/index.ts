@@ -1,5 +1,6 @@
 import { ClipboardList } from 'lucide-react';
 import type { AppManifest } from '../types';
+import { FREEFORM_MIN_SIDE } from '../../engine/freeformResize';
 import { ClipboardWidget } from './ClipboardWidget';
 import { ClipboardSettings } from './ClipboardSettings';
 
@@ -15,7 +16,7 @@ export const clipboardApp: AppManifest = {
     singleInstance: true,
     // Larger spans down to freeformMinSide; the row count follows the grid rows (clipboardRowCap).
     freeform: true,
-    freeformMinSide: 4,
+    freeformMinSide: FREEFORM_MIN_SIDE,
     touch: false,
     // Dashboard-only: the desktop surface keeps it off kiosks and cooler LCDs, localOnly off remote panels.
     surfaces: ['desktop'],

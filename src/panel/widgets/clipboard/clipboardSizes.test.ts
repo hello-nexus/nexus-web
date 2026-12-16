@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { APP_REGISTRY, keepsFreeformSpan } from '../registry';
 import { snapLegacySize } from '../../engine/legacySize';
+import { freeformSnapSpans } from '../../engine/freeformResize';
 
 const { meta } = APP_REGISTRY.clipboard;
 
@@ -15,6 +16,13 @@ describe('clipboard stored spans', () => {
       expect(keepsFreeformSpan(meta, size), size).toBe(false);
       expect(meta.sizes, size).toContain(snapLegacySize('clipboard', size));
     }
+  });
+
+  it('offers the editor the same minimum the layout keeps', () => {
+    const names = freeformSnapSpans(meta.sizes, { cols: 8, rows: 8 }, true, meta.freeformMinSide).map(sp => `${sp.cols}x${sp.rows}`);
+    expect(names).toContain('6x4');
+    expect(names).not.toContain('3x3');
+    expect(freeformSnapSpans(meta.sizes, { cols: 8, rows: 8 }, true, 2).map(sp => `${sp.cols}x${sp.rows}`)).toContain('3x3');
   });
 
   it('leaves other freeform widgets keeping any span', () => {
