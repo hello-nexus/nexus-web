@@ -1,6 +1,42 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ASSIST_ALLOW_ATTR, ASSIST_ALLOW_SELF_ATTR, installAssistInteractionGuard } from './interactionGuard';
+import {
+  ASSIST_ALLOW_ATTR,
+  ASSIST_ALLOW_SELF_ATTR,
+  ASSIST_OUTSIDE_DISMISS_EVENT,
+  installAssistInteractionGuard,
+} from './interactionGuard';
+
+const ALL_BLOCKED_TYPES = [
+  'pointerdown',
+  'pointerup',
+  'pointercancel',
+  'mousedown',
+  'mouseup',
+  'click',
+  'dblclick',
+  'auxclick',
+  'contextmenu',
+  'dragstart',
+  'dragenter',
+  'dragover',
+  'drop',
+  'touchstart',
+  'touchend',
+  'touchcancel',
+  'beforeinput',
+  'input',
+  'change',
+  'paste',
+  'cut',
+  'keyup',
+  'keypress',
+  'submit',
+  'reset',
+  'compositionstart',
+  'compositionupdate',
+  'compositionend',
+];
 
 describe('installAssistInteractionGuard', () => {
   let removeGuard: (() => void) | null = null;
@@ -13,7 +49,7 @@ describe('installAssistInteractionGuard', () => {
     host = null;
   });
 
-  it('blocks all mutating pointer, mouse, touch, drag, input, wheel-on-control, contextmenu, and keydown events outside data-assist-allow', () => {
+  it('blocks all mutating events on window capture, blocks shortcuts on allowed targets, leaves touchmove unblocked, and dispatches outside-dismiss', () => {
     host = document.createElement('div');
     const mutatingBtn = document.createElement('button');
     mutatingBtn.textContent = 'Apply';
@@ -29,29 +65,46 @@ describe('installAssistInteractionGuard', () => {
     host.append(mutatingBtn, allowedBtn, backdrop, scrollBox);
     document.body.appendChild(host);
 
+    // Install guard BEFORE attaching any component/window capture listeners (as entry.tsx does).
+    removeGuard = installAssistInteractionGuard(() => true);
+
     const mutatingSpy = vi.fn();
+    const windowCaptureSpy = vi.fn();
     const allowedSpy = vi.fn();
     const backdropSpy = vi.fn();
     const insideBackdropSpy = vi.fn();
     const keySpy = vi.fn();
+    const touchMoveSpy = vi.fn();
+    const dismissSpy = vi.fn();
 
-    for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'dragstart', 'drop', 'touchstart', 'beforeinput', 'input', 'change', 'paste', 'cut']) {
+    for (const type of ALL_BLOCKED_TYPES) {
       mutatingBtn.addEventListener(type, mutatingSpy);
     }
+    window.addEventListener('pointerdown', windowCaptureSpy, true);
     allowedBtn.addEventListener('click', allowedSpy);
     allowedBtn.addEventListener('contextmenu', allowedSpy);
     backdrop.addEventListener('click', backdropSpy);
     insideBackdropBtn.addEventListener('click', insideBackdropSpy);
     window.addEventListener('keydown', keySpy);
+    scrollBox.addEventListener('touchmove', touchMoveSpy);
+    document.addEventListener(ASSIST_OUTSIDE_DISMISS_EVENT, dismissSpy);
 
-    removeGuard = installAssistInteractionGuard(() => true);
-
-    for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'dragstart', 'drop', 'touchstart', 'beforeinput', 'input', 'change', 'paste', 'cut']) {
+    for (const type of ALL_BLOCKED_TYPES) {
       const ev = new Event(type, { bubbles: true, cancelable: true });
       mutatingBtn.dispatchEvent(ev);
       expect(ev.defaultPrevented, `${type} should be prevented`).toBe(true);
     }
     expect(mutatingSpy).not.toHaveBeenCalled();
+    // Window capture listener installed after guard must not pre-empt or see blocked pointerdown.
+    expect(windowCaptureSpy).not.toHaveBeenCalled();
+    // Blocked pointerdown and mousedown each dispatched outside-dismiss without unblocking mutatingBtn.
+    expect(dismissSpy).toHaveBeenCalledTimes(2);
+
+    // touchmove stays unblocked for touch scrolling.
+    const touchMoveEv = new Event('touchmove', { bubbles: true, cancelable: true });
+    scrollBox.dispatchEvent(touchMoveEv);
+    expect(touchMoveEv.defaultPrevented).toBe(false);
+    expect(touchMoveSpy).toHaveBeenCalledTimes(1);
 
     // Allowed button receives click, but contextmenu is STILL blocked even on allowed sites.
     const allowedClick = new MouseEvent('click', { bubbles: true, cancelable: true });
@@ -78,15 +131,27 @@ describe('installAssistInteractionGuard', () => {
     scrollBox.dispatchEvent(wheelScroll);
     expect(wheelScroll.defaultPrevented).toBe(false);
 
-    // Keydown: Tab, Escape, and ArrowDown on non-control are allowed; Enter, Cmd+Z, and ArrowUp on control are blocked.
-    const tabEv = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
-    mutatingBtn.dispatchEvent(tabEv);
-    expect(tabEv.defaultPrevented).toBe(false);
+    // Keydown on allowed target: unmodified Enter/Space/ArrowDown/Tab/Escape allowed;
+    // Cmd+K, Ctrl+K, /, Alt+K, Cmd+Z blocked even when focus is on an allowed element.
+    for (const allowedKey of ['Enter', ' ', 'ArrowDown', 'Tab', 'Escape']) {
+      const ev = new KeyboardEvent('keydown', { key: allowedKey, bubbles: true, cancelable: true });
+      allowedBtn.dispatchEvent(ev);
+      expect(ev.defaultPrevented, `${allowedKey} on allowed target should not be prevented`).toBe(false);
+    }
+    for (const blockedInit of [
+      { key: 'k', metaKey: true },
+      { key: 'k', ctrlKey: true },
+      { key: 'k', altKey: true },
+      { key: '/' },
+      { key: 'z', metaKey: true },
+      { key: 'z', ctrlKey: true },
+    ]) {
+      const ev = new KeyboardEvent('keydown', { ...blockedInit, bubbles: true, cancelable: true });
+      allowedBtn.dispatchEvent(ev);
+      expect(ev.defaultPrevented, `Shortcut ${JSON.stringify(blockedInit)} on allowed target should be prevented`).toBe(true);
+    }
 
-    const escEv = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-    mutatingBtn.dispatchEvent(escEv);
-    expect(escEv.defaultPrevented).toBe(false);
-
+    // Keydown on non-allowed targets: ArrowDown on scroll container allowed; ArrowUp on control blocked.
     const scrollArrow = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
     scrollBox.dispatchEvent(scrollArrow);
     expect(scrollArrow.defaultPrevented).toBe(false);
@@ -95,16 +160,14 @@ describe('installAssistInteractionGuard', () => {
     mutatingBtn.dispatchEvent(controlArrow);
     expect(controlArrow.defaultPrevented).toBe(true);
 
-    const undoKey = new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true });
-    scrollBox.dispatchEvent(undoKey);
-    expect(undoKey.defaultPrevented).toBe(true);
-
     // Removing the guard restores normal behavior.
     removeGuard();
     removeGuard = null;
     mutatingBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     expect(mutatingSpy).toHaveBeenCalledTimes(1);
 
+    window.removeEventListener('pointerdown', windowCaptureSpy, true);
     window.removeEventListener('keydown', keySpy);
+    document.removeEventListener(ASSIST_OUTSIDE_DISMISS_EVENT, dismissSpy);
   });
 });

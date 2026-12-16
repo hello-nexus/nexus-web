@@ -50,6 +50,7 @@ import { SettingsView } from '../../components/views/SettingsView/SettingsView';
 import { loadSettings, saveSettings } from '../../lib/settings';
 import { DeckGrid } from '../../panel/widgets/deck/DeckGrid';
 import { installAssistInteractionGuard } from './interactionGuard';
+import { matchAssistRouteCapability } from '../../api/assistCapabilities';
 
 function createFakeAssistTransport(): {
   transport: AssistDashboardTransport;
@@ -205,7 +206,9 @@ function createFakeAssistTransport(): {
                 deviceName: null,
               },
             ],
-            groups: [],
+            groups: [
+              { id: 'grp-1', name: 'Front Intake Group', members: ['fan-1'] },
+            ],
           }),
           contentType: 'application/json',
         };
@@ -253,6 +256,20 @@ function createFakeAssistTransport(): {
           id: viewRequests.length,
           status: 200,
           body: JSON.stringify({ rgbRunning: true, openRgbConnected: true }),
+          contentType: 'application/json',
+        };
+      }
+      if (path === '/lighting/scene') {
+        return {
+          id: viewRequests.length,
+          status: 200,
+          body: JSON.stringify({
+            objects: [],
+            bindings: {},
+            view: { enabled: false },
+            modelRev: null,
+            caseId: 'y70',
+          }),
           contentType: 'application/json',
         };
       }
@@ -338,7 +355,9 @@ function createFakeAssistTransport(): {
                 canvasRotation: 0,
               },
             ],
-            groups: [],
+            groups: [
+              { id: 'grp-1', name: 'Front Intake Group', members: ['fan-1'] },
+            ],
             stacks: [],
           }),
           contentType: 'application/json',
@@ -1067,49 +1086,56 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
     setTimeoutSpy.mockRestore();
   });
 
-  it('hides Never tabs in SettingsView and Never actions in GeneralTab while keeping Support Bundle export (H3)', () => {
+  it('hides Never tabs in SettingsView and Never actions in GeneralTab while keeping Support Bundle export (H3, L1)', async () => {
     const { transport } = createFakeAssistTransport();
     uninstall = installAssistTransport(transport, FAKE_CONTEXT);
 
     const settings = loadSettings();
-    const settingsView = render(
-      <I18nProvider>
-        <ReadOnlyProvider value={true}>
-          <UiSettingsProvider serviceOnline activeProfileId="p1">
-            <ToastProvider>
-              <SettingsView
-                settings={settings}
-                updateGeneral={() => undefined}
-                serviceOnline
-                platform="windows"
-                tab="general"
-                onTabChange={() => undefined}
-              />
-            </ToastProvider>
-          </UiSettingsProvider>
-        </ReadOnlyProvider>
-      </I18nProvider>,
-    );
+    let settingsView!: ReturnType<typeof render>;
+    await act(async () => {
+      settingsView = render(
+        <I18nProvider>
+          <ReadOnlyProvider value={true}>
+            <UiSettingsProvider serviceOnline activeProfileId="p1">
+              <ToastProvider>
+                <SettingsView
+                  settings={settings}
+                  updateGeneral={() => undefined}
+                  serviceOnline
+                  platform="windows"
+                  tab="general"
+                  onTabChange={() => undefined}
+                />
+              </ToastProvider>
+            </UiSettingsProvider>
+          </ReadOnlyProvider>
+        </I18nProvider>,
+      );
+      await Promise.resolve();
+    });
     expect(screen.queryByRole('tab', { name: /hotkeys/i })).toBeNull();
     expect(screen.queryByRole('tab', { name: /privacy/i })).toBeNull();
     settingsView.unmount();
 
-    render(
-      <I18nProvider>
-        <ReadOnlyProvider value={true}>
-          <UiSettingsProvider serviceOnline activeProfileId="p1">
-            <ToastProvider>
-              <GeneralTab
-                settings={settings}
-                updateGeneral={() => undefined}
-                serviceOnline
-                platform="windows"
-              />
-            </ToastProvider>
-          </UiSettingsProvider>
-        </ReadOnlyProvider>
-      </I18nProvider>,
-    );
+    await act(async () => {
+      render(
+        <I18nProvider>
+          <ReadOnlyProvider value={true}>
+            <UiSettingsProvider serviceOnline activeProfileId="p1">
+              <ToastProvider>
+                <GeneralTab
+                  settings={settings}
+                  updateGeneral={() => undefined}
+                  serviceOnline
+                  platform="windows"
+                />
+              </ToastProvider>
+            </UiSettingsProvider>
+          </ReadOnlyProvider>
+        </I18nProvider>,
+      );
+      await Promise.resolve();
+    });
 
     // Support bundle export remains available and enabled in assist mode.
     expect(screen.getByRole('button', { name: /support bundle|export|supportBundleButton/i })).not.toBeDisabled();
@@ -1208,8 +1234,25 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
       });
 
       const viewRoot = container.querySelector<HTMLElement>('[data-testid="dashboard-view-content"]')!;
+      const snapshotPortaledCounts = () => ({
+        menu: document.querySelectorAll('[role="menu"]').length,
+        dialog: document.querySelectorAll('[role="dialog"]').length,
+        alertdialog: document.querySelectorAll('[role="alertdialog"]').length,
+        listbox: document.querySelectorAll('[role="listbox"]').length,
+      });
+      const snapshotControlValues = () =>
+        Array.from(viewRoot.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea')).map(
+          (el) => ({
+            tag: el.tagName,
+            type: el instanceof HTMLInputElement ? el.type : '',
+            value: el.value,
+            checked: el instanceof HTMLInputElement ? el.checked : false,
+          }),
+        );
+
       const beforeHtml = viewRoot.innerHTML;
-      const beforeMenus = document.querySelectorAll('[role="menu"]').length;
+      const beforePortaled = snapshotPortaledCounts();
+      const beforeValues = snapshotControlValues();
 
       // Collect every interactive / non-allowed target inside the view that is
       // NOT inside [data-assist-allow] or [data-assist-allow-self].
@@ -1236,10 +1279,18 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
         });
       }
 
-      const afterHtml = viewRoot.innerHTML;
-      const afterMenus = document.querySelectorAll('[role="menu"]').length;
+      // L1: Flush microtasks and a timer turn before comparing post-event state.
+      await act(async () => {
+        await Promise.resolve();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
 
-      expect(afterMenus, `Menu opened on ${route} in view-only assist mode`).toBe(beforeMenus);
+      const afterHtml = viewRoot.innerHTML;
+      const afterPortaled = snapshotPortaledCounts();
+      const afterValues = snapshotControlValues();
+
+      expect(afterPortaled, `Portaled overlay opened on ${route} in view-only assist mode`).toEqual(beforePortaled);
+      expect(afterValues, `Form control value/checked mutated on ${route} in view-only assist mode`).toEqual(beforeValues);
       expect(afterHtml, `DOM mutated on ${route} in view-only assist mode`).toBe(beforeHtml);
 
       act(() => {
@@ -1297,6 +1348,120 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
 
     // Proves the generic behavior test exercised real non-allowed targets across views.
     expect(totalNonAllowedTargetsTested).toBeGreaterThan(20);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(wsSpy).not.toHaveBeenCalled();
+  }, 30_000);
+
+  it('activating allowed view-only sites sends zero Change or Never requests and supports outside-click menu dismiss (M1, M3, L1)', async () => {
+    const fetchSpy = vi.fn(() => {
+      throw new Error('ESCAPE: global fetch called while activating allowed sites');
+    });
+    const wsSpy = vi.fn(() => {
+      throw new Error('ESCAPE: global WebSocket called while activating allowed sites');
+    });
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    globalThis.WebSocket = wsSpy as unknown as typeof WebSocket;
+
+    const baseSettings = loadSettings();
+    saveSettings({
+      ...baseSettings,
+      general: {
+        ...baseSettings.general,
+        coolingDashboardMode: 'advanced',
+        lightingDashboardMode: 'advanced',
+      },
+    });
+
+    const routesToActivate = [
+      { route: '/system/lighting', expectedText: /case strip|argb header 1/i },
+      { route: '/system/cooling', expectedText: /front intake|cpu fan/i },
+      { route: '/system/devices', expectedText: /tryx panorama/i },
+      { route: '/system/diagnostics', expectedText: /health|summary|support bundle/i },
+    ];
+
+    let totalAllowedActivated = 0;
+
+    for (const { route, expectedText } of routesToActivate) {
+      window.history.replaceState(null, '', route);
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const { transport, viewRequests } = createFakeAssistTransport();
+      const requestChangeSpy = vi.spyOn(transport, 'requestChange');
+
+      act(() => {
+        handle = mount(container, transport, FAKE_CONTEXT);
+      });
+
+      await waitFor(
+        () => {
+          const viewRoot = container.querySelector<HTMLElement>('[data-testid="dashboard-view-content"]');
+          expect(viewRoot).not.toBeNull();
+          expect(viewRoot!.textContent ?? '').toMatch(expectedText);
+        },
+        { timeout: 6000 },
+      );
+
+      // Verify TopBar overflow menu opens on click and closes on outside click over a non-allowed element (M3).
+      const topBarMenuTrigger = container.querySelector<HTMLButtonElement>('header button[aria-haspopup="menu"][data-assist-allow="true"]');
+      if (topBarMenuTrigger) {
+        act(() => {
+          fireEvent.click(topBarMenuTrigger);
+        });
+        expect(container.querySelector('[role="menu"]')).not.toBeNull();
+        const outsideTarget = container.querySelector<HTMLElement>('[data-testid="dashboard-view-content"]')!;
+        act(() => {
+          outsideTarget.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+        });
+        expect(container.querySelector('[role="menu"]')).toBeNull();
+      }
+
+      // Click every allowed control inside the view container (excluding End session / export triggers).
+      const viewRoot = container.querySelector<HTMLElement>('[data-testid="dashboard-view-content"]')!;
+      const allowedEls = Array.from(viewRoot.querySelectorAll<HTMLElement>('[data-assist-allow="true"]')).filter(
+        (el) => !/end session|support bundle|download report/i.test(el.textContent ?? ''),
+      );
+
+      for (const el of allowedEls) {
+        if (!el.isConnected) continue;
+        // Skip disabled buttons
+        if (el instanceof HTMLButtonElement && el.disabled) continue;
+        totalAllowedActivated += 1;
+        // For ChipGroup containers marked data-assist-allow="true", click each child chip button (e.g. 2D/3D ViewSwitch).
+        const childChips = el.getAttribute('role') === 'radiogroup'
+          ? Array.from(el.querySelectorAll<HTMLButtonElement>('button[role="radio"]:not(:disabled)'))
+          : [el];
+        for (const target of childChips) {
+          if (!target.isConnected) continue;
+          act(() => {
+            target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
+            target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+            target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0 }));
+            target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+          });
+        }
+      }
+
+      await act(async () => {
+        await Promise.resolve();
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
+
+      expect(requestChangeSpy, `Change request sent by allowed site on ${route}`).not.toHaveBeenCalled();
+      for (const req of viewRequests) {
+        expect(
+          matchAssistRouteCapability(req.method, req.path),
+          `Non-View request ${req.method} ${req.path} sent on ${route}`,
+        ).toBe('View');
+      }
+
+      act(() => {
+        handle?.unmount();
+        handle = null;
+      });
+      container.remove();
+    }
+
+    expect(totalAllowedActivated).toBeGreaterThan(5);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(wsSpy).not.toHaveBeenCalled();
   }, 30_000);

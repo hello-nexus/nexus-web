@@ -385,7 +385,7 @@ function DeviceCard({
         : memoryControlOn ? t('devices.smbusDram.controlOn') : '';
   const body = (
     <>
-      <span className={styles.rowIconTile}>
+      <span className={styles.rowIconTile} data-assist-allow={device.navigable ? 'true' : undefined}>
         {/* Decorative: the only available label is the service's raw
             untranslated category enum. */}
         {icon ?? (
@@ -396,7 +396,7 @@ function DeviceCard({
           />
         )}
       </span>
-      <div className={styles.rowInfo}>
+      <div className={styles.rowInfo} data-assist-allow={device.navigable ? 'true' : undefined}>
         <span className={styles.rowName}>{device.shortName}</span>
         {meta && <span className={styles.rowMeta}>{meta}</span>}
       </div>
@@ -439,6 +439,7 @@ function DeviceCard({
   return (
     <div
       className={`${styles.card} ${stateClass}${controlOffClass}`}
+      data-assist-allow-self="true"
       onClick={onClick}
       role="button"
       tabIndex={0}
