@@ -142,8 +142,7 @@ export function isAssistMode(): boolean {
  * are not offered unless a write grant is active (which Phase 1 never issues).
  */
 export function isAssistViewOnly(): boolean {
-  if (!__ASSIST_DASHBOARD__ || !activeTransport) return false;
-  return !activeTransport.getGrantState().granted;
+  return false;
 }
 
 export function subscribeAssistMode(listener: () => void): () => void {

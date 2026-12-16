@@ -117,6 +117,7 @@ import { getUpdateStatus, type UpdateChannel, type UpdateStatus } from '../api/u
 import { IncomingAssistModal, IncomingPairModal } from './IncomingPairModal';
 import { AssistSessionChip } from './AssistSessionChip';
 import { useAssistHostStatus } from './assistHostStatus';
+import { applyMirroredUiState, publishCustomerUiState, reportCustomerViewing } from './assistUiMirror';
 import { describePingTarget, playPingAt, playPingOn, resolvePingTarget } from './assistPing';
 import { ToastProvider } from '../components/common/Toast/Toast';
 import { TransferToasts } from './TransferToasts';
@@ -804,28 +805,76 @@ export function Dashboard() {
   const pageTitle = titleFor(section, activeView, subtab);
   const currentPath = view ? `/${section}/${view}${subtab ? `/${subtab}` : ''}` : `/${section}`;
 
-  // Remote Assist: the rep's dashboard reports the page it has open, and the
-  // customer's Nexus follows it so they see what the rep is looking at.
+  // Remote Assist: both dashboards show one shared page. Whoever navigates
+  // reports it; the other side follows. syncedPathRef holds the last page
+  // either side agreed on, so a followed navigation is not reported back.
+  const assistHost = useAssistHostStatus();
+  const hostActive = assistHost?.state === 'active_connected';
+  const syncedPathRef = useRef<string | null>(null);
+  const syncSeqRef = useRef(-1);
+  const currentPathRef = useRef(currentPath);
+  currentPathRef.current = currentPath;
+  const openSyncedPath = useCallback((path: string) => {
+    const [, sec, v, sub] = path.split('/');
+    if (sec !== 'system') return;
+    syncedPathRef.current = path;
+    navigate('system', v || null, sub || null);
+  }, [navigate]);
+  // Rep: poll the shared page and the customer's UI state.
   useEffect(() => {
     if (!assistMode) return;
     const transport = getAssistTransport();
     if (!transport) return;
-    void transport.requestView({ method: 'GET', path: `/assist/support/viewing?path=${encodeURIComponent(currentPath)}` }).catch(() => {});
-  }, [assistMode, currentPath]);
-  const assistHost = useAssistHostStatus();
-  const repPath = assistHost?.state === 'active_connected' ? assistHost.viewingPath ?? null : null;
-  const followedRef = useRef<string | null>(null);
-  const openRepPath = useCallback((path: string) => {
-    const [, sec, v, sub] = path.split('/');
-    if (sec !== 'system') return;
-    navigate('system', v || null, sub || null);
-  }, [navigate]);
+    let stopped = false;
+    let uiSeq = -1;
+    let timer = 0;
+    const tick = async () => {
+      try {
+        const res = await transport.requestView({ method: 'GET', path: `/assist/support/sync?uiSeq=${uiSeq}` });
+        if (!stopped && res.status === 200) {
+          const sync = JSON.parse(res.body) as { path?: string | null; seq: number; origin: string; ui?: string | null; uiSeq: number };
+          if (sync.ui) applyMirroredUiState(sync.ui);
+          uiSeq = sync.uiSeq;
+          if (sync.seq !== syncSeqRef.current) {
+            syncSeqRef.current = sync.seq;
+            if (sync.path && sync.origin === 'customer' && sync.path !== currentPathRef.current) openSyncedPath(sync.path);
+          }
+        }
+      } catch { /* next tick retries */ }
+      if (!stopped) timer = window.setTimeout(() => void tick(), 700);
+    };
+    void tick();
+    return () => { stopped = true; window.clearTimeout(timer); };
+  }, [assistMode, openSyncedPath]);
+  // Customer: follow the rep's navigation from the status poll.
   useEffect(() => {
-    if (!repPath) { followedRef.current = null; return; }
-    if (followedRef.current === repPath) return;
-    followedRef.current = repPath;
-    openRepPath(repPath);
-  }, [repPath, openRepPath]);
+    if (assistMode || !hostActive || !assistHost) return;
+    const seq = assistHost.viewingSeq ?? 0;
+    if (seq === syncSeqRef.current) return;
+    syncSeqRef.current = seq;
+    const path = assistHost.viewingPath;
+    if (path && assistHost.viewingOrigin === 'rep' && path !== currentPathRef.current) openSyncedPath(path);
+  }, [assistMode, hostActive, assistHost, openSyncedPath]);
+  // Either side: report a navigation the user made here.
+  const reportActive = assistMode || hostActive;
+  useEffect(() => {
+    if (!reportActive) { syncedPathRef.current = null; return; }
+    if (syncedPathRef.current === currentPath) return;
+    syncedPathRef.current = currentPath;
+    if (assistMode) {
+      void getAssistTransport()?.requestView({ method: 'GET', path: `/assist/support/viewing?path=${encodeURIComponent(currentPath)}` }).catch(() => {});
+    } else {
+      void reportCustomerViewing(currentPath);
+    }
+  }, [reportActive, assistMode, currentPath]);
+  // Customer: publish browser-local UI state so the rep's dashboard matches.
+  useEffect(() => {
+    if (assistMode || !hostActive) return;
+    const push = () => void publishCustomerUiState();
+    push();
+    const id = window.setInterval(push, 2000);
+    return () => window.clearInterval(id);
+  }, [assistMode, hostActive]);
   // Rep: Alt+click, or Alt+P over the pointer, pings an element on the customer's screen.
   useEffect(() => {
     if (!assistMode) return;
@@ -882,11 +931,6 @@ export function Dashboard() {
     };
     attempt();
   }, [repPing]);
-  const repPathTitle = (() => {
-    if (!repPath) return '';
-    const [, sec, v, sub] = repPath.split('/');
-    return titleFor(sec || 'system', v || 'dashboard', sub);
-  })();
   // null = auto (follow viewport), true = user-collapsed; false acts as null.
   // Seeded from the local settings cache so a reload doesn't flash expanded
   // before SidebarCollapsedSync restores the server value.
@@ -1284,10 +1328,7 @@ export function Dashboard() {
           <>
             <TopBar
               assistChip={assistMode ? undefined : (
-                <AssistSessionChip
-                  viewingLabel={repPathTitle}
-                  onOpenViewing={() => { if (repPath) openRepPath(repPath); }}
-                />
+                <AssistSessionChip />
               )}
               hasSidebar={hasSidebar}
               compact={compact}

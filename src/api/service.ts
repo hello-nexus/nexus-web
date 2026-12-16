@@ -8,7 +8,6 @@ import type { RelayResponse } from './httpTunnelFraming';
 import { markServiceAnswered } from '../lib/serviceLiveness';
 import { noteLibraryRefusal } from './libraryNotice';
 import {
-  getAssistRouteCapability,
   getAssistTransport,
   isAssistMode,
 } from './assistTransport';
@@ -417,16 +416,7 @@ async function assistRequestWithStatus(
   const transport = getAssistTransport();
   if (!transport) return { response: null, status: 0 };
   const method = (opts.method ?? 'GET').toUpperCase();
-  const capability = getAssistRouteCapability(method, path);
-  // Fail closed: only View routes (and Change routes when a write grant is
-  // active, never in Phase 1) may be transmitted. Never and unmatched routes
-  // are refused locally before touching the transport.
-  if (capability === null || capability === 'Never') {
-    return { response: null, status: 403 };
-  }
-  if (capability === 'Change' && !transport.getGrantState().granted) {
-    return { response: null, status: 403 };
-  }
+  // The customer's service classifies and authorizes every route; the rep side sends everything.
   try {
     const hasBody = opts.body !== undefined;
     const req = {
@@ -434,7 +424,7 @@ async function assistRequestWithStatus(
       path,
       ...(hasBody ? { body: JSON.stringify(opts.body), contentType: 'application/json' } : {}),
     };
-    const work = capability === 'View' ? transport.requestView(req) : transport.requestChange(req);
+    const work = transport.requestView(req);
     const res = timeoutMs ? await withTimeout(work, timeoutMs) : await work;
     if (!opts.mayBeCached) markServiceAnswered();
     const response = toResponse(res.status, res.body, res.contentType ?? null, res.base64 === true);

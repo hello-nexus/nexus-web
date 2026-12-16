@@ -1,5 +1,4 @@
 import { useCallback, useState } from 'react';
-import { Eye } from 'lucide-react';
 import { Button } from '../components/common/Button/Button';
 import { useTranslation } from '../lib/i18n';
 import { getAssistContext, getAssistTransport } from '../api/assistTransport';
@@ -35,10 +34,6 @@ export function AssistBanner() {
   return (
     <div className={styles.banner} role="region" aria-label={t('assist.dashboard.bannerAriaLabel')} data-testid="assist-banner">
       <div className={styles.info}>
-        <span className={styles.modeBadge} data-testid="assist-view-only-badge">
-          <Eye size={13} aria-hidden />
-          {t('assist.dashboard.viewOnlyBadge')}
-        </span>
         <span className={styles.brandModel} data-testid="assist-pc-brand-model">
           {pcModel ? `${brandLabel}: ${pcModel}` : brandLabel}
         </span>

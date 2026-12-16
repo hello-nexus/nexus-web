@@ -751,14 +751,6 @@ export function UiSettingsProvider({
 
   const reload = useCallback((coalesceWithPendingWrite = false) => {
     if (!serviceOnline) return;
-    if (__ASSIST_DASHBOARD__ && isAssistMode()) {
-      // GET /preferences is SupportNever in Phase 1 assist sessions; mark
-      // hydrated with local defaults immediately and do not schedule retries.
-      setHydrated(true);
-      setHydrationFailed(false);
-      setFailedReads(0);
-      return;
-    }
     // The 'prefs' topic echoes our OWN writes back. A theme toggle writes
     // themeMode debounced via scheduleServerWrite, so an echo of an earlier
     // write can arrive first and re-hydrate the pre-toggle themeMode - the
