@@ -37,6 +37,15 @@
   overscroll-behavior: contain;
 }
 
+// Smallest tile: a row cut by the bottom edge fades out instead of showing half a row, and the end padding lets the last row scroll clear of the fade.
+.container[data-size='2x2'] .list {
+  padding-bottom: 1.6em;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.6em), transparent);
+  scroll-snap-type: y proximity;
+
+  > * { scroll-snap-align: start; }
+}
+
 .empty {
   @include text-body;
   flex: 1;

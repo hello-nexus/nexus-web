@@ -98,20 +98,21 @@
   }
 }
 
-// Compact tile: no room for a time slot, so the copy state takes over the row's text while it shows.
+// Compact tile: no room for a time slot, so the copy state takes the preview's place in the text column while it shows.
 .row[data-compact='true'] {
-  .main { position: relative; }
   .metaTime { display: none; }
-  .meta {
-    position: absolute;
-    inset: 0;
-    max-width: none;
-    justify-items: start;
-    align-content: center;
-    padding: inherit;
-    pointer-events: none;
+  .preview { -webkit-line-clamp: 1; line-clamp: 1; }
+  .meta { display: none; }
+  &:is([data-status='copied'], [data-status='failed']) {
+    .body { display: none; }
+    .meta {
+      display: grid;
+      flex: 1;
+      min-width: 0;
+      max-width: none;
+      justify-items: start;
+    }
   }
-  &:is([data-status='copied'], [data-status='failed']) .body { visibility: hidden; }
 }
 
 .metaCopied[data-active='true'] { color: var(--panel-ink-accent, var(--panel-accent-glow)); }
