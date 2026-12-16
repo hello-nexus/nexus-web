@@ -85,6 +85,18 @@ function parseExactHttpsOrigin(raw: string | undefined): string | null {
   }
 }
 
+// https, or http only on an explicit localhost host (matches server.js and the rep page).
+function parseFrameOrigin(raw: string | undefined): string | null {
+  try {
+    const u = new URL((raw ?? '').trim())
+    if (!u.hostname || u.username || u.password) return null
+    const local = u.hostname === 'localhost' || u.hostname.endsWith('.localhost')
+    return u.protocol === 'https:' || (u.protocol === 'http:' && local) ? u.origin : null
+  } catch {
+    return null
+  }
+}
+
 function parseExactWssOrigins(raw: string | undefined): string[] {
   const items = (raw ?? 'wss://relay.hellonexus.com')
     .split(',')
@@ -120,7 +132,7 @@ function assistSriAndManifestPlugin(): Plugin {
   const apiOrigin = parseExactHttpsOrigin(process.env.VITE_API_URL) ?? 'https://api.hellonexus.com'
   const directoryOrigin = parseExactHttpsOrigin(process.env.VITE_ASSIST_DIRECTORY_URL)
   const relayOrigins = parseExactWssOrigins(process.env.VITE_ASSIST_RELAY_ORIGINS)
-  const consoleFrameOrigin = parseExactHttpsOrigin(process.env.VITE_ASSIST_CONSOLE_ORIGIN)
+  const consoleFrameOrigin = parseFrameOrigin(process.env.VITE_ASSIST_CONSOLE_ORIGIN)
 
   return {
     name: 'nexus-assist-sri-and-manifest',

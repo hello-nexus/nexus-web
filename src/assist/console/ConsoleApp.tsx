@@ -68,6 +68,13 @@ export interface ConsoleAppProps {
   parentWindow?: ConsoleParentWindow | null;
 }
 
+// Lifetime of an unclaimed bind.
+const BIND_TTL_MS = 120_000;
+// Time that must remain after the code is typed for the challenge, passkey and claim.
+const CLAIM_WINDOW_MS = 45_000;
+// Floor on the restart delay so a short TTL can never make the restart loop hot.
+const MIN_BIND_RESTART_DELAY_MS = 5_000;
+
 type ConsolePhase =
   | 'bootstrapping'
   | 'unsupported'
@@ -129,9 +136,9 @@ export function ConsoleApp({
   const serviceVersionRef = useRef('');
   const endingSessionRef = useRef(false);
   const cancelledRef = useRef(false);
-  // The 6 secret digits live only here, in console-origin memory, from the
-  // moment the code is split until the handshake consumes them.
+  // The secret digits live only here, in console-origin memory, until the handshake consumes them.
   const pendingSecretRef = useRef('');
+  const bindReceivedAtRef = useRef(0);
   const repOrigin = useMemo(
     () => resolveRepOrigin(window.location, config.repOrigin),
     [config.repOrigin],
@@ -207,6 +214,7 @@ export function ConsoleApp({
 
       const registration = await api.registerBind(kCon);
       if (cancelledRef.current) return;
+      bindReceivedAtRef.current = performance.now();
       pollChallengeRef.current = registration.poll_challenge;
       setBindInfo(registration);
       setPhase('waiting_claim');
@@ -314,12 +322,14 @@ export function ConsoleApp({
     };
   }, [api, bindInfo, claimSent, disposeConsoleKey, phase, pollIntervalMs, t]);
 
-  // An unused bind expires after its TTL; start over quietly so the code
-  // field is always backed by a live bind.
+  // Restart an unused bind early enough that a code typed just before the
+  // restart still has its claim window. Measured on the local monotonic clock
+  // from receipt, so a skewed wall clock cannot move it.
   useEffect(() => {
     if (phase !== 'waiting_claim' || !bindInfo || claimSent) return;
-    const msLeft = bindInfo.expires_at * 1000 - Date.now() - 10_000;
-    const timer = setTimeout(() => void startBootstrap(), Math.max(0, msLeft));
+    const elapsed = performance.now() - bindReceivedAtRef.current;
+    const delay = Math.max(MIN_BIND_RESTART_DELAY_MS, BIND_TTL_MS - CLAIM_WINDOW_MS - elapsed);
+    const timer = setTimeout(() => void startBootstrap(), delay);
     return () => clearTimeout(timer);
   }, [bindInfo, claimSent, phase, startBootstrap]);
 
@@ -343,7 +353,7 @@ export function ConsoleApp({
     pendingSecretRef.current = split.secret6;
     setCodeInput('');
     setClaimSent(true);
-    // Only the bind id, the 4 locator digits and the tab code leave this origin.
+    // Only the bind id, the locator and the tab code leave this origin.
     postToParent({
       type: CLAIM_REQUEST_TYPE,
       bindId: bindInfo.bind_id,
@@ -402,7 +412,7 @@ export function ConsoleApp({
     };
   }, [api, disposeConsoleKey, phase, readyClaim, t]);
 
-  const startSession = async (clean: string) => {
+  const startSession = useCallback(async (clean: string) => {
     if (!handoff) return;
     setError(null);
     setSubmittingCode(true);
@@ -451,7 +461,7 @@ export function ConsoleApp({
     } finally {
       setSubmittingCode(false);
     }
-  };
+  }, [disposeConsoleKey, handoff, onReadyForTunnel, onSessionActive, t, unmountDashboard, webSocketFactory]);
 
   const handleSubmitSecretDigits = (e: FormEvent) => {
     e.preventDefault();
@@ -470,15 +480,20 @@ export function ConsoleApp({
     const secret = pendingSecretRef.current;
     pendingSecretRef.current = '';
     void startSession(secret);
-    // startSession closes over handoff and session state; it must run once per redeemed claim.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, handoff]);
+  }, [phase, handoff, startSession]);
 
   // Tell the rep page when the dashboard is live so it can give the frame the whole window.
+  const frameState: FrameState = dashboardMounted
+    ? 'active'
+    : phase === 'redeeming' ||
+        phase === 'code_entry' ||
+        phase === 'handoff_ready' ||
+        (phase === 'waiting_claim' && claimSent)
+      ? 'busy'
+      : 'idle';
   useEffect(() => {
-    const state: FrameState = dashboardMounted ? 'active' : 'idle';
-    postToParent({ type: FRAME_STATE_TYPE, state });
-  }, [dashboardMounted, postToParent]);
+    postToParent({ type: FRAME_STATE_TYPE, state: frameState });
+  }, [frameState, postToParent]);
 
   useEffect(() => {
     if (!parentWindow) return;

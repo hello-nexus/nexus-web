@@ -445,6 +445,10 @@ describe('ConsoleApp one-code bootstrap, redemption, and failure paths', () => {
       tabCode: expect.stringMatching(/^[0-9A-F]{4}-[0-9A-F]{4}$/),
     });
     expect(JSON.stringify(parentWin.postMessage.mock.calls)).not.toContain('907315');
+    expect(parentWin.postMessage).toHaveBeenCalledWith(
+      { type: 'nexus-assist/frame-state', state: 'busy' },
+      REP_ORIGIN,
+    );
     expect((screen.queryByLabelText(/customer code/i) as HTMLInputElement | null)?.value ?? '').toBe('');
 
     await waitFor(

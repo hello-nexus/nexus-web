@@ -31,6 +31,7 @@ describe('embedProtocol', () => {
   it('parses frame state messages strictly', () => {
     expect(parseFrameState({ type: 'nexus-assist/frame-state', state: 'active' })).toBe('active');
     expect(parseFrameState({ type: 'nexus-assist/frame-state', state: 'idle' })).toBe('idle');
+    expect(parseFrameState({ type: 'nexus-assist/frame-state', state: 'busy' })).toBe('busy');
     expect(parseFrameState({ type: 'nexus-assist/frame-state', state: 'x' })).toBeNull();
     expect(parseFrameState({ type: 'nexus-assist/frame-state', state: 'idle', extra: 1 })).toBeNull();
   });
@@ -66,8 +67,9 @@ describe('embedProtocol', () => {
     expect(resolveRepOrigin({ protocol: 'https:', host: 'console.assist.test:18446' }, 'https://assist.test:18445')).toBe(
       'https://assist.test:18445',
     );
-    // Plain http and non-console hosts never yield a trusted origin.
-    expect(resolveConsoleOrigin({ protocol: 'http:', host: 'localhost:3000' })).toBe('');
+    // Plain http is trusted only on an explicit localhost host; other hosts never yield an origin.
+    expect(resolveConsoleOrigin({ protocol: 'http:', host: 'assist.localhost:3000' })).toBe('http://console.assist.localhost:3000');
+    expect(resolveConsoleOrigin({ protocol: 'http:', host: 'assist.example.com' })).toBe('');
     expect(resolveRepOrigin({ protocol: 'https:', host: 'example.com' })).toBe('');
     expect(resolveConsoleOrigin(rep, 'https://user:pw@evil.example')).toBe('https://console.assist.hellonexus.com');
   });

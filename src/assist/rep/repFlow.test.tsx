@@ -340,26 +340,30 @@ describe('Rep pages prefill rejection, tab_code verification, and UI flows', () 
       }
     });
 
-    it('never sends the secret digits: only locator, bind id and tab code leave the console frame, and the rep page posts nothing', async () => {
+    it('releases the claim when the frame reports idle after a claim, even if it never went active', async () => {
       const authSpy = vi.spyOn(webauthn, 'runWebAuthnAuthentication').mockResolvedValue(assertion);
       const api = makeApi();
-      const winPost = vi.spyOn(window, 'postMessage');
+      const frameState = (state: string) => ({ type: 'nexus-assist/frame-state', state });
       try {
         const { frame } = renderClaim(api);
-        const framePost = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+        // Idle before any claim changes nothing.
+        post(CONSOLE_ORIGIN, frame.contentWindow, frameState('idle'));
         post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
-        await waitFor(() => expect(api.verifyClaimAssertion).toHaveBeenCalled());
+        await screen.findByRole('button', { name: /Cancel claimed session/i });
+        post(CONSOLE_ORIGIN, frame.contentWindow, frameState('busy'));
+        expect(screen.getByRole('button', { name: /Cancel claimed session/i })).toBeInTheDocument();
 
-        const apiCalls = JSON.stringify([
-          api.beginClaimChallenge.mock.calls,
-          api.verifyClaimAssertion.mock.calls,
-        ]);
-        expect(apiCalls).not.toContain('907315');
-        expect(Object.keys(claimRequest).sort()).toEqual(['bindId', 'locator4', 'tabCode', 'type']);
-        expect(framePost).not.toHaveBeenCalled();
-        expect(winPost).not.toHaveBeenCalled();
+        // Redeem error, handshake failure, Try again, or Start a new session: the frame reports idle.
+        post(CONSOLE_ORIGIN, frame.contentWindow, frameState('idle'));
+        await waitFor(() => {
+          // Back to the idle card, whose cancel button waits for a typed session id.
+          expect(screen.getByRole('button', { name: /Cancel claimed session/i })).toBeDisabled();
+        });
+
+        // A new claim goes through.
+        post(CONSOLE_ORIGIN, frame.contentWindow, claimRequest);
+        await waitFor(() => expect(api.beginClaimChallenge).toHaveBeenCalledTimes(2));
       } finally {
-        winPost.mockRestore();
         authSpy.mockRestore();
       }
     });

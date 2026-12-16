@@ -41,8 +41,10 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
   const challengeRef = useRef<BeginClaimChallengeResponse | null>(null);
   const claimInFlightRef = useRef(false);
   const wasActiveRef = useRef(false);
+  const claimGenRef = useRef(0);
 
   const reset = useCallback(() => {
+    claimGenRef.current += 1;
     challengeRef.current = null;
     claimInFlightRef.current = false;
     wasActiveRef.current = false;
@@ -56,15 +58,18 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
   const runPasskey = useCallback(async () => {
     const challenge = challengeRef.current;
     if (!challenge) return;
+    const gen = claimGenRef.current;
     setError(null);
     setLoading(true);
     try {
       const assertion = await runWebAuthnAuthentication(challenge.webauthn_options);
       const verified = await api.verifyClaimAssertion(challenge.challenge_id, assertion);
+      if (gen !== claimGenRef.current) return;
       challengeRef.current = null;
       setClaimedSession(verified);
       setPhase('claimed');
     } catch (err) {
+      if (gen !== claimGenRef.current) return;
       setPhase('passkey');
       setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
     } finally {
@@ -76,10 +81,12 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
     async (req: ClaimRequestMessage) => {
       if (claimInFlightRef.current) return;
       claimInFlightRef.current = true;
+      const gen = claimGenRef.current;
       setError(null);
       setPhase('checking');
       try {
         const challenge = await api.beginClaimChallenge(req.locator4, req.bindId);
+        if (gen !== claimGenRef.current) return;
         // The console computed this code from its own key. A server that
         // answers with another key for this bind id cannot match it.
         if (challenge.tab_code !== req.tabCode) {
@@ -89,6 +96,7 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
         setPhase('passkey');
         await runPasskey();
       } catch (err) {
+        if (gen !== claimGenRef.current) return;
         challengeRef.current = null;
         claimInFlightRef.current = false;
         setPhase('idle');
@@ -116,11 +124,14 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
       if (state === 'active') {
         wasActiveRef.current = true;
         setFrameActive(true);
-      } else if (state === 'idle' && wasActiveRef.current) {
-        // The session ended inside the frame; the frame keeps its own ended
-        // screen, so only the rep side is released for the next claim.
+      } else if (state === 'idle' && claimInFlightRef.current) {
+        // The frame is back to idle after a claim (ended, failed, or restarted); it keeps its
+        // own screen, so only the rep side is released for the next claim.
+        claimGenRef.current += 1;
         claimInFlightRef.current = false;
         wasActiveRef.current = false;
+        challengeRef.current = null;
+        setLoading(false);
         setPhase('idle');
         setClaimedSession(null);
         setFrameActive(false);

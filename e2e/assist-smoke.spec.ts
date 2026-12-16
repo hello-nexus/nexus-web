@@ -10,9 +10,9 @@ function assertFullAssistHeaders(headers: Record<string, string>, side: 'rep' | 
     expect(headers['x-frame-options']).toBe('DENY');
     expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
   } else {
-    // Only the rep origin may frame the console (it hosts the customer code field).
+    // Only the fixed production rep origin may frame the console, whatever Host the request used.
     expect(headers['x-frame-options']).toBeUndefined();
-    expect(headers['content-security-policy']).toContain(`frame-ancestors ${REP_URL}`);
+    expect(headers['content-security-policy']).toContain('frame-ancestors https://assist.hellonexus.com');
   }
   expect(headers['x-content-type-options']).toBe('nosniff');
   expect(headers['referrer-policy']).toBe('no-referrer');
