@@ -45,7 +45,7 @@ const SETTING_LABELS: Readonly<Record<string, string>> = {
   'app.timeFormat': 'settings.units.time.label',
   'app.tempUnit': 'settings.units.temperature.label',
   'app.wholeNumbers': 'settings.units.monitoringWholeNumbers.label',
-  'overlay.enabled': 'settings.perfOverlay.master.label',
+  'overlay.mode': 'settings.perfOverlay.master.label',
   'overlay.hideFromCapture': 'settings.perfOverlay.hideFromCapture.label',
   'health.notifications': 'settings.diagnosticsNotifications.health.label',
   'health.highTemp': 'wingman.confirm.alert.highTemp',
