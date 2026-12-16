@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as publicCrypto from './index.ts';
 import {
@@ -208,27 +209,54 @@ describe('CPace-X25519-SHA512 vectors', () => {
     );
   });
 
-  it('matches the shared phase 0 interop-out.json vector byte for byte', async () => {
-    const prs = ascii('907315');
-    const ci = ascii('nexus-assist-spike-v0');
-    const sid = hexToBytes('000102030405060708090a0b0c0d0e0f');
-    const adA = ascii('A');
-    const adB = ascii('B');
-    const ya = new Uint8Array(32).fill(0x11);
-    const yb = new Uint8Array(32).fill(0x22);
+  it('matches the shared phase 0 cpace_interop_v0 vector from assist-v3-vectors.json byte for byte', async () => {
+    const rawVectors = JSON.parse(
+      readFileSync(new URL('./assist-v3-vectors.json', import.meta.url), 'utf8'),
+    ) as {
+      cpace_interop_v0: {
+        mode: string;
+        prs_hex: string;
+        ci_hex: string;
+        sid_hex: string;
+        ada_hex: string;
+        adb_hex: string;
+        ya_hex: string;
+        yb_hex: string;
+        expected: {
+          g_hex: string;
+          ya_pub_hex: string;
+          yb_pub_hex: string;
+          k_hex: string;
+          isk_hex: string;
+        };
+      };
+    };
+    const vec = rawVectors.cpace_interop_v0;
+    const mode = vec.mode.toLowerCase() as 'ir' | 'oc';
+    const prs = hexToBytes(vec.prs_hex);
+    const ci = hexToBytes(vec.ci_hex);
+    const sid = hexToBytes(vec.sid_hex);
+    const adA = hexToBytes(vec.ada_hex);
+    const adB = hexToBytes(vec.adb_hex);
+    const ya = hexToBytes(vec.ya_hex);
+    const yb = hexToBytes(vec.yb_hex);
 
-    const init = await startDeterministicCPaceForTest({ role: 'initiator', prs, ci, sid, ad: adA, scalar: ya, mode: 'ir' });
-    const resp = await startDeterministicCPaceForTest({ role: 'responder', prs, ci, sid, ad: adB, scalar: yb, mode: 'ir' });
+    const init = await startDeterministicCPaceForTest({ role: 'initiator', prs, ci, sid, ad: adA, scalar: ya, mode });
+    const resp = await startDeterministicCPaceForTest({ role: 'responder', prs, ci, sid, ad: adB, scalar: yb, mode });
     const resA = await init.finish(resp.publicShare, adB);
     const resB = await resp.finish(init.publicShare, adA);
 
-    expect(bytesToHex(init.g)).toBe(SHARED_INTEROP_VECTOR.g);
-    expect(bytesToHex(init.publicShare)).toBe(SHARED_INTEROP_VECTOR.Ya);
-    expect(bytesToHex(resp.publicShare)).toBe(SHARED_INTEROP_VECTOR.Yb);
-    expect(bytesToHex(resA.K)).toBe(SHARED_INTEROP_VECTOR.K);
-    expect(bytesToHex(resB.K)).toBe(SHARED_INTEROP_VECTOR.K);
-    expect(bytesToHex(resA.ISK)).toBe(SHARED_INTEROP_VECTOR.ISK);
-    expect(bytesToHex(resB.ISK)).toBe(SHARED_INTEROP_VECTOR.ISK);
+    expect(bytesToHex(init.g)).toBe(vec.expected.g_hex);
+    expect(bytesToHex(init.publicShare)).toBe(vec.expected.ya_pub_hex);
+    expect(bytesToHex(resp.publicShare)).toBe(vec.expected.yb_pub_hex);
+    expect(bytesToHex(resA.K)).toBe(vec.expected.k_hex);
+    expect(bytesToHex(resB.K)).toBe(vec.expected.k_hex);
+    expect(bytesToHex(resA.ISK)).toBe(vec.expected.isk_hex);
+    expect(bytesToHex(resB.ISK)).toBe(vec.expected.isk_hex);
+
+    // Cross-check against inline constant as well
+    expect(vec.expected.g_hex).toBe(SHARED_INTEROP_VECTOR.g);
+    expect(vec.expected.isk_hex).toBe(SHARED_INTEROP_VECTOR.ISK);
   });
 });
 

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   AssistAeadChannel,
   AssistDir,
@@ -474,6 +474,111 @@ describe('Nexus Assist v3 independent reference vectors', () => {
       rHashLive,
     );
     expect(retryKeys.restC2h.extractable).toBe(false);
+  });
+
+  it('rejects startResumptionEphemeral.deriveKeys when disposed while in flight', async () => {
+    const inp0 = VECTORS.handshake_v3.inputs;
+    const tHash = hexToBytes(VECTORS.handshake_v3.outputs.t_hash_hex);
+    const iskKey = await crypto.subtle.importKey(
+      'raw',
+      hexToBytes(inp0.isk_hex),
+      'HKDF',
+      false,
+      ['deriveKey', 'deriveBits'],
+    );
+    const prevKeys = await deriveInitialSessionKeys(iskKey, tHash);
+    const rHashLive = hexToBytes(VECTORS.resumption_epochs[0].outputs.r_hash_hex);
+
+    // Dispose during x25519ScalarMultVfy (first subtle.deriveBits call)
+    {
+      const conEph = await startResumptionEphemeral();
+      const pcEph = await startResumptionEphemeral();
+      const origDeriveBits = crypto.subtle.deriveBits.bind(crypto.subtle);
+      const spy = vi
+        .spyOn(crypto.subtle, 'deriveBits')
+        .mockImplementationOnce(async (algorithm, baseKey, length) => {
+          const out = await origDeriveBits(algorithm, baseKey, length);
+          conEph.dispose();
+          return out;
+        });
+      try {
+        await expect(
+          conEph.deriveKeys(prevKeys.resumptionSecret, pcEph.publicKey, rHashLive),
+        ).rejects.toMatchObject({
+          code: 'SESSION_CONSUMED',
+          message: 'Resumption ephemeral key disposed during deriveKeys',
+        });
+        expect(spy).toHaveBeenCalledTimes(1);
+      } finally {
+        spy.mockRestore();
+      }
+    }
+
+    // Dispose during deriveResumptionSessionKeysFromDh (after x25519ScalarMultVfy resolves)
+    {
+      const conEph = await startResumptionEphemeral();
+      const pcEph = await startResumptionEphemeral();
+      const origDeriveBits = crypto.subtle.deriveBits.bind(crypto.subtle);
+      let callCount = 0;
+      const spy = vi
+        .spyOn(crypto.subtle, 'deriveBits')
+        .mockImplementation(async (algorithm, baseKey, length) => {
+          callCount += 1;
+          const out = await origDeriveBits(algorithm, baseKey, length);
+          if (callCount === 2) {
+            conEph.dispose();
+          }
+          return out;
+        });
+      try {
+        await expect(
+          conEph.deriveKeys(prevKeys.resumptionSecret, pcEph.publicKey, rHashLive),
+        ).rejects.toMatchObject({
+          code: 'SESSION_CONSUMED',
+          message: 'Resumption ephemeral key disposed during deriveKeys',
+        });
+        expect(callCount).toBeGreaterThanOrEqual(2);
+      } finally {
+        spy.mockRestore();
+      }
+    }
+  });
+
+  it('snapshots computeInitTranscriptHash inputs before awaiting clientInitBytes digest', async () => {
+    const inp = VECTORS.handshake_v3.inputs;
+    const out = VECTORS.handshake_v3.outputs;
+
+    const ci = hexToBytes(out.ci_hex);
+    const sid = hexToBytes(inp.sid_hex);
+    const ya = hexToBytes(inp.ya_pub_hex);
+    const adA = hexToBytes(out.ada_hex);
+    const clientInitBytes = hexToBytes(inp.client_init_bytes_hex);
+
+    const origDigest = crypto.subtle.digest.bind(crypto.subtle);
+    const digestSpy = vi
+      .spyOn(crypto.subtle, 'digest')
+      .mockImplementationOnce(async (algorithm, data) => {
+        // Mutate every caller-owned buffer while sha256(clientInitBytes) is in flight
+        ci.fill(0xff);
+        sid.fill(0xee);
+        ya.fill(0xdd);
+        adA.fill(0xcc);
+        clientInitBytes.fill(0xbb);
+        return origDigest(algorithm, data);
+      });
+    try {
+      const hash = await computeInitTranscriptHash({
+        ci,
+        sid,
+        ya,
+        adA,
+        clientInitBytes,
+      });
+      expect(digestSpy).toHaveBeenCalledTimes(2);
+      expect(bytesToHex(hash)).toBe(out.t_init_hash_hex);
+    } finally {
+      digestSpy.mockRestore();
+    }
   });
 
   it('computes tab_code in XXXX-XXXX format and signs P-256 preimages in 64-byte IEEE P1363 format', async () => {

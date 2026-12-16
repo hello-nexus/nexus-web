@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   AEAD_NONCE_BYTES,
   AEAD_OVERHEAD_BYTES,
@@ -295,27 +295,55 @@ describe('AssistAeadChannel (Spec Section 3.8)', () => {
   });
 
   it('re-checks freeze state after await during in-flight seal() and open()', async () => {
-    // Freeze while seal() is awaiting subtle.encrypt
+    // Freeze from inside subtle.encrypt so the post-await re-check in seal() is exercised
     {
       const { client } = await makeChannelPair();
-      const pendingSeal = client.seal(ascii('in-flight-seal'));
-      client.freeze();
-      await expect(pendingSeal).rejects.toMatchObject({ code: 'AEAD_FROZEN' });
-      expect(client.isFrozen).toBe(true);
-      expect(client.nextSendCounter).toBe(0);
-      expect(client.totalBytesSent).toBe(0);
+      const origEncrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+      const encryptSpy = vi
+        .spyOn(crypto.subtle, 'encrypt')
+        .mockImplementationOnce(async (algorithm, key, data) => {
+          const result = await origEncrypt(algorithm, key, data);
+          client.freeze();
+          return result;
+        });
+      try {
+        await expect(client.seal(ascii('in-flight-seal'))).rejects.toMatchObject({
+          code: 'AEAD_FROZEN',
+          message: 'AEAD channel frozen during seal',
+        });
+        expect(encryptSpy).toHaveBeenCalledTimes(1);
+        expect(client.isFrozen).toBe(true);
+        expect(client.nextSendCounter).toBe(0);
+        expect(client.totalBytesSent).toBe(0);
+      } finally {
+        encryptSpy.mockRestore();
+      }
     }
 
-    // Freeze while open() is awaiting subtle.decrypt
+    // Freeze from inside subtle.decrypt so the post-await re-check in open() is exercised
     {
       const { client, host } = await makeChannelPair();
       const frame = await client.seal(ascii('in-flight-open'));
-      const pendingOpen = host.open(frame);
-      host.freeze();
-      await expect(pendingOpen).rejects.toMatchObject({ code: 'AEAD_FROZEN' });
-      expect(host.isFrozen).toBe(true);
-      expect(host.expectedRecvCounter).toBe(0);
-      expect(host.totalBytesReceived).toBe(0);
+      const origDecrypt = crypto.subtle.decrypt.bind(crypto.subtle);
+      const decryptSpy = vi
+        .spyOn(crypto.subtle, 'decrypt')
+        .mockImplementationOnce(async (algorithm, key, data) => {
+          const result = await origDecrypt(algorithm, key, data);
+          host.freeze();
+          return result;
+        });
+      try {
+        await expect(host.open(frame)).rejects.toMatchObject({
+          code: 'AEAD_FROZEN',
+          message: 'AEAD channel frozen during open',
+        });
+        expect(decryptSpy).toHaveBeenCalledTimes(1);
+        expect(host.isFrozen).toBe(true);
+        expect(host.expectedRecvCounter).toBe(0);
+        expect(host.totalBytesReceived).toBe(0);
+      } finally {
+        decryptSpy.mockRestore();
+      }
     }
   });
 });
