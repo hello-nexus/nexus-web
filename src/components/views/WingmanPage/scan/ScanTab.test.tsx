@@ -736,9 +736,13 @@ describe('ScanTab one job, per-item busy, waiting uninstaller', () => {
       fireEvent.click(within(await screen.findByRole('listitem', { name: 'HikCentral Lite' })).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
       fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
       await waitFor(() => expect(row('HikCentral Lite').textContent).toContain('wingman.scan.uninstall.waiting'));
-      await act(async () => { await vi.advanceTimersByTimeAsync(14 * 60_000); });
+      // Jump the clock instead of ticking through every poll: one poll after the jump re-checks the wait.
+      const t0 = Date.now();
+      vi.setSystemTime(t0 + 14 * 60_000);
+      await act(async () => { await vi.advanceTimersByTimeAsync(5500); });
       expect(row('HikCentral Lite').textContent).toContain('wingman.scan.uninstall.waiting');
-      await act(async () => { await vi.advanceTimersByTimeAsync(2 * 60_000 + 6000); });
+      vi.setSystemTime(t0 + 16 * 60_000);
+      await act(async () => { await vi.advanceTimersByTimeAsync(5500); });
       await waitFor(() => expect(within(row('HikCentral Lite')).getByRole('button', { name: 'wingman.scan.action.uninstall' })).toBeEnabled());
     } finally {
       vi.useRealTimers();
@@ -754,6 +758,9 @@ describe('ScanTab one job, per-item busy, waiting uninstaller', () => {
     expect(menuItem('HikCentral Lite', 'wingman.scan.action.known')).toBeDisabled();
     fireEvent.click(within(row('HikCentral Lite')).getByRole('button', { name: 'wingman.scan.action.more' }));
     expect(menuItem('RtkAudUService', 'wingman.scan.action.known')).toBeEnabled();
-    release(true);
+    // Let the write finish and its follow-up read land inside the test, so no work outlives it.
+    const reads = api.fetchScanFindings.mock.calls.length;
+    await act(async () => { release(true); });
+    await waitFor(() => expect(api.fetchScanFindings.mock.calls.length).toBeGreaterThan(reads));
   });
 });

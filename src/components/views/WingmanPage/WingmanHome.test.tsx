@@ -23,7 +23,7 @@ const api = vi.hoisted(() => ({ putScanMark: vi.fn(), startCleanup: vi.fn(), fet
 vi.mock('../../../api/wingmanScan', () => ({ ...api, seenKeyPostable: (k: string) => k.length > 0 && k.length <= 512 }));
 vi.mock('./useHomeInputs', () => ({ useHomeInputs: () => state.inputs }));
 vi.mock('./scan/useScanFindings', () => ({
-  useScanFindings: () => ({ load: state.scan, refresh: state.refresh, reload: state.refresh, loadedHidden: state.loadedHidden }),
+  useScanFindings: () => ({ load: state.scan, refresh: state.refresh, refreshQuiet: state.refresh, loadedHidden: state.loadedHidden }),
   useReadFailureNotice: () => undefined,
   useScanRun: () => ({ running: state.running, progress: null, startFailed: false, start: state.start }),
 }));

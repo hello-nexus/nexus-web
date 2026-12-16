@@ -63,20 +63,27 @@ async function readWithTimeout(): Promise<ScanFindingsResult> {
 }
 
 /**
+ * How a read relates to the one under way, and whether its failure is announced:
+ * `shared` joins a read already in flight (background polls); `quiet` always starts a new one because the data just
+ * changed (a scan ended, the window came back) but says nothing on failure; `write` starts a new one after a user write
+ * and announces a failure through `subscribeReadFailure`.
+ */
+export type ReadMode = 'shared' | 'quiet' | 'write';
+
+/**
  * Reads the findings again for everyone. A successful read is applied unless a newer successful one already was, so a
  * slow read is never lost to a newer one that failed. A failed read keeps the last good copy: the failure shows as the
- * error state only while there is no data yet, and a forced read (after a write) also tells the listeners. Background
- * callers share the read already under way; pass `fresh` after a write, which must not be answered by one that began
- * before it.
+ * error state only while there is no data yet.
  */
-export function refreshScanFindings(fresh = false): Promise<void> {
-  if (!fresh && inflight) return inflight;
+export function refreshScanFindings(mode: ReadMode = 'shared'): Promise<void> {
+  if (mode === 'shared' && inflight) return inflight;
+  const announce = mode === 'write';
   const mine = ++latest;
   const hidden = isHidden();
   const run: Promise<void> = (async () => {
     const next = await readWithTimeout();
     if (next.kind === 'failed') {
-      if (raw.kind === 'ok') { if (fresh) failureListeners.forEach(l => l()); return; }
+      if (raw.kind === 'ok') { if (announce) failureListeners.forEach(l => l()); return; }
       if (mine < latest) return;
     } else {
       if (mine < applied) return;
@@ -112,7 +119,7 @@ export function resetScanFindingsStore(): void {
   loadedHidden = false;
   optimistic = new Set();
   latest += 1;
-  applied = 0;
+  applied = latest;
   inflight = null;
   view = raw;
   listeners.forEach(l => l());

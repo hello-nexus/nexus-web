@@ -542,13 +542,13 @@ export async function relayRequestWithStatus(
   method: RelayHttpMethod,
   path: string,
   body?: unknown,
-  opts?: { timeoutMs?: number },
+  opts?: { timeoutMs?: number; signal?: AbortSignal },
 ): Promise<{ response: Response | null; status: number }> {
   try {
     const hasBody = body !== undefined;
     const payload = hasBody ? JSON.stringify(body) : null;
     const contentType = hasBody ? 'application/json' : null;
-    const request = tunnelRequest(method, path, payload, contentType);
+    const request = tunnelRequest(method, path, payload, contentType, opts?.signal);
     // A timed-out request lands on the same `status: 0` transport-failure
     // contract every caller already handles.
     const res = opts?.timeoutMs ? await withTimeout(request, opts.timeoutMs) : await request;
@@ -570,7 +570,7 @@ export async function relayRequestWithStatus(
 export async function authFetchWithStatus(path: string, opts: RequestOptions = {}): Promise<{ response: Response | null; status: number }> {
   if (isTunnelActive()) {
     const method = (opts.method ?? 'GET') as RelayHttpMethod;
-    return relayRequestWithStatus(method, path, opts.body);
+    return relayRequestWithStatus(method, path, opts.body, { signal: opts.signal });
   }
 
   if (blockedLocalhostFetch()) return { response: null, status: 0 };

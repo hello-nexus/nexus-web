@@ -152,7 +152,7 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<{ status:
   }
 }
 
-/** `signal` ends a direct read; the tunnel takes none, so callers also stop waiting on their own. */
+/** `signal` ends the read on the direct path and through the tunnel. */
 export async function fetchScanFindings(signal?: AbortSignal): Promise<ScanFindingsResult> {
   const { status, data } = await getJson<Partial<ScanFindings>>('/scan/findings', signal);
   if (status === 404) return { kind: 'unavailable' };

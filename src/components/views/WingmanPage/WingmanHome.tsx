@@ -56,10 +56,10 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
   const host = useCommandPaletteOptional()?.host ?? null;
   const inputs = useHomeInputs(serviceOnline);
   const handledInputs = useHandledEvents(serviceOnline);
-  const { load, refresh, reload, loadedHidden } = useScanFindings(serviceOnline);
+  const { load, refresh, refreshQuiet, loadedHidden } = useScanFindings(serviceOnline);
   useReadFailureNotice(() => push({ title: t('wingman.scan.loadFailed') }));
   const findings = load.kind === 'ok' ? load.data : null;
-  const run = useScanRun(serviceOnline && findings !== null && findings.supported, reload);
+  const run = useScanRun(serviceOnline && findings !== null && findings.supported, refreshQuiet);
   const cleanup = useCleanupRun(findings?.activeCleanupJobId);
   const [keeping, setKeeping] = useState<ReadonlySet<string>>(() => new Set());
   const [cardsOpen, setCardsOpen] = useState(false);
@@ -84,8 +84,8 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
   );
   // The service says a clean-up is already running (started elsewhere): read the findings so this page adopts that job.
   useEffect(() => {
-    if (cleanup.startCode === 'cleanup-running' || cleanup.startCode === 'already-queued') void refresh();
-  }, [cleanup.startCode, refresh]);
+    if (cleanup.startCode === 'cleanup-running' || cleanup.startCode === 'already-queued') void refreshQuiet();
+  }, [cleanup.startCode, refreshQuiet]);
 
   // The section intro follows the clean-up on screen, never the scan verdict: a result with nothing done carries no "gives you back".
   const jobShown = cleanup.job !== null || cleanup.lost;
@@ -136,7 +136,7 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
     const onScreen = [...(newBlockShown ? newOnly : []), ...(cardsShown ? recommended.filter(i => visitNewKeys.has(i.key)) : [])];
     return onScreen.map(i => i.key).filter(k => unseen.has(k));
   }, [findings, newBlockShown, newOnly, cardsShown, recommended, visitNewKeys]);
-  useMarkFindingsSeen({ keys: shownKeys, loadedHidden, refresh });
+  useMarkFindingsSeen({ keys: shownKeys, loadedHidden, refresh: refreshQuiet });
   const names = useMemo(() => titleMap(findings?.items ?? [], t), [findings, t]);
 
   // No navigation host (the kiosk) leaves a row informational rather than a dead button.
@@ -152,8 +152,7 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
     if (keeping.has(item.key)) return;
     setKeeping(prev => new Set(prev).add(item.key));
     void putScanMark(item.key, 'known')
-      .then(ok => { if (!ok) push({ title: t('wingman.scan.actionFailed') }); })
-      .then(() => refresh())
+      .then(ok => { if (!ok) { push({ title: t('wingman.scan.actionFailed') }); return refreshQuiet(); } return refresh(); })
       .finally(() => setKeeping(prev => { const next = new Set(prev); next.delete(item.key); return next; }));
   };
   const closeJob = () => {

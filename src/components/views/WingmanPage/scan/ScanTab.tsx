@@ -63,9 +63,9 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
   const { t, language } = useTranslation();
   const { monitoringTempUnit, dateFormat } = useUnitPrefs();
   const { push } = useToastSafe();
-  const { load, refresh, reload, loadedHidden } = useScanFindings(serviceOnline);
+  const { load, refresh, refreshQuiet, reload, loadedHidden } = useScanFindings(serviceOnline);
   useReadFailureNotice(() => push({ title: t('wingman.scan.loadFailed') }));
-  const run = useScanRun(serviceOnline && load.kind === 'ok' && load.data.supported, reload);
+  const run = useScanRun(serviceOnline && load.kind === 'ok' && load.data.supported, refreshQuiet);
   const [saved] = useState(readScanView);
   const [intent] = useState(peekScanIntent);
   const [view, setView] = useState<ScanView>(saved?.view ?? 'findings');
@@ -146,8 +146,8 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
     if (!loaded || !loaded.supported || loaded.lastScanUtcMs === 0 || autoReviewed.current) return;
     if (!firstScanPending(loaded) || filterItems(loaded.items, 'cleanup').length > 0 || loaded.activeCleanupJobId) return;
     autoReviewed.current = true;
-    void markFirstScanReviewed().then(() => refresh());
-  }, [loaded, refresh]);
+    void markFirstScanReviewed().then(() => refreshQuiet());
+  }, [loaded, refreshQuiet]);
   // A kept item stays hidden until the service shows its mark (or it is gone), so a read that left earlier cannot bring it back.
   useEffect(() => {
     if (kept.size === 0 || !loaded) return;
@@ -159,8 +159,8 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
 
   // The service says a clean-up is already running (started elsewhere): read the findings so the tab adopts that job.
   useEffect(() => {
-    if (cleanup.startCode === 'cleanup-running' || cleanup.startCode === 'already-queued') void refresh();
-  }, [cleanup.startCode, refresh]);
+    if (cleanup.startCode === 'cleanup-running' || cleanup.startCode === 'already-queued') void refreshQuiet();
+  }, [cleanup.startCode, refreshQuiet]);
 
   // An uninstaller the user is still working through: read the findings until the item is gone, and stop waiting after a while.
   useEffect(() => {
@@ -267,7 +267,7 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
 
   return (
     <div className={styles.tab} ref={tabRef}>
-      <MarkListedSeen items={listed} loadedHidden={loadedHidden} refresh={refresh} />
+      <MarkListedSeen items={listed} loadedHidden={loadedHidden} refresh={refreshQuiet} />
       <StatusHero model={hero} compact ago={ago} showChecked={false} onCleanup={active === 'cleanup' ? undefined : goCleanup} onCheck={run.start} checking={run.running}>
         {hero.kind === 'locked' && askBlocked}
         {hero.kind !== 'checking' && <p className={styles.note}>{summary}</p>}

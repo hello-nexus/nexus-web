@@ -8,18 +8,20 @@ export type { ScanLoad };
 const POLL_MS = 1500;
 
 /** After a write: always a read that starts now. */
-const forceRefresh = () => refreshScanFindings(true);
+const writeRefresh = () => refreshScanFindings('write');
+/** Always a new read, but silent on failure: the data just changed under the page. */
+const quietRefresh = () => refreshScanFindings('quiet');
 /** Background reads share one that is already under way. */
 const reload = () => refreshScanFindings();
 
 /** The shared findings, read when the surface opens and again after every change; never polled on their own. */
-export function useScanFindings(enabled: boolean): { load: ScanLoad; refresh: () => Promise<void>; reload: () => Promise<void>; loadedHidden: boolean } {
+export function useScanFindings(enabled: boolean): { load: ScanLoad; refresh: () => Promise<void>; reload: () => Promise<void>; refreshQuiet: () => Promise<void>; loadedHidden: boolean } {
   const load = useSyncExternalStore(subscribeScanFindings, getScanLoad);
   const loadedHidden = useSyncExternalStore(subscribeScanFindings, getScanLoadedHidden);
   useEffect(() => {
     if (enabled) void reload();
   }, [enabled]);
-  return { load, refresh: forceRefresh, reload, loadedHidden };
+  return { load, refresh: writeRefresh, refreshQuiet: quietRefresh, reload, loadedHidden };
 }
 
 export interface ScanRun {
