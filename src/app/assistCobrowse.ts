@@ -52,7 +52,11 @@ function patchFetchOnce(): void {
 }
 
 /** Starts recording and input replay; returns a stop function. */
+const debug = { starts: 0, stops: 0, recording: 0, inputs: 0, lastInput: '' };
+(window as unknown as { __cobrowse: typeof debug }).__cobrowse = debug;
+
 export function startCustomerCobrowse(topics: TopicSource): () => void {
+  debug.starts += 1;
   let stopped = false;
   let stopRecord: (() => void) | undefined;
   let takeFullSnapshot: ((isCheckout?: boolean) => void) | undefined;
@@ -86,6 +90,7 @@ export function startCustomerCobrowse(topics: TopicSource): () => void {
   // Recording starts on the rep's first hello, so nothing is sent before the rep can replay it.
   const startRecording = () => void import('rrweb').then(({ record }) => {
     if (stopped || stopRecord) return;
+    debug.recording += 1;
     takeFullSnapshot = record.takeFullSnapshot;
     stopRecord = record({
       emit: (event) => { buffer.push(event); },
@@ -154,6 +159,8 @@ export function startCustomerCobrowse(topics: TopicSource): () => void {
       return;
     }
     if (!msg || typeof msg !== 'object') return;
+    debug.inputs += 1;
+    debug.lastInput = msg.k;
     if (msg.k === 'hello') {
       repWatching = true;
       if (takeFullSnapshot) takeFullSnapshot(true);
@@ -212,6 +219,7 @@ export function startCustomerCobrowse(topics: TopicSource): () => void {
   if (repWatching) startRecording();
 
   return () => {
+    debug.stops += 1;
     stopped = true;
     topics.unsubscribe(COBROWSE_TOPIC, onInput);
     stopRecord?.();

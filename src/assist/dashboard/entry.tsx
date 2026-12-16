@@ -38,7 +38,7 @@ export function mount(
   let receivedChars = 0;
   const startedAt = performance.now();
   const parts = new Map<number, string[]>();
-  const debug = { added: 0, lastType: -1, errors: [] as string[], batches: 0, bad: 0, replayer: () => replayer };
+  const debug = { added: 0, lastType: -1, errors: [] as string[], sent: 0, lastSent: '', batches: 0, bad: 0, replayer: () => replayer };
   (window as unknown as { __cobrowse: typeof debug }).__cobrowse = debug;
 
   const fit = () => {
@@ -115,8 +115,11 @@ export function mount(
     console.info(`[cobrowse] received ${(receivedChars / 1024).toFixed(0)} KiB in ${secs.toFixed(0)} s (${(receivedChars / 1024 / secs).toFixed(1)} KiB/s)`);
   }, 10_000);
 
-  const send = (msg: Record<string, unknown>) =>
+  const send = (msg: Record<string, unknown>) => {
+    debug.sent += 1;
+    debug.lastSent = String(msg.k);
     void transport.sendUiFrame({ t: 'cb_in', d: JSON.stringify(msg) }).catch(() => {});
+  };
   const toCustomer = (e: MouseEvent) => {
     const rect = overlay.getBoundingClientRect();
     const scale = size.width ? rect.width / size.width : 1;
@@ -158,7 +161,7 @@ export function mount(
   overlay.addEventListener('click', onClick);
   overlay.addEventListener('contextmenu', onContext);
   overlay.addEventListener('wheel', onWheel, { passive: false });
-  document.addEventListener('keydown', onKey);
+  container.ownerDocument.addEventListener('keydown', onKey);
   send({ k: 'hello' });
   const helloTimer = window.setInterval(() => { if (!replayer) send({ k: 'hello' }); }, 2000);
 
@@ -170,7 +173,7 @@ export function mount(
       offUi();
       window.clearInterval(statsTimer);
       window.clearInterval(helloTimer);
-      document.removeEventListener('keydown', onKey);
+      container.ownerDocument.removeEventListener('keydown', onKey);
       resizeObserver.disconnect();
       replayer?.destroy();
       stage.remove();
