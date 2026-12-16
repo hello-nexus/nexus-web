@@ -210,7 +210,8 @@ export function ScanTab({ serviceOnline, onAsk, nowMs, askBlocked, askBusy }: Sc
     const code = typeof result === 'boolean' ? undefined : result.code;
     if (ok) afterOk?.();
     else if (!(code && onCode?.(code))) push({ title: code ? codeLine(code, t) : t('wingman.scan.actionFailed') });
-    await refresh();
+    // A failed write already toasted; its follow-up read must not add a second toast.
+    await (ok ? refresh() : refreshQuiet());
     setBusy(item.key, false);
   };
   const actions: ScanRowActions = {

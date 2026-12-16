@@ -14,6 +14,9 @@ vi.mock('../../../../lib/i18n', () => ({
   }),
 }));
 
+const toast = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock('../../../common/Toast/Toast', async importOriginal => ({ ...(await importOriginal<object>()), useToastSafe: () => ({ push: toast.push }) }));
+
 const api = vi.hoisted(() => ({
   fetchScanFindings: vi.fn(),
   fetchScanStatus: vi.fn(),
@@ -46,6 +49,7 @@ const menuItem = (name: string, item: string) => {
 
 beforeEach(() => {
   forgetCleanupJob();
+  toast.push.mockReset();
   clearScanView();
   clearScanIntent();
   ask.askWingman.mockReset();
@@ -762,5 +766,18 @@ describe('ScanTab one job, per-item busy, waiting uninstaller', () => {
     const reads = api.fetchScanFindings.mock.calls.length;
     await act(async () => { release(true); });
     await waitFor(() => expect(api.fetchScanFindings.mock.calls.length).toBeGreaterThan(reads));
+    await waitFor(() => expect(menuItem('HikCentral Lite', 'wingman.scan.action.known')).toBeEnabled());
+  });
+
+  it('shows one toast for a failed write even when the follow-up read fails too', async () => {
+    api.putScanMark.mockResolvedValue(false);
+    renderTab();
+    await screen.findByRole('listitem', { name: 'HikCentral Lite' });
+    api.fetchScanFindings.mockResolvedValue({ kind: 'failed' });
+    fireEvent.click(menuItem('HikCentral Lite', 'wingman.scan.action.known'));
+    await waitFor(() => expect(toast.push).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(menuItem('HikCentral Lite', 'wingman.scan.action.known')).toBeEnabled());
+    expect(toast.push).toHaveBeenCalledTimes(1);
+    expect(toast.push).toHaveBeenCalledWith({ title: 'wingman.scan.actionFailed' });
   });
 });

@@ -27,7 +27,7 @@ export function useWingmanFooter(online: boolean, wingmanActive: boolean): Wingm
   const { access } = useAppBilling();
   const entitled = access.status === 'on' && access.me.features.includes(WINGMAN_CLOUD_FEATURE);
   const show = entitled && getSidebarAppMeta(WINGMAN_APP_KEY) !== null;
-  const { load, reload: refresh } = useScanFindings(show && online);
+  const { load, reload: refresh, refreshQuiet } = useScanFindings(show && online);
   // The user may mark or clear findings on the Wingman page; read again when they leave it.
   useEffect(() => { if (show && online && !wingmanActive) void refresh(); }, [show, online, wingmanActive, refresh]);
   // A finding made while another page is open (the daily check, a second window) must reach the badge: read again when the
@@ -46,15 +46,16 @@ export function useWingmanFooter(online: boolean, wingmanActive: boolean): Wingm
   const fast = activity.scanning || cleanupActive;
   const wasScanning = useRef(activity.scanning);
   useEffect(() => {
-    if (wasScanning.current && !activity.scanning && show && online) void refresh();
+    // The scan changed the data, so a read already in flight may hold the old copy: always read anew.
+    if (wasScanning.current && !activity.scanning && show && online) void refreshQuiet();
     wasScanning.current = activity.scanning;
-  }, [activity.scanning, show, online, refresh]);
+  }, [activity.scanning, show, online, refreshQuiet]);
   useEffect(() => {
     if (!show || !online) return;
-    const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') void refreshQuiet(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [show, online, refresh]);
+  }, [show, online, refreshQuiet]);
   const cleanupRef = useRef(cleanupActive);
   const refreshRef = useRef(refresh);
   useEffect(() => { cleanupRef.current = cleanupActive; refreshRef.current = refresh; });

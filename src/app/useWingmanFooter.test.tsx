@@ -11,8 +11,9 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('../lib/appBilling', () => ({ useAppBilling: () => ({ access: h.access }) }));
 const reads = vi.hoisted(() => ({ count: 0 }));
+const slow = vi.hoisted(() => ({ next: null as Promise<unknown> | null }));
 const status = vi.hoisted(() => ({ running: false, unavailable: false, calls: 0 }));
-vi.mock('../api/wingmanScan', () => ({ fetchScanFindings: async () => { reads.count += 1; return h.scan; }, fetchScanStatus: async () => { status.calls += 1; return status.unavailable ? { running: false, unavailable: true } : { running: status.running }; } }));
+vi.mock('../api/wingmanScan', () => ({ fetchScanFindings: async () => { reads.count += 1; if (slow.next) { const p = slow.next; slow.next = null; return p; } return h.scan; }, fetchScanStatus: async () => { status.calls += 1; return status.unavailable ? { running: false, unavailable: true } : { running: status.running }; } }));
 vi.mock('./sidebarApps', () => ({ getSidebarAppMeta: () => (h.pageExists ? { icon: null, i18nKey: 'wingman.title' } : null) }));
 
 import { useWingmanFooter } from './useWingmanFooter';
@@ -24,6 +25,7 @@ beforeEach(() => {
   h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: [...FIXTURE_FINDINGS.items, ...[1, 2, 3].map(n => ({ ...FIXTURE_FINDINGS.items[6], key: `n${n}`, flagged: true }))] } };
   h.pageExists = true;
   reads.count = 0;
+  slow.next = null;
   resetScanFindingsStore();
 });
 
@@ -189,6 +191,26 @@ describe('useWingmanFooter', () => {
     act(() => setWingmanScanning(true));
     await settle();
     act(() => setWingmanScanning(false));
+    await settle();
+    expect(result.current.badge).toBe(1);
+  });
+
+  it('applies post-scan data even when a footer read was already in flight as the scan finished', async () => {
+    h.scan = { kind: 'ok', data: FIXTURE_FINDINGS };
+    const { result } = renderHook(() => useWingmanFooter(true, false));
+    await settle();
+    status.running = true;
+    act(() => setWingmanScanning(true));
+    await settle();
+    // A slow pre-scan read is under way when the scan ends; the post-scan read must still win.
+    let pre: (v: unknown) => void = () => undefined;
+    slow.next = new Promise(r => { pre = r; });
+    act(() => { void refreshScanFindings(); });
+    h.scan = { kind: 'ok', data: { ...FIXTURE_FINDINGS, items: [...FIXTURE_FINDINGS.items, item('post')] } };
+    status.running = false;
+    act(() => setWingmanScanning(false));
+    await settle();
+    await act(async () => { pre({ kind: 'ok', data: FIXTURE_FINDINGS }); });
     await settle();
     expect(result.current.badge).toBe(1);
   });
