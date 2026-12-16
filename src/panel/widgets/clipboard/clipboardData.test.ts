@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ClipboardHistoryItem } from '../../../api/clipboardHistory';
-import { MAX_CLIPBOARD_ITEMS, copyErrorKey, summarizeFiles, unavailableReason, visibleItems } from './clipboardData';
+import { MAX_CLIPBOARD_ITEMS, clipboardRowCap, copyErrorKey, isCompactSize, summarizeFiles, unavailableReason, visibleItems } from './clipboardData';
 
 function text(id: string, copiedAt: string, extra: Partial<ClipboardHistoryItem> = {}): ClipboardHistoryItem {
   return { id, kind: 'text', copiedAt, text: id, available: true, ...extra };
@@ -17,6 +17,38 @@ describe('visibleItems', () => {
     const out = visibleItems(items);
     expect(out).toHaveLength(MAX_CLIPBOARD_ITEMS);
     expect(out[0].id).toBe('i0');
+  });
+});
+
+describe('clipboardRowCap', () => {
+  it('derives the row count from the grid rows', () => {
+    expect(clipboardRowCap('2x2')).toBe(3);
+    expect(clipboardRowCap('4x2')).toBe(3);
+    expect(clipboardRowCap('2x4')).toBe(6);
+    expect(clipboardRowCap('4x4')).toBe(6);
+    expect(clipboardRowCap('4x6')).toBe(9);
+    expect(clipboardRowCap('6x5')).toBe(7);
+  });
+
+  it('never exceeds the history maximum', () => {
+    expect(clipboardRowCap('8x8')).toBe(MAX_CLIPBOARD_ITEMS);
+    expect(clipboardRowCap('4x7')).toBe(MAX_CLIPBOARD_ITEMS);
+  });
+
+  it('caps the visible items', () => {
+    const items = Array.from({ length: 10 }, (_, n) => text(`i${n}`, new Date(2026, 0, 1, 0, n).toISOString()));
+    expect(visibleItems(items, clipboardRowCap('4x2'))).toHaveLength(3);
+    expect(visibleItems(items, clipboardRowCap('4x4'))).toHaveLength(6);
+  });
+});
+
+describe('isCompactSize', () => {
+  it('is true only for two-column tiles', () => {
+    expect(isCompactSize('2x2')).toBe(true);
+    expect(isCompactSize('2x4')).toBe(true);
+    expect(isCompactSize('4x2')).toBe(false);
+    expect(isCompactSize('4x4')).toBe(false);
+    expect(isCompactSize('6x4')).toBe(false);
   });
 });
 

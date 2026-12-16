@@ -4139,7 +4139,7 @@ export const REGISTRY: StorybookEntry[] = [
   {
     name: 'ClipboardRow', category: 'panel-kit',
     filePath: 'src/panel/widgets/clipboard/ClipboardRow.tsx',
-    description: 'One clipboard-history row: kind icon or image thumbnail, clamped text preview, file names (first name plus a count), relative time and a small remove button (the compact 2x2 rows, the last three here, drop it and the time and let Copied or Copy failed replace the preview). Tapping the row copies it; the time slot swaps to Copied or Copy failed without moving the row. An unavailable item (missing files, oversize image) is dimmed, not tappable, and says why. The list shows every state: idle, copied, failed, an image, files, and both unavailable reasons.', Preview: PreviewClipboardRow,
+    description: 'One clipboard-history row: kind icon or image thumbnail, one-line text preview, file names (first name plus a count), relative time and a small remove button (the narrow-tile rows, the last three here, drop it and the time and let Copied or Copy failed replace the preview). Tapping the row copies it; the time slot swaps to Copied or Copy failed without moving the row. An unavailable item (missing files, oversize image) is dimmed, not tappable, and says why. The widget holds three rows at 2x2 and 4x2, six at 4x4 and about one and a half rows per grid row beyond that, up to ten. The list shows every state: idle, copied, failed, an image, files, and both unavailable reasons.', Preview: PreviewClipboardRow,
   },
   {
     name: 'ClipboardSettings', category: 'panel-kit',

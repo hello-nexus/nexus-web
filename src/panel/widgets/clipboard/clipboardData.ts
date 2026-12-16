@@ -1,12 +1,29 @@
 import type { ClipboardHistoryItem } from '../../../api/clipboardHistory';
+import { parseWidgetSizeSpan } from '../../types';
+import type { PanelWidgetSize } from '../../types';
 
 export const MAX_CLIPBOARD_ITEMS = 10;
 
 export type UnavailableReason = 'files' | 'imageTooLarge' | 'generic';
 
-/** The service answers newest first (a copied item moves to the top); only the cap is applied here. */
-export function visibleItems(items: ClipboardHistoryItem[]): ClipboardHistoryItem[] {
-  return items.slice(0, MAX_CLIPBOARD_ITEMS);
+// Rows per two grid rows of tile height: a 2-row tile holds three, a 4-row tile six.
+const ROWS_PER_TWO_GRID_ROWS = 3;
+const FALLBACK_GRID_ROWS = 4;
+
+/** How many one-line rows a tile of this size holds, from its grid rows alone, never above the history max. */
+export function clipboardRowCap(size: PanelWidgetSize): number {
+  const gridRows = parseWidgetSizeSpan(size)?.rows ?? FALLBACK_GRID_ROWS;
+  return Math.min(MAX_CLIPBOARD_ITEMS, Math.floor((gridRows * ROWS_PER_TWO_GRID_ROWS) / 2));
+}
+
+/** Narrow tiles (two grid columns) leave out the per-item remove button and the time. */
+export function isCompactSize(size: PanelWidgetSize): boolean {
+  return (parseWidgetSizeSpan(size)?.cols ?? 4) <= 2;
+}
+
+/** The service answers newest first (a copied item moves to the top); only the tile's row cap is applied here. */
+export function visibleItems(items: ClipboardHistoryItem[], cap: number = MAX_CLIPBOARD_ITEMS): ClipboardHistoryItem[] {
+  return items.slice(0, cap);
 }
 
 /** Why a row cannot be tapped, or null when it can. */

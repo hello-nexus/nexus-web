@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { ClipboardList, ClipboardX } from 'lucide-react';
 import {
   copyClipboardItem,
@@ -7,7 +8,7 @@ import {
 import { useTranslation } from '../../../lib/i18n';
 import { usePanelPreview } from '../common/PanelPreviewContext';
 import type { WidgetProps } from '../types';
-import { copyErrorKey, visibleItems } from './clipboardData';
+import { clipboardRowCap, copyErrorKey, isCompactSize, visibleItems } from './clipboardData';
 import { CLIPBOARD_PREVIEW_THUMBNAIL, clipboardPreview } from './clipboardPreviewData';
 import { ClipboardRow, type ClipboardRowStatus } from './ClipboardRow';
 import { useClipboardHistory } from './useClipboardHistory';
@@ -74,7 +75,8 @@ export function ClipboardWidget({ widget }: WidgetProps) {
     setStatus(id, 'failed');
   }, [preview, apply, setStatus]);
 
-  const items = useMemo(() => visibleItems(payload?.items ?? []), [payload]);
+  const rowCap = clipboardRowCap(widget.size);
+  const items = useMemo(() => visibleItems(payload?.items ?? [], rowCap), [payload, rowCap]);
 
   if (payload && !payload.supported) {
     return (
@@ -108,7 +110,7 @@ export function ClipboardWidget({ widget }: WidgetProps) {
           <span>{t('panel.widget.clipboard.empty')}</span>
         </div>
       ) : (
-        <ul className={styles.list}>
+        <ul className={styles.list} style={{ '--clipboard-rows': rowCap } as CSSProperties}>
           {items.map(item => (
             <ClipboardRow
               key={item.id}
@@ -118,7 +120,7 @@ export function ClipboardWidget({ widget }: WidgetProps) {
               failureKey={failureKeys[item.id]}
               onCopy={id => void handleCopy(id)}
               onRemove={id => void handleRemove(id)}
-              compact={widget.size === '2x2'}
+              compact={isCompactSize(widget.size)}
               loadThumbnail={!preview}
               thumbnailSrc={preview && item.kind === 'image' ? CLIPBOARD_PREVIEW_THUMBNAIL : undefined}
             />

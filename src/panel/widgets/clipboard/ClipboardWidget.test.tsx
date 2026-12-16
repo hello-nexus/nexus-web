@@ -191,6 +191,20 @@ describe('ClipboardWidget', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
   });
 
+  it.each([['2x2', 3], ['4x2', 3], ['4x4', 6], ['6x4', 6], ['4x6', 9], ['8x8', 10]] as const)(
+    'shows at most the row cap at %s',
+    async (size, rows) => {
+      const many = Array.from({ length: 10 }, (_, n): ClipboardHistoryItem => ({
+        id: `m${n}`, kind: 'text', copiedAt: ago(n * 1000), text: `item ${n}`, available: true,
+      }));
+      fetchService.mockResolvedValue(payload(many));
+      render(<Wrap><ClipboardWidget widget={{ ...widget, size }} /></Wrap>);
+      await act(async () => {});
+      expect(screen.getAllByRole('listitem')).toHaveLength(rows);
+      expect(screen.getByText('item 0')).toBeTruthy();
+    },
+  );
+
   it('replaces the list from a pushed frame', async () => {
     await renderWidget(payload([textItem]));
     act(() => { topicListener?.(payload([imageItem])); });

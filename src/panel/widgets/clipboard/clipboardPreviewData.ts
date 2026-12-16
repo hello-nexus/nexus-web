@@ -21,7 +21,6 @@ export function clipboardPreview(nowMs: number): ClipboardHistoryPayload {
         id: 'p2', kind: 'image', copiedAt: ago(8 * MIN), available: true,
         image: { width: 1920, height: 1080, tooLarge: false },
       },
-      { id: 'p3', kind: 'text', copiedAt: ago(35 * MIN), text: 'https://example.com/docs/getting-started', available: true },
       {
         id: 'p4', kind: 'files', copiedAt: ago(2 * HOUR), available: true,
         files: [
@@ -30,6 +29,7 @@ export function clipboardPreview(nowMs: number): ClipboardHistoryPayload {
           { name: 'budget.xlsx', path: 'C:\\Docs\\budget.xlsx', exists: true },
         ],
       },
+      { id: 'p3', kind: 'text', copiedAt: ago(35 * MIN), text: 'https://example.com/docs/getting-started', available: true },
       {
         id: 'p5', kind: 'files', copiedAt: ago(5 * HOUR), available: false,
         files: [{ name: 'old-backup.zip', path: 'D:\\Temp\\old-backup.zip', exists: false }],

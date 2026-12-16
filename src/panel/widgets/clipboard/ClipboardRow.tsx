@@ -71,7 +71,7 @@ export const ClipboardRow = memo(function ClipboardRow({
         {thumb ? (
           <img className={styles.thumb} src={thumb} alt="" draggable={false} />
         ) : (
-          <span className={styles.icon} aria-hidden><Icon size={16} /></span>
+          <span className={styles.icon} aria-hidden><Icon size="1.35em" /></span>
         )}
         <span className={styles.body}>
           <span className={styles.preview}>{preview}</span>

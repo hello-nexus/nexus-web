@@ -5,6 +5,7 @@
   display: flex;
   align-items: stretch;
   min-width: 0;
+  min-height: 0;
   list-style: none;
   border-radius: var(--panel-element-radius, var(--radius));
   @include hgap(0.25em);
@@ -16,6 +17,8 @@
   @include text-body;
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   align-items: center;
   padding: 0.4em 0.5em;
@@ -39,39 +42,46 @@
 .icon,
 .thumb {
   flex: none;
-  width: 2.2em;
-  height: 2.2em;
-  border-radius: var(--radius-sm);
+  width: 1.8em;
+  height: 1.8em;
 }
 
 .icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--panel-element-bg);
   color: var(--text-dim);
 }
 
-.thumb { object-fit: cover; }
+.thumb {
+  max-height: 100%;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
 
 .body {
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
+  @include hgap(0.5em);
 }
 
 .preview {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .reason {
   @include text-caption;
+  flex: 0 1 auto;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-dim);
 }
 
@@ -101,7 +111,6 @@
 // Compact tile: no room for a time slot, so the copy state takes the preview's place in the text column while it shows.
 .row[data-compact='true'] {
   .metaTime { display: none; }
-  .preview { -webkit-line-clamp: 1; line-clamp: 1; }
   .main { position: relative; }
   // Idle: visually gone but still in the accessibility tree, so the live region announces the next state.
   .meta {

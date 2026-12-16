@@ -19,17 +19,10 @@
   min-height: 0;
   margin: 0;
   padding: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-// Smallest tile: a row cut by the bottom edge fades out instead of showing half a row, and the end padding lets the last row scroll clear of the fade.
-.container[data-size='2x2'] .list {
-  padding-bottom: 1.6em;
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.6em), transparent);
-  scroll-snap-type: y proximity;
-
-  > * { scroll-snap-align: start; }
+  overflow: hidden;
+  // Every row gets an equal share of the height, so the row cap fills the tile with no scroll or cut row.
+  display: grid;
+  grid-template-rows: repeat(var(--clipboard-rows), minmax(0, 1fr));
 }
 
 .empty {
