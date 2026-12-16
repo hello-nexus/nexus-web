@@ -98,6 +98,8 @@ export interface AssistStatus {
   pendingApproval?: AssistPendingApproval | null;
   /** Dashboard path the rep has open, e.g. `/system/monitoring`. */
   viewingPath?: string | null;
+  /** The rep's latest ping (under 4 s old): element target and offset inside it, 0..1. */
+  ping?: { seq: number; target: string; x: number; y: number } | null;
 }
 
 export interface AssistPendingApproval {

@@ -117,6 +117,7 @@ import { getUpdateStatus, type UpdateChannel, type UpdateStatus } from '../api/u
 import { IncomingAssistModal, IncomingPairModal } from './IncomingPairModal';
 import { AssistSessionChip } from './AssistSessionChip';
 import { useAssistHostStatus } from './assistHostStatus';
+import { describePingTarget, playPingAt, playPingOn, resolvePingTarget } from './assistPing';
 import { ToastProvider } from '../components/common/Toast/Toast';
 import { TransferToasts } from './TransferToasts';
 import { LibraryRestoreNotice } from './LibraryRestoreNotice';
@@ -825,6 +826,62 @@ export function Dashboard() {
     followedRef.current = repPath;
     openRepPath(repPath);
   }, [repPath, openRepPath]);
+  // Rep: Alt+click, or Alt+P over the pointer, pings an element on the customer's screen.
+  useEffect(() => {
+    if (!assistMode) return;
+    let last = { x: 0, y: 0 };
+    const send = (el: Element, cx: number, cy: number) => {
+      const r = el.getBoundingClientRect();
+      const x = r.width > 0 ? Math.min(1, Math.max(0, (cx - r.left) / r.width)) : 0.5;
+      const y = r.height > 0 ? Math.min(1, Math.max(0, (cy - r.top) / r.height)) : 0.5;
+      playPingAt(cx, cy);
+      const target = encodeURIComponent(describePingTarget(el));
+      void getAssistTransport()?.requestView({ method: 'GET', path: `/assist/support/ping?target=${target}&x=${x.toFixed(3)}&y=${y.toFixed(3)}` }).catch(() => {});
+    };
+    const onMove = (e: PointerEvent) => { last = { x: e.clientX, y: e.clientY }; };
+    const onDown = (e: MouseEvent) => { if (e.altKey) { e.preventDefault(); e.stopPropagation(); } };
+    const onClick = (e: MouseEvent) => {
+      if (!e.altKey || !(e.target instanceof Element)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      send(e.target, e.clientX, e.clientY);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.code !== 'KeyP') return;
+      const el = document.elementFromPoint(last.x, last.y);
+      if (!el) return;
+      e.preventDefault();
+      e.stopPropagation();
+      send(el, last.x, last.y);
+    };
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('mousedown', onDown, true);
+    window.addEventListener('click', onClick, true);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('mousedown', onDown, true);
+      window.removeEventListener('click', onClick, true);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [assistMode]);
+  // Customer: pulse the element the rep pinged. A follow navigation may still
+  // be rendering, so retry briefly until the full path resolves.
+  const repPing = assistHost?.state === 'active_connected' ? assistHost.ping ?? null : null;
+  const pingSeqRef = useRef(0);
+  useEffect(() => {
+    if (!repPing || repPing.seq === pingSeqRef.current) return;
+    pingSeqRef.current = repPing.seq;
+    let tries = 0;
+    const attempt = () => {
+      const hit = resolvePingTarget(repPing.target);
+      if ((!hit || !hit.exact) && ++tries < 10) { window.setTimeout(attempt, 100); return; }
+      if (hit) playPingOn(hit.el, hit.exact ? repPing.x : 0.5, hit.exact ? repPing.y : 0.5);
+    };
+    attempt();
+  }, [repPing]);
   const repPathTitle = (() => {
     if (!repPath) return '';
     const [, sec, v, sub] = repPath.split('/');
