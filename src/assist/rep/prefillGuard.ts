@@ -96,6 +96,12 @@ export function isSuspiciousPostMessage(data: unknown, depth = 0): boolean {
 export function installPrefillGuard(
   onReject: (source: PrefillRejectionSource) => void,
   win: Window = window,
+  /**
+   * Messages for which this returns true are exempt: they come from the
+   * console frame this page embeds itself (exact origin and exact frame
+   * window). Everything else carrying a bind_id or claim field is rejected.
+   */
+  isEmbeddedFrameMessage: (event: MessageEvent) => boolean = () => false,
 ): () => void {
   const initial = inspectLocationForPrefill(win.location);
   if (initial.rejected) {
@@ -111,10 +117,9 @@ export function installPrefillGuard(
   }
 
   const handleMessage = (event: MessageEvent) => {
-    if (event.origin !== win.location.origin || isSuspiciousPostMessage(event.data)) {
-      if (isSuspiciousPostMessage(event.data)) {
-        onReject('postMessage');
-      }
+    if (isEmbeddedFrameMessage(event)) return;
+    if (isSuspiciousPostMessage(event.data)) {
+      onReject('postMessage');
     }
   };
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { directApiBackend } from '../../api/directApiBackend';
 import type { AuthAccount, AuthBackend } from '../../api/authBackend';
 import { Button } from '../../components/common/Button/Button';
@@ -8,6 +8,7 @@ import { TextInput } from '../../components/common/TextInput/TextInput';
 import { SignInForm } from '../../components/views/SettingsView/Account/SignInForm';
 import { useTranslation } from '../../lib/i18n';
 import { sanitizeDisplayText } from '../shared/encoding';
+import { isTrustedMessage, resolveConsoleOrigin } from '../shared/embedProtocol';
 import { runWebAuthnRegistration } from '../shared/webauthn';
 import { AuditTab, DevicesAdminTab, PasskeysTab, RepsAdminTab } from './AdminTabs';
 import { ClaimTab } from './ClaimTab';
@@ -25,11 +26,22 @@ type RepViewTab = 'claim' | 'reps' | 'devices' | 'audit' | 'passkeys';
 export interface RepAppProps {
   authBackend?: AuthBackend;
   apiClient?: RepApiClient;
+  /** Exact console origin override (tests, hosts whose ports differ). */
+  consoleOrigin?: string;
 }
 
-export function RepApp({ authBackend = directApiBackend, apiClient }: RepAppProps) {
+export function RepApp({ authBackend = directApiBackend, apiClient, consoleOrigin }: RepAppProps) {
   const { t } = useTranslation();
   const api = useMemo(() => apiClient ?? createRepApiClient(), [apiClient]);
+  const frameOrigin = useMemo(
+    () =>
+      resolveConsoleOrigin(
+        window.location,
+        consoleOrigin ?? (import.meta.env.VITE_ASSIST_CONSOLE_ORIGIN as string | undefined),
+      ),
+    [consoleOrigin],
+  );
+  const consoleFrameRef = useRef<HTMLIFrameElement | null>(null);
 
   const [account, setAccount] = useState<AuthAccount | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -46,10 +58,14 @@ export function RepApp({ authBackend = directApiBackend, apiClient }: RepAppProp
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    return installPrefillGuard((source) => {
-      setPrefillRejectedSources((prev) => (prev.includes(source) ? prev : [...prev, source]));
-    });
-  }, []);
+    return installPrefillGuard(
+      (source) => {
+        setPrefillRejectedSources((prev) => (prev.includes(source) ? prev : [...prev, source]));
+      },
+      window,
+      (event) => isTrustedMessage(event, frameOrigin, consoleFrameRef.current?.contentWindow),
+    );
+  }, [frameOrigin]);
 
   const refreshAssistState = useCallback(async () => {
     setError(null);
@@ -156,7 +172,7 @@ export function RepApp({ authBackend = directApiBackend, apiClient }: RepAppProp
     prefillRejectedSources.length > 0 ? (
       <Notice tone="critical" role="alert">
         <NoticeHeadline>{t('assist.rep.claim.prefillRejectedTitle')}</NoticeHeadline>
-        <NoticeSecondary>{t('assist.rep.claim.prefillRejectedBody')}</NoticeSecondary>
+        <NoticeSecondary>{t('assist.rep.connect.blockedBody')}</NoticeSecondary>
       </Notice>
     ) : null;
 
@@ -273,7 +289,9 @@ export function RepApp({ authBackend = directApiBackend, apiClient }: RepAppProp
               ariaLabel={t('assist.rep.tabs.ariaLabel')}
               onChange={(key) => setActiveTab(key as RepViewTab)}
             />
-            {activeTab === 'claim' && <ClaimTab api={api} />}
+            {activeTab === 'claim' && (
+              <ClaimTab api={api} consoleOrigin={frameOrigin} frameRef={consoleFrameRef} />
+            )}
             {activeTab === 'reps' && <RepsAdminTab api={api} />}
             {activeTab === 'devices' && <DevicesAdminTab api={api} />}
             {activeTab === 'audit' && <AuditTab api={api} />}

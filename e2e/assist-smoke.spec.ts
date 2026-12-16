@@ -4,13 +4,19 @@ const PORT = Number(process.env.PLAYWRIGHT_PORT ?? 9400);
 const REP_URL = `http://assist.localhost:${PORT}`;
 const CONSOLE_URL = `http://console.assist.localhost:${PORT}`;
 
-function assertFullAssistHeaders(headers: Record<string, string>) {
+function assertFullAssistHeaders(headers: Record<string, string>, side: 'rep' | 'console' = 'rep') {
   expect(headers['cross-origin-opener-policy']).toBe('same-origin');
-  expect(headers['x-frame-options']).toBe('DENY');
+  if (side === 'rep') {
+    expect(headers['x-frame-options']).toBe('DENY');
+    expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+  } else {
+    // Only the rep origin may frame the console (it hosts the customer code field).
+    expect(headers['x-frame-options']).toBeUndefined();
+    expect(headers['content-security-policy']).toContain(`frame-ancestors ${REP_URL}`);
+  }
   expect(headers['x-content-type-options']).toBe('nosniff');
   expect(headers['referrer-policy']).toBe('no-referrer');
   expect(headers['cache-control']).toBe('no-store');
-  expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
   expect(headers['content-security-policy']).toContain("script-src 'self'");
   expect(headers['content-security-policy']).not.toContain('unsafe-eval');
   expect(headers['content-security-policy']).not.toContain('wasm-unsafe-eval');
@@ -79,7 +85,7 @@ test.describe('Remote Assist Phase 1 web smoke', () => {
     const response = await page.goto(`${CONSOLE_URL}/`, { waitUntil: 'domcontentloaded' });
     expect(response?.status()).toBe(200);
     const headers = response?.headers() ?? {};
-    assertFullAssistHeaders(headers);
+    assertFullAssistHeaders(headers, 'console');
     expect(headers['content-security-policy']).not.toMatch(/\bwss:[\s;]/);
     expect(headers['content-security-policy']).toContain('wss://relay.hellonexus.com');
 
@@ -100,15 +106,15 @@ test.describe('Remote Assist Phase 1 web smoke', () => {
       expect(item.integrity, `${item.tag} ${item.url} must have sha384 SRI`).toMatch(/^sha384-/);
     }
 
-    await expect(page.getByRole('heading', { name: 'Nexus Remote Assist Console' })).toBeVisible();
-    await expect(page.getByRole('alert')).toBeVisible();
+    // Opened on its own (not framed by the rep page) the console does nothing but point back.
+    await expect(page.getByRole('status')).toContainText('Open Remote Assist');
     expect(cspErrors).toEqual([]);
 
     // H3: direct /src/assist/*/index.html and /sandbox.html must 404 with full assist headers
     for (const blockedPath of ['/src/assist/console/index.html', '/sandbox.html', '/index.html']) {
       const blockedRes = await request.get(`${CONSOLE_URL}${blockedPath}`);
       expect(blockedRes.status(), `${blockedPath} must 404 on console host`).toBe(404);
-      assertFullAssistHeaders(blockedRes.headers());
+      assertFullAssistHeaders(blockedRes.headers(), 'console');
     }
   });
 });

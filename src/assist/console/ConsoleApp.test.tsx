@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { I18nProvider } from '../../lib/i18n';
 import enTranslations from '../../locales/en.json';
@@ -376,7 +376,32 @@ async function buildSignedConsoleFixture(opts?: {
   };
 }
 
-describe('ConsoleApp end-to-end bootstrap, redemption, and failure paths', () => {
+const REP_ORIGIN = 'https://assist.test:18445';
+
+function makeParent() {
+  return { postMessage: vi.fn() };
+}
+
+function claimMessages(parent: ReturnType<typeof makeParent>) {
+  return parent.postMessage.mock.calls.filter(
+    (c) => (c[0] as { type?: string }).type === 'nexus-assist/claim-request',
+  );
+}
+
+async function enterCode(code: string) {
+  await waitFor(() => {
+    expect(screen.getByTestId('console-code-field')).toBeInTheDocument();
+  });
+  fireEvent.input(screen.getByLabelText(/customer code/i), { target: { value: code } });
+  fireEvent.click(screen.getByRole('button', { name: /^Connect$/i }));
+}
+
+describe('ConsoleApp one-code bootstrap, redemption, and failure paths', () => {
+  let parentWin = makeParent();
+  beforeEach(() => {
+    parentWin = makeParent();
+  });
+
   it('verifies bind_sig, poll_sig, redeem_sig, uses IndexedDB store, displays self-reported PC proof (even if proof_level=3), hands off 6 secret digits, and supports endSession', async () => {
     const fixture = await buildSignedConsoleFixture({ proofLevel: 3 });
     let capturedHandoff: AssistConsoleHandoffContext | null = null;
@@ -388,10 +413,12 @@ describe('ConsoleApp end-to-end bootstrap, redemption, and failure paths', () =>
     render(
       <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
         <ConsoleApp
+          parentWindow={parentWin}
           config={{
             directoryUrl: STATIC_DIR_URL,
             pinnedDirKeys: { 'dir-1': fixture.dirKey.spkiB64 },
             pinnedMinVersion: 1,
+            repOrigin: REP_ORIGIN,
             pollIntervalMs: 1000,
           }}
           watermarkStore={createConsoleDirectoryWatermarkStore(createFakeIndexedDb())}
@@ -404,9 +431,21 @@ describe('ConsoleApp end-to-end bootstrap, redemption, and failure paths', () =>
       </I18nProvider>,
     );
 
-    await waitFor(() => {
-      expect(screen.getByTestId('console-bind-id')).toHaveTextContent(fixture.bindId);
+    await enterCode('4821 907 315');
+
+    // Only the public bind id, the 4 locator digits and the tab code go to the rep page,
+    // addressed to the exact rep origin; the 6 secret digits never do.
+    expect(claimMessages(parentWin)).toHaveLength(1);
+    const [claim, targetOrigin] = claimMessages(parentWin)[0];
+    expect(targetOrigin).toBe(REP_ORIGIN);
+    expect(claim).toEqual({
+      type: 'nexus-assist/claim-request',
+      bindId: fixture.bindId,
+      locator4: '4821',
+      tabCode: expect.stringMatching(/^[0-9A-F]{4}-[0-9A-F]{4}$/),
     });
+    expect(JSON.stringify(parentWin.postMessage.mock.calls)).not.toContain('907315');
+    expect((screen.queryByLabelText(/customer code/i) as HTMLInputElement | null)?.value ?? '').toBe('');
 
     await waitFor(
       () => {
@@ -428,15 +467,13 @@ describe('ConsoleApp end-to-end bootstrap, redemption, and failure paths', () =>
       verifiedRedeemSig: true,
     });
 
-    fireEvent.input(screen.getByLabelText(/6-digit secret code/i), {
-      target: { value: '907315' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Continue to secure session/i }));
-
     await waitFor(() => {
       expect(capturedHandoff).not.toBeNull();
       expect(capturedDigits).toBe('907315');
     });
+
+    // The secret digits reach no network request from the console either.
+    expect(JSON.stringify(fixture.fetchMock.mock.calls)).not.toContain('907315');
 
     // End session button works cleanly
     fireEvent.click(screen.getByRole('button', { name: /End session/i }));
@@ -456,10 +493,12 @@ describe('ConsoleApp end-to-end bootstrap, redemption, and failure paths', () =>
     render(
       <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
         <ConsoleApp
+          parentWindow={parentWin}
           config={{
             directoryUrl: STATIC_DIR_URL,
             pinnedDirKeys: { 'dir-1': fixture.dirKey.spkiB64 },
             pinnedMinVersion: 1,
+            repOrigin: REP_ORIGIN,
             pollIntervalMs: 1000,
           }}
           watermarkStore={createConsoleDirectoryWatermarkStore(createFakeIndexedDb())}
@@ -468,6 +507,7 @@ describe('ConsoleApp end-to-end bootstrap, redemption, and failure paths', () =>
       </I18nProvider>,
     );
 
+    await enterCode('4821907315');
     await waitFor(
       () => {
         expect(screen.getByTestId('console-code-entry')).toBeInTheDocument();
@@ -482,10 +522,12 @@ describe('ConsoleApp end-to-end bootstrap, redemption, and failure paths', () =>
     render(
       <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
         <ConsoleApp
+          parentWindow={parentWin}
           config={{
             directoryUrl: STATIC_DIR_URL,
             pinnedDirKeys: { 'dir-1': fixture.dirKey.spkiB64 },
             pinnedMinVersion: 1,
+            repOrigin: REP_ORIGIN,
             pollIntervalMs: 1000,
           }}
           watermarkStore={createConsoleDirectoryWatermarkStore(createFakeIndexedDb())}
@@ -494,6 +536,7 @@ describe('ConsoleApp end-to-end bootstrap, redemption, and failure paths', () =>
       </I18nProvider>,
     );
 
+    await enterCode('4821907315');
     await waitFor(
       () => {
         expect(screen.getByRole('alert')).toHaveTextContent(/bind expired/i);
@@ -507,10 +550,12 @@ describe('ConsoleApp end-to-end bootstrap, redemption, and failure paths', () =>
     render(
       <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
         <ConsoleApp
+          parentWindow={parentWin}
           config={{
             directoryUrl: STATIC_DIR_URL,
             pinnedDirKeys: { 'dir-1': fixture.dirKey.spkiB64 },
             pinnedMinVersion: 1,
+            repOrigin: REP_ORIGIN,
             pollIntervalMs: 1000,
           }}
           watermarkStore={createConsoleDirectoryWatermarkStore(createFakeIndexedDb({ failOpen: true }))}
@@ -530,10 +575,12 @@ describe('ConsoleApp end-to-end bootstrap, redemption, and failure paths', () =>
     const { unmount } = render(
       <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
         <ConsoleApp
+          parentWindow={parentWin}
           config={{
             directoryUrl: STATIC_DIR_URL,
             pinnedDirKeys: {},
             pinnedMinVersion: 1,
+            repOrigin: REP_ORIGIN,
           }}
           fetchImpl={vi.fn<typeof fetch>()}
         />
@@ -550,10 +597,12 @@ describe('ConsoleApp end-to-end bootstrap, redemption, and failure paths', () =>
     const missingRender = render(
       <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
         <ConsoleApp
+          parentWindow={parentWin}
           config={{
             directoryUrl: '',
             pinnedDirKeys: {},
             pinnedMinVersion: 1,
+            repOrigin: REP_ORIGIN,
           }}
           fetchImpl={noFetch}
         />
@@ -572,10 +621,12 @@ describe('ConsoleApp end-to-end bootstrap, redemption, and failure paths', () =>
     render(
       <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
         <ConsoleApp
+          parentWindow={parentWin}
           config={{
             directoryUrl: STATIC_DIR_URL,
             pinnedDirKeys: {},
             pinnedMinVersion: 1,
+            repOrigin: REP_ORIGIN,
           }}
           fetchImpl={failingFetch}
         />
@@ -633,10 +684,12 @@ describe('ConsoleApp end-to-end bootstrap, redemption, and failure paths', () =>
       const view = render(
         <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
           <ConsoleApp
+          parentWindow={parentWin}
             config={{
               directoryUrl: STATIC_DIR_URL,
               pinnedDirKeys: { 'dir-1': fixture.dirKey.spkiB64 },
               pinnedMinVersion: 1,
+              repOrigin: REP_ORIGIN,
               pollIntervalMs: 1000,
             }}
             watermarkStore={createConsoleDirectoryWatermarkStore(createFakeIndexedDb())}
@@ -646,24 +699,24 @@ describe('ConsoleApp end-to-end bootstrap, redemption, and failure paths', () =>
         </I18nProvider>,
       );
 
+      await enterCode('4821 907 315');
+
       await waitFor(
         () => {
-          expect(screen.getByTestId('console-code-entry')).toBeInTheDocument();
+          expect(capturedContext).not.toBeNull();
+          expect(isAssistMode()).toBe(true);
         },
-        { timeout: 3000 },
+        { timeout: 4000 },
       );
-
-      fireEvent.input(screen.getByLabelText(/6-digit secret code/i), {
-        target: { value: '907315' },
-      });
-      fireEvent.click(screen.getByRole('button', { name: /Continue to secure session/i }));
-
-      await waitFor(() => {
-        expect(capturedContext).not.toBeNull();
-        expect(isAssistMode()).toBe(true);
-      });
       expect(capturedContext!.serviceVersion).toBe('2.9.1');
       expect(unmountCalls).toBe(0);
+      // The rep page is told to give the frame the whole window, addressed to the rep origin only.
+      await waitFor(() => {
+        expect(parentWin.postMessage).toHaveBeenCalledWith(
+          { type: 'nexus-assist/frame-state', state: 'active' },
+          REP_ORIGIN,
+        );
+      });
 
       if (scenario === 'endButton') {
         await act(async () => {
@@ -704,5 +757,53 @@ describe('ConsoleApp end-to-end bootstrap, redemption, and failure paths', () =>
       startSpy.mockRestore();
       endSpy.mockRestore();
     }
+  });
+
+  it('rejects a malformed customer code without posting anything to the rep page', async () => {
+    const fixture = await buildSignedConsoleFixture();
+    render(
+      <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
+        <ConsoleApp
+          parentWindow={parentWin}
+          config={{
+            directoryUrl: STATIC_DIR_URL,
+            pinnedDirKeys: { 'dir-1': fixture.dirKey.spkiB64 },
+            pinnedMinVersion: 1,
+            repOrigin: REP_ORIGIN,
+          }}
+          watermarkStore={createConsoleDirectoryWatermarkStore(createFakeIndexedDb())}
+          fetchImpl={fixture.fetchMock}
+        />
+      </I18nProvider>,
+    );
+    await enterCode('4821 907');
+    expect(screen.getByRole('alert')).toHaveTextContent(/10-digit code/i);
+    expect(claimMessages(parentWin)).toHaveLength(0);
+  });
+
+  it('does nothing when it is not framed, or when no rep origin can be determined', async () => {
+    const noFetch = vi.fn<typeof fetch>();
+    const config = { directoryUrl: STATIC_DIR_URL, pinnedDirKeys: {}, pinnedMinVersion: 1 };
+    const unframed = render(
+      <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
+        <ConsoleApp parentWindow={null} config={{ ...config, repOrigin: REP_ORIGIN }} fetchImpl={noFetch} />
+      </I18nProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/Open Remote Assist/i);
+    });
+    unframed.unmount();
+
+    // jsdom's own origin is plain http on localhost: nothing can be derived, so fail closed.
+    render(
+      <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
+        <ConsoleApp parentWindow={parentWin} config={config} fetchImpl={noFetch} />
+      </I18nProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/Open Remote Assist/i);
+    });
+    expect(noFetch).not.toHaveBeenCalled();
+    expect(parentWin.postMessage).not.toHaveBeenCalled();
   });
 });

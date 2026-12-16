@@ -19,6 +19,20 @@ function parseExactHttpsOrigin(raw) {
   }
 }
 
+function parseExactHttpOrigin(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return null;
+  try {
+    const u = new URL(trimmed);
+    if ((u.protocol !== 'https:' && u.protocol !== 'http:') || !u.hostname || u.username || u.password) {
+      return null;
+    }
+    return u.origin;
+  } catch {
+    return null;
+  }
+}
+
 function parseExactWssOrigins(rawList) {
   const items = Array.isArray(rawList)
     ? rawList
@@ -171,10 +185,31 @@ function isAssistConsoleHost(req) {
   return host === 'console.assist.hellonexus.com' || host === 'console.assist.localhost';
 }
 
+// The rep page embeds the console origin in a frame (it hosts the customer
+// code field, so the secret digits never reach the rep origin). Each side
+// names the other exactly: the console may be framed only by the rep origin,
+// and the rep page may frame only the console origin. Everything else keeps
+// frame-ancestors 'none' plus X-Frame-Options DENY.
+function assistPeerOrigins(req, overrides) {
+  const host = String(req.headers.host || '').toLowerCase();
+  const fwd = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const proto = fwd === 'https' || fwd === 'http' ? fwd : req.protocol;
+  const hostOk = /^[a-z0-9.-]+(:\d{1,5})?$/.test(host);
+  const onConsole = host.startsWith('console.');
+  const derivedRep = hostOk ? `${proto}://${onConsole ? host.slice('console.'.length) : host}` : null;
+  const derivedConsole = hostOk ? `${proto}://${onConsole ? host : `console.${host}`}` : null;
+  return {
+    repOrigin: overrides.repOrigin ?? derivedRep,
+    consoleOrigin: overrides.consoleOrigin ?? derivedConsole,
+  };
+}
+
 function setAssistSecurityHeaders(res, csp) {
   res.setHeader('Content-Security-Policy', csp);
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-  res.setHeader('X-Frame-Options', 'DENY');
+  if (csp.includes("frame-ancestors 'none'")) {
+    res.setHeader('X-Frame-Options', 'DENY');
+  }
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Cache-Control', 'no-store');
@@ -200,8 +235,15 @@ export function createApp(options = {}) {
         ? manifest.relayOrigins
         : ['wss://relay.hellonexus.com'];
 
-  const assistRepCsp =
-    `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${apiOrigin}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none';`;
+  const peerOverrides = {
+    repOrigin: parseExactHttpOrigin(options.repOrigin ?? process.env.ASSIST_REP_ORIGIN),
+    consoleOrigin: parseExactHttpOrigin(options.consoleOrigin ?? process.env.ASSIST_CONSOLE_ORIGIN),
+  };
+  const assistRepCspFor = (req) => {
+    const { consoleOrigin } = assistPeerOrigins(req, peerOverrides);
+    const frameSrc = consoleOrigin ? `frame-src ${consoleOrigin}; ` : '';
+    return `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${apiOrigin}; ${frameSrc}base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none';`;
+  };
 
   const consoleConnectSources = ["'self'", apiOrigin];
   if (directoryOrigin && !consoleConnectSources.includes(directoryOrigin)) {
@@ -210,8 +252,11 @@ export function createApp(options = {}) {
   for (const ro of relayOrigins) {
     if (!consoleConnectSources.includes(ro)) consoleConnectSources.push(ro);
   }
-  const assistConsoleCsp =
-    `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src ${consoleConnectSources.join(' ')}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none';`;
+  const assistConsoleCspFor = (req) => {
+    const { repOrigin } = assistPeerOrigins(req, peerOverrides);
+    const ancestors = repOrigin ?? "'none'";
+    return `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src ${consoleConnectSources.join(' ')}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors ${ancestors};`;
+  };
 
   const app = express();
 
@@ -228,7 +273,7 @@ export function createApp(options = {}) {
       return next();
     }
 
-    const csp = repHost ? assistRepCsp : assistConsoleCsp;
+    const csp = repHost ? assistRepCspFor(req) : assistConsoleCspFor(req);
     setAssistSecurityHeaders(res, csp);
 
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -289,7 +334,7 @@ export function createApp(options = {}) {
       return;
     }
 
-    if (consoleHost && req.path.startsWith('/fonts/') && manifest.fontFiles.has(req.path)) {
+    if (req.path.startsWith('/fonts/') && manifest.fontFiles.has(req.path)) {
       res.sendFile(req.path.slice(1), { root: distDir }, (err) => {
         if (err && !res.headersSent) {
           setAssistSecurityHeaders(res, csp);
@@ -536,9 +581,9 @@ app.get(['/login', '/register', '/recover', '/account', '/u', '/u/:username'], (
 
   app.use((_err, req, res, _next) => {
     if (isAssistRepHost(req)) {
-      setAssistSecurityHeaders(res, assistRepCsp);
+      setAssistSecurityHeaders(res, assistRepCspFor(req));
     } else if (isAssistConsoleHost(req)) {
-      setAssistSecurityHeaders(res, assistConsoleCsp);
+      setAssistSecurityHeaders(res, assistConsoleCspFor(req));
     }
     if (!res.headersSent) {
       res.status(500).type('text/plain').send('Internal Server Error');

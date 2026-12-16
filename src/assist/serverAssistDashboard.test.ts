@@ -103,7 +103,9 @@ describe('server.js assist-dashboard host-gating and asset isolation', () => {
       const res = await httpGet(port, 'console.assist.hellonexus.com', path);
       expect(res.status, `${path} should be 200 on console host`).toBe(200);
       expect(res.headers['cross-origin-opener-policy']).toBe('same-origin');
-      expect(res.headers['x-frame-options']).toBe('DENY');
+      // Only the rep origin may frame the console.
+      expect(res.headers['x-frame-options']).toBeUndefined();
+      expect(String(res.headers['content-security-policy'] ?? '')).toContain('frame-ancestors http://assist.hellonexus.com;');
       expect(String(res.headers['content-security-policy'] ?? '')).toContain("default-src 'none'");
     }
 

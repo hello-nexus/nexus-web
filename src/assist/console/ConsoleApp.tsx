@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '../../components/common/Button/Button';
 import { Notice, NoticeHeadline, NoticeSecondary } from '../../components/common/Notice/Notice';
 import { TextInput } from '../../components/common/TextInput/TextInput';
@@ -11,6 +11,16 @@ import {
   type VerifiedBrandDirectory,
 } from '../shared/directory';
 import { isSecret6 } from '../shared/encoding';
+import {
+  CLAIM_REQUEST_TYPE,
+  FRAME_STATE_TYPE,
+  formatCustomerCode,
+  resolveRepOrigin,
+  splitCustomerCode,
+  type ClaimRequestMessage,
+  type FrameState,
+  type FrameStateMessage,
+} from '../shared/embedProtocol';
 import {
   ConsoleApiError,
   createConsoleApiClient,
@@ -39,7 +49,12 @@ export interface ConsoleBootstrapConfig {
   pinnedDirKeys: Readonly<Record<string, string | Uint8Array>>;
   pinnedMinVersion: number;
   pollIntervalMs?: number;
+  /** Exact origin of the rep page that embeds this console. Derived from this host when unset. */
+  repOrigin?: string;
 }
+
+/** The rep page that frames this console; null when the page is not framed. */
+export type ConsoleParentWindow = Pick<Window, 'postMessage'>;
 
 export interface ConsoleAppProps {
   config: ConsoleBootstrapConfig;
@@ -50,11 +65,13 @@ export interface ConsoleAppProps {
   dashboardLoader?: AssistDashboardLoader;
   onReadyForTunnel?: AssistTunnelStarter;
   onSessionActive?: (transport: AssistDashboardTransport) => void;
+  parentWindow?: ConsoleParentWindow | null;
 }
 
 type ConsolePhase =
   | 'bootstrapping'
   | 'unsupported'
+  | 'not_embedded'
   | 'waiting_claim'
   | 'redeeming'
   | 'code_entry'
@@ -71,6 +88,7 @@ export function ConsoleApp({
   dashboardLoader,
   onReadyForTunnel,
   onSessionActive,
+  parentWindow = typeof window !== 'undefined' && window.parent !== window ? window.parent : null,
 }: ConsoleAppProps) {
   const { t } = useTranslation();
   const api = useMemo(() => apiClient ?? createConsoleApiClient({ fetchImpl }), [apiClient, fetchImpl]);
@@ -93,7 +111,8 @@ export function ConsoleApp({
     claimRedeemCode: string;
     redeemChallenge: string;
   } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [codeInput, setCodeInput] = useState('');
+  const [claimSent, setClaimSent] = useState(false);
   const [handoff, setHandoff] = useState<AssistConsoleHandoffContext | null>(null);
   const [secretDigits, setSecretDigits] = useState('');
   const [submittingCode, setSubmittingCode] = useState(false);
@@ -110,6 +129,13 @@ export function ConsoleApp({
   const serviceVersionRef = useRef('');
   const endingSessionRef = useRef(false);
   const cancelledRef = useRef(false);
+  // The 6 secret digits live only here, in console-origin memory, from the
+  // moment the code is split until the handshake consumes them.
+  const pendingSecretRef = useRef('');
+  const repOrigin = useMemo(
+    () => resolveRepOrigin(window.location, config.repOrigin),
+    [config.repOrigin],
+  );
 
   const unmountDashboard = useCallback(() => {
     mountedDashboardRef.current?.unmount();
@@ -128,6 +154,9 @@ export function ConsoleApp({
     setPhase('bootstrapping');
     setError(null);
     setBindInfo(null);
+    setClaimSent(false);
+    setCodeInput('');
+    pendingSecretRef.current = '';
     setReadyClaim(null);
     setHandoff(null);
     setSecretDigits('');
@@ -137,6 +166,11 @@ export function ConsoleApp({
     sessionRef.current?.teardown('restarted');
     sessionRef.current = null;
     disposeConsoleKey();
+
+    if (!parentWindow || !repOrigin) {
+      setPhase('not_embedded');
+      return;
+    }
 
     try {
       // Spec Section 8.2 rule 2: fail closed if WebCrypto X25519 is unsupported.
@@ -189,6 +223,8 @@ export function ConsoleApp({
     config.pinnedMinVersion,
     disposeConsoleKey,
     fetchImpl,
+    parentWindow,
+    repOrigin,
     store,
     t,
     unmountDashboard,
@@ -215,7 +251,7 @@ export function ConsoleApp({
 
   // Poll bind status at >= 1s intervals until ready, then redeem and verify.
   useEffect(() => {
-    if (phase !== 'waiting_claim' || !bindInfo) return;
+    if (phase !== 'waiting_claim' || !bindInfo || !claimSent) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -276,7 +312,45 @@ export function ConsoleApp({
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [api, bindInfo, disposeConsoleKey, phase, pollIntervalMs, t]);
+  }, [api, bindInfo, claimSent, disposeConsoleKey, phase, pollIntervalMs, t]);
+
+  // An unused bind expires after its TTL; start over quietly so the code
+  // field is always backed by a live bind.
+  useEffect(() => {
+    if (phase !== 'waiting_claim' || !bindInfo || claimSent) return;
+    const msLeft = bindInfo.expires_at * 1000 - Date.now() - 10_000;
+    const timer = setTimeout(() => void startBootstrap(), Math.max(0, msLeft));
+    return () => clearTimeout(timer);
+  }, [bindInfo, claimSent, phase, startBootstrap]);
+
+  const postToParent = useCallback(
+    (message: ClaimRequestMessage | FrameStateMessage) => {
+      if (!parentWindow || !repOrigin) return;
+      parentWindow.postMessage(message, repOrigin);
+    },
+    [parentWindow, repOrigin],
+  );
+
+  const handleSubmitCode = (e: FormEvent) => {
+    e.preventDefault();
+    if (!bindInfo) return;
+    const split = splitCustomerCode(codeInput);
+    if (!split) {
+      setError(t('assist.console.code.error'));
+      return;
+    }
+    setError(null);
+    pendingSecretRef.current = split.secret6;
+    setCodeInput('');
+    setClaimSent(true);
+    // Only the bind id, the 4 locator digits and the tab code leave this origin.
+    postToParent({
+      type: CLAIM_REQUEST_TYPE,
+      bindId: bindInfo.bind_id,
+      locator4: split.locator4,
+      tabCode: bindInfo.tab_code,
+    });
+  };
 
   // Redeem the reserved claim with K_con PoP and verify rep_credential + lease.
   useEffect(() => {
@@ -328,25 +402,8 @@ export function ConsoleApp({
     };
   }, [api, disposeConsoleKey, phase, readyClaim, t]);
 
-  const handleCopyBindId = async () => {
-    if (!bindInfo) return;
-    try {
-      await navigator.clipboard.writeText(bindInfo.bind_id);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard may be unavailable in restricted contexts.
-    }
-  };
-
-  const handleSubmitSecretDigits = async (e: FormEvent) => {
-    e.preventDefault();
+  const startSession = async (clean: string) => {
     if (!handoff) return;
-    const clean = secretDigits.trim();
-    if (!isSecret6(clean)) {
-      setError(t('assist.console.codeEntry.errorDigits'));
-      return;
-    }
     setError(null);
     setSubmittingCode(true);
     try {
@@ -395,6 +452,38 @@ export function ConsoleApp({
       setSubmittingCode(false);
     }
   };
+
+  const handleSubmitSecretDigits = (e: FormEvent) => {
+    e.preventDefault();
+    const clean = secretDigits.trim();
+    if (!isSecret6(clean)) {
+      setError(t('assist.console.codeEntry.errorDigits'));
+      return;
+    }
+    void startSession(clean);
+  };
+
+  // The customer code was entered once, up front: start the secure session
+  // as soon as the approved claim has been redeemed and verified.
+  useEffect(() => {
+    if (phase !== 'code_entry' || !handoff || !pendingSecretRef.current) return;
+    const secret = pendingSecretRef.current;
+    pendingSecretRef.current = '';
+    void startSession(secret);
+    // startSession closes over handoff and session state; it must run once per redeemed claim.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, handoff]);
+
+  // Tell the rep page when the dashboard is live so it can give the frame the whole window.
+  useEffect(() => {
+    const state: FrameState = dashboardMounted ? 'active' : 'idle';
+    postToParent({ type: FRAME_STATE_TYPE, state });
+  }, [dashboardMounted, postToParent]);
+
+  useEffect(() => {
+    if (!parentWindow) return;
+    document.body.style.background = 'transparent';
+  }, [parentWindow]);
 
   const handleEndSession = useCallback(async () => {
     if (!handoff) return;
@@ -468,6 +557,12 @@ export function ConsoleApp({
     };
   }, [activeTransport, handleEndSession, handoff, loader, t, unmountDashboard]);
 
+  const showCard = (children: ReactNode, testId?: string) => (
+    <section className={styles.card} data-testid={testId}>
+      {children}
+    </section>
+  );
+
   return (
     <>
       {activeTransport && (
@@ -477,30 +572,27 @@ export function ConsoleApp({
           style={dashboardMounted ? { position: 'fixed', inset: 0, zIndex: 20 } : undefined}
         />
       )}
-      <main className={styles.shell} hidden={dashboardMounted}>
-      <div className={styles.container}>
-        <header className={styles.header}>
-          <div className={styles.headerTitle}>
-            <h1 className={styles.title}>{t('assist.console.title')}</h1>
-            <p className={styles.subtitle}>{t('assist.console.subtitle')}</p>
-          </div>
-          {directoryPersistence === 'memory' && (
-            <span className={`${styles.badge} ${styles.badgeWarn}`} data-testid="dir-memory-fallback">
-              {t('assist.console.directoryMemoryFallback')}
-            </span>
-          )}
-        </header>
-
+      <main className={parentWindow ? styles.shellEmbedded : styles.shell} hidden={dashboardMounted}>
         {error && (
           <Notice tone="critical" role="alert">
             {error}
           </Notice>
         )}
 
+        {directoryPersistence === 'memory' && (
+          <span className={`${styles.badge} ${styles.badgeWarn}`} data-testid="dir-memory-fallback">
+            {t('assist.console.directoryMemoryFallback')}
+          </span>
+        )}
+
         {phase === 'bootstrapping' && (
-          <section className={styles.card}>
-            <p className={styles.subtitle}>{t('assist.console.bootstrapping')}</p>
-          </section>
+          <p className={styles.subtitle}>{t('assist.console.preparing')}</p>
+        )}
+
+        {phase === 'not_embedded' && (
+          <Notice tone="info" role="status">
+            {t('assist.console.notEmbedded')}
+          </Notice>
         )}
 
         {phase === 'unsupported' && (
@@ -510,150 +602,156 @@ export function ConsoleApp({
           </Notice>
         )}
 
-        {phase === 'waiting_claim' && bindInfo && (
-          <section className={styles.card} data-testid="console-bind-ready">
-            <h2 className={styles.sectionTitle}>{t('assist.console.bindHeading')}</h2>
-            <p className={styles.subtitle}>{t('assist.console.bindInstruction')}</p>
-            <div className={styles.confirmBox}>
-              <div className={styles.metaGrid}>
-                <div className={styles.metaItem}>
-                  <span className={styles.metaLabel}>{t('assist.console.tabCodeLabel')}</span>
-                  <span className={styles.tabCode} data-testid="console-tab-code">
-                    {bindInfo.tab_code}
-                  </span>
-                </div>
-                <div className={styles.metaItem}>
-                  <span className={styles.metaLabel}>{t('assist.console.bindIdLabel')}</span>
-                  <span className={styles.mono} data-testid="console-bind-id">
-                    {bindInfo.bind_id}
-                  </span>
-                </div>
-              </div>
-              <div className={styles.row}>
-                <Button type="button" tone="accent" onClick={() => void handleCopyBindId()}>
-                  {copied ? t('assist.console.copiedButton') : t('assist.console.copyBindIdButton')}
-                </Button>
-              </div>
+        {phase === 'waiting_claim' && bindInfo && !claimSent && (
+          <form
+            className={styles.form}
+            data-testid="console-code-field"
+            onSubmit={handleSubmitCode}
+          >
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>{t('assist.console.code.label')}</span>
+              <TextInput
+                id="console-customer-code"
+                name="customer_code"
+                value={codeInput}
+                maxLength={12}
+                mono
+                autoComplete="off"
+                ariaLabel={t('assist.console.code.label')}
+                placeholder={t('assist.console.code.placeholder')}
+                sanitize={formatCustomerCode}
+                onInput={setCodeInput}
+              />
+            </label>
+            <div className={styles.row}>
+              <Button type="submit" tone="accent">
+                {t('assist.console.code.connectButton')}
+              </Button>
             </div>
-            <p className={styles.subtitle}>{t('assist.console.waitingForClaim')}</p>
-          </section>
+          </form>
+        )}
+
+        {phase === 'waiting_claim' && claimSent && (
+          <p className={styles.subtitle} role="status" data-testid="console-waiting-passkey">
+            {t('assist.console.waitingPasskey')}
+          </p>
         )}
 
         {phase === 'redeeming' && (
-          <section className={styles.card}>
-            <p className={styles.subtitle}>{t('assist.console.redeeming')}</p>
-          </section>
+          <p className={styles.subtitle} role="status">
+            {t('assist.console.connecting')}
+          </p>
         )}
 
-        {(phase === 'code_entry' || phase === 'handoff_ready') && handoff && (
-          <section className={styles.card} data-testid="console-code-entry">
-            <h2 className={styles.sectionTitle}>{t('assist.console.sessionVerifiedHeading')}</h2>
-            <div className={styles.metaGrid}>
-              <div className={styles.metaItem}>
-                <span className={styles.metaLabel}>{t('assist.rep.claim.brandLabel')}</span>
-                <span className={styles.metaValue}>{handoff.brandName}</span>
-              </div>
-              <div className={styles.metaItem}>
-                <span className={styles.metaLabel}>{t('assist.rep.claim.locatorLabel')}</span>
-                <span className={styles.metaValue}>{handoff.locator4}</span>
-              </div>
-              <div className={styles.metaItem}>
-                <span className={styles.metaLabel}>{t('assist.rep.admin.pcProofLabel')}</span>
-                <span className={styles.metaValue} data-testid="console-pc-proof">
-                  {t('assist.pcProof.selfReportedWithModel', {
-                    model: [handoff.reportedManufacturer, handoff.reportedModel]
-                      .filter(Boolean)
-                      .join(' '),
-                  })}
-                </span>
-              </div>
-            </div>
-
-            {phase === 'code_entry' ? (
-              <form className={styles.form} onSubmit={(e) => void handleSubmitSecretDigits(e)}>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>
-                    {t('assist.console.codeEntry.secretDigitsLabel')}
+        {(phase === 'code_entry' || phase === 'handoff_ready') &&
+          handoff &&
+          showCard(
+            <>
+              <h2 className={styles.sectionTitle}>{t('assist.console.sessionVerifiedHeading')}</h2>
+              <div className={styles.metaGrid}>
+                <div className={styles.metaItem}>
+                  <span className={styles.metaLabel}>{t('assist.rep.claim.brandLabel')}</span>
+                  <span className={styles.metaValue}>{handoff.brandName}</span>
+                </div>
+                <div className={styles.metaItem}>
+                  <span className={styles.metaLabel}>{t('assist.rep.claim.locatorLabel')}</span>
+                  <span className={styles.metaValue}>{handoff.locator4}</span>
+                </div>
+                <div className={styles.metaItem}>
+                  <span className={styles.metaLabel}>{t('assist.rep.admin.pcProofLabel')}</span>
+                  <span className={styles.metaValue} data-testid="console-pc-proof">
+                    {t('assist.pcProof.selfReportedWithModel', {
+                      model: [handoff.reportedManufacturer, handoff.reportedModel]
+                        .filter(Boolean)
+                        .join(' '),
+                    })}
                   </span>
-                  <TextInput
-                    id="console-secret-digits"
-                    name="secret_digits"
-                    value={secretDigits}
-                    maxLength={6}
-                    mono
-                    autoComplete="off"
-                    ariaLabel={t('assist.console.codeEntry.secretDigitsLabel')}
-                    placeholder={t('assist.console.codeEntry.secretDigitsPlaceholder')}
-                    sanitize={(v) => v.replace(/[^0-9]/g, '').slice(0, 6)}
-                    onInput={setSecretDigits}
-                  />
-                </label>
-                <div className={styles.row}>
-                  <Button type="submit" tone="accent" loading={submittingCode}>
-                    {t('assist.console.codeEntry.connectButton')}
-                  </Button>
-                  <Button
-                    type="button"
-                    tone="danger"
-                    disabled={submittingCode}
-                    onClick={() => void handleEndSession()}
-                  >
-                    {t('assist.console.endSessionButton')}
-                  </Button>
-                </div>
-              </form>
-            ) : (
-              <div className={styles.list}>
-                <Notice tone="info" role="status" data-testid="console-session-status">
-                  {sessionSnap?.state === 'AWAITING_IDENTITY_APPROVAL'
-                    ? t('assist.console.session.awaitingApproval')
-                    : sessionSnap?.state === 'ACTIVE_CONNECTED'
-                      ? t('assist.console.session.activeConnected')
-                      : sessionSnap?.state === 'FROZEN_FOR_RESUMPTION' ||
-                          sessionSnap?.state === 'RESUMING_AWAITING_R2' ||
-                          sessionSnap?.state === 'RESUMING_AWAITING_ACK'
-                        ? t('assist.console.session.reconnecting')
-                        : t('assist.console.handoffReady')}
-                </Notice>
-                <div className={styles.row}>
-                  <Button
-                    type="button"
-                    tone="danger"
-                    loading={submittingCode}
-                    onClick={() => void handleEndSession()}
-                  >
-                    {t('assist.console.endSessionButton')}
-                  </Button>
                 </div>
               </div>
-            )}
-          </section>
-        )}
+
+              {phase === 'code_entry' ? (
+                <form className={styles.form} onSubmit={handleSubmitSecretDigits}>
+                  <label className={styles.field}>
+                    <span className={styles.fieldLabel}>
+                      {t('assist.console.codeEntry.secretDigitsLabel')}
+                    </span>
+                    <TextInput
+                      id="console-secret-digits"
+                      name="secret_digits"
+                      value={secretDigits}
+                      maxLength={6}
+                      mono
+                      autoComplete="off"
+                      ariaLabel={t('assist.console.codeEntry.secretDigitsLabel')}
+                      placeholder={t('assist.console.codeEntry.secretDigitsPlaceholder')}
+                      sanitize={(v) => v.replace(/[^0-9]/g, '').slice(0, 6)}
+                      onInput={setSecretDigits}
+                    />
+                  </label>
+                  <div className={styles.row}>
+                    <Button type="submit" tone="accent" loading={submittingCode}>
+                      {t('assist.console.codeEntry.connectButton')}
+                    </Button>
+                    <Button
+                      type="button"
+                      tone="danger"
+                      disabled={submittingCode}
+                      onClick={() => void handleEndSession()}
+                    >
+                      {t('assist.console.endSessionButton')}
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <div className={styles.list}>
+                  <Notice tone="info" role="status" data-testid="console-session-status">
+                    {sessionSnap?.state === 'AWAITING_IDENTITY_APPROVAL'
+                      ? t('assist.console.session.awaitingApproval')
+                      : sessionSnap?.state === 'ACTIVE_CONNECTED'
+                        ? t('assist.console.session.activeConnected')
+                        : sessionSnap?.state === 'FROZEN_FOR_RESUMPTION' ||
+                            sessionSnap?.state === 'RESUMING_AWAITING_R2' ||
+                            sessionSnap?.state === 'RESUMING_AWAITING_ACK'
+                          ? t('assist.console.session.reconnecting')
+                          : t('assist.console.handoffReady')}
+                  </Notice>
+                  <div className={styles.row}>
+                    <Button
+                      type="button"
+                      tone="danger"
+                      loading={submittingCode}
+                      onClick={() => void handleEndSession()}
+                    >
+                      {t('assist.console.endSessionButton')}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>,
+            'console-code-entry',
+          )}
 
         {phase === 'ended' && (
-          <section className={styles.card}>
+          <>
             <Notice tone="info" role="status">
               {t('assist.console.sessionEnded')}
             </Notice>
             <div className={styles.row}>
               <Button type="button" tone="accent" onClick={() => void startBootstrap()}>
-                {t('assist.console.startNewSessionButton')}
+                {t('assist.console.newSessionButton')}
               </Button>
             </div>
-          </section>
+          </>
         )}
 
         {phase === 'error' && (
-          <section className={styles.card}>
-            <div className={styles.row}>
-              <Button type="button" tone="accent" onClick={() => void startBootstrap()}>
-                {t('assist.console.retryButton')}
-              </Button>
-            </div>
-          </section>
+          <div className={styles.row}>
+            <Button type="button" tone="accent" onClick={() => void startBootstrap()}>
+              {t('assist.console.tryAgainButton')}
+            </Button>
+          </div>
         )}
-      </div>
-    </main>
+      </main>
     </>
   );
 }
