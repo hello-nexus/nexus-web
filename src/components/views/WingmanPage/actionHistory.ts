@@ -13,7 +13,39 @@ const MUTATING_TOOLS: ReadonlySet<string> = new Set([
   'apply_cooling_preset',
   'calibrate_fans',
   'apply_profile',
+  'set_thermal_guard',
+  'set_nexus_setting',
 ]);
+
+/** The nexus_action entries that change something; the rest read. */
+const MUTATING_NEXUS_ACTIONS: ReadonlySet<string> = new Set([
+  'lighting.setMode',
+  'obs.setScene',
+  'obs.toggleRecording',
+  'obs.toggleStreaming',
+  'homeAssistant.setEntity',
+  'notify.show',
+]);
+
+const nexusActionName = (action: WingmanAction): string | null => (typeof action.args.action === 'string' ? action.args.action : null);
+const nexusActionArgs = (action: WingmanAction): Record<string, unknown> => {
+  const given = action.args.args;
+  return given !== null && typeof given === 'object' && !Array.isArray(given) ? (given as Record<string, unknown>) : {};
+};
+
+/** Settings the app already labels; any other key shows as written. */
+const SETTING_LABELS: Readonly<Record<string, string>> = {
+  'app.startAtStartup': 'settings.systemStartup.label',
+  'app.startupDelaySeconds': 'settings.startupDelay.label',
+  'app.updateMode': 'settings.updates.mode.label',
+  'app.updateChannel': 'settings.updates.channel.label',
+  'health.notifications': 'settings.diagnosticsNotifications.health.label',
+  'health.storageHealth': 'diagnostics.notify.storage',
+  'health.cooling': 'diagnostics.notify.cooling',
+  'health.memoryTest': 'diagnostics.notify.memoryTest',
+  'health.systemDevices': 'diagnostics.notify.systemDevices',
+  'health.gpuThrottle': 'diagnostics.notify.gpuThrottle',
+};
 
 export interface HistoryEntry {
   key: string;
@@ -26,7 +58,9 @@ export interface HistoryEntry {
 
 /** A change that took effect: a mutating tool that succeeded. */
 export function isHistoryAction(action: WingmanAction): boolean {
-  return action.ok && MUTATING_TOOLS.has(action.tool);
+  if (!action.ok) return false;
+  if (action.tool === 'nexus_action') return MUTATING_NEXUS_ACTIONS.has(nexusActionName(action) ?? '');
+  return MUTATING_TOOLS.has(action.tool);
 }
 
 /** Every change across the loaded exchanges, newest first. */
@@ -59,6 +93,10 @@ export function actionDestination(action: WingmanAction): { open: string; with?:
     }
     case 'apply_profile':
       return { open: 'profiles' };
+    case 'set_thermal_guard':
+      return { open: 'cooling' };
+    case 'nexus_action':
+      return nexusActionName(action) === 'lighting.setMode' ? { open: 'lighting' } : null;
     default:
       return null;
   }
@@ -77,7 +115,38 @@ export function describeAction(t: T, action: WingmanAction): string {
     }
     case 'set_brightness': {
       const percent = num(args.percent);
-      return percent !== null ? t('wingman.history.brightness', { percent }) : t('wingman.history.generic');
+      if (percent !== null) return t('wingman.history.brightness', { percent });
+      return typeof args.masterScalesDevices === 'boolean' ? t('wingman.history.brightnessMode') : t('wingman.history.generic');
+    }
+    case 'set_thermal_guard': {
+      const feature = t('cooling.guard.label');
+      if (args.endFullSpeed === true) return t('wingman.history.guardEndFullSpeed');
+      if (args.acknowledgeTrip === true) return t('wingman.history.guardAcknowledge', { feature });
+      return t('wingman.history.guard', { feature });
+    }
+    case 'set_nexus_setting': {
+      const key = text(args.key);
+      if (!key) return t('wingman.history.generic');
+      const label = Object.hasOwn(SETTING_LABELS, key) ? SETTING_LABELS[key] : null;
+      return t('wingman.history.setting', { setting: label ? t(label) : key });
+    }
+    case 'nexus_action': {
+      const given = nexusActionArgs(action);
+      switch (nexusActionName(action)) {
+        case 'lighting.setMode': return t('wingman.history.lightingMode');
+        case 'obs.setScene': {
+          const scene = text(given.name);
+          return scene ? t('wingman.history.obsScene', { scene }) : t('wingman.history.generic');
+        }
+        case 'obs.toggleRecording': return t('wingman.history.obsRecording');
+        case 'obs.toggleStreaming': return t('wingman.history.obsStreaming');
+        case 'homeAssistant.setEntity': {
+          const entity = text(given.id);
+          return entity ? t('wingman.history.homeAssistant', { entity }) : t('wingman.history.homeAssistantAny');
+        }
+        case 'notify.show': return t('wingman.history.notify');
+        default: return t('wingman.history.generic');
+      }
     }
     case 'stop_lighting':
       return t('wingman.history.lightingStop');

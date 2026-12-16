@@ -171,8 +171,12 @@ export interface WingmanConfirm {
   /** Names this prompt; an answer must carry it. */
   id: string;
   tool: string;
-  /** What is being asked: `end-process`, `thermal-guard-off` or `thermal-guard-limit`. Absent from an older service, which only asks to end a process. */
+  /** What is being asked: `end-process`, `thermal-guard-off`, `thermal-guard-limit` or `wingman-action`. Absent from an older service, which only asks to end a process. */
   kind?: string;
+  /** `wingman-action` only: a code from the closed set the window knows, e.g. `obs.streaming`. An unknown code is never shown. */
+  action?: string;
+  /** `wingman-action` only: sanitized display text from outside Nexus (an entity name, `start`, `stop`, a new value). Untrusted: plain text only. */
+  target?: string;
   /** `thermal-guard-limit` only: the CPU limit now and the one that applies if approved, in Celsius. */
   fromC?: number;
   toC?: number;

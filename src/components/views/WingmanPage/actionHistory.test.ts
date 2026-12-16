@@ -47,3 +47,45 @@ describe('describeAction', () => {
     expect(describeAction(t, action('something_new'))).toBe('wingman.history.generic');
   });
 });
+
+describe('new tools and nexus_action entries', () => {
+  const nx = (name: string, args: Record<string, unknown> = {}, ok = true) => action('nexus_action', { action: name, args }, ok);
+
+  it('counts only the nexus_action entries that change something, and only when they worked', () => {
+    for (const name of ['lighting.setMode', 'obs.setScene', 'obs.toggleRecording', 'obs.toggleStreaming', 'homeAssistant.setEntity', 'notify.show']) {
+      expect(isHistoryAction(nx(name))).toBe(true);
+    }
+    for (const name of ['obs.status', 'homeAssistant.entities', 'lighting.devices', 'nope']) expect(isHistoryAction(nx(name))).toBe(false);
+    expect(isHistoryAction(nx('obs.setScene', {}, false))).toBe(false);
+    expect(isHistoryAction(action('list_nexus_settings'))).toBe(false);
+    expect(isHistoryAction(action('set_nexus_setting', { key: 'app.themeMode', value: 'dark' }))).toBe(true);
+    expect(isHistoryAction(action('set_thermal_guard', { enabled: true }))).toBe(true);
+  });
+
+  it('labels each action', () => {
+    expect(describeAction(t, nx('lighting.setMode', { mode: 'music' }))).toBe('wingman.history.lightingMode');
+    expect(describeAction(t, nx('obs.setScene', { name: 'Gameplay' }))).toBe('wingman.history.obsScene scene=Gameplay');
+    expect(describeAction(t, nx('obs.setScene'))).toBe('wingman.history.generic');
+    expect(describeAction(t, nx('obs.toggleRecording'))).toBe('wingman.history.obsRecording');
+    expect(describeAction(t, nx('obs.toggleStreaming'))).toBe('wingman.history.obsStreaming');
+    expect(describeAction(t, nx('homeAssistant.setEntity', { id: 'light.desk' }))).toBe('wingman.history.homeAssistant entity=light.desk');
+    expect(describeAction(t, nx('homeAssistant.setEntity'))).toBe('wingman.history.homeAssistantAny');
+    expect(describeAction(t, nx('notify.show', { title: 'Hi' }))).toBe('wingman.history.notify');
+  });
+
+  it('labels the thermal guard and master brightness by what the arguments change', () => {
+    expect(describeAction(t, action('set_thermal_guard', { endFullSpeed: true }))).toBe('wingman.history.guardEndFullSpeed');
+    expect(describeAction(t, action('set_thermal_guard', { acknowledgeTrip: true }))).toBe('wingman.history.guardAcknowledge feature=cooling.guard.label');
+    expect(describeAction(t, action('set_thermal_guard', { limitC: 90 }))).toBe('wingman.history.guard feature=cooling.guard.label');
+    expect(describeAction(t, action('set_brightness', { masterScalesDevices: true }))).toBe('wingman.history.brightnessMode');
+    expect(describeAction(t, action('set_brightness', { percent: 40 }))).toBe('wingman.history.brightness percent=40');
+  });
+
+  it('shows a setting by its existing label, and the raw key when there is none', () => {
+    expect(describeAction(t, action('set_nexus_setting', { key: 'app.updateMode', value: 'notify' }))).toBe('wingman.history.setting setting=settings.updates.mode.label');
+    expect(describeAction(t, action('set_nexus_setting', { key: 'health.cooling', value: false }))).toBe('wingman.history.setting setting=diagnostics.notify.cooling');
+    expect(describeAction(t, action('set_nexus_setting', { key: 'sound.volume', value: 30 }))).toBe('wingman.history.setting setting=sound.volume');
+    expect(describeAction(t, action('set_nexus_setting', {}))).toBe('wingman.history.generic');
+  });
+});
+

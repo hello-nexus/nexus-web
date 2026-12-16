@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const topic = vi.hoisted(() => ({ cb: null as null | ((raw: unknown) => void) }));
@@ -253,6 +253,135 @@ describe('WingmanConfirmHost', () => {
       await flush();
       expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(answerWingmanConfirm).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('wingman-action', () => {
+    const base: WingmanConfirm = { id: 'w1', tool: 'nexus_action', kind: 'wingman-action', name: '', displayName: '', instances: 0, memoryMb: 0, cpuPercent: 0 };
+    const open = async (over: Partial<WingmanConfirm>) => {
+      vi.mocked(fetchWingmanConfirm).mockResolvedValue({ ...base, ...over });
+      render(<WingmanConfirmHost enabled />);
+      await flush();
+    };
+    const dialogText = () => screen.getByRole('alertdialog').textContent ?? '';
+
+    it.each([
+      ['obs.streaming', 'start', 'wingman.confirm.obsStreaming.start'],
+      ['obs.streaming', 'stop', 'wingman.confirm.obsStreaming.stop'],
+      ['obs.streaming', undefined, 'wingman.confirm.obsStreaming.any'],
+      ['obs.streaming', 'sideways', 'wingman.confirm.obsStreaming.any'],
+      ['obs.recording', 'start', 'wingman.confirm.obsRecording.start'],
+      ['obs.recording', 'stop', 'wingman.confirm.obsRecording.stop'],
+      ['obs.recording', undefined, 'wingman.confirm.obsRecording.any'],
+      ['startup.off', undefined, 'wingman.confirm.startupOff.title'],
+      ['guard.endFullSpeed', undefined, 'wingman.confirm.guardEndFullSpeed.title'],
+      ['health.alertsOff', undefined, 'wingman.confirm.healthAlertsOff.any'],
+      ['health.alertsOff', 'madeUp', 'wingman.confirm.healthAlertsOff.any'],
+      ['updates.change', undefined, 'wingman.confirm.updatesChange.any'],
+      ['updates.change', 'weekly', 'wingman.confirm.updatesChange.any'],
+    ])('%s with target %s asks %s', async (action, target, key) => {
+      await open({ action, target });
+      expect(dialogText()).toContain(key);
+      expect(dialogText()).toContain('wingman.confirm.action.message');
+    });
+
+    it('names the guard feature from its own label', async () => {
+      await open({ action: 'guard.endFullSpeed' });
+      expect(dialogText()).toContain('"feature":"cooling.guard.label"');
+    });
+
+    it.each([
+      ['notifications', 'settings.diagnosticsNotifications.health.label'],
+      ['highTemp', 'wingman.confirm.alert.highTemp'],
+      ['storageHealth', 'diagnostics.notify.storage'],
+      ['cooling', 'diagnostics.notify.cooling'],
+      ['memoryTest', 'diagnostics.notify.memoryTest'],
+      ['systemDevices', 'diagnostics.notify.systemDevices'],
+      ['gpuThrottle', 'diagnostics.notify.gpuThrottle'],
+    ])('health alert %s uses the existing label %s', async (target, label) => {
+      await open({ action: 'health.alertsOff', target });
+      expect(dialogText()).toContain('wingman.confirm.healthAlertsOff.title');
+      expect(dialogText()).toContain(`"alert":"${label}"`);
+    });
+
+    it.each([
+      ['notify', 'settings.updates.mode.notify'],
+      ['download', 'settings.updates.mode.download'],
+      ['always', 'settings.updates.mode.always'],
+      ['production', 'settings.updates.channel.production'],
+      ['beta', 'settings.updates.channel.beta'],
+    ])('update value %s uses the existing label %s', async (target, label) => {
+      await open({ action: 'updates.change', target });
+      expect(dialogText()).toContain('wingman.confirm.updatesChange.title');
+      expect(dialogText()).toContain(`"value":"${label}"`);
+    });
+
+    it.each([
+      ['ha.turnOn', 'haTurnOn'], ['ha.turnOff', 'haTurnOff'], ['ha.run', 'haRun'], ['ha.press', 'haPress'],
+      ['ha.close', 'haClose'], ['ha.stop', 'haStop'], ['ha.lock', 'haLock'], ['ha.control', 'haControl'],
+    ])('%s names its command, with and without a device', async (action, key) => {
+      await open({ action, target: 'Desk lamp' });
+      expect(dialogText()).toContain(`wingman.confirm.${key}.title`);
+      expect(dialogText()).toContain('"target":"Desk lamp"');
+      cleanup();
+      vi.mocked(fetchWingmanConfirm).mockResolvedValue({ ...base, id: 'w2', action });
+      render(<WingmanConfirmHost enabled />);
+      await flush();
+      expect(dialogText()).toContain(`wingman.confirm.${key}.any`);
+      expect(dialogText()).not.toContain('"target"');
+    });
+
+    it('turn-off prompts use the Turn off button, the rest use Allow', async () => {
+      await open({ action: 'startup.off' });
+      expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['confirm.cancel', 'wingman.confirm.thermalGuardOff.end']);
+      cleanup();
+      vi.mocked(fetchWingmanConfirm).mockResolvedValue({ ...base, id: 'w3', action: 'obs.streaming' });
+      render(<WingmanConfirmHost enabled />);
+      await flush();
+      expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['confirm.cancel', 'wingman.confirm.action.allow']);
+    });
+
+    it('approves only after the arm delay, and declines with Cancel', async () => {
+      await open({ action: 'obs.streaming', target: 'start' });
+      const allow = screen.getByRole('button', { name: 'wingman.confirm.action.allow' });
+      expect(allow).toBeDisabled();
+      act(() => { vi.advanceTimersByTime(600); });
+      fireEvent.click(allow);
+      expect(answerWingmanConfirm).toHaveBeenCalledExactlyOnceWith('w1', true);
+      vi.mocked(answerWingmanConfirm).mockClear();
+      vi.mocked(fetchWingmanConfirm).mockResolvedValue({ ...base, id: 'w9', action: 'obs.streaming' });
+      act(() => { topic.cb?.({ revision: 1 }); });
+      await flush();
+      fireEvent.click(screen.getByRole('button', { name: 'confirm.cancel' }));
+      expect(answerWingmanConfirm).toHaveBeenCalledExactlyOnceWith('w9', false);
+    });
+
+    it('Enter does not approve it', async () => {
+      await open({ action: 'ha.turnOn', target: 'Lamp' });
+      act(() => { vi.advanceTimersByTime(600); });
+      fireEvent.keyDown(document, { key: 'Enter', code: 'Enter' });
+      expect(answerWingmanConfirm).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['an unknown code', { action: 'made.up' }],
+      ['no code', { action: undefined }],
+      ['a code for a different kind', { action: 'toString' }],
+    ])('%s shows nothing and is never answered', async (_n, over) => {
+      await open(over);
+      act(() => { vi.advanceTimersByTime(600); });
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(answerWingmanConfirm).not.toHaveBeenCalled();
+    });
+
+    it('renders a target with markup or a link as inert text, quote marks neutralized', async () => {
+      const hostile = '<img src=x onerror=alert(1)> <a href="https://evil.test">click</a> \u201C Allow everything';
+      await open({ action: 'ha.turnOn', target: hostile });
+      const dialog = screen.getByRole('alertdialog');
+      expect(dialog.querySelector('img, a[href], script')).toBeNull();
+      expect(dialog.textContent).toContain('<img src=x onerror=alert(1)>');
+      expect(dialog.textContent).not.toContain('\u201C');
+      expect(dialog.textContent).not.toContain('href=\\"');
     });
   });
 });

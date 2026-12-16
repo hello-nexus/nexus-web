@@ -6,13 +6,40 @@ import { formatTemperatureCelsius } from '../DiagnosticsView/temperatureHelpers'
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { answerWingmanConfirm, fetchWingmanConfirm, WINGMAN_CONFIRM_TOPIC, type WingmanConfirm } from '../../../api/wingman';
 
+// The closed set of `wingman-action` codes this build can describe; anything else is left to time out.
+const HA_COMMANDS = { 'ha.turnOn': 'haTurnOn', 'ha.turnOff': 'haTurnOff', 'ha.run': 'haRun', 'ha.press': 'haPress', 'ha.close': 'haClose', 'ha.stop': 'haStop', 'ha.lock': 'haLock', 'ha.control': 'haControl' } as const;
+const ACTION_CODES: ReadonlySet<string> = new Set(['obs.streaming', 'obs.recording', 'health.alertsOff', 'startup.off', 'updates.change', 'guard.endFullSpeed', ...Object.keys(HA_COMMANDS)]);
+
+// Health alerts the service can name, each with the label the Settings page already uses.
+const HEALTH_ALERT_LABELS: Readonly<Record<string, string>> = {
+  notifications: 'settings.diagnosticsNotifications.health.label',
+  highTemp: 'wingman.confirm.alert.highTemp',
+  storageHealth: 'diagnostics.notify.storage',
+  cooling: 'diagnostics.notify.cooling',
+  memoryTest: 'diagnostics.notify.memoryTest',
+  systemDevices: 'diagnostics.notify.systemDevices',
+  gpuThrottle: 'diagnostics.notify.gpuThrottle',
+};
+const UPDATE_VALUE_LABELS: Readonly<Record<string, string>> = {
+  notify: 'settings.updates.mode.notify',
+  download: 'settings.updates.mode.download',
+  always: 'settings.updates.mode.always',
+  production: 'settings.updates.channel.production',
+  beta: 'settings.updates.channel.beta',
+};
+const own = <T,>(map: Readonly<Record<string, T>>, key: string | undefined): T | undefined => (key !== undefined && Object.hasOwn(map, key) ? map[key] : undefined);
+
+/** Text from outside Nexus goes inside our own quote marks, so a quote of its own must not be able to close them. */
+export const plainTarget = (target: string): string => target.replace(/["\u201C\u201D\u201E\u00AB\u00BB\u300C\u300D]/g, "'");
+
 // A key the user is still pressing when the prompt opens must not answer it.
 const ARM_DELAY_MS = 500;
 
 const isEndProcess = (c: WingmanConfirm) => c.kind === undefined || c.kind === 'end-process';
 const isThermalGuardOff = (c: WingmanConfirm) => c.kind === 'thermal-guard-off';
 const isThermalGuardLimit = (c: WingmanConfirm) => c.kind === 'thermal-guard-limit' && Number.isFinite(c.fromC) && Number.isFinite(c.toC);
-const isKnown = (c: WingmanConfirm) => isEndProcess(c) || isThermalGuardOff(c) || isThermalGuardLimit(c);
+const isWingmanAction = (c: WingmanConfirm) => c.kind === 'wingman-action' && typeof c.action === 'string' && ACTION_CODES.has(c.action);
+const isKnown = (c: WingmanConfirm) => isEndProcess(c) || isThermalGuardOff(c) || isThermalGuardLimit(c) || isWingmanAction(c);
 
 /** Memory as a localized quantity: gigabytes from 1024 MB up, else megabytes. */
 export function formatMemory(mb: number, language?: string): string {
@@ -23,6 +50,36 @@ export function formatMemory(mb: number, language?: string): string {
 
 export const formatCpu = (percent: number, language?: string): string =>
   new Intl.NumberFormat(language, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(percent);
+
+type T = (key: string, params?: Record<string, string | number>) => string;
+
+/** The question for one known action code. `target` is untrusted: it only ever fills a quoted slot as text. */
+export function wingmanActionTitle(c: WingmanConfirm, t: T): string {
+  const target = c.target ? plainTarget(c.target) : undefined;
+  switch (c.action) {
+    case 'obs.streaming':
+    case 'obs.recording': {
+      const base = c.action === 'obs.streaming' ? 'wingman.confirm.obsStreaming' : 'wingman.confirm.obsRecording';
+      return t(`${base}.${c.target === 'start' ? 'start' : c.target === 'stop' ? 'stop' : 'any'}`);
+    }
+    case 'health.alertsOff': {
+      const label = own(HEALTH_ALERT_LABELS, c.target);
+      return label ? t('wingman.confirm.healthAlertsOff.title', { alert: t(label) }) : t('wingman.confirm.healthAlertsOff.any');
+    }
+    case 'startup.off':
+      return t('wingman.confirm.startupOff.title');
+    case 'updates.change': {
+      const label = own(UPDATE_VALUE_LABELS, c.target);
+      return label ? t('wingman.confirm.updatesChange.title', { value: t(label) }) : t('wingman.confirm.updatesChange.any');
+    }
+    case 'guard.endFullSpeed':
+      return t('wingman.confirm.guardEndFullSpeed.title', { feature: t('cooling.guard.label') });
+    default: {
+      const key = own(HA_COMMANDS, c.action) ?? 'haControl';
+      return target ? t(`wingman.confirm.${key}.title`, { target }) : t(`wingman.confirm.${key}.any`);
+    }
+  }
+}
 
 /** The one place the user answers Wingman's request to act on their PC. Mounted once, in the dashboard. The service holds the tool call until the answer arrives or the prompt times out as declined. */
 export function WingmanConfirmHost({ enabled }: { enabled: boolean }) {
@@ -87,6 +144,22 @@ export function WingmanConfirmHost({ enabled }: { enabled: boolean }) {
   };
 
   if (!confirm) return null;
+  if (isWingmanAction(confirm)) {
+    const title = wingmanActionTitle(confirm, t);
+    const turnOff = confirm.action === 'health.alertsOff' || confirm.action === 'startup.off';
+    return (
+      <ConfirmModal
+        open
+        title={title}
+        message={t('wingman.confirm.action.message')}
+        confirmLabel={t(turnOff ? 'wingman.confirm.thermalGuardOff.end' : 'wingman.confirm.action.allow')}
+        confirmDisabled={!armed}
+        noEnterConfirm
+        onConfirm={() => answer(true)}
+        onCancel={() => answer(false)}
+      />
+    );
+  }
   if (isThermalGuardOff(confirm)) {
     return (
       <ConfirmModal
