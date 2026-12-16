@@ -74,6 +74,7 @@ export function RepApp({ authBackend = directApiBackend, apiClient, consoleOrigi
       setPasskeys(pks);
       if (pks.length > 0) {
         try {
+          await api.startAssistSession();
           const b = await api.getBrand();
           setBrand(b);
           setSteppedUp(true);
@@ -135,7 +136,7 @@ export function RepApp({ authBackend = directApiBackend, apiClient, consoleOrigi
     setBusy(true);
     setError(null);
     try {
-      await api.createAssistSessionWithPasskey();
+      await api.startAssistSession();
       const b = await api.getBrand();
       setBrand(b);
       setSteppedUp(true);

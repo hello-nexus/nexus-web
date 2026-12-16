@@ -9,7 +9,6 @@ import {
   parseFrameState,
   type ClaimRequestMessage,
 } from '../shared/embedProtocol';
-import { runWebAuthnAuthentication } from '../shared/webauthn';
 import type {
   BeginClaimChallengeResponse,
   RepApiClient,
@@ -62,16 +61,14 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
     setError(null);
     setLoading(true);
     try {
-      const assertion = await runWebAuthnAuthentication(challenge.webauthn_options);
-      const verified = await api.verifyClaimAssertion(challenge.challenge_id, assertion);
+      const verified = await api.verifyClaim(challenge.challenge_id);
       if (gen !== claimGenRef.current) return;
       challengeRef.current = null;
       setClaimedSession(verified);
       setPhase('claimed');
     } catch (err) {
       if (gen !== claimGenRef.current) return;
-      setPhase('passkey');
-      setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
+      throw err;
     } finally {
       setLoading(false);
     }
@@ -93,7 +90,6 @@ export function ClaimTab({ api, consoleOrigin, frameRef }: ClaimTabProps) {
           throw new Error(t('assist.rep.connect.errorVerify'));
         }
         challengeRef.current = challenge;
-        setPhase('passkey');
         await runPasskey();
       } catch (err) {
         if (gen !== claimGenRef.current) return;

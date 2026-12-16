@@ -392,13 +392,14 @@ export function createRepApiClient(deps: RepApiClientDeps = {}) {
       return { ...resp, local_tab_code: localTabCode };
     },
 
-    verifyClaimAssertion(
-      challengeId: string,
-      response: WebAuthnAuthenticationResponseJSON,
-    ): Promise<VerifyClaimAssertionResponse> {
+    verifyClaim(challengeId: string): Promise<VerifyClaimAssertionResponse> {
       return request('POST', '/assist/claims/verify', {
-        body: { challenge_id: challengeId, response },
+        body: { challenge_id: challengeId },
       });
+    },
+
+    startAssistSession(): Promise<FinishPasskeyAssertionResponse> {
+      return request('POST', '/assist/passkeys/session/start', { body: {} });
     },
 
     cancelClaimedSession(sessionId: string): Promise<{ status: 'ended' }> {

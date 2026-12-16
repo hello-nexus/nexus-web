@@ -9,8 +9,6 @@
 //   only shows that a native prompt is waiting and never renders an approve button.
 // - Get code / New code act only on a trusted click; the rep's incoming connection
 //   is decided in the native identity prompt.
-// - Turn off remote support runs only inside a host-owned native `<dialog>` opened
-//   with `showModal()` (top layer, inert background, dwell, Cancel focused on left).
 
 import {
   useCallback,
@@ -21,7 +19,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type SyntheticEvent,
 } from 'react';
-import { Download, LifeBuoy, RefreshCw, Shield, ShieldOff, XCircle } from 'lucide-react';
+import { Download, LifeBuoy, RefreshCw, Shield, XCircle } from 'lucide-react';
 import type { HostProps } from './components';
 import { SdkAppIdContext } from '../appIdContext';
 import {
@@ -38,7 +36,6 @@ import {
   fetchSupportAssistEligibility,
   fetchSupportAssistReceipts,
   fetchSupportAssistStatus,
-  revokeSupportAssistApp,
   startSupportAssistOffer,
   type AssistAppEligibility,
   type AssistExportActivity,
@@ -56,8 +53,6 @@ import { Card } from '../../components/common/Card/Card';
 import { Button } from '../../components/common/Button/Button';
 import { Badge } from '../../components/common/Badge/Badge';
 import { Notice, NoticeSecondary } from '../../components/common/Notice/Notice';
-import { HoverTooltip } from '../../components/common/HoverTooltip/HoverTooltip';
-import { AssistTopLayerDialog } from './AssistTopLayerDialog';
 import styles from './SupportAssistHost.module.scss';
 
 type CoarseWorkerState = 'idle' | 'code_shown' | 'connected' | 'ended';
@@ -198,7 +193,6 @@ export function SupportAssistHost(p: HostProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [extensionPendingLocal, setExtensionPendingLocal] = useState(false);
-  const [revokeOpen, setRevokeOpen] = useState(false);
   const [exportingId, setExportingId] = useState<string | null>(null);
 
   // Local 1-second counters synced from server snapshots.
@@ -447,47 +441,6 @@ export function SupportAssistHost(p: HostProps) {
       setBusy(false);
     }
   }, [busy, t]);
-
-  const handleOpenRevokeDialog = useCallback((e: ReactMouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-    if (busy || !isTrustedClick(e)) return;
-    setError(null);
-    setRevokeOpen(true);
-  }, [busy]);
-
-  const handleRevokeConfirm = useCallback(async (e: ReactMouseEvent<HTMLButtonElement>) => {
-    if (!isTrustedClick(e)) return;
-    if (!appId || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await revokeSupportAssistApp(appId);
-      if (!res.ok) {
-        setError(res.error ?? t('assist.host.error.revokeFailed'));
-        setRevokeOpen(false);
-        return;
-      }
-      setRevokeOpen(false);
-      setExtensionPendingLocal(false);
-      const wasActive = currentState === 'active_connected' || currentState === 'frozen_for_resumption';
-      setEligibility((prev) => (prev ? { ...prev, approved: false } : prev));
-      if (wasActive) {
-        emitCoarseTransition('ended');
-      }
-      syncStatus({
-        state: 'off',
-        offerRemainingSeconds: 0,
-        elapsedSeconds: 0,
-        remainingSessionSeconds: 0,
-        mode: 'view_only',
-        canExtend: false,
-        extended: false,
-      });
-      setReceiptList(null);
-    } finally {
-      setBusy(false);
-    }
-  }, [appId, busy, currentState, emitCoarseTransition, syncStatus, t]);
 
   const handleExportReceipt = useCallback(async (
     e: ReactMouseEvent<HTMLButtonElement>,
@@ -805,23 +758,6 @@ export function SupportAssistHost(p: HostProps) {
             </>
           )}
 
-          {/* Always reachable whenever the app is approved, including during an offer or active session (M2). */}
-          {approved && (
-            <div className={styles.footerBar}>
-              <HoverTooltip body={t('assist.host.action.turnOffTooltip')}>
-                <Button
-                  type="button"
-                  tone="ghost"
-                  size="sm"
-                  icon={<ShieldOff size={14} aria-hidden="true" />}
-                  disabled={busy}
-                  onClick={handleOpenRevokeDialog}
-                >
-                  {t('assist.host.action.turnOff')}
-                </Button>
-              </HoverTooltip>
-            </div>
-          )}
         </div>
       </Card>
 
@@ -872,19 +808,6 @@ export function SupportAssistHost(p: HostProps) {
         </Card>
       )}
 
-      {/* Host-owned native <dialog>.showModal() for Turn off remote support (Cancel left, 700ms dwell). */}
-      <AssistTopLayerDialog
-        open={revokeOpen}
-        title={t('assist.host.revoke.title')}
-        message={t('assist.host.revoke.message')}
-        confirmLabel={t('assist.host.revoke.confirm')}
-        cancelLabel={t('confirm.cancel')}
-        destructive
-        confirmDisabled={busy}
-        cancelDisabled={busy}
-        onConfirm={(e) => { void handleRevokeConfirm(e); }}
-        onCancel={() => setRevokeOpen(false)}
-      />
     </div>
   );
 }
