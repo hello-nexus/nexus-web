@@ -129,4 +129,65 @@ describe('WingmanConfirmHost', () => {
     await flush();
     expect(fetchWingmanConfirm).not.toHaveBeenCalled();
   });
+
+  describe('kinds', () => {
+    const guardOff: WingmanConfirm = { id: 'g1', tool: 'set_thermal_guard', kind: 'thermal-guard-off', name: '', displayName: '', instances: 0, memoryMb: 0, cpuPercent: 0 };
+
+    it('thermal-guard-off shows its own title and message, with no process details', async () => {
+      vi.mocked(fetchWingmanConfirm).mockResolvedValue(guardOff);
+      render(<WingmanConfirmHost enabled />);
+      await flush();
+
+      const dialog = screen.getByRole('alertdialog');
+      expect(dialog.textContent).toContain('wingman.confirm.thermalGuardOff.title');
+      expect(dialog.textContent).toContain('wingman.confirm.thermalGuardOff.message');
+      expect(dialog.textContent).toContain('"feature":"cooling.guard.label"');
+      expect(dialog.textContent).toContain('"page":"cooling.title"');
+      expect(dialog.textContent).not.toContain('wingman.confirm.title');
+      expect(dialog.textContent).not.toContain('wingman.confirm.note');
+      expect(dialog.textContent).not.toContain('memory');
+      expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['confirm.cancel', 'wingman.confirm.thermalGuardOff.end']);
+    });
+
+    it('thermal-guard-off approves after the arm delay and declines with Cancel', async () => {
+      vi.mocked(fetchWingmanConfirm).mockResolvedValue(guardOff);
+      render(<WingmanConfirmHost enabled />);
+      await flush();
+      const turnOff = screen.getByRole('button', { name: 'wingman.confirm.thermalGuardOff.end' });
+      expect(turnOff).toBeDisabled();
+      act(() => { vi.advanceTimersByTime(600); });
+      fireEvent.click(turnOff);
+      expect(answerWingmanConfirm).toHaveBeenCalledExactlyOnceWith('g1', true);
+
+      vi.mocked(answerWingmanConfirm).mockClear();
+      vi.mocked(fetchWingmanConfirm).mockResolvedValue({ ...guardOff, id: 'g2' });
+      act(() => { topic.cb?.({ revision: 1 }); });
+      await flush();
+      fireEvent.click(screen.getByRole('button', { name: 'confirm.cancel' }));
+      expect(answerWingmanConfirm).toHaveBeenCalledExactlyOnceWith('g2', false);
+    });
+
+    it.each([[undefined], ['end-process']])('kind %s renders the process prompt', async (kind) => {
+      vi.mocked(fetchWingmanConfirm).mockResolvedValue({ ...chrome, kind });
+      render(<WingmanConfirmHost enabled />);
+      await flush();
+      const dialog = screen.getByRole('alertdialog');
+      expect(dialog.textContent).toContain('wingman.confirm.messageNamed');
+      expect(dialog.textContent).toContain('wingman.confirm.note');
+      expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['confirm.cancel', 'wingman.confirm.end']);
+    });
+
+    it('an unknown kind is declined unseen, once, and never shows a prompt', async () => {
+      vi.mocked(fetchWingmanConfirm).mockResolvedValue({ ...guardOff, id: 'x1', kind: 'from-the-future' });
+      render(<WingmanConfirmHost enabled />);
+      await flush();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(answerWingmanConfirm).toHaveBeenCalledExactlyOnceWith('x1', false);
+
+      act(() => { topic.cb?.({ revision: 1 }); });
+      await flush();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(answerWingmanConfirm).toHaveBeenCalledTimes(1);
+    });
+  });
 });

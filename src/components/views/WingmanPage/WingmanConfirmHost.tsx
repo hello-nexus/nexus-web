@@ -7,6 +7,9 @@ import { answerWingmanConfirm, fetchWingmanConfirm, WINGMAN_CONFIRM_TOPIC, type 
 // A key the user is still pressing when the prompt opens must not answer it.
 const ARM_DELAY_MS = 500;
 
+const isEndProcess = (c: WingmanConfirm) => c.kind === undefined || c.kind === 'end-process';
+const isThermalGuardOff = (c: WingmanConfirm) => c.kind === 'thermal-guard-off';
+
 /** Memory as a localized quantity: gigabytes from 1024 MB up, else megabytes. */
 export function formatMemory(mb: number, language?: string): string {
   const big = mb >= 1024;
@@ -32,6 +35,15 @@ export function WingmanConfirmHost({ enabled }: { enabled: boolean }) {
     void fetchWingmanConfirm().then((next) => {
       // Only the newest read counts, and a failed read (undefined) says nothing about an open prompt.
       if (seq !== latest.current || next === undefined) return;
+      // A kind from a newer service: nothing here can describe it honestly, so refuse it unseen.
+      if (next && !isEndProcess(next) && !isThermalGuardOff(next)) {
+        if (!answered.current.has(next.id)) {
+          answered.current.add(next.id);
+          void answerWingmanConfirm(next.id, false).catch(() => false);
+        }
+        setConfirm(null);
+        return;
+      }
       const open = next && !answered.current.has(next.id) ? next : null;
       setConfirm((cur) => (cur?.id === open?.id ? cur : open));
     }).catch(() => {});
@@ -78,6 +90,20 @@ export function WingmanConfirmHost({ enabled }: { enabled: boolean }) {
   };
 
   if (!confirm) return null;
+  if (isThermalGuardOff(confirm)) {
+    return (
+      <ConfirmModal
+        open
+        title={t('wingman.confirm.thermalGuardOff.title', { feature: t('cooling.guard.label') })}
+        message={t('wingman.confirm.thermalGuardOff.message', { feature: t('cooling.guard.label'), page: t('cooling.title') })}
+        confirmLabel={t('wingman.confirm.thermalGuardOff.end')}
+        confirmDisabled={!armed}
+        noEnterConfirm
+        onConfirm={() => answer(true)}
+        onCancel={() => answer(false)}
+      />
+    );
+  }
   const same = confirm.displayName === confirm.name;
   return (
     <ConfirmModal
