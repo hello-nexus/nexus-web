@@ -22,28 +22,28 @@ test('stopwatch SDK widget: real worker -> remote-dom -> host render', async ({ 
   console.log(`[perf] boot to first interactive render: ${bootMs} ms`);
 
   const cell = page.locator('.cell');
-  await expect(cell).toContainText(/00:00/);
+  await expect.poll(() => visibleText(cell)).toMatch(/00:00/);
 
   // Running: time advances.
   await start.click();
-  const t1 = await cell.innerText();
+  const t1 = await visibleText(cell);
   await page.waitForTimeout(700);
-  const t2 = await cell.innerText();
+  const t2 = await visibleText(cell);
   expect(t2).not.toBe(t1);
 
   // Pause: time holds. Button events are async (host -> worker RPC -> re-render),
   // so poll until the clock stabilizes, then assert it stays frozen.
   await page.getByRole('button', { name: 'Pause' }).click();
   let prev = '';
-  let cur = await cell.innerText();
+  let cur = await visibleText(cell);
   for (let i = 0; i < 12 && prev !== cur; i++) {
     prev = cur;
     await page.waitForTimeout(120);
-    cur = await cell.innerText();
+    cur = await visibleText(cell);
   }
   const p1 = cur;
   await page.waitForTimeout(400);
-  const p2 = await cell.innerText();
+  const p2 = await visibleText(cell);
   expect(p2).toBe(p1);
 
   // Reset: back to zero.
@@ -58,13 +58,13 @@ test('local state persists across reload (host-backed)', async ({ page }) => {
   await page.getByRole('button', { name: 'Start' }).click();
   await page.waitForTimeout(500);
   await page.getByRole('button', { name: 'Pause' }).click();
-  const paused = await page.locator('.cell').innerText();
+  const paused = await visibleText(page.locator('.cell'));
   expect(paused).not.toMatch(/^00:00\.00/);
 
   await page.reload();
-  await expect(page.locator('.cell')).toContainText(/\d\d:\d\d/);
+  await expect.poll(() => visibleText(page.locator('.cell'))).toMatch(/\d\d:\d\d/);
   // The paused elapsed should survive the reload (non-zero).
-  await expect(page.locator('.cell')).not.toContainText(/^00:00\.00$/);
+  await expect.poll(() => visibleText(page.locator('.cell'))).not.toMatch(/^00:00\.00$/);
 });
 
 test('timer SDK widget: setup steppers -> run -> countdown -> stop', async ({ page }) => {
@@ -75,10 +75,10 @@ test('timer SDK widget: setup steppers -> run -> countdown -> stop', async ({ pa
   await start.click();
 
   const cell = page.locator('.cell');
-  await expect(cell).toContainText(/0?[45]:\d\d/, { timeout: 5_000 }); // ~05:00 counting down
-  const t1 = await cell.innerText();
+  await expect.poll(() => visibleText(cell), { timeout: 5_000 }).toMatch(/0?[45]:\d\d/); // ~05:00 counting down
+  const t1 = await visibleText(cell);
   await page.waitForTimeout(1100);
-  const t2 = await cell.innerText();
+  const t2 = await visibleText(cell);
   expect(t2).not.toBe(t1); // counting down
 
   await page.getByRole('button', { name: 'Stop' }).click();
@@ -90,9 +90,9 @@ test('blob-URL bundle load (the remote-panel path): worker imports a blob: modul
   const start = page.getByRole('button', { name: 'Start' });
   await expect(start).toBeVisible({ timeout: 15_000 });
   const cell = page.locator('.cell');
-  await expect(cell).toContainText(/00:00/);
+  await expect.poll(() => visibleText(cell)).toMatch(/00:00/);
   await start.click();
-  const t1 = await cell.innerText();
+  const t1 = await visibleText(cell);
   await page.waitForTimeout(600);
-  expect(await cell.innerText()).not.toBe(t1); // worker booted from a blob: import and ticks
+  expect(await visibleText(cell)).not.toBe(t1); // worker booted from a blob: import and ticks
 });
