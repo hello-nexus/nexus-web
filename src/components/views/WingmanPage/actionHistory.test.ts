@@ -84,6 +84,8 @@ describe('new tools and nexus_action entries', () => {
   it('shows a setting by its existing label, and the raw key when there is none', () => {
     expect(describeAction(t, action('set_nexus_setting', { key: 'app.updateMode', value: 'notify' }))).toBe('wingman.history.setting setting=settings.updates.mode.label');
     expect(describeAction(t, action('set_nexus_setting', { key: 'health.cooling', value: false }))).toBe('wingman.history.setting setting=diagnostics.notify.cooling');
+    expect(describeAction(t, action('set_nexus_setting', { key: 'health.highTemp', value: false }))).toBe('wingman.history.setting setting=wingman.confirm.alert.highTemp');
+    expect(describeAction(t, action('set_nexus_setting', { key: 'app.dateFormat', value: 'system' }))).toBe('wingman.history.setting setting=settings.units.date.label');
     expect(describeAction(t, action('set_nexus_setting', { key: 'sound.volume', value: 30 }))).toBe('wingman.history.setting setting=sound.volume');
     expect(describeAction(t, action('set_nexus_setting', {}))).toBe('wingman.history.generic');
   });

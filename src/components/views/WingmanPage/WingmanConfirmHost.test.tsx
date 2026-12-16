@@ -21,7 +21,7 @@ vi.mock('../../../api/wingman', () => ({
 }));
 
 import { answerWingmanConfirm, fetchWingmanConfirm, type WingmanConfirm } from '../../../api/wingman';
-import { WingmanConfirmHost, formatCpu, formatMemory } from './WingmanConfirmHost';
+import { WingmanConfirmHost, formatCpu, formatMemory, plainTarget, wingmanActionTitle } from './WingmanConfirmHost';
 
 const chrome: WingmanConfirm = { id: 'c1', tool: 'end_process', name: 'chrome', displayName: 'Chrome Browser', instances: 3, memoryMb: 2048, cpuPercent: 12.34 };
 
@@ -372,6 +372,53 @@ describe('WingmanConfirmHost', () => {
       act(() => { vi.advanceTimersByTime(600); });
       expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(answerWingmanConfirm).not.toHaveBeenCalled();
+    });
+
+    it.each([['a number', 42], ['an object', { a: 1 }], ['an array', ['x']], ['null', null], ['whitespace only', '   ']])('treats %s as no target, without throwing', async (_n, target) => {
+      await open({ action: 'ha.turnOn', target: target as unknown as string });
+      expect(dialogText()).toContain('wingman.confirm.haTurnOn.any');
+      expect(dialogText()).not.toContain('"target"');
+    });
+
+    it.each([['a number', 7], ['an object', {}], ['an array', []], ['null', null]])('a non-string target (%s) never reaches the OBS, alert or update questions', async (_n, target) => {
+      await open({ action: 'obs.recording', target: target as unknown as string });
+      expect(dialogText()).toContain('wingman.confirm.obsRecording.any');
+    });
+
+    it('trims a target before it is shown', async () => {
+      await open({ action: 'ha.turnOn', target: '  Desk lamp  ' });
+      expect(dialogText()).toContain('"target":"Desk lamp"');
+    });
+
+    it('strips direction controls from a target', () => {
+      expect(plainTarget('a\u202Eb\u2066c\u200Fd\u061Ce')).toBe('abcde');
+    });
+
+    it('has no question for a code outside the closed set', () => {
+      expect(wingmanActionTitle({ ...base, action: 'made.up', target: 'x' }, (k) => k)).toBeNull();
+    });
+
+    it('does not throw or show a process prompt with malformed process fields', async () => {
+      vi.mocked(fetchWingmanConfirm).mockResolvedValue({ id: 'p1', tool: 'end_process', name: { x: 1 }, displayName: ['y'], instances: 1, memoryMb: 'big', cpuPercent: null } as unknown as WingmanConfirm);
+      render(<WingmanConfirmHost enabled />);
+      await flush();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(answerWingmanConfirm).not.toHaveBeenCalled();
+    });
+
+    it('a prompt that replaces another without closing starts disarmed for the full delay', async () => {
+      await open({ action: 'obs.streaming', target: 'start' });
+      act(() => { vi.advanceTimersByTime(600); });
+      expect(screen.getByRole('button', { name: 'wingman.confirm.action.allow' })).toBeEnabled();
+      vi.mocked(fetchWingmanConfirm).mockResolvedValue({ ...base, id: 'w2', action: 'startup.off' });
+      act(() => { topic.cb?.({ revision: 1 }); });
+      await flush();
+      const next = screen.getByRole('button', { name: 'wingman.confirm.thermalGuardOff.end' });
+      expect(next).toBeDisabled();
+      fireEvent.click(next);
+      expect(answerWingmanConfirm).not.toHaveBeenCalled();
+      act(() => { vi.advanceTimersByTime(600); });
+      expect(screen.getByRole('button', { name: 'wingman.confirm.thermalGuardOff.end' })).toBeEnabled();
     });
 
     it('renders a target with markup or a link as inert text, quote marks neutralized', async () => {
