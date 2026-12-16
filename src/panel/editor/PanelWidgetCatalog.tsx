@@ -282,10 +282,11 @@ export function PanelWidgetCatalog({
   // everything else, so the smallest tiles always group at the bottom of the
   // grid instead of back-filling gaps higher up.
   // Picker size for a widget: the user's preferred browse size when the
-  // widget supports it on this surface, else the widget's own picker size
+  // widget supports it on this surface and no offered pickerSize overrides it, else the widget's own picker size
   // (sole-size widgets and single-widget surfaces keep their shape).
   const pickSize = (meta: CatalogEntry[1]['meta']): PanelWidgetSize => {
-    if (sizesForSurface(meta, surface, deviceTouch, forcedGrid, transposedTile).includes(preferredSize)) {
+    const sizes = sizesForSurface(meta, surface, deviceTouch, forcedGrid, transposedTile);
+    if (!(meta.pickerSize && sizes.includes(meta.pickerSize)) && sizes.includes(preferredSize)) {
       return preferredSize;
     }
     return pickerSizeFor(meta, surface, deviceTouch, forcedGrid, transposedTile);

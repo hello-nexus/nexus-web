@@ -1,7 +1,8 @@
 import { useImperativeHandle, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { type SortableRowArgs } from '../SortableList/SortableList';
-import { DEVICE_NAME_MAX_LENGTH, type EditableTextHandle } from '../Editable/EditableText';
+import type { SortableRowArgs } from '../SortableList/SortableList';
+import type { EditableTextHandle } from '../Editable/EditableText';
+import { DEVICE_NAME_MAX_LENGTH } from '../Editable/editableLimits';
 import { useEditable } from '../Editable/useEditable';
 import editableStyles from '../Editable/Editable.module.scss';
 import styles from './CollapsibleSection.module.scss';

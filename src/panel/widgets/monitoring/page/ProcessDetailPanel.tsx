@@ -1,34 +1,23 @@
 import { useState } from 'react';
-import {
-  Check, Copy, Cpu, FolderOpen, Gpu, HardDrive, Layers, MemoryStick, Network, X, XCircle,
-} from 'lucide-react';
-import { Card } from '../../../../components/common/Card/Card';
+import { FolderOpen, XCircle } from 'lucide-react';
 import { CollapsibleSection } from '../../../../components/common/CollapsibleSection/CollapsibleSection';
 import { ConfirmModal } from '../../../../components/common/ConfirmModal/ConfirmModal';
 import { Button } from '../../../../components/common/Button/Button';
 import { Badge } from '../../../../components/common/Badge/Badge';
 import { InfoList, InfoRow } from '../../../../components/common/InfoList/InfoList';
-import { SystemSpecsPanel, type SystemSpecRow } from '../../../../components/common/SystemSpecsPanel/SystemSpecsPanel';
 import { useToastSafe } from '../../../../components/common/Toast/Toast';
 import { useTranslation } from '../../../../lib/i18n';
-import { pluralKey } from '../../../../lib/pluralKey';
 import { useUnitPrefs } from '../../../../hooks/useUiSettings';
-import { formatMemoryMb } from '../../../../lib/formatMemory';
-import { formatDateTime, hour12OptionFor, localizeNumbers, type DateFormat, type TimeFormat } from '../../../../lib/units';
-import { relativeTimeLabel } from '../../../../components/views/DiagnosticsView/diagnosticsHelpers';
 import { useMonitoringProcessInfo } from '../../../../hooks/useMonitoringProcessInfo';
 import { useProcessDetailUsage } from '../../../../hooks/useProcessDetailUsage';
 import { killMonitoringProcess, openMonitoringProcessLocation } from '../../../../api/monitoringProcessActions';
 import type { UseMetricHistoryAppsResult } from '../../../../hooks/useMetricHistoryApps';
 import type { PrivacySession } from '../../../../api/monitoringPrivacy';
 import { PRIVACY_ICONS, formatPrivacyTime, iconKindForCapability } from './privacyHelpers';
-import { ProcessIcon } from './ProcessIcon';
-import { ProcessMiniChart } from './ProcessMiniChart';
-import { resolveTileValue, sessionsForProcess, truncateMiddle, type ProcessLiveUsage } from './processDetailHelpers';
-import { formatRate } from './shared';
+import { ProcessDetailView, buildUsageTiles, formatAbsolute } from './ProcessDetailView';
+import { resolveTileValue, sessionsForProcess, type ProcessLiveUsage } from './processDetailHelpers';
 import type { HistoryMetric } from './metricHistoryHelpers';
 import styles from './ProcessDetailPanel.module.scss';
-import { HoverTooltip } from '../../../../components/common/HoverTooltip/HoverTooltip';
 
 export interface ProcessDetailPanelProps {
   onClose: () => void;
@@ -58,50 +47,6 @@ export interface ProcessDetailPanelProps {
   historyTo: number;
 }
 
-const PATH_TRUNCATE_CHARS = 46;
-
-function formatAbsolute(ms: number, dateFormat: DateFormat, timeFormat: TimeFormat): string {
-  return formatDateTime(new Date(ms), dateFormat, {
-    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
-    hour12: hour12OptionFor(timeFormat),
-  }, { variant: 'year' });
-}
-
-function CopyableValue({ value, fieldLabel, mono, truncate }: { value: string; fieldLabel: string; mono?: boolean; truncate?: boolean }) {
-  const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
-
-  const onCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Browsers without async clipboard support fall back to a no-op - same
-      // acceptance as SystemSpecsPanel's own copy toolbar.
-    }
-  };
-
-  // fieldLabel (the row's own already-translated label, e.g. "Path" /
-  // "SHA-256") disambiguates the button when more than one copy affordance
-  // is visible at once - a bare "Copy" on every button reads identically to
-  // a screen reader or voice-control user.
-  const display = truncate ? truncateMiddle(value, PATH_TRUNCATE_CHARS) : value;
-  return (
-    <span className={styles.copyableValue}>
-      <HoverTooltip body={value}><span className={mono ? styles.mono : undefined}>{display}</span></HoverTooltip>
-      <button
-        type="button"
-        className={styles.copyBtn}
-        onClick={() => void onCopy()}
-        aria-label={`${copied ? t('monitoring.processDetail.copied') : t('monitoring.processDetail.copy')} ${fieldLabel}`}
-      >
-        {copied ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
-      </button>
-    </span>
-  );
-}
-
 /**
  * Process-detail panel - an inline column rendered beside the process list
  * (see MonitoringPage) when a ProcessListSection row is selected, not a
@@ -116,7 +61,7 @@ export function ProcessDetailPanel({
   onClose, name, metric, live, appsWindow, valueFormat, privacySessions, privacySupported,
   selectedFrameMs, following, historyFrom, historyTo,
 }: ProcessDetailPanelProps) {
-  const { t, language } = useTranslation();
+  const { t } = useTranslation();
   const { numberFormat, timeFormat, dateFormat } = useUnitPrefs();
   const toast = useToastSafe();
   const info = useMonitoringProcessInfo(true, name);
@@ -135,12 +80,7 @@ export function ProcessDetailPanel({
   const [killing, setKilling] = useState(false);
   const [killError, setKillError] = useState<string | null>(null);
   const [openingLocation, setOpeningLocation] = useState(false);
-  const [infoOpen, setInfoOpen] = useState(true);
   const [privacyOpen, setPrivacyOpen] = useState(true);
-  // Snapshot at mount rather than reading Date.now() during render (matches
-  // TimeSeriesChart's own nowMs snapshot) - the relative-time labels below
-  // only need a stable "now", not a live clock.
-  const [nowMs] = useState(() => Date.now());
 
   const handleKillConfirm = async () => {
     if (killing) return;
@@ -168,8 +108,6 @@ export function ProcessDetailPanel({
   };
 
   const data = info.data;
-  const instanceCount = data?.instanceCount;
-  const displayName = (data?.description?.trim()) || name;
 
   // Each tile shows its metric's value AT the selected frame (the nearest
   // point in that metric's own per-process window fetch), falling back to
@@ -177,53 +115,21 @@ export function ProcessDetailPanel({
   // fetches nothing while isLive is true, so in that state every tile is
   // exactly the live value - unchanged from before this per-frame lookup
   // existed.
-  const cpuPoints = usage.cpu.apps.find(a => a.name === name)?.points;
-  const memPoints = usage.memory.apps.find(a => a.name === name)?.points;
-  const gpuPoints = usage.gpu.apps.find(a => a.name === name)?.points;
-  const vramPoints = usage.vram.apps.find(a => a.name === name)?.points;
-  const storageReadPoints = usage.storageRead.apps.find(a => a.name === name)?.points;
-  const storageWritePoints = usage.storageWrite.apps.find(a => a.name === name)?.points;
-  const netDownPoints = usage.netDown.apps.find(a => a.name === name)?.points;
-  const netUpPoints = usage.netUp.apps.find(a => a.name === name)?.points;
-
-  const cpuValue = resolveTileValue(cpuPoints, selectedFrameMs, live?.cpuPercent);
-  const memValue = resolveTileValue(memPoints, selectedFrameMs, live?.memoryMb);
-  const gpuValue = resolveTileValue(gpuPoints, selectedFrameMs, live?.gpuPercent);
-  const vramValue = resolveTileValue(vramPoints, selectedFrameMs, live?.vramMb);
-  // No push-driven live counterpart exists for either split (unlike cpu/
-  // memory/gpu/vram, which fall back to `live`) - the fetch itself runs
-  // through the live state too (see useProcessDetailUsage), so the nearest
-  // point is already fresh.
-  const storageReadValue = resolveTileValue(storageReadPoints, selectedFrameMs, undefined);
-  const storageWriteValue = resolveTileValue(storageWritePoints, selectedFrameMs, undefined);
-  const netDownValue = resolveTileValue(netDownPoints, selectedFrameMs, undefined);
-  const netUpValue = resolveTileValue(netUpPoints, selectedFrameMs, undefined);
-
-  const usageTiles: SystemSpecRow[] = [];
-  if (cpuValue !== undefined) {
-    usageTiles.push({ icon: <Cpu size={16} />, label: t('monitoring.processDetail.live.cpu'), value: localizeNumbers(`${Math.round(cpuValue)}%`, numberFormat) });
-  }
-  if (memValue !== undefined) {
-    usageTiles.push({ icon: <MemoryStick size={16} />, label: t('monitoring.processDetail.live.memory'), value: formatMemoryMb(memValue, numberFormat) });
-  }
-  if (gpuValue !== undefined) {
-    usageTiles.push({ icon: <Gpu size={16} />, label: t('monitoring.processDetail.live.gpu'), value: localizeNumbers(`${Math.round(gpuValue)}%`, numberFormat) });
-  }
-  if (vramValue !== undefined) {
-    usageTiles.push({ icon: <Layers size={16} />, label: t('monitoring.processDetail.live.vram'), value: formatMemoryMb(vramValue, numberFormat) });
-  }
-  if (metric === 'storage' && storageReadValue !== undefined) {
-    usageTiles.push({ icon: <HardDrive size={16} />, label: t('monitoring.history.read'), value: formatRate(storageReadValue, numberFormat) });
-  }
-  if (metric === 'storage' && storageWriteValue !== undefined) {
-    usageTiles.push({ icon: <HardDrive size={16} />, label: t('monitoring.history.write'), value: formatRate(storageWriteValue, numberFormat) });
-  }
-  if (metric === 'network' && netDownValue !== undefined) {
-    usageTiles.push({ icon: <Network size={16} />, label: t('monitoring.history.download'), value: formatRate(netDownValue, numberFormat) });
-  }
-  if (metric === 'network' && netUpValue !== undefined) {
-    usageTiles.push({ icon: <Network size={16} />, label: t('monitoring.history.upload'), value: formatRate(netUpValue, numberFormat) });
-  }
+  const pointsOf = (r: UseMetricHistoryAppsResult) => r.apps.find(a => a.name === name)?.points;
+  // No push-driven live counterpart exists for the storage and network
+  // splits (unlike cpu/memory/gpu/vram, which fall back to `live`) - the
+  // fetch itself runs through the live state too (see useProcessDetailUsage),
+  // so the nearest point is already fresh.
+  const tiles = buildUsageTiles({
+    cpu: resolveTileValue(pointsOf(usage.cpu), selectedFrameMs, live?.cpuPercent),
+    memory: resolveTileValue(pointsOf(usage.memory), selectedFrameMs, live?.memoryMb),
+    gpu: resolveTileValue(pointsOf(usage.gpu), selectedFrameMs, live?.gpuPercent),
+    vram: resolveTileValue(pointsOf(usage.vram), selectedFrameMs, live?.vramMb),
+    storageRead: resolveTileValue(pointsOf(usage.storageRead), selectedFrameMs, undefined),
+    storageWrite: resolveTileValue(pointsOf(usage.storageWrite), selectedFrameMs, undefined),
+    netDown: resolveTileValue(pointsOf(usage.netDown), selectedFrameMs, undefined),
+    netUp: resolveTileValue(pointsOf(usage.netUp), selectedFrameMs, undefined),
+  }, metric, t, numberFormat);
 
   const chartUnsupported = !(appsWindow?.supported ?? false);
   // False right after mount or a metric switch, before the window's first
@@ -232,130 +138,50 @@ export function ProcessDetailPanel({
   // rather than flashing the unsupported/update-the-service copy.
   const chartReady = appsWindow?.ready ?? false;
   const chartSeries = appsWindow?.apps.find(a => a.name === name) ?? null;
+  const chart = !chartUnsupported && chartReady && chartSeries && chartSeries.points.length >= 2
+    ? { points: chartSeries.points, avg: chartSeries.avg, max: chartSeries.max }
+    : null;
 
   const sessions = sessionsForProcess(privacySessions, name);
   const showPrivacy = privacySupported && sessions.length > 0;
 
-  const relativeAndAbsolute = (ms: number) => `${relativeTimeLabel(new Date(ms).toISOString(), nowMs, t)} - ${formatAbsolute(ms, dateFormat, timeFormat)}`;
-
-  const headerMeta = (instanceCount !== undefined || data?.publisher) ? (
-    <span className={styles.headerMeta}>
-      {instanceCount !== undefined && t(pluralKey('monitoring.processDetail.instances', language, instanceCount), { count: instanceCount })}
-      {instanceCount !== undefined && data?.publisher && ' - '}
-      {data?.publisher}
-    </span>
-  ) : undefined;
+  const infoNote = !info.supported ? t('monitoring.processDetail.info.unsupported')
+    : info.error && !data ? t('monitoring.processDetail.info.error')
+    : !data ? t('monitoring.processDetail.info.loading')
+    : undefined;
 
   return (
     <>
-      <Card
-        icon={<ProcessIcon name={name} />}
-        title={displayName}
-        subtitle={headerMeta}
+      <ProcessDetailView
+        name={name}
+        onClose={onClose}
+        tiles={tiles}
+        tilesNote={t('monitoring.processDetail.live.unavailable')}
+        chart={chart}
+        chartNote={chartUnsupported ? t('monitoring.processDetail.chart.unsupported') : t('monitoring.processDetail.chart.noData')}
+        info={info.supported ? data : null}
+        infoNote={infoNote}
+        valueFormat={valueFormat}
         actions={(
-          <button type="button" className={styles.closeBtn} onClick={onClose} aria-label={t('app.window.close')}>
-            <X size={18} />
-          </button>
+          <>
+            <Button tone="danger" size="sm" icon={<XCircle size={14} aria-hidden />} onClick={() => setKillConfirmOpen(true)}>
+              {t('monitoring.processDetail.actions.kill')}
+            </Button>
+            <Button
+              tone="neutral"
+              size="sm"
+              icon={<FolderOpen size={14} aria-hidden />}
+              loading={openingLocation}
+              onClick={() => void handleOpenLocation()}
+            >
+              {t('monitoring.processDetail.actions.openLocation')}
+            </Button>
+          </>
         )}
-        fillHeight
-        role="region"
-        ariaLabel={t('monitoring.processDetail.ariaLabel', { name })}
-      >
-        <div className={styles.actionsRow}>
-          <Button tone="danger" size="sm" icon={<XCircle size={14} aria-hidden />} onClick={() => setKillConfirmOpen(true)}>
-            {t('monitoring.processDetail.actions.kill')}
-          </Button>
-          <Button
-            tone="neutral"
-            size="sm"
-            icon={<FolderOpen size={14} aria-hidden />}
-            loading={openingLocation}
-            onClick={() => void handleOpenLocation()}
-          >
-            {t('monitoring.processDetail.actions.openLocation')}
-          </Button>
-        </div>
-
-        <div className={styles.timeframeRow}>
-          {isLive
-            ? <Badge label={t('monitoring.history.live')} color="var(--good)" />
-            : <span>{t('monitoring.processDetail.timeframe.asOf', { time: formatAbsolute(selectedFrameMs, dateFormat, timeFormat) })}</span>}
-        </div>
-
-        {usageTiles.length > 0 ? (
-          <div className={styles.liveGrid}>
-            <SystemSpecsPanel variant="tiles" rows={usageTiles} iconInline />
-          </div>
-        ) : (
-          <p className={styles.sectionNote}>{t('monitoring.processDetail.live.unavailable')}</p>
-        )}
-
-        <div className={styles.chartSection}>
-          {chartUnsupported ? (
-            <p className={styles.sectionNote}>{t('monitoring.processDetail.chart.unsupported')}</p>
-          ) : !chartReady || !chartSeries || chartSeries.points.length < 2 ? (
-            <p className={styles.sectionNote}>{t('monitoring.processDetail.chart.noData')}</p>
-          ) : (
-            <>
-              <ProcessMiniChart points={chartSeries.points} />
-              <div className={styles.chartMeta}>
-                {t('monitoring.history.avg')} {valueFormat(chartSeries.avg)} - {t('monitoring.history.max')} {valueFormat(chartSeries.max)}
-              </div>
-            </>
-          )}
-        </div>
-
-        <CollapsibleSection title={t('monitoring.processDetail.info.title')} open={infoOpen} onToggle={() => setInfoOpen(v => !v)}>
-          {!info.supported ? (
-            <p className={styles.sectionNote}>{t('monitoring.processDetail.info.unsupported')}</p>
-          ) : info.error && !data ? (
-            <p className={styles.sectionNote}>{t('monitoring.processDetail.info.error')}</p>
-          ) : !data ? (
-            <p className={styles.sectionNote}>{t('monitoring.processDetail.info.loading')}</p>
-          ) : (
-            <InfoList>
-              {data.version && <InfoRow label={t('monitoring.processDetail.info.version')} value={data.version} />}
-              {data.description && <InfoRow label={t('monitoring.processDetail.info.description')} value={data.description} />}
-              {data.publisher && (
-                <InfoRow
-                  label={t('monitoring.processDetail.info.publisher')}
-                  value={(
-                    <span className={styles.publisherValue}>
-                      {data.publisher}
-                      {data.signed === false && <Badge label={t('monitoring.processDetail.info.unsigned')} color="var(--warn)" />}
-                    </span>
-                  )}
-                />
-              )}
-              {data.path && (
-                <InfoRow
-                  label={t('monitoring.processDetail.info.path')}
-                  value={<CopyableValue value={data.path} fieldLabel={t('monitoring.processDetail.info.path')} truncate />}
-                />
-              )}
-              {data.sha256 && (
-                <InfoRow
-                  label={t('monitoring.processDetail.info.sha256')}
-                  value={<CopyableValue value={data.sha256} fieldLabel={t('monitoring.processDetail.info.sha256')} mono />}
-                />
-              )}
-              {data.createdAtMs !== undefined && (
-                <InfoRow label={t('monitoring.processDetail.info.created')} value={formatAbsolute(data.createdAtMs, dateFormat, timeFormat)} />
-              )}
-              {data.modifiedAtMs !== undefined && (
-                <InfoRow label={t('monitoring.processDetail.info.modified')} value={formatAbsolute(data.modifiedAtMs, dateFormat, timeFormat)} />
-              )}
-              {data.startedAtMs !== undefined && (
-                <InfoRow label={t('monitoring.processDetail.info.started')} value={relativeAndAbsolute(data.startedAtMs)} />
-              )}
-              {data.firstSeenMs !== undefined && (
-                <InfoRow label={t('monitoring.processDetail.info.firstSeen')} value={relativeAndAbsolute(data.firstSeenMs)} />
-              )}
-            </InfoList>
-          )}
-        </CollapsibleSection>
-
-        {showPrivacy && (
+        timeframe={isLive
+          ? <Badge label={t('monitoring.history.live')} color="var(--good)" />
+          : <span>{t('monitoring.processDetail.timeframe.asOf', { time: formatAbsolute(selectedFrameMs, dateFormat, timeFormat) })}</span>}
+        extraSections={showPrivacy && (
           <CollapsibleSection title={t('monitoring.processDetail.privacy.title')} open={privacyOpen} onToggle={() => setPrivacyOpen(v => !v)}>
             <InfoList>
               {sessions.map((s, i) => {
@@ -379,7 +205,7 @@ export function ProcessDetailPanel({
             </InfoList>
           </CollapsibleSection>
         )}
-      </Card>
+      />
 
       <ConfirmModal
         open={killConfirmOpen}

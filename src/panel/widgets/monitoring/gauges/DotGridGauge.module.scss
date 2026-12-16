@@ -12,6 +12,12 @@
   @include vgap(8px);
 }
 
+// Dot grid fills the upper corners of the square box; keep the default 0.85 inset under Fit to space.
+:global(.panel-root[data-fit-to-space='true'] .panel-card[data-size='2x2round']) .dotGrid {
+  transform: scale(calc(0.85 / var(--panel-round-fit, 0.85)));
+  transform-origin: 50% 50%;
+}
+
 .gridWrap {
   flex: 1;
   min-height: 0;

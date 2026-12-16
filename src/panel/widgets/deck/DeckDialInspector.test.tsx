@@ -15,6 +15,7 @@ vi.mock('../../../api/service', () => ({
   isRelayActive: vi.fn(() => false),
   isDirectActive: vi.fn(() => false),
   pickSystemPath: vi.fn(() => Promise.resolve(null)),
+  pingService: vi.fn(() => Promise.resolve(null)),
 }));
 vi.mock('../../../api/mixer', () => ({
   fetchAudioMixer: vi.fn(() => Promise.resolve({ sessions: [{ id: 'spotify', name: 'Spotify' }] })),

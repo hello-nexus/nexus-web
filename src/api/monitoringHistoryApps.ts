@@ -29,6 +29,8 @@ export interface AppWindowSeries {
    *  window; null/omitted otherwise (every non-GPU series, or a GPU app with
    *  no VRAM reading). */
   vramAvgMb?: number | null;
+  /** Foreground app vs background process, as the live process list reports it; stamped by the report exporter, never by the service. */
+  isApp?: boolean;
   points: AppWindowPoint[];
 }
 

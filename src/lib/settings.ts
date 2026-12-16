@@ -292,7 +292,7 @@ export function getDefaultSettings(): NexusSettings {
       monitoringWholeNumbers: DEFAULT_MONITORING_WHOLE_NUMBERS,
       dateFormat: DEFAULT_DATE_FORMAT,
       startupDelaySeconds: 0,
-      readRamTemperatures: true,
+      readRamTemperatures: false,
       powerMonitorsEnabled: true,
       amdGpuLighting: false,
       featureLightingEnabled: true,

@@ -255,12 +255,19 @@ vi.mock('../../../hooks/useSensorExtras', () => ({
 const updateMock = vi.fn();
 let collapsedState: string[] = [];
 let fpsOverlayState = false;
+let readRamTemperaturesState = false;
 vi.mock('../../../hooks/useUiSettings', () => ({
   useUiSettings: () => ({
-    settings: { preferredGpuId: '', monitoringDetailedCollapsed: collapsedState, monitoringFpsOverlayEnabled: fpsOverlayState },
-    update: (patch: { monitoringDetailedCollapsed?: string[]; monitoringFpsOverlayEnabled?: boolean }) => {
+    settings: {
+      preferredGpuId: '',
+      monitoringDetailedCollapsed: collapsedState,
+      monitoringFpsOverlayEnabled: fpsOverlayState,
+      readRamTemperatures: readRamTemperaturesState,
+    },
+    update: (patch: { monitoringDetailedCollapsed?: string[]; monitoringFpsOverlayEnabled?: boolean; readRamTemperatures?: boolean }) => {
       if (patch.monitoringDetailedCollapsed) collapsedState = patch.monitoringDetailedCollapsed;
       if (patch.monitoringFpsOverlayEnabled !== undefined) fpsOverlayState = patch.monitoringFpsOverlayEnabled;
+      if (patch.readRamTemperatures !== undefined) readRamTemperaturesState = patch.readRamTemperatures;
       updateMock(patch);
     },
   }),
@@ -697,6 +704,28 @@ describe('MonitoringPage', () => {
     fireEvent.change(box, { target: { value: '' } });
     expect(screen.getByText('CPU Total')).toBeInTheDocument();
     expect(screen.queryByText('monitoring.detailed.noMatches')).toBeNull();
+  });
+
+  it('shows a Settings hint on the Detailed tab when RAM temperature reading is off and no DIMM sensors exist', () => {
+    const prevMemory = sensorState.memory;
+    const prevModules = extrasState.memoryModules;
+    sensorState.memory = [
+      { id: '/ram/load/0', name: 'Memory', type: 'Load', value: 50, units: '%', formatted: '50%', parent: { id: 'memory', name: 'Memory' } },
+    ] as never;
+    extrasState.memoryModules = [];
+    readRamTemperaturesState = false;
+    try {
+      const { rerender } = render(<MonitoringPage serviceOnline={true} connectionState="online" tab="detailed" onTabChange={vi.fn()} />);
+      expect(screen.getByText('monitoring.ramTemperatures.offHint')).toBeInTheDocument();
+
+      readRamTemperaturesState = true;
+      rerender(<MonitoringPage serviceOnline={true} connectionState="online" tab="detailed" onTabChange={vi.fn()} />);
+      expect(screen.queryByText('monitoring.ramTemperatures.offHint')).toBeNull();
+    } finally {
+      sensorState.memory = prevMemory;
+      extrasState.memoryModules = prevModules;
+      readRamTemperaturesState = false;
+    }
   });
 
   it('boxes each family section (CollapsibleSection boxed) but not its nested sensor-type group', () => {

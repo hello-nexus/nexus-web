@@ -97,9 +97,10 @@ vi.mock('../../../hooks/useNetworkMonitor', () => ({
   }),
 }));
 
+let mockReadRamTemperatures = false;
 vi.mock('../../../hooks/useUiSettings', () => ({
   useUiSettings: () => ({
-    settings: { preferredCpuTempSensorId: '', preferredGpuTempSensorId: '' },
+    settings: { preferredCpuTempSensorId: '', preferredGpuTempSensorId: '', readRamTemperatures: mockReadRamTemperatures },
     update: vi.fn(),
     reload: vi.fn(),
   }),
@@ -930,5 +931,28 @@ describe('Label block has no section divider', () => {
     // to it were it not opted out via data-settings-aside.
     expect(box.children.length).toBeGreaterThan(1);
     expect(box.firstElementChild).not.toBe(block);
+  });
+});
+
+describe('MonitoringSettings - RAM temperatures off hint', () => {
+  it('shows the Settings hint when a slot targets memoryModule while readRamTemperatures is off and no DIMM sensors exist', () => {
+    const prev = mockExtras.memoryModules;
+    mockExtras.memoryModules = [];
+    mockReadRamTemperatures = false;
+    const widget: PanelWidget = {
+      ...monitoringWidget(),
+      config: { slotCount: 1, slot0_device: 'memoryModule', slot0_sensor: '/memory/dimm/0/temperature/0' },
+    };
+    try {
+      const { rerender } = render(<MonitoringSettings widget={widget} onUpdate={vi.fn()} onResize={vi.fn()} selectedSlot={0} />);
+      expect(screen.getByText('monitoring.ramTemperatures.offHint')).toBeInTheDocument();
+
+      mockReadRamTemperatures = true;
+      rerender(<MonitoringSettings widget={widget} onUpdate={vi.fn()} onResize={vi.fn()} selectedSlot={0} />);
+      expect(screen.queryByText('monitoring.ramTemperatures.offHint')).toBeNull();
+    } finally {
+      mockExtras.memoryModules = prev;
+      mockReadRamTemperatures = false;
+    }
   });
 });

@@ -5,7 +5,7 @@ import { Lock, Power } from 'lucide-react';
 import { makePresetDeckTarget } from './deckTarget';
 import type { DeckPresetFull } from '../../../api/deck';
 import type { PanelSurface } from '../../types';
-import type { DeckConfig, DeckSlot } from './types';
+import type { DeckAction, DeckConfig, DeckSlot } from './types';
 import styles from './DeckKeyInspector.module.scss';
 
 /** A synthetic preset for makePresetDeckTarget, sized cols x rows (test-only helper). */
@@ -33,7 +33,7 @@ vi.mock('../../../api/weather', () => ({
   geocodeWeatherLocations: vi.fn(() => Promise.resolve({ results: [] })),
 }));
 
-import { isDirectActive, isRelayActive, pickSystemPath, pingService } from '../../../api/service';
+import { fetchService, isDirectActive, isRelayActive, pickSystemPath, pingService } from '../../../api/service';
 import { isMacAppShell, isWindowsAppShell } from '../../../app/windowActions';
 
 // A minimal, deterministic sensor fixture: 'quick' and 'cpu' each carry one
@@ -58,7 +58,7 @@ vi.mock('../../../hooks/useSensors', async (importOriginal) => {
   };
 });
 
-import { DeckKeyInspector, defaultActionFor, defaultNexusAction, pickerKindIcon } from './DeckKeyInspector';
+import { ActionEditor, DeckKeyInspector, defaultActionFor, defaultNexusAction, pickerKindIcon } from './DeckKeyInspector';
 import { ANIMATE_EFFECTS } from '../../../types/lighting';
 
 describe('defaultNexusAction - every op is armed the moment it is picked', () => {
@@ -157,6 +157,234 @@ describe('NexusFields - lighting effect mode', () => {
   it('falls back to a hint when no presets are saved', async () => {
     renderInspector([{ action: { type: 'nexus', action: { op: 'coolingPreset' } } }]);
     expect(await screen.findByText('panel.settings.deck.noPresets')).toBeInTheDocument();
+  });
+});
+
+describe('Tryx Panorama source under Device setting', () => {
+  const tryxDevice = {
+    id: 'tryx', name: 'Tryx Panorama', family: 'tryx',
+    fields: [
+      { name: 'brightness', type: 'int', value: '60', min: 0, max: 100, unit: 'percent' },
+      { name: 'screen', type: 'bool', value: 'true' },
+      { name: 'rotation', type: 'enum', value: '0', options: ['0', '90', '180', '270'] },
+      { name: 'sleep_when_locked', type: 'bool', value: 'false' },
+    ],
+  };
+  const keebDevice = { id: 'keeb', name: 'Keyboard', family: 'keeb', fields: [{ name: 'effect', type: 'enum', value: 'Wave', options: ['Static', 'Wave'] }] };
+
+  afterEach(() => { vi.mocked(fetchService).mockReset(); vi.mocked(fetchService).mockResolvedValue(null); });
+
+  it('the action picker no longer lists a separate Tryx Panorama entry', async () => {
+    renderInspector([{}]);
+    expect(screen.getByRole('option', { name: 'panel.settings.deck.action.deviceSetting' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /tryx/i })).not.toBeInTheDocument();
+  });
+
+  it('a saved tryxSource key opens under Device setting with the detected Tryx and Source selected', async () => {
+    vi.mocked(fetchService).mockImplementation(async (path: string) => (path === '/devices/settings' ? { devices: [tryxDevice, keebDevice] } : null));
+    expect(defaultNexusAction('tryxSource')).toEqual({ op: 'tryxSource', mode: 'toggle' });
+    renderInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'toggle' } } }]);
+    expect(await screen.findByText('Tryx Panorama')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'panel.settings.deck.deviceSetting.setting' })).toHaveTextContent('panel.settings.deck.tryx.source');
+    expandActionList();
+    expect(await screen.findByRole('option', { name: /panel.settings.deck.action.deviceSetting/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('a saved tryxSource key still opens and stays editable when no Tryx is detected', async () => {
+    vi.mocked(fetchService).mockImplementation(async (path: string) => (path === '/devices/settings' ? { devices: [] } : null));
+    const latest: { current?: DeckAction } = {};
+    function EditorHarness() {
+      const [action, setAction] = useState<DeckAction>({ type: 'nexus', action: { op: 'tryxSource', mode: 'toggle' } });
+      return <ActionEditor action={action} onChange={next => { latest.current = next; setAction(next); }} showType={false} allowed={[]} />;
+    }
+    render(<EditorHarness />);
+    expect(await screen.findByText('panel.settings.deck.deviceSetting.missingDevice')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'panel.settings.deck.deviceSetting.setting' })).toHaveTextContent('panel.settings.deck.tryx.source');
+    expect(screen.getByRole('button', { name: 'panel.settings.deck.deviceSetting.setting' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.tryx.source' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'panel.settings.deck.tryx.gallery' }));
+    expect(latest.current).toEqual({ type: 'nexus', action: { op: 'tryxSource', mode: 'gallery', item: undefined } });
+  });
+
+  it('a detected Tryx in Device setting offers Source alongside its normal fields, and choosing Source saves a tryxSource op', async () => {
+    vi.mocked(fetchService).mockImplementation(async (path: string) => (path === '/devices/settings' ? { devices: [tryxDevice, keebDevice] } : null));
+    const latest: { current?: DeckAction } = {};
+    function EditorHarness() {
+      const [action, setAction] = useState<DeckAction>({ type: 'nexus', action: { op: 'deviceSetting', deviceId: 'tryx', settingId: 'brightness', mode: 'set', value: 60 } });
+      return <ActionEditor action={action} onChange={next => { latest.current = next; setAction(next); }} showType={false} allowed={[]} />;
+    }
+    render(<EditorHarness />);
+    fireEvent.click(await screen.findByRole('button', { name: 'panel.settings.deck.deviceSetting.setting' }));
+    expect(await screen.findByRole('option', { name: 'screen' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'brightness' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'rotation' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'sleep_when_locked' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('option', { name: 'panel.settings.deck.tryx.source' }));
+    expect(latest.current).toEqual({ type: 'nexus', action: { op: 'tryxSource', mode: 'toggle' } });
+    expect(await screen.findByLabelText('panel.settings.deck.tryx.source')).toBeInTheDocument();
+  });
+
+  it('non-Tryx devices do not offer Source in Device setting', async () => {
+    vi.mocked(fetchService).mockImplementation(async (path: string) => (path === '/devices/settings' ? { devices: [keebDevice] } : null));
+    renderInspector([{ action: { type: 'nexus', action: { op: 'deviceSetting', deviceId: 'keeb', settingId: 'effect', mode: 'set', item: 'Wave' } } }]);
+    fireEvent.click(await screen.findByRole('button', { name: 'panel.settings.deck.deviceSetting.setting' }));
+    expect(await screen.findByRole('option', { name: 'effect' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'panel.settings.deck.tryx.source' })).not.toBeInTheDocument();
+  });
+
+  it('the source key offers the clip picker only for a gallery target', async () => {
+    renderInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'presets' } } }]);
+    expect(await screen.findByLabelText('panel.settings.deck.tryx.source')).toBeInTheDocument();
+    expect(screen.queryByLabelText('panel.settings.deck.clip')).not.toBeInTheDocument();
+  });
+
+  it('a toggle key offers the preset picker, which is where its preset is chosen', async () => {
+    vi.mocked(fetchService).mockImplementation(async (path: string) => (path === '/tryx/presets' ? { presets: [{ id: 'default_01', name: 'One' }, { id: 'default_02', name: 'Two' }] } : null));
+    renderInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'toggle' } } }]);
+    expect(await screen.findByLabelText('panel.settings.deck.preset')).toBeInTheDocument();
+    expect(screen.queryByLabelText('panel.settings.deck.clip')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'panel.settings.deck.preset' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Two' }));
+    expect(await screen.findByText('Two')).toBeInTheDocument();
+  });
+
+  it('the preset picker lists the installed cloud themes with the built-in presets, as the device page does', async () => {
+    vi.mocked(fetchService).mockImplementation(async (path: string) => {
+      if (path === '/tryx/presets') return { presets: [{ id: 'default_01', name: 'One' }] };
+      if (path === '/tryx/cloud/catalog') return { materials: [{ id: 12, name: 'Aurora', installed: true }, { id: 13, name: 'Remote', installed: false }] };
+      return null;
+    });
+    renderInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'presets' } } }]);
+    fireEvent.click(await screen.findByRole('button', { name: 'panel.settings.deck.preset' }));
+    expect(await screen.findByRole('option', { name: 'One' })).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'Aurora' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Remote' })).not.toBeInTheDocument();
+  });
+
+  it('a gallery key shows its clip picker with Last used first', async () => {
+    renderInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'gallery' } } }]);
+    expect(await screen.findByLabelText('panel.settings.deck.clip')).toBeInTheDocument();
+    expect(screen.getByText('panel.settings.deck.lastUsed')).toBeInTheDocument();
+  });
+});
+
+describe('phone sessions and the Nexus device entries', () => {
+  it('locks Device setting authoring in the picker', () => {
+    renderWidgetInspector([{}], { surface: 'phone' });
+    expect(screen.queryByRole('option', { name: /tryx/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'panel.settings.deck.action.deviceSetting' })).toBeDisabled();
+  });
+
+  it('still lets a saved tryxSource key switch target without showing the dashboard-only preset picker', async () => {
+    renderWidgetInspector([{ action: { type: 'nexus', action: { op: 'tryxSource', mode: 'toggle' } } }], { surface: 'phone' });
+    expect(await screen.findByLabelText('panel.settings.deck.tryx.source')).toBeInTheDocument();
+    expect(screen.queryByLabelText('panel.settings.deck.preset')).not.toBeInTheDocument();
+  });
+});
+
+describe('NexusFields - device setting', () => {
+  const devices = [
+    {
+      id: 'tryx', name: 'Tryx Panorama', family: 'tryx',
+      fields: [
+        { name: 'brightness', type: 'int', value: '60', min: 0, max: 100, unit: 'percent' },
+        { name: 'screen', type: 'bool', value: 'true' },
+        { name: 'rotation', type: 'enum', value: '0', options: ['0', '90', '180', '270'] },
+      ],
+    },
+    { id: 'keeb', name: 'Keyboard', family: 'keeb', fields: [{ name: 'effect', type: 'enum', value: 'Wave', options: ['Static', 'Wave'] }] },
+  ];
+  const serve = (list: unknown[]) => vi.mocked(fetchService).mockImplementation(async (path: string) => (path === '/devices/settings' ? { devices: list } : null));
+  afterEach(() => { vi.mocked(fetchService).mockReset(); vi.mocked(fetchService).mockResolvedValue(null); });
+
+  it('the op starts bare and the Device setting entry sits in the Nexus category', async () => {
+    expect(defaultNexusAction('deviceSetting')).toEqual({ op: 'deviceSetting' });
+    renderInspector([{ action: { type: 'nexus', action: { op: 'deviceSetting' } } }]);
+    expandActionList();
+    expect(await screen.findByRole('option', { name: /panel.settings.deck.action.deviceSetting/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('seeds the first detected device and field, armed to flip or write the current value', async () => {
+    serve(devices);
+    renderInspector([{ action: { type: 'nexus', action: { op: 'deviceSetting' } } }]);
+    expect(await screen.findByText('Tryx Panorama')).toBeInTheDocument();
+    expect(screen.getByLabelText('panel.settings.deck.deviceSetting.setting')).toBeInTheDocument();
+    expect(await screen.findByLabelText('panel.settings.deck.deviceSetting.mode')).toBeInTheDocument();
+    // The test translator echoes keys, which reads as missing, so the label falls back to the service name.
+    expect(await screen.findByText('brightness')).toBeInTheDocument();
+  });
+
+  it('a bool field offers a switch', async () => {
+    serve(devices);
+    renderInspector([{ action: { type: 'nexus', action: { op: 'deviceSetting', deviceId: 'tryx', settingId: 'screen', mode: 'set', on: true } } }]);
+    expect(await screen.findByRole('switch')).toBeInTheDocument();
+  });
+
+  it('an enum field in set mode shows its current option', async () => {
+    serve(devices);
+    renderInspector([{ action: { type: 'nexus', action: { op: 'deviceSetting', deviceId: 'keeb', settingId: 'effect', mode: 'set', item: 'Wave' } } }]);
+    expect(await screen.findByText('Wave')).toBeInTheDocument();
+  });
+
+  it('shows a short notice when no device has settings', async () => {
+    serve([]);
+    renderInspector([{ action: { type: 'nexus', action: { op: 'deviceSetting' } } }]);
+    expect(await screen.findByText('panel.settings.deck.deviceSetting.noDevices')).toBeInTheDocument();
+  });
+
+  it('a stored device that has gone renders as unavailable and is not re-pointed', async () => {
+    serve(devices);
+    renderInspector([{ action: { type: 'nexus', action: { op: 'deviceSetting', deviceId: 'gone', settingId: 'screen', mode: 'toggle' } } }]);
+    expect(await screen.findByText('panel.settings.deck.deviceSetting.missingDevice')).toBeInTheDocument();
+  });
+
+  describe('switching mode saves an action the service can run', () => {
+    const latest: { current?: DeckAction } = {};
+    function EditorHarness({ initial }: { initial: DeckAction }) {
+      const [action, setAction] = useState<DeckAction>(initial);
+      return <ActionEditor action={action} onChange={next => { latest.current = next; setAction(next); }} showType={false} allowed={[]} />;
+    }
+    const saved = () => (latest.current as Extract<DeckAction, { type: 'nexus' }>).action;
+    const pickMode = async (label: string) => {
+      fireEvent.click(await screen.findByRole('button', { name: 'panel.settings.deck.deviceSetting.mode' }));
+      fireEvent.click(await screen.findByRole('option', { name: label }));
+    };
+
+    it('an int field seeds the step amount and the current value, and a typed zero is never stored', async () => {
+      serve(devices);
+      render(<EditorHarness initial={{ type: 'nexus', action: { op: 'deviceSetting', deviceId: 'tryx', settingId: 'brightness', mode: 'set', value: 60 } }} />);
+      await pickMode('panel.settings.deck.deviceSetting.modeStep');
+      expect(saved()).toMatchObject({ mode: 'step', value: 1 });
+      expect(saved().on).toBeUndefined();
+      const amount = await screen.findByDisplayValue('1');
+      fireEvent.change(amount, { target: { value: '0' } });
+      expect(saved().value).toBe(1);
+      fireEvent.change(amount, { target: { value: '-5' } });
+      expect(saved().value).toBe(-5);
+      await pickMode('panel.settings.deck.deviceSetting.modeSet');
+      expect(saved()).toMatchObject({ mode: 'set', value: 60 });
+    });
+
+    it('a bool field seeds the switch from the device when set is chosen', async () => {
+      serve(devices);
+      render(<EditorHarness initial={{ type: 'nexus', action: { op: 'deviceSetting', deviceId: 'tryx', settingId: 'screen', mode: 'toggle' } }} />);
+      await pickMode('panel.settings.deck.deviceSetting.modeSet');
+      expect(saved()).toMatchObject({ mode: 'set', on: true });
+    });
+
+    it('an enum field seeds the option when set is chosen', async () => {
+      serve(devices);
+      render(<EditorHarness initial={{ type: 'nexus', action: { op: 'deviceSetting', deviceId: 'keeb', settingId: 'effect', mode: 'step', value: 1 } }} />);
+      await pickMode('panel.settings.deck.deviceSetting.modeSet');
+      expect(saved()).toMatchObject({ mode: 'set', item: 'Wave' });
+      expect(saved().value).toBeUndefined();
+    });
+  });
+
+  it('a kiosk or phone session shows the desktop-only notice', async () => {
+    serve(devices);
+    renderWidgetInspector([{ action: { type: 'nexus', action: { op: 'deviceSetting' } } }], { surface: 'phone' });
+    expect(await screen.findByText('common.desktopOnly')).toBeInTheDocument();
   });
 });
 
@@ -882,6 +1110,54 @@ describe('DeckKeyInspector - weather action', () => {
     render(<Harness initialSlots={[{ action: { type: 'weather', units: 'auto' } }]} surface="y70" />);
     expect(screen.queryByPlaceholderText('panel.widget.weather.settings.searchLocation')).toBeNull();
     expect(screen.getByText('common.desktopOnly')).toBeInTheDocument();
+  });
+});
+
+describe('DeckKeyInspector - soundpad action', () => {
+  const sounds = {
+    state: 'ready',
+    sounds: [
+      { index: 1, title: 'Air horn', url: 'C:\\s\\horn.mp3' },
+      { index: 2, title: 'Bruh', url: 'C:\\s\\bruh.wav' },
+    ],
+  };
+
+  async function renderOn(platform: string, slots: DeckSlot[] = [{}]) {
+    vi.mocked(pingService).mockResolvedValue({ platform } as Awaited<ReturnType<typeof pingService>>);
+    renderInspector(slots);
+    await waitFor(() => expect(pingService).toHaveBeenCalled());
+    await act(async () => {});
+  }
+
+  afterEach(() => {
+    vi.mocked(pingService).mockReset();
+    vi.mocked(pingService).mockResolvedValue(null);
+    vi.mocked(fetchService).mockReset();
+    vi.mocked(fetchService).mockResolvedValue(null);
+  });
+
+  it('is offered only when the service runs on Windows', async () => {
+    await renderOn('windows');
+    expect(screen.getByRole('option', { name: 'panel.settings.deck.action.soundpad' })).toBeInTheDocument();
+  });
+
+  it('is not offered on a macOS host', async () => {
+    await renderOn('macos');
+    expect(screen.queryByRole('option', { name: 'panel.settings.deck.action.soundpad' })).not.toBeInTheDocument();
+  });
+
+  it('lists Soundpad sounds and binds the picked one by index and file', async () => {
+    vi.mocked(fetchService).mockImplementation(async (path: string) => (path === '/system/soundpad/sounds' ? sounds : null) as never);
+    await renderOn('windows', [{ action: { type: 'soundpad', op: 'play' } }]);
+    fireEvent.click(await screen.findByLabelText('panel.settings.deck.soundpad.sound'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Bruh' }));
+    await waitFor(() => expect(screen.getByLabelText('panel.settings.deck.soundpad.sound')).toHaveTextContent('Bruh'));
+  });
+
+  it('says so when Soundpad is not running', async () => {
+    vi.mocked(fetchService).mockImplementation(async (path: string) => (path === '/system/soundpad/sounds' ? { state: 'notRunning', sounds: [] } : null) as never);
+    await renderOn('windows', [{ action: { type: 'soundpad', op: 'play' } }]);
+    expect(await screen.findByText('panel.settings.deck.soundpad.notRunning')).toBeInTheDocument();
   });
 });
 

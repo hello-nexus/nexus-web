@@ -47,7 +47,7 @@ export function SquareRingGauge({ value, formatted, label, gradient }: GaugeProp
   const maskId = gradient ? `${gradient.id}-square` : undefined;
 
   return (
-    <div ref={ref} className={styles.caterpillar}>
+    <div ref={ref} className={`${styles.caterpillar} ${styles.squareRing}`}>
       <svg className={styles.svg} viewBox={`0 0 ${width} ${height}`}>
         <path d={path} pathLength={PATH_LENGTH} className={styles.trackRing} />
         {gradient ? (

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { patchPanelDeviceWithStatus } from '../../api/panel';
 import {
-  isFreeformWidgetSize,
   isSingleWidgetSurface,
   normalizePanelWidgetSizeForSurface,
   type PanelLayout,
@@ -10,7 +9,7 @@ import {
   type PanelWidgetSize,
   type ForcedGrid,
 } from '../types';
-import { lookupApp, sizesForSurface, appAvailableForSurface } from '../widgets/registry';
+import { keepsFreeformSpan, lookupApp, sizesForSurface, appAvailableForSurface } from '../widgets/registry';
 import { defaultLayoutForSurface } from './defaultLayout';
 import { REMOVED_WIDGET_TYPES } from './removedWidgetTypes';
 import { sizeToSpan } from './grid';
@@ -82,7 +81,7 @@ function reconcileAppsAgainstRegistry(
     const surfaceSize = normalizePanelWidgetSizeForSurface(widget.size, surface, transposedTile);
     const allowed = sizesForSurface(def.meta, surface, deviceTouch, forcedGrid, transposedTile);
     // A freeform widget keeps any span it was resized to; the grid clamps it per device.
-    const finalSize = def.meta.freeform && isFreeformWidgetSize(surfaceSize) && allowed.length > 0
+    const finalSize = keepsFreeformSpan(def.meta, surfaceSize) && allowed.length > 0
       ? surfaceSize
       : nearestAllowedSize(surfaceSize, allowed, def.meta.defaultSize);
     if (finalSize === widget.size) return [widget];

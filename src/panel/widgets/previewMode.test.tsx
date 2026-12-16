@@ -109,6 +109,8 @@ const PREVIEW_CONTENT: Record<string, string[]> = {
   // The mocked t() returns keys; the tile always carries its name for assistive tech.
   build: ['panel.widget.build'],
   processes: ['chrome', 'Nexus', '12.4%', '8.2%', '2.7 GB'],
+  // The mocked t() returns keys, so image and file rows surface their format keys. The picker tile holds only its first few rows, so only the leading fixture items show.
+  clipboard: ['npm run build && npm test', 'panel.widget.clipboard.imageSize', 'panel.widget.clipboard.filesMore'],
 };
 
 // Same contract as PREVIEW_CONTENT, matched whole-string - for text that is a

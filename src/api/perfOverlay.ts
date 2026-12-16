@@ -4,6 +4,7 @@ export type PerfOverlayCorner =
   | 'top-left' | 'top-center' | 'top-right'
   | 'bottom-left' | 'bottom-center' | 'bottom-right';
 
+export type PerfOverlayMode = 'off' | 'always' | 'games';
 export type PerfOverlayLayout = 'stacked' | 'strip';
 export type PerfOverlayShow = 'number' | 'graph' | 'bar';
 export type PerfOverlayGraphSize = 'small' | 'medium' | 'large';
@@ -98,7 +99,7 @@ export interface PerfOverlayPreset {
 }
 
 export interface PerfOverlaySettings extends PerfOverlayLook {
-  enabled: boolean;
+  mode: PerfOverlayMode;
   /** Empty means automatic: the display the game is on, else the primary. */
   displayId: string;
   hideFromCapture: boolean;

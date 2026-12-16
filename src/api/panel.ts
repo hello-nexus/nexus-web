@@ -3,6 +3,7 @@ import { authFetchWithStatus, deleteService, fetchService, isForceLanMode, isLoc
 import { deriveDeviceLabel } from '../lib/platform';
 import { KRAKEN_PANEL_DPI, LEGACY_KRAKEN_SURFACE, NZXT_KRAKEN_FAMILY, type PanelConfigValue, type PanelLayout, type PanelSurface, type PanelWidgetSizeMode } from '../panel/types';
 import type { PresetApp, PresetAppConflict, SetPresetAppsResult } from './lighting';
+import { exportPresetFile, importPresetFile } from './presetTransfer';
 
 // Init for the direct localhost fetches below. The phone-session cookie only
 // ever rides a same-origin request; cross-origin from the website the service
@@ -128,6 +129,8 @@ export interface PanelDeviceRecord {
   widgetOpacity?: number;
   widgetLabels?: boolean;
   widgetPadding?: number;
+  // Single-widget panels: grow the tile to the display's sides. Absent = off.
+  fitToSpace?: boolean;
   textColorMode?: string;
   textColor?: string;
   // Panel font id (panel/theme/panelFont.ts); unknown ids fall back to the default.
@@ -256,6 +259,7 @@ export interface PanelDevicePatch {
   widgetOpacity?: number;
   widgetLabels?: boolean;
   widgetPadding?: number;
+  fitToSpace?: boolean;
   textColorMode?: string;
   textColor?: string;
   // Panel font id (panel/theme/panelFont.ts); unknown ids fall back to the default.
@@ -302,9 +306,8 @@ export interface PanelDevicePatch {
   capabilities?: PanelDeviceCapabilitiesDto;
 }
 
-// The service persists every Kraken record under the legacy 'kraken' surface; here it
-// reads as lcd-round with the Kraken's family and density (filled when a stored record
-// lacks them), so every consumer sees one shape. Nothing is written back from here.
+// Round Krakens persist under legacy 'kraken' (0x300E reports lcd-square and stays untouched). Normalize to
+// lcd-round with Kraken family and DPI on read only so stored records keep their persisted shape.
 export function canonicalPanelRecord<T extends PanelDeviceRecord | null | undefined>(record: T): T {
   const caps = record?.capabilities;
   if (!record || !caps || (caps.surface as string | undefined) !== LEGACY_KRAKEN_SURFACE) return record;
@@ -414,6 +417,12 @@ export const deletePanelPreset = (id: string, presetId: string) =>
 
 export const activatePanelPreset = (id: string, presetId: string) =>
   postService<PanelPresetsResponse>(`${panelPresetsPath(id)}/${encodeURIComponent(presetId)}/activate`, {});
+
+export const exportPanelPreset = (id: string, presetId: string, name: string) =>
+  exportPresetFile(`${panelPresetsPath(id)}/${encodeURIComponent(presetId)}/export`, name);
+
+export const importPanelPreset = (id: string, file: File) =>
+  importPresetFile<PanelPresetsResponse>(`${panelPresetsPath(id)}/import`, file);
 
 /** Same contract as setLayoutPresetApps; an app triggers one preset per panel. */
 export async function setPanelPresetApps(id: string, presetId: string, apps: PresetApp[]): Promise<SetPresetAppsResult> {

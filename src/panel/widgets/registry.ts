@@ -19,6 +19,8 @@ import {
   PANEL_SURFACES,
   PANEL_WIDGET_SIZES,
   SINGLE_WIDGET_SIZES,
+  isFreeformWidgetSize,
+  parseWidgetSizeSpan,
   singleWidgetSurfaceSize,
   surfaceSupportsTouch,
   type ForcedGrid,
@@ -52,6 +54,7 @@ import { deckApp } from './deck';
 import { emojiApp } from './emoji';
 import { galleryApp } from './gallery';
 import { transferApp } from './transfer';
+import { clipboardApp } from './clipboard';
 import { cameraApp } from './camera';
 import { benchmarkApp } from './benchmark';
 import { homeAssistantApp } from './home-assistant';
@@ -92,6 +95,7 @@ export const APP_REGISTRY: Record<string, AppManifest> = {
   emoji:      emojiApp,
   gallery:    galleryApp,
   transfer:   transferApp,
+  clipboard:  clipboardApp,
   camera:     cameraApp,
   benchmark:  benchmarkApp,
   diagnostics: diagnosticsApp,
@@ -141,6 +145,14 @@ export function appAvailableForSurface(
   }
   if (opts?.forcedGrid) return sizesForSlots(meta, opts.forcedGrid).length > 0;
   return meta.sizes.some(s => !SINGLE_WIDGET_SIZES.has(s));
+}
+
+/** Whether a stored size is a freeform span the widget keeps as it is, rather than one to snap to a declared size. */
+export function keepsFreeformSpan(meta: AppManifest['meta'], size: PanelWidgetSize): boolean {
+  if (!meta.freeform || !isFreeformWidgetSize(size)) return false;
+  const span = parseWidgetSizeSpan(size);
+  const min = meta.freeformMinSide ?? 0;
+  return span !== null && span.cols >= min && span.rows >= min;
 }
 
 export function lookupApp(type: string): AppManifest | undefined {
@@ -316,15 +328,16 @@ function sizesForSlots(meta: AppManifest['meta'], { slots, landscape }: ForcedGr
 
 // Fallback size for the add-widget picker (preview + insertion size), used
 // when the catalog's browse-size preference isn't among the widget's sizes
-// for the surface: the larger of the common 2x2/4x2 pair (4x2), falling
-// back to a widget's sole supported size (4x4 / 2x2 / 1x1). Single-widget
-// surfaces (Q60, locked to 2x4) short-circuit: `sizesForSurface` already
-// collapsed to the one allowed size.
+// for the surface: the widget's pickerSize when offered, else the larger of
+// the common 2x2/4x2 pair (4x2), falling back to a widget's sole supported
+// size (4x4 / 2x2 / 1x1). Single-widget surfaces (Q60, locked to 2x4)
+// short-circuit: `sizesForSurface` already collapsed to the one allowed size.
 export function pickerSizeFor(meta: AppManifest['meta'], surface?: PanelSurface, deviceTouch?: boolean, forcedGrid?: ForcedGrid, transposedTile = false): PanelWidgetSize {
   const sizes = sizesForSurface(meta, surface, deviceTouch, forcedGrid, transposedTile);
   if (surface && singleWidgetSurfaceSize(surface) && sizes.length > 0) {
     return sizes[0];
   }
+  if (meta.pickerSize && sizes.includes(meta.pickerSize)) return meta.pickerSize;
   if (sizes.includes('4x2')) return '4x2';
   if (sizes.length === 1) return sizes[0];
   // Mixed sizes without 4x2 (e.g. 2x2 + 4x4) - no current widget produces

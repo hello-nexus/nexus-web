@@ -8,8 +8,8 @@ export type RyujinUploadPhase = 'idle' | 'uploading' | 'done' | 'failed';
 
 export interface RyujinDisplayState {
   isConnected: boolean;
-  /** Which screen the service drives: the Extreme (readings, rotation) or the White Edition (stored GIF, brightness). */
-  model?: 'extreme' | 'white';
+  /** Which model the service drives: extreme (readings, rotation), white (stored GIF, brightness), ryujin2 (cooling only), or strix-lc3 (stored JPEG). */
+  model?: 'extreme' | 'white' | 'ryujin2' | 'strix-lc3';
   /** The brightness the screen last reported, else the stored setting. */
   brightness: number;
   rotation: number;

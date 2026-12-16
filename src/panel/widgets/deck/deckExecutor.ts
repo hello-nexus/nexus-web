@@ -38,11 +38,13 @@ export function hasDirectLaunchApp(action: DeckAction): boolean {
 }
 
 /** True when `action` is, or transitively contains (a sequence step, either
- * toggle branch), one of PRIVILEGED_DECK_ACTION_TYPES, or a display preset
- * (its activation route is dashboard-only, so a panel session dispatches it). */
+ * toggle branch), one of PRIVILEGED_DECK_ACTION_TYPES, a display preset
+ * (its activation route is dashboard-only, so a panel session dispatches it),
+ * a Tryx source key (the service remembers the last clip and preset), or a
+ * device setting (its write route is dashboard-only). */
 export function isPrivilegedDeckAction(action: DeckAction): boolean {
   if (PRIVILEGED_DECK_ACTION_TYPES.has(action.type)) return true;
-  if (action.type === 'nexus' && action.action.op === 'displayPreset') return true;
+  if (action.type === 'nexus' && (action.action.op === 'displayPreset' || action.action.op === 'tryxSource' || action.action.op === 'deviceSetting')) return true;
   // /shortcuts/launch only resolves listed app ids; an unlisted direct target
   // runs through the server-side dispatcher like openFile. An unloaded list
   // fails closed.
@@ -147,6 +149,10 @@ export async function executeDeckAction(action: DeckAction, location?: DeckDispa
       // POST /system/audio/play mirrors this file's naming convention - the
       // service side must confirm or correct the route/payload shape.
       await postService('/system/audio/play', { path: action.path, volume: action.volume });
+      return;
+    case 'soundpad':
+      if (action.op === 'stop') await postService('/system/soundpad/stop', {});
+      else await postService('/system/soundpad/play', { index: action.soundIndex ?? 0, path: action.path });
       return;
     case 'nexus':
       await runNexus(action.action);
@@ -299,6 +305,12 @@ async function runNexus(a: DeckNexusAction): Promise<void> {
       return;
     case 'displayPreset':
       if (a.deviceId && a.presetId) await activatePanelPreset(a.deviceId, a.presetId);
+      return;
+    // Both keep state or live data only the service has (the last clip and preset, a device's current
+    // value), so the desktop dashboard runs them in the service's executor, like a physical key.
+    case 'tryxSource':
+    case 'deviceSetting':
+      await postService('/deck/nexus-action', a);
       return;
     case 'y70Power':
       await postService('/y70/toggle', { toggle: !(a.on ?? true) });

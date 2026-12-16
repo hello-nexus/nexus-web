@@ -74,6 +74,10 @@ export interface ProcessListSectionProps {
    *  never grows the column and shifts the sparkline after it. Omit to keep
    *  the column's own default width. */
   valueMinWidth?: string;
+  /** False where selecting a row opens nothing (the exported report), so no detail chevron is promised. */
+  showChevron?: boolean;
+  /** Fixes the order and hides the sort dropdown (the exported report ranks by usage, as the chart hover does). */
+  fixedSort?: SortMode;
 }
 
 
@@ -150,6 +154,7 @@ interface ProcessRowProps {
   showPrivacy: boolean;
   selected: boolean;
   valueMinWidth?: string;
+  showChevron: boolean;
 }
 
 // A live 1Hz tick reconstructs every row's data fresh (see MonitoringPage's
@@ -174,11 +179,12 @@ function rowPropsEqual(prev: ProcessRowProps, next: ProcessRowProps): boolean {
     && prev.privacyAsOfMs === next.privacyAsOfMs
     && prev.showPrivacy === next.showPrivacy
     && prev.selected === next.selected
-    && prev.valueMinWidth === next.valueMinWidth;
+    && prev.valueMinWidth === next.valueMinWidth
+    && prev.showChevron === next.showChevron;
 }
 
 const ProcessRow = memo(function ProcessRow({
-  item, formatValue, onSelect, t, timeFormat, privacySessions, privacyAsOfMs, showPrivacy, selected, valueMinWidth,
+  item, formatValue, onSelect, t, timeFormat, privacySessions, privacyAsOfMs, showPrivacy, selected, valueMinWidth, showChevron,
 }: ProcessRowProps) {
   return (
     <div
@@ -227,7 +233,7 @@ const ProcessRow = memo(function ProcessRow({
         {formatValue(item.current)}
       </span>
       {item.secondary && <span className={styles.secondary}>{item.secondary}</span>}
-      <ChevronRight className={styles.openChevron} size={14} aria-hidden />
+      {showChevron && <ChevronRight className={styles.openChevron} size={14} aria-hidden />}
     </div>
   );
 }, rowPropsEqual);
@@ -270,12 +276,13 @@ function formatSnapshotTime(ms: number, timeFormat: TimeFormat): string {
 export function ProcessListSection({
   items, formatValue, rankResetKey = '', frozen = false, onSelectProcess,
   privacySessions = EMPTY_PRIVACY_SESSIONS, privacyAsOfMs = 0, showPrivacy = false, snapshotAtMs, onClearSnapshot,
-  selectedProcessName = null, valueMinWidth,
+  selectedProcessName = null, valueMinWidth, showChevron = true, fixedSort,
 }: ProcessListSectionProps) {
   const { t } = useTranslation();
   const { timeFormat } = useUnitPrefs();
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<SortMode>('recent');
+  const [pickedSort, setSort] = useState<SortMode>('recent');
+  const sort = fixedSort ?? pickedSort;
 
   const ranked = useStableRanking(items, sort, rankResetKey);
 
@@ -305,12 +312,14 @@ export function ProcessListSection({
           onChange={setQuery}
           placeholder={t('monitoring.history.process.searchPlaceholder')}
         />
-        <Select
-          value={sort}
-          onChange={v => setSort(v as SortMode)}
-          options={sortOptions}
-          ariaLabel={t('monitoring.history.process.sortAriaLabel')}
-        />
+        {!fixedSort && (
+          <Select
+            value={sort}
+            onChange={v => setSort(v as SortMode)}
+            options={sortOptions}
+            ariaLabel={t('monitoring.history.process.sortAriaLabel')}
+          />
+        )}
       </div>
       {snapshotAtMs != null && (
         <div className={styles.snapshotBadge}>
@@ -351,6 +360,7 @@ export function ProcessListSection({
                 showPrivacy={showPrivacy}
                 selected={item.name === selectedProcessName}
                 valueMinWidth={valueMinWidth}
+                showChevron={showChevron}
               />
             ))}
             {backgroundRows.length > 0 && (
@@ -369,6 +379,7 @@ export function ProcessListSection({
                 showPrivacy={showPrivacy}
                 selected={item.name === selectedProcessName}
                 valueMinWidth={valueMinWidth}
+                showChevron={showChevron}
               />
             ))}
           </div>

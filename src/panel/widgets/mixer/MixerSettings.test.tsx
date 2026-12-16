@@ -1,7 +1,7 @@
 // t() is uninitialised under vitest and returns the raw key, so assertions use
 // key strings for copy.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AudioMixerPreset } from '../../../api/mixer';
 import { clampPresetName, presetNameTaken } from '../../../api/mixer';
 import type { PanelConfigValue, PanelWidget } from '../../types';
@@ -12,11 +12,12 @@ const savePreset = vi.fn();
 const applyPreset = vi.fn();
 const refreshDevices = vi.fn();
 let presets: AudioMixerPreset[] = [];
+let sessions: Array<{ id: string; name: string; volume: number; muted: boolean; peak: number; active: boolean }> = [];
 
 vi.mock('../../../hooks/useAudioMixer', () => ({
   useAudioMixer: () => ({
     supported: true,
-    sessions: [],
+    sessions,
     stickyLevels: true,
     presets,
     changeVolume: vi.fn(),
@@ -42,7 +43,7 @@ vi.mock('../../../components/common/SortableList/SortableList', () => ({
     ids: string[]; onReorder: (ids: string[]) => void; ariaLabel?: string;
     renderRow: (id: string, a: unknown) => React.ReactNode;
   }) => (
-    <div>
+    <div data-testid={`list-${ariaLabel}`}>
       <button type="button" data-testid={`reverse-${ariaLabel}`} onClick={() => onReorder([...ids].reverse())} />
       {ids.map(id => (
         <div key={id}>{renderRow(id, { ref: () => {}, style: {}, attributes: {}, listeners: {}, isDragging: false, placeholderClassName: '' })}</div>
@@ -110,6 +111,7 @@ function openRename(name: string): HTMLElement {
 beforeEach(() => {
   vi.clearAllMocks();
   presets = [makePreset('p1', 'Gaming')];
+  sessions = [];
   deviceOutputs = [];
   deviceInputs = [];
 });
@@ -301,7 +303,7 @@ describe('device order', () => {
     deviceOutputs = [dev('a'), dev('b')];
     renderSettings();
     expect(screen.getByText('panel.widget.mixer.settings.outputOrder')).toBeTruthy();
-    expect(screen.getAllByLabelText(MOVE)).toHaveLength(2);
+    expect(within(screen.getByTestId('list-panel.widget.mixer.settings.outputOrder')).getAllByLabelText(MOVE)).toHaveLength(2);
     expect(screen.getByText('panel.widget.mixer.settings.orderHint')).toBeTruthy();
   });
 
@@ -325,6 +327,55 @@ describe('device order', () => {
     renderSettings();
     expect(screen.queryByText('panel.widget.mixer.settings.outputOrder')).toBeNull();
     expect(screen.queryByText('panel.widget.mixer.settings.inputOrder')).toBeNull();
-    expect(screen.queryByLabelText(MOVE)).toBeNull();
+    expect(screen.queryByTestId('list-panel.widget.mixer.settings.outputOrder')).toBeNull();
+    expect(screen.queryByTestId('list-panel.widget.mixer.settings.inputOrder')).toBeNull();
+  });
+});
+
+describe('MixerSettings sliders', () => {
+  const SLIDERS = 'list-panel.widget.mixer.settings.sliders';
+  const SHOW = 'panel.widget.mixer.aria.showSlider';
+  const app = (id: string) => ({ id, name: id, volume: 0.5, muted: false, peak: 0, active: true });
+
+  beforeEach(() => {
+    sessions = [app('game'), app('spotify')];
+  });
+
+  function rowIds(): string[] {
+    return Array.from(screen.getByTestId(SLIDERS).querySelectorAll('[class*="orderName"]')).map(n => n.textContent ?? '');
+  }
+
+  it('lists master then each app, all shown, when nothing is configured', () => {
+    renderSettings();
+    expect(rowIds()).toEqual(['panel.widget.mixer.master', 'game', 'spotify']);
+    expect(within(screen.getByTestId(SLIDERS)).getAllByLabelText(SHOW).map(s => s.getAttribute('aria-checked')))
+      .toEqual(['true', 'true', 'true']);
+  });
+
+  it('follows the saved order and puts apps it has not seen last', () => {
+    sessions = [app('game'), app('spotify'), app('discord')];
+    renderSettings({ sliderOrder: ['spotify', '@master', 'game'] });
+    expect(rowIds()).toEqual(['spotify', 'panel.widget.mixer.master', 'game', 'discord']);
+  });
+
+  it('saves a reorder and keeps saved apps that are not running', () => {
+    const onUpdate = vi.fn();
+    renderSettings({ sliderOrder: ['@master', 'game', 'gone', 'spotify'] }, onUpdate);
+    fireEvent.click(screen.getByTestId('reverse-panel.widget.mixer.settings.sliders'));
+    expect(onUpdate).toHaveBeenCalledWith({ sliderOrder: ['spotify', 'game', '@master', 'gone'] });
+  });
+
+  it('hides an app through hiddenSliders and master through showMaster', () => {
+    const onUpdate = vi.fn();
+    renderSettings({ hiddenSliders: ['spotify'] }, onUpdate);
+    const toggles = within(screen.getByTestId(SLIDERS)).getAllByLabelText(SHOW);
+    expect(toggles.map(s => s.getAttribute('aria-checked'))).toEqual(['true', 'true', 'false']);
+
+    fireEvent.click(toggles[0]);
+    expect(onUpdate).toHaveBeenCalledWith({ showMaster: false });
+    fireEvent.click(toggles[1]);
+    expect(onUpdate).toHaveBeenCalledWith({ hiddenSliders: ['spotify', 'game'] });
+    fireEvent.click(toggles[2]);
+    expect(onUpdate).toHaveBeenCalledWith({ hiddenSliders: [] });
   });
 });

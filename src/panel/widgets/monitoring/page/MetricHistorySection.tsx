@@ -17,7 +17,7 @@ import { useUnitPrefs } from '../../../../hooks/useUiSettings';
 import { useTranslation } from '../../../../lib/i18n';
 import { formatRate } from './shared';
 import { ProcessIcon } from './ProcessIcon';
-import { topAppsAtHover } from './appWindowHelpers';
+import { HOVER_TOP_APPS, topAppsAtHover } from './appWindowHelpers';
 import {
   rangeOptionsWithin,
   adaptivePercentYMax,
@@ -100,7 +100,6 @@ export interface MetricHistorySectionProps {
 // Tall enough to keep the line/area's own plot area comfortable even with
 // both ribbons present (temperature + fan speed, cpu/gpu tabs).
 const CHART_HEIGHT = 238;
-const TOOLTIP_APPS_LIMIT = 8;
 // Matches the persistent selection line's own color (TimeSeriesChart's
 // selectedT) so the overlaid app line reads as the same "highlighted on top"
 // treatment, distinct from --accent (the base metric line underneath it).
@@ -446,7 +445,7 @@ export function MetricHistorySection({
   const tooltipExtra = (hoverT: number) => {
     const topRow = tooltipRateRow?.(hoverT) ?? null;
     const fpsRow = fpsTooltipRow(hoverT);
-    const apps = appsWindow.supported && appsWindow.ready ? topAppsAtHover(appsWindow.apps, hoverT, TOOLTIP_APPS_LIMIT) : [];
+    const apps = appsWindow.supported && appsWindow.ready ? topAppsAtHover(appsWindow.apps, hoverT, HOVER_TOP_APPS) : [];
     if (!topRow && !fpsRow && apps.length === 0) return null;
     return (
       <div className={styles.tooltipCustom}>

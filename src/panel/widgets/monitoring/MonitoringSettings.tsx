@@ -3,6 +3,8 @@ import { useTranslation } from '../../../lib/i18n';
 import { useSensors } from '../../../hooks/useSensors';
 import { useSensorExtras } from '../../../hooks/useSensorExtras';
 import { useNetworkMonitor } from '../../../hooks/useNetworkMonitor';
+import { useUiSettings } from '../../../hooks/useUiSettings';
+import { Notice } from '../../../components/common/Notice/Notice';
 import type { WidgetSettingsProps } from '../types';
 import type { PanelConfigValue } from '../../types';
 import { canEditFreeText } from '../../types';
@@ -328,6 +330,7 @@ export function LabelControls({
 
 export function MonitoringSettings({ widget, surface, desktopEditor, onUpdate, selectedSlot = 0, onSelectedSlotChange }: WidgetSettingsProps) {
   const { t } = useTranslation();
+  const { settings: uiSettings } = useUiSettings();
   const sensors = useSensors(true);
   const layout = resolvedSlotLayout(widget.size, widget.config);
   const count = layout.count;
@@ -528,6 +531,11 @@ export function MonitoringSettings({ widget, surface, desktopEditor, onUpdate, s
         </SettingsSection>
 
         <SettingsSection title={t('monitoring.settings.sensors')}>
+          {!uiSettings.readRamTemperatures
+            && ((multiDevice && rowDevices.includes('memoryModule')) || (!multiDevice && microDevice === 'memoryModule'))
+            && extras.memoryModules.length === 0 && (
+            <Notice tone="info" role="status">{t('monitoring.ramTemperatures.offHint')}</Notice>
+          )}
           <div className={styles.microSensorList}>
             {microSensorNames.map((name, i) => {
               const rowDevice = rowDevices[i];
@@ -718,6 +726,9 @@ export function MonitoringSettings({ widget, surface, desktopEditor, onUpdate, s
                 ariaLabel={t('monitoring.settings.sensor')}
               />
             </div>
+            {!uiSettings.readRamTemperatures && activeConfig.device === 'memoryModule' && sensorOptions.length === 0 && (
+              <Notice tone="info" role="status">{t('monitoring.ramTemperatures.offHint')}</Notice>
+            )}
             <LabelControls
               mode={slotLabelMode}
               override={slotLabelOverride}

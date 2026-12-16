@@ -132,6 +132,18 @@ describe('appAvailableForSurface', () => {
     expect(appAvailableForSurface(APP_REGISTRY.clock.meta, 'phone', { remote: true })).toBe(true);
   });
 
+  it('keeps the clipboard widget off the phone panel but on the dashboard', () => {
+    const { meta } = APP_REGISTRY.clipboard;
+    expect(meta.localOnly).toBe(true);
+    expect(appAvailableForSurface(meta, 'phone')).toBe(false);
+    expect(appAvailableForSurface(meta, 'phone', { remote: true })).toBe(false);
+    for (const surface of ['y70', 'monitor', 'lcd-wide', 'lcd-round', 'lcd-square', 'q60'] as const) {
+      expect(appAvailableForSurface(meta, surface, { remote: false }), surface).toBe(false);
+    }
+    expect(appAvailableForSurface(meta, 'desktop', { remote: false })).toBe(true);
+    expect(getCatalogEntries().some(([type]) => type === 'clipboard')).toBe(true);
+  });
+
   it('exposes every widget on the desktop dashboard (pointer + every multi-widget size)', () => {
     // Desktop has a mouse (pointer-capable) and accepts every multi-widget
     // size, so every widget in the registry should be reachable from the
@@ -274,6 +286,11 @@ describe('pickerSizeFor', () => {
       expect(def.meta.sizes, `${type} should declare 4x2`).toContain('4x2');
       expect(pickerSizeFor(def.meta, 'y70'), `${type} on y70`).toBe('4x2');
     }
+  });
+
+  it('honors a widget\'s own pickerSize ahead of 4x2', () => {
+    expect(APP_REGISTRY.mixer.meta.sizes).toContain('4x2');
+    expect(pickerSizeFor(APP_REGISTRY.mixer.meta, 'y70')).toBe('4x4');
   });
 
   it('falls back to a sole supported size when 4x2 is unavailable', () => {

@@ -667,8 +667,14 @@ describe('UiSettingsProvider - readRamTemperatures', () => {
   };
   const base = { theme: { themeMode: 'dark', accentColor: '#2563eb', language: 'en' }, ui: {} };
 
-  it('is on when the server omits the field', async () => {
+  it('is off when the server omits the field', async () => {
     h.fetchPreferences.mockResolvedValue(base);
+    await mount();
+    expect(captured.ctx!.settings.readRamTemperatures).toBe(false);
+  });
+
+  it('hydrates true from the root preferences field', async () => {
+    h.fetchPreferences.mockResolvedValue({ ...base, readRamTemperatures: true });
     await mount();
     expect(captured.ctx!.settings.readRamTemperatures).toBe(true);
   });
@@ -684,10 +690,10 @@ describe('UiSettingsProvider - readRamTemperatures', () => {
     h.savePreferences.mockResolvedValue(undefined);
     await mount();
     vi.useFakeTimers();
-    await act(async () => { captured.ctx!.update({ readRamTemperatures: false }); });
+    await act(async () => { captured.ctx!.update({ readRamTemperatures: true }); });
     await act(async () => { await vi.advanceTimersByTimeAsync(300); });
     expect(h.savePreferences).toHaveBeenCalledTimes(1);
-    expect(h.savePreferences).toHaveBeenCalledWith({ readRamTemperatures: false });
+    expect(h.savePreferences).toHaveBeenCalledWith({ readRamTemperatures: true });
   });
 });
 

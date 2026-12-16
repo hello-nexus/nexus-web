@@ -43,7 +43,7 @@ describe('simulated screen catalog', () => {
     const krakens = SIMULATED_SCREEN_CATALOG.filter(x => x.family === 'nzxt-kraken');
     expect(krakens.length).toBeGreaterThan(0);
     for (const s of krakens) {
-      expect(s.surface, s.id).toBe('lcd-round');
+      expect(s.surface, s.id).toBe(s.id === 'kraken-2023' ? 'lcd-square' : 'lcd-round');
       expect(s.dpi, s.id).toBe(KRAKEN_PANEL_DPI);
     }
   });

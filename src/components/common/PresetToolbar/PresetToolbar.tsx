@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { RotateCcw, Pencil, Trash2, Plus, Import, AppWindow, Download, Upload, Sparkles } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { isNameTaken } from '../../../lib/nameCollision';
@@ -58,6 +58,11 @@ interface PresetToolbarProps {
    *  for a local package distinct from onImport's own source (e.g. Elgato).
    *  Omit to hide the option entirely (every existing caller). */
   onImportFile?: () => void;
+  /** Like onImportFile, but PresetToolbar owns the hidden file input and hands
+   *  the chosen File directly to the caller. */
+  onImportPresetFile?: (file: File) => void;
+  /** File accept filter for onImportPresetFile (defaults to ".nexus-preset"). */
+  importFileAccept?: string;
   /** i18n key shown when a create fails below the cap with no message from
    *  the caller (a refused write that is not the limit). Omit to fall back to
    *  the cap message. */
@@ -113,7 +118,7 @@ interface PresetToolbarProps {
 export function PresetToolbar({
   presets, activeId, presetCount, cap = PRESET_CAP,
   onLoad, onCreate, onRename, onDelete, onImport, importLabelKey, importDisabled, onImportStarters, onManageApps,
-  onExport, onImportFile, createFailedKey,
+  onExport, onImportFile, onImportPresetFile, importFileAccept = '.nexus-preset', createFailedKey,
   showHistory = true, canUndo = false, canRedo = false, onReset, onUndo, onRedo,
   translationPrefix = 'lighting.layoutPresets',
   resetLabelKey, resetConfirmKey,
@@ -133,6 +138,8 @@ export function PresetToolbar({
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [lastAttemptedValue, setLastAttemptedValue] = useState('');
+  const importFileInputRef = useRef<HTMLInputElement>(null);
+  const hasImportFile = !!onImportFile || !!onImportPresetFile;
 
   const activePreset = presets.find(p => p.id === activeId) ?? null;
   const atCap = presetCount >= cap;
@@ -159,7 +166,7 @@ export function PresetToolbar({
     ...(allowCreateRename ? [{ value: '__create__', label: t(key('newOption')), className: styles.createOption, disabled: atCap, icon: <Plus size={14} /> }] : []),
     ...(onImport ? [{ value: '__import__', label: t(importKey), className: styles.createOption, disabled: atCap || !!importDisabled, icon: <Import size={14} /> }] : []),
     ...(onImportStarters ? [{ value: '__importStarters__', label: t(key('importStartersOption')), className: styles.createOption, disabled: atCap, icon: <Sparkles size={14} /> }] : []),
-    ...(onImportFile ? [{ value: '__importFile__', label: t(key('importFileOption')), className: styles.createOption, disabled: atCap, icon: <Upload size={14} /> }] : []),
+    ...(hasImportFile ? [{ value: '__importFile__', label: t(key('importFileOption')), className: styles.createOption, disabled: atCap, icon: <Upload size={14} /> }] : []),
   ];
 
   const selectOptions = [
@@ -189,7 +196,14 @@ export function PresetToolbar({
     if (value === '__apps__') { onManageApps?.(); return; }
     if (value === '__export__') { if (activeId) onExport?.(activeId); return; }
     if (value === '__delete__') { setDeleteConfirmOpen(true); return; }
-    if (value === '__importFile__') { onImportFile?.(); return; }
+    if (value === '__importFile__') {
+      if (onImportFile) {
+        onImportFile();
+      } else if (onImportPresetFile) {
+        importFileInputRef.current?.click();
+      }
+      return;
+    }
   };
 
   const createValidate = (v: string): string | null => {
@@ -231,8 +245,23 @@ export function PresetToolbar({
 
   const canDuplicate = promptMode === 'create' && !!activePreset && !activeBuiltinId;
 
+  const handlePresetFileSelected = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) onImportPresetFile?.(file);
+  };
+
   return (
     <div className={rail ? `${styles.toolbar} ${styles.toolbarRail}` : styles.toolbar}>
+      {onImportPresetFile && (
+        <input
+          ref={importFileInputRef}
+          type="file"
+          accept={importFileAccept}
+          style={{ display: 'none' }}
+          onChange={handlePresetFileSelected}
+        />
+      )}
       <Select
         value={activeBuiltinId ? `${BUILTIN_PREFIX}${activeBuiltinId}` : (activeId ?? '')}
         onChange={handleSelectChange}

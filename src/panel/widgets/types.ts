@@ -124,12 +124,16 @@ export interface AppMetadata {
   defaultSize: PanelWidgetSize;
   /** The sizes offered on panels that hold several widgets, when fewer than `sizes`; a single-widget panel keeps its own. */
   gridSizes?: PanelWidgetSize[];
+  /** Size the add-widget picker inserts at when the surface offers it, ahead of the catalog's browse size. */
+  pickerSize?: PanelWidgetSize;
   /**
    * Opts the widget into freeform resizing in the panel editor: beyond `sizes` it may take
    * any span from the freeform minimum side up that the device grid holds. Its content must lay out at any span.
    * Built-ins set it in their meta; an SDK app sets it with `"freeform": true` in its manifest.
    */
   freeform?: boolean;
+  /** With `freeform`: a stored span outside `sizes` whose sides are not both at least this keeps no span and snaps to the nearest declared size. Unset: any span is kept. */
+  freeformMinSide?: number;
   // When false, the app is hidden from the Add-a-Widget picker: it can't be
   // newly added, but already-placed instances keep rendering (lookupApp and the
   // layout reconciler ignore this flag). Defaults to listed. SDK apps derive it

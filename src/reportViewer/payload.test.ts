@@ -5,7 +5,29 @@ import { VIEWER_STRING_KEYS } from './payload';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 // Read only by the range-preset picker, which the report's session window never renders.
-const RANGE_CONTROL_KEYS = ['monitoring.history.rangeAriaLabel'];
+const RANGE_CONTROL_KEYS = [
+  'monitoring.history.rangeAriaLabel',
+  // The process list's live-only parts: the frozen notice, privacy icons and the Unsigned badge.
+  'monitoring.history.process.frozenNotice',
+  // The sort dropdown is hidden in the report.
+  'monitoring.history.process.sortAriaLabel',
+  'monitoring.history.process.sortName',
+  'monitoring.history.process.sortRecent',
+  'monitoring.history.process.sortUsage',
+  'monitoring.privacy.icon.screen',
+  'monitoring.privacy.since',
+  'monitoring.privacy.until',
+  'monitoring.processDetail.info.unsigned',
+  // The detail card's rows the report never carries data for: file facts, dates and the copy buttons.
+  'monitoring.processDetail.copied',
+  'monitoring.processDetail.copy',
+  'monitoring.processDetail.info.path',
+  'monitoring.processDetail.info.sha256',
+  'monitoring.processDetail.info.created',
+  'monitoring.processDetail.info.modified',
+  'monitoring.processDetail.info.started',
+  'monitoring.processDetail.info.firstSeen',
+];
 const keysIn = (source: string) => [...source.matchAll(/\bt\(\s*['"]([a-zA-Z0-9_.]+)['"]/g)].map(m => m[1]);
 
 describe('VIEWER_STRING_KEYS', () => {
@@ -13,12 +35,15 @@ describe('VIEWER_STRING_KEYS', () => {
     const sources = [
       '../components/common/TimeSeriesChart/TimeSeriesChart.tsx',
       '../components/common/Tabs/Tabs.tsx',
+      '../components/common/SearchInput/SearchInput.tsx',
       '../components/common/HoverTooltip/HoverTooltip.tsx',
       './ReportViewer.tsx',
       '../panel/widgets/frames/ReportChart.tsx',
       '../panel/widgets/frames/reportSummary.ts',
       '../panel/widgets/frames/SessionCaptureBody.tsx',
       '../panel/widgets/monitoring/page/MetricHistorySection.tsx',
+      '../panel/widgets/monitoring/page/ProcessListSection.tsx',
+      '../panel/widgets/monitoring/page/ProcessDetailView.tsx',
       '../panel/widgets/monitoring/page/appWindowHelpers.ts',
       '../panel/widgets/monitoring/page/metricHistoryHelpers.ts',
     ];

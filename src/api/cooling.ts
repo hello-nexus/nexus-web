@@ -1,6 +1,7 @@
 // Cooling API wrapper - authenticated fetch/post to the local service.
 
 import { authFetchWithStatus, fetchService, postService, putService, deleteService } from './service';
+import { exportPresetFile, importPresetFile } from './presetTransfer';
 import { type DeviceGroup } from '../lib/deviceGroups';
 
 // ── Types ──
@@ -293,6 +294,12 @@ export const setActiveCoolingPreset = (id: string | null) =>
 
 export const activateCoolingPreset = (id: string) =>
   postService('/cooling/presets/' + encodeURIComponent(id) + '/activate', {});
+
+export const exportCoolingPreset = (id: string, name: string) =>
+  exportPresetFile('/cooling/presets/' + encodeURIComponent(id) + '/export', name);
+
+export const importCoolingPreset = (file: File) =>
+  importPresetFile<{ preset: CoolingPreset | null; activeId: string | null }>('/cooling/presets/import', file);
 
 // ----- CPU thermal guard + auto-heal -----
 

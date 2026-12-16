@@ -34,6 +34,7 @@ import {
 import { findWidgetById } from '../../../panel/engine/panelLayoutHelpers';
 import { takePanelEditorTarget, type PanelEditorTarget } from '../../../panel/engine/panelEditorLink';
 import { resolveWidgetsLocked } from '../../../panel/engine/widgetLock';
+import { fitToSpaceActive, panelFitToSpaceAvailable } from '../../../panel/engine/fitToSpace';
 import { recordWidgetSizeOf } from '../../../panel/engine/recordWidgetSize';
 import { percentAtTrackIndex, stopForWidgetSize, trackIndexOfPercent, widgetSizeStops as widgetSizeStops_, widgetSizeTrackStops } from '../../../panel/engine/widgetSizeStops';
 import { monitorGridCapacity, recordCanvasOf } from '../../../panel/engine/recordCanvas';
@@ -1661,6 +1662,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
 
   const showQseriesUnresponsive = showDisconnected
     && !!qseriesLinkState?.usbPresent && !qseriesLinkState.adbOnline && !qseriesLinkState.hostRebootPending;
+  const qseriesUnauthorized = showQseriesUnresponsive && !!qseriesLinkState?.adbUnauthorized;
   const showQseriesNeedsHostReboot = showDisconnected
     && !!qseriesLinkState?.usbPresent && !qseriesLinkState.adbOnline && qseriesLinkState.hostRebootPending;
 
@@ -1713,8 +1715,8 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
       ) : showQseriesUnresponsive ? (
         <EmptyState
           icon={<Unplug size={48} />}
-          title={t('devices.qseries.unresponsive.title')}
-          hint={t('devices.qseries.unresponsive.hint')}
+          title={t(qseriesUnauthorized ? 'devices.qseries.unauthorized.title' : 'devices.qseries.unresponsive.title')}
+          hint={t(qseriesUnauthorized ? 'devices.qseries.unauthorized.hint' : 'devices.qseries.unresponsive.hint')}
           action={
             <div className={styles.emptyActions}>
               <Button type="button" tone="accent" loading={repairingQseriesLink} onClick={() => { void repairQseriesLinkNow(); }}>
@@ -1770,6 +1772,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                 themeMode={desktopResolvedThemeMode}
                 themeStyle={panelPreviewThemeStyle}
                 skinAttrs={panelPreviewSkinAttrs}
+                fitToSpace={fitToSpaceActive(surface, theme.fitToSpace)}
                 docked={dockPreview}
                 onBack={() => setConfiguringWidgetId(null)}
                 onUpdate={handleUpdateWidgetConfig}
@@ -1885,6 +1888,7 @@ export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSecti
                             onWidgetOpacityPreview={panelTheme.previewWidgetOpacity}
                             onWidgetOpacityCommit={panelTheme.commitWidgetOpacity}
                             onWidgetLabelsCommit={panelTheme.commitWidgetLabels}
+                            onFitToSpaceCommit={panelFitToSpaceAvailable(surface) ? panelTheme.commitFitToSpace : undefined}
                             onWidgetPaddingPreview={panelTheme.previewWidgetPadding}
                             onWidgetPaddingCommit={panelTheme.commitWidgetPadding}
                             onTextColorModeCommit={panelTheme.commitTextColorMode}
@@ -2604,6 +2608,8 @@ interface InlineWidgetSettingsProps {
   forcedGrid?: ForcedGrid;
   transposedTile?: boolean;
   themeMode?: 'dark' | 'light';
+  // The panel's Fit to space, so the preview tile is sized like the live one.
+  fitToSpace?: boolean;
   // Panel accent vars injected onto the preview root so the widget preview
   // highlights in the panel's accent, not the desktop chrome's.
   themeStyle?: CSSProperties;
@@ -2624,7 +2630,7 @@ interface InlineWidgetSettingsProps {
   onSectionNavigate?: (section: string) => void;
 }
 
-function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, transposedTile = false, themeMode = 'dark', themeStyle, skinAttrs, docked, onBack, onUpdate, onResize, onRemove, initialDeckKey, immersiveOnLoadAvailable = false, immersiveOnLoad = false, onImmersiveOnLoadChange, onSectionNavigate }: InlineWidgetSettingsProps) {
+function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, transposedTile = false, themeMode = 'dark', themeStyle, skinAttrs, fitToSpace = false, docked, onBack, onUpdate, onResize, onRemove, initialDeckKey, immersiveOnLoadAvailable = false, immersiveOnLoad = false, onImmersiveOnLoadChange, onSectionNavigate }: InlineWidgetSettingsProps) {
   const { t } = useTranslation();
   const def = lookupApp(widget.type);
   const widgetLabel = def ? (t(def.meta.i18nKey) || widget.type) : widget.type;
@@ -2722,6 +2728,7 @@ function InlineWidgetSettings({ widget, surface, deviceTouch, forcedGrid, transp
                 className={`panel-root ${usesSlotSelection ? styles.inlineSettingsPreviewRootInteractive : styles.inlineSettingsPreviewRoot}`}
                 {...skinAttrs}
                 data-theme={themeMode}
+                data-fit-to-space={fitToSpace ? 'true' : undefined}
                 style={{ ...themeStyle, width: previewW, height: previewH, ...(fit.scale < 1 ? { transform: `scale(${fit.scale})`, transformOrigin: 'top left' } : {}) }}
               >
                 <div className={`panel-card ${styles.inlineSettingsPreviewCard}`} data-size={widget.size} data-widget-type={widget.type}>

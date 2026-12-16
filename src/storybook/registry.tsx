@@ -113,6 +113,8 @@ import { SurfaceStyles } from './SurfaceStyles';
 import { MicroBar } from '../panel/widgets/monitoring/MicroBar';
 import { GaugeTrack } from '../panel/widgets/monitoring/gauges/GaugeTrack';
 import { GaugeValue } from '../panel/widgets/monitoring/gauges/GaugeValue';
+import { ClipboardRow } from '../panel/widgets/clipboard/ClipboardRow';
+import { CLIPBOARD_PREVIEW_THUMBNAIL, clipboardPreview } from '../panel/widgets/clipboard/clipboardPreviewData';
 import { pairingPreviewQr } from '../components/common/PairingQr/pairingPreviewData';
 import { PanelThemeSettings, type PanelThemeSettingsState } from '../panel/editor/PanelThemeSettings';
 import { DEFAULT_PANEL_SLIDESHOW_INTERVAL } from '../panel/background/panelBackground';
@@ -1455,6 +1457,29 @@ function PreviewRailSearch() {
   );
 }
 
+function PreviewClipboardRow() {
+  const [nowMs] = useState(() => Date.now());
+  const items = clipboardPreview(nowMs).items;
+  const statuses = ['idle', 'copied', 'failed', 'idle', 'idle', 'idle'] as const;
+  return (
+    <ul style={{ width: 360, margin: 0, padding: 0, color: 'var(--text)' }}>
+      {items.map((item, n) => (
+        <ClipboardRow
+          key={item.id}
+          item={item}
+          nowMs={nowMs}
+          status={statuses[n]}
+          onCopy={() => {}}
+          onRemove={() => {}}
+          compact={n >= 3}
+          loadThumbnail={false}
+          thumbnailSrc={item.kind === 'image' ? CLIPBOARD_PREVIEW_THUMBNAIL : undefined}
+        />
+      ))}
+    </ul>
+  );
+}
+
 function PreviewToggle() {
   const [on, setOn] = useState(true);
   return <Toggle checked={on} onChange={setOn} ariaLabel="Sample toggle" />;
@@ -2164,7 +2189,7 @@ function PreviewPanelThemeSettings() {
     backgroundMediaOrder: [],
     backgroundFrost: 0,
     immersiveBackdrop: true,
-    widgetOpacity: 1, widgetLabels: true, widgetPadding: 50, textColorMode: 'adaptive', textColor: '', font: null, skin: null, skinOverrides: {},
+    widgetOpacity: 1, widgetLabels: true, fitToSpace: false, widgetPadding: 50, textColorMode: 'adaptive', textColor: '', font: null, skin: null, skinOverrides: {},
     gaugeGradient: [...DEFAULT_GAUGE_GRADIENT],
   });
   const set = (patch: Partial<PanelThemeSettingsState>) => setTheme(t => ({ ...t, ...patch }));
@@ -4129,6 +4154,17 @@ export const REGISTRY: StorybookEntry[] = [
     filePath: 'src/components/views/DevicePage/CorsairDevicePage.tsx',
     description: 'Device settings page for the Corsair iCUE LINK Hub. Shows auto-detected connected devices (channel position badge, name, LED count, live RPM, live temperature) and navigation hints to the Cooling and Lighting pages.',
     notes: 'No live preview - requires a running service with a connected Corsair iCUE LINK Hub.',
+  },
+  {
+    name: 'ClipboardRow', category: 'panel-kit',
+    filePath: 'src/panel/widgets/clipboard/ClipboardRow.tsx',
+    description: 'One clipboard-history row: kind icon or image thumbnail, one-line text preview, file names (first name plus a count), relative time and a small remove button (the narrow-tile rows, the last three here, drop it and the time and let Copied or Copy failed replace the preview). Tapping the row copies it; the time slot swaps to Copied or Copy failed without moving the row. An unavailable item (missing files, oversize image) is dimmed, not tappable, and says why. The widget holds three rows at 2x2 and 4x2, six at 4x4 and about one and a half rows per grid row beyond that, up to ten. The list shows every state: idle, copied, failed, an image, files, and both unavailable reasons.', Preview: PreviewClipboardRow,
+  },
+  {
+    name: 'ClipboardSettings', category: 'panel-kit',
+    filePath: 'src/panel/widgets/clipboard/ClipboardSettings.tsx',
+    description: 'Edit section of the Clipboard widget: the Save history switch (pauses or resumes recording) and a Clear all button, both shown on the standard settings rows. They moved out of the widget body so the tile body stays a plain list.',
+    notes: 'No live preview - reads and changes the PC clipboard history through the service.',
   },
   {
     name: 'HomeAssistantWidget', category: 'panel-kit',

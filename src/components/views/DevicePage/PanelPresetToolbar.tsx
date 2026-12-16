@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PresetToolbar } from '../../common/PresetToolbar/PresetToolbar';
+import { useToastSafe } from '../../common/Toast/Toast';
 import { PresetAppsModal } from '../../../panel/widgets/lighting/page/PresetAppsModal';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { useTranslation } from '../../../lib/i18n';
+import { presetImportErrorKey } from '../../../api/presetTransfer';
 import {
   activatePanelPreset,
   createPanelPreset,
   deletePanelPreset,
+  exportPanelPreset,
   fetchPanelPresets,
+  importPanelPreset,
   renamePanelPreset,
   setPanelPresetApps,
   type PanelPreset,
@@ -24,6 +28,7 @@ interface PanelPresetToolbarProps {
  *  whose focus loads a preset. */
 export function PanelPresetToolbar({ deviceId, history }: PanelPresetToolbarProps) {
   const { t } = useTranslation();
+  const toast = useToastSafe();
   const [state, setState] = useState<PanelPresetsResponse>({ presets: [], activeId: null });
   const [appsTarget, setAppsTarget] = useState<PanelPreset | null>(null);
 
@@ -80,6 +85,20 @@ export function PanelPresetToolbar({ deviceId, history }: PanelPresetToolbarProp
         onManageApps={() => {
           const preset = state.presets.find(p => p.id === state.activeId);
           if (preset) setAppsTarget(preset);
+        }}
+        onExport={id => {
+          const preset = state.presets.find(p => p.id === id);
+          void exportPanelPreset(deviceId, id, preset?.name ?? id);
+        }}
+        onImportPresetFile={file => {
+          void importPanelPreset(deviceId, file).then(res => {
+            if (res.kind === 'ok') {
+              history?.onReplaced();
+              apply(res.data);
+            } else {
+              toast.push({ title: t(presetImportErrorKey(res.code)) });
+            }
+          });
         }}
       />
       {appsTarget && (
