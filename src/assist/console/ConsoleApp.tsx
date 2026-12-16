@@ -238,8 +238,12 @@ export function ConsoleApp({
     unmountDashboard,
   ]);
 
+  // startBootstrap changes with the language, which the mirrored customer UI state can switch mid-session; the session must not restart.
+  const startBootstrapRef = useRef(startBootstrap);
+  startBootstrapRef.current = startBootstrap;
+
   useEffect(() => {
-    void startBootstrap();
+    void startBootstrapRef.current();
     const handlePageHide = () => {
       unmountDashboard();
       sessionRef.current?.teardown('tab_closed');
@@ -255,7 +259,7 @@ export function ConsoleApp({
       sessionRef.current = null;
       disposeConsoleKey();
     };
-  }, [disposeConsoleKey, startBootstrap, unmountDashboard]);
+  }, [disposeConsoleKey, unmountDashboard]);
 
   // Poll bind status at >= 1s intervals until ready, then redeem and verify.
   useEffect(() => {
