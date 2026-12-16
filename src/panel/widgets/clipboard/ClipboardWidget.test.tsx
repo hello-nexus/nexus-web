@@ -163,6 +163,11 @@ describe('ClipboardWidget', () => {
     expect(screen.queryByText('panel.widget.clipboard.clear')).toBeNull();
   });
 
+  it('keeps the status line empty while recording', async () => {
+    await renderWidget(payload([textItem], { paused: false }));
+    expect(screen.queryByText('panel.widget.clipboard.pausedNote')).toBeNull();
+  });
+
   it('notes a paused history in the body', async () => {
     await renderWidget(payload([textItem], { paused: true }));
     expect(screen.getByText('panel.widget.clipboard.pausedNote')).toBeTruthy();

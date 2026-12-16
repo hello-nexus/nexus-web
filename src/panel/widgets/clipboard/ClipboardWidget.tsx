@@ -108,7 +108,7 @@ export function ClipboardWidget({ widget }: WidgetProps) {
         <div className={styles.status}>
           {actionFailed
             ? <InlineError>{t('panel.widget.clipboard.actionFailed')}</InlineError>
-            : t('panel.widget.clipboard.pausedNote')}
+            : payload.paused && t('panel.widget.clipboard.pausedNote')}
         </div>
       )}
       {items.length === 0 ? (
