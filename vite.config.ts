@@ -125,7 +125,15 @@ function assistSriAndManifestPlugin(): Plugin {
     name: 'nexus-assist-sri-and-manifest',
     apply: 'build',
     transformIndexHtml(html, ctx) {
-      if (!ctx.filename.replace(/\\/g, '/').endsWith('src/assist/console/index.html')) {
+      const normalizedPath = ctx.filename.replace(/\\/g, '/')
+      if (normalizedPath.endsWith('src/assist/rep/index.html')) {
+        const connectSources = ["'self'", apiOrigin]
+        return html.replace(
+          /connect-src\s+[^;]+;/,
+          `connect-src ${connectSources.join(' ')};`,
+        )
+      }
+      if (!normalizedPath.endsWith('src/assist/console/index.html')) {
         return html
       }
       const connectSources = ["'self'", apiOrigin]

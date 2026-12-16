@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '../../components/common/Button/Button';
 import { Notice } from '../../components/common/Notice/Notice';
 import { TextInput } from '../../components/common/TextInput/TextInput';
@@ -270,12 +270,15 @@ export function DevicesAdminTab({ api }: { api: RepApiClient }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
 
   const loadDevices = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
     try {
       const list = await api.listDevices(filter === 'all' ? undefined : filter);
+      if (seq !== loadSeqRef.current) return;
       setDevices(list);
       const presentIds = new Set(list.map((d) => d.id));
       const missingConflictIds = Array.from(
@@ -289,6 +292,7 @@ export function DevicesAdminTab({ api }: { api: RepApiClient }) {
         const fetched = await Promise.all(
           missingConflictIds.map((id) => api.getDevice(id).catch(() => null)),
         );
+        if (seq !== loadSeqRef.current) return;
         const resolved: Record<string, AssistDevice> = {};
         for (const item of fetched) {
           if (item) resolved[item.id] = item;
@@ -298,9 +302,13 @@ export function DevicesAdminTab({ api }: { api: RepApiClient }) {
         setConflictTargets({});
       }
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
+      setConflictTargets({});
       setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [api, filter, t]);
 
@@ -382,16 +390,17 @@ export function DevicesAdminTab({ api }: { api: RepApiClient }) {
               const conflictTarget = dev.conflictWithDeviceId
                 ? deviceById.get(dev.conflictWithDeviceId)
                 : undefined;
+              const formattedModel = sanitizeDisplayText(
+                [dev.smbiosManufacturer, dev.smbiosModel].filter(Boolean).join(' '),
+                120,
+              );
               const proofText =
                 dev.proofLevel >= 3 && dev.serialProof === 'attested'
                   ? t('assist.pcProof.attestedWithModel', {
-                      model: sanitizeDisplayText(dev.smbiosModel, 80),
+                      model: formattedModel,
                     })
                   : t('assist.pcProof.selfReportedWithModel', {
-                      model: sanitizeDisplayText(
-                        [dev.smbiosManufacturer, dev.smbiosModel].filter(Boolean).join(' '),
-                        120,
-                      ),
+                      model: formattedModel,
                     });
 
               return (

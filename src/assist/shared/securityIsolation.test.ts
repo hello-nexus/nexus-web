@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { execFileSync } from 'child_process';
 import { createHash } from 'crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
 import { createServer, request as httpRequest, type Server } from 'http';
@@ -255,16 +256,23 @@ describe('server.js host isolation, full assist security headers, M2 exact conne
 });
 
 describe('Built assist HTML SRI verification (H4)', () => {
-  it('verifies every script and stylesheet in built assist HTML entries has matching sha384 integrity', () => {
-    const entries = [
-      join(DIST_DIR, 'src', 'assist', 'rep', 'index.html'),
-      join(DIST_DIR, 'src', 'assist', 'console', 'index.html'),
-    ];
-    const builtExists = entries.every((p) => existsSync(p));
-    if (!builtExists) {
-      // Built dist is checked after `npm run build`.
-      return;
-    }
+  it(
+    'verifies every script and stylesheet in built assist HTML entries has matching sha384 integrity',
+    () => {
+      const entries = [
+        join(DIST_DIR, 'src', 'assist', 'rep', 'index.html'),
+        join(DIST_DIR, 'src', 'assist', 'console', 'index.html'),
+      ];
+      if (!entries.every((p) => existsSync(p))) {
+        const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+        execFileSync(npmBin, ['run', 'build'], {
+          cwd: ROOT_DIR,
+          stdio: 'pipe',
+        });
+      }
+      for (const p of entries) {
+        expect(existsSync(p), `built assist HTML missing: ${p}`).toBe(true);
+      }
 
     for (const htmlPath of entries) {
       const html = readFileSync(htmlPath, 'utf8');
@@ -283,6 +291,8 @@ describe('Built assist HTML SRI verification (H4)', () => {
         const actualHash = `sha384-${createHash('sha384').update(readFileSync(assetPath)).digest('base64')}`;
         expect(integrityMatch![1], `SRI mismatch for ${assetUrl}`).toBe(actualHash);
       }
-    }
-  });
+      }
+    },
+    120_000,
+  );
 });

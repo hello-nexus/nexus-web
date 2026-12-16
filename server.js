@@ -180,7 +180,9 @@ export function createApp(options = {}) {
       res.sendFile(entryFile, { root: distDir }, (err) => {
         if (err && !res.headersSent) {
           setAssistSecurityHeaders(res, csp);
-          res.status(err.statusCode || 500).type('text/plain').send('Not Found');
+          const status = err.statusCode || 500;
+          const body = status === 404 ? 'Not Found' : 'Internal Server Error';
+          res.status(status).type('text/plain').send(body);
         }
       });
       return;
@@ -190,7 +192,9 @@ export function createApp(options = {}) {
       res.sendFile(req.path.slice(1), { root: distDir }, (err) => {
         if (err && !res.headersSent) {
           setAssistSecurityHeaders(res, csp);
-          res.status(err.statusCode || 404).type('text/plain').send('Not Found');
+          const status = err.statusCode || 404;
+          const body = status === 404 ? 'Not Found' : 'Internal Server Error';
+          res.status(status).type('text/plain').send(body);
         }
       });
       return;
