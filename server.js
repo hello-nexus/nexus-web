@@ -165,12 +165,51 @@ app.get(['/login', '/register', '/recover', '/account', '/u', '/u/:username'], (
 // /download*, .well-known) keeps serving identically on all hosts:
 // relay-paired phones hold session tokens under the hellonexus.com origin,
 // QR codes and account emails embed hellonexus.com URLs.
+const ASSIST_REP_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.hellonexus.com; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none';";
+
+const ASSIST_CONSOLE_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.hellonexus.com wss:; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none';";
+
+function hostOf(req) {
+  return String(req.headers.host || '').split(':')[0].toLowerCase();
+}
+
 function isMySystemHost(req) {
-  const host = String(req.headers.host || '').split(':')[0].toLowerCase();
+  const host = hostOf(req);
   return host === 'my.hellonexus.com' || host === 'my.localhost';
 }
 
+function isAssistRepHost(req) {
+  const host = hostOf(req);
+  return host === 'assist.hellonexus.com' || host === 'assist.localhost';
+}
+
+function isAssistConsoleHost(req) {
+  const host = hostOf(req);
+  return host === 'console.assist.hellonexus.com' || host === 'console.assist.localhost';
+}
+
+function setAssistSecurityHeaders(res, csp) {
+  res.setHeader('Content-Security-Policy', csp);
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Cache-Control', 'no-store');
+}
+
 app.get('/', (req, res) => {
+  if (isAssistRepHost(req)) {
+    setAssistSecurityHeaders(res, ASSIST_REP_CSP);
+    res.sendFile(join('src', 'assist', 'rep', 'index.html'), { root: join(__dirname, 'dist') });
+    return;
+  }
+  if (isAssistConsoleHost(req)) {
+    setAssistSecurityHeaders(res, ASSIST_CONSOLE_CSP);
+    res.sendFile(join('src', 'assist', 'console', 'index.html'), { root: join(__dirname, 'dist') });
+    return;
+  }
   res.set('Cache-Control', 'no-cache');
   const file = isMySystemHost(req) ? 'index.html' : join('site', 'index.html');
   res.sendFile(file, { root: join(__dirname, 'dist') });
@@ -223,7 +262,17 @@ app.use(express.static(join(__dirname, 'dist'), {
 // file exists. The SPA catchall was returning 404 for every deep link
 // (e.g. /my-computer/devices) without it. The shell must revalidate (see
 // above) so a stale index.html never points at purged asset hashes.
-app.get('/{*path}', (_req, res) => {
+app.get('/{*path}', (req, res) => {
+  if (isAssistRepHost(req)) {
+    setAssistSecurityHeaders(res, ASSIST_REP_CSP);
+    res.sendFile(join('src', 'assist', 'rep', 'index.html'), { root: join(__dirname, 'dist') });
+    return;
+  }
+  if (isAssistConsoleHost(req)) {
+    setAssistSecurityHeaders(res, ASSIST_CONSOLE_CSP);
+    res.sendFile(join('src', 'assist', 'console', 'index.html'), { root: join(__dirname, 'dist') });
+    return;
+  }
   res.set('Cache-Control', 'no-cache');
   res.sendFile('index.html', { root: join(__dirname, 'dist') });
 });

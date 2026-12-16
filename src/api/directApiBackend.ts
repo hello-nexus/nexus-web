@@ -224,6 +224,11 @@ async function getAccessToken(): Promise<string | null> {
   return refreshAccessToken();
 }
 
+/** Exposes the in-memory Nexus account access token for assist.hellonexus.com API calls. */
+export function getDirectAccessToken(): Promise<string | null> {
+  return getAccessToken();
+}
+
 function refreshAccessToken(): Promise<string | null> {
   if (!refreshInFlight) {
     // Tabs share one session cookie and the api rotates it per refresh, so refreshes from several tabs at once would race

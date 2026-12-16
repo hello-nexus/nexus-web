@@ -1,0 +1,214 @@
+@use '../../styles/text' as *;
+
+.shell {
+  min-height: 100vh;
+  background: var(--backdrop-base);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  padding: 24px;
+}
+
+.container {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  border-bottom: var(--border-width) solid var(--border);
+}
+
+.headerTitle {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.title {
+  @include text-heading;
+  margin: 0;
+}
+
+.subtitle {
+  @include text-body;
+  margin: 0;
+  color: var(--text-dim);
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.card {
+  background: var(--surface);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sectionTitle {
+  @include text-heading;
+  margin: 0;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fieldLabel {
+  @include text-label;
+  color: var(--text-dim);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.confirmBox {
+  background: var(--bg);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tabCode {
+  @include text-display;
+  font-family: var(--font-mono);
+}
+
+.mono {
+  @include text-body;
+  font-family: var(--font-mono);
+  word-break: break-all;
+}
+
+.metaGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.metaItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.metaLabel {
+  @include text-label;
+  color: var(--text-dim);
+}
+
+.metaValue {
+  @include text-body;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.listItem {
+  background: var(--bg);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.listItemHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.badge {
+  @include text-label;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: var(--border-width) solid var(--border);
+}
+
+.badgeWarn {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.badgeDanger {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
+.badgeOk {
+  color: var(--good);
+  border-color: var(--good);
+}
+
+.conflictBox {
+  border: var(--border-width) solid var(--warn);
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.select {
+  @include text-body;
+  background: var(--bg);
+  color: var(--text);
+  border: var(--border-width) solid var(--control-border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.authWrap {
+  max-width: 440px;
+  width: 100%;
+  margin: 40px auto;
+}
+
+.empty {
+  @include text-body;
+  margin: 0;
+  color: var(--text-dim);
+}

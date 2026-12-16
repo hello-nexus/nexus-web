@@ -110,6 +110,8 @@ export default defineConfig({
         : {
             app: resolve(__dirname, 'index.html'),
             site: resolve(__dirname, 'site/index.html'),
+            assistRep: resolve(__dirname, 'src/assist/rep/index.html'),
+            assistConsole: resolve(__dirname, 'src/assist/console/index.html'),
           },
     },
   },
