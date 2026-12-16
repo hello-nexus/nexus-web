@@ -19,15 +19,16 @@ function parseExactHttpsOrigin(raw) {
   }
 }
 
-function parseExactHttpOrigin(raw) {
+// Lab and dev override: https, or http only on an explicit localhost host.
+function parseFrameOrigin(raw) {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return null;
   try {
     const u = new URL(trimmed);
-    if ((u.protocol !== 'https:' && u.protocol !== 'http:') || !u.hostname || u.username || u.password) {
-      return null;
-    }
-    return u.origin;
+    if (!u.hostname || u.username || u.password) return null;
+    const local = u.hostname === 'localhost' || u.hostname.endsWith('.localhost');
+    if (u.protocol === 'https:' || (u.protocol === 'http:' && local)) return u.origin;
+    return null;
   } catch {
     return null;
   }
@@ -185,24 +186,11 @@ function isAssistConsoleHost(req) {
   return host === 'console.assist.hellonexus.com' || host === 'console.assist.localhost';
 }
 
-// The rep page embeds the console origin in a frame (it hosts the customer
-// code field, so the secret digits never reach the rep origin). Each side
-// names the other exactly: the console may be framed only by the rep origin,
-// and the rep page may frame only the console origin. Everything else keeps
-// frame-ancestors 'none' plus X-Frame-Options DENY.
-function assistPeerOrigins(req, overrides) {
-  const host = String(req.headers.host || '').toLowerCase();
-  const fwd = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
-  const proto = fwd === 'https' || fwd === 'http' ? fwd : req.protocol;
-  const hostOk = /^[a-z0-9.-]+(:\d{1,5})?$/.test(host);
-  const onConsole = host.startsWith('console.');
-  const derivedRep = hostOk ? `${proto}://${onConsole ? host.slice('console.'.length) : host}` : null;
-  const derivedConsole = hostOk ? `${proto}://${onConsole ? host : `console.${host}`}` : null;
-  return {
-    repOrigin: overrides.repOrigin ?? derivedRep,
-    consoleOrigin: overrides.consoleOrigin ?? derivedConsole,
-  };
-}
+// Frame policy: the console may be framed only by the rep origin, and the rep
+// page may frame only the console origin. Both are fixed values, never read
+// from request headers.
+const ASSIST_REP_ORIGIN_DEFAULT = 'https://assist.hellonexus.com';
+const ASSIST_CONSOLE_ORIGIN_DEFAULT = 'https://console.assist.hellonexus.com';
 
 function setAssistSecurityHeaders(res, csp) {
   res.setHeader('Content-Security-Policy', csp);
@@ -235,15 +223,13 @@ export function createApp(options = {}) {
         ? manifest.relayOrigins
         : ['wss://relay.hellonexus.com'];
 
-  const peerOverrides = {
-    repOrigin: parseExactHttpOrigin(options.repOrigin ?? process.env.ASSIST_REP_ORIGIN),
-    consoleOrigin: parseExactHttpOrigin(options.consoleOrigin ?? process.env.ASSIST_CONSOLE_ORIGIN),
-  };
-  const assistRepCspFor = (req) => {
-    const { consoleOrigin } = assistPeerOrigins(req, peerOverrides);
-    const frameSrc = consoleOrigin ? `frame-src ${consoleOrigin}; ` : '';
-    return `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${apiOrigin}; ${frameSrc}base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none';`;
-  };
+  const repFrameOrigin =
+    parseFrameOrigin(options.repOrigin ?? process.env.ASSIST_REP_ORIGIN) ?? ASSIST_REP_ORIGIN_DEFAULT;
+  const consoleFrameOrigin =
+    parseFrameOrigin(options.consoleOrigin ?? process.env.ASSIST_CONSOLE_ORIGIN) ??
+    ASSIST_CONSOLE_ORIGIN_DEFAULT;
+  const assistRepCspFor = () =>
+    `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${apiOrigin}; frame-src ${consoleFrameOrigin}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none';`;
 
   const consoleConnectSources = ["'self'", apiOrigin];
   if (directoryOrigin && !consoleConnectSources.includes(directoryOrigin)) {
@@ -252,11 +238,8 @@ export function createApp(options = {}) {
   for (const ro of relayOrigins) {
     if (!consoleConnectSources.includes(ro)) consoleConnectSources.push(ro);
   }
-  const assistConsoleCspFor = (req) => {
-    const { repOrigin } = assistPeerOrigins(req, peerOverrides);
-    const ancestors = repOrigin ?? "'none'";
-    return `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src ${consoleConnectSources.join(' ')}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors ${ancestors};`;
-  };
+  const assistConsoleCspFor = () =>
+    `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src ${consoleConnectSources.join(' ')}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors ${repFrameOrigin};`;
 
   const app = express();
 
@@ -273,7 +256,7 @@ export function createApp(options = {}) {
       return next();
     }
 
-    const csp = repHost ? assistRepCspFor(req) : assistConsoleCspFor(req);
+    const csp = repHost ? assistRepCspFor() : assistConsoleCspFor();
     setAssistSecurityHeaders(res, csp);
 
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -581,9 +564,9 @@ app.get(['/login', '/register', '/recover', '/account', '/u', '/u/:username'], (
 
   app.use((_err, req, res, _next) => {
     if (isAssistRepHost(req)) {
-      setAssistSecurityHeaders(res, assistRepCspFor(req));
+      setAssistSecurityHeaders(res, assistRepCspFor());
     } else if (isAssistConsoleHost(req)) {
-      setAssistSecurityHeaders(res, assistConsoleCspFor(req));
+      setAssistSecurityHeaders(res, assistConsoleCspFor());
     }
     if (!res.headersSent) {
       res.status(500).type('text/plain').send('Internal Server Error');

@@ -1,9 +1,6 @@
 // Messages between the rep page and the console frame it embeds.
-//
-// The console frame carries the whole support code field, so the 6 secret
-// digits are typed into the console origin and never reach the rep origin.
-// Only values that are not secret cross the frame boundary: the public
-// bind id, the 4 locator digits and the tab code derived from the console key.
+// The secret digits stay in the console origin; only the public bind id,
+// the locator and the tab code cross the frame boundary.
 
 import { isLocator4 } from './encoding';
 
@@ -17,7 +14,8 @@ export interface ClaimRequestMessage {
   tabCode: string;
 }
 
-export type FrameState = 'idle' | 'active';
+/** idle: nothing claimed (or the session is over); busy: a claim is under way; active: dashboard live. */
+export type FrameState = 'idle' | 'busy' | 'active';
 
 export interface FrameStateMessage {
   type: typeof FRAME_STATE_TYPE;
@@ -47,7 +45,7 @@ export function parseFrameState(data: unknown): FrameState | null {
   const d = data as Record<string, unknown>;
   if (Object.keys(d).sort().join(',') !== 'state,type') return null;
   if (d.type !== FRAME_STATE_TYPE) return null;
-  return d.state === 'idle' || d.state === 'active' ? d.state : null;
+  return d.state === 'idle' || d.state === 'busy' || d.state === 'active' ? d.state : null;
 }
 
 /**
@@ -90,8 +88,10 @@ function normalizeOrigin(raw: string | undefined): string {
   if (!trimmed) return '';
   try {
     const u = new URL(trimmed);
-    if (u.protocol !== 'https:' || u.username || u.password) return '';
-    return u.origin;
+    // Same rule as the server and the rep meta CSP: https, or http on localhost.
+    const local = u.hostname === 'localhost' || u.hostname.endsWith('.localhost');
+    if (u.username || u.password) return '';
+    return u.protocol === 'https:' || (u.protocol === 'http:' && local) ? u.origin : '';
   } catch {
     return '';
   }

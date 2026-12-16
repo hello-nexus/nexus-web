@@ -165,11 +165,11 @@ describe('server.js host isolation, full assist security headers, M2 exact conne
       // The rep page is never framed; it frames only the console origin.
       expect(headers.get('x-frame-options')).toBe('DENY');
       expect(csp).toContain("frame-ancestors 'none'");
-      expect(csp).toContain('frame-src http://console.assist.hellonexus.com;');
+      expect(csp).toContain('frame-src https://console.assist.hellonexus.com;');
     } else {
       // The console may be framed by exactly the rep origin and nothing else.
       expect(headers.get('x-frame-options')).toBeNull();
-      expect(csp).toContain('frame-ancestors http://assist.hellonexus.com;');
+      expect(csp).toContain('frame-ancestors https://assist.hellonexus.com;');
       expect(csp).not.toContain('frame-src');
     }
     expect(csp).toContain("script-src 'self'");

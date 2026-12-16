@@ -105,7 +105,7 @@ describe('server.js assist-dashboard host-gating and asset isolation', () => {
       expect(res.headers['cross-origin-opener-policy']).toBe('same-origin');
       // Only the rep origin may frame the console.
       expect(res.headers['x-frame-options']).toBeUndefined();
-      expect(String(res.headers['content-security-policy'] ?? '')).toContain('frame-ancestors http://assist.hellonexus.com;');
+      expect(String(res.headers['content-security-policy'] ?? '')).toContain('frame-ancestors https://assist.hellonexus.com;');
       expect(String(res.headers['content-security-policy'] ?? '')).toContain("default-src 'none'");
     }
 
