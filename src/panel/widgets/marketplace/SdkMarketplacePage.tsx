@@ -35,6 +35,7 @@ export function SdkMarketplacePage({ type }: SdkMarketplacePageProps) {
   const mediaImport = useMemo(() => listing?.capabilities.mediaImport ?? [], [listing]);
   const appData = !!listing?.capabilities.appData;
   const audio = !!listing?.capabilities.audio;
+  const supportAssist = !!listing?.capabilities['support.assist'];
   // One product-telemetry page view per open; the service drops it when the user opted out.
   useEffect(() => {
     if (!assistMode && id) postService<unknown>(`/apps-api/page-opened/${encodeURIComponent(id)}`, {}).catch(() => {});
@@ -88,6 +89,7 @@ export function SdkMarketplacePage({ type }: SdkMarketplacePageProps) {
           mediaImport={mediaImport}
           appData={appData}
           audio={audio}
+          supportAssist={supportAssist}
           // eslint-disable-next-line i18next/no-literal-string -- render surface id
           displayShape="rect"
           // eslint-disable-next-line i18next/no-literal-string -- render surface id

@@ -1,0 +1,207 @@
+@use '../../styles/text' as *;
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.headerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.titleGroup {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.titleIcon {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.title {
+  margin: 0;
+  color: var(--text);
+
+  @include text-heading;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.consentList {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  color: var(--text-dim);
+
+  @include text-body;
+}
+
+.consentMeta {
+  margin: 0;
+  color: var(--text-faded);
+
+  @include text-caption;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.primaryActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.codeBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 1rem;
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+
+.codeValue {
+  color: var(--text);
+  font-size: var(--type-display);
+
+  @include text-code;
+}
+
+.countdown {
+  color: var(--text-dim);
+
+  @include text-numeric;
+}
+
+.statusGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.statusCell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.6rem 0.75rem;
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+
+.statusLabel {
+  color: var(--text-faded);
+
+  @include text-label;
+}
+
+.statusValue {
+  margin: 0;
+  color: var(--text);
+
+  @include text-body;
+}
+
+.statusNumeric {
+  margin: 0;
+  color: var(--text);
+
+  @include text-numeric;
+}
+
+.exportList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.exportRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.7rem;
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  color: var(--text-dim);
+
+  @include text-body;
+}
+
+.receiptList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.receiptRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+
+.receiptInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.receiptPrimary {
+  color: var(--text);
+
+  @include text-body;
+}
+
+.receiptMeta {
+  color: var(--text-dim);
+
+  @include text-caption;
+}
+
+.sectionHeading {
+  margin: 0;
+  color: var(--text-dim);
+
+  @include text-label;
+}

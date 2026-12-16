@@ -31,6 +31,7 @@ describe('capabilityLabel', () => {
   it('maps the flag grants', () => {
     expect(capabilityLabel('rgb.read', t)).toBe('store.consent.cap.rgbRead');
     expect(capabilityLabel('rgb.write', t)).toBe('store.consent.cap.rgbWrite');
+    expect(capabilityLabel('support.assist', t)).toBe('store.consent.cap.supportAssist');
   });
 
   it('shows an unrecognised grant verbatim rather than hiding it', () => {
@@ -41,7 +42,7 @@ describe('capabilityLabel', () => {
   it('has an English label for every known action and flag', () => {
     const keys = new Set(Object.keys(en));
     for (const action of KNOWN_DISPATCH_ACTIONS) expect(keys.has(`store.consent.cap.${action}`), action).toBe(true);
-    for (const grant of ['rgb.read', 'rgb.write', 'telemetry']) {
+    for (const grant of ['rgb.read', 'rgb.write', 'support.assist', 'telemetry']) {
       expect(keys.has(capabilityLabel(grant, k => k)), grant).toBe(true);
     }
   });
@@ -66,9 +67,11 @@ describe('capabilityGrants', () => {
     ]);
   });
 
-  it('lists telemetry as a permission only when granted', () => {
+  it('lists telemetry and support.assist as permissions only when granted', () => {
     expect(capabilityGrants({ telemetry: true })).toEqual(['telemetry']);
     expect(capabilityGrants({ telemetry: false })).toEqual([]);
+    expect(capabilityGrants({ 'support.assist': true })).toEqual(['support.assist']);
+    expect(capabilityGrants({ 'support.assist': false })).toEqual([]);
   });
 
   it('never lists appData or audio, which are not permissions', () => {

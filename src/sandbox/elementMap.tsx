@@ -19,6 +19,7 @@ import {
 } from './ui/richComponents';
 import { CurveHost } from './ui/CurveHost';
 import { CanvasComposite } from './ui/CanvasComposite';
+import { SupportAssistHost } from './ui/SupportAssistHost';
 
 export const ELEMENT_COMPONENTS: Record<UiElementName, FC<HostProps>> = {
   'ui-stack': Stack,
@@ -66,4 +67,5 @@ export const ELEMENT_COMPONENTS: Record<UiElementName, FC<HostProps>> = {
   'ui-collapsible': CollapsibleHost,
   'ui-tooltip': TooltipHost,
   'ui-copybutton': CopyButton,
+  'ui-support-assist': SupportAssistHost,
 };
