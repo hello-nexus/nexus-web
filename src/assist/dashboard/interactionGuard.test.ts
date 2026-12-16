@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ASSIST_ALLOW_ATTR,
+  ASSIST_ALLOW_DOWNLOAD_ATTR,
   ASSIST_ALLOW_SELF_ATTR,
   ASSIST_OUTSIDE_DISMISS_EVENT,
   installAssistInteractionGuard,
@@ -169,6 +170,39 @@ describe('installAssistInteractionGuard', () => {
     const controlArrow = new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true });
     mutatingBtn.dispatchEvent(controlArrow);
     expect(controlArrow.defaultPrevented).toBe(true);
+
+    // Programmatic download anchor: allowed ONLY when it is an <a download href="blob:...">
+    // with ASSIST_ALLOW_DOWNLOAD_ATTR. Unmarked anchors, non-blob hrefs, and non-anchors stay blocked.
+    const allowedAnchor = document.createElement('a');
+    allowedAnchor.href = 'blob:http://localhost/support-bundle';
+    allowedAnchor.download = 'bundle.zip';
+    allowedAnchor.setAttribute(ASSIST_ALLOW_DOWNLOAD_ATTR, 'true');
+    const unmarkedAnchor = document.createElement('a');
+    unmarkedAnchor.href = 'blob:http://localhost/other';
+    unmarkedAnchor.download = 'other.zip';
+    const httpsAnchor = document.createElement('a');
+    httpsAnchor.href = 'https://evil.example/file.zip';
+    httpsAnchor.download = 'evil.zip';
+    httpsAnchor.setAttribute(ASSIST_ALLOW_DOWNLOAD_ATTR, 'true');
+    const markedBtn = document.createElement('button');
+    markedBtn.setAttribute(ASSIST_ALLOW_DOWNLOAD_ATTR, 'true');
+    document.body.append(allowedAnchor, unmarkedAnchor, httpsAnchor, markedBtn);
+
+    const allowedAnchorClick = new MouseEvent('click', { bubbles: true, cancelable: true });
+    allowedAnchor.dispatchEvent(allowedAnchorClick);
+    expect(allowedAnchorClick.defaultPrevented).toBe(false);
+
+    const unmarkedAnchorClick = new MouseEvent('click', { bubbles: true, cancelable: true });
+    unmarkedAnchor.dispatchEvent(unmarkedAnchorClick);
+    expect(unmarkedAnchorClick.defaultPrevented).toBe(true);
+
+    const httpsAnchorClick = new MouseEvent('click', { bubbles: true, cancelable: true });
+    httpsAnchor.dispatchEvent(httpsAnchorClick);
+    expect(httpsAnchorClick.defaultPrevented).toBe(true);
+
+    const markedBtnClick = new MouseEvent('click', { bubbles: true, cancelable: true });
+    markedBtn.dispatchEvent(markedBtnClick);
+    expect(markedBtnClick.defaultPrevented).toBe(true);
 
     // Removing the guard restores normal behavior.
     removeGuard();

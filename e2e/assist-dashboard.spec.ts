@@ -341,3 +341,187 @@ test.describe('Remote Assist view-only touch panning (L1)', () => {
     expect(result.clicks).toBe(0);
   });
 });
+
+test.describe('Remote Assist view-only programmatic support bundle download', () => {
+  test('triggers support bundle download while keeping non-allowed and unmarked clicks blocked', async ({ page }) => {
+    await page.goto(`${CONSOLE_URL}/`, { waitUntil: 'domcontentloaded' });
+
+    await page.evaluate(async () => {
+      const mRes = await fetch('/assist-dashboard/manifest.json', { cache: 'no-store' });
+      const m = (await mRes.json()) as { entry: string; css: string };
+      await new Promise<void>((resolve, reject) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = m.css;
+        link.onload = () => resolve();
+        link.onerror = () => reject(new Error('CSS failed'));
+        document.head.appendChild(link);
+      });
+      const mod = await import(/* @vite-ignore */ m.entry);
+
+      const host = document.createElement('div');
+      host.id = 'assist-download-host';
+      host.style.cssText = 'position:fixed;inset:0;z-index:10;';
+      document.body.appendChild(host);
+
+      let exportCalls = 0;
+      const fakeTransport = {
+        sessionId: '55555555-5555-4555-8555-555555555555',
+        brandId: 'ibuypower',
+        brandName: 'iBUYPOWER',
+        webCommit: 'e'.repeat(40),
+        bundleIntegrityDigest: 'sha384-download',
+        getGrantState: () => ({
+          granted: false,
+          grantEpoch: 0,
+          changeChallengeId: null,
+          grantedAtUnixSeconds: null,
+          expiresAtUnixSeconds: null,
+          changeCount: 0,
+        }),
+        subscribeGrantState: () => () => {},
+        onRevoke: () => () => {},
+        onReconnect: () => () => {},
+        requestView: async (req: { method: string; path: string }) => {
+          const path = req.path.split('?')[0];
+          if (path === '/ping') {
+            return {
+              id: 1,
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({ service: 'nexus', version: 'test', initialized: true, platform: 'windows' }),
+            };
+          }
+          if (path === '/profiles') {
+            return {
+              id: 2,
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({ profiles: [{ id: 'default', name: 'Default', createdAt: '', updatedAt: '' }], activeId: 'default' }),
+            };
+          }
+          if (path === '/preferences') {
+            return {
+              id: 3,
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({ language: 'en', themeMode: 'dark', accentColor: '#22c55e' }),
+            };
+          }
+          if (path === '/diagnostics/health') {
+            return {
+              id: 4,
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({
+                generatedAt: '2026-12-15T00:00:00Z',
+                supported: true,
+                overall: 'ok',
+                components: [],
+              }),
+            };
+          }
+          if (path === '/devices' || path === '/devices/all' || path === '/apps-api/installed') {
+            return { id: 5, status: 200, contentType: 'application/json', body: '[]' };
+          }
+          if (path === '/panel/devices') {
+            return { id: 6, status: 200, contentType: 'application/json', body: JSON.stringify({ devices: [] }) };
+          }
+          return { id: 7, status: 404, contentType: 'application/json', body: '{}' };
+        },
+        requestChange: async () => { throw new Error('blocked'); },
+        downloadExport: async (kind: string, path: string) => {
+          exportCalls += 1;
+          if (kind !== 'support_bundle' || path !== '/diagnostics/support-bundle/download') {
+            throw new Error(`Unexpected export: ${kind} ${path}`);
+          }
+          // Minimal empty ZIP end-of-central-directory record (22 bytes).
+          const zipBytes = new Uint8Array([
+            0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          ]);
+          return {
+            bytes: zipBytes,
+            filename: 'nexus-support-bundle-e2e.zip',
+            contentType: 'application/zip',
+          };
+        },
+        subscribeTopic: () => () => {},
+        subscribeBroadcast: () => () => {},
+        getInitialSpecs: () => null,
+        getInitialDevices: () => [],
+        getInitialBrand: () => null,
+        getInitialConnectionState: () => 'connected',
+      };
+
+      const handle = mod.mount(host, fakeTransport);
+
+      // Probe elements outside allowlist to verify user clicks and unmarked programmatic clicks stay blocked.
+      const blockedBtn = document.createElement('button');
+      blockedBtn.id = 'assist-download-blocked-btn';
+      blockedBtn.type = 'button';
+      blockedBtn.textContent = 'Blocked control';
+      blockedBtn.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:20000;';
+      let blockedBtnClicks = 0;
+      blockedBtn.addEventListener('click', () => { blockedBtnClicks += 1; });
+      document.body.appendChild(blockedBtn);
+
+      (window as unknown as Record<string, unknown>).__assistDownloadTest = {
+        getExportCalls: () => exportCalls,
+        getBlockedBtnClicks: () => blockedBtnClicks,
+        runUnmarkedProgrammaticClicks: () => {
+          let unmarkedAnchorFired = false;
+          const url = URL.createObjectURL(new Blob(['nope'], { type: 'text/plain' }));
+          const unmarked = document.createElement('a');
+          unmarked.href = url;
+          unmarked.download = 'unmarked.txt';
+          unmarked.addEventListener('click', () => { unmarkedAnchorFired = true; });
+          document.body.appendChild(unmarked);
+          unmarked.click();
+          unmarked.remove();
+          URL.revokeObjectURL(url);
+
+          blockedBtn.click();
+          return { unmarkedAnchorFired, blockedBtnClicks };
+        },
+        unmount: () => {
+          blockedBtn.remove();
+          handle.unmount();
+        },
+      };
+    });
+
+    // Navigate to Diagnostics in the assist sidebar (allowed in view-only).
+    await page.getByRole('button', { name: 'Diagnostics' }).click();
+    const downloadBtn = page.getByRole('button', { name: 'Export support bundle' });
+    await expect(downloadBtn).toBeVisible({ timeout: 10_000 });
+
+    // Click the real Support bundle button and assert the browser download event fires.
+    const downloadPromise = page.waitForEvent('download', { timeout: 5_000 });
+    await downloadBtn.click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/^nexus-support-.*\.zip$/);
+
+    // A real user click on a non-allowed control must still be blocked.
+    await page.locator('#assist-download-blocked-btn').click({ force: true });
+
+    // Programmatic clicks on an unmarked <a download> and a non-allowed <button> must still be blocked.
+    const probe = await page.evaluate(() => {
+      const st = (window as unknown as Record<string, {
+        getExportCalls: () => number;
+        getBlockedBtnClicks: () => number;
+        runUnmarkedProgrammaticClicks: () => { unmarkedAnchorFired: boolean; blockedBtnClicks: number };
+        unmount: () => void;
+      }>).__assistDownloadTest;
+      const exportCalls = st.getExportCalls();
+      const afterUserClick = st.getBlockedBtnClicks();
+      const prog = st.runUnmarkedProgrammaticClicks();
+      st.unmount();
+      return { exportCalls, afterUserClick, ...prog };
+    });
+
+    expect(probe.exportCalls).toBe(1);
+    expect(probe.afterUserClick).toBe(0);
+    expect(probe.unmarkedAnchorFired).toBe(false);
+    expect(probe.blockedBtnClicks).toBe(0);
+  });
+});

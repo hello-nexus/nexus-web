@@ -443,15 +443,20 @@ export interface DiagnosticsDownloadResult {
   error?: string;
 }
 
+// Matches ASSIST_ALLOW_DOWNLOAD_ATTR in src/assist/dashboard/interactionGuard.ts
+// without importing assist-dashboard code into normal bundles.
+const ASSIST_ALLOW_DOWNLOAD_ATTR = 'data-assist-allow-download';
+
 function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  a.setAttribute(ASSIST_ALLOW_DOWNLOAD_ATTR, 'true');
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 /**

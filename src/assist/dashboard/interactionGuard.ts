@@ -22,6 +22,7 @@
 
 export const ASSIST_ALLOW_ATTR = 'data-assist-allow';
 export const ASSIST_ALLOW_SELF_ATTR = 'data-assist-allow-self';
+export const ASSIST_ALLOW_DOWNLOAD_ATTR = 'data-assist-allow-download';
 export const ASSIST_OUTSIDE_DISMISS_EVENT = 'nexus:assist-outside-dismiss';
 
 const BLOCKED_INTERACTION_EVENTS: readonly string[] = [
@@ -87,6 +88,17 @@ function isAllowedTarget(target: EventTarget | null): boolean {
   return el.closest(`[${ASSIST_ALLOW_ATTR}]`) !== null;
 }
 
+/** Allows only the ephemeral `<a download href="blob:...">` click that View-class
+ *  export helpers (support bundle, diagnostics report) create programmatically. */
+function isAllowedProgrammaticDownload(e: Event): boolean {
+  if (e.type !== 'click') return false;
+  const el = targetElement(e.target);
+  if (!(el instanceof HTMLAnchorElement)) return false;
+  return el.hasAttribute(ASSIST_ALLOW_DOWNLOAD_ATTR)
+    && el.hasAttribute('download')
+    && el.href.startsWith('blob:');
+}
+
 function isControlElement(el: Element | null): boolean {
   if (!el) return false;
   return el.closest(CONTROL_SELECTOR) !== null;
@@ -107,7 +119,7 @@ export function installAssistInteractionGuard(
 ): () => void {
   const onBlockedInteraction = (e: Event) => {
     if (!isViewOnly()) return;
-    if (isAllowedTarget(e.target)) return;
+    if (isAllowedTarget(e.target) || isAllowedProgrammaticDownload(e)) return;
     if (e.type === 'mousedown' || e.type === 'pointerdown') {
       document.dispatchEvent(new CustomEvent(ASSIST_OUTSIDE_DISMISS_EVENT, { detail: { target: e.target } }));
     }
