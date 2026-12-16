@@ -84,4 +84,16 @@ describe('search entries in a Wingman build', () => {
     expect(byId.get('setting:settings.ai.token.label')?.title).toBe('settings.ai.mcp.title › settings.ai.token.label');
     expect(byId.has('setting:settings.wingmanAi.assistant.runtime.label')).toBe(true);
   });
+
+  it('offers the Wingman page as "Chat with Wingman", found by the old and new words, and opens the chat', async () => {
+    const goView = vi.fn();
+    build.wingman = true;
+    vi.resetModules();
+    const { buildEntries } = await import('./providers');
+    const entry = buildEntries({ ...ctx(), host: { goView, goSection: () => {} } }).find(e => e.id === 'app:wingman');
+    expect(entry?.title).toBe('wingman.openPage');
+    expect(entry?.keywords).toEqual(expect.arrayContaining(['wingman', 'open', 'chat']));
+    if (entry?.kind === 'navigate') entry.run();
+    expect(goView).toHaveBeenCalledWith('wingman', 'chat');
+  });
 });

@@ -375,11 +375,13 @@ const pageOnlyApps: SearchSource = (ctx) =>
   // Settings has its own nav entry (the settings nav view), so skip its page-only row.
   Object.entries(PAGE_ONLY_APPS).filter(([key]) => key !== 'settings').map(([key, app]) => {
     const Icon = app.icon;
+    // Wingman's row opens its chat, not the landing tab, and reads as that.
+    const toChat = key === 'wingman';
     return go(`app:${key}`, {
-      title: ctx.t(app.i18nKey),
+      title: ctx.t(toChat ? 'wingman.openPage' : app.i18nKey),
       icon: <Icon size={18} />,
-      keywords: ['app', ...(APP_KEYWORDS[key] ?? [])],
-      to: () => ctx.host.goView(key),
+      keywords: ['app', ...(toChat ? ['wingman', 'open', 'chat'] : APP_KEYWORDS[key] ?? [])],
+      to: () => (toChat ? ctx.host.goView(key, 'chat') : ctx.host.goView(key)),
     });
   });
 

@@ -323,7 +323,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
   }, [results, active, runEntry, close, hideResults]);
 
   const openWingmanPage = useCallback(() => {
-    host.goView('wingman');
+    host.goView('wingman', 'chat');
     close();
   }, [host, close]);
 

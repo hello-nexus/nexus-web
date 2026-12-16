@@ -7715,7 +7715,7 @@
   "wingman.model.unload": "Unload",
   "wingman.model.unreachable": "The local runtime is not responding.",
   "wingman.off": "Wingman is off.",
-  "wingman.openPage": "Open Wingman",
+  "wingman.openPage": "Chat with Wingman",
   "wingman.options": "Suggested replies",
   "wingman.picker.effort": "Effort",
   "wingman.picker.error": "Could not change the Wingman setting.",

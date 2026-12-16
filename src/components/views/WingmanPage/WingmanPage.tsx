@@ -155,10 +155,9 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     setScanOpen(routedTab === 'scan');
     if (routedTab !== 'scan') setTab(routedTab);
     setLeftHome(true);
-    if (widgetId) {
-      selectInWorkspace(widgetId);
-      setFocusRequest(n => n + 1);
-    }
+    if (widgetId) selectInWorkspace(widgetId);
+    // Routed to the chat or to a widget's edit: the cursor goes in the composer.
+    if (widgetId || routedTab === 'chat') setFocusRequest(n => n + 1);
   }, [routeTab, selectInWorkspace]);
   // The one way to change tabs: the view and the route move together, so Back always lands where the user was.
   const goTab = (key: 'home' | 'scan' | 'chat' | 'widgets') => {

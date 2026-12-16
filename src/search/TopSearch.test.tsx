@@ -302,7 +302,7 @@ describe('TopSearch - AI assistant entry', () => {
 
     fireEvent.click(within(card).getByRole('button', { name: 'wingman.openPage' }));
 
-    expect(navigate).toHaveBeenCalledWith('system', 'wingman', null);
+    expect(navigate).toHaveBeenCalledWith('system', 'wingman', 'chat');
     expect(askWingman).toHaveBeenCalledTimes(1);
     expect(cancelWingmanAsk).not.toHaveBeenCalled();
     // Opening the page neither re-sends nor aborts: the one request finishes into the shared activity the page watches.
@@ -417,7 +417,7 @@ describe('TopSearch - Wingman answer panel', () => {
     expect(input).toHaveAttribute('placeholder', 'search.ai.followUp');
 
     fireEvent.click(screen.getByText('wingman.openPage'));
-    expect(navigate).toHaveBeenCalledWith('system', 'wingman', null);
+    expect(navigate).toHaveBeenCalledWith('system', 'wingman', 'chat');
   });
 
   it('keeps the last answer when the user types again: normal results and the ask row return, the answer collapses to one line that expands on click', async () => {
@@ -590,7 +590,7 @@ describe('TopSearch - Wingman banner', () => {
     openPalette();
 
     fireEvent.click(await screen.findByText('wingman.banner.tagline'));
-    expect(navigate).toHaveBeenCalledWith('system', 'wingman', null);
+    expect(navigate).toHaveBeenCalledWith('system', 'wingman', 'chat');
     expect(hint.dismiss).toHaveBeenCalledTimes(1);
   });
 
