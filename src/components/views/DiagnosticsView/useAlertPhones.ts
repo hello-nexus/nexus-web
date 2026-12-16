@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchSentry } from '../../../api/sentry';
-import { onPairPhoneClosed } from '../../../app/pairPhoneRequest';
 import { useMultiplex } from '../../../hooks/useMultiplexSocket';
 
 /**
@@ -19,11 +18,9 @@ export function useAlertPhones(): number | null {
   useEffect(() => {
     aliveRef.current = true;
     read();
-    const offClosed = onPairPhoneClosed(read);
     window.addEventListener('focus', read);
     return () => {
       aliveRef.current = false;
-      offClosed();
       window.removeEventListener('focus', read);
     };
   }, [read]);

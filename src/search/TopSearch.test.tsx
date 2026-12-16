@@ -115,7 +115,7 @@ const READY_STATUS = makeStatus({ available: true });
 
 function renderSearch(navigate = vi.fn()) {
   render(
-    <CommandPaletteProvider navigate={navigate} onPairPhone={vi.fn()}>
+    <CommandPaletteProvider navigate={navigate}>
       <TopSearch pageTitle="Dashboard" online platform="windows" />
     </CommandPaletteProvider>,
   );

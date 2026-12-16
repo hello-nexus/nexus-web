@@ -102,8 +102,9 @@ import { requestCoolingFan } from '../lib/coolingFanIntent';
 import { fireSearchSignal } from '../search/signals';
 import { useSearchSignal } from '../search/signals';
 import { checkHelloGreetingOnce } from '../search/helloGreetingStore';
-import { PairPhoneModal } from './PairPhoneModal';
-import { announcePairPhoneClosed, onPairPhoneRequest } from './pairPhoneRequest';
+import { onPairPhoneRequest } from './pairPhoneRequest';
+import { PairRemotePage } from '../components/views/PairRemotePage/PairRemotePage';
+import { PAIR_REMOTE_VIEW } from './pairRemoteView';
 import { WelcomeScreen } from '../components/common/WelcomeScreen/WelcomeScreen';
 import { FeaturesOnboardingScreen } from '../components/common/FeaturesOnboardingScreen/FeaturesOnboardingScreen';
 import { HyteOnboardingScreen } from '../components/common/HyteOnboardingScreen/HyteOnboardingScreen';
@@ -803,6 +804,7 @@ export function Dashboard() {
     if (activeView === 'store') return t('apps.tabs.store');
     if (activeView === 'build') return t('panel.widget.build');
     if (activeView === 'wingman') return t('wingman.title');
+    if (activeView === PAIR_REMOTE_VIEW) return t('phonePair.title');
     // A specific device page shows the device's own name; the all-devices
     // landing keeps the generic "Devices" label.
     if (activeView === 'device') {
@@ -829,8 +831,7 @@ export function Dashboard() {
   const restoreSidebarCollapsed = useCallback((collapsed: boolean) => {
     setManualOverride(prev => (collapsed ? true : prev === true ? null : prev));
   }, []);
-  const [pairPhoneOpen, setPairPhoneOpen] = useState(false);
-  useEffect(() => onPairPhoneRequest(() => setPairPhoneOpen(true)), []);
+  useEffect(() => onPairPhoneRequest(() => navigate('system', PAIR_REMOTE_VIEW)), [navigate]);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [startedInstall, setStartedInstall] = useState(false);
@@ -1104,6 +1105,7 @@ export function Dashboard() {
       case 'profiles':   return <ProfilesView serviceOnline={online} connectionState={status.state} profiles={visibleProfiles} tab={subtab} onTabChange={setSubtab} />;
       case 'account':    return OFFICIAL_BUILD ? <AccountView serviceOnline={online} connectionState={status.state} accounts={cloudAccounts} tab={subtab} onTabChange={setSubtab} onOpenStoreApp={appId => navigate('system', 'store', appId)} onOpenStoreEffect={id => navigate('system', 'store', `effects/${id}`)} /> : <Placeholder title={activeView} />;
       case 'wingman':    return WingmanPage ? <WingmanPage serviceOnline={online} connectionState={status.state} devices={unifiedDevices.unified} tab={subtab} onTabChange={setSubtab} onOpenBilling={openBilling} onOpenSettings={() => navigate('system', 'settings', 'wingman')} /> : <Placeholder title={activeView} />;
+      case 'pair-remote': return <PairRemotePage serviceOnline={online} connectionState={status.state} connectedCount={serviceState.panel?.phoneSubscribers ?? 0} remoteEnabled={remoteControlEnabled} onRemoteEnabledChange={setRemoteControlEnabled} />;
       case 'tools':      return DEV_TOOLS ? <ToolsView serviceOnline={online} connectionState={status.state} /> : <Placeholder title={activeView} />;
       default: {
         // Page-capable marketplace (SDK) widget: render its bundle's page surface
@@ -1172,7 +1174,7 @@ export function Dashboard() {
         activeProfileId={profilesHook.activeId}
       >
       <CrossZoneDragProvider>
-      <CommandPaletteProvider navigate={navigate} onPairPhone={() => setPairPhoneOpen(true)}>
+      <CommandPaletteProvider navigate={navigate}>
       <ToastProvider>
       <PageChromeProvider fullscreen={fullscreenActive}>
       <div className={classNames(styles.layout, {
@@ -1239,7 +1241,6 @@ export function Dashboard() {
                   onPortalNavChange={handlePortalNavChange}
                   remoteControlEnabled={remoteControlEnabled}
                   phoneSubscribers={serviceState.panel?.phoneSubscribers ?? 0}
-                  onPairPhoneOpen={() => setPairPhoneOpen(true)}
                   activeDeviceKey={section === 'system' && activeView === 'device' ? (subtab ?? '') : ''}
                   onDeviceSelect={k => navigate('system', 'device', k)}
                   onDevicesHeaderClick={() => navigate('system', 'devices')}
@@ -1388,13 +1389,6 @@ export function Dashboard() {
           open={libraryDialogOpen}
           onOpenChange={setLibraryDialogOpen}
           onResolved={() => { void syncStatus.refresh(); void profilesHook.refresh(); }}
-        />
-        <PairPhoneModal
-          open={pairPhoneOpen}
-          connectedCount={serviceState.panel?.phoneSubscribers ?? 0}
-          remoteEnabled={remoteControlEnabled}
-          onRemoteEnabledChange={setRemoteControlEnabled}
-          onClose={() => { setPairPhoneOpen(false); announcePairPhoneClosed(); }}
         />
         {OFFICIAL_BUILD && (
           <AccountSignInModal

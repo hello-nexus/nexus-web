@@ -69,7 +69,7 @@ function ctx(online: boolean, over?: Partial<CommandContext>): CommandContext {
     profiles: [{ id: 'default', name: 'Default' }, { id: 'gaming', name: 'Gaming' }],
     activeProfileId: 'default',
     switchProfile: () => {},
-    host: { goView: () => {}, goSection: () => {}, pairPhone: () => {} },
+    host: { goView: () => {}, goSection: () => {} },
     notify: () => {},
     close: () => {},
     ...over,
@@ -92,6 +92,13 @@ describe('buildEntries', () => {
     }
     expect(ids.has('effect:plasma')).toBe(true);
     expect(ids.has('effect:fire')).toBe(true);
+  });
+
+  it('the pairing entry opens the Pair remote page', () => {
+    const goView = vi.fn();
+    const entry = buildEntries(ctx(true, { host: { goView, goSection: () => {} } })).find(e => e.id === 'open:pairing');
+    entry!.run();
+    expect(goView).toHaveBeenCalledWith('pair-remote');
   });
 
   it('exposes remote/relay/wifi as single toggles + the pairing open when online', () => {
@@ -343,7 +350,7 @@ describe('buildEntries', () => {
 
   it('lists watchlist entries by entry, sensor and device name and opens the Sensors tab on that entry', () => {
     const goView = vi.fn();
-    const entries = buildEntries(ctx(true, { host: { goView, goSection: () => {}, pairPhone: () => {} } }));
+    const entries = buildEntries(ctx(true, { host: { goView, goSection: () => {} } }));
     const entry = entries.find((e) => e.id === 'watchlist:r1')!;
     expect(entry.kind).toBe('navigate');
     for (const q of ['core', 'ryzen']) expect(scoreEntry(q, entry)).not.toBeNull();

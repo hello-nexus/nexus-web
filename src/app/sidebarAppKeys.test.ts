@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { normalizeAppType } from '../widgets/marketplaceRegistry';
-import { appendRecent, sanitizeAppOrder, sanitizePinnedTail, sanitizeRecents } from './sidebarAppKeys';
+import { PAIR_REMOTE_VIEW } from './pairRemoteView';
+import { appendRecent, isPinnableAppKey, sanitizeAppOrder, sanitizePinnedTail, sanitizeRecents } from './sidebarAppKeys';
 
 const registryState = vi.hoisted(() => ({ loaded: true }));
 
@@ -108,5 +109,11 @@ describe('sanitizeAppOrder', () => {
 
   it('returns an empty array for undefined input', () => {
     expect(sanitizeAppOrder(undefined)).toEqual([]);
+  });
+});
+
+describe('Pair remote page', () => {
+  it('is not pinnable, so no pinned, recent or More list can carry it', () => {
+    expect(isPinnableAppKey(PAIR_REMOTE_VIEW)).toBe(false);
   });
 });

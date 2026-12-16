@@ -12,7 +12,6 @@ import './searchHighlight.css';
 
 interface Props {
   navigate: (section: Section, view?: string | null, subtab?: string | null) => void;
-  onPairPhone: () => void;
   children: ReactNode;
 }
 
@@ -23,7 +22,7 @@ interface Props {
  * provider renders only its children - mount it near the app root, inside the
  * i18n / settings / service-state providers.
  */
-export function CommandPaletteProvider({ navigate, onPairPhone, children }: Props) {
+export function CommandPaletteProvider({ navigate, children }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const open = useCallback(() => setIsOpen(true), []);
   const close = useCallback(() => setIsOpen(false), []);
@@ -65,8 +64,7 @@ export function CommandPaletteProvider({ navigate, onPairPhone, children }: Prop
   const host = useMemo<CommandHost>(() => ({
     goView: (view, subtab) => navigate('system', view, subtab ?? null),
     goSection: (section) => navigate(section as Section),
-    pairPhone: onPairPhone,
-  }), [navigate, onPairPhone]);
+  }), [navigate]);
 
   useEffect(() => onOpenPlace((req) => { performWingmanOpen(host, req.place, req.params, fireSearchSignal); }), [host]);
 

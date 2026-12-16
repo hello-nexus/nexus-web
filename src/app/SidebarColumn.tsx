@@ -7,7 +7,8 @@ import type { ServiceState } from '../hooks/useServiceState';
 import { useSessionRecents } from '../hooks/useSessionRecents';
 import { useTranslation } from '../lib/i18n';
 import { SidebarBrand } from './sidebar';
-import { PairPhoneButton } from './PairPhoneModal';
+import { PairPhoneButton } from './PairPhoneButton';
+import { PAIR_REMOTE_VIEW } from './pairRemoteView';
 import { SidebarFooterRow } from './SidebarFooterRow';
 import { WINGMAN_APP_KEY, useWingmanFooter } from './useWingmanFooter';
 import { WingmanIcon } from '../components/icons/WingmanIcon';
@@ -69,7 +70,6 @@ interface SidebarColumnProps {
   onPortalNavChange: (key: string) => void;
   remoteControlEnabled: boolean;
   phoneSubscribers: number;
-  onPairPhoneOpen: () => void;
   // Device-page routing - surfaced from Dashboard so the sidebar's
   // DEVICES section can both highlight the active device and navigate
   // into a fresh device page on click.
@@ -93,7 +93,6 @@ export function SidebarColumn({
   onPortalNavChange,
   remoteControlEnabled,
   phoneSubscribers,
-  onPairPhoneOpen,
   activeDeviceKey,
   onDeviceSelect,
   onDevicesHeaderClick,
@@ -340,7 +339,8 @@ export function SidebarColumn({
           remoteEnabled={remoteControlEnabled}
           disabled={!online}
           compact={compact}
-          onClick={onPairPhoneOpen}
+          active={serviceNavActive === PAIR_REMOTE_VIEW}
+          onClick={() => onServiceNavChange(PAIR_REMOTE_VIEW)}
         />
       </div>
       {ctxMenu && (

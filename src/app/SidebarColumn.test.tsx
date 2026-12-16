@@ -49,7 +49,11 @@ vi.mock('./sidebarApps', async () => {
   };
 });
 vi.mock('./sidebar', () => ({ SidebarBrand: () => null }));
-vi.mock('./PairPhoneModal', () => ({ PairPhoneButton: () => null }));
+vi.mock('./PairPhoneButton', () => ({
+  PairPhoneButton: ({ active, onClick }: { active?: boolean; onClick: () => void }) => (
+    <button type="button" data-testid="pair-row" aria-current={active ? 'page' : undefined} onClick={onClick} />
+  ),
+}));
 vi.mock('./SidebarContextMenu', () => ({ SidebarContextMenu: () => null }));
 vi.mock('./SidebarDevicesSection', () => ({ SidebarDevicesSection: () => null }));
 vi.mock('./CrossZoneDrag', () => ({ useCrossZoneDrag: () => ({ draggingPinnableType: null, dropHandlerRef: { current: null } }) }));
@@ -67,7 +71,7 @@ function props(active: string): ComponentProps<typeof SidebarColumn> {
   return {
     compact: false, online: true, serviceState: { cooling: null, lighting: null, panel: null },
     serviceNavActive: active, onServiceNavChange: vi.fn(), portalNav: [], portalNavActive: '',
-    onPortalNavChange: vi.fn(), remoteControlEnabled: false, phoneSubscribers: 0, onPairPhoneOpen: vi.fn(),
+    onPortalNavChange: vi.fn(), remoteControlEnabled: false, phoneSubscribers: 0,
     activeDeviceKey: '', onDeviceSelect: vi.fn(), onDevicesHeaderClick: vi.fn(), devicesHeaderActive: false,
     onOpenFirmware: vi.fn(),
   } as ComponentProps<typeof SidebarColumn>;
@@ -82,6 +86,24 @@ describe('SidebarColumn footer', () => {
     const footer = column.lastElementChild as HTMLElement;
     expect(footer.className).toContain('sidebarFooter');
     expect(column.className).toContain(compact ? 'sidebarCompact' : 'sidebarColumn');
+  });
+});
+
+describe('SidebarColumn Pair remote row', () => {
+  beforeEach(() => { h.recentsStore = []; resetSettledForTest(); });
+
+  it('navigates to the Pair remote page on click', () => {
+    const p = props('monitoring');
+    render(<SidebarColumn {...p} />);
+    fireEvent.click(screen.getByTestId('pair-row'));
+    expect(p.onServiceNavChange).toHaveBeenCalledWith('pair-remote');
+  });
+
+  it('is active on the page and inactive elsewhere', () => {
+    const view = render(<SidebarColumn {...props('pair-remote')} />);
+    expect(screen.getByTestId('pair-row')).toHaveAttribute('aria-current', 'page');
+    view.rerender(<SidebarColumn {...props('monitoring')} />);
+    expect(screen.getByTestId('pair-row')).not.toHaveAttribute('aria-current');
   });
 });
 

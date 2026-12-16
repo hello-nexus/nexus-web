@@ -18,8 +18,6 @@ export interface CommandHost {
   goView: (view: string, subtab?: string | null) => void;
   /** Navigate to a top-level section. */
   goSection: (section: string) => void;
-  /** Open the pair-phone modal. */
-  pairPhone: () => void;
 }
 
 /** Everything a provider needs to build its entries. Assembled once per open

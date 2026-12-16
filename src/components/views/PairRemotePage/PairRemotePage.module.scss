@@ -1,0 +1,19 @@
+@use '../../../styles/scrollbar' as *;
+
+/* Same page chrome as the other single-column service pages: a full-height
+   column with an internal scroller, content bounded by --page-content-max. */
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.scroller {
+  flex: 1;
+  overflow-y: auto;
+  @include scrollbar-visible;
+}
+
+.content {
+  max-width: var(--page-content-max);
+}

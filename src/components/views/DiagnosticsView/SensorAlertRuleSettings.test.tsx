@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SensorAlertRule, SensorAlertState } from '../../../api/diagnosticsAlerts';
 import { SensorAlertRuleSettings } from './SensorAlertRuleSettings';
-import { announcePairPhoneClosed, onPairPhoneRequest } from '../../../app/pairPhoneRequest';
+import { onPairPhoneRequest } from '../../../app/pairPhoneRequest';
 import { MultiplexContext } from '../../../hooks/useMultiplexSocket';
 
 const h = vi.hoisted(() => ({ tempUnit: 'c' as 'c' | 'f', sentry: vi.fn() }));
@@ -248,7 +248,7 @@ describe('SensorAlertRuleSettings', () => {
       expect(await screen.findByText('diagnostics.alerts.phonesAlertsOn.other(count=2)')).toBeInTheDocument();
     });
 
-    it('with no phone alerts on, offers Pair remote and opens the flow', async () => {
+    it('with no phone alerts on, offers Pair remote and requests the page', async () => {
       h.sentry.mockResolvedValue({ alertPhones: 0 });
       const opened = vi.fn();
       const off = onPairPhoneRequest(opened);
@@ -273,14 +273,6 @@ describe('SensorAlertRuleSettings', () => {
 
     describe('refreshing the count', () => {
       const countNow = async () => { await act(async () => { await Promise.resolve(); }); };
-
-      it('re-reads when the Pair remote dialog closes', async () => {
-        renderEditor(userRule);
-        expect(await screen.findByText('diagnostics.alerts.phonesAlertsOn.other(count=2)')).toBeInTheDocument();
-        h.sentry.mockResolvedValue({ alertPhones: 1 });
-        act(() => { announcePairPhoneClosed(); });
-        expect(await screen.findByText('diagnostics.alerts.phonesAlertsOn.one(count=1)')).toBeInTheDocument();
-      });
 
       it('re-reads when the window regains focus', async () => {
         renderEditor(userRule);

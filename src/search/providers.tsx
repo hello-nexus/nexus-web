@@ -41,6 +41,7 @@ import { COOLING_MODES, type CoolingModeKey } from '../panel/widgets/cooling/pag
 import { EFFECTS, MODES, BASE_DEFAULTS, categoryOf, type LightingMode } from '../types/lighting';
 import { appAvailableForSurface, getCatalogEntries } from '../panel/widgets/registry';
 import { PAGE_ONLY_APPS } from '../app/pageOnlyApps';
+import { PAIR_REMOTE_VIEW } from '../app/pairRemoteView';
 import { DEV_TOOLS } from '../lib/devTools';
 import { INTERNAL_ALPHA } from '../lib/internalAlpha';
 import { DISCORD_INVITE_URL } from '../lib/externalLinks';
@@ -502,18 +503,18 @@ const appearance: SearchSource = (ctx) => {
   return out;
 };
 
-// The pairing modal is the "open" half for remote/relay/Wi-Fi - it hosts all
+// The Pair remote page is the "open" half for remote/relay/Wi-Fi - it hosts all
 // those controls - so it carries their keywords too.
 const actions: SearchSource = (ctx) => [
   go('open:pairing', {
     title: ctx.t('phonePair.title'), icon: <Smartphone size={18} />,
     keywords: ['phone', 'pair', 'pairing', 'qr', 'code', 'mobile', 'remote', 'relay', 'cloud', 'wifi', 'wi-fi', 'connect'],
-    to: () => ctx.host.pairPhone(),
+    to: () => ctx.host.goView(PAIR_REMOTE_VIEW),
   }),
 ];
 
 // Remote-access controls - single toggles reflecting live state, alongside the
-// pairing-modal open above (the "see more" half). Real panel wires; gated online.
+// Pair remote page entry above (the "see more" half). Real panel wires; gated online.
 const remoteAccess: SearchSource = (ctx) => {
   if (!ctx.online) return [];
   return [

@@ -44,7 +44,7 @@ const goodInputs = (): HomeInputs => ({
 });
 
 const goView = vi.fn();
-const host = { goView, goSection: vi.fn(), pairPhone: vi.fn() };
+const host = { goView, goSection: vi.fn() };
 const palette = { isOpen: false, open: vi.fn(), close: vi.fn(), toggle: vi.fn(), host } as PaletteController;
 
 const renderHome = (props: Partial<React.ComponentProps<typeof WingmanHome>> = {}, withHost = true) =>

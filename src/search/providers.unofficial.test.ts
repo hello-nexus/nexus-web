@@ -28,7 +28,7 @@ function ctx(): CommandContext {
     profiles: [{ id: 'default', name: 'Default' }],
     activeProfileId: 'default',
     switchProfile: () => {},
-    host: { goView: () => {}, goSection: () => {}, pairPhone: () => {} },
+    host: { goView: () => {}, goSection: () => {} },
     notify: () => {},
     close: () => {},
   };

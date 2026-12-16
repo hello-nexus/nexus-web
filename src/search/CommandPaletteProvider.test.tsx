@@ -16,7 +16,7 @@ function Probe() {
 
 function renderProbe() {
   render(
-    <CommandPaletteProvider navigate={vi.fn()} onPairPhone={vi.fn()}>
+    <CommandPaletteProvider navigate={vi.fn()}>
       <Probe />
     </CommandPaletteProvider>,
   );

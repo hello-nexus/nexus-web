@@ -5,7 +5,7 @@ vi.mock('../lib/i18n', () => ({
   useTranslation: () => ({ t: (k: string, p?: Record<string, string | number>) => (p ? `${k} ${JSON.stringify(p)}` : k) }),
 }));
 
-import { PairPhoneButton } from './PairPhoneModal';
+import { PairPhoneButton } from './PairPhoneButton';
 
 const renderButton = (over: Partial<React.ComponentProps<typeof PairPhoneButton>> = {}) => {
   const onClick = vi.fn();
