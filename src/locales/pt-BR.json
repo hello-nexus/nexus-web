@@ -1613,6 +1613,7 @@
   "devices.msiMysticLight.applyFailed": "Não foi possível aplicar essa alteração ao MSI Mystic Light.",
   "devices.msiMysticLight.boardDefault": "Padrão da placa",
   "devices.msiMysticLight.brightness": "Brilho",
+  "devices.msiMysticLight.brightnessAria": "Brilho do MSI Mystic Light",
   "devices.msiMysticLight.colorN": "Cor {n}",
   "devices.msiMysticLight.effect.flame": "Chama",
   "devices.msiMysticLight.effect.lightning": "Relâmpago",

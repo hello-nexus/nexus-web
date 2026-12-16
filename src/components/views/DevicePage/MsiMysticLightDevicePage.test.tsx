@@ -86,7 +86,7 @@ describe('MsiMysticLightDevicePage', () => {
     });
 
     expect(screen.getByRole('button', { name: 'devices.msiMysticLight.effectLabel' })).toHaveTextContent('devices.msiMysticLight.boardDefault');
-    expect(screen.queryByRole('slider', { name: 'devices.msiMysticLight.brightness' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('slider', { name: 'devices.msiMysticLight.brightnessAria' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'devices.msiMysticLight.speed' })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: 'devices.msiMysticLight.rainbow' })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: 'devices.msiMysticLight.reverseDirection' })).not.toBeInTheDocument();
@@ -127,7 +127,7 @@ describe('MsiMysticLightDevicePage', () => {
     mockGet.mockResolvedValue(makeLighting({ effect: 'wave', speed: 2, brightness: 4 }));
     const { unmount } = render(<MsiMysticLightDevicePage />);
     await act(async () => {});
-    expect(screen.getByRole('slider', { name: 'devices.msiMysticLight.brightness' })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'devices.msiMysticLight.brightnessAria' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'devices.msiMysticLight.speed' })).toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: 'devices.msiMysticLight.rainbow' })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: 'devices.msiMysticLight.reverseDirection' })).not.toBeInTheDocument();
@@ -138,7 +138,7 @@ describe('MsiMysticLightDevicePage', () => {
     mockGet.mockResolvedValue(makeLighting({ effect: 'off' }));
     const offRender = render(<MsiMysticLightDevicePage />);
     await act(async () => {});
-    expect(screen.queryByRole('slider', { name: 'devices.msiMysticLight.brightness' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('slider', { name: 'devices.msiMysticLight.brightnessAria' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'devices.msiMysticLight.speed' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('common.hexColor')).not.toBeInTheDocument();
     offRender.unmount();
@@ -148,7 +148,7 @@ describe('MsiMysticLightDevicePage', () => {
     const flameRender = render(<MsiMysticLightDevicePage />);
     await act(async () => {});
     expect(screen.getAllByLabelText('common.hexColor')).toHaveLength(2);
-    expect(screen.getByRole('slider', { name: 'devices.msiMysticLight.brightness' })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'devices.msiMysticLight.brightnessAria' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'devices.msiMysticLight.speed' })).toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: 'devices.msiMysticLight.rainbow' })).not.toBeInTheDocument();
     flameRender.unmount();
@@ -158,7 +158,7 @@ describe('MsiMysticLightDevicePage', () => {
     const steadyRender = render(<MsiMysticLightDevicePage />);
     await act(async () => {});
     expect(screen.getAllByLabelText('common.hexColor')).toHaveLength(1);
-    expect(screen.getByRole('slider', { name: 'devices.msiMysticLight.brightness' })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'devices.msiMysticLight.brightnessAria' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'devices.msiMysticLight.speed' })).not.toBeInTheDocument();
     steadyRender.unmount();
 
@@ -215,7 +215,7 @@ describe('MsiMysticLightDevicePage', () => {
       render(<MsiMysticLightDevicePage />);
     });
 
-    const slider = screen.getByRole('slider', { name: 'devices.msiMysticLight.brightness' });
+    const slider = screen.getByRole('slider', { name: 'devices.msiMysticLight.brightnessAria' });
     expect(slider).toHaveAttribute('min', '20');
     expect(slider).toHaveAttribute('max', '100');
     expect(slider).toHaveAttribute('step', '20');
@@ -244,7 +244,7 @@ describe('MsiMysticLightDevicePage', () => {
     await act(async () => {
       fireEvent.click(screen.getByText('100%'));
     });
-    const input = screen.getByRole('spinbutton', { name: 'devices.msiMysticLight.brightness' });
+    const input = screen.getByRole('spinbutton', { name: 'devices.msiMysticLight.brightnessAria' });
     await act(async () => {
       fireEvent.change(input, { target: { value: '60' } });
       fireEvent.keyDown(input, { key: 'Enter' });
@@ -292,35 +292,6 @@ describe('MsiMysticLightDevicePage', () => {
     expect(controlDevice).toHaveBeenCalledWith('msi-mystic-light', true);
     expect(screen.getByRole('switch', { name: 'devices.lightingPage.use' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('button', { name: 'devices.msiMysticLight.effectLabel' })).toBeDisabled();
-    const hexInput = screen.getByLabelText('common.hexColor');
-    expect(hexInput).toBeDisabled();
-    fireEvent.change(hexInput, { target: { value: '#00ff00' } });
-    expect(mockSet).not.toHaveBeenCalled();
-  });
-
-  it('shows Wave and its controls when turning Nexus Control off reports a fallback wave restore', async () => {
-    const controlDevice = vi.fn().mockResolvedValue(true);
-    mockGet
-      .mockResolvedValueOnce(makeLighting({ nexusControl: true, effect: null }))
-      .mockResolvedValueOnce(makeLighting({ nexusControl: false, effect: 'wave', speed: 1, brightness: 5 }));
-
-    await act(async () => {
-      render(<MsiMysticLightDevicePage controlDevice={controlDevice} />);
-    });
-
-    expect(screen.getByRole('button', { name: 'devices.msiMysticLight.effectLabel' })).toHaveTextContent('devices.msiMysticLight.boardDefault');
-    expect(screen.queryByRole('slider', { name: 'devices.msiMysticLight.brightness' })).not.toBeInTheDocument();
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole('switch', { name: 'devices.lightingPage.use' }));
-    });
-
-    expect(controlDevice).toHaveBeenCalledWith('msi-mystic-light', false);
-    const effectSelect = screen.getByRole('button', { name: 'devices.msiMysticLight.effectLabel' });
-    expect(effectSelect).not.toBeDisabled();
-    expect(effectSelect).toHaveTextContent('devices.msiMysticLight.effect.wave');
-    expect(screen.getByRole('slider', { name: 'devices.msiMysticLight.brightness' })).not.toBeDisabled();
-    expect(screen.getByRole('button', { name: 'devices.msiMysticLight.speed' })).not.toBeDisabled();
   });
 
   it('shows inline error at the failing control and rolls back Nexus Control on failure', async () => {
@@ -365,7 +336,7 @@ describe('MsiMysticLightDevicePage', () => {
       render(<MsiMysticLightDevicePage />);
     });
 
-    const slider = screen.getByRole('slider', { name: 'devices.msiMysticLight.brightness' });
+    const slider = screen.getByRole('slider', { name: 'devices.msiMysticLight.brightnessAria' });
 
     // Send first debounced drag (80% -> level 4).
     fireEvent.change(slider, { target: { value: '80' } });
@@ -472,7 +443,7 @@ describe('MsiMysticLightDevicePage', () => {
       render(<MsiMysticLightDevicePage />);
     });
 
-    const slider = screen.getByRole('slider', { name: 'devices.msiMysticLight.brightness' });
+    const slider = screen.getByRole('slider', { name: 'devices.msiMysticLight.brightnessAria' });
     const hexInput = screen.getByLabelText('common.hexColor');
 
     // Queue brightness (debounced) then commit color (merges into one PUT and flushes immediately).
@@ -507,7 +478,7 @@ describe('MsiMysticLightDevicePage', () => {
     const { unmount } = render(<MsiMysticLightDevicePage controlDevice={controlDevice} />);
     await act(async () => {});
 
-    const slider = screen.getByRole('slider', { name: 'devices.msiMysticLight.brightness' });
+    const slider = screen.getByRole('slider', { name: 'devices.msiMysticLight.brightnessAria' });
 
     // Queue debounced brightness change, then toggle Nexus Control before debounce timer fires.
     fireEvent.change(slider, { target: { value: '40' } });

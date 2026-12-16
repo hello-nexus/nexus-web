@@ -1613,6 +1613,7 @@
   "devices.msiMysticLight.applyFailed": "无法将该更改应用到 MSI Mystic Light。",
   "devices.msiMysticLight.boardDefault": "主板默认",
   "devices.msiMysticLight.brightness": "亮度",
+  "devices.msiMysticLight.brightnessAria": "MSI Mystic Light 亮度",
   "devices.msiMysticLight.colorN": "颜色 {n}",
   "devices.msiMysticLight.effect.flame": "火焰",
   "devices.msiMysticLight.effect.lightning": "闪电",

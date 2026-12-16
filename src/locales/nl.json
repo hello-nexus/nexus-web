@@ -1613,6 +1613,7 @@
   "devices.msiMysticLight.applyFailed": "Die wijziging kon niet worden toegepast op MSI Mystic Light.",
   "devices.msiMysticLight.boardDefault": "Standaard van moederbord",
   "devices.msiMysticLight.brightness": "Helderheid",
+  "devices.msiMysticLight.brightnessAria": "MSI Mystic Light helderheid",
   "devices.msiMysticLight.colorN": "Kleur {n}",
   "devices.msiMysticLight.effect.flame": "Vlam",
   "devices.msiMysticLight.effect.lightning": "Bliksem",

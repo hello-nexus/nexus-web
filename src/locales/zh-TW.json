@@ -1613,6 +1613,7 @@
   "devices.msiMysticLight.applyFailed": "無法將該變更套用到 MSI Mystic Light。",
   "devices.msiMysticLight.boardDefault": "主機板預設",
   "devices.msiMysticLight.brightness": "亮度",
+  "devices.msiMysticLight.brightnessAria": "MSI Mystic Light 亮度",
   "devices.msiMysticLight.colorN": "顏色 {n}",
   "devices.msiMysticLight.effect.flame": "火焰",
   "devices.msiMysticLight.effect.lightning": "閃電",

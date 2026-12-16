@@ -1622,6 +1622,7 @@
   "devices.msiMysticLight.applyFailed": "Tuto změnu se nepodařilo použít na MSI Mystic Light.",
   "devices.msiMysticLight.boardDefault": "Výchozí nastavení desky",
   "devices.msiMysticLight.brightness": "Jas",
+  "devices.msiMysticLight.brightnessAria": "Jas MSI Mystic Light",
   "devices.msiMysticLight.colorN": "Barva {n}",
   "devices.msiMysticLight.effect.flame": "Plamen",
   "devices.msiMysticLight.effect.lightning": "Blesk",

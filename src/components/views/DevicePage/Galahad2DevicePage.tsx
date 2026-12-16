@@ -263,7 +263,6 @@ export function Galahad2DevicePage({ onSectionNavigate }: Galahad2DevicePageProp
                           </span>
                           <HsvPicker
                             value={color}
-                            disabled={isCanvasMode}
                             onPreview={(hex: string) => {
                               if (!lighting) return;
                               const next = [...lighting.colors];
@@ -290,7 +289,6 @@ export function Galahad2DevicePage({ onSectionNavigate }: Galahad2DevicePageProp
                       <div key={i} className={styles.colorEntry}>
                         <HsvPicker
                           value={color}
-                          disabled={isCanvasMode}
                           onPreview={(hex: string) => {
                             if (!lighting) return;
                             const next = [...lighting.colors];
@@ -310,7 +308,6 @@ export function Galahad2DevicePage({ onSectionNavigate }: Galahad2DevicePageProp
                             <Button
                               size="sm"
                               tone="neutral"
-                              disabled={isCanvasMode}
                               onClick={() => {
                                 if (!lighting) return;
                                 const next = lighting.colors.filter((_, idx) => idx !== i);
@@ -329,7 +326,6 @@ export function Galahad2DevicePage({ onSectionNavigate }: Galahad2DevicePageProp
                         <Button
                           size="sm"
                           tone="neutral"
-                          disabled={isCanvasMode}
                           onClick={() => {
                             if (!lighting) return;
                             const next = [...lighting.colors, DEFAULT_COLOR];
@@ -353,7 +349,6 @@ export function Galahad2DevicePage({ onSectionNavigate }: Galahad2DevicePageProp
                     <span className={styles.colorLabel}>{t('devices.lianli-aio.innerColor')}</span>
                     <HsvPicker
                       value={lighting?.innerColor ?? DEFAULT_COLOR}
-                      disabled={isCanvasMode}
                       onPreview={(hex: string) => {
                         if (!lighting) return;
                         setLighting({ ...lighting, innerColor: hex });
@@ -369,7 +364,6 @@ export function Galahad2DevicePage({ onSectionNavigate }: Galahad2DevicePageProp
                     <span className={styles.colorLabel}>{t('devices.lianli-aio.outerColor')}</span>
                     <HsvPicker
                       value={lighting?.outerColor ?? DEFAULT_COLOR}
-                      disabled={isCanvasMode}
                       onPreview={(hex: string) => {
                         if (!lighting) return;
                         setLighting({ ...lighting, outerColor: hex });

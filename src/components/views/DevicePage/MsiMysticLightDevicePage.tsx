@@ -427,6 +427,7 @@ export function MsiMysticLightDevicePage({ controlDevice, onSectionNavigate }: M
                 max={MAX_BRIGHTNESS * BRIGHTNESS_PERCENT_PER_STEP}
                 step={BRIGHTNESS_PERCENT_PER_STEP}
                 formatValue={v => localizeNumbers(`${v}%`, numberFormat)}
+                ariaLabel={t('devices.msiMysticLight.brightnessAria')}
                 disabled={controlsDisabled}
                 onChange={(v: number, commit?: boolean) => {
                   if (!lightingRef.current) return;
@@ -512,7 +513,6 @@ export function MsiMysticLightDevicePage({ controlDevice, onSectionNavigate }: M
                       </span>
                       <HsvPicker
                         value={lighting.colors[i] ?? defaultColorAt(i)}
-                        disabled={controlsDisabled}
                         onPreview={(hex: string) => {
                           const current = lightingRef.current;
                           if (!current) return;
@@ -537,7 +537,6 @@ export function MsiMysticLightDevicePage({ controlDevice, onSectionNavigate }: M
                 <div className={styles.colorEntry}>
                   <HsvPicker
                     value={lighting.colors[0] ?? defaultColorAt(0)}
-                    disabled={controlsDisabled}
                     onPreview={(hex: string) => {
                       const current = lightingRef.current;
                       if (!current) return;
