@@ -87,6 +87,11 @@ describe('new tools and nexus_action entries', () => {
     expect(describeAction(t, action('set_nexus_setting', { key: 'health.highTemp', value: false }))).toBe('wingman.history.setting setting=wingman.confirm.alert.highTemp');
     expect(describeAction(t, action('set_nexus_setting', { key: 'app.dateFormat', value: 'system' }))).toBe('wingman.history.setting setting=settings.units.date.label');
     expect(describeAction(t, action('set_nexus_setting', { key: 'sound.volume', value: 30 }))).toBe('wingman.history.setting setting=sound.volume');
+    // The label reads only the key, so the typed on, number and option fields and old entries that carry value all render alike.
+    expect(describeAction(t, action('set_nexus_setting', { key: 'health.cooling', on: false }))).toBe('wingman.history.setting setting=diagnostics.notify.cooling');
+    expect(describeAction(t, action('set_nexus_setting', { key: 'sound.volume', number: 30 }))).toBe('wingman.history.setting setting=sound.volume');
+    expect(describeAction(t, action('set_nexus_setting', { key: 'app.updateMode', option: 'notify' }))).toBe('wingman.history.setting setting=settings.updates.mode.label');
+    expect(describeAction(t, action('set_nexus_setting', { key: 'health.cooling', value: 'false' }))).toBe('wingman.history.setting setting=diagnostics.notify.cooling');
     expect(describeAction(t, action('set_nexus_setting', {}))).toBe('wingman.history.generic');
   });
 });
