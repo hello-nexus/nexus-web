@@ -50,6 +50,7 @@ describe('PairPhoneButton', () => {
     const row = screen.getByRole('button', { name: /phonePair\.title/ });
     expect(row).not.toHaveTextContent('phonePair.title');
     expect(row.querySelector('[class*=statusIndicator]')).not.toBeNull();
+    expect(row.querySelector('[class*=dotGood]')).not.toBeNull();
   });
 
   it('compact and idle: no dot', () => {

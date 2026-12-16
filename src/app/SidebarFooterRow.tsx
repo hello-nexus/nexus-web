@@ -40,7 +40,7 @@ export function SidebarFooterRow({ icon, label, ariaLabel, right, badge = 0, dot
     >
       <span className={navStyles.icon} aria-hidden>
         {icon}
-        {compact && (dot || badge > 0) && <span className={navStyles.statusIndicator} />}
+        {compact && (dot || badge > 0) && <span className={classNames(navStyles.statusIndicator, { [styles.dotGood]: dot })} />}
         {compact && busy && <span className={styles.busyIcon}><Spinner size={10} /></span>}
       </span>
       {!compact && <span className={navStyles.label}>{label}</span>}

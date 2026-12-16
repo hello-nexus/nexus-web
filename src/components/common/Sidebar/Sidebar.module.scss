@@ -2,10 +2,9 @@
 @use '../../../styles/scrollbar' as *;
 
 .nav {
-  --nav-side-pad: 0.5rem;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--nav-row-gap);
   padding: 0.5rem var(--nav-side-pad) 0;
   flex: 1;
   // min-height:0 lets the inner scrollable tail actually scroll instead
@@ -246,7 +245,7 @@
 .extraGroup {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--nav-row-gap);
   margin-top: 1.25rem;
 }
 

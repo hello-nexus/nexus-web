@@ -318,12 +318,6 @@
   100% { opacity: 1; transform: translateX(0); }
 }
 
-// Bordered card around the profile selector at the top of the sidebar nav.
-// Matches the Pair Remote button's horizontal sizing (the .serviceHeader
-// parent supplies the same 0.75rem horizontal pad as .sidebarFooter, and
-// width:100% inside lines the box edges up with the pair-remote box below).
-// Vertical padding is tighter than the pair button on purpose so this box
-// reads slightly shorter than its sibling.
 // Tiny + faded version stamp pinned to the bottom-left of the layout.
 .pageVersion {
   position: absolute;
@@ -347,8 +341,8 @@
   display: flex;
   flex-direction: column;
   // Rows sit on the nav's own side pad so their icons line up with the nav icons.
-  gap: 2px;
-  padding: 0.55rem 0.5rem 0.4rem;
+  gap: var(--nav-row-gap);
+  padding: 0.55rem var(--nav-side-pad) 0.4rem;
 }
 
 .phonePairContent {

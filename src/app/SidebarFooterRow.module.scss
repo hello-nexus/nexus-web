@@ -6,7 +6,17 @@
   &:disabled {
     opacity: 0.5;
     cursor: default;
+
+    // The nav row's hover brightens the text; a disabled row stays dim.
+    &:hover {
+      color: var(--text-dim);
+    }
   }
+}
+
+// The connected-phones dot keeps its green on the compact rail, apart from the accent findings dot.
+.row .dotGood {
+  background: var(--good);
 }
 
 .right {
@@ -38,8 +48,9 @@
 
 .busyIcon {
   position: absolute;
+  // Top right, so the nav status dot keeps the bottom right.
+  top: -4px;
   right: -5px;
-  bottom: -4px;
   display: inline-flex;
   border-radius: 50%;
   background: var(--bg);
