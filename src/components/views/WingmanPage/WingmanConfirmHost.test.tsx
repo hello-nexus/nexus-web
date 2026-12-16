@@ -142,7 +142,7 @@ describe('WingmanConfirmHost', () => {
       expect(dialog.textContent).toContain('wingman.confirm.thermalGuardOff.title');
       expect(dialog.textContent).toContain('wingman.confirm.thermalGuardOff.message');
       expect(dialog.textContent).toContain('"feature":"cooling.guard.label"');
-      expect(dialog.textContent).toContain('"page":"cooling.title"');
+      expect(dialog.textContent).toContain('"page":"settings.title"');
       expect(dialog.textContent).not.toContain('wingman.confirm.title');
       expect(dialog.textContent).not.toContain('wingman.confirm.note');
       expect(dialog.textContent).not.toContain('memory');

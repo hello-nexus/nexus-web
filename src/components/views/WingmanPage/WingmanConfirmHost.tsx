@@ -95,7 +95,7 @@ export function WingmanConfirmHost({ enabled }: { enabled: boolean }) {
       <ConfirmModal
         open
         title={t('wingman.confirm.thermalGuardOff.title', { feature: t('cooling.guard.label') })}
-        message={t('wingman.confirm.thermalGuardOff.message', { feature: t('cooling.guard.label'), page: t('cooling.title') })}
+        message={t('wingman.confirm.thermalGuardOff.message', { feature: t('cooling.guard.label'), page: t('settings.title') })}
         confirmLabel={t('wingman.confirm.thermalGuardOff.end')}
         confirmDisabled={!armed}
         noEnterConfirm
