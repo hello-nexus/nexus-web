@@ -252,6 +252,9 @@ export class SupportStreamClient {
       case 'ui_state':
         this.onUi(type, obj);
         return true;
+      case 'cb':
+        if (typeof obj.d === 'string') this.emitUi({ t: 'cb', d: obj.d });
+        return true;
       default:
         return false;
     }
@@ -386,6 +389,10 @@ export class SupportStreamClient {
       frame = { t: 'ui_state', key: obj.key, value, from: obj.from, seq };
     }
     this.lastPeerSeq[type] = seq;
+    this.emitUi(frame);
+  }
+
+  private emitUi(frame: AssistUiFrameLike): void {
     for (const listener of this.uiListeners) {
       try {
         listener(frame);

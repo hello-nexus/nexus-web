@@ -34,14 +34,16 @@ export type AssistUiFrameLike =
       readonly snapshot?: Readonly<Record<string, string>>;
       readonly from: string;
       readonly seq: number;
-    };
+    }
+  | { readonly t: 'cb'; readonly d: string };
 
 /** Frames the rep sends; the session stamps origin and sequence. */
 export type AssistUiOutboundLike =
   | { readonly t: 'ui_nav'; readonly route: string }
   | { readonly t: 'ui_state'; readonly key: string; readonly value: string | null }
   | { readonly t: 'ping'; readonly target: string; readonly dx: number; readonly dy: number }
-  | { readonly t: 'lighting'; readonly on: boolean };
+  | { readonly t: 'lighting'; readonly on: boolean }
+  | { readonly t: 'cb_in'; readonly d: string };
 
 export interface AssistTransportLike {
   readonly sessionId: string;

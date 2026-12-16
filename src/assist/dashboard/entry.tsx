@@ -1,64 +1,162 @@
-// Separate Vite entry for the Nexus dashboard in Remote Assist mode.
-// Built exclusively by vite.assistDashboard.config.ts (never part of the
-// service-embedded dashboard bundle, the phone panel, or the console bootstrap).
-//
-// Exports mount(container, transport, context) which installs the sealed
-// AssistDashboardTransport BEFORE rendering React so every service call and
-// multiplex WebSocket subscription routes exclusively through the transport.
+// Separate Vite entry for the rep's view in Remote Assist mode, built by
+// vite.assistDashboard.config.ts. mount() shows a live rrweb replay of the
+// customer's Nexus page and sends the rep's pointer and keys back as cb_in.
 
-import '../../lib/polyfills';
-import { createRoot } from 'react-dom/client';
-import { Dashboard } from '../../app/Dashboard';
-import { ContextMenuManager } from '../../components/common/ContextMenu/ContextMenuManager';
-import { I18nProvider } from '../../lib/i18n';
-import { installAssistTransport } from '../../api/assistTransport';
-import { installAssistUrlBridge } from '../../api/assistUrlBridge';
-import { startRepUiMirror } from '../../app/assistUiMirror';
+import { Replayer } from 'rrweb';
+import type { eventWithTime } from '@rrweb/types';
 import type { AssistDashboardTransport } from '../console/supportStreamClient';
 import type {
   AssistDashboardContext,
   AssistDashboardMountHandle,
 } from '../console/assistDashboardLoader';
-import '../../styles/variables.scss';
-import '../../styles/global.scss';
+import 'rrweb/dist/style.css';
+import './cobrowse.css';
+
+const LIVE_BUFFER_MS = 300;
+const MOVE_INTERVAL_MS = 50;
 
 export function mount(
   container: HTMLElement,
   transport: AssistDashboardTransport,
-  context: AssistDashboardContext,
+  _context: AssistDashboardContext,
 ): AssistDashboardMountHandle {
-  // Installed synchronously BEFORE React mounts so no initial render or effect
-  // can attempt a direct localhost/network call or read the rep's own storage.
-  const uninstallTransport = installAssistTransport(transport, context);
-  const stopMirror = startRepUiMirror(transport);
-  const uninstallBridge = installAssistUrlBridge(transport);
-  const teardown = () => {
-    uninstallBridge();
-    stopMirror();
-    uninstallTransport();
+  const stage = document.createElement('div');
+  stage.className = 'cb-stage';
+  const host = document.createElement('div');
+  host.className = 'cb-host';
+  const overlay = document.createElement('div');
+  overlay.className = 'cb-overlay';
+  overlay.tabIndex = 0;
+  const status = document.createElement('div');
+  status.className = 'cb-status';
+  status.textContent = 'Waiting for the customer’s screen…';
+  stage.append(host, overlay, status);
+  container.appendChild(stage);
+
+  let replayer: Replayer | null = null;
+  let size = { width: 0, height: 0 };
+  let receivedChars = 0;
+  const startedAt = performance.now();
+  const parts = new Map<number, string[]>();
+
+  const fit = () => {
+    const wrapper = host.querySelector<HTMLElement>('.replayer-wrapper');
+    if (!wrapper || !size.width || !size.height) return;
+    const scale = Math.min(stage.clientWidth / size.width, stage.clientHeight / size.height);
+    wrapper.style.transformOrigin = '0 0';
+    wrapper.style.transform = `scale(${scale})`;
+    host.style.width = `${size.width * scale}px`;
+    host.style.height = `${size.height * scale}px`;
+    overlay.style.width = host.style.width;
+    overlay.style.height = host.style.height;
+  };
+  const resizeObserver = new ResizeObserver(fit);
+  resizeObserver.observe(stage);
+
+  const addEvents = (events: eventWithTime[]) => {
+    for (const event of events) {
+      if (!replayer) {
+        if (event.type !== 4) continue;
+        replayer = new Replayer([], {
+          root: host,
+          liveMode: true,
+          mouseTail: false,
+          UNSAFE_replayCanvas: true,
+          showWarning: false,
+        });
+        replayer.on('resize', (dim) => {
+          const d = dim as { width: number; height: number };
+          size = { width: d.width, height: d.height };
+          fit();
+        });
+        replayer.startLive(event.timestamp - LIVE_BUFFER_MS);
+        status.remove();
+      }
+      replayer.addEvent(event);
+    }
   };
 
-  let root: ReturnType<typeof createRoot>;
-  try {
-    root = createRoot(container);
-    root.render(
-      <I18nProvider>
-        <ContextMenuManager />
-        <Dashboard />
-      </I18nProvider>,
-    );
-  } catch (err) {
-    teardown();
-    throw err;
-  }
+  const offUi = transport.onUiFrame((frame) => {
+    if (frame.t !== 'cb') return;
+    receivedChars += frame.d.length;
+    let chunk: { i: number; n: number; c: number; p: string };
+    try {
+      chunk = JSON.parse(frame.d) as typeof chunk;
+    } catch {
+      return;
+    }
+    let list = parts.get(chunk.i);
+    if (!list) parts.set(chunk.i, (list = []));
+    list[chunk.n] = chunk.p;
+    if (list.filter((p) => p !== undefined).length < chunk.c) return;
+    parts.delete(chunk.i);
+    try {
+      addEvents(JSON.parse(list.join('')) as eventWithTime[]);
+    } catch {
+      // A malformed batch is dropped; the next full snapshot resyncs.
+    }
+  });
+  const statsTimer = window.setInterval(() => {
+    const secs = (performance.now() - startedAt) / 1000;
+    console.info(`[cobrowse] received ${(receivedChars / 1024).toFixed(0)} KiB in ${secs.toFixed(0)} s (${(receivedChars / 1024 / secs).toFixed(1)} KiB/s)`);
+  }, 10_000);
+
+  const send = (msg: Record<string, unknown>) =>
+    void transport.sendUiFrame({ t: 'cb_in', d: JSON.stringify(msg) }).catch(() => {});
+  const toCustomer = (e: MouseEvent) => {
+    const rect = overlay.getBoundingClientRect();
+    const scale = size.width ? rect.width / size.width : 1;
+    return { x: Math.round((e.clientX - rect.left) / scale), y: Math.round((e.clientY - rect.top) / scale) };
+  };
+  let lastMove = 0;
+  const onMove = (e: PointerEvent) => {
+    const now = performance.now();
+    if (now - lastMove < MOVE_INTERVAL_MS) return;
+    lastMove = now;
+    send({ k: 'm', ...toCustomer(e) });
+  };
+  const onDown = (e: PointerEvent) => {
+    overlay.focus();
+    send({ k: 'd', b: e.button, ...toCustomer(e) });
+  };
+  const onUp = (e: PointerEvent) => send({ k: 'u', b: e.button, ...toCustomer(e) });
+  const onClick = (e: MouseEvent) => {
+    e.preventDefault();
+    send({ k: e.altKey ? 'ping' : 'c', b: e.button, ...toCustomer(e) });
+  };
+  const onContext = (e: MouseEvent) => {
+    e.preventDefault();
+    send({ k: 'c', b: 2, ...toCustomer(e) });
+  };
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    send({ k: 'w', dx: Math.round(e.deltaX), dy: Math.round(e.deltaY), ...toCustomer(e) });
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Tab' || e.key === 'Escape' || e.key.length === 1 || e.key === 'Backspace' || e.key === 'Enter' || e.key.startsWith('Arrow')) e.preventDefault();
+    send({ k: 'key', key: e.key, code: e.code, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey });
+  };
+  overlay.addEventListener('pointermove', onMove);
+  overlay.addEventListener('pointerdown', onDown);
+  overlay.addEventListener('pointerup', onUp);
+  overlay.addEventListener('click', onClick);
+  overlay.addEventListener('contextmenu', onContext);
+  overlay.addEventListener('wheel', onWheel, { passive: false });
+  overlay.addEventListener('keydown', onKey);
+  send({ k: 'hello' });
+  const helloTimer = window.setInterval(() => { if (!replayer) send({ k: 'hello' }); }, 2000);
 
   let unmounted = false;
   return {
     unmount(): void {
       if (unmounted) return;
       unmounted = true;
-      root.unmount();
-      teardown();
+      offUi();
+      window.clearInterval(statsTimer);
+      window.clearInterval(helloTimer);
+      resizeObserver.disconnect();
+      replayer?.destroy();
+      stage.remove();
     },
   };
 }

@@ -117,6 +117,7 @@ import { IncomingAssistModal, IncomingPairModal } from './IncomingPairModal';
 import { AssistSessionChip } from './AssistSessionChip';
 import { useAssistHostStatus } from './assistHostStatus';
 import { applyRepUiChanges, publishCustomerUiState, reportCustomerViewing, resetCustomerUiMirror } from './assistUiMirror';
+import { startCustomerCobrowse } from './assistCobrowse';
 import { describePingTarget, playPingAt, playPingOn, resolvePingTarget } from './assistPing';
 import { ToastProvider } from '../components/common/Toast/Toast';
 import { TransferToasts } from './TransferToasts';
@@ -855,6 +856,17 @@ export function Dashboard() {
     const id = window.setInterval(push, 2000);
     return () => { window.clearInterval(id); resetCustomerUiMirror(); };
   }, [assistMode, hostActive]);
+  // Customer: stream this page to the rep and replay the rep's input (co-browse).
+  const multiplexRef = useRef(multiplex);
+  multiplexRef.current = multiplex;
+  const multiplexReady = multiplex !== null;
+  useEffect(() => {
+    if (assistMode || !hostActive || !multiplexReady) return;
+    return startCustomerCobrowse({
+      subscribe: (topic, listener) => multiplexRef.current?.subscribe(topic, listener),
+      unsubscribe: (topic, listener) => multiplexRef.current?.unsubscribe(topic, listener),
+    });
+  }, [assistMode, hostActive, multiplexReady]);
   const repUiSeq = hostActive ? assistHost?.uiSeq ?? 0 : 0;
   const repUi = assistHost?.ui;
   const appliedUiSeqRef = useRef(0);
