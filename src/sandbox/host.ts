@@ -129,7 +129,7 @@ export function spawnSandboxedWidget(runtimeUrl: string, entryUrl: string, conte
   worker.addEventListener('error', (e) => {
     console.error(`[sdk:${context.widgetId}] worker error`, e.message, e.filename, e.lineno);
     // An uncancelled worker error is re-reported on window, where the cloud window-error path would carry local Wingman source text.
-    if (WINGMAN_BUILD && isWingmanWidgetId(context.widgetId)) e.preventDefault();
+    if (isWingmanWidgetId(context.widgetId)) e.preventDefault();
     reportAppError(context.widgetId, 'worker-error', workerFaultError(e, entryUrl));
   });
 

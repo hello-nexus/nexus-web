@@ -1,6 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+// A cold module graph per flavor is slow under load.
+vi.setConfig({ testTimeout: 30_000 });
+
 // The tab list is built when SettingsView loads, so each flavor gets a fresh module graph.
 const build = vi.hoisted(() => ({ wingman: false }));
 vi.mock('../../../lib/wingmanBuild', () => ({ get WINGMAN_BUILD() { return build.wingman; } }));

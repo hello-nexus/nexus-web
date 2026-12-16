@@ -155,7 +155,7 @@ const SETTINGS_TABS: { tab: string; labelKey: string; keywords: string[] }[] = [
   { tab: 'lighting-cooling', labelKey: 'settings.lightingCooling.title', keywords: ['lighting', 'cooling', 'rgb', 'led', 'fans', 'render gpu', 'sleep blackout'] },
   { tab: 'monitoring',       labelKey: 'settings.tab.monitoringDiagnostics', keywords: ['sensors', 'diagnostics', 'health'] },
   { tab: 'hotkeys',          labelKey: 'settings.tab.hotkeys',           keywords: ['hotkey', 'shortcut', 'keyboard', 'global', 'keybind', 'key combo', 'deck'] },
-  { tab: 'privacy',          labelKey: 'settings.tab.privacyData',       keywords: ['telemetry', 'screen time', 'data'] },
+  { tab: 'privacy',          labelKey: 'settings.tab.privacyData',       keywords: ['telemetry', 'screen time', 'data', ...(WINGMAN_BUILD ? [] : ['ai'])] },
   ...(WINGMAN_BUILD ? [{ tab: 'wingman', labelKey: 'wingman.title', keywords: ['ai', 'assistant', 'agent', 'mcp', 'llm', 'model'] }] : []),
 ];
 

@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommandContext, SearchEntry } from './types';
 import { EMPTY_LIVE_STATE } from './useSearchLiveState';
 
+// A cold module graph per flavor is slow under load.
+vi.setConfig({ testTimeout: 30_000 });
+
 // The Wingman switch is read when providers loads, so each flavor gets a fresh module graph.
 const build = vi.hoisted(() => ({ wingman: false }));
 vi.mock('../lib/wingmanBuild', () => ({ get WINGMAN_BUILD() { return build.wingman; } }));

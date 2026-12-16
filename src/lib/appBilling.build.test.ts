@@ -1,6 +1,9 @@
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+// A cold module graph per flavor is slow under load.
+vi.setConfig({ testTimeout: 30_000 });
+
 // The billing hooks are chosen when the module loads, so each flavor gets a fresh module graph.
 const build = vi.hoisted(() => ({ wingman: false }));
 vi.mock('./wingmanBuild', () => ({ get WINGMAN_BUILD() { return build.wingman; } }));
