@@ -86,6 +86,7 @@ interface PendingHttp {
 }
 
 interface ActiveExport {
+  readonly requestId: number;
   readonly kind: AssistExportKind;
   readonly path: string;
   exportId: string | null;
@@ -355,6 +356,7 @@ export class SupportRestClient {
 
     return new Promise<AssistExportResult>((resolve, reject) => {
       this.activeExport = {
+        requestId: id,
         kind,
         path,
         exportId: null,
@@ -386,21 +388,37 @@ export class SupportRestClient {
       this.inFlightViews += 1;
 
       this.deps.sendSealedRest(wireBytes).catch((err) => {
-        if (this.pending.delete(id)) {
-          this.inFlightViews = Math.max(0, this.inFlightViews - 1);
-        }
+        this.releaseExportRequestSlot(id);
         this.abortActiveExport(err instanceof Error ? err.message : String(err));
       });
     });
+  }
+
+  private releaseExportRequestSlot(requestId: number): void {
+    if (this.pending.delete(requestId)) {
+      this.inFlightViews = Math.max(0, this.inFlightViews - 1);
+    }
   }
 
   handleHttpResponse(obj: Record<string, unknown>): boolean {
     if (typeof obj.id !== 'number' || typeof obj.status !== 'number') {
       return false;
     }
-    const id = requireSafeInt(obj.id, 'response.id');
-    const status = requireSafeInt(obj.status, 'response.status');
-    const body = typeof obj.body === 'string' ? obj.body : '';
+    let id: number;
+    let status: number;
+    try {
+      id = requireSafeInt(obj.id, 'response.id');
+      status = requireSafeInt(obj.status, 'response.status');
+    } catch {
+      return false;
+    }
+    if (status < 100 || status > 599) {
+      return false;
+    }
+    if (obj.body !== undefined && typeof obj.body !== 'string') {
+      return false;
+    }
+    const body = obj.body ?? '';
     const contentType = typeof obj.contentType === 'string' ? obj.contentType : undefined;
     const base64 = obj.base64 === true ? true : undefined;
 
@@ -464,6 +482,8 @@ export class SupportRestClient {
       active.totalBytes = totalBytes;
       active.totalChunks = totalChunks;
       active.sha256Digest = digest;
+      // Release the pre-export_start HTTP error slot so inFlightViews does not leak (M1).
+      this.releaseExportRequestSlot(active.requestId);
     } catch (err) {
       this.abortActiveExport(err instanceof Error ? err.message : 'Invalid export_start');
     }
@@ -556,6 +576,7 @@ export class SupportRestClient {
     const active = this.activeExport;
     if (!active) return;
     this.activeExport = null;
+    this.releaseExportRequestSlot(active.requestId);
     for (const chunk of active.chunks) {
       wipeBytes(chunk);
     }

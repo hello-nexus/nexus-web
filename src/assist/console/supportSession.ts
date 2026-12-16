@@ -37,6 +37,7 @@ import {
   copyBytes,
   deriveInitialSessionKeys,
   hexToBytes,
+  MAX_FRAME_PLAINTEXT_BYTES,
   sha256,
   startResumptionEphemeral,
   verifyKeyConfirmationA,
@@ -84,6 +85,7 @@ import {
 import type { AssistConsoleHandoffContext } from './sessionHandoff';
 import {
   SupportRelayClient,
+  WS_CLOSE_LEASE_EXPIRED_OR_REVOKED,
   WS_CLOSE_NORMAL,
   type RelayWebSocketFactory,
 } from './supportRelayClient';
@@ -100,6 +102,9 @@ import {
 export const MAX_CONSOLE_HANDSHAKE_ATTEMPTS = 3;
 export const MAX_RECONNECTS = 20;
 export const MAX_PRE_DISCARD_R1_RETRIES = 3;
+export const MAX_PRE_PEER_UP_RECONNECT_ATTEMPTS = 5;
+export const RECONNECT_BACKOFF_BASE_MS = 250;
+export const RECONNECT_BACKOFF_MAX_MS = 4000;
 export const RECONNECT_WINDOW_SEC = 60;
 export const RESUME_STAGE_TIMEOUT_SEC = 10;
 export const CONSOLE_LIVENESS_TIMEOUT_SEC = 30;
@@ -204,18 +209,21 @@ export class SupportSession {
   private readonly anchorMonoStartSec: number;
   private readonly initialLeaseIat: number;
   private readonly initialMaxSessionExp: number;
+  private readonly brandDefaultSec: number;
   private readonly brandMaxSec: number;
   private leaseSeq: number;
   private leaseExp: number;
   private maxSessionExp: number;
   private extended = false;
-  private leaseMaxBytes = 536_870_912;
+  private readonly leaseMaxBytes: number;
   private nextRenewChallenge: string;
   private leaseDeadlineMonoSec: number;
   private maxSessionDeadlineMonoSec: number;
 
   // Handshake & crypto state.
   private consoleAttempts = 0;
+  private lifecycleGeneration = 0;
+  private ending = false;
   private pendingSecretDigits: string | null = null;
   private cNonce: Uint8Array<ArrayBuffer> | null = null;
   private sNonce: Uint8Array<ArrayBuffer> | null = null;
@@ -235,6 +243,7 @@ export class SupportSession {
   // Resumption state.
   private reconnectDeadlineMonoSec: number | null = null;
   private preDiscardRetries = 0;
+  private prePeerUpReconnectAttempts = 0;
   private resumptionGeneration = 0;
   private hasDiscardedPriorState = false;
   private pendingEphemeral: ResumptionEphemeral | null = null;
@@ -256,6 +265,7 @@ export class SupportSession {
   private expiryTimer: ReturnType<typeof setTimeout> | null = null;
   private livenessTimer: ReturnType<typeof setTimeout> | null = null;
   private stageTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectBackoffTimer: ReturnType<typeof setTimeout> | null = null;
   private renewalChain: Promise<void> = Promise.resolve();
   private renewalStarted = false;
 
@@ -289,12 +299,36 @@ export class SupportSession {
     this.nextRenewChallenge = handoff.initialRenewChallenge;
 
     const dirBrand = handoff.directory.brands.find((b) => b.brand_id === handoff.brandId);
-    const maxMin = dirBrand?.session_policy.max_duration_min ?? 120;
+    if (!dirBrand) {
+      throw new Error(`Brand "${handoff.brandId}" not found in verified directory`);
+    }
+    const defMin = dirBrand.session_policy?.default_duration_min;
+    const maxMin = dirBrand.session_policy?.max_duration_min;
+    if (
+      !Number.isInteger(defMin) ||
+      !Number.isInteger(maxMin) ||
+      defMin < 1 ||
+      defMin > maxMin ||
+      maxMin > 120
+    ) {
+      throw new Error(
+        `Invalid brand session_policy bounds (default=${String(defMin)}, max=${String(maxMin)})`,
+      );
+    }
+    if (!Number.isSafeInteger(handoff.initialLeaseMaxBytes) || handoff.initialLeaseMaxBytes <= 0) {
+      throw new Error('Invalid initialLeaseMaxBytes');
+    }
+    this.leaseMaxBytes = handoff.initialLeaseMaxBytes;
+    this.brandDefaultSec = Math.min(defMin * 60, HARD_SESSION_CAP_SEC);
     this.brandMaxSec = Math.min(maxMin * 60, HARD_SESSION_CAP_SEC);
 
     const estNow = this.getEstimatedServerNowSec();
-    this.leaseDeadlineMonoSec = nowMono + Math.max(0, this.leaseExp - estNow);
-    this.maxSessionDeadlineMonoSec = nowMono + Math.max(0, this.maxSessionExp - estNow);
+    this.maxSessionDeadlineMonoSec =
+      nowMono + Math.min(this.brandDefaultSec, Math.max(0, this.maxSessionExp - estNow));
+    this.leaseDeadlineMonoSec = Math.min(
+      nowMono + Math.min(MAX_LEASE_LIFETIME_SEC, Math.max(0, this.leaseExp - estNow)),
+      this.maxSessionDeadlineMonoSec,
+    );
 
     this.restClient = new SupportRestClient({
       isActiveConnected: () => this.state === 'ACTIVE_CONNECTED',
@@ -366,7 +400,7 @@ export class SupportSession {
       this.teardown('attempts_exhausted', 'Maximum handshake attempts reached');
       throw new Error('Maximum handshake attempts reached');
     }
-    const clean = secretDigits6.trim();
+    const clean = secretDigits6.replace(/\s+/g, '');
     if (!/^\d{6}$/.test(clean)) {
       throw new Error('Secret code must be exactly 6 digits');
     }
@@ -375,6 +409,7 @@ export class SupportSession {
       throw new Error('Lease expired');
     }
 
+    this.lifecycleGeneration += 1;
     this.pendingSecretDigits = clean;
     this.lastError = null;
     this.restPeerUpHandled = false;
@@ -387,22 +422,29 @@ export class SupportSession {
    * Explicitly ends the session from the console using K_con PoP and tears down all keys.
    */
   async endSession(reason: 'rep_end' | 'console_error' = 'rep_end'): Promise<void> {
-    if (this.state === 'ENDED') {
+    if (this.state === 'ENDED' || this.ending) {
       return;
     }
+    this.ending = true;
+    this.clearAllTimers();
     if (this.state === 'ACTIVE_CONNECTED' && this.restAead && this.restRelay?.isGreeted) {
-      try {
-        await this.sendSealedRestFrame(serializeSessionEnd(reason), false);
-      } catch {
-        // Best-effort sealed session_end before teardown.
+      const endPayload = serializeSessionEnd(reason);
+      if (this.restAead.canSeal(endPayload.byteLength, false)) {
+        try {
+          await this.sendSealedRestFrame(endPayload, false);
+        } catch {
+          // Best-effort sealed session_end before teardown.
+        }
       }
     }
+    // Tear down local state, sockets, timers, and keys BEFORE awaiting /end/console
+    // so there is no active-session window while network I/O is pending (Spec Sections 4, 5.1, 7.3).
+    this.teardown(reason, null);
     try {
       await this.handoff.endSession(reason);
     } catch {
-      // Best-effort API console end; local teardown always completes.
+      // Best-effort API console end; local teardown already completed.
     }
-    this.teardown(reason, null);
   }
 
   /**
@@ -413,13 +455,16 @@ export class SupportSession {
       return;
     }
     this.disposed = true;
+    this.ending = true;
     this.endReason = this.endReason ?? reason;
     if (errorMessage) {
       this.lastError = errorMessage;
     }
     this.state = 'ENDED';
+    this.lifecycleGeneration += 1;
     this.resumptionGeneration += 1;
     this.pendingSecretDigits = null;
+    this.nextRenewChallenge = '';
 
     this.clearAllTimers();
 
@@ -531,12 +576,20 @@ export class SupportSession {
       clearTimeout(this.stageTimer);
       this.stageTimer = null;
     }
+    if (this.reconnectBackoffTimer) {
+      clearTimeout(this.reconnectBackoffTimer);
+      this.reconnectBackoffTimer = null;
+    }
   }
 
   private clearStageTimer(): void {
     if (this.stageTimer) {
       clearTimeout(this.stageTimer);
       this.stageTimer = null;
+    }
+    if (this.reconnectBackoffTimer) {
+      clearTimeout(this.reconnectBackoffTimer);
+      this.reconnectBackoffTimer = null;
     }
   }
 
@@ -604,8 +657,9 @@ export class SupportSession {
           return;
         }
         this.restPeerUpHandled = true;
+        const gen = this.lifecycleGeneration;
         this.transition('AWAITING_SERVER_CPACE');
-        void this.sendClientInit(relay);
+        void this.sendClientInit(relay, gen);
       },
       onPeerDown: () => {
         if (this.restRelay !== relay) return;
@@ -625,6 +679,10 @@ export class SupportSession {
       },
       onClose: (code, reason) => {
         if (this.restRelay !== relay) return;
+        if (code === WS_CLOSE_LEASE_EXPIRED_OR_REVOKED) {
+          this.teardown('relay_lease_expired_or_revoked', `Relay closed with 4403 (${reason})`);
+          return;
+        }
         this.handleRestDisconnect(`ws_close_${code}:${reason}`);
       },
       onError: (err) => {
@@ -637,7 +695,7 @@ export class SupportSession {
     relay.connect();
   }
 
-  private async sendClientInit(relay: SupportRelayClient): Promise<void> {
+  private async sendClientInit(relay: SupportRelayClient, gen: number): Promise<void> {
     try {
       const cNonce = this.randomBytes(16);
       this.wipeBufferRef('cNonce');
@@ -647,11 +705,23 @@ export class SupportSession {
         sha256(this.repCredentialEnvelope),
         sha256(this.activeLeaseEnvelope),
       ]);
-      if (this.state !== 'AWAITING_SERVER_CPACE' || this.restRelay !== relay) return;
+      if (
+        gen !== this.lifecycleGeneration ||
+        this.state !== 'AWAITING_SERVER_CPACE' ||
+        this.restRelay !== relay
+      ) {
+        return;
+      }
 
       const initSigMsg = buildClientInitSigMessage(cNonce, repCredHash, leaseHash);
       const initSig = await this.handoff.signWithConsoleKey(initSigMsg);
-      if (this.state !== 'AWAITING_SERVER_CPACE' || this.restRelay !== relay) return;
+      if (
+        gen !== this.lifecycleGeneration ||
+        this.state !== 'AWAITING_SERVER_CPACE' ||
+        this.restRelay !== relay
+      ) {
+        return;
+      }
 
       const frame = encodeClientInit({
         cNonce,
@@ -664,7 +734,7 @@ export class SupportSession {
       this.clientInitBytes = copyBytes(frame);
       relay.sendBinary(frame);
     } catch (err) {
-      if (this.state === 'ENDED') return;
+      if (gen !== this.lifecycleGeneration || this.state === 'ENDED') return;
       this.teardown(
         'client_init_failed',
         err instanceof Error ? err.message : 'Failed to send ClientInit',
@@ -708,18 +778,21 @@ export class SupportSession {
     relay: SupportRelayClient,
     frame: Uint8Array<ArrayBuffer>,
   ): Promise<void> {
+    // Synchronously claim single response transition and consume attempt budget BEFORE
+    // checking HandshakeAbort or any await (Spec Sections 2.2, 3.5).
+    const gen = this.lifecycleGeneration;
+    if (this.consoleAttempts >= MAX_CONSOLE_HANDSHAKE_ATTEMPTS) {
+      this.teardown('attempts_exhausted', 'Console handshake attempt budget exhausted');
+      return;
+    }
+    this.consoleAttempts += 1;
+
     const abortCode = decodeHandshakeAbort(frame);
     if (abortCode !== null) {
       this.handleHandshakeAbort(abortCode);
       return;
     }
 
-    // Synchronously claim single response transition BEFORE any await (Spec Section 3.5).
-    if (this.consoleAttempts >= MAX_CONSOLE_HANDSHAKE_ATTEMPTS) {
-      this.teardown('attempts_exhausted', 'Console handshake attempt budget exhausted');
-      return;
-    }
-    this.consoleAttempts += 1;
     const secretDigits = this.pendingSecretDigits;
     this.pendingSecretDigits = null;
     if (!secretDigits || !this.cNonce || !this.clientInitBytes) {
@@ -746,7 +819,13 @@ export class SupportSession {
         sha256(this.repCredentialEnvelope),
         sha256(this.activeLeaseEnvelope),
       ]);
-      if (this.state !== 'AWAITING_SERVER_FINISH' || this.restRelay !== relay) return;
+      if (
+        gen !== this.lifecycleGeneration ||
+        this.state !== 'AWAITING_SERVER_FINISH' ||
+        this.restRelay !== relay
+      ) {
+        return;
+      }
 
       // Verify ADa fields against verified redemption & K_dir.
       if (adA.protocolVersion !== ASSIST_PROTOCOL_VERSION) {
@@ -776,10 +855,16 @@ export class SupportSession {
       }
 
       const parsedDevKey = await importCanonicalP256SpkiDer(adA.deviceKeySpkiDer);
+      if (
+        gen !== this.lifecycleGeneration ||
+        this.state !== 'AWAITING_SERVER_FINISH' ||
+        this.restRelay !== relay
+      ) {
+        return;
+      }
       if (!constantTimeEqual(parsedDevKey.fpBytes, this.deviceKeyFpBytes)) {
         throw new Error('SHA-256(ADa.device_key_spki_der) != device_key_fp');
       }
-      if (this.state !== 'AWAITING_SERVER_FINISH' || this.restRelay !== relay) return;
 
       const sid = new Uint8Array(new ArrayBuffer(32));
       sid.set(this.cNonce, 0);
@@ -799,7 +884,13 @@ export class SupportSession {
         adA: parsedMsg.adA,
         clientInitBytes: this.clientInitBytes,
       });
-      if (this.state !== 'AWAITING_SERVER_FINISH' || this.restRelay !== relay) return;
+      if (
+        gen !== this.lifecycleGeneration ||
+        this.state !== 'AWAITING_SERVER_FINISH' ||
+        this.restRelay !== relay
+      ) {
+        return;
+      }
 
       // Spec Section 3.5: verify server_init_sig BEFORE running CPace or releasing KC_B.
       const serverInitSigMsg = buildServerCPaceSigMessage(tInitHash);
@@ -808,7 +899,13 @@ export class SupportSession {
         serverInitSigMsg,
         parsedMsg.serverInitSig,
       );
-      if (this.state !== 'AWAITING_SERVER_FINISH' || this.restRelay !== relay) return;
+      if (
+        gen !== this.lifecycleGeneration ||
+        this.state !== 'AWAITING_SERVER_FINISH' ||
+        this.restRelay !== relay
+      ) {
+        return;
+      }
       if (!sigOk) {
         this.sendHandshakeAbortBestEffort(relay, HandshakeAbortCode.CredentialOrLeaseInvalid);
         this.abortAttemptForRetry('Invalid server_init_sig on ServerCPace');
@@ -835,8 +932,23 @@ export class SupportSession {
           ? await this.deps.cpaceFactory(secretDigits, sid)
           : await this.handoff.startCPaceHandshake(secretDigits, sid);
       } catch (err) {
+        if (
+          gen !== this.lifecycleGeneration ||
+          this.state !== 'AWAITING_SERVER_FINISH' ||
+          this.restRelay !== relay
+        ) {
+          return;
+        }
         this.sendHandshakeAbortBestEffort(relay, HandshakeAbortCode.InvalidPeerShareOrCryptoAbort);
         this.abortAttemptForRetry(err instanceof Error ? err.message : 'CPace start failed');
+        return;
+      }
+      if (
+        gen !== this.lifecycleGeneration ||
+        this.state !== 'AWAITING_SERVER_FINISH' ||
+        this.restRelay !== relay
+      ) {
+        cpace.dispose();
         return;
       }
       this.activeCPace = cpace;
@@ -845,15 +957,32 @@ export class SupportSession {
       try {
         iskKey = await cpace.finish(parsedMsg.ya, parsedMsg.adA);
       } catch (err) {
-        this.activeCPace = null;
+        if (this.activeCPace === cpace) {
+          this.activeCPace = null;
+        }
+        if (
+          gen !== this.lifecycleGeneration ||
+          this.state !== 'AWAITING_SERVER_FINISH' ||
+          this.restRelay !== relay
+        ) {
+          return;
+        }
         this.sendHandshakeAbortBestEffort(relay, HandshakeAbortCode.InvalidPeerShareOrCryptoAbort);
         this.abortAttemptForRetry(
           err instanceof Error ? err.message : 'CPace finish failed (invalid peer share)',
         );
         return;
       }
-      this.activeCPace = null;
-      if (this.state !== 'AWAITING_SERVER_FINISH' || this.restRelay !== relay) return;
+      if (this.activeCPace === cpace) {
+        this.activeCPace = null;
+      }
+      if (
+        gen !== this.lifecycleGeneration ||
+        this.state !== 'AWAITING_SERVER_FINISH' ||
+        this.restRelay !== relay
+      ) {
+        return;
+      }
 
       const tHash = await computeTranscriptHash({
         ci,
@@ -863,22 +992,48 @@ export class SupportSession {
         yb: cpace.publicShare,
         adB,
       });
+      if (
+        gen !== this.lifecycleGeneration ||
+        this.state !== 'AWAITING_SERVER_FINISH' ||
+        this.restRelay !== relay
+      ) {
+        wipeBytes(tHash);
+        return;
+      }
       this.wipeBufferRef('tHash');
       this.tHash = tHash;
 
       const derived = await deriveInitialSessionKeys(iskKey, tHash);
-      if (this.state !== 'AWAITING_SERVER_FINISH' || this.restRelay !== relay) {
+      if (
+        gen !== this.lifecycleGeneration ||
+        this.state !== 'AWAITING_SERVER_FINISH' ||
+        this.restRelay !== relay
+      ) {
         return;
       }
 
       const kcB = await computeKeyConfirmationB(derived.kcKeyB, tHash);
+      if (
+        gen !== this.lifecycleGeneration ||
+        this.state !== 'AWAITING_SERVER_FINISH' ||
+        this.restRelay !== relay
+      ) {
+        wipeBytes(kcB);
+        return;
+      }
       // Drop kc_key_b immediately after computing KC_B (Spec Section 3.7).
       this.pendingKcA = derived.kcKeyA;
       this.pendingEpochKeys = toActiveEpochSecrets(derived);
 
       const consoleSigMsg = buildConsoleSigMessage(tHash, kcB);
       const consoleSig = await this.handoff.signWithConsoleKey(consoleSigMsg);
-      if (this.state !== 'AWAITING_SERVER_FINISH' || this.restRelay !== relay) return;
+      if (
+        gen !== this.lifecycleGeneration ||
+        this.state !== 'AWAITING_SERVER_FINISH' ||
+        this.restRelay !== relay
+      ) {
+        return;
+      }
 
       const clientCPaceFrame = encodeClientCPace({
         yb: cpace.publicShare,
@@ -888,7 +1043,7 @@ export class SupportSession {
       });
       relay.sendBinary(clientCPaceFrame);
     } catch (err) {
-      if (this.state === 'ENDED') return;
+      if (gen !== this.lifecycleGeneration || this.state === 'ENDED') return;
       this.sendHandshakeAbortBestEffort(relay, HandshakeAbortCode.CredentialOrLeaseInvalid);
       this.abortAttemptForRetry(
         err instanceof Error ? err.message : 'ServerCPace verification failed',
@@ -924,6 +1079,7 @@ export class SupportSession {
       return;
     }
 
+    const gen = this.lifecycleGeneration;
     const kcKeyA = this.pendingKcA;
     const epochKeys = this.pendingEpochKeys;
     const devKey = this.deviceVerifyKey;
@@ -932,7 +1088,11 @@ export class SupportSession {
     this.pendingEpochKeys = null;
 
     const kcOk = await verifyKeyConfirmationA(kcKeyA, tHash, msg.kcA);
-    if (this.state !== 'AWAITING_SERVER_FINISH' || this.restRelay !== relay) {
+    if (
+      gen !== this.lifecycleGeneration ||
+      this.state !== 'AWAITING_SERVER_FINISH' ||
+      this.restRelay !== relay
+    ) {
       return;
     }
     if (!kcOk) {
@@ -943,7 +1103,11 @@ export class SupportSession {
 
     const devSigMsg = buildDeviceSigMessage(tHash);
     const devSigOk = await verifyP256IeeeP1363(devKey, devSigMsg, msg.devSig);
-    if (this.state !== 'AWAITING_SERVER_FINISH' || this.restRelay !== relay) {
+    if (
+      gen !== this.lifecycleGeneration ||
+      this.state !== 'AWAITING_SERVER_FINISH' ||
+      this.restRelay !== relay
+    ) {
       return;
     }
     if (!devSigOk) {
@@ -1007,11 +1171,17 @@ export class SupportSession {
   }
 
   private abortAttemptForRetry(message: string): void {
+    this.lifecycleGeneration += 1;
     this.pendingEpochKeys = null;
     this.pendingKcA = null;
     this.activeCPace?.dispose();
     this.activeCPace = null;
     this.pendingSecretDigits = null;
+    this.deviceVerifyKey = null;
+    this.wipeBufferRef('cNonce');
+    this.wipeBufferRef('sNonce');
+    this.wipeBufferRef('clientInitBytes');
+    this.wipeBufferRef('tHash');
 
     if (this.restRelay) {
       this.restRelay.close(WS_CLOSE_NORMAL, 'attempt_aborted');
@@ -1056,6 +1226,26 @@ export class SupportSession {
       if (!aead || !relay || !relay.isGreeted) {
         throw new Error('rid_rest AEAD channel is not open');
       }
+      if (plaintext.byteLength > MAX_FRAME_PLAINTEXT_BYTES) {
+        this.failClosedOnAeadSendError(
+          aead,
+          relay,
+          'rest',
+          `Plaintext length ${plaintext.byteLength} exceeds max ${MAX_FRAME_PLAINTEXT_BYTES}`,
+        );
+        throw new AssistCryptoError(
+          'AEAD_FRAME_INVALID',
+          `Plaintext length ${plaintext.byteLength} exceeds max ${MAX_FRAME_PLAINTEXT_BYTES}`,
+        );
+      }
+      if (!aead.canSeal(plaintext.byteLength, isRekeyControl)) {
+        if (!isRekeyControl && this.state === 'ACTIVE_CONNECTED') {
+          await this.sendRekeyRequiredAndFreezeInline(aead, relay);
+        } else {
+          this.failClosedOnAeadSendError(aead, relay, 'rest', 'rid_rest AEAD key limit reached');
+        }
+        throw new AssistCryptoError('AEAD_LIMIT_EXCEEDED', 'rid_rest AEAD key limit reached');
+      }
       try {
         const frame = await aead.seal(plaintext, { isRekeyControl });
         if (this.restAead !== aead || this.restRelay !== relay) {
@@ -1063,14 +1253,12 @@ export class SupportSession {
         }
         relay.sendBinary(frame);
       } catch (err) {
-        if (
-          !isRekeyControl &&
-          err instanceof AssistCryptoError &&
-          err.code === 'AEAD_LIMIT_EXCEEDED'
-        ) {
-          await this.triggerKeyLimitRekey();
-          throw err;
-        }
+        this.failClosedOnAeadSendError(
+          aead,
+          relay,
+          'rest',
+          err instanceof Error ? err.message : 'rid_rest AEAD send error',
+        );
         throw err;
       }
     };
@@ -1092,6 +1280,22 @@ export class SupportSession {
       if (!aead || !relay || !relay.isGreeted) {
         throw new Error('rid_live AEAD channel is not open');
       }
+      if (plaintext.byteLength > MAX_FRAME_PLAINTEXT_BYTES) {
+        this.failClosedOnAeadSendError(
+          aead,
+          relay,
+          'live',
+          `Plaintext length ${plaintext.byteLength} exceeds max ${MAX_FRAME_PLAINTEXT_BYTES}`,
+        );
+        throw new AssistCryptoError(
+          'AEAD_FRAME_INVALID',
+          `Plaintext length ${plaintext.byteLength} exceeds max ${MAX_FRAME_PLAINTEXT_BYTES}`,
+        );
+      }
+      if (!aead.canSeal(plaintext.byteLength, false)) {
+        await this.triggerKeyLimitRekeyFromLive();
+        throw new AssistCryptoError('AEAD_LIMIT_EXCEEDED', 'rid_live AEAD key limit reached');
+      }
       try {
         const frame = await aead.seal(plaintext);
         if (this.liveAead !== aead || this.liveRelay !== relay) {
@@ -1099,9 +1303,12 @@ export class SupportSession {
         }
         relay.sendBinary(frame);
       } catch (err) {
-        if (err instanceof AssistCryptoError && err.code === 'AEAD_LIMIT_EXCEEDED') {
-          await this.triggerKeyLimitRekey();
-        }
+        this.failClosedOnAeadSendError(
+          aead,
+          relay,
+          'live',
+          err instanceof Error ? err.message : 'rid_live AEAD send error',
+        );
         throw err;
       }
     };
@@ -1113,23 +1320,74 @@ export class SupportSession {
     return next;
   }
 
-  private async triggerKeyLimitRekey(): Promise<void> {
-    if (this.state !== 'ACTIVE_CONNECTED') return;
+  private failClosedOnAeadSendError(
+    aead: AssistAeadChannel,
+    relay: SupportRelayClient,
+    leg: 'rest' | 'live',
+    message: string,
+  ): void {
+    const stillCurrent =
+      leg === 'rest'
+        ? this.restAead === aead && this.restRelay === relay
+        : this.liveAead === aead && this.liveRelay === relay;
+    if (!stillCurrent || this.state === 'ENDED') {
+      return;
+    }
+    if (this.state === 'ACTIVE_CONNECTED') {
+      this.freezeForResumption(leg === 'rest' ? 'aead_send_error' : 'live_aead_send_error');
+    } else {
+      this.teardown('aead_send_error', message);
+    }
+  }
+
+  private async sendRekeyRequiredAndFreezeInline(
+    aead: AssistAeadChannel,
+    relay: SupportRelayClient,
+  ): Promise<void> {
+    if (this.state !== 'ACTIVE_CONNECTED' || this.restAead !== aead || this.restRelay !== relay) {
+      return;
+    }
     if (this.epoch >= MAX_RECONNECTS) {
       this.teardown('max_reconnects_exhausted', 'AEAD key limit reached at max reconnects');
       return;
     }
-    if (this.restAead && this.restRelay?.isGreeted) {
+    const rekeyPayload = serializeRekeyRequired('key_limit');
+    if (aead.canSeal(rekeyPayload.byteLength, true) && relay.isGreeted) {
       try {
-        const frame = await this.restAead.seal(serializeRekeyRequired('key_limit'), {
-          isRekeyControl: true,
-        });
-        this.restRelay.sendBinary(frame);
+        const frame = await aead.seal(rekeyPayload, { isRekeyControl: true });
+        if (this.state === 'ACTIVE_CONNECTED' && this.restAead === aead && this.restRelay === relay) {
+          relay.sendBinary(frame);
+        }
       } catch {
-        // Zero-headroom fallback: close socket without sending and freeze immediately.
+        // Zero-headroom or send-error fallback: close socket without sending and freeze immediately.
       }
     }
-    this.freezeForResumption('key_limit');
+    if (this.state === 'ACTIVE_CONNECTED' && this.restAead === aead) {
+      this.freezeForResumption('key_limit');
+    }
+  }
+
+  private triggerKeyLimitRekeyFromLive(): Promise<void> {
+    const run = async (): Promise<void> => {
+      if (this.state !== 'ACTIVE_CONNECTED') return;
+      if (this.epoch >= MAX_RECONNECTS) {
+        this.teardown('max_reconnects_exhausted', 'AEAD key limit reached at max reconnects');
+        return;
+      }
+      const restAead = this.restAead;
+      const restRelay = this.restRelay;
+      if (restAead && restRelay?.isGreeted) {
+        await this.sendRekeyRequiredAndFreezeInline(restAead, restRelay);
+      } else {
+        this.freezeForResumption('key_limit');
+      }
+    };
+    const next = this.restSendQueue.then(run, run);
+    this.restSendQueue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
   }
 
   private async handleSealedRestFrame(
@@ -1137,7 +1395,7 @@ export class SupportSession {
     frame: Uint8Array<ArrayBuffer>,
   ): Promise<void> {
     const aead = this.restAead;
-    if (!aead || this.restRelay !== relay) return;
+    if (!aead || this.restRelay !== relay || this.ending) return;
 
     let plaintext: Uint8Array<ArrayBuffer>;
     try {
@@ -1152,7 +1410,7 @@ export class SupportSession {
       return;
     }
 
-    if (this.restAead !== aead || this.restRelay !== relay || this.state === 'ENDED') {
+    if (this.restAead !== aead || this.restRelay !== relay || this.state === 'ENDED' || this.ending) {
       return;
     }
 
@@ -1324,6 +1582,7 @@ export class SupportSession {
   private enterActiveConnected(isInitial: boolean): void {
     this.reconnectDeadlineMonoSec = null;
     this.preDiscardRetries = 0;
+    this.prePeerUpReconnectAttempts = 0;
     this.hasDiscardedPriorState = false;
     this.clearStageTimer();
     this.transition('ACTIVE_CONNECTED');
@@ -1382,6 +1641,10 @@ export class SupportSession {
       },
       onClose: (code, reason) => {
         if (this.liveRelay !== relay) return;
+        if (code === WS_CLOSE_LEASE_EXPIRED_OR_REVOKED) {
+          this.teardown('relay_lease_expired_or_revoked', `Live relay closed with 4403 (${reason})`);
+          return;
+        }
         if (this.state === 'ACTIVE_CONNECTED') {
           this.freezeForResumption(`live_close_${code}:${reason}`);
         }
@@ -1444,9 +1707,14 @@ export class SupportSession {
       return;
     }
 
-    // Pre-discard loss during FROZEN_FOR_RESUMPTION or RESUMING_AWAITING_R2:
+    if (this.state === 'FROZEN_FOR_RESUMPTION') {
+      this.handlePrePeerUpReconnect(reason);
+      return;
+    }
+
+    // Pre-discard loss during RESUMING_AWAITING_R2:
     // retry R1 with fresh (c_nonce, E_c) if preDiscardRetries < 3 within combined deadline.
-    if (this.state === 'FROZEN_FOR_RESUMPTION' || this.state === 'RESUMING_AWAITING_R2') {
+    if (this.state === 'RESUMING_AWAITING_R2') {
       this.handlePreDiscardResumptionRetry(reason);
     }
   }
@@ -1500,7 +1768,9 @@ export class SupportSession {
       this.reconnectDeadlineMonoSec = this.nowMonoSec() + RECONNECT_WINDOW_SEC;
     }
     this.preDiscardRetries = 0;
+    this.prePeerUpReconnectAttempts = 0;
     this.hasDiscardedPriorState = false;
+    this.lifecycleGeneration += 1;
     this.lastError = reason;
 
     if (this.nowMonoSec() >= this.getCombinedResumptionDeadlineMonoSec()) {
@@ -1512,8 +1782,48 @@ export class SupportSession {
     this.openRestRelayForResumption();
   }
 
+  private handlePrePeerUpReconnect(reason: string): void {
+    this.clearStageTimer();
+    this.resumptionGeneration += 1;
+
+    if (this.restRelay) {
+      this.restRelay.close(WS_CLOSE_NORMAL, reason);
+      this.restRelay = null;
+    }
+
+    this.prePeerUpReconnectAttempts += 1;
+    const remainingSec = this.getCombinedResumptionDeadlineMonoSec() - this.nowMonoSec();
+    if (
+      this.prePeerUpReconnectAttempts > MAX_PRE_PEER_UP_RECONNECT_ATTEMPTS ||
+      remainingSec <= 0
+    ) {
+      this.teardown(
+        'resumption_reconnect_exhausted',
+        `Pre-peer-up reconnect failed (${reason})`,
+      );
+      return;
+    }
+
+    const backoffMs = Math.min(
+      RECONNECT_BACKOFF_MAX_MS,
+      RECONNECT_BACKOFF_BASE_MS * 2 ** (this.prePeerUpReconnectAttempts - 1),
+    );
+    if (backoffMs / 1000 >= remainingSec) {
+      this.teardown('reconnect_deadline_expired', 'Reconnect deadline elapsed before backoff retry');
+      return;
+    }
+
+    const gen = this.resumptionGeneration;
+    this.reconnectBackoffTimer = setTimeout(() => {
+      this.reconnectBackoffTimer = null;
+      if (gen !== this.resumptionGeneration || this.state !== 'FROZEN_FOR_RESUMPTION') return;
+      this.openRestRelayForResumption();
+    }, backoffMs);
+  }
+
   private handlePreDiscardResumptionRetry(reason: string): void {
     this.clearStageTimer();
+    this.resumptionGeneration += 1;
     this.pendingEphemeral?.dispose();
     this.pendingEphemeral = null;
     this.wipeBufferRef('resumeCNonce');
@@ -1593,6 +1903,10 @@ export class SupportSession {
       },
       onClose: (code, reason) => {
         if (this.restRelay !== relay) return;
+        if (code === WS_CLOSE_LEASE_EXPIRED_OR_REVOKED) {
+          this.teardown('relay_lease_expired_or_revoked', `Relay closed with 4403 (${reason})`);
+          return;
+        }
         this.handleRestDisconnect(`ws_close_${code}:${reason}`);
       },
     });
@@ -1679,7 +1993,7 @@ export class SupportSession {
       });
       relay.sendBinary(r1Frame);
     } catch (err) {
-      if (this.isEnded()) return;
+      if (gen !== this.resumptionGeneration || this.isEnded()) return;
       this.handlePreDiscardResumptionRetry(
         err instanceof Error ? err.message : 'Failed to send ResumptionInit',
       );
@@ -1733,6 +2047,14 @@ export class SupportSession {
     const nextEpoch = this.epoch + 1;
     try {
       const leaseHash = await sha256(leaseSnapshot);
+      if (
+        this.state !== 'RESUMING_AWAITING_R2' ||
+        this.restRelay !== relay ||
+        gen !== this.resumptionGeneration
+      ) {
+        return;
+      }
+
       const rHash = await computeResumptionTranscriptHash({
         sessionId: this.handoff.sessionId,
         epoch: nextEpoch,
@@ -1743,6 +2065,13 @@ export class SupportSession {
         serverEphemeralPub: msg.eS,
         leaseHash,
       });
+      if (
+        this.state !== 'RESUMING_AWAITING_R2' ||
+        this.restRelay !== relay ||
+        gen !== this.resumptionGeneration
+      ) {
+        return;
+      }
 
       const derived = await ephemeral.deriveKeys(
         prevKeys.resumptionSecret,
@@ -1760,6 +2089,13 @@ export class SupportSession {
 
       // Verify KC_A_N BEFORE discarding epoch N-1 secrets (Spec Section 4.1).
       const kcANOk = await verifyResumptionKeyConfirmationA(derived.kcKeyA, rHash, msg.kcAN);
+      if (
+        this.state !== 'RESUMING_AWAITING_R2' ||
+        this.restRelay !== relay ||
+        gen !== this.resumptionGeneration
+      ) {
+        return;
+      }
       if (!kcANOk) {
         this.teardown('kc_a_n_failed', 'Resumption KC_A_N verification failed');
         return;
@@ -1815,7 +2151,7 @@ export class SupportSession {
       // Send R3. Any send error after discarding prior state -> immediate terminal teardown.
       relay.sendBinary(encodeResumptionFinish(kcBN));
     } catch (err) {
-      if (this.state === 'ENDED') return;
+      if (gen !== this.resumptionGeneration || this.state === 'ENDED') return;
       this.teardown(
         'resumption_r2_error',
         err instanceof Error ? err.message : 'Resumption R2/R3 failed',
@@ -2019,7 +2355,11 @@ export class SupportSession {
         const newExp = requireSafeInt(p.exp, 'lease.exp');
         const newMaxSessionExp = requireSafeInt(p.max_session_exp, 'lease.max_session_exp');
         const newMaxBytes = requireSafeInt(p.max_bytes, 'lease.max_bytes');
-        if (newMaxBytes <= 0) throw new Error('Renewed lease max_bytes invalid');
+        if (newMaxBytes <= 0 || newMaxBytes !== this.leaseMaxBytes) {
+          throw new Error(
+            `Renewed lease max_bytes continuity violation (expected ${this.leaseMaxBytes}, got ${newMaxBytes})`,
+          );
+        }
 
         const lifetime = newExp - newIat;
         if (lifetime <= 0 || lifetime > MAX_LEASE_LIFETIME_SEC) {
@@ -2045,7 +2385,7 @@ export class SupportSession {
           this.extended = true;
           this.maxSessionExp = newMaxSessionExp;
           this.maxSessionDeadlineMonoSec =
-            monoBefore + Math.max(0, newMaxSessionExp - estNow);
+            monoBefore + Math.min(this.brandMaxSec, Math.max(0, newMaxSessionExp - estNow));
         }
 
         // Install renewed lease.
@@ -2054,9 +2394,11 @@ export class SupportSession {
         this.activeLeaseEnvelope = newEnvelope;
         this.leaseSeq = newSeq;
         this.leaseExp = newExp;
-        this.leaseMaxBytes = newMaxBytes;
         this.nextRenewChallenge = renewResp.next_renew_challenge;
-        this.leaseDeadlineMonoSec = monoBefore + Math.max(0, newExp - estNow);
+        this.leaseDeadlineMonoSec = Math.min(
+          monoBefore + Math.min(MAX_LEASE_LIFETIME_SEC, Math.max(0, newExp - estNow)),
+          this.maxSessionDeadlineMonoSec,
+        );
         this.scheduleExpiryTimer();
         this.emitState();
 

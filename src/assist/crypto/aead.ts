@@ -178,6 +178,31 @@ export class AssistAeadChannel {
   }
 
   /**
+   * True when the channel can seal a plaintext of `plaintextLength` bytes
+   * without exceeding per-key frame or byte limits (respecting REST rekey
+   * headroom unless `isRekeyControl` is true). Does not freeze the channel.
+   */
+  canSeal(plaintextLength: number, isRekeyControl = false): boolean {
+    if (
+      !Number.isInteger(plaintextLength) ||
+      plaintextLength < 0 ||
+      plaintextLength > MAX_FRAME_PLAINTEXT_BYTES
+    ) {
+      return false;
+    }
+    if (isRekeyControl && this.leg !== AssistLeg.REST) {
+      return false;
+    }
+    if (this.frozen || !this.sendKey) {
+      return false;
+    }
+    const allowHeadroom = isRekeyControl && this.leg === AssistLeg.REST;
+    const frameCap = allowHeadroom ? MAX_FRAMES_PER_KEY : MAX_APP_FRAMES_PER_KEY;
+    const byteCap = allowHeadroom ? MAX_BYTES_PER_KEY : MAX_APP_BYTES_PER_KEY;
+    return this.sendCounter < frameCap && this.bytesSent + plaintextLength <= byteCap;
+  }
+
+  /**
    * Immediately freezes the channel and drops all CryptoKey references.
    * Subsequent seal/open calls reject with AEAD_FROZEN.
    */

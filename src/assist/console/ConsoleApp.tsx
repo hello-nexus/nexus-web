@@ -92,10 +92,17 @@ export function ConsoleApp({
   const directoryRef = useRef<VerifiedBrandDirectory | null>(null);
   const pollChallengeRef = useRef<string | null>(null);
   const sessionRef = useRef<SupportSession | null>(null);
+  const endingSessionRef = useRef(false);
   const cancelledRef = useRef(false);
+
+  const disposeConsoleKey = useCallback(() => {
+    kConRef.current?.dispose();
+    kConRef.current = null;
+  }, []);
 
   const startBootstrap = useCallback(async () => {
     cancelledRef.current = false;
+    endingSessionRef.current = false;
     setPhase('bootstrapping');
     setError(null);
     setBindInfo(null);
@@ -105,6 +112,7 @@ export function ConsoleApp({
     setSessionSnap(null);
     sessionRef.current?.teardown('restarted');
     sessionRef.current = null;
+    disposeConsoleKey();
 
     try {
       // Spec Section 8.2 rule 2: fail closed if WebCrypto X25519 is unsupported.
@@ -145,18 +153,28 @@ export function ConsoleApp({
       setBindInfo(registration);
       setPhase('waiting_claim');
     } catch (err) {
+      disposeConsoleKey();
       if (cancelledRef.current) return;
       setError(err instanceof Error ? err.message : t('assist.console.errorGeneric'));
       setPhase('error');
     }
-  }, [api, config.directoryUrl, config.pinnedDirKeys, config.pinnedMinVersion, fetchImpl, store, t]);
+  }, [
+    api,
+    config.directoryUrl,
+    config.pinnedDirKeys,
+    config.pinnedMinVersion,
+    disposeConsoleKey,
+    fetchImpl,
+    store,
+    t,
+  ]);
 
   useEffect(() => {
     void startBootstrap();
     const handlePageHide = () => {
       sessionRef.current?.teardown('tab_closed');
       sessionRef.current = null;
-      kConRef.current = null;
+      disposeConsoleKey();
     };
     window.addEventListener('pagehide', handlePageHide);
     return () => {
@@ -164,9 +182,9 @@ export function ConsoleApp({
       window.removeEventListener('pagehide', handlePageHide);
       sessionRef.current?.teardown('unmounted');
       sessionRef.current = null;
-      kConRef.current = null;
+      disposeConsoleKey();
     };
-  }, [startBootstrap]);
+  }, [disposeConsoleKey, startBootstrap]);
 
   // Poll bind status at >= 1s intervals until ready, then redeem and verify.
   useEffect(() => {
@@ -214,6 +232,7 @@ export function ConsoleApp({
             (err.status === 404 || err.status === 409 || err.status === 410)) ||
           Date.now() / 1000 >= bindInfo.expires_at;
         if (isTerminal) {
+          disposeConsoleKey();
           setError(err instanceof Error ? err.message : t('assist.console.errorGeneric'));
           setPhase('error');
           return;
@@ -230,7 +249,7 @@ export function ConsoleApp({
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [api, bindInfo, phase, pollIntervalMs, t]);
+  }, [api, bindInfo, disposeConsoleKey, phase, pollIntervalMs, t]);
 
   // Redeem the reserved claim with K_con PoP and verify rep_credential + lease.
   useEffect(() => {
@@ -270,6 +289,7 @@ export function ConsoleApp({
         setPhase('code_entry');
       } catch (err) {
         if (!active) return;
+        disposeConsoleKey();
         setError(err instanceof Error ? err.message : t('assist.console.errorGeneric'));
         setPhase('error');
       }
@@ -279,7 +299,7 @@ export function ConsoleApp({
     return () => {
       active = false;
     };
-  }, [api, phase, readyClaim, t]);
+  }, [api, disposeConsoleKey, phase, readyClaim, t]);
 
   const handleCopyBindId = async () => {
     if (!bindInfo) return;
@@ -320,6 +340,9 @@ export function ConsoleApp({
                 setPhase('code_entry');
               } else if (snap.state === 'ENDED') {
                 if (snap.lastError) setError(snap.lastError);
+                if (!endingSessionRef.current) {
+                  disposeConsoleKey();
+                }
                 setHandoff(null);
                 setPhase('ended');
               }
@@ -346,6 +369,7 @@ export function ConsoleApp({
     if (!handoff) return;
     setError(null);
     setSubmittingCode(true);
+    endingSessionRef.current = true;
     try {
       if (sessionRef.current) {
         await sessionRef.current.endSession('rep_end');
@@ -360,6 +384,8 @@ export function ConsoleApp({
     } catch (err) {
       setError(err instanceof Error ? err.message : t('assist.console.errorGeneric'));
     } finally {
+      endingSessionRef.current = false;
+      disposeConsoleKey();
       setSubmittingCode(false);
     }
   };

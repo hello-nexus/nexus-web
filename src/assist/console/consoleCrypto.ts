@@ -38,6 +38,10 @@ export interface ConsoleKeyHandle {
   sign(message: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>>;
   /** Signs a message with K_con_priv, returning canonical base64url signature. */
   signBase64Url(message: Uint8Array<ArrayBuffer>): Promise<string>;
+  /** Drops the closed-over private key reference; subsequent sign() calls reject. */
+  dispose(): void;
+  /** True after dispose() has been called. */
+  readonly isDisposed: boolean;
   /** Verifies that K_con_priv is non-extractable (false). */
   readonly isPrivateKeyExtractable: boolean;
 }
@@ -58,13 +62,18 @@ export async function generateConsoleKey(): Promise<ConsoleKeyHandle> {
   }
   const spkiRaw = new Uint8Array(await crypto.subtle.exportKey('spki', keyPair.publicKey));
   const parsed = await importCanonicalP256SpkiDer(spkiRaw);
-  const privateKey = keyPair.privateKey;
+  let privateKey: CryptoKey | null = keyPair.privateKey;
+  const extractable = keyPair.privateKey.extractable;
   const spkiDerBase64Url = bytesToBase64Url(parsed.spkiDer);
 
   const sign = async (message: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> => {
+    const key = privateKey;
+    if (!key) {
+      throw new Error('ConsoleKeyHandle has been disposed');
+    }
     const sigBuf = await crypto.subtle.sign(
       { name: 'ECDSA', hash: 'SHA-256' },
-      privateKey,
+      key,
       message,
     );
     const sig = new Uint8Array(sigBuf);
@@ -80,7 +89,13 @@ export async function generateConsoleKey(): Promise<ConsoleKeyHandle> {
     spkiDerBase64Url,
     fpBytes: parsed.fpBytes,
     fpHex: parsed.fpHex,
-    isPrivateKeyExtractable: privateKey.extractable,
+    isPrivateKeyExtractable: extractable,
+    get isDisposed(): boolean {
+      return privateKey === null;
+    },
+    dispose(): void {
+      privateKey = null;
+    },
     sign,
     async signBase64Url(message: Uint8Array<ArrayBuffer>): Promise<string> {
       return bytesToBase64Url(await sign(message));

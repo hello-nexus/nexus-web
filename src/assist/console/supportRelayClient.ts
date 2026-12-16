@@ -26,6 +26,7 @@ export const RELAY_NONCE_BYTES = 16;
 export const WS_CLOSE_MESSAGE_TOO_BIG = 1009;
 export const WS_CLOSE_POLICY_VIOLATION = 1008;
 export const WS_CLOSE_NORMAL = 1000;
+export const WS_CLOSE_LEASE_EXPIRED_OR_REVOKED = 4403;
 
 export interface RelaySocketLike {
   readonly readyState: number;
@@ -114,7 +115,9 @@ export class SupportRelayClient {
   private ws: RelaySocketLike | null = null;
   private state: 'idle' | 'connecting' | 'awaiting_challenge' | 'authenticating' | 'greeted' | 'closed' =
     'idle';
+  private socketClosed = false;
   private generation = 0;
+  private recvQueue: Promise<void> = Promise.resolve();
 
   constructor(opts: SupportRelayClientOptions) {
     if (!isRelayUrlAllowed(opts.directory, opts.relayUrl)) {
@@ -124,7 +127,12 @@ export class SupportRelayClient {
   }
 
   get isGreeted(): boolean {
-    return this.state === 'greeted' && this.ws !== null && this.ws.readyState === WS_OPEN;
+    return (
+      this.state === 'greeted' &&
+      !this.socketClosed &&
+      this.ws !== null &&
+      this.ws.readyState === WS_OPEN
+    );
   }
 
   get isClosed(): boolean {
@@ -136,6 +144,7 @@ export class SupportRelayClient {
       throw new Error(`Cannot connect SupportRelayClient in state "${this.state}"`);
     }
     this.state = 'connecting';
+    this.socketClosed = false;
     const gen = ++this.generation;
     const factory = this.opts.webSocketFactory ?? defaultWebSocketFactory;
     const ws = factory(this.opts.relayUrl, [SUPPORT_RELAY_SUBPROTOCOL]);
@@ -143,7 +152,7 @@ export class SupportRelayClient {
     this.ws = ws;
 
     ws.onopen = () => {
-      if (gen !== this.generation || this.state !== 'connecting') return;
+      if (gen !== this.generation || this.state !== 'connecting' || this.socketClosed) return;
       if (ws.protocol !== SUPPORT_RELAY_SUBPROTOCOL) {
         this.failClosed(
           WS_CLOSE_POLICY_VIOLATION,
@@ -157,7 +166,12 @@ export class SupportRelayClient {
 
     ws.onmessage = (ev) => {
       if (gen !== this.generation || this.state === 'closed') return;
-      void this.handleMessage(gen, ev.data);
+      const data = ev.data;
+      this.recvQueue = this.recvQueue
+        .then(() => this.handleMessage(gen, data))
+        .catch(() => {
+          // Unexpected errors are handled fail-closed inside handleMessage.
+        });
     };
 
     ws.onerror = () => {
@@ -167,12 +181,18 @@ export class SupportRelayClient {
 
     ws.onclose = (ev) => {
       if (gen !== this.generation) return;
-      const wasClosed = this.state === 'closed';
-      this.state = 'closed';
+      this.socketClosed = true;
       this.ws = null;
-      if (!wasClosed) {
-        this.opts.onClose?.(ev.code, ev.reason ?? '');
-      }
+      const code = ev.code;
+      const reason = ev.reason ?? '';
+      // Serialize close notification behind any already-queued inbound frames
+      // so a revoke control frame immediately followed by 4403 close is verified
+      // and delivered before onClose runs (Spec Section 5.4).
+      this.recvQueue = this.recvQueue.then(() => {
+        if (gen !== this.generation || this.state === 'closed') return;
+        this.state = 'closed';
+        this.opts.onClose?.(code, reason);
+      });
     };
   }
 
@@ -224,10 +244,12 @@ export class SupportRelayClient {
   }
 
   private async handleMessage(gen: number, data: unknown): Promise<void> {
+    if (gen !== this.generation || this.state === 'closed') return;
     if (typeof data === 'string') {
       await this.handleTextFrame(gen, data);
       return;
     }
+    if (this.socketClosed) return;
 
     let bytes: Uint8Array<ArrayBuffer>;
     if (data instanceof ArrayBuffer) {
@@ -262,7 +284,7 @@ export class SupportRelayClient {
         return;
       }
       const ab = await data.arrayBuffer();
-      if (gen !== this.generation || this.state === 'closed') return;
+      if (gen !== this.generation || this.isClosed || this.socketClosed) return;
       bytes = new Uint8Array(ab);
     } else {
       this.failClosed(
@@ -319,6 +341,7 @@ export class SupportRelayClient {
     }
 
     if (this.state === 'awaiting_challenge') {
+      if (this.socketClosed) return;
       if (ev !== 'challenge' || typeof obj.nonce !== 'string') {
         this.failClosed(
           WS_CLOSE_POLICY_VIOLATION,
@@ -350,7 +373,7 @@ export class SupportRelayClient {
           relayNonce,
         });
         const sig = await this.opts.signWithConsoleKey(preimage);
-        if (gen !== this.generation || this.state !== 'authenticating' || !this.ws) {
+        if (gen !== this.generation || this.state !== 'authenticating' || this.socketClosed || !this.ws) {
           return;
         }
         const hello = buildRelayClientHelloJson({
@@ -384,11 +407,13 @@ export class SupportRelayClient {
     }
 
     if (ev === 'peer-up') {
+      if (this.socketClosed) return;
       this.opts.onPeerUp?.();
       return;
     }
 
     if (ev === 'peer-down') {
+      if (this.socketClosed) return;
       this.opts.onPeerDown?.();
       return;
     }
@@ -413,6 +438,7 @@ export class SupportRelayClient {
         if (sid !== this.opts.sessionId) {
           return;
         }
+        requireSafeInt(p.iat, 'revoke.iat');
         const reason = requireNonEmptyString(p.reason, 'revoke.reason', 128);
         this.close(WS_CLOSE_NORMAL, 'revoked');
         this.opts.onRevoke?.(reason);
@@ -421,6 +447,8 @@ export class SupportRelayClient {
       }
       return;
     }
+
+    if (this.socketClosed) return;
 
     // Ignore unknown control events? Spec Section 5.3 / relay-host-wire.md: fail closed on unexpected text frames.
     this.failClosed(

@@ -48,6 +48,7 @@ export interface AssistConsoleHandoffContext {
   readonly initialLeaseSeq: number;
   readonly initialLeaseIat?: number;
   readonly initialLeaseExp: number;
+  readonly initialLeaseMaxBytes: number;
   readonly maxSessionExp: number;
   readonly initialRenewChallenge: string;
   readonly estimatedServerNowSec: number;
@@ -115,6 +116,7 @@ export function buildConsoleHandoffContext(params: {
     initialLeaseSeq: lease.seq,
     initialLeaseIat: lease.iat,
     initialLeaseExp: lease.exp,
+    initialLeaseMaxBytes: lease.max_bytes,
     maxSessionExp: lease.max_session_exp,
     initialRenewChallenge: resp.next_renew_challenge,
     estimatedServerNowSec: verified.estimatedServerNowSec,
@@ -127,11 +129,11 @@ export function buildConsoleHandoffContext(params: {
     fetchLeaseRenewChallenge: () => api.fetchLeaseRenewChallenge(resp.session_id),
     endSession: (reason) => api.endSession(kCon, resp.session_id, reason),
     async startCPaceHandshake(secretDigits6: string, sid: Uint8Array): Promise<CPaceSession> {
-      const trimmed = secretDigits6.trim();
-      if (!isSecret6(trimmed)) {
+      const normalized = secretDigits6.replace(/\s+/g, '');
+      if (!isSecret6(normalized)) {
         throw new Error('Secret code must be exactly 6 digits');
       }
-      const prsBytes = ascii(trimmed);
+      const prsBytes = ascii(normalized);
       try {
         const deviceKeyFp = hexToBytes(resp.device_key_fp);
         const ci = buildChannelId({
