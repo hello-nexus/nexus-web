@@ -31,6 +31,7 @@ export function ViewSwitch({ value, onChange, labels, ariaLabel, className }: Vi
     <ChipGroup
       className={`${styles.switch} ${className ?? ''}`}
       ariaLabel={ariaLabel}
+      allowInReadOnly
       // eslint-disable-next-line i18next/no-literal-string -- option keys, not text
       options={[{ key: '2d', label: segment('2d') }, { key: '3d', label: segment('3d') }]}
       activeKey={value}

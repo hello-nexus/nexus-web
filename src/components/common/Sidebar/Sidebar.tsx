@@ -133,6 +133,7 @@ function SidebarRow({
       onClick={onClick}
       onContextMenu={onContextMenu}
       aria-label={compact ? item.label : undefined}
+      data-assist-allow="true"
       data-sidebar-row-key={item.key}
       data-sidebar-recent={recent ? 'true' : undefined}
       {...sortable?.attributes}
@@ -348,6 +349,7 @@ export function Sidebar({
                 [styles.itemCompact]: compact,
               })}
               onClick={() => extraOnChange?.(item.key)}
+              data-assist-allow="true"
               aria-label={compact ? item.label : undefined}
             >
               <span className={styles.icon}>{item.icon}</span>
@@ -380,6 +382,7 @@ export function Sidebar({
           [styles.itemCompact]: compact,
         })}
         onClick={onSectionLabelClick}
+        data-assist-allow="true"
         aria-label={sectionLabel}
         aria-pressed={sectionLabelActive}
       >

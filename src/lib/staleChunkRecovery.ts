@@ -155,7 +155,7 @@ export function liveRecoverDeps(): RecoverDeps {
   const loaded = loadedEntry();
   return {
     now: () => Date.now(),
-    check: () => (loaded ? checkOnce({ ...liveDeps(loaded), reload: () => {} }) : Promise.resolve<CheckResult>('disabled')),
+    check: () => (isAssistMode() || !loaded ? Promise.resolve<CheckResult>('disabled') : checkOnce({ ...liveDeps(loaded), reload: () => {} })),
     readStamp: () => {
       try { return Number(sessionStorage.getItem(STAMP_KEY) ?? 0) || 0; } catch { return 0; }
     },
@@ -190,6 +190,7 @@ let inFlight: Promise<RecoverOutcome> | null = null;
 const pendingAssets = new Set<string>();
 
 export function recoverFromStaleChunkNow(message = ''): Promise<RecoverOutcome> {
+  if (isAssistMode()) return Promise.resolve('disabled');
   const path = staleChunkAssetPath(message, window.location.href);
   if (path) pendingAssets.add(path);
   if (!inFlight) {

@@ -66,6 +66,7 @@ export function IconLabelButton({
       type={type}
       className={`${styles.button} ${variant === 'bare' ? styles.bare : ''} ${className ?? ''}`}
       data-active={active ? 'true' : undefined}
+      data-assist-allow={allowInReadOnly ? 'true' : undefined}
       aria-pressed={active}
       aria-label={ariaLabel}
       disabled={disabled}

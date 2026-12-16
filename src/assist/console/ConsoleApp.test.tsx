@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { I18nProvider } from '../../lib/i18n';
 import enTranslations from '../../locales/en.json';
 import * as cryptoModule from '../crypto';
@@ -666,27 +666,33 @@ describe('ConsoleApp end-to-end bootstrap, redemption, and failure paths', () =>
       expect(unmountCalls).toBe(0);
 
       if (scenario === 'endButton') {
-        await capturedContext!.onEndSession?.();
+        await act(async () => {
+          await capturedContext!.onEndSession?.();
+        });
       } else if (scenario === 'sessionEnded') {
-        capturedDeps!.onStateChange?.({
-          state: 'ENDED',
-          epoch: 1,
-          consoleAttempts: 1,
-          leaseSeq: 1,
-          maxSessionExp: 0,
-          grantState: {
-            granted: false,
-            grantEpoch: 0,
-            changeChallengeId: null,
-            lastChangeSeq: 0,
-            cooldownRetryAfterSec: null,
-          },
-          serviceVersion: '2.9.1',
-          endReason: 'host_end',
-          lastError: null,
+        await act(async () => {
+          capturedDeps!.onStateChange?.({
+            state: 'ENDED',
+            epoch: 1,
+            consoleAttempts: 1,
+            leaseSeq: 1,
+            maxSessionExp: 0,
+            grantState: {
+              granted: false,
+              grantEpoch: 0,
+              changeChallengeId: null,
+              lastChangeSeq: 0,
+              cooldownRetryAfterSec: null,
+            },
+            serviceVersion: '2.9.1',
+            endReason: 'host_end',
+            lastError: null,
+          });
         });
       } else {
-        window.dispatchEvent(new Event('pagehide'));
+        await act(async () => {
+          window.dispatchEvent(new Event('pagehide'));
+        });
       }
 
       await waitFor(() => {

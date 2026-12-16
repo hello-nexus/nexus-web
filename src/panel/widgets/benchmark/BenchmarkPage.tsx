@@ -313,7 +313,7 @@ export function BenchmarkPage({ serviceOnline, connectionState, tab: urlTab, onT
               )
               : undefined}
             actions={(
-              <ChipGroup ariaLabel={t('benchmark.results.pickLabel')} options={pickOptions} activeKey={activePick} onChange={onPick} />
+              <ChipGroup ariaLabel={t('benchmark.results.pickLabel')} options={pickOptions} activeKey={activePick} allowInReadOnly onChange={onPick} />
             )}
           />
         </div>
@@ -324,6 +324,7 @@ export function BenchmarkPage({ serviceOnline, connectionState, tab: urlTab, onT
               <li key={run.id}>
                 <button
                   type="button"
+                  data-assist-allow="true"
                   className={`${styles.historyItem} ${run.id === shown.id ? styles.historySelected : ''}`}
                   aria-pressed={run.id === shown.id}
                   onClick={() => setResultsView({ runId: run.id })}

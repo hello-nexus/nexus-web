@@ -307,6 +307,7 @@ export function ThermalsTab({
       ariaLabel={t('diagnostics.thermals.mode.aria')}
       options={groups.map(key => ({ key, label: t(groupLabelKey(key)) }))}
       activeKey={group}
+      allowInReadOnly
       onChange={key => onSelectionChange(selectGroup(selection, key as typeof group))}
     />
   ) : undefined;

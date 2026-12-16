@@ -100,6 +100,7 @@ export function ChipGroup(props: ChipGroupProps) {
       className={classNames('chip-group', fullWidth && 'chip-group-full', wrap && 'chip-group-wrap', className)}
       role={singleSelect ? 'radiogroup' : 'group'}
       aria-label={ariaLabel}
+      data-assist-allow={allowInReadOnly ? 'true' : undefined}
       onKeyDown={handleKeyDown}
     >
       {options.map(opt => {

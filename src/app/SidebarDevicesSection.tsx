@@ -133,6 +133,7 @@ export function SidebarDevicesSection({
         [styles.itemCompact]: compact,
       })}
       onClick={onHeaderClick}
+      data-assist-allow="true"
       aria-label={label}
       aria-pressed={headerActive}
     >
@@ -221,6 +222,7 @@ export function SidebarDevicesSection({
                 [styles.itemOffline]: !device.connected,
               })}
               onClick={() => onSelect(device.key)}
+              data-assist-allow="true"
               onContextMenu={assistViewOnly ? e => e.preventDefault() : e => {
                 e.preventDefault();
                 setCtxMenu({ key: device.key, x: e.clientX, y: e.clientY });

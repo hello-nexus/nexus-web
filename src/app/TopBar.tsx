@@ -108,6 +108,7 @@ function TopBarMenu({ onNavigateSettings, onNavigateTools, onOpenAbout, onOpenUp
       <HoverTooltip body={t('topbar.menu')} side="bottom">
         <button
           type="button"
+          data-assist-allow="true"
           className={classNames(styles.iconButton, { [styles.iconButtonActive]: open })}
           onClick={() => setOpen(o => !o)}
           aria-label={t('topbar.menu')}
@@ -119,7 +120,7 @@ function TopBarMenu({ onNavigateSettings, onNavigateTools, onOpenAbout, onOpenUp
       </HoverTooltip>
       {open && (
         <div className={styles.menuDropdown} role="menu">
-          <button type="button" className={styles.menuItem} role="menuitem"
+          <button type="button" className={styles.menuItem} role="menuitem" data-assist-allow="true"
             onClick={() => { close(); onNavigateSettings(); }}>
             <Settings size={14} /> {t('nav.settings')}
           </button>
@@ -142,7 +143,7 @@ function TopBarMenu({ onNavigateSettings, onNavigateTools, onOpenAbout, onOpenUp
               <DiscordGlyph size={14} /> {t('nav.discord')}
             </a>
           )}
-          <button type="button" className={styles.menuItem} role="menuitem"
+          <button type="button" className={styles.menuItem} role="menuitem" data-assist-allow="true"
             onClick={() => { close(); onOpenAbout(); }}>
             <Info size={14} /> {t('nav.about')}
           </button>
@@ -238,6 +239,7 @@ export function TopBar({
           <HoverTooltip body={compact ? t('sidebar.expand') : t('sidebar.collapse')} side="bottom">
             <button
               type="button"
+              data-assist-allow="true"
               className={styles.iconButton}
               onClick={toggleCompact}
               aria-label={compact ? t('sidebar.expand') : t('sidebar.collapse')}
@@ -253,6 +255,7 @@ export function TopBar({
           <HoverTooltip body={fullscreen ? t('topbar.fullscreen.exit') : t('topbar.fullscreen')} side="bottom">
             <button
               type="button"
+              data-assist-allow="true"
               className={styles.iconButton}
               onClick={onToggleFullscreen}
               aria-label={fullscreen ? t('topbar.fullscreen.exit') : t('topbar.fullscreen')}
@@ -282,13 +285,13 @@ export function TopBar({
       {__SERVICE_BUILD__ && !fullscreen && (
         <div className={styles.navArrows} data-topbar-arrows>
           <HoverTooltip body={t('nav.back')} side="bottom">
-            <button type="button" className={styles.iconButton}
+            <button type="button" className={styles.iconButton} data-assist-allow="true"
               onClick={goBack} disabled={!canGoBack} aria-label={t('nav.back')}>
               <ChevronLeft size={18} />
             </button>
           </HoverTooltip>
           <HoverTooltip body={t('nav.forward')} side="bottom">
-            <button type="button" className={styles.iconButton}
+            <button type="button" className={styles.iconButton} data-assist-allow="true"
               onClick={goForward} disabled={!canGoForward} aria-label={t('nav.forward')}>
               <ChevronRight size={18} />
             </button>

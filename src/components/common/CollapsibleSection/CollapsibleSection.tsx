@@ -143,6 +143,7 @@ export function CollapsibleSection({
             <button
               type="button"
               className={styles.toggleChevron}
+              data-assist-allow="true"
               data-drag-handle={drag ? 'true' : undefined}
               aria-expanded={open}
               aria-label={ariaLabel}
@@ -164,6 +165,7 @@ export function CollapsibleSection({
                  like the rest of the bar, so it is not dead and shows the hand. */
               <span
                 className={`${styles.title} ${styles.titleSlot}`}
+                data-assist-allow="true"
                 data-drag-handle={drag ? 'true' : undefined}
                 onClick={onToggle}
                 {...(drag?.listeners ?? {})}
@@ -177,6 +179,7 @@ export function CollapsibleSection({
             <button
               type="button"
               className={styles.toggleFill}
+              data-assist-allow="true"
               data-drag-handle={drag ? 'true' : undefined}
               tabIndex={-1}
               aria-hidden="true"
@@ -190,6 +193,7 @@ export function CollapsibleSection({
             <button
               type="button"
               className={styles.toggle}
+              data-assist-allow="true"
               data-drag-handle={drag ? 'true' : undefined}
               aria-expanded={open}
               aria-label={ariaLabel}

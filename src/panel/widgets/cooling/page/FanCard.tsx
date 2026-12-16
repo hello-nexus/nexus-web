@@ -169,9 +169,12 @@ export const FanCard = memo(function FanCard({
   // re-calibration (global button) is the only way back to Controllable.
   const isFixed = channel.classification === 'Fixed';
   // Telemetry-only channel (Q-series pump today): header readout only, no duty
-  // bar or mode dropdown - nothing here drives it.
+  // bar or mode dropdown - nothing here drives it. Keep hardware read-only
+  // separate from assist/context read-only so assist sessions still show the
+  // duty bar, mode readout, and allow card selection to inspect the curve.
+  const isHardwareReadOnly = channel.readOnly ?? false;
   const contextReadOnly = useReadOnly();
-  const isReadOnly = (channel.readOnly ?? false) || contextReadOnly;
+  const isReadOnly = isHardwareReadOnly || contextReadOnly;
   // A fan Nexus cannot drive says so in the badge under its name, and takes no
   // selection - the lighting rail's rule for an un-driven device.
   // Read-only channels render no badge at all (their branch is null), but they
@@ -182,9 +185,9 @@ export const FanCard = memo(function FanCard({
   // the lighting device card's treatment for the same state.
   const controlled = channel.controlled !== false;
   // Nexus Control off does not block a click: selecting is how the user
-  // reaches the row that turns it back on. A fixed-speed or read-only fan has
-  // nothing behind it to act on, so those still do.
-  const clickable = !isFixed && !isReadOnly;
+  // reaches the row that turns it back on. A fixed-speed or hardware read-only
+  // fan has nothing behind it to act on, so those still do.
+  const clickable = !isFixed && !isHardwareReadOnly;
   const stateBadge = isFixed ? { icon: <CircleSlash size={11} />, label: t('cooling.fan.fixed') }
     : !controlled ? { icon: <Link2Off size={11} />, label: t('cooling.fan.notControlled') }
     : null;
@@ -498,7 +501,7 @@ export const FanCard = memo(function FanCard({
       } : undefined}
     >
       <div className={styles.fanCardBody}>
-      <div className={styles.fanCardHeader}>
+      <div className={styles.fanCardHeader} data-assist-allow={clickable ? 'true' : undefined}>
         {/* Fan icon opens the device-role picker (Generic fan / CPU / GPU) and
             reflects the current role. Pin is shown inside the mode dropdown,
             not here. When this fan is bound to the curve shown in the graph,
@@ -600,7 +603,7 @@ export const FanCard = memo(function FanCard({
           </div>
           {pinButton ?? pinInert}
         </div>
-      ) : isReadOnly ? null : isFixed ? (
+      ) : isHardwareReadOnly ? null : isFixed ? (
         // Fixed speed: the RPM readout stays in the header and the duty bar
         // goes. No mode dropdown at all - nothing here can drive a fan whose
         // header ignores PWM.

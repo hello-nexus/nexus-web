@@ -1249,7 +1249,7 @@ export function Dashboard() {
               )}
 
               <div className={styles.mainColumn}>
-                <div className={styles.content}>
+                <div className={styles.content} data-testid="dashboard-view-content">
                   {/*
                     resetKey (not key) so the boundary instance is stable across
                     navigations - a key change would hard-unmount the Suspense

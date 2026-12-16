@@ -157,6 +157,7 @@ export function Tabs({ tabs, activeKey, onChange, disabled, ariaLabel = 'Tabs', 
               key={tab.key}
               type="button"
               role="tab"
+              data-assist-allow="true"
               aria-selected={isActive}
               aria-label={tab.ariaLabel}
               aria-haspopup={tab.expanded === undefined ? undefined : 'menu'}
@@ -183,6 +184,7 @@ export function Tabs({ tabs, activeKey, onChange, disabled, ariaLabel = 'Tabs', 
             {withTooltip(tab, <button
               type="button"
               role="tab"
+              data-assist-allow="true"
               aria-selected={isActive}
               aria-label={tab.ariaLabel}
               aria-haspopup={tab.expanded === undefined ? undefined : 'menu'}
@@ -208,8 +210,8 @@ export function Tabs({ tabs, activeKey, onChange, disabled, ariaLabel = 'Tabs', 
       </div>
       {edges.overflow && (
         <div ref={arrowsRef} className={styles.arrows}>
-          <Button size="sm" tone="ghost" icon={<ChevronLeft size={16} />} aria-label={t('common.tabs.scrollLeft')} disabled={edges.atStart} onClick={() => scrollBy(-1)} />
-          <Button size="sm" tone="ghost" icon={<ChevronRight size={16} />} aria-label={t('common.tabs.scrollRight')} disabled={edges.atEnd} onClick={() => scrollBy(1)} />
+          <Button size="sm" tone="ghost" allowInReadOnly icon={<ChevronLeft size={16} />} aria-label={t('common.tabs.scrollLeft')} disabled={edges.atStart} onClick={() => scrollBy(-1)} />
+          <Button size="sm" tone="ghost" allowInReadOnly icon={<ChevronRight size={16} />} aria-label={t('common.tabs.scrollRight')} disabled={edges.atEnd} onClick={() => scrollBy(1)} />
         </div>
       )}
     </div>

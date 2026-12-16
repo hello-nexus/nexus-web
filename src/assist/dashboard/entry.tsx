@@ -14,6 +14,7 @@ import { I18nProvider } from '../../lib/i18n';
 import { ReadOnlyProvider } from '../../lib/readOnlyContext';
 import { applyAccentColor, applyBackgroundMode, applyThemeMode, loadSettings } from '../../lib/settings';
 import { installAssistTransport } from '../../api/assistTransport';
+import { installAssistInteractionGuard } from './interactionGuard';
 import type { AssistDashboardTransport } from '../console/supportRestClient';
 import type {
   AssistDashboardContext,
@@ -40,18 +41,16 @@ export function mount(
     // Best-effort theme initialization in restricted/cookieless console contexts.
   }
 
-  // Capture-phase contextmenu guard on the assist dashboard root so no
-  // component-local right-click menu can open in Phase 1 view-only mode.
-  const onContextMenuCapture = (e: Event) => {
-    if (!transport.getGrantState().granted) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
+  // Default-deny capture-phase interaction guard on document/window so no
+  // mutating pointer, drag, keyboard, input, or contextmenu event can reach
+  // React handlers, dnd-kit, canvas listeners, or global shortcuts in Phase 1
+  // view-only mode unless explicitly inside a [data-assist-allow] site.
+  const removeInteractionGuard = installAssistInteractionGuard(
+    () => !transport.getGrantState().granted,
+  );
 
   let root: ReturnType<typeof createRoot>;
   try {
-    container.addEventListener('contextmenu', onContextMenuCapture, true);
     root = createRoot(container);
     root.render(
       <I18nProvider>
@@ -62,11 +61,7 @@ export function mount(
       </I18nProvider>,
     );
   } catch (err) {
-    try {
-      container?.removeEventListener?.('contextmenu', onContextMenuCapture, true);
-    } catch {
-      // Ignore cleanup errors on invalid containers.
-    }
+    removeInteractionGuard();
     uninstallTransport();
     throw err;
   }
@@ -76,7 +71,7 @@ export function mount(
     unmount(): void {
       if (unmounted) return;
       unmounted = true;
-      container.removeEventListener('contextmenu', onContextMenuCapture, true);
+      removeInteractionGuard();
       root.unmount();
       uninstallTransport();
     },

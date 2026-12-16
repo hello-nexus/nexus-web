@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import { useEffect, useRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import {
   installAssistTransport,
   type AssistContextLike,
@@ -51,14 +52,24 @@ const FAKE_CONTEXT: AssistContextLike = {
   serviceVersion: '2.4.0',
 };
 
+async function flushMicrotasks(): Promise<void> {
+  await act(async () => {
+    await Promise.resolve();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+}
+
 describe('Assist-mode escape sink guards (Section 4)', () => {
   let uninstall: (() => void) | null = null;
+  let injectedScript: HTMLScriptElement | null = null;
   const origFetch = globalThis.fetch;
   const origWebSocket = globalThis.WebSocket;
 
   afterEach(() => {
     uninstall?.();
     uninstall = null;
+    injectedScript?.remove();
+    injectedScript = null;
     globalThis.fetch = origFetch;
     globalThis.WebSocket = origWebSocket;
     vi.restoreAllMocks();
@@ -74,6 +85,13 @@ describe('Assist-mode escape sink guards (Section 4)', () => {
     globalThis.fetch = fetchSpy as unknown as typeof fetch;
     globalThis.WebSocket = wsSpy as unknown as typeof WebSocket;
 
+    // Seed a module script tag so buildReloadWatcher.readOwnAsset() finds a
+    // current bundle and would fetch '/' if its assist-mode guard were removed.
+    injectedScript = document.createElement('script');
+    injectedScript.type = 'module';
+    injectedScript.src = '/assets/index-deadbeef.js';
+    document.head.appendChild(injectedScript);
+
     uninstall = installAssistTransport(FAKE_TRANSPORT, FAKE_CONTEXT);
 
     // 1. useLightingFrames opens no WebSocket
@@ -82,16 +100,18 @@ describe('Assist-mode escape sink guards (Section 4)', () => {
       return <div data-testid="lighting-frame">{frame.frame ? 'yes' : 'no'}</div>;
     }
     const lf = render(<LightingHarness />);
+    await flushMicrotasks();
     expect(lf.getByTestId('lighting-frame').textContent).toBe('no');
     lf.unmount();
 
-    // 2. MirrorBackdrop opens no screen-preview WebSocket
+    // 2. MirrorBackdrop opens no screen-preview WebSocket (flush async mount)
     const mb = render(<MirrorBackdrop />);
+    await flushMicrotasks();
     mb.unmount();
 
-    // 3. useCameraCapture opens no webcam stream WebSocket
+    // 3. useCameraCapture.start() opens no webcam stream WebSocket or /webcam/start fetch
     function CameraHarness() {
-      useCameraCapture({
+      const api = useCameraCapture({
         streamSource: 'webcam',
         deviceId: '',
         fps: 15,
@@ -99,25 +119,33 @@ describe('Assist-mode escape sink guards (Section 4)', () => {
         fit: 'cover',
         quality: 'medium',
       } as never);
+      const startedRef = useRef(false);
+      useEffect(() => {
+        if (startedRef.current) return;
+        startedRef.current = true;
+        api.start();
+      }, [api]);
       return null;
     }
     const cam = render(<CameraHarness />);
+    await flushMicrotasks();
     cam.unmount();
 
-    // 4. createWebcamStreamer does not open a WebSocket in assist mode
+    // 4. createWebcamStreamer.start() awaits and opens no WebSocket in assist mode
     const streamer = createWebcamStreamer(
       { onPhase: () => undefined, onError: () => undefined } as never,
     );
-    streamer.start();
+    await streamer.start(640, 480, 'h264');
     streamer.stop();
 
-    // 5. WidgetSettingsBridge.patch does not call fetch
+    // 5. WidgetSettingsBridge.patch awaits and does not call fetch
     const bridge = new WidgetSettingsBridge();
-    bridge.patch({ accent: '#ff0000' } as never);
+    await bridge.patch({ set: { accent: '#ff0000' } });
 
     // 6. buildReloadWatcher and staleChunkRecovery are no-ops
     initBuildReloadWatcher();
     requestBuildCheck();
+    await flushMicrotasks();
     const outcome = await recoverFromStaleChunkNow('Failed to fetch dynamically imported module');
     expect(outcome).toBe('disabled');
 

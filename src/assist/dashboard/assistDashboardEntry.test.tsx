@@ -13,7 +13,7 @@ import { ProfilesView } from '../../components/views/SettingsView/ProfilesView';
 import { BenchmarkPage } from '../../panel/widgets/benchmark/BenchmarkPage';
 import { SdkMarketplacePage } from '../../panel/widgets/marketplace/SdkMarketplacePage';
 import { installAssistTransport } from '../../api/assistTransport';
-import { UiSettingsProvider } from '../../hooks/useUiSettings';
+import { UiSettingsProvider, useUiSettings } from '../../hooks/useUiSettings';
 import type { UseProfilesResult } from '../../hooks/useProfiles';
 import { ReadOnlyProvider } from '../../lib/readOnlyContext';
 import { Button } from '../../components/common/Button/Button';
@@ -47,7 +47,9 @@ import { LightingCoolingSection } from '../../components/views/SettingsView/Ligh
 import { useHistoryShortcut } from '../../hooks/useUndoRedo';
 import { GeneralTab } from '../../components/views/SettingsView/GeneralTab';
 import { SettingsView } from '../../components/views/SettingsView/SettingsView';
-import { loadSettings } from '../../lib/settings';
+import { loadSettings, saveSettings } from '../../lib/settings';
+import { DeckGrid } from '../../panel/widgets/deck/DeckGrid';
+import { installAssistInteractionGuard } from './interactionGuard';
 
 function createFakeAssistTransport(): {
   transport: AssistDashboardTransport;
@@ -152,8 +154,292 @@ function createFakeAssistTransport(): {
       if (path === '/panel/devices') {
         return { id: viewRequests.length, status: 200, body: JSON.stringify({ devices: [] }), contentType: 'application/json' };
       }
-      if (path === '/devices' || path === '/devices/all' || path === '/devices/curated' || path === '/displays') {
+      if (path === '/devices' || path === '/devices/all') {
+        return {
+          id: viewRequests.length,
+          status: 200,
+          body: JSON.stringify([
+            {
+              id: 'tryx',
+              name: 'Tryx Panorama',
+              category: 'cooler',
+              connected: true,
+              firmwareVersion: '1.0.0',
+              hasPage: true,
+              nexusControlEnabled: true,
+              supportsNexusControl: true,
+            },
+          ]),
+          contentType: 'application/json',
+        };
+      }
+      if (path === '/devices/curated' || path === '/displays') {
         return { id: viewRequests.length, status: 200, body: JSON.stringify([]), contentType: 'application/json' };
+      }
+      if (path === '/cooling/fans') {
+        return {
+          id: viewRequests.length,
+          status: 200,
+          body: JSON.stringify({
+            channels: [
+              {
+                id: 'fan-1',
+                name: 'Front Intake',
+                dutyPercent: 55,
+                rpm: 1200,
+                mode: 'Manual',
+                controlled: true,
+                classification: 'Controllable',
+                deviceId: 'np50:1',
+                deviceName: 'HYTE NP50',
+              },
+              {
+                id: 'fan-2',
+                name: 'CPU Fan',
+                dutyPercent: 45,
+                rpm: 1050,
+                mode: 'Curve',
+                controlled: true,
+                classification: 'Controllable',
+                deviceId: null,
+                deviceName: null,
+              },
+            ],
+            groups: [],
+          }),
+          contentType: 'application/json',
+        };
+      }
+      if (path === '/cooling/curves') {
+        return {
+          id: viewRequests.length,
+          status: 200,
+          body: JSON.stringify({
+            curves: [
+              {
+                id: 'c1',
+                name: 'Quiet',
+                sensorId: 'cpu-temp',
+                points: [{ temp: 30, speed: 30 }, { temp: 80, speed: 100 }],
+              },
+            ],
+          }),
+          contentType: 'application/json',
+        };
+      }
+      if (path === '/cooling/sources') {
+        return {
+          id: viewRequests.length,
+          status: 200,
+          body: JSON.stringify({
+            sources: [{ id: 'cpu-temp', name: 'CPU Package', category: 'CPU', value: 48 }],
+          }),
+          contentType: 'application/json',
+        };
+      }
+      if (path === '/cooling/presets' || path === '/cooling/profiles') {
+        return { id: viewRequests.length, status: 200, body: JSON.stringify({ presets: [], profiles: [] }), contentType: 'application/json' };
+      }
+      if (path === '/cooling/guard') {
+        return {
+          id: viewRequests.length,
+          status: 200,
+          body: JSON.stringify({ enabled: false, heal: { undoAvailable: false }, restoreAvailable: false }),
+          contentType: 'application/json',
+        };
+      }
+      if (path === '/lighting/status') {
+        return {
+          id: viewRequests.length,
+          status: 200,
+          body: JSON.stringify({ rgbRunning: true, openRgbConnected: true }),
+          contentType: 'application/json',
+        };
+      }
+      if (path === '/lighting/current') {
+        return {
+          id: viewRequests.length,
+          status: 200,
+          body: JSON.stringify({ mode: 'static', active: true }),
+          contentType: 'application/json',
+        };
+      }
+      if (path === '/lighting/static/settings') {
+        return {
+          id: viewRequests.length,
+          status: 200,
+          body: JSON.stringify({ color: '#00aaff', brightness: 80 }),
+          contentType: 'application/json',
+        };
+      }
+      if (path === '/lighting/global-brightness') {
+        return {
+          id: viewRequests.length,
+          status: 200,
+          body: JSON.stringify({ value: 80, masterScalesDevices: true }),
+          contentType: 'application/json',
+        };
+      }
+      if (path === '/devices/lighting-devices/all') {
+        return {
+          id: viewRequests.length,
+          status: 200,
+          body: JSON.stringify({
+            isInit: true,
+            rgbRunning: true,
+            devices: [
+              {
+                id: 'strip-1',
+                name: 'Case Strip',
+                type: 'strip',
+                ledCount: 20,
+                ledsOn: true,
+                controlled: true,
+                canvasX: 10,
+                canvasY: 10,
+                canvasW: 40,
+                canvasH: 10,
+                canvasRotation: 0,
+              },
+              {
+                id: 'mb-1:z0',
+                name: 'ARGB Header 1',
+                type: 'motherboard',
+                ledCount: 16,
+                ledsOn: true,
+                controlled: true,
+                parentDeviceId: 'mb-1',
+                deviceId: 'mb-1',
+                zoneIndex: 0,
+                zoneType: 'linear',
+                zoneResizable: true,
+                canvasX: 10,
+                canvasY: 30,
+                canvasW: 40,
+                canvasH: 10,
+                canvasRotation: 0,
+              },
+              {
+                id: 'mb-1:z1',
+                name: 'ARGB Header 2',
+                type: 'motherboard',
+                ledCount: 16,
+                ledsOn: true,
+                controlled: true,
+                parentDeviceId: 'mb-1',
+                deviceId: 'mb-1',
+                zoneIndex: 1,
+                zoneType: 'linear',
+                zoneResizable: true,
+                canvasX: 10,
+                canvasY: 50,
+                canvasW: 40,
+                canvasH: 10,
+                canvasRotation: 0,
+              },
+            ],
+            groups: [],
+            stacks: [],
+          }),
+          contentType: 'application/json',
+        };
+      }
+      if (path === '/devices/lighting-devices/pins') {
+        return {
+          id: viewRequests.length,
+          status: 200,
+          body: JSON.stringify({
+            pins: {
+              'strip-1': { mode: 'static', color: '#ff00aa' },
+            },
+          }),
+          contentType: 'application/json',
+        };
+      }
+      if (path === '/devices/lighting-devices/color-adjust') {
+        return { id: viewRequests.length, status: 200, body: JSON.stringify({ adjustments: {} }), contentType: 'application/json' };
+      }
+      if (path === '/tryx/status') {
+        return {
+          id: viewRequests.length,
+          status: 200,
+          body: JSON.stringify({
+            connected: true,
+            state: {
+              serial: 'TRYX-001',
+              adbSerial: 'adb-001',
+              portName: 'USB1',
+              modelName: 'Tryx Panorama',
+              productId: '0x1234',
+              screenEnabled: true,
+              brightness: 75,
+              rotation: 0,
+              currentMedia: 'preset-1',
+              currentMediaIsCustom: false,
+              lastConnectedMs: 1000,
+              lastFrameMs: 1000,
+            },
+            mediaUsedBytes: 1024,
+            mediaFileCount: 1,
+            overlay: {
+              items: [{ sensorId: 'cpu-temp', device: 'CPU', label: 'CPU Temp', x: 0.2, y: 0.3 }],
+              font: 'Inter',
+              size: 100,
+              color: '#ffffff',
+              align: 'left',
+              docked: false,
+            },
+          }),
+          contentType: 'application/json',
+        };
+      }
+      if (path === '/tryx/presets') {
+        return { id: viewRequests.length, status: 200, body: JSON.stringify({ presets: [] }), contentType: 'application/json' };
+      }
+      if (path === '/tryx/media' || path === '/tryx/split/media') {
+        return { id: viewRequests.length, status: 200, body: JSON.stringify({ media: [] }), contentType: 'application/json' };
+      }
+      if (path === '/streamdeck/decks') {
+        return {
+          id: viewRequests.length,
+          status: 200,
+          body: JSON.stringify({
+            decks: [
+              {
+                serial: 'SD123',
+                model: 'Stream Deck MK.2',
+                displayName: 'Elgato Stream Deck MK.2',
+                name: 'Desk Deck',
+                connected: true,
+                verified: true,
+                rows: 3,
+                cols: 5,
+                keyCount: 15,
+                keyPixels: 72,
+                format: 'jpeg',
+                brightness: 70,
+                instanceId: 'streamdeck:SD123',
+                orientation: 0,
+              },
+            ],
+          }),
+          contentType: 'application/json',
+        };
+      }
+      if (path === '/deck/presets') {
+        return { id: viewRequests.length, status: 200, body: JSON.stringify({ presets: [] }), contentType: 'application/json' };
+      }
+      if (path === '/deck/instances/streamdeck:SD123' || path === '/deck/instances/streamdeck%3ASD123') {
+        return {
+          id: viewRequests.length,
+          status: 200,
+          body: JSON.stringify({
+            rows: 3,
+            cols: 5,
+            pages: [{ name: 'Page 1', buttons: {} }],
+          }),
+          contentType: 'application/json',
+        };
       }
       if (path === '/conflicts' || path === '/system/load-problems') {
         return { id: viewRequests.length, status: 200, body: JSON.stringify([]), contentType: 'application/json' };
@@ -241,6 +527,7 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
     window.matchMedia = origMatchMedia;
     globalThis.ResizeObserver = origResizeObserver;
     window.history.replaceState(null, '', '/');
+    window.localStorage.clear();
     vi.restoreAllMocks();
   });
 
@@ -500,7 +787,9 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
               onReorder={onReorder}
               renderRow={(id, args) => <div ref={args.ref} {...args.attributes} {...args.listeners} data-testid={`sort-${id}`}>{id}</div>}
             />
-            <LedMapEditor deviceId="d1" devices={[]} onClose={() => undefined} />
+            <div data-testid="led-map-host">
+              <LedMapEditor deviceId="d1" devices={[]} onClose={() => undefined} />
+            </div>
             <CurveGraph
               points={[{ temp: 30, speed: 30 }, { temp: 80, speed: 100 }]}
               editable
@@ -573,11 +862,49 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
     fireEvent.keyDown(window, { key: 'z', code: 'KeyZ', ctrlKey: true, metaKey: true });
     fireEvent.keyDown(window, { key: 'z', code: 'KeyZ', ctrlKey: true, metaKey: true, shiftKey: true });
 
-    // DeviceCanvas must not open a context menu on right-click in read-only mode
+    // LedMapEditor returns null in read-only mode
+    expect(screen.getByTestId('led-map-host').innerHTML).toBe('');
+
+    // Exercise pointer/drag/key events on HsvPicker, GradientStopsEditor, SortableList, CurveGraph, DeviceCanvas
+    const hsvArea = container.querySelector('[class*="sv"], [class*="saturation"], [role="slider"][aria-label*="Hue" i]');
+    if (hsvArea) {
+      fireEvent.pointerDown(hsvArea, { clientX: 20, clientY: 20, button: 0, pointerId: 1 });
+      fireEvent.pointerMove(hsvArea, { clientX: 40, clientY: 40, pointerId: 1 });
+      fireEvent.pointerUp(hsvArea, { clientX: 40, clientY: 40, pointerId: 1 });
+    }
+    const gradBar = container.querySelector('[class*="gradient"], [class*="track"]');
+    if (gradBar) {
+      fireEvent.pointerDown(gradBar, { clientX: 30, clientY: 10, button: 0, pointerId: 1 });
+      fireEvent.pointerMove(gradBar, { clientX: 60, clientY: 10, pointerId: 1 });
+      fireEvent.pointerUp(gradBar, { clientX: 60, clientY: 10, pointerId: 1 });
+    }
+    const sortX = screen.getByTestId('sort-x');
+    fireEvent.pointerDown(sortX, { clientX: 0, clientY: 0, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(sortX, { clientX: 0, clientY: 50, pointerId: 1 });
+    fireEvent.pointerUp(sortX, { clientX: 0, clientY: 50, pointerId: 1 });
+
+    const curveSvg = container.querySelector('svg');
+    if (curveSvg) {
+      fireEvent.pointerDown(curveSvg, { clientX: 40, clientY: 40, button: 0, pointerId: 1 });
+      fireEvent.pointerMove(curveSvg, { clientX: 60, clientY: 20, pointerId: 1 });
+      fireEvent.pointerUp(curveSvg, { clientX: 60, clientY: 20, pointerId: 1 });
+      const curvePoint = curveSvg.querySelector('circle');
+      if (curvePoint) {
+        fireEvent.pointerDown(curvePoint, { clientX: 40, clientY: 40, button: 0, pointerId: 1 });
+        fireEvent.pointerMove(curvePoint, { clientX: 60, clientY: 20, pointerId: 1 });
+        fireEvent.pointerUp(curvePoint, { clientX: 60, clientY: 20, pointerId: 1 });
+      }
+    }
+
+    // DeviceCanvas must not start a drag or open a context menu on right-click in read-only mode
     const deviceEl = container.querySelector('[class*="device"]');
     if (deviceEl) {
+      fireEvent.pointerDown(deviceEl, { clientX: 15, clientY: 15, button: 0, pointerId: 1 });
+      fireEvent.pointerMove(deviceEl, { clientX: 55, clientY: 55, pointerId: 1 });
+      fireEvent.pointerUp(deviceEl, { clientX: 55, clientY: 55, pointerId: 1 });
       fireEvent.contextMenu(deviceEl);
     }
+    expect(document.querySelector('[role="menu"]')).toBeNull();
 
     expect(onClick).not.toHaveBeenCalled();
     expect(onToggle).not.toHaveBeenCalled();
@@ -719,6 +1046,22 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
     expect(lcSection.container.textContent?.length).toBeGreaterThan(0);
     lcSection.unmount();
 
+    // Mount UiSettingsProvider with a probe to prove hydrated === true immediately
+    // and zero /preferences fetch or retry setTimeout is scheduled.
+    function HydratedProbe() {
+      const { hydrated } = useUiSettings();
+      return <span data-testid="ui-hydrated">{hydrated ? 'yes' : 'no'}</span>;
+    }
+    const timerCountBefore = setTimeoutSpy.mock.calls.length;
+    const probe = render(
+      <UiSettingsProvider serviceOnline activeProfileId="p1">
+        <HydratedProbe />
+      </UiSettingsProvider>,
+    );
+    expect(screen.getByTestId('ui-hydrated').textContent).toBe('yes');
+    expect(setTimeoutSpy.mock.calls.length).toBe(timerCountBefore);
+    probe.unmount();
+
     // GET /preferences must never be sent or retried in assist mode
     expect(viewRequests.some((r) => r.path.startsWith('/preferences'))).toBe(false);
     setTimeoutSpy.mockRestore();
@@ -779,7 +1122,7 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
     expect(screen.queryByText(/conflict/i)).toBeNull();
   });
 
-  it('walks every allowed view in assist mode after /ping and lazy load with zero non-transport requests and zero enabled mutating inputs (M2)', async () => {
+  it('blocks every mutating interaction across all allowed views (including Cooling, Lighting, Tryx, and Stream Deck) with unchanged DOM and zero non-View requests (H1, M1, M2)', async () => {
     const fetchSpy = vi.fn(() => {
       throw new Error('ESCAPE: global fetch called while walking allowed views');
     });
@@ -789,21 +1132,53 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
     globalThis.fetch = fetchSpy as unknown as typeof fetch;
     globalThis.WebSocket = wsSpy as unknown as typeof WebSocket;
 
-    const allowedRoutes: Array<{ route: string; expectedText: RegExp }> = [
-      { route: '/system/dashboard', expectedText: /not shared in remote sessions|dashboard|apps/i },
-      { route: '/system/monitoring', expectedText: /monitoring|summary|detailed/i },
-      { route: '/system/diagnostics', expectedText: /diagnostics|health|summary/i },
-      { route: '/system/cooling', expectedText: /cooling|fans|curves/i },
-      { route: '/system/lighting', expectedText: /lighting|effects|devices/i },
-      { route: '/system/devices', expectedText: /devices|connected|specs/i },
-      { route: '/system/benchmark', expectedText: /benchmark|results/i },
-      { route: '/system/profiles', expectedText: /profiles|default/i },
-      { route: '/system/settings', expectedText: /settings|language|general/i },
+    // Seed advanced mode so Cooling renders FanCard/FanGroupHeader and Lighting
+    // renders StaticPickerCanvas/VerticalSlider/ZoneCard/MotherboardGroup.
+    const baseSettings = loadSettings();
+    saveSettings({
+      ...baseSettings,
+      general: {
+        ...baseSettings.general,
+        coolingDashboardMode: 'advanced',
+        lightingDashboardMode: 'advanced',
+      },
+    });
+
+    const allowedRoutes: Array<{ route: string; expectedText: RegExp; checkFixture?: (viewRoot: HTMLElement) => void }> = [
+      { route: '/system/dashboard', expectedText: /not shared in remote sessions/i },
+      { route: '/system/monitoring', expectedText: /summary|detailed|cpu|gpu/i },
+      { route: '/system/diagnostics', expectedText: /health|summary|support bundle/i },
+      {
+        route: '/system/cooling',
+        expectedText: /front intake|1,200|1200|cpu fan/i,
+        checkFixture: (viewRoot) => {
+          // M1: FanCard must render its duty bar and mode readout in assist mode,
+          // and MenuArrowButton must be present outside [data-assist-allow].
+          expect(viewRoot.querySelector('[class*="fanDutyBar"]')).not.toBeNull();
+          expect(viewRoot.querySelector('[class*="fanModeSelect"]')).not.toBeNull();
+          expect(viewRoot.querySelector('button[aria-haspopup="menu"]')).not.toBeNull();
+        },
+      },
+      {
+        route: '/system/lighting',
+        expectedText: /case strip|argb header 1/i,
+        checkFixture: (viewRoot) => {
+          // H1 fixtures: StaticPickerCanvas, VerticalSlider, ZoneCard pin badge, MenuArrowButton
+          expect(viewRoot.querySelector('button[aria-haspopup="menu"]')).not.toBeNull();
+          expect(viewRoot.querySelector('[role="slider"]')).not.toBeNull();
+        },
+      },
+      { route: '/system/devices', expectedText: /tryx panorama|stream deck|desk deck/i },
+      { route: '/system/benchmark', expectedText: /results|benchmark/i },
+      { route: '/system/profiles', expectedText: /default|profiles/i },
+      { route: '/system/settings', expectedText: /language|general|support bundle/i },
+      { route: '/system/device/curated-tryx', expectedText: /tryx|brightness|overlay|cpu temp/i },
+      { route: '/system/device/streamdeck:SD123', expectedText: /device not connected/i },
     ];
 
-    let totalDisabledControlsSeen = 0;
+    let totalNonAllowedTargetsTested = 0;
 
-    for (const { route, expectedText } of allowedRoutes) {
+    for (const { route, expectedText, checkFixture } of allowedRoutes) {
       window.history.replaceState(null, '', route);
       const container = document.createElement('div');
       document.body.appendChild(container);
@@ -813,50 +1188,59 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
         handle = mount(container, transport, FAKE_CONTEXT);
       });
 
-      // Wait for /ping to resolve AND the lazy view's real content to render.
+      // Wait for /ping to resolve AND the lazy view's own content inside
+      // [data-testid="dashboard-view-content"] (scoped away from sidebar).
       await waitFor(
         () => {
           expect(screen.getByTestId('assist-banner')).toBeInTheDocument();
           expect(viewRequests.some((r) => r.path === '/ping')).toBe(true);
-          const contentEl = container.querySelector('[class*="content"], section, [data-testid="assist-profiles-readonly"]');
-          expect(contentEl).not.toBeNull();
-          expect(container.textContent ?? '').toMatch(expectedText);
+          const viewRoot = container.querySelector<HTMLElement>('[data-testid="dashboard-view-content"]');
+          expect(viewRoot).not.toBeNull();
+          expect(viewRoot!.textContent ?? '').toMatch(expectedText);
+          checkFixture?.(viewRoot!);
         },
-        { timeout: 5000 },
+        { timeout: 6000 },
       );
 
-      // Verify capture-phase contextmenu guard blocks right-click inside container.
-      const ctxEv = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
-      container.dispatchEvent(ctxEv);
-      expect(ctxEv.defaultPrevented).toBe(true);
+      // Settle any post-load microtasks before snapshotting view DOM.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
 
-      const contentRoot = container.querySelector('[class*="content"]') ?? container;
-      const ranges = Array.from(contentRoot.querySelectorAll<HTMLInputElement>('input[type="range"]'));
-      const checkboxes = Array.from(contentRoot.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
-      const switches = Array.from(contentRoot.querySelectorAll<HTMLButtonElement>('button[role="switch"]'));
-      const radios = Array.from(contentRoot.querySelectorAll<HTMLButtonElement>('button[role="radio"]'));
-      const plainInputs = Array.from(
-        contentRoot.querySelectorAll<HTMLInputElement>('input:not([type="search"]):not([type="range"]):not([type="checkbox"]):not([type="hidden"])'),
-      );
-      const allTracked = [...ranges, ...checkboxes, ...switches, ...radios, ...plainInputs];
-      totalDisabledControlsSeen += allTracked.filter((el) => el.disabled).length;
+      const viewRoot = container.querySelector<HTMLElement>('[data-testid="dashboard-view-content"]')!;
+      const beforeHtml = viewRoot.innerHTML;
+      const beforeMenus = document.querySelectorAll('[role="menu"]').length;
 
-      expect(ranges.filter((el) => !el.disabled), `Enabled range slider on ${route}`).toHaveLength(0);
-      expect(checkboxes.filter((el) => !el.disabled), `Enabled checkbox on ${route}`).toHaveLength(0);
-      expect(switches.filter((el) => !el.disabled), `Enabled switch on ${route}`).toHaveLength(0);
-      expect(radios.filter((el) => !el.disabled), `Enabled radio chip on ${route}`).toHaveLength(0);
-      expect(plainInputs.filter((el) => !el.disabled), `Enabled plain input on ${route}`).toHaveLength(0);
+      // Collect every interactive / non-allowed target inside the view that is
+      // NOT inside [data-assist-allow] or [data-assist-allow-self].
+      const candidates = Array.from(
+        viewRoot.querySelectorAll<HTMLElement>(
+          'button, input, select, textarea, canvas, [role="slider"], [role="switch"], [role="radio"], [role="checkbox"], [role="button"], [data-menu-arrow], [data-no-dnd], [tabindex]',
+        ),
+      ).filter((el) => !el.closest('[data-assist-allow]') && !el.hasAttribute('data-assist-allow-self'));
 
-      // On /system/settings (GeneralTab), language Select trigger button must be rendered and disabled.
-      if (route === '/system/settings') {
-        const disabledSelectBtns = Array.from(contentRoot.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="listbox"]'))
-          .filter((el) => el.disabled);
-        const enabledSelectBtns = Array.from(contentRoot.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="listbox"]'))
-          .filter((el) => !el.disabled);
-        expect(enabledSelectBtns, 'Enabled Select combobox on /system/settings').toHaveLength(0);
-        expect(disabledSelectBtns.length).toBeGreaterThan(0);
-        totalDisabledControlsSeen += disabledSelectBtns.length;
+      for (const el of candidates) {
+        totalNonAllowedTargetsTested += 1;
+        act(() => {
+          el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
+          el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+          el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0 }));
+          el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+          el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+          el.dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true }));
+          el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+          el.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+          el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+          el.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', metaKey: true, bubbles: true, cancelable: true }));
+          el.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true, cancelable: true }));
+        });
       }
+
+      const afterHtml = viewRoot.innerHTML;
+      const afterMenus = document.querySelectorAll('[role="menu"]').length;
+
+      expect(afterMenus, `Menu opened on ${route} in view-only assist mode`).toBe(beforeMenus);
+      expect(afterHtml, `DOM mutated on ${route} in view-only assist mode`).toBe(beforeHtml);
 
       act(() => {
         handle?.unmount();
@@ -865,9 +1249,55 @@ describe('Assist dashboard entry (mount) and view-only enforcement', () => {
       container.remove();
     }
 
-    // Proves the walk actually inspected real rendered controls (non-vacuous).
-    expect(totalDisabledControlsSeen).toBeGreaterThan(0);
+    // Also verify Stream Deck DeckGrid directly under the capture-phase guard
+    // (GET /streamdeck/decks is Never on the service, so this proves DeckGrid
+    // stays completely inert even if mounted with live slots).
+    const removeGuard = installAssistInteractionGuard(() => true);
+    const onDeckCell = vi.fn();
+    const onDeckDelete = vi.fn();
+    const deckView = render(
+      <I18nProvider>
+        <ReadOnlyProvider value={true}>
+          <DeckGrid
+            slots={[
+              { label: 'Mute', action: { type: 'hotkey', keys: 'Ctrl+M' } },
+              { label: 'Launch', action: { type: 'app', appId: 'obs' } },
+              {},
+            ] as never}
+            cols={3}
+            rows={1}
+            selectable
+            onCell={onDeckCell}
+            onDeleteSlot={onDeckDelete}
+          />
+        </ReadOnlyProvider>
+      </I18nProvider>,
+    );
+    const deckBeforeHtml = deckView.container.innerHTML;
+    const deckButtons = Array.from(deckView.container.querySelectorAll<HTMLElement>('button'));
+    expect(deckButtons.length).toBeGreaterThan(0);
+    for (const btn of deckButtons) {
+      totalNonAllowedTargetsTested += 1;
+      act(() => {
+        btn.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
+        btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+        btn.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0 }));
+        btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+        btn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        btn.dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true }));
+        btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      });
+    }
+    expect(onDeckCell).not.toHaveBeenCalled();
+    expect(onDeckDelete).not.toHaveBeenCalled();
+    expect(document.querySelectorAll('[role="menu"]').length).toBe(0);
+    expect(deckView.container.innerHTML).toBe(deckBeforeHtml);
+    deckView.unmount();
+    removeGuard();
+
+    // Proves the generic behavior test exercised real non-allowed targets across views.
+    expect(totalNonAllowedTargetsTested).toBeGreaterThan(20);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(wsSpy).not.toHaveBeenCalled();
-  }, 20_000);
+  }, 30_000);
 });

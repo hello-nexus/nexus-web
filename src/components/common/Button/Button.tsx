@@ -96,11 +96,12 @@ export function Button({
 
   const el = href ? (
     <a href={isDisabled ? undefined : href} target={target} rel={rel} className={classes}
+       data-assist-allow={allowInReadOnly ? 'true' : undefined}
        aria-disabled={isDisabled || undefined}>
       {content}
     </a>
   ) : (
-    <button ref={ref} type={type} disabled={isDisabled} data-loading={loading || undefined} className={classes} {...rest}>
+    <button ref={ref} type={type} disabled={isDisabled} data-loading={loading || undefined} data-assist-allow={allowInReadOnly ? 'true' : undefined} className={classes} {...rest}>
       {content}
     </button>
   );

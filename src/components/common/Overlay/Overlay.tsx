@@ -97,6 +97,7 @@ export function Overlay({
       role={role}
       aria-modal="true"
       aria-label={ariaLabel}
+      data-assist-allow-self="true"
       onPointerDown={() => { pointerDownInSurface.current = false; }}
       onClick={() => {
         if (noBackdropDismiss) return;
