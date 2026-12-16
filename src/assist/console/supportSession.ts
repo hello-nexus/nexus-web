@@ -436,6 +436,7 @@ export class SupportSession {
    * Idempotent fail-closed teardown. Zeroes and drops every secret, key, socket, and timer.
    */
   teardown(reason: string, errorMessage: string | null = null): void {
+    console.warn(`[assist] session ended: ${reason}${errorMessage ? ` (${errorMessage})` : ''}`);
     if (this.disposed && this.state === 'ENDED') {
       return;
     }
@@ -1737,6 +1738,7 @@ export class SupportSession {
     if (this.state !== 'ACTIVE_CONNECTED' || this.ending) return;
     if (guard?.generation !== undefined && guard.generation !== this.lifecycleGeneration) return;
     if (guard?.epoch !== undefined && guard.epoch !== this.epoch) return;
+    console.warn(`[assist] session frozen for resumption: ${reason}`);
 
     if (this.epoch >= MAX_RECONNECTS) {
       this.teardown('max_reconnects_exhausted', `Maximum reconnects (${MAX_RECONNECTS}) exhausted`);
