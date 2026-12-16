@@ -240,10 +240,10 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
   const rows = (
     <>
           <SettingRow
-            label={t('settings.ai.assistant.runtime.label')}
+            label={t('settings.wingmanAi.assistant.runtime.label')}
             icon={<Box />}
             iconLeading="subtle"
-            description={t('settings.ai.assistant.runtime.description')}
+            description={t('settings.wingmanAi.assistant.runtime.description')}
             state={runtimeChip()}
           >
             <div className={styles.runtimeControl}>
@@ -288,7 +288,7 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
             label={t('settings.ai.assistant.model.label')}
             icon={<Brain />}
             iconLeading="subtle"
-            description={t('settings.ai.assistant.model.description')}
+            description={t('settings.wingmanAi.assistant.model.description')}
             align="start"
           >
             <div className={styles.modelList}>
@@ -384,7 +384,7 @@ export function LocalAssistantControls({ enabled: assistantEnabled, serviceOnlin
 
     <ConfirmModal
       open={removeRuntimeConfirmOpen}
-      title={t('settings.ai.assistant.runtime.removeConfirmTitle')}
+      title={t('settings.wingmanAi.assistant.runtime.removeConfirmTitle')}
       message={t('settings.ai.assistant.runtime.removeConfirmMessage')}
       confirmLabel={t('settings.ai.assistant.runtime.removeConfirmButton')}
       confirmDisabled={assistantMutating}

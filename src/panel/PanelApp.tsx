@@ -18,8 +18,7 @@ import { usePanelLayout } from './engine/usePanelLayout';
 import { useOemAppSeed } from './engine/useOemAppSeed';
 import { useAppsChangedSync } from './engine/useAppsChangedSync';
 import { wingmanEditSubtab } from '../api/wingmanWidgets';
-import { DEV_TOOLS } from '../lib/devTools';
-import { INTERNAL_ALPHA } from '../lib/internalAlpha';
+import { WINGMAN_BUILD } from '../lib/wingmanBuild';
 import { getMarketplaceListing, marketplaceIdFromType } from '../widgets/marketplaceRegistry';
 import { useFlashWidgets } from './engine/useFlashWidgets';
 import { useAddedWidgetEntrance } from './engine/useAddedWidgetEntrance';
@@ -2804,7 +2803,7 @@ export function PanelContent({
         // The dashboard opens the widget's page, as a tap on its tile does.
         const dashboardOpen = onDesktopSurface && !simulator && onSectionNavigate && isDashboardClickthroughType(ctxWidget.type) ? cellTapAction(ctxWidget) ?? undefined : undefined;
         // A widget Wingman made is edited by asking Wingman: the Wingman page opens on its Widgets tab with this one selected.
-        const wingmanWidgetId = onDesktopSurface && !simulator && (DEV_TOOLS || INTERNAL_ALPHA) && onSectionNavigate ? marketplaceIdFromType(ctxWidget.type) : null;
+        const wingmanWidgetId = onDesktopSurface && !simulator && WINGMAN_BUILD && onSectionNavigate ? marketplaceIdFromType(ctxWidget.type) : null;
         const editWithWingman = wingmanWidgetId && getMarketplaceListing(wingmanWidgetId)?.origin === 'wingman'
           ? () => onSectionNavigate?.('wingman', { tab: wingmanEditSubtab(wingmanWidgetId) })
           : undefined;

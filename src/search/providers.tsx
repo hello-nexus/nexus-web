@@ -43,7 +43,8 @@ import { appAvailableForSurface, getCatalogEntries } from '../panel/widgets/regi
 import { PAGE_ONLY_APPS } from '../app/pageOnlyApps';
 import { PAIR_REMOTE_VIEW } from '../app/pairRemoteView';
 import { DEV_TOOLS } from '../lib/devTools';
-import { INTERNAL_ALPHA } from '../lib/internalAlpha';
+import { WINGMAN_BUILD } from '../lib/wingmanBuild';
+import { aiKey } from '../components/views/SettingsView/aiWording';
 import { DISCORD_INVITE_URL } from '../lib/externalLinks';
 import type { CommandContext, SearchEntry, SearchSource } from './types';
 import { requestSearchScroll } from './scroll';
@@ -155,7 +156,7 @@ const SETTINGS_TABS: { tab: string; labelKey: string; keywords: string[] }[] = [
   { tab: 'monitoring',       labelKey: 'settings.tab.monitoringDiagnostics', keywords: ['sensors', 'diagnostics', 'health'] },
   { tab: 'hotkeys',          labelKey: 'settings.tab.hotkeys',           keywords: ['hotkey', 'shortcut', 'keyboard', 'global', 'keybind', 'key combo', 'deck'] },
   { tab: 'privacy',          labelKey: 'settings.tab.privacyData',       keywords: ['telemetry', 'screen time', 'data'] },
-  { tab: 'wingman',          labelKey: 'wingman.title',                  keywords: ['ai', 'assistant', 'agent', 'mcp', 'llm', 'model'] },
+  ...(WINGMAN_BUILD ? [{ tab: 'wingman', labelKey: 'wingman.title', keywords: ['ai', 'assistant', 'agent', 'mcp', 'llm', 'model'] }] : []),
 ];
 
 // Individual settings, indexed by their real label so "tray" finds the actual
@@ -167,7 +168,15 @@ const SETTINGS_TABS: { tab: string; labelKey: string; keywords: string[] }[] = [
 // `sectionKey` prefixes a label that is ambiguous on its own ("Status", "Model").
 // A row that renders only once another setting is on, or lives in a modal,
 // anchors to the always-rendered row that reveals it.
-const SETTINGS_ITEMS: { tab: string; tabLabelKey: string; labelKey: string; sectionKey?: string; anchor: string; keywords: string[]; icon?: ReactNode; platforms?: string[]; official?: boolean; wingman?: boolean; selfUpdating?: boolean; applicable?: (s: UiSettingsValue) => boolean }[] = [
+// Where the AI Integration settings live: the Wingman tab in a Wingman build, Privacy in the public flavor, where the
+// section keeps its single "AI Integration" title.
+const AI_PLACE = WINGMAN_BUILD
+  ? { tab: 'wingman', tabLabelKey: 'wingman.title' }
+  : { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData' };
+const AI_MCP_SECTION = WINGMAN_BUILD ? 'settings.ai.mcp.title' : 'settings.ai.title';
+const AI_ACCESS_SECTION = WINGMAN_BUILD ? 'settings.ai.access.title' : 'settings.ai.title';
+
+const SETTINGS_ITEMS: { tab: string; tabLabelKey: string; labelKey: string; sectionKey?: string; anchor: string; keywords: string[]; icon?: ReactNode; platforms?: string[]; official?: boolean; selfUpdating?: boolean; applicable?: (s: UiSettingsValue) => boolean }[] = [
   { tab: 'general', tabLabelKey: 'settings.general', labelKey: 'settings.windowsTray.label',  anchor: 'set-tray',       keywords: ['tray', 'system tray', 'notification area', 'taskbar', 'icon', 'windows'], platforms: ['windows'] },
   { tab: 'general', tabLabelKey: 'settings.general', labelKey: 'settings.macStatusBar.label',  anchor: 'set-menubar',    keywords: ['menu bar', 'status bar', 'menubar', 'macos', 'mac', 'icon'], platforms: ['macos'] },
   { tab: 'general', tabLabelKey: 'settings.general', labelKey: 'settings.systemStartup.label', anchor: 'set-startup',    keywords: ['startup', 'boot', 'systemd', 'login', 'autostart', 'auto start', 'launch', 'start with windows'], platforms: ['windows', 'linux'] },
@@ -223,14 +232,17 @@ const SETTINGS_ITEMS: { tab: string; tabLabelKey: string; labelKey: string; sect
   { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'settings.telemetry.label',  anchor: 'set-telemetry',  keywords: ['telemetry', 'privacy', 'anonymous', 'data', 'consent'] },
   { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'discord.presence.enable', anchor: 'set-discord-presence', keywords: ['discord', 'rich presence', 'status', 'profile', 'presence'] },
   { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'discord.presence.status', sectionKey: 'discord.presence.title', anchor: 'set-discord-status', keywords: ['discord', 'rich presence', 'status', 'preset', 'message', 'activity'] },
-  { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.master.label',     anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'model context protocol', 'assistant', 'agent', 'integration', 'token'] },
-  { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.token.label',  sectionKey: 'settings.ai.mcp.title', anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'token', 'key', 'secret', 'copy', 'connect', 'endpoint'] },
-  { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.rotate.label', sectionKey: 'settings.ai.mcp.title', anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'token', 'rotate', 'regenerate', 'reset', 'revoke'] },
+  { ...AI_PLACE, labelKey: aiKey('master.label'),     anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'model context protocol', 'assistant', 'agent', 'integration', 'token'] },
+  { ...AI_PLACE, labelKey: 'settings.ai.token.label',  sectionKey: AI_MCP_SECTION, anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'token', 'key', 'secret', 'copy', 'connect', 'endpoint'] },
+  { ...AI_PLACE, labelKey: 'settings.ai.rotate.label', sectionKey: AI_MCP_SECTION, anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'token', 'rotate', 'regenerate', 'reset', 'revoke'] },
   ...(['telemetry', 'cooling', 'lighting', 'profiles', 'history'] as const).map(key => (
-    { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: `settings.ai.capability.${key}.label`, sectionKey: 'settings.ai.access.title', anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'capability', 'permission', 'access', 'allow', key] }
+    { ...AI_PLACE, labelKey: `settings.ai.capability.${key}.label`, sectionKey: AI_ACCESS_SECTION, anchor: 'set-ai-integration', keywords: ['ai', 'mcp', 'capability', 'permission', 'access', 'allow', key] }
   )),
-  { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.assistant.runtime.label',           sectionKey: 'settings.ai.local.title', anchor: 'set-ai-integration', keywords: ['ai', 'assistant', 'local', 'runtime', 'ollama', 'install', 'llm'], wingman: true },
-  { tab: 'wingman', tabLabelKey: 'wingman.title', labelKey: 'settings.ai.assistant.model.label',             sectionKey: 'settings.ai.local.title', anchor: 'set-ai-integration', keywords: ['ai', 'assistant', 'model', 'llm', 'ollama', 'download'], wingman: true },
+  // Wingman Local's own rows exist only where Wingman does.
+  ...(WINGMAN_BUILD ? [
+    { ...AI_PLACE, labelKey: 'settings.wingmanAi.assistant.runtime.label',           sectionKey: 'settings.ai.local.title', anchor: 'set-ai-integration', keywords: ['ai', 'assistant', 'local', 'runtime', 'ollama', 'install', 'llm'] },
+    { ...AI_PLACE, labelKey: 'settings.ai.assistant.model.label',             sectionKey: 'settings.ai.local.title', anchor: 'set-ai-integration', keywords: ['ai', 'assistant', 'model', 'llm', 'ollama', 'download'] },
+  ] : []),
   { tab: 'privacy', tabLabelKey: 'settings.tab.privacyData', labelKey: 'nexus2Welcome.settingsEntry.rowLabel', anchor: 'set-nexus2-import', keywords: ['nexus 2', 'hyte', 'import', 'migration', 'personalization'] },
 ];
 
@@ -295,7 +307,6 @@ const settingsItems: SearchSource = (ctx) =>
   SETTINGS_ITEMS
     .filter((s) => !s.platforms || s.platforms.includes(ctx.platform))
     .filter((s) => !s.official || OFFICIAL_BUILD)
-    .filter((s) => !s.wingman || DEV_TOOLS || INTERNAL_ALPHA)
     .filter((s) => !s.selfUpdating || selfUpdating(ctx))
     .filter((s) => !s.applicable || s.applicable(ctx.settings))
     .map((s) => go(`setting:${s.labelKey}`, {

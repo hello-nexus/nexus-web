@@ -11,6 +11,7 @@ import { RESERVED_PANEL_PATH_SEGMENTS, shouldForcePhonePanelRoute } from './app/
 import { panelSurfaceHint } from './panel/device/inferSurface';
 import { WidgetRenderPage, parseWidgetRenderSegment } from './app/WidgetRenderPage';
 import { Dashboard } from './app/Dashboard';
+import { WINGMAN_BUILD } from './lib/wingmanBuild';
 import { isRemoteOrigin, setForceLanMode } from './api/service';
 import { isWindowsAppShell, isMacAppShell } from './app/windowActions';
 
@@ -136,7 +137,8 @@ export default function App() {
     }
     const segments = path.split('/').filter(Boolean);
     const second = segments[1];
-    const renderTarget = parseWidgetRenderSegment(second);
+    // The capture target for the Wingman render tool: a public build has no such route.
+    const renderTarget = WINGMAN_BUILD ? parseWidgetRenderSegment(second) : null;
     if (renderTarget) {
       return (
         <I18nProvider>

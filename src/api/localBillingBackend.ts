@@ -5,7 +5,7 @@
 import { authFetchWithStatus } from './service';
 import { openExternalUrl } from '../sandbox/ui/openExternal';
 import { DEV_TOOLS } from '../lib/devTools';
-import { INTERNAL_ALPHA } from '../lib/internalAlpha';
+import { WINGMAN_BUILD } from '../lib/wingmanBuild';
 import {
   billingErrorCode,
   type BillingBackend, type BillingConfig, type BillingEmbedSession, type BillingInvoice, type BillingMe, type BillingResult, type BillingUrl,
@@ -29,7 +29,7 @@ const SURFACE = 'app';
 
 // The service's CSP lets the dashboard frame the cloud api only in these builds, so no other build asks for
 // the in-page form: it answers itself that the form is unavailable, and billing takes the browser.
-const EMBEDDED = DEV_TOOLS || INTERNAL_ALPHA;
+const EMBEDDED = WINGMAN_BUILD;
 const NO_EMBED: BillingResult<never> = { ok: false, status: 0, code: 'embedded_unavailable' };
 
 // The one origin a form is framed from. A dev-tools build may also run against a cloud API on this machine.

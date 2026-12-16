@@ -1,4 +1,4 @@
-import { useCallback, useMemo, type ReactNode } from 'react';
+import { Suspense, useCallback, useMemo, type ReactNode } from 'react';
 import { Activity, Keyboard, Lightbulb, Palette, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { ServiceRequired } from '../ServiceRequired';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
@@ -12,8 +12,9 @@ import { LightingCoolingTab } from './LightingCoolingTab';
 import { MonitoringTab } from './MonitoringTab';
 import { PrivacyTab } from './PrivacyTab';
 import { HotkeysTab } from './HotkeysTab';
-import { WingmanTab } from './WingmanTab';
 import { WingmanIcon } from '../../icons/WingmanIcon';
+import { WINGMAN_BUILD } from '../../../lib/wingmanBuild';
+import { WingmanTab } from '../../../lib/wingmanLazy';
 import type { DeckEditorTarget } from '../../../panel/widgets/deck/deckOpenEditorNav';
 import styles from './SettingsView.module.scss';
 
@@ -43,7 +44,7 @@ const TAB_DEFS: readonly { key: SettingsTabKey; labelKey: string; icon: ReactNod
   { key: 'monitoring', labelKey: 'settings.tab.monitoringDiagnostics', icon: <Activity size={14} /> },
   { key: 'hotkeys', labelKey: 'settings.tab.hotkeys', icon: <Keyboard size={14} /> },
   { key: 'privacy', labelKey: 'settings.tab.privacyData', icon: <ShieldCheck size={14} /> },
-  { key: 'wingman', labelKey: 'wingman.title', icon: <WingmanIcon size={14} /> },
+  ...(WINGMAN_BUILD ? [{ key: 'wingman' as const, labelKey: 'wingman.title', icon: <WingmanIcon size={14} /> }] : []),
 ];
 
 function isValidTab(key: string): key is SettingsTabKey {
@@ -152,7 +153,7 @@ export function SettingsView({ serviceOnline, connectionState, platform, tab: ur
       case 'privacy':
         return <PrivacyTab serviceOnline={serviceOnline} />;
       case 'wingman':
-        return <WingmanTab settings={settings} serviceOnline={serviceOnline} onOpenBilling={onOpenBilling} />;
+        return WingmanTab ? <Suspense fallback={null}><WingmanTab settings={settings} serviceOnline={serviceOnline} onOpenBilling={onOpenBilling} /></Suspense> : null;
       case 'general':
       default:
         return <GeneralTab settings={settings} updateGeneral={updateGeneral} serviceOnline={serviceOnline} platform={platform} />;

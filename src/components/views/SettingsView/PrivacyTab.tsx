@@ -5,6 +5,7 @@ import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { SettingRow, SettingToggle } from '../../common/SettingRow/SettingRow';
 import { ImportDialog } from '../../common/ImportCenter/ImportDialog';
 import type { ImportSourceId } from '../../common/ImportCenter/ImportCenter';
+import { AiIntegrationSection } from './AiIntegrationSection';
 import { DiscordPresenceSection } from './DiscordPresenceSection';
 import { SentrySection } from './SentrySection';
 import { LocalDataStoreSection } from './LocalDataStoreSection';
@@ -13,6 +14,7 @@ import { fetchNexus2Status } from '../../../api/migration';
 import { useTranslation } from '../../../lib/i18n';
 import { buildTelemetryConsentDescription } from '../../../lib/telemetryConsent';
 import { HeartBurst, useHeartBurstTrigger } from '../../common/HeartBurst/HeartBurst';
+import { WINGMAN_BUILD } from '../../../lib/wingmanBuild';
 import styles from './SettingsView.module.scss';
 
 export interface PrivacyTabProps {
@@ -125,6 +127,9 @@ export function PrivacyTab({ serviceOnline }: PrivacyTabProps) {
       <DiscordPresenceSection serviceOnline={serviceOnline} />
 
       <SentrySection serviceOnline={serviceOnline} />
+
+      {/* A Wingman build has these settings on the Wingman tab. */}
+      {!WINGMAN_BUILD && <AiIntegrationSection serviceOnline={serviceOnline} />}
     </div>
   );
 }

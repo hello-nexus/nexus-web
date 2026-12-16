@@ -76,7 +76,7 @@ function moveSourcemapsOutOfDist(): Plugin {
   }
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: releaseSourcemaps ? [react(), moveSourcemapsOutOfDist()] : [react()],
   // Runs after the sass preprocessor, so it sees resolved selectors rather
   // than the `&:hover` most of them are authored as. Pairs with
@@ -88,6 +88,9 @@ export default defineConfig({
     __DEV_TOOLS__: JSON.stringify(devTools),
     __OFFICIAL_BUILD__: JSON.stringify(officialBuild),
     __INTERNAL_ALPHA__: JSON.stringify(internalAlpha),
+    // The one switch for Wingman, Scan and Nexus Pro surfaces (src/lib/wingmanBuild.ts): on in the dev server and in
+    // DEV_TOOLS=1 or INTERNAL_ALPHA=1 builds, a literal false in the public flavor.
+    __WINGMAN_BUILD__: JSON.stringify(command === 'serve' || devTools || internalAlpha),
   },
   // The HYTE Q60 ships Android System WebView v83 (Chromium 83, June 2020).
   // Vite's default `modules` target uses class field declarations and other
@@ -118,4 +121,4 @@ export default defineConfig({
           },
     },
   },
-})
+}))

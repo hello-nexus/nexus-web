@@ -12,6 +12,7 @@ import * as monitoringStore from '../lib/monitoringStore';
 import { isDesktopSurface, reportAppError, workerFaultError } from '../telemetry/appErrorReporting';
 import { watchWidgetProps } from './propContractWatch';
 import { isWingmanWidgetId } from '../api/wingmanWidgets';
+import { WINGMAN_BUILD } from '../lib/wingmanBuild';
 import type { TopicMessage, TopicSubscribeResult } from './appTopics';
 import type { AppDataDoc, AppDataPutResult, AudioPlay, WidgetDisplay } from '../../sdk/runtime/context';
 
@@ -128,7 +129,7 @@ export function spawnSandboxedWidget(runtimeUrl: string, entryUrl: string, conte
   worker.addEventListener('error', (e) => {
     console.error(`[sdk:${context.widgetId}] worker error`, e.message, e.filename, e.lineno);
     // An uncancelled worker error is re-reported on window, where the cloud window-error path would carry local Wingman source text.
-    if (isWingmanWidgetId(context.widgetId)) e.preventDefault();
+    if (WINGMAN_BUILD && isWingmanWidgetId(context.widgetId)) e.preventDefault();
     reportAppError(context.widgetId, 'worker-error', workerFaultError(e, entryUrl));
   });
 
@@ -230,7 +231,7 @@ export function spawnSandboxedWidget(runtimeUrl: string, entryUrl: string, conte
   const receiver = new RemoteReceiver({ retain, release });
   const remote = ThreadMessagePort.import<RemoteWidgetImports>(channel.port1);
   channel.port1.start();
-  const stopPropWatch = isWingmanWidgetId(context.widgetId) && isDesktopSurface() ? watchWidgetProps(receiver, context.widgetId, () => remote.unknownProps()) : null;
+  const stopPropWatch = WINGMAN_BUILD && isWingmanWidgetId(context.widgetId) && isDesktopSurface() ? watchWidgetProps(receiver, context.widgetId, () => remote.unknownProps()) : null;
 
   let disposed = false;
   void Promise.resolve(remote.render(receiver.connection, context)).catch((err: unknown) => {

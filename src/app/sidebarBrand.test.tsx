@@ -16,8 +16,9 @@ vi.mock('../lib/i18n', () => ({ useTranslation: () => ({ t: (key: string) => key
 const build = vi.hoisted(() => ({ devTools: true, internalAlpha: false }));
 vi.mock('../lib/devTools', () => ({ get DEV_TOOLS() { return build.devTools; } }));
 vi.mock('../lib/internalAlpha', () => ({ get INTERNAL_ALPHA() { return build.internalAlpha; } }));
+vi.mock('../lib/wingmanBuild', () => ({ get WINGMAN_BUILD() { return build.devTools || build.internalAlpha; } }));
 
-import { appBilling } from '../lib/appBilling';
+import { appBilling } from '../lib/appBillingLive';
 import { SidebarBrand } from './sidebar';
 
 /** Signs an account with this billing state in to the app's billing state (null signs out) and lets its read land. */

@@ -5,6 +5,7 @@ import { describe, it, expect, vi } from 'vitest';
 // Mocking the module is how the release shape gets tested at all - the same
 // trick providers.unofficial.test.ts uses for OFFICIAL_BUILD.
 vi.mock('../lib/devTools', () => ({ DEV_TOOLS: false }));
+vi.mock('../lib/wingmanBuild', () => ({ WINGMAN_BUILD: false }));
 
 import { PAGE_ONLY_APPS, isPageOnlyAppKey } from './pageOnlyApps';
 import { isPinnableAppKey, sanitizePinnedTail } from './sidebarAppKeys';

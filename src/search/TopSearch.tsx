@@ -17,8 +17,7 @@ import { buildParamEntries } from './paramActions';
 import { scoreEntry } from './match';
 import { frecencyBoost, recordUse, snapshotFrecency, type FrecencyMap } from './frecency';
 import { tryCalc } from './calc';
-import { useWingmanStatus } from '../hooks/useWingmanStatus';
-import { useWingmanAsk } from '../hooks/useWingmanAsk';
+import { useSearchLocalSetup, useSearchWingmanAsk, useSearchWingmanStatus } from './wingmanSearchHooks';
 import { WingmanMarkdown } from '../components/views/WingmanPage/WingmanMarkdown';
 import { useOnboardingHint } from '../hooks/useOnboardingHint';
 import { WingmanBanner, WingmanProgressCard, WINGMAN_BANNER_HINT_ID, shouldShowWingmanBanner } from './WingmanBanner';
@@ -27,12 +26,10 @@ import { WingmanActions } from '../components/views/WingmanPage/WingmanActions';
 import { WingmanOptions } from '../components/views/WingmanPage/WingmanOptions';
 import { useElapsedSeconds } from '../hooks/useElapsedSeconds';
 import { cancelWingmanAsk, fetchWingmanStream } from '../api/wingman';
-import { useLocalAssistantSetup } from '../hooks/useLocalAssistantSetup';
 import { WingmanModelNotice } from '../components/views/WingmanPage/WingmanModelNotice';
 import { LOCAL_PROVIDER_IDS } from '../components/views/WingmanPage/premiumProvider';
 import { modelNoticeKind, MAX_ASK_CHARS } from '../components/views/WingmanPage/wingmanUtils';
-import { DEV_TOOLS } from '../lib/devTools';
-import { INTERNAL_ALPHA } from '../lib/internalAlpha';
+import { WINGMAN_BUILD } from '../lib/wingmanBuild';
 import { emitRadialBloomFromElement } from '../lib/backgroundEffects';
 import { HelloGreeting } from './HelloGreeting';
 import { dismissHelloGreeting, useHelloGreetingPending } from './helloGreetingStore';
@@ -64,8 +61,8 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
   const { push } = useToastSafe();
   const panel = usePanelToggles(isOpen);
   const live = useSearchLiveState(isOpen && online);
-  // Wingman is a dev-tools surface; a release build never asks.
-  const wingman = useWingmanAsk();
+  // Wingman builds only; the public flavor gets an idle ask and no status.
+  const wingman = useSearchWingmanAsk();
   const { adopt: adoptWingman, ask: askWingmanHook, reset: resetWingman } = wingman;
   const wingmanState = wingman.state;
   const wingmanStateRef = useRef(wingmanState);
@@ -73,6 +70,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
   // The other surface's ask just finished: drop the busy notice it caused and
   // show the answer it produced.
   const adoptLatest = useCallback(() => {
+    if (!WINGMAN_BUILD) return;
     if (wingmanState === 'busy') resetWingman();
     else if (wingmanState !== 'idle') return;
     void fetchWingmanStream(undefined, 1).then((page) => {
@@ -81,8 +79,8 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
     }).catch(() => {});
   }, [wingmanState, adoptWingman, resetWingman]);
   // Wingman ships in dev-tools builds and internal alphas.
-  const wingmanBuild = DEV_TOOLS || INTERNAL_ALPHA;
-  const { status: wingmanStatus, pending: wingmanPending, refresh: refreshWingman } = useWingmanStatus(wingmanBuild && isOpen && online, adoptLatest);
+  const wingmanBuild = WINGMAN_BUILD;
+  const { status: wingmanStatus, pending: wingmanPending, refresh: refreshWingman } = useSearchWingmanStatus(wingmanBuild && isOpen && online, adoptLatest);
   // A refusal because Wingman is not ready is explained by the status, not an error of its own: re-read it and clear.
   useEffect(() => {
     if (wingmanState !== 'unavailable') return;
@@ -90,15 +88,15 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
     resetWingman();
   }, [wingmanState, refreshWingman, resetWingman]);
   const [lastAnswerOpen, setLastAnswerOpen] = useState(false);
-  const localSelected = wingmanStatus !== null && LOCAL_PROVIDER_IDS.includes(wingmanStatus.provider);
-  const { setup: localSetup } = useLocalAssistantSetup(wingmanBuild && isOpen && online && localSelected);
+  const localSelected = WINGMAN_BUILD && wingmanStatus !== null && LOCAL_PROVIDER_IDS.includes(wingmanStatus.provider);
+  const { setup: localSetup } = useSearchLocalSetup(wingmanBuild && isOpen && online && localSelected);
   // A local model that is not installed and ready (or still arriving) means no ask: say so instead of failing.
-  const noticeKind = modelNoticeKind(localSetup, wingmanStatus);
+  const noticeKind = WINGMAN_BUILD ? modelNoticeKind(localSetup, wingmanStatus) : null;
   const modelPending = noticeKind !== null;
   const modelNotReady = modelPending || (localSetup !== null && !localSetup.modelReady);
   const wingmanUsable = wingmanBuild && online && wingmanStatus?.available === true && !modelNotReady;
-  const bannerHint = useOnboardingHint(WINGMAN_BANNER_HINT_ID, wingmanBuild && isOpen && online);
-  const showWingmanBanner = shouldShowWingmanBanner({ devTools: wingmanBuild, online, available: wingmanStatus?.available, dismissed: bannerHint.dismissed });
+  const bannerHint = useOnboardingHint(WINGMAN_BUILD ? WINGMAN_BANNER_HINT_ID : '', wingmanBuild && isOpen && online);
+  const showWingmanBanner = WINGMAN_BUILD && shouldShowWingmanBanner({ devTools: wingmanBuild, online, available: wingmanStatus?.available, dismissed: bannerHint.dismissed });
 
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -264,7 +262,7 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
   const askWingmanText = useCallback(async (text: string) => {
     // While another surface has an ask running the service refuses with busy,
     // which the busy panel reports.
-    const sending = wingmanStateRef.current !== 'loading' && text.length <= MAX_ASK_CHARS;
+    const sending = WINGMAN_BUILD && wingmanStateRef.current !== 'loading' && text.length <= MAX_ASK_CHARS;
     const pending = askWingmanHook(text);
     if (sending) setQuery((q) => (q.trim() === text ? '' : q));
     await pending;
@@ -452,72 +450,76 @@ export function TopSearch({ pageTitle, online, platform }: { pageTitle: string; 
               )}
             </div>
           )}
-          {asking && (
-            <WingmanProgressCard
-              question={(wingman.state === 'loading' ? wingman.question : wingmanPending?.question) ?? ''}
-              seconds={elapsed}
-              canStop={!stopping && !!stopId}
-              onOpen={openWingmanPage}
-              onStop={() => { if (stopId) { setStopping(true); void cancelWingmanAsk(stopId).then((ok) => { if (!ok) setStopping(false); }, () => setStopping(false)); } }}
-            />
-          )}
-          {localSelected && wingmanStatus?.reason === 'runtime_unreachable' && (
-            <div className={styles.assistantPanel} role="region" aria-label={t('wingman.title')}>
-              <p className={styles.assistantError}>{t('wingman.model.unreachable')}</p>
-            </div>
-          )}
-          {noticeKind !== null && (
-            <div className={styles.assistantPanel} role="region" aria-live="polite" aria-label={t('wingman.title')}>
-              <WingmanModelNotice progress={localSetup?.progress ?? null} kind={noticeKind} />
-            </div>
-          )}
-          {wingman.state === 'error' && !modelPending && (
-            <div className={styles.assistantPanel} role="region" aria-label={t('wingman.title')}>
-              <p className={styles.assistantError}>{t('search.ai.error')}</p>
-            </div>
-          )}
-          {wingman.state === 'tooLong' && (
-            <div className={styles.assistantPanel} role="region" aria-label={t('wingman.title')}>
-              <p className={styles.assistantError}>{t('wingman.error.tooLong')}</p>
-            </div>
-          )}
-          {wingman.state === 'busy' && (
-            <div className={styles.assistantPanel} role="region" aria-label={t('wingman.title')}>
-              <p className={styles.assistantError}>{t('wingman.busy')}</p>
-            </div>
-          )}
-          {hasAnswer && wingman.exchange && (hideResults || lastAnswerOpen) && (
-            <div className={styles.assistantPanel} role="region" aria-live="polite" aria-label={t('wingman.title')}>
-              <p className={classNames(styles.assistantQuestion, 'selectable')}>{wingman.exchange.question}</p>
-              {wingman.exchange.error && <p className={classNames(styles.assistantError, 'selectable')}>{wingman.exchange.error}</p>}
-              {wingman.exchange.answer && <WingmanMarkdown text={wingman.exchange.answer} />}
-              {wingman.exchange.stopped && <p className={styles.stoppedNote}>{t('wingman.stopped')}</p>}
-              {wingman.exchange.truncated && <p className={styles.stoppedNote}>{t('wingman.truncated')}</p>}
-              <WingmanActions actions={wingman.exchange.actions} />
-              <WingmanOptions
-                options={wingman.exchange.options ?? []}
-                disabled={asking}
-                onPick={(prompt) => { void askWingmanText(prompt); }}
-                onOpened={close}
-              />
-              <div className={styles.assistantFooter}>
-                <Button icon={<WingmanIcon size={16} />} onClick={openWingmanPage}>
-                  {t('wingman.openPage')}
-                </Button>
-              </div>
-            </div>
-          )}
-          {hasAnswer && wingman.exchange && !hideResults && !lastAnswerOpen && (
-            <button type="button" className={styles.lastAnswer} onClick={() => setLastAnswerOpen(true)}>
-              <ChevronRight size={14} aria-hidden />
-              <span className={styles.lastAnswerText}>{wingman.exchange.question}</span>
-            </button>
-          )}
-          {showWingmanBanner && (
-            <WingmanBanner
-              onOpen={() => { bannerHint.dismiss(); openWingmanPage(); }}
-              onDismiss={bannerHint.dismiss}
-            />
+          {WINGMAN_BUILD && (
+            <>
+              {asking && (
+                <WingmanProgressCard
+                  question={(wingman.state === 'loading' ? wingman.question : wingmanPending?.question) ?? ''}
+                  seconds={elapsed}
+                  canStop={!stopping && !!stopId}
+                  onOpen={openWingmanPage}
+                  onStop={() => { if (stopId) { setStopping(true); void cancelWingmanAsk(stopId).then((ok) => { if (!ok) setStopping(false); }, () => setStopping(false)); } }}
+                />
+              )}
+              {localSelected && wingmanStatus?.reason === 'runtime_unreachable' && (
+                <div className={styles.assistantPanel} role="region" aria-label={t('wingman.title')}>
+                  <p className={styles.assistantError}>{t('wingman.model.unreachable')}</p>
+                </div>
+              )}
+              {noticeKind !== null && (
+                <div className={styles.assistantPanel} role="region" aria-live="polite" aria-label={t('wingman.title')}>
+                  <WingmanModelNotice progress={localSetup?.progress ?? null} kind={noticeKind} />
+                </div>
+              )}
+              {wingman.state === 'error' && !modelPending && (
+                <div className={styles.assistantPanel} role="region" aria-label={t('wingman.title')}>
+                  <p className={styles.assistantError}>{t('search.ai.error')}</p>
+                </div>
+              )}
+              {wingman.state === 'tooLong' && (
+                <div className={styles.assistantPanel} role="region" aria-label={t('wingman.title')}>
+                  <p className={styles.assistantError}>{t('wingman.error.tooLong')}</p>
+                </div>
+              )}
+              {wingman.state === 'busy' && (
+                <div className={styles.assistantPanel} role="region" aria-label={t('wingman.title')}>
+                  <p className={styles.assistantError}>{t('wingman.busy')}</p>
+                </div>
+              )}
+              {hasAnswer && wingman.exchange && (hideResults || lastAnswerOpen) && (
+                <div className={styles.assistantPanel} role="region" aria-live="polite" aria-label={t('wingman.title')}>
+                  <p className={classNames(styles.assistantQuestion, 'selectable')}>{wingman.exchange.question}</p>
+                  {wingman.exchange.error && <p className={classNames(styles.assistantError, 'selectable')}>{wingman.exchange.error}</p>}
+                  {wingman.exchange.answer && <WingmanMarkdown text={wingman.exchange.answer} />}
+                  {wingman.exchange.stopped && <p className={styles.stoppedNote}>{t('wingman.stopped')}</p>}
+                  {wingman.exchange.truncated && <p className={styles.stoppedNote}>{t('wingman.truncated')}</p>}
+                  <WingmanActions actions={wingman.exchange.actions} />
+                  <WingmanOptions
+                    options={wingman.exchange.options ?? []}
+                    disabled={asking}
+                    onPick={(prompt) => { void askWingmanText(prompt); }}
+                    onOpened={close}
+                  />
+                  <div className={styles.assistantFooter}>
+                    <Button icon={<WingmanIcon size={16} />} onClick={openWingmanPage}>
+                      {t('wingman.openPage')}
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {hasAnswer && wingman.exchange && !hideResults && !lastAnswerOpen && (
+                <button type="button" className={styles.lastAnswer} onClick={() => setLastAnswerOpen(true)}>
+                  <ChevronRight size={14} aria-hidden />
+                  <span className={styles.lastAnswerText}>{wingman.exchange.question}</span>
+                </button>
+              )}
+              {showWingmanBanner && (
+                <WingmanBanner
+                  onOpen={() => { bannerHint.dismiss(); openWingmanPage(); }}
+                  onDismiss={bannerHint.dismiss}
+                />
+              )}
+            </>
           )}
         </div>
       )}

@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-// The internal-alpha shape: dev tools off, the alpha flag on. See pageOnlyApps.prod.test.ts for the release shape.
-vi.mock('../lib/devTools', () => ({ DEV_TOOLS: false }));
-vi.mock('../lib/internalAlpha', () => ({ INTERNAL_ALPHA: true }));
+// A Wingman build without dev tools, as an internal alpha is. See pageOnlyApps.prod.test.ts for the release shape.
+vi.mock('../lib/wingmanBuild', () => ({ WINGMAN_BUILD: true }));
 
 import { isPageOnlyAppKey } from './pageOnlyApps';
 import { isPinnableAppKey } from './sidebarAppKeys';

@@ -42,6 +42,7 @@ vi.mock('../../../hooks/useMultiplexSocket', () => ({
 // Build flavour under test; vitest's DEV env makes the real const always true.
 const build = vi.hoisted(() => ({ devTools: true }));
 vi.mock('../../../lib/devTools', () => ({ get DEV_TOOLS() { return build.devTools; } }));
+vi.mock('../../../lib/wingmanBuild', () => ({ get WINGMAN_BUILD() { return build.devTools; } }));
 
 function makeStatus(overrides: Partial<AiStatusResponse> = {}): AiStatusResponse {
   return {
@@ -98,7 +99,7 @@ describe('AiIntegrationSection', () => {
     vi.mocked(fetchAiStatus).mockResolvedValue(makeStatus({ enabled: false }));
     render(<AiIntegrationSection serviceOnline />);
 
-    const toggle = await screen.findByRole('switch', { name: 'settings.ai.master.label' });
+    const toggle = await screen.findByRole('switch', { name: 'settings.wingmanAi.master.label' });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     expect(screen.queryByText('settings.ai.token.label')).not.toBeInTheDocument();
   });
@@ -108,7 +109,7 @@ describe('AiIntegrationSection', () => {
     render(<AiIntegrationSection serviceOnline />);
 
     await waitFor(() => expect(fetchAiStatus).toHaveBeenCalled());
-    expect(screen.queryByText('settings.ai.title')).not.toBeInTheDocument();
+    expect(screen.queryByText('settings.wingmanAi.title')).not.toBeInTheDocument();
   });
 
   it('shows capability toggles, token row, and endpoint info once enabled', async () => {
@@ -131,7 +132,7 @@ describe('AiIntegrationSection', () => {
 
     await screen.findByText('settings.ai.mcp.title');
     const titles = Array.from(container.querySelectorAll('section')).map(sec => sec.textContent ?? '');
-    const order = ['settings.ai.title', 'settings.ai.access.title', 'settings.ai.mcp.title'].map(k => titles.findIndex(x => x.includes(k)));
+    const order = ['settings.wingmanAi.title', 'settings.ai.access.title', 'settings.ai.mcp.title'].map(k => titles.findIndex(x => x.includes(k)));
     expect(order).toEqual([0, 1, 2]);
 
   });
@@ -140,7 +141,7 @@ describe('AiIntegrationSection', () => {
     vi.mocked(fetchAiStatus).mockResolvedValue(makeStatus({ enabled: true }));
     render(<AiIntegrationSection serviceOnline />);
 
-    const guideLink = await screen.findByRole('link', { name: 'settings.ai.guideLink' });
+    const guideLink = await screen.findByRole('link', { name: 'settings.wingmanAi.guideLink' });
     expect(guideLink).toHaveAttribute('href', 'https://hellonexus.com/docs/guides/ai/mcp-server');
     expect(guideLink).toHaveAttribute('target', '_blank');
     expect(guideLink).toHaveAttribute('rel', 'noopener noreferrer');
@@ -170,7 +171,7 @@ describe('AiIntegrationSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'settings.ai.token.reveal' }));
     expect(screen.getByText('secret-token')).toBeInTheDocument();
 
-    const master = screen.getByRole('switch', { name: 'settings.ai.master.label' });
+    const master = screen.getByRole('switch', { name: 'settings.wingmanAi.master.label' });
     fireEvent.click(master);
     // The optimistic flip hides the token row immediately, before the response lands.
     await waitFor(() => expect(screen.queryByText('settings.ai.token.label')).not.toBeInTheDocument());
@@ -203,7 +204,7 @@ describe('AiIntegrationSection', () => {
     vi.mocked(postAiConfig).mockResolvedValue(enabled);
     render(<AiIntegrationSection serviceOnline />);
 
-    const toggle = await screen.findByRole('switch', { name: 'settings.ai.master.label' });
+    const toggle = await screen.findByRole('switch', { name: 'settings.wingmanAi.master.label' });
     fireEvent.click(toggle);
 
     expect(toggle).toHaveAttribute('aria-checked', 'true');
@@ -216,7 +217,7 @@ describe('AiIntegrationSection', () => {
     vi.mocked(postAiConfig).mockResolvedValue(null);
     render(<AiIntegrationSection serviceOnline />);
 
-    const toggle = await screen.findByRole('switch', { name: 'settings.ai.master.label' });
+    const toggle = await screen.findByRole('switch', { name: 'settings.wingmanAi.master.label' });
     fireEvent.click(toggle);
 
     await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
@@ -300,7 +301,7 @@ describe('AiIntegrationSection', () => {
 
     vi.mocked(fetchAiStatus).mockResolvedValue(makeStatus({ enabled: false, allowRemote: true }));
     render(<AiIntegrationSection serviceOnline />);
-    await screen.findByRole('switch', { name: 'settings.ai.master.label' });
+    await screen.findByRole('switch', { name: 'settings.wingmanAi.master.label' });
     expect(screen.queryByRole('switch', { name: 'settings.ai.remote.label' })).toBeNull();
     expect(screen.queryByText('settings.ai.remote.warning')).toBeNull();
   });
@@ -314,7 +315,7 @@ describe('AiIntegrationSection', () => {
     await waitFor(() => expect(screen.getByText('settings.ai.token.label')).toBeInTheDocument());
 
     const coolingToggle = screen.getByRole('switch', { name: 'settings.ai.capability.cooling.label' });
-    const masterToggle = screen.getByRole('switch', { name: 'settings.ai.master.label' });
+    const masterToggle = screen.getByRole('switch', { name: 'settings.wingmanAi.master.label' });
 
     fireEvent.click(coolingToggle);
     expect(postAiConfig).toHaveBeenCalledTimes(1);
@@ -440,7 +441,7 @@ describe('AiIntegrationSection', () => {
 
     rerender(<AiIntegrationSection serviceOnline={false} />);
 
-    expect(screen.getByRole('switch', { name: 'settings.ai.master.label' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'settings.wingmanAi.master.label' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'settings.ai.token.copy' })).toBeDisabled();
   });
 });
@@ -453,7 +454,7 @@ describe('AiIntegrationSection - assistant', () => {
     render(<AiIntegrationSection serviceOnline />);
 
     expect(await screen.findByText('settings.ai.token.label')).toBeInTheDocument();
-    expect(screen.queryByText('settings.ai.assistant.runtime.label')).not.toBeInTheDocument();
+    expect(screen.queryByText('settings.wingmanAi.assistant.runtime.label')).not.toBeInTheDocument();
     expect(screen.queryByText('settings.ai.assistant.model.label')).not.toBeInTheDocument();
     expect(fetchAssistantStatus).not.toHaveBeenCalled();
   });
@@ -500,11 +501,11 @@ describe('AiIntegrationSection - assistant', () => {
 
     expect(await screen.findByText('settings.ai.assistant.runtime.status.installed')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'settings.ai.assistant.runtime.remove' }));
-    expect(screen.getByText('settings.ai.assistant.runtime.removeConfirmTitle')).toBeInTheDocument();
+    expect(screen.getByText('settings.wingmanAi.assistant.runtime.removeConfirmTitle')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'settings.ai.assistant.runtime.removeConfirmButton' }));
     await waitFor(() => expect(removeRuntime).toHaveBeenCalled());
-    await waitFor(() => expect(screen.queryByText('settings.ai.assistant.runtime.removeConfirmTitle')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('settings.wingmanAi.assistant.runtime.removeConfirmTitle')).not.toBeInTheDocument());
   });
 
   it('lets a REST-only mutation override a stale, already-settled WS frame', async () => {
@@ -656,5 +657,40 @@ describe('AiIntegrationSection - assistant', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'settings.ai.assistant.model.removeConfirmButton' }));
     await waitFor(() => expect(removeModel).toHaveBeenCalledWith(QWEN_08B.id));
+  });
+});
+
+describe('AiIntegrationSection - public flavor', () => {
+  beforeEach(() => {
+    build.devTools = false;
+  });
+
+  it('is one AI Integration section with the original wording, and no Wingman titles or Wingman-only rows', async () => {
+    vi.mocked(fetchAiStatus).mockResolvedValue(makeStatus({ enabled: true }));
+    const { container } = render(<AiIntegrationSection serviceOnline />);
+
+    await screen.findByRole('switch', { name: 'settings.ai.master.label' });
+    const sections = Array.from(container.querySelectorAll('section'));
+    expect(sections).toHaveLength(1);
+    expect(sections[0].textContent).toContain('settings.ai.title');
+    expect(sections[0].textContent).toContain('settings.ai.master.description');
+    expect(sections[0].textContent).toContain('settings.ai.capability.cooling.description');
+    expect(sections[0].textContent).toContain('settings.ai.token.description');
+    expect(container.textContent).not.toContain('wingmanAi');
+    expect(container.textContent).not.toContain('settings.ai.access.title');
+    expect(container.textContent).not.toContain('settings.ai.mcp.title');
+    expect(container.textContent).not.toContain('settings.ai.local.title');
+    expect(container.textContent).not.toContain('settings.features.master');
+    expect(screen.queryByRole('switch', { name: 'settings.ai.capability.widgets.label' })).toBeNull();
+    expect(await screen.findByRole('link', { name: 'settings.ai.guideLink' })).toBeInTheDocument();
+    expect(fetchAssistantStatus).not.toHaveBeenCalled();
+  });
+
+  it('words the rotate confirmation as the original', async () => {
+    vi.mocked(fetchAiStatus).mockResolvedValue(makeStatus({ enabled: true }));
+    render(<AiIntegrationSection serviceOnline />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'settings.ai.rotate.button' }));
+    expect(screen.getByText('settings.ai.rotate.confirmMessage')).toBeInTheDocument();
   });
 });

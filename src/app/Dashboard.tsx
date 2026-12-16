@@ -30,9 +30,6 @@ const GalleryPage = lazy(() => import('../panel/widgets/gallery/page/GalleryPage
 const ScreentimePage = lazy(() => import('../panel/widgets/screentime/ScreentimePage').then(m => ({ default: m.ScreentimePage })));
 const BenchmarkPage = lazy(() => import('../panel/widgets/benchmark/BenchmarkPage').then(m => ({ default: m.BenchmarkPage })));
 const DiagnosticsPage = lazy(() => import('../panel/widgets/diagnostics/DiagnosticsPage').then(m => ({ default: m.DiagnosticsPage })));
-const WingmanPage = DEV_TOOLS || INTERNAL_ALPHA
-  ? lazy(() => import('../components/views/WingmanPage/WingmanPage').then(m => ({ default: m.WingmanPage })))
-  : null;
 const FramesPage = lazy(() => import('../panel/widgets/frames/FramesPage').then(m => ({ default: m.FramesPage })));
 const BuildPage = lazy(() => import('../components/views/BuildPage/BuildPage').then(m => ({ default: m.BuildPage })));
 import { getMarketplaceListing, isMarketplaceType, loadMarketplaceApps, marketplaceIdFromType } from '../widgets/marketplaceRegistry';
@@ -118,7 +115,6 @@ import { getUpdateStatus, type UpdateChannel, type UpdateStatus } from '../api/u
 import { IncomingPairModal } from './IncomingPairModal';
 import { ToastProvider } from '../components/common/Toast/Toast';
 import { AppConfirmHost } from '../sandbox/AppConfirmHost';
-import { WingmanConfirmHost } from '../components/views/WingmanPage/WingmanConfirmHost';
 import { TransferToasts } from './TransferToasts';
 import { LibraryRestoreNotice } from './LibraryRestoreNotice';
 import { MappingAppliedToasts } from './MappingAppliedToasts';
@@ -132,7 +128,9 @@ import { useMonitoringStoreBridge } from './monitoringBridge';
 import { isWindowsAppShell, isMacAppShell, postResizeStart, NEXUS_RESIZE_EDGES, type NexusResizeEdge } from './windowActions';
 import { useWindowMaximized } from './useWindowMaximized';
 import { DEV_TOOLS } from '../lib/devTools';
-import { INTERNAL_ALPHA } from '../lib/internalAlpha';
+import { WINGMAN_BUILD } from '../lib/wingmanBuild';
+import { WingmanConfirmHost } from '../lib/wingmanLazy';
+import { WingmanRoute, wingmanTitleKey } from './WingmanRoute';
 import { useAppBillingLoader } from '../lib/appBilling';
 import { AppBillingEmbed } from '../components/views/SettingsView/Account/AppBillingEmbed';
 import { ProActivationHost } from './ProActivationHost';
@@ -141,6 +139,9 @@ import { OFFICIAL_BUILD } from '../lib/officialBuild';
 import { convertWingmanProIntentToArrival, hasWingmanProArrival, hasWingmanProIntent, signedInDestination } from '../lib/wingmanProIntent';
 import { useWingmanProIntent } from '../lib/useWingmanProIntent';
 import styles from '../App.module.scss';
+
+// The Wingman Pro intent only exists where Wingman does.
+const useProIntent: typeof useWingmanProIntent = WINGMAN_BUILD ? useWingmanProIntent : () => {};
 
 const PORTAL_URL = 'https://hellonexus.com';
 
@@ -697,13 +698,13 @@ export function Dashboard() {
   // Signed out, the Account page shows its sign-in form on the same route and lands on Billing afterwards.
   const openBilling = useMemo(() => (OFFICIAL_BUILD ? () => navigate('system', 'account', 'billing') : undefined), [navigate]);
   // A subscribe that began in the Wingman setup returns there, where Wingman Pro switches on; any other lands on Billing.
-  const revealAfterPro = useMemo(() => (OFFICIAL_BUILD ? () => (convertWingmanProIntentToArrival() ? navigate('system', 'wingman') : navigate('system', 'account', 'billing')) : undefined), [navigate]);
-  useWingmanProIntent(cloudAccounts.activeAccountId, useCallback(() => navigate('system', 'wingman'), [navigate]));
+  const revealAfterPro = useMemo(() => (WINGMAN_BUILD && OFFICIAL_BUILD ? () => (convertWingmanProIntentToArrival() ? navigate('system', 'wingman') : navigate('system', 'account', 'billing')) : undefined), [navigate]);
+  useProIntent(cloudAccounts.activeAccountId, useCallback(() => navigate('system', 'wingman'), [navigate]));
   // Refresh before navigating, or the Account page mounts signed-out for one round trip.
   const handleAccountSignedIn = useCallback(async () => {
     setAccountSignInOpen(false);
     // Decided before the refresh, which the intent hook reacts to; an account switch is never a return to Wingman.
-    const toWingman = signedInDestination(cloudAccounts.activeAccountId == null, hasWingmanProIntent() || hasWingmanProArrival()) === 'wingman';
+    const toWingman = WINGMAN_BUILD && signedInDestination(cloudAccounts.activeAccountId == null, hasWingmanProIntent() || hasWingmanProArrival()) === 'wingman';
     await cloudAccounts.refresh();
     if (toWingman) {
       convertWingmanProIntentToArrival();
@@ -803,7 +804,8 @@ export function Dashboard() {
     // renders, rather than falling through to the generic "Apps" label.
     if (activeView === 'store') return t('apps.tabs.store');
     if (activeView === 'build') return t('panel.widget.build');
-    if (activeView === 'wingman') return t('wingman.title');
+    const wingmanKey = wingmanTitleKey(activeView);
+    if (wingmanKey) return t(wingmanKey);
     if (activeView === PAIR_REMOTE_VIEW) return t('phonePair.title');
     // A specific device page shows the device's own name; the all-devices
     // landing keeps the generic "Devices" label.
@@ -1104,7 +1106,7 @@ export function Dashboard() {
       case 'settings':   return <SettingsView serviceOnline={online} connectionState={status.state} platform={status.ping?.platform ?? ''} tab={subtab} onTabChange={setSubtab} onOpenDeckEditor={target => handleOpenDeckEditor({ ...target, token: 0 })} onOpenDevices={() => navigate('system', 'devices')} onOpenBilling={openBilling} />;
       case 'profiles':   return <ProfilesView serviceOnline={online} connectionState={status.state} profiles={visibleProfiles} tab={subtab} onTabChange={setSubtab} />;
       case 'account':    return OFFICIAL_BUILD ? <AccountView serviceOnline={online} connectionState={status.state} accounts={cloudAccounts} tab={subtab} onTabChange={setSubtab} onOpenStoreApp={appId => navigate('system', 'store', appId)} onOpenStoreEffect={id => navigate('system', 'store', `effects/${id}`)} /> : <Placeholder title={activeView} />;
-      case 'wingman':    return WingmanPage ? <WingmanPage serviceOnline={online} connectionState={status.state} devices={unifiedDevices.unified} tab={subtab} onTabChange={setSubtab} onOpenBilling={openBilling} onOpenSettings={() => navigate('system', 'settings', 'wingman')} /> : <Placeholder title={activeView} />;
+      case 'wingman':    return <WingmanRoute view={activeView} serviceOnline={online} connectionState={status.state} devices={unifiedDevices.unified} tab={subtab} onTabChange={setSubtab} onOpenBilling={openBilling} onOpenSettings={() => navigate('system', 'settings', 'wingman')} />;
       case 'pair-remote': return <PairRemotePage serviceOnline={online} connectionState={status.state} connectedCount={serviceState.panel?.phoneSubscribers ?? 0} remoteEnabled={remoteControlEnabled} onRemoteEnabledChange={setRemoteControlEnabled} />;
       case 'tools':      return DEV_TOOLS ? <ToolsView serviceOnline={online} connectionState={status.state} /> : <Placeholder title={activeView} />;
       default: {
@@ -1411,9 +1413,9 @@ export function Dashboard() {
           <ChannelSwitchModal open channel={channelSwitchTarget} onClose={() => setChannelSwitchTarget(null)} />
         )}
         <AppConfirmHost />
-        {(DEV_TOOLS || INTERNAL_ALPHA) && <WingmanConfirmHost enabled={online} />}
-        <AppBillingEmbed />
-        <ProActivationHost onReveal={revealAfterPro} />
+        {WingmanConfirmHost && <Suspense fallback={null}><WingmanConfirmHost enabled={online} /></Suspense>}
+        {WINGMAN_BUILD && <AppBillingEmbed />}
+        {WINGMAN_BUILD && <ProActivationHost onReveal={revealAfterPro} />}
       </div>
       </PageChromeProvider>
       </ToastProvider>

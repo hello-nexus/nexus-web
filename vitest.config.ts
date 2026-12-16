@@ -5,7 +5,7 @@ import viteConfig from './vite.config';
 // The suite covers the shipped surface, so it runs as an official build whatever
 // the machine has. The other shape is covered by files that mock
 // lib/officialBuild - see src/search/providers.unofficial.test.ts.
-export default mergeConfig(viteConfig, defineConfig({
+export default defineConfig(env => mergeConfig(viteConfig(env), defineConfig({
   define: {
     __OFFICIAL_BUILD__: JSON.stringify(true),
     // Off whatever the machine's environment says; the alpha shape is covered by files that mock lib/internalAlpha.
@@ -38,4 +38,4 @@ export default mergeConfig(viteConfig, defineConfig({
     // sdk/scripts holds the developer guide's tests (generated reference, examples, CLI).
     include: ['src/**/*.test.{ts,tsx}', 'sdk/scripts/**/*.test.ts'],
   },
-}));
+})));

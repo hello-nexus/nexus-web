@@ -1,5 +1,6 @@
 import { getMarketplaceListing } from '../widgets/marketplaceRegistry';
 import { isWingmanWidgetId, postWingmanWidgetError, type WingmanWidgetErrorKind } from '../api/wingmanWidgets';
+import { WINGMAN_BUILD } from '../lib/wingmanBuild';
 import { isSideLoadedListing } from '../widgets/origin';
 import { recordDevError } from '../sandbox/devErrors';
 import { getRenderCapture, noteContractDropped } from '../sandbox/renderCapture';
@@ -130,7 +131,7 @@ export function reportAppErrorSettled(appId: string, path: AppErrorPath, error: 
     const version = getMarketplaceListing(appId)?.version ?? 'unknown';
     const fingerprint = fingerprintOf(err.name, err.message);
     // Wingman widgets are throttled per version, so the same failure after a fix is reported again; the service throttles the rest.
-    if (isWingmanWidgetId(appId)) {
+    if (WINGMAN_BUILD && isWingmanWidgetId(appId)) {
       // Prop-contract issues have their own budget, so a noisy widget cannot mute a real crash.
       const budget = path === 'prop-contract' ? `${appId}@${version}#contract` : `${appId}@${version}`;
       const verdict = admit(budget, fingerprint, Date.now());

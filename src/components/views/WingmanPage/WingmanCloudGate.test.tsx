@@ -36,7 +36,7 @@ vi.mock('../../../api/localBillingBackend', () => ({
   },
 }));
 
-import { appBilling } from '../../../lib/appBilling';
+import { appBilling } from '../../../lib/appBillingLive';
 import { AppBillingEmbed } from '../SettingsView/Account/AppBillingEmbed';
 import { WingmanCloudGate } from './WingmanCloudGate';
 

@@ -10,8 +10,7 @@ import { useAppBilling } from '../../../../lib/appBilling';
 import { ViewHeader } from '../../../common/ViewHeader/ViewHeader';
 import type { TabDef } from '../../../common/Tabs/Tabs';
 import { useTranslation } from '../../../../lib/i18n';
-import { DEV_TOOLS } from '../../../../lib/devTools';
-import { INTERNAL_ALPHA } from '../../../../lib/internalAlpha';
+import { WINGMAN_BUILD } from '../../../../lib/wingmanBuild';
 import styles from '../SettingsView.module.scss';
 
 interface AccountViewProps {
@@ -82,7 +81,7 @@ export function AccountView({ serviceOnline, connectionState, accounts, tab, onT
   // billing state says so; until that answers, and for everyone else, the page is the one without it: no tab,
   // and the billing route shows the Account tab. The state is the app's (lib/appBilling), read once by the
   // dashboard, so a change or a running checkout wait is the same on every page.
-  const billingBuild = DEV_TOOLS || INTERNAL_ALPHA;
+  const billingBuild = WINGMAN_BUILD;
   const { access, controller } = useAppBilling();
   const billing = billingBuild && serviceOnline && account && access.status === 'on' ? access : null;
   // Opening the page reads the state again, so billing switched on for the account since the app started shows.

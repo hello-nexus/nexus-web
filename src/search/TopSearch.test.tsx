@@ -79,6 +79,7 @@ vi.mock('../lib/backgroundEffects', () => ({
 // Build flavour under test; vitest's DEV env makes the real const always true.
 const build = vi.hoisted(() => ({ devTools: true }));
 vi.mock('../lib/devTools', () => ({ get DEV_TOOLS() { return build.devTools; } }));
+vi.mock('../lib/wingmanBuild', () => ({ get WINGMAN_BUILD() { return build.devTools; } }));
 
 function makeStatus(overrides: Partial<WingmanStatus> = {}): WingmanStatus {
   return {

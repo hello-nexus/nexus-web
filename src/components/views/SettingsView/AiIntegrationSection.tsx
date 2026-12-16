@@ -12,8 +12,8 @@ import {
   type AiCapabilities, type AiStatusResponse,
 } from '../../../api/aiIntegration';
 import { useTranslation } from '../../../lib/i18n';
-import { DEV_TOOLS } from '../../../lib/devTools';
-import { INTERNAL_ALPHA } from '../../../lib/internalAlpha';
+import { WINGMAN_BUILD } from '../../../lib/wingmanBuild';
+import { aiKey } from './aiWording';
 import { AI_INTEGRATION_GUIDE_URL } from '../../../lib/externalLinks';
 import { DEFAULT_NUMBER_FORMAT, type NumberFormat } from '../../../lib/units';
 import { LocalAssistantControls } from './LocalAssistantControls';
@@ -58,7 +58,7 @@ function buildAiHint(t: TFunction): ReactNode {
     <>
       {before}
       <a href={AI_INTEGRATION_GUIDE_URL} target="_blank" rel="noopener noreferrer">
-        {t('settings.ai.guideLink')}
+        {t(aiKey('guideLink'))}
       </a>
       {after}
     </>
@@ -96,7 +96,7 @@ export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUM
 
   // Dev-tools builds only; a release build carries the MCP rows alone.
   // Wingman Local and the widgets permission ship with Wingman: dev-tools builds and internal alphas.
-  const wingmanBuild = DEV_TOOLS || INTERNAL_ALPHA;
+  const wingmanBuild = WINGMAN_BUILD;
   const assistantEnabled = wingmanBuild && serviceOnline && status?.enabled === true;
 
 
@@ -198,17 +198,145 @@ export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUM
     }
   };
 
+  const accessToggles = status !== null && CAPABILITY_KEYS.filter(key => key !== 'widgets' || wingmanBuild).map(key => (
+    <SettingToggle
+      key={key}
+      label={t(`settings.ai.capability.${key}.label`)}
+      icon={CAPABILITY_ICONS[key]}
+      iconLeading="subtle"
+      description={t(aiKey(`capability.${key}.description`))}
+      checked={status.capabilities[key]}
+      onChange={() => toggleCapability(key)}
+      disabled={!serviceOnline || mutating}
+    />
+  ));
+
+  const mcpRows = status !== null && (
+    <>
+      <SettingToggle
+        label={t('settings.ai.remote.label')}
+        icon={<Globe />}
+        iconLeading="subtle"
+        description={t(aiKey('remote.description'))}
+        checked={status.allowRemote}
+        onChange={toggleAllowRemote}
+        disabled={!serviceOnline || mutating}
+      />
+      {status.allowRemote && (
+        <Notice tone="warning" role="status">{t('settings.ai.remote.warning')}</Notice>
+      )}
+
+      <SettingRow
+        label={t('settings.ai.token.label')}
+        icon={<KeyRound />}
+        iconLeading="subtle"
+        description={t(aiKey('token.description'))}
+      >
+        <span className={styles.tokenValue}>{revealed ? status.token : TOKEN_MASK}</span>
+        <Button
+          type="button"
+          tone="ghost"
+          size="sm"
+          icon={revealed ? <EyeOff size={14} /> : <Eye size={14} />}
+          onClick={() => setRevealed(r => !r)}
+          title={t(revealed ? 'settings.ai.token.hide' : 'settings.ai.token.reveal')}
+          aria-label={t(revealed ? 'settings.ai.token.hide' : 'settings.ai.token.reveal')}
+          disabled={!serviceOnline}
+        />
+        <Button
+          type="button"
+          tone="accent"
+          size="sm"
+          onClick={copyToken}
+          disabled={!serviceOnline}
+        >
+          {copied ? t('settings.ai.token.copied') : t('settings.ai.token.copy')}
+        </Button>
+      </SettingRow>
+
+      <SettingRow
+        label={t('settings.ai.rotate.label')}
+        icon={<RefreshCcwDot />}
+        iconLeading="subtle"
+        description={t('settings.ai.rotate.description')}
+      >
+        <Button
+          type="button"
+          tone="danger"
+          size="sm"
+          onClick={() => { setRotateError(false); setRotateConfirmOpen(true); }}
+          disabled={!serviceOnline || mutating}
+        >
+          {t('settings.ai.rotate.button')}
+        </Button>
+      </SettingRow>
+
+      <InfoList>
+        <InfoRow
+          label={t('settings.ai.status.label')}
+          value={t(status.running ? 'settings.ai.status.running' : 'settings.ai.status.notRunning')}
+          tone={status.running ? 'good' : 'warn'}
+        />
+        <InfoRow label={t('settings.ai.endpoint.label')} value={status.endpoint} />
+        {status.lastError && (
+          <InfoRow label={t('settings.ai.error.label')} value={status.lastError} tone="bad" />
+        )}
+      </InfoList>
+      <p className={styles.note}>{buildAiHint(t)}</p>
+    </>
+  );
+
+  const rotateModal = (
+    <ConfirmModal
+      open={rotateConfirmOpen}
+      title={t('settings.ai.rotate.confirmTitle')}
+      message={t(aiKey('rotate.confirmMessage'))}
+      note={rotateError ? t('settings.ai.rotate.failed') : undefined}
+      // eslint-disable-next-line i18next/no-literal-string -- enum tone value, not user-facing text
+      noteTone={rotateError ? 'critical' : 'info'}
+      confirmLabel={t('settings.ai.rotate.confirmButton')}
+      confirmDisabled={mutating}
+      destructive
+      onConfirm={doRotateToken}
+      onCancel={() => { setRotateError(false); setRotateConfirmOpen(false); }}
+    />
+  );
+
+  // The public flavor keeps the one "AI Integration" section: master switch, then the permissions and MCP rows.
+  if (!wingmanBuild) {
+    return (
+      <>
+        {status !== null && (
+          <SettingsSection title={t(aiKey('title'))}>
+            <SettingToggle
+              label={t(aiKey('master.label'))}
+              icon={<Bot />}
+              iconLeading="subtle"
+              anchorId="set-ai-integration"
+              description={t(aiKey('master.description'))}
+              checked={status.enabled}
+              onChange={toggleMaster}
+              disabled={!serviceOnline || mutating}
+            />
+            {status.enabled && (<>{accessToggles}{mcpRows}</>)}
+          </SettingsSection>
+        )}
+        {rotateModal}
+      </>
+    );
+  }
+
   return (
     <>
       {status !== null && (
-        <SettingsSection title={t('settings.ai.title')}>
+        <SettingsSection title={t(aiKey('title'))}>
           <SettingToggle
-            label={t('settings.ai.master.label')}
+            label={t(aiKey('master.label'))}
             labelSuffix={<Badge label={t('settings.features.master')} color="var(--accent)" />}
             icon={<Bot />}
             iconLeading="subtle"
             anchorId="set-ai-integration"
-            description={t('settings.ai.master.description')}
+            description={t(aiKey('master.description'))}
             checked={status.enabled}
             onChange={toggleMaster}
             disabled={!serviceOnline || mutating}
@@ -220,91 +348,11 @@ export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUM
       {status !== null && status.enabled && (
         <>
           <SettingsSection title={t('settings.ai.access.title')}>
-            {CAPABILITY_KEYS.filter(key => key !== 'widgets' || wingmanBuild).map(key => (
-              <SettingToggle
-                key={key}
-                label={t(`settings.ai.capability.${key}.label`)}
-                icon={CAPABILITY_ICONS[key]}
-                iconLeading="subtle"
-                description={t(`settings.ai.capability.${key}.description`)}
-                checked={status.capabilities[key]}
-                onChange={() => toggleCapability(key)}
-                disabled={!serviceOnline || mutating}
-              />
-            ))}
+            {accessToggles}
           </SettingsSection>
 
           <SettingsSection title={t('settings.ai.mcp.title')}>
-            <SettingToggle
-              label={t('settings.ai.remote.label')}
-              icon={<Globe />}
-              iconLeading="subtle"
-              description={t('settings.ai.remote.description')}
-              checked={status.allowRemote}
-              onChange={toggleAllowRemote}
-              disabled={!serviceOnline || mutating}
-            />
-            {status.allowRemote && (
-              <Notice tone="warning" role="status">{t('settings.ai.remote.warning')}</Notice>
-            )}
-
-            <SettingRow
-              label={t('settings.ai.token.label')}
-              icon={<KeyRound />}
-              iconLeading="subtle"
-              description={t('settings.ai.token.description')}
-            >
-              <span className={styles.tokenValue}>{revealed ? status.token : TOKEN_MASK}</span>
-              <Button
-                type="button"
-                tone="ghost"
-                size="sm"
-                icon={revealed ? <EyeOff size={14} /> : <Eye size={14} />}
-                onClick={() => setRevealed(r => !r)}
-                title={t(revealed ? 'settings.ai.token.hide' : 'settings.ai.token.reveal')}
-                aria-label={t(revealed ? 'settings.ai.token.hide' : 'settings.ai.token.reveal')}
-                disabled={!serviceOnline}
-              />
-              <Button
-                type="button"
-                tone="accent"
-                size="sm"
-                onClick={copyToken}
-                disabled={!serviceOnline}
-              >
-                {copied ? t('settings.ai.token.copied') : t('settings.ai.token.copy')}
-              </Button>
-            </SettingRow>
-
-            <SettingRow
-              label={t('settings.ai.rotate.label')}
-              icon={<RefreshCcwDot />}
-              iconLeading="subtle"
-              description={t('settings.ai.rotate.description')}
-            >
-              <Button
-                type="button"
-                tone="danger"
-                size="sm"
-                onClick={() => { setRotateError(false); setRotateConfirmOpen(true); }}
-                disabled={!serviceOnline || mutating}
-              >
-                {t('settings.ai.rotate.button')}
-              </Button>
-            </SettingRow>
-
-            <InfoList>
-              <InfoRow
-                label={t('settings.ai.status.label')}
-                value={t(status.running ? 'settings.ai.status.running' : 'settings.ai.status.notRunning')}
-                tone={status.running ? 'good' : 'warn'}
-              />
-              <InfoRow label={t('settings.ai.endpoint.label')} value={status.endpoint} />
-              {status.lastError && (
-                <InfoRow label={t('settings.ai.error.label')} value={status.lastError} tone="bad" />
-              )}
-            </InfoList>
-            <p className={styles.note}>{buildAiHint(t)}</p>
+            {mcpRows}
           </SettingsSection>
 
           <LocalAssistantControls
@@ -319,20 +367,7 @@ export function AiIntegrationSection({ serviceOnline, numberFormat = DEFAULT_NUM
 
       {children}
 
-      <ConfirmModal
-        open={rotateConfirmOpen}
-        title={t('settings.ai.rotate.confirmTitle')}
-        message={t('settings.ai.rotate.confirmMessage')}
-        note={rotateError ? t('settings.ai.rotate.failed') : undefined}
-        // eslint-disable-next-line i18next/no-literal-string -- enum tone value, not user-facing text
-        noteTone={rotateError ? 'critical' : 'info'}
-        confirmLabel={t('settings.ai.rotate.confirmButton')}
-        confirmDisabled={mutating}
-        destructive
-        onConfirm={doRotateToken}
-        onCancel={() => { setRotateError(false); setRotateConfirmOpen(false); }}
-      />
-
+      {rotateModal}
     </>
   );
 }

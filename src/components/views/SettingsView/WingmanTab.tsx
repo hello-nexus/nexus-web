@@ -10,8 +10,7 @@ import { useWingmanStatus } from '../../../hooks/useWingmanStatus';
 import { useRefreshOnBillingChange, useWingmanCloud } from '../../../hooks/useWingmanCloud';
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
 import { useTranslation } from '../../../lib/i18n';
-import { DEV_TOOLS } from '../../../lib/devTools';
-import { INTERNAL_ALPHA } from '../../../lib/internalAlpha';
+import { WINGMAN_BUILD } from '../../../lib/wingmanBuild';
 import type { NexusSettings } from '../../../lib/settings';
 import { AiIntegrationSection } from './AiIntegrationSection';
 import { WingmanLocalModelEffort } from './WingmanLocalModelEffort';
@@ -30,7 +29,7 @@ interface WingmanTabProps {
  */
 export function WingmanTab({ settings, serviceOnline, onOpenBilling }: WingmanTabProps) {
   const { t } = useTranslation();
-  const wingmanBuild = DEV_TOOLS || INTERNAL_ALPHA;
+  const wingmanBuild = WINGMAN_BUILD;
   const { status, setConfig, refresh } = useWingmanStatus(wingmanBuild && serviceOnline);
   const cloud = useWingmanCloud(wingmanBuild && OFFICIAL_BUILD && serviceOnline, status);
   useRefreshOnBillingChange(cloud.billingReadAt, refresh);

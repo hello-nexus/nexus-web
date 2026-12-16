@@ -27,9 +27,10 @@ vi.mock('../api/localBillingBackend', () => ({
 const build = vi.hoisted(() => ({ devTools: true, internalAlpha: false, official: true }));
 vi.mock('./devTools', () => ({ get DEV_TOOLS() { return build.devTools; } }));
 vi.mock('./internalAlpha', () => ({ get INTERNAL_ALPHA() { return build.internalAlpha; } }));
+vi.mock('./wingmanBuild', () => ({ get WINGMAN_BUILD() { return build.devTools || build.internalAlpha; } }));
 vi.mock('./officialBuild', () => ({ get OFFICIAL_BUILD() { return build.official; } }));
 
-import { useAppBilling, useAppBillingLoader, useHasProAccess } from './appBilling';
+import { useAppBilling, useAppBillingLoader, useHasProAccess } from './appBillingLive';
 
 function mount(accountId: string | null, online = true) {
   return renderHook(({ id, up }: { id: string | null; up: boolean }) => {

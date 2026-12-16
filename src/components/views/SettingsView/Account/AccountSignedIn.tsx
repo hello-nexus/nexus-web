@@ -6,6 +6,7 @@ import { AccountDevicesSection } from './AccountDevicesSection';
 import { Suspense, lazy } from 'react';
 import { AccountPurchasesSection } from './AccountPurchasesSection';
 import { AccountBillingSection } from './AccountBillingSection';
+import { WINGMAN_BUILD } from '../../../../lib/wingmanBuild';
 import { localBillingBackend } from '../../../../api/localBillingBackend';
 import type { BillingController, BillingOn } from './useBillingAccess';
 import { useUnitPrefs } from '../../../../hooks/useUiSettings';
@@ -42,7 +43,7 @@ export function AccountSignedIn({ backend, account, accounts, recoveryFresh, onR
   if (tab === 'billing') {
     return (
       <div className={styles.tabPanel}>
-        {billing && billingController && (
+        {WINGMAN_BUILD && billing && billingController && (
           <AccountBillingSection backend={localBillingBackend} billing={billing} controller={billingController} dateFormat={dateFormat} />
         )}
       </div>

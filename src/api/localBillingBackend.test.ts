@@ -13,6 +13,7 @@ vi.mock('../sandbox/ui/openExternal', () => ({
 const build = vi.hoisted(() => ({ devTools: true, internalAlpha: false }));
 vi.mock('../lib/devTools', () => ({ get DEV_TOOLS() { return build.devTools; } }));
 vi.mock('../lib/internalAlpha', () => ({ get INTERNAL_ALPHA() { return build.internalAlpha; } }));
+vi.mock('../lib/wingmanBuild', () => ({ get WINGMAN_BUILD() { return build.devTools || build.internalAlpha; } }));
 
 import { localBillingBackend } from './localBillingBackend';
 

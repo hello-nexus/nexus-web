@@ -8,6 +8,7 @@ import { useToastSafe } from '../../common/Toast/Toast';
 import { useTranslation } from '../../../lib/i18n';
 import { fetchStoreApp } from '../../../api/store';
 import { isWingmanWidgetId } from '../../../api/wingmanWidgets';
+import { WINGMAN_BUILD } from '../../../lib/wingmanBuild';
 import type { UnifiedDevice } from '../../../hooks/useUnifiedDevices';
 import { sizeToSpan } from '../../../panel/engine/grid';
 import { layoutRowExtent } from '../../../panel/engine/paginate';
@@ -166,7 +167,7 @@ export function InstallPlacementModal({ app, iconSrc, devices, dashboardColumns,
   const { push: pushToast } = useToastSafe();
   const type = typeForMarketplace(app.id);
   // A widget Wingman wrote is in no store and was not installed, so it has no store screenshot and skipping it says nothing.
-  const authored = isWingmanWidgetId(app.id);
+  const authored = WINGMAN_BUILD && isWingmanWidgetId(app.id);
   const [plans, setPlans] = useState<PlacementPlan[] | null>(null);
   // Screens that already show a widget that cannot be added twice, listed so the user sees why they are not offered.
   const [placed, setPlaced] = useState<PlacementTarget[]>([]);

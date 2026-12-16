@@ -7,6 +7,7 @@
 import { listInstalledApps } from './api';
 import type { AppInstalledListing, AppOffEntry } from './types';
 import { wingmanWidgetSizes } from './wingmanSizes';
+import { WINGMAN_BUILD } from '../lib/wingmanBuild';
 
 export const APP_TYPE_PREFIX = 'app:';
 
@@ -30,7 +31,7 @@ export function normalizeAppType(type: string): string {
  * allowed size when the layout loads. Marketplace and sideloaded apps keep their own size rules.
  */
 function withWingmanSizes(listing: AppInstalledListing): AppInstalledListing {
-  if (listing.origin !== 'wingman') return listing;
+  if (!WINGMAN_BUILD || listing.origin !== 'wingman') return listing;
   const sizes = wingmanWidgetSizes(listing.sizes);
   return {
     ...listing,

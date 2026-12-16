@@ -5,8 +5,7 @@ import { HoverTooltip } from '../components/common/HoverTooltip/HoverTooltip';
 import { NexusMark, NexusWordmark } from '../components/icons/NexusBrand';
 import { NexusProBadge } from '../components/icons/NexusProBadge';
 import { useHasProAccess } from '../lib/appBilling';
-import { DEV_TOOLS } from '../lib/devTools';
-import { INTERNAL_ALPHA } from '../lib/internalAlpha';
+import { WINGMAN_BUILD } from '../lib/wingmanBuild';
 import { useUiSettings } from '../hooks/useUiSettings';
 import { useConflictApps } from '../hooks/useConflictApps';
 import { useTopicCallback } from '../hooks/useMultiplexSocket';
@@ -36,7 +35,7 @@ export function SidebarBrand({ compact, onLogoClick, logoLabel }: {
   const dragRegion = useWindowDragRegion();
   // The PRO badge marks an account with Pro access, in the builds that carry Billing.
   const hasPro = useHasProAccess();
-  const pro = (DEV_TOOLS || INTERNAL_ALPHA) && hasPro;
+  const pro = WINGMAN_BUILD && hasPro;
   return (
     <div className={styles.sidebarBrand} {...dragRegion}>
       <HoverTooltip body={logoLabel} side="right">

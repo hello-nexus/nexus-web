@@ -1,38 +1,31 @@
-import { useEffect } from 'react';
-import { localBillingBackend } from '../api/localBillingBackend';
-import { createBillingSession } from '../components/views/SettingsView/Account/billingSession';
-import { useBillingSession } from '../components/views/SettingsView/Account/useBillingAccess';
-import { DEV_TOOLS } from './devTools';
-import { INTERNAL_ALPHA } from './internalAlpha';
-import { OFFICIAL_BUILD } from './officialBuild';
-import { hasProAccess } from './proAccess';
+import type { BillingAccess, BillingController } from '../components/views/SettingsView/Account/billingSession';
+import { WINGMAN_BUILD } from './wingmanBuild';
+import { useAppBilling as useAppBillingLive, useAppBillingLoader as useAppBillingLoaderLive, useHasProAccess as useHasProAccessLive } from './appBillingLive';
 
-/**
- * The signed-in account's billing state for the whole app: one read feeds the Billing tab, the Wingman Pro
- * surfaces and the sidebar's PRO badge, and a checkout started anywhere is waited on everywhere.
- */
-export const appBilling = createBillingSession(localBillingBackend);
+// The app's billing state, in the builds that carry Billing (see lib/wingmanBuild). The public flavor gets the
+// inert answers below, so the billing session and its clients are never bundled: billing is off, nobody has Pro.
 
-/**
- * Points the app's billing state at the signed-in account; mounted once, by the dashboard. Only a build that
- * carries Billing (dev tools or internal alpha, with the build credential) ever asks: in any other build, and
- * while offline or signed out, no request is made and billing is off.
- */
-export function useAppBillingLoader(accountId: string | null, online: boolean): void {
-  const key = OFFICIAL_BUILD && (DEV_TOOLS || INTERNAL_ALPHA) && online ? accountId : null;
-  useEffect(() => {
-    appBilling.setAccount(key);
-  }, [key]);
-  useEffect(() => () => appBilling.setAccount(null), []);
-}
+const OFF: BillingAccess = { status: 'off' };
+const NO_CONTROLLER: BillingController = {
+  setMe: () => {},
+  reload: () => Promise.resolve(),
+  reloadConfig: () => Promise.resolve(),
+  checkout: () => Promise.resolve(null),
+  changeCard: () => Promise.resolve(null),
+  embedCompleted: () => {},
+  closeEmbed: () => {},
+  openEmbedInBrowser: () => Promise.resolve(null),
+  reopenCheckout: () => {},
+  stopWaiting: () => {},
+  clearTimedOut: () => {},
+};
+const NO_BILLING = { access: OFF, controller: NO_CONTROLLER };
+
+/** Points the app's billing state at the signed-in account; mounted once, by the dashboard. */
+export const useAppBillingLoader: (accountId: string | null, online: boolean) => void = WINGMAN_BUILD ? useAppBillingLoaderLive : () => {};
 
 /** The app's billing state and the controller for the account it belongs to. */
-export function useAppBilling() {
-  return useBillingSession(appBilling, appBilling.getAccountKey());
-}
+export const useAppBilling: () => { access: BillingAccess; controller: BillingController } = WINGMAN_BUILD ? useAppBillingLive : () => NO_BILLING;
 
 /** Whether the signed-in account has Pro access, from the app's billing state. */
-export function useHasProAccess(): boolean {
-  const { access } = useAppBilling();
-  return access.status === 'on' && hasProAccess(access.me);
-}
+export const useHasProAccess: () => boolean = WINGMAN_BUILD ? useHasProAccessLive : () => false;
