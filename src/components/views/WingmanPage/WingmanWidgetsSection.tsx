@@ -21,7 +21,7 @@ export function useFailureToast() {
   };
 }
 
-/** The internet hosts a widget still waits on, each approvable on its own. An approved host leaves the list: only internet hosts are approved, a widget runs every device action it declares. */
+/** The internet hosts a widget still waits on, each approvable on its own. An approved host leaves the list. */
 function AccessRows({ widget, api, guard }: { widget: WingmanWidget; api: Api; guard: ReturnType<typeof useFailureToast> }) {
   const { t } = useTranslation();
   return (

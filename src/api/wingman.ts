@@ -171,8 +171,11 @@ export interface WingmanConfirm {
   /** Names this prompt; an answer must carry it. */
   id: string;
   tool: string;
-  /** What is being asked: `end-process` or `thermal-guard-off`. Absent from an older service, which only asks to end a process. */
+  /** What is being asked: `end-process`, `thermal-guard-off` or `thermal-guard-limit`. Absent from an older service, which only asks to end a process. */
   kind?: string;
+  /** `thermal-guard-limit` only: the CPU limit now and the one that applies if approved, in Celsius. */
+  fromC?: number;
+  toC?: number;
   /** The process name; empty for a kind that is not about a process. */
   name: string;
   /** The app's own display name; the process name when none is known. */

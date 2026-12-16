@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
+import { useUnitPrefs } from '../../../hooks/useUiSettings';
+import { formatTemperatureCelsius } from '../DiagnosticsView/temperatureHelpers';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { answerWingmanConfirm, fetchWingmanConfirm, WINGMAN_CONFIRM_TOPIC, type WingmanConfirm } from '../../../api/wingman';
 
@@ -9,6 +11,8 @@ const ARM_DELAY_MS = 500;
 
 const isEndProcess = (c: WingmanConfirm) => c.kind === undefined || c.kind === 'end-process';
 const isThermalGuardOff = (c: WingmanConfirm) => c.kind === 'thermal-guard-off';
+const isThermalGuardLimit = (c: WingmanConfirm) => c.kind === 'thermal-guard-limit' && Number.isFinite(c.fromC) && Number.isFinite(c.toC);
+const isKnown = (c: WingmanConfirm) => isEndProcess(c) || isThermalGuardOff(c) || isThermalGuardLimit(c);
 
 /** Memory as a localized quantity: gigabytes from 1024 MB up, else megabytes. */
 export function formatMemory(mb: number, language?: string): string {
@@ -23,6 +27,7 @@ export const formatCpu = (percent: number, language?: string): string =>
 /** The one place the user answers Wingman's request to act on their PC. Mounted once, in the dashboard. The service holds the tool call until the answer arrives or the prompt times out as declined. */
 export function WingmanConfirmHost({ enabled }: { enabled: boolean }) {
   const { t, language } = useTranslation();
+  const { monitoringTempUnit, numberFormat } = useUnitPrefs();
   const [confirm, setConfirm] = useState<WingmanConfirm | null>(null);
   const [armed, setArmed] = useState(false);
   const latest = useRef(0);
@@ -35,16 +40,8 @@ export function WingmanConfirmHost({ enabled }: { enabled: boolean }) {
     void fetchWingmanConfirm().then((next) => {
       // Only the newest read counts, and a failed read (undefined) says nothing about an open prompt.
       if (seq !== latest.current || next === undefined) return;
-      // A kind from a newer service: nothing here can describe it honestly, so refuse it unseen.
-      if (next && !isEndProcess(next) && !isThermalGuardOff(next)) {
-        if (!answered.current.has(next.id)) {
-          answered.current.add(next.id);
-          void answerWingmanConfirm(next.id, false).catch(() => false);
-        }
-        setConfirm(null);
-        return;
-      }
-      const open = next && !answered.current.has(next.id) ? next : null;
+      // A kind this build cannot describe is neither shown nor answered: another window may know it, and the service times it out as declined.
+      const open = next && isKnown(next) && !answered.current.has(next.id) ? next : null;
       setConfirm((cur) => (cur?.id === open?.id ? cur : open));
     }).catch(() => {});
   }, []);
@@ -97,6 +94,21 @@ export function WingmanConfirmHost({ enabled }: { enabled: boolean }) {
         title={t('wingman.confirm.thermalGuardOff.title', { feature: t('cooling.guard.label') })}
         message={t('wingman.confirm.thermalGuardOff.message', { feature: t('cooling.guard.label'), page: t('settings.title') })}
         confirmLabel={t('wingman.confirm.thermalGuardOff.end')}
+        confirmDisabled={!armed}
+        noEnterConfirm
+        onConfirm={() => answer(true)}
+        onCancel={() => answer(false)}
+      />
+    );
+  }
+  if (isThermalGuardLimit(confirm)) {
+    const to = formatTemperatureCelsius(confirm.toC!, monitoringTempUnit, numberFormat);
+    return (
+      <ConfirmModal
+        open
+        title={t('wingman.confirm.thermalGuardLimit.title', { feature: t('cooling.guard.label'), to })}
+        message={t('wingman.confirm.thermalGuardLimit.message', { feature: t('cooling.guard.label'), from: formatTemperatureCelsius(confirm.fromC!, monitoringTempUnit, numberFormat), to, page: t('settings.title') })}
+        confirmLabel={t('wingman.confirm.thermalGuardLimit.end')}
         confirmDisabled={!armed}
         noEnterConfirm
         onConfirm={() => answer(true)}

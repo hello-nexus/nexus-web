@@ -10,6 +10,10 @@ vi.mock('../../../lib/i18n', () => ({
     t: (key: string, params?: Record<string, string | number>) => (params ? `${key} ${JSON.stringify(params)}` : key),
   }),
 }));
+const prefs = vi.hoisted(() => ({ unit: 'c' as 'c' | 'f' }));
+vi.mock('../../../hooks/useUiSettings', () => ({
+  useUnitPrefs: () => ({ monitoringTempUnit: prefs.unit, numberFormat: 'system' }),
+}));
 vi.mock('../../../api/wingman', () => ({
   WINGMAN_CONFIRM_TOPIC: 'wingman/confirm',
   fetchWingmanConfirm: vi.fn(),
@@ -27,6 +31,7 @@ describe('WingmanConfirmHost', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     topic.cb = null;
+    prefs.unit = 'c';
     vi.mocked(fetchWingmanConfirm).mockReset().mockResolvedValue(null);
     vi.mocked(answerWingmanConfirm).mockReset().mockResolvedValue(true);
   });
@@ -177,17 +182,77 @@ describe('WingmanConfirmHost', () => {
       expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['confirm.cancel', 'wingman.confirm.end']);
     });
 
-    it('an unknown kind is declined unseen, once, and never shows a prompt', async () => {
-      vi.mocked(fetchWingmanConfirm).mockResolvedValue({ ...guardOff, id: 'x1', kind: 'from-the-future' });
+    const limit: WingmanConfirm = { ...guardOff, id: 'l1', tool: 'set_thermal_guard', kind: 'thermal-guard-limit', fromC: 90, toC: 100 };
+
+    it('thermal-guard-limit shows both temperatures and no process details', async () => {
+      vi.mocked(fetchWingmanConfirm).mockResolvedValue(limit);
       render(<WingmanConfirmHost enabled />);
       await flush();
-      expect(screen.queryByRole('alertdialog')).toBeNull();
-      expect(answerWingmanConfirm).toHaveBeenCalledExactlyOnceWith('x1', false);
 
+      const dialog = screen.getByRole('alertdialog');
+      expect(dialog.textContent).toContain('wingman.confirm.thermalGuardLimit.title');
+      expect(dialog.textContent).toContain('"to":"100°C"');
+      expect(dialog.textContent).toContain('"from":"90°C"');
+      expect(dialog.textContent).toContain('"page":"settings.title"');
+      expect(dialog.textContent).not.toContain('wingman.confirm.title');
+      expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['confirm.cancel', 'wingman.confirm.thermalGuardLimit.end']);
+    });
+
+    it('thermal-guard-limit follows the Fahrenheit setting', async () => {
+      prefs.unit = 'f';
+      vi.mocked(fetchWingmanConfirm).mockResolvedValue(limit);
+      render(<WingmanConfirmHost enabled />);
+      await flush();
+      const dialog = screen.getByRole('alertdialog');
+      expect(dialog.textContent).toContain('"to":"212°F"');
+      expect(dialog.textContent).toContain('"from":"194°F"');
+    });
+
+    it('thermal-guard-limit approves only after the arm delay and declines with Cancel', async () => {
+      vi.mocked(fetchWingmanConfirm).mockResolvedValue(limit);
+      render(<WingmanConfirmHost enabled />);
+      await flush();
+      const raise = screen.getByRole('button', { name: 'wingman.confirm.thermalGuardLimit.end' });
+      expect(raise).toBeDisabled();
+      act(() => { vi.advanceTimersByTime(600); });
+      fireEvent.click(raise);
+      expect(answerWingmanConfirm).toHaveBeenCalledExactlyOnceWith('l1', true);
+
+      vi.mocked(answerWingmanConfirm).mockClear();
+      vi.mocked(fetchWingmanConfirm).mockResolvedValue({ ...limit, id: 'l2' });
+      act(() => { topic.cb?.({ revision: 1 }); });
+      await flush();
+      fireEvent.click(screen.getByRole('button', { name: 'confirm.cancel' }));
+      expect(answerWingmanConfirm).toHaveBeenCalledExactlyOnceWith('l2', false);
+    });
+
+    it.each([['thermal-guard-off', guardOff], ['thermal-guard-limit', limit]])('Enter does not approve the %s prompt', async (_name, prompt) => {
+      vi.mocked(fetchWingmanConfirm).mockResolvedValue(prompt);
+      render(<WingmanConfirmHost enabled />);
+      await flush();
+      act(() => { vi.advanceTimersByTime(600); });
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Enter', code: 'Enter' });
+      fireEvent.keyDown(document, { key: 'Enter', code: 'Enter' });
+      fireEvent.keyDown(window, { key: 'Enter', code: 'Enter' });
+      expect(answerWingmanConfirm).not.toHaveBeenCalled();
+      expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['thermal-guard-limit without toC', { ...limit, toC: undefined }],
+      ['thermal-guard-limit with a non-finite toC', { ...limit, toC: Number.NaN }],
+      ['thermal-guard-limit without fromC', { ...limit, fromC: undefined }],
+      ['an unknown kind', { ...guardOff, id: 'x1', kind: 'from-the-future' }],
+      ['an empty kind', { ...guardOff, id: 'x2', kind: '' }],
+    ])('%s shows no prompt and is never answered', async (_name, prompt) => {
+      vi.mocked(fetchWingmanConfirm).mockResolvedValue(prompt);
+      render(<WingmanConfirmHost enabled />);
+      await flush();
+      act(() => { vi.advanceTimersByTime(600); });
       act(() => { topic.cb?.({ revision: 1 }); });
       await flush();
       expect(screen.queryByRole('alertdialog')).toBeNull();
-      expect(answerWingmanConfirm).toHaveBeenCalledTimes(1);
+      expect(answerWingmanConfirm).not.toHaveBeenCalled();
     });
   });
 });

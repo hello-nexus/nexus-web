@@ -316,6 +316,19 @@ describe('WingmanHome recommendations', () => {
     await waitFor(() => expect(keep).toBeEnabled());
   });
 
+  it('puts the summary card above the app cards, and the job view in that same card once a job shows', async () => {
+    renderHome();
+    const intro = screen.getByRole('list', { name: 'wingman.hero.gives.title' }).closest('[class*="recIntro"]')!;
+    expect(intro.compareDocumentPosition(recs().querySelector('li[class*="recItem"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(intro.contains(recs())).toBe(false);
+
+    api.fetchCleanupJob.mockResolvedValue({ jobId: 'j1', state: 'done', actions: [{ key: 'hikvision|hikcentral lite', action: 'uninstall', status: 'done', freedMemMb: 917 }] });
+    fireEvent.click(recCard('HikCentral Lite').getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'wingman.scan.action.uninstall' }));
+    const card = (await screen.findByText('wingman.hero.cleaned.gives')).closest('[class*="recIntro"]')!;
+    expect(within(card as HTMLElement).getByRole('button', { name: 'wingman.scan.cleanup.close' })).toBeInTheDocument();
+  });
+
   it('shows the outcome in the clean-up section once it finishes, with only measured amounts', async () => {
     api.fetchCleanupJob.mockResolvedValue({ jobId: 'j1', state: 'done', actions: [{ key: 'hikvision|hikcentral lite', action: 'uninstall', status: 'done', freedMemMb: 917, freedDiskMb: 14_336 }] });
     renderHome();
