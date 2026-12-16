@@ -239,6 +239,15 @@ export function createRepApiClient(deps: RepApiClientDeps = {}) {
       });
     },
 
+    // The API's rep routes need the assist session cookie; signing in is enough to open it.
+    startAssistSession(): Promise<{ kind: 'session'; sessionId: string; expiresAt: string }> {
+      return request('POST', '/assist/passkeys/session/start', { body: {} });
+    },
+
+    logoutAssistSession(): Promise<{ ok?: boolean }> {
+      return request('POST', '/assist/passkeys/session/logout', { body: {} });
+    },
+
     cancelClaimedSession(sessionId: string): Promise<{ status: 'ended' }> {
       return request('POST', `/assist/sessions/${encodeURIComponent(sessionId)}/cancel`, {
         body: {},

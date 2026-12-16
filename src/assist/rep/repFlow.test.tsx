@@ -385,6 +385,8 @@ describe('Rep pages prefill rejection, tab_code verification, and UI flows', () 
     } as unknown as AuthBackend;
 
     const api = {
+      startAssistSession: vi.fn(async () => ({ kind: 'session', sessionId: 's', expiresAt: '2026-12-31T00:00:00Z' })),
+      logoutAssistSession: vi.fn(async () => ({ ok: true })),
       getBrand: vi.fn(async () => ({
         id: 'ibuypower',
         displayName: 'iBUYPOWER',
@@ -471,6 +473,8 @@ describe('Rep pages prefill rejection, tab_code verification, and UI flows', () 
       },
     ];
     const api = {
+      startAssistSession: vi.fn(async () => ({ kind: 'session', sessionId: 's', expiresAt: '2026-12-31T00:00:00Z' })),
+      logoutAssistSession: vi.fn(async () => ({ ok: true })),
       listReps: vi.fn().mockResolvedValue(reps),
       inviteRep: vi.fn().mockResolvedValue({
         membership: reps[0],

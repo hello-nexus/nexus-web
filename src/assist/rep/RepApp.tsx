@@ -58,6 +58,7 @@ export function RepApp({ authBackend = directApiBackend, apiClient, consoleOrigi
   const refreshAssistState = useCallback(async () => {
     setError(null);
     try {
+      await api.startAssistSession();
       setBrand(await api.getBrand());
     } catch (err) {
       setError(err instanceof Error ? err.message : t('assist.rep.errorGeneric'));
@@ -84,6 +85,7 @@ export function RepApp({ authBackend = directApiBackend, apiClient, consoleOrigi
   const handleSignOut = async () => {
     setBusy(true);
     try {
+      await api.logoutAssistSession().catch(() => {});
       await authBackend.logout();
       setAccount(null);
       setBrand(null);
