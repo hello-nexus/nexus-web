@@ -1,7 +1,13 @@
 import { INITIAL_THERMALS_SELECTION, type ThermalsSelection } from './thermalsHelpers';
 
-let remembered: ThermalsSelection = INITIAL_THERMALS_SELECTION;
+let stashed: ThermalsSelection | null = null;
 
-/** The Thermals selection the user left, kept for the session so Back from the Pair remote page lands on the same sensor. */
-export const readThermalsSelection = (): ThermalsSelection => remembered;
-export const writeThermalsSelection = (next: ThermalsSelection): void => { remembered = next; };
+/** Keeps the Thermals selection for the one round trip through the Pair remote page. */
+export const stashThermalsSelection = (sel: ThermalsSelection): void => { stashed = sel; };
+
+/** The stashed selection, once: the next Diagnostics mount takes it, so any other navigation starts fresh. */
+export function takeThermalsSelection(): ThermalsSelection {
+  const sel = stashed ?? INITIAL_THERMALS_SELECTION;
+  stashed = null;
+  return sel;
+}

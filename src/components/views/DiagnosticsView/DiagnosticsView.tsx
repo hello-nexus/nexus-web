@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ClipboardList, HardDrive, Gauge, MemoryStick, ShieldCheck } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import type { ConnectionState } from '../../../hooks/useServiceStatus';
@@ -25,7 +25,8 @@ import { ThermalsTab } from './ThermalsTab';
 import { SystemTab } from './SystemTab';
 import { SummaryTab } from './SummaryTab';
 import { parseWatchlistLink, type ThermalsSelection } from './thermalsHelpers';
-import { readThermalsSelection, writeThermalsSelection } from './thermalsSelectionMemory';
+import { stashThermalsSelection, takeThermalsSelection } from './thermalsSelectionMemory';
+import { onPairPhoneRequest } from '../../../app/pairPhoneRequest';
 import { SENSOR_HISTORY_OPTIONS, SENSOR_HISTORY_QUERY } from './sensorHistoryHelpers';
 import { fetchSensorAlertHistory } from '../../../api/diagnosticsAlerts';
 import { COOLING_HISTORY_SERIES_QUERY, coolingEpisodeHours } from './coolingHistoryHelpers';
@@ -99,8 +100,11 @@ export function DiagnosticsView({ serviceOnline, connectionState, platform, tab:
   // tab or for the hidden chart), but the hook instances live here (not in
   // ThermalsTab) so their viewport/cache survive switching away and back.
   const isThermalsTab = tab === 'cooling';
-  const [thermalsSelection, setThermalsSelection] = useState<ThermalsSelection>(readThermalsSelection);
-  useEffect(() => { writeThermalsSelection(thermalsSelection); }, [thermalsSelection]);
+  const [thermalsSelection, setThermalsSelection] = useState<ThermalsSelection>(takeThermalsSelection);
+  // The Pair remote link leaves this page; keep the pick so Back lands on the same sensor. Any other way out starts fresh.
+  const thermalsSelectionRef = useRef(thermalsSelection);
+  useEffect(() => { thermalsSelectionRef.current = thermalsSelection; }, [thermalsSelection]);
+  useEffect(() => onPairPhoneRequest(() => stashThermalsSelection(thermalsSelectionRef.current)), []);
   const sensorHistory = useMetricHistory(serviceOnline && isThermalsTab, isThermalsTab ? SENSOR_HISTORY_QUERY : '', fetchSensorAlertHistory, SENSOR_HISTORY_OPTIONS);
   const allChart = isThermalsTab && thermalsSelection.group === 'thermals';
   const coolingHistory = useMetricHistory(serviceOnline && allChart, allChart ? COOLING_HISTORY_SERIES_QUERY : '');
