@@ -163,14 +163,10 @@ describe('ClipboardWidget', () => {
     expect(screen.queryByText('panel.widget.clipboard.clear')).toBeNull();
   });
 
-  it('keeps the status line empty while recording', async () => {
-    await renderWidget(payload([textItem], { paused: false }));
-    expect(screen.queryByText('panel.widget.clipboard.pausedNote')).toBeNull();
-  });
-
-  it('notes a paused history in the body', async () => {
+  it('shows nothing but the rows, even while paused', async () => {
     await renderWidget(payload([textItem], { paused: true }));
-    expect(screen.getByText('panel.widget.clipboard.pausedNote')).toBeTruthy();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.queryByText('panel.widget.clipboard.pausedNote')).toBeNull();
   });
 
   it('leaves out the per-item remove button at 2x2 but still copies on tap', async () => {
@@ -185,16 +181,14 @@ describe('ClipboardWidget', () => {
     });
   });
 
-  it('shows a failed remove inline and clears it on the next payload', async () => {
+  it('shows a failed remove on its row like a failed copy', async () => {
     deleteService.mockResolvedValue(null);
-    await renderWidget(payload([textItem], { paused: true }));
-    expect(screen.getByText('panel.widget.clipboard.pausedNote')).toBeTruthy();
+    await renderWidget(payload([textItem]));
     fireEvent.click(within(rowOf('hello world')).getByLabelText('panel.widget.clipboard.remove'));
-    await waitFor(() => expect(screen.getByText('panel.widget.clipboard.actionFailed')).toBeTruthy());
-    expect(screen.queryByText('panel.widget.clipboard.pausedNote')).toBeNull();
-    act(() => { topicListener?.(payload([textItem], { paused: true })); });
-    expect(screen.queryByText('panel.widget.clipboard.actionFailed')).toBeNull();
-    expect(screen.getByText('panel.widget.clipboard.pausedNote')).toBeTruthy();
+    await waitFor(() => {
+      expect(rowOf('hello world').querySelector('[data-active="true"]')?.textContent).toBe('panel.widget.clipboard.actionFailed');
+    });
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
   });
 
   it('replaces the list from a pushed frame', async () => {

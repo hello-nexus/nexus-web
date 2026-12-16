@@ -5351,7 +5351,6 @@
   "panel.widget.clipboard.imageSize": "Imagjin, {width} × {height}",
   "panel.widget.clipboard.loadFailed": "Nol è stât pussibil cjamâ la cronologjie des aponts",
   "panel.widget.clipboard.notSupported": "La cronologjie des aponts no je disponibile su chest sisteme",
-  "panel.widget.clipboard.pausedNote": "La cronologjie e je in pause",
   "panel.widget.clipboard.record": "Salve la cronologjie",
   "panel.widget.clipboard.recordHint": "Al salve i elements gnûfs dai aponts cuant che al è ativât",
   "panel.widget.clipboard.remove": "Gjave de cronologjie",

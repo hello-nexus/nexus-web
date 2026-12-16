@@ -14,20 +14,6 @@
   @include vgap(6px);
 }
 
-.status {
-  @include text-caption;
-  flex: none;
-  min-width: 0;
-  min-height: 1.3em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .list {
   flex: 1;
   min-height: 0;

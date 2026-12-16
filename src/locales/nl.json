@@ -5351,7 +5351,6 @@
   "panel.widget.clipboard.imageSize": "Afbeelding, {width} × {height}",
   "panel.widget.clipboard.loadFailed": "De klembordgeschiedenis kan niet worden geladen",
   "panel.widget.clipboard.notSupported": "Klembordgeschiedenis is niet beschikbaar op dit systeem",
-  "panel.widget.clipboard.pausedNote": "Geschiedenis is gepauzeerd",
   "panel.widget.clipboard.record": "Geschiedenis opslaan",
   "panel.widget.clipboard.recordHint": "Slaat nieuwe klemborditems op zolang dit aan staat",
   "panel.widget.clipboard.remove": "Uit geschiedenis verwijderen",

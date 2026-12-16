@@ -3,9 +3,7 @@ import { ClipboardList, ClipboardX } from 'lucide-react';
 import {
   copyClipboardItem,
   removeClipboardItem,
-  type ClipboardHistoryPayload,
 } from '../../../api/clipboardHistory';
-import { InlineError } from '../../../components/common/InlineError/InlineError';
 import { useTranslation } from '../../../lib/i18n';
 import { usePanelPreview } from '../common/PanelPreviewContext';
 import type { WidgetProps } from '../types';
@@ -25,8 +23,6 @@ export function ClipboardWidget({ widget }: WidgetProps) {
   const live = useClipboardHistory(!preview);
   const [statuses, setStatuses] = useState<Record<string, ClipboardRowStatus>>({});
   const [failureKeys, setFailureKeys] = useState<Record<string, string>>({});
-  // The payload a failed action left in place; any newer payload (push or action answer) clears the error.
-  const [failedFor, setFailedFor] = useState<ClipboardHistoryPayload | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const previewPayload = useMemo(() => (preview ? clipboardPreview(nowMs) : null), [preview, nowMs]);
   const payload = preview ? previewPayload : live.payload;
@@ -61,22 +57,18 @@ export function ClipboardWidget({ widget }: WidgetProps) {
     setStatus(id, res.ok ? 'copied' : 'failed');
   }, [preview, apply, setStatus]);
 
-  const runAction = useCallback(async (action: () => Promise<ClipboardHistoryPayload | null>) => {
+  const handleRemove = useCallback(async (id: string) => {
     if (preview) return;
-    const res = await action();
-    setFailedFor(res ? null : payload);
-    apply(res);
-  }, [preview, apply, payload]);
+    const res = await removeClipboardItem(id);
+    if (res) {
+      apply(res);
+      return;
+    }
+    setFailureKeys(prev => ({ ...prev, [id]: 'panel.widget.clipboard.actionFailed' }));
+    setStatus(id, 'failed');
+  }, [preview, apply, setStatus]);
 
-  const handleRemove = useCallback((id: string) => {
-    void runAction(() => removeClipboardItem(id));
-  }, [runAction]);
-
-  const actionFailed = payload !== null && failedFor === payload;
   const items = useMemo(() => visibleItems(payload?.items ?? []), [payload]);
-
-  // A failed remove can only happen where rows have the remove button; its line stays reserved so rows never shift under a second tap.
-  const reserveStatus = widget.size !== '2x2';
 
   if (payload && !payload.supported) {
     return (
@@ -104,13 +96,6 @@ export function ClipboardWidget({ widget }: WidgetProps) {
 
   return (
     <div className={styles.container} data-size={widget.size}>
-      {(reserveStatus || payload.paused || actionFailed) && (
-        <div className={styles.status}>
-          {actionFailed
-            ? <InlineError>{t('panel.widget.clipboard.actionFailed')}</InlineError>
-            : payload.paused && t('panel.widget.clipboard.pausedNote')}
-        </div>
-      )}
       {items.length === 0 ? (
         <div className={styles.empty}>
           <ClipboardList className={styles.emptyIcon} aria-hidden />
@@ -126,7 +111,7 @@ export function ClipboardWidget({ widget }: WidgetProps) {
               status={statuses[item.id] ?? 'idle'}
               failureKey={failureKeys[item.id]}
               onCopy={id => void handleCopy(id)}
-              onRemove={handleRemove}
+              onRemove={id => void handleRemove(id)}
               compact={widget.size === '2x2'}
               loadThumbnail={!preview}
               thumbnailSrc={preview && item.kind === 'image' ? CLIPBOARD_PREVIEW_THUMBNAIL : undefined}

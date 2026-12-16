@@ -5402,7 +5402,6 @@
   "panel.widget.clipboard.imageSize": "Изображение, {width} × {height}",
   "panel.widget.clipboard.loadFailed": "Не удалось загрузить историю буфера обмена",
   "panel.widget.clipboard.notSupported": "История буфера обмена недоступна в этой системе",
-  "panel.widget.clipboard.pausedNote": "История приостановлена",
   "panel.widget.clipboard.record": "Сохранять историю",
   "panel.widget.clipboard.recordHint": "Пока включено, сохраняет новые элементы буфера обмена",
   "panel.widget.clipboard.remove": "Удалить из истории",

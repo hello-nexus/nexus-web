@@ -5351,7 +5351,6 @@
   "panel.widget.clipboard.imageSize": "Görsel, {width} × {height}",
   "panel.widget.clipboard.loadFailed": "Pano geçmişi yüklenemedi",
   "panel.widget.clipboard.notSupported": "Pano geçmişi bu sistemde kullanılamıyor",
-  "panel.widget.clipboard.pausedNote": "Geçmiş duraklatıldı",
   "panel.widget.clipboard.record": "Geçmişi kaydet",
   "panel.widget.clipboard.recordHint": "Açıkken yeni pano öğelerini kaydeder",
   "panel.widget.clipboard.remove": "Geçmişten kaldır",

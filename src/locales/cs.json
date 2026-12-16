@@ -5402,7 +5402,6 @@
   "panel.widget.clipboard.imageSize": "Obrázek, {width} × {height}",
   "panel.widget.clipboard.loadFailed": "Historii schránky se nepodařilo načíst",
   "panel.widget.clipboard.notSupported": "Historie schránky není v tomto systému dostupná",
-  "panel.widget.clipboard.pausedNote": "Historie je pozastavena",
   "panel.widget.clipboard.record": "Ukládat historii",
   "panel.widget.clipboard.recordHint": "Při zapnutí ukládá nové položky schránky",
   "panel.widget.clipboard.remove": "Odebrat z historie",

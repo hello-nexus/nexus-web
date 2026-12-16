@@ -5402,7 +5402,6 @@
   "panel.widget.clipboard.imageSize": "Obraz, {width} × {height}",
   "panel.widget.clipboard.loadFailed": "Nie udało się wczytać historii schowka",
   "panel.widget.clipboard.notSupported": "Historia schowka nie jest dostępna w tym systemie",
-  "panel.widget.clipboard.pausedNote": "Historia jest wstrzymana",
   "panel.widget.clipboard.record": "Zapisuj historię",
   "panel.widget.clipboard.recordHint": "Gdy włączone, zapisuje nowe elementy schowka",
   "panel.widget.clipboard.remove": "Usuń z historii",

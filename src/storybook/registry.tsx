@@ -4144,7 +4144,7 @@ export const REGISTRY: StorybookEntry[] = [
   {
     name: 'ClipboardSettings', category: 'panel-kit',
     filePath: 'src/panel/widgets/clipboard/ClipboardSettings.tsx',
-    description: 'Edit section of the Clipboard widget: the Save history switch (pauses or resumes recording) and a Clear all button, both shown on the standard settings rows. They moved out of the widget body so the 2x2 tile stays a plain list.',
+    description: 'Edit section of the Clipboard widget: the Save history switch (pauses or resumes recording) and a Clear all button, both shown on the standard settings rows. They moved out of the widget body so the tile body stays a plain list.',
     notes: 'No live preview - reads and changes the PC clipboard history through the service.',
   },
   {

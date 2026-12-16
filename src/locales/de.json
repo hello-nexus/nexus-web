@@ -5351,7 +5351,6 @@
   "panel.widget.clipboard.imageSize": "Bild, {width} × {height}",
   "panel.widget.clipboard.loadFailed": "Der Zwischenablage-Verlauf konnte nicht geladen werden",
   "panel.widget.clipboard.notSupported": "Der Zwischenablage-Verlauf ist auf diesem System nicht verfügbar",
-  "panel.widget.clipboard.pausedNote": "Verlauf pausiert",
   "panel.widget.clipboard.record": "Verlauf speichern",
   "panel.widget.clipboard.recordHint": "Speichert neue Elemente der Zwischenablage, solange die Option aktiviert ist",
   "panel.widget.clipboard.remove": "Aus dem Verlauf entfernen",
