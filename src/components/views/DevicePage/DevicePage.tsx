@@ -168,9 +168,7 @@ export function DevicePage({ deviceKey, serviceOnline, connectionState, platform
   // meaningless (Nexus holds no connection), so the page collapses to a single
   // re-enable switch instead of the normal body. Its key matches the detecting
   // screen's below, so the card (and its toggle) survives the switch.
-  // MSI Mystic Light keeps its full page open when Nexus Control is off so
-  // built-in board effects and its LightingPageSwitch remain reachable.
-  if (device.supportsNexusControl && !device.nexusControlEnabled && device.curatedId && device.curatedId !== 'msi-mystic-light') {
+  if (device.supportsNexusControl && !device.nexusControlEnabled && device.curatedId) {
     return (
       <NexusControlOff
         key={device.key}
