@@ -62,7 +62,22 @@ function extractHtmlAssets(htmlPath) {
   return Array.from(assets);
 }
 
+function loadAssistDashboardFiles(distDir) {
+  const manifestPath = join(distDir, 'assist-dashboard', 'manifest.json');
+  if (!existsSync(manifestPath)) return new Set();
+  try {
+    const raw = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    if (Array.isArray(raw.files)) {
+      return new Set(raw.files.filter((f) => typeof f === 'string' && f.startsWith('/assist-dashboard/')));
+    }
+  } catch {
+    // Fail closed if manifest is malformed.
+  }
+  return new Set();
+}
+
 function loadAssistManifest(distDir) {
+  const assistDashboard = loadAssistDashboardFiles(distDir);
   const manifestPath = join(distDir, 'assist-asset-manifest.json');
   if (existsSync(manifestPath)) {
     try {
@@ -70,6 +85,7 @@ function loadAssistManifest(distDir) {
       return {
         rep: new Set(Array.isArray(raw.rep) ? raw.rep : []),
         console: new Set(Array.isArray(raw.console) ? raw.console : []),
+        assistDashboard,
         apiOrigin: parseExactHttpsOrigin(raw.apiOrigin) ?? 'https://api.hellonexus.com',
         directoryOrigin: parseExactHttpsOrigin(raw.directoryOrigin),
         relayOrigins: parseExactWssOrigins(raw.relayOrigins),
@@ -81,6 +97,7 @@ function loadAssistManifest(distDir) {
   return {
     rep: new Set(extractHtmlAssets(join(distDir, 'src', 'assist', 'rep', 'index.html'))),
     console: new Set(extractHtmlAssets(join(distDir, 'src', 'assist', 'console', 'index.html'))),
+    assistDashboard,
     apiOrigin: 'https://api.hellonexus.com',
     directoryOrigin: null,
     relayOrigins: ['wss://relay.hellonexus.com'],
@@ -189,6 +206,18 @@ export function createApp(options = {}) {
     }
 
     if (req.path.startsWith('/assets/') && allowedAssets.has(req.path)) {
+      res.sendFile(req.path.slice(1), { root: distDir }, (err) => {
+        if (err && !res.headersSent) {
+          setAssistSecurityHeaders(res, csp);
+          const status = err.statusCode || 404;
+          const body = status === 404 ? 'Not Found' : 'Internal Server Error';
+          res.status(status).type('text/plain').send(body);
+        }
+      });
+      return;
+    }
+
+    if (consoleHost && req.path.startsWith('/assist-dashboard/') && manifest.assistDashboard.has(req.path)) {
       res.sendFile(req.path.slice(1), { root: distDir }, (err) => {
         if (err && !res.headersSent) {
           setAssistSecurityHeaders(res, csp);

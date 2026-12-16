@@ -4,6 +4,12 @@ import {
   isLanSealedActive, isRelayActive, resolveAuthWs, resolveLanSealedWs, resolveRelayWs,
   setActiveHttpTunnel, setActiveTransport, type ActiveTransport,
 } from '../api/service';
+import {
+  getAssistTransport,
+  isAssistMode,
+  isAssistTopicAllowed,
+  type AssistTransportLike,
+} from '../api/assistTransport';
 import { getToken } from '../api/auth';
 import { markServiceAnswered } from '../lib/serviceLiveness';
 import { RelayChannel } from './relayChannel';
@@ -27,6 +33,64 @@ interface MultiplexTransport {
   onmessage: ((e: MessageEvent) => void) | null;
   onclose: ((e: CloseEvent) => void) | null;
   onerror: ((e: Event) => void) | null;
+}
+
+const WS_OPEN = 1;
+const WS_CLOSING = 2;
+const WS_CLOSED = 3;
+
+/**
+ * Adapts an active AssistDashboardTransport's sealed live-leg callbacks to the
+ * MultiplexTransport interface so useMultiplexConnection drives all topic
+ * subscriptions over the sealed assist tunnel without ever opening a raw
+ * WebSocket, RelayChannel, or WebRTC connection.
+ */
+class AssistLiveMultiplexAdapter implements MultiplexTransport {
+  readyState = WS_OPEN;
+  onopen: ((e: Event) => void) | null = null;
+  onmessage: ((e: MessageEvent) => void) | null = null;
+  onclose: ((e: CloseEvent) => void) | null = null;
+  onerror: ((e: Event) => void) | null = null;
+
+  private readonly transport: AssistTransportLike;
+  private readonly encoder = new TextEncoder();
+  private readonly decoder = new TextDecoder();
+  private unsubLive: (() => void) | null = null;
+  private closed = false;
+
+  constructor(transport: AssistTransportLike) {
+    this.transport = transport;
+    this.unsubLive = transport.onLiveMessage((plaintext) => {
+      if (this.closed || !this.onmessage) return;
+      const text = this.decoder.decode(plaintext);
+      this.onmessage({ data: text } as MessageEvent);
+    });
+  }
+
+  start(): void {
+    queueMicrotask(() => {
+      if (this.closed) return;
+      this.onopen?.({ type: 'open' } as Event);
+    });
+  }
+
+  send(data: string): void {
+    if (this.closed) return;
+    const bytes = this.encoder.encode(data);
+    void this.transport.sendLiveFrame(bytes).catch(() => {
+      if (!this.closed) {
+        this.onerror?.({ type: 'error' } as Event);
+      }
+    });
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.readyState = WS_CLOSED;
+    this.unsubLive?.();
+    this.unsubLive = null;
+  }
 }
 
 // Re-punch backoff after a failed/dropped direct upgrade: doubles up to a cap
@@ -736,6 +800,22 @@ export function useMultiplexConnection(enabled: boolean, wired = false): Multipl
     if (sessionEndedRef.current) return;
     close();
     setNextAttemptAt(null);
+    // Remote Assist mode: route live multiplex frames exclusively through the
+    // sealed AssistDashboardTransport. Never open a raw WebSocket, RelayChannel,
+    // or WebRTC P2P connection.
+    if (isAssistMode()) {
+      const assistTransport = getAssistTransport();
+      if (!assistTransport) return;
+      const adapter = new AssistLiveMultiplexAdapter(assistTransport);
+      wsRef.current = adapter;
+      wireTransport(adapter, 'assist', () => {
+        setConnected(false);
+        setTransport(null);
+        setActiveTransport(null);
+      });
+      adapter.start();
+      return;
+    }
     // Remote origin (e.g. hellonexus.com) with a session token: the LAN /ws
     // resolves to ws://localhost - the phone, not the PC, and unreachable. Skip
     // that doomed open entirely and connect the relay directly. tryRelay() falls
@@ -873,7 +953,7 @@ export function useMultiplexConnection(enabled: boolean, wired = false): Multipl
     // gate on readyState (not nullness) to re-dial when foregrounded.
     const needsReconnect = () => {
       const sock = wsRef.current;
-      return !sock || sock.readyState >= WebSocket.CLOSING;
+      return !sock || sock.readyState >= WS_CLOSING;
     };
     const handleVisibility = () => {
       if (document.visibilityState === 'visible' && needsReconnect()) reconnect();
@@ -890,6 +970,7 @@ export function useMultiplexConnection(enabled: boolean, wired = false): Multipl
   }, [wired, reconnect]);
 
   const subscribe = useCallback((topic: string, listener: (data: unknown) => void) => {
+    if (isAssistMode() && !isAssistTopicAllowed(topic)) return;
     const topics = topicsRef.current;
     let entry = topics.get(topic);
     if (!entry) {
@@ -903,7 +984,7 @@ export function useMultiplexConnection(enabled: boolean, wired = false): Multipl
 
     if (entry.refCount === 1) {
       const ws = wsRef.current;
-      if (ws && ws.readyState === WebSocket.OPEN) {
+      if (ws && ws.readyState === WS_OPEN) {
         ws.send(JSON.stringify({ sub: [topic] }));
       } else {
         pendingSubsRef.current.add(topic);
@@ -912,6 +993,7 @@ export function useMultiplexConnection(enabled: boolean, wired = false): Multipl
   }, []);
 
   const unsubscribe = useCallback((topic: string, listener: (data: unknown) => void) => {
+    if (isAssistMode() && !isAssistTopicAllowed(topic)) return;
     const topics = topicsRef.current;
     const entry = topics.get(topic);
     if (!entry) return;
@@ -926,7 +1008,7 @@ export function useMultiplexConnection(enabled: boolean, wired = false): Multipl
       multiplexDiag.topics = topics.size;
       pendingSubsRef.current.delete(topic);
       const ws = wsRef.current;
-      if (ws && ws.readyState === WebSocket.OPEN) {
+      if (ws && ws.readyState === WS_OPEN) {
         ws.send(JSON.stringify({ unsub: [topic] }));
       }
     }

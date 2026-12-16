@@ -28,6 +28,7 @@ import { LeaderboardView } from './LeaderboardView';
 import { RemoveFromLeaderboard } from './RemoveFromLeaderboard';
 import { takeBenchmarkStartRequest } from './benchmarkNav';
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
+import { isAssistMode } from '../../../api/assistTransport';
 import styles from './BenchmarkPage.module.scss';
 
 type BenchmarkTab = 'run' | 'results' | 'leaderboards';
@@ -107,18 +108,20 @@ export function BenchmarkPage({ serviceOnline, connectionState, tab: urlTab, onT
   const progressRunId = progress?.runId ?? null;
   const handleRevealed = useCallback(() => setRevealedRunId(progressRunId), [progressRunId]);
 
+  const assistMode = isAssistMode();
   // The board is hosted; local runs and results are not, so only it drops out.
+  // In assist mode only read-only results are offered (running benchmarks is Never).
   const tabs = [
-    { key: 'run', label: t('benchmark.tab.run'), icon: <Play size={14} /> },
-    { key: 'results', label: t('benchmark.tab.results'), icon: <History size={14} /> },
-    ...(OFFICIAL_BUILD
+    ...(!assistMode ? [{ key: 'run' as const, label: t('benchmark.tab.run'), icon: <Play size={14} /> }] : []),
+    { key: 'results' as const, label: t('benchmark.tab.results'), icon: <History size={14} /> },
+    ...(OFFICIAL_BUILD && !assistMode
       ? [{ key: 'leaderboards' as const, label: t('benchmark.tab.leaderboards'), icon: <Trophy size={14} /> }]
       : []),
   ] satisfies readonly { key: BenchmarkTab; label: string; icon: ReactNode }[];
 
   const validTabs: readonly string[] = tabs.map((t) => t.key);
   const tab: BenchmarkTab = urlTab && validTabs.includes(urlTab)
-    ? urlTab as BenchmarkTab : 'run';
+    ? urlTab as BenchmarkTab : (assistMode ? 'results' : 'run');
 
   const upload = useCallback(async (runId: string, r: BenchmarkResult) => {
     setUploadingRunId(runId);

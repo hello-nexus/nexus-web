@@ -18,6 +18,7 @@ import {
   type DiagnosticsComponentPrefs,
   type FeaturesPrefs,
 } from '../api/profiles';
+import { isAssistViewOnly } from '../api/assistTransport';
 import type { UpdateChannel, UpdateMode } from '../api/update';
 import {
   DEFAULT_TEMP_UNIT, DEFAULT_TIME_FORMAT, DEFAULT_NUMBER_FORMAT, DEFAULT_MONITORING_WHOLE_NUMBERS, DEFAULT_DATE_FORMAT, DATE_FORMATS,
@@ -722,6 +723,7 @@ export function UiSettingsProvider({
   }, [serviceOnline]);
 
   const update = useCallback((patch: Patch) => {
+    if (isAssistViewOnly()) return;
     // An explicit source choice makes this window's settings the user's own.
     if (patch.accentSource !== undefined && !hadStoredSettings.current) {
       hadStoredSettings.current = true;

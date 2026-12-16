@@ -7,6 +7,11 @@ import { relayFetch, type RelayHttpMethod } from './relayHttp';
 import type { RelayResponse } from './httpTunnelFraming';
 import { markServiceAnswered } from '../lib/serviceLiveness';
 import { noteLibraryRefusal } from './libraryNotice';
+import {
+  getAssistTransport,
+  isAssistMode,
+  isAssistNeverPath,
+} from './assistTransport';
 
 const DEFAULT_SERVICE_PORT = '9400';
 const DEFAULT_HTTPS_PORT = '9443';
@@ -136,6 +141,7 @@ export const loopbackFetchInit: RequestInit = (() => {
 })();
 
 export function resolveHttp(path: string): string {
+  if (isAssistMode()) return '';
   return `${SERVICE_PROTOCOL}//${endpoint}${path}`;
 }
 
@@ -143,11 +149,13 @@ export function resolveHttp(path: string): string {
 // asset URLs carry the session token as a query param (the server's
 // ExtractBearerOrQueryToken accepts ?token=), same as the WS URL.
 export function tokenParam(): string {
+  if (isAssistMode()) return '';
   const t = getTokenSync();
   return t ? `token=${encodeURIComponent(t)}` : '';
 }
 
 export function resolveWs(path: string): string {
+  if (isAssistMode()) return '';
   return `${SERVICE_PROTOCOL === 'https:' ? 'wss' : 'ws'}://${endpoint}${path}`;
 }
 
@@ -181,7 +189,7 @@ export function resolveLanSealedWs(): string {
 // whether REST calls go directly to the local service (LAN) or tunnel over a
 // sealed channel. A module-level signal keeps the fetch helpers' signatures
 // unchanged - callers stay oblivious to which transport is live.
-export type ActiveTransport = 'lan' | 'relay' | 'lan-sealed' | 'direct';
+export type ActiveTransport = 'lan' | 'relay' | 'lan-sealed' | 'direct' | 'assist';
 let activeTransport: ActiveTransport | null = null;
 
 // The live WebRTC "http" data-channel tunnel, published by useMultiplexSocket
@@ -225,6 +233,7 @@ export function isForceLanMode(): boolean {
  * while a phone/relay origin still fails closed.
  */
 export function isLocalhostUnreachable(): boolean {
+  if (isAssistMode()) return true;
   return isRemoteOrigin && !forceLanMode;
 }
 
@@ -358,12 +367,16 @@ function resolveTunnelWs(): string {
  * reachable (a service-served origin), and the direct fetch is allowed.
  */
 function blockedLocalhostFetch(): boolean {
+  if (isAssistMode()) return true;
   if (forceLanMode) return false; // detected local desktop: localhost is the PC
   return isRemoteOrigin && activeTransport !== 'lan' && !isTunnelActive();
 }
 
 /** Resolve a WS URL with the auth token as a query parameter. */
 export async function resolveAuthWs(path: string): Promise<string> {
+  if (isAssistMode()) {
+    throw new Error('Direct WebSocket connections are disabled in assist mode');
+  }
   const token = await getToken();
   const sep = path.includes('?') ? '&' : '?';
   return `${SERVICE_PROTOCOL === 'https:' ? 'wss' : 'ws'}://${endpoint}${path}${sep}token=${encodeURIComponent(token)}`;
@@ -396,7 +409,48 @@ async function serviceFetch(path: string, init: RequestInit, mayBeCached = false
   return response;
 }
 
+async function assistRequestWithStatus(
+  path: string,
+  opts: RequestOptions = {},
+  timeoutMs?: number,
+): Promise<{ response: Response | null; status: number }> {
+  const transport = getAssistTransport();
+  if (!transport) return { response: null, status: 0 };
+  if (isAssistNeverPath(path)) return { response: null, status: 403 };
+  const method = (opts.method ?? 'GET').toUpperCase();
+  const isRead = method === 'GET' || method === 'HEAD';
+  // Phase 1 is view-only: reject mutations locally when no write grant is active.
+  if (!isRead && !transport.getGrantState().granted) {
+    return { response: null, status: 403 };
+  }
+  try {
+    const hasBody = opts.body !== undefined;
+    const req = {
+      method,
+      path,
+      ...(hasBody ? { body: JSON.stringify(opts.body), contentType: 'application/json' } : {}),
+    };
+    const work = isRead ? transport.requestView(req) : transport.requestChange(req);
+    const res = timeoutMs ? await withTimeout(work, timeoutMs) : await work;
+    if (!opts.mayBeCached) markServiceAnswered();
+    const response = toResponse(res.status, res.body, res.contentType ?? null, res.base64 === true);
+    void noteLibraryRefusal(response);
+    return { response, status: res.status };
+  } catch {
+    return { response: null, status: 0 };
+  }
+}
+
+async function assistAuthFetch(path: string, opts: RequestOptions = {}): Promise<Response | null> {
+  const { response, status } = await assistRequestWithStatus(path, opts);
+  if (!response || status < 200 || status >= 300) return null;
+  return response;
+}
+
 async function authFetch(path: string, opts: RequestOptions = {}): Promise<Response | null> {
+  if (isAssistMode()) {
+    return assistAuthFetch(path, opts);
+  }
   // Off-LAN: the panel is connected via the cloud relay, so the local service
   // HTTP endpoint is unreachable. Tunnel the call over the relay HTTP channel
   // instead. The tunnel is already authenticated as this phone session
@@ -529,6 +583,9 @@ export async function relayRequestWithStatus(
   body?: unknown,
   opts?: { timeoutMs?: number },
 ): Promise<{ response: Response | null; status: number }> {
+  if (isAssistMode()) {
+    return assistRequestWithStatus(path, { method, body }, opts?.timeoutMs);
+  }
   try {
     const hasBody = body !== undefined;
     const payload = hasBody ? JSON.stringify(body) : null;
@@ -553,6 +610,9 @@ export async function relayRequestWithStatus(
  * error, or blockedLocalhostFetch on a remote origin with no tunnel yet).
  */
 export async function authFetchWithStatus(path: string, opts: RequestOptions = {}): Promise<{ response: Response | null; status: number }> {
+  if (isAssistMode()) {
+    return assistRequestWithStatus(path, opts);
+  }
   if (isTunnelActive()) {
     const method = (opts.method ?? 'GET') as RelayHttpMethod;
     return relayRequestWithStatus(method, path, opts.body);
@@ -653,7 +713,7 @@ export async function patchService<T>(path: string, body: unknown): Promise<T | 
 // mixed-content request, fail closed like a non-2xx. (Media import is a
 // LAN/desktop affordance; off-LAN it's a no-op.)
 async function postForm(path: string, form: FormData): Promise<Response | null> {
-  if (isTunnelActive() || blockedLocalhostFetch()) return null;
+  if (isAssistMode() || isTunnelActive() || blockedLocalhostFetch()) return null;
   try {
     const token = await getToken();
     const headers: Record<string, string> = {};
@@ -722,7 +782,7 @@ export async function postServiceBytes(path: string, bytes: Uint8Array, contentT
 }
 
 async function sendServiceBytesWithStatus(method: 'PUT' | 'POST', path: string, bytes: Uint8Array, contentType: string): Promise<{ response: Response | null; status: number }> {
-  if (isTunnelActive() || blockedLocalhostFetch()) return { response: null, status: 0 };
+  if (isAssistMode() || isTunnelActive() || blockedLocalhostFetch()) return { response: null, status: 0 };
   try {
     const token = await getToken();
     const headers: Record<string, string> = { 'Content-Type': contentType };
@@ -803,6 +863,15 @@ export async function fetchServiceBlobWithHeaders(path: string): Promise<{ blob:
  * remote-origin panel never fires an http://localhost ping (wrong host +
  * mixed-content-blocked); the host answers it over the rid_http channel. */
 export async function pingService(): Promise<PingResponse | null> {
+  if (isAssistMode()) {
+    const { response } = await assistRequestWithStatus('/ping', { method: 'GET' }, 8000);
+    if (!response || !response.ok) return null;
+    try {
+      return (await response.json()) as PingResponse;
+    } catch {
+      return null;
+    }
+  }
   if (isTunnelActive()) {
     // Bounded, but NOT at the direct path's 3s: that one is a localhost fetch,
     // this is phone -> regional relay -> PC, where a healthy cellular link can

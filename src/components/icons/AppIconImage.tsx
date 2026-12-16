@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { getTokenSync } from '../../api/auth';
 import { resolveHttp } from '../../api/service';
+import { isAssistMode } from '../../api/assistTransport';
 import type { AppIcon } from '../../panel/widgets/types';
 import styles from './AppIconImage.module.scss';
 
@@ -9,6 +10,7 @@ import styles from './AppIconImage.module.scss';
 // token rides the query string - same scheme as panel-background media.
 // resolveHttp: on a remote origin a relative src would send the token to the website.
 function appIconUrl(src: string): string {
+  if (isAssistMode()) return '';
   const tok = getTokenSync();
   const abs = resolveHttp(src);
   return tok ? `${abs}${abs.includes('?') ? '&' : '?'}token=${encodeURIComponent(tok)}` : abs;
@@ -17,7 +19,9 @@ function appIconUrl(src: string): string {
 // A small square glyph; the SVG's own preserveAspectRatio letterboxes a wide
 // mark into the square box.
 function AppIconImage({ src, size = 14 }: { src: string; size?: number | string }) {
-  return <img src={appIconUrl(src)} width={size} height={size} alt="" aria-hidden="true" />;
+  const url = appIconUrl(src);
+  if (!url) return null;
+  return <img src={url} width={size} height={size} alt="" aria-hidden="true" />;
 }
 
 // The icon path comes from the app's manifest, so a quote, backslash, paren or

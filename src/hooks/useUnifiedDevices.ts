@@ -20,6 +20,7 @@ import {
 } from '../widgets/marketplaceRegistry';
 import type { AppInstalledListing } from '../widgets/types';
 import { resolveHttp } from '../api/service';
+import { isAssistMode } from '../api/assistTransport';
 import { isLianLiHubId, lianLiHubName, LIANLI_PRIMARY_HUB } from '../api/lianli';
 
 export type UnifiedDeviceKind = 'panel' | 'curated' | 'app-device';
@@ -441,7 +442,7 @@ function buildUnifiedList(
       name: app.name,
       subtitle: 'device',
       category: 'device',
-      iconSrc: app.iconUrl ? resolveHttp(app.iconUrl) : FALLBACK_ICON,
+      iconSrc: app.iconUrl && !isAssistMode() ? resolveHttp(app.iconUrl) : FALLBACK_ICON,
       connected: true,
       kind: 'app-device',
       navigable: true,

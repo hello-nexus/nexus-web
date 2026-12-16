@@ -4,6 +4,8 @@
 // nexusApi.ts's base-URL convention (production default, VITE_API_URL
 // override).
 
+import { isAssistMode } from './assistTransport';
+
 const DEFAULT_API = 'https://api.hellonexus.com';
 const BASE = import.meta.env.VITE_API_URL ?? DEFAULT_API;
 
@@ -60,6 +62,7 @@ export type PublicAccountResult =
  * getLeaderboard() in nexusApi.ts. A non-transient 404 resolves immediately.
  */
 export async function getPublicAccount(username: string, signal?: AbortSignal): Promise<PublicAccountResult> {
+  if (isAssistMode()) return { status: 'error' };
   const url = `${BASE}/u/${encodeURIComponent(username)}`;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -93,6 +96,7 @@ const TOKEN_POST_DEADLINE_MS = 12_000;
  * every attempt has thrown.
  */
 async function postTokenWithNetworkRetry(url: string, token: string): Promise<Response | null> {
+  if (isAssistMode()) return null;
   const abort = new AbortController();
   const deadline = setTimeout(() => abort.abort(), TOKEN_POST_DEADLINE_MS);
   try {
@@ -152,6 +156,7 @@ export async function verifyEmail(token: string): Promise<VerifyEmailResult> {
  * find the token spent and report a change that did apply as invalid.
  */
 export async function confirmPasswordChange(token: string): Promise<'ok' | 'invalid' | 'error'> {
+  if (isAssistMode()) return 'error';
   const abort = new AbortController();
   const deadline = setTimeout(() => abort.abort(), TOKEN_POST_DEADLINE_MS);
   try {
@@ -183,6 +188,7 @@ export type RecoveryOpenResult =
  * approving path would make a retry report a spent link as invalid.
  */
 export async function openRecovery(token: string): Promise<RecoveryOpenResult> {
+  if (isAssistMode()) return { status: 'error' };
   const abort = new AbortController();
   const deadline = setTimeout(() => abort.abort(), TOKEN_POST_DEADLINE_MS);
   try {

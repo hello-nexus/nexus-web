@@ -7,6 +7,7 @@ import type { BenchmarkRanges, BenchmarkVersionInfo, LeaderboardResponse } from 
 import type { FpsSignatureParams, FpsSignatureResponse, FpsTableResponse } from '../types/fps-estimates';
 import type { GameScoresResponse, GameType } from '../types/games';
 import { authFetchWithStatus } from './service';
+import { isAssistMode } from './assistTransport';
 
 const DEFAULT_API = 'https://api.hellonexus.com';
 const BASE = import.meta.env.VITE_API_URL ?? DEFAULT_API;
@@ -16,6 +17,9 @@ const BASE = import.meta.env.VITE_API_URL ?? DEFAULT_API;
 // them keeps the boards working once it does. Other builds keep the direct
 // call and are admitted by their own Origin.
 async function readApi<T>(servicePath: string, directUrl: string): Promise<{ ok: boolean; data: T | null; retryable: boolean }> {
+  if (isAssistMode()) {
+    return { ok: false, data: null, retryable: false };
+  }
   try {
     if (__SERVICE_BUILD__) {
       const { response, status } = await authFetchWithStatus(servicePath, { cache: 'no-store' });

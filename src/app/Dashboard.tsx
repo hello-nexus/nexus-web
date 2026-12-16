@@ -61,6 +61,9 @@ import { getPendingDeckEdit, type PendingDeckEdit } from '../api/streamdeck';
 import { useUnifiedDevices, deviceTitle } from '../hooks/useUnifiedDevices';
 import { fetchPanelRemoteControlState } from '../api/panel';
 import { isLocalhostUnreachable, isRemoteOrigin } from '../api/service';
+import { isAssistMode, isAssistViewAllowed } from '../api/assistTransport';
+import { AssistBanner } from './AssistBanner';
+import { Notice } from '../components/common/Notice/Notice';
 import { MultiplexContext, useMultiplexConnection, useTopicCallback } from '../hooks/useMultiplexSocket';
 import { UiSettingsProvider } from '../hooks/useUiSettings';
 import { LightingFeatureSeed } from './LightingFeatureSeed';
@@ -365,6 +368,7 @@ function ConflictOnboardingGate({
 }
 
 export function Dashboard() {
+  const assistMode = isAssistMode();
   // Before useRoute: its canonical-path redirect drops the query this reads.
   useState(() => stashPanelEditorTarget(window.location.pathname, window.location.search));
   // Dev-tools only (statically null in distribution builds). Read here, before
@@ -393,7 +397,7 @@ export function Dashboard() {
   const status = useServiceStatus(true, DESKTOP_OFFLINE_GRACE_MS);
   const online = status.state === 'online';
   // Never blocks first paint: null until the service positively reports a not-ok driver.
-  const pawnIo = usePawnIoGate(online && !isRemoteOrigin);
+  const pawnIo = usePawnIoGate(online && !isRemoteOrigin && !assistMode);
   // Re-read on every reconnect: a factory reset restarts the service and puts
   // all three flags back to pending under this same page. Counted, not keyed on
   // `online` itself: a read issued while the service is down exhausts its
@@ -545,7 +549,7 @@ export function Dashboard() {
   // from a local flag, but the service's Nexus 2 detection ladder is a
   // heavier read - without this the dashboard would flash before
   // Nexus2WelcomeScreen pops in on top of it.
-  const { importOpen, conflictStepPending, lightingOnboardingOpen, showDashboard, gateOpened } = deriveOnboardingGates({
+  const { importOpen, conflictStepPending, lightingOnboardingOpen, showDashboard: onboardingShowDashboard, gateOpened } = deriveOnboardingGates({
     stickyReady: pillarsReady,
     liveReady: pillars !== null || serviceDown,
     importUndecided,
@@ -563,6 +567,7 @@ export function Dashboard() {
     lightingPending: lightingStatus === 'pending',
     lightingDismissed: lightingOnboardingDismissed,
   });
+  const showDashboard = assistMode ? true : onboardingShowDashboard;
   // A late server read must never open a gate over a dashboard that is already showing.
   if (gateOpened) gateEverOpened.current = true;
   // An import offer skipped because its pillar is off is consumed when the whole
@@ -580,12 +585,12 @@ export function Dashboard() {
   const serviceState = useServiceState(online, multiplex);
   const profilesHook = useProfiles(online);
   // No accounts without a credential, so the sync poll below stays off too.
-  const cloudAccounts = useCloudAccounts(online && OFFICIAL_BUILD, multiplex);
+  const cloudAccounts = useCloudAccounts(online && OFFICIAL_BUILD && !assistMode, multiplex);
   // Sync conflicts only exist while a cloud account is signed in; without this
   // gate the 25s poll in useSyncStatus would run forever on every install,
   // signed in or not. useCloudAccounts itself only fetches once per online
   // flip (no poll), so activeAccountId is a safe, non-polling presence signal.
-  const syncStatus = useSyncStatus(online && cloudAccounts.activeAccountId != null);
+  const syncStatus = useSyncStatus(online && !assistMode && cloudAccounts.activeAccountId != null);
   // A list computed for another account than the signed-in one is hidden until the refetch lands.
   const pendingAccountId = profilesHook.libraryDecisionAccountId ?? syncStatus.libraryDecisionAccountId;
   const libraryPending = pendingAccountId !== null;
@@ -761,7 +766,7 @@ export function Dashboard() {
   );
   // Reported only once the service is reachable and the last-page restore has
   // settled, so the first report is the page the user actually lands on.
-  usePageViewed(online && restoreSettled ? activeView : '');
+  usePageViewed(online && !assistMode && restoreSettled ? activeView : '');
 
   // Page name shown in the top-bar search pill. Portal sections use their
   // nav.section label; inside /system the active view resolves through the
@@ -851,7 +856,7 @@ export function Dashboard() {
     return () => window.clearTimeout(t);
   }, []);
   useEffect(() => {
-    if (!online) return;
+    if (!online || assistMode) return;
     let cancelled = false;
     const load = () => {
       void fetchPanelRemoteControlState().then(result => {
@@ -867,13 +872,13 @@ export function Dashboard() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [online]);
+  }, [online, assistMode]);
   // One-time boot greeting for the top search bar: fetches the service's
   // boot id once online and queues a greeting if this OS boot hasn't been
   // greeted yet (checkHelloGreetingOnce no-ops after its first call).
   useEffect(() => {
-    if (online) void checkHelloGreetingOnce();
-  }, [online]);
+    if (online && !assistMode) void checkHelloGreetingOnce();
+  }, [online, assistMode]);
   // Auto-collapse threshold. Stays above the OS-enforced min window
   // width (1000px - see MinClientWidth in nexus-overlay's DashboardWindow.cs)
   // so the sidebar still collapses before the user hits the hard floor;
@@ -992,6 +997,28 @@ export function Dashboard() {
   };
 
   const renderSystemView = () => {
+    if (assistMode) {
+      if (activeView && isMarketplaceType(activeView)) {
+        const id = marketplaceIdFromType(activeView) ?? activeView;
+        const name = getMarketplaceListing(id)?.name ?? id;
+        return (
+          <div data-testid="assist-sdk-placeholder">
+            <Notice tone="info" role="status">
+              {t('assist.dashboard.sdkAppDisabled', { name })}
+            </Notice>
+          </div>
+        );
+      }
+      if (!isAssistViewAllowed(activeView)) {
+        return (
+          <div data-testid="assist-route-blocked">
+            <Notice tone="info" role="status">
+              {t('assist.dashboard.routeUnavailable')}
+            </Notice>
+          </div>
+        );
+      }
+    }
     switch (activeView) {
       case 'dashboard':  return (
         <AppsView
@@ -1132,7 +1159,7 @@ export function Dashboard() {
     );
   }
 
-  if (isRemoteOrigin && status.state !== 'online') {
+  if (!assistMode && isRemoteOrigin && status.state !== 'online') {
     return status.state === 'checking'
       ? <div style={{ minHeight: '100dvh', background: 'var(--backdrop-base)' }} />
       : <ServiceGatePage state={status.state} page={heroForView(activeView)} />;
@@ -1158,7 +1185,7 @@ export function Dashboard() {
         <SystemAccentSync />
         <SidebarCollapsedSync onChange={restoreSidebarCollapsed} />
         <ResolvedThemeSync />
-        <OpenInAppBanner />
+        {assistMode ? <AssistBanner /> : <OpenInAppBanner />}
         {isWindowsAppShell() && <WindowResizeStrips />}
         {/* Dashboard chrome renders only once onboarding status is resolved
             (never on 'unknown') and only when neither onboarding gate is open -
@@ -1241,7 +1268,9 @@ export function Dashboard() {
         )}
         {/* First-run gate: server-authoritative (GET /onboarding), so a
             factory reset correctly reopens it. Sits above everything else
-            below, same root-modal tier. */}
+            below, same root-modal tier. Never shown in assist mode. */}
+        {!assistMode && (
+        <>
         <WelcomeScreen
           open={welcomeOpen}
           platform={status.ping?.platform ?? ''}
@@ -1388,6 +1417,8 @@ export function Dashboard() {
         />
         {channelSwitchTarget && (
           <ChannelSwitchModal open channel={channelSwitchTarget} onClose={() => setChannelSwitchTarget(null)} />
+        )}
+        </>
         )}
       </div>
       </PageChromeProvider>

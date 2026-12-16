@@ -10,6 +10,8 @@
 // preserving `MessagePort` (@quilted/threads UI), `OffscreenCanvas`, and
 // `ArrayBuffer` transfers.
 
+import { isAssistMode } from '../api/assistTransport';
+
 export const SANDBOX_IFRAME_PATH = '/sandbox.html';
 
 export interface SandboxErrorEvent {
@@ -46,6 +48,9 @@ export function getRegisteredBlob(url: string): Blob | undefined {
 }
 
 export async function resolveModuleBlob(url: string): Promise<Blob> {
+  if (isAssistMode()) {
+    throw new Error('SDK app workers are disabled in assist mode');
+  }
   const cached = blobUrlRegistry.get(url);
   if (cached) return cached;
   const res = await fetch(url);
@@ -54,6 +59,9 @@ export async function resolveModuleBlob(url: string): Promise<Blob> {
 }
 
 export function createSandboxWorker(opts: CreateSandboxWorkerOptions): SandboxWorker {
+  if (isAssistMode()) {
+    throw new Error('SDK app workers are disabled in assist mode');
+  }
   const messageListeners: Array<(ev: MessageEvent) => void> = [];
   const errorListeners: Array<(ev: SandboxErrorEvent) => void> = [];
   const channel = new MessageChannel();

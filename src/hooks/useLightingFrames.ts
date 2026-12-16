@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { lightingOutputUrl } from '../api/lighting';
+import { isAssistMode } from '../api/assistTransport';
 import { publishLedFrame, clearLedFrame } from '../lib/ledFrameStore';
 
 export interface LightingFrameState {
@@ -18,7 +19,7 @@ export function useLightingFrames(enabled = true): LightingFrameState {
     // Gated off (e.g. when connected via relay - the binary output stream is
     // too much bandwidth to forward). Stay on the empty state so consumers fall
     // back to a static preview.
-    if (!enabled) { setState(EMPTY); clearLedFrame(); return undefined; }
+    if (!enabled || isAssistMode()) { setState(EMPTY); clearLedFrame(); return undefined; }
     let cancelled = false;
     let socket: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;

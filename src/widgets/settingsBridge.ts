@@ -3,6 +3,7 @@
 // subscribers (the Tier 2 worker host and the in-host settings form).
 
 import { fetchService, loopbackFetchInit, resolveHttp } from '../api/service';
+import { isAssistMode } from '../api/assistTransport';
 import { getToken, handleUnauthorized } from '../api/auth';
 
 export interface WidgetSettingsDocument {
@@ -119,6 +120,7 @@ export class WidgetSettingsBridge {
   }
 
   async patch(patch: WidgetSettingsPatch): Promise<Record<string, unknown>> {
+    if (isAssistMode()) return this.values;
     const token = await getToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;

@@ -10,6 +10,7 @@ import { Card } from '../../common/Card/Card';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { useToast } from '../../common/Toast/Toast';
 import { cancelMemoryTest, scheduleMemoryTest, type DiagnosticsFetchOptions, type DiagnosticsMemoryResponse } from '../../../api/diagnostics';
+import { isAssistMode } from '../../../api/assistTransport';
 import { NotAvailableNote, SectionLoadError } from './DiagnosticsSectionStates';
 import { formatBytes, relativeTimeLabel, resolveSectionState, UNAVAILABLE } from './diagnosticsHelpers';
 import styles from './DiagnosticsView.module.scss';
@@ -96,20 +97,22 @@ export function MemorySection({ data, loading, error, onRefresh }: MemorySection
             <span>{t('diagnostics.memory.lastTest')}: {lastTestLabel}</span>
           </div>
 
-          <div className={styles.testActions}>
-            {data.testScheduled ? (
-              <>
-                <Badge label={t('diagnostics.memory.testScheduled')} color="var(--warn)" />
-                <Button tone="ghost" size="sm" loading={busy} onClick={() => setCancelConfirmOpen(true)}>
-                  {t('diagnostics.memory.cancelTest')}
+          {!isAssistMode() && (
+            <div className={styles.testActions}>
+              {data.testScheduled ? (
+                <>
+                  <Badge label={t('diagnostics.memory.testScheduled')} color="var(--warn)" />
+                  <Button tone="ghost" size="sm" loading={busy} onClick={() => setCancelConfirmOpen(true)}>
+                    {t('diagnostics.memory.cancelTest')}
+                  </Button>
+                </>
+              ) : (
+                <Button tone="neutral" size="sm" loading={busy} onClick={() => setConfirmOpen(true)}>
+                  {t('diagnostics.memory.runTest')}
                 </Button>
-              </>
-            ) : (
-              <Button tone="neutral" size="sm" loading={busy} onClick={() => setConfirmOpen(true)}>
-                {t('diagnostics.memory.runTest')}
-              </Button>
-            )}
-          </div>
+              )}
+            </div>
+          )}
         </Card>
       )}
 

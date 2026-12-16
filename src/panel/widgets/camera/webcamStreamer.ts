@@ -7,6 +7,7 @@
 // its effects (REST + socket) as injectable deps for tests.
 
 import { resolveAuthWs } from '../../../api/service';
+import { isAssistMode } from '../../../api/assistTransport';
 import { startWebcam, stopWebcam, WEBCAM_STREAM_PATH, type WebcamCodec } from '../../../api/webcam';
 import { packFrame, WIRE_CODEC_H264, WIRE_CODEC_MJPEG, type WireCodec } from './webcamProtocol';
 
@@ -211,6 +212,7 @@ function defaultDeps(): WebcamStreamerDeps {
     arm: async (width, height, codec) => (await startWebcam(width, height, codec)) !== null,
     disarm: () => stopWebcam(),
     connect: async () => {
+      if (isAssistMode()) throw new Error('Webcam stream is disabled in assist mode');
       const ws = new WebSocket(await resolveAuthWs(WEBCAM_STREAM_PATH));
       ws.binaryType = 'arraybuffer';
       return ws;

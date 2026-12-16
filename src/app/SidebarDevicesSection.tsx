@@ -17,6 +17,7 @@ import { DEV_TOOLS } from '../lib/devTools';
 import { setSimulatedPanelConnected } from '../lib/panelSimulation';
 import { setTryxSimulated } from '../lib/tryxSimulation';
 import { useTranslation } from '../lib/i18n';
+import { isAssistMode, isAssistViewOnly } from '../api/assistTransport';
 import { useDisplayTopology } from '../hooks/useDisplayTopology';
 import { displayListNumber } from '../components/views/DisplaysView/monitorMapLayout';
 import { canHideFromSidebar, isListedInSidebar } from '../lib/sidebarVisibility';
@@ -54,7 +55,7 @@ interface SidebarDevicesSectionProps {
   onHeaderClick: () => void;
   headerActive: boolean;
   // The row's update glyph opens the Devices > Firmware Updates tab.
-  onOpenFirmware: () => void;
+  onOpenFirmware?: () => void;
 }
 
 export function SidebarDevicesSection({
@@ -67,10 +68,12 @@ export function SidebarDevicesSection({
   onOpenFirmware,
 }: SidebarDevicesSectionProps) {
   const { t } = useTranslation();
+  const assistMode = isAssistMode();
+  const assistViewOnly = isAssistViewOnly();
   const { push } = useToastSafe();
   const { hidden: hiddenDevices, setHidden } = useSidebarHiddenDevices();
   const { unified, controlDevice } = useUnifiedDevices(serviceOnline);
-  const firmwareUpdates = useFirmwareUpdates(serviceOnline);
+  const firmwareUpdates = useFirmwareUpdates(serviceOnline && !assistMode);
   const hasDisplayPanel = unified.some(d => d.kind === 'panel' && d.panelDevice?.displayId);
   const { topology } = useDisplayTopology(serviceOnline && hasDisplayPanel);
   const controlGuard = useConflictGuardedEnable();
@@ -85,7 +88,7 @@ export function SidebarDevicesSection({
   // goes through the handler control API. Undefined when neither applies, so
   // the menu omits the item rather than offering a dead click.
   const nexusControlToggleFor = useCallback((device: UnifiedDevice): (() => void) | undefined => {
-    if (!device.supportsNexusControl || device.requiresBeta) return undefined;
+    if (assistViewOnly || !device.supportsNexusControl || device.requiresBeta) return undefined;
     const next = !device.nexusControlEnabled;
     const displayId = device.kind === 'panel' ? device.panelDevice?.displayId : undefined;
     if (displayId) {
@@ -99,7 +102,7 @@ export function SidebarDevicesSection({
     if (!curatedId) return undefined;
     const apply = () => void controlDevice(curatedId, next);
     return next ? () => void requestEnable(device, apply) : apply;
-  }, [controlDevice, push, requestEnable, t]);
+  }, [assistViewOnly, controlDevice, push, requestEnable, t]);
 
   // Alphabetical by brand, then label (see sidebarSortName), key breaking ties,
   // so a disconnect never moves a row. Only navigable devices (those with their own
@@ -239,7 +242,7 @@ export function SidebarDevicesSection({
                     </HoverTooltip>
                   )}
                   {device.warning && !controlOff && <DeviceWarningIcon code={device.warning} />}
-                  {!isSimulated && !controlOff && device.curatedId && firmwareUpdates.has(device.curatedId) && <DeviceUpdateIcon onActivate={onOpenFirmware} />}
+                  {!assistMode && onOpenFirmware && !isSimulated && !controlOff && device.curatedId && firmwareUpdates.has(device.curatedId) && <DeviceUpdateIcon onActivate={onOpenFirmware} />}
                   {controlOff && <NexusControlOffIcon className={styles.controlOff} />}
                 </>
               )}

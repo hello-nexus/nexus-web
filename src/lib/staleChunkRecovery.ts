@@ -103,7 +103,10 @@ function worst(results: ProbeResult[]): ProbeResult {
   return results.includes('missing') ? 'missing' : results.includes('unreachable') ? 'unreachable' : 'ok';
 }
 
+import { isAssistMode } from '../api/assistTransport';
+
 async function headStatus(path: string, signal: AbortSignal): Promise<ProbeResult> {
+  if (isAssistMode()) return 'unreachable';
   try {
     const r = await fetch(path, { method: 'HEAD', cache: 'no-store', signal });
     if (r.ok) return 'ok';
@@ -166,7 +169,7 @@ export function liveRecoverDeps(): RecoverDeps {
       try { sessionStorage.setItem(SAME_STAMP_KEY, String(at)); return true; } catch { return false; }
     },
     entryOk: async (signal) => {
-      if (!loaded) return 'unreachable';
+      if (isAssistMode() || !loaded) return 'unreachable';
       try {
         const res = await fetch('/index.html', { cache: 'no-store', signal });
         if (!res.ok) return res.status >= 500 ? 'unreachable' : 'missing';

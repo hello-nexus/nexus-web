@@ -13,6 +13,7 @@ import { MonitoringTab } from './MonitoringTab';
 import { PrivacyTab } from './PrivacyTab';
 import { HotkeysTab } from './HotkeysTab';
 import type { DeckEditorTarget } from '../../../panel/widgets/deck/deckOpenEditorNav';
+import { isAssistMode, isAssistViewOnly } from '../../../api/assistTransport';
 import styles from './SettingsView.module.scss';
 
 interface SettingsViewProps {
@@ -116,11 +117,18 @@ export function SettingsView({ serviceOnline, connectionState, platform, tab: ur
   }), [ui]);
 
   const updateGeneral = useCallback((patch: Partial<NexusSettings['general']>) => {
+    if (isAssistViewOnly()) return;
     updateUi(patch);
   }, [updateUi]);
 
-  const tab: SettingsTabKey = urlTab && isValidTab(urlTab) ? urlTab : 'general';
-  const tabs = useMemo(() => TAB_DEFS.map(d => ({ key: d.key, label: t(d.labelKey), icon: d.icon })), [t]);
+  const assistMode = isAssistMode();
+  const visibleDefs = useMemo(
+    () => (assistMode ? TAB_DEFS.filter(d => d.key !== 'hotkeys' && d.key !== 'privacy') : TAB_DEFS),
+    [assistMode],
+  );
+  const rawTab: SettingsTabKey = urlTab && isValidTab(urlTab) ? urlTab : 'general';
+  const tab: SettingsTabKey = visibleDefs.some(d => d.key === rawTab) ? rawTab : 'general';
+  const tabs = useMemo(() => visibleDefs.map(d => ({ key: d.key, label: t(d.labelKey), icon: d.icon })), [t, visibleDefs]);
 
   // When the local service isn't detected, show the ServiceRequired overlay
   // instead of controls that can't persist. The tab strip still renders

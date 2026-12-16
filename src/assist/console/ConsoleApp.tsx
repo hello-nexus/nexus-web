@@ -27,6 +27,11 @@ import {
 import type { RelayWebSocketFactory } from './supportRelayClient';
 import type { AssistDashboardTransport } from './supportRestClient';
 import { SupportSession, type SupportSessionSnapshot } from './supportSession';
+import {
+  createLocalAssistDashboardLoader,
+  type AssistDashboardLoader,
+  type AssistDashboardMountHandle,
+} from './assistDashboardLoader';
 import styles from '../rep/RepApp.module.scss';
 
 export interface ConsoleBootstrapConfig {
@@ -42,6 +47,7 @@ export interface ConsoleAppProps {
   watermarkStore?: DirectoryWatermarkStore;
   fetchImpl?: typeof fetch;
   webSocketFactory?: RelayWebSocketFactory;
+  dashboardLoader?: AssistDashboardLoader;
   onReadyForTunnel?: AssistTunnelStarter;
   onSessionActive?: (transport: AssistDashboardTransport) => void;
 }
@@ -62,6 +68,7 @@ export function ConsoleApp({
   watermarkStore,
   fetchImpl = fetch,
   webSocketFactory,
+  dashboardLoader,
   onReadyForTunnel,
   onSessionActive,
 }: ConsoleAppProps) {
@@ -70,6 +77,10 @@ export function ConsoleApp({
   const store = useMemo(
     () => watermarkStore ?? createConsoleDirectoryWatermarkStore(),
     [watermarkStore],
+  );
+  const loader = useMemo(
+    () => dashboardLoader ?? createLocalAssistDashboardLoader(),
+    [dashboardLoader],
   );
   const pollIntervalMs = Math.max(1000, config.pollIntervalMs ?? 1500);
 
@@ -87,13 +98,23 @@ export function ConsoleApp({
   const [secretDigits, setSecretDigits] = useState('');
   const [submittingCode, setSubmittingCode] = useState(false);
   const [sessionSnap, setSessionSnap] = useState<SupportSessionSnapshot | null>(null);
+  const [activeTransport, setActiveTransport] = useState<AssistDashboardTransport | null>(null);
+  const [dashboardMounted, setDashboardMounted] = useState(false);
 
   const kConRef = useRef<ConsoleKeyHandle | null>(null);
   const directoryRef = useRef<VerifiedBrandDirectory | null>(null);
   const pollChallengeRef = useRef<string | null>(null);
   const sessionRef = useRef<SupportSession | null>(null);
+  const dashboardContainerRef = useRef<HTMLDivElement | null>(null);
+  const mountedDashboardRef = useRef<AssistDashboardMountHandle | null>(null);
   const endingSessionRef = useRef(false);
   const cancelledRef = useRef(false);
+
+  const unmountDashboard = useCallback(() => {
+    mountedDashboardRef.current?.unmount();
+    mountedDashboardRef.current = null;
+    setDashboardMounted(false);
+  }, []);
 
   const disposeConsoleKey = useCallback(() => {
     kConRef.current?.dispose();
@@ -110,6 +131,8 @@ export function ConsoleApp({
     setHandoff(null);
     setSecretDigits('');
     setSessionSnap(null);
+    setActiveTransport(null);
+    unmountDashboard();
     sessionRef.current?.teardown('restarted');
     sessionRef.current = null;
     disposeConsoleKey();
@@ -167,11 +190,13 @@ export function ConsoleApp({
     fetchImpl,
     store,
     t,
+    unmountDashboard,
   ]);
 
   useEffect(() => {
     void startBootstrap();
     const handlePageHide = () => {
+      unmountDashboard();
       sessionRef.current?.teardown('tab_closed');
       sessionRef.current = null;
       disposeConsoleKey();
@@ -180,11 +205,12 @@ export function ConsoleApp({
     return () => {
       cancelledRef.current = true;
       window.removeEventListener('pagehide', handlePageHide);
+      unmountDashboard();
       sessionRef.current?.teardown('unmounted');
       sessionRef.current = null;
       disposeConsoleKey();
     };
-  }, [disposeConsoleKey, startBootstrap]);
+  }, [disposeConsoleKey, startBootstrap, unmountDashboard]);
 
   // Poll bind status at >= 1s intervals until ready, then redeem and verify.
   useEffect(() => {
@@ -340,6 +366,8 @@ export function ConsoleApp({
                 setPhase('code_entry');
               } else if (snap.state === 'ENDED') {
                 if (snap.lastError) setError(snap.lastError);
+                unmountDashboard();
+                setActiveTransport(null);
                 if (!endingSessionRef.current) {
                   disposeConsoleKey();
                 }
@@ -348,6 +376,7 @@ export function ConsoleApp({
               }
             },
             onActive: (transport) => {
+              setActiveTransport(transport);
               onSessionActive?.(transport);
             },
           });
@@ -365,11 +394,13 @@ export function ConsoleApp({
     }
   };
 
-  const handleEndSession = async () => {
+  const handleEndSession = useCallback(async () => {
     if (!handoff) return;
     setError(null);
     setSubmittingCode(true);
     endingSessionRef.current = true;
+    unmountDashboard();
+    setActiveTransport(null);
     try {
       if (sessionRef.current) {
         await sessionRef.current.endSession('rep_end');
@@ -388,10 +419,63 @@ export function ConsoleApp({
       disposeConsoleKey();
       setSubmittingCode(false);
     }
-  };
+  }, [disposeConsoleKey, handoff, t, unmountDashboard]);
+
+  // Mount the separate assist-mode dashboard entry once the sealed session
+  // reaches ACTIVE_CONNECTED and tear it down when the session ends.
+  useEffect(() => {
+    if (!activeTransport || !handoff) return;
+    const container = dashboardContainerRef.current;
+    if (!container) return;
+    let cancelled = false;
+
+    const mountDashboard = async () => {
+      try {
+        const mod = await loader.load({
+          webCommit: activeTransport.webCommit,
+          bundleIntegrityDigest: activeTransport.bundleIntegrityDigest,
+        });
+        if (cancelled) return;
+        const handle = mod.mount(container, activeTransport, {
+          sessionId: activeTransport.sessionId,
+          brandId: activeTransport.brandId,
+          brandName: activeTransport.brandName,
+          reportedManufacturer: handoff.reportedManufacturer,
+          reportedModel: handoff.reportedModel,
+          proofLevel: handoff.proofLevel,
+          webCommit: activeTransport.webCommit,
+          serviceVersion: '',
+          onEndSession: handleEndSession,
+        });
+        if (cancelled) {
+          handle.unmount();
+          return;
+        }
+        mountedDashboardRef.current = handle;
+        setDashboardMounted(true);
+      } catch (err) {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : t('assist.console.errorGeneric'));
+      }
+    };
+
+    void mountDashboard();
+    return () => {
+      cancelled = true;
+      unmountDashboard();
+    };
+  }, [activeTransport, handleEndSession, handoff, loader, t, unmountDashboard]);
 
   return (
-    <main className={styles.shell}>
+    <>
+      {activeTransport && (
+        <div
+          ref={dashboardContainerRef}
+          data-testid="console-dashboard-host"
+          style={dashboardMounted ? { position: 'fixed', inset: 0, zIndex: 20 } : undefined}
+        />
+      )}
+      <main className={styles.shell} hidden={dashboardMounted}>
       <div className={styles.container}>
         <header className={styles.header}>
           <div className={styles.headerTitle}>
@@ -568,5 +652,6 @@ export function ConsoleApp({
         )}
       </div>
     </main>
+    </>
   );
 }

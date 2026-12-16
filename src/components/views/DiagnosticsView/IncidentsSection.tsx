@@ -18,6 +18,7 @@ import {
   type DiagnosticsIncidentSeverity,
   type DiagnosticsIncidentsResponse,
 } from '../../../api/diagnostics';
+import { isAssistMode } from '../../../api/assistTransport';
 import { NotAvailableNote, SectionLoadError } from './DiagnosticsSectionStates';
 import { incidentAppFaultLine, incidentSeverityColor, incidentSourceLabelKey, relativeTimeLabel, resolveSectionState } from './diagnosticsHelpers';
 import {
@@ -194,7 +195,7 @@ export function IncidentsSection({
             )}
           />
 
-          {platform === 'windows' && (
+          {platform === 'windows' && !isAssistMode() && (
             <div className={styles.incidentsActions}>
               <Button
                 tone="ghost" size="sm" icon={<ExternalLink size={13} />} loading={openingViewer}

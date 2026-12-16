@@ -9,6 +9,7 @@ import type { TabDef } from '../../common/Tabs/Tabs';
 import { useTranslation } from '../../../lib/i18n';
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
 import { useCloudAccounts } from '../../../hooks/useCloudAccounts';
+import { isAssistMode } from '../../../api/assistTransport';
 import { ProfilesTab } from './ProfilesTab';
 import { CloudProfilesSection } from './CloudProfilesSection';
 import { LibraryDecisionPending } from './LibraryDecisionPending';
@@ -33,7 +34,9 @@ const TAB_KEYS: readonly string[] = OFFICIAL_BUILD ? ['local', 'cloud'] : ['loca
 // chrome so it reads identically to the rest of /system.
 export function ProfilesView({ serviceOnline, connectionState, profiles, tab, onTabChange }: ProfilesViewProps) {
   const { t } = useTranslation();
-  const active = tab && TAB_KEYS.includes(tab) ? tab : 'local';
+  const assistMode = isAssistMode();
+  const showCloudTab = OFFICIAL_BUILD && !assistMode;
+  const active = !assistMode && tab && TAB_KEYS.includes(tab) ? tab : 'local';
   // Bumped by the tab's own refresh control; CloudProfilesSection reloads the
   // library when it changes. The cloud list is fetched, not pushed, so there
   // has to be a way to re-read it without leaving the page.
@@ -41,7 +44,7 @@ export function ProfilesView({ serviceOnline, connectionState, profiles, tab, on
   const [cloudLoading, setCloudLoading] = useState(false);
   // The refresh control is meaningless signed out: there is no library to
   // re-read, only the sign-in prompt.
-  const accounts = useCloudAccounts(OFFICIAL_BUILD);
+  const accounts = useCloudAccounts(showCloudTab);
   const showRefresh = active === 'cloud' && accounts.activeAccountId !== null;
   const tabs: TabDef[] = useMemo(() => [
     { key: 'local', label: t('profile.tab.local'), icon: <UserRound size={14} /> },
@@ -81,9 +84,9 @@ export function ProfilesView({ serviceOnline, connectionState, profiles, tab, on
 
   return (
     <div className={styles.settings}>
-      <ViewHeader title={t('profile.manageTitle')} tabs={OFFICIAL_BUILD ? tabs : undefined} activeTab={active} onTabChange={onTabChange} />
+      <ViewHeader title={t('profile.manageTitle')} tabs={showCloudTab ? tabs : undefined} activeTab={active} onTabChange={onTabChange} />
       <div className={`${styles.tabContent} pageBody`}>
-        {OFFICIAL_BUILD && active === 'cloud'
+        {showCloudTab && active === 'cloud'
           ? <CloudProfilesSection profiles={profiles} reloadToken={cloudReload} onLoadingChange={setCloudLoading} />
           : profiles.libraryDecisionAccountId != null
             ? <LibraryDecisionPending accountId={profiles.libraryDecisionAccountId} onResolved={() => { void profiles.refresh(); }} onRetry={() => { void profiles.refresh(); }} />

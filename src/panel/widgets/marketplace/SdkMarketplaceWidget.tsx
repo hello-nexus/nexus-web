@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMultiplex, useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { useTranslation } from '../../../lib/i18n';
 import { postService } from '../../../api/service';
+import { isAssistMode } from '../../../api/assistTransport';
 import { createAppDispatch } from '../../../sandbox/appDispatch';
 import { useToastSafe } from '../../../components/common/Toast/Toast';
 import { WidgetSettingsBridge, appSettingsTopic } from '../../../widgets/settingsBridge';
@@ -49,29 +50,30 @@ export interface SdkMarketplaceWidgetProps {
 
 export function SdkMarketplaceWidget({ listing, instanceId, sandboxSurface, size, surface, deviceTouch, onEnterImmersive }: SdkMarketplaceWidgetProps) {
   const { t } = useTranslation();
+  const assistMode = isAssistMode();
   const preview = usePanelPreview();
   const displayBound = usePanelDisplayBound();
-  const { entryUrl, failed: bundleFailed } = useSdkBundle(listing.id);
+  const { entryUrl, failed: bundleFailed } = useSdkBundle(assistMode ? '' : listing.id);
   const { runtimeUrl, failed: runtimeFailed } = useSdkRuntime();
   const failed = bundleFailed || runtimeFailed;
   const [opaque, setOpaque] = useState(false);
-  useReportOpaque(instanceId, opaque && !failed);
+  useReportOpaque(instanceId, opaque && !failed && !assistMode);
 
   // Per-instance settings via the shared settings bridge. Preview skips the
   // bridge entirely - get() fire-and-forgets a network load on first call.
   const settingsBridge = useMemo(() => WidgetSettingsBridge.for(instanceId), [instanceId]);
-  const [settings, setSettings] = useState<Record<string, unknown>>(() => (preview ? {} : settingsBridge.get()));
+  const [settings, setSettings] = useState<Record<string, unknown>>(() => (preview || assistMode ? {} : settingsBridge.get()));
   useEffect(() => {
-    if (preview) return;
+    if (preview || assistMode) return;
     const release = settingsBridge.retain();
     const unsub = settingsBridge.onChange((v) => setSettings({ ...v }));
     settingsBridge.load().catch(() => { /* the next reconnect or broadcast retries */ });
     return () => { unsub(); release(); };
-  }, [settingsBridge, preview]);
+  }, [settingsBridge, preview, assistMode]);
 
   // Cross-device: the service broadcasts the full settings doc after each write. An older service never
   // sends the topic, so this stays inert. apply() skips equal docs, so a local save plus its echo is one update.
-  useTopicCallback(appSettingsTopic(instanceId), !preview, (raw) => {
+  useTopicCallback(appSettingsTopic(instanceId), !preview && !assistMode, (raw) => {
     const frame = raw as { values?: unknown; revision?: unknown } | null;
     const values = frame?.values;
     if (values && typeof values === 'object' && !Array.isArray(values)) {
@@ -82,19 +84,19 @@ export function SdkMarketplaceWidget({ listing, instanceId, sandboxSurface, size
   const connected = useMultiplex()?.connected ?? false;
   const wasConnected = useRef(connected);
   useEffect(() => {
-    if (!preview && connected && !wasConnected.current) settingsBridge.load().catch(() => { /* next reconnect retries */ });
+    if (!preview && !assistMode && connected && !wasConnected.current) settingsBridge.load().catch(() => { /* next reconnect retries */ });
     wasConnected.current = connected;
-  }, [connected, settingsBridge, preview]);
+  }, [connected, settingsBridge, preview, assistMode]);
 
   // Tells the service the app is running, on mount and hourly while mounted so a kiosk widget that stays up
   // across midnight counts each UTC day. The settings editor deliberately does not do this.
   useEffect(() => {
-    if (preview) return;
+    if (preview || assistMode) return;
     const ping = () => { postService<unknown>(`/apps-api/instance/${encodeURIComponent(instanceId)}/used`, {}).catch(() => {}); };
     ping();
     const timer = setInterval(ping, USED_PING_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [instanceId, preview]);
+  }, [instanceId, preview, assistMode]);
 
   const netFetch = useMemo(() => listing.capabilities['net.fetch'] ?? [], [listing]);
   const sensorsRead = useMemo(() => listing.capabilities['sensors.read'] ?? [], [listing]);
@@ -126,6 +128,13 @@ export function SdkMarketplaceWidget({ listing, instanceId, sandboxSurface, size
     [listing.id, dispatchAllow, push, t],
   );
 
+  if (assistMode) {
+    return (
+      <div className={styles.empty} data-testid="assist-sdk-placeholder">
+        {t('assist.dashboard.sdkAppDisabled', { name: listing.name })}
+      </div>
+    );
+  }
   if (failed) return <div className={styles.empty}>{t('marketplace.failedToLoad', { name: listing.name })}</div>;
   if (!entryUrl || !runtimeUrl) return <div className={styles.empty}>{t('marketplace.loading', { name: listing.name })}</div>;
 

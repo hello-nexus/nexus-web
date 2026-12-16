@@ -28,6 +28,7 @@ import type { ConnectionState } from '../hooks/useServiceStatus';
 import type { UseProfilesResult } from '../hooks/useProfiles';
 import type { UseCloudAccountsResult } from '../hooks/useCloudAccounts';
 import type { Preferences } from '../api/profiles';
+import { isAssistMode } from '../api/assistTransport';
 import styles from './TopBar.module.scss';
 
 interface TopBarProps {
@@ -95,6 +96,7 @@ function TopBarMenu({ onNavigateSettings, onNavigateTools, onOpenAbout, onOpenUp
   onOpenUpdate: () => void;
 }) {
   const { t } = useTranslation();
+  const assistMode = isAssistMode();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useClickOutside(ref, () => setOpen(false), open);
@@ -121,23 +123,25 @@ function TopBarMenu({ onNavigateSettings, onNavigateTools, onOpenAbout, onOpenUp
             onClick={() => { close(); onNavigateSettings(); }}>
             <Settings size={14} /> {t('nav.settings')}
           </button>
-          {OFFICIAL_BUILD && (
+          {OFFICIAL_BUILD && !assistMode && (
             <button type="button" className={styles.menuItem} role="menuitem"
               onClick={() => { close(); onOpenUpdate(); }}>
               <RefreshCw size={14} /> {t('update.menu.check')}
             </button>
           )}
-          {DEV_TOOLS && (
+          {DEV_TOOLS && !assistMode && (
             <button type="button" className={styles.menuItem} role="menuitem"
               onClick={() => { close(); onNavigateTools(); }}>
               <FlaskConical size={14} /> {t('settings.tab.tools')}
             </button>
           )}
-          <a className={styles.menuItem} role="menuitem"
-            href={DISCORD_INVITE_URL} target="_blank" rel="noopener noreferrer"
-            onClick={close}>
-            <DiscordGlyph size={14} /> {t('nav.discord')}
-          </a>
+          {!assistMode && (
+            <a className={styles.menuItem} role="menuitem"
+              href={DISCORD_INVITE_URL} target="_blank" rel="noopener noreferrer"
+              onClick={close}>
+              <DiscordGlyph size={14} /> {t('nav.discord')}
+            </a>
+          )}
           <button type="button" className={styles.menuItem} role="menuitem"
             onClick={() => { close(); onOpenAbout(); }}>
             <Info size={14} /> {t('nav.about')}
@@ -180,6 +184,7 @@ export function TopBar({
   onToggleFullscreen,
 }: TopBarProps) {
   const { t } = useTranslation();
+  const assistMode = isAssistMode();
   const [aboutOpen, setAboutOpen] = useState(false);
   const palette = useCommandPaletteOptional();
   // Search's About entry opens the modal this bar owns.
@@ -259,7 +264,7 @@ export function TopBar({
         {/* Boundaried on its own: the chip measures live layout, and TopBar
             sits outside Dashboard's boundary, so an error here would blank
             the whole window rather than one control. */}
-        {!fullscreen && (
+        {!fullscreen && !assistMode && (
           <ErrorBoundary>
             <FocusChip online={online} />
           </ErrorBoundary>
@@ -330,11 +335,11 @@ export function TopBar({
             All hidden in Focus mode along with the rest of this cluster - only
             the window controls (below) survive it. */}
         {!fullscreen && <ConflictStatusSlot serviceOnline={online} />}
-        {!fullscreen && OFFICIAL_BUILD && <UpdateStatusSlot serviceOnline={online} onOpen={onOpenUpdate} onInstall={onInstall} />}
+        {!fullscreen && OFFICIAL_BUILD && !assistMode && <UpdateStatusSlot serviceOnline={online} onOpen={onOpenUpdate} onInstall={onInstall} />}
         {!fullscreen && (
           <TopBarMenu onNavigateSettings={onNavigateSettings} onNavigateTools={onNavigateTools} onOpenAbout={() => setAboutOpen(true)} onOpenUpdate={onOpenUpdate} />
         )}
-        {!fullscreen && (
+        {!fullscreen && !assistMode && (
           <div className={styles.profileSlot}>
             {online ? (
               <ConnectedProfileSlot connectEpoch={connectEpoch}>

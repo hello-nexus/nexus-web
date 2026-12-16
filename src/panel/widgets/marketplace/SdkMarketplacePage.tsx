@@ -7,6 +7,7 @@
 import { useEffect, useMemo } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { postService } from '../../../api/service';
+import { isAssistMode } from '../../../api/assistTransport';
 import { createAppDispatch } from '../../../sandbox/appDispatch';
 import { useToastSafe } from '../../../components/common/Toast/Toast';
 import { DEV_TOOLS } from '../../../lib/devTools';
@@ -22,9 +23,10 @@ export interface SdkMarketplacePageProps {
 
 export function SdkMarketplacePage({ type }: SdkMarketplacePageProps) {
   const { t } = useTranslation();
+  const assistMode = isAssistMode();
   const id = marketplaceIdFromType(type) ?? '';
   const listing = getMarketplaceListing(id);
-  const { entryUrl, failed: bundleFailed } = useSdkBundle(id);
+  const { entryUrl, failed: bundleFailed } = useSdkBundle(assistMode ? '' : id);
   const { runtimeUrl, failed: runtimeFailed } = useSdkRuntime();
   const failed = bundleFailed || runtimeFailed;
 
@@ -35,16 +37,16 @@ export function SdkMarketplacePage({ type }: SdkMarketplacePageProps) {
   const audio = !!listing?.capabilities.audio;
   // One product-telemetry page view per open; the service drops it when the user opted out.
   useEffect(() => {
-    if (id) postService<unknown>(`/apps-api/page-opened/${encodeURIComponent(id)}`, {}).catch(() => {});
-  }, [id]);
+    if (!assistMode && id) postService<unknown>(`/apps-api/page-opened/${encodeURIComponent(id)}`, {}).catch(() => {});
+  }, [assistMode, id]);
   // Dev-tools builds also report how long the page stayed open, on unmount or app change.
   useEffect(() => {
-    if (!DEV_TOOLS || !id) return;
+    if (assistMode || !DEV_TOOLS || !id) return;
     const openedAt = performance.now();
     return () => {
       postService<unknown>(`/apps-api/page-closed/${encodeURIComponent(id)}`, { durationMs: Math.round(performance.now() - openedAt) }).catch(() => {});
     };
-  }, [id]);
+  }, [assistMode, id]);
   const { push } = useToastSafe();
   const dispatchAllow = listing?.capabilities.dispatch;
   const onDispatch = useMemo(
@@ -55,6 +57,14 @@ export function SdkMarketplacePage({ type }: SdkMarketplacePageProps) {
     }),
     [id, dispatchAllow, push, t],
   );
+
+  if (assistMode) {
+    return (
+      <div className={styles.empty} data-testid="assist-sdk-placeholder">
+        {t('assist.dashboard.sdkAppDisabled', { name: listing?.name ?? id })}
+      </div>
+    );
+  }
 
   if (!listing) return null;
 

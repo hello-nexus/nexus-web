@@ -1,4 +1,5 @@
 import type { DetectedOS } from './platform';
+import { isAssistMode } from '../api/assistTransport';
 
 // Canonical per-OS installer URLs. server.js resolves each to the newest
 // downloadable release's asset via the GitHub API (latest stable, or the
@@ -27,6 +28,7 @@ export interface DownloadManifest {
 // and it always agrees with what the /download/<os> redirect delivers. Returns
 // null on any failure so callers render the button without a caption.
 export async function fetchDownloadManifest(signal?: AbortSignal): Promise<DownloadManifest | null> {
+  if (isAssistMode()) return null;
   try {
     const res = await fetch('/download/manifest', { signal });
     if (!res.ok) return null;

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { screenPreviewUrl } from '../../../../api/lighting';
 import { isTunnelActive } from '../../../../api/service';
+import { isAssistMode } from '../../../../api/assistTransport';
 import { parseFrame } from '../../../../hooks/useLightingFrames';
 import { paintLedFrame } from '../../../../lib/ledFrame';
 import styles from '../LightingPage.module.scss';
@@ -26,7 +27,7 @@ export function MirrorBackdrop() {
 
   useEffect(() => {
     // A sealed tunnel would carry this unsealed, token-in-URL stream.
-    if (isTunnelActive()) return undefined;
+    if (isAssistMode() || isTunnelActive()) return undefined;
     // Black until the first capture frame, so the global mode's animation never shows through.
     if (canvasRef.current) paintLedFrame(canvasRef.current, null, 0, 0);
     let disposed = false;

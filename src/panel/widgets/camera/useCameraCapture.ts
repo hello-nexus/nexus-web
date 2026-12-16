@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { startWebcam, stopWebcam, WEBCAM_STREAM_PATH, type WebcamCodec } from '../../../api/webcam';
 import { resolveAuthWs } from '../../../api/service';
+import { isAssistMode } from '../../../api/assistTransport';
 import { cameraConfigKey, RESOLUTION_DIMS, type CameraConfig } from './cameraConfig';
 import { createWebcamStreamer, type WebcamStreamer } from './webcamStreamer';
 
@@ -269,6 +270,7 @@ async function startSession(config: CameraConfig): Promise<void> {
     },
     disarm: () => stopWebcam(),
     connect: async () => {
+      if (isAssistMode()) throw new Error('Webcam stream is disabled in assist mode');
       const ws = new WebSocket(await resolveAuthWs(WEBCAM_STREAM_PATH));
       ws.binaryType = 'arraybuffer';
       return ws;
