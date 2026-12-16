@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { isAssistViewOnly } from '../api/assistTransport';
 import { useReadOnly } from '../lib/readOnlyContext';
 import { isApplePlatform } from '../lib/platform';
 import { isActiveHistoryScope } from '../components/common/Overlay/modalStack';
@@ -35,7 +34,7 @@ export function useHistoryShortcut(onUndo: () => void, onRedo: () => void, opts:
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const o = optsRef.current;
-      if (o.enabled === false || e.defaultPrevented || (__ASSIST_DASHBOARD__ && isAssistViewOnly())) return;
+      if (o.enabled === false || e.defaultPrevented) return;
       const mod = isMac ? e.metaKey : e.ctrlKey;
       if (!mod || e.code !== 'KeyZ') return;
       const target = e.target as HTMLElement | null;

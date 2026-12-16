@@ -34,7 +34,6 @@ import { ViewHeader } from '../../../components/common/ViewHeader/ViewHeader';
 import { useFpsEstimates } from '../../../hooks/useFpsEstimates';
 import { useFpsGames } from '../../../hooks/useFpsGames';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
-import { isAssistMode } from '../../../api/assistTransport';
 import { useTranslation } from '../../../lib/i18n';
 import { formatDate, formatNumber, localizeNumbers, type DateFormat, type NumberFormat } from '../../../lib/units';
 import type { FpsTableGameItem } from '../../../types/fps-estimates';
@@ -924,13 +923,11 @@ function personaStatusLabel(t: (key: string) => string, state: number | undefine
 // Library-tile capsule (231x87, ~2.66:1). No fallback URL on 404
 // (see GameTile).
 export function steamCapsuleUrl(appId: number) {
-  if (isAssistMode()) return '';
   return `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/capsule_231x87.jpg`;
 }
 
 // Larger landscape header (460x215) for the drill hero.
 function steamHeaderUrl(appId: number) {
-  if (isAssistMode()) return '';
   return `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/header.jpg`;
 }
 

@@ -10,7 +10,6 @@ import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { SOFTWARE_RENDER_VALUE, realCpuName, showRenderGpuPicker, showSoftwareOption } from './renderGpuUi';
 import { BrightnessScheduleModal } from './BrightnessScheduleModal';
 import { ThermalGuardSetting } from './ThermalGuardSetting';
-import { isAssistMode } from '../../../api/assistTransport';
 import {
   fetchLockBlackout, fetchRenderGpu, fetchSleepBlackout, restartService, setLockBlackout,
   setRenderGpu, setSleepBlackout,
@@ -84,7 +83,7 @@ export function LightingCoolingSection({ serviceOnline, platform }: LightingCool
   }, [features.lighting]);
 
   useEffect(() => {
-    if (!gpuPlatform || !serviceOnline || isAssistMode()) return;
+    if (!gpuPlatform || !serviceOnline) return;
     let cancelled = false;
     fetchRenderGpu()
       .then(r => {
@@ -97,7 +96,7 @@ export function LightingCoolingSection({ serviceOnline, platform }: LightingCool
   }, [gpuPlatform, serviceOnline]);
 
   useEffect(() => {
-    if (!showSleepBlackout || !serviceOnline || isAssistMode()) return;
+    if (!showSleepBlackout || !serviceOnline) return;
     let cancelled = false;
     fetchSleepBlackout()
       .then(r => { if (!cancelled && r) setSleepBlackoutValue(!!r.enabled); })
@@ -106,7 +105,7 @@ export function LightingCoolingSection({ serviceOnline, platform }: LightingCool
   }, [showSleepBlackout, serviceOnline]);
 
   useEffect(() => {
-    if (!showLockBlackout || !serviceOnline || isAssistMode()) return;
+    if (!showLockBlackout || !serviceOnline) return;
     let cancelled = false;
     fetchLockBlackout()
       .then(r => { if (!cancelled && r) setLockBlackoutValue(!!r.enabled); })

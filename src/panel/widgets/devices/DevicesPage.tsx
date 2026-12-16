@@ -44,7 +44,6 @@ import { ExperimentalEnableModal } from '../../../components/common/Experimental
 import { DisplaysView } from '../../../components/views/DisplaysView/DisplaysView';
 import { useSearchSignal } from '../../../search/signals';
 import { promoteDisplayToPanel, demoteDisplayPanel } from '../../../api/displays';
-import { isAssistMode, isAssistViewOnly } from '../../../api/assistTransport';
 import { useToast } from '../../../components/common/Toast/Toast';
 import styles from './DevicesPage.module.scss';
 
@@ -71,11 +70,8 @@ const TAB_KEYS: readonly string[] = ['available', 'displays', 'firmware', 'specs
 export function DevicesPage({ serviceOnline, connectionState, onDeviceSelect, tab: routedTab, onTabChange, onOpenLighting }: DevicesViewProps) {
   const { t } = useTranslation();
   const { push } = useToast();
-  const assistMode = isAssistMode();
-  const assistViewOnly = isAssistViewOnly();
   const [localTab, setLocalTab] = useState<TabKey>('available');
-  const rawTab: TabKey = routedTab && TAB_KEYS.includes(routedTab) ? (routedTab as TabKey) : localTab;
-  const tab: TabKey = assistMode && rawTab === 'firmware' ? 'available' : rawTab;
+  const tab: TabKey = routedTab && TAB_KEYS.includes(routedTab) ? (routedTab as TabKey) : localTab;
   const setTab = (next: TabKey) => {
     setLocalTab(next);
     onTabChange?.(next);
@@ -105,8 +101,8 @@ export function DevicesPage({ serviceOnline, connectionState, onDeviceSelect, ta
   // Single USB subscription, reused for both the catalog "detected" highlight
   // and the Connected Devices modal - no second socket subscription.
   const allUsb = useUsbDevices(serviceOnline);
-  const firmwareUpdates = useFirmwareUpdates(serviceOnline && !assistMode);
-  const { items: firmwareItems, refresh: refreshFirmware } = useFirmwareStatus(serviceOnline && !assistMode && tab === 'firmware');
+  const firmwareUpdates = useFirmwareUpdates(serviceOnline);
+  const { items: firmwareItems, refresh: refreshFirmware } = useFirmwareStatus(serviceOnline && tab === 'firmware');
   const systemSpecs = useSystemSpecs(serviceOnline && tab === 'specs');
 
   const detectedVidPids = useMemo(() => {
@@ -171,7 +167,7 @@ export function DevicesPage({ serviceOnline, connectionState, onDeviceSelect, ta
 
   const renderDeviceCard = useCallback((d: UnifiedDevice) => {
     const linkDisplayId = d.kind === 'panel' ? d.panelDevice?.displayId : undefined;
-    const onToggleControl = assistViewOnly || !d.supportsNexusControl
+    const onToggleControl = !d.supportsNexusControl
       ? undefined
       : linkDisplayId
         ? (next: boolean) => toggleLink(linkDisplayId, next)
@@ -193,12 +189,12 @@ export function DevicesPage({ serviceOnline, connectionState, onDeviceSelect, ta
         onFixLighting={() => setFixLightingFor(d.shortName)}
       />
     );
-  }, [assistViewOnly, conflicts, controlDevice, firmwareUpdates, onDeviceSelect, requestEnable, toggleLink]);
+  }, [conflicts, controlDevice, firmwareUpdates, onDeviceSelect, requestEnable, toggleLink]);
 
   const tabs = [
     { key: 'available', label: t('devices.tabs.available'), icon: <Usb size={14} /> },
     { key: 'displays', label: t('displays.title'), icon: <Monitor size={14} /> },
-    ...(!assistMode ? [{ key: 'firmware', label: t('devices.tabs.firmware'), icon: <HardDriveDownload size={14} /> }] : []),
+    { key: 'firmware', label: t('devices.tabs.firmware'), icon: <HardDriveDownload size={14} /> },
     { key: 'specs', label: t('devices.tabs.specs'), icon: <FileText size={14} /> },
   ];
 
@@ -385,7 +381,7 @@ function DeviceCard({
         : memoryControlOn ? t('devices.smbusDram.controlOn') : '';
   const body = (
     <>
-      <span className={styles.rowIconTile} data-assist-allow={device.navigable ? 'true' : undefined}>
+      <span className={styles.rowIconTile}>
         {/* Decorative: the only available label is the service's raw
             untranslated category enum. */}
         {icon ?? (
@@ -396,7 +392,7 @@ function DeviceCard({
           />
         )}
       </span>
-      <div className={styles.rowInfo} data-assist-allow={device.navigable ? 'true' : undefined}>
+      <div className={styles.rowInfo}>
         <span className={styles.rowName}>{device.shortName}</span>
         {meta && <span className={styles.rowMeta}>{meta}</span>}
       </div>
@@ -439,7 +435,6 @@ function DeviceCard({
   return (
     <div
       className={`${styles.card} ${stateClass}${controlOffClass}`}
-      data-assist-allow-self="true"
       onClick={onClick}
       role="button"
       tabIndex={0}

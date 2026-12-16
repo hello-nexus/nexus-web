@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
-import { ExternalLink, Gamepad2, Info, OctagonAlert, ShieldOff, Trash2, TriangleAlert } from 'lucide-react';
+import { ExternalLink, Gamepad2, Info, OctagonAlert, Trash2, TriangleAlert } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { useUnitPrefs } from '../../../hooks/useUiSettings';
 import { SectionHeader } from '../../common/SectionHeader/SectionHeader';
@@ -18,8 +18,6 @@ import {
   type DiagnosticsIncidentSeverity,
   type DiagnosticsIncidentsResponse,
 } from '../../../api/diagnostics';
-import { isAssistMode } from '../../../api/assistTransport';
-import { EmptyState } from '../../common/EmptyState/EmptyState';
 import { NotAvailableNote, SectionLoadError } from './DiagnosticsSectionStates';
 import { incidentAppFaultLine, incidentSeverityColor, incidentSourceLabelKey, relativeTimeLabel, resolveSectionState } from './diagnosticsHelpers';
 import {
@@ -151,21 +149,6 @@ export function IncidentsSection({
     }
   }, [onLogsCleared, onRefresh, push, t]);
 
-  if (__ASSIST_DASHBOARD__ && isAssistMode()) {
-    return (
-      <section className={styles.section}>
-        <div className={styles.sectionHeaderRow}>
-          <SectionHeader>{t('diagnostics.incidents.title')}</SectionHeader>
-        </div>
-        <EmptyState
-          compact
-          icon={<ShieldOff size={22} />}
-          title={t('assist.dashboard.notSharedInRemoteSession')}
-        />
-      </section>
-    );
-  }
-
   return (
     <section className={styles.section}>
       <div className={styles.sectionHeaderRow}>
@@ -211,7 +194,7 @@ export function IncidentsSection({
             )}
           />
 
-          {platform === 'windows' && !isAssistMode() && (
+          {platform === 'windows' && (
             <div className={styles.incidentsActions}>
               <Button
                 tone="ghost" size="sm" icon={<ExternalLink size={13} />} loading={openingViewer}

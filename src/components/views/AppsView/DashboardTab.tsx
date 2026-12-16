@@ -1,7 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { Monitor, Plus, ShieldOff, Store } from 'lucide-react';
-import { isAssistMode } from '../../../api/assistTransport';
-import { EmptyState } from '../../common/EmptyState/EmptyState';
+import { Monitor, Plus, Store } from 'lucide-react';
 import type { ConnectionState } from '../../../hooks/useServiceStatus';
 import { useUiSettings } from '../../../hooks/useUiSettings';
 import { useTranslation } from '../../../lib/i18n';
@@ -36,23 +34,6 @@ function DashboardOnline({ onSectionNavigate }: { onSectionNavigate?: DashboardS
 
   // The palette navigates to the dashboard first, then the pending signal lands here on mount.
   useSearchSignal('add-widget', useCallback(() => setAddWidgetSignal((value) => value + 1), []));
-
-  if (__ASSIST_DASHBOARD__ && isAssistMode()) {
-    return (
-      <div className={styles.dashboard}>
-        <div className={`${styles.dashboardBody} pageBodyFill`}>
-          <EmptyState
-            compact
-            icon={<ShieldOff size={20} />}
-            title={t('assist.dashboard.notSharedInRemoteSession')}
-          />
-          <div ref={panelHostRef} className={styles.panelHost}>
-            <PanelEmbeddedContent layoutState={layoutState} openCatalogSignal={0} appAccentColor={settings.accentColor} onSectionNavigate={onSectionNavigate} />
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className={styles.dashboard}>

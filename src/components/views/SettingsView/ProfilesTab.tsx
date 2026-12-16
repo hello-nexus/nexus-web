@@ -18,7 +18,6 @@ import {
 import { useProfileSharing, type UseProfilesResult } from '../../../hooks/useProfiles';
 import { isProfileNameTaken } from '../../../hooks/profileNameUtils';
 import { useTranslation } from '../../../lib/i18n';
-import { isAssistViewOnly } from '../../../api/assistTransport';
 import { assignmentFor, assignmentsSupported, canManageAssignments, isLockedForSession, lockTooltipKey, NOBODY, sameUser } from './profileAssignmentUtils';
 import { SharingSection } from './SharingSection';
 import { ProfileRestoreModal } from './ProfileRestoreModal';
@@ -34,7 +33,6 @@ type ConfirmKind =
 
 export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseProfilesResult; onPreferencesChanged: (prefs: Preferences) => void }) {
   const { t } = useTranslation();
-  const assistViewOnly = isAssistViewOnly();
   const sharing = useProfileSharing(true);
   const [confirmTarget, setConfirmTarget] = useState<ConfirmKind | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -59,11 +57,11 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
   // a newly created login visible without reopening Settings.
   const assignmentKey = assignments.map(a => `${a.profileId}:${a.userId}`).join(',');
   useEffect(() => {
-    if (!isAdmin || assistViewOnly) { setAccounts([]); return; }
+    if (!isAdmin) { setAccounts([]); return; }
     let cancelled = false;
     void fetchSessionAccounts().then(r => { if (!cancelled && r.status === 200) setAccounts(r.accounts); });
     return () => { cancelled = true; };
-  }, [isAdmin, assistViewOnly, assignmentKey]);
+  }, [isAdmin, assignmentKey]);
 
   const assignmentErrorText = useCallback((result: ProfileFetchResult<AssignmentErrorBody>) => {
     const code = result.body?.msg;
@@ -241,39 +239,6 @@ export function ProfilesTab({ profiles, onPreferencesChanged }: { profiles: UseP
       destructive: true,
     };
   }, [confirmTarget, sharedCats, t]);
-
-  if (assistViewOnly) {
-    return (
-      <div className={styles.tabPanel} data-testid="assist-profiles-readonly">
-        <SettingsSection
-          title={t('profile.tab.local')}
-          description={t('settings.profiles.description')}
-        >
-          {profiles.profiles.length === 0 ? (
-            <p className={styles.note} data-settings-aside="true">{t('settings.profiles.noProfiles')}</p>
-          ) : (
-            <div className={styles.profileList} role="list" aria-label={t('settings.tab.profiles')}>
-              {profiles.profiles.map(p => {
-                const isActive = p.id === profiles.activeId;
-                return (
-                  <div
-                    key={p.id}
-                    role="listitem"
-                    className={`${styles.profileCard} ${isActive ? styles.profileCardActive : ''}`}
-                  >
-                    <div className={styles.profileInfo}>
-                      <span className={styles.profileName}>{p.name}</span>
-                      {isActive && <Badge label={t('settings.profiles.active')} color="var(--accent)" />}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </SettingsSection>
-      </div>
-    );
-  }
 
   return (
     <div className={styles.tabPanel}>

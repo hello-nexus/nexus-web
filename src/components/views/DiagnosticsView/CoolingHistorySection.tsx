@@ -193,7 +193,6 @@ export function CoolingHistorySection({
             {history.rangeKey === 'custom' ? (
               <button
                 type="button"
-                data-assist-allow="true"
                 className={chartStyles.resetRange}
                 style={{ height: TIMELINE_BRUSH_DEFAULT_HEIGHT }}
                 onClick={() => history.setRange(history.lastPresetKey)}

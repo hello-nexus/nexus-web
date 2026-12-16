@@ -18,7 +18,6 @@ import {
   type DiagnosticsComponentPrefs,
   type FeaturesPrefs,
 } from '../api/profiles';
-import { isAssistMode, isAssistViewOnly } from '../api/assistTransport';
 import type { UpdateChannel, UpdateMode } from '../api/update';
 import {
   DEFAULT_TEMP_UNIT, DEFAULT_TIME_FORMAT, DEFAULT_NUMBER_FORMAT, DEFAULT_MONITORING_WHOLE_NUMBERS, DEFAULT_DATE_FORMAT, DATE_FORMATS,
@@ -723,7 +722,6 @@ export function UiSettingsProvider({
   }, [serviceOnline]);
 
   const update = useCallback((patch: Patch) => {
-    if (isAssistViewOnly()) return;
     // An explicit source choice makes this window's settings the user's own.
     if (patch.accentSource !== undefined && !hadStoredSettings.current) {
       hadStoredSettings.current = true;
@@ -831,7 +829,7 @@ export function UiSettingsProvider({
   // service is online, so the gates and the replayed features step get real
   // values. Stops on success, on going offline and on unmount.
   useEffect(() => {
-    if (!serviceOnline || hydrated || failedReads === 0 || (__ASSIST_DASHBOARD__ && isAssistMode())) return undefined;
+    if (!serviceOnline || hydrated || failedReads === 0) return undefined;
     const delay = Math.min(PREFERENCES_RETRY_BASE_MS * 2 ** (failedReads - 1), PREFERENCES_RETRY_MAX_MS);
     const timer = setTimeout(() => reload(), delay);
     return () => clearTimeout(timer);

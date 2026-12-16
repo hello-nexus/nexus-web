@@ -1,5 +1,4 @@
 import { Download } from 'lucide-react';
-import { isAssistMode } from '../../../api/assistTransport';
 import { TopBarStatusButton } from '../TopBarStatusButton/TopBarStatusButton';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -18,7 +17,6 @@ interface UpdateBadgeProps {
 
 export function UpdateBadge({ updateMode, canAutoInstall, canStage = true, downloadUrl, onOpen, onInstall }: UpdateBadgeProps) {
   const { t } = useTranslation();
-  if (isAssistMode()) return null;
 
   // Not staged (notify mode, or a release that cannot be staged): the button
   // opens the modal, which installs on demand. Otherwise the update is already

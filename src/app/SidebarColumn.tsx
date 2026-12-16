@@ -28,7 +28,6 @@ import {
 import { useCrossZoneDrag } from './CrossZoneDrag';
 import { getSettled, setSettled, syncSettledRecents } from './sidebarSettled';
 import { subscribeSidebarArrival, type SidebarArrival } from './sidebarArrival';
-import { isAssistMode, isAssistViewAllowed } from '../api/assistTransport';
 import styles from '../App.module.scss';
 
 // The four feature-pillar sidebar rows share their key with FeatureKey
@@ -99,11 +98,10 @@ export function SidebarColumn({
   onOpenFirmware,
 }: SidebarColumnProps) {
   const { t } = useTranslation();
-  const assistMode = isAssistMode();
   const { settings, update } = useUiSettings();
   // Session-scoped, not a setting: a reopened window keeps the row, a fresh
   // service start does not (see useSessionRecents).
-  const { recents: storedRecentsRaw, loaded: recentsLoaded, setRecents: saveStoredRecents } = useSessionRecents(online && !assistMode);
+  const { recents: storedRecentsRaw, loaded: recentsLoaded, setRecents: saveStoredRecents } = useSessionRecents(online);
   // An accepted write keeps the settled marker on the list it is settled against; an empty list frees the slot for the open page.
   const setRecents = useCallback((next: string[]) => {
     if (recentsLoaded) {
@@ -116,11 +114,9 @@ export function SidebarColumn({
   // "Dashboard" row. The pinned-apps list below is the user-ordered tail.
   // sanitizePinnedTail() drops unknown / duplicate server keys so a stale
   // or hand-edited prefs blob can't render gaps.
-  const rawTail = sanitizePinnedTail(settings.pinnedSidebarApps);
-  const tail = assistMode ? rawTail.filter(isAssistViewAllowed) : rawTail;
+  const tail = sanitizePinnedTail(settings.pinnedSidebarApps);
   const offTooltip = t('featureDisabled.sidebarTooltip');
   const navItem = (key: string) => {
-    if (assistMode && !isAssistViewAllowed(key)) return [];
     const meta = getSidebarAppMeta(key);
     if (!meta) return [];
     return [{ key, label: t(meta.i18nKey), icon: meta.icon, offTooltip: featureFlagOff(key, settings) ? offTooltip : undefined }];
@@ -188,7 +184,7 @@ export function SidebarColumn({
     return subscribeMarketplaceRegistry(forceRender);
   }, [forceRender]);
   const order = settings.sidebarAppOrder;
-  const unpinned = listSidebarAppKeys().filter(key => !tail.includes(key) && (!assistMode || isAssistViewAllowed(key)));
+  const unpinned = listSidebarAppKeys().filter(key => !tail.includes(key));
   // A recent app the catalog doesn't browse (delisted, opened from search).
   for (const key of recents) if (!unpinned.includes(key)) unpinned.push(key);
   const lowerItems = [
@@ -289,14 +285,14 @@ export function SidebarColumn({
         onSectionLabelClick={() => onServiceNavChange(DASHBOARD_APP_KEY)}
         sectionLabelActive={serviceNavActive === DASHBOARD_APP_KEY}
         serviceState={serviceState}
-        onArrange={assistMode ? undefined : handleArrange}
-        onItemContextMenu={assistMode ? undefined : handleItemContextMenu}
+        onArrange={handleArrange}
+        onItemContextMenu={handleItemContextMenu}
         recentItems={recentItems}
         moreItems={moreItems}
-        onMoreReorder={assistMode ? undefined : handleMoreReorder}
+        onMoreReorder={handleMoreReorder}
         moreLabel={t('sidebar.more')}
         compact={compact}
-        extraItems={assistMode ? [] : portalNav}
+        extraItems={portalNav}
         extraSectionLabel=""
         extraActive={portalNavActive}
         extraOnChange={onPortalNavChange}
@@ -310,19 +306,17 @@ export function SidebarColumn({
             onSelect={onDeviceSelect}
             onHeaderClick={onDevicesHeaderClick}
             headerActive={devicesHeaderActive}
-            onOpenFirmware={assistMode ? undefined : onOpenFirmware}
+            onOpenFirmware={onOpenFirmware}
           />
         }
       />
-      {!assistMode && (
-        <PairPhoneButton
-          connectedCount={phoneSubscribers}
-          remoteEnabled={remoteControlEnabled}
-          disabled={!online}
-          compact={compact}
-          onClick={onPairPhoneOpen}
-        />
-      )}
+      <PairPhoneButton
+        connectedCount={phoneSubscribers}
+        remoteEnabled={remoteControlEnabled}
+        disabled={!online}
+        compact={compact}
+        onClick={onPairPhoneOpen}
+      />
       {ctxMenu && (
         <SidebarContextMenu
           x={ctxMenu.x}

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowLeft, Trash2, Upload, Sparkles, LayoutDashboard, Palette, Settings, Download, Unplug, Camera, Wallpaper, ExternalLink, ShieldOff } from 'lucide-react';
-import { isAssistMode } from '../../../api/assistTransport';
+import { ArrowLeft, Trash2, Upload, Sparkles, LayoutDashboard, Palette, Settings, Download, Unplug, Camera, Wallpaper, ExternalLink } from 'lucide-react';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import { Notice } from '../../common/Notice/Notice';
@@ -322,25 +321,7 @@ function matchPanelRecord(
     : records?.find(d => d.capabilities?.surface === surface && !d.displayId);
 }
 
-export function PanelDevicePage(props: PanelDevicePageProps) {
-  const { t } = useTranslation();
-  if (__ASSIST_DASHBOARD__ && isAssistMode()) {
-    return (
-      <section className={styles.page}>
-        <ViewHeader title={props.device?.name || t('devices.title')} />
-        <div className="pageBody">
-          <EmptyState
-            icon={<ShieldOff size={22} />}
-            title={t('assist.dashboard.notSharedInRemoteSession')}
-          />
-        </div>
-      </section>
-    );
-  }
-  return <PanelDevicePageInner {...props} />;
-}
-
-function PanelDevicePageInner({ device, platform = '', onOpenFirmware, onSectionNavigate }: PanelDevicePageProps) {
+export function PanelDevicePage({ device, platform = '', onOpenFirmware, onSectionNavigate }: PanelDevicePageProps) {
   const { t, language } = useTranslation();
   // A simulated Q60 has no cooler or panel behind it, so no /qseries hardware read or write may fire for it.
   const isQSeries = device?.runtimeSurface === 'q60' && device.connectionKind !== 'simulated';

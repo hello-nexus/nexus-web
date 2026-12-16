@@ -7,7 +7,6 @@ import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { ManageConflictAppsModal } from './ManageConflictAppsModal';
 import { fetchAutoStart, setAutoStart as postAutoStart } from '../../../api/autoStart';
 import { fetchFastStartup, setFastStartup, type FastStartupInfo } from '../../../api/fastStartup';
-import { isAssistMode } from '../../../api/assistTransport';
 import { postService } from '../../../api/service';
 import { setConflictWhitelisted } from '../../../api/conflicts';
 import { downloadSupportBundle } from '../../../api/diagnostics';
@@ -143,10 +142,8 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
     setFastStartupBusy(false);
   };
 
-  const assistMode = isAssistMode();
 
   const shutDown = async () => {
-    if (assistMode) return;
     setStopping(true);
     await postService('/service/stop', {});
     setStopConfirmOpen(false);
@@ -159,7 +156,6 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
   // this window's connection drops; close it and let the user reopen on the
   // fresh install. Loopback-only endpoint.
   const factoryReset = async () => {
-    if (assistMode) return;
     setResetting(true);
     await postService('/service/factory-reset', {});
     setResetConfirmOpen(false);
@@ -170,7 +166,6 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
   // Reveal the Nexus data folder in the OS file manager. Loopback-only
   // endpoint - acts on the local machine.
   const openDataFolder = async () => {
-    if (assistMode) return;
     const res = await postService('/diagnostics/open-logs', {});
     if (!res) push({ title: t('common.openFolderFailed') });
   };
@@ -202,7 +197,7 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
         />
       </SettingsSection>
 
-      {!assistMode && (platform === 'windows' || platform === 'macos' || (platform === 'linux' && autoStart !== null)) && (
+      {(platform === 'windows' || platform === 'macos' || (platform === 'linux' && autoStart !== null)) && (
         <SettingsSection title={t('settings.startupTray.title')}>
           {(platform === 'windows' || platform === 'linux') && autoStart !== null && (
             <SettingToggle
@@ -302,7 +297,7 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
       )}
 
       {/* OTA ships our signed releases. */}
-      {!assistMode && OFFICIAL_BUILD && (platform === 'windows' || canAutoInstall) && (
+      {OFFICIAL_BUILD && (platform === 'windows' || canAutoInstall) && (
         <SettingsSection title={t('settings.updates.title')}>
           <SettingSelect
             label={t('settings.updates.mode.label')}
@@ -340,7 +335,6 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
         </SettingsSection>
       )}
 
-      {!assistMode && (
       <SettingsSection title={t('settings.conflictApps.title')}>
         <SettingToggle
           label={t('settings.alerts.label')}
@@ -363,7 +357,6 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
           </Button>
         </SettingRow>
       </SettingsSection>
-      )}
 
       <SettingsSection title={t('settings.diagnostics.title')}>
         <SettingRow
@@ -386,8 +379,6 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
           </Button>
         </SettingRow>
 
-        {!assistMode && (
-          <>
         <SettingRow
           label={t('settings.diagnostics.dataFolderLabel')}
           icon={<FolderOpen />}
@@ -435,12 +426,9 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
             {t('settings.feedback.join')}
           </Button>
         </SettingRow>
-          </>
-        )}
       </SettingsSection>
 
-      {!assistMode && (
-      /* eslint-disable-next-line i18next/no-literal-string -- CSS variable token */
+      {/* eslint-disable-next-line i18next/no-literal-string -- CSS variable token */}
       <SettingsSection title={t('settings.dangerZone')} titleStyle={{ color: 'var(--bad)' }}>
         {(platform === 'windows' || platform === 'macos' || platform === 'linux') && (
           <SettingRow
@@ -480,10 +468,7 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
           </Button>
         </SettingRow>
       </SettingsSection>
-      )}
 
-      {!assistMode && (
-      <>
       <ManageConflictAppsModal
         open={conflictAppsOpen}
         onClose={() => setConflictAppsOpen(false)}
@@ -520,8 +505,6 @@ export function GeneralTab({ settings, updateGeneral, serviceOnline, platform }:
         onConfirm={factoryReset}
         onCancel={() => setResetConfirmOpen(false)}
       />
-      </>
-      )}
     </div>
   );
 }

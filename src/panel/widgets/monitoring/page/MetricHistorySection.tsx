@@ -525,7 +525,6 @@ export function MetricHistorySection({
             {history.rangeKey === 'custom' ? (
               <button
                 type="button"
-                data-assist-allow="true"
                 className={styles.resetRange}
                 style={{ height: TIMELINE_BRUSH_DEFAULT_HEIGHT }}
                 onClick={() => history.setRange(history.lastPresetKey)}

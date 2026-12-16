@@ -18,8 +18,11 @@ export function isExternalHttpsUrl(url: unknown): url is string {
 // the envelope's error flag, not the status. `appId` attributes an SDK app's
 // link press in product telemetry.
 export async function openExternalUrl(url: string, appId?: string): Promise<void> {
-  if (isAssistMode()) return;
   if (!isExternalHttpsUrl(url)) return;
+  if (isAssistMode()) {
+    window.open(url, '_blank', 'noopener');
+    return;
+  }
   let opened = false;
   try {
     const res = await postService<{ error?: boolean }>('/system/open-url', appId ? { url, appId } : { url });

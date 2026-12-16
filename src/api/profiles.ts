@@ -1,5 +1,4 @@
 import { fetchService, postService, putService, deleteService, loopbackFetchInit, resolveHttp, authFetchWithStatus, postServiceBytesWithStatus } from './service';
-import { isAssistMode } from './assistTransport';
 import { getToken } from './auth';
 import type { PanelLayout } from '../panel/types';
 import type { PanelGaugeGradientStopDto } from './panel';
@@ -431,7 +430,6 @@ const UNSAFE_FILE_CHARS = /[<>:"/\\|?*]/g;
 
 /** `<profile name>.nexusprofile`: the readable JSON bundle of the profile's settings and app data. */
 export async function exportProfile(id: string, name: string): Promise<void> {
-  if (isAssistMode()) return;
   try {
     const token = await getToken();
     const headers: Record<string, string> = {};

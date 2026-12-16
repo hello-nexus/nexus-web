@@ -501,7 +501,7 @@ export const FanCard = memo(function FanCard({
       } : undefined}
     >
       <div className={styles.fanCardBody}>
-      <div className={styles.fanCardHeader} data-assist-allow={clickable ? 'true' : undefined}>
+      <div className={styles.fanCardHeader}>
         {/* Fan icon opens the device-role picker (Generic fan / CPU / GPU) and
             reflects the current role. Pin is shown inside the mode dropdown,
             not here. When this fan is bound to the curve shown in the graph,

@@ -1,6 +1,5 @@
 import { ExternalLink, type LucideIcon } from 'lucide-react';
 import classNames from 'classnames';
-import { isAssistMode } from '../../../api/assistTransport';
 import styles from './TroubleshootLink.module.scss';
 
 interface TroubleshootLinkProps {
@@ -15,7 +14,6 @@ interface TroubleshootLinkProps {
 
 /** The dim troubleshooting text link: an outside page in a new tab (with the external-link glyph), or a button (glyph-less unless `icon` is given) for an in-app fix flow. */
 export function TroubleshootLink({ label, href, onClick, icon, className }: TroubleshootLinkProps) {
-  if (isAssistMode()) return null;
   const Icon = icon ?? (href ? ExternalLink : undefined);
   const body = (
     <>

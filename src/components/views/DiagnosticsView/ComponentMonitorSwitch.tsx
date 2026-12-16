@@ -1,7 +1,6 @@
 import { useTranslation } from '../../../lib/i18n';
 import { useUiSettings } from '../../../hooks/useUiSettings';
 import { Toggle } from '../../common/Toggle/Toggle';
-import { isAssistViewOnly } from '../../../api/assistTransport';
 import styles from './DiagnosticsView.module.scss';
 
 interface ComponentMonitorSwitchProps {
@@ -13,7 +12,6 @@ interface ComponentMonitorSwitchProps {
 export function ComponentMonitorSwitch({ setting, labelKey }: ComponentMonitorSwitchProps) {
   const { t } = useTranslation();
   const { settings, update } = useUiSettings();
-  if (isAssistViewOnly()) return null;
   return (
     <label className={styles.componentSwitch}>
       <span>{t(labelKey)}</span>

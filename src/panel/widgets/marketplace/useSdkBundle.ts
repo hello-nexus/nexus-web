@@ -11,7 +11,6 @@
 
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { postService, fetchServiceBlob, isRemoteOrigin, isForceLanMode } from '../../../api/service';
-import { isAssistMode } from '../../../api/assistTransport';
 import { getMarketplaceListing, subscribeMarketplaceRegistry } from '../../../widgets/marketplaceRegistry';
 import { registerBlobUrl } from '../../../sandbox/opaqueWorker';
 
@@ -32,7 +31,6 @@ const runtimeLoaded = new Set<() => void>();
 const bundleLoaded = new Set<() => void>();
 
 async function resolveRuntime(): Promise<string | null> {
-  if (isAssistMode()) return null;
   // The service serves static files without CORS headers, so a desktop page on
   // the website loads the copy its own origin ships, built with its receiver.
   const blob = isRemoteOrigin && isForceLanMode()
@@ -49,7 +47,6 @@ export function useSdkRuntime(): { runtimeUrl: string | null; failed: boolean } 
   const [runtimeUrl, setRuntimeUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (isAssistMode()) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let delay = RETRY_MS;
@@ -116,7 +113,6 @@ async function fetchViaSession(listingId: string, key: string, relPath: string):
 
 /** Reads one file of an installed app's bundle through the code route, relay-aware. */
 export async function fetchBundleFile(listingId: string, relPath: string, version: string): Promise<Blob | null> {
-  if (isAssistMode()) return null;
   return fetchViaSession(listingId, `${listingId}@${version}`, relPath);
 }
 
@@ -141,7 +137,7 @@ export function useSdkBundle(listingId: string): { entryUrl: string | null; fail
   const retryDelay = useRef<{ key: string | null; ms: number }>({ key: null, ms: RETRY_MS });
 
   useEffect(() => {
-    if (isAssistMode() || !listingId || key === null || bundleCache.has(key)) return;
+    if (!listingId || key === null || bundleCache.has(key)) return;
     if (retryDelay.current.key !== key) retryDelay.current = { key, ms: RETRY_MS };
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;

@@ -157,7 +157,6 @@ export function Tabs({ tabs, activeKey, onChange, disabled, ariaLabel = 'Tabs', 
               key={tab.key}
               type="button"
               role="tab"
-              data-assist-allow="true"
               aria-selected={isActive}
               aria-label={tab.ariaLabel}
               aria-haspopup={tab.expanded === undefined ? undefined : 'menu'}
@@ -184,7 +183,6 @@ export function Tabs({ tabs, activeKey, onChange, disabled, ariaLabel = 'Tabs', 
             {withTooltip(tab, <button
               type="button"
               role="tab"
-              data-assist-allow="true"
               aria-selected={isActive}
               aria-label={tab.ariaLabel}
               aria-haspopup={tab.expanded === undefined ? undefined : 'menu'}

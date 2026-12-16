@@ -49,7 +49,6 @@ function MenuEntry({ item, active, sortable, onClick, onContextMenu }: EntryProp
       {...(readOnly ? {} : listeners)}
       role="menuitem"
       tabIndex={-1}
-      data-assist-allow="true"
       data-menu-key={item.key}
       aria-current={active ? 'page' : undefined}
       className={classNames(styles.entry, { [styles.entryActive]: active, [styles.entryDragging]: isDragging })}
@@ -124,7 +123,6 @@ export function SidebarMore({ items, activeKey, compact, label, onSelect, onItem
         [sidebarStyles.itemCompact]: compact,
       })}
       onClick={() => setOpen(o => !o)}
-      data-assist-allow="true"
       aria-haspopup="menu"
       aria-expanded={open}
       aria-label={compact ? label : undefined}

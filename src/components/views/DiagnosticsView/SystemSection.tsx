@@ -9,7 +9,6 @@ import { InfoList, InfoRow } from '../../common/InfoList/InfoList';
 import { Button } from '../../common/Button/Button';
 import { useToast } from '../../common/Toast/Toast';
 import { openDiagnosticsDeviceManager, type DiagnosticsFetchOptions, type DiagnosticsSystemResponse, type PnpProblem } from '../../../api/diagnostics';
-import { isAssistMode } from '../../../api/assistTransport';
 import { SectionLoadError } from './DiagnosticsSectionStates';
 import { pnpProblemLabel, resolveSectionState } from './diagnosticsHelpers';
 import styles from './DiagnosticsView.module.scss';
@@ -60,14 +59,12 @@ export function SystemSection({ data, loading, error, onRefresh }: SystemSection
           </div>
           <div className={styles.sectionHeaderRow}>
             <SectionHeader>{t('diagnostics.system.pnpProblems')}</SectionHeader>
-            {!isAssistMode() && (
-              <Button
-                tone="ghost" size="sm" icon={<ExternalLink size={13} />} loading={opening}
-                onClick={() => void handleOpenDeviceManager()}
-              >
-                {t('diagnostics.system.openDeviceManager')}
-              </Button>
-            )}
+            <Button
+              tone="ghost" size="sm" icon={<ExternalLink size={13} />} loading={opening}
+              onClick={() => void handleOpenDeviceManager()}
+            >
+              {t('diagnostics.system.openDeviceManager')}
+            </Button>
           </div>
           {!monitored ? null : data.pnpProblems.length === 0 ? (
             <EmptyState compact icon={<ShieldCheck size={22} />} title={t('diagnostics.system.pnpEmpty')} />
@@ -90,7 +87,6 @@ function PnpProblemRow({ problem }: { problem: PnpProblem }) {
     <li className={styles.pnpItem}>
       <div
         className={styles.pnpItemMain}
-        data-assist-allow="true"
         role="button"
         tabIndex={0}
         aria-expanded={expanded}

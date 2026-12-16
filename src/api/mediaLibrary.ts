@@ -1,5 +1,4 @@
 import { deleteService, fetchService, postService, postServiceForm, resolveHttp, tokenParam } from './service';
-import { isAssistMode } from './assistTransport';
 
 export interface MediaItem {
   id: string;
@@ -106,7 +105,6 @@ export async function cancelMediaStage(stageId: string): Promise<void> {
 
 /** Pulls a staged file back so it uploads through the same multipart path as a local pick. */
 export async function fetchStagedFile(rawUrl: string, name: string): Promise<File | null> {
-  if (isAssistMode()) return null;
   try {
     const res = await fetch(rawUrl);
     if (!res.ok) return null;

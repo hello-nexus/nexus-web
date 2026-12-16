@@ -743,7 +743,6 @@ export function ZoneCard({
              the label it must select, like any other part of the card. */
           <span
             data-no-dnd
-            data-assist-allow={!toggleMode && !onOpenBinding && clickable ? 'true' : undefined}
             style={{ display: 'contents' }}
             onClick={e => { if ((e.target as HTMLElement).tagName === 'INPUT') e.stopPropagation(); }}
           >
@@ -761,7 +760,6 @@ export function ZoneCard({
         ) : (
           <span
             className={styles.deviceName}
-            data-assist-allow={!toggleMode && !onOpenBinding && clickable ? 'true' : undefined}
           >{displayName ?? device.name}</span>
         )}
         {notice != null && !unavailable && <DeviceNotice notice={notice} />}

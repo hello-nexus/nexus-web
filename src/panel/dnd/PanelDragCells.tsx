@@ -4,19 +4,8 @@ import { useDroppable } from '@dnd-kit/core';
 import { useSortable } from '@dnd-kit/sortable';
 import { useCallback, useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { sizeToSpan } from '../engine/grid';
-import { isAssistMode, isAssistViewOnly } from '../../api/assistTransport';
-import { EmptyState } from '../../components/common/EmptyState/EmptyState';
 import { lookupApp } from '../widgets/registry';
 
-const ASSIST_ALLOWED_WIDGET_TYPES = new Set<string>([
-  'clock',
-  'monitoring',
-  'lighting',
-  'cooling',
-  'displays',
-  'diagnostics',
-  'benchmark',
-]);
 import type { DeckEditView } from '../widgets/types';
 import { WidgetCellLabel } from '../widgets/common/WidgetCellLabel';
 import { PanelPreviewProvider } from '../widgets/common/PanelPreviewContext';
@@ -264,13 +253,10 @@ export function PanelTouchCell({
   moreActions?: { open: boolean; onOpen: (x: number, y: number) => void; onClose: () => void };
 }) {
   const { t } = useTranslation();
-  const assistMode = isAssistMode();
-  const assistViewOnly = isAssistViewOnly();
-  const widgetBlockedInAssist = assistMode && !ASSIST_ALLOWED_WIDGET_TYPES.has(widget.type);
   const def = lookupApp(widget.type);
   const span = sizeToSpan(widget.size);
   // A blocked cell reads as locked: a drag attempt pulls it, and a tap, click or key press nudges it, with the same notice.
-  const lockedLook = locked || inert || restricted || assistViewOnly;
+  const lockedLook = locked || inert || restricted;
   // dnd-kit must already be tracking pointerdowns when the long-press fires,
   // or a hold+drag can't convert to a sort-drag (it only tracks via its own
   // onPointerDown). Disable only during transitional motion states where a
@@ -541,7 +527,7 @@ export function PanelTouchCell({
         // the cell above the context menu then would fight that menu.
         zIndex: !dragMotionActive && isDragging && rearranging ? 50 : undefined,
       }}
-      onContextMenu={dragMotionActive || assistViewOnly ? e => e.preventDefault() : onContextMenu}
+      onContextMenu={dragMotionActive ? e => e.preventDefault() : onContextMenu}
       onClick={onSimulatorClick}
       onKeyDownCapture={inert ? onInertKey : undefined}
       data-restricted-inert={inert ? 'true' : undefined}
@@ -561,25 +547,21 @@ export function PanelTouchCell({
             data-widget-type={widget.type}
           >
             <div className={styles.cellScaler} data-testid={inert ? 'restricted-inert-scaler' : undefined} style={inert ? { pointerEvents: 'none' } : undefined}>
-              {widgetBlockedInAssist ? (
-                <EmptyState compact title={t('assist.dashboard.notSharedInRemoteSession')} />
-              ) : (
-                <Comp
-                  widget={widget}
-                  deviceId={deviceId}
-                  surface={surface}
-                  deviceTouch={deviceTouch}
-                  selectedSlot={selectedSlot}
-                  onSelectSlot={onSelectSlot}
-                  editView={editView}
-                  onEditViewChange={onEditViewChange}
-                  onUpdate={onUpdate}
-                  editorPreview={editorPreview}
-                  onSectionNavigate={onSectionNavigate}
-                  onConfigure={onConfigureWidget ? () => onConfigureWidget(widget) : undefined}
-                  onEnterImmersive={onEnterImmersiveWidget ? () => onEnterImmersiveWidget(widget) : undefined}
-                />
-              )}
+              <Comp
+                widget={widget}
+                deviceId={deviceId}
+                surface={surface}
+                deviceTouch={deviceTouch}
+                selectedSlot={selectedSlot}
+                onSelectSlot={onSelectSlot}
+                editView={editView}
+                onEditViewChange={onEditViewChange}
+                onUpdate={onUpdate}
+                editorPreview={editorPreview}
+                onSectionNavigate={onSectionNavigate}
+                onConfigure={onConfigureWidget ? () => onConfigureWidget(widget) : undefined}
+                onEnterImmersive={onEnterImmersiveWidget ? () => onEnterImmersiveWidget(widget) : undefined}
+              />
             </div>
             {editHint && backgroundSplit && onEditBackground ? (
               <BackgroundSplitHint orientation={backgroundSplit} round={widget.size === '2x2round'} widgetHalf onActivate={onEditBackground} />
@@ -595,7 +577,7 @@ export function PanelTouchCell({
           <div className={styles.cellLabelStrip}>
             <WidgetCellLabel label={labelText} />
           </div>
-          {!assistViewOnly && moreActions && (hovered || focused || moreActions.open) && !editorDockMotion && !resizeSelected && !isDragging && (
+          {moreActions && (hovered || focused || moreActions.open) && !editorDockMotion && !resizeSelected && !isDragging && (
             <MenuArrowButton
               variant="corner"
               anchor={cardEl}

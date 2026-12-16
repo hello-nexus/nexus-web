@@ -324,7 +324,6 @@ export function TimelineBrush({
     <div
       ref={wrapRef}
       className={`${styles.root} ${className ?? ''}`}
-      data-assist-allow="true"
       style={{ height, cursor: isEdgeCursor ? 'ew-resize' : undefined }}
       role="slider"
       tabIndex={0}

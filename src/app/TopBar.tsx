@@ -98,7 +98,6 @@ function TopBarMenu({ onNavigateSettings, onNavigateTools, onOpenAbout, onOpenUp
   onOpenUpdate: () => void;
 }) {
   const { t } = useTranslation();
-  const assistMode = isAssistMode();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useClickOutside(ref, () => setOpen(false), open);
@@ -110,7 +109,7 @@ function TopBarMenu({ onNavigateSettings, onNavigateTools, onOpenAbout, onOpenUp
       <HoverTooltip body={t('topbar.menu')} side="bottom">
         <button
           type="button"
-          data-assist-allow="true"
+         
           className={classNames(styles.iconButton, { [styles.iconButtonActive]: open })}
           onClick={() => setOpen(o => !o)}
           aria-label={t('topbar.menu')}
@@ -122,30 +121,28 @@ function TopBarMenu({ onNavigateSettings, onNavigateTools, onOpenAbout, onOpenUp
       </HoverTooltip>
       {open && (
         <div className={styles.menuDropdown} role="menu">
-          <button type="button" className={styles.menuItem} role="menuitem" data-assist-allow="true"
+          <button type="button" className={styles.menuItem} role="menuitem"
             onClick={() => { close(); onNavigateSettings(); }}>
             <Settings size={14} /> {t('nav.settings')}
           </button>
-          {OFFICIAL_BUILD && !assistMode && (
+          {OFFICIAL_BUILD && (
             <button type="button" className={styles.menuItem} role="menuitem"
               onClick={() => { close(); onOpenUpdate(); }}>
               <RefreshCw size={14} /> {t('update.menu.check')}
             </button>
           )}
-          {DEV_TOOLS && !assistMode && (
+          {DEV_TOOLS && (
             <button type="button" className={styles.menuItem} role="menuitem"
               onClick={() => { close(); onNavigateTools(); }}>
               <FlaskConical size={14} /> {t('settings.tab.tools')}
             </button>
           )}
-          {!assistMode && (
-            <a className={styles.menuItem} role="menuitem"
-              href={DISCORD_INVITE_URL} target="_blank" rel="noopener noreferrer"
-              onClick={close}>
-              <DiscordGlyph size={14} /> {t('nav.discord')}
-            </a>
-          )}
-          <button type="button" className={styles.menuItem} role="menuitem" data-assist-allow="true"
+          <a className={styles.menuItem} role="menuitem"
+            href={DISCORD_INVITE_URL} target="_blank" rel="noopener noreferrer"
+            onClick={close}>
+            <DiscordGlyph size={14} /> {t('nav.discord')}
+          </a>
+          <button type="button" className={styles.menuItem} role="menuitem"
             onClick={() => { close(); onOpenAbout(); }}>
             <Info size={14} /> {t('nav.about')}
           </button>
@@ -242,7 +239,7 @@ export function TopBar({
           <HoverTooltip body={compact ? t('sidebar.expand') : t('sidebar.collapse')} side="bottom">
             <button
               type="button"
-              data-assist-allow="true"
+             
               className={styles.iconButton}
               onClick={toggleCompact}
               aria-label={compact ? t('sidebar.expand') : t('sidebar.collapse')}
@@ -258,7 +255,7 @@ export function TopBar({
           <HoverTooltip body={fullscreen ? t('topbar.fullscreen.exit') : t('topbar.fullscreen')} side="bottom">
             <button
               type="button"
-              data-assist-allow="true"
+             
               className={styles.iconButton}
               onClick={onToggleFullscreen}
               aria-label={fullscreen ? t('topbar.fullscreen.exit') : t('topbar.fullscreen')}
@@ -270,7 +267,7 @@ export function TopBar({
         {/* Boundaried on its own: the chip measures live layout, and TopBar
             sits outside Dashboard's boundary, so an error here would blank
             the whole window rather than one control. */}
-        {!fullscreen && !assistMode && (
+        {!fullscreen && (
           <ErrorBoundary>
             <FocusChip online={online} />
           </ErrorBoundary>
@@ -289,13 +286,13 @@ export function TopBar({
       {__SERVICE_BUILD__ && !fullscreen && (
         <div className={styles.navArrows} data-topbar-arrows>
           <HoverTooltip body={t('nav.back')} side="bottom">
-            <button type="button" className={styles.iconButton} data-assist-allow="true"
+            <button type="button" className={styles.iconButton}
               onClick={goBack} disabled={!canGoBack} aria-label={t('nav.back')}>
               <ChevronLeft size={18} />
             </button>
           </HoverTooltip>
           <HoverTooltip body={t('nav.forward')} side="bottom">
-            <button type="button" className={styles.iconButton} data-assist-allow="true"
+            <button type="button" className={styles.iconButton}
               onClick={goForward} disabled={!canGoForward} aria-label={t('nav.forward')}>
               <ChevronRight size={18} />
             </button>
@@ -342,11 +339,11 @@ export function TopBar({
             All hidden in Focus mode along with the rest of this cluster - only
             the window controls (below) survive it. */}
         {!fullscreen && <ConflictStatusSlot serviceOnline={online} />}
-        {!fullscreen && OFFICIAL_BUILD && !assistMode && <UpdateStatusSlot serviceOnline={online} onOpen={onOpenUpdate} onInstall={onInstall} />}
+        {!fullscreen && OFFICIAL_BUILD && <UpdateStatusSlot serviceOnline={online} onOpen={onOpenUpdate} onInstall={onInstall} />}
         {!fullscreen && (
           <TopBarMenu onNavigateSettings={onNavigateSettings} onNavigateTools={onNavigateTools} onOpenAbout={() => setAboutOpen(true)} onOpenUpdate={onOpenUpdate} />
         )}
-        {!fullscreen && !assistMode && (
+        {!fullscreen && (
           <div className={styles.profileSlot}>
             {online ? (
               <ConnectedProfileSlot connectEpoch={connectEpoch}>

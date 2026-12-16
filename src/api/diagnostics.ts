@@ -7,7 +7,6 @@
 // below so it never enters a production bundle.
 
 import { authFetchWithStatus, fetchServiceBlobWithHeaders } from './service';
-import { getAssistTransport, isAssistMode } from './assistTransport';
 
 export type DiagnosticsStatus = 'ok' | 'watch' | 'act' | 'unknown';
 export type DiagnosticsKind = 'storage' | 'memory' | 'gpu' | 'cooling' | 'system' | 'alerts';
@@ -443,16 +442,11 @@ export interface DiagnosticsDownloadResult {
   error?: string;
 }
 
-// Matches ASSIST_ALLOW_DOWNLOAD_ATTR in src/assist/dashboard/interactionGuard.ts
-// without importing assist-dashboard code into normal bundles.
-const ASSIST_ALLOW_DOWNLOAD_ATTR = 'data-assist-allow-download';
-
 function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
-  a.setAttribute(ASSIST_ALLOW_DOWNLOAD_ATTR, 'true');
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -460,25 +454,11 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
 }
 
 /**
- * Downloads the support bundle ZIP via the chunked export client in assist
- * mode, or via fetchServiceBlobWithHeaders in normal mode. Returns structured
- * error details so assist mode can surface service errors (such as HTTP 501
- * while the chunked export sender is being built) cleanly.
+ * Downloads the support bundle ZIP via fetchServiceBlobWithHeaders. Returns
+ * structured error details so callers can surface service errors cleanly.
  */
 export async function downloadSupportBundleResult(): Promise<DiagnosticsDownloadResult> {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  if (isAssistMode()) {
-    const transport = getAssistTransport();
-    if (!transport) return { ok: false, error: 'Assist session is not active' };
-    try {
-      const exported = await transport.downloadExport('support_bundle', '/diagnostics/support-bundle/download');
-      const blob = new Blob([exported.bytes], { type: 'application/zip' });
-      triggerBlobDownload(blob, `nexus-support-${stamp}.zip`);
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) };
-    }
-  }
   const result = await fetchServiceBlobWithHeaders('/diagnostics/support-bundle/download');
   if (!result) return { ok: false };
   const filename = filenameFromContentDisposition(result.headers.get('Content-Disposition'))
@@ -500,23 +480,10 @@ export async function downloadSupportBundle(): Promise<boolean> {
 }
 
 /**
- * Downloads the diagnostics report PDF via the chunked export client in assist
- * mode, or via fetchServiceBlobWithHeaders in normal mode.
+ * Downloads the diagnostics report PDF via fetchServiceBlobWithHeaders.
  */
 export async function downloadDiagnosticsReportResult(): Promise<DiagnosticsDownloadResult> {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  if (isAssistMode()) {
-    const transport = getAssistTransport();
-    if (!transport) return { ok: false, error: 'Assist session is not active' };
-    try {
-      const exported = await transport.downloadExport('diagnostics_report', '/diagnostics/report.pdf');
-      const blob = new Blob([exported.bytes], { type: 'application/pdf' });
-      triggerBlobDownload(blob, `nexus-diagnostics-${stamp}.pdf`);
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) };
-    }
-  }
   const result = await fetchServiceBlobWithHeaders('/diagnostics/report.pdf');
   if (!result) return { ok: false };
   const filename = filenameFromContentDisposition(result.headers.get('Content-Disposition'))

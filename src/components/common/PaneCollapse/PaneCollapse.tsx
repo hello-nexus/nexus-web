@@ -38,7 +38,7 @@ export function PaneTitleButton({ title, onCollapse, buttonRef, controls, classN
   className?: string;
 }) {
   return (
-    <button type="button" ref={buttonRef} data-assist-allow="true" className={`${styles.titleButton} ${className ?? ''}`} aria-expanded aria-controls={controls} onClick={e => { noteToggleSource(e); onCollapse(); }}>
+    <button type="button" ref={buttonRef} className={`${styles.titleButton} ${className ?? ''}`} aria-expanded aria-controls={controls} onClick={e => { noteToggleSource(e); onCollapse(); }}>
       {title}
     </button>
   );
@@ -59,7 +59,7 @@ export function PaneExpandButton({ title, icon, label, onExpand, buttonRef, cont
 }) {
   return (
     <HoverTooltip body={title} side={side}>
-      <button type="button" ref={buttonRef} data-assist-allow="true" className={styles.expandButton} aria-expanded={false} aria-controls={controls}
+      <button type="button" ref={buttonRef} className={styles.expandButton} aria-expanded={false} aria-controls={controls}
         aria-label={label ?? title} onClick={e => { noteToggleSource(e); onExpand(); }}>
         {icon}
       </button>
@@ -99,7 +99,7 @@ export function PaneStripItem({ label, tooltip, selected, onSelect, children }: 
   return (
     <li className={styles.indicatorCell}>
       <HoverTooltip body={tooltip} side="right">
-        <button type="button" data-assist-allow="true" className={`${styles.indicator} ${selected ? styles.indicatorSelected : ''}`} aria-label={label} aria-pressed={selected ?? false} onClick={e => { noteToggleSource(e); onSelect(); }}>
+        <button type="button" className={`${styles.indicator} ${selected ? styles.indicatorSelected : ''}`} aria-label={label} aria-pressed={selected ?? false} onClick={e => { noteToggleSource(e); onSelect(); }}>
           <span className={styles.indicatorTrack} aria-hidden>{children}</span>
         </button>
       </HoverTooltip>

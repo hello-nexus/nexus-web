@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Download, Keyboard, Plus, ShieldOff, Trash2, Wifi } from 'lucide-react';
+import { Download, Keyboard, Plus, Trash2, Wifi } from 'lucide-react';
 import { Button } from '../../common/Button/Button';
-import { EmptyState } from '../../common/EmptyState/EmptyState';
-import { isAssistMode } from '../../../api/assistTransport';
 import { SettingRow } from '../../common/SettingRow/SettingRow';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
 import {
@@ -44,7 +42,7 @@ export function ManualRgbDevicesSection({ serviceOnline, lightingOff }: ManualRg
   const [e131Form, setE131Form] = useState({ name: '', ip: '', numLeds: '' });
 
   const load = useCallback(() => {
-    if (!serviceOnline || (__ASSIST_DASHBOARD__ && isAssistMode())) return;
+    if (!serviceOnline) return;
     fetchManualDevices()
       .then(r => { if (r) setData(r); })
       .catch(() => { /* section stays empty; nothing to recover */ });
@@ -88,18 +86,6 @@ export function ManualRgbDevicesSection({ serviceOnline, lightingOff }: ManualRg
   const validHex = (s: string) => /^(0x)?[0-9a-fA-F]{1,4}$/.test(s.trim());
   const canAddQmk = validHex(qmkForm.usbVid) && validHex(qmkForm.usbPid) && !busy;
   const canAddE131 = e131Form.ip.trim().length > 0 && !busy;
-
-  if (__ASSIST_DASHBOARD__ && isAssistMode()) {
-    return (
-      <SettingsSection title={t('settings.manualRgb.title')}>
-        <EmptyState
-          compact
-          icon={<ShieldOff size={20} />}
-          title={t('assist.dashboard.notSharedInRemoteSession')}
-        />
-      </SettingsSection>
-    );
-  }
 
   return (
     <SettingsSection

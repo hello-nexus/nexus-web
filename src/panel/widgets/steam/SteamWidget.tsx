@@ -14,7 +14,6 @@ import {
   type SteamRecentGame,
   type SteamStatusResponse,
 } from '../../../api/steam';
-import { isAssistMode } from '../../../api/assistTransport';
 import { useTranslation } from '../../../lib/i18n';
 import type { WidgetProps } from '../types';
 import {
@@ -278,12 +277,10 @@ function AchievementBar({ achievements, t }: { achievements: SteamAchievement[];
 }
 
 function steamIconUrl(appId: number, hash: string) {
-  if (isAssistMode()) return '';
   return `https://media.steampowered.com/steamcommunity/public/images/apps/${appId}/${hash}.jpg`;
 }
 
 function steamHeaderUrl(appId: number) {
-  if (isAssistMode()) return '';
   return `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/header.jpg`;
 }
 

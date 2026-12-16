@@ -32,7 +32,6 @@ import { exportProfile } from '../api/profiles';
 import {
   openDiagnosticsEventViewer, openDiagnosticsDeviceManager, downloadDiagnosticsReport, downloadSupportBundle,
 } from '../api/diagnostics';
-import { isAssistMode, isAssistViewAllowed } from '../api/assistTransport';
 import { postService } from '../api/service';
 import { rowTitles } from '../components/views/DiagnosticsView/sensorAlertHelpers';
 import { watchlistLink } from '../components/views/DiagnosticsView/thermalsHelpers';
@@ -927,39 +926,7 @@ export const SOURCES: SearchSource[] = [
   integrations, systemMedia, accountExtra, diagnostics, watchlist,
 ];
 
-const ASSIST_HIDDEN_SUBTABS = new Set(['devices/firmware', 'benchmark/leaderboards']);
-const ASSIST_ALLOWED_SETTINGS_TABS = new Set(['general', 'appearance', 'lighting-cooling', 'monitoring']);
-
-const assistNavigation: SearchSource = (ctx) =>
-  navigation(ctx).filter((e) => {
-    const view = e.id.startsWith('nav:') ? e.id.slice(4) : '';
-    return isAssistViewAllowed(view);
-  });
-
-const assistNavSubtabs: SearchSource = (ctx) =>
-  navSubtabs(ctx).filter((e) => {
-    const rest = e.id.startsWith('nav:') ? e.id.slice(4) : '';
-    const view = rest.split('/')[0] ?? '';
-    return isAssistViewAllowed(view) && !ASSIST_HIDDEN_SUBTABS.has(rest);
-  });
-
-const assistSettingsTabs: SearchSource = (ctx) =>
-  settingsTabs(ctx).filter((e) => {
-    const tab = e.id.startsWith('settings:') ? e.id.slice(9) : '';
-    return ASSIST_ALLOWED_SETTINGS_TABS.has(tab);
-  });
-
-const ASSIST_SOURCES: SearchSource[] = [
-  assistNavigation,
-  navDisplays,
-  assistNavSubtabs,
-  assistSettingsTabs,
-  devices,
-  watchlist,
-];
-
 /** Every source's entries for the current context, flattened. */
 export function buildEntries(ctx: CommandContext): SearchEntry[] {
-  const sources = isAssistMode() ? ASSIST_SOURCES : SOURCES;
-  return sources.flatMap((s) => s(ctx));
+  return SOURCES.flatMap((s) => s(ctx));
 }
