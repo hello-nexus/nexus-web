@@ -24,7 +24,8 @@ import { MemorySection } from './MemorySection';
 import { ThermalsTab } from './ThermalsTab';
 import { SystemTab } from './SystemTab';
 import { SummaryTab } from './SummaryTab';
-import { INITIAL_THERMALS_SELECTION, parseWatchlistLink, type ThermalsSelection } from './thermalsHelpers';
+import { parseWatchlistLink, type ThermalsSelection } from './thermalsHelpers';
+import { readThermalsSelection, writeThermalsSelection } from './thermalsSelectionMemory';
 import { SENSOR_HISTORY_OPTIONS, SENSOR_HISTORY_QUERY } from './sensorHistoryHelpers';
 import { fetchSensorAlertHistory } from '../../../api/diagnosticsAlerts';
 import { COOLING_HISTORY_SERIES_QUERY, coolingEpisodeHours } from './coolingHistoryHelpers';
@@ -98,7 +99,8 @@ export function DiagnosticsView({ serviceOnline, connectionState, platform, tab:
   // tab or for the hidden chart), but the hook instances live here (not in
   // ThermalsTab) so their viewport/cache survive switching away and back.
   const isThermalsTab = tab === 'cooling';
-  const [thermalsSelection, setThermalsSelection] = useState<ThermalsSelection>(INITIAL_THERMALS_SELECTION);
+  const [thermalsSelection, setThermalsSelection] = useState<ThermalsSelection>(readThermalsSelection);
+  useEffect(() => { writeThermalsSelection(thermalsSelection); }, [thermalsSelection]);
   const sensorHistory = useMetricHistory(serviceOnline && isThermalsTab, isThermalsTab ? SENSOR_HISTORY_QUERY : '', fetchSensorAlertHistory, SENSOR_HISTORY_OPTIONS);
   const allChart = isThermalsTab && thermalsSelection.group === 'thermals';
   const coolingHistory = useMetricHistory(serviceOnline && allChart, allChart ? COOLING_HISTORY_SERIES_QUERY : '');

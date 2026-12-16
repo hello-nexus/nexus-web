@@ -6,7 +6,7 @@ export interface PaletteController {
   open: () => void;
   close: () => void;
   toggle: () => void;
-  /** App capabilities (navigation, pair-phone) the docked search invokes. */
+  /** App capabilities (navigation) the docked search invokes. */
   host: CommandHost;
 }
 

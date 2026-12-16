@@ -102,7 +102,7 @@ import { requestCoolingFan } from '../lib/coolingFanIntent';
 import { fireSearchSignal } from '../search/signals';
 import { useSearchSignal } from '../search/signals';
 import { checkHelloGreetingOnce } from '../search/helloGreetingStore';
-import { onPairPhoneRequest } from './pairPhoneRequest';
+import { usePairPhoneRequest } from './usePairPhoneRequest';
 import { PairRemotePage } from '../components/views/PairRemotePage/PairRemotePage';
 import { PAIR_REMOTE_VIEW } from './pairRemoteView';
 import { WelcomeScreen } from '../components/common/WelcomeScreen/WelcomeScreen';
@@ -831,7 +831,7 @@ export function Dashboard() {
   const restoreSidebarCollapsed = useCallback((collapsed: boolean) => {
     setManualOverride(prev => (collapsed ? true : prev === true ? null : prev));
   }, []);
-  useEffect(() => onPairPhoneRequest(() => navigate('system', PAIR_REMOTE_VIEW)), [navigate]);
+  usePairPhoneRequest(navigate);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [startedInstall, setStartedInstall] = useState(false);

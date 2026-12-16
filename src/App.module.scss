@@ -356,7 +356,7 @@
   gap: 1rem;
 }
 
-// Two-column layout for the wide Pair Remote modal. Left = remote-
+// Two-column layout for the Pair Remote page. Left = remote-
 // control toggle + authorized device list. Right = pairing flow
 // (QR or Code, tabbed).
 .phonePairLayout {
@@ -407,7 +407,7 @@
   --qr-surface: var(--surface);
 }
 
-// Blend the pairing box into the modal surface (--surface) so the QR / code sit
+// Blend the pairing box into the page card surface (--surface) so the QR / code sit
 // on one continuous surface with no visible inner box.
 :global([data-theme='dark']) .phonePairFlowCard {
   background: var(--surface);

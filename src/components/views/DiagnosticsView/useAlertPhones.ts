@@ -4,7 +4,7 @@ import { useMultiplex } from '../../../hooks/useMultiplexSocket';
 
 /**
  * Count of phones with push alerts turned on (not the paired total), or null until known or when the read fails.
- * Re-read when the Pair remote dialog closes, when the window regains focus, and when the socket reconnects.
+ * Re-read on mount (returning from the Pair remote page), when the window regains focus, and when the socket reconnects.
  */
 export function useAlertPhones(): number | null {
   const [phones, setPhones] = useState<number | null>(null);
