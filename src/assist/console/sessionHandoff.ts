@@ -20,6 +20,7 @@ import type { VerifiedBrandDirectory } from '../shared/directory';
 import type {
   ConsoleApiClient,
   ConsoleEndReason,
+  LeaseRenewChallengeResponse,
   LeaseRenewResponse,
   VerifiedRedemption,
 } from './consoleApi';
@@ -45,10 +46,13 @@ export interface AssistConsoleHandoffContext {
   readonly leaseEnvelope: Uint8Array<ArrayBuffer>;
   readonly repId: string;
   readonly initialLeaseSeq: number;
+  readonly initialLeaseIat?: number;
   readonly initialLeaseExp: number;
   readonly maxSessionExp: number;
   readonly initialRenewChallenge: string;
   readonly estimatedServerNowSec: number;
+  readonly serverTimeSec?: number;
+  readonly monoReqStartSec?: number;
   readonly directory: VerifiedBrandDirectory;
   /** Signs arbitrary handshake/relay preimages with non-extractable K_con_priv. */
   readonly signWithConsoleKey: (
@@ -56,6 +60,8 @@ export interface AssistConsoleHandoffContext {
   ) => Promise<Uint8Array<ArrayBuffer>>;
   /** Renews the active session lease using K_con PoP (Spec Section 5.1). */
   readonly renewLease: (nextSeq: number, renewChallenge: string) => Promise<LeaseRenewResponse>;
+  /** Fetches a fresh renew_challenge and current server lease_seq after a lost response. */
+  readonly fetchLeaseRenewChallenge?: () => Promise<LeaseRenewChallengeResponse>;
   /** Ends the session from the console using K_con PoP (Spec Section 5.1). */
   readonly endSession: (reason: ConsoleEndReason) => Promise<{ status: 'ended' }>;
   /**
@@ -107,14 +113,18 @@ export function buildConsoleHandoffContext(params: {
     leaseEnvelope: verified.leaseEnvelope,
     repId: repCredential.rep_id,
     initialLeaseSeq: lease.seq,
+    initialLeaseIat: lease.iat,
     initialLeaseExp: lease.exp,
     maxSessionExp: lease.max_session_exp,
     initialRenewChallenge: resp.next_renew_challenge,
     estimatedServerNowSec: verified.estimatedServerNowSec,
+    serverTimeSec: resp.server_time,
+    monoReqStartSec: verified.monoReqStartSec,
     directory,
     signWithConsoleKey: (msg) => kCon.sign(msg),
     renewLease: (nextSeq, renewChallenge) =>
       api.renewLease(kCon, resp.session_id, nextSeq, renewChallenge),
+    fetchLeaseRenewChallenge: () => api.fetchLeaseRenewChallenge(resp.session_id),
     endSession: (reason) => api.endSession(kCon, resp.session_id, reason),
     async startCPaceHandshake(secretDigits6: string, sid: Uint8Array): Promise<CPaceSession> {
       const trimmed = secretDigits6.trim();

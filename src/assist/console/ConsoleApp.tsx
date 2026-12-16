@@ -24,6 +24,9 @@ import {
   type AssistConsoleHandoffContext,
   type AssistTunnelStarter,
 } from './sessionHandoff';
+import type { RelayWebSocketFactory } from './supportRelayClient';
+import type { AssistDashboardTransport } from './supportRestClient';
+import { SupportSession, type SupportSessionSnapshot } from './supportSession';
 import styles from '../rep/RepApp.module.scss';
 
 export interface ConsoleBootstrapConfig {
@@ -38,7 +41,9 @@ export interface ConsoleAppProps {
   apiClient?: ConsoleApiClient;
   watermarkStore?: DirectoryWatermarkStore;
   fetchImpl?: typeof fetch;
+  webSocketFactory?: RelayWebSocketFactory;
   onReadyForTunnel?: AssistTunnelStarter;
+  onSessionActive?: (transport: AssistDashboardTransport) => void;
 }
 
 type ConsolePhase =
@@ -56,7 +61,9 @@ export function ConsoleApp({
   apiClient,
   watermarkStore,
   fetchImpl = fetch,
+  webSocketFactory,
   onReadyForTunnel,
+  onSessionActive,
 }: ConsoleAppProps) {
   const { t } = useTranslation();
   const api = useMemo(() => apiClient ?? createConsoleApiClient({ fetchImpl }), [apiClient, fetchImpl]);
@@ -79,10 +86,12 @@ export function ConsoleApp({
   const [handoff, setHandoff] = useState<AssistConsoleHandoffContext | null>(null);
   const [secretDigits, setSecretDigits] = useState('');
   const [submittingCode, setSubmittingCode] = useState(false);
+  const [sessionSnap, setSessionSnap] = useState<SupportSessionSnapshot | null>(null);
 
   const kConRef = useRef<ConsoleKeyHandle | null>(null);
   const directoryRef = useRef<VerifiedBrandDirectory | null>(null);
   const pollChallengeRef = useRef<string | null>(null);
+  const sessionRef = useRef<SupportSession | null>(null);
   const cancelledRef = useRef(false);
 
   const startBootstrap = useCallback(async () => {
@@ -93,6 +102,9 @@ export function ConsoleApp({
     setReadyClaim(null);
     setHandoff(null);
     setSecretDigits('');
+    setSessionSnap(null);
+    sessionRef.current?.teardown('restarted');
+    sessionRef.current = null;
 
     try {
       // Spec Section 8.2 rule 2: fail closed if WebCrypto X25519 is unsupported.
@@ -141,8 +153,18 @@ export function ConsoleApp({
 
   useEffect(() => {
     void startBootstrap();
+    const handlePageHide = () => {
+      sessionRef.current?.teardown('tab_closed');
+      sessionRef.current = null;
+      kConRef.current = null;
+    };
+    window.addEventListener('pagehide', handlePageHide);
     return () => {
       cancelledRef.current = true;
+      window.removeEventListener('pagehide', handlePageHide);
+      sessionRef.current?.teardown('unmounted');
+      sessionRef.current = null;
+      kConRef.current = null;
     };
   }, [startBootstrap]);
 
@@ -283,10 +305,36 @@ export function ConsoleApp({
     try {
       if (onReadyForTunnel) {
         await onReadyForTunnel(handoff, clean);
+        // Clear secret digits from React input state immediately after handoff.
+        setSecretDigits('');
+        setPhase('handoff_ready');
+      } else {
+        let session = sessionRef.current;
+        if (!session || session.getSnapshot().state === 'ENDED') {
+          session = new SupportSession(handoff, {
+            webSocketFactory,
+            onStateChange: (snap) => {
+              setSessionSnap(snap);
+              if (snap.state === 'AWAITING_RETRY') {
+                setError(snap.lastError);
+                setPhase('code_entry');
+              } else if (snap.state === 'ENDED') {
+                if (snap.lastError) setError(snap.lastError);
+                setHandoff(null);
+                setPhase('ended');
+              }
+            },
+            onActive: (transport) => {
+              onSessionActive?.(transport);
+            },
+          });
+          sessionRef.current = session;
+        }
+        session.startHandshake(clean);
+        // Clear secret digits from React input state immediately after handoff.
+        setSecretDigits('');
+        setPhase('handoff_ready');
       }
-      // Clear secret digits from React input state immediately after handoff.
-      setSecretDigits('');
-      setPhase('handoff_ready');
     } catch (err) {
       setError(err instanceof Error ? err.message : t('assist.console.errorGeneric'));
     } finally {
@@ -299,9 +347,15 @@ export function ConsoleApp({
     setError(null);
     setSubmittingCode(true);
     try {
-      await handoff.endSession('rep_end');
+      if (sessionRef.current) {
+        await sessionRef.current.endSession('rep_end');
+        sessionRef.current = null;
+      } else {
+        await handoff.endSession('rep_end');
+      }
       setSecretDigits('');
       setHandoff(null);
+      setSessionSnap(null);
       setPhase('ended');
     } catch (err) {
       setError(err instanceof Error ? err.message : t('assist.console.errorGeneric'));
@@ -438,8 +492,16 @@ export function ConsoleApp({
               </form>
             ) : (
               <div className={styles.list}>
-                <Notice tone="info" role="status">
-                  {t('assist.console.handoffReady')}
+                <Notice tone="info" role="status" data-testid="console-session-status">
+                  {sessionSnap?.state === 'AWAITING_IDENTITY_APPROVAL'
+                    ? t('assist.console.session.awaitingApproval')
+                    : sessionSnap?.state === 'ACTIVE_CONNECTED'
+                      ? t('assist.console.session.activeConnected')
+                      : sessionSnap?.state === 'FROZEN_FOR_RESUMPTION' ||
+                          sessionSnap?.state === 'RESUMING_AWAITING_R2' ||
+                          sessionSnap?.state === 'RESUMING_AWAITING_ACK'
+                        ? t('assist.console.session.reconnecting')
+                        : t('assist.console.handoffReady')}
                 </Notice>
                 <div className={styles.row}>
                   <Button
