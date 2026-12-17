@@ -94,15 +94,17 @@ vi.mock('./WingmanWidgetsTab', async () => {
       select, startNew,
     };
   },
+  WingmanPreviewAddButton: ({ workspace: w, onAdd }: { workspace: { selected: { id: string; name: string } | null }; onAdd: (w: { id: string; name: string }) => void }) => (
+    w.selected ? <button type="button" onClick={() => onAdd(w.selected!)}>{`add ${w.selected.id}`}</button> : null
+  ),
   WingmanPreviewSizeChips: () => <div data-testid="size-chips" />,
   WingmanWidgetsPreviewPane: ({ workspace: w }: { workspace: { selected: { id: string } | null } }) => <div data-testid="preview-pane">{w.selected?.id ?? 'none'}</div>,
-  WingmanWidgetsList: ({ workspace: w, onSelect, onAdd, onNew }: { workspace: { widgets: { id: string; name: string }[] }; onSelect: (id: string) => void; onAdd: (w: { id: string; name: string }) => void; onNew: () => void }) => (
+  WingmanWidgetsList: ({ workspace: w, onSelect, onNew }: { workspace: { widgets: { id: string; name: string }[] }; onSelect: (id: string) => void; onNew: () => void }) => (
     <ul data-testid="widget-list">
       <li><button type="button" onClick={onNew}>widget-list-plus</button></li>
       {w.widgets.map(x => (
         <li key={x.id}>
           <button type="button" onClick={() => onSelect(x.id)}>{`pick ${x.id}`}</button>
-          <button type="button" onClick={() => onAdd(x)}>{`add ${x.id}`}</button>
         </li>
       ))}
     </ul>
@@ -599,12 +601,18 @@ describe('WingmanPage', () => {
     });
   });
 
-  it('opens the screen picker for the widget whose Add was pressed, with the screens it was given, and closes it when done', async () => {
+  it('opens the screen picker for the widget whose Add was pressed, right after the Preview label on the size chips row, and closes it when done', async () => {
     render(<WingmanPage serviceOnline devices={[{ key: 'q60' } as never]} />);
     await screen.findByText('question e1');
     fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+    const previewLabel = screen.getByText('wingman.widgets.preview.title');
+    const addBtn = screen.getByRole('button', { name: 'add local.wingman.cpu' });
+    const sizeChips = screen.getByTestId('size-chips');
+    expect(previewLabel.parentElement).toBe(addBtn.parentElement);
+    expect(previewLabel.compareDocumentPosition(addBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(addBtn.compareDocumentPosition(sizeChips) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'add local.wingman.cpu' }));
+    fireEvent.click(addBtn);
     expect(screen.getByRole('dialog')).toHaveTextContent('picker local.wingman.cpu devices=q60');
     fireEvent.click(screen.getByRole('button', { name: 'picker-done' }));
     expect(screen.queryByRole('dialog')).toBeNull();

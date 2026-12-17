@@ -37,7 +37,16 @@ vi.mock('../../../hooks/useMultiplexSocket', () => ({
 // The shared Add a widget catalog is covered by its own suite; this stands in for its tiles, selection and slots.
 vi.mock('../../../panel/editor/PanelWidgetCatalog', () => ({
   PanelWidgetCatalog: ({ collection, selectedWidgetType, onAdd }: {
-    collection: { items: { type: string; name: string; badge?: string }[]; emptyLabel: string; action: React.ReactNode; selection?: React.ReactNode };
+    collection: {
+      items: { type: string; name: string; badge?: string }[];
+      emptyLabel: string;
+      action: React.ReactNode;
+      selection?: React.ReactNode;
+      onRename?: (type: string) => void;
+      renameAriaLabel?: string;
+      onDelete?: (type: string) => void;
+      deleteAriaLabel?: string;
+    };
     selectedWidgetType?: string;
     onAdd: (type: string, size: string) => void;
   }) => (
@@ -46,7 +55,11 @@ vi.mock('../../../panel/editor/PanelWidgetCatalog', () => ({
       {collection.selection}
       {collection.items.length === 0 && <span>{collection.emptyLabel}</span>}
       {collection.items.map(item => (
-        <button key={item.type} type="button" aria-pressed={selectedWidgetType === item.type} onClick={() => onAdd(item.type, '2x2')}>{item.name}{item.badge && <span data-testid="badge">{item.badge}</span>}</button>
+        <div key={item.type} data-tile={item.type}>
+          <button type="button" aria-pressed={selectedWidgetType === item.type} onClick={() => onAdd(item.type, '2x2')}>{item.name}{item.badge && <span data-testid="badge">{item.badge}</span>}</button>
+          {collection.onRename && <button type="button" aria-label={collection.renameAriaLabel ?? 'rename'} onClick={() => collection.onRename!(item.type)} />}
+          {collection.onDelete && <button type="button" aria-label={collection.deleteAriaLabel ?? 'delete'} onClick={() => collection.onDelete!(item.type)} />}
+        </div>
       ))}
     </div>
   ),
@@ -63,7 +76,7 @@ import {
   approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, renameWingmanWidget, type WingmanWidget,
 } from '../../../api/wingmanWidgets';
 import { CHAT_MIN_HEIGHT } from './widgetsWorkspace';
-import { useWidgetsWorkspace, WingmanPreviewSizeChips, WingmanWidgetsList, WingmanWidgetsPreviewPane } from './WingmanWidgetsTab';
+import { useWidgetsWorkspace, WingmanPreviewAddButton, WingmanPreviewSizeChips, WingmanWidgetsList, WingmanWidgetsPreviewPane } from './WingmanWidgetsTab';
 
 function widget(over: Partial<WingmanWidget> = {}): WingmanWidget {
   return {
@@ -91,11 +104,12 @@ function Harness() {
   useEffect(() => { probe.current = workspace; });
   return (
     <div ref={workspace.columnRef}>
+      <div data-testid="preview-add"><WingmanPreviewAddButton workspace={workspace} onAdd={onAdd} /></div>
       <div data-testid="chips"><WingmanPreviewSizeChips workspace={workspace} /></div>
       <div ref={workspace.previewBlockRef} data-preview-block>
         <WingmanWidgetsPreviewPane workspace={workspace} />
       </div>
-      <WingmanWidgetsList workspace={workspace} onSelect={(id) => { onSelect(id); workspace.select(id); }} onAdd={onAdd} onNew={workspace.startNew} />
+      <WingmanWidgetsList workspace={workspace} onSelect={(id) => { onSelect(id); workspace.select(id); }} onNew={workspace.startNew} />
     </div>
   );
 }
@@ -275,20 +289,18 @@ describe('widget list rows', () => {
     expect(screen.getAllByRole('button', { name: 'wingman.widgets.createNew' })).toHaveLength(1);
   });
 
-  it('shows Rename and Delete as icon-only buttons for the selected widget, with accessible labels and no native title', async () => {
+  it('wires Rename and Delete as per-thumbnail hover actions and removes them from the selection row', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([cpu, widget()]);
     render(<Harness />);
     await screen.findByText('Weather');
-    for (const name of ['wingman.widgets.rename', 'wingman.widgets.delete']) {
-      const buttons = screen.getAllByRole('button', { name });
-      expect(buttons).toHaveLength(1);
-      expect(buttons[0].textContent).toBe('');
-      expect(buttons[0].querySelector('svg')).not.toBeNull();
-      expect(buttons[0]).not.toHaveAttribute('title');
-    }
-    const detail = document.querySelector('[data-widget-id]') as HTMLElement;
-    expect(detail.dataset.widgetId).toBe('local.wingman.cpu');
-    expect(within(detail).getByRole('button', { name: 'store.place.add' })).toBeInTheDocument();
+    // Both tiles carry their own Rename and Delete buttons, not the selection row.
+    expect(screen.getAllByRole('button', { name: 'wingman.widgets.rename' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'wingman.widgets.delete' })).toHaveLength(2);
+    // CPU has no pending access, so the selection slot is omitted until a widget with pending access is picked.
+    expect(document.querySelector('[data-widget-id]')).toBeNull();
+    // + Add lives in the Preview header slot, not inside the catalog.
+    expect(within(screen.getByTestId('catalog')).queryByRole('button', { name: 'store.place.add' })).toBeNull();
+    expect(within(screen.getByTestId('preview-add')).getByRole('button', { name: 'store.place.add' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Weather/ }));
     expect((document.querySelector('[data-widget-id]') as HTMLElement).dataset.widgetId).toBe('local.wingman.weather');
   });
@@ -353,7 +365,8 @@ describe('widgets workspace', () => {
       vi.mocked(fetchWingmanWidgets).mockResolvedValue(list);
       render(<Harness />);
       await screen.findByText('Weather');
-      fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.rename' }));
+      const tile = document.querySelector('[data-tile="app:local.wingman.weather"]') as HTMLElement;
+      fireEvent.click(within(tile).getByRole('button', { name: 'wingman.widgets.rename' }));
       return screen.getByRole('textbox');
     }
     const confirm = () => screen.getAllByRole('button', { name: 'wingman.widgets.rename' }).at(-1)!;
@@ -393,6 +406,21 @@ describe('widgets workspace', () => {
       fireEvent.click(confirm());
       await waitFor(() => expect(renameWingmanWidget).toHaveBeenCalledExactlyOnceWith('local.wingman.weather', 'WEATHER'));
       await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    });
+
+    it('allows renaming an unselected widget directly from its thumbnail without changing selection', async () => {
+      vi.mocked(renameWingmanWidget).mockResolvedValue({ kind: 'ok' });
+      vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget(), cpu]);
+      render(<Harness />);
+      await screen.findByText('Weather');
+      expect(probe.current?.selected?.id).toBe('local.wingman.weather');
+      const cpuTile = document.querySelector('[data-tile="app:local.wingman.cpu"]') as HTMLElement;
+      fireEvent.click(within(cpuTile).getByRole('button', { name: 'wingman.widgets.rename' }));
+      const input = screen.getByRole('textbox');
+      fireEvent.change(input, { target: { value: 'Processor' } });
+      fireEvent.click(confirm());
+      await waitFor(() => expect(renameWingmanWidget).toHaveBeenCalledExactlyOnceWith('local.wingman.cpu', 'Processor'));
+      expect(probe.current?.selected?.id).toBe('local.wingman.weather');
     });
 
     it('shows the service refusal inline and keeps the prompt open', async () => {
@@ -483,11 +511,13 @@ describe('widgets workspace', () => {
     expect(screen.queryByText('api.open-meteo.com')).toBeNull();
   });
 
-  it('hands the selected widget to the screen picker from its Add button', async () => {
+  it('hands the selected widget to the screen picker from the Preview header Add button, and hides Add with no selection', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
     render(<Harness />);
     fireEvent.click(await screen.findByRole('button', { name: 'store.place.add' }));
     expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 'local.wingman.weather', defaultSize: '4x2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.widgets.createNew' }));
+    expect(screen.queryByRole('button', { name: 'store.place.add' })).toBeNull();
   });
 
   it('confirms before deleting and drops the widget from the list and preview', async () => {

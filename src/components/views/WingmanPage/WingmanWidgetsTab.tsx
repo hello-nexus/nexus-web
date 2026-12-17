@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { useWingmanWidgets } from '../../../hooks/useWingmanWidgets';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
@@ -112,7 +112,7 @@ export function useWidgetsWorkspace(enabled: boolean) {
 type Workspace = ReturnType<typeof useWidgetsWorkspace>;
 
 /** A callback ref that runs `measure` on the element now and whenever it resizes, and stops when it detaches. */
-function useObservedRef(measure: (el: HTMLElement) => void) {
+export function useObservedRef(measure: (el: HTMLElement) => void) {
   const observer = useRef<ResizeObserver | null>(null);
   return useCallback((el: HTMLElement | null) => {
     observer.current?.disconnect();
@@ -124,6 +124,18 @@ function useObservedRef(measure: (el: HTMLElement) => void) {
     observer.current = new ResizeObserver(update);
     observer.current.observe(el);
   }, [measure]);
+}
+
+/** The "+ Add" control right after the "Preview" label, on the same row and height as the size chips. */
+export function WingmanPreviewAddButton({ workspace, onAdd }: { workspace: Workspace; onAdd: (widget: WingmanWidget) => void }) {
+  const { t } = useTranslation();
+  const target = workspace.selected;
+  if (!target) return null;
+  return (
+    <Button size="sm" tone="accent" icon={<Plus size={14} aria-hidden />} onClick={() => onAdd(target)}>
+      {t('store.place.add')}
+    </Button>
+  );
 }
 
 /** The preview's size chips, for the "Preview" section header's right-hand slot. Nothing for a widget with one size. */
@@ -174,14 +186,12 @@ export function WingmanWidgetsPreviewPane({ workspace }: { workspace: Workspace 
 interface WingmanWidgetsListProps {
   workspace: Workspace;
   onSelect: (id: string) => void;
-  /** Opens the screen picker for a widget. */
-  onAdd: (widget: WingmanWidget) => void;
   /** Starts a new widget: nothing selected, the composer asks for a fresh one. */
   onNew: () => void;
 }
 
-/** Widgets Wingman made, last modified first, in the Add a widget catalog; the selected one shows its access and its Rename, Delete and Add. */
-export function WingmanWidgetsList({ workspace, onSelect, onAdd, onNew }: WingmanWidgetsListProps) {
+/** Widgets Wingman made, last modified first, in the Add a widget catalog, with hover rename and delete on each tile. */
+export function WingmanWidgetsList({ workspace, onSelect, onNew }: WingmanWidgetsListProps) {
   const { t, language } = useTranslation();
   const guard = useFailureToast();
   const mode = useDocumentResolvedThemeMode(true);
@@ -225,20 +235,21 @@ export function WingmanWidgetsList({ workspace, onSelect, onAdd, onNew }: Wingma
               <Button size="sm" icon={<Plus size={14} aria-hidden />} aria-label={t('wingman.widgets.createNew')} onClick={onNew} />
             </HoverTooltip>
           ),
-          selection: selected && (
+          onRename: (type) => {
+            const picked = widgets.find(w => typeForMarketplace(w.id) === type);
+            if (picked) setRenaming(picked);
+          },
+          renameAriaLabel: t('wingman.widgets.rename'),
+          onDelete: (type) => {
+            const picked = widgets.find(w => typeForMarketplace(w.id) === type);
+            if (picked) setDeleting(picked);
+          },
+          deleteAriaLabel: t('wingman.widgets.delete'),
+          selection: selected && hasPendingAccess(selected) ? (
             <div className={styles.detail} data-widget-id={selected.id}>
-              <div className={styles.actions}>
-                <HoverTooltip body={t('wingman.widgets.rename')}>
-                  <Button size="sm" icon={<Pencil size={14} aria-hidden />} aria-label={t('wingman.widgets.rename')} onClick={() => setRenaming(selected)} />
-                </HoverTooltip>
-                <HoverTooltip body={t('wingman.widgets.delete')}>
-                  <Button size="sm" tone="danger" icon={<Trash2 size={14} aria-hidden />} aria-label={t('wingman.widgets.delete')} onClick={() => setDeleting(selected)} />
-                </HoverTooltip>
-                <Button size="sm" tone="accent" icon={<Plus size={14} aria-hidden />} onClick={() => onAdd(selected)}>{t('store.place.add')}</Button>
-              </div>
               <WingmanWidgetAccess widget={selected} api={api} />
             </div>
-          ),
+          ) : undefined,
         }}
       />
       <PromptModal

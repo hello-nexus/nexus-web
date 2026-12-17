@@ -32,7 +32,7 @@ import { parseWingmanSubtab, type WingmanWidget } from '../../../api/wingmanWidg
 import { getMarketplaceListing } from '../../../widgets/marketplaceRegistry';
 import { InstallPlacementModal } from '../StorePage/InstallPlacementModal';
 import { dashboardColumnsForWidth } from '../StorePage/installPlacement';
-import { WingmanPreviewSizeChips, WingmanWidgetsList, WingmanWidgetsPreviewPane, useWidgetsWorkspace, type WidgetsBlocked } from './WingmanWidgetsTab';
+import { WingmanPreviewAddButton, WingmanPreviewSizeChips, WingmanWidgetsList, WingmanWidgetsPreviewPane, useWidgetsWorkspace, type WidgetsBlocked } from './WingmanWidgetsTab';
 import { CHAT_MIN_HEIGHT, widgetAskPrompt, widgetTextLimit } from './widgetsWorkspace';
 import { Tabs } from '../../common/Tabs/Tabs';
 import { ViewHeader } from '../../common/ViewHeader/ViewHeader';
@@ -660,6 +660,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
             <SettingsSection
               title={t('wingman.widgets.preview.title')}
               ariaLabel={t('wingman.widgets.preview.title')}
+              titleAction={<WingmanPreviewAddButton workspace={workspace} onAdd={(widget) => setPlacing({ widget, dashboardColumns: dashboardColumnsForWidth(pageRef.current?.clientWidth ?? 0) })} />}
               action={<WingmanPreviewSizeChips workspace={workspace} />}
               boxClassName={styles.previewBox}
             >
@@ -767,7 +768,6 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
                   workspace={workspace}
                   onSelect={selectWidget}
                   onNew={() => { pickedDuringAsk.current = true; workspace.startNew(); setDraftKey(newDraftSessionKey()); setSuggestionsSpent(false); setDrawerOpen(false); }}
-                  onAdd={(widget) => setPlacing({ widget, dashboardColumns: dashboardColumnsForWidth(pageRef.current?.clientWidth ?? 0) })}
                 />
               : <WingmanHistoryPanel exchanges={exchanges} onNearEnd={() => { void loadOlder(); }} onSelect={scrollToExchange} />}
           </div>
