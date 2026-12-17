@@ -13,7 +13,6 @@ import { isAssistDialogOpen } from '../assistDialogLock';
 import { Layer } from '../ui/LayerStage';
 import { CardHost } from '../ui/richComponents';
 import { RemoteTree } from '../RemoteTree';
-import { SUPPORT_ASSIST_CONSENT_VERSION } from '../supportAssistClient';
 import * as serviceApi from '../../api/service';
 import en from '../../locales/en.json';
 
@@ -274,7 +273,7 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(ancestorClick).not.toHaveBeenCalled();
   });
 
-  it('first-use consent screen makes zero offer/status calls before the user clicks, approves once then opens offer with consentVersion, and emits only coarse state', async () => {
+  it('first-use consent screen makes zero offer/status calls before the user clicks, approves once then opens offer, and emits only coarse state', async () => {
     vi.useFakeTimers();
     const events: unknown[] = [];
     authFetchSpy.mockImplementation(async (path, opts) => {
@@ -318,8 +317,6 @@ describe('ui-support-assist contract and host renderer', () => {
 
     expect(screen.getByText('Get help from iBUYPOWER')).toBeTruthy();
     expect(screen.getByText('On a call with iBUYPOWER support? Show them a code so they can look at this PC.')).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/consent version/i);
-    expect(document.body.textContent).not.toContain(SUPPORT_ASSIST_CONSENT_VERSION);
     expect(screen.queryByText(/Never: firmware/i)).toBeNull();
 
     expect(screen.getByText('Your support specialist can see and use Nexus on this PC until you end the session.')).toBeTruthy();
@@ -333,10 +330,7 @@ describe('ui-support-assist contract and host renderer', () => {
     const postCalls = authFetchSpy.mock.calls.filter(([, opts]) => opts?.method === 'POST');
     expect(postCalls[0][0]).toBe(`/assist/apps/${encodeURIComponent(APP_ID)}/approve`);
     expect(postCalls[1][0]).toBe('/assist/offers');
-    expect(postCalls[1][1]?.body).toEqual({
-      appId: APP_ID,
-      consentVersion: SUPPORT_ASSIST_CONSENT_VERSION,
-    });
+    expect(postCalls[1][1]?.body).toEqual({ appId: APP_ID });
 
     expect(events).toEqual(['code_shown']);
     expect(JSON.stringify(events)).not.toContain('1234');

@@ -29,7 +29,6 @@ import {
 } from '../supportAssistContext';
 import {
   ASSIST_UNAVAILABLE_ERROR,
-  SUPPORT_ASSIST_CONSENT_VERSION,
   approveSupportAssistApp,
   cancelSupportAssistOffer,
   endSupportAssistSession,
@@ -261,7 +260,7 @@ export function SupportAssistHost(p: HostProps) {
     return undefined;
   }, [renderable, approved, currentState]);
 
-  // The click is the consent: the offer carries the consent version and the in-app Allow or Deny prompt decides.
+  // The click is the consent; the in-app Allow or Deny prompt decides.
   const handleGetCode = useCallback(async (mode: 'get_code' | 'new_code', e: ReactMouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     if (!isTrustedClick(e)) return;
@@ -281,7 +280,7 @@ export function SupportAssistHost(p: HostProps) {
         setEligibility((prev) => (prev ? { ...prev, approved: true } : prev));
       }
 
-      const offer = await startSupportAssistOffer(appId, SUPPORT_ASSIST_CONSENT_VERSION);
+      const offer = await startSupportAssistOffer(appId);
       if (!offer.ok || !offer.displayCode) {
         setError(offer.error === ASSIST_UNAVAILABLE_ERROR
           ? t('assist.error.unavailable')

@@ -5,9 +5,6 @@
 
 import { authFetchWithStatus } from '../api/service';
 
-/** Version of the consent text the customer agreed to, sent with each offer. */
-export const SUPPORT_ASSIST_CONSENT_VERSION = '2026-12-16-v1';
-
 /**
  * Per-app eligibility and approval snapshot from `GET /assist/apps/{appId}/status`.
  */
@@ -171,13 +168,10 @@ export async function revokeSupportAssistApp(appId: string): Promise<AssistActio
   return { ok: false, error: data?.error };
 }
 
-export async function startSupportAssistOffer(
-  appId: string,
-  consentVersion: string = SUPPORT_ASSIST_CONSENT_VERSION,
-): Promise<AssistStartOfferResult> {
+export async function startSupportAssistOffer(appId: string): Promise<AssistStartOfferResult> {
   const { response } = await authFetchWithStatus('/assist/offers', {
     method: 'POST',
-    body: { appId, consentVersion },
+    body: { appId },
   });
   const data = await readJson<AssistStartOfferResult>(response);
   if (response?.ok && data?.ok) { notifyStatusChanged(); return data; }
