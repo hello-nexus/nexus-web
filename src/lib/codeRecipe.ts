@@ -21,7 +21,7 @@ export interface CodeParam {
   def: number;
 }
 
-/** One color picker: the shader's uniforms `name` + Hue, Sat and Val, each 0..1. */
+/** One color picker: the shader's uniforms `name` + Hue, Sat and Val. */
 export interface CodeColor {
   name: string;
   label: string;

@@ -908,6 +908,16 @@ describe('WingmanPage', () => {
       expect(askWingman).not.toHaveBeenCalled();
     });
 
+    it('keeps the composer for text typed before switching tabs', async () => {
+      await open('widgets');
+      fireEvent.click(screen.getByRole('button', { name: 'wingman.intro.own' }));
+      fireEvent.input(screen.getByRole('textbox'), { target: { value: 'a tide table' } });
+      fireEvent.click(screen.getByRole('tab', { name: 'wingman.lighting.tab' }));
+      expect(screen.getByText('wingman.lighting.intro.title')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
+      expect(screen.getByRole('textbox')).toHaveValue('a tide table');
+    });
+
     it('waits for the list before it says nothing was made', async () => {
       workspace.loaded = false;
       await open('widgets');

@@ -672,10 +672,10 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     : !status.available ? 'unavailable'
     : authoringProvider?.supportsAuthoring === true ? null : 'unsupported';
   const ownAsk = askOrigin === tab;
-  // Nothing made yet and nothing being made: the tab explains itself in place of an empty preview and chat. A model that
+  // Nothing made yet, nothing being made and nothing typed: the tab explains itself in place of an empty preview and chat. A model that
   // is still loading or unreachable keeps the chat, which holds those notices.
   const nothingMade = widgetsTab ? widgetsLoaded && widgetIds.length === 0 : lightingTab && lightingLoaded && lightingEffects.length === 0;
-  const introShown = nothingMade && !composing && !typingHere && !modelPending && !runtimeUnreachable && !(ownAsk && asker.state !== 'idle' && asker.state !== 'success') && (viewSession?.exchanges.length ?? 0) === 0;
+  const introShown = nothingMade && !composing && draft === '' && !typingHere && !modelPending && !runtimeUnreachable && !(ownAsk && asker.state !== 'idle' && asker.state !== 'success') && (viewSession?.exchanges.length ?? 0) === 0;
   const startWidget = () => { setWidgetPickedDuringAsk(true); workspace.startNew(); setDraftKey(newDraftSessionKey()); setSuggestionsSpent(false); setComposing(true); setFocusRequest(n => n + 1); setDrawerOpen(false); };
   const startEffect = () => { setLightingPickedDuringAsk(true); lightingWorkspace.startNew(); setLightingDraftKey(newLightingDraftSessionKey()); setLightingSuggestionsSpent(false); setComposing(true); setFocusRequest(n => n + 1); setDrawerOpen(false); };
   const drawerLabel = widgetsTab
