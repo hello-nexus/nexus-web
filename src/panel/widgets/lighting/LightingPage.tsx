@@ -1448,11 +1448,7 @@ export function LightingPage({ serviceOnline, serviceState, connectionState, act
     setStudioRequested(false);
     setStudioTarget({ id: studioTargetId(activeCustomId) });
   }, [studioRequested, activeCustomId]);
-  // A Wingman effect's edit button: the chat opens with the request started, for the user to finish and send.
-  const editWithWingman = useMemo(
-    () => wingmanEditHandler(WINGMAN_BUILD, onSectionNavigate, name => t('wingman.lighting.editPrompt', { name })),
-    [onSectionNavigate, t],
-  );
+  const editWithWingman = useMemo(() => wingmanEditHandler(WINGMAN_BUILD, onSectionNavigate), [onSectionNavigate]);
   // A saved effect matching the search keeps the browser's no-matches hint away.
   const savedMatch = viewMode === 'animate' && effectQuery.trim() !== ''
     && customEffects.some(e => matchesAllWords(effectQuery, [e.name]));

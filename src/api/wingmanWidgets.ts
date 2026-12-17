@@ -15,6 +15,7 @@ export function isWingmanWidgetId(id: string): boolean {
 }
 
 const WIDGETS_SUBTAB = 'widgets';
+const LIGHTING_SUBTAB = 'lighting';
 const EDIT_SEPARATOR = ':';
 
 /** The Wingman page subtab that opens the Widgets tab with one widget selected and its composer focused. */
@@ -22,13 +23,19 @@ export function wingmanEditSubtab(widgetId: string): string {
   return `${WIDGETS_SUBTAB}${EDIT_SEPARATOR}${widgetId}`;
 }
 
-/** Reads the Wingman page subtab: which tab it names, and the widget to select when it names one. */
-export function parseWingmanSubtab(subtab: string | null | undefined): { tab: 'home' | 'chat' | 'widgets' | 'lighting' | 'scan' | null; widgetId: string | null } {
-  if (!subtab) return { tab: null, widgetId: null };
+/** The Wingman page subtab that opens the Lighting effects tab with one effect selected and its composer focused. */
+export function wingmanEffectEditSubtab(effectId: string): string {
+  return `${LIGHTING_SUBTAB}${EDIT_SEPARATOR}${effectId}`;
+}
+
+/** Reads the Wingman page subtab: which tab it names, and the widget or lighting effect to select when it names one. */
+export function parseWingmanSubtab(subtab: string | null | undefined): { tab: 'home' | 'chat' | 'widgets' | 'lighting' | 'scan' | null; widgetId: string | null; effectId: string | null } {
+  if (!subtab) return { tab: null, widgetId: null, effectId: null };
   const [tab, ...rest] = subtab.split(EDIT_SEPARATOR);
-  if (tab !== WIDGETS_SUBTAB) return { tab: tab === 'home' || tab === 'chat' || tab === 'lighting' || tab === 'scan' ? tab : null, widgetId: null };
   const id = rest.join(EDIT_SEPARATOR);
-  return { tab: 'widgets', widgetId: isWingmanWidgetId(id) ? id : null };
+  if (tab === WIDGETS_SUBTAB) return { tab, widgetId: isWingmanWidgetId(id) ? id : null, effectId: null };
+  if (tab === LIGHTING_SUBTAB) return { tab, widgetId: null, effectId: id || null };
+  return { tab: tab === 'home' || tab === 'chat' || tab === 'scan' ? tab : null, widgetId: null, effectId: null };
 }
 
 export interface WingmanWidgetAccess {

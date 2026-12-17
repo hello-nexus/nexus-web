@@ -7714,7 +7714,6 @@
   "wingman.lighting.create.placeholder": "Nasıl görünmeli?",
   "wingman.lighting.create.title": "Bir ışık efekti tarif edin",
   "wingman.lighting.createNew": "Yeni ışık efekti",
-  "wingman.lighting.editPrompt": "\"{name}\" ışık efektimi düzenle: ",
   "wingman.lighting.example.aurora": "Deniz mavisi ve mor tonlarında yavaş kuzey ışıkları",
   "wingman.lighting.example.cyberpunk": "Neon camgöbeği ve macenta nabız",
   "wingman.lighting.example.fireplace": "Sıcak ve titreyen şömine közleri",

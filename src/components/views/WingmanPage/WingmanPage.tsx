@@ -60,9 +60,8 @@ import { requestScanIntent } from './scan/scanViewMemory';
 import type { HomeExampleGroup } from './homeSummary';
 import { useRefreshOnBillingChange, useWingmanCloud } from '../../../hooks/useWingmanCloud';
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
-import { subscribeWingmanPrefill, takeWingmanPrefill } from '../../../lib/wingmanPrefill';
 import { LOCAL_PROVIDER_IDS } from './premiumProvider';
-import { editedChatDraft, loadChatDraft, saveChatDraft, withRequest, type ChatDraft } from './chatDraft';
+import { loadChatDraft, saveChatDraft } from './chatDraft';
 import { WINGMAN_CLOUD_FEATURE } from './wingmanCloud';
 import { useWingmanProArrival } from './useWingmanProArrival';
 import { useAppBilling } from '../../../lib/appBilling';
@@ -80,7 +79,7 @@ interface WingmanPageProps {
   connectionState?: ConnectionState;
   /** The screens a widget can be added to, as the Marketplace install picker lists them. */
   devices?: readonly UnifiedDevice[];
-  /** The route subtab: opens the Widgets tab, and with a widget id selects it and focuses the composer to edit it. */
+  /** The route subtab: opens that tab, and for Widgets or Lighting effects with an item id selects it and focuses the composer to edit it. */
   tab?: string | null;
   /** False when the service renders without a GPU, so effect cards skip rendered thumbnails. */
   gpuAvailable?: boolean;
@@ -136,7 +135,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   // One draft per tab, so text typed on one tab is never wiped by the others, and an ask that resolves later
   // can restore its own text without overwriting what was typed since. Only the chat's outlives the page: the other
   // two belong to the item selected on their tab.
-  const [chatDraft, setChatDraft] = useState<ChatDraft>(loadChatDraft);
+  const [chatDraft, setChatDraft] = useState(loadChatDraft);
   useEffect(() => { saveChatDraft(chatDraft); }, [chatDraft]);
   const [itemDrafts, setItemDrafts] = useState<Record<'widgets' | 'lighting', string>>({ widgets: '', lighting: '' });
   const [confirmClear, setConfirmClear] = useState(false);
@@ -147,10 +146,10 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   // The suggested prompts belong to a new widget or lighting effect that has not been started: any message sent spends them, and + brings them back.
   const [suggestionsSpent, setSuggestionsSpent] = useState(false);
   const [lightingSuggestionsSpent, setLightingSuggestionsSpent] = useState(false);
-  const draft = tab === 'chat' ? chatDraft.text : itemDrafts[tab];
+  const draft = tab === 'chat' ? chatDraft : itemDrafts[tab];
   const editDraft = (which: 'chat' | 'widgets' | 'lighting', next: string | ((cur: string) => string)) => {
     const edited = (cur: string) => (typeof next === 'function' ? next(cur) : next);
-    if (which === 'chat') setChatDraft((cur) => editedChatDraft(cur, edited(cur.text)));
+    if (which === 'chat') setChatDraft(edited);
     else setItemDrafts((cur) => ({ ...cur, [which]: edited(cur[which]) }));
   };
   const workspace = useWidgetsWorkspace(serviceOnline && widgetsTab);
@@ -217,11 +216,12 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   useEffect(() => {
     if (serviceOnline && lightingTab && lightingWorkspace.changing) void refreshLightingSession(lightingSessionKey(lightingWorkspace.changing.id));
   }, [serviceOnline, lightingTab, lightingWorkspace.changing, refreshLightingSession]);
-  // Bumped when the route asks to edit a widget, so the composer takes focus once that widget is selected.
+  // Bumped when the route asks to edit a widget or effect, so the composer takes focus once that item is selected.
   const [focusRequest, setFocusRequest] = useState(0);
   const { select: selectInWorkspace } = workspace;
+  const { select: selectEffect } = lightingWorkspace;
   useEffect(() => {
-    const { tab: parsedTab, widgetId } = parseWingmanSubtab(routeTab);
+    const { tab: parsedTab, widgetId, effectId } = parseWingmanSubtab(routeTab);
     // No subtab is the landing state (the sidebar entry): Home, so a later tab change and Back return to it.
     const routedTab = parsedTab ?? 'home';
     if (routedTab === 'home') { setScanOpen(false); setLeftHome(false); return; }
@@ -229,8 +229,9 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     if (routedTab !== 'scan') setTab(routedTab);
     setLeftHome(true);
     if (widgetId) selectInWorkspace(widgetId);
-    if (widgetId || routedTab === 'chat') setFocusRequest(n => n + 1);
-  }, [routeTab, selectInWorkspace]);
+    if (effectId) selectEffect(effectId);
+    if (widgetId || effectId || routedTab === 'chat') setFocusRequest(n => n + 1);
+  }, [routeTab, selectInWorkspace, selectEffect]);
   // The one way to change tabs: the view and the route move together, so Back always lands where the user was.
   const goTab = (key: 'home' | 'scan' | 'chat' | 'widgets' | 'lighting') => {
     setLeftHome(key !== 'home');
@@ -238,21 +239,6 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     if (key === 'chat' || key === 'widgets' || key === 'lighting') setTab(key);
     onTabChange?.(key);
   };
-  // Text another page asked the chat to open with: it lands in the chat box unsent, and the cursor goes to its end.
-  const [prefillTick, setPrefillTick] = useState(0);
-  useEffect(() => {
-    const apply = () => {
-      const text = takeWingmanPrefill();
-      if (text === null) return;
-      setScanOpen(false);
-      setLeftHome(true);
-      setTab('chat');
-      setChatDraft((cur) => withRequest(cur, text));
-      setPrefillTick(n => n + 1);
-    };
-    apply();
-    return subscribeWingmanPrefill(apply);
-  }, []);
   const tabsSlot = usePageTabsSlot();
   const fullscreen = useIsFullscreen();
   // A cancel is on its way; the Stop button holds until the ask returns its stopped exchange.
@@ -602,20 +588,10 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   useEffect(() => {
     if (!interactionBlocked && hasMouse && !showSetup) inputWrapRef.current?.querySelector('input')?.focus();
   }, [interactionBlocked, hasMouse, showSetup]);
-  // An edit request from the dashboard always puts the cursor in the composer, on any pointer.
+  // An edit request from the dashboard or the Lighting page always puts the cursor in the composer, on any pointer.
   useEffect(() => {
     if (focusRequest > 0 && !interactionBlocked && !showSetup) inputWrapRef.current?.querySelector('input')?.focus();
   }, [focusRequest, interactionBlocked, showSetup]);
-
-  const prefillPlaced = useRef(0);
-  useEffect(() => {
-    if (prefillTick === prefillPlaced.current || interactionBlocked || showSetup) return;
-    const input = inputWrapRef.current?.querySelector('input');
-    if (!input) return;
-    prefillPlaced.current = prefillTick;
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
-  }, [prefillTick, interactionBlocked, showSetup]);
 
   // Choosing Local turns everything on: master, every permission, and the local provider.
   const chooseLocal = async (): Promise<boolean> => {

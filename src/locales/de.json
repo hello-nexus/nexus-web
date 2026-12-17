@@ -7714,7 +7714,6 @@
   "wingman.lighting.create.placeholder": "Wie soll er aussehen?",
   "wingman.lighting.create.title": "Lichteffekt beschreiben",
   "wingman.lighting.createNew": "Neuer Lichteffekt",
-  "wingman.lighting.editPrompt": "Bearbeite meinen Lichteffekt „{name}“: ",
   "wingman.lighting.example.aurora": "Langsames Polarlicht in Petrol und Violett",
   "wingman.lighting.example.cyberpunk": "Neon-Puls in Cyan und Magenta",
   "wingman.lighting.example.fireplace": "Warm flackernde Kaminglut",

@@ -7787,7 +7787,6 @@
   "wingman.lighting.create.placeholder": "Как он должен выглядеть?",
   "wingman.lighting.create.title": "Опишите световой эффект",
   "wingman.lighting.createNew": "Новый световой эффект",
-  "wingman.lighting.editPrompt": "Измени мой световой эффект «{name}»: ",
   "wingman.lighting.example.aurora": "Медленное северное сияние в бирюзовом и фиолетовом",
   "wingman.lighting.example.cyberpunk": "Неоновый пульс голубого и пурпурного",
   "wingman.lighting.example.fireplace": "Тёплые мерцающие угли камина",

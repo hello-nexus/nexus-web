@@ -7714,7 +7714,6 @@
   "wingman.lighting.create.placeholder": "어떤 모습이어야 할까요?",
   "wingman.lighting.create.title": "조명 효과 설명하기",
   "wingman.lighting.createNew": "새 조명 효과",
-  "wingman.lighting.editPrompt": "내 조명 효과 \"{name}\"을(를) 편집해 줘: ",
   "wingman.lighting.example.aurora": "청록색과 보라색의 느린 오로라",
   "wingman.lighting.example.cyberpunk": "네온 시안과 마젠타 펄스",
   "wingman.lighting.example.fireplace": "따뜻하게 일렁이는 벽난로 불씨",

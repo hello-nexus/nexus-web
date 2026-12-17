@@ -142,7 +142,7 @@ export function SavedEffectSections({ effect, query, username, gpuAvailable = tr
   /** Gives each Studio effect an edit button that opens it in the Studio. */
   onEditStudio?: (id: string) => void;
   /** Gives each code effect an edit button; the host passes it only where Wingman exists. */
-  onEditCode?: (effect: { name: string }) => void;
+  onEditCode?: (effect: { id: string }) => void;
   /** Gives each tile a top-left hover rename button in place of the edit button. */
   onRename?: (effect: SavedEffect) => void;
   /** Accessible label for the hover rename button when `onRename` is set. */

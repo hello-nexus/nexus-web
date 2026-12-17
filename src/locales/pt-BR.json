@@ -7714,7 +7714,6 @@
   "wingman.lighting.create.placeholder": "Qual deve ser a aparência?",
   "wingman.lighting.create.title": "Descreva um efeito de iluminação",
   "wingman.lighting.createNew": "Novo efeito de iluminação",
-  "wingman.lighting.editPrompt": "Edite meu efeito de iluminação \"{name}\": ",
   "wingman.lighting.example.aurora": "Aurora boreal lenta em verde-azulado e violeta",
   "wingman.lighting.example.cyberpunk": "Pulso neon em ciano e magenta",
   "wingman.lighting.example.fireplace": "Brasas quentes e tremeluzentes de lareira",

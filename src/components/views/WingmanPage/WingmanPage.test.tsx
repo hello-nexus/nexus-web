@@ -2,8 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearWingmanProIntent, hasWingmanProIntent } from '../../../lib/wingmanProIntent';
 import { WingmanPage } from './WingmanPage';
-import { requestWingmanPrefill, takeWingmanPrefill } from '../../../lib/wingmanPrefill';
-import { clearChatDraft } from './chatDraft';
+import { saveChatDraft } from './chatDraft';
 import { CHAT_MIN_HEIGHT } from './widgetsWorkspace';
 import styles from './WingmanPage.module.scss';
 import { wingmanAskFinished, wingmanAskStarted } from '../../../lib/wingmanActivity';
@@ -220,7 +219,7 @@ function makeExchange(id: string, overrides: Partial<WingmanExchange> = {}): Win
 }
 
 afterEach(() => {
-  clearChatDraft();
+  saveChatDraft('');
   vi.restoreAllMocks();
 });
 
@@ -473,73 +472,28 @@ describe('WingmanPage', () => {
     expect(screen.queryByText('question bc1')).toBeNull();
   });
 
-  it('keeps a typed draft when an edit request arrives, and follows it with the request', async () => {
-    render(<WingmanPage serviceOnline tab="chat" />);
-    const box = await screen.findByRole('textbox');
-    fireEvent.input(box, { target: { value: 'also make it slower' } });
-    act(() => requestWingmanPrefill('Edit my lighting effect "Beacon": '));
-    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('also make it slower Edit my lighting effect "Beacon": '));
-    expect(askWingman).not.toHaveBeenCalled();
-  });
-
-  it('replaces an unsent earlier request instead of stacking: pencil then pencil, and + then pencil', async () => {
-    render(<WingmanPage serviceOnline tab="chat" />);
-    await screen.findByRole('textbox');
-    act(() => requestWingmanPrefill('Edit my lighting effect "Beacon": '));
-    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('Edit my lighting effect "Beacon": '));
-    act(() => requestWingmanPrefill('Edit my lighting effect "Sweep": '));
-    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('Edit my lighting effect "Sweep": '));
-    // What the user typed after it stays; the old request does not.
-    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'Edit my lighting effect "Sweep": make it blue' } });
-    act(() => requestWingmanPrefill('Edit my lighting effect "Beacon": '));
-    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('Edit my lighting effect "Beacon": make it blue'));
-  });
-
-  it('keeps the unsent text over leaving the page, and a request made meanwhile replaces only the earlier request', async () => {
+  it('keeps the unsent chat text over leaving the page', async () => {
     const first = render(<WingmanPage serviceOnline tab="chat" />);
-    await screen.findByRole('textbox');
-    act(() => requestWingmanPrefill('Edit my lighting effect "Beacon": '));
-    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'Edit my lighting effect "Beacon": make it blue' } });
+    fireEvent.input(await screen.findByRole('textbox'), { target: { value: 'make it quieter' } });
     first.unmount();
-
-    const second = render(<WingmanPage serviceOnline tab="chat" />);
-    expect(await screen.findByRole('textbox')).toHaveValue('Edit my lighting effect "Beacon": make it blue');
-    second.unmount();
-
-    requestWingmanPrefill('Edit my lighting effect "Sweep": ');
     render(<WingmanPage serviceOnline tab="chat" />);
-    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('Edit my lighting effect "Sweep": make it blue'));
+    expect(await screen.findByRole('textbox')).toHaveValue('make it quieter');
     expect(askWingman).not.toHaveBeenCalled();
   });
 
-  it('replaces the request where it stands when the user had written text before it', async () => {
-    render(<WingmanPage serviceOnline tab="chat" />);
-    fireEvent.input(await screen.findByRole('textbox'), { target: { value: 'my note' } });
-    act(() => requestWingmanPrefill('Edit my lighting effect "Beacon": '));
-    act(() => requestWingmanPrefill('Edit my lighting effect "Sweep": '));
-    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('my note Edit my lighting effect "Sweep": '));
-  });
-
-  it('opens the chat with a requested prefill waiting in the box, unsent, the cursor at its end', async () => {
-    const text = 'Edit my lighting effect "Beacon": ';
-    requestWingmanPrefill(text);
-    render(<WingmanPage serviceOnline tab="chat" />);
-    const box = await screen.findByRole('textbox');
-    expect(box).toHaveValue(text);
+  it('opens on the Lighting effects tab with the routed effect selected and the composer focused, and asks for a change to it', async () => {
+    lightingWorkspace.effects = [...lightingWorkspace.effects, { ...lightingWorkspace.effects[0], id: 'wmsweep', name: 'Sweep' }];
+    vi.mocked(askWingman).mockResolvedValue({ kind: 'ok', exchange: makeExchange('e3') } as never);
+    render(<WingmanPage serviceOnline tab="lighting:wmsweep" />);
+    expect(await screen.findByTestId('lighting-preview-pane')).toHaveTextContent('wmsweep');
+    expect(screen.getByRole('tab', { name: 'wingman.lighting.tab' })).toHaveAttribute('aria-selected', 'true');
+    const box = screen.getByRole('textbox');
+    expect(box).toHaveValue('');
     await waitFor(() => expect(document.activeElement).toBe(box));
-    expect((box as HTMLInputElement).selectionStart).toBe(text.length);
-    expect((box as HTMLInputElement).selectionEnd).toBe(text.length);
-    expect(askWingman).not.toHaveBeenCalled();
-    expect(takeWingmanPrefill()).toBeNull();
-  });
-
-  it('takes a prefill requested while open, and moves from another tab to the chat for it', async () => {
-    render(<WingmanPage serviceOnline tab="widgets" />);
-    await screen.findByTestId('preview-pane');
-    act(() => requestWingmanPrefill('Edit my lighting effect "Beacon": '));
-    await waitFor(() => expect(screen.queryByTestId('preview-pane')).toBeNull());
-    expect(screen.getByRole('textbox')).toHaveValue('Edit my lighting effect "Beacon": ');
-    expect(askWingman).not.toHaveBeenCalled();
+    fireEvent.input(box, { target: { value: 'make it blue' } });
+    fireEvent.click(screen.getByRole('button', { name: 'wingman.input.send' }));
+    await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(askWingman).mock.calls[0][0]).toBe('wingman.lighting.askUpdate name=Sweep request=make it blue');
   });
 
   it('opens on the Widgets tab with the routed widget selected and the composer focused, for an edit request from the dashboard', async () => {
