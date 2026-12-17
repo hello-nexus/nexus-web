@@ -11,7 +11,9 @@ export const ACTOR_HEADER = 'X-Nexus-Assist-Actor';
 export type InputSource = 'customer' | 'rep';
 
 let source: InputSource = 'customer';
-let repSavesUnsettled = 0;
+const unsettledRepSaves = new Set<() => void>();
+// The local service fetch has no timeout, so a save it never answers stops counting after this long (ms).
+const REP_SAVE_HOLD_MAX_MS = 10_000;
 let rawFetch: typeof window.fetch | null = null;
 
 export function getInputSource(): InputSource {
@@ -24,13 +26,17 @@ export function markRepInput(): void {
 
 /** Who a save acts for: the rep once the rep took part in any edit it carries, even after the session ends, or while a rep save it may be built on is unsettled. */
 export function saveActor(pending: InputSource | null = null): InputSource {
-  return pending === 'rep' || source === 'rep' || repSavesUnsettled > 0 ? 'rep' : 'customer';
+  return pending === 'rep' || source === 'rep' || unsettledRepSaves.size > 0 ? 'rep' : 'customer';
 }
 
-/** Tracks a rep save until it and the reload after a refusal settle; saves built meanwhile may carry the rep's edit. */
+/** Tracks a rep save until it and the reload after a refusal settle, the bound passes or the session ends; saves built meanwhile may carry the rep's edit. */
 export function holdRepSave(save: Promise<unknown>): void {
-  repSavesUnsettled += 1;
-  const done = () => { repSavesUnsettled -= 1; };
+  const done = () => {
+    clearTimeout(timer);
+    unsettledRepSaves.delete(done);
+  };
+  const timer = setTimeout(done, REP_SAVE_HOLD_MAX_MS);
+  unsettledRepSaves.add(done);
   save.then(done, done);
 }
 
@@ -146,5 +152,6 @@ export function startAttribution(options: AttributionOptions = {}): () => void {
     window.open = originalOpenWindow;
     rawFetch = null;
     source = 'customer';
+    for (const done of [...unsettledRepSaves]) done();
   };
 }

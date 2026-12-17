@@ -27,11 +27,12 @@ function Probe() {
 
 describe('settings saves a rep started', () => {
   let stop: () => void;
+  const trusted = new WeakSet<Event>();
   beforeEach(async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     h.fetchPreferences.mockResolvedValue({ ui: { endConflictsOnLaunch: false, autoKillConflictsAtStartup: false } });
     h.savePreferences.mockResolvedValue({});
-    stop = startAttribution({ isTrusted: () => false });
+    stop = startAttribution({ isTrusted: (e) => trusted.has(e) });
     await act(async () => { render(<UiSettingsProvider serviceOnline manageDom={false}><Probe /></UiSettingsProvider>); });
   });
   afterEach(() => {
@@ -57,6 +58,23 @@ describe('settings saves a rep started', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(400); });
     expect(h.fetchPreferences.mock.calls.length).toBeGreaterThan(reads);
     expect(latest.current!.settings.autoKillConflictsAtStartup).toBe(false);
+  });
+
+  it('marks a customer change made while a rep save is still unanswered', async () => {
+    let answerRep: (v: unknown) => void = () => {};
+    h.savePreferences.mockImplementationOnce(() => new Promise(resolve => { answerRep = resolve; }));
+    markRepInput();
+    act(() => { latest.current!.update({ endConflictsOnLaunch: true }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+
+    const down = new MouseEvent('pointerdown', { bubbles: true });
+    trusted.add(down);
+    window.dispatchEvent(down);
+    act(() => { latest.current!.update({ autoKillConflictsAtStartup: true }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+    expect(h.savePreferences.mock.calls[1]).toEqual([{ ui: { autoKillConflictsAtStartup: true } }, { [ACTOR_HEADER]: 'rep' }]);
+
+    await act(async () => { answerRep(null); await vi.advanceTimersByTimeAsync(400); });
   });
 
   it('a customer toggle stays unmarked', async () => {
