@@ -29,11 +29,58 @@ export function resetCustomerCobrowse(): void {
   repWatching = false;
 }
 let fetchPatched = false;
+let originalFetch: typeof window.fetch | undefined;
+
+// The rep's page cannot load images from this machine, so same-origin images in the stream
+// (img src and CSS url(), such as the sidebar's device and app icons) travel inline as data URLs.
+const MAX_ASSET_BYTES = 256 * 1024;
+const assets = new Map<string, Promise<string | null>>();
+const assetPattern = () =>
+  new RegExp(`(url\\((?:\\\\"|\\\\'|"|')?|"src":")((?:${location.origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})?/(?!/)[^"'\\\\)\\s]*)`, 'g');
+
+function loadAsset(url: string): Promise<string | null> {
+  let entry = assets.get(url);
+  if (!entry) {
+    entry = (originalFetch ?? window.fetch)(url, { credentials: 'same-origin', signal: AbortSignal.timeout(3000) })
+      .then(async (res) => {
+        const type = res.headers.get('content-type') ?? '';
+        if (!res.ok || !type.startsWith('image/')) return null;
+        const blob = await res.blob();
+        if (blob.size > MAX_ASSET_BYTES) return null;
+        return await new Promise<string | null>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(blob);
+        });
+      })
+      .catch(() => {
+        assets.delete(url);
+        return null;
+      });
+    assets.set(url, entry);
+  }
+  return entry;
+}
+
+/** Replaces this machine's image URLs in a JSON batch with data URLs, fetching any not seen yet. */
+async function inlineAssets(json: string): Promise<string> {
+  const urls = new Set<string>();
+  for (const m of json.matchAll(assetPattern())) urls.add(new URL(m[2], location.href).href);
+  if (urls.size === 0) return json;
+  const loaded = new Map<string, string | null>();
+  await Promise.all([...urls].map(async (u) => loaded.set(u, await loadAsset(u))));
+  return json.replace(assetPattern(), (match, prefix: string, raw: string) => {
+    const data = loaded.get(new URL(raw, location.href).href);
+    return data ? prefix + data : match;
+  });
+}
 
 function patchFetchOnce(): void {
   if (fetchPatched) return;
   fetchPatched = true;
   const original = window.fetch.bind(window);
+  originalFetch = original;
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     if (repMarking) {
       try {
@@ -74,12 +121,13 @@ export function startCustomerCobrowse(topics: TopicSource): () => void {
     const json = JSON.stringify(buffer);
     buffer = [];
     const id = ++chunkId;
-    const count = Math.ceil(json.length / CHUNK_CHARS);
-    sentChars += json.length;
-    for (let i = 0; i < count; i++) {
-      const part = json.slice(i * CHUNK_CHARS, (i + 1) * CHUNK_CHARS);
-      sending = sending.then(() => post({ i: id, n: i, c: count, p: part }));
-    }
+    // The send chain keeps batches in order while a batch waits for its images.
+    sending = sending.then(async () => {
+      const body = await inlineAssets(json);
+      const count = Math.ceil(body.length / CHUNK_CHARS);
+      sentChars += body.length;
+      for (let i = 0; i < count; i++) await post({ i: id, n: i, c: count, p: body.slice(i * CHUNK_CHARS, (i + 1) * CHUNK_CHARS) });
+    });
   };
   const flushTimer = window.setInterval(flush, FLUSH_MS);
   const statsTimer = window.setInterval(() => {
@@ -99,18 +147,20 @@ export function startCustomerCobrowse(topics: TopicSource): () => void {
       dataURLOptions: { type: 'image/webp', quality: 0.5 },
       maskInputOptions: { password: true },
       inlineStylesheet: true,
-      inlineImages: true,
     });
   });
 
   patchFetchOnce();
+  // The rep's cursor lives in a closed shadow root, which rrweb cannot see, so it stays off the rep's view.
+  const cursorHost = document.createElement('div');
   const cursor = document.createElement('div');
   cursor.setAttribute('aria-hidden', 'true');
   cursor.style.cssText =
     'position:fixed;left:0;top:0;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;' +
     'background:#ff3b6b;border:2px solid #fff;box-shadow:0 0 6px rgba(0,0,0,.5);pointer-events:none;' +
     'z-index:2147483647;display:none;transition:transform 60ms linear;';
-  document.body.appendChild(cursor);
+  cursorHost.attachShadow({ mode: 'closed' }).appendChild(cursor);
+  document.body.appendChild(cursorHost);
 
   const at = (x: number, y: number) => document.elementFromPoint(x, y) ?? document.body;
   const mouse = (type: string, x: number, y: number, b = 0) => {
@@ -227,7 +277,7 @@ export function startCustomerCobrowse(topics: TopicSource): () => void {
     flush();
     window.clearInterval(flushTimer);
     window.clearInterval(statsTimer);
-    cursor.remove();
+    cursorHost.remove();
     repMarking = false;
   };
 }
