@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearWingmanProIntent, hasWingmanProIntent } from '../../../lib/wingmanProIntent';
 import { WingmanPage } from './WingmanPage';
 import { requestWingmanPrefill, takeWingmanPrefill } from '../../../lib/wingmanPrefill';
+import { clearChatDraft } from './chatDraft';
 import { CHAT_MIN_HEIGHT } from './widgetsWorkspace';
 import styles from './WingmanPage.module.scss';
 import { wingmanAskFinished, wingmanAskStarted } from '../../../lib/wingmanActivity';
@@ -219,6 +220,7 @@ function makeExchange(id: string, overrides: Partial<WingmanExchange> = {}): Win
 }
 
 afterEach(() => {
+  clearChatDraft();
   vi.restoreAllMocks();
 });
 
@@ -490,7 +492,32 @@ describe('WingmanPage', () => {
     // What the user typed after it stays; the old request does not.
     fireEvent.input(screen.getByRole('textbox'), { target: { value: 'Edit my lighting effect "Sweep": make it blue' } });
     act(() => requestWingmanPrefill('Edit my lighting effect "Beacon": '));
-    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('make it blue Edit my lighting effect "Beacon": '));
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('Edit my lighting effect "Beacon": make it blue'));
+  });
+
+  it('keeps the unsent text over leaving the page, and a request made meanwhile replaces only the earlier request', async () => {
+    const first = render(<WingmanPage serviceOnline tab="chat" />);
+    await screen.findByRole('textbox');
+    act(() => requestWingmanPrefill('Edit my lighting effect "Beacon": '));
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'Edit my lighting effect "Beacon": make it blue' } });
+    first.unmount();
+
+    const second = render(<WingmanPage serviceOnline tab="chat" />);
+    expect(await screen.findByRole('textbox')).toHaveValue('Edit my lighting effect "Beacon": make it blue');
+    second.unmount();
+
+    requestWingmanPrefill('Edit my lighting effect "Sweep": ');
+    render(<WingmanPage serviceOnline tab="chat" />);
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('Edit my lighting effect "Sweep": make it blue'));
+    expect(askWingman).not.toHaveBeenCalled();
+  });
+
+  it('replaces the request where it stands when the user had written text before it', async () => {
+    render(<WingmanPage serviceOnline tab="chat" />);
+    fireEvent.input(await screen.findByRole('textbox'), { target: { value: 'my note' } });
+    act(() => requestWingmanPrefill('Edit my lighting effect "Beacon": '));
+    act(() => requestWingmanPrefill('Edit my lighting effect "Sweep": '));
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('my note Edit my lighting effect "Sweep": '));
   });
 
   it('opens the chat with a requested prefill waiting in the box, unsent, the cursor at its end', async () => {

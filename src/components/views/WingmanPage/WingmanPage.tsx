@@ -62,6 +62,7 @@ import { useRefreshOnBillingChange, useWingmanCloud } from '../../../hooks/useWi
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
 import { subscribeWingmanPrefill, takeWingmanPrefill } from '../../../lib/wingmanPrefill';
 import { LOCAL_PROVIDER_IDS } from './premiumProvider';
+import { editedChatDraft, loadChatDraft, saveChatDraft, withRequest, type ChatDraft } from './chatDraft';
 import { WINGMAN_CLOUD_FEATURE } from './wingmanCloud';
 import { useWingmanProArrival } from './useWingmanProArrival';
 import { useAppBilling } from '../../../lib/appBilling';
@@ -89,15 +90,6 @@ interface WingmanPageProps {
   onOpenSettings?: () => void;
   /** The user changed the page tab: the host records it as a history entry so Back returns to it. */
   onTabChange?: (subtab: string) => void;
-}
-
-/**
- * The draft with a requested text in it. A request still standing unsent from before is replaced, never stacked;
- * whatever the user typed stays, and the new text follows it on the same line since the box is a single line.
- */
-export function withPrefill(draft: string, text: string, previous: string | null): string {
-  const typed = previous && draft.startsWith(previous) ? draft.slice(previous.length) : draft;
-  return typed.trim() ? `${typed.trimEnd()} ${text}` : text;
 }
 
 const NO_DEVICES: readonly UnifiedDevice[] = [];
@@ -142,8 +134,11 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const widgetsTab = !homeTab && !scanTab && tab === 'widgets';
   const lightingTab = !homeTab && !scanTab && tab === 'lighting';
   // One draft per tab, so text typed on one tab is never wiped by the others, and an ask that resolves later
-  // can restore its own text without overwriting what was typed since.
-  const [drafts, setDrafts] = useState<Record<'chat' | 'widgets' | 'lighting', string>>({ chat: '', widgets: '', lighting: '' });
+  // can restore its own text without overwriting what was typed since. Only the chat's outlives the page: the other
+  // two belong to the item selected on their tab.
+  const [chatDraft, setChatDraft] = useState<ChatDraft>(loadChatDraft);
+  useEffect(() => { saveChatDraft(chatDraft); }, [chatDraft]);
+  const [itemDrafts, setItemDrafts] = useState<Record<'widgets' | 'lighting', string>>({ widgets: '', lighting: '' });
   const [confirmClear, setConfirmClear] = useState(false);
   const [placing, setPlacing] = useState<{ widget: WingmanWidget; dashboardColumns: number } | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
@@ -152,9 +147,12 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   // The suggested prompts belong to a new widget or lighting effect that has not been started: any message sent spends them, and + brings them back.
   const [suggestionsSpent, setSuggestionsSpent] = useState(false);
   const [lightingSuggestionsSpent, setLightingSuggestionsSpent] = useState(false);
-  const draft = drafts[tab];
-  const editDraft = (which: 'chat' | 'widgets' | 'lighting', next: string | ((cur: string) => string)) =>
-    setDrafts((cur) => ({ ...cur, [which]: typeof next === 'function' ? next(cur[which]) : next }));
+  const draft = tab === 'chat' ? chatDraft.text : itemDrafts[tab];
+  const editDraft = (which: 'chat' | 'widgets' | 'lighting', next: string | ((cur: string) => string)) => {
+    const edited = (cur: string) => (typeof next === 'function' ? next(cur) : next);
+    if (which === 'chat') setChatDraft((cur) => editedChatDraft(cur, edited(cur.text)));
+    else setItemDrafts((cur) => ({ ...cur, [which]: edited(cur[which]) }));
+  };
   const workspace = useWidgetsWorkspace(serviceOnline && widgetsTab);
   const lightingWorkspace = useLightingWorkspace(serviceOnline && lightingTab);
   // Every widget and lighting effect has its own conversation; an unsaved item uses a draft key until its save lands.
@@ -242,8 +240,6 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   };
   // Text another page asked the chat to open with: it lands in the chat box unsent, and the cursor goes to its end.
   const [prefillTick, setPrefillTick] = useState(0);
-  // The request text last placed in the box, so a newer one replaces it while it stands unsent.
-  const lastPrefill = useRef<string | null>(null);
   useEffect(() => {
     const apply = () => {
       const text = takeWingmanPrefill();
@@ -251,9 +247,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
       setScanOpen(false);
       setLeftHome(true);
       setTab('chat');
-      const last = lastPrefill.current;
-      lastPrefill.current = text;
-      setDrafts((cur) => ({ ...cur, chat: withPrefill(cur.chat, text, last) }));
+      setChatDraft((cur) => withRequest(cur, text));
       setPrefillTick(n => n + 1);
     };
     apply();
