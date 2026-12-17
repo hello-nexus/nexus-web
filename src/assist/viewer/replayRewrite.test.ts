@@ -22,6 +22,21 @@ describe('rewriteCss', () => {
     expect(out).toContain('url("data:,pending-');
   });
 
+  it('drops font sources the console cannot load instead of leaving blank data URLs', () => {
+    const out = rewriteCss(
+      '@font-face{font-family:A;src:url(data:font/woff2;base64,AAAA) format("woff2")}' +
+      '@font-face{font-family:B;src:url(http://cdn.test/a.woff2),url("/fonts/B.woff2") format("woff2")}' +
+      '.x{background:url(data:image/png;base64,BBBB)}',
+      resolve,
+    );
+    expect(out).not.toContain('font/woff2');
+    expect(out).not.toContain('cdn.test');
+    expect(out).not.toContain('data:,');
+    expect(out).toContain('@font-face{font-family:A;}');
+    expect(out).toContain('src:url("/fonts/B.woff2") format("woff2")');
+    expect(out).toContain('url("data:image/png;base64,BBBB")');
+  });
+
   it('does not let a path trick reach a font path', () => {
     expect(rewriteCss('a{b:url(http://x.test/fonts/../secret.woff2)}', resolve)).toContain('data:,pending-');
   });

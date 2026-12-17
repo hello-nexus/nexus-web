@@ -67,8 +67,28 @@ export function mentionsCssUrl(css: string): boolean {
   return CSS_HAS_URLISH_RE.test(css);
 }
 
+const FONT_FACE_RE = /@font-face\s*\{(?:"[^"]*"|'[^']*'|[^}"'])*\}/gi;
+const FONT_SRC_RE = /(^|[;{\s])src\s*:((?:"[^"]*"|'[^']*'|\([^)]*\)|[^;}"'(])*)/gi;
+const FONT_ENTRY_RE = new RegExp(`${cssIdent('url')}\\(\\s*(?:"([^"]*)"|'([^']*)'|([^)'"\\s][^)]*?))\\s*\\)((?:\\s*(?:format|tech)\\([^)]*\\))*)`, 'gi');
+const DROPPED = '\u0000';
+
+// The console's font-src is 'self', so any other font source only logs a CSP error; it is dropped here.
+function keepLocalFonts(css: string): string {
+  return css.replace(FONT_FACE_RE, (block) => block.replace(FONT_SRC_RE, (_decl, lead: string, value: string) => {
+    const kept = value
+      .replace(FONT_ENTRY_RE, (_m, dq, sq, bare, tail: string) => {
+        const path = localFontPath(String(dq ?? sq ?? bare ?? '').trim());
+        return path ? `url("${path}")${tail}` : DROPPED;
+      })
+      .split(',')
+      .map((part) => part.trim())
+      .filter((part) => part !== '' && part !== DROPPED);
+    return kept.length > 0 ? `${lead}src:${kept.join(', ')}` : lead;
+  }));
+}
+
 export function rewriteCss(css: string, resolve: UrlResolver): string {
-  return css
+  return keepLocalFonts(css)
     .replace(CSS_IMPORT_RE, '')
     // image-set takes bare strings as well as url(); only a candidate's leading string is a URL.
     .replace(CSS_IMAGE_SET_RE, (_m, body: string) => {
