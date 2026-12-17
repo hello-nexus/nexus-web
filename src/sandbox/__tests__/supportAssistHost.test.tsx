@@ -673,6 +673,34 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(events).toEqual(['code_shown', 'connected', 'ended']);
   });
 
+  it('drops an open code once the service stops answering for it, and returns to the idle card', async () => {
+    vi.useFakeTimers();
+    let polls = 0;
+    authFetchSpy.mockImplementation(async (path) => {
+      if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
+        return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: true, directoryListed: true, brandName: 'iBUYPOWER' }), status: 200 };
+      }
+      if (path === '/assist/status') {
+        polls += 1;
+        if (polls === 1) {
+          return { response: jsonResponse({ state: 'offer_open', displayCode: '1111 222 333', offerRemainingSeconds: 600, elapsedSeconds: 0, remainingSessionSeconds: 0, mode: 'view_only', canExtend: false, extended: false }), status: 200 };
+        }
+        return { response: jsonResponse({ ok: false }, 403), status: 403 };
+      }
+      return { response: jsonResponse({ receipts: [], integrityCompromised: false }), status: 200 };
+    });
+
+    renderHost();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByTestId('support-assist-code')).toBeTruthy();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+    expect(screen.getByTestId('support-assist-code')).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(screen.queryByTestId('support-assist-code')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Get a support code' })).toBeTruthy();
+  });
+
   it('surfaces errors on failed approve, offer and end, and shows integrityCompromised warning banner', async () => {
     vi.useFakeTimers();
 
