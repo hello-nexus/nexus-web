@@ -110,4 +110,32 @@ describe('service locale filter (Remote Assist)', () => {
     expect(findLeakedRepLocaleKey("export default {'assist.console.title':'Console'};")).toBe('assist.console.');
     expect(findLeakedRepLocaleKey('export default {"assist.dashboard.bannerAriaLabel":"x"};')).toBe('assist.dashboard.');
   });
+
+  it('strips marketing site, public auth landing, and dev-only keys from release service builds while preserving dev builds', () => {
+    const releaseFiltered = filterServiceLocale(en, { devTools: false });
+    const devFiltered = filterServiceLocale(en, { devTools: true });
+
+    // Marketing site and public auth landing keys are absent in both service builds.
+    expect(releaseFiltered['site.hero.title']).toBeUndefined();
+    expect(releaseFiltered['auth.verify.title']).toBeUndefined();
+    expect(devFiltered['site.hero.title']).toBeUndefined();
+    // ServiceGatePage keys stay intact.
+    expect(releaseFiltered['site.gate.backToSite']).toBeTruthy();
+    expect(releaseFiltered['site.download.meta']).toBeTruthy();
+
+    // Dev-tools-only keys are dropped from release service builds and kept in dev builds.
+    expect(releaseFiltered['tools.storybook']).toBeUndefined();
+    expect(releaseFiltered['storybook.title']).toBeUndefined();
+    expect(releaseFiltered['store.effects.tab']).toBeUndefined();
+    expect(releaseFiltered['account.effects.title']).toBeUndefined();
+    expect(devFiltered['tools.storybook']).toBeTruthy();
+    expect(devFiltered['storybook.title']).toBeTruthy();
+    expect(devFiltered['store.effects.tab']).toBeTruthy();
+
+    // Dead keys stay removed from every locale file.
+    for (const file of LOCALE_FILES) {
+      const data = JSON.parse(readFileSync(join(LOCALES_DIR, file), 'utf8')) as Record<string, string>;
+      expect(Object.keys(data).filter((k) => k.startsWith('diagnostics.gpu.') || k.startsWith('benchmark.match.'))).toEqual([]);
+    }
+  });
 });

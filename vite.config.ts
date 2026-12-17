@@ -318,7 +318,7 @@ function serviceLocaleFilterPlugin(): Plugin {
       const normalized = id.split('?')[0].replace(/\\/g, '/')
       if (!normalized.startsWith(localesRoot) || !normalized.endsWith('.json')) return null
       const parsed = JSON.parse(readFileSync(normalized, 'utf8')) as Record<string, string>
-      return JSON.stringify(filterServiceLocale(parsed))
+      return JSON.stringify(filterServiceLocale(parsed, { devTools }))
     },
     generateBundle(_options, bundle) {
       for (const item of Object.values(bundle)) {
