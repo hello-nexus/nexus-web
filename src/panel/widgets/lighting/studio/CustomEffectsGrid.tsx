@@ -49,9 +49,12 @@ function useRecipeStill(recipe: StudioRecipe | null): string | null {
 /** Which saved effects a grid lists: the Studio's own, Wingman's code effects, or all of them (the Lighting page's Custom category). */
 export type EffectKind = 'all' | 'studio' | 'code';
 
-function useListedEffects(kind: EffectKind): SavedEffect[] {
+function useListedEffects(kind: EffectKind, newestFirst = false): SavedEffect[] {
   const saved = useSavedEffects();
-  return useMemo(() => (kind === 'all' ? saved : saved.filter(s => isCodeEffect(s) === (kind === 'code'))), [saved, kind]);
+  return useMemo(() => {
+    const listed = kind === 'all' ? saved : saved.filter(s => isCodeEffect(s) === (kind === 'code'));
+    return newestFirst ? [...listed].sort((a, b) => b.updatedAt - a.updatedAt) : listed;
+  }, [saved, kind, newestFirst]);
 }
 
 function CustomEffectCell({ effect, active, published, copiedFrom, draft, gpuAvailable, onSelect, onDelete, onEdit }: {
@@ -65,7 +68,8 @@ function CustomEffectCell({ effect, active, published, copiedFrom, draft, gpuAva
   draft: StudioRecipe | null;
   gpuAvailable: boolean;
   onSelect: () => void;
-  onDelete: () => void;
+  /** Absent for a tile with no delete X of its own. */
+  onDelete?: () => void;
   /** Present when this tile offers an edit button: the Studio for a Studio effect, Wingman for a code effect. */
   onEdit?: () => void;
 }) {
@@ -111,7 +115,7 @@ function NewDraftCell({ recipe, label }: { recipe: StudioRecipe; label: string }
  * it leads with a create tile; with `draft`, the edited effect's tile shows the
  * unsaved recipe.
  */
-export function SavedEffectSections({ effect, query, username, gpuAvailable = true, draft, flat, kind = 'all', onSelect, onCreate, onDeleted, onEditStudio, onEditCode }: {
+export function SavedEffectSections({ effect, query, username, gpuAvailable = true, draft, flat, kind = 'all', newestFirst, noCardDelete, onSelect, onCreate, onDeleted, onEditStudio, onEditCode }: {
   /** Running effect key, highlighted when it is one of these. */
   effect: string | null;
   query: string;
@@ -122,6 +126,10 @@ export function SavedEffectSections({ effect, query, username, gpuAvailable = tr
   /** One grid with no section header. */
   flat?: boolean;
   kind?: EffectKind;
+  /** Lists the most recently saved first, instead of the store's order. */
+  newestFirst?: boolean;
+  /** Leaves the delete X off each tile, for a host that deletes from its own selection. */
+  noCardDelete?: boolean;
   onSelect: (key: string) => void;
   onCreate?: () => void;
   /** After an effect was deleted from this grid, with the effect listed after it (before it when it was last). */
@@ -132,7 +140,7 @@ export function SavedEffectSections({ effect, query, username, gpuAvailable = tr
   onEditCode?: (effect: { name: string }) => void;
 }) {
   const { t } = useTranslation();
-  const saved = useListedEffects(kind);
+  const saved = useListedEffects(kind, newestFirst);
   const [collapsed, setCollapsed] = useState<ReadonlySet<Section>>(() => new Set());
   const [pendingDelete, setPendingDelete] = useState<SavedEffect | null>(null);
 
@@ -171,7 +179,7 @@ export function SavedEffectSections({ effect, query, username, gpuAvailable = tr
           draft={draft?.id === item.id ? draft.recipe : null}
           gpuAvailable={gpuAvailable}
           onSelect={() => onSelect(customEffectKey(item.id))}
-          onDelete={() => setPendingDelete(item)}
+          onDelete={noCardDelete ? undefined : () => setPendingDelete(item)}
           onEdit={isCodeEffect(item) ? (onEditCode && (() => onEditCode(item))) : (onEditStudio && (() => onEditStudio(item.id)))}
         />
       ))}
@@ -213,8 +221,8 @@ export function SavedEffectSections({ effect, query, username, gpuAvailable = tr
   );
 }
 
-/** The Studio's My effects: every saved effect in one headerless grid, in its own scroller, with a create tile. */
-export function CustomEffectsGrid({ query, ...rest }: Parameters<typeof SavedEffectSections>[0] & { onCreate: () => void }) {
+/** The Studio's My effects: every saved effect in one headerless grid, in its own scroller, with a create tile when given `onCreate`. */
+export function CustomEffectsGrid({ query, ...rest }: Parameters<typeof SavedEffectSections>[0]) {
   const { t } = useTranslation();
   const saved = useListedEffects(rest.kind ?? 'all');
   const none = query.trim() !== '' && saved.length > 0 && !saved.some(s => matchesAllWords(query, [s.name]));

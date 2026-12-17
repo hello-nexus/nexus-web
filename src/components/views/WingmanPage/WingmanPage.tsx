@@ -1,7 +1,7 @@
 import classNames from 'classnames';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { History, House, LayoutGrid, ScanSearch, Send, Square, Trash2, Zap } from 'lucide-react';
+import { History, House, LayoutGrid, Lightbulb, ScanSearch, Send, Square, Trash2, Zap } from 'lucide-react';
 import type { ConnectionState } from '../../../hooks/useServiceStatus';
 import { useTranslation } from '../../../lib/i18n';
 import { useWingmanStatus } from '../../../hooks/useWingmanStatus';
@@ -43,6 +43,7 @@ import { WingmanCloudUsageSummary } from './WingmanCloudNotice';
 import { WingmanCloudGate } from './WingmanCloudGate';
 import { WingmanHome } from './WingmanHome';
 import { ScanTab } from './scan/ScanTab';
+import { WingmanLightingTab } from './WingmanLightingTab';
 import { requestScanIntent } from './scan/scanViewMemory';
 import type { HomeExampleGroup } from './homeSummary';
 import { useRefreshOnBillingChange, useWingmanCloud } from '../../../hooks/useWingmanCloud';
@@ -107,6 +108,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   const [tab, setTab] = useState<'chat' | 'widgets'>(() => { const routed = parseWingmanSubtab(routeTab).tab; return routed === 'widgets' ? 'widgets' : 'chat'; });
   // The Scan tab keeps no draft or session of its own, so it sits beside the chat/widgets tab rather than in it.
   const [scanOpen, setScanOpen] = useState(() => parseWingmanSubtab(routeTab).tab === 'scan');
+  // The Lighting tab lists the effects Wingman wrote; like Scan it has no draft or session, since its edit and new buttons open the chat.
+  const [lightingOpen, setLightingOpen] = useState(() => parseWingmanSubtab(routeTab).tab === 'lighting');
   // Home is the Wingman Pro landing tab: it shows until the user (or a route) picks Chat or Widgets.
   const [leftHome, setLeftHome] = useState(() => { const routed = parseWingmanSubtab(routeTab).tab; return routed !== null && routed !== 'home'; });
   // One draft per tab, so text typed on one tab is never wiped by the other, and an ask that resolves later
@@ -152,17 +155,19 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     const { tab: parsedTab, widgetId } = parseWingmanSubtab(routeTab);
     // No subtab is the landing state (the sidebar entry): Home, so a later tab change and Back return to it.
     const routedTab = parsedTab ?? 'home';
-    if (routedTab === 'home') { setScanOpen(false); setLeftHome(false); return; }
+    if (routedTab === 'home') { setScanOpen(false); setLightingOpen(false); setLeftHome(false); return; }
     setScanOpen(routedTab === 'scan');
-    if (routedTab !== 'scan') setTab(routedTab);
+    setLightingOpen(routedTab === 'lighting');
+    if (routedTab !== 'scan' && routedTab !== 'lighting') setTab(routedTab);
     setLeftHome(true);
     if (widgetId) selectInWorkspace(widgetId);
     if (widgetId || routedTab === 'chat') setFocusRequest(n => n + 1);
   }, [routeTab, selectInWorkspace]);
   // The one way to change tabs: the view and the route move together, so Back always lands where the user was.
-  const goTab = (key: 'home' | 'scan' | 'chat' | 'widgets') => {
+  const goTab = (key: 'home' | 'scan' | 'chat' | 'widgets' | 'lighting') => {
     setLeftHome(key !== 'home');
     setScanOpen(key === 'scan');
+    setLightingOpen(key === 'lighting');
     if (key === 'chat' || key === 'widgets') setTab(key);
     onTabChange?.(key);
   };
@@ -173,6 +178,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
       const text = takeWingmanPrefill();
       if (text === null) return;
       setScanOpen(false);
+      setLightingOpen(false);
       setLeftHome(true);
       setTab('chat');
       setDrafts((cur) => ({ ...cur, chat: text }));
@@ -499,8 +505,15 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     setDrawerOpen(false);
   };
 
+  // A request started for the user to finish: the chat opens with it waiting in the box, unsent.
+  const openChatWith = (text: string) => {
+    goTab('chat');
+    editDraft('chat', text);
+    setPrefillTick(n => n + 1);
+  };
+
   const switchTab = (key: string) => {
-    goTab(key === 'home' || key === 'scan' || key === 'widgets' ? key : 'chat');
+    goTab(key === 'home' || key === 'scan' || key === 'widgets' || key === 'lighting' ? key : 'chat');
     setDrawerOpen(false);
   };
 
@@ -521,12 +534,14 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
 
   const homeTab = cloud.selected && !leftHome;
   const scanTab = cloud.selected && scanOpen && leftHome;
-  const activeTabKey = scanTab ? 'scan' : homeTab ? 'home' : tab;
+  const lightingTab = lightingOpen && leftHome;
+  const activeTabKey = lightingTab ? 'lighting' : scanTab ? 'scan' : homeTab ? 'home' : tab;
   const tabDefs = [
     ...(cloud.selected ? [{ key: 'home', label: t('wingman.home.tab'), icon: <House size={14} aria-hidden /> }] : []),
     ...(cloud.selected ? [{ key: 'scan', label: t('wingman.scan.tab'), icon: <ScanSearch size={14} aria-hidden /> }] : []),
     { key: 'chat', label: t('wingman.actions.tab'), icon: <Zap size={14} aria-hidden /> },
     { key: 'widgets', label: t('wingman.widgets.tab'), icon: <LayoutGrid size={14} aria-hidden /> },
+    { key: 'lighting', label: t('lighting.title'), icon: <Lightbulb size={14} aria-hidden /> },
   ];
   const authoringProvider = status?.providers.find((p) => p.id === status.provider);
   const widgetsBlocked: WidgetsBlocked | null = status === null ? 'unavailable'
@@ -556,7 +571,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
           <Toggle checked={debugOn} onChange={setDebugOn} ariaLabel={t('wingman.debug')} size="sm" />
         </label>
       )}
-      {!homeTab && !scanTab && <HoverTooltip body={drawerLabel}>
+      {!homeTab && !scanTab && !lightingTab && <HoverTooltip body={drawerLabel}>
         <Button
           size="sm"
           className={styles.drawerToggle}
@@ -566,7 +581,7 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
           onClick={() => setDrawerOpen((o) => !o)}
         />
       </HoverTooltip>}
-      {!homeTab && !scanTab && !widgetsTab && <HoverTooltip body={t('wingman.clear.button')}>
+      {!homeTab && !scanTab && !lightingTab && !widgetsTab && <HoverTooltip body={t('wingman.clear.button')}>
         <Button size="sm" icon={<Trash2 size={14} />} aria-label={t('wingman.clear.button')} onClick={() => setConfirmClear(true)} disabled={asking || exchanges.length === 0}>
           <span className={styles.narrowHide}>{t('wingman.clear.button')}</span>
         </Button>
@@ -609,6 +624,11 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
         />
       ) : scanTab ? (
         <ScanTab serviceOnline={serviceOnline} onAsk={askAboutItem} askBlocked={blockedNotice} askBusy={asking || activity.active > 0} />
+      ) : lightingTab ? (
+        <WingmanLightingTab
+          onNew={() => openChatWith(t('wingman.lighting.newPrompt'))}
+          onEdit={effect => openChatWith(t('wingman.lighting.editPrompt', { name: effect.name }))}
+        />
       ) : (
         <div className={styles.body}>
           <div

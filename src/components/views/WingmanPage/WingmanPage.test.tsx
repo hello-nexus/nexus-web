@@ -109,6 +109,14 @@ vi.mock('./WingmanWidgetsTab', async () => {
   ),
   };
 });
+vi.mock('./WingmanLightingTab', () => ({
+  WingmanLightingTab: ({ onNew, onEdit }: { onNew: () => void; onEdit: (e: { name: string }) => void }) => (
+    <div data-testid="lighting-tab">
+      <button type="button" onClick={onNew}>lighting-new</button>
+      <button type="button" onClick={() => onEdit({ name: 'Beacon' })}>lighting-edit</button>
+    </div>
+  ),
+}));
 vi.mock('../StorePage/InstallPlacementModal', () => ({
   InstallPlacementModal: ({ app, devices, onDone }: { app: { id: string }; devices: { key: string }[]; onDone: () => void }) => (
     <div role="dialog">{`picker ${app.id} devices=${devices.map(d => d.key).join(',')}`}<button type="button" onClick={onDone}>picker-done</button></div>
@@ -192,6 +200,48 @@ describe('WingmanPage', () => {
     expect(await screen.findByText('question e1')).toBeInTheDocument();
     expect(screen.queryByTestId('preview-pane')).toBeNull();
     expect(screen.queryByTestId('widget-list')).toBeNull();
+  });
+
+  it('adds a Lighting tab beside Widgets that opens the effects list, with no history or clear controls', async () => {
+    const onTabChange = vi.fn();
+    render(<WingmanPage serviceOnline onTabChange={onTabChange} />);
+    await screen.findByText('question e1');
+    const tabs = screen.getAllByRole('tab').map(t => t.textContent);
+    expect(tabs.indexOf('lighting.title')).toBe(tabs.indexOf('wingman.widgets.tab') + 1);
+    fireEvent.click(screen.getByRole('tab', { name: 'lighting.title' }));
+    expect(onTabChange).toHaveBeenCalledWith('lighting');
+    expect(screen.getByTestId('lighting-tab')).toBeInTheDocument();
+    expect(screen.queryByRole('log')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'wingman.clear.button' })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'lighting.title' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('opens on the Lighting tab from the route, and leaves it for the others', async () => {
+    const { rerender } = render(<WingmanPage serviceOnline tab="lighting" />);
+    expect(await screen.findByTestId('lighting-tab')).toBeInTheDocument();
+    rerender(<WingmanPage serviceOnline tab="chat" />);
+    await waitFor(() => expect(screen.queryByTestId('lighting-tab')).toBeNull());
+    expect(screen.getByRole('textbox')).toBeInTheDocument();
+  });
+
+  it('opens the chat with a new-effect request waiting from + on the Lighting tab, unsent', async () => {
+    const onTabChange = vi.fn();
+    render(<WingmanPage serviceOnline tab="lighting" onTabChange={onTabChange} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'lighting-new' }));
+    expect(onTabChange).toHaveBeenCalledWith('chat');
+    expect(screen.queryByTestId('lighting-tab')).toBeNull();
+    expect(screen.getByRole('textbox')).toHaveValue('wingman.lighting.newPrompt');
+    expect(askWingman).not.toHaveBeenCalled();
+  });
+
+  it('opens the chat with an edit request for the effect from its edit button, cursor at the end', async () => {
+    render(<WingmanPage serviceOnline tab="lighting" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'lighting-edit' }));
+    const box = screen.getByRole('textbox') as HTMLInputElement;
+    expect(box).toHaveValue('wingman.lighting.editPrompt name=Beacon');
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    expect(box.selectionStart).toBe(box.value.length);
+    expect(askWingman).not.toHaveBeenCalled();
   });
 
   it('opens the chat with a requested prefill waiting in the box, unsent, the cursor at its end', async () => {

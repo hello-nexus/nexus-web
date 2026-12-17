@@ -9,6 +9,7 @@ describe('Wingman page subtab', () => {
     expect(parseWingmanSubtab('widgets')).toEqual({ tab: 'widgets', widgetId: null });
     expect(parseWingmanSubtab('chat')).toEqual({ tab: 'chat', widgetId: null });
     expect(parseWingmanSubtab('scan')).toEqual({ tab: 'scan', widgetId: null });
+    expect(parseWingmanSubtab('lighting')).toEqual({ tab: 'lighting', widgetId: null });
   });
   it('ignores an empty or unknown subtab and an id that is not a Wingman widget', () => {
     expect(parseWingmanSubtab(null)).toEqual({ tab: null, widgetId: null });

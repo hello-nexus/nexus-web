@@ -20,6 +20,7 @@ vi.mock('./studioLibrary', async importOriginal => ({
     { id: 'fxp', name: 'Delta', updatedAt: 1, marketId: 'L2', marketAuthor: 'Me', recipe: { v: 1, blocks: [makeBlock('rings'), makeBlock('palette')], speed: 50, hue: 0, saturation: 1, contrast: 1 } },
     { id: 'fxd', name: 'Epsilon', updatedAt: 1, marketId: 'L3', marketAuthor: 'Me', downloaded: true, recipe: { v: 1, blocks: [makeBlock('rings'), makeBlock('palette')], speed: 50, hue: 0, saturation: 1, contrast: 1 } },
     { id: 'wmcode', name: 'Wingman Beacon', updatedAt: 1, recipe: { v: 1, kind: 'code', params: [], speed: 50, hue: 0, saturation: 1, contrast: 1 } },
+    { id: 'wmnew', name: 'Wingman Newer', updatedAt: 9, recipe: { v: 1, kind: 'code', params: [], speed: 50, hue: 0, saturation: 1, contrast: 1 } },
     { id: 'fxo', name: 'Zeta', updatedAt: 1, marketId: 'L4', marketAuthor: 'Someone', downloaded: false, recipe: { v: 1, blocks: [makeBlock('rings'), makeBlock('palette')], speed: 50, hue: 0, saturation: 1, contrast: 1 } },
   ],
 }));
@@ -67,6 +68,20 @@ describe('edit button', () => {
     render(<SavedEffectSections effect={null} query="" kind="code" username="me" onSelect={() => {}} />);
     expect(screen.getByRole('button', { name: 'Wingman Beacon' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Alpha' })).toBeNull();
+  });
+});
+
+describe('Lighting tab options', () => {
+  it('lists code effects newest saved first, and drops the tile delete X when asked', () => {
+    const { container } = render(<SavedEffectSections effect={null} query="" kind="code" newestFirst noCardDelete onSelect={() => {}} />);
+    expect(container.querySelectorAll('[data-effect-key]')).toHaveLength(2);
+    expect(Array.from(container.querySelectorAll('[data-effect-key]')).map(n => n.getAttribute('data-effect-key'))).toEqual(['custom:wmnew', 'custom:wmcode']);
+    expect(screen.queryByRole('button', { name: 'lighting.studio.delete' })).toBeNull();
+  });
+
+  it('keeps the tile delete X by default', () => {
+    render(<SavedEffectSections effect={null} query="beacon" kind="code" onSelect={() => {}} />);
+    expect(screen.getByRole('button', { name: 'lighting.studio.delete' })).toBeInTheDocument();
   });
 });
 

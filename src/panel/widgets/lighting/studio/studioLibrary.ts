@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { invalidateShaderSource } from '../../../../api/lighting';
+import { fetchShaderSource, invalidateShaderSource } from '../../../../api/lighting';
 import {
   customEffectKey, deleteCustomEffect, getCustomEffects, putCustomEffect, refreshCustomEffects, useCustomEffects,
   type CustomEffectEntry,
@@ -203,6 +203,15 @@ export async function unlinkEffect(effect: SavedStudioEffect): Promise<string | 
   if ('error' in result) return result.error;
   invalidateShaderSource(customEffectKey(effect.id));
   return null;
+}
+
+/** Renames a code effect: its source and recipe go back as stored, only the name changes. Null on success, else the reason. */
+export async function renameCodeEffect(effect: SavedCodeEffect, name: string): Promise<string | null> {
+  const stored = getCustomEffects().find(e => e.id === effect.id);
+  const source = await fetchShaderSource(customEffectKey(effect.id)).catch(() => null);
+  if (!stored || !source) return 'unavailable';
+  const result = await putCustomEffect(effect.id, { name, recipe: stored.recipe, frag: source.frag });
+  return 'error' in result ? result.error : null;
 }
 
 export async function deleteEffect(id: string): Promise<boolean> {

@@ -14,6 +14,12 @@ vi.mock('../../../../api/customEffects', () => ({
   deleteCustomEffect: async () => {},
 }));
 
+const fetchSource = vi.fn();
+vi.mock('../../../../api/lighting', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../../api/lighting')>()),
+  fetchShaderSource: (...args: unknown[]) => fetchSource(...args),
+}));
+
 const recipe = (): StudioRecipe => ({
   v: 1, blocks: [makeBlock('plasma'), makeBlock('palette')], speed: 50, hue: 0, saturation: 1, contrast: 1,
 });
@@ -74,6 +80,29 @@ describe('studioLibrary', () => {
       ];
       const lib = await fresh();
       expect(lib.getSavedEffects().map(e => e.id)).toEqual(['fxa']);
+    });
+
+    it('renames by sending back the stored recipe and source with only the name changed', async () => {
+      const stored = JSON.stringify(code());
+      list = [{ id: 'wmbeacon1', name: 'beacon', recipe: stored, updatedAt: 2, audio: false }];
+      fetchSource.mockResolvedValue({ frag: '#version 330 core\nvoid main() { }\n' });
+      const lib = await fresh();
+      const [effect] = lib.getSavedEffects();
+      expect(await lib.renameCodeEffect(effect as never, 'Lighthouse')).toBeNull();
+      expect(fetchSource).toHaveBeenCalledWith('custom:wmbeacon1');
+      expect(put).toHaveBeenCalledWith('wmbeacon1', { name: 'Lighthouse', recipe: stored, frag: '#version 330 core\nvoid main() { }\n' });
+    });
+
+    it('reports a rename that could not read the source, or that the service refused, without claiming success', async () => {
+      list = [{ id: 'wmbeacon1', name: 'beacon', recipe: JSON.stringify(code()), updatedAt: 2, audio: false }];
+      const lib = await fresh();
+      const [effect] = lib.getSavedEffects();
+      fetchSource.mockResolvedValue(null);
+      expect(await lib.renameCodeEffect(effect as never, 'x')).toBe('unavailable');
+      expect(put).not.toHaveBeenCalled();
+      fetchSource.mockResolvedValue({ frag: 'f' });
+      put.mockResolvedValueOnce({ error: 'name must be 1 to 40 characters' });
+      expect(await lib.renameCodeEffect(effect as never, 'x')).toBe('name must be 1 to 40 characters');
     });
 
     it('never lets a code recipe through the Marketplace parse or the block-recipe check', async () => {

@@ -23,10 +23,10 @@ export function wingmanEditSubtab(widgetId: string): string {
 }
 
 /** Reads the Wingman page subtab: which tab it names, and the widget to select when it names one. */
-export function parseWingmanSubtab(subtab: string | null | undefined): { tab: 'home' | 'chat' | 'widgets' | 'scan' | null; widgetId: string | null } {
+export function parseWingmanSubtab(subtab: string | null | undefined): { tab: 'home' | 'chat' | 'widgets' | 'lighting' | 'scan' | null; widgetId: string | null } {
   if (!subtab) return { tab: null, widgetId: null };
   const [tab, ...rest] = subtab.split(EDIT_SEPARATOR);
-  if (tab !== WIDGETS_SUBTAB) return { tab: tab === 'home' || tab === 'chat' || tab === 'scan' ? tab : null, widgetId: null };
+  if (tab !== WIDGETS_SUBTAB) return { tab: tab === 'home' || tab === 'chat' || tab === 'lighting' || tab === 'scan' ? tab : null, widgetId: null };
   const id = rest.join(EDIT_SEPARATOR);
   return { tab: 'widgets', widgetId: isWingmanWidgetId(id) ? id : null };
 }
