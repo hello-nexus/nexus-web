@@ -64,7 +64,7 @@ describe('service locale filter (Remote Assist)', () => {
     const leaked = Object.keys(filtered).filter((k) =>
       ASSIST_REP_ONLY_PREFIXES.some((prefix) => k.startsWith(prefix)),
     );
-    expect(leaked).toEqual([]);
+    expect(leaked).toEqual(['assist.error.unavailable']);
 
     // Customer-facing Remote Assist strings must remain intact.
     expect(filtered['assist.host.title']).toBeTruthy();
@@ -109,6 +109,8 @@ describe('service locale filter (Remote Assist)', () => {
     expect(findLeakedRepLocaleKey('export default {"assist.rep.claim":"Claim"};')).toBe('assist.rep.');
     expect(findLeakedRepLocaleKey("export default {'assist.console.title':'Console'};")).toBe('assist.console.');
     expect(findLeakedRepLocaleKey('export default {"assist.dashboard.bannerAriaLabel":"x"};')).toBe('assist.dashboard.');
+    expect(findLeakedRepLocaleKey("t('assist.error.unavailable')")).toBeNull();
+    expect(findLeakedRepLocaleKey("t('assist.error.notFound')")).toBe('assist.error.');
   });
 
   it('strips marketing site, public auth landing, and dev-only keys from release service builds while preserving dev builds', () => {

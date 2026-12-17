@@ -25,14 +25,17 @@ export const DEV_TOOLS_ONLY_PREFIXES = [
 
 const SERVICE_SITE_KEEP_KEYS = new Set(['site.download.meta']);
 
-const REP_KEY_IN_BUNDLE_RE = /["']assist\.(?:rep|console|error|viewer|pcProof|dashboard)\./;
+// The customer's Remote Assist card shows this one when the service is unreachable.
+const SERVICE_ASSIST_KEEP_KEYS = new Set(['assist.error.unavailable']);
+
+const REP_KEY_IN_BUNDLE_RE = /["']assist\.(?:rep|console|error(?!\.unavailable["'])|viewer|pcProof|dashboard)\./;
 
 export interface ServiceLocaleFilterOptions {
   devTools?: boolean;
 }
 
 export function isAssistRepOnlyKey(key: string): boolean {
-  return ASSIST_REP_ONLY_PREFIXES.some((prefix) => key.startsWith(prefix));
+  return ASSIST_REP_ONLY_PREFIXES.some((prefix) => key.startsWith(prefix)) && !SERVICE_ASSIST_KEEP_KEYS.has(key);
 }
 
 export function isMarketingSiteOnlyKey(key: string): boolean {
