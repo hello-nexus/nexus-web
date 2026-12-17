@@ -8,6 +8,52 @@
   overflow-y: auto;
 }
 
+.pillarsHost {
+  flex: none;
+  margin-bottom: var(--space-lg);
+  container-type: inline-size;
+}
+
+// Three equal columns at every width: the row never wraps, a narrow one drops the second line instead.
+.pillars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+
+.home .pillar {
+  min-width: 0;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.pillarIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-glow);
+}
+
+.pillarTitle {
+  @include text-body;
+  font-weight: var(--weight-heading);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.pillarSub {
+  @include text-caption;
+  color: var(--text-dim);
+
+  @container (max-width: 36rem) {
+    display: none;
+  }
+}
+
 .statsHost {
   container-type: inline-size;
 }

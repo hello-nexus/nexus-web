@@ -345,7 +345,7 @@ describe('PanelWidgetCatalog', () => {
 
     it('does not appear in a collection or a single-widget playlist, and records nothing there', () => {
       recent.list = ['media'];
-      const { unmount } = render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} collection={{ items: [{ type: 'clock', name: 'Clock' }], emptyLabel: '', action: null }} />);
+      const { unmount } = render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} collection={{ items: [{ type: 'clock', name: 'Clock' }], emptyLabel: '', onCreate: vi.fn(), createLabel: 'new' }} />);
       expect(heading()).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'panel.widget.clock' }));
       expect(recent.record).not.toHaveBeenCalled();
@@ -371,7 +371,8 @@ describe('PanelWidgetCatalog', () => {
     const collection = (over: Partial<NonNullable<React.ComponentProps<typeof PanelWidgetCatalog>['collection']>> = {}) => ({
       items: [item('media', 'Media'), item('clock', 'Clock')],
       emptyLabel: 'nothing yet',
-      action: <button type="button">new</button>,
+      onCreate: vi.fn(),
+      createLabel: 'new',
       selection: <div data-testid="selection" />,
       ...over,
     });
@@ -403,10 +404,14 @@ describe('PanelWidgetCatalog', () => {
       expect(screen.getAllByTestId('badge').map(b => b.textContent)).toEqual(['waiting']);
     });
 
-    it('swaps the size chips for its action, keeps the search and shows the selection slot', () => {
-      render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} collection={collection()} />);
+    it('drops the size chips, leads with a create tile, keeps the search and shows the selection slot', () => {
+      const onCreate = vi.fn();
+      render(<PanelWidgetCatalog surface="desktop" onAdd={vi.fn()} collection={collection({ onCreate })} />);
       expect(screen.queryByRole('radio', { name: '4x2' })).toBeNull();
-      expect(screen.getByRole('button', { name: 'new' })).toBeInTheDocument();
+      const create = screen.getByRole('button', { name: 'new' });
+      expect(create.compareDocumentPosition(tiles().find(b => b !== create)!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      fireEvent.click(create);
+      expect(onCreate).toHaveBeenCalledTimes(1);
       expect(screen.getByTestId('selection')).toBeInTheDocument();
       expect(screen.getByPlaceholderText('panel.add.searchPlaceholder')).toBeInTheDocument();
     });

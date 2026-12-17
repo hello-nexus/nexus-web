@@ -332,9 +332,9 @@ describe('WingmanPage', () => {
     // + starts a new lighting effect with a fresh draft session and brings back the lighting examples.
     fireEvent.click(screen.getByRole('button', { name: 'lighting-list-plus' }));
     expect(screen.getByTestId('lighting-preview-pane')).toHaveTextContent('none');
-    fireEvent.click(await screen.findByRole('button', { name: 'wingman.lighting.example.aurora' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.lighting.template.fireflies.title' }));
     await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(askWingman).mock.calls[1][0]).toBe('wingman.lighting.askCreate request=wingman.lighting.example.aurora');
+    expect(vi.mocked(askWingman).mock.calls[1][0]).toBe('wingman.lighting.askCreate request=wingman.lighting.template.fireflies.prompt');
     expect(isLightingDraftKey(vi.mocked(askWingman).mock.calls[1][3] as string)).toBe(true);
     await waitFor(() => expect(lightingWorkspace.notifyWritten).toHaveBeenCalledWith('wmaurora', ['wmaurora']));
     expect(lightingApi.invalidate).toHaveBeenCalledWith('custom:wmaurora');
@@ -361,7 +361,7 @@ describe('WingmanPage', () => {
     render(<WingmanPage serviceOnline tab="lighting" />);
     await screen.findByTestId('lighting-preview-pane');
     fireEvent.click(screen.getByRole('button', { name: 'lighting-list-plus' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'wingman.lighting.example.aurora' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.lighting.template.fireflies.title' }));
     await waitFor(() => expect(lightingWorkspace.notifyWritten).toHaveBeenCalledWith('wmaurora', ['wmaurora', 'wmpulse']));
     expect(lightingApi.invalidate).toHaveBeenCalledWith('custom:wmaurora');
     expect(lightingApi.invalidate).toHaveBeenCalledWith('custom:wmpulse');
@@ -397,7 +397,7 @@ describe('WingmanPage', () => {
     } as never);
     fireEvent.click(screen.getByRole('button', { name: 'lighting-list-plus' }));
     lightingWorkspace.effects = [{ id: 'wmbeacon', name: 'Beacon' }];
-    fireEvent.click(await screen.findByRole('button', { name: 'wingman.lighting.example.aurora' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.lighting.template.fireflies.title' }));
     expect(await screen.findByText('fresh reply')).toBeInTheDocument();
     expect(screen.queryByText('ghost reply')).toBeNull();
   });
@@ -419,13 +419,13 @@ describe('WingmanPage', () => {
     vi.mocked(askWingman).mockResolvedValue({ kind: 'error' });
     vi.mocked(fetchWingmanSession).mockImplementation(async (key: string) => (
       key.startsWith('draft-effect-')
-        ? { exchanges: [makeExchange('ld1', { question: 'wingman.lighting.askCreate request=wingman.lighting.example.aurora' })], hasMore: false, sessionId: 'effect-wmaurora' }
+        ? { exchanges: [makeExchange('ld1', { question: 'wingman.lighting.askCreate request=wingman.lighting.template.fireflies.prompt' })], hasMore: false, sessionId: 'effect-wmaurora' }
         : { exchanges: [], hasMore: false }
     ));
     render(<WingmanPage serviceOnline tab="lighting" />);
     await screen.findByTestId('lighting-preview-pane');
     fireEvent.click(screen.getByRole('button', { name: 'lighting-list-plus' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'wingman.lighting.example.aurora' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.lighting.template.fireflies.title' }));
     await waitFor(() => expect(lightingWorkspace.select).toHaveBeenCalledWith('wmaurora'));
     expect(screen.queryByText('search.ai.error')).toBeNull();
   });
@@ -440,7 +440,7 @@ describe('WingmanPage', () => {
     render(<WingmanPage serviceOnline tab="lighting" />);
     await screen.findByTestId('lighting-preview-pane');
     fireEvent.click(screen.getByRole('button', { name: 'lighting-list-plus' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'wingman.lighting.example.aurora' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.lighting.template.fireflies.title' }));
     await screen.findByText('wingman.typing');
 
     // Switch to Widgets, click a widget, and return to Lighting: lighting draft typing indicator must stay.
@@ -514,12 +514,12 @@ describe('WingmanPage', () => {
     expect(vi.mocked(askWingman).mock.calls[0][0]).toBe('wingman.widgets.askUpdate name=CPU id=local.wingman.cpu request=use Fahrenheit');
     await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
     // The first message spent the suggestions; + starts a new widget and brings them back.
-    expect(screen.queryByRole('button', { name: 'wingman.widgets.example.clock' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'wingman.widgets.template.habits.title' })).toBeNull();
     workspace.creating = true;
     fireEvent.click(screen.getByRole('button', { name: 'widget-list-plus' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.example.clock' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.template.habits.title' }));
     await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(askWingman).mock.calls[1][0]).toBe('wingman.widgets.askCreate request=wingman.widgets.example.clock');
+    expect(vi.mocked(askWingman).mock.calls[1][0]).toBe('wingman.widgets.askCreate request=wingman.widgets.template.habits.prompt');
   });
 
   it('counts a widget ask that failed on the way as sent when the stream shows it, and clears the box', async () => {
@@ -762,14 +762,14 @@ describe('WingmanPage', () => {
       vi.mocked(askWingman).mockResolvedValue({ kind: 'error' });
       vi.mocked(fetchWingmanSession).mockImplementation(async (key: string) => (
         key.startsWith('draft-')
-          ? { exchanges: [makeExchange('n1', { question: 'wingman.widgets.askCreate request=wingman.widgets.example.clock' })], hasMore: false, sessionId: 'local.wingman.cpu' }
+          ? { exchanges: [makeExchange('n1', { question: 'wingman.widgets.askCreate request=wingman.widgets.template.habits.prompt' })], hasMore: false, sessionId: 'local.wingman.cpu' }
           : { exchanges: sessionPages[key] ?? [], hasMore: false }
       ));
       await openWidgets();
       await screen.findByText('cpu question');
       workspace.creating = true;
       fireEvent.click(screen.getByRole('button', { name: 'widget-list-plus' }));
-      fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.example.clock' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.template.habits.title' }));
       await waitFor(() => expect(workspace.select).toHaveBeenCalledWith('local.wingman.cpu'));
       expect(screen.queryByText('search.ai.error')).toBeNull();
     });
@@ -784,7 +784,7 @@ describe('WingmanPage', () => {
       await waitFor(() => expect(screen.queryByText('cpu question')).toBeNull());
       // The created widget shows up in the list while the ask runs, as the service's created frame would make it.
       workspace.widgets = [{ id: 'local.wingman.cpu', name: 'CPU' }, { id: 'local.wingman.new', name: 'New' }];
-      fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.example.clock' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.template.habits.title' }));
       await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(1));
       expect(vi.mocked(askWingman).mock.calls[0][3]).toMatch(/^draft-[A-Za-z0-9]{8,}$/);
       workspace.creating = false;
@@ -819,19 +819,19 @@ describe('WingmanPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'widget-list-plus' }));
     expect(workspace.startNew).toHaveBeenCalled();
     const side = screen.getByTestId('widget-list').closest(`.${styles.side}`) as HTMLElement;
-    const suggestion = screen.getByRole('button', { name: 'wingman.widgets.example.cpu' });
+    const suggestion = screen.getByRole('button', { name: 'wingman.widgets.template.pet.title' });
     expect(side.contains(suggestion)).toBe(false);
     expect(screen.getByRole('region', { name: 'wingman.chat.title' }).contains(suggestion)).toBe(true);
     fireEvent.click(suggestion);
     await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'wingman.widgets.example.cpu' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'wingman.widgets.template.pet.title' })).toBeNull());
     // Typed text spends them too, and + brings them back.
     fireEvent.click(screen.getByRole('button', { name: 'widget-list-plus' }));
-    expect(await screen.findByRole('button', { name: 'wingman.widgets.example.cpu' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'wingman.widgets.template.pet.title' })).toBeInTheDocument();
     fireEvent.input(screen.getByRole('textbox'), { target: { value: 'a battery gauge' } });
     fireEvent.click(screen.getByRole('button', { name: 'wingman.input.send' }));
     await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'wingman.widgets.example.cpu' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'wingman.widgets.template.pet.title' })).toBeNull());
   });
 
   it('puts the page controls on the tab row and titles the middle column Preview then Chat', async () => {
@@ -854,13 +854,73 @@ describe('WingmanPage', () => {
     expect(screen.queryByRole('region', { name: 'wingman.widgets.preview.title' })).toBeNull();
   });
 
-  it('keeps the Widgets tab usable with no widget yet', async () => {
-    workspace.widgets = [];
-    render(<WingmanPage serviceOnline />);
-    await screen.findByText('question e1');
-    fireEvent.click(screen.getByRole('tab', { name: 'wingman.widgets.tab' }));
-    expect(screen.getByTestId('preview-pane')).toHaveTextContent('none');
-    expect(screen.getByRole('button', { name: 'wingman.widgets.example.cpu' })).toBeInTheDocument();
+  describe('with nothing made yet', () => {
+    const PET = 'wingman.widgets.template.pet.title. wingman.widgets.template.pet.prompt';
+    const KOI = 'wingman.lighting.template.koi.title. wingman.lighting.template.koi.prompt';
+    const open = async (kind: 'widgets' | 'lighting') => {
+      workspace.widgets = [];
+      lightingWorkspace.effects = [];
+      const view = render(<WingmanPage serviceOnline />);
+      await screen.findByText('question e1');
+      fireEvent.click(screen.getByRole('tab', { name: `wingman.${kind}.tab` }));
+      return view;
+    };
+
+    it.each([
+      ['widgets', 'preview-pane', 'widget-list'],
+      ['lighting', 'lighting-preview-pane', 'lighting-list'],
+    ] as const)('explains the %s tab in place of the preview and chat', async (kind, pane, list) => {
+      await open(kind);
+      expect(screen.getByText(`wingman.${kind}.intro.title`)).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: new RegExp(`^wingman\\.${kind}\\.template\\.`) })).toHaveLength(3);
+      expect(screen.queryByTestId(pane)).toBeNull();
+      expect(screen.queryByRole('textbox')).toBeNull();
+      expect(screen.getByTestId(list)).toBeInTheDocument();
+    });
+
+    it.each([
+      ['widgets', PET, 'wingman.widgets.template.pet.prompt'],
+      ['lighting', KOI, 'wingman.lighting.template.koi.prompt'],
+    ] as const)('makes a %s template in one click and shows the chat while it works', async (kind, name, prompt) => {
+      let finish!: (r: Awaited<ReturnType<typeof askWingman>>) => void;
+      vi.mocked(askWingman).mockReturnValueOnce(new Promise(r => { finish = r; }));
+      await open(kind);
+      fireEvent.click(screen.getByRole('button', { name }));
+      await waitFor(() => expect(askWingman).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(askWingman).mock.calls[0][0]).toContain(prompt);
+      expect(screen.queryByText(`wingman.${kind}.intro.title`)).toBeNull();
+      expect(screen.getByRole('textbox')).toBeInTheDocument();
+      // A refused first ask keeps the chat, where its notice is.
+      await act(async () => { finish({ kind: 'busy' } as never); });
+      expect(await screen.findByText('wingman.busy')).toBeInTheDocument();
+      expect(screen.queryByText(`wingman.${kind}.intro.title`)).toBeNull();
+    });
+
+    it.each([
+      ['widgets', 'wingman.intro.own'], ['lighting', 'wingman.intro.own'],
+      ['widgets', 'widget-list-plus'], ['lighting', 'lighting-list-plus'],
+    ] as const)('opens the empty composer on the %s tab from %s', async (kind, button) => {
+      build.mouse = true;
+      await open(kind);
+      fireEvent.click(screen.getByRole('button', { name: button }));
+      expect(screen.queryByText(`wingman.${kind}.intro.title`)).toBeNull();
+      await waitFor(() => expect(screen.getByRole('textbox')).toHaveFocus());
+      expect(askWingman).not.toHaveBeenCalled();
+    });
+
+    it('waits for the list before it says nothing was made', async () => {
+      workspace.loaded = false;
+      await open('widgets');
+      expect(screen.queryByText('wingman.widgets.intro.title')).toBeNull();
+    });
+
+    it('turns the templates off and says why when Wingman is off', async () => {
+      vi.mocked(fetchWingmanStatus).mockResolvedValue(makeStatus({ available: false, enabled: false }));
+      await open('widgets');
+      expect(screen.getByText('wingman.off')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: PET })).toBeNull();
+      expect(screen.getByRole('button', { name: 'wingman.intro.own' })).toBeDisabled();
+    });
   });
 
   it('reports Wingman off rather than a provider that cannot author', async () => {

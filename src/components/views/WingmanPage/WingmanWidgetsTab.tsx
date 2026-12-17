@@ -5,11 +5,10 @@ import { useWingmanWidgets } from '../../../hooks/useWingmanWidgets';
 import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import { APPS_CHANGED_TOPIC } from '../../../api/store';
 import { reloadMarketplaceApps, typeForMarketplace } from '../../../widgets/marketplaceRegistry';
-import { hasPendingAccess, type WingmanWidget } from '../../../api/wingmanWidgets';
+import { fetchWingmanWidgetUsage, hasPendingAccess, type WingmanWidget, type WingmanWidgetUse } from '../../../api/wingmanWidgets';
 import type { PanelWidgetSize } from '../../../panel/types';
 import { Button } from '../../common/Button/Button';
 import { ChipGroup } from '../../common/ChipGroup/ChipGroup';
-import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { ConfirmModal } from '../../common/ConfirmModal/ConfirmModal';
 import { PromptModal } from '../../common/PromptModal/PromptModal';
 import { isNameTaken } from '../../../lib/nameCollision';
@@ -30,6 +29,8 @@ import styles from './WingmanWidgetsTab.module.scss';
 // The catalog draws as the desktop app's Add a widget does.
 const CATALOG_SURFACE = 'desktop';
 const CATALOG_VARIANT = 'desktop-modal';
+
+const IN_USE_TONE = 'warning';
 
 // The service's name limit.
 const WIDGET_NAME_MAX = 40;
@@ -198,11 +199,23 @@ export function WingmanWidgetsList({ workspace, onSelect, onNew }: WingmanWidget
   const { settings } = useUiSettings();
   const builtinItems = useMemo(() => builtinNameItems(language), [language]);
   const { api, widgets, selected } = workspace;
-  const [deleting, setDeleting] = useState<WingmanWidget | null>(null);
+  const [deleting, setDeleting] = useState<{ widget: WingmanWidget; uses: WingmanWidgetUse[] | null } | null>(null);
   const [renaming, setRenaming] = useState<WingmanWidget | null>(null);
   const taken = (widget: WingmanWidget, name: string) =>
     isNameTaken(widgets.map(w => ({ id: w.id, name: w.name })), name, widget.id)
     || isNameTaken(builtinItems, name);
+  // Looked up before the dialog opens, so it never appears without the screens it has to name. Only the last ask opens one.
+  const deleteAsk = useRef(0);
+  const askDelete = async (widget: WingmanWidget) => {
+    const mine = ++deleteAsk.current;
+    const uses = await fetchWingmanWidgetUsage(widget.id);
+    if (mine === deleteAsk.current) setDeleting({ widget, uses });
+  };
+  const useLabel = (use: WingmanWidgetUse) => {
+    const where = use.surface === 'dashboard' ? t('gallery.page.usage.dashboard') : use.name || t('gallery.page.usage.panel');
+    return use.presetOnly ? t('wingman.widgets.deletePreset', { name: where }) : where;
+  };
+  const inUse = (deleting?.uses?.length ?? 0) > 0;
   const waiting = t('wingman.widgets.waiting');
   const items = useMemo(
     () => widgets.map(w => ({ type: typeForMarketplace(w.id), name: w.name, badge: hasPendingAccess(w) ? waiting : undefined })),
@@ -220,6 +233,7 @@ export function WingmanWidgetsList({ workspace, onSelect, onNew }: WingmanWidget
       <PanelWidgetCatalog
         surface={CATALOG_SURFACE}
         variant={CATALOG_VARIANT}
+        searchable={widgets.length > 0}
         themeMode={mode}
         themeStyle={themeStyle}
         selectedWidgetType={selected ? typeForMarketplace(selected.id) : undefined}
@@ -230,11 +244,8 @@ export function WingmanWidgetsList({ workspace, onSelect, onNew }: WingmanWidget
         collection={{
           items,
           emptyLabel: t('wingman.widgets.list.empty'),
-          action: (
-            <HoverTooltip body={t('wingman.widgets.createNew')}>
-              <Button size="sm" icon={<Plus size={14} aria-hidden />} aria-label={t('wingman.widgets.createNew')} onClick={onNew} />
-            </HoverTooltip>
-          ),
+          onCreate: onNew,
+          createLabel: t('wingman.widgets.createNew'),
           onRename: (type) => {
             const picked = widgets.find(w => typeForMarketplace(w.id) === type);
             if (picked) setRenaming(picked);
@@ -242,7 +253,7 @@ export function WingmanWidgetsList({ workspace, onSelect, onNew }: WingmanWidget
           renameAriaLabel: t('wingman.widgets.rename'),
           onDelete: (type) => {
             const picked = widgets.find(w => typeForMarketplace(w.id) === type);
-            if (picked) setDeleting(picked);
+            if (picked) void askDelete(picked);
           },
           deleteAriaLabel: t('wingman.widgets.delete'),
           selection: selected && hasPendingAccess(selected) ? (
@@ -277,11 +288,13 @@ export function WingmanWidgetsList({ workspace, onSelect, onNew }: WingmanWidget
       />
       <ConfirmModal
         open={deleting !== null}
-        title={t('wingman.widgets.deleteTitle', { name: deleting?.name ?? '' })}
-        message={t('wingman.widgets.deleteMessage')}
+        title={t('wingman.widgets.deleteTitle', { name: deleting?.widget.name ?? '' })}
+        message={t(inUse ? 'wingman.widgets.deleteInUse' : deleting?.uses ? 'wingman.widgets.deleteUnused' : 'wingman.widgets.deleteMessage')}
+        bullets={inUse ? deleting!.uses!.map(useLabel) : undefined}
+        bulletTone={IN_USE_TONE}
         confirmLabel={t('wingman.widgets.delete')}
         onConfirm={() => {
-          const target = deleting;
+          const target = deleting?.widget;
           setDeleting(null);
           if (target) void guard(() => api.remove(target.id));
         }}

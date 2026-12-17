@@ -3,6 +3,7 @@ import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type D
 import { SortableContext, arrayMove, rectSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { restrictToParentElement } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
+import { Plus } from 'lucide-react';
 import { Notice } from '../../components/common/Notice/Notice';
 import { ChipGroup } from '../../components/common/ChipGroup/ChipGroup';
 import { SearchInput } from '../../components/common/SearchInput/SearchInput';
@@ -150,7 +151,7 @@ export interface PanelWidgetCatalogProps {
   glassAspect?: number;
   // Recycles the catalog as a list of one set of widgets (the ones the user
   // made) instead of the add picker: only `types` show, in that order, at the
-  // 2x2 size, with `action` where the size chips sit and `selection` under the
+  // 2x2 size, led by a create tile, with `selection` under the
   // search row for the tile picked via selectedWidgetType. Tiles keep the order
   // given. A tile that fails to render, or whose widget the registry does not
   // list, stays blank under its name rather than showing the crash report or
@@ -158,7 +159,9 @@ export interface PanelWidgetCatalogProps {
   collection?: {
     items: readonly { type: string; name: string; badge?: string }[];
     emptyLabel: string;
-    action: ReactNode;
+    /** A dashed tile ahead of the list that starts a new one. */
+    onCreate: () => void;
+    createLabel: string;
     selection?: ReactNode;
     onRename?: (type: string) => void;
     renameAriaLabel?: string;
@@ -166,6 +169,9 @@ export interface PanelWidgetCatalogProps {
     deleteAriaLabel?: string;
   };
 }
+
+/** The collection's leading tile; not a widget type, so it can never match one. */
+const CREATE_TILE = 'create:new';
 
 export function PanelWidgetCatalog({
   surface,
@@ -393,7 +399,7 @@ export function PanelWidgetCatalog({
 
   // A collection keeps its order: 2x2 where the widget has it (else its own size), flowed rather than packed.
   const placeCollection = (): PanelWidget[] => flowTiles(
-    visibleItems.map(({ type }) => {
+    [{ type: CREATE_TILE, size: '2x2' as PanelWidgetSize }, ...visibleItems.map(({ type }) => {
       const def = collectionDefs.get(type);
       const size: PanelWidgetSize = def
         ? (sizesForSurface(def.meta, surface, deviceTouch, forcedGrid, transposedTile).includes('2x2')
@@ -401,7 +407,7 @@ export function PanelWidgetCatalog({
           : pickerSizeFor(def.meta, surface, deviceTouch, forcedGrid, transposedTile))
         : '2x2';
       return { type, size };
-    }),
+    })],
     cols,
   );
 
@@ -416,6 +422,20 @@ export function PanelWidgetCatalog({
 
   const renderCells = (placed: PanelWidget[]) =>
     placed.map(w => {
+      if (w.type === CREATE_TILE) {
+        return (
+          <button
+            key={w.id}
+            type="button"
+            className={styles.createTile}
+            style={{ gridColumn: `${w.col + 1} / span 2`, gridRow: `${w.row + 1} / span 2` }}
+            onClick={collection?.onCreate}
+          >
+            <Plus size={20} aria-hidden />
+            <span>{collection?.createLabel}</span>
+          </button>
+        );
+      }
       const def = defByType.get(w.type);
       const item = itemByType.get(w.type);
       const alreadyPlaced = !!def?.meta.singleInstance && !!placedTypes?.includes(w.type);
@@ -503,7 +523,7 @@ export function PanelWidgetCatalog({
       data-surface={surface}
       style={catalogStyle}
     >
-      {(showSearch || showSizeChips || collection) && (
+      {(showSearch || showSizeChips) && (
         <div className={styles.search}>
           {showSearch && (
             <SearchInput
@@ -518,7 +538,6 @@ export function PanelWidgetCatalog({
               autoFocus={!collection && (variant === 'desktop-modal' || surface === 'desktop' || hostedDisplayKeyboard(surface))}
             />
           )}
-          {collection?.action}
           {showSizeChips && (
             <ChipGroup
               className={styles.sizeChips}

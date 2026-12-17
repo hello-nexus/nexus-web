@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Notice } from '../../common/Notice/Notice';
 import { Button } from '../../common/Button/Button';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
@@ -21,6 +20,7 @@ import { buildHero, cleanupOutcome } from './heroModel';
 import { titleMap } from './scan/itemLabel';
 import { giveItems } from './StatusHero';
 import { HomeCheckup } from './home/HomeCheckup';
+import { HomePillars } from './home/HomePillars';
 import { HomeRecommendations } from './home/HomeRecommendations';
 import { HomeNewFindings } from './home/HomeNewFindings';
 import { HomeHandled } from './home/HomeHandled';
@@ -46,10 +46,12 @@ interface WingmanHomeProps {
   onOpenScan?: () => void;
   /** Opens the Scan tab on its New chip. */
   onOpenScanNew?: () => void;
+  onOpenWidgets: () => void;
+  onOpenLighting: () => void;
 }
 
 /** Wingman Pro landing tab: a verdict on this PC, what Wingman found and did, and a way to ask, all read from this PC with no AI call. */
-export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenScan, onOpenScanNew }: WingmanHomeProps) {
+export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenScan, onOpenScanNew, onOpenWidgets, onOpenLighting }: WingmanHomeProps) {
   const { t, language } = useTranslation();
   const { push } = useToastSafe();
   const { monitoringTempUnit, dateFormat } = useUnitPrefs();
@@ -62,7 +64,6 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
   const run = useScanRun(serviceOnline && findings !== null && findings.supported, refreshQuiet);
   const cleanup = useCleanupRun(findings?.activeCleanupJobId);
   const [keeping, setKeeping] = useState<ReadonlySet<string>>(() => new Set());
-  const [cardsOpen, setCardsOpen] = useState(false);
   const [openedMs] = useState(() => Date.now());
 
   const fmt = useMemo(() => makeHomeFormat(language, monitoringTempUnit, dateFormat), [language, monitoringTempUnit, dateFormat]);
@@ -162,6 +163,7 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
 
   return (
     <div className={styles.home}>
+      <HomePillars onScan={onOpenScan} onWidgets={onOpenWidgets} onLighting={onOpenLighting} />
       <HomeCheckup
         rows={checkup}
         open={openRow}
@@ -210,34 +212,25 @@ export function WingmanHome({ serviceOnline, blocked, disabled, onRun, onOpenSca
       />
       <HomeAsk blocked={hero?.kind === 'locked' ? undefined : blocked} disabled={disabled} suggestions={suggestions} examples={examples} onRun={onRun} />
       {cards.length > 0 && (
-        <>
-          <div>
-            <Button size="sm" icon={cardsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />} aria-expanded={cardsOpen} onClick={() => setCardsOpen(o => !o)}>
-              {t(cardsOpen ? 'wingman.home.summary.hide' : 'wingman.home.summary.title')}
-            </Button>
+        <SettingsSection title={t('wingman.home.summary.title')} ariaLabel={t('wingman.home.summary.title')}>
+          <div className={styles.statsHost}>
+            <div className={styles.stats}>
+              {cards.map(card => (
+                <StatTile
+                  key={card.id}
+                  clamp
+                  className={styles.tile}
+                  heading={t(`wingman.home.card.${card.id}.title`)}
+                  value={card.value}
+                  label={t(card.detailKey, shortenNameParams(card.detailParams))}
+                  fullLabel={t(card.detailKey, card.detailParams)}
+                  onClick={open(card.target)}
+                  ariaLabel={open(card.target) ? `${t(`wingman.home.card.${card.id}.title`)}: ${card.value}. ${t(card.detailKey, card.detailParams)}` : undefined}
+                />
+              ))}
+            </div>
           </div>
-          {cardsOpen && (
-            <SettingsSection title={t('wingman.home.summary.title')} ariaLabel={t('wingman.home.summary.title')}>
-              <div className={styles.statsHost}>
-                <div className={styles.stats}>
-                  {cards.map(card => (
-                    <StatTile
-                      key={card.id}
-                      clamp
-                      className={styles.tile}
-                      heading={t(`wingman.home.card.${card.id}.title`)}
-                      value={card.value}
-                      label={t(card.detailKey, shortenNameParams(card.detailParams))}
-                      fullLabel={t(card.detailKey, card.detailParams)}
-                      onClick={open(card.target)}
-                      ariaLabel={open(card.target) ? `${t(`wingman.home.card.${card.id}.title`)}: ${card.value}. ${t(card.detailKey, card.detailParams)}` : undefined}
-                    />
-                  ))}
-                </div>
-              </div>
-            </SettingsSection>
-          )}
-        </>
+        </SettingsSection>
       )}
     </div>
   );

@@ -105,6 +105,8 @@ vi.mock('../../../panel/widgets/lighting/studio/CustomEffectsGrid', () => ({
     items?: { id: string; name: string }[];
     renameAriaLabel?: string;
     onSelect: (k: string) => void;
+    onCreate?: () => void;
+    createLabel?: string;
     onRename?: (e: unknown) => void;
     onDeleted?: (id: string, nextId: string | null) => void;
   }) => {
@@ -114,6 +116,7 @@ vi.mock('../../../panel/widgets/lighting/studio/CustomEffectsGrid', () => ({
         <span data-testid="query">{props.query}</span>
         <span data-testid="selected">{props.effect ?? ''}</span>
         <span data-testid="order">{(props.items ?? []).map(i => i.id).join(',')}</span>
+        {props.onCreate && <button type="button" onClick={props.onCreate}>{props.createLabel}</button>}
         <button type="button" onClick={() => props.onSelect('custom:wmbeacon')}>card-beacon</button>
         <button type="button" onClick={() => props.onSelect('custom:wmsweep')}>card-sweep</button>
         {props.onRename && <button type="button" onClick={() => props.onRename!(code('wmbeacon', 'Beacon', 2))}>rename-beacon</button>}

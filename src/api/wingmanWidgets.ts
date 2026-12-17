@@ -94,6 +94,20 @@ export async function renameWingmanWidget(id: string, name: string): Promise<Win
   return response?.ok ? { kind: 'ok' } : { kind: 'failed' };
 }
 
+export interface WingmanWidgetUse {
+  surface: 'dashboard' | 'panel';
+  /** The panel's name; empty for the dashboard. */
+  name: string;
+  /** Not on the screen now, only in one of its saved presets. */
+  presetOnly: boolean;
+}
+
+/** The screens a widget is placed on; null when the lookup failed, which is "unknown", not "unused". */
+export async function fetchWingmanWidgetUsage(id: string): Promise<WingmanWidgetUse[] | null> {
+  const resp = await fetchService<{ uses?: WingmanWidgetUse[] }>(`${widgetPath(id)}/usage`).catch(() => null);
+  return resp && Array.isArray(resp.uses) ? resp.uses : null;
+}
+
 export const deleteWingmanWidget = (id: string) =>
   deleteService<{ error: boolean; msg: string }>(widgetPath(id));
 

@@ -50,7 +50,7 @@ const palette = { isOpen: false, open: vi.fn(), close: vi.fn(), toggle: vi.fn(),
 const renderHome = (props: Partial<React.ComponentProps<typeof WingmanHome>> = {}, withHost = true) =>
   render(
     <CommandPaletteCtx.Provider value={withHost ? palette : null}>
-      <WingmanHome serviceOnline disabled={false} onRun={vi.fn()} {...props} />
+      <WingmanHome serviceOnline disabled={false} onRun={vi.fn()} onOpenWidgets={vi.fn()} onOpenLighting={vi.fn()} {...props} />
     </CommandPaletteCtx.Provider>,
   );
 
@@ -79,18 +79,14 @@ beforeEach(() => {
 });
 
 describe('WingmanHome summary', () => {
-  const openCards = () => fireEvent.click(screen.getByRole('button', { name: 'wingman.home.summary.title' }));
-
-  it('keeps the insight cards behind a toggle until opened', () => {
+  it('shows the insight cards at once, with nothing to expand', () => {
     renderHome();
-    expect(screen.queryByRole('region', { name: 'wingman.home.summary.title' })).toBeNull();
-    openCards();
-    expect(screen.getByRole('button', { name: 'wingman.home.summary.hide' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('region', { name: 'wingman.home.summary.title' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /wingman\.home\.summary/ })).toBeNull();
   });
 
   it('shows six insight cards with a heading, a value and a detail each', () => {
     renderHome();
-    openCards();
     const section = screen.getByRole('region', { name: 'wingman.home.summary.title' });
     expect(within(section).getAllByRole('button')).toHaveLength(6);
     expect(screen.getByText('wingman.home.card.appPeak.title')).toBeInTheDocument();
@@ -102,14 +98,13 @@ describe('WingmanHome summary', () => {
   it('shows nothing of the summary when no source has data', () => {
     state.inputs = EMPTY_HOME_INPUTS;
     renderHome();
-    expect(screen.queryByRole('button', { name: 'wingman.home.summary.title' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'wingman.home.summary.title' })).toBeNull();
   });
 
   it('shortens a long app name in the card detail and keeps the full text in the tooltip', async () => {
     const long = `${'A'.repeat(40)} (Build Pipeline)`;
     state.inputs = { ...goodInputs(), apps: [{ name: long, avg: 10, max: 90, points: [] }] };
     renderHome();
-    openCards();
     const short = `${'A'.repeat(23)}\u2026`;
     const detail = screen.getByText(`wingman.home.card.appPeak.detail {"app":"${short}"}`);
     expect(detail.className).toMatch(/clamped/);
@@ -119,7 +114,6 @@ describe('WingmanHome summary', () => {
 
   it('names a clickable card for assistive tech with its full text, and shows no tooltip when nothing was shortened', () => {
     renderHome();
-    openCards();
     const card = screen.getByRole('button', { name: 'wingman.home.card.appPeak.title: 80%. wingman.home.card.appPeak.detail {"app":"Chrome"}' });
     fireEvent.pointerEnter(screen.getByText('wingman.home.card.appPeak.detail {"app":"Chrome"}'), { pointerType: 'mouse' });
     expect(card).toBeInTheDocument();
@@ -128,7 +122,6 @@ describe('WingmanHome summary', () => {
 
   it('opens the place a card refers to', () => {
     renderHome();
-    openCards();
     fireEvent.click(screen.getByText('wingman.home.card.appPeak.detail {"app":"Chrome"}'));
     expect(goView).toHaveBeenCalledWith('monitoring', 'cpu');
     expect(takeMonitoringApp()).toBe('Chrome');
@@ -138,12 +131,23 @@ describe('WingmanHome summary', () => {
 
   it('leaves the cards informational without a navigation host', () => {
     renderHome({}, false);
-    openCards();
     expect(screen.queryByRole('button', { name: /wingman\.home\.card/ })).toBeNull();
     expect(screen.getByText('wingman.home.card.appPeak.title')).toBeInTheDocument();
   });
 });
 
+
+describe('WingmanHome pillars', () => {
+  it('leads with the three things Wingman does, each opening its tab', () => {
+    const open = { onOpenScan: vi.fn(), onOpenWidgets: vi.fn(), onOpenLighting: vi.fn() };
+    renderHome(open);
+    const pillars = [/^wingman\.home\.pillar\.scan\.title/, /^wingman\.widgets\.intro\.title/, /^wingman\.lighting\.intro\.title/]
+      .map(name => screen.getByRole('button', { name }));
+    expect(screen.getAllByRole('button').slice(0, 3)).toEqual(pillars);
+    pillars.forEach(p => fireEvent.click(p));
+    Object.values(open).forEach(fn => expect(fn).toHaveBeenCalledTimes(1));
+  });
+});
 
 const homeRegion = (name: string) => screen.getByRole('region', { name });
 const recs = () => homeRegion('wingman.home.rec.title');

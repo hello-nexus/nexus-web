@@ -1,0 +1,47 @@
+@use '../../../styles/text' as *;
+
+// Centered in the room the preview and chat leave, scrolling with its column when it is taller.
+.root {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  justify-content: center;
+  container-type: inline-size;
+}
+
+.try {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin-top: var(--space-md);
+}
+
+.label {
+  @include text-caption;
+  color: var(--text-dim);
+}
+
+.templates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-md);
+  text-align: left;
+
+  @container (max-width: 34rem) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.prompt {
+  @include text-caption;
+  color: var(--text-dim);
+}
+
+.off {
+  opacity: 0.5;
+}
+
+.own {
+  display: flex;
+  justify-content: center;
+}

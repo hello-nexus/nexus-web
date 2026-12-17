@@ -19,6 +19,7 @@ vi.mock('../../../api/wingmanWidgets', async (importActual) => ({
   approveWingmanWidget: vi.fn(),
   deleteWingmanWidget: vi.fn(),
   renameWingmanWidget: vi.fn(),
+  fetchWingmanWidgetUsage: vi.fn(),
 }));
 vi.mock('../../../lib/builtinWidgetNames.json', () => ({ default: { locales: { en: ['Clock'], de: ['Uhr'], fr: ['Horloge'] } } }));
 const registry = vi.hoisted(() => ({ reload: vi.fn(() => Promise.resolve(true)) }));
@@ -40,7 +41,8 @@ vi.mock('../../../panel/editor/PanelWidgetCatalog', () => ({
     collection: {
       items: { type: string; name: string; badge?: string }[];
       emptyLabel: string;
-      action: React.ReactNode;
+      onCreate: () => void;
+      createLabel: string;
       selection?: React.ReactNode;
       onRename?: (type: string) => void;
       renameAriaLabel?: string;
@@ -51,7 +53,7 @@ vi.mock('../../../panel/editor/PanelWidgetCatalog', () => ({
     onAdd: (type: string, size: string) => void;
   }) => (
     <div data-testid="catalog">
-      {collection.action}
+      <button type="button" onClick={collection.onCreate}>{collection.createLabel}</button>
       {collection.selection}
       {collection.items.length === 0 && <span>{collection.emptyLabel}</span>}
       {collection.items.map(item => (
@@ -73,7 +75,7 @@ vi.mock('./WingmanWidgetPreview', () => ({
 }));
 
 import {
-  approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, renameWingmanWidget, type WingmanWidget,
+  approveWingmanWidget, deleteWingmanWidget, fetchWingmanWidgets, fetchWingmanWidgetUsage, renameWingmanWidget, type WingmanWidget,
 } from '../../../api/wingmanWidgets';
 import { CHAT_MIN_HEIGHT } from './widgetsWorkspace';
 import { useWidgetsWorkspace, WingmanPreviewAddButton, WingmanPreviewSizeChips, WingmanWidgetsList, WingmanWidgetsPreviewPane } from './WingmanWidgetsTab';
@@ -282,7 +284,7 @@ describe('widget list rows', () => {
     expect(screen.getByTestId('badge').closest('button')).toHaveTextContent(/^Weather/);
   });
 
-  it('puts the one + New control in the catalog header slot, and nowhere else', async () => {
+  it('puts the one create control in the catalog, and nowhere else', async () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([cpu]);
     render(<Harness />);
     await screen.findByText('CPU');
@@ -524,12 +526,43 @@ describe('widgets workspace', () => {
     vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
     vi.mocked(deleteWingmanWidget).mockResolvedValue({ error: false, msg: '' });
     render(<Harness />);
+    vi.mocked(fetchWingmanWidgetUsage).mockResolvedValue([]);
     fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.delete' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(fetchWingmanWidgetUsage).toHaveBeenCalledWith('local.wingman.weather');
+    expect(within(dialog).getByText('wingman.widgets.deleteUnused')).toBeInTheDocument();
     expect(deleteWingmanWidget).not.toHaveBeenCalled();
-    fireEvent.click((await screen.findAllByRole('button', { name: 'wingman.widgets.delete' })).at(-1)!);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'wingman.widgets.delete' }));
     await waitFor(() => expect(deleteWingmanWidget).toHaveBeenCalledWith('local.wingman.weather'));
     await waitFor(() => expect(screen.queryByTestId('preview')).toBeNull());
     expect(screen.getByText('wingman.widgets.list.empty')).toBeInTheDocument();
+  });
+
+  it('names every screen the widget is on before deleting it', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(fetchWingmanWidgetUsage).mockResolvedValue([
+      { surface: 'dashboard', name: '', presetOnly: false },
+      { surface: 'panel', name: 'Y70 Touch', presetOnly: false },
+      { surface: 'panel', name: 'Q60', presetOnly: true },
+      { surface: 'panel', name: '', presetOnly: false },
+    ]);
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.delete' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('wingman.widgets.deleteInUse')).toBeInTheDocument();
+    expect(within(dialog).getAllByRole('listitem').map(li => li.textContent)).toEqual([
+      'gallery.page.usage.dashboard', 'Y70 Touch', 'wingman.widgets.deletePreset name=Q60', 'gallery.page.usage.panel',
+    ]);
+  });
+
+  it('never says a widget is unused when the lookup failed', async () => {
+    vi.mocked(fetchWingmanWidgets).mockResolvedValue([widget()]);
+    vi.mocked(fetchWingmanWidgetUsage).mockResolvedValue(null);
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole('button', { name: 'wingman.widgets.delete' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('wingman.widgets.deleteMessage')).toBeInTheDocument();
+    expect(within(dialog).queryByText('wingman.widgets.deleteUnused')).toBeNull();
   });
 
   it('reloads the marketplace registry on mount so the preview follows the widget', async () => {

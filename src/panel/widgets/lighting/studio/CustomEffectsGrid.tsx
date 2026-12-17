@@ -118,7 +118,7 @@ function NewDraftCell({ recipe, label }: { recipe: StudioRecipe; label: string }
  * it leads with a create tile; with `draft`, the edited effect's tile shows the
  * unsaved recipe.
  */
-export function SavedEffectSections({ effect, query, username, gpuAvailable = true, draft, flat, kind = 'all', newestFirst, items, noCardDelete, onSelect, onCreate, onDeleted, onEditStudio, onEditCode, onRename, renameAriaLabel }: {
+export function SavedEffectSections({ effect, query, username, gpuAvailable = true, draft, flat, kind = 'all', newestFirst, items, noCardDelete, onSelect, onCreate, createLabel, onDeleted, onEditStudio, onEditCode, onRename, renameAriaLabel }: {
   /** Running effect key, highlighted when it is one of these. */
   effect: string | null;
   query: string;
@@ -137,6 +137,8 @@ export function SavedEffectSections({ effect, query, username, gpuAvailable = tr
   noCardDelete?: boolean;
   onSelect: (key: string) => void;
   onCreate?: () => void;
+  /** The create tile's text, in place of the Studio's own. */
+  createLabel?: string;
   /** After an effect was deleted from this grid, with the effect listed after it (before it when it was last). */
   onDeleted?: (id: string, nextId: string | null) => void;
   /** Gives each Studio effect an edit button that opens it in the Studio. */
@@ -175,7 +177,7 @@ export function SavedEffectSections({ effect, query, username, gpuAvailable = tr
       {s.lead && (
         <button type="button" className={`${pageStyles.addSmartLights} ${styles.createTile}`} onClick={onCreate}>
           <Plus size={20} aria-hidden />
-          <span>{t('lighting.studio.create')}</span>
+          <span>{createLabel ?? t('lighting.studio.create')}</span>
         </button>
       )}
       {s.lead && newDraft && <NewDraftCell recipe={newDraft} label={t('lighting.studio.create')} />}

@@ -62,6 +62,8 @@ import { useRefreshOnBillingChange, useWingmanCloud } from '../../../hooks/useWi
 import { OFFICIAL_BUILD } from '../../../lib/officialBuild';
 import { LOCAL_PROVIDER_IDS } from './premiumProvider';
 import { loadChatDraft, saveChatDraft } from './chatDraft';
+import { LIGHTING_TEMPLATES, WIDGET_TEMPLATES } from './templates';
+import { WingmanOnboarding } from './WingmanOnboarding';
 import { WINGMAN_CLOUD_FEATURE } from './wingmanCloud';
 import { useWingmanProArrival } from './useWingmanProArrival';
 import { useAppBilling } from '../../../lib/appBilling';
@@ -70,9 +72,6 @@ import { appendExchange, formatCostUsd, modelForProvider, modelNoticeKind, prepe
 import styles from './WingmanPage.module.scss';
 
 const LOAD_OLDER_THRESHOLD_PX = 80;
-
-const WIDGET_EXAMPLES = ['cpu', 'weather', 'clock'] as const;
-const LIGHTING_EXAMPLES = ['aurora', 'fireplace', 'cyberpunk'] as const;
 
 interface WingmanPageProps {
   serviceOnline: boolean;
@@ -146,6 +145,9 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   // The suggested prompts belong to a new widget or lighting effect that has not been started: any message sent spends them, and + brings them back.
   const [suggestionsSpent, setSuggestionsSpent] = useState(false);
   const [lightingSuggestionsSpent, setLightingSuggestionsSpent] = useState(false);
+  // The user started a first widget or effect on this tab, so the preview and chat stand in for the intro until one is made.
+  const [composing, setComposing] = useState(false);
+  useEffect(() => { setComposing(false); }, [tab]);
   const draft = tab === 'chat' ? chatDraft : itemDrafts[tab];
   const editDraft = (which: 'chat' | 'widgets' | 'lighting', next: string | ((cur: string) => string)) => {
     const edited = (cur: string) => (typeof next === 'function' ? next(cur) : next);
@@ -198,6 +200,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   useEffect(() => { if (widgetsTab && widgetsLoaded) pruneSessions(new Set(widgetIds.map(w => w.id))); }, [widgetsTab, widgetsLoaded, widgetIds, pruneSessions]);
   const lightingEffects = lightingWorkspace.effects;
   const lightingLoaded = lightingWorkspace.effectsLoaded;
+  const madeHere = widgetsTab ? widgetIds.length : lightingEffects.length;
+  useEffect(() => { if (madeHere > 0) setComposing(false); }, [madeHere]);
   const lightingLoadedRef = useRef(lightingLoaded);
   const lightingEffectIdsRef = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
@@ -668,6 +672,12 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
     : !status.available ? 'unavailable'
     : authoringProvider?.supportsAuthoring === true ? null : 'unsupported';
   const ownAsk = askOrigin === tab;
+  // Nothing made yet and nothing being made: the tab explains itself in place of an empty preview and chat. A model that
+  // is still loading or unreachable keeps the chat, which holds those notices.
+  const nothingMade = widgetsTab ? widgetsLoaded && widgetIds.length === 0 : lightingTab && lightingLoaded && lightingEffects.length === 0;
+  const introShown = nothingMade && !composing && !typingHere && !modelPending && !runtimeUnreachable && !(ownAsk && asker.state !== 'idle' && asker.state !== 'success') && (viewSession?.exchanges.length ?? 0) === 0;
+  const startWidget = () => { setWidgetPickedDuringAsk(true); workspace.startNew(); setDraftKey(newDraftSessionKey()); setSuggestionsSpent(false); setComposing(true); setFocusRequest(n => n + 1); setDrawerOpen(false); };
+  const startEffect = () => { setLightingPickedDuringAsk(true); lightingWorkspace.startNew(); setLightingDraftKey(newLightingDraftSessionKey()); setLightingSuggestionsSpent(false); setComposing(true); setFocusRequest(n => n + 1); setDrawerOpen(false); };
   const drawerLabel = widgetsTab
     ? t('wingman.widgets.catalog.title')
     : lightingTab
@@ -743,6 +753,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
           disabled={interactionBlocked}
           onRun={runHomePrompt}
           onOpenScan={() => { requestScanIntent('cleanup'); goTab('scan'); }}
+          onOpenWidgets={() => goTab('widgets')}
+          onOpenLighting={() => goTab('lighting')}
           onOpenScanNew={() => { requestScanIntent('new'); goTab('scan'); }}
         />
       ) : scanTab ? (
@@ -755,6 +767,17 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
             ref={widgetsTab ? workspace.columnRef : lightingTab ? lightingWorkspace.columnRef : undefined}
             style={{ '--wingman-chat-min': `${CHAT_MIN_HEIGHT}px` } as CSSProperties}
           >
+          {introShown ? (
+            <WingmanOnboarding
+              key={tab}
+              kind={widgetsTab ? 'widgets' : 'lighting'}
+              notice={blockedNotice ?? (widgetsTab && widgetsBlocked === 'unsupported' ? <Notice tone="info" role="status">{t('wingman.widgets.needsCloud')}</Notice> : undefined)}
+              disabled={interactionBlocked || (widgetsTab && widgetsBlocked !== null)}
+              onTemplate={(prompt) => { setComposing(true); void (widgetsTab ? submitWidgets(prompt, null, false) : submitLighting(prompt, null, false)); }}
+              onDescribe={widgetsTab ? startWidget : startEffect}
+            />
+          ) : (
+          <>
           {widgetsTab && (
             <div ref={workspace.previewBlockRef}>
             <SettingsSection
@@ -842,9 +865,9 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
                   </div>
                   {!workspace.changing && !suggestionsSpent && (
                     <div className={styles.examples} role="group" aria-label={t('wingman.options')}>
-                      {WIDGET_EXAMPLES.map(key => (
-                        <Button key={key} size="sm" tone="accent" disabled={interactionBlocked} onClick={() => { void submitWidgets(t(`wingman.widgets.example.${key}`), null, false); }}>
-                          {t(`wingman.widgets.example.${key}`)}
+                      {WIDGET_TEMPLATES.map(({ key }) => (
+                        <Button key={key} size="sm" tone="accent" disabled={interactionBlocked} onClick={() => { void submitWidgets(t(`wingman.widgets.template.${key}.prompt`), null, false); }}>
+                          {t(`wingman.widgets.template.${key}.title`)}
                         </Button>
                       ))}
                     </div>
@@ -858,9 +881,9 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
                   </div>
                   {!lightingWorkspace.changing && !lightingSuggestionsSpent && (
                     <div className={styles.examples} role="group" aria-label={t('wingman.options')}>
-                      {LIGHTING_EXAMPLES.map(key => (
-                        <Button key={key} size="sm" tone="accent" disabled={interactionBlocked} onClick={() => { void submitLighting(t(`wingman.lighting.example.${key}`), null, false); }}>
-                          {t(`wingman.lighting.example.${key}`)}
+                      {LIGHTING_TEMPLATES.map(({ key }) => (
+                        <Button key={key} size="sm" tone="accent" disabled={interactionBlocked} onClick={() => { void submitLighting(t(`wingman.lighting.template.${key}.prompt`), null, false); }}>
+                          {t(`wingman.lighting.template.${key}.title`)}
                         </Button>
                       ))}
                     </div>
@@ -901,20 +924,22 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
               )}
             </div>
           </SettingsSection>
+          </>
+          )}
           </div>
           <div className={classNames(styles.side, drawerOpen && styles.sideOpen)}>
             {widgetsTab
               ? <WingmanWidgetsList
                   workspace={workspace}
                   onSelect={selectWidget}
-                  onNew={() => { setWidgetPickedDuringAsk(true); workspace.startNew(); setDraftKey(newDraftSessionKey()); setSuggestionsSpent(false); setDrawerOpen(false); }}
+                  onNew={startWidget}
                 />
               : lightingTab
                 ? <WingmanLightingList
                     workspace={lightingWorkspace}
                     gpuAvailable={gpuAvailable}
                     onSelect={selectLighting}
-                    onNew={() => { setLightingPickedDuringAsk(true); lightingWorkspace.startNew(); setLightingDraftKey(newLightingDraftSessionKey()); setLightingSuggestionsSpent(false); setDrawerOpen(false); }}
+                    onNew={startEffect}
                   />
                 : <WingmanHistoryPanel exchanges={exchanges} onNearEnd={() => { void loadOlder(); }} onSelect={scrollToExchange} />}
           </div>

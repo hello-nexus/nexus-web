@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Plus } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { invalidateShaderSource } from '../../../api/lighting';
 import { customEffectId, customEffectKey, customEffectsLoaded, refreshCustomEffects, useCustomEffects } from '../../../api/customEffects';
@@ -8,7 +7,6 @@ import { useTopicCallback } from '../../../hooks/useMultiplexSocket';
 import type { EffectState } from '../../../types/lighting';
 import { Button } from '../../common/Button/Button';
 import { EmptyState } from '../../common/EmptyState/EmptyState';
-import { HoverTooltip } from '../../common/HoverTooltip/HoverTooltip';
 import { PromptModal } from '../../common/PromptModal/PromptModal';
 import { SearchInput } from '../../common/SearchInput/SearchInput';
 import { SettingsSection } from '../../common/SettingsSection/SettingsSection';
@@ -209,29 +207,25 @@ export function WingmanLightingList({ workspace, gpuAvailable = true, onSelect, 
   return (
     <SettingsSection title={t('wingman.lighting.catalog.title')} fill flush boxClassName={historyStyles.panelBox}>
       <div className={styles.catalog}>
-        <div className={styles.toolbar}>
-          <SearchInput className={styles.search} value={query} onChange={setQuery} placeholder={t('lighting.effects.search')} ariaLabel={t('lighting.effects.search')} />
-          <HoverTooltip body={t('wingman.lighting.createNew')}>
-            <Button size="sm" icon={<Plus size={14} aria-hidden />} aria-label={t('wingman.lighting.createNew')} onClick={onNew} />
-          </HoverTooltip>
-        </div>
-        {effects.length === 0 ? (
-          <div className={styles.empty}>{t('wingman.lighting.list.empty')}</div>
-        ) : (
-          <div className={styles.grid}>
-            <CustomEffectsGrid
-              kind="code"
-              items={effects}
-              effect={selected ? customEffectKey(selected.id) : null}
-              query={query}
-              gpuAvailable={gpuAvailable}
-              onSelect={(key) => onSelect(customEffectId(key))}
-              onRename={(effect) => { if (isCodeEffect(effect)) setRenaming(effect); }}
-              renameAriaLabel={t('wingman.widgets.rename')}
-              onDeleted={handleDeleted}
-            />
-          </div>
+        {effects.length > 0 && (
+          <SearchInput value={query} onChange={setQuery} placeholder={t('lighting.effects.search')} ariaLabel={t('lighting.effects.search')} />
         )}
+        <div className={effects.length > 0 ? styles.grid : styles.gridEmpty}>
+          <CustomEffectsGrid
+            kind="code"
+            items={effects}
+            effect={selected ? customEffectKey(selected.id) : null}
+            query={effects.length > 0 ? query : ''}
+            gpuAvailable={gpuAvailable}
+            onSelect={(key) => onSelect(customEffectId(key))}
+            onCreate={onNew}
+            createLabel={t('wingman.lighting.createNew')}
+            onRename={(effect) => { if (isCodeEffect(effect)) setRenaming(effect); }}
+            renameAriaLabel={t('wingman.widgets.rename')}
+            onDeleted={handleDeleted}
+          />
+        </div>
+        {effects.length === 0 && <div className={styles.empty}>{t('wingman.lighting.list.empty')}</div>}
       </div>
       <PromptModal
         open={renaming !== null}
