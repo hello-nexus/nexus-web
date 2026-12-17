@@ -238,6 +238,28 @@ describe('WingmanPage', () => {
     expect(askWingman).not.toHaveBeenCalled();
   });
 
+  it('replaces an unsent earlier request instead of stacking: pencil then pencil, and + then pencil', async () => {
+    render(<WingmanPage serviceOnline tab="chat" />);
+    await screen.findByRole('textbox');
+    act(() => requestWingmanPrefill('Edit my lighting effect "Beacon": '));
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('Edit my lighting effect "Beacon": '));
+    act(() => requestWingmanPrefill('Edit my lighting effect "Sweep": '));
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('Edit my lighting effect "Sweep": '));
+    // What the user typed after it stays; the old request does not.
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'Edit my lighting effect "Sweep": make it blue' } });
+    act(() => requestWingmanPrefill('Edit my lighting effect "Beacon": '));
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('make it blue Edit my lighting effect "Beacon": '));
+  });
+
+  it('replaces the + request with the pencil request from the Lighting tab', async () => {
+    render(<WingmanPage serviceOnline tab="lighting" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'lighting-new' }));
+    expect(screen.getByRole('textbox')).toHaveValue('wingman.lighting.newPrompt');
+    fireEvent.click(screen.getByRole('tab', { name: 'lighting.title' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'lighting-edit' }));
+    expect(screen.getByRole('textbox')).toHaveValue('wingman.lighting.editPrompt name=Beacon');
+  });
+
   it('opens the chat with a new-effect request waiting from + on the Lighting tab, unsent', async () => {
     const onTabChange = vi.fn();
     render(<WingmanPage serviceOnline tab="lighting" onTabChange={onTabChange} />);

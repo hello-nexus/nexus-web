@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import { fetchShaderSource, forgetShaderSource, invalidateShaderSource } from '../../../../api/lighting';
+import { invalidateShaderSource } from '../../../../api/lighting';
 import {
-  customEffectKey, deleteCustomEffect, getCustomEffects, putCustomEffect, refreshCustomEffects, useCustomEffects,
+  customEffectKey, deleteCustomEffect, getCustomEffects, putCustomEffect, refreshCustomEffects, renameCustomEffect, useCustomEffects,
   type CustomEffectEntry,
 } from '../../../../api/customEffects';
 import { isSensorBinding } from '../../../../lib/sensorBinding';
@@ -205,15 +205,9 @@ export async function unlinkEffect(effect: SavedStudioEffect): Promise<string | 
   return null;
 }
 
-/** Renames a code effect: its source and recipe go back as stored, only the name changes. Null on success, else the reason. */
+/** Renames a code effect through the service, which changes only the name. Null on success, else the reason. */
 export async function renameCodeEffect(effect: SavedCodeEffect, name: string): Promise<string | null> {
-  // Wingman may have changed the effect since this client last looked: read the list and the source fresh, never from a cache.
-  await refreshCustomEffects();
-  forgetShaderSource(customEffectKey(effect.id));
-  const stored = getCustomEffects().find(e => e.id === effect.id);
-  const source = await fetchShaderSource(customEffectKey(effect.id)).catch(() => null);
-  if (!stored || !source) return 'unavailable';
-  const result = await putCustomEffect(effect.id, { name, recipe: stored.recipe, frag: source.frag });
+  const result = await renameCustomEffect(effect.id, name);
   return 'error' in result ? result.error : null;
 }
 

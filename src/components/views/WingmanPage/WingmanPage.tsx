@@ -78,8 +78,14 @@ interface WingmanPageProps {
   onTabChange?: (subtab: string) => void;
 }
 
-/** A typed draft stays; the requested text follows it on the same line, since the box is a single line. */
-const withPrefill = (draft: string, text: string) => (draft.trim() ? `${draft.trimEnd()} ${text}` : text);
+/**
+ * The draft with a requested text in it. A request still standing unsent from before is replaced, never stacked;
+ * whatever the user typed stays, and the new text follows it on the same line since the box is a single line.
+ */
+export function withPrefill(draft: string, text: string, previous: string | null): string {
+  const typed = previous && draft.startsWith(previous) ? draft.slice(previous.length) : draft;
+  return typed.trim() ? `${typed.trimEnd()} ${text}` : text;
+}
 
 const NO_DEVICES: readonly UnifiedDevice[] = [];
 
@@ -178,6 +184,8 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   };
   // Text another page asked the chat to open with: it lands in the chat box unsent, and the cursor goes to its end.
   const [prefillTick, setPrefillTick] = useState(0);
+  // The request text last placed in the box, so a newer one replaces it while it stands unsent.
+  const lastPrefill = useRef<string | null>(null);
   useEffect(() => {
     const apply = () => {
       const text = takeWingmanPrefill();
@@ -186,7 +194,9 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
       setLightingOpen(false);
       setLeftHome(true);
       setTab('chat');
-      setDrafts((cur) => ({ ...cur, chat: withPrefill(cur.chat, text) }));
+      const last = lastPrefill.current;
+      lastPrefill.current = text;
+      setDrafts((cur) => ({ ...cur, chat: withPrefill(cur.chat, text, last) }));
       setPrefillTick(n => n + 1);
     };
     apply();
@@ -513,7 +523,9 @@ export function WingmanPage({ serviceOnline, connectionState, devices = NO_DEVIC
   // A request started for the user to finish: the chat opens with it waiting in the box, unsent.
   const openChatWith = (text: string) => {
     goTab('chat');
-    editDraft('chat', (cur) => withPrefill(cur, text));
+    const last = lastPrefill.current;
+    lastPrefill.current = text;
+    editDraft('chat', (cur) => withPrefill(cur, text, last));
     setPrefillTick(n => n + 1);
   };
 

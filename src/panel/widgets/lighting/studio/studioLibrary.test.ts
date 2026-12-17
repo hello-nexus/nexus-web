@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeBlock, type StudioRecipe } from './studioCompiler';
 
 const put = vi.fn();
-const refresh = vi.fn();
-let freshList: typeof list | null = null;
+const rename = vi.fn();
 let list: { id: string; name: string; recipe: string; updatedAt: number; audio: boolean }[] = [];
 
 vi.mock('../../../../api/customEffects', () => ({
@@ -11,7 +10,8 @@ vi.mock('../../../../api/customEffects', () => ({
   customEffectKey: (id: string) => `custom:${id}`,
   getCustomEffects: () => list,
   useCustomEffects: () => list,
-  refreshCustomEffects: async () => { refresh(); if (freshList) list = freshList; },
+  refreshCustomEffects: async () => {},
+  renameCustomEffect: (...args: unknown[]) => rename(...args),
   putCustomEffect: (...args: unknown[]) => put(...args),
   deleteCustomEffect: async () => {},
 }));
@@ -37,8 +37,7 @@ describe('studioLibrary', () => {
     put.mockReset();
     put.mockResolvedValue({ entry: {} });
     list = [];
-    freshList = null;
-    refresh.mockReset();
+    rename.mockReset();
     fetchSource.mockReset();
   });
 
@@ -87,41 +86,23 @@ describe('studioLibrary', () => {
       expect(lib.getSavedEffects().map(e => e.id)).toEqual(['fxa']);
     });
 
-    it('renames by sending back the stored recipe and source with only the name changed', async () => {
-      const stored = JSON.stringify(code());
-      list = [{ id: 'wmbeacon1', name: 'beacon', recipe: stored, updatedAt: 2, audio: false }];
-      fetchSource.mockResolvedValue({ frag: '#version 330 core\nvoid main() { }\n' });
+    it('renames through the service, sending only the name and never a source or recipe', async () => {
+      list = [{ id: 'wmbeacon1', name: 'beacon', recipe: JSON.stringify(code()), updatedAt: 2, audio: false }];
+      rename.mockResolvedValue({ entry: {} });
       const lib = await fresh();
       const [effect] = lib.getSavedEffects();
       expect(await lib.renameCodeEffect(effect as never, 'Lighthouse')).toBeNull();
-      expect(fetchSource).toHaveBeenCalledWith('custom:wmbeacon1');
-      expect(put).toHaveBeenCalledWith('wmbeacon1', { name: 'Lighthouse', recipe: stored, frag: '#version 330 core\nvoid main() { }\n' });
+      expect(rename).toHaveBeenCalledWith('wmbeacon1', 'Lighthouse');
+      expect(put).not.toHaveBeenCalled();
+      expect(fetchSource).not.toHaveBeenCalled();
     });
 
-    it('keeps what Wingman changed since this client last looked: it reads the list and the source fresh, then changes only the name', async () => {
-      const edited = JSON.stringify({ ...code(), params: [{ name: 'u_newer', label: 'Newer', min: 0, max: 2, def: 1 }] });
+    it('reports the service refusing the rename', async () => {
       list = [{ id: 'wmbeacon1', name: 'beacon', recipe: JSON.stringify(code()), updatedAt: 2, audio: false }];
-      freshList = [{ id: 'wmbeacon1', name: 'beacon', recipe: edited, updatedAt: 3, audio: false }];
-      const calls: string[] = [];
-      refresh.mockImplementation(() => calls.push('refresh'));
-      fetchSource.mockImplementation(async () => { calls.push('fetch'); return { frag: 'edited source' }; });
-      const lib = await fresh();
-      const [stale] = lib.getSavedEffects();
-      expect(await lib.renameCodeEffect(stale as never, 'Lighthouse')).toBeNull();
-      expect(calls).toEqual(['refresh', 'fetch']);
-      expect(put).toHaveBeenCalledWith('wmbeacon1', { name: 'Lighthouse', recipe: edited, frag: 'edited source' });
-    });
-
-    it('reports a rename that could not read the source, or that the service refused, without claiming success', async () => {
-      list = [{ id: 'wmbeacon1', name: 'beacon', recipe: JSON.stringify(code()), updatedAt: 2, audio: false }];
+      rename.mockResolvedValue({ error: 'another effect already uses this name' });
       const lib = await fresh();
       const [effect] = lib.getSavedEffects();
-      fetchSource.mockResolvedValue(null);
-      expect(await lib.renameCodeEffect(effect as never, 'x')).toBe('unavailable');
-      expect(put).not.toHaveBeenCalled();
-      fetchSource.mockResolvedValue({ frag: 'f' });
-      put.mockResolvedValueOnce({ error: 'name must be 1 to 40 characters' });
-      expect(await lib.renameCodeEffect(effect as never, 'x')).toBe('name must be 1 to 40 characters');
+      expect(await lib.renameCodeEffect(effect as never, 'x')).toBe('another effect already uses this name');
     });
 
     it('never lets a code recipe through the Marketplace parse or the block-recipe check', async () => {

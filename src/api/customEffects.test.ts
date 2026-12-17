@@ -140,3 +140,38 @@ describe('studioTargetId', () => {
     vi.doUnmock('./service');
   });
 });
+
+describe('renameCustomEffect', () => {
+  const load = async (reply: { ok: boolean; status: number; body: unknown } | null) => {
+    vi.resetModules();
+    const calls: { path: string; opts: { method?: string; body?: unknown } }[] = [];
+    vi.doMock('./service', () => ({
+      fetchService: async () => [{ id: 'wmx', name: 'old', recipe: '{}', updatedAt: 1, audio: false }],
+      deleteService: async () => null,
+      authFetchWithStatus: async (path: string, opts: { method?: string; body?: unknown }) => {
+        calls.push({ path, opts });
+        return reply ? { status: reply.status, response: { ok: reply.ok, json: async () => reply.body } } : { status: 0, response: null };
+      },
+    }));
+    const mod = await import('./customEffects');
+    await mod.refreshCustomEffects();
+    return { mod, calls };
+  };
+
+  it('PATCHes only the name and publishes the entry the service returns', async () => {
+    const { mod, calls } = await load({ ok: true, status: 200, body: { id: 'wmx', name: 'new', recipe: '{}', updatedAt: 2, audio: false } });
+    const result = await mod.renameCustomEffect('wmx', 'new');
+    expect('entry' in result).toBe(true);
+    expect(calls[0]).toEqual({ path: '/lighting/custom-effects/wmx', opts: { method: 'PATCH', body: { name: 'new' } } });
+    expect(mod.getCustomEffects()[0].name).toBe('new');
+    vi.doUnmock('./service');
+  });
+
+  it('returns the service message on a refusal and leaves the list alone', async () => {
+    const { mod } = await load({ ok: false, status: 400, body: { error: true, msg: 'another effect already uses this name' } });
+    expect(await mod.renameCustomEffect('wmx', 'new')).toEqual({ error: 'another effect already uses this name' });
+    expect(mod.getCustomEffects()[0].name).toBe('old');
+    expect(await (await load(null)).mod.renameCustomEffect('wmx', 'n')).toEqual({ error: 'HTTP unreachable' });
+    vi.doUnmock('./service');
+  });
+});

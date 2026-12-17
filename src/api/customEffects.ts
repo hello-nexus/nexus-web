@@ -76,6 +76,18 @@ export async function putCustomEffect(
   return { entry: json };
 }
 
+/** Changes only an effect's name, in the service, so the source and recipe it holds (which Wingman may have just changed) are never sent back. */
+export async function renameCustomEffect(id: string, name: string): Promise<{ entry: CustomEffectEntry } | { error: string }> {
+  const { response, status } = await authFetchWithStatus(`/lighting/custom-effects/${encodeURIComponent(id)}`, { method: 'PATCH', body: { name } });
+  if (!response) return { error: `HTTP ${status || 'unreachable'}` };
+  const json = await response.json().catch(() => null) as (CustomEffectEntry & { error?: unknown; msg?: string }) | null;
+  if (!response.ok || !json || json.error) {
+    return { error: json?.msg ?? (typeof json?.error === 'string' ? json.error : `HTTP ${status}`) };
+  }
+  publish(snapshot.map(e => (e.id === id ? json : e)));
+  return { entry: json };
+}
+
 /** False when the service did not confirm the delete; the entry then stays listed. */
 export async function deleteCustomEffect(id: string): Promise<boolean> {
   const ok = await deleteService(`/lighting/custom-effects/${encodeURIComponent(id)}`).catch(() => null);

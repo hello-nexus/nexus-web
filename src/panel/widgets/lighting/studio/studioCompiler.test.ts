@@ -347,8 +347,8 @@ describe('fill blocks', () => {
   });
 });
 
-// Wingman's service header carries this same function and pins the same text in its own tests, so changing it
-// here fails a test in both places and the two are changed together.
+// Wingman's service header repeats this function and pins its own copy of the text in its own tests. This pins the
+// Studio's side only: a change here fails this test, which is the cue to change the service copy and its test too.
 describe('wheel finalize text', () => {
   it('is the exact function the service header repeats', () => {
     const frag = compileStudio(recipeOf('fillbar', 'wheelcolor'), { bake: true }).frag;
