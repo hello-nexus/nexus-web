@@ -15,5 +15,6 @@ export function isRepBlockedElement(el: Element | null): boolean {
   if (!blocked) return false;
   const dismiss = el?.closest(REP_DISMISS_SELECTOR);
   if (!dismiss || !blocked.contains(dismiss)) return true;
-  return !(dismiss instanceof HTMLButtonElement || dismiss.getAttribute('role') === 'button');
+  // tagName, not instanceof: the rep viewer checks elements from the replay frame's realm.
+  return !(dismiss.tagName === 'BUTTON' || dismiss.getAttribute('role') === 'button');
 }
