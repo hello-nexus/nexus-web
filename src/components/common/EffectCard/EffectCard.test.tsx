@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { EffectCard } from './EffectCard';
@@ -103,5 +105,18 @@ describe('EffectCard', () => {
     fireEvent.keyDown(getByRole('button'), { key: 'Enter' });
     expect(getByRole('button').getAttribute('aria-disabled')).toBe('true');
     expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('stacks an active overlay card above hovered siblings', () => {
+    const { container } = render(<EffectCard overlay label="Aurora" thumbUrl={null} active onClick={() => {}} />);
+    const card = container.querySelector('button')!;
+    expect(card.className).toMatch(/cardOverlay/);
+    expect(card.className).toMatch(/cardActive/);
+
+    const css = readFileSync(join(__dirname, 'EffectCard.module.scss'), 'utf8');
+    const rule = css.match(/\.cardOverlay\.cardActive\s*\{([^}]*)\}/);
+    expect(rule, 'expected .cardOverlay.cardActive rule in EffectCard.module.scss').not.toBeNull();
+    expect(rule![1]).toMatch(/position:\s*relative\s*;/);
+    expect(rule![1]).toMatch(/z-index:\s*1\s*;/);
   });
 });
