@@ -53,8 +53,6 @@
 
 .headline {
   margin: 0.25rem 0 0;
-  font-size: var(--type-body);
-  font-weight: var(--weight-strong);
+  @include text-heading;
   color: var(--text);
-  line-height: 1.3;
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { decodeCb, encodeCb, type CbMessage } from '../../assist/shared/cobrowseCodec';
+import { CB_MAX_FRAME_BYTES, CbReceiver, CbSender, encodeCb, type CbMessage } from '../../assist/shared/cobrowseCodec';
 import { openCobrowseTransport, type SocketLike } from './transport';
 
 class FakeSocket implements SocketLike {
@@ -11,7 +11,13 @@ class FakeSocket implements SocketLike {
   onerror: ((ev: unknown) => void) | null = null;
   sent: CbMessage[] = [];
   closed = false;
-  send(data: Uint8Array) { this.sent.push(decodeCb(data)); }
+  raw: Uint8Array[] = [];
+  private readonly rx = new CbReceiver();
+  send(data: Uint8Array) {
+    this.raw.push(data);
+    const msg = this.rx.push(data);
+    if (msg) this.sent.push(msg);
+  }
   close() { this.closed = true; }
 }
 
@@ -58,7 +64,7 @@ describe('cobrowse transport', () => {
 
   it('keeps only the newest queued canvas frame per canvas', async () => {
     const t = await open();
-    sockets[0].bufferedAmount = 10 * 1024 * 1024;
+    sockets[0].bufferedAmount = 300 * 1024;
     t.send(canvas(1, 0));
     t.send(canvas(1, 1));
     t.send(canvas(2, 2));
@@ -70,7 +76,7 @@ describe('cobrowse transport', () => {
 
   it('lets the DOM stream through ahead of canvas and files when the socket is backed up', async () => {
     const t = await open();
-    sockets[0].bufferedAmount = 10 * 1024 * 1024;
+    sockets[0].bufferedAmount = 300 * 1024;
     t.send(canvas(1, 0));
     t.send({ type: 'mut', seq: 1, events: [] });
     expect(sockets[0].sent.map((m) => m.type)).toEqual(['mut']);
@@ -88,6 +94,39 @@ describe('cobrowse transport', () => {
     t.send({ type: 'snap', seq: 2, viewport: { w: 1, h: 1, dpr: 1 }, events: [] });
     sockets[0].onopen?.({});
     expect(sockets[0].sent.map((m) => m.type)).toEqual(['snap']);
+  });
+
+  it('splits a snapshot larger than one frame so every socket message fits the service cap', async () => {
+    const t = await open();
+    const snap: CbMessage = { type: 'snap', seq: 1, viewport: { w: 1, h: 1, dpr: 1 }, events: [{ pad: 'x'.repeat(600_000) }] };
+    t.send(snap);
+    const s = sockets[0];
+    expect(s.raw.length).toBeGreaterThan(1);
+    for (const frame of s.raw) expect(frame.length).toBeLessThanOrEqual(CB_MAX_FRAME_BYTES);
+    expect(s.sent).toEqual([snap]);
+  });
+
+  it('skips canvas frames while the socket is backed up and keeps every ordered message', async () => {
+    const t = await open();
+    const s = sockets[0];
+    s.bufferedAmount = 600 * 1024;
+    t.send(canvas(1, 0));
+    t.send({ type: 'mut', seq: 1, events: [] });
+    t.send({ type: 'asset', hash: 'h', mime: 'image/png', bytes: new Uint8Array([1]) });
+    t.send({ type: 'cursor', x: 1, y: 2 });
+    expect(s.sent.map((m) => m.type)).toEqual(['mut', 'cursor']);
+    s.bufferedAmount = 0;
+    vi.advanceTimersByTime(100);
+    expect(s.sent.map((m) => m.type)).toEqual(['mut', 'cursor', 'asset']);
+    t.send(canvas(1, 1));
+    expect(s.sent.at(-1)).toMatchObject({ type: 'canvas', seq: 1 });
+  });
+
+  it('reassembles a fragmented message from the rep', async () => {
+    await open();
+    const msg: CbMessage = { type: 'snap', seq: 2, viewport: { w: 1, h: 1, dpr: 1 }, events: [{ pad: 'y'.repeat(500_000) }] };
+    for (const frame of new CbSender().encode(msg)) sockets[0].onmessage?.({ data: frame.slice().buffer });
+    expect(received).toEqual([msg]);
   });
 
   it('decodes frames from the rep and ignores malformed ones', async () => {

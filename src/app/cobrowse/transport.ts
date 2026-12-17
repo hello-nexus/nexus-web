@@ -2,13 +2,15 @@
 // encoded `cb` frame, in both directions. Sends are prioritized so the rep's pointer
 // and the DOM stream are never stuck behind canvas frames or files.
 
-import { decodeCb, encodeCb, type CbMessage } from '../../assist/shared/cobrowseCodec';
+import { CbReceiver, CbSender, type CbMessage } from '../../assist/shared/cobrowseCodec';
 
 /** Lower runs first. */
 const PRIORITY = { snap: 1, mut: 1, input: 0, cursor: 0, ping: 0, resync: 0, canvas: 2, asset: 3, file: 3 } as const;
 
 /** The socket buffer above which only control and DOM frames go out; bulk waits in the queue. */
 const HIGH_WATER_BYTES = 256 * 1024;
+/** Above this the service has stopped reading (relay credits spent); canvas samples are skipped, the next one replaces them. */
+const CANVAS_SKIP_BYTES = 512 * 1024;
 /** Pending DOM updates beyond this are dropped in favor of a fresh snapshot. */
 const MAX_QUEUED_STREAM_BYTES = 24 * 1024 * 1024;
 const PUMP_RETRY_MS = 40;
@@ -50,7 +52,8 @@ export interface CobrowseTransport {
 
 interface Queued {
   msg: CbMessage;
-  bytes: Uint8Array;
+  frames: Uint8Array[];
+  size: number;
 }
 
 export function openCobrowseTransport(opts: TransportOptions): CobrowseTransport {
@@ -62,6 +65,7 @@ export function openCobrowseTransport(opts: TransportOptions): CobrowseTransport
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   const queues: Queued[][] = [[], [], [], []];
   let streamBytes = 0;
+  const sender = new CbSender();
 
   const schedulePump = () => {
     if (pumpTimer !== null || closed) return;
@@ -75,8 +79,8 @@ export function openCobrowseTransport(opts: TransportOptions): CobrowseTransport
       while (q.length > 0) {
         if (level > 1 && socket.bufferedAmount > HIGH_WATER_BYTES) { schedulePump(); return; }
         const item = q.shift()!;
-        if (level === 1) streamBytes -= item.bytes.length;
-        socket.send(item.bytes);
+        if (level === 1) streamBytes -= item.size;
+        for (const frame of item.frames) socket.send(frame);
       }
     }
   };
@@ -86,11 +90,13 @@ export function openCobrowseTransport(opts: TransportOptions): CobrowseTransport
       if (closed) { ws.close(); return; }
       socket = ws;
       ws.binaryType = 'arraybuffer';
+      const receiver = new CbReceiver();
       ws.onopen = () => { attempts = 0; open = true; pump(); };
       ws.onmessage = (ev) => {
         if (!(ev.data instanceof ArrayBuffer)) return;
         try {
-          opts.onMessage(decodeCb(new Uint8Array(ev.data)));
+          const msg = receiver.push(new Uint8Array(ev.data));
+          if (msg) opts.onMessage(msg);
         } catch {
           // A malformed frame is dropped; the rep's next resync repairs any gap.
         }
@@ -119,20 +125,22 @@ export function openCobrowseTransport(opts: TransportOptions): CobrowseTransport
       if (closed) return;
       const level = PRIORITY[msg.type];
       if (msg.type === 'canvas') {
+        if (socket && socket.bufferedAmount > CANVAS_SKIP_BYTES) return;
         // Latest frame per canvas wins; an older one still waiting is dropped.
         const q = queues[level];
         const stale = q.findIndex((item) => item.msg.type === 'canvas' && item.msg.nodeId === msg.nodeId);
         if (stale >= 0) q.splice(stale, 1);
       }
-      const bytes = encodeCb(msg);
+      const frames = sender.encode(msg);
+      const size = frames.reduce((n, f) => n + f.length, 0);
       if (msg.type === 'snap') {
         // A snapshot supersedes every DOM update still queued behind it.
         queues[1].length = 0;
         streamBytes = 0;
       }
-      queues[level].push({ msg, bytes });
+      queues[level].push({ msg, frames, size });
       if (level === 1) {
-        streamBytes += bytes.length;
+        streamBytes += size;
         if (streamBytes > MAX_QUEUED_STREAM_BYTES) {
           queues[1].length = 0;
           streamBytes = 0;
