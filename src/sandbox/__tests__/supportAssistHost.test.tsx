@@ -99,14 +99,12 @@ function renderHost(opts: {
 
 describe('ui-support-assist contract and host renderer', () => {
   const authFetchSpy = vi.spyOn(serviceApi, 'authFetchWithStatus');
-  const blobSpy = vi.spyOn(serviceApi, 'fetchServiceBlobWithHeaders');
 
   beforeEach(() => {
     vi.clearAllMocks();
     serviceApi.setActiveTransport(null);
     setTrustedEventVerifierForTest((e) => e.isTrusted === true || TRUSTED_EVENTS.has(e.nativeEvent));
     authFetchSpy.mockResolvedValue({ response: jsonResponse({ ok: false }, 404), status: 404 });
-    blobSpy.mockResolvedValue(null);
   });
 
   afterEach(() => {
@@ -380,8 +378,8 @@ describe('ui-support-assist contract and host renderer', () => {
           status: 200,
         };
       }
-      if (path === '/assist/receipts') {
-        return { response: jsonResponse({ receipts: [], integrityCompromised: false }), status: 200 };
+      if (path === '/assist/history') {
+        return { response: jsonResponse({ sessions: [] }), status: 200 };
       }
       if (path === '/assist/offers' && opts?.method === 'POST') {
         offerState = 'offer_open';
@@ -459,8 +457,8 @@ describe('ui-support-assist contract and host renderer', () => {
           status: 200,
         };
       }
-      if (path === '/assist/receipts') {
-        return { response: jsonResponse({ receipts: [], integrityCompromised: false }), status: 200 };
+      if (path === '/assist/history') {
+        return { response: jsonResponse({ sessions: [] }), status: 200 };
       }
       return { response: jsonResponse({ ok: true }), status: 200 };
     });
@@ -534,8 +532,8 @@ describe('ui-support-assist contract and host renderer', () => {
       if (path === '/assist/session/end' && opts?.method === 'POST') {
         return { response: jsonResponse({ ok: true }), status: 200 };
       }
-      if (path === '/assist/receipts') {
-        return { response: jsonResponse({ receipts: [], integrityCompromised: false }), status: 200 };
+      if (path === '/assist/history') {
+        return { response: jsonResponse({ sessions: [] }), status: 200 };
       }
       return { response: jsonResponse({ ok: false }, 404), status: 404 };
     });
@@ -601,7 +599,7 @@ describe('ui-support-assist contract and host renderer', () => {
           status: 200,
         };
       }
-      return { response: jsonResponse({ receipts: [], integrityCompromised: false }), status: 200 };
+      return { response: jsonResponse({ sessions: [] }), status: 200 };
     });
 
     renderHost({ onStateChange: (s) => events.push(s) });
@@ -614,7 +612,7 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(screen.getByTestId('support-assist-elapsed').textContent).toBe('1:01');
   });
 
-  it('polling drives offer_open -> awaiting_identity_approval -> active_connected -> ended and refreshes receipts on remote end', async () => {
+  it('polling drives offer_open -> awaiting_identity_approval -> active_connected -> ended and refreshes past sessions on remote end', async () => {
     vi.useFakeTimers();
     const events: unknown[] = [];
     const statusQueue = [
@@ -645,14 +643,11 @@ describe('ui-support-assist contract and host renderer', () => {
         pollIdx += 1;
         return { response: jsonResponse(snap), status: 200 };
       }
-      if (path === '/assist/receipts') {
+      if (path === '/assist/history') {
         receiptFetches += 1;
         return {
           response: jsonResponse({
-            receipts: receiptFetches >= 2
-              ? [{ localSessionId: '00000000-0000-4000-8000-000000000077', sessionId: 'sess-77', isClosed: true, startedAtUtcMs: 1700000000000, endedAtUtcMs: 1700000010000, entryCount: 2, checkpointCount: 1, endReason: 'ended_by_rep' }]
-              : [],
-            integrityCompromised: false,
+            sessions: receiptFetches >= 2 ? [{ startedAtUtcMs: 1700000000000, durationSeconds: 10, repDisplayName: 'Jane D.' }] : [],
           }),
           status: 200,
         };
@@ -678,7 +673,7 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(events).toEqual(['code_shown', 'connected', 'ended']);
   });
 
-  it('surfaces errors on failed approve, offer and end, and shows integrityCompromised warning banner', async () => {
+  it('surfaces errors on failed approve, offer and end', async () => {
     vi.useFakeTimers();
 
     // 1. Failed approve.
@@ -698,16 +693,13 @@ describe('ui-support-assist contract and host renderer', () => {
     expect(authFetchSpy.mock.calls.some(([path]) => path === '/assist/offers')).toBe(false);
     r1.unmount();
 
-    // 2. Failed offer + integrityCompromised warning + failed revoke.
+    // 2. Failed offer + failed revoke.
     authFetchSpy.mockImplementation(async (path, opts) => {
       if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
         return { response: jsonResponse({ appId: APP_ID, marketplaceVerified: true, declaresSupportAssist: true, approved: true, availability: 'available', brandName: 'iBUYPOWER' }), status: 200 };
       }
       if (path === '/assist/status') {
         return { response: jsonResponse({ state: 'off', offerRemainingSeconds: 0, elapsedSeconds: 0, remainingSessionSeconds: 0, mode: 'view_only', canExtend: false, extended: false }), status: 200 };
-      }
-      if (path === '/assist/receipts') {
-        return { response: jsonResponse({ receipts: [], integrityCompromised: true }), status: 200 };
       }
       if (path === '/assist/offers' && opts?.method === 'POST') {
         return { response: jsonResponse({ ok: false, error: 'assist_unavailable' }, 503), status: 503 };
@@ -719,7 +711,6 @@ describe('ui-support-assist contract and host renderer', () => {
     });
     const r2 = renderHost();
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    expect(screen.getByText(/integrity issue/i)).toBeTruthy();
     await clickCodeButton();
     expect(screen.getByText(/not reachable right now/i)).toBeTruthy();
     r2.unmount();
@@ -735,7 +726,7 @@ describe('ui-support-assist contract and host renderer', () => {
       if (path === '/assist/session/end' && opts?.method === 'POST') {
         return { response: jsonResponse({ ok: false, error: 'End failed.' }, 500), status: 500 };
       }
-      return { response: jsonResponse({ receipts: [], integrityCompromised: false }), status: 200 };
+      return { response: jsonResponse({ sessions: [] }), status: 200 };
     });
     const r3 = renderHost();
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
@@ -745,97 +736,6 @@ describe('ui-support-assist contract and host renderer', () => {
     });
     expect(screen.getByText('End failed.')).toBeTruthy();
     r3.unmount();
-  });
-
-  it('renders past session receipts with deferred URL.revokeObjectURL (L3)', async () => {
-    vi.useFakeTimers();
-    const revokeCalled = vi.fn();
-    const origCreateObjectURL = URL.createObjectURL;
-    const origRevokeObjectURL = URL.revokeObjectURL;
-    const revokeUrlSpy = vi.fn();
-    URL.createObjectURL = vi.fn(() => 'blob:mock-receipt');
-    URL.revokeObjectURL = revokeUrlSpy;
-
-    try {
-      authFetchSpy.mockImplementation(async (path, opts) => {
-        if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
-          return {
-            response: jsonResponse({
-              appId: APP_ID,
-              marketplaceVerified: true,
-              declaresSupportAssist: true,
-              approved: true,
-              availability: 'available',
-              brandName: 'iBUYPOWER',
-            }),
-            status: 200,
-          };
-        }
-        if (path === '/assist/status') {
-          return {
-            response: jsonResponse({
-              state: 'off',
-              offerRemainingSeconds: 0,
-              elapsedSeconds: 0,
-              remainingSessionSeconds: 0,
-              mode: 'view_only',
-              canExtend: false,
-              extended: false,
-            }),
-            status: 200,
-          };
-        }
-        if (path === '/assist/receipts') {
-          return {
-            response: jsonResponse({
-              receipts: [
-                {
-                  localSessionId: '00000000-0000-4000-8000-000000000099',
-                  sessionId: 'sess-99',
-                  isClosed: true,
-                  startedAtUtcMs: 1700000000000,
-                  endedAtUtcMs: 1700000300000,
-                  entryCount: 4,
-                  checkpointCount: 1,
-                  endReason: 'ended_by_customer',
-                },
-              ],
-              integrityCompromised: false,
-            }),
-            status: 200,
-          };
-        }
-        if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/approve` && opts?.method === 'DELETE') {
-          revokeCalled();
-          return { response: jsonResponse({ ok: true }), status: 200 };
-        }
-        return { response: jsonResponse({ ok: false }, 404), status: 404 };
-      });
-
-      blobSpy.mockResolvedValueOnce({
-        blob: new Blob(['{"receipt":true}'], { type: 'application/json' }),
-        headers: new Headers({ 'content-disposition': 'attachment; filename="assist-receipt-00000000-0000-4000-8000-000000000099.json"' }),
-      });
-
-      renderHost();
-      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-      expect(screen.getByTestId('support-assist-receipt')).toBeTruthy();
-
-      await act(async () => {
-        trustedClick(screen.getByRole('button', { name: 'Export' }));
-        await vi.advanceTimersByTimeAsync(0);
-      });
-      expect(blobSpy).toHaveBeenCalledWith(
-        '/assist/receipts/00000000-0000-4000-8000-000000000099/export',
-      );
-
-      expect(revokeUrlSpy).not.toHaveBeenCalled();
-      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-      expect(revokeUrlSpy).toHaveBeenCalledWith('blob:mock-receipt');
-    } finally {
-      URL.createObjectURL = origCreateObjectURL;
-      URL.revokeObjectURL = origRevokeObjectURL;
-    }
   });
 
   it('RemoteTree round-trip wires coarse statechange, strips forged props, blocks ui-layer ancestors, and does not mint gestures', async () => {
@@ -853,7 +753,7 @@ describe('ui-support-assist contract and host renderer', () => {
       if (path === '/assist/offers' && opts?.method === 'POST') {
         return { response: jsonResponse({ ok: true, displayCode: '4444 555 666', offerTtlSeconds: 600, offerRemainingSeconds: 600 }), status: 200 };
       }
-      return { response: jsonResponse({ receipts: [], integrityCompromised: false }), status: 200 };
+      return { response: jsonResponse({ sessions: [] }), status: 200 };
     });
 
     const receiver = new RemoteReceiver();
@@ -986,7 +886,7 @@ describe('ui-support-assist contract and host renderer', () => {
     const requiredKeys = Object.keys(enData).filter(
       (k) => k.startsWith('assist.host.') || k === 'store.consent.cap.supportAssist',
     );
-    expect(requiredKeys.length).toBeGreaterThanOrEqual(45);
+    expect(requiredKeys.length).toBeGreaterThanOrEqual(38);
 
     for (const file of files) {
       const data = JSON.parse(readFileSync(join(localesDir, file), 'utf8')) as Record<string, string>;
@@ -997,19 +897,8 @@ describe('ui-support-assist contract and host renderer', () => {
     }
   });
 
-  it('receipt rows show date and plain outcomes, never raw end reasons or consent versions', async () => {
+  it('past session rows show the date, the length and the rep, and nothing else', async () => {
     vi.useFakeTimers();
-    const mk = (id: string, endReason: string, durationMs: number, isClosed = true) => ({
-      localSessionId: `00000000-0000-4000-8000-0000000000${id}`,
-      sessionId: `sess-${id}`,
-      isClosed,
-      startedAtUtcMs: 1700000000000,
-      endedAtUtcMs: 1700000000000 + durationMs,
-      entryCount: 1,
-      checkpointCount: 0,
-      endReason,
-      consentVersion: '2026-12-15-v1',
-    });
     authFetchSpy.mockImplementation(async (path) => {
       if (path === `/assist/apps/${encodeURIComponent(APP_ID)}/status`) {
         return {
@@ -1027,17 +916,13 @@ describe('ui-support-assist contract and host renderer', () => {
       if (path === '/assist/status') {
         return { response: jsonResponse({ state: 'off', offerRemainingSeconds: 0, elapsedSeconds: 0, remainingSessionSeconds: 0, mode: 'view_only', canExtend: false, extended: false }), status: 200 };
       }
-      if (path === '/assist/receipts') {
+      if (path === '/assist/history') {
         return {
           response: jsonResponse({
-            receipts: [
-              mk('11', 'customer_end', 12 * 60000),
-              mk('12', 'offer_cancelled', 0),
-              mk('13', 'idle_timeout', 5 * 60000),
-              mk('14', 'wts_lock_session_2', 3 * 60000),
-              mk('15', 'something_unknown', 0),
+            sessions: [
+              { startedAtUtcMs: 1700000000000, durationSeconds: 12 * 60, repDisplayName: 'labrepone' },
+              { startedAtUtcMs: 1699990000000, durationSeconds: 20, repDisplayName: 'Jane D.' },
             ],
-            integrityCompromised: false,
           }),
           status: 200,
         };
@@ -1050,17 +935,13 @@ describe('ui-support-assist contract and host renderer', () => {
 
     expect(screen.getByText('Past sessions')).toBeTruthy();
     const rows = screen.getAllByTestId('support-assist-receipt');
-    expect(rows).toHaveLength(5);
-    const text = rows.map((r) => r.textContent ?? '').join('|');
+    expect(rows).toHaveLength(2);
     expect(rows[0].textContent).toMatch(/2023/);
-    expect(rows[0].textContent).toMatch(/\d:\d{2}/);
-    expect(text).toContain('12 min');
-    expect(text).toContain('Cancelled');
-    expect(text).toContain('5 min, Timed out');
-    expect(text).toContain('3 min, PC locked or asleep');
-    expect(text).toContain('Ended');
-    expect(text).not.toMatch(/customer_end|offer_cancelled|idle_timeout|wts_|something_unknown|0:00/);
-    expect(text).not.toMatch(/consent version|2026-12/i);
+    expect(rows[0].textContent).toContain('12 min');
+    expect(rows[0].textContent).toContain('labrepone');
+    expect(rows[1].textContent).toContain('1 min');
+    expect(rows[1].textContent).toContain('Jane D.');
+    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
   });
 
   it('untrusted clicks on Get a support code and New code make zero POSTs', async () => {
@@ -1073,8 +954,8 @@ describe('ui-support-assist contract and host renderer', () => {
       if (path === '/assist/status') {
         return { response: jsonResponse({ state: approved ? 'offer_open' : 'off', displayCode: '1111 222 333', offerRemainingSeconds: 500, elapsedSeconds: 0, remainingSessionSeconds: 0, mode: 'view_only', canExtend: false, extended: false }), status: 200 };
       }
-      if (path === '/assist/receipts') {
-        return { response: jsonResponse({ receipts: [], integrityCompromised: false }), status: 200 };
+      if (path === '/assist/history') {
+        return { response: jsonResponse({ sessions: [] }), status: 200 };
       }
       return { response: jsonResponse({ ok: false }, 404), status: 404 };
     });
@@ -1120,8 +1001,8 @@ describe('ui-support-assist contract and host renderer', () => {
         }
         return { response: statusBody('offer_open', '2222 222 222'), status: 200 };
       }
-      if (path === '/assist/receipts') {
-        return { response: jsonResponse({ receipts: [], integrityCompromised: false }), status: 200 };
+      if (path === '/assist/history') {
+        return { response: jsonResponse({ sessions: [] }), status: 200 };
       }
       if (path === '/assist/offers/cancel' && opts?.method === 'POST') {
         calls.push('cancel');

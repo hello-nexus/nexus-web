@@ -1,11 +1,11 @@
 // Typed desktop REST client for the host-owned `ui-support-assist` element.
 // Calls the local service's `/assist/*` customer routes with the normal desktop
-// credential (`authFetchWithStatus` / `fetchServiceBlobWithHeaders`). Never
+// credential (`authFetchWithStatus`). Never
 // imports assist console, crypto, or capability-table code.
 
-import { authFetchWithStatus, fetchServiceBlobWithHeaders } from '../api/service';
+import { authFetchWithStatus } from '../api/service';
 
-/** Version identifier for the PLAN 4.8 consent text sent with offers so receipts can record it. */
+/** Version of the consent text the customer agreed to, sent with each offer. */
 export const SUPPORT_ASSIST_CONSENT_VERSION = '2026-12-16-v1';
 
 /**
@@ -123,30 +123,11 @@ export interface AssistPendingApproval {
   extensionMinutes: number;
 }
 
-export interface AssistReceiptSummary {
-  localSessionId: string;
-  sessionId: string;
-  isClosed: boolean;
+/** One past session on this PC, as the customer saw it. */
+export interface AssistPastSession {
   startedAtUtcMs: number;
-  endedAtUtcMs?: number | null;
-  entryCount: number;
-  checkpointCount: number;
-  endReason?: string | null;
-  /** Forward-compatible fields (listed as service gaps). */
-  repDisplayName?: string | null;
-  brandName?: string | null;
-  consentVersion?: string | null;
-  exports?: AssistExportActivity[] | null;
-}
-
-export interface AssistReceiptList {
-  receipts: AssistReceiptSummary[];
-  integrityCompromised: boolean;
-}
-
-export interface AssistReceiptExport {
-  blob: Blob;
-  filename: string;
+  durationSeconds: number;
+  repDisplayName: string;
 }
 
 async function readJson<T>(response: Response | null): Promise<T | null> {
@@ -246,21 +227,9 @@ export async function extendSupportAssistSession(): Promise<AssistExtendResult> 
   return { ok: false, pending: false, error: data?.error };
 }
 
-export async function fetchSupportAssistReceipts(signal?: AbortSignal): Promise<AssistReceiptList | null> {
-  const { response } = await authFetchWithStatus('/assist/receipts', { signal });
+export async function fetchSupportAssistHistory(signal?: AbortSignal): Promise<AssistPastSession[] | null> {
+  const { response } = await authFetchWithStatus('/assist/history', { signal });
   if (!response || !response.ok) return null;
-  const data = await readJson<AssistReceiptList>(response);
-  if (!data || !Array.isArray(data.receipts)) return null;
-  return data;
-}
-
-export async function exportSupportAssistReceipt(localSessionId: string): Promise<AssistReceiptExport | null> {
-  const res = await fetchServiceBlobWithHeaders(
-    `/assist/receipts/${encodeURIComponent(localSessionId)}/export`,
-  );
-  if (!res) return null;
-  const cd = res.headers.get('content-disposition') ?? '';
-  const match = /filename="([^"]+)"/i.exec(cd);
-  const filename = match?.[1] ?? `assist-receipt-${localSessionId}.json`;
-  return { blob: res.blob, filename };
+  const data = await readJson<{ sessions?: AssistPastSession[] }>(response);
+  return Array.isArray(data?.sessions) ? data.sessions : null;
 }

@@ -3,7 +3,7 @@
 // Security boundaries:
 // - The app worker passes zero props and receives only coarse lifecycle events
 //   ('idle' | 'code_shown' | 'connected' | 'ended') via `statechange`.
-// - The worker never sees the 10-digit code, rep identity, receipts, or any
+// - The worker never sees the 10-digit code, rep identity, past sessions, or any
 //   approval/offer control.
 // - Approvals (identity and session extension) happen in Nexus's own in-app
 //   Allow or Deny prompt: this element only shows that approval is waiting
@@ -20,7 +20,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type SyntheticEvent,
 } from 'react';
-import { Download, LifeBuoy, RefreshCw, Shield, XCircle } from 'lucide-react';
+import { LifeBuoy, RefreshCw, Shield, XCircle } from 'lucide-react';
 import type { HostProps } from './components';
 import { SdkAppIdContext } from '../appIdContext';
 import {
@@ -33,16 +33,14 @@ import {
   approveSupportAssistApp,
   cancelSupportAssistOffer,
   endSupportAssistSession,
-  exportSupportAssistReceipt,
   extendSupportAssistSession,
   fetchSupportAssistEligibility,
-  fetchSupportAssistReceipts,
+  fetchSupportAssistHistory,
   fetchSupportAssistStatus,
   startSupportAssistOffer,
   type AssistAppEligibility,
   type AssistExportActivity,
-  type AssistReceiptList,
-  type AssistReceiptSummary,
+  type AssistPastSession,
   type AssistSessionState,
   type AssistStatus,
 } from '../supportAssistClient';
@@ -59,7 +57,6 @@ import styles from './SupportAssistHost.module.scss';
 type CoarseWorkerState = 'idle' | 'code_shown' | 'connected' | 'ended';
 
 const STATUS_POLL_MS = 2000;
-const BLOB_REVOKE_DELAY_MS = 1000;
 
 function toCoarseState(state: AssistSessionState): CoarseWorkerState {
   switch (state) {
@@ -95,40 +92,6 @@ function formatDuration(totalSeconds: number): string {
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
-const RECEIPT_REASON_KEYS: Record<string, string> = {
-  offer_cancelled: 'assist.host.receipts.outcome.cancelled',
-  offer_expired: 'assist.host.receipts.outcome.codeExpired',
-  offer_burned: 'assist.host.receipts.outcome.codeExpired',
-  session_limit_reached: 'assist.host.receipts.outcome.timedOut',
-  lease_expired: 'assist.host.receipts.outcome.timedOut',
-  idle_timeout: 'assist.host.receipts.outcome.timedOut',
-  app_capability_revoked: 'assist.host.receipts.outcome.turnedOff',
-  app_removed: 'assist.host.receipts.outcome.turnedOff',
-  power_suspend: 'assist.host.receipts.outcome.pcLocked',
-  service_stop: 'assist.host.receipts.outcome.nexusStopped',
-  service_update: 'assist.host.receipts.outcome.nexusStopped',
-};
-
-function receiptReasonKey(reason: string | null | undefined): string | null {
-  if (!reason) return null;
-  if (reason.startsWith('wts_')) return 'assist.host.receipts.outcome.pcLocked';
-  return RECEIPT_REASON_KEYS[reason] ?? null;
-}
-
-/** Plain-words outcome for a receipt row; never exposes the raw end reason. */
-function receiptOutcome(r: AssistReceiptSummary, t: Translate): string {
-  const key = receiptReasonKey(r.endReason);
-  const neverConnected = r.endReason?.startsWith('offer_') === true;
-  const seconds = r.endedAtUtcMs && r.startedAtUtcMs && r.endedAtUtcMs >= r.startedAtUtcMs
-    ? (r.endedAtUtcMs - r.startedAtUtcMs) / 1000
-    : 0;
-  const minutes = !neverConnected && seconds > 0
-    ? t('assist.host.receipts.minutes', { n: Math.max(1, Math.round(seconds / 60)) })
-    : null;
-  if (key) return [minutes, t(key)].filter(Boolean).join(', ');
-  return minutes ?? t('assist.host.receipts.outcome.ended');
-}
-
 function formatByteSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const kb = bytes / 1024;
@@ -140,17 +103,6 @@ function exportKindLabel(kind: string, t: Translate): string {
   if (kind === 'support_bundle') return t('assist.host.export.supportBundle');
   if (kind === 'diagnostics_report') return t('assist.host.export.diagnosticsReport');
   return t('assist.host.export.generic');
-}
-
-function triggerBlobDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), BLOB_REVOKE_DELAY_MS);
 }
 
 type TrustedEventVerifier = (e: ReactMouseEvent<HTMLElement>) => boolean;
@@ -189,11 +141,10 @@ export function SupportAssistHost(p: HostProps) {
 
   const [eligibility, setEligibility] = useState<AssistAppEligibility | null>(null);
   const [status, setStatus] = useState<AssistStatus | null>(null);
-  const [receiptList, setReceiptList] = useState<AssistReceiptList | null>(null);
+  const [pastSessions, setPastSessions] = useState<AssistPastSession[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [extensionPendingLocal, setExtensionPendingLocal] = useState(false);
-  const [exportingId, setExportingId] = useState<string | null>(null);
 
   // Local 1-second counters synced from server snapshots.
   const [offerRemaining, setOfferRemaining] = useState(0);
@@ -229,8 +180,8 @@ export function SupportAssistHost(p: HostProps) {
   }, [emitCoarseTransition]);
 
   const loadReceipts = useCallback(async (signal?: AbortSignal) => {
-    const list = await fetchSupportAssistReceipts(signal);
-    if (list) setReceiptList(list);
+    const list = await fetchSupportAssistHistory(signal);
+    if (list) setPastSessions(list);
   }, []);
 
   // Local only until the user approves the app.
@@ -250,7 +201,7 @@ export function SupportAssistHost(p: HostProps) {
   const approved = eligibility?.approved === true;
   const renderable = canAttempt && eligibility !== null && isEligibilityRenderable(eligibility);
 
-  // When already approved, load initial status and past receipts.
+  // When already approved, load initial status and past sessions.
   useEffect(() => {
     if (!renderable || !approved) return;
     const controller = new AbortController();
@@ -443,26 +394,6 @@ export function SupportAssistHost(p: HostProps) {
       setBusy(false);
     }
   }, [busy, t]);
-
-  const handleExportReceipt = useCallback(async (
-    e: ReactMouseEvent<HTMLButtonElement>,
-    receipt: AssistReceiptSummary,
-  ) => {
-    e.stopPropagation();
-    if (!isTrustedClick(e) || exportingId) return;
-    setExportingId(receipt.localSessionId);
-    setError(null);
-    try {
-      const exported = await exportSupportAssistReceipt(receipt.localSessionId);
-      if (!exported) {
-        setError(t('assist.host.error.exportFailed'));
-        return;
-      }
-      triggerBlobDownload(exported.blob, exported.filename);
-    } finally {
-      setExportingId(null);
-    }
-  }, [exportingId, t]);
 
   const handleDismissEnded = useCallback((e: ReactMouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -759,49 +690,27 @@ export function SupportAssistHost(p: HostProps) {
         </div>
       </Card>
 
-      {/* Past session receipts */}
-      {approved && receiptList && (receiptList.integrityCompromised || receiptList.receipts.length > 0) && (
+      {/* Past sessions: date, length and the rep who helped */}
+      {approved && pastSessions && pastSessions.length > 0 && (
         <Card>
           <div className={styles.cardBody}>
             <div className={styles.titleGroup}>
               <Shield size={16} className={styles.titleIcon} aria-hidden="true" />
               <h3 className={styles.sectionHeading}>{t('assist.host.receipts.heading')}</h3>
             </div>
-
-            {receiptList.integrityCompromised && (
-              <Notice tone="warning">
-                {t('assist.host.receipts.integrityWarning')}
-              </Notice>
-            )}
-
-            {receiptList.receipts.length > 0 && (
-              <div className={styles.receiptList}>
-                {receiptList.receipts.map((r) => {
-                  const outcome = receiptOutcome(r, t);
-
-                  return (
-                    <div key={r.localSessionId} className={styles.receiptRow} data-testid="support-assist-receipt">
-                      <div className={styles.receiptInfo}>
-                        <span className={`${styles.receiptPrimary} selectable`}>
-                          {formatTimestamp(r.startedAtUtcMs) || r.sessionId}
-                        </span>
-                        <span className={`${styles.receiptMeta} selectable`}>{outcome}</span>
-                      </div>
-                      <Button
-                        type="button"
-                        tone="neutral"
-                        size="sm"
-                        icon={<Download size={14} aria-hidden="true" />}
-                        disabled={exportingId === r.localSessionId}
-                        onClick={(e) => { void handleExportReceipt(e, r); }}
-                      >
-                        {t('assist.host.receipts.export')}
-                      </Button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            <div className={styles.receiptList}>
+              {pastSessions.map((s) => (
+                <div key={s.startedAtUtcMs} className={styles.receiptRow} data-testid="support-assist-receipt">
+                  <div className={styles.receiptInfo}>
+                    <span className={`${styles.receiptPrimary} selectable`}>{formatTimestamp(s.startedAtUtcMs)}</span>
+                    <span className={`${styles.receiptMeta} selectable`}>
+                      {t('assist.host.receipts.minutes', { n: Math.max(1, Math.round(s.durationSeconds / 60)) })}
+                    </span>
+                    <span className={`${styles.receiptMeta} selectable`}>{s.repDisplayName}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </Card>
       )}
