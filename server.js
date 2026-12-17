@@ -77,38 +77,6 @@ function extractHtmlAssets(htmlPath) {
   return Array.from(assets);
 }
 
-function loadAssistDashboardFiles(distDir) {
-  const manifestPath = join(distDir, 'assist-dashboard', 'manifest.json');
-  if (!existsSync(manifestPath)) return new Set();
-  try {
-    const raw = JSON.parse(readFileSync(manifestPath, 'utf8'));
-    if (Array.isArray(raw.files)) {
-      const files = new Set(
-        raw.files.filter((f) => typeof f === 'string' && f.startsWith('/assist-dashboard/')),
-      );
-      files.add('/assist-dashboard/manifest.json');
-      return files;
-    }
-  } catch {
-    // Fail closed if manifest is malformed.
-  }
-  return new Set();
-}
-
-function loadDeviceIconFiles(distDir) {
-  const iconsDir = join(distDir, 'assets', 'devices');
-  if (!existsSync(iconsDir)) return new Set();
-  try {
-    return new Set(
-      readdirSync(iconsDir)
-        .filter((f) => f.endsWith('.svg') && !f.includes('/') && !f.includes('\\') && !f.includes('..'))
-        .map((f) => `/assets/devices/${f}`),
-    );
-  } catch {
-    return new Set();
-  }
-}
-
 function loadFontFiles(distDir) {
   const fontsDir = join(distDir, 'fonts');
   const out = new Set();
@@ -134,8 +102,6 @@ function loadFontFiles(distDir) {
 }
 
 function loadAssistManifest(distDir) {
-  const assistDashboard = loadAssistDashboardFiles(distDir);
-  const deviceIcons = loadDeviceIconFiles(distDir);
   const fontFiles = loadFontFiles(distDir);
   const manifestPath = join(distDir, 'assist-asset-manifest.json');
   if (existsSync(manifestPath)) {
@@ -144,8 +110,6 @@ function loadAssistManifest(distDir) {
       return {
         rep: new Set(Array.isArray(raw.rep) ? raw.rep : []),
         console: new Set(Array.isArray(raw.console) ? raw.console : []),
-        assistDashboard,
-        deviceIcons,
         fontFiles,
         apiOrigin: parseExactHttpsOrigin(raw.apiOrigin) ?? 'https://api.hellonexus.com',
         directoryOrigin: parseExactHttpsOrigin(raw.directoryOrigin),
@@ -158,8 +122,6 @@ function loadAssistManifest(distDir) {
   return {
     rep: new Set(extractHtmlAssets(join(distDir, 'src', 'assist', 'rep', 'index.html'))),
     console: new Set(extractHtmlAssets(join(distDir, 'src', 'assist', 'console', 'index.html'))),
-    assistDashboard,
-    deviceIcons,
     fontFiles,
     apiOrigin: 'https://api.hellonexus.com',
     directoryOrigin: null,
@@ -239,7 +201,7 @@ export function createApp(options = {}) {
     if (!consoleConnectSources.includes(ro)) consoleConnectSources.push(ro);
   }
   const assistConsoleCspFor = () =>
-    `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src 'self' data:; connect-src ${consoleConnectSources.join(' ')}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors ${repFrameOrigin};`;
+    `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:; font-src 'self'; connect-src ${consoleConnectSources.join(' ')}; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors ${repFrameOrigin};`;
 
   const app = express();
 
@@ -293,30 +255,6 @@ export function createApp(options = {}) {
       return;
     }
 
-    if (consoleHost && req.path.startsWith('/assist-dashboard/') && manifest.assistDashboard.has(req.path)) {
-      res.sendFile(req.path.slice(1), { root: distDir }, (err) => {
-        if (err && !res.headersSent) {
-          setAssistSecurityHeaders(res, csp);
-          const status = err.statusCode || 404;
-          const body = status === 404 ? 'Not Found' : 'Internal Server Error';
-          res.status(status).type('text/plain').send(body);
-        }
-      });
-      return;
-    }
-
-    if (consoleHost && req.path.startsWith('/assets/devices/') && manifest.deviceIcons.has(req.path)) {
-      res.sendFile(req.path.slice(1), { root: distDir }, (err) => {
-        if (err && !res.headersSent) {
-          setAssistSecurityHeaders(res, csp);
-          const status = err.statusCode || 404;
-          const body = status === 404 ? 'Not Found' : 'Internal Server Error';
-          res.status(status).type('text/plain').send(body);
-        }
-      });
-      return;
-    }
-
     if (req.path.startsWith('/fonts/') && manifest.fontFiles.has(req.path)) {
       res.sendFile(req.path.slice(1), { root: distDir }, (err) => {
         if (err && !res.headersSent) {
@@ -336,12 +274,7 @@ export function createApp(options = {}) {
   // (hellonexus.com, my.hellonexus.com, localhost) where assist CSP headers
   // are not applied.
   app.use((req, res, next) => {
-    if (
-      req.path === '/assist-dashboard' ||
-      req.path.startsWith('/assist-dashboard/') ||
-      req.path === '/src/assist' ||
-      req.path.startsWith('/src/assist/')
-    ) {
+    if (req.path === '/src/assist' || req.path.startsWith('/src/assist/')) {
       res.status(404).type('text/plain').send('Not Found');
       return;
     }

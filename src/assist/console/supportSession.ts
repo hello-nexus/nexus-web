@@ -89,7 +89,7 @@ import {
   WS_CLOSE_NORMAL,
   type RelayWebSocketFactory,
 } from './supportRelayClient';
-import { SupportStreamClient, type AssistDashboardTransport } from './supportStreamClient';
+import type { CobrowseTransport } from '../shared/cobrowseTransport';
 
 export const MAX_CONSOLE_HANDSHAKE_ATTEMPTS = 3;
 export const MAX_RECONNECTS = 20;
@@ -143,7 +143,7 @@ export interface SupportSessionDeps {
   /** Test-only override for deterministic resumption ephemeral creation. */
   readonly resumptionEphemeralFactory?: () => Promise<ResumptionEphemeral>;
   readonly onStateChange?: (snapshot: SupportSessionSnapshot) => void;
-  readonly onActive?: (transport: AssistDashboardTransport) => void;
+  readonly onActive?: (transport: CobrowseTransport) => void;
 }
 
 function defaultNowMonoSec(): number {
@@ -263,9 +263,9 @@ export class SupportSession {
   private renewalStarted = false;
 
   // Application REST & live client.
-  private readonly streamClient: SupportStreamClient;
   private readonly liveListeners = new Set<(plaintext: Uint8Array<ArrayBuffer>) => void>();
-  private readonly transport: AssistDashboardTransport;
+  private readonly resumeListeners = new Set<() => void>();
+  private readonly transport: CobrowseTransport;
   private disposed = false;
 
   constructor(handoff: AssistConsoleHandoffContext, deps: SupportSessionDeps = {}) {
@@ -323,28 +323,23 @@ export class SupportSession {
       this.maxSessionDeadlineMonoSec,
     );
 
-    this.streamClient = new SupportStreamClient({
-      isActiveConnected: () => this.state === 'ACTIVE_CONNECTED' && !this.ending,
-      send: (plaintext) => this.sendSealedRestFrame(plaintext, false),
-    });
-
     this.transport = {
       sessionId: handoff.sessionId,
       brandId: handoff.brandId,
       brandName: handoff.brandName,
-      webCommit: handoff.webCommit,
-      bundleIntegrityDigest: handoff.bundleIntegrityDigest,
-      request: (req) => this.streamClient.request(req),
-      sendLiveFrame: (plaintext: Uint8Array): Promise<void> =>
-        this.sendSealedLiveFrame(plaintext),
-      onLiveMessage: (listener) => {
+      sendFrame: (plaintext: Uint8Array): Promise<void> => this.sendSealedLiveFrame(plaintext),
+      onFrame: (listener) => {
         this.liveListeners.add(listener);
         return () => {
           this.liveListeners.delete(listener);
         };
       },
-      sendUiFrame: (frame) => this.streamClient.sendUi(frame),
-      onUiFrame: (listener) => this.streamClient.onUiFrame(listener),
+      onResume: (listener) => {
+        this.resumeListeners.add(listener);
+        return () => {
+          this.resumeListeners.delete(listener);
+        };
+      },
       endSession: (reason = 'rep_end') => this.endSession(reason),
     };
   }
@@ -362,7 +357,7 @@ export class SupportSession {
     };
   }
 
-  getTransport(): AssistDashboardTransport {
+  getTransport(): CobrowseTransport {
     return this.transport;
   }
 
@@ -463,8 +458,8 @@ export class SupportSession {
       this.liveRelay = null;
     }
 
-    this.streamClient.cancelAll(`Session ended: ${reason}`);
     this.liveListeners.clear();
+    this.resumeListeners.clear();
 
     this.restAead?.freeze();
     this.restAead = null;
@@ -1542,9 +1537,7 @@ export class SupportSession {
       }
 
       default:
-        if (!this.streamClient.handleFrame(msgType, obj)) {
-          this.freezeForResumption(`unknown_control_${msgType}`);
-        }
+        this.freezeForResumption(`unknown_control_${msgType}`);
     }
   }
 
@@ -1561,6 +1554,14 @@ export class SupportSession {
     if (isInitial) {
       this.startLeaseRenewalLoop();
       this.deps.onActive?.(this.transport);
+    } else {
+      for (const listener of this.resumeListeners) {
+        try {
+          listener();
+        } catch {
+          // A faulty subscriber must not stall the session.
+        }
+      }
     }
   }
 
@@ -1770,7 +1771,6 @@ export class SupportSession {
       this.liveRelay = null;
     }
 
-    this.streamClient.cancelAll(`Session frozen for resumption (${reason})`);
 
     // Single immutable absolute 60-second reconnect deadline measured from first loss.
     if (this.reconnectDeadlineMonoSec === null) {

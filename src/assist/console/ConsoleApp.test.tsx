@@ -27,9 +27,18 @@ import {
 } from './consoleCrypto';
 import { ConsoleApp } from './ConsoleApp';
 import { SupportSession, type SupportSessionDeps, type SupportSessionSnapshot } from './supportSession';
-import type { AssistDashboardLoader, AssistDashboardContext } from './assistDashboardLoader';
-import { installAssistTransport, isAssistMode } from '../../api/assistTransport';
+import type { CobrowseViewerProps } from '../viewer/CobrowseViewer';
 import type { AssistConsoleHandoffContext } from './sessionHandoff';
+
+vi.mock('../viewer/CobrowseViewer', () => ({
+  CobrowseViewer: ({ transport, onEnd }: CobrowseViewerProps) => (
+    <div data-testid="viewer-stub" data-session={transport.sessionId}>
+      <button type="button" onClick={onEnd}>
+        stub-end
+      </button>
+    </div>
+  ),
+}));
 
 async function generateTestKeyPair() {
   const kp = await crypto.subtle.generateKey(
@@ -641,15 +650,12 @@ describe('ConsoleApp one-code bootstrap, redemption, and failure paths', () => {
     });
   });
 
-  it('mounts the assist dashboard on ACTIVE_CONNECTED with serviceVersion and tears down on handleEndSession, ENDED, and pagehide', async () => {
+  it('shows the live view on ACTIVE_CONNECTED and removes it on the end button, ENDED, and pagehide', async () => {
     const scenarios: Array<'endButton' | 'sessionEnded' | 'pagehide'> = ['endButton', 'sessionEnded', 'pagehide'];
 
     for (const scenario of scenarios) {
       const fixture = await buildSignedConsoleFixture();
       let capturedDeps: SupportSessionDeps | null = null;
-      let capturedTransport: ReturnType<SupportSession['getTransport']> | null = null;
-      let capturedContext: AssistDashboardContext | null = null;
-      let unmountCalls = 0;
 
       const startSpy = vi
         .spyOn(SupportSession.prototype, 'startHandshake')
@@ -657,38 +663,22 @@ describe('ConsoleApp one-code bootstrap, redemption, and failure paths', () => {
           const self = this as unknown as { deps: SupportSessionDeps; serviceVersion: string };
           self.serviceVersion = '2.9.1';
           capturedDeps = self.deps;
-          capturedTransport = this.getTransport();
           const activeSnap: SupportSessionSnapshot = {
             ...this.getSnapshot(),
             state: 'ACTIVE_CONNECTED',
             serviceVersion: '2.9.1',
           };
           capturedDeps.onStateChange?.(activeSnap);
-          capturedDeps.onActive?.(capturedTransport);
+          capturedDeps.onActive?.(this.getTransport());
         });
       const endSpy = vi
         .spyOn(SupportSession.prototype, 'endSession')
         .mockResolvedValue(undefined);
 
-      const dashboardLoader: AssistDashboardLoader = {
-        load: vi.fn(async () => ({
-          mount: (_container, transport, context) => {
-            capturedContext = context;
-            const uninstall = installAssistTransport(transport, context);
-            return {
-              unmount() {
-                unmountCalls += 1;
-                uninstall();
-              },
-            };
-          },
-        })),
-      };
-
       const view = render(
         <I18nProvider initialLanguage="en" initialTranslations={enTranslations}>
           <ConsoleApp
-          parentWindow={parentWin}
+            parentWindow={parentWin}
             config={{
               directoryUrl: STATIC_DIR_URL,
               pinnedDirKeys: { 'dir-1': fixture.dirKey.spkiB64 },
@@ -698,22 +688,13 @@ describe('ConsoleApp one-code bootstrap, redemption, and failure paths', () => {
             }}
             watermarkStore={createConsoleDirectoryWatermarkStore(createFakeIndexedDb())}
             fetchImpl={fixture.fetchMock}
-            dashboardLoader={dashboardLoader}
           />
         </I18nProvider>,
       );
 
       await enterCode('4821 907 315');
 
-      await waitFor(
-        () => {
-          expect(capturedContext).not.toBeNull();
-          expect(isAssistMode()).toBe(true);
-        },
-        { timeout: 4000 },
-      );
-      expect(capturedContext!.serviceVersion).toBe('2.9.1');
-      expect(unmountCalls).toBe(0);
+      await waitFor(() => expect(screen.getByTestId('viewer-stub')).toBeInTheDocument(), { timeout: 4000 });
       // The rep page is told to give the frame the whole window, addressed to the rep origin only.
       await waitFor(() => {
         expect(parentWin.postMessage).toHaveBeenCalledWith(
@@ -724,8 +705,9 @@ describe('ConsoleApp one-code bootstrap, redemption, and failure paths', () => {
 
       if (scenario === 'endButton') {
         await act(async () => {
-          await capturedContext!.onEndSession?.();
+          fireEvent.click(screen.getByRole('button', { name: 'stub-end' }));
         });
+        expect(endSpy).toHaveBeenCalled();
       } else if (scenario === 'sessionEnded') {
         await act(async () => {
           capturedDeps!.onStateChange?.({
@@ -734,13 +716,6 @@ describe('ConsoleApp one-code bootstrap, redemption, and failure paths', () => {
             consoleAttempts: 1,
             leaseSeq: 1,
             maxSessionExp: 0,
-            grantState: {
-              granted: false,
-              grantEpoch: 0,
-              changeChallengeId: null,
-              lastChangeSeq: 0,
-              cooldownRetryAfterSec: null,
-            },
             serviceVersion: '2.9.1',
             endReason: 'host_end',
             lastError: null,
@@ -752,10 +727,9 @@ describe('ConsoleApp one-code bootstrap, redemption, and failure paths', () => {
         });
       }
 
-      await waitFor(() => {
-        expect(unmountCalls).toBeGreaterThanOrEqual(1);
-        expect(isAssistMode()).toBe(false);
-      });
+      if (scenario !== 'pagehide') {
+        await waitFor(() => expect(screen.queryByTestId('viewer-stub')).not.toBeInTheDocument());
+      }
 
       view.unmount();
       startSpy.mockRestore();

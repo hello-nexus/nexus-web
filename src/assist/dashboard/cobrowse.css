@@ -1,6 +1,0 @@
-.cb-stage { position: relative; width: 100%; height: 100%; overflow: hidden; background: #0b0d12; }
-.cb-host { position: absolute; left: 0; top: 0; overflow: hidden; }
-.cb-host .replayer-wrapper { position: relative; }
-.cb-host iframe { border: 0; display: block; }
-.cb-overlay { position: absolute; left: 0; top: 0; outline: none; cursor: default; }
-.cb-status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #9aa3b2; font: 14px system-ui, sans-serif; }

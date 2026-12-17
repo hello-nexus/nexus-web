@@ -1151,8 +1151,8 @@ describe('SupportSession Handshake, Interop Vectors, Liveness & Arrival Orders',
       liveWs0.receiveText({ e: 'peer-up' });
 
       const liveReceived0: string[] = [];
-      session.getTransport().onLiveMessage((pt) => liveReceived0.push(new TextDecoder().decode(pt)));
-      await session.getTransport().sendLiveFrame(hexToBytes(v.outputs.aead_frames[3].plaintext_hex));
+      session.getTransport().onFrame((pt) => liveReceived0.push(new TextDecoder().decode(pt)));
+      await session.getTransport().sendFrame(hexToBytes(v.outputs.aead_frames[3].plaintext_hex));
       expect(bytesToHex(liveWs0.sentBinaries[0])).toBe(v.outputs.aead_frames[3].frame_hex);
       liveWs0.receiveBinary(hexToBytes(v.outputs.aead_frames[4].frame_hex));
       await waitForCondition(() => liveReceived0.length >= 1, 'live0 recv');
@@ -1235,11 +1235,11 @@ describe('SupportSession Handshake, Interop Vectors, Liveness & Arrival Orders',
         const liveReceivedN: string[] = [];
         const unsub = session
           .getTransport()
-          .onLiveMessage((pt) => liveReceivedN.push(new TextDecoder().decode(pt)));
+          .onFrame((pt) => liveReceivedN.push(new TextDecoder().decode(pt)));
         liveWsN.receiveBinary(hexToBytes(ep.outputs.aead_frames[2].frame_hex));
         await waitForCondition(() => liveReceivedN.length >= 1, `live ep${ep.epoch} recv`);
         expect(liveReceivedN[0]).toBe(ep.outputs.aead_frames[2].plaintext_utf8);
-        await session.getTransport().sendLiveFrame(hexToBytes(ep.outputs.aead_frames[3].plaintext_hex));
+        await session.getTransport().sendFrame(hexToBytes(ep.outputs.aead_frames[3].plaintext_hex));
         expect(bytesToHex(liveWsN.sentBinaries[0])).toBe(ep.outputs.aead_frames[3].frame_hex);
         unsub();
 

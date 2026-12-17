@@ -290,8 +290,6 @@ export default defineConfig({
     __SERVICE_BUILD__: JSON.stringify(isServiceBuild),
     __DEV_TOOLS__: JSON.stringify(devTools),
     __OFFICIAL_BUILD__: JSON.stringify(officialBuild),
-    __ASSIST_DASHBOARD__: JSON.stringify(false),
-    __ASSIST_BUILD__: JSON.stringify(false),
   },
   // The HYTE Q60 ships Android System WebView v83 (Chromium 83, June 2020).
   // Vite's default `modules` target uses class field declarations and other

@@ -550,6 +550,12 @@ async function driveToActive(
   return { restWs, liveWs, hostKeys, hostRestAead, hostLiveAead, tHash };
 }
 
+function restSend(session: SupportSession): Promise<void> {
+  return (
+    session as unknown as { sendSealedRestFrame(p: Uint8Array, rekey: boolean): Promise<void> }
+  ).sendSealedRestFrame(utf8('{"t":"probe"}'), false);
+}
+
 describe('Group 1: Handshake, Attempt Budget (H4, L2), ADa, Low-Order Ya & Pre-Approval', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
@@ -1041,13 +1047,6 @@ describe('Group 2: AEAD Framing, Send Errors (H3), Key-Limit Rekey (H2) & Live L
         nowMonoSec: () => fixture.monoSec,
       });
       const { restWs, liveWs, hostRestAead, hostLiveAead } = await driveToActive(fixture, session);
-      const pendingView = session
-        .getTransport()
-        .request({ method: 'GET', path: '/api/ping' })
-        .then(
-          () => null,
-          (err: Error) => err,
-        );
       const validFrame =
         tc.leg === 'rest'
           ? await hostRestAead.seal(utf8('{"id":999,"status":200,"body":"ok"}'))
@@ -1059,8 +1058,6 @@ describe('Group 2: AEAD Framing, Send Errors (H3), Key-Limit Rekey (H2) & Live L
         liveWs.receiveBinary(badFrame);
       }
       await waitForCondition(() => session.getSnapshot().state === 'FROZEN_FOR_RESUMPTION', tc.name);
-      const viewErr = await pendingView;
-      expect(viewErr?.message).toMatch(/frozen/i);
       expect(restWs.closeCalls.length).toBeGreaterThanOrEqual(1);
       expect(liveWs.closeCalls.length).toBeGreaterThanOrEqual(1);
       session.teardown('done');
@@ -1082,11 +1079,11 @@ describe('Group 2: AEAD Framing, Send Errors (H3), Key-Limit Rekey (H2) & Live L
       if (leg === 'rest') {
         restWs.throwOnNextBinarySend = true;
         await expect(
-          session.getTransport().request({ method: 'GET', path: '/api/info' }),
+          restSend(session),
         ).rejects.toThrow(/aead_send_error|Simulated WebSocket send failure/);
       } else {
         liveWs.throwOnNextBinarySend = true;
-        await expect(session.getTransport().sendLiveFrame(utf8('hello'))).rejects.toThrow(
+        await expect(session.getTransport().sendFrame(utf8('hello'))).rejects.toThrow(
           /Simulated WebSocket send failure/,
         );
       }
@@ -1115,7 +1112,7 @@ describe('Group 2: AEAD Framing, Send Errors (H3), Key-Limit Rekey (H2) & Live L
 
       const beforeLen = restWs.sentBinaries.length;
       await expect(
-        session.getTransport().request({ method: 'GET', path: '/api/ping' }),
+        restSend(session),
       ).rejects.toThrow(/key_limit|AEAD key limit/);
       expect(session.getSnapshot().state).toBe('FROZEN_FOR_RESUMPTION');
       expect(restWs.sentBinaries.length).toBe(beforeLen + 1);
@@ -1143,7 +1140,7 @@ describe('Group 2: AEAD Framing, Send Errors (H3), Key-Limit Rekey (H2) & Live L
       (restAead as unknown as { sendCounter: number }).sendCounter = MAX_FRAMES_PER_KEY;
       const beforeLen = restWs.sentBinaries.length;
       await expect(
-        session.getTransport().request({ method: 'GET', path: '/api/ping' }),
+        restSend(session),
       ).rejects.toThrow(/key_limit|AEAD key limit/);
       expect(session.getSnapshot().state).toBe('FROZEN_FOR_RESUMPTION');
       expect(restWs.sentBinaries.length).toBe(beforeLen);
@@ -1165,7 +1162,7 @@ describe('Group 2: AEAD Framing, Send Errors (H3), Key-Limit Rekey (H2) & Live L
       const liveAead = (session as unknown as { liveAead: AssistAeadChannel }).liveAead;
       (liveAead as unknown as { sendCounter: number }).sendCounter = MAX_APP_FRAMES_PER_KEY;
       const beforeLen = restWs.sentBinaries.length;
-      await expect(session.getTransport().sendLiveFrame(utf8('telemetry'))).rejects.toThrow(
+      await expect(session.getTransport().sendFrame(utf8('telemetry'))).rejects.toThrow(
         /AEAD key limit/,
       );
       expect(session.getSnapshot().state).toBe('FROZEN_FOR_RESUMPTION');
@@ -1939,8 +1936,7 @@ describe('Group 5: Key Hygiene (M2) & Group 6: Liveness and Frame Bounds', () =>
     expect(internal.nextRenewChallenge).toBe('');
 
     const transport = session.getTransport();
-    await expect(transport.request({ method: 'GET', path: '/api/x' })).rejects.toThrow(/not active/);
-    await expect(transport.sendLiveFrame(utf8('x'))).rejects.toThrow(/not active/);
+    await expect(transport.sendFrame(utf8('x'))).rejects.toThrow(/not active/);
     expect(() => session.startHandshake('907315')).toThrow(/Session has ended/);
 
     // ConsoleKeyHandle.dispose() drops private key and rejects subsequent sign().
@@ -2343,29 +2339,24 @@ describe('Group 7: Review 2 Residual Fixes (M1, L1, L2)', () => {
     );
 
     const liveListener = vi.fn();
-    session.getTransport().onLiveMessage(liveListener);
+    session.getTransport().onFrame(liveListener);
 
     // Start endSession(): this.ending becomes true synchronously while state is still ACTIVE_CONNECTED.
     const endPromise = session.endSession('rep_end');
     await flushMicrotasks(5);
     expect(session.getSnapshot().state).toBe('ACTIVE_CONNECTED');
 
-    // 1. isActiveConnected() rejects REST requests immediately.
-    await expect(
-      session.getTransport().request({ method: 'GET', path: '/api/health' }),
-    ).rejects.toThrow(/not active/i);
-
-    // 2. sendSealedLiveFrame() rejects live sends immediately.
-    await expect(session.getTransport().sendLiveFrame(utf8('live-during-end'))).rejects.toThrow(
+    // 1. sendSealedLiveFrame() rejects live sends immediately.
+    await expect(session.getTransport().sendFrame(utf8('live-during-end'))).rejects.toThrow(
       /not active/i,
     );
 
-    // 3. handleLiveBinaryFrame() ignores inbound live frames while ending.
+    // 2. handleLiveBinaryFrame() ignores inbound live frames while ending.
     liveWs.receiveBinary(await hostLiveAead.seal(utf8('inbound-during-end')));
     await flushMicrotasks(10);
     expect(liveListener).not.toHaveBeenCalled();
 
-    // 4. freezeForResumption() is a no-op while ending.
+    // 3. freezeForResumption() is a no-op while ending.
     internal.freezeForResumption('late_freeze_during_end');
     expect(session.getSnapshot().state).toBe('ACTIVE_CONNECTED');
 
